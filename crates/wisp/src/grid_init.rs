@@ -18,7 +18,7 @@ const PROJECT: &str = r"wisp: 1
 # or its GH_TOKEN secret (wisp team secret <team> GH_TOKEN), and fetches it before each task.
 projects:
   app:
-    path: https://github.com/your-org/your-repo
+    repo: your-org/your-repo
 ";
 
 const AGENT: &str = r"wisp: 1
@@ -149,6 +149,9 @@ mod tests {
         assert_eq!(w.made.len(), 6, "{:?}", w.made);
         let grid = std::fs::read_to_string(dir.join(FILE)).unwrap();
         assert!(grid.contains("team: acme") && grid.contains("hub: https://acme.grid.trywisp.dev"), "{grid}");
+        // a project by its repo (a hub clones it), never a URL as its folder
+        let project = std::fs::read_to_string(dir.join("projects/app.wisp.yml")).unwrap();
+        assert!(project.contains("    repo: your-org/your-repo") && !project.contains("path:"), "{project}");
         let wf = std::fs::read_to_string(base.join(".github/workflows/wisp-hub.yml")).unwrap();
         assert!(wf.contains("hub: ops/hub") && wf.contains(r#"paths: ["ops/hub/**"]"#), "{wf}");
         assert!(wf.contains("${{ secrets.WISP_HUB_KEY }}"), "{wf}");

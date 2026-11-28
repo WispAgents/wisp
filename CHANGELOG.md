@@ -66,6 +66,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- `wisp grid init`'s project names its repo (`repo: your-org/your-repo`); it wrote the URL as the project's folder, which didn't validate.
 - A worktree clean-up said "nothing cleaned" when asked the moment it ended: it now keeps its record before it says it's done.
 - **A team hub is called by its name.** On a hub, a task's side panel, crew and Automations said "This computer" (and
   "this machine" for its triggers); they now say "Acme hub", and Automations says the hub wakes for its triggers with
