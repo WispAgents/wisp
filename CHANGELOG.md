@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.0.0-alpha.21] - 2026-11-29
+
 ### Fixed
 
 - **A woken team hub reaches its repos at once.** Its GitHub App token's first renewal came before the grid counted
