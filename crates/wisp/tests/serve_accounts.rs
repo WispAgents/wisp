@@ -73,13 +73,7 @@ async fn a_changed_harness_holds_its_turn_until_trusted() {
     assert_eq!(turn["status"], "done", "{turn}");
     assert!(api.cmd("accounts.watch", json!({ "agent": "codex" })).await["pinnedAt"].is_number());
     // another program where codex was: other bytes
-    let bin = dir.join("bin").join(format!("codex{}", std::env::consts::EXE_SUFFIX));
-    let mut bytes = std::fs::read(&bin).unwrap();
-    std::fs::remove_file(&bin).unwrap();
-    bytes.extend_from_slice(b"\0changed");
-    std::fs::write(&bin, bytes).unwrap();
-    #[cfg(unix)]
-    std::fs::set_permissions(&bin, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    change_codex(&dir);
     let id = api.cmd("runtime.create", json!({ "prompt": "again", "cwd": dir.join("proj"), "agent": "codex" })).await["id"]
         .as_str()
         .unwrap()
@@ -105,13 +99,7 @@ async fn start_now_on_a_harness_changed_hold_trusts_the_program_and_runs() {
     api.cmd("accounts.watch.ask", json!({ "on": true })).await;
     let (turn, _) = run_task(&api, &dir, "codex").await;
     assert_eq!(turn["status"], "done", "{turn}");
-    let bin = dir.join("bin").join(format!("codex{}", std::env::consts::EXE_SUFFIX));
-    let mut bytes = std::fs::read(&bin).unwrap();
-    std::fs::remove_file(&bin).unwrap();
-    bytes.extend_from_slice(b"\0changed");
-    std::fs::write(&bin, bytes).unwrap();
-    #[cfg(unix)]
-    std::fs::set_permissions(&bin, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    change_codex(&dir);
     let id = api.cmd("runtime.create", json!({ "prompt": "again", "cwd": dir.join("proj"), "agent": "codex" })).await["id"]
         .as_str()
         .unwrap()
@@ -356,10 +344,14 @@ async fn an_early_reset_ends_the_accounts_cool_at_once() {
 }
 
 /// The fake codex with other bytes (the same other bytes each time, so a second change is the same program).
+///
+/// The old file is renamed aside, not removed: on Windows the last turn's codex can still be exiting, and a running
+/// program can't be deleted ("Access is denied") but can be renamed.
 fn change_codex(dir: &std::path::Path) {
     let bin = dir.join("bin").join(format!("codex{}", std::env::consts::EXE_SUFFIX));
     let mut bytes = std::fs::read(&bin).unwrap();
-    std::fs::remove_file(&bin).unwrap();
+    let aside = (0..u32::MAX).map(|n| dir.join("bin").join(format!("codex.old{n}"))).find(|p| !p.exists()).unwrap();
+    std::fs::rename(&bin, aside).unwrap();
     bytes.extend_from_slice(b"\0changed");
     std::fs::write(&bin, bytes).unwrap();
     #[cfg(unix)]
