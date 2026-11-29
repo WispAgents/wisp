@@ -344,6 +344,16 @@
   ]
  },
  {
+  "name": "trigger_fired",
+  "owner": "wisp.automations",
+  "props": [
+   "on",
+   "target",
+   "result",
+   "hub"
+  ]
+ },
+ {
   "name": "try_two_ways",
   "owner": "wisp.runtime",
   "props": []

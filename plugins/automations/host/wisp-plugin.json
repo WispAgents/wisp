@@ -22,6 +22,7 @@
     "runtime:stop",
     "runtime:turns",
     "store:write{owner:automations}",
+    "telemetry:track",
     "workflows:run"
   ],
   "requires": {},

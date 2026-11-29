@@ -43,6 +43,7 @@ impl Grid {
         // no one: the hub's wisp sees `public` on the trigger's open route, whose own secret or signature decides
         call.extensions_mut().insert(Via("hook"));
         tracing::info!("grid: hub {} trigger URL {} called", hub.slug, hook.id);
+        self.telemetry.team("grid_hub_webhook", None, &hub.team_id, json!({ "source": "hook" }));
         self.proxy(call, &BoxUser::user(acct), &hub.slug).await
     }
 

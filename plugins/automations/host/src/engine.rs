@@ -258,6 +258,7 @@ impl Engine {
                 }
             }
         }
+        crate::usage::fired(ctx, call, &t.spec, &out.result);
         // a loop cut here (its event as deep as a chain goes) says so in its log only: a `trigger.fired` for the cut would
         // be one more event for the other trigger of the loop to decide on, and so on without end
         if out.result == "started" || cause < core::MAX_DEPTH {

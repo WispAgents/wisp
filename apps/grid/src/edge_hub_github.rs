@@ -25,6 +25,11 @@ const WEBHOOK_MAX: usize = 25 * 1024 * 1024;
 /// it); anything else isn't worth a wake.
 pub const FORWARDED: &[(&str, &str)] = &[("pull_request", "/api/github/webhook"), ("issues", "/api/issues/webhook")];
 
+/// A forwarded GitHub event as usage stats say it: one of [`FORWARDED`]'s, never anything a sender chose.
+fn to_event(event: &str) -> &'static str {
+    FORWARDED.iter().find(|(e, _)| *e == event).map_or("other", |(e, _)| e)
+}
+
 fn q<'a>(query: &'a str, k: &str) -> Option<&'a str> {
     query.split('&').find_map(|p| p.split_once('=').filter(|(a, _)| *a == k).map(|(_, v)| v))
 }
@@ -51,6 +56,9 @@ impl Grid {
             "DELETE" => {
                 let hub = self.managed_hub(me, slug)?;
                 let was = self.teams.github_disconnect(&hub.team_id)?;
+                if was.is_some() {
+                    self.telemetry.team("grid_team_github_disconnected", Some(&me.id), &hub.team_id, json!({ "by": "person" }));
+                }
                 if let (Some(id), Some(app)) = (was, self.github.as_ref()) {
                     app.forget(id);
                 }
@@ -86,6 +94,7 @@ impl Grid {
         }
         let account = app.account_of(id).await?;
         self.teams.github_connect(&started.team_id, id, &account, &me.handle)?;
+        self.telemetry.team("grid_team_github_connected", Some(&me.id), &started.team_id, json!({}));
         tracing::info!("grid: {} tied {}'s GitHub to {account} ({id})", me.handle, started.slug);
         Ok(self.back(&page, &format!("GitHub connected: {account}. The hub's agents get tokens for the repos you gave the App."), false))
     }
@@ -109,6 +118,7 @@ impl Grid {
         if event == "installation" && matches!(v.get("action").and_then(Value::as_str), Some("deleted" | "suspend")) {
             app.forget(installation);
             if let Some(team) = self.teams.github_gone(installation)? {
+                self.telemetry.team("grid_team_github_disconnected", None, &team, json!({ "by": "github" }));
                 tracing::info!("grid: GitHub removed installation {installation}: untied from team {team}");
             }
             return Ok(json(200, &json!({ "ok": true })));
@@ -134,6 +144,7 @@ impl Grid {
         // the grid checked GitHub's signature: the hub's wisp takes it as `grid:github`, which may only hand it to triggers
         call.extensions_mut().insert(Via("github"));
         tracing::info!("grid: GitHub {event} for {} to its hub", hub.slug);
+        self.telemetry.team("grid_hub_webhook", None, &hub.team_id, json!({ "source": "github", "event": to_event(&event) }));
         self.proxy(call, &BoxUser::user(&acct), &hub.slug).await
     }
 

@@ -4255,6 +4255,7 @@ dependencies = [
  "wisp-resources-api",
  "wisp-runtime-api",
  "wisp-store",
+ "wisp-telemetry-api",
  "wisp-testkit",
  "wisp-workflows-api",
 ]
