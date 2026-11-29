@@ -19,6 +19,10 @@ ignore = [
   # fix is crypto-bigint 0.7, which p256 0.13 can't take. wisp-grid only verifies ES256 signatures:
   # every input is public. Lift with p256 0.14.
   { id = "RUSTSEC-2026-0387", reason = "wisp-grid verifies P-256 signatures only (public inputs)" },
+  # curve25519-dalek's AVX-512 backend could compute a wrong scalar multiplication; on 4.x it's only ever chosen in
+  # a nightly build. wisp builds on stable (rust-toolchain.toml), so the serial or AVX2 backend runs. The fix is
+  # 5.x, which ed25519-dalek 2 can't take. Lift with ed25519-dalek 3.
+  { id = "RUSTSEC-2026-0620", reason = "4.x picks AVX-512 only on nightly; wisp builds on stable" },
 ]
 
 [licenses]
