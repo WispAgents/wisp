@@ -83,7 +83,7 @@ fn dir_of(e: &Engine) -> String {
 
 /// A worktree's build output in bytes (0: none found).
 fn build_bytes(b: &build::Builds, tree: &str) -> u64 {
-    b.get(tree).map_or(0, |v| v.iter().map(|(_, n)| n).sum())
+    b.get(&build::key(tree)).map_or(0, |v| v.iter().map(|(_, n)| n).sum())
 }
 
 /// A task's folders that are wisp's (foreign ones are never counted or touched).
@@ -161,6 +161,12 @@ impl Cleanup {
 
     /// Each worktree's size and its build output, in one `du` a few levels deep (it reads every file either way).
     async fn du(&self, dir: &str) -> Option<(HashMap<String, u64>, build::Builds)> {
+        // Windows has no `du`: the same answer from a walk, off the async threads
+        if cfg!(windows) {
+            let d = dir.to_owned();
+            let out = tokio::task::spawn_blocking(move || crate::du_walk::walk(&d, build::DEPTH)).await.ok()?;
+            return Some(build::parse_du(&out, dir));
+        }
         let r = self
             .engine
             .proc
@@ -226,7 +232,7 @@ impl Cleanup {
         let here = fsx::entries(&dir).await;
         let new_folder = {
             let s = self.seen.lock().await;
-            here.iter().any(|(n, d)| *d && !s.sizes.contains_key(&fsx::join(&dir, n)))
+            here.iter().any(|(n, d)| *d && !s.sizes.contains_key(&build::key(&fsx::join(&dir, n))))
         };
         let (prev_trees, sized, changed) = {
             let s = self.seen.lock().await;
@@ -332,7 +338,7 @@ impl Cleanup {
                     on_disk,
                     only: l.map(|l| l.only),
                     touched: l.map_or(0, |l| l.touched),
-                    size: s.sizes.get(&w.path).copied(),
+                    size: s.sizes.get(&build::key(&w.path)).copied(),
                 });
             }
             let prs = || t.trees.iter().filter_map(|x| x.pr.as_ref());
@@ -431,10 +437,10 @@ impl Cleanup {
                 let l = seen.trees.get(&path);
                 leftovers.push(LeftoverRow {
                     name: name.clone(),
-                    size: seen.sizes.get(&path).copied(),
+                    size: seen.sizes.get(&build::key(&path)).copied(),
                     only: l.and_then(|l| l.only),
                     used_at: l.map_or(0, |l| l.touched),
-                    build: builds.as_ref().filter(|_| seen.sizes.contains_key(&path)).map(|b| build_bytes(b, &path)),
+                    build: builds.as_ref().filter(|_| seen.sizes.contains_key(&build::key(&path))).map(|b| build_bytes(b, &path)),
                 });
             }
         }
@@ -526,10 +532,11 @@ impl Cleanup {
         if busy || Self::a_clone(tree).await {
             return (false, 0);
         }
-        let list = self.seen.lock().await.builds.get(tree).cloned().unwrap_or_default();
+        let list = self.seen.lock().await.builds.get(&build::key(tree)).cloned().unwrap_or_default();
         let mut freed = 0;
+        let at = build::key(tree);
         for (path, bytes) in list {
-            let Some(rel) = path.strip_prefix(tree).and_then(|r| r.strip_prefix('/')) else { continue };
+            let Some(rel) = path.strip_prefix(at.as_str()).and_then(|r| r.strip_prefix('/')) else { continue };
             if !build::removable(rel) || !fsx::exists(&path).await {
                 continue;
             }
@@ -555,8 +562,8 @@ impl Cleanup {
             }
         }
         let mut s = self.seen.lock().await;
-        s.builds.remove(tree);
-        if let Some(z) = s.sizes.get_mut(tree) {
+        s.builds.remove(&build::key(tree));
+        if let Some(z) = s.sizes.get_mut(&build::key(tree)) {
             *z = z.saturating_sub(freed);
         }
         (freed > 0, freed)
@@ -616,7 +623,7 @@ impl Cleanup {
             Job::Build(tree) => self.trim(&tree).await,
             Job::Leftover(name) => {
                 let path = fsx::join(&dir, &name);
-                let size = self.seen.lock().await.sizes.get(&path).copied().unwrap_or(0);
+                let size = self.seen.lock().await.sizes.get(&build::key(&path)).copied().unwrap_or(0);
                 if Self::a_clone(&path).await {
                     return (false, 0);
                 }
@@ -632,7 +639,7 @@ impl Cleanup {
                 };
                 let size: u64 = {
                     let s = self.seen.lock().await;
-                    own_trees(&self.engine, t).iter().filter_map(|w| s.sizes.get(&w.path)).sum()
+                    own_trees(&self.engine, t).iter().filter_map(|w| s.sizes.get(&build::key(&w.path))).sum()
                 };
                 let mut gone = 0;
                 for wt in own_trees(&self.engine, t) {
@@ -649,7 +656,7 @@ impl Cleanup {
                     if self.engine.remove(&self.call, wt, opts, Some(&still)).await.is_ok_and(|r| r.removed) {
                         gone += 1;
                         let mut s = self.seen.lock().await;
-                        s.sizes.remove(&wt.path);
+                        s.sizes.remove(&build::key(&wt.path));
                         s.trees.remove(&wt.path);
                     }
                 }
