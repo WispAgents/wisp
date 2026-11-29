@@ -680,6 +680,20 @@ async fn a_grid_url_starts_a_computers_webhook_trigger_until_revoked() {
     assert_eq!(spec["lineage"]["triggeredBy"], "trigger:deploy");
     assert!(spec["prompt"].as_str().unwrap().contains("refs/heads/main"), "{spec}");
 
+    // the first run ends first: the trigger skips a call while its run goes (`concurrency` skip), and on a slow machine
+    // (Windows CI) the held call came back while it still ran, was answered "already running" and started nothing
+    let at = Instant::now();
+    while a.cmd("runtime.get", json!({ "id": id })).await["state"] == "running" {
+        assert!(at.elapsed() < Duration::from_secs(60), "the first run never ended");
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
+    let log = || a.cmd("automations.trigger.log", json!({ "name": "deploy" }));
+    let at = Instant::now();
+    while !log().await.as_array().unwrap().iter().any(|l| l["result"] != "started" && l["session"] == json!(id)) {
+        assert!(at.elapsed() < Duration::from_secs(30), "the trigger never heard its run end: {}", log().await);
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
+
     // the computer off the grid: a call is held (202), and starts its task once the computer is back
     a.cmd("grid-client.computer", json!({ "on": false })).await;
     let cid = g.edge.accounts.computers(&g.edge.accounts.user_by_handle("ada").unwrap().unwrap().id).unwrap()[0].id.clone();
