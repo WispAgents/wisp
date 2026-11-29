@@ -19,8 +19,15 @@ use crate::state::St;
 
 /// How often a hub renews its token (GitHub's last an hour).
 const EVERY: Duration = Duration::from_secs(30 * 60);
-/// After a failed ask: sooner.
-const RETRY: Duration = Duration::from_secs(5 * 60);
+/// After a failed ask: soon, then less often (15 s, 30 s, 1 min, … 5 min). The first ask comes as the box starts, before
+/// the grid counts it running and takes its secret (401): a woken hub waited 5 minutes for its repos.
+const RETRY_FIRST: Duration = Duration::from_secs(15);
+const RETRY_MAX: Duration = Duration::from_secs(5 * 60);
+
+/// How long after the `misses`th failed ask in a row (1 = the first).
+pub fn retry_after(misses: u32) -> Duration {
+    RETRY_FIRST.saturating_mul(1u32 << misses.saturating_sub(1).min(8)).min(RETRY_MAX)
+}
 
 /// Whether this wisp is a team's hub box (the grid starts it with `WISP_HUB=1`).
 pub fn on_hub(env: &dyn Fn(&str) -> Option<String>) -> bool {
@@ -115,24 +122,24 @@ async fn gh(st: &St, args: &[&str], input: Option<Vec<u8>>) -> bool {
     }
 }
 
-/// One renewal: what to wait before the next.
-async fn renew(st: &Arc<St>, git_set: &mut bool) -> Duration {
-    let Some(who) = crate::sandboxes::box_asker(&|k| std::env::var(k).ok()) else { return EVERY };
+/// One renewal: whether to wait the full interval (`true`), or try again soon.
+async fn renew(st: &Arc<St>, git_set: &mut bool) -> bool {
+    let Some(who) = crate::sandboxes::box_asker(&|k| std::env::var(k).ok()) else { return true };
     let url = format!("{}/api/github/token", who.grid);
     let r = net::call(&st.http, "GET", &url, None, None, &[("authorization", who.auth.as_str())]).await;
-    let Ok((status, v)) = r else { return RETRY };
+    let Ok((status, v)) = r else { return false };
     match asked(status, &v) {
-        Asked::Nothing => EVERY,
-        Asked::Again => RETRY,
+        Asked::Nothing => true,
+        Asked::Again => false,
         Asked::Token(t) => {
             if !write_hosts(&t).await {
-                return RETRY;
+                return false;
             }
             if !*git_set {
                 *git_set = gh(st, &["auth", "setup-git", "--hostname", "github.com"], None).await;
             }
             tracing::info!("grid-client: the hub's GitHub token renewed");
-            EVERY
+            true
         }
     }
 }
@@ -145,9 +152,16 @@ pub fn start(st: &Arc<St>) {
     let st2 = st.clone();
     st.ctx.spawn(async move {
         let mut git_set = false;
+        let mut misses = 0u32;
         let Ok(clock) = st2.ctx.clock() else { return };
         loop {
-            let wait = renew(&st2, &mut git_set).await;
+            let wait = if renew(&st2, &mut git_set).await {
+                misses = 0;
+                EVERY
+            } else {
+                misses += 1;
+                retry_after(misses)
+            };
             let ms = u64::try_from(wait.as_millis()).unwrap_or(u64::MAX);
             tokio::select! {
                 () = st2.ctx.scope().cancelled() => return,
@@ -162,6 +176,14 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    /// On grid.trywisp.dev the first ask came before the grid counted the hub's box running (401): it waited 5 minutes,
+    /// and a deploy in those minutes couldn't clone the team's private repo.
+    #[test]
+    fn a_failed_ask_is_tried_again_in_seconds_then_less_often() {
+        let s = |n| retry_after(n).as_secs();
+        assert_eq!((s(1), s(2), s(3), s(4), s(5), s(6), s(40)), (15, 30, 60, 120, 240, 300, 300));
+    }
 
     #[test]
     fn the_token_goes_in_ghs_own_hosts_file_where_gh_looks() {

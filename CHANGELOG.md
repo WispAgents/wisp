@@ -5,6 +5,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+
+- **A woken team hub reaches its repos at once.** Its GitHub App token's first renewal came before the grid counted
+  the hub's box running, and the next try was 5 minutes later; it now tries again in 15 seconds, then less often.
+- **GitHub's webhooks to a team hub no longer time out.** The hub answered only once a trigger had started its job (30
+  seconds with a sandbox), past GitHub's 10 seconds, so every delivery read as failed; it now answers at once.
+
 ## [1.0.0-alpha.20] - 2026-11-29
 
 ### Added

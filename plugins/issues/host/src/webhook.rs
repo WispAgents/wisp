@@ -1,7 +1,7 @@
 //! A team hub's GitHub App webhook for issues (`issues`: `issue.opened`, `issue.labeled`) (ADR-0148 §8e): the grid checked GitHub's signature and passes it here
 //! as `grid:github`, which reaches this route only. Its events are the poll's own (same payload, same key: the engine
 //! fires a trigger once whichever comes first), each placed in the projects that name its repo, and pushed to the
-//! triggers. A repo no project names starts nothing.
+//! triggers after the answer (202, at once: GitHub gives a delivery 10 s). A repo no project names starts nothing.
 use std::sync::Arc;
 
 use serde_json::{Value, json};
@@ -23,8 +23,19 @@ pub fn route() -> Route {
             Box::pin(async move {
                 let body: Value = serde_json::from_slice(&req.body).map_err(|e| WireError::invalid(format!("not JSON: {e}")))?;
                 let at = ctx.clock()?.now_ms();
-                let n = push(&ctx, wisp_issues_core::trigger::webhook_events(&body, at)).await?;
-                Ok(Response::Json { status: 200, body: json!({ "pushed": n }) })
+                let events = wisp_issues_core::trigger::webhook_events(&body, at);
+                let n = events.len();
+                // answered at once, the triggers decided after: GitHub waits 10 s for an answer, and a trigger starting
+                // its job (a sandbox made for it) took 30 s on grid.trywisp.dev, so every delivery read as failed
+                if n > 0 {
+                    let c = ctx.clone();
+                    ctx.spawn(async move {
+                        if let Err(e) = push(&c, events).await {
+                            tracing::warn!("a GitHub webhook's events reached no trigger: {}", e.message);
+                        }
+                    });
+                }
+                Ok(Response::Json { status: 202, body: json!({ "events": n }) })
             })
         }),
     }
