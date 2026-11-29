@@ -77,7 +77,7 @@ channels:
       channel: C0123ABCD       # where a notice about a task with no Slack thread goes
 notifications:
   slack-news: { to: team-slack, on: [finished, asks, failed] }
-  digest: { to: team-slack, on: [standup-digest] }   # a trigger's name: its run's answer, when it ends
+  triaged: { to: team-slack, on: [from-linear] }   # a trigger's name (below): its run's answer, when it ends
 ```
 
 ```sh
