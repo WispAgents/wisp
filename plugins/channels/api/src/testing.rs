@@ -243,6 +243,8 @@ pub struct TestPhone {
     pub ctx: ChannelCtx,
     pub counts: Mutex<Vec<(String, Option<String>)>>,
     pub heard: Mutex<Vec<(String, String, String)>>,
+    /// the tasks a `chat.message` trigger started for what was heard (none: the channel starts its own)
+    pub taken: Mutex<Vec<String>>,
     /// files kept as uploads: (name, mime, bytes)
     pub uploads: Mutex<Vec<(String, String, Vec<u8>)>>,
     /// every tap or reply acted on, as the transport sent it
@@ -272,8 +274,9 @@ impl Phone for TestPhone {
         Err(WireError::unavailable("not on a grid"))
     }
     fn thread_saved(&self) {}
-    fn heard(&self, channel: &str, sender: &str, text: &str) {
+    async fn heard(&self, channel: &str, sender: &str, text: &str) -> Vec<String> {
         lock(&self.heard).push((channel.to_owned(), sender.to_owned(), text.to_owned()));
+        lock(&self.taken).clone()
     }
     async fn thread_ctx(&self, _session_id: &str) -> Result<ThreadCtx> {
         Ok(ThreadCtx::default())

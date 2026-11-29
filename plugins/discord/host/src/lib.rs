@@ -348,8 +348,7 @@ impl Discord {
             self.say(&m.channel, Some(&m.id), line).await?;
             return Ok(());
         }
-        let senders: Vec<String> =
-            cfg.get("senders").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect();
+        let senders: Vec<String> = wisp_channels_api::policy::senders_of(&cfg);
         let g = {
             let (mut seen, mut limit) = (lock(&self.seen), lock(&self.limit));
             let at_s = message::snowflake_ms(&m.id).map(|ms| ms / 1000);

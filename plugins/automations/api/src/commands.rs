@@ -50,10 +50,15 @@ pub struct Done {
 }
 
 /// How many rows a crew call changed.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "automations/")]
 pub struct Count {
     pub n: u32,
+    /// `automations.trigger.push`: the tasks its triggers started, so a channel ties its thread to them rather than
+    /// starting one of its own beside them
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(optional, as = "Option<Vec<String>>")]
+    pub started: Vec<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]

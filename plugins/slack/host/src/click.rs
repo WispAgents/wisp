@@ -52,8 +52,7 @@ impl Slack {
         let Some(c) = event::click(payload) else { return Ok(()) };
         let user = c.user.clone().unwrap_or_default();
         let cfg = self.cfg();
-        let senders: Vec<String> =
-            cfg.get("senders").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect();
+        let senders: Vec<String> = wisp_channels_api::policy::senders_of(&cfg);
         let g = {
             let (mut seen, mut limit) = (lock(&self.seen), lock(&self.limit));
             let id = c.id.as_ref().map(|i| format!("click:{i}"));

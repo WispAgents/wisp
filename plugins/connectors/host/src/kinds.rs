@@ -282,13 +282,21 @@ impl RunPart for Runs {
             .cloned()
             .unwrap_or_else(|| overlay_of(session.ext.get("wisp.runtime")));
         let own = self.own.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
-        let wanted = |n: &String, c: &ConnectorSpec| gets(n, c, profile, &mode, &named) && self.reaches(&own, &q.harness, n, c);
+        let wanted =
+            |n: &String, c: &ConnectorSpec| gets(n, c, profile, &mode, &named) && self.reaches(&own, &q.harness, n, c) && !unset(c);
         let mut out: BTreeMap<String, Value> = only.iter().filter(|(n, c)| wanted(n, c)).map(|(n, c)| (n.clone(), server_of(c))).collect();
         for (n, c) in self.cache.lock().unwrap_or_else(std::sync::PoisonError::into_inner).iter().filter(|(n, c)| wanted(n, c)) {
             out.entry(n.clone()).or_insert_with(|| server_of(c));
         }
         out
     }
+}
+
+/// A connector a `${secret:NAME}` of which isn't set (it stays as written when read): the agent doesn't get it. Sent
+/// as it was (`Authorization: Bearer ${secret:LINEAR_API_KEY}`), Linear's server refused it and opencode waited on a
+/// sign-in nobody could give: a hub’s triage job hung with no output until its sandbox was stopped.
+pub(crate) fn unset(c: &ConnectorSpec) -> bool {
+    c.env.values().chain(c.headers.values()).any(|v| v.contains(SECRET_REF))
 }
 
 /// The overlay's connectors as the task carries them (secrets still `${secret:NAME}`).
@@ -465,6 +473,17 @@ mod tests {
         assert_eq!(names(&r, "claude"), ["linear"]);
         assert_eq!(names(&r, "codex"), ["linear"]);
         assert!(reserved("browser") && reserved("computer") && reserved("wisp") && !reserved("linear"));
+    }
+
+    #[test]
+    fn a_connector_whose_secret_isnt_set_never_reaches_a_run() {
+        let with = |n: &str, auth: &str| {
+            let mut c = ConnectorSpec { url: format!("https://{n}.example/mcp"), ..ConnectorSpec::default() };
+            c.headers.insert("Authorization".into(), auth.into());
+            (n.to_owned(), c)
+        };
+        let r = runs(&[], vec![with("linear", "Bearer ${secret:LINEAR_API_KEY}"), with("sentry", "Bearer s-1")]);
+        assert_eq!(names(&r, "claude"), ["sentry"]);
     }
 
     fn from(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> + use<> {

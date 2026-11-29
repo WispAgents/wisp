@@ -122,13 +122,17 @@ const HARNESS_BINS: [(&str, &str); 7] = [
 ];
 
 /// Setup audit B8: what a dev grid's boxes get, from this process's `env`, and the line that says it. Every
-/// `WISP_*_BIN` set here goes to the boxes (fakes: the grid passed only Claude's and Codex's, so the box found this Mac's
+/// `WISP_*_BIN` (and a stand-in API, `WISP_*_API`) set here goes to the boxes (fakes: the grid passed only Claude's and Codex's, so the box found this Mac's
 /// real Cursor, Grok and Antigravity). A harness with none set never falls back to the real CLI on PATH unless
 /// `--real-harnesses` says so: its variable names a file that isn't there, so the box finds it not installed.
 fn dev_harness_env(env: &[(String, String)], data: &std::path::Path, real: bool) -> (Vec<(String, String)>, String) {
     let mut out: Vec<(String, String)> = env
         .iter()
-        .filter(|(k, v)| !v.is_empty() && ((k.starts_with("WISP_") && k.ends_with("_BIN")) || k == "WISP_WEB_DIR" || k == "WISP_LOG"))
+        .filter(|(k, v)| {
+            // a service's stand-in API (`WISP_SLACK_API`…) too: a dev grid tries a team's Slack without a workspace
+            !v.is_empty()
+                && ((k.starts_with("WISP_") && (k.ends_with("_BIN") || k.ends_with("_API"))) || k == "WISP_WEB_DIR" || k == "WISP_LOG")
+        })
         .cloned()
         .collect();
     let unset: Vec<(&str, &str)> = HARNESS_BINS.iter().copied().filter(|(_, var)| !out.iter().any(|(k, _)| k == var)).collect();
@@ -147,6 +151,17 @@ fn dev_harness_env(env: &[(String, String)], data: &std::path::Path, real: bool)
 }
 
 /// `wisp-grid dev …`: until Ctrl-C or SIGTERM, then every box stopped first.
+/// `<data>/grid.json`'s sections for a dev grid: everything but where it listens, its domain and its sign-in, which
+/// dev mode sets. None, or not JSON: nothing.
+fn dev_file(data: &std::path::Path) -> serde_json::Map<String, serde_json::Value> {
+    let mut m: serde_json::Map<String, serde_json::Value> =
+        std::fs::read_to_string(data.join("grid.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+    for k in ["listen", "domain", "scheme", "auth", "publicPort"] {
+        m.remove(k);
+    }
+    m
+}
+
 async fn dev(args: &[String]) -> i32 {
     match dev_words(args) {
         Err((code, text)) => {
@@ -173,8 +188,9 @@ async fn dev(args: &[String]) -> i32 {
     let env: Vec<(String, String)> = std::env::vars().collect();
     let (pass, said) = dev_harness_env(&env, &data, args.iter().any(|a| a == "--real-harnesses"));
     eprintln!("{said}");
-    // a GitHub App to try team hubs with (GRID_GITHUB_APP_*), as `serve` takes one
-    let mut more = serde_json::Map::new();
+    // the data folder's grid.json, when it has one (channels, a GitHub App…), under the dev grid's own address and
+    // sign-in; then a GitHub App to try team hubs with (GRID_GITHUB_APP_*), as `serve` takes one
+    let mut more = dev_file(&data);
     if let Some(app) = crate::config::github_app_env(&crate::config::process_env()) {
         more.insert("githubApp".into(), app);
     }
@@ -306,6 +322,8 @@ mod tests {
             ("WISP_GROK_BIN", "/f/grok"),
             ("WISP_GH_BIN", "/f/gh"),
             ("WISP_WEB_DIR", "/w"),
+            ("WISP_SLACK_API", "http://127.0.0.1:1/api"),
+            ("WISP_TOKEN", "never"),
             ("PATH", "/usr/bin"),
             ("WISP_COPILOT_BIN", ""),
         ]
@@ -314,6 +332,8 @@ mod tests {
         .collect();
         let data = std::path::Path::new("/d");
         let (pass, said) = dev_harness_env(&env, data, false);
+        // a service's stand-in API goes to the boxes; any other WISP_ variable doesn't
+        assert!(pass.iter().any(|(k, _)| k == "WISP_SLACK_API") && !pass.iter().any(|(k, _)| k == "WISP_TOKEN"), "{pass:?}");
         let get = |k: &str| pass.iter().find(|(x, _)| x == k).map(|(_, v)| v.clone());
         assert_eq!(get("WISP_GROK_BIN").as_deref(), Some("/f/grok"), "every fake goes to the boxes");
         assert_eq!(get("WISP_GH_BIN").as_deref(), Some("/f/gh"));
@@ -349,5 +369,20 @@ mod tests {
             .unwrap_err();
         assert!(e.contains("boxd"), "{e}");
         assert!(box_options(&cfg(serde_json::json!({ "driver": "process" })).unwrap()).unwrap().boxd.is_none());
+    }
+
+    /// A dev grid takes its data folder's grid.json (channels, a GitHub App) but keeps its own address and sign-in.
+    #[test]
+    fn a_dev_grid_takes_its_folders_grid_json_but_not_its_address() {
+        let d = std::env::temp_dir().join(format!("wisp-grid-devfile-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        assert!(dev_file(&d).is_empty(), "none: nothing");
+        std::fs::write(d.join("grid.json"), r#"{"domain":"x.test","listen":{"port":1},"auth":{"dev":false},"channels":{"enabled":true}}"#)
+            .unwrap();
+        let m = dev_file(&d);
+        assert_eq!(m.keys().collect::<Vec<_>>(), ["channels"]);
+        std::fs::write(d.join("grid.json"), "not json").unwrap();
+        assert!(dev_file(&d).is_empty());
+        let _ = std::fs::remove_dir_all(&d);
     }
 }

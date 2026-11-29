@@ -56,7 +56,17 @@ impl Surface<'_> {
 /// `text`: the message, through `strip_formatting`. `session_id`: the task its thread belongs to.
 /// `thread_text`: the same message as it reads in that thread (None: `text`).
 pub async fn converse(c: &dyn Conversation, text: &str, session_id: Option<&str>, thread_text: Option<&str>) -> Result<Value> {
-    c.phone().heard(c.channel(), c.sender(), thread_text.unwrap_or(text));
+    // a message in a task's thread is that task's, and a command (`projects`, `help`) the channel's: only a new ask
+    // is a `chat.message` (a reply in a thread started a trigger's run again on every follow-up)
+    if session_id.is_none() {
+        let p = parse_message(text, c.ctx());
+        if p.command.as_deref().is_none_or(|n| n == "new") {
+            let taken = c.phone().heard(c.channel(), c.sender(), text).await;
+            if !taken.is_empty() {
+                return by_trigger(c, &p, &taken).await;
+            }
+        }
+    }
     if let Some(id) = session_id {
         let tc = c.phone().thread_ctx(id).await?;
         let ctx = ChannelCtx { thread: Some(tc), ..c.ctx().clone() };
@@ -67,6 +77,25 @@ pub async fn converse(c: &dyn Conversation, text: &str, session_id: Option<&str>
     }
     start(c, &parse_message(text, c.ctx())).await
 }
+
+/// A trigger on `chat.message` took the message and started its task: the thread is that task's (its report and the
+/// next message there reach it), and the channel starts none of its own. A team's `slack-ask` trigger and Slack's own
+/// task both answered one mention (found running a hub's Slack scenario).
+async fn by_trigger(c: &dyn Conversation, p: &Parsed, taken: &[String]) -> Result<Value> {
+    c.phone().count("start", Some("trigger"));
+    let thread = c.thread(p).await;
+    let sent = c.say(TAKEN.to_owned()).await?;
+    if let Some(first) = taken.first() {
+        let t = thread.map(|mut t| {
+            t.session = Some(first.clone());
+            t
+        });
+        c.acked(t.as_ref(), &sent);
+    }
+    Ok(sent)
+}
+
+pub use wisp_channels_api::conversation::TAKEN;
 
 fn start_opts(c: &dyn Conversation, thread: Option<Thread>) -> StartOpts {
     StartOpts {

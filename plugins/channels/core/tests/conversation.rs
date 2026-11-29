@@ -16,6 +16,8 @@ use wisp_kernel::Result;
 #[derive(Default)]
 struct FakePhone {
     log: Mutex<Vec<String>>,
+    /// the tasks a `chat.message` trigger starts for what it hears
+    taken: Vec<String>,
 }
 
 impl FakePhone {
@@ -42,8 +44,9 @@ impl Phone for FakePhone {
         Ok(())
     }
     fn thread_saved(&self) {}
-    fn heard(&self, channel: &str, sender: &str, text: &str) {
+    async fn heard(&self, channel: &str, sender: &str, text: &str) -> Vec<String> {
         self.note(format!("heard {channel} {sender} {text}"));
+        self.taken.clone()
     }
     async fn thread_ctx(&self, _s: &str) -> Result<ThreadCtx> {
         Ok(ThreadCtx { agent: "claude".into(), machine: String::new() })
@@ -173,6 +176,25 @@ async fn a_message_through_the_door_is_heard_by_triggers_and_starts_its_task() {
     assert_eq!(log[0], "heard test u1 in api plan: fix the login", "chat.message hears it first, as typed");
     assert_eq!(log[1], "start fix the login in api cap Some(Edits)");
     assert_eq!(c.said.lock().unwrap().as_slice(), ["▶ started"]);
+}
+
+/// A team's `slack-ask` trigger (`on: chat.message`) and Slack's own task both answered one mention: two tasks, the
+/// channel's on the default agent nobody signed in to. The trigger's task is the thread's now, and the only one.
+#[tokio::test]
+async fn a_message_a_trigger_takes_is_its_tasks_and_the_channel_starts_none() {
+    let phone = FakePhone { taken: vec!["t7".into()], ..FakePhone::default() };
+    let c = Chat { threaded: true, ..chat(&phone) };
+    converse(&c, "why is the build red?", None, None).await.unwrap();
+    assert!(!phone.log().iter().any(|l| l.starts_with("start ")), "{:?}", phone.log());
+    assert_eq!(c.said.lock().unwrap().as_slice(), [wisp_channels_core::conversation::TAKEN]);
+    assert_eq!(c.acked.lock().unwrap().as_slice(), [Some("t7".to_owned())], "its report comes back to the thread");
+    // in its thread, a reply follows the task up: no trigger hears it again
+    converse(&c, "and the tests?", Some("t7"), None).await.unwrap();
+    assert!(phone.log().contains(&"run t7 and the tests?".to_owned()));
+    assert_eq!(phone.log().iter().filter(|l| l.starts_with("heard ")).count(), 1, "{:?}", phone.log());
+    // a command is the channel's
+    converse(&c, "projects", None, None).await.unwrap();
+    assert_eq!(phone.log().iter().filter(|l| l.starts_with("heard ")).count(), 1, "{:?}", phone.log());
 }
 
 #[tokio::test]

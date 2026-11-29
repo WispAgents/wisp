@@ -71,10 +71,13 @@ channels:
     transport: slack
     enabled: true
     token: "${secret:SLACK_BOT_TOKEN}"
-    allow: [U01ANA, U02BEN]    # who may talk to it
+    allow: [U01ANA, U02BEN]    # who may talk to it, by member ID; [anyone]: everyone in the workspace
     cap: edits                 # the most a message may start: plan or edits, never Full auto
+    routing:
+      channel: C0123ABCD       # where a notice about a task with no Slack thread goes
 notifications:
   slack-news: { to: team-slack, on: [finished, asks, failed] }
+  digest: { to: team-slack, on: [standup-digest] }   # a trigger's name: its run's answer, when it ends
 ```
 
 ```sh
@@ -161,7 +164,10 @@ triggers:
 ```
 
 A **Slack mention** trigger works the same way: `on: chat.message`, `match: { channel: slack }`, and `users:`, the
-Slack member IDs who may start it. See [Automations, schedules and triggers](../schedules-and-triggers/).
+Slack member IDs who may start it (or `[anyone]`). The message is then the trigger's: the bot says "On it" in the
+thread, the task's answer comes there, and the channel starts no task of its own. A reply in that thread follows the
+task up. See [Automations, schedules and triggers](../schedules-and-triggers/), and
+[Team hubs](../../declare/team-hubs/#10-slack-and-linear) for a team's Slack and Linear on its hub.
 
 ## On your phone
 

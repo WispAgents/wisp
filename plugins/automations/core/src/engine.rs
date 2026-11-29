@@ -612,9 +612,11 @@ pub fn started(st: &mut State, job: &Job, session: &str, now: i64) {
 }
 
 /// How a job's run ended.
-#[derive(Debug, Clone, Copy, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Outcome {
     pub failed: bool,
+    /// what the failed turn said (its error, cut short): the log says why, not only that
+    pub why: String,
     /// its member answered `quiet` (nothing to do)
     pub quiet: bool,
     /// it was stopped or its task deleted before it finished: neither done nor a failure (its trigger may run again)
@@ -623,7 +625,7 @@ pub struct Outcome {
 }
 
 /// A run ended. → why the trigger paused, when that made it pause (the host notifies).
-pub fn ended(spec: &TriggerSpec, st: &mut State, session: &str, o: Outcome, now: i64) -> Option<String> {
+pub fn ended(spec: &TriggerSpec, st: &mut State, session: &str, o: &Outcome, now: i64) -> Option<String> {
     if !st.running.iter().any(|s| s == session) {
         return None;
     }
@@ -645,7 +647,13 @@ pub fn ended(spec: &TriggerSpec, st: &mut State, session: &str, o: Outcome, now:
         return None;
     }
     st.failures += 1;
-    st.log(now, "failed", &format!("{} in a row", st.failures), "", Some(session.to_owned()));
+    let why = o.why.split_whitespace().collect::<Vec<_>>().join(" ");
+    let said = if why.is_empty() {
+        format!("{} in a row", st.failures)
+    } else {
+        format!("{} in a row: {}", st.failures, why.chars().take(200).collect::<String>())
+    };
+    st.log(now, "failed", &said, "", Some(session.to_owned()));
     if let Some(c) = duration_ms(&spec.cooldown) {
         st.cooldown_until = Some(now + c);
     }
