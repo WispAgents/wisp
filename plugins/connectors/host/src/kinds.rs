@@ -175,6 +175,10 @@ async fn refresh(inner: &StoredKind, cache: &Cache) {
         for x in c.env.values_mut().chain(c.headers.values_mut()) {
             *x = reveal(&inner.ctx, &name, x).await;
         }
+        // checked before the bearer goes in: a stored token is a value, even one that reads `${secret:…}`
+        if unset(&c) {
+            continue;
+        }
         // signed in (Settings → Connectors): the token goes as a bearer header
         if c.oauth == Some(true)
             && !c.headers.contains_key("Authorization")
@@ -282,9 +286,10 @@ impl RunPart for Runs {
             .cloned()
             .unwrap_or_else(|| overlay_of(session.ext.get("wisp.runtime")));
         let own = self.own.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
-        let wanted =
-            |n: &String, c: &ConnectorSpec| gets(n, c, profile, &mode, &named) && self.reaches(&own, &q.harness, n, c) && !unset(c);
-        let mut out: BTreeMap<String, Value> = only.iter().filter(|(n, c)| wanted(n, c)).map(|(n, c)| (n.clone(), server_of(c))).collect();
+        let wanted = |n: &String, c: &ConnectorSpec| gets(n, c, profile, &mode, &named) && self.reaches(&own, &q.harness, n, c);
+        // the stored ones' unset secrets were left out by `refresh`, before their bearer went in
+        let mut out: BTreeMap<String, Value> =
+            only.iter().filter(|(n, c)| wanted(n, c) && !unset(c)).map(|(n, c)| (n.clone(), server_of(c))).collect();
         for (n, c) in self.cache.lock().unwrap_or_else(std::sync::PoisonError::into_inner).iter().filter(|(n, c)| wanted(n, c)) {
             out.entry(n.clone()).or_insert_with(|| server_of(c));
         }
@@ -482,7 +487,10 @@ mod tests {
             c.headers.insert("Authorization".into(), auth.into());
             (n.to_owned(), c)
         };
-        let r = runs(&[], vec![with("linear", "Bearer ${secret:LINEAR_API_KEY}"), with("sentry", "Bearer s-1")]);
+        // a `wisp run --formula` overlay's, as `before:run` read them (a stored one's is left out by `refresh`)
+        let r = runs(&[], Vec::new());
+        let list = vec![with("linear", "Bearer ${secret:LINEAR_API_KEY}"), with("sentry", "Bearer s-1")];
+        r.revealed.lock().unwrap().insert(Session::default().id.as_str().to_owned(), list);
         assert_eq!(names(&r, "claude"), ["sentry"]);
     }
 

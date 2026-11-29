@@ -303,12 +303,11 @@ nothing waits for a laptop to come back.
 
 ## 10. Slack and Linear
 
-A team's Slack talks to its hub, and Linear hands it new issues. One folder declares both:
+A team's Slack talks to its hub, and Linear hands it new issues. One folder declares both, next to the
+`automations.webhookTriggers: true` setting from [Webhooks from the internet](#9-webhooks-from-the-internet):
 
 ```yaml
 wisp: 1
-settings:
-  automations.webhookTriggers: true
 connectors:
   linear:                                   # the agents' Linear tools, to comment on the issue
     url: https://mcp.linear.app/mcp
