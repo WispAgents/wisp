@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.0.0-alpha.22] - 2026-11-29
+
 ### Added
 
 - **Team hubs send usage stats** (ADR-0149): on a grid with `telemetry: true`, making a team, invites, joins, deploy
