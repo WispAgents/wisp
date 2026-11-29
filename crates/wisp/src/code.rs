@@ -18,6 +18,8 @@ use crate::scripted::say;
 #[derive(Debug, Default, Clone)]
 #[allow(clippy::struct_excessive_bools)] // one per flag
 pub struct Opts {
+    /// a team hub's folder (`wisp grid plan|deploy`): its secrets are the team's (`wisp team secret <team>`)
+    pub team: Option<String>,
     pub files: Vec<String>,
     pub formulas: Vec<String>,
     pub profiles: Vec<String>,
@@ -285,12 +287,17 @@ fn need_files(o: &Opts, verb: &str) -> Result<()> {
 
 /// The plan, as the terminal shows it.
 /// `wisp validate`'s answer: each problem, each secret that isn't set here with how to set it; 0 when there's none.
-fn show_validate(plan: &Plan, loaded: &Loaded, st: &wisp_cli_api::Style) -> i32 {
+/// How to set secret `s` where the formula goes: this computer's, or a team hub's (on the grid, never in its box).
+fn set_secret_hint(s: &str, team: Option<&str>) -> String {
+    team.map_or_else(|| format!("wisp secret set {s}"), |t| format!("wisp team secret {t} {s}"))
+}
+
+fn show_validate(plan: &Plan, loaded: &Loaded, st: &wisp_cli_api::Style, team: Option<&str>) -> i32 {
     for p in &plan.problems {
         say(&format!("  {} {p}", paint(st, RED, "✗")));
     }
     for s in &plan.missing_secrets {
-        say(&format!("  {} secret {s} isn't set here (wisp secret set {s})", paint(st, RED, "✗")));
+        say(&format!("  {} secret {s} isn't set here ({})", paint(st, RED, "✗"), set_secret_hint(s, team)));
     }
     if plan.problems.is_empty() && plan.missing_secrets.is_empty() {
         let n = loaded.resources.len();
@@ -302,6 +309,11 @@ fn show_validate(plan: &Plan, loaded: &Loaded, st: &wisp_cli_api::Style) -> i32 
 }
 
 pub fn show_plan(p: &Plan, st: &wisp_cli_api::Style) {
+    show_plan_for(p, st, None);
+}
+
+/// [`show_plan`] for a team hub's folder, its secrets said as the team's.
+pub fn show_plan_for(p: &Plan, st: &wisp_cli_api::Style, team: Option<&str>) {
     for (mark, line) in wisp_resources_core::plan::lines(&p.ops) {
         let painted = match mark {
             '+' => format!("  {} {}", paint(st, GREEN, "+"), line),
@@ -355,7 +367,7 @@ pub fn show_plan(p: &Plan, st: &wisp_cli_api::Style) {
         say(&format!("  {} {}", paint(st, YELLOW, "!"), s));
     }
     for s in &p.missing_secrets {
-        say(&format!("  {} secret {s} isn't set here (wisp secret set {s})", paint(st, RED, "✗")));
+        say(&format!("  {} secret {s} isn't set here ({})", paint(st, RED, "✗"), set_secret_hint(s, team)));
     }
     for s in &p.problems {
         say(&format!("  {} {s}", paint(st, RED, "✗")));
@@ -539,14 +551,14 @@ pub async fn apply(c: &Client, verb: &str, o: &Opts, cwd: &Path) -> Result<i32> 
         return apply_json(c, verb, o, &plan, args, foreign).await;
     }
     if verb == "validate" {
-        return Ok(show_validate(&plan, &loaded, &st));
+        return Ok(show_validate(&plan, &loaded, &st, o.team.as_deref()));
     }
     say(&format!(
         "{} {}",
         paint(&st, BOLD, "Plan"),
         paint(&st, DIM, &format!("({}{})", loaded.sources.join(", "), if foreign { ", from elsewhere" } else { "" }))
     ));
-    show_plan(&plan, &st);
+    show_plan_for(&plan, &st, o.team.as_deref());
     if o.refresh_only {
         let done = c.cmd("resources.refresh", json!({ "resources": plan.drift })).await?;
         let n = done.as_array().map_or(0, Vec::len);
@@ -783,5 +795,13 @@ mod export_ask_tests {
         assert_eq!(unknown_kinds(&w(&["crew", "agents"]), &ks), None);
         assert_eq!(unknown_kinds(&w(&["nosuchkind"]), &ks).as_deref(), Some("no kind nosuchkind: agents, crew"));
         assert_eq!(unknown_kinds(&w(&["crew", "nope", "zap"]), &ks).as_deref(), Some("no kind nope, zap: agents, crew"));
+    }
+
+    /// A hub's folder: a missing secret is the team's to set on the grid, never this computer's (found deploying a
+    /// Linear trigger to a team hub, which said `wisp secret set`).
+    #[test]
+    fn a_missing_secret_is_set_where_the_formula_goes() {
+        assert_eq!(set_secret_hint("LINEAR_API_KEY", None), "wisp secret set LINEAR_API_KEY");
+        assert_eq!(set_secret_hint("LINEAR_API_KEY", Some("ops")), "wisp team secret ops LINEAR_API_KEY");
     }
 }

@@ -54,7 +54,12 @@ fn field_of(spec: &ChannelSpec, field: &str) -> String {
     if field == "token" {
         return spec.token.clone();
     }
-    spec.routing.as_ref().and_then(|r| r.get(field)).and_then(Value::as_str).unwrap_or_default().to_owned()
+    let routed = spec.routing.as_ref().and_then(|r| r.get(field)).and_then(Value::as_str).unwrap_or_default().to_owned();
+    // a Slack channel's `token` is its bot token when `routing` names none (lib.rs `bot_token`)
+    if routed.is_empty() && field == "botToken" && spec.transport == "slack" {
+        return spec.token.clone();
+    }
+    routed
 }
 
 /// The secret fields that hold something: a `${secret:}` that secrets.json has, or (written by hand) a value.
@@ -108,7 +113,7 @@ pub async fn status_of(ctx: &Ctx, live: &Live, transport: &str, cloud: bool) -> 
     };
     let linked = match transport {
         "telegram" => u32::from(text("chatId").is_some()),
-        _ => cfg.get("senders").and_then(Value::as_array).map_or(0, |a| u32::try_from(a.len()).unwrap_or(u32::MAX)),
+        _ => u32::try_from(wisp_channels_api::policy::senders_of(&cfg).len()).unwrap_or(u32::MAX),
     };
     let st = lock(&live.st.status).get(transport).cloned();
     let enabled = spec.is_some_and(|s| s.enabled == Some(true));
@@ -366,7 +371,7 @@ fn tg_linked(cfg: Option<&Value>) -> bool {
 fn linked_already(t: &str, cfg: Option<&Value>) -> bool {
     match t {
         "telegram" => tg_linked(cfg),
-        _ => cfg.and_then(|c| c.get("senders")).and_then(Value::as_array).is_some_and(|a| !a.is_empty()),
+        _ => cfg.is_some_and(|c| !wisp_channels_api::policy::senders_of(c).is_empty()),
     }
 }
 
@@ -413,6 +418,7 @@ mod tests {
         assert!(linked_already("slack", Some(&json!({ "senders": ["U1"], "linkCode": "" }))));
         assert!(linked_already("discord", Some(&json!({ "senders": ["1"] }))));
         assert!(!linked_already("slack", Some(&json!({ "senders": [] }))));
+        assert!(linked_already("slack", Some(&json!({ "senders": [], "allow": ["anyone"] }))), "a declared allow is linked");
         assert!(!linked_already("discord", None));
         assert!(linked_already("telegram", Some(&json!({ "chatId": 42 }))));
         assert!(!linked_already("telegram", Some(&json!({ "chatId": null, "senders": ["x"] }))));

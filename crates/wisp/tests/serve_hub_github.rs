@@ -1,6 +1,6 @@
 //! A team hub's GitHub App webhooks on a real `wisp serve` (ADR-0148 §8e), the grid stood in for by the proxy secret and
-//! `x-wisp-proxy-via: github`: an `issues` event starts the trigger of the project that names its repo (by name or
-//! folder), once however often it comes, and no other project's; a person, a viewer or a deploy key can't post one.
+//! `x-wisp-proxy-via: github`: answered at once, an `issues` event starts the trigger of the project that names its repo
+//! (by name or folder), once however often it comes, and no other project's; a person, a viewer or a deploy key can't post one.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 mod common;
@@ -56,8 +56,11 @@ async fn a_github_issue_webhook_starts_the_trigger_of_the_project_naming_its_rep
         let (s, v) = post(via).await;
         assert_eq!(s, 403, "{via}: {v}");
     }
+    // answered at once (GitHub gives a delivery 10 s); the trigger decides after
+    let t0 = std::time::Instant::now();
     let (s, v) = post("github").await;
-    assert_eq!((s, v["pushed"].clone()), (200, json!(1)), "{v}");
+    assert_eq!((s, v["events"].clone()), (202, json!(1)), "{v}");
+    assert!(t0.elapsed() < Duration::from_secs(2), "answered in {:?}", t0.elapsed());
     // the trigger of the project naming acme-org/app started its task; the other project's didn't
     let mut prompts = Vec::new();
     for _ in 0..100 {
@@ -89,5 +92,7 @@ async fn a_github_issue_webhook_starts_the_trigger_of_the_project_naming_its_rep
         .send()
         .await
         .unwrap();
-    assert_eq!(r.json::<Value>().await.unwrap()["pushed"], 0);
+    assert_eq!(r.status().as_u16(), 202);
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert_eq!(api.cmd("runtime.list", json!({})).await.as_array().unwrap().len(), 1, "no project names someone/else");
 }

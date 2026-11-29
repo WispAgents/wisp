@@ -239,3 +239,15 @@ async fn a_full_auto_task_has_no_reply_buttons_and_a_reply_tap_is_refused_doc26a
     assert_eq!(h.net.sent("answerCallbackQuery")[0]["text"], wisp_channels_api::IN_WORDS);
     assert!(h.net.sent("editMessageReplyMarkup").is_empty(), "the keyboard stays");
 }
+
+/// A `chat.message` trigger took the message: its task answers in this chat, and the classic path's "Reply to one of
+/// wisp's messages" (or a second task) doesn't follow.
+#[tokio::test]
+async fn a_message_a_trigger_takes_is_answered_by_its_task_alone() {
+    let h = hub(false, &[update(1, message("why is the build red?"))]);
+    *h.phone.taken.lock().unwrap() = vec!["t7".into()];
+    run(&h).await;
+    assert_eq!(h.phone.heard.lock().unwrap().len(), 1);
+    assert_eq!(said(&h), [wisp_channels_api::conversation::TAKEN]);
+    assert_eq!(h.started_from("t7").map(|s| s.0), Some("telegram".into()), "its report comes back here");
+}

@@ -96,6 +96,15 @@ pub(crate) fn asked(ctx: &Ctx, live: &Arc<Live>, session: &str) {
     ctx.spawn(async move { fan_out(&c, &l, &id, None).await });
 }
 
+/// A task's report as a channel's own thread reads it (its answer, not only that it ended), for a notification on the
+/// trigger that started it: a team's standup digest said "It's done." and nothing of the digest.
+pub(crate) async fn report_of(ctx: &Ctx, session: &str) -> Option<Msg> {
+    let s = task(ctx, session).await?;
+    let projects = Phone::projects(&hub::KPhone(ctx.clone())).await.unwrap_or_default();
+    let project = s.cwd.as_deref().and_then(|c| project_of(c, &projects)).map(|p| p.name.clone());
+    Some(message(&s, project.as_deref(), None))
+}
+
 /// For a declared notification: false when the fan-out already covers this transport for this task.
 pub(crate) fn covered(live: &Live, t: &dyn Transport, s: &SessionView) -> bool {
     s.agent != "wisp" && answers(t, live, s)

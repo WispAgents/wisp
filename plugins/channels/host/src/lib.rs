@@ -74,7 +74,19 @@ async fn config_of(ctx: &Ctx, c: &kinds::ChannelSpec) -> Value {
             };
         }
     }
+    bot_token(&c.transport, &mut cfg);
     cfg
+}
+
+/// Slack's bot token is its `botToken`: a formula's `token` (the schema's "its bot token or key") is it when `routing`
+/// names none. A team's Slack channel declared with `token:` stayed "incomplete, missing botToken" (found on a hub).
+fn bot_token(transport: &str, cfg: &mut Value) {
+    if transport == "slack"
+        && cfg.get("botToken").and_then(Value::as_str).is_none_or(str::is_empty)
+        && let Some(t) = cfg.get("token").and_then(Value::as_str).filter(|t| !t.is_empty())
+    {
+        cfg["botToken"] = json!(t);
+    }
 }
 
 /// A declared config's fingerprint, kept in memory only (it holds the revealed token).
@@ -166,15 +178,37 @@ fn in_projects(projects: &[String], cwd: &str) -> bool {
     projects.is_empty() || projects.iter().any(|p| wisp_runtime_api::paths::is_within(cwd, p))
 }
 
+/// The events a notification's `on:` may name; anything else there is a trigger's name.
+const EVENTS: [&str; 5] = ["finished", "failed", "asks", "limit", "drain"];
+
+/// The notifications `event` about a task is for, each with whether it named the trigger that started the task (then it
+/// says the run's answer). A trigger's name counts only when its run ends: finished or failed.
+fn due_for(notes: Vec<kinds::NotificationSpec>, event: &str, trigger: Option<&str>) -> Vec<(kinds::NotificationSpec, bool)> {
+    let trigger = trigger.filter(|_| matches!(event, "finished" | "failed"));
+    notes
+        .into_iter()
+        .filter_map(|n| {
+            let by_name = trigger.is_some_and(|t| n.on.iter().any(|e| e == t));
+            (by_name || n.on.iter().any(|e| e == event)).then_some((n, by_name))
+        })
+        .collect()
+}
+
 /// Sends `event` about a task to every notification that asks for it. `fanned`: the same event goes to the channels
 /// the task came from (report.rs), so a notification to one of them is already said.
 async fn notify(ctx: &Ctx, live: &Arc<Live>, event: &str, session: &str, text: &str, actions: Vec<Action>, fanned: bool) {
-    let due: Vec<kinds::NotificationSpec> =
-        lock(&live.notes).iter().filter(|(_, n)| n.on.iter().any(|e| e == event)).map(|(_, n)| n.clone()).collect();
-    if due.is_empty() {
+    let notes: Vec<kinds::NotificationSpec> = lock(&live.notes).iter().map(|(_, n)| n.clone()).collect();
+    // `on:` names an event, or a trigger: that trigger's run finished or failed (a standup digest to Slack)
+    let ends = matches!(event, "finished" | "failed");
+    if !notes.iter().any(|n| n.on.iter().any(|e| e == event || (ends && !EVENTS.contains(&e.as_str())))) {
         return;
     }
     let Ok(task) = hub::typed::<wisp_runtime_api::commands::Get>(ctx, hub::get(session)).await else { return };
+    let trigger = task.pointer("/ext/wisp.automations/trigger").and_then(Value::as_str);
+    let due = due_for(notes, event, trigger);
+    if due.is_empty() {
+        return;
+    }
     let view = hub::session_view(&task);
     let cwd = view.cwd.clone().unwrap_or_default();
     let title = match event {
@@ -196,8 +230,17 @@ async fn notify(ctx: &Ctx, live: &Arc<Live>, event: &str, session: &str, text: &
         _ => actions,
     };
     let msg = Msg { title, text: text.to_owned(), actions };
-    for n in due.into_iter().filter(|n| in_projects(&n.projects, &cwd)) {
-        if let Err(e) = deliver(ctx, live, &n.to, event, &msg, &view, fanned, setup).await {
+    let mut report: Option<Msg> = None;
+    for (n, by_name) in due.into_iter().filter(|(n, _)| in_projects(&n.projects, &cwd)) {
+        let msg = if by_name {
+            if report.is_none() {
+                report = report::report_of(ctx, session).await;
+            }
+            report.as_ref().unwrap_or(&msg)
+        } else {
+            &msg
+        };
+        if let Err(e) = deliver(ctx, live, &n.to, event, msg, &view, fanned, setup).await {
             tracing::warn!(to = %n.to, "notification not sent: {}", e.message);
         }
     }
@@ -487,6 +530,26 @@ impl Plugin for ChannelsPlugin {
 mod tests {
     use super::*;
 
+    /// A team's `digest-to-slack: { on: [standup-digest] }` never fired: only `finished`, `failed` and `asks` were
+    /// matched, though the schema names a trigger's name.
+    #[test]
+    fn a_notification_on_a_triggers_name_is_due_when_its_run_ends() {
+        let n = |on: &[&str]| kinds::NotificationSpec {
+            on: on.iter().map(|s| (*s).to_owned()).collect(),
+            to: "slack".into(),
+            ..Default::default()
+        };
+        let notes = || vec![n(&["standup-digest"]), n(&["finished"]), n(&["asks"])];
+        let names = |d: Vec<(kinds::NotificationSpec, bool)>| d.into_iter().map(|(n, by)| (n.on[0].clone(), by)).collect::<Vec<_>>();
+        assert_eq!(
+            names(due_for(notes(), "finished", Some("standup-digest"))),
+            [("standup-digest".to_owned(), true), ("finished".to_owned(), false)]
+        );
+        assert_eq!(names(due_for(notes(), "failed", Some("standup-digest"))), [("standup-digest".to_owned(), true)]);
+        assert_eq!(names(due_for(notes(), "asks", Some("standup-digest"))), [("asks".to_owned(), false)], "only its run's end");
+        assert_eq!(names(due_for(notes(), "finished", None)), [("finished".to_owned(), false)], "a task no trigger started");
+    }
+
     #[test]
     fn manifest_is_valid() {
         let m = ChannelsPlugin.manifest();
@@ -517,5 +580,20 @@ mod tests {
         assert!(in_projects(&[], "/any"));
         assert!(in_projects(&["/w/api/".into()], "/w/api/src"));
         assert!(!in_projects(&["/w/api".into()], "/w/apix"));
+    }
+
+    /// A Slack channel declared with `token:` (as the schema says: its bot token) is its `botToken`; one `routing` names
+    /// wins; another transport's token stays its own.
+    #[test]
+    fn a_slack_channels_token_is_its_bot_token() {
+        let mut c = serde_json::json!({ "token": "xoxb-1", "signingSecret": "s" });
+        bot_token("slack", &mut c);
+        assert_eq!(c["botToken"], "xoxb-1");
+        let mut named = serde_json::json!({ "token": "xoxb-1", "botToken": "xoxb-2" });
+        bot_token("slack", &mut named);
+        assert_eq!(named["botToken"], "xoxb-2");
+        let mut tg = serde_json::json!({ "token": "123:abc" });
+        bot_token("telegram", &mut tg);
+        assert!(tg.get("botToken").is_none());
     }
 }

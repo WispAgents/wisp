@@ -5,6 +5,31 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.0.0-alpha.21] - 2026-11-29
+
+### Fixed
+
+- **A woken team hub reaches its repos at once.** Its GitHub App token's first renewal came before the grid counted
+  the hub's box running, and the next try was 5 minutes later; it now tries again in 15 seconds, then less often.
+- **A cloud box running an agent's turn is no longer stopped as idle.** Nothing told the grid a turn was running, so a
+  hub's or a sandbox's job with nobody watching was stopped after the idle time and stayed "running" for good.
+- **A declared channel's `allow:` list works.** It reached no channel, so a team's Slack or Discord ignored everyone
+  until each person linked; `allow: [anyone]` lets everyone in the workspace in (still capped by `cap:`).
+- **A Slack mention a `chat.message` trigger takes starts one task, not two.** The trigger's task answers in the
+  thread, and a reply there follows it up instead of starting the trigger again.
+- **A notification `on:` a trigger's name fires**, with the run's answer (a standup digest to Slack), and Slack posts a
+  notice about a task with no Slack thread to `routing.channel` instead of dropping it.
+- **A trigger's sandboxed crew job is no longer logged "stopped" seconds after it starts**, and its end counts; a job
+  whose sandbox stopped is read there and ends.
+- **opencode stops at once when its model's use is spent** ("Free usage limit reached") and says so, instead of
+  waiting for good with no output.
+- **A connector whose `${secret:…}` isn't set isn't given to agents**: sent as written, the agent waited on a sign-in.
+- **A trigger's log says why a run failed** (its turn's error), not only "1 in a row".
+- **On a team hub, a missing secret's hint is `wisp team secret <team> <NAME>`**, a declared Slack channel's `token:`
+  is its bot token, `wisp-grid dev` reads the folder's `grid.json`, and the plan says when webhook triggers are off.
+- **GitHub's webhooks to a team hub no longer time out.** The hub answered only once a trigger had started its job (30
+  seconds with a sandbox), past GitHub's 10 seconds, so every delivery read as failed; it now answers at once.
+
 ## [1.0.0-alpha.20] - 2026-11-29
 
 ### Added

@@ -743,6 +743,14 @@ impl Runtime {
     }
 
     /// Each run going now (finishing ones too: their CLI is still alive) as `(task, pid of the CLI wisp spawned)`.
+    /// The tasks with a turn under way here: spawned, or saved as running and spawning (`GET /api/status`'s `live`).
+    pub fn running_count(&self) -> u32 {
+        let live = self.live.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let starting = self.starting.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let both = live.len() + starting.keys().filter(|k| !live.contains_key(*k)).count();
+        u32::try_from(both).unwrap_or(u32::MAX)
+    }
+
     pub fn live_pids(&self) -> Vec<(String, u32)> {
         let live = self.live.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         live.iter().map(|(id, l)| (id.clone(), l.pid)).collect()

@@ -270,8 +270,7 @@ impl Slack {
             self.post(&m.channel, &root, LINKED).await?;
             return Ok(());
         }
-        let senders: Vec<String> =
-            cfg.get("senders").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect();
+        let senders: Vec<String> = wisp_channels_api::policy::senders_of(&cfg);
         let g = {
             let (mut seen, mut limit) = (lock(&self.seen), lock(&self.limit));
             let id = m.ids().join(",");
@@ -311,6 +310,34 @@ impl Slack {
         let session = m.thread_ts.as_ref().and_then(|_| self.thread_of(&m.channel, &root));
         let c = conv::SlackConv { slack: self, phone, ctx, m: &m, root: root.clone() };
         self.hub.converse(&c, &typed, session.as_deref(), None).await.map(|_| ())
+    }
+
+    /// A declared notification about a task that has no Slack thread (a trigger's standup digest): a new message in
+    /// the channel `routing.channel` names, and the task keeps it as its thread, so a mention there follows it up. No
+    /// channel named: said once in the log, nothing posted (Slack has nowhere of its own to post).
+    async fn post_new(&self, msg: &Msg, sv: &SessionView) -> Result<()> {
+        let cfg = self.cfg();
+        let chat = s(&cfg, "channel").to_owned();
+        if chat.is_empty() {
+            return Err(WireError::invalid("Slack posts a notification to a channel: name its id in routing.channel (C0123…)."));
+        }
+        let me = lock(&self.me).as_ref().map(|m| m.name.clone());
+        let text = post::report(&msg.title, &msg.text, &[], None, chat.starts_with('D'), me.as_deref());
+        let mut b = body(&chat, "", &slack_text(&text));
+        if let Some(o) = b.as_object_mut() {
+            o.remove("thread_ts");
+        }
+        let token = s(&cfg, "botToken").to_owned();
+        let r = self.call("chat.postMessage", &b, &token).await?;
+        let ts = s(&r, "ts").to_owned();
+        if !ts.is_empty() {
+            let posted_in = r.get("channel").and_then(Value::as_str).unwrap_or(&chat).to_owned();
+            let mut remote = self.hub.remote_of(&sv.id).unwrap_or_default();
+            remote.insert(NAME.into(), json!({ "channel": posted_in, "ts": ts }));
+            self.hub.set_remote(&sv.id, remote);
+        }
+        self.hub.phone().count("report", Some("notice"));
+        Ok(())
     }
 
     /// Who this bot is isn't known yet (a box that just woke).
@@ -401,7 +428,9 @@ impl Transport for Slack {
     /// Only for a task started here: its report in its thread.
     async fn publish(&self, msg: &Msg, sv: Option<&SessionView>) -> Result<()> {
         let Some(sv) = sv else { return Ok(()) };
-        let Some(t) = self.hub.remote_of(&sv.id).and_then(|r| r.get(NAME).cloned()) else { return Ok(()) };
+        let Some(t) = self.hub.remote_of(&sv.id).and_then(|r| r.get(NAME).cloned()) else {
+            return self.post_new(msg, sv).await;
+        };
         let (chat, ts) = (s(&t, "channel").to_owned(), s(&t, "ts").to_owned());
         let by = self.hub.started_from(&sv.id).and_then(|(_, by)| by);
         let choices: Vec<String> =

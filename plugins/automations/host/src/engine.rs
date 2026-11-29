@@ -299,7 +299,7 @@ impl Engine {
             if !st.running.iter().any(|s| s == session) {
                 continue;
             }
-            if let Some(why) = core::ended(&t.spec, &mut st, session, o, now) {
+            if let Some(why) = core::ended(&t.spec, &mut st, session, &o, now) {
                 notify(ctx, &name, &why);
             }
             let call = ctx.root_call();
@@ -380,12 +380,12 @@ impl Engine {
             match run_look(ctx, call, &id).await {
                 RunLook::Going => {}
                 RunLook::Gone => {
-                    core::ended(&t.spec, st, &id, Outcome { stopped: true, ..Outcome::default() }, now);
+                    core::ended(&t.spec, st, &id, &Outcome { stopped: true, ..Outcome::default() }, now);
                 }
                 // a crew member's run ends with its report, which may come a little after its turn
                 RunLook::Idle if matches!(t.spec.target(), Target::Crew(_)) => {}
                 RunLook::Idle if st.idle.contains(&id) => {
-                    core::ended(&t.spec, st, &id, Outcome { stopped: true, ..Outcome::default() }, now);
+                    core::ended(&t.spec, st, &id, &Outcome { stopped: true, ..Outcome::default() }, now);
                 }
                 RunLook::Idle => idle.push(id),
             }
@@ -940,14 +940,42 @@ pub(crate) fn look_of(
     if busy || last.is_some_and(|l| l.status.is_live()) { RunLook::Going } else { RunLook::Idle }
 }
 
+/// A run on another machine (a crew job in its sandbox: `<machine>|<task>`): `(machine, task)`. This wisp has no such
+/// task, so a look here said "gone" and a tick logged a team's Linear triage "stopped before it finished" seconds after
+/// it started (and its report, when it came, counted for nothing). It's read on its machine, as the crew reads its jobs.
+pub(crate) fn on_other_machine(id: &str) -> Option<(&str, &str)> {
+    id.split_once('|').filter(|(m, t)| !m.is_empty() && !t.is_empty())
+}
+
+/// `cmd` for `task` on `machine` (`machines.route`; a sandbox asleep is woken for it).
+async fn routed<C: wisp_kernel::Command>(ctx: &Ctx, call: &Call, machine: &str, args: Value) -> Result<C::Out> {
+    let r = wisp_machines_api::RouteArgs {
+        id: Some(machine.to_owned()),
+        cmd: C::ID.to_owned(),
+        args,
+        mid: format!("automations-{}", wisp_kernel::ids::uuid7()),
+    };
+    let v = ctx.run::<wisp_machines_api::Route>(call, r).await?;
+    serde_json::from_value(v).map_err(|e| WireError::internal(format!("{}: {e}", C::ID)))
+}
+
 async fn run_look(ctx: &Ctx, call: &Call, id: &str) -> RunLook {
-    let got = ctx.run::<rt::Get>(call, rt::IdArgs { id: id.into() }).await;
-    let first = look_of(got.as_ref(), None);
-    if first != RunLook::Idle {
-        return first;
-    }
+    let (got, turns) = if let Some((machine, task)) = on_other_machine(id) {
+        let got = routed::<rt::Get>(ctx, call, machine, json!({ "id": task })).await;
+        if look_of(got.as_ref(), None) != RunLook::Idle {
+            return look_of(got.as_ref(), None);
+        }
+        (got, routed::<rt::Turns>(ctx, call, machine, json!({ "id": task, "limit": 1 })).await)
+    } else {
+        let got = ctx.run::<rt::Get>(call, rt::IdArgs { id: id.into() }).await;
+        if look_of(got.as_ref(), None) != RunLook::Idle {
+            return look_of(got.as_ref(), None);
+        }
+        let turns = ctx.run::<rt::Turns>(call, rt::TurnsArgs { id: id.into(), before: None, limit: Some(1), masked: None }).await;
+        (got, turns)
+    };
     // idle by its state: its last turn says whether it's held
-    match ctx.run::<rt::Turns>(call, rt::TurnsArgs { id: id.into(), before: None, limit: Some(1), masked: None }).await {
+    match turns {
         Ok(turns) => look_of(got.as_ref(), turns.last()),
         Err(_) => RunLook::Going,
     }
@@ -957,6 +985,7 @@ async fn run_look(ctx: &Ctx, call: &Call, id: &str) -> RunLook {
 pub fn outcome_of(ty: &str, data: &Value) -> Outcome {
     Outcome {
         failed: ty == "task.failed" || data.get("status").and_then(Value::as_str) == Some("error"),
+        why: if ty == "task.failed" { data.get("text").and_then(Value::as_str).unwrap_or_default().to_owned() } else { String::new() },
         quiet: data.get("quiet").and_then(Value::as_bool).unwrap_or(false),
         // a turn stopped (`turn.ended`, status stopped) ends its run, and isn't a failure
         stopped: ty == "turn.ended" && data.get("status").and_then(Value::as_str) == Some("stopped"),

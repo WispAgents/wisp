@@ -14,6 +14,9 @@ use crate::describe::describe_tool;
 pub const RATE_LIMIT_GRACE_MS: i64 = 60_000;
 
 static RATE_LIMITED: Re = Re::new(r"(?i)Rate limit exceeded|Too Many Requests|status(?:Code)?[=: ]+429\b");
+/// An answer no retry changes: the model's free use or the account's quota is spent. opencode logs it and goes quiet
+/// (with `--log-level ERROR` nothing follows), so the run waited for good: a hub's triage job sat "running" for hours.
+static SPENT: Re = Re::new(r"(?i)Free usage limit reached|insufficient_quota|exceeded your current quota|credit balance is too low");
 static REJECTED: Re = Re::new(r"permission requested: ([\w.-]+) \((.*?)\); auto-rejecting");
 static ANSI: Re = Re::new(r"\x1b\[[0-9;]*m");
 static LOGGED: Re = Re::new(r#"error\.error="((?:[^"\\]|\\.)*)""#);
@@ -46,6 +49,8 @@ pub struct OpencodeParser {
     cost: f64,
     limit_at: Option<i64>,
     limited: bool,
+    /// the model said its use is spent (`SPENT`): stopped at once, ended with its words
+    spent: Option<String>,
     started: Option<i64>,
 }
 
@@ -62,6 +67,7 @@ impl OpencodeParser {
             cost: 0.0,
             limit_at: None,
             limited: false,
+            spent: None,
             started: None,
         }
     }
@@ -222,9 +228,29 @@ impl LineParser for OpencodeParser {
         if self.limit_at.is_none() && !self.limited && RATE_LIMITED.is_match(text) {
             self.limit_at = Some(now_ms);
         }
+        if self.spent.is_none() && SPENT.is_match(&joined) {
+            let said = LOGGED.get().and_then(|re| re.captures_iter(&joined).last()).and_then(|c| c.get(1)).map(|m| m.as_str().to_owned());
+            let said = said.unwrap_or_else(|| joined.trim().to_owned());
+            self.spent = Some(said.strip_prefix("AI_APICallError: ").unwrap_or(&said).to_owned());
+            out.push(Out::Stop);
+        }
     }
 
     fn close(&mut self, exit: &Exit, now_ms: i64, out: &mut Vec<Out>) {
+        if let Some(said) = self.spent.clone() {
+            let which = if self.o.model.is_empty() { "opencode’s default model".to_owned() } else { format!("`{}`", self.o.model) };
+            let text = format!("{which} can't answer: {said} Pick another model, or connect your own provider with `opencode auth login`.");
+            let mut stats = Map::new();
+            stats.insert("durationMs".into(), self.duration(now_ms));
+            out.push(
+                HarnessEvent::Result(TurnResult {
+                    stats: serde_json::from_value(Value::Object(stats)).ok().map(Box::new),
+                    ..TurnResult::error(text)
+                })
+                .into(),
+            );
+            return;
+        }
         if self.limited {
             let which = if self.o.model.is_empty() { "opencode’s default model".to_owned() } else { format!("`{}`", self.o.model) };
             #[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
@@ -285,7 +311,7 @@ mod tests {
 
     #[test]
     fn patterns_compile() {
-        for p in [&RATE_LIMITED, &REJECTED, &ANSI, &LOGGED, &PATCH_PATH] {
+        for p in [&RATE_LIMITED, &SPENT, &REJECTED, &ANSI, &LOGGED, &PATCH_PATH] {
             assert!(p.compiles(), "{}", p.pattern());
         }
     }
@@ -311,6 +337,30 @@ mod tests {
         p.close(&Exit { signal: Some("SIGTERM".into()), stopped: true, ..Exit::default() }, 410, &mut out);
         let r = result(&out).map(|r| r.text.clone()).unwrap_or_default();
         assert!(r.starts_with("`opencode/big-pickle` is rate-limited right now") && r.contains("0s"), "{r}");
+    }
+
+    /// A hub's triage job on `opencode/deepseek-v4.1-flash-free` sat "running" for hours: opencode logged the spent free
+    /// use and went quiet. It stops at once now, and the turn says why.
+    #[test]
+    fn a_spent_free_model_stops_the_run_at_once_with_its_words() {
+        let mut p =
+            OpencodeParser::new(OpencodeOptions { model: "opencode/deepseek-v4.1-flash-free".into(), ..OpencodeOptions::default() });
+        let mut out = Vec::new();
+        p.stderr(
+            "timestamp=2026-11-29T09:45:55.845Z level=ERROR message=\"stream error\" error.error=\"AI_APICallError: Free usage limit reached. Subscribe to keep going: https://opencode.ai/go\"",
+            0,
+            &mut out,
+        );
+        assert!(out.iter().any(|o| matches!(o, Out::Stop)), "no wait for a retry that can't help");
+        p.close(&Exit { signal: Some("SIGTERM".into()), stopped: true, ..Exit::default() }, 10, &mut out);
+        let r = result(&out).unwrap();
+        assert!(r.is_error, "{r:?}");
+        assert!(
+            r.text.starts_with("`opencode/deepseek-v4.1-flash-free` can't answer: Free usage limit reached.")
+                && r.text.contains("opencode.ai/go"),
+            "{}",
+            r.text
+        );
     }
 
     #[test]

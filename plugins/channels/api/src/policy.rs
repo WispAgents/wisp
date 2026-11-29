@@ -19,9 +19,30 @@ pub fn approvals_here(channel: &str) -> bool {
     matches!(channel, "telegram" | "ntfy")
 }
 
-/// By stable id, never by a display name. An empty id is nobody.
+/// In a declared `allow:`, everyone who can reach the bot (a team's own Slack workspace): its messages still go no further
+/// than the channel's `cap`.
+pub const ANYONE: &str = "anyone";
+
+/// By stable id, never by a display name. An empty id is nobody; `anyone` in the list is any id.
 pub fn allowed(sender: Option<&str>, list: &[String]) -> bool {
-    sender.is_some_and(|s| !s.is_empty() && list.iter().any(|x| x == s))
+    sender.is_some_and(|s| !s.is_empty() && list.iter().any(|x| x == s || x == ANYONE))
+}
+
+/// Who may speak to a channel: the people who linked (`senders`) and the ones its declaration names (`allow`). A
+/// formula's `allow: [anyone]` or `allow: [U123]` reached no transport: a team's Slack stayed "linking" and
+/// dropped every message (found running a hub's Slack scenario).
+pub fn senders_of(cfg: &serde_json::Value) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for k in ["senders", "allow"] {
+        for v in cfg.get(k).and_then(serde_json::Value::as_array).into_iter().flatten() {
+            if let Some(s) = v.as_str().filter(|s| !s.is_empty())
+                && !out.iter().any(|o| o == s)
+            {
+                out.push(s.to_owned());
+            }
+        }
+    }
+    out
 }
 
 /// Event ids already handled, the newest `max` kept.
@@ -349,4 +370,23 @@ fn asked_line<'a>(prompt: &'a str, at: usize, line: &str) -> Option<&'a str> {
     let rest = prompt.get(body_at..)?.strip_prefix("\n\n<message>\n")?;
     let end = rest.find(TAIL)?;
     Some(&rest[..end])
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn a_declared_allow_lets_its_people_or_anyone_speak() {
+        let cfg = json!({ "senders": ["U1"], "allow": ["U2", "U1", ""] });
+        assert_eq!(senders_of(&cfg), vec!["U1".to_owned(), "U2".to_owned()]);
+        assert!(allowed(Some("U2"), &senders_of(&cfg)));
+        assert!(!allowed(Some("U3"), &senders_of(&cfg)));
+        let open = senders_of(&json!({ "allow": [ANYONE] }));
+        assert!(allowed(Some("U9"), &open));
+        assert!(!allowed(Some(""), &open) && !allowed(None, &open), "nobody is still nobody");
+        assert_eq!(senders_of(&json!({})), Vec::<String>::new());
+    }
 }

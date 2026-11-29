@@ -103,7 +103,7 @@ impl Discord {
     }
 
     fn senders(&self) -> Vec<String> {
-        self.cfg().get("senders").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect()
+        wisp_channels_api::policy::senders_of(&self.cfg())
     }
 
     /// The line a `link <code>` gets; a match links them (by their stable id) and uses the code up, a miss counts

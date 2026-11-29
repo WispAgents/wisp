@@ -73,7 +73,7 @@ fn concurrency_queue() {
     running(&mut st);
     assert!(matches!(admit("t", &s, &mut st, ev("a"), &w(0)), Decision::Queued(_)));
     assert!(drain(&s, &mut st, &w(1)).is_empty(), "still running");
-    ended(&s, &mut st, "s1", Outcome::default(), 2);
+    ended(&s, &mut st, "s1", &Outcome::default(), 2);
     let d = drain(&s, &mut st, &w(3));
     assert!(matches!(d.as_slice(), [Decision::Start(j)] if j.events[0].key == "a"));
 }
@@ -175,7 +175,7 @@ fn member_quiet_answer_is_skipped_not_failed() {
     let (s, mut st) = (spec(), State::default());
     st.running = vec!["s1".into()];
     st.failures = 2;
-    assert_eq!(ended(&s, &mut st, "s1", Outcome { quiet: true, ..Outcome::default() }, 5), None);
+    assert_eq!(ended(&s, &mut st, "s1", &Outcome { quiet: true, ..Outcome::default() }, 5), None);
     assert_eq!((st.failures, st.deliveries.back().unwrap().result.as_str()), (2, "skipped by member"));
 }
 
@@ -186,13 +186,14 @@ fn three_failures_pause_and_notify() {
     let failed = Outcome { failed: true, ..Outcome::default() };
     for i in 0..2 {
         st.running = vec![format!("s{i}")];
-        assert_eq!(ended(&s, &mut st, &format!("s{i}"), failed, i), None);
+        assert_eq!(ended(&s, &mut st, &format!("s{i}"), &failed, i), None);
     }
     // a cooldown holds the next one
     assert!(matches!(admit("t", &s, &mut st, ev("a"), &w(10)), Decision::Held(w) if w.contains("cooling")));
     st.running = vec!["s9".into()];
-    let why = ended(&s, &mut st, "s9", failed, 100).unwrap();
+    let why = ended(&s, &mut st, "s9", &failed, 100).unwrap();
     assert!(why.contains("3 failed runs"));
+    assert_eq!(st.deliveries.back().map(|l| l.why.as_str()), Some("3 in a row"));
     assert!(matches!(admit("t", &s, &mut st, ev("b"), &w(200_000)), Decision::Skipped(w) if w.starts_with("paused")));
 }
 
@@ -221,7 +222,7 @@ fn budget_guard_holds_triggered_run_over_daily_cap() {
     let mut st = State::default();
     let Decision::Start(_) = admit("t", &s, &mut st, ev("1"), &w(0)) else { panic!() };
     st.running = vec!["s1".into()];
-    ended(&s, &mut st, "s1", Outcome { cost: 1.2, ..Outcome::default() }, 10);
+    ended(&s, &mut st, "s1", &Outcome { cost: 1.2, ..Outcome::default() }, 10);
     let Decision::Held(why) = admit("t", &s, &mut st, ev("2"), &w(20)) else { panic!("held") };
     assert!(why.contains("budget"), "{why}");
     // the next day it goes
@@ -545,4 +546,14 @@ fn paths_read_file_by_file_like_gitignore() {
     assert!(!filters_pass(&not_docs, &pay(json!({ "paths": ["a.md"] }))));
     assert!(!filters_pass(&not_docs, &pay(json!({}))), "no files said: no match");
     assert!(filters_pass(&with("paths", json!("src/**/lib.rs")), &pay(json!({ "paths": ["src/lib.rs"] }))), "**/ is zero folders too");
+}
+
+/// A hub's Slack question ran as a harness nobody signed in to: the log said "failed, 1 in a row" and nothing else.
+#[test]
+fn a_failed_run_says_what_its_turn_said() {
+    let s = spec();
+    let mut st = State { running: vec!["s1".into()], ..State::default() };
+    let o = Outcome { failed: true, why: "Not logged in ·\n Please run /login".into(), ..Outcome::default() };
+    ended(&s, &mut st, "s1", &o, 1);
+    assert_eq!(st.deliveries.back().map(|l| l.why.as_str()), Some("1 in a row: Not logged in · Please run /login"));
 }

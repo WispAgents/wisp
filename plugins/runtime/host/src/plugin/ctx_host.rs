@@ -117,6 +117,18 @@ impl wisp_machine_api::this_mac::LiveRuns for Runs {
     }
 }
 
+/// The turns running here, for `GET /api/status` (`kernel.status`): the grid stops a box it thinks idle, and with no
+/// part saying so a hub's or a sandbox's agent, working with nobody watching, was stopped mid-turn after the idle time
+/// (a team's Linear triage, found on a dev hub: the job stayed "running" for ever in a sandbox that was asleep).
+pub(super) struct Busy(pub(super) Slot);
+
+impl wisp_kernel::http::StatusPart for Busy {
+    fn liveness(&self) -> wisp_kernel::http::Liveness {
+        let live = rt(&self.0).map_or(0, |r| r.running_count());
+        wisp_kernel::http::Liveness { live, ..wisp_kernel::http::Liveness::default() }
+    }
+}
+
 /// One runtime event, typed, on its way to a call (`emit`) or a write's outbox (ADR-0074).
 enum Out<'a> {
     Created(&'a wisp_runtime_api::events::SessionCreated),

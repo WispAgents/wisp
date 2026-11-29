@@ -162,7 +162,7 @@ impl Plugin for Automations {
         let got = self.0.clone();
         s.command::<TriggerPush, _, _>(move |_, _, ev: TriggerEvent| {
             got.0.lock().unwrap().push(ev);
-            async move { Ok(Count { n: 1 }) }
+            async move { Ok(Count { n: 1, ..Count::default() }) }
         });
         Ok(())
     }

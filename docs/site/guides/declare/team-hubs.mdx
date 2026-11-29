@@ -301,6 +301,74 @@ wisp team url-revoke acme <id>
 The token is the only way in, and the trigger still checks its secret or signature. The hub wakes for each call, so
 nothing waits for a laptop to come back.
 
+## 10. Slack and Linear
+
+A team's Slack talks to its hub, and Linear hands it new issues. One folder declares both:
+
+```yaml
+wisp: 1
+# webhook triggers are on (step 9's settings)
+connectors:
+  linear:                                   # the agents' Linear tools, to comment on the issue
+    url: https://mcp.linear.app/mcp
+    headers: { Authorization: "Bearer ${secret:LINEAR_API_KEY}" }
+channels:
+  team-slack:
+    transport: slack
+    enabled: true
+    token: "${secret:SLACK_BOT_TOKEN}"      # the bot token, xoxb-…
+    routing:
+      signingSecret: "${secret:SLACK_SIGNING_SECRET}"
+      channel: C0123ABCD                    # where notices about tasks with no Slack thread go (#eng-agents)
+    allow: [anyone]                         # everyone in the workspace; or member IDs, [U01ANA, U02BEN]
+    cap: edits                              # the most a message may start: plan or edits
+notifications:
+  digest-to-slack: { on: [standup-digest], to: team-slack }   # a trigger's name: its run's answer
+  trouble: { on: [failed, asks], to: team-slack }
+triggers:
+  linear-triage:
+    on: webhook
+    header: Linear-Signature
+    secret: "${secret:LINEAR_WEBHOOK_SECRET}"
+    match: { type: Issue, action: create, data.labels.name: agent }
+    project: app
+    crew: triager
+    prompt: "New Linear issue {event.payload.data.identifier}: {event.payload.data.title}. Comment on it with what you found."
+  slack-ask:
+    on: chat.message                        # a mention of the bot, or a DM
+    users: [anyone]
+    project: app
+    agent: claude
+    mode: plan
+    prompt: "{event.summary}"
+  standup-digest:
+    on: schedule
+    cron: every weekday at 9
+    tz: Europe/Zurich
+    project: app
+    mode: edits                             # it runs gh: Plan mode can't
+    prompt: "List the pull requests merged since yesterday at 9, one line each."
+```
+
+```sh
+printf %s "$SLACK_BOT_TOKEN" | wisp team secret acme SLACK_BOT_TOKEN
+printf %s "$SLACK_SIGNING_SECRET" | wisp team secret acme SLACK_SIGNING_SECRET
+printf %s "$LINEAR_API_KEY" | wisp team secret acme LINEAR_API_KEY
+printf %s "$LINEAR_WEBHOOK_SECRET" | wisp team secret acme LINEAR_WEBHOOK_SECRET
+wisp team url acme linear-triage            # paste it in Linear: Settings → API → Webhooks
+```
+
+In Slack's app settings, **Event Subscriptions** → the channel's URL (Settings → General → **Phone** → Slack on the hub
+shows it, with the app's manifest). Open the hub first: Slack checks the URL at once, and an asleep hub can't answer.
+
+- A message a `chat.message` trigger takes is that trigger's task: the bot answers "On it" in the thread, the task's
+  answer follows there, and a reply in the thread follows the task up. With no such trigger, the channel starts its
+  own task.
+- A connector whose secret isn't set isn't given to the agents (they'd wait on a sign-in nobody can give). Set it,
+  and the next task has it.
+- Pick each trigger's agent (`agent:`) or a crew member: a task on a harness nobody signed in to on the hub fails at
+  once, and the trigger's log and the Slack thread say why.
+
 ## What a key and a role can't do
 
 - A deploy key changes what's declared on its own team's hub. It can't start tasks, read tasks or secrets, reach

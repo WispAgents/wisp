@@ -210,10 +210,10 @@
           ]
         },
         "routing": {
-          "description": "the transport's own settings (ntfy: `server`, `topic`; Slack: `appToken`…), merged into its\nconfig; where its tasks run (a project or machine), and thread rules"
+          "description": "the transport's own settings (ntfy: `server`, `topic`; Slack: `signingSecret` or `appToken`, and `channel`, the\nchannel id its notifications post to), merged into its config; where its tasks run (a project or machine), and\nthread rules"
         },
         "token": {
-          "description": "its bot token or key, as `${secret:NAME}`",
+          "description": "its bot token or key, as `${secret:NAME}` (Slack: its bot token, `xoxb-…`; its signing secret, or its app token\non a computer, goes in `routing`)",
           "type": "string"
         },
         "transport": {
