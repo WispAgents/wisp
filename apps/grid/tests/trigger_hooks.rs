@@ -134,7 +134,14 @@ async fn a_trigger_url_reaches_its_computers_trigger_by_its_token_and_nothing_el
     }
     assert_eq!(g.held.count(&studio.id).unwrap(), 3);
     let kept: Vec<String> = g.db.with(|c| c.prepare("SELECT sealed FROM hook_held")?.query_map([], |r| r.get(0))?.collect()).unwrap();
-    assert!(kept.iter().all(|k| !k.contains("one") && !k.contains("triggers")), "held sealed: {kept:?}");
+    // the stored bytes, not their base64 spelling: random base64 says "one" now and then (a flaky CI run)
+    let plain = |k: &String| {
+        use base64::Engine as _;
+        let bytes: Vec<u8> =
+            k.split('.').flat_map(|p| base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(p).unwrap_or_default()).collect();
+        [b"one".as_slice(), b"triggers"].iter().any(|w| bytes.windows(w.len()).any(|x| x == *w))
+    };
+    assert!(kept.len() == 3 && kept.iter().all(|k| k.split('.').count() == 3 && !plain(k)), "held sealed: {kept:?}");
 
     // back: the held calls go to it in order; it fails the first try (503), which is tried again
     let got: Got = Got::default();
