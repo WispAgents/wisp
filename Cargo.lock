@@ -4250,6 +4250,7 @@ dependencies = [
  "wisp-crew-api",
  "wisp-events-api",
  "wisp-kernel",
+ "wisp-machines-api",
  "wisp-proc",
  "wisp-resources-api",
  "wisp-runtime-api",

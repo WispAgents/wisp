@@ -112,3 +112,6 @@ pub trait Conversation: Send + Sync {
         BTW_HELP
     }
 }
+
+/// The first reply when a `chat.message` trigger took the message: its task answers there.
+pub const TAKEN: &str = "On it: a trigger took this. Its answer comes in this thread.";

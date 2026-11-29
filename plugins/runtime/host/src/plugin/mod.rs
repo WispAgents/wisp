@@ -109,6 +109,8 @@ impl Plugin for RuntimePlugin {
         s.contribute(&wisp_kernel::scope::TASKS, Arc::new(Tree(slot.clone())) as Arc<dyn wisp_kernel::scope::TaskTree>);
         // This computer's runs: each by the pid wisp spawned (audit I IS12)
         s.contribute(&wisp_machine_api::this_mac::RUNS, Arc::new(Runs(slot.clone())) as Arc<dyn wisp_machine_api::this_mac::LiveRuns>);
+        // the turns running here keep a cloud box up (`GET /api/status`'s `live`, which the grid reads)
+        s.contribute(&wisp_kernel::http::STATUS, Arc::new(ctx_host::Busy(slot.clone())) as Arc<dyn wisp_kernel::http::StatusPart>);
         s.on_start(move |ctx| async move {
             let store = ctx.service::<Store>()?;
             let proc = ctx.service::<Proc>()?;

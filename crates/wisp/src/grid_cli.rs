@@ -128,7 +128,7 @@ async fn apply(port: u16, verb: &str, o: &Opts, cwd: &Path) -> Result<i32> {
     let c = hub_client(port, &t, &src).await?;
     say(&paint(&crate::cli::style(), DIM, &format!("  ◌ {} hub at {} ({src})", t.team, t.hub)));
     let verb = if verb == "deploy" { "apply" } else { verb };
-    let o = Opts { words: Vec::new(), files: vec![dir.display().to_string()], ..o.clone() };
+    let o = Opts { words: Vec::new(), files: vec![dir.display().to_string()], team: Some(t.team.clone()), ..o.clone() };
     crate::code::apply(&c, verb, &o, cwd).await
 }
 

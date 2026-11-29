@@ -92,7 +92,16 @@ impl ResourceKind for TriggerKind {
             Target::Workflow(w) => format!("runs the workflow {w}"),
             Target::FollowUp => "follows up the event's task".to_owned(),
         };
-        Some(format!("{what} by itself on {} ({})", s.on, op.name))
+        let mut said = format!("{what} by itself on {} ({})", s.on, op.name);
+        // a webhook trigger's URL answers nothing while webhook triggers are off here (a plain 404, so the internet
+        // learns nothing): said at the plan, as a team found deploying a Linear trigger to its hub
+        if s.on == "webhook"
+            && op.op != wisp_resources_api::OpKind::Delete
+            && self.ctx.setting(WEBHOOKS).and_then(|v| v.as_bool()) != Some(true)
+        {
+            said = format!("{said}; its URL answers 404 while webhook triggers are off here (`settings: {WEBHOOKS}: true` turns them on)");
+        }
+        Some(said)
     }
     fn apply<'a>(&'a self, call: &'a Call, op: &'a Op) -> BoxFuture<'a, Result<()>> {
         Box::pin(async move {
@@ -393,7 +402,8 @@ fn commands(s: &mut Setup, engine: &Shared) {
             let now = now_of(&ctx)?;
             let out = e.dispatch(&ctx, &call, &ev, None, now).await;
             mentions(&ctx, &call, &ev).await;
-            Ok(c::Count { n: u32::try_from(out.iter().filter(|(_, o)| o.result == "started").count()).unwrap_or(u32::MAX) })
+            let started: Vec<String> = out.iter().filter(|(_, o)| o.result == "started").filter_map(|(_, o)| o.session.clone()).collect();
+            Ok(c::Count { n: u32::try_from(out.iter().filter(|(_, o)| o.result == "started").count()).unwrap_or(u32::MAX), started })
         }
     });
     let e = engine.clone();
@@ -429,7 +439,7 @@ fn commands(s: &mut Setup, engine: &Shared) {
     let e = engine.clone();
     s.command::<c::Release, _, _>(move |_, _, a| {
         let e = e.clone();
-        async move { Ok(c::Count { n: e.release(&a.agent, &a.account).await }) }
+        async move { Ok(c::Count { n: e.release(&a.agent, &a.account).await, ..c::Count::default() }) }
     });
     // an early reset freed the plan (wisp.budget, v1 app.resetEarly): rows skipped for it stop saying so
     let e = engine.clone();
@@ -588,6 +598,14 @@ mod tests {
         let mut queued = task(SessionState::Review);
         queued.queue.push(wisp_runtime_api::QueueItem::default());
         assert_eq!(look_of(Ok(&queued), None), RunLook::Going, "something waits to run on it");
+    }
+
+    #[test]
+    fn a_run_in_a_sandbox_is_read_on_its_machine() {
+        use crate::engine::on_other_machine;
+        assert_eq!(on_other_machine("37e358|01a2268f"), Some(("37e358", "01a2268f")));
+        assert_eq!(on_other_machine("01a2268fd2cb727d8170a061b97088c1"), None);
+        assert!(on_other_machine("|x").is_none() && on_other_machine("m|").is_none());
     }
 
     /// Audit G11: `on: "every minute"` (no source) passed validate and apply, was stored "unavailable" and never fired.

@@ -12,6 +12,7 @@
   "permissions": [
     "crew:assign",
     "events:tail",
+    "machines:route",
     "resources:apply",
     "resources:read",
     "runtime:create",

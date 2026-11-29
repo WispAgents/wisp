@@ -315,8 +315,20 @@ impl Telegram {
         if cfg["options"] == true {
             return self.with_options(m, text).await;
         }
-        // triggers on chat.message hear what the linked chat says (ADR-0043), whatever it asks of wisp
-        self.hub.phone().heard("telegram", &m.chat.id, text);
+        // triggers on chat.message hear what the linked chat says (ADR-0043): a new message, not a reply to a task's
+        let taken = if m.reply_to().is_none() && core::slash_command(text).is_none() {
+            self.hub.phone().heard("telegram", &m.chat.id, text).await
+        } else {
+            Vec::new()
+        };
+        if !taken.is_empty() {
+            // the trigger's task answers here (its report goes where it started), and nothing else starts
+            for id in &taken {
+                self.hub.mark_started(id, "telegram", None);
+            }
+            self.say(wisp_channels_api::conversation::TAKEN, Some(m.message_id)).await?;
+            return Ok(());
+        }
         if let Some((cmd, arg)) = core::slash_command(text)
             && ["new", "projects", "help", "start"].contains(&cmd.as_str())
         {

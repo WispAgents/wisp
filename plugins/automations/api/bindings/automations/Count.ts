@@ -3,4 +3,9 @@
 /**
  * How many rows a crew call changed.
  */
-export type Count = { n: number, };
+export type Count = { n: number, 
+/**
+ * `automations.trigger.push`: the tasks its triggers started, so a channel ties its thread to them rather than
+ * starting one of its own beside them
+ */
+started?: Array<string>, };

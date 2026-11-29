@@ -229,3 +229,25 @@ async fn a_refused_click_tells_only_the_clicker_and_keeps_the_buttons_doc26c() {
     assert!(up.is_empty(), "no update: {up:?}");
     assert_eq!(only.iter().map(|b| b["text"].as_str().unwrap_or_default()).collect::<Vec<_>>(), [wisp_channels_api::OUT_OF_DATE]);
 }
+
+/// A team's standup digest (a trigger's task, no Slack thread) notified `team-slack`: Slack posted nothing, since it only
+/// answered in a task's own thread. It posts to `routing.channel` now, and the task keeps that message as its thread.
+#[tokio::test]
+async fn a_notice_about_a_task_with_no_thread_goes_to_the_named_channel_and_becomes_its_thread() {
+    use wisp_channels_api::views::{Msg, SessionView};
+    let h = hub(&["U1"]);
+    let t = transport(&h);
+    let msg = Msg { title: "✓ Standup".into(), text: "3 pull requests merged".into(), actions: Vec::new() };
+    let sv = SessionView { id: "t5".into(), title: "Standup".into(), ..SessionView::default() };
+    assert!(t.publish(&msg, Some(&sv)).await.is_err(), "no channel named: nowhere to post, and it says so");
+    assert_eq!(h.net.sent("chat.postMessage"), Vec::<Value>::new());
+    let mut c = h.cfg("slack");
+    c["channel"] = json!("C0ENG");
+    h.set_cfg("slack", c);
+    t.publish(&msg, Some(&sv)).await.unwrap();
+    let posts = h.net.sent("chat.postMessage");
+    assert_eq!(posts.len(), 1);
+    assert_eq!((posts[0]["channel"].as_str(), posts[0].get("thread_ts")), (Some("C0ENG"), None), "a new message, not a reply");
+    assert!(posts[0]["text"].as_str().unwrap().contains("3 pull requests merged"), "{}", posts[0]);
+    assert_eq!(h.remote_of("t5").unwrap()["slack"], json!({ "channel": "C0ENG", "ts": "1700000001.0001" }));
+}

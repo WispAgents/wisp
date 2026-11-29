@@ -21,7 +21,8 @@ pub struct ChannelSpec {
     /// off by default: nothing is received or sent until it's on
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub enabled: Option<bool>,
-    /// its bot token or key, as `${secret:NAME}`
+    /// its bot token or key, as `${secret:NAME}` (Slack: its bot token, `xoxb-…`; its signing secret, or its app token
+    /// on a computer, goes in `routing`)
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub token: String,
     /// who may speak to it (chat ids, user names, addresses)
@@ -30,8 +31,9 @@ pub struct ChannelSpec {
     /// the most a message may start: plan | edits (never auto)
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub cap: String,
-    /// the transport's own settings (ntfy: `server`, `topic`; Slack: `appToken`…), merged into its
-    /// config; where its tasks run (a project or machine), and thread rules
+    /// the transport's own settings (ntfy: `server`, `topic`; Slack: `signingSecret` or `appToken`, and `channel`, the
+    /// channel id its notifications post to), merged into its config; where its tasks run (a project or machine), and
+    /// thread rules
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub routing: Option<Value>,
 }
