@@ -476,9 +476,11 @@ impl Cleanup {
             q.extend(picked.jobs.into_iter().map(|(id, f)| Job::Task(id, f)));
             q.extend(args.leftovers.into_iter().map(Job::Leftover));
         }
-        if queued > 0 && self.cleaning().is_none() {
+        // marked cleaning before it's spawned: a `view` right after this call shows it (the pane's pending state, and
+        // a caller waiting for it to end never reads "not cleaning" before it began; CI on ubuntu did)
+        if queued > 0 && self.claim().await {
             let me = self.clone();
-            tokio::spawn(async move { me.work(false).await });
+            tokio::spawn(async move { me.drain(false).await });
         }
         Ok(CleanOut { queued: u32::try_from(queued).unwrap_or(u32::MAX), skipped: picked.skipped })
     }
@@ -511,9 +513,11 @@ impl Cleanup {
         trees.retain(|t| build_bytes(&builds, t) > 0);
         let queued = trees.len();
         self.queue.lock().await.extend(trees.into_iter().map(Job::Build));
-        if queued > 0 && self.cleaning().is_none() {
+        // marked cleaning before it's spawned: a `view` right after this call shows it (the pane's pending state, and
+        // a caller waiting for it to end never reads "not cleaning" before it began; CI on ubuntu did)
+        if queued > 0 && self.claim().await {
             let me = self.clone();
-            tokio::spawn(async move { me.work(false).await });
+            tokio::spawn(async move { me.drain(false).await });
         }
         Ok(CleanOut { queued: u32::try_from(queued).unwrap_or(u32::MAX), skipped })
     }
@@ -562,12 +566,29 @@ impl Cleanup {
         (freed > 0, freed)
     }
 
+    /// Marks a clean-up as running for what's queued now; false when one already is (it takes the new jobs too).
+    async fn claim(&self) -> bool {
+        let total = u32::try_from(self.queue.lock().await.len()).unwrap_or(u32::MAX);
+        let Ok(mut c) = self.cleaning.lock() else { return false };
+        if c.is_some() {
+            return false;
+        }
+        *c = Some(Progress { done: 0, total });
+        drop(c);
+        self.changed.notify_one();
+        true
+    }
+
     async fn work(&self, auto: bool) -> Option<CleanedRecord> {
-        if self.cleaning().is_some() {
+        if !self.claim().await {
             return None;
         }
-        let total = u32::try_from(self.queue.lock().await.len()).unwrap_or(u32::MAX);
-        self.set_cleaning(Some(Progress { done: 0, total }));
+        self.drain(auto).await
+    }
+
+    /// Runs the queue; the caller has claimed the clean-up.
+    async fn drain(&self, auto: bool) -> Option<CleanedRecord> {
+        let total = self.cleaning().map_or(0, |p| p.total);
         let (mut count, mut freed) = (0u32, 0u64);
         loop {
             let Some(job) = self.queue.lock().await.pop_front() else {
