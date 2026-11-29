@@ -482,9 +482,9 @@ impl Cleanup {
             q.extend(picked.jobs.into_iter().map(|(id, f)| Job::Task(id, f)));
             q.extend(args.leftovers.into_iter().map(Job::Leftover));
         }
-        if queued > 0 && self.cleaning().is_none() {
+        if queued > 0 && self.claim(self.queue.lock().await.len()) {
             let me = self.clone();
-            tokio::spawn(async move { me.work(false).await });
+            tokio::spawn(async move { me.work_claimed(false).await });
         }
         Ok(CleanOut { queued: u32::try_from(queued).unwrap_or(u32::MAX), skipped: picked.skipped })
     }
@@ -517,9 +517,9 @@ impl Cleanup {
         trees.retain(|t| build_bytes(&builds, t) > 0);
         let queued = trees.len();
         self.queue.lock().await.extend(trees.into_iter().map(Job::Build));
-        if queued > 0 && self.cleaning().is_none() {
+        if queued > 0 && self.claim(self.queue.lock().await.len()) {
             let me = self.clone();
-            tokio::spawn(async move { me.work(false).await });
+            tokio::spawn(async move { me.work_claimed(false).await });
         }
         Ok(CleanOut { queued: u32::try_from(queued).unwrap_or(u32::MAX), skipped })
     }
@@ -569,12 +569,29 @@ impl Cleanup {
         (freed > 0, freed)
     }
 
+    /// Takes the one clean-up slot for `total` jobs: false when one runs. Taken before a clean's answer goes, so the
+    /// view says Cleaning at once (a spawned worker took it a moment later: CI on Linux read "done" in that gap, and the
+    /// pane showed nothing under way for it).
+    fn claim(&self, total: usize) -> bool {
+        let Ok(mut c) = self.cleaning.lock() else { return false };
+        if c.is_some() {
+            return false;
+        }
+        *c = Some(Progress { done: 0, total: u32::try_from(total).unwrap_or(u32::MAX) });
+        true
+    }
+
     async fn work(&self, auto: bool) -> Option<CleanedRecord> {
-        if self.cleaning().is_some() {
+        let total = self.queue.lock().await.len();
+        if !self.claim(total) {
             return None;
         }
-        let total = u32::try_from(self.queue.lock().await.len()).unwrap_or(u32::MAX);
-        self.set_cleaning(Some(Progress { done: 0, total }));
+        self.work_claimed(auto).await
+    }
+
+    /// The queue's jobs, with the slot already taken (`claim`).
+    async fn work_claimed(&self, auto: bool) -> Option<CleanedRecord> {
+        let total = self.cleaning().map_or(0, |p| p.total);
         let (mut count, mut freed) = (0u32, 0u64);
         loop {
             let Some(job) = self.queue.lock().await.pop_front() else {
