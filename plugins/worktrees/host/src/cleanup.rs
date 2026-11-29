@@ -582,7 +582,6 @@ impl Cleanup {
                 *c = c.map(|p| Progress { done: p.done + 1, total: p.total.max(total) });
             }
         }
-        self.set_cleaning(None);
         let dir = dir_of(&self.engine);
         let disk = self.disk(&dir).await;
         let mut seen = self.seen.lock().await;
@@ -591,6 +590,8 @@ impl Cleanup {
         }
         seen.disk = disk.or(seen.disk);
         if count == 0 {
+            drop(seen);
+            self.set_cleaning(None);
             return None;
         }
         seen.changed = true;
@@ -599,7 +600,9 @@ impl Cleanup {
         if let Ok(mut c) = self.cleaned.lock() {
             *c = Some(rec);
         }
-        self.changed.notify_one();
+        // done only once its record is kept: whoever waits for the clean-up to end (the pane, worktrees.cleaned) then
+        // reads it, never "nothing cleaned" (CI on macOS read it in the gap)
+        self.set_cleaning(None);
         let mut st = self.port.settings().await;
         st.last = Some(rec);
         self.port.save_settings(st).await;
