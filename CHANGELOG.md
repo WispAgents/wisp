@@ -5,6 +5,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- **Team hubs send usage stats** (ADR-0149): on a grid with `telemetry: true`, making a team, invites, joins, deploy
+  keys, secrets, GitHub, deploys and webhooks are counted with teams as hashes and fixed values only; wisp counts a
+  trigger that starts, queues or holds a run (`trigger_fired`). Off with `WISP_TELEMETRY=0` or `DO_NOT_TRACK=1`.
+
 ### Fixed
 
 - **trywisp.dev shows Team hubs.** The section was written into the generated home page instead of `scripts/site.mjs`, so

@@ -57,6 +57,9 @@ impl Grid {
             ("POST", ["api", "join"]) => {
                 let joined = t.join(&me, s(&b, "code"))?;
                 let slug = joined["slug"].as_str().unwrap_or_default().to_owned();
+                if let Ok(Some(hub)) = t.hub(&slug) {
+                    self.telemetry.team("grid_team_joined", Some(&me.id), &hub.team_id, json!({ "role": joined["role"] }));
+                }
                 Ok(json(200, &json!({ "slug": slug, "role": joined["role"], "url": self.cfg.instance_url(&slug) })))
             }
             ("DELETE", ["api", "teams", slug]) => {
@@ -125,6 +128,19 @@ impl Grid {
                 let ttl_ms = b.get("days").and_then(Value::as_i64).map_or(TTL_MS, |d| d.saturating_mul(86_400_000));
                 let uses = b.get("uses").and_then(Value::as_i64).unwrap_or(1);
                 let (v, code) = t.invite(me, slug, Ask { role, ttl_ms, uses })?;
+                if let Ok(Some(hub)) = t.hub(slug) {
+                    let uses = match uses {
+                        ..=1 => "1",
+                        2..=10 => "2-10",
+                        _ => "11+",
+                    };
+                    self.telemetry.team(
+                        "grid_team_invite_created",
+                        Some(&me.id),
+                        &hub.team_id,
+                        json!({ "role": role.as_str(), "uses": uses }),
+                    );
+                }
                 let url = format!("{}/join/{code}", self.cfg.public_url);
                 let mut out = serde_json::to_value(v).unwrap_or_default();
                 out["code"] = json!(code);
@@ -147,6 +163,9 @@ impl Grid {
                 let name = crate::keys::key_name(b.get("name"))?;
                 let rights = Rights::parse(s(b, "rights")).ok_or_else(|| bad("A key's rights are plan or deploy.", 400))?;
                 let (v, key) = t.key_create(me, slug, &name, rights)?;
+                if let Ok(Some(hub)) = t.hub(slug) {
+                    self.telemetry.team("grid_team_key_created", Some(&me.id), &hub.team_id, json!({ "rights": rights.as_str() }));
+                }
                 let mut out = serde_json::to_value(v).unwrap_or_default();
                 out["key"] = json!(key);
                 out["url"] = json!(self.cfg.instance_url(slug));
@@ -170,6 +189,7 @@ impl Grid {
             ("PUT" | "POST", []) => {
                 sb.set_env(&hub.user_id, s(b, "key"), s(b, "value"))?;
                 self.audit_secret(me, slug, "hubsecret.set", s(b, "key"))?;
+                self.telemetry.team("grid_team_secret_set", Some(&me.id), &hub.team_id, json!({ "kind": "env" }));
                 Ok(answer())
             }
             ("DELETE", [key]) => {
@@ -180,6 +200,7 @@ impl Grid {
             ("PUT", ["logins", agent]) => {
                 sb.set_login(&hub.user_id, agent, s(b, "token"))?;
                 self.audit_secret(me, slug, "hubsecret.set", agent)?;
+                self.telemetry.team("grid_team_secret_set", Some(&me.id), &hub.team_id, json!({ "kind": "login" }));
                 Ok(answer())
             }
             ("DELETE", ["logins", agent]) => {

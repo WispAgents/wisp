@@ -10,6 +10,7 @@
 pub mod engine;
 mod plan;
 mod trigger;
+mod usage;
 
 use std::collections::BTreeMap;
 use std::sync::Arc;

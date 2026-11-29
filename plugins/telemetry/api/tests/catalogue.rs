@@ -11,12 +11,24 @@ use wisp_telemetry_api::{catalogue, entry, ui_event};
 /// attempts npm got through, so a first run that never got a harness was invisible (2026-11-25).
 const V2_ADDED: &[(&str, &[&str])] = &[("harness_install", &["how", "reason"])];
 
+/// Events v2 sends that v1 had no feature for, each a deliberate change with its ADR. `trigger_fired` (ADR-0149): a
+/// trigger started, queued, held or failed to start a run; `on` is its source's family (`issue`, `chat`, `webhook`…),
+/// `target` what it runs (task, crew, workflow), `hub` whether it fired on a team's hub.
+const V2_EVENTS: &[(&str, &[&str])] = &[("trigger_fired", &["hub", "on", "result", "target"])];
+
 #[test]
 fn the_catalogue_is_v1s_52_events_with_their_properties() {
     let v1: Value = serde_json::from_str(include_str!("fixtures/v1-events.json")).unwrap();
     let want = v1["events"].as_object().unwrap();
     assert_eq!(want.len(), 52);
-    assert_eq!(catalogue().len(), 52, "one entry per v1 event");
+    assert_eq!(catalogue().len(), 52 + V2_EVENTS.len(), "one entry per v1 event, and v2's own");
+    for (name, props) in V2_EVENTS {
+        let e = entry(name).unwrap_or_else(|| panic!("{name} is missing from the catalogue"));
+        let mut have = e.props.clone();
+        have.sort();
+        assert_eq!(have, props.iter().map(|p| (*p).to_owned()).collect::<Vec<_>>(), "{name}'s properties");
+        assert!(want.get(*name).is_none(), "{name} is v1's, not v2's");
+    }
     for (name, props) in want {
         let e = entry(name).unwrap_or_else(|| panic!("{name} is missing from the catalogue"));
         let mut have = e.props.clone();

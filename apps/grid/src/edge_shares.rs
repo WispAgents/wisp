@@ -263,7 +263,13 @@ impl Grid {
         let b = parse_body(h, bytes).unwrap_or_default();
         let f = |k: &str| b.get(k).and_then(Value::as_str).unwrap_or_default().to_owned();
         match (method.as_str(), parts) {
-            ("POST", ["api", "teams"]) => Ok(json(200, &self.teams.create(me, &f("slug"), &f("name"))?)),
+            ("POST", ["api", "teams"]) => {
+                let made = self.teams.create(me, &f("slug"), &f("name"))?;
+                if let Some(Ok(Some(hub))) = made.get("slug").and_then(Value::as_str).map(|slug| self.teams.hub(slug)) {
+                    self.telemetry.team("grid_team_created", Some(&me.id), &hub.team_id, json!({}));
+                }
+                Ok(json(200, &made))
+            }
             ("GET", ["api", "teams"]) => Ok(json(200, &json!(self.teams.of(&me.id)?))),
             ("GET", ["api", "teams", slug]) => {
                 if self.teams.role(&me.id, slug)?.is_none() {

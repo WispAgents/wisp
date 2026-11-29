@@ -155,15 +155,28 @@ impl Grid {
         if cmd.as_deref() != Some("resources.apply") {
             return self.proxy(req, bu, &hub.slug).await;
         }
+        // usage stats (ADR-0149): who kind (a person or a key: CI), how it ended, how much it changed, bucketed
+        let said = |result: &str, changed: i64| {
+            self.telemetry.team(
+                "grid_hub_deploy",
+                None,
+                &hub.team_id,
+                json!({ "by": by.kind, "result": result, "changes": crate::telemetry::changes_bucket(changed) }),
+            );
+        };
         let n = match self.teams.deploy_begin(&hub.team_id, &by, &source) {
             Ok(n) => n,
-            Err(e) if e.status() == 409 => return Ok(cmd_refusal(409, "conflict", &e.to_string(), true)),
+            Err(e) if e.status() == 409 => {
+                said("busy", 0);
+                return Ok(cmd_refusal(409, "conflict", &e.to_string(), true));
+            }
             Err(e) => return Err(e),
         };
         let resp = match self.proxy(req, bu, &hub.slug).await {
             Ok(r) => r,
             Err(e) => {
                 self.teams.deploy_end(&hub.team_id, n, Err(e.to_string()))?;
+                said("failed", 0);
                 return Err(e);
             }
         };
@@ -172,6 +185,7 @@ impl Grid {
             Ok(b) => b.to_bytes(),
             Err(e) => {
                 self.teams.deploy_end(&hub.team_id, n, Err(format!("the hub's answer broke off: {e}")))?;
+                said("failed", 0);
                 return Err(bad("The hub's answer broke off.", 502));
             }
         };
@@ -182,6 +196,10 @@ impl Grid {
             let why = v.pointer("/error/message").and_then(Value::as_str).unwrap_or("the hub refused the deploy");
             Err(why.to_owned())
         };
+        match &outcome {
+            Ok(c) => said("ok", ["created", "updated", "deleted"].iter().map(|k| c[*k].as_i64().unwrap_or(0)).sum()),
+            Err(_) => said("refused", 0),
+        }
         self.teams.deploy_end(&hub.team_id, n, outcome)?;
         Ok(http::Response::from_parts(parts, full(bytes)))
     }

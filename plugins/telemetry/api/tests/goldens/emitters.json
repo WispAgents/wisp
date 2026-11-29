@@ -297,6 +297,15 @@
    ],
    "from": "plugins/share/host/src/link.rs"
   },
+  "trigger_fired": {
+   "props": [
+    "hub",
+    "on",
+    "result",
+    "target"
+   ],
+   "from": "plugins/automations/host/src/usage.rs"
+  },
   "try_two_ways": {
    "props": [],
    "from": "plugins/runtime/host/src/plugin/trial.rs"

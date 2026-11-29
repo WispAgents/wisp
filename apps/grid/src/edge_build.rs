@@ -40,6 +40,7 @@ impl Grid {
         let teams = Teams { db: db.clone(), clock: clock.clone() };
         let shares = Shares { db: db.clone(), clock: clock.clone(), teams: teams.clone(), public_url: cfg.public_url.clone() };
         let telemetry = Arc::new(telemetry);
+        telemetry.know_teams(teams.clone());
         telemetry.run(boxes.changes(), clock.clone());
         let accounts = Accounts { db: db.clone(), clock: clock.clone(), telemetry: Some(telemetry.clone()) };
         let roots = root_hosts(&cfg.domain, &cfg.port_suffix, cfg.listen.port);

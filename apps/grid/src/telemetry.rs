@@ -66,6 +66,19 @@ pub struct GridTelemetry {
     starting: Mutex<HashMap<String, i64>>,
     client: Option<reqwest::Client>,
     batch_url: String,
+    /// the teams, to tell a hub's box from a person's (`grid_box_*` say `hub`)
+    teams: std::sync::OnceLock<crate::teams::Teams>,
+}
+
+/// How many resources a deploy changed, in a bucket: a count says no more than that.
+#[must_use]
+pub fn changes_bucket(n: i64) -> &'static str {
+    match n {
+        ..=0 => "0",
+        1 => "1",
+        2..=5 => "2-5",
+        _ => "6+",
+    }
 }
 
 impl GridTelemetry {
@@ -142,6 +155,26 @@ impl GridTelemetry {
         self.send(event, Self::who(user), props);
     }
 
+    /// A team hub event (ADR-0149): by `user` (hashed), with the team as a hash of its id too, so teams are counted
+    /// and never named. `props`: fixed values only (a role, a right, a result, a bucket), never a slug, repo or secret.
+    pub fn team(&self, event: &str, user: Option<&str>, team_id: &str, props: Value) {
+        let mut p = match props {
+            Value::Object(m) => m,
+            _ => Map::new(),
+        };
+        p.insert("team".into(), Self::who(Some(team_id)).into());
+        self.track(event, user, Value::Object(p));
+    }
+
+    /// The teams, so a box's events say whether it's a team's hub.
+    pub fn know_teams(&self, teams: crate::teams::Teams) {
+        let _ = self.teams.set(teams);
+    }
+
+    fn is_hub(&self, user_id: &str) -> bool {
+        self.teams.get().is_some_and(|t| t.is_hub(user_id).unwrap_or(false))
+    }
+
     /// A sign-in step (`grid_auth_started` / `_finished` / `_failed`), as the page's visitor. Hosted grid only.
     pub fn funnel(&self, event: &str, visitor: Option<String>, props: Value) {
         if self.pages {
@@ -161,6 +194,8 @@ impl GridTelemetry {
     pub fn box_change(&self, c: &BoxChange, now_ms: i64) {
         let id = c.user.id.as_str();
         let sandbox = json!(c.user.sandbox.is_some());
+        // read only when it's sent (a start or a stop): one indexed lookup
+        let hub = || json!(c.user.sandbox.is_none() && self.on && self.is_hub(id));
         let mut starting = self.starting.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         match c.state {
             BoxState::Starting => {
@@ -169,12 +204,12 @@ impl GridTelemetry {
             BoxState::Running if c.event == "woke" => {
                 let ms = starting.remove(id).map(|t| now_ms - t);
                 drop(starting);
-                self.track("grid_box_started", Some(id), json!({ "ms": ms, "sandbox": sandbox }));
+                self.track("grid_box_started", Some(id), json!({ "ms": ms, "sandbox": sandbox, "hub": hub() }));
             }
             BoxState::Stopped if matches!(c.event.as_str(), "failed" | "wake failed") => {
                 starting.remove(id);
                 drop(starting);
-                self.track("grid_box_failed", Some(id), json!({ "sandbox": sandbox }));
+                self.track("grid_box_failed", Some(id), json!({ "sandbox": sandbox, "hub": hub() }));
             }
             BoxState::Stopped => {
                 starting.remove(id);
@@ -184,7 +219,7 @@ impl GridTelemetry {
                     self.track(
                         "grid_box_stopped",
                         Some(id),
-                        json!({ "reason": stop_reason(&c.event), "minutes": minutes, "sandbox": sandbox }),
+                        json!({ "reason": stop_reason(&c.event), "minutes": minutes, "sandbox": sandbox, "hub": hub() }),
                     );
                 }
             }
@@ -233,5 +268,83 @@ impl GridTelemetry {
             }
             me.flush();
         });
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod team_tests {
+    use std::sync::Arc;
+
+    use super::*;
+    use crate::boxhost::BoxUserWire;
+    use crate::clock::ManualClock;
+    use crate::db::Db;
+
+    fn on() -> GridTelemetry {
+        GridTelemetry::new(Some(true), "grid.example", &Env::new())
+    }
+
+    /// ADR-0149: a team's events name it by a hash only, as a person is: no slug, no name.
+    #[test]
+    fn a_team_event_says_its_team_as_a_hash_and_fixed_values_only() {
+        let t = on();
+        t.team("grid_team_key_created", Some("u_ada"), "t_acme", json!({ "rights": "deploy" }));
+        let sent = t.take();
+        assert_eq!(sent.len(), 1);
+        let p = &sent[0]["properties"];
+        assert_eq!(sent[0]["event"], "grid_team_key_created");
+        assert_eq!((p["rights"].as_str(), p["team"].as_str()), (Some("deploy"), Some(GridTelemetry::who(Some("t_acme")).as_str())));
+        assert_eq!(p["distinct_id"].as_str(), Some(GridTelemetry::who(Some("u_ada")).as_str()));
+        assert!(!sent[0].to_string().contains("acme\"") && !sent[0].to_string().contains("u_ada"), "{}", sent[0]);
+        let off = GridTelemetry::new(None, "grid.example", &Env::new());
+        off.team("grid_team_created", Some("u_ada"), "t_acme", json!({}));
+        assert!(off.take().is_empty(), "a grid with telemetry off sends nothing");
+    }
+
+    #[test]
+    fn a_deploys_changes_are_a_bucket() {
+        let b: Vec<&str> = [0, 1, 2, 5, 6, 400].iter().map(|n| changes_bucket(*n)).collect();
+        assert_eq!(b, ["0", "1", "2-5", "2-5", "6+", "6+"]);
+    }
+
+    /// A hub's box starting and stopping says `hub`, so hubs are told from people's boxes.
+    #[test]
+    fn a_hubs_box_events_say_hub() {
+        let db = Arc::new(Db::memory().unwrap());
+        let clock = ManualClock::new(1_000);
+        let teams = crate::teams::Teams { db: db.clone(), clock: clock.clone() };
+        let accounts = crate::accounts::Accounts { db, clock, telemetry: None };
+        let ada = accounts.dev_user("ada").unwrap();
+        teams.create(&ada, "acme", "").unwrap();
+        let hub = teams.hub("acme").unwrap().unwrap();
+        let t = on();
+        t.know_teams(teams);
+        let change = |id: &str, state, event: &str| BoxChange {
+            user: BoxUserWire { id: id.into(), handle: "x".into(), sandbox: None, owner: None },
+            state,
+            event: event.into(),
+            started_at: Some(0),
+            stopped_at: Some(60_000),
+            next_wake_at: None,
+            last_active_at: None,
+            error: String::new(),
+        };
+        for id in [hub.user_id.as_str(), ada.id.as_str()] {
+            t.box_change(&change(id, BoxState::Starting, "starting"), 0);
+            t.box_change(&change(id, BoxState::Running, "woke"), 10);
+            t.box_change(&change(id, BoxState::Stopped, "idle"), 60_000);
+        }
+        let hubs: Vec<(String, bool)> =
+            t.take().iter().map(|e| (e["event"].as_str().unwrap().to_owned(), e["properties"]["hub"].as_bool().unwrap())).collect();
+        assert_eq!(
+            hubs,
+            [
+                ("grid_box_started".into(), true),
+                ("grid_box_stopped".into(), true),
+                ("grid_box_started".into(), false),
+                ("grid_box_stopped".into(), false)
+            ]
+        );
     }
 }

@@ -1,6 +1,6 @@
 # Privacy policy
 
-Last updated: 2026-11-22
+Last updated: 2026-11-29
 
 This policy covers Wisp Agents: the `wisp-agents` app you run on your own computers, the Wisp Agents phone apps
 (Android `dev.trywisp.mobile`, and iPhone), Wisp Agents Cloud (`grid.trywisp.dev`) and this site (`trywisp.dev`).
@@ -25,7 +25,8 @@ used and what breaks.
 
 - **What's in them:** wisp's version, your OS, CPU architecture and Node.js version, which coding
   agents are installed and their versions, and events such as a task starting or ending (agent,
-  model, mode, how long it took, token counts and cost, how many files changed). Error reports
+  model, mode, how long it took, token counts and cost, how many files changed) or a trigger starting a
+  task (only what kind of source started it, such as an issue or a schedule, and whether it ran). Error reports
   include the error's type, message and stack trace with paths removed.
 - **Who it's tied to:** a random ID made on install. No name, email or account, and PostHog keeps
   no person profile for it. PostHog sees the IP address the events come from and uses it for a rough
@@ -76,7 +77,11 @@ When you sign in to wisp Cloud with Google or GitHub, we store:
 wisp Cloud runs on [Hetzner](https://www.hetzner.com) in Germany. It uses three cookies, only to
 keep you signed in: `__Host-grid`, `__Host-wisp` (30 days) and `__Host-grid_oauth` (10 minutes,
 during sign-in). It may also count events such as sign-ups, sign-ins and computers starting or
-sleeping, with your account replaced by a one-way hash. Its sign-in page counts visits and clicks
+sleeping, with your account replaced by a one-way hash. For a team's hub it counts the team being made,
+invite links made and used (with the role), deploy keys made (plan or deploy), a secret being set (never
+its name or value), GitHub connected or disconnected, a deploy's outcome and roughly how much it changed,
+and webhooks reaching the hub, with the team, too, replaced by a one-way hash: never its name, repos or
+deploy notes. Its sign-in page counts visits and clicks
 with PostHog like this site, and the steps of a sign-in (sent to Google or GitHub, back signed in,
 or turned away and why) are counted as that page's anonymous visitor, never as your account.
 
