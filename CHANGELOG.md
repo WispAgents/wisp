@@ -5,6 +5,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+
+- **trywisp.dev shows Team hubs.** The section was written into the generated home page instead of `scripts/site.mjs`, so
+  the published site never had it.
+- **Clean up finds build output on Windows.** Worktree sizes came from `du` (Windows has none) and were keyed
+  with `/` while Windows paths say `\`, so no worktree there had a size and a low disk took no `target/` or
+  `node_modules/`; a walk measures them now, and both spellings of a path find the same folder.
+
 ## [1.0.0-alpha.21] - 2026-11-29
 
 ### Fixed

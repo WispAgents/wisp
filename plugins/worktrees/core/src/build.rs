@@ -21,15 +21,24 @@ pub const TRIM_IDLE: i64 = 3_600_000;
 /// Each worktree's build folders and their bytes, by the worktree's path.
 pub type Builds = HashMap<String, Vec<(String, u64)>>;
 
+/// A path as the sizes and builds are keyed: `/` between its parts. On Windows a worktree's path says `\`, wisp's
+/// worktrees folder is joined with `/` and a size walk prints `/`: keyed as written, no worktree ever found its size and
+/// no build output was ever found there (CI's Windows run timed out on it, from ADR-0144 on).
+pub fn key(path: &str) -> String {
+    path.replace('\\', "/")
+}
+
 /// `du -k -d DEPTH <dir>`: each worktree's size (the lines one level under `dir`) and its build output (the lines
 /// named in [`NAMES`], none inside another: `node_modules/x/node_modules` is in its parent's count).
 pub fn parse_du(out: &str, dir: &str) -> (HashMap<String, u64>, Builds) {
+    let dir = key(dir);
     let dir = dir.trim_end_matches('/');
     let mut sizes = HashMap::new();
     let mut found: Vec<(String, String, u64)> = Vec::new();
     for l in out.lines() {
         let Some((k, p)) = l.split_once('\t') else { continue };
         let Ok(kb) = k.trim().parse::<u64>() else { continue };
+        let p = key(p);
         let p = p.trim_end_matches('/');
         let Some(rel) = p.strip_prefix(dir).and_then(|r| r.strip_prefix('/')) else { continue };
         let parts: Vec<&str> = rel.split('/').collect();
@@ -94,6 +103,18 @@ pub fn removable(rel: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// On Windows a worktree's path says `\\` and wisp's worktrees folder was joined with `/`: keyed as written, no
+    /// worktree found its size. Both read the same now.
+    #[test]
+    fn windows_paths_key_the_same_as_the_folders_they_name() {
+        let dir = r"C:\Users\ada\.wisp/worktrees";
+        let out = "4096\tC:/Users/ada/.wisp/worktrees/t1/target\n9000\tC:/Users/ada/.wisp/worktrees/t1\n";
+        let (sizes, builds) = parse_du(out, dir);
+        let tree = key(r"C:\Users\ada\.wisp\worktrees\t1");
+        assert_eq!(sizes.get(&tree), Some(&(9000 * 1024)), "{sizes:?}");
+        assert_eq!(builds.get(&tree).map(Vec::len), Some(1), "{builds:?}");
+    }
 
     const GB: u64 = 1024 * 1024 * 1024;
     const KB_GB: u64 = 1024 * 1024;

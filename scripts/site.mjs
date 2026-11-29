@@ -741,6 +741,29 @@ ${sh('wisp grid serve', 'run a Grid on your own server')}`,
     </div>
   </section>
 
+  <section id="hubs" aria-labelledby="hubs-h">
+    <div class="pillar">
+      <div>
+        <p class="eyebrow">Team hubs</p>
+        <h2 id="hubs-h">Your team’s agents, deployed like infrastructure<span class="tag">New</span></h2>
+        <p class="muted">A team gets its own wisp on the Grid: a hub where its shared agents and triggers run, day and night. Declare them in a folder in your repo, plan every pull request and deploy every merge with a deploy key. Invite people with a link, and each opens the hub with their role: from the browser, the desktop app, the TUI or the CLI. Connect the grid’s GitHub App for the team’s repos; secrets stay on the grid, and each job can run in a sandbox of its own.</p>
+        <p><a class="btn ghost" href="/docs/guides/declare/team-hubs/">Set up a team hub ${ARROW}</a></p>
+      </div>
+      ${ways({
+        label: 'A hub for your team',
+        desktop: `<ol><li>On your grid: <b>Teams</b> → <b>New team</b>. The team gets its hub, at its own address.</li><li><b>Invite links</b> for your people; <b>Deploy keys</b> for CI; <b>GitHub</b> to connect the team’s repos; <b>Secrets</b> for its sign-ins.</li><li>In the app, the hub is one more machine (<b>Acme hub</b>), and its tasks are in your list.</li></ol>`,
+        phone: `<ol><li>Open your grid in the phone’s browser → <b>Teams</b>.</li><li>Pick the team → <b>Open the hub</b>: the same wisp, as you, with your role.</li></ol>`,
+        tui: `<ol><li><kbd>g</kbd> <kbd>m</kbd> for machines: the hub is there as <b>Acme hub</b>.</li><li>Or open it whole: <code>wisp tui --on "Acme hub"</code>.</li></ol>`,
+        cli: `${sh('wisp team new acme')}
+${sh('wisp team invite acme member 5', 'a link for five people')}
+${sh('wisp grid init acme ops/hub', 'projects, agents, triggers')}
+${sh('wisp grid deploy ops/hub')}
+${sh('wisp team key acme ci', 'a deploy key for CI')}
+${sh('wisp ls --on "Acme hub"')}`,
+      })}
+    </div>
+  </section>
+
   <section id="faq" aria-labelledby="faq-h">
     <div class="sec-head center" style="text-align:center"><p class="eyebrow">Questions</p><h2 id="faq-h">Frequently asked</h2></div>
     <div class="faq">

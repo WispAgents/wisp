@@ -10,6 +10,7 @@
 pub mod archived;
 pub mod cleanup;
 pub mod done;
+mod du_walk;
 pub mod engine;
 pub mod error;
 mod files;

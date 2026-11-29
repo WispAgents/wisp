@@ -33,7 +33,9 @@ jobs:
   suite:
     name: suite (${{ matrix.os }}, node ${{ matrix.node }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: ${{ inputs.timeout }}
+    # Windows' Rust test step alone takes ~40 min (2026-11-29: 15:46 to 16:25) where Linux and macOS take 11-25, so one
+    # cold run ends past 60 and the job was cut off in its last step every time, its tests all passed: 90 there
+    timeout-minutes: ${{ startsWith(matrix.os, 'windows') && inputs.timeout < 90 && 90 || inputs.timeout }}
     strategy:
       fail-fast: false
       matrix:
