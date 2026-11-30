@@ -24,8 +24,16 @@ fn forward(req: &Request, rest: &str) -> ChannelRequest {
         headers,
         body: if req.body.is_empty() { Body::Empty } else { Body::Bytes(req.body.clone()) },
         timeout_ms: None,
-        passive: false,
+        // the app watching a peer's tasks is someone watching, never use: forwarded as other links' watches are, it held
+        // the peer's box up for as long as the app was open (a cloud computer and its sandboxes stayed up 8 hours, idle)
+        passive: watch(&req.method, rest),
     }
+}
+
+/// A sync stream (`GET /events`): only a watch, which a grid never counts as use. A write (`POST /events`, `/cmd`) is
+/// use when the peer's own wisp says it is.
+fn watch(method: &str, rest: &str) -> bool {
+    method.eq_ignore_ascii_case("GET") && rest == "/events"
 }
 
 fn encode(v: &str) -> String {
@@ -83,5 +91,18 @@ pub(crate) fn register(s: &mut Setup, slot: &Slot) {
                 })
             }),
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_apps_watch_of_a_peer_is_passive_and_its_writes_are_not() {
+        let req = |method: &str| Request { method: method.into(), ..Request::default() };
+        assert!(forward(&req("GET"), "/events").passive, "a watch never keeps the peer's box up");
+        assert!(!forward(&req("POST"), "/events").passive);
+        assert!(!forward(&req("POST"), "/cmd").passive);
     }
 }

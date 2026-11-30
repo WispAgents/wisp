@@ -5,6 +5,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+
+- **A cloud computer and its sandboxes sleep when idle while the app watches them.** The app's view of another
+  machine's tasks (through this wisp's `/api/peer/…` proxy) counted on the grid as a request in flight for as long as
+  the app was open, so they stayed up for hours with nothing running; it's a passive watch now, as a link's is.
+
 ## [1.0.0-alpha.22] - 2026-11-29
 
 ### Added
