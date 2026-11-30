@@ -8,8 +8,16 @@ sidebar:
 import { Tabs, TabItem } from '@astrojs/starlight/components';
 
 A **hub** is a wisp that belongs to a team, not to one person. It runs on a wisp Grid at its own address
-(`https://acme.grid.trywisp.dev`). The team's shared agents, projects and triggers live there and run there, so an
+(`https://acme.grid.example.com`). The team's shared agents, projects and triggers live there and run there, so an
 issue gets triaged even when everyone's laptop is closed.
+
+**Your grid** is [wisp Cloud](https://grid.trywisp.dev), or [one you run on your own server and
+domain](../../run/own-grid/). Everything here works the same on either: this guide writes `grid.example.com` for your
+grid's address, so a team on wisp Cloud reads `grid.trywisp.dev` there. Sign your wisp in to it once:
+
+```sh
+wisp cloud signin https://grid.example.com     # or https://grid.trywisp.dev
+```
 
 - **People** open the hub by their role in the team: owners and admins run it, members start tasks and triggers on
   it, viewers read.
@@ -57,7 +65,7 @@ that role.
 ```sh
 wisp team add acme bo admin                 # someone already on the grid
 wisp team invite acme member 5 --expires 7d # a link for 5 people, shown once
-wisp team join https://grid.trywisp.dev/join/wgi_…
+wisp team join https://grid.example.com/join/wgi_…
 wisp team role acme bo member
 wisp team rm acme bo
 ```
@@ -136,6 +144,8 @@ whichever comes first. A webhook reaches the triggers of the project whose `repo
 
 <details>
 <summary>Running your own grid: making its GitHub App</summary>
+
+(The whole setup of your own grid, its DNS and HTTPS included, is in [Run your own Grid](../../run/own-grid/).)
 
 On GitHub, **Settings → Developer settings → GitHub Apps → New GitHub App**:
 
@@ -291,7 +301,7 @@ Automations → the trigger → **Make a grid URL**.
 </TabItem>
 <TabItem label="CLI">
 ```sh
-wisp team url acme sentry        # https://acme.grid.trywisp.dev/_hook/wgh_…, printed once
+wisp team url acme sentry        # https://acme.grid.example.com/_hook/wgh_…, printed once
 wisp team urls acme              # the live ones, by their last four characters
 wisp team url-revoke acme <id>
 ```

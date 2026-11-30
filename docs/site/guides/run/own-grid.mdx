@@ -1,0 +1,253 @@
+---
+title: Run your own Grid
+description: Run wisp Grid on your own server and domain, so your team's hubs, cloud computers and sandboxes live on your machines. DNS, HTTPS, sign-in, boxes and a checklist.
+sidebar:
+  order: 10.5
+---
+
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+
+A **wisp Grid** gives each person a wisp of their own on a server, each team a [hub](../../declare/team-hubs/), and
+each task a sandbox if it asks for one. [wisp Cloud](https://grid.trywisp.dev) is one Grid. You can run your own on
+your server and your domain: everything in the guides works the same there, at your addresses.
+
+This guide uses `grid.example.com` as the grid's address. Put yours wherever you see it.
+
+## What you need
+
+- **A Linux server** (x64 or arm64) with a public IP address. wisp Cloud runs on 4 CPUs and 8 GB of memory.
+- **A domain name** you can add DNS records to.
+- **Docker** and [gVisor](https://gvisor.dev) (`runsc`), so each box is a container with its own kernel boundary. For
+  a grid only you and people you trust use, boxes can run as plain processes instead (no Docker; see step 5).
+- **Rust** to build the grid (step 3), and Node.js to install wisp itself.
+
+## 1. DNS: two records
+
+Every address on a grid is one name under its domain:
+
+| Address | What it is |
+|---|---|
+| `grid.example.com` | the grid: sign-in, Teams, the account page |
+| `ada.grid.example.com` | Ada's own wisp (her cloud computer) |
+| `acme.grid.example.com` | the team `acme`'s hub |
+| `studio--ada.grid.example.com` | Ada's computer `studio`, reached through the grid |
+| `sb-1a2b3c4d--ada.grid.example.com` | one of Ada's sandboxes |
+| `p3000--ada.grid.example.com` | a preview: port 3000 inside Ada's box |
+
+So two records cover all of them: the grid's name, and a wildcard one level under it.
+
+```text
+grid.example.com.     A     203.0.113.10
+*.grid.example.com.   A     203.0.113.10
+```
+
+Add `AAAA` records too if the server has an IPv6 address. Then check that any name resolves:
+
+```sh
+dig +short grid.example.com
+dig +short anything.grid.example.com     # the same address
+dig +short studio--ada.grid.example.com  # the same address
+```
+
+The grid can live at the top of a domain you keep for it (`example.dev` and `*.example.dev`) or one level under
+(`grid.example.com` and `*.grid.example.com`). It needs the wildcard either way.
+
+## 2. HTTPS
+
+Put a reverse proxy in front of the grid that ends HTTPS and passes everything to it. The grid listens on
+`127.0.0.1:8080` and never faces the internet itself.
+
+<Tabs>
+<TabItem label="Caddy (recommended)">
+[Caddy](https://caddyserver.com) gets a certificate for each name the first time it's opened, after it asks the
+grid whether that name exists (`/_grid/tls-ask`), so a stranger can't make it ask for certificates for names you don't
+have. This is what wisp Cloud runs (`apps/grid/deploy/Caddyfile`):
+
+```text
+{
+	on_demand_tls {
+		ask http://127.0.0.1:8080/_grid/tls-ask
+	}
+}
+
+grid.example.com, *.grid.example.com {
+	tls {
+		on_demand
+	}
+	reverse_proxy 127.0.0.1:8080 {
+		flush_interval -1
+	}
+}
+```
+
+`flush_interval -1` passes the live streams (a task's progress) straight through.
+</TabItem>
+<TabItem label="Another proxy">
+Get a wildcard certificate for `*.grid.example.com` and `grid.example.com` with a DNS challenge (certbot or lego
+with your DNS provider's plugin), then send every name to `127.0.0.1:8080`. Keep the `Host` header, set
+`X-Forwarded-For`, and turn off response buffering so streams arrive as they're written. For nginx, that's
+`proxy_set_header Host $host;`, `proxy_buffering off;` and `proxy_http_version 1.1;` with the `Upgrade` and
+`Connection` headers passed for WebSockets.
+</TabItem>
+</Tabs>
+
+## 3. Build the grid
+
+The grid isn't in wisp's release downloads yet, so it's built from the repository. On the server (or anywhere you
+can build Linux binaries for it):
+
+```sh
+git clone https://github.com/WispAgents/wisp && cd wisp
+cargo build --release --locked -p wisp-grid -p wisp-grid-boxd
+sudo install -m 755 target/release/wisp-grid target/release/wisp-grid-boxd /opt/wisp-grid/bin/
+```
+
+`wisp-grid` is the grid. `wisp-grid-boxd` is the small root helper that runs the box containers, so the grid itself
+never needs Docker access.
+
+Then the image each box runs: wisp and the agents' CLIs (Claude Code, Codex, Cursor, opencode, Copilot, Grok,
+Antigravity):
+
+```sh
+docker build -f apps/grid/deploy/image/Dockerfile --build-arg WISP_VERSION=$(npm view wisp-agents version) -t wisp-grid-user .
+```
+
+## 4. Sign-in
+
+People sign in with GitHub, Google, or any OpenID Connect issuer (GitLab, Microsoft Entra, Keycloak, Okta…). Make an
+OAuth app with each one you want, with the callback:
+
+| Provider | Callback URL |
+|---|---|
+| GitHub (Settings → Developer settings → OAuth Apps) | `https://grid.example.com/auth/github/callback` |
+| Google (Cloud console → Credentials) | `https://grid.example.com/auth/google/callback` |
+| OpenID Connect `oidc:<name>` | `https://grid.example.com/auth/oidc%3A<name>/callback` |
+
+Keep each client secret in a file only the grid's user reads (`chmod 600`).
+
+## 5. `grid.json`
+
+The grid reads its settings from `grid.json` in its data folder (`/var/lib/wisp-grid` here):
+
+```json
+{
+  "name": "Acme Grid",
+  "domain": "grid.example.com",
+  "scheme": "https",
+  "listen": { "host": "127.0.0.1", "port": 8080 },
+  "publicPort": 443,
+  "auth": {
+    "providers": {
+      "github": { "clientId": "Ov23…", "clientSecretFile": "/var/lib/wisp-grid/secrets/github-oauth" }
+    },
+    "signup": "open",
+    "allow": { "githubOrgs": ["acme"], "domains": ["example.com"] },
+    "admins": ["github:ada"]
+  },
+  "hostd": {
+    "driver": "container",
+    "idleMs": 600000,
+    "maxRunning": 8,
+    "container": { "boxd": "/run/wisp-grid/box.sock" }
+  },
+  "channels": { "enabled": true }
+}
+```
+
+- **`domain`** is the grid's name, without `https://`. Every address in step 1 is made from it.
+- **`signup`** and **`allow`**: with `open`, anyone who can sign in makes an account, unless an `allow` list names who
+  may (by `emails`, email `domains`, `githubOrgs`, or `accounts` like `github:ada`): then only they can. `closed`
+  takes no new accounts at all.
+- **`hostd.driver`**: `container` runs each box in its own gVisor container through `wisp-grid-boxd`. `process`
+  runs boxes as processes of the grid's user, with no isolation between them: only for a grid you alone, or people
+  you trust with each other's files, use.
+- **`idleMs`**: a box sleeps this long after its last use (10 minutes here) and wakes when it's opened, a trigger
+  fires, or a schedule comes due. **`maxRunning`**: how many boxes may run at once.
+- **`channels`**: on, Slack, Telegram and Discord can reach hubs and people's wisps through the grid
+  (`https://<name>.grid.example.com/_in/…`).
+- **The master key** (`secrets/master.json`) encrypts every secret the grid keeps (hub secrets, sandboxes' sign-ins,
+  held messages). Make it once, before the first start (below). Without it the grid runs, but with no sandboxes and no
+  secrets. Back it up: if it's lost, the secrets people stored can't be read.
+
+## 6. Run it
+
+The repository's systemd units run the grid as an unprivileged `wisp` user and `wisp-grid-boxd` as root. First the
+user, the folders and the master key:
+
+```sh
+sudo useradd --system --home /var/lib/wisp-grid wisp
+sudo install -d -o wisp -g wisp -m 700 /var/lib/wisp-grid /var/lib/wisp-grid/secrets
+sudo install -d -m 700 /var/lib/wisp-grid-boxes             # the boxes' homes: root only
+printf '{"current":"k1","keys":{"k1":"%s"}}\n' "$(openssl rand -base64 32)" \
+  | sudo install -o wisp -g wisp -m 600 /dev/stdin /var/lib/wisp-grid/secrets/master.json
+```
+
+Then put `grid.json` in `/var/lib/wisp-grid`, and start everything:
+
+```sh
+sudo cp apps/grid/deploy/*.service /etc/systemd/system/
+sudo cp -R apps/grid/deploy /opt/wisp-grid/deploy
+sudo systemctl daemon-reload
+sudo systemctl enable --now wisp-grid-boxd wisp-grid caddy
+journalctl -u wisp-grid -n 20      # "wisp Grid at https://grid.example.com …"
+```
+
+`apps/grid/deploy/firewall.sh` (run by the grid's unit) keeps boxes from reaching each other, the cloud metadata
+address and outgoing mail.
+
+## 7. Check it
+
+```sh
+curl -sI https://grid.example.com | head -1                       # HTTP/2 200
+curl -s "http://127.0.0.1:8080/_grid/tls-ask?domain=grid.example.com"     # {"ok":true}
+curl -s "http://127.0.0.1:8080/_grid/tls-ask?domain=nobody.grid.example.com"   # {"ok":false}: no such account
+```
+
+Then sign in at `https://grid.example.com`, make an account, and open your own wisp at
+`https://<you>.grid.example.com`. Its certificate comes on that first visit (a few seconds once).
+
+## Use it from wisp
+
+Each person signs their wisp in to your grid once:
+
+```sh
+wisp cloud signin https://grid.example.com
+```
+
+From then on everything in the other guides points there: [your cloud computer and sandboxes](../machines/), and
+[team hubs](../../declare/team-hubs/). `wisp grid init acme` writes a hub folder for the grid you're signed in to
+(`grid: https://grid.example.com`, `hub: https://acme.grid.example.com`); `--grid https://grid.example.com` picks one
+by hand.
+
+## A GitHub App for hubs (optional)
+
+Hubs can reach the team's private repos through a GitHub App of your grid instead of a `GH_TOKEN` secret, with an
+hour's token and webhooks. Make the App at your organization's **Settings → Developer settings → GitHub Apps** with:
+
+- **Callback URL** and **Setup URL**: `https://grid.example.com/github/setup`, with **Request user authorization
+  (OAuth) during installation** ticked;
+- **Webhook URL**: `https://grid.example.com/github/webhook`, with a secret you make;
+- **Repository permissions**: Contents, Issues and Pull requests: read and write; Metadata: read;
+- **Subscribe to events**: Issues, Pull request.
+
+Then add it to `grid.json`:
+
+```json
+"githubApp": {
+  "id": "123456", "slug": "acme-grid", "clientId": "Iv23…",
+  "clientSecretFile": "/var/lib/wisp-grid/secrets/github-app/client_secret",
+  "privateKeyFile": "/var/lib/wisp-grid/secrets/github-app/key.pem",
+  "webhookSecretFile": "/var/lib/wisp-grid/secrets/github-app/webhook_secret"
+}
+```
+
+## When something's off
+
+| What you see | Look at |
+|---|---|
+| `anything.grid.example.com` doesn't resolve | the wildcard record (`*.grid.example.com`), and its TTL |
+| a certificate error on a box's address | the proxy can't reach `/_grid/tls-ask` on `127.0.0.1:8080`, or the name isn't an account |
+| "There's nobody with that handle here." | the address names no account, hub, computer or sandbox |
+| sign-in comes back with an error | the provider's callback URL (step 4) and `domain` in `grid.json` |
+| a box won't start | `journalctl -u wisp-grid-boxd`, and that `docker run --runtime=runsc` works |
+| the disk fills | the box image's build cache: `docker builder prune -af` after each image build |
