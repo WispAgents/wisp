@@ -313,7 +313,26 @@ pub fn expand(p: &str, home: &Path, cwd: &Path) -> PathBuf {
     } else {
         PathBuf::from(p)
     };
-    if p.is_absolute() { p } else { cwd.join(p) }
+    tidy(&if p.is_absolute() { p } else { cwd.join(p) })
+}
+
+/// A path with its `.` and `..` steps walked, by its words (no disk read): `-C .` was `/repo/.`, which matched no task
+/// (`wisp ls -C .` said "No tasks.") and was stored as a launch's folder (QA 2026-11-30).
+fn tidy(p: &Path) -> PathBuf {
+    use std::path::Component;
+    let mut out = PathBuf::new();
+    for c in p.components() {
+        match c {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                if !out.pop() {
+                    out.push(c);
+                }
+            }
+            other => out.push(other),
+        }
+    }
+    out
 }
 
 fn compare_list(v: &str) -> Vec<CompareRun> {
@@ -362,6 +381,11 @@ pub fn session_id(s: &str) -> bool {
 fn addable(w: &str, home: &Path, cwd: &Path) -> bool {
     let link = ["https:", "http:", "ssh:", "git:", "git@"].iter().any(|p| w.to_ascii_lowercase().starts_with(p));
     link || w == "." || w == ".." || w.starts_with("~/") || w.contains('/') || w.contains('\\') || expand(w, home, cwd).is_dir()
+}
+
+/// A task's short id: 12 to 31 hex digits, the start of its id (a `Wisp-Task:` trailer, a `.wisp/tasks/` file name).
+pub fn short_id(w: &str) -> bool {
+    (12..32).contains(&w.len()) && w.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
 /// What names a task on the command line: its id (12 to 32 hex digits, or a UUID), a number, or `last` (the newest).
@@ -516,7 +540,8 @@ fn set(f: &mut Flags, a: &str, value: &mut dyn FnMut() -> Result<String, UsageEr
         "--draft" => f.draft = true,
         "--admin" => f.admin = true,
         "--steward" => f.steward = Some(value()?),
-        "--on" => f.on = Some(value()?),
+        // `--on ''` said "there's no machine ;" (QA 2026-11-30)
+        "--on" => f.on = Some(value()?.trim().to_owned()).filter(|m| !m.is_empty()).ok_or_else(|| UsageError::needs_value(a)).map(Some)?,
         "--all" => f.all = true,
         "--days" => f.days = Some(count(a, &value()?)?),
         "--grid" => f.grid = Some(value()?),

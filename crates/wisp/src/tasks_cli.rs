@@ -454,7 +454,11 @@ async fn rerun_one(c: &Client, id: &str, formula: Option<&String>, o: &Opts, cwd
 pub async fn rerun(c: &Client, o: &Opts, cwd: &Path) -> Result<i32> {
     let limit = crate::scripted::wait_limit(o.timeout.as_deref())?;
     let st = crate::cli::style();
-    let mut ids: Vec<String> = o.words.iter().skip(1).cloned().collect();
+    let mut ids: Vec<String> = Vec::new();
+    // a short id (a trailer's) is the task it starts
+    for w in o.words.iter().skip(1) {
+        ids.push(crate::scripted::task_id(c, w).await?);
+    }
     if let Some(n) = o.last {
         let list = c.cmd("runtime.list", json!({})).await?;
         let want = o.project.clone();

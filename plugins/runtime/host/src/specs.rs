@@ -612,10 +612,13 @@ pub fn history(
         {
             continue;
         }
+        // its worktree's repo by name too: a task launched in a subfolder (`…/worktrees/repo-<id>/sub`) was left out of
+        // `--project repo` (QA 2026-11-30)
         if let Some(p) = &a.project
             && s.cwd != *p
             && !s.cwd.ends_with(&format!("/{p}"))
             && !sp.cwd.ends_with(&format!("/{p}"))
+            && project_of(s).as_deref() != Some(p.as_str())
         {
             continue;
         }

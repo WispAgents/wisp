@@ -43,6 +43,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **`-C .` and `-C ../x` name the folder itself**: `wisp ls -C .` said "No tasks." and a launch with `-C .` was stored
+  in `/repo/.`.
+- **`wisp -C <repo> ls` lists exactly that repo's tasks**, a task launched in a subfolder too, and no longer another
+  repo's that shares its folder name; `ls --project <name>` takes subfolder tasks too.
+- **A task's 12-digit short id works** (`wisp show|wait|stop|rerun 01a22ed16ccf`, as `Wisp-Task:` trailers and
+  `.wisp/tasks/` file names carry it); it said "no task".
+- **`wisp machines follow` refuses an ssh or loopback machine**: it dropped the live link to asleep for good.
+- **`--on ''` is a usage error**, not "there's no machine ;".
 - **A task id that isn't there exits 4 from every command** (`notes`, `resume`, `rerun`, `task spec`, `ship`,
   `merge`, `held`, `fresh`, here or `--on`), as `show` does; they exited 1. `held` says "no task", not "nothing is held".
 - **`wisp -C <repo> ls` lists the repo's tasks**: they run in worktrees, and it said "No tasks.".

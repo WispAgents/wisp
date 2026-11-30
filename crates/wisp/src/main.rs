@@ -539,7 +539,7 @@ async fn as_code(p: &Parsed, port: u16, cwd: &Path, home: &Path) -> Result<Optio
         "rerun"
             if {
                 let w = undetached(&o.words);
-                (w.len() == 1 && args::session_id(&w[0])) || o.last.is_some()
+                (w.len() == 1 && (args::session_id(&w[0]) || args::short_id(&w[0]))) || o.last.is_some()
             } =>
         {
             let o = code::Opts { words: std::iter::once("rerun".to_owned()).chain(undetached(&o.words)).collect(), ..o };
