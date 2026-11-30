@@ -56,6 +56,15 @@ pub struct SsoSettings {
     pub session_hours: i64,
     /// SCIM 2.0 decides who's in (`scim.rs`)
     pub scim: bool,
+    /// `oidc` (the default) or `saml` (ADR-0154)
+    pub protocol: String,
+    /// SAML: the identity provider's metadata XML (write-only: kept, shown as its entity ID and sign-on URL)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub idp_metadata: Option<String>,
+    /// SAML: where its metadata is (fetched when set)
+    pub idp_metadata_url: String,
+    /// SAML: the attribute the address is under (`email`, `mail`, or the `NameID`, unless said)
+    pub email_attribute: String,
 }
 
 /// A team's sign-in, as kept.
@@ -99,8 +108,30 @@ pub fn issuer_ok(issuer: &str, dev: bool) -> Result<String> {
 impl SsoSettings {
     /// The settings checked and tidied: refused with a sentence saying what's wrong.
     pub fn checked(mut self, dev: bool) -> Result<Self> {
+        self.protocol = match self.protocol.trim() {
+            "" | "oidc" => "oidc".into(),
+            "saml" => "saml".into(),
+            _ => return Err(bad("protocol: oidc or saml.", 400)),
+        };
+        self.email_attribute = self.email_attribute.trim().chars().take(200).collect();
+        if self.protocol == "saml" {
+            // the issuer is the metadata's entity ID; no client, no secret (the IdP's certificates sign)
+            if let Some(m) = &self.idp_metadata {
+                let idp = crate::saml::sp::idp(m)?;
+                if !dev && !idp.sso_url.starts_with("https://") {
+                    return Err(bad("The metadata's sign-on URL isn't https.", 400));
+                }
+                self.issuer = idp.entity_id;
+            }
+            self.client_id.clear();
+            self.client_secret = None;
+            return self.checked_common();
+        }
+        self.idp_metadata = None;
+        self.idp_metadata_url.clear();
         self.issuer = issuer_ok(&self.issuer, dev)?;
-        self.client_id = self.client_id.trim().to_owned();
+        let id = self.client_id.trim().to_owned();
+        self.client_id = id;
         if self.client_id.is_empty() || self.client_id.len() > 200 {
             return Err(bad("clientId: the app's client id at your identity provider.", 400));
         }
@@ -109,6 +140,11 @@ impl SsoSettings {
         {
             return Err(bad("clientSecret: the app's client secret.", 400));
         }
+        self.checked_common()
+    }
+
+    /// What both protocols check: the label, domains, roles and session length.
+    fn checked_common(mut self) -> Result<Self> {
         self.label = self.label.trim().chars().take(40).collect();
         let mut domains = Vec::new();
         for d in &self.domains {
@@ -164,7 +200,8 @@ impl Sso {
         self.teams.db.with(|c| {
             c.query_row(
                 "SELECT s.team_id, t.slug, coalesce(t.hub_user_id, ''), s.issuer, s.client_id, s.label, s.domains, s.required,
-                   s.default_role, s.groups_claim, s.group_roles, s.session_hours, s.scim, s.updated_by, s.updated_at
+                   s.default_role, s.groups_claim, s.group_roles, s.session_hours, s.scim, s.updated_by, s.updated_at,
+                   s.protocol, s.saml_metadata_url, s.email_attribute
                  FROM team_sso s JOIN teams t ON t.id = s.team_id WHERE t.slug = ?1",
                 [slug],
                 |r| {
@@ -185,6 +222,10 @@ impl Sso {
                             group_roles: serde_json::from_str(&js(10)?).unwrap_or_default(),
                             session_hours: r.get(11)?,
                             scim: r.get::<_, i64>(12)? == 1,
+                            protocol: r.get(15)?,
+                            idp_metadata: None,
+                            idp_metadata_url: r.get(16)?,
+                            email_attribute: r.get(17)?,
                         },
                         updated_by: r.get(13)?,
                         updated_at: r.get(14)?,
@@ -208,22 +249,39 @@ impl Sso {
     /// `actor` (an owner) sets team `slug`'s sign-in. The secret is needed the first time, kept after.
     pub fn set(&self, actor: &UserRow, slug: &str, s: SsoSettings, dev: bool) -> Result<TeamSso> {
         let hub = self.owner_of(actor, slug)?;
-        let s = s.checked(dev)?;
-        let had = self.get(slug)?.is_some();
-        match &s.client_secret {
-            Some(secret) => self.secrets()?.seal(&hub.user_id, SECRET, secret.trim())?,
-            None if !had => return Err(bad("clientSecret: needed the first time (from your identity provider's app).", 400)),
-            None => {}
+        let mut s = s.checked(dev)?;
+        let had = self.get(slug)?;
+        if s.protocol == "saml" {
+            // the metadata is needed the first time it's SAML, and kept when a later change leaves it out
+            if s.idp_metadata.is_none() {
+                let kept = self.saml_metadata(slug)?.filter(|_| had.as_ref().is_some_and(|h| h.settings.protocol == "saml"));
+                let kept = kept.ok_or_else(|| {
+                    bad("idpMetadata or idpMetadataUrl: needed the first time (your identity provider's SAML metadata).", 400)
+                })?;
+                s.issuer = crate::saml::sp::idp(&kept)?.entity_id;
+                s.idp_metadata = Some(kept);
+            }
+        } else {
+            match &s.client_secret {
+                Some(secret) => self.secrets()?.seal(&hub.user_id, SECRET, secret.trim())?,
+                None if had.as_ref().is_none_or(|h| h.settings.protocol != "oidc") => {
+                    return Err(bad("clientSecret: needed the first time (from your identity provider's app).", 400));
+                }
+                None => {}
+            }
         }
         let now = self.teams.clock.now_ms();
         self.teams.db.with(|c| {
             c.execute(
                 "INSERT INTO team_sso (team_id, issuer, client_id, label, domains, required, default_role, groups_claim, group_roles,
-                   session_hours, scim, updated_by, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
+                   session_hours, scim, updated_by, updated_at, protocol, saml_metadata, saml_metadata_url, email_attribute)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)
                  ON CONFLICT (team_id) DO UPDATE SET issuer = excluded.issuer, client_id = excluded.client_id, label = excluded.label,
                    domains = excluded.domains, required = excluded.required, default_role = excluded.default_role,
                    groups_claim = excluded.groups_claim, group_roles = excluded.group_roles, session_hours = excluded.session_hours,
-                   scim = excluded.scim, updated_by = excluded.updated_by, updated_at = excluded.updated_at",
+                   scim = excluded.scim, updated_by = excluded.updated_by, updated_at = excluded.updated_at,
+                   protocol = excluded.protocol, saml_metadata = excluded.saml_metadata,
+                   saml_metadata_url = excluded.saml_metadata_url, email_attribute = excluded.email_attribute",
                 params![
                     hub.team_id,
                     s.issuer,
@@ -237,14 +295,18 @@ impl Sso {
                     s.session_hours,
                     i64::from(s.scim),
                     actor.handle,
-                    now
+                    now,
+                    s.protocol,
+                    s.idp_metadata,
+                    s.idp_metadata_url,
+                    s.email_attribute
                 ],
             )?;
             crate::rows::find::audit(
                 c,
                 Some(&actor.id),
                 "team.sso.set",
-                Some(&serde_json::json!({ "team": slug, "issuer": s.issuer })),
+                Some(&serde_json::json!({ "team": slug, "issuer": s.issuer, "protocol": s.protocol })),
                 now,
             )
         })?;
@@ -266,17 +328,40 @@ impl Sso {
         Ok(n > 0)
     }
 
+    /// Team `slug`'s SAML identity provider's metadata, as kept.
+    pub fn saml_metadata(&self, slug: &str) -> Result<Option<String>> {
+        self.teams.db.with(|c| {
+            c.query_row("SELECT s.saml_metadata FROM team_sso s JOIN teams t ON t.id = s.team_id WHERE t.slug = ?1", [slug], |r| r.get(0))
+                .optional()
+                .map(Option::flatten)
+        })
+    }
+
+    /// Team `slug`'s SAML identity provider (ADR-0154), when its sign-in is SAML and on.
+    pub fn saml_idp(&self, slug: &str) -> Result<Option<(crate::saml::sp::Idp, TeamSso)>> {
+        if !self.teams.sso() {
+            return Ok(None);
+        }
+        let Some(t) = self.get(slug)?.filter(|t| t.settings.protocol == "saml") else { return Ok(None) };
+        let m = self.saml_metadata(slug)?.ok_or_else(|| bad(format!("{slug}'s SAML sign-in has no metadata: set it again."), 409))?;
+        Ok(Some((crate::saml::sp::idp(&m)?, t)))
+    }
+
     /// Team `slug`'s sign-in as a provider (`sso:<slug>`), its secret opened; None when it has none, or it's off here.
     pub fn provider(&self, slug: &str) -> Result<Option<(Provider, TeamSso)>> {
         if !self.teams.sso() {
             return Ok(None);
         }
         let Some(t) = self.get(slug)? else { return Ok(None) };
+        let label = if t.settings.label.is_empty() { format!("{slug} SSO") } else { t.settings.label.clone() };
+        if t.settings.protocol == "saml" {
+            let p = Provider { id: format!("sso:{slug}"), label, client_id: String::new(), client_secret: String::new(), kind: Kind::Saml };
+            return Ok(Some((p, t)));
+        }
         let secret = self
             .secrets()?
             .open_secret(&t.hub_user_id, SECRET)?
             .ok_or_else(|| bad(format!("{slug}'s sign-in has no secret: set it again."), 409))?;
-        let label = if t.settings.label.is_empty() { format!("{slug} SSO") } else { t.settings.label.clone() };
         let p = Provider {
             id: format!("sso:{slug}"),
             label,

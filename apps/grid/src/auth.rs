@@ -91,7 +91,7 @@ pub fn challenge(verifier: &str) -> String {
     B64URL.encode(Sha256::digest(verifier.as_bytes()))
 }
 
-fn random(n: usize) -> String {
+pub(crate) fn random(n: usize) -> String {
     use rand::RngCore as _;
     let mut b = vec![0u8; n];
     rand::rng().fill_bytes(&mut b);
@@ -137,6 +137,12 @@ impl Flows {
         f
     }
 
+    /// The flow on its way under `state`, for `provider`, left in place (SAML's ACS reads it; the callback takes it).
+    pub fn peek(&self, provider: &str, state: &str, now: i64) -> Option<Flow> {
+        let m = self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        m.get(state).filter(|f| f.provider == provider && now - f.at <= FLOW_TTL_MS).cloned()
+    }
+
     /// The flow a callback finishes: its state from the query must be the one this browser's cookie holds, for the
     /// same provider, within its time. Taken out: a second callback with it finds nothing.
     pub fn finish(&self, provider: &str, query_state: &str, cookie_state: &str, now: i64) -> Result<Flow> {
@@ -155,8 +161,17 @@ impl Flows {
 /// A provider, as the config sets it up.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Kind {
-    Github { auth_base: String, api_base: String, want_orgs: bool },
-    Oidc { issuer: String, scope: String },
+    Github {
+        auth_base: String,
+        api_base: String,
+        want_orgs: bool,
+    },
+    Oidc {
+        issuer: String,
+        scope: String,
+    },
+    /// a team's SAML sign-in (ADR-0154): started and finished by the edge (`edge_team_saml.rs`), never here
+    Saml,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -261,6 +276,7 @@ impl Provider {
                     ],
                 ))
             }
+            Kind::Saml => Err(bad("A SAML sign-in is started by the grid's edge.", 500)),
         }
     }
 
@@ -274,6 +290,7 @@ impl Provider {
                 self.github(http, code, redirect_uri, f, (auth_base, api_base, *want_orgs)).await
             }
             Kind::Oidc { issuer, .. } => self.oidc(http, code, redirect_uri, f, (issuer, now)).await,
+            Kind::Saml => Err(bad("A SAML sign-in is finished by the grid's edge.", 500)),
         }
     }
 

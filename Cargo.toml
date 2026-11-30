@@ -165,6 +165,9 @@ rsa = { version = "0.9", features = ["sha2", "pem"] }
 scrypt = { version = "0.11", default-features = false }
 url = "2"
 x509-cert = { version = "0.2", default-features = false, features = ["pem"] }
+# the grid reads SAML (ADR-0154): a pull tokenizer whose qualified names, prefixes and attributes come as written, so the
+# grid canonicalizes (exc-c14n) and verifies XML signatures itself; no DTDs, no entities beyond XML's own
+quick-xml = "=0.42.0"
 async-trait = "0.1"
 axum = { version = "0.8", default-features = false, features = ["http1", "http2", "json", "query", "tokio", "ws"] }
 base64 = "0.22"

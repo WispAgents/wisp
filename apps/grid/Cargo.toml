@@ -39,6 +39,8 @@ http-body-util.workspace = true
 hyper.workspace = true
 hyper-util.workspace = true
 p256.workspace = true
+quick-xml.workspace = true
+flate2.workspace = true
 rand.workspace = true
 reqwest.workspace = true
 rsa.workspace = true
@@ -56,6 +58,8 @@ url.workspace = true
 x509-cert.workspace = true
 
 [dev-dependencies]
+# a test IdP's self-signed certificate (saml/sp_tests.rs)
+x509-cert = { workspace = true, features = ["builder"] }
 tokio = { workspace = true, features = ["test-util"] }
 # the phone relay's tests check wisp's side reads its answers as meant (`wisp_push_core::classify`)
 wisp-push-api.workspace = true

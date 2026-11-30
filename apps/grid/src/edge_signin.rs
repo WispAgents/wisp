@@ -27,6 +27,8 @@ pub struct AuthLive {
 pub struct SignIn {
     live: std::sync::RwLock<Arc<AuthLive>>,
     pub flows: Flows,
+    /// SAML answers checked at the ACS, until their callback takes them, and the assertions already used
+    pub saml: crate::edge::SamlState,
     pub http: Arc<dyn AuthHttp>,
     /// teams' own issuers: public https only (`public_http.rs`); a test puts a fake here
     team_http: std::sync::RwLock<Arc<dyn AuthHttp>>,
@@ -80,6 +82,7 @@ impl SignIn {
         Self {
             live: std::sync::RwLock::new(Arc::new(live)),
             flows: Flows::default(),
+            saml: crate::edge::SamlState::default(),
             http: Arc::new(Reqwest(reqwest::Client::new())),
             team_http: std::sync::RwLock::new(team),
         }
@@ -202,7 +205,12 @@ impl Grid {
         }
         let ret = query(q, "return").unwrap_or_default();
         let f = self.signin.flows.begin(&p.id, safe_path(&ret, "/"), if link { me.map(|u| u.id) } else { None }, self.clock.now_ms());
-        let to = p.start(self.http_for(team.is_some()).as_ref(), &self.redirect_uri(&p.id), &f).await?;
+        let to = if matches!(p.kind, crate::auth::Kind::Saml) {
+            // a team's SAML sign-in (edge_team_saml.rs): our AuthnRequest, answered at the ACS
+            self.saml_start(id, &f)?
+        } else {
+            p.start(self.http_for(team.is_some()).as_ref(), &self.redirect_uri(&p.id), &f).await?
+        };
         if !link {
             self.telemetry.funnel("grid_auth_started", self.telemetry.visitor(&cookies(h)), serde_json::json!({ "provider": p.id }));
         }
@@ -259,9 +267,13 @@ impl Grid {
                 declined.store(true, std::sync::atomic::Ordering::Relaxed);
                 return Err(bad(query(q, "error_description").unwrap_or_else(|| format!("{} said: {e}", p.label)), 400));
             }
-            let http = self.http_for(team.is_some());
-            let idn =
-                p.finish(http.as_ref(), &query(q, "code").unwrap_or_default(), &self.redirect_uri(id), &f, self.clock.now_ms()).await?;
+            let idn = if matches!(p.kind, crate::auth::Kind::Saml) {
+                // checked at the ACS already; handed over here, where this browser's state cookie is seen
+                self.saml_take(&query(q, "code").unwrap_or_default(), &f.state)?
+            } else {
+                let http = self.http_for(team.is_some());
+                p.finish(http.as_ref(), &query(q, "code").unwrap_or_default(), &self.redirect_uri(id), &f, self.clock.now_ms()).await?
+            };
             // a team's sign-in: who it lets in and as what, before any account is made (edge_team_sso.rs)
             let admit = team.as_ref().map(|t| self.sso_admit(t, &idn)).transpose()?;
             let me = cookies(h).get(COOKIE).and_then(|c| self.accounts.session(c).ok().flatten());

@@ -7,6 +7,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **SAML for a team's own sign-in** (ADR-0154): a team whose identity provider only offers SAML 2.0 (ADFS,
+  PingFederate, Shibboleth, Okta or Entra SAML apps) sets `"protocol": "saml"` and its metadata URL with
+  `wisp team sso <team> set sso.json`; roles from groups, required sign-in and SCIM work as with OIDC. Responses are
+  checked strictly (signed by the provider's own certificates with SHA-256 or SHA-512, for wisp, answering the sign-in
+  this browser started, used once). Tested against mocksaml.com.
 - **The grid's audit log, readable** (ADR-0153): who signed in, made a key, changed a role, set a team's SSO,
   turned someone off. The grid's admins read it with `wisp cloud audit [team.] --since 30d` (or `wisp-grid audit` on
   the server), a team's owners and admins their team's with `wisp team audit <team>`. A SIEM follows it as JSON Lines

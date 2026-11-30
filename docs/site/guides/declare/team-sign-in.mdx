@@ -10,8 +10,8 @@ A team on a wisp Grid can sign its people in with **its own identity provider** 
 team's owners, from the terminal (`wisp team sso`, `wisp team scim`); the team's page on the grid shows where it
 stands and the URLs to copy.
 
-- **SSO (OpenID Connect).** Okta, Microsoft Entra ID, Google Workspace, Keycloak, Auth0, OneLogin, JumpCloud, GitLab:
-  anything that speaks OIDC. People open `https://grid.example.com/sso/acme`, sign in at your provider, and land in the
+- **SSO (OpenID Connect or SAML 2.0).** Okta, Microsoft Entra ID, Google Workspace, Keycloak, Auth0, OneLogin,
+  JumpCloud, GitLab, ADFS, PingFederate: anything that speaks OIDC or SAML. People open `https://grid.example.com/sso/acme`, sign in at your provider, and land in the
   team.
 - **Who gets in, as what.** Only addresses at your domains; a role (`admin`, `member`, `viewer`) for each of your
   groups; a default role, or `none` to let in only people a group names.
@@ -40,6 +40,39 @@ https://grid.example.com/auth/sso%3Aacme/callback
 For roles by group, have the provider put the person's groups in the ID token: in Okta a **groups claim** on the app
 (filter `Matches regex .*`), in Entra **Token configuration → Add groups claim**, in Keycloak a **Group Membership**
 mapper. The claim is called `groups` unless you name another (`groupsClaim`).
+
+### Or SAML
+
+If your identity provider only offers SAML 2.0 for an app (ADFS, PingFederate, Shibboleth, or an Okta or Entra app
+already set up as SAML), use it instead. Give your provider:
+
+| Field (names vary) | Value |
+|---|---|
+| Single sign-on URL / ACS URL / Reply URL | `https://grid.example.com/saml/acme/acs` |
+| Audience / Entity ID / Identifier | `https://grid.example.com/saml/acme` |
+| Name ID | the person's email address (persistent or email format) |
+| Attributes | `email` (the address), `groups` (their groups), when your provider can send them |
+| Signing | sign the assertion or the response, **RSA-SHA256**; leave assertion encryption **off** |
+
+Or give it our metadata URL, `https://grid.example.com/saml/acme`. Then use your provider's **metadata URL** (or its
+XML) in `sso.json`:
+
+```json title="sso.json"
+{
+  "protocol": "saml",
+  "idpMetadataUrl": "https://acme.okta.com/app/exk123/sso/saml/metadata",
+  "label": "Acme SSO",
+  "domains": ["acme.com"],
+  "groupRoles": { "wisp-admins": "admin", "engineering": "member" },
+  "defaultRole": "none",
+  "required": true
+}
+```
+
+Microsoft Entra sends groups as object IDs under its own claim name: name the IDs in `groupRoles`, or set the group
+claim to send names (cloud-only groups). `"emailAttribute"` names the attribute the address is under when it isn't
+`email`, `mail` or Entra's claim. Sign-in starts at wisp (`/sso/acme`): starting from your provider's app dashboard
+isn't taken, because wisp can't tie that answer to the browser that's signing in.
 
 ## 2. Set it for your team
 
