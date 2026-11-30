@@ -384,7 +384,14 @@ pub async fn team(c: &Client, o: &Opts) -> Result<i32> {
     }
     let v = c.cmd("grid-client.teams", args).await?;
     if o.json || !matches!(op.as_str(), "ls" | "list" | "show") {
-        say(&if o.json { v.to_string() } else { format!("  ✓ {op} {}", word(1)) });
+        // who and what changed, not the verb back ("✓ add acme" said nothing of bo or their role)
+        let done = match op.as_str() {
+            "new" | "create" => format!("team {} made, with its hub", word(1)),
+            "add" => format!("{} is {} in {}", word(2), if word(3).is_empty() { "member".to_owned() } else { word(3) }, word(1)),
+            "rm" | "remove" => format!("{} is out of {}", word(2), word(1)),
+            _ => format!("{op} {}", word(1)),
+        };
+        say(&if o.json { v.to_string() } else { format!("  ✓ {done}") });
         return Ok(0);
     }
     let teams = v.get("teams").and_then(Value::as_array).or_else(|| v.as_array()).cloned().unwrap_or_default();
