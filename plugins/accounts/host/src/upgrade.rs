@@ -78,24 +78,33 @@ fn npm() -> String {
     std::env::var("WISP_NPM").ok().filter(|n| !n.is_empty()).unwrap_or_else(|| "npm".into())
 }
 
-/// `accounts.upgrade`: the harness to its latest version, the way it was installed; the agents as detected after.
+/// `accounts.upgrade`: the harness to its latest version (or the `version` asked for: a pin, TRY-38), the way it was
+/// installed; the agents as detected after.
 pub(crate) fn register(s: &mut Setup, slot: &Slot) {
     let slot = slot.clone();
     s.command::<c::Upgrade, _, _>(move |ctx, _call, a| {
         let slot = slot.clone();
         async move {
             let st = state(&slot)?;
-            let out = upgrade(&ctx, &st, &a.agent).await;
+            let out = upgrade(&ctx, &st, &a.agent, a.version.as_deref()).await;
             crate::view::soon(&ctx, &st);
             out
         }
     });
 }
 
-async fn upgrade(ctx: &Ctx, st: &Arc<State>, agent: &str) -> Result<Value, WireError> {
+async fn upgrade(ctx: &Ctx, st: &Arc<State>, agent: &str, version: Option<&str>) -> Result<Value, WireError> {
     let h = harness(ctx, agent).ok_or_else(|| WireError::not_found("No such harness."))?;
     let name = h.info().name.clone();
     let u = h.update().ok_or_else(|| WireError::invalid(format!("wisp can’t update {name}: update it the way you installed it.")))?;
+    // a pin goes on npm's command line: the number alone, or refused
+    let pin = match version {
+        Some(v) => Some(
+            wisp_accounts_core::update::pin_version(v)
+                .ok_or_else(|| WireError::invalid(format!("“{v}” isn’t a version wisp can pin {name} at.")))?,
+        ),
+        None => None,
+    };
     // the program as it is now (the watch's pin is only made on a run, and may name an older version's file): where
     // it really lives says how it was installed; the PATH entry is what runs its own updater
     let program = h.program().unwrap_or_else(|| agent.to_owned());
@@ -106,30 +115,44 @@ async fn upgrade(ctx: &Ctx, st: &Arc<State>, agent: &str) -> Result<Value, WireE
     let tools = st.home.join("tools").join("node_modules").to_string_lossy().into_owned();
     let how = method(&real.to_string_lossy(), &tools, &u.package, u.self_update.as_deref());
     if let Method::Manual(cmd) = &how {
+        let cmd = pin.as_ref().map_or_else(|| cmd.clone(), |v| format!("npm install -g {}@{v}", u.package));
         return Err(WireError::invalid(format!("wisp can’t update this copy of {name} itself. Run `{cmd}`, then re-check.")));
+    }
+    // its own updater only goes to its latest: a pin of a native install is the user's to run
+    if let (Some(v), Method::SelfUpdate(_)) = (&pin, &how) {
+        return Err(WireError::invalid(format!(
+            "{name} updates itself, and its updater only goes to the latest. To pin {v}, run `npm install -g {}@{v}` (it replaces this install), then re-check.",
+            u.package
+        )));
     }
     // the version as it is now (the last detection's: nothing runs again for it), to tell an update from none
     let before = crate::calls::agents(ctx, None).await.ok().and_then(|l| l.into_iter().find(|a| a.id == agent)).and_then(|a| a.version);
     lock(&st.installing).insert(agent.to_owned());
     crate::view::publish(ctx, st).await;
-    let done = run(st, &how, &bin, &u.package).await;
+    let done = run(st, &how, &bin, &u.package, pin.as_deref().unwrap_or("latest")).await;
     lock(&st.installing).remove(agent);
     done.map_err(|e| WireError::invalid(format!("Updating {name} {e}")))?;
     // only this one detected again: the others' rows don't go back to Checking… (nor their Update buttons)
     let agents = crate::calls::agents(ctx, Some(agent)).await?;
     // setup audit B4: an updater that exits 0 and changes nothing (`claude update` on a copy it can't replace) is no
     // update: the version detected now says, never the exit code alone
-    let target = lock(&st.latest).get(agent).cloned();
+    let target = pin.clone().or_else(|| lock(&st.latest).get(agent).cloned());
     let now = agents.iter().find(|a| a.id == agent).and_then(|a| a.version.clone());
     if let Some(still) = still_behind(before.as_deref(), now.as_deref(), target.as_deref()) {
-        crate::calls::track(ctx, "harness_update", serde_json::json!({ "agent": agent, "how": label(&how), "ok": false })).await;
+        crate::calls::track(
+            ctx,
+            "harness_update",
+            serde_json::json!({ "agent": agent, "how": label(&how), "ok": false, "pin": pin.is_some() }),
+        )
+        .await;
+        let cmd = pin.as_ref().map_or_else(|| by_hand(&how, &program, &u.package), |v| format!("npm install -g {}@{v}", u.package));
+        let wanted = if pin.is_some() { "asked for" } else { "the latest" };
         return Err(WireError::invalid(format!(
-            "{name} is still {still} after the update (the latest is {}). Run `{}` in a terminal, then re-check.",
+            "{name} is still {still} after the update ({wanted} is {}). Run `{cmd}` in a terminal, then re-check.",
             target.unwrap_or_default(),
-            by_hand(&how, &program, &u.package)
         )));
     }
-    crate::calls::track(ctx, "harness_update", serde_json::json!({ "agent": agent, "how": label(&how) })).await;
+    crate::calls::track(ctx, "harness_update", serde_json::json!({ "agent": agent, "how": label(&how), "pin": pin.is_some() })).await;
     serde_json::to_value(agents).map_err(|e| WireError::internal(e.to_string()))
 }
 
@@ -165,8 +188,8 @@ const fn label(how: &Method) -> &'static str {
 }
 
 /// Runs the update; the error says how it went ("failed: …", "timed out").
-async fn run(st: &State, how: &Method, bin: &str, package: &str) -> Result<(), String> {
-    let pkg = format!("{package}@latest");
+async fn run(st: &State, how: &Method, bin: &str, package: &str, version: &str) -> Result<(), String> {
+    let pkg = format!("{package}@{version}");
     let quiet = ["--no-audit", "--no-fund", "--loglevel=error"];
     let (prog, args): (String, Vec<String>) = match how {
         Method::Manual(_) => return Ok(()),
@@ -213,6 +236,9 @@ mod tests {
         assert_eq!(still_behind(None, Some("9.9.9"), Some("9.9.10")), None, "no version before: nothing to compare");
         assert_eq!(still_behind(Some("9.9.9"), None, Some("9.9.10")), None, "nothing read after: nothing to say");
         assert_eq!(still_behind(Some("9.9.9"), Some("9.9.9"), None), None, "the latest unknown");
+        // TRY-38: a pin's target is the version asked for, down as well as up
+        assert_eq!(same("1.5.17", "1.5.16").as_deref(), Some("1.5.17"), "the pin didn't take");
+        assert_eq!(still_behind(Some("1.5.17"), Some("1.5.16"), Some("1.5.16")), None, "pinned");
     }
 
     /// Setup audit B5: every `wisp serve` asked the npm registry, whatever `WISP_UPDATE_CHECK`, `CI` or Settings said.

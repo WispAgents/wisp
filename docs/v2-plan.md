@@ -531,7 +531,8 @@ turn. When a screen or feature contradicts one, that's a bug: fix it toward the 
     with *Not asked for* in its own group and Ask to fix (`shell-task/ui/src/side/PrReview.tsx`; mock `?seed=risk`)
   - [x] TRY-37 Burn-rate watch (11-30, ADR-0150): `TurnEnded.harness_version`, `budget-core::burn` (per window, model
     and version; jump ≥ `budget.burnWatch`, both ≥ 2M tokens), Settings → Usage rates + card (mock `MOCK_BURN=1`).
-    Left: Pin the old version (an accounts command to install one version; owner's call)
+  - [x] TRY-38 Pin (11-30, ADR-0151): `accounts.upgrade {agent, version}` installs that version the way it was
+    installed (self-updating/Homebrew: the command to run), the burn card's Pin + confirm; versions recorded as numbers
 - [ ] Continuous QA rounds by fresh low-context agents → `docs/qa/bugs.md` → one fix per coder
 
 ## 5. Waiting for the lead right now

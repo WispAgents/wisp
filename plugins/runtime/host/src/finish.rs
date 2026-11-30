@@ -481,8 +481,18 @@ fn said_signed_out(h: Option<&dyn wisp_runtime_api::Harness>, failed: bool, text
 /// The harness's version this turn (TRY-37): what its CLI said (`cli.version`, kept by [`keep_facts`]), else the version
 /// wisp detected for it in this process (`setup::latest_versions`), else none.
 fn harness_version(turn: &Turn) -> Option<String> {
-    let said = turn.ext.get("wisp.runtime").and_then(|o| o["cli"]["version"].as_str()).map(str::trim).filter(|v| !v.is_empty());
-    said.map(str::to_owned).or_else(|| crate::setup::latest_versions().get(&format!("harness:{}", turn.agent)).cloned())
+    let said = turn.ext.get("wisp.runtime").and_then(|o| o["cli"]["version"].as_str()).and_then(version_number);
+    said.or_else(|| crate::setup::latest_versions().get(&format!("harness:{}", turn.agent)).and_then(|v| version_number(v)))
+}
+
+/// The version's number from what a CLI prints (`codex-cli 0.58.0`, `2.1.30 (Claude Code)`, `v1.5.16`): the first run
+/// that starts with digits and a dot, with what npm allows after it (`0.58.0-beta.1`); None without one. Burn-rate
+/// watch keys on it and its Pin installs it, so one version is one name however the CLI said it.
+fn version_number(v: &str) -> Option<String> {
+    let start = v.char_indices().find(|(i, c)| c.is_ascii_digit() && v[*i..].chars().find(|c| !c.is_ascii_digit()) == Some('.'))?.0;
+    let out: String = v[start..].chars().take_while(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '+')).collect();
+    let out = out.trim_end_matches(['.', '-', '+']);
+    out.contains('.').then(|| out.to_owned())
 }
 
 /// What the turn's slot keeps: its changes, what wisp can allow for Allow & retry (a Full auto run's refusals are its
@@ -523,6 +533,11 @@ mod tests {
         assert_eq!(super::harness_version(&t).as_deref(), Some("1.5.17"));
         t.ext.insert("wisp.runtime".into(), serde_json::json!({ "cli": { "type": "cli", "version": " " } }));
         assert_eq!(super::harness_version(&t).as_deref(), Some("1.5.16"), "a blank version is none");
+        // one version is one name, however the CLI printed it
+        t.ext.insert("wisp.runtime".into(), serde_json::json!({ "cli": { "type": "cli", "version": "codex-cli v0.58.0-beta.1 " } }));
+        assert_eq!(super::harness_version(&t).as_deref(), Some("0.58.0-beta.1"));
+        assert_eq!(super::version_number("2.1.30 (Claude Code)").as_deref(), Some("2.1.30"));
+        assert_eq!(super::version_number("unknown"), None);
     }
 
     #[test]

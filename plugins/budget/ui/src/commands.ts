@@ -181,6 +181,17 @@ export const setStop = defineCommand<{ peer: PeerId; key: string; value: string 
   },
 });
 
+/** Burn-rate watch's Pin (TRY-38): the harness back to the version before the update that made it cost more, the way it
+ *  was installed (wisp.accounts' update with a `version`). Its refusal (a self-updating or Homebrew install) toasts
+ *  the command to run. */
+export const pinHarness = defineCommand<{ peer: PeerId; agent: string; version: string }>({
+  id: 'accounts.upgrade',
+  owner: (a) => a.peer,
+  wire: (a) => ({ agent: a.agent, version: a.version }),
+  optimistic: 'none',
+  pending: 'Pin',
+});
+
 /** The drain card's Dismiss and a window change's ×: hidden until it happens again. */
 export const dismissDrain = defineCommand<{ peer: PeerId; agent: string; account: string; window: string }>({
   id: 'budget.dismissDrain',

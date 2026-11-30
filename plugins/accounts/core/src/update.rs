@@ -15,6 +15,20 @@ pub fn newer(installed: &str, latest: &str) -> bool {
     matches!((pad(installed), pad(latest)), (Some(a), Some(b)) if b > a)
 }
 
+/// A version to pin at, as npm takes it (`1.5.16`, `0.58.0-beta.1`), from what a card or the user sent (`v1.5.16`,
+/// `codex-cli 1.5.16`). None for anything else: it goes on a command line, so only digits, dots, letters, `-` and `+`.
+#[must_use]
+pub fn pin_version(v: &str) -> Option<String> {
+    let parts = crate::watch::version_parts(v);
+    if parts.len() < 2 {
+        return None;
+    }
+    let start = v.char_indices().find(|(i, c)| c.is_ascii_digit() && v[*i..].chars().find(|c| !c.is_ascii_digit()) == Some('.'))?.0;
+    let out: String = v[start..].chars().take_while(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '+')).collect();
+    let out = out.trim_end_matches(['.', '-', '+']).to_owned();
+    (!out.is_empty()).then_some(out)
+}
+
 /// How this install updates.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Method {
@@ -63,6 +77,21 @@ mod tests {
         assert!(!newer("2.1.10", "2.1.10"));
         assert!(!newer("2.2.0", "2.1.99"));
         assert!(!newer("unknown", "2.0.0"), "a guess never nags");
+    }
+
+    /// TRY-38: a pin's version is the number as npm takes it, never anything a shell would read
+    #[test]
+    fn a_pin_version_is_the_number_alone() {
+        assert_eq!(pin_version("1.5.16").as_deref(), Some("1.5.16"));
+        assert_eq!(pin_version("v1.5.16").as_deref(), Some("1.5.16"));
+        assert_eq!(pin_version("codex-cli 0.58.0").as_deref(), Some("0.58.0"));
+        assert_eq!(pin_version("2.1.30 (Claude Code)").as_deref(), Some("2.1.30"));
+        assert_eq!(pin_version("0.58.0-beta.1").as_deref(), Some("0.58.0-beta.1"));
+        assert_eq!(pin_version("1.2.3;rm -rf /").as_deref(), Some("1.2.3"));
+        assert_eq!(pin_version("1.2.3 && x").as_deref(), Some("1.2.3"));
+        assert!(pin_version("latest").is_none());
+        assert!(pin_version("7").is_none());
+        assert!(pin_version("").is_none());
     }
 
     #[test]

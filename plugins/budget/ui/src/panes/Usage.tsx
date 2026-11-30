@@ -1,12 +1,13 @@
 // Settings → Usage (v1 settings.js usage, design/v1-reference/settings.usage): spend and outcomes over the
 // last 7 days, each plan's usage windows as Claude Code and Codex report them, and where unattended work
 // stops (Automations stop at, and each harness's own line).
-import { createResource, For, onCleanup, Show, type JSX } from 'solid-js';
+import { createResource, createSignal, For, onCleanup, Show, type JSX } from 'solid-js';
 import { entityKey, type PluginClient } from '@wisp/client';
 import { Slot, useShell } from '@wisp/shell';
 import {
   Callout,
   ChoiceSetting,
+  Dialog,
   IconButton,
   Inline,
   SelectSetting,
@@ -23,9 +24,9 @@ import {
   useSignal,
   type SettingSource,
 } from '@wisp/ui';
-import { accountNames, compare, dismissDrain, dismissNotice, META, plans, setStop, TOPIC, usage, type AccountPlan, type UsageRow } from '../commands.ts';
+import { accountNames, compare, dismissDrain, dismissNotice, META, pinHarness, plans, setStop, TOPIC, usage, type AccountPlan, type UsageRow } from '../commands.ts';
 import { AccountPlanView, BurnRates, HarnessCompare } from '../PlanRows.tsx';
-import { burnLines, burnReport } from '../burn.ts';
+import { burnLines, burnReport, type BurnJump } from '../burn.ts';
 import { dayWhen, HARNESSES, harnessesOf, harnessUsageDescription, limitsReported, plannedHarnesses, stopKeyOf, stopLine } from '../plan.ts';
 import type { Compare } from '../plan.ts';
 import { drainLines, drainReport, noticeWords } from '../drain.ts';
@@ -57,6 +58,7 @@ type Stop = 'same' | (typeof STOPS)[number];
 export default function Usage(props: { readonly client: PluginClient }): JSX.Element {
   const c = props.client;
   const peer = c.home;
+  const shell = useShell();
   const scope = c.scope.child('usage-pane');
   onCleanup(() => scope.dispose());
   c.watch(peer, TOPIC, scope);
@@ -111,6 +113,26 @@ export default function Usage(props: { readonly client: PluginClient }): JSX.Ele
   // Burn-rate watch (`budget.burnWatch`: off, 1.5, 2, 3; TRY-37)
   const burnSrc = fromRow(c, 'budget.burnWatch', '1.5');
   const burn: SettingSource<string> = { value: () => String((burnSrc.value as () => unknown)() ?? '1.5'), ...(burnSrc.lockedBy && { lockedBy: burnSrc.lockedBy }), set: (v) => burnSrc.set(v) };
+  // Pin (TRY-38): asks first, as Merge does; a refusal (a self-updating install) toasts the command to run
+  const [pinAsk, setPinAsk] = createSignal<{ agent: string; name: string; jump: BurnJump } | undefined>();
+  const [pinning, setPinning] = createSignal(false);
+  const doPin = (): void => {
+    const p = pinAsk();
+    if (!p) return;
+    setPinning(true);
+    void c.run(pinHarness, { peer, agent: p.agent, version: p.jump.from }).then(
+      () => {
+        setPinning(false);
+        setPinAsk(undefined);
+        shell.toast.show(t('budget.burn.pinned', { name: p.name, from: p.jump.from }));
+        void again();
+      },
+      () => {
+        setPinning(false);
+        setPinAsk(undefined);
+      },
+    );
+  };
   // Stop a run silent for (`budget.silentStop`: off, or hours; TRY-23)
   const silentSrc = fromRow(c, 'budget.silentStop', 'off');
   const silent: SettingSource<string> = { value: () => String((silentSrc.value as () => unknown)() ?? 'off'), ...(silentSrc.lockedBy && { lockedBy: silentSrc.lockedBy }), set: (v) => silentSrc.set(v) };
@@ -140,7 +162,7 @@ export default function Usage(props: { readonly client: PluginClient }): JSX.Ele
     return w === null || w === undefined ? '—' : `${w}%`;
   };
   const label = (name: string, account: string, window: string): string => [name, account && account !== 'default' ? account : '', window].filter(Boolean).join(' · ');
-  const marks = useSignal(useShell().harnesses());
+  const marks = useSignal(shell.harnesses());
   const logoOf = (id: string): string | undefined => marks().find((m) => m.id === id)?.logo;
   const day = (at: number): string => dayWhen(at, Date.now(), when);
   const meters = (): JSX.Element[] =>
@@ -218,6 +240,9 @@ export default function Usage(props: { readonly client: PluginClient }): JSX.Ele
                         <Inline gap="2">
                           <Button size="sm" variant="ghost" icon="copy" onClick={() => void navigator.clipboard?.writeText(burnReport(h.name, nameOf(h, a.account), a.burn ?? [])).catch(() => {})}>
                             {t('budget.usage.drain.copy')}
+                          </Button>
+                          <Button size="sm" variant="ghost" icon="replay" part="budget.usage.burnJump.pin" title={t('budget.burn.pinTitle', { name: h.name, from: j().from })} onClick={() => setPinAsk({ agent: h.agent, name: h.name, jump: j() })}>
+                            {t('budget.burn.pin', { from: j().from })}
                           </Button>
                           <Button size="sm" variant="ghost" onClick={() => hide(c.run(dismissDrain, { peer, agent: h.agent, account: a.account, window: j().id }))}>
                             {t('budget.usage.drain.dismiss')}
@@ -312,6 +337,29 @@ export default function Usage(props: { readonly client: PluginClient }): JSX.Ele
       </SettingsGroup>
       {/* v1 Machine load (wisp.machine), and anything else other plugins put at the end */}
       <Slot input="shell.settings:usageEnd" layout="contents" />
+      <Show when={pinAsk()}>
+        {(p) => (
+          <Dialog
+            open
+            role="alertdialog"
+            size="sm"
+            title={t('budget.burn.pinAsk', { name: p().name, from: p().jump.from })}
+            description={t('budget.burn.pinBody', { name: p().name, from: p().jump.from, to: p().jump.to, ratio: p().jump.ratio.toFixed(1) })}
+            onOpenChange={(o) => !o && setPinAsk(undefined)}
+            part="budget.usage.pinAsk"
+            footer={
+              <Inline gap="4" justify="end">
+                <Button variant="ghost" onClick={() => setPinAsk(undefined)}>
+                  {t('budget.burn.pinCancel')}
+                </Button>
+                <Button variant="primary" icon="replay" part="budget.usage.pinAsk.ok" loading={pinning()} onClick={doPin}>
+                  {t('budget.burn.pin', { from: p().jump.from })}
+                </Button>
+              </Inline>
+            }
+          />
+        )}
+      </Show>
     </>
   );
 }
