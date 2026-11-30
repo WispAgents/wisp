@@ -30,6 +30,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **`wisp team audit` and `wisp cloud audit` take `--since`** (`--since 30d`), as their help and the guides say; the
+  command line refused it.
 - `wisp team key`, `wisp team url` and `wisp team invite` print only the key, URL or link when piped, so
   `wisp team key acme ci | gh secret set WISP_HUB_KEY` passes it on without printing it.
 - `wisp grid help` lists `init`, `plan`, `deploy` and `deploys`, even where `wisp-grid` isn't installed (it said
