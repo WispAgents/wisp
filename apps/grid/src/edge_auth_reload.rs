@@ -51,7 +51,9 @@ impl Grid {
     }
 
     /// SIGHUP reloads the sign-in settings; the sweep runs at start and every hour. Until `stop`.
-    pub(super) fn auth_loops(self: &Arc<Self>, stop: CancellationToken) {
+    /// `stop` is borrowed: only unix moves a clone into the SIGHUP task, so a by-value token is
+    /// unused on Windows and clippy's `needless_pass_by_value` fails the build there.
+    pub(super) fn auth_loops(self: &Arc<Self>, stop: &CancellationToken) {
         let g = self.clone();
         let s = stop.clone();
         tokio::spawn(async move {
@@ -75,6 +77,7 @@ impl Grid {
         #[cfg(unix)]
         {
             let g = self.clone();
+            let stop = stop.clone();
             tokio::spawn(async move {
                 let Ok(mut hup) = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::hangup()) else { return };
                 loop {

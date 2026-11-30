@@ -45,7 +45,7 @@ fn inbox_loop(grid: &Arc<Grid>, stop: CancellationToken) {
 /// Serves `grid` on `listener` until `stop`.
 pub async fn serve(grid: Arc<Grid>, listener: TcpListener, stop: CancellationToken) {
     inbox_loop(&grid, stop.clone());
-    grid.auth_loops(stop.clone());
+    grid.auth_loops(&stop);
     tokio::spawn(grid.follow_boxes(stop.clone()));
     grid.restore_boxes();
     loop {
