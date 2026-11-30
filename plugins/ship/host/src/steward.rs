@@ -41,8 +41,9 @@ pub fn review_read(said: &ReviewSaid, head: &str) -> ReviewRead {
             high: v
                 .findings
                 .iter()
-                .filter(|f| f.severity == Severity::High)
-                .map(|f| HighFinding { file: f.file.clone(), line: f.line, text: f.text.clone() })
+                // a change nobody asked for goes back too unless the reviewer called it low (TRY-36)
+                .filter(|f| f.severity == Severity::High || (f.unasked && f.severity != Severity::Low))
+                .map(|f| HighFinding { file: f.file.clone(), line: f.line, text: f.text.clone(), unasked: f.unasked })
                 .collect(),
         },
         Some(v) if v.status == Status::Failed => ReviewRead::Skipped(v.summary.clone().unwrap_or_else(|| "The review failed.".into())),

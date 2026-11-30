@@ -525,6 +525,10 @@ turn. When a screen or feature contradicts one, that's a bug: fix it toward the 
     (`wisp-01a1e9…`) instead of their project, a view's actions pushed its title off an 80-column line, and
     `wisp get <id>` (or any unknown word with a task id) started a paid agent run: `get`/`view`/`cat`/`status`
     say `show`, `logs` says `attach`, and an unknown command with a task id is refused
+  - [x] TRY-36 Steward + review by another vendor (11-30): built by ADR-0132 (#960); what was left is built: the
+    reviewer flags changes the task didn't ask for (`Finding.unasked`, `review-core::prompt`), the Steward sends them
+    back under *Not asked for* unless low (`ship-core::steward::prompt`), and the PR pane lists the review's findings
+    with *Not asked for* in its own group and Ask to fix (`shell-task/ui/src/side/PrReview.tsx`; mock `?seed=risk`)
 - [ ] Continuous QA rounds by fresh low-context agents → `docs/qa/bugs.md` → one fix per coder
 
 ## 5. Waiting for the lead right now

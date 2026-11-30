@@ -55,6 +55,11 @@ pub struct Finding {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub rule: Option<String>,
+    /// a change the task didn't ask for (TRY-36): outside its goal, its prompt and what that needs. The Steward sends
+    /// these back under "Not asked for" unless low; the PR pane lists them in their own group.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub unasked: bool,
 }
 
 /// What of the diff the reviewer was given.

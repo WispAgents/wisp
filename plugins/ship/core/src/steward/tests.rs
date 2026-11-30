@@ -104,7 +104,7 @@ fn a_closed_merged_or_draft_pr_stops_the_steward() {
 #[test]
 fn one_follow_up_holds_every_cause_in_order_checks_threads_review() {
     let t = task(pr("h1", 1, 0), "review");
-    let high = vec![HighFinding { file: Some("src/b.rs".into()), line: Some(9), text: "drops the error".into() }];
+    let high = vec![HighFinding { file: Some("src/b.rs".into()), line: Some(9), text: "drops the error".into(), unasked: false }];
     let p = pass(plan(
         &t,
         &seen(vec![failing("test", "error: boom")], vec![thread("T1", "a")], Some(ReviewRead::Done { by: "Codex".into(), high })),
@@ -114,6 +114,26 @@ fn one_follow_up_holds_every_cause_in_order_checks_threads_review() {
     assert!(c < th && th < r && c.is_some(), "{}", p.prompt);
     assert!(p.prompt.contains("error: boom") && p.prompt.contains("src/a.rs:3") && p.prompt.contains("src/b.rs:9: drops the error"));
     assert!(p.prompt.contains("Don't push"));
+}
+
+// TRY-36: what nobody asked for goes in its own section after the bugs, and asks to undo it; with none, no section
+#[test]
+fn changes_nobody_asked_for_go_back_under_not_asked_for() {
+    let t = task(pr("h1", 0, 0), "review");
+    let high = vec![
+        HighFinding { file: Some("src/util.rs".into()), line: None, text: "renamed every helper".into(), unasked: true },
+        HighFinding { file: Some("src/b.rs".into()), line: Some(9), text: "drops the error".into(), unasked: false },
+    ];
+    let p = pass(plan(&t, &seen(vec![], vec![], Some(ReviewRead::Done { by: "Codex".into(), high }))));
+    assert_eq!(p.causes, ["review"]);
+    let (h, n) = (p.prompt.find("## High findings"), p.prompt.find("## Not asked for"));
+    assert!(h.is_some() && h < n, "{}", p.prompt);
+    let after = &p.prompt[n.unwrap_or_default()..];
+    assert!(after.contains("Undo each one") && after.contains("src/util.rs: renamed every helper") && !after.contains("drops the error"));
+    // only unasked: no empty bugs heading
+    let only = vec![HighFinding { text: "added a dependency".into(), unasked: true, ..HighFinding::default() }];
+    let p = pass(plan(&t, &seen(vec![], vec![], Some(ReviewRead::Done { by: "Codex".into(), high: only }))));
+    assert!(!p.prompt.contains("## High findings") && p.prompt.contains("## Not asked for\n"), "{}", p.prompt);
 }
 
 #[test]

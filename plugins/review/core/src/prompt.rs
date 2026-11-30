@@ -97,6 +97,8 @@ pub fn review_prompt(p: &PromptInput<'_>) -> String {
 
 Look for what would make a careful reviewer ask for changes: bugs, missed cases, broken behaviour elsewhere, security problems, missing tests for what changed, and code that ignores the project's own rules (AGENTS.md, CONTRIBUTING, README). Skip style nits and anything the diff didn't touch. No findings is a fine answer.
 
+Also flag what nobody asked for: a change the task above didn't ask for and doesn't need (a refactor on the side, a renamed or reformatted file, a feature, a dependency, a config or test change unrelated to the task). Give each one its own finding with \"unasked\": true, name the file and say what it changed and why the task didn't need it. Work the task plainly needs (a test for its change, a caller it had to update) is not one of them.
+
 <pr title=\"{}\">
 {}
 </pr>
@@ -105,7 +107,7 @@ Look for what would make a careful reviewer ask for changes: bugs, missed cases,
 {diff}
 </diff>
 
-Reply with one JSON object: {{\"summary\": \"one sentence\", \"findings\": [{{\"severity\": \"high\" | \"medium\" | \"low\", \"file\": \"path\", \"line\": 12, \"text\": \"what is wrong and what to do\"{constraint}}}]}}",
+Reply with one JSON object: {{\"summary\": \"one sentence\", \"findings\": [{{\"severity\": \"high\" | \"medium\" | \"low\", \"file\": \"path\", \"line\": 12, \"text\": \"what is wrong and what to do\"{constraint}, \"unasked\": false}}]}}",
         head(&p.title.replace('"', "'"), 200),
         head(p.task, 3000),
         tests_block(p.tests),
@@ -161,6 +163,7 @@ fn finding(f: &Value, constraints: &[String]) -> Finding {
         text: clip(&text_of(&f["text"]), 600),
         constraint: n,
         rule,
+        unasked: f["unasked"] == Value::Bool(true),
     }
 }
 

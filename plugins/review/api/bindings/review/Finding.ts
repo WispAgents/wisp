@@ -5,4 +5,9 @@ export type Finding = { severity: Severity, file?: string, line?: number, text: 
 /**
  * the number of the user's constraint it breaks (1-based), and that constraint's words
  */
-constraint?: number, rule?: string, };
+constraint?: number, rule?: string, 
+/**
+ * a change the task didn't ask for (TRY-36): outside its goal, its prompt and what that needs. The Steward sends
+ * these back under "Not asked for" unless low; the PR pane lists them in their own group.
+ */
+unasked?: boolean, };
