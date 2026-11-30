@@ -43,6 +43,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A verb's own `--on` is its own** wherever its plugin declares one: `wisp automations trigger switch --name n --on
+  false` (and `accounts watch ask`, `grid-client computer`) said "no machine false" and couldn't be run at all.
+- **`wisp machines stop` that can't stop a machine leaves it connected**: a loopback wisp refused, and the machine
+  was left off, every `--on` saying it was offline while its wisp ran.
+- **`wisp wait <id> --on box --timeout 40s` returns at its timeout with 124** when box goes away mid-wait; it took
+  70 s and exited 1, "failed", for a task still running there.
+- **`wisp ls --watch --on box` with box offline says so and exits 1**; it retried forever without a word.
 - **A command for a machine that's down is dropped, never run later**: `wisp "…" --on box` while box (over ssh, or
   another wisp here) was down waited 10 minutes, said it failed, and the task started when box came back. It now
   says within 30 s that box is offline and nothing was sent; a cloud box waking still takes it.

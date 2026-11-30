@@ -200,6 +200,9 @@ pub struct Flags {
     pub days: Option<u32>,
     /// `--on <machine>`: the command runs on that peer (ADR-0041)
     pub on: Option<String>,
+    /// `--on` came after the command's words: a generated verb with an `on` field of its own reads it instead
+    /// (`wisp automations trigger switch --name n --on false`), decided against the catalogue (`main::machine_on`)
+    pub on_after_words: bool,
     pub all: bool,
     pub grid: Option<String>,
     pub notebook: bool,
@@ -254,6 +257,7 @@ impl Flags {
             steward: None,
             days: None,
             on: None,
+            on_after_words: false,
             all: false,
             grid: None,
             notebook: false,
@@ -592,6 +596,8 @@ pub fn parse(input: &[String], env_port: Option<&str>, home: &Path, cwd: &Path) 
                 // `wisp crew create --on done`, `wisp machines add --port 22`: the verb's own, read from argv by the
                 // verb; the machine to run on or the server's port go first (`wisp --on laptop crew create …`)
                 next()?;
+            } else if (a == "--on" || a.starts_with("--on=")) && !words.is_empty() && set(&mut flags, &a, &mut next, home, cwd)? {
+                flags.on_after_words = true;
             } else if !set(&mut flags, &a, &mut next, home, cwd)? {
                 // a short flag no launch takes (`wisp "fix it" -x`) is refused like a long one (audit H)
                 if flag_shaped(&a) || short_flag_shaped(&a) {

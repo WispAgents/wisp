@@ -141,9 +141,18 @@ async fn stop(st: &Arc<State>, a: c::StopArgs) -> Res<PeerView> {
     let row = st.peer(&a.id)?;
     let t = st.transport(&row.transport)?;
     let pid = st.with_link(&a.id, |l| l.conn.status.remote.as_ref().and_then(|r| r.pid).or(l.conn.status.stale)).flatten();
+    let was = st.with_link(&a.id, |l| l.conn.status.state);
+    // the link goes first, so its reconnect doesn't race the stop
     manager::disconnect(st, &a.id);
     let secret = manager::secret_of(st, &a.id).await;
-    t.stop_remote(row, pid, Arc::new(PeerIo::quiet_with(&a.id, secret))).await?;
+    if let Err(e) = t.stop_remote(row, pid, Arc::new(PeerIo::quiet_with(&a.id, secret))).await {
+        // nothing was stopped (a loopback wisp can't be from here, an ssh one failed): the link comes back as it was.
+        // It stayed off, and every `--on` said the machine was offline while its wisp ran (QA 2026-11-30)
+        if was.is_some_and(|s| s != PeerState::Off) {
+            let _ = manager::connect(st, &a.id, false);
+        }
+        return Err(e.into());
+    }
     if a.restart {
         manager::connect(st, &a.id, false)?;
     }
