@@ -204,6 +204,10 @@ impl Grid {
             required: c["required"] == true,
             scim: c["scim"] == true,
             callback: t("callback"),
+            saml: (c["protocol"] == "saml").then(|| {
+                let s = |k: &str| v["saml"][k].as_str().unwrap_or_default().to_owned();
+                (s("acsUrl"), s("entityId"))
+            }),
             scim_url: t("scimUrl"),
             sign_in: t("signIn"),
         })

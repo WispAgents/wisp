@@ -15,6 +15,8 @@ pub struct SsoRow {
     pub required: bool,
     pub scim: bool,
     pub callback: String,
+    /// a SAML sign-in: its ACS URL and entity ID, given to the provider instead of the redirect URI
+    pub saml: Option<(String, String)>,
     pub scim_url: String,
     pub sign_in: String,
 }
@@ -50,9 +52,11 @@ pub fn sso_rows(slug: &str, s: &SsoRow) -> String {
             )
         }
     };
-    head + &copy_row("Sign-in link", &s.sign_in)
-        + &copy_row("Redirect URI for your provider", &s.callback)
-        + &copy_row("SCIM base URL", &s.scim_url)
+    let provider = match &s.saml {
+        Some((acs, entity)) => copy_row("Single sign-on URL (ACS) for your provider", acs) + &copy_row("Audience (entity ID)", entity),
+        None => copy_row("Redirect URI for your provider", &s.callback),
+    };
+    head + &copy_row("Sign-in link", &s.sign_in) + &provider + &copy_row("SCIM base URL", &s.scim_url)
 }
 
 #[cfg(test)]
@@ -74,5 +78,19 @@ mod tests {
             &SsoRow { on: true, issuer: Some("https://acme.okta.com".into()), domains: vec!["acme.com".into()], required: true, ..base },
         );
         assert!(set.contains("https://acme.okta.com") && set.contains("Lets in acme.com · required · SCIM off"), "{set}");
+    }
+
+    #[test]
+    fn a_saml_sign_in_shows_its_acs_and_entity_id_not_a_redirect_uri() {
+        let s = SsoRow {
+            on: true,
+            issuer: Some("https://saml.example.com/entityid".into()),
+            callback: "https://g.test/auth/sso%3Aacme/callback".into(),
+            saml: Some(("https://g.test/saml/acme/acs".into(), "https://g.test/saml/acme".into())),
+            ..SsoRow::default()
+        };
+        let out = sso_rows("acme", &s);
+        assert!(out.contains("https://g.test/saml/acme/acs") && out.contains("Audience (entity ID)"));
+        assert!(!out.contains("Redirect URI"), "{out}");
     }
 }
