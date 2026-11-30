@@ -387,6 +387,12 @@ async fn a_computer_and_a_box_through_the_grid() {
     assert!(out.contains("fix the add bug") && err.contains("on studio"), "{out}{err}");
     let (code, _, err) = wisp(&db, &db.join("proj"), &["--on", "nowhere", "runtime", "get", "--id", &id]);
     assert!(code != 0 && err.contains("no machine nowhere") && err.contains("studio"), "{err}");
+    // wait_on_a_peer_follows_its_task (#1051): the stream opened on this wisp, which hasn't the task, so it timed out
+    // (124) on one that had long ended; now it follows the peer's topic through the link and says so at once
+    let at = Instant::now();
+    let (code, out, err) = wisp(&db, &db.join("proj"), &["--on", "studio", "wait", &id, "--timeout", "20s"]);
+    assert_eq!(code, 0, "{out}{err}");
+    assert!(at.elapsed() < Duration::from_secs(10), "{:?}", at.elapsed());
 
     // previews_pass_only_when_the_setting_is_on
     let token = device_token(&g, "ada").await;
