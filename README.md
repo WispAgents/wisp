@@ -103,7 +103,8 @@ this repo (`--agent codex`, `--agent all`). See [MCP from your harness](https://
 ## Guides
 
 - **Start with your agent:** [Claude Code](https://trywisp.dev/docs/guides/agents/claude-code/) · [Codex](https://trywisp.dev/docs/guides/agents/codex/) · [Cursor](https://trywisp.dev/docs/guides/agents/cursor/) · [opencode](https://trywisp.dev/docs/guides/agents/opencode/) · [Copilot](https://trywisp.dev/docs/guides/agents/copilot/) · [Grok](https://trywisp.dev/docs/guides/agents/grok/) · [Antigravity](https://trywisp.dev/docs/guides/agents/antigravity/)
-- **Declare:** [build a software factory as code](https://trywisp.dev/docs/guides/declare/software-factory-as-code/) · [a team hub on the Grid](https://trywisp.dev/docs/guides/declare/team-hubs/) · [share skills, AGENTS.md files and MCP servers with your team](https://trywisp.dev/docs/guides/declare/share-skills-and-mcps/)
+- **Declare:** [build a software factory as code](https://trywisp.dev/docs/guides/declare/software-factory-as-code/) · [a team hub on the Grid](https://trywisp.dev/docs/guides/declare/team-hubs/) · [your team's own sign-in (SSO, SAML, SCIM)](https://trywisp.dev/docs/guides/declare/team-sign-in/) · [share skills, AGENTS.md files and MCP servers with your team](https://trywisp.dev/docs/guides/declare/share-skills-and-mcps/)
+- **Run your own Grid:** [on your server and domain](https://trywisp.dev/docs/guides/run/own-grid/) (sign-in as code, offboarding, audit log, backups) · [security overview](https://trywisp.dev/docs/concepts/security/)
 - **Run:** [run and follow up](https://trywisp.dev/docs/guides/run/run-and-follow-up/) · [compare and try it two ways](https://trywisp.dev/docs/guides/run/compare-and-try/) · [worktrees and shipping](https://trywisp.dev/docs/guides/run/worktrees-and-shipping/) · [goals and judges](https://trywisp.dev/docs/guides/run/goals/) · [review by another agent](https://trywisp.dev/docs/guides/run/review-by-another-agent/) · [crew and check-ins](https://trywisp.dev/docs/guides/run/crew-and-check-ins/) · [automations and triggers](https://trywisp.dev/docs/guides/run/schedules-and-triggers/) · [Slack, Linear, Telegram and more](https://trywisp.dev/docs/guides/run/from-slack-and-linear/) · [long threads](https://trywisp.dev/docs/guides/run/long-threads/) · [machines, the Grid and wisp Cloud](https://trywisp.dev/docs/guides/run/machines/) · [budgets and usage](https://trywisp.dev/docs/guides/run/budgets-and-usage/)
 - **Track:** [track your agents' work beside your code](https://trywisp.dev/docs/guides/track/track-agent-work/)
 - **Make it yours:** [plugins](https://trywisp.dev/docs/plugins/make-wisp-your-own/) · [import a wisp home](https://trywisp.dev/docs/migrate/import/)
@@ -131,7 +132,18 @@ wisp grid deploy ops/hub
 wisp team key acme ci              # a deploy key for CI: WISP_HUB_KEY
 ```
 
-[Set up a team hub](https://trywisp.dev/docs/guides/declare/team-hubs/).
+The team signs in with **its own identity provider** (Okta, Microsoft Entra, Google Workspace, Keycloak, ADFS: OIDC or
+SAML 2.0), with roles from its groups, and **SCIM** adds and removes its people at once. Owners and admins read who did
+what in the team's **audit log**.
+
+```sh
+wisp team sso acme set sso.json    # its identity provider: domains, roles by group, required
+wisp team scim acme token          # a SCIM token for the identity provider
+wisp team audit acme --since 30d   # who did what
+```
+
+[Set up a team hub](https://trywisp.dev/docs/guides/declare/team-hubs/) · [your team's own sign-in, SAML and
+SCIM](https://trywisp.dev/docs/guides/declare/team-sign-in/) · [security overview](https://trywisp.dev/docs/concepts/security/).
 
 ## Speed
 

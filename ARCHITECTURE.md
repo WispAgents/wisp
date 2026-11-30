@@ -39,6 +39,7 @@ phone app.
  └───────────────────────────────────────────────────────────────────────────────────┘
  apps/grid (Rust): the hub (ADR-0041): shared things (pages, gallery, teams, grid:// modules) and remote machines
  (cloud boxes, tunnels to your computers, sandboxes), all peers; edge, hostd, boxd; one wisp per box (BoxPlugins).
+ Sign-in: GitHub, Google, OIDC, and teams' own OIDC or SAML (saml/) with SCIM; offboarding, the audit log (ADR-0152–0154).
 ```
 
 ## Frontends are plugins (ADR-0024)

@@ -383,7 +383,7 @@ const APPLY: &[&str] = &[
 /// them in step with main.rs. A line starting with one is that command, never a task (QA round 9 #1).
 pub const VERB_PATHS: &[VerbPath] = &[
     vp("computer", &["on", "off", "status"], &["--grid"]),
-    vp("cloud", &["signin", "login", "signout", "logout", "status", "accounts", "switch", "remove", "rm", "users", "audit"], &[]),
+    vp("cloud", &["signin", "login", "signout", "logout", "status", "accounts", "switch", "remove", "rm", "users", "audit"], &["--since"]),
     vp("sandbox", &["new", "add", "ls", "list", "rm", "remove", "delete"], &[]),
     vp("sandboxes", &["new", "add", "ls", "list", "rm", "remove", "delete"], &[]),
     // a team and its hub (ADR-0148): `hub_cli::OPS` too
@@ -425,7 +425,8 @@ pub const VERB_PATHS: &[VerbPath] = &[
             "scim",
             "audit",
         ],
-        &["--expires"],
+        // `team audit … --since 30d` (ADR-0153)
+        &["--expires", "--since"],
     ),
     vp(
         "teams",
@@ -465,7 +466,8 @@ pub const VERB_PATHS: &[VerbPath] = &[
             "scim",
             "audit",
         ],
-        &["--expires"],
+        // `team audit … --since 30d` (ADR-0153)
+        &["--expires", "--since"],
     ),
     vp(
         "trigger",

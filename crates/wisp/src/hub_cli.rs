@@ -56,7 +56,8 @@ wisp team url <team> <trigger>      a URL that starts the hub's webhook trigger 
 wisp team urls|url-revoke <team> [id]   the hub's trigger URLs; revoke one
 wisp team github <team> [connect|disconnect]   the hub's GitHub App: connected to what; install it; untie it
 wisp team delete <team> --yes       the team, its hub and everything on it
-wisp team sso <team> [set FILE|off]   its own sign-in (OIDC SSO); wisp team scim <team> token|tokens|revoke   SCIM";
+wisp team sso <team> [set FILE|off]   its own sign-in (OIDC or SAML SSO); wisp team scim <team> token|tokens|revoke   SCIM
+wisp team audit <team> [action] [--since 7d]   who did what in the team (owners and admins)";
 
 /// A value shown once (a deploy key, a trigger URL, an invite link), between its heading and its hint. Piped
 /// (`wisp team key acme ci | gh secret set WISP_HUB_KEY`), stdout gets the value alone and the words go to stderr, so a
