@@ -165,10 +165,16 @@ pub(super) fn github(p: &TeamPage, hidden: &str) -> String {
 }
 
 pub(super) fn sso(p: &TeamPage) -> String {
-    format!(
-        r#"<p class="hint">Your team’s own SSO: who it lets in, as what role by group, and SCIM to add and remove people from your identity provider (<code>wisp team sso</code>, <code>wisp team scim</code>).</p><div class="group">{}</div>"#,
-        super::teams_sso::sso_rows(&p.slug, &p.sso)
-    )
+    let rows = super::teams_sso::sso_rows(&p.slug, &p.sso);
+    let intro = r#"<p class="hint">Your team’s own SSO: who it lets in, as what role by group, and SCIM to add and remove people from your identity provider (<code>wisp team sso</code>, <code>wisp team scim</code>).</p>"#;
+    // the grid hasn't teams' own sign-in on, or an admin (only owners set it up): what there is
+    if !p.sso.on || p.role != "owner" {
+        return format!(r#"{intro}<div class="group">{rows}</div>"#);
+    }
+    match &p.sso_setup {
+        Some(s) => super::teams_sso_setup::setup(&p.base(), s, &p.csrf),
+        None => format!("{intro}{}", super::teams_sso_setup::status(&p.base(), &rows, p.sso.issuer.is_some(), p.sso_draft, &p.csrf)),
+    }
 }
 
 pub(super) fn settings(p: &TeamPage, hidden: &str) -> String {

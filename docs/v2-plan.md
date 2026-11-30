@@ -309,6 +309,10 @@ turn. When a screen or feature contradicts one, that's a bug: fix it toward the 
       Rust SP over `quick-xml` (strict XML, exc-c14n, XML-DSig profile, wrapping-proof), SP-initiated only, ACS
       `/saml/<t>/acs` → cookie-checked callback, metadata at `/saml/<t>`, one-use assertions; interop checked on
       mocksaml.com. Left: encrypted assertions, single logout, signed AuthnRequests
+- [x] **Team SSO guided setup on the team page** (owner, 2026-11-30, picked option B of the mocks): provider tiles →
+      connect (per-provider steps, URLs to copy) + test sign-in through the real callback/ACS (a `test` flow: shown,
+      nobody signed in) → who gets in (preview of the test's role) → turn on; a `team_sso_draft` (migration 23, its
+      secret sealed apart) so nothing is live until Turn on, which needs a test since the last connect; Edit / Turn off
 - [x] Terminal context (ADR-0023)
 - [x] Rest of the backend: chat transports, computer pane, update host, telemetry, settings, mentions, setup, copilot reader
 - [x] GitHub Action and image, git hook (ADR-0040)

@@ -110,6 +110,8 @@ pub struct Flow {
     /// linking a second way to this signed-in user
     pub link_to: Option<String>,
     pub at: i64,
+    /// a team's setup testing its sign-in (`team_sso_draft.rs`): who comes back is shown, nobody is signed in
+    pub test: bool,
 }
 
 /// The flows on their way, by state: each used once, none older than [`FLOW_TTL_MS`].
@@ -126,6 +128,7 @@ impl Flows {
             ret: ret.to_owned(),
             link_to,
             at: now,
+            test: false,
         };
         let mut m = self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         m.retain(|_, x| now - x.at <= FLOW_TTL_MS);
@@ -135,6 +138,17 @@ impl Flows {
         }
         m.insert(f.state.clone(), f.clone());
         f
+    }
+
+    /// A flow testing team `provider`'s sign-in being set up (it signs nobody in), back to `ret`.
+    pub fn begin_test(&self, provider: &str, ret: &str, now: i64) -> Flow {
+        let f = self.begin(provider, ret, None, now);
+        let mut m = self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let held = m.get_mut(&f.state).map(|x| {
+            x.test = true;
+            x.clone()
+        });
+        held.unwrap_or(f)
     }
 
     /// The flow on its way under `state`, for `provider`, left in place (SAML's ACS reads it; the callback takes it).

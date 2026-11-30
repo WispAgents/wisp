@@ -99,6 +99,8 @@ mod sites;
 mod team_saml;
 #[path = "edge_team_sso.rs"]
 mod team_sso;
+#[path = "edge_team_sso_setup.rs"]
+mod team_sso_setup;
 #[path = "edge_teams_pages.rs"]
 mod teams_pages;
 #[path = "edge_waitlist.rs"]

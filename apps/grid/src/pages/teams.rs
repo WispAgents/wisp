@@ -176,6 +176,10 @@ pub struct TeamPage {
     pub github: GithubRow,
     /// its own sign-in (ADR-0152)
     pub sso: super::teams_sso::SsoRow,
+    /// the guided setup's step, for an owner on `?step=` (`teams_sso_setup.rs`)
+    pub sso_setup: Option<super::teams_sso_setup::Setup>,
+    /// a setup is on its way (a draft)
+    pub sso_draft: bool,
     /// a key or an invite link just made: (what, the value), said this once
     pub fresh: Option<(String, String)>,
     pub csrf: String,

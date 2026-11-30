@@ -14,13 +14,13 @@ use crate::auth::tests::{rs256_token, rsa_jwks};
 use crate::clock::ManualClock;
 use crate::teams::Role;
 
-const ISSUER: &str = "https://acme.okta.example";
+pub(crate) const ISSUER: &str = "https://acme.okta.example";
 
 /// A team's identity provider: discovery, JWKS, and a token endpoint whose ID token says `claims`.
 #[derive(Default)]
-struct Idp {
-    claims: Mutex<Value>,
-    asked: Mutex<Vec<String>>,
+pub(crate) struct Idp {
+    pub(crate) claims: Mutex<Value>,
+    pub(crate) asked: Mutex<Vec<String>>,
 }
 
 impl AuthHttp for Idp {
@@ -45,7 +45,7 @@ impl AuthHttp for Idp {
     }
 }
 
-fn grid(name: &str) -> (Arc<Grid>, Arc<ManualClock>) {
+pub(crate) fn grid(name: &str) -> (Arc<Grid>, Arc<ManualClock>) {
     let dir = std::env::temp_dir().join(format!("wisp-grid-sso-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
@@ -87,12 +87,12 @@ async fn body(r: Resp) -> (u16, Value) {
     (s, serde_json::from_slice(&b).unwrap_or(Value::Null))
 }
 
-fn location(r: &Resp) -> String {
+pub(crate) fn location(r: &Resp) -> String {
     r.headers()["location"].to_str().unwrap().to_owned()
 }
 
 /// The cookie `name` a response sets, as `name=value`.
-fn set_cookie(r: &Resp, name: &str) -> Option<String> {
+pub(crate) fn set_cookie(r: &Resp, name: &str) -> Option<String> {
     r.headers()
         .get_all("set-cookie")
         .iter()

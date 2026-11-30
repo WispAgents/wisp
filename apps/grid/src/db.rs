@@ -221,9 +221,9 @@ mod tests {
         // 18th hook_tokens and hook_held (a computer's webhook trigger URLs and the calls held for it, ADR-0148); the 19th
         // team_invites, team_keys, team_deploys and team_hooks (team hubs, ADR-0148); the 20th team_github (its GitHub App);
         // the 21st team_sso, team_scim_tokens, team_scim_users, team_scim_groups and team_scim_members (ADR-0152); the
-        // 22nd team_sso's SAML columns (ADR-0154), no table.
-        assert_eq!(want.len(), 43);
-        assert_eq!(MIGRATIONS.len(), 22);
+        // 22nd team_sso's SAML columns (ADR-0154), no table; the 23rd team_sso_draft (the guided setup).
+        assert_eq!(want.len(), 44);
+        assert_eq!(MIGRATIONS.len(), 23);
     }
 
     #[test]

@@ -30,6 +30,7 @@ mod teams;
 mod teams_admin;
 mod teams_hub;
 mod teams_sso;
+mod teams_sso_setup;
 mod time;
 
 pub use account::{AccountPage, DeviceView, IdentityView, KeyView, RouteView, account_page};
@@ -48,6 +49,7 @@ pub use teams::{
     teams_page,
 };
 pub use teams_sso::SsoRow;
+pub use teams_sso_setup::Setup as SsoSetup;
 pub use time::iso_day;
 
 use crate::config::GridConfig;

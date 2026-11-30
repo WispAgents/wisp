@@ -7,6 +7,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **Set up a team's SSO from its page**: Teams → the team → Sign-in (SSO) → **Set up SSO** walks an owner through
+  four steps: pick the provider (Okta, Entra, Google Workspace, Keycloak, Auth0, JumpCloud, any OIDC or SAML), connect
+  it with its own where-to-click steps and the URLs to copy, **test the sign-in** (it shows who came back and their
+  groups, and signs nobody in), choose who gets in and as what, then turn it on. Nothing changes for anyone until
+  then; editing a live sign-in goes through the same steps, and Turn off is one click.
 - **SAML for a team's own sign-in** (ADR-0154): a team whose identity provider only offers SAML 2.0 (ADFS,
   PingFederate, Shibboleth, Okta or Entra SAML apps) sets `"protocol": "saml"` and its metadata URL with
   `wisp team sso <team> set sso.json`; roles from groups, required sign-in and SCIM work as with OIDC. Responses are

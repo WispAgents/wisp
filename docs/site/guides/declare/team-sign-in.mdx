@@ -6,9 +6,25 @@ sidebar:
 ---
 
 A team on a wisp Grid can sign its people in with **its own identity provider** instead of GitHub or Google, on
-[wisp Cloud](https://grid.trywisp.dev) or [a grid you run](../../run/own-grid/). Everything here is set by one of the
-team's owners, from the terminal (`wisp team sso`, `wisp team scim`); the team's page on the grid shows where it
-stands and the URLs to copy.
+[wisp Cloud](https://grid.trywisp.dev) or [a grid you run](../../run/own-grid/). One of the team's owners sets it up,
+on the grid or from the terminal.
+
+## The quick way: the team's page
+
+On your grid: **Teams** → your team → **Sign-in (SSO)** → **Set up SSO**. Four steps, and nothing changes for
+anyone until the last one:
+
+1. **Provider**: Okta, Microsoft Entra ID, Google Workspace, Keycloak, Auth0, JumpCloud, any OIDC provider, or any
+   SAML 2.0 provider.
+2. **Connect**: where to click at your provider, the URLs to paste there (each with Copy), and its client ID and
+   secret (or, for SAML, its metadata URL). **Save and test sign-in** sends you to your provider and back: the page
+   shows who came back and with which groups. It signs nobody in and changes nobody's role.
+3. **Who gets in**: your domains, a role for each group, what everyone else gets, required sign-in, SCIM. It shows the
+   role your test sign-in would get.
+4. **Turn on**: a summary, and the sign-in link to send your people.
+
+**Edit** later goes through the same steps (a changed connection is tested again); **Turn off** goes back to the
+grid's ways. The rest of this guide is the same thing from the terminal, and what each setting does.
 
 - **SSO (OpenID Connect or SAML 2.0).** Okta, Microsoft Entra ID, Google Workspace, Keycloak, Auth0, OneLogin,
   JumpCloud, GitLab, ADFS, PingFederate: anything that speaks OIDC or SAML. People open `https://grid.example.com/sso/acme`, sign in at your provider, and land in the
