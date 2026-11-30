@@ -16,6 +16,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **`/_grid/health`** for an uptime monitor or a load balancer: 200 while the grid's database answers.
 - **A security overview** for security reviews (`concepts/security`): where code and data live, isolation,
   encryption, sign-in, SSO and SCIM, roles, offboarding, the audit log, backups. `SECURITY.md` links it.
+- **Tell your agent to set up the hub**: the team hubs guide starts with a prompt to paste into Claude Code, Codex
+  or any agent. It makes the team, writes and plans the folder, deploys it, and opens the pull request, and stops
+  for what only you do (browser sign-in, the GitHub App, secrets).
+
+### Fixed
+
+- `wisp team key`, `wisp team url` and `wisp team invite` print only the key, URL or link when piped, so
+  `wisp team key acme ci | gh secret set WISP_HUB_KEY` passes it on without printing it.
+- `wisp grid help` lists `init`, `plan`, `deploy` and `deploys`, even where `wisp-grid` isn't installed (it said
+  "not in this build"). `wisp team help` lists `wisp team`, your teams.
+- A hub that can't clone its project's repo says to connect GitHub (`wisp team github <team> connect`) or set its
+  `GH_TOKEN`, not to check `gh auth status` on a box nobody signs in to.
 
 ## [1.0.0-alpha.23] - 2026-11-30
 

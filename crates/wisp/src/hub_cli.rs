@@ -3,6 +3,8 @@
 //!
 //! A secret's value or a harness token never goes on the command line (the shell's history would keep it): it's piped
 //! in or typed hidden, as `wisp secret set` takes one.
+use std::io::IsTerminal as _;
+
 use serde_json::{Value, json};
 use wisp_cli_core::term::{BOLD, DIM, GREEN, YELLOW, paint};
 
@@ -37,13 +39,14 @@ pub const OPS: [&str; 23] = [
     "github",
 ];
 
-pub const USAGE: &str = "wisp team new <team> [name]        a team, and its hub: its own wisp at <team>.<grid>
+pub const USAGE: &str = "wisp team                          the teams you're in, with your role
+wisp team new <team> [name]        a team, and its hub: its own wisp at <team>.<grid>
 wisp team open|hub|restart <team>   the hub's address; turn on a hub for an older team; restart it
 wisp team invite <team> [member|viewer|admin] [N] [--expires 7d]   an invite link for N people (1)
 wisp team invites|uninvite <team> [id]   open invite links; revoke one
 wisp team join <link>               take an invite link
 wisp team role <team> <handle> <role>   owner | admin | member | viewer
-wisp team key <team> <name> [deploy|plan]   a deploy key for CI, shown once (WISP_HUB_KEY)
+wisp team key <team> <name> [deploy|plan]   a deploy key for CI, shown once (piped: the key alone, | gh secret set WISP_HUB_KEY)
 wisp team keys|unkey <team> [id]    the team's deploy keys; revoke one
 wisp team secret <team> NAME        one of the hub's env vars, piped in or typed hidden
 wisp team secrets|unset <team> [NAME]   their names; take one out
@@ -54,6 +57,21 @@ wisp team urls|url-revoke <team> [id]   the hub's trigger URLs; revoke one
 wisp team github <team> [connect|disconnect]   the hub's GitHub App: connected to what; install it; untie it
 wisp team delete <team> --yes       the team, its hub and everything on it
 wisp team sso <team> [set FILE|off]   its own sign-in (OIDC SSO); wisp team scim <team> token|tokens|revoke   SCIM";
+
+/// A value shown once (a deploy key, a trigger URL, an invite link), between its heading and its hint. Piped
+/// (`wisp team key acme ci | gh secret set WISP_HUB_KEY`), stdout gets the value alone and the words go to stderr, so a
+/// script or an agent hands it on without it ever being printed.
+fn once(st: &wisp_cli_core::Style, head: &str, value: &str, hint: &str) {
+    if std::io::stdout().is_terminal() {
+        say(head);
+        say(&format!("    {}", paint(st, BOLD, value)));
+        say(hint);
+    } else {
+        eprintln!("{head}");
+        say(value);
+        eprintln!("{hint}");
+    }
+}
 
 fn s<'a>(v: &'a Value, k: &str) -> &'a str {
     v.get(k).and_then(Value::as_str).unwrap_or_default()
@@ -150,15 +168,14 @@ pub async fn team(c: &Client, o: &Opts) -> Result<i32> {
             need(" [member|viewer|admin] [N]")?;
             let ask = invite_ask(o.words.get(2..).unwrap_or_default(), o.expires.as_deref())?;
             let v = c.cmd("grid-client.hubInvite", json!({ "team": team, "role": ask.role, "uses": ask.uses, "days": ask.days })).await?;
-            say(&format!(
+            let head = format!(
                 "  {} an invite to {team} as {} for {} {}:",
                 paint(&st, GREEN, "✓"),
                 s(&v, "role"),
                 v["usesLeft"],
                 if v["usesLeft"] == 1 { "person" } else { "people" }
-            ));
-            say(&format!("    {}", paint(&st, BOLD, s(&v, "url"))));
-            say(&paint(&st, DIM, &format!("    shown once; it expires {}", when(&v["expiresAt"]))));
+            );
+            once(&st, &head, s(&v, "url"), &paint(&st, DIM, &format!("    shown once; it expires {}", when(&v["expiresAt"]))));
             v
         }
         "invites" => {
@@ -248,18 +265,15 @@ async fn keys_and_secrets(c: &Client, op: &str, team: &str, o: &Opts, st: &wisp_
     Ok(match op {
         "key" => {
             let v = c.cmd("grid-client.hubKeyCreate", json!({ "team": team, "name": word(2), "rights": word(3) })).await?;
-            say(&format!("  {} deploy key {} ({}), shown once:", paint(st, GREEN, "✓"), s(&v, "name"), s(&v, "rights")));
-            say(&format!("    {}", paint(st, BOLD, s(&v, "key"))));
-            say(&paint(
-                st,
-                DIM,
-                &format!(
-                    "    in CI: WISP_HUB_KEY=<it> wisp grid {}   (gh secret set WISP_HUB_KEY)   hub: {}",
-                    // a plan key plans only: its hint said `deploy`, which it can't
-                    if s(&v, "rights") == "plan" { "plan" } else { "deploy" },
-                    s(&v, "url")
-                ),
-            ));
+            let head = format!("  {} deploy key {} ({}), shown once:", paint(st, GREEN, "✓"), s(&v, "name"), s(&v, "rights"));
+            let hint = format!(
+                "    in CI: WISP_HUB_KEY=<it> wisp grid {}   (wisp team key {team} {} | gh secret set WISP_HUB_KEY)   hub: {}",
+                // a plan key plans only: its hint said `deploy`, which it can't
+                if s(&v, "rights") == "plan" { "plan" } else { "deploy" },
+                s(&v, "name"),
+                s(&v, "url")
+            );
+            once(st, &head, s(&v, "key"), &paint(st, DIM, &hint));
             v
         }
         "keys" => {
@@ -331,9 +345,13 @@ async fn trigger_urls(c: &Client, op: &str, team: &str, o: &Opts, st: &wisp_cli_
     Ok(match op {
         "url" => {
             let v = c.cmd("grid-client.hubHookCreate", json!({ "team": team, "trigger": word(2) })).await?;
-            say(&format!("  {} a URL for {}'s trigger {}, shown once:", paint(st, GREEN, "✓"), team, s(&v, "trigger")));
-            say(&format!("    {}", paint(st, BOLD, s(&v, "url"))));
-            say(&paint(st, DIM, "    GitHub: repo Settings → Webhooks → this URL, application/json, the trigger's secret"));
+            let head = format!("  {} a URL for {}'s trigger {}, shown once:", paint(st, GREEN, "✓"), team, s(&v, "trigger"));
+            once(
+                st,
+                &head,
+                s(&v, "url"),
+                &paint(st, DIM, "    GitHub: repo Settings → Webhooks → this URL, application/json, the trigger's secret"),
+            );
             v
         }
         "urls" => {

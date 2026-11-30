@@ -40,6 +40,23 @@ pub fn repo_ok(repo: &str) -> bool {
     }
 }
 
+/// What to do when a hub can't clone its repo: its own `gh auth status` is nothing a person can fix; the team's GitHub
+/// access is (a deploy that planned cleanly failed here, in a real agent-led setup, with only the `gh` hint).
+pub fn access_hint(hub: bool) -> &'static str {
+    if hub {
+        " On a hub, that's the team's GitHub access: connect the grid's GitHub App on the team's page \
+         (wisp team github <team> connect) and pick this repo, or set a token (wisp team secret <team> GH_TOKEN), then \
+         deploy again."
+    } else {
+        ""
+    }
+}
+
+/// git's reason, and on a hub what to do instead of git's own `gh auth status` hint (nobody signs in to a hub's `gh`).
+pub fn clone_failed(message: &str, hub: bool) -> String {
+    if hub { format!("{}{}", message.replace(" Private repo? Check `gh auth status`.", ""), access_hint(true)) } else { message.to_owned() }
+}
+
 /// The project kind, with repo projects cloned on apply.
 pub struct ProjectKind {
     pub inner: Arc<StoredKind>,
@@ -67,11 +84,10 @@ impl ProjectKind {
         }
         let parent = dir.parent().map(|p| p.display().to_string()).unwrap_or_default();
         let url = if repo.contains("://") || repo.starts_with("git@") { repo.to_owned() } else { format!("https://github.com/{repo}") };
-        let got = self
-            .ctx
-            .run::<wisp_git_api::commands::Clone>(call, wisp_git_api::CloneRequest { url, parent })
-            .await
-            .map_err(|e| wisp_kernel::WireError::invalid(format!("project {name}: {repo} couldn't be cloned: {}", e.message)))?;
+        let got = self.ctx.run::<wisp_git_api::commands::Clone>(call, wisp_git_api::CloneRequest { url, parent }).await.map_err(|e| {
+            let hub = std::env::var("WISP_HUB").is_ok_and(|v| v == "1");
+            wisp_kernel::WireError::invalid(format!("project {name}: {repo} couldn't be cloned: {}", clone_failed(&e.message, hub)))
+        })?;
         let at = got.dir.as_str();
         if std::path::Path::new(at) != dir {
             return Err(wisp_kernel::WireError::invalid(format!(
@@ -164,6 +180,17 @@ impl ResourceKind for ProjectKind {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_hub_that_cant_clone_says_to_connect_github() {
+        assert!(access_hint(true).contains("wisp team github <team> connect"));
+        assert!(access_hint(true).contains("wisp team secret <team> GH_TOKEN"));
+        assert_eq!(access_hint(false), "", "a person's own wisp keeps git's own hint");
+        let git = "Couldn’t clone o/r: it doesn’t exist, or this login can’t see it. Private repo? Check `gh auth status`.";
+        assert!(!clone_failed(git, true).contains("gh auth status"), "{}", clone_failed(git, true));
+        assert!(clone_failed(git, true).starts_with("Couldn’t clone o/r: it doesn’t exist, or this login can’t see it. On a hub"));
+        assert_eq!(clone_failed(git, false), git);
+    }
 
     #[test]
     fn a_repo_project_has_a_folder_of_its_own_and_a_path_wins() {
