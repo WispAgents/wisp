@@ -135,7 +135,7 @@ async fn a_team_signs_in_with_its_own_provider_and_scim_and_admins_take_access_a
     let put =
         obj(json!({ "issuer": ISSUER, "clientId": "0oa-acme", "clientSecret": "s3cret", "label": "Acme Okta", "domains": ["acme.com"],
         "groupRoles": { "wisp-admins": "admin" }, "defaultRole": "member", "required": true, "sessionHours": 8 }));
-    let (s, v) = body(g.team_sso_api(&Method::PUT, &ada, "acme", &["sso"], &put).unwrap()).await;
+    let (s, v) = body(g.team_sso_api(&Method::PUT, &ada, "acme", &["sso"], &put).await.unwrap()).await;
     assert_eq!(s, 200, "{v}");
     assert!(v["settings"].get("clientSecret").is_none());
     assert_eq!(v["callback"], "http://wisp.localhost:8080/auth/sso%3Aacme/callback");
@@ -170,8 +170,8 @@ async fn a_team_signs_in_with_its_own_provider_and_scim_and_admins_take_access_a
 
     // SCIM on: only people the provider pushed are let in
     let put = obj(json!({ "issuer": ISSUER, "clientId": "0oa-acme", "domains": ["acme.com"], "defaultRole": "member", "scim": true }));
-    g.team_sso_api(&Method::PUT, &ada, "acme", &["sso"], &put).unwrap();
-    let (s, tok) = body(g.team_sso_api(&Method::POST, &ada, "acme", &["scim", "tokens"], &serde_json::Map::new()).unwrap()).await;
+    g.team_sso_api(&Method::PUT, &ada, "acme", &["sso"], &put).await.unwrap();
+    let (s, tok) = body(g.team_sso_api(&Method::POST, &ada, "acme", &["scim", "tokens"], &serde_json::Map::new()).await.unwrap()).await;
     assert_eq!(s, 201);
     let token = tok["token"].as_str().unwrap().to_owned();
     let mut auth = HeaderMap::new();

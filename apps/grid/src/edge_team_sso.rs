@@ -117,11 +117,44 @@ impl Grid {
             "callback": format!("{base}/auth/{}/callback", encode_component(&format!("sso:{slug}"))),
             "signIn": format!("{base}/sso/{slug}"),
             "scimUrl": format!("{base}/scim/v2/{slug}"),
+            // SAML (ADR-0154): what the team's identity provider is given
+            "saml": {
+                "entityId": format!("{base}/saml/{slug}"),
+                "acsUrl": format!("{base}/saml/{slug}/acs"),
+                "metadataUrl": format!("{base}/saml/{slug}"),
+            },
         })
     }
 
+    /// SAML settings with an `idpMetadataUrl` and no `idpMetadata`: the metadata fetched now (public https only, as an
+    /// issuer is: `public_http.rs`), 1 MB at most.
+    async fn saml_metadata_fetched(&self, mut s: SsoSettings) -> Result<SsoSettings> {
+        if s.protocol != "saml" || s.idp_metadata.is_some() || s.idp_metadata_url.trim().is_empty() {
+            return Ok(s);
+        }
+        let url = s.idp_metadata_url.trim().to_owned();
+        let (status, body) = self
+            .signin
+            .team_http()
+            .call("GET", &url, vec![("accept".into(), "application/samlmetadata+xml, application/xml, text/xml".into())], None)
+            .await
+            .map_err(|e| bad(format!("idpMetadataUrl: couldn't fetch it ({e})."), 400))?;
+        if !(200..300).contains(&status) {
+            return Err(bad(format!("idpMetadataUrl: it answered HTTP {status}."), 400));
+        }
+        s.idp_metadata = Some(String::from_utf8(body).map_err(|_| bad("idpMetadataUrl: that isn't XML.", 400))?);
+        Ok(s)
+    }
+
     /// `/api/teams/<slug>/sso` and `…/scim/tokens…`, for `me` (a person's credential, checked by the caller).
-    pub(super) fn team_sso_api(&self, method: &Method, me: &UserRow, slug: &str, rest: &[&str], b: &Map<String, Value>) -> Result<Resp> {
+    pub(super) async fn team_sso_api(
+        &self,
+        method: &Method,
+        me: &UserRow,
+        slug: &str,
+        rest: &[&str],
+        b: &Map<String, Value>,
+    ) -> Result<Resp> {
         match (method.as_str(), rest) {
             ("GET", ["sso"]) => {
                 if !self.teams.role(&me.id, slug)?.is_some_and(Role::manages) {
@@ -132,6 +165,7 @@ impl Grid {
             ("PUT", ["sso"]) => {
                 let s: SsoSettings =
                     serde_json::from_value(Value::Object(b.clone())).map_err(|e| bad(format!("Team sign-in: {e}"), 400))?;
+                let s = self.saml_metadata_fetched(s).await?;
                 let t = self.sso.set(me, slug, s, self.cfg.auth.dev)?;
                 if let Ok(Some(hub)) = self.teams.hub(slug) {
                     self.telemetry.team(

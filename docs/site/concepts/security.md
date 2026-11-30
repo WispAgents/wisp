@@ -64,8 +64,13 @@ devices, API keys, invite links, deploy keys, SCIM tokens) are kept as their SHA
 - **Sessions** last `sessionDays` (30 unless set). Devices (the desktop and phone apps, the CLI) sign in with the
   device flow and can be removed from the account page, or sign themselves out.
 
-**Not there (yet)**: SAML (every major directory speaks OIDC; tell us if yours doesn't) and per-request IP allow
-lists (put the Grid behind your own proxy or VPN for that).
+A team's own sign-in may also be **SAML 2.0** (ADR-0154), verified by a strict profile in pure Rust: no DTDs or
+entities, exclusive canonicalization, RSA-SHA256/512 only (no SHA-1), keys only from the identity provider's metadata,
+values read only from the signed element (no signature wrapping), sign-in started by wisp and bound to the browser,
+each assertion used once.
+
+**Not there (yet)**: per-request IP allow lists (put the Grid behind your own proxy or VPN for that), encrypted SAML
+assertions and SAML single logout.
 
 ## Roles
 

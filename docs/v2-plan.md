@@ -304,7 +304,11 @@ turn. When a screen or feature contradicts one, that's a bug: fix it toward the 
 - [x] **Enterprise review pieces** (owner, 2026-11-30; ADR-0153): the audit log read (admin and team APIs, filters,
       cursors, JSON Lines for a SIEM, `audit.keepDays`, `wisp-grid audit`, `wisp cloud audit`, `wisp team audit`,
       `grid-client.gridAudit`), team create/member events recorded, `wisp-grid backup`, `/_grid/health`,
-      `concepts/security` and `SECURITY.md`'s link. Left: SOC 2, SAML, HA for wisp Cloud
+      `concepts/security` and `SECURITY.md`'s link. Left: SOC 2, HA for wisp Cloud
+- [x] **SAML for a team's own sign-in** (owner, 2026-11-30; ADR-0154): `protocol: saml`, metadata by URL or XML, pure
+      Rust SP over `quick-xml` (strict XML, exc-c14n, XML-DSig profile, wrapping-proof), SP-initiated only, ACS
+      `/saml/<t>/acs` → cookie-checked callback, metadata at `/saml/<t>`, one-use assertions; interop checked on
+      mocksaml.com. Left: encrypted assertions, single logout, signed AuthnRequests
 - [x] Terminal context (ADR-0023)
 - [x] Rest of the backend: chat transports, computer pane, update host, telemetry, settings, mentions, setup, copilot reader
 - [x] GitHub Action and image, git hook (ADR-0040)

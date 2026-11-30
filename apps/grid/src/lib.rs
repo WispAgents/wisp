@@ -58,6 +58,7 @@ pub mod hub_hooks;
 pub mod hub_invites;
 pub mod hub_keys;
 pub mod hubs;
+pub mod saml;
 pub mod sandboxes;
 pub mod scim;
 pub mod scim_ops;
