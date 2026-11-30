@@ -43,6 +43,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A team signing in with SAML shows the ACS URL and entity ID** on its Sign-in page, the two its identity provider
+  needs, instead of an OIDC redirect URI.
 - **A team's roles change on its page**: an owner or admin picks someone's role from the list beside their name;
   before, only `wisp team role` changed it.
 - **An agent's sign-in on a team's page says its own name**: a row for another agent than Claude said its agents
