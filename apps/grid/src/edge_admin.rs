@@ -6,6 +6,8 @@
 //! | `POST /api/admin/users/<handle>/disable` | turned off, signed out everywhere, its box stopped |
 //! | `POST /api/admin/users/<handle>/enable` | back on (they sign in again) |
 //! | `POST /api/admin/users/<handle>/signout` | signed out everywhere, still on |
+//! | `GET /api/admin/audit` | the grid's audit log (`audit_log.rs`, ADR-0153) |
+//! | `GET /api/teams/<t>/audit` | a team's own lines, for its owners and admins |
 //!
 //! An admin is named in `auth.admins` by handle (`ada`) or by a way in (`github:ada`, `oidc:corp:<subject>`), and asks
 //! with a person's credential (a session or a device: `trust` `GridTeams`), never a box's or a key's.
@@ -13,7 +15,7 @@ use http::{HeaderMap, Method};
 use rusqlite::params;
 use serde_json::json;
 
-use super::{Grid, Who, no};
+use super::{Grid, Who, no, query};
 use crate::boxhost::BoxHost as _;
 use crate::error::{Result, bad};
 use crate::http::{Resp, json};
@@ -82,5 +84,39 @@ impl Grid {
             }
             _ => Ok(json(404, &json!({ "error": "not found" }))),
         }
+    }
+
+    /// The audit log: the grid's (an admin), or team `team`'s (its owners and admins). `format=jsonl` for a file or a log
+    /// shipper; `after=<id>` follows it oldest first.
+    pub(super) fn audit_route(&self, team: Option<&str>, q: &str, who: &Who) -> Result<Resp> {
+        let c = who.credential().ok_or_else(|| bad("Sign in first.", 401))?;
+        if let Some(r) = no(&may(c, Reach::GridTeams)) {
+            return Ok(r);
+        }
+        let me = who.user().ok_or_else(|| bad("Sign in first.", 401))?;
+        let mut ask = crate::audit_log::Query::of(|k| query(q, k), self.clock.now_ms())?;
+        match team {
+            None if !self.is_admin(me)? => return Err(bad("Only the grid's admins (grid.json auth.admins) read its audit log.", 403)),
+            None => {}
+            Some(slug) => {
+                if !self.teams.role(&me.id, slug)?.is_some_and(crate::teams::Role::manages) {
+                    return Err(bad(format!("Only an owner or admin of {slug} reads its audit log."), 403));
+                }
+                ask.team = Some((slug.to_owned(), self.teams.team_id(slug)?));
+            }
+        }
+        let rows = crate::audit_log::read(&self.db, &ask)?;
+        if query(q, "format").as_deref() == Some("jsonl") {
+            return Ok(crate::http::respond(200, "application/x-ndjson", crate::http::full(crate::audit_log::jsonl(&rows)), &[]));
+        }
+        let next = rows.last().and_then(|r| r["id"].as_i64());
+        Ok(json(200, &json!({ "entries": rows, "next": next })))
+    }
+
+    /// `GET /_grid/health`: 200 `{ok, version}` while grid.db answers, 503 when it doesn't.
+    pub(super) fn health(&self) -> Resp {
+        let db = self.db.with(|c| c.query_row("SELECT 1", [], |r| r.get::<_, i64>(0))).is_ok();
+        let v = json!({ "ok": db, "version": env!("CARGO_PKG_VERSION"), "db": db });
+        json(if db { 200 } else { 503 }, &v)
     }
 }

@@ -5,6 +5,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- **The grid's audit log, readable** (ADR-0153): who signed in, made a key, changed a role, set a team's SSO,
+  turned someone off. The grid's admins read it with `wisp cloud audit [team.] --since 30d` (or `wisp-grid audit` on
+  the server), a team's owners and admins their team's with `wisp team audit <team>`. A SIEM follows it as JSON Lines
+  (`/api/admin/audit?format=jsonl&after=<id>`). Kept `audit.keepDays` days (365). Making a team and adding, changing
+  or removing a member are recorded now too.
+- **`wisp-grid backup`**: a consistent copy of the grid's database while it runs, private to its owner.
+- **`/_grid/health`** for an uptime monitor or a load balancer: 200 while the grid's database answers.
+- **A security overview** for security reviews (`concepts/security`): where code and data live, isolation,
+  encryption, sign-in, SSO and SCIM, roles, offboarding, the audit log, backups. `SECURITY.md` links it.
+
 ## [1.0.0-alpha.23] - 2026-11-30
 
 ### Added

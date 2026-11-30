@@ -383,7 +383,7 @@ const APPLY: &[&str] = &[
 /// them in step with main.rs. A line starting with one is that command, never a task (QA round 9 #1).
 pub const VERB_PATHS: &[VerbPath] = &[
     vp("computer", &["on", "off", "status"], &["--grid"]),
-    vp("cloud", &["signin", "login", "signout", "logout", "status", "accounts", "switch", "remove", "rm", "users"], &[]),
+    vp("cloud", &["signin", "login", "signout", "logout", "status", "accounts", "switch", "remove", "rm", "users", "audit"], &[]),
     vp("sandbox", &["new", "add", "ls", "list", "rm", "remove", "delete"], &[]),
     vp("sandboxes", &["new", "add", "ls", "list", "rm", "remove", "delete"], &[]),
     // a team and its hub (ADR-0148): `hub_cli::OPS` too
@@ -423,6 +423,7 @@ pub const VERB_PATHS: &[VerbPath] = &[
             "github",
             "sso",
             "scim",
+            "audit",
         ],
         &["--expires"],
     ),
@@ -462,6 +463,7 @@ pub const VERB_PATHS: &[VerbPath] = &[
             "github",
             "sso",
             "scim",
+            "audit",
         ],
         &["--expires"],
     ),
@@ -567,7 +569,7 @@ const PLUGIN_VERBS: &[&str] =
 /// catalogue are its verbs too (`crew create`). Any other plugin's name isn't a group: `wisp review the auth module` is
 /// a task (owner's delegate, QA round 10 #1).
 const GROUPS: &[(&str, &[&str])] = &[
-    ("grid", &["dev", "init", "serve", "doctor", "rotate-key", "backup", "users", "user", "auth", "waitlist", "help", "deploy"]),
+    ("grid", &["dev", "init", "serve", "doctor", "rotate-key", "backup", "users", "user", "auth", "audit", "waitlist", "help", "deploy"]),
     ("plugin", PLUGIN_VERBS),
     ("plugins", PLUGIN_VERBS),
     ("skill", &["install"]),

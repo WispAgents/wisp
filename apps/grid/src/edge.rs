@@ -385,6 +385,10 @@ impl Grid {
             (_, ["api", "shares", ..] | ["api", "gallery"] | ["s", ..]) | ("GET", ["gallery"]) => {
                 self.shares_route(&method, &parts, q, &head.headers, peer, &bytes, &who).await
             }
+            // for an uptime monitor or a load balancer: no sign-in, nothing about anyone (ADR-0153)
+            ("GET" | "HEAD", ["_grid", "health"]) => Ok(self.health()),
+            ("GET", ["api", "admin", "audit"]) => self.audit_route(None, q, &who),
+            ("GET", ["api", "teams", slug, "audit"]) => self.audit_route(Some(slug), q, &who),
             (_, ["api", "admin", "users", ..]) => self.admin_route(&method, &parts, &head.headers, &who).await,
             (_, ["api", "keys"]) => self.keys_route(&method, None, &head.headers, &bytes, &who),
             (_, ["api", "keys", id]) => self.keys_route(&method, Some(id), &head.headers, &bytes, &who),

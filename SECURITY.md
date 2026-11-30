@@ -20,6 +20,10 @@ credit you in the release notes if you'd like.
 - wisp Grid and the hosted wisp Cloud at `grid.trywisp.dev`: sign-in, the edge, the tunnel and
   the isolation between users' boxes.
 - The install script at `https://trywisp.dev/install.sh` and the release downloads.
+- The GitHub Action.
+
+Testing against wisp Cloud: your own accounts and teams only, no denial of service, nobody else's data. A grid you run
+yourself (`wisp-grid dev`) is the place for anything heavy.
 
 Spells are meant to be sandboxed (no network, no page, no wisp API): a way out of that sandbox is in
 scope too.
@@ -44,3 +48,9 @@ A report that an agent got past these without a shell (or out of a sandbox) is i
 
 Fixes land in the latest release. Update with `npm install -g wisp-agents@latest`, or let the app
 update itself.
+
+## How wisp is built to be safe
+
+The [security overview](docs/site/concepts/security.md) is the page for a security review: where code and data live,
+how the Grid isolates people and encrypts secrets, sign-in with SSO and SCIM, roles, offboarding, the audit log,
+backups and monitoring.

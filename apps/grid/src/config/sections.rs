@@ -311,3 +311,12 @@ pub struct GitHubAppConfig {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub web: Option<String>,
 }
+
+/// grid.json's `audit` (ADR-0153).
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AuditConfig {
+    /// days the audit log keeps a line (365 unless set; at least 1)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keep_days: Option<i64>,
+}

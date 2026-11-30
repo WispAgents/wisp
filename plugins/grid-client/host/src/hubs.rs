@@ -157,6 +157,27 @@ pub async fn user_set(st: &Arc<St>, a: &api::GridUserArgs) -> Result<Value> {
     grid(st, "POST", &format!("/api/admin/users/{h}/{op}"), Some(&json!({}))).await
 }
 
+/// The audit log's path and query: the grid's, or a team's (ADR-0153).
+pub fn audit_path(a: &api::GridAuditArgs) -> Result<String> {
+    let base = if a.team.is_empty() { "/api/admin/audit".to_owned() } else { format!("/api/teams/{}/audit", slug(&a.team)?) };
+    let mut q: Vec<String> = Vec::new();
+    for (k, v) in [("since", &a.since), ("action", &a.action), ("user", &a.user)] {
+        if !v.is_empty() {
+            q.push(format!("{k}={}", crate::publish::enc(v)));
+        }
+    }
+    for (k, v) in [("before", a.before), ("limit", a.limit)] {
+        if let Some(n) = v {
+            q.push(format!("{k}={n}"));
+        }
+    }
+    Ok(if q.is_empty() { base } else { format!("{base}?{}", q.join("&")) })
+}
+
+pub async fn audit(st: &Arc<St>, a: &api::GridAuditArgs) -> Result<Value> {
+    grid(st, "GET", &audit_path(a)?, None).await
+}
+
 /// A `resources.*` command on the hub's own wisp, as you: its result, or its refusal in its own words.
 pub async fn call(st: &Arc<St>, a: &api::HubCallArgs) -> Result<Value> {
     if !api::HUB_CALLS.contains(&a.cmd.as_str()) {
@@ -227,6 +248,13 @@ mod tests {
             ("DELETE", "/api/teams/acme/scim/tokens/9f".to_owned())
         );
         assert!(hub_call(&api::HubArgs { id: "9f/../x".into(), ..op("scim-revoke", "acme") }).is_err());
+        // the audit log (ADR-0153): its query encoded, a team's by its slug only
+        let audit = |t: &str, action: &str| {
+            audit_path(&api::GridAuditArgs { team: t.into(), action: action.into(), since: "7d".into(), ..Default::default() })
+        };
+        assert_eq!(audit("", "team.").unwrap(), "/api/admin/audit?since=7d&action=team.");
+        assert_eq!(audit("acme", "a&b=c").unwrap(), "/api/teams/acme/audit?since=7d&action=a%26b%3Dc");
+        assert!(audit("../admin", "").is_err());
         // nothing that isn't a slug or a segment reaches the grid's path
         assert!(hub_call(&op("show", "../keys")).is_err());
         assert!(hub_call(&api::HubArgs { id: "../../x".into(), ..op("unkey", "acme") }).is_err());

@@ -227,7 +227,10 @@ pub async fn cloud(c: &Client, o: &Opts) -> Result<i32> {
             Ok(0)
         }
         Some("users") => crate::hub_sso_cli::users(c, o).await,
-        Some(other) => Err(CliError::usage(format!("wisp cloud {other}: signin, status, accounts, switch, remove, signout or users"))),
+        Some("audit") => crate::hub_sso_cli::audit(c, "", o.words.get(1..).unwrap_or_default(), o).await,
+        Some(other) => {
+            Err(CliError::usage(format!("wisp cloud {other}: signin, status, accounts, switch, remove, signout, users or audit")))
+        }
     }
 }
 
