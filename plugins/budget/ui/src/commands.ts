@@ -97,6 +97,7 @@ export interface Window {
   readonly earlyAt?: number | null;
 }
 
+import type { BurnJump, BurnRate } from './burn.ts';
 import type { Drain, Notice } from './drain.ts';
 import type { Banked, Compare, Overage, Where } from './plan.ts';
 
@@ -118,6 +119,10 @@ export interface AccountPlan {
   readonly plan?: string;
   /** what its CLI totals as spent lately (opencode `stats`, `grok usage`; additive 2026-11-25) */
   readonly spent?: CliSpend;
+  /** Burn-rate watch: each harness version's plan per 1M tokens (TRY-37) */
+  readonly burn?: readonly BurnRate[];
+  /** a version that takes much more of the plan per token than the one before it */
+  readonly burnJump?: BurnJump | null;
 }
 
 /** What a CLI itself reports of recent use (budget-api CliSpend): its own sum, not wisp's turns. */

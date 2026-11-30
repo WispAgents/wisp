@@ -411,8 +411,10 @@ fn commands(s: &mut Setup, slot: &Slot) {
             drain::watch_on(ctx.setting(drain::WATCH).as_ref(), &lock(&st.settings)),
             ctx.setting(drain::NOTICE).and_then(|v| v.as_bool()).unwrap_or(true),
         );
+        let burn = drain::burn_at(ctx.setting(drain::BURN).as_ref());
         for acc in &mut v {
             drain::shown(acc, drain, notices);
+            drain::burn_shown(acc, burn);
         }
         if a.named {
             usage::named(&ctx, &mut v).await;

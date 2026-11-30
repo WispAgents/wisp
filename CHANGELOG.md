@@ -7,6 +7,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **Burn-rate watch.** Settings → Usage shows how much of each plan window each harness version took per 1M tokens.
+  When an update takes 1.5 times the plan per token of the version before it (on the same model, with 2M tokens on
+  each side), a card says so, for example "Antigravity 1.5.17 uses 4.0x the plan per token of 1.5.16". It has Copy
+  report and Dismiss. The multiple is a setting (1.5×, 2×, 3× or off).
 - **A guide to run your own Grid** on your server and domain: the two DNS records, HTTPS with Caddy, sign-in,
   `grid.json`, the master key and a checklist. The team hubs guide works for your own grid as well as wisp Cloud.
 - **Not asked for, in the review by another harness.** The reviewer now flags changes the task didn't ask for (a

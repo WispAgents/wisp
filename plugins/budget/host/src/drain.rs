@@ -20,6 +20,31 @@ pub const WATCH: &str = "budget.drainWatch";
 /// Window notices ("Claude Code's weekly window resets Thursday"), on unless switched off.
 pub const NOTICE: &str = "budget.windowNotice";
 
+/// Burn-rate watch (TRY-37, ADR-0150): warn when a harness update takes this many times the plan per token
+/// (`off`, `1.5`, `2`, `3`; 1.5 unless set).
+pub const BURN: &str = "budget.burnWatch";
+
+/// The jump Burn-rate watch warns at, or None when it's off; anything unreadable is the default.
+pub fn burn_at(setting: Option<&Value>) -> Option<f64> {
+    match setting.and_then(Value::as_str) {
+        Some("off") => None,
+        Some(v) => Some(
+            v.parse::<f64>()
+                .ok()
+                .filter(|x| x.is_finite() && *x >= wisp_budget_core::burn::MIN_JUMP)
+                .unwrap_or(wisp_budget_core::burn::MIN_JUMP),
+        ),
+        None => Some(wisp_budget_core::burn::MIN_JUMP),
+    }
+}
+
+/// The burn card only at or past the setting's jump (each version's rate always shows).
+pub fn burn_shown(v: &mut wisp_budget_api::AccountView, at: Option<f64>) {
+    if v.burn_jump.as_ref().is_some_and(|j| at.is_none_or(|a| j.ratio < a)) {
+        v.burn_jump = None;
+    }
+}
+
 /// What an account's view shows: the drain card only with Drain watch on, the notices unless they're off.
 pub fn shown(v: &mut wisp_budget_api::AccountView, drain: bool, notices: bool) {
     if !drain {
@@ -54,7 +79,12 @@ impl State {
         let at = now(ctx);
         let account = account_of(e.account.as_deref().unwrap_or_default());
         let failed = e.status == TurnStatus::Error && !e.interrupted;
-        let drain = lock(&self.budget).spend(&e.agent, &account, units, failed, at);
+        let drain = {
+            let mut b = lock(&self.budget);
+            // Burn-rate watch first: spend clears what the windows moved during this run
+            b.burn_note(&e.agent, &account, &e.model, e.harness_version.as_deref(), e.tokens, at);
+            b.spend(&e.agent, &account, units, failed, at)
+        };
         let on = watch_on(ctx.setting(WATCH).as_ref(), &lock(&self.settings));
         let Some(d) = drain.filter(|d| lock(&self.notes).due(&format!("{}@{account}", e.agent), &d.id, on, at)) else {
             self.save().await;
@@ -118,6 +148,27 @@ mod tests {
         let mut quiet = v();
         shown(&mut quiet, true, false);
         assert!(quiet.drain.is_some() && quiet.notices.is_empty());
+    }
+
+    /// TRY-37: the card at or past the setting's jump (1.5 unless set), none with it off; a bad value is the default
+    #[test]
+    fn the_burn_card_shows_at_the_settings_jump_and_not_when_off() {
+        assert_eq!(burn_at(None), Some(1.5));
+        assert_eq!(burn_at(Some(&json!("off"))), None);
+        assert_eq!(burn_at(Some(&json!("3"))), Some(3.0));
+        assert_eq!(burn_at(Some(&json!("1.1"))), Some(1.5), "under the smallest jump: the default");
+        let v = || {
+            serde_json::from_value::<wisp_budget_api::AccountView>(json!({
+                "account": "default", "windows": [],
+                "burnJump": { "id": "burn:w|m|1|2", "window": "w", "label": "5-hour", "model": "m", "from": "1", "to": "2", "ratio": 2.5, "fromPerM": 1.0, "toPerM": 2.5 }
+            }))
+            .unwrap()
+        };
+        for (at, kept) in [(Some(1.5), true), (Some(2.0), true), (Some(3.0), false), (None, false)] {
+            let mut x = v();
+            burn_shown(&mut x, at);
+            assert_eq!(x.burn_jump.is_some(), kept, "{at:?}");
+        }
     }
 
     #[test]

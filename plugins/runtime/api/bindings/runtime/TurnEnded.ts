@@ -28,4 +28,9 @@ first?: boolean,
 /**
  * a run inside a task you already said yes to (a subagent's, wisp's own round, a compaction)
  */
-inner?: boolean, };
+inner?: boolean, 
+/**
+ * the harness's version this turn: what its CLI said, else what wisp detected. Burn-rate watch compares the plan
+ * each version takes per token (TRY-37, ADR-0150). Additive (2026-11-30).
+ */
+harnessVersion?: string, };

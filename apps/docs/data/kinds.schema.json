@@ -1326,6 +1326,16 @@
           "description": "Webhook triggers: other services may start this computer's webhook triggers (POST /api/triggers/<name> with its secret)",
           "type": "boolean"
         },
+        "budget.burnWatch": {
+          "description": "Burn-rate watch: warn when a harness update takes this many times the plan per token",
+          "enum": [
+            "off",
+            "1.5",
+            "2",
+            "3"
+          ],
+          "type": "string"
+        },
         "budget.drainWatch": {
           "description": "Drain watch: tell the phone when a plan moves much faster than usual for the same work",
           "type": "boolean"

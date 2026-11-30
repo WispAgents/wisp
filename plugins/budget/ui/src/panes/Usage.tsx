@@ -24,7 +24,8 @@ import {
   type SettingSource,
 } from '@wisp/ui';
 import { accountNames, compare, dismissDrain, dismissNotice, META, plans, setStop, TOPIC, usage, type AccountPlan, type UsageRow } from '../commands.ts';
-import { AccountPlanView, HarnessCompare } from '../PlanRows.tsx';
+import { AccountPlanView, BurnRates, HarnessCompare } from '../PlanRows.tsx';
+import { burnLines, burnReport } from '../burn.ts';
 import { dayWhen, HARNESSES, harnessesOf, harnessUsageDescription, limitsReported, plannedHarnesses, stopKeyOf, stopLine } from '../plan.ts';
 import type { Compare } from '../plan.ts';
 import { drainLines, drainReport, noticeWords } from '../drain.ts';
@@ -107,6 +108,9 @@ export default function Usage(props: { readonly client: PluginClient }): JSX.Ele
   // Ask near the limit (`budget.limitHold`: off, 80, 90, 95)
   const holdSrc = fromRow(c, 'budget.limitHold', '90');
   const hold: SettingSource<string> = { value: () => String((holdSrc.value as () => unknown)() ?? '90'), ...(holdSrc.lockedBy && { lockedBy: holdSrc.lockedBy }), set: (v) => holdSrc.set(v) };
+  // Burn-rate watch (`budget.burnWatch`: off, 1.5, 2, 3; TRY-37)
+  const burnSrc = fromRow(c, 'budget.burnWatch', '1.5');
+  const burn: SettingSource<string> = { value: () => String((burnSrc.value as () => unknown)() ?? '1.5'), ...(burnSrc.lockedBy && { lockedBy: burnSrc.lockedBy }), set: (v) => burnSrc.set(v) };
   // Stop a run silent for (`budget.silentStop`: off, or hours; TRY-23)
   const silentSrc = fromRow(c, 'budget.silentStop', 'off');
   const silent: SettingSource<string> = { value: () => String((silentSrc.value as () => unknown)() ?? 'off'), ...(silentSrc.lockedBy && { lockedBy: silentSrc.lockedBy }), set: (v) => silentSrc.set(v) };
@@ -144,6 +148,7 @@ export default function Usage(props: { readonly client: PluginClient }): JSX.Ele
       ...h.accounts
         .filter((a) => a.windows.length > 0 || a.banked || a.overage || a.where)
         .map((a) => <AccountPlanView c={c} name={h.name} logo={logoOf(h.agent)} label={nameOf(h, a.account)} a={a} stop={stopOf(h.agent)} when={when} day={day} />),
+      ...h.accounts.filter((a) => (a.burn ?? []).length > 0).map((a) => <BurnRates name={h.name} logo={logoOf(h.agent)} label={nameOf(h, a.account)} list={a.burn ?? []} />),
       ...(h.compare.length > 0 ? [<HarnessCompare name={h.name} logo={logoOf(h.agent)} list={h.compare} labelOf={(acc) => nameOf(h, acc) || t('budget.usage.compare.main')} />] : []),
     ]);
   return (
@@ -206,6 +211,21 @@ export default function Usage(props: { readonly client: PluginClient }): JSX.Ele
                       />
                     )}
                   </For>
+                  <Show when={a.burnJump}>
+                    {(j) => (
+                      <Callout part="budget.usage.burnJump" tone="warn" icon="warn" title={burnLines(j(), h.name).title}>
+                        <Text size="sm">{burnLines(j(), h.name).text}</Text>
+                        <Inline gap="2">
+                          <Button size="sm" variant="ghost" icon="copy" onClick={() => void navigator.clipboard?.writeText(burnReport(h.name, nameOf(h, a.account), a.burn ?? [])).catch(() => {})}>
+                            {t('budget.usage.drain.copy')}
+                          </Button>
+                          <Button size="sm" variant="ghost" onClick={() => hide(c.run(dismissDrain, { peer, agent: h.agent, account: a.account, window: j().id }))}>
+                            {t('budget.usage.drain.dismiss')}
+                          </Button>
+                        </Inline>
+                      </Callout>
+                    )}
+                  </Show>
                   <Show when={watching() && a.drain}>
                     {(d) => (
                       <Callout part="budget.usage.drain" tone="warn" icon="warn" title={drainLines(d(), when).title}>
@@ -242,6 +262,13 @@ export default function Usage(props: { readonly client: PluginClient }): JSX.Ele
           items={(['off', '80', '90', '95'] as const).map((v) => ({ value: v, label: v === 'off' ? t('budget.usage.stop.off') : `${v}%` }))}
         />
         <SwitchSetting part="settings.limitWait" title={t('budget.usage.wait.title')} description={t('budget.usage.wait.description')} source={onOff('runtime.limitWait', false)} />
+        <ChoiceSetting
+          part="settings.burnWatch"
+          title={t('budget.burn.title')}
+          description={t('budget.burn.description')}
+          source={burn}
+          items={(['off', '1.5', '2', '3'] as const).map((v) => ({ value: v, label: v === 'off' ? t('budget.usage.stop.off') : `${v}×` }))}
+        />
         <ChoiceSetting
           part="settings.silentStop"
           title={t('budget.usage.silent.title')}

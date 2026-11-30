@@ -529,6 +529,9 @@ turn. When a screen or feature contradicts one, that's a bug: fix it toward the 
     reviewer flags changes the task didn't ask for (`Finding.unasked`, `review-core::prompt`), the Steward sends them
     back under *Not asked for* unless low (`ship-core::steward::prompt`), and the PR pane lists the review's findings
     with *Not asked for* in its own group and Ask to fix (`shell-task/ui/src/side/PrReview.tsx`; mock `?seed=risk`)
+  - [x] TRY-37 Burn-rate watch (11-30, ADR-0150): `TurnEnded.harness_version`, `budget-core::burn` (per window, model
+    and version; jump ≥ `budget.burnWatch`, both ≥ 2M tokens), Settings → Usage rates + card (mock `MOCK_BURN=1`).
+    Left: Pin the old version (an accounts command to install one version; owner's call)
 - [ ] Continuous QA rounds by fresh low-context agents → `docs/qa/bugs.md` → one fix per coder
 
 ## 5. Waiting for the lead right now
