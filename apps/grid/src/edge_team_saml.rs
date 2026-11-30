@@ -80,7 +80,13 @@ impl Grid {
             .flows
             .peek(id, &state, now)
             .ok_or_else(|| bad("This sign-in timed out or wasn't started here (wisp doesn't take sign-ins started at the identity provider). Start again from wisp.", 400))?;
-        let (idp, team) = self.sso.saml_idp(slug)?.ok_or_else(|| bad("That way of signing in isn't set up on this grid.", 404))?;
+        // a setup's test reads the draft's provider; a sign-in, the live one
+        let (idp, team) = if f.test {
+            let (_, team, meta) = self.sso.draft_for_test(slug)?;
+            (crate::saml::sp::idp(&meta.unwrap_or_default())?, team)
+        } else {
+            self.sso.saml_idp(slug)?.ok_or_else(|| bad("That way of signing in isn't set up on this grid.", 404))?
+        };
         let (sp, acs, request) = (self.sp_entity(slug), self.acs(slug), format!("_{}", f.nonce));
         let said = response(&resp, Expect { idp: &idp, sp_entity: &sp, acs: &acs, request_id: &request, now })?;
         {

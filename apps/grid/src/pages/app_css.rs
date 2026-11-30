@@ -182,6 +182,29 @@ a.r.link{color:inherit;text-decoration:none;cursor:pointer}a.r.link:hover{backgr
 @media (max-width:899px){.acct.hub .a-side{display:none}.h-chips{display:flex;gap:6px;margin:0 -16px 16px;padding:0 16px;overflow-x:auto;scrollbar-width:none}.h-chips::-webkit-scrollbar{display:none}.h-chips a{flex:none;padding:6px 12px;border:1px solid var(--line);border-radius:999px;color:var(--muted);font-size:12.5px;text-decoration:none;white-space:nowrap;cursor:pointer}.h-chips a[aria-current]{border-color:var(--ink);color:var(--ink)}}
 @media (max-width:640px){.h-login{flex-wrap:wrap}.h-login .tx{flex:1 1 calc(100% - 44px)}.h-login .input{flex:1;min-width:0}.h-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.h-head .ghost{display:none}.h-tbl th,.h-tbl td{padding-left:12px;padding-right:12px}.h-tbl tr.h-err td{padding:0 12px 10px}}
 @media (max-width:640px){.key-f{flex-wrap:wrap}.key-f .input{min-width:0}#hub .r{flex-wrap:wrap}}
+.stp{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:6px 0 18px;font-size:12.5px;color:var(--muted)}
+.stp a,.stp span{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;color:inherit;text-decoration:none}.stp a{cursor:pointer}.stp a:hover{color:var(--ink)}
+.stp b{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:99px;border:1px solid var(--line-2);font-size:11px}
+.stp .done b{background:var(--good);border-color:var(--good);color:var(--bg)}.stp .now{color:var(--ink)}.stp .now b{border-color:var(--ink)}.stp i{flex:none;width:18px;height:1px;background:var(--line-2)}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px}
+.tile{display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:14px;border-radius:12px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+.tile:hover,.tile.on{border-color:var(--ink)}.tile b{font-size:14px}.tile small{color:var(--muted);font-size:12px}.tile .pill{margin-top:4px}
+.two{display:grid;grid-template-columns:1.1fr 1fr;gap:14px;align-items:start}
+.card{border:1px solid var(--line);border-radius:12px;background:var(--surface);padding:14px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.card h3{font-size:13.5px;margin:0}.card .f{display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--muted)}.card .input{height:34px;font:13.5px var(--sans)}.card textarea.input{height:auto;padding:8px 12px;font:12px var(--mono)}
+.card .kept{color:var(--muted);font-size:12px}
+.howto{margin:0 0 0 18px;padding:0;font-size:13px;color:var(--ink-2);line-height:1.5}.howto-g{margin:0;font-size:12.5px}
+.cp-l small{color:var(--muted);font-size:12px}.cp{display:flex;align-items:center;gap:8px;margin-top:4px}
+.cp code{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:5px 8px;border-radius:7px;background:var(--surface-2);border:1px solid var(--line);font:12.5px var(--mono)}
+.okline{display:flex;gap:8px;align-items:flex-start;padding:10px 12px;border-radius:10px;border:1px solid color-mix(in srgb,var(--good) 35%,var(--line));font-size:13px}.okline>b{color:var(--good)}
+.foot{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:flex-end}.foot.wiz{margin-top:18px}.foot form{display:inline}
+.sso-f .r{align-items:flex-start;gap:14px}.sso-f .lab{flex:none;width:170px;padding-top:7px}.sso-f .lab b{display:block;font-size:13.5px}
+.sso-f .lab small{display:block;color:var(--muted);font-size:12px;margin-top:2px;line-height:1.35}.sso-f .fld{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px}
+.sso-f .input{height:34px;font:13.5px var(--sans)}.sso-f textarea.input{height:auto;padding:8px 12px;font:13px var(--mono)}
+.sso-f .f.row{display:flex;align-items:center;gap:10px;font-size:12.5px;color:var(--muted)}.sso-f select.input,.sso-f .f.row .input{width:auto;flex:none;padding:0 28px 0 10px}
+.sso-f .f.row input.input{padding:0 10px}
+.chk{display:flex;align-items:center;gap:8px;font-size:13.5px;cursor:pointer;padding-top:6px}.chk input{width:16px;height:16px;accent-color:var(--accent);cursor:pointer}
+@media (max-width:720px){.two{grid-template-columns:1fr}.sso-f .r{flex-direction:column;gap:6px}.sso-f .lab{width:auto;padding:0}.cp code{white-space:normal;overflow-wrap:anywhere}.stp i{display:none}}
 "#;
 
 /// What a locked share adds to it.

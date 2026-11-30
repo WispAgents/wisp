@@ -1,6 +1,6 @@
-//! A team's own sign-in on its page (ADR-0150): whether it has one, who it lets in, the callback URL and SCIM base URL
-//! to give the identity provider (each with Copy), and the command that changes it. Changing it takes the client
-//! secret, so it's done from `wisp team sso` (or an agent's owner, by hand), never a form field on a shared screen.
+//! A team's own sign-in on its page (ADR-0152): whether it has one, who it lets in, the callback URL and SCIM base URL
+//! to give the identity provider (each with Copy). An owner changes it with the guided setup (`teams_sso_setup.rs`) or
+//! `wisp team sso`.
 use super::esc;
 use super::icons::SHIELD;
 

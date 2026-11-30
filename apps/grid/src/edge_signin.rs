@@ -259,6 +259,15 @@ impl Grid {
         let signup = std::sync::atomic::AtomicBool::new(false);
         // the provider sent the person back with an error (they said no, or it refused them)
         let declined = std::sync::atomic::AtomicBool::new(false);
+        // a team's setup testing its sign-in: who comes back is shown on its setup, nobody is signed in
+        if self.signin.flows.peek(id, &state, self.clock.now_ms()).is_some_and(|f| f.test) {
+            let mut r = match self.signin.flows.finish(id, &state, &held, self.clock.now_ms()) {
+                Ok(f) => self.sso_test_back(id, q, &f).await,
+                Err(e) => self.back(&format!("/teams/{}/sso?step=2", id.strip_prefix("sso:").unwrap_or_default()), &e.to_string(), true),
+            };
+            add_cookie(&mut r, &clear);
+            return r;
+        }
         let out: Result<Resp> = async {
             let (p, team) = self.find_provider(id)?.ok_or_else(|| bad("That way of signing in isn't set up on this grid.", 404))?;
             let f = self.signin.flows.finish(id, &state, &held, self.clock.now_ms())?;

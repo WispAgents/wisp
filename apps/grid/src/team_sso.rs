@@ -409,6 +409,10 @@ fn js<T: Serialize>(v: &T) -> String {
     serde_json::to_string(v).unwrap_or_default()
 }
 
+#[path = "team_sso_draft.rs"]
+mod draft;
+pub use draft::{Connect, Draft, PRESETS, Preset, Tested, Who, preset};
+
 #[cfg(test)]
 #[path = "team_sso_tests.rs"]
 pub(crate) mod tests;

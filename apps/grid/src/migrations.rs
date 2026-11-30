@@ -244,6 +244,12 @@ pub const MIGRATIONS: &[&str] = &[
    ALTER TABLE team_sso ADD COLUMN saml_metadata TEXT;
    ALTER TABLE team_sso ADD COLUMN saml_metadata_url TEXT NOT NULL DEFAULT '';
    ALTER TABLE team_sso ADD COLUMN email_attribute TEXT NOT NULL DEFAULT '';",
+    // a team's sign-in being set up in the guided setup (the team page's Sign-in): nothing live changes until it's
+    // turned on; its client secret is sealed apart from the live one (`team_sso_draft.rs`)
+    r"CREATE TABLE team_sso_draft (
+     team_id TEXT PRIMARY KEY REFERENCES teams(id) ON DELETE CASCADE, provider TEXT NOT NULL DEFAULT '',
+     settings TEXT NOT NULL DEFAULT '{}', saml_metadata TEXT, has_secret INTEGER NOT NULL DEFAULT 0,
+     connected_at INTEGER, tested_at INTEGER, tested_as TEXT, updated_by TEXT NOT NULL, updated_at INTEGER NOT NULL);",
 ];
 
 /// Every table the migrations make (and `meta`), for tests and `wisp grid backup` checks.

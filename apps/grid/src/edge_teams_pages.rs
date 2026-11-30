@@ -54,6 +54,11 @@ impl Grid {
         Some(match (method, parts) {
             ("GET", ["teams"]) => self.teams_list(u, h, q),
             ("GET", ["teams", slug]) => self.team_view(u, slug, HubSection::Overview, h, q),
+            // a team's sign-in setup testing its connection (edge_team_sso_setup.rs)
+            ("GET", ["teams", slug, "sso", "test"]) => match self.sso_test_start(u, slug).await {
+                Err(e) if e.status() < 500 => Ok(self.back(&format!("/teams/{slug}/sso?step=2"), &e.to_string(), true)),
+                r => r,
+            },
             ("GET", ["teams", slug, sec]) => match HubSection::parse(sec) {
                 Some(sec) => self.team_view(u, slug, sec, h, q),
                 None => return None,
@@ -161,6 +166,14 @@ impl Grid {
                 connected: self.teams.github_of(&hub.team_id)?.map(|c| (c.account, c.connected_by, c.connected_at)),
             },
             sso: if manage { self.sso_row(&hub.slug)? } else { crate::pages::SsoRow::default() },
+            // an owner on the Sign-in page with ?step=: the guided setup (a draft started if there's none)
+            sso_setup: match super::query(q, "step").and_then(|n| n.parse::<u8>().ok()) {
+                Some(n) if section == HubSection::Sso && role == Role::Owner && self.teams.sso() => {
+                    Some(self.sso_setup_view(u, &hub.slug, n)?)
+                }
+                _ => None,
+            },
+            sso_draft: section == HubSection::Sso && self.sso.has_draft(&hub.slug)?,
             fresh,
             slug: hub.slug,
             name: hub.name,
@@ -246,6 +259,19 @@ impl Grid {
             [slug, "hooks"] => self.form_hook(u, slug, &body),
             [slug, "hooks", id, "revoke"] => self.form_hook_revoke(u, slug, id),
             [slug, "secrets", ..] => self.form_secret(u, slug, &rest[2..], &body),
+            // the guided setup's steps: a refusal goes back to the step it came from
+            [slug, "sso", what] => match self.sso_setup_form(u, slug, what, &body).await {
+                Err(e) if e.status() < 500 => {
+                    let step = match *what {
+                        "provider" => 1,
+                        "who" => 3,
+                        "on" => 4,
+                        _ => 2,
+                    };
+                    Ok(self.back(&format!("/teams/{slug}/sso?step={step}"), &e.to_string(), true))
+                }
+                r => r,
+            },
             // GitHub's install page, with a state for this team and person (ADR-0148 §8e)
             [slug, "github", "connect"] => self.managed_hub(u, slug).and_then(|hub| {
                 let app = self.github.as_ref().ok_or_else(|| bad("This grid has no GitHub App.", 409))?;
