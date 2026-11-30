@@ -486,10 +486,7 @@ async fn as_code(p: &Parsed, port: u16, cwd: &Path, home: &Path) -> Result<Optio
         // a prompt that starts with init (`wisp init the database schema`) stays one; a flag goes to init, which refuses
         // the ones it doesn't take (`wisp init auto --force` launched an agent)
         "init" if o.words.len() <= 1 || o.words.iter().any(|w| w.starts_with('-')) => folder::init(cwd, &o)?,
-        "track" if o.words.len() == 1 => {
-            let c = connect().await?;
-            repo_cli::track(&c, &with_whole_id(&c, o.clone(), 0).await?, cwd).await?
-        }
+        "track" if o.words.len() == 1 => repo_cli::track(&connect().await?, &o, cwd).await?,
         "untrack" if o.words.len() == 1 => repo_cli::untrack_cmd(Client::connect(port, false).await.ok().as_ref(), &o, cwd).await?,
         "blame" if o.words.len() == 1 => repo_cli::blame_any(Client::connect(port, false).await.ok().as_ref(), &o, cwd).await?,
         "log" if o.words.len() <= 1 => repo_cli::log(&p.argv, &o, cwd)?,
@@ -501,9 +498,7 @@ async fn as_code(p: &Parsed, port: u16, cwd: &Path, home: &Path) -> Result<Optio
         }
         // `-d` as launches take it: resume returns with the new id already (it printed the usage)
         "resume" if undetached(&o.words).len() == 1 => {
-            let c = connect().await?;
-            let o = with_whole_id(&c, code::Opts { words: undetached(&o.words), ..o }, 0).await?;
-            repo_cli::resume(&c, &o, &p.flags, cwd).await?
+            repo_cli::resume(&connect().await?, &code::Opts { words: undetached(&o.words), ..o }, &p.flags, cwd).await?
         }
         "secret" => secret_cli::run(&connect().await?, &o.words).await?,
         "adopt" => repo_cli::adopt(&connect().await?, &p.argv, &o, cwd).await?,
@@ -547,7 +542,7 @@ async fn as_code(p: &Parsed, port: u16, cwd: &Path, home: &Path) -> Result<Optio
         "rerun"
             if {
                 let w = undetached(&o.words);
-                (w.len() == 1 && names_task(&w[0])) || o.last.is_some()
+                (w.len() == 1 && scripted::names_task(&w[0])) || o.last.is_some()
             } =>
         {
             let o = code::Opts { words: std::iter::once("rerun".to_owned()).chain(undetached(&o.words)).collect(), ..o };
@@ -565,30 +560,6 @@ async fn as_code(p: &Parsed, port: u16, cwd: &Path, home: &Path) -> Result<Optio
 }
 
 /// `wisp output`, `wisp graph` and `wisp mv` over the declared folder.
-/// A word that names a task: its id, a short id (a trailer's 12 digits) or `last`.
-fn names_task(w: &str) -> bool {
-    w == "last" || args::session_id(w) || args::short_id(w)
-}
-
-/// The task a command's word names, as its whole id: `last` the newest, a short id the live task it starts (one in the
-/// repo's history only is left as typed, for the commands that read it there). `rerun|notes|resume last` were
-/// prompts, and `task spec <short>` "no task" (QA 2026-11-30).
-async fn whole_id(c: &Client, w: &str) -> Result<String> {
-    match w {
-        "last" => scripted::task_id(c, w).await,
-        _ if args::short_id(w) => Ok(scripted::task_id(c, w).await.unwrap_or_else(|_| w.to_owned())),
-        _ => Ok(w.to_owned()),
-    }
-}
-
-/// `o` with its word `i` as [`whole_id`] says it.
-async fn with_whole_id(c: &Client, mut o: code::Opts, i: usize) -> Result<code::Opts> {
-    if let Some(w) = o.words.get(i).cloned() {
-        o.words[i] = whole_id(c, &w).await?;
-    }
-    Ok(o)
-}
-
 /// The words without `-d`/`--detach` (what returning with the new id is, for verbs that already do).
 fn undetached(words: &[String]) -> Vec<String> {
     words.iter().filter(|w| !matches!(w.as_str(), "-d" | "--detach")).cloned().collect()
@@ -647,11 +618,11 @@ async fn shared_and_cloud(first: &str, p: &Parsed, o: &code::Opts, port: u16, cw
     let code = match first {
         "task" if matches!(o.words.first().map(String::as_str), Some("spec" | "export" | "formula" | "setup")) && o.words.len() >= 2 => {
             let c = connect().await?;
-            tasks_cli::task(&c, &with_whole_id(&c, o, 1).await?).await?
+            tasks_cli::task(&c, &scripted::with_whole_id(&c, o, 1).await?).await?
         }
         "task" if o.words.first().map(String::as_str) == Some("history") && o.words.len() == 2 => {
             let c = connect().await?;
-            history_cli::task_history(&c, &whole_id(&c, &o.words[1]).await?, o.json).await?
+            history_cli::task_history(&c, &scripted::whole_id(&c, &o.words[1]).await?, o.json).await?
         }
         "share" if o.words.len() == 1 && args::session_id(&o.words[0]) => share_cli::share(&connect().await?, &o, cwd).await?,
         "share"
@@ -664,20 +635,20 @@ async fn shared_and_cloud(first: &str, p: &Parsed, o: &code::Opts, port: u16, cw
             events_cli::run(&connect().await?, &p.argv, o.json).await?
         }
         // `wisp notes <task>`, `--set …` or bare (WISP_TASK); "notes on the refactor" stays a task
-        "notes" if o.words.first().is_none_or(|w| names_task(w) || w.starts_with("--set")) => {
+        "notes" if o.words.first().is_none_or(|w| scripted::names_task(w) || w.starts_with("--set")) => {
             let c = connect().await?;
-            notes_cli::run(&c, &with_whole_id(&c, o.clone(), 0).await?.words, o.json).await?
+            notes_cli::run(&c, &scripted::with_whole_id(&c, o.clone(), 0).await?.words, o.json).await?
         }
         // `wisp fresh <task>` or bare (WISP_TASK); "fresh look at the parser" stays a task. `-d`/`--detach` as launches
         // take it (audit G17 printed the usage): fresh returns once the thread is asked for, so it changes nothing
         "fresh"
             if {
                 let w = undetached(&o.words);
-                w.first().is_none_or(|w| names_task(w)) && w.len() <= 1
+                w.first().is_none_or(|w| scripted::names_task(w)) && w.len() <= 1
             } =>
         {
             let c = connect().await?;
-            let o = with_whole_id(&c, code::Opts { words: undetached(&o.words), ..o }, 0).await?;
+            let o = scripted::with_whole_id(&c, code::Opts { words: undetached(&o.words), ..o }, 0).await?;
             fresh_cli::run(&c, &o).await?
         }
         "shares" if o.words.is_empty() => cloud_cli::shares(&connect().await?, &o).await?,

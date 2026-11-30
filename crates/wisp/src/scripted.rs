@@ -198,6 +198,30 @@ pub async fn task_id(c: &Client, w: &str) -> Result<String> {
     newest(c).await?.ok_or_else(|| CliError::said("no tasks yet: wisp \"<what to do>\" starts one"))
 }
 
+/// A word that names a task: its id, a short id (a trailer's 12 digits) or `last`.
+pub fn names_task(w: &str) -> bool {
+    w == "last" || crate::args::session_id(w) || crate::args::short_id(w)
+}
+
+/// The task a command's word names, as its whole id: `last` the newest, a short id the live task it starts (one in the
+/// repo's history only is left as typed, for the commands that read it there). `rerun|notes|resume last` were
+/// prompts, and `task spec <short>` "no task" (QA 2026-11-30).
+pub async fn whole_id(c: &Client, w: &str) -> Result<String> {
+    match w {
+        "last" => task_id(c, w).await,
+        _ if crate::args::short_id(w) => Ok(task_id(c, w).await.unwrap_or_else(|_| w.to_owned())),
+        _ => Ok(w.to_owned()),
+    }
+}
+
+/// `o` with its word `i` as [`whole_id`] says it.
+pub async fn with_whole_id(c: &Client, mut o: crate::code::Opts, i: usize) -> Result<crate::code::Opts> {
+    if let Some(w) = o.words.get(i).cloned() {
+        o.words[i] = whole_id(c, &w).await?;
+    }
+    Ok(o)
+}
+
 /// The newest task made (not archived), reading the list a page at a time, newest changed first (perf audit 2026-11-18
 /// #10: it read every task, 2.3 MB at 5,000): a task changes when it's made, so once a page's oldest change is before
 /// the newest making seen so far, no task further down was made later.
