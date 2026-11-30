@@ -13,6 +13,10 @@ pub struct HttpChannel {
     /// `http://127.0.0.1:<port>/api`
     base: String,
     label: String,
+    /// the `Host` the far wisp expects (`127.0.0.1:<its port>`), when the URL's port isn't its own: through an ssh
+    /// `-L` forward the URL names this computer's end, and the peer's guard (`wisp_api::guard::local_host`) refused
+    /// every request with 403 forbidden host (#1050)
+    host: Option<String>,
     client: reqwest::Client,
     /// cancelled when the way is gone (closed here, the ssh child exited, the plugin switched off)
     scope: CancellationToken,
@@ -32,7 +36,13 @@ fn closed_end() -> ChannelEnd {
 impl HttpChannel {
     pub fn new(base: String, label: String, scope: CancellationToken) -> Arc<Self> {
         let client = reqwest::Client::builder().no_proxy().connect_timeout(Duration::from_secs(5)).build().unwrap_or_default();
-        Arc::new(Self { base, label, client, scope, end: Arc::new(Mutex::new(None)) })
+        Arc::new(Self { base, label, host: None, client, scope, end: Arc::new(Mutex::new(None)) })
+    }
+
+    /// The same, saying `Host: 127.0.0.1:<port>` on every request: the far end of a forward to the peer's `port`.
+    pub fn forwarded(base: String, label: String, port: u16, scope: CancellationToken) -> Arc<Self> {
+        let client = reqwest::Client::builder().no_proxy().connect_timeout(Duration::from_secs(5)).build().unwrap_or_default();
+        Arc::new(Self { base, label, host: Some(format!("127.0.0.1:{port}")), client, scope, end: Arc::new(Mutex::new(None)) })
     }
 
     /// The way is gone, and why (the first reason wins).
@@ -82,13 +92,16 @@ async fn pump(mut resp: reqwest::Response, tx: mpsc::Sender<Vec<u8>>, cancel: Ca
 impl Channel for HttpChannel {
     fn request(&self, req: ChannelRequest) -> BoxFuture<'static, Result<ChannelResponse>> {
         let url = format!("{}{}", self.base, req.path);
-        let (client, scope, label) = (self.client.clone(), self.scope.clone(), self.label.clone());
+        let (client, scope, label, host) = (self.client.clone(), self.scope.clone(), self.label.clone(), self.host.clone());
         Box::pin(async move {
             let method =
                 reqwest::Method::from_bytes(req.method.to_ascii_uppercase().as_bytes()).map_err(|e| WireError::invalid(e.to_string()))?;
             let mut b = client.request(method, &url);
-            for (k, v) in &req.headers {
+            for (k, v) in req.headers.iter().filter(|(k, _)| host.is_none() || !k.eq_ignore_ascii_case("host")) {
                 b = b.header(k, v);
+            }
+            if let Some(h) = &host {
+                b = b.header(reqwest::header::HOST, h);
             }
             if let Some(body) = body_of(req.body) {
                 b = b.body(body);
@@ -124,5 +137,58 @@ impl Channel for HttpChannel {
 
     fn label(&self) -> String {
         self.label.clone()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+
+    /// The `Host` line of the first request a server on a free port gets, while `ch` (built for that port) asks it.
+    async fn host_seen(make: impl FnOnce(u16) -> Arc<HttpChannel>) -> String {
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = l.local_addr().unwrap().port();
+        let seen = tokio::spawn(async move {
+            let (mut s, _) = l.accept().await.unwrap();
+            let mut buf = vec![0u8; 4096];
+            let n = s.read(&mut buf).await.unwrap();
+            s.write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 2\r\nconnection: close\r\n\r\nok").await.unwrap();
+            let head = String::from_utf8_lossy(&buf[..n]).to_string();
+            head.lines().find_map(|l| l.strip_prefix("host: ").or_else(|| l.strip_prefix("Host: ")).map(str::to_owned)).unwrap()
+        });
+        let ch = make(port);
+        // a `host` a caller passes along never wins over the forward's own
+        let req = ChannelRequest {
+            method: "GET".into(),
+            path: "/health".into(),
+            headers: vec![("host".into(), format!("127.0.0.1:{port}"))],
+            body: Body::Empty,
+            timeout_ms: Some(5000),
+            passive: false,
+        };
+        let r = ch.request(req).await.unwrap();
+        assert_eq!(r.status, 200);
+        seen.await.unwrap()
+    }
+
+    /// #1050: through `ssh -L <local>:127.0.0.1:<port>` the URL names `<local>`, but the peer's guard takes only a
+    /// Host naming its own `<port>`; every request (the health probe first) was 403 forbidden host.
+    #[tokio::test]
+    async fn a_forward_says_the_peers_own_host() {
+        let host =
+            host_seen(|p| HttpChannel::forwarded(format!("http://127.0.0.1:{p}/api"), "t".into(), 4477, CancellationToken::new())).await;
+        assert_eq!(host, "127.0.0.1:4477");
+    }
+
+    #[tokio::test]
+    async fn a_direct_channel_says_its_urls_host() {
+        let mut port = 0;
+        let host = host_seen(|p| {
+            port = p;
+            HttpChannel::new(format!("http://127.0.0.1:{p}/api"), "t".into(), CancellationToken::new())
+        })
+        .await;
+        assert_eq!(host, format!("127.0.0.1:{port}"));
     }
 }

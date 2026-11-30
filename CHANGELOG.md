@@ -43,6 +43,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **An SSH machine connects**: requests through the tunnel name the peer's own port in `Host`; its wisp answered
+  every one, the health probe first, with 403 forbidden host ("The tunnel opened, but wisp doesn't answer through
+  it") (#1050).
 - **A team signing in with SAML shows the ACS URL and entity ID** on its Sign-in page, the two its identity provider
   needs, instead of an OIDC redirect URI.
 - **A team's roles change on its page**: an owner or admin picks someone's role from the list beside their name;
