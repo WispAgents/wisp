@@ -43,6 +43,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A task id that isn't there exits 4 from every command** (`notes`, `resume`, `rerun`, `task spec`, `ship`,
+  `merge`, `held`, `fresh`, here or `--on`), as `show` does; they exited 1. `held` says "no task", not "nothing is held".
+- **`wisp -C <repo> ls` lists the repo's tasks**: they run in worktrees, and it said "No tasks.".
+- **Two machines can't share a name** (`machines add|update` refuse it); MCP's `peer` no longer picks the first of two.
+- **`--on` is refused where it would act here**: `wisp --on box`, `desktop`, `serve`, `plugin new` and `machines …`.
+- **An offline machine's refusal says the way back from a terminal** (`wisp machines connect <name>`), and a command
+  refused at once while it's still down no longer says "within 30 s".
 - **`--wait` on `wisp run`, `rerun` and `resume` takes `--timeout` and exits as `wisp wait` does** (0 done, 1 failed,
   3 asks, 124 timed out): they waited 30 minutes (rerun: without end) and exited 0 whatever the task did; `rerun
   --timeout` printed the usage, and `resume --wait` didn't wait.

@@ -72,6 +72,11 @@ pub fn gone_words(name: &str) -> String {
     format!("{name} is offline and didn't come back within 30 s: nothing was sent; try again once it's online")
 }
 
+/// The next one refused at once while it's still not back (it said "within 30 s" after 0 s).
+pub fn still_gone_words(name: &str) -> String {
+    format!("{name} is still offline: nothing was sent; try again once it's online (wisp machines connect {name})")
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;

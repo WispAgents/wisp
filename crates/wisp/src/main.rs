@@ -135,6 +135,10 @@ async fn dispatch(p: &Parsed, user_home: &Path, cwd: &Path) -> Result<i32> {
     {
         client::set_on(m);
     }
+    if let Some(slip) = here_only(p).or_else(|| mcp_slip(p)) {
+        eprintln!("  ✗ {slip}");
+        return Ok(cli::USAGE_EXIT);
+    }
     let rest = p.words.get(1..).unwrap_or_default();
     // a task this terminal left running that finished, asks or failed: one line before anything else
     if !matches!(p.command, Some("serve" | "mcp" | "grid" | "desktop" | "completions" | "sdk")) && Client::new(port).serves(&home).await {
@@ -183,13 +187,7 @@ async fn dispatch(p: &Parsed, user_home: &Path, cwd: &Path) -> Result<i32> {
     }
     match p.command {
         Some("grid") => return extras::grid(&p.argv),
-        Some("mcp") => {
-            if let Some(slip) = mcp_slip(p) {
-                eprintln!("  ✗ {slip}");
-                return Ok(cli::USAGE_EXIT);
-            }
-            return repo_cli::mcp(&p.argv, cwd, port).await;
-        }
+        Some("mcp") => return repo_cli::mcp(&p.argv, cwd, port).await,
         Some("skill") => {
             extras::skill(p.words.get(1).map(String::as_str), f, user_home, cwd)?;
             if p.words.get(1).map(String::as_str) == Some("install") {
@@ -275,14 +273,32 @@ async fn asked_help(p: &Parsed, home: &Path, port: u16) -> Option<i32> {
 /// daemon to say serve's usage): the running wisp's (`first`: only what [`cli::shown_for`] reads for it; None: all
 /// [`cli::shown`] offers), else the one the last read left in `home`. `true`: from the running wisp.
 /// What `wisp mcp` was given that it can't take. It takes `--repo <dir>` only: any other flag is a slip (`wisp mcp
-/// tools --x` served on). `--on box`: the stdio server is this computer's wisp; it served here, so an editor set up that
-/// way made and stopped tasks on the wrong computer (QA 2026-11-30).
+/// tools --x` served on).
 fn mcp_slip(p: &Parsed) -> Option<String> {
-    if let Some(bad) = words::stray_flag("mcp", &["--repo"], &p.argv) {
-        return Some(format!("wisp mcp doesn't take {bad}\n{}", words::usage("mcp")));
+    if p.command != Some("mcp") {
+        return None;
     }
-    let on = p.flags.on.as_ref()?;
-    Some(format!("wisp mcp serves this computer's wisp, not {on}'s: set your editor up on {on} (wisp mcp there)"))
+    let bad = words::stray_flag("mcp", &["--repo"], &p.argv)?;
+    Some(format!("wisp mcp doesn't take {bad}\n{}", words::usage("mcp")))
+}
+
+/// `--on <machine>` on a command that is this computer's own: refused, never run here as if it ran there (QA
+/// 2026-11-30). `wisp mcp --on box` served here, so an editor set up that way acted on the wrong computer; `wisp
+/// plugin new --on box` made the plugin here and listed it on box (so nowhere); `wisp --on box`, `desktop`, `serve`
+/// opened or started this wisp; `wisp machines … --on box` listed and changed this computer's machines.
+fn here_only(p: &Parsed) -> Option<String> {
+    let on = p.flags.on.as_ref().filter(|_| p.literal == args::Literal::No)?;
+    let first = p.words.first().map(String::as_str);
+    let what = match (p.command, first) {
+        (Some("mcp"), _) => "wisp mcp serves this computer's wisp: set your editor up on {on} (wisp mcp there)",
+        (Some("serve" | "desktop"), _) | (None, None) => "wisp opens this computer's wisp: open it on {on}, or use --on with a command",
+        (Some("plugin" | "plugins"), _) if p.words.get(1).map(String::as_str) == Some("new") => {
+            "wisp plugin new makes the plugin on this computer: run it on {on}"
+        }
+        (_, Some("machines")) => "wisp machines is this computer's list of machines: drop --on {on}",
+        _ => return None,
+    };
+    Some(what.replace("{on}", on))
 }
 
 /// Whether the words name a generated verb with an `on` field of its own (`automations trigger switch`, `accounts

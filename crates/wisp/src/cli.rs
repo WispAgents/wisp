@@ -138,7 +138,19 @@ async fn machine_by_name(c: &Client, cmd: &str, args: &mut Value) -> Result<()> 
     match crate::client::find_peer(&list, &word) {
         Ok((id, _)) => args["id"] = json!(id),
         // no machine by that name either: the command says so itself
-        Err(e) if e.contains("are named") => return Err(CliError::said(e)),
+        // these verbs take the id as their word, not `--on` (which would send the command to that machine)
+        Err(e) if e.contains("are named") => {
+            let verb = cmd.trim_start_matches("machines.");
+            let ids: Vec<&str> = list
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter(|p| p.get("name").and_then(Value::as_str).is_some_and(|n| n.eq_ignore_ascii_case(&word)))
+                .filter_map(|p| p.get("id").and_then(Value::as_str))
+                .collect();
+            let by = ids.iter().map(|i| format!("wisp machines {verb} {i}")).collect::<Vec<_>>().join(" or ");
+            return Err(CliError::said(format!("{} machines are named {word}: {by}", ids.len())));
+        }
         Err(_) => {}
     }
     Ok(())

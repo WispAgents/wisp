@@ -192,7 +192,7 @@ impl State {
         ch.or_else(|| {
             t.and_then(|t| t.direct(&row, Arc::new(crate::manager::PeerIo::quiet_with(id, lock(&self.secrets).get(id).cloned()))))
         })
-        .ok_or_else(|| MachinesError::Offline(format!("{} is offline. Connect it from Machines.", row.name)))
+        .ok_or_else(|| MachinesError::Offline(format!("{0} is offline. Connect it from Machines, or: wisp machines connect {0}", row.name)))
     }
 
     /// Settles a routed command's waiters.

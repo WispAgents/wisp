@@ -36,6 +36,9 @@ impl CliError {
         match self {
             Self::Usage(_) => crate::cli::USAGE_EXIT,
             Self::NotFound(_) => crate::cli::NOT_FOUND,
+            // wisp's own words for a task id that isn't there, from any command (`notes`, `rerun`, `ship`, `merge` …,
+            // here or `--on` a machine): 4 as `show` says it, never a refusal's 1 (QA 2026-11-30: nine commands said 1)
+            Self::Http { status: 404, message, .. } if task_missing(message) => crate::cli::NOT_FOUND,
             _ => 1,
         }
     }
@@ -116,6 +119,12 @@ pub fn peer_events_url(url: &str, peer: &str) -> String {
 /// The machines `◌ on <name>` was said for in this run: once, however many clients look one up (a left task's notice,
 /// then the command).
 static SAID_ON: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+/// Whether a 404's words say the task a command named isn't there (runtime's `no task <id>`, ship's `no such session`),
+/// not a recipe (`no task named …`) or anything else.
+fn task_missing(message: &str) -> bool {
+    (message.starts_with("no task ") && !message.starts_with("no task named ")) || message.starts_with("no such session")
+}
 
 /// A peer's refusal said as the peer's: "this computer" there is `machine`. A task launched `--on` sends this shell's
 /// folder, and the peer said "Not a project folder: /Users/me/proj (it isn't on this computer…)", which read as this
@@ -517,5 +526,13 @@ mod tests {
         let said = on_peer(e, "box").to_string();
         assert!(said.contains("/Users/me/proj: it isn't a folder on box; pass --cwd <a folder on box>"), "{said}");
         assert!(!said.contains("this computer"), "{said}");
+    }
+
+    /// QA 2026-11-30: `wisp notes|rerun|ship|merge … <unknown id>` exited 1, not 4 as `show` does.
+    #[test]
+    fn a_task_that_isnt_there_exits_4_from_any_command() {
+        let e = |m: &str| CliError::Http { status: 404, message: m.into(), body: json!({}) }.exit_code();
+        assert_eq!((e("no task 01abc"), e("no such session: 01abc")), (4, 4));
+        assert_eq!((e("no task named nightly (wisp export tasks lists them)"), e("no trigger named n")), (1, 1));
     }
 }
