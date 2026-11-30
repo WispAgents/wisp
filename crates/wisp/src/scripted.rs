@@ -413,7 +413,7 @@ impl RowFilter {
         let made = get("createdAt").or_else(|| get("created_at")).and_then(Value::as_i64).unwrap_or(0);
         let cwd = text("cwd");
         (self.states.is_empty() || self.states.iter().any(|st| st == text("state")))
-            && self.cwd.as_ref().is_none_or(|c| cwd == c.as_str())
+            && self.cwd.as_ref().is_none_or(|c| in_folder(x, cwd, c))
             && (self.all || get("archived") != Some(&json!(true)))
             && self.agent.as_ref().is_none_or(|a| text("agent") == a.as_str())
             && (self.crew.is_empty()
@@ -540,6 +540,19 @@ fn show_text(head: &str, parts: &[&str]) -> String {
     out
 }
 
+/// Whether a row's task runs in folder `at` (`wisp -C <repo> ls`): the folder or one under it, or a worktree made from
+/// it (`<home>/worktrees/<repo>-<id>`, its project the folder's name). Only the folder itself matched, and every task
+/// in a repo runs in a worktree: `-C <repo> ls` said "No tasks." (QA 2026-11-30).
+fn in_folder(row: &Value, cwd: &str, at: &str) -> bool {
+    let at = at.trim_end_matches(['/', '\\']);
+    if cwd == at || cwd.strip_prefix(at).is_some_and(|r| r.starts_with(['/', '\\'])) {
+        return true;
+    }
+    let name = std::path::Path::new(at).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let tree = std::path::Path::new(cwd).parent().and_then(std::path::Path::file_name).is_some_and(|n| n == "worktrees");
+    !name.is_empty() && tree && project_of(row) == name
+}
+
 /// The project a list row is in: its worktree's project (`summary.project`, the repo it was made from; the worktree's
 /// own folder is `proj-01a1f…`, audit C #15), else its folder's name.
 fn project_of(row: &Value) -> String {
@@ -635,6 +648,17 @@ pub async fn btw_answer(c: &Client, id: &str, btw: &str) -> Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// QA 2026-11-30: `wisp -C <repo> ls` said "No tasks." for the repo's tasks: each runs in a worktree.
+    #[test]
+    fn a_repos_folder_holds_its_worktree_tasks() {
+        let tree = json!({ "cwd": "/h/worktrees/proj-01abc", "project": "proj" });
+        assert!(in_folder(&tree, "/h/worktrees/proj-01abc", "/code/proj/"));
+        assert!(!in_folder(&tree, "/h/worktrees/proj-01abc", "/code/other"));
+        let plain = json!({ "cwd": "/code/proj/sub", "project": "sub" });
+        assert!(in_folder(&plain, "/code/proj/sub", "/code/proj") && in_folder(&plain, "/code/proj/sub", "/code/proj/sub"));
+        assert!(!in_folder(&plain, "/code/proj/sub", "/code/pro"), "a prefix that isn't a folder");
+    }
 
     /// Audit C4: New task's In place (`worktrees.worktree = off`) is sticky for New task, as in v1; a CLI or `wisp mcp`
     /// launch in a project keeps its own default, a worktree, except in Plan mode.

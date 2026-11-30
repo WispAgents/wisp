@@ -184,11 +184,19 @@ pub fn split_peer(input: &Value, own_peer: bool) -> (Option<String>, Value) {
     (peer, v)
 }
 
-/// The peer `on` names in `machines.list`: by id, else by name (any case).
+/// The peer `on` names in `machines.list`: by id, else by a name (any case) only one machine has. A name two had went
+/// to the first, while the CLI refused it (QA 2026-11-30).
 pub fn find_peer(list: &Value, on: &str) -> Option<String> {
     let all = list.as_array()?;
     let s = |p: &Value, k: &str| p.get(k).and_then(Value::as_str).unwrap_or_default().to_owned();
-    all.iter().find(|p| s(p, "id") == on).or_else(|| all.iter().find(|p| s(p, "name").eq_ignore_ascii_case(on))).map(|p| s(p, "id"))
+    if let Some(p) = all.iter().find(|p| s(p, "id") == on) {
+        return Some(s(p, "id"));
+    }
+    let mut named = all.iter().filter(|p| s(p, "name").eq_ignore_ascii_case(on));
+    match (named.next(), named.next()) {
+        (Some(p), None) => Some(s(p, "id")),
+        _ => None,
+    }
 }
 
 #[cfg(test)]
@@ -264,6 +272,8 @@ mod tests {
             (find_peer(&list, "studio").as_deref(), find_peer(&list, "cc22dd").as_deref(), find_peer(&list, "x")),
             (Some("aa11bb"), Some("cc22dd"), None)
         );
+        let two = json!([{ "id": "aa11bb", "name": "box" }, { "id": "cc22dd", "name": "Box" }]);
+        assert_eq!((find_peer(&two, "box"), find_peer(&two, "cc22dd").as_deref()), (None, Some("cc22dd")), "a shared name names neither");
     }
 
     fn cmd(id: &str, args: Option<&str>, ui: Option<&str>) -> CommandInfo {
