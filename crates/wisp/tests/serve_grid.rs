@@ -651,7 +651,12 @@ async fn a_grid_url_starts_a_computers_webhook_trigger_until_revoked() {
     a.cmd("grid-client.computer", json!({ "on": true, "name": "studio" })).await;
     until_state(&a, "online").await;
     a.cmd("settings.set", json!({ "key": "automations.webhookTriggers", "value": true })).await;
-    let spec = json!({ "on": "webhook", "secret": "s3cret-hook-value", "prompt": "Deploy {event.payload.ref}", "project": d.join("proj") });
+    // two runs at once: the held call may come back while the first call's run is still going, and the default
+    // (`skip`) would answer it "already running" and start nothing
+    let spec = json!({
+        "on": "webhook", "secret": "s3cret-hook-value", "prompt": "Deploy {event.payload.ref}", "project": d.join("proj"),
+        "concurrency": "parallel:2"
+    });
     a.cmd("resources.apply", json!({ "resources": [{ "kind": "trigger", "name": "deploy", "spec": spec }], "trust": true })).await;
 
     let made = a.cmd("grid-client.hooksCreate", json!({ "trigger": "deploy" })).await;

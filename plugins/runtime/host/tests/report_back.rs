@@ -507,9 +507,11 @@ async fn stopping_a_lead_stops_its_delegate_elsewhere_there() {
     let stop = &asked(&r, "machines.route runtime.stop")[0];
     assert_eq!((stop["id"].as_str(), stop["args"]["id"].as_str()), (Some("m1"), Some("r1")), "{stop}");
     set_live(&r.host, far_answers("review"));
+    // the stopped run lands when its harness has exited, which takes as long as the runner does: wait for it, then give
+    // a watch still going (FAR_POLL_MS, 1 s) time to see the delegate's end and send something back
+    until("the stopped lead lands", || async { r.rt.get(id.as_str()).await.is_ok_and(|s| s.state == SessionState::Review) }).await;
     tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
-    let s = r.rt.get(id.as_str()).await.unwrap();
-    assert_eq!(s.state, SessionState::Review);
+    assert_eq!(r.rt.get(id.as_str()).await.unwrap().state, SessionState::Review);
     assert_eq!(turns(&r, id.as_str()).await.len(), 1, "nothing sent back to a stopped lead");
     assert_eq!(asked(&r, "machines.bring").len(), 0, "nothing brought for a stopped lead");
 }

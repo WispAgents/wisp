@@ -308,12 +308,13 @@ async fn the_teams_pages_make_a_team_and_say_a_key_once() {
     assert_eq!(r.status(), 403);
     let r = post("/teams/acme/keys", vec![("csrf", csrf.clone()), ("name", "ci-main".into()), ("rights", "deploy".into())]).await.unwrap();
     assert_eq!(r.status(), 303);
+    assert_eq!(r.headers()["location"], "/teams/acme/access", "a key is said on the team's Access page");
     let held = r.headers()["set-cookie"].to_str().unwrap().split(';').next().unwrap().to_owned();
     let both = format!("{cookie}; {held}");
-    let html = g.web.get(g.api("/teams/acme")).header("cookie", &both).send().await.unwrap().text().await.unwrap();
+    let html = g.web.get(g.api("/teams/acme/access")).header("cookie", &both).send().await.unwrap().text().await.unwrap();
     let key = html.split(r#"<code class="key">"#).nth(1).unwrap().split('<').next().unwrap().to_owned();
     assert!(key.starts_with("wgt_"), "{key}");
-    let again = g.web.get(g.api("/teams/acme")).header("cookie", &both).send().await.unwrap().text().await.unwrap();
+    let again = g.web.get(g.api("/teams/acme/access")).header("cookie", &both).send().await.unwrap().text().await.unwrap();
     assert!(!again.contains(&key), "said once");
     assert!(again.contains("ci-main"));
     // someone outside the team sees nothing of it

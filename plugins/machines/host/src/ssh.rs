@@ -181,7 +181,12 @@ async fn connect(ctx: Ctx, version: String, peer: PeerRow, io: Arc<dyn ConnectIo
         let _ = child.kill().await;
         return Err(f);
     }
-    let ch = HttpChannel::new(format!("http://127.0.0.1:{local}/api"), format!("localhost:{local} → {}", peer.port), cancel.child_token());
+    let ch = HttpChannel::forwarded(
+        format!("http://127.0.0.1:{local}/api"),
+        format!("localhost:{local} → {}", peer.port),
+        peer.port,
+        cancel.child_token(),
+    );
     tokio::spawn(hold(child, out, ch.clone(), io, stderr, peer.address.clone()));
     Ok(ch)
 }

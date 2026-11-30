@@ -43,6 +43,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **An SSH machine connects**: requests through the tunnel name the peer's own port in `Host`; its wisp answered
+  every one, the health probe first, with 403 forbidden host ("The tunnel opened, but wisp doesn't answer through
+  it") (#1050).
 - **`wisp wait <id> --on <machine>` returns** once the task there settles, and so do `--on … --wait`, `attach --on`
   and `ls --watch --on`: their stream opened on this wisp, which hasn't the task, so a wait timed out (124) on a
   task that had long finished (#1051).

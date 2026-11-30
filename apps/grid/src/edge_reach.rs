@@ -39,19 +39,14 @@ impl Grid {
             match hyper::upgrade::on(req).await {
                 Ok(up) => {
                     let _ = me.accounts.seen_computer(&cid);
-                    // its owner's open pages say Online once the tunnel is up, and Offline once it's gone
-                    let (watch, id, who) = (me.clone(), cid.clone(), owner.clone());
-                    tokio::spawn(async move {
-                        for _ in 0..50 {
-                            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-                            if watch.tunnels.online(&id) {
-                                // webhook calls held while it was away go to it now, in order (ADR-0147)
-                                watch.held.kick(&id);
-                                return watch.notify(&who);
-                            }
-                        }
-                    });
-                    let _ = me.tunnels.accept(&cid, up, now).await;
+                    // its owner's open pages say Online once the tunnel is up, and Offline once it's gone; webhook
+                    // calls held while it was away go to it as soon as it's up, in order (ADR-0147), however long
+                    // the handshake took
+                    let up_now = || {
+                        me.held.kick(&cid);
+                        me.notify(&owner);
+                    };
+                    let _ = me.tunnels.accept(&cid, up, now, up_now).await;
                     me.notify(&owner);
                 }
                 Err(e) => tracing::warn!("grid: tunnel {cid}: {e}"),
