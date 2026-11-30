@@ -67,8 +67,12 @@ test('five_thousand_tasks_across_two_hundred_projects_are_counted_in_a_few_ms', 
   const at = performance.now();
   const counts = projectCounts(sessions, projects);
   const ms = performance.now() - at;
-  expect([...counts.values()].reduce((a, b) => a + b, 0)).toBe(sessions.filter((s) => projectOfBefore(s.summary.cwd, projects)).length);
-  // the old task × project walk took ~170 ms here; 50 ms keeps that regression caught while a loaded CI runner
-  // (seen at 12.7 ms) doesn't fail the suite on noise
-  expect(ms).toBeLessThan(50);
+  const beforeAt = performance.now();
+  const expected = sessions.filter((s) => projectOfBefore(s.summary.cwd, projects)).length;
+  const beforeMs = performance.now() - beforeAt;
+  expect([...counts.values()].reduce((a, b) => a + b, 0)).toBe(expected);
+  // timed against the old task × project walk on the same runner, back to back: a loaded CI runner slows both,
+  // so a fixed bound in ms failed on noise (50 ms missed at 61.7 on macOS and 68.5 on Windows) while the ratio
+  // holds; the index ran ~100× faster than the walk here (1.5 vs 164 ms), and a regression to the walk lands near 1×
+  expect(ms * 3).toBeLessThan(beforeMs);
 });
