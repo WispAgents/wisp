@@ -20,6 +20,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **A security overview** for security reviews (`concepts/security`): where code and data live, isolation,
   encryption, sign-in, SSO and SCIM, roles, offboarding, the audit log, backups. `SECURITY.md` links it.
 
+### Fixed
+
+- **A grid starts even when a file in its folder isn't its own.** Making its files private on start stopped the grid
+  when an operator's copy made as root sat in `backups/` (it can't change another account's file); it now says which
+  file and goes on.
+
 ## [1.0.0-alpha.23] - 2026-11-30
 
 ### Added
