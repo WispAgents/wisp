@@ -328,6 +328,8 @@ pub async fn notices(c: &Client, home: &Path) {
         let state = match at.cmd("runtime.get", json!({ "id": id })).await {
             Ok(s) => s["state"].as_str().map(str::to_owned),
             Err(CliError::Http { status: 404, .. }) => None,
+            // its machine is gone from this wisp: no notice can ever come
+            Err(CliError::Said(w)) if on.is_some() && w.starts_with("there's no machine") => None,
             Err(_) => {
                 keep.push(x);
                 continue;
@@ -503,7 +505,7 @@ pub async fn attach(c: &Client, home: &Path, id: &str, mode: Mode) -> Result<i32
                         130
                     }
                     () = tokio::time::sleep(SECOND_CTRL_C) => {
-                        remember(home, id, view.title(), c.on());
+                        remember(home, id, view.title(), c.on_id().as_deref());
                         0
                     }
                 });

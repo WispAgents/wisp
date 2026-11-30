@@ -477,7 +477,9 @@ pub fn log(argv: &[String], o: &Opts, cwd: &Path) -> Result<i32> {
 }
 
 /// `wisp resume <id>`: a new task that carries on from where that one stopped, on today's code.
-pub async fn resume(c: &Client, o: &Opts, cwd: &Path) -> Result<i32> {
+pub async fn resume(c: &Client, o: &Opts, f: &crate::args::Flags, cwd: &Path) -> Result<i32> {
+    // `--wait [--timeout …]` as every launch takes it: it returned at once, exit 0 (QA 2026-11-30)
+    let limit = crate::scripted::wait_limit(o.timeout.as_deref().or(f.timeout.as_deref()))?;
     let id = o.words.first().ok_or_else(|| CliError::said("wisp resume <task id>"))?;
     let root = root(cwd);
     let all = tracked(&root);
@@ -505,6 +507,9 @@ pub async fn resume(c: &Client, o: &Opts, cwd: &Path) -> Result<i32> {
     }
     let made = c.cmd("runtime.create", a).await?;
     say(&format!("  ◌ resumed {} as {}  {}", repo::short(&full), s(&made, "id"), crate::client::attach_cmd(s(&made, "id"))));
+    if o.wait || f.wait {
+        return crate::scripted::wait_shown(c, f, s(&made, "id"), limit).await;
+    }
     Ok(0)
 }
 

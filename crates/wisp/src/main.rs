@@ -184,9 +184,8 @@ async fn dispatch(p: &Parsed, user_home: &Path, cwd: &Path) -> Result<i32> {
     match p.command {
         Some("grid") => return extras::grid(&p.argv),
         Some("mcp") => {
-            // the stdio server takes `--repo <dir>` only: any other flag is a slip (`wisp mcp tools --x` served on)
-            if let Some(bad) = words::stray_flag("mcp", &["--repo"], &p.argv) {
-                eprintln!("  ✗ wisp mcp doesn't take {bad}\n{}", words::usage("mcp"));
+            if let Some(slip) = mcp_slip(p) {
+                eprintln!("  ✗ {slip}");
                 return Ok(cli::USAGE_EXIT);
             }
             return repo_cli::mcp(&p.argv, cwd, port).await;
@@ -275,6 +274,17 @@ async fn asked_help(p: &Parsed, home: &Path, port: u16) -> Option<i32> {
 /// The catalogue for help and refusals, never starting wisp (audit M3: `wisp serve --bogus` started a background
 /// daemon to say serve's usage): the running wisp's (`first`: only what [`cli::shown_for`] reads for it; None: all
 /// [`cli::shown`] offers), else the one the last read left in `home`. `true`: from the running wisp.
+/// What `wisp mcp` was given that it can't take. It takes `--repo <dir>` only: any other flag is a slip (`wisp mcp
+/// tools --x` served on). `--on box`: the stdio server is this computer's wisp; it served here, so an editor set up that
+/// way made and stopped tasks on the wrong computer (QA 2026-11-30).
+fn mcp_slip(p: &Parsed) -> Option<String> {
+    if let Some(bad) = words::stray_flag("mcp", &["--repo"], &p.argv) {
+        return Some(format!("wisp mcp doesn't take {bad}\n{}", words::usage("mcp")));
+    }
+    let on = p.flags.on.as_ref()?;
+    Some(format!("wisp mcp serves this computer's wisp, not {on}'s: set your editor up on {on} (wisp mcp there)"))
+}
+
 /// Whether the words name a generated verb with an `on` field of its own (`automations trigger switch`, `accounts
 /// watch ask`, `grid-client computer`, `crew create`): its `--on` after the words is its own, read from argv by the
 /// verb, not the machine to run on. A fixed list of four verbs missed the rest: `--on false` was "no machine false"
@@ -470,7 +480,7 @@ async fn as_code(p: &Parsed, port: u16, cwd: &Path, home: &Path) -> Result<Optio
         "ls" | "list" if p.argv.iter().any(|a| a == "--repo") => {
             repo_cli::log(&p.argv, &code::Opts { words: Vec::new(), ..o.clone() }, cwd)?
         }
-        "resume" if o.words.len() == 1 => repo_cli::resume(&connect().await?, &o, cwd).await?,
+        "resume" if o.words.len() == 1 => repo_cli::resume(&connect().await?, &o, &p.flags, cwd).await?,
         "secret" => secret_cli::run(&connect().await?, &o.words).await?,
         "adopt" => repo_cli::adopt(&connect().await?, &p.argv, &o, cwd).await?,
         "fmt" if o.words.is_empty() => folder::fmt_cmd(&o, cwd)?,
@@ -992,6 +1002,6 @@ async fn launch_and_open(p: &Parsed, home: &Path, port: u16, cwd: &str) -> Resul
     }
     // a task on a machine is followed there (`--on`): the bare `wisp attach <id>` looked for it here
     say(&format!("  ◌ launched: {title}  ({id})\n    {}", client::attach_cmd(&id)));
-    attach::remember(home, &id, &title, c.on());
+    attach::remember(home, &id, &title, c.on_id().as_deref());
     Ok(0)
 }
