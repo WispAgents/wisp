@@ -5,13 +5,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
-### Fixed
-
-- **A hub folder from `wisp grid init` can't clone a stranger's repo.** Its placeholder was `your-org/your-repo`, which
-  is a real public repo on GitHub, so deploying it unedited cloned it and set the triager on its issues. The
-  placeholder is `<owner>/<repo>` now, and plan and deploy refuse any `repo:` that isn't one, saying to put yours.
-- **`wisp team` says what it did:** `add` and `rm` name the person and their role, a plan key's CI hint says
-  `wisp grid plan` (it can't deploy), and `wisp team secret` with no name stops before asking for a value.
+## [1.0.0-alpha.23] - 2026-11-30
 
 ### Added
 
@@ -31,15 +25,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A hub folder from `wisp grid init` can't clone a stranger's repo.** Its placeholder was `your-org/your-repo`, which
+  is a real public repo on GitHub, so deploying it unedited cloned it and set the triager on its issues. The
+  placeholder is `<owner>/<repo>` now, and plan and deploy refuse any `repo:` that isn't one, saying to put yours.
+- **`wisp team` says what it did:** `add` and `rm` name the person and their role, a plan key's CI hint says
+  `wisp grid plan` (it can't deploy), and `wisp team secret` with no name stops before asking for a value.
 - **`@Ada …` in New task gives Ada the job again**, as in v1. It started a task of your own with `@Ada` in the text.
   Now a prompt that starts with crew members is a job for each of them; with one member, the harness pill shows
   their own harness, model and thinking level, and a change there is for that job only. A member named later in a
   prompt (`fix it with @Bo`) joins the task, or the member's job, as a helper its agent can hand work to.
-
-## [1.0.0-alpha.23] - 2026-11-30
-
-### Fixed
-
 - **A cloud computer and its sandboxes sleep when idle while the app watches them.** The app's view of another
   machine's tasks (through this wisp's `/api/peer/…` proxy) counted on the grid as a request in flight for as long as
   the app was open, so they stayed up for hours with nothing running; it's a passive watch now, as a link's is.
