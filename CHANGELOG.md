@@ -14,6 +14,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   or removing a member are recorded now too.
 - **`wisp-grid backup`**: a consistent copy of the grid's database while it runs, private to its owner.
 - **`/_grid/health`** for an uptime monitor or a load balancer: 200 while the grid's database answers.
+- **The grid's files are private on its server**: on start it makes its data folder 0700 and grid.db, its backups
+  and `grid.json` 0600 (an older grid left them readable by other accounts on the machine), and
+  `wisp-grid auth check|apply` no longer writes a moment's copy of `grid.json` where others could read it.
 - **A security overview** for security reviews (`concepts/security`): where code and data live, isolation,
   encryption, sign-in, SSO and SCIM, roles, offboarding, the audit log, backups. `SECURITY.md` links it.
 
