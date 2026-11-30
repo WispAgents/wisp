@@ -287,6 +287,14 @@ fn work(prompt: String, job: JobKind, attachments: Vec<Value>, run: Option<RunPi
     WaitingJob { prompt, job, attachments, run, ..WaitingJob::default() }
 }
 
+/// A job given to `m` (`crew.assign`): the other members its words name join it as delegates (`@Ada fix it with @Bo`
+/// from New task or `wisp_crew_assign`: Bo; v1 routes/crew.js `tagged`, F-comp-16).
+fn task_work(st: &State, m: &Member, prompt: String, attachments: Vec<Value>, run: Option<RunPick>) -> WaitingJob {
+    let crew = lock(&st.saved).crew.clone();
+    let team = wisp_crew_core::filing::tagged_team(&prompt, m, &crew);
+    WaitingJob { team, ..work(prompt, JobKind::Task, attachments, run) }
+}
+
 /// Records a link to the task that tagged, delegated to or watched the member, so it may follow up there later
 /// (v1 crew.js:630 `#link`).
 async fn record_link(ctx: &Ctx, st: &State, id: &str, w: &WaitingJob) {
@@ -604,7 +612,7 @@ fn work_commands(s: &mut Setup, st: &Arc<State>) {
                 )
                 .await
             }
-            None => assign(&ctx, &call, &st, &m, work(prompt, JobKind::Task, a.attachments, run)).await,
+            None => assign(&ctx, &call, &st, &m, task_work(&st, &m, prompt, a.attachments, run)).await,
         }
     });
     on!(s, st, c::Checkin, |st, ctx, call, a| checkin(&ctx, &call, &st, &a.id, false).await);

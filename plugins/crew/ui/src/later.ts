@@ -3,6 +3,7 @@ import { lazy } from 'solid-js';
 import type { PluginUiLater } from '@wisp/shell';
 import { defineExtension } from './define.ts';
 import { askedOf, askAll } from './answers.ts';
+import { giveJobs, runFor } from './home-job.ts';
 import { askCrew } from './commands.ts';
 import { t } from './i18n.ts';
 import { VIEW } from './views.ts';
@@ -75,6 +76,16 @@ const later: PluginUiLater = {
         askAll(asked, (id, question) => void ctx.client.run(askCrew, { task: ctx.task as never, id, question }).catch(() => undefined));
         return true;
       },
+    },
+    // New task's `@Ada …` is Ada's job (v1 POST /sessions, F-comp-16): on her own run, shown on the pill (runFor)
+    {
+      id: 'wisp.crew.job',
+      trigger: '@',
+      where: ['home'],
+      order: 90,
+      items: () => [],
+      runFor: (text, ctx) => runFor(text, ctx.client),
+      send: (text, ctx) => giveJobs(text, ctx, (names) => (t as (k: string, v?: Readonly<Record<string, string>>) => string)('wisp.crew.job.what', { names })),
     },
   ],
   // ⌘K's Actions: share the whole crew as a link or a file (ADR-0052), and take one in (a link, v1's gist or a file)

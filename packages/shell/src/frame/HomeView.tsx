@@ -14,13 +14,13 @@ import { warm, warmer } from './warm.ts';
 import { INSTALLABLE, useSetup } from './setup.ts';
 import { useRecipes } from './recipes.ts';
 import type { PickOptions } from '../platform/types.ts';
-import { Show, createEffect, createMemo, createResource, createSignal, getOwner, lazy, on, onCleanup, runWithOwner, untrack, type JSX } from 'solid-js';
+import { Show, createComputed, createEffect, createMemo, createResource, createSignal, getOwner, lazy, on, onCleanup, runWithOwner, untrack, type JSX } from 'solid-js';
 import { githubTip, tools as githubTools } from './github-tip.ts';
 import { TIPS_SHOWN, tipOrder as tipsFor, tipPage } from './home-tips.ts';
 import { computed, entityKey, newRowId, ownerOf, type EntityKey, type Json, type PeerId } from '@wisp/client';
-import { KeysHint, Launcher, NextList, Reserved, SplitHome, Tips, lazyPart, lazyView, useSignal, warm as warmPart, type Act, type LauncherProps, type LauncherTool, type PlainTip, type SetupTip } from '@wisp/ui';
+import { KeysHint, Launcher, NextList, Reserved, SplitHome, Tips, lazyPart, lazyView, useDerived, useSignal, warm as warmPart, type Act, type LauncherProps, type LauncherTool, type PlainTip, type SetupTip } from '@wisp/ui';
 import { useShell } from '../context.tsx';
-import type { LaunchTargetDef, PaletteItem, SendHold } from '../contract.ts';
+import type { LaunchTargetDef, PaletteItem, RunFor, SendHold } from '../contract.ts';
 import { aheadLabel, startsAt, waitable, whenTip } from './hold.ts';
 import { Slot, useExtensions, usePluginClient } from '../slot.tsx';
 import { useNow } from '../clock.ts';
@@ -46,6 +46,7 @@ import { dirsOf, launchOf, parsePick, pickLabel, pickedProjects, placePick } fro
 import { openPlaces, releasePlaces, type PlaceTarget } from './project-switch.ts';
 import { openRunOn, releaseRunOn, type RunOnTarget } from './runon-switch.ts';
 import { promptKeys, remember, sentStore } from './prompt-keys.ts';
+import { runForText, shownRun, type PickedRun } from './run-for.ts';
 import { displayCombo } from '../keys.ts';
 import { draftValue, launcherDraft, withShareLink } from './drafts.ts';
 import { homePlaceholderKey } from './reply-hint.ts';
@@ -157,12 +158,24 @@ export function HomeView(props: { readonly onBack?: () => void }): JSX.Element {
       autoEnabled(setting(AUTO_SETTING)),
     ),
   );
-  const [agent, setAgent] = createSignal(first.agent);
+  const [ownAgent, setAgent] = createSignal(first.agent);
   // the model and thinking level picked for the harness (Default: '')
-  const [model, setModel] = createSignal(first.model);
+  const [ownModel, setModel] = createSignal(first.model);
   // the model's name for the pill (v1 .rb-m shows the label, never the id)
-  const [modelLabel, setModelLabel] = createSignal(first.modelLabel);
-  const [effort, setEffort] = createSignal(first.effort);
+  const [ownModelLabel, setModelLabel] = createSignal(first.modelLabel);
+  const [ownEffort, setEffort] = createSignal(first.effort);
+  // `@Ada …`: the text is for Ada's own run (a plugin's runFor, v1 crewRun), which the pill shows and the send takes;
+  // a pick while she's addressed is for that job only (jobPick), never kept as New task's
+  const [jobPick, setJobPick] = createSignal<PickedRun>();
+  // set once the menu (which encodes the text's mentions) is made, below
+  const [addressed, setAddressed] = createSignal<RunFor | undefined>(undefined, {
+    equals: (a, b) => a?.key === b?.key && a?.agent === b?.agent && a?.model === b?.model && a?.effort === b?.effort,
+  });
+  const forRun = (): PickedRun | undefined => shownRun(addressed(), jobPick());
+  const agent = (): string => forRun()?.agent ?? ownAgent();
+  const model = (): string => (forRun() ? (forRun()?.model ?? '') : ownModel());
+  const modelLabel = (): string => (forRun() ? (forRun()?.modelLabel ?? '') : ownModelLabel());
+  const effort = (): string => (forRun() ? (forRun()?.effort ?? '') : ownEffort());
   // the account picked for the harness ('' : Auto, your saved one) and its name for the bar (F-acct-3)
   const [account, setAccount] = createSignal<{ id: string; label: string } | undefined>();
   // UX 2026-11-18 #8: the picked harness's usage ring on its chip (where Home's usage bar was; plan-ring.ts)
@@ -403,6 +416,9 @@ export function HomeView(props: { readonly onBack?: () => void }): JSX.Element {
   // @ offers the Run on computer's tasks (its own mentions are the ones it reads: new1); the mentions are kept beside
   // the draft, so a reload still sends them (doc25a)
   const menu = usePromptMenu({ shell, where: 'home', draft: [draftKey, draftField], text, setText, input: () => input, id: 'launcher-suggest', project: () => project()?.path, peer: target });
+  // useDerived: the sources and what runFor reads (the crew's rows) are alien signals a Solid computation wouldn't follow
+  const runForNow = useDerived(() => runForText(shell.promptSources()(), menu.encode(text()), shell.client.plugin('shell')));
+  createComputed(() => setAddressed(runForNow()));
   let goalInput: HTMLInputElement | undefined;
   const [promptFocused, setPromptFocused] = createSignal(false);
   // a phone or a touch-only screen has no shortcut to advertise (v1: MOBILE || (hover: none))
@@ -1216,6 +1232,8 @@ export function HomeView(props: { readonly onBack?: () => void }): JSX.Element {
             // run another pick instead: it's yours now, and the task tells Auto what it had shown (autoOverride)
             setAutoPop(false);
             if (!c) return;
+            const to = addressed();
+            if (to) return void setJobPick({ key: to.key, agent: c.agent, model: c.model, effort: c.effort, ...(c.model && { modelLabel: c.label.split(' · ')[1] ?? '' }) });
             pickAgent(c.agent);
             setModel(c.model);
             // its name from Auto's label ("Codex · GPT-5 · High", v1 shortLabel), so the pill names it, not Default
@@ -1246,6 +1264,8 @@ export function HomeView(props: { readonly onBack?: () => void }): JSX.Element {
           value={{ agent: agent(), model: model(), effort: effort(), account: account()?.id ?? '', ...(modelLabel() && { modelLabel: modelLabel() }), ...(account() && { accountLabel: account()?.label ?? '' }) }}
           onChange={(r) => {
             const was = agent();
+            const to = addressed();
+            if (to) return void setJobPick({ key: to.key, agent: r.agent, model: r.model, effort: r.effort, ...(r.modelLabel && { modelLabel: r.modelLabel }) });
             setAgent(r.agent);
             setModel(r.model);
             setModelLabel(r.modelLabel ?? '');

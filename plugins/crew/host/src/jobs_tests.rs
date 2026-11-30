@@ -541,3 +541,16 @@ async fn a_job_with_a_folder_works_there_and_without_one_in_the_members() {
     assert_eq!(cwds, ["/hub/repos/app/api", "/repo/own"]);
     assert_eq!(st.member("tri1").unwrap().cwd, "/repo/own", "the member's own folder is left as it was");
 }
+
+/// `@Ada fix it with @Bob` from New task: Ada's job, and Bob joins it as a delegate (v1 F-comp-16); Ada never her own.
+#[test]
+fn the_members_a_jobs_words_name_join_it_as_delegates() {
+    let st = State::new();
+    let ada = Member { id: "ada001".into(), name: "Ada".into(), agent: "claude".into(), ..Member::default() };
+    st.insert(ada.clone());
+    st.insert(Member { id: "bob001".into(), name: "Bob".into(), agent: "codex".into(), ..Member::default() });
+    let w = task_work(&st, &ada, "fix it with @[Bob](crew:bob001), @ada knows".into(), Vec::new(), None);
+    assert_eq!(w.team.iter().map(|t| t.crew.as_deref().unwrap_or_default()).collect::<Vec<_>>(), ["bob001"]);
+    assert_eq!(w.job, JobKind::Task);
+    assert!(task_work(&st, &ada, "just you".into(), Vec::new(), None).team.is_empty());
+}

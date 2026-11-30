@@ -503,6 +503,14 @@ export interface LaunchPick {
   readonly at?: number;
 }
 
+/** Someone's own run a New task prompt goes to (`PromptSourceDef.runFor`): who (`key`), on what. Additive (2026-11-30). */
+export interface RunFor {
+  readonly key: string;
+  readonly agent: string;
+  readonly model?: string;
+  readonly effort?: string;
+}
+
 /** A place New task can run a prompt besides your computers (Run on), from a plugin. Additive (2026-11-17, TRY-19). */
 export interface LaunchTargetDef {
   id: string;
@@ -536,6 +544,12 @@ export interface PromptSourceDef {
    * short notice of what it did where the box can't show it (Start later: "Starts 03:56", the plan in Scheduled).
    */
   send?(text: string, ctx: { client: PluginClient; task: string; launch?: LaunchPick; restore?: (text: string) => void; say?: (text: string) => void }): boolean;
+  /**
+   * New task's box: whose run the text is for, when it goes to someone else's own harness (crew: `@Ada …` is Ada's job).
+   * Gets the stored text; the runner pill shows the run returned (its `key` names who it's for), a pick there is for
+   * that send only (never kept as New task's), and `send` gets it in `launch`. Read reactively. Additive (2026-11-30).
+   */
+  runFor?(text: string, ctx: { client: PluginClient }): RunFor | undefined;
   /**
    * What goes with the task's next follow-up, at its top (comments on lines of its Changes, v1 comments.js): the
    * follow-up as it will be sent, and `taken()` once it went (the tray empties), `back()` if it was refused.

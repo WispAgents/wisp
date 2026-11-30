@@ -119,18 +119,26 @@ export const checkIn = defineCommand<{ key: EntityKey; crewId: string }, { sessi
   pending: 'the crew.checkin control',
 });
 
+/** A job's own harness, model and thinking level (crew api `RunPick`), picked on New task's pill. */
+export interface JobRun {
+  readonly agent?: string;
+  readonly model?: string;
+  readonly effort?: string;
+}
+
 /**
  * Hand a member a job. Its Starting up card shows at once: a pending task row under the job's own
  * id (`job`), which the peer uses for the task, so the real row replaces it in place.
  */
 export const assignJob = defineCommand<
-  { key: EntityKey; crewId: string; job: string; prompt: string; title: string; confirmLimit?: boolean; kit?: boolean },
+  { key: EntityKey; crewId: string; job: string; prompt: string; title: string; confirmLimit?: boolean; kit?: boolean; run?: JobRun },
   { session?: SessionRow; queued?: boolean }
 >({
   id: 'crew.assign',
   owner: (a) => a.key,
-  // the crew's AssignArgs: the member's id and what to do (the peer picks the task's id)
-  wire: (a) => ({ id: a.crewId, prompt: a.prompt, ...(a.kit && { kit: true }), ...(a.confirmLimit && { confirmLimit: true }) }),
+  // the crew's AssignArgs: the member's id and what to do (the peer picks the task's id); `run`: New task's pill, for
+  // this job only (`picked`: it may change the harness, v1 crewRun)
+  wire: (a) => ({ id: a.crewId, prompt: a.prompt, ...(a.kit && { kit: true }), ...(a.confirmLimit && { confirmLimit: true }), ...(a.run && { run: a.run, picked: true }) }),
   // a task row in the peer's own shape (runtime's session row), pending until the real one arrives
   optimistic: (_base, a) => {
     const now = Date.now();

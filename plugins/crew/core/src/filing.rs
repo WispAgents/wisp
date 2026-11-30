@@ -114,6 +114,12 @@ pub fn tagged_delegate(m: &Member, place: &str) -> TeamRow {
     }
 }
 
+/// The other members a job's words name (`@Ada fix it with @Bo`: Bo), each a delegate of the job (v1 routes/crew.js
+/// `POST /crew/:id/jobs` `tagged`, crew.js `#teamFor`'s `extra`): never the member itself, once each, in order.
+pub fn tagged_team(prompt: &str, m: &Member, crew: &[Member]) -> Vec<TeamRow> {
+    crate::mentions::crew_mentions(prompt, crew).all.into_iter().filter(|x| x.id != m.id).map(|x| tagged_delegate(x, "job")).collect()
+}
+
 /// The delegates a job gets (v1 `#teamFor`): the member's own and the ones tagged in it, never itself,
 /// and no crew members for a delegated job or one that runs elsewhere (no loops between members).
 pub fn team_for(m: &Member, job: JobKind, extra: &[TeamRow]) -> Vec<TeamRow> {
@@ -143,5 +149,15 @@ mod tests {
         assert!(!kept.quiet && kept.filed && !kept.later, "filed under Done, not archived: {kept:?}");
         let loud = file_turn(JobKind::Checkin, 1, None).keeping(true);
         assert_eq!(loud, Filing::default(), "a report worth reading still lands in review");
+    }
+
+    #[test]
+    fn the_others_a_jobs_words_name_join_it_never_the_member_itself() {
+        let mk = |id: &str, name: &str| Member { id: id.into(), name: name.into(), agent: "claude".into(), ..Member::default() };
+        let crew = vec![mk("ada001", "Ada"), mk("bo0001", "Bo"), mk("cy0001", "Cy")];
+        let t = tagged_team("check the build with @[Bo](crew:bo0001), ask @ada and @cy", &crew[0], &crew);
+        assert_eq!(t.iter().map(|r| r.crew.as_deref().unwrap_or_default()).collect::<Vec<_>>(), ["bo0001", "cy0001"]);
+        assert!(t[0].use_.contains("tagged them in this job"), "{:?}", t[0]);
+        assert_eq!(tagged_team("just do it", &crew[0], &crew), Vec::<TeamRow>::new());
     }
 }

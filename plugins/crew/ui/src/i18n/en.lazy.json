@@ -28,6 +28,7 @@
   "wisp.crew.section.oncall": "{n} on call",
   "wisp.crew.section.paused": "{n} paused",
   "wisp.crew.job.starting": "Starting",
+  "wisp.crew.job.what": "Tell {names} what to do after the name.",
   "wisp.crew.job.asking": "Asking you",
   "wisp.crew.job.working": "Working",
   "wisp.crew.origin.checkin": "Check-in",
