@@ -37,7 +37,8 @@ impl Grid {
         boxes: Arc<ProcessHost>,
         telemetry: crate::telemetry::GridTelemetry,
     ) -> Arc<Self> {
-        let teams = Teams { db: db.clone(), clock: clock.clone() };
+        let teams = Teams::new(db.clone(), clock.clone());
+        teams.sso_on.store(cfg.auth.team_sso, std::sync::atomic::Ordering::Relaxed);
         let shares = Shares { db: db.clone(), clock: clock.clone(), teams: teams.clone(), public_url: cfg.public_url.clone() };
         let telemetry = Arc::new(telemetry);
         telemetry.know_teams(teams.clone());
@@ -79,6 +80,8 @@ impl Grid {
         let hooks = crate::hooks::Hooks { db: db.clone(), clock: clock.clone() };
         let held = Arc::new(crate::hook_held::HookHeld::new(db.clone(), clock.clone(), secrets.clone(), tunnels.clone()));
         let push = push_of(&cfg, &db, &clock);
+        let sso = crate::team_sso::Sso { teams: teams.clone(), secrets: secrets.clone() };
+        let scim = crate::scim::Scim { teams: teams.clone() };
         Arc::new(Self {
             cfg,
             db,
@@ -92,6 +95,8 @@ impl Grid {
             fresh_keys: crate::keys_fresh::FreshKeys::default(),
             shares,
             teams,
+            sso,
+            scim,
             tunnels,
             boxes,
             roots,
@@ -208,7 +213,7 @@ fn sandboxes_of(
         per_user: sb_cfg.per_user.unwrap_or(10),
     };
     let sb = sandboxes.clone();
-    let teams = crate::teams::Teams { db: db.clone(), clock: clock.clone() };
+    let teams = crate::teams::Teams::new(db.clone(), clock.clone());
     // a team's GitHub App installation (ADR-0148 §8e), when the hub's team connected one
     let connected = {
         let (teams, github) = (teams.clone(), github.clone());

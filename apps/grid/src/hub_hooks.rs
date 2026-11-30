@@ -123,7 +123,7 @@ mod tests {
         let db = Arc::new(Db::memory().unwrap());
         let clock = ManualClock::new(1_000);
         let a = Accounts { db: db.clone(), clock: clock.clone(), telemetry: None };
-        let t = Teams { db: db.clone(), clock };
+        let t = Teams::new(db.clone(), clock);
         let ada = a.dev_user("ada").unwrap();
         t.create(&ada, "acme", "").unwrap();
         t.create(&ada, "zeta", "").unwrap();

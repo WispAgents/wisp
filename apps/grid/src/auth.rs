@@ -4,7 +4,8 @@
 //! - `google`: `OpenID` Connect at accounts.google.com (a preset of `oidc`);
 //! - `github`: OAuth 2 + the REST API (GitHub has no OIDC for users); the subject is the numeric id, never the
 //!   login, which can change;
-//! - `oidc:<name>`: any `OpenID` Connect issuer (GitLab, Microsoft, Keycloak, your company's).
+//! - `oidc:<name>`: any `OpenID` Connect issuer (GitLab, Microsoft, Keycloak, your company's);
+//! - `sso:<team>`: a team's own `OpenID` Connect issuer (ADR-0150, `team_sso.rs`), made per sign-in from its row.
 //!
 //! Every redirect carries `state` and PKCE (S256); OIDC adds a `nonce`, checked in the ID token with its
 //! signature (RS256 or ES256, from the issuer's JWKS), issuer, audience and expiry. A flow is kept here, in
@@ -44,6 +45,8 @@ pub struct Identity {
     pub avatar: String,
     /// GitHub orgs (lower-case), read only when an allow list names orgs
     pub orgs: Option<Vec<String>>,
+    /// OIDC: the ID token's claims, checked (a team's sign-in reads its groups from them, ADR-0150)
+    pub claims: Value,
 }
 
 /// The HTTP a provider needs. `Err` is a transport failure; any status is an answer.
@@ -353,6 +356,7 @@ pub fn github_identity(user: &Value, emails: &Value, orgs: Option<&Value>) -> Re
         orgs: orgs.map(|o| {
             o.as_array().into_iter().flatten().filter_map(|x| x.get("login").and_then(Value::as_str)).map(str::to_lowercase).collect()
         }),
+        claims: Value::Null,
     })
 }
 
@@ -368,6 +372,7 @@ fn oidc_identity(provider: &str, c: &Value) -> Identity {
         login: s("preferred_username"),
         avatar: s("picture"),
         orgs: None,
+        claims: c.clone(),
     }
 }
 

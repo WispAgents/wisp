@@ -11,8 +11,13 @@
 //!
 //! - `wisp-grid waitlist [--data DIR]`: who's waiting for a seat or for the phone apps, and who wants more machines (Add a cloud machine).
 //!
+//! - `wisp-grid auth show|check|apply` and `wisp-grid user list|disable|enable|signout` (`cli_admin.rs`, ADR-0150).
+//!
 //! `dev` and `serve` stop every box before they exit, on Ctrl-C or SIGTERM: no box outlives the grid.
 use std::path::PathBuf;
+
+#[path = "cli_admin.rs"]
+mod admin;
 
 /// The flag's value: `--port 8080` or `--port=8080`.
 fn flag(args: &[String], name: &str) -> Option<String> {
@@ -50,9 +55,36 @@ pub async fn main(args: Vec<String>) -> i32 {
                 1
             }
         },
+        Some(which @ ("auth" | "user")) => {
+            let data = flag(&args, "--data").map(PathBuf::from);
+            // the words without `--data DIR` / `--data=DIR`
+            let mut words = Vec::new();
+            let mut skip = false;
+            for a in &args {
+                if std::mem::take(&mut skip) {
+                    continue;
+                }
+                skip = a == "--data";
+                if !skip && !a.starts_with("--data=") {
+                    words.push(a.clone());
+                }
+            }
+            let out = if which == "auth" { admin::auth(&words, data) } else { admin::user(&words, data) };
+            match out {
+                Ok(text) => {
+                    use std::io::Write as _;
+                    let _ = std::io::stdout().write_all(text.as_bytes());
+                    0
+                }
+                Err(e) => {
+                    eprintln!("  ✗ wisp-grid {which}: {e}");
+                    1
+                }
+            }
+        }
         _ => {
             eprintln!(
-                "wisp-grid dev [--port N] [--data DIR] [--wisp PATH] [--idle-ms N] [--real-harnesses]\nwisp-grid serve [--data DIR]\nwisp-grid waitlist [--data DIR]"
+                "wisp-grid dev [--port N] [--data DIR] [--wisp PATH] [--idle-ms N] [--real-harnesses]\nwisp-grid serve [--data DIR]\nwisp-grid waitlist [--data DIR]\nwisp-grid auth show | check FILE | apply FILE [--data DIR]\nwisp-grid user list | disable HANDLE | enable HANDLE | signout HANDLE [--data DIR]"
             );
             2
         }
@@ -267,10 +299,14 @@ async fn serve(data: Option<PathBuf>) -> crate::Result<()> {
         if providers.is_empty() { "none set up (auth.providers)".to_owned() } else { providers.join(", ") },
         cfg.hostd.driver
     );
+    // `wisp-grid auth apply` finds the grid to reload here (SIGHUP; ADR-0150)
+    let pid = admin::pid_file(&cfg.data_dir);
+    let _ = std::fs::write(&pid, std::process::id().to_string());
     let grid = crate::edge::Grid::new(cfg, db, clock, boxes);
     let stop = tokio_util::sync::CancellationToken::new();
     let server = tokio::spawn(crate::edge::serve(grid.clone(), listener, stop.clone()));
     stopped().await;
+    let _ = std::fs::remove_file(&pid);
     eprintln!("  ◌ stopping every box…");
     grid.boxes.close_all().await;
     grid.boxes_stopped();

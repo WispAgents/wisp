@@ -72,8 +72,9 @@ impl Grid {
                 _ => None,
             })),
             ("GET", ["signin"]) => Ok(self.signin_route(h, q)),
-            ("GET", ["auth", id, "start"]) => self.auth_start(h, id, q).await,
-            ("GET", ["auth", id, "callback"]) => Ok(self.auth_callback(h, id, q).await),
+            // a provider's id is written into its callback URL encoded (`oidc%3Acorp`, `sso%3Aacme`)
+            ("GET", ["auth", id, "start"]) => self.auth_start(h, &crate::http::decode_component(id), q).await,
+            ("GET", ["auth", id, "callback"]) => Ok(self.auth_callback(h, &crate::http::decode_component(id), q).await),
             ("GET", ["api", "me"]) => {
                 let Who::Device(u, _) = who else { return Err(bad("Sign in first.", 401)) };
                 let computers: Vec<Value> = self.accounts.computers(&u.id)?.iter().map(|c| self.computer_view(c)).collect();
@@ -147,7 +148,7 @@ impl Grid {
         self.limits.hit(&format!("activate|{asker}"), 30, self.clock.now_ms())?;
         let Some(user) = session else {
             let back = format!("/activate?{q}");
-            let link = if self.cfg.auth.dev && self.signin.providers.is_empty() {
+            let link = if self.cfg.auth.dev && self.signin.live().providers.is_empty() {
                 format!("/auth/dev?next={}", crate::http::encode_component(&back))
             } else {
                 format!("/signin?return={}", crate::http::encode_component(&back))

@@ -68,17 +68,23 @@ fn hex_id(n: usize) -> String {
 
 /// Whether `auth.allow` lets an identity in: no list lets everyone in; else its account (`github:octocat`, by login or
 /// id), its verified email or that email's domain, or one of its GitHub orgs. An unverified email counts for nothing.
+/// A team's own sign-in (`sso:<team>`, ADR-0150) is the team's word, not the grid's: only `allow.teams` naming the
+/// team lets it in, never its emails.
 pub fn allowed(auth: &crate::config::AuthConfig, idn: &crate::auth::Identity) -> bool {
     let a = &auth.allow;
     let low = |v: &[String]| v.iter().map(|x| x.trim().to_lowercase()).collect::<Vec<_>>();
-    let (emails, domains, orgs, accounts) = (
+    let (emails, domains, orgs, accounts, teams) = (
         low(&a.emails),
         low(&a.domains).into_iter().map(|d| d.trim_start_matches('@').to_owned()).collect::<Vec<_>>(),
         low(&a.github_orgs),
         low(&a.accounts),
+        low(&a.teams),
     );
-    if emails.is_empty() && domains.is_empty() && orgs.is_empty() && accounts.is_empty() {
+    if emails.is_empty() && domains.is_empty() && orgs.is_empty() && accounts.is_empty() && teams.is_empty() {
         return true;
+    }
+    if let Some(team) = idn.provider.strip_prefix("sso:") {
+        return teams.iter().any(|t| t == team);
     }
     let me = format!("{}:{}", idn.provider, idn.subject).to_lowercase();
     if accounts.contains(&me) || (!idn.login.is_empty() && accounts.contains(&format!("{}:{}", idn.provider, idn.login).to_lowercase())) {
@@ -190,6 +196,7 @@ impl Accounts {
                     )
                 })?;
             }
+            self.signed_with(idn, now)?;
             self.audit(Some(uid), "identity.link", &idn.provider)?;
             return self.user_by_id(uid)?.ok_or_else(|| bad("That user is gone.", 404));
         }
@@ -201,11 +208,8 @@ impl Accounts {
             if !allowed(auth, idn) {
                 return Err(bad("This grid no longer lets this account in.", 403));
             }
+            self.signed_with(idn, now)?;
             self.db.with(|c| {
-                c.execute(
-                    "UPDATE identities SET email = ?1, login = ?2 WHERE provider = ?3 AND subject = ?4",
-                    params![opt(&idn.email), opt(&idn.login), idn.provider, idn.subject],
-                )?;
                 if u.avatar.as_deref().unwrap_or_default().is_empty() && !idn.avatar.is_empty() {
                     c.execute("UPDATE users SET avatar = ?1 WHERE id = ?2", params![idn.avatar, u.id])?;
                 }
@@ -225,12 +229,29 @@ impl Accounts {
         self.sign_up(idn, now)
     }
 
+    /// What this identity said as it signed in now: its address (and whether verified), login and GitHub orgs, kept for
+    /// the offboarding sweep (`offboard.rs`), and when, for a team's required sign-in (`teams.rs` `role`).
+    fn signed_with(&self, idn: &crate::auth::Identity, now: i64) -> Result<()> {
+        let opt = |s: &str| (!s.is_empty()).then(|| s.to_owned());
+        let orgs = idn.orgs.as_ref().map(|o| serde_json::to_string(o).unwrap_or_default());
+        self.db.with(|c| {
+            c.execute(
+                "UPDATE identities SET email = ?1, login = ?2, email_verified = ?3, last_auth_at = ?4, orgs = coalesce(?5, orgs)
+                 WHERE provider = ?6 AND subject = ?7",
+                params![opt(&idn.email), opt(&idn.login), i64::from(idn.email_verified), now, orgs, idn.provider, idn.subject],
+            )
+        })?;
+        Ok(())
+    }
+
     /// A new user for this identity (the checks above passed), with its instance row, and the seat waitlist told when
     /// its verified address was on it.
     fn sign_up(&self, idn: &crate::auth::Identity, now: i64) -> Result<UserRow> {
         let opt = |s: &str| (!s.is_empty()).then(|| s.to_owned());
         let id = hex_id(16);
-        let base = if idn.login.is_empty() { idn.email.split('@').next().unwrap_or("user").to_owned() } else { idn.login.clone() };
+        // an identity provider's login is often an address (Okta, Entra): its name part, as an address's
+        let base = if idn.login.is_empty() { &idn.email } else { &idn.login };
+        let base = base.split('@').next().filter(|b| !b.is_empty()).unwrap_or("user").to_owned();
         self.db.tx(|c| {
             let handle = unique_handle(c, &base)?;
             c.execute(
@@ -242,6 +263,10 @@ impl Accounts {
                 params![idn.provider, idn.subject, id, opt(&idn.email), opt(&idn.login), now],
             )?;
             c.execute("INSERT INTO instances (user_id, state, created_at) VALUES (?1, 'stopped', ?2)", params![id, now])?;
+            // made by a team's own sign-in: the team's to turn off (SCIM, ADR-0150)
+            if let Some(team) = idn.provider.strip_prefix("sso:") {
+                c.execute("UPDATE users SET managed_by = (SELECT id FROM teams WHERE slug = ?1) WHERE id = ?2", params![team, id])?;
+            }
             // on the seat waitlist with this (verified) address: joined now (v1 accounts.js)
             if idn.email_verified && !idn.email.is_empty() {
                 c.execute(
@@ -251,6 +276,7 @@ impl Accounts {
             }
             Ok(())
         })?;
+        self.signed_with(idn, now)?;
         self.audit(Some(&id), "signup", &idn.provider)?;
         self.user_by_id(&id)?.ok_or_else(|| bad("The user wasn't made.", 500))
     }

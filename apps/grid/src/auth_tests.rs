@@ -42,13 +42,13 @@ pub(crate) fn rsa_key() -> rsa::RsaPrivateKey {
     rsa::RsaPrivateKey::from_components(big(N), big("10001"), big(D), vec![big(P), big(Q)]).unwrap()
 }
 
-fn rsa_jwks(kid: &str) -> Value {
+pub(crate) fn rsa_jwks(kid: &str) -> Value {
     use rsa::traits::PublicKeyParts as _;
     let k = rsa_key().to_public_key();
     json!({ "keys": [{ "kty": "RSA", "kid": kid, "alg": "RS256", "n": B64URL.encode(k.n().to_bytes_be()), "e": B64URL.encode(k.e().to_bytes_be()) }] })
 }
 
-fn rs256_token(kid: &str, claims: &Value) -> String {
+pub(crate) fn rs256_token(kid: &str, claims: &Value) -> String {
     use rsa::signature::{SignatureEncoding as _, Signer as _};
     let h = B64URL.encode(json!({ "alg": "RS256", "kid": kid, "typ": "JWT" }).to_string());
     let p = B64URL.encode(claims.to_string());

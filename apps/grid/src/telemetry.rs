@@ -313,7 +313,7 @@ mod team_tests {
     fn a_hubs_box_events_say_hub() {
         let db = Arc::new(Db::memory().unwrap());
         let clock = ManualClock::new(1_000);
-        let teams = crate::teams::Teams { db: db.clone(), clock: clock.clone() };
+        let teams = crate::teams::Teams::new(db.clone(), clock.clone());
         let accounts = crate::accounts::Accounts { db, clock, telemetry: None };
         let ada = accounts.dev_user("ada").unwrap();
         teams.create(&ada, "acme", "").unwrap();

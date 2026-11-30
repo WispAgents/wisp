@@ -16,7 +16,7 @@ struct World {
 fn world() -> World {
     let db = Arc::new(Db::memory().unwrap());
     let clock = ManualClock::new(1_000);
-    World { a: Accounts { db: db.clone(), clock: clock.clone(), telemetry: None }, t: Teams { db, clock: clock.clone() }, clock }
+    World { a: Accounts { db: db.clone(), clock: clock.clone(), telemetry: None }, t: Teams::new(db, clock.clone()), clock }
 }
 
 const WEEK: Ask = Ask { role: Role::Member, ttl_ms: TTL_MS, uses: 2 };

@@ -122,8 +122,8 @@ fn defaults() -> Value {
         "name": "wisp Grid",
         "auth": {
             "dev": false, "providers": {}, "signup": "open",
-            "allow": { "emails": [], "domains": [], "githubOrgs": [], "accounts": [] },
-            "admins": []
+            "allow": { "emails": [], "domains": [], "githubOrgs": [], "accounts": [], "teams": [] },
+            "admins": [], "teamSso": false
         },
         "hostd": { "driver": "process", "idleMs": 120_000, "checkMs": 5_000, "startMs": 45_000, "maxRunning": 50, "env": {}, "path": "" },
         "sessionDays": 30

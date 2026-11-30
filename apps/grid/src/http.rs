@@ -120,6 +120,11 @@ fn percent_decode(s: &str) -> std::result::Result<String, ()> {
     String::from_utf8(out).map_err(|_| ())
 }
 
+/// decodeURIComponent, or `s` as it came when it isn't valid.
+pub fn decode_component(s: &str) -> String {
+    percent_decode(s).unwrap_or_else(|()| s.to_owned())
+}
+
 /// encodeURIComponent.
 pub fn encode_component(s: &str) -> String {
     use std::fmt::Write;

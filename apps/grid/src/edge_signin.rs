@@ -1,6 +1,10 @@
 //! Sign-in with a provider on `<domain>` (v1 grid/server.js `/signin`, `/auth/:id/start`, `/auth/:id/callback`):
 //! out to the provider with state + PKCE (+ nonce), back with a code, in as a user ([`Accounts::sign_in`]).
 //! `?link=1` on start, signed in, adds a second way in to that account instead.
+//!
+//! The providers and `auth` settings in force are [`AuthLive`], swapped whole by a reload (`wisp-grid auth apply`,
+//! SIGHUP; ADR-0150) while sign-ins on their way finish. A team's own sign-in (`sso:<team>`, `edge_team_sso.rs`) is
+//! made from its row per sign-in and reached through [`crate::public_http::PublicHttp`].
 
 use std::sync::Arc;
 
@@ -12,16 +16,27 @@ use crate::error::{Result, bad};
 use crate::http::{CookieOptions, Resp, add_cookie, cookie, cookies, html, redirect, safe_path};
 use crate::pages::{self, MessagePage, SignInPage, Tone};
 
+/// The sign-in settings in force: grid.json's `auth`, and its providers with their secrets.
+#[derive(Debug)]
+pub struct AuthLive {
+    pub cfg: crate::config::AuthConfig,
+    pub providers: Vec<Provider>,
+}
+
 /// The providers this grid signs in with, the flows on their way, and how they're reached.
 pub struct SignIn {
-    pub providers: Vec<Provider>,
+    live: std::sync::RwLock<Arc<AuthLive>>,
     pub flows: Flows,
     pub http: Arc<dyn AuthHttp>,
+    /// teams' own issuers: public https only (`public_http.rs`); a test puts a fake here
+    team_http: std::sync::RwLock<Arc<dyn AuthHttp>>,
 }
 
 impl std::fmt::Debug for SignIn {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("SignIn").field("providers", &self.providers.iter().map(|p| &p.id).collect::<Vec<_>>()).finish_non_exhaustive()
+        f.debug_struct("SignIn")
+            .field("providers", &self.live().providers.iter().map(|p| &p.id).collect::<Vec<_>>())
+            .finish_non_exhaustive()
     }
 }
 
@@ -60,7 +75,33 @@ impl SignIn {
             tracing::warn!("grid: sign-in providers: {e}");
             Vec::new()
         });
-        Self { providers, flows: Flows::default(), http: Arc::new(Reqwest(reqwest::Client::new())) }
+        let live = AuthLive { cfg: cfg.auth.clone(), providers };
+        let team: Arc<dyn AuthHttp> = Arc::new(crate::public_http::PublicHttp::new(cfg.auth.dev));
+        Self {
+            live: std::sync::RwLock::new(Arc::new(live)),
+            flows: Flows::default(),
+            http: Arc::new(Reqwest(reqwest::Client::new())),
+            team_http: std::sync::RwLock::new(team),
+        }
+    }
+
+    /// The settings in force now (a reload swaps them; a sign-in holds the ones it started with).
+    pub fn live(&self) -> Arc<AuthLive> {
+        self.live.read().unwrap_or_else(std::sync::PoisonError::into_inner).clone()
+    }
+
+    /// New settings in force from now on.
+    pub fn swap(&self, next: AuthLive) {
+        *self.live.write().unwrap_or_else(std::sync::PoisonError::into_inner) = Arc::new(next);
+    }
+
+    pub fn team_http(&self) -> Arc<dyn AuthHttp> {
+        self.team_http.read().unwrap_or_else(std::sync::PoisonError::into_inner).clone()
+    }
+
+    /// For tests: teams' issuers reached through `http`.
+    pub fn set_team_http(&self, http: Arc<dyn AuthHttp>) {
+        *self.team_http.write().unwrap_or_else(std::sync::PoisonError::into_inner) = http;
     }
 }
 
@@ -74,7 +115,7 @@ impl Grid {
 
     pub(super) fn page_providers(&self) -> Vec<pages::Provider> {
         let mut out: Vec<pages::Provider> =
-            self.signin.providers.iter().map(|p| pages::Provider { id: p.id.clone(), label: p.label.clone() }).collect();
+            self.signin.live().providers.iter().map(|p| pages::Provider { id: p.id.clone(), label: p.label.clone() }).collect();
         if self.cfg.auth.dev {
             out.push(pages::Provider { id: "dev".into(), label: "Dev sign-in (by handle)".into() });
         }
@@ -87,13 +128,15 @@ impl Grid {
 
     /// The sign-in page; `focus`: opened as `/signin`, so it lands on the way in.
     pub(super) fn sign_in_page_at(&self, h: &HeaderMap, ret: &str, error: &str, linking: bool, status: u16, focus: bool) -> Resp {
-        let a = &self.cfg.auth;
+        let live = self.signin.live();
+        let a = &live.cfg;
         let seats = pages::Seats {
             left: None,
             invite: !(a.allow.emails.is_empty()
                 && a.allow.domains.is_empty()
                 && a.allow.github_orgs.is_empty()
-                && a.allow.accounts.is_empty()),
+                && a.allow.accounts.is_empty()
+                && a.allow.teams.is_empty()),
             closed: a.signup == "closed",
         };
         let ua = crate::http::header_str(h, "user-agent").to_owned();
@@ -109,6 +152,7 @@ impl Grid {
             ua,
             last: cookies(h).get(LAST_WAY).filter(|v| self.page_providers().iter().any(|p| &p.id == *v)).cloned().unwrap_or_default(),
             focus,
+            team_sso: self.teams.sso(),
         };
         html(status, pages::sign_in_page(&self.page, &p), &[])
     }
@@ -135,7 +179,7 @@ impl Grid {
                 id,
             ));
         }
-        let Some(p) = self.signin.providers.iter().find(|p| p.id == id) else {
+        let Some((p, team)) = self.find_provider(id)? else {
             return Ok(html(
                 404,
                 pages::message_page(
@@ -158,7 +202,7 @@ impl Grid {
         }
         let ret = query(q, "return").unwrap_or_default();
         let f = self.signin.flows.begin(&p.id, safe_path(&ret, "/"), if link { me.map(|u| u.id) } else { None }, self.clock.now_ms());
-        let to = p.start(self.signin.http.as_ref(), &self.redirect_uri(&p.id), &f).await?;
+        let to = p.start(self.http_for(team.is_some()).as_ref(), &self.redirect_uri(&p.id), &f).await?;
         if !link {
             self.telemetry.funnel("grid_auth_started", self.telemetry.visitor(&cookies(h)), serde_json::json!({ "provider": p.id }));
         }
@@ -173,6 +217,18 @@ impl Grid {
         );
         // linking a second way isn't how this browser signs in: only a sign-in is remembered
         Ok(if link { r } else { self.remember_way(r, &p.id) })
+    }
+
+    /// The provider `id` names: one of grid.json's, or a team's own (`sso:<team>`, with its row).
+    pub(super) fn find_provider(&self, id: &str) -> Result<Option<(Provider, Option<crate::team_sso::TeamSso>)>> {
+        if let Some(slug) = id.strip_prefix("sso:") {
+            return Ok(self.sso.provider(slug)?.map(|(p, t)| (p, Some(t))));
+        }
+        Ok(self.signin.live().providers.iter().find(|p| p.id == id).cloned().map(|p| (p, None)))
+    }
+
+    fn http_for(&self, team: bool) -> Arc<dyn AuthHttp> {
+        if team { self.signin.team_http() } else { self.signin.http.clone() }
     }
 
     /// The way in this browser took, for the sign-in page to put first next time (#10): the provider's id only, a
@@ -196,28 +252,28 @@ impl Grid {
         // the provider sent the person back with an error (they said no, or it refused them)
         let declined = std::sync::atomic::AtomicBool::new(false);
         let out: Result<Resp> = async {
-            let p = self
-                .signin
-                .providers
-                .iter()
-                .find(|p| p.id == id)
-                .ok_or_else(|| bad("That way of signing in isn't set up on this grid.", 404))?;
+            let (p, team) = self.find_provider(id)?.ok_or_else(|| bad("That way of signing in isn't set up on this grid.", 404))?;
             let f = self.signin.flows.finish(id, &state, &held, self.clock.now_ms())?;
             linking.store(f.link_to.is_some(), std::sync::atomic::Ordering::Relaxed);
             if let Some(e) = query(q, "error") {
                 declined.store(true, std::sync::atomic::Ordering::Relaxed);
                 return Err(bad(query(q, "error_description").unwrap_or_else(|| format!("{} said: {e}", p.label)), 400));
             }
-            let idn = p
-                .finish(self.signin.http.as_ref(), &query(q, "code").unwrap_or_default(), &self.redirect_uri(id), &f, self.clock.now_ms())
-                .await?;
+            let http = self.http_for(team.is_some());
+            let idn =
+                p.finish(http.as_ref(), &query(q, "code").unwrap_or_default(), &self.redirect_uri(id), &f, self.clock.now_ms()).await?;
+            // a team's sign-in: who it lets in and as what, before any account is made (edge_team_sso.rs)
+            let admit = team.as_ref().map(|t| self.sso_admit(t, &idn)).transpose()?;
             let me = cookies(h).get(COOKIE).and_then(|c| self.accounts.session(c).ok().flatten());
             if f.link_to.is_some() && me.as_ref().map(|u| &u.id) != f.link_to.as_ref() {
                 return Err(bad("You were signed out while connecting it. Sign in and try again.", 401));
             }
             let before = self.clock.now_ms();
-            let user = self.accounts.sign_in(&self.cfg.auth, &idn, f.link_to.as_deref())?;
+            let user = self.accounts.sign_in(&self.signin.live().cfg, &idn, f.link_to.as_deref())?;
             signup.store(user.created_at >= before, std::sync::atomic::Ordering::Relaxed);
+            if let (Some(t), Some(a)) = (&team, &admit) {
+                self.sso_joined(t, &user, a)?;
+            }
             if f.link_to.is_some() {
                 return Ok(redirect(&format!("/?m={}", crate::http::encode_component(&format!("{} connected.", p.label))), &[]));
             }
