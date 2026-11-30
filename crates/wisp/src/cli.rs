@@ -145,7 +145,7 @@ pub async fn generated(c: &Client, cat: &Catalogue, words: &[String], argv: &[St
     } else {
         (v, taken)
     };
-    let (own, rest) = verbs::own(&rest_after(argv, &words[0], taken));
+    let (own, rest) = verbs::own(&rest_after(argv, &words[0], taken), &v.spec);
     if own.help {
         say(&verbs::help_verb(v));
         return Ok(Some(0));

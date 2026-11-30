@@ -1056,6 +1056,13 @@ pub async fn open_task(c: &Client, argv: &[String], o: &Opts, cwd: &Path) -> Res
     let flag = |k: &str| argv.iter().position(|a| a == k).and_then(|i| argv.get(i + 1)).map(String::as_str);
     let has = |k: &str| argv.iter().any(|a| a == k);
     let id = o.words.first().ok_or_else(|| CliError::said("wisp open <task id> [--in claude|codex|…]"))?;
+    // the harness runs here, in this computer's folders: with `--on` it started in the peer's path on this computer
+    // (editing a same-named checkout here) and adopted a session the peer never had (QA 2026-11-30)
+    if let Some(on) = c.on() {
+        return Err(CliError::said(format!(
+            "wisp open runs the agent on this computer, and {id} is on {on}: follow it with wisp attach {id} --on {on}, or run wisp open {id} on {on}"
+        )));
+    }
     let asked = flag("--in");
     let plan = if let Ok(task) = c.cmd("runtime.get", json!({ "id": id })).await {
         let spec = c.cmd("runtime.spec", json!({ "id": id })).await.unwrap_or_default();

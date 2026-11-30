@@ -322,12 +322,14 @@ fn compare_list(v: &str) -> Vec<CompareRun> {
         .collect()
 }
 
-/// Generated verbs with an `on` field of their own (crew members' wakes: v1's trigger kinds `done`, `ci`…): after
-/// their words, `--on` is theirs, not the machine to run on.
-const VERBS_WITH_ON: [[&str; 2]; 2] = [["crew", "create"], ["crew", "update"]];
+/// Generated verbs with a field named like an option every command takes: after their words, it is theirs. `crew
+/// create|update --on done` (a member's wakes, v1's trigger kinds), not the machine to run on (audit B #9); `machines
+/// add|update --port 22`, the machine's port, not this CLI's server (QA 2026-11-30: it was dropped, saved as 4477).
+const VERBS_OWN: [([&str; 2], &str); 4] =
+    [(["crew", "create"], "--on"), (["crew", "update"], "--on"), (["machines", "add"], "--port"), (["machines", "update"], "--port")];
 
-fn verb_owns_on(words: &[String]) -> bool {
-    VERBS_WITH_ON.iter().any(|v| words.len() >= 2 && words[0] == v[0] && words[1] == v[1])
+fn verb_owns(words: &[String], flag: &str) -> bool {
+    VERBS_OWN.iter().any(|(v, f)| *f == flag && words.len() >= 2 && words[0] == v[0] && words[1] == v[1])
 }
 
 /// The runs a `--compare` launch makes: `--agent` (with `--model`) first, then each `--compare` run (v1 launch.js
@@ -586,9 +588,9 @@ pub fn parse(input: &[String], env_port: Option<&str>, home: &Path, cwd: &Path) 
                     i += 1;
                 }
                 flags.factory = Some(name.unwrap_or_default());
-            } else if a == "--on" && verb_owns_on(&words) {
-                // `wisp crew create --on done`: the verb's own `--on` (its wakes), read from argv by the verb; the
-                // machine to run on goes first (`wisp --on laptop crew create …`) (audit B #9)
+            } else if verb_owns(&words, &a) {
+                // `wisp crew create --on done`, `wisp machines add --port 22`: the verb's own, read from argv by the
+                // verb; the machine to run on or the server's port go first (`wisp --on laptop crew create …`)
                 next()?;
             } else if !set(&mut flags, &a, &mut next, home, cwd)? {
                 // a short flag no launch takes (`wisp "fix it" -x`) is refused like a long one (audit H)

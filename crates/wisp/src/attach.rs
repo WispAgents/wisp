@@ -271,18 +271,26 @@ fn shell_id() -> u32 {
     }
 }
 
-/// Remembers a task this terminal launched or detached from.
-pub fn remember(home: &Path, id: &str, title: &str) {
+/// Remembers a task this terminal launched or detached from, and the machine it runs on (`--on`), so its notice looks
+/// for it there.
+pub fn remember(home: &Path, id: &str, title: &str, on: Option<&str>) {
     let f = detached_file(home);
     let mut list: Vec<Value> = std::fs::read(&f).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
     list.retain(|x| x["id"] != id);
-    list.push(json!({ "id": id, "title": title, "shell": shell_id() }));
+    let mut x = json!({ "id": id, "title": title, "shell": shell_id() });
+    if let Some(on) = on {
+        x["on"] = json!(on);
+    }
+    list.push(x);
     if let Ok(b) = serde_json::to_vec(&list) {
         let _ = std::fs::write(f, b);
     }
 }
 
-/// One line per task this terminal left running that finished, asks or failed since; each said once.
+/// One line per task this terminal left running that finished, asks or failed since; each said once. Each is looked
+/// up where it runs, whatever this run's `--on`: with `--on`, a task here was asked of the peer, not found, and its
+/// notice dropped for good (and a task launched `--on` by the next plain command) (QA 2026-11-30). A task that can't be
+/// read now (its machine offline) is kept for later; only one that is gone is dropped.
 pub async fn notices(c: &Client, home: &Path) {
     let f = detached_file(home);
     let Some(list) = std::fs::read(&f).ok().and_then(|b| serde_json::from_slice::<Vec<Value>>(&b).ok()) else { return };
@@ -295,14 +303,24 @@ pub async fn notices(c: &Client, home: &Path) {
             keep.push(x);
             continue;
         }
-        let state = c.cmd("runtime.get", json!({ "id": id })).await.ok().and_then(|s| s["state"].as_str().map(str::to_owned));
+        let on = x["on"].as_str();
+        let at = c.with_on(on);
+        let state = match at.cmd("runtime.get", json!({ "id": id })).await {
+            Ok(s) => s["state"].as_str().map(str::to_owned),
+            Err(CliError::Http { status: 404, .. }) => None,
+            Err(_) => {
+                keep.push(x);
+                continue;
+            }
+        };
         match state.as_deref() {
             Some("running") => keep.push(x),
             Some(s) => {
-                let last = c.cmd("runtime.turns", json!({ "id": id, "limit": 1 })).await.ok();
+                let last = at.cmd("runtime.turns", json!({ "id": id, "limit": 1 })).await.ok();
                 let (mark, what) = notice_words(s, last.as_ref().and_then(Value::as_array).and_then(|t| t.last()));
+                let flag = on.map(|m| format!(" --on {m}")).unwrap_or_default();
                 eprintln!(
-                    "  {} \"{}\" {what} · wisp attach {id}",
+                    "  {} \"{}\" {what} · wisp attach {id}{flag}",
                     state_line(&st, mark).split(' ').next().unwrap_or("◌"),
                     x["title"].as_str().unwrap_or("")
                 );
@@ -465,7 +483,7 @@ pub async fn attach(c: &Client, home: &Path, id: &str, mode: Mode) -> Result<i32
                         130
                     }
                     () = tokio::time::sleep(SECOND_CTRL_C) => {
-                        remember(home, id, view.title());
+                        remember(home, id, view.title(), c.on());
                         0
                     }
                 });
