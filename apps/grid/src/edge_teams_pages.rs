@@ -12,9 +12,21 @@ use crate::error::{Result, bad};
 use crate::http::{CookieOptions, Resp, add_cookie, cookie, cookies, encode_component, html, parse_body, redirect};
 use crate::hub_invites::Ask;
 use crate::hub_keys::Rights;
-use crate::pages::{self, DeployRow, GithubRow, HookRow, HubKeyRow, InviteRow, MemberRow, TeamPage, TeamRow, TeamsPage};
+use crate::pages::{self, DeployRow, GithubRow, HookRow, HubKeyRow, HubSection, InviteRow, MemberRow, TeamPage, TeamRow, TeamsPage};
 use crate::rows::UserRow;
 use crate::teams::Role;
+
+/// The page a team's form goes back to when it's refused: the one it was on (`/people` for a member's or an invite's).
+fn form_page(rest: &[&str]) -> &'static str {
+    match rest.get(1).copied() {
+        Some("members" | "invites") => "/people",
+        Some("keys" | "hooks") => "/access",
+        Some("secrets") => "/secrets",
+        Some("github") => "/github",
+        Some("delete") => "/settings",
+        _ => "",
+    }
+}
 
 fn s(v: &Value, k: &str) -> String {
     v.get(k).and_then(Value::as_str).unwrap_or_default().to_owned()
@@ -41,7 +53,11 @@ impl Grid {
         };
         Some(match (method, parts) {
             ("GET", ["teams"]) => self.teams_list(u, h, q),
-            ("GET", ["teams", slug]) => self.team_view(u, slug, h, q),
+            ("GET", ["teams", slug]) => self.team_view(u, slug, HubSection::Overview, h, q),
+            ("GET", ["teams", slug, sec]) => match HubSection::parse(sec) {
+                Some(sec) => self.team_view(u, slug, sec, h, q),
+                None => return None,
+            },
             ("GET", ["join", code]) => Ok(match self.teams.join(u, code) {
                 Ok(v) => {
                     self.back(&format!("/teams/{}", s(&v, "slug")), &format!("You’re in {} as {}.", s(&v, "slug"), s(&v, "role")), false)
@@ -73,7 +89,7 @@ impl Grid {
         Ok(self.shown(h, html(200, pages::teams_page(&self.page, &p), &[])))
     }
 
-    fn team_view(&self, u: &UserRow, slug: &str, h: &HeaderMap, q: &str) -> Result<Resp> {
+    fn team_view(&self, u: &UserRow, slug: &str, section: HubSection, h: &HeaderMap, q: &str) -> Result<Resp> {
         let Some(role) = self.teams.role(&u.id, slug)? else {
             return Ok(self.back("/teams", &format!("You aren’t in {slug}."), true));
         };
@@ -81,10 +97,17 @@ impl Grid {
             // a team from before hubs: its owner or admin turns it on here
             if role.manages() {
                 self.teams.ensure_hub(u, slug)?;
-                return self.team_view(u, slug, h, q);
+                return self.team_view(u, slug, section, h, q);
             }
             return Ok(self.back("/teams", &format!("{slug} has no hub yet: ask one of its owners."), true));
         };
+        if !section.open_to(role.as_str()) {
+            return Ok(self.back(
+                &format!("/teams/{slug}"),
+                &format!("Only an owner or admin of {slug} opens its {}.", section.title()),
+                true,
+            ));
+        }
         let manage = role.manages();
         let (flash, tone) = Self::flash_of(h, q);
         let fresh = cookies(h).get(NEW_KEY).and_then(|t| self.fresh_keys.take(t, &u.id, self.clock.now_ms()));
@@ -118,23 +141,7 @@ impl Grid {
             env: if manage { sb.env_keys(&hub.user_id) } else { Vec::new() },
             logins: if manage { logins } else { Vec::new() },
             sealed: sb.secrets.is_some(),
-            deploys: self
-                .teams
-                .deploys(&hub.team_id, 20)?
-                .into_iter()
-                .map(|d| {
-                    let n = |k: &str| d.summary[k].as_i64().unwrap_or_default();
-                    DeployRow {
-                        n: d.n,
-                        by: d.by_name,
-                        source: d.source,
-                        state: d.state,
-                        counts: (n("created"), n("updated"), n("deleted")),
-                        error: d.error,
-                        started_at: d.started_at,
-                    }
-                })
-                .collect(),
+            deploys: self.deploy_rows(&hub.team_id)?,
             hooks: if manage {
                 self.teams
                     .hooks_of(&hub)?
@@ -161,6 +168,7 @@ impl Grid {
             flash,
             tone,
             now_ms: self.clock.now_ms(),
+            section,
         };
         let mut r = self.shown(h, html(200, pages::team_page(&self.page, &page), &[]));
         if cookies(h).contains_key(NEW_KEY) {
@@ -170,6 +178,27 @@ impl Grid {
             );
         }
         Ok(r)
+    }
+
+    /// A hub's last 20 deploys, newest first, as its pages show them.
+    fn deploy_rows(&self, team_id: &str) -> Result<Vec<DeployRow>> {
+        Ok(self
+            .teams
+            .deploys(team_id, 20)?
+            .into_iter()
+            .map(|d| {
+                let n = |k: &str| d.summary[k].as_i64().unwrap_or_default();
+                DeployRow {
+                    n: d.n,
+                    by: d.by_name,
+                    source: d.source,
+                    state: d.state,
+                    counts: (n("created"), n("updated"), n("deleted")),
+                    error: d.error,
+                    started_at: d.started_at,
+                }
+            })
+            .collect())
     }
 
     /// A key or an invite link just made: back to the team's page, which says it once.
@@ -188,7 +217,7 @@ impl Grid {
         if field("csrf") != Self::csrf(&cookies(headers).get(COOKIE).cloned().unwrap_or_default()) {
             return Err(bad("That form is stale. Go back and try again.", 403));
         }
-        let to = |slug: &str, at: &str| format!("/teams/{slug}#{at}");
+        let to = |slug: &str, at: &str| format!("/teams/{slug}/{at}");
         let out: Result<Resp> = match rest {
             [] => self
                 .teams
@@ -206,15 +235,14 @@ impl Grid {
                 }
             }),
             [slug, "invites"] => self.form_invite(u, slug, &body),
-            [slug, "invites", id, "revoke"] => self
-                .teams
-                .revoke_invite(u, slug, id)
-                .map(|()| self.back(&to(slug, "invites"), "Revoked: that link adds nobody now.", false)),
+            [slug, "invites", id, "revoke"] => {
+                self.teams.revoke_invite(u, slug, id).map(|()| self.back(&to(slug, "people"), "Revoked: that link adds nobody now.", false))
+            }
             [slug, "keys"] => self.form_key(u, slug, &body),
             [slug, "keys", id, "revoke"] => self
                 .teams
                 .key_revoke(u, slug, id)
-                .map(|()| self.back(&to(slug, "keys"), "Revoked: CI using it is refused from now on.", false)),
+                .map(|()| self.back(&to(slug, "access"), "Revoked: CI using it is refused from now on.", false)),
             [slug, "hooks"] => self.form_hook(u, slug, &body),
             [slug, "hooks", id, "revoke"] => self.form_hook_revoke(u, slug, id),
             [slug, "secrets", ..] => self.form_secret(u, slug, &rest[2..], &body),
@@ -245,7 +273,7 @@ impl Grid {
         match out {
             Ok(r) => Ok(r),
             Err(e) if e.status() < 500 => {
-                let back = rest.first().map_or_else(|| "/teams".to_owned(), |s| format!("/teams/{s}"));
+                let back = rest.first().map_or_else(|| "/teams".to_owned(), |s| format!("/teams/{s}{}", form_page(rest)));
                 Ok(self.back(if rest.is_empty() { "/teams#new" } else { &back }, &e.to_string(), true))
             }
             Err(e) => Err(e),
@@ -261,7 +289,7 @@ impl Grid {
         let trigger = crate::hooks::trigger_name(b.get("trigger"))?;
         let (_, token) = self.teams.hook_create(&hub, &u.handle, &trigger)?;
         let url = format!("{}/_hook/{token}", self.cfg.instance_url(&hub.slug));
-        Ok(self.said_once(u, &format!("/teams/{slug}#hooks"), "url", &url))
+        Ok(self.said_once(u, &format!("/teams/{slug}/access"), "url", &url))
     }
 
     fn form_hook_revoke(&self, u: &UserRow, slug: &str, id: &str) -> Result<Resp> {
@@ -271,7 +299,7 @@ impl Grid {
         let hub = self.teams.hub(slug)?.ok_or_else(|| bad("No such hub.", 404))?;
         let gone = self.teams.hook_revoke(&hub, id)?;
         Ok(self.back(
-            &format!("/teams/{slug}#hooks"),
+            &format!("/teams/{slug}/access"),
             if gone { "Revoked: that URL opens nothing now." } else { "That URL was already revoked." },
             !gone,
         ))
@@ -283,7 +311,7 @@ impl Grid {
         let ask = Ask { role, ttl_ms: num("days", 7).saturating_mul(86_400_000), uses: num("uses", 1) };
         let (_, code) = self.teams.invite(u, slug, ask)?;
         let url = format!("{}/join/{code}", self.cfg.public_url);
-        Ok(self.said_once(u, &format!("/teams/{slug}#invites"), "invite", &url))
+        Ok(self.said_once(u, &format!("/teams/{slug}/people"), "invite", &url))
     }
 
     fn form_key(&self, u: &UserRow, slug: &str, b: &Map<String, Value>) -> Result<Resp> {
@@ -291,7 +319,7 @@ impl Grid {
         let name = crate::keys::key_name(b.get("name"))?;
         let rights = Rights::parse(b.get("rights").and_then(Value::as_str).unwrap_or_default()).unwrap_or(Rights::Deploy);
         let (v, key) = self.teams.key_create(u, slug, &name, rights)?;
-        Ok(self.said_once(u, &format!("/teams/{slug}#keys"), &v.name, &key))
+        Ok(self.said_once(u, &format!("/teams/{slug}/access"), &v.name, &key))
     }
 
     fn form_secret(&self, u: &UserRow, slug: &str, rest: &[&str], b: &Map<String, Value>) -> Result<Resp> {
@@ -324,6 +352,29 @@ impl Grid {
         self.teams
             .db
             .with(|c| crate::rows::find::audit(c, Some(&u.id), "hubsecret.change", Some(&serde_json::json!({ "team": slug })), now))?;
-        Ok(self.back(&format!("/teams/{slug}#secrets"), &msg, false))
+        Ok(self.back(&format!("/teams/{slug}/secrets"), &msg, false))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::form_page;
+
+    /// A refused form goes back to the page it was on, not the overview.
+    #[test]
+    fn a_refused_form_goes_back_to_its_own_page() {
+        for (rest, page) in [
+            (&["acme", "members"][..], "/people"),
+            (&["acme", "members", "bo", "remove"][..], "/people"),
+            (&["acme", "invites"][..], "/people"),
+            (&["acme", "keys", "k1", "revoke"][..], "/access"),
+            (&["acme", "hooks"][..], "/access"),
+            (&["acme", "secrets", "logins", "claude"][..], "/secrets"),
+            (&["acme", "github", "connect"][..], "/github"),
+            (&["acme", "delete"][..], "/settings"),
+            (&["acme"][..], ""),
+        ] {
+            assert_eq!(form_page(rest), page, "{rest:?}");
+        }
     }
 }

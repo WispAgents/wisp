@@ -1,12 +1,81 @@
-//! Teams (`/teams`) and a team's hub (`/teams/<team>`), signed in (ADR-0148): the hubs you're in and a new team; then
-//! one hub: open it, its people, invite links, deploy keys, secrets, deploys, and deleting it. Account's rows and
-//! forms, one section each; what someone may change shows only to an owner or admin.
+//! Teams (`/teams`) and a team's hub (`/teams/<team>[/<section>]`), signed in (ADR-0148): the hubs you're in and a new
+//! team; then one hub, as an overview (its state, last deploy, people, sign-ins, GitHub, and what's left to set up) and
+//! a page for each concern (people, deploys, access, secrets, GitHub, sign-in, settings). Members see the overview,
+//! people and deploys; the rest is an owner's or admin's. The sections' rows are in `teams_hub` and `teams_admin`.
 use super::home::{flash, hidden};
-use super::icons::{ARROW, BOLT, CLOUD, CODE, GITHUB, KEY, PLUS, SHARE, SHIELD, STACK, TRASH};
+use super::icons::{ARROW, PLUS, STACK};
 use super::layout::{AppPage, Tab, app_page, state_label};
 use super::scripts::{COPY_JS, LIVE};
-use super::time::{ago, until};
 use super::{PageCfg, PageUser, Tone, esc};
+use super::{teams_admin, teams_hub};
+
+/// One of a hub's pages: `/teams/<team>` is the overview, the rest are `/teams/<team>/<path>`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Section {
+    #[default]
+    Overview,
+    People,
+    Deploys,
+    Access,
+    Secrets,
+    Github,
+    Sso,
+    Settings,
+}
+
+impl Section {
+    pub const ALL: [Section; 8] =
+        [Self::Overview, Self::People, Self::Deploys, Self::Access, Self::Secrets, Self::Github, Self::Sso, Self::Settings];
+
+    /// The section a path names (`people`, `deploys`…); None for any other.
+    pub fn parse(path: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|s| s.path() == path && *s != Self::Overview)
+    }
+
+    pub fn path(self) -> &'static str {
+        match self {
+            Self::Overview => "",
+            Self::People => "people",
+            Self::Deploys => "deploys",
+            Self::Access => "access",
+            Self::Secrets => "secrets",
+            Self::Github => "github",
+            Self::Sso => "sso",
+            Self::Settings => "settings",
+        }
+    }
+
+    pub fn title(self) -> &'static str {
+        match self {
+            Self::Overview => "Overview",
+            Self::People => "People",
+            Self::Deploys => "Deploys",
+            Self::Access => "Access keys",
+            Self::Secrets => "Secrets",
+            Self::Github => "GitHub",
+            Self::Sso => "Sign-in (SSO)",
+            Self::Settings => "Settings",
+        }
+    }
+
+    /// Whether someone with `role` sees it: everyone the overview, people and deploys; an owner or admin the rest,
+    /// but settings (deleting the team) only an owner.
+    pub fn open_to(self, role: &str) -> bool {
+        match self {
+            Self::Overview | Self::People | Self::Deploys => true,
+            Self::Settings => role == "owner",
+            _ => matches!(role, "owner" | "admin"),
+        }
+    }
+
+    /// Its address under the team's.
+    pub fn href(self, slug: &str) -> String {
+        match self {
+            Self::Overview => format!("/teams/{}", esc(slug)),
+            s => format!("/teams/{}/{}", esc(slug), s.path()),
+        }
+    }
+}
 
 /// A team as `/teams` lists it.
 #[derive(Debug, Clone, Default)]
@@ -113,25 +182,36 @@ pub struct TeamPage {
     pub flash: String,
     pub tone: Tone,
     pub now_ms: i64,
+    /// which of the hub's pages this is
+    pub section: Section,
 }
 
 impl TeamPage {
-    fn manages(&self) -> bool {
+    pub(super) fn manages(&self) -> bool {
         matches!(self.role.as_str(), "owner" | "admin")
+    }
+
+    pub(super) fn base(&self) -> String {
+        format!("/teams/{}", esc(&self.slug))
     }
 }
 
-fn state_pill(state: &str) -> String {
+pub(super) fn state_pill(state: &str) -> String {
     state_label(state).map_or_else(String::new, |l| {
         let on = if state == "running" { " on" } else { "" };
         format!(r#"<span class="pill{on}"><span class="dot"></span>{l}</span>"#)
     })
 }
 
-fn role_select(name: &str, roles: &[&str], pick: &str) -> String {
+pub(super) fn role_select(name: &str, roles: &[&str], pick: &str) -> String {
     let opts: String =
         roles.iter().map(|r| format!(r#"<option value="{r}"{}>{r}</option>"#, if *r == pick { " selected" } else { "" })).collect();
     format!(r#"<select class="input sel" name="{name}" aria-label="Role">{opts}</select>"#)
+}
+
+/// A section's heading row: its title, and a link or button at its end.
+pub(super) fn sechead(id: &str, title: &str, end: &str) -> String {
+    format!(r#"<div class="sechead"><h2 class="sec" id="{id}">{title}</h2>{end}</div>"#)
 }
 
 pub fn teams_page(cfg: &PageCfg, p: &TeamsPage) -> String {
@@ -172,319 +252,69 @@ pub fn teams_page(cfg: &PageCfg, p: &TeamsPage) -> String {
     app_page(&AppPage { user: Some(&p.user), csrf: &p.csrf, tab: Tab::Teams, ..AppPage::new(cfg, "Teams", &body) })
 }
 
-fn members(p: &TeamPage, hidden: &str) -> String {
-    let base = format!("/teams/{}", esc(&p.slug));
-    let rows: String = p
-        .members
-        .iter()
-        .map(|m| {
-            let me = m.handle == p.user.handle;
-            let act = if p.manages() && !me {
-                format!(
-                    r#"<form class="inline" method="post" action="{base}/members/{h}/remove" data-confirm="Take {h} out of {slug}?">{hidden}<button class="ghost quiet">Remove</button></form>"#,
-                    h = esc(&m.handle),
-                    slug = esc(&p.slug)
-                )
-            } else if me && p.role != "owner" {
-                format!(
-                    r#"<form class="inline" method="post" action="{base}/members/{h}/remove" data-confirm="Leave {slug}?">{hidden}<button class="ghost quiet">Leave</button></form>"#,
-                    h = esc(&m.handle),
-                    slug = esc(&p.slug)
-                )
-            } else {
-                String::new()
-            };
-            format!(
-                r#"<div class="r"><span class="av sm">{i}</span><div class="tx"><b>{h}{you}</b><small>{role}</small></div>{act}</div>"#,
-                i = esc(&m.handle.chars().next().unwrap_or('?').to_uppercase().to_string()),
-                h = esc(&m.handle),
-                you = if me { " (you)" } else { "" },
-                role = esc(&m.role),
-            )
-        })
-        .collect();
-    let add = if p.manages() {
-        let roles: &[&str] = if p.role == "owner" { &["member", "viewer", "admin", "owner"] } else { &["member", "viewer"] };
-        format!(
-            r#"<form class="r key-f" method="post" action="{base}/members">{hidden}<input class="input" name="handle" placeholder="their handle on this grid" aria-label="Their handle" autocomplete="off" autocapitalize="none" spellcheck="false" required>{sel}<button class="ghost line">Add</button></form>"#,
-            sel = role_select("role", roles, "member")
-        )
-    } else {
-        String::new()
-    };
-    format!("{rows}{add}")
-}
+/// A role picked from a list sends its form at once (the PENDING script dims it while the page reloads); without
+/// script the form's own Save button sends it.
+const AUTO_SUBMIT: &str = r"<script>document.addEventListener('change',(e)=>{const s=e.target.closest('select[data-auto]');if(!s||!s.form)return;s.classList.add('wait');s.form.requestSubmit()})</script>";
 
-fn invites(p: &TeamPage, hidden: &str) -> String {
-    let base = format!("/teams/{}", esc(&p.slug));
-    let fresh = match &p.fresh {
-        Some((what, url)) if what == "invite" => format!(
-            r#"<div class="r new-key" role="status"><span class="ic">{SHARE}</span><div class="tx"><b>Send this link: it’s shown once.</b><code class="key">{u}</code></div><button class="primary" type="button" data-copy="{u}"><span>Copy</span></button></div>"#,
-            u = esc(url)
-        ),
-        _ => String::new(),
-    };
-    let rows: String = p
-        .invites
-        .iter()
-        .map(|i| {
-            format!(
-                r#"<div class="r"><span class="ic">{SHARE}</span><div class="tx"><b>As {role} · {n} left</b><small>by {by} · ends {exp}</small></div><form class="inline" method="post" action="{base}/invites/{id}/revoke" data-confirm="Revoke this invite?">{hidden}<button class="ghost line">Revoke</button></form></div>"#,
-                role = esc(&i.role),
-                n = i.uses_left,
-                by = esc(&i.created_by),
-                exp = until(i.expires_at, p.now_ms),
-                id = esc(&i.id),
-            )
-        })
-        .collect();
-    let roles: &[&str] = if p.role == "owner" { &["member", "viewer", "admin"] } else { &["member", "viewer"] };
-    format!(
-        r#"{fresh}{rows}<form class="r key-f" method="post" action="{base}/invites">{hidden}{sel}<input class="input num" name="uses" type="number" min="1" max="100" value="1" aria-label="How many people it adds"><select class="input sel" name="days" aria-label="How long it lasts"><option value="1">a day</option><option value="7" selected>a week</option><option value="30">30 days</option></select><button class="ghost line">Make a link</button></form>"#,
-        sel = role_select("role", roles, "member")
-    )
-}
-
-fn keys(p: &TeamPage, hidden: &str) -> String {
-    let base = format!("/teams/{}", esc(&p.slug));
-    let fresh = match &p.fresh {
-        Some((what, key)) if what != "invite" && what != "url" => format!(
-            r#"<div class="r new-key" role="status"><span class="ic">{KEY}</span><div class="tx"><b>{name} is made. Copy it now: it won’t be shown again.</b><code class="key">{k}</code><small>In GitHub: <code>gh secret set WISP_HUB_KEY</code>, then the workflow <code>wisp grid init</code> wrote deploys on every merge.</small></div><button class="primary" type="button" data-copy="{k}"><span>Copy</span></button></div>"#,
-            name = esc(what),
-            k = esc(key)
-        ),
-        _ => String::new(),
-    };
-    let rows: String = p
-        .keys
-        .iter()
-        .map(|k| {
-            format!(
-                r#"<div class="r"><span class="ic">{KEY}</span><div class="tx"><b>{name} <span class="pill">{rights}</span></b><small>…{hint} · by {by} · last used {used}</small></div><form class="inline" method="post" action="{base}/keys/{id}/revoke" data-confirm="Revoke it? CI using it stops deploying.">{hidden}<button class="ghost line">Revoke</button></form></div>"#,
-                name = esc(&k.name),
-                rights = esc(&k.rights),
-                hint = esc(&k.hint),
-                by = esc(&k.created_by),
-                used = ago(k.last_used_at, p.now_ms),
-                id = esc(&k.id),
-            )
-        })
-        .collect();
-    format!(
-        r#"{fresh}{rows}<form class="r key-f" method="post" action="{base}/keys">{hidden}<input class="input" name="name" placeholder="A name, like ci-main" aria-label="The new key’s name" maxlength="60" autocomplete="off" required><select class="input sel" name="rights" aria-label="What it may do"><option value="deploy">plan and deploy</option><option value="plan">plan only</option></select><button class="ghost line">Make a key</button></form>"#
-    )
-}
-
-fn secrets(p: &TeamPage, hidden: &str) -> String {
-    let base = format!("/teams/{}", esc(&p.slug));
-    if !p.sealed {
-        return format!(
-            r#"<div class="r"><span class="ic">{SHIELD}</span><div class="tx"><b>This grid keeps no secrets</b><small>It has no master key. Its admin sets one (GRID_MASTER_KEY, or secrets/master.json in its data folder).</small></div></div>"#
-        );
-    }
-    let logins: String = p
-        .logins
-        .iter()
-        .map(|(agent, set)| {
-            let (act, form) = if *set {
-                let out = format!(
-                    r#"<form class="inline" method="post" action="{base}/secrets/logins/{a}/remove" data-confirm="Sign the hub out of {a}?">{hidden}<button class="ghost line">Sign out</button></form>"#,
-                    a = esc(agent)
-                );
-                (out, String::new())
-            } else {
-                let form = format!(
-                    r#"<form class="r key-f" method="post" action="{base}/secrets/logins/{a}" autocomplete="off">{hidden}<input class="input" name="token" type="password" placeholder="its token, from claude setup-token" aria-label="Its token" autocomplete="off" required><button class="ghost line">Sign in</button></form>"#,
-                    a = esc(agent)
-                );
-                (String::new(), form)
-            };
-            format!(
-                r#"<div class="r wrap"><span class="ic">{BOLT}</span><div class="tx"><b>{name}</b><small>{state}</small></div>{act}</div>{form}"#,
-                name = if agent == "claude" { "Claude".to_owned() } else { esc(agent) },
-                state = if *set { "The hub and its sandboxes are signed in" } else { "Not signed in: its agents can’t run Claude yet" },
-            )
-        })
-        .collect();
-    let env: String = p
-        .env
-        .iter()
-        .map(|k| {
-            format!(
-                r#"<div class="r"><span class="ic">{CODE}</span><div class="tx"><b><code>{k}</code></b><small>set · its value is never shown</small></div><form class="inline" method="post" action="{base}/secrets/{k}/remove" data-confirm="Take {k} out?">{hidden}<button class="ghost line">Remove</button></form></div>"#,
-                k = esc(k)
-            )
-        })
-        .collect();
-    format!(
-        r#"{logins}{env}<form class="r key-f" method="post" action="{base}/secrets" autocomplete="off">{hidden}<input class="input" name="key" placeholder="NAME, like GH_TOKEN" aria-label="The variable's name" pattern="[A-Za-z_][A-Za-z0-9_]{{0,63}}" autocapitalize="characters" spellcheck="false" required><input class="input" name="value" type="password" placeholder="its value" aria-label="Its value" required><button class="ghost line">Set</button></form>"#
-    )
-}
-
-fn hooks(p: &TeamPage, hidden: &str) -> String {
-    let base = format!("/teams/{}", esc(&p.slug));
-    let fresh = match &p.fresh {
-        Some((what, url)) if what == "url" => format!(
-            r#"<div class="r new-key" role="status"><span class="ic">{BOLT}</span><div class="tx"><b>Copy it now: it won’t be shown again.</b><code class="key">{u}</code><small>In GitHub: the repo’s Settings → Webhooks → this URL, <code>application/json</code>, and the trigger’s secret. The hub wakes for each call.</small></div><button class="primary" type="button" data-copy="{u}"><span>Copy</span></button></div>"#,
-            u = esc(url)
-        ),
-        _ => String::new(),
-    };
-    let rows: String = p
-        .hooks
-        .iter()
-        .map(|h| {
-            format!(
-                r#"<div class="r"><span class="ic">{BOLT}</span><div class="tx"><b>{trigger}</b><small>…{hint} · last called {used}</small></div><form class="inline" method="post" action="{base}/hooks/{id}/revoke" data-confirm="Revoke it? Its sender's calls stop starting {trigger}.">{hidden}<button class="ghost line">Revoke</button></form></div>"#,
-                trigger = esc(&h.trigger),
-                hint = esc(&h.hint),
-                used = ago(h.last_used_at, p.now_ms),
-                id = esc(&h.id),
-            )
-        })
-        .collect();
-    format!(
-        r#"{fresh}{rows}<form class="r key-f" method="post" action="{base}/hooks">{hidden}<input class="input" name="trigger" placeholder="a webhook trigger's name, like deploy" aria-label="The trigger's name" maxlength="128" autocomplete="off" autocapitalize="none" spellcheck="false" required><button class="ghost line">Make a URL</button></form>"#
-    )
-}
-
-fn github(p: &TeamPage, hidden: &str) -> String {
-    let base = format!("/teams/{}", esc(&p.slug));
-    let g = &p.github;
-    if !g.app {
-        return format!(
-            r#"<div class="r"><span class="ic">{GITHUB}</span><div class="tx"><b>No GitHub App on this grid</b><small>Give the hub a <code>GH_TOKEN</code> secret above: its gh and git use that.</small></div></div>"#
-        );
-    }
-    match &g.connected {
-        Some((account, by, at)) => format!(
-            r#"<div class="r"><span class="ic">{GITHUB}</span><div class="tx"><b>Connected to {account}</b><small>by {by}, {when} · the hub's gh and git use the App's tokens for the repos you gave it; their pull requests and issues reach its triggers at once</small></div><form class="inline" method="post" action="{base}/github/disconnect" data-confirm="Disconnect GitHub? The hub's agents lose the App's access; a GH_TOKEN secret is used again.">{hidden}<button class="ghost line">Disconnect</button></form></div>"#,
-            account = esc(account),
-            by = esc(by),
-            when = ago(Some(*at), p.now_ms),
-        ),
-        None => format!(
-            r#"<form class="r" method="post" action="{base}/github/connect"><span class="ic">{GITHUB}</span><div class="tx"><b>Connect GitHub</b><small>Install the grid's GitHub App on your org and pick the repos: the hub gets a fresh token for them each hour, and their pull requests and issues reach its triggers at once.</small></div>{hidden}<button class="primary">Connect GitHub</button></form>"#
-        ),
-    }
-}
-
-fn deploys(p: &TeamPage) -> String {
-    if p.deploys.is_empty() {
-        return format!(
-            r#"<div class="r"><span class="ic">{CLOUD}</span><div class="tx"><b>Nothing deployed yet</b><small>In a folder: <code>wisp grid init {s}</code>, then <code>wisp grid deploy</code>. CI deploys with a key from above.</small></div></div>"#,
-            s = esc(&p.slug)
-        );
-    }
-    p.deploys
-        .iter()
-        .map(|d| {
-            let (c, u, x) = d.counts;
-            let bad = if d.state == "done" { "" } else { " bad" };
-            let err = d.error.as_deref().map_or_else(String::new, |e| format!(" · {}", esc(e)));
-            format!(
-                r#"<div class="r"><span class="ic">{CLOUD}</span><div class="tx"><b>#{n} <span class="pill{bad}">{state}</span> <span class="counts">+{c} ~{u} −{x}</span></b><small>{by} · {src} · {when}{err}</small></div></div>"#,
-                n = d.n,
-                state = esc(&d.state),
-                by = esc(&d.by),
-                src = esc(&d.source),
-                when = ago(Some(d.started_at), p.now_ms),
-            )
-        })
-        .collect()
-}
-
+/// One of a hub's pages: the side nav (chips on a phone), its heading, and the section.
 pub fn team_page(cfg: &PageCfg, p: &TeamPage) -> String {
     let hidden = hidden(&p.csrf);
-    let base = format!("/teams/{}", esc(&p.slug));
-    let manage = p.manages();
-    let nav_more = if manage {
-        r##"<a href="#invites">Invite links</a><a href="#keys">Deploy keys</a><a href="#secrets">Secrets</a><a href="#github">GitHub</a><a href="#hooks">Trigger URLs</a><a href="#signin">Sign-in</a>"##
-    } else {
-        ""
-    };
-    let owner_zone = if p.role == "owner" {
+    let sec = if p.section.open_to(&p.role) { p.section } else { Section::Overview };
+    let links: String = Section::ALL
+        .into_iter()
+        .filter(|s| s.open_to(&p.role))
+        .map(|s| {
+            let cur = if s == sec { r#" aria-current="page""# } else { "" };
+            format!(r#"<a href="{}"{cur}>{}</a>"#, s.href(&p.slug), s.title())
+        })
+        .collect();
+    let name = esc(&p.name);
+    let head = if sec == Section::Overview {
         format!(
-            r#"<details class="danger-zone" id="delete"><summary><h2 class="sec">Danger zone</h2><small>Delete the team and its hub</small></summary>
-      <div class="group"><form class="r del" method="post" action="{base}/delete"><span class="ic">{TRASH}</span><div class="tx"><b>Delete {slug} and its hub</b><small>The hub, its files, tasks, secrets, keys and invite links are deleted for good.</small></div>
-        {hidden}<input class="input" name="confirm" placeholder="Type {slug}" aria-label="Type {slug} to confirm" autocomplete="off" autocapitalize="none" spellcheck="false" required pattern="{slug}"><button class="ghost line danger">Delete</button></form></div>
-      </details>"#,
-            slug = esc(&p.slug)
+            r#"<p class="crumb"><a href="/teams">Teams</a></p>
+      <div class="h-head" id="hub"><span class="av">{init}</span><div class="tx"><h1 class="h1">{name}</h1><small>{pill}<span>{bare} · you’re {role}</span></small></div><button class="ghost line" type="button" data-copy="{url}"><span>Copy address</span></button><a class="primary" href="/go?hub={slug}">Open the hub</a></div>"#,
+            init = esc(&p.name.chars().next().unwrap_or('?').to_uppercase().to_string()),
+            pill = state_pill(&p.state),
+            bare = esc(super::home::bare(&p.url)),
+            role = esc(&p.role),
+            url = esc(&p.url),
+            slug = esc(&p.slug),
         )
     } else {
-        String::new()
-    };
-    let managed = if manage {
         format!(
-            r#"<h2 class="sec" id="invites">Invite links</h2>
-      <p class="hint">A link adds whoever opens it, signed in to this grid, with its role. It’s shown once.</p>
-      <div class="group">{invites}</div>
-
-      <h2 class="sec" id="keys">Deploy keys</h2>
-      <p class="hint">For CI: a key plans or deploys this team’s folder to the hub (<code>WISP_HUB_KEY</code>), and opens nothing else.</p>
-      <div class="group">{keys}</div>
-
-      <h2 class="sec" id="secrets">Secrets</h2>
-      <p class="hint">The hub and its sandboxes start with these: <code>GH_TOKEN</code> for its repos, the harness sign-ins its agents run with. A formula names them; it never holds them.</p>
-      <div class="group">{secrets}</div>
-
-      <h2 class="sec" id="github">GitHub</h2>
-      <p class="hint">The hub reaches its repos with the grid's GitHub App, or a <code>GH_TOKEN</code> secret where there's none.</p>
-      <div class="group">{github}</div>
-
-      <h2 class="sec" id="hooks">Trigger URLs</h2>
-      <p class="hint">A URL starts one of the hub’s webhook triggers from the internet: GitHub, Sentry, Linear. It’s shown once, and the trigger still checks its own secret.</p>
-      <div class="group">{hooks}</div>
-
-      <h2 class="sec" id="signin">Sign-in</h2>
-      <p class="hint">Your team’s own SSO: who it lets in, as what role by group, and SCIM to add and remove people from your identity provider (<code>wisp team sso</code>, <code>wisp team scim</code>).</p>
-      <div class="group">{sso}</div>
-"#,
-            invites = invites(p, &hidden),
-            keys = keys(p, &hidden),
-            secrets = secrets(p, &hidden),
-            hooks = hooks(p, &hidden),
-            sso = super::teams_sso::sso_rows(&p.slug, &p.sso),
-            github = github(p, &hidden),
+            r#"<p class="crumb"><a href="/teams">Teams</a> / <a href="{home}">{name}</a></p><h1 class="h1">{title}</h1>"#,
+            home = Section::Overview.href(&p.slug),
+            title = sec.title(),
         )
-    } else {
-        String::new()
+    };
+    let main = match sec {
+        Section::Overview => teams_hub::overview(p),
+        Section::People => teams_hub::people(p, &hidden),
+        Section::Deploys => teams_hub::deploys_page(p),
+        Section::Access => teams_admin::access(p, &hidden),
+        Section::Secrets => teams_admin::secrets(p, &hidden),
+        Section::Github => teams_admin::github(p, &hidden),
+        Section::Sso => teams_admin::sso(p),
+        Section::Settings => teams_admin::settings(p, &hidden),
     };
     let body = format!(
-        r##"{flash}<div class="acct">
+        r#"{flash}<div class="acct hub">
       <aside class="a-side">
         <div class="a-who"><span class="av">{init}</span><div><b title="{name}">{name}</b><small>you’re {role}</small></div></div>
-        <nav class="a-nav" aria-label="{name}"><a href="#hub">Hub</a><a href="#people">People</a>{nav_more}<a href="#deploys">Deploys</a></nav>
+        <nav class="a-nav" aria-label="{name}">{links}</nav>
       </aside>
       <div class="a-main">
-      <p class="crumb"><a href="/teams">Teams</a></p>
-      <h1 class="h1">{name}</h1>
-      <div class="group" id="hub"><div class="r wrap"><span class="ic">{STACK}</span><div class="tx"><b>Hub {pill}</b><small>{bare}</small></div><button class="ghost line" type="button" data-copy="{url}"><span>Copy</span></button><a class="primary" href="/go?hub={slug}">Open the hub</a></div></div>
-
-      <h2 class="sec" id="people">People</h2>
-      <p class="hint">Owners and admins run the hub; members start tasks and triggers on it; viewers read.</p>
-      <div class="group">{members}</div>
-
-      {managed}
-      <h2 class="sec" id="deploys">Deploys</h2>
-      <p class="hint">What was deployed to the hub, by whom and from which commit (<code>wisp grid deploys</code>).</p>
-      <div class="group">{deploys}</div>
-
-      {owner_zone}
+      <nav class="h-chips" aria-label="{name}">{links}</nav>
+      {head}
+      {main}
       </div></div>
-      {COPY_JS}{LIVE}"##,
+      {COPY_JS}{LIVE}{AUTO_SUBMIT}"#,
         flash = flash(&p.flash, p.tone),
         init = esc(&p.name.chars().next().unwrap_or('?').to_uppercase().to_string()),
-        name = esc(&p.name),
         role = esc(&p.role),
-        pill = state_pill(&p.state),
-        bare = esc(super::home::bare(&p.url)),
-        url = esc(&p.url),
-        slug = esc(&p.slug),
-        members = members(p, &hidden),
-        deploys = deploys(p),
     );
-    app_page(&AppPage { user: Some(&p.user), csrf: &p.csrf, tab: Tab::Teams, ..AppPage::new(cfg, &p.name, &body) })
+    let title = if sec == Section::Overview { p.name.clone() } else { format!("{} · {}", sec.title(), p.name) };
+    app_page(&AppPage { user: Some(&p.user), csrf: &p.csrf, tab: Tab::Teams, ..AppPage::new(cfg, &title, &body) })
 }
 
 #[cfg(test)]

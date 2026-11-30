@@ -76,7 +76,7 @@ impl Grid {
         let Some(started) = q(query, "state").and_then(|s| app.take_state(s)) else {
             return Ok(self.back("/teams", "That GitHub link is old or was used: connect again from the team's page.", true));
         };
-        let page = format!("/teams/{}#github", started.slug);
+        let page = format!("/teams/{}/github", started.slug);
         if started.user_id != me.id || !self.teams.role(&me.id, &started.slug)?.is_some_and(Role::manages) {
             return Ok(self.back(&page, "Only the owner or admin who began connecting GitHub can finish it.", true));
         }

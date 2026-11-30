@@ -28,8 +28,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   or any agent. It makes the team, writes and plans the folder, deploys it, and opens the pull request, and stops
   for what only you do (browser sign-in, the GitHub App, secrets).
 
+### Changed
+
+- **A team's page on the grid is an overview and a page per concern**: the hub's state, last deploy, people,
+  agents signed in and GitHub at the top; a checklist of what's left to set up, each with its button; the last deploys
+  as a table (what changed in words, the failure's reason on its own line). People, Deploys, Access keys, Secrets,
+  GitHub, Sign-in and Settings are their own pages (`/teams/<team>/people`…), in the side nav or, on a phone, as chips.
+  Members see the overview, people and deploys.
+
 ### Fixed
 
+- **A team's roles change on its page**: an owner or admin picks someone's role from the list beside their name;
+  before, only `wisp team role` changed it.
+- **An agent's sign-in on a team's page says its own name**: a row for another agent than Claude said its agents
+  "can't run Claude yet" and asked for a token from `claude setup-token`.
 - **`wisp team audit` and `wisp cloud audit` take `--since`** (`--since 30d`), as their help and the guides say; the
   command line refused it.
 - `wisp team key`, `wisp team url` and `wisp team invite` print only the key, URL or link when piped, so
