@@ -75,10 +75,11 @@ pub async fn run(p: &Parsed, cmd: &str, args: &[String], cwd: &str, port: u16) -
     let c = Client::connect(port, true).await?;
     // `wisp show last`, `stop last`, `merge last`, …: the newest task (QA round 14 #7)
     let resolved: Vec<String>;
+    // and a short id (`wisp show 01a22ed16ccf`, as a trailer or a `.wisp/tasks/` file names it): the task it starts
     let args = if matches!(cmd, "show" | "stop" | "wait" | "reply" | "btw" | "held" | "ship" | "merge")
-        && args.first().is_some_and(|a| a == "last")
+        && args.first().is_some_and(|a| a == "last" || crate::args::short_id(a))
     {
-        resolved = std::iter::once(sc::task_id(&c, "last").await?).chain(args[1..].iter().cloned()).collect();
+        resolved = std::iter::once(sc::task_id(&c, &args[0]).await?).chain(args[1..].iter().cloned()).collect();
         &resolved[..]
     } else {
         args

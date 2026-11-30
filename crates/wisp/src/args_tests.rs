@@ -315,3 +315,13 @@ fn a_watch_refuses_a_flag_it_does_not_read() {
     assert!(show.starts_with("  ✗ wisp show doesn't take --stat\n"), "{show}");
     assert_eq!(refused(&["ls", "--watch", "--state", "running", "--agent", "codex"]), None);
 }
+
+/// QA 2026-11-30: `wisp ls -C .` matched no task (`/repo/.`), and `-C ../x` none either.
+#[test]
+fn a_folder_is_named_without_dot_steps() {
+    let (home, cwd) = (Path::new("/h"), Path::new("/code/repo"));
+    assert_eq!(expand(".", home, cwd), PathBuf::from("/code/repo"));
+    assert_eq!(expand("../plain", home, cwd), PathBuf::from("/code/plain"));
+    assert_eq!(expand("./a/../b/", home, cwd), PathBuf::from("/code/repo/b"));
+    assert_eq!(expand("~/x/./y", home, cwd), PathBuf::from("/h/x/y"));
+}

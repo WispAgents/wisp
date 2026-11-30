@@ -190,8 +190,10 @@ const AFTER_TIMEOUT: Duration = Duration::from_secs(5);
 /// once instead of waited for (QA round 14 #7: `wisp attach last` hung).
 pub async fn task_id(c: &Client, w: &str) -> Result<String> {
     if w != "last" {
-        c.cmd("runtime.get", json!({ "id": w })).await.map_err(CliError::not_found)?;
-        return Ok(w.to_owned());
+        // its whole id: a short one (a trailer's 12 hex digits) is the task it starts, and what follows it (a wait's
+        // topic) needs the whole one
+        let t = c.cmd("runtime.get", json!({ "id": w })).await.map_err(CliError::not_found)?;
+        return Ok(t.get("id").and_then(Value::as_str).unwrap_or(w).to_owned());
     }
     newest(c).await?.ok_or_else(|| CliError::said("no tasks yet: wisp \"<what to do>\" starts one"))
 }
@@ -466,6 +468,10 @@ pub async fn ls(c: &Client, f: &Flags) -> Result<()> {
     let cwd = f.cwd.as_ref().map(|p| p.display().to_string());
     let keep = RowFilter { states, cwd, all: f.all, limit: limit.map(|l| l as usize), ..RowFilter::default() };
     let rows = keep.rows(list.as_array().into_iter().flatten());
+    let rows = match f.cwd.as_ref() {
+        Some(at) => made_in(c, rows, &at.display().to_string()).await,
+        None => rows,
+    };
     // the default cut said so, with how to see the rest
     let more = if f.limit.is_none() && !f.all && limit.is_some_and(|l| rows.len() == l as usize) {
         format!("\n… the newest {} shown: --limit N or --all for more", rows.len())
@@ -544,13 +550,39 @@ fn show_text(head: &str, parts: &[&str]) -> String {
 /// it (`<home>/worktrees/<repo>-<id>`, its project the folder's name). Only the folder itself matched, and every task
 /// in a repo runs in a worktree: `-C <repo> ls` said "No tasks." (QA 2026-11-30).
 fn in_folder(row: &Value, cwd: &str, at: &str) -> bool {
-    let at = at.trim_end_matches(['/', '\\']);
-    if cwd == at || cwd.strip_prefix(at).is_some_and(|r| r.starts_with(['/', '\\'])) {
-        return true;
+    within(cwd, at) || {
+        let at = at.trim_end_matches(['/', '\\']);
+        let name = std::path::Path::new(at).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        // its worktree, or a subfolder of it (`wisp "…" -C sub` runs in `worktrees/<repo>-<id>/sub`)
+        let tree = std::path::Path::new(cwd).ancestors().skip(1).any(|a| a.file_name().is_some_and(|n| n == "worktrees"));
+        !name.is_empty() && tree && project_of(row) == name
     }
-    let name = std::path::Path::new(at).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    let tree = std::path::Path::new(cwd).parent().and_then(std::path::Path::file_name).is_some_and(|n| n == "worktrees");
-    !name.is_empty() && tree && project_of(row) == name
+}
+
+/// `cwd` is `at` or a folder under it (macOS' `/tmp` is `/private/tmp` either way).
+fn within(cwd: &str, at: &str) -> bool {
+    let plain = |p: &str| p.strip_prefix("/private").filter(|r| r.starts_with('/')).unwrap_or(p).trim_end_matches(['/', '\\']).to_owned();
+    let (cwd, at) = (plain(cwd), plain(at));
+    cwd == at || cwd.strip_prefix(&at).is_some_and(|r| r.starts_with(['/', '\\']))
+}
+
+/// The rows [`in_folder`] kept by their project's name alone, kept only when their worktree was made from `at`: two
+/// repos with one folder name (`/a/repo`, `/b/repo`) each listed the other's tasks (QA 2026-11-30). One `runtime.get`
+/// per such row (the list carries the name, not the repo's path).
+pub async fn made_in<'a>(c: &Client, rows: Vec<&'a Value>, at: &str) -> Vec<&'a Value> {
+    let mut out = Vec::with_capacity(rows.len());
+    for r in rows {
+        if within(s(r, "cwd"), at) {
+            out.push(r);
+            continue;
+        }
+        let task = c.cmd("runtime.get", json!({ "id": s(r, "id") })).await.unwrap_or_default();
+        let root = task.pointer("/ext/wisp.worktrees/root").and_then(Value::as_str).unwrap_or_default();
+        if !root.is_empty() && within(root, at) && within(at, root) {
+            out.push(r);
+        }
+    }
+    out
 }
 
 /// The project a list row is in: its worktree's project (`summary.project`, the repo it was made from; the worktree's
@@ -658,6 +690,10 @@ mod tests {
         let plain = json!({ "cwd": "/code/proj/sub", "project": "sub" });
         assert!(in_folder(&plain, "/code/proj/sub", "/code/proj") && in_folder(&plain, "/code/proj/sub", "/code/proj/sub"));
         assert!(!in_folder(&plain, "/code/proj/sub", "/code/pro"), "a prefix that isn't a folder");
+        // a task launched in a subfolder runs in `worktrees/<repo>-<id>/sub` (QA 2026-11-30)
+        let sub = json!({ "cwd": "/h/worktrees/proj-01abc/sub", "project": "proj" });
+        assert!(in_folder(&sub, "/h/worktrees/proj-01abc/sub", "/code/proj"));
+        assert!(within("/private/tmp/a/b", "/tmp/a") && within("/tmp/a", "/private/tmp/a/") && !within("/tmp/ab", "/tmp/a"));
     }
 
     /// Audit C4: New task's In place (`worktrees.worktree = off`) is sticky for New task, as in v1; a CLI or `wisp mcp`
