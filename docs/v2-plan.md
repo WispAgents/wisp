@@ -301,6 +301,10 @@ turn. When a screen or feature contradicts one, that's a bug: fix it toward the 
       `wisp-grid auth show|check|apply`; `auth.teamSso` (off by default), `allow.teams`; `wisp team sso|scim`; the
       team page's Sign-in section; guide `guides/declare/team-sign-in`; fixed `oidc:<name>` callbacks never matching.
       Left: SAML (if a team asks), a settings form on the team page
+- [x] **Enterprise review pieces** (owner, 2026-11-30; ADR-0153): the audit log read (admin and team APIs, filters,
+      cursors, JSON Lines for a SIEM, `audit.keepDays`, `wisp-grid audit`, `wisp cloud audit`, `wisp team audit`,
+      `grid-client.gridAudit`), team create/member events recorded, `wisp-grid backup`, `/_grid/health`,
+      `concepts/security` and `SECURITY.md`'s link. Left: SOC 2, SAML, HA for wisp Cloud
 - [x] Terminal context (ADR-0023)
 - [x] Rest of the backend: chat transports, computer pane, update host, telemetry, settings, mentions, setup, copilot reader
 - [x] GitHub Action and image, git hook (ADR-0040)

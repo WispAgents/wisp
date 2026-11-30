@@ -63,6 +63,11 @@ impl Grid {
                         if let Err(e) = g.sweep_now(&g.signin.live().cfg) {
                             tracing::warn!("grid: the offboarding sweep failed: {e}");
                         }
+                        // the audit log keeps `audit.keepDays` days (ADR-0153)
+                        let keep = g.cfg.audit.as_ref().and_then(|a| a.keep_days).unwrap_or(crate::audit_log::KEEP_DAYS);
+                        if let Err(e) = crate::audit_log::prune(&g.db, keep, g.clock.now_ms()) {
+                            tracing::warn!("grid: pruning the audit log failed: {e}");
+                        }
                     }
                 }
             }

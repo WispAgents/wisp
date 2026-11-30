@@ -146,6 +146,7 @@ impl Teams {
             )?;
             // the team's hub (ADR-0148): its own account, so it gets a box at <slug>.<domain>
             crate::hubs::make(tx, &id, &slug, &name, now)?;
+            crate::rows::find::audit(tx, Some(&user.id), "team.create", Some(&json!({ "team": slug })), now)?;
             Ok(())
         })?;
         Ok(json!({ "slug": slug, "name": name, "role": "owner", "hub": true }))
@@ -173,7 +174,10 @@ impl Teams {
             return Err(bad(format!("{slug} needs an owner: make someone else owner first."), 409));
         }
         let now = self.clock.now_ms();
-        self.db.with(|c| c.execute("INSERT INTO team_members (team_id, user_id, role, created_at) VALUES (?1, ?2, ?3, ?4) ON CONFLICT (team_id, user_id) DO UPDATE SET role = excluded.role", params![tid, uid, role.as_str(), now]))?;
+        self.db.with(|c| {
+            c.execute("INSERT INTO team_members (team_id, user_id, role, created_at) VALUES (?1, ?2, ?3, ?4) ON CONFLICT (team_id, user_id) DO UPDATE SET role = excluded.role", params![tid, uid, role.as_str(), now])?;
+            crate::rows::find::audit(c, Some(&actor.id), "team.member.set", Some(&json!({ "team": slug, "handle": handle, "role": role.as_str() })), now)
+        })?;
         Ok(())
     }
 
@@ -197,7 +201,11 @@ impl Teams {
         if theirs == Role::Owner && self.owners(&tid)? == 1 {
             return Err(bad(format!("{slug} needs an owner: make someone else owner first."), 409));
         }
-        self.db.with(|c| c.execute("DELETE FROM team_members WHERE team_id = ?1 AND user_id = ?2", params![tid, uid]))?;
+        let now = self.clock.now_ms();
+        self.db.with(|c| {
+            c.execute("DELETE FROM team_members WHERE team_id = ?1 AND user_id = ?2", params![tid, uid])?;
+            crate::rows::find::audit(c, Some(&actor.id), "team.member.remove", Some(&json!({ "team": slug, "handle": handle })), now)
+        })?;
         Ok(())
     }
 

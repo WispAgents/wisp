@@ -11,7 +11,8 @@
 //!
 //! - `wisp-grid waitlist [--data DIR]`: who's waiting for a seat or for the phone apps, and who wants more machines (Add a cloud machine).
 //!
-//! - `wisp-grid auth show|check|apply` and `wisp-grid user list|disable|enable|signout` (`cli_admin.rs`, ADR-0152).
+//! - `wisp-grid auth show|check|apply` and `wisp-grid user list|disable|enable|signout` (`cli_admin.rs`, ADR-0152);
+//!   `wisp-grid audit` and `wisp-grid backup` (ADR-0153).
 //!
 //! `dev` and `serve` stop every box before they exit, on Ctrl-C or SIGTERM: no box outlives the grid.
 use std::path::PathBuf;
@@ -55,7 +56,7 @@ pub async fn main(args: Vec<String>) -> i32 {
                 1
             }
         },
-        Some(which @ ("auth" | "user" | "users")) => {
+        Some(which @ ("auth" | "user" | "users" | "audit" | "backup")) => {
             let data = flag(&args, "--data").map(PathBuf::from);
             // the words without `--data DIR` / `--data=DIR`
             let mut words = Vec::new();
@@ -69,7 +70,12 @@ pub async fn main(args: Vec<String>) -> i32 {
                     words.push(a.clone());
                 }
             }
-            let out = if which == "auth" { admin::auth(&words, data) } else { admin::user(&words, data) };
+            let out = match which {
+                "auth" => admin::auth(&words, data),
+                "audit" => admin::audit(&words, data),
+                "backup" => admin::backup(&words, data),
+                _ => admin::user(&words, data),
+            };
             match out {
                 Ok(text) => {
                     use std::io::Write as _;
@@ -84,7 +90,7 @@ pub async fn main(args: Vec<String>) -> i32 {
         }
         _ => {
             eprintln!(
-                "wisp-grid dev [--port N] [--data DIR] [--wisp PATH] [--idle-ms N] [--real-harnesses]\nwisp-grid serve [--data DIR]\nwisp-grid waitlist [--data DIR]\nwisp-grid auth show | check FILE | apply FILE [--data DIR]\nwisp-grid user list | disable HANDLE | enable HANDLE | signout HANDLE [--data DIR]"
+                "wisp-grid dev [--port N] [--data DIR] [--wisp PATH] [--idle-ms N] [--real-harnesses]\nwisp-grid serve [--data DIR]\nwisp-grid waitlist [--data DIR]\nwisp-grid auth show | check FILE | apply FILE [--data DIR]\nwisp-grid user list | disable HANDLE | enable HANDLE | signout HANDLE [--data DIR]\nwisp-grid audit [--since 7d] [--action team.] [--user H] [--team T] [--limit N] [--json] [--data DIR]\nwisp-grid backup [--out FILE] [--data DIR]"
             );
             2
         }

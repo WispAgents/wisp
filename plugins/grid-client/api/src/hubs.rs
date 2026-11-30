@@ -111,6 +111,32 @@ pub struct GridUserArgs {
     pub handle: String,
 }
 
+/// `grid-client.gridAudit`: the grid's audit log (one of its admins), or with `team` a team's own lines (its owners and
+/// admins), newest first (ADR-0153).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "grid-client/")]
+pub struct GridAuditArgs {
+    #[serde(default)]
+    pub team: String,
+    /// `7d`, `12h`, `30m`, or ms since 1970
+    #[serde(default)]
+    pub since: String,
+    /// an action, or a prefix ending in `.` (`team.`)
+    #[serde(default)]
+    pub action: String,
+    /// the actor's handle
+    #[serde(default)]
+    pub user: String,
+    /// older than this id (the page before)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(type = "number | null")]
+    pub before: Option<i64>,
+    /// 1 to 1000 (100 unless said)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(type = "number | null")]
+    pub limit: Option<i64>,
+}
+
 /// `grid-client.hubCall`: a `resources.*` command run on a team's hub as you (`wisp grid plan|deploy` without a key).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "grid-client/")]
@@ -140,3 +166,4 @@ command!(HubSsoSet = "grid-client.hubSsoSet" : HubSsoArgs => Value);
 command!(HubScimToken = "grid-client.hubScimToken" : HubScimArgs => Value);
 command!(GridUsers = "grid-client.gridUsers" read yes : NoArgs => Value);
 command!(GridUserSet = "grid-client.gridUserSet" : GridUserArgs => Value);
+command!(GridAudit = "grid-client.gridAudit" read yes : GridAuditArgs => Value);

@@ -165,6 +165,7 @@ impl Plugin for GridClientPlugin {
         on!(s, slot, api::HubScimToken, |st, a| async move { hubs::scim_token(&st, &a).await });
         on!(s, slot, api::GridUsers, |st, _a| async move { hubs::users(&st).await });
         on!(s, slot, api::GridUserSet, |st, a| async move { hubs::user_set(&st, &a).await });
+        on!(s, slot, api::GridAudit, |st, a| async move { hubs::audit(&st, &a).await });
         on!(s, slot, api::KeyList, |st, _a| async move { keys::list(&st).await });
         on!(s, slot, api::KeyCreate, |st, a| async move { keys::create(&st, &a.name).await });
         on!(s, slot, api::KeyRevoke, |st, a| async move { keys::revoke(&st, &a.id).await });

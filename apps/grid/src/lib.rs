@@ -22,6 +22,7 @@ pub mod trust;
 
 // accounts and sign-in
 pub mod accounts;
+pub mod audit_log;
 pub mod auth;
 pub mod handoff;
 pub mod hook_held;

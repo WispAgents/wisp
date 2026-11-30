@@ -64,6 +64,9 @@ pub struct GridFile {
     /// the grid's GitHub App, which teams install for their hubs (ADR-0148 §8e)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub github_app: Option<GitHubAppConfig>,
+    /// the audit log: how long it's kept (ADR-0153)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub audit: Option<AuditConfig>,
 }
 
 /// The settings in force: grid.json, the environment and the command line, checked.

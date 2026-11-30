@@ -34,6 +34,7 @@
       { "id": "grid-client.hubSsoSet", "title": "Set a team's own sign-in (OIDC SSO): its identity provider, domains, required, roles by group, SCIM", "uiOnly": "it carries the identity provider's client secret: through an agent it would sit in a transcript" },
       { "id": "grid-client.hubScimToken", "title": "A SCIM token for a team's identity provider, shown once", "uiOnly": "the token lets an identity provider add and remove the team's people: through an agent it would sit in a transcript" },
       { "id": "grid-client.gridUsers", "title": "The grid's people, for its admins: ways in, live sessions and devices, turned off or not", "readOnly": true },
+      { "id": "grid-client.gridAudit", "title": "The grid's audit log (its admins), or a team's own lines (its owners and admins): who did what, when", "readOnly": true },
       { "id": "grid-client.gridUserSet", "title": "Turn someone off on the grid, back on, or sign them out everywhere (grid admins)", "uiOnly": "taking someone's access away is a person's decision, never an agent's" },
       { "id": "grid-client.signinStatus", "title": "How a sign-in is going", "readOnly": true },
       { "id": "grid-client.signinCancel", "title": "Stop a sign-in" },

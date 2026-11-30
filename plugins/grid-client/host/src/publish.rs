@@ -19,7 +19,7 @@ pub(crate) struct Publish {
 }
 
 /// A query value or a path segment, percent-encoded (unreserved characters as they are).
-fn enc(s: &str) -> String {
+pub(crate) fn enc(s: &str) -> String {
     s.bytes().fold(String::new(), |mut out, b| {
         if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
             out.push(char::from(b));

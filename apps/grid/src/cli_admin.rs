@@ -8,6 +8,10 @@
 //!   the same): in force at once, no restart, and the sweep signs out whoever `allow` now leaves out;
 //! - `wisp-grid user list | disable | enable | signout HANDLE [--data DIR]`: people, and taking their way in away
 //!   (`offboard.rs`). It writes grid.db, which the running grid reads at every request: nothing to reload.
+//! - `wisp-grid audit [--since 7d] [--action team.] [--user H] [--team T] [--limit N] [--json]`: the audit log
+//!   (`audit_log.rs`, ADR-0153), newest first; `--json` as JSON Lines.
+//! - `wisp-grid backup [--out FILE]`: a consistent copy of grid.db while the grid runs (SQLite's `VACUUM INTO`), 0600,
+//!   in `<data>/backups` unless `--out` says; the master key is backed up apart (it decrypts every sealed secret).
 use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
@@ -159,6 +163,67 @@ pub fn user(args: &[String], data: Option<PathBuf>) -> Result<String> {
     }
 }
 
+/// `wisp-grid audit …`.
+pub fn audit(args: &[String], data: Option<PathBuf>) -> Result<String> {
+    use std::fmt::Write as _;
+    let cfg = data_cfg(data)?;
+    let clock = crate::clock::system();
+    let db = crate::db::Db::open(&cfg.data_dir, clock.now_ms())?;
+    let mut q = crate::audit_log::Query::of(|k| super::flag(args, &format!("--{k}")), clock.now_ms())?;
+    if let Some(t) = super::flag(args, "--team") {
+        let id: Option<String> = db.with(|c| {
+            use rusqlite::OptionalExtension as _;
+            c.query_row("SELECT id FROM teams WHERE slug = ?1", [&t], |r| r.get(0)).optional()
+        })?;
+        q.team = Some((t.clone(), id.unwrap_or_default()));
+    }
+    let rows = crate::audit_log::read(&db, &q)?;
+    if args.iter().any(|a| a == "--json") {
+        return Ok(crate::audit_log::jsonl(&rows));
+    }
+    let mut out = String::new();
+    for r in &rows {
+        let meta = if r["meta"].is_null() { String::new() } else { r["meta"].to_string() };
+        let _ = writeln!(
+            out,
+            "  {}  {:<28} {:<20} {meta}",
+            r["at"].as_str().unwrap_or_default(),
+            r["action"].as_str().unwrap_or_default(),
+            r["actor"].as_str().unwrap_or("·")
+        );
+    }
+    Ok(out)
+}
+
+/// `wisp-grid backup [--out FILE]`: where the copy is, and what else to keep.
+pub fn backup(args: &[String], data: Option<PathBuf>) -> Result<String> {
+    let cfg = data_cfg(data)?;
+    let clock = crate::clock::system();
+    let db = crate::db::Db::open(&cfg.data_dir, clock.now_ms())?;
+    let file = if let Some(f) = super::flag(args, "--out") {
+        PathBuf::from(f)
+    } else {
+        let dir = crate::db::backups_dir(&cfg.data_dir);
+        std::fs::create_dir_all(&dir)?;
+        let at = crate::mail::iso_of(clock.now_ms()).replace([':', '.'], "-");
+        dir.join(format!("grid-{at}.db"))
+    };
+    db.backup(&file)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600))?;
+    }
+    let size = std::fs::metadata(&file).map(|m| m.len()).unwrap_or_default();
+    Ok(format!(
+        "  ✓ grid.db copied to {} ({} KB)\n  also keep, apart from it: {} (decrypts every sealed secret) and {}\n",
+        file.display(),
+        size / 1024,
+        crate::secrets::master_file(&cfg.data_dir).display(),
+        cfg.file.display()
+    ))
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
@@ -191,5 +256,36 @@ mod tests {
         assert_eq!(now["auth"]["signup"], "closed");
         let shown = auth(&a(&["auth", "show"]), data).unwrap();
         assert!(shown.contains("secrets/okta") && !shown.contains("s3cret"), "{shown}");
+    }
+
+    #[test]
+    fn backup_copies_the_db_privately_and_audit_reads_what_happened() {
+        let dir = std::env::temp_dir().join(format!("wisp-grid-cli-backup-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let data = Some(dir.clone());
+        let a = |w: &[&str]| w.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+        {
+            let clock = crate::clock::system();
+            let db = std::sync::Arc::new(crate::db::Db::open(&dir, clock.now_ms()).unwrap());
+            let acc = crate::accounts::Accounts { db: db.clone(), clock: clock.clone(), telemetry: None };
+            let ada = acc.dev_user("ada").unwrap();
+            crate::teams::Teams::new(db, clock).create(&ada, "acme", "").unwrap();
+        }
+        let out = dir.join("copy.db");
+        let said = backup(&a(&["backup", "--out", out.to_str().unwrap()]), data.clone()).unwrap();
+        assert!(said.contains("master.json"), "{said}");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            assert_eq!(std::fs::metadata(&out).unwrap().permissions().mode() & 0o777, 0o600);
+        }
+        // the copy is a grid.db that opens
+        let n: i64 = rusqlite::Connection::open(&out).unwrap().query_row("SELECT count(*) FROM teams", [], |r| r.get(0)).unwrap();
+        assert_eq!(n, 1);
+        let text = audit(&a(&["audit", "--action", "team."]), data.clone()).unwrap();
+        assert!(text.contains("team.create") && text.contains("ada"), "{text}");
+        let lines = audit(&a(&["audit", "--team", "acme", "--json"]), data).unwrap();
+        assert!(lines.lines().count() >= 2 && lines.lines().all(|l| serde_json::from_str::<Value>(l).is_ok()), "{lines}");
     }
 }

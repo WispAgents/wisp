@@ -261,6 +261,26 @@ person with a live sign-in against `allow` (their verified address, their login,
 their last sign-in) and signs out the rest. Someone removed from a GitHub org stays in until their next sign-in: for
 immediate offboarding, use your SSO with SCIM, or `wisp-grid user disable`.
 
+## Audit log, backups and monitoring
+
+```sh
+wisp-grid audit --since 7d --data /var/lib/wisp-grid            # who did what, newest first
+wisp-grid audit --action team. --team acme --json --data /var/lib/wisp-grid   # JSON Lines, a team's lines
+wisp-grid backup --data /var/lib/wisp-grid                        # a consistent copy of grid.db, while it runs
+curl -s https://grid.example.com/_grid/health                     # {"ok":true,"version":"…","db":true}
+```
+
+- **The audit log** keeps `audit.keepDays` days (365 unless `grid.json` says `"audit": { "keepDays": 730 }`). The
+  Grid's admins read it from their wisp (`wisp cloud audit`), and team owners their team's (`wisp team audit acme`).
+  For a SIEM, poll `GET /api/admin/audit?format=jsonl&after=<last id>` with an admin's device token (`Authorization:
+  Bearer wgd_…`, from a `wisp cloud signin` made for the collector): the lines after your cursor, oldest first.
+- **A backup** is one file in `/var/lib/wisp-grid/backups` (`--out` to put it elsewhere), mode 0600. Keep
+  `secrets/master.json` and `grid.json` safe as well, apart from it: without the master key, the secrets in a backup
+  can't be read. To restore: stop the grid, put the copy at `grid.db`, start it.
+- **Health**: point your uptime monitor at `/_grid/health` (200 while the database answers, 503 when it doesn't).
+
+See the [security overview](../../../concepts/security/) for everything a security review asks.
+
 ## Use it from wisp
 
 Each person signs their wisp in to your grid once:

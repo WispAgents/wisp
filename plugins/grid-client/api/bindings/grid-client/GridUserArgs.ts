@@ -2,7 +2,7 @@
 
 /**
  * `grid-client.gridUsers` / `grid-client.gridUserSet`: the grid's people, for one of its admins (grid.json
- * `auth.admins`): listed, or one turned off, back on, or signed out everywhere (ADR-0150).
+ * `auth.admins`): listed, or one turned off, back on, or signed out everywhere (ADR-0152).
  */
 export type GridUserArgs = { 
 /**

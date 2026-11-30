@@ -6,7 +6,9 @@
 //!   piped in or typed hidden instead, so it's never in the file or the shell's history;
 //! - `wisp team sso <team> off`;
 //! - `wisp team scim <team> token | tokens | revoke ID`: the identity provider's SCIM token (said once) and URL;
-//! - `wisp cloud users [disable|enable|signout HANDLE]`: for one of the grid's admins (grid.json `auth.admins`).
+//! - `wisp cloud users [disable|enable|signout HANDLE]`: for one of the grid's admins (grid.json `auth.admins`);
+//! - `wisp cloud audit [ACTION] [--since 7d]` (an admin) and `wisp team audit <team> [ACTION] [--since 7d]` (its owners
+//!   and admins): the audit log, newest first; `--json` gives its JSON (ADR-0153).
 use serde_json::{Value, json};
 use wisp_cli_core::term::{BOLD, DIM, GREEN, YELLOW, paint};
 
@@ -122,12 +124,45 @@ pub async fn run(c: &Client, op: &str, o: &Opts) -> Result<Value> {
     })
 }
 
-/// `wisp team sso|scim …`, its answer printed as JSON too with `--json`.
+/// `wisp team sso|scim|audit …`, its answer printed as JSON too with `--json`.
 pub async fn team(c: &Client, o: &Opts) -> Result<i32> {
     let op = o.words.first().cloned().unwrap_or_default();
+    if op == "audit" {
+        let team = o.words.get(1).cloned().ok_or_else(|| CliError::usage("wisp team audit <team> [action] [--since 7d]"))?;
+        return audit(c, &team, o.words.get(2..).unwrap_or_default(), o).await;
+    }
     let out = run(c, &op, o).await?;
     if o.json {
         say(&out.to_string());
+    }
+    Ok(0)
+}
+
+/// The audit log's lines, one each: when, what, who, about what.
+fn print_audit(v: &Value, st: &wisp_cli_core::Style) {
+    let rows = v["entries"].as_array().cloned().unwrap_or_default();
+    if rows.is_empty() {
+        say(&paint(st, DIM, "  nothing in that window"));
+    }
+    for r in &rows {
+        let meta = if r["meta"].is_null() { String::new() } else { r["meta"].to_string() };
+        say(&format!("  {}  {:<26} {:<16} {}", paint(st, DIM, s(r, "at")), s(r, "action"), r["actor"].as_str().unwrap_or("·"), meta));
+    }
+    if rows.len() >= 100 {
+        say(&paint(st, DIM, "  older: --since, or the API's before= (the grid's /api/admin/audit)"));
+    }
+}
+
+/// `wisp cloud audit …` (`team` empty) or `wisp team audit <team> …`; `rest` the words after.
+pub async fn audit(c: &Client, team: &str, rest: &[String], o: &Opts) -> Result<i32> {
+    let st = crate::cli::style();
+    let action = rest.first().cloned().unwrap_or_default();
+    let since = o.since.clone().unwrap_or_else(|| "7d".to_owned());
+    let v = c.cmd("grid-client.gridAudit", json!({ "team": team, "action": action, "since": since })).await?;
+    if o.json {
+        say(&v.to_string());
+    } else {
+        print_audit(&v, &st);
     }
     Ok(0)
 }

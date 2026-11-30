@@ -267,3 +267,31 @@ async fn a_reload_puts_new_settings_in_force_and_the_sweep_signs_out_who_they_le
     let refused = g.accounts.sign_in(&g.signin.live().cfg, &person("bo", "bo@gmail.com"), None).unwrap_err();
     assert_eq!(refused.status(), 403);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_audit_log_is_the_admins_and_a_teams_own_lines_are_its_owners() {
+    let (g, _) = grid("audit");
+    let (ada, bo, ops) = (g.accounts.dev_user("ada").unwrap(), g.accounts.dev_user("bo").unwrap(), g.accounts.dev_user("ops").unwrap());
+    g.teams.create(&ada, "acme", "").unwrap();
+    g.teams.add(&ada, "acme", "bo", "member").unwrap();
+    g.teams.create(&bo, "beta", "").unwrap();
+    // the grid's admin reads everything; anyone else nothing
+    let (s, v) = body(g.audit_route(None, "action=team.", &Who::Session(ops.clone())).unwrap()).await;
+    assert_eq!(s, 200);
+    assert_eq!(v["entries"].as_array().unwrap().len(), 3);
+    assert_eq!(g.audit_route(None, "", &Who::Session(ada.clone())).unwrap_err().status(), 403);
+    assert_eq!(g.audit_route(None, "", &Who::Nobody).unwrap_err().status(), 401);
+    // a team's owner reads its lines only; a member doesn't
+    let (_, v) = body(g.audit_route(Some("acme"), "", &Who::Session(ada.clone())).unwrap()).await;
+    assert!(v["entries"].as_array().unwrap().iter().all(|e| e["meta"]["team"] == "acme"), "{v}");
+    assert_eq!(g.audit_route(Some("acme"), "", &Who::Session(bo.clone())).unwrap_err().status(), 403);
+    // JSON Lines for a log shipper, followed by its cursor
+    let r = g.audit_route(None, "format=jsonl&after=0&limit=2", &Who::Session(ops)).unwrap();
+    assert_eq!(r.headers()["content-type"], "application/x-ndjson");
+    let b = r.into_body().collect().await.unwrap().to_bytes();
+    assert_eq!(String::from_utf8_lossy(&b).lines().count(), 2);
+    // health: no sign-in, nothing about anyone
+    let (s, v) = body(g.health()).await;
+    assert_eq!((s, v["ok"].as_bool()), (200, Some(true)));
+    assert_eq!(v.as_object().unwrap().len(), 3);
+}
