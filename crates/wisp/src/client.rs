@@ -92,6 +92,15 @@ fn local_only(cmd: &str) -> bool {
     cmd.starts_with("machines.") || cmd.starts_with("grid-client.") || cmd == "cli.catalogue"
 }
 
+/// A peer's sync stream through this wisp at `url` (`machines` proxy route `/peer/:id/api/events`).
+pub fn peer_events_url(url: &str, peer: &str) -> String {
+    let id: String = peer
+        .bytes()
+        .map(|b| if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") })
+        .collect();
+    format!("{url}/api/peer/{id}/api/events")
+}
+
 /// The peer `on` names in `machines.list`: its id, or its name (any case). The words otherwise.
 pub fn find_peer(list: &Value, on: &str) -> std::result::Result<(String, String), String> {
     let all = list.as_array().cloned().unwrap_or_default();
@@ -211,6 +220,20 @@ impl Client {
             })
             .await
             .cloned()
+    }
+
+    /// Where a sync stream for this client opens (`GET`/`POST`): this wisp's `/api/events`, or with `--on` the
+    /// peer's, through this wisp's link to it (`/api/peer/<id>/api/events`, the machines proxy). The stream used to
+    /// open here even with `--on`, so `wisp wait <id> --on <machine>` watched a topic this wisp doesn't have and
+    /// never returned (#1051).
+    pub async fn events_url(&self) -> Result<String> {
+        match self.on.as_deref() {
+            Some(on) if self.hub.is_none() => {
+                let (id, _) = self.peer(on).await?;
+                Ok(peer_events_url(&self.url, &id))
+            }
+            _ => Ok(format!("{}/api/events", self.url)),
+        }
     }
 
     /// Runs a command through `POST /api/cmd` (once per key), its result or the wire error's message. With

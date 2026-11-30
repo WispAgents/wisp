@@ -105,14 +105,14 @@ fn print_lines(lines: &[String], st: &Style) {
 }
 
 /// The stream for this hello, chunk by chunk, until it ends.
-fn open(c: &Client, params: &BTreeMap<String, String>, tx: mpsc::Sender<Ev>) {
+fn open(c: &Client, events: &str, params: &BTreeMap<String, String>, tx: mpsc::Sender<Ev>) {
     let enc = |x: &str| {
         x.bytes()
             .map(|b| if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") })
             .collect::<String>()
     };
     let q: Vec<String> = params.iter().map(|(k, v)| format!("{}={}", enc(k), enc(v))).collect();
-    let mut b = c.http().get(format!("{}/api/events?{}", c.url, q.join("&")));
+    let mut b = c.http().get(format!("{events}?{}", q.join("&")));
     if let Some(t) = c.token() {
         b = b.header("x-wisp-token", t);
     }
@@ -130,8 +130,8 @@ fn open(c: &Client, params: &BTreeMap<String, String>, tx: mpsc::Sender<Ev>) {
     });
 }
 
-async fn post(c: &Client, client_id: &str, m: &ClientMessage) {
-    let mut b = c.http().post(format!("{}/api/events", c.url)).header("x-wisp-client", client_id).json(m);
+async fn post(c: &Client, events: &str, client_id: &str, m: &ClientMessage) {
+    let mut b = c.http().post(events).header("x-wisp-client", client_id).json(m);
     if let Some(t) = c.token() {
         b = b.header("x-wisp-token", t);
     }
@@ -153,9 +153,11 @@ fn stdin_lines() -> mpsc::Receiver<String> {
     rx
 }
 
-/// One sync connection to the local wisp, for one or more topics.
+/// One sync connection to the local wisp (with `--on`, the peer's through it), for one or more topics.
 pub(crate) struct Conn {
     c: Client,
+    /// the stream's URL ([`Client::events_url`]), found on the first start
+    events: Option<String>,
     id: String,
     sync: SyncClient,
     parser: SseParser,
@@ -179,7 +181,7 @@ impl Conn {
             sync.handle(Input::Subscribe { topic: t.clone(), passive: false }, 0);
         }
         let (tx, rx) = mpsc::channel(64);
-        Self { c: c.clone(), id, sync, parser: SseParser::new(), tx, rx, start: Instant::now(), retry: None }
+        Self { c: c.clone(), events: None, id, sync, parser: SseParser::new(), tx, rx, start: Instant::now(), retry: None }
     }
 
     fn now(&self) -> i64 {
@@ -188,14 +190,18 @@ impl Conn {
 
     /// Carries the machine's outputs out; returns what the view takes.
     async fn carry(&mut self, outs: Vec<Output>) -> Result<Vec<Got>> {
+        let events = match &self.events {
+            Some(e) => e.clone(),
+            None => self.events.insert(self.c.events_url().await?).clone(),
+        };
         let mut got = Vec::new();
         for o in outs {
             match o {
                 Output::Request { params } => {
                     self.parser = SseParser::new();
-                    open(&self.c, &params, self.tx.clone());
+                    open(&self.c, &events, &params, self.tx.clone());
                 }
-                Output::Send(m) => post(&self.c, &self.id, &m).await,
+                Output::Send(m) => post(&self.c, &events, &self.id, &m).await,
                 Output::Snapshot { rows, .. } => got.push(Got::Snapshot(rows)),
                 Output::EntityOps { ops, .. } => got.push(Got::Ops(ops)),
                 Output::Retry { at } => self.retry = Some(self.start + Duration::from_millis(u64::try_from(at).unwrap_or(0))),
