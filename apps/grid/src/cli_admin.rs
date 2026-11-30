@@ -1,4 +1,4 @@
-//! The operator's sign-in and offboarding commands on the grid's server (ADR-0150):
+//! The operator's sign-in and offboarding commands on the grid's server (ADR-0152):
 //!
 //! - `wisp-grid auth show [--data DIR]`: grid.json's `auth` (an inline secret shown as `***`);
 //! - `wisp-grid auth check FILE [--data DIR]`: whether FILE's `auth` (the section, or a grid.json holding it) would

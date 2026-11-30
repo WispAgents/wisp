@@ -1,4 +1,4 @@
-//! Taking someone's way in away (ADR-0150): at once, everywhere, in one transaction.
+//! Taking someone's way in away (ADR-0152): at once, everywhere, in one transaction.
 //!
 //! - [`sign_out`]: every session (the grid's, an address's, a preview's), every device (their computers go with them:
 //!   the edge closes their tunnels) and every API key. The account stays: they can sign in again if they're let in.

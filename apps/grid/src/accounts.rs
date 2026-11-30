@@ -68,7 +68,7 @@ fn hex_id(n: usize) -> String {
 
 /// Whether `auth.allow` lets an identity in: no list lets everyone in; else its account (`github:octocat`, by login or
 /// id), its verified email or that email's domain, or one of its GitHub orgs. An unverified email counts for nothing.
-/// A team's own sign-in (`sso:<team>`, ADR-0150) is the team's word, not the grid's: only `allow.teams` naming the
+/// A team's own sign-in (`sso:<team>`, ADR-0152) is the team's word, not the grid's: only `allow.teams` naming the
 /// team lets it in, never its emails.
 pub fn allowed(auth: &crate::config::AuthConfig, idn: &crate::auth::Identity) -> bool {
     let a = &auth.allow;
@@ -263,7 +263,7 @@ impl Accounts {
                 params![idn.provider, idn.subject, id, opt(&idn.email), opt(&idn.login), now],
             )?;
             c.execute("INSERT INTO instances (user_id, state, created_at) VALUES (?1, 'stopped', ?2)", params![id, now])?;
-            // made by a team's own sign-in: the team's to turn off (SCIM, ADR-0150)
+            // made by a team's own sign-in: the team's to turn off (SCIM, ADR-0152)
             if let Some(team) = idn.provider.strip_prefix("sso:") {
                 c.execute("UPDATE users SET managed_by = (SELECT id FROM teams WHERE slug = ?1) WHERE id = ?2", params![team, id])?;
             }

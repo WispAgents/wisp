@@ -1,4 +1,4 @@
-//! SCIM for a team (ADR-0150): tokens, who may sign in, and what deactivations and groups do to the team.
+//! SCIM for a team (ADR-0152): tokens, who may sign in, and what deactivations and groups do to the team.
 #![allow(clippy::unwrap_used)]
 
 use std::sync::atomic::Ordering;

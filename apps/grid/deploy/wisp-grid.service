@@ -10,7 +10,7 @@ User=wisp
 Environment=GRID_DATA=/var/lib/wisp-grid
 ExecStartPre=+/opt/wisp-grid/deploy/firewall.sh
 ExecStart=/opt/wisp-grid/bin/wisp-grid serve --data /var/lib/wisp-grid
-# grid.json's auth read again, no restart (wisp-grid auth apply; ADR-0150)
+# grid.json's auth read again, no restart (wisp-grid auth apply; ADR-0152)
 ExecReload=/bin/kill -HUP $MAINPID
 Restart=on-failure
 TimeoutStopSec=30

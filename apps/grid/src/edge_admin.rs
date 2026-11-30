@@ -1,4 +1,4 @@
-//! The grid's admins (grid.json `auth.admins`) offboarding people from wisp or a script (ADR-0150, `offboard.rs`):
+//! The grid's admins (grid.json `auth.admins`) offboarding people from wisp or a script (ADR-0152, `offboard.rs`):
 //!
 //! | route | what |
 //! |---|---|

@@ -1,4 +1,4 @@
-//! SCIM 2.0 for a team (ADR-0150): the team's identity provider (Okta, Microsoft Entra, `OneLogin`, `JumpCloud`…) keeps
+//! SCIM 2.0 for a team (ADR-0152): the team's identity provider (Okta, Microsoft Entra, `OneLogin`, `JumpCloud`…) keeps
 //! its people and groups here, and the grid acts on them at once. The HTTP side is `edge_scim.rs`; the request shapes
 //! `scim_ops.rs`.
 //!

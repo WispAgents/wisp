@@ -1,4 +1,4 @@
-//! The grid's sign-in settings as code (ADR-0150): grid.json's `auth` is read again, without a restart, on SIGHUP
+//! The grid's sign-in settings as code (ADR-0152): grid.json's `auth` is read again, without a restart, on SIGHUP
 //! (`systemctl reload wisp-grid`, which `wisp-grid auth apply` asks for), and put in force whole: its providers (their
 //! secrets read again), `signup`, `allow`, `admins`, `teamSso`. A sign-in already on its way finishes with what it
 //! started with. A file that doesn't load is refused and the settings in force stay.

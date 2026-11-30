@@ -11,7 +11,7 @@
 //!
 //! - `wisp-grid waitlist [--data DIR]`: who's waiting for a seat or for the phone apps, and who wants more machines (Add a cloud machine).
 //!
-//! - `wisp-grid auth show|check|apply` and `wisp-grid user list|disable|enable|signout` (`cli_admin.rs`, ADR-0150).
+//! - `wisp-grid auth show|check|apply` and `wisp-grid user list|disable|enable|signout` (`cli_admin.rs`, ADR-0152).
 //!
 //! `dev` and `serve` stop every box before they exit, on Ctrl-C or SIGTERM: no box outlives the grid.
 use std::path::PathBuf;
@@ -55,7 +55,7 @@ pub async fn main(args: Vec<String>) -> i32 {
                 1
             }
         },
-        Some(which @ ("auth" | "user")) => {
+        Some(which @ ("auth" | "user" | "users")) => {
             let data = flag(&args, "--data").map(PathBuf::from);
             // the words without `--data DIR` / `--data=DIR`
             let mut words = Vec::new();
@@ -299,7 +299,7 @@ async fn serve(data: Option<PathBuf>) -> crate::Result<()> {
         if providers.is_empty() { "none set up (auth.providers)".to_owned() } else { providers.join(", ") },
         cfg.hostd.driver
     );
-    // `wisp-grid auth apply` finds the grid to reload here (SIGHUP; ADR-0150)
+    // `wisp-grid auth apply` finds the grid to reload here (SIGHUP; ADR-0152)
     let pid = admin::pid_file(&cfg.data_dir);
     let _ = std::fs::write(&pid, std::process::id().to_string());
     let grid = crate::edge::Grid::new(cfg, db, clock, boxes);

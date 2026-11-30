@@ -10,7 +10,7 @@
 //!
 //! A team always keeps an owner: the last one can't leave or be removed.
 //!
-//! A team whose own sign-in is required (ADR-0150, `team_sso.rs`) counts someone in it only while their sign-in with
+//! A team whose own sign-in is required (ADR-0152, `team_sso.rs`) counts someone in it only while their sign-in with
 //! it is fresh: [`Teams::role`] refuses a member, admin or viewer whose `sso:<team>` identity last signed in more than
 //! the team's `session_hours` ago (or never). Owners always count, so a broken identity provider never locks the team
 //! out of its own settings.

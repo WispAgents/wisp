@@ -208,7 +208,7 @@ pub const MIGRATIONS: &[&str] = &[
     r"CREATE TABLE team_github (
      team_id TEXT PRIMARY KEY REFERENCES teams(id) ON DELETE CASCADE, installation_id INTEGER UNIQUE NOT NULL,
      account TEXT NOT NULL, connected_by TEXT NOT NULL, connected_at INTEGER NOT NULL);",
-    // ADR-0150: a team's own sign-in (OIDC, `team_sso`, its client secret sealed on the hub's account), the accounts it
+    // ADR-0152: a team's own sign-in (OIDC, `team_sso`, its client secret sealed on the hub's account), the accounts it
     // made (`users.managed_by`), when each identity last signed in (a required SSO's freshness) with what it said then
     // (`email_verified`, GitHub `orgs`: the offboarding sweep re-checks `auth.allow` from them), and SCIM 2.0: its
     // tokens, the users and groups the team's identity provider keeps here.

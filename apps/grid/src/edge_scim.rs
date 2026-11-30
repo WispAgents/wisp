@@ -1,4 +1,4 @@
-//! SCIM 2.0 (RFC 7643, 7644) for a team at `/scim/v2/<team>` (ADR-0150, `scim.rs`): what the team's identity provider
+//! SCIM 2.0 (RFC 7643, 7644) for a team at `/scim/v2/<team>` (ADR-0152, `scim.rs`): what the team's identity provider
 //! calls with the team's SCIM token (`Authorization: Bearer wgs_…`), and nothing else reaches.
 //!
 //! `ServiceProviderConfig`, `ResourceTypes`, `Schemas`; `Users` and `Groups`: list (`filter=attr eq "v"`,
@@ -220,7 +220,7 @@ impl Grid {
 fn service_provider_config(base: &str) -> Value {
     json!({
         "schemas": ["urn:ietf:params:scim:schemas:core:2.0:ServiceProviderConfig"],
-        "documentationUri": "https://trywisp.dev/guides/declare/team-sign-in/",
+        "documentationUri": "https://trywisp.dev/docs/guides/declare/team-sign-in/",
         "patch": { "supported": true },
         "bulk": { "supported": false, "maxOperations": 0, "maxPayloadSize": 0 },
         "filter": { "supported": true, "maxResults": MAX_COUNT },

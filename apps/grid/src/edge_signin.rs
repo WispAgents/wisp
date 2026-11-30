@@ -3,7 +3,7 @@
 //! `?link=1` on start, signed in, adds a second way in to that account instead.
 //!
 //! The providers and `auth` settings in force are [`AuthLive`], swapped whole by a reload (`wisp-grid auth apply`,
-//! SIGHUP; ADR-0150) while sign-ins on their way finish. A team's own sign-in (`sso:<team>`, `edge_team_sso.rs`) is
+//! SIGHUP; ADR-0152) while sign-ins on their way finish. A team's own sign-in (`sso:<team>`, `edge_team_sso.rs`) is
 //! made from its row per sign-in and reached through [`crate::public_http::PublicHttp`].
 
 use std::sync::Arc;

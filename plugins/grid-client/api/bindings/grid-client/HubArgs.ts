@@ -6,7 +6,7 @@
 export type HubArgs = { 
 /**
  * show | create | restart | delete | invites | uninvite | join | keys | unkey | secrets | unset | logout | deploys |
- * urls | unurl
+ * urls | unurl | sso | sso-off | scim-tokens | scim-revoke (ADR-0152)
  */
 op: string, 
 /**
@@ -14,7 +14,7 @@ op: string,
  */
 team: string, 
 /**
- * an invite's, a key's or a trigger URL's id (uninvite, unkey, unurl)
+ * an invite's, a key's, a trigger URL's or a SCIM token's id (uninvite, unkey, unurl, scim-revoke)
  */
 id: string, 
 /**

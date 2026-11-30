@@ -1,4 +1,4 @@
-//! A team's own sign-in (ADR-0150): an `OpenID` Connect issuer the team's owners set (Okta, Microsoft Entra, Google
+//! A team's own sign-in (ADR-0152): an `OpenID` Connect issuer the team's owners set (Okta, Microsoft Entra, Google
 //! Workspace, Keycloak, Auth0…), offered at `/sso/<team>` as the provider `sso:<team>`. Its client secret is sealed on
 //! the hub's account (`secrets.rs`); every other setting is a `team_sso` row.
 //!

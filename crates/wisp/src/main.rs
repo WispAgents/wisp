@@ -23,6 +23,7 @@ mod groups;
 mod history_cli;
 mod hook_cli;
 mod hub_cli;
+mod hub_sso_cli;
 mod mcp_stdio;
 mod mcp_tasks;
 mod notes_cli;
@@ -597,11 +598,12 @@ async fn shared_and_cloud(first: &str, p: &Parsed, o: &code::Opts, port: u16, cw
         }
         "shares" if o.words.is_empty() => cloud_cli::shares(&connect().await?, &o).await?,
         "cloud"
-            if o.words.len() <= 2
+            if (o.words.len() <= 2
                 && matches!(
                     o.words.first().map(String::as_str),
                     None | Some("signin" | "login" | "signout" | "logout" | "status" | "accounts" | "switch" | "remove" | "rm")
-                ) =>
+                ))
+                || (o.words.len() <= 3 && o.words.first().map(String::as_str) == Some("users")) =>
         {
             cloud_cli::cloud(&connect().await?, &o).await?
         }
@@ -694,6 +696,7 @@ async fn areas(first: &str, p: &Parsed, o: &code::Opts, port: u16, cwd: &Path) -
             cloud_cli::team(&connect().await?, &o).await?
         }
         // a team's hub (ADR-0148): its address, people, invites, keys, secrets, deploys
+        "team" | "teams" if o.words.first().is_some_and(|w| w == "sso" || w == "scim") => hub_sso_cli::team(&connect().await?, &o).await?,
         "team" | "teams" if o.words.first().is_some_and(|w| hub_cli::OPS.contains(&w.as_str())) => {
             hub_cli::team(&connect().await?, &o).await?
         }

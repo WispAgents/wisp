@@ -53,6 +53,10 @@ pub fn hub_call(a: &api::HubArgs) -> Result<(&'static str, String, Option<Value>
         "unset" => ("DELETE", format!("/api/teams/{t}/secrets/{}", segment(&a.name, "secret")?), None),
         "logout" => ("DELETE", format!("/api/teams/{t}/secrets/logins/{}", segment(&a.name, "sign-in")?), None),
         "deploys" => ("GET", format!("/api/teams/{t}/deploys"), None),
+        "sso" => ("GET", format!("/api/teams/{t}/sso"), None),
+        "sso-off" => ("DELETE", format!("/api/teams/{t}/sso"), None),
+        "scim-tokens" => ("GET", format!("/api/teams/{t}/scim/tokens"), None),
+        "scim-revoke" => ("DELETE", format!("/api/teams/{t}/scim/tokens/{}", segment(&a.id, "SCIM token")?), None),
         "urls" => ("GET", format!("/api/teams/{t}/hooks"), None),
         // its GitHub App (ADR-0148 §8e): whether the grid has one and the team's installation; where to install it;
         // untie it
@@ -121,6 +125,38 @@ pub async fn secret_set(st: &Arc<St>, a: &api::HubSecretArgs) -> Result<Value> {
     grid(st, "PUT", &format!("/api/teams/{t}/secrets"), Some(&json!({ "key": a.name, "value": a.value }))).await
 }
 
+/// A team's own sign-in set (ADR-0152): the grid checks it and keeps the secret sealed.
+pub async fn sso_set(st: &Arc<St>, a: &api::HubSsoArgs) -> Result<Value> {
+    let t = slug(&a.team)?;
+    if !a.settings.is_object() {
+        return Err(WireError::invalid("settings: the team's sign-in, as an object (issuer, clientId, …)"));
+    }
+    grid(st, "PUT", &format!("/api/teams/{t}/sso"), Some(&a.settings)).await
+}
+
+/// A SCIM token for team `team`'s identity provider, said once.
+pub async fn scim_token(st: &Arc<St>, a: &api::HubScimArgs) -> Result<Value> {
+    let t = slug(&a.team)?;
+    grid(st, "POST", &format!("/api/teams/{t}/scim/tokens"), Some(&json!({}))).await
+}
+
+/// The grid's people, for one of its admins.
+pub async fn users(st: &Arc<St>) -> Result<Value> {
+    grid(st, "GET", "/api/admin/users", None).await
+}
+
+/// Someone turned off, back on, or signed out everywhere, by one of the grid's admins.
+pub async fn user_set(st: &Arc<St>, a: &api::GridUserArgs) -> Result<Value> {
+    let op @ ("disable" | "enable" | "signout") = a.op.as_str() else {
+        return Err(WireError::invalid("op: disable, enable or signout"));
+    };
+    let h = a.handle.trim();
+    if h.is_empty() || h.len() > 40 || !h.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-') {
+        return Err(WireError::invalid("handle: someone's handle on the grid"));
+    }
+    grid(st, "POST", &format!("/api/admin/users/{h}/{op}"), Some(&json!({}))).await
+}
+
 /// A `resources.*` command on the hub's own wisp, as you: its result, or its refusal in its own words.
 pub async fn call(st: &Arc<St>, a: &api::HubCallArgs) -> Result<Value> {
     if !api::HUB_CALLS.contains(&a.cmd.as_str()) {
@@ -182,6 +218,15 @@ mod tests {
             path(&api::HubArgs { name: "GH_TOKEN".into(), ..op("unset", "acme") }),
             ("DELETE", "/api/teams/acme/secrets/GH_TOKEN".to_owned())
         );
+        // a team's own sign-in and SCIM (ADR-0152)
+        assert_eq!(path(&op("sso", "acme")), ("GET", "/api/teams/acme/sso".to_owned()));
+        assert_eq!(path(&op("sso-off", "acme")), ("DELETE", "/api/teams/acme/sso".to_owned()));
+        assert_eq!(path(&op("scim-tokens", "acme")), ("GET", "/api/teams/acme/scim/tokens".to_owned()));
+        assert_eq!(
+            path(&api::HubArgs { id: "9f".into(), ..op("scim-revoke", "acme") }),
+            ("DELETE", "/api/teams/acme/scim/tokens/9f".to_owned())
+        );
+        assert!(hub_call(&api::HubArgs { id: "9f/../x".into(), ..op("scim-revoke", "acme") }).is_err());
         // nothing that isn't a slug or a segment reaches the grid's path
         assert!(hub_call(&op("show", "../keys")).is_err());
         assert!(hub_call(&api::HubArgs { id: "../../x".into(), ..op("unkey", "acme") }).is_err());

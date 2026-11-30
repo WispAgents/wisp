@@ -129,9 +129,9 @@ pub struct Grid {
     fresh_keys: crate::keys_fresh::FreshKeys,
     pub shares: Shares,
     pub teams: Teams,
-    /// teams' own sign-in (`team_sso.rs`, ADR-0150)
+    /// teams' own sign-in (`team_sso.rs`, ADR-0152)
     pub sso: crate::team_sso::Sso,
-    /// teams' SCIM (`scim.rs`, ADR-0150)
+    /// teams' SCIM (`scim.rs`, ADR-0152)
     pub scim: crate::scim::Scim,
     pub tunnels: Arc<Tunnels>,
     pub boxes: Arc<ProcessHost>,
@@ -339,7 +339,7 @@ impl Grid {
         if let Some(r) = self.cross_site_api(&method, &parts, req.headers(), &who) {
             return Ok(r);
         }
-        // a team's identity provider keeping its people here (edge_scim.rs, ADR-0150)
+        // a team's identity provider keeping its people here (edge_scim.rs, ADR-0152)
         if let ["scim", "v2", slug, rest @ ..] = parts.as_slice() {
             let (slug, rest): (String, Vec<String>) = ((*slug).to_owned(), rest.iter().map(|s| (*s).to_owned()).collect());
             let q = q.to_owned();

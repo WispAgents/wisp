@@ -52,7 +52,8 @@ wisp team deploys <team>            what was deployed to the hub, by whom, from 
 wisp team url <team> <trigger>      a URL that starts the hub's webhook trigger from the internet, shown once
 wisp team urls|url-revoke <team> [id]   the hub's trigger URLs; revoke one
 wisp team github <team> [connect|disconnect]   the hub's GitHub App: connected to what; install it; untie it
-wisp team delete <team> --yes       the team, its hub and everything on it";
+wisp team delete <team> --yes       the team, its hub and everything on it
+wisp team sso <team> [set FILE|off]   its own sign-in (OIDC SSO); wisp team scim <team> token|tokens|revoke   SCIM";
 
 fn s<'a>(v: &'a Value, k: &str) -> &'a str {
     v.get(k).and_then(Value::as_str).unwrap_or_default()

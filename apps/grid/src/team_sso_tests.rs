@@ -1,4 +1,4 @@
-//! A team's own sign-in (ADR-0150): its settings' checks, who sets it, the secret sealed, the roles its groups give, and
+//! A team's own sign-in (ADR-0152): its settings' checks, who sets it, the secret sealed, the roles its groups give, and
 //! a required sign-in's freshness in `Teams::role`.
 #![allow(clippy::unwrap_used)]
 

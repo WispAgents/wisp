@@ -1,4 +1,4 @@
-//! A team's own sign-in end to end through the edge's routes (ADR-0150): the owner sets it, someone signs in at
+//! A team's own sign-in end to end through the edge's routes (ADR-0152): the owner sets it, someone signs in at
 //! `/sso/acme` with an identity provider that signs real ID tokens, comes in with the role their groups give; SCIM
 //! turns them off over HTTP; the grid's admin turns someone off; a reload narrows `allow` and the sweep signs out.
 #![allow(clippy::unwrap_used, clippy::too_many_lines, clippy::many_single_char_names, clippy::needless_pass_by_value)]

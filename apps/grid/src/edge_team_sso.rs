@@ -1,4 +1,4 @@
-//! A team's own sign-in at the edge (ADR-0150, `team_sso.rs`, `scim.rs`).
+//! A team's own sign-in at the edge (ADR-0152, `team_sso.rs`, `scim.rs`).
 //!
 //! | route | who | what |
 //! |---|---|---|
@@ -156,6 +156,23 @@ impl Grid {
             ("DELETE", ["scim", "tokens", id]) => Ok(json(200, &json!({ "revoked": self.scim.token_revoke(me, slug, id)? }))),
             _ => Ok(json(404, &json!({ "error": "not found" }))),
         }
+    }
+
+    /// What the team's page says about its sign-in.
+    pub(super) fn sso_row(&self, slug: &str) -> Result<crate::pages::SsoRow> {
+        let v = self.sso_view(slug, self.sso.get(slug)?.as_ref());
+        let t = |k: &str| v[k].as_str().unwrap_or_default().to_owned();
+        let c = &v["settings"];
+        Ok(crate::pages::SsoRow {
+            on: self.teams.sso(),
+            issuer: c["issuer"].as_str().map(str::to_owned),
+            domains: c["domains"].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect(),
+            required: c["required"] == true,
+            scim: c["scim"] == true,
+            callback: t("callback"),
+            scim_url: t("scimUrl"),
+            sign_in: t("signIn"),
+        })
     }
 
     /// The headers' bearer, for SCIM.

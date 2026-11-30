@@ -27,6 +27,7 @@ mod signin;
 mod site;
 mod site_css;
 mod teams;
+mod teams_sso;
 mod time;
 
 pub use account::{AccountPage, DeviceView, IdentityView, KeyView, RouteView, account_page};
@@ -41,6 +42,7 @@ pub use machines::{MachineView, Wish};
 pub use share::{SharePassPage, ShareViewPage, WebLook, share_pass_page, share_view_page};
 pub use signin::{Seats, SignInPage, dev_sign_in_page, sign_in_page};
 pub use teams::{DeployRow, GithubRow, HookRow, HubKeyRow, InviteRow, MemberRow, TeamPage, TeamRow, TeamsPage, team_page, teams_page};
+pub use teams_sso::SsoRow;
 pub use time::iso_day;
 
 use crate::config::GridConfig;

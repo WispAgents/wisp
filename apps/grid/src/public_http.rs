@@ -1,4 +1,4 @@
-//! The HTTP a team's own sign-in uses (ADR-0150): its issuer is a URL a team owner typed, so the grid must never be
+//! The HTTP a team's own sign-in uses (ADR-0152): its issuer is a URL a team owner typed, so the grid must never be
 //! turned into a way to read its own network. Every call is `https` (a development grid also takes `http`), to a
 //! name that resolves to public addresses only (never loopback, private, link-local such as the cloud's metadata
 //! address, or carrier-grade NAT), follows no redirect, and takes at most 10 s and 1 MB.

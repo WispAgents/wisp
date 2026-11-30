@@ -1,4 +1,4 @@
-//! Offboarding (ADR-0150): signing out everywhere, turning an account off and on, and the allow-list sweep.
+//! Offboarding (ADR-0152): signing out everywhere, turning an account off and on, and the allow-list sweep.
 #![allow(clippy::unwrap_used, clippy::needless_pass_by_value)]
 
 use std::sync::Arc;

@@ -22,6 +22,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   rename on the side, an extra dependency, an unrelated config change). The PR panel lists the review's findings,
   with those in their own **Not asked for** group, and **Ask to fix** puts them all in the reply box. With the
   Steward's review on, they go back to the task to undo, unless the reviewer rated them low.
+- **A team's own sign-in (SSO) and SCIM** (ADR-0152), on wisp Cloud or your own Grid: a team's owner sets its
+  identity provider (Okta, Microsoft Entra, Google Workspace, Keycloak, Auth0: any OpenID Connect issuer) with
+  `wisp team sso <team> set sso.json`; people sign in at `/sso/<team>`, only at the team's domains, with a role per
+  group; `required` makes the hub ask for a fresh SSO sign-in; SCIM 2.0 (`wisp team scim <team> token`) adds people,
+  moves them between roles and takes them out at once. The team's page shows the redirect URI and SCIM URL to copy.
+- **Offboarding on the grid**: `wisp-grid user disable|enable|signout <handle>` on the server, `wisp cloud users` for
+  the grid's admins (`auth.admins`); turning someone off signs them out of every browser, app and API key at once.
+  A narrowed `auth.allow` signs out whoever it leaves out, at every reload and every hour.
+- **The grid's sign-in settings as code**: `wisp-grid auth show|check|apply <file>` checks `auth`, replaces it in
+  `grid.json` and reloads the running grid (`SIGHUP`, `systemctl reload wisp-grid`) without a restart.
 
 ### Fixed
 
@@ -34,6 +44,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   Now a prompt that starts with crew members is a job for each of them; with one member, the harness pill shows
   their own harness, model and thinking level, and a change there is for that job only. A member named later in a
   prompt (`fix it with @Bo`) joins the task, or the member's job, as a helper its agent can hand work to.
+- **Sign-in with an OpenID Connect provider on your own grid** (`oidc:<name>`) reached its callback URL
+  (`/auth/oidc%3A<name>/callback`) but the grid didn't decode the name in it, so it answered "That way of signing
+  in isn't set up on this grid."
 - **A cloud computer and its sandboxes sleep when idle while the app watches them.** The app's view of another
   machine's tasks (through this wisp's `/api/peer/…` proxy) counted on the grid as a request in flight for as long as
   the app was open, so they stayed up for hours with nothing running; it's a passive watch now, as a link's is.

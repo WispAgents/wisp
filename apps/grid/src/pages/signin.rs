@@ -51,7 +51,7 @@ pub struct SignInPage {
     pub last: String,
     /// `/signin` itself: the page opens at the way in, its first button focused.
     pub focus: bool,
-    /// Teams may sign in with their own SSO here (ADR-0150): the page asks for the team.
+    /// Teams may sign in with their own SSO here (ADR-0152): the page asks for the team.
     pub team_sso: bool,
 }
 
@@ -102,7 +102,7 @@ pub fn sign_in_page(cfg: &PageCfg, p: &SignInPage) -> String {
     out + &site_foot(cfg)
 }
 
-/// A team that signs in with its own SSO (ADR-0150): its name, then its identity provider.
+/// A team that signs in with its own SSO (ADR-0152): its name, then its identity provider.
 fn team_sso_box(ret: &str) -> String {
     format!(
         r#"<form class="join sso" method="get" action="/sso" id="sso">

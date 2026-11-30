@@ -5,7 +5,7 @@
 //! - `github`: OAuth 2 + the REST API (GitHub has no OIDC for users); the subject is the numeric id, never the
 //!   login, which can change;
 //! - `oidc:<name>`: any `OpenID` Connect issuer (GitLab, Microsoft, Keycloak, your company's);
-//! - `sso:<team>`: a team's own `OpenID` Connect issuer (ADR-0150, `team_sso.rs`), made per sign-in from its row.
+//! - `sso:<team>`: a team's own `OpenID` Connect issuer (ADR-0152, `team_sso.rs`), made per sign-in from its row.
 //!
 //! Every redirect carries `state` and PKCE (S256); OIDC adds a `nonce`, checked in the ID token with its
 //! signature (RS256 or ES256, from the issuer's JWKS), issuer, audience and expiry. A flow is kept here, in
@@ -45,7 +45,7 @@ pub struct Identity {
     pub avatar: String,
     /// GitHub orgs (lower-case), read only when an allow list names orgs
     pub orgs: Option<Vec<String>>,
-    /// OIDC: the ID token's claims, checked (a team's sign-in reads its groups from them, ADR-0150)
+    /// OIDC: the ID token's claims, checked (a team's sign-in reads its groups from them, ADR-0152)
     pub claims: Value,
 }
 
