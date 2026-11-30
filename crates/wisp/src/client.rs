@@ -67,6 +67,9 @@ pub struct Client {
     /// `--on <machine>`: commands go to that peer through this wisp (`machines.route`, same key)
     on: Option<String>,
     peer: std::sync::Arc<tokio::sync::OnceCell<(String, String)>>,
+    /// looks its machine up without saying `◌ on <name>`: a left task's notice before a command here said it as if the
+    /// command ran there (QA 2026-11-30)
+    quiet: bool,
     /// a team's hub (ADR-0148, `wisp grid plan|deploy`): every command goes there instead
     hub: Option<hub::Hub>,
 }
@@ -190,6 +193,7 @@ impl Client {
             token: std::env::var("WISP_TOKEN").ok().filter(|t| !t.is_empty()),
             on: ON.get().cloned(),
             peer: std::sync::Arc::default(),
+            quiet: false,
             hub: None,
         }
     }
@@ -204,7 +208,14 @@ impl Client {
     /// a terminal left is looked up where it runs.
     #[must_use]
     pub fn with_on(&self, on: Option<&str>) -> Self {
-        Self { on: on.map(str::to_owned), peer: std::sync::Arc::default(), ..self.clone() }
+        Self { on: on.map(str::to_owned), peer: std::sync::Arc::default(), quiet: true, ..self.clone() }
+    }
+
+    /// The machine `--on` named, as its id once a command has found it (a name can change; `wisp machines update
+    /// --name`), else as typed. None: this computer.
+    pub fn on_id(&self) -> Option<String> {
+        self.on.as_ref()?;
+        self.peer.get().map(|(id, _)| id.clone()).or_else(|| self.on.clone())
     }
 
     /// `--on <machine>`: the peer its commands run on, if any.
@@ -246,6 +257,7 @@ impl Client {
     /// The peer `--on` names, once: its id and name (it says which machine answers, on stderr).
     async fn peer(&self, on: &str) -> Result<(String, String)> {
         let c = self.clone();
+        let quiet = self.quiet;
         let on = on.to_owned();
         self.peer
             .get_or_try_init(|| async move {
@@ -258,7 +270,7 @@ impl Client {
                     .await?;
                 let (id, name) = find_peer(&list, &on).map_err(CliError::said)?;
                 let mut said = SAID_ON.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-                if !said.contains(&id) {
+                if !quiet && !said.contains(&id) {
                     said.push(id.clone());
                     eprintln!("  ◌ on {name}");
                 }

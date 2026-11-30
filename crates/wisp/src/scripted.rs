@@ -157,6 +157,19 @@ pub fn settled(t: &Value) -> bool {
     }
 }
 
+/// `--wait` on a command that started `id` (`wisp run`, a recipe, `resume`): until it settles or `limit` (`--timeout`),
+/// then what it did, and the code `wisp wait` exits with. They waited a fixed 30 minutes and exited 0 whatever the
+/// task did (QA 2026-11-30).
+pub async fn wait_shown(c: &Client, f: &Flags, id: &str, limit: Duration) -> Result<i32> {
+    let w = wait(c, id, limit).await?;
+    shown(c, f, id, Some(w)).await
+}
+
+/// `--timeout` for a command's `--wait`, said before anything starts: a usage error (exit 2) for a value that's none.
+pub fn wait_limit(timeout: Option<&str>) -> Result<Duration> {
+    wait_timeout(timeout).map_err(CliError::Usage)
+}
+
 /// Until the task needs you ([`settled`]), from its topic: no polling.
 pub async fn wait(c: &Client, id: &str, timeout: Duration) -> Result<Value> {
     let seen = std::sync::Mutex::new(None);

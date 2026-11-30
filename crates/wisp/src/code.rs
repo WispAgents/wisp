@@ -38,6 +38,9 @@ pub struct Opts {
     pub last: Option<usize>,
     pub project: Option<String>,
     pub wait: bool,
+    /// `--timeout 30s|10m|2h` with `--wait` (`scripted::wait_timeout`): it was a word, and `wisp rerun <id> --wait
+    /// --timeout 4s` printed the usage (QA 2026-11-30)
+    pub timeout: Option<String>,
     pub crew: Option<String>,
     pub workflow: Option<String>,
     /// `--since 7d` (or 12h, 30m, a date)
@@ -156,6 +159,7 @@ pub fn opts(argv: &[String]) -> Opts {
             "--yes" | "-y" => o.yes = true,
             "--json" => o.json = true,
             "--wait" | "-w" => o.wait = true,
+            "--timeout" => o.timeout = Some(val(&mut it)),
             "--fill-from-snapshot" => o.fill = true,
             // the parser's (main.rs answers it before any command): never a word a command reads as its argument (audit
             // H1: `wisp workspace new --help` made a workspace named `--help`)
@@ -775,6 +779,13 @@ mod json_tests {
 #[cfg(test)]
 mod export_ask_tests {
     use super::*;
+
+    /// QA 2026-11-30: `wisp rerun <id> --wait --timeout 4s` printed the usage: `--timeout` and its value were words.
+    #[test]
+    fn timeout_is_an_option_not_words() {
+        let o = opts(&["01abc".to_owned(), "--wait".to_owned(), "--timeout".to_owned(), "4s".to_owned()]);
+        assert_eq!((o.words, o.wait, o.timeout.as_deref()), (vec!["01abc".to_owned()], true, Some("4s")));
+    }
 
     /// Audit C5: `wisp export --format xml` wrote YAML and exited 0. A format wisp can't write is named, with the ones
     /// it can.

@@ -43,6 +43,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **`--wait` on `wisp run`, `rerun` and `resume` takes `--timeout` and exits as `wisp wait` does** (0 done, 1 failed,
+  3 asks, 124 timed out): they waited 30 minutes (rerun: without end) and exited 0 whatever the task did; `rerun
+  --timeout` printed the usage, and `resume --wait` didn't wait.
+- **A machine a refused `wisp machines stop` was reconnecting to comes back on its own**; it was left in error.
+- **`wisp mcp --on box` is refused**: it served this computer's wisp, so an editor set up that way acted here.
+- **A left task's notice on another machine no longer prints `◌ on <machine>`** before a command run here, and it
+  follows the machine through a rename.
 - **A verb's own `--on` is its own** wherever its plugin declares one: `wisp automations trigger switch --name n --on
   false` (and `accounts watch ask`, `grid-client computer`) said "no machine false" and couldn't be run at all.
 - **`wisp machines stop` that can't stop a machine leaves it connected**: a loopback wisp refused, and the machine

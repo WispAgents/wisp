@@ -148,8 +148,10 @@ async fn stop(st: &Arc<State>, a: c::StopArgs) -> Res<PeerView> {
     if let Err(e) = t.stop_remote(row, pid, Arc::new(PeerIo::quiet_with(&a.id, secret))).await {
         // nothing was stopped (a loopback wisp can't be from here, an ssh one failed): the link comes back as it was.
         // It stayed off, and every `--on` said the machine was offline while its wisp ran (QA 2026-11-30)
-        if was.is_some_and(|s| s != PeerState::Off) {
-            let _ = manager::connect(st, &a.id, false);
+        // retrying, as a link that was up or on its way does: without it, one that was reconnecting failed its one try
+        // and stayed in error after the machine came back (QA 2026-11-30)
+        if was.is_some_and(|s| matches!(s, PeerState::Online | PeerState::Connecting | PeerState::Reconnecting | PeerState::Asleep)) {
+            let _ = manager::connect(st, &a.id, true);
         }
         return Err(e.into());
     }
