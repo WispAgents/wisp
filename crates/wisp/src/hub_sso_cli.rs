@@ -1,7 +1,8 @@
 //! A team's own sign-in and SCIM (ADR-0150), and the grid's people for its admins, through this wisp's grid sign-in:
 //!
 //! - `wisp team sso <team>`: its sign-in (never the secret), the callback URL to give the identity provider;
-//! - `wisp team sso <team> set FILE` (JSON: `issuer`, `clientId`, `clientSecret` the first time, `domains`,
+//! - `wisp team sso <team> set FILE` (JSON: `issuer`, `clientId`, `clientSecret` the first time, or `"protocol": "saml"`
+//!   with `idpMetadataUrl` or `idpMetadata` (ADR-0154); `domains`,
 //!   `required`, `defaultRole`, `groupsClaim`, `groupRoles`, `sessionHours`, `scim`); `"clientSecret": "-"` takes it
 //!   piped in or typed hidden instead, so it's never in the file or the shell's history;
 //! - `wisp team sso <team> off`;
@@ -51,7 +52,8 @@ fn print_sso(v: &Value, st: &wisp_cli_core::Style) {
     match v.get("settings").filter(|x| x.is_object()) {
         None => say(&format!("  {team} signs in the grid's ways. Set its own: wisp team sso {team} set sso.json")),
         Some(c) => {
-            say(&format!("  {}  {}", paint(st, BOLD, team), s(c, "issuer")));
+            let proto = if s(c, "protocol") == "saml" { "SAML" } else { "OIDC" };
+            say(&format!("  {}  {proto}  {}", paint(st, BOLD, team), s(c, "issuer")));
             let domains: Vec<&str> = c["domains"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
             say(&format!(
                 "    lets in: {} · default role: {} · required: {} ({} h) · SCIM: {}",
@@ -66,7 +68,23 @@ fn print_sso(v: &Value, st: &wisp_cli_core::Style) {
             }
         }
     }
-    say(&paint(st, DIM, &format!("    callback (redirect URI): {}", s(v, "callback"))));
+    let saml = v.pointer("/settings/protocol").and_then(Value::as_str) == Some("saml");
+    if saml {
+        // what a SAML identity provider is given (ADR-0154)
+        say(&paint(
+            st,
+            DIM,
+            &format!("    SAML entity ID (audience): {}", v.pointer("/saml/entityId").and_then(Value::as_str).unwrap_or_default()),
+        ));
+        say(&paint(
+            st,
+            DIM,
+            &format!("    ACS URL (single sign-on URL): {}", v.pointer("/saml/acsUrl").and_then(Value::as_str).unwrap_or_default()),
+        ));
+        say(&paint(st, DIM, &format!("    our metadata: {}", v.pointer("/saml/metadataUrl").and_then(Value::as_str).unwrap_or_default())));
+    } else {
+        say(&paint(st, DIM, &format!("    callback (redirect URI): {}", s(v, "callback"))));
+    }
     say(&paint(st, DIM, &format!("    sign-in link: {}   SCIM: {}", s(v, "signIn"), s(v, "scimUrl"))));
 }
 

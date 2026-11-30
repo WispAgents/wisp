@@ -91,7 +91,7 @@ impl Grid {
             }
             (_, ["api", "teams", slug, "github"]) => self.hub_github_api(method, &me, slug),
             (_, ["api", "teams", slug, rest @ ..]) if matches!(rest, ["sso"] | ["scim", "tokens", ..]) => {
-                self.team_sso_api(method, &me, slug, rest, &b)
+                self.team_sso_api(method, &me, slug, rest, &b).await
             }
             ("GET", ["api", "teams", slug, "deploys"]) => {
                 let hub = self.member_hub(&me, slug)?;

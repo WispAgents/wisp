@@ -95,6 +95,8 @@ mod shares_route;
 mod signin;
 #[path = "edge_sites.rs"]
 mod sites;
+#[path = "edge_team_saml.rs"]
+mod team_saml;
 #[path = "edge_team_sso.rs"]
 mod team_sso;
 #[path = "edge_teams_pages.rs"]
@@ -103,6 +105,7 @@ mod teams_pages;
 mod waitlist;
 pub use serve::{bytes_body, dev, dev_with, serve};
 pub use signin::{AuthLive, Reqwest, SignIn};
+pub use team_saml::SamlState;
 
 /// The grid's session cookie.
 pub const COOKIE: &str = "wisp_grid";

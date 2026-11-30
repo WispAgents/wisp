@@ -238,6 +238,12 @@ pub const MIGRATIONS: &[&str] = &[
    CREATE TABLE team_scim_members (
      group_id TEXT NOT NULL REFERENCES team_scim_groups(id) ON DELETE CASCADE,
      scim_user_id TEXT NOT NULL REFERENCES team_scim_users(id) ON DELETE CASCADE, PRIMARY KEY (group_id, scim_user_id));",
+    // ADR-0154: a team's sign-in may be SAML: its identity provider's metadata (public: entity ID, sign-on URL, signing
+    // certificates), where it came from, and the attribute its address is under
+    r"ALTER TABLE team_sso ADD COLUMN protocol TEXT NOT NULL DEFAULT 'oidc';
+   ALTER TABLE team_sso ADD COLUMN saml_metadata TEXT;
+   ALTER TABLE team_sso ADD COLUMN saml_metadata_url TEXT NOT NULL DEFAULT '';
+   ALTER TABLE team_sso ADD COLUMN email_attribute TEXT NOT NULL DEFAULT '';",
 ];
 
 /// Every table the migrations make (and `meta`), for tests and `wisp grid backup` checks.

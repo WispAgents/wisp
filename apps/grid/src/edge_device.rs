@@ -31,8 +31,12 @@ impl Grid {
             || matches!((m, p), ("GET" | "POST", ["activate"]))
             || matches!(
                 (m, p),
-                ("GET", ["auth", "dev"] | ["events" | "signin"] | ["auth", _, "start" | "callback"] | ["api", "me" | "computers"])
-            );
+                (
+                    "GET",
+                    ["auth", "dev"] | ["events" | "signin"] | ["auth", _, "start" | "callback"] | ["api", "me" | "computers"] | ["saml", _]
+                )
+            )
+            || matches!((m, p), ("POST", ["saml", _, "acs"]));
         if !ours {
             return None;
         }
@@ -75,6 +79,9 @@ impl Grid {
             // a provider's id is written into its callback URL encoded (`oidc%3Acorp`, `sso%3Aacme`)
             ("GET", ["auth", id, "start"]) => self.auth_start(h, &crate::http::decode_component(id), q).await,
             ("GET", ["auth", id, "callback"]) => Ok(self.auth_callback(h, &crate::http::decode_component(id), q).await),
+            // a team's SAML sign-in (edge_team_saml.rs, ADR-0154): the IdP posts here; our metadata for it
+            ("POST", ["saml", slug, "acs"]) => Ok(self.saml_acs(h, &format!("sso:{slug}"), bytes)),
+            ("GET", ["saml", slug]) => self.saml_metadata(slug),
             ("GET", ["api", "me"]) => {
                 let Who::Device(u, _) = who else { return Err(bad("Sign in first.", 401)) };
                 let computers: Vec<Value> = self.accounts.computers(&u.id)?.iter().map(|c| self.computer_view(c)).collect();
