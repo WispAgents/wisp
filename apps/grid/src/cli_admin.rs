@@ -44,8 +44,9 @@ fn with_auth(cfg_file: &Path, data: &Path, auth: &Value) -> Result<(Value, crate
     written["auth"] = auth.clone();
     let dir = std::env::temp_dir().join(format!("wisp-grid-auth-check-{}", std::process::id()));
     std::fs::create_dir_all(&dir)?;
+    // the probe may hold an inline client secret: nobody else on the machine reads it, even for a moment
+    crate::db::private(&dir, &[])?;
     let probe = dir.join("grid.json");
-    std::fs::write(&probe, written.to_string())?;
     // a relative secret file is the data folder's, as in the real one
     let mut abs = written.clone();
     if let Some(ps) = abs.pointer_mut("/auth/providers").and_then(Value::as_object_mut) {
@@ -105,6 +106,7 @@ pub fn auth(args: &[String], data: Option<PathBuf>) -> Result<String> {
             let (written, checked) = with_auth(&cfg.file, &cfg.data_dir, &auth_of(Path::new(file))?)?;
             let tmp = cfg.file.with_extension("json.new");
             std::fs::write(&tmp, format!("{}\n", serde_json::to_string_pretty(&written)?))?;
+            crate::db::private(&cfg.data_dir, &[&tmp])?;
             std::fs::rename(&tmp, &cfg.file)?;
             let told = reload(&cfg.data_dir);
             Ok(format!("  ✓ grid.json's auth replaced\n{}  {told}\n", summary(&checked)))
@@ -205,6 +207,7 @@ pub fn backup(args: &[String], data: Option<PathBuf>) -> Result<String> {
     } else {
         let dir = crate::db::backups_dir(&cfg.data_dir);
         std::fs::create_dir_all(&dir)?;
+        crate::db::private(&dir, &[])?;
         let at = crate::mail::iso_of(clock.now_ms()).replace([':', '.'], "-");
         dir.join(format!("grid-{at}.db"))
     };
@@ -273,6 +276,16 @@ mod tests {
             crate::teams::Teams::new(db, clock).create(&ada, "acme", "").unwrap();
         }
         let out = dir.join("copy.db");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            // an older grid's folder and database were readable by anyone on the machine: opening makes them private
+            std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755)).unwrap();
+            std::fs::set_permissions(dir.join("grid.db"), std::fs::Permissions::from_mode(0o644)).unwrap();
+            drop(crate::db::Db::open(&dir, 1).unwrap());
+            assert_eq!(std::fs::metadata(&dir).unwrap().permissions().mode() & 0o777, 0o700);
+            assert_eq!(std::fs::metadata(dir.join("grid.db")).unwrap().permissions().mode() & 0o777, 0o600);
+        }
         let said = backup(&a(&["backup", "--out", out.to_str().unwrap()]), data.clone()).unwrap();
         assert!(said.contains("master.json"), "{said}");
         #[cfg(unix)]

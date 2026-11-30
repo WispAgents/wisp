@@ -27,6 +27,26 @@ pub fn backups_dir(data_dir: &Path) -> PathBuf {
     data_dir.join("backups")
 }
 
+/// The grid's own files are nobody else's on the host (ADR-0153): `dir` 0700, `files` 0600 (each that exists). grid.db
+/// holds people's addresses, the audit log and every token's hash; a backup is a whole grid.db. Not on Windows (no
+/// mode bits).
+#[allow(clippy::unnecessary_wraps)] // Windows has nothing to set
+pub fn private(dir: &Path, files: &[&Path]) -> Result<()> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))?;
+        for f in files {
+            if f.exists() {
+                std::fs::set_permissions(f, std::fs::Permissions::from_mode(0o600))?;
+            }
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = (dir, files);
+    Ok(())
+}
+
 fn quote(p: &Path) -> String {
     p.to_string_lossy().replace('\'', "''")
 }
@@ -54,6 +74,7 @@ fn migrate(conn: &mut Connection, dir: Option<&Path>, now_ms: i64) -> Result<()>
         std::fs::create_dir_all(backups_dir(d))?;
         let file = backups_dir(d).join(format!("grid-v{at}-{now_ms}.db"));
         conn.execute_batch(&format!("VACUUM INTO '{}'", quote(&file)))?;
+        private(&backups_dir(d), &[&file])?;
     }
     for (i, sql) in MIGRATIONS.iter().enumerate().skip(at) {
         let tx = conn.transaction()?;
@@ -73,7 +94,15 @@ impl Db {
     /// Open (and migrate) `<data_dir>/grid.db`. Startup only: the folder is made if it's missing.
     pub fn open(data_dir: &Path, now_ms: i64) -> Result<Self> {
         std::fs::create_dir_all(data_dir)?;
-        let mut conn = Connection::open(data_dir.join("grid.db"))?;
+        let file = data_dir.join("grid.db");
+        let mut conn = Connection::open(&file)?;
+        // the folder and the database private, whatever made them (an older grid made them 0755 and 0644)
+        private(data_dir, &[&file, &data_dir.join("grid.db-wal"), &data_dir.join("grid.db-shm"), &data_dir.join("grid.json")])?;
+        let backups = backups_dir(data_dir);
+        if backups.is_dir() {
+            let old: Vec<PathBuf> = std::fs::read_dir(&backups)?.filter_map(|e| e.ok().map(|e| e.path())).filter(|p| p.is_file()).collect();
+            private(&backups, &old.iter().map(PathBuf::as_path).collect::<Vec<_>>())?;
+        }
         pragmas(&conn)?;
         migrate(&mut conn, Some(data_dir), now_ms)?;
         Ok(Self { conn: Mutex::new(conn), dir: Some(data_dir.to_path_buf()) })
@@ -159,8 +188,9 @@ mod tests {
         // 14th push_handles (the phone relay, ADR-0065); the 15th app_waitlist (the site's Get the app); the 16th
         // device_codes.requester_ip and requester_agent (ADR-0129), no table; the 17th shares.cap (ADR-0130), no table; the
         // 18th hook_tokens and hook_held (a computer's webhook trigger URLs and the calls held for it, ADR-0148); the 19th
-        // team_invites, team_keys, team_deploys and team_hooks (team hubs, ADR-0148); the 20th team_github (its GitHub App).
-        assert_eq!(want.len(), 38);
-        assert_eq!(MIGRATIONS.len(), 20);
+        // team_invites, team_keys, team_deploys and team_hooks (team hubs, ADR-0148); the 20th team_github (its GitHub App);
+        // the 21st team_sso, team_scim_tokens, team_scim_users, team_scim_groups and team_scim_members (ADR-0152).
+        assert_eq!(want.len(), 43);
+        assert_eq!(MIGRATIONS.len(), 21);
     }
 }
