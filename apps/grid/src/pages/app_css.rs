@@ -163,6 +163,24 @@ a.r.link{color:inherit;text-decoration:none;cursor:pointer}a.r.link:hover{backgr
 .counts{font:12px var(--mono);color:var(--muted);font-weight:400}
 .crumb{margin:0 0 4px;font-size:12.5px}.crumb a{color:var(--muted);text-decoration:none;cursor:pointer}.crumb a:hover{color:var(--ink)}
 #hub .primary{flex:none;height:32px}
+/* A hub's pages (ADR-0148): a head with its state and address, four numbers, what's left to set up, tables for people and deploys */
+.h-head{display:flex;align-items:center;gap:14px;margin:0 0 4px}.h-head>.av{width:44px;height:44px;font-size:18px;flex:none}.h-head .tx{flex:1;min-width:0}.h-head .h1{margin:0}.h-head small{display:flex;align-items:center;gap:8px;margin-top:3px;color:var(--muted);font-size:13px;white-space:nowrap;overflow:hidden}.h-head small span:last-child{overflow:hidden;text-overflow:ellipsis}.h-head .ghost,.h-head .primary{flex:none;height:32px}
+.h-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:20px 0 0}
+.h-stat{display:block;min-width:0;padding:11px 14px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:inherit;text-decoration:none}a.h-stat{cursor:pointer}a.h-stat:hover{background:var(--bg-2)}
+.h-stat small{display:block;color:var(--muted);font-size:12px}.h-stat b{display:block;margin-top:4px;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.h-good{color:var(--good)}.h-warn,small.h-warn{color:var(--warn)}.h-bad{color:var(--bad)}
+.sechead{display:flex;align-items:center;gap:10px;margin:28px 0 8px}.sechead h2.sec{margin:0}.sechead>a{margin-left:auto;font-size:12.5px;color:var(--muted);text-decoration:none;cursor:pointer}.sechead>a:hover{color:var(--ink)}
+.acct.hub .sechead h2.sec{margin:0}.sechead+.hint{margin-top:-2px}.acct.hub .a-main>.h1+.hint{margin-top:6px}
+.h-ok{width:18px;height:18px;border-radius:50%;display:grid;place-items:center}.h-ok.y{background:color-mix(in srgb,var(--good) 20%,transparent);color:var(--good)}.h-ok.y svg{width:11px;height:11px}.h-ok.n{border:1.5px dashed var(--faint)}
+.h-tbl{width:100%;border-collapse:collapse;font-size:13px}.h-tbl th{padding:9px 14px;border-bottom:1px solid var(--line);color:var(--muted);font-size:12px;font-weight:500;text-align:left;white-space:nowrap}
+.h-tbl td{height:44px;padding:0 14px;border-bottom:1px solid var(--line);white-space:nowrap}.h-tbl tbody tr:last-child td{border-bottom:0}.h-tbl td.end{text-align:right}.h-tbl .dim,.h-tbl td.dim{color:var(--muted)}
+.h-tbl td.mono{max-width:220px;overflow:hidden;text-overflow:ellipsis;font:12px var(--mono)}.h-tbl .av.sm{display:inline-grid;place-items:center;margin-right:10px;vertical-align:middle}
+.h-tbl tr.h-has-err td{border-bottom:0}.h-tbl tr.h-err td{height:auto;padding:0 14px 10px;color:var(--bad);font:12px var(--mono);white-space:normal}
+.h-tbl select.input{width:auto;height:28px;padding:0 26px 0 8px;font:12.5px var(--sans);cursor:pointer}.h-tbl+.r{border-top:1px solid var(--line)}
+.h-chips{display:none}.acct.hub .a-nav a[aria-current]{background:var(--bg-2);color:var(--ink);font-weight:500}
+.danger-box{border-color:color-mix(in srgb,var(--bad) 30%,var(--line))}
+@media (max-width:899px){.acct.hub .a-side{display:none}.h-chips{display:flex;gap:6px;margin:0 -16px 16px;padding:0 16px;overflow-x:auto;scrollbar-width:none}.h-chips::-webkit-scrollbar{display:none}.h-chips a{flex:none;padding:6px 12px;border:1px solid var(--line);border-radius:999px;color:var(--muted);font-size:12.5px;text-decoration:none;white-space:nowrap;cursor:pointer}.h-chips a[aria-current]{border-color:var(--ink);color:var(--ink)}}
+@media (max-width:640px){.h-login{flex-wrap:wrap}.h-login .tx{flex:1 1 calc(100% - 44px)}.h-login .input{flex:1;min-width:0}.h-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.h-head .ghost{display:none}.h-tbl th,.h-tbl td{padding-left:12px;padding-right:12px}.h-tbl tr.h-err td{padding:0 12px 10px}}
 @media (max-width:640px){.key-f{flex-wrap:wrap}.key-f .input{min-width:0}#hub .r{flex-wrap:wrap}}
 "#;
 
