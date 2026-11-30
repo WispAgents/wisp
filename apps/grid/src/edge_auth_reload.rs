@@ -92,5 +92,8 @@ impl Grid {
                 }
             });
         }
+        // no SIGHUP off Unix: the sweep's loop alone holds the token
+        #[cfg(not(unix))]
+        drop(stop);
     }
 }

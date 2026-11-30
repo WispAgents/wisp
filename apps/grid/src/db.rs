@@ -44,6 +44,7 @@ fn tighten(data_dir: &Path, set: impl Fn(&Path) -> Result<()>) -> Vec<(PathBuf, 
 }
 
 /// `files` 0600, each that exists (no folder touched).
+#[allow(clippy::unnecessary_wraps)] // Windows has nothing to set
 fn private_files(files: &[&Path]) -> Result<()> {
     #[cfg(unix)]
     {
