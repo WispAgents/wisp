@@ -149,6 +149,7 @@ impl Budget {
                 && banked.is_none()
                 && acc.plan.is_none()
                 && acc.spent.is_none()
+                && acc.burn.is_empty()
             {
                 continue;
             }
@@ -164,6 +165,8 @@ impl Budget {
                 where_went,
                 plan: acc.plan.clone(),
                 spent: acc.spent.clone(),
+                burn: crate::burn::rates(acc),
+                burn_jump: crate::burn::jump(acc, crate::burn::MIN_JUMP),
             });
         }
         out
@@ -177,6 +180,11 @@ impl Budget {
     /// Ask near the limit's learned rate.
     pub fn rate(&self, agent: &str, account: &str, id: &str) -> Option<f64> {
         rate_of(self.get(agent, account)?, id)
+    }
+
+    /// Burn-rate watch: a run ended on this harness version (call before [`Self::spend`], which clears the run's move).
+    pub fn burn_note(&mut self, agent: &str, account: &str, model: &str, version: Option<&str>, tokens: Option<u64>, now: i64) -> bool {
+        self.touch(agent, account).is_some_and(|acc| crate::burn::note(acc, model, version, tokens, now))
     }
 
     /// A run on the account ended (budget.js:491): returns the drain it shows, if any.
@@ -227,6 +235,10 @@ impl Budget {
 
     /// Hide that window's drain card until a later run shows it again.
     pub fn dismiss_drain(&mut self, agent: &str, account: &str, id: &str, now: i64) -> bool {
+        // Burn-rate watch's card dismisses through the same command, by its jump's id (`burn:…`)
+        if id.starts_with("burn:") {
+            return self.touch(agent, account).is_some_and(|acc| crate::burn::dismiss(acc, id));
+        }
         if !self.get(agent, account).is_some_and(|a| a.drain.contains_key(id)) {
             return false;
         }

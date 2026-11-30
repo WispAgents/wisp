@@ -246,6 +246,7 @@ impl Runtime {
             cache_read_tokens: turn.stats.as_ref().and_then(cache_reads),
             first: turn.idx == 0,
             inner: s.parent_id.is_some() || matches!(turn.by.as_deref(), Some("wisp" | "compact")),
+            harness_version: harness_version(turn),
         })];
         match turn.status {
             TurnStatus::Done => out.push(Emitted::Task("task.finished", crate::host::fact(s, Some(&turn.id), "done", text, cost))),
@@ -477,6 +478,13 @@ fn said_signed_out(h: Option<&dyn wisp_runtime_api::Harness>, failed: bool, text
     failed && h.is_some_and(|h| h.auth_failed(text))
 }
 
+/// The harness's version this turn (TRY-37): what its CLI said (`cli.version`, kept by [`keep_facts`]), else the version
+/// wisp detected for it in this process (`setup::latest_versions`), else none.
+fn harness_version(turn: &Turn) -> Option<String> {
+    let said = turn.ext.get("wisp.runtime").and_then(|o| o["cli"]["version"].as_str()).map(str::trim).filter(|v| !v.is_empty());
+    said.map(str::to_owned).or_else(|| crate::setup::latest_versions().get(&format!("harness:{}", turn.agent)).cloned())
+}
+
 /// What the turn's slot keeps: its changes, what wisp can allow for Allow & retry (a Full auto run's refusals are its
 /// harness's own: v1 #777), whether it failed signed out, and `cli`: what the CLI was this turn (version, catalog), for
 /// the page's "since the last turn" line.
@@ -503,6 +511,19 @@ mod tests {
 
     use super::cache_reads;
     use crate::{Recorder, Runtime, repo::Repo, schema};
+
+    /// TRY-37: the version the CLI said this turn wins; without it, the one wisp detected; with neither, none
+    #[test]
+    fn a_turns_harness_version_is_what_its_cli_said_else_what_wisp_detected() {
+        let mut t = wisp_runtime_api::model::Turn { agent: "burnver-test".into(), ..wisp_runtime_api::model::Turn::default() };
+        assert_eq!(super::harness_version(&t), None);
+        crate::setup::note_version("harness:burnver-test", "1.5.16");
+        assert_eq!(super::harness_version(&t).as_deref(), Some("1.5.16"));
+        t.ext.insert("wisp.runtime".into(), serde_json::json!({ "cli": { "type": "cli", "version": "1.5.17" } }));
+        assert_eq!(super::harness_version(&t).as_deref(), Some("1.5.17"));
+        t.ext.insert("wisp.runtime".into(), serde_json::json!({ "cli": { "type": "cli", "version": " " } }));
+        assert_eq!(super::harness_version(&t).as_deref(), Some("1.5.16"), "a blank version is none");
+    }
 
     #[test]
     fn cache_reads_never_count_the_writes() {

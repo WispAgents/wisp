@@ -143,6 +143,12 @@ pub struct Acc {
     /// what its CLI last said was spent lately (opencode, Grok), with when it was read
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub spent: Option<wisp_budget_api::CliSpend>,
+    /// Burn-rate watch: tokens and plan moved by window, model and harness version (TRY-37)
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub burn: Vec<crate::burn::BurnCell>,
+    /// the jumps dismissed (`BurnJump::id`), at most a few
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub burn_seen: Vec<String>,
 }
 
 /// `agent@account`, the ledger's and the store's key.

@@ -285,6 +285,52 @@ pub struct AccountView {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub spent: Option<CliSpend>,
+    /// Burn-rate watch: the plan each harness version took per 1M tokens, by window and model, newest version first.
+    /// Additive (2026-11-30, TRY-37, ADR-0150).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<BurnRate>>", optional)]
+    pub burn: Vec<BurnRate>,
+    /// a version that takes much more of the plan per token than the one before it, not dismissed. Additive (2026-11-30).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub burn_jump: Option<BurnJump>,
+}
+
+/// One harness version's plan per token on one window and model (Burn-rate watch, ADR-0150).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "budget/")]
+pub struct BurnRate {
+    pub window: String,
+    pub label: String,
+    pub model: String,
+    pub version: String,
+    /// percent of the window per 1M tokens
+    pub per_m: f64,
+    pub tokens: f64,
+    pub runs: u32,
+    /// enough tokens to compare (`burn::MIN_TOKENS`)
+    pub enough: bool,
+    /// first seen
+    #[ts(type = "number")]
+    pub since: i64,
+}
+
+/// A version update that made the plan cost more per token (Burn-rate watch): `to` takes `ratio` times `from`'s.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "budget/")]
+pub struct BurnJump {
+    /// what Dismiss sends as the window (`budget.dismissDrain`): `burn:<window>|<model>|<from>|<to>`
+    pub id: String,
+    pub window: String,
+    pub label: String,
+    pub model: String,
+    pub from: String,
+    pub to: String,
+    pub ratio: f64,
+    pub from_per_m: f64,
+    pub to_per_m: f64,
 }
 
 /// A window's closed period (v1 `Budget.periods`). `cut`: it ended before its reset.

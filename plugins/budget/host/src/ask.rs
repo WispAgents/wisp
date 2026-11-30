@@ -227,6 +227,7 @@ mod tests {
             cache_read_tokens: None,
             first,
             inner: false,
+            harness_version: None,
         }
     }
 

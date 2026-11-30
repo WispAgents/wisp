@@ -125,6 +125,11 @@ pub struct TurnEnded {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[ts(as = "Option<bool>", optional)]
     pub inner: bool,
+    /// the harness's version this turn: what its CLI said, else what wisp detected. Burn-rate watch compares the plan
+    /// each version takes per token (TRY-37, ADR-0150). Additive (2026-11-30).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub harness_version: Option<String>,
 }
 durable!(TurnEnded = "turn.ended", |e| subject: e.session_id.0.clone(), key: e.turn_id.0.clone());
 

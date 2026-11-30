@@ -68,6 +68,19 @@ const env = (k: string): boolean => typeof process !== 'undefined' && process.en
 const COMPOSER = env('MOCK_COMPOSER');
 /** MOCK_HOLD: Ask near the limit holds Claude's sends (the hold row in New task and the reply box) */
 const HOLD = env('MOCK_HOLD');
+/** Burn-rate watch (TRY-37): Antigravity's account with two versions, 1.5.17 taking 4x 1.5.16's plan per token */
+const BURN = env('MOCK_BURN');
+const BURN_VIEW = {
+  account: 'default',
+  at: null,
+  windows: [{ id: 'five_hour', label: '5h', used: 0.46 }],
+  burn: [
+    { window: 'five_hour', label: '5-hour', model: 'gemini-3-pro', version: '1.5.17', perM: 8, tokens: 2_600_000, runs: 7, enough: true, since: 2 },
+    { window: 'five_hour', label: '5-hour', model: 'gemini-3-pro', version: '1.5.16', perM: 2, tokens: 9_400_000, runs: 31, enough: true, since: 1 },
+    { window: 'five_hour', label: '5-hour', model: 'gemini-3-flash', version: '1.5.17', perM: 0.6, tokens: 800_000, runs: 3, enough: false, since: 2 },
+  ],
+  burnJump: { id: 'burn:five_hour|gemini-3-pro|1.5.16|1.5.17', window: 'five_hour', label: '5-hour', model: 'gemini-3-pro', from: '1.5.16', to: '1.5.17', ratio: 4, fromPerM: 2, toPerM: 8 },
+};
 const NO_AGENTS = env('MOCK_NO_AGENTS');
 const agentsNow = (): unknown[] =>
   NO_AGENTS ? MOCK_AGENTS.map((a) => ({ ...a, available: false })) : COMPOSER ? MOCK_AGENTS.map((a) => (a.id === 'codex' ? { ...a, available: false, signedIn: false } : a)) : MOCK_AGENTS;
@@ -883,7 +896,7 @@ export const COMMANDS: Record<string, CommandFn> = {
   },
   'budget.view': (a) =>
     // no plan windows reported yet (MOCK_COMPOSER: Claude's; MOCK_HOLD: Claude's weekly at 91%, the harness chip's ring)
-    ({ ops: [], result: HOLD && str(obj(a), 'agent') === 'claude' ? [{ account: 'default', at: null, windows: [{ id: 'five_hour', label: '5h', used: 0.3 }, { id: 'seven_day', label: 'Weekly', used: 0.91 }] }] : COMPOSER && str(obj(a), 'agent') === 'claude' ? [{ account: 'default', at: null, windows: [{ id: 'five_hour', label: '5h', used: 0.42 }, { id: 'seven_day', label: 'Week', used: 0.18 }] }] : [] }),
+    ({ ops: [], result: BURN && str(obj(a), 'agent') === 'antigravity' ? [BURN_VIEW] : HOLD && str(obj(a), 'agent') === 'claude' ? [{ account: 'default', at: null, windows: [{ id: 'five_hour', label: '5h', used: 0.3 }, { id: 'seven_day', label: 'Weekly', used: 0.91 }] }] : COMPOSER && str(obj(a), 'agent') === 'claude' ? [{ account: 'default', at: null, windows: [{ id: 'five_hour', label: '5h', used: 0.42 }, { id: 'seven_day', label: 'Week', used: 0.18 }] }] : [] }),
   // Ask near the limit (budget.ask, ADR-0091): the mock's windows are far from any line, so every send goes; with
   // MOCK_HOLD the box shows the hold row (Claude's weekly window at 91%, past the 90% line, resetting in 2 days)
   'budget.ask': (a) => ({

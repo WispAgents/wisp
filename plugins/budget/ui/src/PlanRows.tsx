@@ -6,6 +6,7 @@ import type { PluginClient } from '@wisp/client';
 import { useShell } from '@wisp/shell';
 import { Button, Callout, Inline, PlanAccount, PlanCompare, Text, type PlanWindowRow } from '@wisp/ui';
 import type { AccountPlan } from './commands.ts';
+import { burnReport, burnRows, type BurnRate } from './burn.ts';
 import { pct } from './drain.ts';
 import { bankedSoon, bankedWords, compareParts, compareReport, compareWords, overWords, whereRows, windowLine, type Compare } from './plan.ts';
 import { t } from './i18n.ts';
@@ -91,6 +92,29 @@ export function HarnessCompare(props: { readonly name: string; readonly logo?: s
       heading={t('budget.usage.compare.median')}
       tip={t('budget.usage.compare.tip')}
       rows={props.list.map((c) => ({ model: model(c.model), words: compareWords(c, props.labelOf), accounts: c.accounts.map((x) => ({ label: props.labelOf(x.account), parts: compareParts(x) })) }))}
+      copyLabel={t('budget.usage.compare.copy')}
+      onCopy={copy}
+    />
+  );
+}
+
+/** Burn-rate watch (TRY-37): one account's plan per 1M tokens, each version on its window and model, with Copy report. */
+export function BurnRates(props: { readonly name: string; readonly logo?: string | undefined; readonly label: string; readonly list: readonly BurnRate[] }): JSX.Element {
+  const shell = useShell();
+  const copy = (): void =>
+    void navigator.clipboard?.writeText(burnReport(props.name, props.label, props.list)).then(
+      () => shell.toast.show(t('budget.plan.copied')),
+      () => {},
+    );
+  return (
+    <PlanCompare
+      part="budget.usage.burn"
+      name={[props.name, props.label].filter(Boolean).join(' · ')}
+      logo={props.logo}
+      what={t('budget.burn.what')}
+      heading={t('budget.burn.heading')}
+      tip={t('budget.burn.tip')}
+      rows={burnRows(props.list)}
       copyLabel={t('budget.usage.compare.copy')}
       onCopy={copy}
     />

@@ -5,6 +5,7 @@
 
 pub mod accounts;
 pub mod ask;
+pub mod burn;
 pub mod compare;
 pub mod drain;
 pub mod ledger;
