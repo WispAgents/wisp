@@ -5,6 +5,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- **A guide to run your own Grid** on your server and domain: the two DNS records, HTTPS with Caddy, sign-in,
+  `grid.json`, the master key and a checklist. The team hubs guide works for your own grid as well as wisp Cloud.
+
 ## [1.0.0-alpha.23] - 2026-11-30
 
 ### Fixed
