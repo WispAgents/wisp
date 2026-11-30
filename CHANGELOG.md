@@ -43,6 +43,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **`last` and short ids work on every command that takes a task**: `wisp rerun|notes|resume last` launched a task
+  named "rerun last"; `task spec|export|formula|setup|history`, `track` and `fresh` refused `last` or a short id.
+- **`wisp resume <id> -d` resumes** (it printed the usage), **`--json` prints JSON**, and the resumed task runs where
+  the task ran (its repo), not in the folder `wisp resume` was typed in; `--on` sends the machine its own folder.
 - **`-C .` and `-C ../x` name the folder itself**: `wisp ls -C .` said "No tasks." and a launch with `-C .` was stored
   in `/repo/.`.
 - **`wisp -C <repo> ls` lists exactly that repo's tasks**, a task launched in a subfolder too, and no longer another

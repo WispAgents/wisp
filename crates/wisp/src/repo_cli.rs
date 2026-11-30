@@ -483,22 +483,32 @@ pub async fn resume(c: &Client, o: &Opts, f: &crate::args::Flags, cwd: &Path) ->
     let id = o.words.first().ok_or_else(|| CliError::said("wisp resume <task id>"))?;
     let root = root(cwd);
     let all = tracked(&root);
-    let (title, spec, report, full) = if let Some(t) = find(&all, id) {
+    // a task this repo tracks resumes here; any other (and every one `--on` a machine, whose folders aren't this
+    // computer's) where it ran: its repo, not the folder `wisp resume` was typed in (QA 2026-11-30: `cd /tmp; wisp
+    // resume <id>` ran it in /tmp, and `--on box` sent box this computer's folder)
+    let tracked_here = if c.on().is_none() { find(&all, id) } else { None };
+    let (title, spec, report, full, at) = if let Some(t) = tracked_here {
         let md = std::fs::read_to_string(root.join(t.path.replace(".task.yml", ".report.md"))).unwrap_or_default();
-        (s(&t.doc, "title").to_owned(), t.doc["spec"].clone(), md, t.id().to_owned())
+        (s(&t.doc, "title").to_owned(), t.doc["spec"].clone(), md, t.id().to_owned(), root.display().to_string())
     } else {
         let task = c.cmd("runtime.get", json!({ "id": id })).await?;
         let spec = c.cmd("runtime.spec", json!({ "id": id })).await.unwrap_or_default();
         let p = c.cmd("share.preview", json!({ "id": id, "level": "report" })).await.unwrap_or_default();
         let md = p.pointer("/bundle/report").map(|r| repo::report_md(s(&task, "title"), r)).unwrap_or_default();
-        (s(&task, "title").to_owned(), spec, md, s(&task, "id").to_owned())
+        let ran = [task.pointer("/ext/wisp.worktrees/root"), spec.get("cwd"), task.get("cwd")]
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .find(|p| !p.is_empty())
+            .map_or_else(|| root.display().to_string(), str::to_owned);
+        (s(&task, "title").to_owned(), spec, md, s(&task, "id").to_owned(), ran)
     };
     let report: String = report.chars().take(6000).collect();
     let prompt = format!(
         "Carry on with an earlier task: \"{title}\".\n\nWhat was asked then:\n{}\n\nWhat happened (its report):\n{report}\n\nPick it up from there, on the code as it is today.",
         s(&spec, "prompt")
     );
-    let mut a = json!({ "prompt": prompt, "title": format!("{title} (resumed)"), "cwd": root.display().to_string(), "lineage": { "forkOf": full } });
+    let mut a = json!({ "prompt": prompt, "title": format!("{title} (resumed)"), "cwd": at, "lineage": { "forkOf": full } });
     if let Some(ag) = spec.get("agent").and_then(Value::as_str).filter(|x| !x.is_empty()) {
         a["agent"] = json!(ag);
     }
@@ -506,7 +516,11 @@ pub async fn resume(c: &Client, o: &Opts, f: &crate::args::Flags, cwd: &Path) ->
         a[k] = v.clone();
     }
     let made = c.cmd("runtime.create", a).await?;
-    say(&format!("  ◌ resumed {} as {}  {}", repo::short(&full), s(&made, "id"), crate::client::attach_cmd(s(&made, "id"))));
+    if o.json || f.json {
+        say(&serde_json::to_string_pretty(&json!({ "id": s(&made, "id"), "resumed": full })).unwrap_or_default());
+    } else {
+        say(&format!("  ◌ resumed {} as {}  {}", repo::short(&full), s(&made, "id"), crate::client::attach_cmd(s(&made, "id"))));
+    }
     if o.wait || f.wait {
         return crate::scripted::wait_shown(c, f, s(&made, "id"), limit).await;
     }
