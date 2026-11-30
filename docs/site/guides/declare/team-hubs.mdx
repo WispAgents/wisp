@@ -29,6 +29,44 @@ wisp cloud signin https://grid.example.com     # or https://grid.trywisp.dev
 - **Your own SSO and SCIM**: the team signs in with its identity provider, roles by group
   ([Your team's own sign-in](../team-sign-in/)).
 
+## Tell your agent to set it up
+
+Rather do it by hand? Skip to step 1. Otherwise open Claude Code, Codex or any coding agent in the repo the hub's
+folder should live in, and paste this. Fill in the four lines at the top. The agent does every step it can, and stops
+for the ones only you can do: signing in in a browser, installing the GitHub App, and typing secrets. It never asks
+you to paste a secret into the chat.
+
+```text title="Paste into your agent"
+Set up a wisp team hub for my team, so our shared agents run on our grid instead of on our laptops.
+
+Grid: https://grid.trywisp.dev
+Team: acme
+Repo the agents work in: acme/app
+What they should do: triage each new issue (find the code it's about and comment what you found)
+
+Follow https://trywisp.dev/docs/guides/declare/team-hubs/ and
+https://trywisp.dev/docs/guides/declare/software-factory-as-code/ . `wisp team help` and `wisp grid help` list
+every command. Work in this order, and stop and tell me at each step that needs me:
+
+1. `wisp --version` (if it's missing: `npm i -g wisp-agents`), then `wisp cloud status`. If I'm not signed in to
+   the grid, run `wisp cloud signin <grid>` and wait while I finish it in the browser.
+2. `wisp team` lists my teams. If the team isn't there, `wisp team new <team>`.
+3. `wisp grid init <team> ops/hub` (it never overwrites a file). Then edit the folder for what I asked:
+   projects/app.wisp.yml names our repo; agents/ holds the crew (role, brief, `sandbox: job`); triggers/ says what
+   wakes them. Keep agent opencode with its free model unless I named another harness. Never write a secret's value
+   in the folder: reference it as ${secret:NAME}.
+4. `cd ops/hub && wisp grid plan`. Fix every error it prints until it plans cleanly.
+5. GitHub access: run `wisp team github <team> connect` and give me the link to open. If our grid has no GitHub App,
+   ask me to run `wisp team secret <team> GH_TOKEN` myself (it reads the token hidden). Any other secret the
+   folder references: the same, one command per secret, run by me.
+6. Show me the plan, then `wisp grid deploy --yes` and `wisp grid deploys`. If it says the repo couldn't be
+   cloned, the hub has no GitHub access yet: wait until I've done step 5, then deploy again.
+7. CI: `wisp team key <team> github-actions | grep -o 'wgt_[A-Za-z0-9_-]*' | gh secret set WISP_HUB_KEY` (the key
+   goes straight to GitHub: never print it). Commit ops/hub and .github/workflows/wisp-hub.yml on a new branch, and
+   open a pull request.
+8. End with: what's live on the hub, what's left for me (each as one command or one link), and how to see it work.
+```
+
 ## 1. Make a team
 
 Making a team makes its hub too.

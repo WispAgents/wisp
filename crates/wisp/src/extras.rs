@@ -58,9 +58,25 @@ fn grid_binary() -> Option<PathBuf> {
 }
 
 /// The grid parses its own flags from the raw arguments after `grid`; its exit code is ours.
+/// `wisp grid init|plan|deploy|deploys`: a team hub's folder, answered by this binary (not `wisp-grid`), so its help
+/// leads `wisp grid help` and shows where no `wisp-grid` is installed (an npm install).
+pub const HUB_FOLDER: &str = "wisp grid init <team> [dir]   a folder for a team's hub: projects, agents, triggers, and its GitHub workflow
+wisp grid plan [dir]          what deploying the folder would change on the hub
+wisp grid deploy [dir] [--yes] [--prune]   deploy it (as you, or with WISP_HUB_KEY in CI)
+wisp grid deploys [dir]       who deployed what to the hub, from which commit";
+
 pub fn grid(argv: &[String]) -> Result<i32> {
-    let Some(bin) = grid_binary() else { return Err(CliError::said(GRID_MISSING)) };
     let at = argv.iter().position(|a| a == "grid").map_or(argv.len(), |i| i + 1);
+    let help = matches!(argv.get(at).map(String::as_str), None | Some("help" | "-h" | "--help"));
+    if help {
+        say(HUB_FOLDER);
+    }
+    let Some(bin) = grid_binary() else {
+        return if help { Ok(0) } else { Err(CliError::said(GRID_MISSING)) };
+    };
+    if help {
+        say("");
+    }
     let status = std::process::Command::new(bin).args(&argv[at..]).status()?;
     Ok(status.code().unwrap_or(1))
 }
