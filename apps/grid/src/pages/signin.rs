@@ -1,7 +1,7 @@
 //! The signed-out site: what a grid gives you, the real app, and the way in (`/`, `/signin`), and
 //! the dev grid's any-email sign-in.
 
-use super::icons::{CODE, GITHUB, GLOBE, KEY, LAPTOP, MOON, PHONE, SHIELD};
+use super::icons::{ARROW, CODE, GITHUB, GLOBE, KEY, LAPTOP, MOON, PHONE, SHIELD};
 use super::in_app::in_app_browser;
 use super::join::{Join, in_app_box, join_box, logo};
 use super::scripts::INAPP_JS;
@@ -31,6 +31,7 @@ pub struct Seats {
 
 /// The sign-in page (`/` signed out, `/signin`).
 #[derive(Debug, Clone, Default)]
+#[allow(clippy::struct_excessive_bools)] // what the page shows, each on its own
 pub struct SignInPage {
     /// The grid's ways to sign in, in its order.
     pub providers: Vec<Provider>,
@@ -50,6 +51,8 @@ pub struct SignInPage {
     pub last: String,
     /// `/signin` itself: the page opens at the way in, its first button focused.
     pub focus: bool,
+    /// Teams may sign in with their own SSO here (ADR-0152): the page asks for the team.
+    pub team_sso: bool,
 }
 
 pub fn sign_in_page(cfg: &PageCfg, p: &SignInPage) -> String {
@@ -72,7 +75,8 @@ pub fn sign_in_page(cfg: &PageCfg, p: &SignInPage) -> String {
             last: &p.last,
         })
     };
-    let top = in_app.as_ref().map(|a| in_app_box(a, &here)).unwrap_or_default() + &join(&p.error, p.linking);
+    let sso = if p.team_sso && !p.linking { team_sso_box(&p.ret) } else { String::new() };
+    let top = in_app.as_ref().map(|a| in_app_box(a, &here)).unwrap_or_default() + &join(&p.error, p.linking) + &sso;
     let title = format!("{} · your agents keep working when your laptop closes", cfg.name);
     let mut out = site_head(&title, cfg, p.analytics.as_deref());
     out += "\n<main>\n";
@@ -96,6 +100,16 @@ pub fn sign_in_page(cfg: &PageCfg, p: &SignInPage) -> String {
         out += r"<script>(()=>{const b=document.querySelector('#join .btn');if(b){b.scrollIntoView({block:'center'});b.focus({preventScroll:true})}})()</script>";
     }
     out + &site_foot(cfg)
+}
+
+/// A team that signs in with its own SSO (ADR-0152): its name, then its identity provider.
+fn team_sso_box(ret: &str) -> String {
+    format!(
+        r#"<form class="join sso" method="get" action="/sso" id="sso">
+    <label class="f" for="ssoTeam">Your team signs in with its own SSO?<input class="input" id="ssoTeam" name="team" required minlength="2" maxlength="40" pattern="[a-z0-9-]+" placeholder="your team's name" autocomplete="organization"></label>
+    <input type="hidden" name="return" value="{}"><button class="btn" type="submit">{ARROW}Continue with SSO</button></form>"#,
+        esc(ret)
+    )
 }
 
 fn hero(cfg: &PageCfg, join: &str) -> String {

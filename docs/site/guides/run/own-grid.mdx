@@ -125,6 +125,24 @@ OAuth app with each one you want, with the callback:
 
 Keep each client secret in a file only the grid's user reads (`chmod 600`).
 
+**Your company's SSO for the whole grid** is one OIDC provider. For Okta, say (Entra's issuer is
+`https://login.microsoftonline.com/<tenant-id>/v2.0`, Google Workspace's `https://accounts.google.com`):
+
+```json
+"auth": {
+  "providers": {
+    "oidc:okta": { "label": "Acme Okta", "issuer": "https://acme.okta.com", "clientId": "0oa…",
+                   "clientSecretFile": "/var/lib/wisp-grid/secrets/okta" }
+  },
+  "signup": "open",
+  "allow": { "domains": ["acme.com"] }
+}
+```
+
+Leave GitHub and Google out and the sign-in page offers only your SSO. **Teams' own SSO** (each team its own
+identity provider, roles by group, SCIM) is a team's to set; it's off until you turn on `"teamSso": true`. See [Your
+team's own sign-in](../../declare/team-sign-in/).
+
 ## 5. `grid.json`
 
 The grid reads its settings from `grid.json` in its data folder (`/var/lib/wisp-grid` here):
@@ -142,7 +160,8 @@ The grid reads its settings from `grid.json` in its data folder (`/var/lib/wisp-
     },
     "signup": "open",
     "allow": { "githubOrgs": ["acme"], "domains": ["example.com"] },
-    "admins": ["github:ada"]
+    "admins": ["github:ada"],
+    "teamSso": true
   },
   "hostd": {
     "driver": "container",
@@ -157,7 +176,11 @@ The grid reads its settings from `grid.json` in its data folder (`/var/lib/wisp-
 - **`domain`** is the grid's name, without `https://`. Every address in step 1 is made from it.
 - **`signup`** and **`allow`**: with `open`, anyone who can sign in makes an account, unless an `allow` list names who
   may (by `emails`, email `domains`, `githubOrgs`, or `accounts` like `github:ada`): then only they can. `closed`
-  takes no new accounts at all.
+  takes no new accounts at all. A team's own SSO is that team's word, never the grid's: with an `allow` list, it lets
+  people in only when `teams` names the team (`"teams": ["acme"]`).
+- **`admins`**: the grid's admins, by handle (`ada`) or by a way in (`github:ada`, `oidc:okta:<subject>`). They list
+  people and turn them off from their own wisp (below).
+- **`teamSso`**: teams may set their own SSO and SCIM (off unless `true`).
 - **`hostd.driver`**: `container` runs each box in its own gVisor container through `wisp-grid-boxd`. `process`
   runs boxes as processes of the grid's user, with no isolation between them: only for a grid you alone, or people
   you trust with each other's files, use.
@@ -206,6 +229,38 @@ curl -s "http://127.0.0.1:8080/_grid/tls-ask?domain=nobody.grid.example.com"   #
 Then sign in at `https://grid.example.com`, make an account, and open your own wisp at
 `https://<you>.grid.example.com`. Its certificate comes on that first visit (a few seconds once).
 
+## Change who signs in, without a restart
+
+`grid.json`'s `auth` is code: keep it in a repo, check it, apply it. The running grid reads it again on `SIGHUP` (the
+unit's `systemctl reload wisp-grid`), and a sign-in already on its way finishes:
+
+```sh
+wisp-grid auth show  --data /var/lib/wisp-grid            # what's in force (an inline secret shown as ***)
+wisp-grid auth check auth.json --data /var/lib/wisp-grid  # would it load: providers, their secret files, allow
+wisp-grid auth apply auth.json --data /var/lib/wisp-grid  # replace grid.json's auth, reload the running grid
+```
+
+`auth.json` is the `auth` object (or a `grid.json` holding one). A file that doesn't load is refused and nothing
+changes.
+
+## Offboarding
+
+Taking someone's access away is immediate: their browser sessions, the desktop and phone apps' sign-ins and their API
+keys stop working at once, and their computers' tunnels close.
+
+```sh
+wisp-grid user list --data /var/lib/wisp-grid
+wisp-grid user disable ada --data /var/lib/wisp-grid   # off and signed out everywhere; enable turns it back on
+wisp-grid user signout ada --data /var/lib/wisp-grid   # signed out everywhere, still on
+```
+
+One of `auth.admins` does the same from their own wisp: `wisp cloud users`, `wisp cloud users disable ada`.
+
+**Narrowing `allow`** signs out whoever it no longer lets in: at every reload, and every hour, the grid checks each
+person with a live sign-in against `allow` (their verified address, their login, their GitHub orgs as they were at
+their last sign-in) and signs out the rest. Someone removed from a GitHub org stays in until their next sign-in: for
+immediate offboarding, use your SSO with SCIM, or `wisp-grid user disable`.
+
 ## Use it from wisp
 
 Each person signs their wisp in to your grid once:
@@ -249,5 +304,6 @@ Then add it to `grid.json`:
 | a certificate error on a box's address | the proxy can't reach `/_grid/tls-ask` on `127.0.0.1:8080`, or the name isn't an account |
 | "There's nobody with that handle here." | the address names no account, hub, computer or sandbox |
 | sign-in comes back with an error | the provider's callback URL (step 4) and `domain` in `grid.json` |
+| a reload changed nothing | `journalctl -u wisp-grid`: a `grid.json` that doesn't load is refused, and the settings in force stay |
 | a box won't start | `journalctl -u wisp-grid-boxd`, and that `docker run --runtime=runsc` works |
 | the disk fills | the box image's build cache: `docker builder prune -af` after each image build |

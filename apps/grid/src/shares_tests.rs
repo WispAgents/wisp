@@ -15,7 +15,7 @@ struct T {
 fn t() -> T {
     let db = Arc::new(Db::memory().unwrap());
     let clock = ManualClock::new(1_000);
-    let teams = Teams { db: db.clone(), clock: clock.clone() };
+    let teams = Teams::new(db.clone(), clock.clone());
     T {
         a: Accounts { db: db.clone(), clock: clock.clone(), telemetry: None },
         s: Shares { db, clock: clock.clone(), teams, public_url: "http://wisp.localhost:8080".into() },

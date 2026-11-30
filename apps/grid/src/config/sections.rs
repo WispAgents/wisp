@@ -43,6 +43,10 @@ pub struct Allow {
     pub github_orgs: Vec<String>,
     #[serde(default)]
     pub accounts: Vec<String>,
+    /// teams (slugs) whose own sign-in (`sso:<team>`, ADR-0152) lets people in: a team's identity provider is the
+    /// team's, never the grid's, so its emails count for nothing above
+    #[serde(default)]
+    pub teams: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -55,6 +59,9 @@ pub struct AuthConfig {
     pub signup: String,
     pub allow: Allow,
     pub admins: Vec<String>,
+    /// teams may set up their own sign-in (OIDC) and SCIM (ADR-0152); off unless the operator turns it on
+    #[serde(default)]
+    pub team_sso: bool,
 }
 
 /// The container driver's settings (the defaults are boxd's `CONTAINER`).

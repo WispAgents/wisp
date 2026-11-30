@@ -26,6 +26,8 @@ wisp cloud signin https://grid.example.com     # or https://grid.trywisp.dev
 - **Deploy keys** let CI deploy without anyone's sign-in. A key opens its own team's hub and nothing else.
 - **GitHub** through the grid's GitHub App (an hour's token for the repos you pick, and webhooks), or a `GH_TOKEN`.
 - **Secrets** (the hub's Claude sign-in, a token) are kept on the grid, never in the repo.
+- **Your own SSO and SCIM**: the team signs in with its identity provider, roles by group
+  ([Your team's own sign-in](../team-sign-in/)).
 
 ## 1. Make a team
 

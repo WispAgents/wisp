@@ -13,12 +13,12 @@ use crate::NoArgs;
 #[ts(export, export_to = "grid-client/")]
 pub struct HubArgs {
     /// show | create | restart | delete | invites | uninvite | join | keys | unkey | secrets | unset | logout | deploys |
-    /// urls | unurl
+    /// urls | unurl | sso | sso-off | scim-tokens | scim-revoke (ADR-0152)
     pub op: String,
     /// the team (its slug)
     #[serde(default)]
     pub team: String,
-    /// an invite's, a key's or a trigger URL's id (uninvite, unkey, unurl)
+    /// an invite's, a key's, a trigger URL's or a SCIM token's id (uninvite, unkey, unurl, scim-revoke)
     #[serde(default)]
     pub id: String,
     /// join: the invite link or its code
@@ -81,6 +81,36 @@ pub struct HubSecretArgs {
     pub login: bool,
 }
 
+/// `grid-client.hubSsoSet`: a team's own sign-in (ADR-0152), set by an owner: its issuer, client and who it lets in
+/// as what. `settings` is the grid's shape (`issuer`, `clientId`, `clientSecret` the first time, `domains`, `required`,
+/// `defaultRole`, `groupsClaim`, `groupRoles`, `sessionHours`, `scim`).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "grid-client/")]
+pub struct HubSsoArgs {
+    pub team: String,
+    #[ts(type = "Record<string, unknown>")]
+    pub settings: Value,
+}
+
+/// `grid-client.hubScimToken`: a SCIM token for a team's identity provider, said once.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "grid-client/")]
+pub struct HubScimArgs {
+    pub team: String,
+}
+
+/// `grid-client.gridUsers` / `grid-client.gridUserSet`: the grid's people, for one of its admins (grid.json
+/// `auth.admins`): listed, or one turned off, back on, or signed out everywhere (ADR-0152).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "grid-client/")]
+pub struct GridUserArgs {
+    /// disable | enable | signout (gridUserSet)
+    #[serde(default)]
+    pub op: String,
+    #[serde(default)]
+    pub handle: String,
+}
+
 /// `grid-client.hubCall`: a `resources.*` command run on a team's hub as you (`wisp grid plan|deploy` without a key).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "grid-client/")]
@@ -106,3 +136,7 @@ command!(HubKeyCreate = "grid-client.hubKeyCreate" : HubKeyArgs => Value);
 command!(HubSecretSet = "grid-client.hubSecretSet" : HubSecretArgs => Value);
 command!(HubCall = "grid-client.hubCall" : HubCallArgs => Value);
 command!(HubHookCreate = "grid-client.hubHookCreate" : HubHookArgs => Value);
+command!(HubSsoSet = "grid-client.hubSsoSet" : HubSsoArgs => Value);
+command!(HubScimToken = "grid-client.hubScimToken" : HubScimArgs => Value);
+command!(GridUsers = "grid-client.gridUsers" read yes : NoArgs => Value);
+command!(GridUserSet = "grid-client.gridUserSet" : GridUserArgs => Value);

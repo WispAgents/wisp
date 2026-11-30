@@ -105,6 +105,8 @@ pub struct TeamPage {
     pub hooks: Vec<HookRow>,
     /// its GitHub App: whether the grid has one, and the team's installation (ADR-0148 §8e)
     pub github: GithubRow,
+    /// its own sign-in (ADR-0152)
+    pub sso: super::teams_sso::SsoRow,
     /// a key or an invite link just made: (what, the value), said this once
     pub fresh: Option<(String, String)>,
     pub csrf: String,
@@ -397,7 +399,7 @@ pub fn team_page(cfg: &PageCfg, p: &TeamPage) -> String {
     let base = format!("/teams/{}", esc(&p.slug));
     let manage = p.manages();
     let nav_more = if manage {
-        r##"<a href="#invites">Invite links</a><a href="#keys">Deploy keys</a><a href="#secrets">Secrets</a><a href="#github">GitHub</a><a href="#hooks">Trigger URLs</a>"##
+        r##"<a href="#invites">Invite links</a><a href="#keys">Deploy keys</a><a href="#secrets">Secrets</a><a href="#github">GitHub</a><a href="#hooks">Trigger URLs</a><a href="#signin">Sign-in</a>"##
     } else {
         ""
     };
@@ -433,11 +435,16 @@ pub fn team_page(cfg: &PageCfg, p: &TeamPage) -> String {
       <h2 class="sec" id="hooks">Trigger URLs</h2>
       <p class="hint">A URL starts one of the hub’s webhook triggers from the internet: GitHub, Sentry, Linear. It’s shown once, and the trigger still checks its own secret.</p>
       <div class="group">{hooks}</div>
+
+      <h2 class="sec" id="signin">Sign-in</h2>
+      <p class="hint">Your team’s own SSO: who it lets in, as what role by group, and SCIM to add and remove people from your identity provider (<code>wisp team sso</code>, <code>wisp team scim</code>).</p>
+      <div class="group">{sso}</div>
 "#,
             invites = invites(p, &hidden),
             keys = keys(p, &hidden),
             secrets = secrets(p, &hidden),
             hooks = hooks(p, &hidden),
+            sso = super::teams_sso::sso_rows(&p.slug, &p.sso),
             github = github(p, &hidden),
         )
     } else {

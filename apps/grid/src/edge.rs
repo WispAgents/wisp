@@ -37,8 +37,12 @@ use crate::teams::Teams;
 use crate::trust::{Credential, Verdict};
 use crate::tunnels::Tunnels;
 
+#[path = "edge_admin.rs"]
+mod admin;
 #[path = "edge_answer.rs"]
 mod answer;
+#[path = "edge_auth_reload.rs"]
+mod auth_reload;
 #[path = "edge_build.rs"]
 mod build;
 #[path = "edge_common.rs"]
@@ -81,6 +85,8 @@ mod reach;
 mod route;
 #[path = "edge_sandboxes.rs"]
 mod sandboxes;
+#[path = "edge_scim.rs"]
+mod scim_route;
 #[path = "edge_serve.rs"]
 mod serve;
 #[path = "edge_shares.rs"]
@@ -89,12 +95,14 @@ mod shares_route;
 mod signin;
 #[path = "edge_sites.rs"]
 mod sites;
+#[path = "edge_team_sso.rs"]
+mod team_sso;
 #[path = "edge_teams_pages.rs"]
 mod teams_pages;
 #[path = "edge_waitlist.rs"]
 mod waitlist;
 pub use serve::{bytes_body, dev, dev_with, serve};
-pub use signin::{Reqwest, SignIn};
+pub use signin::{AuthLive, Reqwest, SignIn};
 
 /// The grid's session cookie.
 pub const COOKIE: &str = "wisp_grid";
@@ -121,6 +129,10 @@ pub struct Grid {
     fresh_keys: crate::keys_fresh::FreshKeys,
     pub shares: Shares,
     pub teams: Teams,
+    /// teams' own sign-in (`team_sso.rs`, ADR-0152)
+    pub sso: crate::team_sso::Sso,
+    /// teams' SCIM (`scim.rs`, ADR-0152)
+    pub scim: crate::scim::Scim,
     pub tunnels: Arc<Tunnels>,
     pub boxes: Arc<ProcessHost>,
     roots: HashSet<String>,
@@ -327,6 +339,15 @@ impl Grid {
         if let Some(r) = self.cross_site_api(&method, &parts, req.headers(), &who) {
             return Ok(r);
         }
+        // a team's identity provider keeping its people here (edge_scim.rs, ADR-0152)
+        if let ["scim", "v2", slug, rest @ ..] = parts.as_slice() {
+            let (slug, rest): (String, Vec<String>) = ((*slug).to_owned(), rest.iter().map(|s| (*s).to_owned()).collect());
+            let q = q.to_owned();
+            let (head, body) = req.into_parts();
+            let bytes = read_bytes(body, crate::shares::MAX_BYTES).await?;
+            let rest: Vec<&str> = rest.iter().map(String::as_str).collect();
+            return Ok(self.scim_route(&method, &slug, &rest, &q, &head.headers, &bytes).await);
+        }
         if parts.first() == Some(&"api") && parts.get(1) == Some(&"computers") && parts.len() == 4 && parts[3] == "tunnel" {
             return self.tunnel(req, &who, parts[2]);
         }
@@ -347,6 +368,10 @@ impl Grid {
         if let Some(r) = self.teams_pages(method.as_str(), parts.as_slice(), q, &head.headers, &bytes, &who).await {
             return r;
         }
+        // out to a team's own identity provider (edge_team_sso.rs)
+        if let Some(r) = self.sso_pages(&method, parts.as_slice(), q) {
+            return Ok(r);
+        }
         // the signed-in pages and their forms (edge_pages.rs)
         if let Some(r) = self.pages_route(method.as_str(), parts.as_slice(), q, &head.headers, &bytes, &who).await {
             return r;
@@ -360,6 +385,7 @@ impl Grid {
             (_, ["api", "shares", ..] | ["api", "gallery"] | ["s", ..]) | ("GET", ["gallery"]) => {
                 self.shares_route(&method, &parts, q, &head.headers, peer, &bytes, &who).await
             }
+            (_, ["api", "admin", "users", ..]) => self.admin_route(&method, &parts, &head.headers, &who).await,
             (_, ["api", "keys"]) => self.keys_route(&method, None, &head.headers, &bytes, &who),
             (_, ["api", "keys", id]) => self.keys_route(&method, Some(id), &head.headers, &bytes, &who),
             (_, ["api", "hooks"]) => self.hooks_route(&method, None, &head.headers, &bytes, &who),

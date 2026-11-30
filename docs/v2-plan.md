@@ -292,6 +292,15 @@ turn. When a screen or feature contradicts one, that's a bug: fix it toward the 
       installer's OAuth, hourly tokens the hub renews for gh/git, signed webhooks → `issue.*`/`pr.review_requested` at
       once, `GH_TOKEN` the fallback); a hub's sandboxes sleep; a hub is called by its name. Left: `ci.*` webhooks,
       spaces per team, OIDC instead of a stored key
+- [x] **A team's own sign-in, SCIM, offboarding, the grid's sign-in as code** (owner, 2026-11-30; ADR-0152): a team's
+      OIDC issuer (`team_sso`, secret sealed on the hub, `/sso/<team>`, domains, roles by group, `required` with
+      `sessionHours` in `Teams::role`, owners exempt; issuer reached through `PublicHttp`, public https only); SCIM 2.0
+      at `/scim/v2/<team>` (`wgs_` tokens, users, groups, Okta/Entra shapes; deactivation takes them out, a managed
+      account off and signed out); `offboard.rs` (sign out everywhere, disable/enable, the hourly allow-list sweep),
+      `/api/admin/users` for `auth.admins`, `wisp-grid user …`, `wisp cloud users`; `auth` reloaded on SIGHUP,
+      `wisp-grid auth show|check|apply`; `auth.teamSso` (off by default), `allow.teams`; `wisp team sso|scim`; the
+      team page's Sign-in section; guide `guides/declare/team-sign-in`; fixed `oidc:<name>` callbacks never matching.
+      Left: SAML (if a team asks), a settings form on the team page
 - [x] Terminal context (ADR-0023)
 - [x] Rest of the backend: chat transports, computer pane, update host, telemetry, settings, mentions, setup, copilot reader
 - [x] GitHub Action and image, git hook (ADR-0040)

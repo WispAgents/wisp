@@ -9,7 +9,13 @@
 //! | viewer | yes                    | no                | no (but may leave)    |
 //!
 //! A team always keeps an owner: the last one can't leave or be removed.
+//!
+//! A team whose own sign-in is required (ADR-0152, `team_sso.rs`) counts someone in it only while their sign-in with
+//! it is fresh: [`Teams::role`] refuses a member, admin or viewer whose `sso:<team>` identity last signed in more than
+//! the team's `session_hours` ago (or never). Owners always count, so a broken identity provider never locks the team
+//! out of its own settings.
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use rusqlite::{OptionalExtension, params};
 use serde_json::{Value, json};
@@ -57,6 +63,8 @@ impl Role {
 pub struct Teams {
     pub db: Arc<Db>,
     pub clock: SharedClock,
+    /// grid.json's `auth.teamSso`: teams' own sign-in is on (it can change on a reload)
+    pub sso_on: Arc<AtomicBool>,
 }
 
 fn slug_ok(s: &str) -> bool {
@@ -64,14 +72,49 @@ fn slug_ok(s: &str) -> bool {
 }
 
 impl Teams {
-    fn team_id(&self, slug: &str) -> Result<String> {
+    pub fn new(db: Arc<Db>, clock: SharedClock) -> Self {
+        Self { db, clock, sso_on: Arc::new(AtomicBool::new(false)) }
+    }
+
+    /// Whether teams' own sign-in is on on this grid.
+    pub fn sso(&self) -> bool {
+        self.sso_on.load(Ordering::Relaxed)
+    }
+
+    pub(crate) fn team_id(&self, slug: &str) -> Result<String> {
         self.db
             .with(|c| c.query_row("SELECT id FROM teams WHERE slug = ?1", [slug], |r| r.get(0)).optional())?
             .ok_or_else(|| bad(format!("There's no team {slug}."), 404))
     }
 
-    /// A user's role in a team; None when they aren't in it (or there's no such team).
+    /// A user's role in a team; None when they aren't in it (or there's no such team). 403 when the team requires its
+    /// own sign-in and theirs isn't fresh (owners excepted).
     pub fn role(&self, user_id: &str, slug: &str) -> Result<Option<Role>> {
+        type Row = (String, Option<i64>, Option<i64>, Option<i64>);
+        let r: Option<Row> = self.db.with(|c| {
+            c.query_row(
+                "SELECT m.role, s.required, s.session_hours,
+                   (SELECT max(i.last_auth_at) FROM identities i WHERE i.user_id = m.user_id AND i.provider = 'sso:' || t.slug)
+                 FROM team_members m JOIN teams t ON t.id = m.team_id LEFT JOIN team_sso s ON s.team_id = t.id
+                 WHERE t.slug = ?1 AND m.user_id = ?2",
+                params![slug, user_id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            )
+            .optional()
+        })?;
+        let Some((role, required, hours, last)) = r else { return Ok(None) };
+        let role = Role::parse(&role);
+        if self.sso() && required == Some(1) && role != Some(Role::Owner) {
+            let fresh = last.is_some_and(|at| self.clock.now_ms() - at <= hours.unwrap_or(168).saturating_mul(3_600_000));
+            if !fresh {
+                return Err(bad(format!("{slug} asks you to sign in with its own sign-in first: open /sso/{slug} on this grid."), 403));
+            }
+        }
+        Ok(role)
+    }
+
+    /// The role someone holds, whether or not their team sign-in is fresh: for managing them, never for letting them in.
+    pub fn held_role(&self, user_id: &str, slug: &str) -> Result<Option<Role>> {
         let r: Option<String> = self.db.with(|c| {
             c.query_row(
                 "SELECT m.role FROM team_members m JOIN teams t ON t.id = m.team_id WHERE t.slug = ?1 AND m.user_id = ?2",
@@ -123,10 +166,10 @@ impl Teams {
         if self.is_hub(&uid)? {
             return Err(bad(format!("{handle} is a team's hub, not a person."), 400));
         }
-        if self.role(&uid, slug)? == Some(Role::Owner) && mine != Role::Owner {
+        if self.held_role(&uid, slug)? == Some(Role::Owner) && mine != Role::Owner {
             return Err(bad("Only an owner changes an owner's role.", 403));
         }
-        if self.role(&uid, slug)? == Some(Role::Owner) && role != Role::Owner && self.owners(&tid)? == 1 {
+        if self.held_role(&uid, slug)? == Some(Role::Owner) && role != Role::Owner && self.owners(&tid)? == 1 {
             return Err(bad(format!("{slug} needs an owner: make someone else owner first."), 409));
         }
         let now = self.clock.now_ms();
@@ -146,7 +189,7 @@ impl Teams {
             .db
             .with(|c| c.query_row("SELECT id FROM users WHERE handle = ?1", [handle], |r| r.get(0)).optional())?
             .ok_or_else(|| bad(format!("There's nobody called {handle} here."), 404))?;
-        let theirs = self.role(&uid, slug)?.ok_or_else(|| bad(format!("{handle} isn't in {slug}."), 404))?;
+        let theirs = self.held_role(&uid, slug)?.ok_or_else(|| bad(format!("{handle} isn't in {slug}."), 404))?;
         let own = uid == actor.id;
         if !own && (!mine.manages() || (theirs == Role::Owner && mine != Role::Owner)) {
             return Err(bad(format!("Only an owner or admin of {slug} removes people."), 403));
@@ -192,7 +235,7 @@ mod tests {
         let db = Arc::new(Db::memory().unwrap());
         let clock = ManualClock::new(1);
         let a = Accounts { db: db.clone(), clock: clock.clone(), telemetry: None };
-        let t = Teams { db, clock };
+        let t = Teams::new(db, clock);
         let (ada, bo, cy, di) =
             (a.dev_user("ada").unwrap(), a.dev_user("bo").unwrap(), a.dev_user("cy").unwrap(), a.dev_user("di").unwrap());
         t.create(&ada, "acme", "Acme").unwrap();

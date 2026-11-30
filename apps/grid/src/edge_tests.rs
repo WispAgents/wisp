@@ -16,6 +16,10 @@ use crate::shares::{Access, Put, derived};
 fn queries_decode() {
     assert_eq!(query("a=1&next=%2Factivate%3Fcode%3DX", "next").as_deref(), Some("/activate?code=X"));
     assert_eq!(split("/api/shares/x?ref=v2"), (vec!["api", "shares", "x"], "ref=v2"));
+    // a provider's id in its callback path is encoded (`/auth/oidc%3Acorp/callback`): the route decodes it
+    assert_eq!(crate::http::decode_component("oidc%3Acorp"), "oidc:corp");
+    assert_eq!(crate::http::decode_component("sso%3Aacme"), "sso:acme");
+    assert_eq!(crate::http::decode_component("bad%zz"), "bad%zz");
 }
 
 /// A grid on an in-memory db and a hand-moved clock, its routes called directly.

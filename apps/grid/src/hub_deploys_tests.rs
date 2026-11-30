@@ -16,7 +16,7 @@ fn one_deploy_at_a_time_and_a_stale_one_gives_the_hub_back() {
     let db = Arc::new(Db::memory().unwrap());
     let clock = ManualClock::new(1_000);
     let a = Accounts { db: db.clone(), clock: clock.clone(), telemetry: None };
-    let t = Teams { db, clock: clock.clone() };
+    let t = Teams::new(db, clock.clone());
     let ada = a.dev_user("ada").unwrap();
     t.create(&ada, "acme", "").unwrap();
     let tid = t.hub("acme").unwrap().unwrap().team_id;

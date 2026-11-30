@@ -153,6 +153,7 @@ impl Grid {
                 app: self.github.is_some(),
                 connected: self.teams.github_of(&hub.team_id)?.map(|c| (c.account, c.connected_by, c.connected_at)),
             },
+            sso: if manage { self.sso_row(&hub.slug)? } else { crate::pages::SsoRow::default() },
             fresh,
             slug: hub.slug,
             name: hub.name,

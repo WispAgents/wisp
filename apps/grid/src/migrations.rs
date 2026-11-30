@@ -208,6 +208,36 @@ pub const MIGRATIONS: &[&str] = &[
     r"CREATE TABLE team_github (
      team_id TEXT PRIMARY KEY REFERENCES teams(id) ON DELETE CASCADE, installation_id INTEGER UNIQUE NOT NULL,
      account TEXT NOT NULL, connected_by TEXT NOT NULL, connected_at INTEGER NOT NULL);",
+    // ADR-0152: a team's own sign-in (OIDC, `team_sso`, its client secret sealed on the hub's account), the accounts it
+    // made (`users.managed_by`), when each identity last signed in (a required SSO's freshness) with what it said then
+    // (`email_verified`, GitHub `orgs`: the offboarding sweep re-checks `auth.allow` from them), and SCIM 2.0: its
+    // tokens, the users and groups the team's identity provider keeps here.
+    r"CREATE TABLE team_sso (
+     team_id TEXT PRIMARY KEY REFERENCES teams(id) ON DELETE CASCADE, issuer TEXT NOT NULL, client_id TEXT NOT NULL,
+     label TEXT NOT NULL, domains TEXT NOT NULL DEFAULT '[]', required INTEGER NOT NULL DEFAULT 0,
+     default_role TEXT NOT NULL DEFAULT 'member', groups_claim TEXT NOT NULL DEFAULT 'groups',
+     group_roles TEXT NOT NULL DEFAULT '{}', session_hours INTEGER NOT NULL DEFAULT 168, scim INTEGER NOT NULL DEFAULT 0,
+     updated_by TEXT NOT NULL, updated_at INTEGER NOT NULL);
+   ALTER TABLE users ADD COLUMN managed_by TEXT REFERENCES teams(id) ON DELETE SET NULL;
+   ALTER TABLE identities ADD COLUMN last_auth_at INTEGER;
+   ALTER TABLE identities ADD COLUMN email_verified INTEGER;
+   ALTER TABLE identities ADD COLUMN orgs TEXT;
+   CREATE TABLE team_scim_tokens (
+     id TEXT PRIMARY KEY, team_id TEXT NOT NULL REFERENCES teams(id) ON DELETE CASCADE, token_hash TEXT UNIQUE NOT NULL,
+     hint TEXT NOT NULL, created_by TEXT NOT NULL, created_at INTEGER NOT NULL, last_used_at INTEGER, revoked_at INTEGER);
+   CREATE INDEX team_scim_tokens_team ON team_scim_tokens(team_id);
+   CREATE TABLE team_scim_users (
+     id TEXT PRIMARY KEY, team_id TEXT NOT NULL REFERENCES teams(id) ON DELETE CASCADE, user_name TEXT NOT NULL,
+     external_id TEXT, email TEXT, display_name TEXT, active INTEGER NOT NULL DEFAULT 1,
+     user_id TEXT REFERENCES users(id) ON DELETE SET NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
+     UNIQUE (team_id, user_name));
+   CREATE INDEX team_scim_users_user ON team_scim_users(user_id);
+   CREATE TABLE team_scim_groups (
+     id TEXT PRIMARY KEY, team_id TEXT NOT NULL REFERENCES teams(id) ON DELETE CASCADE, display_name TEXT NOT NULL,
+     external_id TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, UNIQUE (team_id, display_name));
+   CREATE TABLE team_scim_members (
+     group_id TEXT NOT NULL REFERENCES team_scim_groups(id) ON DELETE CASCADE,
+     scim_user_id TEXT NOT NULL REFERENCES team_scim_users(id) ON DELETE CASCADE, PRIMARY KEY (group_id, scim_user_id));",
 ];
 
 /// Every table the migrations make (and `meta`), for tests and `wisp grid backup` checks.
