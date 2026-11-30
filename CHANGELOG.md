@@ -5,6 +5,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+
+- **A hub folder from `wisp grid init` can't clone a stranger's repo.** Its placeholder was `your-org/your-repo`, which
+  is a real public repo on GitHub, so deploying it unedited cloned it and set the triager on its issues. The
+  placeholder is `<owner>/<repo>` now, and plan and deploy refuse any `repo:` that isn't one, saying to put yours.
+- **`wisp team` says what it did:** `add` and `rm` name the person and their role, a plan key's CI hint says
+  `wisp grid plan` (it can't deploy), and `wisp team secret` with no name stops before asking for a value.
+
 ### Added
 
 - **Burn-rate watch.** Settings → Usage shows how much of each plan window each harness version took per 1M tokens.

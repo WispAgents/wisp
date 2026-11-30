@@ -252,7 +252,12 @@ async fn keys_and_secrets(c: &Client, op: &str, team: &str, o: &Opts, st: &wisp_
             say(&paint(
                 st,
                 DIM,
-                &format!("    in CI: WISP_HUB_KEY=<it> wisp grid deploy   (gh secret set WISP_HUB_KEY)   hub: {}", s(&v, "url")),
+                &format!(
+                    "    in CI: WISP_HUB_KEY=<it> wisp grid {}   (gh secret set WISP_HUB_KEY)   hub: {}",
+                    // a plan key plans only: its hint said `deploy`, which it can't
+                    if s(&v, "rights") == "plan" { "plan" } else { "deploy" },
+                    s(&v, "url")
+                ),
             ));
             v
         }
@@ -272,6 +277,12 @@ async fn keys_and_secrets(c: &Client, op: &str, team: &str, o: &Opts, st: &wisp_
         }
         "secret" | "login" => {
             let name = if op == "login" && word(2).is_empty() { "claude".to_owned() } else { word(2) };
+            // the name before the value: it asked for a value, then said the (missing) name was wrong
+            if name.is_empty() {
+                return Err(CliError::usage(
+                    "wisp team secret <team> <NAME>: the secret's name, like GH_TOKEN (its value on stdin, or asked)",
+                ));
+            }
             let value = crate::secret_cli::value(if op == "login" { "token (claude setup-token)" } else { &name })?;
             let v =
                 c.cmd("grid-client.hubSecretSet", json!({ "team": team, "name": name, "value": value, "login": op == "login" })).await?;

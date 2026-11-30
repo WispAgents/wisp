@@ -24,11 +24,19 @@ pub fn repo_only(spec: &Value) -> Option<&str> {
 }
 
 /// A repo URL wisp can clone: `https://…`, `git@…:…`, or GitHub's `owner/repo`.
+///
+/// Each part of `owner/name` is GitHub's characters only: `wisp grid init`'s placeholder was `your-org/your-repo`, a
+/// real stranger's repo on GitHub, so a hub deployed unedited cloned it and triaged its issues. The placeholder is
+/// `<owner>/<repo>` now, which no repo is called (`<` is in no name), so the plan refuses it.
 pub fn repo_ok(repo: &str) -> bool {
     let r = repo.trim();
+    if r.contains(['<', '>', ' ']) {
+        return false;
+    }
+    let name = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'));
     r.starts_with("https://") || r.starts_with("http://") || r.starts_with("git@") || {
         let mut p = r.split('/');
-        matches!((p.next(), p.next(), p.next()), (Some(o), Some(n), None) if !o.is_empty() && !n.is_empty())
+        matches!((p.next(), p.next(), p.next()), (Some(o), Some(n), None) if name(o) && name(n))
     }
 }
 
@@ -101,7 +109,7 @@ impl ResourceKind for ProjectKind {
     fn check(&self, r: &Resource) -> Vec<String> {
         if let Some(repo) = r.spec.get("repo").and_then(Value::as_str).filter(|s| !s.trim().is_empty()) {
             if !repo_ok(repo) {
-                return vec![format!("repo: {repo} isn't a repo URL (https://…, git@…, or owner/repo)")];
+                return vec![format!("repo: {repo} isn't a repo: put yours, as acme/app or its URL (https://…, git@…)")];
             }
             let cloned_here = self.home().is_some_and(|h| {
                 r.spec.get("path").and_then(Value::as_str).is_some_and(|p| std::path::Path::new(p) == clone_dir(h, &r.name, repo))
@@ -168,5 +176,7 @@ mod tests {
         assert_eq!(repo_only(&json!({ "path": "/w/api" })), None);
         assert!(repo_ok("acme/api") && repo_ok("https://gitlab.com/a/b") && repo_ok("git@github.com:a/b.git"));
         assert!(!repo_ok("api") && !repo_ok("a/b/c") && !repo_ok("/w/api"));
+        // `wisp grid init`'s placeholder: no repo is called that
+        assert!(!repo_ok("<owner>/<repo>") && !repo_ok("https://github.com/<owner>/<repo>") && !repo_ok("acme /app"));
     }
 }
