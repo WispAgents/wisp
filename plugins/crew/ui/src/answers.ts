@@ -23,6 +23,15 @@ const LEAD = /^\s*@\[([^\]\n]*)\]\(crew:([^)\s]+)\)[\s,:]*/;
  * when it doesn't start with a member (it goes to the task's agent), or nothing's left to ask.
  */
 export function askedOf(text: string): { readonly ids: readonly string[]; readonly question: string } | null {
+  const a = addressedOf(text);
+  return a && a.question ? a : null;
+}
+
+/**
+ * The members a text starts with and the words after them (empty when there are none: `@Ada` alone); `null` when it
+ * doesn't start with a member. Members named further in stay in the words, encoded (`fix it with @[Bo](crew:id)`).
+ */
+export function addressedOf(text: string): { readonly ids: readonly string[]; readonly question: string } | null {
   const ids: string[] = [];
   let rest = text;
   for (let m = LEAD.exec(rest); m; m = LEAD.exec(rest)) {
@@ -30,8 +39,7 @@ export function askedOf(text: string): { readonly ids: readonly string[]; readon
     if (id && !ids.includes(id)) ids.push(id);
     rest = rest.slice(m[0].length);
   }
-  const question = rest.trim();
-  return ids.length > 0 && question ? { ids, question } : null;
+  return ids.length > 0 ? { ids, question: rest.trim() } : null;
 }
 
 /** A turn row's answers (the row's own fields, or its `body`), in the order kept. */

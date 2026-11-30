@@ -14,6 +14,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   with those in their own **Not asked for** group, and **Ask to fix** puts them all in the reply box. With the
   Steward's review on, they go back to the task to undo, unless the reviewer rated them low.
 
+### Fixed
+
+- **`@Ada …` in New task gives Ada the job again**, as in v1. It started a task of your own with `@Ada` in the text.
+  Now a prompt that starts with crew members is a job for each of them; with one member, the harness pill shows
+  their own harness, model and thinking level, and a change there is for that job only. A member named later in a
+  prompt (`fix it with @Bo`) joins the task, or the member's job, as a helper its agent can hand work to.
+
 ## [1.0.0-alpha.23] - 2026-11-30
 
 ### Fixed

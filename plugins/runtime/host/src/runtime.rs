@@ -905,10 +905,21 @@ impl Runtime {
     }
 
     /// New task's own team (Delegate, a list of rows; a formula's team by name is specs.rs's): the lead's subagents.
+    /// Crew members the prompt tags (`fix it with @Bo`) join it too (v1 sessions.js `asDelegates`), but not on a crew job
+    /// (wisp.crew builds its team itself, and a delegated job gets no members) nor on a subagent.
     fn own_team(&self, a: &StartArgs, own: &mut serde_json::Map<String, serde_json::Value>) -> Result<()> {
-        if let Some(serde_json::Value::Array(list)) = &a.team {
-            own.insert("subagents".into(), serde_json::Value::Array(self.roster(list)?));
+        let picked = match &a.team {
+            Some(serde_json::Value::Array(list)) => Some(list.as_slice()),
+            _ => None,
+        };
+        let crew_job = a.crew.is_some() || a.ext.contains_key("wisp.crew") || a.parent_id.is_some();
+        let tagged: Vec<(String, String)> =
+            if crew_job { Vec::new() } else { prompt::mentions::crew_in(&a.prompt).into_iter().map(|m| (m.id, m.title)).collect() };
+        if picked.is_none() && tagged.is_empty() {
+            return Ok(());
         }
+        let list = wisp_runtime_core::team::with_tagged(picked.unwrap_or_default(), &tagged);
+        own.insert("subagents".into(), serde_json::Value::Array(self.roster(&list)?));
         Ok(())
     }
 

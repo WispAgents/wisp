@@ -102,6 +102,24 @@ pub fn normalize_team(list: &[Value], known: impl Fn(&str) -> bool) -> Result<Ve
     Ok(out)
 }
 
+/// What a crew member tagged in a task's prompt (`@[Bo](crew:<id>)`, not at its start) is told they're for (v1 crew.js
+/// `taggedDelegate`).
+pub const TAGGED_USE: &str =
+    "The user tagged them in this task to work on it with you: hand them their part rather than doing it all yourself";
+
+/// `list` (a launch's team rows) with each crew member the prompt tags who isn't on it yet (v1 sessions.js `asDelegates`:
+/// "fix it with @Bo", Bo joins as one the lead hands work to). `tagged`: `(id, name)` in the prompt's order.
+pub fn with_tagged(list: &[Value], tagged: &[(String, String)]) -> Vec<Value> {
+    let mut out = list.to_vec();
+    for (id, name) in tagged {
+        if out.iter().any(|m| m.get("crew").and_then(Value::as_str) == Some(id.as_str())) {
+            continue;
+        }
+        out.push(json!({ "name": name, "label": name, "crew": id, "agent": "auto", "use": TAGGED_USE }));
+    }
+    out
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
@@ -189,5 +207,19 @@ mod tests {
         let t = normalize_team(&[json!({"agent": "codex", "effort": "high; rm -rf", "model": "m".repeat(200)})], known).unwrap();
         assert_eq!(t[0]["effort"], "");
         assert_eq!(t[0]["model"].as_str().unwrap().len(), 120);
+    }
+
+    #[test]
+    fn a_member_tagged_in_the_prompt_joins_the_team_once() {
+        let picked = vec![json!({"crew": "bo0001", "name": "Bo", "agent": "codex"}), json!({"agent": "claude"})];
+        let tagged = vec![("bo0001".to_owned(), "Bo".to_owned()), ("cy0001".to_owned(), "Cy Lee".to_owned())];
+        let rows = with_tagged(&picked, &tagged);
+        assert_eq!(rows.len(), 3, "Bo was on the team already: not twice");
+        let t = normalize_team(&rows, |a| KNOWN.contains(&a)).unwrap();
+        assert_eq!(t[2]["crew"], "cy0001");
+        assert_eq!(t[2]["name"], "cy-lee");
+        assert_eq!(t[2]["label"], "Cy Lee");
+        assert_eq!(t[2]["use"], TAGGED_USE);
+        assert_eq!(with_tagged(&[], &[]), Vec::<Value>::new());
     }
 }

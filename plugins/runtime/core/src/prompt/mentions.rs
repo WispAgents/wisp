@@ -5,7 +5,7 @@
 use super::text::{Re, plural, truncate};
 
 static MENTION: Re = Re::new(r"@\[([^\]\n]{1,200})\]\(wisp:([a-z0-9]{6,40})\)");
-static CREW: Re = Re::new(r"@\[([^\]\n]{1,200})\]\(crew:[a-z0-9]{6,40}\)");
+static CREW: Re = Re::new(r"@\[([^\]\n]{1,200})\]\(crew:([a-z0-9]{6,40})\)");
 static STUFF: Re = Re::new(r"@\[([^\]\n]{1,200})\]\(stuff:([a-z0-9]{6,40})\)");
 
 /// characters of a mentioned task's report, when it goes in the prompt
@@ -37,6 +37,11 @@ fn found(re: &Re, text: &str) -> Vec<Mention> {
 /// The tasks a prompt mentions, each once.
 pub fn mentions_in(text: &str) -> Vec<Mention> {
     found(&MENTION, text)
+}
+
+/// The crew members a prompt mentions, each once (their ids and the names the prompt showed).
+pub fn crew_in(text: &str) -> Vec<Mention> {
+    found(&CREW, text)
 }
 
 /// The My Stuff items a prompt mentions, each once.
