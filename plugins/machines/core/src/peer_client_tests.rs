@@ -153,6 +153,19 @@ fn pending_commands_go_again_after_each_welcome_with_the_same_mid() {
     assert!(c.frame(Some(12), msgs(json!([{"t": "ack", "mid": "m1", "seq": 12}]))).is_empty());
 }
 
+/// QA 2026-11-30: a command routed to a machine that was down was kept; the CLI gave up and said it failed, and it ran
+/// when the machine came back. One forgotten is never sent after a later welcome, nor kept over a restart.
+#[test]
+fn a_forgotten_command_never_goes() {
+    let mut c = client(None);
+    c.mutate("m1", "runtime.create", json!({"prompt": "ghost"}), None);
+    c.mutate("m2", "runtime.list", json!({}), None);
+    assert!(c.forget("m1"));
+    assert!(!c.forget("m1"), "once");
+    assert_eq!(c.save().pending.iter().map(|m| m.mid.as_str()).collect::<Vec<_>>(), ["m2"]);
+    assert_eq!(sent(&live(&mut c, &json!({}), 10)).iter().map(|m| m["mid"].clone()).collect::<Vec<_>>(), [json!("m2")]);
+}
+
 #[test]
 fn pending_commands_survive_a_restart() {
     let mut c = client(None);

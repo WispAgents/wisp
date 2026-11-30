@@ -43,6 +43,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A command for a machine that's down is dropped, never run later**: `wisp "…" --on box` while box (over ssh, or
+  another wisp here) was down waited 10 minutes, said it failed, and the task started when box came back. It now
+  says within 30 s that box is offline and nothing was sent; a cloud box waking still takes it.
+- **Every "follow it" line keeps `--on`**: `wisp rerun|resume|run|recipe … --on box`, `--compare`, a question or a
+  detach while attached said a bare `wisp attach <id>`, which looked here ("no task …").
+- **`wisp machines get|connect|disconnect|remove <name>`** take the machine's name as `--on` does; they said "No
+  such machine." for anything but its id.
 - **An SSH machine connects**: requests through the tunnel name the peer's own port in `Host`; its wisp answered
   every one, the health probe first, with 403 forbidden host ("The tunnel opened, but wisp doesn't answer through
   it") (#1050).

@@ -203,7 +203,8 @@ async fn launch(c: &Client, p: &Parsed, args: &[String], cwd: &str, limit: Durat
         made.push(c.cmd("runtime.create", a).await?);
     }
     if !f.wait {
-        let lines: Vec<String> = made.iter().map(|m| format!("  ◌ launched: {}  wisp attach {}", s(m, "id"), s(m, "id"))).collect();
+        let lines: Vec<String> =
+            made.iter().map(|m| format!("  ◌ launched: {}  {}", s(m, "id"), crate::client::attach_cmd(s(m, "id")))).collect();
         out(f, &json!(made), &lines.join("\n"));
         return Ok(0);
     }
@@ -263,7 +264,7 @@ async fn recipe_run(c: &Client, p: &Parsed, args: &[String], cwd: &str) -> Resul
     let mut a = sc::launch_args(&p.flags, &prompt, cwd);
     sc::in_project(c, &mut a).await;
     let m = c.cmd("runtime.create", a).await?;
-    out(&p.flags, &m, &format!("  ◌ launched: {prompt}  ({})\n    wisp attach {}", s(&m, "id"), s(&m, "id")));
+    out(&p.flags, &m, &format!("  ◌ launched: {prompt}  ({})\n    {}", s(&m, "id"), crate::client::attach_cmd(s(&m, "id"))));
     Ok(())
 }
 

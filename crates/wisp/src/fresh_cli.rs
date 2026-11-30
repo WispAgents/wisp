@@ -32,7 +32,7 @@ fn brief_from(path: &str) -> Result<String> {
 /// What the terminal says after it started.
 pub fn started(out: &Value, task: &str) -> String {
     match (out.get("turnId").and_then(Value::as_str), out.get("queued").and_then(Value::as_str)) {
-        (Some(t), _) => format!("Fresh thread started on {task} (turn {t}). Follow it: wisp attach {task}"),
+        (Some(t), _) => format!("Fresh thread started on {task} (turn {t}). Follow it: {}", crate::client::attach_cmd(task)),
         (None, Some(_)) => format!("Fresh thread queued on {task}: it starts after the turn running now."),
         _ => format!("Fresh thread asked for on {task}."),
     }

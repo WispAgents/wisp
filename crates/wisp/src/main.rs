@@ -969,8 +969,7 @@ async fn launch_and_open(p: &Parsed, home: &Path, port: u16, cwd: &str) -> Resul
         return attach::attach(&c, home, &id, attach::Mode { interactive: true, until_idle: false, fresh: true }).await;
     }
     // a task on a machine is followed there (`--on`): the bare `wisp attach <id>` looked for it here
-    let on = c.on().map(|m| format!(" --on {m}")).unwrap_or_default();
-    say(&format!("  ◌ launched: {title}  ({id})\n    wisp attach {id}{on}"));
+    say(&format!("  ◌ launched: {title}  ({id})\n    {}", client::attach_cmd(&id)));
     attach::remember(home, &id, &title, c.on());
     Ok(0)
 }
