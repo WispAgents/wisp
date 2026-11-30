@@ -147,7 +147,8 @@ fn commits_of(root: &Path, id: &str) -> Vec<String> {
 /// repo's history (its store: files, notes or LFS), for you to commit.
 #[allow(clippy::many_single_char_names)]
 pub async fn track(c: &Client, o: &Opts, cwd: &Path) -> Result<i32> {
-    let id = o.words.first().ok_or_else(|| CliError::said("wisp track <task id>"))?;
+    // `last` and a short id, as every command that takes a task (QA 2026-11-30: `track last` said "no task last")
+    let id = crate::scripted::whole_id(c, o.words.first().ok_or_else(|| CliError::said("wisp track <task id>"))?).await?;
     let mut a = json!({ "id": id });
     if let Some(l) = &o.level {
         a["level"] = json!(l);
@@ -166,7 +167,7 @@ pub async fn track(c: &Client, o: &Opts, cwd: &Path) -> Result<i32> {
     let pr = t["pr"].as_str().map_or_else(String::new, |p| format!(", {p}"));
     say(&format!(
         "  tracked {} ({}{}{pr}): commit .wisp/ with your changes",
-        repo::short(id),
+        repo::short(&id),
         s(&t, "store"),
         if n > 0 { format!(", {n} things scrubbed") } else { String::new() }
     ));
@@ -480,7 +481,7 @@ pub fn log(argv: &[String], o: &Opts, cwd: &Path) -> Result<i32> {
 pub async fn resume(c: &Client, o: &Opts, f: &crate::args::Flags, cwd: &Path) -> Result<i32> {
     // `--wait [--timeout …]` as every launch takes it: it returned at once, exit 0 (QA 2026-11-30)
     let limit = crate::scripted::wait_limit(o.timeout.as_deref().or(f.timeout.as_deref()))?;
-    let id = o.words.first().ok_or_else(|| CliError::said("wisp resume <task id>"))?;
+    let id = &crate::scripted::whole_id(c, o.words.first().ok_or_else(|| CliError::said("wisp resume <task id>"))?).await?;
     let root = root(cwd);
     let all = tracked(&root);
     // a task this repo tracks resumes here; any other (and every one `--on` a machine, whose folders aren't this
