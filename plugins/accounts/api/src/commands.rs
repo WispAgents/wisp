@@ -33,6 +33,17 @@ pub struct AgentArgs {
     pub agent: String,
 }
 
+/// `accounts.upgrade`'s args: the harness, and a version to pin it at instead of the latest (TRY-38: Burn-rate watch's
+/// Pin, back to the version before a costly update). Additive (2026-11-30): `version`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "accounts/")]
+pub struct UpgradeArgs {
+    pub agent: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub version: Option<String>,
+}
+
 /// `accounts.install`'s args: the harness, and what npm installs (default: its own package, latest).
 /// Additive (2026-11-09): `package` (`name` or `name@version`, from the `harness` kind's `pin`).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -212,7 +223,7 @@ command!(
 command!(
     /// TRY-17: a harness to its latest version, the way it was installed (wisp's tools folder, a global npm
     /// install, its own updater); one installed some other way answers with the command to run. Additive (2026-11-17).
-    Upgrade = "accounts.upgrade" [PERM_WRITE] : AgentArgs => serde_json::Value
+    Upgrade = "accounts.upgrade" [PERM_WRITE] : UpgradeArgs => serde_json::Value
 );
 command!(
     /// POST /agents/recheck: every harness detected again.
