@@ -130,7 +130,9 @@ async fn dispatch(p: &Parsed, user_home: &Path, cwd: &Path) -> Result<i32> {
     // scripted commands go to the advertised wisp unless --port was given
     let port = if f.port_given { f.port } else { client::discover(&home).unwrap_or(f.port) };
     // `--on <machine>`: every command from here runs on that peer (ADR-0041)
-    if let Some(m) = &f.on {
+    if let Some(m) = &f.on
+        && !(f.on_after_words && verb_owns_on(p, &home, port).await)
+    {
         client::set_on(m);
     }
     let rest = p.words.get(1..).unwrap_or_default();
@@ -273,6 +275,26 @@ async fn asked_help(p: &Parsed, home: &Path, port: u16) -> Option<i32> {
 /// The catalogue for help and refusals, never starting wisp (audit M3: `wisp serve --bogus` started a background
 /// daemon to say serve's usage): the running wisp's (`first`: only what [`cli::shown_for`] reads for it; None: all
 /// [`cli::shown`] offers), else the one the last read left in `home`. `true`: from the running wisp.
+/// Whether the words name a generated verb with an `on` field of its own (`automations trigger switch`, `accounts
+/// watch ask`, `grid-client computer`, `crew create`): its `--on` after the words is its own, read from argv by the
+/// verb, not the machine to run on. A fixed list of four verbs missed the rest: `--on false` was "no machine false"
+/// and the verb couldn't be run at all (QA 2026-11-30). The catalogue as the running wisp lists it, else as it was
+/// last left here; a verb listed before its plugin woke is asked for again, woken.
+async fn verb_owns_on(p: &Parsed, home: &Path, port: u16) -> bool {
+    if p.command.is_some() || p.literal != args::Literal::No {
+        return false;
+    }
+    let Some((cat, running)) = quiet_catalogue(home, port, None).await else { return false };
+    let Some((v, _)) = cat.resolve(&p.words) else { return false };
+    if v.info.args.is_some() || !running {
+        return v.spec.field("on").is_some();
+    }
+    let Ok(c) = Client::connect(port, false).await else { return false };
+    let Ok(list) = c.cmd("cli.catalogue", json!({ "wake": v.info.id })).await else { return false };
+    let Ok(list) = serde_json::from_value::<Vec<wisp_kernel::CommandInfo>>(list) else { return false };
+    wisp_cli_core::verbs::Catalogue::new(list).by_id(&v.info.id).is_some_and(|w| w.spec.field("on").is_some())
+}
+
 async fn quiet_catalogue(home: &Path, port: u16, first: Option<&String>) -> Option<(wisp_cli_core::verbs::Catalogue, bool)> {
     if let Ok(c) = Client::connect(port, false).await
         && let Ok(full) = cli::catalogue(&c, home).await

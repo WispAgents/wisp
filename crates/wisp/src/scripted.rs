@@ -159,12 +159,19 @@ pub fn settled(t: &Value) -> bool {
 
 /// Until the task needs you ([`settled`]), from its topic: no polling.
 pub async fn wait(c: &Client, id: &str, timeout: Duration) -> Result<Value> {
-    let done = crate::attach::until(c, id, settled);
-    match tokio::time::timeout(timeout, done).await {
-        Ok(v) => v,
-        Err(_) => Ok(json!({ "id": id, "timedOut": true })),
+    let seen = std::sync::Mutex::new(None);
+    let done = crate::attach::until_seen(c, id, settled, &seen);
+    if let Ok(v) = tokio::time::timeout(timeout, done).await {
+        return v;
     }
+    let last = seen.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take();
+    Ok(json!({ "id": id, "timedOut": true, "last": last }))
 }
+
+/// How long the reads after a timed-out wait may take: with `--on`, a machine that went away made each one wait its
+/// 30 s, and `wait --timeout 40s` returned after 70 s with exit 1, "the task failed", for one still running there (QA
+/// 2026-11-30).
+const AFTER_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// The task a command names: `last` is the newest one here; an id is checked, so a task that isn't there is said at
 /// once instead of waited for (QA round 14 #7: `wisp attach last` hung).
@@ -257,9 +264,32 @@ pub fn wait_timeout(v: Option<&str>) -> std::result::Result<Duration, String> {
     }
 }
 
+/// A timed-out wait whose task can't be asked now (its machine gone): said from the task as it was last seen, 124.
+fn unreached(c: &Client, f: &Flags, id: &str, summary: Option<&Value>) -> i32 {
+    let last = summary.as_ref().and_then(|x| x.get("last")).filter(|l| !l.is_null());
+    let state = last.map_or("unknown", |t| t.get("state").and_then(Value::as_str).unwrap_or("unknown"));
+    let title = last.map_or("", |t| t.get("title").and_then(Value::as_str).unwrap_or(""));
+    if f.json {
+        say(&serde_json::to_string_pretty(&json!({ "id": id, "title": title, "state": state, "timedOut": true, "unreachable": true }))
+            .unwrap_or_default());
+    } else {
+        let at = c.on().map(|m| format!(": {m} doesn't answer")).unwrap_or_default();
+        say(&format!("◌ {title}  [{state}, still running]  {id}\n  timed out{at}"));
+    }
+    wait_exit(&json!({ "state": state }), None, true)
+}
+
 /// [`show`], and the code a wait exits with ([`wait_exit`]).
 pub async fn shown(c: &Client, f: &Flags, id: &str, summary: Option<Value>) -> Result<i32> {
-    let task = c.cmd("runtime.get", json!({ "id": id })).await.map_err(CliError::not_found)?;
+    let task = if timed_out(summary.as_ref()) {
+        if let Ok(Ok(t)) = tokio::time::timeout(AFTER_TIMEOUT, c.cmd("runtime.get", json!({ "id": id }))).await {
+            t
+        } else {
+            return Ok(unreached(c, f, id, summary.as_ref()));
+        }
+    } else {
+        c.cmd("runtime.get", json!({ "id": id })).await.map_err(CliError::not_found)?
+    };
     let p = c.cmd("runtime.presentation", json!({ "id": id })).await.unwrap_or(Value::Null);
     let late = timed_out(summary.as_ref());
     let still = if late { ", still running" } else { "" };

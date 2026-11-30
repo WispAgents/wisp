@@ -213,6 +213,16 @@ fn a_crew_verbs_own_on_is_not_the_machine() {
     assert_eq!(p(&["runtime", "list", "--on", "laptop"]).flags.on.as_deref(), Some("laptop"));
 }
 
+/// QA 2026-11-30: `wisp automations trigger switch --name n --on false` was "no machine false": `--on` after the words
+/// is marked so the catalogue decides whether the verb owns it; before them it is always the machine.
+#[test]
+fn on_after_the_words_is_marked_for_the_catalogue() {
+    let x = p(&["automations", "trigger", "switch", "--name", "n", "--on", "false"]);
+    assert_eq!((x.flags.on.as_deref(), x.flags.on_after_words), (Some("false"), true));
+    let y = p(&["--on", "bee", "automations", "trigger", "switch", "--name", "n"]);
+    assert_eq!((y.flags.on.as_deref(), y.flags.on_after_words), (Some("bee"), false));
+}
+
 /// QA 2026-11-30: `wisp machines add --port 2299` set this CLI's server port; the machine was saved with 4477.
 #[test]
 fn machines_add_owns_its_port() {
