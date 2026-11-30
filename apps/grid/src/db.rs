@@ -27,6 +27,38 @@ pub fn backups_dir(data_dir: &Path) -> PathBuf {
     data_dir.join("backups")
 }
 
+/// The grid's folder, grid.db (and its WAL), grid.json, `backups/` and the files in it, each made private by `set`:
+/// those it couldn't, with why. Best effort: a file another account owns (an operator's copy made as root) can't be
+/// changed by the grid's user, and that never stops the grid starting.
+fn tighten(data_dir: &Path, set: impl Fn(&Path) -> Result<()>) -> Vec<(PathBuf, String)> {
+    let backups = backups_dir(data_dir);
+    let mut all = vec![data_dir.to_path_buf()];
+    all.extend(["grid.db", "grid.db-wal", "grid.db-shm", "grid.json"].iter().map(|f| data_dir.join(f)).filter(|p| p.exists()));
+    if backups.is_dir() {
+        all.push(backups.clone());
+        if let Ok(rd) = std::fs::read_dir(&backups) {
+            all.extend(rd.filter_map(|e| e.ok().map(|e| e.path())).filter(|p| p.is_file()));
+        }
+    }
+    all.into_iter().filter_map(|p| set(&p).err().map(|e| (p, e.to_string()))).collect()
+}
+
+/// `files` 0600, each that exists (no folder touched).
+fn private_files(files: &[&Path]) -> Result<()> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        for f in files {
+            if f.exists() {
+                std::fs::set_permissions(f, std::fs::Permissions::from_mode(0o600))?;
+            }
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = files;
+    Ok(())
+}
+
 /// The grid's own files are nobody else's on the host (ADR-0153): `dir` 0700, `files` 0600 (each that exists). grid.db
 /// holds people's addresses, the audit log and every token's hash; a backup is a whole grid.db. Not on Windows (no
 /// mode bits).
@@ -74,7 +106,8 @@ fn migrate(conn: &mut Connection, dir: Option<&Path>, now_ms: i64) -> Result<()>
         std::fs::create_dir_all(backups_dir(d))?;
         let file = backups_dir(d).join(format!("grid-v{at}-{now_ms}.db"));
         conn.execute_batch(&format!("VACUUM INTO '{}'", quote(&file)))?;
-        private(&backups_dir(d), &[&file])?;
+        // the copy is ours (we just wrote it); the folder may be an operator's, so it's left to `tighten`
+        private_files(&[&file])?;
     }
     for (i, sql) in MIGRATIONS.iter().enumerate().skip(at) {
         let tx = conn.transaction()?;
@@ -97,11 +130,8 @@ impl Db {
         let file = data_dir.join("grid.db");
         let mut conn = Connection::open(&file)?;
         // the folder and the database private, whatever made them (an older grid made them 0755 and 0644)
-        private(data_dir, &[&file, &data_dir.join("grid.db-wal"), &data_dir.join("grid.db-shm"), &data_dir.join("grid.json")])?;
-        let backups = backups_dir(data_dir);
-        if backups.is_dir() {
-            let old: Vec<PathBuf> = std::fs::read_dir(&backups)?.filter_map(|e| e.ok().map(|e| e.path())).filter(|p| p.is_file()).collect();
-            private(&backups, &old.iter().map(PathBuf::as_path).collect::<Vec<_>>())?;
+        for (p, e) in tighten(data_dir, |p| if p.is_dir() { private(p, &[]) } else { private_files(&[p]) }) {
+            tracing::warn!("grid: couldn't make {} private ({e}): chown it to the grid's user, or chmod it by hand", p.display());
         }
         pragmas(&conn)?;
         migrate(&mut conn, Some(data_dir), now_ms)?;
@@ -192,5 +222,28 @@ mod tests {
         // the 21st team_sso, team_scim_tokens, team_scim_users, team_scim_groups and team_scim_members (ADR-0152).
         assert_eq!(want.len(), 43);
         assert_eq!(MIGRATIONS.len(), 21);
+    }
+
+    #[test]
+    fn a_file_the_grid_cant_make_private_is_reported_and_never_stops_it() {
+        let dir = std::env::temp_dir().join(format!("wisp-grid-tighten-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(backups_dir(&dir).join("old.d")).unwrap();
+        std::fs::write(dir.join("grid.db"), "").unwrap();
+        std::fs::write(backups_dir(&dir).join("grid.json.2026-10-21"), "{}").unwrap();
+        std::fs::write(backups_dir(&dir).join("root-owned"), "x").unwrap();
+        let seen = std::sync::Mutex::new(Vec::new());
+        let failed = tighten(&dir, |p| {
+            seen.lock().unwrap().push(p.file_name().unwrap().to_string_lossy().into_owned());
+            if p.ends_with("root-owned") { Err(crate::error::bad("Operation not permitted", 500)) } else { Ok(()) }
+        });
+        assert_eq!(failed.len(), 1);
+        assert!(failed[0].0.ends_with("root-owned"));
+        let seen = seen.into_inner().unwrap();
+        // the folder, grid.db, backups/ and both files in it; a folder inside backups/ is left as it is
+        assert_eq!(seen.len(), 5, "{seen:?}");
+        assert!(!seen.contains(&"old.d".to_owned()));
+        // and the grid opens whatever happened
+        Db::open(&dir, 1).unwrap();
     }
 }
