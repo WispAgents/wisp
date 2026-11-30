@@ -216,7 +216,7 @@ async fn dispatch(p: &Parsed, user_home: &Path, cwd: &Path) -> Result<i32> {
             }
         }
         // `-C dir` is where the folder is, as the parser looked; `~` is the user's home
-        Some("add") => add(user_home, port, p.words.get(1), f.cwd.as_deref().unwrap_or(cwd)).await?,
+        Some("add") => add(user_home, port, p.words.get(1), f.cwd.as_deref().unwrap_or(cwd), f.cwd.is_some()).await?,
         // `wisp run the tests`: no recipe of that name, so a prompt, launched as every prompt is (its title, attached in
         // a terminal; QA round 12 #2 printed the id where the title goes)
         // `wisp run foo`, no recipe or workflow of that name: one stray word is a slip (QA round 15 #2); more is a prompt
@@ -879,16 +879,29 @@ pub(crate) async fn serve_here(home: &Path, port: u16, host: Option<&str>, open:
     Ok(())
 }
 
-/// `wisp add [path|repo URL]`: a `project` resource (a URL is cloned here first, through git).
-async fn add(user_home: &Path, port: u16, what: Option<&String>, cwd: &Path) -> Result<()> {
+/// `wisp add [path|repo URL]`: a `project` resource (a URL is cloned here first, through git). `--on <machine>`: a
+/// folder there, named by its full path (this shell's folder and `~` are this computer's: `wisp add . --on box` added
+/// this computer's path on box, and a URL was cloned into it; QA 2026-11-30); a URL is cloned into `--cwd` there.
+async fn add(user_home: &Path, port: u16, what: Option<&String>, cwd: &Path, cwd_given: bool) -> Result<()> {
     let c = Client::connect(port, true).await?;
     let w = what.map_or("", String::as_str);
     let lower = w.to_ascii_lowercase();
     let url = ["https:", "http:", "ssh:", "git:", "git@", "github.com/", "www.github.com/"].iter().any(|p| lower.starts_with(p));
+    if let Some(on) = c.on() {
+        if url && !cwd_given {
+            return Err(CliError::said(format!("where on {on}? wisp add {w} --on {on} --cwd <a folder on {on}> clones it there")));
+        }
+        if !url && !Path::new(w).is_absolute() {
+            return Err(CliError::said(format!("a folder on {on} by its full path: wisp add /path/on/{on} --on {on}")));
+        }
+    }
     let path = if url {
         eprintln!("  ◌ cloning {w}…");
         let cloned = c.cmd("git.clone", json!({ "url": w, "parent": cwd.display().to_string() })).await?;
         cloned.get("dir").and_then(Value::as_str).unwrap_or_default().to_owned()
+    } else if c.on().is_some() {
+        // checked and named by the machine it's on
+        w.to_owned()
     } else {
         let at = args::expand(if w.is_empty() { "." } else { w }, user_home, cwd);
         // a folder that isn't there is never a project (QA round 13 #1 made "a", "tests", "dark")
@@ -955,7 +968,9 @@ async fn launch_and_open(p: &Parsed, home: &Path, port: u16, cwd: &str) -> Resul
         ));
         return attach::attach(&c, home, &id, attach::Mode { interactive: true, until_idle: false, fresh: true }).await;
     }
-    say(&format!("  ◌ launched: {title}  ({id})\n    wisp attach {id}"));
-    attach::remember(home, &id, &title);
+    // a task on a machine is followed there (`--on`): the bare `wisp attach <id>` looked for it here
+    let on = c.on().map(|m| format!(" --on {m}")).unwrap_or_default();
+    say(&format!("  ◌ launched: {title}  ({id})\n    wisp attach {id}{on}"));
+    attach::remember(home, &id, &title, c.on());
     Ok(0)
 }

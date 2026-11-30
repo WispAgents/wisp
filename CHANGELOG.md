@@ -49,6 +49,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **`wisp wait <id> --on <machine>` returns** once the task there settles, and so do `--on … --wait`, `attach --on`
   and `ls --watch --on`: their stream opened on this wisp, which hasn't the task, so a wait timed out (124) on a
   task that had long finished (#1051).
+- **`--on <machine>` works after a command's words** (`wisp runtime list --on box`, `… --yes`, `… --cwd`): the
+  command said it "has no --on". `wisp machines add|update --port 22` keeps its port; it set this CLI's server port
+  and the machine was saved with 4477.
+- **`--on` in the details**: a task launched `--on box` from a folder box hasn't says so by name ("isn't a folder on
+  box; pass --cwd …"), and its "launched" line says `wisp attach <id> --on box`; `wisp add --on box` takes a full path
+  there (it sent this computer's); `wisp open <id> --on box` refuses instead of running the agent here, in box's
+  path; a name two machines have is refused with their ids, not the first one taken.
+- **A left task's "finished" line isn't lost with `--on`**: each is looked up on the machine it runs on, and one that
+  can't be read now is kept for later.
 - **A team signing in with SAML shows the ACS URL and entity ID** on its Sign-in page, the two its identity provider
   needs, instead of an OIDC redirect URI.
 - **A team's roles change on its page**: an owner or admin picks someone's role from the list beside their name;

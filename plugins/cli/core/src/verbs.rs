@@ -125,21 +125,42 @@ impl Catalogue {
     }
 }
 
-/// `wisp`'s own options among a generated verb's words: `--json`, `--help`, and `--port N` (the
-/// caller already read it).
-pub fn own(rest: &[String]) -> (Own, Vec<String>) {
+/// `wisp`'s own options among a generated verb's words: `--json`, `--help`, and the options every command takes that
+/// the caller already read (`--port N`, `--on <machine>`, `--cwd <dir>`, `--yes`, `--no-open`), unless the verb
+/// declares one as its own field (`crew create --on done`, `machines add --port 22`). They were stripped only before
+/// the verb's words: `wisp runtime list --on laptop` said "has no --on", and `machines add --port 22` lost its port
+/// to the CLI's own (QA 2026-11-30).
+pub fn own(rest: &[String], spec: &ArgSpec) -> (Own, Vec<String>) {
+    // a global option with a value, a global switch; `None`: not one
+    fn global(a: &str) -> Option<(&str, bool)> {
+        match a {
+            "--port" | "-p" => Some(("port", true)),
+            "--on" => Some(("on", true)),
+            "--cwd" | "-C" => Some(("cwd", true)),
+            "--yes" | "-y" => Some(("yes", false)),
+            "--no-open" => Some(("noOpen", false)),
+            _ => None,
+        }
+    }
     let mut o = Own::default();
     let mut out = Vec::new();
     let mut it = rest.iter();
     while let Some(a) = it.next() {
+        let (flag, inline) = a.split_once('=').map_or((a.as_str(), false), |(f, _)| (f, true));
         match a.as_str() {
             "--json" => o.json = true,
             "--help" | "-h" => o.help = true,
-            "--port" | "-p" => {
-                it.next();
-            }
-            _ if a.starts_with("--port=") => {}
-            _ => out.push(a.clone()),
+            _ => match global(flag) {
+                // the verb's own field of that name (long form only): it reads it
+                Some((name, _)) if flag.starts_with("--") && spec.field(name).is_some() => out.push(a.clone()),
+                Some((_, true)) => {
+                    if !inline {
+                        it.next();
+                    }
+                }
+                Some((_, false)) if !inline => {}
+                _ => out.push(a.clone()),
+            },
         }
     }
     (o, out)
@@ -550,7 +571,28 @@ mod tests {
         let p = help_plugin(&c, "crew").unwrap();
         assert!(p.contains("set-layout") && p.contains("create"));
         assert!(help_all(&c, "usage: …").contains("wisp runtime"));
-        let (o, rest) = own(&w("theme --json dark --port 9"));
+        let (o, rest) = own(&w("theme --json dark --port 9"), &ArgSpec::default());
         assert_eq!((o.json, rest), (true, w("theme dark")));
+    }
+
+    /// QA 2026-11-30: options every command takes were stripped only before the verb's words. `wisp runtime list --on
+    /// laptop` said "has no --on" (so did `--yes` and `--cwd`); `machines add --port 22` lost its port.
+    #[test]
+    fn trailing_global_options_are_wisps_unless_the_verb_has_the_field() {
+        let none = ArgSpec::default();
+        let (_, rest) = own(&w("--on laptop --yes --cwd /tmp -C /x -y --no-open --on=box --port=9"), &none);
+        assert!(rest.is_empty(), "{rest:?}");
+        let c = cat();
+        let crew = &c.by_id("crew.create").unwrap().spec;
+        assert_eq!(own(&w("--name Bob --on done"), crew).1, w("--name Bob --on done"), "crew create's own --on");
+        assert!(
+            build(
+                c.by_id("runtime.queue.sendNow").unwrap(),
+                &own(&w("--id a --item-id b --on laptop --yes"), &c.by_id("runtime.queue.sendNow").unwrap().spec).1
+            )
+            .is_ok()
+        );
+        let add = parse(Some("{ name?: string, port?: number | string, }"));
+        assert_eq!(own(&w("--name box --port 22 -p 9"), &add).1, w("--name box --port 22"), "its --port; -p is the CLI's");
     }
 }

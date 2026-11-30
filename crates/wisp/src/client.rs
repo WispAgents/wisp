@@ -101,11 +101,37 @@ pub fn peer_events_url(url: &str, peer: &str) -> String {
     format!("{url}/api/peer/{id}/api/events")
 }
 
+/// The machines `◌ on <name>` was said for in this run: once, however many clients look one up (a left task's notice,
+/// then the command).
+static SAID_ON: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+/// A peer's refusal said as the peer's: "this computer" there is `machine`. A task launched `--on` sends this shell's
+/// folder, and the peer said "Not a project folder: /Users/me/proj (it isn't on this computer…)", which read as this
+/// one (QA 2026-11-30).
+fn on_peer(e: CliError, machine: &str) -> CliError {
+    match e {
+        CliError::Http { status, message, body }
+            if message.contains("isn't on this computer") || message.contains("isn’t on this computer") =>
+        {
+            let at = message.split(" (it isn").next().unwrap_or(&message).to_owned();
+            let message = format!("{at}: it isn't a folder on {machine}; pass --cwd <a folder on {machine}>");
+            CliError::Http { status, message, body }
+        }
+        e => e,
+    }
+}
+
 /// The peer `on` names in `machines.list`: its id, or its name (any case). The words otherwise.
 pub fn find_peer(list: &Value, on: &str) -> std::result::Result<(String, String), String> {
     let all = list.as_array().cloned().unwrap_or_default();
     let s = |p: &Value, k: &str| p.get(k).and_then(Value::as_str).unwrap_or_default().to_owned();
-    let hit = all.iter().find(|p| s(p, "id") == on).or_else(|| all.iter().find(|p| s(p, "name").eq_ignore_ascii_case(on)));
+    // a name two machines have names neither: the first was taken without a word (QA 2026-11-30)
+    let named: Vec<&Value> = all.iter().filter(|p| s(p, "name").eq_ignore_ascii_case(on)).collect();
+    if named.len() > 1 && !all.iter().any(|p| s(p, "id") == on) {
+        let ids: Vec<String> = named.iter().map(|p| s(p, "id")).collect();
+        return Err(format!("{} machines are named {on}: pass its id (--on {})", named.len(), ids.join(" or --on ")));
+    }
+    let hit = all.iter().find(|p| s(p, "id") == on).or_else(|| named.first().copied());
     match hit {
         Some(p) => Ok((s(p, "id"), s(p, "name"))),
         None if all.is_empty() => {
@@ -165,6 +191,13 @@ impl Client {
         self.url.rsplit_once(':').and_then(|(_, p)| p.parse().ok())
     }
 
+    /// The same wisp, its commands run on `on` (None: on this computer), whatever `--on` this run was given: a task
+    /// a terminal left is looked up where it runs.
+    #[must_use]
+    pub fn with_on(&self, on: Option<&str>) -> Self {
+        Self { on: on.map(str::to_owned), peer: std::sync::Arc::default(), ..self.clone() }
+    }
+
     /// `--on <machine>`: the peer its commands run on, if any.
     pub fn on(&self) -> Option<&str> {
         self.on.as_deref()
@@ -215,7 +248,12 @@ impl Client {
                     )
                     .await?;
                 let (id, name) = find_peer(&list, &on).map_err(CliError::said)?;
-                eprintln!("  ◌ on {name}");
+                let mut said = SAID_ON.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+                if !said.contains(&id) {
+                    said.push(id.clone());
+                    eprintln!("  ◌ on {name}");
+                }
+                drop(said);
                 Ok::<_, CliError>((id, name))
             })
             .await
@@ -250,7 +288,7 @@ impl Client {
         }
         match self.on.as_deref() {
             Some(on) if !local_only(cmd) => {
-                let (id, _) = self.peer(on).await?;
+                let (id, name) = self.peer(on).await?;
                 let route = serde_json::json!({ "id": id, "cmd": cmd, "args": args, "mid": key });
                 // A box still waking: machines.route answers "waiting for <box> to wake" (retry) after 30 s while the
                 // command stays queued on the link under `mid`. Ask again with the same mid (a fresh HTTP key, so the
@@ -266,7 +304,7 @@ impl Client {
                             }
                             attempt += 1;
                         }
-                        other => return other,
+                        other => return other.map_err(|e| on_peer(e, &name)),
                     }
                 }
             }
@@ -396,7 +434,7 @@ impl Client {
 mod tests {
     use serde_json::json;
 
-    use super::{serves_home, still_waking, url_for};
+    use super::{CliError, find_peer, on_peer, serves_home, still_waking, url_for};
 
     /// cli-r6 M4: `wisp ls` reaches a `wisp serve --host ::1` through the URL its server.json says; a server.json for
     /// another port, or none, is 127.0.0.1 as before.
@@ -434,5 +472,29 @@ mod tests {
         assert!(serves_home(&json!({ "ok": true, "name": "wisp" }), &a), "an older wisp, no homeHash");
         assert!(!a.contains("wisp-home-hash"), "a hash, never the path");
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// QA 2026-11-30: two machines named `box`; `--on box` went to the first without a word.
+    #[test]
+    fn a_name_two_machines_have_is_refused_with_their_ids() {
+        let list = json!([{ "id": "3c0a1c", "name": "box" }, { "id": "98d8d2", "name": "Box" }, { "id": "77aa00", "name": "studio" }]);
+        let e = find_peer(&list, "box").unwrap_err();
+        assert!(e.contains("2 machines are named box") && e.contains("--on 3c0a1c or --on 98d8d2"), "{e}");
+        assert_eq!(find_peer(&list, "98d8d2").unwrap(), ("98d8d2".to_owned(), "Box".to_owned()));
+        assert_eq!(find_peer(&list, "STUDIO").unwrap().0, "77aa00");
+    }
+
+    /// QA 2026-11-30: a task launched `--on box` sent this shell's folder; box said "it isn't on this computer", which
+    /// read as this one.
+    #[test]
+    fn a_peers_folder_refusal_names_the_machine() {
+        let e = CliError::Http {
+            status: 400,
+            message: "Not a project folder: /Users/me/proj (it isn't on this computer; pick a project that is)".into(),
+            body: json!({}),
+        };
+        let said = on_peer(e, "box").to_string();
+        assert!(said.contains("/Users/me/proj: it isn't a folder on box; pass --cwd <a folder on box>"), "{said}");
+        assert!(!said.contains("this computer"), "{said}");
     }
 }

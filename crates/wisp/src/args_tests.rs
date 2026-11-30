@@ -213,6 +213,16 @@ fn a_crew_verbs_own_on_is_not_the_machine() {
     assert_eq!(p(&["runtime", "list", "--on", "laptop"]).flags.on.as_deref(), Some("laptop"));
 }
 
+/// QA 2026-11-30: `wisp machines add --port 2299` set this CLI's server port; the machine was saved with 4477.
+#[test]
+fn machines_add_owns_its_port() {
+    let x = p(&["machines", "add", "--name", "box", "--port", "2299"]);
+    assert!(!x.flags.port_given, "not the CLI's port");
+    assert_eq!(x.argv[x.argv.len() - 2..], ["--port", "2299"], "left for the verb to read");
+    assert!(p(&["--port", "4900", "machines", "add", "--name", "box"]).flags.port_given, "before the words: the server's");
+    assert!(p(&["ls", "--port", "4900"]).flags.port_given);
+}
+
 /// Owner-list row 64: the terminal context (ADR-0023) was built but `wisp --help` never said it was there: its flags,
 /// what it attaches and `wisp shell-init` are in the usage, and each flag the usage names parses.
 #[test]
