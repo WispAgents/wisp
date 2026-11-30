@@ -504,7 +504,7 @@ pub async fn resume(c: &Client, o: &Opts, cwd: &Path) -> Result<i32> {
         a[k] = v.clone();
     }
     let made = c.cmd("runtime.create", a).await?;
-    say(&format!("  ◌ resumed {} as {}  wisp attach {}", repo::short(&full), s(&made, "id"), s(&made, "id")));
+    say(&format!("  ◌ resumed {} as {}  {}", repo::short(&full), s(&made, "id"), crate::client::attach_cmd(s(&made, "id"))));
     Ok(0)
 }
 

@@ -41,7 +41,7 @@ pub fn said(id: &str, args: &Value, out: &Value, before: Option<&Value>) -> Opti
             let s = out.get("session")?;
             let (task, title, state) = (text(s, "id"), text(s, "title"), text(s, "state"));
             let state = if state.is_empty() { String::new() } else { format!(", {state}") };
-            Some(format!("  ✓ {title}{state}\n    wisp attach {task} follows it"))
+            Some(format!("  ✓ {title}{state}\n    {} follows it", crate::client::attach_cmd(task)))
         }
         "review.maybe" => {
             let why = text(out, "why").trim();

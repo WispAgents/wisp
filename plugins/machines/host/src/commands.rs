@@ -176,6 +176,10 @@ async fn recheck(st: &Arc<State>, a: c::RecheckArgs) -> Res<Done> {
     Ok(Done::YES)
 }
 
+/// How long a give-up on a peer that doesn't wake refuses the next routed command at once (a launch routes two or
+/// three: each waited its own 30 s).
+const GAVE_UP_MS: i64 = 60_000;
+
 /// A v2 command for a row another peer owns: sent there with the same key, kept by the link until
 /// its ack (resent after every welcome), so a flaky tunnel never runs it twice.
 async fn route(st: &Arc<State>, a: c::RouteArgs) -> Res<Value> {
@@ -208,15 +212,33 @@ async fn route(st: &Arc<State>, a: c::RouteArgs) -> Res<Value> {
     if !on_its_way && let Some(words) = conn::refuse(&row.name, state, wakes, row.computer().is_some(), false) {
         return Err(MachinesError::Offline(words));
     }
+    let wakes_up = wakes || st.transport(&row.transport).is_ok_and(|t| t.wakes_on_request(&row));
+    if state == PeerState::Online || wakes_up {
+        lock(&st.gave_up).remove(&id);
+    } else if lock(&st.gave_up).get(&id).is_some_and(|at| st.now() - at < GAVE_UP_MS) {
+        return Err(MachinesError::Offline(route::gone_words(&row.name)));
+    }
     let (tx, rx) = tokio::sync::oneshot::channel();
     lock(&st.waiters).entry(a.mid.clone()).or_default().push(tx);
     let outs = st.with_link(&id, |l| l.client.mutate(&a.mid, &a.cmd, a.args, None)).unwrap_or_default();
     let _ = link::carry(st, &id, outs);
     st.save_sync(&id, true);
-    match tokio::time::timeout(Duration::from_secs(30), rx).await {
-        Ok(Ok(out)) => out,
-        _ => Err(MachinesError::Waiting(route::waiting_words(&row.name))),
+    if let Ok(Ok(out)) = tokio::time::timeout(Duration::from_secs(30), rx).await {
+        return out;
     }
+    // a machine that doesn't wake on a request (another computer over ssh, a loopback wisp) and is still not
+    // back: the command is dropped, never run when the link returns. It was kept, the CLI asked again for 5
+    // minutes, said it failed, and the task started later anyway (QA 2026-11-30). A cloud box waking keeps it.
+    let (state, wakes) = st.with_link(&id, |l| (l.conn.status.state, l.conn.wakes())).unwrap_or((PeerState::Off, false));
+    let wakes = wakes || st.transport(&row.transport).is_ok_and(|t| t.wakes_on_request(&row));
+    if state == PeerState::Online || wakes {
+        return Err(MachinesError::Waiting(route::waiting_words(&row.name)));
+    }
+    st.with_link(&id, |l| l.client.forget(&a.mid));
+    lock(&st.waiters).remove(&a.mid);
+    lock(&st.gave_up).insert(id.clone(), st.now());
+    st.save_sync(&id, true);
+    Err(MachinesError::Offline(route::gone_words(&row.name)))
 }
 
 macro_rules! on {

@@ -415,7 +415,7 @@ pub async fn attach(c: &Client, home: &Path, id: &str, mode: Mode) -> Result<i32
                         prompt(&term::dim(&st, if options.is_empty() { "answer › " } else { "pick a number or type › " }));
                         asking = Prompt::Ask(ask, options);
                     }
-                    Out::Ask { question, .. } => out_line(&format!("  ? {question}  (wisp attach {id} to answer)")),
+                    Out::Ask { question, .. } => out_line(&format!("  ? {question}  ({} to answer)", crate::client::attach_cmd(id))),
                     Out::Answered => {
                         if matches!(asking, Prompt::Ask(..)) {
                             out_line("");
@@ -475,7 +475,7 @@ pub async fn attach(c: &Client, home: &Path, id: &str, mode: Mode) -> Result<i32
                 }
             }
             () = ctrl_c.recv() => {
-                eprintln!("\n  ◌ detached: the task keeps running · wisp attach {id}\n    (Ctrl-C again within 2 s stops it)");
+                eprintln!("\n  ◌ detached: the task keeps running · {}\n    (Ctrl-C again within 2 s stops it)", crate::client::attach_cmd(id));
                 return Ok(tokio::select! {
                     () = ctrl_c.recv() => {
                         let stopped = c.cmd("runtime.stop", json!({ "id": id })).await;

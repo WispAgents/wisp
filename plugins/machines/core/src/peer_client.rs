@@ -452,6 +452,12 @@ impl PeerClient {
         self.take()
     }
 
+    /// Drops a command no one waits for any more (its caller gave up on a peer that's gone): never resent after a
+    /// later welcome. Whether it was pending.
+    pub fn forget(&mut self, mid: &str) -> bool {
+        self.pending.remove(mid).is_some()
+    }
+
     pub fn window(&mut self, req: &str, topic: &Topic, before_seq: u64, limit: u32) -> Vec<Out> {
         if self.state == State::Live {
             self.send(ClientMessage::Window(Window { t: tag::Window, req: req.to_owned(), topic: topic.clone(), before_seq, limit }));

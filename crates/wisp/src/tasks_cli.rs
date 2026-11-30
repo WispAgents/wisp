@@ -310,7 +310,7 @@ pub async fn run_file(c: &Client, o: &Opts, flags: &crate::args::Flags, cwd: &Pa
     let at = Path::new(&name).file_name().map_or_else(|| name.clone(), |n| n.to_string_lossy().into_owned());
     let out = resolve(c, json!({ "resources": resources, "task": task, "name": at })).await?;
     let made = c.cmd("runtime.create", create_args(&out["task"], &out["overlay"], o, cwd)).await?;
-    say(&format!("  ◌ started {}  wisp attach {}", s(&made, "id"), s(&made, "id")));
+    say(&format!("  ◌ started {}  {}", s(&made, "id"), crate::client::attach_cmd(s(&made, "id"))));
     // `--wait`, as every run form takes it (audit I8): through its goal's judging, then what it did
     if o.wait || flags.wait {
         let t = crate::scripted::wait(c, s(&made, "id"), std::time::Duration::from_secs(30 * 60)).await?;
@@ -388,7 +388,7 @@ pub async fn run_overlay(c: &Client, o: &Opts, flags: &crate::args::Flags, cwd: 
     }
     let id = s(&made, "id").to_owned();
     let what = if declared { format!("{first} ") } else { String::new() };
-    say(&format!("  {} started {what}{id} under {}  wisp attach {id}", paint(&st, GREEN, "◌"), o.formulas.join(", ")));
+    say(&format!("  {} started {what}{id} under {}  {}", paint(&st, GREEN, "◌"), o.formulas.join(", "), crate::client::attach_cmd(&id)));
     if o.wait || flags.wait {
         // through its goal's judging, until it's done or asks you (audit I11), then what it did, as `wisp wait` says it
         let t = crate::scripted::wait(c, &id, std::time::Duration::from_secs(30 * 60)).await?;
@@ -505,7 +505,7 @@ pub async fn rerun(c: &Client, o: &Opts, cwd: &Path) -> Result<i32> {
 pub fn rerun_hint(made: &[&str]) -> Option<String> {
     match made {
         [] => None,
-        [one] => Some(format!("wisp attach {one} follows it")),
+        [one] => Some(format!("{} follows it", crate::client::attach_cmd(one))),
         _ => Some("wisp attach <id> to follow one; --wait waits for all and compares".to_owned()),
     }
 }
@@ -552,7 +552,7 @@ pub async fn run_named(c: &Client, words: &[String], o: &Opts, f: &crate::args::
                 say(&format!("  {}", s(&w, "state")));
                 return Ok(Some(i32::from(s(&w, "state") != "done")));
             }
-            say(&format!("    wisp attach {id}"));
+            say(&format!("    {}", crate::client::attach_cmd(&id)));
             return Ok(Some(0));
         }
         Err(e) if e.status() != 404 => return Err(e),
@@ -579,7 +579,7 @@ async fn run_recipe(
     match c.cmd("automations.task.run", json!({ "name": name, "params": kv, "words": rest, "over": o.over })).await {
         Ok(v) => {
             let id = s(&v, "id").to_owned();
-            say(&format!("  {} {name}: {id}  wisp attach {id}", paint(&st, GREEN, "◌")));
+            say(&format!("  {} {name}: {id}  {}", paint(&st, GREEN, "◌"), crate::client::attach_cmd(&id)));
             if o.wait || f.wait {
                 // --wait: until the task needs you, then what it did, as `wisp wait` says it (audit A #16: it returned at once)
                 let w = crate::scripted::wait(c, &id, std::time::Duration::from_secs(30 * 60)).await?;

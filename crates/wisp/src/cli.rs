@@ -123,6 +123,27 @@ pub fn as_typed(argv: &[String], first: &str) -> String {
         .join(" ")
 }
 
+/// `wisp machines get|connect|remove … <name>`: a machine's name, as `--on` takes it, is its id (an id first, then a
+/// name in any case; one two machines have is refused with their ids). The name said "No such machine." (QA
+/// 2026-11-30).
+async fn machine_by_name(c: &Client, cmd: &str, args: &mut Value) -> Result<()> {
+    if !cmd.starts_with("machines.") || matches!(cmd, "machines.add" | "machines.list" | "machines.route") {
+        return Ok(());
+    }
+    let Some(word) = args.get("id").and_then(Value::as_str).map(str::to_owned) else { return Ok(()) };
+    let list = c.cmd("machines.list", json!({})).await?;
+    if list.as_array().is_some_and(|l| l.iter().any(|p| p.get("id").and_then(Value::as_str) == Some(&word))) {
+        return Ok(());
+    }
+    match crate::client::find_peer(&list, &word) {
+        Ok((id, _)) => args["id"] = json!(id),
+        // no machine by that name either: the command says so itself
+        Err(e) if e.contains("are named") => return Err(CliError::said(e)),
+        Err(_) => {}
+    }
+    Ok(())
+}
+
 /// The words after the verb, as typed: from the raw argv (the global parser has eaten flags such as
 /// `--mode` that a command may declare too).
 fn rest_after(argv: &[String], first: &str, taken: usize) -> Vec<String> {
@@ -158,6 +179,7 @@ pub async fn generated(c: &Client, cat: &Catalogue, words: &[String], argv: &[St
             return Ok(Some(USAGE_EXIT));
         }
     };
+    machine_by_name(c, &v.info.id, &mut args).await?;
     let named = goal_by_name(&v.info.id, &rest, &mut args);
     let sent = args.clone();
     // what `crew update` changes, said against the member as it was (audit I7)
