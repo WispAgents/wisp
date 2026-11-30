@@ -121,6 +121,7 @@ async fn with_review_another_vendors_high_findings_go_back_and_medium_ones_dont(
         text: text.into(),
         constraint: None,
         rule: None,
+        unasked: false,
     };
     let said =
         Arc::new(std::sync::Mutex::new(ReviewSaid { view: Some(view(vec![finding(Severity::Medium, "naming")])), why: String::new() }));
@@ -143,6 +144,38 @@ async fn with_review_another_vendors_high_findings_go_back_and_medium_ones_dont(
     let ups = h.follow_ups("t");
     assert_eq!(ups.len(), 1);
     assert!(ups[0].contains("src/b.rs:9: drops the error"), "{}", ups[0]);
+}
+
+// TRY-36: a change nobody asked for goes back unless the reviewer called it low; it stays marked for its own section
+#[test]
+fn review_read_sends_back_high_and_unasked_findings_but_not_low_unasked_ones() {
+    let f = |severity, text: &str, unasked| Finding {
+        severity,
+        file: None,
+        line: None,
+        text: text.into(),
+        constraint: None,
+        rule: None,
+        unasked,
+    };
+    let said = ReviewSaid {
+        view: Some(ReviewView {
+            status: Status::Done,
+            head: "h1".into(),
+            current: true,
+            findings: vec![
+                f(Severity::High, "bug", false),
+                f(Severity::Medium, "renamed helpers", true),
+                f(Severity::Low, "reflowed a comment", true),
+                f(Severity::Medium, "naming", false),
+            ],
+            ..ReviewView::default()
+        }),
+        why: String::new(),
+    };
+    let wisp_ship_core::steward::ReviewRead::Done { high, .. } = crate::steward::review_read(&said, "h1") else { panic!("done") };
+    let got: Vec<(&str, bool)> = high.iter().map(|x| (x.text.as_str(), x.unasked)).collect();
+    assert_eq!(got, [("bug", false), ("renamed helpers", true)]);
 }
 
 #[tokio::test]

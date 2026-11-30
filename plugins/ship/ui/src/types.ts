@@ -75,6 +75,8 @@ export interface Finding {
   readonly rule?: string;
   /** the 1-based constraint it breaks */
   readonly constraint?: number;
+  /** a change the task didn't ask for (TRY-36) */
+  readonly unasked?: boolean;
 }
 
 /** How much of the diff a review had (review.js coverage). */

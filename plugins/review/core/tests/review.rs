@@ -154,7 +154,8 @@ fn a_finding_that_breaks_a_constraint_is_high_and_carries_the_users_words() {
             line: Some(3),
             text: "Touched migrations/ — you said: don’t touch migrations".into(),
             constraint: Some(1),
-            rule: Some("Don't touch migrations/".into())
+            rule: Some("Don't touch migrations/".into()),
+            unasked: false,
         }
     );
     assert!(f[1..].iter().all(|x| x.severity == Severity::Low && x.constraint.is_none() && x.rule.is_none()));
@@ -167,6 +168,28 @@ fn a_finding_that_breaks_a_constraint_is_high_and_carries_the_users_words() {
     assert_eq!(review_view(Some(&r), Some("h")).unwrap().constraints, c);
     let bare = Review { status: Status::Done, head: "h".into(), at: 1, ..Review::default() };
     assert!(serde_json::to_value(review_view(Some(&bare), Some("h"))).unwrap().get("constraints").is_none());
+}
+
+// TRY-36: the reviewer flags what nobody asked for; only a literal `true` marks it, and it keeps its own severity
+#[test]
+fn a_change_nobody_asked_for_is_marked_unasked_and_keeps_its_severity() {
+    let p = review_prompt(&PromptInput { task: "Fix add", diff: "+a", ..PromptInput::default() });
+    assert!(p.contains("what nobody asked for") && p.contains("\"unasked\": true"), "{p}");
+    let (_, f) = read_review(
+        &json!({ "findings": [
+            { "severity": "medium", "file": "src/util.rs", "text": "renamed every helper", "unasked": true },
+            { "severity": "low", "text": "a string, not a bool", "unasked": "true" },
+            { "severity": "high", "text": "a bug" },
+        ] }),
+        &[],
+    )
+    .unwrap();
+    assert_eq!(f[0].text, "a bug");
+    assert!(!f[0].unasked);
+    assert_eq!((f[1].severity, f[1].unasked), (Severity::Medium, true));
+    assert!(!f[2].unasked);
+    // it isn't written when false, so an old reader reads the same JSON
+    assert!(!serde_json::to_string(&f[0]).unwrap().contains("unasked"));
 }
 
 #[test]

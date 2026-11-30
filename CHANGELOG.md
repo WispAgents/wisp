@@ -9,6 +9,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - **A guide to run your own Grid** on your server and domain: the two DNS records, HTTPS with Caddy, sign-in,
   `grid.json`, the master key and a checklist. The team hubs guide works for your own grid as well as wisp Cloud.
+- **Not asked for, in the review by another harness.** The reviewer now flags changes the task didn't ask for (a
+  rename on the side, an extra dependency, an unrelated config change). The PR panel lists the review's findings,
+  with those in their own **Not asked for** group, and **Ask to fix** puts them all in the reply box. With the
+  Steward's review on, they go back to the task to undo, unless the reviewer rated them low.
 
 ## [1.0.0-alpha.23] - 2026-11-30
 

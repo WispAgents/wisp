@@ -6,6 +6,7 @@ import { useTask } from '../src/task-context.tsx';
 import { useShell } from '../src/shell.ts';
 import { mountTask, part, until } from './helpers.tsx';
 import type { PrPanel } from '../src/side/pr.ts';
+import { reviewSection } from '../src/side/review.ts';
 
 const PR: PrPanel = {
   repo: 'o/r',
@@ -120,4 +121,43 @@ test('ask_to_fix_puts_the_failing_check_and_its_log_tail_in_the_reply_box_audit_
   expect(asked.find((a) => a.startsWith('ship.check_log'))).toContain('"url":"https://ci/1"');
   expect(typed).toBe('The `test (node 22)` check failed on PR #42 (https://ci/1). Find out why, fix it and push.\n\n```\nFAIL math.test.js\n  expected 3, got -1\n```');
   expect(focused).toBe(true);
+});
+
+// TRY-36: the review by another harness lists its findings, what nobody asked for in its own group, and Ask to fix puts
+// both in the reply box; a review of an older head, or of another PR, shows nothing
+test('the_review_lists_its_findings_and_what_nobody_asked_for_and_ask_to_fix_fills_the_reply_box', async () => {
+  let typed = '';
+  const review = {
+    status: 'done',
+    current: true,
+    by: { agent: 'codex', model: 'gpt-6.2' },
+    summary: 'Two things.',
+    findings: [
+      { severity: 'high', file: 'math.js', line: 2, text: 'negatives return NaN' },
+      { severity: 'medium', file: 'util.js', text: 'renamed every helper', unasked: true },
+    ],
+  };
+  let row: Record<string, unknown> = { id: 's1', pr: { number: 42, url: PR.url }, status: 'review', review };
+  await mountTask({ sessionId: 's1', rows: {} }, () => {
+    const task = useTask();
+    const shell = useShell();
+    const box = { text: () => typed, set: (v: string) => void (typed = v), focus: () => {} };
+    (shell as { prompts: unknown }).prompts = { provide: () => () => {}, get: (n: string) => (n === 'reply' ? box : undefined) };
+    (task as { task: unknown }).task = () => row;
+    (task.client as { run: unknown }).run = (cmd: CommandDef<unknown, unknown>) => Promise.resolve(cmd.id === 'ship.details' ? [PR] : null);
+    return <PrPane />;
+  });
+  await until(() => part('side.pr.review') !== null);
+  expect(part('side.pr.review.bugs')?.textContent).toContain('math.js:2');
+  expect(part('side.pr.review.bugs')?.textContent).not.toContain('renamed every helper');
+  expect(part('side.pr.review.unasked')?.textContent).toContain('Not asked for');
+  expect(part('side.pr.review.unasked')?.textContent).toContain('util.js');
+  (part('side.pr.review.ask') as HTMLButtonElement).click();
+  expect(typed).toContain("review of PR #42 found these");
+  expect(typed.indexOf('negatives return NaN')).toBeLessThan(typed.indexOf('Not asked for'));
+  expect(typed).toContain('- medium `util.js`: renamed every helper');
+  // pushed since: the review is of an old head, the section goes
+  row = { ...row, review: { ...review, current: false } };
+  expect(reviewSection(row, PR.url)).toBeUndefined();
+  expect(reviewSection({ ...row, review }, 'https://github.com/o/other/pull/1')).toBeUndefined();
 });

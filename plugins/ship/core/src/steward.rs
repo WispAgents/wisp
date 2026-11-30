@@ -62,12 +62,14 @@ impl OpenThread {
     }
 }
 
-/// A review finding the task gets back (high only).
+/// A review finding the task gets back: a high one, or a change nobody asked for (TRY-36) that isn't low.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct HighFinding {
     pub file: Option<String>,
     pub line: Option<u32>,
     pub text: String,
+    /// outside the task's goal: it goes under "Not asked for", not with the bugs
+    pub unasked: bool,
 }
 
 /// What wisp.review says about the PR's head, with `review`.
@@ -75,7 +77,7 @@ pub struct HighFinding {
 pub enum ReviewRead {
     /// none yet for this head, or one running
     Pending,
-    /// read this head: who, and its high findings
+    /// read this head: who, and the findings it sends back (high, or not asked for)
     Done { by: String, high: Vec<HighFinding> },
     /// it couldn't review (none of another vendor set up, it failed): why; the Steward goes on without
     Skipped(String),
@@ -274,21 +276,32 @@ pub fn prompt(pr: &PrSummary, causes: &[String], failing: &[&Failing], threads: 
         out.push(String::new());
     }
     if has("review") {
-        out.push("## High findings from a review by another model".into());
-        for f in high {
-            let at = match (&f.file, f.line) {
-                (Some(p), Some(l)) => format!("{p}:{l}: "),
-                (Some(p), None) => format!("{p}: "),
-                _ => String::new(),
-            };
-            out.push(format!("- {at}{}", f.text));
+        let (unasked, bugs): (Vec<&HighFinding>, Vec<&HighFinding>) = high.iter().partition(|f| f.unasked);
+        if !bugs.is_empty() {
+            out.push("## High findings from a review by another model".into());
+            out.extend(bugs.iter().map(|f| finding_line(f)));
+            out.push(String::new());
         }
-        out.push(String::new());
+        if !unasked.is_empty() {
+            out.push("## Not asked for".into());
+            out.push("The reviewer found changes the task didn't ask for. Undo each one, unless the task needs it: then say why.".into());
+            out.extend(unasked.iter().map(|f| finding_line(f)));
+            out.push(String::new());
+        }
     }
     out.push("Make the smallest change that fixes each one, and run the checks that are cheap here.".into());
     out.push("Don't push: wisp pushes when you're done. Don't reply to or resolve the threads on GitHub.".into());
     out.push("If a comment is wrong, or a fix needs a decision only the user can make, say so and ask them.".into());
     out.join("\n")
+}
+
+fn finding_line(f: &HighFinding) -> String {
+    let at = match (&f.file, f.line) {
+        (Some(p), Some(l)) => format!("{p}:{l}: "),
+        (Some(p), None) => format!("{p}: "),
+        _ => String::new(),
+    };
+    format!("- {at}{}", f.text)
 }
 
 /// The record when the Steward is switched on. Back on after a stop is the user asking for another go: the counts

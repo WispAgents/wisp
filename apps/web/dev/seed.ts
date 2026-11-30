@@ -527,7 +527,7 @@ function withAsk(topics: Map<Topic, Row[]>, list: Row[]): void {
 
 /** `risk`: on top of `ask`'s PR #812, the task has PR #44 attached in another repo; Settings → Merge risk is on and
  *  Codex judged both heads: #812 low, #44 high (the PR row's worst-of button, each chip's word, the PR pane, Merge's
- *  red confirm; ADR-0143). */
+ *  red confirm; ADR-0143), and its review by another vendor found a bug and a change nobody asked for (TRY-36). */
 function withRisk(topics: Map<Topic, Row[]>, list: Row[], now: number): void {
   withAsk(topics, list);
   const own = { number: 812, url: 'https://github.com/WispAgents/wisp/pull/812', head: 'a1b2c3', branch: 'feat/login-limit', base: 'main', title: 'Keep the retry in the stream scope', state: 'OPEN', checks: { pass: 3, fail: 0, pending: 0 } };
@@ -537,10 +537,19 @@ function withRisk(topics: Map<Topic, Row[]>, list: Row[], now: number): void {
     { url: own.url, repo: 'wisp', number: 812, head: own.head, status: 'done', level: 'low', score: 18, summary: 'A scoped retry in one client file, covered by its test.', reasons: ['packages/client/src/peers.ts: the timer moves into the peer scope, nothing else changes', 'packages/client/test/peers.test.ts covers the reconnect'], by, at: now - 4 * MIN, current: true },
     { url: lib.url, repo: 'sync-lib', number: 44, head: lib.head, status: 'done', level: 'high', score: 81, summary: 'A migration drops a column old clients still read.', reasons: ['migrations/0042_drop_cursor.sql drops sessions.cursor with no backfill', 'clients before 1.4 read cursor on resume: they lose their place', 'no down migration: hard to revert'], by, at: now - 3 * MIN, current: true },
   ];
+  // the review by another vendor of #812's head (TRY-36): a bug, and a change nobody asked for in its own group
+  const review = {
+    status: 'done', head: own.head, current: true, by: { agent: 'codex', model: 'gpt-6.2' }, at: now - 5 * MIN,
+    summary: 'The retry is scoped right; one missed case, and a rename the task didn\'t need.',
+    findings: [
+      { severity: 'high', file: 'packages/client/src/peers.ts', line: 88, text: 'A close during the backoff wait leaves the timer armed: clear it in the scope\'s dispose.' },
+      { severity: 'medium', file: 'packages/client/src/util.ts', text: 'Renamed every helper from snake_case to camelCase: not part of the retry fix.', unasked: true },
+    ],
+  };
   for (const r of [...list.filter((x) => x.e === 'session'), ...[...topics.values()].flat().filter((x) => x.e === 'session')]) {
     const sv = r.v as { summary?: Record<string, unknown> };
     if (!sv.summary?.['pr']) continue;
-    sv.summary = { ...sv.summary, pr: own, prs: [{ repo: 'sync-lib', pr: lib }], riskOn: true, risk };
+    sv.summary = { ...sv.summary, pr: own, prs: [{ repo: 'sync-lib', pr: lib }], riskOn: true, risk, review };
   }
 }
 
