@@ -88,7 +88,7 @@ impl std::fmt::Debug for Tunnels {
 impl Tunnels {
     /// The computer's upgraded connection: from now on the grid speaks HTTP/2 to it. Resolves when the
     /// tunnel is gone; `on_up` runs once it is up.
-    pub async fn accept<IO>(self: &Arc<Self>, id: &str, io: IO, now_ms: i64) -> Result<()>
+    pub async fn accept<IO>(self: &Arc<Self>, id: &str, io: IO, now_ms: i64, on_up: impl FnOnce()) -> Result<()>
     where
         IO: hyper::rt::Read + hyper::rt::Write + Unpin + Send + 'static,
     {
@@ -104,6 +104,8 @@ impl Tunnels {
         let generation = self.generation.fetch_add(1, Ordering::SeqCst) + 1;
         // a computer that reconnected: its new tunnel wins (the old connection ends with its sender)
         self.live.lock().unwrap_or_else(PoisonError::into_inner).insert(id.to_owned(), Live { send, since: now_ms, generation });
+        // up from here: work `on_up` spawns (held webhook calls) goes down it once the connection runs, below
+        on_up();
         let _ = conn.await;
         let mut l = self.live.lock().unwrap_or_else(PoisonError::into_inner);
         if l.get(id).is_some_and(|t| t.generation == generation) {
