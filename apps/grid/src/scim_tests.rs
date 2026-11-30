@@ -4,7 +4,7 @@
 use std::sync::atomic::Ordering;
 
 use super::*;
-use crate::scim_ops::{filter, ops};
+use crate::scim_ops::{GroupChange, filter, ops};
 use crate::team_sso::SsoSettings;
 use crate::team_sso::tests::{okta, world};
 

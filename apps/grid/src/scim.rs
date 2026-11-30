@@ -17,7 +17,7 @@ use serde_json::{Value, json};
 use crate::auth::Identity;
 use crate::error::{Result, bad};
 use crate::rows::UserRow;
-use crate::scim_ops::{Filter, GroupChange, UserFields};
+use crate::scim_ops::{Filter, UserFields};
 use crate::team_sso::TeamSso;
 use crate::teams::{Role, Teams};
 
@@ -70,11 +70,11 @@ pub struct GroupRec {
     pub members: Vec<(String, String)>,
 }
 
-fn not_found(what: &str) -> crate::GridError {
+pub(crate) fn not_found(what: &str) -> crate::GridError {
     bad(format!("No such {what}."), 404)
 }
 
-const USER_COLS: &str = "id, user_name, external_id, email, display_name, active, user_id, created_at, updated_at";
+pub(crate) const USER_COLS: &str = "id, user_name, external_id, email, display_name, active, user_id, created_at, updated_at";
 
 fn user_row(c: &Connection, r: &rusqlite::Row<'_>) -> rusqlite::Result<UserRec> {
     let id: String = r.get(0)?;
@@ -96,7 +96,7 @@ fn user_row(c: &Connection, r: &rusqlite::Row<'_>) -> rusqlite::Result<UserRec> 
     })
 }
 
-fn group_row(c: &Connection, r: &rusqlite::Row<'_>) -> rusqlite::Result<GroupRec> {
+pub(crate) fn group_row(c: &Connection, r: &rusqlite::Row<'_>) -> rusqlite::Result<GroupRec> {
     let id: String = r.get(0)?;
     let members = c
         .prepare_cached("SELECT u.id, u.user_name FROM team_scim_members m JOIN team_scim_users u ON u.id = m.scim_user_id WHERE m.group_id = ?1 ORDER BY u.user_name")?
@@ -325,130 +325,12 @@ impl Scim {
         self.teams.db.with(|c| c.execute("UPDATE team_scim_users SET user_id = ?1 WHERE id = ?2", [user_id, scim_id]))?;
         Ok(())
     }
-
-    // --- groups -------------------------------------------------------------------------------------
-
-    pub fn group(&self, team_id: &str, id: &str) -> Result<GroupRec> {
-        self.teams
-            .db
-            .with(|c| {
-                c.query_row(
-                    "SELECT id, display_name, external_id, created_at, updated_at FROM team_scim_groups WHERE team_id = ?1 AND id = ?2",
-                    [team_id, id],
-                    |r| group_row(c, r),
-                )
-                .optional()
-            })?
-            .ok_or_else(|| not_found("group"))
-    }
-
-    pub fn groups(&self, team_id: &str, f: Option<&Filter>, page: Page) -> Result<(i64, Vec<GroupRec>)> {
-        let (col, value) = match f.map(|f| (f.attr.as_str(), f.value.as_str())) {
-            None => ("1", ""),
-            Some(("displayName", v)) => ("display_name = ?2", v),
-            Some(("externalId", v)) => ("external_id = ?2", v),
-            Some(("id", v)) => ("id = ?2", v),
-            Some(_) => ("0", ""),
-        };
-        let wher = format!("team_id = ?1 AND ({col}) AND (?2 = ?2)");
-        self.teams.db.with(|c| {
-            let total: i64 = c.query_row(&format!("SELECT count(*) FROM team_scim_groups WHERE {wher}"), [team_id, value], |r| r.get(0))?;
-            let rows = c
-                .prepare(&format!("SELECT id, display_name, external_id, created_at, updated_at FROM team_scim_groups WHERE {wher} ORDER BY created_at, id LIMIT ?3 OFFSET ?4"))?
-                .query_map(params![team_id, value, page.count, (page.start - 1).max(0)], |r| group_row(c, r))?
-                .collect::<rusqlite::Result<_>>()?;
-            Ok((total, rows))
-        })
-    }
-
-    pub fn create_group(&self, t: &TeamSso, name: &str, external_id: Option<&str>, members: &[String]) -> Result<(GroupRec, Effects)> {
-        let name = name.trim();
-        if name.is_empty() || name.len() > 200 {
-            return Err(bad("displayName: the group's name.", 400));
-        }
-        let id = crate::secrets::hex(&crate::secrets::random_bytes(12));
-        let now = self.now();
-        let fx = self.teams.db.tx(|tx| {
-            if tx.query_row("SELECT 1 FROM team_scim_groups WHERE team_id = ?1 AND display_name = ?2", [&t.team_id, &name.to_owned()], |_| Ok(())).optional()?.is_some() {
-                return Err(bad(format!("The group {name} is here already."), 409));
-            }
-            tx.execute(
-                "INSERT INTO team_scim_groups (id, team_id, display_name, external_id, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?5)",
-                params![id, t.team_id, name, external_id, now],
-            )?;
-            change_members(tx, t, &id, &GroupChange { set: Some(members.to_vec()), ..GroupChange::default() }, now)
-        })?;
-        Ok((self.group(&t.team_id, &id)?, fx))
-    }
-
-    pub fn update_group(&self, t: &TeamSso, id: &str, g: &GroupChange) -> Result<(GroupRec, Effects)> {
-        let now = self.now();
-        let fx = self.teams.db.tx(|tx| {
-            if let Some(n) = g.display_name.as_deref().map(str::trim).filter(|n| !n.is_empty()) {
-                tx.execute("UPDATE team_scim_groups SET display_name = ?1 WHERE team_id = ?2 AND id = ?3", [n, &t.team_id, id])?;
-            }
-            let n =
-                tx.execute("UPDATE team_scim_groups SET updated_at = ?1 WHERE team_id = ?2 AND id = ?3", params![now, t.team_id, id])?;
-            if n == 0 {
-                return Err(not_found("group"));
-            }
-            change_members(tx, t, id, g, now)
-        })?;
-        Ok((self.group(&t.team_id, id)?, fx))
-    }
-
-    pub fn delete_group(&self, t: &TeamSso, id: &str) -> Result<Effects> {
-        let now = self.now();
-        self.teams.db.tx(|tx| {
-            let fx = change_members(tx, t, id, &GroupChange { set: Some(Vec::new()), ..GroupChange::default() }, now)?;
-            if tx.execute("DELETE FROM team_scim_groups WHERE team_id = ?1 AND id = ?2", [&t.team_id, id])? == 0 {
-                return Err(not_found("group"));
-            }
-            Ok(fx)
-        })
-    }
-}
-
-/// Group `gid`'s members changed as `g` says (members of another team are ignored), and each one touched re-synced.
-fn change_members(tx: &Transaction<'_>, t: &TeamSso, gid: &str, g: &GroupChange, now: i64) -> Result<Effects> {
-    let mut touched: Vec<String> = Vec::new();
-    if let Some(all) = &g.set {
-        touched.extend(
-            tx.prepare("SELECT scim_user_id FROM team_scim_members WHERE group_id = ?1")?
-                .query_map([gid], |r| r.get(0))?
-                .collect::<rusqlite::Result<Vec<String>>>()?,
-        );
-        tx.execute("DELETE FROM team_scim_members WHERE group_id = ?1", [gid])?;
-        touched.extend(all.iter().cloned());
-    }
-    let ours = |u: &str| -> rusqlite::Result<bool> {
-        Ok(tx.query_row("SELECT 1 FROM team_scim_users WHERE id = ?1 AND team_id = ?2", [u, &t.team_id], |_| Ok(())).optional()?.is_some())
-    };
-    for u in g.set.iter().flatten().chain(&g.add) {
-        if ours(u)? {
-            tx.execute("INSERT OR IGNORE INTO team_scim_members (group_id, scim_user_id) VALUES (?1, ?2)", [gid, u])?;
-        }
-    }
-    for u in &g.remove {
-        tx.execute("DELETE FROM team_scim_members WHERE group_id = ?1 AND scim_user_id = ?2", [gid, u])?;
-    }
-    touched.extend(g.add.iter().cloned());
-    touched.extend(g.remove.iter().cloned());
-    touched.sort();
-    touched.dedup();
-    let mut fx = Effects::default();
-    for u in touched {
-        if ours(&u)? {
-            fx.add(sync(tx, t, &u, now)?);
-        }
-    }
-    Ok(fx)
 }
 
 /// What SCIM user `sid` now is, made true of the grid account it's linked to: inactive, out of the team (and a managed
 /// account off and signed out); active, in with the role its groups give (none: out), a managed account back on. An
 /// owner is never touched; nor is anyone not linked yet (their first sign-in decides).
-fn sync(tx: &Transaction<'_>, t: &TeamSso, sid: &str, now: i64) -> Result<Effects> {
+pub(crate) fn sync(tx: &Transaction<'_>, t: &TeamSso, sid: &str, now: i64) -> Result<Effects> {
     let (active, uid): (bool, Option<String>) =
         tx.query_row("SELECT active, user_id FROM team_scim_users WHERE id = ?1", [sid], |r| Ok((r.get::<_, i64>(0)? == 1, r.get(1)?)))?;
     let Some(uid) = uid else { return Ok(Effects::default()) };
@@ -485,6 +367,9 @@ fn sync(tx: &Transaction<'_>, t: &TeamSso, sid: &str, now: i64) -> Result<Effect
     }
     Ok(fx)
 }
+
+#[path = "scim_groups.rs"]
+mod groups;
 
 #[cfg(test)]
 #[path = "scim_tests.rs"]
