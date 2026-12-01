@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.0.0-alpha.24] - 2026-12-01
+
 ### Added
 
 - **Set up a team's SSO from its page**: Teams → the team → Sign-in (SSO) → **Set up SSO** walks an owner through
