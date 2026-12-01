@@ -680,6 +680,47 @@ async fn workflow_named(c: &Client, name: &str) -> bool {
     c.cmd("workflows.list", json!({})).await.is_ok_and(|v| has(&v)) || c.cmd("workflows.starters", json!({})).await.is_ok_and(|v| has(&v))
 }
 
+/// A workflow run as it ended, from its task `t`: each step's line (what it said, or why it didn't run) and the run's
+/// notes, or `json` its own view; exit 0 done, 1 not. `wisp run <wf> --wait` and `wisp wait <run>` print it alike
+/// (`wait` printed a header line only; workflows QA round 8).
+pub fn ended_run(t: &Value, id: &str, json: bool) -> i32 {
+    let st = crate::cli::style();
+    let w = t.pointer("/ext/wisp.workflows").cloned().unwrap_or_default();
+    // `--json`: the run as it ended, each step's output with it (it printed text; workflows QA 2026-12-01)
+    if json {
+        // the run's own view (its `id` at the top, as `workflows status --json` gives it)
+        let runs = w.get("runs").and_then(Value::as_array);
+        let mut one = runs.into_iter().flatten().find(|r| s(r, "id") == id).cloned().unwrap_or_else(|| w.clone());
+        if let Some(m) = one.as_object_mut() {
+            m.remove("spec");
+            m.remove("now");
+        }
+        say(&serde_json::to_string_pretty(&one).unwrap_or_default());
+        return i32::from(s(&w, "state") != "done");
+    }
+    for step in w.get("steps").and_then(Value::as_array).into_iter().flatten() {
+        let mark = match s(step, "state") {
+            "done" => paint(&st, GREEN, "✓"),
+            "failed" => paint(&st, RED, "✗"),
+            _ => paint(&st, DIM, "–"),
+        };
+        // what it said, or why it didn't run (only ✓/✗ was printed)
+        // (a done step's result, never a note beside it: a capped foreach's items each said "6 more left out")
+        let why = if s(step, "state") == "done" {
+            s(step, "said")
+        } else {
+            Some(s(step, "why")).filter(|w| !w.is_empty()).unwrap_or_else(|| s(step, "said"))
+        };
+        say(&format!("  {mark} {}{}", s(step, "id"), if why.is_empty() { String::new() } else { paint(&st, DIM, &format!("  {why}")) }));
+    }
+    // what the run says beside its steps (a foreach past its cap left items out)
+    for n in w.get("notes").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str) {
+        say(&format!("  {}", paint(&st, DIM, n)));
+    }
+    say(&format!("  {}", s(&w, "state")));
+    i32::from(s(&w, "state") != "done")
+}
+
 /// A workflow run just started (`workflows.run`'s answer): said, and with `--wait` followed until it ends (each step's
 /// result, or `--json` the run's view), exit 0 done, 1 failed or stopped, 124 timed out.
 #[allow(clippy::many_single_char_names)] // c, v, o, s, t as in the rest of the CLI
@@ -707,44 +748,7 @@ async fn follow_run(c: &Client, v: &Value, name: &str, o: &Opts) -> Result<i32> 
             return Ok(124);
         };
         let t = t?;
-        let w = t.pointer("/ext/wisp.workflows").cloned().unwrap_or_default();
-        // `--json`: the run as it ended, each step's output with it (it printed text; workflows QA 2026-12-01)
-        if o.json {
-            // the run's own view (its `id` at the top, as `workflows status --json` gives it)
-            let runs = w.get("runs").and_then(Value::as_array);
-            let mut one = runs.into_iter().flatten().find(|r| s(r, "id") == id).cloned().unwrap_or_else(|| w.clone());
-            if let Some(m) = one.as_object_mut() {
-                m.remove("spec");
-                m.remove("now");
-            }
-            say(&serde_json::to_string_pretty(&one).unwrap_or_default());
-            return Ok(i32::from(s(&w, "state") != "done"));
-        }
-        for step in w.get("steps").and_then(Value::as_array).into_iter().flatten() {
-            let mark = match s(step, "state") {
-                "done" => paint(&st, GREEN, "✓"),
-                "failed" => paint(&st, RED, "✗"),
-                _ => paint(&st, DIM, "–"),
-            };
-            // what it said, or why it didn't run (only ✓/✗ was printed)
-            // (a done step's result, never a note beside it: a capped foreach's items each said "6 more left out")
-            let why = if s(step, "state") == "done" {
-                s(step, "said")
-            } else {
-                Some(s(step, "why")).filter(|w| !w.is_empty()).unwrap_or_else(|| s(step, "said"))
-            };
-            say(&format!(
-                "  {mark} {}{}",
-                s(step, "id"),
-                if why.is_empty() { String::new() } else { paint(&st, DIM, &format!("  {why}")) }
-            ));
-        }
-        // what the run says beside its steps (a foreach past its cap left items out)
-        for n in w.get("notes").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str) {
-            say(&format!("  {}", paint(&st, DIM, n)));
-        }
-        say(&format!("  {}", s(&w, "state")));
-        return Ok(i32::from(s(&w, "state") != "done"));
+        return Ok(ended_run(&t, &id, o.json));
     }
     // `--json` without `--wait`: its id as JSON (it printed text; workflows QA round 4); the hint is one that follows
     // a run (`wisp attach` printed nothing for it)

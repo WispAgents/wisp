@@ -64,6 +64,13 @@ async fn wait(c: &Client, f: &crate::args::Flags, args: &[String], limit: std::t
         return sc::wait_run_or(c, id, limit, e).await;
     }
     let w = sc::wait(c, id, limit).await?;
+    // a workflow run's task: the run as `wisp run <wf> --wait` prints it, its steps and why (workflows QA round 8)
+    let held = w.pointer("/ext/wisp.workflows/runs").and_then(Value::as_array).is_some_and(|runs| {
+        runs.iter().any(|r| r.get("id").and_then(Value::as_str) == Some(id) && r.get("held").and_then(Value::as_bool) == Some(true))
+    });
+    if held && w.get("timedOut").is_none() {
+        return Ok(crate::tasks_cli::ended_run(&w, id, f.json));
+    }
     sc::shown(c, f, id, Some(w)).await
 }
 

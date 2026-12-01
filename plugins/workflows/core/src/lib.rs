@@ -90,6 +90,11 @@ pub fn check(w: &WorkflowSpec) -> Vec<String> {
                     (Some("tasks"), Some(t)) if !s.needs.iter().any(|n| n == t) && !depends(w, name, t) => {
                         out.push(format!("tasks.{name}: reads tasks.{t} but doesn't need it (add needs: [{t}])"));
                     }
+                    // a field its output schema doesn't declare reads nothing (`output.cuont` for `count`; workflows QA
+                    // round 8): only for a schema that lists its properties, and never `text`
+                    (Some("tasks"), Some(t)) if undeclared(w, t, &p).is_some() => {
+                        out.push(format!("tasks.{name}: `{p}`: {}", undeclared(w, t, &p).unwrap_or_default()));
+                    }
                     // `inputs.event`: what a trigger's run is given, declared or not (it had to be `inputs: { event: {} }`,
                     // which no doc said; workflows QA 2026-12-01)
                     (Some("inputs"), Some(i)) if !w.inputs.contains_key(i) && i != "event" => {
@@ -104,6 +109,14 @@ pub fn check(w: &WorkflowSpec) -> Vec<String> {
             }
         }
     }
+    // a budget is `{ usd: <number> }` (`budget: 5`, `{ dollars: 5 }`, `{ usd: "5" }` meant none; workflows QA round 8)
+    if let Some(b) = w.budget.as_ref().filter(|b| !b.is_null()) {
+        let usd = b.get("usd").and_then(Value::as_f64);
+        let only = b.as_object().is_some_and(|o| o.keys().all(|k| k == "usd"));
+        if usd.is_none() || !only {
+            out.push(format!("budget: {b} isn't one: write {{ usd: <dollars> }}"));
+        }
+    }
     // the workflow's own folder too (`project: ./sub` passed and failed at start; workflows QA round 6)
     if w.project.starts_with("./") || w.project.starts_with("../") || w.project == "." || w.project == ".." {
         out.push(format!("project: {} is relative: name a project, or its whole path", w.project));
@@ -112,6 +125,25 @@ pub fn check(w: &WorkflowSpec) -> Vec<String> {
         out.push(format!("these tasks need each other: {}", cycle.join(" → ")));
     }
     out
+}
+
+/// Why path `p` (`tasks.<t>.output.<field>…`) reads a field step `t`'s output schema doesn't declare, if it does.
+fn undeclared(w: &WorkflowSpec, t: &str, p: &str) -> Option<String> {
+    let mut parts = p.split('.').skip(2);
+    if parts.next() != Some("output") {
+        return None;
+    }
+    let field = parts.next()?.split('[').next()?;
+    let step = w.tasks.get(t)?;
+    // a matrix or foreach step's output is the list of its runs: not its schema's fields
+    if !step.matrix.is_empty() || !step.foreach.trim().is_empty() {
+        return None;
+    }
+    let props = step.output.as_ref()?.get("properties")?.as_object()?;
+    (field != "text" && !props.contains_key(field)).then(|| {
+        let known: Vec<&str> = props.keys().map(String::as_str).collect();
+        format!("{t}'s output has no {field} (its schema says {})", known.join(", "))
+    })
 }
 
 /// Whether `a` (transitively) needs `b`.
@@ -737,6 +769,34 @@ pub fn missing_output(schema: Option<&Value>, output: &Value) -> Vec<String> {
             out.push(format!("{k} as {}", a_type(want)));
         }
     }
+    // what a property allows beyond its type: one of `enum`, within `minimum`/`maximum`, and a list's `items` type (a
+    // judge's `verdict: "maybe"` skipped both branches; workflows QA round 8)
+    for (k, p) in schema.get("properties").and_then(Value::as_object).into_iter().flatten() {
+        let Some(v) = output.get(k).filter(|v| !v.is_null()) else { continue };
+        if let Some(allowed) = p.get("enum").and_then(Value::as_array).filter(|a| !a.contains(v)) {
+            let list: Vec<String> = allowed.iter().map(|x| x.as_str().map_or_else(|| x.to_string(), str::to_owned)).collect();
+            out.push(format!("{k} as one of {}", list.join(", ")));
+        }
+        if let Some(n) = v.as_f64()
+            && (p.get("minimum").and_then(Value::as_f64).is_some_and(|m| n < m)
+                || p.get("maximum").and_then(Value::as_f64).is_some_and(|m| n > m))
+        {
+            out.push(format!("{k} within its minimum and maximum"));
+        }
+        if let (Some(list), Some(want)) = (v.as_array(), p.pointer("/items/type").and_then(Value::as_str)) {
+            let bad = list.iter().any(|x| match want {
+                "string" => !x.is_string(),
+                "number" => !x.is_number(),
+                "integer" => !(x.is_i64() || x.is_u64()),
+                "boolean" => !x.is_boolean(),
+                "object" => !x.is_object(),
+                _ => false,
+            });
+            if bad {
+                out.push(format!("{k} as a list of {}", a_type(want)));
+            }
+        }
+    }
     out
 }
 
@@ -876,6 +936,21 @@ mod tests {
         assert_eq!(r.runs["each[2]"].state, StepState::Skipped);
         let schema = json!({ "properties": { "count": { "type": "integer" }, "items": { "type": "array" } } });
         assert_eq!(missing_output(Some(&schema), &json!({ "count": "2", "items": [] })), ["count as a whole number"]);
+    }
+
+    #[test]
+    fn enums_ranges_items_budget_and_undeclared_fields_are_checked() {
+        let schema = json!({ "properties": { "verdict": { "enum": ["APPROVE", "REJECT"] }, "score": { "type": "number", "minimum": 0, "maximum": 10 }, "files": { "type": "array", "items": { "type": "string" } } } });
+        let got = missing_output(Some(&schema), &json!({ "verdict": "maybe", "score": 42, "files": [1] }));
+        assert_eq!(got, ["files as a list of a text", "score within its minimum and maximum", "verdict as one of APPROVE, REJECT"]);
+        let mut a = step("x", &[]);
+        a.output = Some(json!({ "properties": { "count": { "type": "integer" } } }));
+        let mut w = wf(vec![("a", a), ("b", step("n ${{ tasks.a.output.cuont }} ${{ tasks.a.output.text }}", &["a"]))]);
+        w.budget = Some(json!(5));
+        let got = check(&w);
+        assert!(got.iter().any(|p| p.contains("a's output has no cuont")), "{got:?}");
+        assert!(!got.iter().any(|p| p.contains("no text")), "{got:?}");
+        assert!(got.iter().any(|p| p.starts_with("budget: 5 isn't one")), "{got:?}");
     }
 
     #[test]
