@@ -37,7 +37,26 @@ pub fn folder(o: &Opts, cwd: &Path) -> Option<PathBuf> {
         return Some(dot);
     }
     let any = std::fs::read_dir(cwd).ok()?.flatten().any(|e| e.file_name().to_str().is_some_and(|n| n.ends_with(".wisp.yml")));
-    any.then(|| cwd.to_owned())
+    if any {
+        return Some(cwd.to_owned());
+    }
+    repo_dot(cwd)
+}
+
+/// The repo's `.wisp/` from a folder inside it (`wisp plan` in `src/` printed two usage lines and exited 2, where
+/// `wisp run` found it; workflows QA round 11): up to the repo's top (the folder with `.git`), never past it, so a home
+/// folder's own `~/.wisp` is never read as a formula folder.
+fn repo_dot(cwd: &Path) -> Option<PathBuf> {
+    for d in cwd.ancestors().skip(1) {
+        let dot = d.join(".wisp");
+        if dot.is_dir() && d.join(".git").exists() {
+            return Some(dot);
+        }
+        if d.join(".git").exists() {
+            return None;
+        }
+    }
+    None
 }
 
 /// Every formula file under `dir` (its `modules/`, `tasks/`, `history/`, `workspaces/` aside), sorted.
