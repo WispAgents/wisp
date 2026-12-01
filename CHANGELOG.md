@@ -48,6 +48,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   Cursor CLI the update kept in `~/.local/share/cursor-agent/versions/` (the row's version says "kept Cursor CLI"),
   or, with none kept, Settings → Agents, `wisp accounts harnesses` and a refused run say "Cursor CLI is now Grok
   Build" and point to the Grok harness.
+- **`wisp ls <words>` is refused instead of listing everything** (`wisp list all TODOs in the repo`, `ls running`);
+  `wisp events tail` refuses a bad `--since` and words it doesn't take, and `--subject last` names the newest task;
+  `--on <machine> import` is refused (it read this computer's file and applied it there); `goal set --text ""` says
+  the goal was cleared.
 - **`--on` typed after a plugin verb is refused instead of ignored** (`wisp runtime rename --on bee last q2` renamed
   the task on this machine; put it first); `--on=X` between a verb's words is kept too; `wisp serve|mcp|desktop|tui
   --json` are refused (the server started); `wisp plugin install a b` takes one source; a `show`/`stop` sentence that

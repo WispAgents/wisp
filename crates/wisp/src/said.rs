@@ -79,7 +79,9 @@ pub fn said(id: &str, args: &Value, out: &Value, before: Option<&Value>) -> Opti
                 .filter_map(|j| j.get("name").or_else(|| j.get("agent")).and_then(Value::as_str))
                 .collect();
             let by = if judges.is_empty() { String::new() } else { format!(" · judged by {}", judges.join(", ")) };
-            Some(format!("  ✓ goal set: {}{by}\n    wisp show {task} follows it", what.unwrap_or("the goal")))
+            // no text and no name: the goal was cleared (it said "goal set: the goal"; QA round 55)
+            let Some(what) = what else { return Some(format!("  ✓ goal cleared on {task}")) };
+            Some(format!("  ✓ goal set: {what}{by}\n    wisp show {task} follows it"))
         }
         // audit I12: `crew create` printed every field ("created in a moment" for a member just made)
         "crew.create" => {

@@ -115,6 +115,12 @@ pub async fn run(p: &Parsed, cmd: &str, args: &[String], cwd: &str, port: u16) -
         _ => {}
     }
     let done: Result<()> = match cmd {
+        // its options only: `wisp list all TODOs in the repo` printed the list, `ls running` listed every state (QA round 55)
+        "ls" | "list" if !args.is_empty() => Err(CliError::Usage(format!(
+            "wisp {cmd} takes options, not {:?} (--state running, --limit N, --all); a task that says this: wisp -- {cmd} {}",
+            args[0],
+            args.join(" ")
+        ))),
         "ls" | "list" => sc::ls(&c, f).await,
         "show" => sc::show(&c, f, need(args.first(), "session id")?, None).await,
         "btw" => {

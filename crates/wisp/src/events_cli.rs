@@ -43,8 +43,22 @@ pub async fn run(c: &Client, argv: &[String], json: bool) -> Result<i32> {
     let arg1 = rest.get(1).filter(|a| !a.starts_with('-')).and_then(|a| a.trim_start_matches('#').parse::<u64>().ok());
     match verb {
         "tail" => {
+            // its options only: a word after it was dropped (`events tail foo` tailed everything; QA round 55)
+            let mut it = rest.iter().skip(usize::from(rest.first().is_some_and(|v| v == "tail")));
+            while let Some(a) = it.next() {
+                if matches!(a.as_str(), "--type" | "--subject" | "--since" | "--limit") {
+                    it.next();
+                } else if !a.starts_with('-') {
+                    return Err(CliError::Usage(format!("wisp events tail takes --type, --subject, --since, --limit, --follow, not {a}")));
+                }
+            }
             let ty = flag(rest, "--type").unwrap_or("*");
-            let subject = flag(rest, "--subject");
+            // a task as every task verb takes it (`--subject last` matched nothing)
+            let subject = match flag(rest, "--subject") {
+                Some(s) if s.eq_ignore_ascii_case("last") || crate::args::short_id(s) => Some(crate::scripted::task_id(c, s).await?),
+                other => other.map(str::to_owned),
+            };
+            let subject = subject.as_deref();
             if rest.iter().any(|a| a == "--follow" || a == "-f") {
                 let topic = topic_of(ty).map_err(CliError::said)?;
                 return crate::attach::events_follow(c, &topic, subject, json).await;
@@ -53,8 +67,12 @@ pub async fn run(c: &Client, argv: &[String], json: bool) -> Result<i32> {
             if let Some(s) = subject {
                 args["subject"] = json!(s);
             }
-            if let Some(s) = flag(rest, "--since").and_then(|s| s.parse::<u64>().ok()) {
-                args["since"] = json!(s);
+            // a cursor wisp can read, or the command line's mistake (`--since abc` listed from the start; QA round 55)
+            if let Some(s) = flag(rest, "--since") {
+                let n = s
+                    .parse::<u64>()
+                    .map_err(|_| CliError::Usage(format!("--since {s}: an event number (wisp events tail --json shows them)")))?;
+                args["since"] = json!(n);
             }
             if let Some(n) = flag(rest, "--limit").and_then(|s| s.parse::<u32>().ok()) {
                 args["limit"] = json!(n);
