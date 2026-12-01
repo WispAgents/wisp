@@ -60,6 +60,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Workflow inputs declared JSON-Schema style (`items`, `enum`, `minimum`) work as declarations** (they became the
+  default value and `required` was ignored); a step's whole output is checked against its schema's `type`, `enum` and
+  `items`; `validate` reads `output[0].item` as it reads `output.0.item`; a workflow's name can't start with `-`.
 - **A whole-number workflow input stays whole** (`pr=1234` reached the prompt as `1234.0`) and `type: integer` refuses
   fractions; `k=@file.json` passes the file's JSON; `validate` says what one run of a matrix or foreach step gives;
   `wisp trigger fire` exits 1 when what it started failed.

@@ -847,6 +847,18 @@ fn check_inputs(name: &str, spec: &WorkflowSpec, a: &RunArgs) -> Result<()> {
             return Err(WireError::invalid(format!("{name}: input {k} is a {want}, not {v}")));
         }
     }
+    // within the range an input declares (`n=-5` for `minimum: 1` went in; workflows QA round 19)
+    for (k, v) in &a.inputs {
+        let Some(d) = spec.inputs.get(k) else { continue };
+        let (lo, hi) = wisp_workflows_core::input_range(d);
+        let n = v.as_f64().or_else(|| v.as_str().and_then(|t| t.trim().parse::<f64>().ok()));
+        if let Some(n) = n
+            && (lo.is_some_and(|l| n < l) || hi.is_some_and(|h| n > h))
+        {
+            let range = format!("{}…{}", lo.map_or(String::new(), |l| l.to_string()), hi.map_or(String::new(), |h| h.to_string()));
+            return Err(WireError::invalid(format!("{name}: input {k} is within {range}, not {v}")));
+        }
+    }
     // one of the values an input lists (`env=qa` for `options: [dev, staging]` went in; workflows QA round 14)
     for (k, v) in &a.inputs {
         let Some(opts) = spec.inputs.get(k).and_then(wisp_workflows_core::input_options) else { continue };
