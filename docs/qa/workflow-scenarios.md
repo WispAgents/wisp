@@ -2229,3 +2229,103 @@ Still open and seen again (not re-reported): R16 #6's second half (no output blo
    - Expected: `timeout is in minutes (30s: write 1)`; a did-you-mean for `timeout-minutes`; `tasks.a is declared twice
      (line 8)`. Code: the schema error mapping in the wisp.yml loader (`crates/wisp` resources/validate), and the YAML
      error text.
+
+## Round 18 (2026-12-01)
+
+Run on a scratch wisp (`target/debug/wisp` at daa136bd, copied to `/tmp/wf18/bin/wisp`, port 4962, `HOME=/tmp/wf18/home`,
+`env -i`). Every `WISP_*_BIN` is `wisp-fake-agent`, `WISP_GH_BIN` is `wisp-fake-gh`; `FAKE_CREW_BLOCK_FILE=/tmp/wf18/block.json`
+(rewritten before each run), `FAKE_GATE=/tmp/wf18/gate`. Repo `/tmp/wf18/repo` (round 17's `.wisp/wisp.yml`, applied),
+formulas in `/tmp/wf18/f/*.yml` (earlier rounds') and `/tmp/wf18/g/*.yml` (new). User MCP: `/tmp/wf18/mcp.py`; lead agent
+MCP: `/tmp/wf18/hmcp.py` with a gated task's headers. `x` = the wrapper (cwd `/tmp/wf18/repo`) plus `[exit=N]`.
+
+### Regression check
+
+| Earlier finding | Now |
+|---|---|
+| R17 #1 `steps:` + `output:` | holds: the ask is on `gate mp2 MPA second` (the last turn), `MPA first` has none; `✓ a ok: true`, `b` got `ok=true` |
+| R17 #2 MCP `"false"` / `"7"` | holds for booleans: `dry: "false"` → `LISHIP prod`; `dry: "no"` refused. Numbers convert, but see finding 1 (`7.0`) |
+| R17 #3 `@missing` / a file for a list | holds: `pull=@nope.txt` → `no file nope.txt`, exit 2 (with `--formula` too); `files=@files.txt` → `LIEACH a.ts`, `LIEACH b.ts` |
+| R17 #5 `effort: ultra` | holds: `tasks.a.effort: ultra isn't one (minimal, …)` |
+| R17 #6 `pr: number` | holds: `inputs.pr: number would be its default text; for a type, write pr: { type: number }` |
+| Spot checks R16 #1 (`bdy --formula` did-you-mean), R16 #4 (`pull=`), R16 #8 (`PR=7`), R12 (`--timeout 2` → 124), R14 #7 (`workflows status rr`), R15 #7 (`gpt5x` refused before the run), R15 #9 (`stop` an ended run), R14 #3/#4 (`required: false`, `choice`) | hold |
+
+Still open and seen again (not re-reported): R10 #5 (nothing in the CLI lists a workflow's inputs: `run gin --help` is the
+generic help, `workflows list` names only), R13 #8 (`rerun <run> who=bob` → bare usage), R16 #8 (`run gni` has no did-you-mean),
+R8 #7 (`contains(…)` → `',' isn't part of an expression`), R15 #7 (`ls --workflow` lists each step, a schema-failed step is
+`review`), R16 #6's second half (no output block → `it gave {"status":"done",…}`).
+
+### Scenarios
+
+| # | Scenario (persona → steps) | Result |
+|---|---|---|
+| 1 | Release engineer with typed numbers: `num` (`n: integer` default 2, `ratio: number`, `pr: number` required), `if: ${{ inputs.n > 5 }}`; `pr=1234`, `n=7.5`, `n=8`, `n=0x10`; MCP `n: "7"`, `n: 7.5`, `n: "1e3"` | **FAIL**: every number typed as text reaches the prompt as a float (`pr=1234.0`, `NUMBIG 8.0`, `GIN 5 7.0`, `1000.0`); `n=7.5` passes `type: integer` (finding 1). `0x10` refused, `n == 3` still true |
+| 2 | Fix and retry after the run ended: `rr` (`b` needs `ok`) fails; fix the answer; `workflows edit <run> --retry b`; `wait` | PASS: `b` and `c` run, `a` (expensive) not again, `RRC ok=true`, exit 0 |
+| 3 | Plan → fan-out → fan-in: `plan` gives `files: [{path, lang}]`; `fix` foreach'd reads `item.path`/`item.lang`; `rev` a 2-agent matrix; `sum` reads `tasks.fix.output[0].item.path`, `tasks.rev.output[1].matrix.agent`, `tasks.plan.output.files[1].path` | `item.path`, matrix and nested reads PASS (`FOFIX a.ts in ts #0`, `revs=codex`, `all=b.py`); `.output.length` refused with a fix. **GAP**: `tasks.fix.output[0].item.path` passes validate and reads empty; the item is at `.matrix.item` (finding 2) |
+| 4 | Change while it runs: `long` started (step `a` gated), edit `b`'s prompt, `plan`, `apply`, release `a` | **GAP**: plan/apply show the change and say nothing of the run going; `b` runs the old prompt `LONGB2` (finding 3) |
+| 5 | Retire a workflow: delete `newest` from wisp.yml, `plan`, `apply`, `apply --prune`, `run newest` | PASS: plan `1 no longer declared here: --prune removes them`; `--prune` removes it; `run newest` refused |
+| 6 | Factories from a script: `--factory gfac --wait --json`, `--factory fc --wait` | PASS: exit 0 / exit 1 with `Checks still fail after 2 rounds`; the JSON is the whole task (`ext["wisp.factory"].view.stations`) |
+| 7 | Lead agent over `/api/mcp`: inline spec with `inputs: { n: integer, who: required }`, a foreach on `a`'s items; once without `who`, once with `n: "4"` | refusal PASS (`lin needs who=…`); the run starts, but the prompt gets `n=4.0` (finding 1) |
+| 8 | Lint that may fail: `lint` `optional: true` with an output, `fix` `if: ${{ tasks.lint.state == 'failed' }}`, `ship` reads both states | PASS: `✗ lint`, `✓ fix`, `✓ ship`, `OPSHIP lint=failed fix=done clean=`, run `done`, exit 0 |
+| 9 | Stop, look, rerun: `run tiny who=ann -d --json`, `stop <run>`, `wait <run> --json`, `rerun <run> -d --json`, `stop` again | PASS: `"state":"stopped"`, wait exit 1, rerun keeps `who=ann`, `nothing to stop … (error)` (wording: it was stopped) |
+| 10 | Conditions a GitHub Actions user writes: `!inputs.dry && tasks.a.output.ok`, `inputs.dry \|\| inputs.n == 3`, `count >= 2`, `contains(…)`, `startsWith(…)` | operators PASS (`n=3` given still `== 3`); functions still open (R8 #7) |
+| 11 | Nightly run of a workflow with a required input: trigger `t1 { on: schedule, workflow: tw }` where `tw` needs `pull`; a trigger with `inputs:` | **FAIL**: validate/apply accept `t1`; `trigger fire t1` → `failed: tw needs pull=…`, **exit 0**; `inputs:` on a trigger is an unknown field (findings 4, 5) |
+| 12 | One file of a fan-out fails: `fr` foreach over 3 files, all fail their output; fix; `workflows edit <run> --retry 'fix[2]'` | PASS: one agent run, `✓ fix[2]`, the others stay `✗`, `sum` skipped |
+| 13 | Config as inputs: `cfg: { type: object, default: { region: eu } }`, `ids: { type: array, items: { type: integer } }`; `cfg='{"region":"ap"}'`, `cfg=@cfg.json`, `cfg=us`, `ids=x,y` | inline JSON PASS (`region=ap`), `cfg=us` refused. **FAIL**: `cfg=@cfg.json` refused (`input cfg is a object, not "{\"region\":\"us\"}"`); `ids=x,y` passes `items: integer` (finding 6) |
+
+### Status (fix/wf-r19)
+
+| Finding | Status |
+|---|---|
+| 1 numbers as text became floats; `integer` took fractions (regression of #1199) | fixed: whole numbers stay whole, `integer` refuses `7.5`; verified (`NUM 1234`) |
+| 2 `output[0].item.path` passes validate | fixed: one run gives `.matrix` (its item), `.state`, `.output` |
+| 5 `trigger fire` prints failed and exits 0 | fixed: exit 1 |
+| 6 an object input from `@file` refused | fixed: a JSON file is its JSON; verified |
+| 3, 4, rest of 6 | open (apply while a run goes; trigger inputs; list `items` type) |
+
+### Findings (round 18)
+
+1. **bug, medium** (regression from R17 #2's fix): a number typed as text becomes a float in prompts, and `integer` takes
+   fractions.
+   - `g/num.yml` (`n: { type: integer, default: 2 }`, `pr: { type: number, required: true }`): `x run num --formula
+     ../g/num.yml pr=1234 --wait` → the agent got `NUMA n=2 r=0.5 pr=1234.0`; `n=8` → `NUMBIG 8.0`; applied `gin` with
+     `n=7` → `GIN 6 7.0`; MCP `workflows_run gin {n: "7"}` → `GIN 5 7.0`, `{n: "1e3"}` → `1000.0` (`{n: 7}` as JSON →
+     `7`, defaults → `2`). The lead's inline spec with `n: "4"` → `n=4.0`. `n=7.5` for `type: integer` runs (`NUMBIG 7.5`);
+     MCP `n: 7.5` too.
+   - Expected: `7` stays `7` (an integer when it parses as one), `integer` refuses `7.5` (`input n is a whole number, not
+     7.5`). Code: `Run::new`'s conversion `t.trim().parse::<f64>()` → `json!(n)` (`plugins/workflows/core/src/lib.rs:464`,
+     added by #1199); the type check `"number" | "integer" => …parse::<f64>()` (`plugins/workflows/host/src/run.rs:837`).
+2. **UX gap, low–medium**: reading a fan-out run's item as `.item` passes validate and gives nothing.
+   - `g/fo.yml`: `sum` prompt `first=${{ tasks.fix.output[0].item.path }}` → validate ✓, the agent got `FOSUM first=`.
+     The item is at `tasks.fix.output[0].matrix.item.path` (said only in the MCP tool's description); `.outptu` / `.status`
+     on a step are refused (`reads nothing: a step gives …`), but an element's unknown key isn't.
+   - Expected: validate refuses `tasks.fix.output[N].<x>` unless `x` is `matrix`, `state` or `output` (`a run of fix gives
+     .matrix (its item at .matrix.item), .state, .output`), or each element carries `item`/`index` beside `matrix`. Code:
+     the read check beside R15 #5's (`plugins/workflows/core/src/lib.rs:237`); elements built at `lib.rs:535`.
+3. **UX gap, low**: `apply` changes a workflow while a run of it is going and says nothing.
+   - `run long -d` (`a` gated), change `b`'s prompt `LONGB2` → `LONGB3`, `plan` (`tasks/b/prompt: "LONGB2" → "LONGB3"`),
+     `apply --yes` (`✓ applied 1 change`), release `a` → `b` got `LONGB2`.
+   - Expected: keeping the run's spec is right, but plan/apply say it: `1 run of long is going and keeps its steps (wisp
+     workflows edit <id> --change '{"b":{…}}' changes a step that hasn't started)`. Code: the workflow kind's apply notes
+     (`plugins/workflows/host/src/lib.rs`), the runs list in `run.rs`.
+4. **bug, medium**: a trigger can start a workflow whose required input it can never give; validate passes and it fails
+   every time.
+   - `g/tr.yml`: `tw: { inputs: { pull: { required: true } } }`, `triggers: { t1: { on: schedule, cron: "every day at
+     9", workflow: tw } }` → `validate` ✓ 2 resources, `apply` ✓; `trigger fire t1` → `failed: tw needs pull=…`; `trigger
+     log t1` → `didn't start: tw needs pull=…`. A trigger has no way to give inputs: `inputs: { pull: 4 }` → `unknown
+     field` (only `event` is passed, `plugins/automations/host/src/engine.rs:886`).
+   - Expected: validate refuses `t1` (`triggers.t1: tw needs pull, which a trigger doesn't give: give it a default, or
+     inputs: { pull: … }`), and a trigger takes `inputs:` (values or `${{ event.… }}`), checked against the workflow's
+     declarations. Code: the trigger's workflow check (it already says `no workflow named tww: did you mean tw?`).
+5. **bug, low–medium**: `wisp trigger fire` exits 0 when the trigger fails to start.
+   - `x trigger fire t1` → `failed: tw needs pull=…`, `[exit=0]` (`fire nosuch` → exit 1). A script or CI step that fires a
+     trigger to test it passes.
+   - Expected: exit 1 on `failed`. Code: the `trigger fire` CLI rendering in `crates/wisp` (the automations plugin's
+     `trigger.fire` result).
+6. **bug, low–medium**: an object input from a file is refused, and a list's `items` type isn't checked.
+   - `g/obj.yml` `cfg: { type: object }`: `cfg='{"region":"ap"}'` works; `cfg=@cfg.json` (valid JSON, with or without a
+     trailing newline) → `input cfg is a object, not "{\"region\":\"us\"}"`, exit 1 (the core converts text to arrays, booleans and numbers only). `ids: { type: array, items: { type: integer } }` with `ids=x,y` runs (`ids=x,y`).
+   - Expected: a declared `object` given as text (inline, `@file`, MCP) is parsed as JSON; `items: { type }`
+     checked as for outputs (`ids is a list of whole numbers`), or refused by validate if it isn't read. Code:
+     `input_value` returns the file's text before the JSON parse (`crates/wisp/src/tasks_cli.rs:768`); `Run::new`'s
+     conversion handles array/boolean/number only (`plugins/workflows/core/src/lib.rs:457`); the type check
+     (`plugins/workflows/host/src/run.rs:834`).

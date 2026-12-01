@@ -834,7 +834,9 @@ fn check_inputs(name: &str, spec: &WorkflowSpec, a: &RunArgs) -> Result<()> {
     for (k, v) in &a.inputs {
         let Some(want) = spec.inputs.get(k).and_then(wisp_workflows_core::input_type) else { continue };
         let fits = match want {
-            "number" | "integer" => v.is_number() || v.as_str().is_some_and(|t| t.trim().parse::<f64>().is_ok()),
+            // (an integer is whole: `n=7.5` went in; workflows QA round 18)
+            "integer" => v.is_i64() || v.is_u64() || v.as_str().is_some_and(|t| t.trim().parse::<i64>().is_ok()),
+            "number" => v.is_number() || v.as_str().is_some_and(|t| t.trim().parse::<f64>().is_ok()),
             "boolean" => v.is_boolean() || matches!(v.as_str(), Some("true" | "false")),
             // (`a,b` too: it becomes the list; workflows QA round 16)
             "array" => v.is_array() || v.is_string(),
