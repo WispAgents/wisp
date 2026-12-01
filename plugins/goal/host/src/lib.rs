@@ -154,6 +154,11 @@ async fn set(ctx: &Ctx, defaults: &kinds::Defaults, named: &kinds::Named, live: 
     let call = ctx.root_call();
     let task = task_of(ctx, &call, &a.id).await?;
     let a = &by_name(a, &named.lock().unwrap_or_else(std::sync::PoisonError::into_inner))?;
+    // as a formula's goal is checked (kinds.rs): a typo (`--vote mjority`) was stored and judged as majority (QA round 46)
+    let vote = a.vote.trim();
+    if !vote.is_empty() && !["majority", "all", "any"].contains(&vote) {
+        return Err(WireError::invalid(format!("--vote is majority, all or any, not {vote}")));
+    }
     let text = a.text.trim();
     if !text.is_empty() {
         refuse_goal_on(&task)?;
