@@ -190,6 +190,7 @@ async fn dispatch(p: &Parsed, user_home: &Path, cwd: &Path) -> Result<i32> {
         Some("grid") => return extras::grid(&p.argv),
         Some("mcp") => return repo_cli::mcp(&p.argv, cwd, port).await,
         Some("skill") => {
+            skill_install_slip(p).map_or(Ok(()), |said| Err(CliError::Usage(said)))?;
             extras::skill(p.words.get(1).map(String::as_str), f, user_home, cwd)?;
             if p.words.get(1).map(String::as_str) == Some("install") {
                 return repo_cli::skill_install(&p.argv, cwd);
@@ -311,8 +312,8 @@ fn no_json(p: &Parsed) -> Option<String> {
         || matches!(p.command, Some("completions" | "sdk"))
         || first == "shell-init" && p.words.len() <= 2
         // a bundle or a link opens as lines and a choice (`open x.wisp-task --json` printed text; QA round 30)
-        || first == "open" && p.words.len() == 2 && ["http", "gist:"].iter().any(|s| p.words[1].starts_with(s))
-        || first == "open" && p.words.len() == 2 && p.words[1].ends_with(".wisp-task")
+        // (its own flags among the words: `open x.wisp-task --run --json` printed text, round 33)
+        || first == "open" && opened_bundle(&p.words)
         || p.words.len() == 2 && p.words[1] == "help" && words::known(first)
         || alone;
     (p.flags.json && shaped && p.literal == args::Literal::No).then(|| format!("wisp {first} has no --json form"))
@@ -755,6 +756,36 @@ fn command_opts(p: &Parsed, first: &str) -> Result<code::Opts> {
         Some(said) => Err(CliError::Usage(said)),
         None => Ok(o),
     }
+}
+
+/// `open <bundle|link>` and its own flags only.
+fn opened_bundle(words: &[String]) -> bool {
+    let plain: Vec<&String> = words.iter().skip(1).filter(|w| !w.starts_with('-')).collect();
+    plain.len() == 1 && (["http", "gist:"].iter().any(|s| plain[0].starts_with(s)) || plain[0].ends_with(".wisp-task"))
+}
+
+/// `wisp skill install` with anything but `--agent <harness>` and `--project`: it wrote into the user's home whatever
+/// followed (`wisp skill install docs are wrong -d`, `--agnet codex` installed for claude; QA round 33).
+fn skill_install_slip(p: &Parsed) -> Option<String> {
+    if p.words.get(1).map(String::as_str) != Some("install") {
+        return None;
+    }
+    let mut rest = p.argv.iter().skip_while(|a| *a != "install").skip(1);
+    while let Some(a) = rest.next() {
+        match a.as_str() {
+            "--agent" | "-a" => {
+                rest.next();
+            }
+            "--project" => {}
+            a if a.starts_with("--agent=") => {}
+            other => {
+                return Some(format!(
+                    "wisp skill install [--agent claude|codex|opencode|all] [--project], not {other}: nothing was installed"
+                ));
+            }
+        }
+    }
+    None
 }
 
 /// A command's option said wrong: a switch given a value that is neither true nor false (`import --yes=maybe` acted as

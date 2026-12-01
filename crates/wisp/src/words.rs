@@ -1059,7 +1059,34 @@ pub fn run_miss(name: &str) -> String {
 
 /// A prompt with a `--word` no launch flag takes (audit H2: `wisp "fix it" --mdoe plan` launched in Full auto with the
 /// typo in its prompt): the refusal, naming the close flag. Nothing launches; a prompt that says it puts it after `--`.
+#[cfg(test)]
 pub fn launch_stray(prompt: &[String], stray: &str) -> String {
+    launch_stray_with(prompt, stray, "")
+}
+
+/// The launch flags typed with a prompt (`--mode plan`, `-d`, `--agent codex`), for a hint that launches the same: the
+/// hint dropped them and ran in auto mode (QA round 33). `--on` is in [`crate::client::wisp_here`].
+pub fn launch_flags(p: &Parsed) -> String {
+    let mut out = Vec::new();
+    let mut words = p.words.iter().peekable();
+    let mut it = p.argv.iter().take_while(|a| *a != "--").peekable();
+    while let Some(a) = it.next() {
+        if words.peek().is_some_and(|w| *w == a) {
+            words.next();
+        } else if a == "--on" {
+            it.next();
+        } else if !a.starts_with("--on=") {
+            out.push(if a.contains(char::is_whitespace) { format!("\"{a}\"") } else { a.clone() });
+        }
+    }
+    let mut flags = out.join(" ");
+    if !flags.is_empty() {
+        flags.push(' ');
+    }
+    flags
+}
+
+fn launch_stray_with(prompt: &[String], stray: &str, flags: &str) -> String {
     if crate::args::switch_valued(stray) {
         let k = stray.split_once('=').map_or(stray, |(k, _)| k);
         return format!("{k} is a switch: {k} alone, or {k}=true / {k}=false (not {stray})\n    Nothing was launched.");
@@ -1090,8 +1117,9 @@ pub fn launch_stray(prompt: &[String], stray: &str) -> String {
     let at = prompt.iter().position(|w| w == stray).unwrap_or(prompt.len());
     let (before, after) = prompt.split_at(at);
     let before = if before.is_empty() { String::new() } else { format!("\"{}\" ", before.join(" ")) };
+    let wo = crate::client::wisp_here();
     format!(
-        "wisp takes no {stray}{close}{later}\n    Nothing was launched (wisp --help lists the flags). A task that says it: wisp {before}-- {}",
+        "wisp takes no {stray}{close}{later}\n    Nothing was launched (wisp --help lists the flags). A task that says it: {wo} {flags}{before}-- {}",
         after.join(" ")
     )
 }
@@ -1152,11 +1180,14 @@ pub fn launch_refused(p: &Parsed) -> Option<(String, i32)> {
             .strays
             .iter()
             .find(|s| crate::args::switch_valued(s) || matches!(s.as_str(), "-v" | "--version"))
-            .map(|stray| launch_stray(&p.words, stray))
+            .map(|stray| launch_stray_with(&p.words, stray, &launch_flags(p)))
             .or_else(words)?,
-        None if p.command.is_none() => {
-            p.strays.first().map(|stray| launch_stray(&p.words, stray)).or_else(|| not_for_launch(&p.argv)).or_else(words)?
-        }
+        None if p.command.is_none() => p
+            .strays
+            .first()
+            .map(|stray| launch_stray_with(&p.words, stray, &launch_flags(p)))
+            .or_else(|| not_for_launch(&p.argv))
+            .or_else(words)?,
         None => return None,
     };
     Some((said, crate::cli::USAGE_EXIT))
@@ -1261,7 +1292,7 @@ pub fn usage(word: &str) -> String {
         }
         out = format!("  wisp {word} needs more: wisp --help\n");
     }
-    format!("{out}  a task that starts with {word}: wisp -- {word} …")
+    format!("{out}  a task that starts with {word}: {} -- {word} …", crate::client::wisp_here())
 }
 
 /// The built-in commands no plugin adds verbs to: their `--help` is their usage, read without the catalogue, so it never

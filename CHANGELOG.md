@@ -43,6 +43,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **`wisp skill install` refuses anything but `--agent` and `--project`** (`wisp skill install docs are wrong -d` and
+  `--agnet codex` wrote into your home, for the wrong harness); `open x.wisp-task --run --json` is refused (it printed
+  text); a refusal's "a task that says it" hint keeps `--on <machine>` and the launch flags you typed (`--mode plan`
+  was dropped); `wisp rerun --last 1 --project=repo` works (refused as a switch's value); a bare `--project` is refused
+  instead of filtering by nothing or taking the next option.
 - **`wisp open … -d` returns with the run's id** (it printed open's usage); `wisp tasks --touching` (and `ls --repo
   --grep|--path|--agent`) with no value is refused (it listed everything, or searched for `--json`); the "To start a task
   with these words" hint keeps `--on <machine>` (it launched here) and leaves flags out of the prompt.

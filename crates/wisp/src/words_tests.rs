@@ -1334,3 +1334,18 @@ fn real_options_are_kept() {
     assert!(parse(&["open", "x.wisp-task", "--compare"]).is_ok_and(|x| x.flags.compare.is_none()));
     assert!(parse(&["Fix", "it", "--compare"]).is_err(), "a launch's --compare still takes its list");
 }
+
+/// QA 2026-12-01 (round 33): the stray-flag hint dropped the launch flags typed with the prompt (`--mode plan` ran in
+/// auto); `rerun --last 1 --project=repo` was refused as a switch's value; a bare `--project` filtered by nothing.
+#[test]
+fn hints_keep_launch_flags_and_project_takes_a_value() {
+    let x = p(&["fix", "the", "parser", "--mode", "plan", "--verbose", "output", "-d"]);
+    let (said, _) = crate::words::launch_refused(&x).expect("refused");
+    assert!(said.contains("wisp --mode plan -d \"fix the parser\" -- --verbose output"), "{said}");
+    assert!(crate::words::launch_refused(&p(&["rerun", "--last", "1", "--project=repo"])).is_none());
+    assert!(crate::words::launch_refused(&p(&["Fix", "it", "--project=repo"])).is_some(), "a launch has no --project");
+    let o = |a: &[&str]| crate::code::opts(&a.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>());
+    assert_eq!(o(&["--project"]).bad.len(), 1);
+    assert_eq!(o(&["--last", "1", "--project", "--wait"]).bad.len(), 1);
+    assert_eq!(o(&["--project", "repo"]).bad, Vec::<String>::new());
+}

@@ -674,7 +674,10 @@ fn spelled(a: &str) -> Vec<String> {
 /// One of wisp's switches given a value that is neither true nor false (`--json=maybe`): `spelled` keeps it whole, and
 /// a launch put it in the prompt (QA round 26).
 pub fn switch_valued(a: &str) -> bool {
-    a.split_once('=').is_some_and(|(k, _)| flag_shaped(k) && (takes_value(k) == Some(false) || COMMAND_SWITCHES.contains(&k)))
+    // `--project` is skill's switch and the folder `ls`, `rerun`, `track`, `history` filter by (`--project=repo`, refused
+    // as a switch's value; QA round 33): theirs to read
+    a.split_once('=')
+        .is_some_and(|(k, _)| k != "--project" && flag_shaped(k) && (takes_value(k) == Some(false) || COMMAND_SWITCHES.contains(&k)))
 }
 
 /// Switches a command reads itself (`code::Opts`, `adopt`): `rerun last --fill-from-snapshot=true` was split into
@@ -761,7 +764,13 @@ pub fn parse(input: &[String], env_port: Option<&str>, home: &Path, cwd: &Path) 
                 flags.on_after_words = true;
             } else if !set(&mut flags, &a, &mut next, home, cwd)? {
                 // a short flag no launch takes (`wisp "fix it" -x`) is refused like a long one (audit H)
-                if flag_shaped(&a) || short_flag_shaped(&a) || switch_valued(&a) || a == "--version" || a == "-v" {
+                if flag_shaped(&a)
+                    || short_flag_shaped(&a)
+                    || switch_valued(&a)
+                    || a.starts_with("--project=")
+                    || a == "--version"
+                    || a == "-v"
+                {
                     strays.push(a.clone());
                 }
                 words.push(a);
