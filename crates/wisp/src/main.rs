@@ -596,7 +596,15 @@ async fn code_verbs(p: &Parsed, port: u16, cwd: &Path, home: &Path) -> Result<Op
         "schema" if o.words.is_empty() => code::schema(&connect().await?).await?,
         // a `<kind>.<name>` among the words of `mv` or `import` that the arms above didn't take (no `.wisp/` here, one
         // address, two to import): the command typed wrong, never a prompt (they launched runs; QA 2026-11-30)
-        "mv" | "import" if o.words.iter().any(|w| address_shaped(w)) => return Err(address_slip(first)),
+        // only a kind wisp has: `import users from users.json`, `mv main.rs into src/bin` are prompts (QA round 31)
+        "mv" | "import" if o.words.iter().any(|w| address_shaped(w)) => {
+            let ks = code::kinds(&connect().await?).await?;
+            let kind_of = |w: &String| w.split_once('.').is_some_and(|(k, _)| ks.iter().any(|x| x.named(k)));
+            if o.words.iter().any(|w| address_shaped(w) && kind_of(w)) {
+                return Err(address_slip(first));
+            }
+            return Ok(None);
+        }
         "export" if o.words.iter().any(|w| w.contains('.')) && o.words.iter().all(|w| !w.contains(' ')) => {
             code::export_cmd(&connect().await?, &o).await?
         }
@@ -771,14 +779,14 @@ fn steer_option_slip(first: &str, o: &code::Opts, argv: &[String]) -> Option<Str
         ],
         "resume" if task(target) => &["--agent", "-a", "--model", "--effort", "--mode", "-m", "--factory"],
         "fresh" if task(target) => &["--print", "-f", "--file"],
-        "open" if bundle => &["--run", "--their-setup", "--import", "--compare", "--password"],
+        "open" if bundle => &["--run", "--their-setup", "--import", "--compare", "--password", "--trust"],
         "open" if task(target) => &["--in", "--print", "--no-adopt"],
         "track" if task(target) => &["--level", "--project"],
         "untrack" if task(target) => &["--level"],
-        "notes" if task(target) => &[],
+        "notes" if task(target) => &["--set"],
         "blame" if o.words.len() == 1 => &[],
         "log" if o.words.len() <= 1 => &["--touching", "--path", "--agent", "--grep", "--tracked", "--repo", "--project"],
-        "adopt" => &["--track", "--hook", "--all", "--session", "--since", "--agent"],
+        "adopt" => &["--track", "--hook", "--all", "--session", "--since"],
         "history" if o.words.first().is_some_and(|w| w == "export") => {
             &["--since", "--project", "--agent", "--crew", "--workflow", "--formula"]
         }

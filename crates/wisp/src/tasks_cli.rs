@@ -495,14 +495,17 @@ pub async fn rerun(c: &Client, o: &Opts, cwd: &Path) -> Result<i32> {
         ids.push(crate::scripted::task_id(c, w).await?);
     }
     if let Some(n) = o.last {
-        let list = c.cmd("runtime.list", json!({})).await?;
-        let want = o.project.clone();
+        // `--project`: the project `ls` shows, its worktree tasks included (a task's cwd is its worktree; it matched only
+        // the ones run in the folder itself, QA round 31)
+        let list = match &o.project {
+            Some(p) => c.cmd("runtime.history", json!({ "project": p })).await?,
+            None => c.cmd("runtime.list", json!({})).await?,
+        };
         ids.extend(
             list.as_array()
                 .into_iter()
                 .flatten()
-                .filter(|t| t.get("parentId").is_none())
-                .filter(|t| want.as_ref().is_none_or(|p| s(t, "cwd") == p.as_str() || s(t, "cwd").ends_with(&format!("/{p}"))))
+                .filter(|t| t.get("parentId").is_none_or(Value::is_null))
                 .take(n)
                 .map(|t| s(t, "id").to_owned()),
         );

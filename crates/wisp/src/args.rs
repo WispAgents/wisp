@@ -750,6 +750,9 @@ pub fn parse(input: &[String], env_port: Option<&str>, home: &Path, cwd: &Path) 
                     i += 1;
                 }
                 flags.factory = Some(name.unwrap_or_default());
+            } else if a == "--compare" && words.first().is_some_and(|w| w == "open") {
+                // `open x.wisp-task --compare`: open's action (mine and theirs side by side), no harness list after it;
+                // it said "--compare needs a value" (QA round 31). `open` reads it from argv.
             } else if verb_owns(&words, &a) {
                 // `wisp crew create --on done`, `wisp machines add --port 22`: the verb's own, read from argv by the
                 // verb; the machine to run on or the server's port go first (`wisp --on laptop crew create …`)

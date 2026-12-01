@@ -1309,3 +1309,28 @@ fn commands_refuse_options_they_dont_read() {
     assert_eq!(o(&["x.wisp-task", "--run=maybe"]).bad.len(), 1);
     assert_eq!(o(&["-f="]).bad.len(), 1);
 }
+
+/// QA 2026-12-01 (round 31): round 30's own-option lists refused real options (`notes last --set goal=x`, `open <link>
+/// --trust`), `open x.wisp-task --compare` said "needs a value", and adopt let an unread `--agent` through.
+#[test]
+fn real_options_are_kept() {
+    let check = |a: &[&str]| {
+        let x = p(a);
+        let start = x.argv.iter().position(|w| w == a[0]).map_or(0, |i| i + 1);
+        crate::steer_option_slip(a[0], &crate::code::opts(&x.argv[start..]), &x.argv)
+    };
+    for a in [
+        &["notes", "last", "--set", "goal=ship it"][..],
+        &["open", "https://grid.example.invalid/s/abc", "--trust"],
+        &["open", "x.wisp-task", "--compare"],
+    ] {
+        assert!(check(a).is_none(), "{a:?} refused");
+    }
+    assert!(check(&["adopt", "--all", "--agent", "codex"]).is_some(), "adopt reads no --agent");
+    let parse = |a: &[&str]| {
+        let v: Vec<String> = a.iter().map(|s| (*s).to_owned()).collect();
+        crate::args::parse(&v, None, std::path::Path::new("/h"), std::path::Path::new("/w"))
+    };
+    assert!(parse(&["open", "x.wisp-task", "--compare"]).is_ok_and(|x| x.flags.compare.is_none()));
+    assert!(parse(&["Fix", "it", "--compare"]).is_err(), "a launch's --compare still takes its list");
+}

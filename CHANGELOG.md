@@ -43,6 +43,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **`wisp notes <task> --set`, `wisp open <link> --trust` and `wisp open x.wisp-task --compare` work** (refused, or
+  "--compare needs a value"); `wisp import users from users.json` and `wisp mv main.rs into src/bin` launch as prompts
+  (only a real `<kind>.<name>` is refused as the command typed wrong); `wisp rerun --last N --project P` includes the
+  tasks that ran in a worktree; `wisp adopt --agent` is refused (adopt has no harness filter, it was dropped).
 - **A command refuses an option it doesn't read instead of dropping it** (`wisp fresh last --mode plan` started a turn
   in auto mode, `--agent codex` was ignored; `track last --print`, `notes last --mode plan`, `log --print`, `adopt --all
   --print`, `history export --format bogus`, `open x.wisp-task --run --print` exited 0); `open x.wisp-task --run=maybe`
