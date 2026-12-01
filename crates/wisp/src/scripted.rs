@@ -148,7 +148,9 @@ pub fn own_worktree(a: &Value) -> bool {
 pub fn settled(t: &Value) -> bool {
     // a factory still going between stations isn't settled, whatever its task says (`--factory F --wait` returned
     // `[review]` after the first station; workflows QA round 8)
-    if matches!(t.pointer("/ext/wisp.factory/state").and_then(Value::as_str), Some("running")) {
+    // (`starting` too: a launch saw it first; workflows QA round 9)
+    if t.pointer("/ext/wisp.factory/state").and_then(Value::as_str).is_some_and(|s| !matches!(s, "done" | "failed" | "stopped" | "waiting"))
+    {
         return false;
     }
     match t.get("state").and_then(Value::as_str) {
@@ -213,6 +215,23 @@ pub async fn wait_run(c: &Client, id: &str, view: &Value, limit: Duration) -> Re
     let state = state_of(&t?).unwrap_or_default();
     say(&format!("  workflow run {id}: {state}"));
     Ok(i32::from(state != "done"))
+}
+
+/// [`wait`] for a task just launched through a factory: settled only once its factory has said where it stands (a
+/// launch's `--wait` saw the task before `ext["wisp.factory"]` was written and returned `[review]`, exit 0, with the
+/// factory still running; workflows QA round 9).
+pub async fn wait_factory(c: &Client, id: &str, timeout: Duration) -> Result<Value> {
+    let seen = std::sync::Mutex::new(None);
+    // (a task that failed before its factory started ends it too)
+    let settles = |t: &Value| {
+        (t.pointer("/ext/wisp.factory/state").is_some() && settled(t)) || t.get("state").and_then(Value::as_str) == Some("error")
+    };
+    let done = crate::attach::until_seen(c, id, settles, &seen);
+    if let Ok(v) = tokio::time::timeout(timeout, done).await {
+        return v;
+    }
+    let last = seen.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take();
+    Ok(json!({ "id": id, "timedOut": true, "last": last }))
 }
 
 /// Until the task needs you ([`settled`]), from its topic: no polling.
@@ -800,6 +819,7 @@ mod tests {
     #[test]
     fn a_factory_between_stations_is_not_settled() {
         assert!(!settled(&json!({ "state": "review", "ext": { "wisp.factory": { "state": "running" } } })));
+        assert!(!settled(&json!({ "state": "review", "ext": { "wisp.factory": { "state": "starting" } } })));
         assert!(settled(&json!({ "state": "review", "ext": { "wisp.factory": { "state": "done" } } })));
     }
 

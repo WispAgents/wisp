@@ -68,6 +68,7 @@ pub fn check(w: &WorkflowSpec) -> Vec<String> {
         if s.project.starts_with("./") || s.project.starts_with("../") || s.project == "." || s.project == ".." {
             out.push(format!("tasks.{name}.project: {} is relative: name a project, or its whole path", s.project));
         }
+        out.extend(schema_problems(name, s.output.as_ref()));
         if !s.foreach.trim().is_empty() && !s.matrix.is_empty() {
             out.push(format!("tasks.{name}: foreach or matrix, not both"));
         }
@@ -89,6 +90,18 @@ pub fn check(w: &WorkflowSpec) -> Vec<String> {
                     (Some("tasks"), Some(t)) if !w.tasks.contains_key(t) => out.push(format!("tasks.{name}: `{p}` names no task")),
                     (Some("tasks"), Some(t)) if !s.needs.iter().any(|n| n == t) && !depends(w, name, t) => {
                         out.push(format!("tasks.{name}: reads tasks.{t} but doesn't need it (add needs: [{t}])"));
+                    }
+                    // what a step gives is its output, state and task (`tasks.a.outputs.n`, `tasks.a.result` passed and read
+                    // nothing; workflows QA round 9)
+                    (Some("tasks"), Some(t))
+                        if !matches!(
+                            p.split('.').nth(2).map(|x| x.split('[').next().unwrap_or(x)),
+                            None | Some("output" | "state" | "task")
+                        ) =>
+                    {
+                        out.push(format!(
+                            "tasks.{name}: `{p}` reads nothing: a step gives tasks.{t}.output (.output.<field>), .state and .task"
+                        ));
                     }
                     // a field its output schema doesn't declare reads nothing (`output.cuont` for `count`; workflows QA
                     // round 8): only for a schema that lists its properties, and never `text`
@@ -123,6 +136,35 @@ pub fn check(w: &WorkflowSpec) -> Vec<String> {
     }
     if let Some(cycle) = cycle(w) {
         out.push(format!("these tasks need each other: {}", cycle.join(" → ")));
+    }
+    out
+}
+
+/// What's wrong with a step's `output` schema: a required field it doesn't list (no answer could pass), a type that
+/// isn't one (`int` checked nothing; workflows QA round 9).
+fn schema_problems(name: &str, schema: Option<&Value>) -> Vec<String> {
+    const TYPES: [&str; 7] = ["string", "number", "integer", "boolean", "array", "object", "null"];
+    let Some(schema) = schema.filter(|s| !s.is_null()) else { return Vec::new() };
+    let mut out = Vec::new();
+    let props = schema.get("properties").and_then(Value::as_object);
+    if let Some(props) = props {
+        for r in schema.get("required").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str) {
+            if !props.contains_key(r) {
+                out.push(format!("tasks.{name}.output: requires {r}, which its properties don't list"));
+            }
+        }
+    }
+    let mut types: Vec<(String, &Value)> = vec![(String::new(), schema)];
+    for (k, p) in props.into_iter().flatten() {
+        types.push((format!(".{k}"), p));
+        if let Some(i) = p.get("items") {
+            types.push((format!(".{k}[]"), i));
+        }
+    }
+    for (at, v) in types {
+        if let Some(t) = v.get("type").and_then(Value::as_str).filter(|t| !TYPES.contains(t)) {
+            out.push(format!("tasks.{name}.output{at}: type {t} isn't one ({})", TYPES.join(", ")));
+        }
     }
     out
 }
@@ -793,7 +835,14 @@ pub fn missing_output(schema: Option<&Value>, output: &Value) -> Vec<String> {
                 _ => false,
             });
             if bad {
-                out.push(format!("{k} as a list of {}", a_type(want)));
+                let of = match want {
+                    "string" => "texts",
+                    "number" => "numbers",
+                    "integer" => "whole numbers",
+                    "boolean" => "true or false values",
+                    _ => "objects",
+                };
+                out.push(format!("{k} as a list of {of}"));
             }
         }
     }
@@ -942,7 +991,7 @@ mod tests {
     fn enums_ranges_items_budget_and_undeclared_fields_are_checked() {
         let schema = json!({ "properties": { "verdict": { "enum": ["APPROVE", "REJECT"] }, "score": { "type": "number", "minimum": 0, "maximum": 10 }, "files": { "type": "array", "items": { "type": "string" } } } });
         let got = missing_output(Some(&schema), &json!({ "verdict": "maybe", "score": 42, "files": [1] }));
-        assert_eq!(got, ["files as a list of a text", "score within its minimum and maximum", "verdict as one of APPROVE, REJECT"]);
+        assert_eq!(got, ["files as a list of texts", "score within its minimum and maximum", "verdict as one of APPROVE, REJECT"]);
         let mut a = step("x", &[]);
         a.output = Some(json!({ "properties": { "count": { "type": "integer" } } }));
         let mut w = wf(vec![("a", a), ("b", step("n ${{ tasks.a.output.cuont }} ${{ tasks.a.output.text }}", &["a"]))]);
@@ -951,6 +1000,17 @@ mod tests {
         assert!(got.iter().any(|p| p.contains("a's output has no cuont")), "{got:?}");
         assert!(!got.iter().any(|p| p.contains("no text")), "{got:?}");
         assert!(got.iter().any(|p| p.starts_with("budget: 5 isn't one")), "{got:?}");
+    }
+
+    #[test]
+    fn what_a_step_gives_and_its_schema_are_checked() {
+        let mut a = step("x", &[]);
+        a.output = Some(json!({ "required": ["m"], "properties": { "n": { "type": "int" } } }));
+        let w = wf(vec![("a", a), ("b", step("${{ tasks.a.outputs.n }} ${{ tasks.a.result }} ${{ tasks.a.state }}", &["a"]))]);
+        let got = check(&w);
+        assert_eq!(got.iter().filter(|p| p.contains("reads nothing: a step gives")).count(), 2, "{got:?}");
+        assert!(got.iter().any(|p| p.contains("requires m, which its properties don't list")), "{got:?}");
+        assert!(got.iter().any(|p| p.contains("output.n: type int isn't one")), "{got:?}");
     }
 
     #[test]

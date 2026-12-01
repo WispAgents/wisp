@@ -297,7 +297,8 @@ async fn launch(c: &Client, p: &Parsed, args: &[String], cwd: &str, limit: Durat
         if !f.json {
             eprintln!("  ◌ launched: {id} — waiting…");
         }
-        let w = sc::wait(c, &id, until.saturating_duration_since(std::time::Instant::now())).await?;
+        let left = until.saturating_duration_since(std::time::Instant::now());
+        let w = if f.factory.is_some() { sc::wait_factory(c, &id, left).await? } else { sc::wait(c, &id, left).await? };
         if f.json && made.len() > 1 {
             let (doc, exit) = sc::shown_doc(c, &id, w).await?;
             docs.push(doc);
