@@ -148,7 +148,9 @@ fn one_word_slip(words: &[String], literal: Literal) -> Option<NotATask> {
     // (not `reply`/`btw`: their text follows the task, `reply <id> explain the --mode plan option`; round 50)
     if literal == Literal::No
         && TASK_COMMANDS.contains(&first.as_str())
-        && !matches!(first.as_str(), "reply" | "btw")
+        // (`reply`/`btw` on a task take text after it: only a stray before the task is the slip, `reply plz <id> hi`
+        // launched; QA round 51)
+        && !(matches!(first.as_str(), "reply" | "btw") && said.first().is_some_and(|w| crate::args::task_ref(w)))
         && said.len() >= 2
         && said.iter().any(|w| !w.eq_ignore_ascii_case("last") && (crate::args::plain_ref(w) || crate::args::short_id(w)))
         && !said.iter().all(|w| crate::args::task_ref(w))

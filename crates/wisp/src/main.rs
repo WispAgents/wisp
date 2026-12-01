@@ -456,7 +456,7 @@ async fn not_a_task(p: &Parsed, home: &Path, port: u16, mut cat: Option<wisp_cli
         && ((words::command_shaped(&p.words, p.literal) && (!words::known(first) || words::is_group(first)))
             || maybe_group
             // a capitalised plugin name before its verb (`Runtime list`): its catalogue says (QA round 44)
-            || (2..=4).contains(&p.words.len()) && first.chars().next().is_some_and(char::is_uppercase))
+            || (2..=4).contains(&p.words.len()) && first.chars().any(char::is_uppercase))
     {
         cat = quiet_catalogue(home, port, Some(first)).await.map(|(c, _)| c);
     }

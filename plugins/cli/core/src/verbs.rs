@@ -46,7 +46,8 @@ pub fn path_of(id: &str) -> (String, Vec<String>) {
 fn same(a: &str, b: &str) -> bool {
     // typed with a capital (`machines Remove bee`, `runtime Stop <id>`) is no verb: it ran it (QA round 50); a case
     // variant is refused as a slip
-    !a.starts_with(|c: char| c.is_ascii_uppercase()) && kebab(a) == b
+    // (any capital: `set-Mode` changed a task's mode; round 51)
+    !a.contains(|c: char| c.is_ascii_uppercase()) && kebab(a) == b
 }
 
 /// What `wisp` does with the options it reads itself before a generated verb sees the rest.
@@ -302,7 +303,7 @@ pub fn build(v: &Verb, rest: &[String]) -> Result<Value, Usage> {
             continue;
         }
         // a flag typed with a capital (`--Name x` set the name; QA round 50) is none of the verb's
-        let Some(f) = spec.field(&name).filter(|_| !name.starts_with(|c: char| c.is_ascii_uppercase())) else {
+        let Some(f) = spec.field(&name).filter(|f| !name.contains(|c: char| c.is_ascii_uppercase()) || name == f.name) else {
             let known: Vec<String> = spec.fields.iter().map(|f| format!("--{}", f.flag())).collect();
             return Err(Usage(if known.is_empty() {
                 format!("wisp {} takes no --{name} (see --help)", v.path())

@@ -1627,3 +1627,16 @@ fn reply_text_to_an_id_keeps_its_words_and_factory_mid_prompt_is_a_word() {
     let f = p(&["Please", "review", "the", "--factory", "default", "flow", "today"]);
     assert!(f.flags.factory.is_none() && f.words.contains(&"--factory".to_owned()), "{:?}", f.words);
 }
+
+/// QA 2026-12-01 (round 51): round 50 let every `reply`/`btw` line past the "slip before an id" rule, so a stray before
+/// the task launched (`reply plz <id> hello`).
+#[test]
+fn a_stray_before_the_task_of_reply_is_refused() {
+    let plugins: Vec<String> = Vec::new();
+    for a in [&["reply", "plz", "01a230bd01af", "hello"][..], &["btw", "qestion", "01a230bd01af", "what", "is", "it"]] {
+        let x = p(a);
+        assert!(x.command.is_some() || not_a_task(&x.words, x.literal, &plugins).is_some(), "{a:?} would launch");
+    }
+    let r = p(&["reply", "01a230bd01af", "explain", "the", "--mode", "plan", "option"]);
+    assert!(r.flags.mode.is_none(), "{:?}", r.words);
+}
