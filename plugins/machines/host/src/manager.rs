@@ -223,6 +223,12 @@ async fn after(st: &Arc<State>, id: &str, address: &str, ch: Arc<dyn Channel>, e
             let lost_next = on_conn(st, id, Conn::stream_lost);
             ch.close();
             let gone = ch.closed().await;
+            // a newer attempt connected while this way was closing: the link is its now. This one cleared the new
+            // channel after it, and every stream `--on` that machine said it was offline while it showed online (QA
+            // 2026-11-30, round 25)
+            if st.with_link(id, |l| l.channel.as_ref().is_some_and(|c| !same_channel(c, &ch))).unwrap_or(false) {
+                return Next::Nothing;
+            }
             let next = if matches!(lost_next, Next::WatchIn(_)) && !gone.give_up && gone.reason != EndReason::Gone {
                 lost_next
             } else {
@@ -235,11 +241,20 @@ async fn after(st: &Arc<State>, id: &str, address: &str, ch: Arc<dyn Channel>, e
                     c.closed(None, address)
                 })
             };
-            st.with_link(id, |l| l.channel = None);
+            st.with_link(id, |l| {
+                if l.channel.as_ref().is_some_and(|c| same_channel(c, &ch)) {
+                    l.channel = None;
+                }
+            });
             st.emit_after_writes(&Offline { id: id.to_owned(), state: state(st) });
             next
         }
     }
+}
+
+/// The same channel (its data pointer: a `dyn` pointer's vtable can differ between codegen units).
+fn same_channel(a: &Arc<dyn Channel>, b: &Arc<dyn Channel>) -> bool {
+    std::ptr::eq(Arc::as_ptr(a).cast::<()>(), Arc::as_ptr(b).cast::<()>())
 }
 
 /// `GET /health` through the channel: wisp's answer, or why it didn't answer.

@@ -273,7 +273,7 @@ fn task_verb_with_more(words: &[String], literal: Literal) -> Option<String> {
 fn command_slip(words: &[String], literal: Literal, plugins: &[String]) -> Option<NotATask> {
     let (first, w1) = (words.first()?, words.get(1)?);
     let lower = first.to_lowercase();
-    if literal != Literal::No || words.len() > 3 || known(&lower) || plugins.contains(&lower) {
+    if literal != Literal::No || words.len() > 3 || *first == lower && (known(&lower) || plugins.contains(&lower)) {
         return None;
     }
     let candidates = crate::args::COMMANDS
@@ -283,8 +283,12 @@ fn command_slip(words: &[String], literal: Literal, plugins: &[String]) -> Optio
         .chain(VERB_PATHS.iter().map(|p| p.cmd))
         .chain(GROUPS.iter().map(|(g, _)| *g))
         .chain(plugins.iter().map(String::as_str));
-    // one edit only (a typo, a swap): with words after it, `report bugs` is a prompt, not `export`
-    let (_, c) = candidates.map(|c| (distance(&lower, c), c)).filter(|(d, c)| *d == 1 && near(&lower, c, *d)).min_by_key(|(d, _)| *d)?;
+    // the name itself in another case (`Machines list`, `Cloud status`: launched, QA 2026-11-30 round 25), else one edit
+    // off (a typo, a swap): with words after it, `report bugs` is a prompt, not `export`
+    let (d, c) =
+        candidates.map(|c| (distance(&lower, c), c)).filter(|(d, c)| *d <= 1 && near(&lower, c, *d) || *d == 0).min_by_key(|(d, _)| *d)?;
+    // a plugin's verbs aren't all known here: in another case, its list (`Machines list`, nothing after it) counts
+    let listed = d == 0 && words.len() == 2 && matches!(w1.as_str(), "list" | "ls");
     // only when the next word is one of that command's own verbs: any word after a plugin's name (or `export`,
     // `update` …) refused `wisp issue with login`, `wisp goals for Q3`, `wisp alter the table` (QA 2026-11-30, round 21)
     let verbs: &[&str] = match c {
@@ -302,7 +306,7 @@ fn command_slip(words: &[String], literal: Literal, plugins: &[String]) -> Optio
     let address = matches!(c, "import" | "mv" | "apply" | "plan" | "diff" | "validate" | "destroy") && address_word(w1);
     let place =
         c == "blame" && w1.rsplit_once(':').is_some_and(|(f, l)| !f.is_empty() && !l.is_empty() && l.bytes().all(|b| b.is_ascii_digit()));
-    (own_verb(c, w1) || verbs.contains(&w1.as_str()) || path || address || place).then(|| NotATask::Near(c.to_owned()))
+    (own_verb(c, w1) || verbs.contains(&w1.as_str()) || path || address || place || listed).then(|| NotATask::Near(c.to_owned()))
 }
 
 /// `agent.reviewer`: a kind (3 or more lowercase letters, `-`) and a name (letters, digits, `-`, `_`): never `e.g.`.
@@ -349,7 +353,9 @@ fn task_verb_slip(words: &[String], literal: Literal) -> Option<NotATask> {
     }
     // spelled right, `task_verb_with_more` decides; `<verb> last <a plain word>` is a sentence, but for the verbs that
     // take text
-    if (VERBS.contains(&first.as_str()) && !lastish) || (last_sentence(words) && !texts) {
+    // `held last start` is held's own words, whatever the case (`Held last start` launched; round 25)
+    let held_action = verb == "held" && words.get(2).is_some_and(|a| crate::args::HELD_ACTIONS.contains(&a.to_lowercase().as_str()));
+    if (VERBS.contains(&first.as_str()) && !lastish) || (last_sentence(words) && !texts && !held_action) {
         return None;
     }
     // typed as it is (only too many words): its usage; spelled otherwise: did you mean
