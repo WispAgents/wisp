@@ -286,7 +286,9 @@ fn live_json(p: &Parsed) -> Option<String> {
 /// starts with the word is a prompt.
 fn no_json(p: &Parsed) -> Option<String> {
     let first = p.words.first()?.as_str();
-    let shaped = matches!(first, "graph" | "fmt" | "init") && p.words.len() == 1 || first == "workspace" && p.words.len() <= 3;
+    // followed by flags only counts too (`fmt --check --json` printed nothing on stdout)
+    let flags_only = p.words[1..].iter().all(|w| w.starts_with('-'));
+    let shaped = matches!(first, "graph" | "fmt" | "init") && flags_only || first == "workspace" && p.words.len() <= 3;
     (p.flags.json && shaped && p.literal == args::Literal::No).then(|| format!("wisp {first} has no --json form"))
 }
 

@@ -1017,3 +1017,36 @@ fn a_misspelled_task_verb_before_a_task_is_refused() {
     let x = p(&["show", "me", "the", "bug"]);
     assert!(not_a_task(&x.words, x.literal, &[]).is_none(), "a prompt");
 }
+
+/// QA 2026-11-30 (round 20): a command typed wrong plus one of its verbs launched a run (`wisp workspce list`, `wisp
+/// crwe pause Zed`, `wisp exprot agents`); two letters off with words after it is a prompt (`wisp report bugs`).
+#[test]
+fn a_misspelled_command_before_its_verb_is_refused() {
+    let plugins = vec!["crew".to_owned(), "machines".to_owned()];
+    let slips: [&[&str]; 17] = [
+        &["workspce", "list"],
+        &["machnes", "list"],
+        &["crwe", "pause", "Zed"],
+        &["plugn", "list"],
+        &["pluign", "enable", "foo"],
+        &["secrte", "rm", "X"],
+        &["hok", "install"],
+        &["clodu", "status"],
+        &["updaet", "apply"],
+        &["computr", "off"],
+        &["recipse", "list"],
+        &["histroy", "export"],
+        &["taks", "spec", "abc"],
+        &["exprot", "agents"],
+        &["imprt", "/tmp/x"],
+        &["worksapce", "new", "dev"],
+        &["grdi", "plan"],
+    ];
+    let missed: Vec<&&[&str]> =
+        slips.iter().filter(|a| !matches!(not_a_task(&p(a).words, Literal::No, &plugins), Some(NotATask::Near(_)))).collect();
+    assert!(missed.is_empty(), "launched: {missed:?}");
+    for a in [&["report", "bugs"][..], &["shop", "for", "milk"], &["fix", "the", "login"]] {
+        let x = p(a);
+        assert!(not_a_task(&x.words, x.literal, &plugins).is_none(), "{a:?} is a prompt");
+    }
+}

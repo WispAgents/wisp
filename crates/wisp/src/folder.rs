@@ -818,8 +818,21 @@ pub fn workspace_cmd(dir: &Path, words: &[String]) -> Result<i32> {
         Some(verb @ ("select" | "new")) => {
             let name = words
                 .get(1)
-                .filter(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'))
+                // never a flag's shape (`new -x` made `-x.vars.yml`)
+                .filter(|n| !n.is_empty() && !n.starts_with('-') && n.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'))
                 .ok_or_else(|| CliError::Usage(format!("wisp workspace {verb} <name>")))?;
+            // one name in another case is that workspace's file on a case-blind disk (macOS): `new Dev` beside `dev` read
+            // dev's variables as Dev (QA 2026-11-30)
+            let other = std::fs::read_dir(&ws_dir).into_iter().flatten().flatten().find_map(|e| {
+                e.file_name()
+                    .to_str()
+                    .and_then(|f| f.strip_suffix(".vars.yml"))
+                    .filter(|f| *f != name && f.eq_ignore_ascii_case(name))
+                    .map(str::to_owned)
+            });
+            if let Some(o) = other {
+                return Err(CliError::Usage(format!("{name} is workspace {o}, spelled another way: wisp workspace {verb} {o}")));
+            }
             let file = ws_dir.join(format!("{name}.vars.yml"));
             if verb == "new" {
                 std::fs::create_dir_all(&ws_dir).map_err(|e| CliError::said(e.to_string()))?;
