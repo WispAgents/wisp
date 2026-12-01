@@ -265,7 +265,7 @@ pub async fn generated(c: &Client, cat: &Catalogue, words: &[String], argv: &[St
     machine_by_name(c, &v.info.id, &mut args).await?;
     here_paths(c, &mut args);
     // a task as every task verb takes it: `last`, a short id (`goal set last …` said "no task last"; QA round 40)
-    let tasks = ["goal.", "runtime.", "review."];
+    let tasks = ["goal.", "runtime.", "review.", "threads.", "terminal.", "worktrees."];
     let task_key = if tasks.iter().any(|t| v.info.id.starts_with(t)) { "id" } else { "sessionId" };
     // (a task that isn't there is "no task", exit 4: `goal check nonexistent` said "No finished turn", exit 1)
     for k in [task_key, "sessionId"] {
