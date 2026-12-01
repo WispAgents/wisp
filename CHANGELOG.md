@@ -5,6 +5,44 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.0.0-alpha.25] - 2026-12-01
+
+### Fixed
+
+- **An agent that retries a failed workflow step is no longer told the run failed** after the retry finished it: a run
+  that starts again drops the "ended" and "step failed" messages it had queued, and the ended message names its run.
+  `wisp ls --workflow <name>` lists the steps of runs an agent started, and `wisp show <run>` points at `workflows
+  status`. A `.wisp/` file that starts with `wisp:` but isn't named `*.wisp.yml` is said instead of skipped, and
+  `wisp trigger show nightly` (another CLI's verb and a name) is refused instead of launching an agent.
+- **A trigger declared in a repo's `.wisp/` starts its work in that repo** (a workflow it started ran in an empty
+  scratch folder) when it names no `project:`; `validate` refuses a step name with `.` or `[`, and says what a
+  trigger's event gives (`inputs.event.payload…`); a workflow input given twice on the command line is refused; an
+  `integer` takes `3.0`.
+- **`wisp plan|validate|apply` in a repo with no `.wisp/` says so** (it printed a usage line); `k=@@x` passes the text
+  `@x`; `wisp run --formula F` with several workflows and no name lists them; `wisp trigger fire <name> k=v` says the
+  words reach nothing (it dropped them).
+- **`wisp run --formula F` runs F's only workflow** when no name is given (`k=v` inputs too); over MCP, a list or
+  object input sent as JSON text is read as JSON; retrying a step the budget cut says to raise the budget instead of
+  "retrying"; `validate` points `prompt: "@file"` at `${file(…)}` and reads an object input's `properties`; a reply to
+  a workflow run's task points at `--retry`.
+- **Formulas read `yes`, `no`, `on` and `off` as words** (YAML 1.2: only `true`/`false` are booleans; an
+  `enum: [yes, no]` refused the agent's "yes"); a workflow input declaration with words wisp doesn't read (`pattern`, a
+  typo like `requried`) stays a declaration and `validate` names them; a retry in a stopped run starts the steps the
+  stop left out; `validate` says when a `project:` is a relative path; `${{ inputs.ids[0] }}` works.
+- **Workflow inputs declared JSON-Schema style (`items`, `enum`, `minimum`) work as declarations** (they became the
+  default value and `required` was ignored); a step's whole output is checked against its schema's `type`, `enum` and
+  `items`; `validate` reads `output[0].item` as it reads `output.0.item`; a workflow's name can't start with `-`.
+- **A whole-number workflow input stays whole** (`pr=1234` reached the prompt as `1234.0`) and `type: integer` refuses
+  fractions; `k=@file.json` passes the file's JSON; `validate` says what one run of a matrix or foreach step gives;
+  `wisp trigger fire` exits 1 when what it started failed.
+- **A workflow step with `steps:` and an `output:` schema is asked for its output on its last turn** (it was asked on
+  the first and judged on the last); a declared boolean or number input given as text is that value; `k=@file` with
+  no such file is refused before the run; `validate` checks a step's `effort` and says when `pr: number` would be a
+  default rather than a type.
+- **`wisp run <name> --formula F` with a name F doesn't declare is refused** (it started a task named after the typo);
+  a `type: array` workflow input takes `a,b`; `validate` says which input types and output schema keywords wisp
+  doesn't read; an empty value doesn't satisfy a required input; a step whose output its schema refused passes
+  nothing on; a manual retry tells the agent what went wrong.
 ## [1.0.0-alpha.24] - 2026-12-01
 
 ### Added
@@ -60,40 +98,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
-- **An agent that retries a failed workflow step is no longer told the run failed** after the retry finished it: a run
-  that starts again drops the "ended" and "step failed" messages it had queued, and the ended message names its run.
-  `wisp ls --workflow <name>` lists the steps of runs an agent started, and `wisp show <run>` points at `workflows
-  status`. A `.wisp/` file that starts with `wisp:` but isn't named `*.wisp.yml` is said instead of skipped, and
-  `wisp trigger show nightly` (another CLI's verb and a name) is refused instead of launching an agent.
-- **A trigger declared in a repo's `.wisp/` starts its work in that repo** (a workflow it started ran in an empty
-  scratch folder) when it names no `project:`; `validate` refuses a step name with `.` or `[`, and says what a
-  trigger's event gives (`inputs.event.payload…`); a workflow input given twice on the command line is refused; an
-  `integer` takes `3.0`.
-- **`wisp plan|validate|apply` in a repo with no `.wisp/` says so** (it printed a usage line); `k=@@x` passes the text
-  `@x`; `wisp run --formula F` with several workflows and no name lists them; `wisp trigger fire <name> k=v` says the
-  words reach nothing (it dropped them).
-- **`wisp run --formula F` runs F's only workflow** when no name is given (`k=v` inputs too); over MCP, a list or
-  object input sent as JSON text is read as JSON; retrying a step the budget cut says to raise the budget instead of
-  "retrying"; `validate` points `prompt: "@file"` at `${file(…)}` and reads an object input's `properties`; a reply to
-  a workflow run's task points at `--retry`.
-- **Formulas read `yes`, `no`, `on` and `off` as words** (YAML 1.2: only `true`/`false` are booleans; an
-  `enum: [yes, no]` refused the agent's "yes"); a workflow input declaration with words wisp doesn't read (`pattern`, a
-  typo like `requried`) stays a declaration and `validate` names them; a retry in a stopped run starts the steps the
-  stop left out; `validate` says when a `project:` is a relative path; `${{ inputs.ids[0] }}` works.
-- **Workflow inputs declared JSON-Schema style (`items`, `enum`, `minimum`) work as declarations** (they became the
-  default value and `required` was ignored); a step's whole output is checked against its schema's `type`, `enum` and
-  `items`; `validate` reads `output[0].item` as it reads `output.0.item`; a workflow's name can't start with `-`.
-- **A whole-number workflow input stays whole** (`pr=1234` reached the prompt as `1234.0`) and `type: integer` refuses
-  fractions; `k=@file.json` passes the file's JSON; `validate` says what one run of a matrix or foreach step gives;
-  `wisp trigger fire` exits 1 when what it started failed.
-- **A workflow step with `steps:` and an `output:` schema is asked for its output on its last turn** (it was asked on
-  the first and judged on the last); a declared boolean or number input given as text is that value; `k=@file` with
-  no such file is refused before the run; `validate` checks a step's `effort` and says when `pr: number` would be a
-  default rather than a type.
-- **`wisp run <name> --formula F` with a name F doesn't declare is refused** (it started a task named after the typo);
-  a `type: array` workflow input takes `a,b`; `validate` says which input types and output schema keywords wisp
-  doesn't read; an empty value doesn't satisfy a required input; a step whose output its schema refused passes
-  nothing on; a manual retry tells the agent what went wrong.
 - **`wisp run "<prompt>" --wait --timeout N` and `--factory F --wait` send the prompt as typed**; a step's nested
   output schema (`meta.count`, `files[].path`) is checked; a matrix's `exclude:` leaves those combinations out; a
   step's structured output reaches the agent that ran the workflow and `wisp_wait`; a `foreach` with no items gives

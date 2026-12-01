@@ -2,7 +2,7 @@
   "wispPlugin": 1,
   "id": "wisp.later",
   "name": "later",
-  "version": "1.0.0-alpha.24",
+  "version": "1.0.0-alpha.25",
   "api": "^1",
   "description": "follow-ups and reminders scheduled on tasks, For later, /after plans",
   "kind": "plugin",

@@ -2,7 +2,7 @@
   "wispPlugin": 1,
   "id": "wisp.antigravity",
   "name": "Antigravity",
-  "version": "1.0.0-alpha.24",
+  "version": "1.0.0-alpha.25",
   "api": "^1",
   "description": "wisp.antigravity host: Antigravity as a runtime.harness@1 contribution (detect, setup, launch, resume, trust)",
   "server": {
