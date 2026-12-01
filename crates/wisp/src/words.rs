@@ -172,6 +172,22 @@ fn one_word_slip(words: &[String], literal: Literal) -> Option<NotATask> {
     (TASK_COMMANDS.contains(&first.as_str()) || PROMPT_WORDS.contains(&first.as_str())).then(|| NotATask::Usage(first.clone()))
 }
 
+/// `reply`/`btw` with a task id typed or pasted wrong (`01a2…8419,`, a hex digit too many or too few, a `g` in it):
+/// it launched the whole line as a paid task (QA round 53). An id-shaped first word is the command typed wrong.
+fn reply_id_slip(words: &[String], literal: Literal) -> Option<NotATask> {
+    let (first, w1) = (words.first()?, words.get(1)?);
+    if literal != Literal::No || !matches!(first.as_str(), "reply" | "btw") || crate::args::task_ref(w1) {
+        return None;
+    }
+    let trimmed = w1.trim_end_matches([',', ':', '.', ';']);
+    let hex = w1.bytes().filter(u8::is_ascii_hexdigit).count();
+    let id_like = w1.len() >= 10
+        && w1.bytes().all(|b| b.is_ascii_alphanumeric())
+        && w1.bytes().any(|b| b.is_ascii_digit())
+        && hex * 5 >= w1.len() * 4;
+    ((trimmed != w1 && crate::args::task_ref(trimmed)) || id_like).then(|| NotATask::Usage(first.clone()))
+}
+
 /// Each built-in group and its verbs, for the shell completions (a form like `<task id>` left out).
 pub fn group_verbs() -> Vec<(String, Vec<String>)> {
     let mut out: Vec<(String, Vec<String>)> = Vec::new();
@@ -213,6 +229,9 @@ fn flag_shaped(w: &str) -> bool {
 /// first word followed by something flag-shaped the parser didn't take (`wisp tasks --touchng x`). A
 /// prompt of several words (`wisp ship the docs`) and anything after a leading `--` stay a task.
 pub fn not_a_task(words: &[String], literal: Literal, plugins: &[String]) -> Option<NotATask> {
+    if let Some(slip) = reply_id_slip(words, literal) {
+        return Some(slip);
+    }
     if let Some(slip) = one_word_slip(words, literal) {
         return Some(slip);
     }

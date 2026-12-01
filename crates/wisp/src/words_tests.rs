@@ -1640,3 +1640,24 @@ fn a_stray_before_the_task_of_reply_is_refused() {
     let r = p(&["reply", "01a230bd01af", "explain", "the", "--mode", "plan", "option"]);
     assert!(r.flags.mode.is_none(), "{:?}", r.words);
 }
+
+/// QA 2026-12-01 (round 53): `reply`/`btw` with an id pasted with a comma, a digit too many or a typo in it launched
+/// the line as a paid task.
+#[test]
+fn reply_with_a_mistyped_id_is_refused() {
+    let plugins: Vec<String> = Vec::new();
+    for a in [
+        &["reply", "01a230d1788270cfa80435be1d0b8419,", "continue"][..],
+        &["reply", "01a230d1788270cfa80435be1d0b84199", "continue"],
+        &["reply", "01a230d1788270cfa80435be1d0b841g", "continue"],
+        &["reply", "01a230d1788", "continue"],
+        &["btw", "01a230d1788270cfa80435be1d0b8419,", "why"],
+    ] {
+        let x = p(a);
+        assert!(x.command.is_some() || not_a_task(&x.words, x.literal, &plugins).is_some(), "{a:?} would launch");
+    }
+    for a in [&["reply", "to", "the", "reviewer", "about", "it"][..], &["reply", "2024", "budget", "thread"]] {
+        let x = p(a);
+        assert!(not_a_task(&x.words, x.literal, &plugins).is_none(), "{a:?} should launch");
+    }
+}

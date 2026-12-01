@@ -147,9 +147,32 @@ pub fn own(rest: &[String], spec: &ArgSpec) -> (Own, Vec<String>) {
     }
     let mut o = Own::default();
     let mut out = Vec::new();
-    let mut it = rest.iter();
-    while let Some(a) = it.next() {
+    // after `--` everything is the verb's words; `--on`/`--port`/`--cwd` between two of its words are words too (`runtime
+    // rename <id> deploy --on friday please` renamed it here, the machine dropped; QA round 53)
+    let end = rest.iter().position(|a| a == "--").unwrap_or(rest.len());
+    // the verb's words: neither a flag nor a flag's value (`--since-seq 3`'s `3`)
+    let mut word = vec![false; end];
+    let mut k = 0;
+    while k < end {
+        let a = &rest[k];
+        if a.starts_with('-') && a.len() > 1 && !a.contains('=') {
+            let field = a.strip_prefix("--").and_then(|n| spec.field(n)).is_some_and(|f| f.kind != Kind::Bool);
+            k += if field || global(a).is_some_and(|(_, v)| v) { 2 } else { 1 };
+            continue;
+        }
+        word[k] = !a.starts_with('-');
+        k += 1;
+    }
+    let mut it = rest[..end].iter().enumerate();
+    while let Some((i, a)) = it.next() {
         let (flag, inline) = a.split_once('=').map_or((a.as_str(), false), |(f, _)| (f, true));
+        let valued = global(flag).is_some_and(|(_, v)| v) && !inline;
+        let between = word[..i].iter().any(|w| *w) && word.get(i + 1 + usize::from(valued)..).is_some_and(|r| r.iter().any(|w| *w));
+        // (the ones that say where it runs: `--json`/`--yes` between words stay wisp's switches)
+        if between && valued {
+            out.push(a.clone());
+            continue;
+        }
         match a.as_str() {
             "--json" => o.json = true,
             "--help" | "-h" => o.help = true,
@@ -166,6 +189,7 @@ pub fn own(rest: &[String], spec: &ArgSpec) -> (Own, Vec<String>) {
             },
         }
     }
+    out.extend(rest[end..].iter().cloned());
     (o, out)
 }
 
@@ -178,8 +202,9 @@ fn value_of(f: &Field, raw: &str) -> Result<Value, Usage> {
         Kind::Num => raw
             .parse::<i64>()
             .map(Value::from)
-            .or_else(|_| raw.parse::<f64>().map(Value::from))
-            .map_err(|_| Usage(format!("--{} takes a number, not {raw:?}", f.flag()))),
+            // a finite one: `nan`/`inf` parse as f64 and went out as null (QA round 53)
+            .or_else(|_| raw.parse::<f64>().ok().filter(|x| x.is_finite()).map(Value::from).ok_or(()))
+            .map_err(|()| Usage(format!("--{} takes a number, not {raw:?}", f.flag()))),
         Kind::Bool => match raw {
             "true" | "yes" | "on" | "1" => Ok(json!(true)),
             "false" | "no" | "off" | "0" => Ok(json!(false)),
