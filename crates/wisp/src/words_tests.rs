@@ -1512,3 +1512,15 @@ fn a_stray_before_the_command_word_is_refused_and_rerun_takes_project() {
     assert!(crate::words::launch_refused(&p(&["rerun", "--last", "1", "--project", "repo"])).is_none());
     assert!(crate::words::launch_refused(&p(&["reply", "to", "the", "issue", "--queue", "now"])).is_some(), "a prompt's still");
 }
+
+/// QA 2026-12-01 (round 43): another command's flag before the command word was dropped and the command ran (`wisp
+/// --dry-run stop last` stopped the task); `btw` refused a question with a wisp flag in it.
+#[test]
+fn flags_before_the_command_word_are_checked_and_btw_text_is_words() {
+    let x = p(&["--dry-run", "stop", "last"]);
+    assert!(crate::commands::refused_flag(&x, "stop").is_some(), "{:?}", x.argv);
+    assert!(crate::commands::refused_flag(&p(&["--json", "stop", "last"]), "stop").is_none(), "a global flag");
+    assert!(crate::commands::refused_flag(&p(&["--wait", "reply", "last", "hi"]), "reply").is_none(), "reply's own");
+    let b = p(&["btw", "last", "does", "--model", "x", "matter", "here"]);
+    assert!(crate::commands::refused_flag(&b, "btw").is_none(), "{:?}", b.words);
+}

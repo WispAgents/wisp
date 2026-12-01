@@ -178,16 +178,16 @@ async fn machine_by_name(c: &Client, cmd: &str, args: &mut Value) -> Result<()> 
 /// The flags typed between the verb's own words (`machines --json get`): the parser took them as wisp's.
 fn between(argv: &[String], words: &[String], taken: usize) -> Vec<String> {
     let mut want = words.iter().take(taken).peekable();
-    let (mut out, mut started) = (Vec::new(), false);
+    let mut out = Vec::new();
     let mut it = argv.iter();
+    // and before the group (`wisp --draft machines get bee` dropped `--draft`; QA round 43)
     while let Some(a) = it.next() {
         if want.peek().is_none() {
             break;
         }
         if want.peek().is_some_and(|w| *w == a) {
             want.next();
-            started = true;
-        } else if started && a.starts_with('-') {
+        } else if a.starts_with('-') {
             out.push(a.clone());
             // its value, for a flag that takes one
             if !a.contains('=') && crate::args::takes_value(a) == Some(true) {
@@ -231,10 +231,9 @@ pub async fn generated(c: &Client, cat: &Catalogue, words: &[String], argv: &[St
         (v, taken)
     };
     // a flag between the group and its verb is wisp's or nothing: `crew --agent codex list` dropped it (QA round 39)
-    if let Some(bad) = between(argv, words, taken)
-        .into_iter()
-        .find(|a| !matches!(a.split_once('=').map_or(a.as_str(), |(k, _)| k), "--json" | "--on" | "--port" | "-p" | "--cwd" | "-C"))
-    {
+    if let Some(bad) = between(argv, words, taken).into_iter().find(|a| {
+        !matches!(a.split_once('=').map_or(a.as_str(), |(k, _)| k), "--json" | "--on" | "--port" | "-p" | "--cwd" | "-C" | "--no-open")
+    }) {
         eprintln!("  ✗ wisp {} doesn't take {bad} (wisp {} --help)", words[..taken].join(" "), words[..taken].join(" "));
         return Ok(Some(USAGE_EXIT));
     }

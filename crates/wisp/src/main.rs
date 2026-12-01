@@ -884,7 +884,9 @@ fn steer_option_slip(first: &str, o: &code::Opts, argv: &[String]) -> Option<Str
     if first == "fresh" && o.timeout.is_some() && !o.wait {
         return Some("--timeout is how long --wait waits: add --wait, or leave it out".to_owned());
     }
-    let rest = argv.iter().skip_while(|a| *a != first).skip(1).take_while(|a| *a != "--");
+    // on both sides of the command word: `wisp --dry-run notes last --set goal=x` rewrote the goal (QA round 43)
+    let at = argv.iter().position(|a| a == first).unwrap_or(0);
+    let rest = argv[..at].iter().chain(argv.iter().skip(at + 1).take_while(|a| *a != "--"));
     let option = |a: &&String| {
         let b = a.as_bytes();
         b.len() >= 2 && b[0] == b'-' && (b[1].is_ascii_alphabetic() || b[1] == b'-' && b.get(2).is_some_and(u8::is_ascii_alphabetic))
