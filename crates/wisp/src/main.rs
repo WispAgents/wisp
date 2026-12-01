@@ -473,7 +473,13 @@ async fn not_a_task(p: &Parsed, home: &Path, port: u16, mut cat: Option<wisp_cli
             Some(cli::USAGE_EXIT)
         }
         words::NotATask::Plugin(w) => {
-            if let Some(h) = cat.as_ref().and_then(|c| wisp_cli_core::verbs::help_plugin(c, &w)) {
+            // a flag before its verb names no verb (`wisp git --path . status` listed the verbs, exit 0; QA round 38)
+            let flagged = p.argv.iter().skip_while(|a| **a != w).skip(1).any(|a| a.starts_with('-'));
+            if flagged && p.words.len() > 1 || !p.strays.is_empty() {
+                let help = cat.as_ref().and_then(|c| wisp_cli_core::verbs::help_plugin(c, &w)).unwrap_or_default();
+                eprintln!("  ✗ wisp {w}: its verb first, then the flags (wisp {w} <verb> --flag …)\n{help}");
+                Some(cli::USAGE_EXIT)
+            } else if let Some(h) = cat.as_ref().and_then(|c| wisp_cli_core::verbs::help_plugin(c, &w)) {
                 say(&h);
                 Some(0)
             } else {

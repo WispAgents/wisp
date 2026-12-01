@@ -175,9 +175,21 @@ async fn machine_by_name(c: &Client, cmd: &str, args: &mut Value) -> Result<()> 
 
 /// The words after the verb, as typed: from the raw argv (the global parser has eaten flags such as
 /// `--mode` that a command may declare too).
-fn rest_after(argv: &[String], first: &str, taken: usize) -> Vec<String> {
-    let start = argv.iter().position(|a| a == first).unwrap_or(0);
-    argv.get(start + taken..).map(<[String]>::to_vec).unwrap_or_default()
+/// After the verb's own words wherever they sit: a flag between the group and its verb (`wisp machines --json get bee`)
+/// made the verb's argument "get bee" (QA round 38).
+fn rest_after(argv: &[String], words: &[String], taken: usize) -> Vec<String> {
+    let mut want = words.iter().take(taken).peekable();
+    let mut at = 0;
+    for (i, a) in argv.iter().enumerate() {
+        if want.peek().is_some_and(|w| *w == a) {
+            want.next();
+            at = i + 1;
+            if want.peek().is_none() {
+                break;
+            }
+        }
+    }
+    argv.get(at..).map(<[String]>::to_vec).unwrap_or_default()
 }
 
 /// `wisp <plugin> <verb> …` when the words name one; None: they don't (a task, then).
@@ -195,7 +207,7 @@ pub async fn generated(c: &Client, cat: &Catalogue, words: &[String], argv: &[St
     } else {
         (v, taken)
     };
-    let (own, rest) = verbs::own(&rest_after(argv, &words[0], taken), &v.spec);
+    let (own, rest) = verbs::own(&rest_after(argv, words, taken), &v.spec);
     if own.help {
         say(&verbs::help_verb(v));
         return Ok(Some(0));
@@ -653,7 +665,12 @@ mod tests {
     #[test]
     fn rest_after_reads_the_raw_words() {
         let argv: Vec<String> = ["--port", "9", "crew", "create", "--mode", "auto"].map(str::to_owned).to_vec();
-        assert_eq!(rest_after(&argv, "crew", 2), ["--mode", "auto"]);
+        let words: Vec<String> = ["crew", "create"].map(str::to_owned).to_vec();
+        assert_eq!(rest_after(&argv, &words, 2), ["--mode", "auto"]);
+        // a flag between the group and the verb (QA round 38)
+        let argv: Vec<String> = ["machines", "--json", "get", "bee"].map(str::to_owned).to_vec();
+        let words: Vec<String> = ["machines", "get", "bee"].map(str::to_owned).to_vec();
+        assert_eq!(rest_after(&argv, &words, 2), ["bee"]);
     }
 
     /// Audit C6: `wisp help router` said there's no such command while `wisp router` ran and talked about Auto. While

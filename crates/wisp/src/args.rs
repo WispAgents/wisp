@@ -715,7 +715,7 @@ const COMMAND_SWITCHES: [&str; 19] = [
 /// `ssh -p 22 in deploy.sh`, `explain the --wait option`, `explain --agent codex here`), never wisp's, which go before
 /// the first word or after the last. They waited, switched harness or mode and left the prompt (QA rounds 36, 37). A
 /// command's line (`ls -a --state x`) keeps its flags.
-fn prompt_flags(input: &[String]) -> Vec<bool> {
+fn prompt_flags(input: &[String], home: &Path, cwd: &Path) -> Vec<bool> {
     let end = input.iter().position(|a| a == "--").unwrap_or(input.len());
     let mut mid = vec![false; input.len()];
     let key = |a: &str| a.split_once('=').map_or(a, |(k, _)| k).to_owned();
@@ -734,9 +734,21 @@ fn prompt_flags(input: &[String]) -> Vec<bool> {
         plain[j] = !flaglike(a);
         j += 1;
     }
-    let Some(first) = plain.iter().position(|p| *p) else { return mid };
-    if crate::words::known(&input[first]) {
-        return mid;
+    let Some(mut first) = plain.iter().position(|p| *p) else { return mid };
+    // a command's line keeps its flags (`ls -a --state x`); a prompt that starts with a command word is a prompt
+    // (`wisp add a test for the --wait flag` dropped `--wait` and waited; QA round 38), and `reply`/`btw`'s text starts
+    // after the task (`reply last explain the --wait option` sent "explain the option")
+    let said: Vec<String> = (0..end).filter(|j| plain[*j]).map(|j| input[j].clone()).collect();
+    match command_of(&said, Literal::No, home, cwd) {
+        Some("reply" | "btw") => match (0..end).filter(|j| plain[*j]).nth(2) {
+            Some(text) => first = text,
+            None => return mid,
+        },
+        Some(_) => return mid,
+        // a group or a strict command's word keeps its flags (`wisp machines --json get bee` launched "machines --json
+        // get bee"); only the words a prompt may start with (`add`, `ship`, `track` …) begin one
+        None if crate::words::known(&input[first]) && !crate::words::PROMPT_WORDS.contains(&input[first].as_str()) => return mid,
+        None => {}
     }
     for i in first + 1..end {
         if ours(&input[i]) && plain[i + 1..].iter().any(|p| *p) {
@@ -754,7 +766,7 @@ pub fn parse(input: &[String], env_port: Option<&str>, home: &Path, cwd: &Path) 
     let mut literal = Literal::No;
     // --state=review is --state review (it used to become a word, and the filter was dropped); see `spelled`
     let mut literal_from = None;
-    let mid = prompt_flags(input);
+    let mid = prompt_flags(input, home, cwd);
     let mut kept = std::collections::HashSet::new();
     for (n, a) in input.iter().enumerate() {
         if a == "--" {

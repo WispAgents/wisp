@@ -1420,10 +1420,29 @@ fn long_flags_inside_prompts_stay_words() {
     let w = p(&["explain", "why", "--worktree=false", "breaks", "parsing", "-d"]);
     assert!(w.flags.worktree.is_none() && w.words.contains(&"--worktree=false".to_owned()) && w.flags.detach);
     let plugins: Vec<String> = Vec::new();
-    for a in [&["grep", "-w", "foo", "in", "src"][..], &["explain", "-a", "in", "the", "ls", "docs"], &["Show", "--json", "output", "in", "the", "README"]] {
+    for a in [
+        &["grep", "-w", "foo", "in", "src"][..],
+        &["explain", "-a", "in", "the", "ls", "docs"],
+        &["Show", "--json", "output", "in", "the", "README"],
+    ] {
         let x = p(a);
         assert!(x.command.is_none() && not_a_task(&x.words, x.literal, &plugins).is_none(), "{a:?} should launch");
     }
     let tail = p(&["Wait", "last", "--timeout", "5s"]);
     assert_eq!(crate::words::launch_flags_of(&tail.argv, &tail.words), "", "--timeout goes with --wait");
+}
+
+/// QA 2026-12-01 (round 38): a prompt that starts with a command word kept dropping wisp-flag words (`add a test for
+/// the --wait flag` waited), and `reply`/`btw` dropped them from the text.
+#[test]
+fn flags_inside_command_word_prompts_and_replies_stay_words() {
+    let x = p(&["add", "a", "test", "for", "the", "--wait", "flag"]);
+    assert!(!x.flags.wait && x.words.contains(&"--wait".to_owned()), "{:?}", x.words);
+    let r = p(&["reply", "last", "explain", "the", "--wait", "option"]);
+    assert!(!r.flags.wait && r.words.contains(&"--wait".to_owned()), "{:?}", r.words);
+    let q = p(&["reply", "last", "--queue", "hi"]);
+    assert_eq!(q.flags.queue, Some(true), "before the text: reply's own flag");
+    assert!(p(&["ls", "-a", "--state", "running"]).flags.all);
+    let m = p(&["machines", "--json", "get", "bee"]);
+    assert!(m.flags.json && !m.words.contains(&"--json".to_owned()), "a group's line keeps its flags: {:?}", m.words);
 }

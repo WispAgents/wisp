@@ -43,6 +43,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A prompt that starts with a command word, and `reply`/`btw` text, keep wisp's flags as words** (`wisp add a test
+  for the --wait flag` waited, `reply last explain the --wait option` sent "explain the option"); a flag between a
+  plugin group and its verb works (`wisp machines --json get bee` looked for a machine "get bee"); a plugin group with
+  a flag before its verb is refused instead of listing its verbs with exit 0.
 - **One of wisp's flags between a prompt's words is the prompt's** (`wisp explain the --wait option` waited, `explain
   --agent codex here` ran on codex, `explain why --worktree=false breaks parsing` lost the words and ran in your
   checkout; `wisp grep -w foo in src` was refused as a command); wisp's flags go before the first word or after the
