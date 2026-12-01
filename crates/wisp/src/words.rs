@@ -1261,6 +1261,9 @@ pub fn launch_refused(p: &Parsed) -> Option<(String, i32)> {
             .iter()
             .find(|s| crate::args::switch_valued(s) || matches!(s.as_str(), "-v" | "--version"))
             .map(|stray| launch_stray_with(&p.words, stray, &launch_flags(p)))
+            // a prompt that starts with `reply`/`run`: another command's flag in it is refused as in any prompt
+            // (`wisp reply to the issue --queue now` dropped it; QA round 41)
+            .or_else(|| not_for_launch(&p.argv))
             .or_else(words)?,
         None if p.command.is_none() => p
             .strays

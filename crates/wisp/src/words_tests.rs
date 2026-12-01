@@ -1476,3 +1476,26 @@ fn a_task_verb_with_a_stray_flag_stays_the_command() {
     }
     assert_eq!(p(&["fix", "it", "--verbose"]).command, None, "a prompt with a stray stays a launch (refused there)");
 }
+
+/// QA 2026-12-01 (round 41): a prompt starting with a task verb's word that names no task (`reply to the --agent codex
+/// issue`, `show the --agent codex logs`) took the flag as wisp's.
+#[test]
+fn task_verb_prompts_keep_wisp_flag_words() {
+    for a in [
+        &["reply", "to", "the", "--agent", "codex", "issue", "now"][..],
+        &["show", "the", "--agent", "codex", "logs", "now"],
+        &["stop", "the", "--mode", "plan", "server", "now"],
+    ] {
+        let x = p(a);
+        assert!(x.flags.agent.is_none() && x.flags.mode.is_none() && x.words.len() == a.len(), "{a:?}: {:?}", x.words);
+    }
+    assert!(crate::words::launch_refused(&p(&["reply", "to", "the", "issue", "--queue", "now"])).is_some());
+    for (a, cmd) in [
+        (&["show", "last", "--watch"][..], "show"),
+        (&["wait", "last", "--timeout", "5s"], "wait"),
+        (&["ls", "-a", "--state", "running"], "ls"),
+    ] {
+        assert_eq!(p(a).command, Some(cmd), "{a:?}");
+    }
+    assert!(p(&["wait", "last", "--timeout", "5s"]).flags.timeout.is_some());
+}

@@ -751,7 +751,10 @@ fn prompt_flags(input: &[String], home: &Path, cwd: &Path) -> Vec<bool> {
             let next = (first + 1..end).find(|j| plain[*j]).map(|j| input[j].as_str());
             // (a plugin's group lists its verbs only at run time: `crew`, `machines`, `settings` keep their flags)
             let listed = !matches!(input[first].as_str(), "crew" | "machines" | "machine" | "settings");
-            let prompt = listed && crate::words::is_group(&input[first]) && next.is_some_and(|w| !crate::words::own_verb(&input[first], w));
+            // a task verb's word that names no task here is a prompt too (`wisp reply to the --agent codex issue` ran on
+            // codex; QA round 41)
+            let group = crate::words::is_group(&input[first]);
+            let prompt = listed && (!group || next.is_some_and(|w| !crate::words::own_verb(&input[first], w)));
             if !prompt {
                 return mid;
             }
