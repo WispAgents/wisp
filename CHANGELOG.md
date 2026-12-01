@@ -63,11 +63,92 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **`wisp "fix it" --factory NAME` runs through the factory again** (the flag and its name became prompt words), and a
+  hint keeps the factory's name; `wisp later cancel <plan id>` takes a plan back again (it said "no task"); detecting
+  Cursor waits one time limit when its CLI hangs (the Grok Build check added a second).
 - **Cursor keeps working after its CLI becomes Grok Build**: Cursor's update can repoint `cursor-agent` at Grok
   Build's binary. wisp now tells them apart by `--version`/`--help` and never runs Grok as Cursor: it runs the newest
   Cursor CLI the update kept in `~/.local/share/cursor-agent/versions/` (the row's version says "kept Cursor CLI"),
   or, with none kept, Settings → Agents, `wisp accounts harnesses` and a refused run say "Cursor CLI is now Grok
   Build" and point to the Grok harness.
+- **`wisp wait` returns at once on a finished task whose goal was set or dropped between turns** (it waited out its
+  timeout, 30 minutes by default); `wisp later add --in 10m` and `--at 15:00` are taken; `wisp adopt --since` checks its
+  value without `--all`; `wisp events --json` and `events parked --json` print JSON; a short id after `show`, `wait`,
+  `stop` … and `untrack` of an unknown task say "no task" and exit 4; an unknown flag after `blame` is named, and
+  `plugin ls --bogus` exits 2; `wisp --dry-run fix it` shows the way to launch it; `goal set` points at `show --watch`.
+- **`wisp resume <tracked id>` keeps the task's agent, mode, model and effort** (it fell back to the defaults);
+  `wisp ls --repo --agent claude` finds tasks that ran on the default agent; `ls --repo <dir>` reads `<dir>` relative
+  to `-C` and refuses a folder that isn't there; a mistyped plugin name in a short line hints the way to launch it.
+- **A long prompt that starts one letter off a plugin's name launches again** (`wisp account login page needs a
+  redesign` was refused as `accounts login`); `wisp reply <mistyped id> … -- …` is refused (it launched), and so is an
+  8-digit short id typed short; `wisp ls --repo --grep|--path` work again and `ls --repo <dir>` reads that repo.
+- **A command and verb typed in capitals, or a plugin name one letter off before its verb, are refused** (`wisp Cloud
+  Status`, `Plugin Ls`, `machiens ls`, `gaol set last x` launched paid runs); `--on <machine> ls --repo` / `tasks
+  --touching|--tracked` are refused (they read this repo), and words they don't take are refused; `wisp events`
+  refuses extra words and a flag without its value, `events why --json 1` works, and its usage errors exit 2; the `ls
+  <words>` hint keeps `--on`.
+- **`wisp ls <words>` is refused instead of listing everything** (`wisp list all TODOs in the repo`, `ls running`);
+  `wisp events tail` refuses a bad `--since` and words it doesn't take, and `--subject last` names the newest task;
+  `--on <machine> import` is refused (it read this computer's file and applied it there); `goal set --text ""` says
+  the goal was cleared.
+- **`--on` typed after a plugin verb is refused instead of ignored** (`wisp runtime rename --on bee last q2` renamed
+  the task on this machine; put it first); `--on=X` between a verb's words is kept too; `wisp serve|mcp|desktop|tui
+  --json` are refused (the server started); `wisp plugin install a b` takes one source; a `show`/`stop` sentence that
+  mentions a commit id launches again.
+- **`wisp reply|btw` with a task id pasted or typed wrong is refused** (`<id>,`, a digit too many, a typo in it
+  launched the whole line as a paid task); a plugin verb keeps everything after `--` and refuses `--on`/`--port`/`--cwd`
+  between its words (`runtime rename <id> deploy --on friday please` renamed it here); `wisp plugin enable|disable|trust|
+  remove` take one id (the others were ignored); number fields refuse `nan`/`inf`.
+- **A plugin verb's required switch is asked for, never guessed** (`wisp plugins set-enabled wisp.learn` switched the
+  plugin off, `runtime approve-blocked` denied instead of allowing); only `pin`, `archive` and `mark-read` fill theirs
+  in; a flag matches its field's exact name or dashed form (`--no-Pinned` unpinned, `--turnid` set `turnId`).
+- **A plugin verb or flag with a capital anywhere is refused** (`wisp runtime set-Mode <id> edits` changed the task's
+  mode, `--tITLE` renamed it); `wisp reply plz <id> hello` (a stray before the task) is refused again instead of
+  launching; `wisp grid-Client accounts` is refused as a case slip.
+- **A plugin verb or flag typed with a capital is refused, never run** (`wisp machines Remove bee` removed the machine,
+  `wisp runtime Stop <id>` stopped a running task); `wisp reply <id> …` text keeps wisp's flags as words again (it
+  switched the task to plan mode); `--factory` between a prompt's words is a word.
+- **A strict group with one of wisp's flags and a misspelled verb is refused** (`wisp task --on bee spek last`, `cloud
+  --mode plan stauts` launched paid runs); `wisp show lsat <id>` (a slip before a task id) is refused; `wisp runtime pin
+  <task>`, `archive` and `mark-read` work without their switch (they said "needs --pinned").
+- **A command typed wrong with one of wisp's flags in it is refused, never launched** (`wisp shwo --on bee last`, `wisp
+  stop --on bee lst`, `wisp rerun --agent codex lst` launched paid runs here with the flags as prompt words).
+- **`wisp wait last --timout 5` refuses the typo** (the value read as a sentence and the line became a launch hint);
+  `-d` with `--wait` is refused instead of dropping `-d`; plugin verbs take `last` and short ids in every field that
+  names a task (`--task`, `--session`, `--of` …), and a verb that answers an error exits 1.
+- **A misspelled task verb with `LAST` is refused** (`wisp shwo LAST` launched); `LAST` after a command's own option
+  (`rerun --steps 1 LAST`) and a task after `notes --set …` are read; `ship`, `risk`, `history` and `lsp` verbs take
+  `last` and short ids; a plugin verb's refusal hint keeps its own `--port`/`--agent`/`--on` in the prompt instead of
+  turning them into wisp's flags; `wisp goal set --vote` refuses anything but majority, all or any (a typo was stored
+  and judged as majority).
+- **`LAST` after a task verb works again everywhere** (`wisp Show LAST` launched, `notes|track|resume|share LAST`
+  failed) and `task spec LAST` takes it; `wisp -d`, `--wait`, `--json` alone and `-C <missing folder>` are refused
+  instead of opening the app; a plugin verb given more words than its one task (`runtime stop last now please`) is a
+  usage error, not "no task"; the capitalised-plugin hint no longer prints a line that would run on this machine.
+- **`wisp reply LAST --queue …` queues** (it cut into the running turn with "--queue …" as its text); launch flags
+  before `rerun`/`resume`/`ls` apply (`wisp --agent codex rerun <id>` ran on claude); `wisp Runtime list` (a plugin's
+  name capitalised) is refused instead of launching; `wisp -a ls` and a launch flag with no task are refused instead of
+  opening the app; a prompt's own `Last` stays as typed.
+- **Another command's flag before a command word is refused** (`wisp --dry-run stop last` stopped the task, `--dry-run
+  notes last --set` rewrote the goal, `--draft machines get` ran); `wisp btw` takes a question with one of wisp's flags
+  in its words.
+- **A flag wisp doesn't take before a command word is refused** (`wisp --verbsoe stop last` stopped the running task,
+  `wisp --JSON ls` printed text); `wisp cloud signout|status|accounts` refuse words after them (`cloud signout alice`
+  signed out the current account); `wisp rerun --last 1 --project repo` works again; `threads`, `terminal` and
+  `worktrees` verbs take `last`, and an unknown task exits 4.
+- **A prompt that starts with `reply`, `show`, `stop`, `wait`, `held`, `btw` or `run` keeps wisp's flags as words**
+  (`wisp reply to the --agent codex issue now` ran on codex), and another command's flag in it is refused; `wisp review
+  view|maybe` take `last`, and every plugin verb takes `LAST` in any case; a plugin verb missing a field points at its
+  `--help` instead of offering a paid prompt.
+- **A task verb with a flag it doesn't take refuses the flag** (`wisp stop last --bgus`, `ship last --drfat`, `attach
+  <id> --bgus` fell to a launch, and the hint launched "stop last --bgus"); `wisp goal set|pause|drop|check` and
+  `runtime` verbs take `last` and short ids, and an unknown task exits 4; `wisp history exprt` offers `export`; `wisp
+  mcp` no longer lists verbs it then refuses.
+- **A prompt that starts with `share`, `update` or `plugin` keeps wisp's flags as words** (`wisp share docs about
+  --agent codex usage` ran on codex); a plugin's name with one of wisp's flags before its verb (`wisp git --json
+  status`) is refused instead of launching; a typo's value no longer folds `--on`/`--agent`/`--cwd` into the prompt of
+  the hint; `wisp crew --agent codex list` refuses the flag instead of dropping it; `wisp usage` refuses options it
+  doesn't read.
 - **A prompt that starts with a command word, and `reply`/`btw` text, keep wisp's flags as words** (`wisp add a test
   for the --wait flag` waited, `reply last explain the --wait option` sent "explain the option"); a flag between a
   plugin group and its verb works (`wisp machines --json get bee` looked for a machine "get bee"); a plugin group with

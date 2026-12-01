@@ -137,12 +137,33 @@ const INSTEAD: &[(&str, &str)] = &[
 /// The commands that take a task (`wisp show <id>`; args.rs `fits` routes them only for a task's id or `last`).
 const TASK_COMMANDS: [&str; 7] = ["show", "stop", "wait", "reply", "attach", "btw", "held"];
 
+/// A command whose first word after it is a task (`show`, `rerun`, `notes` …): a short id there is a missing task.
+pub fn takes_task(w: &str) -> bool {
+    TASK_COMMANDS.contains(&w) || matches!(w, "rerun" | "notes" | "fresh" | "open" | "share" | "ship" | "merge" | "untrack")
+}
+
 /// QA round 14 (decided rule): a word that means a command (another tool's, `wisp status`, or one that takes a task,
 /// `wisp stop`) and exactly one word it doesn't take (`wisp status all`, `wisp stop it`): a slip, its hint or its usage.
 /// Two or more words are a prompt (`wisp stop using var in math.js`).
 fn one_word_slip(words: &[String], literal: Literal) -> Option<NotATask> {
     let (first, rest) = words.split_first()?;
     let said: Vec<&String> = rest.iter().filter(|w| !flag_shaped(w)).collect();
+    // a task verb, a word it doesn't take and a task named after it (`wisp show lsat 01a230a9d000`, `stop lsat <id>`
+    // launched; QA round 49): the command typed wrong, never a prompt
+    // (not `reply`/`btw`: their text follows the task, `reply <id> explain the --mode plan option`; round 50)
+    if literal == Literal::No
+        && TASK_COMMANDS.contains(&first.as_str())
+        // (`reply`/`btw` on a task take text after it: only a stray before the task is the slip, `reply plz <id> hi`
+        // launched; QA round 51)
+        && !(matches!(first.as_str(), "reply" | "btw") && said.first().is_some_and(|w| crate::args::task_ref(w)))
+        // the slip and the task only (reply/btw take text after it): a sentence that mentions a commit (`show the diff
+        // of 01a2…`) is a prompt (round 54)
+        && (said.len() == 2 || matches!(first.as_str(), "reply" | "btw") && said.len() >= 2)
+        && said.iter().any(|w| !w.eq_ignore_ascii_case("last") && (crate::args::plain_ref(w) || crate::args::short_id(w)))
+        && !said.iter().all(|w| crate::args::task_ref(w))
+    {
+        return Some(NotATask::Usage(first.clone()));
+    }
     // one quoted argument is the prompt (`wisp ship "the docs"`)
     if literal != Literal::No || said.len() != 1 || crate::args::task_ref(said[0]) || said[0].contains(char::is_whitespace) {
         return None;
@@ -156,6 +177,22 @@ fn one_word_slip(words: &[String], literal: Literal) -> Option<NotATask> {
     }
     // a command that takes a task, or a word a prompt may start with (`wisp export foo`, QA round 15 #2): its usage
     (TASK_COMMANDS.contains(&first.as_str()) || PROMPT_WORDS.contains(&first.as_str())).then(|| NotATask::Usage(first.clone()))
+}
+
+/// `reply`/`btw` with a task id typed or pasted wrong (`01a2…8419,`, a hex digit too many or too few, a `g` in it):
+/// it launched the whole line as a paid task (QA round 53). An id-shaped first word is the command typed wrong.
+fn reply_id_slip(words: &[String], literal: Literal) -> Option<NotATask> {
+    let (first, w1) = (words.first()?, words.get(1)?);
+    // (a `--` in the text too: `reply 01a23105cd keep going -- the --force flag` launched; QA round 57)
+    if literal == Literal::Task || !matches!(first.as_str(), "reply" | "btw") || crate::args::task_ref(w1) {
+        return None;
+    }
+    let trimmed = w1.trim_end_matches([',', ':', '.', ';']);
+    let hex = w1.bytes().filter(u8::is_ascii_hexdigit).count();
+    // (8 hex digits and up: a short id typed short)
+    let id_like =
+        w1.len() >= 8 && w1.bytes().all(|b| b.is_ascii_alphanumeric()) && w1.bytes().any(|b| b.is_ascii_digit()) && hex * 5 >= w1.len() * 4;
+    ((trimmed != w1 && crate::args::task_ref(trimmed)) || id_like).then(|| NotATask::Usage(first.clone()))
 }
 
 /// Each built-in group and its verbs, for the shell completions (a form like `<task id>` left out).
@@ -199,6 +236,9 @@ fn flag_shaped(w: &str) -> bool {
 /// first word followed by something flag-shaped the parser didn't take (`wisp tasks --touchng x`). A
 /// prompt of several words (`wisp ship the docs`) and anything after a leading `--` stay a task.
 pub fn not_a_task(words: &[String], literal: Literal, plugins: &[String]) -> Option<NotATask> {
+    if let Some(slip) = reply_id_slip(words, literal) {
+        return Some(slip);
+    }
     if let Some(slip) = one_word_slip(words, literal) {
         return Some(slip);
     }
@@ -207,6 +247,16 @@ pub fn not_a_task(words: &[String], literal: Literal, plugins: &[String]) -> Opt
     }
     if let Some(slip) = task_verb_slip(words, literal).or_else(|| command_slip(words, literal, plugins)) {
         return Some(slip);
+    }
+    // a plugin's name, then one of wisp's flags before its verb (`wisp git --json status` launched "git --json status";
+    // QA round 39): the plugin's line, never a prompt
+    if let [first, w1, ..] = words
+        && literal == Literal::No
+        && plugins.contains(first)
+        && w1.starts_with('-')
+        && crate::args::takes_value(w1.split_once('=').map_or(w1.as_str(), |(k, _)| k)).is_some()
+    {
+        return Some(NotATask::Plugin(first.clone()));
     }
     if !command_shaped(words, literal) {
         return None;
@@ -290,10 +340,11 @@ fn command_slip(words: &[String], literal: Literal, plugins: &[String]) -> Optio
         .chain(plugins.iter().map(String::as_str));
     // the name itself in another case (`Machines list`, `Cloud status`: launched, QA 2026-11-30 round 25), else one edit
     // off (a typo, a swap): with words after it, `report bugs` is a prompt, not `export`
-    let (d, c) =
+    let (_, c) =
         candidates.map(|c| (distance(&lower, c), c)).filter(|(d, c)| *d <= 1 && near(&lower, c, *d) || *d == 0).min_by_key(|(d, _)| *d)?;
     // a plugin's verbs aren't all known here: in another case, its list (`Machines list`, nothing after it) counts
-    let listed = d == 0 && words.len() == 2 && matches!(w1.as_str(), "list" | "ls");
+    // (one edit off too: `machiens ls` launched; QA round 56)
+    let listed = words.len() == 2 && matches!(w1.to_lowercase().as_str(), "list" | "ls");
     // only when the next word is one of that command's own verbs: any word after a plugin's name (or `export`,
     // `update` …) refused `wisp issue with login`, `wisp goals for Q3`, `wisp alter the table` (QA 2026-11-30, round 21)
     let verbs: &[&str] = match c {
@@ -315,8 +366,16 @@ fn command_slip(words: &[String], literal: Literal, plugins: &[String]) -> Optio
     let opened = c == "open" && (w1.ends_with(".wisp-task") || w1.starts_with("gist:") || w1.starts_with("https://") && w1.contains("/s/"));
     // `help` takes one command's name (`wisp hlep ls` launched; QA round 26)
     let topic = c == "help" && words.len() == 2 && known(w1);
-    (own_verb(c, w1) || verbs.contains(&w1.as_str()) || path || address || place || listed || topic || opened)
+    // (the verb in any case: `Cloud Status`, `Plugin Ls` launched; QA round 56)
+    let w1l = w1.to_lowercase();
+    (own_verb(c, &w1l) || verbs.contains(&w1l.as_str()) || path || address || place || listed || topic || opened)
         .then(|| NotATask::Near(c.to_owned()))
+}
+
+/// `a` is one edit (a letter in, out, swapped or changed) from `b`.
+pub fn one_edit(a: &str, b: &str) -> bool {
+    let d = distance(a, b);
+    d == 1 && near(a, b, d)
 }
 
 /// `agent.reviewer`: a kind (3 or more lowercase letters, `-`) and a name (letters, digits, `-`, `_`): never `e.g.`.
@@ -689,7 +748,8 @@ pub fn stray_flag(cmd: &str, own: &[&str], argv: &[String]) -> Option<String> {
     if argv[..at].iter().any(|a| a == "--") {
         return None;
     }
-    let mut rest = argv[at + 1..].iter().take_while(|a| *a != "--");
+    // before the command word too: `wisp --dry-run stop last` stopped the task, the flag dropped (QA round 43)
+    let mut rest = argv[..at].iter().chain(argv[at + 1..].iter().take_while(|a| *a != "--"));
     while let Some(a) = rest.next() {
         if !flag_shaped(a) {
             continue;
@@ -923,7 +983,7 @@ pub const GIT_OWN: &[&str] = &[
 /// one more; otherwise the words are a prompt, as before audit I2. The other groups (`computer`, `cloud`, `sandbox`,
 /// `team`, `task`, `grid`, `hook`, `events`, `mcp`, `completions`, `sdk`, `recipes`, `machines`, `skill`) and every other
 /// plugin's name stay strict: their words rarely start a sentence, and a slip there must never launch a Full-auto task.
-const PROMPT_GROUPS: &[&str] = &[
+pub const PROMPT_GROUPS: &[&str] = &[
     "review", "plugin", "plugins", "crew", "goal", "factory", "later", "trigger", "triggers", "held", "update", "share", "settings", "git",
     "learn", "budget",
 ];
@@ -1013,8 +1073,14 @@ pub fn unknown_verb(words: &[String], literal: Literal, catalogue: &[Vec<String>
         paths.extend(verbs.iter().map(|v| vec![*v]));
     }
     let also = ALSO.iter().find(|(g, _)| g == first).map(|(_, o)| *o);
-    for c in catalogue.iter().filter(|c| c.len() > 1 && c.first().is_some_and(|n| n == first || Some(n.as_str()) == also)) {
+    // (`wisp mcp` is the MCP server itself: its plugin's verbs aren't reached from it, so they aren't offered; QA round 40)
+    for c in catalogue.iter().filter(|c| first != "mcp" && c.len() > 1 && c.first().is_some_and(|n| n == first || Some(n.as_str()) == also))
+    {
         paths.push(c[1..].iter().map(String::as_str).collect());
+    }
+    // `history export` is wisp's own, beside its plugin's verbs (`wisp history exprt` didn't offer it; QA round 40)
+    if first == "history" {
+        paths.push(vec!["export"]);
     }
     // `<task id>`: a form, said in the list, never a word typed
     if paths.iter().any(|p| !p[0].starts_with('<') && rest.len() >= p.len() && rest.iter().zip(p).all(|(a, b)| a == b)) {
@@ -1129,6 +1195,12 @@ fn hint_parts(argv: &[String], words: &[String]) -> (Vec<String>, Vec<String>) {
             to.push(quote(a));
             if valued && let Some(v) = it.next() {
                 to.push(quote(v));
+            } else if key == "--factory"
+                && !a.contains('=')
+                && let Some(v) = it.next_if(|v| crate::args::factory_name(v) && words.peek().is_none_or(|w| w != v))
+            {
+                // its name goes with it (`wisp --factory -- …` lost `default`; workflows QA 2026-12-01)
+                to.push(quote(v));
             }
         }
     }
@@ -1233,7 +1305,11 @@ pub fn launch_refused(p: &Parsed) -> Option<(String, i32)> {
     };
     // a folder that's there, as `--cwd` (`--also /nonexistent` launched with it in the spec; QA round 36)
     let also = || f.also.iter().find(|d| !d.is_dir()).map(|d| format!("--also {}: no such folder. Nothing was launched", d.display()));
-    let words = || bad_launch_words(f.mode.as_deref(), f.effort.as_deref(), f.model.as_deref()).or_else(lone_timeout).or_else(also);
+    // `-d` returns at once, `--wait` waits: both, and `-d` was dropped (QA round 47)
+    let both =
+        || (f.detach && f.wait).then(|| "-d returns at once and --wait waits for the end: pick one. Nothing was launched".to_owned());
+    let words =
+        || bad_launch_words(f.mode.as_deref(), f.effort.as_deref(), f.model.as_deref()).or_else(lone_timeout).or_else(also).or_else(both);
     let said = match steering(p) {
         // the commands that start or steer a run take the same words a launch does: `reply --effort bogus` was queued,
         // `rerun --effort bogus` stored it, `--mode bogus` said serde's "unknown variant" (QA 2026-11-30)
@@ -1245,12 +1321,16 @@ pub fn launch_refused(p: &Parsed) -> Option<(String, i32)> {
             .iter()
             .find(|s| crate::args::switch_valued(s) || matches!(s.as_str(), "-v" | "--version"))
             .map(|stray| launch_stray_with(&p.words, stray, &launch_flags(p)))
+            // a prompt that starts with `reply`/`run`: another command's flag in it is refused as in any prompt
+            // (`wisp reply to the issue --queue now` dropped it; QA round 41); `rerun --last 1 --project repo` is
+            // rerun's own line (round 42)
+            .or_else(|| (!steering_own_line(p)).then(|| not_for_launch(&p.argv, &p.words)).flatten())
             .or_else(words)?,
         None if p.command.is_none() => p
             .strays
             .first()
             .map(|stray| launch_stray_with(&p.words, stray, &launch_flags(p)))
-            .or_else(|| (!p.words.is_empty()).then(|| not_for_launch(&p.argv)).flatten())
+            .or_else(|| (!p.words.is_empty()).then(|| not_for_launch(&p.argv, &p.words)).flatten())
             .or_else(words)?,
         None => return None,
     };
@@ -1259,7 +1339,7 @@ pub fn launch_refused(p: &Parsed) -> Option<(String, i32)> {
 
 /// One of wisp's own flags that a launch doesn't take (`--dry-run`, `--all`, `--state`, `--watch` …): known to the
 /// parser, so never a stray, and dropped while the prompt launched a paid run (QA 2026-11-30). Before `--` only.
-fn not_for_launch(argv: &[String]) -> Option<String> {
+fn not_for_launch(argv: &[String], words: &[String]) -> Option<String> {
     const SHORT: [&str; 7] = ["-m", "-a", "-C", "-w", "-y", "-d", "-p"];
     // `--project`, `--draft` (ship's), `--queue` (reply's): known to a launch's word list, read by none of it
     // (`wisp "fix it" --project repo` launched "fix it repo"); `--browser`/`-b` are the app's, read only by `wisp` alone
@@ -1273,7 +1353,19 @@ fn not_for_launch(argv: &[String]) -> Option<String> {
             && *a != "--host"
             && crate::args::takes_value(a).is_some()
     })?;
-    Some(format!("a task launch takes no {flag} (it's another command's). Nothing was launched"))
+    // the way out, as a stray flag's says (`wisp --dry-run fix it` had none; QA round 59)
+    let text: Vec<&str> = argv.iter().take_while(|a| *a != "--").filter(|a| *a == flag || words.contains(a)).map(String::as_str).collect();
+    Some(format!(
+        "a task launch takes no {flag} (it's another command's). Nothing was launched. A task that says it: {} -- {}",
+        hint_start(argv, words),
+        text.join(" ")
+    ))
+}
+
+/// `rerun`/`resume` on a task (or `rerun --last N`): the command's own line, read by its own option check.
+fn steering_own_line(p: &Parsed) -> bool {
+    matches!(p.words.first().map(String::as_str), Some("rerun" | "resume"))
+        && (p.words.get(1).is_some_and(|w| crate::scripted::names_task(w)) || p.argv.iter().any(|a| a == "--last"))
 }
 
 /// Commands that start a run or send one a turn, with `--agent`, `--model`, `--effort` and `--mode` as a launch has.

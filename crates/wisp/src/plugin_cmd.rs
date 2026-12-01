@@ -22,12 +22,18 @@ fn line(p: &Value) -> String {
 /// `wisp plugin [ls] | enable <id> | disable <id> | trust <id> | untrust <id>`.
 pub async fn run(c: &Client, p: &Parsed, args: &[String]) -> Result<()> {
     let f = &p.flags;
+    // one plugin per call: `plugin disable wisp.posthog wisp.ntfy` switched off the first and said nothing of the
+    // second, `enable x --bogus` dropped the flag (QA round 53)
+    let one = ["enable", "disable", "on", "off", "trust", "untrust", "remove", "uninstall", "rm", "install", "add"];
+    if let (Some(sub), Some(extra)) = (args.first().filter(|s| one.contains(&s.as_str())), args.get(2)) {
+        return Err(CliError::Usage(format!("wisp plugin {sub} takes one plugin id, not {extra} too")));
+    }
     match args.first().map_or("ls", String::as_str) {
         "ls" | "list" => {
             if let Some(bad) =
                 crate::words::stray_flag(if p.argv.iter().any(|a| a == "plugins") { "plugins" } else { "plugin" }, &[], &p.argv)
             {
-                return Err(CliError::said(format!("wisp plugin ls doesn't take {bad}\n{}", crate::words::usage("plugin"))));
+                return Err(CliError::Usage(format!("wisp plugin ls doesn't take {bad}\n{}", crate::words::usage("plugin"))));
             }
             let list = c.cmd("plugins.list", json!({})).await?;
             let rows: Vec<String> = list.get("plugins").or(Some(&list)).and_then(Value::as_array).into_iter().flatten().map(line).collect();

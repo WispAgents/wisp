@@ -189,7 +189,8 @@ async fn untrack(ctx: &Ctx, call: &Call, a: &api::UntrackArgs) -> Result<api::Go
         // a task that can't be read has no repo here: never the server's own folder
         let task = calls::task(ctx, call, &a.id)
             .await
-            .map_err(|e| WireError::not_found(format!("{} isn't a task here ({}): name its repo", a.id, e.message)))?;
+            // said as the CLI's "no task" (exit 4, as `track nope`; it exited 1; QA round 59)
+            .map_err(|e| WireError::not_found(format!("no task {} on this wisp ({}): name its repo", a.id, e.message)))?;
         config::root_of_task(ctx, &p, &task).await?
     };
     let all = docs(&root).await;
@@ -210,7 +211,7 @@ async fn untrack(ctx: &Ctx, call: &Call, a: &api::UntrackArgs) -> Result<api::Go
     let store = store_for(ctx, &setting(&root, "transcripts", "files").await)?;
     let files = store.remove(root, go).await?;
     if files.is_empty() {
-        return Err(WireError::not_found(format!("{} isn't tracked here", a.id)));
+        return Err(WireError::not_found(format!("no task {} tracked here", a.id)));
     }
     Ok(api::Gone { files })
 }

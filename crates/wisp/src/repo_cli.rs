@@ -243,7 +243,8 @@ pub fn untrack(o: &Opts, cwd: &Path) -> Result<i32> {
     let keep = o.level.as_deref().filter(|l| matches!(*l, "report" | "spec"));
     let gone = remove_task(&root(cwd), id, keep);
     if gone.is_empty() {
-        return Err(CliError::said(format!("{id} isn't tracked here")));
+        // not found, exit 4, as `track nope` (QA round 59)
+        return Err(CliError::NotFound(format!("no task {id} tracked here")));
     }
     for g in gone {
         say(&format!("  - {g}"));
@@ -496,7 +497,14 @@ pub fn filtered(root: &Path, path: Option<&str>, agent: Option<&str>, grep: Opti
     tracked_where(root, path.map(|p| p.trim_end_matches('/')).filter(|p| !p.is_empty()))
         .into_iter()
         .filter(|t| path.is_none_or(|p| t.files().iter().any(|f| f.starts_with(p.trim_end_matches('/')))))
-        .filter(|t| agent.is_none_or(|a| s(&t.doc["spec"], "agent") == a))
+        // the harness it ran on when its spec names none (the default agent: `ls --repo --agent claude` found
+        // nothing; QA round 58)
+        .filter(|t| {
+            agent.is_none_or(|a| {
+                let named = s(&t.doc["spec"], "agent");
+                if named.is_empty() { s(&t.doc["session"], "harness") == a } else { named == a }
+            })
+        })
         .filter(|t| {
             grep.is_none_or(|g| {
                 format!("{} {}", s(&t.doc, "title"), s(&t.doc["spec"], "prompt")).to_lowercase().contains(&g.to_lowercase())
@@ -576,12 +584,18 @@ pub async fn resume(c: &Client, o: &Opts, f: &crate::args::Flags, cwd: &Path) ->
         s(&spec, "prompt")
     );
     let mut a = json!({ "prompt": prompt, "title": format!("{title} (resumed)"), "cwd": at, "lineage": { "forkOf": full } });
-    if let Some(ag) = spec.get("agent").and_then(Value::as_str).filter(|x| !x.is_empty()) {
-        a["agent"] = json!(ag);
+    // as it ran: its harness, mode, model and thinking (a plan-mode task resumed in auto; QA round 58), then what was
+    // typed over them
+    for k in ["agent", "mode", "model", "effort"] {
+        if let Some(v) = spec.get(k).and_then(Value::as_str).filter(|x| !x.is_empty()) {
+            a[k] = json!(v);
+        }
     }
     for (k, v) in &o.over {
         a[k] = v.clone();
     }
+    // in its project's worktree, as a launch there is (it ran in the checkout itself)
+    crate::scripted::in_project(c, &mut a).await;
     let made = c.cmd("runtime.create", a).await?;
     // with --wait the waited task is the one document (it printed this first, then the task: two; QA 2026-11-30)
     if (o.json || f.json) && (o.wait || f.wait) {
@@ -653,11 +667,11 @@ pub async fn adopt(c: &Client, argv: &[String], o: &Opts, cwd: &Path) -> Result<
     }
     let list = c.cmd("runtime.sessions", json!({ "cwd": dir })).await?;
     let sessions = list.as_array().cloned().unwrap_or_default();
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(0));
+    // a `--since` typo is said: it was read as no window, and every session ever was adopted (QA 2026-11-30); without
+    // `--all` too (`adopt --since abc` said nothing; QA round 59)
+    let since = o.since.as_deref().map(|t| crate::history_cli::since_ms(t, now)).transpose()?.unwrap_or(0);
     if has("--all") {
-        let now =
-            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(0));
-        // a `--since` typo is said: it was read as no window, and every session ever was adopted (QA 2026-11-30)
-        let since = o.since.as_deref().map(|t| crate::history_cli::since_ms(t, now)).transpose()?.unwrap_or(0);
         want = sessions.iter().filter(|x| x["updatedAt"].as_i64().unwrap_or(0) >= since).map(|x| s(x, "id").to_owned()).collect();
     }
     if want.is_empty() && o.json {

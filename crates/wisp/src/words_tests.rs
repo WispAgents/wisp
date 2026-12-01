@@ -261,7 +261,8 @@ fn an_unknown_verb_under_a_command_group_is_an_error_naming_its_verbs_and_never_
     assert!(crate::args::GRID_SUB.iter().chain(["deploy"].iter()).all(|v| grid.contains(&(*v).to_owned())), "{grid:?}");
     let crew = verbs(&["crew", "start"]);
     assert!(["ls", "wake", "graph", "create", "list"].iter().all(|v| crew.contains(&(*v).to_owned())), "{crew:?}");
-    assert!(verbs(&["mcp", "x"]).contains(&"session set".to_owned()));
+    // `wisp mcp` is the MCP server: its plugin's verbs aren't offered, it takes none (QA round 40)
+    assert!(verbs(&["mcp", "x"]).is_empty(), "{:?}", verbs(&["mcp", "x"]));
     assert!(
         unknown_verb(&p(&["recipes", "list"]).words, Literal::No, &cat).unwrap().said(&w(&["recipes", "list"])).contains("takes no verb")
     );
@@ -269,7 +270,6 @@ fn an_unknown_verb_under_a_command_group_is_an_error_naming_its_verbs_and_never_
     for args in [
         &["computer", "on"][..],
         &["crew", "create", "--name", "Ada"],
-        &["mcp", "session", "set"],
         &["computer", "--bogus"],
         &["computer"],
         &["grid", "deploy", "-f", "x.yml"],
@@ -1446,4 +1446,249 @@ fn flags_inside_command_word_prompts_and_replies_stay_words() {
     assert!(p(&["ls", "-a", "--state", "running"]).flags.all);
     let m = p(&["machines", "--json", "get", "bee"]);
     assert!(m.flags.json && !m.words.contains(&"--json".to_owned()), "a group's line keeps its flags: {:?}", m.words);
+}
+
+/// QA 2026-12-01 (round 39): a group's prompt dropped wisp-flag words (`share docs about --agent codex usage` ran on
+/// codex); a typo's value folded `--on bee` into the prompt; a plugin's name, a wisp flag and its verb launched.
+#[test]
+fn group_prompts_keep_words_and_plugin_lines_refuse_flags() {
+    let x = p(&["share", "docs", "about", "--agent", "codex", "usage"]);
+    assert!(x.flags.agent.is_none() && x.words.contains(&"--agent".to_owned()), "{:?}", x.words);
+    let y = p(&["fix", "it", "--on", "bee", "--mdoe", "plan"]);
+    assert_eq!(y.flags.on.as_deref(), Some("bee"), "{:?}", y.words);
+    let plugins = vec!["git".to_owned()];
+    let g = p(&["git", "--json", "status"]);
+    assert!(matches!(not_a_task(&g.words, g.literal, &plugins), Some(crate::words::NotATask::Plugin(_))), "{:?}", g.words);
+    assert!(p(&["crew", "--json", "list"]).flags.json, "a group's verb line keeps its flags");
+}
+
+/// QA 2026-12-01 (round 40): a flag no one takes after a task verb's task (`stop last --bgus`, `ship last --drfat`) made
+/// the line a launch, whose hint launched "stop last --bgus"; the command now refuses the flag itself.
+#[test]
+fn a_task_verb_with_a_stray_flag_stays_the_command() {
+    for (a, cmd) in [
+        (&["stop", "last", "--bgus"][..], "stop"),
+        (&["ship", "last", "--drfat"], "ship"),
+        (&["merge", "last", "--admn"], "merge"),
+        (&["attach", "01a2303a2ce6", "--bgus"], "attach"),
+    ] {
+        assert_eq!(p(a).command, Some(cmd), "{a:?}");
+    }
+    assert_eq!(p(&["fix", "it", "--verbose"]).command, None, "a prompt with a stray stays a launch (refused there)");
+}
+
+/// QA 2026-12-01 (round 41): a prompt starting with a task verb's word that names no task (`reply to the --agent codex
+/// issue`, `show the --agent codex logs`) took the flag as wisp's.
+#[test]
+fn task_verb_prompts_keep_wisp_flag_words() {
+    for a in [
+        &["reply", "to", "the", "--agent", "codex", "issue", "now"][..],
+        &["show", "the", "--agent", "codex", "logs", "now"],
+        &["stop", "the", "--mode", "plan", "server", "now"],
+    ] {
+        let x = p(a);
+        assert!(x.flags.agent.is_none() && x.flags.mode.is_none() && x.words.len() == a.len(), "{a:?}: {:?}", x.words);
+    }
+    assert!(crate::words::launch_refused(&p(&["reply", "to", "the", "issue", "--queue", "now"])).is_some());
+    for (a, cmd) in [
+        (&["show", "last", "--watch"][..], "show"),
+        (&["wait", "last", "--timeout", "5s"], "wait"),
+        (&["ls", "-a", "--state", "running"], "ls"),
+    ] {
+        assert_eq!(p(a).command, Some(cmd), "{a:?}");
+    }
+    assert!(p(&["wait", "last", "--timeout", "5s"]).flags.timeout.is_some());
+}
+
+/// QA 2026-12-01 (round 42): a stray before the command word (`wisp --verbsoe stop last`) ran the command with its own
+/// name as the first task and stopped the running one; `rerun --last 1 --project repo` was refused.
+#[test]
+fn a_stray_before_the_command_word_is_refused_and_rerun_takes_project() {
+    for a in [&["--verbsoe", "stop", "last"][..], &["--bogus", "ls"], &["-z", "ls"]] {
+        let x = p(a);
+        assert_eq!(x.command, None, "{a:?}");
+        assert!(crate::words::launch_refused(&x).is_some(), "{a:?} is refused as a stray");
+    }
+    assert!(crate::words::launch_refused(&p(&["rerun", "--last", "1", "--project", "repo"])).is_none());
+    assert!(crate::words::launch_refused(&p(&["reply", "to", "the", "issue", "--queue", "now"])).is_some(), "a prompt's still");
+}
+
+/// QA 2026-12-01 (round 43): another command's flag before the command word was dropped and the command ran (`wisp
+/// --dry-run stop last` stopped the task); `btw` refused a question with a wisp flag in it.
+#[test]
+fn flags_before_the_command_word_are_checked_and_btw_text_is_words() {
+    let x = p(&["--dry-run", "stop", "last"]);
+    assert!(crate::commands::refused_flag(&x, "stop").is_some(), "{:?}", x.argv);
+    assert!(crate::commands::refused_flag(&p(&["--json", "stop", "last"]), "stop").is_none(), "a global flag");
+    assert!(crate::commands::refused_flag(&p(&["--wait", "reply", "last", "hi"]), "reply").is_none(), "reply's own");
+    let b = p(&["btw", "last", "does", "--model", "x", "matter", "here"]);
+    assert!(crate::commands::refused_flag(&b, "btw").is_none(), "{:?}", b.words);
+}
+
+/// QA 2026-12-01 (round 44): `reply LAST --queue hi` was taken for a prompt (`--queue` went into the text and the reply
+/// cut into the running turn); a prompt's own `Last` was rewritten to `last`.
+#[test]
+fn last_in_any_case_is_a_commands_and_a_prompt_keeps_its_own() {
+    let r = p(&["reply", "LAST", "--queue", "hello", "world"]);
+    assert_eq!(r.flags.queue, Some(true), "{:?}", r.words);
+    assert_eq!(r.words, ["reply", "last", "hello", "world"]);
+    let s = p(&["stop", "Last", "the", "server"]);
+    assert_eq!(s.command, None);
+    assert_eq!(s.words, ["stop", "Last", "the", "server"]);
+    assert_eq!(p(&["show", "LAST"]).words, ["show", "last"]);
+}
+
+/// QA 2026-12-01 (round 45): round 44 spelled `LAST` as `last` only for a line `command_of` took, so `Show LAST`
+/// launched and `notes LAST` printed the usage.
+#[test]
+fn last_after_a_task_verb_is_spelled_unless_a_sentence_follows() {
+    assert_eq!(p(&["Show", "LAST"]).words, ["Show", "last"]);
+    assert_eq!(p(&["notes", "LAST"]).words, ["notes", "last"]);
+    assert_eq!(p(&["rerun", "LAST", "-d"]).words, ["rerun", "last"]);
+    assert_eq!(p(&["stop", "Last", "the", "server"]).words, ["stop", "Last", "the", "server"]);
+    let plugins: Vec<String> = Vec::new();
+    let x = p(&["Show", "LAST"]);
+    assert!(not_a_task(&x.words, x.literal, &plugins).is_some(), "refused as a slip, never launched");
+}
+
+/// QA 2026-12-01 (round 46): a misspelled task verb with `LAST` launched (`shwo LAST`); `LAST` after a command's own
+/// option wasn't read as `last` (`rerun --steps 1 LAST`).
+#[test]
+fn last_in_any_case_counts_for_slips_and_after_options() {
+    let plugins: Vec<String> = Vec::new();
+    for a in [&["shwo", "LAST"][..], &["stpo", "Last"], &["trakc", "LAST"]] {
+        let x = p(a);
+        assert!(x.command.is_none() && not_a_task(&x.words, x.literal, &plugins).is_some(), "{a:?} would launch");
+    }
+    assert!(p(&["rerun", "--steps", "1", "LAST", "-d"]).words.contains(&"last".to_owned()));
+    assert!(p(&["fresh", "--print", "LAST"]).words.contains(&"last".to_owned()));
+    assert_eq!(p(&["stop", "Last", "the", "server"]).words, ["stop", "Last", "the", "server"]);
+}
+
+/// QA 2026-12-01 (round 47): a misspelled valued option after `last` (`wait last --timout 5`) made a sentence of its
+/// value and the line a launch hint; `-d --wait` dropped `-d`.
+#[test]
+fn a_strays_value_is_no_sentence_and_detach_with_wait_is_refused() {
+    assert_eq!(p(&["wait", "last", "--timout", "5"]).command, Some("wait"));
+    assert_eq!(p(&["show", "last", "--x", "v"]).command, Some("show"));
+    assert!(crate::words::launch_refused(&p(&["fix the bug", "-d", "--wait"])).is_some());
+}
+
+/// QA 2026-12-01 (round 48): a wisp flag between a command word and its task word made the line a prompt, so a typo of
+/// the verb or of the task launched a paid run with `--on bee` as prompt words.
+#[test]
+fn flags_in_a_refused_line_stay_wisps() {
+    let plugins: Vec<String> = Vec::new();
+    for a in [
+        &["shwo", "--on", "bee", "last"][..],
+        &["Stop", "--on", "bee", "last"],
+        &["wiat", "--timeout", "1", "last"],
+        &["stop", "--on", "bee", "lst"],
+        &["wait", "--timeout", "1", "lst"],
+        &["rerun", "--agent", "codex", "lst"],
+    ] {
+        let x = p(a);
+        let refused = x.command.is_some()
+            || not_a_task(&x.words, x.literal, &plugins).is_some()
+            || crate::words::no_task(&x.words, x.literal).is_some();
+        assert!(refused, "{a:?} would launch: {:?}", x.words);
+    }
+    for a in [
+        &["reply", "to", "the", "--agent", "codex", "issue", "now"][..],
+        &["explain", "the", "--wait", "option"],
+        &["show", "the", "--agent", "codex", "logs"],
+    ] {
+        let x = p(a);
+        assert!(x.words.len() == a.len() && x.flags.agent.is_none() && !x.flags.wait, "{a:?}: {:?}", x.words);
+    }
+}
+
+/// QA 2026-12-01 (round 49): a strict group, one of wisp's flags and a misspelled verb launched (`wisp task --on bee spek
+/// last`); a task verb, a slip and a task id launched (`wisp show lsat 01a230a9d000`).
+#[test]
+fn strict_groups_keep_flags_and_a_slip_before_an_id_is_refused() {
+    let plugins: Vec<String> = Vec::new();
+    let x = p(&["task", "--on", "bee", "spek", "last"]);
+    assert_eq!(x.flags.on.as_deref(), Some("bee"), "{:?}", x.words);
+    for a in [&["show", "lsat", "01a230a9d000"][..], &["stop", "lsat", "01a230a9d000"]] {
+        let y = p(a);
+        assert!(y.command.is_some() || not_a_task(&y.words, y.literal, &plugins).is_some(), "{a:?} would launch");
+    }
+    let z = p(&["show", "last", "week's", "logs"]);
+    assert!(z.command.is_none() && not_a_task(&z.words, z.literal, &plugins).is_none(), "a sentence with last launches");
+}
+
+/// QA 2026-12-01 (round 50): round 49's "slip before an id" rule took `reply <id> <text>` for a slip, so the text lost
+/// wisp's flags (`reply <id> explain the --mode plan option` switched to plan); `--factory` mid-prompt was wisp's.
+#[test]
+fn reply_text_to_an_id_keeps_its_words_and_factory_mid_prompt_is_a_word() {
+    let r = p(&["reply", "01a230b04939", "please", "explain", "the", "--mode", "plan", "option", "now"]);
+    assert!(r.flags.mode.is_none() && r.words.contains(&"--mode".to_owned()), "{:?}", r.words);
+    let f = p(&["Please", "review", "the", "--factory", "default", "flow", "today"]);
+    assert!(f.flags.factory.is_none() && f.words.contains(&"--factory".to_owned()), "{:?}", f.words);
+    // after the prompt it's wisp's, its name too (workflows QA 2026-12-01: it became prompt words)
+    let g = p(&["make", "add", "correct", "--factory", "itr"]);
+    assert_eq!((g.flags.factory.as_deref(), g.words.join(" ").as_str()), (Some("itr"), "make add correct"));
+}
+
+/// QA 2026-12-01 (round 51): round 50 let every `reply`/`btw` line past the "slip before an id" rule, so a stray before
+/// the task launched (`reply plz <id> hello`).
+#[test]
+fn a_stray_before_the_task_of_reply_is_refused() {
+    let plugins: Vec<String> = Vec::new();
+    for a in [&["reply", "plz", "01a230bd01af", "hello"][..], &["btw", "qestion", "01a230bd01af", "what", "is", "it"]] {
+        let x = p(a);
+        assert!(x.command.is_some() || not_a_task(&x.words, x.literal, &plugins).is_some(), "{a:?} would launch");
+    }
+    let r = p(&["reply", "01a230bd01af", "explain", "the", "--mode", "plan", "option"]);
+    assert!(r.flags.mode.is_none(), "{:?}", r.words);
+}
+
+/// QA 2026-12-01 (round 53): `reply`/`btw` with an id pasted with a comma, a digit too many or a typo in it launched
+/// the line as a paid task.
+#[test]
+fn reply_with_a_mistyped_id_is_refused() {
+    let plugins: Vec<String> = Vec::new();
+    for a in [
+        &["reply", "01a230d1788270cfa80435be1d0b8419,", "continue"][..],
+        &["reply", "01a230d1788270cfa80435be1d0b84199", "continue"],
+        &["reply", "01a230d1788270cfa80435be1d0b841g", "continue"],
+        &["reply", "01a230d1788", "continue"],
+        &["btw", "01a230d1788270cfa80435be1d0b8419,", "why"],
+    ] {
+        let x = p(a);
+        assert!(x.command.is_some() || not_a_task(&x.words, x.literal, &plugins).is_some(), "{a:?} would launch");
+    }
+    for a in [&["reply", "to", "the", "reviewer", "about", "it"][..], &["reply", "2024", "budget", "thread"]] {
+        let x = p(a);
+        assert!(not_a_task(&x.words, x.literal, &plugins).is_none(), "{a:?} should launch");
+    }
+}
+
+/// QA 2026-12-01 (round 56): a command name and its verb both capitalised (`Cloud Status`, `Plugin Ls`, `Update
+/// Apply`) launched; the verb is read in any case.
+#[test]
+fn a_capitalised_command_and_verb_are_refused() {
+    let plugins: Vec<String> = Vec::new();
+    for a in [&["Cloud", "Status"][..], &["Plugin", "Ls"], &["Update", "Apply"], &["Grid", "Plan"], &["Secret", "Set", "A"]] {
+        let x = p(a);
+        assert!(x.command.is_none() && not_a_task(&x.words, x.literal, &plugins).is_some(), "{a:?} would launch");
+    }
+    for a in [&["Update", "the", "readme"][..], &["Plan", "the", "migration"]] {
+        let x = p(a);
+        assert!(not_a_task(&x.words, x.literal, &plugins).is_none(), "{a:?} should launch");
+    }
+}
+
+/// QA 2026-12-01 (round 57): `reply <mistyped id> … -- …` launched (the `--` made the line literal and skipped the id
+/// check); an 8-hex short id typed short after reply too.
+#[test]
+fn reply_with_a_mistyped_id_and_a_dashdash_is_refused() {
+    let plugins: Vec<String> = Vec::new();
+    for a in [&["reply", "01a23105cd", "keep", "going", "--", "the", "--force", "flag"][..], &["reply", "01a2310d", "keep", "going"]] {
+        let x = p(a);
+        assert!(x.command.is_some() || not_a_task(&x.words, x.literal, &plugins).is_some(), "{a:?} would launch");
+    }
+    let x = p(&["reply", "to", "the", "thread", "about", "2024"]);
+    assert!(not_a_task(&x.words, x.literal, &plugins).is_none());
 }

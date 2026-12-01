@@ -30,11 +30,11 @@ macro_rules! command {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "later/")]
 pub struct When {
-    /// when: a date and time (2026-12-01T09:00:00Z), or ms since the epoch
+    /// when: a date and time (2026-12-01T09:00:00Z), a clock time (15:00), or ms since the epoch
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional, type = "number | string")]
     pub at: Option<Value>,
-    /// or in this many minutes from now
+    /// or in this many minutes from now (or 30s, 10m, 2h, 1d)
     #[serde(rename = "in", default, skip_serializing_if = "Option::is_none")]
     #[ts(rename = "in", optional, type = "number | string")]
     pub in_min: Option<Value>,

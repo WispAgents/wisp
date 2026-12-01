@@ -49,6 +49,8 @@ pub async fn run(c: &Client, words: &[String], json_out: bool) -> Result<i32> {
     // what was typed wrong (a word too many, a `--set` that isn't section=text) is a usage error: exit 2, as every task
     // verb (it exited 1; QA 2026-11-30)
     let (task, sets) = parse(words, std::env::var("WISP_TASK").ok().as_deref()).map_err(CliError::Usage)?;
+    // `last` and short ids wherever the task sits (`notes --set goal=y last` said "no task last"; QA round 46)
+    let task = crate::scripted::task_id(c, &task).await?;
     for (section, text) in &sets {
         c.cmd("threads.notesUpdate", json!({ "id": task, "section": section, "text": text, "by": "you" })).await?;
     }

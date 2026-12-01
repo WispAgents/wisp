@@ -187,7 +187,7 @@ async fn dispatch(p: &Parsed, user_home: &Path, cwd: &Path) -> Result<i32> {
     if let Some(code) = misused_verb_path(p, false) {
         return Ok(code);
     }
-    setup_slip(p).map_or(Ok(()), |said| Err(CliError::Usage(said)))?;
+    setup_slip(p).or_else(|| lone_launch_flags(p)).map_or(Ok(()), |said| Err(CliError::Usage(said)))?;
     match p.command {
         Some("grid") => return extras::grid(&p.argv),
         Some("mcp") => return repo_cli::mcp(&p.argv, cwd, port).await,
@@ -300,17 +300,20 @@ fn no_json(p: &Parsed) -> Option<String> {
         && p.command.is_none()
         && !first.contains(char::is_whitespace)
         && !ANSWERS_JSON.contains(&first)
+        // `wisp events` is `events tail`, which answers --json (QA round 59)
+        && first != "events"
         && (words::is_group(first) || !words::known(first))
         // a slip of a command says what was meant, which helps more (`wisp tsks --json`: did you mean wisp tasks?)
         && !matches!(words::not_a_task(&p.words, p.literal, &[]), Some(words::NotATask::Near(_)));
     let shaped = matches!(first, "graph" | "fmt" | "init") && flags_only
         || matches!(first, "workspace" | "hook" | "hooks" | "secret" | "secrets") && p.words.len() <= 3
         || matches!(first, "help" | "skill")
-        || first == "events" && p.words.len() == 1
         || first == "history" && p.words.get(1).is_some_and(|w| w == "export")
         || p.command == Some("add")
         // scripts and type files, and a group's `help` (QA round 27: `completions zsh --json` printed the script)
         || matches!(p.command, Some("completions" | "sdk"))
+        // a server, the MCP stdio loop, the app: no JSON document (`serve --json` started the server; QA round 54)
+        || matches!(p.command, Some("serve" | "mcp" | "desktop" | "tui"))
         || first == "shell-init" && p.words.len() <= 2
         // a bundle or a link opens as lines and a choice (`open x.wisp-task --json` printed text; QA round 30)
         // (its own flags among the words: `open x.wisp-task --run --json` printed text, round 33)
@@ -351,10 +354,15 @@ fn here_only(p: &Parsed) -> Option<String> {
         (_, Some("machines")) => "wisp machines is this computer's list of machines: drop --on {on}",
         // this computer's own setup: `--on box hook install` put the hook in this repo, `skill install` wrote ~/.claude
         // here, `computer status` said this computer's (QA 2026-11-30, round 22)
-        (_, Some(c @ ("hook" | "hooks" | "skill" | "computer" | "cloud" | "accounts" | "version" | "shell-init")))
+        // `import` reads this computer's file and folder: on another machine it mixed both (QA round 55)
+        (_, Some(c @ ("hook" | "hooks" | "skill" | "computer" | "cloud" | "accounts" | "version" | "shell-init" | "import")))
             if p.words.len() <= 3 =>
         {
             return Some(format!("wisp {c} works on this computer: run it on {on}"));
+        }
+        // this repo's tracked history (`.wisp/tasks`): `--on bee ls --repo` listed this computer's (QA round 56)
+        (_, Some(c @ ("ls" | "list" | "tasks"))) if p.argv.iter().any(|a| matches!(a.as_str(), "--repo" | "--touching" | "--tracked")) => {
+            return Some(format!("wisp {c} --repo|--touching|--tracked reads this repo's history: run it on {on}"));
         }
         // this computer's repo and its .wisp/: `wisp --on box init` wrote files here (QA 2026-11-30)
         // (by its first word: they route as code verbs; in a command's shape, so `init the database schema` stays a prompt)
@@ -453,7 +461,12 @@ async fn not_a_task(p: &Parsed, home: &Path, port: u16, mut cat: Option<wisp_cli
     // for a built-in no plugin adds verbs to: nothing answering, the built-in usage says it
     if cat.is_none()
         && !words::OWN_HELP.contains(&first.as_str())
-        && ((words::command_shaped(&p.words, p.literal) && (!words::known(first) || words::is_group(first))) || maybe_group)
+        && ((words::command_shaped(&p.words, p.literal) && (!words::known(first) || words::is_group(first)))
+            || maybe_group
+            // a capitalised plugin name before its verb (`Runtime list`): its catalogue says (QA round 44)
+            // and a short line at all: a plugin's name typed wrong before its verb (`machiens ls`, `gaol set last`)
+            // launched (round 56); the catalogue says
+            || (2..=4).contains(&p.words.len()))
     {
         cat = quiet_catalogue(home, port, Some(first)).await.map(|(c, _)| c);
     }
@@ -467,8 +480,40 @@ async fn not_a_task(p: &Parsed, home: &Path, port: u16, mut cat: Option<wisp_cli
         return Some(cli::USAGE_EXIT);
     }
     let plugins: Vec<String> = cat.as_ref().map(|c| c.plugins().iter().map(|(p, _)| (*p).to_owned()).collect()).unwrap_or_default();
+    // a plugin's name in another case before one of its verbs (`wisp Runtime stop <id>` launched; QA round 44)
+    let lower = plugin_line(&p.words, &plugins);
+    // a short line only: `account login page needs a redesign for mobile users` was refused as `accounts login` (QA
+    // round 57)
+    // (three words at most: `Git status shows nothing`, `issue list is empty` are prompts; QA round 58)
+    if p.literal == args::Literal::No
+        && p.words.len() <= 3
+        && *first != lower[0]
+        && plugins.contains(&lower[0])
+        && cat.as_ref().is_some_and(|c| c.resolve(&lower).is_some())
+    {
+        // the plugin's name only: a whole line would drop `--on`/`-C` and act here (QA round 45)
+        eprintln!(
+            "  ✗ wisp {} isn't a command: did you mean wisp {} {} …?   (a task that says this: {} -- {})",
+            p.words.join(" "),
+            lower[0],
+            lower.get(1).map_or("", String::as_str),
+            words::hint_start(&p.argv, &p.words),
+            words::hint_tail(&p.argv, &p.words)
+        );
+        return Some(cli::USAGE_EXIT);
+    }
     match words::not_a_task(&p.words, p.literal, &plugins)? {
+        // a short id typed short after a verb that takes a task (`show 0123abcd`): no task by that id, as `resume`
+        // says (it printed the verb's usage, exit 2; QA round 59)
+        words::NotATask::Usage(w) if p.words.len() == 2 && short_id(&p.words[1]) && words::takes_task(&w) => {
+            eprintln!("  ✗ no task {}: a task's id is 12 characters or more (wisp ls shows them)", p.words[1]);
+            Some(cli::NOT_FOUND)
+        }
         words::NotATask::Usage(w) => {
+            // the flag it doesn't take, said (`blame a.rs:1 --bogus` printed only the usage; QA round 59)
+            if let Some(bad) = p.strays.first() {
+                eprintln!("  ✗ wisp {w} doesn't take {bad}");
+            }
             eprintln!("{}", words::usage(&w));
             Some(cli::USAGE_EXIT)
         }
@@ -548,6 +593,24 @@ async fn as_code(p: &Parsed, port: u16, cwd: &Path, home: &Path) -> Result<Optio
 }
 
 /// [`as_code`]'s commands.
+/// An id's first characters typed alone (`0123abcd`): 6 to 11 hex digits, one at least a digit.
+fn short_id(w: &str) -> bool {
+    (6..12).contains(&w.len()) && w.bytes().all(|b| b.is_ascii_hexdigit()) && w.bytes().any(|b| b.is_ascii_digit())
+}
+
+/// The folder `ls --repo <dir>` names: relative to `-C`, and one that's there (a missing one listed this repo;
+/// QA round 58).
+fn repo_dir(p: &Parsed, cwd: &Path) -> Result<Option<String>> {
+    let Some(d) = p.argv.iter().skip_while(|a| *a != "--repo").nth(1).filter(|d| !d.starts_with('-')) else {
+        return Ok(None);
+    };
+    let d = p.flags.cwd.clone().unwrap_or_else(|| cwd.to_owned()).join(d);
+    if !d.is_dir() {
+        return Err(CliError::Usage(format!("--repo {}: no such folder", d.display())));
+    }
+    Ok(Some(d.display().to_string()))
+}
+
 async fn code_verbs(p: &Parsed, port: u16, cwd: &Path, home: &Path) -> Result<Option<i32>> {
     let words = &p.words;
     let Some(first) = words.first().map(String::as_str) else { return Ok(None) };
@@ -583,7 +646,9 @@ async fn code_verbs(p: &Parsed, port: u16, cwd: &Path, home: &Path) -> Result<Op
             repo_cli::log(&p.argv, &code::Opts { words: Vec::new(), ..o.clone() }, cwd)?
         }
         "ls" | "list" if p.argv.iter().any(|a| a == "--repo") => {
-            repo_cli::log(&p.argv, &code::Opts { words: Vec::new(), ..o.clone() }, cwd)?
+            // `ls --repo <dir>`: that repo's history (the folder was dropped and this one listed; QA round 57)
+            let project = o.project.clone().or(repo_dir(p, cwd)?);
+            repo_cli::log(&p.argv, &code::Opts { words: Vec::new(), project, ..o.clone() }, cwd)?
         }
         // `-d` as launches take it: resume returns with the new id already (it printed the usage)
         "resume" if undetached(&o.words).len() == 1 => {
@@ -753,7 +818,17 @@ fn command_opts(p: &Parsed, first: &str) -> Result<code::Opts> {
     let rest: Vec<String> =
         p.argv[start.min(p.argv.len())..].iter().filter(|a| !(matches!(first, "ls" | "list") && *a == "-a")).cloned().collect();
     let o = code::opts(&rest);
+    // the launch flags typed before the command word are its too (`wisp --agent codex rerun <id>` ran on claude,
+    // `--timeout 1s rerun --wait` waited 30m; QA round 44)
+    let mut over = o.over.clone();
+    for (k, v) in [("agent", &p.flags.agent), ("model", &p.flags.model), ("effort", &p.flags.effort), ("mode", &p.flags.mode)] {
+        if let Some(v) = v {
+            over.entry(k.to_owned()).or_insert_with(|| Value::String(v.clone()));
+        }
+    }
     let o = code::Opts {
+        over,
+        timeout: o.timeout.clone().or_else(|| p.flags.timeout.clone()),
         json: o.json || p.flags.json,
         yes: o.yes || p.flags.yes,
         dry_run: o.dry_run || p.flags.dry_run,
@@ -775,6 +850,31 @@ fn command_opts(p: &Parsed, first: &str) -> Result<code::Opts> {
 fn opened_bundle(words: &[String]) -> bool {
     let plain: Vec<&String> = words.iter().skip(1).filter(|w| !w.starts_with('-')).collect();
     plain.len() == 1 && (["http", "gist:"].iter().any(|s| plain[0].starts_with(s)) || plain[0].ends_with(".wisp-task"))
+}
+
+/// A launch flag with no task: `wisp -a ls` read `ls` as the harness and opened the app (QA round 44).
+fn lone_launch_flags(p: &Parsed) -> Option<String> {
+    let f = &p.flags;
+    if !p.words.is_empty() || p.command.is_some() {
+        return None;
+    }
+    // `-C` names the folder the app opens in, which must be there (`wisp -C ls` opened it in "ls"; QA round 45)
+    if let Some(d) = f.cwd.as_ref().filter(|d| !d.is_dir()) {
+        return Some(format!("-C {}: no such folder", d.display()));
+    }
+    // and `-d`, `--wait`, `--timeout`, `--json` alone opened the app, exit 0 (round 45)
+    (f.agent.is_some()
+        || f.model.is_some()
+        || f.mode.is_some()
+        || f.effort.is_some()
+        || f.detach
+        || f.wait
+        || f.timeout.is_some()
+        || f.json)
+        .then(|| {
+            "--agent, --model, --mode, --effort, -d, --wait and --json go with a task or a command: wisp --agent codex \"what to do\""
+                .to_owned()
+        })
 }
 
 /// `wisp skill [install]` and `wisp add` with an option they don't read, or (`skill install`) any word: it wrote into
@@ -820,11 +920,17 @@ fn setup_slip(p: &Parsed) -> Option<String> {
 /// A command's option said wrong: a switch given a value that is neither true nor false (`import --yes=maybe` acted as
 /// --yes), a blank filter (`ls --crew=`), or an option `rerun`/`resume` don't read. `rerun` says its own `bad`.
 fn option_slip(first: &str, o: &code::Opts, argv: &[String]) -> Option<String> {
+    // `ls --repo` / `tasks --touching|--tracked` take their options only: words were dropped (`tasks fix the bug
+    // --tracked`; QA round 56)
+    let repo_log = matches!(first, "tasks" | "ls" | "list")
+        && argv.iter().any(|a| a == "--repo" || (first == "tasks" && (a == "--touching" || a == "--tracked")));
+    let log_word = log_stray(&o.words).filter(|_| repo_log).map(|w| format!("wisp {first} takes options here, not {w:?}"));
     // `skill install --project` is a switch there (a folder to every other command)
     o.bad
         .first()
         .filter(|_| words::known(first) && !matches!(first, "rerun" | "skill"))
         .cloned()
+        .or(log_word)
         .or_else(|| steer_option_slip(first, o, argv))
 }
 
@@ -872,6 +978,7 @@ fn steer_option_slip(first: &str, o: &code::Opts, argv: &[String]) -> Option<Str
         }
         "share" if task(target) => &["--to", "--level", "--out", "-o", "--access", "--expires", "--publish", "--password"],
         "shares" => &["--revoke", "--updates"],
+        "usage" => &["--agent", "-a"],
         "fmt" => &["--check", "-f", "--file"],
         "secret" => &[],
         "history" if o.words.first().is_some_and(|w| w == "export") => {
@@ -883,7 +990,9 @@ fn steer_option_slip(first: &str, o: &code::Opts, argv: &[String]) -> Option<Str
     if first == "fresh" && o.timeout.is_some() && !o.wait {
         return Some("--timeout is how long --wait waits: add --wait, or leave it out".to_owned());
     }
-    let rest = argv.iter().skip_while(|a| *a != first).skip(1).take_while(|a| *a != "--");
+    // on both sides of the command word: `wisp --dry-run notes last --set goal=x` rewrote the goal (QA round 43)
+    let at = argv.iter().position(|a| a == first).unwrap_or(0);
+    let rest = argv[..at].iter().chain(argv.iter().skip(at + 1).take_while(|a| *a != "--"));
     let option = |a: &&String| {
         let b = a.as_bytes();
         b.len() >= 2 && b[0] == b'-' && (b[1].is_ascii_alphabetic() || b[1] == b'-' && b.get(2).is_some_and(u8::is_ascii_alphabetic))
@@ -900,6 +1009,40 @@ fn steer_option_slip(first: &str, o: &code::Opts, argv: &[String]) -> Option<Str
 /// `--wait`/`--timeout` only where a run is waited for (`open x.wisp-task --run --wait` returned at once; QA round 34).
 const EVERY_COMMAND: [&str; 14] =
     ["--on", "--port", "-p", "--cwd", "-C", "--json", "-d", "--detach", "--yes", "-y", "--help", "-h", "--no-open", "--browser"];
+
+/// The line as a plugin's: its name in lowercase or one edit off one (`machiens ls`, `gaol set last` launched; QA
+/// round 56), its verb in lowercase.
+fn plugin_line(words: &[String], plugins: &[String]) -> Vec<String> {
+    let name = words.first().map(|w| w.to_lowercase()).unwrap_or_default();
+    let near_name = plugins.iter().filter(|n| n.len() >= 4).find(|n| **n == name || words::one_edit(&name, n)).cloned();
+    words
+        .iter()
+        .enumerate()
+        .map(|(i, w)| match i {
+            0 => near_name.clone().unwrap_or_else(|| w.to_lowercase()),
+            1 => w.to_lowercase(),
+            _ => w.clone(),
+        })
+        .collect()
+}
+
+/// A word `ls --repo` / `tasks --touching|--tracked` don't read: not one of their options or an option's value.
+fn log_stray(words: &[String]) -> Option<String> {
+    let mut it = words.iter();
+    while let Some(w) = it.next() {
+        if matches!(w.as_str(), "--touching" | "--path" | "--agent" | "--grep" | "--project") {
+            it.next();
+        } else if w == "--repo" {
+            // its folder is optional (`ls --repo --grep x` took `--grep` for it; QA round 57)
+            if it.clone().next().is_some_and(|v| !v.starts_with('-')) {
+                it.next();
+            }
+        } else if !w.starts_with('-') {
+            return Some(w.clone());
+        }
+    }
+    None
+}
 
 fn undetached(words: &[String]) -> Vec<String> {
     words.iter().filter(|w| !matches!(w.as_str(), "-d" | "--detach")).cloned().collect()
@@ -1184,15 +1327,16 @@ async fn live(p: &Parsed, home: &Path, port: u16, read: &mut Option<wisp_cli_cor
     }
     let code = match p.command {
         // `last` is the newest task; a task that isn't there is said at once (QA round 14 #7: `attach last` hung)
+        // the watch arms come before `commands::run`: its stray-flag refusal is theirs too, said before connecting
+        // (and `attach <id> --bgus`, which fell to a launch; QA round 40)
+        Some(cmd @ ("show" | "ls" | "list" | "attach")) if (f.watch || cmd == "attach") && commands::refused_flag(p, cmd).is_some() => {
+            eprintln!("{}", commands::refused_flag(p, cmd).unwrap_or_default());
+            cli::USAGE_EXIT
+        }
         Some("attach") => {
             let c = Client::connect(port, true).await?;
             let id = scripted::task_id(&c, scripted::need(words.get(1), "session id")?).await?;
             attach::attach(&c, home, &id, attach::Mode { interactive: tty, until_idle: !tty, fresh: false }).await?
-        }
-        // the watch arms come before `commands::run`: its stray-flag refusal is theirs too, said before connecting
-        Some(cmd @ ("show" | "ls" | "list")) if f.watch && commands::refused_flag(p, cmd).is_some() => {
-            eprintln!("{}", commands::refused_flag(p, cmd).unwrap_or_default());
-            cli::USAGE_EXIT
         }
         Some("show") if f.watch => {
             let c = Client::connect(port, true).await?;

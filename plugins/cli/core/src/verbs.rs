@@ -44,7 +44,10 @@ pub fn path_of(id: &str) -> (String, Vec<String>) {
 
 /// `send_now`, `sendNow` and `send-now` are one word.
 fn same(a: &str, b: &str) -> bool {
-    kebab(a) == b
+    // typed with a capital (`machines Remove bee`, `runtime Stop <id>`) is no verb: it ran it (QA round 50); a case
+    // variant is refused as a slip
+    // (any capital: `set-Mode` changed a task's mode; round 51)
+    !a.contains(|c: char| c.is_ascii_uppercase()) && kebab(a) == b
 }
 
 /// What `wisp` does with the options it reads itself before a generated verb sees the rest.
@@ -52,6 +55,9 @@ fn same(a: &str, b: &str) -> bool {
 pub struct Own {
     pub json: bool,
     pub help: bool,
+    /// `--on`/`--port`/`--cwd` taken off the verb's words: the caller checks wisp read them (`runtime rename --on bee
+    /// last q2` ran here: the parser had kept `--on bee` as words; QA round 54)
+    pub globals: Vec<String>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -144,25 +150,48 @@ pub fn own(rest: &[String], spec: &ArgSpec) -> (Own, Vec<String>) {
     }
     let mut o = Own::default();
     let mut out = Vec::new();
-    let mut it = rest.iter();
-    while let Some(a) = it.next() {
+    // after `--` everything is the verb's words; `--on`/`--port`/`--cwd` between two of its words are words too (`runtime
+    // rename <id> deploy --on friday please` renamed it here, the machine dropped; QA round 53)
+    let end = rest.iter().position(|a| a == "--").unwrap_or(rest.len());
+    // the verb's words: neither a flag nor a flag's value (`--since-seq 3`'s `3`)
+    let mut word = vec![false; end];
+    let mut k = 0;
+    while k < end {
+        let a = &rest[k];
+        if a.starts_with('-') && a.len() > 1 && !a.contains('=') {
+            let field = a.strip_prefix("--").and_then(|n| spec.field(n)).is_some_and(|f| f.kind != Kind::Bool);
+            k += if field || global(a).is_some_and(|(_, v)| v) { 2 } else { 1 };
+            continue;
+        }
+        word[k] = !a.starts_with('-');
+        k += 1;
+    }
+    let mut it = rest[..end].iter().enumerate();
+    while let Some((i, a)) = it.next() {
         let (flag, inline) = a.split_once('=').map_or((a.as_str(), false), |(f, _)| (f, true));
+        let valued = global(flag).is_some_and(|(_, v)| v) && !inline;
+        let between = word[..i].iter().any(|w| *w) && word.get(i + 1 + usize::from(valued)..).is_some_and(|r| r.iter().any(|w| *w));
+        // (the ones that say where it runs, `=` form too: `--json`/`--yes` between words stay wisp's switches)
+        if between && global(flag).is_some_and(|(_, v)| v) {
+            out.push(a.clone());
+            continue;
+        }
         match a.as_str() {
             "--json" => o.json = true,
             "--help" | "-h" => o.help = true,
             _ => match global(flag) {
                 // the verb's own field of that name (long form only): it reads it
                 Some((name, _)) if flag.starts_with("--") && spec.field(name).is_some() => out.push(a.clone()),
-                Some((_, true)) => {
-                    if !inline {
-                        it.next();
-                    }
+                Some((name, true)) => {
+                    let v = if inline { a.split_once('=').map(|(_, v)| v.to_owned()) } else { it.next().map(|(_, v)| v.clone()) };
+                    o.globals.push(format!("--{name} {}", v.unwrap_or_default()));
                 }
                 Some((_, false)) if !inline => {}
                 _ => out.push(a.clone()),
             },
         }
     }
+    out.extend(rest[end..].iter().cloned());
     (o, out)
 }
 
@@ -175,8 +204,9 @@ fn value_of(f: &Field, raw: &str) -> Result<Value, Usage> {
         Kind::Num => raw
             .parse::<i64>()
             .map(Value::from)
-            .or_else(|_| raw.parse::<f64>().map(Value::from))
-            .map_err(|_| Usage(format!("--{} takes a number, not {raw:?}", f.flag()))),
+            // a finite one: `nan`/`inf` parse as f64 and went out as null (QA round 53)
+            .or_else(|_| raw.parse::<f64>().ok().filter(|x| x.is_finite()).map(Value::from).ok_or(()))
+            .map_err(|()| Usage(format!("--{} takes a number, not {raw:?}", f.flag()))),
         Kind::Bool => match raw {
             "true" | "yes" | "on" | "1" => Ok(json!(true)),
             "false" | "no" | "off" | "0" => Ok(json!(false)),
@@ -284,7 +314,9 @@ pub fn build(v: &Verb, rest: &[String]) -> Result<Value, Usage> {
             }
             continue;
         }
-        let negated = name.strip_prefix("no-").and_then(|n| spec.field(n).filter(|f| f.kind == Kind::Bool));
+        // the field's own name or flag, exactly: `--no-Pinned` unpinned, `--turnid` set turnId (QA round 52)
+        let exact = |n: &str| spec.fields.iter().find(|f| f.name == n || f.flag() == n);
+        let negated = name.strip_prefix("no-").and_then(|n| exact(n).filter(|f| f.kind == Kind::Bool));
         if let Some(f) = negated {
             put(&mut obj, f, json!(false));
             continue;
@@ -299,7 +331,8 @@ pub fn build(v: &Verb, rest: &[String]) -> Result<Value, Usage> {
             obj.insert(camel(&name), raw.map_or(json!(true), |r| untyped(&r)));
             continue;
         }
-        let Some(f) = spec.field(&name) else {
+        // a flag typed with a capital (`--Name x` set the name; QA round 50) is none of the verb's
+        let Some(f) = exact(&name) else {
             let known: Vec<String> = spec.fields.iter().map(|f| format!("--{}", f.flag())).collect();
             return Err(Usage(if known.is_empty() {
                 format!("wisp {} takes no --{name} (see --help)", v.path())
@@ -344,14 +377,34 @@ pub fn build(v: &Verb, rest: &[String]) -> Result<Value, Usage> {
     if !spec.object {
         return Ok(Value::Object(obj));
     }
-    if let Some(miss) = spec.fields.iter().find(|f| !f.optional && f.kind != Kind::Bool && !obj.contains_key(&f.name)) {
-        let doc = if miss.doc.is_empty() { String::new() } else { format!(" ({})", miss.doc) };
-        return Err(Usage(format!("wisp {} needs --{}{doc}", v.path(), miss.flag())));
-    }
+    required(v, spec, &mut obj)?;
     if spec.none && obj.is_empty() {
         return Ok(Value::Null);
     }
     Ok(Value::Object(obj))
+}
+
+/// The fields the verb needs: a switch its name says filled in, any other missing one asked for (exit 2).
+fn required(v: &Verb, spec: &ArgSpec, obj: &mut serde_json::Map<String, Value>) -> Result<(), Usage> {
+    // a switch the verb's name says, not typed: `runtime pin <task>` pins, `archive` archives, `mark-read` marks read (it
+    // said "needs --pinned"; QA round 49). Only these: any other missing switch is asked for, never guessed (a guess
+    // of "no" switched a plugin off and denied approvals; round 52)
+    let verb = v.path();
+    let verb = verb.rsplit(' ').next().unwrap_or_default().to_owned();
+    for (vb, field, on) in [("pin", "pinned", true), ("archive", "archived", true), ("mark-read", "unread", false)] {
+        if verb == vb && spec.fields.iter().any(|f| f.name == field && f.kind == Kind::Bool && !f.optional) && !obj.contains_key(field) {
+            obj.insert(field.to_owned(), Value::Bool(on));
+        }
+    }
+    if let Some(miss) = spec.fields.iter().find(|f| !f.optional && f.kind == Kind::Bool && !obj.contains_key(&f.name)) {
+        let doc = if miss.doc.is_empty() { String::new() } else { format!(" ({})", miss.doc) };
+        return Err(Usage(format!("wisp {} needs --{} or --no-{}{doc}", v.path(), miss.flag(), miss.flag())));
+    }
+    if let Some(miss) = spec.fields.iter().find(|f| !f.optional && f.kind != Kind::Bool && !obj.contains_key(&f.name)) {
+        let doc = if miss.doc.is_empty() { String::new() } else { format!(" ({})", miss.doc) };
+        return Err(Usage(format!("wisp {} needs --{}{doc}", v.path(), miss.flag())));
+    }
+    Ok(())
 }
 
 fn kind_hint(f: &Field) -> String {

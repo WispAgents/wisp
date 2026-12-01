@@ -398,7 +398,8 @@ pub fn task_ref(w: &str) -> bool {
 /// launched), never with words after it (`wisp stop 2 servers that hang` was `stop`; QA 2026-11-30).
 pub fn plain_ref(w: &str) -> bool {
     let hex = (12..=32).contains(&w.len()) && w.bytes().all(|b| b.is_ascii_hexdigit());
-    w == "last" || session_id(w) || hex
+    // `last` in any case: `wisp shwo LAST` launched where `shwo last` was refused (QA round 46)
+    w.eq_ignore_ascii_case("last") || session_id(w) || hex
 }
 
 /// `LAST`, `Last` as `last`, after a word that takes a task (`reply LAST hello` launched; QA 2026-11-30): the parsed
@@ -413,8 +414,20 @@ fn last_spelled(words: &mut [String], argv: &mut [String]) {
     if !words.first().is_some_and(|v| TASK_VERBS.contains(&v.to_lowercase().as_str())) {
         return;
     }
-    let Some(w) = words.get(1).filter(|w| *w != "last" && w.eq_ignore_ascii_case("last")).cloned() else { return };
-    "last".clone_into(&mut words[1]);
+    // the task word, past the command's own options (`rerun --steps 1 LAST`, `fresh --print LAST`; QA round 46)
+    let mut at = 1;
+    while words.get(at).is_some_and(|w| w.starts_with('-')) {
+        at += if words[at].starts_with("--")
+            && !words[at].contains('=')
+            && words.get(at + 1).is_some_and(|v| !v.starts_with('-') && !v.eq_ignore_ascii_case("last"))
+        {
+            2
+        } else {
+            1
+        };
+    }
+    let Some(w) = words.get(at).filter(|w| *w != "last" && w.eq_ignore_ascii_case("last")).cloned() else { return };
+    "last".clone_into(&mut words[at]);
     if let Some(a) = argv.iter_mut().find(|a| **a == w) {
         "last".clone_into(a);
     }
@@ -713,7 +726,8 @@ fn prompt_flags(input: &[String], home: &Path, cwd: &Path) -> Vec<bool> {
     let mut mid = vec![false; input.len()];
     let key = |a: &str| a.split_once('=').map_or(a, |(k, _)| k).to_owned();
     let flaglike = |a: &str| short_flag_shaped(a) || (a.starts_with("--") && a.as_bytes().get(2).is_some_and(u8::is_ascii_alphabetic));
-    let ours = |a: &str| flaglike(a) && takes_value(&key(a)).is_some();
+    // (`--factory` is read by the parser itself: `review the --factory default flow` launched a factory run; round 50)
+    let ours = |a: &str| flaglike(a) && (takes_value(&key(a)).is_some() || key(a) == "--factory");
     let valued = |a: &str| !a.contains('=') && takes_value(&key(a)) == Some(true);
     // the prompt's own words: neither a flag nor a flag's value
     let mut plain = vec![false; end];
@@ -724,10 +738,28 @@ fn prompt_flags(input: &[String], home: &Path, cwd: &Path) -> Vec<bool> {
             j += 2;
             continue;
         }
+        // `--factory NAME` after the prompt: its name is no prompt word (`"fix it" --factory itr` folded both into the
+        // prompt; workflows QA 2026-12-01)
+        if a == "--factory" && input.get(j + 1).is_some_and(|v| j + 1 < end && factory_name(v)) {
+            j += 2;
+            continue;
+        }
         plain[j] = !flaglike(a);
+        // a flag wisp doesn't take (`--mdoe plan`): its value isn't the prompt's word, so a flag before it stays wisp's
+        // (`fix it --on bee --mdoe plan` folded `--on bee` into the prompt; QA round 39)
+        if flaglike(a) && a.starts_with("--") && !a.contains('=') && !ours(a) && input.get(j + 1).is_some_and(|v| !flaglike(v)) {
+            j += 1;
+        }
         j += 1;
     }
     let Some(mut first) = plain.iter().position(|p| *p) else { return mid };
+    // a line refused without its flags is a command typed wrong, and its flags stay wisp's (`wisp shwo --on bee last`,
+    // `wisp stop --on bee lst` launched with `--on bee` as prompt words; QA round 48)
+    let said: Vec<String> = (0..end).filter(|j| plain[*j]).map(|j| input[j].to_lowercase()).collect();
+    let typed: Vec<String> = (0..end).filter(|j| plain[*j]).map(|j| input[j].clone()).collect();
+    if crate::words::not_a_task(&typed, Literal::No, &[]).is_some() || crate::words::no_task(&said, Literal::No).is_some() {
+        return mid;
+    }
     // a command's line keeps its flags (`ls -a --state x`); a prompt that starts with a command word is a prompt
     // (`wisp add a test for the --wait flag` dropped `--wait` and waited; QA round 38), and `reply`/`btw`'s text starts
     // after the task (`reply last explain the --wait option` sent "explain the option")
@@ -740,7 +772,25 @@ fn prompt_flags(input: &[String], home: &Path, cwd: &Path) -> Vec<bool> {
         Some(_) => return mid,
         // a group or a strict command's word keeps its flags (`wisp machines --json get bee` launched "machines --json
         // get bee"); only the words a prompt may start with (`add`, `ship`, `track` …) begin one
-        None if crate::words::known(&input[first]) && !crate::words::PROMPT_WORDS.contains(&input[first].as_str()) => return mid,
+        // …unless it's a group whose next word is none of its verbs: its line is a prompt (`wisp share docs about
+        // --agent codex usage` ran on codex; QA round 39)
+        None if crate::words::known(&input[first]) && !crate::words::PROMPT_WORDS.contains(&input[first].as_str()) => {
+            let next = (first + 1..end).find(|j| plain[*j]).map(|j| input[j].as_str());
+            // (a plugin's group lists its verbs only at run time: `crew`, `machines`, `settings` keep their flags)
+            let listed = !matches!(input[first].as_str(), "crew" | "machines" | "machine" | "settings");
+            // a task verb's word that names no task here is a prompt too (`wisp reply to the --agent codex issue` ran on
+            // codex; QA round 41)
+            let group = crate::words::is_group(&input[first]);
+            // (only the groups a prompt may start with: a strict one keeps its flags and refuses the slip, `wisp task
+            // --on bee spek last` launched; QA round 49)
+            let prompt = listed
+                && (!group
+                    || crate::words::PROMPT_GROUPS.contains(&input[first].as_str())
+                        && next.is_some_and(|w| !crate::words::own_verb(&input[first], w)));
+            if !prompt {
+                return mid;
+            }
+        }
         None => {}
     }
     for i in first + 1..end {
@@ -751,6 +801,22 @@ fn prompt_flags(input: &[String], home: &Path, cwd: &Path) -> Vec<bool> {
     mid
 }
 
+/// The words without the flags no one takes and a long one's value (`--to file`, `--timout 5`).
+fn without_strays(words: &[String], strays: &[String]) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut it = words.iter().peekable();
+    while let Some(w) = it.next() {
+        if strays.contains(w) {
+            if w.starts_with("--") && !w.contains('=') {
+                it.next_if(|v| !v.starts_with('-'));
+            }
+            continue;
+        }
+        out.push(w.clone());
+    }
+    out
+}
+
 pub fn parse(input: &[String], env_port: Option<&str>, home: &Path, cwd: &Path) -> Result<Parsed, UsageError> {
     let mut argv: Vec<String> = Vec::with_capacity(input.len());
     let mut flags = Flags::defaults(env_port);
@@ -759,7 +825,11 @@ pub fn parse(input: &[String], env_port: Option<&str>, home: &Path, cwd: &Path) 
     let mut literal = Literal::No;
     // --state=review is --state review (it used to become a word, and the filter was dropped); see `spelled`
     let mut literal_from = None;
-    let mid = prompt_flags(input, home, cwd);
+    // (with `LAST` read as `last`: `reply LAST --queue hi` was taken for a prompt and `--queue` went into the text, cutting
+    // into the running turn; QA round 44)
+    let spelled_last: Vec<String> =
+        input.iter().map(|a| if a.eq_ignore_ascii_case("last") { "last".to_owned() } else { a.clone() }).collect();
+    let mid = prompt_flags(&spelled_last, home, cwd);
     let mut kept = std::collections::HashSet::new();
     for (n, a) in input.iter().enumerate() {
         if a == "--" {
@@ -836,12 +906,32 @@ pub fn parse(input: &[String], env_port: Option<&str>, home: &Path, cwd: &Path) 
         }
         i += 1;
     }
-    if literal == Literal::No {
-        last_spelled(&mut words, &mut argv);
-    }
     // `-C dir` is where `wisp add <folder>` looks
     let at = flags.cwd.clone().unwrap_or_else(|| cwd.to_owned());
-    let command = command_of(&words, literal, home, &at);
+    // `LAST` is `last` only for a command's line: a prompt keeps its words (`wisp stop Last the server` launched "stop
+    // last the server"; QA round 44)
+    if literal == Literal::No {
+        let (mut w, mut a) = (words.clone(), argv.clone());
+        last_spelled(&mut w, &mut a);
+        let counted: Vec<String> = w.iter().filter(|x| !strays.contains(x)).cloned().collect();
+        // a command's line, or `<verb> LAST` with no sentence after it (`Show LAST` launched, `notes LAST` printed the
+        // usage; QA round 45): a stray's value (`--to file`) is no sentence
+        let said = without_strays(&w, &strays);
+        if w != words && (command_of(&counted, literal, home, &at).is_some() || !crate::words::last_sentence(&said)) {
+            (words, argv) = (w, a);
+        }
+    }
+    // a flag no one takes is counted out: `stop last --bgus` was no longer "stop and task ids", fell to a launch and
+    // its hint launched "stop last --bgus" (QA round 40); the command refuses the flag itself
+    // Only for the commands that do (`commands::own_flags`): `wisp serve --port 4977 --bogus` started a server that never
+    // returned (the CI hang); the others keep the stray in their words and refuse the line as before. A stray's value
+    // too: `wait last --timout 5` read as `wait last 5`, a sentence, and launched a hint (QA round 47)
+    let checks = words.first().is_some_and(|w| crate::commands::own_flags(w).is_some());
+    let counted = if checks { without_strays(&words, &strays) } else { words.clone() };
+    // …but one before the command word is no command's: `wisp --verbsoe stop last` ran `stop` with "stop" as its first
+    // task and stopped the running one (QA round 42); the launch refuses it ("wisp takes no --verbsoe")
+    let before = words.first().is_some_and(|w| strays.contains(w));
+    let command = if before { None } else { command_of(&counted, literal, home, &at) };
     Ok(Parsed { action: Action::Run, flags, words, literal, command, argv, strays })
 }
 

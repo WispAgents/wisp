@@ -175,6 +175,29 @@ async fn machine_by_name(c: &Client, cmd: &str, args: &mut Value) -> Result<()> 
 
 /// The words after the verb, as typed: from the raw argv (the global parser has eaten flags such as
 /// `--mode` that a command may declare too).
+/// The flags typed between the verb's own words (`machines --json get`): the parser took them as wisp's.
+fn between(argv: &[String], words: &[String], taken: usize) -> Vec<String> {
+    let mut want = words.iter().take(taken).peekable();
+    let mut out = Vec::new();
+    let mut it = argv.iter();
+    // and before the group (`wisp --draft machines get bee` dropped `--draft`; QA round 43)
+    while let Some(a) = it.next() {
+        if want.peek().is_none() {
+            break;
+        }
+        if want.peek().is_some_and(|w| *w == a) {
+            want.next();
+        } else if a.starts_with('-') {
+            out.push(a.clone());
+            // its value, for a flag that takes one
+            if !a.contains('=') && crate::args::takes_value(a) == Some(true) {
+                it.next();
+            }
+        }
+    }
+    out
+}
+
 /// After the verb's own words wherever they sit: a flag between the group and its verb (`wisp machines --json get bee`)
 /// made the verb's argument "get bee" (QA round 38).
 fn rest_after(argv: &[String], words: &[String], taken: usize) -> Vec<String> {
@@ -207,7 +230,21 @@ pub async fn generated(c: &Client, cat: &Catalogue, words: &[String], argv: &[St
     } else {
         (v, taken)
     };
+    // a flag between the group and its verb is wisp's or nothing: `crew --agent codex list` dropped it (QA round 39)
+    if let Some(bad) = between(argv, words, taken).into_iter().find(|a| {
+        !matches!(a.split_once('=').map_or(a.as_str(), |(k, _)| k), "--json" | "--on" | "--port" | "-p" | "--cwd" | "-C" | "--no-open")
+    }) {
+        eprintln!("  ✗ wisp {} doesn't take {bad} (wisp {} --help)", words[..taken].join(" "), words[..taken].join(" "));
+        return Ok(Some(USAGE_EXIT));
+    }
     let (own, rest) = verbs::own(&rest_after(argv, words, taken), &v.spec);
+    // a `--on`/`--port`/`--cwd` the parser kept as a word (after a plugin's name it can't tell): taken off here it was
+    // dropped, and the verb ran on this machine (QA round 54)
+    if let Some(g) = own.globals.iter().find(|g| g.split(' ').next().is_some_and(|f| words.iter().any(|w| w == f))) {
+        let flag = g.split(' ').next().unwrap_or_default();
+        eprintln!("  ✗ {flag} after the verb isn't read: put it first, wisp {g} {} …", words[..taken].join(" "));
+        return Ok(Some(USAGE_EXIT));
+    }
     if own.help {
         say(&verbs::help_verb(v));
         return Ok(Some(0));
@@ -220,13 +257,53 @@ pub async fn generated(c: &Client, cat: &Catalogue, words: &[String], argv: &[St
             // after this run's machine and launch flags (`--mode plan` went into the prompt; QA round 34)
             // (the launch flags are in the head only: after `--` they became the prompt's words; QA round 37)
             let verb: Vec<String> = words[..taken].iter().map(|w| shell_word(w)).collect();
-            let tail = crate::words::hint_tail(&rest, &[]);
-            eprintln!("  ✗ {u}\n  a task that says this: {} -- {} {tail}", crate::words::hint_head(), verb.join(" "));
+            // a field the verb needs: its help, never a prompt (`wisp history list` offered a paid "history list"; QA
+            // round 41)
+            if u.to_string().contains("needs --") {
+                eprintln!("  ✗ {u}\n  wisp {} --help lists what it takes", verb.join(" "));
+                return Ok(Some(USAGE_EXIT));
+            }
+            // the verb's line as typed after `--` (its own `--port`, `--agent`, `--on done` are its fields, not wisp's:
+            // they moved before `--` and ran the task elsewhere; QA round 46); before it, what was typed before the group
+            let at = argv.iter().position(|a| *a == words[0]).unwrap_or(0);
+            let head = format!("{} {}", crate::client::wisp_here(), crate::words::launch_flags_of(&argv[..at], &[]));
+            let tail: Vec<String> = rest.iter().map(|w| shell_word(w)).collect();
+            eprintln!("  ✗ {u}\n  a task that says this: {} -- {} {}", head.trim_end(), verb.join(" "), tail.join(" "));
             return Ok(Some(USAGE_EXIT));
         }
     };
     machine_by_name(c, &v.info.id, &mut args).await?;
     here_paths(c, &mut args);
+    // a task as every task verb takes it: `last`, a short id (`goal set last …` said "no task last"; QA round 40)
+    // the verbs whose `id` (ship's `session`) is a task (QA rounds 40, 41, 46)
+    let tasks = ["goal.", "runtime.", "review.", "threads.", "terminal.", "worktrees.", "risk.", "history.", "lsp."];
+    let task_key = if v.info.id.starts_with("ship.") {
+        "session"
+    } else if tasks.iter().any(|t| v.info.id.starts_with(t)) {
+        "id"
+    } else {
+        "sessionId"
+    };
+    // (a task that isn't there is "no task", exit 4: `goal check nonexistent` said "No finished turn", exit 1)
+    // and the other fields that name a task (`sandbox drop --task LAST` dropped nothing, `runtime agent sessions last`
+    // said "no task last"; QA round 47)
+    for k in [task_key, "sessionId", "session", "taskId", "task", "parentId", "of"] {
+        if let Some(Value::String(s)) = args.get(k).cloned().filter(|s| s.as_str().is_some_and(|s| !s.is_empty())) {
+            // `LAST` in any case is `last`, as the task verbs take it (QA round 41)
+            let s = if s.eq_ignore_ascii_case("last") { "last".to_owned() } else { s };
+            // one task: the field took every word after it (`runtime stop last now please` said "no task last now
+            // please", exit 4; QA round 45)
+            if s.contains(char::is_whitespace) {
+                return Err(CliError::Usage(format!("wisp {} takes one task, not \"{s}\"", words[..taken].join(" "))));
+            }
+            // `later cancel <x>` takes a plan's id too: a word that's neither `last` nor a short id goes as typed, and
+            // later says what's there (it said "no task <plan>"; CI on #1170, audit H7)
+            if v.info.id.starts_with("later.") && s != "last" && !crate::args::short_id(&s) {
+                continue;
+            }
+            args[k] = Value::String(crate::scripted::task_id(c, &s).await?);
+        }
+    }
     let named = goal_by_name(&v.info.id, &rest, &mut args);
     let sent = args.clone();
     // what `crew update` changes, said against the member as it was (audit I7)
@@ -247,6 +324,10 @@ pub async fn generated(c: &Client, cat: &Catalogue, words: &[String], argv: &[St
         }
         r => r?,
     };
+    // a verb that answers `{"error": …}` failed (`runtime agent stats last` printed it, exit 0; QA round 47)
+    if let Some(e) = out.as_object().filter(|o| o.len() == 1).and_then(|o| o.get("error")).and_then(Value::as_str) {
+        return Err(CliError::said(e.to_owned()));
+    }
     let json = own.json || argv.iter().any(|a| a == "--json");
     match crate::said::said(&v.info.id, &sent, &out, before.as_ref()).filter(|_| !json) {
         Some(line) => say(&line),

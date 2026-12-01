@@ -36,15 +36,66 @@ pub fn topic_of(glob: &str) -> std::result::Result<String, String> {
     }
 }
 
+/// `wisp events parked`: the deliveries that failed, as lines or `--json`.
+async fn parked(c: &Client, json: bool) -> Result<i32> {
+    let v = c.cmd("events.parked", json!({})).await?;
+    // `--json`: the list as it is (it printed nothing; QA round 59), and an empty one says so
+    if json {
+        say(&serde_json::to_string_pretty(&v).unwrap_or_default());
+        return Ok(0);
+    }
+    if v.as_array().is_none_or(Vec::is_empty) {
+        say("(none)");
+    }
+    for p in v.as_array().into_iter().flatten() {
+        say(&format!(
+            "#{:<6} {}/{}  {}",
+            p["seq"],
+            p["plugin"].as_str().unwrap_or(""),
+            p["name"].as_str().unwrap_or(""),
+            p["why"].as_str().unwrap_or("")
+        ));
+    }
+    Ok(0)
+}
+
 pub async fn run(c: &Client, argv: &[String], json: bool) -> Result<i32> {
     let at = argv.iter().position(|a| a == "events").map_or(0, |i| i + 1);
     let rest = &argv[at.min(argv.len())..];
-    let verb = rest.first().map_or("tail", String::as_str);
-    let arg1 = rest.get(1).filter(|a| !a.starts_with('-')).and_then(|a| a.trim_start_matches('#').parse::<u64>().ok());
+    // a flag first is `tail`'s (`wisp events --json` was refused, though `wisp events` is `events tail`; QA round 59)
+    let verb = rest.first().filter(|a| !a.starts_with('-')).map_or("tail", String::as_str);
+    // the words after the verb, past its flags (`events why --json 1` missed the 1; QA round 56)
+    let plain: Vec<&String> = rest.iter().skip(1).filter(|a| !a.starts_with('-')).collect();
+    let arg1 = plain.first().and_then(|a| a.trim_start_matches('#').parse::<u64>().ok());
+    let takes = match verb {
+        "why" | "retry" => 1,
+        "parked" | "ls" => 0,
+        _ => usize::MAX,
+    };
+    if let Some(extra) = plain.get(takes) {
+        return Err(CliError::Usage(format!("wisp events {verb} doesn't take {extra:?}")));
+    }
+    if rest.last().is_some_and(|a| matches!(a.as_str(), "--type" | "--subject" | "--since" | "--limit")) {
+        return Err(CliError::Usage(format!("{} needs a value", rest[rest.len() - 1])));
+    }
     match verb {
         "tail" => {
+            // its options only: a word after it was dropped (`events tail foo` tailed everything; QA round 55)
+            let mut it = rest.iter().skip(usize::from(rest.first().is_some_and(|v| v == "tail")));
+            while let Some(a) = it.next() {
+                if matches!(a.as_str(), "--type" | "--subject" | "--since" | "--limit") {
+                    it.next();
+                } else if !a.starts_with('-') {
+                    return Err(CliError::Usage(format!("wisp events tail takes --type, --subject, --since, --limit, --follow, not {a}")));
+                }
+            }
             let ty = flag(rest, "--type").unwrap_or("*");
-            let subject = flag(rest, "--subject");
+            // a task as every task verb takes it (`--subject last` matched nothing)
+            let subject = match flag(rest, "--subject") {
+                Some(s) if s.eq_ignore_ascii_case("last") || crate::args::short_id(s) => Some(crate::scripted::task_id(c, s).await?),
+                other => other.map(str::to_owned),
+            };
+            let subject = subject.as_deref();
             if rest.iter().any(|a| a == "--follow" || a == "-f") {
                 let topic = topic_of(ty).map_err(CliError::said)?;
                 return crate::attach::events_follow(c, &topic, subject, json).await;
@@ -53,8 +104,12 @@ pub async fn run(c: &Client, argv: &[String], json: bool) -> Result<i32> {
             if let Some(s) = subject {
                 args["subject"] = json!(s);
             }
-            if let Some(s) = flag(rest, "--since").and_then(|s| s.parse::<u64>().ok()) {
-                args["since"] = json!(s);
+            // a cursor wisp can read, or the command line's mistake (`--since abc` listed from the start; QA round 55)
+            if let Some(s) = flag(rest, "--since") {
+                let n = s
+                    .parse::<u64>()
+                    .map_err(|_| CliError::Usage(format!("--since {s}: an event number (wisp events tail --json shows them)")))?;
+                args["since"] = json!(n);
             }
             if let Some(n) = flag(rest, "--limit").and_then(|s| s.parse::<u32>().ok()) {
                 args["limit"] = json!(n);
@@ -66,7 +121,7 @@ pub async fn run(c: &Client, argv: &[String], json: bool) -> Result<i32> {
             Ok(0)
         }
         "why" => {
-            let seq = arg1.ok_or_else(|| CliError::said("wisp events why <seq>"))?;
+            let seq = arg1.ok_or_else(|| CliError::Usage("wisp events why <seq>: an event number".into()))?;
             let chain = c.cmd("events.why", json!({ "seq": seq })).await?;
             for (i, v) in chain.as_array().into_iter().flatten().enumerate() {
                 say(&format!("{}{}", "  ".repeat(i), line(v, json)));
@@ -74,24 +129,12 @@ pub async fn run(c: &Client, argv: &[String], json: bool) -> Result<i32> {
             Ok(0)
         }
         "retry" => {
-            let seq = arg1.ok_or_else(|| CliError::said("wisp events retry <seq>"))?;
+            let seq = arg1.ok_or_else(|| CliError::Usage("wisp events retry <seq>: an event number".into()))?;
             let v = c.cmd("events.retry", json!({ "seq": seq })).await?;
             say(&format!("  ✓ delivered again to {} subscription(s)", v["delivered"]));
             Ok(0)
         }
-        "parked" => {
-            let v = c.cmd("events.parked", json!({})).await?;
-            for p in v.as_array().into_iter().flatten() {
-                say(&format!(
-                    "#{:<6} {}/{}  {}",
-                    p["seq"],
-                    p["plugin"].as_str().unwrap_or(""),
-                    p["name"].as_str().unwrap_or(""),
-                    p["why"].as_str().unwrap_or("")
-                ));
-            }
-            Ok(0)
-        }
+        "parked" => parked(c, json).await,
         "ls" => {
             let v = c.cmd("events.ls", json!({})).await?;
             if json {
@@ -104,7 +147,7 @@ pub async fn run(c: &Client, argv: &[String], json: bool) -> Result<i32> {
             }
             Ok(0)
         }
-        other => Err(CliError::said(format!("wisp events {other}: tail, why, retry, parked or ls"))),
+        other => Err(CliError::Usage(format!("wisp events {other}: tail, why, retry, parked or ls"))),
     }
 }
 

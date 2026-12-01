@@ -8,10 +8,10 @@ import type { LimitRef } from "./LimitRef";
  */
 export type AddArgs = { sessionId: string, text?: string, remind?: boolean, by?: string, attachments?: Array<unknown>, goal?: number, held?: LaterHeld, limit?: LimitRef, 
 /**
- * when: a date and time (2026-12-01T09:00:00Z), or ms since the epoch
+ * when: a date and time (2026-12-01T09:00:00Z), a clock time (15:00), or ms since the epoch
  */
 at?: number | string, 
 /**
- * or in this many minutes from now
+ * or in this many minutes from now (or 30s, 10m, 2h, 1d)
  */
 in?: number | string, };
