@@ -353,7 +353,8 @@ fn here_only(p: &Parsed) -> Option<String> {
         (_, Some("machines")) => "wisp machines is this computer's list of machines: drop --on {on}",
         // this computer's own setup: `--on box hook install` put the hook in this repo, `skill install` wrote ~/.claude
         // here, `computer status` said this computer's (QA 2026-11-30, round 22)
-        (_, Some(c @ ("hook" | "hooks" | "skill" | "computer" | "cloud" | "accounts" | "version" | "shell-init")))
+        // `import` reads this computer's file and folder: on another machine it mixed both (QA round 55)
+        (_, Some(c @ ("hook" | "hooks" | "skill" | "computer" | "cloud" | "accounts" | "version" | "shell-init" | "import")))
             if p.words.len() <= 3 =>
         {
             return Some(format!("wisp {c} works on this computer: run it on {on}"));
