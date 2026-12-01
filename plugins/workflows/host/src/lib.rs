@@ -77,7 +77,8 @@ pub(crate) async fn list(store: &Store) -> Result<Vec<NamedWorkflow>> {
 
 /// A name a workflow may have: letters, digits, - _ and . (`wisp run <name>` takes it as one word).
 fn name_ok(name: &str) -> bool {
-    !name.trim().is_empty() && name.chars().all(|c| c.is_alphanumeric() || "-_.".contains(c))
+    // (not starting with `-`: `--help` passed and `wisp run --help` printed help; workflows QA round 19)
+    !name.trim().is_empty() && !name.starts_with('-') && name.chars().all(|c| c.is_alphanumeric() || "-_.".contains(c))
 }
 
 async fn put(store: &Store, w: NamedWorkflow) -> Result<NamedWorkflow> {

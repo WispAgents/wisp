@@ -2329,3 +2329,109 @@ R8 #7 (`contains(…)` → `',' isn't part of an expression`), R15 #7 (`ls --wor
      `input_value` returns the file's text before the JSON parse (`crates/wisp/src/tasks_cli.rs:768`); `Run::new`'s
      conversion handles array/boolean/number only (`plugins/workflows/core/src/lib.rs:457`); the type check
      (`plugins/workflows/host/src/run.rs:834`).
+
+## Round 19 (2026-12-01)
+
+Run on a scratch wisp (`target/debug/wisp` at 230922a9, copied to `/tmp/wf19/bin/wisp`, port 4961, `HOME=/tmp/wf19/home`,
+`env -i`). Every `WISP_*_BIN` is `wisp-fake-agent`, `WISP_GH_BIN` is `wisp-fake-gh`; `FAKE_CREW_BLOCK_FILE=/tmp/wf19/block.json`
+(rewritten before each run), `FAKE_GATE=/tmp/wf19/gate`. Repo `/tmp/wf19/repo` (round 18's `.wisp/wisp.yml`, applied, plus
+`after` and triggers `chain`, `fbuild`, `plainp`), formulas in `/tmp/wf19/g/*.yml`. User MCP: `/tmp/wf19/mcp.py`; lead agent
+MCP: `/tmp/wf19/hmcp.py` with a gated task's headers. `x` = the wrapper (cwd `/tmp/wf19/repo`) plus `[exit=N]`; `p NEEDLE`
+prints the prompts the fake agents got.
+
+### Regression check
+
+| Earlier finding | Now |
+|---|---|
+| R18 #1 numbers as text became floats; `integer` took `7.5` | holds: `pr=1234 n=8` → `NUMA n=8 r=0.5 pr=1234`, `NUMBIG 8`; `n=7.5` → `input n is a integer, not "7.5"`, exit 1; MCP `gin {n: "7"}` → `GIN 12 7` |
+| R18 #2 `tasks.fix.output[0].item.path` passes validate | **not fixed** (finding 1): `g/fo_bad.yml` → `✓ 1 resource`; the run gives `FOSUM first=` |
+| R18 #5 `trigger fire` exit code | holds: `failed: tw needs pull=…`, exit 1 |
+| R18 #6 object input from `@file` | holds: `cfg=@cfg.json` → `OBA region=us` |
+| R17 #1, #3, #5, #6 | hold: `steps:`+`output:` → `MPB ok=true`; `pull=@nope.txt` exit 2, `files=@files.txt` two items; `effort: ultra` and `pr: number` refused with the fix |
+
+Still open and seen again (not re-reported): R18 #4 (a trigger can't give a workflow inputs), R18 #6's second half (`ids=x,y`
+for `items: { type: integer }` runs), R17 #8 (YAML wording: a duplicate key says `set DuplicateKeyPolicy in Options if
+acceptable`), R10 #5 (CLI doesn't list a workflow's inputs; MCP `workflows_list` does).
+
+### Scenarios
+
+| # | Scenario (persona → steps) | Result |
+|---|---|---|
+| 1 | Security-minded user: an input `title='fix ${{ inputs.token }} now'` and a step output `note: "x ${{ inputs.token }} y"` read by the next step | PASS: both reach prompts literally (`INJA title=fix ${{ inputs.token }} now`, `INJB said=x ${{ inputs.token }} y`), no second expansion |
+| 2 | Planner step answering a bare list: `list` `output: { type: array, items: { type: string } }`, `each` foreach `${{ tasks.list.output }}`, `sum` reads `output[1]`; then the agent answers an object | list PASS (`ARREACH a.ts`, `ARREACH b.ts`, `ARRSUM n=b.ts`). **FAIL**: the object answer passes `list` (`✓ list files: 1 items`); only `each` fails, `gave an object, not a list` (finding 3) |
+| 3 | Judge giving a bare verdict: `output: { type: string, enum: [yes, no] }`, `b` `if: tasks.a.output == 'yes'`; answers `"yes"`, `"maybe"`, `42` | `yes` PASS. **FAIL**: `maybe` and `42` pass (`✓ a maybe`), `b` skipped, run `done`, exit 0 (finding 3) |
+| 4 | Platform engineer declaring inputs JSON-Schema style: `ids: { type: array, items: { type: integer }, default: [] }`, `tags: { …, items, required: true }`, `env: { type: string, enum: [a, b], default: a }`, `n: { type: integer, minimum: 1, default: 2 }` | **FAIL**: validate ✓; run with nothing given → `ids={"default":[],"items":…}`, `tags={"items":…,"required":true,…}`, `env={"default":"a","enum":["a","b"],…}`; `tags` never asked; `env=zzz n=-5` run (finding 2) |
+| 5 | Lead agent over `/api/mcp`: inline spec `jobs: { type: array, items: { type: object }, required: true }`, foreach `item.file`; once without `jobs`, once with two objects | with: PASS (`LEADJOB2 a.rs`, `b.rs`). **FAIL** without: the run starts and fails `foreach: … gave an object`; `inputs` shows the declaration as the value (finding 2) |
+| 6 | CI script reading outputs: `run en --wait --json`, `workflows status <run> --json` | PASS: `steps[].out` holds `verdict`/`score`; exit 0 |
+| 7 | Fix and rerun: `rr` fails (`b` lacks `ok`), fix `b`'s prompt, `apply`, `rerun <run>`, then `rerun <run> --from latest`, then `run rr` | **GAP**: `rerun` runs the old prompt (`RRB`) and says only `(the workflow again)`; `--from latest` explains it (`reruns as it ran … for the workflow as it is now, wisp run rr`) (finding 6) |
+| 8 | Naming workflows: `ls`, `status`, `Deploy`, `"my flow"`, `--help` | PASS: `run ls`/`run Deploy` run, `deploy` → did-you-mean, `my flow` refused. **bug**: `--help` passes validate and can't be run (finding 7) |
+| 9 | Split config: `.wisp/extra.wisp.yml` declares `tiny` again | PASS: `workflow.tiny is declared twice: extra.wisp.yml:3 and wisp.yml:30` |
+| 10 | Chain workflows: run `after` when `newest` ends, `on: task.finished` then `on: workflow.ended` with `if: event.payload.workflow == 'newest' && …state == 'done'` | `workflow.ended` PASS (fires once, its own end skipped). **GAP**: `task.finished` fires per step (`title: newest · a`, no run or workflow); `workflow.ended`'s payload has no outputs or inputs (finding 5) |
+| 11 | Bounded fan-out: `concurrency: 1`, foreach over `files=a,b,c` (gated) plus another step | PASS: one prompt at a time (`gate cg0 CONC a` alone), then all done |
+| 12 | Factory from a trigger in the repo: `fbuild { on: manual, factory: gfac, prompt }`, `plainp { on: manual, prompt }`, then `project: .` | **FAIL**: validate/apply ✓; `trigger fire` → `failed: Not a project folder: (none) … needs spec.project`, exit 1; `project: .` passes validate, fails `no project named .`; only an absolute path works (finding 4) |
+| 13 | GitHub Actions habit: bare `if: inputs.dry == false`, `if: tasks.a.state == 'failed'` | PASS: evaluated as expressions; `dry=false` runs `ship`, `dry=nope` refused |
+
+### Status (fix/wf-r20)
+
+| Finding | Status |
+|---|---|
+| 1 `output[0].item.path` (R18 #2 bracket form) | fixed: brackets read as dots before the check |
+| 2 inputs declared with `items`, `enum`, `minimum`… became defaults | fixed: read as declarations; `required`, `enum`, `minimum`/`maximum` enforced |
+| 3 an output's top-level `type`/`enum`/`items` unchecked | fixed |
+| 7 a workflow named `--help` | fixed: a name can't start with `-` |
+| 4, 5, 6 | open (prompt/factory triggers need an absolute project; chaining payloads; rerun after apply wording) |
+
+### Findings (round 19)
+
+1. **bug, medium** (R18 #2's fix doesn't hold): `tasks.fix.output[0].item.path` still passes validate and reads empty.
+   - `g/fo_bad.yml` (round 18's `fo.yml` with `.matrix.item.path` → `.item.path`): `x validate -f ../g/fo_bad.yml` →
+     `✓ 1 resource`; the run gives `FOSUM first= revs=codex all=b.py`.
+   - Cause: `undeclared` (`plugins/workflows/core/src/lib.rs:224`) returns early unless the third dotted part is exactly
+     `output`; with the reported bracket form it's `output[0]`, so the new `.matrix/.state/.output` check never runs.
+     Expected: `one run of fix gives .matrix (its item: .matrix.item), .state and .output, not .item`. A test with the
+     bracket form would have caught it.
+2. **bug, high**: an input declared with any JSON-Schema key wisp doesn't list (`items`, `enum`, `minimum`, `title`, …) is
+   a literal object default: the declaration reaches prompts as JSON, `required: true` is ignored, validate passes.
+   - `g/it.yml`/`g/it2.yml`: `x run it2 --formula ../g/it2.yml --wait` (nothing given) → `IT2A tags={"items":{"type":"string"},"required":true,"type":"array"} env={"default":"a","enum":["a","b"],"type":"string"} n={"default":2,"minimum":1,"type":"integer"}`, exit 0;
+     `env=zzz n=-5 tags=x` runs. Lead agent's inline spec with `jobs: { type: array, items: {…}, required: true }` and no
+     `jobs` starts, then fails `foreach: ${{ inputs.jobs }} gave an object`. `items:` is what anyone writing a typed list
+     (and round 18's own scenario 13) writes.
+   - Expected: `items`, `enum`, `minimum`/`maximum` are declaration keys and are checked (`input n is at least 1`, `env is
+     one of a, b`), or validate refuses an unknown key in a declaration (`inputs.env: enum isn't a key wisp reads; use
+     type: choice, options: [a, b]`). Never a declaration taken as a value. Code: `is_declaration`
+     (`plugins/workflows/core/src/lib.rs:1093`, keys `required|default|description|type|options`); the check in
+     `check_inputs` (`plugins/workflows/host/src/run.rs:822`).
+3. **bug, medium**: an output schema's top-level `type`, `enum` and `items` aren't checked; only an object's properties are.
+   - `g/str.yml` `output: { type: string, enum: [yes, no] }`: answers `"maybe"` and `42` → `✓ a maybe`, run `done`,
+     exit 0, no retry. `g/arr.yml` `output: { type: array, items: { type: string } }`: an object answer → `✓ list files: 1
+     items`; the failure lands on the next step (`each: … gave an object, not a list`), where `retries` on `list` can't help.
+   - Expected: `✗ a its output is one of yes, no, not maybe` / `its output is a list, not an object` on the step that gave
+     it (so its `retries` apply). Code: `missing_output`/`flat_missing` (`plugins/workflows/core/src/lib.rs:970`) check
+     `required` and `properties` only.
+4. **bug, medium**: a `prompt:` (or `factory:`) trigger declared in a repo's `.wisp/` can't run without an absolute
+   `project:`, and validate passes it.
+   - `fbuild: { on: manual, factory: gfac, prompt: "FTRIG …" }` → validate ✓ (it does check `gfacc` → did-you-mean),
+     apply ✓, `x trigger fire fbuild` → `failed: Not a project folder: (none). Trigger fbuild starts a task, so it needs
+     spec.project, the folder it runs in`, exit 1 (every scheduled fire would fail the same way). `project: .` → validate
+     ✓, fire → `no project named .: no projects are declared`. Only `project: /tmp/wf19/repo` works, which a teammate's
+     checkout doesn't share. `workflow:` triggers in the same file run in the repo.
+   - Expected: a trigger declared in a repo's `.wisp/` runs in that repo unless it says otherwise (as workflow triggers
+     do), relative paths resolve against it; else validate refuses (`triggers.fbuild: needs project:`). The message
+     shouldn't name `spec.project`. Code: `plugins/automations/host/src/engine.rs:812`.
+5. **missing feature, low–medium**: chaining workflows gives the next one nothing to work with.
+   - `chain: { on: workflow.ended, workflow: after, if: … }` works, but `after` gets `payload: {costUsd, done, run,
+     sessionId, state, total, workflow}`: no inputs, no step outputs (`review`'s verdict can't reach `ship`). `on:
+     task.finished` fires for every workflow step's task (`title: newest · a`) with no run or workflow in its payload.
+   - Expected: `workflow.ended` carries the run's inputs and each step's output (or `outputs:` the workflow declares), and
+     step tasks' `task.finished` carry `workflow`/`run`/`step` so a trigger can tell them apart. Code: `WorkflowEnded`
+     (`plugins/workflows/api/src/lib.rs:241`), emitted at `plugins/workflows/host/src/run.rs:781`.
+6. **UX gap, low**: `rerun` of a run after the workflow was fixed and re-applied runs the old steps without saying so.
+   - `rr` fails; change `b`'s prompt to `RRB fixed: answer ok`; `apply`; `x rerun <run> --wait` → `b` got `RRB` again,
+     output `(the workflow again)`. Only `rerun <run> --from latest` explains (`reruns as it ran … wisp run rr`).
+   - Expected: when the applied workflow differs from the run's, `rerun` says it: `rr changed since this run: this reruns
+     it as it ran; wisp run rr runs the new one`. Code: the workflow rerun path in `crates/wisp` (`rerun`) beside the
+     `--from latest` message.
+7. **bug, low**: a workflow named `--help` (any leading `-`) passes validate and apply, and can't be run (`wisp run --help`
+   is help).
+   - `g/names.yml`: validate refuses only `my flow`. Expected: `a workflow's name starts with a letter or digit`. Code:
+     the name check that refuses spaces (workflows validate).

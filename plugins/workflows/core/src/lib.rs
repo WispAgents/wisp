@@ -222,7 +222,9 @@ fn unclosed(text: &str) -> bool {
 
 /// Why path `p` (`tasks.<t>.output.<field>…`) reads a field step `t`'s output schema doesn't declare, if it does.
 fn undeclared(w: &WorkflowSpec, t: &str, p: &str) -> Option<String> {
-    let mut parts = p.split('.').skip(2);
+    // (`output[0]` is `output.0`: the bracket form skipped every check below; workflows QA round 19)
+    let dotted = p.replace('[', ".").replace(']', "");
+    let mut parts = dotted.split('.').filter(|x| !x.is_empty()).skip(2);
     if parts.next() != Some("output") {
         return None;
     }
@@ -289,7 +291,7 @@ fn workflow_problems(w: &WorkflowSpec) -> Vec<String> {
         if let Some(t) = ty.filter(|t| !matches!(*t, "string" | "number" | "integer" | "boolean" | "choice" | "array" | "object")) {
             out.push(format!("inputs.{k}: type {t} isn't one (string, number, integer, boolean, choice, array, object)"));
         }
-        let options = o.get("options").and_then(Value::as_array);
+        let options = o.get("options").or_else(|| o.get("enum")).and_then(Value::as_array);
         if ty == Some("choice") && options.is_none_or(Vec::is_empty) {
             out.push(format!("inputs.{k}: a choice lists its options (options: [a, b])"));
         }
@@ -969,6 +971,14 @@ pub fn without_blocks(text: &str) -> String {
 /// no items" read the same as no new issues; workflows QA round 6).
 pub fn missing_output(schema: Option<&Value>, output: &Value) -> Vec<String> {
     let Some(schema) = schema else { return Vec::new() };
+    // the output itself: its type, its enum, a list's items (`enum: [yes, no]` took "maybe", `type: array` an object;
+    // workflows QA round 19)
+    let whole = json!({ "properties": { "output": schema } });
+    let top = flat_missing(&whole, &json!({ "output": output }));
+    if !top.is_empty() {
+        // ("output as one of yes, no" said of the whole: "it as one of yes, no")
+        return top.into_iter().map(|m| format!("it {}", m.strip_prefix("output ").unwrap_or(&m))).collect();
+    }
     let mut out = flat_missing(schema, output);
     // the nested parts too: an object property's own fields, each item of a list of objects (`meta.count`,
     // `files[].path` went unchecked; workflows QA round 15)
@@ -1082,7 +1092,13 @@ pub fn input_default(v: &Value) -> Value {
 
 /// The values an input declares it takes (`{ type: choice, options: [dev, staging] }`), if it lists them.
 pub fn input_options(v: &Value) -> Option<&Vec<Value>> {
-    v.as_object().filter(|o| is_declaration(o)).and_then(|o| o.get("options")).and_then(Value::as_array)
+    v.as_object().filter(|o| is_declaration(o)).and_then(|o| o.get("options").or_else(|| o.get("enum"))).and_then(Value::as_array)
+}
+
+/// The range an input declares (`minimum`, `maximum`), if it's written as a declaration.
+pub fn input_range(v: &Value) -> (Option<f64>, Option<f64>) {
+    let o = v.as_object().filter(|o| is_declaration(o));
+    (o.and_then(|o| o.get("minimum")).and_then(Value::as_f64), o.and_then(|o| o.get("maximum")).and_then(Value::as_f64))
 }
 
 /// The type an input declares (`{ type: number }`), if it's written as a declaration.
@@ -1091,8 +1107,13 @@ pub fn input_type(v: &Value) -> Option<&str> {
 }
 
 fn is_declaration(o: &Map<String, Value>) -> bool {
-    // (`options` too, a `choice`'s: it reached prompts as JSON; workflows QA round 14)
-    !o.is_empty() && o.keys().all(|k| matches!(k.as_str(), "required" | "default" | "description" | "type" | "options"))
+    // (`options` too, a `choice`'s: it reached prompts as JSON; workflows QA round 14; and JSON Schema's words, `enum`,
+    // `items`, `minimum`…: the declaration was its default and `required` was ignored; workflows QA round 19)
+    const WORDS: [&str; 11] =
+        ["required", "default", "description", "type", "options", "enum", "items", "minimum", "maximum", "title", "examples"];
+    !o.is_empty()
+        && o.keys().all(|k| WORDS.contains(&k.as_str()))
+        && o.keys().any(|k| matches!(k.as_str(), "required" | "default" | "type" | "options" | "enum" | "description"))
 }
 
 /// Whether a condition reads the item a `foreach` gives (decided per item, once the fan-out is made: it was decided
@@ -1320,6 +1341,21 @@ mod tests {
         w.inputs.insert("c".into(), json!({ "type": "choice" }));
         let got = check(&w);
         assert_eq!(got.len(), 3, "{got:?}");
+    }
+
+    #[test]
+    fn round_19_bracket_paths_schema_inputs_and_whole_outputs() {
+        let mut each = step("x ${{ item }}", &["list"]);
+        each.foreach = "${{ tasks.list.output }}".into();
+        let w = wf(vec![("list", step("l", &[])), ("each", each), ("sum", step("${{ tasks.each.output[0].item.path }}", &["each"]))]);
+        assert!(check(&w).iter().any(|p| p.contains("not .item")), "{:?}", check(&w));
+        assert_eq!(input_default(&json!({ "type": "array", "items": { "type": "string" }, "required": true })), Value::Null);
+        assert_eq!(input_options(&json!({ "enum": ["a", "b"], "default": "a" })).map(Vec::len), Some(2));
+        assert_eq!(input_range(&json!({ "type": "integer", "minimum": 1 })), (Some(1.0), None));
+        let yes_no = json!({ "type": "string", "enum": ["yes", "no"] });
+        assert_eq!(missing_output(Some(&yes_no), &json!("maybe")), ["it as one of yes, no"]);
+        assert_eq!(missing_output(Some(&yes_no), &json!("yes")), Vec::<String>::new());
+        assert_eq!(missing_output(Some(&json!({ "type": "array" })), &json!({ "a": 1 })), ["it as a list"]);
     }
 
     #[test]
