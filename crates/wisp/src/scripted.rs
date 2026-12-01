@@ -318,6 +318,22 @@ fn unreached(c: &Client, f: &Flags, id: &str, summary: Option<&Value>) -> i32 {
     wait_exit(&json!({ "state": state }), None, true)
 }
 
+/// A waited task as `--json` says it ([`shown_json`]) and the code its wait exits with, printed by the caller (several
+/// runs are one array).
+pub async fn shown_doc(c: &Client, id: &str, summary: Value) -> Result<(Value, i32)> {
+    let late = timed_out(Some(&summary));
+    let task = match tokio::time::timeout(AFTER_TIMEOUT, c.cmd("runtime.get", json!({ "id": id }))).await {
+        Ok(Ok(t)) => t,
+        _ if late => summary.get("last").filter(|l| !l.is_null()).cloned().unwrap_or_else(|| json!({ "id": id })),
+        Ok(Err(e)) => return Err(e.not_found()),
+        Err(_) => return Err(CliError::said(format!("{id} didn't answer"))),
+    };
+    let p = c.cmd("runtime.presentation", json!({ "id": id })).await.unwrap_or(Value::Null);
+    let last = c.cmd("runtime.turns", json!({ "id": id, "limit": 1 })).await.ok();
+    let code = wait_exit(&task, last.as_ref().and_then(Value::as_array).and_then(|t| t.last()), late);
+    Ok((shown_json(&task, p, Some(&summary)), code))
+}
+
 /// [`show`], and the code a wait exits with ([`wait_exit`]).
 pub async fn shown(c: &Client, f: &Flags, id: &str, summary: Option<Value>) -> Result<i32> {
     let task = if timed_out(summary.as_ref()) {

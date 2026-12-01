@@ -43,6 +43,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **`--compare` refuses a harness that isn't there before making any run** (exit 2); `--compare bogus,nope` made two
+  tasks that never started. With `--wait`, `--timeout` is for all the runs, and `--json` prints one array.
+- **`wisp stop A B` tries every task**, says each, and exits with the worst code; `--json` is one array naming each.
+- **`attach --json` and `show --watch --json` are refused** with the JSON ways (`wait --json`, `ls --watch --json`);
+  they printed the live text on stdout.
 - **`reply`, `rerun`, `resume` and `run` refuse what a launch refuses** (exit 2, nothing sent): `reply <id> --agent
   nope` said "sent" and moved a running task to a harness that isn't there; `--effort bogus` was stored.
 - **`wisp stop A B` stops both** (it stopped A); `show` and `wait` refuse a second id instead of dropping it.
