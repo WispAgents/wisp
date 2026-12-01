@@ -43,6 +43,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **`LAST` after a task verb works again everywhere** (`wisp Show LAST` launched, `notes|track|resume|share LAST`
+  failed) and `task spec LAST` takes it; `wisp -d`, `--wait`, `--json` alone and `-C <missing folder>` are refused
+  instead of opening the app; a plugin verb given more words than its one task (`runtime stop last now please`) is a
+  usage error, not "no task"; the capitalised-plugin hint no longer prints a line that would run on this machine.
 - **`wisp reply LAST --queue …` queues** (it cut into the running turn with "--queue …" as its text); launch flags
   before `rerun`/`resume`/`ls` apply (`wisp --agent codex rerun <id>` ran on claude); `wisp Runtime list` (a plugin's
   name capitalised) is refused instead of launching; `wisp -a ls` and a launch flag with no task are refused instead of
