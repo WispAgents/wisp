@@ -359,6 +359,10 @@ fn here_only(p: &Parsed) -> Option<String> {
         {
             return Some(format!("wisp {c} works on this computer: run it on {on}"));
         }
+        // this repo's tracked history (`.wisp/tasks`): `--on bee ls --repo` listed this computer's (QA round 56)
+        (_, Some(c @ ("ls" | "list" | "tasks"))) if p.argv.iter().any(|a| matches!(a.as_str(), "--repo" | "--touching" | "--tracked")) => {
+            return Some(format!("wisp {c} --repo|--touching|--tracked reads this repo's history: run it on {on}"));
+        }
         // this computer's repo and its .wisp/: `wisp --on box init` wrote files here (QA 2026-11-30)
         // (by its first word: they route as code verbs; in a command's shape, so `init the database schema` stays a prompt)
         (_, Some(c @ ("init" | "fmt" | "blame" | "track" | "untrack" | "log" | "tasks" | "workspace")))
@@ -459,7 +463,9 @@ async fn not_a_task(p: &Parsed, home: &Path, port: u16, mut cat: Option<wisp_cli
         && ((words::command_shaped(&p.words, p.literal) && (!words::known(first) || words::is_group(first)))
             || maybe_group
             // a capitalised plugin name before its verb (`Runtime list`): its catalogue says (QA round 44)
-            || (2..=4).contains(&p.words.len()) && first.chars().any(char::is_uppercase))
+            // and a short line at all: a plugin's name typed wrong before its verb (`machiens ls`, `gaol set last`)
+            // launched (round 56); the catalogue says
+            || (2..=4).contains(&p.words.len()))
     {
         cat = quiet_catalogue(home, port, Some(first)).await.map(|(c, _)| c);
     }
@@ -474,7 +480,7 @@ async fn not_a_task(p: &Parsed, home: &Path, port: u16, mut cat: Option<wisp_cli
     }
     let plugins: Vec<String> = cat.as_ref().map(|c| c.plugins().iter().map(|(p, _)| (*p).to_owned()).collect()).unwrap_or_default();
     // a plugin's name in another case before one of its verbs (`wisp Runtime stop <id>` launched; QA round 44)
-    let lower: Vec<String> = p.words.iter().enumerate().map(|(i, w)| if i < 2 { w.to_lowercase() } else { w.clone() }).collect();
+    let lower = plugin_line(&p.words, &plugins);
     if p.literal == args::Literal::No
         && *first != lower[0]
         && plugins.contains(&lower[0])
@@ -877,11 +883,17 @@ fn setup_slip(p: &Parsed) -> Option<String> {
 /// A command's option said wrong: a switch given a value that is neither true nor false (`import --yes=maybe` acted as
 /// --yes), a blank filter (`ls --crew=`), or an option `rerun`/`resume` don't read. `rerun` says its own `bad`.
 fn option_slip(first: &str, o: &code::Opts, argv: &[String]) -> Option<String> {
+    // `ls --repo` / `tasks --touching|--tracked` take their options only: words were dropped (`tasks fix the bug
+    // --tracked`; QA round 56)
+    let repo_log = matches!(first, "tasks" | "ls" | "list")
+        && argv.iter().any(|a| a == "--repo" || (first == "tasks" && (a == "--touching" || a == "--tracked")));
+    let log_word = log_stray(&o.words).filter(|_| repo_log).map(|w| format!("wisp {first} takes options here, not {w:?}"));
     // `skill install --project` is a switch there (a folder to every other command)
     o.bad
         .first()
         .filter(|_| words::known(first) && !matches!(first, "rerun" | "skill"))
         .cloned()
+        .or(log_word)
         .or_else(|| steer_option_slip(first, o, argv))
 }
 
@@ -960,6 +972,35 @@ fn steer_option_slip(first: &str, o: &code::Opts, argv: &[String]) -> Option<Str
 /// `--wait`/`--timeout` only where a run is waited for (`open x.wisp-task --run --wait` returned at once; QA round 34).
 const EVERY_COMMAND: [&str; 14] =
     ["--on", "--port", "-p", "--cwd", "-C", "--json", "-d", "--detach", "--yes", "-y", "--help", "-h", "--no-open", "--browser"];
+
+/// The line as a plugin's: its name in lowercase or one edit off one (`machiens ls`, `gaol set last` launched; QA
+/// round 56), its verb in lowercase.
+fn plugin_line(words: &[String], plugins: &[String]) -> Vec<String> {
+    let name = words.first().map(|w| w.to_lowercase()).unwrap_or_default();
+    let near_name = plugins.iter().filter(|n| n.len() >= 4).find(|n| **n == name || words::one_edit(&name, n)).cloned();
+    words
+        .iter()
+        .enumerate()
+        .map(|(i, w)| match i {
+            0 => near_name.clone().unwrap_or_else(|| w.to_lowercase()),
+            1 => w.to_lowercase(),
+            _ => w.clone(),
+        })
+        .collect()
+}
+
+/// A word `ls --repo` / `tasks --touching|--tracked` don't read: not one of their options or an option's value.
+fn log_stray(words: &[String]) -> Option<String> {
+    let mut it = words.iter();
+    while let Some(w) = it.next() {
+        if matches!(w.as_str(), "--touching" | "--path" | "--agent" | "--grep" | "--repo" | "--project") {
+            it.next();
+        } else if !w.starts_with('-') {
+            return Some(w.clone());
+        }
+    }
+    None
+}
 
 fn undetached(words: &[String]) -> Vec<String> {
     words.iter().filter(|w| !matches!(w.as_str(), "-d" | "--detach")).cloned().collect()
