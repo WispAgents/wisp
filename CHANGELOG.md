@@ -48,6 +48,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   Cursor CLI the update kept in `~/.local/share/cursor-agent/versions/` (the row's version says "kept Cursor CLI"),
   or, with none kept, Settings → Agents, `wisp accounts harnesses` and a refused run say "Cursor CLI is now Grok
   Build" and point to the Grok harness.
+- **A command typed wrong with one of wisp's flags in it is refused, never launched** (`wisp shwo --on bee last`, `wisp
+  stop --on bee lst`, `wisp rerun --agent codex lst` launched paid runs here with the flags as prompt words).
 - **`wisp wait last --timout 5` refuses the typo** (the value read as a sentence and the line became a launch hint);
   `-d` with `--wait` is refused instead of dropping `-d`; plugin verbs take `last` and short ids in every field that
   names a task (`--task`, `--session`, `--of` …), and a verb that answers an error exits 1.
