@@ -885,7 +885,10 @@ pub fn parse(input: &[String], env_port: Option<&str>, home: &Path, cwd: &Path) 
     }
     // a flag no one takes is counted out: `stop last --bgus` was no longer "stop and task ids", fell to a launch and
     // its hint launched "stop last --bgus" (QA round 40); the command refuses the flag itself
-    let counted: Vec<String> = words.iter().filter(|w| !strays.contains(w)).cloned().collect();
+    // Only for the commands that do (`commands::own_flags`): `wisp serve --port 4977 --bogus` started a server that never
+    // returned (the CI hang); the others keep the stray in their words and refuse the line as before
+    let checks = words.first().is_some_and(|w| crate::commands::own_flags(w).is_some());
+    let counted: Vec<String> = words.iter().filter(|w| !(checks && strays.contains(w))).cloned().collect();
     // …but one before the command word is no command's: `wisp --verbsoe stop last` ran `stop` with "stop" as its first
     // task and stopped the running one (QA round 42); the launch refuses it ("wisp takes no --verbsoe")
     let before = words.first().is_some_and(|w| strays.contains(w));
