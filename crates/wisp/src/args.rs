@@ -726,7 +726,8 @@ fn prompt_flags(input: &[String], home: &Path, cwd: &Path) -> Vec<bool> {
     let mut mid = vec![false; input.len()];
     let key = |a: &str| a.split_once('=').map_or(a, |(k, _)| k).to_owned();
     let flaglike = |a: &str| short_flag_shaped(a) || (a.starts_with("--") && a.as_bytes().get(2).is_some_and(u8::is_ascii_alphabetic));
-    let ours = |a: &str| flaglike(a) && takes_value(&key(a)).is_some();
+    // (`--factory` is read by the parser itself: `review the --factory default flow` launched a factory run; round 50)
+    let ours = |a: &str| flaglike(a) && (takes_value(&key(a)).is_some() || key(a) == "--factory");
     let valued = |a: &str| !a.contains('=') && takes_value(&key(a)) == Some(true);
     // the prompt's own words: neither a flag nor a flag's value
     let mut plain = vec![false; end];
