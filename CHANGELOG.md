@@ -48,6 +48,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   Cursor CLI the update kept in `~/.local/share/cursor-agent/versions/` (the row's version says "kept Cursor CLI"),
   or, with none kept, Settings → Agents, `wisp accounts harnesses` and a refused run say "Cursor CLI is now Grok
   Build" and point to the Grok harness.
+- **A plugin verb's required switch is asked for, never guessed** (`wisp plugins set-enabled wisp.learn` switched the
+  plugin off, `runtime approve-blocked` denied instead of allowing); only `pin`, `archive` and `mark-read` fill theirs
+  in; a flag matches its field's exact name or dashed form (`--no-Pinned` unpinned, `--turnid` set `turnId`).
 - **A plugin verb or flag with a capital anywhere is refused** (`wisp runtime set-Mode <id> edits` changed the task's
   mode, `--tITLE` renamed it); `wisp reply plz <id> hello` (a stray before the task) is refused again instead of
   launching; `wisp grid-Client accounts` is refused as a case slip.
