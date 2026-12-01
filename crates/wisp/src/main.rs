@@ -872,6 +872,7 @@ fn steer_option_slip(first: &str, o: &code::Opts, argv: &[String]) -> Option<Str
         }
         "share" if task(target) => &["--to", "--level", "--out", "-o", "--access", "--expires", "--publish", "--password"],
         "shares" => &["--revoke", "--updates"],
+        "usage" => &["--agent", "-a"],
         "fmt" => &["--check", "-f", "--file"],
         "secret" => &[],
         "history" if o.words.first().is_some_and(|w| w == "export") => {

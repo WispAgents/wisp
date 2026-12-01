@@ -1447,3 +1447,17 @@ fn flags_inside_command_word_prompts_and_replies_stay_words() {
     let m = p(&["machines", "--json", "get", "bee"]);
     assert!(m.flags.json && !m.words.contains(&"--json".to_owned()), "a group's line keeps its flags: {:?}", m.words);
 }
+
+/// QA 2026-12-01 (round 39): a group's prompt dropped wisp-flag words (`share docs about --agent codex usage` ran on
+/// codex); a typo's value folded `--on bee` into the prompt; a plugin's name, a wisp flag and its verb launched.
+#[test]
+fn group_prompts_keep_words_and_plugin_lines_refuse_flags() {
+    let x = p(&["share", "docs", "about", "--agent", "codex", "usage"]);
+    assert!(x.flags.agent.is_none() && x.words.contains(&"--agent".to_owned()), "{:?}", x.words);
+    let y = p(&["fix", "it", "--on", "bee", "--mdoe", "plan"]);
+    assert_eq!(y.flags.on.as_deref(), Some("bee"), "{:?}", y.words);
+    let plugins = vec!["git".to_owned()];
+    let g = p(&["git", "--json", "status"]);
+    assert!(matches!(not_a_task(&g.words, g.literal, &plugins), Some(crate::words::NotATask::Plugin(_))), "{:?}", g.words);
+    assert!(p(&["crew", "--json", "list"]).flags.json, "a group's verb line keeps its flags");
+}

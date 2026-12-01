@@ -725,6 +725,11 @@ fn prompt_flags(input: &[String], home: &Path, cwd: &Path) -> Vec<bool> {
             continue;
         }
         plain[j] = !flaglike(a);
+        // a flag wisp doesn't take (`--mdoe plan`): its value isn't the prompt's word, so a flag before it stays wisp's
+        // (`fix it --on bee --mdoe plan` folded `--on bee` into the prompt; QA round 39)
+        if flaglike(a) && a.starts_with("--") && !a.contains('=') && !ours(a) && input.get(j + 1).is_some_and(|v| !flaglike(v)) {
+            j += 1;
+        }
         j += 1;
     }
     let Some(mut first) = plain.iter().position(|p| *p) else { return mid };
@@ -740,7 +745,17 @@ fn prompt_flags(input: &[String], home: &Path, cwd: &Path) -> Vec<bool> {
         Some(_) => return mid,
         // a group or a strict command's word keeps its flags (`wisp machines --json get bee` launched "machines --json
         // get bee"); only the words a prompt may start with (`add`, `ship`, `track` …) begin one
-        None if crate::words::known(&input[first]) && !crate::words::PROMPT_WORDS.contains(&input[first].as_str()) => return mid,
+        // …unless it's a group whose next word is none of its verbs: its line is a prompt (`wisp share docs about
+        // --agent codex usage` ran on codex; QA round 39)
+        None if crate::words::known(&input[first]) && !crate::words::PROMPT_WORDS.contains(&input[first].as_str()) => {
+            let next = (first + 1..end).find(|j| plain[*j]).map(|j| input[j].as_str());
+            // (a plugin's group lists its verbs only at run time: `crew`, `machines`, `settings` keep their flags)
+            let listed = !matches!(input[first].as_str(), "crew" | "machines" | "machine" | "settings");
+            let prompt = listed && crate::words::is_group(&input[first]) && next.is_some_and(|w| !crate::words::own_verb(&input[first], w));
+            if !prompt {
+                return mid;
+            }
+        }
         None => {}
     }
     for i in first + 1..end {
