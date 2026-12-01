@@ -987,3 +987,20 @@ fn host_is_refused_on_anything_but_serve() {
     assert_eq!(host_refused(&p(&["ls"])), None);
     assert_eq!(host_refused(&p(&["--", "--host", "x"])), None, "after --: words");
 }
+
+/// QA 2026-11-30 (round 16): `wisp shwo last`, `wisp kill last` and `wisp ship last now` launched paid runs; the same
+/// words with an id were refused.
+#[test]
+fn a_slip_or_a_stray_word_with_last_is_refused_never_launched() {
+    for a in [
+        &["shwo", "last"][..],
+        &["kill", "last"],
+        &["cancel", "last"],
+        &["ship", "last", "now"],
+        &["open", "last", "now"],
+        &["share", "last", "now"],
+    ] {
+        let x = p(a);
+        assert!(x.command.is_none() && not_a_task(&x.words, x.literal, &[]).is_some(), "{a:?} would launch");
+    }
+}
