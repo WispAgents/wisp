@@ -335,7 +335,7 @@ fn command_slip(words: &[String], literal: Literal, plugins: &[String]) -> Optio
         .chain(plugins.iter().map(String::as_str));
     // the name itself in another case (`Machines list`, `Cloud status`: launched, QA 2026-11-30 round 25), else one edit
     // off (a typo, a swap): with words after it, `report bugs` is a prompt, not `export`
-    let (d, c) =
+    let (_, c) =
         candidates.map(|c| (distance(&lower, c), c)).filter(|(d, c)| *d <= 1 && near(&lower, c, *d) || *d == 0).min_by_key(|(d, _)| *d)?;
     // a plugin's verbs aren't all known here: in another case, its list (`Machines list`, nothing after it) counts
     // (one edit off too: `machiens ls` launched; QA round 56)
