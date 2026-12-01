@@ -334,7 +334,18 @@ fn a_switch_given_a_value_is_the_switch_or_its_other_form() {
     assert_eq!((x.flags.worktree, x.words.join(" ")), (Some(false), "fix the test".to_owned()));
     let y = p(&["--json=true", "ls"]);
     assert!(y.flags.json && y.words == ["ls"], "{:?}", y.words);
-    let v: Vec<String> = ["--json=maybe", "ls"].iter().map(|s| (*s).to_owned()).collect();
-    assert!(parse(&v, None, Path::new("/h"), Path::new("/w")).is_err(), "a switch takes true or false");
+    assert!(!p(&["--json=false", "ls"]).flags.json, "false: not given");
     assert_eq!(p(&["ls", "--state=review"]).flags.state.as_deref(), Some("review"), "a value flag keeps its value");
+}
+
+/// QA 2026-11-30 (round 12): a switch to wisp but a value to a command (`ls --project=repo`, `crew create
+/// --notebook=x`) is left whole for the command; after `--` nothing is rewritten; `-p=4800` is `-p 4800`.
+#[test]
+fn a_flag_with_a_value_is_left_to_whoever_reads_it() {
+    assert!(p(&["ls", "--project=repo2"]).argv.contains(&"--project=repo2".to_owned()));
+    assert!(p(&["crew", "create", "--notebook=keeps-notes"]).argv.contains(&"--notebook=keeps-notes".to_owned()));
+    let lit = p(&["-d", "--", "--wait=forever is the bug"]);
+    assert_eq!(lit.words, ["--wait=forever is the bug"], "after --, as typed");
+    assert_eq!(p(&["-p=4800", "ls"]).flags.port, 4800);
+    assert!(p(&["-z=4", "fix", "it"]).strays.contains(&"-z=4".to_owned()), "an unknown short flag is refused");
 }

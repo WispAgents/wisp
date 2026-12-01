@@ -43,6 +43,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **`--flag=value` reaches whoever reads it**: `ls --project=repo`, `rerun --project=…`, `crew create --notebook=…`
+  were refused as "a switch"; `-p=4800` and `-C=/x` are `-p 4800` and `-C /x` (they launched "-p=4800 ls"), an unknown
+  `-x=…` is refused, `--watch=false` is simply off, and nothing after `--` is rewritten.
+- **A `--try` mistake exits 2** (a usage error); it exited 1.
 - **`--switch=true|false` is the switch** (`--worktree=false` is `--no-worktree`): `--worktree=false "fix it"` launched
   "false fix it" with a worktree, and `--json=true ls` launched "true ls"; any other value is a usage error.
 - **`wisp adopt --since <typo>` is refused**; it adopted every session ever. `adopt --all --json` prints one array.

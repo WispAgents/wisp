@@ -455,7 +455,9 @@ pub fn flag_shaped(a: &str) -> bool {
 
 /// A word typed as a short flag: one dash and one letter (`-x`). `-rf` or `-3` stay words of a prompt.
 pub fn short_flag_shaped(a: &str) -> bool {
-    a.len() == 2 && a.starts_with('-') && a.as_bytes()[1].is_ascii_alphabetic()
+    // `-x` or `-x=value` (`wisp -z=4 ls` launched "-z=4 ls"; QA 2026-11-30)
+    let b = a.as_bytes();
+    a.starts_with('-') && b.len() >= 2 && b[1].is_ascii_alphabetic() && (b.len() == 2 || b[2] == b'=')
 }
 
 /// The flags a launch (`wisp "…"`) takes, for "did you mean" (`set` below, and `--factory`).
@@ -588,14 +590,33 @@ fn takes_value(k: &str) -> Option<bool> {
     }
 }
 
-/// `--switch=v` as the switch it means: `true` (`yes`, `1`, `on`) is the switch, `false` (`no`, `0`, `off`) its other
-/// form (`--worktree=false` is `--no-worktree`) when it has one; anything else is the command line's mistake.
-fn switch_as(k: &str, v: &str) -> Result<String, UsageError> {
-    let other = k.strip_prefix("--no-").map_or_else(|| format!("--no-{}", &k[2..]), |rest| format!("--{rest}"));
-    match v.to_ascii_lowercase().as_str() {
-        "true" | "yes" | "1" | "on" => Ok(k.to_owned()),
-        "false" | "no" | "0" | "off" if takes_value(&other) == Some(false) => Ok(other),
-        _ => Err(UsageError(format!("{k} is a switch: {k}, not {k}={v}"))),
+/// One word as the parser reads it (QA 2026-11-30):
+/// - `--value-flag=v` (`--state=review`, `-p=4800`, `-C=/x`) is the flag and its value;
+/// - one of wisp's switches given true or false (`--worktree=false`, `--json=true`) is the switch, its other form
+///   (`--no-worktree`), or nothing (`--json=false`): `--worktree=false "fix it"` launched "false fix it";
+/// - anything else stays one word for the command that reads it: `--project=repo` is `ls`'s, `--notebook=x` a crew
+///   verb's (a switch to wisp, a value to them: refusing it as "a switch" broke them), an unknown `--x=y` a verb's.
+fn spelled(a: &str) -> Vec<String> {
+    let Some((k, v)) = a.split_once('=') else { return vec![a.to_owned()] };
+    let long = k.starts_with("--") && k.len() > 2 && k[2..].bytes().all(|b| b.is_ascii_lowercase() || b == b'-');
+    let short = k.len() == 2 && k.starts_with('-') && k.as_bytes()[1].is_ascii_alphabetic();
+    if !long && !short {
+        return vec![a.to_owned()];
+    }
+    match takes_value(k) {
+        Some(true) => vec![k.to_owned(), v.to_owned()],
+        Some(false) => {
+            let other = k.strip_prefix("--no-").map_or_else(|| format!("--no-{}", &k[2..]), |rest| format!("--{rest}"));
+            match v.to_ascii_lowercase().as_str() {
+                "true" | "yes" | "1" | "on" => vec![k.to_owned()],
+                "false" | "no" | "0" | "off" if takes_value(&other) == Some(false) => vec![other],
+                "false" | "no" | "0" | "off" => Vec::new(),
+                _ => vec![a.to_owned()],
+            }
+        }
+        // not wisp's: a long one split as before (`--steps=3` for a command's own parser), a short one left whole
+        None if long => vec![k.to_owned(), v.to_owned()],
+        None => vec![a.to_owned()],
     }
 }
 
@@ -605,26 +626,18 @@ pub fn parse(input: &[String], env_port: Option<&str>, home: &Path, cwd: &Path) 
     let mut words = Vec::new();
     let mut strays = Vec::new();
     let mut literal = Literal::No;
-    // --state=review is --state review (it used to become a word, and the filter was dropped)
-    for a in input {
-        match a.split_once('=') {
-            Some((k, v))
-                if literal == Literal::No
-                    && k.starts_with("--")
-                    && k.len() > 2
-                    && k[2..].bytes().all(|b| b.is_ascii_lowercase() || b == b'-') =>
-            {
-                // a switch (`--json`, `--worktree`) takes no value: `--worktree=false` made `false` the prompt's first
-                // word and launched with a worktree (QA 2026-11-30)
-                if takes_value(k) == Some(false) {
-                    argv.push(switch_as(k, v)?);
-                } else {
-                    argv.push(k.to_owned());
-                    argv.push(v.to_owned());
-                }
-            }
-            _ => argv.push(a.clone()),
+    // --state=review is --state review (it used to become a word, and the filter was dropped); see `spelled`
+    let mut literal_from = None;
+    for (n, a) in input.iter().enumerate() {
+        if a == "--" {
+            literal_from = Some(n);
+            break;
         }
+        argv.extend(spelled(a));
+    }
+    // after `--`, the words as typed (`wisp -- "--wait=forever is the bug"` was refused; QA 2026-11-30)
+    if let Some(n) = literal_from {
+        argv.extend(input[n..].iter().cloned());
     }
     let mut i = 0;
     while i < argv.len() {
