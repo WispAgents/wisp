@@ -1661,3 +1661,18 @@ fn reply_with_a_mistyped_id_is_refused() {
         assert!(not_a_task(&x.words, x.literal, &plugins).is_none(), "{a:?} should launch");
     }
 }
+
+/// QA 2026-12-01 (round 56): a command name and its verb both capitalised (`Cloud Status`, `Plugin Ls`, `Update
+/// Apply`) launched; the verb is read in any case.
+#[test]
+fn a_capitalised_command_and_verb_are_refused() {
+    let plugins: Vec<String> = Vec::new();
+    for a in [&["Cloud", "Status"][..], &["Plugin", "Ls"], &["Update", "Apply"], &["Grid", "Plan"], &["Secret", "Set", "A"]] {
+        let x = p(a);
+        assert!(x.command.is_none() && not_a_task(&x.words, x.literal, &plugins).is_some(), "{a:?} would launch");
+    }
+    for a in [&["Update", "the", "readme"][..], &["Plan", "the", "migration"]] {
+        let x = p(a);
+        assert!(not_a_task(&x.words, x.literal, &plugins).is_none(), "{a:?} should launch");
+    }
+}

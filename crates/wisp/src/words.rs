@@ -338,7 +338,8 @@ fn command_slip(words: &[String], literal: Literal, plugins: &[String]) -> Optio
     let (d, c) =
         candidates.map(|c| (distance(&lower, c), c)).filter(|(d, c)| *d <= 1 && near(&lower, c, *d) || *d == 0).min_by_key(|(d, _)| *d)?;
     // a plugin's verbs aren't all known here: in another case, its list (`Machines list`, nothing after it) counts
-    let listed = d == 0 && words.len() == 2 && matches!(w1.as_str(), "list" | "ls");
+    // (one edit off too: `machiens ls` launched; QA round 56)
+    let listed = words.len() == 2 && matches!(w1.to_lowercase().as_str(), "list" | "ls");
     // only when the next word is one of that command's own verbs: any word after a plugin's name (or `export`,
     // `update` …) refused `wisp issue with login`, `wisp goals for Q3`, `wisp alter the table` (QA 2026-11-30, round 21)
     let verbs: &[&str] = match c {
@@ -360,8 +361,16 @@ fn command_slip(words: &[String], literal: Literal, plugins: &[String]) -> Optio
     let opened = c == "open" && (w1.ends_with(".wisp-task") || w1.starts_with("gist:") || w1.starts_with("https://") && w1.contains("/s/"));
     // `help` takes one command's name (`wisp hlep ls` launched; QA round 26)
     let topic = c == "help" && words.len() == 2 && known(w1);
-    (own_verb(c, w1) || verbs.contains(&w1.as_str()) || path || address || place || listed || topic || opened)
+    // (the verb in any case: `Cloud Status`, `Plugin Ls` launched; QA round 56)
+    let w1l = w1.to_lowercase();
+    (own_verb(c, &w1l) || verbs.contains(&w1l.as_str()) || path || address || place || listed || topic || opened)
         .then(|| NotATask::Near(c.to_owned()))
+}
+
+/// `a` is one edit (a letter in, out, swapped or changed) from `b`.
+pub fn one_edit(a: &str, b: &str) -> bool {
+    let d = distance(a, b);
+    d == 1 && near(a, b, d)
 }
 
 /// `agent.reviewer`: a kind (3 or more lowercase letters, `-`) and a name (letters, digits, `-`, `_`): never `e.g.`.

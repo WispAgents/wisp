@@ -40,7 +40,20 @@ pub async fn run(c: &Client, argv: &[String], json: bool) -> Result<i32> {
     let at = argv.iter().position(|a| a == "events").map_or(0, |i| i + 1);
     let rest = &argv[at.min(argv.len())..];
     let verb = rest.first().map_or("tail", String::as_str);
-    let arg1 = rest.get(1).filter(|a| !a.starts_with('-')).and_then(|a| a.trim_start_matches('#').parse::<u64>().ok());
+    // the words after the verb, past its flags (`events why --json 1` missed the 1; QA round 56)
+    let plain: Vec<&String> = rest.iter().skip(1).filter(|a| !a.starts_with('-')).collect();
+    let arg1 = plain.first().and_then(|a| a.trim_start_matches('#').parse::<u64>().ok());
+    let takes = match verb {
+        "why" | "retry" => 1,
+        "parked" | "ls" => 0,
+        _ => usize::MAX,
+    };
+    if let Some(extra) = plain.get(takes) {
+        return Err(CliError::Usage(format!("wisp events {verb} doesn't take {extra:?}")));
+    }
+    if rest.last().is_some_and(|a| matches!(a.as_str(), "--type" | "--subject" | "--since" | "--limit")) {
+        return Err(CliError::Usage(format!("{} needs a value", rest[rest.len() - 1])));
+    }
     match verb {
         "tail" => {
             // its options only: a word after it was dropped (`events tail foo` tailed everything; QA round 55)
@@ -84,7 +97,7 @@ pub async fn run(c: &Client, argv: &[String], json: bool) -> Result<i32> {
             Ok(0)
         }
         "why" => {
-            let seq = arg1.ok_or_else(|| CliError::said("wisp events why <seq>"))?;
+            let seq = arg1.ok_or_else(|| CliError::Usage("wisp events why <seq>: an event number".into()))?;
             let chain = c.cmd("events.why", json!({ "seq": seq })).await?;
             for (i, v) in chain.as_array().into_iter().flatten().enumerate() {
                 say(&format!("{}{}", "  ".repeat(i), line(v, json)));
@@ -92,7 +105,7 @@ pub async fn run(c: &Client, argv: &[String], json: bool) -> Result<i32> {
             Ok(0)
         }
         "retry" => {
-            let seq = arg1.ok_or_else(|| CliError::said("wisp events retry <seq>"))?;
+            let seq = arg1.ok_or_else(|| CliError::Usage("wisp events retry <seq>: an event number".into()))?;
             let v = c.cmd("events.retry", json!({ "seq": seq })).await?;
             say(&format!("  ✓ delivered again to {} subscription(s)", v["delivered"]));
             Ok(0)
@@ -122,7 +135,7 @@ pub async fn run(c: &Client, argv: &[String], json: bool) -> Result<i32> {
             }
             Ok(0)
         }
-        other => Err(CliError::said(format!("wisp events {other}: tail, why, retry, parked or ls"))),
+        other => Err(CliError::Usage(format!("wisp events {other}: tail, why, retry, parked or ls"))),
     }
 }
 
