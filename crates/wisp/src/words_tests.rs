@@ -960,6 +960,19 @@ fn a_launch_typed_wrong_exits_as_a_usage_error() {
     assert_eq!(launch_refused(&p(&["ls", "--state", "done"])), None, "a command's flags are its own");
 }
 
+/// QA 2026-11-30: `reply`, `rerun` and `resume` took what a launch refuses (`--effort bogus` stored, `--mode bogus` said
+/// serde's words); a prompt that starts with one of their words after `--` is a prompt.
+#[test]
+fn a_command_that_steers_a_run_refuses_what_a_launch_does() {
+    let id = "01a22eef026273988aee33b1490bba85";
+    for a in [&["reply", id, "hi", "--effort", "bogus"][..], &["rerun", id, "--mode", "bogus"], &["resume", id, "--model", "plan"]] {
+        let (_, code) = launch_refused(&p(a)).unwrap_or_else(|| panic!("{a:?} went ahead"));
+        assert_eq!(code, crate::cli::USAGE_EXIT, "{a:?}");
+    }
+    assert_eq!(launch_refused(&p(&["rerun", id, "--effort", "high"])), None);
+    assert_eq!(steering(&p(&["--", "rerun", "the", "suite"])), None, "after --, a prompt");
+}
+
 /// cli-r6: `--host` was read by `wisp serve` alone and silently dropped anywhere else (`wisp --host 0.0.0.0` opened wisp
 /// on 127.0.0.1). Refused everywhere but serve (and `wisp grid`, whose own binary takes its flags), before anything runs.
 #[test]

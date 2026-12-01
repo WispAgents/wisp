@@ -168,7 +168,7 @@ async fn dispatch(p: &Parsed, user_home: &Path, cwd: &Path) -> Result<i32> {
     }
     // a prompt with a flag no launch takes (`wisp "fix it" --mdoe plan`, audit H2) or a bad --mode/--effort/--model:
     // refused, nothing launched
-    if let Some((said, code)) = words::launch_refused(p) {
+    if let Some((said, code)) = launch_refusal(p, port).await {
         eprintln!("  ✗ {said}");
         return Ok(code);
     }
@@ -453,6 +453,18 @@ fn plugin_word(word: &str) -> bool {
 /// wisp as code (ADR-0026, ADR-0027): apply, diff, validate, schema, export; task spec/export/formula,
 /// rerun, run -f, run <workflow|task>. None: the words aren't one of them.
 async fn as_code(p: &Parsed, port: u16, cwd: &Path, home: &Path) -> Result<Option<i32>> {
+    // `rerun`/`resume`/`run` run here, before dispatch's own check: theirs first (`rerun --effort bogus` stored it)
+    if words::steering(p).is_some()
+        && let Some((said, code)) = launch_refusal(p, port).await
+    {
+        eprintln!("  ✗ {said}");
+        return Ok(Some(code));
+    }
+    code_verbs(p, port, cwd, home).await
+}
+
+/// [`as_code`]'s commands.
+async fn code_verbs(p: &Parsed, port: u16, cwd: &Path, home: &Path) -> Result<Option<i32>> {
     let words = &p.words;
     let Some(first) = words.first().map(String::as_str) else { return Ok(None) };
     if p.literal == args::Literal::Task {
@@ -980,6 +992,22 @@ async fn add(user_home: &Path, port: u16, what: Option<&String>, cwd: &Path, cwd
     }
     say(&format!("  ✓ project added: {name}  ({path})"));
     Ok(())
+}
+
+/// [`words::launch_refused`], and an `--agent` that names no harness here (or on `--on`'s machine) on a command that
+/// steers a run: `wisp reply <id> hi --agent nope` said "sent" and moved a running task to a harness that isn't there
+/// (QA 2026-11-30). A launch checks its own agent when it connects.
+async fn launch_refusal(p: &Parsed, port: u16) -> Option<(String, i32)> {
+    if let Some(r) = words::launch_refused(p) {
+        return Some(r);
+    }
+    let steers = words::steering(p).is_some_and(|c| c != "run");
+    if !steers || p.flags.agent.is_none() {
+        return None;
+    }
+    let c = Client::connect(port, false).await.ok()?;
+    let no = scripted::unknown_agent(&c, p.flags.agent.as_deref()).await?;
+    Some((no.trim_start().trim_start_matches('✗').trim().to_owned(), cli::USAGE_EXIT))
 }
 
 /// `wisp "task"`: launched on the running wisp (one starts if none answers). In a terminal it stays

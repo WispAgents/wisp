@@ -408,7 +408,12 @@ fn fits(cmd: &str, w: &[String], home: &Path, cwd: &Path) -> bool {
         "attach" => n == 2 && task_ref(w1),
         "show" | "stop" | "wait" | "reply" | "btw" => task_ref(w1),
         // `wisp held <id> start` (audit D4): only with a task and one of its three words; `wisp held up the release` is a task
-        "held" => n == 3 && task_ref(w1) && HELD_ACTIONS.contains(&w.get(2).map_or("", String::as_str)),
+        // a task named plainly (its id, a short id, `last`) is `held` whatever follows, which refuses a missing or wrong
+        // action: `wisp held last` launched a task titled "held last" (QA 2026-11-30)
+        "held" => {
+            (n <= 3 && (session_id(w1) || short_id(w1) || w1 == "last"))
+                || (n == 3 && task_ref(w1) && HELD_ACTIONS.contains(&w.get(2).map_or("", String::as_str)))
+        }
         // groups that route as commands (QA round 15 #1): bare, a flag, one word (a slip, said in main.rs) or their own
         // verb; two or more other words are a prompt (`wisp plugin for prettier`)
         "plugin" | "plugins" | "mcp" | "skill" => n <= 2 || w1.starts_with('-') || crate::words::own_verb(cmd, w1),

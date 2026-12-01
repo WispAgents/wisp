@@ -43,6 +43,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **`reply`, `rerun`, `resume` and `run` refuse what a launch refuses** (exit 2, nothing sent): `reply <id> --agent
+  nope` said "sent" and moved a running task to a harness that isn't there; `--effort bogus` was stored.
+- **`wisp stop A B` stops both** (it stopped A); `show` and `wait` refuse a second id instead of dropping it.
+- **A side question (`btw`) that failed says why and exits 1**; it printed a blank line.
+- **`--json` prints JSON** on `rerun`, `track`, `task export|formula`, `export` and `adopt`.
+- **`rerun` refuses a bad `--steps`, `--last` or `--from`**; it reran every step from the old commit.
+- **`wisp held <task>` without an action is refused**; it launched a task titled "held last".
 - **`last` and short ids work on every command that takes a task**: `wisp rerun|notes|resume last` launched a task
   named "rerun last"; `task spec|export|formula|setup|history`, `track` and `fresh` refused `last` or a short id.
 - **`wisp resume <id> -d` resumes** (it printed the usage), **`--json` prints JSON**, and the resumed task runs where

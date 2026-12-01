@@ -84,6 +84,10 @@ pub async fn run(p: &Parsed, cmd: &str, args: &[String], cwd: &str, port: u16) -
     } else {
         args
     };
+    // one task each: a second id was dropped without a word (QA 2026-11-30); `stop` takes several
+    if matches!(cmd, "show" | "wait") && args.len() > 1 {
+        return Err(CliError::Usage(format!("wisp {cmd} takes one task, not {}: wisp {cmd} <task>", args.join(" "))));
+    }
     // the ones that wait exit with how the task ended (`sc::wait_exit`); every other command 0 when it worked
     match cmd {
         "launch" => return launch(&c, p, args, cwd, limit).await,
@@ -106,12 +110,16 @@ pub async fn run(p: &Parsed, cmd: &str, args: &[String], cwd: &str, port: u16) -
             let q = args[1..].join(" ");
             let r =
                 c.cmd("runtime.btw", json!({ "id": id, "question": need(Some(&q), "question")? })).await.map_err(CliError::not_found)?;
-            sc::btw_out(f, &sc::btw_answer(&c, id, s(&r, "id")).await?);
-            Ok(())
+            sc::btw_out(f, &sc::btw_answer(&c, id, s(&r, "id")).await?)
         }
+        // each task named (`wisp stop A B` stopped only A, QA 2026-11-30), `last` and short ids too
         "stop" => {
-            let r = c.cmd("runtime.stop", json!({ "id": need(args.first(), "session id")? })).await.map_err(CliError::not_found)?;
-            out(f, &r, "  ✓ stopped");
+            need(args.first(), "session id")?;
+            for a in args {
+                let id = sc::whole_id(&c, a).await?;
+                let r = c.cmd("runtime.stop", json!({ "id": id })).await.map_err(CliError::not_found)?;
+                out(f, &r, &if args.len() > 1 { format!("  ✓ stopped {id}") } else { "  ✓ stopped".to_owned() });
+            }
             Ok(())
         }
         "held" => held(&c, f, args).await,
@@ -273,7 +281,9 @@ async fn recipe_run(c: &Client, p: &Parsed, args: &[String], cwd: &str) -> Resul
 /// release <id> <turn-id> <action>`, its turn dug out of `runtime.turns`).
 async fn held(c: &Client, f: &crate::args::Flags, args: &[String]) -> Result<()> {
     let id = need(args.first(), "session id")?;
-    let action = need(args.get(1), "start, without or skip")?;
+    let action = args.get(1).map(String::as_str).filter(|a| crate::args::HELD_ACTIONS.contains(a)).ok_or_else(|| {
+        CliError::Usage(format!("wisp held {id} start|without|skip{}", args.get(1).map_or(String::new(), |a| format!(": not {a}"))))
+    })?;
     let r = c.cmd("runtime.held", json!({ "id": id, "action": action })).await?;
     let said = match action {
         "start" => "  ✓ started",
