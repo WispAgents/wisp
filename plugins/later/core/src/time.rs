@@ -95,17 +95,26 @@ fn minutes(v: &Value) -> Option<f64> {
     if let Some(m) = number(v) {
         return Some(m);
     }
-    let s = v.as_str()?.trim();
-    let unit = s.chars().last()?;
-    let per = match unit.to_ascii_lowercase() {
-        's' => 1.0 / 60.0,
-        'm' => 1.0,
-        'h' => 60.0,
-        'd' => 1440.0,
-        'w' => 10_080.0,
-        _ => return None,
-    };
-    s[..s.len() - 1].trim().parse::<f64>().ok().filter(|n| n.is_finite()).map(|n| n * per)
+    // parts in a row too: `2h30m` (QA round 60)
+    let s = v.as_str()?.trim().to_ascii_lowercase();
+    let (mut total, mut num, mut any) = (0.0, String::new(), false);
+    for c in s.chars() {
+        if c.is_ascii_digit() || c == '.' {
+            num.push(c);
+            continue;
+        }
+        let per = match c {
+            's' => 1.0 / 60.0,
+            'm' => 1.0,
+            'h' => 60.0,
+            'd' => 1440.0,
+            'w' => 10_080.0,
+            _ => return None,
+        };
+        total += std::mem::take(&mut num).parse::<f64>().ok().filter(|n: &f64| n.is_finite())? * per;
+        any = true;
+    }
+    (any && num.is_empty()).then_some(total)
 }
 
 /// `at` as a clock time (`15:00`, `9:30`): its next time, today or tomorrow, in the user's zone (QA round 59).
@@ -139,8 +148,19 @@ pub fn when_of(w: &When, now: i64, max: i64, tz: i32) -> Result<i64> {
         }
         Some(v) => number(v),
     };
+    // both: one wins silently (`--in 10m --at 15:00`; QA round 60)
+    let given = |v: Option<&Value>| v.is_some_and(|v| !v.is_null() && v.as_str().is_none_or(|s| !s.trim().is_empty()));
+    if given(w.at.as_ref()) && given(w.in_min.as_ref()) {
+        return Err(bad("Say when once: at (a time) or in (minutes), not both."));
+    }
     let Some(at) = at.filter(|f| f.is_finite()) else {
-        return Err(bad("Say when: at (a time) or in (minutes)."));
+        // the value that isn't one, named (QA round 60)
+        let said = |v: Option<&Value>| v.filter(|v| given(Some(v))).map(|v| v.as_str().map_or_else(|| v.to_string(), str::to_owned));
+        return Err(bad(match (said(w.at.as_ref()), said(w.in_min.as_ref())) {
+            (Some(a), _) => format!("at {a} isn't a time: a date and time (2026-12-01T09:00), a clock time (15:00) or ms since the epoch."),
+            (_, Some(i)) => format!("in {i} isn't a span: minutes (10), or 30s, 10m, 2h, 1d, 2h30m."),
+            _ => "Say when: at (a time) or in (minutes).".to_owned(),
+        }));
     };
     let at = round(at);
     if at < now + MIN_MS - 1000 {
@@ -200,5 +220,8 @@ mod when_tests {
         assert_eq!(when_of(&w(Some(json!("09:00")), None), now, MAX_MS, 0).unwrap(), now + 21 * 3_600_000, "tomorrow");
         assert_eq!(when_of(&w(Some(json!("15:00")), None), now, MAX_MS, 60).unwrap(), now + 2 * 3_600_000, "UTC+1");
         assert!(when_of(&w(Some(json!("25:00")), None), now, MAX_MS, 0).is_err());
+        assert_eq!(when_of(&w(None, Some(json!("2h30m"))), now, MAX_MS, 0).unwrap(), now + 9_000_000);
+        assert!(when_of(&w(Some(json!("15:00")), Some(json!("10m"))), now, MAX_MS, 0).unwrap_err().to_string().contains("not both"));
+        assert!(when_of(&w(None, Some(json!("10x"))), now, MAX_MS, 0).unwrap_err().to_string().contains("in 10x"));
     }
 }

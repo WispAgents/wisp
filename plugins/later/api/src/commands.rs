@@ -154,6 +154,11 @@ pub struct Cancelled {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub entry: Option<LaterEntry>,
+    /// every entry it took (`entry` is the first): a task's whole schedule went and one was named (QA round 60).
+    /// Additive (2026-12-01).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<LaterEntry>>", optional)]
+    pub entries: Vec<LaterEntry>,
 }
 
 /// A task saved For later, or taken out: `forLater` true (or the time it was saved, for Undo) parks it, false

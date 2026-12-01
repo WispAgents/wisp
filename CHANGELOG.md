@@ -66,6 +66,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **`wisp "fix it" --factory NAME` runs through the factory again** (the flag and its name became prompt words), and a
   hint keeps the factory's name; `wisp later cancel <plan id>` takes a plan back again (it said "no task"); detecting
   Cursor waits one time limit when its CLI hangs (the Grok Build check added a second).
+- **`wisp untrack` with a prefix two tasks share, or an id with a slip in it, removes nothing** (it removed another
+  task's files, or half of one) and says "no task", exit 4; `later cancel <task>` names every entry it cancelled;
+  `goal check` refuses a task with no goal or a paused one (it said "✓ done") and `goal drop` says so; `blame <place>
+  <word>` is refused (it launched); `plugin remove|trust nosuch` say "no plugin"; `notes|fresh|share <word>` with
+  their options say "no task"; `later add --in 2h30m` works, a bad or doubled time is named; `events tail --type
+  --json` asks for a value and a repeated flag's last value wins; `secret rm` of one not set says so.
 - **Cursor keeps working after its CLI becomes Grok Build**: Cursor's update can repoint `cursor-agent` at Grok
   Build's binary. wisp now tells them apart by `--version`/`--help` and never runs Grok as Cursor: it runs the newest
   Cursor CLI the update kept in `~/.local/share/cursor-agent/versions/` (the row's version says "kept Cursor CLI"),

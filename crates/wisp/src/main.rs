@@ -840,10 +840,28 @@ fn command_opts(p: &Parsed, first: &str) -> Result<code::Opts> {
     // `ls` with a history filter (`--since`, `--agent`, `--repo`) is read here, before `commands::run` checks its flags:
     // `ls --since 7d --agnet codex` dropped the typo (QA round 36)
     let ls = matches!(first, "ls" | "list").then(|| commands::refused_flag(p, "ls")).flatten();
+    if let Some(w) = unknown_target(first, &o, &p.argv) {
+        return Err(CliError::NotFound(format!("no task {w}")));
+    }
     match option_slip(first, &o, &p.argv).or_else(|| ls.map(|s| s.trim_start().trim_start_matches('✗').trim_start().to_owned())) {
         Some(said) => Err(CliError::Usage(said)),
         None => Ok(o),
     }
+}
+
+/// `notes|fresh|share <word> --<its option>` where the word names no task: no task by it (exit 4), as `track` says.
+/// It said "wisp fresh doesn't take --print", or offered to launch the line (QA round 60).
+fn unknown_target<'a>(first: &str, o: &'a code::Opts, argv: &[String]) -> Option<&'a String> {
+    let own: &[&str] = match first {
+        "notes" => &["--set"],
+        "fresh" => &["--print", "-f", "--file"],
+        "share" => &["--to", "--level", "--out", "-o", "--access", "--expires", "--publish", "--password"],
+        _ => return None,
+    };
+    let [w] = o.words.iter().filter(|w| !w.starts_with('-')).collect::<Vec<_>>()[..] else { return None };
+    let flagged = argv.iter().any(|a| own.contains(&a.split_once('=').map_or(a.as_str(), |(k, _)| k)));
+    let bundle = w.ends_with(".wisp-task") || w.starts_with("http") || w.starts_with("gist:") || w.contains('/');
+    (flagged && !bundle && !scripted::names_task(w)).then_some(w)
 }
 
 /// `open <bundle|link>` and its own flags only.

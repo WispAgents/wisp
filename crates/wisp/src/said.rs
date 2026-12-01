@@ -68,6 +68,9 @@ pub fn said(id: &str, args: &Value, out: &Value, before: Option<&Value>) -> Opti
             Some(format!("  ✓ {name}: {what}"))
         }
         // audit I12: `goal set` printed `judges / name agent / … / round 0 / set just now / status working / …`
+        // QA round 60: `goal check` said "✓ done" (read as met) and `goal drop` a blank line
+        "goal.check" => Some(format!("  ◌ checking the last turn against its goal\n    wisp show {} --watch follows it", text(args, "id"))),
+        "goal.drop" => Some(format!("  ✓ goal dropped from {}", text(args, "id"))),
         "goal.set" => {
             let task = text(args, "id");
             let what = Some(text(out, "text")).filter(|t| !t.is_empty()).or_else(|| Some(text(out, "name")).filter(|n| !n.is_empty()));
@@ -92,16 +95,37 @@ pub fn said(id: &str, args: &Value, out: &Value, before: Option<&Value>) -> Opti
         }
         // audit I12: `review view` printed every field
         "review.view" => Some(review_words(text(args, "id"), out)),
-        "later.cancel" => Some(match out.pointer("/entry/text").and_then(Value::as_str).filter(|t| !t.is_empty()) {
-            Some(t) => format!("  ✓ cancelled: {t}"),
-            None => format!("  ✓ cancelled what was scheduled on {}", text(args, "sessionId")),
-        }),
+        "later.cancel" => Some(later_cancelled(args, out)),
         "later.cancelPlan" => Some(format!("  ✓ plan {} taken back: it won't start", text(args, "id"))),
         _ => None,
     }
 }
 
 /// A task's review in sentences: who reviewed, what they found, one finding a line, and the tests' verdict.
+/// Each entry `later cancel` took (it named one of three; QA round 60), or that an `--item` was no longer there.
+fn later_cancelled(args: &Value, out: &Value) -> String {
+    let texts: Vec<&str> = out
+        .get("entries")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .chain(out.get("entry"))
+        .filter_map(|e| e.get("text").and_then(Value::as_str))
+        .collect();
+    let mut texts = texts;
+    texts.dedup();
+    match texts.as_slice() {
+        [] if !text(args, "item").is_empty() => format!("  nothing scheduled as {} (sent or cancelled already)", text(args, "item")),
+        [] => format!("  ✓ cancelled what was scheduled on {}", text(args, "sessionId")),
+        [t] if out.get("entries").and_then(Value::as_array).is_none_or(|e| e.len() <= 1) => format!("  ✓ cancelled: {t}"),
+        _ => {
+            let n = out.get("entries").and_then(Value::as_array).map_or(texts.len(), Vec::len);
+            let list: Vec<String> = texts.iter().map(|t| format!("    - {t}")).collect();
+            format!("  ✓ cancelled {n}:\n{}", list.join("\n"))
+        }
+    }
+}
+
 fn review_words(task: &str, out: &Value) -> String {
     if out.is_null() {
         return format!("  · no review of this task yet (wisp review maybe {task} starts one)");
