@@ -238,6 +238,13 @@ pub async fn generated(c: &Client, cat: &Catalogue, words: &[String], argv: &[St
         return Ok(Some(USAGE_EXIT));
     }
     let (own, rest) = verbs::own(&rest_after(argv, words, taken), &v.spec);
+    // a `--on`/`--port`/`--cwd` the parser kept as a word (after a plugin's name it can't tell): taken off here it was
+    // dropped, and the verb ran on this machine (QA round 54)
+    if let Some(g) = own.globals.iter().find(|g| g.split(' ').next().is_some_and(|f| words.iter().any(|w| w == f))) {
+        let flag = g.split(' ').next().unwrap_or_default();
+        eprintln!("  ✗ {flag} after the verb isn't read: put it first, wisp {g} {} …", words[..taken].join(" "));
+        return Ok(Some(USAGE_EXIT));
+    }
     if own.help {
         say(&verbs::help_verb(v));
         return Ok(Some(0));

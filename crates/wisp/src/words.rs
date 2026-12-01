@@ -151,7 +151,9 @@ fn one_word_slip(words: &[String], literal: Literal) -> Option<NotATask> {
         // (`reply`/`btw` on a task take text after it: only a stray before the task is the slip, `reply plz <id> hi`
         // launched; QA round 51)
         && !(matches!(first.as_str(), "reply" | "btw") && said.first().is_some_and(|w| crate::args::task_ref(w)))
-        && said.len() >= 2
+        // the slip and the task only (reply/btw take text after it): a sentence that mentions a commit (`show the diff
+        // of 01a2…`) is a prompt (round 54)
+        && (said.len() == 2 || matches!(first.as_str(), "reply" | "btw") && said.len() >= 2)
         && said.iter().any(|w| !w.eq_ignore_ascii_case("last") && (crate::args::plain_ref(w) || crate::args::short_id(w)))
         && !said.iter().all(|w| crate::args::task_ref(w))
     {

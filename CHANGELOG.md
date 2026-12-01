@@ -43,6 +43,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **`--on` typed after a plugin verb is refused instead of ignored** (`wisp runtime rename --on bee last q2` renamed
+  the task on this machine; put it first); `--on=X` between a verb's words is kept too; `wisp serve|mcp|desktop|tui
+  --json` are refused (the server started); `wisp plugin install a b` takes one source; a `show`/`stop` sentence that
+  mentions a commit id launches again.
 - **`wisp reply|btw` with a task id pasted or typed wrong is refused** (`<id>,`, a digit too many, a typo in it
   launched the whole line as a paid task); a plugin verb keeps everything after `--` and refuses `--on`/`--port`/`--cwd`
   between its words (`runtime rename <id> deploy --on friday please` renamed it here); `wisp plugin enable|disable|trust|
