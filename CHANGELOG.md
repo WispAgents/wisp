@@ -43,6 +43,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **`--switch=true|false` is the switch** (`--worktree=false` is `--no-worktree`): `--worktree=false "fix it"` launched
+  "false fix it" with a worktree, and `--json=true ls` launched "true ls"; any other value is a usage error.
+- **`wisp adopt --since <typo>` is refused**; it adopted every session ever. `adopt --all --json` prints one array.
+- **`untrack --json` and `stop <id> --json` print JSON naming the task** (text, and `{}`).
 - **A task command with a word too many is refused, never launched**: `wisp track <id> extra`, `resume last and add
   tests`, `attach <id> now`, `held <id> start extra` each started a run titled with what was typed.
 - **`wisp ls --agent|--since|--project|--crew … ` keeps `--state`, `--limit` and `--all`** and refuses a bad state.
