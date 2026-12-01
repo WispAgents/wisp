@@ -39,7 +39,14 @@ pub struct Listen {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct GridFile {
+    /// The grid's name. Left out (or empty): `wisp.localhost` for a local http grid, else `<public-ip>.sslip.io`,
+    /// a name that resolves to the IP with no DNS records to add (see `auto_domain`).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub domain: String,
+    /// The IP the automatic `<ip>.sslip.io` name is made from, when there's no `domain`. Left out: the address the
+    /// server reaches the internet from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub public_ip: Option<String>,
     pub scheme: String,
     pub listen: Listen,
     pub public_port: Option<u16>,
@@ -78,6 +85,8 @@ pub struct GridConfig {
     pub port_suffix: String,
     pub public_url: String,
     pub secure: bool,
+    /// The domain was made from the IP (no `domain` set), so `write` leaves it out: a new IP gives a new name.
+    pub domain_auto: bool,
 }
 
 impl std::ops::Deref for GridConfig {
@@ -117,7 +126,6 @@ impl GridConfig {
 
 fn defaults() -> Value {
     json!({
-        "domain": "wisp.localhost",
         "scheme": "http",
         "listen": { "host": "127.0.0.1", "port": 8080 },
         // the port in public URLs; null: the listen port for http, none for https
@@ -248,7 +256,68 @@ pub fn load(opts: LoadOptions) -> Result<GridConfig> {
     let dir = absolute(&dir);
     let file = dir.join("grid.json");
     let merged = merge(&merge(&merge(&defaults(), &read_file(&file)?), &from_env(&env)), &opts.overrides.unwrap_or(Value::Null));
+    let mut env = env;
+    if needs_ip(&merged)
+        && let Some(ip) = outbound_ip()
+    {
+        env.insert("GRID_PUBLIC_IP".into(), ip.to_string());
+    }
     from_value(merged, dir, file, &env)
+}
+
+/// Whether the merged settings leave the domain to `auto_domain` with no IP given: the one case `load` looks one up.
+fn needs_ip(merged: &Value) -> bool {
+    let set = |k: &str| merged.get(k).and_then(Value::as_str).is_some_and(|v| !v.trim().is_empty());
+    !set("domain")
+        && !set("publicIp")
+        && !local_http(merged.get("scheme").and_then(Value::as_str), merged.pointer("/listen/host").and_then(Value::as_str))
+}
+
+/// An http grid that listens on loopback only: a laptop's, reached as `wisp.localhost`, which browsers resolve to
+/// the machine itself.
+fn local_http(scheme: Option<&str>, host: Option<&str>) -> bool {
+    scheme.unwrap_or("http") == "http" && matches!(host.unwrap_or("127.0.0.1"), "127.0.0.1" | "localhost" | "::1" | "[::1]")
+}
+
+/// The address this machine reaches the internet from: the source address the OS picks for a route out. A UDP
+/// `connect` only looks the route up; no packet is sent. On a cloud server that's its public IP; behind NAT it's
+/// the LAN address (then set `publicIp` or `domain`).
+fn outbound_ip() -> Option<std::net::IpAddr> {
+    let s = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
+    s.connect("1.1.1.1:53").ok()?;
+    let ip = s.local_addr().ok()?.ip();
+    (!ip.is_unspecified() && !ip.is_loopback()).then_some(ip)
+}
+
+/// `<ip>.sslip.io` for an IP: dashes for dots (IPv4) or colons (IPv6), as sslip.io reads them. An IPv6 name may
+/// not start or end with a dash, so `::1` is written `0--1`.
+pub fn sslip_domain(ip: std::net::IpAddr) -> String {
+    let mut label = ip.to_string().replace(['.', ':'], "-");
+    if label.starts_with('-') {
+        label.insert(0, '0');
+    }
+    if label.ends_with('-') {
+        label.push('0');
+    }
+    format!("{label}.sslip.io")
+}
+
+/// The domain when grid.json names none: `wisp.localhost` for a local http grid, else `<ip>.sslip.io` from
+/// `publicIp`, `GRID_PUBLIC_IP` (what `load` found), in that order.
+fn auto_domain(f: &GridFile, env: &Env) -> Result<String> {
+    if local_http(Some(&f.scheme), Some(&f.listen.host)) {
+        return Ok("wisp.localhost".into());
+    }
+    let given = f.public_ip.as_deref().or_else(|| env.get("GRID_PUBLIC_IP").map(String::as_str)).map(str::trim).filter(|s| !s.is_empty());
+    let Some(raw) = given else {
+        return Err(GridError::Config(
+            "domain: none set, and the server's IP couldn’t be found. Set \"domain\" (with DNS records) or \"publicIp\" in grid.json."
+                .into(),
+        ));
+    };
+    let ip: std::net::IpAddr =
+        raw.trim_matches(['[', ']']).parse().map_err(|_| GridError::Config(format!("publicIp: \"{raw}\" isn’t an IP address.")))?;
+    Ok(sslip_domain(ip))
 }
 
 fn config_error(e: &serde_json::Error) -> GridError {
@@ -262,6 +331,10 @@ fn config_error(e: &serde_json::Error) -> GridError {
 pub fn from_value(merged: Value, dir: PathBuf, file: PathBuf, env: &Env) -> Result<GridConfig> {
     let mut f: GridFile = serde_json::from_value(merged).map_err(|e| config_error(&e))?;
     f.domain.to_lowercase().trim_matches('.').clone_into(&mut f.domain);
+    let domain_auto = f.domain.is_empty();
+    if domain_auto {
+        f.domain = auto_domain(&f, env)?;
+    }
     if f.domain.is_empty() || !f.domain.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '.' || c == '-') {
         return Err(GridError::Config(format!("domain: \"{}\" isn’t a host name.", f.domain)));
     }
@@ -277,7 +350,7 @@ pub fn from_value(merged: Value, dir: PathBuf, file: PathBuf, env: &Env) -> Resu
     };
     let secure = f.scheme == "https";
     let public_url = format!("{}://{}{port_suffix}", f.scheme, f.domain);
-    let mut cfg = GridConfig { file_cfg: f, data_dir: dir.clone(), file, port_suffix, public_url, secure };
+    let mut cfg = GridConfig { file_cfg: f, data_dir: dir.clone(), file, port_suffix, public_url, secure, domain_auto };
     resolve_providers(&mut cfg, &dir, env)?;
     validate_auth(&cfg)?;
     validate_hostd(&cfg)?;
@@ -289,6 +362,9 @@ pub fn from_value(merged: Value, dir: PathBuf, file: PathBuf, env: &Env) -> Resu
 /// provider and mail secrets that came from a file or env var are left out.
 pub fn write(cfg: &GridConfig) -> Result<()> {
     let mut f = cfg.file_cfg.clone();
+    if cfg.domain_auto {
+        f.domain.clear();
+    }
     for p in f.auth.providers.values_mut() {
         if p.client_secret_file.is_some() || p.client_secret_env.is_some() {
             p.client_secret = None;

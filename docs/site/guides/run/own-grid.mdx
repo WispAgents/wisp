@@ -16,7 +16,8 @@ This guide uses `grid.example.com` as the grid's address. Put yours wherever you
 ## What you need
 
 - **A Linux server** (x64 or arm64) with a public IP address. wisp Cloud runs on 4 CPUs and 8 GB of memory.
-- **A domain name** you can add DNS records to.
+- **A domain name** you can add DNS records to, or nothing: with no domain, the grid uses a name made from the
+  server's IP (`203-0-113-10.sslip.io`) and works with no DNS records at all (see *No domain* below).
 - **Docker** and [gVisor](https://gvisor.dev) (`runsc`), so each box is a container with its own kernel boundary. For
   a grid only you and people you trust use, boxes can run as plain processes instead (no Docker; see step 5).
 - **Rust** to build the grid (step 3), and Node.js to install wisp itself.
@@ -51,6 +52,24 @@ dig +short studio--ada.grid.example.com  # the same address
 
 The grid can live at the top of a domain you keep for it (`example.dev` and `*.example.dev`) or one level under
 (`grid.example.com` and `*.grid.example.com`). It needs the wildcard either way.
+
+### No domain: skip DNS
+
+DNS is optional. Leave `domain` out of `grid.json` and the grid names itself after its IP address:
+`203-0-113-10.sslip.io`. [sslip.io](https://sslip.io) is a free public DNS service that answers every name with an
+IP in it with that IP, so `ada.203-0-113-10.sslip.io`, `p3000--ada.203-0-113-10.sslip.io` and every other address
+already reach the server, with no records to add. The grid prints its address when it starts.
+
+- The IP is the one the server reaches the internet from. On a cloud server that's its public IP. Behind NAT (a home
+  server with a port forward), set it yourself: `"publicIp": "203.0.113.10"` in `grid.json` or `GRID_PUBLIC_IP`.
+  IPv6 works too (`2a01-4f8--1.sslip.io`).
+- HTTPS works the same: Caddy gets a certificate per name (step 2). In the Caddyfile, write the sslip.io name where
+  this guide writes `grid.example.com`: `203-0-113-10.sslip.io, *.203-0-113-10.sslip.io`.
+- The name follows the IP. If the server gets a new IP, the address changes: everyone signs in again at the new one,
+  and the sign-in apps (GitHub, Google) need the new callback URL. Move to your own domain whenever you want, by setting
+  `domain` and adding the two records above.
+- A grid on your laptop over `http` that listens on `127.0.0.1` keeps `wisp.localhost`. Browsers resolve
+  `*.localhost` to the machine itself, so that needs no DNS either.
 
 ## 2. HTTPS
 
@@ -174,7 +193,8 @@ The grid reads its settings from `grid.json` in its data folder (`/var/lib/wisp-
 }
 ```
 
-- **`domain`** is the grid's name, without `https://`. Every address in step 1 is made from it.
+- **`domain`** is the grid's name, without `https://`. Every address in step 1 is made from it. Leave it out to
+  use `<ip>.sslip.io` with no DNS (`publicIp` sets the IP; see *No domain* in step 1).
 - **`signup`** and **`allow`**: with `open`, anyone who can sign in makes an account, unless an `allow` list names who
   may (by `emails`, email `domains`, `githubOrgs`, or `accounts` like `github:ada`): then only they can. `closed`
   takes no new accounts at all. A team's own SSO is that team's word, never the grid's: with an `allow` list, it lets
