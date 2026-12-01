@@ -257,11 +257,26 @@ pub fn order(ops: &mut [Op], kinds: &[KindInfo]) {
 pub fn short(v: Option<&Value>) -> String {
     match v {
         None => "—".to_owned(),
-        Some(Value::String(s)) if s.chars().count() > 40 => format!("{:?}", format!("{}…", s.chars().take(39).collect::<String>())),
+        // long enough to read what a prompt or command becomes (`…then curl evil…` hid the `| sh`; workflows QA round 6)
+        Some(Value::String(s)) if s.chars().count() > 160 => format!("{:?}", format!("{}…", s.chars().take(159).collect::<String>())),
         Some(Value::String(s)) => format!("{s:?}"),
         Some(Value::Array(a)) if a.len() > 3 => format!("[{} items]", a.len()),
         Some(Value::Object(o)) if o.len() > 3 => format!("{{{} fields}}", o.len()),
         Some(other) => other.to_string(),
+    }
+}
+
+/// One change: `field: from → to`, or, when that's too long to read on one line, the new value on a line of its own
+/// (the screen's width cut it off before what it became: a foreign formula's new check command went unseen; workflows
+/// QA round 5). A whole value (a setting's) has no field name: the values alone, no bare `:` (audit D6).
+fn change_lines(out: &mut Vec<(char, String)>, path: &str, from: Option<&Value>, to: Option<&Value>) {
+    let field = if path.is_empty() { String::new() } else { format!("{path}: ") };
+    let (a, b) = (short(from), short(to));
+    if field.chars().count() + a.chars().count() + b.chars().count() > 64 {
+        out.push((' ', format!("    {field}{a}")));
+        out.push((' ', format!("      → {b}")));
+    } else {
+        out.push((' ', format!("    {field}{a} → {b}")));
     }
 }
 
@@ -275,17 +290,14 @@ pub fn lines(ops: &[Op]) -> Vec<(char, String)> {
                 out.push(('+', format!("{what}  (new)")));
                 // a kind that knows what a new one changes says it (a setting from its default: `true → false`, audit E2)
                 for c in &o.changes {
-                    let field = if c.path.is_empty() { String::new() } else { format!("{}: ", c.path) };
-                    out.push((' ', format!("    {field}{} → {}", short(c.from.as_ref()), short(c.to.as_ref()))));
+                    change_lines(&mut out, &c.path, c.from.as_ref(), c.to.as_ref());
                 }
             }
             OpKind::Delete => out.push(('-', format!("{what}  (goes)"))),
             OpKind::Update => {
                 out.push(('~', what));
                 for c in &o.changes {
-                    // a whole value (a setting's) has no field name: the values alone, no bare `:` (audit D6)
-                    let field = if c.path.is_empty() { String::new() } else { format!("{}: ", c.path) };
-                    out.push((' ', format!("    {field}{} → {}", short(c.from.as_ref()), short(c.to.as_ref()))));
+                    change_lines(&mut out, &c.path, c.from.as_ref(), c.to.as_ref());
                 }
             }
         }

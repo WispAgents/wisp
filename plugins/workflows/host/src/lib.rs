@@ -166,6 +166,19 @@ impl ResourceKind for WorkflowKind {
     fn apply<'a>(&'a self, call: &'a Call, op: &'a wisp_resources_api::Op) -> wisp_kernel::BoxFuture<'a, Result<()>> {
         self.0.apply(call, op)
     }
+    /// What `--trust` is asked for: its steps, and the modes they run agents at (workflows QA round 5).
+    fn describe(&self, op: &wisp_resources_api::Op) -> Option<String> {
+        let verb = match op.op {
+            wisp_resources_api::OpKind::Create => "adds",
+            wisp_resources_api::OpKind::Update => "changes",
+            wisp_resources_api::OpKind::Delete => "removes",
+        };
+        let w = serde_json::from_value::<WorkflowSpec>(op.spec.clone()).unwrap_or_default();
+        let steps: Vec<String> =
+            w.tasks.iter().map(|(n, s)| if s.mode.is_empty() { n.clone() } else { format!("{n} (mode {})", s.mode) }).collect();
+        let place = if w.project.is_empty() { "the folder it's run from".to_owned() } else { w.project.clone() };
+        Some(format!("{verb} the workflow {}: its steps run agents in {place} ({})", op.name, steps.join(", ")))
+    }
 }
 
 /// `runtime.after@1`: a task whose agent's turn ends while a run of its goes stays in Working on it (the list and the
@@ -244,9 +257,11 @@ pub fn interrupted(slot: &Value) -> Option<Value> {
             continue;
         }
         r["state"] = json!("stopped");
-        r["notes"] = json!([
-            "wisp stopped while this ran: retry a step (wisp workflows edit <run> --retry <step>) to pick it back up, or run it again"
-        ]);
+        // its id, not `<run>` (workflows QA round 8)
+        let id = r.get("id").and_then(Value::as_str).unwrap_or("<run>").to_owned();
+        r["notes"] = json!([format!(
+            "wisp stopped while this ran: retry a step (wisp workflows edit {id} --retry <step>) to pick it back up, or run it again"
+        )]);
         for s in r.get_mut("steps").and_then(Value::as_array_mut).into_iter().flatten() {
             match s.get("state").and_then(Value::as_str) {
                 Some("running") => {
@@ -315,6 +330,9 @@ impl Plugin for WorkflowsPlugin {
             .order(90)
             // a workflow is its file: a step or field taken out of it goes (workflows QA round 2)
             .whole()
+            // sensitive: its steps run agents at the mode it names (auto edits and runs commands), so a formula from
+            // elsewhere needs --trust (it set `mode: auto` unasked; workflows QA round 5)
+            .sensitive()
             .names(Names::new("project", "project"))
             .names(Names::new("on.trigger", "trigger"))
             .names(Names::new("tasks.*.agent", "agent"))

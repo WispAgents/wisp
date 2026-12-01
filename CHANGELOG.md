@@ -28,6 +28,38 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   removes what a laptop deployed (it kept them as "not from this formula").
 - **Clearing an agent's `effort` (or any text field) in a formula no longer fails the apply** with "expected a string".
 
+- **A workflow step that couldn't start says why** (it said "it ended error"); `validate` says when a prompt opens a
+  `${{` it doesn't close, when an `output:` isn't a JSON Schema, and that a workflow's own `on:` starts nothing (a
+  trigger does); `wisp wait <run>` right after `stop` shows the stopped run; `wisp_wait`/`wisp_get` over `wisp mcp`
+  show a run's steps; `rerun <run> --from/--formula` says a run reruns as it ran; `wisp run "<prompt>"` sends the prompt.
+- **`wisp reply`, `rerun` and `wait` right after `wisp run <workflow>` see the run** (they took it for a plain task in
+  its first moments); `wisp run "<prompt>" --wait` waits (a factory to its end); `wisp rerun <factory task> --wait`
+  waits for the factory; `dry=false` is a boolean input; `wisp plan|validate|apply` work from a repo's subfolder; a
+  step that couldn't start says why.
+- **`wisp validate|plan|apply --formula F` reads F** (it checked the folder's formula and said ✓); `wisp run <workflow>
+  --agent …` is refused with why rather than ignored; `wisp wait <run>` for an agent's run shows its steps and takes
+  `--json`; a step's wrong output says what it needs and what it gave.
+- **`wisp "…" --factory F --wait` waits for the factory** (it returned at once, exit 0, while the factory was starting);
+  `wisp run <wf> files='["a.js","b.js"]'` passes a list; `wisp rerun <run> --wait` shows the run's steps; `validate`
+  says when a step reads something other than `.output`, `.state` or `.task`, and when an output schema can never pass.
+- **`wisp "…" --factory F --wait` waits for the factory to end** (it returned after the first station, exit 0); a step's
+  output schema `enum`, `minimum`/`maximum` and list `items` are checked; `wisp wait <run>` shows the run's steps and
+  why, as `run --wait` does; a workflow `budget` that isn't `{ usd: n }` and an output field its schema doesn't declare
+  are said by `validate`; a cut run's note names the run.
+- **A `foreach` step's `if:` on its `item` is decided per item** (it skipped the whole fan-out); a step output field of
+  the wrong type fails the step as a missing one does, and `"false"` reads false in `if:`; a retried step is told what
+  its last try didn't do; `wisp wait <run>` waits for a workflow run an agent started; `wisp rerun <run>` points at
+  `wisp wait`; `wisp ls --state error` works.
+- **A workflow step whose output lacks what its `output` schema requires fails** (the run went on as if it had them),
+  and `${{ tasks.x.output.text }}` is the answer's words without its wisp block; a plan shows what a long prompt or
+  command becomes (it cut `…then curl evil…` before the `| sh`); a capped `foreach` says so once, not on every item;
+  `wisp workflows status <run>` finds a run an agent started; `workflows stop` says what it did; a workflow-level
+  relative `project:` is said by `validate`.
+- **A formula from elsewhere needs `--trust` to add or change a factory or a workflow** (a factory's checks run shell
+  commands, a workflow's steps run agents at the mode it names: both went in unasked), and the trust line names the
+  commands and modes; a plan's long change line keeps what the value becomes; `wisp wait` on a factory or workflow run
+  you stopped exits 1 (it exited 0); a `foreach` past 64 items says what it left out; `later plan --after` says it
+  starts once the task is marked done.
 - **A fresh install starts on an agent that can run**: with nothing picked yet, New task starts on the first
   installed agent that isn't signed out (opencode on a new wisp Grid box), not on a signed-out Claude Code. A
   signed-out agent picked on Home shows its sign-in (a link and a code) right under the composer, before the first

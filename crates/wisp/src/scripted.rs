@@ -146,6 +146,13 @@ pub fn own_worktree(a: &Value) -> bool {
 /// it has a goal, the goal is judged (met, paused, or out of rounds). Audit I11: `wisp run <task> --formula F --wait`
 /// printed `review` and exited while its goal was still being judged; seconds later it asked "The goal can't be judged…".
 pub fn settled(t: &Value) -> bool {
+    // a factory still going between stations isn't settled, whatever its task says (`--factory F --wait` returned
+    // `[review]` after the first station; workflows QA round 8)
+    // (`starting` too: a launch saw it first; workflows QA round 9)
+    if t.pointer("/ext/wisp.factory/state").and_then(Value::as_str).is_some_and(|s| !matches!(s, "done" | "failed" | "stopped" | "waiting"))
+    {
+        return false;
+    }
     match t.get("state").and_then(Value::as_str) {
         None | Some("running") => false,
         Some("waiting" | "done" | "failed" | "blocked") => true,
@@ -177,6 +184,53 @@ pub async fn wait_shown(c: &Client, f: &Flags, id: &str, limit: Duration) -> Res
 /// `--timeout` for a command's `--wait`, said before anything starts: a usage error (exit 2) for a value that's none.
 pub fn wait_limit(timeout: Option<&str>) -> Result<Duration> {
     wait_timeout(timeout).map_err(CliError::Usage)
+}
+
+/// `wisp wait <id>` when no task has that id: a workflow run's (an agent's), waited for on its task (workflows QA round
+/// 7); else `e`, said at once, never waited for (QA round 11: `wisp wait x` hung 30 minutes).
+pub async fn wait_run_or(c: &Client, id: &str, limit: Duration, e: CliError, json: bool) -> Result<i32> {
+    match c.cmd("workflows.status", json!({ "id": id })).await {
+        Ok(v) if v.get("owner").and_then(Value::as_str).is_some() => wait_run(c, id, &v, limit, json).await,
+        _ => Err(CliError::not_found(e)),
+    }
+}
+
+/// `wisp wait <run>` for a workflow run on another task (an agent's): until the run's view on `owner` says it ended,
+/// then its state; exit 0 done, 1 failed or stopped, 124 timed out.
+pub async fn wait_run(c: &Client, id: &str, view: &Value, limit: Duration, json: bool) -> Result<i32> {
+    let owner = view.get("owner").and_then(Value::as_str).unwrap_or_default().to_owned();
+    let state_of = |t: &Value| -> Option<String> {
+        let runs = t.pointer("/ext/wisp.workflows/runs").and_then(Value::as_array)?;
+        runs.iter()
+            .find(|r| r.get("id").and_then(Value::as_str) == Some(id))
+            .and_then(|r| r.get("state"))
+            .and_then(Value::as_str)
+            .map(str::to_owned)
+    };
+    let ended = |t: &Value| state_of(t).is_some_and(|s| matches!(s.as_str(), "done" | "failed" | "stopped"));
+    let Ok(t) = tokio::time::timeout(limit, crate::attach::until(c, &owner, ended)).await else {
+        say(&format!("  still running after {}s: wisp wait {id}", limit.as_secs()));
+        return Ok(124);
+    };
+    // its steps and why, as `run --wait` prints them (it said only `workflow run <id>: done`; workflows QA round 10)
+    Ok(crate::tasks_cli::ended_run(&t?, id, json))
+}
+
+/// [`wait`] for a task just launched through a factory: settled only once its factory has said where it stands (a
+/// launch's `--wait` saw the task before `ext["wisp.factory"]` was written and returned `[review]`, exit 0, with the
+/// factory still running; workflows QA round 9).
+pub async fn wait_factory(c: &Client, id: &str, timeout: Duration) -> Result<Value> {
+    let seen = std::sync::Mutex::new(None);
+    // (a task that failed before its factory started ends it too)
+    let settles = |t: &Value| {
+        (t.pointer("/ext/wisp.factory/state").is_some() && settled(t)) || t.get("state").and_then(Value::as_str) == Some("error")
+    };
+    let done = crate::attach::until_seen(c, id, settles, &seen);
+    if let Ok(v) = tokio::time::timeout(timeout, done).await {
+        return v;
+    }
+    let last = seen.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take();
+    Ok(json!({ "id": id, "timedOut": true, "last": last }))
 }
 
 /// Until the task needs you ([`settled`]), from its topic: no polling.
@@ -283,6 +337,14 @@ pub fn wait_exit(task: &Value, last: Option<&Value>, timed_out: bool) -> i32 {
         "waiting" => crate::cli::WAIT_ASKS,
         "error" | "failed" | "blocked" | "stopped" => 1,
         _ if matches!(status, "error" | "stopped") || turn("limit").is_some() => 1,
+        // a factory or workflow run you stopped lands in review: stopped, not done (a CI script read a run nobody
+        // approved as a success; workflows QA round 5)
+        _ if ["/ext/wisp.factory/state", "/ext/wisp.workflows/state"]
+            .iter()
+            .any(|p| task.pointer(p).and_then(Value::as_str) == Some("stopped")) =>
+        {
+            1
+        }
         _ => 0,
     }
 }
@@ -752,6 +814,24 @@ mod tests {
     use super::*;
 
     /// QA 2026-11-30: `wisp -C <repo> ls` said "No tasks." for the repo's tasks: each runs in a worktree.
+    /// workflows QA round 8: a factory between stations (its task in review) isn't settled.
+    #[test]
+    fn a_factory_between_stations_is_not_settled() {
+        assert!(!settled(&json!({ "state": "review", "ext": { "wisp.factory": { "state": "running" } } })));
+        assert!(!settled(&json!({ "state": "review", "ext": { "wisp.factory": { "state": "starting" } } })));
+        assert!(settled(&json!({ "state": "review", "ext": { "wisp.factory": { "state": "done" } } })));
+    }
+
+    /// workflows QA round 5: a factory run you stopped lands in review and `wait` exited 0.
+    #[test]
+    fn a_stopped_factory_or_workflow_run_exits_1() {
+        let t = json!({ "state": "review", "ext": { "wisp.factory": { "state": "stopped" } } });
+        assert_eq!(wait_exit(&t, None, false), 1);
+        let t = json!({ "state": "review", "ext": { "wisp.workflows": { "state": "stopped" } } });
+        assert_eq!(wait_exit(&t, None, false), 1);
+        assert_eq!(wait_exit(&json!({ "state": "review", "ext": { "wisp.factory": { "state": "done" } } }), None, false), 0);
+    }
+
     /// QA round 59: a goal set or dropped on a finished task has no judge coming; `wait` stops at once unless it saw a
     /// turn run (then the judging that follows it is awaited, audit I11).
     #[test]

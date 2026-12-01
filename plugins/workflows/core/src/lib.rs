@@ -68,6 +68,13 @@ pub fn check(w: &WorkflowSpec) -> Vec<String> {
         if s.project.starts_with("./") || s.project.starts_with("../") || s.project == "." || s.project == ".." {
             out.push(format!("tasks.{name}.project: {} is relative: name a project, or its whole path", s.project));
         }
+        out.extend(schema_problems(name, s.output.as_ref()));
+        // a `${{` with no `}}` passed and failed the run at start (workflows QA round 12)
+        for (field, text) in [("prompt", &s.prompt), ("if", &s.when), ("foreach", &s.foreach), ("agent", &s.agent), ("model", &s.model)] {
+            if unclosed(text) {
+                out.push(format!("tasks.{name}.{field}: a ${{{{ without its }}}}"));
+            }
+        }
         if !s.foreach.trim().is_empty() && !s.matrix.is_empty() {
             out.push(format!("tasks.{name}: foreach or matrix, not both"));
         }
@@ -90,6 +97,23 @@ pub fn check(w: &WorkflowSpec) -> Vec<String> {
                     (Some("tasks"), Some(t)) if !s.needs.iter().any(|n| n == t) && !depends(w, name, t) => {
                         out.push(format!("tasks.{name}: reads tasks.{t} but doesn't need it (add needs: [{t}])"));
                     }
+                    // what a step gives is its output, state and task (`tasks.a.outputs.n`, `tasks.a.result` passed and read
+                    // nothing; workflows QA round 9)
+                    (Some("tasks"), Some(t))
+                        if !matches!(
+                            p.split('.').nth(2).map(|x| x.split('[').next().unwrap_or(x)),
+                            None | Some("output" | "state" | "task")
+                        ) =>
+                    {
+                        out.push(format!(
+                            "tasks.{name}: `{p}` reads nothing: a step gives tasks.{t}.output (.output.<field>), .state and .task"
+                        ));
+                    }
+                    // a field its output schema doesn't declare reads nothing (`output.cuont` for `count`; workflows QA
+                    // round 8): only for a schema that lists its properties, and never `text`
+                    (Some("tasks"), Some(t)) if undeclared(w, t, &p).is_some() => {
+                        out.push(format!("tasks.{name}: `{p}`: {}", undeclared(w, t, &p).unwrap_or_default()));
+                    }
                     // `inputs.event`: what a trigger's run is given, declared or not (it had to be `inputs: { event: {} }`,
                     // which no doc said; workflows QA 2026-12-01)
                     (Some("inputs"), Some(i)) if !w.inputs.contains_key(i) && i != "event" => {
@@ -104,10 +128,106 @@ pub fn check(w: &WorkflowSpec) -> Vec<String> {
             }
         }
     }
+    // `on:` starts nothing yet (README "Not yet"): said, with what does (`on: { schedule }` passed and never ran;
+    // workflows QA rounds 1, 12)
+    if let Some(on) = w.on.as_ref().filter(|o| !o.is_null()) {
+        out.push(format!(
+            "on: {on}: a workflow doesn't start itself yet; a trigger starts it (triggers: {{ nightly: {{ on: schedule, cron: \"every day at 9\", workflow: <this workflow> }} }})"
+        ));
+    }
+    // a budget is `{ usd: <number> }` (`budget: 5`, `{ dollars: 5 }`, `{ usd: "5" }` meant none; workflows QA round 8)
+    if let Some(b) = w.budget.as_ref().filter(|b| !b.is_null()) {
+        let usd = b.get("usd").and_then(Value::as_f64);
+        let only = b.as_object().is_some_and(|o| o.keys().all(|k| k == "usd"));
+        if usd.is_none() || !only {
+            out.push(format!("budget: {b} isn't one: write {{ usd: <dollars> }}"));
+        }
+    }
+    // the workflow's own folder too (`project: ./sub` passed and failed at start; workflows QA round 6)
+    if w.project.starts_with("./") || w.project.starts_with("../") || w.project == "." || w.project == ".." {
+        out.push(format!("project: {} is relative: name a project, or its whole path", w.project));
+    }
     if let Some(cycle) = cycle(w) {
         out.push(format!("these tasks need each other: {}", cycle.join(" → ")));
     }
     out
+}
+
+/// A value as JSON, cut to 120 characters (the `text` an answer carries left out: it's the words, not the fields).
+fn short_json(v: &Value) -> String {
+    let mut v = v.clone();
+    if let Some(o) = v.as_object_mut() {
+        o.remove("text");
+    }
+    let t = v.to_string();
+    if t.chars().count() > 120 { format!("{}…", t.chars().take(119).collect::<String>()) } else { t }
+}
+
+/// What's wrong with a step's `output` schema: a required field it doesn't list (no answer could pass), a type that
+/// isn't one (`int` checked nothing; workflows QA round 9).
+fn schema_problems(name: &str, schema: Option<&Value>) -> Vec<String> {
+    const TYPES: [&str; 7] = ["string", "number", "integer", "boolean", "array", "object", "null"];
+    const WORDS: [&str; 6] = ["type", "properties", "required", "items", "enum", "anyOf"];
+    let Some(schema) = schema.filter(|s| !s.is_null()) else { return Vec::new() };
+    // a JSON Schema, not a shorthand (`{ verdict: string }`, `string` were sent as one and never checked; workflows
+    // QA round 12)
+    if !schema.as_object().is_some_and(|o| o.keys().any(|k| WORDS.contains(&k.as_str()))) {
+        return vec![format!(
+            "tasks.{name}.output: {schema} isn't a JSON Schema: write {{ type: object, required: [verdict], properties: {{ verdict: {{ type: string }} }} }}"
+        )];
+    }
+    let mut out = Vec::new();
+    let props = schema.get("properties").and_then(Value::as_object);
+    if let Some(props) = props {
+        for r in schema.get("required").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str) {
+            if !props.contains_key(r) {
+                out.push(format!("tasks.{name}.output: requires {r}, which its properties don't list"));
+            }
+        }
+    }
+    let mut types: Vec<(String, &Value)> = vec![(String::new(), schema)];
+    for (k, p) in props.into_iter().flatten() {
+        types.push((format!(".{k}"), p));
+        if let Some(i) = p.get("items") {
+            types.push((format!(".{k}[]"), i));
+        }
+    }
+    for (at, v) in types {
+        if let Some(t) = v.get("type").and_then(Value::as_str).filter(|t| !TYPES.contains(t)) {
+            out.push(format!("tasks.{name}.output{at}: type {t} isn't one ({})", TYPES.join(", ")));
+        }
+    }
+    out
+}
+
+/// Whether `text` opens a `${{` it doesn't close.
+fn unclosed(text: &str) -> bool {
+    let mut rest = text;
+    while let Some(i) = rest.find("${{") {
+        let after = &rest[i + 3..];
+        let Some(j) = after.find("}}") else { return true };
+        rest = &after[j + 2..];
+    }
+    false
+}
+
+/// Why path `p` (`tasks.<t>.output.<field>…`) reads a field step `t`'s output schema doesn't declare, if it does.
+fn undeclared(w: &WorkflowSpec, t: &str, p: &str) -> Option<String> {
+    let mut parts = p.split('.').skip(2);
+    if parts.next() != Some("output") {
+        return None;
+    }
+    let field = parts.next()?.split('[').next()?;
+    let step = w.tasks.get(t)?;
+    // a matrix or foreach step's output is the list of its runs: not its schema's fields
+    if !step.matrix.is_empty() || !step.foreach.trim().is_empty() {
+        return None;
+    }
+    let props = step.output.as_ref()?.get("properties")?.as_object()?;
+    (field != "text" && !props.contains_key(field)).then(|| {
+        let known: Vec<&str> = props.keys().map(String::as_str).collect();
+        format!("{t}'s output has no {field} (its schema says {})", known.join(", "))
+    })
 }
 
 /// Whether `a` (transitively) needs `b`.
@@ -339,6 +459,20 @@ impl Run {
         })
     }
 
+    /// What the run left out without failing, one line per step: a `foreach` past [`MAX_FOREACH`] items (it ran 64 of
+    /// 70 and ended done, the rest said only on one item's `why`; workflows QA round 5).
+    pub fn left_out(&self) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        for n in &self.nodes {
+            let Some(why) = self.runs.get(&n.id).map(|r| r.why.as_str()).filter(|w| w.contains("items left out")) else { continue };
+            let line = format!("{}: {why}", n.step);
+            if !out.contains(&line) {
+                out.push(line);
+            }
+        }
+        out
+    }
+
     pub fn cost(&self) -> f64 {
         self.runs.values().map(|r| r.cost).sum()
     }
@@ -382,7 +516,10 @@ impl Run {
                 let scope = self.scope(&n);
                 let skip = if failed {
                     Some(NEEDS_FAILED.to_owned())
-                } else if !n.spec.when.trim().is_empty() && !expr::eval(&n.spec.when, &scope).is_ok_and(|v| expr::truthy(&v)) {
+                } else if !n.spec.when.trim().is_empty()
+                    && (!n.fanout || !reads_item(&n.spec.when))
+                    && !expr::eval(&n.spec.when, &scope).is_ok_and(|v| expr::truthy(&v))
+                {
                     Some(format!("if: {} was false", n.spec.when.trim()))
                 } else if self.budget().is_some_and(|b| self.cost() >= b) {
                     // as set (`$0.025` read `$0.03`; workflows QA 2026-12-01)
@@ -417,6 +554,10 @@ impl Run {
                             continue;
                         }
                         let prompt = with_output_ask(prompt, n.spec.output.as_ref());
+                        // a retry is told what went wrong (it got the same prompt; workflows QA round 7)
+                        let why = &self.runs[&n.id].why;
+                        let prompt =
+                            if why.starts_with("try ") { format!("{prompt}\n\n(Your last try didn't do: {why}.)") } else { prompt };
                         let Some(r) = self.runs.get_mut(&n.id) else { continue };
                         r.state = StepState::Running;
                         r.attempts += 1;
@@ -457,7 +598,9 @@ impl Run {
                 && self.runs[&n.id].state == StepState::Waiting
                 && self.nodes.iter().filter(|m| n.spec.needs.contains(&m.step)).all(|m| Self::ended(self.runs[&m.id].state))
                 && !self.nodes.iter().any(|m| n.spec.needs.contains(&m.step) && self.blocks(m))
-                && (n.spec.when.trim().is_empty() || expr::eval(&n.spec.when, &self.scope(n)).is_ok_and(|v| expr::truthy(&v)))
+                && (n.spec.when.trim().is_empty()
+                    || reads_item(&n.spec.when)
+                    || expr::eval(&n.spec.when, &self.scope(n)).is_ok_and(|v| expr::truthy(&v)))
         }) else {
             return false;
         };
@@ -494,8 +637,11 @@ impl Run {
             })
             .collect();
         self.runs.remove(&n.id);
-        for m in &made {
-            let why = if left_out > 0 { format!("{left_out} more items left out (at most {MAX_FOREACH})") } else { String::new() };
+        // what was left out is said once, on the first item (every item's line said it instead of its result;
+        // workflows QA round 6), and in the run's notes ([`Run::left_out`])
+        for (k, m) in made.iter().enumerate() {
+            let why =
+                if left_out > 0 && k == 0 { format!("{left_out} more items left out (at most {MAX_FOREACH})") } else { String::new() };
             self.runs.insert(m.id.clone(), NodeRun { why, ..NodeRun::default() });
         }
         self.nodes.splice(i..=i, made);
@@ -512,6 +658,19 @@ impl Run {
     /// The node's task ended: done with its output, or failed (tried again while it has retries).
     pub fn finished(&mut self, node: &str, ok: bool, output: Value, why: &str, cost: f64) {
         let retries = self.nodes.iter().find(|n| n.id == node).map_or(0, |n| n.spec.retries);
+        // a done step whose output lacks what its schema requires failed (tried again while it has retries)
+        let missing = if ok {
+            missing_output(self.nodes.iter().find(|n| n.id == node).and_then(|n| n.spec.output.as_ref()), &output)
+        } else {
+            Vec::new()
+        };
+        // what it needs, and what it gave (it said "lacks verdict" for a "maybe"; workflows QA round 10)
+        let lacking = (!missing.is_empty()).then(|| {
+            let gave = short_json(&output);
+            format!("its output needs {} (it gave {gave})", missing.join(", "))
+        });
+        let ok = ok && lacking.is_none();
+        let why = lacking.as_deref().unwrap_or(why);
         if let Some(r) = self.runs.get_mut(node) {
             r.cost += cost;
             r.output = output;
@@ -611,7 +770,7 @@ pub fn output_of(turn: &Value) -> Value {
         // an object keeps the answer's text beside its fields (`.text` read nothing once a step gave an output
         // block: the `explore-plan-build` starter's plan got "What exploring found: ."; workflows QA round 3)
         if let (Value::Object(m), Some(t)) = (&mut v, turn.get("text").and_then(Value::as_str)) {
-            m.entry("text").or_insert_with(|| json!(t));
+            m.entry("text").or_insert_with(|| json!(without_blocks(t)));
         }
         return v;
     }
@@ -641,9 +800,116 @@ pub fn output_of(turn: &Value) -> Value {
         }
     }
     if let Some(t) = turn.get("text").and_then(Value::as_str) {
-        out.insert("text".into(), json!(t));
+        out.insert("text".into(), json!(without_blocks(t)));
     }
     Value::Object(out)
+}
+
+/// An answer's words without its ```` ```wisp ```` blocks: what the next step reads as `.text` (it got the raw block
+/// JSON; workflows QA round 6).
+pub fn without_blocks(text: &str) -> String {
+    let mut out = String::new();
+    let mut inside = false;
+    for line in text.lines() {
+        let t = line.trim_start();
+        if !inside && t.starts_with("```wisp") {
+            inside = true;
+            continue;
+        }
+        if inside {
+            if t.starts_with("```") {
+                inside = false;
+            }
+            continue;
+        }
+        out.push_str(line);
+        out.push('\n');
+    }
+    out.trim().to_owned()
+}
+
+/// The fields a step's `output` schema requires that its output lacks (the run went on as if it had them: `fix` "gave
+/// no items" read the same as no new issues; workflows QA round 6).
+pub fn missing_output(schema: Option<&Value>, output: &Value) -> Vec<String> {
+    let Some(schema) = schema else { return Vec::new() };
+    let req = schema.get("required").and_then(Value::as_array);
+    let mut out: Vec<String> = req
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .filter(|k| output.get(*k).is_none_or(Value::is_null))
+        .map(str::to_owned)
+        .collect();
+    // a field of the wrong type is as good as missing (`"count": "2"` for an integer, `"items": "a.js, b.js"` for a
+    // list; workflows QA round 7)
+    for (k, p) in schema.get("properties").and_then(Value::as_object).into_iter().flatten() {
+        let (Some(v), Some(want)) = (output.get(k).filter(|v| !v.is_null()), p.get("type").and_then(Value::as_str)) else { continue };
+        let fits = match want {
+            "string" => v.is_string(),
+            "number" => v.is_number(),
+            "integer" => v.is_i64() || v.is_u64(),
+            "boolean" => v.is_boolean(),
+            "array" => v.is_array(),
+            "object" => v.is_object(),
+            _ => true,
+        };
+        if !fits {
+            out.push(format!("{k} as {}", a_type(want)));
+        }
+    }
+    // what a property allows beyond its type: one of `enum`, within `minimum`/`maximum`, and a list's `items` type (a
+    // judge's `verdict: "maybe"` skipped both branches; workflows QA round 8)
+    for (k, p) in schema.get("properties").and_then(Value::as_object).into_iter().flatten() {
+        let Some(v) = output.get(k).filter(|v| !v.is_null()) else { continue };
+        if let Some(allowed) = p.get("enum").and_then(Value::as_array).filter(|a| !a.contains(v)) {
+            let list: Vec<String> = allowed.iter().map(|x| x.as_str().map_or_else(|| x.to_string(), str::to_owned)).collect();
+            out.push(format!("{k} as one of {}", list.join(", ")));
+        }
+        if let Some(n) = v.as_f64()
+            && (p.get("minimum").and_then(Value::as_f64).is_some_and(|m| n < m)
+                || p.get("maximum").and_then(Value::as_f64).is_some_and(|m| n > m))
+        {
+            out.push(format!("{k} within its minimum and maximum"));
+        }
+        if let (Some(list), Some(want)) = (v.as_array(), p.pointer("/items/type").and_then(Value::as_str)) {
+            let bad = list.iter().any(|x| match want {
+                "string" => !x.is_string(),
+                "number" => !x.is_number(),
+                "integer" => !(x.is_i64() || x.is_u64()),
+                "boolean" => !x.is_boolean(),
+                "object" => !x.is_object(),
+                _ => false,
+            });
+            if bad {
+                let of = match want {
+                    "string" => "texts",
+                    "number" => "numbers",
+                    "integer" => "whole numbers",
+                    "boolean" => "true or false values",
+                    _ => "objects",
+                };
+                out.push(format!("{k} as a list of {of}"));
+            }
+        }
+    }
+    out
+}
+
+fn a_type(t: &str) -> &'static str {
+    match t {
+        "string" => "a text",
+        "number" => "a number",
+        "integer" => "a whole number",
+        "boolean" => "true or false",
+        "array" => "a list",
+        _ => "an object",
+    }
+}
+
+/// Whether a condition reads the item a `foreach` gives (decided per item, once the fan-out is made: it was decided
+/// before, with no item, and skipped the whole step; workflows QA round 7).
+fn reads_item(when: &str) -> bool {
+    expr::paths(when).iter().any(|p| p == "item" || p == "index" || p.starts_with("item.") || p.starts_with("item["))
 }
 
 #[cfg(test)]
@@ -727,6 +993,79 @@ mod tests {
         assert_eq!(back.runs["each[2]"].state, StepState::Waiting, "cut: starts again");
         assert!(!back.nodes.iter().any(|n| n.fanout), "the foreach's items came back in its place");
         assert_eq!(starts(&back.next(2)), ["each[2]"]);
+    }
+
+    #[test]
+    fn a_foreach_past_its_cap_says_so_for_the_run() {
+        let mut each = step("lint ${{ item }}", &["list"]);
+        each.foreach = "${{ tasks.list.output.files }}".into();
+        let mut r = Run::new(wf(vec![("list", step("list", &[])), ("each", each)]), &BTreeMap::new());
+        r.next(0);
+        let files: Vec<Value> = (0..70).map(|i| json!(format!("f{i}"))).collect();
+        r.finished("list", true, json!({ "files": files }), "", 0.0);
+        r.next(1);
+        assert_eq!(r.left_out(), ["each: 6 more items left out (at most 64)"]);
+    }
+
+    #[test]
+    fn a_steps_output_lacking_a_required_field_fails_it_and_text_has_no_blocks() {
+        let mut list = step("list", &[]);
+        list.output = Some(json!({ "type": "object", "required": ["issues"] }));
+        let mut r = Run::new(wf(vec![("list", list)]), &BTreeMap::new());
+        r.next(0);
+        r.finished("list", true, json!({ "text": "none today" }), "", 0.0);
+        assert_eq!((r.runs["list"].state, r.runs["list"].why.as_str()), (StepState::Failed, "its output needs issues (it gave {})"));
+        assert_eq!(without_blocks("Done.\n```wisp\n{\"blocks\":[]}\n```\nBye"), "Done.\nBye");
+    }
+
+    #[test]
+    fn a_foreach_if_on_its_item_is_decided_per_item_and_types_are_checked() {
+        let mut each = step("do ${{ item.n }}", &["list"]);
+        each.foreach = "${{ tasks.list.output.items }}".into();
+        each.when = "${{ item.ok }}".into();
+        let mut r = Run::new(wf(vec![("list", step("list", &[])), ("each", each)]), &BTreeMap::new());
+        r.next(0);
+        r.finished("list", true, json!({ "items": [{ "ok": true, "n": 1 }, { "ok": "false", "n": 2 }] }), "", 0.0);
+        let started = starts(&r.next(1));
+        assert_eq!(started, ["each[1]"], "the false one skipped, the true one ran");
+        assert_eq!(r.runs["each[2]"].state, StepState::Skipped);
+        let schema = json!({ "properties": { "count": { "type": "integer" }, "items": { "type": "array" } } });
+        assert_eq!(missing_output(Some(&schema), &json!({ "count": "2", "items": [] })), ["count as a whole number"]);
+    }
+
+    #[test]
+    fn enums_ranges_items_budget_and_undeclared_fields_are_checked() {
+        let schema = json!({ "properties": { "verdict": { "enum": ["APPROVE", "REJECT"] }, "score": { "type": "number", "minimum": 0, "maximum": 10 }, "files": { "type": "array", "items": { "type": "string" } } } });
+        let got = missing_output(Some(&schema), &json!({ "verdict": "maybe", "score": 42, "files": [1] }));
+        assert_eq!(got, ["files as a list of texts", "score within its minimum and maximum", "verdict as one of APPROVE, REJECT"]);
+        let mut a = step("x", &[]);
+        a.output = Some(json!({ "properties": { "count": { "type": "integer" } } }));
+        let mut w = wf(vec![("a", a), ("b", step("n ${{ tasks.a.output.cuont }} ${{ tasks.a.output.text }}", &["a"]))]);
+        w.budget = Some(json!(5));
+        let got = check(&w);
+        assert!(got.iter().any(|p| p.contains("a's output has no cuont")), "{got:?}");
+        assert!(!got.iter().any(|p| p.contains("no text")), "{got:?}");
+        assert!(got.iter().any(|p| p.starts_with("budget: 5 isn't one")), "{got:?}");
+    }
+
+    #[test]
+    fn what_a_step_gives_and_its_schema_are_checked() {
+        let mut a = step("x", &[]);
+        a.output = Some(json!({ "required": ["m"], "properties": { "n": { "type": "int" } } }));
+        let w = wf(vec![("a", a), ("b", step("${{ tasks.a.outputs.n }} ${{ tasks.a.result }} ${{ tasks.a.state }}", &["a"]))]);
+        let got = check(&w);
+        assert_eq!(got.iter().filter(|p| p.contains("reads nothing: a step gives")).count(), 2, "{got:?}");
+        assert!(got.iter().any(|p| p.contains("requires m, which its properties don't list")), "{got:?}");
+        assert!(got.iter().any(|p| p.contains("output.n: type int isn't one")), "{got:?}");
+    }
+
+    #[test]
+    fn an_unclosed_expression_and_a_shorthand_schema_are_said() {
+        let mut a = step("go ${{ inputs.x", &[]);
+        a.output = Some(json!({ "verdict": "string" }));
+        let got = check(&wf(vec![("a", a)]));
+        assert!(got.iter().any(|p| p.contains("tasks.a.prompt: a ${{ without its }}")), "{got:?}");
+        assert!(got.iter().any(|p| p.contains("isn't a JSON Schema")), "{got:?}");
     }
 
     #[test]

@@ -807,6 +807,11 @@ fn folder_words(cmd: &str, words: &[String]) -> FolderWords {
         return FolderWords::Run;
     }
     if words.iter().all(|w| w.contains('.') && !w.contains(char::is_whitespace)) {
+        // a file's name is `-f`'s (`validate f.yml` pointed at export; workflows QA round 10)
+        let file = words.iter().find(|w| [".yml", ".yaml", ".json", ".toml"].iter().any(|x| w.ends_with(x)));
+        if let Some(f) = file {
+            return FolderWords::Refuse(format!("wisp {cmd} works on the whole folder; for a file, wisp {cmd} -f {f}"));
+        }
         let to = if cmd == "destroy" {
             "remove one: delete it from the .wisp/ file, then wisp apply --prune"
         } else {
@@ -868,7 +873,8 @@ fn unknown_target<'a>(first: &str, o: &'a code::Opts, argv: &[String]) -> Option
     };
     let [w] = o.words.iter().filter(|w| !w.starts_with('-')).collect::<Vec<_>>()[..] else { return None };
     let flagged = argv.iter().any(|a| own.contains(&a.split_once('=').map_or(a.as_str(), |(k, _)| k)));
-    let bundle = w.ends_with(".wisp-task") || w.starts_with("http") || w.starts_with("gist:") || w.contains('/');
+    // (a resource's address too: `share agent.reviewer --to cloud` said "no task"; CI on #1182)
+    let bundle = w.ends_with(".wisp-task") || w.starts_with("http") || w.starts_with("gist:") || w.contains('/') || w.contains('.');
     (flagged && !bundle && !scripted::names_task(w)).then_some(w)
 }
 

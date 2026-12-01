@@ -1,6 +1,7 @@
 //! `wisp mcp`'s task tools (setup audit F28): what v1's stdio server gave editors and other agents
 //! (server/mcp-wisp.js), with its names, over the catalogue's commands on the running wisp (ADR-0040): hand a task to
 //! wisp, list, read, wait on, follow up and stop tasks, and see which agents and machines there are.
+use std::fmt::Write as _;
 use std::path::Path;
 use std::time::Duration;
 
@@ -105,7 +106,24 @@ async fn read(c: &Client, id: &str) -> Result<String> {
         if blocks.is_empty() { s(&p, "text").to_owned() } else { Renderers::builtin().answer(&blocks, &Style::plain(100)).join("\n") };
     // the question it waits on, its options and how to answer, as `wisp attach` shows it
     let question = crate::scripted::asking(&task);
-    Ok(format!("{} [{}] {id}\n\n{answer}{question}", s(&task, "title"), s(&task, "state")).trim_end().to_owned())
+    let run = run_lines(&task, id);
+    Ok(format!("{} [{}] {id}\n\n{answer}{run}{question}", s(&task, "title"), s(&task, "state")).trim_end().to_owned())
+}
+
+/// A workflow run's task: how the run ended and each step, what it said or why not (`wisp_wait` on a run said only
+/// `[review]` or `[error]`; workflows QA round 12). Empty for any other task.
+fn run_lines(task: &Value, id: &str) -> String {
+    let runs = task.pointer("/ext/wisp.workflows/runs").and_then(Value::as_array);
+    let Some(run) = runs.into_iter().flatten().find(|r| s(r, "id") == id && r.get("held").and_then(Value::as_bool) == Some(true)) else {
+        return String::new();
+    };
+    let mut out = format!("\nworkflow {}: {}\n", s(run, "workflow"), s(run, "state"));
+    for st in run.get("steps").and_then(Value::as_array).into_iter().flatten() {
+        let said =
+            if s(st, "state") == "done" { s(st, "said") } else { Some(s(st, "why")).filter(|w| !w.is_empty()).unwrap_or(s(st, "said")) };
+        let _ = writeln!(out, "- {} [{}] {said}", s(st, "id"), s(st, "state"));
+    }
+    out
 }
 
 /// `dir` with its links resolved, as the folder the CLI runs in is spelled (`/tmp/x` → `/private/tmp/x` on macOS);
@@ -161,15 +179,19 @@ pub async fn call(c: &Client, name: &str, args: &Value, cwd: &Path) -> Value {
     }
 }
 
+/// How long `wisp_wait` waits: whole seconds, at least one, a day at most (`from_secs_f64` panics past `Duration::MAX`,
+/// and NaN is v1's default); `timeout` too (it was ignored and the wait ran 240 s; workflows QA round 12).
+fn wait_secs(a: &Value) -> Duration {
+    a.get("timeout_seconds")
+        .or_else(|| a.get("timeout"))
+        .and_then(Value::as_f64)
+        .filter(|t| !t.is_nan())
+        .map_or(Duration::from_secs(WAIT_S), |t| Duration::from_secs_f64(t.clamp(1.0, 86_400.0)))
+}
+
 async fn run(c: &Client, name: &str, a: &Value, cwd: &Path) -> Result<Value> {
     // whole seconds, at least one (`timeout_seconds` may come as 1.5 or a negative)
-    let secs = |a: &Value| {
-        // a day at most: `from_secs_f64` panics past `Duration::MAX`, and NaN is v1's default
-        a.get("timeout_seconds")
-            .and_then(Value::as_f64)
-            .filter(|t| !t.is_nan())
-            .map_or(Duration::from_secs(WAIT_S), |t| Duration::from_secs_f64(t.clamp(1.0, 86_400.0)))
-    };
+    let secs = wait_secs;
     let id = || s(a, "id").to_owned();
     Ok(match name {
         "wisp_launch" => {

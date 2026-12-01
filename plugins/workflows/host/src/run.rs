@@ -270,10 +270,12 @@ fn view(run: &Run, rc: &RunCtx, state: &str, notes: &[String], ended_at: Option<
     }
     json!({
         "id": rc.id, "workflow": rc.name, "state": state, "cost": run.cost(), "budget": run.spec.budget.as_ref().and_then(|b| b.get("usd")),
-        "description": run.spec.description, "steps": steps, "phases": phases, "notes": notes, "done": done, "total": total,
+        "description": run.spec.description, "steps": steps, "phases": phases, "notes": notes.iter().cloned().chain(run.left_out()).collect::<Vec<_>>(), "done": done, "total": total,
         "startedAt": rc.started_at, "endedAt": ended_at, "held": rc.held, "spec": rc.spec,
         // what picking it back up needs (workflows QA 2026-12-01: a cut run could only start over)
         "inputs": run.inputs, "now": run.spec, "project": rc.project, "notify": rc.notify, "triggeredBy": rc.triggered_by,
+        // the task it runs under: `wisp wait <run>` follows it there (workflows QA round 7)
+        "owner": rc.owner,
     })
 }
 
@@ -463,7 +465,16 @@ pub(crate) fn look(t: &Session, last: Option<&Turn>, goal: bool) -> Look {
 /// How a step ended, from its task's state and its last turn: done with no error is ok.
 pub(crate) fn outcome(state: SessionState, last: Option<&Turn>) -> (bool, Value, String) {
     let ok = last.is_some_and(|l| l.status == TurnStatus::Done && !l.is_error);
-    let why = if ok { String::new() } else { format!("it ended {}", last.map_or_else(|| wire_name(state), |l| wire_name(l.status))) };
+    // and why, when its turn said (`no harness gpt5` was only on the step's task; workflows QA round 11)
+    // (any turn that didn't end done: a harness that never started ends `error` with its reason as text, not flagged
+    // `is_error`; workflows QA round 12)
+    let said = last.and_then(|l| l.text.as_deref()).and_then(|t| t.lines().map(str::trim).find(|x| !x.is_empty()));
+    let why = if ok {
+        String::new()
+    } else {
+        let how = format!("it ended {}", last.map_or_else(|| wire_name(state), |l| wire_name(l.status)));
+        said.map_or(how.clone(), |s| format!("{how}: {}", short(s, 160)))
+    };
     let output = last.and_then(|l| serde_json::to_value(l).ok()).map_or(Value::Null, |l| output_of(&l));
     (ok, output, why)
 }
@@ -576,7 +587,8 @@ async fn drive(
     let Ok(clock) = ctx.clock() else { return };
     let mut notes: Vec<String> = Vec::new();
     for n in &run.nodes {
-        if !n.spec.on.is_empty() && !notes.iter().any(|x| x.contains(&n.step)) {
+        // (`on: here` is this computer: no note; workflows QA round 6)
+        if !n.spec.on.is_empty() && !matches!(n.spec.on.as_str(), "here" | "local" | "this") && !notes.iter().any(|x| x.contains(&n.step)) {
             notes.push(format!("{} runs on this computer: steps on another machine ({}) aren't wired yet", n.step, n.spec.on));
         }
     }
@@ -799,7 +811,9 @@ async fn resolve(store: &Store, a: &RunArgs) -> Result<(String, WorkflowSpec)> {
 pub(crate) async fn start(ctx: &Ctx, call: &Call, st: &Arc<State>, a: RunArgs) -> Result<Started> {
     let store = ctx.service::<Store>()?;
     let (name, mut spec) = resolve(&store, &a).await?;
-    let missing: Vec<&String> = spec.inputs.iter().filter(|(k, v)| v.is_null() && !a.inputs.contains_key(*k)).map(|(k, _)| k).collect();
+    // (a given null is none given: MCP's `{"title": null}` got past a required input; workflows QA round 6)
+    let missing: Vec<&String> =
+        spec.inputs.iter().filter(|(k, v)| v.is_null() && a.inputs.get(*k).is_none_or(Value::is_null)).map(|(k, _)| k).collect();
     if !missing.is_empty() {
         return Err(WireError::invalid(format!("{name} needs {}", missing.iter().map(|m| format!("{m}=…")).collect::<Vec<_>>().join(" "))));
     }
@@ -881,18 +895,38 @@ pub(crate) async fn start(ctx: &Ctx, call: &Call, st: &Arc<State>, a: RunArgs) -
         steps: u32::try_from(run.nodes.len()).unwrap_or(u32::MAX),
     };
     ctx.emit(call, &started);
+    // its first view is written before the answer: a `reply`, `rerun` or `wait` right after found a run with no view
+    // (a held task without its `runs[].held`, an agent's run with no owner) and took it for a plain task (workflows QA
+    // round 11)
+    write_view(ctx, call, st, &rc, view(&run, &rc, "running", &[], None, &BTreeMap::new())).await;
     ctx.spawn(drive(ctx.clone(), st.clone(), st.ended.subscribe(), rx, rc, run));
+    // "1 step", not "1 steps" (workflows QA round 2)
+    let total = if total == 1 { "1 step".to_owned() } else { format!("{total} steps") };
     let said = if held {
-        format!("Started the workflow {name} ({total} steps) as task {id}.")
+        format!("Started the workflow {name} ({total}) as task {id}.")
     } else {
         format!(
-            "Started the workflow {name} ({total} steps), run {id}. It runs in the background and the user watches it live on this task. \
+            "Started the workflow {name} ({total}), run {id}. It runs in the background and the user watches it live on this task. \
              Don't do its steps yourself: end your turn, and wisp sends you every step's result as a message when the run ends. \
              wisp also tells you if a step fails, so you can retry or skip it with workflows_edit. \
              workflows_status {{\"id\":\"{id}\"}} says where it is; workflows_stop stops it."
         )
     };
     Ok(Started { id, said })
+}
+
+/// The task whose view keeps run `id` (any task's, through `runtime.slots`).
+async fn run_holder(ctx: &Ctx, call: &Call, id: &str) -> Option<wisp_runtime_api::model::Session> {
+    let a = r::SlotsArgs { plugins: vec![EXT.into()], all: false, having: vec!["runs".into()] };
+    let found = ctx.run::<r::Slots>(call, a).await.ok()?;
+    let holder = found.into_iter().find(|t| {
+        t.ext
+            .get(EXT)
+            .and_then(|v| v.get("runs"))
+            .and_then(Value::as_array)
+            .is_some_and(|runs| runs.iter().any(|r| r.get("id").and_then(Value::as_str) == Some(id)))
+    })?;
+    ctx.run::<r::Get>(call, r::IdArgs { id: holder.id }).await.ok()
 }
 
 /// The run's owner, for status: a run going here, else the agent's own task (an ended run's view stays there), else
@@ -907,8 +941,13 @@ pub(crate) async fn status(ctx: &Ctx, call: &Call, st: &State, id: &str) -> Resu
     let going = st.live.lock().unwrap_or_else(PoisonError::into_inner).contains_key(id);
     let t = match ctx.run::<r::Get>(call, r::IdArgs { id: SessionId(owner) }).await {
         Ok(t) => t,
-        Err(_) if going => return Ok(json!({ "id": id, "state": "starting", "steps": [] })),
-        Err(e) => return Err(e),
+        Err(_) if going => return Ok(json!({ "id": id, "state": "starting", "steps": [], "owner": st.owner_of(id) })),
+        // an agent's run that ended, asked by its id from elsewhere (`wisp workflows status <run>`): found on the task
+        // whose view keeps it (it said "no task"; workflows QA round 6)
+        Err(e) => match run_holder(ctx, call, id).await {
+            Some(t) => t,
+            None => return Err(WireError::not_found(format!("no workflow run {id} ({})", e.message))),
+        },
     };
     let slot = t.ext.get(EXT).cloned().unwrap_or(Value::Null);
     let runs = slot.get("runs").and_then(Value::as_array).cloned().unwrap_or_default();
@@ -927,7 +966,7 @@ pub(crate) async fn status(ctx: &Ctx, call: &Call, st: &State, id: &str) -> Resu
     // started, its first view not written yet: starting, not "no run" (an agent's `workflows_status` right after
     // `workflows_run` was refused; workflows QA 2026-12-01)
     if going {
-        return Ok(json!({ "id": id, "state": "starting", "steps": [] }));
+        return Ok(json!({ "id": id, "state": "starting", "steps": [], "owner": st.owner_of(id) }));
     }
     let runs: Vec<Value> = runs.iter().map(lean).collect();
     if runs.is_empty() {

@@ -404,7 +404,13 @@ pub fn show_plan_for(p: &Plan, st: &wisp_cli_api::Style, team: Option<&str>) {
             '~' => format!("  {} {}", paint(st, YELLOW, "~"), line),
             _ => paint(st, DIM, &format!("  {line}")),
         };
-        say(&term::truncate(&painted, st.width.max(40)));
+        // a change's values wrap rather than being cut: what a prompt or command becomes is what --trust is asked
+        // about (workflows QA round 6)
+        if mark == ' ' {
+            say(&painted);
+        } else {
+            say(&term::truncate(&painted, st.width.max(40)));
+        }
     }
     let (mut add, mut change, mut del) = (0, 0, 0);
     for o in &p.ops {
@@ -603,6 +609,17 @@ async fn apply_json(c: &Client, verb: &str, o: &Opts, plan: &Plan, mut args: Val
 
 /// `wisp apply -f`, `wisp diff -f`, `wisp validate -f`.
 pub async fn apply(c: &Client, verb: &str, o: &Opts, cwd: &Path) -> Result<i32> {
+    // `--formula F` reads F as `-f F` does (it was taken and dropped, and the folder's formula checked instead:
+    // `validate --formula f.yml` said ✓ for a file with errors; workflows QA round 10)
+    if o.files.is_empty() && !o.formulas.is_empty() {
+        let mut owned = o.clone();
+        owned.files = std::mem::take(&mut owned.formulas);
+        return Box::pin(apply_files(c, verb, &owned, cwd)).await;
+    }
+    apply_files(c, verb, o, cwd).await
+}
+
+async fn apply_files(c: &Client, verb: &str, o: &Opts, cwd: &Path) -> Result<i32> {
     let st = crate::cli::style();
     let Planned { loaded, args, foreign, plan } = planned(c, verb, o, cwd).await?;
     if o.json {
