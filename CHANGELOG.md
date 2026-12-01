@@ -43,8 +43,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
-- **A misspelled command with one of its verbs is refused, never launched** (`wisp workspce list`, `wisp crwe pause
-  Zed`, `wisp updaet apply`, `wisp exprot agents` … launched paid runs; alone they were already refused).
+- **A misspelled command with one of its verbs is refused, never launched** (`wisp workspce list`, `wisp updaet apply`,
+  `wisp taks spec <id>` … launched paid runs; alone they were already refused). Only a verb wisp knows counts, so a
+  sentence one letter off a name still launches (`wisp issue with login`, `wisp goals for Q3`).
 - **A launch refuses `--project`, `--draft` and `--queue`**: they belong to other commands, and `wisp "fix it" --project
   repo` launched "fix it repo".
 - **`wisp fmt --check --json` is refused** like `fmt --json`; **`workspace new`** refuses a name like a flag (`-x`) or one

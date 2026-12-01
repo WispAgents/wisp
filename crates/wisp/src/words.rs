@@ -264,10 +264,9 @@ fn task_verb_with_more(words: &[String], literal: Literal) -> Option<String> {
     (literal == Literal::No && plain && 2 + more > room).then(|| first.clone())
 }
 
-/// A command or plugin name typed wrong, followed by one of its verbs (`wisp workspce list`, `wisp crwe pause Zed`,
-/// `wisp updaet apply`): the command it was meant to be. Alone it was refused, with its verb it launched a run (QA
-/// 2026-11-30). A plugin's verbs are its own to know, so after a plugin's name any one or two words count; the words
-/// after `export`, `import`, `history`, `workspace`, `secret`, `update` and `recipes` are their kinds, files and verbs.
+/// A command or group name typed wrong, followed by one of its verbs (`wisp workspce list`, `wisp updaet apply`, `wisp
+/// grdi plan`): the command it was meant to be. Alone it was refused, with its verb it launched a run (QA 2026-11-30).
+/// Only a verb wisp knows here counts: an ordinary sentence one letter off a name launches (`wisp issue with login`).
 fn command_slip(words: &[String], literal: Literal, plugins: &[String]) -> Option<NotATask> {
     let (first, w1) = (words.first()?, words.get(1)?);
     let lower = first.to_lowercase();
@@ -283,10 +282,18 @@ fn command_slip(words: &[String], literal: Literal, plugins: &[String]) -> Optio
         .chain(plugins.iter().map(String::as_str));
     // one edit only (a typo, a swap): with words after it, `report bugs` is a prompt, not `export`
     let (_, c) = candidates.map(|c| (distance(&lower, c), c)).filter(|(d, c)| *d == 1 && near(&lower, c, *d)).min_by_key(|(d, _)| *d)?;
-    let takes = own_verb(c, w1)
-        || plugins.iter().any(|p| p == c)
-        || matches!(c, "export" | "import" | "history" | "task" | "tasks" | "workspace" | "secret" | "secrets" | "update" | "recipes");
-    takes.then(|| NotATask::Near(c.to_owned()))
+    // only when the next word is one of that command's own verbs: any word after a plugin's name (or `export`,
+    // `update` …) refused `wisp issue with login`, `wisp goals for Q3`, `wisp alter the table` (QA 2026-11-30, round 21)
+    let verbs: &[&str] = match c {
+        "workspace" => &["list", "show", "select", "new"],
+        "secret" | "secrets" => &["ls", "list", "rm", "set", "get"],
+        "task" | "tasks" => &["spec", "export", "formula", "setup", "history"],
+        "history" => &["export"],
+        _ => &[],
+    };
+    // `import` takes a path (`wisp imprt /tmp/x`), never an English word
+    let path = c == "import" && (w1.contains('/') || w1.ends_with(".zip") || w1.ends_with(".jsonl"));
+    (own_verb(c, w1) || verbs.contains(&w1.as_str()) || path).then(|| NotATask::Near(c.to_owned()))
 }
 
 /// A task verb typed wrong (`shwo`, `Show`, `stpo`) before a task named plainly and more words: the verb it was meant
