@@ -777,7 +777,11 @@ pub fn parse(input: &[String], env_port: Option<&str>, home: &Path, cwd: &Path) 
     let mut literal = Literal::No;
     // --state=review is --state review (it used to become a word, and the filter was dropped); see `spelled`
     let mut literal_from = None;
-    let mid = prompt_flags(input, home, cwd);
+    // (with `LAST` read as `last`: `reply LAST --queue hi` was taken for a prompt and `--queue` went into the text, cutting
+    // into the running turn; QA round 44)
+    let spelled_last: Vec<String> =
+        input.iter().map(|a| if a.eq_ignore_ascii_case("last") { "last".to_owned() } else { a.clone() }).collect();
+    let mid = prompt_flags(&spelled_last, home, cwd);
     let mut kept = std::collections::HashSet::new();
     for (n, a) in input.iter().enumerate() {
         if a == "--" {
@@ -854,11 +858,18 @@ pub fn parse(input: &[String], env_port: Option<&str>, home: &Path, cwd: &Path) 
         }
         i += 1;
     }
-    if literal == Literal::No {
-        last_spelled(&mut words, &mut argv);
-    }
     // `-C dir` is where `wisp add <folder>` looks
     let at = flags.cwd.clone().unwrap_or_else(|| cwd.to_owned());
+    // `LAST` is `last` only for a command's line: a prompt keeps its words (`wisp stop Last the server` launched "stop
+    // last the server"; QA round 44)
+    if literal == Literal::No {
+        let (mut w, mut a) = (words.clone(), argv.clone());
+        last_spelled(&mut w, &mut a);
+        let counted: Vec<String> = w.iter().filter(|x| !strays.contains(x)).cloned().collect();
+        if w != words && command_of(&counted, literal, home, &at).is_some() {
+            (words, argv) = (w, a);
+        }
+    }
     // a flag no one takes is counted out: `stop last --bgus` was no longer "stop and task ids", fell to a launch and
     // its hint launched "stop last --bgus" (QA round 40); the command refuses the flag itself
     let counted: Vec<String> = words.iter().filter(|w| !strays.contains(w)).cloned().collect();

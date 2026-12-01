@@ -48,6 +48,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   Cursor CLI the update kept in `~/.local/share/cursor-agent/versions/` (the row's version says "kept Cursor CLI"),
   or, with none kept, Settings → Agents, `wisp accounts harnesses` and a refused run say "Cursor CLI is now Grok
   Build" and point to the Grok harness.
+- **`wisp reply LAST --queue …` queues** (it cut into the running turn with "--queue …" as its text); launch flags
+  before `rerun`/`resume`/`ls` apply (`wisp --agent codex rerun <id>` ran on claude); `wisp Runtime list` (a plugin's
+  name capitalised) is refused instead of launching; `wisp -a ls` and a launch flag with no task are refused instead of
+  opening the app; a prompt's own `Last` stays as typed.
 - **Another command's flag before a command word is refused** (`wisp --dry-run stop last` stopped the task, `--dry-run
   notes last --set` rewrote the goal, `--draft machines get` ran); `wisp btw` takes a question with one of wisp's flags
   in its words.

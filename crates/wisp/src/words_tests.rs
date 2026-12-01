@@ -1524,3 +1524,16 @@ fn flags_before_the_command_word_are_checked_and_btw_text_is_words() {
     let b = p(&["btw", "last", "does", "--model", "x", "matter", "here"]);
     assert!(crate::commands::refused_flag(&b, "btw").is_none(), "{:?}", b.words);
 }
+
+/// QA 2026-12-01 (round 44): `reply LAST --queue hi` was taken for a prompt (`--queue` went into the text and the reply
+/// cut into the running turn); a prompt's own `Last` was rewritten to `last`.
+#[test]
+fn last_in_any_case_is_a_commands_and_a_prompt_keeps_its_own() {
+    let r = p(&["reply", "LAST", "--queue", "hello", "world"]);
+    assert_eq!(r.flags.queue, Some(true), "{:?}", r.words);
+    assert_eq!(r.words, ["reply", "last", "hello", "world"]);
+    let s = p(&["stop", "Last", "the", "server"]);
+    assert_eq!(s.command, None);
+    assert_eq!(s.words, ["stop", "Last", "the", "server"]);
+    assert_eq!(p(&["show", "LAST"]).words, ["show", "last"]);
+}
