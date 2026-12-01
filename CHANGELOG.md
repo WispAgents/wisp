@@ -43,6 +43,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **`wisp run <workflow> --formula F` runs that workflow** (it launched one agent on its name); a step's `mode: yolo`
+  or a relative `project:` is said by `validate`; `wisp run <wf>` points at `wisp wait` (`attach` printed nothing for a
+  run) and `--json` without `--wait` prints JSON; an unknown run exits 4 for every `workflows` verb; the
+  `workflows_run` docs an agent reads give `timeout` in minutes and explain `goal`, `worktree` and `steps`.
 - **`workflows_run` from your own harness runs again** (round 2's folder fix made it refuse the call) and `wisp workflows
   run` runs where you are; `workflows edit --budget null` clears the budget; `${{ … items[1] }}` reads the item; a
   workflow name with a space is refused by `validate` and `plan`, not halfway through `apply`; a step's `output` block

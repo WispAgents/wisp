@@ -129,7 +129,10 @@ static SAID_ON: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new()
 /// Whether a 404's words say the task a command named isn't there (runtime's `no task <id>`, ship's `no such session`),
 /// not a recipe (`no task named …`) or anything else.
 fn task_missing(message: &str) -> bool {
-    (message.starts_with("no task ") && !message.starts_with("no task named ")) || message.starts_with("no such session")
+    (message.starts_with("no task ") && !message.starts_with("no task named "))
+        || message.starts_with("no such session")
+        // a workflow run's id is its task's: not there is exit 4 for every verb, as `status` said (workflows QA round 4)
+        || message.starts_with("no workflow run ")
 }
 
 /// A peer's refusal said as the peer's: "this computer" there is `machine`. A task launched `--on` sends this shell's

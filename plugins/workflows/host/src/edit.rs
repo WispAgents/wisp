@@ -123,7 +123,11 @@ pub(crate) async fn edit(ctx: &Ctx, call: &Call, st: &Arc<State>, a: EditArgs) -
         }
     }
     let Some(owner) = owner else {
-        return Err(WireError::not_found(format!("no workflow run {} here (it ended before wisp last started: run it again)", a.id)));
+        // (one wisp's stop cut is picked back up above: what's left is a run that isn't here, or ended long ago)
+        return Err(WireError::not_found(format!(
+            "no workflow run {} here to change (wisp workflows status <task> lists a task's runs)",
+            a.id
+        )));
     };
     if agent.as_ref().is_some_and(|s| *s != owner) {
         return Err(WireError::forbidden("an agent changes only its own task's workflow runs"));
