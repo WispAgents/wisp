@@ -292,7 +292,8 @@ fn command_slip(words: &[String], literal: Literal, plugins: &[String]) -> Optio
         _ => &[],
     };
     // `import` takes a path (`wisp imprt /tmp/x`), never an English word
-    let path = c == "import" && (w1.contains('/') || w1.ends_with(".zip") || w1.ends_with(".jsonl"));
+    let ext = std::path::Path::new(w1.as_str()).extension().and_then(|e| e.to_str()).unwrap_or_default().to_ascii_lowercase();
+    let path = c == "import" && (w1.contains('/') || matches!(ext.as_str(), "zip" | "jsonl"));
     (own_verb(c, w1) || verbs.contains(&w1.as_str()) || path).then(|| NotATask::Near(c.to_owned()))
 }
 
