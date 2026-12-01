@@ -157,8 +157,9 @@ pub struct GridAuditArgs {
 pub struct HubCallArgs {
     pub team: String,
     pub cmd: String,
+    /// the command's own args (`resources.kinds` takes none)
     #[serde(default)]
-    #[ts(type = "unknown")]
+    #[ts(type = "unknown", optional)]
     pub args: Value,
     /// where the formula came from (a repo and commit), for the hub's deploy history
     #[serde(default)]

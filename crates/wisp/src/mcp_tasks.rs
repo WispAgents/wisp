@@ -20,6 +20,12 @@ pub fn is_task_tool(name: &str) -> bool {
     NAMES.contains(&name)
 }
 
+/// `wisp_launch`'s `machine`: where the task runs (`--on`; a hub by its team's slug).
+const LAUNCH_ON: &str =
+    "Run it on another of your machines: its name or id, or a team hub's slug (wisp_agents lists them). Default: this computer.";
+/// Every other task tool's `machine`: where the task it names runs.
+const ON: &str = "The machine the task runs on, as given to wisp_launch, when it isn't this computer.";
+
 /// `wisp_launch`'s `agent`, with Auto on; [`without_auto`] says it as it is with Auto off.
 const AGENT_AUTO: &str = "Harness to run (see wisp_agents); auto lets wisp pick. Default: the user's pick.";
 const AGENT: &str = "Harness to run (see wisp_agents). Default: the user's pick.";
@@ -36,14 +42,16 @@ pub fn without_auto(reply: &mut Value) {
 
 /// The tools, as `tools/list` lists them.
 pub fn tools() -> Vec<Value> {
-    let id = json!({ "type": "object", "properties": { "id": { "type": "string" } }, "required": ["id"] });
+    let on = json!({ "type": "string", "description": ON });
+    let id = json!({ "type": "object", "properties": { "id": { "type": "string" }, "machine": on }, "required": ["id"] });
     vec![
         json!({
             "name": "wisp_launch",
             "description": "Hand a coding task to a background agent in wisp. The agent works on its own in the given folder and ends with a presentation (summary, diffs, test results). Returns the task's id at once; pass wait=true to block until it finishes or asks a question.",
             "inputSchema": { "type": "object", "properties": {
                 "prompt": { "type": "string", "description": "The task, written as you would brief a colleague: goal, constraints, how to verify." },
-                "cwd": { "type": "string", "description": "Absolute path of the project folder. Default: this MCP server's working directory." },
+                "cwd": { "type": "string", "description": "Absolute path of the project folder. Default: this MCP server's working directory (on another machine: a scratch folder there)." },
+                "machine": { "type": "string", "description": LAUNCH_ON },
                 "agent": { "type": "string", "description": AGENT_AUTO },
                 "mode": { "type": "string", "enum": ["plan", "edits", "auto"], "description": "plan = no file edits, edits = auto-accept edits, auto = no permission prompts. Default: the user's pick." },
                 "model": { "type": "string", "description": "Model id for that harness. Default: the user's pick." },
@@ -62,14 +70,15 @@ pub fn tools() -> Vec<Value> {
             "inputSchema": { "type": "object", "properties": {
                 "state": { "type": "string", "description": "Comma-separated filter, e.g. \"running,waiting\"." },
                 "cwd": { "type": "string", "description": "Only tasks in this folder (or below)." },
-                "limit": { "type": "number", "description": "Default 20." }
+                "limit": { "type": "number", "description": "Default 20." },
+                "machine": on
             } }
         }),
         json!({ "name": "wisp_get", "description": "Read a task: its state and its latest presentation as markdown (diffs, tests, next steps), plus any question the agent is waiting on.", "inputSchema": id }),
         json!({
             "name": "wisp_wait",
             "description": "Block until a task finishes or asks a question, then return it like wisp_get. Returns early, still running, after timeout_seconds.",
-            "inputSchema": { "type": "object", "properties": { "id": { "type": "string" }, "timeout_seconds": { "type": "number", "description": format!("Default {WAIT_S}.") } }, "required": ["id"] }
+            "inputSchema": { "type": "object", "properties": { "id": { "type": "string" }, "timeout_seconds": { "type": "number", "description": format!("Default {WAIT_S}.") }, "machine": on }, "required": ["id"] }
         }),
         json!({
             "name": "wisp_reply",
@@ -81,7 +90,8 @@ pub fn tools() -> Vec<Value> {
                 "mode": { "type": "string", "enum": ["plan", "edits", "auto"] },
                 "agent": { "type": "string", "description": "Harness id, e.g. claude, codex, opencode" },
                 "model": { "type": "string", "description": "Model id for that harness; empty for its default" },
-                "effort": { "type": "string", "description": "Thinking level; empty for the default" }
+                "effort": { "type": "string", "description": "Thinking level; empty for the default" },
+                "machine": on
             }, "required": ["id", "text"] }
         }),
         json!({ "name": "wisp_stop", "description": "Stop a running task.", "inputSchema": id }),
@@ -171,8 +181,25 @@ async fn with_formula(c: &Client, args: &mut Value, a: &Value, dir: &Path) -> Re
     }
 }
 
+/// A field the tool doesn't take, refused naming the ones it does: dropped, `machine` misspelled or sent to an older
+/// wisp ran the task on this computer without a word (a hub task ran here).
+fn unknown_field(name: &str, args: &Value) -> Option<String> {
+    let tools = tools();
+    let props = tools.iter().find(|t| t["name"] == name)?.pointer("/inputSchema/properties")?.as_object()?;
+    // `timeout`: wisp_wait's older spelling of `timeout_seconds`
+    let bad = args.as_object()?.keys().find(|k| !(props.contains_key(*k) || name == "wisp_wait" && *k == "timeout"))?;
+    let takes: Vec<&str> = props.keys().map(String::as_str).collect();
+    Some(format!("{name} has no field {bad}: it takes {}", takes.join(", ")))
+}
+
 /// One tool call; `cwd` is where `wisp mcp` runs (`wisp_launch`'s default folder).
 pub async fn call(c: &Client, name: &str, args: &Value, cwd: &Path) -> Value {
+    if let Some(e) = unknown_field(name, args) {
+        return json!({ "content": [{ "type": "text", "text": e }], "isError": true });
+    }
+    // `machine`: every command runs there, through this wisp's link to it (`wisp … --on <machine>`)
+    let routed = Some(s(args, "machine").trim()).filter(|m| !m.is_empty()).map(|m| c.with_on(Some(m)));
+    let c = routed.as_ref().unwrap_or(c);
     match run(c, name, args, cwd).await {
         Ok(v) => v,
         Err(e) => json!({ "content": [{ "type": "text", "text": e.to_string() }], "isError": true }),
@@ -189,41 +216,61 @@ fn wait_secs(a: &Value) -> Duration {
         .map_or(Duration::from_secs(WAIT_S), |t| Duration::from_secs_f64(t.clamp(1.0, 86_400.0)))
 }
 
+/// `wisp_launch`: a task here, or with `machine` there (its own cwd, else a scratch folder there).
+async fn launch(c: &Client, a: &Value, cwd: &Path) -> Result<Value> {
+    let secs = wait_secs;
+    // nothing to do is never a run (it would start an agent, maybe a paid one, on an empty prompt)
+    if s(a, "prompt").trim().is_empty() {
+        return Err(CliError::said("wisp_launch needs a prompt: what the agent should do"));
+    }
+    let given = Some(s(a, "cwd")).filter(|d| !d.is_empty());
+    let dir = given.map_or_else(|| cwd.display().to_string(), str::to_owned);
+    // spelled as the folder really is (macOS' `/tmp` is `/private/tmp`), so a project's folder is found as the
+    // CLI finds it from its own folder and gets its worktree (audit C5: it ran in the user's checkout)
+    let dir = spelled(dir).await;
+    let mut args = json!({ "prompt": s(a, "prompt"), "cwd": dir });
+    // on another machine, this folder isn't there: its own cwd, else a scratch folder there (as `--on`)
+    let elsewhere = c.on().map(str::to_owned);
+    if elsewhere.is_some() && given.is_none() {
+        args.as_object_mut().map(|o| o.remove("cwd"));
+    }
+    if let Some(w) = a.get("worktree").and_then(Value::as_bool) {
+        args["worktree"] = json!(w);
+    }
+    for k in ["agent", "mode", "model", "effort"] {
+        if let Some(v) = Some(s(a, k)).filter(|v| !v.is_empty() && *v != "auto") {
+            args[k] = json!(v);
+        }
+    }
+    with_goal(&mut args, a);
+    if elsewhere.is_none() {
+        crate::scripted::in_project(c, &mut args).await;
+    }
+    with_formula(c, &mut args, a, Path::new(&dir)).await?;
+    if elsewhere.is_some() && given.is_none() {
+        args.as_object_mut().map(|o| o.remove("cwd"));
+    }
+    let made = c.cmd("runtime.create", args).await?;
+    let tid = s(&made, "id").to_owned();
+    Ok(if a.get("wait") == Some(&json!(true)) {
+        crate::scripted::wait(c, &tid, secs(a)).await?;
+        text(&read(c, &tid).await?)
+    } else {
+        match &elsewhere {
+            Some(m) => {
+                text(&format!("launched {tid} on {m}: {}\nwisp_get or wisp_wait with this id and machine {m:?} reads it.", s(a, "prompt")))
+            }
+            None => text(&format!("launched {tid}: {}\nwisp_get or wisp_wait with this id reads it.", s(a, "prompt"))),
+        }
+    })
+}
+
 async fn run(c: &Client, name: &str, a: &Value, cwd: &Path) -> Result<Value> {
     // whole seconds, at least one (`timeout_seconds` may come as 1.5 or a negative)
     let secs = wait_secs;
     let id = || s(a, "id").to_owned();
     Ok(match name {
-        "wisp_launch" => {
-            // nothing to do is never a run (it would start an agent, maybe a paid one, on an empty prompt)
-            if s(a, "prompt").trim().is_empty() {
-                return Err(CliError::said("wisp_launch needs a prompt: what the agent should do"));
-            }
-            let dir = Some(s(a, "cwd")).filter(|d| !d.is_empty()).map_or_else(|| cwd.display().to_string(), str::to_owned);
-            // spelled as the folder really is (macOS' `/tmp` is `/private/tmp`), so a project's folder is found as the
-            // CLI finds it from its own folder and gets its worktree (audit C5: it ran in the user's checkout)
-            let dir = spelled(dir).await;
-            let mut args = json!({ "prompt": s(a, "prompt"), "cwd": dir });
-            if let Some(w) = a.get("worktree").and_then(Value::as_bool) {
-                args["worktree"] = json!(w);
-            }
-            for k in ["agent", "mode", "model", "effort"] {
-                if let Some(v) = Some(s(a, k)).filter(|v| !v.is_empty() && *v != "auto") {
-                    args[k] = json!(v);
-                }
-            }
-            with_goal(&mut args, a);
-            crate::scripted::in_project(c, &mut args).await;
-            with_formula(c, &mut args, a, Path::new(&dir)).await?;
-            let made = c.cmd("runtime.create", args).await?;
-            let tid = s(&made, "id").to_owned();
-            if a.get("wait") == Some(&json!(true)) {
-                crate::scripted::wait(c, &tid, secs(a)).await?;
-                text(&read(c, &tid).await?)
-            } else {
-                text(&format!("launched {tid}: {}\nwisp_get or wisp_wait with this id reads it.", s(a, "prompt")))
-            }
-        }
+        "wisp_launch" => launch(c, a, cwd).await?,
         "wisp_list" => {
             let states: Vec<&str> = s(a, "state").split(',').map(str::trim).filter(|x| !x.is_empty()).collect();
             let under = s(a, "cwd");
@@ -304,6 +351,20 @@ mod tests {
         assert!(t.iter().all(|x| x["inputSchema"]["type"] == "object" && !x["description"].as_str().unwrap_or_default().is_empty()));
         assert_eq!(t[0]["inputSchema"]["required"], json!(["prompt"]));
         assert!(is_task_tool("wisp_launch") && !is_task_tool("wisp_history"));
+    }
+
+    /// A hub task ran on this computer: `wisp_launch`'s `machine` wasn't a field, and a field it doesn't take was
+    /// dropped without a word. Every task tool but `wisp_agents` takes `machine`; anything else unknown is refused.
+    #[test]
+    fn the_task_tools_take_a_machine_and_refuse_a_field_they_dont() {
+        for t in tools().iter().filter(|t| t["name"] != "wisp_agents") {
+            assert!(t.pointer("/inputSchema/properties/machine").is_some(), "{}", t["name"]);
+        }
+        assert_eq!(unknown_field("wisp_launch", &json!({ "prompt": "x", "machine": "acme" })), None);
+        let e = unknown_field("wisp_launch", &json!({ "prompt": "x", "peer": "acme" })).unwrap_or_default();
+        assert!(e.starts_with("wisp_launch has no field peer: it takes ") && e.contains("machine"), "{e}");
+        assert_eq!(unknown_field("wisp_wait", &json!({ "id": "a", "timeout": 5 })), None);
+        assert!(unknown_field("wisp_agents", &json!({ "machine": "acme" })).is_some());
     }
 
     /// Audit I IS8: with Auto off, `wisp mcp`'s own `wisp_launch` still said "auto lets wisp pick".

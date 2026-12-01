@@ -9,10 +9,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - **The grid and your team's hubs work from your harness**: `wisp mcp` (Claude Code, Codex, opencode, Cursor, …)
   offered none of the grid's tools, so an agent couldn't see your teams, hubs, sandboxes or sign-in. It now offers all
-  30 of them (`grid-client_status`, `_hubs`, `_hub`, `_hubCall`, `_teams`, `_signin`, `_sandboxes`, …). Their inputs
-  ask only for what each needs: `hub` with `op: show` no longer demands an invite id, a code, a name and a
-  confirmation, and `signin` no longer demands `addComputer`. Setting a sandbox's sign-in token or env value stays in
-  wisp and the CLI, so a secret never lands in a transcript.
+  30 of them (`grid-client_status`, `_hubs`, `_hub`, `_hubCall`, `_teams`, `_signin`, `_sandboxes`, …), and their
+  inputs ask only for what each needs (`hub` with `op: show` demanded an invite id, a code, a name and a
+  confirmation). Setting a sandbox's sign-in token or env value stays in wisp and the CLI, so a secret never lands in
+  a transcript.
+- **Signing in from your harness is one step**: ask your agent to sign you in to wisp Cloud (or your grid) and the
+  sign-in page opens in your browser; click Allow and the agent is told who you are and which team hubs you reach.
+  It used to get a code to pass on and had to check back itself. Already signed in: it says so.
+- **Your team's hub is reachable right after you sign in**: `wisp … --on acme`, or a harness's `machine: acme`, said
+  "there's no machine acme" until wisp restarted. A hub is also named by its team's slug now (`acme`, not only
+  "Acme hub").
+- **`wisp_launch` with `machine` ran the task on this computer**: the field was dropped. `wisp_launch`, `wisp_get`,
+  `wisp_wait`, `wisp_reply`, `wisp_stop` and `wisp_list` take `machine` (a hub by its slug), and a field a tool
+  doesn't take is refused, never dropped.
+- **Teams from your harness**: a new team needs only a name (its slug is made from it), adding someone who isn't on
+  the grid yet says how to get them in (they sign in once, or an invite link), and a hub's restart says what it did
+  instead of `{"stopped": false}`.
 
 ## [1.0.0-alpha.25] - 2026-12-01
 

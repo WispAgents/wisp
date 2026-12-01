@@ -246,7 +246,7 @@ fn host_of(url: &str) -> &str {
 }
 
 /// A grid's host as typed or stored (`https://Grid.trywisp.dev/home` → `grid.trywisp.dev`), to compare two.
-fn grid_host(url: &str) -> String {
+pub(crate) fn grid_host(url: &str) -> String {
     host_of(url.trim()).split('/').next().unwrap_or_default().to_lowercase()
 }
 

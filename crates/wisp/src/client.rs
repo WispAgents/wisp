@@ -161,7 +161,15 @@ pub fn find_peer(list: &Value, on: &str) -> std::result::Result<(String, String)
         let ids: Vec<String> = named.iter().map(|p| s(p, "id")).collect();
         return Err(format!("{} machines are named {on}: pass its id (--on {})", named.len(), ids.join(" or --on ")));
     }
-    let hit = all.iter().find(|p| s(p, "id") == on).or_else(|| named.first().copied());
+    // a team hub by its team's slug (`--on acme` for "Acme hub"), as every other grid command names it (ADR-0148 §9)
+    let hub = || {
+        let mut h = all.iter().filter(|p| s(p, "hub").eq_ignore_ascii_case(on));
+        match (h.next(), h.next()) {
+            (Some(p), None) => Some(p),
+            _ => None,
+        }
+    };
+    let hit = all.iter().find(|p| s(p, "id") == on).or_else(|| named.first().copied()).or_else(hub);
     match hit {
         Some(p) => Ok((s(p, "id"), s(p, "name"))),
         None if all.is_empty() => {
@@ -521,6 +529,15 @@ mod tests {
         assert!(e.contains("2 machines are named box") && e.contains("--on 3c0a1c or --on 98d8d2"), "{e}");
         assert_eq!(find_peer(&list, "98d8d2").unwrap(), ("98d8d2".to_owned(), "Box".to_owned()));
         assert_eq!(find_peer(&list, "STUDIO").unwrap().0, "77aa00");
+    }
+
+    /// A team's hub is the machine "Acme hub"; every grid command names it `acme`, so `--on acme` reaches it too.
+    #[test]
+    fn a_hub_is_reached_by_its_teams_slug() {
+        let list = json!([{ "id": "aa11bb", "name": "Acme hub", "hub": "acme" }, { "id": "cc22dd", "name": "Cloud" }]);
+        assert_eq!(find_peer(&list, "acme").unwrap(), ("aa11bb".to_owned(), "Acme hub".to_owned()));
+        assert_eq!(find_peer(&list, "Acme hub").unwrap().0, "aa11bb");
+        assert!(find_peer(&list, "beta").is_err());
     }
 
     /// QA 2026-11-30: a task launched `--on box` sent this shell's folder; box said "it isn't on this computer", which

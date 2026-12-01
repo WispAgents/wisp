@@ -250,16 +250,17 @@ pub struct SandboxSetArgs {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "grid-client/")]
 pub struct TeamsArgs {
-    /// ls | new | show | add | rm
+    /// ls | new | show | add | rm (add again with another role changes it)
     pub op: String,
+    /// the team: its slug, lowercase letters, digits and - (`acme`); also its hub's name for machine and peer
     #[serde(default)]
     #[ts(as = "Option<String>", optional)]
     pub slug: String,
-    /// a new team's name
+    /// new: the team's display name (default: its slug)
     #[serde(default)]
     #[ts(as = "Option<String>", optional)]
     pub name: String,
-    /// the member to add or remove
+    /// add, rm: the person's handle on the grid (they've signed in to it once)
     #[serde(default)]
     #[ts(as = "Option<String>", optional)]
     pub handle: String,

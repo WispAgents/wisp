@@ -3,7 +3,11 @@
 /**
  * `grid-client.hubCall`: a `resources.*` command run on a team's hub as you (`wisp grid plan|deploy` without a key).
  */
-export type HubCallArgs = { team: string, cmd: string, args: unknown, 
+export type HubCallArgs = { team: string, cmd: string, 
+/**
+ * the command's own args (`resources.kinds` takes none)
+ */
+args?: unknown, 
 /**
  * where the formula came from (a repo and commit), for the hub's deploy history
  */

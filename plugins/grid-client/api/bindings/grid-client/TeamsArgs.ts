@@ -5,15 +5,19 @@
  */
 export type TeamsArgs = { 
 /**
- * ls | new | show | add | rm
+ * ls | new | show | add | rm (add again with another role changes it)
  */
-op: string, slug?: string, 
+op: string, 
 /**
- * a new team's name
+ * the team: its slug, lowercase letters, digits and - (`acme`); also its hub's name for machine and peer
+ */
+slug?: string, 
+/**
+ * new: the team's display name (default: its slug)
  */
 name?: string, 
 /**
- * the member to add or remove
+ * add, rm: the person's handle on the grid (they've signed in to it once)
  */
 handle?: string, 
 /**

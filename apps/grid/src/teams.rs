@@ -160,10 +160,18 @@ impl Teams {
             return Err(bad(format!("Only an owner or admin of {slug} adds people (and only an owner adds owners)."), 403));
         }
         let tid = self.team_id(slug)?;
+        // someone not on this grid yet: what gets them in (an agent adding a teammate stopped at "nobody called bo")
         let uid: String = self
             .db
             .with(|c| c.query_row("SELECT id FROM users WHERE handle = ?1", [handle], |r| r.get(0)).optional())?
-            .ok_or_else(|| bad(format!("There's nobody called {handle} here."), 404))?;
+            .ok_or_else(|| {
+                bad(
+                    format!(
+                        "There's nobody called {handle} on this grid yet: they sign in to it once and you add them, or send them an invite link (the team's page, or wisp team invite {slug})."
+                    ),
+                    404,
+                )
+            })?;
         if self.is_hub(&uid)? {
             return Err(bad(format!("{handle} is a team's hub, not a person."), 400));
         }

@@ -84,12 +84,25 @@ async fn grid(st: &Arc<St>, method: &str, path: &str, body: Option<&Value>) -> R
 
 pub async fn hub(st: &Arc<St>, a: &api::HubArgs) -> Result<Value> {
     let (method, path, body) = hub_call(a)?;
-    let v = grid(st, method, &path, body.as_ref()).await?;
+    let mut v = grid(st, method, &path, body.as_ref()).await?;
+    // `{"stopped": false}` read as a failed restart to a harness: what happened, in words
+    if a.op == "restart" {
+        v["said"] = json!(restart_said(v.get("stopped") == Some(&Value::Bool(true))));
+    }
     // a hub joined, turned on or deleted: the machines list follows now, not at the next start
     if matches!(a.op.as_str(), "join" | "create" | "delete") {
         crate::calls::warn("the hubs of your teams", crate::hub_peers::sync_hubs(st).await);
     }
     Ok(v)
+}
+
+/// A restart's answer in words: it stops the hub's box, which starts fresh on its next request.
+pub fn restart_said(stopped: bool) -> &'static str {
+    if stopped {
+        "Stopped: the hub starts fresh on its next request (a task on it, a deploy, opening it)."
+    } else {
+        "It wasn't running (asleep): it starts fresh on its next request (a task on it, a deploy, opening it)."
+    }
 }
 
 /// The hubs of your teams, from `/api/me`: `[{slug, name, role, url}]`.
@@ -222,6 +235,13 @@ mod tests {
 
     fn op(op: &str, team: &str) -> api::HubArgs {
         api::HubArgs { op: op.into(), team: team.into(), ..api::HubArgs::default() }
+    }
+
+    /// A harness read `{"stopped": false}` after a restart as a failure: the answer says what happened.
+    #[test]
+    fn a_restart_says_what_happened() {
+        assert!(restart_said(true).starts_with("Stopped: the hub starts fresh on its next request"));
+        assert!(restart_said(false).starts_with("It wasn't running"));
     }
 
     #[test]
