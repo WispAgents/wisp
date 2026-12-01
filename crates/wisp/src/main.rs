@@ -535,27 +535,12 @@ async fn code_verbs(p: &Parsed, port: u16, cwd: &Path, home: &Path) -> Result<Op
         "export" if o.words.iter().any(|w| w.contains('.')) && o.words.iter().all(|w| !w.contains(' ')) => {
             code::export_cmd(&connect().await?, &o).await?
         }
-        "export" if o.words.iter().all(|w| w.bytes().all(|b| b.is_ascii_lowercase() || b == b'-')) => {
-            let c = connect().await?;
-            let ks = code::kinds(&c).await?;
-            if !code::kind_words(&o.words, &ks) {
-                // one word that's no kind, or a kind among them: a slip, named (audit C5); more words are a task
-                if (o.words.len() == 1 || o.words.iter().any(|w| ks.iter().any(|k| k.named(w))))
-                    && let Some(e) = code::unknown_kinds(&o.words, &ks)
-                {
-                    // the kinds there are, then the way out every slip has (QA round 15 #2)
-                    let all = std::iter::once("export")
-                        .chain(o.words.iter().map(String::as_str))
-                        .collect::<Vec<_>>()
-                        .join(" ")
-                        .replace('"', "\\\"");
-                    eprintln!("  ✗ {e}\n  To start a task with these words: wisp -- \"{all}\"   (or quote them as one: wisp \"{all}\")");
-                    return Ok(Some(cli::USAGE_EXIT));
-                }
-                return Ok(None);
-            }
-            code::export_cmd(&c, &o).await?
-        }
+        // any words with no space in them: a name with a digit, a capital or `_` (`export projects repo2`, `export goals
+        // Q3`) went past the slip check and launched a run (QA 2026-11-30)
+        "export" if o.words.iter().all(|w| !w.contains(char::is_whitespace)) => match export_words(&o, port).await? {
+            Some(code) => code,
+            None => return Ok(None),
+        },
         "ls" | "list" if history_cli::wants_history(&o) && !p.flags.watch => history_cli::ls(&connect().await?, &o, &p.flags, cwd).await?,
         "history" if o.words.first().map(String::as_str) == Some("export") => history_cli::export(&connect().await?, &o, cwd).await?,
         "import" if o.words.len() <= 1 => history_cli::import(&connect().await?, &o, home, cwd).await?,
@@ -578,6 +563,29 @@ async fn code_verbs(p: &Parsed, port: u16, cwd: &Path, home: &Path) -> Result<Op
         _ => return Ok(None),
     };
     Ok(Some(code))
+}
+
+/// `wisp export <kind>[.name] …`, or the slip it is (a word that's no kind, a kind among other words); None: a prompt.
+async fn export_words(o: &code::Opts, port: u16) -> Result<Option<i32>> {
+    let c = Client::connect(port, true).await?;
+    let ks = code::kinds(&c).await?;
+    if !code::kind_words(&o.words, &ks) {
+        // one word that's no kind, or a kind among them: a slip, named (audit C5); more words are a task
+        if (o.words.len() == 1 || o.words.iter().any(|w| ks.iter().any(|k| k.named(w))))
+            && let Some(e) = code::unknown_kinds(&o.words, &ks)
+        {
+            // the kinds there are, then the way out every slip has (QA round 15 #2)
+            let all =
+                std::iter::once("export").chain(o.words.iter().map(String::as_str)).collect::<Vec<_>>().join(" ").replace('"', "\\\"");
+            // `export task <id>` is `task export <id>` typed the other way round
+            let id = o.words.get(1).filter(|w| o.words.len() == 2 && scripted::names_task(w) && o.words[0].starts_with("task"));
+            let hint = id.map(|i| format!("\n  A task's spec: wisp task export {i}")).unwrap_or_default();
+            eprintln!("  ✗ {e}{hint}\n  To start a task with these words: wisp -- \"{all}\"   (or quote them as one: wisp \"{all}\")");
+            return Ok(Some(cli::USAGE_EXIT));
+        }
+        return Ok(None);
+    }
+    Ok(Some(code::export_cmd(&c, o).await?))
 }
 
 /// `wisp output`, `wisp graph` and `wisp mv` over the declared folder.
@@ -645,7 +653,11 @@ async fn shared_and_cloud(first: &str, p: &Parsed, o: &code::Opts, port: u16, cw
             let c = connect().await?;
             history_cli::task_history(&c, &scripted::whole_id(&c, &o.words[1]).await?, o.json).await?
         }
-        "share" if o.words.len() == 1 && args::session_id(&o.words[0]) => share_cli::share(&connect().await?, &o, cwd).await?,
+        // `last` and short ids as every task verb (`share last` was refused, a short id "no task"; QA 2026-11-30)
+        "share" if o.words.len() == 1 && scripted::names_task(&o.words[0]) => {
+            let c = connect().await?;
+            share_cli::share(&c, &scripted::with_whole_id(&c, o, 0).await?, cwd).await?
+        }
         "share"
             if o.words.len() == 1
                 && o.words[0].split_once('.').is_some_and(|(k, n)| !k.is_empty() && !n.is_empty() && !n.contains(' ')) =>

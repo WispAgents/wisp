@@ -1133,6 +1133,8 @@ pub async fn open_task(c: &Client, argv: &[String], o: &Opts, cwd: &Path) -> Res
             "wisp open runs the agent on this computer, and {id} is on {on}: follow it with wisp attach {id} --on {on}, or run wisp open {id} on {on}"
         )));
     }
+    // `last` and short ids as every task verb takes them (`open last` said "no task last"; QA 2026-11-30)
+    let id = &crate::scripted::whole_id(c, id).await?;
     let asked = flag("--in");
     let plan = if let Ok(task) = c.cmd("runtime.get", json!({ "id": id })).await {
         let spec = c.cmd("runtime.spec", json!({ "id": id })).await.unwrap_or_default();
@@ -1149,7 +1151,7 @@ pub async fn open_task(c: &Client, argv: &[String], o: &Opts, cwd: &Path) -> Res
         let root = root(cwd);
         let all = tracked(&root);
         let t = find(&all, id)
-            .ok_or_else(|| CliError::said(format!("no task {id}: not on this wisp, and not in {}'s .wisp/", root.display())))?;
+            .ok_or_else(|| CliError::NotFound(format!("no task {id}: not on this wisp, and not in {}'s .wisp/", root.display())))?;
         let (h, sid) = (s(&t.doc["session"], "harness").to_owned(), s(&t.doc["session"], "id").to_owned());
         let native = root.join(".wisp/history").join(format!("{}.native.jsonl.zst", t.id()));
         let mut restored = false;

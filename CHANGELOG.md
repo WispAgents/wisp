@@ -43,6 +43,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **`wisp export <kind> <name>` with a digit, a capital or `_` in the name is refused as a slip** (`export projects
+  repo2`, `export goals Q3`, `export task <id>`); it launched a run. `export task <id>` points to `task export <id>`.
+- **`wisp open` and `wisp share` take `last` and short ids**; `open <unknown>` exits 4.
+- **"takes one task, not …" says what was typed** (`not last week of commits`), not the id `last` resolved to.
 - **A prompt that starts with "stop" (or "show", "wait", "reply", "btw") and a number is a prompt**: `wisp stop 2
   servers that hang, then restart the last one` stopped your newest task. `stop` takes only task words.
 - **`--timeout` without `--wait` is refused** on a launch and `reply|rerun|resume|run` (it was dropped unchecked).
