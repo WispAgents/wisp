@@ -43,6 +43,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **`wisp stop <task> now` is refused, never launched** (`stop last now|please|again`, `stop <id> now` started a paid
+  run); a capitalised verb with `LAST` (`Show LAST`, `Wait Last`) is refused as a slip too.
+- **`--json` is refused where it would print text**: a group or plugin name alone (`wisp goal --json`), `help`,
+  `skill`, `events` alone and `history export` (JSONL); `export`, `version`, `usage`, `update` still answer in JSON.
+- **`wisp --help` describes the group rule as it is**: which groups take a sentence and which always name their verbs.
 - **A slip of `reply`/`btw` with `last` is refused, never launched** (`wisp replly last hello`, `wisp Reply last hello`,
   `wisp reply lsat hello` launched paid runs); `reply LAST hello` replies to the newest task.
 - **`--json` is refused where there is no JSON form** (`add`, `hook`, `secret`; `secret rm NOPE --json` printed "✓ NOPE

@@ -286,13 +286,26 @@ fn live_json(p: &Parsed) -> Option<String> {
 /// rather than text on stdout a script then fails to parse (QA 2026-11-30). In a command's shape only: a prompt that
 /// starts with the word is a prompt.
 fn no_json(p: &Parsed) -> Option<String> {
+    const ANSWERS_JSON: [&str; 6] = ["export", "version", "usage", "update", "schema", "shares"];
     let first = p.words.first()?.as_str();
     // followed by flags only counts too (`fmt --check --json` printed nothing on stdout)
     let flags_only = p.words[1..].iter().all(|w| w.starts_with('-'));
     // `add`, `hook`, `secret` say lines too (`secret rm NOPE --json` printed "✓ NOPE is removed"; QA 2026-11-30)
+    // a group or plugin's name alone lists its verbs as text, as `help` and `skill` print theirs, and `history export`
+    // writes JSONL (several documents) (QA 2026-11-30, round 24); one word that names no command is no task either
+    // (wisp's own one-word commands that answer --json are theirs: `export`, `version`, `usage`, `update` …)
+    let alone = p.words.len() == 1
+        && p.command.is_none()
+        && !first.contains(char::is_whitespace)
+        && !ANSWERS_JSON.contains(&first)
+        && (words::is_group(first) || !words::known(first));
     let shaped = matches!(first, "graph" | "fmt" | "init") && flags_only
         || matches!(first, "workspace" | "hook" | "hooks" | "secret" | "secrets") && p.words.len() <= 3
-        || p.command == Some("add");
+        || matches!(first, "help" | "skill")
+        || first == "events" && p.words.len() == 1
+        || first == "history" && p.words.get(1).is_some_and(|w| w == "export")
+        || p.command == Some("add")
+        || alone;
     (p.flags.json && shaped && p.literal == args::Literal::No).then(|| format!("wisp {first} has no --json form"))
 }
 

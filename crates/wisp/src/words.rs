@@ -244,9 +244,10 @@ fn task_verb_with_more(words: &[String], literal: Literal) -> Option<String> {
     let (first, w1) = (words.first()?, words.get(1)?);
     let room = match first.as_str() {
         // `open`, `share`, `ship` and `merge` too: `wisp ship last now` launched a run (QA 2026-11-30)
-        "track" | "untrack" | "resume" | "attach" | "show" | "wait" | "notes" | "fresh" | "rerun" | "open" | "share" | "ship" | "merge" => {
-            2
-        }
+        // `stop` too: several tasks are its own command (`stop A B`, routed before this), but `stop last now` launched a
+        // run (QA 2026-11-30, round 24)
+        "track" | "untrack" | "resume" | "attach" | "show" | "wait" | "notes" | "fresh" | "rerun" | "open" | "share" | "ship" | "merge"
+        | "stop" => 2,
         "held" => 3,
         _ => return None,
     };
