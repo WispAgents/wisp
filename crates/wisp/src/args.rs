@@ -746,6 +746,13 @@ fn prompt_flags(input: &[String], home: &Path, cwd: &Path) -> Vec<bool> {
         j += 1;
     }
     let Some(mut first) = plain.iter().position(|p| *p) else { return mid };
+    // a line refused without its flags is a command typed wrong, and its flags stay wisp's (`wisp shwo --on bee last`,
+    // `wisp stop --on bee lst` launched with `--on bee` as prompt words; QA round 48)
+    let said: Vec<String> = (0..end).filter(|j| plain[*j]).map(|j| input[j].to_lowercase()).collect();
+    let typed: Vec<String> = (0..end).filter(|j| plain[*j]).map(|j| input[j].clone()).collect();
+    if crate::words::not_a_task(&typed, Literal::No, &[]).is_some() || crate::words::no_task(&said, Literal::No).is_some() {
+        return mid;
+    }
     // a command's line keeps its flags (`ls -a --state x`); a prompt that starts with a command word is a prompt
     // (`wisp add a test for the --wait flag` dropped `--wait` and waited; QA round 38), and `reply`/`btw`'s text starts
     // after the task (`reply last explain the --wait option` sent "explain the option")

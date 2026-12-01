@@ -1573,3 +1573,32 @@ fn a_strays_value_is_no_sentence_and_detach_with_wait_is_refused() {
     assert_eq!(p(&["show", "last", "--x", "v"]).command, Some("show"));
     assert!(crate::words::launch_refused(&p(&["fix the bug", "-d", "--wait"])).is_some());
 }
+
+/// QA 2026-12-01 (round 48): a wisp flag between a command word and its task word made the line a prompt, so a typo of
+/// the verb or of the task launched a paid run with `--on bee` as prompt words.
+#[test]
+fn flags_in_a_refused_line_stay_wisps() {
+    let plugins: Vec<String> = Vec::new();
+    for a in [
+        &["shwo", "--on", "bee", "last"][..],
+        &["Stop", "--on", "bee", "last"],
+        &["wiat", "--timeout", "1", "last"],
+        &["stop", "--on", "bee", "lst"],
+        &["wait", "--timeout", "1", "lst"],
+        &["rerun", "--agent", "codex", "lst"],
+    ] {
+        let x = p(a);
+        let refused = x.command.is_some()
+            || not_a_task(&x.words, x.literal, &plugins).is_some()
+            || crate::words::no_task(&x.words, x.literal).is_some();
+        assert!(refused, "{a:?} would launch: {:?}", x.words);
+    }
+    for a in [
+        &["reply", "to", "the", "--agent", "codex", "issue", "now"][..],
+        &["explain", "the", "--wait", "option"],
+        &["show", "the", "--agent", "codex", "logs"],
+    ] {
+        let x = p(a);
+        assert!(x.words.len() == a.len() && x.flags.agent.is_none() && !x.flags.wait, "{a:?}: {:?}", x.words);
+    }
+}
