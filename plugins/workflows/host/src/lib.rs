@@ -176,7 +176,8 @@ impl ResourceKind for WorkflowKind {
         let w = serde_json::from_value::<WorkflowSpec>(op.spec.clone()).unwrap_or_default();
         let steps: Vec<String> =
             w.tasks.iter().map(|(n, s)| if s.mode.is_empty() { n.clone() } else { format!("{n} (mode {})", s.mode) }).collect();
-        Some(format!("{verb} the workflow {}: its steps run agents in your folder ({})", op.name, steps.join(", ")))
+        let place = if w.project.is_empty() { "the folder it's run from".to_owned() } else { w.project.clone() };
+        Some(format!("{verb} the workflow {}: its steps run agents in {place} ({})", op.name, steps.join(", ")))
     }
 }
 

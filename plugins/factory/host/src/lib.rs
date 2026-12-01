@@ -304,8 +304,9 @@ impl ResourceKind for FactoryKind {
         // the commands themselves, said in full: a foreign formula's `touch …` read as "its checks run their commands"
         // and needed no --trust (workflows QA round 5)
         let run = f.stations.checks.as_ref().map(|c| c.run.join("; ")).filter(|r| !r.is_empty());
-        let run = run.map_or_else(|| "its checks run their commands in a task's worktree".to_owned(), |r| format!("its checks run: {r}"));
-        Some(format!("{verb} the factory {} ({stations}); {run}", op.name))
+        // (no checks: nothing said of them; workflows QA round 6)
+        let run = run.map(|r| format!("; its checks run: {r}")).unwrap_or_default();
+        Some(format!("{verb} the factory {} ({stations}){run}", op.name))
     }
     fn apply<'a>(&'a self, call: &'a Call, op: &'a wisp_resources_api::Op) -> BoxFuture<'a, Result<()>> {
         self.0.apply(call, op)

@@ -576,7 +576,8 @@ async fn drive(
     let Ok(clock) = ctx.clock() else { return };
     let mut notes: Vec<String> = Vec::new();
     for n in &run.nodes {
-        if !n.spec.on.is_empty() && !notes.iter().any(|x| x.contains(&n.step)) {
+        // (`on: here` is this computer: no note; workflows QA round 6)
+        if !n.spec.on.is_empty() && !matches!(n.spec.on.as_str(), "here" | "local" | "this") && !notes.iter().any(|x| x.contains(&n.step)) {
             notes.push(format!("{} runs on this computer: steps on another machine ({}) aren't wired yet", n.step, n.spec.on));
         }
     }
@@ -799,7 +800,9 @@ async fn resolve(store: &Store, a: &RunArgs) -> Result<(String, WorkflowSpec)> {
 pub(crate) async fn start(ctx: &Ctx, call: &Call, st: &Arc<State>, a: RunArgs) -> Result<Started> {
     let store = ctx.service::<Store>()?;
     let (name, mut spec) = resolve(&store, &a).await?;
-    let missing: Vec<&String> = spec.inputs.iter().filter(|(k, v)| v.is_null() && !a.inputs.contains_key(*k)).map(|(k, _)| k).collect();
+    // (a given null is none given: MCP's `{"title": null}` got past a required input; workflows QA round 6)
+    let missing: Vec<&String> =
+        spec.inputs.iter().filter(|(k, v)| v.is_null() && a.inputs.get(*k).is_none_or(Value::is_null)).map(|(k, _)| k).collect();
     if !missing.is_empty() {
         return Err(WireError::invalid(format!("{name} needs {}", missing.iter().map(|m| format!("{m}=…")).collect::<Vec<_>>().join(" "))));
     }
@@ -897,6 +900,20 @@ pub(crate) async fn start(ctx: &Ctx, call: &Call, st: &Arc<State>, a: RunArgs) -
     Ok(Started { id, said })
 }
 
+/// The task whose view keeps run `id` (any task's, through `runtime.slots`).
+async fn run_holder(ctx: &Ctx, call: &Call, id: &str) -> Option<wisp_runtime_api::model::Session> {
+    let a = r::SlotsArgs { plugins: vec![EXT.into()], all: false, having: vec!["runs".into()] };
+    let found = ctx.run::<r::Slots>(call, a).await.ok()?;
+    let holder = found.into_iter().find(|t| {
+        t.ext
+            .get(EXT)
+            .and_then(|v| v.get("runs"))
+            .and_then(Value::as_array)
+            .is_some_and(|runs| runs.iter().any(|r| r.get("id").and_then(Value::as_str) == Some(id)))
+    })?;
+    ctx.run::<r::Get>(call, r::IdArgs { id: holder.id }).await.ok()
+}
+
 /// The run's owner, for status: a run going here, else the agent's own task (an ended run's view stays there), else
 /// the id as a task's (whose view holds its runs).
 fn owner_for(st: &State, call: &Call, id: &str) -> String {
@@ -910,7 +927,12 @@ pub(crate) async fn status(ctx: &Ctx, call: &Call, st: &State, id: &str) -> Resu
     let t = match ctx.run::<r::Get>(call, r::IdArgs { id: SessionId(owner) }).await {
         Ok(t) => t,
         Err(_) if going => return Ok(json!({ "id": id, "state": "starting", "steps": [] })),
-        Err(e) => return Err(e),
+        // an agent's run that ended, asked by its id from elsewhere (`wisp workflows status <run>`): found on the task
+        // whose view keeps it (it said "no task"; workflows QA round 6)
+        Err(e) => match run_holder(ctx, call, id).await {
+            Some(t) => t,
+            None => return Err(WireError::not_found(format!("no workflow run {id} ({})", e.message))),
+        },
     };
     let slot = t.ext.get(EXT).cloned().unwrap_or(Value::Null);
     let runs = slot.get("runs").and_then(Value::as_array).cloned().unwrap_or_default();

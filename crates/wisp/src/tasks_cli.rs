@@ -722,7 +722,12 @@ async fn follow_run(c: &Client, v: &Value, name: &str, o: &Opts) -> Result<i32> 
                 _ => paint(&st, DIM, "–"),
             };
             // what it said, or why it didn't run (only ✓/✗ was printed)
-            let why = Some(s(step, "why")).filter(|w| !w.is_empty()).unwrap_or_else(|| s(step, "said"));
+            // (a done step's result, never a note beside it: a capped foreach's items each said "6 more left out")
+            let why = if s(step, "state") == "done" {
+                s(step, "said")
+            } else {
+                Some(s(step, "why")).filter(|w| !w.is_empty()).unwrap_or_else(|| s(step, "said"))
+            };
             say(&format!(
                 "  {mark} {}{}",
                 s(step, "id"),

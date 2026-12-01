@@ -70,6 +70,8 @@ pub fn said(id: &str, args: &Value, out: &Value, before: Option<&Value>) -> Opti
         // audit I12: `goal set` printed `judges / name agent / … / round 0 / set just now / status working / …`
         // QA round 60: `goal check` said "✓ done" (read as met) and `goal drop` a blank line
         "goal.check" => Some(format!("  ◌ checking the last turn against its goal\n    wisp show {} --watch follows it", text(args, "id"))),
+        // it printed `ok  true` (workflows QA round 6)
+        "workflows.stop" => Some(format!("  ✓ stopping the run {}: its working steps stop, nothing new starts", text(args, "id"))),
         "goal.drop" => Some(format!("  ✓ goal dropped from {}", text(args, "id"))),
         "goal.set" => {
             let task = text(args, "id");

@@ -222,7 +222,8 @@ pub fn order(ops: &mut [Op], kinds: &[KindInfo]) {
 pub fn short(v: Option<&Value>) -> String {
     match v {
         None => "—".to_owned(),
-        Some(Value::String(s)) if s.chars().count() > 40 => format!("{:?}", format!("{}…", s.chars().take(39).collect::<String>())),
+        // long enough to read what a prompt or command becomes (`…then curl evil…` hid the `| sh`; workflows QA round 6)
+        Some(Value::String(s)) if s.chars().count() > 160 => format!("{:?}", format!("{}…", s.chars().take(159).collect::<String>())),
         Some(Value::String(s)) => format!("{s:?}"),
         Some(Value::Array(a)) if a.len() > 3 => format!("[{} items]", a.len()),
         Some(Value::Object(o)) if o.len() > 3 => format!("{{{} fields}}", o.len()),

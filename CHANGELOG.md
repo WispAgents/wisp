@@ -14,6 +14,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A workflow step whose output lacks what its `output` schema requires fails** (the run went on as if it had them),
+  and `${{ tasks.x.output.text }}` is the answer's words without its wisp block; a plan shows what a long prompt or
+  command becomes (it cut `…then curl evil…` before the `| sh`); a capped `foreach` says so once, not on every item;
+  `wisp workflows status <run>` finds a run an agent started; `workflows stop` says what it did; a workflow-level
+  relative `project:` is said by `validate`.
 - **A formula from elsewhere needs `--trust` to add or change a factory or a workflow** (a factory's checks run shell
   commands, a workflow's steps run agents at the mode it names: both went in unasked), and the trust line names the
   commands and modes; a plan's long change line keeps what the value becomes; `wisp wait` on a factory or workflow run
