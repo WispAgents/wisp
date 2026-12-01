@@ -31,7 +31,7 @@ permissions:
 jobs:
   mac:
     runs-on: macos-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v5
         with:
@@ -57,6 +57,8 @@ jobs:
           cargo update --workspace
       - run: npm ci # the web build the app carries (desktop/scripts/package.mjs)
       - run: node desktop/scripts/package.mjs --target aarch64-apple-darwin
+      # Free arm64 Cargo build dirs (~5 GB) before building x86_64 so hdiutil has disk headroom.
+      - run: rm -rf target/aarch64-apple-darwin desktop/src-tauri/target/aarch64-apple-darwin
       - run: node desktop/scripts/package.mjs --target x86_64-apple-darwin
       - uses: actions/upload-artifact@v4
         with:
