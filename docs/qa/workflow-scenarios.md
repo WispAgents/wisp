@@ -240,3 +240,138 @@ Passed in round 2: `if:` true and false, with the skip reason; `optional` + `ret
 `needs` on an optional failed step; `concurrency`; `timeout` stops the agent process; a step `goal`; `--spec` expression
 checks; `workflows_edit --add` on an ended run restarts it; `rerun` keeps inputs; plan shows a prompt change in full;
 `apply --prune`; `export workflow`; crew wakes filtered by `if`; `wisp wait` on runs (exit 1 on stopped or failed).
+
+## Round 3 (2026-12-01)
+
+Run on a scratch wisp (`target/debug/wisp` at 7ca48a3e, copied to `/tmp/wf3/bin/wisp`, port 4973, `HOME=/tmp/wf3/home`,
+`env -i`). Every `WISP_*_BIN` is `wisp-fake-agent` except grok (missing file), and `WISP_GH_BIN` is `wisp-fake-gh`. The repo is
+`/tmp/wf3/repo`. Its `.wisp/` holds the docs' example copied verbatim (`workflows.wisp.yml`) plus `qa`, `flow` and `edge`
+formulas. `FAKE_CREW_BLOCK_FILE` adds an `output` block to every answer. `w` is `/tmp/wf3/w`. `amcp.py` posts
+`tools/call` to `/api/mcp`, either as the task's agent (`x-wisp-token` + `x-wisp-session` from the run record's
+`mcpConfig`) or as the user's `wisp mcp` (`x-wisp-cwd`). The fresh-home check used `/tmp/wf3/home2` on the same port, with
+the first server stopped.
+
+### Regression check
+
+| Earlier finding | Now |
+|---|---|
+| R1 #1 `wisp run` ignores the folder | holds: steps ran in `/private/tmp/wf3/repo` |
+| R1 #2 retry a cut run / `rerun` | holds: `workflows edit <run> --retry a` and `wisp rerun <run>` (`→ … (the workflow again)`) |
+| R1 #3 budget-cut run ends `done` | holds: `cheap` (`budget 0.005`) → `– b the run's budget ($0.005) is spent`, `failed`, exit 1 |
+| R1 #4 status right after run | holds: `state: starting` |
+| R1 #5 `--factory` after the prompt | holds |
+| R1 #6 `${{ }}` in agent | holds: `pick ag=nosuch` starts, and the step fails with `no harness nosuch` |
+| R1 #10 step outputs in the CLI | holds |
+| R1 #11 `inputs.event` without a declaration | holds (fired `kick` in the fresh home) |
+| R1 #13 unknown input, stray words | holds: `tiny has no input isue`, and `takes name=value inputs, not "please"` (exit 2) |
+| R2 #1 apply merges, so a removed step stays | holds: plan `tasks/b: {…} → —`, and `run tiny` runs `a` only |
+| R2 #2 `--wait` never returns on stop | holds: `✗ a stopped`, `stopped`, exit 1 |
+| R2 #3 `--timeout` ignored | holds: `still running after 3s`, exit 124 |
+| **R2 #4 MCP `workflows_run` ignores `wisp mcp`'s folder** | **regressed, worse**: every call without `project` is refused (finding 1) |
+| R2 #5 `wisp reply <run task>` runs an agent | holds: refused, pointing at edit, stop and rerun |
+| R2 #11 `workflows remove nosuch` ok | holds: `no workflow named nosuch`, exit 1 |
+
+Still open as listed: R1 #7, #8, #9, #12, #16 (the `starters` text list still hides inputs; `--json` shows them), #17,
+#18, and R2 #6–#10, #12, #13.
+
+### Scenarios
+
+| # | Persona → scenario | Result |
+|---|--------------------|--------|
+| 1 | Newcomer: copy the docs' `release-check` YAML verbatim into `.wisp/workflows.wisp.yml`, then `validate`, `plan`, `apply`, `run` without `version`, `run version=2.1.0 --wait`, `workflows list`, `export workflows`, `ls --workflow`, `task history`. Again with failures: `triage` (`worktree`, `goal: green`, `retries: 1`) | PASS: every documented command works as written. `version` is required, the matrix runs, `notes` gets the matrix list, `triage` runs in 2 worktrees (1 retry), and the goal stall fails it with a clear reason |
+| 2 | Agent in its own task: a gated lead (`gate lead1 …`), then over the agent MCP: `workflows_list`, `workflows_run` (spec with `output` + `needs`, then saved `tiny`), `workflows_status`, then `project` (refused). The lead's turn ends | PASS: steps run in the lead's worktree, and both runs' results arrive as the lead's next prompts (`wisp: the workflow agentrun ended done …`) |
+| 3 | `/workflow audit the math file` typed as a task, and `/workflow` alone | PASS: the lead note says run `audit` with `focus: "the math file"`. `wisp "/workflow"` → `isn't a command`, exit 2 |
+| 4 | Editing a running run (`gated`, concurrency 1, both steps gated): `--concurrency 2`, `--change` c's prompt, `--add d` needing c, `--add e` reading c without needing it, `--budget {"usd":0}`, then `--budget null` + `--retry c,d` | **FAIL**: `--budget null` does nothing (finding 2). The rest works: b starts at once, e is refused, and `{"usd":100}` + retry finishes the run |
+| 5 | Outputs between steps: `list` (schema, a list of objects), `foreach` on it reading `${{ item.name }}`, `if:` and prompts reading `items[1].size` and `each.output[0]`, `foreach` over an input | **FAIL**: `[n]` indexing reads nothing (finding 3); a list input can't come from `wisp run k=v` (finding 6) |
+| 6 | Two runs of `gated` (concurrency 1) at once; `ls --workflow`, `show <run task>`, `wisp stop <run task>` | PASS (stop gives `stopped`, and the other run goes on), with GAPs: both runs' `a` ran at once in the same repo (finding 8), and `show` says nothing of the steps (finding 7) |
+| 7 | Every starter with its inputs (`audit`, `fix-failing-tests`, `two-ways change=…`, `explore-plan-build goal=…`, `migrate change=…`) | PASS (all `done`), with a GAP: in `explore-plan-build`, `plan` got `What exploring found: .` when `explore` ended with an `output` block (finding 9) |
+| 8 | Export everything, then a FRESH home: `wisp export > all.yml`, then in `/tmp/wf3/home2` `plan -f` / `apply -f --yes`, compare `workflows list --json`, `plan -f` again, run `release-check`, `trigger fire kick` | PASS: 11 resources, the workflows are identical, the second plan shows `11 unchanged`, and both runs work |
+| 9 | CI: `run --wait --json` when done, failed, timed out and refused; `run nosuchwf --wait --json` | **GAP**: the timeout prints text, not JSON (finding 10); refusals print text (CLI-wide) |
+| 10 | Edge cases: a workflow named `nightly check`, then `révision` with a unicode/quote/`${{ }}` input, a 30 KB prompt, removing a workflow while it runs, then `rerun` | **FAIL**: `validate` passes a name `apply` refuses, and `wisp run "nightly check"` started an agent (findings 4, 5). Unicode and `${{` in inputs reach the agent literally; the 30 KB prompt is intact; the run whose workflow was removed finishes, and `rerun` works from its copy |
+| 11 | CLI user: `wisp workflows run --name ci-slow` / `--name flow --inputs '{"files":[…]}'` from inside the repo | **FAIL**: steps run in empty scratch folders (finding 1) |
+
+### Status (fix/wf-r4)
+
+| Finding | Status |
+|---|---|
+| 1 user's `workflows_run` not in their folder (MCP refused `cwd`; CLI verb) | fixed: `cwd` declared on the tool; `wisp workflows run` sends the folder |
+| 2 `--budget null` a no-op | fixed: a given null is kept and clears the budget |
+| 3 `[n]` indexing reads nothing | fixed: `items[1]` reads as `items.1` |
+| 4 `validate` passes a name `apply` refuses | fixed: the plan and `validate` say so |
+| 9 an `output` block loses `.text` | fixed: an object output keeps the answer's text |
+| 10 `--json` timeout prints text; no top-level `id` | fixed |
+| 5–8, 11 | open |
+
+### Findings (round 3)
+
+1. **bug, high (regression of R2 #4, and a path it missed)**: neither the user's MCP `workflows_run` nor the CLI's
+   `wisp workflows run` runs in the user's folder.
+   - **MCP**: `wisp mcp` / HTTP with `x-wisp-cwd: /tmp/wf3/repo`, then `workflows_run {"name":"tiny"}` →
+     `wisp: workflows_run has no field cwd: it takes name, spec, inputs, project, task, notify` (isError). It is refused on
+     every call that leaves out `project`, which is the usual call. `{"name":"tiny","project":"/tmp/wf3/repo"}` works.
+     - Cause: `plugins/mcp/host/src/run.rs:72` adds `cwd` to the args. `unknown_field`
+       (`plugins/mcp/core/src/generated.rs:133`) then refuses it, because `workflows.run`'s ArgSpec (the TS
+       `RUN_TS`/`RunArgs`, `plugins/workflows/api/src/lib.rs:138`) doesn't list `cwd`.
+     - Round 2's fix had no test that went through the MCP route.
+   - **CLI verb**: in `/tmp/wf3/repo`, `w workflows run --name ci-slow` → status `"project": ""`, and `ls` shows
+     `no project`. `w workflows run --name flow --inputs '{"files":["g1","g2","g3"]}'` ran `fin[1..3]` in three different
+     `~/.wisp/scratch/01a2317729…` folders. Only `wisp run <name>` sends the folder. The generic plugin-command path
+     doesn't, so `RunArgs.cwd` (`plugins/workflows/host/src/run.rs:839`) is never set.
+2. **bug, med**: `budget: null` (documented "null: none") never clears a run's budget.
+   - CLI: `w workflows edit <run> --budget '{"usd":5}'` then `--budget null` gives `said Done: .` (an empty "Done:"), and
+     status `budget` stays `5`. MCP `workflows_edit {"id":…,"budget":null}` does the same.
+   - On a run its `{"usd":0}` budget cut, `--budget null --retry c,d` → `Done: retrying c, d`, then c and d are skipped
+     again at once (`budget 0`). `--budget null` alone on that ended run → `that gives the ended run nothing to do`.
+   - Cause: `EditArgs.budget: Option<Value>` with `#[serde(default)]` (`plugins/workflows/api/src/lib.rs:208`) turns JSON
+     `null` into `None`, so `limits` (`core/src/edit.rs:176`) never sees the null. It needs `Option<Option<Value>>` (or
+     `deserialize_with`), the same pattern as `change`'s "null clears one".
+3. **bug, med**: `[n]` indexing in expressions is accepted, then silently reads nothing.
+   - `flow` with `if: "${{ tasks.list.output.items[1].size > 3 }}"` passes `validate`/`apply`. The output held
+     `items[1].size = 5` (the `foreach` sent `check zé size 5`), yet the run said `– big if: … was false`.
+   - `if: "${{ tasks.each.output[0].output.ok }}"` → false too.
+   - In a prompt, `a=${{ …items[1].size }} b=${{ …items.1.size }} c=${{ …items[1] }}` reached the agent as `a= b=5 c=`.
+   - GitHub Actions users write `[0]`, so this will be common. Round 2's `list[5]` "missing field" was this bug.
+   - Cause: the lexer takes `[]` as part of a path (`plugins/workflows/api/src/expr.rs:60`), but `path()` (`:84`) splits on
+     `.` only and looks up the key `items[1]`. Expected: `[n]` works the same as `.n`, or `check` refuses it.
+4. **bug, low**: `wisp validate` passes a workflow name that `apply` refuses.
+   - `.wisp/edge.wisp.yml` with `"nightly check":` → `validate` says `✓ 15 resources … (wisp: 1)`.
+   - `apply --yes` → `✗ workflow/nightly check: a workflow's name is letters, digits, - _ . … (nothing was changed (2
+     undone))`. The whole apply rolls back, including the 3 good workflows beside it. `plan` doesn't warn either.
+   - The name rule lives only in the host (`plugins/workflows/host/src/lib.rs:80`), not in the checks that `validate`/`plan` run.
+5. **UX gap, med**: `wisp run <a workflow name with a space or typo'd into two words>` starts an agent instead of
+   saying there is no such workflow.
+   - `w run "nightly check" --wait` (one argv) → `◌ launched: run nightly check`, exit 0: the agent was asked to "run
+     nightly check".
+   - `w run "nosuch thing" --json` and `w run nosuch thing` launched agents too.
+   - A one-word typo is refused (`no declared task, recipe or workflow named révision …`, exit 2).
+   - For a CI script that calls `wisp run "<name>" --wait`, a typo starts a real agent in the repo and exits 0. This may
+     be the decided `<verb> <plain words>` = prompt routing. If so, at least a single quoted argv should be checked as
+     a name.
+6. **UX gap, low**: a list or object input can't be passed from `wisp run`. `inputs: { files: [f1, f2] }` and
+   `w run flow 'files=["g1","g2","g3"]' --wait` → `✗ fin foreach: ${{ inputs.files }} gave a text, not a list`, and the run
+   fails. Only `wisp workflows run --inputs '{"files":[…]}'` gives a list, and that path runs in scratch (finding 1).
+   Expected: a value that parses as JSON (or matches the default's type) is taken as JSON.
+7. **UX gap, low**: `wisp show <run task>` says nothing about the run: `◌ deleteme (workflow) [review] <id>` and the
+   `ran with …` line, with no steps, states or results. You need `wisp workflows status <id>`, which prints raw fields
+   (`held true`, `notify true`, `phases` empty) and a steps table with no `why`, so a failed step's reason isn't shown.
+8. **missing feature, low**: there's no limit across runs. Two `wisp run gated` (each `concurrency: 1`) ran both
+   `gated · a` at once in `/tmp/wf3/repo` (`ls --workflow gated` showed both `running`), so two runs edit one tree. A
+   trigger that fires twice (a red CI run, a label) starts parallel runs of the same workflow. Nothing like GitHub's
+   `concurrency: group` with cancel-in-progress or a queue exists.
+9. **UX gap, low**: a step that ends with an `output` block loses `.text`, `.summary` and `.status`. Its output *is*
+   the block.
+   - The `explore-plan-build` starter reads `${{ tasks.explore.output.text }}`. When `explore` ended with an `output`
+     block, `plan` got `What exploring found: .` and `build` got `Follow this plan: .`.
+   - Without a block, `.text` holds the whole answer (wisp fence included, R1 #18).
+   - The docs list `.text` as "the turn's text" with no caveat. Expected: keep `text` (and the hero fields) beside the
+     block's fields, or say so.
+10. **UX gap, low**: `wisp run <wf> --wait --json --timeout 1s` prints `still running after 1s: wisp wait <id>` as text on
+    stdout (exit 124), so a CI script that parses `--json` breaks on exactly the case it must handle. Its done JSON also
+    has no top-level run `id`; it's only in `runs[0].id` (see R2 #10).
+11. **UX gap, low**: `wisp workflows run` reads as an agent's tool, not a CLI command.
+    - `w workflows run tiny` → `✗ wisp workflows run doesn't take "tiny" here`, with the hint `a task that says this:
+      wisp -- workflows run tiny`. `status`, `stop` and `edit` all take the id as a word.
+    - Its help says "Run a workflow … under this task … Make every prompt self-contained", and takes inputs only as
+      `--inputs JSON`.
+    - The agent-facing spec list (`workflows_run`'s description, `plugins/workflows/api/src/lib.rs:340`) leaves out
+      `goal`, `worktree` and `steps`. The agent's run accepted all three.

@@ -83,7 +83,9 @@ pub type Scope = Value;
 
 fn path(scope: &Scope, p: &str) -> Value {
     let mut cur = scope;
-    for part in p.split('.') {
+    // `items[1].size` is `items.1.size` (it passed the check and read nothing; workflows QA round 3)
+    let dotted = p.replace('[', ".").replace(']', "");
+    for part in dotted.split('.').filter(|x| !x.is_empty()) {
         let next = match cur {
             Value::Object(o) => o.get(part),
             Value::Array(a) => part.parse::<usize>().ok().and_then(|i| a.get(i)),
@@ -273,6 +275,8 @@ mod tests {
         assert_eq!(t("tasks.nope.output.x"), Value::Null);
         assert_eq!(t("inputs.v == '2.1'"), json!(true));
         assert_eq!(t("tasks.tests.output.failures.1"), json!("b"));
+        assert_eq!(t("tasks.tests.output.failures[1]"), json!("b"), "an index in brackets reads the same");
+        assert_eq!(t("tasks.tests.output.failures[1] == 'b'"), json!(true));
         assert_eq!(
             interpolate("Fix ${{ tasks.tests.output.failures }} on ${{ matrix.agent }} for v${{ inputs.v }}", &s).unwrap(),
             "Fix [\"a\",\"b\"] on codex for v2.1"
