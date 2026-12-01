@@ -651,6 +651,12 @@ fn spelled(a: &str) -> Vec<String> {
     }
 }
 
+/// One of wisp's switches given a value that is neither true nor false (`--json=maybe`): `spelled` keeps it whole, and
+/// a launch put it in the prompt (QA round 26).
+pub fn switch_valued(a: &str) -> bool {
+    a.split_once('=').is_some_and(|(k, _)| flag_shaped(k) && takes_value(k) == Some(false))
+}
+
 pub fn parse(input: &[String], env_port: Option<&str>, home: &Path, cwd: &Path) -> Result<Parsed, UsageError> {
     let mut argv: Vec<String> = Vec::with_capacity(input.len());
     let mut flags = Flags::defaults(env_port);
@@ -677,7 +683,8 @@ pub fn parse(input: &[String], env_port: Option<&str>, home: &Path, cwd: &Path) 
             words.push(a);
         } else if a == "--" {
             literal = if words.is_empty() { Literal::Task } else { Literal::Yes };
-        } else if a == "--version" || a == "-v" {
+        } else if (a == "--version" || a == "-v") && words.is_empty() {
+            // only before any word: `wisp stop last -v` printed the version and stopped nothing (QA round 26)
             return Ok(Parsed { action: Action::Version, flags, words, literal, command: None, argv, strays: Vec::new() });
         } else if (a == "--help" || a == "-h") && words.is_empty() {
             return Ok(Parsed { action: Action::Help, flags, words, literal, command: None, argv, strays: Vec::new() });
@@ -707,7 +714,7 @@ pub fn parse(input: &[String], env_port: Option<&str>, home: &Path, cwd: &Path) 
                 flags.on_after_words = true;
             } else if !set(&mut flags, &a, &mut next, home, cwd)? {
                 // a short flag no launch takes (`wisp "fix it" -x`) is refused like a long one (audit H)
-                if flag_shaped(&a) || short_flag_shaped(&a) {
+                if flag_shaped(&a) || short_flag_shaped(&a) || switch_valued(&a) || a == "--version" || a == "-v" {
                     strays.push(a.clone());
                 }
                 words.push(a);
