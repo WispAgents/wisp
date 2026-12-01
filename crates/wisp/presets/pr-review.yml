@@ -1,0 +1,34 @@
+name: pr-review
+title: Review every pull request
+description: Another agent reviews pull requests in plan mode and leaves its review on GitHub
+needs: [gh, "agent:agent"]
+questions:
+  - id: agent
+    ask: Which agent reviews? (one from another vendor than the one that writes catches more)
+    kind: agent
+    default: codex
+  - id: which
+    ask: Which pull requests?
+    kind: choice
+    choices:
+      - label: The ones I'm asked to review (best on a repo you share)
+        value: pr.review_requested
+        sets: { match: "{ reviewer: me }" }
+      - label: Every pull request opened
+        value: pr.opened
+        sets: { match: "{}" }
+template: |
+  # Made by `wisp create pr-review`: a second agent reviews pull requests.
+  wisp: 1
+  triggers:
+    <<slug>>-review-prs:
+      on: <<which>>
+      project: <<project>>
+      match: <<match>>
+      agent: <<agent>>
+      mode: plan
+      prompt: "Review PR #{event.payload.number}: read it with gh pr diff {event.payload.number}, check correctness first, then tests, then style, and leave your review with gh pr review."
+      concurrency: queue
+      rate: 20/d
+next:
+  - "Open a pull request (or ask for a review): wisp reviews it within 5 minutes."

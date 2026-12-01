@@ -1,0 +1,51 @@
+name: nightly-audit
+title: Nightly audit
+description: On a schedule, agents map the code, audit each area in parallel and write one report of what to fix
+needs: ["agent:agent"]
+questions:
+  - id: agent
+    ask: Which agent audits?
+    kind: agent
+    default: claude
+  - id: when
+    ask: When does it run?
+    default: every weekday at 2
+  - id: focus
+    ask: What does it look for?
+    default: bugs, security holes and missing error handling
+template: |
+  # Made by `wisp create nightly-audit`: an audit on a schedule, one report at the end.
+  wisp: 1
+  workflows:
+    <<slug>>-nightly-audit:
+      description: Map the code, audit each area on its own agent, then one report
+      inputs: { focus: <<focus>> }
+      concurrency: 4
+      tasks:
+        map:
+          title: Map the code
+          agent: <<agent>>
+          mode: plan
+          prompt: "Map this repository for an audit of: ${{ inputs.focus }}. Split it into 3 to 8 areas one reviewer can read in under an hour. Don't change anything."
+          output: { type: object, required: [areas], properties: { areas: { type: array, items: { type: string } } } }
+        check:
+          title: Audit an area
+          agent: <<agent>>
+          mode: plan
+          needs: [map]
+          foreach: "${{ tasks.map.output.areas }}"
+          prompt: "Audit this area for ${{ inputs.focus }}: ${{ item }}. Report each problem with its file and line, why it matters and the fix. Don't change anything."
+        report:
+          title: Write the report
+          agent: <<agent>>
+          mode: plan
+          needs: [check]
+          prompt: "Here are the audit's findings, area by area: ${{ tasks.check.output }}. Merge duplicates, drop what isn't a real problem, and write one report by severity, each with its file, line and fix."
+  triggers:
+    <<slug>>-nightly-audit:
+      on: schedule
+      cron: <<when>>
+      project: <<project>>
+      workflow: <<slug>>-nightly-audit
+next:
+  - "Run it now to see it: `wisp run <<slug>>-nightly-audit`. Each report lands in `wisp ls` for review."

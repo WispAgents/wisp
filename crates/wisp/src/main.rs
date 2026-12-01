@@ -12,6 +12,9 @@ mod client;
 mod cloud_cli;
 mod code;
 mod commands;
+mod create_ask;
+mod create_cli;
+mod create_signin;
 mod desktop;
 mod events_cli;
 mod extras;
@@ -29,6 +32,7 @@ mod mcp_tasks;
 mod notes_cli;
 mod offload_cli;
 mod plugin_cmd;
+mod presets;
 mod repo_cli;
 mod said;
 mod scripted;
@@ -638,6 +642,9 @@ async fn code_verbs(p: &Parsed, port: u16, cwd: &Path, home: &Path) -> Result<Op
         // a prompt that starts with init (`wisp init the database schema`) stays one; a flag goes to init, which refuses
         // the ones it doesn't take (`wisp init auto --force` launched an agent)
         "init" if o.words.len() <= 1 || o.words.iter().any(|w| w.starts_with('-')) => folder::init(cwd, &o)?,
+        // `wisp create [preset] [key=value…]`: a well-known setup, step by step (`npm create vite`'s way); one stray
+        // word is a slip that lists the presets, more words are a prompt (`wisp create a landing page`)
+        "create" if create_cli::shaped(&o.words) => create_cli::run(port, &o, cwd).await?,
         "track" if o.words.len() == 1 => repo_cli::track(&connect().await?, &o, cwd).await?,
         "untrack" if o.words.len() == 1 => repo_cli::untrack_cmd(Client::connect(port, false).await.ok().as_ref(), &o, cwd).await?,
         "blame" if o.words.len() == 1 => repo_cli::blame_any(Client::connect(port, false).await.ok().as_ref(), &o, cwd).await?,

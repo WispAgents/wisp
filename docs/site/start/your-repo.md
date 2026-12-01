@@ -55,4 +55,5 @@ files its prompt names (the five most relevant), so it knows the decisions alrea
 ## Next
 
 - [Track agent work beside your code](../../guides/track/track-agent-work/)
+- [Set up a workflow in one command](../../guides/declare/presets/): `wisp create`
 - [Write your setup as code](../../guides/declare/software-factory-as-code/)

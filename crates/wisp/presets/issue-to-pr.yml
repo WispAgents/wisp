@@ -1,0 +1,44 @@
+name: issue-to-pr
+title: Issues to pull requests
+description: Label a GitHub issue and an agent builds it in its own worktree, then opens a PR for you to review
+needs: [gh, "agent:agent"]
+questions:
+  - id: agent
+    ask: Which agent builds the issues?
+    kind: agent
+    default: claude
+  - id: label
+    ask: Which label hands an issue to it?
+    default: agent
+  - id: whose
+    ask: Whose issues does it take?
+    kind: choice
+    choices:
+      - label: Only the ones assigned to me (best on a repo you share)
+        value: "{ assignees: me }"
+      - label: Anyone's
+        value: "{}"
+template: |
+  # Made by `wisp create issue-to-pr`: an issue labelled <<label>> becomes a pull request.
+  wisp: 1
+  agents:
+    <<slug>>-issue-builder: { harness: <<agent>>, mode: auto }
+  crew:
+    <<slug>>-issue-builder:
+      role: builder
+      agent: <<slug>>-issue-builder
+      brief: "Build what the issue asks. Write a test first, run the tests, then open a pull request that closes the issue. Never merge."
+      sandbox: job
+      parallel: 2
+  triggers:
+    <<slug>>-build-labelled-issues:
+      on: issue.labeled
+      project: <<project>>
+      label: <<label>>
+      match: <<whose>>
+      crew: <<slug>>-issue-builder
+      prompt: "Build {event.summary}"
+      concurrency: queue
+      rate: 10/d
+next:
+  - "Label an issue `<<label>>` on GitHub: wisp picks it up within 5 minutes and `wisp ls` shows the task."

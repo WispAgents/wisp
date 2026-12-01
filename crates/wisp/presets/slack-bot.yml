@@ -1,0 +1,44 @@
+name: slack-bot
+title: Tasks from Slack
+description: Start tasks, talk to your crew and answer questions from Slack (Socket Mode, nothing has to reach this computer)
+needs: []
+questions:
+  - id: cap
+    ask: The most a Slack message may start?
+    kind: choice
+    choices:
+      - label: Plan (read and answer, change nothing)
+        value: plan
+      - label: Edits (may change files)
+        value: edits
+  - id: notify
+    ask: What does it tell you about in Slack?
+    kind: choice
+    choices:
+      - label: Questions and finished tasks
+        value: "[asks, finished, failed]"
+      - label: Only questions
+        value: "[asks]"
+before:
+  - say: "Create the Slack app: at https://api.slack.com/apps → Create New App → From a manifest, paste this, then install it to your workspace."
+    cmd: channels.extra
+    args: { channel: slack, what: manifest }
+secrets:
+  SLACK_BOT_TOKEN: "the app's Bot User OAuth Token (xoxb-…): OAuth & Permissions"
+  SLACK_APP_TOKEN: "an app-level token (xapp-…) with connections:write: Basic Information → App-Level Tokens"
+template: |
+  # Made by `wisp create slack-bot`: Slack talks to wisp. One bot for this whole wisp; the tokens stay in ~/.wisp/secrets.json.
+  wisp: 1
+  channels:
+    slack:
+      transport: slack
+      enabled: true
+      token: "${secret:SLACK_BOT_TOKEN}"
+      cap: <<cap>>
+      routing: { appToken: "${secret:SLACK_APP_TOKEN}" }
+  notifications:
+    slack-news: { to: slack, on: <<notify>> }
+after:
+  - link: slack
+next:
+  - "In Slack, DM the bot what you'd type in New task: `fix the flaky login test`."

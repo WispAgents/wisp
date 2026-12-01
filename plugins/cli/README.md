@@ -16,6 +16,11 @@ verbs over the HTTP routes, and polling for everything that changed.
   doesn't fit exits 2 and says what to type.
 - Discoverable: `wisp help`, `wisp help <plugin>`, `wisp <plugin> <verb> --help`, and
   `wisp completions zsh|bash|fish` from the same catalogue.
+- `wisp create [preset]` sets up a well-known workflow step by step, as `npm create vite` starts a project: the
+  questions (an arrow-key picker), the sign-ins it needs (GitHub's CLI, the agents, through wisp.accounts' login), the
+  secrets typed hidden, then `.wisp/<preset>.wisp.yml` written and applied. The presets are YAML files in
+  `crates/wisp/presets/` (questions plus a template; `presets.rs` fills it); `key=value` and `--yes` answer without a
+  terminal. Every resource a preset names starts with the project's slug, so two repos never share a trigger.
 - Starting a task never leaves you polling. In a terminal `wisp "task"` stays attached:
   - the run streams over the task's topic (wisp-sync's Rust `SyncClient`, like the phone): its steps, then
     the answer drawn by the terminal block renderers;

@@ -7,6 +7,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **`wisp create`: set up a workflow in one command**, the way `npm create vite` starts a project. Pick a preset
+  (issues to PRs, PR review, fix red CI, a software factory, a nightly audit, weekly dependency updates, tasks from
+  Slack), answer its questions with the arrow keys, sign in to GitHub's CLI and the agents it needs right there, type
+  any token hidden, and it writes `.wisp/<preset>.wisp.yml` and applies it. It's running when the command ends.
+  `key=value` answers and `--yes` set one up with no questions (scripts, agents); `--dry-run` prints the file.
+
 - **Run a Grid with no DNS**: leave `domain` out of `grid.json` and the grid uses a name made from its IP
   (`203-0-113-10.sslip.io`), so every address (people's wisps, computers, previews, sandboxes) works with HTTPS and
   no DNS records. Set `publicIp` (or `GRID_PUBLIC_IP`) behind NAT; set `domain` to use your own name. A local http
