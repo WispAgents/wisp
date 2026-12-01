@@ -65,6 +65,13 @@ pub fn check(w: &WorkflowSpec) -> Vec<String> {
         if !s.mode.is_empty() && !s.mode.contains("${{") && !matches!(s.mode.as_str(), "plan" | "edits" | "auto") {
             out.push(format!("tasks.{name}.mode: {} isn't one (plan, edits or auto)", s.mode));
         }
+        // an effort a harness takes (`effort: ultra` reached its argv; workflows QA round 17)
+        if !s.effort.is_empty()
+            && !s.effort.contains("${{")
+            && !matches!(s.effort.as_str(), "minimal" | "low" | "medium" | "high" | "xhigh" | "max")
+        {
+            out.push(format!("tasks.{name}.effort: {} isn't one (minimal, low, medium, high, xhigh, max)", s.effort));
+        }
         if s.project.starts_with("./") || s.project.starts_with("../") || s.project == "." || s.project == ".." {
             out.push(format!("tasks.{name}.project: {} is relative: name a project, or its whole path", s.project));
         }
@@ -264,6 +271,10 @@ fn workflow_problems(w: &WorkflowSpec) -> Vec<String> {
     // an input declaration agrees with itself: a `choice` lists its options, a default is one of them and of its type
     // (`default: qa` outside `options`, `type: number, default: "three"` went in; workflows QA round 15)
     for (k, v) in &w.inputs {
+        // `pr: number` is a default of the text "number", not a type (workflows QA round 17)
+        if let Some(t) = v.as_str().filter(|t| matches!(*t, "string" | "number" | "integer" | "boolean" | "array" | "object" | "choice")) {
+            out.push(format!("inputs.{k}: {t} would be its default text; for a type, write {k}: {{ type: {t} }}"));
+        }
         let Some(o) = v.as_object().filter(|o| is_declaration(o)) else { continue };
         let ty = o.get("type").and_then(Value::as_str);
         // a type wisp reads (`type: list`, `type: int` checked nothing; workflows QA round 16)
@@ -443,8 +454,14 @@ impl Run {
         for (k, v) in given {
             // a list input typed `a,b` is that list (only JSON was taken; workflows QA round 16)
             let list = spec.inputs.get(k).and_then(input_type).is_some_and(|t| t == "array");
+            // and a declared boolean or number given as text is that value (MCP's `"false"` stayed text; workflows QA
+            // round 17); a list from a file's lines too
+            let ty = spec.inputs.get(k).and_then(input_type);
             let v = match v.as_str() {
-                Some(t) if list => json!(t.split(',').map(str::trim).filter(|x| !x.is_empty()).collect::<Vec<_>>()),
+                Some(t) if list => json!(t.split([',', '\n']).map(str::trim).filter(|x| !x.is_empty()).collect::<Vec<_>>()),
+                Some("true") if ty == Some("boolean") => json!(true),
+                Some("false") if ty == Some("boolean") => json!(false),
+                Some(t) if matches!(ty, Some("number" | "integer")) => t.trim().parse::<f64>().map_or_else(|_| v.clone(), |n| json!(n)),
                 _ => v.clone(),
             };
             inputs.insert(k.clone(), v);
@@ -645,7 +662,16 @@ impl Run {
                             changed = true;
                             continue;
                         }
-                        let prompt = with_output_ask(prompt, n.spec.output.as_ref());
+                        // the output is asked for on the turn it's read from, the last (`steps:` asked it on the first and
+                        // judged the last; workflows QA round 17)
+                        let (prompt, steps) = match steps.split_last() {
+                            Some((last, before)) => {
+                                let mut all = before.to_vec();
+                                all.push(with_output_ask(last.clone(), n.spec.output.as_ref()));
+                                (prompt, all)
+                            }
+                            None => (with_output_ask(prompt, n.spec.output.as_ref()), steps),
+                        };
                         // a retry is told what went wrong (it got the same prompt; workflows QA round 7)
                         let why = &self.runs[&n.id].why;
                         let prompt =

@@ -60,6 +60,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A workflow step with `steps:` and an `output:` schema is asked for its output on its last turn** (it was asked on
+  the first and judged on the last); a declared boolean or number input given as text is that value; `k=@file` with
+  no such file is refused before the run; `validate` checks a step's `effort` and says when `pr: number` would be a
+  default rather than a type.
 - **`wisp run <name> --formula F` with a name F doesn't declare is refused** (it started a task named after the typo);
   a `type: array` workflow input takes `a,b`; `validate` says which input types and output schema keywords wisp
   doesn't read; an empty value doesn't satisfy a required input; a step whose output its schema refused passes
