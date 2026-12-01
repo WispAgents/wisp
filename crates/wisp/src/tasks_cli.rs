@@ -392,6 +392,7 @@ pub async fn run_overlay(c: &Client, o: &Opts, flags: &crate::args::Flags, cwd: 
         for word in &all[1..] {
             match word.split_once('=') {
                 Some((k, v)) if !k.is_empty() => {
+                    missing_input_file([(&k.to_owned(), &json!(v))])?;
                     inputs.insert(k.to_owned(), input_value(&json!(v)));
                 }
                 _ => return Err(CliError::Usage(format!("wisp run {first} --formula … takes name=value inputs, not {word:?}"))),
@@ -750,6 +751,7 @@ pub async fn run_named(c: &Client, words: &[String], o: &Opts, f: &crate::args::
     }
     // the folder it's run from (`-C` too) when the workflow names none: steps ran in an empty scratch folder
     let here = f.cwd.clone().unwrap_or_else(|| cwd.to_owned()).display().to_string();
+    missing_input_file(&kv)?;
     let inputs: Map<String, Value> = kv.iter().map(|(k, v)| (k.clone(), input_value(v))).collect();
     match c.cmd("workflows.run", json!({ "name": name, "inputs": inputs, "project": project, "cwd": here })).await {
         Ok(v) => return follow_run(c, &v, name, o).await.map(Some),
@@ -777,6 +779,19 @@ fn input_value(v: &Value) -> Value {
         }
         _ => v.clone(),
     }
+}
+
+/// A `k=@file` input whose file isn't there, said before anything starts (the run got "@nope.txt" as its text, a paid
+/// run on it; workflows QA round 17).
+fn missing_input_file<'a>(inputs: impl IntoIterator<Item = (&'a String, &'a Value)>) -> Result<()> {
+    for (k, v) in inputs {
+        if let Some(path) = v.as_str().and_then(|t| t.strip_prefix('@')).filter(|p| !p.is_empty() && !p.starts_with('@'))
+            && !std::path::Path::new(path).is_file()
+        {
+            return Err(CliError::Usage(format!("{k}=@{path}: no file {path} (its text is what the input gets)")));
+        }
+    }
+    Ok(())
 }
 
 /// Whether `name` is a saved workflow or a starter.

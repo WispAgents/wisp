@@ -2111,3 +2111,121 @@ R13 #4 (`--change` on a failed step; the lead's failure message still suggests "
      refused).
    - Expected: for `stop`/`wait`/`rerun`, one argument that isn't an id is refused (`no task "no such run"; a prompt
      that starts with stop: wisp -- stop …`). Code: the verb routing in `crates/wisp/src/cli.rs`/`words.rs`.
+
+## Round 17 (2026-12-01)
+
+Run on a scratch wisp (`target/debug/wisp` at 1b65f731, copied to `/tmp/wf17/bin/wisp`, port 4963, `HOME=/tmp/wf17/home`,
+`env -i`). Every `WISP_*_BIN` is `wisp-fake-agent`, `WISP_GH_BIN` is `wisp-fake-gh`; `FAKE_CREW_BLOCK_FILE=/tmp/wf17/block.json`
+(rewritten before each run), `FAKE_GATE=/tmp/wf17/gate`. Repo `/tmp/wf17/repo` (round 16's `.wisp/wisp.yml` plus `li`,
+applied), formulas in `/tmp/wf17/f/*.yml`. User MCP: `/tmp/wf17/mcp.py` (`wisp mcp`); lead agent MCP: `/tmp/wf17/hmcp.py`
+with a gated task's headers. `x` = the wrapper (cwd `/tmp/wf17/repo`) plus `[exit=N]`.
+
+### Regression check
+
+| Earlier finding | Now |
+|---|---|
+| R16 #1 a name typo with `--formula` | holds: `run bdy --formula f/body.yml` → `declares no task or workflow named bdy (did you mean body?)`, exit 2; `gn pr=3` the same |
+| R16 #2 list inputs, unknown types | holds: `files=a.ts,b.ts` → `LIEACH a.ts`, `LIEACH b.ts`; `type: list` / `type: int` refused by validate |
+| R16 #3 schema keywords wisp doesn't check | holds: `additionalProperties`, `require`, `pattern`, `minItems` each refused, with what wisp checks |
+| R16 #4 an empty required input | holds: `run gin pr=` → `gin needs pr=…`, exit 1 |
+| R16 #5 a refused output passed on | holds: `FPSUM first=` and each failed run's `"output":null` |
+| R16 #6 manual retry says why | holds: `workflows edit <run> --retry b` → the prompt ends `(Your last try didn't do: try 1 failed: its output needs ok …)`; `c` got `ok=true` |
+| R16 #8 `PR=7` | holds: `gin has no input PR: it takes n=… pr=… tag=…` |
+| Spot checks R15 #3 (matrix `exclude:`), R12 (`--timeout 2` → 124), R14 #7 (`workflows status rr` hint) | hold |
+
+Still open and seen again (not re-reported): R16 #6's second half (no output block still reads `it gave {"status":"done",
+"summary":…,"title":…}`), R16 #7 (`wait A B`), R16 #8's did-you-mean for `gin has no input PR`, R15 #7 (`held true`; `ls
+--workflow` lists every step before its run), R5 #11 (`workflows edit` prints `ok true` / `workflows_status says …`).
+
+### Scenarios
+
+| # | Scenario (persona → steps) | Result |
+|---|---|---|
+| 1 | YAML slips a newcomer makes: `timeout: 30s`, `timeout: 0.5`, `timeout-minutes: 10`, `output: { verdict: string }`, `inputs: { pr: number }`, `foreach:`/`if:` without `${{ }}`, `matrix: { agent: claude }`, `agent: gpt-5`, duplicate step key, `inputs.who` undeclared, `model: opus-9, effort: ultra`, `mode: yolo`, `${{` unclosed, a tab, `prompt: Fix: the bug`, reading a step not needed | most PASS (each refused with the field; bare `foreach`/`if` work). **GAP**: `effort: ultra`/`model: opus-9` pass validate and reach the harness's argv (finding 5); `pr: number` is a default of the text `number` (finding 6); `30s` / `timeout-minutes` / duplicate-key messages mislead (finding 8) |
+| 2 | Deployer on the CLI: `li` with `files: array`, `env: choice [staging, prod]`, `dry: boolean`; `env=prd`, `dry`, `--dry`, `files=a.ts,`, `'files=a b.ts,c.ts'`, `dry=false` | PASS: `is one of staging, prod, not "prd"`, `takes name=value inputs, not "dry"`, trailing comma dropped, `ship` runs on `dry=false` |
+| 3 | User in their harness over `wisp mcp`: `workflows_run li` with `files` as a list, as `"c.ts,d.ts"`, `dry: "false"`, `dry: "no"`, `env: "prd"`, `lii`, mixed list | refusals PASS. **FAIL**: `dry: "false"` is accepted but kept as text, so `if: ${{ inputs.dry == false }}` skips `ship` (finding 2) |
+| 4 | Lead agent over `/api/mcp`: inline spec with `timeout_minutes` (refused, lists fields), a gated two-step spec, `workflows_status {id: "lx"}`, `workflows_stop` | PASS (`stopped`, `ok: true`); `status` by name: see finding 7 |
+| 5 | Multi-turn step: `a: { prompt, steps: ["MPA second"], output: { required: [ok] } }`; the first turn gives the block, the last doesn't | **FAIL**: `✗ a its output needs ok`, the run fails (finding 1) |
+| 6 | Cost guard: `budget: { usd: 0.015 }` over a → b → c; `concurrency: 1` over a 3-agent matrix | PASS: `– c the run's budget ($0.015) is spent`, exit 1; one agent at a time |
+| 7 | Fix in isolation then check: `fix: { worktree: true }` → `check` (needs fix) | **GAP**: `check` runs in the repo, not `fix`'s worktree, and never sees its edits; the run's end doesn't say where they are (finding 4) |
+| 8 | Hung step: `timeout: 1, retries: 1` on a gated step | PASS: 2 tries, 2 min, `✗ a it ran past its timeout`, `– b a task it needs failed`, exit 1 |
+| 9 | Factories with `--wait`: `fc` (checks exit 3), `gfac` (review approves), `--factory fcc` | PASS: exit 1 with `Checks still fail after 2 rounds`, exit 0 `✓ build · ✓ review`, `no factory named fcc: … fc, gfac` |
+| 10 | Change and re-apply: rename `gin`'s input `pr` → `pull`, `plan`, `apply`, `rerun <old run>`, `rerun --from latest` | PASS: rerun as it ran (`GIN 4 3`), `--from latest` says to `run gin` instead, `run gin pr=4` names `pull` |
+| 11 | Script: `run rr -d --json` → id, `wait <id> --json` | PASS: `{"id","state":"running","workflow"}`; wait exit 1, each step's state and why |
+| 12 | Two runs of `long` going; `workflows stop long`, `stop long`, `stop A B` | **GAP**: `no workflow run long is going` while two are (finding 7); `stop A B` PASS |
+| 13 | Inputs from files: `files=@files.txt` (two lines) for a list, `issue=@nope.txt`, `pull=@nope.txt` | **FAIL**: a missing file starts the run with the text `@nope.txt`; a file for a list is one item (finding 3) |
+
+### Status (fix/wf-r18)
+
+| Finding | Status |
+|---|---|
+| 1 `steps:` + `output:` asked on the first turn, judged on the last | fixed: asked on the last turn |
+| 2 MCP `"false"` for a boolean input stays text | fixed: declared booleans and numbers are converted |
+| 3 `k=@missing.txt` starts a run with the literal text; a file to an array is one item | fixed: refused before the run; a file's lines are list items |
+| 5 `effort: ultra` passes validate | fixed (a model name can't be checked offline) |
+| 6 `pr: number` is a default of the text "number" | fixed: validate says how to write a type |
+| 4, 7, 8 | open (worktree step changes for later steps; stop/status by workflow name; YAML message wording) |
+
+### Findings (round 17)
+
+1. **bug, medium**: a step with `steps:` and `output:` is asked for its output on its first turn but judged on its last.
+   - `f/mp.yml`: `a: { prompt: "MPA first", steps: ["gate mp2 MPA second"], output: { required: [ok], … } }`. The first
+     turn's prompt ends `End your answer with this wisp block …`; it gave `{"ok":true}`. The second turn's prompt is
+     `MPA second` alone (no ask); it gave no block → `✗ a its output needs ok (it gave {"status":"done",…})`, `– b a task it
+     needs failed`, exit 1.
+   - Expected: the ask goes on the turn the output is read from (the last prompt of `steps`), or the output is the last
+     turn that gave an `output` block. Code: `with_output_ask` is applied to `prompt` only
+     (`plugins/workflows/core/src/lib.rs:647`), `outcome` reads the last turn (`plugins/workflows/host/src/run.rs:474`).
+2. **bug, medium**: over MCP a boolean input given as `"false"` is accepted but stays text, so `if:` on it goes the wrong way.
+   - `workflows_run {name: li, inputs: {files: [a.ts, b.ts], dry: "false"}}` → started; `workflows_status` shows
+     `"dry":"false"` and `ship skipped if: ${{ inputs.dry == false }} was false`. The CLI's `dry=false` runs `ship`
+     (`"dry": false`). `dry: "no"` is refused (`is a boolean, not "no"`), so the check knows `"false"` is meant as false.
+   - Expected: `"true"`/`"false"` become booleans for a `boolean` input (as the CLI does), like `"9"` for a number. Code:
+     `check_inputs` accepts `Some("true" | "false")` without converting (`plugins/workflows/host/src/run.rs:838`); the CLI
+     converts in `input_value` (`crates/wisp/src/tasks_cli.rs:772`).
+3. **bug, low–medium**: `k=@file` with a file that isn't there runs with the text `@file`.
+   - `x run body issue=@nope.txt --formula f/body.yml` → `◌ workflow body …`, exit 0; the agent got `BODY: @nope.txt`.
+     `run gin pull=@nope.txt` and `run li files=@nope.txt` (`LIEACH @nope.txt`) the same: a typo in a file name starts a
+     paid run on garbage.
+   - Also: `files=@files.txt` (`x.ts\ny.ts`) for an `array` input is one item `x.ts\ny.ts` (`each[1]` only).
+   - Expected: `no file nope.txt (for issue=@…; a value that starts with @: issue=@@…)`, exit 2, nothing started; a file
+     for an array input is one item per line. Code: `input_value` falls through on `read_to_string` failing
+     (`crates/wisp/src/tasks_cli.rs:766`).
+4. **missing feature / UX gap, medium**: a later step can't see an earlier `worktree: true` step's changes.
+   - `f/wt.yml`: `fix: { agent: codex, worktree: true }` → `check: { needs: [fix] }`. `fix` wrote `notes.txt` in
+     `~/.wisp/worktrees/repo-01a23247a3c9…` (branch `wisp/wt-fix-…`); `check` ran in `/tmp/wf17/repo`, which has no
+     `notes.txt`. The run ends `✓ fix ✓ check done`, with no word of the branch or folder `fix`'s work is in.
+   - Expected: a way to run a step in an earlier step's worktree (`worktree: fix`, or `project: ${{ tasks.fix.worktree }}`),
+     or steps that need a worktree step run in it by default; the end lines name the branch. Code: `worktree` is passed
+     per step only (`plugins/workflows/host/src/run.rs:198`); the expression scope has no step folder
+     (`plugins/workflows/core/src/lib.rs`).
+5. **UX gap, low–medium**: `validate` doesn't check a step's `effort` (or `model`), though `wisp run --effort` does.
+   - `f/y12.yml`: `a: { agent: claude, effort: ultra, model: opus-9 }` → `✓ 1 resource`; the run passes `ultra` and
+     `opus-9` to the harness's argv. `x run --effort ultra "hello effort"` → `--effort takes minimal, low, medium, high,
+     xhigh or max, not ultra. Nothing was launched`. `mode: yolo` is refused by validate.
+   - Expected: validate refuses a literal effort outside the list (as for `mode`, skipping `${{ }}` values); a model the
+     harness's catalogue doesn't list at least a warning. Code: `check` (`plugins/workflows/core/src/lib.rs:65`, beside
+     the mode check).
+6. **UX gap, low–medium**: `inputs: { pr: number }` is a default of the text `number`.
+   - `f/y4.yml`: `inputs: { pr: number, env: { type: choice, … } }` validates; `run s env=prod` → the agent got
+     `Y4 number prod`. The shorthand `name: value` is a default (`who: world`), so a type written as the shorthand is
+     silently a value.
+   - Expected: validate warns when a shorthand default is a type's name (`string`, `number`, `integer`, `boolean`,
+     `array`, `object`, `choice`): `inputs.pr: "number" is its default; for a type: pr: { type: number }`. Code: the input
+     declaration check in `plugins/workflows/core/src/lib.rs` (R15 #6's).
+7. **UX gap, low–medium**: stopping or looking up a run by its workflow's name says there is none.
+   - Two `long` runs going (`ls --workflow long --state running` lists both) → `x workflows stop long` → `✗ no workflow
+     run long is going`, exit 4. `x stop long` → bare usage. `workflows status mp` for a `--formula` run → `no workflow
+     run mp (no task mp)` (the saved-workflow hint `rr is a workflow's name; its runs are tasks …` is missing); the lead's
+     `workflows_status {id: "lx"}` → `no workflow run lx`.
+   - Expected: `long is a workflow; 2 runs going: <id>, <id> (wisp workflows stop <id>, or wisp stop <id> <id>)`, the same
+     hint for formula and inline runs (match the run task's `workflow` field). Code: `plugins/workflows/host/src/run.rs:1055`
+     and the status lookup that gives R14 #7's hint.
+8. **UX gap, low**: three YAML messages lead the wrong way.
+   - `timeout: 30s` → `should be integer or null, not "30s"` (twice, the second serde's `expected u64`): nothing says the
+     unit is minutes, so `30` gives 30 minutes. `timeout-minutes: 10` → unknown field, no `did you mean timeout (minutes)?`.
+     A duplicate step key → `duplicate mapping key: a, set DuplicateKeyPolicy in Options if acceptable` (a parser option
+     the user can't set).
+   - Expected: `timeout is in minutes (30s: write 1)`; a did-you-mean for `timeout-minutes`; `tasks.a is declared twice
+     (line 8)`. Code: the schema error mapping in the wisp.yml loader (`crates/wisp` resources/validate), and the YAML
+     error text.
