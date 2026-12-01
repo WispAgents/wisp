@@ -339,6 +339,20 @@ impl Run {
         })
     }
 
+    /// What the run left out without failing, one line per step: a `foreach` past [`MAX_FOREACH`] items (it ran 64 of
+    /// 70 and ended done, the rest said only on one item's `why`; workflows QA round 5).
+    pub fn left_out(&self) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        for n in &self.nodes {
+            let Some(why) = self.runs.get(&n.id).map(|r| r.why.as_str()).filter(|w| w.contains("items left out")) else { continue };
+            let line = format!("{}: {why}", n.step);
+            if !out.contains(&line) {
+                out.push(line);
+            }
+        }
+        out
+    }
+
     pub fn cost(&self) -> f64 {
         self.runs.values().map(|r| r.cost).sum()
     }
@@ -727,6 +741,18 @@ mod tests {
         assert_eq!(back.runs["each[2]"].state, StepState::Waiting, "cut: starts again");
         assert!(!back.nodes.iter().any(|n| n.fanout), "the foreach's items came back in its place");
         assert_eq!(starts(&back.next(2)), ["each[2]"]);
+    }
+
+    #[test]
+    fn a_foreach_past_its_cap_says_so_for_the_run() {
+        let mut each = step("lint ${{ item }}", &["list"]);
+        each.foreach = "${{ tasks.list.output.files }}".into();
+        let mut r = Run::new(wf(vec![("list", step("list", &[])), ("each", each)]), &BTreeMap::new());
+        r.next(0);
+        let files: Vec<Value> = (0..70).map(|i| json!(format!("f{i}"))).collect();
+        r.finished("list", true, json!({ "files": files }), "", 0.0);
+        r.next(1);
+        assert_eq!(r.left_out(), ["each: 6 more items left out (at most 64)"]);
     }
 
     #[test]

@@ -188,8 +188,8 @@ pub struct Parked {
     pub for_later: Option<ForLater>,
 }
 
-/// Plan a new task, or a reminder, for later: a task starts at `--at` (or `--in` minutes), when the task `--after`
-/// names ends, or waits in Drafts (`--draft`); a reminder says `--text` then. `wisp "…"` itself always starts now:
+/// Plan a new task, or a reminder, for later: a task starts at `--at` (or `--in` minutes), once the task `--after`
+/// names is marked done (Done, not only finished: a task in review waits for you), or waits in Drafts (`--draft`); a reminder says `--text` then. `wisp "…"` itself always starts now:
 /// in the app, Start later plans it; here, `wisp later plan --kind task --prompt "fix the flaky test" --in 30`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "later/")]
@@ -204,7 +204,8 @@ pub struct PlanArgs {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[ts(as = "Option<bool>", optional)]
     pub draft: bool,
-    /// start when this task (its id) ends, instead of at a time
+    /// start once this task (its id) is marked done, instead of at a time (one that finished waits in review until you
+    /// mark it done: Mark done, or `wisp runtime set-state <id> --state done`)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional, type = "string | { id: string }")]
     pub after: Option<Value>,

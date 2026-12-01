@@ -283,6 +283,14 @@ pub fn wait_exit(task: &Value, last: Option<&Value>, timed_out: bool) -> i32 {
         "waiting" => crate::cli::WAIT_ASKS,
         "error" | "failed" | "blocked" | "stopped" => 1,
         _ if matches!(status, "error" | "stopped") || turn("limit").is_some() => 1,
+        // a factory or workflow run you stopped lands in review: stopped, not done (a CI script read a run nobody
+        // approved as a success; workflows QA round 5)
+        _ if ["/ext/wisp.factory/state", "/ext/wisp.workflows/state"]
+            .iter()
+            .any(|p| task.pointer(p).and_then(Value::as_str) == Some("stopped")) =>
+        {
+            1
+        }
         _ => 0,
     }
 }
@@ -752,6 +760,16 @@ mod tests {
     use super::*;
 
     /// QA 2026-11-30: `wisp -C <repo> ls` said "No tasks." for the repo's tasks: each runs in a worktree.
+    /// workflows QA round 5: a factory run you stopped lands in review and `wait` exited 0.
+    #[test]
+    fn a_stopped_factory_or_workflow_run_exits_1() {
+        let t = json!({ "state": "review", "ext": { "wisp.factory": { "state": "stopped" } } });
+        assert_eq!(wait_exit(&t, None, false), 1);
+        let t = json!({ "state": "review", "ext": { "wisp.workflows": { "state": "stopped" } } });
+        assert_eq!(wait_exit(&t, None, false), 1);
+        assert_eq!(wait_exit(&json!({ "state": "review", "ext": { "wisp.factory": { "state": "done" } } }), None, false), 0);
+    }
+
     /// QA round 59: a goal set or dropped on a finished task has no judge coming; `wait` stops at once unless it saw a
     /// turn run (then the judging that follows it is awaited, audit I11).
     #[test]

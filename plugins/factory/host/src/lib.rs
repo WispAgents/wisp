@@ -299,8 +299,13 @@ impl ResourceKind for FactoryKind {
             wisp_resources_api::OpKind::Update => "changes",
             wisp_resources_api::OpKind::Delete => "removes",
         };
-        let stations = serde_json::from_value::<FactorySpec>(op.spec.clone()).map(|f| f.station_ids().join(" → ")).unwrap_or_default();
-        Some(format!("{verb} the factory {} ({stations}); its checks run their commands in a task's worktree", op.name))
+        let f = serde_json::from_value::<FactorySpec>(op.spec.clone()).unwrap_or_default();
+        let stations = f.station_ids().join(" → ");
+        // the commands themselves, said in full: a foreign formula's `touch …` read as "its checks run their commands"
+        // and needed no --trust (workflows QA round 5)
+        let run = f.stations.checks.as_ref().map(|c| c.run.join("; ")).filter(|r| !r.is_empty());
+        let run = run.map_or_else(|| "its checks run their commands in a task's worktree".to_owned(), |r| format!("its checks run: {r}"));
+        Some(format!("{verb} the factory {} ({stations}); {run}", op.name))
     }
     fn apply<'a>(&'a self, call: &'a Call, op: &'a wisp_resources_api::Op) -> BoxFuture<'a, Result<()>> {
         self.0.apply(call, op)
@@ -409,8 +414,10 @@ impl Plugin for FactoryPlugin {
 
     fn setup(&self, s: &mut Setup) -> Result<()> {
         use wisp_resources_api::Names as Ref;
+        // sensitive: its checks run shell commands, so a formula from elsewhere needs --trust (workflows QA round 5)
         let info = KindInfo::new("factory", "factories", PLUGIN_ID, schema_of::<FactorySpec>())
             .order(88)
+            .sensitive()
             .names(Ref::new("stations.spec.agent", "agent"))
             .names(Ref::new("stations.build.agent", "agent"))
             .names(Ref::new("stations.build.agents[]", "agent"))

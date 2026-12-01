@@ -270,7 +270,7 @@ fn view(run: &Run, rc: &RunCtx, state: &str, notes: &[String], ended_at: Option<
     }
     json!({
         "id": rc.id, "workflow": rc.name, "state": state, "cost": run.cost(), "budget": run.spec.budget.as_ref().and_then(|b| b.get("usd")),
-        "description": run.spec.description, "steps": steps, "phases": phases, "notes": notes, "done": done, "total": total,
+        "description": run.spec.description, "steps": steps, "phases": phases, "notes": notes.iter().cloned().chain(run.left_out()).collect::<Vec<_>>(), "done": done, "total": total,
         "startedAt": rc.started_at, "endedAt": ended_at, "held": rc.held, "spec": rc.spec,
         // what picking it back up needs (workflows QA 2026-12-01: a cut run could only start over)
         "inputs": run.inputs, "now": run.spec, "project": rc.project, "notify": rc.notify, "triggeredBy": rc.triggered_by,
@@ -882,11 +882,13 @@ pub(crate) async fn start(ctx: &Ctx, call: &Call, st: &Arc<State>, a: RunArgs) -
     };
     ctx.emit(call, &started);
     ctx.spawn(drive(ctx.clone(), st.clone(), st.ended.subscribe(), rx, rc, run));
+    // "1 step", not "1 steps" (workflows QA round 2)
+    let total = if total == 1 { "1 step".to_owned() } else { format!("{total} steps") };
     let said = if held {
-        format!("Started the workflow {name} ({total} steps) as task {id}.")
+        format!("Started the workflow {name} ({total}) as task {id}.")
     } else {
         format!(
-            "Started the workflow {name} ({total} steps), run {id}. It runs in the background and the user watches it live on this task. \
+            "Started the workflow {name} ({total}), run {id}. It runs in the background and the user watches it live on this task. \
              Don't do its steps yourself: end your turn, and wisp sends you every step's result as a message when the run ends. \
              wisp also tells you if a step fails, so you can retry or skip it with workflows_edit. \
              workflows_status {{\"id\":\"{id}\"}} says where it is; workflows_stop stops it."
