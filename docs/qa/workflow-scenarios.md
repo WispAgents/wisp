@@ -2784,3 +2784,118 @@ e.g. `on: { schedule: … }`, `needs: "a"`, `matrix: { t: "${{ inputs.x }}" }`),
    - Expected: `factories` as `factory` (as `triggers` is `trigger`), or a did-you-mean like `workflow`; `ls` as `list`
      in `workflows` and `factory`. Code: the group arms in `crates/wisp/src/main.rs` (`"trigger" | "triggers"` at `:1302`)
      and `crates/wisp/src/words.rs`.
+
+## Round 23 (2026-12-01)
+
+Run on a scratch wisp (`target/debug/wisp` at 7ce679fb, copied to `/tmp/wf23/bin/wisp`, port 4957, `HOME=/tmp/wf23/home`,
+`env -i`). Every `WISP_*_BIN` is `wisp-fake-agent`, `WISP_GH_BIN` is `wisp-fake-gh`; `FAKE_CREW_BLOCK_FILE=/tmp/wf23/block.json`
+(rewritten before each run), `FAKE_GATE=/tmp/wf23/gate`. Repo `/tmp/wf23/repo` (round 22's `.wisp/` plus workflow `ev` and
+trigger `lab: { on: manual, workflow: ev }`), new formulas in `/tmp/wf23/s/`, round 22's in `/tmp/wf23/g*/`. User MCP
+`/tmp/wf23/mcp.py`; lead agent MCP `/tmp/wf23/hmcp.py` with a gated task's headers. `x` = the wrapper plus `[exit=N]`.
+
+### Regression check
+
+| Earlier finding | Now |
+|---|---|
+| R22 #1 a text input starting with `@` | holds: `who=@@octocat` → the agent got `who=@octocat`; `msg=@nope` → `no file nope (… for the text "@nope" itself, msg=@@nope)`, exit 2 |
+| R22 #6 `run --formula F` with several workflows | holds: no name and `x=1` both → `../g/bud.yml declares bud, cc: name one (wisp run <name> --formula …)`, exit 2 |
+| R22 #7 `trigger fire t k=v` | holds: `takes --payload @file (the event its workflow reads as inputs.event), not "version=2"`, exit 2 (the wording leads to finding 8) |
+| R22 #8 no `.wisp/` | holds: `validate`/`plan` in a fresh git repo → `no .wisp/ here (looked up to the repo's top): wisp init sets one up, or … -f <file>`, exit 2 |
+| R21 #2 `--retry` on a budget-cut step | holds: refused with the `--budget` hint, exit 1; with `--budget '{"usd":1}'` it runs |
+| R20 #5 relative workflow `project:` | holds (refused at validate). `project: svc` (one word) says `no project named svc: no projects are declared`, which doesn't mention a path |
+| R15 #2 nested output schemas | `meta.langg` still refused; the `item has no owner` half of its expected was never done (finding 2) |
+
+Still open and seen again (not re-reported): R3 #7 (`show <run>` has no steps), R10 #5 (`workflows list` names only, `run rel
+--help` generic, no `workflows show`), R3 `workflows run lng` refused as a word, R5 #11 (`edit` prints `workflows_status says …`).
+
+### Scenarios
+
+| # | Persona, goal and steps | Result |
+|---|---|---|
+| 1 | Dev lead automating triage: `s/triage.yml` (`issue: integer`; `classify` object output with `enum` + `required`; `fix` foreach over `output.files`; `report` reads `tasks.fix.output`); `issue=12 --wait`; a bad answer (`area: db`); `issue=abc`; no issue; positional `14`; then fix the answer and `workflows edit <run> --retry classify`, `wait` | PASS: `TRFIX a.rs area=api`, `TRFIX b.rs …`; `✗ classify its output needs area as one of ui, api`; refusals clear; retry → `TRFIX c.ts area=ui`, done |
+| 2 | Same inputs over the user's `wisp mcp` `workflows_run`: enum `qa`, typo `versoin`, `version: 3` + `dry: "false"` + native list, `inputs: "version=3.1"`, none | PASS (`one of stage, prod`, `has no input versoin: it takes …`, `RELBUMP2 3 dry=false`, `RELREAL` ran). Nit: a string `inputs` gets serde's `expected a map`; `rel needs version=…` is CLI syntax to an agent |
+| 3 | Platform engineer gating CI on `.wisp/`: `validate --json`, `validate -f bad.yml --json`, `plan --json`, then edit a prompt and run `diff`, `plan`, `diff --exit-code` | `--json` PASS (`problems`, exit 1). **GAP**: drift exits 0, `--exit-code` refused (finding 6) |
+| 4 | Factory user: `"add a div function" --factory rej --wait`, `--factory bld --wait --json` | PASS: `✗ review … no verdict`, exit 1; `--json` carries `wisp.factory` |
+| 5 | Event-driven workflow: `ev` reads `${{ inputs.event.issue.number }}`; `trigger fire lab --payload @ev.json`, again with another payload, `trigger log lab`, `wait` | **FAIL**: the step ran in an empty scratch folder, not the repo (finding 1); it got `issue= title=` (the payload is at `inputs.event.payload`; finding 8). The second fire `skipped: already running` (by design, `concurrency: skip`) |
+| 6 | Stop and rerun: `workflows run --name lng` (gated), `workflows stop`, `wait`, `status`, `rerun <run>`, release gates | PASS: `✗ a stopped`, `– b/c the run was stopped`, exit 1; rerun ran the workflow again, done |
+| 7 | Lead agent over MCP: inline `spec` with an `integer` input given as `"88"`, codex + claude steps, `project: /tmp` on a spec, saved `rel` | PASS: `AGA pr=88`, `AGB n=3`, both in the lead's worktree; `project` refused (`an agent's workflow runs in its task's folder`) |
+| 8 | YAML shapes from other tools: hyphenated input and step names (`pr-number`, `list-files`), `output.files.0`, `output.files.length`, a foreach over a whole-array output reading `item.path`/`item.pth`, a step named `lint.js`, the same workflow in two `.wisp/` files | hyphens, `.0`, `item.path`, duplicates PASS. **FAIL**: `.length` and `item.pth` pass validate and read empty (finding 2); `lint.js` can be declared but never read (finding 3) |
+| 9 | Release engineer typing list/enum/boolean inputs: `targets=npm,brew`, `targets=npm targets=brew`, `targets=[]`, `env=PROD`, `dry=no`, `version=` | PASS except **FAIL**: a repeated key keeps only the last value, silently (finding 4) |
+| 10 | Test-count gate: `cnt` (`failed: integer`, `fix` `if: failed > 0`) with the agent giving `"3"`, `3.0`, `0`, `2`; CLI `i=3.0`; MCP `i: 4.0` | `"3"`, `0`, `2` PASS. **FAIL**: `3.0` refused as not a whole number on all three paths (finding 5) |
+| 11 | Overrides on the CLI: `run fx --project /tmp/wf23/fresh`, `--agent codex`, `--model opus`, `--worktree` | PASS: `--project` used; the rest refused with the reason |
+| 12 | Newcomer: `workflows starters`, `run migrate`, `run migrate 'change=…' --wait`; editor schema `wisp schema` for a YAML language server | starters PASS. **GAP**: the editor schema doesn't describe input declarations (finding 7) |
+
+### Status (fix/wf-r24b)
+
+| Finding | Status |
+|---|---|
+| 1 a trigger-fired workflow from a repo's `.wisp/` runs in scratch | fixed: a trigger declared in a repo's formula with no `project:` gets that repo |
+| 3 a step named `lint.js` | fixed: validate refuses `.`/`[` in a step's name, with a suggestion |
+| 4 a repeated `k=v` keeps the last | fixed: refused, with the list form `k=a,b` |
+| 5 `integer` refuses `3.0`; "a integer" | fixed |
+| 8 the fire hint said `inputs.event` | fixed: `inputs.event.payload`; validate says what an event gives |
+| 2, 6, 7 | open (paths into lists at validate; `plan/diff --exit-code`; `wisp schema` for inputs) |
+
+### Findings (round 23)
+
+1. **bug, medium**: a workflow started by a trigger declared in a repo's `.wisp/` runs in an empty scratch folder.
+   - `.wisp/wisp.yml`: `ev` (no `project:`), `triggers: { lab: { on: manual, workflow: ev } }`, applied. From the repo,
+     `x trigger fire lab --payload @/tmp/wf23/ev.json` → `started`, the run ends `done`, but the agent ran in
+     `/tmp/wf23/home/.wisp/scratch/01a23284c839…`; `workflows status <run> --json` → `project: null`. `x run ev` from the
+     repo runs in the repo. Round 19 #4 noted "`workflow:` triggers in the same file run in the repo": that was the server's
+     own folder (round 19's server started in the repo); since runs default to scratch, every scheduled, webhook or
+     manual fire of a repo's workflow edits nothing in the repo, and says nothing.
+   - Expected: a trigger declared in a repo's `.wisp/` runs its workflow in that repo (as `wisp run` does) unless the
+     trigger or workflow names a project; else validate refuses it. Code: `run_workflow`
+     (`plugins/automations/host/src/engine.rs:885`) sets `project` only from `spec.project` / the event's `cwd` (`:799`);
+     the folder the trigger was declared in isn't kept. Related to the open R19 #4 (prompt/factory triggers).
+2. **bug, low–medium**: validate doesn't check paths into lists, so typos read empty.
+   - `s/fe.yml`: `plan` output `{ type: array, items: { properties: { path, why } } }`, `fix` foreach over
+     `tasks.plan.output` with `${{ item.pth }}` → validate ✓, the agent got `pth=`. `s/fe2.yml` (foreach over
+     `output.files`, items declare `path`) with `${{ item.owner }}` → validate ✓. `s/hy.yml`:
+     `${{ tasks.list-files.output.files.length }}` (a JS habit) and `files.x` → validate ✓, read empty (`n=`). Round 15
+     #2's expected named `item has no owner (path, risk)`; only the `meta.langg` half was done.
+   - Expected: `item has no pth (its schema says path, why)`, and `files is a list: read files.0 (or files to get all)`.
+     Code: `undeclared` (`plugins/workflows/core/src/lib.rs:249`): for an array with no `items.properties`, `inner` is
+     `None` and the `?` at `:284` returns no problem; the `item` arm at `:145` accepts any path.
+3. **bug, low**: a step whose name has a dot can be declared and needed but its output can never be read.
+   - `s/dot.yml`: `lint.js: {…}`, `b: { needs: [lint.js], prompt: "… ${{ tasks.lint.js.output }}" }` → `` `tasks.lint.js.output`
+     names no task ``, exit 1, though `lint.js` is right there. Without the read (`s/dot2.yml`) validate ✓ and it runs.
+   - Expected: validate refuses a dot in a step name (`a step's name can't hold a dot: lint-js`), or the message says
+     why it doesn't match. Code: the `tasks` arm at `plugins/workflows/core/src/lib.rs:117` splits the path on `.`.
+4. **bug, low–medium**: a repeated `name=value` keeps only the last value, silently, even for a list input.
+   - `x run rel version=1 targets=npm targets=brew --wait` → only `pub[1]`, the agent got `RELPUB brew`; `x run v
+     --formula ../g3/vals.yml who=a who=b` → `who=b`. Nothing says `npm` or `a` was dropped. `targets=npm,brew` works.
+   - Expected: values given twice for a list input are collected (`targets=npm targets=brew` = `[npm, brew]`), and a
+     scalar given twice is refused (`who given twice: a, b`). Code: `inputs.insert` in `crates/wisp/src/tasks_cli.rs:397`
+     and `:722`.
+5. **bug, low**: `integer` refuses whole numbers written with `.0`.
+   - `s/num.yml` (`failed: { type: integer }`), the agent answers `{"failed":3.0}` → `✗ count its output needs failed as
+     a whole number (it gave {"failed":3.0})`, the run fails. CLI `i=3.0` → `input i is a integer, not "3.0"`; MCP
+     `inputs: { i: 4.0 }` (what Python's `json.dumps(4.0)` sends) → `input i is a integer, not 4.0`. JSON Schema counts
+     `3.0` as an integer. (`a integer`: the article is wrong too.)
+   - Expected: a number with no fractional part passes `integer` (and is passed on as `3`); `7.5` still refused.
+     Code: `"integer" => v.is_i64() || v.is_u64()` in `plugins/workflows/core/src/lib.rs:1064` and `:1092`, and the CLI's
+     input check.
+6. **missing feature, low–medium**: CI can't fail on drift between `.wisp/` and what's applied.
+   - Edit a prompt in `.wisp/wisp.yml` without applying: `x diff` and `x plan` print `~ workflow/rel … 1 to change`,
+     exit 0; `x diff --exit-code` → `wisp diff doesn't take --exit-code`, exit 2. Only parsing `diff --json` (`ops`
+     non-empty) tells a CI job. ADR-0026 names drift as what `diff` is for.
+   - Expected: `wisp diff --exit-code` (or `plan --detailed-exitcode`): 0 nothing to change, 2 changes, 1 error. Code: the
+     `"apply" | "diff" | "validate" | "plan" | "destroy"` arm in `crates/wisp/src/main.rs:637`.
+7. **UX gap, low**: the editor schema (`wisp schema`) doesn't describe a workflow's input declarations.
+   - `wisp schema > wisp.schema.json`: `$defs.workflow.properties.inputs` is `{ type: object, additionalProperties: true }`;
+     `budget` and `on` have no type. A YAML language server accepts `requried: true`, `type: int`, `budget: 5`, which
+     `wisp validate` refuses; the steps (`workflow.StepSpec`) are fully described.
+   - Expected: the input declaration shape (`type`, `enum`, `default`, `required`, `description`, `items`, `properties`)
+     and `budget: { usd }` in the schema. Code: `WorkflowSpec.inputs: BTreeMap<String, Value>` and `budget`/`on:
+     Option<Value>` in `plugins/workflows/api/src/lib.rs:102`.
+8. **UX gap, low**: a trigger's payload is at `inputs.event.payload`, but the CLI hint says `inputs.event` and validate
+   passes any field after it.
+   - `trigger fire` says `--payload @file (the event its workflow reads as inputs.event)`; `ev` reads
+     `${{ inputs.event.issue.number }}` → validate ✓, the agent got `issue= title=`. The run's `inputs.event` is `{at, key,
+     on, payload: {issue: …}, subject, summary}`.
+   - Expected: validate refuses `inputs.event.<x>` outside `at, key, on, payload, subject, summary` (`the payload is
+     inputs.event.payload.issue.number`), and the hint says `inputs.event.payload`. Code:
+     `plugins/workflows/core/src/lib.rs:140` (the `inputs.event` arm) and the `fire` refusal in
+     `crates/wisp/src/trigger_cli.rs`.

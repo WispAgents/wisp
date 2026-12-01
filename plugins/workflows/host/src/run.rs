@@ -835,7 +835,12 @@ fn check_inputs(name: &str, spec: &WorkflowSpec, a: &RunArgs) -> Result<()> {
         let Some(want) = spec.inputs.get(k).and_then(wisp_workflows_core::input_type) else { continue };
         let fits = match want {
             // (an integer is whole: `n=7.5` went in; workflows QA round 18)
-            "integer" => v.is_i64() || v.is_u64() || v.as_str().is_some_and(|t| t.trim().parse::<i64>().is_ok()),
+            "integer" => {
+                v.is_i64()
+                    || v.is_u64()
+                    || v.as_f64().is_some_and(|f| f.fract() == 0.0)
+                    || v.as_str().is_some_and(|t| t.trim().parse::<f64>().is_ok_and(|f| f.fract() == 0.0))
+            }
             "number" => v.is_number() || v.as_str().is_some_and(|t| t.trim().parse::<f64>().is_ok()),
             "boolean" => v.is_boolean() || matches!(v.as_str(), Some("true" | "false")),
             // (`a,b` too: it becomes the list; workflows QA round 16)
@@ -845,7 +850,8 @@ fn check_inputs(name: &str, spec: &WorkflowSpec, a: &RunArgs) -> Result<()> {
             _ => true,
         };
         if !fits {
-            return Err(WireError::invalid(format!("{name}: input {k} is a {want}, not {v}")));
+            let article = if want.starts_with(['a', 'e', 'i', 'o', 'u']) { "an" } else { "a" };
+            return Err(WireError::invalid(format!("{name}: input {k} is {article} {want}, not {v}")));
         }
     }
     // within the range an input declares (`n=-5` for `minimum: 1` went in; workflows QA round 19)

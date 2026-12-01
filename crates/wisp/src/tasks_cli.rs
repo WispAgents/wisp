@@ -393,6 +393,9 @@ pub async fn run_overlay(c: &Client, o: &Opts, flags: &crate::args::Flags, cwd: 
         for word in &all[1..] {
             match word.split_once('=') {
                 Some((k, v)) if !k.is_empty() => {
+                    if inputs.contains_key(k) {
+                        return Err(CliError::Usage(format!("{k} given twice: once (a list as {k}=a,b)")));
+                    }
                     missing_input_file([(&k.to_owned(), &json!(v))])?;
                     inputs.insert(k.to_owned(), input_value(&json!(v)));
                 }
@@ -721,6 +724,10 @@ pub async fn run_named(c: &Client, words: &[String], o: &Opts, f: &crate::args::
     for w in &words[1..] {
         match w.split_once('=') {
             Some((k, v)) if !k.is_empty() && k.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '-') => {
+                // given twice: said (the last one won silently, a list's first item lost; workflows QA round 23)
+                if kv.contains_key(k) {
+                    return Err(CliError::Usage(format!("{k} given twice: once (a list as {k}=a,b)")));
+                }
                 kv.insert(k.to_owned(), json!(v));
             }
             _ => rest.push(w.clone()),
