@@ -840,7 +840,8 @@ fn check_inputs(name: &str, spec: &WorkflowSpec, a: &RunArgs) -> Result<()> {
             "boolean" => v.is_boolean() || matches!(v.as_str(), Some("true" | "false")),
             // (`a,b` too: it becomes the list; workflows QA round 16)
             "array" => v.is_array() || v.is_string(),
-            "object" => v.is_object(),
+            // (JSON text too, as `Run::new` reads it)
+            "object" => v.is_object() || v.as_str().is_some_and(|t| serde_json::from_str::<Value>(t.trim()).is_ok_and(|j| j.is_object())),
             _ => true,
         };
         if !fits {

@@ -58,6 +58,14 @@ impl Run {
     /// skipped because one they need failed.
     pub fn retry(&mut self, target: &str) -> Result<(), String> {
         let at = self.named(target)?;
+        // a spent budget leaves it out again at once: said, with the way on (it said "retrying c" and the run failed
+        // again; workflows QA round 21). A `--budget` in the same edit is set first.
+        if let Some(b) = self.budget().filter(|b| self.cost() >= *b) {
+            return Err(format!(
+                "the run has cost ${:.2} of its ${b} budget, so {target} wouldn't start: raise it (--budget '{{\"usd\": …}}', or null) with the retry",
+                self.cost()
+            ));
+        }
         let mut opened: Vec<String> = Vec::new();
         for i in at {
             let (id, step) = (self.nodes[i].id.clone(), self.nodes[i].step.clone());

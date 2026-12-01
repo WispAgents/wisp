@@ -382,7 +382,17 @@ pub async fn run_overlay(c: &Client, o: &Opts, flags: &crate::args::Flags, cwd: 
     let loaded = crate::code::load_evaluated(&o.formulas, o, &kinds, cwd)?;
     // `-d`/`--detach` is the launch flag it is everywhere (audit I8: "release takes no values: \"-d\" is left over");
     // this command returns with the id anyway
-    let all: Vec<String> = o.words.iter().filter(|w| !matches!(w.as_str(), "-d" | "--detach")).cloned().collect();
+    let mut all: Vec<String> = o.words.iter().filter(|w| !matches!(w.as_str(), "-d" | "--detach")).cloned().collect();
+    // no name (or only `k=v` inputs) with a formula that declares one workflow and no task: that workflow (it printed
+    // the usage, or took `version=2.0` for a name; workflows QA round 21)
+    let workflows: Vec<&String> = loaded.resources.iter().filter(|r| r.kind == "workflow").map(|r| &r.name).collect();
+    let tasks = loaded.resources.iter().any(|r| r.kind == "task" && r.name != "default");
+    if all.iter().all(|w| w.contains('='))
+        && !tasks
+        && let [only] = workflows.as_slice()
+    {
+        all.insert(0, (*only).clone());
+    }
     let first = all.first().map_or("", String::as_str);
     let declared = loaded.resources.iter().any(|r| r.kind == "task" && r.name == first && r.name != "default");
     // a workflow the formula declares runs as that workflow, nothing applied (it launched one agent on its name;

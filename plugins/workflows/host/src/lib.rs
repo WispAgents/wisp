@@ -407,7 +407,9 @@ impl Plugin for WorkflowsPlugin {
             Verdict::Veto {
                 code: "conflict".into(),
                 message: format!(
-                    "This task is a workflow run's: reply to one of its steps' tasks, or change the run (wisp workflows edit {id} --retry <step>, wisp workflows stop {id}, wisp rerun {id})"
+                    // (a retry, not a reply to a step's task, is what changes the run: a reply fixed the step's answer
+                    // and the run stayed failed; workflows QA round 21)
+                    "This task is a workflow run's: to redo a step, wisp workflows edit {id} --retry <step> (a reply to a step's task doesn't change the run); wisp workflows stop {id} stops it, wisp rerun {id} runs it again"
                 ),
                 then: Vec::new(),
             }
