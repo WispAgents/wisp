@@ -200,14 +200,23 @@ fn remove_task(root: &Path, id: &str, keep: Option<&str>) -> Vec<String> {
     gone
 }
 
-/// `wisp untrack <id> [--keep report|spec]`: through `history.untrack` when a wisp answers (its store),
+/// `wisp untrack <id> [--level report|spec]`: through `history.untrack` when a wisp answers (its store),
 /// else the files here.
 pub async fn untrack_cmd(c: Option<&Client>, o: &Opts, cwd: &Path) -> Result<i32> {
-    let id = o.words.first().ok_or_else(|| CliError::said("wisp untrack <task id> [--keep report|spec]"))?;
+    let id = o.words.first().ok_or_else(|| CliError::said("wisp untrack <task id> [--level report|spec]"))?;
+    // what to keep: any other word removed every file (`--level reprot` took the report too; QA round 34)
+    if let Some(l) = o.level.as_deref().filter(|l| !matches!(*l, "report" | "spec")) {
+        return Err(CliError::Usage(format!("--level {l}: report or spec (what untrack keeps)")));
+    }
     let Some(c) = c else { return untrack(o, cwd) };
     // `last` as `track last` takes it (it said "last isn't tracked here", QA 2026-11-30)
     let id = &crate::scripted::whole_id(c, id).await?;
-    let mut a = json!({ "id": id, "repo": root(cwd).display().to_string() });
+    // the repo `track` wrote to: a `.wisp/` here, else the task's own (it always sent this folder, so `untrack last`
+    // right after `track last` said "isn't tracked here"; QA round 34)
+    let mut a = json!({ "id": id });
+    if root(cwd).join(".wisp").is_dir() {
+        a["repo"] = json!(root(cwd).display().to_string());
+    }
     if let Some(k) = o.level.as_deref().filter(|l| matches!(*l, "report" | "spec")) {
         a["keep"] = json!(k);
     }
@@ -226,7 +235,7 @@ pub async fn untrack_cmd(c: Option<&Client>, o: &Opts, cwd: &Path) -> Result<i32
 
 /// `wisp untrack` with no wisp running: the files here.
 pub fn untrack(o: &Opts, cwd: &Path) -> Result<i32> {
-    let id = o.words.first().ok_or_else(|| CliError::said("wisp untrack <task id> [--keep report|spec]"))?;
+    let id = o.words.first().ok_or_else(|| CliError::said("wisp untrack <task id> [--level report|spec]"))?;
     let keep = o.level.as_deref().filter(|l| matches!(*l, "report" | "spec"));
     let gone = remove_task(&root(cwd), id, keep);
     if gone.is_empty() {
@@ -423,8 +432,13 @@ fn place_there(target: &str, cwd: &Path) -> Result<()> {
     if file.is_empty() || file.starts_with('#') || (file.len() == 1 && !line.bytes().all(|b| b.is_ascii_digit())) {
         return Ok(());
     }
-    let n: usize =
-        line.parse().ok().filter(|n| *n > 0).ok_or_else(|| CliError::Usage(format!("{target}: <file>:<line>, a line from 1")))?;
+    // `file:10-40` is a range (ADR-0033): its last line is the one that must be there (QA round 34)
+    let (from, to) = line.split_once('-').unwrap_or((line, line));
+    let num = |s: &str| s.parse::<usize>().ok().filter(|n| *n > 0);
+    let n = match (num(from), num(to)) {
+        (Some(a), Some(b)) if a <= b => b,
+        _ => return Err(CliError::Usage(format!("{target}: <file>:<line> or <file>:<from>-<to>, lines from 1"))),
+    };
     let path = if Path::new(file).is_absolute() { Path::new(file).to_path_buf() } else { cwd.join(file) };
     let text = std::fs::read_to_string(&path).map_err(|_| CliError::said(format!("no file {file} here")))?;
     let lines = text.lines().count();

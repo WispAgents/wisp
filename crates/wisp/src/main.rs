@@ -484,7 +484,7 @@ async fn not_a_task(p: &Parsed, home: &Path, port: u16, mut cat: Option<wisp_cli
             let line = p.words.join(" ");
             eprintln!(
                 "  ✗ wisp {line} isn't a command: did you mean wisp {w}?   (a task that says this: {} -- {line})",
-                client::wisp_here()
+                words::hint_start(&p.argv, &p.words)
             );
             Some(cli::USAGE_EXIT)
         }
@@ -496,13 +496,16 @@ async fn not_a_task(p: &Parsed, home: &Path, port: u16, mut cat: Option<wisp_cli
             } else {
                 said
             };
-            eprintln!("  ✗ wisp {line} isn't a command: did you mean {said}?   (a task that says this: {} -- {line})", client::wisp_here());
+            eprintln!(
+                "  ✗ wisp {line} isn't a command: did you mean {said}?   (a task that says this: {} -- {line})",
+                words::hint_start(&p.argv, &p.words)
+            );
             Some(cli::USAGE_EXIT)
         }
         words::NotATask::Unknown(w) => {
             eprintln!(
                 "  ✗ wisp {w} isn't a command: wisp help lists them   (a task that says this: {} -- {})",
-                client::wisp_here(),
+                words::hint_start(&p.argv, &p.words),
                 p.words.join(" ")
             );
             Some(cli::USAGE_EXIT)
@@ -791,7 +794,12 @@ fn skill_install_slip(p: &Parsed) -> Option<String> {
 /// A command's option said wrong: a switch given a value that is neither true nor false (`import --yes=maybe` acted as
 /// --yes), a blank filter (`ls --crew=`), or an option `rerun`/`resume` don't read. `rerun` says its own `bad`.
 fn option_slip(first: &str, o: &code::Opts, argv: &[String]) -> Option<String> {
-    o.bad.first().filter(|_| words::known(first) && first != "rerun").cloned().or_else(|| steer_option_slip(first, o, argv))
+    // `skill install --project` is a switch there (a folder to every other command)
+    o.bad
+        .first()
+        .filter(|_| words::known(first) && !matches!(first, "rerun" | "skill"))
+        .cloned()
+        .or_else(|| steer_option_slip(first, o, argv))
 }
 
 /// A command on its target with an option it doesn't read: a typo or another case (`rerun last --form latest`,
@@ -818,9 +826,12 @@ fn steer_option_slip(first: &str, o: &code::Opts, argv: &[String]) -> Option<Str
             "--mode",
             "-m",
             "--factory",
+            "--wait",
+            "-w",
+            "--timeout",
         ],
-        "resume" if task(target) => &["--agent", "-a", "--model", "--effort", "--mode", "-m", "--factory"],
-        "fresh" if task(target) => &["--print", "-f", "--file"],
+        "resume" if task(target) => &["--agent", "-a", "--model", "--effort", "--mode", "-m", "--factory", "--wait", "-w", "--timeout"],
+        "fresh" if task(target) => &["--print", "-f", "--file", "--wait", "-w", "--timeout"],
         "open" if bundle => &["--run", "--their-setup", "--import", "--compare", "--password", "--trust"],
         "open" if task(target) => &["--in", "--print", "--no-adopt"],
         "track" if task(target) => &["--level", "--project"],
@@ -852,25 +863,9 @@ fn steer_option_slip(first: &str, o: &code::Opts, argv: &[String]) -> Option<Str
 }
 
 /// The options every command takes (where it runs, its output, how it waits).
-const EVERY_COMMAND: [&str; 17] = [
-    "--on",
-    "--port",
-    "-p",
-    "--cwd",
-    "-C",
-    "--json",
-    "--wait",
-    "-w",
-    "--timeout",
-    "-d",
-    "--detach",
-    "--yes",
-    "-y",
-    "--help",
-    "-h",
-    "--no-open",
-    "--browser",
-];
+/// `--wait`/`--timeout` only where a run is waited for (`open x.wisp-task --run --wait` returned at once; QA round 34).
+const EVERY_COMMAND: [&str; 14] =
+    ["--on", "--port", "-p", "--cwd", "-C", "--json", "-d", "--detach", "--yes", "-y", "--help", "-h", "--no-open", "--browser"];
 
 fn undetached(words: &[String]) -> Vec<String> {
     words.iter().filter(|w| !matches!(w.as_str(), "-d" | "--detach")).cloned().collect()

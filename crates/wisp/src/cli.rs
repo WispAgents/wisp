@@ -187,7 +187,9 @@ pub async fn generated(c: &Client, cat: &Catalogue, words: &[String], argv: &[St
         Ok(a) => a,
         Err(u) => {
             // every refusal says the way out (QA round 14)
-            eprintln!("  ✗ {u}\n  a task that says this: wisp -- {}", as_typed(argv, &words[0]));
+            // the words as the prompt, the flags typed before `--` (`--mode plan` went into the prompt; QA round 34)
+            let said = as_typed(words, &words[0]);
+            eprintln!("  ✗ {u}\n  a task that says this: {} -- {said}", crate::words::hint_start(argv, words));
             return Ok(Some(USAGE_EXIT));
         }
     };

@@ -43,6 +43,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **`wisp untrack --level` takes report or spec and refuses anything else** (a typo removed every file); `wisp untrack
+  last` right after `wisp track last` finds the files (it looked in the wrong repo); `wisp blame <file>:<from>-<to>`
+  works again; `wisp skill install --project` works again; `--wait`/`--timeout` are refused where nothing is waited for
+  (`open x.wisp-task --run --wait` returned at once); every "a task that says this" hint keeps `--port`, `--cwd` and
+  the launch flags typed, and leaves them out of the prompt.
 - **`wisp skill install` refuses anything but `--agent` and `--project`** (`wisp skill install docs are wrong -d` and
   `--agnet codex` wrote into your home, for the wrong harness); `open x.wisp-task --run --json` is refused (it printed
   text); a refusal's "a task that says it" hint keeps `--on <machine>` and the launch flags you typed (`--mode plan`

@@ -1349,3 +1349,23 @@ fn hints_keep_launch_flags_and_project_takes_a_value() {
     assert_eq!(o(&["--last", "1", "--project", "--wait"]).bad.len(), 1);
     assert_eq!(o(&["--project", "repo"]).bad, Vec::<String>::new());
 }
+
+/// QA 2026-12-01 (round 34): `--wait` taken by commands that wait for nothing (`open x.wisp-task --run --wait` returned
+/// at once); the hints dropped `--port`/`--cwd`/launch flags.
+#[test]
+fn wait_only_where_waited_and_hints_keep_flags() {
+    let check = |a: &[&str]| {
+        let x = p(a);
+        let start = x.argv.iter().position(|w| w == a[0]).map_or(0, |i| i + 1);
+        crate::steer_option_slip(a[0], &crate::code::opts(&x.argv[start..]), &x.argv)
+    };
+    for a in [&["open", "x.wisp-task", "--run", "--wait"][..], &["track", "last", "--wait"], &["notes", "last", "--timeout", "5"]] {
+        assert!(check(a).is_some(), "{a:?} taken");
+    }
+    for a in [&["rerun", "last", "--wait", "--timeout", "5"][..], &["resume", "last", "-w"], &["fresh", "last", "--wait"]] {
+        assert!(check(a).is_none(), "{a:?} refused");
+    }
+    let x = p(&["--port", "4985", "--cwd", "/tmp/p", "--mode", "plan", "Fix", "--foo", "bar"]);
+    let start = crate::words::hint_start(&x.argv, &x.words);
+    assert!(start.starts_with("wisp --port 4985 --cwd /tmp/p --mode plan"), "{start}");
+}

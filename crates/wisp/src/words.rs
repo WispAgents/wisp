@@ -1067,9 +1067,20 @@ pub fn launch_stray(prompt: &[String], stray: &str) -> String {
 /// The launch flags typed with a prompt (`--mode plan`, `-d`, `--agent codex`), for a hint that launches the same: the
 /// hint dropped them and ran in auto mode (QA round 33). `--on` is in [`crate::client::wisp_here`].
 pub fn launch_flags(p: &Parsed) -> String {
+    launch_flags_of(&p.argv, &p.words)
+}
+
+/// What a refusal's "a task that says this" starts with: `wisp`, this run's `--on`, and the flags typed (`--port`,
+/// `--cwd`, `--mode plan`, `-d`): the hint dropped them and launched elsewhere, in auto (QA round 34).
+pub fn hint_start(argv: &[String], words: &[String]) -> String {
+    format!("{} {}", crate::client::wisp_here(), launch_flags_of(argv, words)).trim_end().to_owned()
+}
+
+/// [`launch_flags`] from the line as typed and the words read from it.
+pub fn launch_flags_of(argv: &[String], words: &[String]) -> String {
     let mut out = Vec::new();
-    let mut words = p.words.iter().peekable();
-    let mut it = p.argv.iter().take_while(|a| *a != "--").peekable();
+    let mut words = words.iter().peekable();
+    let mut it = argv.iter().take_while(|a| *a != "--").peekable();
     while let Some(a) = it.next() {
         if words.peek().is_some_and(|w| *w == a) {
             words.next();
