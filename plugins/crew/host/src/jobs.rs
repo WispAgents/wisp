@@ -175,11 +175,15 @@ async fn start(
     let (agent, model, effort, mode) = job_body(m, w.run.as_ref());
     let mode = at_cap(&mode, capped.map(|c| c.get("mode").and_then(Value::as_str).unwrap_or("edits")));
     let agent = (!agent.is_empty() && agent != "auto").then_some(agent);
+    let inline = if place.is_some() { carried_profile(ctx, call, agent.as_deref()).await } else { None };
     let mut args = json!({
         "prompt": prompt, "agent": agent, "model": (!model.is_empty()).then_some(model), "effort": (!effort.is_empty()).then_some(effort),
         "mode": mode, "cwd": (!m.cwd.is_empty()).then(|| m.cwd.clone()), "attachments": attachments, "by": "crew", "title": format!("{} · {}", m.name, if job == JobKind::Checkin { "Check-in" } else { "Job" }),
         "ext": { PLUGIN_ID: ext },
     });
+    if let Some(p) = inline {
+        args["profile"] = json!(p);
+    }
     if let Some(l) = outside_lineage(w.origin.as_ref()) {
         args["lineage"] = l;
     }
@@ -268,6 +272,19 @@ async fn start(
     // a sandbox's job is named as it's kept here (`<machine>|<id>`), not by its id over there
     session["id"] = id;
     Ok(session)
+}
+
+/// A profile lives in this wisp's store: a job that runs elsewhere takes it along, or the wisp there can't resolve it.
+async fn carried_profile(ctx: &Ctx, call: &Call, agent: Option<&str>) -> Option<wisp_runtime_api::spec::AgentSpec> {
+    let a = agent.filter(|a| !wisp_crew_api::HARNESSES.contains(a))?;
+    inline_profile(a, &calls::profiles(ctx, call).await)
+}
+
+/// The stored profile a member's agent names (`builder`), for a job that runs in a sandbox or on another machine: that
+/// wisp has its own store, without this one's profiles, so the profile goes with the job inline (`runtime.create`'s
+/// `profile`) and the job runs on the profile's harness, model and effort there. A harness's own name needs none.
+fn inline_profile(agent: &str, profiles: &[wisp_runtime_api::spec::Profile]) -> Option<wisp_runtime_api::spec::AgentSpec> {
+    profiles.iter().find(|p| p.name == agent).map(|p| p.spec.clone())
 }
 
 /// A job to start or queue.
@@ -729,6 +746,21 @@ mod tests {
         let a: wisp_runtime_api::commands::StartArgs =
             serde_json::from_value(json!({ "prompt": "x", "worktreeKey": "Ada-check-in", "worktreeTidy": true })).unwrap();
         assert_eq!((a.worktree_key.as_deref(), a.worktree_tidy), (Some("Ada-check-in"), true), "runtime.create reads them");
+    }
+
+    /// A sandboxed member on a profile (`agent: builder`): the job goes to the sandbox's wisp, which doesn't have this
+    /// one's profiles, so it carries the profile inline and `runtime.create` there runs it on the profile's harness.
+    #[test]
+    fn a_job_elsewhere_carries_the_profile_its_agent_names() {
+        use wisp_runtime_api::spec::{AgentSpec, Profile};
+        let builder = AgentSpec { harness: "claude".into(), model: "opus".into(), mode: "auto".into(), ..AgentSpec::default() };
+        let profiles = [Profile { name: "builder".into(), spec: builder.clone() }];
+        assert_eq!(inline_profile("builder", &profiles), Some(builder.clone()));
+        assert_eq!(inline_profile("reviewer", &profiles), None, "a profile this wisp doesn't keep");
+        let mut args = json!({ "prompt": "x", "agent": "builder" });
+        args["profile"] = json!(inline_profile("builder", &profiles));
+        let a: wisp_runtime_api::commands::StartArgs = serde_json::from_value(args).unwrap();
+        assert_eq!((a.agent.as_deref(), a.profile.as_ref()), (Some("builder"), Some(&builder)), "runtime.create reads it");
     }
 
     /// v1 #794: a crew job a trigger or a pushed mention woke carries the waker as its lineage, so its Plan stays
