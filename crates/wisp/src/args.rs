@@ -545,6 +545,12 @@ fn count(flag: &str, v: &str) -> Result<u32, UsageError> {
 
 /// Sets a flag; Ok(false): not a flag (a word).
 fn set(f: &mut Flags, a: &str, value: &mut dyn FnMut() -> Result<String, UsageError>, home: &Path, cwd: &Path) -> Result<bool, UsageError> {
+    // a value that says nothing (`--agent=`, `--compare ,`) is a missing one: it was dropped and the launch went ahead
+    // (QA round 27)
+    let mut filled = || {
+        let v = value()?;
+        if v.split(',').all(|p| p.trim().is_empty()) { Err(UsageError::needs_value(a)) } else { Ok(v) }
+    };
     match a {
         "--no-open" => f.open = false,
         "--browser" | "-b" => f.browser = true,
@@ -555,11 +561,11 @@ fn set(f: &mut Flags, a: &str, value: &mut dyn FnMut() -> Result<String, UsageEr
         }
         "--host" => f.host = Some(value()?),
         "--mode" | "-m" => f.mode = Some(value()?),
-        "--agent" | "-a" => f.agent = Some(value()?),
-        "--model" => f.model = Some(value()?),
-        "--effort" => f.effort = Some(value()?),
-        "--cwd" | "-C" => f.cwd = Some(expand(&value()?, home, cwd)),
-        "--also" => f.also.push(expand(&value()?, home, cwd)),
+        "--agent" | "-a" => f.agent = Some(filled()?),
+        "--model" => f.model = Some(filled()?),
+        "--effort" => f.effort = Some(filled()?),
+        "--cwd" | "-C" => f.cwd = Some(expand(&filled()?, home, cwd)),
+        "--also" => f.also.push(expand(&filled()?, home, cwd)),
         "--state" => f.state = Some(value()?),
         "--limit" => f.limit = Some(count(a, &value()?)?),
         "--json" => f.json = true,
@@ -570,14 +576,14 @@ fn set(f: &mut Flags, a: &str, value: &mut dyn FnMut() -> Result<String, UsageEr
         "--project" => f.project = true,
         "--no-worktree" => f.worktree = Some(false),
         "--worktree" => f.worktree = Some(true),
-        "--compare" => f.compare = Some(compare_list(&value()?)),
-        "--try" => f.tries.push(value()?),
-        "--goal" => f.goal = Some(value()?),
-        "--goal-text" => f.goal_text = Some(value()?),
-        "--formula" => f.formula.extend(value()?.split(',').map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned)),
+        "--compare" => f.compare = Some(compare_list(&filled()?)),
+        "--try" => f.tries.push(filled()?),
+        "--goal" => f.goal = Some(filled()?),
+        "--goal-text" => f.goal_text = Some(filled()?),
+        "--formula" => f.formula.extend(filled()?.split(',').map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned)),
         "--draft" => f.draft = true,
         "--admin" => f.admin = true,
-        "--steward" => f.steward = Some(value()?),
+        "--steward" => f.steward = Some(filled()?),
         // `--on ''` said "there's no machine ;" (QA 2026-11-30)
         "--on" => f.on = Some(value()?.trim().to_owned()).filter(|m| !m.is_empty()).ok_or_else(|| UsageError::needs_value(a)).map(Some)?,
         "--all" => f.all = true,
