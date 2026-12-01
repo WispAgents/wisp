@@ -135,7 +135,7 @@ async fn dispatch(p: &Parsed, user_home: &Path, cwd: &Path) -> Result<i32> {
     {
         client::set_on(m);
     }
-    if let Some(slip) = here_only(p).or_else(|| mcp_slip(p)).or_else(|| live_json(p)) {
+    if let Some(slip) = here_only(p).or_else(|| mcp_slip(p)).or_else(|| live_json(p)).or_else(|| no_json(p)) {
         eprintln!("  ✗ {slip}");
         return Ok(cli::USAGE_EXIT);
     }
@@ -281,6 +281,15 @@ fn live_json(p: &Parsed) -> Option<String> {
     })
 }
 
+/// `--json` on a folder command with no JSON form (`graph` is Graphviz, `workspace`, `init`, `fmt` say lines): refused
+/// rather than text on stdout a script then fails to parse (QA 2026-11-30). In a command's shape only: a prompt that
+/// starts with the word is a prompt.
+fn no_json(p: &Parsed) -> Option<String> {
+    let first = p.words.first()?.as_str();
+    let shaped = matches!(first, "graph" | "fmt" | "init") && p.words.len() == 1 || first == "workspace" && p.words.len() <= 3;
+    (p.flags.json && shaped && p.literal == args::Literal::No).then(|| format!("wisp {first} has no --json form"))
+}
+
 /// What `wisp mcp` was given that it can't take. It takes `--repo <dir>` only: any other flag is a slip (`wisp mcp
 /// tools --x` served on).
 fn mcp_slip(p: &Parsed) -> Option<String> {
@@ -307,7 +316,9 @@ fn here_only(p: &Parsed) -> Option<String> {
         (_, Some("machines")) => "wisp machines is this computer's list of machines: drop --on {on}",
         // this computer's repo and its .wisp/: `wisp --on box init` wrote files here (QA 2026-11-30)
         // (by its first word: they route as code verbs; in a command's shape, so `init the database schema` stays a prompt)
-        (_, Some(c @ ("init" | "fmt" | "blame" | "track" | "untrack" | "log" | "tasks"))) if p.words.len() <= 2 => {
+        (_, Some(c @ ("init" | "fmt" | "blame" | "track" | "untrack" | "log" | "tasks" | "workspace")))
+            if p.words.len() <= if c == "workspace" { 3 } else { 2 } =>
+        {
             return Some(format!("wisp {c} works on this computer's repo, not {on}'s: run it on {on}"));
         }
         _ => return None,
@@ -536,16 +547,7 @@ async fn code_verbs(p: &Parsed, port: u16, cwd: &Path, home: &Path) -> Result<Op
         "adopt" => repo_cli::adopt(&connect().await?, &p.argv, &o, cwd).await?,
         "fmt" if o.words.is_empty() => folder::fmt_cmd(&o, cwd)?,
         "workspace" => folder::workspace_cmd(&folder::folder(&o, cwd).unwrap_or_else(|| cwd.join(".wisp")), &o.words)?,
-        // `output [name]`, `graph`, `mv <kind>.<name> <kind>.<new>`: other words are a prompt (`wisp graph the
-        // dependencies` drew the folder's graph)
-        "output" | "graph" | "mv"
-            if folder::folder(&o, cwd).is_some()
-                && match first {
-                    "output" => o.words.len() <= 1,
-                    "graph" => o.words.is_empty(),
-                    _ => o.words.len() == 2 && o.words.iter().all(|w| w.contains('.') && !w.contains(' ')),
-                } =>
-        {
+        "output" | "graph" | "mv" if folder::folder(&o, cwd).is_some() && view_shaped(first, &o.words) => {
             folder_view(first, &o, port, cwd).await?
         }
         "import" if o.words.len() == 1 && o.words[0].contains('.') && !o.words[0].contains('/') && !o.words[0].starts_with('.') => {
@@ -554,6 +556,9 @@ async fn code_verbs(p: &Parsed, port: u16, cwd: &Path, home: &Path) -> Result<Op
             folder::import_address(&c, &ks, &folder::folder(&o, cwd).unwrap_or_else(|| cwd.join(".wisp")), &o.words[0]).await?
         }
         "schema" if o.words.is_empty() => code::schema(&connect().await?).await?,
+        // a `<kind>.<name>` among the words of `mv` or `import` that the arms above didn't take (no `.wisp/` here, one
+        // address, two to import): the command typed wrong, never a prompt (they launched runs; QA 2026-11-30)
+        "mv" | "import" if o.words.iter().any(|w| address_shaped(w)) => return Err(address_slip(first)),
         "export" if o.words.iter().any(|w| w.contains('.')) && o.words.iter().all(|w| !w.contains(' ')) => {
             code::export_cmd(&connect().await?, &o).await?
         }
@@ -610,6 +615,35 @@ async fn export_words(o: &code::Opts, port: u16) -> Result<Option<i32>> {
     Ok(Some(code::export_cmd(&c, o).await?))
 }
 
+/// `output [name]`, `graph`, `mv <kind>.<name> <kind>.<new>`: other words are a prompt (`wisp graph the dependencies`
+/// drew the folder's graph; QA 2026-11-30).
+fn view_shaped(cmd: &str, words: &[String]) -> bool {
+    match cmd {
+        "output" => words.len() <= 1,
+        "graph" => words.is_empty(),
+        _ => words.len() == 2 && words.iter().all(|w| w.contains('.') && !w.contains(' ')),
+    }
+}
+
+/// `mv` or `import` with an address the arms didn't take: its usage.
+fn address_slip(cmd: &str) -> CliError {
+    CliError::Usage(
+        if cmd == "mv" {
+            "wisp mv <kind>.<name> <kind>.<new name>, in a folder with .wisp/"
+        } else {
+            "wisp import <kind>.<name>: one at a time"
+        }
+        .to_owned(),
+    )
+}
+
+/// `agent.reviewer`: a kind (lowercase letters, `-`) and a name, no spaces.
+fn address_shaped(w: &str) -> bool {
+    w.split_once('.').is_some_and(|(k, n)| {
+        !k.is_empty() && !n.is_empty() && k.bytes().all(|b| b.is_ascii_lowercase() || b == b'-') && !w.contains(char::is_whitespace)
+    })
+}
+
 /// What `wisp apply|diff|validate|plan|destroy` does with the words after it.
 enum FolderWords {
     Run,
@@ -660,6 +694,19 @@ async fn folder_view(first: &str, o: &code::Opts, port: u16, cwd: &Path) -> Resu
                     stored.strip_suffix(from.split_once('.').map_or("", |(_, n)| n)).unwrap_or_default(),
                     to.split_once('.').map_or("", |(_, n)| n)
                 );
+                // the files first (it checks the kind), then wisp, and only once the folder declares the new name: wisp
+                // was renamed first, so `mv agent.a skill.b` renamed it there and then refused, and a quoted or JSON
+                // declaration the rewrite can't reach left wisp renamed and the files not, which `apply --prune` then
+                // deleted (QA 2026-11-30)
+                let before = folder::snapshot(&dir);
+                let n = folder::mv(&dir, &cfg, from, to)?;
+                let after = folder::config(o, &ks, &dir)?;
+                if folder::stored_name(&after, to).is_none() || folder::stored_name(&after, from).is_some() {
+                    folder::restore(&dir, &before);
+                    return Err(CliError::said(format!(
+                        "{from} couldn't be renamed in its file (a quoted name, or JSON): rename it there by hand, then wisp apply. Nothing changed"
+                    )));
+                }
                 let has = c
                     .cmd("resources.export", serde_json::json!({ "kinds": [kind] }))
                     .await
@@ -667,17 +714,29 @@ async fn folder_view(first: &str, o: &code::Opts, port: u16, cwd: &Path) -> Resu
                 // the rename renames what names it in wisp too (a workflow step's agent, AAC-2): say how many
                 let mut refs = 0;
                 if has {
-                    let done = c.cmd("resources.rename", serde_json::json!({ "kind": kind, "from": stored, "to": new_name })).await?;
+                    // wisp refused: the files go back, so the two never disagree
+                    let done = match c.cmd("resources.rename", serde_json::json!({ "kind": kind, "from": stored, "to": new_name })).await {
+                        Ok(d) => d,
+                        Err(e) => {
+                            folder::restore(&dir, &before);
+                            return Err(e);
+                        }
+                    };
                     refs = done["references"].as_u64().unwrap_or(0);
                 }
-                let n = folder::mv(&dir, &cfg, from, to)?;
                 let in_wisp = match (has, refs) {
                     (false, _) => String::new(),
                     (true, 0) => " and in wisp".to_owned(),
                     (true, 1) => " and in wisp (1 resource that named it too)".to_owned(),
                     (true, r) => format!(" and in wisp ({r} resources that named it too)"),
                 };
-                scripted::say(&format!("  ✓ {from} → {to} in {n} file{}{in_wisp}", if n == 1 { "" } else { "s" }));
+                if o.json {
+                    scripted::say(
+                        &serde_json::json!({ "from": from, "to": to, "files": n, "inWisp": has, "references": refs }).to_string(),
+                    );
+                } else {
+                    scripted::say(&format!("  ✓ {from} → {to} in {n} file{}{in_wisp}", if n == 1 { "" } else { "s" }));
+                }
                 0
             }
             _ => return Err(CliError::Usage("wisp mv <kind>.<name> <kind>.<new name>".to_owned())),
