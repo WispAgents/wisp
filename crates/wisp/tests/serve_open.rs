@@ -137,7 +137,7 @@ async fn open_resumes_restores_continues_and_adopts_back() {
 
     // open_an_unknown_task_says_so
     let (code, _, err) = wisp(&dir, "home", &repo, port, &["open", "zzzzzzzz9"], &cli);
-    assert_eq!(code, 1);
+    assert_eq!(code, 4, "a task that isn't there exits 4 (the CLI's exit codes)");
     assert!(err.contains("no task zzzzzzzz9"), "{err}");
 
     // open_restores_the_native_log_for_a_repo_task: tracked (with its native log), then opened on another

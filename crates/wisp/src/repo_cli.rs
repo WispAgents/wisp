@@ -491,8 +491,13 @@ pub fn filtered(root: &Path, path: Option<&str>, agent: Option<&str>, grep: Opti
 #[allow(clippy::unnecessary_wraps)] // every command answers a Result
 pub fn log(argv: &[String], o: &Opts, cwd: &Path) -> Result<i32> {
     let flag = |k: &str| argv.iter().position(|a| a == k).and_then(|i| argv.get(i + 1)).map(String::as_str);
-    // `tasks --touching=` listed every tracked task (QA round 30)
-    if let Some(k) = ["--touching", "--path", "--agent", "--grep"].into_iter().find(|k| flag(k).is_some_and(|v| v.trim().is_empty())) {
+    // a value that says nothing, or none (the next flag taken as one): `tasks --touching=` listed every tracked task
+    // (QA round 30), `tasks --touching --json` looked for the path `--json` (round 32)
+    let given = |k: &str| argv.iter().any(|a| a == k);
+    if let Some(k) = ["--touching", "--path", "--agent", "--grep"]
+        .into_iter()
+        .find(|k| given(k) && flag(k).is_none_or(|v| v.trim().is_empty() || v.starts_with('-')))
+    {
         return Err(CliError::Usage(format!("{k} needs a value")));
     }
     let path =
@@ -585,9 +590,14 @@ pub async fn adopt(c: &Client, argv: &[String], o: &Opts, cwd: &Path) -> Result<
     // a session's id has digits; plain words are a sentence (`wisp adopt the new linter` said "no codex session the",
     // exit 1; QA 2026-11-30)
     if let Some(w) = want.iter().find(|w| !w.bytes().any(|b| b.is_ascii_digit())) {
-        let all = std::iter::once("adopt").chain(o.words.iter().map(String::as_str)).collect::<Vec<_>>().join(" ");
+        // the words alone (`-d` was quoted into the prompt), on this run's machine (QA round 32)
+        let all = std::iter::once("adopt")
+            .chain(o.words.iter().map(String::as_str).filter(|w| !w.starts_with('-')))
+            .collect::<Vec<_>>()
+            .join(" ");
+        let wo = crate::client::wisp_here();
         return Err(CliError::Usage(format!(
-            "wisp adopt <session id> | --all: {w} isn't a session's id\n  To start a task with these words: wisp -- \"{all}\""
+            "wisp adopt <session id> | --all: {w} isn't a session's id\n  To start a task with these words: {wo} -- \"{all}\""
         )));
     }
     let mut dir = cwd.display().to_string();
