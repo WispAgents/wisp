@@ -95,10 +95,11 @@ pub const HELP: &str = "usage:
   wisp tasks --touching <path>|--tracked   the tracked tasks (.wisp/tasks) behind a path, or all of them   (--json)
   wisp sdk types ts|py [FILE]   typed commands for the SDKs (a .d.ts or a .pyi), from the same catalogue
   wisp -- ls the repo           a task that starts with a command's word; or quote it as one: wisp \"computer start fails\"
-                                (after a command group, computer, cloud, grid, crew, plugin, settings…, one word it
-                                doesn't have is an error naming its verbs; two or more are a task: wisp share the results
-                                with the team. show, stop, wait, reply, attach and btw take a task's id or last; other
-                                words after them are a task: wisp show me where the bug is)
+                                (after review, plugin, crew, goal, later, update, share, settings, git…, one word it
+                                doesn't have is an error naming its verbs and two or more are a task: wisp share the
+                                results with the team; computer, cloud, grid, task, hook, mcp… always name their verbs.
+                                show, stop, wait, reply, attach and btw take a task's id or last; other words after them
+                                are a task: wisp show me where the bug is)
 
 launch options: --mode plan|edits|auto  --agent claude|codex|opencode|cursor|antigravity|grok|copilot  --model ID  --effort LEVEL
                 --cwd DIR  --also DIR (repeatable)  --wait  --json  --no-worktree  --compare agent[:model],…: one task per harness
@@ -400,6 +401,25 @@ pub fn plain_ref(w: &str) -> bool {
     w == "last" || session_id(w) || hex
 }
 
+/// `LAST`, `Last` as `last`, after a word that takes a task (`reply LAST hello` launched; QA 2026-11-30): the parsed
+/// words and argv say `last`, so everything after reads one spelling.
+fn last_spelled(words: &mut [String], argv: &mut [String]) {
+    const TASK_VERBS: [&str; 17] = [
+        "show", "wait", "stop", "attach", "reply", "btw", "held", "track", "untrack", "resume", "rerun", "notes", "fresh", "open", "share",
+        "ship", "merge",
+    ];
+    // only after a word that takes a task: a prompt's own `LAST` stays as typed
+    // the verb in any case too (`Show LAST` launched; round 24): its own slip is said then
+    if !words.first().is_some_and(|v| TASK_VERBS.contains(&v.to_lowercase().as_str())) {
+        return;
+    }
+    let Some(w) = words.get(1).filter(|w| *w != "last" && w.eq_ignore_ascii_case("last")).cloned() else { return };
+    "last".clone_into(&mut words[1]);
+    if let Some(a) = argv.iter_mut().find(|a| **a == w) {
+        "last".clone_into(a);
+    }
+}
+
 /// Newer commands are also common first words of a task ("ship the docs", "usage of X"), so they only
 /// count when the rest fits; `wisp run` falls back to a task when no recipe has that name. A command that takes a task
 /// counts only when its argument names one (QA round 14: `wisp show me where the bug is` is a prompt).
@@ -415,7 +435,9 @@ fn fits(cmd: &str, w: &[String], home: &Path, cwd: &Path) -> bool {
         // `stop` takes tasks only, each named: a sentence after a task word is a prompt (`wisp stop the server, then
         // restart the last one` stopped the newest task through its `last`; QA 2026-11-30)
         "stop" => (n == 2 && task_ref(w1)) || (n > 2 && w[1..].iter().all(|x| plain_ref(x))),
-        "show" | "wait" | "reply" | "btw" => plain_ref(w1) || (n == 2 && task_ref(w1)),
+        // `show last weeks errors` is a sentence (`crate::words::last_sentence`); `reply`/`btw` take words after it
+        "show" | "wait" => (plain_ref(w1) || (n == 2 && task_ref(w1))) && !crate::words::last_sentence(w),
+        "reply" | "btw" => plain_ref(w1) || (n == 2 && task_ref(w1)),
         // `wisp held <id> start` (audit D4): only with a task and one of its three words; `wisp held up the release` is a task
         // a task named plainly (its id, a short id, `last`) is `held` whatever follows, which refuses a missing or wrong
         // action: `wisp held last` launched a task titled "held last" (QA 2026-11-30)
@@ -523,6 +545,12 @@ fn count(flag: &str, v: &str) -> Result<u32, UsageError> {
 
 /// Sets a flag; Ok(false): not a flag (a word).
 fn set(f: &mut Flags, a: &str, value: &mut dyn FnMut() -> Result<String, UsageError>, home: &Path, cwd: &Path) -> Result<bool, UsageError> {
+    // a value that says nothing (`--agent=`, `--compare ,`) is a missing one: it was dropped and the launch went ahead
+    // (QA round 27)
+    let mut filled = || {
+        let v = value()?;
+        if v.split(',').all(|p| p.trim().is_empty()) { Err(UsageError::needs_value(a)) } else { Ok(v) }
+    };
     match a {
         "--no-open" => f.open = false,
         "--browser" | "-b" => f.browser = true,
@@ -533,12 +561,12 @@ fn set(f: &mut Flags, a: &str, value: &mut dyn FnMut() -> Result<String, UsageEr
         }
         "--host" => f.host = Some(value()?),
         "--mode" | "-m" => f.mode = Some(value()?),
-        "--agent" | "-a" => f.agent = Some(value()?),
-        "--model" => f.model = Some(value()?),
-        "--effort" => f.effort = Some(value()?),
-        "--cwd" | "-C" => f.cwd = Some(expand(&value()?, home, cwd)),
-        "--also" => f.also.push(expand(&value()?, home, cwd)),
-        "--state" => f.state = Some(value()?),
+        "--agent" | "-a" => f.agent = Some(filled()?),
+        "--model" => f.model = Some(filled()?),
+        "--effort" => f.effort = Some(filled()?),
+        "--cwd" | "-C" => f.cwd = Some(expand(&filled()?, home, cwd)),
+        "--also" => f.also.push(expand(&filled()?, home, cwd)),
+        "--state" => f.state = Some(filled()?),
         "--limit" => f.limit = Some(count(a, &value()?)?),
         "--json" => f.json = true,
         "--wait" | "-w" => f.wait = true,
@@ -548,14 +576,21 @@ fn set(f: &mut Flags, a: &str, value: &mut dyn FnMut() -> Result<String, UsageEr
         "--project" => f.project = true,
         "--no-worktree" => f.worktree = Some(false),
         "--worktree" => f.worktree = Some(true),
-        "--compare" => f.compare = Some(compare_list(&value()?)),
-        "--try" => f.tries.push(value()?),
-        "--goal" => f.goal = Some(value()?),
-        "--goal-text" => f.goal_text = Some(value()?),
-        "--formula" => f.formula.extend(value()?.split(',').map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned)),
+        "--compare" => f.compare = Some(compare_list(&filled()?)),
+        "--try" => f.tries.push(filled()?),
+        "--goal" => f.goal = Some(filled()?),
+        "--goal-text" => f.goal_text = Some(filled()?),
+        "--formula" => f.formula.extend(filled()?.split(',').map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned)),
         "--draft" => f.draft = true,
         "--admin" => f.admin = true,
-        "--steward" => f.steward = Some(value()?),
+        // checked here: `ship last --steward fxi` shipped, then dropped the mode with a log line (QA round 28)
+        "--steward" => {
+            let v = filled()?.trim().to_ascii_lowercase();
+            if !matches!(v.as_str(), "fix" | "review" | "off") {
+                return Err(UsageError(format!("--steward {v}: fix, review or off")));
+            }
+            f.steward = Some(v);
+        }
         // `--on ''` said "there's no machine ;" (QA 2026-11-30)
         "--on" => f.on = Some(value()?.trim().to_owned()).filter(|m| !m.is_empty()).ok_or_else(|| UsageError::needs_value(a)).map(Some)?,
         "--all" => f.all = true,
@@ -585,7 +620,7 @@ fn set(f: &mut Flags, a: &str, value: &mut dyn FnMut() -> Result<String, UsageEr
 
 /// Whether wisp's own flag `k` takes a value (None: not one of wisp's, a command reads it), asked of [`set`] on scratch
 /// flags.
-fn takes_value(k: &str) -> Option<bool> {
+pub fn takes_value(k: &str) -> Option<bool> {
     let mut asked = false;
     let mut value = || {
         asked = true;
@@ -612,6 +647,13 @@ fn spelled(a: &str) -> Vec<String> {
     if !long && !short {
         return vec![a.to_owned()];
     }
+    if takes_value(k).is_none() && COMMAND_SWITCHES.contains(&k) {
+        return match v.to_ascii_lowercase().as_str() {
+            "true" | "yes" | "1" | "on" => vec![k.to_owned()],
+            "false" | "no" | "0" | "off" => Vec::new(),
+            _ => vec![a.to_owned()],
+        };
+    }
     match takes_value(k) {
         Some(true) => vec![k.to_owned(), v.to_owned()],
         Some(false) => {
@@ -628,6 +670,36 @@ fn spelled(a: &str) -> Vec<String> {
         None => vec![a.to_owned()],
     }
 }
+
+/// One of wisp's switches given a value that is neither true nor false (`--json=maybe`): `spelled` keeps it whole, and
+/// a launch put it in the prompt (QA round 26).
+pub fn switch_valued(a: &str) -> bool {
+    a.split_once('=').is_some_and(|(k, _)| flag_shaped(k) && (takes_value(k) == Some(false) || COMMAND_SWITCHES.contains(&k)))
+}
+
+/// Switches a command reads itself (`code::Opts`, `adopt`): `rerun last --fill-from-snapshot=true` was split into
+/// `--fill-from-snapshot true`, read as a sentence and launched (QA round 28).
+const COMMAND_SWITCHES: [&str; 19] = [
+    "--tracked",
+    "--fill-from-snapshot",
+    "--print",
+    "--publish",
+    "--updates",
+    "--run",
+    "--their-setup",
+    "--import",
+    "--track",
+    "--here",
+    "--no-adopt",
+    "--single-file",
+    "--with-deps",
+    "--upgrade",
+    "--check",
+    "--refresh-only",
+    "--prune",
+    "--prune-all",
+    "--trust",
+];
 
 pub fn parse(input: &[String], env_port: Option<&str>, home: &Path, cwd: &Path) -> Result<Parsed, UsageError> {
     let mut argv: Vec<String> = Vec::with_capacity(input.len());
@@ -655,7 +727,8 @@ pub fn parse(input: &[String], env_port: Option<&str>, home: &Path, cwd: &Path) 
             words.push(a);
         } else if a == "--" {
             literal = if words.is_empty() { Literal::Task } else { Literal::Yes };
-        } else if a == "--version" || a == "-v" {
+        } else if (a == "--version" || a == "-v") && words.is_empty() {
+            // only before any word: `wisp stop last -v` printed the version and stopped nothing (QA round 26)
             return Ok(Parsed { action: Action::Version, flags, words, literal, command: None, argv, strays: Vec::new() });
         } else if (a == "--help" || a == "-h") && words.is_empty() {
             return Ok(Parsed { action: Action::Help, flags, words, literal, command: None, argv, strays: Vec::new() });
@@ -677,6 +750,9 @@ pub fn parse(input: &[String], env_port: Option<&str>, home: &Path, cwd: &Path) 
                     i += 1;
                 }
                 flags.factory = Some(name.unwrap_or_default());
+            } else if a == "--compare" && words.first().is_some_and(|w| w == "open") {
+                // `open x.wisp-task --compare`: open's action (mine and theirs side by side), no harness list after it;
+                // it said "--compare needs a value" (QA round 31). `open` reads it from argv.
             } else if verb_owns(&words, &a) {
                 // `wisp crew create --on done`, `wisp machines add --port 22`: the verb's own, read from argv by the
                 // verb; the machine to run on or the server's port go first (`wisp --on laptop crew create …`)
@@ -685,13 +761,16 @@ pub fn parse(input: &[String], env_port: Option<&str>, home: &Path, cwd: &Path) 
                 flags.on_after_words = true;
             } else if !set(&mut flags, &a, &mut next, home, cwd)? {
                 // a short flag no launch takes (`wisp "fix it" -x`) is refused like a long one (audit H)
-                if flag_shaped(&a) || short_flag_shaped(&a) {
+                if flag_shaped(&a) || short_flag_shaped(&a) || switch_valued(&a) || a == "--version" || a == "-v" {
                     strays.push(a.clone());
                 }
                 words.push(a);
             }
         }
         i += 1;
+    }
+    if literal == Literal::No {
+        last_spelled(&mut words, &mut argv);
     }
     // `-C dir` is where `wisp add <folder>` looks
     let at = flags.cwd.clone().unwrap_or_else(|| cwd.to_owned());

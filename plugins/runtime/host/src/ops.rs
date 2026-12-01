@@ -583,6 +583,15 @@ impl Runtime {
     // ---------- reads ----------
 
     pub async fn get(&self, id: &str) -> Result<Session> {
+        // ids are lowercase hex: one typed in capitals is the same task (`wisp show 01A22F…` said "no task", while its
+        // short form was found; QA 2026-11-30)
+        let lower;
+        let id = if id.bytes().any(|b| b.is_ascii_uppercase()) && id.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-') {
+            lower = id.to_ascii_lowercase();
+            lower.as_str()
+        } else {
+            id
+        };
         match self.repo.session(id).await {
             Err(e) => match self.by_prefix(id) {
                 Some(full) => self.repo.session(&full).await,

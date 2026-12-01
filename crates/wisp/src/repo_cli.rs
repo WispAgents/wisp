@@ -491,6 +491,10 @@ pub fn filtered(root: &Path, path: Option<&str>, agent: Option<&str>, grep: Opti
 #[allow(clippy::unnecessary_wraps)] // every command answers a Result
 pub fn log(argv: &[String], o: &Opts, cwd: &Path) -> Result<i32> {
     let flag = |k: &str| argv.iter().position(|a| a == k).and_then(|i| argv.get(i + 1)).map(String::as_str);
+    // `tasks --touching=` listed every tracked task (QA round 30)
+    if let Some(k) = ["--touching", "--path", "--agent", "--grep"].into_iter().find(|k| flag(k).is_some_and(|v| v.trim().is_empty())) {
+        return Err(CliError::Usage(format!("{k} needs a value")));
+    }
     let path =
         flag("--touching").or_else(|| flag("--path")).or_else(|| o.words.first().map(String::as_str).filter(|w| !w.starts_with('-')));
     let list = filtered(&root(o.project.as_ref().map_or(cwd, Path::new)), path, flag("--agent"), flag("--grep"));
@@ -578,6 +582,14 @@ pub async fn adopt(c: &Client, argv: &[String], o: &Opts, cwd: &Path) -> Result<
     let flags = ["--track", "--hook", "--all", "--session"];
     let (mut want, mut track): (Vec<String>, bool) =
         (o.words.iter().filter(|w| !flags.contains(&w.as_str())).cloned().collect(), has("--track"));
+    // a session's id has digits; plain words are a sentence (`wisp adopt the new linter` said "no codex session the",
+    // exit 1; QA 2026-11-30)
+    if let Some(w) = want.iter().find(|w| !w.bytes().any(|b| b.is_ascii_digit())) {
+        let all = std::iter::once("adopt").chain(o.words.iter().map(String::as_str)).collect::<Vec<_>>().join(" ");
+        return Err(CliError::Usage(format!(
+            "wisp adopt <session id> | --all: {w} isn't a session's id\n  To start a task with these words: wisp -- \"{all}\""
+        )));
+    }
     let mut dir = cwd.display().to_string();
     if has("--hook") {
         let mut input = String::new();
@@ -1133,6 +1145,8 @@ pub async fn open_task(c: &Client, argv: &[String], o: &Opts, cwd: &Path) -> Res
             "wisp open runs the agent on this computer, and {id} is on {on}: follow it with wisp attach {id} --on {on}, or run wisp open {id} on {on}"
         )));
     }
+    // `last` and short ids as every task verb takes them (`open last` said "no task last"; QA 2026-11-30)
+    let id = &crate::scripted::whole_id(c, id).await?;
     let asked = flag("--in");
     let plan = if let Ok(task) = c.cmd("runtime.get", json!({ "id": id })).await {
         let spec = c.cmd("runtime.spec", json!({ "id": id })).await.unwrap_or_default();
@@ -1149,7 +1163,7 @@ pub async fn open_task(c: &Client, argv: &[String], o: &Opts, cwd: &Path) -> Res
         let root = root(cwd);
         let all = tracked(&root);
         let t = find(&all, id)
-            .ok_or_else(|| CliError::said(format!("no task {id}: not on this wisp, and not in {}'s .wisp/", root.display())))?;
+            .ok_or_else(|| CliError::NotFound(format!("no task {id}: not on this wisp, and not in {}'s .wisp/", root.display())))?;
         let (h, sid) = (s(&t.doc["session"], "harness").to_owned(), s(&t.doc["session"], "id").to_owned());
         let native = root.join(".wisp/history").join(format!("{}.native.jsonl.zst", t.id()));
         let mut restored = false;

@@ -82,6 +82,45 @@ pub struct Opts {
     pub updates: bool,
 }
 
+/// The options below that take no value.
+const SWITCHES: [&str; 26] = [
+    "--run",
+    "--their-setup",
+    "--import",
+    "--tracked",
+    "--single-file",
+    "--with-deps",
+    "--upgrade",
+    "-upgrade",
+    "--check",
+    "--refresh-only",
+    "-refresh-only",
+    "--here",
+    "--print",
+    "--no-adopt",
+    "--publish",
+    "--updates",
+    "--prune",
+    "--prune-all",
+    "--trust",
+    "--dry-run",
+    "--yes",
+    "-y",
+    "--json",
+    "--wait",
+    "-w",
+    "--fill-from-snapshot",
+];
+
+/// A value that says something (`--crew=`, `--include ,` filtered nothing and listed everything; QA round 29), else a
+/// refusal in `bad`.
+fn said(k: &str, v: String, bad: &mut Vec<String>) -> String {
+    if v.split(',').all(|w| w.trim().is_empty()) {
+        bad.push(format!("{k} needs a value"));
+    }
+    v
+}
+
 /// Reads `argv` (after the command word) for the options above.
 pub fn opts(argv: &[String]) -> Opts {
     let mut o = Opts::default();
@@ -94,11 +133,22 @@ pub fn opts(argv: &[String]) -> Opts {
         };
         let val =
             |it: &mut std::iter::Peekable<std::slice::Iter<'_, String>>| inline.clone().or_else(|| it.next().cloned()).unwrap_or_default();
+        // a switch given a value: the parser turned true/false into the switch or nothing, so what's left is neither
+        // (`import --yes=maybe` imported without asking, `fresh last --print=0` started a thread; QA round 29)
+        if let Some(v) = &inline
+            && SWITCHES.contains(&k.as_str())
+        {
+            let not = if v.trim().is_empty() { "not blank".to_owned() } else { format!("not {v}") };
+            o.bad.push(format!("{k} is a switch: {k} alone, or {k}=true / {k}=false ({not})"));
+            continue;
+        }
         match k.as_str() {
-            "-f" | "--file" => o.files.push(val(&mut it)),
+            "-f" | "--file" => o.files.push(said(&k, val(&mut it), &mut o.bad)),
             "--formula" => o.formulas.extend(val(&mut it).split(',').filter(|s| !s.is_empty()).map(str::to_owned)),
             "--profile" => o.profiles.extend(val(&mut it).split(',').map(str::to_owned)),
-            "--include" => o.include.extend(val(&mut it).split(',').map(str::to_owned)),
+            "--include" => {
+                o.include.extend(said(&k, val(&mut it), &mut o.bad).split(',').filter(|w| !w.trim().is_empty()).map(str::to_owned));
+            }
             "--format" => o.format = Some(val(&mut it)),
             "--from" => o.from = Some(val(&mut it)),
             "--steps" | "--last" => {
@@ -109,9 +159,9 @@ pub fn opts(argv: &[String]) -> Opts {
                 }
             }
             "--project" => o.project = Some(val(&mut it)),
-            "--crew" => o.crew = Some(val(&mut it)),
-            "--workflow" => o.workflow = Some(val(&mut it)),
-            "--since" => o.since = Some(val(&mut it)),
+            "--crew" => o.crew = Some(said(&k, val(&mut it), &mut o.bad)),
+            "--workflow" => o.workflow = Some(said(&k, val(&mut it), &mut o.bad)),
+            "--since" => o.since = Some(said(&k, val(&mut it), &mut o.bad)),
             "--level" => o.level = Some(val(&mut it)),
             "--to" => o.to = Some(val(&mut it)),
             "--out" | "-o" => o.out = Some(val(&mut it)),
@@ -288,6 +338,23 @@ pub fn load(files: &[String], profiles: &[String], kinds: &[KindInfo], cwd: &Pat
         }
     }
     Ok(all)
+}
+
+/// The kinds a folder's files name a section for, an empty one too (`agents: {}`).
+fn folder_kinds(dir: &Path, ks: &[KindInfo]) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for (name, text) in crate::folder::files_in(dir) {
+        for doc in formula::documents(&text, formula::format_of(&name)).unwrap_or_default() {
+            for key in doc.as_object().into_iter().flat_map(serde_json::Map::keys) {
+                if let Some(k) = ks.iter().find(|k| k.named(key))
+                    && !out.contains(&k.kind)
+                {
+                    out.push(k.kind.clone());
+                }
+            }
+        }
+    }
+    out
 }
 
 fn need_files(o: &Opts, verb: &str) -> Result<()> {
@@ -535,6 +602,9 @@ pub async fn apply(c: &Client, verb: &str, o: &Opts, cwd: &Path) -> Result<i32> 
         Loaded {
             resources: cfg.resources,
             sources: vec![if ws == "default" { d.display().to_string() } else { format!("{}, workspace {ws}", d.display()) }],
+            // every section the files name, an empty one too, as `-f` gives them: `agents: {}` in a folder was no kind
+            // `--prune` might empty, so the agents stayed in wisp (QA 2026-11-30)
+            kinds: folder_kinds(d, &ks),
             ..Loaded::default()
         }
     } else {
@@ -634,7 +704,7 @@ fn prune_hint(o: &Opts, plan: &Plan, loaded: &Loaded, verb: &str, st: &wisp_cli_
     if o.prune && plan.ops.is_empty() && loaded.kinds.is_empty() && verb != "destroy" {
         say(&format!(
             "  {}",
-            paint(st, DIM, "--prune removes what a section no longer lists: keep the section (triggers: []) or wisp destroy <kind>.<name>")
+            paint(st, DIM, "--prune removes what a section no longer lists: keep the section (triggers: []), then wisp apply --prune")
         ));
     }
 }

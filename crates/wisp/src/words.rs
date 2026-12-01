@@ -98,7 +98,9 @@ fn id_shaped(w: &str) -> bool {
     let hex = |id: &str| (12..=32).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_hexdigit());
     match w.rsplit_once(':') {
         Some((peer, id)) => !peer.is_empty() && peer.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') && hex(id),
-        None => hex(w) || (!w.is_empty() && w.bytes().all(|b| b.is_ascii_digit())),
+        // and `last` or a UUID: `wisp shwo last`, `wisp kill last` launched runs where `wisp shwo <id>` was refused (QA
+        // 2026-11-30)
+        None => hex(w) || crate::args::plain_ref(w) || (!w.is_empty() && w.bytes().all(|b| b.is_ascii_digit())),
     }
 }
 
@@ -198,6 +200,9 @@ pub fn not_a_task(words: &[String], literal: Literal, plugins: &[String]) -> Opt
     if let Some(verb) = task_verb_with_more(words, literal) {
         return Some(NotATask::Usage(verb));
     }
+    if let Some(slip) = task_verb_slip(words, literal).or_else(|| command_slip(words, literal, plugins)) {
+        return Some(slip);
+    }
     if !command_shaped(words, literal) {
         return None;
     }
@@ -234,26 +239,132 @@ pub fn not_a_task(words: &[String], literal: Literal, plugins: &[String]) -> Opt
 
 /// A command that takes one task (and `held` its action), named plainly (its id, a short id, `last`), with words after
 /// it: its usage, never a prompt. `wisp track <id> extra`, `resume last and add tests`, `attach <id> now` each started
-/// a run titled with what was typed (QA 2026-11-30). As `ship`/`merge` already did.
+/// a run titled with what was typed (QA 2026-11-30). `open`, `share`, `ship` and `merge` take one task too.
 fn task_verb_with_more(words: &[String], literal: Literal) -> Option<String> {
     let (first, w1) = (words.first()?, words.get(1)?);
     let room = match first.as_str() {
-        "track" | "untrack" | "resume" | "attach" | "show" | "wait" | "notes" | "fresh" | "rerun" => 2,
+        // `open`, `share`, `ship` and `merge` too: `wisp ship last now` launched a run (QA 2026-11-30)
+        // `stop` too: several tasks are its own command (`stop A B`, routed before this), but `stop last now` launched a
+        // run (QA 2026-11-30, round 24)
+        "track" | "untrack" | "resume" | "attach" | "show" | "wait" | "notes" | "fresh" | "rerun" | "open" | "share" | "ship" | "merge"
+        | "stop" => 2,
         "held" => 3,
         _ => return None,
     };
     let plain = w1 == "last" || crate::args::session_id(w1) || crate::args::short_id(w1);
     // the words after it that aren't a flag or a flag's value (`rerun <id> --steps 2` is the command's own)
-    let mut more = 0;
+    let mut more: Vec<&str> = Vec::new();
     let mut after_flag = false;
     for w in &words[2..] {
         let flag = flag_shaped(w);
         if !flag && !after_flag {
-            more += 1;
+            more.push(w);
         }
         after_flag = flag && !matches!(w.as_str(), "-d" | "--detach");
     }
-    (literal == Literal::No && plain && 2 + more > room).then(|| first.clone())
+    let extra = more.get(room - 2);
+    let sentence = w1 == "last" && extra.is_some_and(|w| !joining(w));
+    (literal == Literal::No && plain && extra.is_some() && !sentence).then(|| first.clone())
+}
+
+/// A command or group name typed wrong, followed by one of its verbs (`wisp workspce list`, `wisp updaet apply`, `wisp
+/// grdi plan`): the command it was meant to be. Alone it was refused, with its verb it launched a run (QA 2026-11-30).
+/// Only a verb wisp knows here counts: an ordinary sentence one letter off a name launches (`wisp issue with login`).
+fn command_slip(words: &[String], literal: Literal, plugins: &[String]) -> Option<NotATask> {
+    let (first, w1) = (words.first()?, words.get(1)?);
+    let lower = first.to_lowercase();
+    if literal != Literal::No || words.len() > 3 || *first == lower && (known(&lower) || plugins.contains(&lower)) {
+        return None;
+    }
+    let candidates = crate::args::COMMANDS
+        .iter()
+        .chain(ROUTED.iter())
+        .copied()
+        .chain(VERB_PATHS.iter().map(|p| p.cmd))
+        .chain(GROUPS.iter().map(|(g, _)| *g))
+        .chain(plugins.iter().map(String::as_str));
+    // the name itself in another case (`Machines list`, `Cloud status`: launched, QA 2026-11-30 round 25), else one edit
+    // off (a typo, a swap): with words after it, `report bugs` is a prompt, not `export`
+    let (d, c) =
+        candidates.map(|c| (distance(&lower, c), c)).filter(|(d, c)| *d <= 1 && near(&lower, c, *d) || *d == 0).min_by_key(|(d, _)| *d)?;
+    // a plugin's verbs aren't all known here: in another case, its list (`Machines list`, nothing after it) counts
+    let listed = d == 0 && words.len() == 2 && matches!(w1.as_str(), "list" | "ls");
+    // only when the next word is one of that command's own verbs: any word after a plugin's name (or `export`,
+    // `update` …) refused `wisp issue with login`, `wisp goals for Q3`, `wisp alter the table` (QA 2026-11-30, round 21)
+    let verbs: &[&str] = match c {
+        "workspace" => &["list", "show", "select", "new"],
+        "secret" | "secrets" => &["ls", "list", "rm", "set", "get"],
+        "task" | "tasks" => &["spec", "export", "formula", "setup", "history"],
+        "history" => &["export"],
+        _ => &[],
+    };
+    // `import` takes a path (`wisp imprt /tmp/x`), never an English word
+    let ext = std::path::Path::new(w1.as_str()).extension().and_then(|e| e.to_str()).unwrap_or_default().to_ascii_lowercase();
+    let path = c == "import" && (w1.contains('/') || matches!(ext.as_str(), "zip" | "jsonl"));
+    // or its argument's own shape, which no English word has: `kind.name` for the folder commands, `file:line` for
+    // `blame` (`wisp improt agent.x`, `wisp blaem f:1` launched; QA 2026-11-30, round 22)
+    let address = matches!(c, "import" | "mv" | "apply" | "plan" | "diff" | "validate" | "destroy") && address_word(w1);
+    let place =
+        c == "blame" && w1.rsplit_once(':').is_some_and(|(f, l)| !f.is_empty() && !l.is_empty() && l.bytes().all(|b| b.is_ascii_digit()));
+    // `open` takes a task file or a share link (`wisp opne ./team.wisp-task` launched; QA round 28)
+    let opened = c == "open" && (w1.ends_with(".wisp-task") || w1.starts_with("gist:") || w1.starts_with("https://") && w1.contains("/s/"));
+    // `help` takes one command's name (`wisp hlep ls` launched; QA round 26)
+    let topic = c == "help" && words.len() == 2 && known(w1);
+    (own_verb(c, w1) || verbs.contains(&w1.as_str()) || path || address || place || listed || topic || opened)
+        .then(|| NotATask::Near(c.to_owned()))
+}
+
+/// `agent.reviewer`: a kind (3 or more lowercase letters, `-`) and a name (letters, digits, `-`, `_`): never `e.g.`.
+fn address_word(w: &str) -> bool {
+    w.split_once('.').is_some_and(|(k, n)| {
+        k.len() >= 3
+            && k.bytes().all(|b| b.is_ascii_lowercase() || b == b'-')
+            && !n.is_empty()
+            && n.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+    })
+}
+
+/// After `last`, a plain word is a sentence (`merge last two commits`, `rerun last migration`, `show last weeks
+/// errors`); only a joining word makes it the command with words too many (`resume last and add tests`) (QA
+/// 2026-11-30, round 22).
+fn joining(w: &str) -> bool {
+    matches!(w.to_lowercase().as_str(), "and" | "then" | "now" | "please" | "again" | "too")
+}
+
+/// `<verb> last <a plain word> …`: a prompt, never the verb on the newest task.
+pub fn last_sentence(words: &[String]) -> bool {
+    words.get(1).is_some_and(|w| w == "last") && words.get(2).is_some_and(|w| !w.starts_with('-') && !joining(w))
+}
+
+/// A task verb typed wrong (`shwo`, `Show`, `stpo`) before a task named plainly and more words: the verb it was meant
+/// to be. `wisp shwo last now` and `wisp Show <id> please` launched runs where `wisp shwo last` was refused (QA
+/// 2026-11-30).
+fn task_verb_slip(words: &[String], literal: Literal) -> Option<NotATask> {
+    const VERBS: [&str; 17] = [
+        "show", "wait", "stop", "attach", "reply", "btw", "held", "track", "untrack", "resume", "rerun", "notes", "fresh", "open", "share",
+        "ship", "merge",
+    ];
+    let (first, w1) = (words.first()?, words.get(1)?);
+    let lower = first.to_lowercase();
+    let (d, verb) =
+        VERBS.iter().map(|v| (distance(&lower, v), *v)).filter(|(d, v)| *d == 0 || near(&lower, v, *d)).min_by_key(|(d, _)| *d)?;
+    // `reply`/`btw` take text after the task: `<it> last <text>` is the command itself, so a slip of it (`replly last
+    // hello`, `Reply last hello`, `reply lsat hello`) is refused (QA 2026-11-30, round 23); `last` typed one letter off
+    // counts only there (`wait las vegas trip` is a sentence)
+    let texts = matches!(verb, "reply" | "btw");
+    let lastish = texts && w1 != "last" && w1.len() >= 3 && distance(&w1.to_lowercase(), "last") <= 1;
+    if literal != Literal::No || words.len() < 3 || !(crate::args::plain_ref(w1) || crate::args::short_id(w1) || lastish) {
+        return None;
+    }
+    // spelled right, `task_verb_with_more` decides; `<verb> last <a plain word>` is a sentence, but for the verbs that
+    // take text
+    // `held last start` is held's own words, whatever the case (`Held last start` launched; round 25)
+    let held_action = verb == "held" && words.get(2).is_some_and(|a| crate::args::HELD_ACTIONS.contains(&a.to_lowercase().as_str()));
+    if (VERBS.contains(&first.as_str()) && !lastish) || (last_sentence(words) && !texts && !held_action) {
+        return None;
+    }
+    // typed as it is (only too many words): its usage; spelled otherwise: did you mean
+    Some(if d == 0 && *first == lower { NotATask::Usage(verb.to_owned()) } else { NotATask::Near(verb.to_owned()) })
 }
 
 /// A built-in command's verb path (`wisp computer on`, `wisp trigger add`): its first word, the verbs main.rs routes
@@ -948,6 +1059,13 @@ pub fn run_miss(name: &str) -> String {
 /// A prompt with a `--word` no launch flag takes (audit H2: `wisp "fix it" --mdoe plan` launched in Full auto with the
 /// typo in its prompt): the refusal, naming the close flag. Nothing launches; a prompt that says it puts it after `--`.
 pub fn launch_stray(prompt: &[String], stray: &str) -> String {
+    if crate::args::switch_valued(stray) {
+        let k = stray.split_once('=').map_or(stray, |(k, _)| k);
+        return format!("{k} is a switch: {k} alone, or {k}=true / {k}=false (not {stray})\n    Nothing was launched.");
+    }
+    if stray == "-v" || stray == "--version" {
+        return format!("{stray} is wisp's version, alone: wisp {stray}\n    Nothing was launched.");
+    }
     let typed = stray.trim_start_matches('-');
     let near_ones: Vec<(usize, &str)> = crate::args::LAUNCH_FLAGS
         .iter()
@@ -1026,11 +1144,38 @@ pub fn launch_refused(p: &Parsed) -> Option<(String, i32)> {
     let said = match steering(p) {
         // the commands that start or steer a run take the same words a launch does: `reply --effort bogus` was queued,
         // `rerun --effort bogus` stored it, `--mode bogus` said serde's "unknown variant" (QA 2026-11-30)
-        Some(_) => words()?,
-        None if p.command.is_none() => p.strays.first().map(|stray| launch_stray(&p.words, stray)).or_else(words)?,
+        Some(_) if p.command.is_some() => words()?,
+        // `rerun last -v` (no command: the flag is a word too many) launched "rerun last -v" (QA round 26)
+        // only the strays no steering command reads: `rerun last --from latest` is rerun's own (QA round 27)
+        Some(_) => p
+            .strays
+            .iter()
+            .find(|s| crate::args::switch_valued(s) || matches!(s.as_str(), "-v" | "--version"))
+            .map(|stray| launch_stray(&p.words, stray))
+            .or_else(words)?,
+        None if p.command.is_none() => {
+            p.strays.first().map(|stray| launch_stray(&p.words, stray)).or_else(|| not_for_launch(&p.argv)).or_else(words)?
+        }
         None => return None,
     };
     Some((said, crate::cli::USAGE_EXIT))
+}
+
+/// One of wisp's own flags that a launch doesn't take (`--dry-run`, `--all`, `--state`, `--watch` …): known to the
+/// parser, so never a stray, and dropped while the prompt launched a paid run (QA 2026-11-30). Before `--` only.
+fn not_for_launch(argv: &[String]) -> Option<String> {
+    const SHORT: [&str; 8] = ["-m", "-a", "-C", "-w", "-y", "-d", "-b", "-p"];
+    // `--project`, `--draft` (ship's), `--queue` (reply's): known to a launch's word list, read by none of it
+    // (`wisp "fix it" --project repo` launched "fix it repo")
+    const UNREAD: [&str; 3] = ["--project", "--draft", "--queue"];
+    let flag = argv.iter().take_while(|a| *a != "--").find(|a| {
+        a.starts_with('-')
+            && (!crate::args::LAUNCH_FLAGS.contains(&a.as_str()) || UNREAD.contains(&a.as_str()))
+            && !SHORT.contains(&a.as_str())
+            && *a != "--host"
+            && crate::args::takes_value(a).is_some()
+    })?;
+    Some(format!("a task launch takes no {flag} (it's another command's). Nothing was launched"))
 }
 
 /// Commands that start a run or send one a turn, with `--agent`, `--model`, `--effort` and `--mode` as a launch has.

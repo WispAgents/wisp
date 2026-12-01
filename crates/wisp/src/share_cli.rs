@@ -45,6 +45,16 @@ fn share_flags(o: &Opts) -> Result<(&str, String, String)> {
     if !["file", "gist", "cloud", "wisp-cloud"].contains(&to.as_str()) {
         return Err(CliError::usage(format!("--to {to}: cloud, file or gist")));
     }
+    // who may open it and for how long are a link's: a file or a gist ignored them unchecked (QA round 30)
+    let cloud_only = [
+        ("--access", o.access.is_some()),
+        ("--expires", o.expires.is_some()),
+        ("--publish", o.publish),
+        ("--password", o.password.is_some()),
+    ];
+    if let Some((k, _)) = cloud_only.iter().find(|(_, set)| *set).filter(|_| !to.contains("cloud")) {
+        return Err(CliError::usage(format!("{k} is for a link (--to cloud), not --to {to}")));
+    }
     Ok((id, level, to))
 }
 
@@ -58,24 +68,41 @@ pub async fn share(c: &Client, o: &Opts, cwd: &Path) -> Result<i32> {
     }
     let args = json!({ "id": id, "level": level });
     let p = c.cmd("share.preview", args.clone()).await?;
-    let b = &p["bundle"];
-    say(&format!("{} {}  {}", paint(&st, BOLD, "Share"), s(b, "title"), paint(&st, DIM, &format!("({level})"))));
-    let what = match level.as_str() {
-        "spec" => "the ask and the setup it ran with; nothing of its output",
-        "report" => "the ask, the setup, its answers and the files it changed",
-        _ => "the ask, the setup and its whole history, transcript included",
-    };
-    say(&format!("  sends {what}"));
-    let reds = p["redactions"].as_array().cloned().unwrap_or_default();
-    if reds.is_empty() {
-        say(&format!("  {} nothing to redact", paint(&st, GREEN, "✓")));
-    } else {
-        say(&format!("  {} taken out before it leaves:", paint(&st, YELLOW, "!")));
-        for r in reds.iter().take(30) {
-            say(&format!("    {:<6} {}  {} → {}", s(r, "kind"), paint(&st, DIM, s(r, "at")), s(r, "was"), paint(&st, GREEN, s(r, "now"))));
+    // `--json`: the preview whole, as one document (its refusal said so; the text went to stdout): with `--yes` it is
+    // then shared, without it nothing is (QA 2026-11-30)
+    if o.json {
+        say(&serde_json::to_string_pretty(&p).unwrap_or_default());
+        if !o.yes {
+            eprintln!("  ◌ a preview: nothing shared (--yes shares it)");
+            return Ok(0);
         }
-        if reds.len() > 30 {
-            say(&format!("    … and {} more", reds.len() - 30));
+    }
+    let b = &p["bundle"];
+    if !o.json {
+        say(&format!("{} {}  {}", paint(&st, BOLD, "Share"), s(b, "title"), paint(&st, DIM, &format!("({level})"))));
+        let what = match level.as_str() {
+            "spec" => "the ask and the setup it ran with; nothing of its output",
+            "report" => "the ask, the setup, its answers and the files it changed",
+            _ => "the ask, the setup and its whole history, transcript included",
+        };
+        say(&format!("  sends {what}"));
+        let reds = p["redactions"].as_array().cloned().unwrap_or_default();
+        if reds.is_empty() {
+            say(&format!("  {} nothing to redact", paint(&st, GREEN, "✓")));
+        } else {
+            say(&format!("  {} taken out before it leaves:", paint(&st, YELLOW, "!")));
+            for r in reds.iter().take(30) {
+                say(&format!(
+                    "    {:<6} {}  {} → {}",
+                    s(r, "kind"),
+                    paint(&st, DIM, s(r, "at")),
+                    s(r, "was"),
+                    paint(&st, GREEN, s(r, "now"))
+                ));
+            }
+            if reds.len() > 30 {
+                say(&format!("    … and {} more", reds.len() - 30));
+            }
         }
     }
     if !o.yes {
@@ -95,7 +122,12 @@ pub async fn share(c: &Client, o: &Opts, cwd: &Path) -> Result<i32> {
         send["id"] = json!(id);
         send["level"] = json!(level);
         let link = c.cmd("share.send", send).await?;
-        crate::cloud_cli::said_shared(&link);
+        // `--json`: stdout holds the preview alone (the line after it broke the document; QA round 30)
+        if o.json {
+            eprintln!("  ✓ {}", s(&link, "url"));
+        } else {
+            crate::cloud_cli::said_shared(&link);
+        }
         return Ok(0);
     }
     let bundle = c.cmd("share.bundle", args).await?;
@@ -115,11 +147,20 @@ pub async fn share(c: &Client, o: &Opts, cwd: &Path) -> Result<i32> {
         if !out.status.success() {
             return Err(CliError::said(format!("gh gist create: {}", String::from_utf8_lossy(&out.stderr).trim())));
         }
-        say(&format!("  {} {}  (secret gist; wisp open it)", paint(&st, GREEN, "✓"), String::from_utf8_lossy(&out.stdout).trim()));
+        done(o, &format!("  {} {}  (secret gist; wisp open it)", paint(&st, GREEN, "✓"), String::from_utf8_lossy(&out.stdout).trim()));
         return Ok(0);
     }
-    say(&format!("  {} {}  (signed by {})", paint(&st, GREEN, "✓"), file.display(), s(&bundle["from"], "name")));
+    done(o, &format!("  {} {}  (signed by {})", paint(&st, GREEN, "✓"), file.display(), s(&bundle["from"], "name")));
     Ok(0)
+}
+
+/// The closing line: on stderr under `--json`, where stdout is the preview alone.
+fn done(o: &Opts, line: &str) {
+    if o.json {
+        eprintln!("{line}");
+    } else {
+        say(line);
+    }
 }
 
 /// A bundle from a file, a URL or `gist:<id>`.

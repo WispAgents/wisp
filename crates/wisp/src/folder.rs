@@ -323,6 +323,18 @@ fn formula_yaml(v: &Value) -> String {
 
 /// `wisp output [name] [--json]`.
 pub fn output(c: &Config, o: &Opts) -> i32 {
+    // a name the folder declares no output for is said, exit 1: it printed nothing (`null` with --json), exit 0, so
+    // `url=$(wisp output nope)` was quietly empty (QA 2026-11-30)
+    if let Some(w) = o.words.iter().find(|w| !c.outputs.iter().any(|(k, _)| k == *w)) {
+        let have: Vec<&String> = c.outputs.iter().map(|(k, _)| k).collect();
+        let list = if have.is_empty() {
+            "it declares none".to_owned()
+        } else {
+            format!("it has {}", have.iter().map(|k| k.as_str()).collect::<Vec<_>>().join(", "))
+        };
+        eprintln!("  ✗ no output {w} here: {list}");
+        return 1;
+    }
     let pick: Vec<(&String, &Value)> = c.outputs.iter().filter(|(k, _)| o.words.is_empty() || o.words.contains(k)).collect();
     if o.json || (o.words.len() == 1 && pick.len() == 1) {
         let v = if o.words.len() == 1 {
@@ -364,13 +376,39 @@ pub fn graph(c: &Config) -> i32 {
 
 /// One file in wisp's layout: tabs to two spaces, no trailing blanks, one final newline.
 pub fn fmt_text(text: &str) -> String {
-    let mut out: Vec<String> = text.lines().map(|l| l.replace('\t', "  ").trim_end().to_owned()).collect();
+    // a block scalar's text (`body: |`) is the value itself: a Makefile's tabs, Markdown's trailing double space. It
+    // was rewritten like the rest, and `plan` then showed the skill changed (QA 2026-11-30). Elsewhere tabs and
+    // trailing spaces are layout.
+    let mut block: Option<usize> = None;
+    let mut out: Vec<String> = Vec::new();
+    for l in text.lines() {
+        let indent = l.len() - l.trim_start().len();
+        if let Some(b) = block {
+            if l.trim().is_empty() || indent > b {
+                out.push(l.to_owned());
+                continue;
+            }
+            block = None;
+        }
+        let line = l.replace('\t', "  ").trim_end().to_owned();
+        if block_start(&line) {
+            block = Some(line.len() - line.trim_start().len());
+        }
+        out.push(line);
+    }
     while out.last().is_some_and(String::is_empty) {
         out.pop();
     }
     let mut s = out.join("\n");
     s.push('\n');
     s
+}
+
+/// A line whose value is a block scalar to come (`body: |`, `- >-`, `text: |2+`).
+fn block_start(line: &str) -> bool {
+    let v = line.trim_end().rsplit_once(": ").map_or_else(|| line.trim_start().strip_prefix("- ").unwrap_or(""), |(_, v)| v).trim();
+    let v = v.strip_prefix('|').or_else(|| v.strip_prefix('>'));
+    v.is_some_and(|rest| rest.chars().all(|c| matches!(c, '-' | '+' | '0'..='9')))
 }
 
 /// `wisp fmt [--check]`: the folder's files in wisp's layout. → the files that changed (or would).
@@ -428,6 +466,18 @@ pub fn stored_name(c: &Config, address: &str) -> Option<(String, String)> {
 }
 
 /// `wisp mv <from> <to>`: the declaration and every reference renamed in the folder's files.
+/// The folder's config files as they are, to put back ([`restore`]) when a change to them can't be finished.
+pub fn snapshot(dir: &Path) -> Vec<(String, String)> {
+    files_in(dir)
+}
+
+/// The files as [`snapshot`] read them.
+pub fn restore(dir: &Path, files: &[(String, String)]) {
+    for (f, text) in files {
+        let _ = std::fs::write(dir.join(f), text);
+    }
+}
+
 pub fn mv(dir: &Path, c: &Config, from: &str, to: &str) -> Result<usize> {
     let (fk, _) = from.split_once('.').ok_or_else(|| CliError::said("wisp mv <kind>.<name> <kind>.<new name>"))?;
     if to.split_once('.').map(|(k, _)| k) != Some(fk) {
@@ -717,7 +767,10 @@ pub async fn import_address(c: &Client, ks: &[KindInfo], dir: &Path, address: &s
     let list: Vec<Resource> = serde_json::from_value(c.cmd("resources.export", json!({ "kinds": [k.kind] })).await?)
         .map_err(|e| CliError::said(e.to_string()))?;
     let r = list.into_iter().find(|r| r.name == name).ok_or_else(|| CliError::said(format!("wisp has no {kind} named {name}")))?;
-    if files_in(dir).iter().any(|(_, t)| t.contains(&format!("name: {name}")) || t.contains(&format!("\n  {name}:"))) {
+    // declared by its address, of this kind: a text search refused `agent.rev` for a file declaring `agent.reviewer`
+    // (QA 2026-11-30)
+    let declared = config(&Opts::default(), ks, dir).is_ok_and(|cfg| stored_name(&cfg, address).is_some());
+    if declared {
         return Err(CliError::said(format!("{address} is in the files already")));
     }
     let file = dir.join(format!("{}.wisp.yml", k.section));
@@ -738,6 +791,16 @@ pub fn workspace_cmd(dir: &Path, words: &[String]) -> Result<i32> {
     let st = crate::cli::style();
     let now = workspace(dir);
     let ws_dir = dir.join("workspaces");
+    // what was typed wrong is a usage error (exit 2), and a word too many is said, never dropped (`workspace select zz
+    // extra` selected zz; QA 2026-11-30)
+    let room = if matches!(words.first().map(String::as_str), Some("select" | "new")) { 2 } else { 1 };
+    if words.len() > room {
+        return Err(CliError::Usage(format!(
+            "wisp workspace takes {}: not {}",
+            if room == 2 { "a verb and a name" } else { "one verb" },
+            words[room..].join(" ")
+        )));
+    }
     match words.first().map(String::as_str) {
         None | Some("show") => say(&now),
         Some("list") => {
@@ -755,8 +818,21 @@ pub fn workspace_cmd(dir: &Path, words: &[String]) -> Result<i32> {
         Some(verb @ ("select" | "new")) => {
             let name = words
                 .get(1)
-                .filter(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'))
-                .ok_or_else(|| CliError::said(format!("wisp workspace {verb} <name>")))?;
+                // never a flag's shape (`new -x` made `-x.vars.yml`)
+                .filter(|n| !n.is_empty() && !n.starts_with('-') && n.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'))
+                .ok_or_else(|| CliError::Usage(format!("wisp workspace {verb} <name>")))?;
+            // one name in another case is that workspace's file on a case-blind disk (macOS): `new Dev` beside `dev` read
+            // dev's variables as Dev (QA 2026-11-30)
+            let other = std::fs::read_dir(&ws_dir).into_iter().flatten().flatten().find_map(|e| {
+                e.file_name()
+                    .to_str()
+                    .and_then(|f| f.strip_suffix(".vars.yml"))
+                    .filter(|f| *f != name && f.eq_ignore_ascii_case(name))
+                    .map(str::to_owned)
+            });
+            if let Some(o) = other {
+                return Err(CliError::Usage(format!("{name} is workspace {o}, spelled another way: wisp workspace {verb} {o}")));
+            }
             let file = ws_dir.join(format!("{name}.vars.yml"));
             if verb == "new" {
                 std::fs::create_dir_all(&ws_dir).map_err(|e| CliError::said(e.to_string()))?;
@@ -769,7 +845,7 @@ pub fn workspace_cmd(dir: &Path, words: &[String]) -> Result<i32> {
             std::fs::write(dir.join(".workspace"), format!("{name}\n")).map_err(|e| CliError::said(e.to_string()))?;
             say(&format!("  {} workspace {name}", paint(&st, YELLOW, "→")));
         }
-        Some(other) => return Err(CliError::said(format!("wisp workspace list|show|select|new, not {other}"))),
+        Some(other) => return Err(CliError::Usage(format!("wisp workspace list|show|select|new, not {other}"))),
     }
     Ok(0)
 }
@@ -1019,6 +1095,9 @@ mod tests {
         assert_eq!(split_source("github.com/acme/mods//team"), ("team".into(), String::new()));
         assert!(remote("github.com/acme/x") && !remote("./mods/team"));
         assert_eq!(fmt_text("a:\t1  \n\n\n"), "a:  1\n");
+        // a block scalar's text as written: a Makefile's tab, Markdown's trailing double space (QA 2026-11-30)
+        let mk = "skills:\n  - name: mk\n    body: |\n      all:\n      \techo hi  \n    model: m\t\n";
+        assert_eq!(fmt_text(mk), "skills:\n  - name: mk\n    body: |\n      all:\n      \techo hi  \n    model: m\n");
     }
 
     /// ADR-0130: an unlisted module share is `grid://ada/team#<cap>`; pinning it in lock.yml put `?ref=` after the cap,

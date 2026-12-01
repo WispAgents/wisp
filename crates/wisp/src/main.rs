@@ -79,7 +79,8 @@ fn main() {
         }
     };
     match parsed.action {
-        Action::Version => return say(serve::VERSION),
+        // `--json` (before or after `--version`): one JSON document, as every command gives it (QA 2026-11-30)
+        Action::Version => return say(&version_words(argv.iter().any(|a| a == "--json"))),
         Action::Help => return say(args::HELP),
         Action::Run => {}
     }
@@ -135,7 +136,7 @@ async fn dispatch(p: &Parsed, user_home: &Path, cwd: &Path) -> Result<i32> {
     {
         client::set_on(m);
     }
-    if let Some(slip) = here_only(p).or_else(|| mcp_slip(p)).or_else(|| live_json(p)) {
+    if let Some(slip) = here_only(p).or_else(|| mcp_slip(p)).or_else(|| live_json(p)).or_else(|| no_json(p)) {
         eprintln!("  ✗ {slip}");
         return Ok(cli::USAGE_EXIT);
     }
@@ -281,6 +282,45 @@ fn live_json(p: &Parsed) -> Option<String> {
     })
 }
 
+/// `--json` on a command with no JSON form (`graph` is Graphviz; `workspace`, `init`, `fmt`, `add`, `hook`, `secret` say lines): refused
+/// rather than text on stdout a script then fails to parse (QA 2026-11-30). In a command's shape only: a prompt that
+/// starts with the word is a prompt.
+fn no_json(p: &Parsed) -> Option<String> {
+    const ANSWERS_JSON: [&str; 6] = ["export", "version", "usage", "update", "schema", "shares"];
+    let first = p.words.first()?.as_str();
+    // followed by flags only counts too (`fmt --check --json` printed nothing on stdout)
+    let flags_only = p.words[1..].iter().all(|w| w.starts_with('-'));
+    // `add`, `hook`, `secret` say lines too (`secret rm NOPE --json` printed "✓ NOPE is removed"; QA 2026-11-30)
+    // a group or plugin's name alone lists its verbs as text, as `help` and `skill` print theirs, and `history export`
+    // writes JSONL (several documents) (QA 2026-11-30, round 24); one word that names no command is no task either
+    // (wisp's own one-word commands that answer --json are theirs: `export`, `version`, `usage`, `update` …)
+    let alone = p.words.len() == 1
+        && p.command.is_none()
+        && !first.contains(char::is_whitespace)
+        && !ANSWERS_JSON.contains(&first)
+        && (words::is_group(first) || !words::known(first));
+    let shaped = matches!(first, "graph" | "fmt" | "init") && flags_only
+        || matches!(first, "workspace" | "hook" | "hooks" | "secret" | "secrets") && p.words.len() <= 3
+        || matches!(first, "help" | "skill")
+        || first == "events" && p.words.len() == 1
+        || first == "history" && p.words.get(1).is_some_and(|w| w == "export")
+        || p.command == Some("add")
+        // scripts and type files, and a group's `help` (QA round 27: `completions zsh --json` printed the script)
+        || matches!(p.command, Some("completions" | "sdk"))
+        || first == "shell-init" && p.words.len() <= 2
+        // a bundle or a link opens as lines and a choice (`open x.wisp-task --json` printed text; QA round 30)
+        || first == "open" && p.words.len() == 2 && ["http", "gist:"].iter().any(|s| p.words[1].starts_with(s))
+        || first == "open" && p.words.len() == 2 && p.words[1].ends_with(".wisp-task")
+        || p.words.len() == 2 && p.words[1] == "help" && words::known(first)
+        || alone;
+    (p.flags.json && shaped && p.literal == args::Literal::No).then(|| format!("wisp {first} has no --json form"))
+}
+
+/// wisp's version, or `{"version": …}` for `--json`.
+fn version_words(json: bool) -> String {
+    if json { serde_json::json!({ "version": serve::VERSION }).to_string() } else { serve::VERSION.to_owned() }
+}
+
 /// What `wisp mcp` was given that it can't take. It takes `--repo <dir>` only: any other flag is a slip (`wisp mcp
 /// tools --x` served on).
 fn mcp_slip(p: &Parsed) -> Option<String> {
@@ -305,6 +345,20 @@ fn here_only(p: &Parsed) -> Option<String> {
             "wisp plugin new makes the plugin on this computer: run it on {on}"
         }
         (_, Some("machines")) => "wisp machines is this computer's list of machines: drop --on {on}",
+        // this computer's own setup: `--on box hook install` put the hook in this repo, `skill install` wrote ~/.claude
+        // here, `computer status` said this computer's (QA 2026-11-30, round 22)
+        (_, Some(c @ ("hook" | "hooks" | "skill" | "computer" | "cloud" | "accounts" | "version" | "shell-init")))
+            if p.words.len() <= 3 =>
+        {
+            return Some(format!("wisp {c} works on this computer: run it on {on}"));
+        }
+        // this computer's repo and its .wisp/: `wisp --on box init` wrote files here (QA 2026-11-30)
+        // (by its first word: they route as code verbs; in a command's shape, so `init the database schema` stays a prompt)
+        (_, Some(c @ ("init" | "fmt" | "blame" | "track" | "untrack" | "log" | "tasks" | "workspace")))
+            if p.words.len() <= if c == "workspace" { 3 } else { 2 } =>
+        {
+            return Some(format!("wisp {c} works on this computer's repo, not {on}'s: run it on {on}"));
+        }
         _ => return None,
     };
     Some(what.replace("{on}", on))
@@ -479,20 +533,7 @@ async fn code_verbs(p: &Parsed, port: u16, cwd: &Path, home: &Path) -> Result<Op
     if p.literal == args::Literal::Task {
         return Ok(None);
     }
-    let start = p.argv.iter().position(|a| a == first).map_or(0, |i| i + 1);
-    // `wisp ls -a` is --all (the parser said so); here `-a` would read as --agent
-    let rest: Vec<String> =
-        p.argv[start.min(p.argv.len())..].iter().filter(|a| !(matches!(first, "ls" | "list") && *a == "-a")).cloned().collect();
-    let o = code::opts(&rest);
-    let o = code::Opts {
-        json: o.json || p.flags.json,
-        yes: o.yes || p.flags.yes,
-        dry_run: o.dry_run || p.flags.dry_run,
-        wait: o.wait || p.flags.wait,
-        // `wisp --grid <grid> computer on`: the flag before the command word counts too
-        grid: o.grid.or_else(|| p.flags.grid.clone()),
-        ..o
-    };
+    let o = command_opts(p, first)?;
     if let Some(code) = areas(first, p, &o, port, cwd).await? {
         return Ok(Some(code));
     }
@@ -501,8 +542,14 @@ async fn code_verbs(p: &Parsed, port: u16, cwd: &Path, home: &Path) -> Result<Op
     }
     let connect = || Client::connect(port, true);
     let code = match first {
+        // the whole folder, never a target: the words after it were dropped, so `wisp destroy projects.p1 --yes` removed
+        // every declared resource, and `wisp plan the migration` planned instead of launching (QA 2026-11-30)
         "apply" | "diff" | "validate" | "plan" | "destroy" if !o.files.is_empty() || folder::folder(&o, cwd).is_some() => {
-            code::apply(&connect().await?, first, &o, cwd).await?
+            match folder_words(first, &o.words) {
+                FolderWords::Run => code::apply(&connect().await?, first, &o, cwd).await?,
+                FolderWords::Refuse(said) => return Err(CliError::Usage(said)),
+                FolderWords::Prompt => return Ok(None),
+            }
         }
         // a prompt that starts with init (`wisp init the database schema`) stays one; a flag goes to init, which refuses
         // the ones it doesn't take (`wisp init auto --force` launched an agent)
@@ -521,41 +568,52 @@ async fn code_verbs(p: &Parsed, port: u16, cwd: &Path, home: &Path) -> Result<Op
         "resume" if undetached(&o.words).len() == 1 => {
             repo_cli::resume(&connect().await?, &code::Opts { words: undetached(&o.words), ..o }, &p.flags, cwd).await?
         }
-        "secret" => secret_cli::run(&connect().await?, &o.words).await?,
+        "secret" => secret_cli::run_at(port, &o.words).await?,
         "adopt" => repo_cli::adopt(&connect().await?, &p.argv, &o, cwd).await?,
         "fmt" if o.words.is_empty() => folder::fmt_cmd(&o, cwd)?,
-        "workspace" => folder::workspace_cmd(&folder::folder(&o, cwd).unwrap_or_else(|| cwd.join(".wisp")), &o.words)?,
-        "output" | "graph" | "mv" if folder::folder(&o, cwd).is_some() => folder_view(first, &o, port, cwd).await?,
+        // a folder with .wisp/ only: one made here (`repo/sub/.wisp/`) hid the repo's own (QA 2026-11-30)
+        "workspace" => match folder::folder(&o, cwd) {
+            Some(dir) => folder::workspace_cmd(&dir, &o.words)?,
+            // a verb it doesn't take is the command line's (2) wherever it's typed (it said "no .wisp/ here", 1)
+            None if o.words.first().is_some_and(|v| !matches!(v.as_str(), "list" | "show" | "select" | "new")) => {
+                return Err(CliError::Usage(format!("wisp workspace list|show|select|new, not {}", o.words[0])));
+            }
+            None => return Err(CliError::said("no .wisp/ here: wisp init makes one")),
+        },
+        // several output names (`wisp output m s`): each declared, else a prompt (it launched; QA 2026-11-30)
+        "output" if folder::folder(&o, cwd).is_some() && o.words.len() > 1 => match declared_outputs(&o, port, cwd).await? {
+            Some(have) if o.words.iter().all(|w| have.contains(w)) => folder_view(first, &o, port, cwd).await?,
+            _ => return Ok(None),
+        },
+        "output" | "graph" | "mv" if folder::folder(&o, cwd).is_some() && view_shaped(first, &o.words) => {
+            folder_view(first, &o, port, cwd).await?
+        }
         "import" if o.words.len() == 1 && o.words[0].contains('.') && !o.words[0].contains('/') && !o.words[0].starts_with('.') => {
             let c = connect().await?;
             let ks = code::kinds(&c).await?;
             folder::import_address(&c, &ks, &folder::folder(&o, cwd).unwrap_or_else(|| cwd.join(".wisp")), &o.words[0]).await?
         }
         "schema" if o.words.is_empty() => code::schema(&connect().await?).await?,
+        // a `<kind>.<name>` among the words of `mv` or `import` that the arms above didn't take (no `.wisp/` here, one
+        // address, two to import): the command typed wrong, never a prompt (they launched runs; QA 2026-11-30)
+        // only a kind wisp has: `import users from users.json`, `mv main.rs into src/bin` are prompts (QA round 31)
+        "mv" | "import" if o.words.iter().any(|w| address_shaped(w)) => {
+            let ks = code::kinds(&connect().await?).await?;
+            let kind_of = |w: &String| w.split_once('.').is_some_and(|(k, _)| ks.iter().any(|x| x.named(k)));
+            if o.words.iter().any(|w| address_shaped(w) && kind_of(w)) {
+                return Err(address_slip(first));
+            }
+            return Ok(None);
+        }
         "export" if o.words.iter().any(|w| w.contains('.')) && o.words.iter().all(|w| !w.contains(' ')) => {
             code::export_cmd(&connect().await?, &o).await?
         }
-        "export" if o.words.iter().all(|w| w.bytes().all(|b| b.is_ascii_lowercase() || b == b'-')) => {
-            let c = connect().await?;
-            let ks = code::kinds(&c).await?;
-            if !code::kind_words(&o.words, &ks) {
-                // one word that's no kind, or a kind among them: a slip, named (audit C5); more words are a task
-                if (o.words.len() == 1 || o.words.iter().any(|w| ks.iter().any(|k| k.named(w))))
-                    && let Some(e) = code::unknown_kinds(&o.words, &ks)
-                {
-                    // the kinds there are, then the way out every slip has (QA round 15 #2)
-                    let all = std::iter::once("export")
-                        .chain(o.words.iter().map(String::as_str))
-                        .collect::<Vec<_>>()
-                        .join(" ")
-                        .replace('"', "\\\"");
-                    eprintln!("  ✗ {e}\n  To start a task with these words: wisp -- \"{all}\"   (or quote them as one: wisp \"{all}\")");
-                    return Ok(Some(cli::USAGE_EXIT));
-                }
-                return Ok(None);
-            }
-            code::export_cmd(&c, &o).await?
-        }
+        // any words with no space in them: a name with a digit, a capital or `_` (`export projects repo2`, `export goals
+        // Q3`) went past the slip check and launched a run (QA 2026-11-30)
+        "export" if o.words.iter().all(|w| !w.contains(char::is_whitespace)) => match export_words(&o, port).await? {
+            Some(code) => code,
+            None => return Ok(None),
+        },
         "ls" | "list" if history_cli::wants_history(&o) && !p.flags.watch => history_cli::ls(&connect().await?, &o, &p.flags, cwd).await?,
         "history" if o.words.first().map(String::as_str) == Some("export") => history_cli::export(&connect().await?, &o, cwd).await?,
         "import" if o.words.len() <= 1 => history_cli::import(&connect().await?, &o, home, cwd).await?,
@@ -580,8 +638,198 @@ async fn code_verbs(p: &Parsed, port: u16, cwd: &Path, home: &Path) -> Result<Op
     Ok(Some(code))
 }
 
+/// `wisp export <kind>[.name] …`, or the slip it is (a word that's no kind, a kind among other words); None: a prompt.
+async fn export_words(o: &code::Opts, port: u16) -> Result<Option<i32>> {
+    let c = Client::connect(port, true).await?;
+    let ks = code::kinds(&c).await?;
+    if !code::kind_words(&o.words, &ks) {
+        // one word that's no kind, or a kind among them: a slip, named (audit C5); more words are a task
+        if (o.words.len() == 1 || o.words.iter().any(|w| ks.iter().any(|k| k.named(w))))
+            && let Some(e) = code::unknown_kinds(&o.words, &ks)
+        {
+            // the kinds there are, then the way out every slip has (QA round 15 #2)
+            let all =
+                std::iter::once("export").chain(o.words.iter().map(String::as_str)).collect::<Vec<_>>().join(" ").replace('"', "\\\"");
+            // `export task <id>` is `task export <id>` typed the other way round
+            let id = o.words.get(1).filter(|w| o.words.len() == 2 && scripted::names_task(w) && o.words[0].starts_with("task"));
+            let hint = id.map(|i| format!("\n  A task's spec: wisp task export {i}")).unwrap_or_default();
+            eprintln!("  ✗ {e}{hint}\n  To start a task with these words: wisp -- \"{all}\"   (or quote them as one: wisp \"{all}\")");
+            return Ok(Some(cli::USAGE_EXIT));
+        }
+        return Ok(None);
+    }
+    Ok(Some(code::export_cmd(&c, o).await?))
+}
+
+/// The outputs the folder declares (None: it can't be read).
+async fn declared_outputs(o: &code::Opts, port: u16, cwd: &Path) -> Result<Option<Vec<String>>> {
+    let c = Client::connect(port, true).await?;
+    let ks = code::kinds(&c).await?;
+    let dir = folder::folder(o, cwd).unwrap_or_default();
+    Ok(folder::config(o, &ks, &dir).ok().map(|cfg| cfg.outputs.iter().map(|(k, _)| k.clone()).collect()))
+}
+
+/// `output [name]`, `graph`, `mv <kind>.<name> <kind>.<new>`: other words are a prompt (`wisp graph the dependencies`
+/// drew the folder's graph; QA 2026-11-30).
+fn view_shaped(cmd: &str, words: &[String]) -> bool {
+    match cmd {
+        "output" => words.len() <= 1,
+        "graph" => words.is_empty(),
+        _ => words.len() == 2 && words.iter().all(|w| w.contains('.') && !w.contains(' ')),
+    }
+}
+
+/// `mv` or `import` with an address the arms didn't take: its usage.
+fn address_slip(cmd: &str) -> CliError {
+    CliError::Usage(
+        if cmd == "mv" {
+            "wisp mv <kind>.<name> <kind>.<new name>, in a folder with .wisp/"
+        } else {
+            "wisp import <kind>.<name>: one at a time"
+        }
+        .to_owned(),
+    )
+}
+
+/// `agent.reviewer`: a kind (lowercase letters, `-`) and a name, no spaces.
+fn address_shaped(w: &str) -> bool {
+    w.split_once('.').is_some_and(|(k, n)| {
+        !k.is_empty() && !n.is_empty() && k.bytes().all(|b| b.is_ascii_lowercase() || b == b'-') && !w.contains(char::is_whitespace)
+    })
+}
+
+/// What `wisp apply|diff|validate|plan|destroy` does with the words after it.
+enum FolderWords {
+    Run,
+    /// `<kind>.<name>` targets: it works on the whole folder, which deleting the rest would destroy
+    Refuse(String),
+    /// a sentence: a prompt that starts with the word
+    Prompt,
+}
+
+fn folder_words(cmd: &str, words: &[String]) -> FolderWords {
+    if words.is_empty() {
+        return FolderWords::Run;
+    }
+    if words.iter().all(|w| w.contains('.') && !w.contains(char::is_whitespace)) {
+        let to = if cmd == "destroy" {
+            "remove one: delete it from the .wisp/ file, then wisp apply --prune"
+        } else {
+            "work on one: wisp export <kind>.<name>"
+        };
+        return FolderWords::Refuse(format!("wisp {cmd} works on the whole folder; it takes no {}. To {to}", words.join(" ")));
+    }
+    FolderWords::Prompt
+}
+
 /// `wisp output`, `wisp graph` and `wisp mv` over the declared folder.
 /// The words without `-d`/`--detach` (what returning with the new id is, for verbs that already do).
+/// The options after the command word, the global ones folded in, or the refusal of one said wrong ([`option_slip`]).
+fn command_opts(p: &Parsed, first: &str) -> Result<code::Opts> {
+    let start = p.argv.iter().position(|a| a == first).map_or(0, |i| i + 1);
+    // `wisp ls -a` is --all (the parser said so); here `-a` would read as --agent
+    let rest: Vec<String> =
+        p.argv[start.min(p.argv.len())..].iter().filter(|a| !(matches!(first, "ls" | "list") && *a == "-a")).cloned().collect();
+    let o = code::opts(&rest);
+    let o = code::Opts {
+        json: o.json || p.flags.json,
+        yes: o.yes || p.flags.yes,
+        dry_run: o.dry_run || p.flags.dry_run,
+        wait: o.wait || p.flags.wait,
+        // `wisp --grid <grid> computer on`: the flag before the command word counts too
+        grid: o.grid.or_else(|| p.flags.grid.clone()),
+        ..o
+    };
+    match option_slip(first, &o, &p.argv) {
+        Some(said) => Err(CliError::Usage(said)),
+        None => Ok(o),
+    }
+}
+
+/// A command's option said wrong: a switch given a value that is neither true nor false (`import --yes=maybe` acted as
+/// --yes), a blank filter (`ls --crew=`), or an option `rerun`/`resume` don't read. `rerun` says its own `bad`.
+fn option_slip(first: &str, o: &code::Opts, argv: &[String]) -> Option<String> {
+    o.bad.first().filter(|_| words::known(first) && first != "rerun").cloned().or_else(|| steer_option_slip(first, o, argv))
+}
+
+/// A command on its target with an option it doesn't read: a typo or another case (`rerun last --form latest`,
+/// `resume last --Mode plan`) skipped its route and launched the line as a prompt, and another command's was dropped
+/// (`rerun last --print`, QA round 29; `fresh last --mode plan` ran in auto, `track last --print`, `open x.wisp-task
+/// --run --print`, round 30). Refused, never launched or ignored.
+fn steer_option_slip(first: &str, o: &code::Opts, argv: &[String]) -> Option<String> {
+    let task = |w: Option<&String>| w.is_some_and(|w| scripted::names_task(w));
+    // the target first: an unknown option's value follows it (`rerun last --form latest`)
+    let target = o.words.iter().find(|w| !w.starts_with('-'));
+    let bundle = target.is_some_and(|w| w.ends_with(".wisp-task") || w.starts_with("http") || w.starts_with("gist:"));
+    let own: &[&str] = match first {
+        "rerun" if task(target) || o.last.is_some() => &[
+            "--from",
+            "--formula",
+            "--fill-from-snapshot",
+            "--steps",
+            "--last",
+            "--project",
+            "--agent",
+            "-a",
+            "--model",
+            "--effort",
+            "--mode",
+            "-m",
+            "--factory",
+        ],
+        "resume" if task(target) => &["--agent", "-a", "--model", "--effort", "--mode", "-m", "--factory"],
+        "fresh" if task(target) => &["--print", "-f", "--file"],
+        "open" if bundle => &["--run", "--their-setup", "--import", "--compare", "--password", "--trust"],
+        "open" if task(target) => &["--in", "--print", "--no-adopt"],
+        "track" if task(target) => &["--level", "--project"],
+        "untrack" if task(target) => &["--level"],
+        "notes" if task(target) => &["--set"],
+        "blame" if o.words.len() == 1 => &[],
+        "log" if o.words.len() <= 1 => &["--touching", "--path", "--agent", "--grep", "--tracked", "--repo", "--project"],
+        "adopt" => &["--track", "--hook", "--all", "--session", "--since"],
+        "history" if o.words.first().is_some_and(|w| w == "export") => {
+            &["--since", "--project", "--agent", "--crew", "--workflow", "--formula"]
+        }
+        _ => return None,
+    };
+    // `--timeout` is how long `--wait` waits (launch, rerun and resume refuse it alone)
+    if first == "fresh" && o.timeout.is_some() && !o.wait {
+        return Some("--timeout is how long --wait waits: add --wait, or leave it out".to_owned());
+    }
+    let rest = argv.iter().skip_while(|a| *a != first).skip(1).take_while(|a| *a != "--");
+    let option = |a: &&String| {
+        let b = a.as_bytes();
+        b.len() >= 2 && b[0] == b'-' && (b[1].is_ascii_alphabetic() || b[1] == b'-' && b.get(2).is_some_and(u8::is_ascii_alphabetic))
+    };
+    let bad = rest
+        .filter(option)
+        .map(|a| a.split_once('=').map_or(a.as_str(), |(k, _)| k))
+        .find(|k| !EVERY_COMMAND.contains(k) && !own.contains(k))?;
+    let then = if matches!(first, "rerun" | "resume" | "fresh" | "open") { ". Nothing was launched" } else { "" };
+    Some(format!("wisp {first} doesn't take {bad} (wisp {first} --help lists its options){then}"))
+}
+
+/// The options every command takes (where it runs, its output, how it waits).
+const EVERY_COMMAND: [&str; 17] = [
+    "--on",
+    "--port",
+    "-p",
+    "--cwd",
+    "-C",
+    "--json",
+    "--wait",
+    "-w",
+    "--timeout",
+    "-d",
+    "--detach",
+    "--yes",
+    "-y",
+    "--help",
+    "-h",
+    "--no-open",
+    "--browser",
+];
+
 fn undetached(words: &[String]) -> Vec<String> {
     words.iter().filter(|w| !matches!(w.as_str(), "-d" | "--detach")).cloned().collect()
 }
@@ -606,6 +854,31 @@ async fn folder_view(first: &str, o: &code::Opts, port: u16, cwd: &Path) -> Resu
                     stored.strip_suffix(from.split_once('.').map_or("", |(_, n)| n)).unwrap_or_default(),
                     to.split_once('.').map_or("", |(_, n)| n)
                 );
+                // the files first (it checks the kind), then wisp, and only once the folder declares the new name: wisp
+                // was renamed first, so `mv agent.a skill.b` renamed it there and then refused, and a quoted or JSON
+                // declaration the rewrite can't reach left wisp renamed and the files not, which `apply --prune` then
+                // deleted (QA 2026-11-30)
+                // a name a declaration can hold: `agent.` and `agent.[x` broke the file, `agent.critic.v2` made a dotted name
+                let new = to.split_once('.').map_or("", |(_, n)| n);
+                if new.is_empty() || !new.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '-' || ch == '_') {
+                    return Err(CliError::Usage(format!("{to}: a name is letters, digits, - and _")));
+                }
+                let before = folder::snapshot(&dir);
+                let n = folder::mv(&dir, &cfg, from, to)?;
+                // the files as they were if they no longer read: "Nothing changed" holds
+                let after = match folder::config(o, &ks, &dir) {
+                    Ok(a) => a,
+                    Err(e) => {
+                        folder::restore(&dir, &before);
+                        return Err(e);
+                    }
+                };
+                if folder::stored_name(&after, to).is_none() || folder::stored_name(&after, from).is_some() {
+                    folder::restore(&dir, &before);
+                    return Err(CliError::said(format!(
+                        "{from} couldn't be renamed in its file (a quoted name, or JSON): rename it there by hand, then wisp apply. Nothing changed"
+                    )));
+                }
                 let has = c
                     .cmd("resources.export", serde_json::json!({ "kinds": [kind] }))
                     .await
@@ -613,20 +886,32 @@ async fn folder_view(first: &str, o: &code::Opts, port: u16, cwd: &Path) -> Resu
                 // the rename renames what names it in wisp too (a workflow step's agent, AAC-2): say how many
                 let mut refs = 0;
                 if has {
-                    let done = c.cmd("resources.rename", serde_json::json!({ "kind": kind, "from": stored, "to": new_name })).await?;
+                    // wisp refused: the files go back, so the two never disagree
+                    let done = match c.cmd("resources.rename", serde_json::json!({ "kind": kind, "from": stored, "to": new_name })).await {
+                        Ok(d) => d,
+                        Err(e) => {
+                            folder::restore(&dir, &before);
+                            return Err(e);
+                        }
+                    };
                     refs = done["references"].as_u64().unwrap_or(0);
                 }
-                let n = folder::mv(&dir, &cfg, from, to)?;
                 let in_wisp = match (has, refs) {
                     (false, _) => String::new(),
                     (true, 0) => " and in wisp".to_owned(),
                     (true, 1) => " and in wisp (1 resource that named it too)".to_owned(),
                     (true, r) => format!(" and in wisp ({r} resources that named it too)"),
                 };
-                scripted::say(&format!("  ✓ {from} → {to} in {n} file{}{in_wisp}", if n == 1 { "" } else { "s" }));
+                if o.json {
+                    scripted::say(
+                        &serde_json::json!({ "from": from, "to": to, "files": n, "inWisp": has, "references": refs }).to_string(),
+                    );
+                } else {
+                    scripted::say(&format!("  ✓ {from} → {to} in {n} file{}{in_wisp}", if n == 1 { "" } else { "s" }));
+                }
                 0
             }
-            _ => return Err(CliError::said("wisp mv <kind>.<name> <kind>.<new name>")),
+            _ => return Err(CliError::Usage("wisp mv <kind>.<name> <kind>.<new name>".to_owned())),
         },
     })
 }
@@ -645,7 +930,11 @@ async fn shared_and_cloud(first: &str, p: &Parsed, o: &code::Opts, port: u16, cw
             let c = connect().await?;
             history_cli::task_history(&c, &scripted::whole_id(&c, &o.words[1]).await?, o.json).await?
         }
-        "share" if o.words.len() == 1 && args::session_id(&o.words[0]) => share_cli::share(&connect().await?, &o, cwd).await?,
+        // `last` and short ids as every task verb (`share last` was refused, a short id "no task"; QA 2026-11-30)
+        "share" if o.words.len() == 1 && scripted::names_task(&o.words[0]) => {
+            let c = connect().await?;
+            share_cli::share(&c, &scripted::with_whole_id(&c, o, 0).await?, cwd).await?
+        }
         "share"
             if o.words.len() == 1
                 && o.words[0].split_once('.').is_some_and(|(k, n)| !k.is_empty() && !n.is_empty() && !n.contains(' ')) =>
@@ -656,7 +945,7 @@ async fn shared_and_cloud(first: &str, p: &Parsed, o: &code::Opts, port: u16, cw
             events_cli::run(&connect().await?, &p.argv, o.json).await?
         }
         // `wisp notes <task>`, `--set …` or bare (WISP_TASK); "notes on the refactor" stays a task
-        "notes" if o.words.first().is_none_or(|w| scripted::names_task(w) || w.starts_with("--set")) => {
+        "notes" if o.words.first().is_none_or(|w| scripted::names_task(w) || w.starts_with("--set")) && !words::last_sentence(&p.words) => {
             let c = connect().await?;
             notes_cli::run(&c, &scripted::with_whole_id(&c, o.clone(), 0).await?.words, o.json).await?
         }
@@ -725,7 +1014,7 @@ async fn areas(first: &str, p: &Parsed, o: &code::Opts, port: u16, cwd: &Path) -
         }
         // QA round 11 #1: what people type for these (`wisp version`, v1's `wisp usage`)
         "version" if o.words.is_empty() => {
-            say(serve::VERSION);
+            say(&version_words(o.json));
             0
         }
         "update" if o.words.is_empty() => update_cli::check(&connect().await?, o.json).await?,

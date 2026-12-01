@@ -43,6 +43,98 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **`wisp notes <task> --set`, `wisp open <link> --trust` and `wisp open x.wisp-task --compare` work** (refused, or
+  "--compare needs a value"); `wisp import users from users.json` and `wisp mv main.rs into src/bin` launch as prompts
+  (only a real `<kind>.<name>` is refused as the command typed wrong); `wisp rerun --last N --project P` includes the
+  tasks that ran in a worktree; `wisp adopt --agent` is refused (adopt has no harness filter, it was dropped).
+- **A command refuses an option it doesn't read instead of dropping it** (`wisp fresh last --mode plan` started a turn
+  in auto mode, `--agent codex` was ignored; `track last --print`, `notes last --mode plan`, `log --print`, `adopt --all
+  --print`, `history export --format bogus`, `open x.wisp-task --run --print` exited 0); `open x.wisp-task --run=maybe`
+  (or a blank `--their-setup=`) is refused instead of starting a run; `fresh --timeout` needs `--wait`; `share --json`
+  prints one JSON document (the closing line goes to stderr) and `open <bundle|link> --json` is refused; `share --access`,
+  `--expires`, `--publish` and `--password` are refused without `--to cloud`; a blank `tasks --touching=` or `-f=` is
+  refused.
+- **`rerun`/`resume` refuse an option they don't read** (`wisp rerun last --form latest`, `--From latest`, `wisp resume
+  last --Mode plan` launched the line as a paid run; `rerun last --print` dropped it); a command's switch given a value
+  that is neither true nor false is refused (`wisp import --yes=maybe` imported without asking, `apply --prune=maybe`
+  pruned); `wisp history export --sinc 7d` is refused instead of exporting everything; a blank `--state=`, `--crew=`,
+  `--workflow=`, `--since=` or `--include=` is refused instead of matching everything.
+- **`wisp rerun last --fill-from-snapshot=true` reruns the task** (it launched a new run titled with the words; the same
+  `--k=true` form of `fresh --print`, `share --publish`, `open --run`, `adopt --track` was refused); `wisp ship
+  --steward` takes fix, review or off and refuses anything else before shipping (a typo shipped and the Steward was
+  silently left off); `wisp opne ./x.wisp-task` is refused as a slip of `open`.
+- **An option given an empty value is refused, never dropped** (`wisp "fix it" --agent=`, `--compare ,`, `--model ""`
+  launched without it, and an empty `--compare` exited 0 having done nothing); `--json` on `completions`, `shell-init`,
+  `sdk types` and `<command> help` is refused instead of printing text; `wisp rerun last --from latest` (and `--steps`,
+  `--last`, `--fill-from-snapshot`) work again.
+- **`-v` after a command or prompt is refused, not the version** (`wisp stop last -v` printed the version and stopped
+  nothing; `wisp ls --json -v` printed `{"version":…}`); a switch given a value other than true/false
+  (`--json=maybe`, `--worktree=2`) is refused instead of launching it as part of the prompt; `wisp hlep ls` is refused as a
+  slip of `help`.
+- **A command name with a capital before its verb is refused, never launched** (`wisp Machines list`, `wisp Update
+  apply`, `wisp History export`, `wisp Held last start` started paid runs); a capitalised sentence still launches.
+- **A machine that reconnects keeps its new connection**: a closing older connection could clear it, and every `--on`
+  stream then said the machine was offline while it showed online.
+- **`wisp stop <task> now` is refused, never launched** (`stop last now|please|again`, `stop <id> now` started a paid
+  run); a capitalised verb with `LAST` (`Show LAST`, `Wait Last`) is refused as a slip too.
+- **`--json` is refused where it would print text**: a group or plugin name alone (`wisp goal --json`), `help`,
+  `skill`, `events` alone and `history export` (JSONL); `export`, `version`, `usage`, `update` still answer in JSON.
+- **`wisp --help` describes the group rule as it is**: which groups take a sentence and which always name their verbs.
+- **A slip of `reply`/`btw` with `last` is refused, never launched** (`wisp replly last hello`, `wisp Reply last hello`,
+  `wisp reply lsat hello` launched paid runs); `reply LAST hello` replies to the newest task.
+- **`--json` is refused where there is no JSON form** (`add`, `hook`, `secret`; `secret rm NOPE --json` printed "✓ NOPE
+  is removed").
+- **`wisp adopt the new linter` is a usage error** pointing to `wisp -- …` (it said "no codex session the", exit 1);
+  **`wisp workspace <bad verb>`** is a usage error outside a `.wisp/` folder too.
+- **A misspelled command before its own kind of argument is refused** (`wisp improt agent.x`, `wisp aply agent.a`,
+  `wisp blaem f:1` launched paid runs).
+- **`<verb> last <word>` is a prompt again** (`wisp merge last two commits`, `wisp rerun last migration`, `wisp show last
+  weeks errors` were refused); `<verb> last and …`/`now` is still the command with a word too many.
+- **`--on` is refused for this computer's setup** (`hook`, `skill`, `computer`, `cloud`, `accounts`, `version`): `wisp
+  --on box hook install` installed the hook here.
+- **`wisp secret` usage errors exit 2**, said before connecting; **`version --json`** prints `{"version": …}`; **`share
+  --json`** prints the preview as one JSON document (nothing shared without `--yes`).
+- **A misspelled command with one of its verbs is refused, never launched** (`wisp workspce list`, `wisp updaet apply`,
+  `wisp taks spec <id>` … launched paid runs; alone they were already refused). Only a verb wisp knows counts, so a
+  sentence one letter off a name still launches (`wisp issue with login`, `wisp goals for Q3`).
+- **A launch refuses `--project`, `--draft` and `--queue`**: they belong to other commands, and `wisp "fix it" --project
+  repo` launched "fix it repo".
+- **`wisp fmt --check --json` is refused** like `fmt --json`; **`workspace new`** refuses a name like a flag (`-x`) or one
+  that is an existing workspace in another case (`Dev` beside `dev`).
+- **A task launch refuses another command's flags** (`--dry-run`, `--all`, `--state`, `--watch`, `--limit`, `--admin`
+  …): `wisp "fix the bug" --dry-run` dropped the flag and started a paid run.
+- **`wisp destroy` keeps what another folder applied**, as `--prune` does (`= agent/x (not from this formula: kept)`):
+  it deleted a resource another source owned because this folder declared the same name.
+- **`apply --prune` in a `.wisp/` folder empties a section left empty** (`agents: []`), as with `-f`.
+- **`wisp fmt` leaves block scalar text as written** (a Makefile's tabs, Markdown's trailing spaces).
+- **`wisp mv` refuses a name a declaration can't hold** (`agent.`, `agent.[x`, `agent.a.b`) and restores the files if
+  they no longer read; `wisp output m s` prints both outputs (it launched a task); `wisp workspace` outside a `.wisp/`
+  folder is refused (it made a stray one). The `--prune` and destroy hints name `wisp apply --prune`.
+- **`wisp mv` renames in the files first, and in wisp only once the folder declares the new name**: a quoted name or a
+  `.wisp.json` declaration was renamed in wisp only (`✓ … in 0 files and in wisp`), so the next `apply --prune` deleted
+  it; a rename to another kind renamed it in wisp, then refused. Now nothing changes unless both can.
+- **`mv`/`import` typed wrong is refused, never launched** (`mv agent.a agent.b` outside a folder, `import a.b c.d`).
+- **`wisp output <name>` that isn't declared exits 1**, naming the outputs there; `import` checks the folder's
+  declarations (not a text search that refused `agent.rev` next to `agent.reviewer`).
+- **`workspace`**: usage mistakes exit 2, a word too many is refused, `--on` is refused; `graph|init|fmt|workspace
+  --json` are refused (no JSON form); `mv --json` prints JSON.
+- **`wisp destroy <kind>.<name>` no longer destroys everything**: in a folder with `.wisp/`, `apply|plan|diff|validate|
+  destroy` dropped the words after them, so `destroy projects.p1 --yes` removed every declared resource. A target is
+  refused (they work on the whole folder), and a sentence (`wisp plan the migration`) is a prompt again; `graph`,
+  `output` and `mv` take only their own words.
+- **A misspelled or capitalised task verb before a task is refused** (`wisp shwo last now`, `wisp Show <id> please`
+  launched runs).
+- **`--on` is refused for repo-local commands** (`init`, `fmt`, `blame`, `track`, `untrack`, `log`, `tasks`): `wisp --on
+  box init` wrote `.wisp/` here.
+- **A word too many exits 2** on `notes` and `task spec|export|…` (exit 1, or the second task silently dropped); `mv`
+  usage exits 2; a task id typed in capitals is found.
+- **A mistyped command with `last` is refused, never launched**: `wisp shwo last`, `wisp kill last` and `wisp cancel
+  last` each started a paid run; they now say "did you mean wisp show / wisp stop <id>". `wisp ship|merge|open|share
+  last now` are refused with their usage too.
+- **`wisp export <kind> <name>` with a digit, a capital or `_` in the name is refused as a slip** (`export projects
+  repo2`, `export goals Q3`, `export task <id>`); it launched a run. `export task <id>` points to `task export <id>`.
+- **`wisp open` and `wisp share` take `last` and short ids**; `open <unknown>` exits 4.
+- **"takes one task, not …" says what was typed** (`not last week of commits`), not the id `last` resolved to.
 - **A prompt that starts with "stop" (or "show", "wait", "reply", "btw") and a number is a prompt**: `wisp stop 2
   servers that hang, then restart the last one` stopped your newest task. `stop` takes only task words.
 - **`--timeout` without `--wait` is refused** on a launch and `reply|rerun|resume|run` (it was dropped unchecked).

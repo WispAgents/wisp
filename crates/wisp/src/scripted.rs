@@ -209,7 +209,10 @@ pub fn names_task(w: &str) -> bool {
 pub async fn whole_id(c: &Client, w: &str) -> Result<String> {
     match w {
         "last" => task_id(c, w).await,
-        _ if crate::args::short_id(w) => Ok(task_id(c, w).await.unwrap_or_else(|_| w.to_owned())),
+        // a short id, or one typed in capitals: the whole id as wisp has it
+        _ if crate::args::short_id(w) || (crate::args::plain_ref(w) && w.bytes().any(|b| b.is_ascii_uppercase())) => {
+            Ok(task_id(c, w).await.unwrap_or_else(|_| w.to_owned()))
+        }
         _ => Ok(w.to_owned()),
     }
 }

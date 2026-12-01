@@ -74,13 +74,15 @@ pub async fn run(p: &Parsed, cmd: &str, args: &[String], cwd: &str, port: u16) -
     };
     let c = Client::connect(port, true).await?;
     // `wisp show last`, `stop last`, `merge last`, …: the newest task (QA round 14 #7)
+    let typed = args;
     let resolved: Vec<String>;
     // and a short id (`wisp show 01a22ed16ccf`, as a trailer or a `.wisp/tasks/` file names it): the task it starts
     // (`stop A B` resolves each itself, so an unknown A never stops B being stopped)
     let args = if matches!(cmd, "show" | "stop" | "wait" | "reply" | "btw" | "held" | "ship" | "merge")
         && !(cmd == "stop" && args.len() > 1)
-        && args.first().is_some_and(|a| a == "last" || crate::args::short_id(a))
-    {
+        && args.first().is_some_and(|a| {
+            a == "last" || crate::args::short_id(a) || (crate::args::plain_ref(a) && a.bytes().any(|b| b.is_ascii_uppercase()))
+        }) {
         resolved = std::iter::once(sc::task_id(&c, &args[0]).await?).chain(args[1..].iter().cloned()).collect();
         &resolved[..]
     } else {
@@ -88,7 +90,8 @@ pub async fn run(p: &Parsed, cmd: &str, args: &[String], cwd: &str, port: u16) -
     };
     // one task each: a second id was dropped without a word (QA 2026-11-30); `stop` takes several
     if matches!(cmd, "show" | "wait") && args.len() > 1 {
-        return Err(CliError::Usage(format!("wisp {cmd} takes one task, not {}: wisp {cmd} <task>", args.join(" "))));
+        // as typed: `last` read as its whole id (QA 2026-11-30)
+        return Err(CliError::Usage(format!("wisp {cmd} takes one task, not {}: wisp {cmd} <task>", typed.join(" "))));
     }
     // the ones that wait exit with how the task ended (`sc::wait_exit`); every other command 0 when it worked
     match cmd {

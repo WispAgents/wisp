@@ -51,11 +51,22 @@ fn read_hidden() -> Result<String> {
 }
 
 /// `wisp secret set NAME` / `wisp secret rm NAME`.
+/// `wisp secret …` on the wisp at `port`: the words checked first, a mistake a usage error (exit 2) said before
+/// connecting (it exited 1, after; QA 2026-11-30).
+pub async fn run_at(port: u16, words: &[String]) -> Result<i32> {
+    verb_and_name(words)?;
+    run(&Client::connect(port, true).await?, words).await
+}
+
+fn verb_and_name(words: &[String]) -> Result<(&str, &str)> {
+    match words {
+        [v, n] if v == "set" || v == "rm" || v == "remove" => Ok((v.as_str(), n.as_str())),
+        _ => Err(CliError::Usage("wisp secret set NAME   |   wisp secret rm NAME".to_owned())),
+    }
+}
+
 pub async fn run(c: &Client, words: &[String]) -> Result<i32> {
-    let (verb, name) = match words {
-        [v, n] if v == "set" || v == "rm" || v == "remove" => (v.as_str(), n.as_str()),
-        _ => return Err(CliError::said("usage: wisp secret set NAME   |   wisp secret rm NAME")),
-    };
+    let (verb, name) = verb_and_name(words)?;
     if verb == "set" {
         let v = value(name)?;
         c.cmd("resources.secretSet", json!({ "name": name, "value": v })).await?;

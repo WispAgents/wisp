@@ -987,3 +987,350 @@ fn host_is_refused_on_anything_but_serve() {
     assert_eq!(host_refused(&p(&["ls"])), None);
     assert_eq!(host_refused(&p(&["--", "--host", "x"])), None, "after --: words");
 }
+
+/// QA 2026-11-30 (round 16): `wisp shwo last`, `wisp kill last` and `wisp ship last now` launched paid runs; the same
+/// words with an id were refused.
+#[test]
+fn a_slip_or_a_stray_word_with_last_is_refused_never_launched() {
+    for a in [
+        &["shwo", "last"][..],
+        &["kill", "last"],
+        &["cancel", "last"],
+        &["ship", "last", "now"],
+        &["open", "last", "now"],
+        &["share", "last", "now"],
+    ] {
+        let x = p(a);
+        assert!(x.command.is_none() && not_a_task(&x.words, x.literal, &[]).is_some(), "{a:?} would launch");
+    }
+}
+
+/// QA 2026-11-30 (round 17): a task verb typed wrong before a task and more words launched (`wisp shwo last now`,
+/// `wisp Show <id> please`); a sentence that names no task stays a prompt.
+#[test]
+fn a_misspelled_task_verb_before_a_task_is_refused() {
+    let id = "01a22f57c5cc7079a87d8cd37357eb3d";
+    for a in [&["shwo", "last", "now"][..], &["Show", id, "please"], &["stpo", id, "now"], &["wiat", "01a22f57c5cc", "now"]] {
+        let x = p(a);
+        assert!(matches!(not_a_task(&x.words, x.literal, &[]), Some(NotATask::Near(_))), "{a:?}");
+    }
+    let x = p(&["show", "me", "the", "bug"]);
+    assert!(not_a_task(&x.words, x.literal, &[]).is_none(), "a prompt");
+}
+
+/// QA 2026-11-30 (round 20): a command typed wrong plus one of its verbs launched a run (`wisp workspce list`, `wisp
+/// crwe pause Zed`, `wisp exprot agents`); two letters off with words after it is a prompt (`wisp report bugs`).
+#[test]
+fn a_misspelled_command_before_its_verb_is_refused() {
+    let plugins = vec!["crew".to_owned(), "machines".to_owned()];
+    // (a plugin's own verbs aren't known here: `machnes list` stays a prompt, as `goals for Q3` must)
+    let slips: [&[&str]; 14] = [
+        &["workspce", "list"],
+        &["crwe", "pause", "Zed"],
+        &["plugn", "list"],
+        &["pluign", "enable", "foo"],
+        &["secrte", "rm", "X"],
+        &["hok", "install"],
+        &["clodu", "status"],
+        &["updaet", "apply"],
+        &["computr", "off"],
+        &["histroy", "export"],
+        &["taks", "spec", "abc"],
+        &["imprt", "/tmp/x"],
+        &["worksapce", "new", "dev"],
+        &["grdi", "plan"],
+    ];
+    let missed: Vec<&&[&str]> =
+        slips.iter().filter(|a| !matches!(not_a_task(&p(a).words, Literal::No, &plugins), Some(NotATask::Near(_)))).collect();
+    assert!(missed.is_empty(), "launched: {missed:?}");
+    // round 21: ordinary sentences one letter off a plugin or command name, refused by round 20's first take
+    let prompts: [&[&str]; 17] = [
+        &["issue", "with", "login"],
+        &["goals", "for", "Q3"],
+        &["clip", "the", "video"],
+        &["alter", "the", "table"],
+        &["reviews", "needed"],
+        &["risks", "of", "migration"],
+        &["event", "handling", "broken"],
+        &["budgets", "overrun"],
+        &["ask", "about", "pricing"],
+        &["updated", "deps"],
+        &["updates", "the", "readme"],
+        &["imports", "are", "broken"],
+        &["exports", "fail"],
+        &["workspaces", "are", "slow"],
+        &["secrets", "leak"],
+        &["recipe", "for", "pancakes"],
+        &["report", "bugs"],
+    ];
+    let plugins_all: Vec<String> =
+        ["issues", "goal", "cli", "later", "review", "risk", "events", "budget", "crew", "machines"].map(String::from).to_vec();
+    let refused: Vec<&&[&str]> = prompts.iter().filter(|a| not_a_task(&p(a).words, Literal::No, &plugins_all).is_some()).collect();
+    assert!(refused.is_empty(), "refused: {refused:?}");
+    for a in [&["report", "bugs"][..], &["shop", "for", "milk"], &["fix", "the", "login"]] {
+        let x = p(a);
+        assert!(not_a_task(&x.words, x.literal, &plugins).is_none(), "{a:?} is a prompt");
+    }
+}
+
+/// QA 2026-11-30 (round 22): `<verb> last <a plain word>` is a sentence (`merge last two commits` was refused with
+/// merge's usage); with a joining word it is the verb with words too many (`resume last and add tests`).
+#[test]
+fn a_verb_then_last_then_a_word_is_a_prompt() {
+    for a in [
+        &["merge", "last", "two", "commits"][..],
+        &["rerun", "last", "migration"],
+        &["show", "last", "weeks", "errors"],
+        &["track", "last", "login", "time"],
+        &["notes", "last", "meeting", "summary"],
+    ] {
+        let x = p(a);
+        assert!(x.command.is_none() && not_a_task(&x.words, x.literal, &[]).is_none(), "{a:?} should launch");
+    }
+    for a in [&["resume", "last", "and", "add", "tests"][..], &["ship", "last", "now"]] {
+        let x = p(a);
+        assert!(not_a_task(&x.words, x.literal, &[]).is_some(), "{a:?} should be refused");
+    }
+}
+
+/// QA 2026-11-30 (round 23): `reply`/`btw` take text after the task, so a slip of `<it> last <text>` launched a run
+/// (`replly last hello`, `Reply last hello`, `reply lsat hello`); for the others, `<verb> las …` stays a sentence.
+#[test]
+fn a_slip_of_reply_last_is_refused() {
+    for a in [
+        &["replly", "last", "hello"][..],
+        &["btww", "last", "what", "is", "up"],
+        &["Reply", "last", "hello"],
+        &["REPLY", "LAST", "hello"],
+        &["reply", "lsat", "hello"],
+        &["btw", "las", "why"],
+    ] {
+        let x = p(a);
+        assert!(x.command.is_none() && not_a_task(&x.words, x.literal, &[]).is_some(), "{a:?} would launch");
+    }
+    let x = p(&["reply", "LAST", "hello"]);
+    assert_eq!((x.command, x.words[1].as_str()), (Some("reply"), "last"), "LAST is last");
+    for a in [&["wait", "las", "vegas", "trip"][..], &["merge", "last", "two", "commits"], &["explain", "LAST", "commit"]] {
+        let x = p(a);
+        assert!(x.command.is_none() && not_a_task(&x.words, x.literal, &[]).is_none(), "{a:?} should launch");
+    }
+    assert_eq!(p(&["explain", "LAST", "commit"]).words[1], "LAST", "a prompt's own word as typed");
+}
+
+/// QA 2026-11-30 (round 25): a command or plugin name with a capital, before its own verb, launched (`Machines list`,
+/// `Update apply`, `History export`, `Held last start`); a capitalised sentence launches (`Machines page crashes`).
+#[test]
+fn a_capitalised_command_before_its_verb_is_refused() {
+    let plugins = vec!["machines".to_owned(), "crew".to_owned()];
+    for a in [
+        &["Machines", "list"][..],
+        &["MACHINES", "ls"],
+        &["Update", "apply"],
+        &["History", "export"],
+        &["Workspace", "list"],
+        &["Held", "last", "start"],
+        &["HELD", "last", "skip"],
+    ] {
+        let x = p(a);
+        assert!(x.command.is_none() && not_a_task(&x.words, x.literal, &plugins).is_some(), "{a:?} would launch");
+    }
+    for a in [
+        &["Machines", "page", "crashes"][..],
+        &["Update", "the", "readme"],
+        &["Plan", "the", "migration"],
+        &["Crew", "list", "of", "chores"],
+    ] {
+        let x = p(a);
+        assert!(x.command.is_none() && not_a_task(&x.words, x.literal, &plugins).is_none(), "{a:?} should launch");
+    }
+}
+
+/// QA 2026-12-01 (round 26): `-v` after words printed the version and dropped the command (`stop last -v`), a switch
+/// with a value that isn't true/false went into the prompt (`Fix it --json=maybe`), and `hlep ls` launched.
+#[test]
+fn a_late_version_flag_a_bad_switch_value_and_a_help_slip_are_refused() {
+    use crate::args::Action;
+    assert!(matches!(p(&["-v"]).action, Action::Version));
+    assert!(matches!(p(&["--version"]).action, Action::Version));
+    for a in [&["stop", "last", "-v"][..], &["Fix", "the", "-v", "flag"], &["ls", "--json", "--version"]] {
+        let x = p(a);
+        assert!(matches!(x.action, Action::Run), "{a:?} is the version");
+    }
+    assert_eq!(p(&["Fix", "the", "-v", "flag"]).strays, ["-v"]);
+    for a in [&["Fix", "it", "--json=maybe"][..], &["--wait=maybe", "Fix", "it"], &["Fix", "it", "--worktree=2"]] {
+        assert_eq!(p(a).strays.len(), 1, "{a:?} would launch");
+    }
+    assert_eq!(p(&["Fix", "it", "--json=true"]).strays, Vec::<String>::new());
+    for a in [&["rerun", "last", "-v"][..], &["resume", "last", "--json=maybe"]] {
+        assert!(crate::words::launch_refused(&p(a)).is_some_and(|(_, code)| code == 2), "{a:?} would launch");
+    }
+    let plugins = vec!["machines".to_owned()];
+    for a in [&["hlep", "ls"][..], &["hepl", "show"], &["hepl", "machines"]] {
+        let x = p(a);
+        assert!(x.command.is_none() && not_a_task(&x.words, x.literal, &plugins).is_some(), "{a:?} would launch");
+    }
+    for a in [&["heap", "of", "trouble"][..], &["hlep", "me"], &["yelp", "reviews"]] {
+        let x = p(a);
+        assert!(x.command.is_none() && not_a_task(&x.words, x.literal, &plugins).is_none(), "{a:?} should launch");
+    }
+}
+
+/// QA 2026-12-01 (round 27): round 26's stray check refused `rerun`'s own flags (`rerun last --from latest`); a value
+/// that says nothing (`--agent=`, `--compare ,`) was dropped and the launch went ahead.
+#[test]
+fn rerun_keeps_its_flags_and_a_blank_value_is_refused() {
+    for a in [
+        &["rerun", "last", "--from", "latest"][..],
+        &["rerun", "last", "--steps", "2"],
+        &["rerun", "--last", "2"],
+        &["rerun", "last", "--fill-from-snapshot"],
+    ] {
+        assert!(crate::words::launch_refused(&p(a)).is_none(), "{a:?} refused");
+    }
+    let parse = |a: &[&str]| {
+        let v: Vec<String> = a.iter().map(|s| (*s).to_owned()).collect();
+        crate::args::parse(&v, None, std::path::Path::new("/h"), std::path::Path::new("/w"))
+    };
+    for a in [
+        &["Fix", "it", "--agent="][..],
+        &["Fix", "it", "--compare", ","],
+        &["--compare=", "Fix"],
+        &["Fix", "--model", " "],
+        &["-C=", "Fix"],
+        &["--formula=", "x"],
+    ] {
+        assert!(parse(a).is_err(), "{a:?} launched");
+    }
+    assert!(parse(&["Fix", "it", "--agent=codex"]).is_ok());
+}
+
+/// QA 2026-12-01 (round 28): a command's own switch as `--k=v` (`rerun last --fill-from-snapshot=true`) was split, read as
+/// a sentence and launched; `ship --steward fxi` shipped and dropped the mode; `opne ./x.wisp-task` launched.
+#[test]
+fn command_switches_steward_and_open_slips() {
+    let x = p(&["rerun", "last", "--fill-from-snapshot=true"]);
+    assert_eq!(x.argv, ["rerun", "last", "--fill-from-snapshot"], "its own switch, no stray `true`");
+    assert_eq!(p(&["rerun", "last", "--fill-from-snapshot=false"]).argv, ["rerun", "last"]);
+    assert!(crate::words::launch_refused(&p(&["rerun", "last", "--fill-from-snapshot=maybe"])).is_some());
+    assert_eq!(p(&["fresh", "last", "--print=true"]).argv, ["fresh", "last", "--print"]);
+    let parse = |a: &[&str]| {
+        let v: Vec<String> = a.iter().map(|s| (*s).to_owned()).collect();
+        crate::args::parse(&v, None, std::path::Path::new("/h"), std::path::Path::new("/w"))
+    };
+    assert!(parse(&["ship", "last", "--steward", "fxi"]).is_err());
+    assert_eq!(parse(&["ship", "last", "--steward", "Fix"]).map(|x| x.flags.steward).ok().flatten().as_deref(), Some("fix"));
+    let plugins: Vec<String> = Vec::new();
+    for a in [&["opne", "./team.wisp-task"][..], &["Open", "./team.wisp-task"], &["opne", "https://trywisp.dev/s/abc123"]] {
+        let x = p(a);
+        assert!(x.command.is_none() && not_a_task(&x.words, x.literal, &plugins).is_some(), "{a:?} would launch");
+    }
+    for a in [&["open", "src/app.ts", "and", "add", "logging"][..], &["Open", "the", "settings", "page"], &["opne", "the", "door"]] {
+        let x = p(a);
+        assert!(not_a_task(&x.words, x.literal, &plugins).is_none(), "{a:?} should launch");
+    }
+}
+
+/// QA 2026-12-01 (round 29): an option `rerun`/`resume` don't read (a typo, another case, another command's) launched
+/// the line or was dropped; a command's switch with a junk value acted as on; blank filters were ignored.
+#[test]
+fn rerun_resume_refuse_options_they_dont_read() {
+    let check = |a: &[&str]| {
+        let x = p(a);
+        let start = x.argv.iter().position(|w| w == a[0]).map_or(0, |i| i + 1);
+        crate::steer_option_slip(a[0], &crate::code::opts(&x.argv[start..]), &x.argv)
+    };
+    for a in [
+        &["rerun", "last", "--form", "latest"][..],
+        &["rerun", "last", "--From", "latest"],
+        &["rerun", "last", "-fromlatest"],
+        &["rerun", "last", "--print"],
+        &["rerun", "last", "--level", "full"],
+        &["resume", "last", "--mdoe", "plan"],
+        &["resume", "last", "--MODE=plan"],
+        &["resume", "last", "--print"],
+    ] {
+        assert!(check(a).is_some(), "{a:?} would launch");
+    }
+    for a in [
+        &["rerun", "last", "--from", "latest"][..],
+        &["rerun", "last", "--steps", "2", "-d"],
+        &["rerun", "last", "--fill-from-snapshot", "--json"],
+        &["resume", "last", "--mode", "plan", "--wait"],
+        &["rerun", "the", "--flaky", "tests"],
+    ] {
+        assert!(check(a).is_none(), "{a:?} refused");
+    }
+    let o = |a: &[&str]| crate::code::opts(&a.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>());
+    assert_eq!(o(&["--yes=maybe", "/tmp/x"]).bad.len(), 1);
+    assert_eq!(o(&["--prune=2"]).bad.len(), 1);
+    assert_eq!(o(&["--crew="]).bad.len(), 1);
+    assert_eq!(o(&["--include", ","]).bad.len(), 1);
+    assert_eq!(o(&["--include", "secrets", "--crew", "x", "--yes"]).bad, Vec::<String>::new());
+}
+
+/// QA 2026-12-01 (round 30): commands on their target took options they don't read (`fresh last --mode plan` ran in
+/// auto, `track last --print`, `open x.wisp-task --run --print`); `open x.wisp-task --run=maybe` launched.
+#[test]
+fn commands_refuse_options_they_dont_read() {
+    let check = |a: &[&str]| {
+        let x = p(a);
+        let start = x.argv.iter().position(|w| w == a[0]).map_or(0, |i| i + 1);
+        crate::steer_option_slip(a[0], &crate::code::opts(&x.argv[start..]), &x.argv)
+    };
+    for a in [
+        &["fresh", "last", "--mode", "plan"][..],
+        &["fresh", "last", "--agent", "codex"],
+        &["fresh", "last", "--timeout", "3"],
+        &["track", "last", "--print"],
+        &["notes", "last", "--mode", "plan"],
+        &["blame", "--print", "README.md"],
+        &["log", "--print"],
+        &["adopt", "--all", "--print"],
+        &["open", "t.wisp-task", "--run", "--print"],
+        &["open", "last", "--run"],
+        &["history", "export", "--format", "bogus"],
+    ] {
+        assert!(check(a).is_some(), "{a:?} taken");
+    }
+    for a in [
+        &["fresh", "last", "--print"][..],
+        &["fresh", "last", "--wait", "--timeout", "3"],
+        &["track", "last", "--level", "full"],
+        &["log", "--touching", "src"],
+        &["adopt", "--all", "--since", "7d"],
+        &["open", "t.wisp-task", "--run", "--yes"],
+        &["open", "last", "--in", "codex"],
+        &["history", "export", "--since", "7d", "--json"],
+        &["fresh", "ideas", "for", "--mode", "handling"],
+    ] {
+        assert!(check(a).is_none(), "{a:?} refused");
+    }
+    let o = |a: &[&str]| crate::code::opts(&a.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>());
+    assert_eq!(o(&["x.wisp-task", "--run=maybe"]).bad.len(), 1);
+    assert_eq!(o(&["-f="]).bad.len(), 1);
+}
+
+/// QA 2026-12-01 (round 31): round 30's own-option lists refused real options (`notes last --set goal=x`, `open <link>
+/// --trust`), `open x.wisp-task --compare` said "needs a value", and adopt let an unread `--agent` through.
+#[test]
+fn real_options_are_kept() {
+    let check = |a: &[&str]| {
+        let x = p(a);
+        let start = x.argv.iter().position(|w| w == a[0]).map_or(0, |i| i + 1);
+        crate::steer_option_slip(a[0], &crate::code::opts(&x.argv[start..]), &x.argv)
+    };
+    for a in [
+        &["notes", "last", "--set", "goal=ship it"][..],
+        &["open", "https://grid.example.invalid/s/abc", "--trust"],
+        &["open", "x.wisp-task", "--compare"],
+    ] {
+        assert!(check(a).is_none(), "{a:?} refused");
+    }
+    assert!(check(&["adopt", "--all", "--agent", "codex"]).is_some(), "adopt reads no --agent");
+    let parse = |a: &[&str]| {
+        let v: Vec<String> = a.iter().map(|s| (*s).to_owned()).collect();
+        crate::args::parse(&v, None, std::path::Path::new("/h"), std::path::Path::new("/w"))
+    };
+    assert!(parse(&["open", "x.wisp-task", "--compare"]).is_ok_and(|x| x.flags.compare.is_none()));
+    assert!(parse(&["Fix", "it", "--compare"]).is_err(), "a launch's --compare still takes its list");
+}
