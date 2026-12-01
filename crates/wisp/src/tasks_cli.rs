@@ -551,6 +551,7 @@ pub async fn rerun(c: &Client, o: &Opts, cwd: &Path) -> Result<i32> {
     for id in &ids {
         // a workflow run's task: the workflow runs again, as it ran (it reran the run's held task as a prompt, "Run the
         // workflow workflow: a, b", and its agent did the work alone; workflows QA 2026-12-01)
+        refuse_run_flags(c, id, o).await?;
         if let Some((new, wf)) = rerun_workflow(c, id).await? {
             // `--wait` follows it as `wisp run <wf> --wait` does, its steps and why (a `Reruns` table said neither;
             // workflows QA round 9)
@@ -612,6 +613,24 @@ pub async fn rerun(c: &Client, o: &Opts, cwd: &Path) -> Result<i32> {
         say(&serde_json::to_string_pretty(&rows).unwrap_or_default());
     }
     Ok(code)
+}
+
+/// A run reruns as it ran: `--from` and `--formula` are a task's (they were dropped; workflows QA round 12).
+async fn refuse_run_flags(c: &Client, id: &str, o: &Opts) -> Result<()> {
+    if (o.from.is_some() || !o.formulas.is_empty()) && is_run_task(c, id).await {
+        return Err(CliError::Usage(format!(
+            "{id} is a workflow run: it reruns as it ran (wisp rerun {id}); for the workflow as it is now, wisp run <name> [k=v…]"
+        )));
+    }
+    Ok(())
+}
+
+/// Whether `id` is the task a workflow run was made for (`wisp run <workflow>`'s).
+async fn is_run_task(c: &Client, id: &str) -> bool {
+    let Ok(t) = c.cmd("runtime.get", json!({ "id": id })).await else { return false };
+    t.pointer("/ext/wisp.workflows/runs")
+        .and_then(Value::as_array)
+        .is_some_and(|runs| runs.iter().any(|r| s(r, "id") == id && r.get("held").and_then(Value::as_bool) == Some(true)))
 }
 
 /// `id` is the task a workflow run was made for (`wisp run <workflow>`): that workflow started again with the inputs

@@ -69,6 +69,26 @@ async fn wait(c: &Client, f: &crate::args::Flags, args: &[String], limit: std::t
         runs.iter().any(|r| r.get("id").and_then(Value::as_str) == Some(id) && r.get("held").and_then(Value::as_bool) == Some(true))
     });
     if held && w.get("timedOut").is_none() {
+        // the task can land before the run's last view is written (a `stop` right after the start printed it
+        // `running`; workflows QA round 12): that view, a moment later
+        let run_state = |t: &Value| {
+            t.pointer("/ext/wisp.workflows/runs")
+                .and_then(Value::as_array)
+                .and_then(|r| r.iter().find(|r| r.get("id").and_then(Value::as_str) == Some(id)))
+                .and_then(|r| r.get("state"))
+                .and_then(Value::as_str)
+                .map(str::to_owned)
+        };
+        let ended = |t: &Value| run_state(t).is_some_and(|s| matches!(s.as_str(), "done" | "failed" | "stopped"));
+        let w = if ended(&w) {
+            w
+        } else {
+            tokio::time::timeout(std::time::Duration::from_secs(10), crate::attach::until(c, id, ended))
+                .await
+                .ok()
+                .and_then(Result::ok)
+                .unwrap_or(w)
+        };
         return Ok(crate::tasks_cli::ended_run(&w, id, f.json));
     }
     sc::shown(c, f, id, Some(w)).await
@@ -352,9 +372,12 @@ fn wisp_automations_params(prompt: &str) -> String {
 /// `wisp run <name> [values]` reached here: no workflow or declared task has that name, so it's a task.
 #[allow(clippy::many_single_char_names)] // c, p, a, m, w as in the rest of the CLI
 async fn recipe_run(c: &Client, p: &Parsed, args: &[String], cwd: &str, limit: std::time::Duration) -> Result<i32> {
-    let mut all = vec!["run".to_owned()];
-    all.extend(args.iter().cloned());
-    let prompt = all.join(" ");
+    // one quoted argument is the prompt (`wisp run "add a pow function"` sent "run add a pow function"; workflows QA
+    // round 12); words typed bare keep `run` (`wisp run the tests`)
+    let prompt = match args {
+        [one] if one.contains(char::is_whitespace) => one.clone(),
+        _ => std::iter::once("run".to_owned()).chain(args.iter().cloned()).collect::<Vec<_>>().join(" "),
+    };
     let mut a = sc::launch_args(&p.flags, &prompt, cwd);
     sc::in_project(c, &mut a).await;
     let m = c.cmd("runtime.create", a).await?;
