@@ -1231,7 +1231,9 @@ pub fn launch_refused(p: &Parsed) -> Option<(String, i32)> {
         (f.timeout.is_some() && !f.wait && !p.argv.iter().any(|a| a == "--wait" || a == "-w"))
             .then(|| "--timeout is how long --wait waits: add --wait, or leave it out. Nothing was launched".to_owned())
     };
-    let words = || bad_launch_words(f.mode.as_deref(), f.effort.as_deref(), f.model.as_deref()).or_else(lone_timeout);
+    // a folder that's there, as `--cwd` (`--also /nonexistent` launched with it in the spec; QA round 36)
+    let also = || f.also.iter().find(|d| !d.is_dir()).map(|d| format!("--also {}: no such folder. Nothing was launched", d.display()));
+    let words = || bad_launch_words(f.mode.as_deref(), f.effort.as_deref(), f.model.as_deref()).or_else(lone_timeout).or_else(also);
     let said = match steering(p) {
         // the commands that start or steer a run take the same words a launch does: `reply --effort bogus` was queued,
         // `rerun --effort bogus` stored it, `--mode bogus` said serde's "unknown variant" (QA 2026-11-30)
@@ -1260,9 +1262,10 @@ pub fn launch_refused(p: &Parsed) -> Option<(String, i32)> {
 fn not_for_launch(argv: &[String]) -> Option<String> {
     const SHORT: [&str; 7] = ["-m", "-a", "-C", "-w", "-y", "-d", "-p"];
     // `--project`, `--draft` (ship's), `--queue` (reply's): known to a launch's word list, read by none of it
-    // (`wisp "fix it" --project repo` launched "fix it repo"); `--browser`/`-b`/`--no-open` are the app's, read only
-    // by `wisp` alone (`wisp Make --browser work` launched "Make work"; QA round 36)
-    const UNREAD: [&str; 6] = ["--project", "--draft", "--queue", "--browser", "-b", "--no-open"];
+    // (`wisp "fix it" --project repo` launched "fix it repo"); `--browser`/`-b` are the app's, read only by `wisp` alone
+    // (`wisp Make --browser work` launched "Make work"; QA round 36). `--no-open` stays harmless: scripts pass it to every
+    // call so nothing opens a browser.
+    const UNREAD: [&str; 5] = ["--project", "--draft", "--queue", "--browser", "-b"];
     let flag = argv.iter().take_while(|a| *a != "--").find(|a| {
         a.starts_with('-')
             && (!crate::args::LAUNCH_FLAGS.contains(&a.as_str()) || UNREAD.contains(&a.as_str()))

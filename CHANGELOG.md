@@ -56,8 +56,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **`wisp rerun <id> --last N` reruns each task once** (the same task twice, two paid runs); a short flag between a
   prompt's words stays a word (`wisp Why does grep -w fail here` waited, `Fix ssh -p 22 in deploy.sh` switched port);
   `wisp ls --since 7d --agnet codex` (and `ls --repo --bogus`) refuse the typo; `wisp open <task> --in` takes a harness
-  wisp knows (any word was run as a program); `--also` refuses a folder that isn't there; a launch refuses `--browser`
-  and `--no-open`; `wisp git status --path .` works and a verb's missing field is a usage error; `wisp usage --agent`
+  wisp knows (any word was run as a program); `--also` refuses a folder that isn't there; a launch refuses `--browser`; `wisp git status --path .` works and a verb's missing field is a usage error; `wisp usage --agent`
   and `skill install --agent` refuse an unknown harness; hints leave `--draft`/`--help` out of the launch flags.
 - **Every refusal's "a task that says this" hint runs what you typed, where you typed it**: the plugin-off, router, git,
   `help` and group hints keep `--on <machine>` and the launch flags (`Switch it on: wisp --on bee plugin enable …`), and

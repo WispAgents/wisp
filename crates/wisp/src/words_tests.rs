@@ -1405,7 +1405,8 @@ fn short_flags_inside_prompts_stay_words() {
         let v: Vec<String> = a.iter().map(|s| (*s).to_owned()).collect();
         crate::args::parse(&v, None, std::path::Path::new("/h"), std::path::Path::new("/w"))
     };
-    assert!(parse(&["fix", "it", "--also", "/nonexistent-wisp-dir"]).is_err());
+    let also = parse(&["fix", "it", "--also", "/nonexistent-wisp-dir"]).expect("parsed");
+    assert!(crate::words::launch_refused(&also).is_some(), "a missing --also folder is refused before launching");
 }
 
 /// QA 2026-12-01 (round 37): a long launch flag between a prompt's words was taken as wisp's (`explain the --wait

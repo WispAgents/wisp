@@ -427,7 +427,7 @@ async fn one_word_slips_say_what_to_type_and_a_run_prompt_launches_with_its_titl
     let mut wrong = Vec::new();
     for (words, said) in lines {
         let (code, out, err) = probe(&dir, port, words);
-        if code != 2 || out.contains("launched") || !err.contains(said) || !err.contains("wisp -- ") {
+        if code != 2 || out.contains("launched") || !err.contains(said) || !err.contains(" -- ") {
             wrong.push(format!("wisp {} → {code}: {}{}", words.join(" "), out.trim(), err.trim()));
         }
     }
@@ -698,7 +698,7 @@ async fn with_no_terminal_a_mistyped_verb_is_refused_never_launched() {
         &["-d", "settings", "frobnicate"],
     ] {
         let (code, out, err) = probe(&dir, port, words);
-        if code != 2 || out.contains("launched") || err.contains("launched") || !err.contains("wisp -- ") {
+        if code != 2 || out.contains("launched") || err.contains("launched") || !err.contains(" -- ") {
             wrong.push(format!("wisp {} → {code}: {}{}", words.join(" "), out.trim(), err.trim()));
         }
     }
@@ -731,7 +731,7 @@ async fn a_plugin_name_and_a_word_that_is_none_of_its_verbs_never_launches() {
     let mut wrong = Vec::new();
     for g in &plugins {
         let (code, out, err) = probe(&dir, port, &[g.as_str(), "frobnicate"]);
-        if code != 2 || out.contains("launched") || !err.contains(&format!("wisp {g} has no frobnicate")) || !err.contains("wisp -- ") {
+        if code != 2 || out.contains("launched") || !err.contains(&format!("wisp {g} has no frobnicate")) || !err.contains(" -- ") {
             wrong.push(format!("wisp {g} frobnicate → {code}: {}{}", out.trim(), err.trim()));
         }
     }

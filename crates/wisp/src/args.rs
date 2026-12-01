@@ -565,14 +565,7 @@ fn set(f: &mut Flags, a: &str, value: &mut dyn FnMut() -> Result<String, UsageEr
         "--model" => f.model = Some(filled()?),
         "--effort" => f.effort = Some(filled()?),
         "--cwd" | "-C" => f.cwd = Some(expand(&filled()?, home, cwd)),
-        // a folder that's there, as `--cwd` (`--also /nonexistent` launched with it in the spec; QA round 36)
-        "--also" => {
-            let dir = expand(&filled()?, home, cwd);
-            if !dir.is_dir() {
-                return Err(UsageError(format!("--also {}: no such folder", dir.display())));
-            }
-            f.also.push(dir);
-        }
+        "--also" => f.also.push(expand(&filled()?, home, cwd)),
         "--state" => f.state = Some(filled()?),
         "--limit" => f.limit = Some(count(a, &value()?)?),
         "--json" => f.json = true,
