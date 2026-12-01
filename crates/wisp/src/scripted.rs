@@ -680,13 +680,22 @@ pub async fn reply(c: &Client, f: &Flags, args: &[String], limit: Duration) -> R
     shown(c, f, id, Some(w)).await
 }
 
-pub fn btw_out(f: &Flags, b: &Value) {
+/// A side answer, said; Err: it failed or was dismissed (it printed a blank line and exited 0, QA 2026-11-30).
+pub fn btw_out(f: &Flags, b: &Value) -> Result<()> {
+    let error = s(b, "error");
+    if !error.is_empty() && s(b, "answer").is_empty() {
+        if f.json {
+            out(f, b, "");
+        }
+        return Err(CliError::said(error));
+    }
     let text = if b.get("pending") == Some(&json!(true)) {
         "  … still answering; it will show on the card".to_owned()
     } else {
         s(b, "answer").to_owned()
     };
     out(f, b, &text);
+    Ok(())
 }
 
 /// The side answer, once it's in (the task's `ext["wisp.runtime"].btw`, from its topic; at most 6 minutes).

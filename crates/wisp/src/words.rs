@@ -988,16 +988,29 @@ pub fn bad_launch_words(mode: Option<&str>, effort: Option<&str>, model: Option<
 /// `--effort` or `--model` doesn't take ([`bad_launch_words`]). Both are the command line, so they exit
 /// `cli::USAGE_EXIT` (they exited 1, a refusal's code). None: a command, or a launch to go ahead with.
 pub fn launch_refused(p: &Parsed) -> Option<(String, i32)> {
-    if p.command.is_some() {
+    let f = &p.flags;
+    let words = || bad_launch_words(f.mode.as_deref(), f.effort.as_deref(), f.model.as_deref());
+    let said = match steering(p) {
+        // the commands that start or steer a run take the same words a launch does: `reply --effort bogus` was queued,
+        // `rerun --effort bogus` stored it, `--mode bogus` said serde's "unknown variant" (QA 2026-11-30)
+        Some(_) => words()?,
+        None if p.command.is_none() => p.strays.first().map(|stray| launch_stray(&p.words, stray)).or_else(words)?,
+        None => return None,
+    };
+    Some((said, crate::cli::USAGE_EXIT))
+}
+
+/// Commands that start a run or send one a turn, with `--agent`, `--model`, `--effort` and `--mode` as a launch has.
+pub const STEERS_A_RUN: [&str; 4] = ["reply", "resume", "rerun", "run"];
+
+/// The [`STEERS_A_RUN`] command these words are (its first word: `rerun` and `resume` route as code verbs, with no
+/// `command`), never a prompt that starts with one (`--`).
+pub fn steering(p: &Parsed) -> Option<&'static str> {
+    if p.literal != crate::args::Literal::No {
         return None;
     }
-    let f = &p.flags;
-    let said = p
-        .strays
-        .first()
-        .map(|stray| launch_stray(&p.words, stray))
-        .or_else(|| bad_launch_words(f.mode.as_deref(), f.effort.as_deref(), f.model.as_deref()))?;
-    Some((said, crate::cli::USAGE_EXIT))
+    let first = p.command.or_else(|| p.words.first().map(String::as_str))?;
+    STEERS_A_RUN.iter().find(|c| **c == first).copied()
 }
 
 /// `--host` on anything but `wisp serve` (and `wisp grid`, whose own binary parses its flags): it was read only there

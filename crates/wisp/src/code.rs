@@ -41,6 +41,8 @@ pub struct Opts {
     /// `--timeout 30s|10m|2h` with `--wait` (`scripted::wait_timeout`): it was a word, and `wisp rerun <id> --wait
     /// --timeout 4s` printed the usage (QA 2026-11-30)
     pub timeout: Option<String>,
+    /// a count flag given a value that isn't one (`--steps abc`): said by the command that reads it, never dropped
+    pub bad: Vec<String>,
     pub crew: Option<String>,
     pub workflow: Option<String>,
     /// `--since 7d` (or 12h, 30m, a date)
@@ -98,8 +100,13 @@ pub fn opts(argv: &[String]) -> Opts {
             "--include" => o.include.extend(val(&mut it).split(',').map(str::to_owned)),
             "--format" => o.format = Some(val(&mut it)),
             "--from" => o.from = Some(val(&mut it)),
-            "--steps" => o.steps = val(&mut it).parse().ok(),
-            "--last" => o.last = val(&mut it).parse().ok(),
+            "--steps" | "--last" => {
+                let v = val(&mut it);
+                match v.parse::<usize>() {
+                    Ok(n) if n > 0 => *(if k == "--steps" { &mut o.steps } else { &mut o.last }) = Some(n),
+                    _ => o.bad.push(format!("{k} {v}: a whole number above 0")),
+                }
+            }
             "--project" => o.project = Some(val(&mut it)),
             "--crew" => o.crew = Some(val(&mut it)),
             "--workflow" => o.workflow = Some(val(&mut it)),
@@ -655,7 +662,8 @@ pub fn unknown_kinds(words: &[String], ks: &[KindInfo]) -> Option<String> {
 }
 
 pub async fn export_cmd(c: &Client, o: &Opts) -> Result<i32> {
-    let format = match export_format(o.format.as_deref()) {
+    // `--json` is `--format json` (it printed YAML, QA 2026-11-30)
+    let format = match export_format(o.format.as_deref().or(o.json.then_some("json"))) {
         Ok(f) => f,
         Err(e) => {
             eprintln!("  ✗ {e}");

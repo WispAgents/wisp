@@ -116,7 +116,8 @@ pub async fn task(c: &Client, o: &Opts) -> Result<i32> {
             {
                 doc.insert("formula".into(), snap["formula"].clone());
             }
-            say(yaml(&Value::Object(doc)).trim_end());
+            let doc = Value::Object(doc);
+            say(if o.json { serde_json::to_string_pretty(&doc).unwrap_or_default() } else { yaml(&doc) }.trim_end());
         }
         "formula" => {
             let snap = c.cmd("runtime.snapshot", json!({ "of": id })).await?;
@@ -127,7 +128,11 @@ pub async fn task(c: &Client, o: &Opts) -> Result<i32> {
                     doc.insert(k.clone(), v.clone());
                 }
             }
-            say(&format!("# the formula {id} ran with (@{})\n{}", s(&snap, "hash"), yaml(&Value::Object(doc)).trim_end()));
+            if o.json {
+                say(&serde_json::to_string_pretty(&Value::Object(doc)).unwrap_or_default());
+            } else {
+                say(&format!("# the formula {id} ran with (@{})\n{}", s(&snap, "hash"), yaml(&Value::Object(doc)).trim_end()));
+            }
         }
         other => return Err(CliError::said(format!("wisp task {other}: spec, export or formula"))),
     }
@@ -452,6 +457,13 @@ async fn rerun_one(c: &Client, id: &str, formula: Option<&String>, o: &Opts, cwd
 
 /// `wisp rerun <id>… | --last N [--project P]`.
 pub async fn rerun(c: &Client, o: &Opts, cwd: &Path) -> Result<i32> {
+    // a bad count or --from was dropped and every step rerun from the old commit (QA 2026-11-30)
+    if let Some(bad) = o.bad.first() {
+        return Err(CliError::Usage(bad.clone()));
+    }
+    if let Some(from) = o.from.as_deref().filter(|f| *f != "latest" && *f != "base") {
+        return Err(CliError::Usage(format!("--from {from}: latest (the code as it is now) or base (where it ran, the default)")));
+    }
     let limit = crate::scripted::wait_limit(o.timeout.as_deref())?;
     let st = crate::cli::style();
     let mut ids: Vec<String> = Vec::new();
@@ -478,17 +490,26 @@ pub async fn rerun(c: &Client, o: &Opts, cwd: &Path) -> Result<i32> {
     let formulas: Vec<Option<&String>> = if o.formulas.is_empty() { vec![None] } else { o.formulas.iter().map(Some).collect() };
     let mut failed = 0;
     let mut made: Vec<(String, String, String)> = Vec::new();
+    // `--json`: one object per rerun, as it was made (and how it ended, with --wait); it printed the lines (QA 2026-11-30)
+    let mut rows: Vec<Value> = Vec::new();
+    let talk = |line: String| {
+        if !o.json {
+            say(&line);
+        }
+    };
     for id in &ids {
         for f in &formulas {
             let label = f.map_or_else(|| "as it ran".to_owned(), String::clone);
             match rerun_one(c, id, *f, o, cwd).await? {
                 Ok(new) => {
-                    say(&format!("  {} {id} → {new}  ({label})", paint(&st, GREEN, "◌")));
+                    talk(format!("  {} {id} → {new}  ({label})", paint(&st, GREEN, "◌")));
+                    rows.push(json!({ "of": id, "id": new, "formula": label }));
                     made.push((id.clone(), label, new));
                 }
                 Err(why) => {
                     failed += 1;
-                    say(&format!("  {} {id}: {why}", paint(&st, RED, "✗")));
+                    talk(format!("  {} {id}: {why}", paint(&st, RED, "✗")));
+                    rows.push(json!({ "of": id, "formula": label, "error": why }));
                 }
             }
         }
@@ -497,19 +518,25 @@ pub async fn rerun(c: &Client, o: &Opts, cwd: &Path) -> Result<i32> {
     // a limit and exited 0 whatever they did; QA 2026-11-30)
     let mut code = i32::from(failed > 0);
     if o.wait && !made.is_empty() {
-        say(&format!("\n{}", paint(&st, BOLD, "Reruns")));
+        talk(format!("\n{}", paint(&st, BOLD, "Reruns")));
         let until = std::time::Instant::now() + limit;
         for (of, label, id) in &made {
             let w = crate::scripted::wait(c, id, until.saturating_duration_since(std::time::Instant::now())).await?;
             let late = w.get("timedOut").and_then(Value::as_bool) == Some(true);
             let seen = if late { w.get("last").filter(|l| !l.is_null()).cloned().unwrap_or_default() } else { w.clone() };
             let state = if late { format!("{}, still running", s(&seen, "state")) } else { s(&w, "state").to_owned() };
-            say(&format!("  {of}  {}  {}  {}", paint(&st, DIM, label), state, id));
+            talk(format!("  {of}  {}  {}  {}", paint(&st, DIM, label), state, id));
+            if let Some(r) = rows.iter_mut().find(|r| r["id"] == json!(id)) {
+                r["state"] = json!(s(&seen, "state"));
+                r["timedOut"] = json!(late);
+            }
             code = code.max(crate::scripted::wait_exit(&seen, None, late));
         }
-        return Ok(code);
     } else if let Some(hint) = rerun_hint(&made.iter().map(|(_, _, id)| id.as_str()).collect::<Vec<_>>()) {
-        say(&format!("  {}", paint(&st, DIM, &hint)));
+        talk(format!("  {}", paint(&st, DIM, &hint)));
+    }
+    if o.json {
+        say(&serde_json::to_string_pretty(&rows).unwrap_or_default());
     }
     Ok(code)
 }

@@ -159,6 +159,10 @@ pub async fn track(c: &Client, o: &Opts, cwd: &Path) -> Result<i32> {
         a["repo"] = json!(root(cwd).display().to_string());
     }
     let t = c.cmd("history.track", a).await?;
+    if o.json {
+        say(&serde_json::to_string_pretty(&t).unwrap_or_default());
+        return Ok(0);
+    }
     let st = crate::cli::style();
     for f in t["files"].as_array().into_iter().flatten().filter_map(Value::as_str) {
         say(&format!("  {} {f}", wisp_cli_core::term::paint(&st, wisp_cli_core::term::GREEN, "+")));
@@ -577,6 +581,10 @@ pub async fn adopt(c: &Client, argv: &[String], o: &Opts, cwd: &Path) -> Result<
         let since = o.since.as_deref().and_then(|t| crate::history_cli::since_ms(t, now).ok()).unwrap_or(0);
         want = sessions.iter().filter(|x| x["updatedAt"].as_i64().unwrap_or(0) >= since).map(|x| s(x, "id").to_owned()).collect();
     }
+    if want.is_empty() && o.json {
+        say(&serde_json::to_string_pretty(&sessions).unwrap_or_default());
+        return Ok(0);
+    }
     if want.is_empty() {
         if sessions.is_empty() {
             say("  no sessions outside wisp in this folder (Claude Code, Codex)");
@@ -596,7 +604,11 @@ pub async fn adopt(c: &Client, argv: &[String], o: &Opts, cwd: &Path) -> Result<
             .map_or_else(|| if id.len() == 36 && id.contains('-') { "claude" } else { "codex" }.to_owned(), |x| s(x, "harness").to_owned());
         let made = c.cmd("runtime.adoptSession", json!({ "harness": harness, "id": id })).await?;
         let task = s(&made, "id").to_owned();
-        say(&format!("  ✓ {harness} session {id} → task {task} (a follow-up continues it there)"));
+        if o.json {
+            say(&serde_json::to_string(&json!({ "harness": harness, "session": id, "id": task })).unwrap_or_default());
+        } else {
+            say(&format!("  ✓ {harness} session {id} → task {task} (a follow-up continues it there)"));
+        }
         if track {
             let mut o2 = o.clone();
             o2.words = vec![task];
