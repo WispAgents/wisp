@@ -251,6 +251,12 @@ pub async fn generated(c: &Client, cat: &Catalogue, words: &[String], argv: &[St
             // after this run's machine and launch flags (`--mode plan` went into the prompt; QA round 34)
             // (the launch flags are in the head only: after `--` they became the prompt's words; QA round 37)
             let verb: Vec<String> = words[..taken].iter().map(|w| shell_word(w)).collect();
+            // a field the verb needs: its help, never a prompt (`wisp history list` offered a paid "history list"; QA
+            // round 41)
+            if u.to_string().contains("needs --") {
+                eprintln!("  ✗ {u}\n  wisp {} --help lists what it takes", verb.join(" "));
+                return Ok(Some(USAGE_EXIT));
+            }
             let tail = crate::words::hint_tail(&rest, &[]);
             eprintln!("  ✗ {u}\n  a task that says this: {} -- {} {tail}", crate::words::hint_head(), verb.join(" "));
             return Ok(Some(USAGE_EXIT));
@@ -259,10 +265,13 @@ pub async fn generated(c: &Client, cat: &Catalogue, words: &[String], argv: &[St
     machine_by_name(c, &v.info.id, &mut args).await?;
     here_paths(c, &mut args);
     // a task as every task verb takes it: `last`, a short id (`goal set last …` said "no task last"; QA round 40)
-    let task_key = if v.info.id.starts_with("goal.") || v.info.id.starts_with("runtime.") { "id" } else { "sessionId" };
+    let tasks = ["goal.", "runtime.", "review."];
+    let task_key = if tasks.iter().any(|t| v.info.id.starts_with(t)) { "id" } else { "sessionId" };
     // (a task that isn't there is "no task", exit 4: `goal check nonexistent` said "No finished turn", exit 1)
     for k in [task_key, "sessionId"] {
         if let Some(Value::String(s)) = args.get(k).cloned().filter(|s| s.as_str().is_some_and(|s| !s.is_empty())) {
+            // `LAST` in any case is `last`, as the task verbs take it (QA round 41)
+            let s = if s.eq_ignore_ascii_case("last") { "last".to_owned() } else { s };
             args[k] = Value::String(crate::scripted::task_id(c, &s).await?);
         }
     }
