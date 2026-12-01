@@ -774,7 +774,12 @@ fn prompt_flags(input: &[String], home: &Path, cwd: &Path) -> Vec<bool> {
             // a task verb's word that names no task here is a prompt too (`wisp reply to the --agent codex issue` ran on
             // codex; QA round 41)
             let group = crate::words::is_group(&input[first]);
-            let prompt = listed && (!group || next.is_some_and(|w| !crate::words::own_verb(&input[first], w)));
+            // (only the groups a prompt may start with: a strict one keeps its flags and refuses the slip, `wisp task
+            // --on bee spek last` launched; QA round 49)
+            let prompt = listed
+                && (!group
+                    || crate::words::PROMPT_GROUPS.contains(&input[first].as_str())
+                        && next.is_some_and(|w| !crate::words::own_verb(&input[first], w)));
             if !prompt {
                 return mid;
             }

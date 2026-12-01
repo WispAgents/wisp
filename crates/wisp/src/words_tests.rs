@@ -1602,3 +1602,18 @@ fn flags_in_a_refused_line_stay_wisps() {
         assert!(x.words.len() == a.len() && x.flags.agent.is_none() && !x.flags.wait, "{a:?}: {:?}", x.words);
     }
 }
+
+/// QA 2026-12-01 (round 49): a strict group, one of wisp's flags and a misspelled verb launched (`wisp task --on bee spek
+/// last`); a task verb, a slip and a task id launched (`wisp show lsat 01a230a9d000`).
+#[test]
+fn strict_groups_keep_flags_and_a_slip_before_an_id_is_refused() {
+    let plugins: Vec<String> = Vec::new();
+    let x = p(&["task", "--on", "bee", "spek", "last"]);
+    assert_eq!(x.flags.on.as_deref(), Some("bee"), "{:?}", x.words);
+    for a in [&["show", "lsat", "01a230a9d000"][..], &["stop", "lsat", "01a230a9d000"]] {
+        let y = p(a);
+        assert!(y.command.is_some() || not_a_task(&y.words, y.literal, &plugins).is_some(), "{a:?} would launch");
+    }
+    let z = p(&["show", "last", "week's", "logs"]);
+    assert!(z.command.is_none() && not_a_task(&z.words, z.literal, &plugins).is_none(), "a sentence with last launches");
+}
