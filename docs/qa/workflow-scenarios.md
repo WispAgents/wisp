@@ -1862,3 +1862,129 @@ no unit: `timeout: 30s` → `should be integer or null`, nothing says minutes wh
      `done`). `x workflows stop <failed run>` → `no workflow run … is going`, exit 4.
    - Expected: `… already ended (failed): nothing to stop`, with a non-zero exit like `workflows stop` (or exit 0 but
      saying so). Code: the `stop` command in `crates/wisp/src/tasks_cli.rs`.
+
+## Round 15 (2026-12-01)
+
+Run on a scratch wisp (`target/debug/wisp` at bfaab88d, copied to `/tmp/wf15/bin/wisp`, port 4965, `HOME=/tmp/wf15/home`,
+`env -i`). Every `WISP_*_BIN` is `wisp-fake-agent`, `WISP_GH_BIN` is `wisp-fake-gh`; `FAKE_CREW_BLOCK_FILE=/tmp/wf15/block.json`
+(rewritten before each run to give the output under test), `FAKE_GATE=/tmp/wf15/gate`. Repo `/tmp/wf15/repo` (round 14's
+`.wisp/wisp.yml` plus `rr`, applied), formulas in `/tmp/wf15/f15/*.yml`. The user's MCP is `wisp mcp` (`/tmp/wf15/mcp.py`);
+the lead agent's calls go to `/api/mcp` with a gated task's headers (`/tmp/wf15/hmcp.py`). `x` = the wrapper plus `[exit=N]`.
+
+### Regression check
+
+| Earlier finding | Now |
+|---|---|
+| R14 #1 `wisp run "<prompt>"` sends `run <prompt>` | holds for `run "…"`, `-d`, `--mode plan --json`, `--wait`, `--wait --json`. **FAIL** with a flag that takes a value: `run "zq13 two words" --wait --timeout 30` and `run "zq22 two words" --factory fc --wait` → the agent got `run zq13 two words` (finding 1) |
+| R14 #2 `--factory --formula --wait` | holds: waits, `[error]`, `Checks still fail after 2 rounds`, exit 1 |
+| R14 #3 `required: false` | holds: `OPT note=`, done |
+| R14 #4 `type: choice` + `options` | holds: `env=qa` → `input env is one of staging, prod, not "qa"`, exit 1 (but see finding 6 for a default outside them) |
+| R14 #5 matrix/foreach output field | holds: validate names the list and how to read one |
+| R14 #6 `${{ }}` in `title:`/`project:` | holds: `ti · Review PR 1 · a`; `b` ran in `/tmp/wf15/other` |
+| R14 #7 `run --formula` skips agent/machine checks | holds: `onf can't run: … no agent named gpt5x`, `onm can't run: … no machine named buildbox`, exit 1 |
+| R14 #9 `stop` on an ended task | holds: `nothing to stop: … isn't running (review)` |
+| Spot checks R3 #3, R12 #3, R12 #8, R13 #3, R13 #7, R13 #8 | hold (`--timeout 2` → 124; `rerun <run> --from latest`/`--formula` refused with `wisp run ch [k=v…]`; `stop` then `wait` → `✗ a stopped`, exit 1; `gin needs pr=…`, `n=abc` refused; `workflows status tiny` → name hint, exit 4) |
+
+Still open and seen again (not re-reported): R3 #7 (`wisp show <run>` has no steps), R8 #7 (no functions: no
+`.length`/`contains`, so a fan-out can't be counted), R9 #9 (duplicate key says `set DuplicateKeyPolicy in Options`), R13 #4
+(`--change` on a failed step: `b has started`), rest of R13 #8 (`rerun <run> who=bob` → bare usage), R2 #13's `factory:` step
+and R5 #8's `run:` step (both refused as unknown fields). R14 #8 not re-tested.
+
+### Scenarios
+
+| # | Scenario (persona → steps) | Result |
+|---|---|---|
+| 1 | CI script author: `wisp run "<prompt>" --wait --timeout 30`, `--factory fc --wait`, `--wait --json`, `--factory fc` | **FAIL**: the two with a valued flag send `run <prompt>` (finding 1) |
+| 2 | YAML slips: duplicate step key, a tab, bare `if: "tasks.a.output.ok"`, `if: ${{ inputs.dry == 'true' }}` on a boolean | PASS (each refused with its line, or evaluated as GitHub does) |
+| 3 | Input declarations with mistakes: `default: qa` outside `options`, `type: number, default: "three"`, `type: choice` with no options, `pr-number` | **FAIL**: validate passes all three slips; the run uses `qa` and `three` (finding 6). `pr-number` PASS |
+| 4 | Nested output: `plan` gives `{ meta: { count }, files: [{ path, risk }] }`, `foreach` over `files` reading `item.path`, `sum` reading `meta.count` | **FAIL**: nested `required` unchecked (`meta` without `count`, a file without `path` → done, empty prompts); typos `meta.langg`, `item.owner` pass validate (finding 2) |
+| 5 | Empty fan-out: `plan` gives `files: []`; `after` reads `${{ tasks.each.output }}`; `foreach` over a `type: string` input | **FAIL**: `after` got one phantom run `[{"matrix":{},"output":null,"state":"skipped"}]` (finding 5). The string input: `gave a text, not a list` at run time, PASS |
+| 6 | Fix and retry: `rr` fails at `b` (output lacks `ok`), fix the agent's answer, `workflows edit <run> --retry b`, then with `--change` | PASS: only `b`, `c` ran again (`a` once). `--change` still refused (R13 #4). **GAP**: the step id `ls` shows first → `no workflow run …` (finding 7) |
+| 7 | Compare agents × effort: `matrix: { agent: [claude, codex], effort: [low, high], exclude: [{ agent: codex, effort: high }] }`; agents from an input | **FAIL**: `exclude` is a third dimension, codex/high ran (finding 3). `matrix.agent: "${{ inputs.agents }}"` refused (two lines, one serde's); `foreach` over the input with `agent: ${{ item }}` works |
+| 8 | Lead agent over `/api/mcp`: inline `spec` with `inputs`, `plan` (output `files`), `foreach` review (output `verdict`), `sum`; `workflows_status`; end the turn | **FAIL**: runs in the lead's worktree, status has every `out`, but the message the lead gets has only `All done.` per step, no `files`/`verdict` (finding 4) |
+| 9 | User in their harness over `wisp mcp`: `workflows_run rr`, `wisp_wait` (30 s), `wisp_get` | **GAP**: `- b [done] All done.`: `b`'s `{ ok: true }` isn't there (finding 4) |
+| 10 | Long step: `timeout: 0.1` → `timeout: 1, retries: 1` with a gated step, `workflows status` meanwhile | PASS: refused as not whole minutes; `try 1 failed: it ran past its timeout`, then `✗ slow it ran past its timeout`, exit 1. **GAP**: status says `held true` the whole time (finding 7) |
+| 11 | Triage from an issue file: `run body issue=@issue.txt --wait` | **GAP**: the agent got `BODY: @issue.txt` (finding 8) |
+| 12 | GitHub Actions habits: `with:`, `steps: [- run: …]`, `github.event.inputs.pr`, `env.X`, `tasks.a.outputs.n`, `type: int`, `needs: a`, a step with no prompt | PASS: each refused with the field and what it takes |
+| 13 | Conditional deploy: `deploy` (`if: inputs.deploy`, false) → `smoke` needs it | PASS by design (R13: an `if:` skip lets later steps run) |
+
+### Status (fix/wf-r16)
+
+| Finding | Status |
+|---|---|
+| 1 `run "<prompt>"` with `--wait --timeout N` / `--factory F` (R14 #1 regression) | fixed: a flag's value is no word; verified |
+| 2 nested output schemas unchecked | fixed: nested required/types checked (`meta.count`, `files[0].path`), nested undeclared fields said by validate |
+| 3 matrix `exclude:` read as a dimension | fixed: the combinations it lists are left out |
+| 4 structured outputs missing from the lead's message and `wisp_wait` | fixed: a step's fields are said beside its text |
+| 5 a foreach with no items gave one fake run | fixed: `[]` |
+| 6 input declarations not checked | fixed: options, default in options, default's type |
+| 8 `issue=@file` | fixed: the file's text |
+| 7 | open (status wording: `held`, a step's id, failed-schema steps in `ls`) |
+
+### Findings (round 15)
+
+1. **bug (regression of R12 #10 / R14 #1), med**: `wisp run "<prompt>"` with `--wait` plus a flag that takes a value
+   sends `run <prompt>`.
+   - `x run "zq13 two words" --wait --timeout 30` → `◌ run zq13 two words [review]`; the agent's stdin is `run zq13 two
+     words`. Same for `--timeout 30 --wait`, `--wait --json --timeout 50`, `--factory fc --wait` (applied factory: `◌
+     run zq22 two words [error]`, the factory's prompt `run zq22 two words`). Without a valued flag (`--wait`, `--wait
+     --json`, `-d`, no flags) the prompt is right.
+   - Expected: one quoted argument is the prompt whatever flags follow. Code: `recipe_run`
+     (`crates/wisp/src/commands.rs:377`) builds `typed` from `p.argv` dropping only the words that start with `-`, so a
+     flag's value (`30`, `fc`) stays and `[one]` no longer matches. Use the parsed words (or skip each valued flag's
+     value), and test it with `--timeout N`, `--factory F`, `--agent A`.
+2. **bug, med**: an output schema's nested parts are never checked, and validate passes reads of fields they don't declare.
+   - `f15/nest.yml`: `meta: { type: object, required: [count], … }`, `files: { type: array, items: { type: object,
+     required: [path], … } }`. The answer `{"meta":{"lang":"js"},"files":[{"risk":"low"}]}` → `✓ plan`, done; `each` got
+     `NESTEACH  risk=low`, `sum` got `count= … first=`. Validate passes `${{ tasks.plan.output.meta.langg }}` and
+     `${{ item.owner }}` (neither declared); both read empty.
+   - Expected: `its output needs meta.count` / `files[0].path` (and nested types/enums) as for top-level fields; validate
+     says `meta has no langg (count, lang)`, `item has no owner (path, risk)` when the list's `items` declares
+     properties. Code: `missing_output` (`plugins/workflows/core/src/lib.rs:839`) walks only top-level `properties`;
+     `undeclared` (line 216) checks only the first field.
+3. **bug, med**: a matrix's `exclude:` is read as one more dimension; the excluded combination runs.
+   - `f15/mx2d.yml`: `matrix: { agent: [claude, codex], effort: [low, high], exclude: [{ agent: codex, effort: high }] }`
+     → validate `✓`; the run made 4 steps, each labelled `m[agent=…,effort=…,exclude={"agent":"codex","effort":"high"}]`,
+     and `MX2D codex/high` ran.
+   - Expected: `exclude` (and `include`) as GitHub Actions has them, or validate refuses them (`matrix.exclude isn't
+     supported: …`). Also `matrix: { agent: "${{ inputs.agents }}" }` prints `should be array` plus serde's `invalid type:
+     string …, expected a sequence`; it could say a list from an input is a `foreach` (which works). Code: `expand`
+     (`plugins/workflows/core/src/lib.rs:285`) and the matrix check in `check`.
+4. **bug, med**: structured step outputs never reach the agent that ran the workflow, nor `wisp_wait`/`wisp_get`.
+   - Lead over `/api/mcp`: `workflows_run` spec `leadrev` (`plan` output `files`, `rev` output `verdict`); the message it
+     got when the run ended: `- plan [done] (task …): All done.` / `- rev[1] [done] …: All done.`, no `files`, no
+     `verdict`, while `workflows_status` has `out: {"files":["src/math.js"],…,"text":"All done."}`. Over `wisp mcp`,
+     `wisp_wait`/`wisp_get` on `rr` → `- b [done] All done.` (b's `{ ok: true }` missing). The tool's description says
+     "the task is told when the run ends (each step's state and output)".
+   - Expected: each step's fields (without `text`) in the message and in `wisp_wait`'s lines. Code: `ended_message`
+     (`plugins/workflows/host/src/run.rs:506`) prints JSON only for an object without `text`, but every object output has
+     `text` since R4 #9, so it always prints the text line. The same in the `wisp_wait` run summary.
+5. **bug, low–med**: a fan-out with no items gives the next step one phantom run.
+   - `f15/fe0.yml`, `plan` gives `files: []`: `– each foreach: … gave no items`, then `after` got `FE0AFTER
+     all=[{"matrix":{},"output":null,"state":"skipped"}]`.
+   - Expected: `[]` (zero runs), so a step that reports or counts results sees none. Code: the skipped foreach node's
+     report in `plugins/workflows/core/src/lib.rs` (the list a fan-out step's `output` is built from).
+6. **bug, low–med**: an input declaration's own `default`/`type`/`options` aren't checked.
+   - `f15/inp.yml`: `env: { type: choice, options: [staging, prod], default: qa }`, `n: { type: number, default: "three" }`,
+     `kind: { type: choice }` → validate `✓`. `run inp … pr-number=7 kind=x` ran with `INP qa three 7`; typing `env=qa`
+     is refused (`input env is one of staging, prod, not "qa"`). `kind` takes any value.
+   - Expected: validate refuses `inputs.env.default: qa isn't one of its options (staging, prod)`, `inputs.n.default:
+     "three" isn't a number`, `inputs.kind: type choice needs options`. Code: `check`
+     (`plugins/workflows/core/src/lib.rs:47`) with `input_default`/`input_options`/`input_type` (lines 918–937).
+7. **UX gap, low**: run status words that mislead.
+   - `workflows status <run started from the CLI>` shows `held true` for the whole run (`to`, while `slow` was running and
+     retrying): it means "the owner is a task made for this run" (`run.rs:167`), but reads as paused; a step's `held`
+     means waiting to start.
+   - The step id `ls` lists first (`rr · b  step of 01a2322fd1b9…`) given to `workflows status` / `workflows edit` →
+     `no workflow run 01a2322fd2d2…`, exit 4; it could say `b is a step of run 01a2322fd1b9…: wisp workflows edit
+     01a2322fd1b9… --retry b`.
+   - A step that failed its output schema lists as `review` in `ls` (`rr · b`), and `ls --state error` shows only its run.
+   - Expected: drop `held` from the CLI view (or name it `owner: made for this run`), map a step id to its run, list a
+     failed step as `error`. Code: `view` (`plugins/workflows/host/src/run.rs:274`), the edit/status lookup in
+     `plugins/workflows/host/src/lib.rs`.
+8. **missing feature, low**: no way to pass a file's contents as an input.
+   - `x run body --formula f15/body.yml issue=@issue.txt --wait` → the agent got `BODY: @issue.txt`. (`"issue=$(cat
+     issue.txt)"` works in a shell, but not for a file a trigger or a teammate names.)
+   - Expected: `k=@file` reads the file (as `gh workflow run -F k=@file` / `curl -d @file`), `k=@-` stdin; a literal `@`
+     as `k=@@…`. Code: the `k=v` parsing for workflow inputs in `crates/wisp/src/commands.rs` (`recipe_run` / the
+     workflow launch).

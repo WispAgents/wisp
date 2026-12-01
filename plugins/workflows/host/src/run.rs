@@ -216,13 +216,16 @@ pub(crate) fn output_line(output: &Value, n: usize) -> String {
     match output {
         Value::Null => String::new(),
         Value::String(s) => short(s, n),
-        Value::Object(o) if o.contains_key("text") && o.len() <= 4 => {
+        // an answer's words (its hero and text); a structured output keeps its fields even with its text beside them (it
+        // showed only "All done." once every output carried `text`; workflows QA round 15)
+        Value::Object(o) if o.contains_key("text") && o.keys().all(|k| matches!(k.as_str(), "text" | "status" | "title" | "summary")) => {
             let lead = ["title", "summary"].iter().find_map(|k| o.get(*k).and_then(Value::as_str));
             short(lead.unwrap_or_else(|| o.get("text").and_then(Value::as_str).unwrap_or_default()), n)
         }
         // a structured output: its fields in words (`file: one.txt · lines: 3`), a nested value as JSON
         Value::Object(o) => short(
             &o.iter()
+                .filter(|(k, _)| *k != "text")
                 .map(|(k, v)| match v {
                     Value::String(s) => format!("{k}: {s}"),
                     Value::Array(a) => format!("{k}: {} items", a.len()),
