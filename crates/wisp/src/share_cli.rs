@@ -58,24 +58,41 @@ pub async fn share(c: &Client, o: &Opts, cwd: &Path) -> Result<i32> {
     }
     let args = json!({ "id": id, "level": level });
     let p = c.cmd("share.preview", args.clone()).await?;
-    let b = &p["bundle"];
-    say(&format!("{} {}  {}", paint(&st, BOLD, "Share"), s(b, "title"), paint(&st, DIM, &format!("({level})"))));
-    let what = match level.as_str() {
-        "spec" => "the ask and the setup it ran with; nothing of its output",
-        "report" => "the ask, the setup, its answers and the files it changed",
-        _ => "the ask, the setup and its whole history, transcript included",
-    };
-    say(&format!("  sends {what}"));
-    let reds = p["redactions"].as_array().cloned().unwrap_or_default();
-    if reds.is_empty() {
-        say(&format!("  {} nothing to redact", paint(&st, GREEN, "✓")));
-    } else {
-        say(&format!("  {} taken out before it leaves:", paint(&st, YELLOW, "!")));
-        for r in reds.iter().take(30) {
-            say(&format!("    {:<6} {}  {} → {}", s(r, "kind"), paint(&st, DIM, s(r, "at")), s(r, "was"), paint(&st, GREEN, s(r, "now"))));
+    // `--json`: the preview whole, as one document (its refusal said so; the text went to stdout): with `--yes` it is
+    // then shared, without it nothing is (QA 2026-11-30)
+    if o.json {
+        say(&serde_json::to_string_pretty(&p).unwrap_or_default());
+        if !o.yes {
+            eprintln!("  ◌ a preview: nothing shared (--yes shares it)");
+            return Ok(0);
         }
-        if reds.len() > 30 {
-            say(&format!("    … and {} more", reds.len() - 30));
+    }
+    let b = &p["bundle"];
+    if !o.json {
+        say(&format!("{} {}  {}", paint(&st, BOLD, "Share"), s(b, "title"), paint(&st, DIM, &format!("({level})"))));
+        let what = match level.as_str() {
+            "spec" => "the ask and the setup it ran with; nothing of its output",
+            "report" => "the ask, the setup, its answers and the files it changed",
+            _ => "the ask, the setup and its whole history, transcript included",
+        };
+        say(&format!("  sends {what}"));
+        let reds = p["redactions"].as_array().cloned().unwrap_or_default();
+        if reds.is_empty() {
+            say(&format!("  {} nothing to redact", paint(&st, GREEN, "✓")));
+        } else {
+            say(&format!("  {} taken out before it leaves:", paint(&st, YELLOW, "!")));
+            for r in reds.iter().take(30) {
+                say(&format!(
+                    "    {:<6} {}  {} → {}",
+                    s(r, "kind"),
+                    paint(&st, DIM, s(r, "at")),
+                    s(r, "was"),
+                    paint(&st, GREEN, s(r, "now"))
+                ));
+            }
+            if reds.len() > 30 {
+                say(&format!("    … and {} more", reds.len() - 30));
+            }
         }
     }
     if !o.yes {

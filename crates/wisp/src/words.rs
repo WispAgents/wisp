@@ -252,16 +252,18 @@ fn task_verb_with_more(words: &[String], literal: Literal) -> Option<String> {
     };
     let plain = w1 == "last" || crate::args::session_id(w1) || crate::args::short_id(w1);
     // the words after it that aren't a flag or a flag's value (`rerun <id> --steps 2` is the command's own)
-    let mut more = 0;
+    let mut more: Vec<&str> = Vec::new();
     let mut after_flag = false;
     for w in &words[2..] {
         let flag = flag_shaped(w);
         if !flag && !after_flag {
-            more += 1;
+            more.push(w);
         }
         after_flag = flag && !matches!(w.as_str(), "-d" | "--detach");
     }
-    (literal == Literal::No && plain && 2 + more > room).then(|| first.clone())
+    let extra = more.get(room - 2);
+    let sentence = w1 == "last" && extra.is_some_and(|w| !joining(w));
+    (literal == Literal::No && plain && extra.is_some() && !sentence).then(|| first.clone())
 }
 
 /// A command or group name typed wrong, followed by one of its verbs (`wisp workspce list`, `wisp updaet apply`, `wisp
@@ -294,7 +296,34 @@ fn command_slip(words: &[String], literal: Literal, plugins: &[String]) -> Optio
     // `import` takes a path (`wisp imprt /tmp/x`), never an English word
     let ext = std::path::Path::new(w1.as_str()).extension().and_then(|e| e.to_str()).unwrap_or_default().to_ascii_lowercase();
     let path = c == "import" && (w1.contains('/') || matches!(ext.as_str(), "zip" | "jsonl"));
-    (own_verb(c, w1) || verbs.contains(&w1.as_str()) || path).then(|| NotATask::Near(c.to_owned()))
+    // or its argument's own shape, which no English word has: `kind.name` for the folder commands, `file:line` for
+    // `blame` (`wisp improt agent.x`, `wisp blaem f:1` launched; QA 2026-11-30, round 22)
+    let address = matches!(c, "import" | "mv" | "apply" | "plan" | "diff" | "validate" | "destroy") && address_word(w1);
+    let place =
+        c == "blame" && w1.rsplit_once(':').is_some_and(|(f, l)| !f.is_empty() && !l.is_empty() && l.bytes().all(|b| b.is_ascii_digit()));
+    (own_verb(c, w1) || verbs.contains(&w1.as_str()) || path || address || place).then(|| NotATask::Near(c.to_owned()))
+}
+
+/// `agent.reviewer`: a kind (3 or more lowercase letters, `-`) and a name (letters, digits, `-`, `_`): never `e.g.`.
+fn address_word(w: &str) -> bool {
+    w.split_once('.').is_some_and(|(k, n)| {
+        k.len() >= 3
+            && k.bytes().all(|b| b.is_ascii_lowercase() || b == b'-')
+            && !n.is_empty()
+            && n.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+    })
+}
+
+/// After `last`, a plain word is a sentence (`merge last two commits`, `rerun last migration`, `show last weeks
+/// errors`); only a joining word makes it the command with words too many (`resume last and add tests`) (QA
+/// 2026-11-30, round 22).
+fn joining(w: &str) -> bool {
+    matches!(w.to_lowercase().as_str(), "and" | "then" | "now" | "please" | "again" | "too")
+}
+
+/// `<verb> last <a plain word> …`: a prompt, never the verb on the newest task.
+pub fn last_sentence(words: &[String]) -> bool {
+    words.get(1).is_some_and(|w| w == "last") && words.get(2).is_some_and(|w| !w.starts_with('-') && !joining(w))
 }
 
 /// A task verb typed wrong (`shwo`, `Show`, `stpo`) before a task named plainly and more words: the verb it was meant
@@ -310,6 +339,10 @@ fn task_verb_slip(words: &[String], literal: Literal) -> Option<NotATask> {
         return None;
     }
     let lower = first.to_lowercase();
+    // spelled right, `task_verb_with_more` decides; `<verb> last <a plain word>` is a sentence either way
+    if VERBS.contains(&first.as_str()) || last_sentence(words) {
+        return None;
+    }
     let (d, verb) =
         VERBS.iter().map(|v| (distance(&lower, v), *v)).filter(|(d, v)| *d == 0 || near(&lower, v, *d)).min_by_key(|(d, _)| *d)?;
     // typed as it is (only too many words): its usage; spelled otherwise: did you mean

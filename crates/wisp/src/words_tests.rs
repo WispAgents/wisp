@@ -1072,3 +1072,23 @@ fn a_misspelled_command_before_its_verb_is_refused() {
         assert!(not_a_task(&x.words, x.literal, &plugins).is_none(), "{a:?} is a prompt");
     }
 }
+
+/// QA 2026-11-30 (round 22): `<verb> last <a plain word>` is a sentence (`merge last two commits` was refused with
+/// merge's usage); with a joining word it is the verb with words too many (`resume last and add tests`).
+#[test]
+fn a_verb_then_last_then_a_word_is_a_prompt() {
+    for a in [
+        &["merge", "last", "two", "commits"][..],
+        &["rerun", "last", "migration"],
+        &["show", "last", "weeks", "errors"],
+        &["track", "last", "login", "time"],
+        &["notes", "last", "meeting", "summary"],
+    ] {
+        let x = p(a);
+        assert!(x.command.is_none() && not_a_task(&x.words, x.literal, &[]).is_none(), "{a:?} should launch");
+    }
+    for a in [&["resume", "last", "and", "add", "tests"][..], &["ship", "last", "now"]] {
+        let x = p(a);
+        assert!(not_a_task(&x.words, x.literal, &[]).is_some(), "{a:?} should be refused");
+    }
+}

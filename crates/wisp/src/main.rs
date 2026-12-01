@@ -79,7 +79,8 @@ fn main() {
         }
     };
     match parsed.action {
-        Action::Version => return say(serve::VERSION),
+        // `--json` (before or after `--version`): one JSON document, as every command gives it (QA 2026-11-30)
+        Action::Version => return say(&version_words(argv.iter().any(|a| a == "--json"))),
         Action::Help => return say(args::HELP),
         Action::Run => {}
     }
@@ -292,6 +293,11 @@ fn no_json(p: &Parsed) -> Option<String> {
     (p.flags.json && shaped && p.literal == args::Literal::No).then(|| format!("wisp {first} has no --json form"))
 }
 
+/// wisp's version, or `{"version": …}` for `--json`.
+fn version_words(json: bool) -> String {
+    if json { serde_json::json!({ "version": serve::VERSION }).to_string() } else { serve::VERSION.to_owned() }
+}
+
 /// What `wisp mcp` was given that it can't take. It takes `--repo <dir>` only: any other flag is a slip (`wisp mcp
 /// tools --x` served on).
 fn mcp_slip(p: &Parsed) -> Option<String> {
@@ -316,6 +322,13 @@ fn here_only(p: &Parsed) -> Option<String> {
             "wisp plugin new makes the plugin on this computer: run it on {on}"
         }
         (_, Some("machines")) => "wisp machines is this computer's list of machines: drop --on {on}",
+        // this computer's own setup: `--on box hook install` put the hook in this repo, `skill install` wrote ~/.claude
+        // here, `computer status` said this computer's (QA 2026-11-30, round 22)
+        (_, Some(c @ ("hook" | "hooks" | "skill" | "computer" | "cloud" | "accounts" | "version" | "shell-init")))
+            if p.words.len() <= 3 =>
+        {
+            return Some(format!("wisp {c} works on this computer: run it on {on}"));
+        }
         // this computer's repo and its .wisp/: `wisp --on box init` wrote files here (QA 2026-11-30)
         // (by its first word: they route as code verbs; in a command's shape, so `init the database schema` stays a prompt)
         (_, Some(c @ ("init" | "fmt" | "blame" | "track" | "untrack" | "log" | "tasks" | "workspace")))
@@ -545,7 +558,7 @@ async fn code_verbs(p: &Parsed, port: u16, cwd: &Path, home: &Path) -> Result<Op
         "resume" if undetached(&o.words).len() == 1 => {
             repo_cli::resume(&connect().await?, &code::Opts { words: undetached(&o.words), ..o }, &p.flags, cwd).await?
         }
-        "secret" => secret_cli::run(&connect().await?, &o.words).await?,
+        "secret" => secret_cli::run_at(port, &o.words).await?,
         "adopt" => repo_cli::adopt(&connect().await?, &p.argv, &o, cwd).await?,
         "fmt" if o.words.is_empty() => folder::fmt_cmd(&o, cwd)?,
         // a folder with .wisp/ only: one made here (`repo/sub/.wisp/`) hid the repo's own (QA 2026-11-30)
@@ -804,7 +817,7 @@ async fn shared_and_cloud(first: &str, p: &Parsed, o: &code::Opts, port: u16, cw
             events_cli::run(&connect().await?, &p.argv, o.json).await?
         }
         // `wisp notes <task>`, `--set …` or bare (WISP_TASK); "notes on the refactor" stays a task
-        "notes" if o.words.first().is_none_or(|w| scripted::names_task(w) || w.starts_with("--set")) => {
+        "notes" if o.words.first().is_none_or(|w| scripted::names_task(w) || w.starts_with("--set")) && !words::last_sentence(&p.words) => {
             let c = connect().await?;
             notes_cli::run(&c, &scripted::with_whole_id(&c, o.clone(), 0).await?.words, o.json).await?
         }
@@ -873,7 +886,7 @@ async fn areas(first: &str, p: &Parsed, o: &code::Opts, port: u16, cwd: &Path) -
         }
         // QA round 11 #1: what people type for these (`wisp version`, v1's `wisp usage`)
         "version" if o.words.is_empty() => {
-            say(serve::VERSION);
+            say(&version_words(o.json));
             0
         }
         "update" if o.words.is_empty() => update_cli::check(&connect().await?, o.json).await?,

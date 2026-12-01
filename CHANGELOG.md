@@ -43,6 +43,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A misspelled command before its own kind of argument is refused** (`wisp improt agent.x`, `wisp aply agent.a`,
+  `wisp blaem f:1` launched paid runs).
+- **`<verb> last <word>` is a prompt again** (`wisp merge last two commits`, `wisp rerun last migration`, `wisp show last
+  weeks errors` were refused); `<verb> last and …`/`now` is still the command with a word too many.
+- **`--on` is refused for this computer's setup** (`hook`, `skill`, `computer`, `cloud`, `accounts`, `version`): `wisp
+  --on box hook install` installed the hook here.
+- **`wisp secret` usage errors exit 2**, said before connecting; **`version --json`** prints `{"version": …}`; **`share
+  --json`** prints the preview as one JSON document (nothing shared without `--yes`).
 - **A misspelled command with one of its verbs is refused, never launched** (`wisp workspce list`, `wisp updaet apply`,
   `wisp taks spec <id>` … launched paid runs; alone they were already refused). Only a verb wisp knows counts, so a
   sentence one letter off a name still launches (`wisp issue with login`, `wisp goals for Q3`).
