@@ -158,6 +158,11 @@ pub struct RunArgs {
     /// trigger never fires again on its own run's steps. Additive (2026-11-25).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub triggered_by: Option<String>,
+    /// the folder it was started from (the CLI's): its steps' folder when neither `project` nor the workflow names
+    /// one (`wisp run fix issue=1` in a repo ran every step in an empty scratch folder; workflows QA 2026-12-01).
+    /// Additive.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cwd: Option<String>,
 }
 
 /// `workflows.run`: the run's parent task.

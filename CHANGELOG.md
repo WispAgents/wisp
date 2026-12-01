@@ -43,6 +43,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **`wisp run <workflow>` runs its steps in the folder you're in** (they ran in an empty scratch folder and the run
+  said done); an input the workflow doesn't declare, or words besides its inputs, are refused; a required step the
+  budget left out fails the run; `workflows status` right after `workflows run` says starting; `${{ … }}` in a step's
+  `agent`/`model`/`effort`/`mode` is filled in and checked; a trigger's `${{ inputs.event }}` needs no declaration.
 - **`wisp "fix it" --factory NAME` runs through the factory again** (the flag and its name became prompt words), and a
   hint keeps the factory's name; `wisp later cancel <plan id>` takes a plan back again (it said "no task"); detecting
   Cursor waits one time limit when its CLI hangs (the Grok Build check added a second).

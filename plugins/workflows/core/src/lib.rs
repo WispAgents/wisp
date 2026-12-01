@@ -22,6 +22,8 @@ use wisp_workflows_api::{StepSpec, StepState, WorkflowSpec};
 
 /// Why a step was skipped when one it needs failed (it carries down the chain; a retry opens it again).
 pub const NEEDS_FAILED: &str = "a task it needs failed";
+/// Why a step the budget left out was skipped (its start: the amount follows).
+const BUDGET_SPENT: &str = "the run's budget";
 
 /// One task to run: a step, or one combination of its matrix.
 #[derive(Debug, Clone, PartialEq)]
@@ -61,6 +63,11 @@ pub fn check(w: &WorkflowSpec) -> Vec<String> {
             out.push(format!("tasks.{name}: foreach or matrix, not both"));
         }
         let mut texts: Vec<String> = vec![s.when.clone(), s.foreach.clone()];
+        // the fields a step runs with read expressions too (`agent: ${{ matrix.a }}` passed and started tasks on
+        // "no harness ${{ matrix.a }}"; workflows QA 2026-12-01)
+        for f in [&s.agent, &s.model, &s.effort, &s.mode, &s.on] {
+            texts.extend(expr::exprs(f));
+        }
         texts.extend(expr::exprs(&s.prompt));
         texts.extend(s.steps.iter().flat_map(|x| expr::exprs(x)));
         for e in texts.iter().filter(|e| !e.trim().is_empty()) {
@@ -74,7 +81,11 @@ pub fn check(w: &WorkflowSpec) -> Vec<String> {
                     (Some("tasks"), Some(t)) if !s.needs.iter().any(|n| n == t) && !depends(w, name, t) => {
                         out.push(format!("tasks.{name}: reads tasks.{t} but doesn't need it (add needs: [{t}])"));
                     }
-                    (Some("inputs"), Some(i)) if !w.inputs.contains_key(i) => out.push(format!("tasks.{name}: `{p}` names no input")),
+                    // `inputs.event`: what a trigger's run is given, declared or not (it had to be `inputs: { event: {} }`,
+                    // which no doc said; workflows QA 2026-12-01)
+                    (Some("inputs"), Some(i)) if !w.inputs.contains_key(i) && i != "event" => {
+                        out.push(format!("tasks.{name}: `{p}` names no input"));
+                    }
                     (Some("matrix"), Some(m)) if !s.matrix.contains_key(m) => out.push(format!("tasks.{name}: `{p}` isn't in its matrix")),
                     (Some("tasks" | "inputs" | "matrix"), _) => {}
                     (Some("item" | "index"), _) if !s.foreach.trim().is_empty() => {}
@@ -268,9 +279,14 @@ impl Run {
         self.runs.values().all(|r| Self::ended(r.state))
     }
 
-    /// done: every step that had to succeed did.
+    /// done: every step that had to succeed did (a required one the budget left out didn't: the run said done and
+    /// `--wait` exited 0; workflows QA 2026-12-01).
     pub fn ok(&self) -> bool {
-        self.nodes.iter().all(|n| self.runs.get(&n.id).is_some_and(|r| r.state != StepState::Failed || n.spec.optional))
+        self.nodes.iter().all(|n| {
+            self.runs.get(&n.id).is_some_and(|r| {
+                n.spec.optional || (r.state != StepState::Failed && !(r.state == StepState::Skipped && r.why.starts_with(BUDGET_SPENT)))
+            })
+        })
     }
 
     pub fn cost(&self) -> f64 {
@@ -319,7 +335,8 @@ impl Run {
                 } else if !n.spec.when.trim().is_empty() && !expr::eval(&n.spec.when, &scope).is_ok_and(|v| expr::truthy(&v)) {
                     Some(format!("if: {} was false", n.spec.when.trim()))
                 } else if self.budget().is_some_and(|b| self.cost() >= b) {
-                    Some(format!("the run's budget (${:.2}) is spent", self.budget().unwrap_or(0.0)))
+                    // as set (`$0.025` read `$0.03`; workflows QA 2026-12-01)
+                    Some(format!("{BUDGET_SPENT} (${}) is spent", self.budget().unwrap_or(0.0)))
                 } else {
                     None
                 };
@@ -342,6 +359,13 @@ impl Run {
                     n.spec.steps.iter().map(|s| expr::interpolate(s, &scope)).collect::<Result<Vec<_>, _>>(),
                 ) {
                     (Ok(prompt), Ok(steps)) => {
+                        if let Err(e) = self.fill_fields(i, &scope) {
+                            let Some(r) = self.runs.get_mut(&n.id) else { continue };
+                            r.state = StepState::Failed;
+                            r.why = e;
+                            changed = true;
+                            continue;
+                        }
                         let prompt = with_output_ask(prompt, n.spec.output.as_ref());
                         let Some(r) = self.runs.get_mut(&n.id) else { continue };
                         r.state = StepState::Running;
@@ -362,6 +386,17 @@ impl Run {
             }
         }
         out
+    }
+
+    /// A node's `agent`, `model`, `effort`, `mode` and `on` with their `${{ … }}` filled in from `scope`.
+    fn fill_fields(&mut self, i: usize, scope: &Value) -> Result<(), String> {
+        let spec = &mut self.nodes[i].spec;
+        for f in [&mut spec.agent, &mut spec.model, &mut spec.effort, &mut spec.mode, &mut spec.on] {
+            if f.contains("${{") {
+                *f = expr::interpolate(f, scope)?;
+            }
+        }
+        Ok(())
     }
 
     /// Each `foreach` step whose needs ended (none failed, its `if` true) becomes one node per item of its list. An
@@ -585,6 +620,27 @@ mod tests {
         assert_eq!(check(&wf(vec![("t", step("x", &[])), ("f", step("fix ${{ tasks.t.output.text }}", &["t"]))])), Vec::<String>::new());
     }
 
+    /// workflows QA 2026-12-01: `agent: ${{ matrix.a }}` passed the check and started tasks on "no harness ${{ … }}";
+    /// `model: ${{ inputs.m }}` passed with no input m.
+    #[test]
+    fn a_steps_fields_read_expressions_and_are_checked() {
+        let mut s = step("go", &[]);
+        s.agent = "${{ matrix.a }}".into();
+        s.model = "${{ inputs.m }}".into();
+        s.matrix.insert("a".into(), vec![json!("claude"), json!("codex")]);
+        let w = wf(vec![("x", s)]);
+        assert!(check(&w).iter().any(|p| p.contains("`inputs.m` names no input")), "{:?}", check(&w));
+        let mut w = w;
+        w.inputs.insert("m".into(), json!("opus"));
+        assert_eq!(check(&w), Vec::<String>::new());
+        let mut r = Run::new(w, &BTreeMap::new());
+        let started = starts(&r.next(0));
+        assert_eq!(started.len(), 2, "{started:?}");
+        let agents: Vec<&str> = r.nodes.iter().map(|n| n.spec.agent.as_str()).collect();
+        assert_eq!(agents, ["claude", "codex"]);
+        assert!(r.nodes.iter().all(|n| n.spec.model == "opus"));
+    }
+
     #[test]
     fn a_three_step_run_with_a_condition_and_a_matrix() {
         let mut fix = step("Fix: ${{ tasks.tests.output.failures }}", &["tests"]);
@@ -629,6 +685,8 @@ mod tests {
         r.finished("a", true, json!({}), "", 0.4);
         r.next(63_000);
         assert_eq!(r.runs["b"].state, StepState::Skipped, "the budget is spent: {:?}", r.runs["b"]);
+        assert!(r.runs["b"].why.contains("($1)"), "{}", r.runs["b"].why);
+        assert!(!r.ok(), "a required step the budget left out fails the run");
     }
 
     #[test]
