@@ -206,8 +206,10 @@ pub async fn generated(c: &Client, cat: &Catalogue, words: &[String], argv: &[St
             // every refusal says the way out (QA round 14)
             // the verb's words and what it reads (its own `--on done`, `--cron "every minute"`: audit F6) as the prompt,
             // after this run's machine and launch flags (`--mode plan` went into the prompt; QA round 34)
-            let typed: Vec<String> = words[..taken].iter().chain(&rest).map(|w| shell_word(w)).collect();
-            eprintln!("  ✗ {u}\n  a task that says this: {} -- {}", crate::words::hint_head(), typed.join(" "));
+            // (the launch flags are in the head only: after `--` they became the prompt's words; QA round 37)
+            let verb: Vec<String> = words[..taken].iter().map(|w| shell_word(w)).collect();
+            let tail = crate::words::hint_tail(&rest, &[]);
+            eprintln!("  ✗ {u}\n  a task that says this: {} -- {} {tail}", crate::words::hint_head(), verb.join(" "));
             return Ok(Some(USAGE_EXIT));
         }
     };

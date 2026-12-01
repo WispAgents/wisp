@@ -184,7 +184,9 @@ pub fn command_shaped(words: &[String], literal: Literal) -> bool {
     let Some((_, rest)) = words.split_first() else { return false };
     // `-O2`, `-j8`, `-la` are a prompt's words (`wisp use -O2 in the Makefile` was refused; QA round 35), as the parser
     // keeps them: one dash is a flag only as `-x` or `-x=…`
-    let flag = |w: &String| if w.starts_with("--") { flag_shaped(w) } else { crate::args::short_flag_shaped(w) };
+    // one of wisp's own flags among the words was kept there as the prompt's (`wisp grep -w foo`, `args::prompt_flags`)
+    let ours = |w: &str| crate::args::takes_value(w.split_once('=').map_or(w, |(k, _)| k)).is_some();
+    let flag = |w: &String| (if w.starts_with("--") { flag_shaped(w) } else { crate::args::short_flag_shaped(w) }) && !ours(w);
     literal == Literal::No && (rest.first().is_none_or(flag) || rest.iter().all(|w| id_shaped(w)))
 }
 
@@ -1102,6 +1104,8 @@ pub fn hint_tail(argv: &[String], words: &[String]) -> String {
 fn hint_parts(argv: &[String], words: &[String]) -> (Vec<String>, Vec<String>) {
     const SHORT: [&str; 7] = ["-d", "-a", "-m", "-w", "-y", "-C", "-p"];
     let quote = |a: &String| crate::cli::shell_word(a);
+    // `--timeout` goes with `--wait`: alone before `--` a launch refuses it (QA round 37)
+    let waits = argv.iter().any(|a| a == "--wait" || a == "-w");
     let (mut head, mut tail) = (Vec::new(), Vec::new());
     let mut words = words.iter().peekable();
     let mut it = argv.iter().take_while(|a| *a != "--").peekable();
@@ -1118,7 +1122,8 @@ fn hint_parts(argv: &[String], words: &[String]) -> (Vec<String>, Vec<String>) {
             }
         } else {
             // a launch takes these, but not before `--` with words (refused, or only the desktop reads them): words
-            let theirs = matches!(key, "--draft" | "--queue" | "--project" | "--browser" | "-b" | "--no-open");
+            let theirs =
+                matches!(key, "--draft" | "--queue" | "--project" | "--browser" | "-b" | "--no-open") || (key == "--timeout" && !waits);
             let launch = (crate::args::LAUNCH_FLAGS.contains(&key) || SHORT.contains(&key)) && !theirs;
             let to = if launch { &mut head } else { &mut tail };
             to.push(quote(a));

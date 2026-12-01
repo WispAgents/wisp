@@ -1347,9 +1347,11 @@ async fn add(user_home: &Path, port: u16, what: Option<&String>, cwd: &Path, cwd
         let at = args::expand(if w.is_empty() { "." } else { w }, user_home, cwd);
         // a folder that isn't there is never a project (QA round 13 #1 made "a", "tests", "dark")
         if !at.is_dir() {
-            return Err(CliError::said(format!(
-                "no folder {}: wisp add <folder>   (a task that starts with add: wisp -- add {w} …)",
-                at.display()
+            // the command line's (2), as `add README.md` (QA round 37)
+            return Err(CliError::Usage(format!(
+                "no folder {}: wisp add <folder>   (a task that starts with add: {} -- add {w} …)",
+                at.display(),
+                words::hint_head()
             )));
         }
         // `wisp add .` is the folder itself, never "/repo/." (and no `\\?\` on Windows): canonical before it's sent

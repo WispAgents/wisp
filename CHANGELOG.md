@@ -43,6 +43,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **One of wisp's flags between a prompt's words is the prompt's** (`wisp explain the --wait option` waited, `explain
+  --agent codex here` ran on codex, `explain why --worktree=false breaks parsing` lost the words and ran in your
+  checkout; `wisp grep -w foo in src` was refused as a command); wisp's flags go before the first word or after the
+  last. A generated verb's hint no longer repeats the launch flags as prompt words, `init`/`add` hints keep `--port`
+  and `--on`, `--timeout` stays with `--wait` in a hint, `wisp add <missing folder>` exits 2, and `wisp track --level`
+  refuses an unknown level before asking the server.
 - **`wisp rerun <id> --last N` reruns each task once** (the same task twice, two paid runs); a short flag between a
   prompt's words stays a word (`wisp Why does grep -w fail here` waited, `Fix ssh -p 22 in deploy.sh` switched port);
   `wisp ls --since 7d --agnet codex` (and `ls --repo --bogus`) refuse the typo; `wisp open <task> --in` takes a harness

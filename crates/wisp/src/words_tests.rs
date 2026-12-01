@@ -1339,7 +1339,8 @@ fn real_options_are_kept() {
 /// auto); `rerun --last 1 --project=repo` was refused as a switch's value; a bare `--project` filtered by nothing.
 #[test]
 fn hints_keep_launch_flags_and_project_takes_a_value() {
-    let x = p(&["fix", "the", "parser", "--mode", "plan", "--verbose", "output", "-d"]);
+    // (`--mode plan` before the words: between them it is the prompt's, round 37)
+    let x = p(&["--mode", "plan", "fix", "the", "parser", "--verbose", "output", "-d"]);
     let (said, _) = crate::words::launch_refused(&x).expect("refused");
     assert!(said.contains("wisp --mode plan -d \"fix the parser\" -- --verbose output"), "{said}");
     assert!(crate::words::launch_refused(&p(&["rerun", "--last", "1", "--project=repo"])).is_none());
@@ -1394,15 +1395,35 @@ fn short_flags_inside_prompts_stay_words() {
     assert_eq!(x.words, ["Why", "does", "grep", "-w", "fail", "here"]);
     let y = p(&["Fix", "ssh", "-p", "4926", "in", "deploy.sh"]);
     assert!(!y.flags.port_given && y.words.contains(&"-p".to_owned()));
-    let z = p(&["fix", "it", "-d", "--mode", "plan"]);
-    assert!(z.flags.detach && z.flags.mode.as_deref() == Some("plan"), "flags after the last word stay wisp's");
+    let after = p(&["fix", "it", "-d", "--mode", "plan"]);
+    assert!(after.flags.detach && after.flags.mode.as_deref() == Some("plan"), "flags after the last word stay wisp's");
     assert!(p(&["ls", "-a", "--state", "running"]).flags.all, "a command's short flags are its own");
-    let h = p(&["show", "last", "--draft", "--help"]);
-    assert_eq!(crate::words::launch_flags_of(&h.argv, &h.words), "");
+    let hint = p(&["show", "last", "--draft", "--help"]);
+    assert_eq!(crate::words::launch_flags_of(&hint.argv, &hint.words), "");
     assert!(crate::words::launch_refused(&p(&["Make", "--browser", "work"])).is_some());
     let parse = |a: &[&str]| {
         let v: Vec<String> = a.iter().map(|s| (*s).to_owned()).collect();
         crate::args::parse(&v, None, std::path::Path::new("/h"), std::path::Path::new("/w"))
     };
     assert!(parse(&["fix", "it", "--also", "/nonexistent-wisp-dir"]).is_err());
+}
+
+/// QA 2026-12-01 (round 37): a long launch flag between a prompt's words was taken as wisp's (`explain the --wait
+/// option` waited, `explain --agent codex here` ran on codex, `--worktree=false` vanished); a short flag second made the
+/// line a "command" (`wisp grep -w foo in src`).
+#[test]
+fn long_flags_inside_prompts_stay_words() {
+    let x = p(&["explain", "the", "--wait", "option"]);
+    assert!(!x.flags.wait && x.words == ["explain", "the", "--wait", "option"], "{:?}", x.words);
+    let y = p(&["explain", "--agent", "codex", "here"]);
+    assert!(y.flags.agent.is_none() && y.words.len() == 4);
+    let w = p(&["explain", "why", "--worktree=false", "breaks", "parsing", "-d"]);
+    assert!(w.flags.worktree.is_none() && w.words.contains(&"--worktree=false".to_owned()) && w.flags.detach);
+    let plugins: Vec<String> = Vec::new();
+    for a in [&["grep", "-w", "foo", "in", "src"][..], &["explain", "-a", "in", "the", "ls", "docs"], &["Show", "--json", "output", "in", "the", "README"]] {
+        let x = p(a);
+        assert!(x.command.is_none() && not_a_task(&x.words, x.literal, &plugins).is_none(), "{a:?} should launch");
+    }
+    let tail = p(&["Wait", "last", "--timeout", "5s"]);
+    assert_eq!(crate::words::launch_flags_of(&tail.argv, &tail.words), "", "--timeout goes with --wait");
 }

@@ -151,6 +151,10 @@ pub async fn track(c: &Client, o: &Opts, cwd: &Path) -> Result<i32> {
     let id = crate::scripted::whole_id(c, o.words.first().ok_or_else(|| CliError::said("wisp track <task id>"))?).await?;
     let mut a = json!({ "id": id });
     if let Some(l) = &o.level {
+        // the command line's (2), as `share --level` (the server's refusal exited 1; QA round 37)
+        if !matches!(l.as_str(), "spec" | "report" | "full") {
+            return Err(CliError::Usage(format!("--level {l}: spec, report or full")));
+        }
         a["level"] = json!(l);
     }
     if let Some(r) = &o.project {
