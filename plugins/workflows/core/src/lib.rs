@@ -81,7 +81,8 @@ pub fn check(w: &WorkflowSpec) -> Vec<String> {
         let mut texts: Vec<String> = vec![s.when.clone(), s.foreach.clone()];
         // the fields a step runs with read expressions too (`agent: ${{ matrix.a }}` passed and started tasks on
         // "no harness ${{ matrix.a }}"; workflows QA 2026-12-01)
-        for f in [&s.agent, &s.model, &s.effort, &s.mode, &s.on] {
+        // (`title` and `project` too: left as typed; workflows QA round 14)
+        for f in [&s.agent, &s.model, &s.effort, &s.mode, &s.on, &s.title, &s.project] {
             texts.extend(expr::exprs(f));
         }
         texts.extend(expr::exprs(&s.prompt));
@@ -217,11 +218,16 @@ fn undeclared(w: &WorkflowSpec, t: &str, p: &str) -> Option<String> {
     if parts.next() != Some("output") {
         return None;
     }
-    let field = parts.next()?.split('[').next()?;
+    let raw = parts.next()?;
+    let field = raw.split('[').next()?;
     let step = w.tasks.get(t)?;
-    // a matrix or foreach step's output is the list of its runs: not its schema's fields
+    // a matrix or foreach step's output is the list of its runs: a field of it reads nothing (`output.text` read empty;
+    // workflows QA round 14), an index reads one run
     if !step.matrix.is_empty() || !step.foreach.trim().is_empty() {
-        return None;
+        let index = field.is_empty() || field.bytes().all(|b| b.is_ascii_digit());
+        return (!index).then(|| {
+            format!("{t} runs once per {} and its output is the list of those runs: read tasks.{t}.output (all of them) or tasks.{t}.output[0].output.{field}", if step.matrix.is_empty() { "item" } else { "combination" })
+        });
     }
     let props = step.output.as_ref()?.get("properties")?.as_object()?;
     (field != "text" && !props.contains_key(field)).then(|| {
@@ -582,7 +588,7 @@ impl Run {
     /// A node's `agent`, `model`, `effort`, `mode` and `on` with their `${{ … }}` filled in from `scope`.
     fn fill_fields(&mut self, i: usize, scope: &Value) -> Result<(), String> {
         let spec = &mut self.nodes[i].spec;
-        for f in [&mut spec.agent, &mut spec.model, &mut spec.effort, &mut spec.mode, &mut spec.on] {
+        for f in [&mut spec.agent, &mut spec.model, &mut spec.effort, &mut spec.mode, &mut spec.on, &mut spec.title, &mut spec.project] {
             if f.contains("${{") {
                 *f = expr::interpolate(f, scope)?;
             }
@@ -911,9 +917,18 @@ fn a_type(t: &str) -> &'static str {
 /// declaration itself reached prompts as JSON (workflows QA round 13).
 pub fn input_default(v: &Value) -> Value {
     match v.as_object() {
-        Some(o) if is_declaration(o) => o.get("default").cloned().unwrap_or(Value::Null),
+        // `required: false` with no default is optional: empty, never asked for (it was asked for; workflows QA round 14)
+        Some(o) if is_declaration(o) => o
+            .get("default")
+            .cloned()
+            .unwrap_or_else(|| if o.get("required").and_then(Value::as_bool) == Some(false) { json!("") } else { Value::Null }),
         _ => v.clone(),
     }
+}
+
+/// The values an input declares it takes (`{ type: choice, options: [dev, staging] }`), if it lists them.
+pub fn input_options(v: &Value) -> Option<&Vec<Value>> {
+    v.as_object().filter(|o| is_declaration(o)).and_then(|o| o.get("options")).and_then(Value::as_array)
 }
 
 /// The type an input declares (`{ type: number }`), if it's written as a declaration.
@@ -922,7 +937,8 @@ pub fn input_type(v: &Value) -> Option<&str> {
 }
 
 fn is_declaration(o: &Map<String, Value>) -> bool {
-    !o.is_empty() && o.keys().all(|k| matches!(k.as_str(), "required" | "default" | "description" | "type"))
+    // (`options` too, a `choice`'s: it reached prompts as JSON; workflows QA round 14)
+    !o.is_empty() && o.keys().all(|k| matches!(k.as_str(), "required" | "default" | "description" | "type" | "options"))
 }
 
 /// Whether a condition reads the item a `foreach` gives (decided per item, once the fan-out is made: it was decided
@@ -1094,6 +1110,21 @@ mod tests {
         assert_eq!(input_default(&json!("v1")), json!("v1"));
         assert_eq!(input_default(&json!({ "a": 1 })), json!({ "a": 1 }), "an object value that isn't a declaration");
         assert_eq!(input_type(&json!({ "type": "number", "default": 3 })), Some("number"));
+        assert_eq!(input_default(&json!({ "required": false, "description": "a note" })), json!(""), "optional");
+        let env = json!({ "type": "choice", "options": ["dev", "staging"], "default": "staging" });
+        assert_eq!((input_default(&env), input_options(&env).map(Vec::len)), (json!("staging"), Some(2)));
+    }
+
+    #[test]
+    fn a_field_of_a_matrix_steps_output_is_said() {
+        let mut m = step("try", &[]);
+        m.matrix.insert("agent".into(), vec![json!("claude"), json!("codex")]);
+        let w = wf(vec![
+            ("m", m),
+            ("j", step("${{ tasks.m.output.text }} ${{ tasks.m.output[0].output.text }} ${{ tasks.m.output }}", &["m"])),
+        ]);
+        let got = check(&w);
+        assert_eq!(got.iter().filter(|p| p.contains("output is the list of those runs")).count(), 1, "{got:?}");
     }
 
     #[test]

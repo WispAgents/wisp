@@ -177,7 +177,9 @@ fn idle_goal(t: &Value) -> bool {
 /// then what it did, and the code `wisp wait` exits with. They waited a fixed 30 minutes and exited 0 whatever the
 /// task did (QA 2026-11-30).
 pub async fn wait_shown(c: &Client, f: &Flags, id: &str, limit: Duration) -> Result<i32> {
-    let w = wait(c, id, limit).await?;
+    // a factory's task waits for the factory (`run "…" --factory F --formula G --wait` returned `[review]`, exit 0;
+    // workflows QA round 14)
+    let w = if f.factory.is_some() { wait_factory(c, id, limit).await? } else { wait(c, id, limit).await? };
     shown(c, f, id, Some(w)).await
 }
 

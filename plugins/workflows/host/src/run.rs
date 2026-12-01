@@ -837,6 +837,14 @@ fn check_inputs(name: &str, spec: &WorkflowSpec, a: &RunArgs) -> Result<()> {
             return Err(WireError::invalid(format!("{name}: input {k} is a {want}, not {v}")));
         }
     }
+    // one of the values an input lists (`env=qa` for `options: [dev, staging]` went in; workflows QA round 14)
+    for (k, v) in &a.inputs {
+        let Some(opts) = spec.inputs.get(k).and_then(wisp_workflows_core::input_options) else { continue };
+        if !opts.contains(v) {
+            let list: Vec<String> = opts.iter().map(|o| o.as_str().map_or_else(|| o.to_string(), str::to_owned)).collect();
+            return Err(WireError::invalid(format!("{name}: input {k} is one of {}, not {v}", list.join(", "))));
+        }
+    }
     if !missing.is_empty() {
         return Err(WireError::invalid(format!("{name} needs {}", missing.iter().map(|m| format!("{m}=…")).collect::<Vec<_>>().join(" "))));
     }

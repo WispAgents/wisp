@@ -397,6 +397,20 @@ pub async fn run_overlay(c: &Client, o: &Opts, flags: &crate::args::Flags, cwd: 
                 _ => return Err(CliError::Usage(format!("wisp run {first} --formula … takes name=value inputs, not {word:?}"))),
             }
         }
+        // what `validate -f` says of it first: an agent or machine it names that isn't there (`on: buildbox` ran here
+        // and ended done; workflows QA round 14)
+        let plan = c.cmd("resources.plan", json!({ "resources": loaded.resources })).await?;
+        let mine: Vec<&str> = plan
+            .get("problems")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .filter(|p| p.starts_with(&format!("workflows.{first}")) || p.starts_with(&format!("workflow.{first}")))
+            .collect();
+        if !mine.is_empty() {
+            return Err(CliError::said(format!("{first} can't run: {}", mine.join("; "))));
+        }
         let here = flags.cwd.clone().unwrap_or_else(|| cwd.to_owned()).display().to_string();
         let a = json!({ "name": first, "spec": w.spec, "inputs": inputs, "project": o.project, "cwd": here });
         let v = c.cmd("workflows.run", a).await?;

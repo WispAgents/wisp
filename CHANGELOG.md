@@ -21,6 +21,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **`wisp run "<prompt>"` sends the prompt as typed** (it sent "run <prompt>" without `--wait`); a factory launched
+  with `--formula … --wait` waits for the factory; workflow inputs with `required: false` are optional and `type: choice`
+  inputs take one of their `options`; `${{ }}` works in a step's `title` and `project`; `validate` says how to read a
+  matrix or foreach step's output; `wisp run <wf> --formula F` checks F's agents and machines first; `wisp stop` on a
+  task that already ended says there's nothing to stop.
 - **Deleting a line from a formula now deletes it in wisp.** Take `debounce: 5m` out of a trigger's file and
   `wisp apply` used to say "nothing to change" and keep it, so every event still waited 5 minutes. Now the plan shows
   `debounce: "5m" → —` and applies it. Changes made only in the app (a trigger switched off) still survive an apply.

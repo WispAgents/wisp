@@ -1739,3 +1739,126 @@ fields), R7 #11 (`unknown field` said twice: `factories.f1` `promt`, `f4` `check
    refusal R12 #3 asked for (`a run reruns as it ran: wisp run tiny who=bob`); the `--from`/`--formula` refusal says
    `wisp run <name> [k=v…]` though the run's workflow (`tiny`) is known. Code: `rerun_workflow`
    (`crates/wisp/src/tasks_cli.rs`).
+
+## Round 14 (2026-12-01)
+
+Run on a scratch wisp (`target/debug/wisp` at 85ee49a8, copied to `/tmp/wf14/bin/wisp`, port 4966, `HOME=/tmp/wf14/home`,
+`env -i`). Every `WISP_*_BIN` is `wisp-fake-agent`, `WISP_GH_BIN` is `wisp-fake-gh`; `FAKE_CREW_BLOCK_FILE` gives every
+answer `{"type":"output","value":{"verdict":"APPROVE","score":7}}`; `FAKE_GATE=/tmp/wf14/gate`. Repo `/tmp/wf14/repo`
+(round 13's `.wisp/wisp.yml`, applied), formulas in `/tmp/wf14/f14/*.yml`. The user's MCP is `wisp mcp` (`/tmp/wf14/mcp.py`);
+the lead agent's calls go to `/api/mcp` with a gated task's headers (`/tmp/wf14/hmcp.py`). `x` = the wrapper plus `[exit=N]`.
+
+### Regression check
+
+| Earlier finding | Now |
+|---|---|
+| R13 #1 a step whose agent never started says "it ended error" | holds: `run pick --formula f14/pick.yml agent=gpt5 --wait` → `✗ a  it ended error: no harness gpt5`; `--json` `why` the same |
+| R13 #3 inputs as declarations | holds for `{ required: true, description }`, `{ type: number, default: 3 }`, `{ default: v1 }`: `gin needs pr=…`; `n=abc` → `input n is a number, not "abc"`; the agent got `pr=12 n=3 tag=v1`. But see findings 3 and 4 (`required: false`, `options:`) |
+| R13 #5 `notify: false` promised a message | holds: `… you asked not to be told when it ends, so read it with workflows_status …` |
+| R13 #7 `workflows status <workflow name>` | holds: `tiny is a workflow's name; its runs are tasks (wisp ls --workflow tiny)`, exit 4 |
+| R13 #8 the rerun refusal names the workflow | holds: `… for the workflow as it is now, wisp run tiny [k=v…]` |
+| R12 #10 `wisp run "<prompt>"` | **FAIL** (only holds with `--wait`): `run "add a pow function"`, `… -d`, `… --mode plan`, `… --json`, `… --agent codex` → the agent got `run add a pow function` (finding 1) |
+| R12 #5, #6, #7, #8; R11 #2, #4; R10/R9 factory `--wait`; R3 #3; R5 #11 | hold (`tasks.a.prompt: a ${{ without its }}`; the `output:` shorthand refused with an example; MCP `wisp_wait` on a run lists its steps; `stop` then `wait` → `✗ a stopped`, `stopped`, exit 1; `run "…" --factory gfac --wait --timeout 4` → 124; `--timeout abc` → 2; `workflows status nosuch` → 4; `run tiny --agent codex` refused) |
+
+Still open and seen again (not re-reported): R8 #4 (`wisp run tiny` after editing `.wisp/` without `apply` silently runs
+the applied prompt), R10 #5 (`workflows list` shows names only), R12 #4 (`show <step>` → `(output: update wisp to see this)`),
+R13 #8 rest (`rerun <run> who=bob` → bare usage), R6 #5b (a step `on:` another machine runs here), R4 #10 (`timeout:` has
+no unit: `timeout: 30s` → `should be integer or null`, nothing says minutes while the CLI's `--timeout` is seconds).
+
+### Scenarios
+
+| # | Scenario (persona: goal → steps → expected) | Result |
+|---|---|---|
+| 1 | `needs:` slips: `needs: [aa]`, a cycle, `needs: a`, `depends_on:`, a list of steps, `timeout: 30s`, `${{ env.HOME }}`/`${{ secrets.TOKEN }}`, `${{ steps.a.output.text }}` → each refused with the field | PASS (each named; `needs: a` and the list form are refused, not read as GitHub Actions does) |
+| 2 | Compare agents: `matrix: { agent: [claude, codex] }`, then `sum` reading `${{ tasks.m.output.text }}` (CLI, and a lead agent's inline spec) | **FAIL**: validate passes, `sum` got `MXSUM … \|  \| …`: the field reads empty (finding 5) |
+| 3 | Release inputs as GitHub Actions writes them: `env: { type: choice, options: [staging, prod], default: staging }`, `dry: { type: boolean, default: false }`, `note: { type: string, required: false }` | **FAIL**: `ch needs note=…` (an optional input is required, finding 3); without `note`, the agent got `env={"default":"staging","options":[…],"type":"choice"}` and `env=qa` passes (finding 4); `dry=yes` refused (PASS) |
+| 4 | Pass a list and a multi-line text: `'files=["a.rs","b.rs"]'` to a `foreach` over an input, `"body=line one\nline two"`; `files=a.rs,b.rs` | PASS (two items, the newline arrives); `files=a.rs,b.rs` → `input files is a array, not "a.rs,b.rs"` (no hint to write a JSON list) |
+| 5 | Script the result: `run en --wait --json` then read `.steps[].out.verdict`; `ls --workflow en [--json]` | PASS |
+| 6 | Multi-turn step (`steps: [MT2, MT3]`), `concurrency: 1`, `title:`/`phase:` | PASS: three turns in order, `c` got `a`'s text. GAP (minor): `--wait`/`wait` show `✓ a`, not the step's `title` or phases |
+| 7 | Change and re-apply: edit `tiny.a`'s prompt → `plan`, `diff` | PASS: `tasks/a/prompt: "…" → "…"`, `0 to add, 1 to change` |
+| 8 | Factory with failing checks from a formula: `fc` (`checks: { run: ["…; exit 3"] }`, `loop: { max: 2, then: stop }`), `wisp run "make the thing" --factory fc --formula f14/fc.yml --wait` | **FAIL**: returns at once, `[review]`, exit 0; the factory then ends failed (`Checks still fail after 2 rounds`). Applied and run without `--formula`: `[error]`, exit 1 (finding 2) |
+| 9 | Lead agent over `/api/mcp`: inline `spec` with a matrix, end the turn, get told | PASS: the next turn got `the workflow agentmx ended done (3 of 3 …)` with each step's task; the matrix-field slip passes there too (finding 5) |
+| 10 | Clean-up on failure: `cleanup: { needs: [a], if: "${{ tasks.a.state == 'failed' }}" }` with `a` failing | **GAP**: `– cleanup  a task it needs failed`; with `a: optional: true` cleanup runs but the run ends `done`, exit 0 (finding 8) |
+| 11 | Formula slips a run doesn't catch: `agent: gpt5x`, `on: buildbox`, `project: ../other`, `project: /nosuch` via `run --formula` | **FAIL**: `validate -f` refuses `gpt5x` and `buildbox`; `run --formula` runs both (`buildbox`'s step ran here, `done`, exit 0) (finding 7). Relative and missing `project:` PASS |
+| 12 | Inputs in other step fields: `title: "Review PR ${{ inputs.pr }}"`, `project: "${{ inputs.dir }}"`, `mode: "${{ inputs.m }}"`, `steps: ["… ${{ inputs.pr }}"]` | `mode`, `steps` PASS (filled: `plan` → `--disallowedTools Edit`). **FAIL**: `title` stays literal in `ls`/`status`; `project` → `✗ b  Not a project folder: ${{ inputs.dir }}`; both pass validate (finding 6) |
+| 13 | Stop a run that already ended: `wisp stop <failed run>`, `<done run>`, `<done step>` | **GAP**: `✓ stopped`, exit 0 each time, nothing changed; `workflows stop` on the same run → `no workflow run … is going`, exit 4 (finding 9) |
+| 14 | Same workflow declared in two `.wisp/` files | PASS: `workflow.tiny is declared twice: extra.wisp.yml:3 and wisp.yml:18` |
+
+### Status (fix/wf-r15)
+
+| Finding | Status |
+|---|---|
+| 1 `wisp run "<prompt>"` sends "run <prompt>" (R12 #10 regression) | fixed on the plain launch path too (`run the tests` keeps its words), verified |
+| 2 `--factory --formula --wait` returns at once | fixed: `wait_shown` waits for a factory |
+| 3 `required: false` with no default treated as required | fixed: optional, empty |
+| 4 `type: choice` with `options` | fixed: read as a declaration, values checked against its options |
+| 5 a field of a matrix/foreach step's output | fixed: validate says it's the list of runs and how to read one |
+| 6 `${{ }}` in `title:` / `project:` | fixed: filled in and checked |
+| 7 `run --formula` skips agent/machine checks | fixed: the formula's plan problems for the workflow refuse the run |
+| 9 `wisp stop` on an ended task says "✓ stopped" | fixed: "nothing to stop" |
+| 8 | open (a clean-up step that keeps the run failed) |
+
+### Findings (round 14)
+
+1. **bug (regression of R12 #10), med**: `wisp run "<prompt>"` still sends `run <prompt>` unless `--wait` is given.
+   - `x run "add a pow function"` (also with `-d`, `--mode plan`, `--json`, `--agent codex`) → `◌ launched: run add a pow
+     function`; the agent's stdin ends `run add a pow function`; `show` titles it `run add a pow function`. With `--wait`
+     the agent gets `add a pow function`.
+   - Expected: one quoted argument is the prompt on every path. Code: the `[one] if one.contains(char::is_whitespace)`
+     rule is in `recipe_run` (`crates/wisp/src/commands.rs:375`); the no-`--wait` launch reaches the agent another way
+     (the out line is the same, so check how `args` arrive there; the quoting is lost before `recipe_run` or the launch
+     goes through a different route).
+2. **bug, med**: `wisp run "<prompt>" --factory F --formula FILE --wait` returns at once, exit 0, while the factory runs.
+   - `f14/fc.yml` (checks that exit 3, `loop: { max: 2, then: stop }`): `x run "make the thing" --factory fc --formula
+     f14/fc.yml --wait --timeout 80` → `◌ started <id> under …`, `◌ make the thing [review]`, exit 0 (2 of 2). `show <id>`
+     a moment later: `[error]`, `▦ fc: ✓ build · ✗ checks · Checks still fail after 2 rounds`. The same factory applied,
+     without `--formula`: `[error]`, exit 1.
+   - Expected: wait for the factory as the other launch paths do (R9 #9 / R10 #1). Code: `crates/wisp/src/tasks_cli.rs:446`
+     calls `crate::scripted::wait_shown`; the plain path uses `sc::wait_factory` when `--factory` is given
+     (`crates/wisp/src/commands.rs:388`).
+3. **bug, med**: an input declared `required: false` (no default) is required.
+   - `f14/opt.yml` `inputs: { note: { required: false, description: "optional note" } }`: `x run opt --formula … --wait`
+     → `✗ opt needs note=…`, exit 1. Over `wisp mcp`, `workflows_run` with an inline spec → `wisp: specopt needs note=…`
+     (CLI wording to an MCP caller). `note=` (empty) runs.
+   - Expected: `required: false` runs with the input empty (null), as GitHub Actions does. Code: `input_default`
+     (`plugins/workflows/core/src/lib.rs:911`) gives `Null` for a declaration without `default`, and Null means required.
+4. **bug, med**: a declaration with any other key (`options:` for `type: choice`) is a plain default object.
+   - `f14/ch.yml` `env: { type: choice, options: [staging, prod], default: staging }`: validate passes; the agent got
+     `CH env={"default":"staging","options":["staging","prod"],"type":"choice"}`; `env=qa` is accepted.
+   - Expected: read `options` (check the value is one; `type: choice` as GitHub Actions has it), or refuse an unknown key
+     at validate (`inputs.env.options: …`). Code: `is_declaration` (`plugins/workflows/core/src/lib.rs:924`) accepts only
+     `required|default|description|type`, so one more key makes the whole map a literal default.
+5. **UX gap, med**: a named field of a matrix or foreach step's output reads empty, and validate passes it.
+   - `f14/mx.yml`: `sum` reads `${{ tasks.m.output.text }}` from `m` (`matrix: { agent: [claude, codex] }`) → validate
+     `✓`, the agent got an empty string there (`${{ tasks.m.output[1].output.text }}` works). The same in a lead agent's
+     inline `spec`, and for `.length`, `.verdict` and a foreach step (`f14/mx2.yml` validates). R8 #5's fix (`its schema
+     says …`) skips these steps.
+   - Expected: `tasks.sum: m is a matrix step: its output is a list of runs (tasks.m.output[0].output.text)`. Code:
+     `undeclared` (`plugins/workflows/core/src/lib.rs:222`) returns `None` for matrix/foreach steps.
+6. **bug, low–med**: `${{ … }}` in a step's `title:` or `project:` is never filled in, and validate passes it.
+   - `f14/ti.yml`: `title: "Review PR ${{ inputs.pr }}"` → `ls` row `ti · Review PR ${{ inputs.pr }} · a`, `workflows
+     status` title the same; `project: "${{ inputs.dir }}"` → `✗ b  Not a project folder: ${{ inputs.dir }} isn't a full
+     path to a folder`, exit 1. (`mode`, `steps` are filled.)
+   - Expected: fill `title` and `project` like `agent`/`mode`, or refuse `${{ }}` there at validate. Code: `fill_fields`
+     (`plugins/workflows/core/src/lib.rs:583`) covers agent, model, effort, mode, on; `check`'s field list (line 84) too.
+7. **bug, med**: `wisp run <wf> --formula F` skips the checks `validate -f F` runs on agents and machines.
+   - `f14/onf.yml` (`agent: gpt5x`): `validate -f` → `no agent named gpt5x: …`, exit 1; `run onf --formula … --wait` runs
+     it (`✗ a  it ended error: no harness gpt5x`). `f14/onm.yml` (`on: buildbox`, no such machine): `validate -f` →
+     `no machine named buildbox`; `run onm --formula … --wait` → `✓ a`, `a runs on this computer: …`, `done`, exit 0: a
+     step pinned to another machine ran here and passed.
+   - Expected: refuse before starting with the same lines validate prints (R1 #7 asked this for `--spec`). Code:
+     `workflows.run` checks only `core::check` (`plugins/workflows/host/src/run.rs:802`); the reference checks live in the
+     resources plan (`plugins/resources/core/src/overlay.rs`, `named_nothing`).
+8. **missing feature, med**: no clean-up/notify step for a failed step without hiding the failure.
+   - `f14/onf.yml`: `cleanup: { needs: [a], if: "${{ tasks.a.state == 'failed' }}" }` → `– cleanup  a task it needs
+     failed`, the `if:` never read; validate accepts an `if:` that can't be true. With `a: optional: true` the cleanup
+     runs, but the run ends `done`, exit 0, so CI can't see `a` failed.
+   - Expected: a way to run after a failed need and keep the run failed (GitHub's `if: failure()` / `always()`, e.g. an
+     `if:` that reads a need's `state` is evaluated even when it failed), or validate says `tasks.cleanup.if reads
+     tasks.a.state == 'failed', which a required a never reaches: make a optional`. Code: the skip-on-failed-need rule in
+     `plugins/workflows/core/src/lib.rs` (`next`), before `if` is evaluated.
+9. **UX gap, low**: `wisp stop <task that already ended>` says `✓ stopped`, exit 0.
+   - `x stop <failed run>`, `x stop <done run>`, `x stop <done step>` → `✓ stopped`, exit 0, state unchanged (`failed`,
+     `done`). `x workflows stop <failed run>` → `no workflow run … is going`, exit 4.
+   - Expected: `… already ended (failed): nothing to stop`, with a non-zero exit like `workflows stop` (or exit 0 but
+     saying so). Code: the `stop` command in `crates/wisp/src/tasks_cli.rs`.
