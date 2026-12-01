@@ -187,7 +187,7 @@ async fn dispatch(p: &Parsed, user_home: &Path, cwd: &Path) -> Result<i32> {
     if let Some(code) = misused_verb_path(p, false) {
         return Ok(code);
     }
-    setup_slip(p).map_or(Ok(()), |said| Err(CliError::Usage(said)))?;
+    setup_slip(p).or_else(|| lone_launch_flags(p)).map_or(Ok(()), |said| Err(CliError::Usage(said)))?;
     match p.command {
         Some("grid") => return extras::grid(&p.argv),
         Some("mcp") => return repo_cli::mcp(&p.argv, cwd, port).await,
@@ -453,7 +453,10 @@ async fn not_a_task(p: &Parsed, home: &Path, port: u16, mut cat: Option<wisp_cli
     // for a built-in no plugin adds verbs to: nothing answering, the built-in usage says it
     if cat.is_none()
         && !words::OWN_HELP.contains(&first.as_str())
-        && ((words::command_shaped(&p.words, p.literal) && (!words::known(first) || words::is_group(first))) || maybe_group)
+        && ((words::command_shaped(&p.words, p.literal) && (!words::known(first) || words::is_group(first)))
+            || maybe_group
+            // a capitalised plugin name before its verb (`Runtime list`): its catalogue says (QA round 44)
+            || (2..=4).contains(&p.words.len()) && first.chars().next().is_some_and(char::is_uppercase))
     {
         cat = quiet_catalogue(home, port, Some(first)).await.map(|(c, _)| c);
     }
@@ -467,6 +470,16 @@ async fn not_a_task(p: &Parsed, home: &Path, port: u16, mut cat: Option<wisp_cli
         return Some(cli::USAGE_EXIT);
     }
     let plugins: Vec<String> = cat.as_ref().map(|c| c.plugins().iter().map(|(p, _)| (*p).to_owned()).collect()).unwrap_or_default();
+    // a plugin's name in another case before one of its verbs (`wisp Runtime stop <id>` launched; QA round 44)
+    let lower: Vec<String> = std::iter::once(first.to_lowercase()).chain(p.words.iter().skip(1).cloned()).collect();
+    if p.literal == args::Literal::No
+        && *first != lower[0]
+        && plugins.contains(&lower[0])
+        && cat.as_ref().is_some_and(|c| c.resolve(&lower).is_some())
+    {
+        eprintln!("  ✗ wisp {} isn't a command: did you mean wisp {}?", p.words.join(" "), lower.join(" "));
+        return Some(cli::USAGE_EXIT);
+    }
     match words::not_a_task(&p.words, p.literal, &plugins)? {
         words::NotATask::Usage(w) => {
             eprintln!("{}", words::usage(&w));
@@ -753,7 +766,17 @@ fn command_opts(p: &Parsed, first: &str) -> Result<code::Opts> {
     let rest: Vec<String> =
         p.argv[start.min(p.argv.len())..].iter().filter(|a| !(matches!(first, "ls" | "list") && *a == "-a")).cloned().collect();
     let o = code::opts(&rest);
+    // the launch flags typed before the command word are its too (`wisp --agent codex rerun <id>` ran on claude,
+    // `--timeout 1s rerun --wait` waited 30m; QA round 44)
+    let mut over = o.over.clone();
+    for (k, v) in [("agent", &p.flags.agent), ("model", &p.flags.model), ("effort", &p.flags.effort), ("mode", &p.flags.mode)] {
+        if let Some(v) = v {
+            over.entry(k.to_owned()).or_insert_with(|| Value::String(v.clone()));
+        }
+    }
     let o = code::Opts {
+        over,
+        timeout: o.timeout.clone().or_else(|| p.flags.timeout.clone()),
         json: o.json || p.flags.json,
         yes: o.yes || p.flags.yes,
         dry_run: o.dry_run || p.flags.dry_run,
@@ -775,6 +798,13 @@ fn command_opts(p: &Parsed, first: &str) -> Result<code::Opts> {
 fn opened_bundle(words: &[String]) -> bool {
     let plain: Vec<&String> = words.iter().skip(1).filter(|w| !w.starts_with('-')).collect();
     plain.len() == 1 && (["http", "gist:"].iter().any(|s| plain[0].starts_with(s)) || plain[0].ends_with(".wisp-task"))
+}
+
+/// A launch flag with no task: `wisp -a ls` read `ls` as the harness and opened the app (QA round 44).
+fn lone_launch_flags(p: &Parsed) -> Option<String> {
+    let f = &p.flags;
+    (p.words.is_empty() && p.command.is_none() && (f.agent.is_some() || f.model.is_some() || f.mode.is_some() || f.effort.is_some()))
+        .then(|| "--agent, --model, --mode and --effort go with a task: wisp --agent codex \"what to do\"".to_owned())
 }
 
 /// `wisp skill [install]` and `wisp add` with an option they don't read, or (`skill install`) any word: it wrote into
