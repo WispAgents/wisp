@@ -400,6 +400,24 @@ pub fn plain_ref(w: &str) -> bool {
     w == "last" || session_id(w) || hex
 }
 
+/// `LAST`, `Last` as `last`, after a word that takes a task (`reply LAST hello` launched; QA 2026-11-30): the parsed
+/// words and argv say `last`, so everything after reads one spelling.
+fn last_spelled(words: &mut [String], argv: &mut [String]) {
+    const TASK_VERBS: [&str; 17] = [
+        "show", "wait", "stop", "attach", "reply", "btw", "held", "track", "untrack", "resume", "rerun", "notes", "fresh", "open", "share",
+        "ship", "merge",
+    ];
+    // only after a word that takes a task: a prompt's own `LAST` stays as typed
+    if !words.first().is_some_and(|v| TASK_VERBS.contains(&v.as_str())) {
+        return;
+    }
+    let Some(w) = words.get(1).filter(|w| *w != "last" && w.eq_ignore_ascii_case("last")).cloned() else { return };
+    "last".clone_into(&mut words[1]);
+    if let Some(a) = argv.iter_mut().find(|a| **a == w) {
+        "last".clone_into(a);
+    }
+}
+
 /// Newer commands are also common first words of a task ("ship the docs", "usage of X"), so they only
 /// count when the rest fits; `wisp run` falls back to a task when no recipe has that name. A command that takes a task
 /// counts only when its argument names one (QA round 14: `wisp show me where the bug is` is a prompt).
@@ -694,6 +712,9 @@ pub fn parse(input: &[String], env_port: Option<&str>, home: &Path, cwd: &Path) 
             }
         }
         i += 1;
+    }
+    if literal == Literal::No {
+        last_spelled(&mut words, &mut argv);
     }
     // `-C dir` is where `wisp add <folder>` looks
     let at = flags.cwd.clone().unwrap_or_else(|| cwd.to_owned());

@@ -1092,3 +1092,27 @@ fn a_verb_then_last_then_a_word_is_a_prompt() {
         assert!(not_a_task(&x.words, x.literal, &[]).is_some(), "{a:?} should be refused");
     }
 }
+
+/// QA 2026-11-30 (round 23): `reply`/`btw` take text after the task, so a slip of `<it> last <text>` launched a run
+/// (`replly last hello`, `Reply last hello`, `reply lsat hello`); for the others, `<verb> las …` stays a sentence.
+#[test]
+fn a_slip_of_reply_last_is_refused() {
+    for a in [
+        &["replly", "last", "hello"][..],
+        &["btww", "last", "what", "is", "up"],
+        &["Reply", "last", "hello"],
+        &["REPLY", "LAST", "hello"],
+        &["reply", "lsat", "hello"],
+        &["btw", "las", "why"],
+    ] {
+        let x = p(a);
+        assert!(x.command.is_none() && not_a_task(&x.words, x.literal, &[]).is_some(), "{a:?} would launch");
+    }
+    let x = p(&["reply", "LAST", "hello"]);
+    assert_eq!((x.command, x.words[1].as_str()), (Some("reply"), "last"), "LAST is last");
+    for a in [&["wait", "las", "vegas", "trip"][..], &["merge", "last", "two", "commits"], &["explain", "LAST", "commit"]] {
+        let x = p(a);
+        assert!(x.command.is_none() && not_a_task(&x.words, x.literal, &[]).is_none(), "{a:?} should launch");
+    }
+    assert_eq!(p(&["explain", "LAST", "commit"]).words[1], "LAST", "a prompt's own word as typed");
+}

@@ -578,6 +578,14 @@ pub async fn adopt(c: &Client, argv: &[String], o: &Opts, cwd: &Path) -> Result<
     let flags = ["--track", "--hook", "--all", "--session"];
     let (mut want, mut track): (Vec<String>, bool) =
         (o.words.iter().filter(|w| !flags.contains(&w.as_str())).cloned().collect(), has("--track"));
+    // a session's id has digits; plain words are a sentence (`wisp adopt the new linter` said "no codex session the",
+    // exit 1; QA 2026-11-30)
+    if let Some(w) = want.iter().find(|w| !w.bytes().any(|b| b.is_ascii_digit())) {
+        let all = std::iter::once("adopt").chain(o.words.iter().map(String::as_str)).collect::<Vec<_>>().join(" ");
+        return Err(CliError::Usage(format!(
+            "wisp adopt <session id> | --all: {w} isn't a session's id\n  To start a task with these words: wisp -- \"{all}\""
+        )));
+    }
     let mut dir = cwd.display().to_string();
     if has("--hook") {
         let mut input = String::new();
