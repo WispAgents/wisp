@@ -43,6 +43,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A slip of `reply`/`btw` with `last` is refused, never launched** (`wisp replly last hello`, `wisp Reply last hello`,
+  `wisp reply lsat hello` launched paid runs); `reply LAST hello` replies to the newest task.
+- **`--json` is refused where there is no JSON form** (`add`, `hook`, `secret`; `secret rm NOPE --json` printed "✓ NOPE
+  is removed").
+- **`wisp adopt the new linter` is a usage error** pointing to `wisp -- …` (it said "no codex session the", exit 1);
+  **`wisp workspace <bad verb>`** is a usage error outside a `.wisp/` folder too.
 - **A misspelled command before its own kind of argument is refused** (`wisp improt agent.x`, `wisp aply agent.a`,
   `wisp blaem f:1` launched paid runs).
 - **`<verb> last <word>` is a prompt again** (`wisp merge last two commits`, `wisp rerun last migration`, `wisp show last

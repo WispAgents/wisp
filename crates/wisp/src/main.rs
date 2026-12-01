@@ -282,14 +282,17 @@ fn live_json(p: &Parsed) -> Option<String> {
     })
 }
 
-/// `--json` on a folder command with no JSON form (`graph` is Graphviz, `workspace`, `init`, `fmt` say lines): refused
+/// `--json` on a command with no JSON form (`graph` is Graphviz; `workspace`, `init`, `fmt`, `add`, `hook`, `secret` say lines): refused
 /// rather than text on stdout a script then fails to parse (QA 2026-11-30). In a command's shape only: a prompt that
 /// starts with the word is a prompt.
 fn no_json(p: &Parsed) -> Option<String> {
     let first = p.words.first()?.as_str();
     // followed by flags only counts too (`fmt --check --json` printed nothing on stdout)
     let flags_only = p.words[1..].iter().all(|w| w.starts_with('-'));
-    let shaped = matches!(first, "graph" | "fmt" | "init") && flags_only || first == "workspace" && p.words.len() <= 3;
+    // `add`, `hook`, `secret` say lines too (`secret rm NOPE --json` printed "✓ NOPE is removed"; QA 2026-11-30)
+    let shaped = matches!(first, "graph" | "fmt" | "init") && flags_only
+        || matches!(first, "workspace" | "hook" | "hooks" | "secret" | "secrets") && p.words.len() <= 3
+        || p.command == Some("add");
     (p.flags.json && shaped && p.literal == args::Literal::No).then(|| format!("wisp {first} has no --json form"))
 }
 
@@ -564,6 +567,10 @@ async fn code_verbs(p: &Parsed, port: u16, cwd: &Path, home: &Path) -> Result<Op
         // a folder with .wisp/ only: one made here (`repo/sub/.wisp/`) hid the repo's own (QA 2026-11-30)
         "workspace" => match folder::folder(&o, cwd) {
             Some(dir) => folder::workspace_cmd(&dir, &o.words)?,
+            // a verb it doesn't take is the command line's (2) wherever it's typed (it said "no .wisp/ here", 1)
+            None if o.words.first().is_some_and(|v| !matches!(v.as_str(), "list" | "show" | "select" | "new")) => {
+                return Err(CliError::Usage(format!("wisp workspace list|show|select|new, not {}", o.words[0])));
+            }
             None => return Err(CliError::said("no .wisp/ here: wisp init makes one")),
         },
         // several output names (`wisp output m s`): each declared, else a prompt (it launched; QA 2026-11-30)

@@ -335,16 +335,22 @@ fn task_verb_slip(words: &[String], literal: Literal) -> Option<NotATask> {
         "ship", "merge",
     ];
     let (first, w1) = (words.first()?, words.get(1)?);
-    if literal != Literal::No || words.len() < 3 || !(crate::args::plain_ref(w1) || crate::args::short_id(w1)) {
-        return None;
-    }
     let lower = first.to_lowercase();
-    // spelled right, `task_verb_with_more` decides; `<verb> last <a plain word>` is a sentence either way
-    if VERBS.contains(&first.as_str()) || last_sentence(words) {
-        return None;
-    }
     let (d, verb) =
         VERBS.iter().map(|v| (distance(&lower, v), *v)).filter(|(d, v)| *d == 0 || near(&lower, v, *d)).min_by_key(|(d, _)| *d)?;
+    // `reply`/`btw` take text after the task: `<it> last <text>` is the command itself, so a slip of it (`replly last
+    // hello`, `Reply last hello`, `reply lsat hello`) is refused (QA 2026-11-30, round 23); `last` typed one letter off
+    // counts only there (`wait las vegas trip` is a sentence)
+    let texts = matches!(verb, "reply" | "btw");
+    let lastish = texts && w1 != "last" && w1.len() >= 3 && distance(&w1.to_lowercase(), "last") <= 1;
+    if literal != Literal::No || words.len() < 3 || !(crate::args::plain_ref(w1) || crate::args::short_id(w1) || lastish) {
+        return None;
+    }
+    // spelled right, `task_verb_with_more` decides; `<verb> last <a plain word>` is a sentence, but for the verbs that
+    // take text
+    if (VERBS.contains(&first.as_str()) && !lastish) || (last_sentence(words) && !texts) {
+        return None;
+    }
     // typed as it is (only too many words): its usage; spelled otherwise: did you mean
     Some(if d == 0 && *first == lower { NotATask::Usage(verb.to_owned()) } else { NotATask::Near(verb.to_owned()) })
 }
