@@ -745,6 +745,12 @@ pub async fn run_named(c: &Client, words: &[String], o: &Opts, f: &crate::args::
 /// A workflow input typed `k=v`: a JSON list or object as such (`files='["a.js","b.js"]'` reached a `foreach` as text;
 /// workflows QA round 9), anything else the text it is.
 fn input_value(v: &Value) -> Value {
+    // `issue=@issue.txt`: the file's words (they reached the agent as `@issue.txt`; workflows QA round 15)
+    if let Some(path) = v.as_str().and_then(|t| t.strip_prefix('@')).filter(|p| !p.is_empty())
+        && let Ok(text) = std::fs::read_to_string(path)
+    {
+        return json!(text);
+    }
     match v.as_str().map(str::trim) {
         // `dry=false` is false, as `if: inputs.dry == false` reads it (it stayed the text "false"; workflows QA round 11)
         Some("true") => Value::Bool(true),

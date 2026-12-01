@@ -21,6 +21,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **`wisp run "<prompt>" --wait --timeout N` and `--factory F --wait` send the prompt as typed**; a step's nested
+  output schema (`meta.count`, `files[].path`) is checked; a matrix's `exclude:` leaves those combinations out; a
+  step's structured output reaches the agent that ran the workflow and `wisp_wait`; a `foreach` with no items gives
+  `[]`; `validate` checks input declarations; `wisp run <wf> issue=@file.txt` passes the file's text.
 - **`wisp run "<prompt>"` sends the prompt as typed** (it sent "run <prompt>" without `--wait`); a factory launched
   with `--formula … --wait` waits for the factory; workflow inputs with `required: false` are optional and `type: choice`
   inputs take one of their `options`; `${{ }}` works in a step's `title` and `project`; `validate` says how to read a

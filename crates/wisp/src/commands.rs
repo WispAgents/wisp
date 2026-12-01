@@ -374,7 +374,25 @@ async fn recipe_run(c: &Client, p: &Parsed, args: &[String], cwd: &str, limit: s
     // one quoted argument is the prompt (`wisp run "add a pow function"` sent "run add a pow function"; workflows QA
     // round 12); words typed bare keep `run` (`wisp run the tests`)
     // (the line as typed: the words here are split by then)
-    let typed: Vec<&String> = p.argv.iter().skip_while(|a| *a != "run").skip(1).filter(|a| !a.starts_with('-')).collect();
+    // (a flag's value is no word: `--timeout 30`, `--factory fc` left "30"/"fc" in and the prompt got `run …`; workflows
+    // QA round 15)
+    let mut typed: Vec<&String> = Vec::new();
+    let mut it = p.argv.iter().skip_while(|a| *a != "run").skip(1);
+    while let Some(a) = it.next() {
+        if a == "--" {
+            typed.extend(it.by_ref());
+            break;
+        }
+        if a.starts_with('-') {
+            let key = a.split_once('=').map_or(a.as_str(), |(k, _)| k);
+            let named = key == "--factory" && it.clone().next().is_some_and(|v| crate::args::factory_name(v));
+            if !a.contains('=') && (crate::args::takes_value(key) == Some(true) || named) {
+                it.next();
+            }
+            continue;
+        }
+        typed.push(a);
+    }
     let prompt = match typed.as_slice() {
         [one] if one.contains(char::is_whitespace) => (*one).clone(),
         _ => std::iter::once("run".to_owned()).chain(args.iter().cloned()).collect::<Vec<_>>().join(" "),

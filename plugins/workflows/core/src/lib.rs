@@ -129,25 +129,7 @@ pub fn check(w: &WorkflowSpec) -> Vec<String> {
             }
         }
     }
-    // `on:` starts nothing yet (README "Not yet"): said, with what does (`on: { schedule }` passed and never ran;
-    // workflows QA rounds 1, 12)
-    if let Some(on) = w.on.as_ref().filter(|o| !o.is_null()) {
-        out.push(format!(
-            "on: {on}: a workflow doesn't start itself yet; a trigger starts it (triggers: {{ nightly: {{ on: schedule, cron: \"every day at 9\", workflow: <this workflow> }} }})"
-        ));
-    }
-    // a budget is `{ usd: <number> }` (`budget: 5`, `{ dollars: 5 }`, `{ usd: "5" }` meant none; workflows QA round 8)
-    if let Some(b) = w.budget.as_ref().filter(|b| !b.is_null()) {
-        let usd = b.get("usd").and_then(Value::as_f64);
-        let only = b.as_object().is_some_and(|o| o.keys().all(|k| k == "usd"));
-        if usd.is_none() || !only {
-            out.push(format!("budget: {b} isn't one: write {{ usd: <dollars> }}"));
-        }
-    }
-    // the workflow's own folder too (`project: ./sub` passed and failed at start; workflows QA round 6)
-    if w.project.starts_with("./") || w.project.starts_with("../") || w.project == "." || w.project == ".." {
-        out.push(format!("project: {} is relative: name a project, or its whole path", w.project));
-    }
+    out.extend(workflow_problems(w));
     if let Some(cycle) = cycle(w) {
         out.push(format!("these tasks need each other: {}", cycle.join(" → ")));
     }
@@ -230,10 +212,73 @@ fn undeclared(w: &WorkflowSpec, t: &str, p: &str) -> Option<String> {
         });
     }
     let props = step.output.as_ref()?.get("properties")?.as_object()?;
-    (field != "text" && !props.contains_key(field)).then(|| {
+    if field != "text" && !props.contains_key(field) {
         let known: Vec<&str> = props.keys().map(String::as_str).collect();
-        format!("{t}'s output has no {field} (its schema says {})", known.join(", "))
-    })
+        return Some(format!("{t}'s output has no {field} (its schema says {})", known.join(", ")));
+    }
+    // deeper: a nested object's declared fields (`output.meta.langg` read nothing; workflows QA round 15)
+    let mut at = props.get(field)?;
+    let mut path = field.to_owned();
+    for part in parts.map(|x| x.split('[').next().unwrap_or(x)).filter(|x| !x.is_empty() && !x.bytes().all(|b| b.is_ascii_digit())) {
+        let inner =
+            at.get("properties").and_then(Value::as_object).or_else(|| at.pointer("/items/properties").and_then(Value::as_object))?;
+        if !inner.contains_key(part) {
+            let known: Vec<&str> = inner.keys().map(String::as_str).collect();
+            return Some(format!("{t}'s output.{path} has no {part} (its schema says {})", known.join(", ")));
+        }
+        path = format!("{path}.{part}");
+        at = &inner[part];
+    }
+    None
+}
+
+/// What's wrong with the workflow itself, beside its steps: `on:`, input declarations, budget, its folder.
+fn workflow_problems(w: &WorkflowSpec) -> Vec<String> {
+    let mut out = Vec::new();
+    // `on:` starts nothing yet (README "Not yet"): said, with what does (`on: { schedule }` passed and never ran;
+    // workflows QA rounds 1, 12)
+    if let Some(on) = w.on.as_ref().filter(|o| !o.is_null()) {
+        out.push(format!(
+            "on: {on}: a workflow doesn't start itself yet; a trigger starts it (triggers: {{ nightly: {{ on: schedule, cron: \"every day at 9\", workflow: <this workflow> }} }})"
+        ));
+    }
+    // an input declaration agrees with itself: a `choice` lists its options, a default is one of them and of its type
+    // (`default: qa` outside `options`, `type: number, default: "three"` went in; workflows QA round 15)
+    for (k, v) in &w.inputs {
+        let Some(o) = v.as_object().filter(|o| is_declaration(o)) else { continue };
+        let ty = o.get("type").and_then(Value::as_str);
+        let options = o.get("options").and_then(Value::as_array);
+        if ty == Some("choice") && options.is_none_or(Vec::is_empty) {
+            out.push(format!("inputs.{k}: a choice lists its options (options: [a, b])"));
+        }
+        if let Some(d) = o.get("default").filter(|d| !d.is_null()) {
+            if options.is_some_and(|opts| !opts.contains(d)) {
+                out.push(format!("inputs.{k}: its default {d} isn't one of its options"));
+            }
+            let fits = match ty {
+                Some("number" | "integer") => d.is_number(),
+                Some("boolean") => d.is_boolean(),
+                Some("string") => d.is_string(),
+                _ => true,
+            };
+            if !fits {
+                out.push(format!("inputs.{k}: its default {d} isn't a {}", ty.unwrap_or_default()));
+            }
+        }
+    }
+    // a budget is `{ usd: <number> }` (`budget: 5`, `{ dollars: 5 }`, `{ usd: "5" }` meant none; workflows QA round 8)
+    if let Some(b) = w.budget.as_ref().filter(|b| !b.is_null()) {
+        let usd = b.get("usd").and_then(Value::as_f64);
+        let only = b.as_object().is_some_and(|o| o.keys().all(|k| k == "usd"));
+        if usd.is_none() || !only {
+            out.push(format!("budget: {b} isn't one: write {{ usd: <dollars> }}"));
+        }
+    }
+    // the workflow's own folder too (`project: ./sub` passed and failed at start; workflows QA round 6)
+    if w.project.starts_with("./") || w.project.starts_with("../") || w.project == "." || w.project == ".." {
+        out.push(format!("project: {} is relative: name a project, or its whole path", w.project));
+    }
+    out
 }
 
 /// Whether `a` (transitively) needs `b`.
@@ -289,7 +334,11 @@ pub fn expand(w: &WorkflowSpec) -> Vec<Node> {
     order.sort_by_key(|(name, _)| (depth(w, name, 0), (*name).clone()));
     for (name, s) in order {
         let mut combos: Vec<Map<String, Value>> = vec![Map::new()];
-        for (k, vals) in &s.matrix {
+        // `exclude:` lists combinations left out, as a CI matrix's (it was read as a third dimension and the excluded run
+        // still happened; workflows QA round 15)
+        let exclude: Vec<Map<String, Value>> =
+            s.matrix.get("exclude").into_iter().flatten().filter_map(|e| e.as_object().cloned()).collect();
+        for (k, vals) in s.matrix.iter().filter(|(k, _)| *k != "exclude") {
             combos = combos
                 .into_iter()
                 .flat_map(|c| {
@@ -301,6 +350,7 @@ pub fn expand(w: &WorkflowSpec) -> Vec<Node> {
                 })
                 .collect();
         }
+        combos.retain(|c| !exclude.iter().any(|e| e.iter().all(|(k, v)| c.get(k) == Some(v))));
         for m in combos {
             let id = if m.is_empty() {
                 name.clone()
@@ -431,7 +481,14 @@ impl Run {
                 json!({ "state": state_of(mine[0].1), "output": mine[0].1.output, "task": mine[0].1.task })
             } else {
                 let all_done = mine.iter().all(|(_, r)| r.state == StepState::Done);
-                json!({ "state": if all_done { "done" } else { "failed" }, "output": mine.iter().map(|(n, r)| json!({ "matrix": n.matrix, "state": state_of(r), "output": r.output })).collect::<Vec<_>>() })
+                // a foreach given no items made no runs: its output is no runs, `[]` (it gave one fake skipped run;
+                // workflows QA round 15)
+                let runs: Vec<Value> = mine
+                    .iter()
+                    .filter(|(n, _)| !n.fanout)
+                    .map(|(n, r)| json!({ "matrix": n.matrix, "state": state_of(r), "output": r.output }))
+                    .collect();
+                json!({ "state": if all_done { "done" } else { "failed" }, "output": runs })
             };
             tasks.insert(step.clone(), v);
         }
@@ -838,6 +895,29 @@ pub fn without_blocks(text: &str) -> String {
 /// no items" read the same as no new issues; workflows QA round 6).
 pub fn missing_output(schema: Option<&Value>, output: &Value) -> Vec<String> {
     let Some(schema) = schema else { return Vec::new() };
+    let mut out = flat_missing(schema, output);
+    // the nested parts too: an object property's own fields, each item of a list of objects (`meta.count`,
+    // `files[].path` went unchecked; workflows QA round 15)
+    for (k, p) in schema.get("properties").and_then(Value::as_object).into_iter().flatten() {
+        match output.get(k) {
+            Some(v @ Value::Object(_)) if p.get("properties").is_some() || p.get("required").is_some() => {
+                out.extend(missing_output(Some(p), v).into_iter().map(|m| format!("{k}.{m}")));
+            }
+            Some(Value::Array(items)) => {
+                if let Some(item) = p.get("items").filter(|i| i.get("properties").is_some() || i.get("required").is_some()) {
+                    for (i, v) in items.iter().enumerate() {
+                        out.extend(missing_output(Some(item), v).into_iter().map(|m| format!("{k}[{i}].{m}")));
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+/// [`missing_output`] at one level: required fields, types, enums, ranges and item types.
+fn flat_missing(schema: &Value, output: &Value) -> Vec<String> {
     let req = schema.get("required").and_then(Value::as_array);
     let mut out: Vec<String> = req
         .into_iter()
@@ -1125,6 +1205,47 @@ mod tests {
         ]);
         let got = check(&w);
         assert_eq!(got.iter().filter(|p| p.contains("output is the list of those runs")).count(), 1, "{got:?}");
+    }
+
+    #[test]
+    fn nested_output_and_matrix_exclude() {
+        let schema = json!({ "type": "object", "required": ["meta", "files"], "properties": {
+            "meta": { "type": "object", "required": ["count"], "properties": { "count": { "type": "integer" } } },
+            "files": { "type": "array", "items": { "type": "object", "required": ["path"], "properties": { "path": { "type": "string" } } } } } });
+        let got = missing_output(Some(&schema), &json!({ "meta": {}, "files": [{ "x": 1 }] }));
+        assert_eq!(got, ["files[0].path", "meta.count"]);
+        let mut plan = step("plan", &[]);
+        plan.output = Some(schema.clone());
+        let w = wf(vec![
+            ("plan", plan),
+            (
+                "b",
+                step(
+                    "${{ tasks.plan.output.meta.langg }} ${{ tasks.plan.output.meta.count }} ${{ tasks.plan.output.files[0].path }}",
+                    &["plan"],
+                ),
+            ),
+        ]);
+        let problems = check(&w);
+        assert_eq!(problems.iter().filter(|p| p.contains("has no")).count(), 1, "{problems:?}");
+        assert!(problems.iter().any(|p| p.contains("output.meta has no langg")), "{problems:?}");
+        let mut m = step("try", &[]);
+        m.matrix.insert("agent".into(), vec![json!("claude"), json!("codex")]);
+        m.matrix.insert("effort".into(), vec![json!("low"), json!("high")]);
+        m.matrix.insert("exclude".into(), vec![json!({ "agent": "codex", "effort": "high" })]);
+        let ids: Vec<String> = expand(&wf(vec![("m", m)])).into_iter().map(|n| n.id).collect();
+        assert_eq!(ids.len(), 3, "{ids:?}");
+        assert!(!ids.iter().any(|i| i.contains("exclude") || i.contains("agent=codex,effort=high")), "{ids:?}");
+    }
+
+    #[test]
+    fn input_declarations_are_checked() {
+        let mut w = wf(vec![("a", step("x", &[]))]);
+        w.inputs.insert("env".into(), json!({ "type": "choice", "options": ["staging", "prod"], "default": "qa" }));
+        w.inputs.insert("n".into(), json!({ "type": "number", "default": "three" }));
+        w.inputs.insert("c".into(), json!({ "type": "choice" }));
+        let got = check(&w);
+        assert_eq!(got.len(), 3, "{got:?}");
     }
 
     #[test]
