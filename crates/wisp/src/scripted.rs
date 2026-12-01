@@ -197,6 +197,18 @@ pub async fn wait_run_or(c: &Client, id: &str, limit: Duration, e: CliError, jso
     }
 }
 
+/// `wisp show <id>` when no task has that id: an agent's workflow run (it has no task of its own) is pointed at
+/// `workflows status` (workflows QA round 24: `show <run>` said only "no task …"); else `e`, not found.
+async fn not_a_task(c: &Client, id: &str, e: CliError) -> CliError {
+    match c.cmd("workflows.status", json!({ "id": id })).await {
+        Ok(v) if v.get("owner").and_then(Value::as_str).is_some() => CliError::NotFound(format!(
+            "{id} is a workflow run on task {}, not a task: wisp workflows status {id} shows it",
+            v.get("owner").and_then(Value::as_str).unwrap_or_default()
+        )),
+        _ => e.not_found(),
+    }
+}
+
 /// `wisp wait <run>` for a workflow run on another task (an agent's): until the run's view on `owner` says it ended,
 /// then its state; exit 0 done, 1 failed or stopped, 124 timed out.
 pub async fn wait_run(c: &Client, id: &str, view: &Value, limit: Duration, json: bool) -> Result<i32> {
@@ -428,7 +440,10 @@ pub async fn shown(c: &Client, f: &Flags, id: &str, summary: Option<Value>) -> R
             return Ok(unreached(c, f, id, summary.as_ref()));
         }
     } else {
-        c.cmd("runtime.get", json!({ "id": id })).await.map_err(CliError::not_found)?
+        match c.cmd("runtime.get", json!({ "id": id })).await {
+            Ok(t) => t,
+            Err(e) => return Err(not_a_task(c, id, e).await),
+        }
     };
     let p = c.cmd("runtime.presentation", json!({ "id": id })).await.unwrap_or(Value::Null);
     let late = timed_out(summary.as_ref());

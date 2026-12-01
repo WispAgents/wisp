@@ -76,11 +76,36 @@ pub fn files_in(dir: &Path) -> Vec<(String, String)> {
                 if let Ok(text) = std::fs::read_to_string(&p) {
                     out.push((shown, text));
                 }
+            } else if let Some(better) = unread_formula(&p, &name) {
+                say_unread(&p, dir, &better);
             }
         }
     }
     out.sort();
     out
+}
+
+/// A `.yml`/`.yaml` file that reads as a formula (it starts with `wisp:`) but isn't named one, so it isn't read: the
+/// name it would be read under (`workflows/sub.yml` → `sub.wisp.yml`; workflows QA round 24: `.wisp/workflows/sub.yml`,
+/// the `.github/workflows` habit, was skipped without a word and `wisp run sub` said no such workflow).
+fn unread_formula(p: &Path, name: &str) -> Option<String> {
+    let stem = name.strip_suffix(".yml").or_else(|| name.strip_suffix(".yaml"))?;
+    if name.ends_with(".vars.yml") || name.ends_with(".vars.yaml") || stem == "lock" {
+        return None;
+    }
+    let text = std::fs::read_to_string(p).ok()?;
+    let first = text.lines().map(str::trim).find(|l| !l.is_empty() && !l.starts_with('#') && *l != "---")?;
+    first.starts_with("wisp:").then(|| format!("{stem}.wisp.yml"))
+}
+
+/// Says (once per file) that a formula-looking file isn't read, and the name that would be.
+fn say_unread(p: &Path, dir: &Path, better: &str) {
+    static SAID: std::sync::Mutex<BTreeSet<PathBuf>> = std::sync::Mutex::new(BTreeSet::new());
+    if !SAID.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(p.to_owned()) {
+        return;
+    }
+    let shown = p.strip_prefix(dir).map_or_else(|_| p.display().to_string(), |r| r.display().to_string());
+    eprintln!("  ! {shown} isn't read: wisp reads wisp.yml and *.wisp.yml files (name it {better})");
 }
 
 /// The workspace selected in `dir` (`.wisp/.workspace`; `default` when none).
@@ -987,6 +1012,22 @@ mod tests {
         let d = std::env::temp_dir().join(format!("wisp-init-{name}-{}", crate::services::hex(&rand::random::<[u8; 6]>())));
         std::fs::create_dir_all(&d).unwrap();
         d
+    }
+
+    /// Workflows QA round 24: `.wisp/workflows/sub.yml` (a formula by its first line) was skipped without a word.
+    #[test]
+    fn a_formula_not_named_one_is_said_with_the_name_it_needs() {
+        let d = scratch("unread");
+        std::fs::create_dir_all(d.join("workflows")).unwrap();
+        std::fs::write(d.join("workflows/sub.yml"), "# mine\nwisp: 1\nworkflows: {}\n").unwrap();
+        std::fs::write(d.join("lock.yml"), "wisp: 1\n").unwrap();
+        std::fs::write(d.join("notes.yml"), "a: 1\n").unwrap();
+        std::fs::write(d.join("ok.wisp.yml"), "wisp: 1\n").unwrap();
+        assert_eq!(unread_formula(&d.join("workflows/sub.yml"), "sub.yml").as_deref(), Some("sub.wisp.yml"));
+        assert_eq!(unread_formula(&d.join("lock.yml"), "lock.yml"), None, "the lock file");
+        assert_eq!(unread_formula(&d.join("notes.yml"), "notes.yml"), None, "not a formula");
+        assert_eq!(files_in(&d).into_iter().map(|(n, _)| n).collect::<Vec<_>>(), ["ok.wisp.yml"]);
+        std::fs::remove_dir_all(d).ok();
     }
 
     fn opts(words: &[&str], here: bool) -> Opts {

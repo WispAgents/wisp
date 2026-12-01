@@ -591,6 +591,21 @@ pub fn history(
             sessions.iter().filter(|s| field(s.ext.get("wisp.workflows"), "workflow") == Some(w.as_str())).map(|s| s.id.as_str()).collect()
         })
         .unwrap_or_default();
+    // and the runs an agent started (listed on its task, with no task of their own): their steps name the run
+    // (workflows QA round 24: `ls --workflow rel` said "No tasks." for an agent's runs)
+    let agent_runs: Vec<&str> = a
+        .workflow
+        .as_ref()
+        .map(|w| {
+            sessions
+                .iter()
+                .filter_map(|s| s.ext.get("wisp.workflows").and_then(|x| x.get("runs")).and_then(Value::as_array))
+                .flatten()
+                .filter(|r| field(Some(r), "workflow") == Some(w.as_str()))
+                .filter_map(|r| field(Some(r), "id"))
+                .collect()
+        })
+        .unwrap_or_default();
     let mut out = Vec::new();
     for s in sessions {
         let sp = spec(s);
@@ -608,7 +623,10 @@ pub fn history(
                 continue;
             }
         }
-        if a.workflow.is_some() && !runs.contains(&s.id.as_str()) && !sp.lineage.workflow_run.as_deref().is_some_and(|r| runs.contains(&r))
+        if a.workflow.is_some()
+            && !runs.contains(&s.id.as_str())
+            && !sp.lineage.workflow_run.as_deref().is_some_and(|r| runs.contains(&r))
+            && !field(s.ext.get("wisp.workflows"), "run").is_some_and(|r| agent_runs.contains(&r))
         {
             continue;
         }
@@ -781,6 +799,9 @@ mod tests {
                 Value::Null,
             ),
             mk("b", "claude", json!({ "prompt": "y", "agent": "fixer", "formula": "h2", "crew": "Ada" }), Value::Null),
+            // a lead agent's run (no task of its own) and its step
+            mk("lead", "claude", json!({ "prompt": "z" }), json!({ "wisp.workflows": { "runs": [{ "id": "r9", "workflow": "ship" }] } })),
+            mk("s", "claude", json!({ "prompt": "s" }), json!({ "wisp.workflows": { "node": "bump", "run": "r9" } })),
         ];
         let snaps = |h: &str| {
             Some(if h == "h1" {
@@ -796,7 +817,8 @@ mod tests {
         assert_eq!(ids(HistoryArgs { crew: Some("Ada".into()), ..HistoryArgs::default() }), ["b"]);
         assert_eq!(ids(HistoryArgs { crew: Some("ada".into()), ..HistoryArgs::default() }), ["b"], "a name in any case (audit B #10)");
         assert_eq!(ids(HistoryArgs { workflow: Some("release".into()), ..HistoryArgs::default() }), ["run", "a"]);
-        assert_eq!(ids(HistoryArgs { project: Some("api".into()), since: Some(50), ..HistoryArgs::default() }).len(), 3);
+        assert_eq!(ids(HistoryArgs { workflow: Some("ship".into()), ..HistoryArgs::default() }), ["s"], "an agent's run's step (round 24)");
+        assert_eq!(ids(HistoryArgs { project: Some("api".into()), since: Some(50), ..HistoryArgs::default() }).len(), 5);
         assert_eq!(ids(HistoryArgs { since: Some(200), ..HistoryArgs::default() }), Vec::<String>::new());
         let p = vec![json!({ "name": "reviewer", "harness": "codex", "effort": "high" })];
         assert_eq!(ids(HistoryArgs { profiles: p, ..HistoryArgs::default() }), ["a"]);

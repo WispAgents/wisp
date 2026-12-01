@@ -734,6 +734,8 @@ fn under_a_prompt_word_only_a_close_word_or_a_two_word_line_is_a_slip() {
         &["later", "in", "the", "day", "rerun", "it"],
         &["trigger", "fix", "the", "cron"],
         &["held", "back", "changes"],
+        &["trigger", "show", "the", "logs"],
+        &["review", "show", "nightly"],
     ] {
         assert!(unknown_verb(&p(args).words, Literal::No, &cat).is_none(), "{args:?} is a prompt");
     }
@@ -748,6 +750,11 @@ fn under_a_prompt_word_only_a_close_word_or_a_two_word_line_is_a_slip() {
         &["plugin", "instal", "prettier", "now"],
         &["plugin", "foo"],
         &["review", "it"],
+        // workflows QA round 24: another CLI's verb and a name launched a Full-auto task
+        &["trigger", "show", "nightly"],
+        &["trigger", "status", "nightly"],
+        &["factory", "show", "bld"],
+        &["later", "info", "x1"],
     ] {
         assert!(unknown_verb(&p(args).words, Literal::No, &cat).is_some(), "{args:?} is a slip");
     }
