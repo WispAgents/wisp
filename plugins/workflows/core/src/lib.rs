@@ -146,6 +146,10 @@ fn short_json(v: &Value) -> String {
     if t.chars().count() > 120 { format!("{}…", t.chars().take(119).collect::<String>()) } else { t }
 }
 
+/// The output schema keywords wisp checks (and the ones that only describe).
+const CHECKED: [&str; 11] =
+    ["type", "properties", "required", "items", "enum", "minimum", "maximum", "description", "title", "default", "anyOf"];
+
 /// What's wrong with a step's `output` schema: a required field it doesn't list (no answer could pass), a type that
 /// isn't one (`int` checked nothing; workflows QA round 9).
 fn schema_problems(name: &str, schema: Option<&Value>) -> Vec<String> {
@@ -166,6 +170,21 @@ fn schema_problems(name: &str, schema: Option<&Value>) -> Vec<String> {
             if !props.contains_key(r) {
                 out.push(format!("tasks.{name}.output: requires {r}, which its properties don't list"));
             }
+        }
+    }
+    // keywords wisp checks; any other is said rather than ignored (`require:`, `pattern`, `minItems` passed and checked
+    // nothing; workflows QA round 16)
+    let mut walk: Vec<(String, &Value)> = vec![(String::new(), schema)];
+    while let Some((at, v)) = walk.pop() {
+        let Some(o) = v.as_object() else { continue };
+        for k in o.keys().filter(|k| !CHECKED.contains(&k.as_str())) {
+            out.push(format!("tasks.{name}.output{at}: {k} isn't something wisp checks ({})", CHECKED[..7].join(", ")));
+        }
+        for (pk, pv) in o.get("properties").and_then(Value::as_object).into_iter().flatten() {
+            walk.push((format!("{at}.{pk}"), pv));
+        }
+        if let Some(i) = o.get("items") {
+            walk.push((format!("{at}[]"), i));
         }
     }
     let mut types: Vec<(String, &Value)> = vec![(String::new(), schema)];
@@ -247,6 +266,10 @@ fn workflow_problems(w: &WorkflowSpec) -> Vec<String> {
     for (k, v) in &w.inputs {
         let Some(o) = v.as_object().filter(|o| is_declaration(o)) else { continue };
         let ty = o.get("type").and_then(Value::as_str);
+        // a type wisp reads (`type: list`, `type: int` checked nothing; workflows QA round 16)
+        if let Some(t) = ty.filter(|t| !matches!(*t, "string" | "number" | "integer" | "boolean" | "choice" | "array" | "object")) {
+            out.push(format!("inputs.{k}: type {t} isn't one (string, number, integer, boolean, choice, array, object)"));
+        }
         let options = o.get("options").and_then(Value::as_array);
         if ty == Some("choice") && options.is_none_or(Vec::is_empty) {
             out.push(format!("inputs.{k}: a choice lists its options (options: [a, b])"));
@@ -418,7 +441,13 @@ impl Run {
     pub fn new(spec: WorkflowSpec, given: &BTreeMap<String, Value>) -> Self {
         let mut inputs: Map<String, Value> = spec.inputs.iter().map(|(k, v)| (k.clone(), input_default(v))).collect();
         for (k, v) in given {
-            inputs.insert(k.clone(), v.clone());
+            // a list input typed `a,b` is that list (only JSON was taken; workflows QA round 16)
+            let list = spec.inputs.get(k).and_then(input_type).is_some_and(|t| t == "array");
+            let v = match v.as_str() {
+                Some(t) if list => json!(t.split(',').map(str::trim).filter(|x| !x.is_empty()).collect::<Vec<_>>()),
+                _ => v.clone(),
+            };
+            inputs.insert(k.clone(), v);
         }
         let nodes = expand(&spec);
         let runs = nodes.iter().map(|n| (n.id.clone(), NodeRun::default())).collect();
@@ -746,6 +775,11 @@ impl Run {
             } else {
                 r.state = StepState::Failed;
                 why.clone_into(&mut r.why);
+                // an output its schema refused is none: the next steps read nothing, never the refused value (an
+                // optional step's `verdict: maybe` reached the next prompt; workflows QA round 16)
+                if lacking.is_some() {
+                    r.output = Value::Null;
+                }
             }
         }
     }

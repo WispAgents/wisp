@@ -433,6 +433,23 @@ pub async fn run_overlay(c: &Client, o: &Opts, flags: &crate::args::Flags, cwd: 
         }
         json!({ "resources": loaded.resources, "run": first, "params": params, "words": words, "name": o.formulas.join(",") })
     } else {
+        // one word (and `k=v` inputs) names something the formula declares; one it doesn't is a slip, never a prompt (`run
+        // bdy --formula f.yml` started a task "bdy"; workflows QA round 16). A prompt is words or quoted.
+        if !first.is_empty() && !first.contains(char::is_whitespace) && all[1..].iter().all(|w| w.contains('=')) {
+            let names: Vec<String> = loaded
+                .resources
+                .iter()
+                .filter(|r| matches!(r.kind.as_str(), "task" | "workflow") && r.name != "default")
+                .map(|r| r.name.clone())
+                .collect();
+            let near = names.iter().find(|n| crate::words::one_edit(n, first)).map(|n| format!(" (did you mean {n}?)")).unwrap_or_default();
+            return Err(CliError::Usage(format!(
+                "{} declares no task or workflow named {first}{near}: it declares {}. A task in words: wisp run --formula {} \"…\"",
+                o.formulas.join(", "),
+                if names.is_empty() { "none".to_owned() } else { names.join(", ") },
+                o.formulas.join(",")
+            )));
+        }
         let prompt = all.join(" ");
         if prompt.trim().is_empty() {
             return Err(CliError::said("wisp run --formula f.yml \"what to do\" (or the name of a task it declares)"));

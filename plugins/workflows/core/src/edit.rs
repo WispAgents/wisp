@@ -63,7 +63,11 @@ impl Run {
             let (id, step) = (self.nodes[i].id.clone(), self.nodes[i].step.clone());
             let Some(r) = self.runs.get_mut(&id) else { continue };
             if matches!(r.state, StepState::Failed | StepState::Skipped) {
-                *r = NodeRun { cost: r.cost, ..NodeRun::default() };
+                // what went wrong goes with it, as an automatic retry's does (a manual retry resent the same prompt;
+                // workflows QA round 16)
+                let why =
+                    (r.state == StepState::Failed && !r.why.is_empty()).then(|| format!("try {} failed: {}", r.attempts.max(1), r.why));
+                *r = NodeRun { cost: r.cost, why: why.unwrap_or_default(), ..NodeRun::default() };
                 if !opened.contains(&step) {
                     opened.push(step);
                 }
