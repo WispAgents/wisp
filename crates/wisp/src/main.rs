@@ -546,7 +546,16 @@ async fn code_verbs(p: &Parsed, port: u16, cwd: &Path, home: &Path) -> Result<Op
         "secret" => secret_cli::run(&connect().await?, &o.words).await?,
         "adopt" => repo_cli::adopt(&connect().await?, &p.argv, &o, cwd).await?,
         "fmt" if o.words.is_empty() => folder::fmt_cmd(&o, cwd)?,
-        "workspace" => folder::workspace_cmd(&folder::folder(&o, cwd).unwrap_or_else(|| cwd.join(".wisp")), &o.words)?,
+        // a folder with .wisp/ only: one made here (`repo/sub/.wisp/`) hid the repo's own (QA 2026-11-30)
+        "workspace" => match folder::folder(&o, cwd) {
+            Some(dir) => folder::workspace_cmd(&dir, &o.words)?,
+            None => return Err(CliError::said("no .wisp/ here: wisp init makes one")),
+        },
+        // several output names (`wisp output m s`): each declared, else a prompt (it launched; QA 2026-11-30)
+        "output" if folder::folder(&o, cwd).is_some() && o.words.len() > 1 => match declared_outputs(&o, port, cwd).await? {
+            Some(have) if o.words.iter().all(|w| have.contains(w)) => folder_view(first, &o, port, cwd).await?,
+            _ => return Ok(None),
+        },
         "output" | "graph" | "mv" if folder::folder(&o, cwd).is_some() && view_shaped(first, &o.words) => {
             folder_view(first, &o, port, cwd).await?
         }
@@ -615,6 +624,14 @@ async fn export_words(o: &code::Opts, port: u16) -> Result<Option<i32>> {
     Ok(Some(code::export_cmd(&c, o).await?))
 }
 
+/// The outputs the folder declares (None: it can't be read).
+async fn declared_outputs(o: &code::Opts, port: u16, cwd: &Path) -> Result<Option<Vec<String>>> {
+    let c = Client::connect(port, true).await?;
+    let ks = code::kinds(&c).await?;
+    let dir = folder::folder(o, cwd).unwrap_or_default();
+    Ok(folder::config(o, &ks, &dir).ok().map(|cfg| cfg.outputs.iter().map(|(k, _)| k.clone()).collect()))
+}
+
 /// `output [name]`, `graph`, `mv <kind>.<name> <kind>.<new>`: other words are a prompt (`wisp graph the dependencies`
 /// drew the folder's graph; QA 2026-11-30).
 fn view_shaped(cmd: &str, words: &[String]) -> bool {
@@ -659,7 +676,7 @@ fn folder_words(cmd: &str, words: &[String]) -> FolderWords {
     }
     if words.iter().all(|w| w.contains('.') && !w.contains(char::is_whitespace)) {
         let to = if cmd == "destroy" {
-            "remove one: delete it from the .wisp/ file, then wisp apply"
+            "remove one: delete it from the .wisp/ file, then wisp apply --prune"
         } else {
             "work on one: wisp export <kind>.<name>"
         };
@@ -698,9 +715,21 @@ async fn folder_view(first: &str, o: &code::Opts, port: u16, cwd: &Path) -> Resu
                 // was renamed first, so `mv agent.a skill.b` renamed it there and then refused, and a quoted or JSON
                 // declaration the rewrite can't reach left wisp renamed and the files not, which `apply --prune` then
                 // deleted (QA 2026-11-30)
+                // a name a declaration can hold: `agent.` and `agent.[x` broke the file, `agent.critic.v2` made a dotted name
+                let new = to.split_once('.').map_or("", |(_, n)| n);
+                if new.is_empty() || !new.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '-' || ch == '_') {
+                    return Err(CliError::Usage(format!("{to}: a name is letters, digits, - and _")));
+                }
                 let before = folder::snapshot(&dir);
                 let n = folder::mv(&dir, &cfg, from, to)?;
-                let after = folder::config(o, &ks, &dir)?;
+                // the files as they were if they no longer read: "Nothing changed" holds
+                let after = match folder::config(o, &ks, &dir) {
+                    Ok(a) => a,
+                    Err(e) => {
+                        folder::restore(&dir, &before);
+                        return Err(e);
+                    }
+                };
                 if folder::stored_name(&after, to).is_none() || folder::stored_name(&after, from).is_some() {
                     folder::restore(&dir, &before);
                     return Err(CliError::said(format!(

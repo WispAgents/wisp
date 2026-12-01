@@ -43,6 +43,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A task launch refuses another command's flags** (`--dry-run`, `--all`, `--state`, `--watch`, `--limit`, `--admin`
+  …): `wisp "fix the bug" --dry-run` dropped the flag and started a paid run.
+- **`wisp destroy` keeps what another folder applied**, as `--prune` does (`= agent/x (not from this formula: kept)`):
+  it deleted a resource another source owned because this folder declared the same name.
+- **`apply --prune` in a `.wisp/` folder empties a section left empty** (`agents: []`), as with `-f`.
+- **`wisp fmt` leaves block scalar text as written** (a Makefile's tabs, Markdown's trailing spaces).
+- **`wisp mv` refuses a name a declaration can't hold** (`agent.`, `agent.[x`, `agent.a.b`) and restores the files if
+  they no longer read; `wisp output m s` prints both outputs (it launched a task); `wisp workspace` outside a `.wisp/`
+  folder is refused (it made a stray one). The `--prune` and destroy hints name `wisp apply --prune`.
 - **`wisp mv` renames in the files first, and in wisp only once the folder declares the new name**: a quoted name or a
   `.wisp.json` declaration was renamed in wisp only (`✓ … in 0 files and in wisp`), so the next `apply --prune` deleted
   it; a rename to another kind renamed it in wisp, then refused. Now nothing changes unless both can.

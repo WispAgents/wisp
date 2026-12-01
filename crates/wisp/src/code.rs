@@ -290,6 +290,23 @@ pub fn load(files: &[String], profiles: &[String], kinds: &[KindInfo], cwd: &Pat
     Ok(all)
 }
 
+/// The kinds a folder's files name a section for, an empty one too (`agents: {}`).
+fn folder_kinds(dir: &Path, ks: &[KindInfo]) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for (name, text) in crate::folder::files_in(dir) {
+        for doc in formula::documents(&text, formula::format_of(&name)).unwrap_or_default() {
+            for key in doc.as_object().into_iter().flat_map(serde_json::Map::keys) {
+                if let Some(k) = ks.iter().find(|k| k.named(key))
+                    && !out.contains(&k.kind)
+                {
+                    out.push(k.kind.clone());
+                }
+            }
+        }
+    }
+    out
+}
+
 fn need_files(o: &Opts, verb: &str) -> Result<()> {
     if o.files.is_empty() {
         return Err(CliError::said(format!("wisp {verb} -f wisp.yml (one -f per formula)")));
@@ -535,6 +552,9 @@ pub async fn apply(c: &Client, verb: &str, o: &Opts, cwd: &Path) -> Result<i32> 
         Loaded {
             resources: cfg.resources,
             sources: vec![if ws == "default" { d.display().to_string() } else { format!("{}, workspace {ws}", d.display()) }],
+            // every section the files name, an empty one too, as `-f` gives them: `agents: {}` in a folder was no kind
+            // `--prune` might empty, so the agents stayed in wisp (QA 2026-11-30)
+            kinds: folder_kinds(d, &ks),
             ..Loaded::default()
         }
     } else {
@@ -634,7 +654,7 @@ fn prune_hint(o: &Opts, plan: &Plan, loaded: &Loaded, verb: &str, st: &wisp_cli_
     if o.prune && plan.ops.is_empty() && loaded.kinds.is_empty() && verb != "destroy" {
         say(&format!(
             "  {}",
-            paint(st, DIM, "--prune removes what a section no longer lists: keep the section (triggers: []) or wisp destroy <kind>.<name>")
+            paint(st, DIM, "--prune removes what a section no longer lists: keep the section (triggers: []), then wisp apply --prune")
         ));
     }
 }

@@ -348,6 +348,24 @@ async fn make_plan(ctx: &Ctx, call: &Call, a: &PlanArgs) -> Result<Plan> {
 /// The plan, and the declared resources it leaves as they are whose baseline names no source (a row from before
 /// sources, or none at all): `kind/name` and the baseline to give them, so an apply stamps this source on them and a
 /// later `--prune` removes them once the formula drops them (AAC-1). Empty when the call names no source.
+/// The resources `destroy` names that are this source's to remove: what another source applied stays, listed as kept,
+/// as `--prune` keeps it. `wisp destroy` in one folder deleted an agent another folder applied, because it declared the
+/// same name (QA 2026-11-30). Without a source (`-f` from nowhere), every one named.
+fn own_only<'a>(
+    gone: Vec<&'a str>,
+    kind: &str,
+    me: Option<&str>,
+    base: &std::collections::HashMap<String, applied::Baseline>,
+    kept: &mut Vec<String>,
+) -> Vec<&'a str> {
+    let foreign = |name: &str| {
+        me.is_some_and(|me| base.get(&applied::key(kind, name)).and_then(|b| b.source.as_deref()).is_some_and(|owner| owner != me))
+    };
+    let (mine, theirs): (Vec<&str>, Vec<&str>) = gone.into_iter().partition(|n| !foreign(n));
+    kept.extend(theirs.into_iter().map(|n| format!("{kind}/{n}")));
+    mine
+}
+
 async fn plan_and_unclaimed(ctx: &Ctx, call: &Call, a: &PlanArgs) -> Result<(Plan, Vec<(String, Value)>)> {
     let ks = kinds(ctx);
     let mut unclaimed: Vec<(String, Value)> = Vec::new();
@@ -386,6 +404,7 @@ async fn plan_and_unclaimed(ctx: &Ctx, call: &Call, a: &PlanArgs) -> Result<(Pla
         }
         let current = k.read(call).await?;
         if !gone.is_empty() {
+            let gone = own_only(gone, &info.kind, a.source.as_deref(), &base, &mut out.kept);
             let ops: Vec<Op> = current
                 .iter()
                 .filter(|c| gone.contains(&c.name.as_str()))
