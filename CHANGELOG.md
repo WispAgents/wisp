@@ -48,6 +48,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   Cursor CLI the update kept in `~/.local/share/cursor-agent/versions/` (the row's version says "kept Cursor CLI"),
   or, with none kept, Settings → Agents, `wisp accounts harnesses` and a refused run say "Cursor CLI is now Grok
   Build" and point to the Grok harness.
+- **A long prompt that starts one letter off a plugin's name launches again** (`wisp account login page needs a
+  redesign` was refused as `accounts login`); `wisp reply <mistyped id> … -- …` is refused (it launched), and so is an
+  8-digit short id typed short; `wisp ls --repo --grep|--path` work again and `ls --repo <dir>` reads that repo.
 - **A command and verb typed in capitals, or a plugin name one letter off before its verb, are refused** (`wisp Cloud
   Status`, `Plugin Ls`, `machiens ls`, `gaol set last x` launched paid runs); `--on <machine> ls --repo` / `tasks
   --touching|--tracked` are refused (they read this repo), and words they don't take are refused; `wisp events`

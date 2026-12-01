@@ -1676,3 +1676,16 @@ fn a_capitalised_command_and_verb_are_refused() {
         assert!(not_a_task(&x.words, x.literal, &plugins).is_none(), "{a:?} should launch");
     }
 }
+
+/// QA 2026-12-01 (round 57): `reply <mistyped id> … -- …` launched (the `--` made the line literal and skipped the id
+/// check); an 8-hex short id typed short after reply too.
+#[test]
+fn reply_with_a_mistyped_id_and_a_dashdash_is_refused() {
+    let plugins: Vec<String> = Vec::new();
+    for a in [&["reply", "01a23105cd", "keep", "going", "--", "the", "--force", "flag"][..], &["reply", "01a2310d", "keep", "going"]] {
+        let x = p(a);
+        assert!(x.command.is_some() || not_a_task(&x.words, x.literal, &plugins).is_some(), "{a:?} would launch");
+    }
+    let x = p(&["reply", "to", "the", "thread", "about", "2024"]);
+    assert!(not_a_task(&x.words, x.literal, &plugins).is_none());
+}
