@@ -22,6 +22,10 @@ use wisp_workflows_api::{StepSpec, StepState, WorkflowSpec};
 
 /// Why a step was skipped when one it needs failed (it carries down the chain; a retry opens it again).
 pub const NEEDS_FAILED: &str = "a task it needs failed";
+/// Why a step was cut when wisp stopped in the middle of its run (the host's restart says so on the view).
+pub const STOPPED: &str = "wisp stopped";
+/// Why a step the budget left out was skipped (its start: the amount follows).
+const BUDGET_SPENT: &str = "the run's budget";
 
 /// One task to run: a step, or one combination of its matrix.
 #[derive(Debug, Clone, PartialEq)]
@@ -57,10 +61,22 @@ pub fn check(w: &WorkflowSpec) -> Vec<String> {
                 out.push(format!("tasks.{name}.needs: a task can't need itself"));
             }
         }
+        // what fails only when the step starts, said here (workflows QA round 4: `mode: yolo`, `project: ../repo2`)
+        if !s.mode.is_empty() && !s.mode.contains("${{") && !matches!(s.mode.as_str(), "plan" | "edits" | "auto") {
+            out.push(format!("tasks.{name}.mode: {} isn't one (plan, edits or auto)", s.mode));
+        }
+        if s.project.starts_with("./") || s.project.starts_with("../") || s.project == "." || s.project == ".." {
+            out.push(format!("tasks.{name}.project: {} is relative: name a project, or its whole path", s.project));
+        }
         if !s.foreach.trim().is_empty() && !s.matrix.is_empty() {
             out.push(format!("tasks.{name}: foreach or matrix, not both"));
         }
         let mut texts: Vec<String> = vec![s.when.clone(), s.foreach.clone()];
+        // the fields a step runs with read expressions too (`agent: ${{ matrix.a }}` passed and started tasks on
+        // "no harness ${{ matrix.a }}"; workflows QA 2026-12-01)
+        for f in [&s.agent, &s.model, &s.effort, &s.mode, &s.on] {
+            texts.extend(expr::exprs(f));
+        }
         texts.extend(expr::exprs(&s.prompt));
         texts.extend(s.steps.iter().flat_map(|x| expr::exprs(x)));
         for e in texts.iter().filter(|e| !e.trim().is_empty()) {
@@ -74,7 +90,11 @@ pub fn check(w: &WorkflowSpec) -> Vec<String> {
                     (Some("tasks"), Some(t)) if !s.needs.iter().any(|n| n == t) && !depends(w, name, t) => {
                         out.push(format!("tasks.{name}: reads tasks.{t} but doesn't need it (add needs: [{t}])"));
                     }
-                    (Some("inputs"), Some(i)) if !w.inputs.contains_key(i) => out.push(format!("tasks.{name}: `{p}` names no input")),
+                    // `inputs.event`: what a trigger's run is given, declared or not (it had to be `inputs: { event: {} }`,
+                    // which no doc said; workflows QA 2026-12-01)
+                    (Some("inputs"), Some(i)) if !w.inputs.contains_key(i) && i != "event" => {
+                        out.push(format!("tasks.{name}: `{p}` names no input"));
+                    }
                     (Some("matrix"), Some(m)) if !s.matrix.contains_key(m) => out.push(format!("tasks.{name}: `{p}` isn't in its matrix")),
                     (Some("tasks" | "inputs" | "matrix"), _) => {}
                     (Some("item" | "index"), _) if !s.foreach.trim().is_empty() => {}
@@ -229,6 +249,47 @@ impl Run {
         Self { spec, inputs, nodes, runs }
     }
 
+    /// A run as its view kept it (`report` rows, each with its whole `output` as `out`), to pick back up after wisp
+    /// stopped in the middle of it: what ended stays ended, with its output for the steps after it to read, and the
+    /// steps the stop cut (failed or skipped "wisp stopped") wait to start again. A `foreach` step's items come back as
+    /// they were made. Before, a cut run could only start over (workflows QA 2026-12-01).
+    pub fn restore(spec: WorkflowSpec, given: &BTreeMap<String, Value>, steps: &[Value]) -> Self {
+        let mut run = Self::new(spec, given);
+        let text = |v: &Value, k: &str| v.get(k).and_then(Value::as_str).unwrap_or_default().to_owned();
+        let mut fanned: Vec<String> = Vec::new();
+        for s in steps {
+            let id = text(s, "id");
+            if !run.runs.contains_key(&id) {
+                // an item of a foreach step: made as fan_out made it, before its step's placeholder
+                let Some(at) = run.nodes.iter().position(|n| n.fanout && n.step == text(s, "step")) else { continue };
+                let base = run.nodes[at].clone();
+                let matrix = s.get("matrix").and_then(Value::as_object).cloned().unwrap_or_default();
+                run.nodes.insert(at, Node { id: id.clone(), step: base.step.clone(), matrix, spec: base.spec, fanout: false });
+                run.runs.insert(id.clone(), NodeRun::default());
+                if !fanned.contains(&base.id) {
+                    fanned.push(base.id);
+                }
+            }
+            let cut = text(s, "why") == STOPPED;
+            let Some(r) = run.runs.get_mut(&id) else { continue };
+            let state: StepState = serde_json::from_value(s.get("state").cloned().unwrap_or_default()).unwrap_or_default();
+            if cut || state == StepState::Running {
+                continue;
+            }
+            r.state = state;
+            r.task = s.get("task").and_then(Value::as_str).map(str::to_owned);
+            r.attempts = s.get("attempts").and_then(Value::as_u64).and_then(|n| u32::try_from(n).ok()).unwrap_or(0);
+            r.output = s.get("out").cloned().unwrap_or_default();
+            r.why = text(s, "why");
+            r.cost = s.get("cost").and_then(Value::as_f64).unwrap_or(0.0);
+            r.started_at = s.get("startedAt").and_then(Value::as_i64);
+            r.ended_at = s.get("endedAt").and_then(Value::as_i64);
+        }
+        run.nodes.retain(|n| !fanned.contains(&n.id));
+        run.runs.retain(|id, _| !fanned.contains(id));
+        run
+    }
+
     /// What expressions read: `tasks.<step>` (a matrix step's output is the list of its runs'),
     /// `inputs`, and the node's own `matrix`.
     pub fn scope(&self, node: &Node) -> Value {
@@ -268,9 +329,14 @@ impl Run {
         self.runs.values().all(|r| Self::ended(r.state))
     }
 
-    /// done: every step that had to succeed did.
+    /// done: every step that had to succeed did (a required one the budget left out didn't: the run said done and
+    /// `--wait` exited 0; workflows QA 2026-12-01).
     pub fn ok(&self) -> bool {
-        self.nodes.iter().all(|n| self.runs.get(&n.id).is_some_and(|r| r.state != StepState::Failed || n.spec.optional))
+        self.nodes.iter().all(|n| {
+            self.runs.get(&n.id).is_some_and(|r| {
+                n.spec.optional || (r.state != StepState::Failed && !(r.state == StepState::Skipped && r.why.starts_with(BUDGET_SPENT)))
+            })
+        })
     }
 
     pub fn cost(&self) -> f64 {
@@ -319,7 +385,8 @@ impl Run {
                 } else if !n.spec.when.trim().is_empty() && !expr::eval(&n.spec.when, &scope).is_ok_and(|v| expr::truthy(&v)) {
                     Some(format!("if: {} was false", n.spec.when.trim()))
                 } else if self.budget().is_some_and(|b| self.cost() >= b) {
-                    Some(format!("the run's budget (${:.2}) is spent", self.budget().unwrap_or(0.0)))
+                    // as set (`$0.025` read `$0.03`; workflows QA 2026-12-01)
+                    Some(format!("{BUDGET_SPENT} (${}) is spent", self.budget().unwrap_or(0.0)))
                 } else {
                     None
                 };
@@ -342,6 +409,13 @@ impl Run {
                     n.spec.steps.iter().map(|s| expr::interpolate(s, &scope)).collect::<Result<Vec<_>, _>>(),
                 ) {
                     (Ok(prompt), Ok(steps)) => {
+                        if let Err(e) = self.fill_fields(i, &scope) {
+                            let Some(r) = self.runs.get_mut(&n.id) else { continue };
+                            r.state = StepState::Failed;
+                            r.why = e;
+                            changed = true;
+                            continue;
+                        }
                         let prompt = with_output_ask(prompt, n.spec.output.as_ref());
                         let Some(r) = self.runs.get_mut(&n.id) else { continue };
                         r.state = StepState::Running;
@@ -362,6 +436,17 @@ impl Run {
             }
         }
         out
+    }
+
+    /// A node's `agent`, `model`, `effort`, `mode` and `on` with their `${{ … }}` filled in from `scope`.
+    fn fill_fields(&mut self, i: usize, scope: &Value) -> Result<(), String> {
+        let spec = &mut self.nodes[i].spec;
+        for f in [&mut spec.agent, &mut spec.model, &mut spec.effort, &mut spec.mode, &mut spec.on] {
+            if f.contains("${{") {
+                *f = expr::interpolate(f, scope)?;
+            }
+        }
+        Ok(())
     }
 
     /// Each `foreach` step whose needs ended (none failed, its `if` true) becomes one node per item of its list. An
@@ -522,7 +607,13 @@ pub fn with_output_ask(prompt: String, schema: Option<&Value>) -> String {
 pub fn output_of(turn: &Value) -> Value {
     let blocks = turn.pointer("/presentation/blocks").and_then(Value::as_array).cloned().unwrap_or_default();
     if let Some(o) = blocks.iter().find(|b| b.get("type").and_then(Value::as_str) == Some("output")) {
-        return o.get("value").or_else(|| o.get("data")).cloned().unwrap_or(Value::Null);
+        let mut v = o.get("value").or_else(|| o.get("data")).cloned().unwrap_or(Value::Null);
+        // an object keeps the answer's text beside its fields (`.text` read nothing once a step gave an output
+        // block: the `explore-plan-build` starter's plan got "What exploring found: ."; workflows QA round 3)
+        if let (Value::Object(m), Some(t)) = (&mut v, turn.get("text").and_then(Value::as_str)) {
+            m.entry("text").or_insert_with(|| json!(t));
+        }
+        return v;
     }
     let mut out = Map::new();
     if let Some(h) = blocks.iter().find(|b| b.get("type").and_then(Value::as_str) == Some("hero")) {
@@ -585,6 +676,69 @@ mod tests {
         assert_eq!(check(&wf(vec![("t", step("x", &[])), ("f", step("fix ${{ tasks.t.output.text }}", &["t"]))])), Vec::<String>::new());
     }
 
+    /// workflows QA 2026-12-01: `agent: ${{ matrix.a }}` passed the check and started tasks on "no harness ${{ … }}";
+    /// `model: ${{ inputs.m }}` passed with no input m.
+    #[test]
+    fn a_steps_fields_read_expressions_and_are_checked() {
+        let mut s = step("go", &[]);
+        s.agent = "${{ matrix.a }}".into();
+        s.model = "${{ inputs.m }}".into();
+        s.matrix.insert("a".into(), vec![json!("claude"), json!("codex")]);
+        let w = wf(vec![("x", s)]);
+        assert!(check(&w).iter().any(|p| p.contains("`inputs.m` names no input")), "{:?}", check(&w));
+        let mut w = w;
+        w.inputs.insert("m".into(), json!("opus"));
+        assert_eq!(check(&w), Vec::<String>::new());
+        let mut r = Run::new(w, &BTreeMap::new());
+        let started = starts(&r.next(0));
+        assert_eq!(started.len(), 2, "{started:?}");
+        let agents: Vec<&str> = r.nodes.iter().map(|n| n.spec.agent.as_str()).collect();
+        assert_eq!(agents, ["claude", "codex"]);
+        assert!(r.nodes.iter().all(|n| n.spec.model == "opus"));
+    }
+
+    /// workflows QA 2026-12-01: a run wisp's stop cut could only start over. Rebuilt from its view, what ended stays
+    /// (with its output for later steps), a foreach's items come back, and the cut steps start again.
+    #[test]
+    fn a_cut_run_is_restored_from_its_view() {
+        let list = step("list", &[]);
+        let mut each = step("lint ${{ item }}", &["list"]);
+        each.foreach = "${{ tasks.list.output.files }}".into();
+        let sum = step("sum ${{ tasks.list.output.files }}", &["each"]);
+        let w = wf(vec![("list", list), ("each", each), ("sum", sum)]);
+        let mut r = Run::new(w.clone(), &BTreeMap::new());
+        r.next(0);
+        r.finished("list", true, json!({ "files": ["a", "b"] }), "", 0.1);
+        r.next(1);
+        r.finished("each[1]", true, json!({ "text": "ok" }), "", 0.1);
+        let mut view: Vec<Value> = r.report().as_array().unwrap().clone();
+        for v in &mut view {
+            let out = v["output"].take();
+            v["out"] = out;
+            if v["state"] == "running" {
+                v["state"] = json!("failed");
+                v["why"] = json!(STOPPED);
+            }
+        }
+        let mut back = Run::restore(w, &BTreeMap::new(), &view);
+        assert_eq!(back.runs["list"].state, StepState::Done);
+        assert_eq!(back.runs["list"].output, json!({ "files": ["a", "b"] }));
+        assert_eq!(back.runs["each[1]"].state, StepState::Done);
+        assert_eq!(back.runs["each[2]"].state, StepState::Waiting, "cut: starts again");
+        assert!(!back.nodes.iter().any(|n| n.fanout), "the foreach's items came back in its place");
+        assert_eq!(starts(&back.next(2)), ["each[2]"]);
+    }
+
+    #[test]
+    fn a_wrong_mode_or_a_relative_project_is_said_at_check() {
+        let mut s = step("x", &[]);
+        s.mode = "yolo".into();
+        s.project = "../repo2".into();
+        let got = check(&wf(vec![("a", s)]));
+        assert!(got.iter().any(|p| p.contains("mode: yolo isn't one")), "{got:?}");
+        assert!(got.iter().any(|p| p.contains("is relative")), "{got:?}");
+    }
+
     #[test]
     fn a_three_step_run_with_a_condition_and_a_matrix() {
         let mut fix = step("Fix: ${{ tasks.tests.output.failures }}", &["tests"]);
@@ -629,6 +783,8 @@ mod tests {
         r.finished("a", true, json!({}), "", 0.4);
         r.next(63_000);
         assert_eq!(r.runs["b"].state, StepState::Skipped, "the budget is spent: {:?}", r.runs["b"]);
+        assert!(r.runs["b"].why.contains("($1)"), "{}", r.runs["b"].why);
+        assert!(!r.ok(), "a required step the budget left out fails the run");
     }
 
     #[test]

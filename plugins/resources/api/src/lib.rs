@@ -138,6 +138,11 @@ pub struct KindInfo {
     /// `${secret:NAME}` instead. Additive (2026-11-27, AAC-4).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub secret_fields: Vec<String>,
+    /// A declared spec is the whole of it: apply replaces the current one instead of patching it, so a field or entry
+    /// the formula leaves out goes (a workflow's step deleted from the file kept running; workflows QA round 2).
+    /// Additive (2026-12-01).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub whole: bool,
 }
 
 /// A field that names another kind's resource ([`KindInfo::names`]). `field` is a path into the spec: `agent`,
@@ -261,7 +266,14 @@ impl KindInfo {
             away: None,
             names: Vec::new(),
             secret_fields: Vec::new(),
+            whole: false,
         }
+    }
+    /// Its declared specs replace the current ones whole ([`KindInfo::whole`]).
+    #[must_use]
+    pub fn whole(mut self) -> Self {
+        self.whole = true;
+        self
     }
     /// A top-level field of its specs that holds secrets ([`KindInfo::secret_fields`]).
     #[must_use]

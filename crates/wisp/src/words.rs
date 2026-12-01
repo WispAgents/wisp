@@ -165,6 +165,11 @@ fn one_word_slip(words: &[String], literal: Literal) -> Option<NotATask> {
     {
         return Some(NotATask::Usage(first.clone()));
     }
+    // `blame` on a place (`a.rs:12`) or a task, then more words: the command with a word it doesn't take, never a
+    // prompt (`blame a.txt:1 extra` launched where `show <id> extra` is refused; QA round 60)
+    if literal == Literal::No && first == "blame" && said.len() >= 2 && (place_shaped(said[0]) || crate::args::task_ref(said[0])) {
+        return Some(NotATask::Usage(first.clone()));
+    }
     // one quoted argument is the prompt (`wisp ship "the docs"`)
     if literal != Literal::No || said.len() != 1 || crate::args::task_ref(said[0]) || said[0].contains(char::is_whitespace) {
         return None;
@@ -361,8 +366,7 @@ fn command_slip(words: &[String], literal: Literal, plugins: &[String]) -> Optio
     // or its argument's own shape, which no English word has: `kind.name` for the folder commands, `file:line` for
     // `blame` (`wisp improt agent.x`, `wisp blaem f:1` launched; QA 2026-11-30, round 22)
     let address = matches!(c, "import" | "mv" | "apply" | "plan" | "diff" | "validate" | "destroy") && address_word(w1);
-    let place =
-        c == "blame" && w1.rsplit_once(':').is_some_and(|(f, l)| !f.is_empty() && !l.is_empty() && l.bytes().all(|b| b.is_ascii_digit()));
+    let place = c == "blame" && place_shaped(w1);
     // `open` takes a task file or a share link (`wisp opne ./team.wisp-task` launched; QA round 28)
     let opened = c == "open" && (w1.ends_with(".wisp-task") || w1.starts_with("gist:") || w1.starts_with("https://") && w1.contains("/s/"));
     // `help` takes one command's name (`wisp hlep ls` launched; QA round 26)
@@ -371,6 +375,11 @@ fn command_slip(words: &[String], literal: Literal, plugins: &[String]) -> Optio
     let w1l = w1.to_lowercase();
     (own_verb(c, &w1l) || verbs.contains(&w1l.as_str()) || path || address || place || listed || topic || opened)
         .then(|| NotATask::Near(c.to_owned()))
+}
+
+/// `file:line`, `blame`'s argument: no English word has that shape.
+fn place_shaped(w: &str) -> bool {
+    w.rsplit_once(':').is_some_and(|(f, l)| !f.is_empty() && !l.is_empty() && l.bytes().all(|b| b.is_ascii_digit()))
 }
 
 /// `a` is one edit (a letter in, out, swapped or changed) from `b`.

@@ -67,7 +67,17 @@ pub async fn answer(ctx: &Ctx, call: &Call, sessions: &Sessions, text: &str, cwd
             }
             Step::Call(c) => {
                 let outcome = if let Some(t) = c.extra.and_then(|i| contributed.get(i)) {
-                    let tc = wisp_mcp_api::ToolCall { args: Value::Object(c.args), session: call.caller().session.clone() };
+                    let mut args = c.args;
+                    // the user's `workflows_run` runs where `wisp mcp` runs, as `wisp run` does (its steps ran in empty
+                    // scratch folders; workflows QA round 2); an agent's runs in its task's folder anyway
+                    if c.name == "workflows_run"
+                        && matches!(w, Who::User { .. })
+                        && !args.contains_key("project")
+                        && let Some(here) = cwd.as_deref()
+                    {
+                        args.entry("cwd").or_insert_with(|| json!(here));
+                    }
+                    let tc = wisp_mcp_api::ToolCall { args: Value::Object(args), session: call.caller().session.clone() };
                     match (t.run)(ctx.clone(), call.clone(), tc).await {
                         Ok(t) if t.error.is_some() => Outcome::Failed(t.error.unwrap_or_default()),
                         Ok(t) => Outcome::Text(t.text.unwrap_or_default()),

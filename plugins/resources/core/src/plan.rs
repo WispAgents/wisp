@@ -1,5 +1,7 @@
 //! The generic plan (ADR-0026): a desired spec is a patch over the current one (objects merge, the rest is
-//! replaced), so a formula that leaves a field out keeps its value, and an export applied back is a no-op.
+//! replaced), so a formula that leaves a field out keeps its value, and an export applied back is a no-op. A field the
+//! last apply declared and this one doesn't is taken out ([`forget`], ADR-0155): deleting a line from the file deletes
+//! it in wisp, while what was set elsewhere (a trigger switched off in the app) stays.
 //! Pure: current and desired in, ops out.
 
 use serde_json::{Map, Value};
@@ -17,6 +19,24 @@ pub fn merge(current: &Value, desired: &Value) -> Value {
             Value::Object(out)
         }
         _ => desired.clone(),
+    }
+}
+
+/// `next` without the fields `prev` (what the last apply declared) had and `desired` (what this one declares) doesn't,
+/// at every level of objects both declare. A field only `next` has (set in the app, a default the kind wrote) stays.
+pub fn forget(next: &mut Value, prev: &Value, desired: &Value) {
+    let (Value::Object(n), Value::Object(p), Value::Object(d)) = (next, prev, desired) else { return };
+    for (k, was) in p {
+        match d.get(k) {
+            None => {
+                n.remove(k);
+            }
+            Some(now) => {
+                if let Some(inner) = n.get_mut(k) {
+                    forget(inner, was, now);
+                }
+            }
+        }
     }
 }
 
@@ -44,6 +64,45 @@ pub fn diff(from: &Value, to: &Value, path: &str, out: &mut Vec<FieldChange>) {
 /// One kind's ops: creates and updates in the formula's order, then (with `prune`) deletes of what it
 /// doesn't declare. Returns the ops and how many declared resources are already so.
 pub fn plan(current: &[Resource], desired: &[Resource], prune: bool) -> (Vec<Op>, usize) {
+    plan_with(current, desired, prune, false)
+}
+
+/// What a spec says, without the fields that say nothing (null, false, 0, "", [], {}): a stored spec writes its
+/// defaults, a formula leaves them out, and that's no change.
+fn said(v: &Value) -> Value {
+    match v {
+        Value::Object(o) => Value::Object(o.iter().map(|(k, x)| (k.clone(), said(x))).filter(|(_, x)| !empty(x)).collect()),
+        Value::Array(a) => Value::Array(a.iter().map(said).collect()),
+        _ => v.clone(),
+    }
+}
+
+fn empty(v: &Value) -> bool {
+    match v {
+        Value::Null => true,
+        Value::Bool(b) => !b,
+        Value::Number(n) => n.as_f64() == Some(0.0),
+        Value::String(s) => s.is_empty(),
+        Value::Array(a) => a.is_empty(),
+        Value::Object(o) => o.is_empty(),
+    }
+}
+
+/// [`plan`], for a kind whose declared spec is the whole of it (`whole`): the desired spec replaces the current one,
+/// so what the formula leaves out goes; else it patches it ([`merge`]).
+pub fn plan_with(current: &[Resource], desired: &[Resource], prune: bool, whole: bool) -> (Vec<Op>, usize) {
+    plan_since(current, desired, prune, whole, &|_| None)
+}
+
+/// [`plan_with`], with what the last apply declared of each resource (`prev(name)`, None: nothing known): a patching
+/// kind's field it declared and `desired` leaves out goes ([`forget`]).
+pub fn plan_since(
+    current: &[Resource],
+    desired: &[Resource],
+    prune: bool,
+    whole: bool,
+    prev: &dyn Fn(&str) -> Option<Value>,
+) -> (Vec<Op>, usize) {
     let mut ops = Vec::new();
     let mut same = 0;
     for d in desired {
@@ -58,12 +117,19 @@ pub fn plan(current: &[Resource], desired: &[Resource], prune: bool) -> (Vec<Op>
                 before: None,
             }),
             Some(c) => {
-                let next = merge(&c.spec, &d.spec);
-                if next == c.spec {
+                let mut next = if whole { d.spec.clone() } else { merge(&c.spec, &d.spec) };
+                if let (false, Some(p)) = (whole, prev(&d.name)) {
+                    forget(&mut next, &p, &d.spec);
+                }
+                if next == c.spec || whole && said(&next) == said(&c.spec) {
                     same += 1;
                 } else {
                     let mut changes = Vec::new();
-                    diff(&c.spec, &next, "", &mut changes);
+                    if whole {
+                        diff(&said(&c.spec), &said(&next), "", &mut changes);
+                    } else {
+                        diff(&c.spec, &next, "", &mut changes);
+                    }
                     ops.push(Op {
                         op: OpKind::Update,
                         kind: d.kind.clone(),
@@ -240,6 +306,57 @@ mod tests {
 
     /// Audit E2: a new setting's plan line said `(new)` and nothing of its value; a create that says what it changes
     /// (the setting kind's, from its default) shows it under its line, as an update does.
+    /// workflows QA round 2: a step deleted from the file kept running (the declared spec patched the stored one).
+    #[test]
+    fn a_whole_kind_drops_what_the_formula_leaves_out() {
+        let cur = [Resource::new(
+            "workflow",
+            "w",
+            json!({ "tasks": { "a": { "prompt": "x", "when": "y" }, "b": { "prompt": "z" } }, "concurrency": 0 }),
+        )];
+        let want = [Resource::new("workflow", "w", json!({ "tasks": { "a": { "prompt": "x" } } }))];
+        let (ops, same) = plan_with(&cur, &want, false, true);
+        assert_eq!((ops.len(), same), (1, 0));
+        assert_eq!(ops[0].spec, json!({ "tasks": { "a": { "prompt": "x" } } }));
+        assert_eq!(plan_with(&cur, &want, false, false), (Vec::new(), 1), "a patching kind keeps what's left out");
+        let stored = [Resource::new("workflow", "w", json!({ "tasks": { "a": { "prompt": "x", "needs": [] } }, "concurrency": 0 }))];
+        assert_eq!(plan_with(&stored, &want, false, true), (Vec::new(), 1), "its written defaults are no change");
+    }
+
+    /// `debounce: 5m` deleted from a trigger's file and applied again said "nothing to change", and every event still
+    /// waited 5 minutes: a field the last apply declared and this one doesn't goes; one set elsewhere stays.
+    #[test]
+    fn a_field_deleted_from_the_file_goes_and_one_set_elsewhere_stays() {
+        let cur = [Resource::new(
+            "trigger",
+            "t",
+            json!({ "on": "webhook", "debounce": "5m", "enabled": false, "when": { "days": ["mon"], "hours": "9-17" } }),
+        )];
+        let prev = json!({ "on": "webhook", "debounce": "5m", "when": { "days": ["mon"], "hours": "9-17" } });
+        let want = [Resource::new("trigger", "t", json!({ "on": "webhook", "when": { "days": ["mon"] } }))];
+        let (ops, same) = plan_since(&cur, &want, false, false, &|_| Some(prev.clone()));
+        assert_eq!((ops.len(), same), (1, 0));
+        // `enabled` was switched off in the app (never in the file): it stays off
+        assert_eq!(ops[0].spec, json!({ "on": "webhook", "enabled": false, "when": { "days": ["mon"] } }));
+        let paths: Vec<&str> = ops[0].changes.iter().map(|c| c.path.as_str()).collect();
+        assert_eq!(paths, ["debounce", "when/hours"]);
+        // nothing known of the last apply (a row from before, an API call): patched as before
+        assert_eq!(plan_since(&cur, &want, false, false, &|_| None), (Vec::new(), 1));
+        // applied again: the last apply declared what this one does, nothing more goes
+        let after = [Resource::new("trigger", "t", ops[0].spec.clone())];
+        assert_eq!(plan_since(&after, &want, false, false, &|_| Some(want[0].spec.clone())), (Vec::new(), 1));
+    }
+
+    #[test]
+    fn forget_takes_out_only_what_was_declared_and_no_longer_is() {
+        let mut next = json!({ "a": 1, "b": { "x": 1, "y": 2 }, "c": 3, "set_here": true });
+        forget(&mut next, &json!({ "a": 1, "b": { "x": 1, "y": 2 }, "c": 3 }), &json!({ "b": { "x": 1 }, "c": [1] }));
+        assert_eq!(next, json!({ "b": { "x": 1 }, "c": 3, "set_here": true }), "c is replaced by merge, not here");
+        let mut scalar = json!("v");
+        forget(&mut scalar, &json!({ "a": 1 }), &json!({}));
+        assert_eq!(scalar, json!("v"), "a value that isn't an object is merge's to replace");
+    }
+
     #[test]
     fn a_create_with_changes_shows_them_audit_e2() {
         let op = Op {

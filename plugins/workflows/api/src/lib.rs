@@ -158,6 +158,11 @@ pub struct RunArgs {
     /// trigger never fires again on its own run's steps. Additive (2026-11-25).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub triggered_by: Option<String>,
+    /// the folder it was started from (the CLI's): its steps' folder when neither `project` nor the workflow names
+    /// one (`wisp run fix issue=1` in a repo ran every step in an empty scratch folder; workflows QA 2026-12-01).
+    /// Additive.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cwd: Option<String>,
 }
 
 /// `workflows.run`: the run's parent task.
@@ -198,9 +203,15 @@ pub struct EditArgs {
     /// at most this many steps at once (0: no limit)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub concurrency: Option<u32>,
-    /// `{ usd: 10 }`; null: no budget
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// `{ usd: 10 }`; null: no budget (kept as `Some(Null)`: serde read a given null as none given, and `--budget null`
+    /// changed nothing; workflows QA round 3)
+    #[serde(default, deserialize_with = "given", skip_serializing_if = "Option::is_none")]
     pub budget: Option<Value>,
+}
+
+/// A field that was given, null included (`Some(Value::Null)`), apart from one left out (`None`, by `default`).
+fn given<'de, D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Option<Value>, D::Error> {
+    <Value as serde::Deserialize>::deserialize(d).map(Some)
 }
 
 /// A workflow run started under a task (`workflow.started`). Durable: `wisp events`, `events_why` and triggers read it.
@@ -332,13 +343,14 @@ impl Command for Edit {
 
 /// `workflows.run`: its arguments as the generated CLI and the MCP tool show them, with how to write a workflow.
 pub const RUN_TS: &str = r#"/** Run a workflow: a DAG of tasks, each its own agent on any harness, under this task. Returns at once; the task is told when the run ends (each step's state and output), and the user watches it live on the task. Steps run in the task's folder.
-Write `spec` for this run, or name a saved workflow. spec = { tasks: { <step>: { prompt, needs?, phase?, title?, agent?, model?, effort?, mode?, if?, matrix?, foreach?, output?, retries?, timeout?, optional? } }, concurrency?, budget?: { usd } }.
+Write `spec` for this run, or name a saved workflow. spec = { tasks: { <step>: { prompt, needs?, phase?, title?, agent?, model?, effort?, mode?, if?, matrix?, foreach?, output?, retries?, timeout?, optional?, goal?, worktree?, steps? } }, concurrency?, budget?: { usd } }.
 - needs: [steps] that end first; a step reads their results in its prompt as ${{ tasks.<step>.output }} (or .output.<field>, .output.text).
 - foreach: "${{ tasks.plan.output.items }}": one run per item of a list an earlier step gave (fan-out decided at run time); its prompt reads ${{ item }} and ${{ index }}. A later step reading ${{ tasks.<step>.output }} gets every run's [{ matrix: { item }, state, output }].
 - matrix: { agent: [claude, codex] }: one run per value (a matrix key that is a field sets it), read as ${{ matrix.agent }}.
 - output: a JSON Schema: the step is asked to end with an output block of that shape, so the next steps read fields (an items list for a foreach).
 - if: "${{ tasks.tests.output.failed > 0 }}": skipped unless true. phase: groups steps in the view (Explore, Build, Review). mode: plan | edits | auto (never above this task's).
-Make every prompt self-contained: a step sees only its prompt. While it runs, workflows_edit skips, retries, adds or changes steps; wisp tells you when a step fails. */ { /** a saved workflow's name (or the run's name with spec) */ name?: string, /** the workflow to run when it isn't a saved one (see above) */ spec?: Record<string, unknown>, /** values for the workflow's inputs: { version: "2.1" } */ inputs?: Record<string, unknown>, /** the folder its steps run in (the user's runs only; an agent's run in its task's) */ project?: string, /** the task it runs under (an agent's is its own) */ task?: string, /** false: don't tell the task when it ends */ notify?: boolean }"#;
+- retries: how many more tries after a failure; timeout: minutes (a step running longer is stopped); optional: true lets the run go on if it fails; goal: a goal (as a task takes one) its judges check when the step's turn ends; worktree: true runs it in its own git worktree; steps: [prompts] sent one after another in the step's task. agent: a harness (claude, codex, opencode, cursor, copilot, grok, antigravity) or a declared agent's name.
+Make every prompt self-contained: a step sees only its prompt. While it runs, workflows_edit skips, retries, adds or changes steps; wisp tells you when a step fails. */ { /** a saved workflow's name (or the run's name with spec) */ name?: string, /** the workflow to run when it isn't a saved one (see above) */ spec?: Record<string, unknown>, /** values for the workflow's inputs: { version: "2.1" } */ inputs?: Record<string, unknown>, /** the folder its steps run in (the user's runs only; an agent's run in its task's) */ project?: string, /** where it was started from: its steps' folder when neither project nor the workflow names one */ cwd?: string, /** the task it runs under (an agent's is its own) */ task?: string, /** false: don't tell the task when it ends */ notify?: boolean }"#;
 
 #[derive(Debug)]
 pub struct Run;

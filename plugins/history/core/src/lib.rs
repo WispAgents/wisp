@@ -31,9 +31,18 @@ impl Doc {
     }
 }
 
-/// The task (full id, or ≥ 6 chars of it) among `all`.
+/// The task (full id, or ≥ 6 chars of it) among `all`: one only, so a prefix two tasks share names neither
+/// (`untrack 01a2312` removed the files of whichever came first; QA round 60).
 pub fn find<'a>(all: &'a [Doc], id: &str) -> Option<&'a Doc> {
-    all.iter().find(|t| t.id() == id || (id.len() >= 6 && t.id().starts_with(id)))
+    if let Some(d) = all.iter().find(|t| t.id() == id) {
+        return Some(d);
+    }
+    if id.len() < 6 {
+        return None;
+    }
+    let mut it = all.iter().filter(|t| t.id().starts_with(id));
+    let one = it.next()?;
+    it.next().is_none().then_some(one)
 }
 
 /// The tasks a commit is for: its trailers (a short id resolved), else the task files that list it.
@@ -150,6 +159,15 @@ mod tests {
         assert_eq!(tasks_of_commit(&all, "s1", "x\n\nWisp-Task: 01a1bc12ab34"), ["01a1bc12ab34ffff"]);
         assert_eq!(tasks_of_commit(&all, "s2", "no trailer"), ["01a1bc12ab34ffff"], "a backfilled task lists its commits");
         assert!(tasks_of_commit(&all, "s3", "by hand").is_empty());
+    }
+
+    #[test]
+    fn a_prefix_two_tasks_share_finds_neither_qa_round_60() {
+        let all = [d("01a2312e7ee4aaaa", &[], &[], 1), d("01a2312f2c4cbbbb", &[], &[], 2)];
+        assert!(find(&all, "01a2312").is_none(), "ambiguous");
+        assert_eq!(find(&all, "01a2312e").map(Doc::id), Some("01a2312e7ee4aaaa"));
+        assert_eq!(find(&all, "01a2312f2c4cbbbb").map(Doc::id), Some("01a2312f2c4cbbbb"));
+        assert!(find(&all, "01a2312e7ee4X").is_none());
     }
 
     #[test]

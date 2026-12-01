@@ -100,7 +100,9 @@ wisp export           # what's set up here (in the app too), as files
 ```
 
 wisp's store is the state: `wisp plan` compares your files with what wisp has now, so a change made in the app
-shows up as drift. `wisp export` writes it back to files, and `wisp import <address>` adopts one thing made in the
+shows up as drift. Delete a field from a file and the next apply deletes it in wisp (`debounce: "5m" → —`), because
+wisp remembers what the files said last time. A field you only ever set in the app (a trigger switched off) isn't in
+the files, so an apply leaves it as it is. `wisp export` writes it back to files, and `wisp import <address>` adopts one thing made in the
 app into the files.
 
 ## One-off overlays

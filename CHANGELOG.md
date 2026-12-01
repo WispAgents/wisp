@@ -21,6 +21,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Deleting a line from a formula now deletes it in wisp.** Take `debounce: 5m` out of a trigger's file and
+  `wisp apply` used to say "nothing to change" and keep it, so every event still waited 5 minutes. Now the plan shows
+  `debounce: "5m" → —` and applies it. Changes made only in the app (a trigger switched off) still survive an apply.
+- **A team hub deployed from a laptop and from CI is one hub**: a field a CI deploy drops goes, and `--prune` from CI
+  removes what a laptop deployed (it kept them as "not from this formula").
+- **Clearing an agent's `effort` (or any text field) in a formula no longer fails the apply** with "expected a string".
+
 - **A fresh install starts on an agent that can run**: with nothing picked yet, New task starts on the first
   installed agent that isn't signed out (opencode on a new wisp Grid box), not on a signed-out Claude Code. A
   signed-out agent picked on Home shows its sign-in (a link and a code) right under the composer, before the first
@@ -70,9 +77,35 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **`wisp run <workflow> --formula F` runs that workflow** (it launched one agent on its name); a step's `mode: yolo`
+  or a relative `project:` is said by `validate`; `wisp run <wf>` points at `wisp wait` (`attach` printed nothing for a
+  run) and `--json` without `--wait` prints JSON; an unknown run exits 4 for every `workflows` verb; the
+  `workflows_run` docs an agent reads give `timeout` in minutes and explain `goal`, `worktree` and `steps`.
+- **`workflows_run` from your own harness runs again** (round 2's folder fix made it refuse the call) and `wisp workflows
+  run` runs where you are; `workflows edit --budget null` clears the budget; `${{ … items[1] }}` reads the item; a
+  workflow name with a space is refused by `validate` and `plan`, not halfway through `apply`; a step's `output` block
+  keeps its answer's `.text`; `wisp run <wf> --wait --json` prints JSON on a timeout and the run's `id`.
+- **`wisp apply` removes a step or field taken out of a workflow** (it kept running the deleted step); `wisp run <wf>
+  --wait` returns when the run is stopped and honours `--timeout` (exit 124); `workflows_run` from your own harness runs
+  where `wisp mcp` runs; a follow-up to a workflow run's task is refused (its agent did the work beside the steps);
+  `workflows remove` of one that isn't there says so.
+- **A workflow run cut by a restart picks back up** (`wisp workflows edit <run> --retry <step>`: what ended stays, with
+  its output, and the cut steps start again; it could only start over), and `wisp rerun <run>` runs the workflow again
+  (its agent got "Run the workflow …" and did the work alone); `wisp run <workflow> --wait` shows what each step said,
+  and `--json` prints the run.
+- **`wisp run <workflow>` runs its steps in the folder you're in** (they ran in an empty scratch folder and the run
+  said done); an input the workflow doesn't declare, or words besides its inputs, are refused; a required step the
+  budget left out fails the run; `workflows status` right after `workflows run` says starting; `${{ … }}` in a step's
+  `agent`/`model`/`effort`/`mode` is filled in and checked; a trigger's `${{ inputs.event }}` needs no declaration.
 - **`wisp "fix it" --factory NAME` runs through the factory again** (the flag and its name became prompt words), and a
   hint keeps the factory's name; `wisp later cancel <plan id>` takes a plan back again (it said "no task"); detecting
   Cursor waits one time limit when its CLI hangs (the Grok Build check added a second).
+- **`wisp untrack` with a prefix two tasks share, or an id with a slip in it, removes nothing** (it removed another
+  task's files, or half of one) and says "no task", exit 4; `later cancel <task>` names every entry it cancelled;
+  `goal check` refuses a task with no goal or a paused one (it said "✓ done") and `goal drop` says so; `blame <place>
+  <word>` is refused (it launched); `plugin remove|trust nosuch` say "no plugin"; `notes|fresh|share <word>` with
+  their options say "no task"; `later add --in 2h30m` works, a bad or doubled time is named; `events tail --type
+  --json` asks for a value and a repeated flag's last value wins; `secret rm` of one not set says so.
 - **Cursor keeps working after its CLI becomes Grok Build**: Cursor's update can repoint `cursor-agent` at Grok
   Build's binary. wisp now tells them apart by `--version`/`--help` and never runs Grok as Cursor: it runs the newest
   Cursor CLI the update kept in `~/.local/share/cursor-agent/versions/` (the row's version says "kept Cursor CLI"),
