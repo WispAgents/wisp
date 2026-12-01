@@ -1229,3 +1229,41 @@ fn command_switches_steward_and_open_slips() {
         assert!(not_a_task(&x.words, x.literal, &plugins).is_none(), "{a:?} should launch");
     }
 }
+
+/// QA 2026-12-01 (round 29): an option `rerun`/`resume` don't read (a typo, another case, another command's) launched
+/// the line or was dropped; a command's switch with a junk value acted as on; blank filters were ignored.
+#[test]
+fn rerun_resume_refuse_options_they_dont_read() {
+    let check = |a: &[&str]| {
+        let x = p(a);
+        let start = x.argv.iter().position(|w| w == a[0]).map_or(0, |i| i + 1);
+        crate::steer_option_slip(a[0], &crate::code::opts(&x.argv[start..]), &x.argv)
+    };
+    for a in [
+        &["rerun", "last", "--form", "latest"][..],
+        &["rerun", "last", "--From", "latest"],
+        &["rerun", "last", "-fromlatest"],
+        &["rerun", "last", "--print"],
+        &["rerun", "last", "--level", "full"],
+        &["resume", "last", "--mdoe", "plan"],
+        &["resume", "last", "--MODE=plan"],
+        &["resume", "last", "--print"],
+    ] {
+        assert!(check(a).is_some(), "{a:?} would launch");
+    }
+    for a in [
+        &["rerun", "last", "--from", "latest"][..],
+        &["rerun", "last", "--steps", "2", "-d"],
+        &["rerun", "last", "--fill-from-snapshot", "--json"],
+        &["resume", "last", "--mode", "plan", "--wait"],
+        &["rerun", "the", "--flaky", "tests"],
+    ] {
+        assert!(check(a).is_none(), "{a:?} refused");
+    }
+    let o = |a: &[&str]| crate::code::opts(&a.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>());
+    assert_eq!(o(&["--yes=maybe", "/tmp/x"]).bad.len(), 1);
+    assert_eq!(o(&["--prune=2"]).bad.len(), 1);
+    assert_eq!(o(&["--crew="]).bad.len(), 1);
+    assert_eq!(o(&["--include", ","]).bad.len(), 1);
+    assert_eq!(o(&["--include", "secrets", "--crew", "x", "--yes"]).bad, Vec::<String>::new());
+}

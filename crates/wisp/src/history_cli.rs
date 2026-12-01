@@ -216,6 +216,12 @@ pub async fn task_history(c: &Client, id: &str, json_out: bool) -> Result<i32> {
 
 /// `wisp history export [--since 30d]`: JSONL, scrubbed.
 pub async fn export(c: &Client, o: &Opts, cwd: &Path) -> Result<i32> {
+    // a misspelled or capitalised filter (`--sinc 7d`, `--Since 7d`) was dropped and everything exported (QA round 29)
+    if let Some(w) = o.words.get(1) {
+        return Err(CliError::Usage(format!(
+            "wisp history export doesn't take {w} (--since, --project, --agent, --crew, --workflow, --formula)"
+        )));
+    }
     let rows = query(c, o, cwd).await?;
     let scrub = wisp_share_core::Scrub {
         env: wisp_share_core::secret_env(std::env::vars()),

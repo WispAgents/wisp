@@ -530,20 +530,7 @@ async fn code_verbs(p: &Parsed, port: u16, cwd: &Path, home: &Path) -> Result<Op
     if p.literal == args::Literal::Task {
         return Ok(None);
     }
-    let start = p.argv.iter().position(|a| a == first).map_or(0, |i| i + 1);
-    // `wisp ls -a` is --all (the parser said so); here `-a` would read as --agent
-    let rest: Vec<String> =
-        p.argv[start.min(p.argv.len())..].iter().filter(|a| !(matches!(first, "ls" | "list") && *a == "-a")).cloned().collect();
-    let o = code::opts(&rest);
-    let o = code::Opts {
-        json: o.json || p.flags.json,
-        yes: o.yes || p.flags.yes,
-        dry_run: o.dry_run || p.flags.dry_run,
-        wait: o.wait || p.flags.wait,
-        // `wisp --grid <grid> computer on`: the flag before the command word counts too
-        grid: o.grid.or_else(|| p.flags.grid.clone()),
-        ..o
-    };
+    let o = command_opts(p, first)?;
     if let Some(code) = areas(first, p, &o, port, cwd).await? {
         return Ok(Some(code));
     }
@@ -726,6 +713,94 @@ fn folder_words(cmd: &str, words: &[String]) -> FolderWords {
 
 /// `wisp output`, `wisp graph` and `wisp mv` over the declared folder.
 /// The words without `-d`/`--detach` (what returning with the new id is, for verbs that already do).
+/// The options after the command word, the global ones folded in, or the refusal of one said wrong ([`option_slip`]).
+fn command_opts(p: &Parsed, first: &str) -> Result<code::Opts> {
+    let start = p.argv.iter().position(|a| a == first).map_or(0, |i| i + 1);
+    // `wisp ls -a` is --all (the parser said so); here `-a` would read as --agent
+    let rest: Vec<String> =
+        p.argv[start.min(p.argv.len())..].iter().filter(|a| !(matches!(first, "ls" | "list") && *a == "-a")).cloned().collect();
+    let o = code::opts(&rest);
+    let o = code::Opts {
+        json: o.json || p.flags.json,
+        yes: o.yes || p.flags.yes,
+        dry_run: o.dry_run || p.flags.dry_run,
+        wait: o.wait || p.flags.wait,
+        // `wisp --grid <grid> computer on`: the flag before the command word counts too
+        grid: o.grid.or_else(|| p.flags.grid.clone()),
+        ..o
+    };
+    match option_slip(first, &o, &p.argv) {
+        Some(said) => Err(CliError::Usage(said)),
+        None => Ok(o),
+    }
+}
+
+/// A command's option said wrong: a switch given a value that is neither true nor false (`import --yes=maybe` acted as
+/// --yes), a blank filter (`ls --crew=`), or an option `rerun`/`resume` don't read. `rerun` says its own `bad`.
+fn option_slip(first: &str, o: &code::Opts, argv: &[String]) -> Option<String> {
+    o.bad.first().filter(|_| words::known(first) && first != "rerun").cloned().or_else(|| steer_option_slip(first, o, argv))
+}
+
+/// `rerun`/`resume` on a task with an option they don't read: a typo or another case (`rerun last --form latest`,
+/// `resume last --Mode plan`) skipped their route and launched the line as a prompt, and another command's
+/// (`rerun last --print`) was dropped (QA round 29). Refused, never launched.
+fn steer_option_slip(first: &str, o: &code::Opts, argv: &[String]) -> Option<String> {
+    const EVERY: [&str; 17] = [
+        "--on",
+        "--port",
+        "-p",
+        "--cwd",
+        "-C",
+        "--json",
+        "--wait",
+        "-w",
+        "--timeout",
+        "-d",
+        "--detach",
+        "--yes",
+        "-y",
+        "--help",
+        "-h",
+        "--no-open",
+        "--browser",
+    ];
+    const RERUN: [&str; 13] = [
+        "--from",
+        "--formula",
+        "--fill-from-snapshot",
+        "--steps",
+        "--last",
+        "--project",
+        "--agent",
+        "-a",
+        "--model",
+        "--effort",
+        "--mode",
+        "-m",
+        "--factory",
+    ];
+    const RESUME: [&str; 7] = ["--agent", "-a", "--model", "--effort", "--mode", "-m", "--factory"];
+    let own: &[&str] = match first {
+        "rerun" => &RERUN,
+        "resume" => &RESUME,
+        _ => return None,
+    };
+    // the task word first: an unknown option's value follows it (`rerun last --form latest`)
+    let on_task =
+        o.words.iter().find(|w| !w.starts_with('-')).is_some_and(|w| scripted::names_task(w)) || first == "rerun" && o.last.is_some();
+    if !on_task {
+        return None;
+    }
+    let rest = argv.iter().skip_while(|a| *a != first).skip(1).take_while(|a| *a != "--");
+    let option = |a: &&String| {
+        let b = a.as_bytes();
+        b.len() >= 2 && b[0] == b'-' && (b[1].is_ascii_alphabetic() || b[1] == b'-' && b.get(2).is_some_and(u8::is_ascii_alphabetic))
+    };
+    let bad =
+        rest.filter(option).map(|a| a.split_once('=').map_or(a.as_str(), |(k, _)| k)).find(|k| !EVERY.contains(k) && !own.contains(k))?;
+    Some(format!("wisp {first} doesn't take {bad} (wisp {first} --help lists its options). Nothing was launched"))
+}
+
 fn undetached(words: &[String]) -> Vec<String> {
     words.iter().filter(|w| !matches!(w.as_str(), "-d" | "--detach")).cloned().collect()
 }

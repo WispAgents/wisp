@@ -43,6 +43,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **`rerun`/`resume` refuse an option they don't read** (`wisp rerun last --form latest`, `--From latest`, `wisp resume
+  last --Mode plan` launched the line as a paid run; `rerun last --print` dropped it); a command's switch given a value
+  that is neither true nor false is refused (`wisp import --yes=maybe` imported without asking, `apply --prune=maybe`
+  pruned); `wisp history export --sinc 7d` is refused instead of exporting everything; a blank `--state=`, `--crew=`,
+  `--workflow=`, `--since=` or `--include=` is refused instead of matching everything.
 - **`wisp rerun last --fill-from-snapshot=true` reruns the task** (it launched a new run titled with the words; the same
   `--k=true` form of `fresh --print`, `share --publish`, `open --run`, `adopt --track` was refused); `wisp ship
   --steward` takes fix, review or off and refuses anything else before shipping (a typo shipped and the Steward was

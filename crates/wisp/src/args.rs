@@ -566,7 +566,7 @@ fn set(f: &mut Flags, a: &str, value: &mut dyn FnMut() -> Result<String, UsageEr
         "--effort" => f.effort = Some(filled()?),
         "--cwd" | "-C" => f.cwd = Some(expand(&filled()?, home, cwd)),
         "--also" => f.also.push(expand(&filled()?, home, cwd)),
-        "--state" => f.state = Some(value()?),
+        "--state" => f.state = Some(filled()?),
         "--limit" => f.limit = Some(count(a, &value()?)?),
         "--json" => f.json = true,
         "--wait" | "-w" => f.wait = true,
