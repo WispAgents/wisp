@@ -68,6 +68,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   commands and modes; a plan's long change line keeps what the value becomes; `wisp wait` on a factory or workflow run
   you stopped exits 1 (it exited 0); a `foreach` past 64 items says what it left out; `later plan --after` says it
   starts once the task is marked done.
+- **A crew member on an agent profile runs in its sandbox**: a member with `agent: builder` (a profile) and
+  `sandbox: job` now applies (1.0.0-alpha.18 refused it with "Only Claude Code signs in to sandboxes"), and each of
+  its jobs takes the profile along to the sandbox's wisp, which doesn't keep yours, so the job runs on the profile's
+  harness, model and effort there.
 - **A fresh install starts on an agent that can run**: with nothing picked yet, New task starts on the first
   installed agent that isn't signed out (opencode on a new wisp Grid box), not on a signed-out Claude Code. A
   signed-out agent picked on Home shows its sign-in (a link and a code) right under the composer, before the first

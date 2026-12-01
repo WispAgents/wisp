@@ -131,7 +131,12 @@ pub(crate) async fn drop_sandbox(ctx: &Ctx, call: &Call, machine: &str) -> R<()>
 
 /// `runtime.profiles`: the agent profiles' names.
 pub(crate) async fn profile_names(ctx: &Ctx, call: &Call) -> Vec<String> {
-    ctx.run::<rt::Profiles>(call, Value::Object(Map::new())).await.map(|v| v.into_iter().map(|p| p.name).collect()).unwrap_or_default()
+    profiles(ctx, call).await.into_iter().map(|p| p.name).collect()
+}
+
+/// `runtime.profiles`: the agent profiles this wisp keeps, in full.
+pub(crate) async fn profiles(ctx: &Ctx, call: &Call) -> Vec<wisp_runtime_api::spec::Profile> {
+    ctx.run::<rt::Profiles>(call, Value::Object(Map::new())).await.unwrap_or_default()
 }
 
 /// `machines.list`: the machines this wisp knows, by their handle (a member's `machine`). None known, or machines off:
