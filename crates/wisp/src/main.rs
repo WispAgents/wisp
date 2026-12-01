@@ -860,7 +860,8 @@ fn unknown_target<'a>(first: &str, o: &'a code::Opts, argv: &[String]) -> Option
     };
     let [w] = o.words.iter().filter(|w| !w.starts_with('-')).collect::<Vec<_>>()[..] else { return None };
     let flagged = argv.iter().any(|a| own.contains(&a.split_once('=').map_or(a.as_str(), |(k, _)| k)));
-    let bundle = w.ends_with(".wisp-task") || w.starts_with("http") || w.starts_with("gist:") || w.contains('/');
+    // (a resource's address too: `share agent.reviewer --to cloud` said "no task"; CI on #1182)
+    let bundle = w.ends_with(".wisp-task") || w.starts_with("http") || w.starts_with("gist:") || w.contains('/') || w.contains('.');
     (flagged && !bundle && !scripted::names_task(w)).then_some(w)
 }
 
