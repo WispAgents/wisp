@@ -282,6 +282,10 @@ Plan (ops/hub)
 From your terminal, wisp deploys as you, through your grid sign-in. The hub keeps one deploy at a time: a second one
 waits for the first and says whose it is.
 
+Every deploy is the hub's, wherever it runs. A field one teammate's deploy declared and the next deploy from CI doesn't
+goes, and `--prune` from CI removes what a deploy from a laptop made. A repo's own `.wisp/` applied on the hub stays
+its own.
+
 ## 8. Deploy from CI
 
 <Tabs syncKey="way">
