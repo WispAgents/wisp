@@ -189,7 +189,8 @@ const AFTER_TIMEOUT: Duration = Duration::from_secs(5);
 /// The task a command names: `last` is the newest one here; an id is checked, so a task that isn't there is said at
 /// once instead of waited for (QA round 14 #7: `wisp attach last` hung).
 pub async fn task_id(c: &Client, w: &str) -> Result<String> {
-    if w != "last" {
+    // `LAST` in any case (`task spec LAST` said "no task LAST"; QA round 45)
+    if !w.eq_ignore_ascii_case("last") {
         // its whole id: a short one (a trailer's 12 hex digits) is the task it starts, and what follows it (a wait's
         // topic) needs the whole one
         let t = c.cmd("runtime.get", json!({ "id": w })).await.map_err(CliError::not_found)?;
@@ -208,7 +209,7 @@ pub fn names_task(w: &str) -> bool {
 /// prompts, and `task spec <short>` "no task" (QA 2026-11-30).
 pub async fn whole_id(c: &Client, w: &str) -> Result<String> {
     match w {
-        "last" => task_id(c, w).await,
+        _ if w.eq_ignore_ascii_case("last") => task_id(c, w).await,
         // a short id, or one typed in capitals: the whole id as wisp has it
         _ if crate::args::short_id(w) || (crate::args::plain_ref(w) && w.bytes().any(|b| b.is_ascii_uppercase())) => {
             Ok(task_id(c, w).await.unwrap_or_else(|_| w.to_owned()))

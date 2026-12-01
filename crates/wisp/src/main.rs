@@ -471,13 +471,19 @@ async fn not_a_task(p: &Parsed, home: &Path, port: u16, mut cat: Option<wisp_cli
     }
     let plugins: Vec<String> = cat.as_ref().map(|c| c.plugins().iter().map(|(p, _)| (*p).to_owned()).collect()).unwrap_or_default();
     // a plugin's name in another case before one of its verbs (`wisp Runtime stop <id>` launched; QA round 44)
-    let lower: Vec<String> = std::iter::once(first.to_lowercase()).chain(p.words.iter().skip(1).cloned()).collect();
+    let lower: Vec<String> = p.words.iter().enumerate().map(|(i, w)| if i < 2 { w.to_lowercase() } else { w.clone() }).collect();
     if p.literal == args::Literal::No
         && *first != lower[0]
         && plugins.contains(&lower[0])
         && cat.as_ref().is_some_and(|c| c.resolve(&lower).is_some())
     {
-        eprintln!("  ✗ wisp {} isn't a command: did you mean wisp {}?", p.words.join(" "), lower.join(" "));
+        // the plugin's name only: a whole line would drop `--on`/`-C` and act here (QA round 45)
+        eprintln!(
+            "  ✗ wisp {} isn't a command: did you mean wisp {} {} …? (its name in lowercase)",
+            p.words.join(" "),
+            lower[0],
+            lower.get(1).map_or("", String::as_str)
+        );
         return Some(cli::USAGE_EXIT);
     }
     match words::not_a_task(&p.words, p.literal, &plugins)? {
@@ -803,8 +809,26 @@ fn opened_bundle(words: &[String]) -> bool {
 /// A launch flag with no task: `wisp -a ls` read `ls` as the harness and opened the app (QA round 44).
 fn lone_launch_flags(p: &Parsed) -> Option<String> {
     let f = &p.flags;
-    (p.words.is_empty() && p.command.is_none() && (f.agent.is_some() || f.model.is_some() || f.mode.is_some() || f.effort.is_some()))
-        .then(|| "--agent, --model, --mode and --effort go with a task: wisp --agent codex \"what to do\"".to_owned())
+    if !p.words.is_empty() || p.command.is_some() {
+        return None;
+    }
+    // `-C` names the folder the app opens in, which must be there (`wisp -C ls` opened it in "ls"; QA round 45)
+    if let Some(d) = f.cwd.as_ref().filter(|d| !d.is_dir()) {
+        return Some(format!("-C {}: no such folder", d.display()));
+    }
+    // and `-d`, `--wait`, `--timeout`, `--json` alone opened the app, exit 0 (round 45)
+    (f.agent.is_some()
+        || f.model.is_some()
+        || f.mode.is_some()
+        || f.effort.is_some()
+        || f.detach
+        || f.wait
+        || f.timeout.is_some()
+        || f.json)
+        .then(|| {
+            "--agent, --model, --mode, --effort, -d, --wait and --json go with a task or a command: wisp --agent codex \"what to do\""
+                .to_owned()
+        })
 }
 
 /// `wisp skill [install]` and `wisp add` with an option they don't read, or (`skill install`) any word: it wrote into

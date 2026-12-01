@@ -1537,3 +1537,16 @@ fn last_in_any_case_is_a_commands_and_a_prompt_keeps_its_own() {
     assert_eq!(s.words, ["stop", "Last", "the", "server"]);
     assert_eq!(p(&["show", "LAST"]).words, ["show", "last"]);
 }
+
+/// QA 2026-12-01 (round 45): round 44 spelled `LAST` as `last` only for a line `command_of` took, so `Show LAST`
+/// launched and `notes LAST` printed the usage.
+#[test]
+fn last_after_a_task_verb_is_spelled_unless_a_sentence_follows() {
+    assert_eq!(p(&["Show", "LAST"]).words, ["Show", "last"]);
+    assert_eq!(p(&["notes", "LAST"]).words, ["notes", "last"]);
+    assert_eq!(p(&["rerun", "LAST", "-d"]).words, ["rerun", "last"]);
+    assert_eq!(p(&["stop", "Last", "the", "server"]).words, ["stop", "Last", "the", "server"]);
+    let plugins: Vec<String> = Vec::new();
+    let x = p(&["Show", "LAST"]);
+    assert!(not_a_task(&x.words, x.literal, &plugins).is_some(), "refused as a slip, never launched");
+}

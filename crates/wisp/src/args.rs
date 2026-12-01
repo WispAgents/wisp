@@ -866,7 +866,20 @@ pub fn parse(input: &[String], env_port: Option<&str>, home: &Path, cwd: &Path) 
         let (mut w, mut a) = (words.clone(), argv.clone());
         last_spelled(&mut w, &mut a);
         let counted: Vec<String> = w.iter().filter(|x| !strays.contains(x)).cloned().collect();
-        if w != words && command_of(&counted, literal, home, &at).is_some() {
+        // a command's line, or `<verb> LAST` with no sentence after it (`Show LAST` launched, `notes LAST` printed the
+        // usage; QA round 45): a stray's value (`--to file`) is no sentence
+        let mut said: Vec<String> = Vec::new();
+        let mut it = w.iter().peekable();
+        while let Some(x) = it.next() {
+            if strays.contains(x) {
+                if x.starts_with("--") && !x.contains('=') {
+                    it.next_if(|v| !v.starts_with('-'));
+                }
+                continue;
+            }
+            said.push(x.clone());
+        }
+        if w != words && (command_of(&counted, literal, home, &at).is_some() || !crate::words::last_sentence(&said)) {
             (words, argv) = (w, a);
         }
     }

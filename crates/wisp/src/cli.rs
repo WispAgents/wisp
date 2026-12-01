@@ -271,6 +271,11 @@ pub async fn generated(c: &Client, cat: &Catalogue, words: &[String], argv: &[St
         if let Some(Value::String(s)) = args.get(k).cloned().filter(|s| s.as_str().is_some_and(|s| !s.is_empty())) {
             // `LAST` in any case is `last`, as the task verbs take it (QA round 41)
             let s = if s.eq_ignore_ascii_case("last") { "last".to_owned() } else { s };
+            // one task: the field took every word after it (`runtime stop last now please` said "no task last now
+            // please", exit 4; QA round 45)
+            if s.contains(char::is_whitespace) {
+                return Err(CliError::Usage(format!("wisp {} takes one task, not \"{s}\"", words[..taken].join(" "))));
+            }
             args[k] = Value::String(crate::scripted::task_id(c, &s).await?);
         }
     }
