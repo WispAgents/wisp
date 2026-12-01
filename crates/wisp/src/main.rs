@@ -715,7 +715,7 @@ async fn code_verbs(p: &Parsed, port: u16, cwd: &Path, home: &Path) -> Result<Op
         }
         "run" if !o.files.is_empty() => tasks_cli::run_file(&connect().await?, &o, &p.flags, cwd).await?,
         "run" if !o.formulas.is_empty() && !o.words.is_empty() => tasks_cli::run_overlay(&connect().await?, &o, &p.flags, cwd).await?,
-        "run" if !o.words.is_empty() => match tasks_cli::run_named(&connect().await?, &o.words, &o, &p.flags).await? {
+        "run" if !o.words.is_empty() => match tasks_cli::run_named(&connect().await?, &o.words, &o, &p.flags, cwd).await? {
             Some(code) => code,
             None => return Ok(None),
         },

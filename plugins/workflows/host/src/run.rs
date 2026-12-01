@@ -763,6 +763,16 @@ pub(crate) async fn start(ctx: &Ctx, call: &Call, st: &Arc<State>, a: RunArgs) -
     if !missing.is_empty() {
         return Err(WireError::invalid(format!("{name} needs {}", missing.iter().map(|m| format!("{m}=…")).collect::<Vec<_>>().join(" "))));
     }
+    // an input it doesn't declare is a slip, said (`isue=9` was dropped and the run went on; workflows QA 2026-12-01);
+    // a trigger's run gets its `event` whatever the workflow declares
+    let unknown: Vec<&String> =
+        a.inputs.keys().filter(|k| !spec.inputs.contains_key(*k) && (a.triggered_by.is_none() || *k != "event")).collect();
+    if let Some(k) = unknown.first() {
+        let takes: Vec<&String> = spec.inputs.keys().collect();
+        let takes =
+            if takes.is_empty() { "no inputs".to_owned() } else { takes.iter().map(|t| format!("{t}=…")).collect::<Vec<_>>().join(" ") };
+        return Err(WireError::invalid(format!("{name} has no input {k}: it takes {takes}")));
+    }
     // an agent's run is its own task's, in its folder, at its mode or lower (ADR-0112)
     let agent = call.caller().session.clone();
     if let Some(own) = &agent {
@@ -781,8 +791,13 @@ pub(crate) async fn start(ctx: &Ctx, call: &Call, st: &Arc<State>, a: RunArgs) -
     if let (Some(_), Some(t)) = (&agent, &owner_task) {
         cap_modes(&mut spec, t.mode);
     }
-    let project =
-        a.project.clone().or_else(|| some(&spec.project)).or_else(|| owner_task.as_ref().map(|t| t.cwd.clone())).unwrap_or_default();
+    let project = a
+        .project
+        .clone()
+        .or_else(|| some(&spec.project))
+        .or_else(|| owner_task.as_ref().map(|t| t.cwd.clone()))
+        .or_else(|| a.cwd.clone())
+        .unwrap_or_default();
     let clock = ctx.clock()?;
     let (id, owner, held) = if let Some(o) = owner {
         (wisp_kernel::ids::uuid7(), o, false)
@@ -849,7 +864,12 @@ fn owner_for(st: &State, call: &Call, id: &str) -> String {
 /// `workflows.status`: the run's view (or, given a task, every run it keeps).
 pub(crate) async fn status(ctx: &Ctx, call: &Call, st: &State, id: &str) -> Result<Value> {
     let owner = owner_for(st, call, id);
-    let t = ctx.run::<r::Get>(call, r::IdArgs { id: SessionId(owner) }).await?;
+    let going = st.live.lock().unwrap_or_else(PoisonError::into_inner).contains_key(id);
+    let t = match ctx.run::<r::Get>(call, r::IdArgs { id: SessionId(owner) }).await {
+        Ok(t) => t,
+        Err(_) if going => return Ok(json!({ "id": id, "state": "starting", "steps": [] })),
+        Err(e) => return Err(e),
+    };
     let slot = t.ext.get(EXT).cloned().unwrap_or(Value::Null);
     let runs = slot.get("runs").and_then(Value::as_array).cloned().unwrap_or_default();
     // what an agent reads: where the run stands, not the spec it was given (it wrote it)
@@ -862,6 +882,11 @@ pub(crate) async fn status(ctx: &Ctx, call: &Call, st: &State, id: &str) -> Resu
     };
     if let Some(v) = runs.iter().find(|x| x.get("id").and_then(Value::as_str) == Some(id)) {
         return Ok(lean(v));
+    }
+    // started, its first view not written yet: starting, not "no run" (an agent's `workflows_status` right after
+    // `workflows_run` was refused; workflows QA 2026-12-01)
+    if going {
+        return Ok(json!({ "id": id, "state": "starting", "steps": [] }));
     }
     let runs: Vec<Value> = runs.iter().map(lean).collect();
     if runs.is_empty() {

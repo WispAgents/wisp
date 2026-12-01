@@ -582,7 +582,7 @@ pub fn rerun_hint(made: &[&str]) -> Option<String> {
 
 /// `wisp run <name> [k=v…] [words…]`: a workflow, else a declared task. None: neither has that name.
 #[allow(clippy::many_single_char_names)]
-pub async fn run_named(c: &Client, words: &[String], o: &Opts, f: &crate::args::Flags) -> Result<Option<i32>> {
+pub async fn run_named(c: &Client, words: &[String], o: &Opts, f: &crate::args::Flags, cwd: &std::path::Path) -> Result<Option<i32>> {
     let Some(name) = words.first() else { return Ok(None) };
     let st = crate::cli::style();
     let mut kv = Map::new();
@@ -596,10 +596,18 @@ pub async fn run_named(c: &Client, words: &[String], o: &Opts, f: &crate::args::
         }
     }
     let project = o.project.clone();
-    match c.cmd("workflows.run", json!({ "name": name, "inputs": kv, "project": project })).await {
+    // words besides a workflow's inputs reach none of it: refused before it starts (they were dropped without a word;
+    // workflows QA 2026-12-01). A declared task takes them as its text.
+    if !rest.is_empty() && workflow_named(c, name).await {
+        return Err(CliError::Usage(format!("wisp run {name} takes name=value inputs, not {:?}", rest.join(" "))));
+    }
+    // the folder it's run from (`-C` too) when the workflow names none: steps ran in an empty scratch folder
+    let here = f.cwd.clone().unwrap_or_else(|| cwd.to_owned()).display().to_string();
+    match c.cmd("workflows.run", json!({ "name": name, "inputs": kv, "project": project, "cwd": here })).await {
         Ok(v) => {
             let id = s(&v, "id").to_owned();
             say(&format!("  {} workflow {name}: {id}", paint(&st, GREEN, "◌")));
+
             if o.wait {
                 let t = crate::attach::until(c, &id, |s| {
                     matches!(s.pointer("/ext/wisp.workflows/state").and_then(Value::as_str), Some("done" | "failed"))
@@ -629,6 +637,12 @@ pub async fn run_named(c: &Client, words: &[String], o: &Opts, f: &crate::args::
         Err(_) => {}
     }
     run_recipe(c, name, kv, rest, o, f).await
+}
+
+/// Whether `name` is a saved workflow or a starter.
+async fn workflow_named(c: &Client, name: &str) -> bool {
+    let has = |v: &Value| v.as_array().into_iter().flatten().any(|w| s(w, "name") == name);
+    c.cmd("workflows.list", json!({})).await.is_ok_and(|v| has(&v)) || c.cmd("workflows.starters", json!({})).await.is_ok_and(|v| has(&v))
 }
 
 /// `wisp run <recipe> [field=value…] [words…]` (a declared task). `--wait`: until it needs you, then what it did.
