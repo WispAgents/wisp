@@ -48,6 +48,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   Cursor CLI the update kept in `~/.local/share/cursor-agent/versions/` (the row's version says "kept Cursor CLI"),
   or, with none kept, Settings → Agents, `wisp accounts harnesses` and a refused run say "Cursor CLI is now Grok
   Build" and point to the Grok harness.
+- **`wisp reply|btw` with a task id pasted or typed wrong is refused** (`<id>,`, a digit too many, a typo in it
+  launched the whole line as a paid task); a plugin verb keeps everything after `--` and refuses `--on`/`--port`/`--cwd`
+  between its words (`runtime rename <id> deploy --on friday please` renamed it here); `wisp plugin enable|disable|trust|
+  remove` take one id (the others were ignored); number fields refuse `nan`/`inf`.
 - **A plugin verb's required switch is asked for, never guessed** (`wisp plugins set-enabled wisp.learn` switched the
   plugin off, `runtime approve-blocked` denied instead of allowing); only `pin`, `archive` and `mark-read` fill theirs
   in; a flag matches its field's exact name or dashed form (`--no-Pinned` unpinned, `--turnid` set `turnId`).
