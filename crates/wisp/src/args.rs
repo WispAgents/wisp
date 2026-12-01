@@ -390,8 +390,14 @@ pub fn short_id(w: &str) -> bool {
 
 /// What names a task on the command line: its id (12 to 32 hex digits, or a UUID), a number, or `last` (the newest).
 pub fn task_ref(w: &str) -> bool {
+    plain_ref(w) || (!w.is_empty() && w.bytes().all(|b| b.is_ascii_digit()))
+}
+
+/// [`task_ref`] without a number: a number names a task only alone (`wisp stop 7` is said "no task 7", never
+/// launched), never with words after it (`wisp stop 2 servers that hang` was `stop`; QA 2026-11-30).
+pub fn plain_ref(w: &str) -> bool {
     let hex = (12..=32).contains(&w.len()) && w.bytes().all(|b| b.is_ascii_hexdigit());
-    w == "last" || session_id(w) || hex || (!w.is_empty() && w.bytes().all(|b| b.is_ascii_digit()))
+    w == "last" || session_id(w) || hex
 }
 
 /// Newer commands are also common first words of a task ("ship the docs", "usage of X"), so they only
@@ -406,7 +412,10 @@ fn fits(cmd: &str, w: &[String], home: &Path, cwd: &Path) -> bool {
         // squash-merged nothing: it launched a task), so `wisp merge 2 branches into main` stays a prompt
         "ship" | "merge" => session_id(w1) || (n == 2 && task_ref(w1)),
         "attach" => n == 2 && task_ref(w1),
-        "show" | "stop" | "wait" | "reply" | "btw" => task_ref(w1),
+        // `stop` takes tasks only, each named: a sentence after a task word is a prompt (`wisp stop the server, then
+        // restart the last one` stopped the newest task through its `last`; QA 2026-11-30)
+        "stop" => (n == 2 && task_ref(w1)) || (n > 2 && w[1..].iter().all(|x| plain_ref(x))),
+        "show" | "wait" | "reply" | "btw" => plain_ref(w1) || (n == 2 && task_ref(w1)),
         // `wisp held <id> start` (audit D4): only with a task and one of its three words; `wisp held up the release` is a task
         // a task named plainly (its id, a short id, `last`) is `held` whatever follows, which refuses a missing or wrong
         // action: `wisp held last` launched a task titled "held last" (QA 2026-11-30)

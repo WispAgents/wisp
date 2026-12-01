@@ -366,10 +366,14 @@ fn notice_words(state: &str, last: Option<&Value>) -> (&'static str, &'static st
     if turn("limit").is_some_and(|l| !l.is_null()) {
         return ("error", "stopped at its usage limit");
     }
+    // as `wisp wait` ends them (`scripted::wait_exit`): a stopped one said "✓ … finished" (QA 2026-11-30)
     match state {
-        "error" => ("error", "failed"),
+        "error" | "failed" => ("error", "failed"),
+        "stopped" => ("error", "was stopped"),
+        "blocked" => ("error", "is blocked"),
         "waiting" => ("waiting", "asks you something"),
         _ if turn("status").and_then(Value::as_str) == Some("error") => ("error", "failed"),
+        _ if turn("status").and_then(Value::as_str) == Some("stopped") => ("error", "was stopped"),
         _ => ("done", "finished"),
     }
 }
@@ -663,6 +667,15 @@ pub async fn events_follow(c: &Client, topic: &str, subject: Option<&str>, json:
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// QA 2026-11-30: a task stopped (here, from the page, another device) was "✓ … finished"; `wait` says exit 1.
+    #[test]
+    fn a_stopped_or_failed_task_isnt_said_finished() {
+        assert_eq!(notice_words("stopped", None), ("error", "was stopped"));
+        assert_eq!(notice_words("review", Some(&json!({ "status": "stopped" }))), ("error", "was stopped"));
+        assert_eq!(notice_words("failed", None).1, "failed");
+        assert_eq!(notice_words("review", Some(&json!({ "status": "done" }))), ("done", "finished"));
+    }
 
     /// Audit E8: a turn held for trust and one at the usage limit were both "✓ … finished".
     #[test]

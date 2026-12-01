@@ -1016,7 +1016,13 @@ pub fn bad_launch_words(mode: Option<&str>, effort: Option<&str>, model: Option<
 /// `cli::USAGE_EXIT` (they exited 1, a refusal's code). None: a command, or a launch to go ahead with.
 pub fn launch_refused(p: &Parsed) -> Option<(String, i32)> {
     let f = &p.flags;
-    let words = || bad_launch_words(f.mode.as_deref(), f.effort.as_deref(), f.model.as_deref());
+    // `--timeout` is how long `--wait` waits: without it, it was dropped unchecked (`--timeout bogus` launched; QA
+    // 2026-11-30)
+    let lone_timeout = || {
+        (f.timeout.is_some() && !f.wait && !p.argv.iter().any(|a| a == "--wait" || a == "-w"))
+            .then(|| "--timeout is how long --wait waits: add --wait, or leave it out. Nothing was launched".to_owned())
+    };
+    let words = || bad_launch_words(f.mode.as_deref(), f.effort.as_deref(), f.model.as_deref()).or_else(lone_timeout);
     let said = match steering(p) {
         // the commands that start or steer a run take the same words a launch does: `reply --effort bogus` was queued,
         // `rerun --effort bogus` stored it, `--mode bogus` said serde's "unknown variant" (QA 2026-11-30)

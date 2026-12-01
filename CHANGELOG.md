@@ -43,6 +43,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A prompt that starts with "stop" (or "show", "wait", "reply", "btw") and a number is a prompt**: `wisp stop 2
+  servers that hang, then restart the last one` stopped your newest task. `stop` takes only task words.
+- **`--timeout` without `--wait` is refused** on a launch and `reply|rerun|resume|run` (it was dropped unchecked).
+- **A left task that was stopped or failed says so** in its notice, as `wisp wait` does (it said "✓ … finished").
 - **`-f=FILE` and `-o=DIR` work as `-f FILE`**: `wisp apply -f=other.yml` planned (and applied) the repo's own
   `.wisp/`, `export -o=` printed instead of writing, `run -f=` was refused.
 - **`wisp fresh <task> --wait [--timeout …]` waits** for the fresh thread's turn and exits as `wisp wait` does.

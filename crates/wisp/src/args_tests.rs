@@ -349,3 +349,13 @@ fn a_flag_with_a_value_is_left_to_whoever_reads_it() {
     assert_eq!(p(&["-p=4800", "ls"]).flags.port, 4800);
     assert!(p(&["-z=4", "fix", "it"]).strays.contains(&"-z=4".to_owned()), "an unknown short flag is refused");
 }
+
+/// QA 2026-11-30: `wisp stop 2 servers that hang, then restart the last one` stopped the newest task (through its
+/// `last`); a number names no task.
+#[test]
+fn stop_takes_only_task_words() {
+    assert_eq!(p(&["stop", "2", "servers", "that", "hang", "then", "restart", "the", "last", "one"]).command, None);
+    assert_eq!(p(&["stop", "last"]).command, Some("stop"));
+    assert_eq!(p(&["stop", "01a22f3459e37766", "last"]).command, Some("stop"));
+    assert_eq!(p(&["show", "3", "bugs", "in", "the", "parser"]).command, None);
+}
