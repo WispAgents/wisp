@@ -98,7 +98,9 @@ fn id_shaped(w: &str) -> bool {
     let hex = |id: &str| (12..=32).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_hexdigit());
     match w.rsplit_once(':') {
         Some((peer, id)) => !peer.is_empty() && peer.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') && hex(id),
-        None => hex(w) || (!w.is_empty() && w.bytes().all(|b| b.is_ascii_digit())),
+        // and `last` or a UUID: `wisp shwo last`, `wisp kill last` launched runs where `wisp shwo <id>` was refused (QA
+        // 2026-11-30)
+        None => hex(w) || crate::args::plain_ref(w) || (!w.is_empty() && w.bytes().all(|b| b.is_ascii_digit())),
     }
 }
 
@@ -234,11 +236,14 @@ pub fn not_a_task(words: &[String], literal: Literal, plugins: &[String]) -> Opt
 
 /// A command that takes one task (and `held` its action), named plainly (its id, a short id, `last`), with words after
 /// it: its usage, never a prompt. `wisp track <id> extra`, `resume last and add tests`, `attach <id> now` each started
-/// a run titled with what was typed (QA 2026-11-30). As `ship`/`merge` already did.
+/// a run titled with what was typed (QA 2026-11-30). `open`, `share`, `ship` and `merge` take one task too.
 fn task_verb_with_more(words: &[String], literal: Literal) -> Option<String> {
     let (first, w1) = (words.first()?, words.get(1)?);
     let room = match first.as_str() {
-        "track" | "untrack" | "resume" | "attach" | "show" | "wait" | "notes" | "fresh" | "rerun" => 2,
+        // `open`, `share`, `ship` and `merge` too: `wisp ship last now` launched a run (QA 2026-11-30)
+        "track" | "untrack" | "resume" | "attach" | "show" | "wait" | "notes" | "fresh" | "rerun" | "open" | "share" | "ship" | "merge" => {
+            2
+        }
         "held" => 3,
         _ => return None,
     };

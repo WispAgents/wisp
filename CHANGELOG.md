@@ -43,6 +43,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A mistyped command with `last` is refused, never launched**: `wisp shwo last`, `wisp kill last` and `wisp cancel
+  last` each started a paid run; they now say "did you mean wisp show / wisp stop <id>". `wisp ship|merge|open|share
+  last now` are refused with their usage too.
 - **`wisp export <kind> <name>` with a digit, a capital or `_` in the name is refused as a slip** (`export projects
   repo2`, `export goals Q3`, `export task <id>`); it launched a run. `export task <id>` points to `task export <id>`.
 - **`wisp open` and `wisp share` take `last` and short ids**; `open <unknown>` exits 4.
