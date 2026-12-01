@@ -862,7 +862,10 @@ pub fn parse(input: &[String], env_port: Option<&str>, home: &Path, cwd: &Path) 
     // a flag no one takes is counted out: `stop last --bgus` was no longer "stop and task ids", fell to a launch and
     // its hint launched "stop last --bgus" (QA round 40); the command refuses the flag itself
     let counted: Vec<String> = words.iter().filter(|w| !strays.contains(w)).cloned().collect();
-    let command = command_of(&counted, literal, home, &at);
+    // …but one before the command word is no command's: `wisp --verbsoe stop last` ran `stop` with "stop" as its first
+    // task and stopped the running one (QA round 42); the launch refuses it ("wisp takes no --verbsoe")
+    let before = words.first().is_some_and(|w| strays.contains(w));
+    let command = if before { None } else { command_of(&counted, literal, home, &at) };
     Ok(Parsed { action: Action::Run, flags, words, literal, command, argv, strays })
 }
 

@@ -1499,3 +1499,16 @@ fn task_verb_prompts_keep_wisp_flag_words() {
     }
     assert!(p(&["wait", "last", "--timeout", "5s"]).flags.timeout.is_some());
 }
+
+/// QA 2026-12-01 (round 42): a stray before the command word (`wisp --verbsoe stop last`) ran the command with its own
+/// name as the first task and stopped the running one; `rerun --last 1 --project repo` was refused.
+#[test]
+fn a_stray_before_the_command_word_is_refused_and_rerun_takes_project() {
+    for a in [&["--verbsoe", "stop", "last"][..], &["--bogus", "ls"], &["-z", "ls"]] {
+        let x = p(a);
+        assert_eq!(x.command, None, "{a:?}");
+        assert!(crate::words::launch_refused(&x).is_some(), "{a:?} is refused as a stray");
+    }
+    assert!(crate::words::launch_refused(&p(&["rerun", "--last", "1", "--project", "repo"])).is_none());
+    assert!(crate::words::launch_refused(&p(&["reply", "to", "the", "issue", "--queue", "now"])).is_some(), "a prompt's still");
+}

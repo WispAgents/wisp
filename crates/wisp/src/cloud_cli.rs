@@ -180,6 +180,13 @@ async fn onto_grid(c: &Client, grid: Option<&str>) -> Result<Option<i32>> {
 /// `wisp cloud signin|status|signout|accounts|switch|remove`.
 pub async fn cloud(c: &Client, o: &Opts) -> Result<i32> {
     let st = crate::cli::style();
+    // these take nothing after them: `wisp cloud signout alice` signed out the current account, whichever (QA round 42)
+    if let (Some(verb @ ("signout" | "logout" | "status" | "accounts")), Some(extra)) =
+        (o.words.first().map(String::as_str), o.words.get(1))
+    {
+        let one = if matches!(verb, "signout" | "logout") { " (one account: wisp cloud remove <handle>)" } else { "" };
+        return Err(CliError::usage(format!("wisp cloud {verb} takes nothing, not {extra}{one}")));
+    }
     match o.words.first().map(String::as_str) {
         Some("signin" | "login") => signin(c, o.words.get(1).map(String::as_str)).await,
         Some("signout" | "logout") => {

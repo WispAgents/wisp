@@ -1262,8 +1262,9 @@ pub fn launch_refused(p: &Parsed) -> Option<(String, i32)> {
             .find(|s| crate::args::switch_valued(s) || matches!(s.as_str(), "-v" | "--version"))
             .map(|stray| launch_stray_with(&p.words, stray, &launch_flags(p)))
             // a prompt that starts with `reply`/`run`: another command's flag in it is refused as in any prompt
-            // (`wisp reply to the issue --queue now` dropped it; QA round 41)
-            .or_else(|| not_for_launch(&p.argv))
+            // (`wisp reply to the issue --queue now` dropped it; QA round 41); `rerun --last 1 --project repo` is
+            // rerun's own line (round 42)
+            .or_else(|| (!steering_own_line(p)).then(|| not_for_launch(&p.argv)).flatten())
             .or_else(words)?,
         None if p.command.is_none() => p
             .strays
@@ -1293,6 +1294,12 @@ fn not_for_launch(argv: &[String]) -> Option<String> {
             && crate::args::takes_value(a).is_some()
     })?;
     Some(format!("a task launch takes no {flag} (it's another command's). Nothing was launched"))
+}
+
+/// `rerun`/`resume` on a task (or `rerun --last N`): the command's own line, read by its own option check.
+fn steering_own_line(p: &Parsed) -> bool {
+    matches!(p.words.first().map(String::as_str), Some("rerun" | "resume"))
+        && (p.words.get(1).is_some_and(|w| crate::scripted::names_task(w)) || p.argv.iter().any(|a| a == "--last"))
 }
 
 /// Commands that start a run or send one a turn, with `--agent`, `--model`, `--effort` and `--mode` as a launch has.
