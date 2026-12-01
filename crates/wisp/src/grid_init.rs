@@ -108,17 +108,36 @@ fn repo_root(dir: &Path) -> Option<PathBuf> {
 
 /// Writes the folder for `team`'s hub on `grid` into `dir`.
 pub fn write(dir: &Path, team: &str, grid: &str) -> Result<Written> {
+    let mut files = base(dir, team, grid);
+    files.splice(
+        2..2,
+        [
+            (dir.join("projects/app.wisp.yml"), PROJECT.to_owned()),
+            (dir.join("agents/triager.wisp.yml"), AGENT.to_owned()),
+            (dir.join("triggers/issues.wisp.yml"), TRIGGER.to_owned()),
+        ],
+    );
+    put(files)
+}
+
+/// The folder without its samples (`grid.yml`, the README, the workflow): `wisp create <preset> --hub` writes the
+/// preset and the repo's project in it instead.
+pub fn write_base(dir: &Path, team: &str, grid: &str) -> Result<Written> {
+    put(base(dir, team, grid))
+}
+
+fn base(dir: &Path, team: &str, grid: &str) -> Vec<(PathBuf, String)> {
     let root = repo_root(dir.parent().unwrap_or(dir)).unwrap_or_else(|| dir.to_path_buf());
     let rel = dir.strip_prefix(&root).map(|p| p.display().to_string()).unwrap_or_default();
     let rel = if rel.is_empty() { String::new() } else { format!("{rel}/") };
-    let files: Vec<(PathBuf, String)> = vec![
+    vec![
         (dir.join(FILE), grid_yml(team, grid)),
         (dir.join("README.md"), readme(team)),
-        (dir.join("projects/app.wisp.yml"), PROJECT.to_owned()),
-        (dir.join("agents/triager.wisp.yml"), AGENT.to_owned()),
-        (dir.join("triggers/issues.wisp.yml"), TRIGGER.to_owned()),
         (root.join(".github/workflows/wisp-hub.yml"), workflow(&rel)),
-    ];
+    ]
+}
+
+fn put(files: Vec<(PathBuf, String)>) -> Result<Written> {
     let mut w = Written::default();
     for (path, text) in files {
         if path.exists() {

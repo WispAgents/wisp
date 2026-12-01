@@ -4,7 +4,7 @@ use super::*;
 
 /// Every preset's answers at their defaults (an agent question at its default too).
 fn defaults(p: &Preset) -> BTreeMap<String, String> {
-    let mut v = BTreeMap::from([(PROJECT.to_owned(), quoted("my repo")), (SLUG.to_owned(), slug("my repo"))]);
+    let mut v: BTreeMap<String, String> = project_values("my repo").into_iter().collect();
     for q in &p.questions {
         let a = Preset::default_answer(q).unwrap_or_else(|| panic!("{}: {} has no default", p.name, q.id));
         v.extend(Preset::take(q, &a).unwrap_or_else(|e| panic!("{e}")));
@@ -159,4 +159,59 @@ fn a_hook_step_names_a_signed_webhook_trigger_of_its_own_template() {
         }
     }
     assert_eq!(n, 2, "linear-issues and sentry-alerts");
+}
+
+/// `wisp create --hub`: a preset that needs this computer (a webhook URL, a setting, a secret, a channel) is refused;
+/// on a hub a choice that narrows to `me` (the hub's GitHub account there) is left out, so the team's issues are taken.
+#[test]
+fn a_hub_takes_the_presets_that_need_no_computer_and_never_only_mine() {
+    let ready: Vec<String> = all().into_iter().filter(|p| p.hub_ready().is_ok()).map(|p| p.name).collect();
+    assert_eq!(ready, ["issue-to-pr", "pr-review", "ci-fixer", "software-factory", "nightly-audit", "dependency-updates"]);
+    for name in ["linear-issues", "sentry-alerts", "slack-bot"] {
+        assert!(find(name).unwrap().hub_ready().unwrap_err().contains("can't go on a hub"), "{name}");
+    }
+    for name in ["issue-to-pr", "pr-review", "software-factory"] {
+        let p = find(name).unwrap().for_hub();
+        for q in p.questions.iter().filter(|q| q.kind == Kind::Choice) {
+            assert!(q.choices.len() == 1 && !mine(&q.choices[0]), "{name}: {:?}", q.choices.iter().map(|c| &c.label).collect::<Vec<_>>());
+        }
+        let mut values: BTreeMap<String, String> = BTreeMap::new();
+        for q in &p.questions {
+            values.extend(Preset::take(q, &Preset::default_answer(q).unwrap()).unwrap());
+        }
+        values.extend(project_values("app"));
+        let text = p.render(&values).unwrap();
+        assert!(!text.contains(": me"), "{name}: {text}");
+    }
+}
+
+/// A repo as `owner/name`, however a project or a remote spells it.
+#[test]
+fn a_repo_is_owner_and_name_however_it_is_spelled() {
+    for s in ["acme/app", "https://github.com/acme/app", "https://github.com/acme/app.git", "git@github.com:acme/app.git\n", "acme/app/"] {
+        assert_eq!(repo_name(s).as_deref(), Some("acme/app"), "{s:?}");
+    }
+    for s in ["", "app", "acme/app/extra", "<owner>/<repo>"] {
+        assert_eq!(repo_name(s), None, "{s:?}");
+    }
+}
+
+/// A crew member's name is at most 24 characters: `wisp create issue-to-pr` in a repo named `hello-world` named its
+/// builder `hello-world-issue-builder` (25), and the apply was refused and undone. Every preset's crew names fit, for
+/// any repo name, and two long names that start alike keep apart.
+#[test]
+fn every_crew_name_a_preset_writes_fits_for_any_repo_name() {
+    for project in ["app", "hello-world", "my-very-long-service-name-2026", "Ünïcode Repo!"] {
+        for p in all() {
+            let mut v = defaults(&p);
+            v.extend(project_values(project));
+            let doc = formula::documents(&p.render(&v).unwrap(), formula::Format::Yaml).unwrap().remove(0);
+            for name in doc.get("crew").and_then(serde_json::Value::as_object).into_iter().flat_map(|m| m.keys()) {
+                assert!(name.chars().count() <= 24, "{}: {name} ({project})", p.name);
+            }
+        }
+    }
+    assert_eq!(crew_prefix("hello-world"), "hello-world");
+    assert_ne!(crew_prefix("my-very-long-service-a"), crew_prefix("my-very-long-service-b"));
+    assert_eq!(crew_prefix("my-very-long-service-a").len(), 15);
 }

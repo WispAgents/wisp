@@ -24,7 +24,7 @@ pub async fn run(port: u16, o: &Opts, cwd: &Path) -> Result<i32> {
     let (sets, rest) = presets::split_sets(&o.words);
     let interactive = ask::can_ask() && !o.yes;
     let preset = match rest.as_slice() {
-        [] if interactive => choose()?,
+        [] if interactive => choose(o.hub.is_some())?,
         [] => return Err(CliError::Usage(format!("wisp create <preset> [key=value…], one of:\n{}", listing()))),
         [name] => presets::find(name).ok_or_else(|| CliError::Usage(format!("no preset {name}; there's:\n{}", listing())))?,
         _ => return Err(CliError::Usage("wisp create [preset] [key=value…]".into())),
@@ -33,14 +33,16 @@ pub async fn run(port: u16, o: &Opts, cwd: &Path) -> Result<i32> {
         let ids: Vec<&str> = preset.questions.iter().map(|q| q.id.as_str()).collect();
         return Err(CliError::Usage(format!("{} asks no {k}: it takes {}", preset.name, ids.join(", "))));
     }
+    if let Some(team) = o.hub.as_deref() {
+        return crate::create_hub::run(port, o, cwd, &preset, &sets, team).await;
+    }
     let root = repo_root(cwd)?;
     let c = Client::connect(port, true).await?;
+    header(&preset);
     let st = crate::cli::style();
-    eprintln!("\n{}  {}\n   {}\n", paint(&st, CYAN, "◆"), paint(&st, BOLD, &preset.title), paint(&st, DIM, &preset.description));
     let mut values = answers(&c, &preset, &sets, interactive).await?;
     let project = project_of(&c, &root, o.dry_run).await?;
-    values.insert(presets::PROJECT.into(), presets::quoted(&project));
-    values.insert(presets::SLUG.into(), presets::slug(&project));
+    values.extend(presets::project_values(&project));
     let text = preset.render(&values).map_err(CliError::said)?;
     if o.dry_run {
         crate::scripted::say(&format!("# .wisp/{}\n{text}", preset.file_name()));
@@ -65,15 +67,22 @@ fn listing() -> String {
     presets::all().iter().map(|p| format!("  {:<20} {}", p.name, p.description)).collect::<Vec<_>>().join("\n")
 }
 
-fn choose() -> Result<Preset> {
-    let all = presets::all();
+/// The preset's name and what it does, as the wizard starts.
+pub(crate) fn header(p: &Preset) {
+    let st = crate::cli::style();
+    eprintln!("\n{}  {}\n   {}\n", paint(&st, CYAN, "◆"), paint(&st, BOLD, &p.title), paint(&st, DIM, &p.description));
+}
+
+/// The picker: on a hub, only the presets that can go there.
+fn choose(hub: bool) -> Result<Preset> {
+    let all: Vec<Preset> = presets::all().into_iter().filter(|p| !hub || p.hub_ready().is_ok()).collect();
     let items: Vec<(String, String)> = all.iter().map(|p| (p.title.clone(), p.name.clone())).collect();
     let i = ask::pick("Which setup?", &items, 0)?;
     Ok(all[i].clone())
 }
 
 /// The git repo `cwd` is in: presets watch its GitHub and write its `.wisp/`.
-fn repo_root(cwd: &Path) -> Result<PathBuf> {
+pub(crate) fn repo_root(cwd: &Path) -> Result<PathBuf> {
     let out = std::process::Command::new("git").args(["rev-parse", "--show-toplevel"]).current_dir(cwd).output();
     match out {
         Ok(o) if o.status.success() => Ok(PathBuf::from(String::from_utf8_lossy(&o.stdout).trim())),
@@ -93,7 +102,12 @@ async fn project_of(c: &Client, root: &Path, dry: bool) -> Result<String> {
 }
 
 /// Each question answered: by `key=value`, at the terminal, or at its default.
-async fn answers(c: &Client, p: &Preset, sets: &BTreeMap<String, String>, interactive: bool) -> Result<BTreeMap<String, String>> {
+pub(crate) async fn answers(
+    c: &Client,
+    p: &Preset,
+    sets: &BTreeMap<String, String>,
+    interactive: bool,
+) -> Result<BTreeMap<String, String>> {
     let agents = if p.questions.iter().any(|q| q.kind == Kind::Agent) { installed(c).await? } else { Vec::new() };
     let mut values = BTreeMap::new();
     for q in &p.questions {
@@ -101,7 +115,8 @@ async fn answers(c: &Client, p: &Preset, sets: &BTreeMap<String, String>, intera
         let answer = match (&q.kind, given) {
             (_, Some(a)) => a,
             (Kind::Agent, None) => agent(q, &agents, interactive)?,
-            (Kind::Choice, None) if interactive => {
+            // one choice left (a hub's: `me` is the hub's account there): nothing to ask
+            (Kind::Choice, None) if interactive && q.choices.len() > 1 => {
                 let items: Vec<(String, String)> = q.choices.iter().map(|c| (c.label.clone(), String::new())).collect();
                 (ask::pick(&q.ask, &items, 0)? + 1).to_string()
             }

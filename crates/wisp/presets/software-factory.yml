@@ -31,13 +31,13 @@ template: |
     <<slug>>-factory-builder: { harness: <<builder>>, mode: auto }
     <<slug>>-factory-reviewer: { harness: <<reviewer>>, mode: plan }
   crew:
-    <<slug>>-factory-builder:
+    <<crew>>-factory:
       role: builder
       agent: <<slug>>-factory-builder
       brief: "Build what an issue asks. Write the test first, run the tests, open a PR that closes the issue. Never merge."
       sandbox: job
       parallel: 2
-    <<slug>>-factory-reviewer:
+    <<crew>>-reviewer:
       role: reviewer
       agent: <<slug>>-factory-reviewer
       brief: "Review the pull request you're given: correctness first, then tests, then style. Request changes or approve with gh pr review; never merge."
@@ -47,7 +47,7 @@ template: |
       project: <<project>>
       label: <<label>>
       match: <<whose>>
-      crew: <<slug>>-factory-builder
+      crew: <<crew>>-factory
       prompt: "Build {event.summary}"
       concurrency: queue
       rate: 10/d
@@ -55,7 +55,7 @@ template: |
       on: <<review_on>>
       project: <<project>>
       match: <<reviews>>
-      crew: <<slug>>-factory-reviewer
+      crew: <<crew>>-reviewer
       prompt: "Review PR #{event.payload.number}"
       concurrency: queue
     <<slug>>-factory-fix-red-ci:

@@ -7,6 +7,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **`wisp create <preset> --hub <team>`**: the presets go on your team's hub in one command. It finds the team's hub
+  folder in the repo (or makes `wisp-hub/`), names your repo as the hub's project, asks the preset's questions with
+  the hub's agents (never "only mine": on a hub that's the hub's GitHub account), writes the file and deploys it as
+  `wisp grid deploy` does, then says what the hub still needs signed in.
 - **`wisp create`: set up a workflow in one command**, the way `npm create vite` starts a project. Pick a preset
   (issues to PRs, PR review, fix red CI, a software factory, Linear issues, Sentry alerts, a nightly audit, weekly
   dependency updates, tasks from Slack), answer its questions with the arrow keys, sign in to GitHub's CLI and the agents it needs right there, type
@@ -30,6 +34,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   inputs take one of their `options`; `${{ }}` works in a step's `title` and `project`; `validate` says how to read a
   matrix or foreach step's output; `wisp run <wf> --formula F` checks F's agents and machines first; `wisp stop` on a
   task that already ended says there's nothing to stop.
+- **`wisp create issue-to-pr` and `software-factory` work in a repo with a long name**: a crew member's name is at
+  most 24 characters, and `hello-world-issue-builder` was 25, so the apply was refused and undone. The builder is now
+  `<repo>-builder` (`<repo>-factory` and `<repo>-reviewer` in the factory), and a repo name over 15 characters is
+  cut with a short hash so two repos never share a member.
 - **Deleting a line from a formula now deletes it in wisp.** Take `debounce: 5m` out of a trigger's file and
   `wisp apply` used to say "nothing to change" and keep it, so every event still waited 5 minutes. Now the plan shows
   `debounce: "5m" → —` and applies it. Changes made only in the app (a trigger switched off) still survive an apply.

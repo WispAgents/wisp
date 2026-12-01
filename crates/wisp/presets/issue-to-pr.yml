@@ -24,7 +24,7 @@ template: |
   agents:
     <<slug>>-issue-builder: { harness: <<agent>>, mode: auto }
   crew:
-    <<slug>>-issue-builder:
+    <<crew>>-builder:
       role: builder
       agent: <<slug>>-issue-builder
       brief: "Build what the issue asks. Write a test first, run the tests, then open a pull request that closes the issue. Never merge."
@@ -36,7 +36,7 @@ template: |
       project: <<project>>
       label: <<label>>
       match: <<whose>>
-      crew: <<slug>>-issue-builder
+      crew: <<crew>>-builder
       prompt: "Build {event.summary}"
       concurrency: queue
       rate: 10/d

@@ -114,7 +114,7 @@ in CI: WISP_HUB_KEY=<a key from wisp team key> wisp grid deploy --yes",
 }
 
 /// The client a hub's commands go through: the deploy key's, straight there, or this wisp's, as you.
-async fn hub_client(port: u16, t: &Target, src: &str) -> Result<Client> {
+pub(crate) async fn hub_client(port: u16, t: &Target, src: &str) -> Result<Client> {
     if let Some(key) = std::env::var("WISP_HUB_KEY").ok().filter(|k| !k.trim().is_empty()) {
         return Ok(Client::hub_with_key(&t.hub, key.trim(), src));
     }
@@ -154,21 +154,25 @@ async fn deploys(port: u16, o: &Opts, cwd: &Path) -> Result<i32> {
     Ok(0)
 }
 
+/// The grid a new hub folder points at when `--grid` doesn't say: the one this wisp is signed in to, else wisp Cloud.
+pub(crate) async fn signed_in_grid(port: u16) -> String {
+    match Client::connect(port, false).await {
+        Ok(c) => c.cmd("grid-client.status", json!({})).await.ok().and_then(|v| v["grid"].as_str().map(str::to_owned)),
+        Err(_) => None,
+    }
+    .filter(|g| !g.is_empty())
+    .unwrap_or_else(|| "https://grid.trywisp.dev".to_owned())
+}
+
 async fn init(port: u16, o: &Opts, cwd: &Path) -> Result<i32> {
     let team = o.words.get(1).cloned().unwrap_or_default();
     if !slug_ok(&team) {
         return Err(CliError::usage("wisp grid init <team> [dir]: the team's slug (a-z, 0-9 and dashes); wisp team new <team> makes one"));
     }
     let dir = cwd.join(o.words.get(2).map_or("wisp-hub", String::as_str));
-    // the grid: --grid, else the one this wisp is signed in to, else wisp Cloud
     let grid = match &o.grid {
         Some(g) => g.clone(),
-        None => match Client::connect(port, false).await {
-            Ok(c) => c.cmd("grid-client.status", json!({})).await.ok().and_then(|v| v["grid"].as_str().map(str::to_owned)),
-            Err(_) => None,
-        }
-        .filter(|g| !g.is_empty())
-        .unwrap_or_else(|| "https://grid.trywisp.dev".to_owned()),
+        None => signed_in_grid(port).await,
     };
     let written = crate::grid_init::write(&dir, &team, &grid)?;
     let st = crate::cli::style();

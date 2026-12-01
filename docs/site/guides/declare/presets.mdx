@@ -28,7 +28,7 @@ wisp create
 
 Plan (.wisp)
   + agent/your-repo-issue-builder  (new)
-  + crew/your-repo-issue-builder  (new)
+  + crew/your-repo-builder  (new)
   + trigger/your-repo-build-labelled-issues  (new)
   Apply 3 changes? [y/N] y
   ✓ applied 3 changes
@@ -71,6 +71,59 @@ Pick with the arrow keys and Enter (or the choice's number). Press Enter to keep
 The repo is added as a wisp project if it isn't one already, because the triggers watch it. Every resource a preset
 declares starts with the project's name (`your-repo-fix-red-ci`). That way the same preset in two repos sets up two
 separate triggers, and one never takes over the other's.
+
+## On a team hub
+
+Add `--hub <team>` and the same preset goes on your team's [hub](../team-hubs/), where it runs while every laptop
+is closed. It's still one command:
+
+```sh
+cd your-repo
+wisp create issue-to-pr --hub acme
+```
+
+```text
+◆  Issues to pull requests
+   Label a GitHub issue and an agent builds it in its own worktree, then opens a PR for you to review
+
+   on acme's hub at https://acme.grid.trywisp.dev
+
+✔ Which agent builds the issues? Claude Code
+✔ Which label hands an issue to it? agent
++ wisp-hub/grid.yml
++ wisp-hub/README.md
++ .github/workflows/wisp-hub.yml
++ wisp-hub/projects/app.wisp.yml (acme/app)
++ wisp-hub/issue-to-pr.wisp.yml
+
+Plan (wisp-hub)
+  + project/app  (new)
+  + agent/app-issue-builder  (new)
+  + crew/app-builder  (new)
+  + trigger/app-build-labelled-issues  (new)
+
+  4 to add, 0 to change, 0 to remove, 0 unchanged
+  Apply 4 changes? [y/N] y
+  ✓ applied 4 changes
+
+✔ Issues to pull requests is set up on acme's hub.
+```
+
+What changes on a hub:
+
+- **The folder.** It uses the folder in the repo whose `grid.yml` names the team, or makes `wisp-hub/` (as
+  `wisp grid init` does, without its samples). Commit it: its workflow plans each pull request and deploys each merge.
+- **The project.** The hub clones your repo by its GitHub name (from `origin`), so the folder gets
+  `projects/<repo>.wisp.yml` unless a project there already names that repo.
+- **The questions.** The agents listed are the hub's. "Only mine" isn't offered, because on a hub `me` is the hub's
+  GitHub account: the hub takes the team's issues and every pull request.
+- **The deploy** is `wisp grid deploy`: through your grid sign-in, or with `WISP_HUB_KEY` in CI.
+- **Sign-ins are the hub's.** It says what's missing: `wisp team login acme claude` for an agent, and GitHub through
+  the grid's App (`wisp team github acme connect`) or a `GH_TOKEN` secret.
+
+`issue-to-pr`, `pr-review`, `ci-fixer`, `software-factory`, `nightly-audit` and `dependency-updates` go on a hub.
+Linear, Sentry and Slack need this computer's webhook URL or tokens, so they're set up per computer for now; a
+hub's own webhooks and Slack are in [the team hubs guide](../team-hubs/#9-webhooks-from-the-internet).
 
 ## Linear and Sentry: webhooks to your computer
 

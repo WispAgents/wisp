@@ -28,6 +28,27 @@ const FILES: [&str; 9] = [
 /// prefix of every resource a preset names, so the same preset in two repos never takes over the other's trigger.
 pub const PROJECT: &str = "project";
 pub const SLUG: &str = "slug";
+/// The prefix of a crew member's name: a member's name is at most 24 characters (v1's `NAME`), so a long slug is cut
+/// (see [`crew_prefix`]) and the presets' crew names end in at most 9 more (`-reviewer`).
+pub const CREW: &str = "crew";
+
+/// A slug as a crew name's prefix: at most 15 characters. A longer one keeps its first 10 and 4 hex characters of its
+/// whole (FNV-1a), so two repos whose names start alike never share a member: `hello-world` → `hello-world`,
+/// `my-very-long-service` → `my-very-lo-3f2a`.
+pub fn crew_prefix(slug: &str) -> String {
+    if slug.chars().count() <= 15 {
+        return slug.to_owned();
+    }
+    let hash = slug.bytes().fold(0x811c_9dc5_u32, |h, b| (h ^ u32::from(b)).wrapping_mul(0x0100_0193));
+    let head: String = slug.chars().take(10).collect();
+    format!("{}-{:04x}", head.trim_end_matches('-'), hash & 0xffff)
+}
+
+/// The placeholders every preset's names take, from the project's name in wisp.
+pub fn project_values(project: &str) -> [(String, String); 3] {
+    let slug = slug(project);
+    [(PROJECT.to_owned(), quoted(project)), (CREW.to_owned(), crew_prefix(&slug)), (SLUG.to_owned(), slug)]
+}
 
 /// A project name as a resource name's prefix: lowercase letters, digits and single `-`.
 pub fn slug(project: &str) -> String {
@@ -218,6 +239,50 @@ impl Preset {
             values.iter().map(|(k, v)| (k.clone(), serde_json::from_str::<String>(v).unwrap_or_else(|_| v.clone()))).collect();
         Self { template: text.to_owned(), ..self.clone() }.render(&plain).unwrap_or_else(|_| text.to_owned())
     }
+}
+
+/// Whether a choice narrows to you (`{ assignees: me }`, `{ reviewer: me }`): on a team's hub, `me` is the hub's GitHub
+/// account, so such a choice would take nobody's issues there.
+pub fn mine(c: &Choice) -> bool {
+    std::iter::once(&c.value).chain(c.sets.values()).any(|v| v.contains(": me"))
+}
+
+impl Preset {
+    /// Whether the preset can go on a team's hub (`wisp create <preset> --hub <team>`): one that needs this computer
+    /// (a webhook URL through its tunnel, its settings, secrets kept here, a channel linked here) can't, yet.
+    pub fn hub_ready(&self) -> Result<(), String> {
+        if self.before.is_empty() && self.settings.is_empty() && self.secrets.is_empty() && self.after.is_empty() {
+            return Ok(());
+        }
+        Err(format!(
+            "{} needs this computer (its webhook URL, settings or secrets), so it can't go on a hub yet: wisp create {} sets it up here; \
+             a hub's webhooks and Slack are in the team hubs guide",
+            self.name, self.name
+        ))
+    }
+
+    /// The preset as it goes on a hub: a choice that narrows to `me` left out (the team's issues, every PR).
+    pub fn for_hub(&self) -> Self {
+        let mut p = self.clone();
+        for q in p.questions.iter_mut().filter(|q| q.kind == Kind::Choice) {
+            let kept: Vec<Choice> = q.choices.iter().filter(|c| !mine(c)).cloned().collect();
+            if !kept.is_empty() {
+                q.choices = kept;
+            }
+        }
+        p
+    }
+}
+
+/// A GitHub repo as `owner/name`, from how a project or a git remote says it (`acme/app`,
+/// `https://github.com/acme/app.git`, `git@github.com:acme/app.git`). None when it isn't one.
+pub fn repo_name(s: &str) -> Option<String> {
+    let s = s.trim().trim_end_matches('/').trim_end_matches(".git");
+    let s = s.rsplit_once("github.com").map_or(s, |(_, rest)| rest.trim_start_matches([':', '/']));
+    let mut parts = s.split('/').filter(|p| !p.is_empty());
+    let (owner, name) = (parts.next()?, parts.next()?);
+    let ok = |p: &str| p.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'));
+    (parts.next().is_none() && ok(owner) && ok(name)).then(|| format!("{owner}/{name}"))
 }
 
 /// A text answer as a YAML value: a JSON string is a YAML string, whatever it holds (`a: b`, `#`, quotes).
