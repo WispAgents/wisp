@@ -551,11 +551,11 @@ pub async fn rerun(c: &Client, o: &Opts, cwd: &Path) -> Result<i32> {
     for id in &ids {
         // a workflow run's task: the workflow runs again, as it ran (it reran the run's held task as a prompt, "Run the
         // workflow workflow: a, b", and its agent did the work alone; workflows QA 2026-12-01)
-        if let Some(new) = rerun_workflow(c, id).await? {
+        if let Some((new, wf)) = rerun_workflow(c, id).await? {
             // `--wait` follows it as `wisp run <wf> --wait` does, its steps and why (a `Reruns` table said neither;
             // workflows QA round 9)
             if o.wait && ids.len() == 1 {
-                return follow_run(c, &json!({ "id": new }), "the workflow again", o).await;
+                return follow_run(c, &json!({ "id": new }), &wf, o).await;
             }
             talk(format!("  {} {id} → {new}  (the workflow again)", paint(&st, GREEN, "◌")));
             rows.push(json!({ "of": id, "id": new, "workflow": true }));
@@ -612,7 +612,7 @@ pub async fn rerun(c: &Client, o: &Opts, cwd: &Path) -> Result<i32> {
 
 /// `id` is the task a workflow run was made for (`wisp run <workflow>`): that workflow started again with the inputs
 /// and folder it had, its new run's id. None: not a run's task.
-async fn rerun_workflow(c: &Client, id: &str) -> Result<Option<String>> {
+async fn rerun_workflow(c: &Client, id: &str) -> Result<Option<(String, String)>> {
     let t = c.cmd("runtime.get", json!({ "id": id })).await?;
     // its run's view: the one made for this task (a held run's id is its task's)
     let runs = t.pointer("/ext/wisp.workflows/runs").and_then(Value::as_array);
@@ -636,7 +636,7 @@ async fn rerun_workflow(c: &Client, id: &str) -> Result<Option<String>> {
         a["project"] = json!(s(v, "project"));
     }
     let started = c.cmd("workflows.run", a).await?;
-    Ok(Some(s(&started, "id").to_owned()))
+    Ok(Some((s(&started, "id").to_owned(), s(v, "workflow").to_owned())))
 }
 
 /// What to do next after reruns: one is followed by its id (audit H10: a single rerun got the several-runs hint),
@@ -666,6 +666,24 @@ pub async fn run_named(c: &Client, words: &[String], o: &Opts, f: &crate::args::
     let project = o.project.clone();
     // words besides a workflow's inputs reach none of it: refused before it starts (they were dropped without a word;
     // workflows QA 2026-12-01). A declared task takes them as its text.
+    // a launch's flags reach none of a workflow's steps (each names its agent): said, never dropped (`--agent codex`
+    // ran claude; workflows QA round 10)
+    let launch =
+        [("--agent", f.agent.is_some()), ("--model", f.model.is_some()), ("--effort", f.effort.is_some()), ("--mode", f.mode.is_some())];
+    if let Some((flag, _)) = launch.iter().find(|(_, on)| *on)
+        && workflow_named(c, name).await
+    {
+        return Err(CliError::Usage(format!(
+            "wisp run {name}: a workflow's steps name their own agent, model and mode, so it takes no {flag} (change the step in .wisp/, then wisp apply)"
+        )));
+    }
+    // (`-d`/`--detach` is what a run does anyway: it returns with the id)
+    rest.retain(|w| !matches!(w.as_str(), "-d" | "--detach"));
+    if let Some(flag) = rest.iter().find(|w| w.starts_with('-'))
+        && workflow_named(c, name).await
+    {
+        return Err(CliError::Usage(format!("wisp run {name} takes name=value inputs, --wait, --timeout and --json, not {flag}")));
+    }
     if !rest.is_empty() && workflow_named(c, name).await {
         return Err(CliError::Usage(format!("wisp run {name} takes name=value inputs, not {:?}", rest.join(" "))));
     }
@@ -702,7 +720,13 @@ async fn workflow_named(c: &Client, name: &str) -> bool {
 /// (`wait` printed a header line only; workflows QA round 8).
 pub fn ended_run(t: &Value, id: &str, json: bool) -> i32 {
     let st = crate::cli::style();
-    let w = t.pointer("/ext/wisp.workflows").cloned().unwrap_or_default();
+    let slot = t.pointer("/ext/wisp.workflows").cloned().unwrap_or_default();
+    // the run's own view by its id (an agent's run isn't its task's top fields, which only a held run task has)
+    let mine = slot.get("runs").and_then(Value::as_array).and_then(|r| r.iter().find(|r| s(r, "id") == id)).cloned();
+    let w = match mine {
+        Some(m) => json!({ "runs": [m.clone()], "steps": m["steps"], "notes": m["notes"], "state": m["state"], "workflow": m["workflow"] }),
+        None => slot,
+    };
     // `--json`: the run as it ended, each step's output with it (it printed text; workflows QA 2026-12-01)
     if json {
         // the run's own view (its `id` at the top, as `workflows status --json` gives it)

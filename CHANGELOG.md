@@ -14,6 +14,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **`wisp validate|plan|apply --formula F` reads F** (it checked the folder's formula and said ✓); `wisp run <workflow>
+  --agent …` is refused with why rather than ignored; `wisp wait <run>` for an agent's run shows its steps and takes
+  `--json`; a step's wrong output says what it needs and what it gave.
 - **`wisp "…" --factory F --wait` waits for the factory** (it returned at once, exit 0, while the factory was starting);
   `wisp run <wf> files='["a.js","b.js"]'` passes a list; `wisp rerun <run> --wait` shows the run's steps; `validate`
   says when a step reads something other than `.output`, `.state` or `.task`, and when an output schema can never pass.

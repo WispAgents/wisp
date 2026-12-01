@@ -61,7 +61,7 @@ pub fn refused_flag(p: &Parsed, cmd: &str) -> Option<String> {
 async fn wait(c: &Client, f: &crate::args::Flags, args: &[String], limit: std::time::Duration) -> Result<i32> {
     let id = need(args.first(), "session id")?;
     if let Err(e) = c.cmd("runtime.get", json!({ "id": id })).await {
-        return sc::wait_run_or(c, id, limit, e).await;
+        return sc::wait_run_or(c, id, limit, e, f.json).await;
     }
     let w = sc::wait(c, id, limit).await?;
     // a workflow run's task: the run as `wisp run <wf> --wait` prints it, its steps and why (workflows QA round 8)
