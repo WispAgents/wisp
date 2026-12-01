@@ -124,3 +124,39 @@ fn a_slug_is_a_resource_name_prefix_whatever_the_project_is_called() {
     assert_eq!(slug("--x--"), "x");
     assert_eq!(slug("日本"), "repo");
 }
+
+/// Any pick renders, not only the defaults: a choice that fills `<<then>>` and a sibling that doesn't failed at the end
+/// of the wizard, after the sign-ins.
+#[test]
+fn every_choice_of_every_question_renders_into_yaml() {
+    for p in all() {
+        for q in p.questions.iter().filter(|q| q.kind == Kind::Choice) {
+            for n in 1..=q.choices.len() {
+                let mut v = defaults(&p);
+                v.extend(Preset::take(q, &n.to_string()).unwrap_or_default());
+                let text = p.render(&v).unwrap_or_else(|e| panic!("{} {}={n}: {e}", p.name, q.id));
+                formula::documents(&text, formula::Format::Yaml).unwrap_or_else(|e| panic!("{} {}={n}: {e}\n{text}", p.name, q.id));
+            }
+        }
+    }
+}
+
+/// A webhook step makes the URL of a trigger its own template declares, as a webhook, signed by a secret it asks for.
+#[test]
+fn a_hook_step_names_a_signed_webhook_trigger_of_its_own_template() {
+    let mut n = 0;
+    for p in all() {
+        let v = defaults(&p);
+        let doc = formula::documents(&p.render(&v).unwrap_or_default(), formula::Format::Yaml).unwrap_or_default();
+        for s in p.before.iter().filter(|s| !s.hook.is_empty()) {
+            let name = p.fill(&s.hook, &v);
+            let t = &doc[0]["triggers"][name.as_str()];
+            assert_eq!(t["on"], "webhook", "{}: {name}", p.name);
+            assert!(!t["header"].as_str().unwrap_or_default().is_empty(), "{}: {name} is signed", p.name);
+            assert!(s.say.contains("{url}"), "{}: the step shows its URL", p.name);
+            assert_eq!(p.settings.get("automations.webhookTriggers"), Some(&serde_json::json!(true)), "{}", p.name);
+            n += 1;
+        }
+    }
+    assert_eq!(n, 2, "linear-issues and sentry-alerts");
+}

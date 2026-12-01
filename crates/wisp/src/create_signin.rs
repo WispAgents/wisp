@@ -5,7 +5,7 @@
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
-use wisp_cli_core::term::{BOLD, CYAN, DIM, GREEN, paint};
+use wisp_cli_core::term::{BOLD, CYAN, DIM, GREEN, YELLOW, paint};
 
 use crate::client::{CliError, Client, Result};
 use crate::create_ask as ask;
@@ -20,6 +20,12 @@ pub async fn ensure(c: &Client, agent: &str, name: &str, interactive: bool) -> R
     if status.get("signedIn").and_then(Value::as_bool) == Some(true) {
         let who = status.get("email").and_then(Value::as_str).filter(|e| !e.is_empty()).map(|e| format!(" as {e}")).unwrap_or_default();
         eprintln!("{} {name} {}", paint(&st, GREEN, "✔"), paint(&st, DIM, &format!("signed in{who}")));
+        return Ok(());
+    }
+    // null: its CLI said something wisp can't read (an older or newer version). Only a sure "signed out" stops the
+    // setup; a run that needs a sign-in says so itself
+    if status.get("signedIn").is_none_or(Value::is_null) {
+        eprintln!("{} {name} {}", paint(&st, YELLOW, "◌"), paint(&st, DIM, "couldn't tell whether it's signed in: going on"));
         return Ok(());
     }
     let how =

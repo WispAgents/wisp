@@ -1,0 +1,45 @@
+name: sentry-alerts
+title: Sentry alerts to a diagnosis
+description: When a Sentry alert rule fires, an agent finds the cause in this repo (a signed Sentry webhook)
+needs: ["agent:agent"]
+questions:
+  - id: agent
+    ask: Which agent investigates?
+    kind: agent
+    default: claude
+  - id: mode
+    ask: What does it do with an alert?
+    kind: choice
+    choices:
+      - label: Find the cause and propose a fix (Plan, changes nothing)
+        value: plan
+        sets: { then: " Answer with the cause and the fix; don't change anything." }
+      - label: Fix it on a new branch and open a PR (Full auto)
+        value: auto
+        sets: { then: " Then fix it on a new branch with a test that fails without the fix, and open a pull request; never merge." }
+settings:
+  automations.webhookTriggers: true
+before:
+  - hook: <<slug>>-sentry-alerts
+    say: "In Sentry: Settings → Developer Settings → Custom Integrations → Create New Integration → Internal Integration. Webhook URL: {url} · turn on Alert Rule Action · Save. Then copy its Client Secret: it's asked for next. Last, in an alert rule, add the action Send a notification via that integration."
+secrets:
+  SENTRY_WEBHOOK_SECRET: "the integration's Client Secret (Sentry → Settings → Developer Settings → your integration)"
+template: |
+  # Made by `wisp create sentry-alerts`: a Sentry alert rule that fires starts a diagnosis here.
+  # Sentry signs each call with SENTRY_WEBHOOK_SECRET; the alert rules in Sentry decide what reaches it (and how often).
+  wisp: 1
+  triggers:
+    <<slug>>-sentry-alerts:
+      on: webhook
+      header: Sentry-Hook-Signature
+      secret: "${secret:SENTRY_WEBHOOK_SECRET}"
+      match: { action: triggered }
+      project: <<project>>
+      agent: <<agent>>
+      mode: <<mode>>
+      prompt: "Sentry alert ({event.payload.data.triggered_rule}): {event.payload.data.event.title}\n{event.payload.data.event.culprit}\n{event.payload.data.event.web_url}\n\nFind the cause in this repo: the code path, why it fails, and the fix.<<then>>"
+      concurrency: queue
+      rate: 10/d
+next:
+  - "Make the alert rule fire (or Send Test Notification on it): a task starts here (`wisp ls`)."
+  - "`wisp automations trigger log <<slug>>-sentry-alerts` shows each call Sentry made."

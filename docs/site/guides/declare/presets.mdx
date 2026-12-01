@@ -1,6 +1,6 @@
 ---
 title: Set up a workflow in one command
-description: wisp create sets up a well-known workflow (issues to PRs, PR review, red CI, a nightly audit, Slack…) step by step, sign-ins included, and it runs when it ends.
+description: wisp create sets up a well-known workflow (issues to PRs, PR review, red CI, Linear, Sentry, a nightly audit, Slack…) step by step, sign-ins included, and it runs when it ends.
 sidebar:
   order: 0
 ---
@@ -49,6 +49,8 @@ Pick with the arrow keys and Enter (or the choice's number). Press Enter to keep
 | `software-factory` | All three together: issues become PRs, a second agent reviews them, red CI goes back to the builder. | GitHub CLI, both agents |
 | `nightly-audit` | On a schedule, agents map the code, audit each area in parallel and write one report. | the agent |
 | `dependency-updates` | Once a week an agent updates the dependencies, runs the tests and opens a PR. | GitHub CLI, the agent |
+| `linear-issues` | A Linear issue created with a label starts an agent on it here: a plan, or a PR. | the agent, Linear (webhook secret) |
+| `sentry-alerts` | A Sentry alert rule that fires starts an agent finding the cause: a diagnosis, or a fix as a PR. | the agent, Sentry (client secret) |
 | `slack-bot` | Start tasks, talk to your crew and answer questions from Slack. | Slack (two tokens) |
 
 ## What it does, step by step
@@ -70,6 +72,26 @@ The repo is added as a wisp project if it isn't one already, because the trigger
 declares starts with the project's name (`your-repo-fix-red-ci`). That way the same preset in two repos sets up two
 separate triggers, and one never takes over the other's.
 
+## Linear and Sentry: webhooks to your computer
+
+Linear and Sentry call wisp when something happens, so they need an address that reaches this computer. The wizard
+makes one for the trigger: a grid URL (`https://<computer>--<you>.grid.trywisp.dev/_hook/wgh_…`). The URL goes through
+your computer's tunnel, so no port is opened. If this computer isn't on wisp Cloud yet, the wizard offers to put it
+there (`wisp computer on`, signing in if it has to). Then it shows the steps in Linear or Sentry with the URL filled
+in:
+
+- **Linear:** Settings → API → Webhooks → New webhook, with the URL and **Issues** checked. Copy its signing secret.
+- **Sentry:** Settings → Developer Settings → Custom Integrations → Internal Integration, with the URL and **Alert
+  Rule Action** on. Copy its Client Secret, then add the integration as an action on an alert rule.
+
+Paste the secret when the wizard asks for it. It isn't shown as you type, and wisp checks every call against it, so
+an unsigned or wrongly signed call starts nothing. The wizard also switches on **Webhook triggers** on this computer.
+A Linear issue starts a task only with its label. Choose **Plan** to get an answer that changes nothing, or **Full
+auto** to have the agent open a PR. Anything coming from outside can steer the agent, so Plan is the default.
+
+The URL is shown once. Run the wizard again and it keeps the URL you already pasted rather than making another.
+Lost it? `wisp trigger urls`, `wisp trigger url-revoke <id>`, then `wisp trigger url <name>`.
+
 ## Without questions (scripts and agents)
 
 Outside a terminal, or with `--yes`, nothing is asked. Give answers as `key=value`; the rest keep their defaults.
@@ -81,8 +103,8 @@ wisp create pr-review --dry-run          # print the file, change nothing
 ```
 
 A sign-in or a secret that's missing is an error that says what to run (`gh auth login`, `wisp secret set NAME`),
-never a prompt. `wisp create nope` lists every preset, and an answer the preset doesn't ask for (`foo=1`) names the
-ones it takes.
+never a prompt. A preset file that's already there and different is kept unless you add `--yes`, which replaces it.
+`wisp create nope` lists every preset, and an answer the preset doesn't ask for (`foo=1`) names the ones it takes.
 
 `wisp create a landing page`, with more words after it, is still a task, as `wisp init the database schema` is.
 

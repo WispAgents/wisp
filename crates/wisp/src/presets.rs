@@ -12,13 +12,15 @@ use std::collections::BTreeMap;
 use serde::Deserialize;
 use wisp_resources_core::formula;
 
-const FILES: [&str; 7] = [
+const FILES: [&str; 9] = [
     include_str!("../presets/issue-to-pr.yml"),
     include_str!("../presets/pr-review.yml"),
     include_str!("../presets/ci-fixer.yml"),
     include_str!("../presets/software-factory.yml"),
     include_str!("../presets/nightly-audit.yml"),
     include_str!("../presets/dependency-updates.yml"),
+    include_str!("../presets/linear-issues.yml"),
+    include_str!("../presets/sentry-alerts.yml"),
     include_str!("../presets/slack-bot.yml"),
 ];
 
@@ -58,6 +60,10 @@ pub struct Preset {
     /// the secrets its template references, each with where to find it
     #[serde(default)]
     pub secrets: BTreeMap<String, String>,
+    /// this computer's settings it needs (`automations.webhookTriggers: true`): set here, never in the file, since every
+    /// teammate's computer says for itself (two presets may need the same one)
+    #[serde(default)]
+    pub settings: BTreeMap<String, serde_json::Value>,
     pub template: String,
     /// after it's applied (`link: <transport>`: the channel's link code)
     #[serde(default)]
@@ -109,6 +115,9 @@ pub struct Step {
     pub args: serde_json::Value,
     #[serde(default)]
     pub link: String,
+    /// a webhook trigger's name: its grid URL is made (ADR-0147) and `say` shows it as `{url}`
+    #[serde(default)]
+    pub hook: String,
 }
 
 /// Every preset, in the order the picker shows them.
@@ -199,10 +208,15 @@ impl Preset {
 
     /// `next` lines with their placeholders filled, quotes taken off text answers.
     pub fn next_lines(&self, values: &BTreeMap<String, String>) -> Vec<String> {
+        self.next.iter().map(|l| self.fill(l, values)).collect()
+    }
+
+    /// Words shown to the user (`next`, a step's `say` and `hook`) with their placeholders filled, quotes taken off
+    /// text answers.
+    pub fn fill(&self, text: &str, values: &BTreeMap<String, String>) -> String {
         let plain: BTreeMap<String, String> =
             values.iter().map(|(k, v)| (k.clone(), serde_json::from_str::<String>(v).unwrap_or_else(|_| v.clone()))).collect();
-        let tmp = |t: &str| Self { template: t.to_owned(), ..self.clone() }.render(&plain).unwrap_or_else(|_| t.to_owned());
-        self.next.iter().map(|l| tmp(l)).collect()
+        Self { template: text.to_owned(), ..self.clone() }.render(&plain).unwrap_or_else(|_| text.to_owned())
     }
 }
 

@@ -14,6 +14,7 @@ mod code;
 mod commands;
 mod create_ask;
 mod create_cli;
+mod create_hook;
 mod create_signin;
 mod desktop;
 mod events_cli;

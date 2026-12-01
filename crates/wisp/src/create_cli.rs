@@ -47,8 +47,9 @@ pub async fn run(port: u16, o: &Opts, cwd: &Path) -> Result<i32> {
         return Ok(0);
     }
     sign_ins(&c, &preset, &values, interactive).await?;
-    before(&c, &preset).await?;
-    let Some(file) = write(&root, &preset, &text, interactive)? else { return Ok(1) };
+    before(&c, &preset, &values, interactive).await?;
+    settings(&c, &preset).await?;
+    let Some(file) = write(&root, &preset, &text, interactive, o.yes)? else { return Ok(1) };
     eprintln!("{} {}", paint(&st, GREEN, "+"), file.display());
     let applied = apply(&c, &preset, &root, o, interactive).await?;
     if applied != 0 {
@@ -172,12 +173,17 @@ async fn sign_ins(c: &Client, p: &Preset, values: &BTreeMap<String, String>, int
     Ok(())
 }
 
-/// The preset's `before` steps: what to read or copy before its secrets are asked (Slack's app manifest).
-async fn before(c: &Client, p: &Preset) -> Result<()> {
+/// The preset's `before` steps: what to read, copy or set up outside wisp before its secrets are asked (Slack's app
+/// manifest; a webhook's URL, made here, to paste into Linear or Sentry).
+async fn before(c: &Client, p: &Preset, values: &BTreeMap<String, String>, interactive: bool) -> Result<()> {
     let st = crate::cli::style();
     for s in &p.before {
+        if !s.hook.is_empty() {
+            crate::create_hook::step(c, &p.fill(&s.hook, values), &p.fill(&s.say, values), interactive).await?;
+            continue;
+        }
         if !s.say.is_empty() {
-            eprintln!("\n{} {}", paint(&st, CYAN, "◆"), s.say);
+            eprintln!("\n{} {}", paint(&st, CYAN, "◆"), p.fill(&s.say, values));
         }
         if !s.cmd.is_empty() {
             let v = c.cmd(&s.cmd, s.args.clone()).await?;
@@ -188,8 +194,19 @@ async fn before(c: &Client, p: &Preset) -> Result<()> {
     Ok(())
 }
 
-/// `.wisp/<preset>.wisp.yml` written (`.wisp/` made first, as `wisp init` makes it). None: the user kept theirs.
-fn write(root: &Path, p: &Preset, text: &str, interactive: bool) -> Result<Option<PathBuf>> {
+/// This computer's settings the preset needs (webhook triggers on), each said as it's switched.
+async fn settings(c: &Client, p: &Preset) -> Result<()> {
+    let st = crate::cli::style();
+    for (key, value) in &p.settings {
+        c.cmd("settings.set", json!({ "key": key, "value": value })).await?;
+        eprintln!("{} {key} {}", paint(&st, GREEN, "✔"), paint(&st, DIM, &format!("set to {value} on this computer")));
+    }
+    Ok(())
+}
+
+/// `.wisp/<preset>.wisp.yml` written (`.wisp/` made first, as `wisp init` makes it). One that's there and different is
+/// replaced when asked (a terminal) or with `--yes`; without a terminal and without it, kept. None: kept.
+fn write(root: &Path, p: &Preset, text: &str, interactive: bool, yes: bool) -> Result<Option<PathBuf>> {
     let dir = root.join(".wisp");
     if !dir.is_dir() {
         crate::folder::init(root, &Opts { here: true, ..Opts::default() })?;
@@ -197,9 +214,9 @@ fn write(root: &Path, p: &Preset, text: &str, interactive: bool) -> Result<Optio
     let file = dir.join(p.file_name());
     let had = std::fs::read_to_string(&file).ok();
     if had.as_deref().is_some_and(|h| h != text) {
-        let replace = interactive && ask::yes(&format!(".wisp/{} is there already. Replace it?", p.file_name()), false)?;
+        let replace = yes || (interactive && ask::yes(&format!(".wisp/{} is there already. Replace it?", p.file_name()), false)?);
         if !replace {
-            eprintln!("  nothing changed: {} is as it was (wisp create {} --dry-run prints the new one)", file.display(), p.name);
+            eprintln!("  nothing changed: {} is as it was (--dry-run prints the new one, --yes replaces it)", file.display());
             return Ok(None);
         }
     }
