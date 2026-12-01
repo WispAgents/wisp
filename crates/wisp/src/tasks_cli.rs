@@ -655,14 +655,26 @@ pub async fn run_named(c: &Client, words: &[String], o: &Opts, f: &crate::args::
                     matches!(s.pointer("/ext/wisp.workflows/state").and_then(Value::as_str), Some("done" | "failed" | "stopped"))
                 });
                 let Ok(t) = tokio::time::timeout(limit, ended).await else {
-                    say(&format!("  still running after {}s: wisp wait {id}", limit.as_secs()));
+                    // `--json` says it as JSON too (it printed text; workflows QA round 3)
+                    if o.json {
+                        say(&json!({ "id": id, "workflow": name, "state": "running", "timedOut": true }).to_string());
+                    } else {
+                        say(&format!("  still running after {}s: wisp wait {id}", limit.as_secs()));
+                    }
                     return Ok(Some(124));
                 };
                 let t = t?;
                 let w = t.pointer("/ext/wisp.workflows").cloned().unwrap_or_default();
                 // `--json`: the run as it ended, each step's output with it (it printed text; workflows QA 2026-12-01)
                 if o.json {
-                    say(&serde_json::to_string_pretty(&w).unwrap_or_default());
+                    // the run's own view (its `id` at the top, as `workflows status --json` gives it)
+                    let runs = w.get("runs").and_then(Value::as_array);
+                    let mut one = runs.into_iter().flatten().find(|r| s(r, "id") == id).cloned().unwrap_or_else(|| w.clone());
+                    if let Some(m) = one.as_object_mut() {
+                        m.remove("spec");
+                        m.remove("now");
+                    }
+                    say(&serde_json::to_string_pretty(&one).unwrap_or_default());
                     return Ok(Some(i32::from(s(&w, "state") != "done")));
                 }
                 for step in w.get("steps").and_then(Value::as_array).into_iter().flatten() {

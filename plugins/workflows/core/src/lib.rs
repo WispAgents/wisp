@@ -600,7 +600,13 @@ pub fn with_output_ask(prompt: String, schema: Option<&Value>) -> String {
 pub fn output_of(turn: &Value) -> Value {
     let blocks = turn.pointer("/presentation/blocks").and_then(Value::as_array).cloned().unwrap_or_default();
     if let Some(o) = blocks.iter().find(|b| b.get("type").and_then(Value::as_str) == Some("output")) {
-        return o.get("value").or_else(|| o.get("data")).cloned().unwrap_or(Value::Null);
+        let mut v = o.get("value").or_else(|| o.get("data")).cloned().unwrap_or(Value::Null);
+        // an object keeps the answer's text beside its fields (`.text` read nothing once a step gave an output
+        // block: the `explore-plan-build` starter's plan got "What exploring found: ."; workflows QA round 3)
+        if let (Value::Object(m), Some(t)) = (&mut v, turn.get("text").and_then(Value::as_str)) {
+            m.entry("text").or_insert_with(|| json!(t));
+        }
+        return v;
     }
     let mut out = Map::new();
     if let Some(h) = blocks.iter().find(|b| b.get("type").and_then(Value::as_str) == Some("hero")) {

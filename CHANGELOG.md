@@ -43,6 +43,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **`workflows_run` from your own harness runs again** (round 2's folder fix made it refuse the call) and `wisp workflows
+  run` runs where you are; `workflows edit --budget null` clears the budget; `${{ … items[1] }}` reads the item; a
+  workflow name with a space is refused by `validate` and `plan`, not halfway through `apply`; a step's `output` block
+  keeps its answer's `.text`; `wisp run <wf> --wait --json` prints JSON on a timeout and the run's `id`.
 - **`wisp apply` removes a step or field taken out of a workflow** (it kept running the deleted step); `wisp run <wf>
   --wait` returns when the run is stopped and honours `--timeout` (exit 124); `workflows_run` from your own harness runs
   where `wisp mcp` runs; a follow-up to a workflow run's task is refused (its agent did the work beside the steps);

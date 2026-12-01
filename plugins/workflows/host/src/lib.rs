@@ -75,8 +75,13 @@ pub(crate) async fn list(store: &Store) -> Result<Vec<NamedWorkflow>> {
     Ok(out)
 }
 
+/// A name a workflow may have: letters, digits, - _ and . (`wisp run <name>` takes it as one word).
+fn name_ok(name: &str) -> bool {
+    !name.trim().is_empty() && name.chars().all(|c| c.is_alphanumeric() || "-_.".contains(c))
+}
+
 async fn put(store: &Store, w: NamedWorkflow) -> Result<NamedWorkflow> {
-    if w.name.trim().is_empty() || !w.name.chars().all(|c| c.is_alphanumeric() || "-_.".contains(c)) {
+    if !name_ok(&w.name) {
         return Err(WireError::invalid(format!("a workflow's name is letters, digits, - _ . (not {:?})", w.name)));
     }
     let problems = check(&w.spec);
@@ -147,10 +152,16 @@ impl ResourceKind for WorkflowKind {
         self.0.read(call)
     }
     fn check(&self, r: &Resource) -> Vec<String> {
-        match serde_json::from_value::<WorkflowSpec>(r.spec.clone()) {
+        let mut out = match serde_json::from_value::<WorkflowSpec>(r.spec.clone()) {
             Ok(w) => check(&w),
             Err(e) => vec![e.to_string()],
+        };
+        // the name `put` takes, said where the plan and `validate` read it (`nightly check` passed, then apply refused
+        // it and took back the rest; workflows QA round 3)
+        if !name_ok(&r.name) {
+            out.push(format!("{:?}: a workflow's name is letters, digits, - _ and . (no spaces)", r.name));
         }
+        out
     }
     fn apply<'a>(&'a self, call: &'a Call, op: &'a wisp_resources_api::Op) -> wisp_kernel::BoxFuture<'a, Result<()>> {
         self.0.apply(call, op)
