@@ -115,7 +115,8 @@ const SWITCHES: [&str; 26] = [
 /// A value that says something (`--crew=`, `--include ,` filtered nothing and listed everything; QA round 29), else a
 /// refusal in `bad`.
 fn said(k: &str, v: String, bad: &mut Vec<String>) -> String {
-    if v.split(',').all(|w| w.trim().is_empty()) {
+    // the next option taken as the value (`rerun --last 1 --project --wait` swallowed --wait; QA round 33)
+    if v.split(',').all(|w| w.trim().is_empty()) || v.starts_with("--") {
         bad.push(format!("{k} needs a value"));
     }
     v
@@ -158,7 +159,7 @@ pub fn opts(argv: &[String]) -> Opts {
                     _ => o.bad.push(format!("{k} {v}: a whole number above 0")),
                 }
             }
-            "--project" => o.project = Some(val(&mut it)),
+            "--project" => o.project = Some(said(&k, val(&mut it), &mut o.bad)),
             "--crew" => o.crew = Some(said(&k, val(&mut it), &mut o.bad)),
             "--workflow" => o.workflow = Some(said(&k, val(&mut it), &mut o.bad)),
             "--since" => o.since = Some(said(&k, val(&mut it), &mut o.bad)),

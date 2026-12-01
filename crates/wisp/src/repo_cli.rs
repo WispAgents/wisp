@@ -151,6 +151,10 @@ pub async fn track(c: &Client, o: &Opts, cwd: &Path) -> Result<i32> {
     let id = crate::scripted::whole_id(c, o.words.first().ok_or_else(|| CliError::said("wisp track <task id>"))?).await?;
     let mut a = json!({ "id": id });
     if let Some(l) = &o.level {
+        // the command line's (2), as `share --level` (the server's refusal exited 1; QA round 37)
+        if !matches!(l.as_str(), "spec" | "report" | "full") {
+            return Err(CliError::Usage(format!("--level {l}: spec, report or full")));
+        }
         a["level"] = json!(l);
     }
     if let Some(r) = &o.project {
@@ -200,14 +204,23 @@ fn remove_task(root: &Path, id: &str, keep: Option<&str>) -> Vec<String> {
     gone
 }
 
-/// `wisp untrack <id> [--keep report|spec]`: through `history.untrack` when a wisp answers (its store),
+/// `wisp untrack <id> [--level report|spec]`: through `history.untrack` when a wisp answers (its store),
 /// else the files here.
 pub async fn untrack_cmd(c: Option<&Client>, o: &Opts, cwd: &Path) -> Result<i32> {
-    let id = o.words.first().ok_or_else(|| CliError::said("wisp untrack <task id> [--keep report|spec]"))?;
+    let id = o.words.first().ok_or_else(|| CliError::said("wisp untrack <task id> [--level report|spec]"))?;
+    // what to keep: any other word removed every file (`--level reprot` took the report too; QA round 34)
+    if let Some(l) = o.level.as_deref().filter(|l| !matches!(*l, "report" | "spec")) {
+        return Err(CliError::Usage(format!("--level {l}: report or spec (what untrack keeps)")));
+    }
     let Some(c) = c else { return untrack(o, cwd) };
     // `last` as `track last` takes it (it said "last isn't tracked here", QA 2026-11-30)
     let id = &crate::scripted::whole_id(c, id).await?;
-    let mut a = json!({ "id": id, "repo": root(cwd).display().to_string() });
+    // the repo `track` wrote to: a `.wisp/` here, else the task's own (it always sent this folder, so `untrack last`
+    // right after `track last` said "isn't tracked here"; QA round 34)
+    let mut a = json!({ "id": id });
+    if root(cwd).join(".wisp").is_dir() {
+        a["repo"] = json!(root(cwd).display().to_string());
+    }
     if let Some(k) = o.level.as_deref().filter(|l| matches!(*l, "report" | "spec")) {
         a["keep"] = json!(k);
     }
@@ -226,7 +239,7 @@ pub async fn untrack_cmd(c: Option<&Client>, o: &Opts, cwd: &Path) -> Result<i32
 
 /// `wisp untrack` with no wisp running: the files here.
 pub fn untrack(o: &Opts, cwd: &Path) -> Result<i32> {
-    let id = o.words.first().ok_or_else(|| CliError::said("wisp untrack <task id> [--keep report|spec]"))?;
+    let id = o.words.first().ok_or_else(|| CliError::said("wisp untrack <task id> [--level report|spec]"))?;
     let keep = o.level.as_deref().filter(|l| matches!(*l, "report" | "spec"));
     let gone = remove_task(&root(cwd), id, keep);
     if gone.is_empty() {
@@ -423,8 +436,13 @@ fn place_there(target: &str, cwd: &Path) -> Result<()> {
     if file.is_empty() || file.starts_with('#') || (file.len() == 1 && !line.bytes().all(|b| b.is_ascii_digit())) {
         return Ok(());
     }
-    let n: usize =
-        line.parse().ok().filter(|n| *n > 0).ok_or_else(|| CliError::Usage(format!("{target}: <file>:<line>, a line from 1")))?;
+    // `file:10-40` is a range (ADR-0033): its last line is the one that must be there (QA round 34)
+    let (from, to) = line.split_once('-').unwrap_or((line, line));
+    let num = |s: &str| s.parse::<usize>().ok().filter(|n| *n > 0);
+    let n = match (num(from), num(to)) {
+        (Some(a), Some(b)) if a <= b => b,
+        _ => return Err(CliError::Usage(format!("{target}: <file>:<line> or <file>:<from>-<to>, lines from 1"))),
+    };
     let path = if Path::new(file).is_absolute() { Path::new(file).to_path_buf() } else { cwd.join(file) };
     let text = std::fs::read_to_string(&path).map_err(|_| CliError::said(format!("no file {file} here")))?;
     let lines = text.lines().count();
@@ -508,7 +526,16 @@ pub fn log(argv: &[String], o: &Opts, cwd: &Path) -> Result<i32> {
         return Ok(0);
     }
     if list.is_empty() {
-        say("  no tracked tasks here yet (wisp track <id>, or history: { track: auto } in .wisp/wisp.yml)");
+        // a filter that matched nothing isn't "none tracked" (QA round 35)
+        let by: Vec<String> = [("touched", path), ("by", flag("--agent")), ("saying", flag("--grep"))]
+            .iter()
+            .filter_map(|(w, v)| v.map(|v| format!("{w} {v}")))
+            .collect();
+        if by.is_empty() || tracked_where(&root(o.project.as_ref().map_or(cwd, Path::new)), None).is_empty() {
+            say("  no tracked tasks here yet (wisp track <id>, or history: { track: auto } in .wisp/wisp.yml)");
+        } else {
+            say(&format!("  no tracked task {}", by.join(", ")));
+        }
     }
     for t in list {
         say(&format!("⎇ {}", t.line()));
@@ -595,7 +622,7 @@ pub async fn adopt(c: &Client, argv: &[String], o: &Opts, cwd: &Path) -> Result<
             .chain(o.words.iter().map(String::as_str).filter(|w| !w.starts_with('-')))
             .collect::<Vec<_>>()
             .join(" ");
-        let wo = crate::client::wisp_here();
+        let wo = crate::words::hint_head();
         return Err(CliError::Usage(format!(
             "wisp adopt <session id> | --all: {w} isn't a session's id\n  To start a task with these words: {wo} -- \"{all}\""
         )));
@@ -1148,6 +1175,16 @@ pub async fn open_task(c: &Client, argv: &[String], o: &Opts, cwd: &Path) -> Res
     let flag = |k: &str| argv.iter().position(|a| a == k).and_then(|i| argv.get(i + 1)).map(String::as_str);
     let has = |k: &str| argv.iter().any(|a| a == k);
     let id = o.words.first().ok_or_else(|| CliError::said("wisp open <task id> [--in claude|codex|…]"))?;
+    // a harness wisp knows: any word was exec'd as a program (`--in codx`, `--in --print`), and a bare `--in` dropped
+    // (QA round 36)
+    if has("--in") {
+        const HARNESSES: [&str; 7] = ["claude", "codex", "cursor", "opencode", "copilot", "grok", "antigravity"];
+        let v = flag("--in").unwrap_or_default();
+        if !HARNESSES.contains(&v) {
+            let v = if v.is_empty() || v.starts_with('-') { "nothing".to_owned() } else { v.to_owned() };
+            return Err(CliError::Usage(format!("--in {v}: {}", HARNESSES.join(", "))));
+        }
+    }
     // the harness runs here, in this computer's folders: with `--on` it started in the peer's path on this computer
     // (editing a same-named checkout here) and adopted a session the peer never had (QA 2026-11-30)
     if let Some(on) = c.on() {

@@ -108,19 +108,36 @@ pub async fn shown_for(c: &Client, cat: Catalogue, first: Option<&String>) -> Ca
 /// The command line from `first` on, as typed, each word that needs it in quotes: a refusal's `wisp -- …` way out
 /// (audit F orchestration F6: it kept only the words, dropping `--agent codex --on done`, and `--cron "every minute"`
 /// lost its quotes).
+#[cfg(test)]
 pub fn as_typed(argv: &[String], first: &str) -> String {
     let start = argv.iter().position(|a| a == first).unwrap_or(0);
-    argv[start..]
-        .iter()
-        .map(|a| {
-            if !a.is_empty() && a.chars().all(|c| c.is_ascii_alphanumeric() || "-_./:=@,+%".contains(c)) {
-                a.clone()
-            } else {
-                format!("\"{}\"", a.replace('\\', "\\\\").replace('"', "\\\"").replace('$', "\\$").replace('`', "\\`"))
-            }
-        })
-        .collect::<Vec<_>>()
-        .join(" ")
+    argv[start..].iter().map(|a| shell_word(a)).collect::<Vec<_>>().join(" ")
+}
+
+/// One word as a shell reads it back: bare when it's plain, else in double quotes with `\`, `"`, `$` and `` ` ``
+/// escaped.
+pub fn shell_word(a: &str) -> String {
+    if !a.is_empty() && a.chars().all(|c| c.is_ascii_alphanumeric() || "-_./:=@,+%".contains(c)) {
+        a.to_owned()
+    } else {
+        format!("\"{}\"", a.replace('\\', "\\\\").replace('"', "\\\"").replace('$', "\\$").replace('`', "\\`"))
+    }
+}
+
+/// A verb's folder (`path`, `dir`, `cwd`, `repo`) typed relative is this shell's: `wisp git status --path .` said "no
+/// such folder: ." (the plugin takes absolute paths; QA round 36). On another machine it's left as typed.
+fn here_paths(c: &Client, args: &mut Value) {
+    let Some(here) = std::env::current_dir().ok().filter(|_| c.on().is_none()) else { return };
+    let Some(map) = args.as_object_mut() else { return };
+    for k in ["path", "dir", "cwd", "repo"] {
+        if let Some(Value::String(p)) = map.get_mut(k)
+            && !p.is_empty()
+            && std::path::Path::new(p.as_str()).is_relative()
+            && !p.contains("://")
+        {
+            *p = here.join(p.as_str()).display().to_string();
+        }
+    }
 }
 
 /// `wisp machines get|connect|remove … <name>`: a machine's name, as `--on` takes it, is its id (an id first, then a
@@ -158,9 +175,21 @@ async fn machine_by_name(c: &Client, cmd: &str, args: &mut Value) -> Result<()> 
 
 /// The words after the verb, as typed: from the raw argv (the global parser has eaten flags such as
 /// `--mode` that a command may declare too).
-fn rest_after(argv: &[String], first: &str, taken: usize) -> Vec<String> {
-    let start = argv.iter().position(|a| a == first).unwrap_or(0);
-    argv.get(start + taken..).map(<[String]>::to_vec).unwrap_or_default()
+/// After the verb's own words wherever they sit: a flag between the group and its verb (`wisp machines --json get bee`)
+/// made the verb's argument "get bee" (QA round 38).
+fn rest_after(argv: &[String], words: &[String], taken: usize) -> Vec<String> {
+    let mut want = words.iter().take(taken).peekable();
+    let mut at = 0;
+    for (i, a) in argv.iter().enumerate() {
+        if want.peek().is_some_and(|w| *w == a) {
+            want.next();
+            at = i + 1;
+            if want.peek().is_none() {
+                break;
+            }
+        }
+    }
+    argv.get(at..).map(<[String]>::to_vec).unwrap_or_default()
 }
 
 /// `wisp <plugin> <verb> …` when the words name one; None: they don't (a task, then).
@@ -178,7 +207,7 @@ pub async fn generated(c: &Client, cat: &Catalogue, words: &[String], argv: &[St
     } else {
         (v, taken)
     };
-    let (own, rest) = verbs::own(&rest_after(argv, &words[0], taken), &v.spec);
+    let (own, rest) = verbs::own(&rest_after(argv, words, taken), &v.spec);
     if own.help {
         say(&verbs::help_verb(v));
         return Ok(Some(0));
@@ -187,11 +216,17 @@ pub async fn generated(c: &Client, cat: &Catalogue, words: &[String], argv: &[St
         Ok(a) => a,
         Err(u) => {
             // every refusal says the way out (QA round 14)
-            eprintln!("  ✗ {u}\n  a task that says this: wisp -- {}", as_typed(argv, &words[0]));
+            // the verb's words and what it reads (its own `--on done`, `--cron "every minute"`: audit F6) as the prompt,
+            // after this run's machine and launch flags (`--mode plan` went into the prompt; QA round 34)
+            // (the launch flags are in the head only: after `--` they became the prompt's words; QA round 37)
+            let verb: Vec<String> = words[..taken].iter().map(|w| shell_word(w)).collect();
+            let tail = crate::words::hint_tail(&rest, &[]);
+            eprintln!("  ✗ {u}\n  a task that says this: {} -- {} {tail}", crate::words::hint_head(), verb.join(" "));
             return Ok(Some(USAGE_EXIT));
         }
     };
     machine_by_name(c, &v.info.id, &mut args).await?;
+    here_paths(c, &mut args);
     let named = goal_by_name(&v.info.id, &rest, &mut args);
     let sent = args.clone();
     // what `crew update` changes, said against the member as it was (audit I7)
@@ -199,6 +234,16 @@ pub async fn generated(c: &Client, cat: &Catalogue, words: &[String], argv: &[St
     let out = match c.cmd(&v.info.id, args).await {
         Err(CliError::Http { status, message, body }) if named && message.contains("no goal named") => {
             return Err(CliError::Http { status, message: format!("{message}; use --text \"…\" for words"), body });
+        }
+        // a field the verb needs, not given: the command line's (2), named as its flag (`git status` said serde's
+        // "missing field `path`", exit 1; QA round 36)
+        Err(CliError::Http { message, .. }) if message.contains("missing field `") => {
+            let field = message.split('`').nth(1).unwrap_or_default();
+            return Err(CliError::Usage(format!(
+                "wisp {} needs --{field} (wisp {} --help)",
+                words[..taken].join(" "),
+                words[..taken].join(" ")
+            )));
         }
         r => r?,
     };
@@ -245,8 +290,9 @@ pub fn help(cat: &Catalogue, words: &[String]) -> i32 {
         [p] => {
             let Some(h) = help_one(cat, p) else {
                 // `wisp help me` (QA round 15 #6): how to get help, and the way to a task
+                let h = crate::words::hint_head();
                 eprintln!(
-                    "  ✗ wisp help {p}: no command or plugin named {p}\n  wisp help lists every command and plugin; wisp help <plugin> its verbs; wisp --help the usage\n  a task that says this: wisp -- help {p}"
+                    "  ✗ wisp help {p}: no command or plugin named {p}\n  wisp help lists every command and plugin; wisp help <plugin> its verbs; wisp --help the usage\n  a task that says this: {h} -- help {p}"
                 );
                 return USAGE_EXIT;
             };
@@ -258,8 +304,9 @@ pub fn help(cat: &Catalogue, words: &[String]) -> i32 {
                     eprintln!("  ✗ no command wisp {}: wisp help {} lists its verbs", more.join(" "), more[0]);
                 } else {
                     // `wisp help me fix the login page`: never a task (audit B #15), the way to one is said
+                    let h = crate::words::hint_head();
                     eprintln!(
-                        "  ✗ wisp help {}: no command or plugin named {}\n  wisp help lists every command and plugin\n  a task that says this: wisp -- help {}",
+                        "  ✗ wisp help {}: no command or plugin named {}\n  wisp help lists every command and plugin\n  a task that says this: {h} -- help {}",
                         more.join(" "),
                         more[0],
                         more.join(" ")
@@ -396,8 +443,9 @@ pub fn help_alone(words: &[String]) -> i32 {
         Some(p) => {
             let usage = if crate::words::is_group(p) { Some(crate::words::usage(p)) } else { crate::words::documented(p) };
             let Some(u) = usage else {
+                let h = crate::words::hint_head();
                 eprintln!(
-                    "  ✗ wisp help {}: no command named {p} (wisp isn't running, so plugins' commands aren't listed)\n  wisp help lists every command; wisp --help the usage\n  a task that says this: wisp -- help {}",
+                    "  ✗ wisp help {}: no command named {p} (wisp isn't running, so plugins' commands aren't listed)\n  wisp help lists every command; wisp --help the usage\n  a task that says this: {h} -- help {}",
                     words[1..].join(" "),
                     words[1..].join(" ")
                 );
@@ -617,7 +665,12 @@ mod tests {
     #[test]
     fn rest_after_reads_the_raw_words() {
         let argv: Vec<String> = ["--port", "9", "crew", "create", "--mode", "auto"].map(str::to_owned).to_vec();
-        assert_eq!(rest_after(&argv, "crew", 2), ["--mode", "auto"]);
+        let words: Vec<String> = ["crew", "create"].map(str::to_owned).to_vec();
+        assert_eq!(rest_after(&argv, &words, 2), ["--mode", "auto"]);
+        // a flag between the group and the verb (QA round 38)
+        let argv: Vec<String> = ["machines", "--json", "get", "bee"].map(str::to_owned).to_vec();
+        let words: Vec<String> = ["machines", "get", "bee"].map(str::to_owned).to_vec();
+        assert_eq!(rest_after(&argv, &words, 2), ["bee"]);
     }
 
     /// Audit C6: `wisp help router` said there's no such command while `wisp router` ran and talked about Auto. While

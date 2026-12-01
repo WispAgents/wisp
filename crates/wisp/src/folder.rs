@@ -889,7 +889,10 @@ pub fn init_with(cwd: &Path, o: &Opts, ask: &dyn Fn(&str) -> Option<bool>) -> Re
     }
     // its one word is how history is tracked (`wisp init foo` wrote `track: foo`)
     if let Some(bad) = o.words.first().filter(|w| !matches!(w.as_str(), "auto" | "ask" | "manual")) {
-        eprintln!("  ✗ wisp init {bad}: history is tracked auto, ask or manual   (a task that says this: wisp -- init {bad})");
+        eprintln!(
+            "  ✗ wisp init {bad}: history is tracked auto, ask or manual   (a task that says this: {} -- init {bad})",
+            crate::words::hint_head()
+        );
         return Ok(crate::cli::USAGE_EXIT);
     }
     // where it goes: `-f <dir>`'s folder, else here

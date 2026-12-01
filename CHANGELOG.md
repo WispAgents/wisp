@@ -43,6 +43,37 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A prompt that starts with a command word, and `reply`/`btw` text, keep wisp's flags as words** (`wisp add a test
+  for the --wait flag` waited, `reply last explain the --wait option` sent "explain the option"); a flag between a
+  plugin group and its verb works (`wisp machines --json get bee` looked for a machine "get bee"); a plugin group with
+  a flag before its verb is refused instead of listing its verbs with exit 0.
+- **One of wisp's flags between a prompt's words is the prompt's** (`wisp explain the --wait option` waited, `explain
+  --agent codex here` ran on codex, `explain why --worktree=false breaks parsing` lost the words and ran in your
+  checkout; `wisp grep -w foo in src` was refused as a command); wisp's flags go before the first word or after the
+  last. A generated verb's hint no longer repeats the launch flags as prompt words, `init`/`add` hints keep `--port`
+  and `--on`, `--timeout` stays with `--wait` in a hint, `wisp add <missing folder>` exits 2, and `wisp track --level`
+  refuses an unknown level before asking the server.
+- **`wisp rerun <id> --last N` reruns each task once** (the same task twice, two paid runs); a short flag between a
+  prompt's words stays a word (`wisp Why does grep -w fail here` waited, `Fix ssh -p 22 in deploy.sh` switched port);
+  `wisp ls --since 7d --agnet codex` (and `ls --repo --bogus`) refuse the typo; `wisp open <task> --in` takes a harness
+  wisp knows (any word was run as a program); `--also` refuses a folder that isn't there; a launch refuses `--browser`; `wisp git status --path .` works and a verb's missing field is a usage error; `wisp usage --agent`
+  and `skill install --agent` refuse an unknown harness; hints leave `--draft`/`--help` out of the launch flags.
+- **Every refusal's "a task that says this" hint runs what you typed, where you typed it**: the plugin-off, router, git,
+  `help` and group hints keep `--on <machine>` and the launch flags (`Switch it on: wisp --on bee plugin enable …`), and
+  another command's flags go in the prompt, not before `--` where a launch refuses them; `wisp use -O2 in the Makefile`
+  and `wisp build -j4` launch (refused as a command); `tasks --tracked`, `share`, `shares`, `init`, `fmt`, `secret`,
+  `skill` and `add` refuse options they don't read; `wisp tasks --touching <path>` with no match says so instead of
+  "no tracked tasks here yet".
+- **`wisp untrack --level` takes report or spec and refuses anything else** (a typo removed every file); `wisp untrack
+  last` right after `wisp track last` finds the files (it looked in the wrong repo); `wisp blame <file>:<from>-<to>`
+  works again; `wisp skill install --project` works again; `--wait`/`--timeout` are refused where nothing is waited for
+  (`open x.wisp-task --run --wait` returned at once); every "a task that says this" hint keeps `--port`, `--cwd` and
+  the launch flags typed, and leaves them out of the prompt.
+- **`wisp skill install` refuses anything but `--agent` and `--project`** (`wisp skill install docs are wrong -d` and
+  `--agnet codex` wrote into your home, for the wrong harness); `open x.wisp-task --run --json` is refused (it printed
+  text); a refusal's "a task that says it" hint keeps `--on <machine>` and the launch flags you typed (`--mode plan`
+  was dropped); `wisp rerun --last 1 --project=repo` works (refused as a switch's value); a bare `--project` is refused
+  instead of filtering by nothing or taking the next option.
 - **`wisp open … -d` returns with the run's id** (it printed open's usage); `wisp tasks --touching` (and `ls --repo
   --grep|--path|--agent`) with no value is refused (it listed everything, or searched for `--json`); the "To start a task
   with these words" hint keeps `--on <machine>` (it launched here) and leaves flags out of the prompt.

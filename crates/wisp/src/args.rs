@@ -674,7 +674,10 @@ fn spelled(a: &str) -> Vec<String> {
 /// One of wisp's switches given a value that is neither true nor false (`--json=maybe`): `spelled` keeps it whole, and
 /// a launch put it in the prompt (QA round 26).
 pub fn switch_valued(a: &str) -> bool {
-    a.split_once('=').is_some_and(|(k, _)| flag_shaped(k) && (takes_value(k) == Some(false) || COMMAND_SWITCHES.contains(&k)))
+    // `--project` is skill's switch and the folder `ls`, `rerun`, `track`, `history` filter by (`--project=repo`, refused
+    // as a switch's value; QA round 33): theirs to read
+    a.split_once('=')
+        .is_some_and(|(k, _)| k != "--project" && flag_shaped(k) && (takes_value(k) == Some(false) || COMMAND_SWITCHES.contains(&k)))
 }
 
 /// Switches a command reads itself (`code::Opts`, `adopt`): `rerun last --fill-from-snapshot=true` was split into
@@ -701,6 +704,53 @@ const COMMAND_SWITCHES: [&str; 19] = [
     "--trust",
 ];
 
+/// Which words of the line (before `--`) are one of wisp's flags between a prompt's words: the prompt's (`grep -w`,
+/// `ssh -p 22 in deploy.sh`, `explain the --wait option`, `explain --agent codex here`), never wisp's, which go before
+/// the first word or after the last. They waited, switched harness or mode and left the prompt (QA rounds 36, 37). A
+/// command's line (`ls -a --state x`) keeps its flags.
+fn prompt_flags(input: &[String], home: &Path, cwd: &Path) -> Vec<bool> {
+    let end = input.iter().position(|a| a == "--").unwrap_or(input.len());
+    let mut mid = vec![false; input.len()];
+    let key = |a: &str| a.split_once('=').map_or(a, |(k, _)| k).to_owned();
+    let flaglike = |a: &str| short_flag_shaped(a) || (a.starts_with("--") && a.as_bytes().get(2).is_some_and(u8::is_ascii_alphabetic));
+    let ours = |a: &str| flaglike(a) && takes_value(&key(a)).is_some();
+    let valued = |a: &str| !a.contains('=') && takes_value(&key(a)) == Some(true);
+    // the prompt's own words: neither a flag nor a flag's value
+    let mut plain = vec![false; end];
+    let mut j = 0;
+    while j < end {
+        let a = input[j].as_str();
+        if ours(a) && valued(a) {
+            j += 2;
+            continue;
+        }
+        plain[j] = !flaglike(a);
+        j += 1;
+    }
+    let Some(mut first) = plain.iter().position(|p| *p) else { return mid };
+    // a command's line keeps its flags (`ls -a --state x`); a prompt that starts with a command word is a prompt
+    // (`wisp add a test for the --wait flag` dropped `--wait` and waited; QA round 38), and `reply`/`btw`'s text starts
+    // after the task (`reply last explain the --wait option` sent "explain the option")
+    let said: Vec<String> = (0..end).filter(|j| plain[*j]).map(|j| input[j].clone()).collect();
+    match command_of(&said, Literal::No, home, cwd) {
+        Some("reply" | "btw") => match (0..end).filter(|j| plain[*j]).nth(2) {
+            Some(text) => first = text,
+            None => return mid,
+        },
+        Some(_) => return mid,
+        // a group or a strict command's word keeps its flags (`wisp machines --json get bee` launched "machines --json
+        // get bee"); only the words a prompt may start with (`add`, `ship`, `track` …) begin one
+        None if crate::words::known(&input[first]) && !crate::words::PROMPT_WORDS.contains(&input[first].as_str()) => return mid,
+        None => {}
+    }
+    for i in first + 1..end {
+        if ours(&input[i]) && plain[i + 1..].iter().any(|p| *p) {
+            mid[i] = true;
+        }
+    }
+    mid
+}
+
 pub fn parse(input: &[String], env_port: Option<&str>, home: &Path, cwd: &Path) -> Result<Parsed, UsageError> {
     let mut argv: Vec<String> = Vec::with_capacity(input.len());
     let mut flags = Flags::defaults(env_port);
@@ -709,12 +759,20 @@ pub fn parse(input: &[String], env_port: Option<&str>, home: &Path, cwd: &Path) 
     let mut literal = Literal::No;
     // --state=review is --state review (it used to become a word, and the filter was dropped); see `spelled`
     let mut literal_from = None;
+    let mid = prompt_flags(input, home, cwd);
+    let mut kept = std::collections::HashSet::new();
     for (n, a) in input.iter().enumerate() {
         if a == "--" {
             literal_from = Some(n);
             break;
         }
-        argv.extend(spelled(a));
+        if mid[n] {
+            // as typed: `--worktree=false` between words was rewritten to nothing and lost
+            kept.insert(argv.len());
+            argv.push(a.clone());
+        } else {
+            argv.extend(spelled(a));
+        }
     }
     // after `--`, the words as typed (`wisp -- "--wait=forever is the bug"` was refused; QA 2026-11-30)
     if let Some(n) = literal_from {
@@ -735,6 +793,9 @@ pub fn parse(input: &[String], env_port: Option<&str>, home: &Path, cwd: &Path) 
         } else if a == "--help" || a == "-h" {
             // after words: a generated verb's own help (`wisp crew create --help`), else the usage
             flags.help = true;
+        } else if kept.contains(&i) {
+            // `wisp Why does grep -w fail here`: the prompt's word, not --wait ([`prompt_flags`])
+            words.push(a);
         } else {
             let mut next = || {
                 i += 1;
@@ -761,7 +822,13 @@ pub fn parse(input: &[String], env_port: Option<&str>, home: &Path, cwd: &Path) 
                 flags.on_after_words = true;
             } else if !set(&mut flags, &a, &mut next, home, cwd)? {
                 // a short flag no launch takes (`wisp "fix it" -x`) is refused like a long one (audit H)
-                if flag_shaped(&a) || short_flag_shaped(&a) || switch_valued(&a) || a == "--version" || a == "-v" {
+                if flag_shaped(&a)
+                    || short_flag_shaped(&a)
+                    || switch_valued(&a)
+                    || a.starts_with("--project=")
+                    || a == "--version"
+                    || a == "-v"
+                {
                     strays.push(a.clone());
                 }
                 words.push(a);

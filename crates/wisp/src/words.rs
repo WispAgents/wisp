@@ -182,7 +182,12 @@ pub fn own_verb(group: &str, word: &str) -> bool {
 /// them. Only the next word counts: `wisp review the auth module --strict` is a prompt (owner's delegate, QA round 10).
 pub fn command_shaped(words: &[String], literal: Literal) -> bool {
     let Some((_, rest)) = words.split_first() else { return false };
-    literal == Literal::No && (rest.first().is_none_or(|w| flag_shaped(w)) || rest.iter().all(|w| id_shaped(w)))
+    // `-O2`, `-j8`, `-la` are a prompt's words (`wisp use -O2 in the Makefile` was refused; QA round 35), as the parser
+    // keeps them: one dash is a flag only as `-x` or `-x=…`
+    // one of wisp's own flags among the words was kept there as the prompt's (`wisp grep -w foo`, `args::prompt_flags`)
+    let ours = |w: &str| crate::args::takes_value(w.split_once('=').map_or(w, |(k, _)| k)).is_some();
+    let flag = |w: &String| (if w.starts_with("--") { flag_shaped(w) } else { crate::args::short_flag_shaped(w) }) && !ours(w);
+    literal == Literal::No && (rest.first().is_none_or(flag) || rest.iter().all(|w| id_shaped(w)))
 }
 
 /// `-x` or `--word`; a bare `-` or `--` is punctuation in a prompt (`plan it - postgres first`).
@@ -765,10 +770,11 @@ pub fn router_away(words: &[String], literal: Literal, away: bool) -> Option<Str
         return None;
     }
     let all = words.join(" ").replace('"', "\\\"");
+    let h = hint_head();
     // the slip's own words (`wisp router has no …`), then why it has none
     let typed = words.get(1).map_or("", String::as_str);
     Some(format!(
-        "  ✗ wisp router has no {typed}: Auto is off (runtime.auto), so the router is put away\n  To start a task with these words: wisp -- \"{all}\"   (or quote them as one: wisp \"{all}\")"
+        "  ✗ wisp router has no {typed}: Auto is off (runtime.auto), so the router is put away\n  To start a task with these words: {h} -- \"{all}\"   (or quote them as one: {h} \"{all}\")"
     ))
 }
 
@@ -781,8 +787,9 @@ pub fn plugin_off(words: &[String], literal: Literal, off: &[(String, Option<Str
     let (id, why) = off.iter().find(|(id, _)| id.rsplit('.').next() == Some(first.as_str()))?;
     let all = words.join(" ").replace('"', "\\\"");
     let why = why.as_deref().filter(|w| !w.is_empty()).map_or_else(String::new, |w| format!(" ({w})"));
+    let (h, here) = (hint_head(), crate::client::wisp_here());
     Some(format!(
-        "  ✗ wisp {first} is off: {id} is switched off{why}. Switch it on: wisp plugin enable {id}\n  To start a task with these words: wisp -- \"{all}\"   (or quote them as one: wisp \"{all}\")"
+        "  ✗ wisp {first} is off: {id} is switched off{why}. Switch it on: {here} plugin enable {id}\n  To start a task with these words: {h} -- \"{all}\"   (or quote them as one: {h} \"{all}\")"
     ))
 }
 
@@ -822,8 +829,9 @@ impl UnknownVerb {
         if self.group == "git" && GIT_OWN.contains(&typed) {
             let all = words.join(" ").replace('"', "\\\"");
             let line = words[self.at..].join(" ");
+            let h = hint_head();
             return format!(
-                "  ✗ wisp git has no {typed}: that's git's own command. Run it with git itself: git {line}\n  wisp git's own: {}\n  To start a task with these words: wisp -- \"{all}\"   (or quote them as one: wisp \"{all}\")",
+                "  ✗ wisp git has no {typed}: that's git's own command. Run it with git itself: git {line}\n  wisp git's own: {}\n  To start a task with these words: {h} -- \"{all}\"   (or quote them as one: {h} \"{all}\")",
                 self.verbs.join(", ")
             );
         }
@@ -835,8 +843,8 @@ impl UnknownVerb {
         };
         let all = words.join(" ").replace('"', "\\\"");
         let hint = HINTS.iter().find(|(g, _)| *g == self.group).map(|(_, h)| format!("\n  {h}")).unwrap_or_default();
-        let wo = crate::client::wisp_here();
-        format!("{have}{hint}\n  To start a task with these words: {wo} -- \"{all}\"   (or quote them as one: {wo} \"{all}\")")
+        let h = hint_head();
+        format!("{have}{hint}\n  To start a task with these words: {h} -- \"{all}\"   (or quote them as one: {h} \"{all}\")")
     }
 }
 
@@ -1059,7 +1067,88 @@ pub fn run_miss(name: &str) -> String {
 
 /// A prompt with a `--word` no launch flag takes (audit H2: `wisp "fix it" --mdoe plan` launched in Full auto with the
 /// typo in its prompt): the refusal, naming the close flag. Nothing launches; a prompt that says it puts it after `--`.
+#[cfg(test)]
 pub fn launch_stray(prompt: &[String], stray: &str) -> String {
+    launch_stray_with(prompt, stray, "")
+}
+
+/// The launch flags typed with a prompt (`--mode plan`, `-d`, `--agent codex`), for a hint that launches the same: the
+/// hint dropped them and ran in auto mode (QA round 33). `--on` is in [`crate::client::wisp_here`].
+pub fn launch_flags(p: &Parsed) -> String {
+    launch_flags_of(&p.argv, &p.words)
+}
+
+/// What a refusal's "a task that says this" starts with: `wisp`, this run's `--on`, and the flags typed (`--port`,
+/// `--cwd`, `--mode plan`, `-d`): the hint dropped them and launched elsewhere, in auto (QA round 34).
+pub fn hint_start(argv: &[String], words: &[String]) -> String {
+    format!("{} {}", crate::client::wisp_here(), launch_flags_of(argv, words)).trim_end().to_owned()
+}
+
+/// [`launch_flags`] from the line as typed and the words read from it: a launch's flags (and `--port`, `--cwd`) with
+/// their values; another command's (`--all`, `--state running`) are words of the prompt ([`hint_tail`]), never put
+/// before `--` where a launch refuses them (QA round 35).
+pub fn launch_flags_of(argv: &[String], words: &[String]) -> String {
+    let (head, _) = hint_parts(argv, words);
+    let mut flags = head.join(" ");
+    if !flags.is_empty() {
+        flags.push(' ');
+    }
+    flags
+}
+
+/// The words of the line as a prompt: its words and the flags no launch takes, in the order typed.
+pub fn hint_tail(argv: &[String], words: &[String]) -> String {
+    hint_parts(argv, words).1.join(" ")
+}
+
+fn hint_parts(argv: &[String], words: &[String]) -> (Vec<String>, Vec<String>) {
+    const SHORT: [&str; 7] = ["-d", "-a", "-m", "-w", "-y", "-C", "-p"];
+    let quote = |a: &String| crate::cli::shell_word(a);
+    // `--timeout` goes with `--wait`: alone before `--` a launch refuses it (QA round 37)
+    let waits = argv.iter().any(|a| a == "--wait" || a == "-w");
+    let (mut head, mut tail) = (Vec::new(), Vec::new());
+    let mut words = words.iter().peekable();
+    let mut it = argv.iter().take_while(|a| *a != "--").peekable();
+    while let Some(a) = it.next() {
+        let key = a.split_once('=').map_or(a.as_str(), |(k, _)| k);
+        let valued = !a.contains('=') && crate::args::takes_value(key) == Some(true);
+        if words.peek().is_some_and(|w| *w == a) {
+            words.next();
+            tail.push(quote(a));
+        } else if key == "--on" || key == "--help" || key == "-h" {
+            // `--on` is in `wisp_here`; `--help` asked for help, never part of a task (QA round 36)
+            if valued {
+                it.next();
+            }
+        } else {
+            // a launch takes these, but not before `--` with words (refused, or only the desktop reads them): words
+            let theirs =
+                matches!(key, "--draft" | "--queue" | "--project" | "--browser" | "-b" | "--no-open") || (key == "--timeout" && !waits);
+            let launch = (crate::args::LAUNCH_FLAGS.contains(&key) || SHORT.contains(&key)) && !theirs;
+            let to = if launch { &mut head } else { &mut tail };
+            to.push(quote(a));
+            if valued && let Some(v) = it.next() {
+                to.push(quote(v));
+            }
+        }
+    }
+    (head, tail)
+}
+
+static HEAD: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+
+/// Keeps this run's launch flags for every hint said later (`plugin_off`, the group slips, `help`), which don't see
+/// the line.
+pub fn remember_line(argv: &[String], words: &[String]) {
+    let _ = HEAD.set(launch_flags_of(argv, words));
+}
+
+/// `wisp`, this run's `--on` and its launch flags: what every "a task that says this" hint starts with.
+pub fn hint_head() -> String {
+    format!("{} {}", crate::client::wisp_here(), HEAD.get().map_or("", String::as_str)).trim_end().to_owned()
+}
+
+fn launch_stray_with(prompt: &[String], stray: &str, flags: &str) -> String {
     if crate::args::switch_valued(stray) {
         let k = stray.split_once('=').map_or(stray, |(k, _)| k);
         return format!("{k} is a switch: {k} alone, or {k}=true / {k}=false (not {stray})\n    Nothing was launched.");
@@ -1090,8 +1179,9 @@ pub fn launch_stray(prompt: &[String], stray: &str) -> String {
     let at = prompt.iter().position(|w| w == stray).unwrap_or(prompt.len());
     let (before, after) = prompt.split_at(at);
     let before = if before.is_empty() { String::new() } else { format!("\"{}\" ", before.join(" ")) };
+    let wo = crate::client::wisp_here();
     format!(
-        "wisp takes no {stray}{close}{later}\n    Nothing was launched (wisp --help lists the flags). A task that says it: wisp {before}-- {}",
+        "wisp takes no {stray}{close}{later}\n    Nothing was launched (wisp --help lists the flags). A task that says it: {wo} {flags}{before}-- {}",
         after.join(" ")
     )
 }
@@ -1141,7 +1231,9 @@ pub fn launch_refused(p: &Parsed) -> Option<(String, i32)> {
         (f.timeout.is_some() && !f.wait && !p.argv.iter().any(|a| a == "--wait" || a == "-w"))
             .then(|| "--timeout is how long --wait waits: add --wait, or leave it out. Nothing was launched".to_owned())
     };
-    let words = || bad_launch_words(f.mode.as_deref(), f.effort.as_deref(), f.model.as_deref()).or_else(lone_timeout);
+    // a folder that's there, as `--cwd` (`--also /nonexistent` launched with it in the spec; QA round 36)
+    let also = || f.also.iter().find(|d| !d.is_dir()).map(|d| format!("--also {}: no such folder. Nothing was launched", d.display()));
+    let words = || bad_launch_words(f.mode.as_deref(), f.effort.as_deref(), f.model.as_deref()).or_else(lone_timeout).or_else(also);
     let said = match steering(p) {
         // the commands that start or steer a run take the same words a launch does: `reply --effort bogus` was queued,
         // `rerun --effort bogus` stored it, `--mode bogus` said serde's "unknown variant" (QA 2026-11-30)
@@ -1152,11 +1244,14 @@ pub fn launch_refused(p: &Parsed) -> Option<(String, i32)> {
             .strays
             .iter()
             .find(|s| crate::args::switch_valued(s) || matches!(s.as_str(), "-v" | "--version"))
-            .map(|stray| launch_stray(&p.words, stray))
+            .map(|stray| launch_stray_with(&p.words, stray, &launch_flags(p)))
             .or_else(words)?,
-        None if p.command.is_none() => {
-            p.strays.first().map(|stray| launch_stray(&p.words, stray)).or_else(|| not_for_launch(&p.argv)).or_else(words)?
-        }
+        None if p.command.is_none() => p
+            .strays
+            .first()
+            .map(|stray| launch_stray_with(&p.words, stray, &launch_flags(p)))
+            .or_else(|| (!p.words.is_empty()).then(|| not_for_launch(&p.argv)).flatten())
+            .or_else(words)?,
         None => return None,
     };
     Some((said, crate::cli::USAGE_EXIT))
@@ -1165,10 +1260,12 @@ pub fn launch_refused(p: &Parsed) -> Option<(String, i32)> {
 /// One of wisp's own flags that a launch doesn't take (`--dry-run`, `--all`, `--state`, `--watch` …): known to the
 /// parser, so never a stray, and dropped while the prompt launched a paid run (QA 2026-11-30). Before `--` only.
 fn not_for_launch(argv: &[String]) -> Option<String> {
-    const SHORT: [&str; 8] = ["-m", "-a", "-C", "-w", "-y", "-d", "-b", "-p"];
+    const SHORT: [&str; 7] = ["-m", "-a", "-C", "-w", "-y", "-d", "-p"];
     // `--project`, `--draft` (ship's), `--queue` (reply's): known to a launch's word list, read by none of it
-    // (`wisp "fix it" --project repo` launched "fix it repo")
-    const UNREAD: [&str; 3] = ["--project", "--draft", "--queue"];
+    // (`wisp "fix it" --project repo` launched "fix it repo"); `--browser`/`-b` are the app's, read only by `wisp` alone
+    // (`wisp Make --browser work` launched "Make work"; QA round 36). `--no-open` stays harmless: scripts pass it to every
+    // call so nothing opens a browser.
+    const UNREAD: [&str; 5] = ["--project", "--draft", "--queue", "--browser", "-b"];
     let flag = argv.iter().take_while(|a| *a != "--").find(|a| {
         a.starts_with('-')
             && (!crate::args::LAUNCH_FLAGS.contains(&a.as_str()) || UNREAD.contains(&a.as_str()))
@@ -1261,7 +1358,7 @@ pub fn usage(word: &str) -> String {
         }
         out = format!("  wisp {word} needs more: wisp --help\n");
     }
-    format!("{out}  a task that starts with {word}: wisp -- {word} …")
+    format!("{out}  a task that starts with {word}: {} -- {word} …", hint_head())
 }
 
 /// The built-in commands no plugin adds verbs to: their `--help` is their usage, read without the catalogue, so it never

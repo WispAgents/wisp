@@ -510,6 +510,9 @@ pub async fn rerun(c: &Client, o: &Opts, cwd: &Path) -> Result<i32> {
                 .map(|t| s(t, "id").to_owned()),
         );
     }
+    // each task once: `rerun last --last 1` reran it twice, two paid runs (QA round 36)
+    let mut seen = std::collections::HashSet::new();
+    ids.retain(|id| seen.insert(id.clone()));
     if ids.is_empty() {
         return Err(CliError::said("wisp rerun <id> (or --last N): nothing to rerun"));
     }
