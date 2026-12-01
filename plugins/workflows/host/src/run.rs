@@ -274,6 +274,8 @@ fn view(run: &Run, rc: &RunCtx, state: &str, notes: &[String], ended_at: Option<
         "startedAt": rc.started_at, "endedAt": ended_at, "held": rc.held, "spec": rc.spec,
         // what picking it back up needs (workflows QA 2026-12-01: a cut run could only start over)
         "inputs": run.inputs, "now": run.spec, "project": rc.project, "notify": rc.notify, "triggeredBy": rc.triggered_by,
+        // the task it runs under: `wisp wait <run>` follows it there (workflows QA round 7)
+        "owner": rc.owner,
     })
 }
 

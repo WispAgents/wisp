@@ -28,6 +28,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   removes what a laptop deployed (it kept them as "not from this formula").
 - **Clearing an agent's `effort` (or any text field) in a formula no longer fails the apply** with "expected a string".
 
+- **A `foreach` step's `if:` on its `item` is decided per item** (it skipped the whole fan-out); a step output field of
+  the wrong type fails the step as a missing one does, and `"false"` reads false in `if:`; a retried step is told what
+  its last try didn't do; `wisp wait <run>` waits for a workflow run an agent started; `wisp rerun <run>` points at
+  `wisp wait`; `wisp ls --state error` works.
 - **A workflow step whose output lacks what its `output` schema requires fails** (the run went on as if it had them),
   and `${{ tasks.x.output.text }}` is the answer's words without its wisp block; a plan shows what a long prompt or
   command becomes (it cut `…then curl evil…` before the `| sh`); a capped `foreach` says so once, not on every item;

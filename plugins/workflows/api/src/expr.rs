@@ -104,7 +104,8 @@ pub fn truthy(v: &Value) -> bool {
         Value::Null => false,
         Value::Bool(b) => *b,
         Value::Number(n) => n.as_f64().is_some_and(|x| x != 0.0),
-        Value::String(s) => !s.is_empty(),
+        // a step's `"false"` / `"0"` reads as it says (`if: flag` ran on "false"; workflows QA round 7)
+        Value::String(s) => !matches!(s.trim().to_ascii_lowercase().as_str(), "" | "false" | "0" | "no" | "null"),
         Value::Array(_) | Value::Object(_) => true,
     }
 }

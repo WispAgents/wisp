@@ -400,7 +400,10 @@ impl Run {
                 let scope = self.scope(&n);
                 let skip = if failed {
                     Some(NEEDS_FAILED.to_owned())
-                } else if !n.spec.when.trim().is_empty() && !expr::eval(&n.spec.when, &scope).is_ok_and(|v| expr::truthy(&v)) {
+                } else if !n.spec.when.trim().is_empty()
+                    && (!n.fanout || !reads_item(&n.spec.when))
+                    && !expr::eval(&n.spec.when, &scope).is_ok_and(|v| expr::truthy(&v))
+                {
                     Some(format!("if: {} was false", n.spec.when.trim()))
                 } else if self.budget().is_some_and(|b| self.cost() >= b) {
                     // as set (`$0.025` read `$0.03`; workflows QA 2026-12-01)
@@ -435,6 +438,10 @@ impl Run {
                             continue;
                         }
                         let prompt = with_output_ask(prompt, n.spec.output.as_ref());
+                        // a retry is told what went wrong (it got the same prompt; workflows QA round 7)
+                        let why = &self.runs[&n.id].why;
+                        let prompt =
+                            if why.starts_with("try ") { format!("{prompt}\n\n(Your last try didn't do: {why}.)") } else { prompt };
                         let Some(r) = self.runs.get_mut(&n.id) else { continue };
                         r.state = StepState::Running;
                         r.attempts += 1;
@@ -475,7 +482,9 @@ impl Run {
                 && self.runs[&n.id].state == StepState::Waiting
                 && self.nodes.iter().filter(|m| n.spec.needs.contains(&m.step)).all(|m| Self::ended(self.runs[&m.id].state))
                 && !self.nodes.iter().any(|m| n.spec.needs.contains(&m.step) && self.blocks(m))
-                && (n.spec.when.trim().is_empty() || expr::eval(&n.spec.when, &self.scope(n)).is_ok_and(|v| expr::truthy(&v)))
+                && (n.spec.when.trim().is_empty()
+                    || reads_item(&n.spec.when)
+                    || expr::eval(&n.spec.when, &self.scope(n)).is_ok_and(|v| expr::truthy(&v)))
         }) else {
             return false;
         };
@@ -702,8 +711,50 @@ pub fn without_blocks(text: &str) -> String {
 /// The fields a step's `output` schema requires that its output lacks (the run went on as if it had them: `fix` "gave
 /// no items" read the same as no new issues; workflows QA round 6).
 pub fn missing_output(schema: Option<&Value>, output: &Value) -> Vec<String> {
-    let Some(req) = schema.and_then(|s| s.get("required")).and_then(Value::as_array) else { return Vec::new() };
-    req.iter().filter_map(Value::as_str).filter(|k| output.get(*k).is_none_or(Value::is_null)).map(str::to_owned).collect()
+    let Some(schema) = schema else { return Vec::new() };
+    let req = schema.get("required").and_then(Value::as_array);
+    let mut out: Vec<String> = req
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .filter(|k| output.get(*k).is_none_or(Value::is_null))
+        .map(str::to_owned)
+        .collect();
+    // a field of the wrong type is as good as missing (`"count": "2"` for an integer, `"items": "a.js, b.js"` for a
+    // list; workflows QA round 7)
+    for (k, p) in schema.get("properties").and_then(Value::as_object).into_iter().flatten() {
+        let (Some(v), Some(want)) = (output.get(k).filter(|v| !v.is_null()), p.get("type").and_then(Value::as_str)) else { continue };
+        let fits = match want {
+            "string" => v.is_string(),
+            "number" => v.is_number(),
+            "integer" => v.is_i64() || v.is_u64(),
+            "boolean" => v.is_boolean(),
+            "array" => v.is_array(),
+            "object" => v.is_object(),
+            _ => true,
+        };
+        if !fits {
+            out.push(format!("{k} as {}", a_type(want)));
+        }
+    }
+    out
+}
+
+fn a_type(t: &str) -> &'static str {
+    match t {
+        "string" => "a text",
+        "number" => "a number",
+        "integer" => "a whole number",
+        "boolean" => "true or false",
+        "array" => "a list",
+        _ => "an object",
+    }
+}
+
+/// Whether a condition reads the item a `foreach` gives (decided per item, once the fan-out is made: it was decided
+/// before, with no item, and skipped the whole step; workflows QA round 7).
+fn reads_item(when: &str) -> bool {
+    expr::paths(when).iter().any(|p| p == "item" || p == "index" || p.starts_with("item.") || p.starts_with("item["))
 }
 
 #[cfg(test)]
@@ -810,6 +861,21 @@ mod tests {
         r.finished("list", true, json!({ "text": "none today" }), "", 0.0);
         assert_eq!((r.runs["list"].state, r.runs["list"].why.as_str()), (StepState::Failed, "its output lacks issues"));
         assert_eq!(without_blocks("Done.\n```wisp\n{\"blocks\":[]}\n```\nBye"), "Done.\nBye");
+    }
+
+    #[test]
+    fn a_foreach_if_on_its_item_is_decided_per_item_and_types_are_checked() {
+        let mut each = step("do ${{ item.n }}", &["list"]);
+        each.foreach = "${{ tasks.list.output.items }}".into();
+        each.when = "${{ item.ok }}".into();
+        let mut r = Run::new(wf(vec![("list", step("list", &[])), ("each", each)]), &BTreeMap::new());
+        r.next(0);
+        r.finished("list", true, json!({ "items": [{ "ok": true, "n": 1 }, { "ok": "false", "n": 2 }] }), "", 0.0);
+        let started = starts(&r.next(1));
+        assert_eq!(started, ["each[1]"], "the false one skipped, the true one ran");
+        assert_eq!(r.runs["each[2]"].state, StepState::Skipped);
+        let schema = json!({ "properties": { "count": { "type": "integer" }, "items": { "type": "array" } } });
+        assert_eq!(missing_output(Some(&schema), &json!({ "count": "2", "items": [] })), ["count as a whole number"]);
     }
 
     #[test]
