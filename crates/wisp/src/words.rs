@@ -1016,8 +1016,21 @@ fn slip_line(first: &str, said: &[&String], at: usize, verbs: &[String]) -> bool
         return true;
     }
     let Some(typed) = said.get(at) else { return true };
-    verbs.iter().filter_map(|v| v.split(' ').next()).filter(|v| !v.starts_with('<')).any(|v| slip_of(typed, v))
+    // `wisp trigger show nightly`: a command-line verb these groups don't have, and one name after it, is a slip (it
+    // launched a Full-auto task; workflows QA round 24); a prompt almost never ends at a name after such a verb
+    let asked = RESOURCE_GROUPS.contains(&first) && said.len() == at + 2 && CLI_VERBS.contains(&typed.to_lowercase().as_str());
+    asked || verbs.iter().filter_map(|v| v.split(' ').next()).filter(|v| !v.starts_with('<')).any(|v| slip_of(typed, v))
 }
+
+/// The [`PROMPT_GROUPS`] that name things you made (a trigger, a factory, a plan): `<group> <verb> <name>` there, with a
+/// [`CLI_VERBS`] verb they don't have, is a slip rather than a prompt.
+const RESOURCE_GROUPS: &[&str] = &["factory", "trigger", "triggers", "later", "crew", "goal", "plugin", "plugins", "budget", "settings"];
+
+/// Verbs other CLIs (and other wisp groups) take before a thing's name.
+const CLI_VERBS: &[&str] = &[
+    "show", "info", "status", "describe", "details", "get", "view", "inspect", "edit", "next", "delete", "remove", "rm", "list", "ls",
+    "enable", "disable", "logs", "log", "cat", "open", "spec", "start", "stop", "run",
+];
 
 /// `wisp held <id> <action>` with an action that's a slip of one of its three (`wisp held x strat`, audit I2): a slip;
 /// one that's none (`wisp held back changes`) leaves the words a prompt ([`PROMPT_GROUPS`]).

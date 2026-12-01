@@ -489,9 +489,10 @@ pub(crate) fn outcome(state: SessionState, last: Option<&Turn>) -> (bool, Value,
 }
 
 /// What the owner is sent when the run ended: how, then each step with what it gave or why not.
-pub(crate) fn ended_message(name: &str, state: &str, run: &Run, secs: i64) -> String {
+pub(crate) fn ended_message(name: &str, id: &str, state: &str, run: &Run, secs: i64) -> String {
     let mut out = format!(
-        "wisp: the workflow {name} ended {state} ({} of {} steps done, {}s, ${:.2}). Each step's task holds its whole answer.",
+        "wisp: the workflow {name} ended {state} ({}{} of {} steps done, {}s, ${:.2}). Each step's task holds its whole answer.",
+        ended_mark(id),
         run.runs.values().filter(|r| r.state == StepState::Done).count(),
         run.nodes.len(),
         secs.max(0),
@@ -690,9 +691,37 @@ async fn stop_tasks(ctx: &Ctx, call: &Call, tasks: Vec<String>) {
 pub(crate) fn revive(ctx: &Ctx, st: &Arc<State>, rc: RunCtx, run: Run) {
     let (tx, rx) = mpsc::unbounded_channel();
     st.live.lock().unwrap_or_else(PoisonError::into_inner).insert(rc.id.clone(), Live { owner: rc.owner.clone(), ctl: tx });
-    let (c, owner) = (ctx.clone(), rc.owner.clone());
-    ctx.spawn(async move { set_state(&c, &c.root_call(), &owner, SessionState::Running).await });
+    let (c, owner, id) = (ctx.clone(), rc.owner.clone(), rc.id.clone());
+    ctx.spawn(async move {
+        let call = c.root_call();
+        drop_ended(&c, &call, &owner, &id).await;
+        set_state(&c, &call, &owner, SessionState::Running).await;
+    });
     ctx.spawn(drive(ctx.clone(), st.clone(), st.ended.subscribe(), rx, rc, run));
+}
+
+/// How the owner's "ended" message names its run (`run <id>, `), so a run that starts again finds it.
+fn ended_mark(id: &str) -> String {
+    format!("run {id}, ")
+}
+
+/// The run starts again (a retry, an added step): the messages it queued on its owner and not sent yet (it ended, a
+/// step failed) go, so the agent hears only how the run ends last (workflows QA round 24: told "ended failed" after a
+/// retry finished it).
+async fn drop_ended(ctx: &Ctx, call: &Call, owner: &str, id: &str) {
+    let Ok(t) = ctx.run::<r::Get>(call, r::IdArgs { id: SessionId(owner.to_owned()) }).await else { return };
+    let (ended, failed) = (ended_mark(id), format!("{{\"id\": \"{id}\""));
+    let stale = |i: &&wisp_runtime_api::QueueItem| {
+        i.by.as_deref() == Some("workflow")
+            && (i.text.starts_with("wisp: the workflow ") && i.text.contains(&ended)
+                || i.text.starts_with("wisp: in the workflow ") && i.text.contains(&failed))
+    };
+    for item in t.queue.iter().filter(stale) {
+        let a = r::QueueItemArgs { id: SessionId(owner.to_owned()), item_id: item.id.clone() };
+        if let Err(err) = ctx.run::<r::QueueCancel>(call, a).await {
+            tracing::warn!(error = %err.message, task = owner, "workflows: dropping the run's ended message");
+        }
+    }
 }
 
 /// A run wisp's stop cut, rebuilt from its view on `owner`'s task (None: no such run there, or it wasn't cut).
@@ -753,7 +782,7 @@ async fn finish(ctx: &Ctx, st: &State, call: &Call, rc: &RunCtx, run: &Run, stop
     // a run done whose message isn't in the queue yet
     let tell = rc.notify && !stopped && !rc.held;
     if tell {
-        let text = ended_message(&rc.name, state, run, (now - rc.started_at) / 1000);
+        let text = ended_message(&rc.name, &rc.id, state, run, (now - rc.started_at) / 1000);
         let a = r::FollowUpArgs {
             id: SessionId(rc.owner.clone()),
             text,
@@ -1123,8 +1152,8 @@ mod tests {
         run.ended_at("a", 1);
         run.next(1);
         run.finished("b", false, Value::Null, "it ended error", 0.0);
-        let m = ended_message("audit", "failed", &run, 42);
-        assert!(m.starts_with("wisp: the workflow audit ended failed (1 of 2 steps done, 42s, $0.25)"), "{m}");
+        let m = ended_message("audit", "r1", "failed", &run, 42);
+        assert!(m.starts_with("wisp: the workflow audit ended failed (run r1, 1 of 2 steps done, 42s, $0.25)"), "{m}");
         assert!(m.contains("- a [done] (task T1): found 3 bugs"), "{m}");
         assert!(m.contains("- b [failed]: it ended error"), "{m}");
     }

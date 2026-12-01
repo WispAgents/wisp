@@ -60,6 +60,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **An agent that retries a failed workflow step is no longer told the run failed** after the retry finished it: a run
+  that starts again drops the "ended" and "step failed" messages it had queued, and the ended message names its run.
+  `wisp ls --workflow <name>` lists the steps of runs an agent started, and `wisp show <run>` points at `workflows
+  status`. A `.wisp/` file that starts with `wisp:` but isn't named `*.wisp.yml` is said instead of skipped, and
+  `wisp trigger show nightly` (another CLI's verb and a name) is refused instead of launching an agent.
 - **A trigger declared in a repo's `.wisp/` starts its work in that repo** (a workflow it started ran in an empty
   scratch folder) when it names no `project:`; `validate` refuses a step name with `.` or `[`, and says what a
   trigger's event gives (`inputs.event.payload…`); a workflow input given twice on the command line is refused; an
