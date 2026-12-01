@@ -344,6 +344,15 @@ pub fn build(v: &Verb, rest: &[String]) -> Result<Value, Usage> {
     if !spec.object {
         return Ok(Value::Object(obj));
     }
+    // a switch the verb needs, not typed, is the verb's own act (`runtime pin <task>` pins, `runtime archive` archives)
+    // or off (`runtime mark-read` sends unread false): it said "needs --pinned" though help shows a switch (QA round 49)
+    let verb = v.path();
+    let verb = verb.rsplit(' ').next().unwrap_or_default().split('-').next().unwrap_or_default().to_owned();
+    let missing: Vec<&Field> = spec.fields.iter().filter(|f| !f.optional && f.kind == Kind::Bool && !obj.contains_key(&f.name)).collect();
+    for f in missing {
+        let on = !verb.is_empty() && f.name.to_lowercase().starts_with(&verb.to_lowercase());
+        obj.insert(f.name.clone(), Value::Bool(on));
+    }
     if let Some(miss) = spec.fields.iter().find(|f| !f.optional && f.kind != Kind::Bool && !obj.contains_key(&f.name)) {
         let doc = if miss.doc.is_empty() { String::new() } else { format!(" ({})", miss.doc) };
         return Err(Usage(format!("wisp {} needs --{}{doc}", v.path(), miss.flag())));

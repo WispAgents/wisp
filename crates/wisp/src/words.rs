@@ -143,6 +143,16 @@ const TASK_COMMANDS: [&str; 7] = ["show", "stop", "wait", "reply", "attach", "bt
 fn one_word_slip(words: &[String], literal: Literal) -> Option<NotATask> {
     let (first, rest) = words.split_first()?;
     let said: Vec<&String> = rest.iter().filter(|w| !flag_shaped(w)).collect();
+    // a task verb, a word it doesn't take and a task named after it (`wisp show lsat 01a230a9d000`, `stop lsat <id>`
+    // launched; QA round 49): the command typed wrong, never a prompt
+    if literal == Literal::No
+        && TASK_COMMANDS.contains(&first.as_str())
+        && said.len() >= 2
+        && said.iter().any(|w| !w.eq_ignore_ascii_case("last") && (crate::args::plain_ref(w) || crate::args::short_id(w)))
+        && !said.iter().all(|w| crate::args::task_ref(w))
+    {
+        return Some(NotATask::Usage(first.clone()));
+    }
     // one quoted argument is the prompt (`wisp ship "the docs"`)
     if literal != Literal::No || said.len() != 1 || crate::args::task_ref(said[0]) || said[0].contains(char::is_whitespace) {
         return None;
@@ -934,7 +944,7 @@ pub const GIT_OWN: &[&str] = &[
 /// one more; otherwise the words are a prompt, as before audit I2. The other groups (`computer`, `cloud`, `sandbox`,
 /// `team`, `task`, `grid`, `hook`, `events`, `mcp`, `completions`, `sdk`, `recipes`, `machines`, `skill`) and every other
 /// plugin's name stay strict: their words rarely start a sentence, and a slip there must never launch a Full-auto task.
-const PROMPT_GROUPS: &[&str] = &[
+pub const PROMPT_GROUPS: &[&str] = &[
     "review", "plugin", "plugins", "crew", "goal", "factory", "later", "trigger", "triggers", "held", "update", "share", "settings", "git",
     "learn", "budget",
 ];
