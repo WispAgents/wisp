@@ -93,6 +93,12 @@ pub fn set_on(machine: &str) {
     let _ = ON.set(machine.to_owned());
 }
 
+/// `wisp`, or `wisp --on <machine>` for this run's machine: the start of a command a hint suggests (`To start a task
+/// with these words: wisp -- "…"` dropped `--on bee` and launched here; QA round 32).
+pub fn wisp_here() -> String {
+    ON.get().map_or_else(|| "wisp".to_owned(), |m| format!("wisp --on {m}"))
+}
+
 /// `wisp attach <id>`, with this run's `--on <machine>`: every "follow it" hint after a command run on a machine said
 /// the bare command, which looks for the task here ("no task …") (QA 2026-11-30).
 pub fn attach_cmd(id: &str) -> String {

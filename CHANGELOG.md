@@ -43,6 +43,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **`wisp open … -d` returns with the run's id** (it printed open's usage); `wisp tasks --touching` (and `ls --repo
+  --grep|--path|--agent`) with no value is refused (it listed everything, or searched for `--json`); the "To start a task
+  with these words" hint keeps `--on <machine>` (it launched here) and leaves flags out of the prompt.
 - **`wisp notes <task> --set`, `wisp open <link> --trust` and `wisp open x.wisp-task --compare` work** (refused, or
   "--compare needs a value"); `wisp import users from users.json` and `wisp mv main.rs into src/bin` launch as prompts
   (only a real `<kind>.<name>` is refused as the command typed wrong); `wisp rerun --last N --project P` includes the

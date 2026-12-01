@@ -835,7 +835,8 @@ impl UnknownVerb {
         };
         let all = words.join(" ").replace('"', "\\\"");
         let hint = HINTS.iter().find(|(g, _)| *g == self.group).map(|(_, h)| format!("\n  {h}")).unwrap_or_default();
-        format!("{have}{hint}\n  To start a task with these words: wisp -- \"{all}\"   (or quote them as one: wisp \"{all}\")")
+        let wo = crate::client::wisp_here();
+        format!("{have}{hint}\n  To start a task with these words: {wo} -- \"{all}\"   (or quote them as one: {wo} \"{all}\")")
     }
 }
 

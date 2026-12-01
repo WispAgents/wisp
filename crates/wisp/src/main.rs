@@ -439,7 +439,8 @@ async fn not_a_task(p: &Parsed, home: &Path, port: u16, mut cat: Option<wisp_cli
     if let Some(w) = words::no_task(&p.words, p.literal) {
         // the way out every slip has (QA round 15): the words as a prompt
         let all = p.words.join(" ").replace('"', "\\\"");
-        eprintln!("  ✗ no task {w}\n  To start a task with these words: wisp -- \"{all}\"   (or quote them as one: wisp \"{all}\")");
+        let wo = client::wisp_here();
+        eprintln!("  ✗ no task {w}\n  To start a task with these words: {wo} -- \"{all}\"   (or quote them as one: {wo} \"{all}\")");
         return Some(cli::USAGE_EXIT);
     }
     // a built-in group and another word (`wisp crew start`): its plugin verbs too, to name them
@@ -478,7 +479,10 @@ async fn not_a_task(p: &Parsed, home: &Path, port: u16, mut cat: Option<wisp_cli
         }
         words::NotATask::Near(w) => {
             let line = p.words.join(" ");
-            eprintln!("  ✗ wisp {line} isn't a command: did you mean wisp {w}?   (a task that says this: wisp -- {line})");
+            eprintln!(
+                "  ✗ wisp {line} isn't a command: did you mean wisp {w}?   (a task that says this: {} -- {line})",
+                client::wisp_here()
+            );
             Some(cli::USAGE_EXIT)
         }
         words::NotATask::Instead(said) => {
@@ -489,11 +493,15 @@ async fn not_a_task(p: &Parsed, home: &Path, port: u16, mut cat: Option<wisp_cli
             } else {
                 said
             };
-            eprintln!("  ✗ wisp {line} isn't a command: did you mean {said}?   (a task that says this: wisp -- {line})");
+            eprintln!("  ✗ wisp {line} isn't a command: did you mean {said}?   (a task that says this: {} -- {line})", client::wisp_here());
             Some(cli::USAGE_EXIT)
         }
         words::NotATask::Unknown(w) => {
-            eprintln!("  ✗ wisp {w} isn't a command: wisp help lists them   (a task that says this: wisp -- {})", p.words.join(" "));
+            eprintln!(
+                "  ✗ wisp {w} isn't a command: wisp help lists them   (a task that says this: {} -- {})",
+                client::wisp_here(),
+                p.words.join(" ")
+            );
             Some(cli::USAGE_EXIT)
         }
     }
@@ -653,7 +661,8 @@ async fn export_words(o: &code::Opts, port: u16) -> Result<Option<i32>> {
             // `export task <id>` is `task export <id>` typed the other way round
             let id = o.words.get(1).filter(|w| o.words.len() == 2 && scripted::names_task(w) && o.words[0].starts_with("task"));
             let hint = id.map(|i| format!("\n  A task's spec: wisp task export {i}")).unwrap_or_default();
-            eprintln!("  ✗ {e}{hint}\n  To start a task with these words: wisp -- \"{all}\"   (or quote them as one: wisp \"{all}\")");
+            let wo = client::wisp_here();
+            eprintln!("  ✗ {e}{hint}\n  To start a task with these words: {wo} -- \"{all}\"   (or quote them as one: {wo} \"{all}\")");
             return Ok(Some(cli::USAGE_EXIT));
         }
         return Ok(None);
@@ -983,14 +992,19 @@ async fn shared_and_cloud(first: &str, p: &Parsed, o: &code::Opts, port: u16, cw
         "grid" if matches!(o.words.first().map(String::as_str), Some("init" | "plan" | "deploy" | "deploys" | "diff" | "validate")) => {
             grid_cli::run(port, &o, cwd).await?
         }
-        "open" if o.words.len() == 1 && cloud_cli::is_link(&o.words[0]) => cloud_cli::open_link(&connect().await?, &o, cwd).await?,
-        "open"
-            if o.words.len() == 1
-                && (o.words[0].ends_with(".wisp-task") || o.words[0].starts_with("http") || o.words[0].starts_with("gist:")) =>
-        {
-            share_cli::open(&connect().await?, &o, cwd).await?
+        // `-d` as everywhere: a run it starts returns with its id (`open x.wisp-task --run -d` printed the usage; QA
+        // round 32)
+        "open" if undetached(&o.words).len() == 1 => {
+            let o = code::Opts { words: undetached(&o.words), ..o };
+            let w = &o.words[0];
+            if cloud_cli::is_link(w) {
+                cloud_cli::open_link(&connect().await?, &o, cwd).await?
+            } else if w.ends_with(".wisp-task") || w.starts_with("http") || w.starts_with("gist:") {
+                share_cli::open(&connect().await?, &o, cwd).await?
+            } else {
+                repo_cli::open_task(&connect().await?, &p.argv, &o, cwd).await?
+            }
         }
-        "open" if o.words.len() == 1 => repo_cli::open_task(&connect().await?, &p.argv, &o, cwd).await?,
         _ => return Ok(None),
     };
     Ok(Some(code))
