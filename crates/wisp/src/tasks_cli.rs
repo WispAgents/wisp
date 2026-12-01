@@ -729,6 +729,10 @@ async fn follow_run(c: &Client, v: &Value, name: &str, o: &Opts) -> Result<i32> 
                 if why.is_empty() { String::new() } else { paint(&st, DIM, &format!("  {why}")) }
             ));
         }
+        // what the run says beside its steps (a foreach past its cap left items out)
+        for n in w.get("notes").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str) {
+            say(&format!("  {}", paint(&st, DIM, n)));
+        }
         say(&format!("  {}", s(&w, "state")));
         return Ok(i32::from(s(&w, "state") != "done"));
     }

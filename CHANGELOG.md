@@ -14,6 +14,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A formula from elsewhere needs `--trust` to add or change a factory or a workflow** (a factory's checks run shell
+  commands, a workflow's steps run agents at the mode it names: both went in unasked), and the trust line names the
+  commands and modes; a plan's long change line keeps what the value becomes; `wisp wait` on a factory or workflow run
+  you stopped exits 1 (it exited 0); a `foreach` past 64 items says what it left out; `later plan --after` says it
+  starts once the task is marked done.
 - **A fresh install starts on an agent that can run**: with nothing picked yet, New task starts on the first
   installed agent that isn't signed out (opencode on a new wisp Grid box), not on a signed-out Claude Code. A
   signed-out agent picked on Home shows its sign-in (a link and a code) right under the composer, before the first
