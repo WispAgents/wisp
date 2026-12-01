@@ -278,7 +278,9 @@ pub async fn generated(c: &Client, cat: &Catalogue, words: &[String], argv: &[St
         "sessionId"
     };
     // (a task that isn't there is "no task", exit 4: `goal check nonexistent` said "No finished turn", exit 1)
-    for k in [task_key, "sessionId"] {
+    // and the other fields that name a task (`sandbox drop --task LAST` dropped nothing, `runtime agent sessions last`
+    // said "no task last"; QA round 47)
+    for k in [task_key, "sessionId", "session", "taskId", "task", "parentId", "of"] {
         if let Some(Value::String(s)) = args.get(k).cloned().filter(|s| s.as_str().is_some_and(|s| !s.is_empty())) {
             // `LAST` in any case is `last`, as the task verbs take it (QA round 41)
             let s = if s.eq_ignore_ascii_case("last") { "last".to_owned() } else { s };
@@ -310,6 +312,10 @@ pub async fn generated(c: &Client, cat: &Catalogue, words: &[String], argv: &[St
         }
         r => r?,
     };
+    // a verb that answers `{"error": …}` failed (`runtime agent stats last` printed it, exit 0; QA round 47)
+    if let Some(e) = out.as_object().filter(|o| o.len() == 1).and_then(|o| o.get("error")).and_then(Value::as_str) {
+        return Err(CliError::said(e.to_owned()));
+    }
     let json = own.json || argv.iter().any(|a| a == "--json");
     match crate::said::said(&v.info.id, &sent, &out, before.as_ref()).filter(|_| !json) {
         Some(line) => say(&line),

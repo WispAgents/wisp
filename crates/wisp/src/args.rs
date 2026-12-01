@@ -782,6 +782,22 @@ fn prompt_flags(input: &[String], home: &Path, cwd: &Path) -> Vec<bool> {
     mid
 }
 
+/// The words without the flags no one takes and a long one's value (`--to file`, `--timout 5`).
+fn without_strays(words: &[String], strays: &[String]) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut it = words.iter().peekable();
+    while let Some(w) = it.next() {
+        if strays.contains(w) {
+            if w.starts_with("--") && !w.contains('=') {
+                it.next_if(|v| !v.starts_with('-'));
+            }
+            continue;
+        }
+        out.push(w.clone());
+    }
+    out
+}
+
 pub fn parse(input: &[String], env_port: Option<&str>, home: &Path, cwd: &Path) -> Result<Parsed, UsageError> {
     let mut argv: Vec<String> = Vec::with_capacity(input.len());
     let mut flags = Flags::defaults(env_port);
@@ -881,17 +897,7 @@ pub fn parse(input: &[String], env_port: Option<&str>, home: &Path, cwd: &Path) 
         let counted: Vec<String> = w.iter().filter(|x| !strays.contains(x)).cloned().collect();
         // a command's line, or `<verb> LAST` with no sentence after it (`Show LAST` launched, `notes LAST` printed the
         // usage; QA round 45): a stray's value (`--to file`) is no sentence
-        let mut said: Vec<String> = Vec::new();
-        let mut it = w.iter().peekable();
-        while let Some(x) = it.next() {
-            if strays.contains(x) {
-                if x.starts_with("--") && !x.contains('=') {
-                    it.next_if(|v| !v.starts_with('-'));
-                }
-                continue;
-            }
-            said.push(x.clone());
-        }
+        let said = without_strays(&w, &strays);
         if w != words && (command_of(&counted, literal, home, &at).is_some() || !crate::words::last_sentence(&said)) {
             (words, argv) = (w, a);
         }
@@ -899,9 +905,10 @@ pub fn parse(input: &[String], env_port: Option<&str>, home: &Path, cwd: &Path) 
     // a flag no one takes is counted out: `stop last --bgus` was no longer "stop and task ids", fell to a launch and
     // its hint launched "stop last --bgus" (QA round 40); the command refuses the flag itself
     // Only for the commands that do (`commands::own_flags`): `wisp serve --port 4977 --bogus` started a server that never
-    // returned (the CI hang); the others keep the stray in their words and refuse the line as before
+    // returned (the CI hang); the others keep the stray in their words and refuse the line as before. A stray's value
+    // too: `wait last --timout 5` read as `wait last 5`, a sentence, and launched a hint (QA round 47)
     let checks = words.first().is_some_and(|w| crate::commands::own_flags(w).is_some());
-    let counted: Vec<String> = words.iter().filter(|w| !(checks && strays.contains(w))).cloned().collect();
+    let counted = if checks { without_strays(&words, &strays) } else { words.clone() };
     // …but one before the command word is no command's: `wisp --verbsoe stop last` ran `stop` with "stop" as its first
     // task and stopped the running one (QA round 42); the launch refuses it ("wisp takes no --verbsoe")
     let before = words.first().is_some_and(|w| strays.contains(w));

@@ -1250,7 +1250,11 @@ pub fn launch_refused(p: &Parsed) -> Option<(String, i32)> {
     };
     // a folder that's there, as `--cwd` (`--also /nonexistent` launched with it in the spec; QA round 36)
     let also = || f.also.iter().find(|d| !d.is_dir()).map(|d| format!("--also {}: no such folder. Nothing was launched", d.display()));
-    let words = || bad_launch_words(f.mode.as_deref(), f.effort.as_deref(), f.model.as_deref()).or_else(lone_timeout).or_else(also);
+    // `-d` returns at once, `--wait` waits: both, and `-d` was dropped (QA round 47)
+    let both =
+        || (f.detach && f.wait).then(|| "-d returns at once and --wait waits for the end: pick one. Nothing was launched".to_owned());
+    let words =
+        || bad_launch_words(f.mode.as_deref(), f.effort.as_deref(), f.model.as_deref()).or_else(lone_timeout).or_else(also).or_else(both);
     let said = match steering(p) {
         // the commands that start or steer a run take the same words a launch does: `reply --effort bogus` was queued,
         // `rerun --effort bogus` stored it, `--mode bogus` said serde's "unknown variant" (QA 2026-11-30)

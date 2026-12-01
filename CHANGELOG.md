@@ -48,6 +48,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   Cursor CLI the update kept in `~/.local/share/cursor-agent/versions/` (the row's version says "kept Cursor CLI"),
   or, with none kept, Settings → Agents, `wisp accounts harnesses` and a refused run say "Cursor CLI is now Grok
   Build" and point to the Grok harness.
+- **`wisp wait last --timout 5` refuses the typo** (the value read as a sentence and the line became a launch hint);
+  `-d` with `--wait` is refused instead of dropping `-d`; plugin verbs take `last` and short ids in every field that
+  names a task (`--task`, `--session`, `--of` …), and a verb that answers an error exits 1.
 - **A misspelled task verb with `LAST` is refused** (`wisp shwo LAST` launched); `LAST` after a command's own option
   (`rerun --steps 1 LAST`) and a task after `notes --set …` are read; `ship`, `risk`, `history` and `lsp` verbs take
   `last` and short ids; a plugin verb's refusal hint keeps its own `--port`/`--agent`/`--on` in the prompt instead of
