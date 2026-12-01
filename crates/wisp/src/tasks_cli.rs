@@ -397,6 +397,20 @@ pub async fn run_overlay(c: &Client, o: &Opts, flags: &crate::args::Flags, cwd: 
                 _ => return Err(CliError::Usage(format!("wisp run {first} --formula … takes name=value inputs, not {word:?}"))),
             }
         }
+        // what `validate -f` says of it first: an agent or machine it names that isn't there (`on: buildbox` ran here
+        // and ended done; workflows QA round 14)
+        let plan = c.cmd("resources.plan", json!({ "resources": loaded.resources })).await?;
+        let mine: Vec<&str> = plan
+            .get("problems")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .filter(|p| p.starts_with(&format!("workflows.{first}")) || p.starts_with(&format!("workflow.{first}")))
+            .collect();
+        if !mine.is_empty() {
+            return Err(CliError::said(format!("{first} can't run: {}", mine.join("; "))));
+        }
         let here = flags.cwd.clone().unwrap_or_else(|| cwd.to_owned()).display().to_string();
         let a = json!({ "name": first, "spec": w.spec, "inputs": inputs, "project": o.project, "cwd": here });
         let v = c.cmd("workflows.run", a).await?;
@@ -617,20 +631,22 @@ pub async fn rerun(c: &Client, o: &Opts, cwd: &Path) -> Result<i32> {
 
 /// A run reruns as it ran: `--from` and `--formula` are a task's (they were dropped; workflows QA round 12).
 async fn refuse_run_flags(c: &Client, id: &str, o: &Opts) -> Result<()> {
-    if (o.from.is_some() || !o.formulas.is_empty()) && is_run_task(c, id).await {
+    if (o.from.is_some() || !o.formulas.is_empty())
+        && let Some(name) = run_task_workflow(c, id).await
+    {
+        // (its workflow named: it said `wisp run <name>`; workflows QA round 13)
         return Err(CliError::Usage(format!(
-            "{id} is a workflow run: it reruns as it ran (wisp rerun {id}); for the workflow as it is now, wisp run <name> [k=v…]"
+            "{id} is a workflow run: it reruns as it ran (wisp rerun {id}); for the workflow as it is now, wisp run {name} [k=v…]"
         )));
     }
     Ok(())
 }
 
-/// Whether `id` is the task a workflow run was made for (`wisp run <workflow>`'s).
-async fn is_run_task(c: &Client, id: &str) -> bool {
-    let Ok(t) = c.cmd("runtime.get", json!({ "id": id })).await else { return false };
-    t.pointer("/ext/wisp.workflows/runs")
-        .and_then(Value::as_array)
-        .is_some_and(|runs| runs.iter().any(|r| s(r, "id") == id && r.get("held").and_then(Value::as_bool) == Some(true)))
+/// The workflow `id`'s run is of, when `id` is the task a run was made for (`wisp run <workflow>`'s).
+async fn run_task_workflow(c: &Client, id: &str) -> Option<String> {
+    let t = c.cmd("runtime.get", json!({ "id": id })).await.ok()?;
+    let runs = t.pointer("/ext/wisp.workflows/runs").and_then(Value::as_array)?;
+    runs.iter().find(|r| s(r, "id") == id && r.get("held").and_then(Value::as_bool) == Some(true)).map(|r| s(r, "workflow").to_owned())
 }
 
 /// `id` is the task a workflow run was made for (`wisp run <workflow>`): that workflow started again with the inputs

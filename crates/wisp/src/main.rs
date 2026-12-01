@@ -1578,7 +1578,12 @@ async fn launch_and_open(p: &Parsed, home: &Path, port: u16, cwd: &str) -> Resul
         eprintln!("{no}");
         return Ok(cli::USAGE_EXIT);
     }
-    let prompt = p.words.join(" ");
+    // `wisp run "<prompt>"`: one quoted argument after `run` is that prompt (it sent "run <prompt>"; workflows QA rounds
+    // 12, 14)
+    let prompt = match p.words.as_slice() {
+        [run, one] if run == "run" && one.contains(char::is_whitespace) => one.clone(),
+        _ => p.words.join(" "),
+    };
     let mut args = scripted::launch_args(&p.flags, &prompt, cwd);
     scripted::in_project(&c, &mut args).await;
     termctx_cli::attach(&c, p, &mut args, &prompt, cwd, home).await;

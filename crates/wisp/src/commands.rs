@@ -165,13 +165,7 @@ pub async fn run(p: &Parsed, cmd: &str, args: &[String], cwd: &str, port: u16) -
         }
         // each task named (`wisp stop A B` stopped only A, QA 2026-11-30), `last` and short ids too
         "stop" if args.len() > 1 => return stop_each(&c, f, args).await,
-        "stop" => {
-            let id = sc::whole_id(&c, need(args.first(), "session id")?).await?;
-            c.cmd("runtime.stop", json!({ "id": id })).await.map_err(CliError::not_found)?;
-            // `--json` names the task, as `stop A B` does (it echoed the empty reply, `{}`; QA 2026-11-30)
-            out(f, &json!({ "id": id, "stopped": true }), "  ✓ stopped");
-            Ok(())
-        }
+        "stop" => stop(&c, f, args).await,
         "held" => held(&c, f, args).await,
         "ship" => {
             let id = need(args.first(), "session id")?;
@@ -250,7 +244,12 @@ async fn launch(c: &Client, p: &Parsed, args: &[String], cwd: &str, limit: Durat
     {
         return Err(CliError::said(no.trim().trim_start_matches("✗ ")));
     }
-    let prompt = args.join(" ");
+    // `wisp run "<prompt>"` (one quoted argument after `run`) is that prompt, as with `--wait` (it sent "run <prompt>";
+    // workflows QA rounds 12, 14)
+    let prompt = match args {
+        [run, one] if run == "run" && one.contains(char::is_whitespace) => one.clone(),
+        _ => args.join(" "),
+    };
     // a factory runs its own builders side by side (`stations.build.agents`), its own way (ADR-0114)
     if f.factory.is_some() && (f.compare.is_some() || !f.tries.is_empty()) {
         return Err(CliError::said("--factory runs its own stations: compare builders with stations.build.agents in the factory"));
@@ -374,8 +373,10 @@ fn wisp_automations_params(prompt: &str) -> String {
 async fn recipe_run(c: &Client, p: &Parsed, args: &[String], cwd: &str, limit: std::time::Duration) -> Result<i32> {
     // one quoted argument is the prompt (`wisp run "add a pow function"` sent "run add a pow function"; workflows QA
     // round 12); words typed bare keep `run` (`wisp run the tests`)
-    let prompt = match args {
-        [one] if one.contains(char::is_whitespace) => one.clone(),
+    // (the line as typed: the words here are split by then)
+    let typed: Vec<&String> = p.argv.iter().skip_while(|a| *a != "run").skip(1).filter(|a| !a.starts_with('-')).collect();
+    let prompt = match typed.as_slice() {
+        [one] if one.contains(char::is_whitespace) => (*one).clone(),
         _ => std::iter::once("run".to_owned()).chain(args.iter().cloned()).collect::<Vec<_>>().join(" "),
     };
     let mut a = sc::launch_args(&p.flags, &prompt, cwd);
@@ -393,6 +394,21 @@ async fn recipe_run(c: &Client, p: &Parsed, args: &[String], cwd: &str, limit: s
     }
     out(&p.flags, &m, &format!("  ◌ launched: {prompt}  ({id})\n    {}", crate::client::attach_cmd(&id)));
     Ok(0)
+}
+
+/// `wisp stop <id>`: a task that already ended says so, nothing ran to stop (it said "✓ stopped"; workflows QA round
+/// 14); `--json` names the task, as `stop A B` does (it echoed the empty reply, `{}`; QA 2026-11-30).
+async fn stop(c: &Client, f: &crate::args::Flags, args: &[String]) -> Result<()> {
+    let id = sc::whole_id(c, need(args.first(), "session id")?).await?;
+    let was = c.cmd("runtime.get", json!({ "id": id })).await.map_err(CliError::not_found)?;
+    if !matches!(s(&was, "state"), "running" | "waiting") {
+        let said = format!("  nothing to stop: {id} isn't running ({})", s(&was, "state"));
+        out(f, &json!({ "id": id, "stopped": false, "state": s(&was, "state") }), &said);
+        return Ok(());
+    }
+    c.cmd("runtime.stop", json!({ "id": id })).await.map_err(CliError::not_found)?;
+    out(f, &json!({ "id": id, "stopped": true }), "  ✓ stopped");
+    Ok(())
 }
 
 /// `wisp held <id> start|without|skip`: a turn held before it started (audit D4: the only way was `wisp runtime

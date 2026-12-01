@@ -21,6 +21,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **`wisp run "<prompt>"` sends the prompt as typed** (it sent "run <prompt>" without `--wait`); a factory launched
+  with `--formula … --wait` waits for the factory; workflow inputs with `required: false` are optional and `type: choice`
+  inputs take one of their `options`; `${{ }}` works in a step's `title` and `project`; `validate` says how to read a
+  matrix or foreach step's output; `wisp run <wf> --formula F` checks F's agents and machines first; `wisp stop` on a
+  task that already ended says there's nothing to stop.
 - **Deleting a line from a formula now deletes it in wisp.** Take `debounce: 5m` out of a trigger's file and
   `wisp apply` used to say "nothing to change" and keep it, so every event still waited 5 minutes. Now the plan shows
   `debounce: "5m" → —` and applies it. Changes made only in the app (a trigger switched off) still survive an apply.
@@ -28,6 +33,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   removes what a laptop deployed (it kept them as "not from this formula").
 - **Clearing an agent's `effort` (or any text field) in a formula no longer fails the apply** with "expected a string".
 
+- **A workflow step whose agent never started says why** (`no harness gpt5`); inputs written as declarations
+  (`{ required: true }`, `{ type: number, default: 3 }`) work as such and their type is checked; `workflows_run` with
+  `notify: false` no longer promises a message; `workflows status <workflow name>` says how to find its runs.
 - **A workflow step that couldn't start says why** (it said "it ended error"); `validate` says when a prompt opens a
   `${{` it doesn't close, when an `output:` isn't a JSON Schema, and that a workflow's own `on:` starts nothing (a
   trigger does); `wisp wait <run>` right after `stop` shows the stopped run; `wisp_wait`/`wisp_get` over `wisp mcp`
