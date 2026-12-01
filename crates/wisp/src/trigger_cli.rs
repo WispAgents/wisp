@@ -198,6 +198,14 @@ fn said_out(v: &Value, json: bool) {
 }
 
 /// `wisp trigger test`: each event's dry run, and the prompt it would send.
+/// `wisp trigger fire`: what it started, exit 1 when that failed, as a script reads it (it printed "failed: …" and
+/// exited 0; workflows QA round 18).
+async fn fire(c: &Client, a: Value, json: bool) -> Result<i32> {
+    let out = c.cmd("automations.trigger.fire", a).await?;
+    said_out(&out, json);
+    Ok(i32::from(out.get("result").and_then(Value::as_str) == Some("failed")))
+}
+
 async fn dry_run(c: &Client, name: String, said: &Said, json: bool) -> Result<()> {
     let mut args = json!({ "name": name });
     if let Some(e) = said.vals.get("event") {
@@ -290,7 +298,7 @@ async fn trigger(c: &Client, p: &Parsed, verb: &str, s: &Said, cwd: &str) -> Res
             if let Some(pl) = s.vals.get("payload") {
                 a["payload"] = json_arg(pl)?;
             }
-            said_out(&c.cmd("automations.trigger.fire", a).await?, json);
+            return fire(c, a, json).await;
         }
         "test" => dry_run(c, name()?, s, json).await?,
         "log" => {

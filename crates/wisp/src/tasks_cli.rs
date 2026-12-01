@@ -768,7 +768,8 @@ fn input_value(v: &Value) -> Value {
     if let Some(path) = v.as_str().and_then(|t| t.strip_prefix('@')).filter(|p| !p.is_empty())
         && let Ok(text) = std::fs::read_to_string(path)
     {
-        return json!(text);
+        // a JSON file is its JSON, as typed inline (`cfg=@cfg.json` was refused as text; workflows QA round 18)
+        return input_value(&json!(text.trim()));
     }
     match v.as_str().map(str::trim) {
         // `dry=false` is false, as `if: inputs.dry == false` reads it (it stayed the text "false"; workflows QA round 11)

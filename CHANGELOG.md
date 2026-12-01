@@ -60,6 +60,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A whole-number workflow input stays whole** (`pr=1234` reached the prompt as `1234.0`) and `type: integer` refuses
+  fractions; `k=@file.json` passes the file's JSON; `validate` says what one run of a matrix or foreach step gives;
+  `wisp trigger fire` exits 1 when what it started failed.
 - **A workflow step with `steps:` and an `output:` schema is asked for its output on its last turn** (it was asked on
   the first and judged on the last); a declared boolean or number input given as text is that value; `k=@file` with
   no such file is refused before the run; `validate` checks a step's `effort` and says when `pr: number` would be a

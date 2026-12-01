@@ -233,6 +233,14 @@ fn undeclared(w: &WorkflowSpec, t: &str, p: &str) -> Option<String> {
     // workflows QA round 14), an index reads one run
     if !step.matrix.is_empty() || !step.foreach.trim().is_empty() {
         let index = field.is_empty() || field.bytes().all(|b| b.is_ascii_digit());
+        // one run of it gives .matrix (its item), .state and .output (`output[0].item.path` read nothing; workflows QA
+        // round 18)
+        if index
+            && let Some(next) =
+                parts.next().map(|x| x.split('[').next().unwrap_or(x)).filter(|x| !matches!(*x, "matrix" | "state" | "output"))
+        {
+            return Some(format!("one run of {t} gives .matrix (its item: .matrix.item), .state and .output, not .{next}"));
+        }
         return (!index).then(|| {
             format!("{t} runs once per {} and its output is the list of those runs: read tasks.{t}.output (all of them) or tasks.{t}.output[0].output.{field}", if step.matrix.is_empty() { "item" } else { "combination" })
         });
@@ -461,7 +469,13 @@ impl Run {
                 Some(t) if list => json!(t.split([',', '\n']).map(str::trim).filter(|x| !x.is_empty()).collect::<Vec<_>>()),
                 Some("true") if ty == Some("boolean") => json!(true),
                 Some("false") if ty == Some("boolean") => json!(false),
-                Some(t) if matches!(ty, Some("number" | "integer")) => t.trim().parse::<f64>().map_or_else(|_| v.clone(), |n| json!(n)),
+                // a whole number stays whole (`pr=1234` reached the prompt as `1234.0`; workflows QA round 18)
+                Some(t) if matches!(ty, Some("number" | "integer")) => t
+                    .trim()
+                    .parse::<i64>()
+                    .map(|n| json!(n))
+                    .or_else(|_| t.trim().parse::<f64>().map(|n| json!(n)))
+                    .unwrap_or_else(|_| v.clone()),
                 _ => v.clone(),
             };
             inputs.insert(k.clone(), v);
