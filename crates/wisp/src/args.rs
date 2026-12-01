@@ -95,10 +95,11 @@ pub const HELP: &str = "usage:
   wisp tasks --touching <path>|--tracked   the tracked tasks (.wisp/tasks) behind a path, or all of them   (--json)
   wisp sdk types ts|py [FILE]   typed commands for the SDKs (a .d.ts or a .pyi), from the same catalogue
   wisp -- ls the repo           a task that starts with a command's word; or quote it as one: wisp \"computer start fails\"
-                                (after a command group, computer, cloud, grid, crew, plugin, settings…, one word it
-                                doesn't have is an error naming its verbs; two or more are a task: wisp share the results
-                                with the team. show, stop, wait, reply, attach and btw take a task's id or last; other
-                                words after them are a task: wisp show me where the bug is)
+                                (after review, plugin, crew, goal, later, update, share, settings, git…, one word it
+                                doesn't have is an error naming its verbs and two or more are a task: wisp share the
+                                results with the team; computer, cloud, grid, task, hook, mcp… always name their verbs.
+                                show, stop, wait, reply, attach and btw take a task's id or last; other words after them
+                                are a task: wisp show me where the bug is)
 
 launch options: --mode plan|edits|auto  --agent claude|codex|opencode|cursor|antigravity|grok|copilot  --model ID  --effort LEVEL
                 --cwd DIR  --also DIR (repeatable)  --wait  --json  --no-worktree  --compare agent[:model],…: one task per harness
@@ -408,7 +409,8 @@ fn last_spelled(words: &mut [String], argv: &mut [String]) {
         "ship", "merge",
     ];
     // only after a word that takes a task: a prompt's own `LAST` stays as typed
-    if !words.first().is_some_and(|v| TASK_VERBS.contains(&v.as_str())) {
+    // the verb in any case too (`Show LAST` launched; round 24): its own slip is said then
+    if !words.first().is_some_and(|v| TASK_VERBS.contains(&v.to_lowercase().as_str())) {
         return;
     }
     let Some(w) = words.get(1).filter(|w| *w != "last" && w.eq_ignore_ascii_case("last")).cloned() else { return };
