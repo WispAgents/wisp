@@ -1617,3 +1617,13 @@ fn strict_groups_keep_flags_and_a_slip_before_an_id_is_refused() {
     let z = p(&["show", "last", "week's", "logs"]);
     assert!(z.command.is_none() && not_a_task(&z.words, z.literal, &plugins).is_none(), "a sentence with last launches");
 }
+
+/// QA 2026-12-01 (round 50): round 49's "slip before an id" rule took `reply <id> <text>` for a slip, so the text lost
+/// wisp's flags (`reply <id> explain the --mode plan option` switched to plan); `--factory` mid-prompt was wisp's.
+#[test]
+fn reply_text_to_an_id_keeps_its_words_and_factory_mid_prompt_is_a_word() {
+    let r = p(&["reply", "01a230b04939", "please", "explain", "the", "--mode", "plan", "option", "now"]);
+    assert!(r.flags.mode.is_none() && r.words.contains(&"--mode".to_owned()), "{:?}", r.words);
+    let f = p(&["Please", "review", "the", "--factory", "default", "flow", "today"]);
+    assert!(f.flags.factory.is_none() && f.words.contains(&"--factory".to_owned()), "{:?}", f.words);
+}
