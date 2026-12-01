@@ -4,17 +4,23 @@
 //! takes no MCP server by flag), `detect` (`WISP_CURSOR_BIN` or `cursor-agent` on PATH, its version,
 //! `--list-models`), the launch, a driver over `wisp-cursor-core`'s parser with the file tracker on,
 //! and the resume command.
+//!
+//! Cursor became Grok Build (2026-11-30): an auto-update can repoint `cursor-agent` at Grok's binary. `detect` reads its
+//! banners (`wisp_cursor_core::grok_build`) and never runs Grok as Cursor: it falls back to the newest Cursor CLI the
+//! update kept under `~/.local/share/cursor-agent/versions/`, or, with none, says so on the row and refuses the run
+//! with a pointer to the Grok harness.
 
 mod driver;
 pub mod sessions;
 
 use std::sync::{Arc, Mutex};
 
+use wisp_cursor_core::grok_build::{is_cursor_version, is_grok_help, is_grok_version, kept_candidates, versions_dir};
 use wisp_cursor_core::{CursorParser, args, list_models};
 use wisp_harness_kit::RunPaths;
 use wisp_harness_kit::detect::version_in;
 use wisp_harness_kit::protocol::{FileNote, attachment_note};
-use wisp_kernel::{BoxFuture, Manifest, Plugin, Result, Setup};
+use wisp_kernel::{BoxFuture, Manifest, Plugin, Result, Setup, WireError};
 use wisp_runtime_api::harness::{
     ExecReq, HarnessFound, HarnessInfo, HarnessLogin, HarnessModel, HarnessRun, HarnessSys, Launch, ResumeCommand, ResumeOptions,
     RunDriver, SetupTip, Stdin,
@@ -23,6 +29,23 @@ use wisp_runtime_api::model::Mode;
 use wisp_runtime_api::{HARNESS, Harness};
 
 pub const DEFAULT_BIN: &str = "cursor-agent";
+
+/// The row's words, its doctor line and a refused run's, when `cursor-agent` is Grok Build and no Cursor CLI was kept.
+pub const GROK_NOW: &str =
+    "Cursor CLI is now Grok Build: cursor-agent runs Grok, so wisp won't run it as Cursor. Use the Grok harness instead.";
+/// The note beside a kept Cursor CLI's version.
+const KEPT_NOTE: &str = "kept Cursor CLI; cursor-agent is Grok Build now";
+/// How many kept Cursor CLIs `detect` tries, newest first.
+const KEPT_TRIES: usize = 3;
+
+/// What `detect` found when the `cursor-agent` on PATH turned out to be Grok Build.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Swapped {
+    /// the program that answers as Grok (never launched as Cursor)
+    from: String,
+    /// the newest Cursor CLI the update left in `versions/`, which runs instead
+    kept: Option<String>,
+}
 
 pub fn info() -> HarnessInfo {
     HarnessInfo {
@@ -103,11 +126,13 @@ pub struct CursorHarness {
     info: HarnessInfo,
     bin: Mutex<Option<String>>,
     login: HarnessLogin,
+    /// set by each `detect`: `cursor-agent` is Grok Build (cached with the probes' memo; a re-check reads it again)
+    swapped: Mutex<Option<Swapped>>,
 }
 
 impl Default for CursorHarness {
     fn default() -> Self {
-        Self { info: info(), bin: Mutex::new(None), login: login() }
+        Self { info: info(), bin: Mutex::new(None), login: login(), swapped: Mutex::new(None) }
     }
 }
 
@@ -119,6 +144,46 @@ impl CursorHarness {
             .and_then(|b| b.clone())
             .or_else(|| std::env::var("WISP_CURSOR_BIN").ok().filter(|b| !b.is_empty()))
             .unwrap_or_else(|| DEFAULT_BIN.to_owned())
+    }
+
+    fn swapped(&self) -> Option<Swapped> {
+        self.swapped.lock().ok().and_then(|s| s.clone())
+    }
+
+    /// `cursor-agent` is Grok Build and no Cursor CLI was kept: nothing to run as Cursor.
+    fn grok_only(&self) -> bool {
+        self.swapped().is_some_and(|s| s.kept.is_none())
+    }
+
+    fn set_swapped(&self, s: Option<Swapped>) {
+        if let Ok(mut g) = self.swapped.lock() {
+            *g = s;
+        }
+    }
+
+    /// The newest Cursor CLI an update kept that still answers as Cursor, with its `--version` line.
+    async fn kept(sys: &dyn HarnessSys) -> Option<(String, String)> {
+        if sys.platform() == "win32" {
+            return None;
+        }
+        let home = sys.home();
+        let names = sys.list_dir(&versions_dir(&home)).await;
+        for c in kept_candidates(&home, &names, KEPT_TRIES) {
+            if let Some(line) = output(sys, &c, &["--version"]).await.filter(|l| is_cursor_version(l)) {
+                return Some((c, line));
+            }
+        }
+        None
+    }
+}
+
+/// Whether `bin` is Grok Build: its `--version` (when it answered) names grok, or, when that isn't Cursor's date-and-hash
+/// version, its `--help` opens with Grok Build's banner. The Cursor CLI costs no second probe.
+async fn is_grok_build(sys: &dyn HarnessSys, bin: &str, line: Option<&str>) -> bool {
+    match line {
+        Some(l) if is_grok_version(l) => true,
+        Some(l) if is_cursor_version(l) => false,
+        _ => output(sys, bin, &["--help"]).await.is_some_and(|h| is_grok_help(&h)),
     }
 }
 
@@ -144,8 +209,34 @@ impl Harness for CursorHarness {
             };
             // both at once: a CLI that hangs costs one time limit, not two
             let found = wisp_harness_kit::probe::gated(output(sys, &bin, &["--version"]), output(sys, &bin, &["--list-models"])).await;
-            let Some((line, listed)) = found else {
-                return HarnessFound { available: false, error: Some("cursor-agent --version failed".into()), ..HarnessFound::default() };
+            let line_of = found.as_ref().map(|(l, _)| l.as_str());
+            let (bin, line, listed, kept) = if is_grok_build(sys, &bin, line_of).await {
+                let Some((kept, kline)) = Self::kept(sys).await else {
+                    tracing::warn!(bin = %bin, "cursor-agent is Grok Build and no Cursor CLI was kept: Cursor is off");
+                    self.set_swapped(Some(Swapped { from: bin.clone(), kept: None }));
+                    let v = line_of.map(version_in).filter(|v| !v.is_empty());
+                    return HarnessFound {
+                        available: false,
+                        error: Some(GROK_NOW.into()),
+                        version: v,
+                        bin: Some(bin),
+                        ..HarnessFound::default()
+                    };
+                };
+                tracing::warn!(bin = %bin, kept = %kept, "cursor-agent is Grok Build: running the kept Cursor CLI");
+                self.set_swapped(Some(Swapped { from: bin, kept: Some(kept.clone()) }));
+                let listed = output(sys, &kept, &["--list-models"]).await;
+                (kept, kline, listed, true)
+            } else {
+                self.set_swapped(None);
+                let Some((line, listed)) = found else {
+                    return HarnessFound {
+                        available: false,
+                        error: Some("cursor-agent --version failed".into()),
+                        ..HarnessFound::default()
+                    };
+                };
+                (bin, line, listed, false)
             };
             if let Ok(mut b) = self.bin.lock() {
                 *b = Some(bin.clone());
@@ -159,9 +250,11 @@ impl Harness for CursorHarness {
                 resolves: None,
             }));
             let v = version_in(&line);
+            let v = if v.is_empty() { line.trim().to_owned() } else { v };
             HarnessFound {
                 available: true,
-                version: Some(if v.is_empty() { line.trim().to_owned() } else { v }),
+                version: Some(if kept { format!("{v} ({KEPT_NOTE})") } else { v }),
+                error: kept.then(|| format!("Cursor CLI is now Grok Build; wisp runs the Cursor CLI kept at {bin}")),
                 bin: Some(bin),
                 models: Some(models),
                 ..HarnessFound::default()
@@ -181,6 +274,10 @@ impl Harness for CursorHarness {
         env: &'a std::collections::BTreeMap<String, String>,
     ) -> BoxFuture<'a, Option<serde_json::Value>> {
         Box::pin(async move {
+            // Grok Build's `about` isn't Cursor's plan
+            if self.grok_only() {
+                return None;
+            }
             let req = ExecReq {
                 program: self.bin(),
                 args: ["about", "--format", "json"].map(str::to_owned).to_vec(),
@@ -195,7 +292,13 @@ impl Harness for CursorHarness {
     }
 
     fn launch(&self, run: &HarnessRun) -> Result<Launch> {
-        Ok(launch(run, &run.bin.clone().unwrap_or_else(|| self.bin())))
+        let swapped = self.swapped();
+        if swapped.as_ref().is_some_and(|s| s.kept.is_none()) {
+            return Err(WireError::unavailable(GROK_NOW));
+        }
+        // a run pinned to the program that turned into Grok Build runs the kept Cursor CLI
+        let pinned = run.bin.clone().filter(|b| swapped.as_ref().is_none_or(|s| *b != s.from));
+        Ok(launch(run, &pinned.unwrap_or_else(|| self.bin())))
     }
 
     fn driver(&self, run: &HarnessRun) -> Box<dyn RunDriver> {
@@ -204,6 +307,9 @@ impl Harness for CursorHarness {
     }
 
     fn setup(&self, platform: &str) -> Option<SetupTip> {
+        if self.grok_only() {
+            return Some(SetupTip { tip: GROK_NOW.into(), command: None, url: Some("https://x.ai/cli".into()) });
+        }
         Some(SetupTip {
             tip: "Install the Cursor CLI, then run cursor-agent login. The Cursor editor doesn’t include it".into(),
             command: (platform != "win32").then(|| "curl https://cursor.com/install -fsS | bash".into()),
@@ -212,6 +318,9 @@ impl Harness for CursorHarness {
     }
 
     fn resume_command(&self, o: &ResumeOptions) -> Option<ResumeCommand> {
+        if self.grok_only() {
+            return None;
+        }
         let mut argv = vec![self.bin()];
         if let Some(r) = o.resume_id.as_ref().filter(|r| !r.is_empty()) {
             argv.extend(["--resume".to_owned(), r.clone()]);
@@ -291,11 +400,15 @@ mod tests {
         dirs: std::collections::BTreeMap<String, Vec<String>>,
         files: std::collections::BTreeMap<String, String>,
         seen: Mutex<Vec<Vec<String>>>,
+        /// what `which` finds
+        on_path: Option<String>,
     }
 
     impl HarnessSys for FakeSys {
         fn exec(&self, req: ExecReq) -> BoxFuture<'_, Result<wisp_runtime_api::harness::ExecOut>> {
-            let got = self.out.get(&req.args.join(" ")).cloned();
+            // "<program> <args>" for one program's answer, else "<args>" for any program's
+            let args = req.args.join(" ");
+            let got = self.out.get(&format!("{} {args}", req.program)).or_else(|| self.out.get(&args)).cloned();
             if let Ok(mut s) = self.seen.lock() {
                 s.push(req.args);
             }
@@ -305,7 +418,8 @@ mod tests {
             })
         }
         fn which(&self, _: &str) -> BoxFuture<'_, Option<String>> {
-            Box::pin(async { None })
+            let b = self.on_path.clone();
+            Box::pin(async move { b })
         }
         fn read_file(&self, p: &str) -> BoxFuture<'_, Option<String>> {
             let f = self.files.get(p).cloned();
@@ -341,5 +455,78 @@ mod tests {
         assert_eq!(sys.seen.lock().map(|s| s.clone()).unwrap_or_default(), [["about", "--format", "json"]]);
         let none = FakeSys::default();
         assert_eq!(h.live_limits(&none, &std::collections::BTreeMap::new()).await, None, "about failed: nothing made up");
+    }
+
+    const CURSOR_V: &str = include_str!("../../core/tests/cli/cursor-version.txt");
+    const GROK_V: &str = include_str!("../../core/tests/cli/grok-build-version.txt");
+    const GROK_H: &str = include_str!("../../core/tests/cli/grok-build-help.txt");
+    const BIN: &str = "/home/test/.local/bin/cursor-agent";
+    const VERSIONS: &str = "/home/test/.local/share/cursor-agent/versions";
+
+    fn on_path(version: (i32, &str)) -> FakeSys {
+        let mut sys = FakeSys { on_path: Some(BIN.into()), ..FakeSys::default() };
+        sys.out.insert(format!("{BIN} --version"), (version.0, version.1.into()));
+        sys
+    }
+
+    /// The Cursor CLI as it was: found, its version, no Grok probe (`--help` never runs), nothing swapped.
+    #[tokio::test]
+    async fn the_cursor_cli_is_found_as_before() {
+        let sys = on_path((0, CURSOR_V));
+        let h = CursorHarness::default();
+        let f = h.detect(&sys).await;
+        assert!(f.available && f.error.is_none());
+        assert_eq!((f.version.as_deref(), f.bin.as_deref()), (Some("2026.11.13-eacade1"), Some(BIN)));
+        assert!(sys.seen.lock().is_ok_and(|s| !s.iter().any(|a| a == &["--help"])), "no second probe");
+        assert!(h.launch(&HarnessRun::default()).is_ok());
+        assert!(h.setup("darwin").is_some_and(|t| t.tip.contains("Install the Cursor CLI")));
+    }
+
+    /// `cursor-agent` answers as Grok Build (captured banner) and an update kept the Cursor CLIs: the newest that still
+    /// answers as Cursor runs, by its own path, and the row says so. A run pinned to the swapped program runs it too.
+    #[tokio::test]
+    async fn grok_build_on_path_runs_the_newest_kept_cursor_cli() {
+        let mut sys = on_path((0, GROK_V));
+        sys.dirs.insert(VERSIONS.into(), ["2026.10.22-27dcf5f", "2026.11.13-eacade1", "2026.10.01-e373342"].map(str::to_owned).to_vec());
+        let newest = format!("{VERSIONS}/2026.11.13-eacade1/cursor-agent");
+        let older = format!("{VERSIONS}/2026.10.22-27dcf5f/cursor-agent");
+        // the newest one's gone bad (it answers as Grok too): the next one runs
+        sys.out.insert(format!("{newest} --version"), (0, GROK_V.into()));
+        sys.out.insert(format!("{older} --version"), (0, "2026.10.22-27dcf5f\n".into()));
+        let h = CursorHarness::default();
+        let f = h.detect(&sys).await;
+        assert!(f.available);
+        assert_eq!(f.bin.as_deref(), Some(older.as_str()));
+        assert_eq!(f.version.as_deref(), Some("2026.10.22-27dcf5f (kept Cursor CLI; cursor-agent is Grok Build now)"));
+        assert!(f.error.is_some_and(|e| e.contains("Grok Build") && e.contains(&older)));
+        let pinned = HarnessRun { bin: Some(BIN.into()), ..HarnessRun::default() };
+        assert_eq!(h.launch(&pinned).map(|l| l.program).ok().as_deref(), Some(older.as_str()), "never the Grok binary");
+        let o = ResumeOptions { resume_id: Some("c1".into()), ..ResumeOptions::default() };
+        assert_eq!(h.resume_command(&o).map(|c| c.argv[0].clone()).as_deref(), Some(older.as_str()));
+    }
+
+    /// `cursor-agent` is Grok Build (by `--help` when `--version` says neither) and nothing was kept: the row is off
+    /// with the reason and a pointer to Grok, a run is refused in those words, and Usage reads no Grok plan as Cursor's.
+    #[tokio::test]
+    async fn grok_build_with_nothing_kept_turns_cursor_off_and_says_why() {
+        let mut sys = on_path((0, "agent-host\n"));
+        sys.out.insert(format!("{BIN} --help"), (0, GROK_H.into()));
+        sys.out.insert("about --format json".into(), (0, include_str!("../../core/tests/cli/about.json").into()));
+        let h = CursorHarness::default();
+        let f = h.detect(&sys).await;
+        assert!(!f.available);
+        assert_eq!(f.error.as_deref(), Some(GROK_NOW));
+        assert_eq!(f.bin.as_deref(), Some(BIN));
+        let tip = h.setup("darwin");
+        assert!(tip.as_ref().is_some_and(|t| t.tip == GROK_NOW && t.command.is_none()), "{tip:?}");
+        let err = h.launch(&HarnessRun::default()).err().map(|e| e.message);
+        assert_eq!(err.as_deref(), Some(GROK_NOW));
+        assert_eq!(h.live_limits(&sys, &std::collections::BTreeMap::new()).await, None);
+        assert!(h.resume_command(&ResumeOptions::default()).is_none());
+
+        // the update rolled back (or Cursor came back on PATH): a re-check clears it
+        let back = on_path((0, CURSOR_V));
+        assert!(h.detect(&back).await.available);
+        assert!(h.launch(&HarnessRun::default()).is_ok());
     }
 }

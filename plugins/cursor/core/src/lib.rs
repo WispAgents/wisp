@@ -2,6 +2,8 @@
 //! adapters/cursor.js), its tool sentences and argv. cursor-agent takes no MCP server by flag, so a
 //! run has no ask tool: the protocol asks for a question block instead.
 
+pub mod grok_build;
+
 use serde_json::{Map, Value};
 use wisp_harness_kit::js::{self, truthy};
 use wisp_harness_kit::protocol::exit_text;

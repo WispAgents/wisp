@@ -1,0 +1,12 @@
+Grok Build TUI
+
+Usage: grok [OPTIONS] [PROMPT]... [COMMAND]
+
+Arguments:
+  [PROMPT]...  Initial prompt for the interactive session
+
+Options:
+      --add-dir <DIR>
+          Also work in this folder, beside the working directory (repeatable)
+      --agent <NAME>
+          Agent name or definition file path
