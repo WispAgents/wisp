@@ -43,6 +43,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **`wisp mv` renames in the files first, and in wisp only once the folder declares the new name**: a quoted name or a
+  `.wisp.json` declaration was renamed in wisp only (`✓ … in 0 files and in wisp`), so the next `apply --prune` deleted
+  it; a rename to another kind renamed it in wisp, then refused. Now nothing changes unless both can.
+- **`mv`/`import` typed wrong is refused, never launched** (`mv agent.a agent.b` outside a folder, `import a.b c.d`).
+- **`wisp output <name>` that isn't declared exits 1**, naming the outputs there; `import` checks the folder's
+  declarations (not a text search that refused `agent.rev` next to `agent.reviewer`).
+- **`workspace`**: usage mistakes exit 2, a word too many is refused, `--on` is refused; `graph|init|fmt|workspace
+  --json` are refused (no JSON form); `mv --json` prints JSON.
 - **`wisp destroy <kind>.<name>` no longer destroys everything**: in a folder with `.wisp/`, `apply|plan|diff|validate|
   destroy` dropped the words after them, so `destroy projects.p1 --yes` removed every declared resource. A target is
   refused (they work on the whole folder), and a sentence (`wisp plan the migration`) is a prompt again; `graph`,

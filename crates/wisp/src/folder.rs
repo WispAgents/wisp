@@ -323,6 +323,18 @@ fn formula_yaml(v: &Value) -> String {
 
 /// `wisp output [name] [--json]`.
 pub fn output(c: &Config, o: &Opts) -> i32 {
+    // a name the folder declares no output for is said, exit 1: it printed nothing (`null` with --json), exit 0, so
+    // `url=$(wisp output nope)` was quietly empty (QA 2026-11-30)
+    if let Some(w) = o.words.iter().find(|w| !c.outputs.iter().any(|(k, _)| k == *w)) {
+        let have: Vec<&String> = c.outputs.iter().map(|(k, _)| k).collect();
+        let list = if have.is_empty() {
+            "it declares none".to_owned()
+        } else {
+            format!("it has {}", have.iter().map(|k| k.as_str()).collect::<Vec<_>>().join(", "))
+        };
+        eprintln!("  ✗ no output {w} here: {list}");
+        return 1;
+    }
     let pick: Vec<(&String, &Value)> = c.outputs.iter().filter(|(k, _)| o.words.is_empty() || o.words.contains(k)).collect();
     if o.json || (o.words.len() == 1 && pick.len() == 1) {
         let v = if o.words.len() == 1 {
@@ -428,6 +440,18 @@ pub fn stored_name(c: &Config, address: &str) -> Option<(String, String)> {
 }
 
 /// `wisp mv <from> <to>`: the declaration and every reference renamed in the folder's files.
+/// The folder's config files as they are, to put back ([`restore`]) when a change to them can't be finished.
+pub fn snapshot(dir: &Path) -> Vec<(String, String)> {
+    files_in(dir)
+}
+
+/// The files as [`snapshot`] read them.
+pub fn restore(dir: &Path, files: &[(String, String)]) {
+    for (f, text) in files {
+        let _ = std::fs::write(dir.join(f), text);
+    }
+}
+
 pub fn mv(dir: &Path, c: &Config, from: &str, to: &str) -> Result<usize> {
     let (fk, _) = from.split_once('.').ok_or_else(|| CliError::said("wisp mv <kind>.<name> <kind>.<new name>"))?;
     if to.split_once('.').map(|(k, _)| k) != Some(fk) {
@@ -717,7 +741,10 @@ pub async fn import_address(c: &Client, ks: &[KindInfo], dir: &Path, address: &s
     let list: Vec<Resource> = serde_json::from_value(c.cmd("resources.export", json!({ "kinds": [k.kind] })).await?)
         .map_err(|e| CliError::said(e.to_string()))?;
     let r = list.into_iter().find(|r| r.name == name).ok_or_else(|| CliError::said(format!("wisp has no {kind} named {name}")))?;
-    if files_in(dir).iter().any(|(_, t)| t.contains(&format!("name: {name}")) || t.contains(&format!("\n  {name}:"))) {
+    // declared by its address, of this kind: a text search refused `agent.rev` for a file declaring `agent.reviewer`
+    // (QA 2026-11-30)
+    let declared = config(&Opts::default(), ks, dir).is_ok_and(|cfg| stored_name(&cfg, address).is_some());
+    if declared {
         return Err(CliError::said(format!("{address} is in the files already")));
     }
     let file = dir.join(format!("{}.wisp.yml", k.section));
@@ -738,6 +765,16 @@ pub fn workspace_cmd(dir: &Path, words: &[String]) -> Result<i32> {
     let st = crate::cli::style();
     let now = workspace(dir);
     let ws_dir = dir.join("workspaces");
+    // what was typed wrong is a usage error (exit 2), and a word too many is said, never dropped (`workspace select zz
+    // extra` selected zz; QA 2026-11-30)
+    let room = if matches!(words.first().map(String::as_str), Some("select" | "new")) { 2 } else { 1 };
+    if words.len() > room {
+        return Err(CliError::Usage(format!(
+            "wisp workspace takes {}: not {}",
+            if room == 2 { "a verb and a name" } else { "one verb" },
+            words[room..].join(" ")
+        )));
+    }
     match words.first().map(String::as_str) {
         None | Some("show") => say(&now),
         Some("list") => {
@@ -756,7 +793,7 @@ pub fn workspace_cmd(dir: &Path, words: &[String]) -> Result<i32> {
             let name = words
                 .get(1)
                 .filter(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'))
-                .ok_or_else(|| CliError::said(format!("wisp workspace {verb} <name>")))?;
+                .ok_or_else(|| CliError::Usage(format!("wisp workspace {verb} <name>")))?;
             let file = ws_dir.join(format!("{name}.vars.yml"));
             if verb == "new" {
                 std::fs::create_dir_all(&ws_dir).map_err(|e| CliError::said(e.to_string()))?;
@@ -769,7 +806,7 @@ pub fn workspace_cmd(dir: &Path, words: &[String]) -> Result<i32> {
             std::fs::write(dir.join(".workspace"), format!("{name}\n")).map_err(|e| CliError::said(e.to_string()))?;
             say(&format!("  {} workspace {name}", paint(&st, YELLOW, "→")));
         }
-        Some(other) => return Err(CliError::said(format!("wisp workspace list|show|select|new, not {other}"))),
+        Some(other) => return Err(CliError::Usage(format!("wisp workspace list|show|select|new, not {other}"))),
     }
     Ok(0)
 }
