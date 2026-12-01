@@ -287,7 +287,9 @@ pub fn build(v: &Verb, rest: &[String]) -> Result<Value, Usage> {
             }
             continue;
         }
-        let negated = name.strip_prefix("no-").and_then(|n| spec.field(n).filter(|f| f.kind == Kind::Bool));
+        // the field's own name or flag, exactly: `--no-Pinned` unpinned, `--turnid` set turnId (QA round 52)
+        let exact = |n: &str| spec.fields.iter().find(|f| f.name == n || f.flag() == n);
+        let negated = name.strip_prefix("no-").and_then(|n| exact(n).filter(|f| f.kind == Kind::Bool));
         if let Some(f) = negated {
             put(&mut obj, f, json!(false));
             continue;
@@ -303,7 +305,7 @@ pub fn build(v: &Verb, rest: &[String]) -> Result<Value, Usage> {
             continue;
         }
         // a flag typed with a capital (`--Name x` set the name; QA round 50) is none of the verb's
-        let Some(f) = spec.field(&name).filter(|f| !name.contains(|c: char| c.is_ascii_uppercase()) || name == f.name) else {
+        let Some(f) = exact(&name) else {
             let known: Vec<String> = spec.fields.iter().map(|f| format!("--{}", f.flag())).collect();
             return Err(Usage(if known.is_empty() {
                 format!("wisp {} takes no --{name} (see --help)", v.path())
@@ -348,23 +350,34 @@ pub fn build(v: &Verb, rest: &[String]) -> Result<Value, Usage> {
     if !spec.object {
         return Ok(Value::Object(obj));
     }
-    // a switch the verb needs, not typed, is the verb's own act (`runtime pin <task>` pins, `runtime archive` archives)
-    // or off (`runtime mark-read` sends unread false): it said "needs --pinned" though help shows a switch (QA round 49)
+    required(v, spec, &mut obj)?;
+    if spec.none && obj.is_empty() {
+        return Ok(Value::Null);
+    }
+    Ok(Value::Object(obj))
+}
+
+/// The fields the verb needs: a switch its name says filled in, any other missing one asked for (exit 2).
+fn required(v: &Verb, spec: &ArgSpec, obj: &mut serde_json::Map<String, Value>) -> Result<(), Usage> {
+    // a switch the verb's name says, not typed: `runtime pin <task>` pins, `archive` archives, `mark-read` marks read (it
+    // said "needs --pinned"; QA round 49). Only these: any other missing switch is asked for, never guessed (a guess
+    // of "no" switched a plugin off and denied approvals; round 52)
     let verb = v.path();
-    let verb = verb.rsplit(' ').next().unwrap_or_default().split('-').next().unwrap_or_default().to_owned();
-    let missing: Vec<&Field> = spec.fields.iter().filter(|f| !f.optional && f.kind == Kind::Bool && !obj.contains_key(&f.name)).collect();
-    for f in missing {
-        let on = !verb.is_empty() && f.name.to_lowercase().starts_with(&verb.to_lowercase());
-        obj.insert(f.name.clone(), Value::Bool(on));
+    let verb = verb.rsplit(' ').next().unwrap_or_default().to_owned();
+    for (vb, field, on) in [("pin", "pinned", true), ("archive", "archived", true), ("mark-read", "unread", false)] {
+        if verb == vb && spec.fields.iter().any(|f| f.name == field && f.kind == Kind::Bool && !f.optional) && !obj.contains_key(field) {
+            obj.insert(field.to_owned(), Value::Bool(on));
+        }
+    }
+    if let Some(miss) = spec.fields.iter().find(|f| !f.optional && f.kind == Kind::Bool && !obj.contains_key(&f.name)) {
+        let doc = if miss.doc.is_empty() { String::new() } else { format!(" ({})", miss.doc) };
+        return Err(Usage(format!("wisp {} needs --{} or --no-{}{doc}", v.path(), miss.flag(), miss.flag())));
     }
     if let Some(miss) = spec.fields.iter().find(|f| !f.optional && f.kind != Kind::Bool && !obj.contains_key(&f.name)) {
         let doc = if miss.doc.is_empty() { String::new() } else { format!(" ({})", miss.doc) };
         return Err(Usage(format!("wisp {} needs --{}{doc}", v.path(), miss.flag())));
     }
-    if spec.none && obj.is_empty() {
-        return Ok(Value::Null);
-    }
-    Ok(Value::Object(obj))
+    Ok(())
 }
 
 fn kind_hint(f: &Field) -> String {
