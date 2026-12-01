@@ -1550,3 +1550,17 @@ fn last_after_a_task_verb_is_spelled_unless_a_sentence_follows() {
     let x = p(&["Show", "LAST"]);
     assert!(not_a_task(&x.words, x.literal, &plugins).is_some(), "refused as a slip, never launched");
 }
+
+/// QA 2026-12-01 (round 46): a misspelled task verb with `LAST` launched (`shwo LAST`); `LAST` after a command's own
+/// option wasn't read as `last` (`rerun --steps 1 LAST`).
+#[test]
+fn last_in_any_case_counts_for_slips_and_after_options() {
+    let plugins: Vec<String> = Vec::new();
+    for a in [&["shwo", "LAST"][..], &["stpo", "Last"], &["trakc", "LAST"]] {
+        let x = p(a);
+        assert!(x.command.is_none() && not_a_task(&x.words, x.literal, &plugins).is_some(), "{a:?} would launch");
+    }
+    assert!(p(&["rerun", "--steps", "1", "LAST", "-d"]).words.contains(&"last".to_owned()));
+    assert!(p(&["fresh", "--print", "LAST"]).words.contains(&"last".to_owned()));
+    assert_eq!(p(&["stop", "Last", "the", "server"]).words, ["stop", "Last", "the", "server"]);
+}

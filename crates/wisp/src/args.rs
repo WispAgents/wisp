@@ -398,7 +398,8 @@ pub fn task_ref(w: &str) -> bool {
 /// launched), never with words after it (`wisp stop 2 servers that hang` was `stop`; QA 2026-11-30).
 pub fn plain_ref(w: &str) -> bool {
     let hex = (12..=32).contains(&w.len()) && w.bytes().all(|b| b.is_ascii_hexdigit());
-    w == "last" || session_id(w) || hex
+    // `last` in any case: `wisp shwo LAST` launched where `shwo last` was refused (QA round 46)
+    w.eq_ignore_ascii_case("last") || session_id(w) || hex
 }
 
 /// `LAST`, `Last` as `last`, after a word that takes a task (`reply LAST hello` launched; QA 2026-11-30): the parsed
@@ -413,8 +414,20 @@ fn last_spelled(words: &mut [String], argv: &mut [String]) {
     if !words.first().is_some_and(|v| TASK_VERBS.contains(&v.to_lowercase().as_str())) {
         return;
     }
-    let Some(w) = words.get(1).filter(|w| *w != "last" && w.eq_ignore_ascii_case("last")).cloned() else { return };
-    "last".clone_into(&mut words[1]);
+    // the task word, past the command's own options (`rerun --steps 1 LAST`, `fresh --print LAST`; QA round 46)
+    let mut at = 1;
+    while words.get(at).is_some_and(|w| w.starts_with('-')) {
+        at += if words[at].starts_with("--")
+            && !words[at].contains('=')
+            && words.get(at + 1).is_some_and(|v| !v.starts_with('-') && !v.eq_ignore_ascii_case("last"))
+        {
+            2
+        } else {
+            1
+        };
+    }
+    let Some(w) = words.get(at).filter(|w| *w != "last" && w.eq_ignore_ascii_case("last")).cloned() else { return };
+    "last".clone_into(&mut words[at]);
     if let Some(a) = argv.iter_mut().find(|a| **a == w) {
         "last".clone_into(a);
     }

@@ -256,16 +256,27 @@ pub async fn generated(c: &Client, cat: &Catalogue, words: &[String], argv: &[St
                 eprintln!("  ✗ {u}\n  wisp {} --help lists what it takes", verb.join(" "));
                 return Ok(Some(USAGE_EXIT));
             }
-            let tail = crate::words::hint_tail(&rest, &[]);
-            eprintln!("  ✗ {u}\n  a task that says this: {} -- {} {tail}", crate::words::hint_head(), verb.join(" "));
+            // the verb's line as typed after `--` (its own `--port`, `--agent`, `--on done` are its fields, not wisp's:
+            // they moved before `--` and ran the task elsewhere; QA round 46); before it, what was typed before the group
+            let at = argv.iter().position(|a| *a == words[0]).unwrap_or(0);
+            let head = format!("{} {}", crate::client::wisp_here(), crate::words::launch_flags_of(&argv[..at], &[]));
+            let tail: Vec<String> = rest.iter().map(|w| shell_word(w)).collect();
+            eprintln!("  ✗ {u}\n  a task that says this: {} -- {} {}", head.trim_end(), verb.join(" "), tail.join(" "));
             return Ok(Some(USAGE_EXIT));
         }
     };
     machine_by_name(c, &v.info.id, &mut args).await?;
     here_paths(c, &mut args);
     // a task as every task verb takes it: `last`, a short id (`goal set last …` said "no task last"; QA round 40)
-    let tasks = ["goal.", "runtime.", "review.", "threads.", "terminal.", "worktrees."];
-    let task_key = if tasks.iter().any(|t| v.info.id.starts_with(t)) { "id" } else { "sessionId" };
+    // the verbs whose `id` (ship's `session`) is a task (QA rounds 40, 41, 46)
+    let tasks = ["goal.", "runtime.", "review.", "threads.", "terminal.", "worktrees.", "risk.", "history.", "lsp."];
+    let task_key = if v.info.id.starts_with("ship.") {
+        "session"
+    } else if tasks.iter().any(|t| v.info.id.starts_with(t)) {
+        "id"
+    } else {
+        "sessionId"
+    };
     // (a task that isn't there is "no task", exit 4: `goal check nonexistent` said "No finished turn", exit 1)
     for k in [task_key, "sessionId"] {
         if let Some(Value::String(s)) = args.get(k).cloned().filter(|s| s.as_str().is_some_and(|s| !s.is_empty())) {

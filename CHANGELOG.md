@@ -43,6 +43,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A misspelled task verb with `LAST` is refused** (`wisp shwo LAST` launched); `LAST` after a command's own option
+  (`rerun --steps 1 LAST`) and a task after `notes --set …` are read; `ship`, `risk`, `history` and `lsp` verbs take
+  `last` and short ids; a plugin verb's refusal hint keeps its own `--port`/`--agent`/`--on` in the prompt instead of
+  turning them into wisp's flags; `wisp goal set --vote` refuses anything but majority, all or any (a typo was stored
+  and judged as majority).
 - **`LAST` after a task verb works again everywhere** (`wisp Show LAST` launched, `notes|track|resume|share LAST`
   failed) and `task spec LAST` takes it; `wisp -d`, `--wait`, `--json` alone and `-C <missing folder>` are refused
   instead of opening the app; a plugin verb given more words than its one task (`runtime stop last now please`) is a
