@@ -146,6 +146,11 @@ pub fn own_worktree(a: &Value) -> bool {
 /// it has a goal, the goal is judged (met, paused, or out of rounds). Audit I11: `wisp run <task> --formula F --wait`
 /// printed `review` and exited while its goal was still being judged; seconds later it asked "The goal can't be judged…".
 pub fn settled(t: &Value) -> bool {
+    // a factory still going between stations isn't settled, whatever its task says (`--factory F --wait` returned
+    // `[review]` after the first station; workflows QA round 8)
+    if matches!(t.pointer("/ext/wisp.factory/state").and_then(Value::as_str), Some("running")) {
+        return false;
+    }
     match t.get("state").and_then(Value::as_str) {
         None | Some("running") => false,
         Some("waiting" | "done" | "failed" | "blocked") => true,
@@ -791,6 +796,13 @@ mod tests {
     use super::*;
 
     /// QA 2026-11-30: `wisp -C <repo> ls` said "No tasks." for the repo's tasks: each runs in a worktree.
+    /// workflows QA round 8: a factory between stations (its task in review) isn't settled.
+    #[test]
+    fn a_factory_between_stations_is_not_settled() {
+        assert!(!settled(&json!({ "state": "review", "ext": { "wisp.factory": { "state": "running" } } })));
+        assert!(settled(&json!({ "state": "review", "ext": { "wisp.factory": { "state": "done" } } })));
+    }
+
     /// workflows QA round 5: a factory run you stopped lands in review and `wait` exited 0.
     #[test]
     fn a_stopped_factory_or_workflow_run_exits_1() {

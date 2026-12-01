@@ -28,6 +28,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   removes what a laptop deployed (it kept them as "not from this formula").
 - **Clearing an agent's `effort` (or any text field) in a formula no longer fails the apply** with "expected a string".
 
+- **`wisp "…" --factory F --wait` waits for the factory to end** (it returned after the first station, exit 0); a step's
+  output schema `enum`, `minimum`/`maximum` and list `items` are checked; `wisp wait <run>` shows the run's steps and
+  why, as `run --wait` does; a workflow `budget` that isn't `{ usd: n }` and an output field its schema doesn't declare
+  are said by `validate`; a cut run's note names the run.
 - **A `foreach` step's `if:` on its `item` is decided per item** (it skipped the whole fan-out); a step output field of
   the wrong type fails the step as a missing one does, and `"false"` reads false in `if:`; a retried step is told what
   its last try didn't do; `wisp wait <run>` waits for a workflow run an agent started; `wisp rerun <run>` points at
