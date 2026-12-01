@@ -140,6 +140,16 @@ pub fn check(w: &WorkflowSpec) -> Vec<String> {
     out
 }
 
+/// A value as JSON, cut to 120 characters (the `text` an answer carries left out: it's the words, not the fields).
+fn short_json(v: &Value) -> String {
+    let mut v = v.clone();
+    if let Some(o) = v.as_object_mut() {
+        o.remove("text");
+    }
+    let t = v.to_string();
+    if t.chars().count() > 120 { format!("{}…", t.chars().take(119).collect::<String>()) } else { t }
+}
+
 /// What's wrong with a step's `output` schema: a required field it doesn't list (no answer could pass), a type that
 /// isn't one (`int` checked nothing; workflows QA round 9).
 fn schema_problems(name: &str, schema: Option<&Value>) -> Vec<String> {
@@ -622,7 +632,11 @@ impl Run {
         } else {
             Vec::new()
         };
-        let lacking = (!missing.is_empty()).then(|| format!("its output lacks {}", missing.join(", ")));
+        // what it needs, and what it gave (it said "lacks verdict" for a "maybe"; workflows QA round 10)
+        let lacking = (!missing.is_empty()).then(|| {
+            let gave = short_json(&output);
+            format!("its output needs {} (it gave {gave})", missing.join(", "))
+        });
         let ok = ok && lacking.is_none();
         let why = lacking.as_deref().unwrap_or(why);
         if let Some(r) = self.runs.get_mut(node) {
@@ -968,7 +982,7 @@ mod tests {
         let mut r = Run::new(wf(vec![("list", list)]), &BTreeMap::new());
         r.next(0);
         r.finished("list", true, json!({ "text": "none today" }), "", 0.0);
-        assert_eq!((r.runs["list"].state, r.runs["list"].why.as_str()), (StepState::Failed, "its output lacks issues"));
+        assert_eq!((r.runs["list"].state, r.runs["list"].why.as_str()), (StepState::Failed, "its output needs issues (it gave {})"));
         assert_eq!(without_blocks("Done.\n```wisp\n{\"blocks\":[]}\n```\nBye"), "Done.\nBye");
     }
 

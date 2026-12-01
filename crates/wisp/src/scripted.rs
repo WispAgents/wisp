@@ -188,16 +188,16 @@ pub fn wait_limit(timeout: Option<&str>) -> Result<Duration> {
 
 /// `wisp wait <id>` when no task has that id: a workflow run's (an agent's), waited for on its task (workflows QA round
 /// 7); else `e`, said at once, never waited for (QA round 11: `wisp wait x` hung 30 minutes).
-pub async fn wait_run_or(c: &Client, id: &str, limit: Duration, e: CliError) -> Result<i32> {
+pub async fn wait_run_or(c: &Client, id: &str, limit: Duration, e: CliError, json: bool) -> Result<i32> {
     match c.cmd("workflows.status", json!({ "id": id })).await {
-        Ok(v) if v.get("owner").and_then(Value::as_str).is_some() => wait_run(c, id, &v, limit).await,
+        Ok(v) if v.get("owner").and_then(Value::as_str).is_some() => wait_run(c, id, &v, limit, json).await,
         _ => Err(CliError::not_found(e)),
     }
 }
 
 /// `wisp wait <run>` for a workflow run on another task (an agent's): until the run's view on `owner` says it ended,
 /// then its state; exit 0 done, 1 failed or stopped, 124 timed out.
-pub async fn wait_run(c: &Client, id: &str, view: &Value, limit: Duration) -> Result<i32> {
+pub async fn wait_run(c: &Client, id: &str, view: &Value, limit: Duration, json: bool) -> Result<i32> {
     let owner = view.get("owner").and_then(Value::as_str).unwrap_or_default().to_owned();
     let state_of = |t: &Value| -> Option<String> {
         let runs = t.pointer("/ext/wisp.workflows/runs").and_then(Value::as_array)?;
@@ -212,9 +212,8 @@ pub async fn wait_run(c: &Client, id: &str, view: &Value, limit: Duration) -> Re
         say(&format!("  still running after {}s: wisp wait {id}", limit.as_secs()));
         return Ok(124);
     };
-    let state = state_of(&t?).unwrap_or_default();
-    say(&format!("  workflow run {id}: {state}"));
-    Ok(i32::from(state != "done"))
+    // its steps and why, as `run --wait` prints them (it said only `workflow run <id>: done`; workflows QA round 10)
+    Ok(crate::tasks_cli::ended_run(&t?, id, json))
 }
 
 /// [`wait`] for a task just launched through a factory: settled only once its factory has said where it stands (a

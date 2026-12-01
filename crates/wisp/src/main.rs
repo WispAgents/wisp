@@ -807,6 +807,11 @@ fn folder_words(cmd: &str, words: &[String]) -> FolderWords {
         return FolderWords::Run;
     }
     if words.iter().all(|w| w.contains('.') && !w.contains(char::is_whitespace)) {
+        // a file's name is `-f`'s (`validate f.yml` pointed at export; workflows QA round 10)
+        let file = words.iter().find(|w| [".yml", ".yaml", ".json", ".toml"].iter().any(|x| w.ends_with(x)));
+        if let Some(f) = file {
+            return FolderWords::Refuse(format!("wisp {cmd} works on the whole folder; for a file, wisp {cmd} -f {f}"));
+        }
         let to = if cmd == "destroy" {
             "remove one: delete it from the .wisp/ file, then wisp apply --prune"
         } else {
