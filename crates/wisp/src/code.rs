@@ -60,6 +60,8 @@ pub struct Opts {
     pub here: bool,
     /// `wisp computer on --grid <grid>`: sign in to that grid first if needed (what the Grid's Add a computer prints)
     pub grid: Option<String>,
+    /// `wisp create <preset> --hub <team>`: the preset goes on that team's hub, not this wisp
+    pub hub: Option<String>,
     /// `-var k=v` (ADR-0034), in order
     pub vars: Vec<(String, String)>,
     pub var_files: Vec<String>,
@@ -199,6 +201,7 @@ pub fn opts(argv: &[String]) -> Opts {
             "--refresh-only" | "-refresh-only" => o.refresh_only = true,
             "--in" => o.open_in = Some(val(&mut it)),
             "--grid" => o.grid = Some(val(&mut it)),
+            "--hub" => o.hub = Some(val(&mut it)),
             "--here" => o.here = true,
             "--print" => o.print = true,
             "--no-adopt" => o.no_adopt = true,
