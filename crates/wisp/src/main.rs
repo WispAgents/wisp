@@ -481,7 +481,10 @@ async fn not_a_task(p: &Parsed, home: &Path, port: u16, mut cat: Option<wisp_cli
     let plugins: Vec<String> = cat.as_ref().map(|c| c.plugins().iter().map(|(p, _)| (*p).to_owned()).collect()).unwrap_or_default();
     // a plugin's name in another case before one of its verbs (`wisp Runtime stop <id>` launched; QA round 44)
     let lower = plugin_line(&p.words, &plugins);
+    // a short line only: `account login page needs a redesign for mobile users` was refused as `accounts login` (QA
+    // round 57)
     if p.literal == args::Literal::No
+        && p.words.len() <= 4
         && *first != lower[0]
         && plugins.contains(&lower[0])
         && cat.as_ref().is_some_and(|c| c.resolve(&lower).is_some())
@@ -611,7 +614,10 @@ async fn code_verbs(p: &Parsed, port: u16, cwd: &Path, home: &Path) -> Result<Op
             repo_cli::log(&p.argv, &code::Opts { words: Vec::new(), ..o.clone() }, cwd)?
         }
         "ls" | "list" if p.argv.iter().any(|a| a == "--repo") => {
-            repo_cli::log(&p.argv, &code::Opts { words: Vec::new(), ..o.clone() }, cwd)?
+            // `ls --repo <dir>`: that repo's history (the folder was dropped and this one listed; QA round 57)
+            let dir = p.argv.iter().skip_while(|a| *a != "--repo").nth(1).filter(|d| !d.starts_with('-')).cloned();
+            let project = o.project.clone().or(dir);
+            repo_cli::log(&p.argv, &code::Opts { words: Vec::new(), project, ..o.clone() }, cwd)?
         }
         // `-d` as launches take it: resume returns with the new id already (it printed the usage)
         "resume" if undetached(&o.words).len() == 1 => {
@@ -993,8 +999,13 @@ fn plugin_line(words: &[String], plugins: &[String]) -> Vec<String> {
 fn log_stray(words: &[String]) -> Option<String> {
     let mut it = words.iter();
     while let Some(w) = it.next() {
-        if matches!(w.as_str(), "--touching" | "--path" | "--agent" | "--grep" | "--repo" | "--project") {
+        if matches!(w.as_str(), "--touching" | "--path" | "--agent" | "--grep" | "--project") {
             it.next();
+        } else if w == "--repo" {
+            // its folder is optional (`ls --repo --grep x` took `--grep` for it; QA round 57)
+            if it.clone().next().is_some_and(|v| !v.starts_with('-')) {
+                it.next();
+            }
         } else if !w.starts_with('-') {
             return Some(w.clone());
         }

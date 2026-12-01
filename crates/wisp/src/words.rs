@@ -178,15 +178,15 @@ fn one_word_slip(words: &[String], literal: Literal) -> Option<NotATask> {
 /// it launched the whole line as a paid task (QA round 53). An id-shaped first word is the command typed wrong.
 fn reply_id_slip(words: &[String], literal: Literal) -> Option<NotATask> {
     let (first, w1) = (words.first()?, words.get(1)?);
-    if literal != Literal::No || !matches!(first.as_str(), "reply" | "btw") || crate::args::task_ref(w1) {
+    // (a `--` in the text too: `reply 01a23105cd keep going -- the --force flag` launched; QA round 57)
+    if literal == Literal::Task || !matches!(first.as_str(), "reply" | "btw") || crate::args::task_ref(w1) {
         return None;
     }
     let trimmed = w1.trim_end_matches([',', ':', '.', ';']);
     let hex = w1.bytes().filter(u8::is_ascii_hexdigit).count();
-    let id_like = w1.len() >= 10
-        && w1.bytes().all(|b| b.is_ascii_alphanumeric())
-        && w1.bytes().any(|b| b.is_ascii_digit())
-        && hex * 5 >= w1.len() * 4;
+    // (8 hex digits and up: a short id typed short)
+    let id_like =
+        w1.len() >= 8 && w1.bytes().all(|b| b.is_ascii_alphanumeric()) && w1.bytes().any(|b| b.is_ascii_digit()) && hex * 5 >= w1.len() * 4;
     ((trimmed != w1 && crate::args::task_ref(trimmed)) || id_like).then(|| NotATask::Usage(first.clone()))
 }
 
