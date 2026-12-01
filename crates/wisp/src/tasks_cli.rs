@@ -591,6 +591,11 @@ pub async fn rerun(c: &Client, o: &Opts, cwd: &Path) -> Result<i32> {
             }
             code = code.max(crate::scripted::wait_exit(&seen, None, late));
         }
+    } else if let [(_, label, id)] = made.as_slice()
+        && label == "workflow"
+    {
+        // a workflow run is followed with `wait` (`attach` prints nothing for one; workflows QA round 7)
+        talk(format!("  {}", paint(&st, DIM, &format!("wisp wait {id} waits for it · wisp workflows status {id} says where it is"))));
     } else if let Some(hint) = rerun_hint(&made.iter().map(|(_, _, id)| id.as_str()).collect::<Vec<_>>()) {
         talk(format!("  {}", paint(&st, DIM, &hint)));
     }

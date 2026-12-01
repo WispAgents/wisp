@@ -57,6 +57,16 @@ pub fn refused_flag(p: &Parsed, cmd: &str) -> Option<String> {
     Some(format!("  ✗ wisp {cmd} doesn't take {bad}\n{}", crate::words::usage(cmd)))
 }
 
+/// `wisp wait <id>`: a task that isn't there is said at once ([`sc::wait_run_or`]: or it's an agent's workflow run).
+async fn wait(c: &Client, f: &crate::args::Flags, args: &[String], limit: std::time::Duration) -> Result<i32> {
+    let id = need(args.first(), "session id")?;
+    if let Err(e) = c.cmd("runtime.get", json!({ "id": id })).await {
+        return sc::wait_run_or(c, id, limit, e).await;
+    }
+    let w = sc::wait(c, id, limit).await?;
+    sc::shown(c, f, id, Some(w)).await
+}
+
 /// Whether `--timeout` is read, so a bad value is a usage error before anything runs: `wisp wait`, and a launch or a
 /// reply with `--wait` (a reply's was dropped to no wait at all).
 pub fn validates_timeout(cmd: &str, wait: bool) -> bool {
@@ -103,13 +113,7 @@ pub async fn run(p: &Parsed, cmd: &str, args: &[String], cwd: &str, port: u16) -
     // the ones that wait exit with how the task ended (`sc::wait_exit`); every other command 0 when it worked
     match cmd {
         "launch" => return launch(&c, p, args, cwd, limit).await,
-        "wait" => {
-            let id = need(args.first(), "session id")?;
-            // a task that isn't there is said at once, never waited for (QA round 11: `wisp wait x` hung 30 minutes)
-            c.cmd("runtime.get", json!({ "id": id })).await.map_err(CliError::not_found)?;
-            let w = sc::wait(&c, id, limit).await?;
-            return sc::shown(&c, f, id, Some(w)).await;
-        }
+        "wait" => return wait(&c, f, args, limit).await,
         // `reply --wait` exits as `wisp wait` does, within --timeout (it waited a fixed 30 minutes and exited 0)
         "reply" => return sc::reply(&c, f, args, limit).await,
         _ => {}

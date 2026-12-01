@@ -148,7 +148,7 @@ pub const COMMANDS: [&str; 26] = [
 ];
 /// What `wisp held <id> <action>` takes: runtime.held's actions.
 pub const HELD_ACTIONS: [&str; 3] = ["start", "without", "skip"];
-pub const LS_STATES: [&str; 4] = ["running", "waiting", "review", "done"];
+pub const LS_STATES: [&str; 5] = ["running", "waiting", "review", "done", "error"];
 /// wisp-grid's commands (apps/grid's CLI). A test keeps `wisp grid <word>` routing in step.
 pub const GRID_SUB: [&str; 9] = ["dev", "init", "serve", "doctor", "rotate-key", "backup", "users", "waitlist", "help"];
 
