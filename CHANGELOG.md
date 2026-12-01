@@ -43,6 +43,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **`-f=FILE` and `-o=DIR` work as `-f FILE`**: `wisp apply -f=other.yml` planned (and applied) the repo's own
+  `.wisp/`, `export -o=` printed instead of writing, `run -f=` was refused.
+- **`wisp fresh <task> --wait [--timeout …]` waits** for the fresh thread's turn and exits as `wisp wait` does.
 - **`--flag=value` reaches whoever reads it**: `ls --project=repo`, `rerun --project=…`, `crew create --notebook=…`
   were refused as "a switch"; `-p=4800` and `-C=/x` are `-p 4800` and `-C /x` (they launched "-p=4800 ls"), an unknown
   `-x=…` is refused, `--watch=false` is simply off, and nothing after `--` is rewritten.

@@ -88,7 +88,8 @@ pub fn opts(argv: &[String]) -> Opts {
     let mut it = argv.iter().peekable();
     while let Some(a) = it.next() {
         let (k, inline) = match a.split_once('=') {
-            Some((k, v)) if k.starts_with("--") => (k.to_owned(), Some(v.to_owned())),
+            // `-f=x` as `-f x`, as `--file=x` (it was read as nothing, and `apply -f=x` applied the repo's own; QA 2026-11-30)
+            Some((k, v)) if k.starts_with("--") || (k.len() == 2 && k.starts_with('-')) => (k.to_owned(), Some(v.to_owned())),
             _ => (a.clone(), None),
         };
         let val =
