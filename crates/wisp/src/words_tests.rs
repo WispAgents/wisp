@@ -1461,3 +1461,18 @@ fn group_prompts_keep_words_and_plugin_lines_refuse_flags() {
     assert!(matches!(not_a_task(&g.words, g.literal, &plugins), Some(crate::words::NotATask::Plugin(_))), "{:?}", g.words);
     assert!(p(&["crew", "--json", "list"]).flags.json, "a group's verb line keeps its flags");
 }
+
+/// QA 2026-12-01 (round 40): a flag no one takes after a task verb's task (`stop last --bgus`, `ship last --drfat`) made
+/// the line a launch, whose hint launched "stop last --bgus"; the command now refuses the flag itself.
+#[test]
+fn a_task_verb_with_a_stray_flag_stays_the_command() {
+    for (a, cmd) in [
+        (&["stop", "last", "--bgus"][..], "stop"),
+        (&["ship", "last", "--drfat"], "ship"),
+        (&["merge", "last", "--admn"], "merge"),
+        (&["attach", "01a2303a2ce6", "--bgus"], "attach"),
+    ] {
+        assert_eq!(p(a).command, Some(cmd), "{a:?}");
+    }
+    assert_eq!(p(&["fix", "it", "--verbose"]).command, None, "a prompt with a stray stays a launch (refused there)");
+}

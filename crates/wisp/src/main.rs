@@ -1185,15 +1185,16 @@ async fn live(p: &Parsed, home: &Path, port: u16, read: &mut Option<wisp_cli_cor
     }
     let code = match p.command {
         // `last` is the newest task; a task that isn't there is said at once (QA round 14 #7: `attach last` hung)
+        // the watch arms come before `commands::run`: its stray-flag refusal is theirs too, said before connecting
+        // (and `attach <id> --bgus`, which fell to a launch; QA round 40)
+        Some(cmd @ ("show" | "ls" | "list" | "attach")) if (f.watch || cmd == "attach") && commands::refused_flag(p, cmd).is_some() => {
+            eprintln!("{}", commands::refused_flag(p, cmd).unwrap_or_default());
+            cli::USAGE_EXIT
+        }
         Some("attach") => {
             let c = Client::connect(port, true).await?;
             let id = scripted::task_id(&c, scripted::need(words.get(1), "session id")?).await?;
             attach::attach(&c, home, &id, attach::Mode { interactive: tty, until_idle: !tty, fresh: false }).await?
-        }
-        // the watch arms come before `commands::run`: its stray-flag refusal is theirs too, said before connecting
-        Some(cmd @ ("show" | "ls" | "list")) if f.watch && commands::refused_flag(p, cmd).is_some() => {
-            eprintln!("{}", commands::refused_flag(p, cmd).unwrap_or_default());
-            cli::USAGE_EXIT
         }
         Some("show") if f.watch => {
             let c = Client::connect(port, true).await?;
