@@ -60,6 +60,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Formulas read `yes`, `no`, `on` and `off` as words** (YAML 1.2: only `true`/`false` are booleans; an
+  `enum: [yes, no]` refused the agent's "yes"); a workflow input declaration with words wisp doesn't read (`pattern`, a
+  typo like `requried`) stays a declaration and `validate` names them; a retry in a stopped run starts the steps the
+  stop left out; `validate` says when a `project:` is a relative path; `${{ inputs.ids[0] }}` works.
 - **Workflow inputs declared JSON-Schema style (`items`, `enum`, `minimum`) work as declarations** (they became the
   default value and `required` was ignored); a step's whole output is checked against its schema's `type`, `enum` and
   `items`; `validate` reads `output[0].item` as it reads `output.0.item`; a workflow's name can't start with `-`.

@@ -122,6 +122,14 @@ pub(crate) async fn edit(ctx: &Ctx, call: &Call, st: &Arc<State>, a: EditArgs) -
             cut = true;
         }
     }
+    // `edit <run> retry=b` (run's name=value form) took the words for the run's id (workflows QA round 20)
+    if let Some((id, rest)) = a.id.split_once(char::is_whitespace)
+        && rest.contains('=')
+    {
+        let flags: Vec<String> =
+            rest.split_whitespace().map(|w| w.split_once('=').map_or_else(|| w.to_owned(), |(k, v)| format!("--{k} {v}"))).collect();
+        return Err(WireError::invalid(format!("wisp workflows edit {id} takes its changes as flags: {}", flags.join(" "))));
+    }
     let Some(owner) = owner else {
         // (one wisp's stop cut is picked back up above: what's left is a run that isn't here, or ended long ago)
         return Err(WireError::not_found(format!(
