@@ -66,7 +66,11 @@ pub fn documents(text: &str, format: Format) -> Result<Vec<Value>, String> {
             at.map_or_else(|| format!("TOML: {what}"), |(l, c)| format!("TOML: line {l}, column {c}: {what}"))
         }),
         Format::Yaml => {
-            let docs: Vec<Value> = serde_saphyr::from_multiple(text).map_err(|e| format!("YAML: {}", one_line(&e.to_string())))?;
+            // YAML 1.2's booleans, `true`/`false` only: `yes`, `no`, `on`, `off` are words (an `enum: [yes, no]` refused
+            // the agent's "yes" as `one of true, false`; workflows QA round 20). `export` already quotes them.
+            let opts = serde_saphyr::options! { strict_booleans: true };
+            let docs: Vec<Value> =
+                serde_saphyr::from_multiple_with_options(text, opts).map_err(|e| format!("YAML: {}", one_line(&e.to_string())))?;
             Ok(docs.into_iter().filter(|d| !d.is_null()).collect())
         }
     }

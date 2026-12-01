@@ -82,7 +82,13 @@ impl Run {
                 .nodes
                 .iter()
                 .filter(|n| n.spec.needs.iter().any(|x| opened.contains(x)))
-                .filter(|n| self.runs.get(&n.id).is_some_and(|r| r.state == StepState::Skipped && r.why == NEEDS_FAILED))
+                // (and what stopping the run left out: a retry in a stopped run left it skipped and ended done;
+                // workflows QA round 20)
+                .filter(|n| {
+                    self.runs
+                        .get(&n.id)
+                        .is_some_and(|r| r.state == StepState::Skipped && (r.why == NEEDS_FAILED || r.why == crate::RUN_STOPPED))
+                })
                 .map(|n| n.id.clone())
                 .collect();
             if reopen.is_empty() {

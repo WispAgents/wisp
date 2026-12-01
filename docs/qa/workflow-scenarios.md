@@ -2435,3 +2435,114 @@ acceptable`), R10 #5 (CLI doesn't list a workflow's inputs; MCP `workflows_list`
    is help).
    - `g/names.yml`: validate refuses only `my flow`. Expected: `a workflow's name starts with a letter or digit`. Code:
      the name check that refuses spaces (workflows validate).
+
+## Round 20 (2026-12-01)
+
+Run on a scratch wisp (`target/debug/wisp` at 328bef74, copied to `/tmp/wf20/bin/wisp`, port 4960, `HOME=/tmp/wf20/home`,
+`env -i`). Every `WISP_*_BIN` is `wisp-fake-agent`, `WISP_GH_BIN` is `wisp-fake-gh`; `FAKE_CREW_BLOCK_FILE=/tmp/wf20/block.json`
+(rewritten before each run), `FAKE_GATE=/tmp/wf20/gate`. Repo `/tmp/wf20/repo` (`.wisp/wisp.yml` with `base`, `long`, factory
+`bld`; `.wisp/extra.wisp.yml` with `sub`), formulas in `/tmp/wf20/g/*.yml`. User MCP: `/tmp/wf20/mcp.py`; lead agent MCP:
+`/tmp/wf20/hmcp.py` with a gated task's headers. `x` = the wrapper (cwd `/tmp/wf20/repo`) plus `[exit=N]`; `p NEEDLE` prints
+the prompts the fake agents got.
+
+### Regression check
+
+| Earlier finding | Now |
+|---|---|
+| R19 #1 `output[0].item.path` at validate | holds: `g/fo_bad.yml` → `one run of fix gives .matrix (its item: .matrix.item), .state and .output, not .item`, exit 1 |
+| R19 #2 JSON-Schema input declarations | holds for the listed words: `n=0`/`n=6` → `input n is within 1…5`, `env=stage` → `one of dev, prod`, `dry=yes` refused, defaults fill (`BASEA n=2 env=dev ids=[] dry=true`); MCP `{n: 7}` refused. **Incomplete**: any other JSON-Schema word (`properties`, `pattern`, `minItems`) or a typo turns the declaration back into its default (finding 2) |
+| R19 #3 whole-output `type`/`enum`/`items` | holds: `{"a":1}` for `type: array` → `✗ list its output needs it as a list`; `["a.ts",3]` → `a list of texts`; `42` for `type: string` refused. **But** `enum: [yes, no]` now refuses `"yes"` (finding 1) |
+| R19 #7 a name starting with `-` | holds: `--help` refused (its message still says `letters, digits, - _ and .`, which `--help` is) |
+| R18 #1, R17 #5, R16 #5, #6, #8, R15 #3 | hold: `n=2.0`/`7.5` refused for `integer`; `effort: ultra` refused; empty foreach `gave no items`; `env=qa` → `one of dev, staging`; `issue=@issue.txt` → its text; matrix `exclude` leaves `codex/high` out |
+
+Still open and seen again (not re-reported): R18 #6's second half, on MCP too (`ids: [1, "x"]` for `items: { type: integer }`
+runs, `ids=x,y` on the CLI), R15 #3's note (`matrix: { os: "${{ inputs.oses }}" }` → `should be array` plus serde's
+`expected a sequence`), R2 #13 (`factory:` on a step is an unknown field), R19 #6 (an in-flight run keeps the old steps after
+`apply`, not said), R10 #5.
+
+### Scenarios
+
+| # | Scenario (persona → steps) | Result |
+|---|---|---|
+| 1 | Platform engineer, JSON-Schema inputs on the CLI: `base` (`n` integer 1…5, `env` enum, `ids` array of integers, `dry` boolean), every slip | PASS (see regression), `--n=3`, `-i n=3`, `n = 3` refused with the form to use |
+| 2 | Same inputs over `wisp mcp` (`workflows_run`): `n: 7`, `n: "3"`, `dry: "false"`, unknown `nn` | PASS: range/unknown refused, strings coerced |
+| 3 | Reviewer gate with a yes/no verdict: `output: { type: string, enum: [yes, no] }`, inputs `ok: { enum: [yes, no], default: no }`, `mode: { enum: [on, off] }` | **FAIL**: the agent's `"yes"` fails the step (`needs it as one of true, false`); `ok=yes` → `input ok is one of true, false, not "yes"`; `default: "yes"` refused at validate (finding 1) |
+| 4 | Planner with a nested contract: `files[]` of `{path, kind enum}` + `risk` 0…10; answers with a bad `kind`, `risk: 11`, `risk: "1"`, a missing `kind`, a string item, `files: []` | PASS: each refused on `plan` with its path (`files[1].kind as one of add, edit, delete`); `[]` → `fix … gave no items`, done. Nit: `risk within its minimum and maximum` doesn't name 0…10; `files[1].it as an object`. `minItems` refused at validate |
+| 5 | Judge with `retries: 1` answering out of range | PASS: 2 tries; the second prompt has the schema and `(Your last try didn't do: … score within its minimum and maximum (it gave {"score":42}))` |
+| 6 | CI matrix: `matrix: { os: [linux, mac], node: [20, 22] }`, `sum` reads `output[3].matrix.os`, `output[0].output.ok` | PASS: 4 runs, `MXSUM n=mac ok=true`; from an input still refused (open, R15 #3) |
+| 7 | Watch, stop, fix: run gated `long` (no `--wait`), `workflows status <run>`, `status long`, `wait --timeout 3`, `stop`, `status --json`, `wait`, `rerun`, `workflows edit <run> --retry b` | `stop`/`wait` PASS (`✗ b stopped`, exit 1; timeout 124; `status long` points to `ls --workflow long`). **FAIL**: after `--retry b`, `c` stays `skipped` and the run ends `done`, exit 0 (finding 3); a stopped run's status says `done 3` of 3 (finding 4). `edit <run> retry=b` misleads (finding 7) |
+| 8 | Change and re-apply: change `c`'s prompt, delete `base` from the file, `plan`, `apply`; re-apply while a run is in flight | PASS: `tasks/c/prompt: "LONGC" → "LONGC2"`, `--prune removes them (workflow/base)`; the in-flight run keeps its steps (`LONGC3`) |
+| 9 | Factory: `"make add right" --factory bld --wait`; a workflow step `factory: bld` | `--wait` PASS (`▦ bld: ✓ build · ✓ review`, exit 0); step `factory:` still unknown (open, R2 #13) |
+| 10 | Lead agent over `/api/mcp`, inline spec with `files` (array, required), `mode` enum, `max` integer ≥ 1: `mode: medium`, `max: 0`, `max: "3"`, `max: 2.5`, `files: "a.ts,b.ts"` | PASS: refused with the reason; `"a.ts,b.ts"` splits (`HLEAD2 a.ts`, `b.ts`) |
+| 11 | Schedules: `cron: "0 9 * * 1-5"`, `*/15`, `every weekday at 9am`, `0 25 * * *`, `every: 1h`, workflow typo | PASS: `Bad hour field: 25`, `nightlyy` → did-you-mean; `trigger test t3` → `next run, Wed 2026-12-02 09:00`. Nit: `every: 1h` → `should be integer` + serde's `expected u32`, no unit |
+| 12 | Export round trip: `export workflows` → `validate -f` the file; a workflow with `enum: ["yes", "no", "on"]` | PASS: validates; the export quotes `"yes"`, `"no"`, `"on"` and `"n"` (it knows YAML 1.1 booleans; the parser doesn't, finding 1) |
+| 13 | Monorepo: `.wisp/extra.wisp.yml` `sub` with `project: svc/api` (workflow level), `project: ./svc` (step) | **FAIL**: `./svc` refused at validate; `svc/api` passes validate and apply (plan: `runs agents in svc/api`), every run fails `Not a project folder: svc/api isn't a full path to a folder` (finding 5) |
+| 14 | Object and list inputs typed inline: `cfg: { type: object, required: true, properties: { region: … } }`, `cfg='{"region":"eu"}'`, `ids='[1,2]'`, `${{ inputs.ids[0] }}`; then typos `requried: true`, `defualt: dev`; `pattern:`, `minItems:` | inline JSON PASS (`JS region=eu ids=[1,2] first=1`). **FAIL**: `inputs.ids[0]` refused (finding 6); `cfg` with `properties` is never required nor typed: no `cfg` runs with the declaration as its value (finding 2); same for `pattern`, `minItems`, typos |
+| 15 | GitHub Actions habits in expressions: `input.n`, `tasks.a.outputs.x`, `needs.a.outputs.x`, `steps.a.output.x`, `tasks.a.result`, `env.HOME`, `github.sha` | PASS: each refused with what can be read |
+
+### Status (fix/wf-r21)
+
+| Finding | Status |
+|---|---|
+| 1 bare `yes`/`no`/`on`/`off` read as booleans | fixed: formulas are read with YAML 1.2 booleans (`true`/`false` only) |
+| 2 a declaration with another JSON-Schema word or a typo became its default | fixed: any of its own words makes it a declaration; `validate` names the words it doesn't read, with a did-you-mean |
+| 3 a retry in a stopped run left later steps skipped and ended done | fixed: they start again; a step the stop left out keeps the run from done |
+| 5 `project: svc/api` passes validate | fixed: a relative path is said |
+| 6 `inputs.ids[0]` refused | fixed |
+| 7 `edit <run> retry=b` | fixed: points at `--retry b` |
+| 4 | open (`status` counts ended steps as done) |
+
+### Findings (round 20)
+
+1. **bug, medium–high**: YAML 1.1 booleans: `yes`/`no`/`on`/`off` written bare in a formula become `true`/`false`, so a
+   yes/no verdict can't pass and a yes/no input can't be given.
+   - `g/str.yml` (round 19's, `output: { type: string, enum: [yes, no] }`): the agent answers `"yes"` →
+     `✗ a its output needs it as one of true, false (it gave "yes")`, run failed, exit 1 (round 19 passed only because
+     the enum wasn't checked). `g/yn.yml` inputs `ok: { enum: [yes, no], default: no }`, `mode: { enum: [on, off],
+     default: on }`: `run yn --formula … ok=yes` → `input ok is one of true, false, not "yes"`; `mode=off` likewise;
+     `{ type: string, enum: [yes, no], default: "yes" }` → validate `its default "yes" isn't one of its options`.
+   - `export workflows` already quotes `"yes"`, `"no"`, `"on"`, `"n"` when it writes YAML; only the reader is 1.1.
+   - Expected: read YAML 1.2 core booleans (`true`/`false` only), or at least keep `yes`/`no`/`on`/`off` as text
+     inside `enum`/`options`/`default` of a `type: string` (or untyped) declaration, and in an output schema's `enum`.
+     Code: `serde_saphyr::from_multiple` with default options (`plugins/resources/core/src/formula.rs:69`).
+2. **bug, high**: an input declaration with any JSON-Schema word outside wisp's list (or a typo) isn't read as a
+   declaration: it becomes the input's default value, `required` is ignored, the type isn't checked, prompts get JSON.
+   Validate says ✓.
+   - `g/js.yml` `cfg: { type: object, required: true, properties: { region: { type: string } } }`: `run js` with no
+     `cfg` → runs, `inputs` shows `cfg: {"properties":…,"required":true,"type":"object"}`; `cfg=region=eu`, `cfg=42`,
+     `cfg=[1]` all run (CLI and MCP; MCP refuses a string only when the declaration has no `properties`).
+   - `g/pat.yml` `branch: { type: string, pattern: "^feat/", required: true }`, `tags: { …, minItems: 1 }` → prompt
+     `PAT {"pattern":"^feat/","required":true,"type":"string"} {"items":…,"minItems":1,"type":"array"}`.
+   - `g/typo.yml` `pr: { type: integer, requried: true }`, `env: { type: string, defualt: dev }` → validate ✓, run with
+     nothing → `TYPO pr={"requried":true,"type":"integer"} env={"defualt":"dev","type":"string"}`; `pr=abc` runs.
+   - Expected: an object with `type` (or `required`/`default`/`enum`…) is a declaration; a word wisp doesn't check is
+     refused at validate as output schemas do (`minItems isn't something wisp checks (…)`), with did-you-mean for
+     `requried`/`defualt`; `properties` of an object input checked like an output's. Code: `is_declaration`
+     (`plugins/workflows/core/src/lib.rs:1109`) needs *every* key in its 11 words.
+3. **bug, medium**: retrying a step of a stopped run leaves the steps after it skipped, and the run ends `done`, exit 0.
+   - `long` (`a → b → c`, gated): `run long`, release `a`, `stop <run>` while `b` runs → `✗ b stopped`, `– c the run was
+     stopped`. `workflows edit <run> --retry b` → `Done: retrying b`; `wait <run>` → `✓ a`, `✓ b`, `– c the run was
+     stopped`, `done`, exit 0; `status`: `state done`, `c skipped`. `c` never ran.
+   - Expected: retrying a stopped run's step reruns what the stop skipped after it (as a failure's skips are), or the run
+     doesn't end `done` while a required step was skipped. Code: `workflows.edit` retry
+     (`plugins/workflows/host/src/edit.rs`), likely reopening only the steps a failure skipped.
+4. **bug, low–medium**: `workflows status` (and `--json`, `run --wait --json`) counts failed and skipped steps as `done`.
+   - The stopped `long` run (only `a` finished) → `done 3`, `total 3`, `"done": 3`. A script checking `done == total`
+     thinks it all ran. `workflow.ended`'s payload counts only finished steps (`done: 1`), so the two disagree.
+   - Expected: `done` is steps that finished; ended-but-not-done steps are their own count (`failed`, `skipped`) or
+     the field is named `ended`. Code: `plugins/workflows/host/src/run.rs:267` (Done | Failed | Skipped) vs `:771`.
+5. **bug, medium**: a relative workflow `project:` without `./` passes validate and apply, then every run fails.
+   - `.wisp/extra.wisp.yml` `sub: { project: svc/api, tasks: { a: … } }` → validate ✓, plan `! adds the workflow sub: its
+     steps run agents in svc/api (a)`, apply ✓; `run sub --wait` → `✗ Not a project folder: svc/api isn't a full path to
+     a folder`, exit 1. A step's `project: ./svc` is refused at validate (`is relative: name a project, or its whole
+     path`); `svc/api` slips past both checks.
+   - Expected: in a repo's `.wisp/`, a relative path resolves against the repo (a monorepo's `svc/api`); else validate
+     refuses anything not absolute and not a declared project's name. Code: the `./`/`../` prefix checks at
+     `plugins/workflows/core/src/lib.rs:76` and `:323`.
+6. **bug, low**: `${{ inputs.ids[0] }}` is refused at validate, `` `inputs.ids[0]` names no input ``, though `ids` is
+   declared; `${{ inputs.ids.0 }}` works (`first=1`) and `tasks.x.output[0]` works (R19 #1 read brackets for `tasks.` only).
+   - Expected: brackets read as dots for `inputs.` (and `item[0]`, `matrix.`) too. Code: the `inputs` path check in
+     `check` (`plugins/workflows/core/src/lib.rs:127`).
+7. **UX gap, low**: `wisp workflows edit <run> retry=b` (the `name=value` form `run` takes) → `✗ no workflow run
+   <run> retry=b here to change (wisp workflows status <task> lists a task's runs)`, exit 4: it says the run doesn't
+   exist. Expected: `edit takes --retry b (not retry=b)`. Code: the `workflows edit` argument join in `crates/wisp`.

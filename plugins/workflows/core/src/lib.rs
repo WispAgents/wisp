@@ -22,6 +22,8 @@ use wisp_workflows_api::{StepSpec, StepState, WorkflowSpec};
 
 /// Why a step was skipped when one it needs failed (it carries down the chain; a retry opens it again).
 pub const NEEDS_FAILED: &str = "a task it needs failed";
+/// Why a step that hadn't started was left out when you stopped its run (a retry of a step it needs starts it again).
+pub const RUN_STOPPED: &str = "the run was stopped";
 /// Why a step was cut when wisp stopped in the middle of its run (the host's restart says so on the view).
 pub const STOPPED: &str = "wisp stopped";
 /// Why a step the budget left out was skipped (its start: the amount follows).
@@ -72,7 +74,7 @@ pub fn check(w: &WorkflowSpec) -> Vec<String> {
         {
             out.push(format!("tasks.{name}.effort: {} isn't one (minimal, low, medium, high, xhigh, max)", s.effort));
         }
-        if s.project.starts_with("./") || s.project.starts_with("../") || s.project == "." || s.project == ".." {
+        if relative_path(&s.project) {
             out.push(format!("tasks.{name}.project: {} is relative: name a project, or its whole path", s.project));
         }
         out.extend(schema_problems(name, s.output.as_ref()));
@@ -99,7 +101,9 @@ pub fn check(w: &WorkflowSpec) -> Vec<String> {
                 out.push(format!("tasks.{name}: {why}"));
             }
             for p in expr::paths(e) {
-                let mut parts = p.split('.');
+                // (`inputs.ids[0]` as `inputs.ids.0`: it was refused as naming no input; workflows QA round 20)
+                let dotted = p.replace('[', ".").replace(']', "");
+                let mut parts = dotted.split('.');
                 match (parts.next(), parts.next()) {
                     (Some("tasks"), Some(t)) if !w.tasks.contains_key(t) => out.push(format!("tasks.{name}: `{p}` names no task")),
                     (Some("tasks"), Some(t)) if !s.needs.iter().any(|n| n == t) && !depends(w, name, t) => {
@@ -209,6 +213,18 @@ fn schema_problems(name: &str, schema: Option<&Value>) -> Vec<String> {
     out
 }
 
+/// A project given as a relative path (`./x`, `../x`, `svc/api`): a project is a name or a whole path (`svc/api` passed
+/// and every run failed "isn't a full path"; workflows QA round 20).
+fn relative_path(p: &str) -> bool {
+    let p = p.trim();
+    !p.is_empty()
+        && !p.contains("${{")
+        && !p.starts_with('/')
+        && !p.starts_with('~')
+        && !p.get(1..3).is_some_and(|d| d == ":\\" || d == ":/")
+        && (p.starts_with("./") || p.starts_with("../") || p == "." || p == ".." || p.contains('/') || p.contains('\\'))
+}
+
 /// Whether `text` opens a `${{` it doesn't close.
 fn unclosed(text: &str) -> bool {
     let mut rest = text;
@@ -281,6 +297,17 @@ fn workflow_problems(w: &WorkflowSpec) -> Vec<String> {
     // an input declaration agrees with itself: a `choice` lists its options, a default is one of them and of its type
     // (`default: qa` outside `options`, `type: number, default: "three"` went in; workflows QA round 15)
     for (k, v) in &w.inputs {
+        // the words a declaration uses that wisp doesn't read, typos too (they made it a default; workflows QA round 20)
+        if let Some(o) = v.as_object() {
+            let declared = is_declaration(o);
+            for word in o.keys().filter(|w| !INPUT_WORDS.contains(&w.as_str())) {
+                let near = INPUT_WORDS.iter().find(|x| near_word(word, x));
+                if declared || near.is_some() {
+                    let hint = near.map_or_else(|| format!(" (it reads {})", INPUT_WORDS.join(", ")), |n| format!(" (did you mean {n}?)"));
+                    out.push(format!("inputs.{k}: {word} isn't something wisp reads{hint}"));
+                }
+            }
+        }
         // `pr: number` is a default of the text "number", not a type (workflows QA round 17)
         if let Some(t) = v.as_str().filter(|t| matches!(*t, "string" | "number" | "integer" | "boolean" | "array" | "object" | "choice")) {
             out.push(format!("inputs.{k}: {t} would be its default text; for a type, write {k}: {{ type: {t} }}"));
@@ -319,7 +346,7 @@ fn workflow_problems(w: &WorkflowSpec) -> Vec<String> {
         }
     }
     // the workflow's own folder too (`project: ./sub` passed and failed at start; workflows QA round 6)
-    if w.project.starts_with("./") || w.project.starts_with("../") || w.project == "." || w.project == ".." {
+    if relative_path(&w.project) {
         out.push(format!("project: {} is relative: name a project, or its whole path", w.project));
     }
     out
@@ -579,7 +606,9 @@ impl Run {
     pub fn ok(&self) -> bool {
         self.nodes.iter().all(|n| {
             self.runs.get(&n.id).is_some_and(|r| {
-                n.spec.optional || (r.state != StepState::Failed && !(r.state == StepState::Skipped && r.why.starts_with(BUDGET_SPENT)))
+                n.spec.optional
+                    || (r.state != StepState::Failed
+                        && !(r.state == StepState::Skipped && (r.why.starts_with(BUDGET_SPENT) || r.why == RUN_STOPPED)))
             })
         })
     }
@@ -853,7 +882,7 @@ impl Run {
                 }
                 StepState::Waiting => {
                     r.state = StepState::Skipped;
-                    "the run was stopped".clone_into(&mut r.why);
+                    RUN_STOPPED.clone_into(&mut r.why);
                 }
                 _ => {}
             }
@@ -1109,11 +1138,27 @@ pub fn input_type(v: &Value) -> Option<&str> {
 fn is_declaration(o: &Map<String, Value>) -> bool {
     // (`options` too, a `choice`'s: it reached prompts as JSON; workflows QA round 14; and JSON Schema's words, `enum`,
     // `items`, `minimum`…: the declaration was its default and `required` was ignored; workflows QA round 19)
-    const WORDS: [&str; 11] =
-        ["required", "default", "description", "type", "options", "enum", "items", "minimum", "maximum", "title", "examples"];
-    !o.is_empty()
-        && o.keys().all(|k| WORDS.contains(&k.as_str()))
-        && o.keys().any(|k| matches!(k.as_str(), "required" | "default" | "type" | "options" | "enum" | "description"))
+    // any of its own words makes it one; a word it doesn't read (`pattern`, `requried`) is said by validate, never
+    // turns the declaration into its default (workflows QA round 20)
+    !o.is_empty() && o.keys().any(|k| matches!(k.as_str(), "required" | "default" | "type" | "options" | "enum" | "description" | "items"))
+}
+
+/// The words an input declaration may use.
+const INPUT_WORDS: [&str; 11] =
+    ["required", "default", "description", "type", "options", "enum", "items", "minimum", "maximum", "title", "examples"];
+
+/// Whether `a` is a word one letter off `b` (a typo's distance: one changed, added or dropped, or two swapped).
+fn near_word(a: &str, b: &str) -> bool {
+    let (x, y): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
+    if x == y || x.len().abs_diff(y.len()) > 1 {
+        return false;
+    }
+    if x.len() == y.len() {
+        let diff: Vec<usize> = (0..x.len()).filter(|i| x[*i] != y[*i]).collect();
+        return diff.len() == 1 || (diff.len() == 2 && diff[1] == diff[0] + 1 && x[diff[0]] == y[diff[1]] && x[diff[1]] == y[diff[0]]);
+    }
+    let (long, short) = if x.len() > y.len() { (&x, &y) } else { (&y, &x) };
+    (0..long.len()).any(|i| long[..i] == short[..i] && long[i + 1..] == short[i..])
 }
 
 /// Whether a condition reads the item a `foreach` gives (decided per item, once the fan-out is made: it was decided
@@ -1356,6 +1401,19 @@ mod tests {
         assert_eq!(missing_output(Some(&yes_no), &json!("maybe")), ["it as one of yes, no"]);
         assert_eq!(missing_output(Some(&yes_no), &json!("yes")), Vec::<String>::new());
         assert_eq!(missing_output(Some(&json!({ "type": "array" })), &json!({ "a": 1 })), ["it as a list"]);
+    }
+
+    #[test]
+    fn declarations_with_other_words_and_typos() {
+        let mut w = wf(vec![("a", step("x", &[]))]);
+        w.inputs.insert("br".into(), json!({ "type": "string", "pattern": "^feat/", "required": true }));
+        w.inputs.insert("t".into(), json!({ "requried": true, "type": "string" }));
+        w.inputs.insert("cfg".into(), json!({ "a": 1 }));
+        let got = check(&w);
+        assert!(got.iter().any(|p| p == "inputs.br: pattern isn't something wisp reads (it reads required, default, description, type, options, enum, items, minimum, maximum, title, examples)"), "{got:?}");
+        assert!(got.iter().any(|p| p.contains("inputs.t: requried isn't something wisp reads (did you mean required?)")), "{got:?}");
+        assert!(!got.iter().any(|p| p.starts_with("inputs.cfg")), "a plain object default: {got:?}");
+        assert_eq!(input_default(&json!({ "type": "string", "pattern": "x", "required": true })), Value::Null);
     }
 
     #[test]
