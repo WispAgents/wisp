@@ -7,4 +7,4 @@ export type HookArgs = {
 /**
  * the webhook trigger's name; `grid-client.hooks` lists every trigger's when it's empty
  */
-trigger: string, };
+trigger?: string, };

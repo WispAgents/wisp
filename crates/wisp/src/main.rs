@@ -29,6 +29,7 @@ mod history_cli;
 mod hook_cli;
 mod hub_cli;
 mod hub_sso_cli;
+mod mcp_signin;
 mod mcp_stdio;
 mod mcp_tasks;
 mod notes_cli;

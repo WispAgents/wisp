@@ -17,18 +17,23 @@ pub struct HubArgs {
     pub op: String,
     /// the team (its slug)
     #[serde(default)]
+    #[ts(as = "Option<String>", optional)]
     pub team: String,
     /// an invite's, a key's, a trigger URL's or a SCIM token's id (uninvite, unkey, unurl, scim-revoke)
     #[serde(default)]
+    #[ts(as = "Option<String>", optional)]
     pub id: String,
     /// join: the invite link or its code
     #[serde(default)]
+    #[ts(as = "Option<String>", optional)]
     pub code: String,
     /// unset: the secret's name; logout: the harness (claude)
     #[serde(default)]
+    #[ts(as = "Option<String>", optional)]
     pub name: String,
     /// delete: the team's slug, typed again
     #[serde(default)]
+    #[ts(as = "Option<String>", optional)]
     pub confirm: String,
 }
 
@@ -39,6 +44,7 @@ pub struct HubInviteArgs {
     pub team: String,
     /// member (the default), viewer, or (an owner's) admin
     #[serde(default)]
+    #[ts(as = "Option<String>", optional)]
     pub role: String,
     /// how long it lasts, in days (7 unless said; at most 30)
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -58,6 +64,7 @@ pub struct HubKeyArgs {
     pub name: String,
     /// deploy (the default: plan and apply) or plan (pull requests)
     #[serde(default)]
+    #[ts(as = "Option<String>", optional)]
     pub rights: String,
 }
 
@@ -78,6 +85,7 @@ pub struct HubSecretArgs {
     pub name: String,
     pub value: String,
     #[serde(default)]
+    #[ts(as = "Option<bool>", optional)]
     pub login: bool,
 }
 
@@ -106,8 +114,10 @@ pub struct HubScimArgs {
 pub struct GridUserArgs {
     /// disable | enable | signout (gridUserSet)
     #[serde(default)]
+    #[ts(as = "Option<String>", optional)]
     pub op: String,
     #[serde(default)]
+    #[ts(as = "Option<String>", optional)]
     pub handle: String,
 }
 
@@ -117,15 +127,19 @@ pub struct GridUserArgs {
 #[ts(export, export_to = "grid-client/")]
 pub struct GridAuditArgs {
     #[serde(default)]
+    #[ts(as = "Option<String>", optional)]
     pub team: String,
     /// `7d`, `12h`, `30m`, or ms since 1970
     #[serde(default)]
+    #[ts(as = "Option<String>", optional)]
     pub since: String,
     /// an action, or a prefix ending in `.` (`team.`)
     #[serde(default)]
+    #[ts(as = "Option<String>", optional)]
     pub action: String,
     /// the actor's handle
     #[serde(default)]
+    #[ts(as = "Option<String>", optional)]
     pub user: String,
     /// older than this id (the page before)
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -143,11 +157,13 @@ pub struct GridAuditArgs {
 pub struct HubCallArgs {
     pub team: String,
     pub cmd: String,
+    /// the command's own args (`resources.kinds` takes none)
     #[serde(default)]
-    #[ts(type = "unknown")]
+    #[ts(type = "unknown", optional)]
     pub args: Value,
     /// where the formula came from (a repo and commit), for the hub's deploy history
     #[serde(default)]
+    #[ts(as = "Option<String>", optional)]
     pub source: String,
 }
 

@@ -7,4 +7,4 @@ export type SandboxArgs = {
 /**
  * what it's for ("fix the login")
  */
-name: string, };
+name?: string, };

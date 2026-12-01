@@ -184,19 +184,24 @@ pub fn split_peer(input: &Value, own_peer: bool) -> (Option<String>, Value) {
     (peer, v)
 }
 
-/// The peer `on` names in `machines.list`: by id, else by a name (any case) only one machine has. A name two had went
-/// to the first, while the CLI refused it (QA 2026-11-30).
+/// The peer `on` names in `machines.list`: by id, else by a name (any case) only one machine has, else by a team hub's
+/// slug (`acme` for the machine "Acme hub", ADR-0148 §9: every other grid tool names the hub by its team). A name two
+/// had went to the first, while the CLI refused it (QA 2026-11-30).
 pub fn find_peer(list: &Value, on: &str) -> Option<String> {
     let all = list.as_array()?;
     let s = |p: &Value, k: &str| p.get(k).and_then(Value::as_str).unwrap_or_default().to_owned();
     if let Some(p) = all.iter().find(|p| s(p, "id") == on) {
         return Some(s(p, "id"));
     }
-    let mut named = all.iter().filter(|p| s(p, "name").eq_ignore_ascii_case(on));
-    match (named.next(), named.next()) {
-        (Some(p), None) => Some(s(p, "id")),
-        _ => None,
-    }
+    let only = |f: &dyn Fn(&Value) -> bool| {
+        let mut hit = all.iter().filter(|p| f(p));
+        match (hit.next(), hit.next()) {
+            (Some(p), None) => Some(Some(s(p, "id"))),
+            (None, _) => None,
+            _ => Some(None),
+        }
+    };
+    only(&|p| s(p, "name").eq_ignore_ascii_case(on)).or_else(|| only(&|p| s(p, "hub").eq_ignore_ascii_case(on))).flatten()
 }
 
 #[cfg(test)]
@@ -274,6 +279,10 @@ mod tests {
         );
         let two = json!([{ "id": "aa11bb", "name": "box" }, { "id": "cc22dd", "name": "Box" }]);
         assert_eq!((find_peer(&two, "box"), find_peer(&two, "cc22dd").as_deref()), (None, Some("cc22dd")), "a shared name names neither");
+        // a team's hub by its team's slug, as the grid tools name it ("Acme hub" is `acme`); a name still wins
+        let hubs = json!([{ "id": "aa11bb", "name": "Acme hub", "hub": "acme" }, { "id": "cc22dd", "name": "acme" }, { "id": "ee33ff", "name": "Beta hub", "hub": "beta" }]);
+        assert_eq!((find_peer(&hubs, "BETA").as_deref(), find_peer(&hubs, "acme").as_deref()), (Some("ee33ff"), Some("cc22dd")));
+        assert_eq!(find_peer(&hubs, "Acme hub").as_deref(), Some("aa11bb"));
     }
 
     fn cmd(id: &str, args: Option<&str>, ui: Option<&str>) -> CommandInfo {

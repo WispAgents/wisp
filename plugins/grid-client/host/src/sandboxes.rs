@@ -155,6 +155,19 @@ pub async fn env(st: &Arc<St>, a: &api::SandboxSetArgs) -> Result<Value> {
     }
 }
 
+/// A team's slug from its name: lowercase letters and digits, any run of other characters one `-`.
+fn slug_of(name: &str) -> String {
+    let mut out = String::new();
+    for c in name.trim().chars() {
+        if c.is_ascii_alphanumeric() {
+            out.push(c.to_ascii_lowercase());
+        } else if !out.is_empty() && !out.ends_with('-') {
+            out.push('-');
+        }
+    }
+    out.trim_end_matches('-').to_owned()
+}
+
 /// The HTTP call a team op is.
 pub fn team_call(a: &api::TeamsArgs) -> Result<(&'static str, String, Option<Value>)> {
     let need = |v: &str, what: &str| {
@@ -163,8 +176,11 @@ pub fn team_call(a: &api::TeamsArgs) -> Result<(&'static str, String, Option<Val
     Ok(match a.op.as_str() {
         "ls" | "list" | "" => ("GET", "/api/teams".into(), None),
         "new" | "create" => {
-            need(&a.slug, "team (its slug)")?;
-            ("POST", "/api/teams".into(), Some(json!({ "slug": a.slug, "name": if a.name.is_empty() { &a.slug } else { &a.name } })))
+            // a name alone is enough: its slug made of it ("Beta Team" → beta-team), as an agent asked to make "beta"
+            // passed only the name and was told to find a slug
+            let slug = if a.slug.trim().is_empty() { slug_of(&a.name) } else { a.slug.clone() };
+            need(&slug, "team (its slug, or a name)")?;
+            ("POST", "/api/teams".into(), Some(json!({ "slug": slug, "name": if a.name.is_empty() { &slug } else { &a.name } })))
         }
         "show" => {
             need(&a.slug, "team")?;
@@ -252,5 +268,10 @@ mod tests {
         );
         assert_eq!(team_call(&t("rm", "acme", "bo")).map(|c| (c.0, c.1)).ok(), Some(("DELETE", "/api/teams/acme/members/bo".to_owned())));
         assert!(team_call(&t("add", "acme", "")).is_err() && team_call(&t("dance", "", "")).is_err());
+        // a new team from its name alone
+        let named = api::TeamsArgs { op: "new".into(), name: "Beta Team!".into(), ..api::TeamsArgs::default() };
+        let (_, _, b) = team_call(&named).unwrap_or_else(|e| panic!("{e:?}"));
+        assert_eq!(b, Some(json!({ "slug": "beta-team", "name": "Beta Team!" })));
+        assert!(team_call(&t("new", "", "")).is_err(), "no slug and no name");
     }
 }

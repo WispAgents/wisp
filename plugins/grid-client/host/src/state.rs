@@ -381,8 +381,13 @@ impl St {
 
     /// The current account and its token, or the words to sign in.
     pub async fn signed_in(&self) -> std::result::Result<(Account, String), String> {
-        let a = self.account().ok_or_else(|| "Not signed in to wisp Cloud: wisp cloud signin".to_owned())?;
-        let t = self.token_for(&a.key()).await.ok_or_else(|| "Not signed in to wisp Cloud: wisp cloud signin".to_owned())?;
+        let a = self
+            .account()
+            .ok_or_else(|| "Not signed in to wisp Cloud: wisp cloud signin (an agent: the grid-client_signin tool)".to_owned())?;
+        let t = self
+            .token_for(&a.key())
+            .await
+            .ok_or_else(|| "Not signed in to wisp Cloud: wisp cloud signin (an agent: the grid-client_signin tool)".to_owned())?;
         Ok((a, t))
     }
 

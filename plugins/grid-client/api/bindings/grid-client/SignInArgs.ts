@@ -8,4 +8,4 @@ grid?: string | null,
 /**
  * once signed in, turn this computer on too
  */
-addComputer: boolean, };
+addComputer?: boolean, };

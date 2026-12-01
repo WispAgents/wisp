@@ -34,7 +34,7 @@ if none answers. Opening the desktop app later attaches to that server.
 
 | Tool | What it does |
 |---|---|
-| `wisp_launch` | Start a task (`prompt`, `cwd`, `agent`, `mode`, `model`, `effort`, `machine`, `subagents`). `wait: true` blocks until it finishes or asks. |
+| `wisp_launch` | Start a task (`prompt`, `cwd`, `agent`, `mode`, `model`, `effort`, `goal`, `factory`, `formula`, `worktree`). `machine` runs it on another of your machines: its name or id, or a team hub's slug (`acme`). `wait: true` blocks until it finishes or asks. |
 | `wisp_wait` | Block until a session finishes or asks (`timeout_seconds`, default 240), then return it. |
 | `wisp_get` | State + latest presentation as markdown, plus any pending question. |
 | `wisp_reply` | Follow up; answers a pending `ask_user` question if there is one. `agent` / `model` / `effort` move the task to another harness or model, and the new harness gets the conversation so far. |
@@ -46,7 +46,20 @@ if none answers. Opening the desktop app later attaches to that server.
 | `wisp_crew_edit` | Change a member (`member`: name, `@handle` or id, plus the fields to change, `paused` too). |
 | `wisp_crew_remove` | Remove a member (`member`). Their jobs stay as tasks. |
 
-`cwd` defaults to the directory the MCP client started `wisp mcp` in, usually the project.
+`cwd` defaults to the directory the MCP client started `wisp mcp` in, usually the project (on another machine: a scratch folder there). `wisp_get`, `wisp_wait`, `wisp_reply`, `wisp_stop` and `wisp_list` take the same `machine` for a task that runs there. A field a tool doesn't take is refused, never dropped.
+
+**Sign in from your harness.** Ask your agent to sign you in to wisp Cloud (or your own grid, by its address):
+`grid-client_signin` opens the sign-in page in your browser, waits while you click Allow, then says who you are and
+which team hubs you reach. Your team's hub is then one of your machines, named by its team's slug: `wisp_launch`
+with `machine: "acme"` runs a task on it, and any tool with `peer: "acme"` runs there.
+
+With wisp running (a call starts it), `wisp mcp` also offers every command wisp lets your harness run, one tool each,
+named after it (`runtime.create` → `runtime_create`). That includes the grid and your team's hubs:
+`grid-client_status` (signed in where), `grid-client_signin` (gives a code to allow in the browser),
+`grid-client_teams`, `grid-client_hubs`, `grid-client_hub` (`op`: show, restart, deploys, keys, secrets (names only),
+urls, …), `grid-client_hubCall` (plan or apply a formula on a hub, as you) and `grid-client_sandboxes`. Anything that
+would put a secret in the transcript (deploy keys, invite links, secret values, sandbox tokens) stays in wisp and the
+CLI. Every tool takes `peer` to run on another of your machines, a hub by its team's slug included.
 
 Agents running *inside* wisp get the same control from wisp's own injected server: `wisp_available` (harnesses, machines, projects, presets), `wisp_launch` (start a task here or on a machine), `wisp_task` (follow up, stop, mark done, archive, rename or wait on another task) and `delegate`, which creates subagents on the fly on any harness, model or machine (`{ agent, model, effort, machine, name, prompt }`) when the task wasn't launched with a team. Subagents can't use them, and a task an agent started can start at most two levels more.
 

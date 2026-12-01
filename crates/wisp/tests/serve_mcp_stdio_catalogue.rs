@@ -152,3 +152,57 @@ async fn wisp_mcp_forwards_mcp_events_and_a_stream_until_cancelled() {
     let status = tokio::task::spawn_blocking(move || child.wait()).await.unwrap().unwrap();
     assert!(status.success(), "{status:?}");
 }
+
+/// The grid and a team's hub from the user's harness (ADR-0148 "Places it reaches": MCP `grid-client.*`, ADR-0040):
+/// `wisp mcp` listed none of them, because wisp.mcp's manifest never granted `grid-client:*` (ADR-0107 lists only
+/// what it may run). Now each is listed and runs (signed out: it says so, as an error result, never "Unknown tool");
+/// the commands that carry a secret stay out (`uiOnly`), and a field the command defaults isn't required of the
+/// harness (`hub show` asked for an invite id, a code, a name and a confirmation; `signin` for `addComputer`).
+#[tokio::test(flavor = "multi_thread")]
+async fn wisp_mcp_offers_the_grid_and_hub_tools_with_only_what_they_need() {
+    let dir = temp("serve-mcp-stdio-grid");
+    let (_serve, port) = start(&dir);
+    let answers = session(
+        &dir,
+        port,
+        &[
+            json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": { "protocolVersion": "2025-06-18" } }),
+            json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list" }),
+            json!({ "jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": { "name": "grid-client_status", "arguments": {} } }),
+            json!({ "jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": { "name": "grid-client_hub", "arguments": { "op": "show", "team": "acme" } } }),
+        ],
+    );
+    let listed = &answers.iter().find(|a| a["id"] == 2).unwrap()["result"];
+    let tools = listed["tools"].as_array().unwrap();
+    let tool = |n: &str| tools.iter().find(|t| t["name"] == n);
+    for n in [
+        "grid-client_status",
+        "grid-client_hubs",
+        "grid-client_hub",
+        "grid-client_hubCall",
+        "grid-client_teams",
+        "grid-client_signin",
+        "grid-client_sandboxes",
+    ] {
+        assert!(tool(n).is_some(), "{n} is listed: {:?}", names(listed));
+    }
+    for n in [
+        "grid-client_sandboxLogin",
+        "grid-client_sandboxEnv",
+        "grid-client_hubKeyCreate",
+        "grid-client_hubSecretSet",
+        "grid-client_keysCreate",
+    ] {
+        assert!(tool(n).is_none(), "{n} carries a secret: never an MCP tool");
+    }
+    let required = |n: &str| tool(n).unwrap()["inputSchema"]["required"].clone();
+    assert_eq!(required("grid-client_hub"), json!(["op"]));
+    assert_eq!(required("grid-client_teams"), json!(["op"]));
+    assert!(required("grid-client_signin").is_null(), "{}", required("grid-client_signin"));
+    let status = answers.iter().find(|a| a["id"] == 3).unwrap_or_else(|| panic!("{answers:?}"));
+    assert!(status["result"]["isError"] != json!(true), "{status}");
+    assert!(status["result"]["content"][0]["text"].as_str().unwrap().contains("\"signedIn\":false"), "{status}");
+    let hub = answers.iter().find(|a| a["id"] == 4).unwrap_or_else(|| panic!("{answers:?}"));
+    assert_eq!(hub["result"]["isError"], json!(true), "{hub}");
+    assert!(hub["result"]["content"][0]["text"].as_str().unwrap().contains("Not signed in"), "{hub}");
+}

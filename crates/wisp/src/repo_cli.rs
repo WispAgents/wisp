@@ -1027,6 +1027,10 @@ impl Mcp {
                 }
                 Some(reply)
             }
+            // a grid sign-in from the user's harness: the page opens in their browser and the call waits for their Allow
+            ("tools/call", Some(c)) if tool == "grid-client_signin" && args.get("peer").is_none() => {
+                Some(json!({ "jsonrpc": "2.0", "id": id, "result": crate::mcp_signin::call(c, &args).await }))
+            }
             // any other tool runs through it (a wisp started headless if none answers)
             ("tools/call", _) if !is_own_tool(&tool) => Some(through(client.as_ref(), &msg, &self.at).await),
             // a task tool: the running wisp, started headless when none answers (as v1's server did)

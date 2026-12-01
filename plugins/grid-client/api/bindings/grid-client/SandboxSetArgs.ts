@@ -4,4 +4,4 @@
  * The grid's sandbox settings (ADR-0047): a sign-in every sandbox starts with (`agent` and its token), or an env var
  * (`key`; an empty `value` takes it out). Values go to the grid sealed and never come back.
  */
-export type SandboxSetArgs = { agent: string, token: string, key: string, value: string, };
+export type SandboxSetArgs = { agent?: string, token?: string, key?: string, value?: string, };

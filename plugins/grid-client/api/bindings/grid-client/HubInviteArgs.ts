@@ -7,7 +7,7 @@ export type HubInviteArgs = { team: string,
 /**
  * member (the default), viewer, or (an owner's) admin
  */
-role: string, 
+role?: string, 
 /**
  * how long it lasts, in days (7 unless said; at most 30)
  */
