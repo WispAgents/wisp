@@ -123,6 +123,7 @@ pub async fn run(p: &Parsed, cmd: &str, args: &[String], cwd: &str, port: u16) -
         "wait" => return wait(&c, f, args, limit).await,
         // `reply --wait` exits as `wisp wait` does, within --timeout (it waited a fixed 30 minutes and exited 0)
         "reply" => return sc::reply(&c, f, args, limit).await,
+        "run" => return recipe_run(&c, p, args, cwd, limit).await,
         _ => {}
     }
     let done: Result<()> = match cmd {
@@ -179,7 +180,6 @@ pub async fn run(p: &Parsed, cmd: &str, args: &[String], cwd: &str, port: u16) -
             Ok(())
         }
         "recipes" => recipes(&c, f).await,
-        "run" => recipe_run(&c, p, args, cwd).await,
         "plugin" | "plugins" => crate::plugin_cmd::run(&c, p, args).await,
         "crew" => crate::plugin_cmd::crew(&c, p, args).await,
         other => Err(CliError::said(format!("unknown command {other}"))),
@@ -350,15 +350,26 @@ fn wisp_automations_params(prompt: &str) -> String {
 }
 
 /// `wisp run <name> [values]` reached here: no workflow or declared task has that name, so it's a task.
-async fn recipe_run(c: &Client, p: &Parsed, args: &[String], cwd: &str) -> Result<()> {
+#[allow(clippy::many_single_char_names)] // c, p, a, m, w as in the rest of the CLI
+async fn recipe_run(c: &Client, p: &Parsed, args: &[String], cwd: &str, limit: std::time::Duration) -> Result<i32> {
     let mut all = vec!["run".to_owned()];
     all.extend(args.iter().cloned());
     let prompt = all.join(" ");
     let mut a = sc::launch_args(&p.flags, &prompt, cwd);
     sc::in_project(c, &mut a).await;
     let m = c.cmd("runtime.create", a).await?;
-    out(&p.flags, &m, &format!("  ◌ launched: {prompt}  ({})\n    {}", s(&m, "id"), crate::client::attach_cmd(s(&m, "id"))));
-    Ok(())
+    let id = s(&m, "id").to_owned();
+    // `--wait` (and `--timeout`) as a launch reads them, a factory's to its end (it exited 0 at once; workflows QA
+    // round 11)
+    if p.flags.wait {
+        if !p.flags.json {
+            eprintln!("  ◌ launched: {id} — waiting…");
+        }
+        let w = if p.flags.factory.is_some() { sc::wait_factory(c, &id, limit).await? } else { sc::wait(c, &id, limit).await? };
+        return sc::shown(c, &p.flags, &id, Some(w)).await;
+    }
+    out(&p.flags, &m, &format!("  ◌ launched: {prompt}  ({id})\n    {}", crate::client::attach_cmd(&id)));
+    Ok(0)
 }
 
 /// `wisp held <id> start|without|skip`: a turn held before it started (audit D4: the only way was `wisp runtime

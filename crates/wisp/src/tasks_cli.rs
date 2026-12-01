@@ -585,7 +585,11 @@ pub async fn rerun(c: &Client, o: &Opts, cwd: &Path) -> Result<i32> {
         talk(format!("\n{}", paint(&st, BOLD, "Reruns")));
         let until = std::time::Instant::now() + limit;
         for (of, label, id) in &made {
-            let w = crate::scripted::wait(c, id, until.saturating_duration_since(std::time::Instant::now())).await?;
+            let left = until.saturating_duration_since(std::time::Instant::now());
+            // a rerun of a factory's task waits for the factory (it returned when the first station ended; workflows
+            // QA round 11)
+            let factory = c.cmd("runtime.get", json!({ "id": of })).await.is_ok_and(|t| t.pointer("/ext/wisp.factory").is_some());
+            let w = if factory { crate::scripted::wait_factory(c, id, left).await? } else { crate::scripted::wait(c, id, left).await? };
             let late = w.get("timedOut").and_then(Value::as_bool) == Some(true);
             let seen = if late { w.get("last").filter(|l| !l.is_null()).cloned().unwrap_or_default() } else { w.clone() };
             let state = if late { format!("{}, still running", s(&seen, "state")) } else { s(&w, "state").to_owned() };
@@ -653,6 +657,11 @@ pub fn rerun_hint(made: &[&str]) -> Option<String> {
 #[allow(clippy::many_single_char_names)]
 pub async fn run_named(c: &Client, words: &[String], o: &Opts, f: &crate::args::Flags, cwd: &std::path::Path) -> Result<Option<i32>> {
     let Some(name) = words.first() else { return Ok(None) };
+    // a bad `--timeout` is said before anything starts (`--timeout abc` started the run, then exited 2; workflows QA
+    // round 11)
+    if o.wait {
+        crate::scripted::wait_limit(o.timeout.as_deref())?;
+    }
     let mut kv = Map::new();
     let mut rest = Vec::new();
     for w in &words[1..] {
@@ -702,6 +711,9 @@ pub async fn run_named(c: &Client, words: &[String], o: &Opts, f: &crate::args::
 /// workflows QA round 9), anything else the text it is.
 fn input_value(v: &Value) -> Value {
     match v.as_str().map(str::trim) {
+        // `dry=false` is false, as `if: inputs.dry == false` reads it (it stayed the text "false"; workflows QA round 11)
+        Some("true") => Value::Bool(true),
+        Some("false") => Value::Bool(false),
         Some(t) if (t.starts_with('[') && t.ends_with(']')) || (t.starts_with('{') && t.ends_with('}')) => {
             serde_json::from_str(t).unwrap_or_else(|_| v.clone())
         }

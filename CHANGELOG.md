@@ -14,6 +14,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **`wisp reply`, `rerun` and `wait` right after `wisp run <workflow>` see the run** (they took it for a plain task in
+  its first moments); `wisp run "<prompt>" --wait` waits (a factory to its end); `wisp rerun <factory task> --wait`
+  waits for the factory; `dry=false` is a boolean input; `wisp plan|validate|apply` work from a repo's subfolder; a
+  step that couldn't start says why.
 - **`wisp validate|plan|apply --formula F` reads F** (it checked the folder's formula and said ✓); `wisp run <workflow>
   --agent …` is refused with why rather than ignored; `wisp wait <run>` for an agent's run shows its steps and takes
   `--json`; a step's wrong output says what it needs and what it gave.
