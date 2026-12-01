@@ -43,6 +43,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **`wisp "fix it" --factory NAME` runs through the factory again** (the flag and its name became prompt words), and a
+  hint keeps the factory's name; `wisp later cancel <plan id>` takes a plan back again (it said "no task"); detecting
+  Cursor waits one time limit when its CLI hangs (the Grok Build check added a second).
 - **Cursor keeps working after its CLI becomes Grok Build**: Cursor's update can repoint `cursor-agent` at Grok
   Build's binary. wisp now tells them apart by `--version`/`--help` and never runs Grok as Cursor: it runs the newest
   Cursor CLI the update kept in `~/.local/share/cursor-agent/versions/` (the row's version says "kept Cursor CLI"),

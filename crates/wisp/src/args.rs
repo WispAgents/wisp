@@ -738,6 +738,12 @@ fn prompt_flags(input: &[String], home: &Path, cwd: &Path) -> Vec<bool> {
             j += 2;
             continue;
         }
+        // `--factory NAME` after the prompt: its name is no prompt word (`"fix it" --factory itr` folded both into the
+        // prompt; workflows QA 2026-12-01)
+        if a == "--factory" && input.get(j + 1).is_some_and(|v| j + 1 < end && factory_name(v)) {
+            j += 2;
+            continue;
+        }
         plain[j] = !flaglike(a);
         // a flag wisp doesn't take (`--mdoe plan`): its value isn't the prompt's word, so a flag before it stays wisp's
         // (`fix it --on bee --mdoe plan` folded `--on bee` into the prompt; QA round 39)

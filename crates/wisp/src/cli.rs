@@ -296,6 +296,11 @@ pub async fn generated(c: &Client, cat: &Catalogue, words: &[String], argv: &[St
             if s.contains(char::is_whitespace) {
                 return Err(CliError::Usage(format!("wisp {} takes one task, not \"{s}\"", words[..taken].join(" "))));
             }
+            // `later cancel <x>` takes a plan's id too: a word that's neither `last` nor a short id goes as typed, and
+            // later says what's there (it said "no task <plan>"; CI on #1170, audit H7)
+            if v.info.id.starts_with("later.") && s != "last" && !crate::args::short_id(&s) {
+                continue;
+            }
             args[k] = Value::String(crate::scripted::task_id(c, &s).await?);
         }
     }

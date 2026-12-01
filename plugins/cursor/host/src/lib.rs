@@ -63,8 +63,15 @@ pub fn info() -> HarnessInfo {
 }
 
 async fn output(sys: &dyn HarnessSys, bin: &str, args: &[&str]) -> Option<String> {
-    let req =
-        ExecReq { program: bin.to_owned(), args: args.iter().map(|a| (*a).to_owned()).collect(), timeout_ms: 15_000, ..ExecReq::default() };
+    output_within(sys, bin, args, 15_000).await
+}
+
+/// How long the Grok Build banner check may take: `--help` prints at once, and it runs after the other probes, so a CLI
+/// that hangs on everything cost two time limits (30 s; `serve_detect` budgets one).
+const HELP_MS: u64 = 3_000;
+
+async fn output_within(sys: &dyn HarnessSys, bin: &str, args: &[&str], timeout_ms: u64) -> Option<String> {
+    let req = ExecReq { program: bin.to_owned(), args: args.iter().map(|a| (*a).to_owned()).collect(), timeout_ms, ..ExecReq::default() };
     match sys.exec(req).await {
         Ok(o) if o.code == Some(0) && !o.timed_out => Some(o.stdout),
         _ => None,
@@ -183,7 +190,7 @@ async fn is_grok_build(sys: &dyn HarnessSys, bin: &str, line: Option<&str>) -> b
     match line {
         Some(l) if is_grok_version(l) => true,
         Some(l) if is_cursor_version(l) => false,
-        _ => output(sys, bin, &["--help"]).await.is_some_and(|h| is_grok_help(&h)),
+        _ => output_within(sys, bin, &["--help"], HELP_MS).await.is_some_and(|h| is_grok_help(&h)),
     }
 }
 

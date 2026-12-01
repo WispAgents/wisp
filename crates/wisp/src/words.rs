@@ -1195,6 +1195,12 @@ fn hint_parts(argv: &[String], words: &[String]) -> (Vec<String>, Vec<String>) {
             to.push(quote(a));
             if valued && let Some(v) = it.next() {
                 to.push(quote(v));
+            } else if key == "--factory"
+                && !a.contains('=')
+                && let Some(v) = it.next_if(|v| crate::args::factory_name(v) && words.peek().is_none_or(|w| w != v))
+            {
+                // its name goes with it (`wisp --factory -- …` lost `default`; workflows QA 2026-12-01)
+                to.push(quote(v));
             }
         }
     }

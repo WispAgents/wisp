@@ -1626,6 +1626,9 @@ fn reply_text_to_an_id_keeps_its_words_and_factory_mid_prompt_is_a_word() {
     assert!(r.flags.mode.is_none() && r.words.contains(&"--mode".to_owned()), "{:?}", r.words);
     let f = p(&["Please", "review", "the", "--factory", "default", "flow", "today"]);
     assert!(f.flags.factory.is_none() && f.words.contains(&"--factory".to_owned()), "{:?}", f.words);
+    // after the prompt it's wisp's, its name too (workflows QA 2026-12-01: it became prompt words)
+    let g = p(&["make", "add", "correct", "--factory", "itr"]);
+    assert_eq!((g.flags.factory.as_deref(), g.words.join(" ").as_str()), (Some("itr"), "make add correct"));
 }
 
 /// QA 2026-12-01 (round 51): round 50 let every `reply`/`btw` line past the "slip before an id" rule, so a stray before
