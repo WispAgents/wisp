@@ -57,6 +57,46 @@ export function useDefaultWords(
   return (agent, fallback) => there(agent) ?? defaultWord(rows(), agent, fallback);
 }
 
+/** wisp.accounts' rows (Settings → Agents): each CLI's own sign-in as last asked (it asks them all at start). A
+ *  harness's detect can't always tell (Claude Code's never does), so whether one is signed out is read here too. */
+export const ACCOUNTS_TOPIC = 'plugin:wisp.accounts:harnesses';
+interface SignInRow {
+  readonly id?: string;
+  readonly agent?: string;
+  readonly account?: string;
+  readonly signedIn?: boolean | null;
+}
+
+/** The harnesses on `peer` known signed out: wisp.accounts' harness rows that say so, and their own (not an account's)
+ *  logins as last asked, a later "signed in" winning; plus the runtime's rows that say so. */
+export function signedOutOf(harnessRows: readonly SignInRow[], logins: readonly SignInRow[], runtime: readonly HarnessTopicRow[]): ReadonlySet<string> {
+  const out = new Set<string>();
+  for (const r of runtime) if (r.agent.signedIn === false) out.add(r.id);
+  for (const h of harnessRows) if (h.id && h.signedIn === false) out.add(h.id);
+  for (const l of logins) {
+    if (!l.agent || l.account) continue;
+    if (l.signedIn === false) out.add(l.agent);
+    else if (l.signedIn === true) out.delete(l.agent);
+  }
+  return out;
+}
+
+/** `peer`'s harnesses known signed out (signedOutOf), following wisp.accounts' topic, watched passively. */
+export function useSignedOut(client: Pick<Client, 'scope' | 'peers' | 'entities'>, peer: () => string, runtime: Accessor<readonly HarnessTopicRow[]>): Accessor<ReadonlySet<string>> {
+  createEffect(() => {
+    const scope = client.scope.child('signed-out');
+    client.peers.watch(peer() as PeerId, ACCOUNTS_TOPIC, scope, { passive: true });
+    onCleanup(() => scope.dispose());
+  });
+  const rows = (e: string): SignInRow[] =>
+    client.entities
+      .keys(e)()
+      .filter((k) => ownerOf(k) === peer())
+      .map((k) => client.entities.row<SignInRow>(e, k as EntityKey)() as SignInRow | undefined)
+      .filter((r): r is SignInRow => r !== undefined);
+  return useDerived(() => signedOutOf(rows('accounts.harness'), rows('accounts.login'), runtime()));
+}
+
 /** wisp.runtime's `harnesses` topic (ADR-0066): every harness at once as checking, each as its detect lands. */
 export const HARNESSES_TOPIC = 'plugin:wisp.runtime:harnesses';
 export const HARNESS_ROW = 'runtime.harness';

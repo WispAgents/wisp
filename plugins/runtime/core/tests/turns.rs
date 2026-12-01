@@ -157,6 +157,24 @@ fn a_turn_ends_stopped_interrupted_failed_or_done() {
 }
 
 #[test]
+fn a_signed_out_turn_asks_to_sign_in_and_says_expired_only_when_it_was() {
+    let out = |text: &str| {
+        let e = Ending { signed_out: true, ..ending(false, false, true, text) };
+        let (s, p) = land::end_presentation(&e, |t| blocks::presentation(t, &[]));
+        assert_eq!(s, TurnStatus::Error);
+        (p.blocks[0]["title"].as_str().unwrap_or("").to_owned(), p.blocks[0]["summary"].as_str().unwrap_or("").to_owned())
+    };
+    // a fresh install (a new grid box): never signed in, so nothing expired
+    let (title, summary) = out("Not logged in · Please run /login");
+    assert_eq!(title, "Sign in to Claude Code");
+    assert_eq!(summary, "Claude Code isn't signed in here. Sign in and this request runs again.");
+    assert!(!summary.contains("expired"));
+    for lapsed in ["Login expired · Please run /login", "OAuth token revoked · Please run /login", "OAuth token has expired"] {
+        assert_eq!(out(lapsed).0, "Claude Code's sign-in expired", "{lapsed}");
+    }
+}
+
+#[test]
 fn the_first_answer_names_the_task_after_its_topic_never_its_title() {
     let p = blocks::presentation("```wisp\n{\"blocks\":[{\"type\":\"hero\",\"title\":\"Added X\",\"topic\":\" Rate limit \"}]}\n```", &[]);
     assert_eq!(land::topic_title(&p).as_deref(), Some("Rate limit"));

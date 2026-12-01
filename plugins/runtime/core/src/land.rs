@@ -58,6 +58,13 @@ fn shown(blocks: Vec<Value>) -> Presentation {
     Presentation { blocks, v: crate::blocks::PARSER_VERSION, ..Presentation::default() }
 }
 
+/// Whether a signed-out run's words say a sign-in it had ran out ("Login expired", a revoked or expired token), not
+/// that it never had one ("Not logged in").
+fn lapsed(text: &str) -> bool {
+    let t = text.to_ascii_lowercase();
+    ["expired", "revoked", "time limit", "re-authenticate", "reauthenticate"].iter().any(|w| t.contains(w))
+}
+
 /// The turn's status and what it shows. `answer`: the parsed answer (`blocks::presentation`), used when
 /// the run finished well.
 pub fn end_presentation(e: &Ending<'_>, answer: impl FnOnce(&str) -> Presentation) -> (TurnStatus, Presentation) {
@@ -74,12 +81,14 @@ pub fn end_presentation(e: &Ending<'_>, answer: impl FnOnce(&str) -> Presentatio
     if e.is_error && e.signed_out {
         // QA desktop r2 #6: "unexpected status 401 Unauthorized: Missing bearer…" was the task's line in the list
         let name = if e.harness.is_empty() { "This harness" } else { e.harness };
+        // grid first run (2026-12-01): a fresh box was told its sign-in "expired or was removed" when it never had one
+        let (title, summary) = if lapsed(e.text) {
+            (format!("{name}'s sign-in expired"), format!("Sign in to {name} again and this request runs again."))
+        } else {
+            (format!("Sign in to {name}"), format!("{name} isn't signed in here. Sign in and this request runs again."))
+        };
         let blocks = vec![
-            hero(
-                &format!("{name} is signed out"),
-                &format!("{name}'s sign-in expired or was removed. Sign in again and this request runs again."),
-                "blocked",
-            ),
+            hero(&title, &summary, "blocked"),
             json!({ "type": "terminal", "output": if e.text.is_empty() { "No output." } else { e.text }, "exitCode": 1 }),
         ];
         return (TurnStatus::Error, shown(blocks));

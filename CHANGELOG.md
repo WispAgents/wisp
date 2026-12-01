@@ -5,6 +5,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+
+- **A fresh install starts on an agent that can run**: with nothing picked yet, New task starts on the first
+  installed agent that isn't signed out (opencode on a new wisp Grid box), not on a signed-out Claude Code. A
+  signed-out agent picked on Home shows its sign-in (a link and a code) right under the composer, before the first
+  task instead of as that task's failure.
+- **Sign in on a signed-out task opens that agent's sign-in**: Settings → Agents opens on that agent with its sign-in
+  already started, not on General.
+- **A signed-out task no longer says the sign-in "expired or was removed"** when there never was one: it reads
+  "Sign in to Claude Code", and says expired only when the agent did.
+
 ## [1.0.0-alpha.24] - 2026-12-01
 
 ### Added

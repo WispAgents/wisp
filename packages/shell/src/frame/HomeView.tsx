@@ -18,7 +18,7 @@ import { Show, createComputed, createEffect, createMemo, createResource, createS
 import { githubTip, tools as githubTools } from './github-tip.ts';
 import { TIPS_SHOWN, tipOrder as tipsFor, tipPage } from './home-tips.ts';
 import { computed, entityKey, newRowId, ownerOf, type EntityKey, type Json, type PeerId } from '@wisp/client';
-import { KeysHint, Launcher, NextList, Reserved, SplitHome, Tips, lazyPart, lazyView, useDerived, useSignal, warm as warmPart, type Act, type LauncherProps, type LauncherTool, type PlainTip, type SetupTip } from '@wisp/ui';
+import { Callout, KeysHint, Launcher, NextList, Reserved, SplitHome, Tips, lazyPart, lazyView, useDerived, useSignal, warm as warmPart, type Act, type LauncherProps, type LauncherTool, type PlainTip, type SetupTip } from '@wisp/ui';
 import { useShell } from '../context.tsx';
 import type { LaunchTargetDef, PaletteItem, RunFor, SendHold } from '../contract.ts';
 import { aheadLabel, startsAt, waitable, whenTip } from './hold.ts';
@@ -28,7 +28,7 @@ import { SESSION, type SessionRow } from '../rows.ts';
 import { homeNeeds, longTime, shortAgo, statusOf, sessionKey } from './rows-view.ts';
 import { autoBlocked, autoPreview, autoRules, create, setSetting, trial, type Attachment } from './commands.ts';
 import { newRun, runWords, sameSetup, settingModel, trialVary, variantWords, type Variant } from './trial.ts';
-import { modelWord, useHarnessRows, type Runner, useDefaultWords } from './runner.ts';
+import { modelWord, useHarnessRows, useSignedOut, type Runner, useDefaultWords } from './runner.ts';
 import { usePlanRing } from './plan-ring.ts';
 import { AUTO_SETTING, FACTORY, LAUNCH_SETTING, autoEnabled, readLaunch, startRunner, withPick, withWhere, type LaunchPick } from './launch-pick.ts';
 import { goalGate, goalOf, goalSent, goalWire, isBareGoal, typedInFull, type DeclaredGoal, type HomeGoal } from './goal-gate.ts';
@@ -184,10 +184,21 @@ export function HomeView(props: { readonly onBack?: () => void }): JSX.Element {
   // the pick was a plain signal, so a page change or a reload put it back on Auto)
   const autoOn = (): boolean => autoEnabled(setting(AUTO_SETTING));
   const harnessRows = useHarnessRows(shell.client.entities, () => home);
+  const signedOut = useSignedOut(shell.client, () => home, harnessRows);
+  // the picked harness, on this computer, known signed out: its sign-in shows under the composer before the first
+  // task, not as that task's failure (grid first run, 2026-12-01: a fresh box picks Claude Code, signed out)
+  const signedOutHere = (): string => {
+    const a = agent();
+    if (!a || a === 'auto' || target() !== home) return '';
+    const r = harnessRows().find((x) => x.id === a);
+    return r && r.state === 'installed' && signedOut().has(a) ? a : '';
+  };
   const readyIds = (): string[] => {
+    // a signed-out harness last: with nothing kept, New task starts on one that can run (a fresh grid box: opencode,
+    // not a signed-out Claude Code; 2026-12-01). Picking a signed-out one still shows its sign-in.
     const found = harnessRows()
       .filter((r) => r.state === 'installed')
-      .sort((a, b) => a.ord - b.ord)
+      .sort((a, b) => Number(signedOut().has(a.id)) - Number(signedOut().has(b.id)) || a.ord - b.ord)
       .map((r) => r.id);
     return found.length ? found : harnesses().map((h) => h.id);
   };
@@ -1306,6 +1317,13 @@ export function HomeView(props: { readonly onBack?: () => void }): JSX.Element {
               },
             }}
           />
+        )}
+      </Show>
+      <Show when={!sheet() && signedOutHere()}>
+        {(id) => (
+          <Callout part="home.signin" tone="warn" icon="lock">
+            <Slot input="shell.runner:signin" id={id()} layout="stack" />
+          </Callout>
         )}
       </Show>
       <Show when={!sheet() && rest()}>
