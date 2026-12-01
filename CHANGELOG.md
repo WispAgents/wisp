@@ -43,6 +43,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Every refusal's "a task that says this" hint runs what you typed, where you typed it**: the plugin-off, router, git,
+  `help` and group hints keep `--on <machine>` and the launch flags (`Switch it on: wisp --on bee plugin enable …`), and
+  another command's flags go in the prompt, not before `--` where a launch refuses them; `wisp use -O2 in the Makefile`
+  and `wisp build -j4` launch (refused as a command); `tasks --tracked`, `share`, `shares`, `init`, `fmt`, `secret`,
+  `skill` and `add` refuse options they don't read; `wisp tasks --touching <path>` with no match says so instead of
+  "no tracked tasks here yet".
 - **`wisp untrack --level` takes report or spec and refuses anything else** (a typo removed every file); `wisp untrack
   last` right after `wisp track last` finds the files (it looked in the wrong repo); `wisp blame <file>:<from>-<to>`
   works again; `wisp skill install --project` works again; `--wait`/`--timeout` are refused where nothing is waited for

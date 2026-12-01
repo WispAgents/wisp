@@ -522,7 +522,16 @@ pub fn log(argv: &[String], o: &Opts, cwd: &Path) -> Result<i32> {
         return Ok(0);
     }
     if list.is_empty() {
-        say("  no tracked tasks here yet (wisp track <id>, or history: { track: auto } in .wisp/wisp.yml)");
+        // a filter that matched nothing isn't "none tracked" (QA round 35)
+        let by: Vec<String> = [("touched", path), ("by", flag("--agent")), ("saying", flag("--grep"))]
+            .iter()
+            .filter_map(|(w, v)| v.map(|v| format!("{w} {v}")))
+            .collect();
+        if by.is_empty() || tracked_where(&root(o.project.as_ref().map_or(cwd, Path::new)), None).is_empty() {
+            say("  no tracked tasks here yet (wisp track <id>, or history: { track: auto } in .wisp/wisp.yml)");
+        } else {
+            say(&format!("  no tracked task {}", by.join(", ")));
+        }
     }
     for t in list {
         say(&format!("⎇ {}", t.line()));

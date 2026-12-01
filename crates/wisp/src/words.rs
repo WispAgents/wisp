@@ -182,7 +182,10 @@ pub fn own_verb(group: &str, word: &str) -> bool {
 /// them. Only the next word counts: `wisp review the auth module --strict` is a prompt (owner's delegate, QA round 10).
 pub fn command_shaped(words: &[String], literal: Literal) -> bool {
     let Some((_, rest)) = words.split_first() else { return false };
-    literal == Literal::No && (rest.first().is_none_or(|w| flag_shaped(w)) || rest.iter().all(|w| id_shaped(w)))
+    // `-O2`, `-j8`, `-la` are a prompt's words (`wisp use -O2 in the Makefile` was refused; QA round 35), as the parser
+    // keeps them: one dash is a flag only as `-x` or `-x=…`
+    let flag = |w: &String| if w.starts_with("--") { flag_shaped(w) } else { crate::args::short_flag_shaped(w) };
+    literal == Literal::No && (rest.first().is_none_or(flag) || rest.iter().all(|w| id_shaped(w)))
 }
 
 /// `-x` or `--word`; a bare `-` or `--` is punctuation in a prompt (`plan it - postgres first`).
@@ -765,10 +768,11 @@ pub fn router_away(words: &[String], literal: Literal, away: bool) -> Option<Str
         return None;
     }
     let all = words.join(" ").replace('"', "\\\"");
+    let h = hint_head();
     // the slip's own words (`wisp router has no …`), then why it has none
     let typed = words.get(1).map_or("", String::as_str);
     Some(format!(
-        "  ✗ wisp router has no {typed}: Auto is off (runtime.auto), so the router is put away\n  To start a task with these words: wisp -- \"{all}\"   (or quote them as one: wisp \"{all}\")"
+        "  ✗ wisp router has no {typed}: Auto is off (runtime.auto), so the router is put away\n  To start a task with these words: {h} -- \"{all}\"   (or quote them as one: {h} \"{all}\")"
     ))
 }
 
@@ -781,8 +785,9 @@ pub fn plugin_off(words: &[String], literal: Literal, off: &[(String, Option<Str
     let (id, why) = off.iter().find(|(id, _)| id.rsplit('.').next() == Some(first.as_str()))?;
     let all = words.join(" ").replace('"', "\\\"");
     let why = why.as_deref().filter(|w| !w.is_empty()).map_or_else(String::new, |w| format!(" ({w})"));
+    let (h, here) = (hint_head(), crate::client::wisp_here());
     Some(format!(
-        "  ✗ wisp {first} is off: {id} is switched off{why}. Switch it on: wisp plugin enable {id}\n  To start a task with these words: wisp -- \"{all}\"   (or quote them as one: wisp \"{all}\")"
+        "  ✗ wisp {first} is off: {id} is switched off{why}. Switch it on: {here} plugin enable {id}\n  To start a task with these words: {h} -- \"{all}\"   (or quote them as one: {h} \"{all}\")"
     ))
 }
 
@@ -822,8 +827,9 @@ impl UnknownVerb {
         if self.group == "git" && GIT_OWN.contains(&typed) {
             let all = words.join(" ").replace('"', "\\\"");
             let line = words[self.at..].join(" ");
+            let h = hint_head();
             return format!(
-                "  ✗ wisp git has no {typed}: that's git's own command. Run it with git itself: git {line}\n  wisp git's own: {}\n  To start a task with these words: wisp -- \"{all}\"   (or quote them as one: wisp \"{all}\")",
+                "  ✗ wisp git has no {typed}: that's git's own command. Run it with git itself: git {line}\n  wisp git's own: {}\n  To start a task with these words: {h} -- \"{all}\"   (or quote them as one: {h} \"{all}\")",
                 self.verbs.join(", ")
             );
         }
@@ -835,8 +841,8 @@ impl UnknownVerb {
         };
         let all = words.join(" ").replace('"', "\\\"");
         let hint = HINTS.iter().find(|(g, _)| *g == self.group).map(|(_, h)| format!("\n  {h}")).unwrap_or_default();
-        let wo = crate::client::wisp_here();
-        format!("{have}{hint}\n  To start a task with these words: {wo} -- \"{all}\"   (or quote them as one: {wo} \"{all}\")")
+        let h = hint_head();
+        format!("{have}{hint}\n  To start a task with these words: {h} -- \"{all}\"   (or quote them as one: {h} \"{all}\")")
     }
 }
 
@@ -1076,25 +1082,61 @@ pub fn hint_start(argv: &[String], words: &[String]) -> String {
     format!("{} {}", crate::client::wisp_here(), launch_flags_of(argv, words)).trim_end().to_owned()
 }
 
-/// [`launch_flags`] from the line as typed and the words read from it.
+/// [`launch_flags`] from the line as typed and the words read from it: a launch's flags (and `--port`, `--cwd`) with
+/// their values; another command's (`--all`, `--state running`) are words of the prompt ([`hint_tail`]), never put
+/// before `--` where a launch refuses them (QA round 35).
 pub fn launch_flags_of(argv: &[String], words: &[String]) -> String {
-    let mut out = Vec::new();
-    let mut words = words.iter().peekable();
-    let mut it = argv.iter().take_while(|a| *a != "--").peekable();
-    while let Some(a) = it.next() {
-        if words.peek().is_some_and(|w| *w == a) {
-            words.next();
-        } else if a == "--on" {
-            it.next();
-        } else if !a.starts_with("--on=") {
-            out.push(if a.contains(char::is_whitespace) { format!("\"{a}\"") } else { a.clone() });
-        }
-    }
-    let mut flags = out.join(" ");
+    let (head, _) = hint_parts(argv, words);
+    let mut flags = head.join(" ");
     if !flags.is_empty() {
         flags.push(' ');
     }
     flags
+}
+
+/// The words of the line as a prompt: its words and the flags no launch takes, in the order typed.
+pub fn hint_tail(argv: &[String], words: &[String]) -> String {
+    hint_parts(argv, words).1.join(" ")
+}
+
+fn hint_parts(argv: &[String], words: &[String]) -> (Vec<String>, Vec<String>) {
+    const SHORT: [&str; 7] = ["-d", "-a", "-m", "-w", "-y", "-C", "-p"];
+    let quote = |a: &String| crate::cli::shell_word(a);
+    let (mut head, mut tail) = (Vec::new(), Vec::new());
+    let mut words = words.iter().peekable();
+    let mut it = argv.iter().take_while(|a| *a != "--").peekable();
+    while let Some(a) = it.next() {
+        let key = a.split_once('=').map_or(a.as_str(), |(k, _)| k);
+        let valued = !a.contains('=') && crate::args::takes_value(key) == Some(true);
+        if words.peek().is_some_and(|w| *w == a) {
+            words.next();
+            tail.push(quote(a));
+        } else if key == "--on" {
+            if valued {
+                it.next();
+            }
+        } else {
+            let to = if crate::args::LAUNCH_FLAGS.contains(&key) || SHORT.contains(&key) { &mut head } else { &mut tail };
+            to.push(quote(a));
+            if valued && let Some(v) = it.next() {
+                to.push(quote(v));
+            }
+        }
+    }
+    (head, tail)
+}
+
+static HEAD: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+
+/// Keeps this run's launch flags for every hint said later (`plugin_off`, the group slips, `help`), which don't see
+/// the line.
+pub fn remember_line(argv: &[String], words: &[String]) {
+    let _ = HEAD.set(launch_flags_of(argv, words));
+}
+
+/// `wisp`, this run's `--on` and its launch flags: what every "a task that says this" hint starts with.
+pub fn hint_head() -> String {
+    format!("{} {}", crate::client::wisp_here(), HEAD.get().map_or("", String::as_str)).trim_end().to_owned()
 }
 
 fn launch_stray_with(prompt: &[String], stray: &str, flags: &str) -> String {
@@ -1303,7 +1345,7 @@ pub fn usage(word: &str) -> String {
         }
         out = format!("  wisp {word} needs more: wisp --help\n");
     }
-    format!("{out}  a task that starts with {word}: {} -- {word} …", crate::client::wisp_here())
+    format!("{out}  a task that starts with {word}: {} -- {word} …", hint_head())
 }
 
 /// The built-in commands no plugin adds verbs to: their `--help` is their usage, read without the catalogue, so it never

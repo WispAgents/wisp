@@ -78,6 +78,7 @@ fn main() {
             std::process::exit(cli::USAGE_EXIT)
         }
     };
+    words::remember_line(&parsed.argv, &parsed.words);
     match parsed.action {
         // `--json` (before or after `--version`): one JSON document, as every command gives it (QA 2026-11-30)
         Action::Version => return say(&version_words(argv.iter().any(|a| a == "--json"))),
@@ -186,11 +187,11 @@ async fn dispatch(p: &Parsed, user_home: &Path, cwd: &Path) -> Result<i32> {
     if let Some(code) = misused_verb_path(p, false) {
         return Ok(code);
     }
+    setup_slip(p).map_or(Ok(()), |said| Err(CliError::Usage(said)))?;
     match p.command {
         Some("grid") => return extras::grid(&p.argv),
         Some("mcp") => return repo_cli::mcp(&p.argv, cwd, port).await,
         Some("skill") => {
-            skill_install_slip(p).map_or(Ok(()), |said| Err(CliError::Usage(said)))?;
             extras::skill(p.words.get(1).map(String::as_str), f, user_home, cwd)?;
             if p.words.get(1).map(String::as_str) == Some("install") {
                 return repo_cli::skill_install(&p.argv, cwd);
@@ -442,7 +443,7 @@ async fn not_a_task(p: &Parsed, home: &Path, port: u16, mut cat: Option<wisp_cli
     if let Some(w) = words::no_task(&p.words, p.literal) {
         // the way out every slip has (QA round 15): the words as a prompt
         let all = p.words.join(" ").replace('"', "\\\"");
-        let wo = client::wisp_here();
+        let wo = words::hint_head();
         eprintln!("  ✗ no task {w}\n  To start a task with these words: {wo} -- \"{all}\"   (or quote them as one: {wo} \"{all}\")");
         return Some(cli::USAGE_EXIT);
     }
@@ -481,7 +482,7 @@ async fn not_a_task(p: &Parsed, home: &Path, port: u16, mut cat: Option<wisp_cli
             }
         }
         words::NotATask::Near(w) => {
-            let line = p.words.join(" ");
+            let line = words::hint_tail(&p.argv, &p.words);
             eprintln!(
                 "  ✗ wisp {line} isn't a command: did you mean wisp {w}?   (a task that says this: {} -- {line})",
                 words::hint_start(&p.argv, &p.words)
@@ -489,7 +490,7 @@ async fn not_a_task(p: &Parsed, home: &Path, port: u16, mut cat: Option<wisp_cli
             Some(cli::USAGE_EXIT)
         }
         words::NotATask::Instead(said) => {
-            let line = p.words.join(" ");
+            let line = words::hint_tail(&p.argv, &p.words);
             // in a wisp checkout, `npm run doctor` is the one that checks it (AGENTS.md)
             let said = if first == "doctor" && wisp_checkout(p.flags.cwd.clone()).is_some() {
                 "npm run doctor (checks this checkout)".to_owned()
@@ -506,7 +507,7 @@ async fn not_a_task(p: &Parsed, home: &Path, port: u16, mut cat: Option<wisp_cli
             eprintln!(
                 "  ✗ wisp {w} isn't a command: wisp help lists them   (a task that says this: {} -- {})",
                 words::hint_start(&p.argv, &p.words),
-                p.words.join(" ")
+                words::hint_tail(&p.argv, &p.words)
             );
             Some(cli::USAGE_EXIT)
         }
@@ -667,7 +668,7 @@ async fn export_words(o: &code::Opts, port: u16) -> Result<Option<i32>> {
             // `export task <id>` is `task export <id>` typed the other way round
             let id = o.words.get(1).filter(|w| o.words.len() == 2 && scripted::names_task(w) && o.words[0].starts_with("task"));
             let hint = id.map(|i| format!("\n  A task's spec: wisp task export {i}")).unwrap_or_default();
-            let wo = client::wisp_here();
+            let wo = words::hint_head();
             eprintln!("  ✗ {e}{hint}\n  To start a task with these words: {wo} -- \"{all}\"   (or quote them as one: {wo} \"{all}\")");
             return Ok(Some(cli::USAGE_EXIT));
         }
@@ -767,25 +768,37 @@ fn opened_bundle(words: &[String]) -> bool {
     plain.len() == 1 && (["http", "gist:"].iter().any(|s| plain[0].starts_with(s)) || plain[0].ends_with(".wisp-task"))
 }
 
-/// `wisp skill install` with anything but `--agent <harness>` and `--project`: it wrote into the user's home whatever
-/// followed (`wisp skill install docs are wrong -d`, `--agnet codex` installed for claude; QA round 33).
-fn skill_install_slip(p: &Parsed) -> Option<String> {
-    if p.words.get(1).map(String::as_str) != Some("install") {
-        return None;
-    }
-    let mut rest = p.argv.iter().skip_while(|a| *a != "install").skip(1);
+/// `wisp skill [install]` and `wisp add` with an option they don't read, or (`skill install`) any word: it wrote into
+/// the user's home whatever followed (`wisp skill install docs are wrong -d`, `--agnet codex` installed for claude; QA
+/// round 33), and `add . --agent codex`, `skill --limit 2` dropped the option (round 35).
+fn setup_slip(p: &Parsed) -> Option<String> {
+    let first = p.command?;
+    let install = first == "skill" && p.words.get(1).map(String::as_str) == Some("install");
+    let own: &[&str] = match first {
+        "skill" if install => &["--agent", "-a", "--project"],
+        "skill" | "add" => &[],
+        _ => return None,
+    };
+    let usage = if install { "skill install [--agent claude|codex|opencode|all] [--project]" } else { first };
+    let mut rest = p.argv.iter().skip_while(|a| *a != first).skip(1).take_while(|a| *a != "--");
     while let Some(a) = rest.next() {
-        match a.as_str() {
-            "--agent" | "-a" => {
-                rest.next();
+        let key = a.split_once('=').map_or(a.as_str(), |(k, _)| k);
+        if !a.starts_with('-') {
+            if install && a != "install" {
+                return Some(format!("wisp {usage}, not {a}: nothing was installed"));
             }
-            "--project" => {}
-            a if a.starts_with("--agent=") => {}
-            other => {
-                return Some(format!(
-                    "wisp skill install [--agent claude|codex|opencode|all] [--project], not {other}: nothing was installed"
-                ));
-            }
+            continue;
+        }
+        if !own.contains(&key) && !EVERY_COMMAND.contains(&key) {
+            let nothing = match first {
+                "add" => ": nothing was added",
+                _ if install => ": nothing was installed",
+                _ => "",
+            };
+            return Some(format!("wisp {usage} doesn't take {key}{nothing}"));
+        }
+        if !a.contains('=') && key != "--project" && args::takes_value(key) == Some(true) {
+            rest.next();
         }
     }
     None
@@ -840,6 +853,15 @@ fn steer_option_slip(first: &str, o: &code::Opts, argv: &[String]) -> Option<Str
         "blame" if o.words.len() == 1 => &[],
         "log" if o.words.len() <= 1 => &["--touching", "--path", "--agent", "--grep", "--tracked", "--repo", "--project"],
         "adopt" => &["--track", "--hook", "--all", "--session", "--since"],
+        // QA round 35: these took (and dropped) options other commands read
+        "tasks" if argv.iter().any(|a| a == "--touching" || a == "--tracked") => {
+            &["--touching", "--tracked", "--path", "--agent", "--grep", "--repo", "--project"]
+        }
+        "share" if task(target) => &["--to", "--level", "--out", "-o", "--access", "--expires", "--publish", "--password"],
+        "shares" => &["--revoke", "--updates"],
+        "init" => &["-f", "--file", "--here"],
+        "fmt" => &["--check", "-f", "--file"],
+        "secret" | "secrets" => &[],
         "history" if o.words.first().is_some_and(|w| w == "export") => {
             &["--since", "--project", "--agent", "--crew", "--workflow", "--formula"]
         }

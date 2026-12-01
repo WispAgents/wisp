@@ -1369,3 +1369,17 @@ fn wait_only_where_waited_and_hints_keep_flags() {
     let start = crate::words::hint_start(&x.argv, &x.words);
     assert!(start.starts_with("wisp --port 4985 --cwd /tmp/p --mode plan"), "{start}");
 }
+
+/// QA 2026-12-01 (round 35): a prompt with a compiler or shell flag second (`use -O2 in the Makefile`) was refused; a
+/// typo's hint put another command's flags before `--`, where a launch refuses them.
+#[test]
+fn shell_flags_in_prompts_and_hint_tails() {
+    let plugins: Vec<String> = Vec::new();
+    for a in [&["use", "-O2", "in", "the", "Makefile"][..], &["build", "-j4"], &["Use", "-la", "here"]] {
+        let x = p(a);
+        assert!(x.command.is_none() && not_a_task(&x.words, x.literal, &plugins).is_none(), "{a:?} should launch");
+    }
+    let x = p(&["Ls", "--state", "running", "--mode", "plan"]);
+    assert_eq!(crate::words::launch_flags_of(&x.argv, &x.words), "--mode plan ");
+    assert_eq!(crate::words::hint_tail(&x.argv, &x.words), "Ls --state running");
+}
