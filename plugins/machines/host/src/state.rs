@@ -45,6 +45,9 @@ pub(crate) struct State {
     pub mirror: Mutex<Mirror>,
     /// routed commands waiting for their ack, by mid
     pub waiters: Mutex<HashMap<String, Vec<Waiter>>>,
+    /// when a routed command last gave up on each peer that doesn't wake (`commands::route`): while it is still not
+    /// back, the next one is refused at once instead of waiting its own 30 s
+    pub gave_up: Mutex<HashMap<String, i64>>,
     /// each peer's kept secret, as last read (a direct channel is made where nothing can await secrets)
     pub secrets: Mutex<HashMap<String, String>>,
 }
@@ -74,6 +77,7 @@ impl State {
             links: Mutex::new(HashMap::new()),
             mirror: Mutex::new(mirror),
             waiters: Mutex::new(HashMap::new()),
+            gave_up: Mutex::new(HashMap::new()),
             secrets: Mutex::new(HashMap::new()),
         });
         for p in loaded.peers {

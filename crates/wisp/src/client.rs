@@ -87,6 +87,15 @@ pub fn set_on(machine: &str) {
     let _ = ON.set(machine.to_owned());
 }
 
+/// `wisp attach <id>`, with this run's `--on <machine>`: every "follow it" hint after a command run on a machine said
+/// the bare command, which looks for the task here ("no task …") (QA 2026-11-30).
+pub fn attach_cmd(id: &str) -> String {
+    match ON.get() {
+        Some(m) => format!("wisp attach {id} --on {m}"),
+        None => format!("wisp attach {id}"),
+    }
+}
+
 /// Commands that are always this wisp's own, even with `--on`: the machines themselves.
 fn local_only(cmd: &str) -> bool {
     cmd.starts_with("machines.") || cmd.starts_with("grid-client.") || cmd == "cli.catalogue"

@@ -77,7 +77,7 @@ pub async fn launch(c: &Client, f: &Flags, prompt: &str, cwd: &str, limit: Durat
             .runs
             .iter()
             .zip(["A", "B"])
-            .map(|(run, name)| format!("  ◌ run {name} launched: {}  wisp attach {}", run.id.as_str(), run.id.as_str()))
+            .map(|(run, name)| format!("  ◌ run {name} launched: {}  {}", run.id.as_str(), crate::client::attach_cmd(run.id.as_str())))
             .chain(std::iter::once(format!("  differs: {}", differs.join(", "))))
             .collect();
         out(f, &r, &lines.join("\n"));

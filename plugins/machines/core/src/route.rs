@@ -67,6 +67,11 @@ pub fn waiting_words(name: &str) -> String {
     format!("waiting for {name} to wake")
 }
 
+/// A routed command dropped: its machine, which doesn't wake on a request, didn't come back in time.
+pub fn gone_words(name: &str) -> String {
+    format!("{name} is offline and didn't come back within 30 s: nothing was sent; try again once it's online")
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;

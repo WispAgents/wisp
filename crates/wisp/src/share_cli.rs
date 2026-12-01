@@ -219,7 +219,7 @@ pub async fn open_bundle(c: &Client, o: &Opts, cwd: &Path, bundle: Value) -> Res
     match action.as_str() {
         "run" | "theirs" => {
             let id = run(c, b, cwd, action == "theirs").await?;
-            say(&format!("  {} {id}  wisp attach {id}", paint(&st, GREEN, "◌")));
+            say(&format!("  {} {id}  {}", paint(&st, GREEN, "◌"), crate::client::attach_cmd(&id)));
         }
         "compare" => {
             let mine = run(c, b, cwd, false).await?;
