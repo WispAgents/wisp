@@ -648,10 +648,17 @@ pub async fn run_named(c: &Client, words: &[String], o: &Opts, f: &crate::args::
             }
 
             if o.wait {
-                let t = crate::attach::until(c, &id, |s| {
-                    matches!(s.pointer("/ext/wisp.workflows/state").and_then(Value::as_str), Some("done" | "failed"))
-                })
-                .await?;
+                // a stopped run ends the wait too (`workflows stop`, a restart: it waited for ever), and `--timeout`
+                // bounds it, exit 124 (it was ignored; workflows QA round 2)
+                let limit = crate::scripted::wait_limit(o.timeout.as_deref())?;
+                let ended = crate::attach::until(c, &id, |s| {
+                    matches!(s.pointer("/ext/wisp.workflows/state").and_then(Value::as_str), Some("done" | "failed" | "stopped"))
+                });
+                let Ok(t) = tokio::time::timeout(limit, ended).await else {
+                    say(&format!("  still running after {}s: wisp wait {id}", limit.as_secs()));
+                    return Ok(Some(124));
+                };
+                let t = t?;
                 let w = t.pointer("/ext/wisp.workflows").cloned().unwrap_or_default();
                 // `--json`: the run as it ended, each step's output with it (it printed text; workflows QA 2026-12-01)
                 if o.json {

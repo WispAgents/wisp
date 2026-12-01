@@ -307,7 +307,7 @@ fn plan_kind(
         out.unchanged += desired.len().saturating_sub(ops.iter().filter(|o| o.op != OpKind::Delete).count());
         ops
     } else {
-        let (ops, same) = plan::plan(current, desired, pruning);
+        let (ops, same) = plan::plan_with(current, desired, pruning, info.whole);
         out.unchanged += same;
         ops
     };
