@@ -233,16 +233,18 @@ pub fn interrupted(slot: &Value) -> Option<Value> {
             continue;
         }
         r["state"] = json!("stopped");
-        r["notes"] = json!(["wisp stopped while this ran: run it again to start it over"]);
+        r["notes"] = json!([
+            "wisp stopped while this ran: retry a step (wisp workflows edit <run> --retry <step>) to pick it back up, or run it again"
+        ]);
         for s in r.get_mut("steps").and_then(Value::as_array_mut).into_iter().flatten() {
             match s.get("state").and_then(Value::as_str) {
                 Some("running") => {
                     s["state"] = json!("failed");
-                    s["why"] = json!("wisp stopped");
+                    s["why"] = json!(wisp_workflows_core::STOPPED);
                 }
                 Some("waiting") => {
                     s["state"] = json!("skipped");
-                    s["why"] = json!("wisp stopped");
+                    s["why"] = json!(wisp_workflows_core::STOPPED);
                 }
                 _ => {}
             }

@@ -22,6 +22,8 @@ use wisp_workflows_api::{StepSpec, StepState, WorkflowSpec};
 
 /// Why a step was skipped when one it needs failed (it carries down the chain; a retry opens it again).
 pub const NEEDS_FAILED: &str = "a task it needs failed";
+/// Why a step was cut when wisp stopped in the middle of its run (the host's restart says so on the view).
+pub const STOPPED: &str = "wisp stopped";
 /// Why a step the budget left out was skipped (its start: the amount follows).
 const BUDGET_SPENT: &str = "the run's budget";
 
@@ -238,6 +240,47 @@ impl Run {
         let nodes = expand(&spec);
         let runs = nodes.iter().map(|n| (n.id.clone(), NodeRun::default())).collect();
         Self { spec, inputs, nodes, runs }
+    }
+
+    /// A run as its view kept it (`report` rows, each with its whole `output` as `out`), to pick back up after wisp
+    /// stopped in the middle of it: what ended stays ended, with its output for the steps after it to read, and the
+    /// steps the stop cut (failed or skipped "wisp stopped") wait to start again. A `foreach` step's items come back as
+    /// they were made. Before, a cut run could only start over (workflows QA 2026-12-01).
+    pub fn restore(spec: WorkflowSpec, given: &BTreeMap<String, Value>, steps: &[Value]) -> Self {
+        let mut run = Self::new(spec, given);
+        let text = |v: &Value, k: &str| v.get(k).and_then(Value::as_str).unwrap_or_default().to_owned();
+        let mut fanned: Vec<String> = Vec::new();
+        for s in steps {
+            let id = text(s, "id");
+            if !run.runs.contains_key(&id) {
+                // an item of a foreach step: made as fan_out made it, before its step's placeholder
+                let Some(at) = run.nodes.iter().position(|n| n.fanout && n.step == text(s, "step")) else { continue };
+                let base = run.nodes[at].clone();
+                let matrix = s.get("matrix").and_then(Value::as_object).cloned().unwrap_or_default();
+                run.nodes.insert(at, Node { id: id.clone(), step: base.step.clone(), matrix, spec: base.spec, fanout: false });
+                run.runs.insert(id.clone(), NodeRun::default());
+                if !fanned.contains(&base.id) {
+                    fanned.push(base.id);
+                }
+            }
+            let cut = text(s, "why") == STOPPED;
+            let Some(r) = run.runs.get_mut(&id) else { continue };
+            let state: StepState = serde_json::from_value(s.get("state").cloned().unwrap_or_default()).unwrap_or_default();
+            if cut || state == StepState::Running {
+                continue;
+            }
+            r.state = state;
+            r.task = s.get("task").and_then(Value::as_str).map(str::to_owned);
+            r.attempts = s.get("attempts").and_then(Value::as_u64).and_then(|n| u32::try_from(n).ok()).unwrap_or(0);
+            r.output = s.get("out").cloned().unwrap_or_default();
+            r.why = text(s, "why");
+            r.cost = s.get("cost").and_then(Value::as_f64).unwrap_or(0.0);
+            r.started_at = s.get("startedAt").and_then(Value::as_i64);
+            r.ended_at = s.get("endedAt").and_then(Value::as_i64);
+        }
+        run.nodes.retain(|n| !fanned.contains(&n.id));
+        run.runs.retain(|id, _| !fanned.contains(id));
+        run
     }
 
     /// What expressions read: `tasks.<step>` (a matrix step's output is the list of its runs'),
@@ -639,6 +682,38 @@ mod tests {
         let agents: Vec<&str> = r.nodes.iter().map(|n| n.spec.agent.as_str()).collect();
         assert_eq!(agents, ["claude", "codex"]);
         assert!(r.nodes.iter().all(|n| n.spec.model == "opus"));
+    }
+
+    /// workflows QA 2026-12-01: a run wisp's stop cut could only start over. Rebuilt from its view, what ended stays
+    /// (with its output for later steps), a foreach's items come back, and the cut steps start again.
+    #[test]
+    fn a_cut_run_is_restored_from_its_view() {
+        let list = step("list", &[]);
+        let mut each = step("lint ${{ item }}", &["list"]);
+        each.foreach = "${{ tasks.list.output.files }}".into();
+        let sum = step("sum ${{ tasks.list.output.files }}", &["each"]);
+        let w = wf(vec![("list", list), ("each", each), ("sum", sum)]);
+        let mut r = Run::new(w.clone(), &BTreeMap::new());
+        r.next(0);
+        r.finished("list", true, json!({ "files": ["a", "b"] }), "", 0.1);
+        r.next(1);
+        r.finished("each[1]", true, json!({ "text": "ok" }), "", 0.1);
+        let mut view: Vec<Value> = r.report().as_array().unwrap().clone();
+        for v in &mut view {
+            let out = v["output"].take();
+            v["out"] = out;
+            if v["state"] == "running" {
+                v["state"] = json!("failed");
+                v["why"] = json!(STOPPED);
+            }
+        }
+        let mut back = Run::restore(w, &BTreeMap::new(), &view);
+        assert_eq!(back.runs["list"].state, StepState::Done);
+        assert_eq!(back.runs["list"].output, json!({ "files": ["a", "b"] }));
+        assert_eq!(back.runs["each[1]"].state, StepState::Done);
+        assert_eq!(back.runs["each[2]"].state, StepState::Waiting, "cut: starts again");
+        assert!(!back.nodes.iter().any(|n| n.fanout), "the foreach's items came back in its place");
+        assert_eq!(starts(&back.next(2)), ["each[2]"]);
     }
 
     #[test]

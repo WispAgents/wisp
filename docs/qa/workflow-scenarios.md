@@ -18,12 +18,12 @@ running) and `FAKE_SAY` (`APPROVE` for reviews, `MET` for goal judges). `w` is t
 | 9 | Goal (judge) on a workflow step; a step that schedules a follow-up later | PASS (goal); **GAP** (no way to wait or schedule inside a workflow) |
 | 10 | Errors: a cycle, an unknown step, a bad expression, an unknown agent, a step's harness missing, wisp restarted mid-run | **FAIL**: a run cut by a restart can't be retried; `wisp rerun` on it sends a bare prompt |
 
-## Status (fix/wf-r1)
+## Status (fix/wf-r1, fix/wf-r2)
 
 | Finding | Status |
 |---|---|
 | 1 `wisp run` ignores the folder | fixed: steps run where `wisp run` is run (`-C` too), unless `--project` or the workflow names one |
-| 2 a cut run can't be picked back up; `rerun` sends a bare prompt | open: next PR (keep step outputs, resume a cut run, `rerun` re-runs the workflow) |
+| 2 a cut run can't be picked back up; `rerun` sends a bare prompt | fixed (fix/wf-r2): `workflows edit <run> --retry <step>` picks a cut run back up with its steps' outputs; `wisp rerun <run task>` runs the workflow again |
 | 3 a budget-cut run ends `done` | fixed: a required step the budget left out fails the run; the budget shows as set |
 | 4 status right after run is a 404 | fixed: `starting` |
 | 5 `--factory NAME` after the prompt | fixed (in #1170: a regression of the QA stack) |
@@ -31,7 +31,7 @@ running) and `FAKE_SAY` (`APPROVE` for reviews, `MET` for goal judges). `w` is t
 | 7 agent names unchecked for `--spec`/matrix | open (needs the same check `apply` runs) |
 | 8 matrix results carry no task/branch | open |
 | 9 steps edit the repo in place | open (design: shared tree vs a worktree per step) |
-| 10 no step outputs in the CLI | open: next PR |
+| 10 no step outputs in the CLI | fixed (fix/wf-r2): `run --wait` shows what each step said, `--json` prints the run, `status --json` has each step's `out` |
 | 11 trigger event → inputs | fixed: `${{ inputs.event }}` needs no declaration; documented |
 | 12 `on: { trigger }` accepted, never runs | open |
 | 13 misspelled inputs, extra words dropped | fixed: refused |
