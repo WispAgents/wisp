@@ -104,6 +104,39 @@ export function signArgs(file, identity = '-', entitlements = ENTITLEMENTS) {
   return ['--force', '--options', 'runtime', '--timestamp=none', '--entitlements', entitlements, '--sign', identity, file];
 }
 
+export function dirBytes(dir) {
+  let total = 0;
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, entry.name);
+    if (entry.isSymbolicLink()) continue;
+    total += entry.isDirectory() ? dirBytes(p) : fs.lstatSync(p).size;
+  }
+  return total;
+}
+
+// hdiutil -fs APFS -srcfolder without -size underestimates APFS metadata overhead around ~80 MiB bundles and exits 1
+// (ENOSPC); ULMO compresses unused headroom to ~0 bytes. Retry handles transient Spotlight / diskimages-help locks.
+export const dmgSizeMb = (bytes) => Math.max(128, Math.ceil(bytes / (1024 * 1024)) + 64);
+
+const pause = (ms) => {
+  if (ms > 0) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+};
+
+export function createDmg(room, dmg, { exec = run, tries = 3, delayMs = 5000 } = {}) {
+  const size = `${dmgSizeMb(dirBytes(room))}m`;
+  for (let attempt = 1; attempt <= tries; attempt++) {
+    fs.rmSync(dmg, { force: true });
+    try {
+      exec('hdiutil', 'create', '-ov', '-volname', 'wisp', '-fs', 'APFS', '-format', 'ULMO', '-size', size, '-srcfolder', room, dmg);
+      return;
+    } catch (err) {
+      if (attempt === tries) throw err;
+      console.warn(`hdiutil create failed (attempt ${attempt}/${tries}, size ${size}); retrying in ${delayMs}ms`);
+      pause(delayMs);
+    }
+  }
+}
+
 function packMac(triple, out) {
   const app = path.join(bundleDir(triple), 'macos', 'wisp.app');
   const identity = process.env.MAC_SIGN_IDENTITY || '-';
@@ -115,10 +148,13 @@ function packMac(triple, out) {
   fs.rmSync(zip, { force: true });
   run('ditto', '-c', '-k', '--sequesterRsrc', '--keepParent', app, zip);
   const room = fs.mkdtempSync(path.join(os.tmpdir(), 'wisp-dmg-'));
-  run('ditto', app, path.join(room, 'wisp.app'));
-  fs.symlinkSync('/Applications', path.join(room, 'Applications'));
-  run('hdiutil', 'create', '-quiet', '-ov', '-volname', 'wisp', '-fs', 'APFS', '-format', 'ULMO', '-srcfolder', room, dmg);
-  fs.rmSync(room, { recursive: true, force: true });
+  try {
+    run('ditto', app, path.join(room, 'wisp.app'));
+    fs.symlinkSync('/Applications', path.join(room, 'Applications'));
+    createDmg(room, dmg);
+  } finally {
+    fs.rmSync(room, { recursive: true, force: true });
+  }
 }
 
 function packWindows(triple, out) {
