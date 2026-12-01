@@ -41,7 +41,7 @@ pub fn own_flags(cmd: &str) -> Option<&'static [&'static str]> {
         "reply" => &["--queue", "--mode", "-m", "--agent", "-a", "--model", "--effort", "--wait", "-w", "--timeout", "--detach", "-d"],
         "ship" => &["--draft", "--steward"],
         "merge" => &["--admin"],
-        "btw" | "stop" | "held" | "recipes" => &[],
+        "btw" | "stop" | "held" | "recipes" | "attach" => &[],
         _ => return None,
     })
 }

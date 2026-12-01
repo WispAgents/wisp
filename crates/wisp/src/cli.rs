@@ -258,6 +258,14 @@ pub async fn generated(c: &Client, cat: &Catalogue, words: &[String], argv: &[St
     };
     machine_by_name(c, &v.info.id, &mut args).await?;
     here_paths(c, &mut args);
+    // a task as every task verb takes it: `last`, a short id (`goal set last …` said "no task last"; QA round 40)
+    let task_key = if v.info.id.starts_with("goal.") || v.info.id.starts_with("runtime.") { "id" } else { "sessionId" };
+    // (a task that isn't there is "no task", exit 4: `goal check nonexistent` said "No finished turn", exit 1)
+    for k in [task_key, "sessionId"] {
+        if let Some(Value::String(s)) = args.get(k).cloned().filter(|s| s.as_str().is_some_and(|s| !s.is_empty())) {
+            args[k] = Value::String(crate::scripted::task_id(c, &s).await?);
+        }
+    }
     let named = goal_by_name(&v.info.id, &rest, &mut args);
     let sent = args.clone();
     // what `crew update` changes, said against the member as it was (audit I7)

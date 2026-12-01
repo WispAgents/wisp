@@ -1023,8 +1023,14 @@ pub fn unknown_verb(words: &[String], literal: Literal, catalogue: &[Vec<String>
         paths.extend(verbs.iter().map(|v| vec![*v]));
     }
     let also = ALSO.iter().find(|(g, _)| g == first).map(|(_, o)| *o);
-    for c in catalogue.iter().filter(|c| c.len() > 1 && c.first().is_some_and(|n| n == first || Some(n.as_str()) == also)) {
+    // (`wisp mcp` is the MCP server itself: its plugin's verbs aren't reached from it, so they aren't offered; QA round 40)
+    for c in catalogue.iter().filter(|c| first != "mcp" && c.len() > 1 && c.first().is_some_and(|n| n == first || Some(n.as_str()) == also))
+    {
         paths.push(c[1..].iter().map(String::as_str).collect());
+    }
+    // `history export` is wisp's own, beside its plugin's verbs (`wisp history exprt` didn't offer it; QA round 40)
+    if first == "history" {
+        paths.push(vec!["export"]);
     }
     // `<task id>`: a form, said in the list, never a word typed
     if paths.iter().any(|p| !p[0].starts_with('<') && rest.len() >= p.len() && rest.iter().zip(p).all(|(a, b)| a == b)) {
