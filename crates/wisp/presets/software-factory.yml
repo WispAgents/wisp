@@ -1,0 +1,68 @@
+name: software-factory
+title: Software factory
+description: Issues become PRs, another agent reviews every PR, and red CI goes back to the task that opened it
+needs: [gh, "agent:builder", "agent:reviewer"]
+questions:
+  - id: builder
+    ask: Which agent builds?
+    kind: agent
+    default: claude
+  - id: reviewer
+    ask: Which agent reviews? (another vendor catches more)
+    kind: agent
+    default: codex
+  - id: label
+    ask: Which label hands an issue to the builder?
+    default: agent
+  - id: whose
+    ask: Whose issues and reviews?
+    kind: choice
+    choices:
+      - label: Only mine (best on a repo you share)
+        value: "{ assignees: me }"
+        sets: { reviews: "{ reviewer: me }", review_on: pr.review_requested }
+      - label: Everyone's
+        value: "{}"
+        sets: { reviews: "{}", review_on: pr.opened }
+template: |
+  # Made by `wisp create software-factory`: issues in, reviewed pull requests out.
+  wisp: 1
+  agents:
+    <<slug>>-factory-builder: { harness: <<builder>>, mode: auto }
+    <<slug>>-factory-reviewer: { harness: <<reviewer>>, mode: plan }
+  crew:
+    <<slug>>-factory-builder:
+      role: builder
+      agent: <<slug>>-factory-builder
+      brief: "Build what an issue asks. Write the test first, run the tests, open a PR that closes the issue. Never merge."
+      sandbox: job
+      parallel: 2
+    <<slug>>-factory-reviewer:
+      role: reviewer
+      agent: <<slug>>-factory-reviewer
+      brief: "Review the pull request you're given: correctness first, then tests, then style. Request changes or approve with gh pr review; never merge."
+  triggers:
+    <<slug>>-factory-build-issues:
+      on: issue.labeled
+      project: <<project>>
+      label: <<label>>
+      match: <<whose>>
+      crew: <<slug>>-factory-builder
+      prompt: "Build {event.summary}"
+      concurrency: queue
+      rate: 10/d
+    <<slug>>-factory-review-prs:
+      on: <<review_on>>
+      project: <<project>>
+      match: <<reviews>>
+      crew: <<slug>>-factory-reviewer
+      prompt: "Review PR #{event.payload.number}"
+      concurrency: queue
+    <<slug>>-factory-fix-red-ci:
+      on: ci.failed
+      project: <<project>>
+      followUp: true
+      cooldown: 30m
+      rate: 5/h
+next:
+  - "Label an issue `<<label>>`: the builder opens a PR, the reviewer reviews it, red CI goes back to the builder."

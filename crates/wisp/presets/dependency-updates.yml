@@ -1,0 +1,26 @@
+name: dependency-updates
+title: Weekly dependency updates
+description: Once a week an agent updates the dependencies, runs the tests and opens a pull request
+needs: [gh, "agent:agent"]
+questions:
+  - id: agent
+    ask: Which agent updates them?
+    kind: agent
+    default: claude
+  - id: when
+    ask: When does it run?
+    default: every monday at 9
+template: |
+  # Made by `wisp create dependency-updates`: fresh dependencies every week, as a pull request.
+  wisp: 1
+  triggers:
+    <<slug>>-update-dependencies:
+      on: schedule
+      cron: <<when>>
+      project: <<project>>
+      agent: <<agent>>
+      mode: auto
+      prompt: "On a new branch, update this project's dependencies to their latest compatible versions. Run the build and the tests and fix what the update broke. Open a pull request that lists what changed; never merge."
+      budget: { perRun: 5 }
+next:
+  - "Run it once now to see it: `wisp automations trigger fire <<slug>>-update-dependencies`."

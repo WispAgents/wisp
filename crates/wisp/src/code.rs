@@ -604,6 +604,23 @@ async fn apply_json(c: &Client, verb: &str, o: &Opts, plan: &Plan, mut args: Val
 /// `wisp apply -f`, `wisp diff -f`, `wisp validate -f`.
 pub async fn apply(c: &Client, verb: &str, o: &Opts, cwd: &Path) -> Result<i32> {
     let st = crate::cli::style();
+    let Planned { loaded, args, foreign, plan } = planned(c, verb, o, cwd).await?;
+    if o.json {
+        return apply_json(c, verb, o, &plan, args, foreign).await;
+    }
+    apply_planned(c, verb, o, &st, Planned { loaded, args, foreign, plan }).await
+}
+
+/// What apply reads and the server's plan of it, before anything is shown or asked.
+pub struct Planned {
+    loaded: Loaded,
+    args: Value,
+    foreign: bool,
+    pub plan: Plan,
+}
+
+/// The folder (or `-f` files) loaded and planned on the server: `wisp create` reads its missing secrets first.
+pub async fn planned(c: &Client, verb: &str, o: &Opts, cwd: &Path) -> Result<Planned> {
     let ks = formula_kinds(c).await?;
     let dir = crate::folder::folder(o, cwd);
     let source = apply_source(o, dir.as_deref(), cwd);
@@ -640,9 +657,12 @@ pub async fn apply(c: &Client, verb: &str, o: &Opts, cwd: &Path) -> Result<i32> 
         "destroy": destroy, "kinds": loaded.kinds,
     });
     let plan: Plan = serde_json::from_value(c.cmd("resources.plan", args.clone()).await?).map_err(|e| CliError::said(e.to_string()))?;
-    if o.json {
-        return apply_json(c, verb, o, &plan, args, foreign).await;
-    }
+    Ok(Planned { loaded, args, foreign, plan })
+}
+
+async fn apply_planned(c: &Client, verb: &str, o: &Opts, st: &wisp_cli_api::Style, p: Planned) -> Result<i32> {
+    let Planned { loaded, args, foreign, plan } = p;
+    let st = *st;
     if verb == "validate" {
         return Ok(show_validate(&plan, &loaded, &st, o.team.as_deref()));
     }

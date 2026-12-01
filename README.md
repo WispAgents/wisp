@@ -47,6 +47,7 @@ npx wisp-agents                            # try it: opens the desktop app (or t
 npm install -g wisp-agents                 # or install the wisp command (Node.js 18+)
 wisp "fix the flaky auth test"             # a task in this folder, in its own worktree
 wisp tui                                   # the terminal UI
+wisp create                                # set up a workflow step by step: issues to PRs, PR review, red CI, Slack…
 ```
 
 Other ways in:
@@ -103,7 +104,7 @@ this repo (`--agent codex`, `--agent all`). See [MCP from your harness](https://
 ## Guides
 
 - **Start with your agent:** [Claude Code](https://trywisp.dev/docs/guides/agents/claude-code/) · [Codex](https://trywisp.dev/docs/guides/agents/codex/) · [Cursor](https://trywisp.dev/docs/guides/agents/cursor/) · [opencode](https://trywisp.dev/docs/guides/agents/opencode/) · [Copilot](https://trywisp.dev/docs/guides/agents/copilot/) · [Grok](https://trywisp.dev/docs/guides/agents/grok/) · [Antigravity](https://trywisp.dev/docs/guides/agents/antigravity/)
-- **Declare:** [build a software factory as code](https://trywisp.dev/docs/guides/declare/software-factory-as-code/) · [a team hub on the Grid](https://trywisp.dev/docs/guides/declare/team-hubs/) · [your team's own sign-in (SSO, SAML, SCIM)](https://trywisp.dev/docs/guides/declare/team-sign-in/) · [share skills, AGENTS.md files and MCP servers with your team](https://trywisp.dev/docs/guides/declare/share-skills-and-mcps/)
+- **Declare:** [set up a workflow in one command (`wisp create`)](https://trywisp.dev/docs/guides/declare/presets/) · [build a software factory as code](https://trywisp.dev/docs/guides/declare/software-factory-as-code/) · [a team hub on the Grid](https://trywisp.dev/docs/guides/declare/team-hubs/) · [your team's own sign-in (SSO, SAML, SCIM)](https://trywisp.dev/docs/guides/declare/team-sign-in/) · [share skills, AGENTS.md files and MCP servers with your team](https://trywisp.dev/docs/guides/declare/share-skills-and-mcps/)
 - **Run your own Grid:** [on your server and domain](https://trywisp.dev/docs/guides/run/own-grid/) (sign-in as code, offboarding, audit log, backups) · [security overview](https://trywisp.dev/docs/concepts/security/)
 - **Run:** [run and follow up](https://trywisp.dev/docs/guides/run/run-and-follow-up/) · [compare and try it two ways](https://trywisp.dev/docs/guides/run/compare-and-try/) · [worktrees and shipping](https://trywisp.dev/docs/guides/run/worktrees-and-shipping/) · [goals and judges](https://trywisp.dev/docs/guides/run/goals/) · [review by another agent](https://trywisp.dev/docs/guides/run/review-by-another-agent/) · [crew and check-ins](https://trywisp.dev/docs/guides/run/crew-and-check-ins/) · [automations and triggers](https://trywisp.dev/docs/guides/run/schedules-and-triggers/) · [Slack, Linear, Telegram and more](https://trywisp.dev/docs/guides/run/from-slack-and-linear/) · [long threads](https://trywisp.dev/docs/guides/run/long-threads/) · [machines, the Grid and wisp Cloud](https://trywisp.dev/docs/guides/run/machines/) · [budgets and usage](https://trywisp.dev/docs/guides/run/budgets-and-usage/)
 - **Track:** [track your agents' work beside your code](https://trywisp.dev/docs/guides/track/track-agent-work/)

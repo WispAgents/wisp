@@ -1,0 +1,48 @@
+name: linear-issues
+title: Linear issues to tasks
+description: A Linear issue created with a label starts an agent on it in this repo (a signed Linear webhook)
+needs: ["agent:agent"]
+questions:
+  - id: agent
+    ask: Which agent works the issues?
+    kind: agent
+    default: claude
+  - id: label
+    ask: Which Linear label hands an issue to it?
+    default: agent
+  - id: mode
+    ask: What does it do with an issue?
+    kind: choice
+    choices:
+      - label: Investigate and write a plan (Plan, changes nothing)
+        value: plan
+        sets: { then: " Answer with the plan; don't change anything." }
+      - label: Build it on a new branch and open a PR (Full auto)
+        value: auto
+        sets: { then: " Work on a new branch, run the tests, and open a pull request that links the issue; never merge." }
+settings:
+  automations.webhookTriggers: true
+before:
+  - hook: <<slug>>-linear-issues
+    say: "In Linear: Settings → API → Webhooks → New webhook. URL: {url} · Data change events: Issues · Create webhook. Then copy its signing secret: it's asked for next."
+secrets:
+  LINEAR_WEBHOOK_SECRET: "the webhook's signing secret (Linear → Settings → API → your webhook)"
+template: |
+  # Made by `wisp create linear-issues`: a Linear issue labelled <<label>> starts a task here.
+  # Linear signs each call with LINEAR_WEBHOOK_SECRET; what comes from outside can steer an agent, so it's labelled only.
+  wisp: 1
+  triggers:
+    <<slug>>-linear-issues:
+      on: webhook
+      header: Linear-Signature
+      secret: "${secret:LINEAR_WEBHOOK_SECRET}"
+      match: { type: Issue, action: create, data.labels.name: <<label>> }
+      project: <<project>>
+      agent: <<agent>>
+      mode: <<mode>>
+      prompt: "Linear issue {event.payload.data.identifier}: {event.payload.data.title}\n\n{event.payload.data.description}\n\n{event.payload.url}\n\nFind where in this repo it applies and what it takes.<<then>>"
+      concurrency: queue
+      rate: 20/d
+next:
+  - "Create an issue in Linear with the label `<<label>>`: a task starts here at once (`wisp ls`)."
+  - "`wisp automations trigger log <<slug>>-linear-issues` shows each call Linear made."

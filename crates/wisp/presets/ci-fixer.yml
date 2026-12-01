@@ -1,0 +1,23 @@
+name: ci-fixer
+title: Fix red CI
+description: When CI fails on a pull request a wisp task opened, that task gets the failing log and fixes it
+needs: [gh]
+questions:
+  - id: cooldown
+    ask: After a fix that didn't work, wait how long before trying again?
+    default: 30m
+  - id: rate
+    ask: At most how many fixes?
+    default: 5/h
+template: |
+  # Made by `wisp create ci-fixer`: red CI goes back to the task whose PR it is.
+  wisp: 1
+  triggers:
+    <<slug>>-fix-red-ci:
+      on: ci.failed
+      project: <<project>>
+      followUp: true
+      cooldown: <<cooldown>>
+      rate: <<rate>>
+next:
+  - "Ship a task with `wisp ship <id>`: if its CI goes red, the task gets the log and pushes a fix."

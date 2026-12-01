@@ -5,8 +5,9 @@ use crate::args::{COMMANDS, HELP, Literal, Parsed};
 
 /// The first words main.rs routes on itself besides COMMANDS (wisp as code, areas, shared and cloud: its
 /// `match first` arms). `every_word_main_routes_on_is_a_known_word` reads main.rs and keeps them in step.
-pub const ROUTED: [&str; 41] = [
+pub const ROUTED: [&str; 42] = [
     "apply",
+    "create",
     "secret",
     "diff",
     "validate",
@@ -60,8 +61,8 @@ pub fn known(word: &str) -> bool {
 /// takes an argument, never a task (QA round 11 #1; `words_tests.rs` and the e2e in `tests/serve_cli_verbs.rs`, which
 /// reads this list from the source, hold each word to it: the routing itself lives in main.rs's arms and `args::fits`).
 pub const PROMPT_WORDS: &[&str] = &[
-    "add", "ship", "merge", "run", "plan", "apply", "diff", "validate", "destroy", "init", "track", "untrack", "blame", "log", "tasks",
-    "resume", "fmt", "output", "graph", "mv", "import", "export", "history", "rerun", "open", "notes", "fresh", "attach",
+    "add", "create", "ship", "merge", "run", "plan", "apply", "diff", "validate", "destroy", "init", "track", "untrack", "blame", "log",
+    "tasks", "resume", "fmt", "output", "graph", "mv", "import", "export", "history", "rerun", "open", "notes", "fresh", "attach",
 ];
 
 /// `wisp machine <verb>`: this machine's plugin first, else the same verb of `machines` (`wisp machine add` is

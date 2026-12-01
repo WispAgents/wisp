@@ -36,6 +36,9 @@ pub const HELP: &str = "usage:
   wisp crew pause|resume <member>   stop a member's check-ins and jobs, or start them again (by name or id)
   wisp init                     a .wisp/ folder here: wisp.yml, the AGENTS.md note, its modules fetched and locked
                                 (asks first outside a git repo or project; --here: make it anyway)
+  wisp create [preset]          a well-known setup, step by step: issues to PRs, PR review, red CI, a nightly audit,
+                                Slack … asks, signs in, writes .wisp/<preset>.wisp.yml and applies it
+                                (key=value answers  --yes: no questions  --dry-run: print the file)
   wisp plan|destroy             what applying .wisp/ would change; take out everything it declares   (--yes)
   wisp fmt                      format the .wisp/ folder   (--check)
   wisp workspace [list|show|select|new NAME]   the folder's workspaces: one set of variables each
