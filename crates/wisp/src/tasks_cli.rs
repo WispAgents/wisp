@@ -85,8 +85,12 @@ fn setup_text(v: &Value) -> String {
 
 /// `wisp task spec|export|formula|setup <id>`.
 pub async fn task(c: &Client, o: &Opts) -> Result<i32> {
+    // one task: a second was dropped without a word (`task spec <id1> <id2>` showed id1; QA 2026-11-30)
     let (verb, id) = match o.words.as_slice() {
-        [v, id, ..] => (v.as_str(), id.as_str()),
+        [v, id] => (v.as_str(), id.as_str()),
+        [v, _, _, ..] => {
+            return Err(CliError::Usage(format!("wisp task {v} takes one task, not {}: wisp task {v} <task>", o.words[1..].join(" "))));
+        }
         _ => return Err(CliError::said("wisp task spec|export|formula <id>")),
     };
     match verb {

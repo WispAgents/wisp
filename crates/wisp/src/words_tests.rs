@@ -1004,3 +1004,16 @@ fn a_slip_or_a_stray_word_with_last_is_refused_never_launched() {
         assert!(x.command.is_none() && not_a_task(&x.words, x.literal, &[]).is_some(), "{a:?} would launch");
     }
 }
+
+/// QA 2026-11-30 (round 17): a task verb typed wrong before a task and more words launched (`wisp shwo last now`,
+/// `wisp Show <id> please`); a sentence that names no task stays a prompt.
+#[test]
+fn a_misspelled_task_verb_before_a_task_is_refused() {
+    let id = "01a22f57c5cc7079a87d8cd37357eb3d";
+    for a in [&["shwo", "last", "now"][..], &["Show", id, "please"], &["stpo", id, "now"], &["wiat", "01a22f57c5cc", "now"]] {
+        let x = p(a);
+        assert!(matches!(not_a_task(&x.words, x.literal, &[]), Some(NotATask::Near(_))), "{a:?}");
+    }
+    let x = p(&["show", "me", "the", "bug"]);
+    assert!(not_a_task(&x.words, x.literal, &[]).is_none(), "a prompt");
+}

@@ -43,6 +43,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **`wisp destroy <kind>.<name>` no longer destroys everything**: in a folder with `.wisp/`, `apply|plan|diff|validate|
+  destroy` dropped the words after them, so `destroy projects.p1 --yes` removed every declared resource. A target is
+  refused (they work on the whole folder), and a sentence (`wisp plan the migration`) is a prompt again; `graph`,
+  `output` and `mv` take only their own words.
+- **A misspelled or capitalised task verb before a task is refused** (`wisp shwo last now`, `wisp Show <id> please`
+  launched runs).
+- **`--on` is refused for repo-local commands** (`init`, `fmt`, `blame`, `track`, `untrack`, `log`, `tasks`): `wisp --on
+  box init` wrote `.wisp/` here.
+- **A word too many exits 2** on `notes` and `task spec|export|…` (exit 1, or the second task silently dropped); `mv`
+  usage exits 2; a task id typed in capitals is found.
 - **A mistyped command with `last` is refused, never launched**: `wisp shwo last`, `wisp kill last` and `wisp cancel
   last` each started a paid run; they now say "did you mean wisp show / wisp stop <id>". `wisp ship|merge|open|share
   last now` are refused with their usage too.

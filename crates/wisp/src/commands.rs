@@ -80,8 +80,9 @@ pub async fn run(p: &Parsed, cmd: &str, args: &[String], cwd: &str, port: u16) -
     // (`stop A B` resolves each itself, so an unknown A never stops B being stopped)
     let args = if matches!(cmd, "show" | "stop" | "wait" | "reply" | "btw" | "held" | "ship" | "merge")
         && !(cmd == "stop" && args.len() > 1)
-        && args.first().is_some_and(|a| a == "last" || crate::args::short_id(a))
-    {
+        && args.first().is_some_and(|a| {
+            a == "last" || crate::args::short_id(a) || (crate::args::plain_ref(a) && a.bytes().any(|b| b.is_ascii_uppercase()))
+        }) {
         resolved = std::iter::once(sc::task_id(&c, &args[0]).await?).chain(args[1..].iter().cloned()).collect();
         &resolved[..]
     } else {

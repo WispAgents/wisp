@@ -305,6 +305,11 @@ fn here_only(p: &Parsed) -> Option<String> {
             "wisp plugin new makes the plugin on this computer: run it on {on}"
         }
         (_, Some("machines")) => "wisp machines is this computer's list of machines: drop --on {on}",
+        // this computer's repo and its .wisp/: `wisp --on box init` wrote files here (QA 2026-11-30)
+        // (by its first word: they route as code verbs; in a command's shape, so `init the database schema` stays a prompt)
+        (_, Some(c @ ("init" | "fmt" | "blame" | "track" | "untrack" | "log" | "tasks"))) if p.words.len() <= 2 => {
+            return Some(format!("wisp {c} works on this computer's repo, not {on}'s: run it on {on}"));
+        }
         _ => return None,
     };
     Some(what.replace("{on}", on))
@@ -501,8 +506,14 @@ async fn code_verbs(p: &Parsed, port: u16, cwd: &Path, home: &Path) -> Result<Op
     }
     let connect = || Client::connect(port, true);
     let code = match first {
+        // the whole folder, never a target: the words after it were dropped, so `wisp destroy projects.p1 --yes` removed
+        // every declared resource, and `wisp plan the migration` planned instead of launching (QA 2026-11-30)
         "apply" | "diff" | "validate" | "plan" | "destroy" if !o.files.is_empty() || folder::folder(&o, cwd).is_some() => {
-            code::apply(&connect().await?, first, &o, cwd).await?
+            match folder_words(first, &o.words) {
+                FolderWords::Run => code::apply(&connect().await?, first, &o, cwd).await?,
+                FolderWords::Refuse(said) => return Err(CliError::Usage(said)),
+                FolderWords::Prompt => return Ok(None),
+            }
         }
         // a prompt that starts with init (`wisp init the database schema`) stays one; a flag goes to init, which refuses
         // the ones it doesn't take (`wisp init auto --force` launched an agent)
@@ -525,7 +536,18 @@ async fn code_verbs(p: &Parsed, port: u16, cwd: &Path, home: &Path) -> Result<Op
         "adopt" => repo_cli::adopt(&connect().await?, &p.argv, &o, cwd).await?,
         "fmt" if o.words.is_empty() => folder::fmt_cmd(&o, cwd)?,
         "workspace" => folder::workspace_cmd(&folder::folder(&o, cwd).unwrap_or_else(|| cwd.join(".wisp")), &o.words)?,
-        "output" | "graph" | "mv" if folder::folder(&o, cwd).is_some() => folder_view(first, &o, port, cwd).await?,
+        // `output [name]`, `graph`, `mv <kind>.<name> <kind>.<new>`: other words are a prompt (`wisp graph the
+        // dependencies` drew the folder's graph)
+        "output" | "graph" | "mv"
+            if folder::folder(&o, cwd).is_some()
+                && match first {
+                    "output" => o.words.len() <= 1,
+                    "graph" => o.words.is_empty(),
+                    _ => o.words.len() == 2 && o.words.iter().all(|w| w.contains('.') && !w.contains(' ')),
+                } =>
+        {
+            folder_view(first, &o, port, cwd).await?
+        }
         "import" if o.words.len() == 1 && o.words[0].contains('.') && !o.words[0].contains('/') && !o.words[0].starts_with('.') => {
             let c = connect().await?;
             let ks = code::kinds(&c).await?;
@@ -588,6 +610,30 @@ async fn export_words(o: &code::Opts, port: u16) -> Result<Option<i32>> {
     Ok(Some(code::export_cmd(&c, o).await?))
 }
 
+/// What `wisp apply|diff|validate|plan|destroy` does with the words after it.
+enum FolderWords {
+    Run,
+    /// `<kind>.<name>` targets: it works on the whole folder, which deleting the rest would destroy
+    Refuse(String),
+    /// a sentence: a prompt that starts with the word
+    Prompt,
+}
+
+fn folder_words(cmd: &str, words: &[String]) -> FolderWords {
+    if words.is_empty() {
+        return FolderWords::Run;
+    }
+    if words.iter().all(|w| w.contains('.') && !w.contains(char::is_whitespace)) {
+        let to = if cmd == "destroy" {
+            "remove one: delete it from the .wisp/ file, then wisp apply"
+        } else {
+            "work on one: wisp export <kind>.<name>"
+        };
+        return FolderWords::Refuse(format!("wisp {cmd} works on the whole folder; it takes no {}. To {to}", words.join(" ")));
+    }
+    FolderWords::Prompt
+}
+
 /// `wisp output`, `wisp graph` and `wisp mv` over the declared folder.
 /// The words without `-d`/`--detach` (what returning with the new id is, for verbs that already do).
 fn undetached(words: &[String]) -> Vec<String> {
@@ -634,7 +680,7 @@ async fn folder_view(first: &str, o: &code::Opts, port: u16, cwd: &Path) -> Resu
                 scripted::say(&format!("  ✓ {from} → {to} in {n} file{}{in_wisp}", if n == 1 { "" } else { "s" }));
                 0
             }
-            _ => return Err(CliError::said("wisp mv <kind>.<name> <kind>.<new name>")),
+            _ => return Err(CliError::Usage("wisp mv <kind>.<name> <kind>.<new name>".to_owned())),
         },
     })
 }
