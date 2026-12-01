@@ -1174,3 +1174,32 @@ fn a_late_version_flag_a_bad_switch_value_and_a_help_slip_are_refused() {
         assert!(x.command.is_none() && not_a_task(&x.words, x.literal, &plugins).is_none(), "{a:?} should launch");
     }
 }
+
+/// QA 2026-12-01 (round 27): round 26's stray check refused `rerun`'s own flags (`rerun last --from latest`); a value
+/// that says nothing (`--agent=`, `--compare ,`) was dropped and the launch went ahead.
+#[test]
+fn rerun_keeps_its_flags_and_a_blank_value_is_refused() {
+    for a in [
+        &["rerun", "last", "--from", "latest"][..],
+        &["rerun", "last", "--steps", "2"],
+        &["rerun", "--last", "2"],
+        &["rerun", "last", "--fill-from-snapshot"],
+    ] {
+        assert!(crate::words::launch_refused(&p(a)).is_none(), "{a:?} refused");
+    }
+    let parse = |a: &[&str]| {
+        let v: Vec<String> = a.iter().map(|s| (*s).to_owned()).collect();
+        crate::args::parse(&v, None, std::path::Path::new("/h"), std::path::Path::new("/w"))
+    };
+    for a in [
+        &["Fix", "it", "--agent="][..],
+        &["Fix", "it", "--compare", ","],
+        &["--compare=", "Fix"],
+        &["Fix", "--model", " "],
+        &["-C=", "Fix"],
+        &["--formula=", "x"],
+    ] {
+        assert!(parse(a).is_err(), "{a:?} launched");
+    }
+    assert!(parse(&["Fix", "it", "--agent=codex"]).is_ok());
+}

@@ -305,6 +305,10 @@ fn no_json(p: &Parsed) -> Option<String> {
         || first == "events" && p.words.len() == 1
         || first == "history" && p.words.get(1).is_some_and(|w| w == "export")
         || p.command == Some("add")
+        // scripts and type files, and a group's `help` (QA round 27: `completions zsh --json` printed the script)
+        || matches!(p.command, Some("completions" | "sdk"))
+        || first == "shell-init" && p.words.len() <= 2
+        || p.words.len() == 2 && p.words[1] == "help" && words::known(first)
         || alone;
     (p.flags.json && shaped && p.literal == args::Literal::No).then(|| format!("wisp {first} has no --json form"))
 }

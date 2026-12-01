@@ -1143,7 +1143,13 @@ pub fn launch_refused(p: &Parsed) -> Option<(String, i32)> {
         // `rerun --effort bogus` stored it, `--mode bogus` said serde's "unknown variant" (QA 2026-11-30)
         Some(_) if p.command.is_some() => words()?,
         // `rerun last -v` (no command: the flag is a word too many) launched "rerun last -v" (QA round 26)
-        Some(_) => p.strays.first().map(|stray| launch_stray(&p.words, stray)).or_else(words)?,
+        // only the strays no steering command reads: `rerun last --from latest` is rerun's own (QA round 27)
+        Some(_) => p
+            .strays
+            .iter()
+            .find(|s| crate::args::switch_valued(s) || matches!(s.as_str(), "-v" | "--version"))
+            .map(|stray| launch_stray(&p.words, stray))
+            .or_else(words)?,
         None if p.command.is_none() => {
             p.strays.first().map(|stray| launch_stray(&p.words, stray)).or_else(|| not_for_launch(&p.argv)).or_else(words)?
         }

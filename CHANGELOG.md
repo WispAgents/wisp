@@ -43,6 +43,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **An option given an empty value is refused, never dropped** (`wisp "fix it" --agent=`, `--compare ,`, `--model ""`
+  launched without it, and an empty `--compare` exited 0 having done nothing); `--json` on `completions`, `shell-init`,
+  `sdk types` and `<command> help` is refused instead of printing text; `wisp rerun last --from latest` (and `--steps`,
+  `--last`, `--fill-from-snapshot`) work again.
 - **`-v` after a command or prompt is refused, not the version** (`wisp stop last -v` printed the version and stopped
   nothing; `wisp ls --json -v` printed `{"version":…}`); a switch given a value other than true/false
   (`--json=maybe`, `--worktree=2`) is refused instead of launching it as part of the prompt; `wisp hlep ls` is refused as a
