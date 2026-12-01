@@ -137,6 +137,11 @@ const INSTEAD: &[(&str, &str)] = &[
 /// The commands that take a task (`wisp show <id>`; args.rs `fits` routes them only for a task's id or `last`).
 const TASK_COMMANDS: [&str; 7] = ["show", "stop", "wait", "reply", "attach", "btw", "held"];
 
+/// A command whose first word after it is a task (`show`, `rerun`, `notes` …): a short id there is a missing task.
+pub fn takes_task(w: &str) -> bool {
+    TASK_COMMANDS.contains(&w) || matches!(w, "rerun" | "notes" | "fresh" | "open" | "share" | "ship" | "merge" | "untrack")
+}
+
 /// QA round 14 (decided rule): a word that means a command (another tool's, `wisp status`, or one that takes a task,
 /// `wisp stop`) and exactly one word it doesn't take (`wisp status all`, `wisp stop it`): a slip, its hint or its usage.
 /// Two or more words are a prompt (`wisp stop using var in math.js`).
@@ -1313,13 +1318,13 @@ pub fn launch_refused(p: &Parsed) -> Option<(String, i32)> {
             // a prompt that starts with `reply`/`run`: another command's flag in it is refused as in any prompt
             // (`wisp reply to the issue --queue now` dropped it; QA round 41); `rerun --last 1 --project repo` is
             // rerun's own line (round 42)
-            .or_else(|| (!steering_own_line(p)).then(|| not_for_launch(&p.argv)).flatten())
+            .or_else(|| (!steering_own_line(p)).then(|| not_for_launch(&p.argv, &p.words)).flatten())
             .or_else(words)?,
         None if p.command.is_none() => p
             .strays
             .first()
             .map(|stray| launch_stray_with(&p.words, stray, &launch_flags(p)))
-            .or_else(|| (!p.words.is_empty()).then(|| not_for_launch(&p.argv)).flatten())
+            .or_else(|| (!p.words.is_empty()).then(|| not_for_launch(&p.argv, &p.words)).flatten())
             .or_else(words)?,
         None => return None,
     };
@@ -1328,7 +1333,7 @@ pub fn launch_refused(p: &Parsed) -> Option<(String, i32)> {
 
 /// One of wisp's own flags that a launch doesn't take (`--dry-run`, `--all`, `--state`, `--watch` …): known to the
 /// parser, so never a stray, and dropped while the prompt launched a paid run (QA 2026-11-30). Before `--` only.
-fn not_for_launch(argv: &[String]) -> Option<String> {
+fn not_for_launch(argv: &[String], words: &[String]) -> Option<String> {
     const SHORT: [&str; 7] = ["-m", "-a", "-C", "-w", "-y", "-d", "-p"];
     // `--project`, `--draft` (ship's), `--queue` (reply's): known to a launch's word list, read by none of it
     // (`wisp "fix it" --project repo` launched "fix it repo"); `--browser`/`-b` are the app's, read only by `wisp` alone
@@ -1342,7 +1347,13 @@ fn not_for_launch(argv: &[String]) -> Option<String> {
             && *a != "--host"
             && crate::args::takes_value(a).is_some()
     })?;
-    Some(format!("a task launch takes no {flag} (it's another command's). Nothing was launched"))
+    // the way out, as a stray flag's says (`wisp --dry-run fix it` had none; QA round 59)
+    let text: Vec<&str> = argv.iter().take_while(|a| *a != "--").filter(|a| *a == flag || words.contains(a)).map(String::as_str).collect();
+    Some(format!(
+        "a task launch takes no {flag} (it's another command's). Nothing was launched. A task that says it: {} -- {}",
+        hint_start(argv, words),
+        text.join(" ")
+    ))
 }
 
 /// `rerun`/`resume` on a task (or `rerun --last N`): the command's own line, read by its own option check.
