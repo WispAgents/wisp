@@ -66,6 +66,16 @@ impl Ship {
     }
 
     /// `ship.steward` (the dialog's toggle, the row's Stop, the MCP tool): `fix`, `review` or `off`.
+    /// A ship's Steward mode, checked before anything ships: a typo was dropped with a log line after the PR was open
+    /// (QA round 28: `wisp ship last --steward fxi` said shipped and nothing kept the PR green).
+    pub fn steward_mode_ok(mode: &str) -> Result<()> {
+        let m = mode.trim();
+        if m.is_empty() || m == core::OFF || core::mode_of(m).is_some() {
+            return Ok(());
+        }
+        Err(Refusal::Invalid(format!("The Steward is fix, review or off, not {mode:?}. Nothing was shipped.")).into())
+    }
+
     pub fn set_steward(&self, session: &str, mode: &str) -> Result<Option<Steward>> {
         let mut task = self.task(session)?;
         let m = mode.trim();

@@ -128,6 +128,9 @@ fn commands(s: &mut Setup, slot: &Slot) {
         let sl = sl.clone();
         async move {
             let ship = get(&sl)?;
+            if let Err(e) = Ship::steward_mode_ok(&a.steward) {
+                return Err(why(&ctx, &call, &a.session, e).await);
+            }
             if a.save_task {
                 save_task_before_ship(&ctx, &call, &ship, &a.session).await;
             }

@@ -1203,3 +1203,29 @@ fn rerun_keeps_its_flags_and_a_blank_value_is_refused() {
     }
     assert!(parse(&["Fix", "it", "--agent=codex"]).is_ok());
 }
+
+/// QA 2026-12-01 (round 28): a command's own switch as `--k=v` (`rerun last --fill-from-snapshot=true`) was split, read as
+/// a sentence and launched; `ship --steward fxi` shipped and dropped the mode; `opne ./x.wisp-task` launched.
+#[test]
+fn command_switches_steward_and_open_slips() {
+    let x = p(&["rerun", "last", "--fill-from-snapshot=true"]);
+    assert_eq!(x.argv, ["rerun", "last", "--fill-from-snapshot"], "its own switch, no stray `true`");
+    assert_eq!(p(&["rerun", "last", "--fill-from-snapshot=false"]).argv, ["rerun", "last"]);
+    assert!(crate::words::launch_refused(&p(&["rerun", "last", "--fill-from-snapshot=maybe"])).is_some());
+    assert_eq!(p(&["fresh", "last", "--print=true"]).argv, ["fresh", "last", "--print"]);
+    let parse = |a: &[&str]| {
+        let v: Vec<String> = a.iter().map(|s| (*s).to_owned()).collect();
+        crate::args::parse(&v, None, std::path::Path::new("/h"), std::path::Path::new("/w"))
+    };
+    assert!(parse(&["ship", "last", "--steward", "fxi"]).is_err());
+    assert_eq!(parse(&["ship", "last", "--steward", "Fix"]).map(|x| x.flags.steward).ok().flatten().as_deref(), Some("fix"));
+    let plugins: Vec<String> = Vec::new();
+    for a in [&["opne", "./team.wisp-task"][..], &["Open", "./team.wisp-task"], &["opne", "https://trywisp.dev/s/abc123"]] {
+        let x = p(a);
+        assert!(x.command.is_none() && not_a_task(&x.words, x.literal, &plugins).is_some(), "{a:?} would launch");
+    }
+    for a in [&["open", "src/app.ts", "and", "add", "logging"][..], &["Open", "the", "settings", "page"], &["opne", "the", "door"]] {
+        let x = p(a);
+        assert!(not_a_task(&x.words, x.literal, &plugins).is_none(), "{a:?} should launch");
+    }
+}

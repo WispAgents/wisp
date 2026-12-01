@@ -43,6 +43,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **`wisp rerun last --fill-from-snapshot=true` reruns the task** (it launched a new run titled with the words; the same
+  `--k=true` form of `fresh --print`, `share --publish`, `open --run`, `adopt --track` was refused); `wisp ship
+  --steward` takes fix, review or off and refuses anything else before shipping (a typo shipped and the Steward was
+  silently left off); `wisp opne ./x.wisp-task` is refused as a slip of `open`.
 - **An option given an empty value is refused, never dropped** (`wisp "fix it" --agent=`, `--compare ,`, `--model ""`
   launched without it, and an empty `--compare` exited 0 having done nothing); `--json` on `completions`, `shell-init`,
   `sdk types` and `<command> help` is refused instead of printing text; `wisp rerun last --from latest` (and `--steps`,

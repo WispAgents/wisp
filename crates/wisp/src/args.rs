@@ -583,7 +583,14 @@ fn set(f: &mut Flags, a: &str, value: &mut dyn FnMut() -> Result<String, UsageEr
         "--formula" => f.formula.extend(filled()?.split(',').map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned)),
         "--draft" => f.draft = true,
         "--admin" => f.admin = true,
-        "--steward" => f.steward = Some(filled()?),
+        // checked here: `ship last --steward fxi` shipped, then dropped the mode with a log line (QA round 28)
+        "--steward" => {
+            let v = filled()?.trim().to_ascii_lowercase();
+            if !matches!(v.as_str(), "fix" | "review" | "off") {
+                return Err(UsageError(format!("--steward {v}: fix, review or off")));
+            }
+            f.steward = Some(v);
+        }
         // `--on ''` said "there's no machine ;" (QA 2026-11-30)
         "--on" => f.on = Some(value()?.trim().to_owned()).filter(|m| !m.is_empty()).ok_or_else(|| UsageError::needs_value(a)).map(Some)?,
         "--all" => f.all = true,
@@ -640,6 +647,13 @@ fn spelled(a: &str) -> Vec<String> {
     if !long && !short {
         return vec![a.to_owned()];
     }
+    if takes_value(k).is_none() && COMMAND_SWITCHES.contains(&k) {
+        return match v.to_ascii_lowercase().as_str() {
+            "true" | "yes" | "1" | "on" => vec![k.to_owned()],
+            "false" | "no" | "0" | "off" => Vec::new(),
+            _ => vec![a.to_owned()],
+        };
+    }
     match takes_value(k) {
         Some(true) => vec![k.to_owned(), v.to_owned()],
         Some(false) => {
@@ -660,8 +674,31 @@ fn spelled(a: &str) -> Vec<String> {
 /// One of wisp's switches given a value that is neither true nor false (`--json=maybe`): `spelled` keeps it whole, and
 /// a launch put it in the prompt (QA round 26).
 pub fn switch_valued(a: &str) -> bool {
-    a.split_once('=').is_some_and(|(k, _)| flag_shaped(k) && takes_value(k) == Some(false))
+    a.split_once('=').is_some_and(|(k, _)| flag_shaped(k) && (takes_value(k) == Some(false) || COMMAND_SWITCHES.contains(&k)))
 }
+
+/// Switches a command reads itself (`code::Opts`, `adopt`): `rerun last --fill-from-snapshot=true` was split into
+/// `--fill-from-snapshot true`, read as a sentence and launched (QA round 28).
+const COMMAND_SWITCHES: [&str; 18] = [
+    "--fill-from-snapshot",
+    "--print",
+    "--publish",
+    "--updates",
+    "--run",
+    "--their-setup",
+    "--import",
+    "--track",
+    "--here",
+    "--no-adopt",
+    "--single-file",
+    "--with-deps",
+    "--upgrade",
+    "--check",
+    "--refresh-only",
+    "--prune",
+    "--prune-all",
+    "--trust",
+];
 
 pub fn parse(input: &[String], env_port: Option<&str>, home: &Path, cwd: &Path) -> Result<Parsed, UsageError> {
     let mut argv: Vec<String> = Vec::with_capacity(input.len());

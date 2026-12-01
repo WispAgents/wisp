@@ -306,9 +306,12 @@ fn command_slip(words: &[String], literal: Literal, plugins: &[String]) -> Optio
     let address = matches!(c, "import" | "mv" | "apply" | "plan" | "diff" | "validate" | "destroy") && address_word(w1);
     let place =
         c == "blame" && w1.rsplit_once(':').is_some_and(|(f, l)| !f.is_empty() && !l.is_empty() && l.bytes().all(|b| b.is_ascii_digit()));
+    // `open` takes a task file or a share link (`wisp opne ./team.wisp-task` launched; QA round 28)
+    let opened = c == "open" && (w1.ends_with(".wisp-task") || w1.starts_with("gist:") || w1.starts_with("https://") && w1.contains("/s/"));
     // `help` takes one command's name (`wisp hlep ls` launched; QA round 26)
     let topic = c == "help" && words.len() == 2 && known(w1);
-    (own_verb(c, w1) || verbs.contains(&w1.as_str()) || path || address || place || listed || topic).then(|| NotATask::Near(c.to_owned()))
+    (own_verb(c, w1) || verbs.contains(&w1.as_str()) || path || address || place || listed || topic || opened)
+        .then(|| NotATask::Near(c.to_owned()))
 }
 
 /// `agent.reviewer`: a kind (3 or more lowercase letters, `-`) and a name (letters, digits, `-`, `_`): never `e.g.`.
