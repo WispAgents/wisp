@@ -60,7 +60,7 @@ import { GENERAL, modelProblem, navItems, shownItem, type NavRows } from '../age
 import { AddAccount, RemoveAccount, RenameAccount } from './AccountDialogs.tsx';
 import { t } from '../i18n.ts';
 import { ACCOUNT, DETECT_TOPIC, HARNESS, KEY, LOGIN, PLACE, TOOL, TOPIC, loginId, type AccountKind, type AccountRow, type DetectRow, type HarnessRow, type KeyRow, type LoginRow, type PlaceRow, type ToolRow } from '../types.ts';
-import { accOf, accountMenu, accountState, withPending, type Tone, accountLine, changeTip, changeTitle, changeWhat, harnessLine, harnessState, howToGet, loginControl, masked, mergeHarnesses, present, recheckSummary, site, sentence, stillChanged, toolState, updateAllSummary } from '../words.ts';
+import { accOf, accountMenu, accountState, withPending, type Tone, accountLine, changeTip, changeTitle, changeWhat, harnessLine, harnessState, howToGet, autoSignIn, loginControl, masked, mergeHarnesses, present, recheckSummary, site, sentence, stillChanged, toolState, updateAllSummary } from '../words.ts';
 import '../i18n/lazy.ts';
 
 const quiet = (p: Promise<unknown>): void => {
@@ -86,7 +86,7 @@ export const DETAIL_ROWS = [
   'accounts.detail.budget',
 ] as const;
 
-export default function Agents(props: { readonly client: PluginClient; readonly filter?: string }): JSX.Element {
+export default function Agents(props: { readonly client: PluginClient; readonly filter?: string; readonly act?: string }): JSX.Element {
   const c = props.client;
   const shell = useShell();
   // each harness's mark, as its own plugin registered it (HarnessUiDef.logo: plugins/claude/ui, …)
@@ -233,6 +233,18 @@ export default function Agents(props: { readonly client: PluginClient; readonly 
   const [picked, setPicked] = createSignal<string>(props.filter && props.filter !== '' ? props.filter : GENERAL);
   // and a new one while it's open (the frame keeps the pane, only its filter changes); an empty filter keeps the pick
   createEffect(on(() => props.filter, (f) => void (f && setPicked(f)), { defer: true }));
+  // opened by a signed-out turn's Sign in (shell-task HaltCard, `act: 'signIn'`): that harness's own sign-in starts at
+  // once, so the panel with the sign-in page and the code box is what you land on. Once per opening, and only while
+  // its row says signed out with nothing under way (never over a sign-in already going, nor for one with accounts).
+  let autoFor = '';
+  createEffect(() => {
+    const id = props.act === 'signIn' ? (props.filter ?? '') : '';
+    if (!id || autoFor === id) return;
+    const h = byId().get(id);
+    if (!h || h.checking) return;
+    autoFor = id;
+    if (autoSignIn(h, accs(id).length, login(id, ''))) quiet(c.run(loginStart, { peer, agent: id, account: '' }));
+  });
   // each harness's plan, for its dot at its limit (quiet: without wisp.budget, no dot)
   const [limits] = createResource(ids, async (list) => {
     const full = await Promise.all(

@@ -221,6 +221,14 @@ export function loginControl(l: LoginRow | undefined, opts: { account: boolean; 
   return 'none';
 }
 
+/** Whether Settings opened from a signed-out turn's Sign in should start this harness's own sign-in by itself: a
+ *  harness signed in through its CLI, present, with at most one account (its own Sign in, not an account's), known
+ *  signed out, and no sign-in under way. */
+export function autoSignIn(h: HarnessRow, accounts: number, l: LoginRow | undefined): boolean {
+  if (h.signIn !== 'cli' || !present(h) || (h.brand && accounts > 1)) return false;
+  return loginControl(l, { account: false, out: h.signedIn === false }) === 'signIn';
+}
+
 /** What a sign-in's panel shows (v1 loginPanel): nothing, the failure, or the steps so far. */
 export type LoginStep =
   | { kind: 'none' }

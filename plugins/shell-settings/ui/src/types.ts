@@ -13,6 +13,9 @@ export interface SettingsParams {
   filter?: string;
   /** a setting's key: the search found it, and once the pane is built its row is scrolled to, lit and focused */
   focus?: string;
+  /** what the pane does once it's open: `signIn` (Agents, with `filter` a harness id) starts that harness's sign-in,
+   *  for a signed-out turn's Sign in */
+  act?: 'signIn';
 }
 
 /** The registry keys behind the General, Appearance and Notifications rows (v1 config.defaults names after the dot). */

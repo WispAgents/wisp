@@ -198,7 +198,7 @@ export function SettingsView(props: { readonly client: PluginClient; readonly pa
               </Callout>
             )}
           >
-            <Dynamic component={entry.pane.component} client={entry.client} {...(props.params.filter !== undefined && { filter: props.params.filter })} />
+            <Dynamic component={entry.pane.component} client={entry.client} {...(props.params.filter !== undefined && { filter: props.params.filter })} {...(props.params.act !== undefined && { act: props.params.act })} />
           </ErrorBoundary>
         )}
       </Show>

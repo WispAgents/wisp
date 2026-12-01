@@ -147,7 +147,7 @@ export default function TurnFoot(props: ExtensionProps): JSX.Element {
                 }
                 onSignIn={() => {
                   quiet(c.run(signIn, { key: taskKey(), turnId: d().id }));
-                  shell.navigate({ t: 'openOverlay', overlay: { kind: 'viewer', id: 'shell-settings.sheet' as never, params: { pane: 'agents' } } });
+                  shell.navigate({ t: 'openOverlay', overlay: { kind: 'viewer', id: 'shell-settings.sheet' as never, params: { pane: 'agents', ...(from() && { filter: from(), act: 'signIn' }) } } });
                 }}
                 onRetry={() => quiet(c.run(followUp, { key: taskKey(), text: (d() as { prompt?: string }).prompt ?? '' }))}
               />
