@@ -60,6 +60,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **`wisp plan|validate|apply` in a repo with no `.wisp/` says so** (it printed a usage line); `k=@@x` passes the text
+  `@x`; `wisp run --formula F` with several workflows and no name lists them; `wisp trigger fire <name> k=v` says the
+  words reach nothing (it dropped them).
 - **`wisp run --formula F` runs F's only workflow** when no name is given (`k=v` inputs too); over MCP, a list or
   object input sent as JSON text is read as JSON; retrying a step the budget cut says to raise the budget instead of
   "retrying"; `validate` points `prompt: "@file"` at `${file(…)}` and reads an object input's `properties`; a reply to

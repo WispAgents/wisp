@@ -599,6 +599,11 @@ async fn as_code(p: &Parsed, port: u16, cwd: &Path, home: &Path) -> Result<Optio
 }
 
 /// [`as_code`]'s commands.
+/// `wisp plan|apply|…` with no `.wisp/` here, nor up to the repo's top, and no `-f`.
+fn no_folder(verb: &str) -> CliError {
+    CliError::Usage(format!("wisp {verb}: no .wisp/ here (looked up to the repo's top): wisp init sets one up, or wisp {verb} -f <file>"))
+}
+
 /// An id's first characters typed alone (`0123abcd`): 6 to 11 hex digits, one at least a digit.
 fn short_id(w: &str) -> bool {
     (6..12).contains(&w.len()) && w.bytes().all(|b| b.is_ascii_hexdigit()) && w.bytes().any(|b| b.is_ascii_digit())
@@ -641,6 +646,8 @@ async fn code_verbs(p: &Parsed, port: u16, cwd: &Path, home: &Path) -> Result<Op
                 FolderWords::Prompt => return Ok(None),
             }
         }
+        // no folder to work on: said (it printed a usage line; workflows QA round 22); words after it are a prompt
+        "apply" | "diff" | "validate" | "plan" | "destroy" if o.words.is_empty() => return Err(no_folder(first)),
         // a prompt that starts with init (`wisp init the database schema`) stays one; a flag goes to init, which refuses
         // the ones it doesn't take (`wisp init auto --force` launched an agent)
         "init" if o.words.len() <= 1 || o.words.iter().any(|w| w.starts_with('-')) => folder::init(cwd, &o)?,
