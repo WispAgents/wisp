@@ -1116,3 +1116,31 @@ fn a_slip_of_reply_last_is_refused() {
     }
     assert_eq!(p(&["explain", "LAST", "commit"]).words[1], "LAST", "a prompt's own word as typed");
 }
+
+/// QA 2026-11-30 (round 25): a command or plugin name with a capital, before its own verb, launched (`Machines list`,
+/// `Update apply`, `History export`, `Held last start`); a capitalised sentence launches (`Machines page crashes`).
+#[test]
+fn a_capitalised_command_before_its_verb_is_refused() {
+    let plugins = vec!["machines".to_owned(), "crew".to_owned()];
+    for a in [
+        &["Machines", "list"][..],
+        &["MACHINES", "ls"],
+        &["Update", "apply"],
+        &["History", "export"],
+        &["Workspace", "list"],
+        &["Held", "last", "start"],
+        &["HELD", "last", "skip"],
+    ] {
+        let x = p(a);
+        assert!(x.command.is_none() && not_a_task(&x.words, x.literal, &plugins).is_some(), "{a:?} would launch");
+    }
+    for a in [
+        &["Machines", "page", "crashes"][..],
+        &["Update", "the", "readme"],
+        &["Plan", "the", "migration"],
+        &["Crew", "list", "of", "chores"],
+    ] {
+        let x = p(a);
+        assert!(x.command.is_none() && not_a_task(&x.words, x.literal, &plugins).is_none(), "{a:?} should launch");
+    }
+}

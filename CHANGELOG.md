@@ -43,6 +43,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A command name with a capital before its verb is refused, never launched** (`wisp Machines list`, `wisp Update
+  apply`, `wisp History export`, `wisp Held last start` started paid runs); a capitalised sentence still launches.
+- **A machine that reconnects keeps its new connection**: a closing older connection could clear it, and every `--on`
+  stream then said the machine was offline while it showed online.
 - **`wisp stop <task> now` is refused, never launched** (`stop last now|please|again`, `stop <id> now` started a paid
   run); a capitalised verb with `LAST` (`Show LAST`, `Wait Last`) is refused as a slip too.
 - **`--json` is refused where it would print text**: a group or plugin name alone (`wisp goal --json`), `help`,
