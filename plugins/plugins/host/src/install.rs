@@ -355,6 +355,10 @@ pub struct TrustArgs {
 /// untrusted; it reloads, and is on again if it was.
 pub async fn trust(ctx: &Ctx, a: &TrustArgs) -> Result<serde_json::Value> {
     if !a.id.starts_with("user.") {
+        // one that isn't there says so (`plugin trust nosuch` spoke of trust; QA round 60)
+        if !ctx.plugins()?.iter().any(|p| p.id == a.id) {
+            return Err(WireError::not_found(format!("no plugin {}", a.id)));
+        }
         return Err(WireError::invalid("Only a plugin you installed has a trust to change."));
     }
     let home = ctx.service::<wisp_kernel::services::Paths>()?;

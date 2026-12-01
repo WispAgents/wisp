@@ -274,6 +274,16 @@ pub async fn generated(c: &Client, cat: &Catalogue, words: &[String], argv: &[St
     };
     machine_by_name(c, &v.info.id, &mut args).await?;
     here_paths(c, &mut args);
+    // `workflows run` runs where you are, as `wisp run <name>` does (its steps ran in empty scratch folders; workflows
+    // QA round 3)
+    if v.info.id == "workflows.run"
+        && c.on().is_none()
+        && args.get("project").is_none_or(Value::is_null)
+        && args.get("cwd").is_none_or(Value::is_null)
+        && let (Some(map), Ok(here)) = (args.as_object_mut(), std::env::current_dir())
+    {
+        map.insert("cwd".into(), json!(here.display().to_string()));
+    }
     // a task as every task verb takes it: `last`, a short id (`goal set last …` said "no task last"; QA round 40)
     // the verbs whose `id` (ship's `session`) is a task (QA rounds 40, 41, 46)
     let tasks = ["goal.", "runtime.", "review.", "threads.", "terminal.", "worktrees.", "risk.", "history.", "lsp."];

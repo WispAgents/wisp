@@ -494,13 +494,13 @@ fn commands(s: &mut Setup, slot: &Slot) {
             };
             lock(&st.plans).retain(|p| p.id != plan);
             st.write(store::Ops { drop_plans: vec![plan], ..store::Ops::default() }).await?;
-            return Ok(c::Cancelled { ok: true, entry: None });
+            return Ok(c::Cancelled { ok: true, entry: None, entries: Vec::new() });
         }
         let gone = st.take(&ids);
         st.write(store::Ops { drop_entries: ids, ..store::Ops::default() }).await?;
         st.mirror(&ctx, &a.session_id).await;
         dropped(&ctx, &call, &a.session_id, &gone, "cancelled");
-        Ok(c::Cancelled { ok: true, entry: gone.into_iter().next() })
+        Ok(c::Cancelled { ok: true, entry: gone.first().cloned(), entries: gone })
     });
     on!(s, slot, c::Done, |st, ctx, call, a| {
         let (keep, gone) = rules::done_split(st.of_task(&a.session_id));

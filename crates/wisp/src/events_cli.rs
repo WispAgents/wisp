@@ -10,8 +10,45 @@ use wisp_cli_core::term::{DIM, paint};
 use crate::client::{CliError, Client, Result};
 use crate::scripted::say;
 
+/// The flags that take a value.
+const VALUED: [&str; 4] = ["--type", "--subject", "--since", "--limit"];
+
+/// A flag's value, `--x v` or `--x=v`: the last one given, as every other flag (`--limit=2 --limit 3` read 2; QA
+/// round 60).
 fn flag<'a>(argv: &'a [String], name: &str) -> Option<&'a str> {
-    argv.iter().position(|a| a == name).and_then(|i| argv.get(i + 1)).map(String::as_str)
+    let eq = format!("{name}=");
+    let mut found = None;
+    for (i, a) in argv.iter().enumerate() {
+        if a == name {
+            found = argv.get(i + 1).map(String::as_str);
+        } else if let Some(v) = a.strip_prefix(&eq) {
+            found = Some(v);
+        }
+    }
+    found
+}
+
+/// The verb (`tail` when the line starts with a flag, wherever its word is: `events --limit 1 tail`), and the
+/// words after it that aren't a flag's value. A valued flag with no value is said (`--type --json` read `--json` as
+/// the type; QA round 60).
+fn verb_and_words(rest: &[String]) -> Result<(&str, Vec<&String>)> {
+    let (mut verb, mut plain) = (None, Vec::new());
+    let mut it = rest.iter().enumerate();
+    while let Some((i, a)) = it.next() {
+        if VALUED.contains(&a.as_str()) {
+            match it.next() {
+                Some((_, v)) if !v.starts_with("--") => {}
+                _ => return Err(CliError::Usage(format!("{a} needs a value"))),
+            }
+        } else if a.starts_with('-') {
+            // (a first word that's none is said as such: `events foo`)
+        } else if verb.is_none() && plain.is_empty() && (i == 0 || matches!(a.as_str(), "tail" | "why" | "retry" | "parked" | "ls")) {
+            verb = Some(a.as_str());
+        } else {
+            plain.push(a);
+        }
+    }
+    Ok((verb.unwrap_or("tail"), plain))
 }
 
 /// One event, as a line: `#12  turn.finished  <subject>  <at>` (or its JSON).
@@ -62,10 +99,9 @@ async fn parked(c: &Client, json: bool) -> Result<i32> {
 pub async fn run(c: &Client, argv: &[String], json: bool) -> Result<i32> {
     let at = argv.iter().position(|a| a == "events").map_or(0, |i| i + 1);
     let rest = &argv[at.min(argv.len())..];
-    // a flag first is `tail`'s (`wisp events --json` was refused, though `wisp events` is `events tail`; QA round 59)
-    let verb = rest.first().filter(|a| !a.starts_with('-')).map_or("tail", String::as_str);
+    // a flag first is `tail`'s (`wisp events --json` was refused, though `wisp events` is `events tail`; QA round 59);
     // the words after the verb, past its flags (`events why --json 1` missed the 1; QA round 56)
-    let plain: Vec<&String> = rest.iter().skip(1).filter(|a| !a.starts_with('-')).collect();
+    let (verb, plain) = verb_and_words(rest)?;
     let arg1 = plain.first().and_then(|a| a.trim_start_matches('#').parse::<u64>().ok());
     let takes = match verb {
         "why" | "retry" => 1,
@@ -75,19 +111,11 @@ pub async fn run(c: &Client, argv: &[String], json: bool) -> Result<i32> {
     if let Some(extra) = plain.get(takes) {
         return Err(CliError::Usage(format!("wisp events {verb} doesn't take {extra:?}")));
     }
-    if rest.last().is_some_and(|a| matches!(a.as_str(), "--type" | "--subject" | "--since" | "--limit")) {
-        return Err(CliError::Usage(format!("{} needs a value", rest[rest.len() - 1])));
-    }
     match verb {
         "tail" => {
             // its options only: a word after it was dropped (`events tail foo` tailed everything; QA round 55)
-            let mut it = rest.iter().skip(usize::from(rest.first().is_some_and(|v| v == "tail")));
-            while let Some(a) = it.next() {
-                if matches!(a.as_str(), "--type" | "--subject" | "--since" | "--limit") {
-                    it.next();
-                } else if !a.starts_with('-') {
-                    return Err(CliError::Usage(format!("wisp events tail takes --type, --subject, --since, --limit, --follow, not {a}")));
-                }
+            if let Some(a) = plain.first() {
+                return Err(CliError::Usage(format!("wisp events tail takes --type, --subject, --since, --limit, --follow, not {a}")));
             }
             let ty = flag(rest, "--type").unwrap_or("*");
             // a task as every task verb takes it (`--subject last` matched nothing)

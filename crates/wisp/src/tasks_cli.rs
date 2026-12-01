@@ -385,6 +385,28 @@ pub async fn run_overlay(c: &Client, o: &Opts, flags: &crate::args::Flags, cwd: 
     let all: Vec<String> = o.words.iter().filter(|w| !matches!(w.as_str(), "-d" | "--detach")).cloned().collect();
     let first = all.first().map_or("", String::as_str);
     let declared = loaded.resources.iter().any(|r| r.kind == "task" && r.name == first && r.name != "default");
+    // a workflow the formula declares runs as that workflow, nothing applied (it launched one agent on its name;
+    // workflows QA round 4)
+    if !declared && let Some(w) = loaded.resources.iter().find(|r| r.kind == "workflow" && r.name == first) {
+        let mut inputs = Map::new();
+        for word in &all[1..] {
+            match word.split_once('=') {
+                Some((k, v)) if !k.is_empty() => {
+                    inputs.insert(k.to_owned(), json!(v));
+                }
+                _ => return Err(CliError::Usage(format!("wisp run {first} --formula … takes name=value inputs, not {word:?}"))),
+            }
+        }
+        let here = flags.cwd.clone().unwrap_or_else(|| cwd.to_owned()).display().to_string();
+        let a = json!({ "name": first, "spec": w.spec, "inputs": inputs, "project": o.project, "cwd": here });
+        let v = c.cmd("workflows.run", a).await?;
+        // `--wait`, `--json`, `--timeout` given before `run` count too
+        let mut said = o.clone();
+        said.wait |= flags.wait;
+        said.json |= flags.json;
+        said.timeout = o.timeout.clone().or_else(|| flags.timeout.clone());
+        return follow_run(c, &v, first, &said).await;
+    }
     let args = if declared {
         let (mut params, mut words) = (Map::new(), Vec::new());
         for w in &all[1..] {
@@ -527,6 +549,14 @@ pub async fn rerun(c: &Client, o: &Opts, cwd: &Path) -> Result<i32> {
         }
     };
     for id in &ids {
+        // a workflow run's task: the workflow runs again, as it ran (it reran the run's held task as a prompt, "Run the
+        // workflow workflow: a, b", and its agent did the work alone; workflows QA 2026-12-01)
+        if let Some(new) = rerun_workflow(c, id).await? {
+            talk(format!("  {} {id} → {new}  (the workflow again)", paint(&st, GREEN, "◌")));
+            rows.push(json!({ "of": id, "id": new, "workflow": true }));
+            made.push((id.clone(), "workflow".to_owned(), new));
+            continue;
+        }
         for f in &formulas {
             let label = f.map_or_else(|| "as it ran".to_owned(), String::clone);
             match rerun_one(c, id, *f, o, cwd).await? {
@@ -570,6 +600,35 @@ pub async fn rerun(c: &Client, o: &Opts, cwd: &Path) -> Result<i32> {
     Ok(code)
 }
 
+/// `id` is the task a workflow run was made for (`wisp run <workflow>`): that workflow started again with the inputs
+/// and folder it had, its new run's id. None: not a run's task.
+async fn rerun_workflow(c: &Client, id: &str) -> Result<Option<String>> {
+    let t = c.cmd("runtime.get", json!({ "id": id })).await?;
+    // its run's view: the one made for this task (a held run's id is its task's)
+    let runs = t.pointer("/ext/wisp.workflows/runs").and_then(Value::as_array);
+    let Some(v) = runs.into_iter().flatten().find(|r| s(r, "id") == s(&t, "id") && r.get("held").and_then(Value::as_bool) == Some(true))
+    else {
+        return Ok(None);
+    };
+    let Some(spec) = v.get("now").or_else(|| v.get("spec")).filter(|s| s.is_object()) else { return Ok(None) };
+    // the inputs it declares (a trigger's `event` was the trigger's, not one to give it by hand)
+    let declared = spec.get("inputs").and_then(Value::as_object);
+    let inputs: Map<String, Value> = v
+        .get("inputs")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+        .filter(|(k, _)| declared.is_some_and(|d| d.contains_key(*k)))
+        .map(|(k, x)| (k.clone(), x.clone()))
+        .collect();
+    let mut a = json!({ "name": s(v, "workflow"), "spec": spec, "inputs": inputs });
+    if !s(v, "project").is_empty() {
+        a["project"] = json!(s(v, "project"));
+    }
+    let started = c.cmd("workflows.run", a).await?;
+    Ok(Some(s(&started, "id").to_owned()))
+}
+
 /// What to do next after reruns: one is followed by its id (audit H10: a single rerun got the several-runs hint),
 /// several are compared with `--wait`.
 pub fn rerun_hint(made: &[&str]) -> Option<String> {
@@ -582,9 +641,8 @@ pub fn rerun_hint(made: &[&str]) -> Option<String> {
 
 /// `wisp run <name> [k=v…] [words…]`: a workflow, else a declared task. None: neither has that name.
 #[allow(clippy::many_single_char_names)]
-pub async fn run_named(c: &Client, words: &[String], o: &Opts, f: &crate::args::Flags) -> Result<Option<i32>> {
+pub async fn run_named(c: &Client, words: &[String], o: &Opts, f: &crate::args::Flags, cwd: &std::path::Path) -> Result<Option<i32>> {
     let Some(name) = words.first() else { return Ok(None) };
-    let st = crate::cli::style();
     let mut kv = Map::new();
     let mut rest = Vec::new();
     for w in &words[1..] {
@@ -596,39 +654,92 @@ pub async fn run_named(c: &Client, words: &[String], o: &Opts, f: &crate::args::
         }
     }
     let project = o.project.clone();
-    match c.cmd("workflows.run", json!({ "name": name, "inputs": kv, "project": project })).await {
-        Ok(v) => {
-            let id = s(&v, "id").to_owned();
-            say(&format!("  {} workflow {name}: {id}", paint(&st, GREEN, "◌")));
-            if o.wait {
-                let t = crate::attach::until(c, &id, |s| {
-                    matches!(s.pointer("/ext/wisp.workflows/state").and_then(Value::as_str), Some("done" | "failed"))
-                })
-                .await?;
-                let w = t.pointer("/ext/wisp.workflows").cloned().unwrap_or_default();
-                for step in w.get("steps").and_then(Value::as_array).into_iter().flatten() {
-                    let mark = match s(step, "state") {
-                        "done" => paint(&st, GREEN, "✓"),
-                        "failed" => paint(&st, RED, "✗"),
-                        _ => paint(&st, DIM, "–"),
-                    };
-                    let why = s(step, "why");
-                    say(&format!(
-                        "  {mark} {}{}",
-                        s(step, "id"),
-                        if why.is_empty() { String::new() } else { paint(&st, DIM, &format!("  {why}")) }
-                    ));
-                }
-                say(&format!("  {}", s(&w, "state")));
-                return Ok(Some(i32::from(s(&w, "state") != "done")));
-            }
-            say(&format!("    {}", crate::client::attach_cmd(&id)));
-            return Ok(Some(0));
-        }
+    // words besides a workflow's inputs reach none of it: refused before it starts (they were dropped without a word;
+    // workflows QA 2026-12-01). A declared task takes them as its text.
+    if !rest.is_empty() && workflow_named(c, name).await {
+        return Err(CliError::Usage(format!("wisp run {name} takes name=value inputs, not {:?}", rest.join(" "))));
+    }
+    // the folder it's run from (`-C` too) when the workflow names none: steps ran in an empty scratch folder
+    let here = f.cwd.clone().unwrap_or_else(|| cwd.to_owned()).display().to_string();
+    match c.cmd("workflows.run", json!({ "name": name, "inputs": kv, "project": project, "cwd": here })).await {
+        Ok(v) => return follow_run(c, &v, name, o).await.map(Some),
         Err(e) if e.status() != 404 => return Err(e),
         Err(_) => {}
     }
     run_recipe(c, name, kv, rest, o, f).await
+}
+
+/// Whether `name` is a saved workflow or a starter.
+async fn workflow_named(c: &Client, name: &str) -> bool {
+    let has = |v: &Value| v.as_array().into_iter().flatten().any(|w| s(w, "name") == name);
+    c.cmd("workflows.list", json!({})).await.is_ok_and(|v| has(&v)) || c.cmd("workflows.starters", json!({})).await.is_ok_and(|v| has(&v))
+}
+
+/// A workflow run just started (`workflows.run`'s answer): said, and with `--wait` followed until it ends (each step's
+/// result, or `--json` the run's view), exit 0 done, 1 failed or stopped, 124 timed out.
+#[allow(clippy::many_single_char_names)] // c, v, o, s, t as in the rest of the CLI
+async fn follow_run(c: &Client, v: &Value, name: &str, o: &Opts) -> Result<i32> {
+    let st = crate::cli::style();
+    let id = s(v, "id").to_owned();
+    if !o.json {
+        say(&format!("  {} workflow {name}: {id}", paint(&st, GREEN, "◌")));
+    }
+
+    if o.wait {
+        // a stopped run ends the wait too (`workflows stop`, a restart: it waited for ever), and `--timeout`
+        // bounds it, exit 124 (it was ignored; workflows QA round 2)
+        let limit = crate::scripted::wait_limit(o.timeout.as_deref())?;
+        let ended = crate::attach::until(c, &id, |s| {
+            matches!(s.pointer("/ext/wisp.workflows/state").and_then(Value::as_str), Some("done" | "failed" | "stopped"))
+        });
+        let Ok(t) = tokio::time::timeout(limit, ended).await else {
+            // `--json` says it as JSON too (it printed text; workflows QA round 3)
+            if o.json {
+                say(&json!({ "id": id, "workflow": name, "state": "running", "timedOut": true }).to_string());
+            } else {
+                say(&format!("  still running after {}s: wisp wait {id}", limit.as_secs()));
+            }
+            return Ok(124);
+        };
+        let t = t?;
+        let w = t.pointer("/ext/wisp.workflows").cloned().unwrap_or_default();
+        // `--json`: the run as it ended, each step's output with it (it printed text; workflows QA 2026-12-01)
+        if o.json {
+            // the run's own view (its `id` at the top, as `workflows status --json` gives it)
+            let runs = w.get("runs").and_then(Value::as_array);
+            let mut one = runs.into_iter().flatten().find(|r| s(r, "id") == id).cloned().unwrap_or_else(|| w.clone());
+            if let Some(m) = one.as_object_mut() {
+                m.remove("spec");
+                m.remove("now");
+            }
+            say(&serde_json::to_string_pretty(&one).unwrap_or_default());
+            return Ok(i32::from(s(&w, "state") != "done"));
+        }
+        for step in w.get("steps").and_then(Value::as_array).into_iter().flatten() {
+            let mark = match s(step, "state") {
+                "done" => paint(&st, GREEN, "✓"),
+                "failed" => paint(&st, RED, "✗"),
+                _ => paint(&st, DIM, "–"),
+            };
+            // what it said, or why it didn't run (only ✓/✗ was printed)
+            let why = Some(s(step, "why")).filter(|w| !w.is_empty()).unwrap_or_else(|| s(step, "said"));
+            say(&format!(
+                "  {mark} {}{}",
+                s(step, "id"),
+                if why.is_empty() { String::new() } else { paint(&st, DIM, &format!("  {why}")) }
+            ));
+        }
+        say(&format!("  {}", s(&w, "state")));
+        return Ok(i32::from(s(&w, "state") != "done"));
+    }
+    // `--json` without `--wait`: its id as JSON (it printed text; workflows QA round 4); the hint is one that follows
+    // a run (`wisp attach` printed nothing for it)
+    if o.json {
+        say(&json!({ "id": id, "workflow": name, "state": "running" }).to_string());
+    } else {
+        say(&format!("    wisp wait {id} waits for it · wisp workflows status {id} says where it is"));
+    }
+    Ok(0)
 }
 
 /// `wisp run <recipe> [field=value…] [words…]` (a declared task). `--wait`: until it needs you, then what it did.

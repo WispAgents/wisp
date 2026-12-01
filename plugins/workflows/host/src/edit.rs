@@ -110,9 +110,24 @@ pub(crate) async fn tell_failed(ctx: &Ctx, call: &Call, rc: &RunCtx, run: &Run, 
 /// `workflows.edit`.
 pub(crate) async fn edit(ctx: &Ctx, call: &Call, st: &Arc<State>, a: EditArgs) -> Result<Value> {
     let agent = call.caller().session.clone();
-    let owner = st.live_run(&a.id).map(|(o, _)| o).or_else(|| st.ended_owner(&a.id));
+    let mut owner = st.live_run(&a.id).map(|(o, _)| o).or_else(|| st.ended_owner(&a.id));
+    // a run wisp's stop cut: rebuilt from its view, kept as an ended run, and changed below (a retry or an add picks
+    // it back up; workflows QA 2026-12-01: it said "run it again")
+    let mut cut = false;
+    if owner.is_none() {
+        let on = agent.clone().unwrap_or_else(|| a.id.clone());
+        if let Some((rc, run)) = crate::run::cut_run(ctx, call, &on, &a.id).await {
+            owner = Some(rc.owner.clone());
+            put_back(st, rc, run);
+            cut = true;
+        }
+    }
     let Some(owner) = owner else {
-        return Err(WireError::not_found(format!("no workflow run {} here (it ended before wisp last started: run it again)", a.id)));
+        // (one wisp's stop cut is picked back up above: what's left is a run that isn't here, or ended long ago)
+        return Err(WireError::not_found(format!(
+            "no workflow run {} here to change (wisp workflows status <task> lists a task's runs)",
+            a.id
+        )));
     };
     if agent.as_ref().is_some_and(|s| *s != owner) {
         return Err(WireError::forbidden("an agent changes only its own task's workflow runs"));
@@ -140,6 +155,18 @@ pub(crate) async fn edit(ctx: &Ctx, call: &Call, st: &Arc<State>, a: EditArgs) -
         return Err(WireError::invalid(
             "the run ended: retry a step or add one to start it again (skip and change are for a run that goes)",
         ));
+    }
+    // a cut run's steps the stop cut wait again already: a retry of one of them (or of nothing more) picks it up
+    if cut && a.add.is_empty() && a.change.is_empty() && a.skip.is_empty() && !run.over() {
+        let waiting = |t: &String| {
+            run.nodes.iter().any(|n| {
+                (n.id == *t || n.step == *t) && run.runs.get(&n.id).is_some_and(|r| r.state == wisp_workflows_api::StepState::Waiting)
+            })
+        };
+        if a.retry.iter().all(waiting) {
+            revive(ctx, st, rc, run);
+            return Ok(said(&a));
+        }
     }
     let mut next = run.clone();
     let now = ctx.clock()?.now_ms();

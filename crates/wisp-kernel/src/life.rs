@@ -379,13 +379,14 @@ const STOP_MS: u64 = 5_000;
 /// be switched off, never removed.
 pub(crate) fn remove(k: Arc<KernelState>, id: String) -> BoxFuture<'static, Result<()>> {
     Box::pin(async move {
-        if !id.starts_with("user.") {
-            return Err(WireError::forbidden(format!("{id} is built in: switch it off instead")));
-        }
         {
             let mut ps = k.lock_plugins()?;
+            // one that isn't there says so first (`plugin remove nosuch` said it was built in; QA round 60)
             if ps.slot(&id).is_none() {
                 return Err(WireError::not_found(format!("no plugin {id}")));
+            }
+            if !id.starts_with("user.") {
+                return Err(WireError::forbidden(format!("{id} is built in: switch it off instead")));
             }
             ps.off.insert(id.clone(), format!("{id} is being uninstalled"));
         }

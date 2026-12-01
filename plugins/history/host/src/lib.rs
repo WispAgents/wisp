@@ -194,7 +194,19 @@ async fn untrack(ctx: &Ctx, call: &Call, a: &api::UntrackArgs) -> Result<api::Go
         config::root_of_task(ctx, &p, &task).await?
     };
     let all = docs(&root).await;
-    let id = wisp_history_core::find(&all, &a.id).map_or_else(|| a.id.clone(), |d| d.id().to_owned());
+    // one tracked task, or a whole id (a transcript kept with no task file): a prefix two share, or a word with a slip in
+    // it, removed another task's files, or half of one (QA round 60)
+    let whole = a.id.len() == 32 && a.id.bytes().all(|b| b.is_ascii_hexdigit());
+    let id = match wisp_history_core::find(&all, &a.id) {
+        Some(d) => d.id().to_owned(),
+        None if whole => a.id.clone(),
+        None => {
+            return Err(WireError::not_found(format!(
+                "no task {} tracked here (or more than one starts with it: type more of its id)",
+                a.id
+            )));
+        }
+    };
     let mine = wisp_history_core::files_of(&listing(&root).await, &id);
     let mut go: Vec<String> = mine.iter().filter(|f| f.starts_with("history/")).cloned().collect();
     if a.keep.as_deref() != Some("report") {

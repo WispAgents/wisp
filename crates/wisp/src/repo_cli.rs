@@ -129,8 +129,15 @@ fn tracked_where(root: &Path, needle: Option<&str>) -> Vec<Tracked> {
     out
 }
 
+/// One tracked task by id or ≥ 6 characters of it: a prefix two share names neither (`untrack 01a2312` removed
+/// whichever came first; QA round 60).
 fn find<'a>(all: &'a [Tracked], id: &str) -> Option<&'a Tracked> {
-    all.iter().find(|t| t.id() == id || (id.len() >= 6 && t.id().starts_with(id)))
+    if let Some(t) = all.iter().find(|t| t.id() == id) {
+        return Some(t);
+    }
+    let mut it = all.iter().filter(|t| id.len() >= 6 && t.id().starts_with(id));
+    let one = it.next()?;
+    it.next().is_none().then_some(one)
 }
 
 /// The commits that name `id` in their trailer.
