@@ -306,7 +306,9 @@ fn command_slip(words: &[String], literal: Literal, plugins: &[String]) -> Optio
     let address = matches!(c, "import" | "mv" | "apply" | "plan" | "diff" | "validate" | "destroy") && address_word(w1);
     let place =
         c == "blame" && w1.rsplit_once(':').is_some_and(|(f, l)| !f.is_empty() && !l.is_empty() && l.bytes().all(|b| b.is_ascii_digit()));
-    (own_verb(c, w1) || verbs.contains(&w1.as_str()) || path || address || place || listed).then(|| NotATask::Near(c.to_owned()))
+    // `help` takes one command's name (`wisp hlep ls` launched; QA round 26)
+    let topic = c == "help" && words.len() == 2 && known(w1);
+    (own_verb(c, w1) || verbs.contains(&w1.as_str()) || path || address || place || listed || topic).then(|| NotATask::Near(c.to_owned()))
 }
 
 /// `agent.reviewer`: a kind (3 or more lowercase letters, `-`) and a name (letters, digits, `-`, `_`): never `e.g.`.
@@ -1054,6 +1056,13 @@ pub fn run_miss(name: &str) -> String {
 /// A prompt with a `--word` no launch flag takes (audit H2: `wisp "fix it" --mdoe plan` launched in Full auto with the
 /// typo in its prompt): the refusal, naming the close flag. Nothing launches; a prompt that says it puts it after `--`.
 pub fn launch_stray(prompt: &[String], stray: &str) -> String {
+    if crate::args::switch_valued(stray) {
+        let k = stray.split_once('=').map_or(stray, |(k, _)| k);
+        return format!("{k} is a switch: {k} alone, or {k}=true / {k}=false (not {stray})\n    Nothing was launched.");
+    }
+    if stray == "-v" || stray == "--version" {
+        return format!("{stray} is wisp's version, alone: wisp {stray}\n    Nothing was launched.");
+    }
     let typed = stray.trim_start_matches('-');
     let near_ones: Vec<(usize, &str)> = crate::args::LAUNCH_FLAGS
         .iter()
@@ -1132,7 +1141,9 @@ pub fn launch_refused(p: &Parsed) -> Option<(String, i32)> {
     let said = match steering(p) {
         // the commands that start or steer a run take the same words a launch does: `reply --effort bogus` was queued,
         // `rerun --effort bogus` stored it, `--mode bogus` said serde's "unknown variant" (QA 2026-11-30)
-        Some(_) => words()?,
+        Some(_) if p.command.is_some() => words()?,
+        // `rerun last -v` (no command: the flag is a word too many) launched "rerun last -v" (QA round 26)
+        Some(_) => p.strays.first().map(|stray| launch_stray(&p.words, stray)).or_else(words)?,
         None if p.command.is_none() => {
             p.strays.first().map(|stray| launch_stray(&p.words, stray)).or_else(|| not_for_launch(&p.argv)).or_else(words)?
         }

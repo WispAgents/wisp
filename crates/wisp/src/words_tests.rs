@@ -1144,3 +1144,33 @@ fn a_capitalised_command_before_its_verb_is_refused() {
         assert!(x.command.is_none() && not_a_task(&x.words, x.literal, &plugins).is_none(), "{a:?} should launch");
     }
 }
+
+/// QA 2026-12-01 (round 26): `-v` after words printed the version and dropped the command (`stop last -v`), a switch
+/// with a value that isn't true/false went into the prompt (`Fix it --json=maybe`), and `hlep ls` launched.
+#[test]
+fn a_late_version_flag_a_bad_switch_value_and_a_help_slip_are_refused() {
+    use crate::args::Action;
+    assert!(matches!(p(&["-v"]).action, Action::Version));
+    assert!(matches!(p(&["--version"]).action, Action::Version));
+    for a in [&["stop", "last", "-v"][..], &["Fix", "the", "-v", "flag"], &["ls", "--json", "--version"]] {
+        let x = p(a);
+        assert!(matches!(x.action, Action::Run), "{a:?} is the version");
+    }
+    assert_eq!(p(&["Fix", "the", "-v", "flag"]).strays, ["-v"]);
+    for a in [&["Fix", "it", "--json=maybe"][..], &["--wait=maybe", "Fix", "it"], &["Fix", "it", "--worktree=2"]] {
+        assert_eq!(p(a).strays.len(), 1, "{a:?} would launch");
+    }
+    assert_eq!(p(&["Fix", "it", "--json=true"]).strays, Vec::<String>::new());
+    for a in [&["rerun", "last", "-v"][..], &["resume", "last", "--json=maybe"]] {
+        assert!(crate::words::launch_refused(&p(a)).is_some_and(|(_, code)| code == 2), "{a:?} would launch");
+    }
+    let plugins = vec!["machines".to_owned()];
+    for a in [&["hlep", "ls"][..], &["hepl", "show"], &["hepl", "machines"]] {
+        let x = p(a);
+        assert!(x.command.is_none() && not_a_task(&x.words, x.literal, &plugins).is_some(), "{a:?} would launch");
+    }
+    for a in [&["heap", "of", "trouble"][..], &["hlep", "me"], &["yelp", "reviews"]] {
+        let x = p(a);
+        assert!(x.command.is_none() && not_a_task(&x.words, x.literal, &plugins).is_none(), "{a:?} should launch");
+    }
+}

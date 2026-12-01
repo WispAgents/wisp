@@ -43,6 +43,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **`-v` after a command or prompt is refused, not the version** (`wisp stop last -v` printed the version and stopped
+  nothing; `wisp ls --json -v` printed `{"version":…}`); a switch given a value other than true/false
+  (`--json=maybe`, `--worktree=2`) is refused instead of launching it as part of the prompt; `wisp hlep ls` is refused as a
+  slip of `help`.
 - **A command name with a capital before its verb is refused, never launched** (`wisp Machines list`, `wisp Update
   apply`, `wisp History export`, `wisp Held last start` started paid runs); a capitalised sentence still launches.
 - **A machine that reconnects keeps its new connection**: a closing older connection could clear it, and every `--on`
