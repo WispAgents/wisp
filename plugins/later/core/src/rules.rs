@@ -57,7 +57,8 @@ fn clip(s: &str, n: usize) -> String {
 pub fn text_of(t: Option<&str>, what: &str) -> Result<String> {
     let s = t.unwrap_or("").trim();
     if s.is_empty() {
-        return Err(bad(format!("{what} required")));
+        // a sentence (`The follow-up required` read garbled; QA round 60)
+        return Err(bad(format!("{what} is required.")));
     }
     Ok(clip(s, TEXT_MAX))
 }

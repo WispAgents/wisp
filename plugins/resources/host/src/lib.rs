@@ -707,7 +707,12 @@ impl Plugin for ResourcesPlugin {
         });
         s.command::<wisp_resources_api::SecretRemove, _, _>(|ctx, _call, a| async move {
             let name = secret_name(&a.name)?;
-            wisp_kernel::services::secrets(&ctx)?.delete(&name).await?;
+            let secrets = wisp_kernel::services::secrets(&ctx)?;
+            // one that isn't there says so (a second `secret rm FOO` said "✓ FOO is removed"; QA round 60)
+            if secrets.get(&name).await?.is_none() {
+                return Err(WireError::not_found(format!("{name} isn't set here (wisp secret set {name} sets it)")));
+            }
+            secrets.delete(&name).await?;
             Ok(wisp_resources_api::SecretOut { name, set: false })
         });
         s.command::<Write, _, _>(|ctx, call, a| async move {

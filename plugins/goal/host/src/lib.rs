@@ -326,11 +326,22 @@ async fn move_goal(ctx: &Ctx, live: &Inflight, a: &wisp_goal_api::TaskArgs, to: 
     {
         tracing::warn!(task = %a.id, "goal: its question stays: {}", e.message);
     }
+    // dropped: `{dropped}` as the app's command reads it (it was `null`; `goal drop --json` printed that; QA round 60)
+    if to == "cleared" {
+        return Ok(json!({ "dropped": true }));
+    }
     Ok(view_of(&spec_of(&task), Some(&st), task.created_at, task.updated_at, &kinds::GoalSpec::default()).unwrap_or(Value::Null))
 }
 
 /// `goal.check`: the last finished turn judged now (in the background; the band shows it as it lands).
 async fn check_now(ctx: &Ctx, defaults: &kinds::Defaults, live: &Inflight, id: &str) -> Result<Value> {
+    // a goal to judge, not paused: with none (or dropped) it said "✓ done", as if met (QA round 60)
+    let task = task_of(ctx, &ctx.root_call(), id).await?;
+    let st = state_of(&task);
+    refuse_no_goal(goal_with(&spec_of(&task), st.as_ref(), &kinds::GoalSpec::default()).is_some(), "check")?;
+    if st.as_ref().is_some_and(|s| s.state == "paused") {
+        return Err(WireError::invalid("The goal is paused: wisp goal resume <task> first."));
+    }
     let turns = turns_of(ctx, &ctx.root_call(), id).await?;
     let Some(turn) = turns.iter().rev().find(|t| t.status == TurnStatus::Done).map(|t| t.id.as_str().to_owned()) else {
         return Err(WireError::invalid("No finished turn to check yet."));
@@ -339,7 +350,7 @@ async fn check_now(ctx: &Ctx, defaults: &kinds::Defaults, live: &Inflight, id: &
     ctx.spawn(async move {
         judge_turn(&c, &d, &l, &id, &turn).await;
     });
-    Ok(json!({}))
+    Ok(json!({ "checking": true }))
 }
 
 /// What a task's list row says about its goal (`summary.goal`, the GUI's `GoalView`: the band over the task,
