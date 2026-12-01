@@ -143,10 +143,11 @@ async fn cli_words_say_what_happened_audit_h6_h7_h8_h9_h10_h11_h12() {
     assert_ne!(code, 0, "{out}{err}");
     assert!(err.contains("did you mean never?") && err.contains("and 5 more"), "{err}");
 
-    // H7: nothing scheduled with that id says so
+    // H7: a task that isn't there says so, as every task argument (exit 4: the CLI resolves `sessionId` like a task
+    // verb's id, `last` and short ids included; QA round 40)
     let (code, out, err) = wisp(&dir, port, &["later", "cancel", "nosuchid123"]);
-    assert_eq!(code, 1, "{out}{err}");
-    assert!(err.contains("Nothing is scheduled on nosuchid123"), "{out}{err}");
+    assert_eq!(code, 4, "{out}{err}");
+    assert!(err.contains("no task nosuchid123"), "{out}{err}");
     let (code, out, err) = wisp(&dir, port, &["later", "cancel-plan", "nosuchid123"]);
     assert_eq!(code, 1, "{out}{err}");
     assert!(err.contains("No plan has the id nosuchid123"), "{out}{err}");
