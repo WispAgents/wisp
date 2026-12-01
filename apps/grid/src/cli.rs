@@ -305,6 +305,12 @@ async fn serve(data: Option<PathBuf>) -> crate::Result<()> {
         if providers.is_empty() { "none set up (auth.providers)".to_owned() } else { providers.join(", ") },
         cfg.hostd.driver
     );
+    if let Some(ip) = cfg.unresolvable_auto_ip() {
+        eprintln!(
+            "  ! {} is made from {ip}, a private address many DNS resolvers won't answer for: set \"publicIp\" (the address people reach this server at) or \"domain\" in grid.json",
+            cfg.domain
+        );
+    }
     // `wisp-grid auth apply` finds the grid to reload here (SIGHUP; ADR-0152)
     let pid = admin::pid_file(&cfg.data_dir);
     let _ = std::fs::write(&pid, std::process::id().to_string());

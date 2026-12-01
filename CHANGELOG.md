@@ -5,6 +5,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- **Run a Grid with no DNS**: leave `domain` out of `grid.json` and the grid uses a name made from its IP
+  (`203-0-113-10.sslip.io`), so every address (people's wisps, computers, previews, sandboxes) works with HTTPS and
+  no DNS records. Set `publicIp` (or `GRID_PUBLIC_IP`) behind NAT; set `domain` to use your own name. A local http
+  grid keeps `wisp.localhost`.
+
 ### Fixed
 
 - **A fresh install starts on an agent that can run**: with nothing picked yet, New task starts on the first
