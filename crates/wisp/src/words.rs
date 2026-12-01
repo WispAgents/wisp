@@ -200,6 +200,9 @@ pub fn not_a_task(words: &[String], literal: Literal, plugins: &[String]) -> Opt
     if let Some(verb) = task_verb_with_more(words, literal) {
         return Some(NotATask::Usage(verb));
     }
+    if let Some(slip) = task_verb_slip(words, literal) {
+        return Some(slip);
+    }
     if !command_shaped(words, literal) {
         return None;
     }
@@ -259,6 +262,25 @@ fn task_verb_with_more(words: &[String], literal: Literal) -> Option<String> {
         after_flag = flag && !matches!(w.as_str(), "-d" | "--detach");
     }
     (literal == Literal::No && plain && 2 + more > room).then(|| first.clone())
+}
+
+/// A task verb typed wrong (`shwo`, `Show`, `stpo`) before a task named plainly and more words: the verb it was meant
+/// to be. `wisp shwo last now` and `wisp Show <id> please` launched runs where `wisp shwo last` was refused (QA
+/// 2026-11-30).
+fn task_verb_slip(words: &[String], literal: Literal) -> Option<NotATask> {
+    const VERBS: [&str; 17] = [
+        "show", "wait", "stop", "attach", "reply", "btw", "held", "track", "untrack", "resume", "rerun", "notes", "fresh", "open", "share",
+        "ship", "merge",
+    ];
+    let (first, w1) = (words.first()?, words.get(1)?);
+    if literal != Literal::No || words.len() < 3 || !(crate::args::plain_ref(w1) || crate::args::short_id(w1)) {
+        return None;
+    }
+    let lower = first.to_lowercase();
+    let (d, verb) =
+        VERBS.iter().map(|v| (distance(&lower, v), *v)).filter(|(d, v)| *d == 0 || near(&lower, v, *d)).min_by_key(|(d, _)| *d)?;
+    // typed as it is (only too many words): its usage; spelled otherwise: did you mean
+    Some(if d == 0 && *first == lower { NotATask::Usage(verb.to_owned()) } else { NotATask::Near(verb.to_owned()) })
 }
 
 /// A built-in command's verb path (`wisp computer on`, `wisp trigger add`): its first word, the verbs main.rs routes
