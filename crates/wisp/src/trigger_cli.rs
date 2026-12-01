@@ -198,6 +198,17 @@ fn said_out(v: &Value, json: bool) {
 }
 
 /// `wisp trigger test`: each event's dry run, and the prompt it would send.
+/// Words after `fire <name>` reach nothing: said (`fire cut version=2` dropped `version=2` and the run then failed
+/// "needs version"; workflows QA round 22).
+fn fire_words(words: &[String]) -> Result<()> {
+    match words.get(1) {
+        Some(extra) => Err(CliError::Usage(format!(
+            "wisp trigger fire <name> takes --payload @file (the event its workflow reads as inputs.event), not {extra:?}"
+        ))),
+        None => Ok(()),
+    }
+}
+
 /// `wisp trigger fire`: what it started, exit 1 when that failed, as a script reads it (it printed "failed: …" and
 /// exited 0; workflows QA round 18).
 async fn fire(c: &Client, a: Value, json: bool) -> Result<i32> {
@@ -294,6 +305,7 @@ async fn trigger(c: &Client, p: &Parsed, verb: &str, s: &Said, cwd: &str) -> Res
             }
         }
         "fire" => {
+            fire_words(&s.words)?;
             let mut a = json!({ "name": name()? });
             if let Some(pl) = s.vals.get("payload") {
                 a["payload"] = json_arg(pl)?;

@@ -383,16 +383,7 @@ pub async fn run_overlay(c: &Client, o: &Opts, flags: &crate::args::Flags, cwd: 
     // `-d`/`--detach` is the launch flag it is everywhere (audit I8: "release takes no values: \"-d\" is left over");
     // this command returns with the id anyway
     let mut all: Vec<String> = o.words.iter().filter(|w| !matches!(w.as_str(), "-d" | "--detach")).cloned().collect();
-    // no name (or only `k=v` inputs) with a formula that declares one workflow and no task: that workflow (it printed
-    // the usage, or took `version=2.0` for a name; workflows QA round 21)
-    let workflows: Vec<&String> = loaded.resources.iter().filter(|r| r.kind == "workflow").map(|r| &r.name).collect();
-    let tasks = loaded.resources.iter().any(|r| r.kind == "task" && r.name != "default");
-    if all.iter().all(|w| w.contains('='))
-        && !tasks
-        && let [only] = workflows.as_slice()
-    {
-        all.insert(0, (*only).clone());
-    }
+    formula_name(&mut all, &loaded.resources, o)?;
     let first = all.first().map_or("", String::as_str);
     let declared = loaded.resources.iter().any(|r| r.kind == "task" && r.name == first && r.name != "default");
     // a workflow the formula declares runs as that workflow, nothing applied (it launched one agent on its name;
@@ -774,6 +765,10 @@ pub async fn run_named(c: &Client, words: &[String], o: &Opts, f: &crate::args::
 /// A workflow input typed `k=v`: a JSON list or object as such (`files='["a.js","b.js"]'` reached a `foreach` as text;
 /// workflows QA round 9), anything else the text it is.
 fn input_value(v: &Value) -> Value {
+    // `@@x` is the text `@x` (workflows QA round 22)
+    if let Some(t) = v.as_str().and_then(|t| t.strip_prefix("@@")) {
+        return json!(format!("@{t}"));
+    }
     // `issue=@issue.txt`: the file's words (they reached the agent as `@issue.txt`; workflows QA round 15)
     if let Some(path) = v.as_str().and_then(|t| t.strip_prefix('@')).filter(|p| !p.is_empty())
         && let Ok(text) = std::fs::read_to_string(path)
@@ -792,6 +787,28 @@ fn input_value(v: &Value) -> Value {
     }
 }
 
+/// No name (or only `k=v` inputs) with a formula that declares one workflow and no task: that workflow (it printed the
+/// usage, or took `version=2.0` for a name; workflows QA round 21); several: name one (round 22).
+fn formula_name(all: &mut Vec<String>, resources: &[wisp_resources_api::Resource], o: &Opts) -> Result<()> {
+    if !all.iter().all(|w| w.contains('=')) {
+        return Ok(());
+    }
+    let workflows: Vec<&str> = resources.iter().filter(|r| r.kind == "workflow").map(|r| r.name.as_str()).collect();
+    let tasks = resources.iter().any(|r| r.kind == "task" && r.name != "default");
+    match workflows.as_slice() {
+        [only] if !tasks => all.insert(0, (*only).to_owned()),
+        [_, _, ..] => {
+            return Err(CliError::Usage(format!(
+                "{} declares {}: name one (wisp run <name> --formula …)",
+                o.formulas.join(", "),
+                workflows.join(", ")
+            )));
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
 /// A `k=@file` input whose file isn't there, said before anything starts (the run got "@nope.txt" as its text, a paid
 /// run on it; workflows QA round 17).
 fn missing_input_file<'a>(inputs: impl IntoIterator<Item = (&'a String, &'a Value)>) -> Result<()> {
@@ -799,7 +816,9 @@ fn missing_input_file<'a>(inputs: impl IntoIterator<Item = (&'a String, &'a Valu
         if let Some(path) = v.as_str().and_then(|t| t.strip_prefix('@')).filter(|p| !p.is_empty() && !p.starts_with('@'))
             && !std::path::Path::new(path).is_file()
         {
-            return Err(CliError::Usage(format!("{k}=@{path}: no file {path} (its text is what the input gets)")));
+            return Err(CliError::Usage(format!(
+                "{k}=@{path}: no file {path} (`@file` passes a file's text; for the text \"@{path}\" itself, {k}=@@{path})"
+            )));
         }
     }
     Ok(())

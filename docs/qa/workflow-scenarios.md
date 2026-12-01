@@ -2663,3 +2663,124 @@ headers), R9 #9 (the `DuplicateKeyPolicy` leak), R18 #6's second half (`ids=3` f
    - Expected: validate refuses a prompt that is only `@<path>` with `write ${file("prompts/review.md")} to use the file`;
      input declarations read `properties`/`required` as output schemas do (the same checker). Code: the step `check` in
      `plugins/workflows/core/src/lib.rs`; the input-declaration words list there (R20 #2's fix).
+
+## Round 22 (2026-12-01)
+
+Run on a scratch wisp (`target/debug/wisp` at c7ccb37d, copied to `/tmp/wf22/bin/wisp`, port 4958, `HOME=/tmp/wf22/home`,
+`env -i`). Every `WISP_*_BIN` is `wisp-fake-agent`, `WISP_GH_BIN` is `wisp-fake-gh`; `FAKE_CREW_BLOCK_FILE=/tmp/wf22/block.json`
+(rewritten before each run), `FAKE_GATE=/tmp/wf22/gate`. Repo `/tmp/wf22/repo` (round 21's `.wisp/`, git-initialised),
+formulas in `/tmp/wf22/g*/`, an empty git repo `/tmp/wf22/fresh`. User MCP `/tmp/wf22/mcp.py`; lead agent MCP
+`/tmp/wf22/hmcp.py` with a gated task's headers. `x` = the wrapper plus `[exit=N]`.
+
+### Regression check
+
+| Earlier finding | Now |
+|---|---|
+| R21 #1 reply to a failed step's task | holds as fixed (guidance): `reply <run task>` → `to redo a step, wisp workflows edit <run> --retry <step> (a reply to a step's task doesn't change the run)`, exit 1; a reply to the step's task still says only `✓ sent` and the run stays failed (as documented) |
+| R21 #2 `--retry` on a budget-cut step | holds: `the run has cost $0.02 of its $0.015 budget, so c wouldn't start: raise it …`, exit 1; with `--budget '{"usd":1}'` c runs, run `done` |
+| R21 #3 MCP JSON text for list/object | holds: `ids: "[3,4]"`, `cfg: "{\"region\":\"eu\"}"` → agent got `ids=[3,4] region=eu` |
+| R21 #4 `run --formula F` with no name / only `k=v` | holds for a one-workflow formula (`str`, `rel version=2.0`). **Incomplete** for a formula with several (finding 6) |
+| R21 #6 `prompt: "@file"`; object `properties` | `@file` holds (`write prompt: "${file(…)}"`). `properties` is accepted but not checked (finding 2) |
+| R20 #1–#3, #5–#7 | hold: YAML 1.2 `yes`/`no` stay text (`YNA ok=no mode=on`), `requried`/`defualt` → did-you-mean, stopped `lng` + `--retry a` runs a, b, c → `done`, `project: svc/api` refused, `inputs.ids.0` reads `1`, `edit <run> retry=a` → `--retry a` |
+| R19/R18 fixes | hold: `output[0].item.path` refused, `effort: ultra` refused, `k=@missing.txt` refused before the run, `pr: number` → `write pr: { type: number }` |
+| Older spot checks | hold: `run --wait --timeout 2` → exit 124 (text and `--json`, top-level `id`), `wait <stopped run>` exit 1, `workflows remove nosuch`, `ls --state error` |
+
+Still open (not re-reported): R5 #11 (`workflows_status says where the run is` in the CLI), R7 #5 (retry runs the old
+prompt), R8 #4 (unapplied `.wisp/` edits run the applied spec silently; seen again with a `${file()}` prompt), R10 #9
+(`workflows run rel version=2` refused), R12 #4 (`(output: update wisp to see this)`), R16 (`rerun <run> k=v` → usage;
+no did-you-mean on `run lnog`), R18 #4 (no trigger inputs), R18 #7 (stop/status by name), R18 #8 (raw serde wording,
+e.g. `on: { schedule: … }`, `needs: "a"`, `matrix: { t: "${{ inputs.x }}" }`), R19 #4 (list `items` types unchecked:
+`ids=[1,"a"]` runs), R20 #4 (`done` counts skipped steps), R21 #5 (`workflows set/remove` on a declared workflow).
+
+### Scenarios
+
+| # | Persona, goal, steps | Result |
+|---|---|---|
+| 1 | Newcomer's slips, 26 files: GitHub-Actions `tasks.a.outputs.v`, `steps.a.output`, `secrets.X`/`env.X`, `inputs.verison`, `agent: claud`/`gpt5`, `budget: 5`/`{tokens}`/`{usd: "1"}`, a field the schema lacks in a prompt and in `if`, unclosed `${{`, tab indent, duplicate key, `needs: [a, a]`, step `"my step"`, `matrix: { os: [] }`, `foreach` over a `type: string` input | PASS for most (each names the fix). **GAP**: `foreach` over a declared string input and an empty matrix axis pass validate (finding 4) |
+| 2 | Release engineer passing values on the CLI: `who=@octocat`, `msg=a=b c`, `n=1e3`, `i=007`, `i=-5`, `flag=TRUE`, `msg=@@x`, `msg=\@x` | PASS except **FAIL**: no way to give a text starting with `@` (finding 1) |
+| 3 | Platform engineer typing an object input: `cfg: { type: object, properties: { region: { type: string } } }` with `cfg={"region":5}`; `required: [region]` with `cfg={}` | **FAIL**: both run (finding 2) |
+| 4 | Lead agent over `/api/mcp`: `workflows_run rel` with `version: 2.1` (number), `targets: "npm"`, `env: "Prod"`, `targets: []` | PASS: `RELBUMP 2.1`, `Prod` refused (`one of stage, prod`), `[]` → `pub` skipped |
+| 5 | Change and re-apply: drop step `prod`, change `bump`'s prompt, rename `long` → `lng`; `plan`, `apply --prune`, `run long`, `rerun <old long run>` | PASS: plan shows the field diff and `--prune removes them (workflow/long)`; `run long` → `no … workflow named long` (no did-you-mean, open) |
+| 6 | Flaky step guard: `a: { timeout: 1, retries: 1 }` gated forever, `b` needs `a`; `workflows status --json` mid-way, `wait`, `show <a's task>` | run PASS (`✗ a it ran past its timeout`, `– b`, exit 1, `why: try 1 failed: it ran past its timeout`). **FAIL**: the step's task says `You stopped this run` (finding 5) |
+| 7 | Factory user: `"add a div function" --factory bld --wait`, `run bld --wait`, `run bld "add a div function" --wait`, `--factory bdl`, MCP `workflows_run {name: bld}` | `--factory` PASS. **GAP**: `run bld` never points at `--factory`; with a prompt it launches a plain task (finding 3) |
+| 8 | Scheduling: `on: { schedule: "…" }` (GitHub style), `cron: "*/5 * * *"`, `"every 5 minutes"`, `"61 * * * *"`, no cron, `inputs:` on a trigger; `trigger fire cut version=2` | slips PASS (`Couldn't read … as a schedule`, `Bad minute field: 61`, `a schedule needs cron`). **FAIL**: `fire cut version=2` drops the words (finding 7) |
+| 9 | Newcomer in a fresh repo (no `.wisp/`): `validate`, `plan`, `apply`; then from `repo/svc` (a subfolder) | subfolder PASS (finds `repo/.wisp`). **GAP**: the fresh repo gets a usage line only, exit 2 (finding 8) |
+| 10 | Steering a running run from the CLI: `lng` gated, `edit --add '{"check":…}'`, `--add` as YAML, `--change c`, `--skip b`, `--skip nosuch`, `--concurrency 3` on `cc` | PASS (`check` and `LONGC-CHANGED` ran, concurrency 1→3 started the waiting two). YAML `--add` → raw `expected a map` (R4 #11 wording, open) |
+| 11 | CI script reading results: `run fx --wait --json` (`steps[].out`), `run --formula bud.yml --wait` (two workflows), `run --formula bud.yml x=1` | `--json` PASS. **FAIL**: several workflows: no names listed, `k=v` taken as a name (finding 6) |
+| 12 | Habits from other tools: `wisp workflows ls`, `factory ls`, `factories list`, `workflow list`, `run rel -f version=2`, `--version 2`, `--input version=2` | **GAP**: `factories list` launched an agent; `workflows ls`/`factory ls` refused while `trigger ls` works (finding 9). `--version`/`--input` refusals PASS; `-f version=2` → `No file at …/version=2` |
+
+### Status (fix/wf-r23b)
+
+| Finding | Status |
+|---|---|
+| 1 no way to pass a value starting with `@` | fixed: `@@x` is the text `@x`; a missing file's refusal says so |
+| 6 `run --formula F` with several workflows | fixed: no name or only `k=v` lists them and asks for one |
+| 7 `trigger fire t k=v` dropped the words | fixed: refused, pointing at `--payload` |
+| 8 no `.wisp/`: validate/plan/apply printed a usage line | fixed: says there's no `.wisp/` and what to do |
+| 2, 3, 4, 5, 9 | open (object input fields; factory names to `run`; foreach over a string / empty matrix at validate; a timed-out step says "you stopped"; `factories`/`workflows ls` aliases) |
+
+### Findings (round 22)
+
+1. **bug, low–medium**: on the CLI a text input can't start with `@`; `@@` doesn't escape it.
+   - `x run v --formula ../g3/vals.yml who=@octocat` → `who=@octocat: no file octocat (its text is what the input gets)`,
+     exit 2. `msg=@@x` → the agent got `msg=@@x`; `msg=\@x` → `\@x`. A GitHub handle, an npm scope (`pkg=@wisp/ui`), a
+     decorator can't be passed. Over MCP `who: "@octocat"` reaches the agent as `@octocat`. Round 15 #8 / round 17 #3
+     asked for `k=@@…` as the literal; `missing_input_file` skips `@@…` but `input_value` never strips one `@`.
+   - Expected: `k=@@x` gives `@x` (and the missing-file refusal says so: `a text that starts with @: who=@@octocat`).
+     Code: `input_value` / `missing_input_file` in `crates/wisp/src/tasks_cli.rs:776` and `:797`.
+2. **bug, low–medium**: an object input's `properties` and `required: [...]` are accepted but never checked.
+   - `g/js.yml` `cfg: { type: object, required: true, properties: { region: { type: string } } }`: `cfg={"region":5}` →
+     `done`, the agent got `region=5`. `g2/objreq.yml` `cfg: { type: object, required: [region], properties: … }` →
+     validate ✓; `cfg={}` → `done`, `OREQ ` (empty); the list `[region]` only made `cfg` itself required. Round 21 #6
+     made validate read `properties` ("an object input can't say its shape"), so it now looks enforced.
+   - Expected: a given object is checked against its `properties`/`required` as step outputs are (`missing_output`,
+     `plugins/workflows/core/src/lib.rs:1020`): `input cfg needs region as a text`; `required: [..]` on an input means
+     the fields. Code: `check_inputs` (`plugins/workflows/host/src/run.rs:819`), which checks only the top-level type.
+3. **UX gap, low–medium**: `wisp run <factory>` doesn't lead to the factory; with a prompt it starts a plain task.
+   - `x run bld --wait` (`bld` is a declared, applied factory) → `no declared task, recipe or workflow named bld` + usage,
+     exit 2. `x run bld "add a div function" --wait` → a plain claude task `run bld add a div function`, no stations.
+     MCP `workflows_run {name: bld}` → `no workflow named bld`. `--factory bdl` → `no factory named bdl: factories has
+     default, bld, rej` (no did-you-mean, unlike workflows).
+   - Expected: `bld is a factory: wisp "what to build" --factory bld --wait` (exit 2, nothing launched) on the CLI and
+     the MCP tool; a did-you-mean on `--factory`. Code: the `run` fallback in `crates/wisp/src/tasks_cli.rs` (before
+     `run_recipe`), `resolve` in `plugins/workflows/host/src/run.rs:800`.
+4. **UX gap, low**: validate passes two shapes that can only fail or do nothing at run time.
+   - `g3/fe.yml` `who: { type: string }`, `a: { foreach: "${{ inputs.who }}" }` → validate ✓; every run →
+     `✗ a foreach: ${{ inputs.who }} gave a text, not a list`, exit 1.
+   - `g3/mtx.yml` `a: { matrix: { os: [] } }` → validate ✓; the run is `done`, exit 0, `total 0`: the step is gone with
+     no line and no reason (an empty `foreach` says `gave no items`).
+   - Expected: validate refuses a `foreach` on an input declared as a non-list (`inputs.who is a string: declare it
+     { type: array }`) and an empty matrix axis. Code: the step `check` in `plugins/workflows/core/src/lib.rs`.
+5. **bug, low–medium**: a step stopped by its `timeout:` tells its task's reader "You stopped this run".
+   - `g3/to.yml` `a: { timeout: 1, retries: 1 }` (never answers): the run says `✗ a it ran past its timeout`, but `show
+     <a's task>` → `◐ Stopped · You stopped this run. Follow up to pick it back up.` and `ls` lists it `review`; mid-run
+     `workflows status --json` has the attempt's `out.summary` = the same text. The user stopped nothing.
+   - Expected: the timeout stop passes its reason (`Timed out · it ran past its 1 min timeout`), as a restart does
+     (`Ending.reason`, `plugins/runtime/core/src/land.rs:29`). Code: the timeout stop in
+     `plugins/workflows/host/src/run.rs` (`TIMED_OUT`, `:577`).
+6. **bug, low**: `run --formula F` with several workflows (R21 #4 fixed only the one-workflow case).
+   - `x run --formula ../g/bud.yml --wait` (declares `bud`, `cc`) → `wisp run --formula f.yml "what to do" (or the name
+     of a task it declares)`, exit 1: no names. `x run --formula ../g/bud.yml x=1` → `declares no task or workflow named
+     x=1: it declares bud, cc`: a `k=v` word taken as a name.
+   - Expected: `../g/bud.yml declares bud and cc: name one (wisp run bud --formula ../g/bud.yml x=1)`, exit 2, for both.
+     Code: `crates/wisp/src/tasks_cli.rs:449` (only `all[1..]` is checked for `=`, not `first`) and `:465`.
+7. **bug, low–medium**: `wisp trigger fire <t> …` drops any words after the name.
+   - `x trigger fire cut version=2` → `failed: rel needs version=…`, exit 1; `fire cut some random words --json` → the
+     same. Nothing says the words were ignored (the open R18 #4 is that triggers can't give inputs; here the CLI also
+     swallows what the user typed).
+   - Expected: refuse extra words (`trigger fire takes a name (and --payload '{…}'), not version=2`), or once triggers
+     take inputs, pass them. Code: `"fire"` in `crates/wisp/src/trigger_cli.rs:296`.
+8. **UX gap, low–medium**: `validate`/`plan`/`apply` in a folder with no `.wisp/` print only a usage line.
+   - `/tmp/wf22/fresh` (a new git repo): `x validate` → `wisp diff|validate -f F  what apply would change; schema and
+     checks` + `a task that starts with validate: wisp -- validate …`, exit 2; `plan` and `apply` the same. A newcomer's
+     first command doesn't say why. (`wisp workspace` here says `no .wisp/ here: wisp init makes one`.)
+   - Expected: `no .wisp/ in /tmp/wf22/fresh or above: wisp init makes one (or -f wisp.yml)`, exit 1. Code: the
+     `"apply" | "diff" | "validate" | "plan" | "destroy"` arm in `crates/wisp/src/main.rs:637` (falls through when
+     `folder::folder` is `None`).
+9. **UX gap, low–medium**: group words: `factories list` launches an agent; `ls` works for some groups only.
+   - `x factories list` → `◌ launched: factories list` (a paid agent task); `x workflow list` → `did you mean wisp
+     workflows list`, `x triggers ls` works. `x workflows ls` and `x factory ls` → `has no ls`, exit 2, while `wisp ls`
+     and `wisp trigger ls` take it.
+   - Expected: `factories` as `factory` (as `triggers` is `trigger`), or a did-you-mean like `workflow`; `ls` as `list`
+     in `workflows` and `factory`. Code: the group arms in `crates/wisp/src/main.rs` (`"trigger" | "triggers"` at `:1302`)
+     and `crates/wisp/src/words.rs`.
