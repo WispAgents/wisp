@@ -116,9 +116,12 @@ pub async fn task(c: &Client, o: &Opts) -> Result<i32> {
             {
                 doc.insert("formula".into(), snap["formula"].clone());
             }
-            say(yaml(&Value::Object(doc)).trim_end());
+            let doc = Value::Object(doc);
+            say(if o.json { serde_json::to_string_pretty(&doc).unwrap_or_default() } else { yaml(&doc) }.trim_end());
         }
         "formula" => {
+            // a task that isn't there says so (4), as `task spec` does; it said "no formula snapshot" (QA 2026-11-30)
+            c.cmd("runtime.get", json!({ "id": id })).await.map_err(CliError::not_found)?;
             let snap = c.cmd("runtime.snapshot", json!({ "of": id })).await?;
             let mut doc = Map::new();
             doc.insert("wisp".into(), json!(1));
@@ -127,7 +130,11 @@ pub async fn task(c: &Client, o: &Opts) -> Result<i32> {
                     doc.insert(k.clone(), v.clone());
                 }
             }
-            say(&format!("# the formula {id} ran with (@{})\n{}", s(&snap, "hash"), yaml(&Value::Object(doc)).trim_end()));
+            if o.json {
+                say(&serde_json::to_string_pretty(&Value::Object(doc)).unwrap_or_default());
+            } else {
+                say(&format!("# the formula {id} ran with (@{})\n{}", s(&snap, "hash"), yaml(&Value::Object(doc)).trim_end()));
+            }
         }
         other => return Err(CliError::said(format!("wisp task {other}: spec, export or formula"))),
     }
@@ -290,6 +297,7 @@ pub fn create_args(task: &Value, overlay: &Value, o: &Opts, cwd: &Path) -> Value
 /// `wisp run -f x.task.yml`. Its `formula:` may be inline (as `wisp task export` writes it) or name formula files and
 /// modules (ADR-0111); the names in its task are resolved against them and this wisp, an unknown one refused.
 pub async fn run_file(c: &Client, o: &Opts, flags: &crate::args::Flags, cwd: &Path) -> Result<i32> {
+    let limit = crate::scripted::wait_limit(o.timeout.as_deref().or(flags.timeout.as_deref()))?;
     let f = o.files.first().ok_or_else(|| CliError::said("wisp run -f x.task.yml"))?;
     let (text, name) = formula::Source::load(&mut Files { cwd: cwd.to_owned() }, f, None).map_err(CliError::said)?;
     let doc = documents(&text, format_of(&name)).map_err(CliError::said)?.into_iter().next().unwrap_or_default();
@@ -310,13 +318,27 @@ pub async fn run_file(c: &Client, o: &Opts, flags: &crate::args::Flags, cwd: &Pa
     let at = Path::new(&name).file_name().map_or_else(|| name.clone(), |n| n.to_string_lossy().into_owned());
     let out = resolve(c, json!({ "resources": resources, "task": task, "name": at })).await?;
     let made = c.cmd("runtime.create", create_args(&out["task"], &out["overlay"], o, cwd)).await?;
-    say(&format!("  ◌ started {}  {}", s(&made, "id"), crate::client::attach_cmd(s(&made, "id"))));
+    started(
+        o.json || flags.json,
+        o.wait || flags.wait,
+        s(&made, "id"),
+        &format!("  ◌ started {}  {}", s(&made, "id"), crate::client::attach_cmd(s(&made, "id"))),
+    );
     // `--wait`, as every run form takes it (audit I8): through its goal's judging, then what it did
     if o.wait || flags.wait {
-        let t = crate::scripted::wait(c, s(&made, "id"), std::time::Duration::from_secs(30 * 60)).await?;
-        crate::scripted::show(c, flags, s(&made, "id"), Some(t)).await?;
+        return crate::scripted::wait_shown(c, flags, s(&made, "id"), limit).await;
     }
     Ok(0)
+}
+
+/// What a `wisp run` that started task `id` says: its line, or with `--json` `{"id": …}` (it printed the line on stdout),
+/// and nothing on stdout when `--wait` prints the waited task (one JSON document, QA 2026-11-30).
+fn started(json: bool, wait: bool, id: &str, line: &str) {
+    match (json, wait) {
+        (false, _) => say(line),
+        (true, false) => say(&serde_json::to_string_pretty(&json!({ "id": id })).unwrap_or_default()),
+        (true, true) => eprintln!("{line}"),
+    }
 }
 
 /// A path with its `.` and `..` steps walked (`/a/proj/../f/e.yml` is `/a/f/e.yml`); a URL or a name stays as it is.
@@ -350,6 +372,7 @@ pub fn tidy_paths(said: &str) -> String {
 /// harnesses, skills, teams and connectors are that task's alone (the task's snapshot records what it ran with); a goal
 /// it names from the formula is inlined. No `--agent` and one agent declared: that one.
 pub async fn run_overlay(c: &Client, o: &Opts, flags: &crate::args::Flags, cwd: &Path) -> Result<i32> {
+    let limit = crate::scripted::wait_limit(o.timeout.as_deref().or(flags.timeout.as_deref()))?;
     let st = crate::cli::style();
     let kinds = crate::code::formula_kinds(c).await?;
     let loaded = crate::code::load_evaluated(&o.formulas, o, &kinds, cwd)?;
@@ -388,11 +411,12 @@ pub async fn run_overlay(c: &Client, o: &Opts, flags: &crate::args::Flags, cwd: 
     }
     let id = s(&made, "id").to_owned();
     let what = if declared { format!("{first} ") } else { String::new() };
-    say(&format!("  {} started {what}{id} under {}  {}", paint(&st, GREEN, "◌"), o.formulas.join(", "), crate::client::attach_cmd(&id)));
+    let line =
+        format!("  {} started {what}{id} under {}  {}", paint(&st, GREEN, "◌"), o.formulas.join(", "), crate::client::attach_cmd(&id));
+    started(o.json || flags.json, o.wait || flags.wait, &id, &line);
     if o.wait || flags.wait {
         // through its goal's judging, until it's done or asks you (audit I11), then what it did, as `wisp wait` says it
-        let t = crate::scripted::wait(c, &id, std::time::Duration::from_secs(30 * 60)).await?;
-        crate::scripted::show(c, flags, &id, Some(t)).await?;
+        return crate::scripted::wait_shown(c, flags, &id, limit).await;
     }
     Ok(0)
 }
@@ -452,8 +476,20 @@ async fn rerun_one(c: &Client, id: &str, formula: Option<&String>, o: &Opts, cwd
 
 /// `wisp rerun <id>… | --last N [--project P]`.
 pub async fn rerun(c: &Client, o: &Opts, cwd: &Path) -> Result<i32> {
+    // a bad count or --from was dropped and every step rerun from the old commit (QA 2026-11-30)
+    if let Some(bad) = o.bad.first() {
+        return Err(CliError::Usage(bad.clone()));
+    }
+    if let Some(from) = o.from.as_deref().filter(|f| *f != "latest" && *f != "base") {
+        return Err(CliError::Usage(format!("--from {from}: latest (the code as it is now) or base (where it ran, the default)")));
+    }
+    let limit = crate::scripted::wait_limit(o.timeout.as_deref())?;
     let st = crate::cli::style();
-    let mut ids: Vec<String> = o.words.iter().skip(1).cloned().collect();
+    let mut ids: Vec<String> = Vec::new();
+    // a short id (a trailer's) is the task it starts
+    for w in o.words.iter().skip(1) {
+        ids.push(crate::scripted::task_id(c, w).await?);
+    }
     if let Some(n) = o.last {
         let list = c.cmd("runtime.list", json!({})).await?;
         let want = o.project.clone();
@@ -473,31 +509,55 @@ pub async fn rerun(c: &Client, o: &Opts, cwd: &Path) -> Result<i32> {
     let formulas: Vec<Option<&String>> = if o.formulas.is_empty() { vec![None] } else { o.formulas.iter().map(Some).collect() };
     let mut failed = 0;
     let mut made: Vec<(String, String, String)> = Vec::new();
+    // `--json`: one object per rerun, as it was made (and how it ended, with --wait); it printed the lines (QA 2026-11-30)
+    let mut rows: Vec<Value> = Vec::new();
+    let talk = |line: String| {
+        if !o.json {
+            say(&line);
+        }
+    };
     for id in &ids {
         for f in &formulas {
             let label = f.map_or_else(|| "as it ran".to_owned(), String::clone);
             match rerun_one(c, id, *f, o, cwd).await? {
                 Ok(new) => {
-                    say(&format!("  {} {id} → {new}  ({label})", paint(&st, GREEN, "◌")));
+                    talk(format!("  {} {id} → {new}  ({label})", paint(&st, GREEN, "◌")));
+                    rows.push(json!({ "of": id, "id": new, "formula": label }));
                     made.push((id.clone(), label, new));
                 }
                 Err(why) => {
                     failed += 1;
-                    say(&format!("  {} {id}: {why}", paint(&st, RED, "✗")));
+                    talk(format!("  {} {id}: {why}", paint(&st, RED, "✗")));
+                    rows.push(json!({ "of": id, "formula": label, "error": why }));
                 }
             }
         }
     }
+    // --wait: each until it settles or --timeout, exiting as `wisp wait` does with the worst of them (it waited without
+    // a limit and exited 0 whatever they did; QA 2026-11-30)
+    let mut code = i32::from(failed > 0);
     if o.wait && !made.is_empty() {
-        say(&format!("\n{}", paint(&st, BOLD, "Reruns")));
+        talk(format!("\n{}", paint(&st, BOLD, "Reruns")));
+        let until = std::time::Instant::now() + limit;
         for (of, label, id) in &made {
-            let t = crate::attach::until(c, id, |s| !matches!(s.get("state").and_then(Value::as_str), Some("running") | None)).await?;
-            say(&format!("  {of}  {}  {}  {}", paint(&st, DIM, label), s(&t, "state"), id));
+            let w = crate::scripted::wait(c, id, until.saturating_duration_since(std::time::Instant::now())).await?;
+            let late = w.get("timedOut").and_then(Value::as_bool) == Some(true);
+            let seen = if late { w.get("last").filter(|l| !l.is_null()).cloned().unwrap_or_default() } else { w.clone() };
+            let state = if late { format!("{}, still running", s(&seen, "state")) } else { s(&w, "state").to_owned() };
+            talk(format!("  {of}  {}  {}  {}", paint(&st, DIM, label), state, id));
+            if let Some(r) = rows.iter_mut().find(|r| r["id"] == json!(id)) {
+                r["state"] = json!(s(&seen, "state"));
+                r["timedOut"] = json!(late);
+            }
+            code = code.max(crate::scripted::wait_exit(&seen, None, late));
         }
     } else if let Some(hint) = rerun_hint(&made.iter().map(|(_, _, id)| id.as_str()).collect::<Vec<_>>()) {
-        say(&format!("  {}", paint(&st, DIM, &hint)));
+        talk(format!("  {}", paint(&st, DIM, &hint)));
     }
-    Ok(i32::from(failed > 0))
+    if o.json {
+        say(&serde_json::to_string_pretty(&rows).unwrap_or_default());
+    }
+    Ok(code)
 }
 
 /// What to do next after reruns: one is followed by its id (audit H10: a single rerun got the several-runs hint),
@@ -579,11 +639,16 @@ async fn run_recipe(
     match c.cmd("automations.task.run", json!({ "name": name, "params": kv, "words": rest, "over": o.over })).await {
         Ok(v) => {
             let id = s(&v, "id").to_owned();
-            say(&format!("  {} {name}: {id}  {}", paint(&st, GREEN, "◌"), crate::client::attach_cmd(&id)));
+            started(
+                o.json || f.json,
+                o.wait || f.wait,
+                &id,
+                &format!("  {} {name}: {id}  {}", paint(&st, GREEN, "◌"), crate::client::attach_cmd(&id)),
+            );
             if o.wait || f.wait {
                 // --wait: until the task needs you, then what it did, as `wisp wait` says it (audit A #16: it returned at once)
-                let w = crate::scripted::wait(c, &id, std::time::Duration::from_secs(30 * 60)).await?;
-                crate::scripted::show(c, f, &id, Some(w)).await?;
+                let limit = crate::scripted::wait_limit(o.timeout.as_deref().or(f.timeout.as_deref()))?;
+                return crate::scripted::wait_shown(c, f, &id, limit).await.map(Some);
             }
             Ok(Some(0))
         }

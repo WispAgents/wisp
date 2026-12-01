@@ -49,9 +49,17 @@ pub async fn run(c: &Client, o: &Opts) -> Result<i32> {
     if let Some(f) = o.files.first() {
         args["brief"] = json!(brief_from(f)?);
     }
+    // `--wait [--timeout …]` as every launch takes it: it returned at once, exit 0, the turn still running (QA 2026-11-30)
+    let limit = o.wait.then(|| crate::scripted::wait_limit(o.timeout.as_deref())).transpose()?;
     let out = c.cmd("threads.fresh", args).await?;
-    say(&if o.json { out.to_string() } else { started(&out, &task) });
-    Ok(0)
+    let Some(limit) = limit else {
+        say(&if o.json { out.to_string() } else { started(&out, &task) });
+        return Ok(0);
+    };
+    eprintln!("{}", started(&out, &task));
+    let mut f = crate::args::Flags::defaults(None);
+    f.json = o.json;
+    crate::scripted::wait_shown(c, &f, &task, limit).await
 }
 
 #[cfg(test)]

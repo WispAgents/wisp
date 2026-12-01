@@ -195,6 +195,9 @@ pub fn not_a_task(words: &[String], literal: Literal, plugins: &[String]) -> Opt
     if let Some(slip) = one_word_slip(words, literal) {
         return Some(slip);
     }
+    if let Some(verb) = task_verb_with_more(words, literal) {
+        return Some(NotATask::Usage(verb));
+    }
     if !command_shaped(words, literal) {
         return None;
     }
@@ -227,6 +230,30 @@ pub fn not_a_task(words: &[String], literal: Literal, plugins: &[String]) -> Opt
     }
     // one word, or a word and ids, that's no command: never a task (QA round 12 #1)
     Some(NotATask::Unknown(first.clone()))
+}
+
+/// A command that takes one task (and `held` its action), named plainly (its id, a short id, `last`), with words after
+/// it: its usage, never a prompt. `wisp track <id> extra`, `resume last and add tests`, `attach <id> now` each started
+/// a run titled with what was typed (QA 2026-11-30). As `ship`/`merge` already did.
+fn task_verb_with_more(words: &[String], literal: Literal) -> Option<String> {
+    let (first, w1) = (words.first()?, words.get(1)?);
+    let room = match first.as_str() {
+        "track" | "untrack" | "resume" | "attach" | "show" | "wait" | "notes" | "fresh" | "rerun" => 2,
+        "held" => 3,
+        _ => return None,
+    };
+    let plain = w1 == "last" || crate::args::session_id(w1) || crate::args::short_id(w1);
+    // the words after it that aren't a flag or a flag's value (`rerun <id> --steps 2` is the command's own)
+    let mut more = 0;
+    let mut after_flag = false;
+    for w in &words[2..] {
+        let flag = flag_shaped(w);
+        if !flag && !after_flag {
+            more += 1;
+        }
+        after_flag = flag && !matches!(w.as_str(), "-d" | "--detach");
+    }
+    (literal == Literal::No && plain && 2 + more > room).then(|| first.clone())
 }
 
 /// A built-in command's verb path (`wisp computer on`, `wisp trigger add`): its first word, the verbs main.rs routes
@@ -988,16 +1015,35 @@ pub fn bad_launch_words(mode: Option<&str>, effort: Option<&str>, model: Option<
 /// `--effort` or `--model` doesn't take ([`bad_launch_words`]). Both are the command line, so they exit
 /// `cli::USAGE_EXIT` (they exited 1, a refusal's code). None: a command, or a launch to go ahead with.
 pub fn launch_refused(p: &Parsed) -> Option<(String, i32)> {
-    if p.command.is_some() {
+    let f = &p.flags;
+    // `--timeout` is how long `--wait` waits: without it, it was dropped unchecked (`--timeout bogus` launched; QA
+    // 2026-11-30)
+    let lone_timeout = || {
+        (f.timeout.is_some() && !f.wait && !p.argv.iter().any(|a| a == "--wait" || a == "-w"))
+            .then(|| "--timeout is how long --wait waits: add --wait, or leave it out. Nothing was launched".to_owned())
+    };
+    let words = || bad_launch_words(f.mode.as_deref(), f.effort.as_deref(), f.model.as_deref()).or_else(lone_timeout);
+    let said = match steering(p) {
+        // the commands that start or steer a run take the same words a launch does: `reply --effort bogus` was queued,
+        // `rerun --effort bogus` stored it, `--mode bogus` said serde's "unknown variant" (QA 2026-11-30)
+        Some(_) => words()?,
+        None if p.command.is_none() => p.strays.first().map(|stray| launch_stray(&p.words, stray)).or_else(words)?,
+        None => return None,
+    };
+    Some((said, crate::cli::USAGE_EXIT))
+}
+
+/// Commands that start a run or send one a turn, with `--agent`, `--model`, `--effort` and `--mode` as a launch has.
+pub const STEERS_A_RUN: [&str; 4] = ["reply", "resume", "rerun", "run"];
+
+/// The [`STEERS_A_RUN`] command these words are (its first word: `rerun` and `resume` route as code verbs, with no
+/// `command`), never a prompt that starts with one (`--`).
+pub fn steering(p: &Parsed) -> Option<&'static str> {
+    if p.literal != crate::args::Literal::No {
         return None;
     }
-    let f = &p.flags;
-    let said = p
-        .strays
-        .first()
-        .map(|stray| launch_stray(&p.words, stray))
-        .or_else(|| bad_launch_words(f.mode.as_deref(), f.effort.as_deref(), f.model.as_deref()))?;
-    Some((said, crate::cli::USAGE_EXIT))
+    let first = p.command.or_else(|| p.words.first().map(String::as_str))?;
+    STEERS_A_RUN.iter().find(|c| **c == first).copied()
 }
 
 /// `--host` on anything but `wisp serve` (and `wisp grid`, whose own binary parses its flags): it was read only there

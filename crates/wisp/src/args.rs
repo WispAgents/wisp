@@ -200,6 +200,9 @@ pub struct Flags {
     pub days: Option<u32>,
     /// `--on <machine>`: the command runs on that peer (ADR-0041)
     pub on: Option<String>,
+    /// `--on` came after the command's words: a generated verb with an `on` field of its own reads it instead
+    /// (`wisp automations trigger switch --name n --on false`), decided against the catalogue (`main::machine_on`)
+    pub on_after_words: bool,
     pub all: bool,
     pub grid: Option<String>,
     pub notebook: bool,
@@ -254,6 +257,7 @@ impl Flags {
             steward: None,
             days: None,
             on: None,
+            on_after_words: false,
             all: false,
             grid: None,
             notebook: false,
@@ -309,7 +313,26 @@ pub fn expand(p: &str, home: &Path, cwd: &Path) -> PathBuf {
     } else {
         PathBuf::from(p)
     };
-    if p.is_absolute() { p } else { cwd.join(p) }
+    tidy(&if p.is_absolute() { p } else { cwd.join(p) })
+}
+
+/// A path with its `.` and `..` steps walked, by its words (no disk read): `-C .` was `/repo/.`, which matched no task
+/// (`wisp ls -C .` said "No tasks.") and was stored as a launch's folder (QA 2026-11-30).
+fn tidy(p: &Path) -> PathBuf {
+    use std::path::Component;
+    let mut out = PathBuf::new();
+    for c in p.components() {
+        match c {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                if !out.pop() {
+                    out.push(c);
+                }
+            }
+            other => out.push(other),
+        }
+    }
+    out
 }
 
 fn compare_list(v: &str) -> Vec<CompareRun> {
@@ -360,10 +383,21 @@ fn addable(w: &str, home: &Path, cwd: &Path) -> bool {
     link || w == "." || w == ".." || w.starts_with("~/") || w.contains('/') || w.contains('\\') || expand(w, home, cwd).is_dir()
 }
 
+/// A task's short id: 12 to 31 hex digits, the start of its id (a `Wisp-Task:` trailer, a `.wisp/tasks/` file name).
+pub fn short_id(w: &str) -> bool {
+    (12..32).contains(&w.len()) && w.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
 /// What names a task on the command line: its id (12 to 32 hex digits, or a UUID), a number, or `last` (the newest).
 pub fn task_ref(w: &str) -> bool {
+    plain_ref(w) || (!w.is_empty() && w.bytes().all(|b| b.is_ascii_digit()))
+}
+
+/// [`task_ref`] without a number: a number names a task only alone (`wisp stop 7` is said "no task 7", never
+/// launched), never with words after it (`wisp stop 2 servers that hang` was `stop`; QA 2026-11-30).
+pub fn plain_ref(w: &str) -> bool {
     let hex = (12..=32).contains(&w.len()) && w.bytes().all(|b| b.is_ascii_hexdigit());
-    w == "last" || session_id(w) || hex || (!w.is_empty() && w.bytes().all(|b| b.is_ascii_digit()))
+    w == "last" || session_id(w) || hex
 }
 
 /// Newer commands are also common first words of a task ("ship the docs", "usage of X"), so they only
@@ -378,9 +412,17 @@ fn fits(cmd: &str, w: &[String], home: &Path, cwd: &Path) -> bool {
         // squash-merged nothing: it launched a task), so `wisp merge 2 branches into main` stays a prompt
         "ship" | "merge" => session_id(w1) || (n == 2 && task_ref(w1)),
         "attach" => n == 2 && task_ref(w1),
-        "show" | "stop" | "wait" | "reply" | "btw" => task_ref(w1),
+        // `stop` takes tasks only, each named: a sentence after a task word is a prompt (`wisp stop the server, then
+        // restart the last one` stopped the newest task through its `last`; QA 2026-11-30)
+        "stop" => (n == 2 && task_ref(w1)) || (n > 2 && w[1..].iter().all(|x| plain_ref(x))),
+        "show" | "wait" | "reply" | "btw" => plain_ref(w1) || (n == 2 && task_ref(w1)),
         // `wisp held <id> start` (audit D4): only with a task and one of its three words; `wisp held up the release` is a task
-        "held" => n == 3 && task_ref(w1) && HELD_ACTIONS.contains(&w.get(2).map_or("", String::as_str)),
+        // a task named plainly (its id, a short id, `last`) is `held` whatever follows, which refuses a missing or wrong
+        // action: `wisp held last` launched a task titled "held last" (QA 2026-11-30)
+        "held" => {
+            (n <= 3 && (session_id(w1) || short_id(w1) || w1 == "last"))
+                || (n == 3 && task_ref(w1) && HELD_ACTIONS.contains(&w.get(2).map_or("", String::as_str)))
+        }
         // groups that route as commands (QA round 15 #1): bare, a flag, one word (a slip, said in main.rs) or their own
         // verb; two or more other words are a prompt (`wisp plugin for prettier`)
         "plugin" | "plugins" | "mcp" | "skill" => n <= 2 || w1.starts_with('-') || crate::words::own_verb(cmd, w1),
@@ -422,7 +464,9 @@ pub fn flag_shaped(a: &str) -> bool {
 
 /// A word typed as a short flag: one dash and one letter (`-x`). `-rf` or `-3` stay words of a prompt.
 pub fn short_flag_shaped(a: &str) -> bool {
-    a.len() == 2 && a.starts_with('-') && a.as_bytes()[1].is_ascii_alphabetic()
+    // `-x` or `-x=value` (`wisp -z=4 ls` launched "-z=4 ls"; QA 2026-11-30)
+    let b = a.as_bytes();
+    a.starts_with('-') && b.len() >= 2 && b[1].is_ascii_alphabetic() && (b.len() == 2 || b[2] == b'=')
 }
 
 /// The flags a launch (`wisp "…"`) takes, for "did you mean" (`set` below, and `--factory`).
@@ -512,7 +556,8 @@ fn set(f: &mut Flags, a: &str, value: &mut dyn FnMut() -> Result<String, UsageEr
         "--draft" => f.draft = true,
         "--admin" => f.admin = true,
         "--steward" => f.steward = Some(value()?),
-        "--on" => f.on = Some(value()?),
+        // `--on ''` said "there's no machine ;" (QA 2026-11-30)
+        "--on" => f.on = Some(value()?.trim().to_owned()).filter(|m| !m.is_empty()).ok_or_else(|| UsageError::needs_value(a)).map(Some)?,
         "--all" => f.all = true,
         "--days" => f.days = Some(count(a, &value()?)?),
         "--grid" => f.grid = Some(value()?),
@@ -538,26 +583,70 @@ fn set(f: &mut Flags, a: &str, value: &mut dyn FnMut() -> Result<String, UsageEr
     Ok(true)
 }
 
+/// Whether wisp's own flag `k` takes a value (None: not one of wisp's, a command reads it), asked of [`set`] on scratch
+/// flags.
+fn takes_value(k: &str) -> Option<bool> {
+    let mut asked = false;
+    let mut value = || {
+        asked = true;
+        Ok("1".to_owned())
+    };
+    let known = set(&mut Flags::defaults(None), k, &mut value, Path::new("/"), Path::new("/"));
+    match known {
+        Ok(false) => None,
+        Ok(true) => Some(asked),
+        Err(_) => Some(true),
+    }
+}
+
+/// One word as the parser reads it (QA 2026-11-30):
+/// - `--value-flag=v` (`--state=review`, `-p=4800`, `-C=/x`) is the flag and its value;
+/// - one of wisp's switches given true or false (`--worktree=false`, `--json=true`) is the switch, its other form
+///   (`--no-worktree`), or nothing (`--json=false`): `--worktree=false "fix it"` launched "false fix it";
+/// - anything else stays one word for the command that reads it: `--project=repo` is `ls`'s, `--notebook=x` a crew
+///   verb's (a switch to wisp, a value to them: refusing it as "a switch" broke them), an unknown `--x=y` a verb's.
+fn spelled(a: &str) -> Vec<String> {
+    let Some((k, v)) = a.split_once('=') else { return vec![a.to_owned()] };
+    let long = k.starts_with("--") && k.len() > 2 && k[2..].bytes().all(|b| b.is_ascii_lowercase() || b == b'-');
+    let short = k.len() == 2 && k.starts_with('-') && k.as_bytes()[1].is_ascii_alphabetic();
+    if !long && !short {
+        return vec![a.to_owned()];
+    }
+    match takes_value(k) {
+        Some(true) => vec![k.to_owned(), v.to_owned()],
+        Some(false) => {
+            let other = k.strip_prefix("--no-").map_or_else(|| format!("--no-{}", &k[2..]), |rest| format!("--{rest}"));
+            match v.to_ascii_lowercase().as_str() {
+                "true" | "yes" | "1" | "on" => vec![k.to_owned()],
+                "false" | "no" | "0" | "off" if takes_value(&other) == Some(false) => vec![other],
+                "false" | "no" | "0" | "off" => Vec::new(),
+                _ => vec![a.to_owned()],
+            }
+        }
+        // not wisp's: a long one split as before (`--steps=3` for a command's own parser), a short one left whole
+        None if long => vec![k.to_owned(), v.to_owned()],
+        None => vec![a.to_owned()],
+    }
+}
+
 pub fn parse(input: &[String], env_port: Option<&str>, home: &Path, cwd: &Path) -> Result<Parsed, UsageError> {
     let mut argv: Vec<String> = Vec::with_capacity(input.len());
     let mut flags = Flags::defaults(env_port);
     let mut words = Vec::new();
     let mut strays = Vec::new();
     let mut literal = Literal::No;
-    // --state=review is --state review (it used to become a word, and the filter was dropped)
-    for a in input {
-        match a.split_once('=') {
-            Some((k, v))
-                if literal == Literal::No
-                    && k.starts_with("--")
-                    && k.len() > 2
-                    && k[2..].bytes().all(|b| b.is_ascii_lowercase() || b == b'-') =>
-            {
-                argv.push(k.to_owned());
-                argv.push(v.to_owned());
-            }
-            _ => argv.push(a.clone()),
+    // --state=review is --state review (it used to become a word, and the filter was dropped); see `spelled`
+    let mut literal_from = None;
+    for (n, a) in input.iter().enumerate() {
+        if a == "--" {
+            literal_from = Some(n);
+            break;
         }
+        argv.extend(spelled(a));
+    }
+    // after `--`, the words as typed (`wisp -- "--wait=forever is the bug"` was refused; QA 2026-11-30)
+    if let Some(n) = literal_from {
+        argv.extend(input[n..].iter().cloned());
     }
     let mut i = 0;
     while i < argv.len() {
@@ -592,6 +681,8 @@ pub fn parse(input: &[String], env_port: Option<&str>, home: &Path, cwd: &Path) 
                 // `wisp crew create --on done`, `wisp machines add --port 22`: the verb's own, read from argv by the
                 // verb; the machine to run on or the server's port go first (`wisp --on laptop crew create …`)
                 next()?;
+            } else if (a == "--on" || a.starts_with("--on=")) && !words.is_empty() && set(&mut flags, &a, &mut next, home, cwd)? {
+                flags.on_after_words = true;
             } else if !set(&mut flags, &a, &mut next, home, cwd)? {
                 // a short flag no launch takes (`wisp "fix it" -x`) is refused like a long one (audit H)
                 if flag_shaped(&a) || short_flag_shaped(&a) {

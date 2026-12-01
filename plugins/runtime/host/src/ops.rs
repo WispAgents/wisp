@@ -583,7 +583,30 @@ impl Runtime {
     // ---------- reads ----------
 
     pub async fn get(&self, id: &str) -> Result<Session> {
-        self.repo.session(id).await
+        match self.repo.session(id).await {
+            Err(e) => match self.by_prefix(id) {
+                Some(full) => self.repo.session(&full).await,
+                None => Err(e),
+            },
+            ok => ok,
+        }
+    }
+
+    /// The one task whose id starts with `short`: the 12 hex digits a `Wisp-Task:` trailer and a `.wisp/tasks/` file
+    /// name carry (`wisp show 01a22ed16ccf` said "no task", QA 2026-11-30). None when none or several do, or it's no
+    /// short id. From the in-memory list, so it costs no read.
+    fn by_prefix(&self, short: &str) -> Option<String> {
+        if !(12..32).contains(&short.len()) || !short.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return None;
+        }
+        let short = short.to_ascii_lowercase();
+        let list = self.lock_list();
+        // ids are sorted: the ones with this prefix are a range, never a scan of every task
+        let mut hits = list.range(short.clone()..).map(|(k, _)| k).take_while(|k| k.starts_with(&short));
+        match (hits.next(), hits.next()) {
+            (Some(one), None) => Some(one.clone()),
+            _ => None,
+        }
     }
 
     /// The list, newest first, from memory (rows are rebuilt on write, never per read).

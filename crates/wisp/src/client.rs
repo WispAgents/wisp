@@ -36,6 +36,9 @@ impl CliError {
         match self {
             Self::Usage(_) => crate::cli::USAGE_EXIT,
             Self::NotFound(_) => crate::cli::NOT_FOUND,
+            // wisp's own words for a task id that isn't there, from any command (`notes`, `rerun`, `ship`, `merge` …,
+            // here or `--on` a machine): 4 as `show` says it, never a refusal's 1 (QA 2026-11-30: nine commands said 1)
+            Self::Http { status: 404, message, .. } if task_missing(message) => crate::cli::NOT_FOUND,
             _ => 1,
         }
     }
@@ -67,6 +70,9 @@ pub struct Client {
     /// `--on <machine>`: commands go to that peer through this wisp (`machines.route`, same key)
     on: Option<String>,
     peer: std::sync::Arc<tokio::sync::OnceCell<(String, String)>>,
+    /// looks its machine up without saying `◌ on <name>`: a left task's notice before a command here said it as if the
+    /// command ran there (QA 2026-11-30)
+    quiet: bool,
     /// a team's hub (ADR-0148, `wisp grid plan|deploy`): every command goes there instead
     hub: Option<hub::Hub>,
 }
@@ -113,6 +119,12 @@ pub fn peer_events_url(url: &str, peer: &str) -> String {
 /// The machines `◌ on <name>` was said for in this run: once, however many clients look one up (a left task's notice,
 /// then the command).
 static SAID_ON: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+/// Whether a 404's words say the task a command named isn't there (runtime's `no task <id>`, ship's `no such session`),
+/// not a recipe (`no task named …`) or anything else.
+fn task_missing(message: &str) -> bool {
+    (message.starts_with("no task ") && !message.starts_with("no task named ")) || message.starts_with("no such session")
+}
 
 /// A peer's refusal said as the peer's: "this computer" there is `machine`. A task launched `--on` sends this shell's
 /// folder, and the peer said "Not a project folder: /Users/me/proj (it isn't on this computer…)", which read as this
@@ -190,6 +202,7 @@ impl Client {
             token: std::env::var("WISP_TOKEN").ok().filter(|t| !t.is_empty()),
             on: ON.get().cloned(),
             peer: std::sync::Arc::default(),
+            quiet: false,
             hub: None,
         }
     }
@@ -204,7 +217,14 @@ impl Client {
     /// a terminal left is looked up where it runs.
     #[must_use]
     pub fn with_on(&self, on: Option<&str>) -> Self {
-        Self { on: on.map(str::to_owned), peer: std::sync::Arc::default(), ..self.clone() }
+        Self { on: on.map(str::to_owned), peer: std::sync::Arc::default(), quiet: true, ..self.clone() }
+    }
+
+    /// The machine `--on` named, as its id once a command has found it (a name can change; `wisp machines update
+    /// --name`), else as typed. None: this computer.
+    pub fn on_id(&self) -> Option<String> {
+        self.on.as_ref()?;
+        self.peer.get().map(|(id, _)| id.clone()).or_else(|| self.on.clone())
     }
 
     /// `--on <machine>`: the peer its commands run on, if any.
@@ -246,6 +266,7 @@ impl Client {
     /// The peer `--on` names, once: its id and name (it says which machine answers, on stderr).
     async fn peer(&self, on: &str) -> Result<(String, String)> {
         let c = self.clone();
+        let quiet = self.quiet;
         let on = on.to_owned();
         self.peer
             .get_or_try_init(|| async move {
@@ -258,7 +279,7 @@ impl Client {
                     .await?;
                 let (id, name) = find_peer(&list, &on).map_err(CliError::said)?;
                 let mut said = SAID_ON.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-                if !said.contains(&id) {
+                if !quiet && !said.contains(&id) {
                     said.push(id.clone());
                     eprintln!("  ◌ on {name}");
                 }
@@ -505,5 +526,13 @@ mod tests {
         let said = on_peer(e, "box").to_string();
         assert!(said.contains("/Users/me/proj: it isn't a folder on box; pass --cwd <a folder on box>"), "{said}");
         assert!(!said.contains("this computer"), "{said}");
+    }
+
+    /// QA 2026-11-30: `wisp notes|rerun|ship|merge … <unknown id>` exited 1, not 4 as `show` does.
+    #[test]
+    fn a_task_that_isnt_there_exits_4_from_any_command() {
+        let e = |m: &str| CliError::Http { status: 404, message: m.into(), body: json!({}) }.exit_code();
+        assert_eq!((e("no task 01abc"), e("no such session: 01abc")), (4, 4));
+        assert_eq!((e("no task named nightly (wisp export tasks lists them)"), e("no trigger named n")), (1, 1));
     }
 }

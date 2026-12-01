@@ -16,7 +16,7 @@ use wisp_machines_core::bootstrap::{AGENTS, TUNNEL};
 use wisp_machines_core::conn::{Conn, GRID_WATCH_MS, NO_TUNNEL, Next, TUNNEL_GAP_MS, TUNNEL_TRIES};
 use wisp_machines_core::{reply, view};
 
-use crate::error::Res;
+use crate::error::{MachinesError, Res};
 use crate::link::{self, End};
 use crate::{State, lock};
 
@@ -312,6 +312,14 @@ pub(crate) fn disconnect(st: &State, id: &str) {
 pub(crate) fn follow(st: &Arc<State>, id: &str) -> Res<()> {
     let row = st.peer(id)?;
     let t = st.transport(&row.transport)?;
+    // only a box that sleeps can be watched asleep: another computer's transport has no probe, so following one dropped
+    // its live link to asleep for good, every `--on` saying it was offline (QA 2026-11-30)
+    if row.transport == wisp_machines_api::SSH || row.transport == crate::loopback::KIND {
+        return Err(MachinesError::Invalid(format!(
+            "{} has no way to be watched asleep (follow is for a cloud box). Connect it instead: wisp machines connect {}",
+            row.name, row.name
+        )));
+    }
     let token = begin(st, id, &[], false, row.is_grid());
     on_conn(st, id, |c| c.asleep(GRID_WATCH_MS));
     let (st2, id2) = (st.clone(), id.to_owned());

@@ -358,7 +358,8 @@ pub fn refuse(name: &str, state: PeerState, wakes: bool, computer: bool, wakes_o
     if state == PeerState::Online || (wakes && wakes_on_request) {
         return None;
     }
-    Some(format!("{name} is offline. Connect it from Machines."))
+    // the way back from the app and from a terminal (a CLI user had only "Machines", the app's page)
+    Some(format!("{name} is offline. Connect it from Machines, or: wisp machines connect {name}"))
 }
 
 /// The detail of the `wisp` step that says a reconnect found it running.

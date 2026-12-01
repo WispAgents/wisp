@@ -157,23 +157,69 @@ pub fn settled(t: &Value) -> bool {
     }
 }
 
+/// `--wait` on a command that started `id` (`wisp run`, a recipe, `resume`): until it settles or `limit` (`--timeout`),
+/// then what it did, and the code `wisp wait` exits with. They waited a fixed 30 minutes and exited 0 whatever the
+/// task did (QA 2026-11-30).
+pub async fn wait_shown(c: &Client, f: &Flags, id: &str, limit: Duration) -> Result<i32> {
+    let w = wait(c, id, limit).await?;
+    shown(c, f, id, Some(w)).await
+}
+
+/// `--timeout` for a command's `--wait`, said before anything starts: a usage error (exit 2) for a value that's none.
+pub fn wait_limit(timeout: Option<&str>) -> Result<Duration> {
+    wait_timeout(timeout).map_err(CliError::Usage)
+}
+
 /// Until the task needs you ([`settled`]), from its topic: no polling.
 pub async fn wait(c: &Client, id: &str, timeout: Duration) -> Result<Value> {
-    let done = crate::attach::until(c, id, settled);
-    match tokio::time::timeout(timeout, done).await {
-        Ok(v) => v,
-        Err(_) => Ok(json!({ "id": id, "timedOut": true })),
+    let seen = std::sync::Mutex::new(None);
+    let done = crate::attach::until_seen(c, id, settled, &seen);
+    if let Ok(v) = tokio::time::timeout(timeout, done).await {
+        return v;
     }
+    let last = seen.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take();
+    Ok(json!({ "id": id, "timedOut": true, "last": last }))
 }
+
+/// How long the reads after a timed-out wait may take: with `--on`, a machine that went away made each one wait its
+/// 30 s, and `wait --timeout 40s` returned after 70 s with exit 1, "the task failed", for one still running there (QA
+/// 2026-11-30).
+const AFTER_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// The task a command names: `last` is the newest one here; an id is checked, so a task that isn't there is said at
 /// once instead of waited for (QA round 14 #7: `wisp attach last` hung).
 pub async fn task_id(c: &Client, w: &str) -> Result<String> {
     if w != "last" {
-        c.cmd("runtime.get", json!({ "id": w })).await.map_err(CliError::not_found)?;
-        return Ok(w.to_owned());
+        // its whole id: a short one (a trailer's 12 hex digits) is the task it starts, and what follows it (a wait's
+        // topic) needs the whole one
+        let t = c.cmd("runtime.get", json!({ "id": w })).await.map_err(CliError::not_found)?;
+        return Ok(t.get("id").and_then(Value::as_str).unwrap_or(w).to_owned());
     }
     newest(c).await?.ok_or_else(|| CliError::said("no tasks yet: wisp \"<what to do>\" starts one"))
+}
+
+/// A word that names a task: its id, a short id (a trailer's 12 digits) or `last`.
+pub fn names_task(w: &str) -> bool {
+    w == "last" || crate::args::session_id(w) || crate::args::short_id(w)
+}
+
+/// The task a command's word names, as its whole id: `last` the newest, a short id the live task it starts (one in the
+/// repo's history only is left as typed, for the commands that read it there). `rerun|notes|resume last` were
+/// prompts, and `task spec <short>` "no task" (QA 2026-11-30).
+pub async fn whole_id(c: &Client, w: &str) -> Result<String> {
+    match w {
+        "last" => task_id(c, w).await,
+        _ if crate::args::short_id(w) => Ok(task_id(c, w).await.unwrap_or_else(|_| w.to_owned())),
+        _ => Ok(w.to_owned()),
+    }
+}
+
+/// `o` with its word `i` as [`whole_id`] says it.
+pub async fn with_whole_id(c: &Client, mut o: crate::code::Opts, i: usize) -> Result<crate::code::Opts> {
+    if let Some(w) = o.words.get(i).cloned() {
+        o.words[i] = whole_id(c, &w).await?;
+    }
+    Ok(o)
 }
 
 /// The newest task made (not archived), reading the list a page at a time, newest changed first (perf audit 2026-11-18
@@ -257,9 +303,48 @@ pub fn wait_timeout(v: Option<&str>) -> std::result::Result<Duration, String> {
     }
 }
 
+/// A timed-out wait whose task can't be asked now (its machine gone): said from the task as it was last seen, 124.
+fn unreached(c: &Client, f: &Flags, id: &str, summary: Option<&Value>) -> i32 {
+    let last = summary.as_ref().and_then(|x| x.get("last")).filter(|l| !l.is_null());
+    let state = last.map_or("unknown", |t| t.get("state").and_then(Value::as_str).unwrap_or("unknown"));
+    let title = last.map_or("", |t| t.get("title").and_then(Value::as_str).unwrap_or(""));
+    if f.json {
+        say(&serde_json::to_string_pretty(&json!({ "id": id, "title": title, "state": state, "timedOut": true, "unreachable": true }))
+            .unwrap_or_default());
+    } else {
+        let at = c.on().map(|m| format!(": {m} doesn't answer")).unwrap_or_default();
+        say(&format!("◌ {title}  [{state}, still running]  {id}\n  timed out{at}"));
+    }
+    wait_exit(&json!({ "state": state }), None, true)
+}
+
+/// A waited task as `--json` says it ([`shown_json`]) and the code its wait exits with, printed by the caller (several
+/// runs are one array).
+pub async fn shown_doc(c: &Client, id: &str, summary: Value) -> Result<(Value, i32)> {
+    let late = timed_out(Some(&summary));
+    let task = match tokio::time::timeout(AFTER_TIMEOUT, c.cmd("runtime.get", json!({ "id": id }))).await {
+        Ok(Ok(t)) => t,
+        _ if late => summary.get("last").filter(|l| !l.is_null()).cloned().unwrap_or_else(|| json!({ "id": id })),
+        Ok(Err(e)) => return Err(e.not_found()),
+        Err(_) => return Err(CliError::said(format!("{id} didn't answer"))),
+    };
+    let p = c.cmd("runtime.presentation", json!({ "id": id })).await.unwrap_or(Value::Null);
+    let last = c.cmd("runtime.turns", json!({ "id": id, "limit": 1 })).await.ok();
+    let code = wait_exit(&task, last.as_ref().and_then(Value::as_array).and_then(|t| t.last()), late);
+    Ok((shown_json(&task, p, Some(&summary)), code))
+}
+
 /// [`show`], and the code a wait exits with ([`wait_exit`]).
 pub async fn shown(c: &Client, f: &Flags, id: &str, summary: Option<Value>) -> Result<i32> {
-    let task = c.cmd("runtime.get", json!({ "id": id })).await.map_err(CliError::not_found)?;
+    let task = if timed_out(summary.as_ref()) {
+        if let Ok(Ok(t)) = tokio::time::timeout(AFTER_TIMEOUT, c.cmd("runtime.get", json!({ "id": id }))).await {
+            t
+        } else {
+            return Ok(unreached(c, f, id, summary.as_ref()));
+        }
+    } else {
+        c.cmd("runtime.get", json!({ "id": id })).await.map_err(CliError::not_found)?
+    };
     let p = c.cmd("runtime.presentation", json!({ "id": id })).await.unwrap_or(Value::Null);
     let late = timed_out(summary.as_ref());
     let still = if late { ", still running" } else { "" };
@@ -370,7 +455,7 @@ impl RowFilter {
         let made = get("createdAt").or_else(|| get("created_at")).and_then(Value::as_i64).unwrap_or(0);
         let cwd = text("cwd");
         (self.states.is_empty() || self.states.iter().any(|st| st == text("state")))
-            && self.cwd.as_ref().is_none_or(|c| cwd == c.as_str())
+            && self.cwd.as_ref().is_none_or(|c| in_folder(x, cwd, c))
             && (self.all || get("archived") != Some(&json!(true)))
             && self.agent.as_ref().is_none_or(|a| text("agent") == a.as_str())
             && (self.crew.is_empty()
@@ -423,6 +508,10 @@ pub async fn ls(c: &Client, f: &Flags) -> Result<()> {
     let cwd = f.cwd.as_ref().map(|p| p.display().to_string());
     let keep = RowFilter { states, cwd, all: f.all, limit: limit.map(|l| l as usize), ..RowFilter::default() };
     let rows = keep.rows(list.as_array().into_iter().flatten());
+    let rows = match f.cwd.as_ref() {
+        Some(at) => made_in(c, rows, &at.display().to_string()).await,
+        None => rows,
+    };
     // the default cut said so, with how to see the rest
     let more = if f.limit.is_none() && !f.all && limit.is_some_and(|l| rows.len() == l as usize) {
         format!("\n… the newest {} shown: --limit N or --all for more", rows.len())
@@ -493,6 +582,45 @@ fn show_text(head: &str, parts: &[&str]) -> String {
     for p in parts.iter().map(|p| p.trim_matches('\n')).filter(|p| !p.trim().is_empty()) {
         out.push_str("\n\n");
         out.push_str(p);
+    }
+    out
+}
+
+/// Whether a row's task runs in folder `at` (`wisp -C <repo> ls`): the folder or one under it, or a worktree made from
+/// it (`<home>/worktrees/<repo>-<id>`, its project the folder's name). Only the folder itself matched, and every task
+/// in a repo runs in a worktree: `-C <repo> ls` said "No tasks." (QA 2026-11-30).
+fn in_folder(row: &Value, cwd: &str, at: &str) -> bool {
+    within(cwd, at) || {
+        let at = at.trim_end_matches(['/', '\\']);
+        let name = std::path::Path::new(at).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        // its worktree, or a subfolder of it (`wisp "…" -C sub` runs in `worktrees/<repo>-<id>/sub`)
+        let tree = std::path::Path::new(cwd).ancestors().skip(1).any(|a| a.file_name().is_some_and(|n| n == "worktrees"));
+        !name.is_empty() && tree && project_of(row) == name
+    }
+}
+
+/// `cwd` is `at` or a folder under it (macOS' `/tmp` is `/private/tmp` either way).
+fn within(cwd: &str, at: &str) -> bool {
+    let plain = |p: &str| p.strip_prefix("/private").filter(|r| r.starts_with('/')).unwrap_or(p).trim_end_matches(['/', '\\']).to_owned();
+    let (cwd, at) = (plain(cwd), plain(at));
+    cwd == at || cwd.strip_prefix(&at).is_some_and(|r| r.starts_with(['/', '\\']))
+}
+
+/// The rows [`in_folder`] kept by their project's name alone, kept only when their worktree was made from `at`: two
+/// repos with one folder name (`/a/repo`, `/b/repo`) each listed the other's tasks (QA 2026-11-30). One `runtime.get`
+/// per such row (the list carries the name, not the repo's path).
+pub async fn made_in<'a>(c: &Client, rows: Vec<&'a Value>, at: &str) -> Vec<&'a Value> {
+    let mut out = Vec::with_capacity(rows.len());
+    for r in rows {
+        if within(s(r, "cwd"), at) {
+            out.push(r);
+            continue;
+        }
+        let task = c.cmd("runtime.get", json!({ "id": s(r, "id") })).await.unwrap_or_default();
+        let root = task.pointer("/ext/wisp.worktrees/root").and_then(Value::as_str).unwrap_or_default();
+        if !root.is_empty() && within(root, at) && within(at, root) {
+            out.push(r);
+        }
     }
     out
 }
@@ -568,13 +696,22 @@ pub async fn reply(c: &Client, f: &Flags, args: &[String], limit: Duration) -> R
     shown(c, f, id, Some(w)).await
 }
 
-pub fn btw_out(f: &Flags, b: &Value) {
+/// A side answer, said; Err: it failed or was dismissed (it printed a blank line and exited 0, QA 2026-11-30).
+pub fn btw_out(f: &Flags, b: &Value) -> Result<()> {
+    let error = s(b, "error");
+    if !error.is_empty() && s(b, "answer").is_empty() {
+        if f.json {
+            out(f, b, "");
+        }
+        return Err(CliError::said(error));
+    }
     let text = if b.get("pending") == Some(&json!(true)) {
         "  … still answering; it will show on the card".to_owned()
     } else {
         s(b, "answer").to_owned()
     };
     out(f, b, &text);
+    Ok(())
 }
 
 /// The side answer, once it's in (the task's `ext["wisp.runtime"].btw`, from its topic; at most 6 minutes).
@@ -592,6 +729,21 @@ pub async fn btw_answer(c: &Client, id: &str, btw: &str) -> Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// QA 2026-11-30: `wisp -C <repo> ls` said "No tasks." for the repo's tasks: each runs in a worktree.
+    #[test]
+    fn a_repos_folder_holds_its_worktree_tasks() {
+        let tree = json!({ "cwd": "/h/worktrees/proj-01abc", "project": "proj" });
+        assert!(in_folder(&tree, "/h/worktrees/proj-01abc", "/code/proj/"));
+        assert!(!in_folder(&tree, "/h/worktrees/proj-01abc", "/code/other"));
+        let plain = json!({ "cwd": "/code/proj/sub", "project": "sub" });
+        assert!(in_folder(&plain, "/code/proj/sub", "/code/proj") && in_folder(&plain, "/code/proj/sub", "/code/proj/sub"));
+        assert!(!in_folder(&plain, "/code/proj/sub", "/code/pro"), "a prefix that isn't a folder");
+        // a task launched in a subfolder runs in `worktrees/<repo>-<id>/sub` (QA 2026-11-30)
+        let sub = json!({ "cwd": "/h/worktrees/proj-01abc/sub", "project": "proj" });
+        assert!(in_folder(&sub, "/h/worktrees/proj-01abc/sub", "/code/proj"));
+        assert!(within("/private/tmp/a/b", "/tmp/a") && within("/tmp/a", "/private/tmp/a/") && !within("/tmp/ab", "/tmp/a"));
+    }
 
     /// Audit C4: New task's In place (`worktrees.worktree = off`) is sticky for New task, as in v1; a CLI or `wisp mcp`
     /// launch in a project keeps its own default, a worktree, except in Plan mode.

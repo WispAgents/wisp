@@ -68,7 +68,8 @@ fn differs_words(key: &str, values: &[String]) -> String {
 /// Starts the pair and says each run's id (`--wait`: waits up to `limit` for each, A first, and gives the code a wait
 /// exits with, the worst of the two runs' ([`sc::wait_exit`]); 0 without `--wait`).
 pub async fn launch(c: &Client, f: &Flags, prompt: &str, cwd: &str, limit: Duration) -> Result<i32> {
-    let call = trial_args(f, prompt, cwd).map_err(CliError::said)?;
+    // what `--try` was given is the command line's: a usage error, exit 2, nothing launched (it exited 1; QA 2026-11-30)
+    let call = trial_args(f, prompt, cwd).map_err(CliError::Usage)?;
     let r = c.cmd(Trial::ID, serde_json::to_value(&call).map_err(|e| CliError::said(e.to_string()))?).await?;
     let started: TrialStarted = serde_json::from_value(r.clone()).map_err(|e| CliError::said(e.to_string()))?;
     let differs: Vec<String> = started.differs.iter().map(|d| differs_words(&d.key, &d.values)).collect();
@@ -83,14 +84,26 @@ pub async fn launch(c: &Client, f: &Flags, prompt: &str, cwd: &str, limit: Durat
         out(f, &r, &lines.join("\n"));
         return Ok(0);
     }
-    let mut code = 0;
+    // one deadline for both runs, and with --json one array (each run waited the whole --timeout and printed its own
+    // document, as --compare did; QA 2026-11-30)
+    let until = std::time::Instant::now() + limit;
+    let (mut code, mut docs) = (0, Vec::new());
     for m in &started.runs {
         let id = m.id.as_str();
         if !f.json {
             eprintln!("  ◌ launched: {id} — waiting…");
         }
-        let w = sc::wait(c, id, limit).await?;
-        code = code.max(sc::shown(c, f, id, Some(w)).await?);
+        let w = sc::wait(c, id, until.saturating_duration_since(std::time::Instant::now())).await?;
+        if f.json {
+            let (doc, exit) = sc::shown_doc(c, id, w).await?;
+            docs.push(doc);
+            code = code.max(exit);
+        } else {
+            code = code.max(sc::shown(c, f, id, Some(w)).await?);
+        }
+    }
+    if f.json {
+        crate::say(&serde_json::to_string_pretty(&docs).unwrap_or_default());
     }
     Ok(code)
 }

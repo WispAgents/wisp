@@ -43,6 +43,73 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A prompt that starts with "stop" (or "show", "wait", "reply", "btw") and a number is a prompt**: `wisp stop 2
+  servers that hang, then restart the last one` stopped your newest task. `stop` takes only task words.
+- **`--timeout` without `--wait` is refused** on a launch and `reply|rerun|resume|run` (it was dropped unchecked).
+- **A left task that was stopped or failed says so** in its notice, as `wisp wait` does (it said "✓ … finished").
+- **`-f=FILE` and `-o=DIR` work as `-f FILE`**: `wisp apply -f=other.yml` planned (and applied) the repo's own
+  `.wisp/`, `export -o=` printed instead of writing, `run -f=` was refused.
+- **`wisp fresh <task> --wait [--timeout …]` waits** for the fresh thread's turn and exits as `wisp wait` does.
+- **`--flag=value` reaches whoever reads it**: `ls --project=repo`, `rerun --project=…`, `crew create --notebook=…`
+  were refused as "a switch"; `-p=4800` and `-C=/x` are `-p 4800` and `-C /x` (they launched "-p=4800 ls"), an unknown
+  `-x=…` is refused, `--watch=false` is simply off, and nothing after `--` is rewritten.
+- **A `--try` mistake exits 2** (a usage error); it exited 1.
+- **`--switch=true|false` is the switch** (`--worktree=false` is `--no-worktree`): `--worktree=false "fix it"` launched
+  "false fix it" with a worktree, and `--json=true ls` launched "true ls"; any other value is a usage error.
+- **`wisp adopt --since <typo>` is refused**; it adopted every session ever. `adopt --all --json` prints one array.
+- **`untrack --json` and `stop <id> --json` print JSON naming the task** (text, and `{}`).
+- **A task command with a word too many is refused, never launched**: `wisp track <id> extra`, `resume last and add
+  tests`, `attach <id> now`, `held <id> start extra` each started a run titled with what was typed.
+- **`wisp ls --agent|--since|--project|--crew … ` keeps `--state`, `--limit` and `--all`** and refuses a bad state.
+- **`--try … --wait`** waits `--timeout` for both runs together and prints one JSON array with `--json`.
+- **`--json` is one JSON document** on `wisp run` (`{"id"}`, or the waited task) and `resume --wait`.
+- **`wisp blame <file>:<line>`** says when the file or line isn't there (it said "written by hand", exit 0).
+- **`untrack last`** works as `track last` does; **`task formula <unknown id>`** exits 4.
+- **`--compare` refuses a harness that isn't there before making any run** (exit 2); `--compare bogus,nope` made two
+  tasks that never started. With `--wait`, `--timeout` is for all the runs, and `--json` prints one array.
+- **`wisp stop A B` tries every task**, says each, and exits with the worst code; `--json` is one array naming each.
+- **`attach --json` and `show --watch --json` are refused** with the JSON ways (`wait --json`, `ls --watch --json`);
+  they printed the live text on stdout.
+- **`reply`, `rerun`, `resume` and `run` refuse what a launch refuses** (exit 2, nothing sent): `reply <id> --agent
+  nope` said "sent" and moved a running task to a harness that isn't there; `--effort bogus` was stored.
+- **`wisp stop A B` stops both** (it stopped A); `show` and `wait` refuse a second id instead of dropping it.
+- **A side question (`btw`) that failed says why and exits 1**; it printed a blank line.
+- **`--json` prints JSON** on `rerun`, `track`, `task export|formula`, `export` and `adopt`.
+- **`rerun` refuses a bad `--steps`, `--last` or `--from`**; it reran every step from the old commit.
+- **`wisp held <task>` without an action is refused**; it launched a task titled "held last".
+- **`last` and short ids work on every command that takes a task**: `wisp rerun|notes|resume last` launched a task
+  named "rerun last"; `task spec|export|formula|setup|history`, `track` and `fresh` refused `last` or a short id.
+- **`wisp resume <id> -d` resumes** (it printed the usage), **`--json` prints JSON**, and the resumed task runs where
+  the task ran (its repo), not in the folder `wisp resume` was typed in; `--on` sends the machine its own folder.
+- **`-C .` and `-C ../x` name the folder itself**: `wisp ls -C .` said "No tasks." and a launch with `-C .` was stored
+  in `/repo/.`.
+- **`wisp -C <repo> ls` lists exactly that repo's tasks**, a task launched in a subfolder too, and no longer another
+  repo's that shares its folder name; `ls --project <name>` takes subfolder tasks too.
+- **A task's 12-digit short id works** (`wisp show|wait|stop|rerun 01a22ed16ccf`, as `Wisp-Task:` trailers and
+  `.wisp/tasks/` file names carry it); it said "no task".
+- **`wisp machines follow` refuses an ssh or loopback machine**: it dropped the live link to asleep for good.
+- **`--on ''` is a usage error**, not "there's no machine ;".
+- **A task id that isn't there exits 4 from every command** (`notes`, `resume`, `rerun`, `task spec`, `ship`,
+  `merge`, `held`, `fresh`, here or `--on`), as `show` does; they exited 1. `held` says "no task", not "nothing is held".
+- **`wisp -C <repo> ls` lists the repo's tasks**: they run in worktrees, and it said "No tasks.".
+- **Two machines can't share a name** (`machines add|update` refuse it); MCP's `peer` no longer picks the first of two.
+- **`--on` is refused where it would act here**: `wisp --on box`, `desktop`, `serve`, `plugin new` and `machines …`.
+- **An offline machine's refusal says the way back from a terminal** (`wisp machines connect <name>`), and a command
+  refused at once while it's still down no longer says "within 30 s".
+- **`--wait` on `wisp run`, `rerun` and `resume` takes `--timeout` and exits as `wisp wait` does** (0 done, 1 failed,
+  3 asks, 124 timed out): they waited 30 minutes (rerun: without end) and exited 0 whatever the task did; `rerun
+  --timeout` printed the usage, and `resume --wait` didn't wait.
+- **A machine a refused `wisp machines stop` was reconnecting to comes back on its own**; it was left in error.
+- **`wisp mcp --on box` is refused**: it served this computer's wisp, so an editor set up that way acted here.
+- **A left task's notice on another machine no longer prints `◌ on <machine>`** before a command run here, and it
+  follows the machine through a rename.
+- **A verb's own `--on` is its own** wherever its plugin declares one: `wisp automations trigger switch --name n --on
+  false` (and `accounts watch ask`, `grid-client computer`) said "no machine false" and couldn't be run at all.
+- **`wisp machines stop` that can't stop a machine leaves it connected**: a loopback wisp refused, and the machine
+  was left off, every `--on` saying it was offline while its wisp ran.
+- **`wisp wait <id> --on box --timeout 40s` returns at its timeout with 124** when box goes away mid-wait; it took
+  70 s and exited 1, "failed", for a task still running there.
+- **`wisp ls --watch --on box` with box offline says so and exits 1**; it retried forever without a word.
 - **A command for a machine that's down is dropped, never run later**: `wisp "…" --on box` while box (over ssh, or
   another wisp here) was down waited 10 minutes, said it failed, and the task started when box came back. It now
   says within 30 s that box is offline and nothing was sent; a cloud box waking still takes it.

@@ -130,8 +130,14 @@ async fn dispatch(p: &Parsed, user_home: &Path, cwd: &Path) -> Result<i32> {
     // scripted commands go to the advertised wisp unless --port was given
     let port = if f.port_given { f.port } else { client::discover(&home).unwrap_or(f.port) };
     // `--on <machine>`: every command from here runs on that peer (ADR-0041)
-    if let Some(m) = &f.on {
+    if let Some(m) = &f.on
+        && !(f.on_after_words && verb_owns_on(p, &home, port).await)
+    {
         client::set_on(m);
+    }
+    if let Some(slip) = here_only(p).or_else(|| mcp_slip(p)).or_else(|| live_json(p)) {
+        eprintln!("  ✗ {slip}");
+        return Ok(cli::USAGE_EXIT);
     }
     let rest = p.words.get(1..).unwrap_or_default();
     // a task this terminal left running that finished, asks or failed: one line before anything else
@@ -162,7 +168,7 @@ async fn dispatch(p: &Parsed, user_home: &Path, cwd: &Path) -> Result<i32> {
     }
     // a prompt with a flag no launch takes (`wisp "fix it" --mdoe plan`, audit H2) or a bad --mode/--effort/--model:
     // refused, nothing launched
-    if let Some((said, code)) = words::launch_refused(p) {
+    if let Some((said, code)) = launch_refusal(p, port).await {
         eprintln!("  ✗ {said}");
         return Ok(code);
     }
@@ -181,14 +187,7 @@ async fn dispatch(p: &Parsed, user_home: &Path, cwd: &Path) -> Result<i32> {
     }
     match p.command {
         Some("grid") => return extras::grid(&p.argv),
-        Some("mcp") => {
-            // the stdio server takes `--repo <dir>` only: any other flag is a slip (`wisp mcp tools --x` served on)
-            if let Some(bad) = words::stray_flag("mcp", &["--repo"], &p.argv) {
-                eprintln!("  ✗ wisp mcp doesn't take {bad}\n{}", words::usage("mcp"));
-                return Ok(cli::USAGE_EXIT);
-            }
-            return repo_cli::mcp(&p.argv, cwd, port).await;
-        }
+        Some("mcp") => return repo_cli::mcp(&p.argv, cwd, port).await,
         Some("skill") => {
             extras::skill(p.words.get(1).map(String::as_str), f, user_home, cwd)?;
             if p.words.get(1).map(String::as_str) == Some("install") {
@@ -273,6 +272,64 @@ async fn asked_help(p: &Parsed, home: &Path, port: u16) -> Option<i32> {
 /// The catalogue for help and refusals, never starting wisp (audit M3: `wisp serve --bogus` started a background
 /// daemon to say serve's usage): the running wisp's (`first`: only what [`cli::shown_for`] reads for it; None: all
 /// [`cli::shown`] offers), else the one the last read left in `home`. `true`: from the running wisp.
+/// `--json` on a live view in the terminal (`attach`, `show --watch`): its text went to stdout (QA 2026-11-30); a script
+/// waits for the task or watches the list.
+fn live_json(p: &Parsed) -> Option<String> {
+    let live = matches!(p.command, Some("attach")) || (p.command == Some("show") && p.flags.watch);
+    (live && p.flags.json && p.literal == args::Literal::No).then(|| {
+        format!("wisp {} follows a task live in the terminal: for JSON, wisp wait <task> --json or wisp ls --watch --json", p.words[0])
+    })
+}
+
+/// What `wisp mcp` was given that it can't take. It takes `--repo <dir>` only: any other flag is a slip (`wisp mcp
+/// tools --x` served on).
+fn mcp_slip(p: &Parsed) -> Option<String> {
+    if p.command != Some("mcp") {
+        return None;
+    }
+    let bad = words::stray_flag("mcp", &["--repo"], &p.argv)?;
+    Some(format!("wisp mcp doesn't take {bad}\n{}", words::usage("mcp")))
+}
+
+/// `--on <machine>` on a command that is this computer's own: refused, never run here as if it ran there (QA
+/// 2026-11-30). `wisp mcp --on box` served here, so an editor set up that way acted on the wrong computer; `wisp
+/// plugin new --on box` made the plugin here and listed it on box (so nowhere); `wisp --on box`, `desktop`, `serve`
+/// opened or started this wisp; `wisp machines … --on box` listed and changed this computer's machines.
+fn here_only(p: &Parsed) -> Option<String> {
+    let on = p.flags.on.as_ref().filter(|_| p.literal == args::Literal::No)?;
+    let first = p.words.first().map(String::as_str);
+    let what = match (p.command, first) {
+        (Some("mcp"), _) => "wisp mcp serves this computer's wisp: set your editor up on {on} (wisp mcp there)",
+        (Some("serve" | "desktop"), _) | (None, None) => "wisp opens this computer's wisp: open it on {on}, or use --on with a command",
+        (Some("plugin" | "plugins"), _) if p.words.get(1).map(String::as_str) == Some("new") => {
+            "wisp plugin new makes the plugin on this computer: run it on {on}"
+        }
+        (_, Some("machines")) => "wisp machines is this computer's list of machines: drop --on {on}",
+        _ => return None,
+    };
+    Some(what.replace("{on}", on))
+}
+
+/// Whether the words name a generated verb with an `on` field of its own (`automations trigger switch`, `accounts
+/// watch ask`, `grid-client computer`, `crew create`): its `--on` after the words is its own, read from argv by the
+/// verb, not the machine to run on. A fixed list of four verbs missed the rest: `--on false` was "no machine false"
+/// and the verb couldn't be run at all (QA 2026-11-30). The catalogue as the running wisp lists it, else as it was
+/// last left here; a verb listed before its plugin woke is asked for again, woken.
+async fn verb_owns_on(p: &Parsed, home: &Path, port: u16) -> bool {
+    if p.command.is_some() || p.literal != args::Literal::No {
+        return false;
+    }
+    let Some((cat, running)) = quiet_catalogue(home, port, None).await else { return false };
+    let Some((v, _)) = cat.resolve(&p.words) else { return false };
+    if v.info.args.is_some() || !running {
+        return v.spec.field("on").is_some();
+    }
+    let Ok(c) = Client::connect(port, false).await else { return false };
+    let Ok(list) = c.cmd("cli.catalogue", json!({ "wake": v.info.id })).await else { return false };
+    let Ok(list) = serde_json::from_value::<Vec<wisp_kernel::CommandInfo>>(list) else { return false };
+    wisp_cli_core::verbs::Catalogue::new(list).by_id(&v.info.id).is_some_and(|w| w.spec.field("on").is_some())
+}
+
 async fn quiet_catalogue(home: &Path, port: u16, first: Option<&String>) -> Option<(wisp_cli_core::verbs::Catalogue, bool)> {
     if let Ok(c) = Client::connect(port, false).await
         && let Ok(full) = cli::catalogue(&c, home).await
@@ -405,6 +462,18 @@ fn plugin_word(word: &str) -> bool {
 /// wisp as code (ADR-0026, ADR-0027): apply, diff, validate, schema, export; task spec/export/formula,
 /// rerun, run -f, run <workflow|task>. None: the words aren't one of them.
 async fn as_code(p: &Parsed, port: u16, cwd: &Path, home: &Path) -> Result<Option<i32>> {
+    // `rerun`/`resume`/`run` run here, before dispatch's own check: theirs first (`rerun --effort bogus` stored it)
+    if words::steering(p).is_some()
+        && let Some((said, code)) = launch_refusal(p, port).await
+    {
+        eprintln!("  ✗ {said}");
+        return Ok(Some(code));
+    }
+    code_verbs(p, port, cwd, home).await
+}
+
+/// [`as_code`]'s commands.
+async fn code_verbs(p: &Parsed, port: u16, cwd: &Path, home: &Path) -> Result<Option<i32>> {
     let words = &p.words;
     let Some(first) = words.first().map(String::as_str) else { return Ok(None) };
     if p.literal == args::Literal::Task {
@@ -448,7 +517,10 @@ async fn as_code(p: &Parsed, port: u16, cwd: &Path, home: &Path) -> Result<Optio
         "ls" | "list" if p.argv.iter().any(|a| a == "--repo") => {
             repo_cli::log(&p.argv, &code::Opts { words: Vec::new(), ..o.clone() }, cwd)?
         }
-        "resume" if o.words.len() == 1 => repo_cli::resume(&connect().await?, &o, cwd).await?,
+        // `-d` as launches take it: resume returns with the new id already (it printed the usage)
+        "resume" if undetached(&o.words).len() == 1 => {
+            repo_cli::resume(&connect().await?, &code::Opts { words: undetached(&o.words), ..o }, &p.flags, cwd).await?
+        }
         "secret" => secret_cli::run(&connect().await?, &o.words).await?,
         "adopt" => repo_cli::adopt(&connect().await?, &p.argv, &o, cwd).await?,
         "fmt" if o.words.is_empty() => folder::fmt_cmd(&o, cwd)?,
@@ -484,14 +556,14 @@ async fn as_code(p: &Parsed, port: u16, cwd: &Path, home: &Path) -> Result<Optio
             }
             code::export_cmd(&c, &o).await?
         }
-        "ls" | "list" if history_cli::wants_history(&o) && !p.flags.watch => history_cli::ls(&connect().await?, &o, cwd).await?,
+        "ls" | "list" if history_cli::wants_history(&o) && !p.flags.watch => history_cli::ls(&connect().await?, &o, &p.flags, cwd).await?,
         "history" if o.words.first().map(String::as_str) == Some("export") => history_cli::export(&connect().await?, &o, cwd).await?,
         "import" if o.words.len() <= 1 => history_cli::import(&connect().await?, &o, home, cwd).await?,
         // `-d`/`--detach` as launches take it (audit C #12): a rerun returns with its id already, so it changes nothing
         "rerun"
             if {
                 let w = undetached(&o.words);
-                (w.len() == 1 && args::session_id(&w[0])) || o.last.is_some()
+                (w.len() == 1 && scripted::names_task(&w[0])) || o.last.is_some()
             } =>
         {
             let o = code::Opts { words: std::iter::once("rerun".to_owned()).chain(undetached(&o.words)).collect(), ..o };
@@ -566,10 +638,12 @@ async fn shared_and_cloud(first: &str, p: &Parsed, o: &code::Opts, port: u16, cw
     let o = o.clone();
     let code = match first {
         "task" if matches!(o.words.first().map(String::as_str), Some("spec" | "export" | "formula" | "setup")) && o.words.len() >= 2 => {
-            tasks_cli::task(&connect().await?, &o).await?
+            let c = connect().await?;
+            tasks_cli::task(&c, &scripted::with_whole_id(&c, o, 1).await?).await?
         }
         "task" if o.words.first().map(String::as_str) == Some("history") && o.words.len() == 2 => {
-            history_cli::task_history(&connect().await?, &o.words[1], o.json).await?
+            let c = connect().await?;
+            history_cli::task_history(&c, &scripted::whole_id(&c, &o.words[1]).await?, o.json).await?
         }
         "share" if o.words.len() == 1 && args::session_id(&o.words[0]) => share_cli::share(&connect().await?, &o, cwd).await?,
         "share"
@@ -582,19 +656,21 @@ async fn shared_and_cloud(first: &str, p: &Parsed, o: &code::Opts, port: u16, cw
             events_cli::run(&connect().await?, &p.argv, o.json).await?
         }
         // `wisp notes <task>`, `--set …` or bare (WISP_TASK); "notes on the refactor" stays a task
-        "notes" if o.words.first().is_none_or(|w| args::session_id(w) || w.starts_with("--set")) => {
-            notes_cli::run(&connect().await?, &o.words, o.json).await?
+        "notes" if o.words.first().is_none_or(|w| scripted::names_task(w) || w.starts_with("--set")) => {
+            let c = connect().await?;
+            notes_cli::run(&c, &scripted::with_whole_id(&c, o.clone(), 0).await?.words, o.json).await?
         }
         // `wisp fresh <task>` or bare (WISP_TASK); "fresh look at the parser" stays a task. `-d`/`--detach` as launches
         // take it (audit G17 printed the usage): fresh returns once the thread is asked for, so it changes nothing
         "fresh"
             if {
                 let w = undetached(&o.words);
-                w.first().is_none_or(|w| args::session_id(w)) && w.len() <= 1
+                w.first().is_none_or(|w| scripted::names_task(w)) && w.len() <= 1
             } =>
         {
-            let o = code::Opts { words: undetached(&o.words), ..o };
-            fresh_cli::run(&connect().await?, &o).await?
+            let c = connect().await?;
+            let o = scripted::with_whole_id(&c, code::Opts { words: undetached(&o.words), ..o }, 0).await?;
+            fresh_cli::run(&c, &o).await?
         }
         "shares" if o.words.is_empty() => cloud_cli::shares(&connect().await?, &o).await?,
         "cloud"
@@ -927,6 +1003,22 @@ async fn add(user_home: &Path, port: u16, what: Option<&String>, cwd: &Path, cwd
     Ok(())
 }
 
+/// [`words::launch_refused`], and an `--agent` that names no harness here (or on `--on`'s machine) on a command that
+/// steers a run: `wisp reply <id> hi --agent nope` said "sent" and moved a running task to a harness that isn't there
+/// (QA 2026-11-30). A launch checks its own agent when it connects.
+async fn launch_refusal(p: &Parsed, port: u16) -> Option<(String, i32)> {
+    if let Some(r) = words::launch_refused(p) {
+        return Some(r);
+    }
+    let steers = words::steering(p).is_some_and(|c| c != "run");
+    if !steers || p.flags.agent.is_none() {
+        return None;
+    }
+    let c = Client::connect(port, false).await.ok()?;
+    let no = scripted::unknown_agent(&c, p.flags.agent.as_deref()).await?;
+    Some((no.trim_start().trim_start_matches('✗').trim().to_owned(), cli::USAGE_EXIT))
+}
+
 /// `wisp "task"`: launched on the running wisp (one starts if none answers). In a terminal it stays
 /// attached (the run live, then a reply box); `-d`, or no terminal, returns with its id.
 async fn launch_and_open(p: &Parsed, home: &Path, port: u16, cwd: &str) -> Result<i32> {
@@ -970,6 +1062,6 @@ async fn launch_and_open(p: &Parsed, home: &Path, port: u16, cwd: &str) -> Resul
     }
     // a task on a machine is followed there (`--on`): the bare `wisp attach <id>` looked for it here
     say(&format!("  ◌ launched: {title}  ({id})\n    {}", client::attach_cmd(&id)));
-    attach::remember(home, &id, &title, c.on());
+    attach::remember(home, &id, &title, c.on_id().as_deref());
     Ok(0)
 }

@@ -44,6 +44,7 @@ async fn add(st: &Arc<State>, a: AddArgs) -> Res<PeerView> {
     let kind = a.transport.clone().filter(|k| !k.is_empty()).unwrap_or_else(|| SSH.to_owned());
     let t = st.transport(&kind)?;
     let cl = t.clean(&a, None)?;
+    name_free(st, cl.name.as_deref(), None)?;
     let id = new_id(st);
     let row = PeerRow {
         id: id.clone(),
@@ -69,6 +70,16 @@ async fn add(st: &Arc<State>, a: AddArgs) -> Res<PeerView> {
     st.view(&id)
 }
 
+/// A machine's name is how `--on`, MCP's `peer` and every verb find it: one another machine has (any case) is refused.
+/// Two named `bee` made `--on bee` fail for scripts that worked, while MCP took the first (QA 2026-11-30).
+fn name_free(st: &State, name: Option<&str>, me: Option<&str>) -> Res<()> {
+    let Some(name) = name.filter(|n| !n.is_empty()) else { return Ok(()) };
+    match st.peers().into_iter().find(|p| p.name.eq_ignore_ascii_case(name) && Some(p.id.as_str()) != me) {
+        Some(p) => Err(MachinesError::Invalid(format!("{} is the name of another machine ({}): pick another.", p.name, p.id))),
+        None => Ok(()),
+    }
+}
+
 async fn update(st: &Arc<State>, a: c::UpdateArgs) -> Res<PeerView> {
     let prev = st.peer(&a.id)?;
     if a.set.transport.as_deref().is_some_and(|k| !k.is_empty() && k != prev.transport) {
@@ -76,6 +87,7 @@ async fn update(st: &Arc<State>, a: c::UpdateArgs) -> Res<PeerView> {
     }
     let t = st.transport(&prev.transport)?;
     let cl = t.clean(&a.set, Some(&prev))?;
+    name_free(st, cl.name.as_deref(), Some(&prev.id))?;
     let mut row = prev.clone();
     row.name = cl.name.unwrap_or(row.name);
     row.address = cl.address.unwrap_or(row.address);
@@ -141,9 +153,20 @@ async fn stop(st: &Arc<State>, a: c::StopArgs) -> Res<PeerView> {
     let row = st.peer(&a.id)?;
     let t = st.transport(&row.transport)?;
     let pid = st.with_link(&a.id, |l| l.conn.status.remote.as_ref().and_then(|r| r.pid).or(l.conn.status.stale)).flatten();
+    let was = st.with_link(&a.id, |l| l.conn.status.state);
+    // the link goes first, so its reconnect doesn't race the stop
     manager::disconnect(st, &a.id);
     let secret = manager::secret_of(st, &a.id).await;
-    t.stop_remote(row, pid, Arc::new(PeerIo::quiet_with(&a.id, secret))).await?;
+    if let Err(e) = t.stop_remote(row, pid, Arc::new(PeerIo::quiet_with(&a.id, secret))).await {
+        // nothing was stopped (a loopback wisp can't be from here, an ssh one failed): the link comes back as it was.
+        // It stayed off, and every `--on` said the machine was offline while its wisp ran (QA 2026-11-30)
+        // retrying, as a link that was up or on its way does: without it, one that was reconnecting failed its one try
+        // and stayed in error after the machine came back (QA 2026-11-30)
+        if was.is_some_and(|s| matches!(s, PeerState::Online | PeerState::Connecting | PeerState::Reconnecting | PeerState::Asleep)) {
+            let _ = manager::connect(st, &a.id, true);
+        }
+        return Err(e.into());
+    }
     if a.restart {
         manager::connect(st, &a.id, false)?;
     }
@@ -216,7 +239,7 @@ async fn route(st: &Arc<State>, a: c::RouteArgs) -> Res<Value> {
     if state == PeerState::Online || wakes_up {
         lock(&st.gave_up).remove(&id);
     } else if lock(&st.gave_up).get(&id).is_some_and(|at| st.now() - at < GAVE_UP_MS) {
-        return Err(MachinesError::Offline(route::gone_words(&row.name)));
+        return Err(MachinesError::Offline(route::still_gone_words(&row.name)));
     }
     let (tx, rx) = tokio::sync::oneshot::channel();
     lock(&st.waiters).entry(a.mid.clone()).or_default().push(tx);

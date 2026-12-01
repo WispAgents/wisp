@@ -213,6 +213,16 @@ fn a_crew_verbs_own_on_is_not_the_machine() {
     assert_eq!(p(&["runtime", "list", "--on", "laptop"]).flags.on.as_deref(), Some("laptop"));
 }
 
+/// QA 2026-11-30: `wisp automations trigger switch --name n --on false` was "no machine false": `--on` after the words
+/// is marked so the catalogue decides whether the verb owns it; before them it is always the machine.
+#[test]
+fn on_after_the_words_is_marked_for_the_catalogue() {
+    let x = p(&["automations", "trigger", "switch", "--name", "n", "--on", "false"]);
+    assert_eq!((x.flags.on.as_deref(), x.flags.on_after_words), (Some("false"), true));
+    let y = p(&["--on", "bee", "automations", "trigger", "switch", "--name", "n"]);
+    assert_eq!((y.flags.on.as_deref(), y.flags.on_after_words), (Some("bee"), false));
+}
+
 /// QA 2026-11-30: `wisp machines add --port 2299` set this CLI's server port; the machine was saved with 4477.
 #[test]
 fn machines_add_owns_its_port() {
@@ -304,4 +314,48 @@ fn a_watch_refuses_a_flag_it_does_not_read() {
     let show = refused(&["show", "--watch", "abc123abc123", "--stat"]).expect("show --watch --stat ran");
     assert!(show.starts_with("  ✗ wisp show doesn't take --stat\n"), "{show}");
     assert_eq!(refused(&["ls", "--watch", "--state", "running", "--agent", "codex"]), None);
+}
+
+/// QA 2026-11-30: `wisp ls -C .` matched no task (`/repo/.`), and `-C ../x` none either.
+#[test]
+fn a_folder_is_named_without_dot_steps() {
+    let (home, cwd) = (Path::new("/h"), Path::new("/code/repo"));
+    assert_eq!(expand(".", home, cwd), PathBuf::from("/code/repo"));
+    assert_eq!(expand("../plain", home, cwd), PathBuf::from("/code/plain"));
+    assert_eq!(expand("./a/../b/", home, cwd), PathBuf::from("/code/repo/b"));
+    assert_eq!(expand("~/x/./y", home, cwd), PathBuf::from("/h/x/y"));
+}
+
+/// QA 2026-11-30: `--worktree=false` made `false` the prompt's first word (and launched with a worktree); `--json=true ls`
+/// launched "true ls". A switch takes true or false, a value flag its value.
+#[test]
+fn a_switch_given_a_value_is_the_switch_or_its_other_form() {
+    let x = p(&["--worktree=false", "fix", "the", "test"]);
+    assert_eq!((x.flags.worktree, x.words.join(" ")), (Some(false), "fix the test".to_owned()));
+    let y = p(&["--json=true", "ls"]);
+    assert!(y.flags.json && y.words == ["ls"], "{:?}", y.words);
+    assert!(!p(&["--json=false", "ls"]).flags.json, "false: not given");
+    assert_eq!(p(&["ls", "--state=review"]).flags.state.as_deref(), Some("review"), "a value flag keeps its value");
+}
+
+/// QA 2026-11-30 (round 12): a switch to wisp but a value to a command (`ls --project=repo`, `crew create
+/// --notebook=x`) is left whole for the command; after `--` nothing is rewritten; `-p=4800` is `-p 4800`.
+#[test]
+fn a_flag_with_a_value_is_left_to_whoever_reads_it() {
+    assert!(p(&["ls", "--project=repo2"]).argv.contains(&"--project=repo2".to_owned()));
+    assert!(p(&["crew", "create", "--notebook=keeps-notes"]).argv.contains(&"--notebook=keeps-notes".to_owned()));
+    let lit = p(&["-d", "--", "--wait=forever is the bug"]);
+    assert_eq!(lit.words, ["--wait=forever is the bug"], "after --, as typed");
+    assert_eq!(p(&["-p=4800", "ls"]).flags.port, 4800);
+    assert!(p(&["-z=4", "fix", "it"]).strays.contains(&"-z=4".to_owned()), "an unknown short flag is refused");
+}
+
+/// QA 2026-11-30: `wisp stop 2 servers that hang, then restart the last one` stopped the newest task (through its
+/// `last`); a number names no task.
+#[test]
+fn stop_takes_only_task_words() {
+    assert_eq!(p(&["stop", "2", "servers", "that", "hang", "then", "restart", "the", "last", "one"]).command, None);
+    assert_eq!(p(&["stop", "last"]).command, Some("stop"));
+    assert_eq!(p(&["stop", "01a22f3459e37766", "last"]).command, Some("stop"));
+    assert_eq!(p(&["show", "3", "bugs", "in", "the", "parser"]).command, None);
 }

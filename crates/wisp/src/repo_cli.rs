@@ -147,7 +147,8 @@ fn commits_of(root: &Path, id: &str) -> Vec<String> {
 /// repo's history (its store: files, notes or LFS), for you to commit.
 #[allow(clippy::many_single_char_names)]
 pub async fn track(c: &Client, o: &Opts, cwd: &Path) -> Result<i32> {
-    let id = o.words.first().ok_or_else(|| CliError::said("wisp track <task id>"))?;
+    // `last` and a short id, as every command that takes a task (QA 2026-11-30: `track last` said "no task last")
+    let id = crate::scripted::whole_id(c, o.words.first().ok_or_else(|| CliError::said("wisp track <task id>"))?).await?;
     let mut a = json!({ "id": id });
     if let Some(l) = &o.level {
         a["level"] = json!(l);
@@ -158,6 +159,10 @@ pub async fn track(c: &Client, o: &Opts, cwd: &Path) -> Result<i32> {
         a["repo"] = json!(root(cwd).display().to_string());
     }
     let t = c.cmd("history.track", a).await?;
+    if o.json {
+        say(&serde_json::to_string_pretty(&t).unwrap_or_default());
+        return Ok(0);
+    }
     let st = crate::cli::style();
     for f in t["files"].as_array().into_iter().flatten().filter_map(Value::as_str) {
         say(&format!("  {} {f}", wisp_cli_core::term::paint(&st, wisp_cli_core::term::GREEN, "+")));
@@ -166,7 +171,7 @@ pub async fn track(c: &Client, o: &Opts, cwd: &Path) -> Result<i32> {
     let pr = t["pr"].as_str().map_or_else(String::new, |p| format!(", {p}"));
     say(&format!(
         "  tracked {} ({}{}{pr}): commit .wisp/ with your changes",
-        repo::short(id),
+        repo::short(&id),
         s(&t, "store"),
         if n > 0 { format!(", {n} things scrubbed") } else { String::new() }
     ));
@@ -200,11 +205,18 @@ fn remove_task(root: &Path, id: &str, keep: Option<&str>) -> Vec<String> {
 pub async fn untrack_cmd(c: Option<&Client>, o: &Opts, cwd: &Path) -> Result<i32> {
     let id = o.words.first().ok_or_else(|| CliError::said("wisp untrack <task id> [--keep report|spec]"))?;
     let Some(c) = c else { return untrack(o, cwd) };
+    // `last` as `track last` takes it (it said "last isn't tracked here", QA 2026-11-30)
+    let id = &crate::scripted::whole_id(c, id).await?;
     let mut a = json!({ "id": id, "repo": root(cwd).display().to_string() });
     if let Some(k) = o.level.as_deref().filter(|l| matches!(*l, "report" | "spec")) {
         a["keep"] = json!(k);
     }
     let g = c.cmd("history.untrack", a).await?;
+    // `--json` as `track --json` (it printed the file lines; QA 2026-11-30)
+    if o.json {
+        say(&serde_json::to_string_pretty(&json!({ "id": id, "files": g["files"] })).unwrap_or_default());
+        return Ok(0);
+    }
     for f in g["files"].as_array().into_iter().flatten().filter_map(Value::as_str) {
         say(&format!("  - {f}"));
     }
@@ -403,6 +415,25 @@ pub fn blame(root: &Path, target: &str) -> Value {
     json!({ "target": target, "kind": if shas.is_empty() { "unknown" } else { "commits" }, "commits": shas.len(), "byHand": hand, "tasks": tasks })
 }
 
+/// `<file>:<line>` names a line that's there: a missing file or a line past its end said "no task behind it (written
+/// by hand)" and exited 0 (QA 2026-11-30). Anything else (a commit, `#12`, a task id) is the server's to read.
+fn place_there(target: &str, cwd: &Path) -> Result<()> {
+    let Some((file, line)) = target.rsplit_once(':') else { return Ok(()) };
+    // `C:\repo\f.rs` is a Windows path, not a file and a line
+    if file.is_empty() || file.starts_with('#') || (file.len() == 1 && !line.bytes().all(|b| b.is_ascii_digit())) {
+        return Ok(());
+    }
+    let n: usize =
+        line.parse().ok().filter(|n| *n > 0).ok_or_else(|| CliError::Usage(format!("{target}: <file>:<line>, a line from 1")))?;
+    let path = if Path::new(file).is_absolute() { Path::new(file).to_path_buf() } else { cwd.join(file) };
+    let text = std::fs::read_to_string(&path).map_err(|_| CliError::said(format!("no file {file} here")))?;
+    let lines = text.lines().count();
+    if n > lines {
+        return Err(CliError::said(format!("{file} has {lines} lines, not {n}")));
+    }
+    Ok(())
+}
+
 fn show_blame(b: &Value) {
     let tasks = b["tasks"].as_array().cloned().unwrap_or_default();
     if tasks.is_empty() {
@@ -477,26 +508,38 @@ pub fn log(argv: &[String], o: &Opts, cwd: &Path) -> Result<i32> {
 }
 
 /// `wisp resume <id>`: a new task that carries on from where that one stopped, on today's code.
-pub async fn resume(c: &Client, o: &Opts, cwd: &Path) -> Result<i32> {
-    let id = o.words.first().ok_or_else(|| CliError::said("wisp resume <task id>"))?;
+pub async fn resume(c: &Client, o: &Opts, f: &crate::args::Flags, cwd: &Path) -> Result<i32> {
+    // `--wait [--timeout …]` as every launch takes it: it returned at once, exit 0 (QA 2026-11-30)
+    let limit = crate::scripted::wait_limit(o.timeout.as_deref().or(f.timeout.as_deref()))?;
+    let id = &crate::scripted::whole_id(c, o.words.first().ok_or_else(|| CliError::said("wisp resume <task id>"))?).await?;
     let root = root(cwd);
     let all = tracked(&root);
-    let (title, spec, report, full) = if let Some(t) = find(&all, id) {
+    // a task this repo tracks resumes here; any other (and every one `--on` a machine, whose folders aren't this
+    // computer's) where it ran: its repo, not the folder `wisp resume` was typed in (QA 2026-11-30: `cd /tmp; wisp
+    // resume <id>` ran it in /tmp, and `--on box` sent box this computer's folder)
+    let tracked_here = if c.on().is_none() { find(&all, id) } else { None };
+    let (title, spec, report, full, at) = if let Some(t) = tracked_here {
         let md = std::fs::read_to_string(root.join(t.path.replace(".task.yml", ".report.md"))).unwrap_or_default();
-        (s(&t.doc, "title").to_owned(), t.doc["spec"].clone(), md, t.id().to_owned())
+        (s(&t.doc, "title").to_owned(), t.doc["spec"].clone(), md, t.id().to_owned(), root.display().to_string())
     } else {
         let task = c.cmd("runtime.get", json!({ "id": id })).await?;
         let spec = c.cmd("runtime.spec", json!({ "id": id })).await.unwrap_or_default();
         let p = c.cmd("share.preview", json!({ "id": id, "level": "report" })).await.unwrap_or_default();
         let md = p.pointer("/bundle/report").map(|r| repo::report_md(s(&task, "title"), r)).unwrap_or_default();
-        (s(&task, "title").to_owned(), spec, md, s(&task, "id").to_owned())
+        let ran = [task.pointer("/ext/wisp.worktrees/root"), spec.get("cwd"), task.get("cwd")]
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .find(|p| !p.is_empty())
+            .map_or_else(|| root.display().to_string(), str::to_owned);
+        (s(&task, "title").to_owned(), spec, md, s(&task, "id").to_owned(), ran)
     };
     let report: String = report.chars().take(6000).collect();
     let prompt = format!(
         "Carry on with an earlier task: \"{title}\".\n\nWhat was asked then:\n{}\n\nWhat happened (its report):\n{report}\n\nPick it up from there, on the code as it is today.",
         s(&spec, "prompt")
     );
-    let mut a = json!({ "prompt": prompt, "title": format!("{title} (resumed)"), "cwd": root.display().to_string(), "lineage": { "forkOf": full } });
+    let mut a = json!({ "prompt": prompt, "title": format!("{title} (resumed)"), "cwd": at, "lineage": { "forkOf": full } });
     if let Some(ag) = spec.get("agent").and_then(Value::as_str).filter(|x| !x.is_empty()) {
         a["agent"] = json!(ag);
     }
@@ -504,7 +547,17 @@ pub async fn resume(c: &Client, o: &Opts, cwd: &Path) -> Result<i32> {
         a[k] = v.clone();
     }
     let made = c.cmd("runtime.create", a).await?;
-    say(&format!("  ◌ resumed {} as {}  {}", repo::short(&full), s(&made, "id"), crate::client::attach_cmd(s(&made, "id"))));
+    // with --wait the waited task is the one document (it printed this first, then the task: two; QA 2026-11-30)
+    if (o.json || f.json) && (o.wait || f.wait) {
+        eprintln!("  ◌ resumed {} as {}", repo::short(&full), s(&made, "id"));
+    } else if o.json || f.json {
+        say(&serde_json::to_string_pretty(&json!({ "id": s(&made, "id"), "resumed": full })).unwrap_or_default());
+    } else {
+        say(&format!("  ◌ resumed {} as {}  {}", repo::short(&full), s(&made, "id"), crate::client::attach_cmd(s(&made, "id"))));
+    }
+    if o.wait || f.wait {
+        return crate::scripted::wait_shown(c, f, s(&made, "id"), limit).await;
+    }
     Ok(0)
 }
 
@@ -554,8 +607,13 @@ pub async fn adopt(c: &Client, argv: &[String], o: &Opts, cwd: &Path) -> Result<
     if has("--all") {
         let now =
             std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(0));
-        let since = o.since.as_deref().and_then(|t| crate::history_cli::since_ms(t, now).ok()).unwrap_or(0);
+        // a `--since` typo is said: it was read as no window, and every session ever was adopted (QA 2026-11-30)
+        let since = o.since.as_deref().map(|t| crate::history_cli::since_ms(t, now)).transpose()?.unwrap_or(0);
         want = sessions.iter().filter(|x| x["updatedAt"].as_i64().unwrap_or(0) >= since).map(|x| s(x, "id").to_owned()).collect();
+    }
+    if want.is_empty() && o.json {
+        say(&serde_json::to_string_pretty(&sessions).unwrap_or_default());
+        return Ok(0);
     }
     if want.is_empty() {
         if sessions.is_empty() {
@@ -569,6 +627,7 @@ pub async fn adopt(c: &Client, argv: &[String], o: &Opts, cwd: &Path) -> Result<
         }
         return Ok(0);
     }
+    let mut adopted = Vec::new();
     for id in want {
         let harness = sessions
             .iter()
@@ -576,12 +635,20 @@ pub async fn adopt(c: &Client, argv: &[String], o: &Opts, cwd: &Path) -> Result<
             .map_or_else(|| if id.len() == 36 && id.contains('-') { "claude" } else { "codex" }.to_owned(), |x| s(x, "harness").to_owned());
         let made = c.cmd("runtime.adoptSession", json!({ "harness": harness, "id": id })).await?;
         let task = s(&made, "id").to_owned();
-        say(&format!("  ✓ {harness} session {id} → task {task} (a follow-up continues it there)"));
+        if o.json {
+            // one array after the loop: a line each was several documents (QA 2026-11-30)
+            adopted.push(json!({ "harness": harness, "session": id, "id": task }));
+        } else {
+            say(&format!("  ✓ {harness} session {id} → task {task} (a follow-up continues it there)"));
+        }
         if track {
             let mut o2 = o.clone();
             o2.words = vec![task];
             track_in(c, &o2, &root).await?;
         }
+    }
+    if o.json {
+        say(&serde_json::to_string_pretty(&adopted).unwrap_or_default());
     }
     Ok(0)
 }
@@ -594,6 +661,9 @@ async fn track_in(c: &Client, o: &Opts, root: &Path) -> Result<i32> {
 
 /// `wisp blame`: `history.blame` when a wisp answers (with how much is still there), else offline here.
 pub async fn blame_any(c: Option<&Client>, o: &Opts, cwd: &Path) -> Result<i32> {
+    if let Some(t) = o.words.first() {
+        place_there(t, cwd)?;
+    }
     let Some(c) = c else { return blame_cmd(o, cwd) };
     let target = o.words.first().ok_or_else(|| CliError::said("wisp blame <file>:<line> | <file> | <commit> | #<pr> | <task id>"))?;
     let b = c.cmd("history.blame", json!({ "target": target, "repo": root(cwd).display().to_string() })).await?;

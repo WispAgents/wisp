@@ -115,6 +115,8 @@ impl Runtime {
 
     /// `runtime.held` with any of its actions (Run without them too).
     pub async fn held_as(self: &Arc<Self>, id: &str, action: wisp_runtime_api::commands::ReleaseAction, yes: bool) -> Result<()> {
+        // a task that isn't there says so (`no task <id>`), not "nothing is held" (QA 2026-11-30)
+        self.get(id).await?;
         let turn = self
             .last_turn(id)
             .await?

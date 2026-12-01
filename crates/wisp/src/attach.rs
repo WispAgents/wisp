@@ -36,6 +36,8 @@ pub struct Mode {
 enum Ev {
     Chunk(bytes::Bytes),
     Ended,
+    /// the stream was answered with an error (a machine `--on` names is offline: the proxy's 503), its words
+    Refused(String),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -117,14 +119,27 @@ fn open(c: &Client, events: &str, params: &BTreeMap<String, String>, tx: mpsc::S
         b = b.header("x-wisp-token", t);
     }
     tokio::spawn(async move {
-        if let Ok(mut r) = b.send().await
-            && r.status().is_success()
-        {
-            while let Ok(Some(chunk)) = r.chunk().await {
-                if tx.send(Ev::Chunk(chunk)).await.is_err() {
-                    return;
+        match b.send().await {
+            Ok(mut r) if r.status().is_success() => {
+                while let Ok(Some(chunk)) = r.chunk().await {
+                    if tx.send(Ev::Chunk(chunk)).await.is_err() {
+                        return;
+                    }
                 }
             }
+            Ok(r) => {
+                let status = r.status().as_u16();
+                let said: Value = r.json().await.unwrap_or_default();
+                let words = said
+                    .get("message")
+                    .or_else(|| said.pointer("/error/message"))
+                    .or_else(|| said.get("error"))
+                    .and_then(Value::as_str)
+                    .map_or_else(|| format!("the stream was refused (HTTP {status})"), str::to_owned);
+                let _ = tx.send(Ev::Refused(words)).await;
+                return;
+            }
+            Err(_) => {}
         }
         let _ = tx.send(Ev::Ended).await;
     });
@@ -165,6 +180,9 @@ pub(crate) struct Conn {
     rx: mpsc::Receiver<Ev>,
     start: Instant,
     retry: Option<Instant>,
+    /// the stream has opened once: a refusal after that is a drop to reconnect from (a machine's blip), before it the
+    /// command's answer. `ls --watch --on box` with box offline retried forever, saying nothing (QA 2026-11-30)
+    opened: bool,
 }
 
 /// What the connection handed the view.
@@ -181,7 +199,7 @@ impl Conn {
             sync.handle(Input::Subscribe { topic: t.clone(), passive: false }, 0);
         }
         let (tx, rx) = mpsc::channel(64);
-        Self { c: c.clone(), events: None, id, sync, parser: SseParser::new(), tx, rx, start: Instant::now(), retry: None }
+        Self { c: c.clone(), events: None, id, sync, parser: SseParser::new(), tx, rx, start: Instant::now(), retry: None, opened: false }
     }
 
     fn now(&self) -> i64 {
@@ -240,7 +258,9 @@ impl Conn {
         };
         let now = self.now();
         let outs = match ev {
+            Some(Ev::Refused(words)) if !self.opened => return Err(CliError::said(words)),
             Some(Ev::Chunk(b)) => {
+                self.opened = true;
                 let mut outs = Vec::new();
                 for e in self.parser.push(&b) {
                     if let Some((id, messages)) = decode_frame(&e) {
@@ -249,7 +269,7 @@ impl Conn {
                 }
                 outs
             }
-            Some(Ev::Ended) | None => self.sync.handle(Input::Lost, now),
+            Some(Ev::Ended | Ev::Refused(_)) | None => self.sync.handle(Input::Lost, now),
         };
         self.carry(outs).await
     }
@@ -308,6 +328,8 @@ pub async fn notices(c: &Client, home: &Path) {
         let state = match at.cmd("runtime.get", json!({ "id": id })).await {
             Ok(s) => s["state"].as_str().map(str::to_owned),
             Err(CliError::Http { status: 404, .. }) => None,
+            // its machine is gone from this wisp: no notice can ever come
+            Err(CliError::Said(w)) if on.is_some() && w.starts_with("there's no machine") => None,
             Err(_) => {
                 keep.push(x);
                 continue;
@@ -344,10 +366,14 @@ fn notice_words(state: &str, last: Option<&Value>) -> (&'static str, &'static st
     if turn("limit").is_some_and(|l| !l.is_null()) {
         return ("error", "stopped at its usage limit");
     }
+    // as `wisp wait` ends them (`scripted::wait_exit`): a stopped one said "✓ … finished" (QA 2026-11-30)
     match state {
-        "error" => ("error", "failed"),
+        "error" | "failed" => ("error", "failed"),
+        "stopped" => ("error", "was stopped"),
+        "blocked" => ("error", "is blocked"),
         "waiting" => ("waiting", "asks you something"),
         _ if turn("status").and_then(Value::as_str) == Some("error") => ("error", "failed"),
+        _ if turn("status").and_then(Value::as_str) == Some("stopped") => ("error", "was stopped"),
         _ => ("done", "finished"),
     }
 }
@@ -483,7 +509,7 @@ pub async fn attach(c: &Client, home: &Path, id: &str, mode: Mode) -> Result<i32
                         130
                     }
                     () = tokio::time::sleep(SECOND_CTRL_C) => {
-                        remember(home, id, view.title(), c.on());
+                        remember(home, id, view.title(), c.on_id().as_deref());
                         0
                     }
                 });
@@ -495,6 +521,12 @@ pub async fn attach(c: &Client, home: &Path, id: &str, mode: Mode) -> Result<i32
 /// Follows task `id`'s topic until `done` holds for it (the session's columns with its body over them);
 /// returns it then. No polling: it wakes on the stream's changes.
 pub async fn until(c: &Client, id: &str, done: impl Fn(&Value) -> bool) -> Result<Value> {
+    until_seen(c, id, done, &std::sync::Mutex::new(None)).await
+}
+
+/// [`until`], keeping the task as last seen in `seen`: what a wait that times out says when it can't ask again (its
+/// machine gone).
+pub async fn until_seen(c: &Client, id: &str, done: impl Fn(&Value) -> bool, seen: &std::sync::Mutex<Option<Value>>) -> Result<Value> {
     let (st, r) = (Style::plain(80), Renderers::builtin());
     let mut view = View::new(id);
     let mut conn = Conn::new(c, &[wisp_runtime_api::session_topic(id)]);
@@ -506,10 +538,11 @@ pub async fn until(c: &Client, id: &str, done: impl Fn(&Value) -> bool) -> Resul
                 Got::Ops(ops) => view.ops(ops, &st, &r),
             };
         }
-        if let Some(s) = view.session()
-            && done(s)
-        {
-            return Ok(s.clone());
+        if let Some(s) = view.session() {
+            if done(s) {
+                return Ok(s.clone());
+            }
+            *seen.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(s.clone());
         }
         got = conn.next().await?;
     }
@@ -634,6 +667,15 @@ pub async fn events_follow(c: &Client, topic: &str, subject: Option<&str>, json:
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// QA 2026-11-30: a task stopped (here, from the page, another device) was "✓ … finished"; `wait` says exit 1.
+    #[test]
+    fn a_stopped_or_failed_task_isnt_said_finished() {
+        assert_eq!(notice_words("stopped", None), ("error", "was stopped"));
+        assert_eq!(notice_words("review", Some(&json!({ "status": "stopped" }))), ("error", "was stopped"));
+        assert_eq!(notice_words("failed", None).1, "failed");
+        assert_eq!(notice_words("review", Some(&json!({ "status": "done" }))), ("done", "finished"));
+    }
 
     /// Audit E8: a turn held for trust and one at the usage limit were both "✓ … finished".
     #[test]
