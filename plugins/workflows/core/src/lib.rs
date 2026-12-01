@@ -52,50 +52,7 @@ pub fn check(w: &WorkflowSpec) -> Vec<String> {
         out.push("a workflow needs tasks".to_owned());
     }
     for (name, s) in &w.tasks {
-        if s.prompt.trim().is_empty() {
-            out.push(format!("tasks.{name}: needs a prompt"));
-        }
-        for n in &s.needs {
-            if !w.tasks.contains_key(n) {
-                out.push(format!("tasks.{name}.needs: no task named {n}"));
-            }
-            if n == name {
-                out.push(format!("tasks.{name}.needs: a task can't need itself"));
-            }
-        }
-        // what fails only when the step starts, said here (workflows QA round 4: `mode: yolo`, `project: ../repo2`)
-        if !s.mode.is_empty() && !s.mode.contains("${{") && !matches!(s.mode.as_str(), "plan" | "edits" | "auto") {
-            out.push(format!("tasks.{name}.mode: {} isn't one (plan, edits or auto)", s.mode));
-        }
-        // an effort a harness takes (`effort: ultra` reached its argv; workflows QA round 17)
-        if !s.effort.is_empty()
-            && !s.effort.contains("${{")
-            && !matches!(s.effort.as_str(), "minimal" | "low" | "medium" | "high" | "xhigh" | "max")
-        {
-            out.push(format!("tasks.{name}.effort: {} isn't one (minimal, low, medium, high, xhigh, max)", s.effort));
-        }
-        if relative_path(&s.project) {
-            out.push(format!("tasks.{name}.project: {} is relative: name a project, or its whole path", s.project));
-        }
-        out.extend(schema_problems(name, s.output.as_ref()));
-        // a prompt that names a file (`@prompts/review.md`) was sent as those words; `${file(…)}` reads it (workflows
-        // QA round 21)
-        if s.prompt.trim().starts_with('@') && !s.prompt.trim().contains(char::is_whitespace) {
-            let path = s.prompt.trim().trim_start_matches('@');
-            out.push(format!(
-                "tasks.{name}.prompt: {} is sent as those words; to send the file, write prompt: \"${{file(\"{path}\")}}\"",
-                s.prompt.trim()
-            ));
-        }
-        // a `${{` with no `}}` passed and failed the run at start (workflows QA round 12)
-        for (field, text) in [("prompt", &s.prompt), ("if", &s.when), ("foreach", &s.foreach), ("agent", &s.agent), ("model", &s.model)] {
-            if unclosed(text) {
-                out.push(format!("tasks.{name}.{field}: a ${{{{ without its }}}}"));
-            }
-        }
-        if !s.foreach.trim().is_empty() && !s.matrix.is_empty() {
-            out.push(format!("tasks.{name}: foreach or matrix, not both"));
-        }
+        out.extend(step_problems(w, name, s));
         let mut texts: Vec<String> = vec![s.when.clone(), s.foreach.clone()];
         // the fields a step runs with read expressions too (`agent: ${{ matrix.a }}` passed and started tasks on
         // "no harness ${{ matrix.a }}"; workflows QA 2026-12-01)
@@ -134,6 +91,17 @@ pub fn check(w: &WorkflowSpec) -> Vec<String> {
                     // round 8): only for a schema that lists its properties, and never `text`
                     (Some("tasks"), Some(t)) if undeclared(w, t, &p).is_some() => {
                         out.push(format!("tasks.{name}: `{p}`: {}", undeclared(w, t, &p).unwrap_or_default()));
+                    }
+                    // a trigger's event has on, key, at, summary, subject and payload (the event's own data):
+                    // `inputs.event.issue.number` read nothing (workflows QA round 23)
+                    (Some("inputs"), Some("event"))
+                        if !w.inputs.contains_key("event")
+                            && parts
+                                .clone()
+                                .next()
+                                .is_some_and(|x| !matches!(x, "on" | "key" | "at" | "summary" | "subject" | "payload")) =>
+                    {
+                        out.push(format!("tasks.{name}: `{p}`: a trigger's event gives on, key, at, summary, subject and payload (its data: inputs.event.payload…)"));
                     }
                     // `inputs.event`: what a trigger's run is given, declared or not (it had to be `inputs: { event: {} }`,
                     // which no doc said; workflows QA 2026-12-01)
@@ -291,6 +259,64 @@ fn undeclared(w: &WorkflowSpec, t: &str, p: &str) -> Option<String> {
         at = &inner[part];
     }
     None
+}
+
+/// What's wrong with one step by itself: its name, prompt, needs, mode, effort, folder, output schema and expressions.
+fn step_problems(w: &WorkflowSpec, name: &str, s: &StepSpec) -> Vec<String> {
+    let mut out = Vec::new();
+    // a step's name is read in `${{ tasks.<name>… }}`: a dot splits it (`lint.js` could be declared and never read;
+    // workflows QA round 23)
+    if name.contains('.') || name.contains('[') {
+        out.push(format!(
+            "tasks.{name}: a step's name can't hold . or [ (it's read as tasks.<name>.output): try {}",
+            name.replace(['.', '['], "-")
+        ));
+    }
+    if s.prompt.trim().is_empty() {
+        out.push(format!("tasks.{name}: needs a prompt"));
+    }
+    for n in &s.needs {
+        if !w.tasks.contains_key(n) {
+            out.push(format!("tasks.{name}.needs: no task named {n}"));
+        }
+        if n == name {
+            out.push(format!("tasks.{name}.needs: a task can't need itself"));
+        }
+    }
+    // what fails only when the step starts, said here (workflows QA round 4: `mode: yolo`, `project: ../repo2`)
+    if !s.mode.is_empty() && !s.mode.contains("${{") && !matches!(s.mode.as_str(), "plan" | "edits" | "auto") {
+        out.push(format!("tasks.{name}.mode: {} isn't one (plan, edits or auto)", s.mode));
+    }
+    // an effort a harness takes (`effort: ultra` reached its argv; workflows QA round 17)
+    if !s.effort.is_empty()
+        && !s.effort.contains("${{")
+        && !matches!(s.effort.as_str(), "minimal" | "low" | "medium" | "high" | "xhigh" | "max")
+    {
+        out.push(format!("tasks.{name}.effort: {} isn't one (minimal, low, medium, high, xhigh, max)", s.effort));
+    }
+    if relative_path(&s.project) {
+        out.push(format!("tasks.{name}.project: {} is relative: name a project, or its whole path", s.project));
+    }
+    out.extend(schema_problems(name, s.output.as_ref()));
+    // a prompt that names a file (`@prompts/review.md`) was sent as those words; `${file(…)}` reads it (workflows
+    // QA round 21)
+    if s.prompt.trim().starts_with('@') && !s.prompt.trim().contains(char::is_whitespace) {
+        let path = s.prompt.trim().trim_start_matches('@');
+        out.push(format!(
+            "tasks.{name}.prompt: {} is sent as those words; to send the file, write prompt: \"${{file(\"{path}\")}}\"",
+            s.prompt.trim()
+        ));
+    }
+    // a `${{` with no `}}` passed and failed the run at start (workflows QA round 12)
+    for (field, text) in [("prompt", &s.prompt), ("if", &s.when), ("foreach", &s.foreach), ("agent", &s.agent), ("model", &s.model)] {
+        if unclosed(text) {
+            out.push(format!("tasks.{name}.{field}: a ${{{{ without its }}}}"));
+        }
+    }
+    if !s.foreach.trim().is_empty() && !s.matrix.is_empty() {
+        out.push(format!("tasks.{name}: foreach or matrix, not both"));
+    }
+    out
 }
 
 /// What's wrong with the workflow itself, beside its steps: `on:`, input declarations, budget, its folder.
@@ -1061,7 +1087,8 @@ fn flat_missing(schema: &Value, output: &Value) -> Vec<String> {
         let fits = match want {
             "string" => v.is_string(),
             "number" => v.is_number(),
-            "integer" => v.is_i64() || v.is_u64(),
+            // (3.0 too, as JSON Schema reads it; workflows QA round 23)
+            "integer" => v.is_i64() || v.is_u64() || v.as_f64().is_some_and(|f| f.fract() == 0.0),
             "boolean" => v.is_boolean(),
             "array" => v.is_array(),
             "object" => v.is_object(),

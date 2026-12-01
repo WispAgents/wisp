@@ -60,6 +60,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A trigger declared in a repo's `.wisp/` starts its work in that repo** (a workflow it started ran in an empty
+  scratch folder) when it names no `project:`; `validate` refuses a step name with `.` or `[`, and says what a
+  trigger's event gives (`inputs.event.payload…`); a workflow input given twice on the command line is refused; an
+  `integer` takes `3.0`.
 - **`wisp plan|validate|apply` in a repo with no `.wisp/` says so** (it printed a usage line); `k=@@x` passes the text
   `@x`; `wisp run --formula F` with several workflows and no name lists them; `wisp trigger fire <name> k=v` says the
   words reach nothing (it dropped them).

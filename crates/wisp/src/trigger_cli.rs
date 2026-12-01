@@ -203,7 +203,7 @@ fn said_out(v: &Value, json: bool) {
 fn fire_words(words: &[String]) -> Result<()> {
     match words.get(1) {
         Some(extra) => Err(CliError::Usage(format!(
-            "wisp trigger fire <name> takes --payload @file (the event its workflow reads as inputs.event), not {extra:?}"
+            "wisp trigger fire <name> takes --payload @file (its workflow reads it as inputs.event.payload), not {extra:?}"
         ))),
         None => Ok(()),
     }
