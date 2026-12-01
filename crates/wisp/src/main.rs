@@ -483,18 +483,21 @@ async fn not_a_task(p: &Parsed, home: &Path, port: u16, mut cat: Option<wisp_cli
     let lower = plugin_line(&p.words, &plugins);
     // a short line only: `account login page needs a redesign for mobile users` was refused as `accounts login` (QA
     // round 57)
+    // (three words at most: `Git status shows nothing`, `issue list is empty` are prompts; QA round 58)
     if p.literal == args::Literal::No
-        && p.words.len() <= 4
+        && p.words.len() <= 3
         && *first != lower[0]
         && plugins.contains(&lower[0])
         && cat.as_ref().is_some_and(|c| c.resolve(&lower).is_some())
     {
         // the plugin's name only: a whole line would drop `--on`/`-C` and act here (QA round 45)
         eprintln!(
-            "  ✗ wisp {} isn't a command: did you mean wisp {} {} …? (its name in lowercase)",
+            "  ✗ wisp {} isn't a command: did you mean wisp {} {} …?   (a task that says this: {} -- {})",
             p.words.join(" "),
             lower[0],
-            lower.get(1).map_or("", String::as_str)
+            lower.get(1).map_or("", String::as_str),
+            words::hint_start(&p.argv, &p.words),
+            words::hint_tail(&p.argv, &p.words)
         );
         return Some(cli::USAGE_EXIT);
     }
@@ -579,6 +582,19 @@ async fn as_code(p: &Parsed, port: u16, cwd: &Path, home: &Path) -> Result<Optio
 }
 
 /// [`as_code`]'s commands.
+/// The folder `ls --repo <dir>` names: relative to `-C`, and one that's there (a missing one listed this repo;
+/// QA round 58).
+fn repo_dir(p: &Parsed, cwd: &Path) -> Result<Option<String>> {
+    let Some(d) = p.argv.iter().skip_while(|a| *a != "--repo").nth(1).filter(|d| !d.starts_with('-')) else {
+        return Ok(None);
+    };
+    let d = p.flags.cwd.clone().unwrap_or_else(|| cwd.to_owned()).join(d);
+    if !d.is_dir() {
+        return Err(CliError::Usage(format!("--repo {}: no such folder", d.display())));
+    }
+    Ok(Some(d.display().to_string()))
+}
+
 async fn code_verbs(p: &Parsed, port: u16, cwd: &Path, home: &Path) -> Result<Option<i32>> {
     let words = &p.words;
     let Some(first) = words.first().map(String::as_str) else { return Ok(None) };
@@ -615,8 +631,7 @@ async fn code_verbs(p: &Parsed, port: u16, cwd: &Path, home: &Path) -> Result<Op
         }
         "ls" | "list" if p.argv.iter().any(|a| a == "--repo") => {
             // `ls --repo <dir>`: that repo's history (the folder was dropped and this one listed; QA round 57)
-            let dir = p.argv.iter().skip_while(|a| *a != "--repo").nth(1).filter(|d| !d.starts_with('-')).cloned();
-            let project = o.project.clone().or(dir);
+            let project = o.project.clone().or(repo_dir(p, cwd)?);
             repo_cli::log(&p.argv, &code::Opts { words: Vec::new(), project, ..o.clone() }, cwd)?
         }
         // `-d` as launches take it: resume returns with the new id already (it printed the usage)

@@ -88,6 +88,23 @@ fn blame_names_each_commits_task_from_its_trailer_or_the_file_that_lists_it() {
 }
 
 #[test]
+fn the_agent_filter_matches_the_harness_a_default_agent_task_ran_on() {
+    let dir = std::env::temp_dir().join(format!("wisp-agent-filter-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    git(&dir, &["init", "-q"]);
+    task(&dir, "aaaaaaaa1111", 1, &[], &[]);
+    let d = dir.join(".wisp/tasks/2026/11");
+    let text = "id: bbbbbbbb2222\ntitle: Default\ncreatedAt: 2\nspec:\n  prompt: do it\nsession:\n  harness: codex\n  id: s1\nfiles: []\ncommits: []\n";
+    std::fs::write(d.join("bbbbbbbb2222.task.yml"), text).unwrap();
+    let top = root(&dir);
+    let by = |a: &str| filtered(&top, None, Some(a), None).iter().map(|t| t.id().to_owned()).collect::<Vec<_>>();
+    assert_eq!(by("codex"), ["bbbbbbbb2222"], "no spec.agent: the harness it ran on");
+    assert_eq!(by("claude"), ["aaaaaaaa1111"]);
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
 fn a_logs_records_split_into_each_commits_message() {
     let text = "abc\0first\n\nWisp-Task: t1\n\u{1e}\ndef\0second\n\u{1e}\n";
     let b = parse_bodies(text);

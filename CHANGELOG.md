@@ -43,6 +43,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **`wisp resume <tracked id>` keeps the task's agent, mode, model and effort** (it fell back to the defaults);
+  `wisp ls --repo --agent claude` finds tasks that ran on the default agent; `ls --repo <dir>` reads `<dir>` relative
+  to `-C` and refuses a folder that isn't there; a mistyped plugin name in a short line hints the way to launch it.
 - **A long prompt that starts one letter off a plugin's name launches again** (`wisp account login page needs a
   redesign` was refused as `accounts login`); `wisp reply <mistyped id> … -- …` is refused (it launched), and so is an
   8-digit short id typed short; `wisp ls --repo --grep|--path` work again and `ls --repo <dir>` reads that repo.
