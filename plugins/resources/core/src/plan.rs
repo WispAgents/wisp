@@ -44,6 +44,33 @@ pub fn diff(from: &Value, to: &Value, path: &str, out: &mut Vec<FieldChange>) {
 /// One kind's ops: creates and updates in the formula's order, then (with `prune`) deletes of what it
 /// doesn't declare. Returns the ops and how many declared resources are already so.
 pub fn plan(current: &[Resource], desired: &[Resource], prune: bool) -> (Vec<Op>, usize) {
+    plan_with(current, desired, prune, false)
+}
+
+/// What a spec says, without the fields that say nothing (null, false, 0, "", [], {}): a stored spec writes its
+/// defaults, a formula leaves them out, and that's no change.
+fn said(v: &Value) -> Value {
+    match v {
+        Value::Object(o) => Value::Object(o.iter().map(|(k, x)| (k.clone(), said(x))).filter(|(_, x)| !empty(x)).collect()),
+        Value::Array(a) => Value::Array(a.iter().map(said).collect()),
+        _ => v.clone(),
+    }
+}
+
+fn empty(v: &Value) -> bool {
+    match v {
+        Value::Null => true,
+        Value::Bool(b) => !b,
+        Value::Number(n) => n.as_f64() == Some(0.0),
+        Value::String(s) => s.is_empty(),
+        Value::Array(a) => a.is_empty(),
+        Value::Object(o) => o.is_empty(),
+    }
+}
+
+/// [`plan`], for a kind whose declared spec is the whole of it (`whole`): the desired spec replaces the current one,
+/// so what the formula leaves out goes; else it patches it ([`merge`]).
+pub fn plan_with(current: &[Resource], desired: &[Resource], prune: bool, whole: bool) -> (Vec<Op>, usize) {
     let mut ops = Vec::new();
     let mut same = 0;
     for d in desired {
@@ -58,12 +85,16 @@ pub fn plan(current: &[Resource], desired: &[Resource], prune: bool) -> (Vec<Op>
                 before: None,
             }),
             Some(c) => {
-                let next = merge(&c.spec, &d.spec);
-                if next == c.spec {
+                let next = if whole { d.spec.clone() } else { merge(&c.spec, &d.spec) };
+                if next == c.spec || whole && said(&next) == said(&c.spec) {
                     same += 1;
                 } else {
                     let mut changes = Vec::new();
-                    diff(&c.spec, &next, "", &mut changes);
+                    if whole {
+                        diff(&said(&c.spec), &said(&next), "", &mut changes);
+                    } else {
+                        diff(&c.spec, &next, "", &mut changes);
+                    }
                     ops.push(Op {
                         op: OpKind::Update,
                         kind: d.kind.clone(),
@@ -240,6 +271,23 @@ mod tests {
 
     /// Audit E2: a new setting's plan line said `(new)` and nothing of its value; a create that says what it changes
     /// (the setting kind's, from its default) shows it under its line, as an update does.
+    /// workflows QA round 2: a step deleted from the file kept running (the declared spec patched the stored one).
+    #[test]
+    fn a_whole_kind_drops_what_the_formula_leaves_out() {
+        let cur = [Resource::new(
+            "workflow",
+            "w",
+            json!({ "tasks": { "a": { "prompt": "x", "when": "y" }, "b": { "prompt": "z" } }, "concurrency": 0 }),
+        )];
+        let want = [Resource::new("workflow", "w", json!({ "tasks": { "a": { "prompt": "x" } } }))];
+        let (ops, same) = plan_with(&cur, &want, false, true);
+        assert_eq!((ops.len(), same), (1, 0));
+        assert_eq!(ops[0].spec, json!({ "tasks": { "a": { "prompt": "x" } } }));
+        assert_eq!(plan_with(&cur, &want, false, false), (Vec::new(), 1), "a patching kind keeps what's left out");
+        let stored = [Resource::new("workflow", "w", json!({ "tasks": { "a": { "prompt": "x", "needs": [] } }, "concurrency": 0 }))];
+        assert_eq!(plan_with(&stored, &want, false, true), (Vec::new(), 1), "its written defaults are no change");
+    }
+
     #[test]
     fn a_create_with_changes_shows_them_audit_e2() {
         let op = Op {

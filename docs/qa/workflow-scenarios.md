@@ -126,3 +126,117 @@ running) and `FAKE_SAY` (`APPROVE` for reviews, `MET` for goal judges). `w` is t
 - Factory loop: checks fail → back to build → round 2 → APPROVE.
 - `wisp wait <run>` waits for the run and exits 1 on a failed one.
 - `wisp ls --workflow <name>` lists the steps with `step of … · started by trigger:…`.
+
+## Round 2 (2026-12-01)
+
+Run on a scratch wisp (`target/debug/wisp` at 82e5b29b, port 4972, `HOME=/tmp/wf2/home`, `env -i`). Every `WISP_*_BIN` is set to
+`wisp-fake-agent`, except grok: the server's `WISP_GROK_BIN` points at a missing file, so grok plays a harness that isn't
+installed. `WISP_GH_BIN` is `wisp-fake-gh`. Repos: `/tmp/wf2/repo` (its `.wisp/wisp.yml` declares `release-check`, `tiny`,
+`ci-fail`, `ci-slow`, crew `ada` and trigger `kick`) and `/tmp/wf2/repo2`. `FAKE_CREW_BLOCK_FILE` adds an `output` block to every
+answer. `w` is `/tmp/wf2/w`.
+
+| # | Persona → scenario | Result |
+|---|--------------------|--------|
+| 1 | Release manager: `release-check` with inputs, an `output` schema, `if:` both ways, an `optional` step with `retries: 1` on a harness that isn't installed, `run --wait --json` in CI (exit 0 done, 1 failed) | PASS (a `{}` input default leaks into prompts, see 9) |
+| 2 | CI script: `w run ci-slow --wait --timeout 3s`; `workflows stop` while `run --wait` waits | **FAIL**: `--timeout` ignored; `--wait` never returns on a stopped run |
+| 3 | User in their own harness: `wisp mcp` over stdio in the repo, then `workflows_list/run/status/edit` (add to an ended run)/`starters/set/remove`; unknown input, unknown name | **FAIL**: steps run in empty scratch folders, not the repo |
+| 4 | Regression: restart cuts `ci-slow`, then `workflows edit <run> --retry a`, then `wisp rerun <run>`; `rerun` of `release-check` keeps `version=2.0` | PASS |
+| 5 | Workflows as code: edit a prompt → `plan` shows it → `apply` → `export workflow` → delete a workflow → `apply --prune`; then delete a step and an `if:` | **FAIL**: a removed step or field never goes away |
+| 6 | Two repos each declare a workflow `tiny` | **FAIL**: repo2's steps merge into repo1's `tiny` without a word |
+| 7 | Team: crew `ada` wakes on `workflow.ended` (`if: event.payload.workflow == 'tiny'`), trigger `kick` (manual) runs `tiny`, `wisp trigger fire kick`, `wisp crew assign ada …` | PASS, with a GAP: the trigger's run and ada's job both run in scratch folders |
+| 8 | Step `goal:` (judge says MET), `timeout: 1` on a gated step, `${{ }}` reading missing fields, `factory:` on a step | PASS (timeout kills the step at about 60 s, `it ran past its timeout`), with GAPs (see 8, 13) |
+| 9 | Starter `audit focus=perf --wait` | **GAP**: `map` left out the `areas` its schema requires, nothing was checked, and the run ended `done` with exit 0 |
+| 10 | Follow-up on a run: `wisp reply <run task> "now also check the docs"` | **FAIL**: an agent runs on the held parent and does the workflow itself |
+| 11 | Fan-out: `foreach` over 3 files, `--project /tmp/wf2/repo` | GAP (round 1 #9 still open): all 3 run in the repo itself, with no worktree |
+| 12 | Error paths: `--spec` with an unknown input, a `|` filter, `if` naming an unknown step, a truncated `if`; `budget` 0.005; misspelled input; `wisp wait` on stopped and failed runs | PASS (each refused with a clear reason, exit 1; budget-cut run `failed`; `wait` exits 1) |
+
+Round-1 fixes re-checked: #1 (`wisp run` uses the cwd), #2 (retry and rerun), #3 (budget), #4 (status right after a
+run), #10 (`--wait` shows outputs, `--json`), #11 (trigger event without a declaration) and #13 (unknown input refused) all
+hold. Still open: #7 (`agent: "${{ inputs.ag }}"` with `ag=nosuch` starts, and `workflows set` accepts `agent: nosuchagent`),
+#9 (steps edit in place), #16 (`export workflow --include starters` still leaves starters out, and `starters` doesn't list
+inputs).
+
+### Status (fix/wf-r3)
+
+| Finding | Status |
+|---|---|
+| 1 apply can't remove a step or field | fixed: a workflow is applied whole (`KindInfo::whole`); its written defaults are no change |
+| 2 `run --wait` never returns on a stopped run | fixed: stopped ends it, exit 1 |
+| 3 `run --wait --timeout` ignored | fixed: exit 124 |
+| 4 MCP `workflows_run` ignores `wisp mcp`'s folder | fixed |
+| 5 `wisp reply <run task>` runs an agent on it | fixed: refused, pointing at edit/stop/rerun |
+| 11 `workflows remove nosuch` ok | fixed: no workflow named … |
+| 6–10, 12, 13 | open |
+
+### Findings (round 2)
+
+1. **bug, high**: `wisp apply` merges a workflow into the saved one, so a removed step or field is never removed.
+   In `repo/.wisp/wisp.yml`, deleting step `b` from `tiny` gives `w plan` → `0 to change, 5 unchanged`, and `apply` →
+   `nothing to change`. `w run tiny --wait` still runs `✓ b`. Deleting `if: "${{ … failed > 0 }}"` from
+   `release-check.fix` does the same: `workflows list --json` and `w export workflow` still show the `if`. The same goes
+   for a removed input, `optional`, `retries` or an `output` schema property. Expected: the formula is the whole
+   workflow, and plan shows `tasks/b: {…} → —`. Code: `plugins/resources/core/src/plan.rs:9` (`merge`: "objects merge key
+   by key"). The workflow kind (`plugins/workflows/host/src/lib.rs:303`) needs `tasks`, `inputs` and each step replaced
+   whole, or the plan has to diff against the declared spec.
+2. **bug, high**: `wisp run <workflow> --wait` never returns when the run is stopped by `workflows stop` or a restart.
+   `w run ci-slow --wait --json &` then `w workflows stop <id>` gives `state stopped`, and the waiter was still running 10 s
+   later (and 7 min later in the first try). `wisp wait <id>` exits 1 on the same run. Code: `crates/wisp/src/tasks_cli.rs:656`
+   (`attach::until` matches only `"done" | "failed"`).
+3. **bug, med**: `wisp run <workflow> --wait --timeout 3s` ignores `--timeout`. A gated run was still waiting at 25 s, with no
+   124 exit. The recipe path reads it (`:719`, `scripted::wait_limit`); the workflow path never does (`:655`). A CI job hangs
+   until the job limit.
+4. **bug, med**: `workflows_run` from the user's own harness (`wisp mcp` started in `/tmp/wf2/repo`) ignores that folder.
+   `tiny` ran `a` in `~/.wisp/scratch/01a23163e0c6…` and `b` in `~/.wisp/scratch/01a23163e0e9…`: two different empty
+   folders, so even step-to-step edits are lost. The status says `"project": ""`. Round 1 #1 fixed this only for the CLI.
+   `wisp mcp` sends `x-wisp-cwd` (`crates/wisp/src/client.rs:391`), but `RunArgs.cwd` is only filled by the CLI
+   (`plugins/workflows/host/src/run.rs:834-840`). `wisp_launch` already defaults to the MCP server's folder (`mcp_tasks.rs:45`).
+5. **bug, med**: replying to a workflow run's task runs an agent on the held parent.
+   `w reply 01a23165852276… "now also check the docs"` → `✓ sent`, then claude ran twice in a scratch folder: first with the
+   reply, then resumed with `Run the workflow tiny: a, b`. The task the README says "never runs an agent itself" now does the
+   work itself, beside its steps. Expected: refuse, or point to `workflows edit --add` / `rerun`. The follow-up path for a
+   task with `ext["wisp.workflows"]` and `held` needs a guard (`later` follow-ups go the same way).
+6. **bug, med**: two repos that declare the same workflow name share one workflow, and steps from both merge together.
+   `repo2/.wisp/wisp.yml` declares `tiny: { only }` → plan `~ workflow/tiny tasks/only: — → {…}` (no word that repo1
+   declares it), and the saved `tiny` becomes `a, b, only`. repo1's `plan` still says `unchanged`, and its `w run tiny`
+   runs `only`. Expected: refuse or warn when another formula owns the name (provenance), or scope names by project.
+7. **UX gap, med**: a trigger or crew member declared in a repo's `.wisp/wisp.yml` gets no folder. `w trigger fire kick`
+   ran `tiny`'s steps in `~/.wisp/scratch/…`, and so did ada's `workflow.ended` wake and `w crew assign ada "…"` from
+   inside the repo. Expected: the declaring repo by default (`project:` / `cwd:`), or a plan warning. Code: the
+   automations engine's `run_workflow` cwd (`plugins/automations/host/src/engine.rs:885`), and the crew kind
+   (`plugins/crew/host/src/kind.rs`).
+8. **UX gap, med**: a step that misses its `output` contract still passes.
+   - The `audit` starter's `map` schema has `required: ["areas"]`. The answer had none, so `check` was skipped as
+     `foreach … gave no items`, and the run ended `done`, exit 0. An audit that audited nothing passes CI.
+   - A missing field read at run time becomes empty text: `deep ${{ tasks.build.output.nope.deeper }} and
+     ${{ tasks.build.output.list[5] }}` reached codex as `deep  and `.
+   - Expected: a missing `required` field fails the step (or retries it), or at least the run says why. A missing list is
+     not the same as an empty one. The README lists schema checks under "Not yet", but nothing at run time shows it.
+9. **UX gap, low**: required inputs are undocumented. `inputs: { version: {} }` reads as "no default", but it is a default
+   of `{}`: `w run release-check --wait` ran `REVIEWME tag {}`. Only `null` (`version:` with nothing after it) means
+   required (`run.rs:802`), and neither README says so.
+10. **UX gap, low**: a CI script gets different JSON depending on how it asks.
+    - `w run tiny --json` without `--wait` prints text (`◌ workflow tiny: <id>`), so the script has to grep the id.
+      `workflows run --json` prints `{id, said}`.
+    - `run --wait --json` prints the task's ext (`runs[]`, `now`, top-level `steps`), while `workflows status --json`
+      prints the run itself.
+11. **bug, low**: removing or saving a workflow by hand checks too little.
+    - `w workflows remove nosuch` → `ok true`, exit 0 (MCP `workflows_remove` too).
+    - `w workflows set --name mcpwf --tasks '{"a":{"agent":"nosuchagent",…}}'` is saved (`apply` would refuse it).
+12. **UX gap, low**: assorted small issues.
+    - A step whose harness isn't installed shows `✗ a  it ended error`; the reason (`/tmp/wf2/nogrok: not found`) is only
+      in `out.summary`, and the step is retried anyway.
+    - `wisp show <run task>` prints `▪ output (output: update wisp to see this)` for the `output` block on the current build.
+    - `apply` warns `runs the workflow tiny by itself on manual (kick)` for a manual trigger.
+    - In a crew wake on `workflow.ended`, `{event.summary}` is just `workflow.ended` (the run, its state and done/total
+      are only in `payload`).
+    - `Started the workflow agx (1 steps)`.
+13. **missing feature, low**: no drift check or factory step in workflows as code.
+    - `wisp plan` and `wisp diff` exit 0 when there are changes, so CI can't use them as a drift check (no
+      `--detailed-exitcode`).
+    - A step can't run through a factory: `factory: itr` is refused as an unknown field, alongside round 1 #17's missing
+      `crew`.
+
+Passed in round 2: `if:` true and false, with the skip reason; `optional` + `retries` (2 attempts, then the run goes on);
+`needs` on an optional failed step; `concurrency`; `timeout` stops the agent process; a step `goal`; `--spec` expression
+checks; `workflows_edit --add` on an ended run restarts it; `rerun` keeps inputs; plan shows a prompt change in full;
+`apply --prune`; `export workflow`; crew wakes filtered by `if`; `wisp wait` on runs (exit 1 on stopped or failed).

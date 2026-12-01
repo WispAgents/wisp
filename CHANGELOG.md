@@ -63,6 +63,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **`wisp apply` removes a step or field taken out of a workflow** (it kept running the deleted step); `wisp run <wf>
+  --wait` returns when the run is stopped and honours `--timeout` (exit 124); `workflows_run` from your own harness runs
+  where `wisp mcp` runs; a follow-up to a workflow run's task is refused (its agent did the work beside the steps);
+  `workflows remove` of one that isn't there says so.
 - **A workflow run cut by a restart picks back up** (`wisp workflows edit <run> --retry <step>`: what ended stays, with
   its output, and the cut steps start again; it could only start over), and `wisp rerun <run>` runs the workflow again
   (its agent got "Run the workflow …" and did the work alone); `wisp run <workflow> --wait` shows what each step said,

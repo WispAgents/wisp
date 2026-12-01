@@ -302,6 +302,8 @@ impl Plugin for WorkflowsPlugin {
         // what a workflow and its steps name (ADR-0111)
         let info = KindInfo::new("workflow", "workflows", PLUGIN_ID, schema_of::<WorkflowSpec>())
             .order(90)
+            // a workflow is its file: a step or field taken out of it goes (workflows QA round 2)
+            .whole()
             .names(Names::new("project", "project"))
             .names(Names::new("on.trigger", "trigger"))
             .names(Names::new("tasks.*.agent", "agent"))
@@ -320,6 +322,10 @@ impl Plugin for WorkflowsPlugin {
         s.command::<Set, _, _>(|ctx, _, w| async move { put(&*ctx.service::<Store>()?, w).await });
         s.command::<Remove, _, _>(|ctx, _, a| async move {
             let store = ctx.service::<Store>()?;
+            // one that isn't there says so (`workflows remove nosuch` answered ok; workflows QA round 2)
+            if !list(&store).await?.iter().any(|w| w.name == a.name) {
+                return Err(WireError::not_found(format!("no workflow named {} (wisp workflows list lists them)", a.name)));
+            }
             store.write(move |w| w.del(DEF.kind, a.name.as_str()).map(|_| ())).await.map_err(store_err)?;
             Ok(json!({ "ok": true }))
         });
@@ -352,6 +358,28 @@ impl Plugin for WorkflowsPlugin {
                 veto(slash::SAY_WHAT.into())
             } else {
                 Verdict::Continue
+            }
+        });
+        // a run's own task (`wisp run`'s held one) takes no follow-up: its agent would do the workflow's work beside its
+        // steps (`wisp reply <run task>` ran claude on "Run the workflow …"; workflows QA round 2)
+        s.intercept::<BeforeFollowUp, _, _>(InterceptOpts { priority: 6, failure: Failure::Open, timeout_ms: 1_000 }, |ctx, call, a| async move {
+            if a.by.as_deref() == Some("workflow") {
+                return Verdict::Continue;
+            }
+            let Ok(t) = ctx.run::<r::Get>(&call, r::IdArgs { id: a.id.clone() }).await else { return Verdict::Continue };
+            let id = t.id.as_str().to_owned();
+            let held = t.ext.get(EXT).and_then(|v| v.get("runs")).and_then(Value::as_array).is_some_and(|runs| {
+                runs.iter().any(|r| r.get("id").and_then(Value::as_str) == Some(id.as_str()) && r.get("held").and_then(Value::as_bool) == Some(true))
+            });
+            if !held {
+                return Verdict::Continue;
+            }
+            Verdict::Veto {
+                code: "conflict".into(),
+                message: format!(
+                    "This task is a workflow run's: reply to one of its steps' tasks, or change the run (wisp workflows edit {id} --retry <step>, wisp workflows stop {id}, wisp rerun {id})"
+                ),
+                then: Vec::new(),
             }
         });
         s.contribute(&wisp_runtime_api::points::PROMPT, Arc::new(Lead(s.ctx())) as Arc<dyn wisp_runtime_api::points::PromptPart>);
