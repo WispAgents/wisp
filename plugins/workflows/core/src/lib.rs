@@ -104,6 +104,10 @@ pub fn check(w: &WorkflowSpec) -> Vec<String> {
             }
         }
     }
+    // the workflow's own folder too (`project: ./sub` passed and failed at start; workflows QA round 6)
+    if w.project.starts_with("./") || w.project.starts_with("../") || w.project == "." || w.project == ".." {
+        out.push(format!("project: {} is relative: name a project, or its whole path", w.project));
+    }
     if let Some(cycle) = cycle(w) {
         out.push(format!("these tasks need each other: {}", cycle.join(" → ")));
     }
@@ -508,8 +512,11 @@ impl Run {
             })
             .collect();
         self.runs.remove(&n.id);
-        for m in &made {
-            let why = if left_out > 0 { format!("{left_out} more items left out (at most {MAX_FOREACH})") } else { String::new() };
+        // what was left out is said once, on the first item (every item's line said it instead of its result;
+        // workflows QA round 6), and in the run's notes ([`Run::left_out`])
+        for (k, m) in made.iter().enumerate() {
+            let why =
+                if left_out > 0 && k == 0 { format!("{left_out} more items left out (at most {MAX_FOREACH})") } else { String::new() };
             self.runs.insert(m.id.clone(), NodeRun { why, ..NodeRun::default() });
         }
         self.nodes.splice(i..=i, made);
@@ -526,6 +533,15 @@ impl Run {
     /// The node's task ended: done with its output, or failed (tried again while it has retries).
     pub fn finished(&mut self, node: &str, ok: bool, output: Value, why: &str, cost: f64) {
         let retries = self.nodes.iter().find(|n| n.id == node).map_or(0, |n| n.spec.retries);
+        // a done step whose output lacks what its schema requires failed (tried again while it has retries)
+        let missing = if ok {
+            missing_output(self.nodes.iter().find(|n| n.id == node).and_then(|n| n.spec.output.as_ref()), &output)
+        } else {
+            Vec::new()
+        };
+        let lacking = (!missing.is_empty()).then(|| format!("its output lacks {}", missing.join(", ")));
+        let ok = ok && lacking.is_none();
+        let why = lacking.as_deref().unwrap_or(why);
         if let Some(r) = self.runs.get_mut(node) {
             r.cost += cost;
             r.output = output;
@@ -625,7 +641,7 @@ pub fn output_of(turn: &Value) -> Value {
         // an object keeps the answer's text beside its fields (`.text` read nothing once a step gave an output
         // block: the `explore-plan-build` starter's plan got "What exploring found: ."; workflows QA round 3)
         if let (Value::Object(m), Some(t)) = (&mut v, turn.get("text").and_then(Value::as_str)) {
-            m.entry("text").or_insert_with(|| json!(t));
+            m.entry("text").or_insert_with(|| json!(without_blocks(t)));
         }
         return v;
     }
@@ -655,9 +671,39 @@ pub fn output_of(turn: &Value) -> Value {
         }
     }
     if let Some(t) = turn.get("text").and_then(Value::as_str) {
-        out.insert("text".into(), json!(t));
+        out.insert("text".into(), json!(without_blocks(t)));
     }
     Value::Object(out)
+}
+
+/// An answer's words without its ```` ```wisp ```` blocks: what the next step reads as `.text` (it got the raw block
+/// JSON; workflows QA round 6).
+pub fn without_blocks(text: &str) -> String {
+    let mut out = String::new();
+    let mut inside = false;
+    for line in text.lines() {
+        let t = line.trim_start();
+        if !inside && t.starts_with("```wisp") {
+            inside = true;
+            continue;
+        }
+        if inside {
+            if t.starts_with("```") {
+                inside = false;
+            }
+            continue;
+        }
+        out.push_str(line);
+        out.push('\n');
+    }
+    out.trim().to_owned()
+}
+
+/// The fields a step's `output` schema requires that its output lacks (the run went on as if it had them: `fix` "gave
+/// no items" read the same as no new issues; workflows QA round 6).
+pub fn missing_output(schema: Option<&Value>, output: &Value) -> Vec<String> {
+    let Some(req) = schema.and_then(|s| s.get("required")).and_then(Value::as_array) else { return Vec::new() };
+    req.iter().filter_map(Value::as_str).filter(|k| output.get(*k).is_none_or(Value::is_null)).map(str::to_owned).collect()
 }
 
 #[cfg(test)]
@@ -753,6 +799,17 @@ mod tests {
         r.finished("list", true, json!({ "files": files }), "", 0.0);
         r.next(1);
         assert_eq!(r.left_out(), ["each: 6 more items left out (at most 64)"]);
+    }
+
+    #[test]
+    fn a_steps_output_lacking_a_required_field_fails_it_and_text_has_no_blocks() {
+        let mut list = step("list", &[]);
+        list.output = Some(json!({ "type": "object", "required": ["issues"] }));
+        let mut r = Run::new(wf(vec![("list", list)]), &BTreeMap::new());
+        r.next(0);
+        r.finished("list", true, json!({ "text": "none today" }), "", 0.0);
+        assert_eq!((r.runs["list"].state, r.runs["list"].why.as_str()), (StepState::Failed, "its output lacks issues"));
+        assert_eq!(without_blocks("Done.\n```wisp\n{\"blocks\":[]}\n```\nBye"), "Done.\nBye");
     }
 
     #[test]

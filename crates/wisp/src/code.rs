@@ -404,7 +404,13 @@ pub fn show_plan_for(p: &Plan, st: &wisp_cli_api::Style, team: Option<&str>) {
             '~' => format!("  {} {}", paint(st, YELLOW, "~"), line),
             _ => paint(st, DIM, &format!("  {line}")),
         };
-        say(&term::truncate(&painted, st.width.max(40)));
+        // a change's values wrap rather than being cut: what a prompt or command becomes is what --trust is asked
+        // about (workflows QA round 6)
+        if mark == ' ' {
+            say(&painted);
+        } else {
+            say(&term::truncate(&painted, st.width.max(40)));
+        }
     }
     let (mut add, mut change, mut del) = (0, 0, 0);
     for o in &p.ops {
