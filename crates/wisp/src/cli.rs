@@ -175,6 +175,29 @@ async fn machine_by_name(c: &Client, cmd: &str, args: &mut Value) -> Result<()> 
 
 /// The words after the verb, as typed: from the raw argv (the global parser has eaten flags such as
 /// `--mode` that a command may declare too).
+/// The flags typed between the verb's own words (`machines --json get`): the parser took them as wisp's.
+fn between(argv: &[String], words: &[String], taken: usize) -> Vec<String> {
+    let mut want = words.iter().take(taken).peekable();
+    let (mut out, mut started) = (Vec::new(), false);
+    let mut it = argv.iter();
+    while let Some(a) = it.next() {
+        if want.peek().is_none() {
+            break;
+        }
+        if want.peek().is_some_and(|w| *w == a) {
+            want.next();
+            started = true;
+        } else if started && a.starts_with('-') {
+            out.push(a.clone());
+            // its value, for a flag that takes one
+            if !a.contains('=') && crate::args::takes_value(a) == Some(true) {
+                it.next();
+            }
+        }
+    }
+    out
+}
+
 /// After the verb's own words wherever they sit: a flag between the group and its verb (`wisp machines --json get bee`)
 /// made the verb's argument "get bee" (QA round 38).
 fn rest_after(argv: &[String], words: &[String], taken: usize) -> Vec<String> {
@@ -207,6 +230,14 @@ pub async fn generated(c: &Client, cat: &Catalogue, words: &[String], argv: &[St
     } else {
         (v, taken)
     };
+    // a flag between the group and its verb is wisp's or nothing: `crew --agent codex list` dropped it (QA round 39)
+    if let Some(bad) = between(argv, words, taken)
+        .into_iter()
+        .find(|a| !matches!(a.split_once('=').map_or(a.as_str(), |(k, _)| k), "--json" | "--on" | "--port" | "-p" | "--cwd" | "-C"))
+    {
+        eprintln!("  ✗ wisp {} doesn't take {bad} (wisp {} --help)", words[..taken].join(" "), words[..taken].join(" "));
+        return Ok(Some(USAGE_EXIT));
+    }
     let (own, rest) = verbs::own(&rest_after(argv, words, taken), &v.spec);
     if own.help {
         say(&verbs::help_verb(v));

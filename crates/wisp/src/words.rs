@@ -208,6 +208,16 @@ pub fn not_a_task(words: &[String], literal: Literal, plugins: &[String]) -> Opt
     if let Some(slip) = task_verb_slip(words, literal).or_else(|| command_slip(words, literal, plugins)) {
         return Some(slip);
     }
+    // a plugin's name, then one of wisp's flags before its verb (`wisp git --json status` launched "git --json status";
+    // QA round 39): the plugin's line, never a prompt
+    if let [first, w1, ..] = words
+        && literal == Literal::No
+        && plugins.contains(first)
+        && w1.starts_with('-')
+        && crate::args::takes_value(w1.split_once('=').map_or(w1.as_str(), |(k, _)| k)).is_some()
+    {
+        return Some(NotATask::Plugin(first.clone()));
+    }
     if !command_shaped(words, literal) {
         return None;
     }
