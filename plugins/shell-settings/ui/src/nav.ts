@@ -59,7 +59,8 @@ export function parseParams(p: unknown): SettingsParams {
   const pane = typeof o['pane'] === 'string' && o['pane'] !== '' ? o['pane'] : undefined;
   const filter = typeof o['filter'] === 'string' && o['filter'] !== '' ? o['filter'] : undefined;
   const focus = typeof o['focus'] === 'string' && o['focus'] !== '' ? o['focus'] : undefined;
-  return { ...(pane !== undefined && { pane }), ...(filter !== undefined && { filter }), ...(focus !== undefined && { focus }) };
+  const act = o['act'] === 'signIn' ? ('signIn' as const) : undefined;
+  return { ...(pane !== undefined && { pane }), ...(filter !== undefined && { filter }), ...(focus !== undefined && { focus }), ...(act && { act }) };
 }
 
 /** The intent that opens Settings on `pane` (or, on a phone, on the list); `focus`: the setting whose row it lands on. */

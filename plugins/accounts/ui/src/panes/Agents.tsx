@@ -242,8 +242,11 @@ export default function Agents(props: { readonly client: PluginClient; readonly 
     if (!id || autoFor === id) return;
     const h = byId().get(id);
     if (!h || h.checking) return;
-    autoFor = id;
-    if (autoSignIn(h, accs(id).length, login(id, ''))) quiet(c.run(loginStart, { peer, agent: id, account: '' }));
+    const l = login(id, '');
+    if (autoSignIn(h, accs(id).length, l)) {
+      autoFor = id;
+      quiet(c.run(loginStart, { peer, agent: id, account: '' }));
+    } else if (l) autoFor = id; // its login answered (signed in, or one going): nothing to start; else wait for it
   });
   // each harness's plan, for its dot at its limit (quiet: without wisp.budget, no dot)
   const [limits] = createResource(ids, async (list) => {
