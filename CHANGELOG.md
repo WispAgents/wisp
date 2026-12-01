@@ -43,6 +43,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Another command's flag before a command word is refused** (`wisp --dry-run stop last` stopped the task, `--dry-run
+  notes last --set` rewrote the goal, `--draft machines get` ran); `wisp btw` takes a question with one of wisp's flags
+  in its words.
 - **A flag wisp doesn't take before a command word is refused** (`wisp --verbsoe stop last` stopped the running task,
   `wisp --JSON ls` printed text); `wisp cloud signout|status|accounts` refuse words after them (`cloud signout alice`
   signed out the current account); `wisp rerun --last 1 --project repo` works again; `threads`, `terminal` and

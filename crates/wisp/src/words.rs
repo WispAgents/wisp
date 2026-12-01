@@ -699,7 +699,8 @@ pub fn stray_flag(cmd: &str, own: &[&str], argv: &[String]) -> Option<String> {
     if argv[..at].iter().any(|a| a == "--") {
         return None;
     }
-    let mut rest = argv[at + 1..].iter().take_while(|a| *a != "--");
+    // before the command word too: `wisp --dry-run stop last` stopped the task, the flag dropped (QA round 43)
+    let mut rest = argv[..at].iter().chain(argv[at + 1..].iter().take_while(|a| *a != "--"));
     while let Some(a) = rest.next() {
         if !flag_shaped(a) {
             continue;

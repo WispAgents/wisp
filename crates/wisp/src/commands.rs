@@ -49,7 +49,11 @@ pub fn own_flags(cmd: &str) -> Option<&'static [&'static str]> {
 /// A flag `cmd` doesn't read (`wisp ls --stat done`, `wisp ls --bogus`): its usage, refused before anything runs, as
 /// `wisp mcp --x` is. The list it would have shown, unfiltered, was the silent wrong answer. Text after `--` is words.
 pub fn refused_flag(p: &Parsed, cmd: &str) -> Option<String> {
-    let bad = crate::words::stray_flag(cmd, own_flags(cmd)?, &p.argv)?;
+    // one of wisp's flags kept among the words (`btw last does --model x matter`: the question's, `args::prompt_flags`)
+    // is a word, never a flag to refuse (QA round 43)
+    let kept = |a: &String| p.words.contains(a) && crate::args::takes_value(a.split_once('=').map_or(a.as_str(), |(k, _)| k)).is_some();
+    let argv: Vec<String> = p.argv.iter().filter(|a| !kept(a)).cloned().collect();
+    let bad = crate::words::stray_flag(cmd, own_flags(cmd)?, &argv)?;
     Some(format!("  ✗ wisp {cmd} doesn't take {bad}\n{}", crate::words::usage(cmd)))
 }
 
