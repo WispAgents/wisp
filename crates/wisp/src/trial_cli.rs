@@ -68,7 +68,8 @@ fn differs_words(key: &str, values: &[String]) -> String {
 /// Starts the pair and says each run's id (`--wait`: waits up to `limit` for each, A first, and gives the code a wait
 /// exits with, the worst of the two runs' ([`sc::wait_exit`]); 0 without `--wait`).
 pub async fn launch(c: &Client, f: &Flags, prompt: &str, cwd: &str, limit: Duration) -> Result<i32> {
-    let call = trial_args(f, prompt, cwd).map_err(CliError::said)?;
+    // what `--try` was given is the command line's: a usage error, exit 2, nothing launched (it exited 1; QA 2026-11-30)
+    let call = trial_args(f, prompt, cwd).map_err(CliError::Usage)?;
     let r = c.cmd(Trial::ID, serde_json::to_value(&call).map_err(|e| CliError::said(e.to_string()))?).await?;
     let started: TrialStarted = serde_json::from_value(r.clone()).map_err(|e| CliError::said(e.to_string()))?;
     let differs: Vec<String> = started.differs.iter().map(|d| differs_words(&d.key, &d.values)).collect();
