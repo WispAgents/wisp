@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.0.0-alpha.24] - 2026-12-01
+
 ### Added
 
 - **`wisp create <preset> --hub <team>`**: the presets go on your team's hub in one command. It finds the team's hub
@@ -22,6 +24,39 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   (`203-0-113-10.sslip.io`), so every address (people's wisps, computers, previews, sandboxes) works with HTTPS and
   no DNS records. Set `publicIp` (or `GRID_PUBLIC_IP`) behind NAT; set `domain` to use your own name. A local http
   grid keeps `wisp.localhost`.
+- **Set up a team's SSO from its page**: Teams → the team → Sign-in (SSO) → **Set up SSO** walks an owner through
+  four steps: pick the provider (Okta, Entra, Google Workspace, Keycloak, Auth0, JumpCloud, any OIDC or SAML), connect
+  it with its own where-to-click steps and the URLs to copy, **test the sign-in** (it shows who came back and their
+  groups, and signs nobody in), choose who gets in and as what, then turn it on. Nothing changes for anyone until
+  then; editing a live sign-in goes through the same steps, and Turn off is one click.
+- **SAML for a team's own sign-in** (ADR-0154): a team whose identity provider only offers SAML 2.0 (ADFS,
+  PingFederate, Shibboleth, Okta or Entra SAML apps) sets `"protocol": "saml"` and its metadata URL with
+  `wisp team sso <team> set sso.json`; roles from groups, required sign-in and SCIM work as with OIDC. Responses are
+  checked strictly (signed by the provider's own certificates with SHA-256 or SHA-512, for wisp, answering the sign-in
+  this browser started, used once). Tested against mocksaml.com.
+- **The grid's audit log, readable** (ADR-0153): who signed in, made a key, changed a role, set a team's SSO,
+  turned someone off. The grid's admins read it with `wisp cloud audit [team.] --since 30d` (or `wisp-grid audit` on
+  the server), a team's owners and admins their team's with `wisp team audit <team>`. A SIEM follows it as JSON Lines
+  (`/api/admin/audit?format=jsonl&after=<id>`). Kept `audit.keepDays` days (365). Making a team and adding, changing
+  or removing a member are recorded now too.
+- **`wisp-grid backup`**: a consistent copy of the grid's database while it runs, private to its owner.
+- **`/_grid/health`** for an uptime monitor or a load balancer: 200 while the grid's database answers.
+- **The grid's files are private on its server**: on start it makes its data folder 0700 and grid.db, its backups
+  and `grid.json` 0600 (an older grid left them readable by other accounts on the machine), and
+  `wisp-grid auth check|apply` no longer writes a moment's copy of `grid.json` where others could read it.
+- **A security overview** for security reviews (`concepts/security`): where code and data live, isolation,
+  encryption, sign-in, SSO and SCIM, roles, offboarding, the audit log, backups. `SECURITY.md` links it.
+- **Tell your agent to set up the hub**: the team hubs guide starts with a prompt to paste into Claude Code, Codex
+  or any agent. It makes the team, writes and plans the folder, deploys it, and opens the pull request, and stops
+  for what only you do (browser sign-in, the GitHub App, secrets).
+
+### Changed
+
+- **A team's page on the grid is an overview and a page per concern**: the hub's state, last deploy, people,
+  agents signed in and GitHub at the top; a checklist of what's left to set up, each with its button; the last deploys
+  as a table (what changed in words, the failure's reason on its own line). People, Deploys, Access keys, Secrets,
+  GitHub, Sign-in and Settings are their own pages (`/teams/<team>/people`…), in the side nav or, on a phone, as chips.
+  Members see the overview, people and deploys.
 
 ### Fixed
 
@@ -92,47 +127,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   already started, not on General.
 - **A signed-out task no longer says the sign-in "expired or was removed"** when there never was one: it reads
   "Sign in to Claude Code", and says expired only when the agent did.
-
-## [1.0.0-alpha.24] - 2026-12-01
-
-### Added
-
-- **Set up a team's SSO from its page**: Teams → the team → Sign-in (SSO) → **Set up SSO** walks an owner through
-  four steps: pick the provider (Okta, Entra, Google Workspace, Keycloak, Auth0, JumpCloud, any OIDC or SAML), connect
-  it with its own where-to-click steps and the URLs to copy, **test the sign-in** (it shows who came back and their
-  groups, and signs nobody in), choose who gets in and as what, then turn it on. Nothing changes for anyone until
-  then; editing a live sign-in goes through the same steps, and Turn off is one click.
-- **SAML for a team's own sign-in** (ADR-0154): a team whose identity provider only offers SAML 2.0 (ADFS,
-  PingFederate, Shibboleth, Okta or Entra SAML apps) sets `"protocol": "saml"` and its metadata URL with
-  `wisp team sso <team> set sso.json`; roles from groups, required sign-in and SCIM work as with OIDC. Responses are
-  checked strictly (signed by the provider's own certificates with SHA-256 or SHA-512, for wisp, answering the sign-in
-  this browser started, used once). Tested against mocksaml.com.
-- **The grid's audit log, readable** (ADR-0153): who signed in, made a key, changed a role, set a team's SSO,
-  turned someone off. The grid's admins read it with `wisp cloud audit [team.] --since 30d` (or `wisp-grid audit` on
-  the server), a team's owners and admins their team's with `wisp team audit <team>`. A SIEM follows it as JSON Lines
-  (`/api/admin/audit?format=jsonl&after=<id>`). Kept `audit.keepDays` days (365). Making a team and adding, changing
-  or removing a member are recorded now too.
-- **`wisp-grid backup`**: a consistent copy of the grid's database while it runs, private to its owner.
-- **`/_grid/health`** for an uptime monitor or a load balancer: 200 while the grid's database answers.
-- **The grid's files are private on its server**: on start it makes its data folder 0700 and grid.db, its backups
-  and `grid.json` 0600 (an older grid left them readable by other accounts on the machine), and
-  `wisp-grid auth check|apply` no longer writes a moment's copy of `grid.json` where others could read it.
-- **A security overview** for security reviews (`concepts/security`): where code and data live, isolation,
-  encryption, sign-in, SSO and SCIM, roles, offboarding, the audit log, backups. `SECURITY.md` links it.
-- **Tell your agent to set up the hub**: the team hubs guide starts with a prompt to paste into Claude Code, Codex
-  or any agent. It makes the team, writes and plans the folder, deploys it, and opens the pull request, and stops
-  for what only you do (browser sign-in, the GitHub App, secrets).
-
-### Changed
-
-- **A team's page on the grid is an overview and a page per concern**: the hub's state, last deploy, people,
-  agents signed in and GitHub at the top; a checklist of what's left to set up, each with its button; the last deploys
-  as a table (what changed in words, the failure's reason on its own line). People, Deploys, Access keys, Secrets,
-  GitHub, Sign-in and Settings are their own pages (`/teams/<team>/people`…), in the side nav or, on a phone, as chips.
-  Members see the overview, people and deploys.
-
-### Fixed
-
 - **`wisp run <workflow> --formula F` runs that workflow** (it launched one agent on its name); a step's `mode: yolo`
   or a relative `project:` is said by `validate`; `wisp run <wf>` points at `wisp wait` (`attach` printed nothing for a
   run) and `--json` without `--wait` prints JSON; an unknown run exits 4 for every `workflows` verb; the
@@ -474,9 +468,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   "not in this build"). `wisp team help` lists `wisp team`, your teams.
 - A hub that can't clone its project's repo says to connect GitHub (`wisp team github <team> connect`) or set its
   `GH_TOKEN`, not to check `gh auth status` on a box nobody signs in to.
-
-### Fixed
-
 - **A grid starts even when a file in its folder isn't its own.** Making its files private on start stopped the grid
   when an operator's copy made as root sat in `backups/` (it can't change another account's file); it now says which
   file and goes on.
