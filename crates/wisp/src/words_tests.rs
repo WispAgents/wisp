@@ -1564,3 +1564,12 @@ fn last_in_any_case_counts_for_slips_and_after_options() {
     assert!(p(&["fresh", "--print", "LAST"]).words.contains(&"last".to_owned()));
     assert_eq!(p(&["stop", "Last", "the", "server"]).words, ["stop", "Last", "the", "server"]);
 }
+
+/// QA 2026-12-01 (round 47): a misspelled valued option after `last` (`wait last --timout 5`) made a sentence of its
+/// value and the line a launch hint; `-d --wait` dropped `-d`.
+#[test]
+fn a_strays_value_is_no_sentence_and_detach_with_wait_is_refused() {
+    assert_eq!(p(&["wait", "last", "--timout", "5"]).command, Some("wait"));
+    assert_eq!(p(&["show", "last", "--x", "v"]).command, Some("show"));
+    assert!(crate::words::launch_refused(&p(&["fix the bug", "-d", "--wait"])).is_some());
+}
