@@ -48,6 +48,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   Cursor CLI the update kept in `~/.local/share/cursor-agent/versions/` (the row's version says "kept Cursor CLI"),
   or, with none kept, Settings → Agents, `wisp accounts harnesses` and a refused run say "Cursor CLI is now Grok
   Build" and point to the Grok harness.
+- **A task verb with a flag it doesn't take refuses the flag** (`wisp stop last --bgus`, `ship last --drfat`, `attach
+  <id> --bgus` fell to a launch, and the hint launched "stop last --bgus"); `wisp goal set|pause|drop|check` and
+  `runtime` verbs take `last` and short ids, and an unknown task exits 4; `wisp history exprt` offers `export`; `wisp
+  mcp` no longer lists verbs it then refuses.
 - **A prompt that starts with `share`, `update` or `plugin` keeps wisp's flags as words** (`wisp share docs about
   --agent codex usage` ran on codex); a plugin's name with one of wisp's flags before its verb (`wisp git --json
   status`) is refused instead of launching; a typo's value no longer folds `--on`/`--agent`/`--cwd` into the prompt of

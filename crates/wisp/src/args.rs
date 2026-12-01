@@ -856,7 +856,10 @@ pub fn parse(input: &[String], env_port: Option<&str>, home: &Path, cwd: &Path) 
     }
     // `-C dir` is where `wisp add <folder>` looks
     let at = flags.cwd.clone().unwrap_or_else(|| cwd.to_owned());
-    let command = command_of(&words, literal, home, &at);
+    // a flag no one takes is counted out: `stop last --bgus` was no longer "stop and task ids", fell to a launch and
+    // its hint launched "stop last --bgus" (QA round 40); the command refuses the flag itself
+    let counted: Vec<String> = words.iter().filter(|w| !strays.contains(w)).cloned().collect();
+    let command = command_of(&counted, literal, home, &at);
     Ok(Parsed { action: Action::Run, flags, words, literal, command, argv, strays })
 }
 
