@@ -118,8 +118,9 @@ pub async fn run(p: &Parsed, cmd: &str, args: &[String], cwd: &str, port: u16) -
         "stop" if args.len() > 1 => return stop_each(&c, f, args).await,
         "stop" => {
             let id = sc::whole_id(&c, need(args.first(), "session id")?).await?;
-            let r = c.cmd("runtime.stop", json!({ "id": id })).await.map_err(CliError::not_found)?;
-            out(f, &r, "  ✓ stopped");
+            c.cmd("runtime.stop", json!({ "id": id })).await.map_err(CliError::not_found)?;
+            // `--json` names the task, as `stop A B` does (it echoed the empty reply, `{}`; QA 2026-11-30)
+            out(f, &json!({ "id": id, "stopped": true }), "  ✓ stopped");
             Ok(())
         }
         "held" => held(&c, f, args).await,

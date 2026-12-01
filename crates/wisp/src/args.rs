@@ -572,6 +572,33 @@ fn set(f: &mut Flags, a: &str, value: &mut dyn FnMut() -> Result<String, UsageEr
     Ok(true)
 }
 
+/// Whether wisp's own flag `k` takes a value (None: not one of wisp's, a command reads it), asked of [`set`] on scratch
+/// flags.
+fn takes_value(k: &str) -> Option<bool> {
+    let mut asked = false;
+    let mut value = || {
+        asked = true;
+        Ok("1".to_owned())
+    };
+    let known = set(&mut Flags::defaults(None), k, &mut value, Path::new("/"), Path::new("/"));
+    match known {
+        Ok(false) => None,
+        Ok(true) => Some(asked),
+        Err(_) => Some(true),
+    }
+}
+
+/// `--switch=v` as the switch it means: `true` (`yes`, `1`, `on`) is the switch, `false` (`no`, `0`, `off`) its other
+/// form (`--worktree=false` is `--no-worktree`) when it has one; anything else is the command line's mistake.
+fn switch_as(k: &str, v: &str) -> Result<String, UsageError> {
+    let other = k.strip_prefix("--no-").map_or_else(|| format!("--no-{}", &k[2..]), |rest| format!("--{rest}"));
+    match v.to_ascii_lowercase().as_str() {
+        "true" | "yes" | "1" | "on" => Ok(k.to_owned()),
+        "false" | "no" | "0" | "off" if takes_value(&other) == Some(false) => Ok(other),
+        _ => Err(UsageError(format!("{k} is a switch: {k}, not {k}={v}"))),
+    }
+}
+
 pub fn parse(input: &[String], env_port: Option<&str>, home: &Path, cwd: &Path) -> Result<Parsed, UsageError> {
     let mut argv: Vec<String> = Vec::with_capacity(input.len());
     let mut flags = Flags::defaults(env_port);
@@ -587,8 +614,14 @@ pub fn parse(input: &[String], env_port: Option<&str>, home: &Path, cwd: &Path) 
                     && k.len() > 2
                     && k[2..].bytes().all(|b| b.is_ascii_lowercase() || b == b'-') =>
             {
-                argv.push(k.to_owned());
-                argv.push(v.to_owned());
+                // a switch (`--json`, `--worktree`) takes no value: `--worktree=false` made `false` the prompt's first
+                // word and launched with a worktree (QA 2026-11-30)
+                if takes_value(k) == Some(false) {
+                    argv.push(switch_as(k, v)?);
+                } else {
+                    argv.push(k.to_owned());
+                    argv.push(v.to_owned());
+                }
             }
             _ => argv.push(a.clone()),
         }

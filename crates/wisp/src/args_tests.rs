@@ -325,3 +325,16 @@ fn a_folder_is_named_without_dot_steps() {
     assert_eq!(expand("./a/../b/", home, cwd), PathBuf::from("/code/repo/b"));
     assert_eq!(expand("~/x/./y", home, cwd), PathBuf::from("/h/x/y"));
 }
+
+/// QA 2026-11-30: `--worktree=false` made `false` the prompt's first word (and launched with a worktree); `--json=true ls`
+/// launched "true ls". A switch takes true or false, a value flag its value.
+#[test]
+fn a_switch_given_a_value_is_the_switch_or_its_other_form() {
+    let x = p(&["--worktree=false", "fix", "the", "test"]);
+    assert_eq!((x.flags.worktree, x.words.join(" ")), (Some(false), "fix the test".to_owned()));
+    let y = p(&["--json=true", "ls"]);
+    assert!(y.flags.json && y.words == ["ls"], "{:?}", y.words);
+    let v: Vec<String> = ["--json=maybe", "ls"].iter().map(|s| (*s).to_owned()).collect();
+    assert!(parse(&v, None, Path::new("/h"), Path::new("/w")).is_err(), "a switch takes true or false");
+    assert_eq!(p(&["ls", "--state=review"]).flags.state.as_deref(), Some("review"), "a value flag keeps its value");
+}

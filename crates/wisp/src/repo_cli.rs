@@ -212,6 +212,11 @@ pub async fn untrack_cmd(c: Option<&Client>, o: &Opts, cwd: &Path) -> Result<i32
         a["keep"] = json!(k);
     }
     let g = c.cmd("history.untrack", a).await?;
+    // `--json` as `track --json` (it printed the file lines; QA 2026-11-30)
+    if o.json {
+        say(&serde_json::to_string_pretty(&json!({ "id": id, "files": g["files"] })).unwrap_or_default());
+        return Ok(0);
+    }
     for f in g["files"].as_array().into_iter().flatten().filter_map(Value::as_str) {
         say(&format!("  - {f}"));
     }
@@ -602,7 +607,8 @@ pub async fn adopt(c: &Client, argv: &[String], o: &Opts, cwd: &Path) -> Result<
     if has("--all") {
         let now =
             std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(0));
-        let since = o.since.as_deref().and_then(|t| crate::history_cli::since_ms(t, now).ok()).unwrap_or(0);
+        // a `--since` typo is said: it was read as no window, and every session ever was adopted (QA 2026-11-30)
+        let since = o.since.as_deref().map(|t| crate::history_cli::since_ms(t, now)).transpose()?.unwrap_or(0);
         want = sessions.iter().filter(|x| x["updatedAt"].as_i64().unwrap_or(0) >= since).map(|x| s(x, "id").to_owned()).collect();
     }
     if want.is_empty() && o.json {
@@ -621,6 +627,7 @@ pub async fn adopt(c: &Client, argv: &[String], o: &Opts, cwd: &Path) -> Result<
         }
         return Ok(0);
     }
+    let mut adopted = Vec::new();
     for id in want {
         let harness = sessions
             .iter()
@@ -629,7 +636,8 @@ pub async fn adopt(c: &Client, argv: &[String], o: &Opts, cwd: &Path) -> Result<
         let made = c.cmd("runtime.adoptSession", json!({ "harness": harness, "id": id })).await?;
         let task = s(&made, "id").to_owned();
         if o.json {
-            say(&serde_json::to_string(&json!({ "harness": harness, "session": id, "id": task })).unwrap_or_default());
+            // one array after the loop: a line each was several documents (QA 2026-11-30)
+            adopted.push(json!({ "harness": harness, "session": id, "id": task }));
         } else {
             say(&format!("  ✓ {harness} session {id} → task {task} (a follow-up continues it there)"));
         }
@@ -638,6 +646,9 @@ pub async fn adopt(c: &Client, argv: &[String], o: &Opts, cwd: &Path) -> Result<
             o2.words = vec![task];
             track_in(c, &o2, &root).await?;
         }
+    }
+    if o.json {
+        say(&serde_json::to_string_pretty(&adopted).unwrap_or_default());
     }
     Ok(0)
 }
