@@ -69,6 +69,12 @@ pub fn check(w: &WorkflowSpec) -> Vec<String> {
             out.push(format!("tasks.{name}.project: {} is relative: name a project, or its whole path", s.project));
         }
         out.extend(schema_problems(name, s.output.as_ref()));
+        // a `${{` with no `}}` passed and failed the run at start (workflows QA round 12)
+        for (field, text) in [("prompt", &s.prompt), ("if", &s.when), ("foreach", &s.foreach), ("agent", &s.agent), ("model", &s.model)] {
+            if unclosed(text) {
+                out.push(format!("tasks.{name}.{field}: a ${{{{ without its }}}}"));
+            }
+        }
         if !s.foreach.trim().is_empty() && !s.matrix.is_empty() {
             out.push(format!("tasks.{name}: foreach or matrix, not both"));
         }
@@ -122,6 +128,13 @@ pub fn check(w: &WorkflowSpec) -> Vec<String> {
             }
         }
     }
+    // `on:` starts nothing yet (README "Not yet"): said, with what does (`on: { schedule }` passed and never ran;
+    // workflows QA rounds 1, 12)
+    if let Some(on) = w.on.as_ref().filter(|o| !o.is_null()) {
+        out.push(format!(
+            "on: {on}: a workflow doesn't start itself yet; a trigger starts it (triggers: {{ nightly: {{ on: schedule, cron: \"every day at 9\", workflow: <this workflow> }} }})"
+        ));
+    }
     // a budget is `{ usd: <number> }` (`budget: 5`, `{ dollars: 5 }`, `{ usd: "5" }` meant none; workflows QA round 8)
     if let Some(b) = w.budget.as_ref().filter(|b| !b.is_null()) {
         let usd = b.get("usd").and_then(Value::as_f64);
@@ -154,7 +167,15 @@ fn short_json(v: &Value) -> String {
 /// isn't one (`int` checked nothing; workflows QA round 9).
 fn schema_problems(name: &str, schema: Option<&Value>) -> Vec<String> {
     const TYPES: [&str; 7] = ["string", "number", "integer", "boolean", "array", "object", "null"];
+    const WORDS: [&str; 6] = ["type", "properties", "required", "items", "enum", "anyOf"];
     let Some(schema) = schema.filter(|s| !s.is_null()) else { return Vec::new() };
+    // a JSON Schema, not a shorthand (`{ verdict: string }`, `string` were sent as one and never checked; workflows
+    // QA round 12)
+    if !schema.as_object().is_some_and(|o| o.keys().any(|k| WORDS.contains(&k.as_str()))) {
+        return vec![format!(
+            "tasks.{name}.output: {schema} isn't a JSON Schema: write {{ type: object, required: [verdict], properties: {{ verdict: {{ type: string }} }} }}"
+        )];
+    }
     let mut out = Vec::new();
     let props = schema.get("properties").and_then(Value::as_object);
     if let Some(props) = props {
@@ -177,6 +198,17 @@ fn schema_problems(name: &str, schema: Option<&Value>) -> Vec<String> {
         }
     }
     out
+}
+
+/// Whether `text` opens a `${{` it doesn't close.
+fn unclosed(text: &str) -> bool {
+    let mut rest = text;
+    while let Some(i) = rest.find("${{") {
+        let after = &rest[i + 3..];
+        let Some(j) = after.find("}}") else { return true };
+        rest = &after[j + 2..];
+    }
+    false
 }
 
 /// Why path `p` (`tasks.<t>.output.<field>…`) reads a field step `t`'s output schema doesn't declare, if it does.
@@ -1025,6 +1057,15 @@ mod tests {
         assert_eq!(got.iter().filter(|p| p.contains("reads nothing: a step gives")).count(), 2, "{got:?}");
         assert!(got.iter().any(|p| p.contains("requires m, which its properties don't list")), "{got:?}");
         assert!(got.iter().any(|p| p.contains("output.n: type int isn't one")), "{got:?}");
+    }
+
+    #[test]
+    fn an_unclosed_expression_and_a_shorthand_schema_are_said() {
+        let mut a = step("go ${{ inputs.x", &[]);
+        a.output = Some(json!({ "verdict": "string" }));
+        let got = check(&wf(vec![("a", a)]));
+        assert!(got.iter().any(|p| p.contains("tasks.a.prompt: a ${{ without its }}")), "{got:?}");
+        assert!(got.iter().any(|p| p.contains("isn't a JSON Schema")), "{got:?}");
     }
 
     #[test]

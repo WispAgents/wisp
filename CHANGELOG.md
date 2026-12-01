@@ -14,6 +14,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A workflow step that couldn't start says why** (it said "it ended error"); `validate` says when a prompt opens a
+  `${{` it doesn't close, when an `output:` isn't a JSON Schema, and that a workflow's own `on:` starts nothing (a
+  trigger does); `wisp wait <run>` right after `stop` shows the stopped run; `wisp_wait`/`wisp_get` over `wisp mcp`
+  show a run's steps; `rerun <run> --from/--formula` says a run reruns as it ran; `wisp run "<prompt>"` sends the prompt.
 - **`wisp reply`, `rerun` and `wait` right after `wisp run <workflow>` see the run** (they took it for a plain task in
   its first moments); `wisp run "<prompt>" --wait` waits (a factory to its end); `wisp rerun <factory task> --wait`
   waits for the factory; `dry=false` is a boolean input; `wisp plan|validate|apply` work from a repo's subfolder; a

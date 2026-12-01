@@ -466,7 +466,9 @@ pub(crate) fn look(t: &Session, last: Option<&Turn>, goal: bool) -> Look {
 pub(crate) fn outcome(state: SessionState, last: Option<&Turn>) -> (bool, Value, String) {
     let ok = last.is_some_and(|l| l.status == TurnStatus::Done && !l.is_error);
     // and why, when its turn said (`no harness gpt5` was only on the step's task; workflows QA round 11)
-    let said = last.filter(|l| l.is_error).and_then(|l| l.text.as_deref()).and_then(|t| t.lines().map(str::trim).find(|x| !x.is_empty()));
+    // (any turn that didn't end done: a harness that never started ends `error` with its reason as text, not flagged
+    // `is_error`; workflows QA round 12)
+    let said = last.and_then(|l| l.text.as_deref()).and_then(|t| t.lines().map(str::trim).find(|x| !x.is_empty()));
     let why = if ok {
         String::new()
     } else {
