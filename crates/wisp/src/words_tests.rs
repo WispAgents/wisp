@@ -1023,9 +1023,9 @@ fn a_misspelled_task_verb_before_a_task_is_refused() {
 #[test]
 fn a_misspelled_command_before_its_verb_is_refused() {
     let plugins = vec!["crew".to_owned(), "machines".to_owned()];
-    let slips: [&[&str]; 17] = [
+    // (a plugin's own verbs aren't known here: `machnes list` stays a prompt, as `goals for Q3` must)
+    let slips: [&[&str]; 14] = [
         &["workspce", "list"],
-        &["machnes", "list"],
         &["crwe", "pause", "Zed"],
         &["plugn", "list"],
         &["pluign", "enable", "foo"],
@@ -1034,10 +1034,8 @@ fn a_misspelled_command_before_its_verb_is_refused() {
         &["clodu", "status"],
         &["updaet", "apply"],
         &["computr", "off"],
-        &["recipse", "list"],
         &["histroy", "export"],
         &["taks", "spec", "abc"],
-        &["exprot", "agents"],
         &["imprt", "/tmp/x"],
         &["worksapce", "new", "dev"],
         &["grdi", "plan"],
@@ -1045,6 +1043,30 @@ fn a_misspelled_command_before_its_verb_is_refused() {
     let missed: Vec<&&[&str]> =
         slips.iter().filter(|a| !matches!(not_a_task(&p(a).words, Literal::No, &plugins), Some(NotATask::Near(_)))).collect();
     assert!(missed.is_empty(), "launched: {missed:?}");
+    // round 21: ordinary sentences one letter off a plugin or command name, refused by round 20's first take
+    let prompts: [&[&str]; 17] = [
+        &["issue", "with", "login"],
+        &["goals", "for", "Q3"],
+        &["clip", "the", "video"],
+        &["alter", "the", "table"],
+        &["reviews", "needed"],
+        &["risks", "of", "migration"],
+        &["event", "handling", "broken"],
+        &["budgets", "overrun"],
+        &["ask", "about", "pricing"],
+        &["updated", "deps"],
+        &["updates", "the", "readme"],
+        &["imports", "are", "broken"],
+        &["exports", "fail"],
+        &["workspaces", "are", "slow"],
+        &["secrets", "leak"],
+        &["recipe", "for", "pancakes"],
+        &["report", "bugs"],
+    ];
+    let plugins_all: Vec<String> =
+        ["issues", "goal", "cli", "later", "review", "risk", "events", "budget", "crew", "machines"].map(String::from).to_vec();
+    let refused: Vec<&&[&str]> = prompts.iter().filter(|a| not_a_task(&p(a).words, Literal::No, &plugins_all).is_some()).collect();
+    assert!(refused.is_empty(), "refused: {refused:?}");
     for a in [&["report", "bugs"][..], &["shop", "for", "milk"], &["fix", "the", "login"]] {
         let x = p(a);
         assert!(not_a_task(&x.words, x.literal, &plugins).is_none(), "{a:?} is a prompt");
