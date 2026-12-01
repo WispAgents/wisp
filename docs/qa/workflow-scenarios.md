@@ -375,3 +375,152 @@ Still open as listed: R1 #7, #8, #9, #12, #16 (the `starters` text list still hi
       `--inputs JSON`.
     - The agent-facing spec list (`workflows_run`'s description, `plugins/workflows/api/src/lib.rs:340`) leaves out
       `goal`, `worktree` and `steps`. The agent's run accepted all three.
+
+## Round 4 (2026-12-01)
+
+Run on a scratch wisp (`target/debug/wisp` at f8e51e13, copied to `/tmp/wf4/bin/wisp`, port 4974, `HOME=/tmp/wf4/home`,
+`env -i`). Every `WISP_*_BIN` is `wisp-fake-agent` (grok on the server points at a missing file), `WISP_GH_BIN` is
+`wisp-fake-gh`. Repos: `/tmp/wf4/repo` (origin is the local bare `/tmp/wf4/remote.git`; its `.wisp/wisp.yml` declares
+agents `builder`/`reviewer`, 15 workflows and triggers `kick`, `q` (`concurrency: queue`) and `nightly` (`schedule`,
+`every minute`, `budget: { perDay: 0.001 }`)) and `/tmp/wf4/repo2`. `w` is `/tmp/wf4/w`. Note for later rounds: the
+round-3 wrapper's `perl -e 'alarm ${ALARM:-60}'` set no alarm (perl reads `${ALARM:-60}` as undef);
+`/tmp/wf4/w` uses `alarm($ENV{ALARM}||60)`.
+
+### Regression check
+
+| Earlier finding | Now |
+|---|---|
+| R1 #1 `wisp run` ignores the folder | holds: steps ran in `/private/tmp/wf4/repo` |
+| R1 #2 / R2 #4-scenario: retry a cut run | holds: wisp restarted while 3 `foreach` steps ran → run `stopped`, `each[1..3] failed`, `sum skipped`; `workflows edit <run> --retry each` → all `done`, and `sum` got the 3 outputs |
+| R1 #3 budget-cut run ends `done` | holds: `cheap` → `– b the run's budget ($0.005) is spent`, `failed`, exit 1 |
+| R1 #6 `${{ }}` in agent | holds: `pick ag=nosuch` starts and its step fails |
+| R1 #10 step outputs in the CLI | holds |
+| R1 #13 unknown input, stray words | holds: `tiny has no input isue` (exit 1), `takes name=value inputs, not "please now"` (exit 2) |
+| R2 #1 apply merges | holds: deleting `b` → plan `tasks/b: {…} → —`, run has `a` only |
+| R2 #2 `--wait` on a stopped run | holds: `✗ a stopped`, `stopped`, exit 1; `wisp wait` exit 1 |
+| R2 #3 `--timeout` | holds: exit 124 |
+| R2 #5 `reply` to a run | holds: refused, pointing at edit, stop, rerun |
+| R2 #11 `workflows remove nosuch` | holds: exit 1 |
+| R3 #1 MCP / `workflows run` folder | holds: `wisp workflows run --name tiny` and MCP `workflows_run {name}` from `repo2` both ran in `/private/tmp/wf4/repo2` |
+| R3 #2 `--budget null` | holds: `budget` is `null` after it |
+| R3 #3 `[n]` indexing | holds: `items[1]` → `i1` |
+| R3 #4 name with a space | holds: `validate` refuses `"nightly check"` |
+| R3 #9 `output` block keeps `.text` | holds |
+| R3 #10 `--json` timeout | holds: `{"id":…,"state":"running","timedOut":true,…}`, exit 124 |
+
+No regressions. R3 #11's agent-facing list now names `goal`, `worktree` and `steps` (see finding 10 for what's still thin).
+Still open as listed: R1 #7, #8, #9, #12, #14–18; R2 #6–#10, #12, #13; R3 #5–8, #11.
+
+### Scenarios
+
+| # | Persona → scenario | Result |
+|---|--------------------|--------|
+| 1 | Reviewer, a day later: `show`, `attach`, `ls --json`, `task spec/history/export`, `history export`, `track`, `log`, `blame` on a run whose step edited `math.js` | **FAIL**: `attach <run>` prints nothing (finding 6); `track <run>` records nothing of its steps, and an exported run replays as one agent (finding 2). `ls --json` (`workflowRuns` with every step's `out`) and `task history` (the steps as children) PASS |
+| 2 | Ship a step's work: `fix` with `worktree: true`, then `check` needing it; `wisp ship <fix step>`, `wisp ship <run>` | **GAP**: shipping a step works (fake PR #1, branch pushed to the bare remote); `check` ran in the repo, not on `fix`'s change, and nothing tells it where `fix`'s branch is; `ship <run>` says "launch with a worktree" (finding 7) |
+| 3 | Profiles: `agents: builder (claude, opus, auto)`, `reviewer (codex, gpt-5, high, plan)` as step agents, a step overriding `model`, and `matrix: { agent: [builder, reviewer] }` | PASS: `--model opus`, `--model sonnet`, codex `gpt-5`, `model_reasoning_effort="high"`, `sandbox_mode="read-only"` |
+| 4 | Secrets: `${secret:DEPLOY_TOKEN}` (set with `wisp secret set`) and `${env:HOME}` in a step prompt; `${env:GH_TOKEN}` holding a token | **GAP**: the secret reaches the agent as literal text (finding 3). `${env:}` is filled at apply; a token in it is refused with a clear fix |
+| 5 | Formulas: `req` (`version: null`, `branch: main`) with and without `version`; a workflow only in `f.yml` run with `wisp run fonly --formula f.yml` (and `who=bob`) | **FAIL**: `--formula` launches an agent whose prompt is the workflow's name (finding 1). `req` PASS: `req needs version=…` (exit 1); `version=2.1` → `REQ v=2.1 b=main` |
+| 6 | CLI power user: every `wisp workflows <verb> --help`; missing ids, unknown verb, extra words, bad JSON, a cycle, empty tasks, `--json` on errors | PASS for help and refusals, with GAPs: mixed exit codes and one misleading message (finding 11); errors under `--json` print text (CLI-wide, known) |
+| 7 | Recovery: restart during a fan-out, `edit --retry`; a hung step (gated forever) with `timeout: 1` | PASS: the timeout stopped it at about 70 s (`✗ a it ran past its timeout`, `– b a task it needs failed`, exit 1) |
+| 8 | Long-lived: `nightly` on `schedule` (`every minute`) running `tiny` with `budget: { perDay: 0.001 }`; trigger `q` (`concurrency: queue`) fired twice while its run waits | **FAIL**: fires held over budget pile up to run the next day (finding 4). `q` PASS: the second fire is `queued` and starts when the first run ends |
+| 9 | Multi-repo: step `project: /tmp/wf4/repo2`, `project: ../repo2`, `project: repo2`, a missing folder, workflow-level `project: ../repo` | **FAIL**: relative and missing folders pass `validate`/`plan`/`apply` and fail only at run (finding 5). Absolute paths PASS; a project name is checked at validate |
+| 10 | The agent's view: `wisp mcp` `tools/list` (`workflows_*`), `/workflow` lead note; specs with an agent's usual mistakes (`timeout: "10m"`, `timeout: 600`, `needs: "a"`, `depends_on`, a top-level `steps` list, `agent: "Claude Code"`, `mode: yolo`, `worktree: "yes"`) | **GAP**: `timeout` has no unit (600 = 10 hours, accepted); `mode: yolo` and `agent: "Claude Code"` start and fail later; type errors name no field (finding 10) |
+| 11 | CI script: `wisp run tiny --json` (no `--wait`), capture the id, `wisp wait "$id"` | **FAIL**: the id is printed twice, so `$(… | grep -o …)` holds two ids, and `wisp wait "<id>\n<id>"` launches an agent (findings 8, 9) |
+
+### Status (fix/wf-r5)
+
+| Finding | Status |
+|---|---|
+| 1 `wisp run <wf> --formula F` launched one agent | fixed: runs the formula's workflow, nothing applied |
+| 5 `mode: yolo`, a relative `project:` pass validate | fixed (a missing absolute folder is still found at start) |
+| 6 `wisp attach <run>` (the hint) prints nothing | fixed: the hint is `wisp wait` / `workflows status` |
+| 9 `run --json` without `--wait` prints text | fixed |
+| 10 the agent's `workflows_run` docs | fixed: timeout in minutes, goal, worktree, steps, agents |
+| 11 not-found exits differ; `edit nosuch` wording | fixed: exit 4 everywhere, plain wording |
+| 2, 3, 4, 7, 8 | open |
+
+### Findings (round 4)
+
+1. **bug, med**: `wisp run <workflow> --formula F` starts an agent whose prompt is the workflow's name.
+   - `/tmp/wf4/x/f.yml` declares workflow `fonly` (input `who: world`). `w run fonly --formula /tmp/wf4/x/f.yml --wait`
+     → `not for one task (wisp apply -f to keep them): workflow/fonly`, then `◌ started 01a231831282… under f.yml`;
+     claude ran in a new worktree with the prompt `fonly`. With `who=bob` the prompt was `fonly who=bob`. Exit 0 both
+     times, and `workflows list` has no `fonly`.
+   - The help says `wisp run <task> --formula F` runs "a task a formula declares, by its name". Expected: run the
+     formula's workflow by name (as a recipe/declared task runs), or refuse with `fonly is a workflow in f.yml: wisp
+     apply -f f.yml, then wisp run fonly`. Never send the name to an agent.
+   - Code: `crates/wisp/src/tasks_cli.rs:380-414` (the name isn't a declared *task*, so `all.join(" ")` becomes the
+     prompt; `left` only prints the hint).
+2. **bug, med**: a finished run can't be kept or shared as what it was.
+   - `w task export <run task>` gives `task: { prompt: "Run the workflow tiny: a, b", base: … }`. Then `w run -f
+     runx.task.yml --wait` starts one claude agent with that prompt (`◌ Run the workflow tiny: a, b [review]`, exit 0),
+     not the workflow. `task spec` and `history export` show the same prompt, with no workflow name, inputs or spec.
+   - `w track <run task>` writes `files: []`, `commits: []` and a report that is only `# tiny (workflow)`. The step
+     that edited `math.js` isn't tracked, so `wisp log math.js` says `no tracked task touched math.js`. Tracking the step
+     task by hand (`w track <step>`) makes `log` find it.
+   - Expected: a run's spec/export carries `workflow:` + `inputs` (or the spec) and `run -f` runs it, as `wisp rerun`
+     already does (R1 #2). `track <run>` should track its steps too, or say to.
+   - Code: the parent's prompt `plugins/workflows/host/src/run.rs:848`; task export/track read only the parent.
+3. **UX gap, med**: a step can't be handed a secret, though wisp says it can.
+   - `prompt: "… ${secret:DEPLOY_TOKEN} …"`: `validate` refuses until `wisp secret set DEPLOY_TOKEN`. After that the agent
+     gets the literal `${secret:DEPLOY_TOKEN}` (FAKE_RECORD).
+   - With `${env:GH_TOKEN}` holding a token, validate says `looks like a GitHub token: wisp secret set GH_TOKEN and write
+     ${secret:GH_TOKEN}`. Following that advice gives a step that can't use the token.
+   - Leaving it literal is right (a prompt goes to the model provider), but then the check and the hint mislead. Expected:
+     a step `env:` (or `secrets: [DEPLOY_TOKEN]`) that puts the secret in the agent's environment, and a validate warning
+     that `${secret:}` in a prompt stays as text.
+4. **bug, med**: a `schedule` trigger over its `perDay` budget queues every fire, to run the next day back to back.
+   - `nightly` (`every minute`, `budget: { perDay: 0.001 }`) ran `tiny` once ($0.02). After that `trigger ls --json` showed
+     `queued: 6` six minutes later, growing by one a minute (up to `QUEUE_MAX` = 100). `drain` starts held jobs once the
+     day turns (`engine_tests.rs:219` `budget_guard_holds_triggered_run_over_daily_cap`), so tomorrow up to 100 stale
+     scheduled runs go one after another.
+   - The first held job is logged again every 15 s: `trigger log nightly --json` had 16 `held` lines for
+     `schedule:29935507` alone.
+   - The reason reads `today's budget reached ($0.02 of $0.00)`: a cap of $0.001 prints as `$0.00`.
+   - Expected: a schedule fire held for budget (or rate) is dropped and logged once (`skipped: today's budget
+     reached`); the next fire is the next chance. Event triggers could keep queueing.
+   - Code: `plugins/automations/core/src/engine.rs:505-508` (`st.hold`) and `hold` (`:163-176`, logs every call).
+5. **bug, low**: a step's `project:` that isn't a known folder passes `validate`, `plan` and `apply`, then fails at run.
+   - `project: ../repo2` (natural in a repo's shared `.wisp/wisp.yml`) → `✗ rel Not a project folder: ../repo2 isn't a full
+     path to a folder`. Workflow-level `project: ../repo` → `wisp run pr1` refused at start, same words.
+     `project: /nonexistent/dir` → `✗ a Not a project folder … it isn't on this computer`.
+   - `project: repo2` *is* refused at validate (`no project named repo2`). `mode: yolo` passes validate too, and the step
+     fails at start (`"yolo" isn't a mode`).
+   - Expected: validate checks folders and modes as it checks project names. Better, a relative `project` resolves
+     against the formula's folder.
+6. **UX gap, med**: `wisp attach <run>` shows nothing, and it's the command `wisp run` prints.
+   - `w run ci-slow` prints `wisp attach 01a23185a41f…`. Attaching while it ran printed nothing until the run ended,
+     then exited 0. On a finished run it printed 0 bytes. `attach <step task>` shows the step (`▸ Editing math.js`, …).
+   - Expected: the run's steps live (state lines like `run --wait` prints, or each step's stream in turn). Otherwise hint
+     `wisp workflows status <id>` / `wisp wait <id>` instead. R3 #7 (`show` says nothing of the steps) is the same gap.
+7. **UX gap, med**: a `worktree: true` step's work goes nowhere the workflow can reach.
+   - `wt`: `fix` (`worktree: true`) edited `math.js` in `~/.wisp/worktrees/repo-01a231824946…` (branch `wisp/wt-fix-5eb753`).
+     `check` (`needs: [fix]`) ran in `/private/tmp/wf4/repo`, where `fix`'s change isn't. `fix`'s output (`status --json`)
+     has `status`, `summary`, `text`, `title` but no branch or folder, so a prompt can't point `check` at it.
+   - `w ship <fix step>` works (`shipped: https://github.com/acme/repo/pull/1`, branch on the bare remote).
+     `w ship <run>` → `✗ Ship it works on worktree sessions: launch with a worktree to get one.` A run can't be launched
+     with one. It should name the run's worktree steps to ship.
+   - Expected: a step's output carries `branch`/`worktree`, and/or a step can run in another step's worktree
+     (`worktree: fix`). Related to R1 #8/#9.
+8. **bug, low (CLI routing)**: `wisp wait` given ids in one argv starts an agent.
+   - `w wait "01a2318080cb…828a7 01a2318080cb…828a7"` → `◌ launched: wait 01a2318080cb… 01a2318080cb…`, exit 0. The same
+     with a newline between the ids. Two argv are refused (`takes one task`, exit 2), and `w wait nosuch` prints usage
+     (exit 2).
+   - This is what a script gets from `id=$(wisp run gated | grep -o '[0-9a-f]\{32\}')`, because `wisp run` prints the id
+     twice (finding 9). Expected: a word made only of task ids is never a prompt for `wait` (or `stop`/`show`).
+9. **UX gap, low**: `wisp run <wf> --json` without `--wait` prints text (`◌ workflow tiny: <id>` + `wisp attach <id>`),
+   exit 0. A script that starts a run and polls it has to scrape the id, and gets it twice. Expected:
+   `{"id":…,"workflow":…,"state":"starting"}`, as `--wait --json` already gives.
+10. **UX gap, low**: the agent's `workflows_run` docs leave out what an agent needs to get a spec right the first time.
+    - `timeout` has no unit. It's minutes, so `timeout: 600` (an agent thinking seconds) is accepted as 10 hours.
+    - `goal`, `worktree`, `steps` and `project`/`on` per step are named without a word on what they do (e.g. that
+      `worktree: true` hides the change from later steps, finding 7).
+    - There is no list of valid `agent` values (harnesses and profiles). `agent: "Claude Code"` and `mode: yolo` start and
+      fail later.
+    - Type errors name no field: `needs: "a"` → `workflows.run: invalid type: string "a", expected a sequence`, and
+      `timeout: "10m"` → `expected u64`. Expected: `tasks.b.needs: …`.
+11. **UX gap, low**: within `wisp workflows`, the errors don't agree.
+    - Not-found exits differ: `status nosuch` exits 4, while `stop nosuch`, `edit nosuch` and `run --name nosuch` exit 1.
+    - `edit nosuch --skip a` says `no workflow run nosuch here (it ended before wisp last started: run it again)` for an
+      id that never existed.
+    - `set --tasks '{a:'` says `invalid type: string "{a:", expected a map`, not that the JSON is bad.

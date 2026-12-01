@@ -61,6 +61,13 @@ pub fn check(w: &WorkflowSpec) -> Vec<String> {
                 out.push(format!("tasks.{name}.needs: a task can't need itself"));
             }
         }
+        // what fails only when the step starts, said here (workflows QA round 4: `mode: yolo`, `project: ../repo2`)
+        if !s.mode.is_empty() && !s.mode.contains("${{") && !matches!(s.mode.as_str(), "plan" | "edits" | "auto") {
+            out.push(format!("tasks.{name}.mode: {} isn't one (plan, edits or auto)", s.mode));
+        }
+        if s.project.starts_with("./") || s.project.starts_with("../") || s.project == "." || s.project == ".." {
+            out.push(format!("tasks.{name}.project: {} is relative: name a project, or its whole path", s.project));
+        }
         if !s.foreach.trim().is_empty() && !s.matrix.is_empty() {
             out.push(format!("tasks.{name}: foreach or matrix, not both"));
         }
@@ -720,6 +727,16 @@ mod tests {
         assert_eq!(back.runs["each[2]"].state, StepState::Waiting, "cut: starts again");
         assert!(!back.nodes.iter().any(|n| n.fanout), "the foreach's items came back in its place");
         assert_eq!(starts(&back.next(2)), ["each[2]"]);
+    }
+
+    #[test]
+    fn a_wrong_mode_or_a_relative_project_is_said_at_check() {
+        let mut s = step("x", &[]);
+        s.mode = "yolo".into();
+        s.project = "../repo2".into();
+        let got = check(&wf(vec![("a", s)]));
+        assert!(got.iter().any(|p| p.contains("mode: yolo isn't one")), "{got:?}");
+        assert!(got.iter().any(|p| p.contains("is relative")), "{got:?}");
     }
 
     #[test]
