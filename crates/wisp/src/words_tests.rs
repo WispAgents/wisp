@@ -261,7 +261,8 @@ fn an_unknown_verb_under_a_command_group_is_an_error_naming_its_verbs_and_never_
     assert!(crate::args::GRID_SUB.iter().chain(["deploy"].iter()).all(|v| grid.contains(&(*v).to_owned())), "{grid:?}");
     let crew = verbs(&["crew", "start"]);
     assert!(["ls", "wake", "graph", "create", "list"].iter().all(|v| crew.contains(&(*v).to_owned())), "{crew:?}");
-    assert!(verbs(&["mcp", "x"]).contains(&"session set".to_owned()));
+    // `wisp mcp` is the MCP server: its plugin's verbs aren't offered, it takes none (QA round 40)
+    assert!(verbs(&["mcp", "x"]).is_empty(), "{:?}", verbs(&["mcp", "x"]));
     assert!(
         unknown_verb(&p(&["recipes", "list"]).words, Literal::No, &cat).unwrap().said(&w(&["recipes", "list"])).contains("takes no verb")
     );
@@ -269,7 +270,6 @@ fn an_unknown_verb_under_a_command_group_is_an_error_naming_its_verbs_and_never_
     for args in [
         &["computer", "on"][..],
         &["crew", "create", "--name", "Ada"],
-        &["mcp", "session", "set"],
         &["computer", "--bogus"],
         &["computer"],
         &["grid", "deploy", "-f", "x.yml"],
