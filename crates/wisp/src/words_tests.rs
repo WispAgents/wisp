@@ -1383,3 +1383,26 @@ fn shell_flags_in_prompts_and_hint_tails() {
     assert_eq!(crate::words::launch_flags_of(&x.argv, &x.words), "--mode plan ");
     assert_eq!(crate::words::hint_tail(&x.argv, &x.words), "Ls --state running");
 }
+
+/// QA 2026-12-01 (round 36): a short flag between a prompt's words was taken as wisp's (`grep -w` waited, `ssh -p 22`
+/// switched port); a hint put `--draft`/`--help` before `--`; a launch dropped `--browser`; `--also` took a missing
+/// folder.
+#[test]
+fn short_flags_inside_prompts_stay_words() {
+    let x = p(&["Why", "does", "grep", "-w", "fail", "here", "-d"]);
+    assert!(!x.flags.wait && x.flags.detach, "{:?}", x.words);
+    assert_eq!(x.words, ["Why", "does", "grep", "-w", "fail", "here"]);
+    let y = p(&["Fix", "ssh", "-p", "4926", "in", "deploy.sh"]);
+    assert!(!y.flags.port_given && y.words.contains(&"-p".to_owned()));
+    let z = p(&["fix", "it", "-d", "--mode", "plan"]);
+    assert!(z.flags.detach && z.flags.mode.as_deref() == Some("plan"), "flags after the last word stay wisp's");
+    assert!(p(&["ls", "-a", "--state", "running"]).flags.all, "a command's short flags are its own");
+    let h = p(&["show", "last", "--draft", "--help"]);
+    assert_eq!(crate::words::launch_flags_of(&h.argv, &h.words), "");
+    assert!(crate::words::launch_refused(&p(&["Make", "--browser", "work"])).is_some());
+    let parse = |a: &[&str]| {
+        let v: Vec<String> = a.iter().map(|s| (*s).to_owned()).collect();
+        crate::args::parse(&v, None, std::path::Path::new("/h"), std::path::Path::new("/w"))
+    };
+    assert!(parse(&["fix", "it", "--also", "/nonexistent-wisp-dir"]).is_err());
+}

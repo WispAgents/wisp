@@ -756,7 +756,10 @@ fn command_opts(p: &Parsed, first: &str) -> Result<code::Opts> {
         grid: o.grid.or_else(|| p.flags.grid.clone()),
         ..o
     };
-    match option_slip(first, &o, &p.argv) {
+    // `ls` with a history filter (`--since`, `--agent`, `--repo`) is read here, before `commands::run` checks its flags:
+    // `ls --since 7d --agnet codex` dropped the typo (QA round 36)
+    let ls = matches!(first, "ls" | "list").then(|| commands::refused_flag(p, "ls")).flatten();
+    match option_slip(first, &o, &p.argv).or_else(|| ls.map(|s| s.trim_start().trim_start_matches('✗').trim_start().to_owned())) {
         Some(said) => Err(CliError::Usage(said)),
         None => Ok(o),
     }
@@ -780,6 +783,10 @@ fn setup_slip(p: &Parsed) -> Option<String> {
         _ => return None,
     };
     let usage = if install { "skill install [--agent claude|codex|opencode|all] [--project]" } else { first };
+    // a harness it installs for (`--agent cladue` exited 1 after a lookup; QA round 36)
+    if install && let Some(a) = p.flags.agent.as_deref().filter(|a| !matches!(*a, "claude" | "codex" | "opencode" | "all")) {
+        return Some(format!("wisp {usage}: --agent {a} isn't one (claude, codex, opencode, all): nothing was installed"));
+    }
     let mut rest = p.argv.iter().skip_while(|a| *a != first).skip(1).take_while(|a| *a != "--");
     while let Some(a) = rest.next() {
         let key = a.split_once('=').map_or(a.as_str(), |(k, _)| k);
@@ -1088,6 +1095,11 @@ async fn areas(first: &str, p: &Parsed, o: &code::Opts, port: u16, cwd: &Path) -
         // every account's limits this period and what each task took of them; `--agent X`: that harness's, named
         "usage" if o.words.is_empty() => {
             let c = connect().await?;
+            // a harness wisp has: `--agent cladue` printed "(none)" (QA round 36)
+            if let Some(said) = scripted::unknown_agent(&c, o.over.get("agent").and_then(Value::as_str)).await {
+                eprintln!("{said}");
+                return Ok(Some(cli::USAGE_EXIT));
+            }
             let v = match o.over.get("agent").and_then(Value::as_str) {
                 Some(a) => c.cmd("budget.view", json!({ "agent": a, "named": true })).await?,
                 None => c.cmd("budget.planWindows", json!({})).await?,

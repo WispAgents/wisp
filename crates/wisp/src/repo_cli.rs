@@ -618,7 +618,7 @@ pub async fn adopt(c: &Client, argv: &[String], o: &Opts, cwd: &Path) -> Result<
             .chain(o.words.iter().map(String::as_str).filter(|w| !w.starts_with('-')))
             .collect::<Vec<_>>()
             .join(" ");
-        let wo = crate::client::wisp_here();
+        let wo = crate::words::hint_head();
         return Err(CliError::Usage(format!(
             "wisp adopt <session id> | --all: {w} isn't a session's id\n  To start a task with these words: {wo} -- \"{all}\""
         )));
@@ -1171,6 +1171,16 @@ pub async fn open_task(c: &Client, argv: &[String], o: &Opts, cwd: &Path) -> Res
     let flag = |k: &str| argv.iter().position(|a| a == k).and_then(|i| argv.get(i + 1)).map(String::as_str);
     let has = |k: &str| argv.iter().any(|a| a == k);
     let id = o.words.first().ok_or_else(|| CliError::said("wisp open <task id> [--in claude|codex|…]"))?;
+    // a harness wisp knows: any word was exec'd as a program (`--in codx`, `--in --print`), and a bare `--in` dropped
+    // (QA round 36)
+    if has("--in") {
+        const HARNESSES: [&str; 7] = ["claude", "codex", "cursor", "opencode", "copilot", "grok", "antigravity"];
+        let v = flag("--in").unwrap_or_default();
+        if !HARNESSES.contains(&v) {
+            let v = if v.is_empty() || v.starts_with('-') { "nothing".to_owned() } else { v.to_owned() };
+            return Err(CliError::Usage(format!("--in {v}: {}", HARNESSES.join(", "))));
+        }
+    }
     // the harness runs here, in this computer's folders: with `--on` it started in the peer's path on this computer
     // (editing a same-named checkout here) and adopted a session the peer never had (QA 2026-11-30)
     if let Some(on) = c.on() {

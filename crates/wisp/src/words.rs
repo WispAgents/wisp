@@ -1111,12 +1111,16 @@ fn hint_parts(argv: &[String], words: &[String]) -> (Vec<String>, Vec<String>) {
         if words.peek().is_some_and(|w| *w == a) {
             words.next();
             tail.push(quote(a));
-        } else if key == "--on" {
+        } else if key == "--on" || key == "--help" || key == "-h" {
+            // `--on` is in `wisp_here`; `--help` asked for help, never part of a task (QA round 36)
             if valued {
                 it.next();
             }
         } else {
-            let to = if crate::args::LAUNCH_FLAGS.contains(&key) || SHORT.contains(&key) { &mut head } else { &mut tail };
+            // a launch takes these, but not before `--` with words (refused, or only the desktop reads them): words
+            let theirs = matches!(key, "--draft" | "--queue" | "--project" | "--browser" | "-b" | "--no-open");
+            let launch = (crate::args::LAUNCH_FLAGS.contains(&key) || SHORT.contains(&key)) && !theirs;
+            let to = if launch { &mut head } else { &mut tail };
             to.push(quote(a));
             if valued && let Some(v) = it.next() {
                 to.push(quote(v));
@@ -1239,7 +1243,7 @@ pub fn launch_refused(p: &Parsed) -> Option<(String, i32)> {
             .strays
             .first()
             .map(|stray| launch_stray_with(&p.words, stray, &launch_flags(p)))
-            .or_else(|| not_for_launch(&p.argv))
+            .or_else(|| (!p.words.is_empty()).then(|| not_for_launch(&p.argv)).flatten())
             .or_else(words)?,
         None => return None,
     };
@@ -1249,10 +1253,11 @@ pub fn launch_refused(p: &Parsed) -> Option<(String, i32)> {
 /// One of wisp's own flags that a launch doesn't take (`--dry-run`, `--all`, `--state`, `--watch` …): known to the
 /// parser, so never a stray, and dropped while the prompt launched a paid run (QA 2026-11-30). Before `--` only.
 fn not_for_launch(argv: &[String]) -> Option<String> {
-    const SHORT: [&str; 8] = ["-m", "-a", "-C", "-w", "-y", "-d", "-b", "-p"];
+    const SHORT: [&str; 7] = ["-m", "-a", "-C", "-w", "-y", "-d", "-p"];
     // `--project`, `--draft` (ship's), `--queue` (reply's): known to a launch's word list, read by none of it
-    // (`wisp "fix it" --project repo` launched "fix it repo")
-    const UNREAD: [&str; 3] = ["--project", "--draft", "--queue"];
+    // (`wisp "fix it" --project repo` launched "fix it repo"); `--browser`/`-b`/`--no-open` are the app's, read only
+    // by `wisp` alone (`wisp Make --browser work` launched "Make work"; QA round 36)
+    const UNREAD: [&str; 6] = ["--project", "--draft", "--queue", "--browser", "-b", "--no-open"];
     let flag = argv.iter().take_while(|a| *a != "--").find(|a| {
         a.starts_with('-')
             && (!crate::args::LAUNCH_FLAGS.contains(&a.as_str()) || UNREAD.contains(&a.as_str()))

@@ -565,7 +565,14 @@ fn set(f: &mut Flags, a: &str, value: &mut dyn FnMut() -> Result<String, UsageEr
         "--model" => f.model = Some(filled()?),
         "--effort" => f.effort = Some(filled()?),
         "--cwd" | "-C" => f.cwd = Some(expand(&filled()?, home, cwd)),
-        "--also" => f.also.push(expand(&filled()?, home, cwd)),
+        // a folder that's there, as `--cwd` (`--also /nonexistent` launched with it in the spec; QA round 36)
+        "--also" => {
+            let dir = expand(&filled()?, home, cwd);
+            if !dir.is_dir() {
+                return Err(UsageError(format!("--also {}: no such folder", dir.display())));
+            }
+            f.also.push(dir);
+        }
         "--state" => f.state = Some(filled()?),
         "--limit" => f.limit = Some(count(a, &value()?)?),
         "--json" => f.json = true,
@@ -704,6 +711,25 @@ const COMMAND_SWITCHES: [&str; 19] = [
     "--trust",
 ];
 
+/// A short flag (`-w`, `-y`, `-d`, `-p 22`) between a prompt's words: one of them (`grep -w`, `apt-get install -y`,
+/// `ssh -p 22 in deploy.sh`), never wisp's, which go before the first word or after the last.
+fn mid_prompt(argv: &[String], i: usize, words: &[String]) -> bool {
+    let a = argv[i].as_str();
+    let short = a.len() == 2 && a.starts_with('-') && a.as_bytes()[1].is_ascii_alphabetic();
+    let Some(first) = words.first() else { return false };
+    if !short || crate::words::known(&first.to_lowercase()) || takes_value(a).is_none() {
+        return false;
+    }
+    let mut at = i + if takes_value(a) == Some(true) { 2 } else { 1 };
+    while let Some(w) = argv.get(at).filter(|w| *w != "--") {
+        if !w.starts_with('-') {
+            return true;
+        }
+        at += if !w.contains('=') && takes_value(w) == Some(true) { 2 } else { 1 };
+    }
+    false
+}
+
 pub fn parse(input: &[String], env_port: Option<&str>, home: &Path, cwd: &Path) -> Result<Parsed, UsageError> {
     let mut argv: Vec<String> = Vec::with_capacity(input.len());
     let mut flags = Flags::defaults(env_port);
@@ -738,6 +764,9 @@ pub fn parse(input: &[String], env_port: Option<&str>, home: &Path, cwd: &Path) 
         } else if a == "--help" || a == "-h" {
             // after words: a generated verb's own help (`wisp crew create --help`), else the usage
             flags.help = true;
+        } else if mid_prompt(&argv, i, &words) {
+            // `wisp Why does grep -w fail here`: the prompt's word, not --wait (QA round 36)
+            words.push(a);
         } else {
             let mut next = || {
                 i += 1;

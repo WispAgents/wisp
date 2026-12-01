@@ -124,6 +124,22 @@ pub fn shell_word(a: &str) -> String {
     }
 }
 
+/// A verb's folder (`path`, `dir`, `cwd`, `repo`) typed relative is this shell's: `wisp git status --path .` said "no
+/// such folder: ." (the plugin takes absolute paths; QA round 36). On another machine it's left as typed.
+fn here_paths(c: &Client, args: &mut Value) {
+    let Some(here) = std::env::current_dir().ok().filter(|_| c.on().is_none()) else { return };
+    let Some(map) = args.as_object_mut() else { return };
+    for k in ["path", "dir", "cwd", "repo"] {
+        if let Some(Value::String(p)) = map.get_mut(k)
+            && !p.is_empty()
+            && std::path::Path::new(p.as_str()).is_relative()
+            && !p.contains("://")
+        {
+            *p = here.join(p.as_str()).display().to_string();
+        }
+    }
+}
+
 /// `wisp machines get|connect|remove … <name>`: a machine's name, as `--on` takes it, is its id (an id first, then a
 /// name in any case; one two machines have is refused with their ids). The name said "No such machine." (QA
 /// 2026-11-30).
@@ -196,6 +212,7 @@ pub async fn generated(c: &Client, cat: &Catalogue, words: &[String], argv: &[St
         }
     };
     machine_by_name(c, &v.info.id, &mut args).await?;
+    here_paths(c, &mut args);
     let named = goal_by_name(&v.info.id, &rest, &mut args);
     let sent = args.clone();
     // what `crew update` changes, said against the member as it was (audit I7)
@@ -203,6 +220,16 @@ pub async fn generated(c: &Client, cat: &Catalogue, words: &[String], argv: &[St
     let out = match c.cmd(&v.info.id, args).await {
         Err(CliError::Http { status, message, body }) if named && message.contains("no goal named") => {
             return Err(CliError::Http { status, message: format!("{message}; use --text \"…\" for words"), body });
+        }
+        // a field the verb needs, not given: the command line's (2), named as its flag (`git status` said serde's
+        // "missing field `path`", exit 1; QA round 36)
+        Err(CliError::Http { message, .. }) if message.contains("missing field `") => {
+            let field = message.split('`').nth(1).unwrap_or_default();
+            return Err(CliError::Usage(format!(
+                "wisp {} needs --{field} (wisp {} --help)",
+                words[..taken].join(" "),
+                words[..taken].join(" ")
+            )));
         }
         r => r?,
     };

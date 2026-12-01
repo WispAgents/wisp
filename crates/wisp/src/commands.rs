@@ -32,6 +32,9 @@ pub fn own_flags(cmd: &str) -> Option<&'static [&'static str]> {
             "--formula",
             "--since",
             "--project",
+            // `ls --repo`'s (`repo_cli::log`)
+            "--path",
+            "--grep",
         ],
         "show" => &["--watch"],
         "wait" => &["--timeout"],
