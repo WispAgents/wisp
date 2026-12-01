@@ -1988,3 +1988,126 @@ and R5 #8's `run:` step (both refused as unknown fields). R14 #8 not re-tested.
    - Expected: `k=@file` reads the file (as `gh workflow run -F k=@file` / `curl -d @file`), `k=@-` stdin; a literal `@`
      as `k=@@…`. Code: the `k=v` parsing for workflow inputs in `crates/wisp/src/commands.rs` (`recipe_run` / the
      workflow launch).
+
+## Round 16 (2026-12-01)
+
+Run on a scratch wisp (`target/debug/wisp` at 6cebf68f, copied to `/tmp/wf16/bin/wisp`, port 4964, `HOME=/tmp/wf16/home`,
+`env -i`). Every `WISP_*_BIN` is `wisp-fake-agent`, `WISP_GH_BIN` is `wisp-fake-gh`; `FAKE_CREW_BLOCK_FILE=/tmp/wf16/block.json`
+(rewritten before each run), `FAKE_GATE=/tmp/wf16/gate`. Repo `/tmp/wf16/repo` (round 15's `.wisp/wisp.yml`, applied),
+formulas in `/tmp/wf16/f/*.yml`. The user's MCP is `wisp mcp` (`/tmp/wf16/mcp.py`); the lead agent's calls go to `/api/mcp`
+with a gated task's headers (`/tmp/wf16/hmcp.py`, token read by `/tmp/wf16/lead.py` while the turn runs). `x` = the wrapper
+plus `[exit=N]`.
+
+### Regression check
+
+| Earlier finding | Now |
+|---|---|
+| R15 #1 `run "<prompt>"` with a valued flag | holds: `run "zq13 two words" --wait --timeout 30` → stdin ends `zq13 two words`; `--factory fc --wait` → `Task: zq22 two words` |
+| R15 #2 nested output schemas | holds: `its output needs files[0].path, meta.count`; validate names `meta.langg` (`its schema says count, lang`) |
+| R15 #3 matrix `exclude:` | holds: claude/low, claude/high, codex/low only |
+| R15 #4 structured outputs to the lead / `wisp_wait` | holds: `- b [done] ok: true · verdict: APPROVE`; the lead's end message has each step's fields (arrays as `files: 2 items`) |
+| R15 #5 empty foreach | holds: `FE0AFTER all=[]` |
+| R15 #6 input declarations | holds: the three slips refused by validate |
+| R15 #8 `issue=@file` | holds: the agent got the file's text |
+| Spot checks R7 #6 (auto `retries:` says the last failure), R12 (`--timeout 2` → 124 with and without `--json`), R14 #7 (`workflows status tiny`), R14 #7b (`onf can't run: … gpt5x`) | hold |
+
+Still open and seen again (not re-reported): R15 #7 (`held true` in `--json`/status, failed-schema steps list as `review`),
+R13 #4 (`--change` on a failed step; the lead's failure message still suggests "change its prompt first with change"), R13 #8
+(`rerun <run> who=bob` → bare usage), R12 #4 (`show <task>` → `(output: update wisp to see this)`, also on a plain
+`run "…" --wait`), R5 #11 (`workflows edit` prints `ok true` / `workflows_status says …` in the CLI).
+
+### Scenarios
+
+| # | Scenario (persona → steps) | Result |
+|---|---|---|
+| 1 | Release engineer: `rel` with `version` (required), `dry: { type: boolean }`, `targets: { type: list, default: [npm, brew] }` foreach'd; `run rel version=1.2 [dry=true] [targets=…] --wait` | defaults, `dry=true` skip, `dry=yes` refusal PASS. **FAIL**: `type: list`/`type: int` pass validate; `targets=npm,brew,docker` fails at `pub` after `bump` ran; with `type: array` every natural form is refused as `is a array` with no hint (finding 2) |
+| 2 | Command-line slips: `run gin --pr 7`, `pr 7`, `pr:7`, `n=x`, `PR=7`, `prr=8`, `gn pr=7`, `pr=` | refusals PASS (`takes name=value inputs, not "pr 7"`, `n is a number`, `has no input prr`). **GAP**: `gn` has no did-you-mean, `PR=7` says `needs pr=…` (finding 8); **FAIL**: `pr=` runs with an empty required input (finding 4) |
+| 3 | Typo with `--formula`: `run bdy --formula f/body.yml`, `run gn pr=3 --formula f/gin.yml`, `run gin --formula f/body.yml` | **FAIL**: each starts a paid agent task whose prompt is the typo (finding 1) |
+| 4 | Change and re-apply: gate `tiny.a`, start a run, add step `c` + rename `newer`→`newest`, `plan`, `apply`, release | PASS: the run in flight keeps its spec (`TINYB got`, no `c`); plan shows the diff and `--prune` for `newer` |
+| 5 | YAML slips: `needs: a`, a cycle, reading a step not needed, `retries: -1`, foreach+matrix, `tasks.a.result`, `input.who`, `agent: Claude`, `continue-on-error`, `tasks:` as a list, no `wisp: 1` | PASS (each refused with the field and the fix) |
+| 6 | Strict output contract: `output: { require: [verdict], properties: { verdict: { pattern }, files: { minItems: 1 }, title: { maxLength: 5 } }, additionalProperties: false }` | **FAIL**: validate ✓, the run is `done`, the next step got an empty `verdict` (finding 3) |
+| 7 | Fan-out review where items fail: `rev` (`foreach`, `optional: true`, `enum: [ok, bad]`) answers `maybe`; `sum` reads `tasks.rev.output[0].output.verdict` | **FAIL**: `sum` got `first=maybe`, the value that failed the schema (finding 5) |
+| 8 | Lead agent fixes and retries: inline spec `a → b (output ok) → c`; `b` fails; fix the answer; `workflows_edit retry b` from a later turn | PASS: second end message `b [done] ok: true`, `L2C ok=true`. **GAP**: the retry prompt has no word of the failure, and the failure says the hero's fields were the output (finding 6) |
+| 9 | User in their harness over `wisp mcp`: `workflows_run` with missing/typed/unknown inputs, `gn`, `"9"` for a number, `""` for a required input, then `workflows_status` | typed/unknown/missing PASS; `"9"` is compared as a number; **FAIL**: `{"pr": ""}` starts the run (finding 4), `gn` has no hint (finding 8) |
+| 10 | Script fans out two runs and waits: `run gin pr=1 -d`, `run gin pr=2 -d`, `wait A B`, `ls --workflow gin --state done` | **GAP**: `wait takes one task` (finding 7); `--state done` lists nothing (ended runs are `review`, cf. R15 #7) |
+| 11 | Long run: `stop <run>`, `wait`, `rerun <run> --wait` (a `--formula` run), `workflows edit --retry b` on a stopped run; `run tg --wait --timeout 2 --json` | PASS: `✗ b stopped`, `– c the run was stopped`, exit 1; rerun all done; timeout 124 |
+| 12 | Values in prompts: `inputs` with `${{ … }}` and quotes; an output with an object, `0.5`, `false`, `null`, `tasks.p.state` | PASS: literal `${{ inputs.n }}`, quotes kept, `meta={"a":1,…} score=0.5 ok=false note= state=done` |
+
+### Status (fix/wf-r17)
+
+| Finding | Status |
+|---|---|
+| 1 a name typo with `--formula` starts a task | fixed: refused, listing what the file declares |
+| 2 list inputs (`a,b`), unknown input types | fixed: `a,b` is the list for `type: array`; `validate` refuses types it doesn't read |
+| 3 schema keywords wisp doesn't check | fixed: `validate` says so (`require`, `pattern`, `minItems`…) |
+| 4 an empty value passes a required input | fixed |
+| 5 a step's refused output passed on | fixed: none |
+| 6 a manual retry doesn't say why | fixed: the retry's prompt says what the last try didn't do |
+| 8 `PR=7` told it needs `pr=` | fixed: the unknown input is said first |
+| 7, 9, rest of 8 | open (`wait A B`; a "did you mean" for short names; quoted text after stop/wait is a prompt by design) |
+
+### Findings (round 16)
+
+1. **bug, med**: `wisp run <name> [k=v…] --formula F` with a name F doesn't declare starts an agent task with the typed words
+   as its prompt.
+   - `x run bdy --formula ../f/body.yml` → `◌ started 01a2323ebe2b… under ../f/body.yml`, the agent's prompt ends `bdy`;
+     `x run gn pr=3 --formula ../f/gin.yml` → a task `gn pr=3`; `x run gin --formula ../f/body.yml` → a task `gin`. All
+     exit 0. Without `--formula`, `x run gn pr=7` is refused (`no declared task, recipe or workflow named gn`, exit 2).
+   - Expected: an unquoted word list (one word, or words with `k=v`) that names nothing in F is refused: `../f/body.yml
+     declares no task or workflow named bdy (it declares: body); a prompt goes in quotes`. Code: the `else` branch in
+     `crates/wisp/src/tasks_cli.rs:435` (`let prompt = all.join(" ")`) that makes any unmatched words a prompt.
+2. **bug, med**: list inputs can't be declared or typed in a way that works.
+   - `targets: { type: list, default: [npm, brew] }` and `{ type: int }` pass `validate` (any type word is taken; nothing
+     is checked). `run rel --formula f/rel.yml version=1.2 targets=npm,brew,docker --wait` → `✓ bump`, then `✗ pub foreach:
+     ${{ inputs.targets }} gave a text, not a list`, exit 1: the release step already ran.
+   - With `type: array` the run is refused up front, but every natural form is: `targets=npm,brew`, `targets=npm`,
+     `'targets=[npm, brew]'` → `rel: input targets is a array, not "npm,brew"`. Only JSON (`'targets=["npm","brew"]'`)
+     works, and nothing says so.
+   - Expected: validate refuses an unknown input type (`inputs.targets: type list isn't one: string, number, boolean,
+     choice, array`); an `array` input takes `a,b` (or YAML flow `[a, b]`), and its refusal shows the form
+     (`targets is a list: targets=npm,brew or targets='["npm","brew"]'`). Code: the declaration checks in `check`
+     (`plugins/workflows/core/src/lib.rs:247`), the value check in `check_inputs` (`plugins/workflows/host/src/run.rs:~820`).
+3. **bug, low–med**: an `output` schema's other JSON Schema words are silently ignored, typos included.
+   - `f/sc.yml`: `output: { type: object, require: [verdict], properties: { verdict: { type: string, pattern:
+     "^(APPROVE|REJECT)$" }, files: { type: array, minItems: 1 }, title: { type: string, maxLength: 5 } },
+     additionalProperties: false }`; the agent gave `{"files":[],"title":"a very long title","extra":1}` → validate ✓,
+     `✓ a`, `✓ b`, `done`, exit 0; `b`'s prompt was `SCB ` (empty verdict).
+   - Expected: either check them (`pattern`, `minItems`/`maxItems`, `minLength`/`maxLength`, `additionalProperties`), or
+     validate refuses a word it doesn't check (`tasks.a.output: require isn't checked (did you mean required?)`). Code:
+     `schema_problems` (`plugins/workflows/core/src/lib.rs:151`, `WORDS`) and the output check beside it.
+4. **bug, low–med**: an empty value passes a required input.
+   - `x run gin pr= --wait` → done, the agent got `GIN  3`; MCP `workflows_run {name: gin, inputs: {pr: ""}}` → started.
+     (`{pr: null}` is refused: `gin needs pr=…`.)
+   - Expected: `gin needs pr=…` for `""` too (GitHub refuses an empty required input). Code: `missing` in
+     `check_inputs` (`plugins/workflows/host/src/run.rs:~800`).
+5. **bug, low–med**: a step that failed its output schema still hands that output on.
+   - `f/fp.yml`: `rev` (`foreach`, `optional: true`, `verdict: { enum: [ok, bad] }`) answered `maybe` → `✗ rev[1] its output
+     needs verdict as one of ok, bad`; `sum` got `FPSUM first=maybe`, and `tasks.rev.output` lists the failed runs with
+     their full invalid output (`"state":"failed"` beside it).
+   - Expected: a failed run's `output` is `null` (its answer stays on its task), so a later step never reads a value
+     the schema refused. Code: the run list a step's `output` is built from (`plugins/workflows/core/src/lib.rs:481–491`).
+6. **UX gap, low–med**: a manual retry doesn't say what went wrong, and the failure misnames the output.
+   - Lead: `b` (`required: [ok]`) failed; `workflows_edit {retry: [b]}` → `b`'s second prompt is word for word the first.
+     An automatic retry (`retries: 1`) adds `(Your last try didn't do: …)`; `--retry` from the CLI or MCP doesn't.
+   - With no output block the failure reads `its output needs ok (it gave {"status":"done","summary":"No question
+     asked.","title":"Fake claude finished"})`: the hero's fields, as if the agent's output block had them.
+   - Expected: `--retry` carries the last why like `retries:`; `(it gave no output block)` when there was none. Code:
+     the retry path in `plugins/workflows/host/src/lib.rs` (edit) vs the attempt loop's note; the why's `it gave` in
+     `plugins/workflows/core/src/lib.rs` (`output_of`, line ~831).
+7. **missing feature, low**: `wisp wait` takes one run.
+   - `x wait 01a2323c8d5a… 01a2323c8d91…` → `wisp wait takes one task, not …: wisp wait <task>`, exit 2. `wisp stop` takes
+     several; a script that starts N runs `-d` has to loop, and can't say "wait for all, exit 1 if any failed".
+   - Expected: `wait A B …` waits for all (exit: worst of them; `--json` an array), or `--any`. Code:
+     `crates/wisp/src/commands.rs:138`.
+8. **UX gap, low**: input and workflow typos get no hint.
+   - `x run gn pr=7` → `no declared task, recipe or workflow named gn: …` (no `did you mean gin?`); MCP `workflows_run
+     {name: gn}` the same. `x run gin PR=7` → `gin needs pr=…` (the missing check runs before the unknown one, so `PR`
+     isn't named); `prr=8` → `gin has no input prr: it takes n=… pr=…`.
+   - Expected: `did you mean gin?` (the close-name helper is in `words.rs`), and `gin has no input PR: did you mean pr?`
+     before `needs`. Code: `run_miss` (`crates/wisp/src/words.rs:1137`), `check_inputs` order (`run.rs:851–862`).
+9. **UX gap, low (may be by design, r22/r37)**: `wisp stop|wait "<text that isn't an id>"` starts an agent task.
+   - `x stop "no such run"` → `◌ launched: stop no such run`; `x wait "Error: x"` → `◌ launched: wait Error: x`. A script
+     doing `wisp wait "$(wisp … | grep …)"` that got an error line instead of an id launches a paid run (`x stop ""` is
+     refused).
+   - Expected: for `stop`/`wait`/`rerun`, one argument that isn't an id is refused (`no task "no such run"; a prompt
+     that starts with stop: wisp -- stop …`). Code: the verb routing in `crates/wisp/src/cli.rs`/`words.rs`.

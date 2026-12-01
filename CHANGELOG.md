@@ -60,6 +60,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **`wisp run <name> --formula F` with a name F doesn't declare is refused** (it started a task named after the typo);
+  a `type: array` workflow input takes `a,b`; `validate` says which input types and output schema keywords wisp
+  doesn't read; an empty value doesn't satisfy a required input; a step whose output its schema refused passes
+  nothing on; a manual retry tells the agent what went wrong.
 - **`wisp run "<prompt>" --wait --timeout N` and `--factory F --wait` send the prompt as typed**; a step's nested
   output schema (`meta.count`, `files[].path`) is checked; a matrix's `exclude:` leaves those combinations out; a
   step's structured output reaches the agent that ran the workflow and `wisp_wait`; a `foreach` with no items gives

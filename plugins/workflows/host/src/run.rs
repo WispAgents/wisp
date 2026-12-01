@@ -823,7 +823,11 @@ fn check_inputs(name: &str, spec: &WorkflowSpec, a: &RunArgs) -> Result<()> {
     let missing: Vec<&String> = spec
         .inputs
         .iter()
-        .filter(|(k, v)| wisp_workflows_core::input_default(v).is_null() && a.inputs.get(*k).is_none_or(Value::is_null))
+        // (an empty value is none: `pr=` ran with no PR; workflows QA round 16)
+        .filter(|(k, v)| {
+            wisp_workflows_core::input_default(v).is_null()
+                && a.inputs.get(*k).is_none_or(|g| g.is_null() || g.as_str().is_some_and(|t| t.trim().is_empty()))
+        })
         .map(|(k, _)| k)
         .collect();
     // a value of the type an input declares (`n=abc` for `{ type: number }` went in; workflows QA round 13)
@@ -832,7 +836,8 @@ fn check_inputs(name: &str, spec: &WorkflowSpec, a: &RunArgs) -> Result<()> {
         let fits = match want {
             "number" | "integer" => v.is_number() || v.as_str().is_some_and(|t| t.trim().parse::<f64>().is_ok()),
             "boolean" => v.is_boolean() || matches!(v.as_str(), Some("true" | "false")),
-            "array" => v.is_array(),
+            // (`a,b` too: it becomes the list; workflows QA round 16)
+            "array" => v.is_array() || v.is_string(),
             "object" => v.is_object(),
             _ => true,
         };
@@ -848,10 +853,7 @@ fn check_inputs(name: &str, spec: &WorkflowSpec, a: &RunArgs) -> Result<()> {
             return Err(WireError::invalid(format!("{name}: input {k} is one of {}, not {v}", list.join(", "))));
         }
     }
-    if !missing.is_empty() {
-        return Err(WireError::invalid(format!("{name} needs {}", missing.iter().map(|m| format!("{m}=…")).collect::<Vec<_>>().join(" "))));
-    }
-    // an input it doesn't declare is a slip, said (`isue=9` was dropped and the run went on; workflows QA 2026-12-01);
+    // an input it doesn't declare is a slip, said first (`PR=7` was told it needs `pr=…`; workflows QA round 16) (`isue=9` was dropped and the run went on; workflows QA 2026-12-01);
     // a trigger's run gets its `event` whatever the workflow declares
     let unknown: Vec<&String> =
         a.inputs.keys().filter(|k| !spec.inputs.contains_key(*k) && (a.triggered_by.is_none() || *k != "event")).collect();
@@ -860,6 +862,9 @@ fn check_inputs(name: &str, spec: &WorkflowSpec, a: &RunArgs) -> Result<()> {
         let takes =
             if takes.is_empty() { "no inputs".to_owned() } else { takes.iter().map(|t| format!("{t}=…")).collect::<Vec<_>>().join(" ") };
         return Err(WireError::invalid(format!("{name} has no input {k}: it takes {takes}")));
+    }
+    if !missing.is_empty() {
+        return Err(WireError::invalid(format!("{name} needs {}", missing.iter().map(|m| format!("{m}=…")).collect::<Vec<_>>().join(" "))));
     }
     Ok(())
 }
