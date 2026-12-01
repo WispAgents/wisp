@@ -43,6 +43,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A misspelled command with one of its verbs is refused, never launched** (`wisp workspce list`, `wisp crwe pause
+  Zed`, `wisp updaet apply`, `wisp exprot agents` … launched paid runs; alone they were already refused).
+- **A launch refuses `--project`, `--draft` and `--queue`**: they belong to other commands, and `wisp "fix it" --project
+  repo` launched "fix it repo".
+- **`wisp fmt --check --json` is refused** like `fmt --json`; **`workspace new`** refuses a name like a flag (`-x`) or one
+  that is an existing workspace in another case (`Dev` beside `dev`).
 - **A task launch refuses another command's flags** (`--dry-run`, `--all`, `--state`, `--watch`, `--limit`, `--admin`
   …): `wisp "fix the bug" --dry-run` dropped the flag and started a paid run.
 - **`wisp destroy` keeps what another folder applied**, as `--prune` does (`= agent/x (not from this formula: kept)`):

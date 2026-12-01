@@ -200,7 +200,7 @@ pub fn not_a_task(words: &[String], literal: Literal, plugins: &[String]) -> Opt
     if let Some(verb) = task_verb_with_more(words, literal) {
         return Some(NotATask::Usage(verb));
     }
-    if let Some(slip) = task_verb_slip(words, literal) {
+    if let Some(slip) = task_verb_slip(words, literal).or_else(|| command_slip(words, literal, plugins)) {
         return Some(slip);
     }
     if !command_shaped(words, literal) {
@@ -262,6 +262,31 @@ fn task_verb_with_more(words: &[String], literal: Literal) -> Option<String> {
         after_flag = flag && !matches!(w.as_str(), "-d" | "--detach");
     }
     (literal == Literal::No && plain && 2 + more > room).then(|| first.clone())
+}
+
+/// A command or plugin name typed wrong, followed by one of its verbs (`wisp workspce list`, `wisp crwe pause Zed`,
+/// `wisp updaet apply`): the command it was meant to be. Alone it was refused, with its verb it launched a run (QA
+/// 2026-11-30). A plugin's verbs are its own to know, so after a plugin's name any one or two words count; the words
+/// after `export`, `import`, `history`, `workspace`, `secret`, `update` and `recipes` are their kinds, files and verbs.
+fn command_slip(words: &[String], literal: Literal, plugins: &[String]) -> Option<NotATask> {
+    let (first, w1) = (words.first()?, words.get(1)?);
+    let lower = first.to_lowercase();
+    if literal != Literal::No || words.len() > 3 || known(&lower) || plugins.contains(&lower) {
+        return None;
+    }
+    let candidates = crate::args::COMMANDS
+        .iter()
+        .chain(ROUTED.iter())
+        .copied()
+        .chain(VERB_PATHS.iter().map(|p| p.cmd))
+        .chain(GROUPS.iter().map(|(g, _)| *g))
+        .chain(plugins.iter().map(String::as_str));
+    // one edit only (a typo, a swap): with words after it, `report bugs` is a prompt, not `export`
+    let (_, c) = candidates.map(|c| (distance(&lower, c), c)).filter(|(d, c)| *d == 1 && near(&lower, c, *d)).min_by_key(|(d, _)| *d)?;
+    let takes = own_verb(c, w1)
+        || plugins.iter().any(|p| p == c)
+        || matches!(c, "export" | "import" | "history" | "task" | "tasks" | "workspace" | "secret" | "secrets" | "update" | "recipes");
+    takes.then(|| NotATask::Near(c.to_owned()))
 }
 
 /// A task verb typed wrong (`shwo`, `Show`, `stpo`) before a task named plainly and more words: the verb it was meant
@@ -1066,9 +1091,12 @@ pub fn launch_refused(p: &Parsed) -> Option<(String, i32)> {
 /// parser, so never a stray, and dropped while the prompt launched a paid run (QA 2026-11-30). Before `--` only.
 fn not_for_launch(argv: &[String]) -> Option<String> {
     const SHORT: [&str; 8] = ["-m", "-a", "-C", "-w", "-y", "-d", "-b", "-p"];
+    // `--project`, `--draft` (ship's), `--queue` (reply's): known to a launch's word list, read by none of it
+    // (`wisp "fix it" --project repo` launched "fix it repo")
+    const UNREAD: [&str; 3] = ["--project", "--draft", "--queue"];
     let flag = argv.iter().take_while(|a| *a != "--").find(|a| {
         a.starts_with('-')
-            && !crate::args::LAUNCH_FLAGS.contains(&a.as_str())
+            && (!crate::args::LAUNCH_FLAGS.contains(&a.as_str()) || UNREAD.contains(&a.as_str()))
             && !SHORT.contains(&a.as_str())
             && *a != "--host"
             && crate::args::takes_value(a).is_some()
