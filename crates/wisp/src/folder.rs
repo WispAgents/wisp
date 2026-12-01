@@ -376,13 +376,39 @@ pub fn graph(c: &Config) -> i32 {
 
 /// One file in wisp's layout: tabs to two spaces, no trailing blanks, one final newline.
 pub fn fmt_text(text: &str) -> String {
-    let mut out: Vec<String> = text.lines().map(|l| l.replace('\t', "  ").trim_end().to_owned()).collect();
+    // a block scalar's text (`body: |`) is the value itself: a Makefile's tabs, Markdown's trailing double space. It
+    // was rewritten like the rest, and `plan` then showed the skill changed (QA 2026-11-30). Elsewhere tabs and
+    // trailing spaces are layout.
+    let mut block: Option<usize> = None;
+    let mut out: Vec<String> = Vec::new();
+    for l in text.lines() {
+        let indent = l.len() - l.trim_start().len();
+        if let Some(b) = block {
+            if l.trim().is_empty() || indent > b {
+                out.push(l.to_owned());
+                continue;
+            }
+            block = None;
+        }
+        let line = l.replace('\t', "  ").trim_end().to_owned();
+        if block_start(&line) {
+            block = Some(line.len() - line.trim_start().len());
+        }
+        out.push(line);
+    }
     while out.last().is_some_and(String::is_empty) {
         out.pop();
     }
     let mut s = out.join("\n");
     s.push('\n');
     s
+}
+
+/// A line whose value is a block scalar to come (`body: |`, `- >-`, `text: |2+`).
+fn block_start(line: &str) -> bool {
+    let v = line.trim_end().rsplit_once(": ").map_or_else(|| line.trim_start().strip_prefix("- ").unwrap_or(""), |(_, v)| v).trim();
+    let v = v.strip_prefix('|').or_else(|| v.strip_prefix('>'));
+    v.is_some_and(|rest| rest.chars().all(|c| matches!(c, '-' | '+' | '0'..='9')))
 }
 
 /// `wisp fmt [--check]`: the folder's files in wisp's layout. → the files that changed (or would).
@@ -1056,6 +1082,9 @@ mod tests {
         assert_eq!(split_source("github.com/acme/mods//team"), ("team".into(), String::new()));
         assert!(remote("github.com/acme/x") && !remote("./mods/team"));
         assert_eq!(fmt_text("a:\t1  \n\n\n"), "a:  1\n");
+        // a block scalar's text as written: a Makefile's tab, Markdown's trailing double space (QA 2026-11-30)
+        let mk = "skills:\n  - name: mk\n    body: |\n      all:\n      \techo hi  \n    model: m\t\n";
+        assert_eq!(fmt_text(mk), "skills:\n  - name: mk\n    body: |\n      all:\n      \techo hi  \n    model: m\n");
     }
 
     /// ADR-0130: an unlisted module share is `grid://ada/team#<cap>`; pinning it in lock.yml put `?ref=` after the cap,

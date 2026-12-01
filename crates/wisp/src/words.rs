@@ -1054,10 +1054,26 @@ pub fn launch_refused(p: &Parsed) -> Option<(String, i32)> {
         // the commands that start or steer a run take the same words a launch does: `reply --effort bogus` was queued,
         // `rerun --effort bogus` stored it, `--mode bogus` said serde's "unknown variant" (QA 2026-11-30)
         Some(_) => words()?,
-        None if p.command.is_none() => p.strays.first().map(|stray| launch_stray(&p.words, stray)).or_else(words)?,
+        None if p.command.is_none() => {
+            p.strays.first().map(|stray| launch_stray(&p.words, stray)).or_else(|| not_for_launch(&p.argv)).or_else(words)?
+        }
         None => return None,
     };
     Some((said, crate::cli::USAGE_EXIT))
+}
+
+/// One of wisp's own flags that a launch doesn't take (`--dry-run`, `--all`, `--state`, `--watch` …): known to the
+/// parser, so never a stray, and dropped while the prompt launched a paid run (QA 2026-11-30). Before `--` only.
+fn not_for_launch(argv: &[String]) -> Option<String> {
+    const SHORT: [&str; 8] = ["-m", "-a", "-C", "-w", "-y", "-d", "-b", "-p"];
+    let flag = argv.iter().take_while(|a| *a != "--").find(|a| {
+        a.starts_with('-')
+            && !crate::args::LAUNCH_FLAGS.contains(&a.as_str())
+            && !SHORT.contains(&a.as_str())
+            && *a != "--host"
+            && crate::args::takes_value(a).is_some()
+    })?;
+    Some(format!("a task launch takes no {flag} (it's another command's). Nothing was launched"))
 }
 
 /// Commands that start a run or send one a turn, with `--agent`, `--model`, `--effort` and `--mode` as a launch has.

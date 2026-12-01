@@ -585,7 +585,7 @@ fn set(f: &mut Flags, a: &str, value: &mut dyn FnMut() -> Result<String, UsageEr
 
 /// Whether wisp's own flag `k` takes a value (None: not one of wisp's, a command reads it), asked of [`set`] on scratch
 /// flags.
-fn takes_value(k: &str) -> Option<bool> {
+pub fn takes_value(k: &str) -> Option<bool> {
     let mut asked = false;
     let mut value = || {
         asked = true;
