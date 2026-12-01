@@ -1626,3 +1626,116 @@ not a list` after the run started), R7 #11 (an unknown field said twice: `steps:
       advice).
     - `wisp "…" --factory gfac --wait --json` prints the raw task (factory under `ext.wisp.factory`), not a run view as
       `run <wf> --wait --json` does.
+
+## Round 13 (2026-12-01)
+
+Run on a scratch wisp (`target/debug/wisp` at ceeff72c, copied to `/tmp/wf13/bin/wisp`, port 4967, `HOME=/tmp/wf13/home`,
+`env -i`). Every `WISP_*_BIN` is `wisp-fake-agent`, `WISP_GH_BIN` is `wisp-fake-gh`; `FAKE_CREW_BLOCK_FILE` gives every
+answer `{"type":"output","value":{"verdict":"APPROVE","score":7}}`; `FAKE_GATE=/tmp/wf13/gate`. Repo `/tmp/wf13/repo`
+(round 12's `.wisp/wisp.yml`, applied), formulas in `/tmp/wf13/f13/*.yml`. The user's MCP is `wisp mcp`
+(`/tmp/wf13/mcp.py`); the lead agent's calls go to `/api/mcp` with a gated task's headers (`/tmp/wf13/hmcp.py`). `x` =
+the wrapper plus `[exit=N]`.
+
+### Regression check
+
+| Earlier finding | Now |
+|---|---|
+| R12 #1 a step that never started says only "it ended error" | **FAIL** (third time): `run pick --formula f13/pick.yml agent=gpt5 --wait` → `✗ a  it ended error`; `--json` step `why: "it ended error"`, `said: "status: blocked · summary: no harness gpt5 · title: Not started"` (finding 1) |
+| R12 #3 `rerun <run> --from/--formula` | holds: both refused, exit 2. Still: `rerun <run> who=bob` → the bare `wisp rerun` usage, exit 2; the refusal says `wisp run <name> [k=v…]`, not `wisp run tiny` (finding 8) |
+| R12 #5 unclosed `${{` | holds: `tasks.a.prompt: a ${{ without its }}`, exit 1 (CLI and an agent's inline `spec`) |
+| R12 #6 `output:` shorthand | holds: refused with a JSON Schema example (CLI and inline `spec`) |
+| R12 #7 MCP `wisp_wait`/`wisp_get` on a run | holds: `workflow tiny: done`, `- a [done] All done.`; `timeout: 20` honoured |
+| R12 #8 `stop` then `wait` | holds: 3 of 3 `✗ a stopped`, `– b the run was stopped`, `stopped`, exit 1 |
+| R12 #9 workflow-level `on:` | holds: refused with the trigger that starts it (but see finding 2: the hinted trigger runs elsewhere) |
+| R12 #10 `wisp run "<prompt>"` | holds: the agent got `add a pow function` |
+| Spot checks R3 #3, R5 #11, R8 #7, R11 #1, #2, #4 | hold (`--timeout 2` → 124; `workflows status nosuch` → 4; `ls --state error`; `validate --formula F`; `run tiny --agent codex` refused; `--timeout abc` → 2) |
+
+Still open and seen again (not re-reported): R12 #4 (no output in text views: `ret`'s `--wait` shows no attempts or
+fields), R7 #11 (`unknown field` said twice: `factories.f1` `promt`, `f4` `check`).
+
+### Scenarios
+
+| # | Scenario (persona: goal → steps → expected) | Result |
+|---|---|---|
+| 1 | New workflow: add `newwf` to `.wisp/wisp.yml`, forget `apply`, `run newwf --wait`; typo `run tinyy --wait` → told it's unapplied / "did you mean tiny" | **GAP**: both `no declared task, recipe or workflow named …` + usage, exit 2 (finding 7) |
+| 2 | Nightly run, following R12 #9's hint: `triggers: { rnight: { on: schedule, cron: "every day at 9", workflow: tiny } }` in the repo's `.wisp/`, `apply`, `automations trigger test`, `trigger fire` | **FAIL**: applies and fires, but the run's `project` is `""` and its agents ran in `~/.wisp/scratch/<id>`, not the repo; nothing said (finding 2) |
+| 3 | Chain outputs: `${{ tasks.judge.output.score }}`, `${{ tasks.judge.output }}`, `.state`, `score > 5` in a prompt; an `if:`-skipped step and one that needs it | PASS: `score=7 all={"score":7,"text":"All done.","verdict":"APPROVE"} st=done gt=true`; the step after an `if:` skip runs (by design, `core/src/lib.rs` tests) |
+| 4 | Inputs written as GitHub Actions does: `pr: { required: true, description: … }`, `n: { type: number, default: 3 }`, `tag: { default: v1 }`; run without `pr`, with `n=abc`, `12`, `--pr 12`, `PR=12` | **FAIL**: validate passes, the run starts without `pr`, the agent gets `pr={"description":"the PR number","required":true} … tag={"default":"v1"}`; `n=abc` accepted (finding 3). The slips `12`, `--pr 12`, `PR=12` PASS (named) |
+| 5 | Fix and retry: `fix` fails at `b` (`agent=gpt5`); change `b`'s agent and retry it; or add `b2` and retry `c` | **GAP**: `--change` refused (`b has started`), `--retry b` reruns the same bad agent; `--add b2 --retry c` → `Done: … retrying c`, `ok true`, and `c` stays skipped (finding 4) |
+| 6 | Rename `newwf` → `newer` in `.wisp/`, `plan`, `apply`, `apply --prune` | PASS: `1 no longer declared here: --prune removes them (workflow/newwf)`; prune removes it |
+| 7 | Factory YAML slips: `promt`, `loop.then: retry`, empty stations, `check:` station, `agent: gpt5`, `checks: { run: "true" }`, `${{ inputs.x }}` in a station prompt | PASS for each but the last: **FAIL**, `${{ inputs.x }}` passes `validate` and reaches the agent literally (`Task: do it  FACB ${{ inputs.x }}`) (finding 6) |
+| 8 | Lead agent over `/api/mcp`: `workflows_run` with an undeclared input, a name that isn't applied, an inline `spec` with slips, `notify: false` | PASS for the refusals. **FAIL**: with `notify: false` (stored `notify: false`) the answer still says `end your turn, and wisp sends you every step's result as a message when the run ends` (finding 5) |
+| 9 | Export round trip: `wisp export workflow > exp.yml`, `wisp diff -f exp.yml` | PASS: `0 to add, 0 to change, 0 to remove, 6 unchanged` |
+| 10 | Watch by name: `workflows status long`, `wait long`, `stop long` while a `long` run goes | **GAP**: `no workflow run long (no task long)` exit 4; `wait long` / `stop long` print bare usage, exit 2 (finding 7) |
+| 11 | Edit and re-apply while a run goes: change `long.b`'s prompt, `apply` mid-run, release the gate | PASS: the running run keeps the prompt it started with (`LONGB`) |
+| 12 | Output schema with retries: `retries: 1`, `required: [summary]` the agent never gives, `optional: true` next step | PASS: two tries, `✗ a  its output needs summary (it gave {…})`, exit 1 |
+
+### Status (fix/wf-r14)
+
+| Finding | Status |
+|---|---|
+| 1 a step whose agent never started says "it ended error" (R12 #1) | fixed: its answer's summary is said (`it ended error: no harness gpt5`), verified |
+| 3 inputs written as declarations (`{ required: true }`, `{ type, default }`) | fixed: read as declarations, required ones asked for, `type` checked |
+| 5 `notify: false` still promised a message | fixed |
+| 7 `workflows status <workflow name>` | fixed: says it's a name and how to find its runs |
+| 8 the rerun refusal said `wisp run <name>` | fixed: names the workflow |
+| 2, 4, 6, rest of 7 and 8 | open |
+
+### Findings (round 13)
+
+1. **bug (regression of R11 #8 / R12 #1, third round), med**: a step whose agent never started still says only
+   `it ended error`.
+   - `f13/pick.yml` (`a: { agent: "${{ inputs.agent }}" }`): `x run pick --formula f13/pick.yml agent=gpt5 --wait` →
+     `✗ a  it ended error`, exit 1. `workflows status <run> --json`: step `why: "it ended error"`, while its
+     `said`/`out` hold `no harness gpt5`.
+   - Expected: `✗ a  no harness gpt5` (and the same `why`). Code: `outcome` (`plugins/workflows/host/src/run.rs:466`)
+     reads only the last turn's text; a task that never started has no turn (`last` is None, the unit test at
+     `host/src/lib.rs:477` pins `"it ended error"`). The reason is on the task's own output (`out.summary`), which
+     `look` already has.
+2. **bug, med**: a trigger declared in a repo's `.wisp/wisp.yml` runs its workflow in a scratch folder, not the repo.
+   - Following R12 #9's hint: `triggers: { rnight: { on: schedule, cron: "every day at 9", workflow: tiny } }` in
+     `/tmp/wf13/repo/.wisp/wisp.yml`, `x apply --yes`, `w automations trigger fire rnight` → the run's
+     `project: ""`, its agents' cwd `/tmp/wf13/home/.wisp/scratch/01a2320cbb84…`. The plan said only `runs the workflow
+     tiny by itself on schedule (rnight)`.
+   - Expected: a trigger from a folder's `.wisp/` runs in that folder (as `wisp run` does), or the plan warns `runs in a
+     scratch folder: add project: /tmp/wf13/repo`, and the `on:` hint includes `project:`. Code: `TriggerSpec.project`
+     (`plugins/automations/api/src/spec.rs:39`), the `workflows.run` call in `plugins/automations/host/src/engine.rs:884`.
+3. **bug, med**: an input declared as an object (`{ required: true }`, `{ type: number, default: 3 }`, `{ default: v1 }`)
+   is taken as its default value.
+   - `f13/inp.yml`: `validate` ✓; `x run inp --formula f13/inp.yml --wait` (no `pr`) runs, the agent gets
+     `INP pr={"description":"the PR number","required":true} n={"default":3,"type":"number"} tag={"default":"v1"}`;
+     `n=abc` accepted. (`pr: ~` is required: `req needs pr=…`.)
+   - Expected: read `default`/`required`/`description`/`type` (the GitHub Actions shape users copy), or refuse at
+     validate: `inputs.pr: a value is its default; a required input is pr: ~`. Code: `WorkflowSpec.inputs:
+     BTreeMap<String, Value>` (`plugins/workflows/api/src/lib.rs:110`) and the input check in `workflows/core`.
+4. **UX gap + bug, med**: a failed step can't be retried with a fix, and a retry that can't run says it did.
+   - `f13/fix.yml`, `run fix … agent=gpt5 --wait` → `✗ b`, `– c`. `workflows edit $R --retry b --change
+     '{"b":{"agent":"claude"}}'` → `b has started: only a step that hasn't can change`; `--retry b` alone reruns gpt5
+     (fails again). `--add '{"b2":{…,"needs":["a"]}}' --retry c` → `ok true`, `said Done: added b2; retrying c`, and
+     `wait` shows `– c  a task it needs failed`.
+   - Expected: `--retry X --change '{X:{…}}'` changes a failed step before its retry; a retry whose step still can't
+     start is refused (`c needs b, which failed: retry b`). Code: `workflows.edit` (`plugins/workflows/host/src/edit.rs`,
+     the change-only-unstarted rule) and `core/src/edit.rs`.
+5. **bug, med**: `workflows_run` with `notify: false` tells the agent it will be sent the result.
+   - Lead agent `/api/mcp`: `workflows_run {name: tiny, inputs: {who: bob}, notify: false}` → `said: "… Don't do its
+     steps yourself: end your turn, and wisp sends you every step's result as a message when the run ends. …"`;
+     `workflows status` shows `notify: false`. An agent following it ends its turn and is never told.
+   - Expected: with `notify: false`, say to follow it with `workflows_status` (no promise of a message). Code: the
+     `said` text in `plugins/workflows/host/src/run.rs:905-912` ignores the run's `notify`.
+6. **bug, low**: `${{ … }}` in a factory station prompt passes validate and reaches the agent literally.
+   - `f13/fac2.yml` (`build: { prompt: "FACB ${{ inputs.x }}" }`): `validate -f` ✓; `wisp run "do it" --factory f4
+     --formula f13/fac2.yml --wait` → the agent got `Task: do it  FACB ${{ inputs.x }}`.
+   - Expected: validate says `factories.f4.stations.build.prompt: a factory takes no ${{ }} (it builds the task's
+     prompt)`. Code: the factory kind's checks (`plugins/factory`).
+7. **UX gap, low**: a workflow's name where wisp wants something else isn't led anywhere.
+   - `newwf` added to `.wisp/wisp.yml`, not applied: `x run newwf --wait` → `no declared task, recipe or workflow named
+     newwf` + usage, exit 2 (nothing says `.wisp/wisp.yml declares it: wisp apply, or --formula .wisp/wisp.yml`);
+     `run tinyy` → the same, no `tiny?`; exit 2 where `workflows status nosuch` gives 4. While `long` runs:
+     `workflows status long` → `no workflow run long (no task long)`; `wait long`, `stop long` → bare usage, exit 2.
+   - Expected: say it's declared but not applied; offer the close name; for a workflow name where a run is wanted, its
+     newest run (or `long is a workflow: wisp ls --workflow long`). Code: `run_miss` (`crates/wisp/src/words.rs:1137`),
+     `main.rs:224`, `tasks_cli.rs:868`.
+8. **bug (rest of R12 #3), low**: `wisp rerun <run> who=bob` prints the bare `wisp rerun` usage (exit 2) instead of the
+   refusal R12 #3 asked for (`a run reruns as it ran: wisp run tiny who=bob`); the `--from`/`--formula` refusal says
+   `wisp run <name> [k=v…]` though the run's workflow (`tiny`) is known. Code: `rerun_workflow`
+   (`crates/wisp/src/tasks_cli.rs`).

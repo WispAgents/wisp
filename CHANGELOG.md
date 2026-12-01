@@ -28,6 +28,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   removes what a laptop deployed (it kept them as "not from this formula").
 - **Clearing an agent's `effort` (or any text field) in a formula no longer fails the apply** with "expected a string".
 
+- **A workflow step whose agent never started says why** (`no harness gpt5`); inputs written as declarations
+  (`{ required: true }`, `{ type: number, default: 3 }`) work as such and their type is checked; `workflows_run` with
+  `notify: false` no longer promises a message; `workflows status <workflow name>` says how to find its runs.
 - **A workflow step that couldn't start says why** (it said "it ended error"); `validate` says when a prompt opens a
   `${{` it doesn't close, when an `output:` isn't a JSON Schema, and that a workflow's own `on:` starts nothing (a
   trigger does); `wisp wait <run>` right after `stop` shows the stopped run; `wisp_wait`/`wisp_get` over `wisp mcp`

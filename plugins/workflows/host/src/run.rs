@@ -468,14 +468,20 @@ pub(crate) fn outcome(state: SessionState, last: Option<&Turn>) -> (bool, Value,
     // and why, when its turn said (`no harness gpt5` was only on the step's task; workflows QA round 11)
     // (any turn that didn't end done: a harness that never started ends `error` with its reason as text, not flagged
     // `is_error`; workflows QA round 12)
-    let said = last.and_then(|l| l.text.as_deref()).and_then(|t| t.lines().map(str::trim).find(|x| !x.is_empty()));
+    let output = last.and_then(|l| serde_json::to_value(l).ok()).map_or(Value::Null, |l| output_of(&l));
+    // ...or its answer's summary: one that never started says it there (`Not started: no harness gpt5`, no text;
+    // workflows QA round 13)
+    let said = last
+        .and_then(|l| l.text.as_deref())
+        .and_then(|t| t.lines().map(str::trim).find(|x| !x.is_empty()))
+        .map(str::to_owned)
+        .or_else(|| output.get("summary").and_then(Value::as_str).filter(|x| !x.trim().is_empty()).map(str::to_owned));
     let why = if ok {
         String::new()
     } else {
         let how = format!("it ended {}", last.map_or_else(|| wire_name(state), |l| wire_name(l.status)));
-        said.map_or(how.clone(), |s| format!("{how}: {}", short(s, 160)))
+        said.map_or(how.clone(), |s| format!("{how}: {}", short(&s, 160)))
     };
-    let output = last.and_then(|l| serde_json::to_value(l).ok()).map_or(Value::Null, |l| output_of(&l));
     (ok, output, why)
 }
 
@@ -808,12 +814,29 @@ async fn resolve(store: &Store, a: &RunArgs) -> Result<(String, WorkflowSpec)> {
 }
 
 /// `workflows.run`.
-pub(crate) async fn start(ctx: &Ctx, call: &Call, st: &Arc<State>, a: RunArgs) -> Result<Started> {
-    let store = ctx.service::<Store>()?;
-    let (name, mut spec) = resolve(&store, &a).await?;
-    // (a given null is none given: MCP's `{"title": null}` got past a required input; workflows QA round 6)
-    let missing: Vec<&String> =
-        spec.inputs.iter().filter(|(k, v)| v.is_null() && a.inputs.get(*k).is_none_or(Value::is_null)).map(|(k, _)| k).collect();
+/// The inputs a run is given against what its workflow declares: none missing, none it doesn't declare (a trigger's
+/// `event` aside), each of the type it declares.
+fn check_inputs(name: &str, spec: &WorkflowSpec, a: &RunArgs) -> Result<()> {
+    let missing: Vec<&String> = spec
+        .inputs
+        .iter()
+        .filter(|(k, v)| wisp_workflows_core::input_default(v).is_null() && a.inputs.get(*k).is_none_or(Value::is_null))
+        .map(|(k, _)| k)
+        .collect();
+    // a value of the type an input declares (`n=abc` for `{ type: number }` went in; workflows QA round 13)
+    for (k, v) in &a.inputs {
+        let Some(want) = spec.inputs.get(k).and_then(wisp_workflows_core::input_type) else { continue };
+        let fits = match want {
+            "number" | "integer" => v.is_number() || v.as_str().is_some_and(|t| t.trim().parse::<f64>().is_ok()),
+            "boolean" => v.is_boolean() || matches!(v.as_str(), Some("true" | "false")),
+            "array" => v.is_array(),
+            "object" => v.is_object(),
+            _ => true,
+        };
+        if !fits {
+            return Err(WireError::invalid(format!("{name}: input {k} is a {want}, not {v}")));
+        }
+    }
     if !missing.is_empty() {
         return Err(WireError::invalid(format!("{name} needs {}", missing.iter().map(|m| format!("{m}=…")).collect::<Vec<_>>().join(" "))));
     }
@@ -827,6 +850,14 @@ pub(crate) async fn start(ctx: &Ctx, call: &Call, st: &Arc<State>, a: RunArgs) -
             if takes.is_empty() { "no inputs".to_owned() } else { takes.iter().map(|t| format!("{t}=…")).collect::<Vec<_>>().join(" ") };
         return Err(WireError::invalid(format!("{name} has no input {k}: it takes {takes}")));
     }
+    Ok(())
+}
+
+pub(crate) async fn start(ctx: &Ctx, call: &Call, st: &Arc<State>, a: RunArgs) -> Result<Started> {
+    let store = ctx.service::<Store>()?;
+    let (name, mut spec) = resolve(&store, &a).await?;
+    // (a given null is none given: MCP's `{"title": null}` got past a required input; workflows QA round 6)
+    check_inputs(&name, &spec, &a)?;
     // an agent's run is its own task's, in its folder, at its mode or lower (ADR-0112)
     let agent = call.caller().session.clone();
     if let Some(own) = &agent {
@@ -904,6 +935,12 @@ pub(crate) async fn start(ctx: &Ctx, call: &Call, st: &Arc<State>, a: RunArgs) -
     let total = if total == 1 { "1 step".to_owned() } else { format!("{total} steps") };
     let said = if held {
         format!("Started the workflow {name} ({total}) as task {id}.")
+    } else if a.notify == Some(false) {
+        // it promised a message that `notify: false` never sends (workflows QA round 13)
+        format!(
+            "Started the workflow {name} ({total}), run {id}. It runs in the background; you asked not to be told when it ends, \
+             so read it with workflows_status {{\"id\":\"{id}\"}} (workflows_stop stops it)."
+        )
     } else {
         format!(
             "Started the workflow {name} ({total}), run {id}. It runs in the background and the user watches it live on this task. \
@@ -913,6 +950,21 @@ pub(crate) async fn start(ctx: &Ctx, call: &Call, st: &Arc<State>, a: RunArgs) -
         )
     };
     Ok(Started { id, said })
+}
+
+/// "no workflow run": and when `id` is a workflow's name, typed for a run, what to type instead (`workflows status long`
+/// said no run; workflows QA round 13).
+async fn no_run(ctx: &Ctx, id: &str, why: &str) -> WireError {
+    let mut named = crate::starters().iter().any(|w| w.name == id);
+    if let Ok(store) = ctx.service::<Store>() {
+        named |= crate::list(&store).await.unwrap_or_default().iter().any(|w| w.name == id);
+    }
+    if named {
+        return WireError::not_found(format!(
+            "no workflow run {id}: {id} is a workflow's name; its runs are tasks (wisp ls --workflow {id}), each run's id is its task's"
+        ));
+    }
+    WireError::not_found(format!("no workflow run {id} ({why})"))
 }
 
 /// The task whose view keeps run `id` (any task's, through `runtime.slots`).
@@ -944,10 +996,13 @@ pub(crate) async fn status(ctx: &Ctx, call: &Call, st: &State, id: &str) -> Resu
         Err(_) if going => return Ok(json!({ "id": id, "state": "starting", "steps": [], "owner": st.owner_of(id) })),
         // an agent's run that ended, asked by its id from elsewhere (`wisp workflows status <run>`): found on the task
         // whose view keeps it (it said "no task"; workflows QA round 6)
-        Err(e) => match run_holder(ctx, call, id).await {
-            Some(t) => t,
-            None => return Err(WireError::not_found(format!("no workflow run {id} ({})", e.message))),
-        },
+        Err(e) => {
+            if let Some(t) = run_holder(ctx, call, id).await {
+                t
+            } else {
+                return Err(no_run(ctx, id, &e.message).await);
+            }
+        }
     };
     let slot = t.ext.get(EXT).cloned().unwrap_or(Value::Null);
     let runs = slot.get("runs").and_then(Value::as_array).cloned().unwrap_or_default();

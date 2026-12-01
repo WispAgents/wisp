@@ -360,7 +360,7 @@ pub struct Run {
 
 impl Run {
     pub fn new(spec: WorkflowSpec, given: &BTreeMap<String, Value>) -> Self {
-        let mut inputs: Map<String, Value> = spec.inputs.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
+        let mut inputs: Map<String, Value> = spec.inputs.iter().map(|(k, v)| (k.clone(), input_default(v))).collect();
         for (k, v) in given {
             inputs.insert(k.clone(), v.clone());
         }
@@ -906,6 +906,25 @@ fn a_type(t: &str) -> &'static str {
     }
 }
 
+/// An input's declared default: its value, or for one written as a declaration (`{ required: true, description: … }`,
+/// `{ type: number, default: 3 }`, the way GitHub Actions writes them) its `default`, none (required) without one. The
+/// declaration itself reached prompts as JSON (workflows QA round 13).
+pub fn input_default(v: &Value) -> Value {
+    match v.as_object() {
+        Some(o) if is_declaration(o) => o.get("default").cloned().unwrap_or(Value::Null),
+        _ => v.clone(),
+    }
+}
+
+/// The type an input declares (`{ type: number }`), if it's written as a declaration.
+pub fn input_type(v: &Value) -> Option<&str> {
+    v.as_object().filter(|o| is_declaration(o)).and_then(|o| o.get("type")).and_then(Value::as_str)
+}
+
+fn is_declaration(o: &Map<String, Value>) -> bool {
+    !o.is_empty() && o.keys().all(|k| matches!(k.as_str(), "required" | "default" | "description" | "type"))
+}
+
 /// Whether a condition reads the item a `foreach` gives (decided per item, once the fan-out is made: it was decided
 /// before, with no item, and skipped the whole step; workflows QA round 7).
 fn reads_item(when: &str) -> bool {
@@ -1066,6 +1085,15 @@ mod tests {
         let got = check(&wf(vec![("a", a)]));
         assert!(got.iter().any(|p| p.contains("tasks.a.prompt: a ${{ without its }}")), "{got:?}");
         assert!(got.iter().any(|p| p.contains("isn't a JSON Schema")), "{got:?}");
+    }
+
+    #[test]
+    fn inputs_written_as_declarations_give_their_default() {
+        assert_eq!(input_default(&json!({ "required": true, "description": "the PR" })), Value::Null);
+        assert_eq!(input_default(&json!({ "type": "number", "default": 3 })), json!(3));
+        assert_eq!(input_default(&json!("v1")), json!("v1"));
+        assert_eq!(input_default(&json!({ "a": 1 })), json!({ "a": 1 }), "an object value that isn't a declaration");
+        assert_eq!(input_type(&json!({ "type": "number", "default": 3 })), Some("number"));
     }
 
     #[test]
