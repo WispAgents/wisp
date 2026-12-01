@@ -78,6 +78,15 @@ pub fn check(w: &WorkflowSpec) -> Vec<String> {
             out.push(format!("tasks.{name}.project: {} is relative: name a project, or its whole path", s.project));
         }
         out.extend(schema_problems(name, s.output.as_ref()));
+        // a prompt that names a file (`@prompts/review.md`) was sent as those words; `${file(…)}` reads it (workflows
+        // QA round 21)
+        if s.prompt.trim().starts_with('@') && !s.prompt.trim().contains(char::is_whitespace) {
+            let path = s.prompt.trim().trim_start_matches('@');
+            out.push(format!(
+                "tasks.{name}.prompt: {} is sent as those words; to send the file, write prompt: \"${{file(\"{path}\")}}\"",
+                s.prompt.trim()
+            ));
+        }
         // a `${{` with no `}}` passed and failed the run at start (workflows QA round 12)
         for (field, text) in [("prompt", &s.prompt), ("if", &s.when), ("foreach", &s.foreach), ("agent", &s.agent), ("model", &s.model)] {
             if unclosed(text) {
@@ -494,7 +503,13 @@ impl Run {
             // and a declared boolean or number given as text is that value (MCP's `"false"` stayed text; workflows QA
             // round 17); a list from a file's lines too
             let ty = spec.inputs.get(k).and_then(input_type);
+            // (JSON text for a list or object is its JSON, as the CLI reads it: MCP's `"[3,4]"` reached the agent as
+            // `["[3","4]"]`; workflows QA round 21)
+            let json_text =
+                v.as_str().map(str::trim).filter(|t| (t.starts_with('[') && t.ends_with(']')) || (t.starts_with('{') && t.ends_with('}')));
+            let parsed = json_text.and_then(|t| serde_json::from_str::<Value>(t).ok()).filter(|_| matches!(ty, Some("array" | "object")));
             let v = match v.as_str() {
+                _ if parsed.is_some() => parsed.clone().unwrap_or_default(),
                 Some(t) if list => json!(t.split([',', '\n']).map(str::trim).filter(|x| !x.is_empty()).collect::<Vec<_>>()),
                 Some("true") if ty == Some("boolean") => json!(true),
                 Some("false") if ty == Some("boolean") => json!(false),
@@ -1144,8 +1159,9 @@ fn is_declaration(o: &Map<String, Value>) -> bool {
 }
 
 /// The words an input declaration may use.
-const INPUT_WORDS: [&str; 11] =
-    ["required", "default", "description", "type", "options", "enum", "items", "minimum", "maximum", "title", "examples"];
+// (`properties` too: an object input's fields, as an output schema's; workflows QA round 21)
+const INPUT_WORDS: [&str; 12] =
+    ["required", "default", "description", "type", "options", "enum", "items", "minimum", "maximum", "title", "examples", "properties"];
 
 /// Whether `a` is a word one letter off `b` (a typo's distance: one changed, added or dropped, or two swapped).
 fn near_word(a: &str, b: &str) -> bool {
@@ -1410,7 +1426,7 @@ mod tests {
         w.inputs.insert("t".into(), json!({ "requried": true, "type": "string" }));
         w.inputs.insert("cfg".into(), json!({ "a": 1 }));
         let got = check(&w);
-        assert!(got.iter().any(|p| p == "inputs.br: pattern isn't something wisp reads (it reads required, default, description, type, options, enum, items, minimum, maximum, title, examples)"), "{got:?}");
+        assert!(got.iter().any(|p| p == "inputs.br: pattern isn't something wisp reads (it reads required, default, description, type, options, enum, items, minimum, maximum, title, examples, properties)"), "{got:?}");
         assert!(got.iter().any(|p| p.contains("inputs.t: requried isn't something wisp reads (did you mean required?)")), "{got:?}");
         assert!(!got.iter().any(|p| p.starts_with("inputs.cfg")), "a plain object default: {got:?}");
         assert_eq!(input_default(&json!({ "type": "string", "pattern": "x", "required": true })), Value::Null);

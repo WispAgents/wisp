@@ -60,6 +60,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **`wisp run --formula F` runs F's only workflow** when no name is given (`k=v` inputs too); over MCP, a list or
+  object input sent as JSON text is read as JSON; retrying a step the budget cut says to raise the budget instead of
+  "retrying"; `validate` points `prompt: "@file"` at `${file(…)}` and reads an object input's `properties`; a reply to
+  a workflow run's task points at `--retry`.
 - **Formulas read `yes`, `no`, `on` and `off` as words** (YAML 1.2: only `true`/`false` are booleans; an
   `enum: [yes, no]` refused the agent's "yes"); a workflow input declaration with words wisp doesn't read (`pattern`, a
   typo like `requried`) stays a declaration and `validate` names them; a retry in a stopped run starts the steps the

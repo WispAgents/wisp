@@ -2546,3 +2546,120 @@ runs, `ids=x,y` on the CLI), R15 #3's note (`matrix: { os: "${{ inputs.oses }}" 
 7. **UX gap, low**: `wisp workflows edit <run> retry=b` (the `name=value` form `run` takes) → `✗ no workflow run
    <run> retry=b here to change (wisp workflows status <task> lists a task's runs)`, exit 4: it says the run doesn't
    exist. Expected: `edit takes --retry b (not retry=b)`. Code: the `workflows edit` argument join in `crates/wisp`.
+
+## Round 21 (2026-12-01)
+
+Run on a scratch wisp (`target/debug/wisp` at 9a3682c4, copied to `/tmp/wf21/bin/wisp`, port 4959, `HOME=/tmp/wf21/home`,
+`env -i`). Every `WISP_*_BIN` is `wisp-fake-agent`, `WISP_GH_BIN` is `wisp-fake-gh`; `FAKE_CREW_BLOCK_FILE=/tmp/wf21/block.json`
+(rewritten before each run: the output every step gives), `FAKE_GATE=/tmp/wf21/gate`. Repo `/tmp/wf21/repo` (`.wisp/wisp.yml`
+with `long`, `fx`, `rel`, factories `bld`/`rej`, trigger `cut`; `.wisp/extra.wisp.yml` `sub`; `.wisp/pf.wisp.yml`), formulas in
+`/tmp/wf21/g/*.yml`, YAML slips in `/tmp/wf21/s/*.yml`. User MCP `/tmp/wf21/mcp.py`; lead agent MCP `/tmp/wf21/hmcp.py` with a
+gated task's headers. `x` = the wrapper (cwd `/tmp/wf21/repo`) plus `[exit=N]`; `p NEEDLE` prints the prompts the agents got.
+
+### Regression check
+
+| Earlier finding | Now |
+|---|---|
+| R20 #1 YAML 1.1 booleans | holds: `str` (`enum: [yes, no]`) with the agent's `"yes"` → `✓ a yes`, `b` ran (`STRB yes`); `yn ok=yes mode=off` → `YNA ok=yes mode=off`; defaults → `ok=no mode=on`; `q ok=on` → `Q on` |
+| R20 #2 a declaration with other JSON-Schema words or typos | holds: `requried`/`defualt` → `isn't something wisp reads (did you mean required?)`; `pattern`, `minItems` named, exit 1. Note: an object input's `properties` is refused the same way (`js` can't run), though output schemas read `properties` (finding 6) |
+| R20 #3 retry in a stopped run | holds: `long` stopped during `b`, `edit --retry b`, release → `✓ a ✓ b ✓ c done` |
+| R20 #5 `project: svc/api` | holds: validate/plan/apply refuse `is relative: name a project, or its whole path` |
+| R20 #6 `inputs.ids[0]` | holds: `BR first=4 second=5` |
+| R20 #7 `edit <run> retry=b` | holds: `takes its changes as flags: --retry b`, exit 1 |
+| R19 #1, R19 #3, R17 #5, R10 #5 (`tasks.a.outputs`), R7 slips, R16 #1 | hold: `fo_bad` `.item` refused; `nest` `kind: move` → `files[1].kind as one of add, edit, delete`; `effort: ultra` refused; `sl.yml` every GitHub-style read refused with what reads; `--help`/`my flow` names refused |
+
+Still open and seen again (not re-reported): R20 #4 (a stopped run says `done 3` of 3), R7 #5 (`--retry a --change '{"a":{…}}'`
+→ `a has started: only a step that hasn't can change`) together with R8 #4/R19 #6 (after fixing `fx`'s prompt and `apply`,
+`edit <run> --retry a` reran the old `FXA1` and `FXB1`, without saying so), R18 #4/#5 (trigger `cut` → `rel` needing `version`:
+`trigger fire cut --payload '{"version":"3.0.0"}'` → `failed: rel needs version=…`, a trigger can't give inputs), R10 #5 (`run rel
+--help` is the generic help; `rel needs version=…` doesn't show the input's `description`), R9 #8 / R10 #4 (`workflows status
+last` → `no workflow run last`; `rerun last` right after a workflow reran its newest *step* `m[os=linux]` as a stand-alone `MRM
+linux` task), R12 #4 (`show <step>` → `(output: update wisp to see this)`), R8 #8 (two runs of `rel` tell the lead identical
+headers), R9 #9 (the `DuplicateKeyPolicy` leak), R18 #6's second half (`ids=3` for `items: { type: integer }` → `["3"]`).
+
+### Scenarios
+
+| # | Scenario (persona → steps) | Result |
+|---|---|---|
+| 1 | Newcomer's YAML slips, 23 files (`needs: a`, unknown/cyclic/self needs, `depends_on`, `if` on an unknown step, reading a step it doesn't need, `retries: -1`, no prompt, `output: string`, `timeout: 10m`/`0`, `concurrency: "2"`, duplicate key, `agent: cluade`, `mode: readonly`, `budget: 20`/`{dollars: 20}`, `worktree: yes`, `on: {trigger: nope}`, `steps:` for `tasks:`, empty workflow) | PASS: each named with its path and fix (type errors still print twice, R7 #11; `timeout: 10m` still doesn't say minutes) |
+| 2 | Release manager: `rel` with a described required `version`, boolean `dry`, list `targets`, enum `env`, phases Build/Ship, `foreach` over an input, `if` on inputs (`inputs.env == 'prod'`, `!inputs.dry`, `inputs.dry == false`) | PASS: `rel needs version=…`; defaults skip `prod`/`real`/`notdry`; `dry=false env=prod targets=npm` runs all with one `pub`; `status` shows `phases Build, Ship` and the inputs |
+| 3 | Fix a failed step by talking to its agent: `str` fails (`"maybe"` for `enum: [yes, no]`), `reply <a's task> "answer yes or no only"` (the agent now answers `"yes"`), `wait <run>` | **FAIL**: the step's task now holds `{"type":"output","value":"yes"}`, the run stays `failed`, `b` skipped, `reply` says only `✓ sent` (finding 1) |
+| 4 | Fix the YAML and retry: `fx` fails, fix `a`'s prompt, `plan` (shows the change), `apply`, `edit <run> --retry a`; `--change` + `--retry` | open (R7 #5, R19 #6): the retry runs the old prompt; a new `run fx` takes the fix |
+| 5 | Spend cap: `bud` (`budget: { usd: 0.015 }`, three $0.01 steps) → `c` cut; `edit <run> --retry c` alone; then with `--budget '{"usd":1}'` | **FAIL**: `--retry c` alone → `Done: retrying c`, exit 0, and the run fails again at once (`the run's budget ($0.015) is spent`) (finding 2). With `--budget` PASS |
+| 6 | Concurrency: `cc` (`concurrency: 1`, 3-way gated matrix), `edit --concurrency 3` mid-run | PASS: one running, then all three |
+| 7 | Inputs typed every way on the CLI: `ids=@ids.json`, `cfg=@cfg.json`, `msg=@msg.txt`, `n=03`/`+3`/`1e1`/`10.0`, `r=.5`/`1/2`/`1,5`, `dry=TRUE`/`1`/`y`/`False`, `cfg=region=eu`, empty values | PASS: files read as JSON or text, bad numbers/booleans refused with the type (`dry=TRUE` → `is a boolean`, no "true or false"), empty `n=` refused, empty list/text fill `[]`/`""` |
+| 8 | Same inputs over `wisp mcp` `workflows_run` with an inline spec, as an agent writes them: `ids: "[3,4]"`, `ids: "3,4"`, `cfg: "{\"region\":\"eu\"}"`, `cfg: "@file"`, `n: "5"`, `dry: "TRUE"` | **FAIL**: `ids: "[3,4]"` runs with `ids=["[3","4]"]`; `cfg` as JSON text refused `is a object`; the CLI reads both as JSON (finding 3) |
+| 9 | Lead agent over `/api/mcp` (gated task): `workflows_run rel` twice with inputs (`targets: "npm, brew"`, `version: 4`), `dry: "no"`, `env: "Prod"`, `project:` | PASS: runs start, slips refused with why, `project` refused for an agent; both end messages reach the next turn |
+| 10 | Gating logic: `optional: true` lint + `if: tasks.lint.state == 'failed'` fix step; `&&`, `||`, `!=`, `<` on numbers, `!( … )`, `== '2'` vs a number, a list as the condition, `if:` without `${{ }}`, two `${{ }}` joined by `&&` | PASS (the optional failure ends `done`, exit 0; the fix step sees `state=failed`). Nit: `"${{ a }} && ${{ b }}"` → `'}' isn't part of an expression`, not "write one `${{ … }}` around it" |
+| 11 | Matrix retry by id: `mr` (2-way matrix, both fail), `edit --retry 'm[os=linux]'`, `'m[k=x]'`, `'m[1]'` | PASS: the one id retried; bad ids refused listing `m[os=linux], m[os=mac], after` |
+| 12 | One-workflow formula, run like a script: `run --formula g/str.yml`, `run --formula g/rel.yml version=2.0 --wait` | **FAIL**: generic usage, exit 2, ending `a task that starts with run: wisp --formula ../g/str.yml -- run …`; `version=2.0` is taken as a workflow's name (finding 4) |
+| 13 | Hand edits beside wisp.yml: `workflows set fx '{…}'`, `workflows remove sub` (both declared in `.wisp/`), then `plan` | **GAP**: both say `ok`, no word that `.wisp/` declares them; `plan` then shows `drift` (good) (finding 5) |
+| 14 | Long prompts in files: `prompt: "@prompts/review.md"`, `"@./prompts/review.md"`, `{ file: … }`, `${file("prompts/review.md")}` | `${file(…)}` PASS (`PFILE review the diff…`; a missing file refused at validate, without the formula or step). **GAP**: `@prompts/review.md` passes validate and the agent gets the literal text `@prompts/review.md` (finding 6) |
+| 15 | Factory review with no verdict: `rej` (`review` never says APPROVE), `"add a readme line" --factory rej --wait`; `--factory bld --wait --json` | PASS: `✗ review · The review gave no verdict after 1 round`, exit 1; `bld` exit 0 |
+| 16 | Stop one step's task mid-run: `long`, `stop <a's task>` | PASS: `✗ a it ended stopped: claude exited with SIGTERM`, `b`/`c` skipped, run `failed`, exit 1 |
+| 17 | Run from elsewhere: `run fx` from `repo/svc`, from another git repo `/tmp/wf21/other`, with `--project /tmp/wf21/other`, `--project svc`, `project=…` | PASS: repo root from `svc`; `--project` path used; `svc` → `no project named svc`; `project=` → `fx has no input project` |
+
+### Status (fix/wf-r22)
+
+| Finding | Status |
+|---|---|
+| 1 a reply to a failed step's task doesn't change the run | fixed in the guidance: the run task's refusal points at `--retry` and says a reply doesn't change the run |
+| 2 `--retry` on a budget-cut step says it worked | fixed: refused while the budget is spent, with how to raise it (a `--budget` in the same edit is set first) |
+| 3 MCP JSON text for list/object inputs | fixed: read as JSON for declared lists and objects |
+| 4 `run --formula F` with no name / only `k=v` | fixed: the formula's only workflow runs; verified |
+| 6 `prompt: "@file"` sent literally; object inputs can't declare `properties` | fixed: validate points at `${file(…)}`; `properties` is read |
+| 5 | open (`workflows set/remove` on a `.wisp/`-declared workflow) |
+
+### Findings (round 21)
+
+1. **bug, medium**: replying to a failed step's task gives the step the answer it needed, but the run never sees it.
+   - `x run str --formula ../g/str.yml --wait` with the agent answering `"maybe"` → `✗ a its output needs it as one of yes,
+     no (it gave "maybe")`, `– b`, exit 1. `x reply <a's task> "answer yes or no only"` → `✓ sent`; the agent's second turn
+     answers `{"type":"output","value":"yes"}` (`show <task> --json` presentation). `wait <run>` → still `✗ a … "maybe"`,
+     `failed`, exit 1; `workflows status --json` keeps `out: null`.
+   - wisp itself sends users there: replying to the run's task says `reply to one of its steps' tasks, or change the run`
+     (`plugins/workflows/host/src/lib.rs:410`).
+   - Expected: a new turn on a failed step's task of an ended (or running) run re-checks its output and, if it passes,
+     marks the step done and starts what it skipped (as `--retry` does, without a fresh agent); or the reply says
+     `str's run already failed at a: wisp workflows edit <run> --retry a`. Code: the step-turn handling in
+     `plugins/workflows/host/src/run.rs` (only turns of a running run's steps are read), the follow-up interceptor above.
+2. **bug, low–medium**: `workflows edit <run> --retry c` on a step the budget cut says `Done: retrying c`, exit 0, and the
+   run fails again at once.
+   - `bud` (`budget: { usd: 0.015 }`, three $0.01 steps) → `– c the run's budget ($0.015) is spent`, exit 1. `x workflows
+     edit <run> --retry c` → `said Done: retrying c`, exit 0; `wait` → the same `– c … is spent`, `failed`.
+   - Expected: edit is "all or nothing: a refusal says why": refuse with `the run has cost $0.02 of its $0.015 budget:
+     add --budget '{"usd":…}' (or null) to retry c`. Code: retry in `plugins/workflows/core/src/edit.rs` (no check of
+     `spec.budget` against the run's cost).
+3. **bug, medium**: over MCP, an input given as JSON text isn't read as JSON, though the CLI reads it: a list is split on
+   its commas, an object is refused.
+   - `workflows_run` (inline spec, `ids: { type: array, items: { type: integer } }`, `cfg: { type: object }`):
+     `"ids": "[3,4]"` → started, the agent got `ids=["[3","4]"]`; `"cfg": "{\"region\":\"eu\"}"` → `input cfg is a object,
+     not "{…}"`. On the CLI `ids='[3,4]'` → `[3,4]`, `cfg='{"region":"eu"}'` and `cfg=@cfg.json` → the object.
+     Agents often send JSON text for structured arguments. (Extends R6 #4b, which refused it; now the list is silently
+     wrong. R18 #6 asked the same for objects "inline, @file, MCP"; the MCP part is still missing.)
+   - Expected: a declared `array`/`object` given as a text that parses as JSON of that type is that JSON, on every path;
+     only other text splits on commas. Code: `Run::new`'s conversion (`plugins/workflows/core/src/lib.rs`, around the
+     array/boolean/number branch R18 named) — the CLI's JSON parse lives in `crates/wisp/src/tasks_cli.rs` (`input_value`).
+4. **UX gap, low–medium**: `wisp run --formula F` with no name, or with only `k=v` words, doesn't run F's one workflow.
+   - `x run --formula ../g/str.yml` (F declares only `str`) → the generic `run` usage, exit 2, ending `a task that starts
+     with run: wisp --formula ../g/str.yml -- run …` (a hint for a prompt that starts with "run", irrelevant here).
+     `x run --formula ../g/rel.yml version=2.0 --wait` → `declares no task or workflow named version=2.0: it declares rel`.
+   - Expected: when F declares exactly one task or workflow, run it with the `k=v` words as its inputs; otherwise
+     `../g/rel.yml declares rel and fx: name one (wisp run rel --formula ../g/rel.yml version=2.0)`. A `k=v` word is never
+     taken as a name. Code: `crates/wisp/src/tasks_cli.rs:448` and the usage fallback before it.
+5. **UX gap, low**: `wisp workflows set` / `workflows remove` on a workflow declared in `.wisp/` change it with no warning.
+   - `x workflows set fx '{"a":{…"prompt":"FXSET"}}'` → prints the new `fx`, exit 0; `x workflows remove sub` → `ok true`.
+     Nothing says `fx is declared in .wisp/wisp.yml: the next apply puts it back`. `plan` then shows `~ workflow/fx (drift:
+     changed in wisp since the last apply)` and `+ workflow/sub (new)`, so the next `apply` silently undoes the hand edit.
+   - Expected: say it (`fx is declared in /tmp/wf21/repo/.wisp/wisp.yml; edit it there, or this lasts until the next
+     apply`), or refuse without `--force`. Code: `workflows.set`/`workflows.remove` in `plugins/workflows/host/src/lib.rs`
+     (the resources plugin knows the applied provenance).
+6. **UX gap, low**: a step prompt written as `@path` (the CLI's way to give a file) is sent to the agent literally, and an
+   object input can't declare its fields.
+   - `.wisp/pf.wisp.yml` `a: { prompt: "@prompts/review.md" }` → validate ✓, apply ✓, the agent's prompt is
+     `@prompts/review.md`. `${file("prompts/review.md")}` works (and a missing file is refused), but nothing points there.
+   - `js.yml` `cfg: { type: object, required: true, properties: { region: { type: string } } }` → `properties isn't
+     something wisp reads`, so an object input can't say its shape, though step outputs check `properties`/`required`.
+   - Expected: validate refuses a prompt that is only `@<path>` with `write ${file("prompts/review.md")} to use the file`;
+     input declarations read `properties`/`required` as output schemas do (the same checker). Code: the step `check` in
+     `plugins/workflows/core/src/lib.rs`; the input-declaration words list there (R20 #2's fix).
