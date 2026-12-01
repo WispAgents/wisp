@@ -311,6 +311,8 @@ fn no_json(p: &Parsed) -> Option<String> {
         || p.command == Some("add")
         // scripts and type files, and a group's `help` (QA round 27: `completions zsh --json` printed the script)
         || matches!(p.command, Some("completions" | "sdk"))
+        // a server, the MCP stdio loop, the app: no JSON document (`serve --json` started the server; QA round 54)
+        || matches!(p.command, Some("serve" | "mcp" | "desktop" | "tui"))
         || first == "shell-init" && p.words.len() <= 2
         // a bundle or a link opens as lines and a choice (`open x.wisp-task --json` printed text; QA round 30)
         // (its own flags among the words: `open x.wisp-task --run --json` printed text, round 33)

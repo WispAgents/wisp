@@ -55,6 +55,9 @@ fn same(a: &str, b: &str) -> bool {
 pub struct Own {
     pub json: bool,
     pub help: bool,
+    /// `--on`/`--port`/`--cwd` taken off the verb's words: the caller checks wisp read them (`runtime rename --on bee
+    /// last q2` ran here: the parser had kept `--on bee` as words; QA round 54)
+    pub globals: Vec<String>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -168,8 +171,8 @@ pub fn own(rest: &[String], spec: &ArgSpec) -> (Own, Vec<String>) {
         let (flag, inline) = a.split_once('=').map_or((a.as_str(), false), |(f, _)| (f, true));
         let valued = global(flag).is_some_and(|(_, v)| v) && !inline;
         let between = word[..i].iter().any(|w| *w) && word.get(i + 1 + usize::from(valued)..).is_some_and(|r| r.iter().any(|w| *w));
-        // (the ones that say where it runs: `--json`/`--yes` between words stay wisp's switches)
-        if between && valued {
+        // (the ones that say where it runs, `=` form too: `--json`/`--yes` between words stay wisp's switches)
+        if between && global(flag).is_some_and(|(_, v)| v) {
             out.push(a.clone());
             continue;
         }
@@ -179,10 +182,9 @@ pub fn own(rest: &[String], spec: &ArgSpec) -> (Own, Vec<String>) {
             _ => match global(flag) {
                 // the verb's own field of that name (long form only): it reads it
                 Some((name, _)) if flag.starts_with("--") && spec.field(name).is_some() => out.push(a.clone()),
-                Some((_, true)) => {
-                    if !inline {
-                        it.next();
-                    }
+                Some((name, true)) => {
+                    let v = if inline { a.split_once('=').map(|(_, v)| v.to_owned()) } else { it.next().map(|(_, v)| v.clone()) };
+                    o.globals.push(format!("--{name} {}", v.unwrap_or_default()));
                 }
                 Some((_, false)) if !inline => {}
                 _ => out.push(a.clone()),
