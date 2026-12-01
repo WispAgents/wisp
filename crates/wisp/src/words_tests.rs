@@ -1267,3 +1267,45 @@ fn rerun_resume_refuse_options_they_dont_read() {
     assert_eq!(o(&["--include", ","]).bad.len(), 1);
     assert_eq!(o(&["--include", "secrets", "--crew", "x", "--yes"]).bad, Vec::<String>::new());
 }
+
+/// QA 2026-12-01 (round 30): commands on their target took options they don't read (`fresh last --mode plan` ran in
+/// auto, `track last --print`, `open x.wisp-task --run --print`); `open x.wisp-task --run=maybe` launched.
+#[test]
+fn commands_refuse_options_they_dont_read() {
+    let check = |a: &[&str]| {
+        let x = p(a);
+        let start = x.argv.iter().position(|w| w == a[0]).map_or(0, |i| i + 1);
+        crate::steer_option_slip(a[0], &crate::code::opts(&x.argv[start..]), &x.argv)
+    };
+    for a in [
+        &["fresh", "last", "--mode", "plan"][..],
+        &["fresh", "last", "--agent", "codex"],
+        &["fresh", "last", "--timeout", "3"],
+        &["track", "last", "--print"],
+        &["notes", "last", "--mode", "plan"],
+        &["blame", "--print", "README.md"],
+        &["log", "--print"],
+        &["adopt", "--all", "--print"],
+        &["open", "t.wisp-task", "--run", "--print"],
+        &["open", "last", "--run"],
+        &["history", "export", "--format", "bogus"],
+    ] {
+        assert!(check(a).is_some(), "{a:?} taken");
+    }
+    for a in [
+        &["fresh", "last", "--print"][..],
+        &["fresh", "last", "--wait", "--timeout", "3"],
+        &["track", "last", "--level", "full"],
+        &["log", "--touching", "src"],
+        &["adopt", "--all", "--since", "7d"],
+        &["open", "t.wisp-task", "--run", "--yes"],
+        &["open", "last", "--in", "codex"],
+        &["history", "export", "--since", "7d", "--json"],
+        &["fresh", "ideas", "for", "--mode", "handling"],
+    ] {
+        assert!(check(a).is_none(), "{a:?} refused");
+    }
+    let o = |a: &[&str]| crate::code::opts(&a.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>());
+    assert_eq!(o(&["x.wisp-task", "--run=maybe"]).bad.len(), 1);
+    assert_eq!(o(&["-f="]).bad.len(), 1);
+}

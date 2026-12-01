@@ -679,7 +679,8 @@ pub fn switch_valued(a: &str) -> bool {
 
 /// Switches a command reads itself (`code::Opts`, `adopt`): `rerun last --fill-from-snapshot=true` was split into
 /// `--fill-from-snapshot true`, read as a sentence and launched (QA round 28).
-const COMMAND_SWITCHES: [&str; 18] = [
+const COMMAND_SWITCHES: [&str; 19] = [
+    "--tracked",
     "--fill-from-snapshot",
     "--print",
     "--publish",

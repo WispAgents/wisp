@@ -43,6 +43,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A command refuses an option it doesn't read instead of dropping it** (`wisp fresh last --mode plan` started a turn
+  in auto mode, `--agent codex` was ignored; `track last --print`, `notes last --mode plan`, `log --print`, `adopt --all
+  --print`, `history export --format bogus`, `open x.wisp-task --run --print` exited 0); `open x.wisp-task --run=maybe`
+  (or a blank `--their-setup=`) is refused instead of starting a run; `fresh --timeout` needs `--wait`; `share --json`
+  prints one JSON document (the closing line goes to stderr) and `open <bundle|link> --json` is refused; `share --access`,
+  `--expires`, `--publish` and `--password` are refused without `--to cloud`; a blank `tasks --touching=` or `-f=` is
+  refused.
 - **`rerun`/`resume` refuse an option they don't read** (`wisp rerun last --form latest`, `--From latest`, `wisp resume
   last --Mode plan` launched the line as a paid run; `rerun last --print` dropped it); a command's switch given a value
   that is neither true nor false is refused (`wisp import --yes=maybe` imported without asking, `apply --prune=maybe`

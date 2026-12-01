@@ -45,6 +45,16 @@ fn share_flags(o: &Opts) -> Result<(&str, String, String)> {
     if !["file", "gist", "cloud", "wisp-cloud"].contains(&to.as_str()) {
         return Err(CliError::usage(format!("--to {to}: cloud, file or gist")));
     }
+    // who may open it and for how long are a link's: a file or a gist ignored them unchecked (QA round 30)
+    let cloud_only = [
+        ("--access", o.access.is_some()),
+        ("--expires", o.expires.is_some()),
+        ("--publish", o.publish),
+        ("--password", o.password.is_some()),
+    ];
+    if let Some((k, _)) = cloud_only.iter().find(|(_, set)| *set).filter(|_| !to.contains("cloud")) {
+        return Err(CliError::usage(format!("{k} is for a link (--to cloud), not --to {to}")));
+    }
     Ok((id, level, to))
 }
 
@@ -112,7 +122,12 @@ pub async fn share(c: &Client, o: &Opts, cwd: &Path) -> Result<i32> {
         send["id"] = json!(id);
         send["level"] = json!(level);
         let link = c.cmd("share.send", send).await?;
-        crate::cloud_cli::said_shared(&link);
+        // `--json`: stdout holds the preview alone (the line after it broke the document; QA round 30)
+        if o.json {
+            eprintln!("  ✓ {}", s(&link, "url"));
+        } else {
+            crate::cloud_cli::said_shared(&link);
+        }
         return Ok(0);
     }
     let bundle = c.cmd("share.bundle", args).await?;
@@ -132,11 +147,20 @@ pub async fn share(c: &Client, o: &Opts, cwd: &Path) -> Result<i32> {
         if !out.status.success() {
             return Err(CliError::said(format!("gh gist create: {}", String::from_utf8_lossy(&out.stderr).trim())));
         }
-        say(&format!("  {} {}  (secret gist; wisp open it)", paint(&st, GREEN, "✓"), String::from_utf8_lossy(&out.stdout).trim()));
+        done(o, &format!("  {} {}  (secret gist; wisp open it)", paint(&st, GREEN, "✓"), String::from_utf8_lossy(&out.stdout).trim()));
         return Ok(0);
     }
-    say(&format!("  {} {}  (signed by {})", paint(&st, GREEN, "✓"), file.display(), s(&bundle["from"], "name")));
+    done(o, &format!("  {} {}  (signed by {})", paint(&st, GREEN, "✓"), file.display(), s(&bundle["from"], "name")));
     Ok(0)
+}
+
+/// The closing line: on stderr under `--json`, where stdout is the preview alone.
+fn done(o: &Opts, line: &str) {
+    if o.json {
+        eprintln!("{line}");
+    } else {
+        say(line);
+    }
 }
 
 /// A bundle from a file, a URL or `gist:<id>`.

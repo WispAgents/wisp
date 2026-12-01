@@ -83,7 +83,11 @@ pub struct Opts {
 }
 
 /// The options below that take no value.
-const SWITCHES: [&str; 22] = [
+const SWITCHES: [&str; 26] = [
+    "--run",
+    "--their-setup",
+    "--import",
+    "--tracked",
     "--single-file",
     "--with-deps",
     "--upgrade",
@@ -134,11 +138,12 @@ pub fn opts(argv: &[String]) -> Opts {
         if let Some(v) = &inline
             && SWITCHES.contains(&k.as_str())
         {
-            o.bad.push(format!("{k} is a switch: {k} alone, or {k}=true / {k}=false (not {v})"));
+            let not = if v.trim().is_empty() { "not blank".to_owned() } else { format!("not {v}") };
+            o.bad.push(format!("{k} is a switch: {k} alone, or {k}=true / {k}=false ({not})"));
             continue;
         }
         match k.as_str() {
-            "-f" | "--file" => o.files.push(val(&mut it)),
+            "-f" | "--file" => o.files.push(said(&k, val(&mut it), &mut o.bad)),
             "--formula" => o.formulas.extend(val(&mut it).split(',').filter(|s| !s.is_empty()).map(str::to_owned)),
             "--profile" => o.profiles.extend(val(&mut it).split(',').map(str::to_owned)),
             "--include" => {

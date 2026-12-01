@@ -308,6 +308,9 @@ fn no_json(p: &Parsed) -> Option<String> {
         // scripts and type files, and a group's `help` (QA round 27: `completions zsh --json` printed the script)
         || matches!(p.command, Some("completions" | "sdk"))
         || first == "shell-init" && p.words.len() <= 2
+        // a bundle or a link opens as lines and a choice (`open x.wisp-task --json` printed text; QA round 30)
+        || first == "open" && p.words.len() == 2 && ["http", "gist:"].iter().any(|s| p.words[1].starts_with(s))
+        || first == "open" && p.words.len() == 2 && p.words[1].ends_with(".wisp-task")
         || p.words.len() == 2 && p.words[1] == "help" && words::known(first)
         || alone;
     (p.flags.json && shaped && p.literal == args::Literal::No).then(|| format!("wisp {first} has no --json form"))
@@ -741,65 +744,83 @@ fn option_slip(first: &str, o: &code::Opts, argv: &[String]) -> Option<String> {
     o.bad.first().filter(|_| words::known(first) && first != "rerun").cloned().or_else(|| steer_option_slip(first, o, argv))
 }
 
-/// `rerun`/`resume` on a task with an option they don't read: a typo or another case (`rerun last --form latest`,
-/// `resume last --Mode plan`) skipped their route and launched the line as a prompt, and another command's
-/// (`rerun last --print`) was dropped (QA round 29). Refused, never launched.
+/// A command on its target with an option it doesn't read: a typo or another case (`rerun last --form latest`,
+/// `resume last --Mode plan`) skipped its route and launched the line as a prompt, and another command's was dropped
+/// (`rerun last --print`, QA round 29; `fresh last --mode plan` ran in auto, `track last --print`, `open x.wisp-task
+/// --run --print`, round 30). Refused, never launched or ignored.
 fn steer_option_slip(first: &str, o: &code::Opts, argv: &[String]) -> Option<String> {
-    const EVERY: [&str; 17] = [
-        "--on",
-        "--port",
-        "-p",
-        "--cwd",
-        "-C",
-        "--json",
-        "--wait",
-        "-w",
-        "--timeout",
-        "-d",
-        "--detach",
-        "--yes",
-        "-y",
-        "--help",
-        "-h",
-        "--no-open",
-        "--browser",
-    ];
-    const RERUN: [&str; 13] = [
-        "--from",
-        "--formula",
-        "--fill-from-snapshot",
-        "--steps",
-        "--last",
-        "--project",
-        "--agent",
-        "-a",
-        "--model",
-        "--effort",
-        "--mode",
-        "-m",
-        "--factory",
-    ];
-    const RESUME: [&str; 7] = ["--agent", "-a", "--model", "--effort", "--mode", "-m", "--factory"];
+    let task = |w: Option<&String>| w.is_some_and(|w| scripted::names_task(w));
+    // the target first: an unknown option's value follows it (`rerun last --form latest`)
+    let target = o.words.iter().find(|w| !w.starts_with('-'));
+    let bundle = target.is_some_and(|w| w.ends_with(".wisp-task") || w.starts_with("http") || w.starts_with("gist:"));
     let own: &[&str] = match first {
-        "rerun" => &RERUN,
-        "resume" => &RESUME,
+        "rerun" if task(target) || o.last.is_some() => &[
+            "--from",
+            "--formula",
+            "--fill-from-snapshot",
+            "--steps",
+            "--last",
+            "--project",
+            "--agent",
+            "-a",
+            "--model",
+            "--effort",
+            "--mode",
+            "-m",
+            "--factory",
+        ],
+        "resume" if task(target) => &["--agent", "-a", "--model", "--effort", "--mode", "-m", "--factory"],
+        "fresh" if task(target) => &["--print", "-f", "--file"],
+        "open" if bundle => &["--run", "--their-setup", "--import", "--compare", "--password"],
+        "open" if task(target) => &["--in", "--print", "--no-adopt"],
+        "track" if task(target) => &["--level", "--project"],
+        "untrack" if task(target) => &["--level"],
+        "notes" if task(target) => &[],
+        "blame" if o.words.len() == 1 => &[],
+        "log" if o.words.len() <= 1 => &["--touching", "--path", "--agent", "--grep", "--tracked", "--repo", "--project"],
+        "adopt" => &["--track", "--hook", "--all", "--session", "--since", "--agent"],
+        "history" if o.words.first().is_some_and(|w| w == "export") => {
+            &["--since", "--project", "--agent", "--crew", "--workflow", "--formula"]
+        }
         _ => return None,
     };
-    // the task word first: an unknown option's value follows it (`rerun last --form latest`)
-    let on_task =
-        o.words.iter().find(|w| !w.starts_with('-')).is_some_and(|w| scripted::names_task(w)) || first == "rerun" && o.last.is_some();
-    if !on_task {
-        return None;
+    // `--timeout` is how long `--wait` waits (launch, rerun and resume refuse it alone)
+    if first == "fresh" && o.timeout.is_some() && !o.wait {
+        return Some("--timeout is how long --wait waits: add --wait, or leave it out".to_owned());
     }
     let rest = argv.iter().skip_while(|a| *a != first).skip(1).take_while(|a| *a != "--");
     let option = |a: &&String| {
         let b = a.as_bytes();
         b.len() >= 2 && b[0] == b'-' && (b[1].is_ascii_alphabetic() || b[1] == b'-' && b.get(2).is_some_and(u8::is_ascii_alphabetic))
     };
-    let bad =
-        rest.filter(option).map(|a| a.split_once('=').map_or(a.as_str(), |(k, _)| k)).find(|k| !EVERY.contains(k) && !own.contains(k))?;
-    Some(format!("wisp {first} doesn't take {bad} (wisp {first} --help lists its options). Nothing was launched"))
+    let bad = rest
+        .filter(option)
+        .map(|a| a.split_once('=').map_or(a.as_str(), |(k, _)| k))
+        .find(|k| !EVERY_COMMAND.contains(k) && !own.contains(k))?;
+    let then = if matches!(first, "rerun" | "resume" | "fresh" | "open") { ". Nothing was launched" } else { "" };
+    Some(format!("wisp {first} doesn't take {bad} (wisp {first} --help lists its options){then}"))
 }
+
+/// The options every command takes (where it runs, its output, how it waits).
+const EVERY_COMMAND: [&str; 17] = [
+    "--on",
+    "--port",
+    "-p",
+    "--cwd",
+    "-C",
+    "--json",
+    "--wait",
+    "-w",
+    "--timeout",
+    "-d",
+    "--detach",
+    "--yes",
+    "-y",
+    "--help",
+    "-h",
+    "--no-open",
+    "--browser",
+];
 
 fn undetached(words: &[String]) -> Vec<String> {
     words.iter().filter(|w| !matches!(w.as_str(), "-d" | "--detach")).cloned().collect()

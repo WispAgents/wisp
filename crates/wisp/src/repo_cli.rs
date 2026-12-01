@@ -491,6 +491,10 @@ pub fn filtered(root: &Path, path: Option<&str>, agent: Option<&str>, grep: Opti
 #[allow(clippy::unnecessary_wraps)] // every command answers a Result
 pub fn log(argv: &[String], o: &Opts, cwd: &Path) -> Result<i32> {
     let flag = |k: &str| argv.iter().position(|a| a == k).and_then(|i| argv.get(i + 1)).map(String::as_str);
+    // `tasks --touching=` listed every tracked task (QA round 30)
+    if let Some(k) = ["--touching", "--path", "--agent", "--grep"].into_iter().find(|k| flag(k).is_some_and(|v| v.trim().is_empty())) {
+        return Err(CliError::Usage(format!("{k} needs a value")));
+    }
     let path =
         flag("--touching").or_else(|| flag("--path")).or_else(|| o.words.first().map(String::as_str).filter(|w| !w.starts_with('-')));
     let list = filtered(&root(o.project.as_ref().map_or(cwd, Path::new)), path, flag("--agent"), flag("--grep"));
