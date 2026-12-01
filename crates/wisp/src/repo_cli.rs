@@ -243,7 +243,8 @@ pub fn untrack(o: &Opts, cwd: &Path) -> Result<i32> {
     let keep = o.level.as_deref().filter(|l| matches!(*l, "report" | "spec"));
     let gone = remove_task(&root(cwd), id, keep);
     if gone.is_empty() {
-        return Err(CliError::said(format!("{id} isn't tracked here")));
+        // not found, exit 4, as `track nope` (QA round 59)
+        return Err(CliError::NotFound(format!("no task {id} tracked here")));
     }
     for g in gone {
         say(&format!("  - {g}"));
@@ -666,11 +667,11 @@ pub async fn adopt(c: &Client, argv: &[String], o: &Opts, cwd: &Path) -> Result<
     }
     let list = c.cmd("runtime.sessions", json!({ "cwd": dir })).await?;
     let sessions = list.as_array().cloned().unwrap_or_default();
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(0));
+    // a `--since` typo is said: it was read as no window, and every session ever was adopted (QA 2026-11-30); without
+    // `--all` too (`adopt --since abc` said nothing; QA round 59)
+    let since = o.since.as_deref().map(|t| crate::history_cli::since_ms(t, now)).transpose()?.unwrap_or(0);
     if has("--all") {
-        let now =
-            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(0));
-        // a `--since` typo is said: it was read as no window, and every session ever was adopted (QA 2026-11-30)
-        let since = o.since.as_deref().map(|t| crate::history_cli::since_ms(t, now)).transpose()?.unwrap_or(0);
         want = sessions.iter().filter(|x| x["updatedAt"].as_i64().unwrap_or(0) >= since).map(|x| s(x, "id").to_owned()).collect();
     }
     if want.is_empty() && o.json {

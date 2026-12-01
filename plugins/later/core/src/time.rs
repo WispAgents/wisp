@@ -89,6 +89,38 @@ fn number(v: &Value) -> Option<f64> {
     .filter(|f: &f64| f.is_finite())
 }
 
+/// `in`: minutes, or a span with its unit (`30s`, `10m`, `2h`, `1d`, `1w`), the form `wait --timeout` takes and a
+/// reminder prints back (`--in 10m` was refused; QA round 59).
+fn minutes(v: &Value) -> Option<f64> {
+    if let Some(m) = number(v) {
+        return Some(m);
+    }
+    let s = v.as_str()?.trim();
+    let unit = s.chars().last()?;
+    let per = match unit.to_ascii_lowercase() {
+        's' => 1.0 / 60.0,
+        'm' => 1.0,
+        'h' => 60.0,
+        'd' => 1440.0,
+        'w' => 10_080.0,
+        _ => return None,
+    };
+    s[..s.len() - 1].trim().parse::<f64>().ok().filter(|n| n.is_finite()).map(|n| n * per)
+}
+
+/// `at` as a clock time (`15:00`, `9:30`): its next time, today or tomorrow, in the user's zone (QA round 59).
+fn clock_at(s: &str, now: i64, tz: i32) -> Option<i64> {
+    let (h, m) = s.trim().split_once(':')?;
+    let (h, m): (i64, i64) = (h.parse().ok()?, m.parse().ok()?);
+    if !(0..24).contains(&h) || !(0..60).contains(&m) || s.trim().len() > 5 {
+        return None;
+    }
+    let off = i64::from(tz) * 60_000;
+    let day = (now + off).div_euclid(DAY_MS) * DAY_MS;
+    let at = day + (h * 60 + m) * 60_000 - off;
+    Some(if at <= now { at + DAY_MS } else { at })
+}
+
 #[allow(clippy::cast_possible_truncation)] // a time in ms fits an i64; non-finite values were refused
 fn round(f: f64) -> i64 {
     f.round() as i64
@@ -99,9 +131,11 @@ fn round(f: f64) -> i64 {
 pub fn when_of(w: &When, now: i64, max: i64, tz: i32) -> Result<i64> {
     let at = match w.at.as_ref() {
         // ms since the epoch typed as text (`--at 1795206364108`) is that time too
-        Some(Value::String(s)) if !s.trim().is_empty() => parse_iso(s, tz).map(|t| t as f64).or_else(|| s.trim().parse::<f64>().ok()),
+        Some(Value::String(s)) if !s.trim().is_empty() => {
+            parse_iso(s, tz).or_else(|| clock_at(s, now, tz)).map(|t| t as f64).or_else(|| s.trim().parse::<f64>().ok())
+        }
         None | Some(Value::Null | Value::String(_)) => {
-            w.in_min.as_ref().filter(|v| !v.is_null()).and_then(number).map(|m| now as f64 + m * 60_000.0)
+            w.in_min.as_ref().filter(|v| !v.is_null()).and_then(minutes).map(|m| now as f64 + m * 60_000.0)
         }
         Some(v) => number(v),
     };
@@ -147,4 +181,24 @@ fn weekday(day: i64) -> &'static str {
 pub fn short(t: i64, tz: i32) -> String {
     let (day, hm) = hm(t, tz);
     format!("{} {hm}", weekday(day))
+}
+
+#[cfg(test)]
+mod when_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn in_takes_a_unit_and_at_a_clock_time_qa_round_59() {
+        let now = 1_000 * DAY_MS + 12 * 3_600_000; // 12:00 UTC
+        let w = |at: Option<Value>, i: Option<Value>| When { at, in_min: i };
+        assert_eq!(when_of(&w(None, Some(json!("10m"))), now, MAX_MS, 0).unwrap(), now + 600_000);
+        assert_eq!(when_of(&w(None, Some(json!("2h"))), now, MAX_MS, 0).unwrap(), now + 7_200_000);
+        assert_eq!(when_of(&w(None, Some(json!(10))), now, MAX_MS, 0).unwrap(), now + 600_000);
+        assert!(when_of(&w(None, Some(json!("10x"))), now, MAX_MS, 0).is_err());
+        assert_eq!(when_of(&w(Some(json!("15:00")), None), now, MAX_MS, 0).unwrap(), now + 3 * 3_600_000);
+        assert_eq!(when_of(&w(Some(json!("09:00")), None), now, MAX_MS, 0).unwrap(), now + 21 * 3_600_000, "tomorrow");
+        assert_eq!(when_of(&w(Some(json!("15:00")), None), now, MAX_MS, 60).unwrap(), now + 2 * 3_600_000, "UTC+1");
+        assert!(when_of(&w(Some(json!("25:00")), None), now, MAX_MS, 0).is_err());
+    }
 }

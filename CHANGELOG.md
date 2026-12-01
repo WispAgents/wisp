@@ -43,6 +43,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **`wisp wait` returns at once on a finished task whose goal was set or dropped between turns** (it waited out its
+  timeout, 30 minutes by default); `wisp later add --in 10m` and `--at 15:00` are taken; `wisp adopt --since` checks its
+  value without `--all`; `wisp events --json` and `events parked --json` print JSON; a short id after `show`, `wait`,
+  `stop` … and `untrack` of an unknown task say "no task" and exit 4; an unknown flag after `blame` is named, and
+  `plugin ls --bogus` exits 2; `wisp --dry-run fix it` shows the way to launch it; `goal set` points at `show --watch`.
 - **`wisp resume <tracked id>` keeps the task's agent, mode, model and effort** (it fell back to the defaults);
   `wisp ls --repo --agent claude` finds tasks that ran on the default agent; `ls --repo <dir>` reads `<dir>` relative
   to `-C` and refuses a folder that isn't there; a mistyped plugin name in a short line hints the way to launch it.

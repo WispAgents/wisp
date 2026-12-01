@@ -152,9 +152,18 @@ pub fn settled(t: &Value) -> bool {
         Some(_) => {
             let goal = t.pointer("/ext/wisp.goal");
             let has_goal = goal.is_some() || t.pointer("/ext/wisp.runtime/spec/goal").is_some_and(|g| !g.is_null());
-            !has_goal || matches!(goal.and_then(|g| g.get("state")).and_then(Value::as_str), Some("met" | "paused" | "stalled"))
+            !has_goal || matches!(goal.and_then(|g| g.get("state")).and_then(Value::as_str), Some("met" | "paused" | "stalled" | "cleared"))
         }
     }
+}
+
+/// A finished turn whose goal no judge is coming for: set or dropped between turns (state `''` or `cleared`). Settled
+/// when the wait found it so; once the wait has seen a turn run, the judge that follows it is awaited ([`settled`]).
+/// `wisp goal set <done task>` then `wisp wait` waited out its 30 minutes (QA round 59).
+fn idle_goal(t: &Value) -> bool {
+    let state = t.get("state").and_then(Value::as_str);
+    let goal = t.pointer("/ext/wisp.goal/state").and_then(Value::as_str).unwrap_or("");
+    !matches!(state, None | Some("running")) && matches!(goal, "" | "cleared")
 }
 
 /// `--wait` on a command that started `id` (`wisp run`, a recipe, `resume`): until it settles or `limit` (`--timeout`),
@@ -173,7 +182,15 @@ pub fn wait_limit(timeout: Option<&str>) -> Result<Duration> {
 /// Until the task needs you ([`settled`]), from its topic: no polling.
 pub async fn wait(c: &Client, id: &str, timeout: Duration) -> Result<Value> {
     let seen = std::sync::Mutex::new(None);
-    let done = crate::attach::until_seen(c, id, settled, &seen);
+    let moved = std::sync::atomic::AtomicBool::new(false);
+    let settles = |t: &Value| {
+        let judging = t.pointer("/ext/wisp.goal/state").and_then(Value::as_str) == Some("judging");
+        if matches!(t.get("state").and_then(Value::as_str), Some("running")) || judging {
+            moved.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+        settled(t) || (!moved.load(std::sync::atomic::Ordering::Relaxed) && idle_goal(t))
+    };
+    let done = crate::attach::until_seen(c, id, settles, &seen);
     if let Ok(v) = tokio::time::timeout(timeout, done).await {
         return v;
     }
@@ -735,6 +752,19 @@ mod tests {
     use super::*;
 
     /// QA 2026-11-30: `wisp -C <repo> ls` said "No tasks." for the repo's tasks: each runs in a worktree.
+    /// QA round 59: a goal set or dropped on a finished task has no judge coming; `wait` stops at once unless it saw a
+    /// turn run (then the judging that follows it is awaited, audit I11).
+    #[test]
+    fn an_idle_tasks_unjudged_goal_settles_qa_round_59() {
+        let set = json!({ "state": "review", "ext": { "wisp.goal": { "state": "" } } });
+        let dropped = json!({ "state": "review", "ext": { "wisp.goal": { "state": "cleared" } } });
+        let judging = json!({ "state": "review", "ext": { "wisp.goal": { "state": "judging" } } });
+        assert!(!settled(&set) && idle_goal(&set), "between turns: settled only when found so");
+        assert!(settled(&dropped));
+        assert!(!settled(&judging) && !idle_goal(&judging));
+        assert!(!idle_goal(&json!({ "state": "running", "ext": { "wisp.goal": { "state": "" } } })));
+    }
+
     #[test]
     fn a_repos_folder_holds_its_worktree_tasks() {
         let tree = json!({ "cwd": "/h/worktrees/proj-01abc", "project": "proj" });

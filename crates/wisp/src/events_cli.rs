@@ -36,10 +36,34 @@ pub fn topic_of(glob: &str) -> std::result::Result<String, String> {
     }
 }
 
+/// `wisp events parked`: the deliveries that failed, as lines or `--json`.
+async fn parked(c: &Client, json: bool) -> Result<i32> {
+    let v = c.cmd("events.parked", json!({})).await?;
+    // `--json`: the list as it is (it printed nothing; QA round 59), and an empty one says so
+    if json {
+        say(&serde_json::to_string_pretty(&v).unwrap_or_default());
+        return Ok(0);
+    }
+    if v.as_array().is_none_or(Vec::is_empty) {
+        say("(none)");
+    }
+    for p in v.as_array().into_iter().flatten() {
+        say(&format!(
+            "#{:<6} {}/{}  {}",
+            p["seq"],
+            p["plugin"].as_str().unwrap_or(""),
+            p["name"].as_str().unwrap_or(""),
+            p["why"].as_str().unwrap_or("")
+        ));
+    }
+    Ok(0)
+}
+
 pub async fn run(c: &Client, argv: &[String], json: bool) -> Result<i32> {
     let at = argv.iter().position(|a| a == "events").map_or(0, |i| i + 1);
     let rest = &argv[at.min(argv.len())..];
-    let verb = rest.first().map_or("tail", String::as_str);
+    // a flag first is `tail`'s (`wisp events --json` was refused, though `wisp events` is `events tail`; QA round 59)
+    let verb = rest.first().filter(|a| !a.starts_with('-')).map_or("tail", String::as_str);
     // the words after the verb, past its flags (`events why --json 1` missed the 1; QA round 56)
     let plain: Vec<&String> = rest.iter().skip(1).filter(|a| !a.starts_with('-')).collect();
     let arg1 = plain.first().and_then(|a| a.trim_start_matches('#').parse::<u64>().ok());
@@ -110,19 +134,7 @@ pub async fn run(c: &Client, argv: &[String], json: bool) -> Result<i32> {
             say(&format!("  ✓ delivered again to {} subscription(s)", v["delivered"]));
             Ok(0)
         }
-        "parked" => {
-            let v = c.cmd("events.parked", json!({})).await?;
-            for p in v.as_array().into_iter().flatten() {
-                say(&format!(
-                    "#{:<6} {}/{}  {}",
-                    p["seq"],
-                    p["plugin"].as_str().unwrap_or(""),
-                    p["name"].as_str().unwrap_or(""),
-                    p["why"].as_str().unwrap_or("")
-                ));
-            }
-            Ok(0)
-        }
+        "parked" => parked(c, json).await,
         "ls" => {
             let v = c.cmd("events.ls", json!({})).await?;
             if json {

@@ -300,13 +300,14 @@ fn no_json(p: &Parsed) -> Option<String> {
         && p.command.is_none()
         && !first.contains(char::is_whitespace)
         && !ANSWERS_JSON.contains(&first)
+        // `wisp events` is `events tail`, which answers --json (QA round 59)
+        && first != "events"
         && (words::is_group(first) || !words::known(first))
         // a slip of a command says what was meant, which helps more (`wisp tsks --json`: did you mean wisp tasks?)
         && !matches!(words::not_a_task(&p.words, p.literal, &[]), Some(words::NotATask::Near(_)));
     let shaped = matches!(first, "graph" | "fmt" | "init") && flags_only
         || matches!(first, "workspace" | "hook" | "hooks" | "secret" | "secrets") && p.words.len() <= 3
         || matches!(first, "help" | "skill")
-        || first == "events" && p.words.len() == 1
         || first == "history" && p.words.get(1).is_some_and(|w| w == "export")
         || p.command == Some("add")
         // scripts and type files, and a group's `help` (QA round 27: `completions zsh --json` printed the script)
@@ -502,7 +503,17 @@ async fn not_a_task(p: &Parsed, home: &Path, port: u16, mut cat: Option<wisp_cli
         return Some(cli::USAGE_EXIT);
     }
     match words::not_a_task(&p.words, p.literal, &plugins)? {
+        // a short id typed short after a verb that takes a task (`show 0123abcd`): no task by that id, as `resume`
+        // says (it printed the verb's usage, exit 2; QA round 59)
+        words::NotATask::Usage(w) if p.words.len() == 2 && short_id(&p.words[1]) && words::takes_task(&w) => {
+            eprintln!("  ✗ no task {}: a task's id is 12 characters or more (wisp ls shows them)", p.words[1]);
+            Some(cli::NOT_FOUND)
+        }
         words::NotATask::Usage(w) => {
+            // the flag it doesn't take, said (`blame a.rs:1 --bogus` printed only the usage; QA round 59)
+            if let Some(bad) = p.strays.first() {
+                eprintln!("  ✗ wisp {w} doesn't take {bad}");
+            }
             eprintln!("{}", words::usage(&w));
             Some(cli::USAGE_EXIT)
         }
@@ -582,6 +593,11 @@ async fn as_code(p: &Parsed, port: u16, cwd: &Path, home: &Path) -> Result<Optio
 }
 
 /// [`as_code`]'s commands.
+/// An id's first characters typed alone (`0123abcd`): 6 to 11 hex digits, one at least a digit.
+fn short_id(w: &str) -> bool {
+    (6..12).contains(&w.len()) && w.bytes().all(|b| b.is_ascii_hexdigit()) && w.bytes().any(|b| b.is_ascii_digit())
+}
+
 /// The folder `ls --repo <dir>` names: relative to `-C`, and one that's there (a missing one listed this repo;
 /// QA round 58).
 fn repo_dir(p: &Parsed, cwd: &Path) -> Result<Option<String>> {
