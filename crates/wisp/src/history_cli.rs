@@ -122,8 +122,14 @@ fn lineage_words(l: &Value) -> String {
 }
 
 /// `wisp ls` with history filters.
-pub async fn ls(c: &Client, o: &Opts, cwd: &Path) -> Result<i32> {
-    let rows = query(c, o, cwd).await?;
+pub async fn ls(c: &Client, o: &Opts, f: &crate::args::Flags, cwd: &Path) -> Result<i32> {
+    // `--state`, `--all` and `--limit` as plain `wisp ls` reads them: with a history filter they were dropped
+    // (`ls --agent claude --state running` listed every state, `--state bogus` passed) (QA 2026-11-30)
+    let states = crate::scripted::ls_states(f.state.as_deref())?;
+    let limit = crate::scripted::ls_limit(f).map(|l| l as usize);
+    let keep = crate::scripted::RowFilter { states, all: f.all, limit, ..crate::scripted::RowFilter::default() };
+    let all = query(c, o, cwd).await?;
+    let rows: Vec<Value> = keep.rows(all.iter()).into_iter().cloned().collect();
     if o.json {
         say(&serde_json::to_string_pretty(&rows).unwrap_or_default());
         return Ok(0);
