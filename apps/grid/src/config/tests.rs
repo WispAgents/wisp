@@ -74,6 +74,11 @@ fn no_domain_makes_an_sslip_name_from_the_ip() {
     assert_eq!(c.domain, "2a01-4f8--1.sslip.io");
     assert_eq!(sslip_domain("::1".parse().unwrap()), "0--1.sslip.io");
     assert_eq!(sslip_domain("fe80::".parse().unwrap()), "fe80--0.sslip.io");
+    // a LAN address makes a name many resolvers drop (rebinding protection): serve warns; Tailscale's range is fine
+    let warn = |ip: &str| for_test(dir, json!({ "scheme": "https", "publicIp": ip })).unwrap().unresolvable_auto_ip().is_some();
+    assert!(warn("192.168.1.35") && warn("10.0.0.7") && warn("fd00::1"));
+    assert!(!warn("203.0.113.10") && !warn("100.97.54.90") && !warn("2a01:4f8::1"));
+    assert_eq!(for_test(dir, json!({})).unwrap().unresolvable_auto_ip(), None);
     // DNS stays the opt-in: a domain wins over the IP
     let c = for_test(dir, json!({ "scheme": "https", "domain": "grid.example.com", "publicIp": "203.0.113.10" })).unwrap();
     assert_eq!(c.domain, "grid.example.com");

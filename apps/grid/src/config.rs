@@ -87,6 +87,8 @@ pub struct GridConfig {
     pub secure: bool,
     /// The domain was made from the IP (no `domain` set), so `write` leaves it out: a new IP gives a new name.
     pub domain_auto: bool,
+    /// The IP an automatic `<ip>.sslip.io` name was made from.
+    pub auto_ip: Option<std::net::IpAddr>,
 }
 
 impl std::ops::Deref for GridConfig {
@@ -106,6 +108,16 @@ impl GridConfig {
     /// `<scheme>://<label>.<domain><port>`: a user's wisp, a computer, a preview, a site.
     pub fn instance_url(&self, label: &str) -> String {
         format!("{}://{label}.{}{}", self.scheme, self.domain, self.port_suffix)
+    }
+
+    /// The automatic name's IP when it's one many DNS resolvers won't answer for (a LAN or loopback address: their
+    /// DNS-rebinding protection drops it), so the name may not resolve: `serve` warns. Tailscale's 100.64/10 resolves.
+    pub fn unresolvable_auto_ip(&self) -> Option<std::net::IpAddr> {
+        use std::net::IpAddr;
+        self.auto_ip.filter(|ip| match ip {
+            IpAddr::V4(v4) => v4.is_private() || v4.is_loopback() || v4.is_link_local(),
+            IpAddr::V6(v6) => v6.is_loopback() || v6.is_unique_local() || v6.is_unicast_link_local(),
+        })
     }
 
     /// Whether channels (the inbox) are on.
@@ -304,9 +316,9 @@ pub fn sslip_domain(ip: std::net::IpAddr) -> String {
 
 /// The domain when grid.json names none: `wisp.localhost` for a local http grid, else `<ip>.sslip.io` from
 /// `publicIp`, `GRID_PUBLIC_IP` (what `load` found), in that order.
-fn auto_domain(f: &GridFile, env: &Env) -> Result<String> {
+fn auto_domain(f: &GridFile, env: &Env) -> Result<(String, Option<std::net::IpAddr>)> {
     if local_http(Some(&f.scheme), Some(&f.listen.host)) {
-        return Ok("wisp.localhost".into());
+        return Ok(("wisp.localhost".into(), None));
     }
     let given = f.public_ip.as_deref().or_else(|| env.get("GRID_PUBLIC_IP").map(String::as_str)).map(str::trim).filter(|s| !s.is_empty());
     let Some(raw) = given else {
@@ -317,7 +329,7 @@ fn auto_domain(f: &GridFile, env: &Env) -> Result<String> {
     };
     let ip: std::net::IpAddr =
         raw.trim_matches(['[', ']']).parse().map_err(|_| GridError::Config(format!("publicIp: \"{raw}\" isn’t an IP address.")))?;
-    Ok(sslip_domain(ip))
+    Ok((sslip_domain(ip), Some(ip)))
 }
 
 fn config_error(e: &serde_json::Error) -> GridError {
@@ -332,8 +344,9 @@ pub fn from_value(merged: Value, dir: PathBuf, file: PathBuf, env: &Env) -> Resu
     let mut f: GridFile = serde_json::from_value(merged).map_err(|e| config_error(&e))?;
     f.domain.to_lowercase().trim_matches('.').clone_into(&mut f.domain);
     let domain_auto = f.domain.is_empty();
+    let mut auto_ip = None;
     if domain_auto {
-        f.domain = auto_domain(&f, env)?;
+        (f.domain, auto_ip) = auto_domain(&f, env)?;
     }
     if f.domain.is_empty() || !f.domain.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '.' || c == '-') {
         return Err(GridError::Config(format!("domain: \"{}\" isn’t a host name.", f.domain)));
@@ -350,7 +363,7 @@ pub fn from_value(merged: Value, dir: PathBuf, file: PathBuf, env: &Env) -> Resu
     };
     let secure = f.scheme == "https";
     let public_url = format!("{}://{}{port_suffix}", f.scheme, f.domain);
-    let mut cfg = GridConfig { file_cfg: f, data_dir: dir.clone(), file, port_suffix, public_url, secure, domain_auto };
+    let mut cfg = GridConfig { file_cfg: f, data_dir: dir.clone(), file, port_suffix, public_url, secure, domain_auto, auto_ip };
     resolve_providers(&mut cfg, &dir, env)?;
     validate_auth(&cfg)?;
     validate_hostd(&cfg)?;

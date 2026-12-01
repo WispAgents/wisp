@@ -63,6 +63,9 @@ already reach the server, with no records to add. The grid prints its address wh
 - The IP is the one the server reaches the internet from. On a cloud server that's its public IP. Behind NAT (a home
   server with a port forward), set it yourself: `"publicIp": "203.0.113.10"` in `grid.json` or `GRID_PUBLIC_IP`.
   IPv6 works too (`2a01-4f8--1.sslip.io`).
+- A LAN address (`192.168.…`, `10.…`) makes a name many DNS resolvers refuse to answer (DNS-rebinding protection),
+  so it may not resolve even on your own network; the grid warns when it starts. Use the address people reach the
+  server at: its public IP, or its Tailscale IP (`100.…`) for a grid only your tailnet uses.
 - HTTPS works the same: Caddy gets a certificate per name (step 2). In the Caddyfile, write the sslip.io name where
   this guide writes `grid.example.com`: `203-0-113-10.sslip.io, *.203-0-113-10.sslip.io`.
 - The name follows the IP. If the server gets a new IP, the address changes: everyone signs in again at the new one,
