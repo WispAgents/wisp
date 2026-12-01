@@ -556,7 +556,7 @@ async fn code_verbs(p: &Parsed, port: u16, cwd: &Path, home: &Path) -> Result<Op
             }
             code::export_cmd(&c, &o).await?
         }
-        "ls" | "list" if history_cli::wants_history(&o) && !p.flags.watch => history_cli::ls(&connect().await?, &o, cwd).await?,
+        "ls" | "list" if history_cli::wants_history(&o) && !p.flags.watch => history_cli::ls(&connect().await?, &o, &p.flags, cwd).await?,
         "history" if o.words.first().map(String::as_str) == Some("export") => history_cli::export(&connect().await?, &o, cwd).await?,
         "import" if o.words.len() <= 1 => history_cli::import(&connect().await?, &o, home, cwd).await?,
         // `-d`/`--detach` as launches take it (audit C #12): a rerun returns with its id already, so it changes nothing

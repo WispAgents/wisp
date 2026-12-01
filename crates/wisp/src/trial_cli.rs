@@ -83,14 +83,26 @@ pub async fn launch(c: &Client, f: &Flags, prompt: &str, cwd: &str, limit: Durat
         out(f, &r, &lines.join("\n"));
         return Ok(0);
     }
-    let mut code = 0;
+    // one deadline for both runs, and with --json one array (each run waited the whole --timeout and printed its own
+    // document, as --compare did; QA 2026-11-30)
+    let until = std::time::Instant::now() + limit;
+    let (mut code, mut docs) = (0, Vec::new());
     for m in &started.runs {
         let id = m.id.as_str();
         if !f.json {
             eprintln!("  ◌ launched: {id} — waiting…");
         }
-        let w = sc::wait(c, id, limit).await?;
-        code = code.max(sc::shown(c, f, id, Some(w)).await?);
+        let w = sc::wait(c, id, until.saturating_duration_since(std::time::Instant::now())).await?;
+        if f.json {
+            let (doc, exit) = sc::shown_doc(c, id, w).await?;
+            docs.push(doc);
+            code = code.max(exit);
+        } else {
+            code = code.max(sc::shown(c, f, id, Some(w)).await?);
+        }
+    }
+    if f.json {
+        crate::say(&serde_json::to_string_pretty(&docs).unwrap_or_default());
     }
     Ok(code)
 }

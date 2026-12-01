@@ -205,6 +205,8 @@ fn remove_task(root: &Path, id: &str, keep: Option<&str>) -> Vec<String> {
 pub async fn untrack_cmd(c: Option<&Client>, o: &Opts, cwd: &Path) -> Result<i32> {
     let id = o.words.first().ok_or_else(|| CliError::said("wisp untrack <task id> [--keep report|spec]"))?;
     let Some(c) = c else { return untrack(o, cwd) };
+    // `last` as `track last` takes it (it said "last isn't tracked here", QA 2026-11-30)
+    let id = &crate::scripted::whole_id(c, id).await?;
     let mut a = json!({ "id": id, "repo": root(cwd).display().to_string() });
     if let Some(k) = o.level.as_deref().filter(|l| matches!(*l, "report" | "spec")) {
         a["keep"] = json!(k);
@@ -408,6 +410,25 @@ pub fn blame(root: &Path, target: &str) -> Value {
     json!({ "target": target, "kind": if shas.is_empty() { "unknown" } else { "commits" }, "commits": shas.len(), "byHand": hand, "tasks": tasks })
 }
 
+/// `<file>:<line>` names a line that's there: a missing file or a line past its end said "no task behind it (written
+/// by hand)" and exited 0 (QA 2026-11-30). Anything else (a commit, `#12`, a task id) is the server's to read.
+fn place_there(target: &str, cwd: &Path) -> Result<()> {
+    let Some((file, line)) = target.rsplit_once(':') else { return Ok(()) };
+    // `C:\repo\f.rs` is a Windows path, not a file and a line
+    if file.is_empty() || file.starts_with('#') || (file.len() == 1 && !line.bytes().all(|b| b.is_ascii_digit())) {
+        return Ok(());
+    }
+    let n: usize =
+        line.parse().ok().filter(|n| *n > 0).ok_or_else(|| CliError::Usage(format!("{target}: <file>:<line>, a line from 1")))?;
+    let path = if Path::new(file).is_absolute() { Path::new(file).to_path_buf() } else { cwd.join(file) };
+    let text = std::fs::read_to_string(&path).map_err(|_| CliError::said(format!("no file {file} here")))?;
+    let lines = text.lines().count();
+    if n > lines {
+        return Err(CliError::said(format!("{file} has {lines} lines, not {n}")));
+    }
+    Ok(())
+}
+
 fn show_blame(b: &Value) {
     let tasks = b["tasks"].as_array().cloned().unwrap_or_default();
     if tasks.is_empty() {
@@ -521,7 +542,10 @@ pub async fn resume(c: &Client, o: &Opts, f: &crate::args::Flags, cwd: &Path) ->
         a[k] = v.clone();
     }
     let made = c.cmd("runtime.create", a).await?;
-    if o.json || f.json {
+    // with --wait the waited task is the one document (it printed this first, then the task: two; QA 2026-11-30)
+    if (o.json || f.json) && (o.wait || f.wait) {
+        eprintln!("  ◌ resumed {} as {}", repo::short(&full), s(&made, "id"));
+    } else if o.json || f.json {
         say(&serde_json::to_string_pretty(&json!({ "id": s(&made, "id"), "resumed": full })).unwrap_or_default());
     } else {
         say(&format!("  ◌ resumed {} as {}  {}", repo::short(&full), s(&made, "id"), crate::client::attach_cmd(s(&made, "id"))));
@@ -626,6 +650,9 @@ async fn track_in(c: &Client, o: &Opts, root: &Path) -> Result<i32> {
 
 /// `wisp blame`: `history.blame` when a wisp answers (with how much is still there), else offline here.
 pub async fn blame_any(c: Option<&Client>, o: &Opts, cwd: &Path) -> Result<i32> {
+    if let Some(t) = o.words.first() {
+        place_there(t, cwd)?;
+    }
     let Some(c) = c else { return blame_cmd(o, cwd) };
     let target = o.words.first().ok_or_else(|| CliError::said("wisp blame <file>:<line> | <file> | <commit> | #<pr> | <task id>"))?;
     let b = c.cmd("history.blame", json!({ "target": target, "repo": root(cwd).display().to_string() })).await?;

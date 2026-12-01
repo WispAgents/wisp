@@ -43,6 +43,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A task command with a word too many is refused, never launched**: `wisp track <id> extra`, `resume last and add
+  tests`, `attach <id> now`, `held <id> start extra` each started a run titled with what was typed.
+- **`wisp ls --agent|--since|--project|--crew … ` keeps `--state`, `--limit` and `--all`** and refuses a bad state.
+- **`--try … --wait`** waits `--timeout` for both runs together and prints one JSON array with `--json`.
+- **`--json` is one JSON document** on `wisp run` (`{"id"}`, or the waited task) and `resume --wait`.
+- **`wisp blame <file>:<line>`** says when the file or line isn't there (it said "written by hand", exit 0).
+- **`untrack last`** works as `track last` does; **`task formula <unknown id>`** exits 4.
 - **`--compare` refuses a harness that isn't there before making any run** (exit 2); `--compare bogus,nope` made two
   tasks that never started. With `--wait`, `--timeout` is for all the runs, and `--json` prints one array.
 - **`wisp stop A B` tries every task**, says each, and exits with the worst code; `--json` is one array naming each.
