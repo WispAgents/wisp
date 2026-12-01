@@ -14,6 +14,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Deleting a line from a formula now deletes it in wisp.** Take `debounce: 5m` out of a trigger's file and
+  `wisp apply` used to say "nothing to change" and keep it, so every event still waited 5 minutes. Now the plan shows
+  `debounce: "5m" → —` and applies it. Changes made only in the app (a trigger switched off) still survive an apply.
+- **A team hub deployed from a laptop and from CI is one hub**: a field a CI deploy drops goes, and `--prune` from CI
+  removes what a laptop deployed (it kept them as "not from this formula").
+- **Clearing an agent's `effort` (or any text field) in a formula no longer fails the apply** with "expected a string".
+
 - **A fresh install starts on an agent that can run**: with nothing picked yet, New task starts on the first
   installed agent that isn't signed out (opencode on a new wisp Grid box), not on a signed-out Claude Code. A
   signed-out agent picked on Home shows its sign-in (a link and a code) right under the composer, before the first

@@ -1,6 +1,7 @@
 //! What each resource was last applied as (`resources_applied`), so a plan tells drift (wisp's copy
 //! changed since, in the app or by a command) from a change in the files. Written after each apply, with the source the
-//! apply came from (a folder and workspace, or `-f` files), so `--prune` removes only what that source applied (AAC-1).
+//! apply came from (a folder and workspace, or `-f` files), so `--prune` removes only what that source applied (AAC-1),
+//! and what the formula itself declared, so a field deleted from the file goes at the next apply (ADR-0155).
 
 use serde_json::{Value, json};
 use wisp_kernel::{Ctx, Result, WireError};
@@ -16,8 +17,8 @@ const DEF: EntityDef = EntityDef {
     kind: KIND,
     table: KIND,
     key: "id",
-    columns: &[("id", Col::Text), ("body", Col::Text), ("source", Col::Text)],
-    json_columns: &["body"],
+    columns: &[("id", Col::Text), ("body", Col::Text), ("source", Col::Text), ("declared", Col::Text)],
+    json_columns: &["body", "declared"],
     parent: None,
     seq: None,
     topics,
@@ -42,6 +43,8 @@ fn store(ctx: &Ctx) -> Result<std::sync::Arc<Store>> {
                 Migration::sql(1, "CREATE TABLE resources_applied (id TEXT PRIMARY KEY, body TEXT NOT NULL) STRICT;"),
                 // rows from before have none: an unknown source, which `--prune` never removes
                 Migration::sql(2, "ALTER TABLE resources_applied ADD COLUMN source TEXT;"),
+                // what the formula declared (not the whole spec it made): rows from before have none, and patch as before
+                Migration::sql(3, "ALTER TABLE resources_applied ADD COLUMN declared TEXT;"),
             ],
         )
         .map_err(|e| WireError::internal(e.to_string()))?;
@@ -60,6 +63,9 @@ pub fn key(kind: &str, name: &str) -> String {
 pub struct Baseline {
     pub spec: Value,
     pub source: Option<String>,
+    /// what the formula said of it (its fields, not the defaults and the app's changes the spec has): None from an
+    /// apply that names no source (a switch in the app, an API call) and from rows before it was kept
+    pub declared: Option<Value>,
 }
 
 /// Every resource's last apply, by `kind/name`.
@@ -70,7 +76,8 @@ pub async fn all(ctx: &Ctx) -> Result<std::collections::HashMap<String, Baseline
         .into_iter()
         .filter_map(|r| {
             let source = r.get("source").and_then(Value::as_str).map(str::to_owned);
-            Some((r.get("id")?.as_str()?.to_owned(), Baseline { spec: r.get("body")?.clone(), source }))
+            let declared = r.get("declared").filter(|d| !d.is_null()).cloned();
+            Some((r.get("id")?.as_str()?.to_owned(), Baseline { spec: r.get("body")?.clone(), source, declared }))
         })
         .collect())
 }
@@ -89,6 +96,7 @@ pub async fn set(ctx: &Ctx, items: Vec<(String, Option<Baseline>)>) -> Result<()
                     r.insert("id".into(), json!(id));
                     r.insert("body".into(), b.spec);
                     r.insert("source".into(), b.source.map_or(Value::Null, Value::String));
+                    r.insert("declared".into(), b.declared.unwrap_or(Value::Null));
                     w.upsert(KIND, r)?;
                 }
                 None => {

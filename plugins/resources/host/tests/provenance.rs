@@ -206,3 +206,72 @@ async fn a_plaintext_token_is_a_problem_and_apply_refuses_it_aac_4() {
     let ok = json!({ "resources": [{ "kind": "connector", "name": "gh", "spec": { "headers": { "Accept": "application/json" } } }] });
     assert_eq!(list(&plan(&k, ok).await["problems"]), Vec::<String>::new());
 }
+
+async fn apply_from(k: &Kernel, resources: Value, source: Option<&str>) -> Value {
+    let mut args = json!({ "resources": resources });
+    if let Some(s) = source {
+        args["source"] = json!(s);
+    }
+    k.call(Caller::user(), "resources.apply", args).await.unwrap()
+}
+
+fn ops_of(p: &Value) -> Vec<(String, String)> {
+    p["ops"].as_array().unwrap().iter().map(|o| (o["op"].as_str().unwrap().to_owned(), o["name"].as_str().unwrap().to_owned())).collect()
+}
+
+/// ADR-0155: `debounce: 5m` deleted from a trigger's file and applied again said "nothing to change" and stayed. A field
+/// the last formula apply declared and this one doesn't goes; one set elsewhere (an apply naming no source: the app's
+/// switch) stays, and so does everything of a row from before declared specs were kept, until its next apply.
+#[tokio::test]
+async fn a_field_deleted_from_the_file_goes_and_one_set_in_the_app_stays_adr_0155() {
+    let k = start(false).await;
+    let spec = |s: Value| json!([{ "kind": "agent", "name": "critic", "spec": s }]);
+    apply_from(&k, spec(json!({ "harness": "codex", "effort": "high" })), Some("repo-a")).await;
+    // the app changes it: no source, so what the formula declared is kept as it was
+    apply_from(&k, spec(json!({ "mode": "plan" })), None).await;
+    let p = plan(&k, json!({ "resources": spec(json!({ "harness": "codex" })), "source": "repo-a" })).await;
+    assert_eq!(ops_of(&p), [("update".to_owned(), "critic".to_owned())], "{p}");
+    assert_eq!(p["ops"][0]["spec"], json!({ "harness": "codex", "mode": "plan" }), "effort went, the app's mode stayed: {p}");
+    assert_eq!(p["ops"][0]["changes"][0]["path"], "effort", "{p}");
+    apply_from(&k, spec(json!({ "harness": "codex" })), Some("repo-a")).await;
+    let again = plan(&k, json!({ "resources": spec(json!({ "harness": "codex" })), "source": "repo-a" })).await;
+    assert!(again["ops"].as_array().unwrap().is_empty(), "applied: nothing more to change: {again}");
+
+    // a row from before (applied with no source, nothing declared known): patched as before, then known
+    apply_from(&k, json!([{ "kind": "agent", "name": "old", "spec": { "harness": "codex", "effort": "low" } }]), None).await;
+    let old = |s: Value| json!([{ "kind": "agent", "name": "old", "spec": s }]);
+    let p = plan(&k, json!({ "resources": old(json!({ "harness": "codex" })), "source": "repo-a" })).await;
+    assert!(p["ops"].as_array().unwrap().is_empty(), "nothing known of what was declared: kept: {p}");
+    apply_from(&k, old(json!({ "harness": "codex", "effort": "low" })), Some("repo-a")).await;
+    let p = plan(&k, json!({ "resources": old(json!({ "harness": "codex" })), "source": "repo-a" })).await;
+    assert_eq!(p["ops"][0]["spec"], json!({ "harness": "codex" }), "{p}");
+}
+
+/// A team hub is deployed from a laptop's folder one day and from CI's the next: both are the hub (`hub:<team>`), so a
+/// field a CI deploy drops goes though a laptop declared it, and `--prune` from CI removes what a laptop deployed (it
+/// kept it as another source's: `files:/Users/…` against `files:/home/runner/…`).
+#[tokio::test]
+async fn a_hubs_deploys_are_one_source_whoever_deployed_adr_0155() {
+    let k = start(false).await;
+    let laptop = Some("folder:/Users/ada/ops/hub#default");
+    apply_from(
+        &k,
+        json!([agent("critic"), { "kind": "agent", "name": "fixer", "spec": { "harness": "codex", "effort": "high" } }]),
+        laptop,
+    )
+    .await;
+    // CI's deploy: fixer without its effort, critic as it was
+    let ci = json!([agent("critic"), { "kind": "agent", "name": "fixer", "spec": { "harness": "codex" } }]);
+    let p = plan(&k, json!({ "resources": ci, "source": "hub:acme" })).await;
+    assert_eq!(p["ops"][0]["spec"], json!({ "harness": "codex" }), "{p}");
+    apply_from(&k, ci, Some("hub:acme")).await;
+    assert_eq!(
+        sources(&k).await,
+        [("agent/critic".to_owned(), json!("hub:acme")), ("agent/fixer".to_owned(), json!("hub:acme"))],
+        "the unchanged critic is the hub's now too"
+    );
+    // a later deploy drops critic with --prune: it goes
+    let p = plan(&k, json!({ "resources": [{ "kind": "agent", "name": "fixer", "spec": { "harness": "codex" } }], "kinds": ["agent"], "prune": true, "source": "hub:acme" })).await;
+    assert_eq!(ops_of(&p), [("delete".to_owned(), "critic".to_owned())], "{p}");
+    assert!(list(&p["kept"]).is_empty(), "{p}");
+}

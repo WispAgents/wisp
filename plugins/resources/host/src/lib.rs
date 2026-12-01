@@ -307,29 +307,58 @@ fn plan_kind(
         out.unchanged += desired.len().saturating_sub(ops.iter().filter(|o| o.op != OpKind::Delete).count());
         ops
     } else {
-        let (ops, same) = plan::plan_with(current, desired, pruning, info.whole);
+        // what the last formula apply declared of each: a field it declared and this one doesn't goes (ADR-0155). Only
+        // a formula's apply (it names its source) declares a resource whole; one naming none is a patch (the app's
+        // switch sends `{enabled: false}`) and takes nothing out
+        let prev = |name: &str| a.source.as_ref().and_then(|_| base.get(&applied::key(&info.kind, name))).and_then(|b| b.declared.clone());
+        let (ops, same) = plan::plan_since(current, desired, pruning, info.whole, &prev);
         out.unchanged += same;
         ops
     };
-    let from = |name: &str| base.get(&applied::key(&info.kind, name)).and_then(|b| b.source.clone());
+    let from = |name: &str| base.get(&applied::key(&info.kind, name)).and_then(|b| owner(b.source.as_deref(), a.source.as_deref()));
     let pruned = plan::own(ops, current, desired, &from, a.source.as_deref(), mode);
     out.kept.extend(pruned.kept);
     out.stale.extend(pruned.stale);
     pruned.ops
 }
 
-/// The declared resources of one kind the plan leaves as they are whose baseline names no source: `kind/name` and the
-/// baseline spec to keep (the row's, or wisp's copy when there's no row).
+/// Who a row's source says applied it, as `me` sees it: a team hub's deploys are all the hub's (`hub:<team>`), so a row
+/// a deploy stamped with the deployer's hub folder before hub sources (`folder:/Users/ada/ops/hub#default`, CI's
+/// `folder:/home/runner/…/hub#default`) is the hub's too: a laptop's deploy and CI's were two sources, so neither's
+/// `--prune` removed what the other had applied. A repo's own `.wisp/` applied there (`folder:…/.wisp#…`) and `-f`
+/// files stay theirs.
+fn owner(row: Option<&str>, me: Option<&str>) -> Option<String> {
+    let row = row?;
+    let deployed = |r: &str| {
+        r.strip_prefix("folder:")
+            .and_then(|f| f.rsplit_once('#'))
+            // its last part, split as the deployer's OS wrote it (a Windows laptop's path on a Linux hub)
+            .is_some_and(|(dir, _)| {
+                !dir.trim_end_matches(['/', '\\']).rsplit(['/', '\\']).next().is_some_and(|l| l.eq_ignore_ascii_case(".wisp"))
+            })
+    };
+    match me {
+        Some(me) if me.starts_with("hub:") && deployed(row) => Some(me.to_owned()),
+        _ => Some(row.to_owned()),
+    }
+}
+
+/// The declared resources of one kind the plan leaves as they are whose baseline names no source (or, on a hub, a
+/// deployer's folder: [`owner`]): `kind/name` and the baseline spec to keep (the row's, or wisp's copy when there's no
+/// row).
 fn unclaimed_of(
     info: &KindInfo,
     (current, desired, ops): (&[Resource], &[Resource], &[Op]),
     base: &std::collections::HashMap<String, applied::Baseline>,
+    me: Option<&str>,
 ) -> Vec<(String, Value)> {
     let mut out = Vec::new();
     for d in desired.iter().filter(|d| !ops.iter().any(|o| o.name == d.name)) {
         let id = applied::key(&info.kind, &d.name);
         match base.get(&id) {
-            Some(b) if b.source.is_none() => out.push((id, b.spec.clone())),
+            Some(b) if b.source.is_none() || owner(b.source.as_deref(), me).as_deref() != b.source.as_deref() => {
+                out.push((id, b.spec.clone()));
+            }
             None => {
                 if let Some(c) = current.iter().find(|c| c.name == d.name) {
                     out.push((id, c.spec.clone()));
@@ -341,8 +370,35 @@ fn unclaimed_of(
     out
 }
 
+/// `destroy`'s ops: a delete of each of these the kind has.
+fn deletes(kind: &str, current: &[Resource], gone: &[&str]) -> Vec<Op> {
+    current
+        .iter()
+        .filter(|c| gone.contains(&c.name.as_str()))
+        .map(|c| Op {
+            op: OpKind::Delete,
+            kind: kind.to_owned(),
+            name: c.name.clone(),
+            spec: c.spec.clone(),
+            id: c.id.clone(),
+            changes: Vec::new(),
+            before: None,
+        })
+        .collect()
+}
+
 async fn make_plan(ctx: &Ctx, call: &Call, a: &PlanArgs) -> Result<Plan> {
-    Ok(plan_and_unclaimed(ctx, call, a).await?.0)
+    Ok(plan_and_unclaimed(ctx, call, a).await?.plan)
+}
+
+/// A plan and what its apply records beside it.
+struct Planned {
+    plan: Plan,
+    /// see [`plan_and_unclaimed`]
+    unclaimed: Vec<(String, Value)>,
+    /// every resource the formula declares, by `kind/name`, as it declares it (an apply naming a source only)
+    declared: Vec<(String, Value)>,
+    base: std::collections::HashMap<String, applied::Baseline>,
 }
 
 /// The plan, and the declared resources it leaves as they are whose baseline names no source (a row from before
@@ -359,16 +415,17 @@ fn own_only<'a>(
     kept: &mut Vec<String>,
 ) -> Vec<&'a str> {
     let foreign = |name: &str| {
-        me.is_some_and(|me| base.get(&applied::key(kind, name)).and_then(|b| b.source.as_deref()).is_some_and(|owner| owner != me))
+        me.is_some_and(|me| base.get(&applied::key(kind, name)).and_then(|b| owner(b.source.as_deref(), Some(me))).is_some_and(|o| o != me))
     };
     let (mine, theirs): (Vec<&str>, Vec<&str>) = gone.into_iter().partition(|n| !foreign(n));
     kept.extend(theirs.into_iter().map(|n| format!("{kind}/{n}")));
     mine
 }
 
-async fn plan_and_unclaimed(ctx: &Ctx, call: &Call, a: &PlanArgs) -> Result<(Plan, Vec<(String, Value)>)> {
+async fn plan_and_unclaimed(ctx: &Ctx, call: &Call, a: &PlanArgs) -> Result<Planned> {
     let ks = kinds(ctx);
     let mut unclaimed: Vec<(String, Value)> = Vec::new();
+    let mut declared: Vec<(String, Value)> = Vec::new();
     let mode = prune_mode(a);
     let base = applied::all(ctx).await.unwrap_or_default();
     let mut refs: Vec<(String, wisp_resources_api::Ref)> = Vec::new();
@@ -405,19 +462,7 @@ async fn plan_and_unclaimed(ctx: &Ctx, call: &Call, a: &PlanArgs) -> Result<(Pla
         let current = k.read(call).await?;
         if !gone.is_empty() {
             let gone = own_only(gone, &info.kind, a.source.as_deref(), &base, &mut out.kept);
-            let ops: Vec<Op> = current
-                .iter()
-                .filter(|c| gone.contains(&c.name.as_str()))
-                .map(|c| Op {
-                    op: OpKind::Delete,
-                    kind: info.kind.clone(),
-                    name: c.name.clone(),
-                    spec: c.spec.clone(),
-                    id: c.id.clone(),
-                    changes: Vec::new(),
-                    before: None,
-                })
-                .collect();
+            let ops = deletes(&info.kind, &current, &gone);
             if info.sensitive {
                 for o in &ops {
                     out.sensitive.push(k.describe(o).unwrap_or_else(|| format!("{} the {} {}", verb(o.op), info.kind, o.name)));
@@ -432,7 +477,8 @@ async fn plan_and_unclaimed(ctx: &Ctx, call: &Call, a: &PlanArgs) -> Result<(Pla
         let ops = plan_kind(k.as_ref(), &info, (&current, &desired), a, &base, &mut out);
         check_declared(k.as_ref(), &info, (&current, &desired, &ops), &mut out.problems, &mut refs);
         if a.source.is_some() {
-            unclaimed.extend(unclaimed_of(&info, (&current, &desired, &ops), &base));
+            unclaimed.extend(unclaimed_of(&info, (&current, &desired, &ops), &base, a.source.as_deref()));
+            declared.extend(desired.iter().map(|d| (applied::key(&info.kind, &d.name), d.spec.clone())));
         }
         for o in ops.iter().filter(|o| o.op != OpKind::Delete) {
             let r = Resource::new(info.kind.clone(), o.name.clone(), o.spec.clone());
@@ -470,11 +516,11 @@ async fn plan_and_unclaimed(ctx: &Ctx, call: &Call, a: &PlanArgs) -> Result<(Pla
     out.problems.extend(dangling(&ks, call, refs, names_after).await);
     plan::order(&mut out.ops, &infos);
     drift_and_secrets(ctx, &mut out).await?;
-    Ok((out, unclaimed))
+    Ok(Planned { plan: out, unclaimed, declared, base })
 }
 
 async fn apply(ctx: &Ctx, call: &Call, a: &PlanArgs) -> Result<Applied> {
-    let (p, unclaimed) = plan_and_unclaimed(ctx, call, a).await?;
+    let Planned { plan: p, unclaimed, declared, base: before } = plan_and_unclaimed(ctx, call, a).await?;
     if !p.problems.is_empty() {
         return Err(WireError::invalid(format!("the formula has problems: {}", p.problems.join("; "))));
     }
@@ -505,14 +551,7 @@ async fn apply(ctx: &Ctx, call: &Call, a: &PlanArgs) -> Result<Applied> {
     }
     // each row says where it came from, so a later `--prune` from elsewhere leaves it (AAC-1); a declared resource
     // already so whose row names no source (one from before sources) is this source's from now on
-    let base: Vec<(String, Option<applied::Baseline>)> = done
-        .iter()
-        .map(|o| {
-            let row = (o.op != OpKind::Delete).then(|| applied::Baseline { spec: o.spec.clone(), source: a.source.clone() });
-            (applied::key(&o.kind, &o.name), row)
-        })
-        .chain(unclaimed.into_iter().map(|(id, spec)| (id, Some(applied::Baseline { spec, source: a.source.clone() }))))
-        .collect();
+    let base = baselines(&done, unclaimed, declared, &before, a.source.as_ref());
     if let Err(e) = applied::set(ctx, base).await {
         tracing::warn!("resources: the applied baseline wasn't kept: {}", e.message);
     }
@@ -611,12 +650,52 @@ async fn rename_references(
                 for f in &fields {
                     wisp_resources_api::rename_in(&mut spec, f, &a.from, &a.to);
                 }
-                rows.push((key, Some(applied::Baseline { spec, source: b.source.clone() })));
+                let mut declared = b.declared.clone();
+                for f in &fields {
+                    if let Some(d) = declared.as_mut() {
+                        wisp_resources_api::rename_in(d, f, &a.from, &a.to);
+                    }
+                }
+                rows.push((key, Some(applied::Baseline { spec, source: b.source.clone(), declared })));
             }
             n += 1;
         }
     }
     Ok(n)
+}
+
+/// The baselines an apply leaves: each op's spec and source, and what the formula declared of every resource it names
+/// (ADR-0155), so the next apply takes out a field the file no longer has. An apply with no source (the app's switch,
+/// an API call) declares nothing of the file's: the last formula's stays. A resource already so keeps its source.
+fn baselines(
+    done: &[&Op],
+    unclaimed: Vec<(String, Value)>,
+    declared: Vec<(String, Value)>,
+    before: &std::collections::HashMap<String, applied::Baseline>,
+    source: Option<&String>,
+) -> Vec<(String, Option<applied::Baseline>)> {
+    let mut said: std::collections::HashMap<String, Value> = declared.into_iter().collect();
+    let mut decl = |key: &str| said.remove(key).or_else(|| if source.is_some() { None } else { before.get(key)?.declared.clone() });
+    let mut rows: Vec<(String, Option<applied::Baseline>)> = done
+        .iter()
+        .map(|o| {
+            let key = applied::key(&o.kind, &o.name);
+            let row =
+                (o.op != OpKind::Delete).then(|| applied::Baseline { spec: o.spec.clone(), source: source.cloned(), declared: decl(&key) });
+            (key, row)
+        })
+        .collect();
+    for (id, spec) in unclaimed {
+        let declared = decl(&id);
+        rows.push((id, Some(applied::Baseline { spec, source: source.cloned(), declared })));
+    }
+    // declared, already so: its row as it was, with what the formula says of it now
+    for (id, d) in said {
+        if let Some(b) = before.get(&id).filter(|b| b.declared.as_ref() != Some(&d)) {
+            rows.push((id, Some(applied::Baseline { declared: Some(d), ..b.clone() })));
+        }
+    }
+    rows
 }
 
 /// `resources.refresh`: what wisp has now is the baseline (drift accepted). → what was refreshed.
@@ -630,8 +709,8 @@ async fn refresh(ctx: &Ctx, call: &Call, a: &RefreshArgs) -> Result<Vec<String>>
         if let Some(now) = k.read(call).await?.into_iter().find(|x| x.name == name) {
             // drift accepted keeps where the resource came from
             let key = applied::key(&k.info().kind, name);
-            let source = base.get(&key).and_then(|b| b.source.clone());
-            items.push((key, Some(applied::Baseline { spec: now.spec, source })));
+            let (source, declared) = base.get(&key).map_or((None, None), |b| (b.source.clone(), b.declared.clone()));
+            items.push((key, Some(applied::Baseline { spec: now.spec, source, declared })));
         }
     }
     let done: Vec<String> = items.iter().map(|(k, _)| k.clone()).collect();
@@ -762,5 +841,27 @@ mod loop_tests {
         assert_eq!(one.len(), 1, "one loop, said once: {one:?}");
         assert!(one[0].starts_with("crew.m000: team[].crew: a loop: crew.m000 → crew.m001 → "), "{}", one[0]);
         assert!(one[0].ends_with("crew.m299 → crew.m000"), "{}", one[0]);
+    }
+}
+
+#[cfg(test)]
+mod owner_tests {
+    use super::owner;
+
+    /// A team hub's deploys came from each deployer's folder (`files:/Users/ada/…`, CI's `/home/runner/…`): two sources,
+    /// so `--prune` from CI kept what a laptop had deployed. On a hub, every deploy is the hub's.
+    #[test]
+    fn on_a_hub_a_deployers_folder_is_the_hubs_and_elsewhere_sources_stay_as_they_are() {
+        let hub = Some("hub:acme");
+        assert_eq!(owner(Some("folder:/Users/ada/ops/hub#default"), hub).as_deref(), Some("hub:acme"));
+        assert_eq!(owner(Some("folder:/home/runner/work/app/app/ops/hub#default"), hub).as_deref(), Some("hub:acme"));
+        // a repo's .wisp/ applied on the hub, and -f files: theirs, never pruned by a deploy
+        assert_eq!(owner(Some("folder:/Users/ada/app/.wisp#default"), hub).as_deref(), Some("folder:/Users/ada/app/.wisp#default"));
+        assert_eq!(owner(Some("files:/Users/ada/x.wisp.yml"), hub).as_deref(), Some("files:/Users/ada/x.wisp.yml"));
+        assert_eq!(owner(Some(r"folder:C:\Users\ada\app\.wisp#default"), hub).as_deref(), Some(r"folder:C:\Users\ada\app\.wisp#default"));
+        assert_eq!(owner(Some(r"folder:C:\Users\ada\hub#default"), hub).as_deref(), Some("hub:acme"));
+        assert_eq!(owner(Some("hub:other"), hub).as_deref(), Some("hub:other"), "another team's hub source stays");
+        assert_eq!(owner(Some("files:/a"), Some("folder:/b#default")).as_deref(), Some("files:/a"), "not a hub: as before");
+        assert_eq!(owner(None, hub), None, "no source stays none (unclaimed takes it)");
     }
 }

@@ -57,6 +57,17 @@ fn spec_of(row: &Value, fields: &[String], defaults: &Value, keep: &[String]) ->
     Value::Object(o)
 }
 
+/// Whether the schema's top-level `field` takes null (an `Option`: `"type": ["string", "null"]`, or a null in its
+/// `anyOf`/`oneOf`).
+fn nullable(schema: &Value, field: &str) -> bool {
+    let Some(f) = schema.pointer(&format!("/properties/{field}")) else { return false };
+    let is_null = |t: &Value| t == "null" || t.as_array().is_some_and(|a| a.iter().any(|x| x == "null"));
+    f.get("type").is_some_and(is_null)
+        || ["anyOf", "oneOf"]
+            .iter()
+            .any(|k| f.get(*k).and_then(Value::as_array).is_some_and(|a| a.iter().any(|x| x.get("type").is_some_and(is_null))))
+}
+
 /// Rows behind commands.
 pub struct CrudKind {
     pub info: KindInfo,
@@ -258,10 +269,20 @@ impl ResourceKind for CrudKind {
                     (self.create, Value::Object(args))
                 }
                 OpKind::Update => {
-                    // a field the formula cleared goes back to its default
+                    // a field the formula cleared (or no longer declares, ADR-0155) goes back to its default; with none
+                    // written (a `String` skipped when empty), null where the field takes it, else left out for the
+                    // owner's own default: `effort: null` was refused ("expected a string") and the apply undone
                     for c in &op.changes {
                         if c.to.is_none() && !c.path.contains('/') {
-                            args.insert(c.path.clone(), self.defaults.get(&c.path).cloned().unwrap_or(Value::Null));
+                            match self.defaults.get(&c.path) {
+                                Some(d) => {
+                                    args.insert(c.path.clone(), d.clone());
+                                }
+                                None if nullable(&self.info.schema, &c.path) => {
+                                    args.insert(c.path.clone(), Value::Null);
+                                }
+                                None => {}
+                            }
                         }
                     }
                     args.insert(self.id_arg.to_owned(), Value::String(id));
@@ -690,6 +711,20 @@ pub fn stored<S: schemars::JsonSchema>(s: &mut wisp_kernel::Setup, info: impl Fn
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
+    /// ADR-0155: `effort` taken out of an agent's file was sent as `effort: null` and refused ("expected a string"). A
+    /// field takes null only where its schema says so.
+    #[test]
+    fn a_field_takes_null_only_where_its_schema_says() {
+        let schema = serde_json::json!({ "properties": {
+            "effort": { "type": "string" },
+            "model": { "type": ["string", "null"] },
+            "budget": { "anyOf": [{ "$ref": "#/definitions/Budget" }, { "type": "null" }] },
+        } });
+        assert!(!super::nullable(&schema, "effort"));
+        assert!(super::nullable(&schema, "model") && super::nullable(&schema, "budget"));
+        assert!(!super::nullable(&schema, "nope"));
+    }
+
     use serde_json::json;
 
     use super::*;

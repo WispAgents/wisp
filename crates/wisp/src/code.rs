@@ -503,6 +503,16 @@ pub fn source_key(dir: Option<&Path>, workspace: &str, files: &[String], cwd: &P
     format!("files:{}", all.join(","))
 }
 
+/// The source an apply names: a team hub's deploys are one, `hub:<team>`, whoever runs them (a laptop's folder, CI's
+/// checkout), so `--prune` and the fields a deploy no longer declares (ADR-0155) are the hub's, never one deployer's;
+/// elsewhere the folder or the `-f` files ([`source_key`]).
+pub fn apply_source(o: &Opts, dir: Option<&Path>, cwd: &Path) -> String {
+    match &o.team {
+        Some(team) => format!("hub:{team}"),
+        None => source_key(dir, &dir.map(crate::folder::workspace).unwrap_or_default(), &o.files, cwd),
+    }
+}
+
 /// What `--json` does once the plan is in (AAC-8: `wisp apply --json` printed the plan and applied nothing, exit 0).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum JsonNext {
@@ -596,7 +606,7 @@ pub async fn apply(c: &Client, verb: &str, o: &Opts, cwd: &Path) -> Result<i32> 
     let st = crate::cli::style();
     let ks = formula_kinds(c).await?;
     let dir = crate::folder::folder(o, cwd);
-    let source = source_key(dir.as_deref(), &dir.as_deref().map(crate::folder::workspace).unwrap_or_default(), &o.files, cwd);
+    let source = apply_source(o, dir.as_deref(), cwd);
     let loaded = if let Some(d) = &dir {
         let cfg = crate::folder::config(o, &ks, d)?;
         let ws = crate::folder::workspace(d);
@@ -894,5 +904,23 @@ mod export_ask_tests {
     fn a_missing_secret_is_set_where_the_formula_goes() {
         assert_eq!(set_secret_hint("LINEAR_API_KEY", None), "wisp secret set LINEAR_API_KEY");
         assert_eq!(set_secret_hint("LINEAR_API_KEY", Some("ops")), "wisp team secret ops LINEAR_API_KEY");
+    }
+}
+
+#[cfg(test)]
+mod source_tests {
+    use super::{Opts, apply_source};
+
+    /// ADR-0155: a hub deployed from a laptop and from CI was two sources (each deployer's folder), so `--prune` from one
+    /// kept what the other deployed. Every deploy to a team's hub is `hub:<team>`; a local apply is its folder or files.
+    #[test]
+    fn a_hubs_deploys_are_one_source_and_a_local_apply_is_its_files() {
+        let cwd = std::env::temp_dir();
+        let hub = Opts { team: Some("acme".into()), files: vec!["/Users/ada/ops/hub".into()], ..Opts::default() };
+        let ci = Opts { team: Some("acme".into()), files: vec!["/home/runner/work/app/ops/hub".into()], ..Opts::default() };
+        assert_eq!(apply_source(&hub, None, &cwd), "hub:acme");
+        assert_eq!(apply_source(&ci, None, &cwd), apply_source(&hub, None, &cwd));
+        let local = Opts { files: vec!["wisp.yml".into()], ..Opts::default() };
+        assert!(apply_source(&local, None, &cwd).starts_with("files:"));
     }
 }
