@@ -167,9 +167,10 @@ async fn generated_verbs_help_completions_refusals_and_detached_runs() {
     assert_eq!(code, 0, "{err}");
     let (_, out, _) = wisp(&dir, port, &["settings", "get", "settings.timeZone", "--json"]);
     assert_eq!(serde_json::from_str::<Value>(&out).unwrap(), json!("Europe/Zurich"));
-    // refusals: non-zero with the wire message; a command line that doesn't fit: 2
+    // refusals: non-zero with the wire message (a task that isn't there: 4, as every command says it); a command line
+    // that doesn't fit: 2
     let (code, _, err) = wisp(&dir, port, &["runtime", "get", "nope"]);
-    assert_eq!(code, 1);
+    assert_eq!(code, 4);
     assert!(err.contains("✗") && err.to_lowercase().contains("nope"), "{err}");
     let (code, _, err) = wisp(&dir, port, &["crew", "create", "--colour", "red"]);
     assert_eq!(code, 2, "{err}");

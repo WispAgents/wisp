@@ -315,7 +315,8 @@ async fn run_task_under_a_formula_takes_detach_and_waits_through_judging_audit_i
     assert_eq!(code, 0, "-d: {out}{err}");
     assert!(!format!("{out}{err}").contains("left over"), "{out}{err}");
     let (code, out, err) = wisp(&dir, port, &["run", "fix-build", "area=ui", "--formula", "f.yml", "--wait"]);
-    assert_eq!(code, 0, "--wait: {out}{err}");
+    // as `wisp wait` exits (it exited 0 whatever the task did): 0 done or judged, 3 it asks you
+    assert!(matches!(code, 0 | 3), "--wait: {code} {out}{err}");
     let list = api.cmd("runtime.list", json!({})).await;
     let id = list.as_array().unwrap().iter().find(|t| t["title"] == "fix-build" && t["id"].as_str().is_some_and(|i| out.contains(i)));
     let id = id.and_then(|t| t["id"].as_str()).unwrap_or_else(|| panic!("{out}\n{list}")).to_owned();
@@ -326,5 +327,6 @@ async fn run_task_under_a_formula_takes_detach_and_waits_through_judging_audit_i
         matches!(state, "waiting" | "done") || matches!(goal.as_str(), "met" | "paused" | "stalled"),
         "--wait returned at {state}, goal {goal}: {t}"
     );
+    assert_eq!(code == 3, state == "waiting", "the code says whether it asks: {code} at {state}");
     drop(serve);
 }
