@@ -43,7 +43,7 @@ async fn a_run_task_cut_by_a_restart_lands_and_says_its_run_stopped() {
     let gates = common::gates(&dir);
     let (serve, port) = start_with(&dir, &[("FAKE_DELAY", "0"), ("FAKE_GATE", gates.to_str().unwrap())]);
     let api = Api { http: reqwest::Client::new(), port, n: 0.into() };
-    let spec = json!({ "tasks": { "a": { "prompt": "gate steps look at math.js" } } });
+    let spec = json!({ "tasks": { "a": { "prompt": "gate steps look at math.js" }, "b": { "needs": ["a"], "prompt": "then say done" } } });
     let started = api.cmd("workflows.run", json!({ "name": "cut", "spec": spec, "project": dir.join("proj") })).await;
     let id = started["id"].as_str().unwrap().to_owned();
     step_running(&api, &id).await;
@@ -55,7 +55,14 @@ async fn a_run_task_cut_by_a_restart_lands_and_says_its_run_stopped() {
     let api = Api { http: reqwest::Client::new(), port, n: 0.into() };
     let t = until_task(&api, &id, "the run task lands", |t| t["state"] != "running" && run_of(t)["state"] == "stopped").await;
     assert_eq!(t["title"], "cut (workflow)");
-    assert_eq!(run_of(&t)["notes"][0], "wisp stopped while this ran: run it again to start it over", "{t}");
+    assert!(run_of(&t)["notes"][0].as_str().unwrap().starts_with("wisp stopped while this ran: retry a step"), "{t}");
+    // picked back up (workflows QA 2026-12-01: it could only start over): the cut step starts again, then the next
+    let edited = api.try_cmd("workflows.edit", json!({ "id": id, "retry": ["a"] })).await;
+    assert!(edited.get("error").is_none(), "{edited}");
+    let t = until_task(&api, &id, "the run picks back up and ends", |t| run_of(t)["state"] == "done").await;
+    let run = run_of(&t);
+    let states: Vec<&str> = run["steps"].as_array().unwrap().iter().filter_map(|s| s["state"].as_str()).collect();
+    assert_eq!(states, ["done", "done"], "{t}");
     serve.stop();
     let _ = std::fs::remove_dir_all(&dir);
 }

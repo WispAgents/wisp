@@ -527,6 +527,14 @@ pub async fn rerun(c: &Client, o: &Opts, cwd: &Path) -> Result<i32> {
         }
     };
     for id in &ids {
+        // a workflow run's task: the workflow runs again, as it ran (it reran the run's held task as a prompt, "Run the
+        // workflow workflow: a, b", and its agent did the work alone; workflows QA 2026-12-01)
+        if let Some(new) = rerun_workflow(c, id).await? {
+            talk(format!("  {} {id} → {new}  (the workflow again)", paint(&st, GREEN, "◌")));
+            rows.push(json!({ "of": id, "id": new, "workflow": true }));
+            made.push((id.clone(), "workflow".to_owned(), new));
+            continue;
+        }
         for f in &formulas {
             let label = f.map_or_else(|| "as it ran".to_owned(), String::clone);
             match rerun_one(c, id, *f, o, cwd).await? {
@@ -570,6 +578,35 @@ pub async fn rerun(c: &Client, o: &Opts, cwd: &Path) -> Result<i32> {
     Ok(code)
 }
 
+/// `id` is the task a workflow run was made for (`wisp run <workflow>`): that workflow started again with the inputs
+/// and folder it had, its new run's id. None: not a run's task.
+async fn rerun_workflow(c: &Client, id: &str) -> Result<Option<String>> {
+    let t = c.cmd("runtime.get", json!({ "id": id })).await?;
+    // its run's view: the one made for this task (a held run's id is its task's)
+    let runs = t.pointer("/ext/wisp.workflows/runs").and_then(Value::as_array);
+    let Some(v) = runs.into_iter().flatten().find(|r| s(r, "id") == s(&t, "id") && r.get("held").and_then(Value::as_bool) == Some(true))
+    else {
+        return Ok(None);
+    };
+    let Some(spec) = v.get("now").or_else(|| v.get("spec")).filter(|s| s.is_object()) else { return Ok(None) };
+    // the inputs it declares (a trigger's `event` was the trigger's, not one to give it by hand)
+    let declared = spec.get("inputs").and_then(Value::as_object);
+    let inputs: Map<String, Value> = v
+        .get("inputs")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+        .filter(|(k, _)| declared.is_some_and(|d| d.contains_key(*k)))
+        .map(|(k, x)| (k.clone(), x.clone()))
+        .collect();
+    let mut a = json!({ "name": s(v, "workflow"), "spec": spec, "inputs": inputs });
+    if !s(v, "project").is_empty() {
+        a["project"] = json!(s(v, "project"));
+    }
+    let started = c.cmd("workflows.run", a).await?;
+    Ok(Some(s(&started, "id").to_owned()))
+}
+
 /// What to do next after reruns: one is followed by its id (audit H10: a single rerun got the several-runs hint),
 /// several are compared with `--wait`.
 pub fn rerun_hint(made: &[&str]) -> Option<String> {
@@ -606,7 +643,9 @@ pub async fn run_named(c: &Client, words: &[String], o: &Opts, f: &crate::args::
     match c.cmd("workflows.run", json!({ "name": name, "inputs": kv, "project": project, "cwd": here })).await {
         Ok(v) => {
             let id = s(&v, "id").to_owned();
-            say(&format!("  {} workflow {name}: {id}", paint(&st, GREEN, "◌")));
+            if !(o.json && o.wait) {
+                say(&format!("  {} workflow {name}: {id}", paint(&st, GREEN, "◌")));
+            }
 
             if o.wait {
                 let t = crate::attach::until(c, &id, |s| {
@@ -614,13 +653,19 @@ pub async fn run_named(c: &Client, words: &[String], o: &Opts, f: &crate::args::
                 })
                 .await?;
                 let w = t.pointer("/ext/wisp.workflows").cloned().unwrap_or_default();
+                // `--json`: the run as it ended, each step's output with it (it printed text; workflows QA 2026-12-01)
+                if o.json {
+                    say(&serde_json::to_string_pretty(&w).unwrap_or_default());
+                    return Ok(Some(i32::from(s(&w, "state") != "done")));
+                }
                 for step in w.get("steps").and_then(Value::as_array).into_iter().flatten() {
                     let mark = match s(step, "state") {
                         "done" => paint(&st, GREEN, "✓"),
                         "failed" => paint(&st, RED, "✗"),
                         _ => paint(&st, DIM, "–"),
                     };
-                    let why = s(step, "why");
+                    // what it said, or why it didn't run (only ✓/✗ was printed)
+                    let why = Some(s(step, "why")).filter(|w| !w.is_empty()).unwrap_or_else(|| s(step, "said"));
                     say(&format!(
                         "  {mark} {}{}",
                         s(step, "id"),

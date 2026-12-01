@@ -63,6 +63,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A workflow run cut by a restart picks back up** (`wisp workflows edit <run> --retry <step>`: what ended stays, with
+  its output, and the cut steps start again; it could only start over), and `wisp rerun <run>` runs the workflow again
+  (its agent got "Run the workflow …" and did the work alone); `wisp run <workflow> --wait` shows what each step said,
+  and `--json` prints the run.
 - **`wisp run <workflow>` runs its steps in the folder you're in** (they ran in an empty scratch folder and the run
   said done); an input the workflow doesn't declare, or words besides its inputs, are refused; a required step the
   budget left out fails the run; `workflows status` right after `workflows run` says starting; `${{ … }}` in a step's

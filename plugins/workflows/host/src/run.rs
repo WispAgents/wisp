@@ -32,6 +32,8 @@ const KEEP: usize = 8;
 const SAY_CHARS: usize = 700;
 /// How much of a step's output the task's view carries.
 const VIEW_CHARS: usize = 240;
+/// A step's whole output is kept on the view up to this size (JSON).
+const OUT_KEPT: usize = 16_384;
 
 /// The task of every turn that ended, for the runs to wake on. What a step cost is read from its task's turns when it
 /// ends, not summed from these: a wake missed (a lagged receiver) or one that came after its step was finished (a
@@ -242,7 +244,11 @@ fn view(run: &Run, rc: &RunCtx, state: &str, notes: &[String], ended_at: Option<
     for s in steps.as_array_mut().into_iter().flatten() {
         let line = output_line(s.get("output").unwrap_or(&Value::Null), VIEW_CHARS);
         if let Some(o) = s.as_object_mut() {
-            o.remove("output");
+            // the whole output when it's small, so a run wisp's stop cut picks back up with what its steps said
+            let out = o.remove("output").unwrap_or_default();
+            if out.to_string().len() <= OUT_KEPT {
+                o.insert("out".into(), out);
+            }
             o.insert("said".into(), json!(line));
             if let Some(why) = o.get("id").and_then(Value::as_str).and_then(|id| holds.get(id))
                 && o.get("state").and_then(Value::as_str) == Some("running")
@@ -266,6 +272,8 @@ fn view(run: &Run, rc: &RunCtx, state: &str, notes: &[String], ended_at: Option<
         "id": rc.id, "workflow": rc.name, "state": state, "cost": run.cost(), "budget": run.spec.budget.as_ref().and_then(|b| b.get("usd")),
         "description": run.spec.description, "steps": steps, "phases": phases, "notes": notes, "done": done, "total": total,
         "startedAt": rc.started_at, "endedAt": ended_at, "held": rc.held, "spec": rc.spec,
+        // what picking it back up needs (workflows QA 2026-12-01: a cut run could only start over)
+        "inputs": run.inputs, "now": run.spec, "project": rc.project, "notify": rc.notify, "triggeredBy": rc.triggered_by,
     })
 }
 
@@ -666,6 +674,38 @@ pub(crate) fn revive(ctx: &Ctx, st: &Arc<State>, rc: RunCtx, run: Run) {
     ctx.spawn(drive(ctx.clone(), st.clone(), st.ended.subscribe(), rx, rc, run));
 }
 
+/// A run wisp's stop cut, rebuilt from its view on `owner`'s task (None: no such run there, or it wasn't cut).
+pub(crate) async fn cut_run(ctx: &Ctx, call: &Call, owner: &str, id: &str) -> Option<(RunCtx, Run)> {
+    let t = ctx.run::<r::Get>(call, r::IdArgs { id: SessionId(owner.to_owned()) }).await.ok()?;
+    let runs = t.ext.get(EXT)?.get("runs")?.as_array()?.clone();
+    let v = runs.into_iter().find(|x| x.get("id").and_then(Value::as_str) == Some(id))?;
+    let cut = v
+        .get("steps")
+        .and_then(Value::as_array)?
+        .iter()
+        .any(|s| s.get("why").and_then(Value::as_str) == Some(wisp_workflows_core::STOPPED));
+    if v.get("state").and_then(Value::as_str) != Some("stopped") || !cut {
+        return None;
+    }
+    let spec: WorkflowSpec = serde_json::from_value(v.get("now").or_else(|| v.get("spec")).cloned()?).ok()?;
+    let inputs: BTreeMap<String, Value> = serde_json::from_value(v.get("inputs").cloned().unwrap_or_default()).unwrap_or_default();
+    let steps = v.get("steps").and_then(Value::as_array).cloned().unwrap_or_default();
+    let run = Run::restore(spec, &inputs, &steps);
+    let text = |k: &str| v.get(k).and_then(Value::as_str).unwrap_or_default().to_owned();
+    let rc = RunCtx {
+        id: id.to_owned(),
+        owner: owner.to_owned(),
+        held: v.get("held").and_then(Value::as_bool).unwrap_or(false),
+        name: text("workflow"),
+        project: if text("project").is_empty() { t.cwd.clone() } else { text("project") },
+        notify: v.get("notify").and_then(Value::as_bool).unwrap_or(!v.get("held").and_then(Value::as_bool).unwrap_or(false)),
+        started_at: v.get("startedAt").and_then(Value::as_i64).unwrap_or(0),
+        spec: v.get("spec").cloned().unwrap_or_default(),
+        triggered_by: v.get("triggeredBy").and_then(Value::as_str).map(str::to_owned),
+    };
+    Some((rc, run))
+}
+
 /// An ended run kept here, taken to change and start again (`None`: none by that id; put it back with `keep_ended`
 /// when the change is refused).
 pub(crate) fn take_ended(st: &State, id: &str) -> Option<(RunCtx, Run)> {
@@ -877,6 +917,7 @@ pub(crate) async fn status(ctx: &Ctx, call: &Call, st: &State, id: &str) -> Resu
         let mut v = v.clone();
         if let Some(o) = v.as_object_mut() {
             o.remove("spec");
+            o.remove("now");
         }
         v
     };

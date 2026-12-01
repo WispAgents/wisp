@@ -28,6 +28,9 @@ A trigger's run (a trigger with `workflow: <name>`) gets the event as `${{ input
 the folder it's run from (`-C` too) unless `--project` or the workflow names one; an input the workflow doesn't declare,
 or words besides `name=value` inputs, are refused.
 
+A run wisp's stop cut keeps what its steps said: `wisp workflows edit <run> --retry <step>` picks it back up (what
+ended stays, the cut steps start again), and `wisp rerun <run task>` runs the workflow again with its inputs.
+
 ## In a task (ADR-0119)
 
 - An agent runs one from its task with `workflows_run` (`spec` written now, or a saved `name`); `workflows_status` and
@@ -52,6 +55,5 @@ or words besides `name=value` inputs, are refused.
 ## Not yet
 
 - `on:` another machine: steps run here, and the run says so.
-- Picking a run back up after wisp stopped in the middle of it (it says it was cut).
 - A schema-typed `output`: it is asked for, not checked.
 - `on: { trigger }`: start runs by hand or from the CLI for now.
