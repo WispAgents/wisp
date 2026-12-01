@@ -76,7 +76,9 @@ pub async fn run(p: &Parsed, cmd: &str, args: &[String], cwd: &str, port: u16) -
     // `wisp show last`, `stop last`, `merge last`, …: the newest task (QA round 14 #7)
     let resolved: Vec<String>;
     // and a short id (`wisp show 01a22ed16ccf`, as a trailer or a `.wisp/tasks/` file names it): the task it starts
+    // (`stop A B` resolves each itself, so an unknown A never stops B being stopped)
     let args = if matches!(cmd, "show" | "stop" | "wait" | "reply" | "btw" | "held" | "ship" | "merge")
+        && !(cmd == "stop" && args.len() > 1)
         && args.first().is_some_and(|a| a == "last" || crate::args::short_id(a))
     {
         resolved = std::iter::once(sc::task_id(&c, &args[0]).await?).chain(args[1..].iter().cloned()).collect();
@@ -113,13 +115,11 @@ pub async fn run(p: &Parsed, cmd: &str, args: &[String], cwd: &str, port: u16) -
             sc::btw_out(f, &sc::btw_answer(&c, id, s(&r, "id")).await?)
         }
         // each task named (`wisp stop A B` stopped only A, QA 2026-11-30), `last` and short ids too
+        "stop" if args.len() > 1 => return stop_each(&c, f, args).await,
         "stop" => {
-            need(args.first(), "session id")?;
-            for a in args {
-                let id = sc::whole_id(&c, a).await?;
-                let r = c.cmd("runtime.stop", json!({ "id": id })).await.map_err(CliError::not_found)?;
-                out(f, &r, &if args.len() > 1 { format!("  ✓ stopped {id}") } else { "  ✓ stopped".to_owned() });
-            }
+            let id = sc::whole_id(&c, need(args.first(), "session id")?).await?;
+            let r = c.cmd("runtime.stop", json!({ "id": id })).await.map_err(CliError::not_found)?;
+            out(f, &r, "  ✓ stopped");
             Ok(())
         }
         "held" => held(&c, f, args).await,
@@ -158,6 +158,38 @@ pub async fn run(p: &Parsed, cmd: &str, args: &[String], cwd: &str, port: u16) -
     done.map(|()| 0)
 }
 
+/// `wisp stop A B …`: every one tried (an unknown first id left the rest running), each said, the worst code; `--json`
+/// one array of `{id, stopped}` or `{id, error}` (it printed `{}` per task, naming none) (QA 2026-11-30).
+async fn stop_each(c: &Client, f: &crate::args::Flags, args: &[String]) -> Result<i32> {
+    let mut code = 0;
+    let mut rows = Vec::new();
+    for a in args {
+        let done = match sc::whole_id(c, a).await {
+            Ok(id) => c.cmd("runtime.stop", json!({ "id": id })).await.map(|_| id).map_err(CliError::not_found),
+            Err(e) => Err(e),
+        };
+        match done {
+            Ok(id) => {
+                if !f.json {
+                    crate::say(&format!("  ✓ stopped {id}"));
+                }
+                rows.push(json!({ "id": id, "stopped": true }));
+            }
+            Err(e) => {
+                if !f.json {
+                    eprintln!("  ✗ {a}: {e}");
+                }
+                code = code.max(e.exit_code());
+                rows.push(json!({ "id": a, "error": e.to_string() }));
+            }
+        }
+    }
+    if f.json {
+        crate::say(&serde_json::to_string_pretty(&rows).unwrap_or_default());
+    }
+    Ok(code)
+}
+
 /// `--compare a[:model],b`: one task per harness, the same ask (ADR-0027: compare is reruns side by side).
 #[allow(clippy::many_single_char_names)] // c, p, f as in the rest of the CLI
 /// With `--wait`: the code a wait exits with, the worst of the runs' ([`sc::wait_exit`]).
@@ -184,6 +216,15 @@ async fn launch(c: &Client, p: &Parsed, args: &[String], cwd: &str, limit: Durat
     let here = shell_dir.as_path();
     let o = crate::code::Opts::default();
     if f.compare.is_some() {
+        // every run's harness, before any is made: `--compare bogus,nope` made two tasks that never started (QA
+        // 2026-11-30); under a formula its agents are checked by the overlay
+        if f.formula.is_empty() {
+            for r in &crate::args::compare_runs(f) {
+                if let Some(no) = sc::unknown_agent(c, Some(&r.agent)).await {
+                    return Err(CliError::Usage(no.trim().trim_start_matches("✗ ").to_owned()));
+                }
+            }
+        }
         // one group for the runs: the task's More then offers Compare runs (v1 compare.js, F-comp-30)
         let group = format!("g-{}", crate::services::hex(&rand::random::<[u8; 8]>()));
         for r in &crate::args::compare_runs(f) {
@@ -217,14 +258,27 @@ async fn launch(c: &Client, p: &Parsed, args: &[String], cwd: &str, limit: Durat
         out(f, &json!(made), &lines.join("\n"));
         return Ok(0);
     }
+    // one deadline for all the runs (each waited the whole --timeout in turn), and with --json one array of them (it
+    // printed a document per run, back to back) (QA 2026-11-30)
+    let until = std::time::Instant::now() + limit;
     let mut code = 0;
+    let mut docs = Vec::new();
     for m in &made {
         let id = s(m, "id").to_owned();
         if !f.json {
             eprintln!("  ◌ launched: {id} — waiting…");
         }
-        let w = sc::wait(c, &id, limit).await?;
-        code = code.max(sc::shown(c, f, &id, Some(w)).await?);
+        let w = sc::wait(c, &id, until.saturating_duration_since(std::time::Instant::now())).await?;
+        if f.json && made.len() > 1 {
+            let (doc, exit) = sc::shown_doc(c, &id, w).await?;
+            docs.push(doc);
+            code = code.max(exit);
+        } else {
+            code = code.max(sc::shown(c, f, &id, Some(w)).await?);
+        }
+    }
+    if !docs.is_empty() {
+        crate::say(&serde_json::to_string_pretty(&docs).unwrap_or_default());
     }
     Ok(code)
 }

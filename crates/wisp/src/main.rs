@@ -135,7 +135,7 @@ async fn dispatch(p: &Parsed, user_home: &Path, cwd: &Path) -> Result<i32> {
     {
         client::set_on(m);
     }
-    if let Some(slip) = here_only(p).or_else(|| mcp_slip(p)) {
+    if let Some(slip) = here_only(p).or_else(|| mcp_slip(p)).or_else(|| live_json(p)) {
         eprintln!("  ✗ {slip}");
         return Ok(cli::USAGE_EXIT);
     }
@@ -272,6 +272,15 @@ async fn asked_help(p: &Parsed, home: &Path, port: u16) -> Option<i32> {
 /// The catalogue for help and refusals, never starting wisp (audit M3: `wisp serve --bogus` started a background
 /// daemon to say serve's usage): the running wisp's (`first`: only what [`cli::shown_for`] reads for it; None: all
 /// [`cli::shown`] offers), else the one the last read left in `home`. `true`: from the running wisp.
+/// `--json` on a live view in the terminal (`attach`, `show --watch`): its text went to stdout (QA 2026-11-30); a script
+/// waits for the task or watches the list.
+fn live_json(p: &Parsed) -> Option<String> {
+    let live = matches!(p.command, Some("attach")) || (p.command == Some("show") && p.flags.watch);
+    (live && p.flags.json && p.literal == args::Literal::No).then(|| {
+        format!("wisp {} follows a task live in the terminal: for JSON, wisp wait <task> --json or wisp ls --watch --json", p.words[0])
+    })
+}
+
 /// What `wisp mcp` was given that it can't take. It takes `--repo <dir>` only: any other flag is a slip (`wisp mcp
 /// tools --x` served on).
 fn mcp_slip(p: &Parsed) -> Option<String> {
