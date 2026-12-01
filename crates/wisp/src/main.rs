@@ -298,7 +298,9 @@ fn no_json(p: &Parsed) -> Option<String> {
         && p.command.is_none()
         && !first.contains(char::is_whitespace)
         && !ANSWERS_JSON.contains(&first)
-        && (words::is_group(first) || !words::known(first));
+        && (words::is_group(first) || !words::known(first))
+        // a slip of a command says what was meant, which helps more (`wisp tsks --json`: did you mean wisp tasks?)
+        && !matches!(words::not_a_task(&p.words, p.literal, &[]), Some(words::NotATask::Near(_)));
     let shaped = matches!(first, "graph" | "fmt" | "init") && flags_only
         || matches!(first, "workspace" | "hook" | "hooks" | "secret" | "secrets") && p.words.len() <= 3
         || matches!(first, "help" | "skill")
