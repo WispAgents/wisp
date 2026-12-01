@@ -5,6 +5,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+
+- **The grid and your team's hubs work from your harness**: `wisp mcp` (Claude Code, Codex, opencode, Cursor, …)
+  offered none of the grid's tools, so an agent couldn't see your teams, hubs, sandboxes or sign-in. It now offers all
+  30 of them (`grid-client_status`, `_hubs`, `_hub`, `_hubCall`, `_teams`, `_signin`, `_sandboxes`, …). Their inputs
+  ask only for what each needs: `hub` with `op: show` no longer demands an invite id, a code, a name and a
+  confirmation, and `signin` no longer demands `addComputer`. Setting a sandbox's sign-in token or env value stays in
+  wisp and the CLI, so a secret never lands in a transcript.
+
 ## [1.0.0-alpha.25] - 2026-12-01
 
 ### Fixed

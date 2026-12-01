@@ -8,4 +8,4 @@ export type GridUserArgs = {
 /**
  * disable | enable | signout (gridUserSet)
  */
-op: string, handle: string, };
+op?: string, handle?: string, };

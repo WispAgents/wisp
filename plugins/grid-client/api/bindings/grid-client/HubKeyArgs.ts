@@ -7,4 +7,4 @@ export type HubKeyArgs = { team: string, name: string,
 /**
  * deploy (the default: plan and apply) or plan (pull requests)
  */
-rights: string, };
+rights?: string, };

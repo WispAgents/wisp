@@ -4,19 +4,19 @@
  * `grid-client.gridAudit`: the grid's audit log (one of its admins), or with `team` a team's own lines (its owners and
  * admins), newest first (ADR-0153).
  */
-export type GridAuditArgs = { team: string, 
+export type GridAuditArgs = { team?: string, 
 /**
  * `7d`, `12h`, `30m`, or ms since 1970
  */
-since: string, 
+since?: string, 
 /**
  * an action, or a prefix ending in `.` (`team.`)
  */
-action: string, 
+action?: string, 
 /**
  * the actor's handle
  */
-user: string, 
+user?: string, 
 /**
  * older than this id (the page before)
  */

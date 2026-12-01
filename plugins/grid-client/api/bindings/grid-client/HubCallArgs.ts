@@ -7,4 +7,4 @@ export type HubCallArgs = { team: string, cmd: string, args: unknown,
 /**
  * where the formula came from (a repo and commit), for the hub's deploy history
  */
-source: string, };
+source?: string, };

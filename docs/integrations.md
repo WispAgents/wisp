@@ -48,6 +48,14 @@ if none answers. Opening the desktop app later attaches to that server.
 
 `cwd` defaults to the directory the MCP client started `wisp mcp` in, usually the project.
 
+With wisp running (a call starts it), `wisp mcp` also offers every command wisp lets your harness run, one tool each,
+named after it (`runtime.create` → `runtime_create`). That includes the grid and your team's hubs:
+`grid-client_status` (signed in where), `grid-client_signin` (gives a code to allow in the browser),
+`grid-client_teams`, `grid-client_hubs`, `grid-client_hub` (`op`: show, restart, deploys, keys, secrets (names only),
+urls, …), `grid-client_hubCall` (plan or apply a formula on a hub, as you) and `grid-client_sandboxes`. Anything that
+would put a secret in the transcript (deploy keys, invite links, secret values, sandbox tokens) stays in wisp and the
+CLI. Every tool takes `peer` to run on another of your machines.
+
 Agents running *inside* wisp get the same control from wisp's own injected server: `wisp_available` (harnesses, machines, projects, presets), `wisp_launch` (start a task here or on a machine), `wisp_task` (follow up, stop, mark done, archive, rename or wait on another task) and `delegate`, which creates subagents on the fly on any harness, model or machine (`{ agent, model, effort, machine, name, prompt }`) when the task wasn't launched with a team. Subagents can't use them, and a task an agent started can start at most two levels more.
 
 **Claude Code**

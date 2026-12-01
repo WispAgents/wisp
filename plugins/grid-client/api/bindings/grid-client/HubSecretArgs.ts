@@ -4,4 +4,4 @@
  * `grid-client.hubSecretSet`: one of the hub's secrets (an env var its box and sandboxes start with), or with `login`
  * a harness sign-in (`name: claude`, the token from `claude setup-token`).
  */
-export type HubSecretArgs = { team: string, name: string, value: string, login: boolean, };
+export type HubSecretArgs = { team: string, name: string, value: string, login?: boolean, };

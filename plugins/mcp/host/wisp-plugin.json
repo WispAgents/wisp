@@ -25,6 +25,7 @@
     "events:why",
     "factory:*",
     "goal:*",
+    "grid-client:*",
     "later:*",
     "machines:*",
     "plugins:*",

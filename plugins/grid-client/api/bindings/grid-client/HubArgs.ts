@@ -12,20 +12,20 @@ op: string,
 /**
  * the team (its slug)
  */
-team: string, 
+team?: string, 
 /**
  * an invite's, a key's, a trigger URL's or a SCIM token's id (uninvite, unkey, unurl, scim-revoke)
  */
-id: string, 
+id?: string, 
 /**
  * join: the invite link or its code
  */
-code: string, 
+code?: string, 
 /**
  * unset: the secret's name; logout: the harness (claude)
  */
-name: string, 
+name?: string, 
 /**
  * delete: the team's slug, typed again
  */
-confirm: string, };
+confirm?: string, };

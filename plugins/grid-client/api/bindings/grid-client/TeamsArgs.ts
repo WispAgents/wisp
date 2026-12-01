@@ -7,16 +7,16 @@ export type TeamsArgs = {
 /**
  * ls | new | show | add | rm
  */
-op: string, slug: string, 
+op: string, slug?: string, 
 /**
  * a new team's name
  */
-name: string, 
+name?: string, 
 /**
  * the member to add or remove
  */
-handle: string, 
+handle?: string, 
 /**
  * owner | admin | member | viewer
  */
-role: string, };
+role?: string, };
