@@ -392,7 +392,7 @@ pub async fn run_overlay(c: &Client, o: &Opts, flags: &crate::args::Flags, cwd: 
         for word in &all[1..] {
             match word.split_once('=') {
                 Some((k, v)) if !k.is_empty() => {
-                    inputs.insert(k.to_owned(), json!(v));
+                    inputs.insert(k.to_owned(), input_value(&json!(v)));
                 }
                 _ => return Err(CliError::Usage(format!("wisp run {first} --formula … takes name=value inputs, not {word:?}"))),
             }
@@ -552,6 +552,11 @@ pub async fn rerun(c: &Client, o: &Opts, cwd: &Path) -> Result<i32> {
         // a workflow run's task: the workflow runs again, as it ran (it reran the run's held task as a prompt, "Run the
         // workflow workflow: a, b", and its agent did the work alone; workflows QA 2026-12-01)
         if let Some(new) = rerun_workflow(c, id).await? {
+            // `--wait` follows it as `wisp run <wf> --wait` does, its steps and why (a `Reruns` table said neither;
+            // workflows QA round 9)
+            if o.wait && ids.len() == 1 {
+                return follow_run(c, &json!({ "id": new }), "the workflow again", o).await;
+            }
             talk(format!("  {} {id} → {new}  (the workflow again)", paint(&st, GREEN, "◌")));
             rows.push(json!({ "of": id, "id": new, "workflow": true }));
             made.push((id.clone(), "workflow".to_owned(), new));
@@ -666,12 +671,24 @@ pub async fn run_named(c: &Client, words: &[String], o: &Opts, f: &crate::args::
     }
     // the folder it's run from (`-C` too) when the workflow names none: steps ran in an empty scratch folder
     let here = f.cwd.clone().unwrap_or_else(|| cwd.to_owned()).display().to_string();
-    match c.cmd("workflows.run", json!({ "name": name, "inputs": kv, "project": project, "cwd": here })).await {
+    let inputs: Map<String, Value> = kv.iter().map(|(k, v)| (k.clone(), input_value(v))).collect();
+    match c.cmd("workflows.run", json!({ "name": name, "inputs": inputs, "project": project, "cwd": here })).await {
         Ok(v) => return follow_run(c, &v, name, o).await.map(Some),
         Err(e) if e.status() != 404 => return Err(e),
         Err(_) => {}
     }
     run_recipe(c, name, kv, rest, o, f).await
+}
+
+/// A workflow input typed `k=v`: a JSON list or object as such (`files='["a.js","b.js"]'` reached a `foreach` as text;
+/// workflows QA round 9), anything else the text it is.
+fn input_value(v: &Value) -> Value {
+    match v.as_str().map(str::trim) {
+        Some(t) if (t.starts_with('[') && t.ends_with(']')) || (t.starts_with('{') && t.ends_with('}')) => {
+            serde_json::from_str(t).unwrap_or_else(|_| v.clone())
+        }
+        _ => v.clone(),
+    }
 }
 
 /// Whether `name` is a saved workflow or a starter.

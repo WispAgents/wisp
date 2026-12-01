@@ -28,6 +28,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   removes what a laptop deployed (it kept them as "not from this formula").
 - **Clearing an agent's `effort` (or any text field) in a formula no longer fails the apply** with "expected a string".
 
+- **`wisp "…" --factory F --wait` waits for the factory** (it returned at once, exit 0, while the factory was starting);
+  `wisp run <wf> files='["a.js","b.js"]'` passes a list; `wisp rerun <run> --wait` shows the run's steps; `validate`
+  says when a step reads something other than `.output`, `.state` or `.task`, and when an output schema can never pass.
 - **`wisp "…" --factory F --wait` waits for the factory to end** (it returned after the first station, exit 0); a step's
   output schema `enum`, `minimum`/`maximum` and list `items` are checked; `wisp wait <run>` shows the run's steps and
   why, as `run --wait` does; a workflow `budget` that isn't `{ usd: n }` and an output field its schema doesn't declare
