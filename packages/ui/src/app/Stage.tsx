@@ -147,7 +147,13 @@ function WebStage(props: StageProps): JSX.Element {
       >
         {props.list}
       </div>
-      <section data-kit="split-main" data-part="split.main" data-pane-off={flag(props.layout === 'stack' && props.page === 'list')}>
+      <section
+        data-kit="split-main"
+        data-part="split.main"
+        data-tint={flag(!!props.tint)}
+        data-color={props.tint || undefined}
+        data-pane-off={flag(props.layout === 'stack' && props.page === 'list')}
+      >
         {props.main}
       </section>
       <Show when={side()}>

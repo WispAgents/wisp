@@ -228,6 +228,15 @@
   /* split.css body.split .split-main, body.has-rail .split-main */
   [data-kit='split-main'] { grid-row: 1 / -1; grid-column: 2; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
   [data-kit='stage'][data-layout='split'] > [data-kit='split-main'] { background: var(--bg); }
+  /* a picked crew member's task keeps their page's glow at the top of the main area (crew-view.css cv-glow, same
+     colour mixes and size), so the task reads as theirs; the task's body lets it through */
+  [data-kit='stage'][data-layout='split'][data-rail] > [data-kit='split-main'][data-tint] {
+    background:
+      radial-gradient(380px 220px at 50% 80px, color-mix(in srgb, var(--pc) 30%, transparent), transparent),
+      radial-gradient(190px 110px at 66% 120px, color-mix(in srgb, var(--accent) 7%, transparent), transparent),
+      var(--bg);
+  }
+  [data-kit='stage'][data-layout='split'][data-rail] > [data-kit='split-main'][data-tint] [data-kit='it-body'] { background: transparent; }
   /* split.css .split-grip */
   [data-kit='split-grip'] {
     position: absolute; z-index: 6; top: 0; bottom: 0; left: calc(var(--rail-w) + var(--side-w) - 7.5px); width: 7px; cursor: col-resize; touch-action: none;
