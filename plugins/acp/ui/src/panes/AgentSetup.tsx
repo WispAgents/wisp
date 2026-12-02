@@ -165,7 +165,7 @@ function Setup(props: { readonly c: ExtensionProps['client']; readonly row: Deep
           description={t('acp.env.addHint')}
           control={
             <Button size="sm" variant="ghost" part="acp.env.add.open" onClick={() => setEnvOf({ key: '', secret: false, value: '', set: false })}>
-              {t('acp.add')}
+              {t('acp.addButton')}
             </Button>
           }
         />
@@ -175,7 +175,7 @@ function Setup(props: { readonly c: ExtensionProps['client']; readonly row: Deep
           description={t('acp.remove.hint')}
           control={
             <Button size="sm" variant="ghost" tone="bad" part="acp.remove.open" onClick={() => setRemoving(true)}>
-              {t('acp.remove')}
+              {t('acp.removeButton')}
             </Button>
           }
         />
@@ -223,7 +223,7 @@ function Setup(props: { readonly c: ExtensionProps['client']; readonly row: Deep
                 quiet(c.run(removeAgent, { peer, id: r().id }));
               }}
             >
-              {t('acp.remove')}
+              {t('acp.removeButton')}
             </Button>
           </Inline>
         }
