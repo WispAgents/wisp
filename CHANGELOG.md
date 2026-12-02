@@ -25,6 +25,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   Send no longer spins for good when the usage check (Ask near the limit) gets no answer: it goes after 3 s, and the
   server's own check still applies.
 
+- **Searching your tasks listed a task twice** when its title and one of its turns both held the words: once in
+  `wisp runtime search`, and twice under the same key in ⌘K's past work. Each task now comes back once.
 - **The grid and your team's hubs work from your harness**: `wisp mcp` (Claude Code, Codex, opencode, Cursor, …)
   offered none of the grid's tools, so an agent couldn't see your teams, hubs, sandboxes or sign-in. It now offers all
   30 of them (`grid-client_status`, `_hubs`, `_hub`, `_hubCall`, `_teams`, `_signin`, `_sandboxes`, …), and their
