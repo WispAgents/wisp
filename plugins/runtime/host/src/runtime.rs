@@ -283,6 +283,16 @@ impl Runtime {
         }
     }
 
+    /// `runtime.backgroundWait` (minutes, at least 1) in ms: how long a turn waits on the background commands its agent
+    /// left running when it answered.
+    pub(crate) fn background_wait_ms(&self) -> i64 {
+        self.host
+            .setting("runtime.backgroundWait")
+            .and_then(|v| v.as_i64())
+            .filter(|m| *m >= 1)
+            .map_or(wisp_runtime_core::activity::BACKGROUND_WAIT_MS, |m| m.saturating_mul(60_000))
+    }
+
     /// A setting's text value ('' when unset).
     pub(crate) fn text_setting(&self, key: &str) -> String {
         self.host.setting(key).and_then(|v| v.as_str().map(str::to_owned)).unwrap_or_default()
