@@ -7,6 +7,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **Guide: your own PR reviewer on a hub** ([docs](https://trywisp.dev/docs/guides/declare/pr-reviewer/)): a
+  CodeRabbit-style reviewer declared as code on a team hub. It posts a summary comment it keeps up to date, line
+  comments with suggested fixes, reviews again on each push and answers `@wisp-review` in the PR. Two signed GitHub
+  webhook triggers, a crew member with a review skill, and the repo's own rules in `.github/wisp-review.md`. It comes
+  with a prompt to paste into your agent so it sets it all up.
+
 - **Run any [ACP](https://agentclientprotocol.com) agent as a harness**: Settings → Agents → *Add an agent* turns
   on *Agent Client Protocol agents* (off by default), lists ACP's registry (search it, *Add*, or *Get it* for one
   that isn't installed) and takes any agent by its command line. It then shows in the agent picker and Settings →
