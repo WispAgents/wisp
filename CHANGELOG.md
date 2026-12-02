@@ -161,6 +161,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- **Chat mode reads as a quiet log.** The agent's messages are plain paragraphs, with no rail or dots. Each run of tool
+  calls between them is one dim line that says what happened ("Searched 3 times, ran 2 commands") and opens on click.
+  While the agent works, the last line shows its current step instead of "Claude Code is working".
+
 - **A team's page on the grid is an overview and a page per concern**: the hub's state, last deploy, people,
   agents signed in and GitHub at the top; a checklist of what's left to set up, each with its button; the last deploys
   as a table (what changed in words, the failure's reason on its own line). People, Deploys, Access keys, Secrets,
