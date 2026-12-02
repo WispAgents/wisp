@@ -10,7 +10,7 @@ use wisp_runtime_core::activity::{self, Effect, Head};
 
 fn step(v: Value) -> Activity {
     let mut h = Head::default();
-    match activity::apply(&mut h, &HarnessEvent::from_v1(v).unwrap(), false, &|_| false) {
+    match activity::apply(&mut h, &HarnessEvent::from_v1(v).unwrap()) {
         Effect::Append(a) => a,
         e => panic!("a step, not {e:?}"),
     }

@@ -449,6 +449,13 @@
         "title": "Days a finished task stays in the list before it's archived (0: always)"
       },
       {
+        "key": "runtime.backgroundWait",
+        "type": "int",
+        "default": 120,
+        "min": 1,
+        "title": "Minutes a turn waits on the background commands its agent left running before wisp stops them"
+      },
+      {
         "key": "runtime.leanRuns",
         "type": "enum",
         "values": ["off", "on", "all"],

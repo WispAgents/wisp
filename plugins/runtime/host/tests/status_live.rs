@@ -15,8 +15,7 @@ use wisp_runtime_api::model::TurnStatus;
 async fn a_running_turn_counts_as_live_until_it_ends() {
     let r = rig_with(Recorder::default()).await;
     assert_eq!(r.rt.running_count(), 0);
-    let id =
-        r.rt.create(StartArgs { prompt: "devserver hold live-count".into(), cwd: Some(tmp()), ..StartArgs::default() }).await.unwrap().id;
+    let id = r.rt.create(StartArgs { prompt: "gate live-count hold".into(), cwd: Some(tmp()), ..StartArgs::default() }).await.unwrap().id;
     until("the CLI runs", || async { r.sim.live() == 1 }).await;
     assert_eq!(r.rt.running_count(), 1, "its turn keeps the box up");
     common::open("live-count");

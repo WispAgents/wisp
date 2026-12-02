@@ -21,12 +21,8 @@ fn ev(v: Value) -> HarnessEvent {
     HarnessEvent::from_v1(v).unwrap()
 }
 
-fn fallback(t: &str) -> bool {
-    blocks::parse(t).fallback
-}
-
 fn apply(h: &mut Head, v: Value) -> Effect {
-    activity::apply(h, &ev(v), false, &fallback)
+    activity::apply(h, &ev(v))
 }
 
 #[test]
@@ -98,34 +94,27 @@ fn a_plain_text_result_with_background_tasks_keeps_the_turn_open() {
     );
     let e = apply(&mut h, json!({"type":"result","text":"all done","isError":false}));
     assert!(matches!(e, Effect::Finish { ref text, .. } if text == "all done"));
-    // a full presentation with something left up is a finished task
+    // a full presentation is no different: what it left running is waited on (what stays up starts detached)
     let full = "```wisp\n{\"blocks\":[{\"type\":\"hero\",\"title\":\"Up\"}]}\n```";
-    assert!(matches!(
-        apply(&mut Head::default(), json!({"type":"result","text":full,"isError":false,"background":1})),
-        Effect::Finish { .. }
-    ));
+    assert!(matches!(apply(&mut Head::default(), json!({"type":"result","text":full,"isError":false,"background":1})), Effect::Waiting(_)));
 }
 
-/// Chat mode (and blocks off) ask for prose: an answer that left a dev server up is the whole answer, and the turn
-/// ends. The blocks protocol's prose fallback still waits, on the background shell only (its quiet deadline applies).
+/// Chat mode (and blocks off) too: an answer with a background command still running is not the end, whatever it says,
+/// and the turn waits on the shell (up to `runtime.backgroundWait`). A failed or stopped run ends at once; subagents at
+/// work wait without the shell's deadline (their reports come back into the run).
 #[test]
-fn a_plain_or_chat_mode_answer_with_a_background_task_up_finishes_the_turn() {
+fn any_answer_with_a_background_command_running_waits_in_every_mode() {
     let mut h = Head::default();
-    activity::apply(&mut h, &ev(json!({"type":"background","tasks":["npm run dev"]})), true, &fallback);
-    let e = activity::apply(
-        &mut h,
-        &ev(json!({"type":"result","text":"The dev server is up on :3000.","isError":false,"background":1})),
-        true,
-        &fallback,
-    );
-    assert!(matches!(e, Effect::Finish { ref text, is_error: false, .. } if text == "The dev server is up on :3000."), "{e:?}");
-    assert!(!h.waits_on_shell());
-    // the blocks protocol: prose is a fallback, and it waits on the shell
-    let mut h = Head::default();
-    let e = apply(&mut h, json!({"type":"result","text":"I'll report once it's done","isError":false,"background":1}));
+    apply(&mut h, json!({"type":"background","tasks":["Wait for CI on #1245"]}));
+    let e = apply(&mut h, json!({"type":"result","text":"I'll merge it once CI passes.","isError":false,"background":1}));
     assert!(matches!(e, Effect::Waiting(_)), "{e:?}");
-    assert!(h.waits_on_shell(), "only a shell is up: the quiet deadline applies");
-    // its subagents at work: no deadline, their reports come back into the run
+    assert!(h.waits_on_shell(), "only a shell is running: the wait's deadline applies");
+    for r in [
+        json!({"type":"result","text":"x","isError":true,"background":1}),
+        json!({"type":"result","text":"x","isError":false,"stopped":true,"background":1}),
+    ] {
+        assert!(matches!(apply(&mut Head::default(), r.clone()), Effect::Finish { .. }), "{r}");
+    }
     let mut h = Head::default();
     let e = apply(&mut h, json!({"type":"result","text":"on it","isError":false,"background":1,"backgroundAgents":1}));
     assert!(matches!(e, Effect::Waiting(_)), "{e:?}");

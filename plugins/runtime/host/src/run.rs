@@ -223,6 +223,8 @@ impl Runtime {
         // what the user applied from a side discussion since the last turn: its agent hears it first (taken off the task
         // with this start's write)
         let applied = crate::more::take_applied(&mut s);
+        // background commands wisp stopped when its last turn ended: it was waiting on them
+        let stopped_bg = crate::more::take_stopped_background(&mut s);
         s.updated_at = self.now();
         // from the moment the turn is saved as running until its CLI is in `live`: a run to the queue (B37)
         let _starting = self.mark_starting(s.id.as_str());
@@ -237,7 +239,7 @@ impl Runtime {
         // what plugins put right before the user's words (a long thread's Notes, ADR-0079)
         self.turn_notes(&s, &turn, harness.info(), &mut asked.prompt).await;
         crate::more::still_working(&s, &turn, &taken, &mut asked.prompt);
-        if let Some(note) = &applied {
+        for note in [&applied, &stopped_bg].into_iter().flatten() {
             asked.prompt.insert_str(0, note);
         }
         // another harness taking over: what it missed goes first, with the user's rules (v1 handoff.js)
@@ -731,12 +733,9 @@ impl Runtime {
         let rt = self.clone();
         let driver = h.driver(run);
         let (sid, tid) = (s.id.0.clone(), t.id.0.clone());
-        // a turn asked for prose (blocks off, or Chat mode): its prose answer ends it, a dev server left up or not
-        let (plain, chat_mode) = self.answer_style(s);
-        let prose = plain || chat_mode;
         // on the plugin's scope: switching wisp.runtime off ends the drive (and its CLI, through the spawn's scope)
         self.host.spawn(Box::pin(async move {
-            rt.drive(crate::drive::Driven { sid, tid, prose }, driver, handle, rx, ctl_rx).await;
+            rt.drive(crate::drive::Driven { sid, tid }, driver, handle, rx, ctl_rx).await;
             drop(files);
             drop(ended_tx);
         }));

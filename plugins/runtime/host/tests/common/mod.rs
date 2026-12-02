@@ -560,11 +560,13 @@ pub async fn rig_clocked(clock: Arc<wisp_store::ManualClock>) -> Rig {
 }
 
 /// A rig whose runtime runs on `clock` (a test's `FakeClock`: deadlines, an ask's timeout); its store's clock is real.
+/// Its harness is the fake one unless `host` names its own (a `Recording` of it).
 pub async fn rig_timed(host: Recorder, clock: Arc<dyn wisp_kernel::Clock>) -> Rig {
     let store = Store::open(Location::Memory, Arc::new(SystemClock)).unwrap();
     schema::install(&store).unwrap();
     let sim = SimProc::new().program("fake", fake_cli);
-    let host = Arc::new(Recorder { harnesses: vec![Fake::harness()], ..host });
+    let harnesses = if host.harnesses.is_empty() { vec![Fake::harness()] } else { host.harnesses.clone() };
+    let host = Arc::new(Recorder { harnesses, ..host });
     let rt = Runtime::new(Repo::new(store.clone()), host.clone(), Arc::new(sim.clone()), clock);
     rt.start().await.unwrap();
     Rig { rt, host, store, sim }

@@ -86,7 +86,6 @@ fn a_tool_output_is_masked_when_the_turn_machine_flagged_it() {
 #[test]
 fn the_turn_machine_flags_the_output_of_a_call_that_read_a_env_file() {
     let mut h = Head::default();
-    let no = |_: &str| false;
     let call = |id: &str, detail: &str| HarnessEvent::Tool {
         parent: None,
         kind: ToolKind::Run,
@@ -97,11 +96,11 @@ fn the_turn_machine_flags_the_output_of_a_call_that_read_a_env_file() {
         output: None,
         title: None,
     };
-    apply(&mut h, &call("c1", "cat .env.local"), false, &no);
-    apply(&mut h, &call("c2", "ls"), false, &no);
+    apply(&mut h, &call("c1", "cat .env.local"));
+    apply(&mut h, &call("c2", "ls"));
     let out = |id: &str| HarnessEvent::ToolOutput { id: id.into(), text: "K=v".into() };
-    assert!(matches!(apply(&mut h, &out("c1"), false, &no), Effect::Append(Activity::ToolOutput { env: true, .. })));
-    assert!(matches!(apply(&mut h, &out("c2"), false, &no), Effect::Append(Activity::ToolOutput { env: false, .. })));
+    assert!(matches!(apply(&mut h, &out("c1")), Effect::Append(Activity::ToolOutput { env: true, .. })));
+    assert!(matches!(apply(&mut h, &out("c2")), Effect::Append(Activity::ToolOutput { env: false, .. })));
     let v = serde_json::to_value(Activity::ToolOutput { call_id: "c2".into(), text: "x".into(), env: false, hide: Vec::new(), full: None })
         .unwrap();
     assert_eq!(v["env"], false, "always written: a row without it is one from before the flag");
@@ -216,7 +215,6 @@ fn an_output_stored_before_the_flag_is_decided_by_its_call_in_the_batch_or_else_
 /// A turn that `cat`s .env, then thinks and errors with what it read: the turn machine's steps, as rows.
 fn quoting_turn() -> Vec<Value> {
     let mut h = Head::default();
-    let no = |_: &str| false;
     let run = |id: &str, detail: &str| HarnessEvent::Tool {
         parent: None,
         kind: ToolKind::Run,
@@ -239,7 +237,7 @@ fn quoting_turn() -> Vec<Value> {
     ];
     let mut rows = Vec::new();
     for (i, ev) in evs.iter().enumerate() {
-        if let Effect::Append(a) = apply(&mut h, ev, false, &no) {
+        if let Effect::Append(a) = apply(&mut h, ev) {
             let mut v = serde_json::to_value(&a).unwrap();
             v["seq"] = json!(i);
             rows.push(v);
@@ -330,10 +328,9 @@ fn run_ev(id: &str, label: &str, detail: &str) -> HarnessEvent {
 
 /// Each event through the turn machine, as stored rows (`seq` = its index).
 fn rows_of(h: &mut Head, evs: &[HarnessEvent]) -> Vec<Value> {
-    let no = |_: &str| false;
     let mut rows = Vec::new();
     for (i, ev) in evs.iter().enumerate() {
-        if let Effect::Append(a) = apply(h, ev, false, &no) {
+        if let Effect::Append(a) = apply(h, ev) {
             let mut v = serde_json::to_value(&a).unwrap();
             v["seq"] = json!(i);
             rows.push(v);
@@ -459,15 +456,15 @@ fn a_blocked_commands_detail_quoting_a_value_the_task_read_is_flagged_and_leaves
     let detail = "curl -H \"Authorization: Bearer sk-live-one\" https://api.test";
     let rule = format!("Bash({detail})");
     let ev = HarnessEvent::Blocked { tool: "Bash".into(), detail: detail.into(), rule: Some(rule.clone()) };
-    assert!(matches!(apply(&mut h, &ev, false, &|_| false), Effect::None));
+    assert!(matches!(apply(&mut h, &ev), Effect::None));
     let b = &h.blocked[0];
     assert_eq!((b.detail.as_str(), b.rule.as_deref()), (detail, Some(rule.as_str())), "the store keeps it as it was (the retry's grant)");
     assert!(b.hide.contains_key("detail") && b.hide.contains_key("rule"), "flagged: {:?}", b.hide);
     // the same refusal again is one item still
-    apply(&mut h, &ev, false, &|_| false);
+    apply(&mut h, &ev);
     assert_eq!(h.blocked.len(), 1);
     // a refusal that quotes nothing carries no ranges
-    apply(&mut h, &HarnessEvent::Blocked { tool: "Bash".into(), detail: "npm publish".into(), rule: None }, false, &|_| false);
+    apply(&mut h, &HarnessEvent::Blocked { tool: "Bash".into(), detail: "npm publish".into(), rule: None });
     assert!(h.blocked[1].hide.is_empty());
 
     // on the way out: the turn row, the slot as a patch, the list, one item
@@ -545,7 +542,7 @@ fn a_blocked_item_stored_before_ranges_is_masked_against_the_tasks_known_values_
 
     // a new item that matched nothing says so (`hide: {}`): kept as it is even with nothing known
     let mut h = Head::seeded(EnvValues(Vec::new()));
-    apply(&mut h, &HarnessEvent::Blocked { tool: "Bash".into(), detail: "npm publish".into(), rule: None }, false, &|_| false);
+    apply(&mut h, &HarnessEvent::Blocked { tool: "Bash".into(), detail: "npm publish".into(), rule: None });
     let stored = serde_json::to_value(&h.blocked[0]).unwrap();
     assert_eq!(stored["hide"], json!({}), "{stored}");
     let mut b = stored;
@@ -621,7 +618,7 @@ fn an_answer_text_step_is_flagged_where_it_quotes_a_value_the_task_read_and_mask
         "The key sk-live-one works.\n```wisp\n{}\n```",
         json!({ "blocks": [{ "type": "markdown", "text": "fine\nOTHER_TOKEN=tok-unread-654321" }] })
     );
-    let Effect::Append(a) = apply(&mut head, &HarnessEvent::Text { text: answer }, false, &|_| false) else { panic!("a step") };
+    let Effect::Append(a) = apply(&mut head, &HarnessEvent::Text { text: answer }) else { panic!("a step") };
     let Activity::Text { hide, .. } = &a else { panic!("a text step: {a:?}") };
     assert_eq!(hide.len(), 2, "the value and the .env line inside the block's JSON: {hide:?}");
     // as it leaves, alone in its batch (no read beside it): its ranges mask it
