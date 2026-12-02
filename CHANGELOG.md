@@ -27,6 +27,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **New task keeps the project you picked.** Going back to New task (or reloading) picked the list's first project again; the project chosen in its selector is now kept on this device until you pick another one or change the task list's project filter.
 - Removing several of a harness's accounts at once (Settings → Agents, or a formula's rollback) could bring one of
   them back. Two changes to the accounts list at once now never undo each other, in wisp or in what it saves.
+- An answer you gave on a task's card (Allow or Deny on a safety guard, a setup change, an agent's question) could
+  reach the agent as "the user didn't answer" when it checked at that very moment. The answer is now always there
+  for it.
 - CLI: an attached task no longer prints a column of "… thinking" lines; the thinking line shows only while it's the newest and the next step or phrase is drawn over it.
 - **`wisp ship <id>` right after wisp starts** said "Ship it works on worktree sessions" for a task that has a
   worktree: Ship learned its tasks a moment after starting, so with wisp not running (the CLI starts it, then asks at
