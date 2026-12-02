@@ -347,6 +347,21 @@ async fn with_factories(name: &str, env: &[(&str, &str)], factories: Value) -> (
     (dir, repo, serve, api)
 }
 
+/// The pid a check wrote with `echo $$ > file`: the shell makes the file before echo writes, so wait for the whole line
+/// (reading it the moment it exists can read nothing).
+async fn pid_in(file: &Path) -> String {
+    let at = Instant::now();
+    loop {
+        if let Ok(pid) = std::fs::read_to_string(file)
+            && pid.ends_with('\n')
+        {
+            return pid;
+        }
+        assert!(at.elapsed() < Duration::from_secs(20), "the check never started");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+}
+
 fn alive(pid: &str) -> bool {
     Command::new("kill").args(["-0", pid.trim()]).stderr(Stdio::null()).status().is_ok_and(|s| s.success())
 }
@@ -402,12 +417,7 @@ async fn stop_and_delete_kill_a_running_check_and_take_the_stations_with_them() 
         .unwrap()
         .to_owned();
     until_run(&api, &id, "the check runs", |v| v["station"] == "checks").await;
-    let at = Instant::now();
-    while !pids.join("a").exists() {
-        assert!(at.elapsed() < Duration::from_secs(20), "the check never started");
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
-    let pid = std::fs::read_to_string(pids.join("a")).unwrap();
+    let pid = pid_in(&pids.join("a")).await;
     assert!(alive(&pid));
     let at = Instant::now();
     api.cmd("factory.stop", json!({ "id": id })).await;
@@ -430,12 +440,7 @@ async fn stop_and_delete_kill_a_running_check_and_take_the_stations_with_them() 
     let build = station(&run, "build")["tasks"][0].as_str().unwrap().to_owned();
     let tree = api.cmd("runtime.get", json!({ "id": build })).await["ext"]["wisp.worktrees"]["path"].as_str().unwrap().to_owned();
     assert!(Path::new(&tree).is_dir());
-    let at = Instant::now();
-    while !pids.join("b").exists() {
-        assert!(at.elapsed() < Duration::from_secs(20), "the check never started");
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
-    let pid = std::fs::read_to_string(pids.join("b")).unwrap();
+    let pid = pid_in(&pids.join("b")).await;
     api.cmd("runtime.delete", json!({ "id": id })).await;
     let at = Instant::now();
     loop {
