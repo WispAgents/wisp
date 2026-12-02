@@ -103,18 +103,28 @@ async fn fresh_takes_detach_as_launches_do_audit_g17() {
     let id = task["id"].as_str().unwrap().to_owned();
     for flag in ["-d", "--detach"] {
         // a turn's end lands a beat before the task is idle (its state, its queue): fresh refuses a busy task, so on a
-        // loaded runner the first or second fresh could come in that beat (macOS CI, 2026-11-27)
+        // loaded runner the first or second fresh could come in that beat (macOS CI, 2026-11-27). Idle is what fresh
+        // asks for, all three: not running, nothing queued, no question open (macOS CI 2026-11-30 refused with only the
+        // state checked)
         let at = std::time::Instant::now();
+        let idle = |t: &Value| {
+            !matches!(t["state"].as_str(), Some("running" | "working" | "waiting"))
+                && t["queue"].as_array().is_none_or(Vec::is_empty)
+                && t.pointer("/ext/wisp.runtime/ask").is_none()
+        };
         loop {
             let t = api.cmd("runtime.get", json!({ "id": id })).await;
-            if t["state"] != "running" && t["state"] != "working" {
+            if idle(&t) {
                 break;
             }
             assert!(at.elapsed() < std::time::Duration::from_secs(20), "{flag}: the task never settled: {t}");
             tokio::time::sleep(std::time::Duration::from_millis(50)).await;
         }
         let (code, out, err) = wisp(&dir, &dir, port, &["fresh", &id, flag]);
-        assert_eq!(code, 0, "{flag}: {out}{err}");
+        if code != 0 {
+            let t = api.cmd("runtime.get", json!({ "id": id })).await;
+            panic!("{flag}: fresh refused an idle task ({code}): {out}{err}\n{t}");
+        }
         assert!(out.contains("Fresh thread") && !out.contains("launched"), "{flag}: {out}{err}");
     }
 }
