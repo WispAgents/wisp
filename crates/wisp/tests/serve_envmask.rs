@@ -482,15 +482,18 @@ async fn a_title_and_list_preview_from_an_answer_quoting_a_value_reach_no_list_r
         .unwrap()
         .to_owned();
     api.until(&id, "turn 1 to end", |t| t.len() == 1 && ended(&t[0])).await;
-    let reads = |api: &Api| {
+    let reads = |api: &Api, when: &'static str| {
         let (api, id) = (Api { http: api.http.clone(), port: api.port, n: 0.into() }, id.clone());
         async move {
             let got = api.cmd("runtime.get", json!({ "id": id })).await;
-            assert_eq!(got["title"], format!("Key {DOTS}"), "masked, not dropped: {got}");
+            assert_eq!(got["title"], format!("Key {DOTS}"), "{when}: masked, not dropped: {got}");
             no_value("runtime.get", &got.to_string());
             let list = api.cmd("runtime.list", json!({})).await;
             let row = list.as_array().unwrap().iter().find(|x| x["id"] == id.as_str()).cloned().unwrap();
-            assert_eq!(row["preview"], format!("Marker title-landed: {DOTS} is live"), "{row}");
+            // the list row is the task's (CI 2026-12-01 twice: a row as the turn started, `running`/Starting up, while
+            // runtime.get had the landed task): say which read, and what the task itself said then
+            let task = json!({ "state": got["state"], "updatedAt": got["updatedAt"], "rev": got["rev"] });
+            assert_eq!(row["preview"], format!("Marker title-landed: {DOTS} is live"), "{when}: the row {row}\nthe task {task}");
             assert!(row.get("envHide").is_none(), "the ranges stay on the server: {row}");
             no_value("runtime.list", &list.to_string());
             let list = stream(&api.http, api.port, "list", "title-landed", 10).await;
@@ -498,12 +501,12 @@ async fn a_title_and_list_preview_from_an_answer_quoting_a_value_reach_no_list_r
             no_value("the list's snapshot", &list);
         }
     };
-    reads(&api).await;
+    reads(&api, "before the restart").await;
     // after a restart: the rows' kept ranges, nothing in memory
     serve.stop();
     let (_serve, port) = start_with(&dir, &env);
     let api = Api { http: http.clone(), port, n: 0.into() };
-    reads(&api).await;
+    reads(&api, "after the restart").await;
 }
 
 /// A run that reads .env and answers in prose that quotes the value: the hero's title and summary, a markdown and a
