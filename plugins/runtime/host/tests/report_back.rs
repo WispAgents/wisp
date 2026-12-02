@@ -150,6 +150,7 @@ async fn each_delegate_that_ends_while_the_lead_waits_is_reported_at_once() {
     let s = r.rt.get(id.as_str()).await.unwrap();
     assert!(s.unread);
     assert!(waits_on(&s).is_null());
+    until("its Finished is emitted", || async { finished(&r, id.as_str()) > 0 }).await; // emitted after the write commits
     assert_eq!(finished(&r, id.as_str()), 1, "one notification, after the last report-back turn");
 }
 
@@ -185,6 +186,7 @@ async fn delegates_that_end_while_the_lead_runs_come_back_in_one_follow_up_and_t
     .await;
     assert!(turns(&r, id.as_str()).await[2].prompt.contains("### c (Fake CLI · m1) — done"));
     until("it lands", || async { r.rt.get(id.as_str()).await.is_ok_and(|s| s.state == SessionState::Review) }).await;
+    until("its Finished is emitted", || async { finished(&r, id.as_str()) > 0 }).await; // emitted after the write commits
     assert_eq!(finished(&r, id.as_str()), 1);
 }
 
@@ -204,7 +206,20 @@ async fn a_delegate_that_ended_before_its_lead_unread_comes_back_when_the_lead_e
     .await;
     let t = turns(&r, id.as_str()).await;
     assert!(t[1].prompt.starts_with(REPORTS_BACK), "{}", t[1].prompt);
-    assert_eq!(finished(&r, id.as_str()), 1, "no flash through Needs you before it");
+    // Finished rides on the write but is emitted after it commits: the turn can read Done a moment before it
+    until("it lands", || async { finished(&r, id.as_str()) > 0 }).await;
+    let ends: Vec<_> = r
+        .host
+        .events
+        .lock()
+        .unwrap()
+        .iter()
+        .filter_map(|e| match e {
+            Emitted::Finished(f) if f.session_id.as_str() == id.as_str() => Some(f.turn_id.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(ends, [t[1].id.clone()], "no flash through Needs you before it");
 }
 
 /// What `subagent_results` handed the lead it has: its end sends nothing more, and it lands.
@@ -379,6 +394,7 @@ async fn a_crew_job_here_holds_its_lead_and_its_report_comes_back_when_it_ends()
     assert!(t[1].prompt.contains("### ada (") && t[1].prompt.contains("— done"), "{}", t[1].prompt);
     assert_eq!(records(&t[0])[0]["owed"], false);
     until("it lands", || async { r.rt.get(id.as_str()).await.is_ok_and(|s| s.state == SessionState::Review) }).await;
+    until("its Finished is emitted", || async { finished(&r, id.as_str()) > 0 }).await; // emitted after the write commits
     assert_eq!(finished(&r, id.as_str()), 1);
 }
 
@@ -471,6 +487,7 @@ async fn a_delegate_on_another_machine_holds_its_lead_and_comes_back_once_with_i
     let rep = r.rt.results(ResultsArgs { id: id.clone(), ids: vec![SessionId("m1|r1".into())], wait: Some(0) }).await.unwrap();
     assert!(rep.reports[0].done, "{rep:?}");
     assert_eq!(asked(&r, "machines.bring").len(), 1, "its changes came back once");
+    until("its Finished is emitted", || async { finished(&r, id.as_str()) > 0 }).await; // emitted after the write commits
     assert_eq!(finished(&r, id.as_str()), 1);
 }
 
