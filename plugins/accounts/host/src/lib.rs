@@ -45,7 +45,8 @@ pub(crate) struct State {
     pub proc: Proc,
     /// wisp's home (`~/.wisp`): extra accounts' folders live under it
     pub home: std::path::PathBuf,
-    pub accounts: Mutex<HashMap<String, Vec<Stored>>>,
+    /// each harness's accounts: the truth, which the store mirrors (`persist`); shared with the store's writes
+    pub accounts: Arc<Mutex<HashMap<String, Vec<Stored>>>>,
     pub watch: Mutex<HashMap<String, Watched>>,
     pub settings: Mutex<Value>,
     /// turns the watch holds, per harness: (task, turn)
@@ -71,6 +72,23 @@ pub(crate) struct State {
 
 pub(crate) fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Saves `agent`'s accounts as memory holds them when the store runs the write, not as they were when it was asked
+/// for: edits at once queue their writes in any order, and whichever runs last saves the latest list. (A copy handed
+/// to the write could land after a newer one and bring a removed account back at the next start.)
+pub(crate) async fn persist(st: &State, agent: &str) -> wisp_kernel::Result<()> {
+    let (accounts, a) = (st.accounts.clone(), agent.to_owned());
+    let r = st
+        .store
+        .write(move |w| {
+            let list = lock(&accounts).get(&a).cloned().unwrap_or_default();
+            store::put_accounts(w, &a, &list)
+        })
+        .await
+        .map_err(store_err);
+    st.changed.notify_one();
+    r
 }
 
 pub(crate) type Slot = Arc<OnceLock<Arc<State>>>;
@@ -134,7 +152,7 @@ impl Plugin for AccountsPlugin {
                 store,
                 proc,
                 home: home.unwrap_or_else(std::env::temp_dir),
-                accounts: Mutex::new(accounts.into_iter().collect()),
+                accounts: Arc::new(Mutex::new(accounts.into_iter().collect())),
                 watch: Mutex::new(watch.into_iter().collect()),
                 settings: Mutex::new(settings),
                 held: Mutex::new(held),
