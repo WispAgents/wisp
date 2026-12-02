@@ -321,12 +321,14 @@ async fn a_restarted_app_slow_to_exit_ends_on_its_own_and_gets_its_own_port_back
     let api = Arc::new(Api { http: reqwest::Client::new(), port, n: 0.into() });
     let (_, task) = run_task(&api, &dir, "claude").await;
     let id = task["id"].as_str().unwrap().to_owned();
-    // holds PORT; on the hang-up (a PTY's) or a TERM it takes 2.2 s to go, the port still held, and says it ended. It
-    // binds with SO_REUSEADDR as dev servers do: it may close what `up` opened first (a race with `up`'s drop), and on
-    // Linux the TIME_WAIT that leaves on its port blocks every bind of it for 60 s unless the socket that made it had
-    // SO_REUSEADDR (ports.rs tests)
+    // holds PORT (with SO_REUSEADDR, as dev servers bind); on the hang-up (a PTY's) or a TERM it takes 2.2 s to go, the
+    // port still held, and says it ended. It says it listens in `ready.txt`, never probed with a connect: app ports sit
+    // in Linux's ephemeral range, so a connect before it listens may be given that port as its source (TCP's
+    // simultaneous open joins the socket to itself: "it answers"), and that socket's TIME_WAIT, made without
+    // SO_REUSEADDR, then keeps every bind off the port for 60 s (ports.rs tests): the restart got the next port (CI)
     let app = dir.join("slow_app.py");
     let clean = dir.join("clean.txt");
+    let ready = dir.join("ready.txt");
     std::fs::write(
         &app,
         "import os, signal, socket, sys, time\n\
@@ -334,27 +336,31 @@ async fn a_restarted_app_slow_to_exit_ends_on_its_own_and_gets_its_own_port_back
          signal.signal(signal.SIGHUP, bye); signal.signal(signal.SIGTERM, bye)\n\
          s = socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)\n\
          s.bind(('127.0.0.1', int(os.environ['PORT']))); s.listen()\n\
+         open(sys.argv[2], 'a').write('up\\n')\n\
          while True:\n    c, _ = s.accept(); c.close()\n",
     )
     .unwrap();
-    let command = format!("exec python3 '{}' '{}'", app.display(), clean.display());
-    let answers = |p: u16| std::net::TcpStream::connect_timeout(&([127, 0, 0, 1], p).into(), Duration::from_millis(200)).is_ok();
-    let up = |p: u16| async move {
-        let until = Instant::now() + Duration::from_secs(15);
-        while !answers(p) {
-            assert!(Instant::now() < until, "the app never listened on {p}");
-            tokio::time::sleep(Duration::from_millis(100)).await;
+    let command = format!("exec python3 '{}' '{}' '{}'", app.display(), clean.display(), ready.display());
+    // the `n`th app started listens (on the PORT it was given)
+    let up = |n: usize| {
+        let ready = ready.clone();
+        async move {
+            let until = Instant::now() + Duration::from_secs(15);
+            while std::fs::read_to_string(&ready).unwrap_or_default().lines().count() < n {
+                assert!(Instant::now() < until, "app {n} never listened");
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
         }
     };
     let first = api.cmd("terminal.run.start", json!({ "id": id, "command": command, "cols": 80, "rows": 24 })).await;
     let own = first["port"].as_u64().unwrap();
-    up(u16::try_from(own).unwrap()).await;
+    up(1).await;
     let t0 = Instant::now();
     let again = api.cmd("terminal.run.start", json!({ "id": id, "command": command, "cols": 80, "rows": 24, "restart": true })).await;
     assert_eq!((again["started"].as_bool(), again["port"].as_u64()), (Some(true), Some(own)), "its own port back: {again}");
     assert!(t0.elapsed() >= Duration::from_millis(2100), "the old app was waited for ({:?})", t0.elapsed());
     assert_eq!(std::fs::read_to_string(&clean).unwrap_or_default(), "clean\n", "it ended on its own, not cut off by SIGKILL");
-    up(u16::try_from(own).unwrap()).await;
+    up(2).await;
     api.cmd("terminal.close", json!({ "kind": "run", "id": id })).await;
     drop(serve);
 }
