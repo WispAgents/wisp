@@ -23,7 +23,7 @@ questions:
         sets: { reviews: "{ reviewer: me }", review_on: pr.review_requested }
       - label: Everyone's
         value: "{}"
-        sets: { reviews: "{}", review_on: pr.opened }
+        sets: { reviews: "{}", review_on: pr.created }
 template: |
   # Made by `wisp create software-factory`: issues in, reviewed pull requests out.
   wisp: 1

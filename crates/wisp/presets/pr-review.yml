@@ -15,7 +15,7 @@ questions:
         value: pr.review_requested
         sets: { match: "{ reviewer: me }" }
       - label: Every pull request opened
-        value: pr.opened
+        value: pr.created
         sets: { match: "{}" }
 template: |
   # Made by `wisp create pr-review`: a second agent reviews pull requests.

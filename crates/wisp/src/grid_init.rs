@@ -40,7 +40,7 @@ crew:
 const TRIGGER: &str = r#"wisp: 1
 # What starts work on the hub. issue.opened comes at once from the GitHub App's webhooks, else polls GitHub with
 # the hub's GH_TOKEN; see the triggers reference for
-# pr.opened, pr.review_requested, ci.failed, schedule, webhook and the rest.
+# pr.created (any PR opened), pr.opened (a wisp task's), pr.review_requested, ci.failed, schedule, webhook and the rest.
 triggers:
   triage-new-issues:
     on: issue.opened

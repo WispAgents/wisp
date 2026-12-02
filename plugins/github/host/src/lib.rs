@@ -1,5 +1,6 @@
 //! wisp.github: CI and review requests as trigger sources (ADR-0043, `trigger.source@1`): `ci.failed` and
-//! `ci.passed`, polled with `gh run list`, and `pr.review_requested`, with `gh pr list` (its events say `me`, the
+//! `ci.passed`, polled with `gh run list`, and `pr.review_requested` and `pr.created` (ADR-0160: any PR opened), with
+//! `gh pr list` (its events say `me`, the
 //! login gh is signed in as, for `match: { reviewer: me }`), in the trigger's project, through the proc service. A 403 rate limit answers `retry_at` (from
 //! `gh api rate_limit`), which the engine waits for without counting a failure.
 //!
@@ -105,9 +106,10 @@ async fn poll(
 ) -> Result<Polled> {
     let s = |k: &str| spec.get(k).and_then(Value::as_str).unwrap_or("").to_owned();
     let cwd = s("project");
-    let review = on == "pr.review_requested";
+    // both read `gh pr list`: a review request, or a PR opened (ADR-0160)
+    let review = matches!(on.as_str(), "pr.review_requested" | "pr.created");
     if review && cwd.is_empty() {
-        return Err(WireError::invalid("pr.review_requested needs a project (the repo it watches)"));
+        return Err(WireError::invalid(format!("{on} needs a project (the repo it watches)")));
     }
     let args = if review { pr::pr_list_args() } else { ci::run_list_args(&s("branch")) };
     let what = if review { "gh pr list" } else { "gh run list" };
@@ -128,9 +130,12 @@ async fn poll(
         }
         return Err(WireError::unavailable(format!("{what}: {}", err.trim())));
     }
-    let (mut events, cursor) =
-        if review { pr::review_events(&on, &r.stdout_text(), &cursor, now, &me) } else { ci::ci_events(&on, &r.stdout_text(), &cursor) }
-            .map_err(WireError::internal)?;
+    let (mut events, cursor) = match on.as_str() {
+        "pr.created" => wisp_github_core::created::created_events(&r.stdout_text(), &cursor, now, &me),
+        _ if review => pr::review_events(&on, &r.stdout_text(), &cursor, now, &me),
+        _ => ci::ci_events(&on, &r.stdout_text(), &cursor),
+    }
+    .map_err(WireError::internal)?;
     if review && pr::asks_for(&spec, "trusted") {
         mark_trusted(&proc, &cwd, &mut events, &trust, now).await;
     }
@@ -153,6 +158,14 @@ impl TriggerSource for Ci {
                 mode: "poll".into(),
                 every: Some(5),
             },
+            // any PR opened in the repo, not only a wisp task's (that is ship's `pr.opened`)
+            SourceOn {
+                on: "pr.created".into(),
+                title: "A pull request opened".into(),
+                fields: created_fields(),
+                mode: "poll".into(),
+                every: Some(5),
+            },
         ]
     }
     fn poll(&self, on: &str, spec: &Value, cursor: Value) -> BoxFuture<'static, Result<Polled>> {
@@ -165,7 +178,7 @@ impl TriggerSource for Ci {
         Box::pin(async move {
             let (proc, now) = (proc?, now?);
             let mut me = String::new();
-            if on == "pr.review_requested" {
+            if on == "pr.review_requested" || on == "pr.created" {
                 if let Some((m, _)) = held.filter(|(_, at)| now - at < ME_FRESH_MS) {
                     me = m;
                 } else {
@@ -197,6 +210,16 @@ fn review_fields() -> Value {
         "milestone": { "type": "string" },
         "label": { "type": "string" },
     } })
+}
+
+/// `pr.created`'s fields: a review request's, but no one was asked.
+fn created_fields() -> Value {
+    let mut f = review_fields();
+    if let Some(p) = f.get_mut("properties").and_then(Value::as_object_mut) {
+        p.remove("reviewer");
+        p.insert("ready".into(), json!({ "type": "boolean", "description": "true: a draft just marked ready for review" }));
+    }
+    f
 }
 
 impl Plugin for GithubPlugin {

@@ -52,6 +52,35 @@ fn requested(r: &Value) -> Option<String> {
     s("login").map(str::to_owned)
 }
 
+/// What a trigger reads of one PR of `gh pr list` (the filters' fields), with `me` when gh said who it is: the same for
+/// `pr.review_requested` (which adds who was asked) and `pr.created`.
+pub(crate) fn payload_of(p: &Value, me: &str) -> Value {
+    let s = |k: &str| p.get(k).and_then(Value::as_str).unwrap_or_default().to_owned();
+    let names = |k: &str, f: &str| -> Vec<String> {
+        p.get(k)
+            .and_then(Value::as_array)
+            .map(|a| a.iter().filter_map(|x| x.get(f).and_then(Value::as_str)).map(str::to_owned).collect())
+            .unwrap_or_default()
+    };
+    let labels = names("labels", "name");
+    let num = |k: &str| p.get(k).and_then(Value::as_u64).unwrap_or(0);
+    let n = num("number");
+    let mut payload = json!({
+        "number": n, "ref": format!("#{n}"), "title": s("title"), "url": s("url"),
+        "author": p.pointer("/author/login").and_then(Value::as_str).unwrap_or_default(),
+        "label": labels, "labels": labels,
+        "base": s("baseRefName"), "branch": s("headRefName"), "draft": p.get("isDraft").and_then(Value::as_bool).unwrap_or(false),
+        "bot": p.get("author").is_some_and(is_bot), "fork": p.get("isCrossRepository").and_then(Value::as_bool).unwrap_or(false),
+        "paths": names("files", "path"), "additions": num("additions"), "deletions": num("deletions"),
+        "size": num("additions") + num("deletions"), "changedFiles": num("changedFiles"),
+        "milestone": p.pointer("/milestone/title").and_then(Value::as_str).unwrap_or_default(),
+    });
+    if !me.is_empty() {
+        payload["me"] = json!(me);
+    }
+    payload
+}
+
 /// The reviewers asked since `cursor` (`{ "<number>": [reviewers] }`), one event each, and the new cursor (the PRs
 /// open now). A reviewer asked again after reviewing (gh drops them once they review) fires again: the PR's
 /// `updatedAt` is in the key, so the engine's dedupe doesn't hold back a new request.
@@ -71,32 +100,10 @@ pub fn review_events(on: &str, stdout: &str, cursor: &Value, at: i64, me: &str) 
             p.get("reviewRequests").and_then(Value::as_array).map(|a| a.iter().filter_map(requested).collect()).unwrap_or_default();
         if let Some(b) = &before {
             let had = b.get(&n.to_string()).cloned().unwrap_or_default();
-            let labels: Vec<String> = p
-                .get("labels")
-                .and_then(Value::as_array)
-                .map(|a| a.iter().filter_map(|l| l.get("name").and_then(Value::as_str)).map(str::to_owned).collect())
-                .unwrap_or_default();
-            let author = p.pointer("/author/login").and_then(Value::as_str).unwrap_or_default();
-            let bot = p.get("author").is_some_and(is_bot);
-            let num = |k: &str| p.get(k).and_then(Value::as_u64).unwrap_or(0);
-            let paths: Vec<String> = p
-                .get("files")
-                .and_then(Value::as_array)
-                .map(|a| a.iter().filter_map(|f| f.get("path").and_then(Value::as_str)).map(str::to_owned).collect())
-                .unwrap_or_default();
-            let milestone = p.pointer("/milestone/title").and_then(Value::as_str).unwrap_or_default();
             for who in now.iter().filter(|w| !had.contains(w)) {
-                let mut payload = json!({
-                    "number": n, "ref": format!("#{n}"), "title": s("title"), "url": s("url"), "author": author,
-                    "reviewer": who, "reviewers": now, "label": labels, "labels": labels,
-                    "base": s("baseRefName"), "branch": s("headRefName"), "draft": p.get("isDraft").and_then(Value::as_bool).unwrap_or(false),
-                    "bot": bot, "fork": p.get("isCrossRepository").and_then(Value::as_bool).unwrap_or(false),
-                    "paths": paths, "additions": num("additions"), "deletions": num("deletions"),
-                    "size": num("additions") + num("deletions"), "changedFiles": num("changedFiles"), "milestone": milestone,
-                });
-                if !me.is_empty() {
-                    payload["me"] = json!(me);
-                }
+                let mut payload = payload_of(p, me);
+                payload["reviewer"] = json!(who);
+                payload["reviewers"] = json!(now);
                 out.push(TriggerEvent {
                     on: on.to_owned(),
                     key: format!("pr:{n}:review:{who}:{}", s("updatedAt")),
@@ -112,14 +119,13 @@ pub fn review_events(on: &str, stdout: &str, cursor: &Value, at: i64, me: &str) 
     Ok((out, serde_json::to_value(next).unwrap_or_default()))
 }
 
-/// GitHub's `pull_request` webhook (ADR-0148 §8e: a hub's App sends it) as the events a poll would have made of it:
-/// `review_requested` is `pr.review_requested` for the one just asked, with the poll's payload and key (the same PR at
-/// the same moment), so a webhook and the poll after it fire a trigger once. Any other action: none. `repo` (the
-/// repository's `owner/name`) is in each payload, for the hub to find the project.
+/// GitHub's `pull_request` webhook (ADR-0148 §8e: a hub's App sends it) as the events a poll would have made of it,
+/// with the poll's payload and key (the same PR at the same moment), so a webhook and the poll after it fire a trigger
+/// once: `review_requested` is `pr.review_requested` for the one just asked; `opened`, `reopened` and
+/// `ready_for_review` are `pr.created` ([`crate::created`]). Any other action: none. `repo` (the repository's
+/// `owner/name`) is in each payload, for the hub to find the project.
 pub fn webhook_events(body: &Value, at: i64) -> Vec<TriggerEvent> {
-    if body.get("action").and_then(Value::as_str) != Some("review_requested") {
-        return Vec::new();
-    }
+    let action = body.get("action").and_then(Value::as_str).unwrap_or_default();
     let Some(pr) = body.get("pull_request") else { return Vec::new() };
     let str_at = |v: &Value, p: &str| v.pointer(p).and_then(Value::as_str).unwrap_or_default().to_owned();
     let org = str_at(body, "/organization/login");
@@ -128,8 +134,6 @@ pub fn webhook_events(body: &Value, at: i64) -> Vec<TriggerEvent> {
     let mut asked: Vec<Value> =
         pr.get("requested_reviewers").and_then(Value::as_array).map(|a| a.iter().map(user).collect()).unwrap_or_default();
     asked.extend(pr.get("requested_teams").and_then(Value::as_array).map(|a| a.iter().map(team).collect::<Vec<_>>()).unwrap_or_default());
-    let just = body.get("requested_team").map(team).or_else(|| body.get("requested_reviewer").map(user));
-    let Some(just) = just.as_ref().and_then(requested) else { return Vec::new() };
     let author = pr.get("user").cloned().unwrap_or(Value::Null);
     let gh = json!({
         "number": pr.get("number").cloned().unwrap_or(Value::Null),
@@ -146,9 +150,19 @@ pub fn webhook_events(body: &Value, at: i64) -> Vec<TriggerEvent> {
         "files": [], "milestone": { "title": pr.pointer("/milestone/title").cloned().unwrap_or(Value::Null) },
     });
     let n = pr.get("number").and_then(Value::as_u64).unwrap_or(0).to_string();
-    // everyone asked before this one: the poll's cursor as it was just before
-    let had: Vec<String> = asked.iter().filter_map(requested).filter(|w| *w != just).collect();
-    let (mut out, _) = review_events("pr.review_requested", &json!([gh]).to_string(), &json!({ n: had }), at, "").unwrap_or_default();
+    let (mut out, _) = match action {
+        "review_requested" => {
+            let just = body.get("requested_team").map(team).or_else(|| body.get("requested_reviewer").map(user));
+            let Some(just) = just.as_ref().and_then(requested) else { return Vec::new() };
+            // everyone asked before this one: the poll's cursor as it was just before
+            let had: Vec<String> = asked.iter().filter_map(requested).filter(|w| *w != just).collect();
+            review_events("pr.review_requested", &json!([gh]).to_string(), &json!({ n: had }), at, "").unwrap_or_default()
+        }
+        // the poll's cursor as it was just before: not open yet (opened, reopened), or open as a draft (ready)
+        "opened" | "reopened" => crate::created::created_events(&json!([gh]).to_string(), &json!({}), at, "").unwrap_or_default(),
+        "ready_for_review" => crate::created::created_events(&json!([gh]).to_string(), &json!({ n: true }), at, "").unwrap_or_default(),
+        _ => return Vec::new(),
+    };
     let repo = str_at(body, "/repository/full_name");
     for e in &mut out {
         e.payload["repo"] = json!(repo);
@@ -270,6 +284,6 @@ mod tests {
         let team = json!({ "action": "review_requested", "requested_team": { "slug": "core" }, "organization": { "login": "acme" },
             "pull_request": { "number": 3, "updated_at": "t", "requested_teams": [{ "slug": "core" }] } });
         assert_eq!(webhook_events(&team, 1)[0].payload["reviewer"], "acme/core");
-        assert!(webhook_events(&json!({ "action": "opened", "pull_request": {} }), 1).is_empty());
+        assert!(webhook_events(&json!({ "action": "closed", "pull_request": { "number": 3 } }), 1).is_empty());
     }
 }
