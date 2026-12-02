@@ -1380,6 +1380,21 @@ fn wait_only_where_waited_and_hints_keep_flags() {
     assert!(start.starts_with("wisp --port 4985 --cwd /tmp/p --mode plan"), "{start}");
 }
 
+/// CI flake 2026-12-02: an option's value starting with `-` (a share id is base64url: `-x…` one time in ~80) was refused
+/// as an unknown option, so `wisp shares --revoke -x…` exited 2.
+#[test]
+fn an_options_value_starting_with_a_dash_is_its_value() {
+    let check = |a: &[&str]| {
+        let x = p(a);
+        let start = x.argv.iter().position(|w| w == a[0]).map_or(0, |i| i + 1);
+        crate::steer_option_slip(a[0], &crate::code::opts(&x.argv[start..]), &x.argv)
+    };
+    assert_eq!(check(&["shares", "--revoke", "-Kq3xYz_09abcdEf"]), None);
+    assert_eq!(check(&["shares", "--revoke", "--abcdefgh_123456"]), None);
+    assert!(check(&["shares", "--revoke", "x", "--bogus"]).is_some(), "an unknown option after the value is still one");
+    assert!(check(&["shares", "--bogus", "-x"]).is_some(), "--bogus takes nothing");
+}
+
 /// QA 2026-12-01 (round 35): a prompt with a compiler or shell flag second (`use -O2 in the Makefile`) was refused; a
 /// typo's hint put another command's flags before `--`, where a launch refuses them.
 #[test]

@@ -1040,7 +1040,11 @@ fn steer_option_slip(first: &str, o: &code::Opts, argv: &[String]) -> Option<Str
         let b = a.as_bytes();
         b.len() >= 2 && b[0] == b'-' && (b[1].is_ascii_alphabetic() || b[1] == b'-' && b.get(2).is_some_and(u8::is_ascii_alphabetic))
     };
+    // an option's value is never an option: a grid share id is base64url, and one in ~80 starts `-x`, so `wisp shares
+    // --revoke -x…` was refused as an unknown option (CI flake in serve_grid's sign_in_share_import…, 2026-12-02)
+    let mut valued = false;
     let bad = rest
+        .filter(|a| !std::mem::replace(&mut valued, TAKES_A_VALUE.contains(&a.as_str())))
         .filter(option)
         .map(|a| a.split_once('=').map_or(a.as_str(), |(k, _)| k))
         .find(|k| !EVERY_COMMAND.contains(k) && !own.contains(k))?;
@@ -1052,6 +1056,51 @@ fn steer_option_slip(first: &str, o: &code::Opts, argv: &[String]) -> Option<Str
 /// `--wait`/`--timeout` only where a run is waited for (`open x.wisp-task --run --wait` returned at once; QA round 34).
 const EVERY_COMMAND: [&str; 14] =
     ["--on", "--port", "-p", "--cwd", "-C", "--json", "-d", "--detach", "--yes", "-y", "--help", "-h", "--no-open", "--browser"];
+
+/// The options `steer_option_slip` checks that take the next word as their value (`code::opts`, `args`): that word is
+/// the option's, whatever it starts with. `--x=v` carries its own, so it's not here.
+const TAKES_A_VALUE: [&str; 40] = [
+    "--on",
+    "--port",
+    "-p",
+    "--cwd",
+    "-C",
+    "-f",
+    "--file",
+    "--formula",
+    "--profile",
+    "--format",
+    "--from",
+    "--project",
+    "--crew",
+    "--workflow",
+    "--since",
+    "--level",
+    "--to",
+    "--out",
+    "-o",
+    "--in",
+    "--access",
+    "--expires",
+    "--password",
+    "--revoke",
+    "--timeout",
+    "--include",
+    "--steps",
+    "--last",
+    "--factory",
+    "--agent",
+    "-a",
+    "--model",
+    "--effort",
+    "--mode",
+    "-m",
+    "--set",
+    "--touching",
+    "--path",
+    "--grep",
+    "--repo",
+];
 
 /// The line as a plugin's: its name in lowercase or one edit off one (`machiens ls`, `gaol set last` launched; QA
 /// round 56), its verb in lowercase.
