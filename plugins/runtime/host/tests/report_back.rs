@@ -204,6 +204,12 @@ async fn a_delegate_that_ended_before_its_lead_unread_comes_back_when_the_lead_e
     .await;
     let t = turns(&r, id.as_str()).await;
     assert!(t[1].prompt.starts_with(REPORTS_BACK), "{}", t[1].prompt);
+    // Finished goes out when the lead lands, a moment after its turn reads Done: counted then, a flash through Needs
+    // you before the report-back turn is a second one
+    until("it lands", || async {
+        r.rt.get(id.as_str()).await.is_ok_and(|s| s.state == SessionState::Review) && finished(&r, id.as_str()) > 0
+    })
+    .await;
     assert_eq!(finished(&r, id.as_str()), 1, "no flash through Needs you before it");
 }
 
