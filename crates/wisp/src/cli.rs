@@ -124,12 +124,12 @@ pub fn shell_word(a: &str) -> String {
     }
 }
 
-/// A verb's folder (`path`, `dir`, `cwd`, `repo`) typed relative is this shell's: `wisp git status --path .` said "no
+/// A verb's folder (`path`, `dir`, `cwd`, `repo`, `folder`) typed relative is this shell's: `wisp git status --path .` said "no
 /// such folder: ." (the plugin takes absolute paths; QA round 36). On another machine it's left as typed.
 fn here_paths(c: &Client, args: &mut Value) {
     let Some(here) = std::env::current_dir().ok().filter(|_| c.on().is_none()) else { return };
     let Some(map) = args.as_object_mut() else { return };
-    for k in ["path", "dir", "cwd", "repo"] {
+    for k in ["path", "dir", "cwd", "repo", "folder"] {
         if let Some(Value::String(p)) = map.get_mut(k)
             && !p.is_empty()
             && std::path::Path::new(p.as_str()).is_relative()
@@ -137,6 +137,24 @@ fn here_paths(c: &Client, args: &mut Value) {
         {
             *p = here.join(p.as_str()).display().to_string();
         }
+    }
+}
+
+/// The verbs that start work and run where you are when no folder is given, as `wisp "…"` and `wisp run <name>` do:
+/// `workflows run` (its steps ran in empty scratch folders; workflows QA round 3) and a task planned with `later plan`
+/// (it ran in a scratch folder under no project; QA 2026-12-02). On another machine nothing is assumed.
+fn here_by_default(c: &Client, verb: &str, args: &mut Value) {
+    let Some(here) = std::env::current_dir().ok().filter(|_| c.on().is_none()) else { return };
+    let unset = |args: &Value, k: &str| args.get(k).is_none_or(Value::is_null);
+    let key = match verb {
+        "workflows.run" if unset(args, "project") && unset(args, "cwd") => "cwd",
+        "later.plan" if args.get("kind").and_then(Value::as_str) == Some("task") && unset(args, "body") && unset(args, "folder") => {
+            "folder"
+        }
+        _ => return,
+    };
+    if let Some(map) = args.as_object_mut() {
+        map.insert(key.into(), json!(here.display().to_string()));
     }
 }
 
@@ -274,16 +292,7 @@ pub async fn generated(c: &Client, cat: &Catalogue, words: &[String], argv: &[St
     };
     machine_by_name(c, &v.info.id, &mut args).await?;
     here_paths(c, &mut args);
-    // `workflows run` runs where you are, as `wisp run <name>` does (its steps ran in empty scratch folders; workflows
-    // QA round 3)
-    if v.info.id == "workflows.run"
-        && c.on().is_none()
-        && args.get("project").is_none_or(Value::is_null)
-        && args.get("cwd").is_none_or(Value::is_null)
-        && let (Some(map), Ok(here)) = (args.as_object_mut(), std::env::current_dir())
-    {
-        map.insert("cwd".into(), json!(here.display().to_string()));
-    }
+    here_by_default(c, &v.info.id, &mut args);
     // a task as every task verb takes it: `last`, a short id (`goal set last …` said "no task last"; QA round 40)
     // the verbs whose `id` (ship's `session`) is a task (QA rounds 40, 41, 46)
     let tasks = ["goal.", "runtime.", "review.", "threads.", "terminal.", "worktrees.", "risk.", "history.", "lsp."];
