@@ -73,12 +73,9 @@ async fn put_or_warn(st: &State, id: String, v: LoginView) {
     }
 }
 
-/// Saves a harness's accounts (who each is signed in as, its cool).
-async fn put_accounts(st: &State, agent: &str, list: Vec<accounts::Stored>) -> Result<(), WireError> {
-    let a = agent.to_owned();
-    let r = st.store.write(move |w| store::put_accounts(w, &a, &list)).await.map_err(crate::store_err);
-    st.changed.notify_one();
-    r
+/// Saves a harness's accounts (who each is signed in as, its cool) as memory holds them (`persist`).
+async fn put_accounts(st: &State, agent: &str) -> Result<(), WireError> {
+    crate::persist(st, agent).await
 }
 
 pub fn view(st: &State, agent: &str, acc: &str) -> LoginView {
@@ -130,16 +127,15 @@ pub async fn status(ctx: &Ctx, st: &State, h: &dyn Harness, acc: &str) -> Result
         out.plan = plan;
     }
     if out.signed_in.is_some() {
-        let list = {
+        let changed = {
             let mut map = lock(&st.accounts);
             map.get_mut(&agent).filter(|l| accounts::multi(l)).map(|list| {
                 accounts::identify(list, account_key(acc), out.email.as_deref(), out.plan.as_deref(), out.signed_in);
-                list.clone()
             })
         };
         // the status is right either way and the pane asks again: a save that failed is logged, not the answer
-        if let Some(l2) = list
-            && let Err(e) = put_accounts(st, &agent, l2).await
+        if changed.is_some()
+            && let Err(e) = put_accounts(st, &agent).await
         {
             tracing::warn!(%agent, account = account_key(acc), "couldn't save who the account is signed in as: {}", e.message);
         }
@@ -256,12 +252,12 @@ pub async fn start(ctx: &Ctx, st: &Arc<State>, h: Arc<dyn Harness>, acc: &str) -
 /// A sign-in that finished ends the account's cool, even on an account that was signed in already (signed in again,
 /// maybe as someone else or on another plan): `identify` only ends it when the login changed.
 async fn signed_in_again(st: &State, agent: &str, acc: &str) {
-    let list = {
+    let changed = {
         let mut map = lock(&st.accounts);
-        map.get_mut(agent).filter(|l| accounts::multi(l)).and_then(|list| accounts::uncool(list, account_key(acc)).then(|| list.clone()))
+        map.get_mut(agent).filter(|l| accounts::multi(l)).and_then(|list| accounts::uncool(list, account_key(acc)).then_some(()))
     };
-    if let Some(l2) = list
-        && let Err(e) = put_accounts(st, agent, l2).await
+    if changed.is_some()
+        && let Err(e) = put_accounts(st, agent).await
     {
         tracing::warn!(agent, account = account_key(acc), "couldn't save the account's end of cool after its sign-in: {}", e.message);
     }
@@ -409,15 +405,14 @@ async fn never_signed_in(st: &State, agent: &str, acc: &str) {
     if key.is_empty() {
         return;
     }
-    let list = {
+    let changed = {
         let mut map = lock(&st.accounts);
         map.get_mut(agent).filter(|l| accounts::multi(l) && l.iter().any(|a| a.id == key && a.signed_in.is_none())).map(|list| {
             accounts::identify(list, key, None, None, Some(false));
-            list.clone()
         })
     };
-    if let Some(l2) = list
-        && let Err(e) = put_accounts(st, agent, l2).await
+    if changed.is_some()
+        && let Err(e) = put_accounts(st, agent).await
     {
         tracing::warn!(%agent, account = key, "couldn't save an account that never signed in as signed out: {}", e.message);
     }
@@ -434,16 +429,15 @@ async fn signed_out(st: &State, agent: &str, acc: &str) -> Result<(), WireError>
     }
     // signed out as last known, at once (the row's Signed in goes before the next status asks)
     lock(&st.statuses).insert(id.clone(), Some(false));
-    let list = {
+    let changed = {
         let mut map = lock(&st.accounts);
         map.get_mut(agent).filter(|l| accounts::multi(l)).map(|list| {
             accounts::identify(list, account_key(acc), None, None, Some(false));
-            list.clone()
         })
     };
     let row = if ended { put(st, id, LoginView::idle(agent, account_key(acc))).await } else { Ok(()) };
-    let saved = match list {
-        Some(l2) => put_accounts(st, agent, l2).await,
+    let saved = match changed {
+        Some(()) => put_accounts(st, agent).await,
         None => Ok(()),
     };
     row.and(saved)
@@ -494,7 +488,7 @@ mod tests {
             store,
             proc: wisp_proc::local(),
             home: std::env::temp_dir(),
-            accounts: Mutex::new(HashMap::from([("codex".to_owned(), two)])),
+            accounts: Arc::new(Mutex::new(HashMap::from([("codex".to_owned(), two)]))),
             watch: Mutex::default(),
             settings: Mutex::new(serde_json::Value::Null),
             held: Mutex::default(),
