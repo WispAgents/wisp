@@ -173,3 +173,56 @@ async fn a_trial_counts_one_try_two_ways_with_nothing_in_it_never_on_a_refusal_o
     assert_eq!(counts(&got).len(), 1, "nothing after opting out");
     drop(serve);
 }
+
+/// ADR-0158: where a call came from reaches PostHog. A task started by the CLI (`x-wisp-surface: cli`) sends its turns
+/// with `surface: cli`; a tool called over `/api/mcp` sends one `mcp_tool` with its name, never its arguments, and
+/// `surface: mcp` whatever the client said.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_cli_run_and_an_mcp_tool_say_where_they_came_from() {
+    let (ph, got) = fake_posthog();
+    let dir = temp("serve-telemetry-surface");
+    let host = format!("http://127.0.0.1:{ph}");
+    let (serve, port) = start_with(
+        &dir,
+        &[
+            ("WISP_POSTHOG_HOST", host.as_str()),
+            ("WISP_POSTHOG_KEY", "phc_test"),
+            ("CI", ""),
+            ("DO_NOT_TRACK", ""),
+            ("WISP_TELEMETRY", "1"),
+        ],
+    );
+    let mut h = reqwest::header::HeaderMap::new();
+    h.insert("x-wisp-surface", reqwest::header::HeaderValue::from_static("cli"));
+    let http = reqwest::Client::builder().default_headers(h).build().unwrap();
+    let api = Arc::new(Api { http: http.clone(), port, n: 0.into() });
+    run_task(&api, &dir, "claude").await;
+    let body = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "wisp_list", "arguments": { "secret": "never sent" } } });
+    let r = http
+        .post(format!("http://127.0.0.1:{port}/api/mcp"))
+        .header("content-type", "application/json")
+        .header("accept", "application/json, text/event-stream")
+        .body(body.to_string())
+        .send()
+        .await
+        .unwrap();
+    assert!(r.status().is_success(), "{}", r.text().await.unwrap_or_default());
+    let at = Instant::now();
+    let found = |name: &str| events(&got).into_iter().find(|e| e["event"] == name);
+    while (found("turn_ended").is_none() || found("mcp_tool").is_none()) && at.elapsed() < Duration::from_secs(10) {
+        api.cmd("telemetry.flush", Value::Null).await;
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    let log = || std::fs::read_to_string(dir.join("serve.log")).unwrap_or_default();
+    for name in ["turn_started", "turn_ended"] {
+        let e = found(name).unwrap_or_else(|| panic!("no {name}: {}", log()));
+        assert_eq!(e["properties"]["surface"], "cli", "{name}: {e}");
+    }
+    let tool = found("mcp_tool").unwrap_or_else(|| panic!("no mcp_tool: {}", log()));
+    let p = &tool["properties"];
+    assert_eq!((p["tool"].as_str(), p["by"].as_str(), p["ok"].as_bool()), (Some("wisp_list"), Some("user"), Some(true)), "{p}");
+    assert_eq!((p["surface"].as_str(), p["contributed"].as_bool()), (Some("mcp"), Some(false)), "{p}");
+    assert!(p["ms"].is_u64(), "{p}");
+    assert!(!tool.to_string().contains("never sent"), "never a tool's arguments: {tool}");
+    drop(serve);
+}

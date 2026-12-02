@@ -138,6 +138,10 @@ pub struct RunPick {
 #[ts(export, export_to = "runtime/")]
 #[allow(clippy::struct_excessive_bools)] // a wire shape: each flag is its own optional field callers send
 pub struct StartArgs {
+    /// where the call came from (ADR-0158): the runtime's handler fills it in from the caller, never the wire.
+    #[serde(skip)]
+    #[ts(skip)]
+    pub surface: Option<String>,
     /// the id the client already shows the new task under (its row and page appear at once): 32 lowercase hex
     /// (a `UUIDv7` without dashes, as wisp makes its own), never one a task has. None: wisp makes one. Additive (2026-11-14).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -307,6 +311,10 @@ pub struct Created {
 #[ts(export, export_to = "runtime/")]
 pub struct FollowUpArgs {
     pub id: SessionId,
+    /// where the call came from (ADR-0158): the runtime's handler fills it in from the caller, never the wire.
+    #[serde(skip)]
+    #[ts(skip)]
+    pub surface: Option<String>,
     pub text: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[ts(as = "Option<Vec<Attachment>>", optional)]

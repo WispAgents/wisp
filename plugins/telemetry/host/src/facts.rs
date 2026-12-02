@@ -68,6 +68,7 @@ fn facts_of(s: &Session, t: &Turn) -> (RunFacts, TurnFacts) {
         input_tokens: tokens(stats.and_then(|x| x.input_tokens)),
         output_tokens: tokens(stats.and_then(|x| x.output_tokens)),
         cost_usd: stats.and_then(|x| x.cost_usd),
+        surface: t.surface.clone(),
     };
     (run, turn)
 }

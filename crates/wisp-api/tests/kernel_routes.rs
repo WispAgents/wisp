@@ -140,7 +140,7 @@ async fn edge_route_is_bounded_by_plugin_permissions() {
 #[tokio::test]
 async fn edge_route_scope_checked_before_handler() {
     let k = TestApp::new().with(Tasks).with(Vault).with(Pages).start().await;
-    let agent = Caller { set: "agent:session".into(), session: Some("A".into()), plugin: None };
+    let agent = Caller { set: "agent:session".into(), session: Some("A".into()), plugin: None, surface: None };
     let e = edge(&k, agent.clone(), "/pages/:sid", &[("sid", "B")]).await.unwrap_err();
     assert_eq!(e.code, Code::Forbidden, "{}", e.message);
     assert!(!ENTERED.load(Ordering::SeqCst), "no handler code ran for a refused scope");

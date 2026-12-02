@@ -22,30 +22,40 @@ pub struct Caller {
     /// the plugin making a nested call
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plugin: Option<String>,
+    /// where the request came from (ADR-0158): `ui`, `cli`, `tui`, `mcp` or `api`, decided at the edge. For usage
+    /// stats only: a client may say it, so nothing ever allows or refuses by it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub surface: Option<String>,
 }
 
 impl Caller {
     pub fn user() -> Self {
-        Self { set: "user:full".into(), session: None, plugin: None }
+        Self { set: "user:full".into(), session: None, plugin: None, surface: None }
     }
     pub fn kernel() -> Self {
-        Self { set: "kernel".into(), session: None, plugin: None }
+        Self { set: "kernel".into(), session: None, plugin: None, surface: None }
     }
     pub fn agent(session: impl Into<String>, capped: bool) -> Self {
         let set = if capped { "agent:capped" } else { "agent:session" };
-        Self { set: set.into(), session: Some(session.into()), plugin: None }
+        Self { set: set.into(), session: Some(session.into()), plugin: None, surface: None }
     }
     /// A session's agent narrowed to its mode (`plan`, `edits`, `auto`): nothing it starts goes above it.
     pub fn agent_at(session: impl Into<String>, mode: &str, capped: bool) -> Self {
         let base = if capped { "agent:capped" } else { "agent:session" };
-        Self { set: format!("{base}:{mode}"), session: Some(session.into()), plugin: None }
+        Self { set: format!("{base}:{mode}"), session: Some(session.into()), plugin: None, surface: None }
     }
     /// Any named set (`crew:ops`, `pane:abc`, `box`, `preview`).
     pub fn set(set: impl Into<String>) -> Self {
-        Self { set: set.into(), session: None, plugin: None }
+        Self { set: set.into(), session: None, plugin: None, surface: None }
     }
     pub fn plugin(id: &str) -> Self {
-        Self { set: format!("plugin:{id}"), session: None, plugin: Some(id.to_owned()) }
+        Self { set: format!("plugin:{id}"), session: None, plugin: Some(id.to_owned()), surface: None }
+    }
+    /// The same caller, reached from `surface` (ADR-0158). Additive (2026-12-02).
+    #[must_use]
+    pub fn with_surface(mut self, surface: Option<&str>) -> Self {
+        self.surface = surface.map(str::to_owned);
+        self
     }
 }
 

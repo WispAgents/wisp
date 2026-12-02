@@ -66,6 +66,8 @@ pub async fn answer(ctx: &Ctx, call: &Call, sessions: &Sessions, text: &str, cwd
                 Some(wisp_mcp_core::finish(&c.id, &c.name, &w, Outcome::Failed(wisp_mcp_core::guard::NOT_YOURS.into())))
             }
             Step::Call(c) => {
+                let started = std::time::Instant::now();
+                let extra = c.extra.and_then(|i| contributed.get(i)).is_some();
                 let outcome = if let Some(t) = c.extra.and_then(|i| contributed.get(i)) {
                     let mut args = c.args;
                     // the user's `workflows_run` runs where `wisp mcp` runs, as `wisp run` does (its steps ran in empty
@@ -91,6 +93,8 @@ pub async fn answer(ctx: &Ctx, call: &Call, sessions: &Sessions, text: &str, cwd
                     }
                     out
                 };
+                let ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+                tool_used(ctx, call, &w, &c.name, extra, &outcome, ms);
                 Some(wisp_mcp_core::finish(&c.id, &c.name, &w, outcome))
             }
         });
@@ -173,6 +177,18 @@ async fn track(ctx: &Ctx, call: &Call, w: &Who, event: &str, mut props: Value) {
         // write: best-effort usage telemetry; a tool call never fails or waits on it
         let _ = ctx.run::<wisp_telemetry_api::Track>(&ctx.root_call(), a).await;
     }
+}
+
+/// `mcp_tool` (ADR-0158) for one tool call, off the call's way: a tool never waits on usage stats.
+fn tool_used(ctx: &Ctx, call: &Call, w: &Who, name: &str, contributed: bool, out: &Outcome, ms: u64) {
+    let known = !matches!(out, Outcome::Rpc(..));
+    let ok = matches!(out, Outcome::Text(_));
+    let agent_side = matches!(w, Who::Agent { .. });
+    let u = wisp_mcp_core::telemetry::ToolUse { name, known, contributed, ok, ms, agent_side, surface: call.caller().surface.as_deref() };
+    let props = wisp_mcp_core::telemetry::tool_used(&u);
+    let (c, w) = (ctx.clone(), w.clone());
+    // its own call: the request's is over (cancelled) by the time this runs
+    ctx.spawn(async move { track(&c, &c.root_call(), &w, "mcp_tool", props).await });
 }
 
 /// The `tools` spec for this session's run (its agent profile's, else its mode's), when one is declared.

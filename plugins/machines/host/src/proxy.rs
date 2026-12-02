@@ -11,8 +11,8 @@ use wisp_machines_api::{Body, ChannelRequest};
 
 use crate::{Slot, state};
 
-/// The headers that go along: the client's id and the command's idempotency key, and the body's type.
-const PASS: [&str; 5] = ["content-type", "x-wisp-client", "idempotency-key", "last-event-id", "accept"];
+/// The headers that go along: the client's id and surface (ADR-0158), the command's idempotency key, and the body's type.
+const PASS: [&str; 6] = ["content-type", "x-wisp-client", "x-wisp-surface", "idempotency-key", "last-event-id", "accept"];
 
 fn forward(req: &Request, rest: &str) -> ChannelRequest {
     let q: Vec<String> = req.query.iter().map(|(k, v)| format!("{k}={}", encode(v))).collect();

@@ -116,6 +116,7 @@ test('http: one GET streams the frames, split anywhere; the hello rides on the q
   await t.post({ t: 'sub', topic: 'session:s1' }, new AbortController().signal);
   assert.equal(calls[1]?.url, 'https://box.example/api/events');
   assert.equal(calls[1]?.headers['x-wisp-client'], 'c1', 'names the stream it belongs to');
+  assert.equal(calls[1]?.headers['x-wisp-surface'], 'ui', 'says it is a wisp app (ADR-0158)');
   assert.deepEqual(JSON.parse(String(calls[1]?.body ?? '')), { t: 'sub', topic: 'session:s1' });
 });
 
@@ -147,7 +148,7 @@ test('http_routes_carry_raw_bodies_with_the_peers_headers_and_stream_a_routes_ev
   const bytes = new Uint8Array([1, 2, 3]).buffer;
   const res = await t.request?.({ method: 'POST', path: '/stuff/upload?name=a.png', body: bytes, contentType: 'application/octet-stream' }, new AbortController().signal);
   assert.deepEqual(res, { status: 200, text: '{"id":"s1"}' });
-  assert.deepEqual(calls[0], { url: 'https://box.example/api/stuff/upload?name=a.png', method: 'POST', headers: { 'content-type': 'application/octet-stream', authorization: 'Bearer tok' }, body: bytes });
+  assert.deepEqual(calls[0], { url: 'https://box.example/api/stuff/upload?name=a.png', method: 'POST', headers: { 'content-type': 'application/octet-stream', 'x-wisp-surface': 'ui', authorization: 'Bearer tok' }, body: bytes });
   const seen: { event: string; data: string }[] = [];
   for await (const ev of t.events?.('/sessions/s1/shell', new AbortController().signal) ?? []) seen.push(ev);
   assert.deepEqual(seen, [{ event: 'hello', data: '{"cols":80}' }, { event: 'data', data: '"hi"' }]);

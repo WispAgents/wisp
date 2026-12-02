@@ -1272,6 +1272,7 @@ async fn areas(first: &str, p: &Parsed, o: &code::Opts, port: u16, cwd: &Path) -
         // no terminal (a pipe, CI): said before a wisp is reached or started
         "tui" if o.words.is_empty() => {
             tui::needs_terminal()?;
+            client::set_surface("tui");
             tui::run(&connect().await?, &cwd.display().to_string()).await?
         }
         // QA round 11 #1: what people type for these (`wisp version`, v1's `wisp usage`)

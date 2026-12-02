@@ -349,6 +349,7 @@ impl Runtime {
             mode: s.mode,
             attachments: item.attachments.clone(),
             by: item.by.clone(),
+            surface: item.surface.clone(),
             status: TurnStatus::Running,
             started_at: self.now(),
             ..Turn::default()

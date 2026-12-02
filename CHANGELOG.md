@@ -13,6 +13,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   Agents like a built-in, with its own *Test* (the handshake, no prompt spent: what it can do, or why it can't start),
   command, environment variables (keys go to secrets.json, never shown again) and *Remove*. From the CLI: `wisp acp
   registry`, `wisp acp add --registry goose`, `wisp acp add --command "kimi acp"`; in wisp.yml: `acp:`.
+- Anonymous usage stats now say where a task was started from (the app, the CLI, the TUI, MCP or an API key) and count
+  each wisp MCP tool call (`mcp_tool`: the tool's name, who called it, whether it worked and how long it took; never
+  its arguments or answer). Turn them off as before: Settings → Privacy, `WISP_TELEMETRY=0` or `DO_NOT_TRACK=1`.
+
 - Site: **Book a demo** in every page's header and footer, and a section on the home page; each opens the Cal.com
   booking page, and a booking emails the owner a calendar invite with the time.
 - CLI: type `/done` (or `/d`) in the reply box after a task's answer to mark it done and leave, as the GUI's Mark done.

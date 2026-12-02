@@ -37,6 +37,9 @@ export interface HttpTransportOptions {
   asleep?: (status: number, body: string) => boolean;
 }
 
+/** Where these requests come from (ADR-0158): a wisp app, for usage stats only. */
+const SURFACE = { 'x-wisp-surface': 'ui' } as const;
+
 /** An empty frame: no messages, no cursor. The link reads it as life, nothing else. */
 const HEARTBEAT: Frame = { id: null, messages: [] };
 
@@ -88,7 +91,7 @@ export function httpTransport(o: HttpTransportOptions): Transport {
     async post(message: ClientMessage, signal) {
       const res = await fetchFn(`${o.base}/api/events`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json', 'x-wisp-client': clientId, ...o.headers?.() },
+        headers: { 'content-type': 'application/json', 'x-wisp-client': clientId, ...SURFACE, ...o.headers?.() },
         body: JSON.stringify(message),
         signal,
       });
@@ -98,7 +101,7 @@ export function httpTransport(o: HttpTransportOptions): Transport {
       const res = await fetchFn(`${o.base}/api${r.path}`, {
         method: r.method,
         // the transport's own headers last: a request can't replace its credentials
-        headers: { ...r.headers, ...(r.contentType && { 'content-type': r.contentType }), ...o.headers?.() },
+        headers: { ...r.headers, ...(r.contentType && { 'content-type': r.contentType }), ...SURFACE, ...o.headers?.() },
         ...(r.body !== undefined && { body: r.body }),
         signal,
       });

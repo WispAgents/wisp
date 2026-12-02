@@ -107,7 +107,7 @@ impl Plugin for Mcp {
 }
 
 fn agent() -> Caller {
-    Caller { set: "agent:session".into(), session: Some("L".into()), plugin: None }
+    Caller { set: "agent:session".into(), session: Some("L".into()), plugin: None, surface: None }
 }
 
 fn get(path: &str) -> Request {

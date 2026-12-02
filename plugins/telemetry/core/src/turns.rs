@@ -50,6 +50,9 @@ pub struct TurnFacts {
     pub output_tokens: Option<f64>,
     #[serde(default)]
     pub cost_usd: Option<f64>,
+    /// where its prompt was sent from (ADR-0158): `ui`, `cli`, `tui`, `mcp`, `api`; None for wisp's own
+    #[serde(default)]
+    pub surface: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -115,6 +118,7 @@ pub fn block_types(t: &TurnFacts) -> Vec<&str> {
 pub fn started_props(r: &RunFacts, t: &TurnFacts) -> Props {
     let mut p = run_props(r);
     p.insert("attachments".into(), json!(t.attachments));
+    set_opt(&mut p, "surface", t.surface.clone());
     p
 }
 
@@ -122,6 +126,7 @@ pub fn ended_props(r: &RunFacts, t: &TurnFacts, interrupted: bool) -> Props {
     let mut p = run_props(r);
     p.extend(route_props(r.route.as_ref()));
     p.insert("status".into(), json!(if interrupted { "interrupted" } else { t.status.as_str() }));
+    set_opt(&mut p, "surface", t.surface.clone());
     set_opt(&mut p, "heroStatus", hero_status(t));
     set_opt(&mut p, "durationMs", t.ended_at.map(|e| e - t.started_at));
     p.insert("blockCount".into(), json!(t.blocks.len()));

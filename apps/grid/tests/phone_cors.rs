@@ -36,6 +36,8 @@ async fn the_phone_apps_preflight_and_calls_get_cors() {
         assert_eq!(r.headers()["access-control-allow-origin"], "*", "{path}");
         let allowed = r.headers()["access-control-allow-headers"].to_str().unwrap();
         assert!(allowed.contains("authorization") && allowed.contains("content-type"), "{path}: {allowed}");
+        // the app's page says it's the app on every request (ADR-0158): a preflight that refused it would block them all
+        assert!(allowed.contains("x-wisp-client") && allowed.contains("x-wisp-surface"), "{path}: {allowed}");
     }
     let code = c
         .post(url("/api/device/code"))

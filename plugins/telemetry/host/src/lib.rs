@@ -270,7 +270,11 @@ impl Plugin for TelemetryPlugin {
                 // a call from the page may send only the UI's events, with their allowed values
                 let ui = call.caller().set.starts_with("user") && call.caller().plugin.is_none() && call.depth() == 0;
                 let props = if ui { api::ui_event(&a.event, &a.props) } else { Some(a.props) };
-                let Some(props) = props else { return Ok(api::Tracked { queued: false }) };
+                let Some(mut props) = props else { return Ok(api::Tracked { queued: false }) };
+                // where the call came from (ADR-0158), when the sender didn't say: kept only where the catalogue lists it
+                if let Some(s) = &call.caller().surface {
+                    props.entry("surface").or_insert_with(|| Value::String(s.clone()));
+                }
                 Ok(api::Tracked { queued: st.track(&ctx, &a.event, props).await })
             }
         });
