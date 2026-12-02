@@ -214,10 +214,21 @@ impl Harness for CursorHarness {
             let Some(bin) = bin else {
                 return HarnessFound { available: false, error: Some("Cursor isn't installed".into()), ..HarnessFound::default() };
             };
-            // both at once: a CLI that hangs costs one time limit, not two
-            let found = wisp_harness_kit::probe::gated(output(sys, &bin, &["--version"]), output(sys, &bin, &["--list-models"])).await;
+            // `--list-models` runs alongside `--version` and the `--help` it may lead to: a CLI that hangs costs one
+            // time limit, not two (`serve_detect` `with_every_cli_hung_runtime_agents_waits_one_time_limit`)
+            let version = async {
+                let line = output(sys, &bin, &["--version"]).await?;
+                let grok = is_grok_build(sys, &bin, Some(&line)).await;
+                Some((line, grok))
+            };
+            let found = wisp_harness_kit::probe::gated(version, output(sys, &bin, &["--list-models"])).await;
+            let grok = match &found {
+                Some(((_, grok), _)) => *grok,
+                None => is_grok_build(sys, &bin, None).await,
+            };
+            let found = found.map(|((line, _), listed)| (line, listed));
             let line_of = found.as_ref().map(|(l, _)| l.as_str());
-            let (bin, line, listed, kept) = if is_grok_build(sys, &bin, line_of).await {
+            let (bin, line, listed, kept) = if grok {
                 let Some((kept, kline)) = Self::kept(sys).await else {
                     tracing::warn!(bin = %bin, "cursor-agent is Grok Build and no Cursor CLI was kept: Cursor is off");
                     self.set_swapped(Some(Swapped { from: bin.clone(), kept: None }));
