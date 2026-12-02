@@ -268,7 +268,7 @@ pub(crate) fn session_of(row: &wisp_runtime_api::model::Summary, ext: BTreeMap<S
 /// Subscribes and contributes; the returned `Known` goes to `start` once the ship is there.
 pub(crate) fn register(s: &mut Setup, slot: &Slot) -> Arc<Known> {
     s.contribute(&SUMMARY, Arc::new(Row) as Arc<dyn SummaryField>);
-    let known = Arc::new(Known::default());
+    let known = slot.known();
     let (sl, kn) = (slot.clone(), known.clone());
     s.on::<SessionChanged, _, _>(move |ctx, e| {
         let (sl, kn) = (sl.clone(), kn.clone());

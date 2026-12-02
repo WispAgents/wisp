@@ -18,6 +18,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Fixed
 
 - CLI: an attached task no longer prints a column of "… thinking" lines; the thinking line shows only while it's the newest and the next step or phrase is drawn over it.
+- **`wisp ship <id>` right after wisp starts** said "Ship it works on worktree sessions" for a task that has a
+  worktree: Ship learned its tasks a moment after starting, so with wisp not running (the CLI starts it, then asks at
+  once), and in the app's first second, it didn't know the task yet. Each Ship command now looks the task up itself.
 - **New task sends again when a cloud box is connected.** The project list holds every connected computer's
   projects, and New task could default to a box's project (`app` at `/home/wisp/…`) while running on this computer:
   the server refused the folder and Send looked stuck. New task now starts in one of this computer's projects; a
