@@ -157,11 +157,8 @@ pub(crate) async fn card(
 /// The phone hears that `agent@account` reset early and `n` tasks waiting on it start (v1 `app.resetEarly`); nothing
 /// when none did, and nothing but a debug line when no phone is set up.
 pub(crate) async fn early_note(ctx: &Ctx, agent: &str, account: &str, n: u32) {
-    let name = ctx
-        .contributions(&wisp_runtime_api::harness::HARNESS)
-        .iter()
-        .find(|h| h.info().id == agent)
-        .map_or_else(|| agent.to_owned(), |h| h.info().name.clone());
+    let name =
+        wisp_runtime_api::harnesses(ctx).iter().find(|h| h.info().id == agent).map_or_else(|| agent.to_owned(), |h| h.info().name.clone());
     let Some((title, text)) = wisp_budget_api::early_note(&name, account, n) else { return };
     let msg = wisp_channels_api::Msg { title, text, actions: Vec::new() };
     if let Err(err) =

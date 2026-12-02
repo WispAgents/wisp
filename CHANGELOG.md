@@ -7,6 +7,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **Run any [ACP](https://agentclientprotocol.com) agent as a harness** (behind Settings → *Agent Client Protocol
+  agents*, off by default): pick one from the ACP registry (`wisp acp registry`, `wisp acp add --registry goose`) or
+  give its command line (`wisp acp add --command "kimi acp"`), and it shows in the agent picker and Settings → Agents
+  like a built-in. *Test* checks the handshake without spending a prompt. API keys go to secrets.json; agents are
+  the `acp:` section of wisp.yml. The Settings page for it comes next.
 - Site: **Book a demo** in every page's header and footer, and a section on the home page; each opens the Cal.com
   booking page, and a booking emails the owner a calendar invite with the time.
 - CLI: type `/done` (or `/d`) in the reply box after a task's answer to mark it done and leave, as the GUI's Mark done.

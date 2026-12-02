@@ -37,6 +37,43 @@ use crate::model::Mode;
 /// The point every harness plugin contributes one `Arc<dyn Harness>` to.
 pub const HARNESS: Point<dyn Harness> = Point::new("runtime.harness", 1);
 
+/// Harnesses a plugin has *now*, which may change while wisp runs (ADR-0158): the ACP agents a user added
+/// (wisp.acp). A source whose list changed asks `runtime.agents` with `fresh` for the new ones, so the picker and
+/// Settings → Agents show them at once.
+pub trait HarnessSource: Send + Sync + 'static {
+    fn harnesses(&self) -> Vec<std::sync::Arc<dyn Harness>>;
+}
+
+/// The point a plugin with a changing set of harnesses contributes its `HarnessSource` to.
+pub const HARNESS_SOURCE: Point<dyn HarnessSource> = Point::new("runtime.harnesses", 1);
+
+/// Every harness: the built-in contributions to `runtime.harness@1` first, then each source's in order, an id already
+/// taken dropped (a built-in always wins). The one way to list harnesses (ADR-0158).
+pub fn harnesses(ctx: &wisp_kernel::Ctx) -> Vec<std::sync::Arc<dyn Harness>> {
+    merged(ctx.contributions(&HARNESS), ctx.contributions(&HARNESS_SOURCE).iter().map(|s| s.harnesses()))
+}
+
+/// The harness with id `id`, if any (`harnesses`' rule).
+pub fn harness(ctx: &wisp_kernel::Ctx, id: &str) -> Option<std::sync::Arc<dyn Harness>> {
+    harnesses(ctx).into_iter().find(|h| h.info().id == id)
+}
+
+/// `harnesses`' merge, without a `Ctx` (tests, a host seam).
+pub fn merged(
+    fixed: Vec<std::sync::Arc<dyn Harness>>,
+    sources: impl IntoIterator<Item = Vec<std::sync::Arc<dyn Harness>>>,
+) -> Vec<std::sync::Arc<dyn Harness>> {
+    let mut all = fixed;
+    for list in sources {
+        for h in list {
+            if !all.iter().any(|x| x.info().id == h.info().id) {
+                all.push(h);
+            }
+        }
+    }
+    all
+}
+
 /// [`Harness::project_hooks`]: paths relative to the project's folder (and its checkout's top).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ProjectHooks {

@@ -57,7 +57,7 @@ impl Drop for KillOnDrop {
 /// killed now, never left running with nobody reading it. One that already went (it answered without reading it, as
 /// `side_runs`' `noeol` can on a busy runner) is no refusal: what it printed is its answer.
 async fn send_prompt(handle: &wisp_proc::ChildHandle, stdin: &Stdin) -> Result<()> {
-    let Stdin::Bytes(b) = stdin else { return Ok(()) };
+    let (Stdin::Bytes(b) | Stdin::Stream(b)) = stdin else { return Ok(()) };
     if let Err(e) = handle.write(b.clone()) {
         if matches!(e, wisp_proc::ProcError::Exited) {
             return Ok(());
@@ -65,7 +65,10 @@ async fn send_prompt(handle: &wisp_proc::ChildHandle, stdin: &Stdin) -> Result<(
         let _ = handle.kill().await;
         return Err(e.into());
     }
-    handle.close_stdin();
+    // a stream stays open for the driver's writes (ADR-0158)
+    if matches!(stdin, Stdin::Bytes(_)) {
+        handle.close_stdin();
+    }
     Ok(())
 }
 

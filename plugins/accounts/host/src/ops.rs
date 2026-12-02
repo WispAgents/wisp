@@ -8,7 +8,6 @@ use wisp_accounts_api::{AccountsOut, AddOut, HOLD_KIND, PLUGIN_ID};
 use wisp_accounts_core::accounts::{self, Refused};
 use wisp_accounts_core::watch;
 use wisp_kernel::{Ctx, Setup, WireError};
-use wisp_runtime_api::HARNESS;
 
 use crate::{Slot, State, folders, harness, lock, now, run, signin, state, store};
 
@@ -91,7 +90,7 @@ pub(crate) fn register(s: &mut Setup, slot: &Slot) {
     on!(s, slot, c::List, |st, ctx, a| Ok(out(&ctx, &st, &a.agent)));
     on!(s, slot, c::Harnesses, |st, ctx, _a| {
         let mut v = Vec::new();
-        for h in ctx.contributions(&HARNESS).into_iter().filter(|h| h.accounts().is_some()) {
+        for h in wisp_runtime_api::harnesses(&ctx).into_iter().filter(|h| h.accounts().is_some()) {
             let agent = h.info().id.clone();
             let w = lock(&st.watch).get(&agent).cloned().unwrap_or_default();
             v.push(c::HarnessAccounts { accounts: out(&ctx, &st, &agent).accounts, watch: watch::view(&w), agent });

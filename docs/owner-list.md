@@ -104,3 +104,9 @@ Push, CI green on every OS, merge PR #756, release through release.yml, install 
 | # | Point | Status |
 |---|---|---|
 | 1 | New task's dropdowns and menus aren't consistent; Delegate's is the best, use it for all | done: in the phone apps Mode, Runs on, More (⋯), Start later and the harness picker open as Delegate's bottom sheet (handle, title, ✕) on Android and iOS (packages/ui/src/controls/Menu.tsx `SheetMenus`, HarnessPicker in a Sheet; packages/ui/test/composer-sheets.test.tsx). The project chip still opens the ⌘P project switcher (shared with the Tasks bar) |
+
+## Any harness from the Agents page, 2026-12-02
+
+| # | Point | Status |
+|---|---|---|
+| 1 | A user can set up a harness wisp doesn't support, easily, from the Agents page | backend done (ADR-0158, `wisp.acp` behind `acp.enabled`): any ACP agent from the registry or a command line becomes a harness; the Settings UI waits on the mock pick (A dialog / B inline) |

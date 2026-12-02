@@ -95,8 +95,7 @@ impl HarnessKind {
         let call = ctx.root_call();
         let agents = ctx.run_json(&call, "runtime.agents", serde_json::json!({})).await.unwrap_or_default();
         let me = agents.as_array().and_then(|l| l.iter().find(|a| a["id"] == name).cloned()).unwrap_or_default();
-        let npm =
-            ctx.contributions(&wisp_runtime_api::harness::HARNESS).into_iter().find(|x| x.info().id == name).and_then(|x| x.npm_package());
+        let npm = wisp_runtime_api::harnesses(ctx).into_iter().find(|x| x.info().id == name).and_then(|x| x.npm_package());
         let plan = install_plan(h, me["available"] == true, me["version"].as_str(), npm.as_deref());
         match plan {
             None => Ok(()),

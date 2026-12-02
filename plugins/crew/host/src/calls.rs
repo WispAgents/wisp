@@ -19,7 +19,7 @@ pub(crate) fn default_agent(ctx: &Ctx) -> String {
         return "auto".into();
     }
     // the harnesses this wisp has, in the order the runtime picks its first from (`runtime.harness@1`)
-    let ids: Vec<String> = ctx.contributions(&wisp_runtime_api::HARNESS).iter().map(|h| h.info().id.clone()).collect();
+    let ids: Vec<String> = wisp_runtime_api::harnesses(ctx).iter().map(|h| h.info().id.clone()).collect();
     ctx.setting("runtime.launch")
         .and_then(|v| v.get("agent")?.as_str().map(str::to_owned))
         .filter(|a| ids.contains(a))

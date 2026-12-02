@@ -17,7 +17,7 @@ path = "src/main.rs"
 # scripts that name it.
 default = ["proc", "all-plugins"]
 full = ["default"]
-all-plugins = ["cli", "events", "threads", "resources", "workflows", "factory", "share", "history", "settings", "runtime", "claude", "codex", "cursor", "opencode", "copilot", "grok", "antigravity", "accounts", "git", "worktrees", "ship", "review", "risk", "issues", "terminal", "lsp", "machine", "machines", "grid-client", "crew", "goal", "later", "budget", "router", "automations", "learn", "channels", "telegram", "slack", "discord", "github", "email", "ntfy", "push", "mcp", "connectors", "stuff", "plugins", "telemetry", "posthog", "update", "termctx", "sandbox", "computer"]
+all-plugins = ["cli", "events", "threads", "resources", "workflows", "factory", "share", "history", "settings", "runtime", "claude", "codex", "cursor", "opencode", "copilot", "grok", "antigravity", "acp", "accounts", "git", "worktrees", "ship", "review", "risk", "issues", "terminal", "lsp", "machine", "machines", "grid-client", "crew", "goal", "later", "budget", "router", "automations", "learn", "channels", "telegram", "slack", "discord", "github", "email", "ntfy", "push", "mcp", "connectors", "stuff", "plugins", "telemetry", "posthog", "update", "termctx", "sandbox", "computer"]
 proc = ["dep:wisp-proc"]
 cli = ["dep:wisp-cli"]
 resources = ["dep:wisp-resources"]
@@ -34,6 +34,7 @@ cursor = ["dep:wisp-cursor"]
 opencode = ["dep:wisp-opencode"]
 copilot = ["dep:wisp-copilot"]
 grok = ["dep:wisp-grok"]
+acp = ["dep:wisp-acp-host"]
 antigravity = ["dep:wisp-antigravity"]
 accounts = ["dep:wisp-accounts"]
 git = ["dep:wisp-git"]
@@ -112,6 +113,7 @@ wisp-cursor = { path = "../../plugins/cursor/host", optional = true }
 wisp-opencode = { path = "../../plugins/opencode/host", optional = true }
 wisp-copilot = { path = "../../plugins/copilot/host", optional = true }
 wisp-grok = { path = "../../plugins/grok/host", optional = true }
+wisp-acp-host = { path = "../../plugins/acp/host", optional = true }
 wisp-antigravity = { path = "../../plugins/antigravity/host", optional = true }
 wisp-accounts = { path = "../../plugins/accounts/host", optional = true }
 wisp-git = { path = "../../plugins/git/host", optional = true }

@@ -3,9 +3,9 @@
 use std::sync::Arc;
 
 use wisp_kernel::{BoxFuture, Ctx, Result as WireResult, WireError};
+use wisp_runtime_api::Harness;
 use wisp_runtime_api::hooks::{BeforeRun, BeforeRunCtx};
 use wisp_runtime_api::points::{AFTER, BLOCK, OUTCOME, PROMPT, RUN, SUMMARY};
-use wisp_runtime_api::{HARNESS, Harness};
 
 use super::{Slot, rt};
 use crate::host::{Emitted, Host};
@@ -47,7 +47,7 @@ impl Host for CtxHost {
         self.ctx.run_hook::<BeforeRun>(&self.ctx.root_call(), c)
     }
     fn harnesses(&self) -> Vec<Arc<dyn Harness>> {
-        self.ctx.contributions(&HARNESS)
+        wisp_runtime_api::harnesses(&self.ctx)
     }
     fn spawn(&self, fut: BoxFuture<'static, ()>) {
         self.ctx.spawn(fut);

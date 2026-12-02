@@ -90,8 +90,7 @@ impl State {
             self.save().await;
             return None;
         };
-        let name = ctx
-            .contributions(&wisp_runtime_api::harness::HARNESS)
+        let name = wisp_runtime_api::harnesses(ctx)
             .iter()
             .find(|h| h.info().id == e.agent)
             .map_or_else(|| e.agent.clone(), |h| h.info().name.clone());

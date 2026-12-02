@@ -19,7 +19,7 @@ pub struct Where {
     pub user_home: PathBuf,
 }
 
-pub const DEFAULT: [&str; 54] = [
+pub const DEFAULT: [&str; 55] = [
     "cli",
     "events",
     "threads",
@@ -37,6 +37,7 @@ pub const DEFAULT: [&str; 54] = [
     "antigravity",
     "grok",
     "copilot",
+    "acp",
     "accounts",
     "git",
     "worktrees",
@@ -80,7 +81,7 @@ pub const BOX_OFF: [&str; 3] = ["machines", "update", "cli"];
 /// A team's hub box (ADR-0148 §8): a box that keeps machines, so its sandboxes are peers it reaches. People there still
 /// can't (every box and hub set denies `machines:*`); only plugins, on their own grants.
 pub const HUB_OFF: [&str; 2] = ["update", "cli"];
-pub const HEADLESS: [&str; 16] = [
+pub const HEADLESS: [&str; 17] = [
     "cli",
     "resources",
     "workflows",
@@ -94,6 +95,7 @@ pub const HEADLESS: [&str; 16] = [
     "antigravity",
     "grok",
     "copilot",
+    "acp",
     "git",
     "worktrees",
     "mcp",
@@ -168,6 +170,8 @@ fn add(g: PluginGroup, name: &str, at: &Where) -> PluginGroup {
         "grok" => g.add(wisp_grok::GrokPlugin),
         #[cfg(feature = "antigravity")]
         "antigravity" => g.add(wisp_antigravity::AntigravityPlugin),
+        #[cfg(feature = "acp")]
+        "acp" => g.add(wisp_acp_host::AcpPlugin),
         #[cfg(feature = "accounts")]
         "accounts" => g.add(wisp_accounts::AccountsPlugin),
         #[cfg(feature = "git")]
@@ -284,6 +288,7 @@ pub fn in_build(name: &str) -> bool {
         "copilot" => cfg!(feature = "copilot"),
         "grok" => cfg!(feature = "grok"),
         "antigravity" => cfg!(feature = "antigravity"),
+        "acp" => cfg!(feature = "acp"),
         "accounts" => cfg!(feature = "accounts"),
         "git" => cfg!(feature = "git"),
         "worktrees" => cfg!(feature = "worktrees"),

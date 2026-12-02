@@ -1,0 +1,27 @@
+[package]
+name = "wisp-acp-host"
+description = "wisp.acp host: any ACP agent as a harness (ADR-0158): the acp kind, runtime.harnesses@1, Settings → Agents' commands"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+tokio = { workspace = true, features = ["time", "fs"] }
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+wisp-kernel.workspace = true
+wisp-store.workspace = true
+wisp-proc.workspace = true
+wisp-resources-api.workspace = true
+wisp-runtime-api.workspace = true
+wisp-acp-api.workspace = true
+wisp-acp-core.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["test-util", "macros", "rt"] }
+
+[lints]
+workspace = true

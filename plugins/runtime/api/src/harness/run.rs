@@ -100,6 +100,9 @@ pub enum Stdin {
     Bytes(Vec<u8>),
     /// kept open: the parser writes to it (JSON-RPC harnesses, stream-json input)
     Pipe,
+    /// written first, then kept open for the parser's writes: a JSON-RPC harness whose agent waits for the client's
+    /// first request (ACP's `initialize`, ADR-0158). Additive (2026-12-02).
+    Stream(Vec<u8>),
 }
 
 /// The launch file a harness's MCP servers go in when its CLI reads them from a file (Claude's `--mcp-config`, Copilot's
