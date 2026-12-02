@@ -7,6 +7,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Removing several accounts at once removes them all**: two removes (or an add, a rename or a limit) landing at the
+  same moment could each read the account list, then save their own copy, so one put back an account the other had
+  just removed. Each change now reads and saves the list in one step, and the saved list is always the latest one.
 - **The grid and your team's hubs work from your harness**: `wisp mcp` (Claude Code, Codex, opencode, Cursor, …)
   offered none of the grid's tools, so an agent couldn't see your teams, hubs, sandboxes or sign-in. It now offers all
   30 of them (`grid-client_status`, `_hubs`, `_hub`, `_hubCall`, `_teams`, `_signin`, `_sandboxes`, …), and their

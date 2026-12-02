@@ -41,11 +41,30 @@ fn out(ctx: &Ctx, st: &State, agent: &str) -> AccountsOut {
     AccountsOut { accounts: accounts::view(&list, now(ctx)) }
 }
 
-async fn save(st: &State, agent: &str, list: Vec<accounts::Stored>) -> Result<(), WireError> {
-    let keep = if accounts::multi(&list) { list } else { Vec::new() };
-    lock(&st.accounts).insert(agent.to_owned(), keep.clone());
-    let a = agent.to_owned();
-    st.store.write(move |w| store::put_accounts(w, &a, &keep)).await.map_err(crate::store_err)
+/// Changes an agent's list in one step: `f` reads the list and returns the next one (or `None`: nothing to change),
+/// under the same lock that keeps it, so changes at once (removes from the page, a formula's rollback) never write
+/// over each other (removes reading the list, then saving it a lock later, put back b3: CI, 1 Dec). The store then
+/// saves the list as it is when its write runs, so the last write saved holds the latest list whatever their order.
+async fn change(
+    st: &Arc<State>,
+    agent: &str,
+    f: impl FnOnce(&[accounts::Stored]) -> Result<Option<Vec<accounts::Stored>>, WireError>,
+) -> Result<Option<Vec<accounts::Stored>>, WireError> {
+    let next = {
+        let mut all = lock(&st.accounts);
+        let Some(next) = f(all.get(agent).map_or(&[][..], Vec::as_slice))? else { return Ok(None) };
+        all.insert(agent.to_owned(), if accounts::multi(&next) { next.clone() } else { Vec::new() });
+        next
+    };
+    let (st2, a) = (st.clone(), agent.to_owned());
+    st.store
+        .write(move |w| {
+            let keep = lock(&st2.accounts).get(&a).cloned().unwrap_or_default();
+            store::put_accounts(w, &a, &keep)
+        })
+        .await
+        .map_err(crate::store_err)?;
+    Ok(Some(next))
 }
 
 macro_rules! on {
@@ -83,10 +102,9 @@ pub(crate) fn register(s: &mut Setup, slot: &Slot) {
     });
     on!(s, slot, c::Add, |st, ctx, a| {
         let h = many(&ctx, &a.agent)?;
-        let list = lock(&st.accounts).get(&a.agent).cloned().unwrap_or_default();
-        let next = accounts::add(&list, &a.id, &a.label, &a.kind, now(&ctx), &h.info().name).map_err(refused)?;
-        let id = next.last().map(|x| x.id.clone()).unwrap_or_default();
-        save(&st, &a.agent, next).await?;
+        let (t, name) = (now(&ctx), h.info().name.clone());
+        let next = change(&st, &a.agent, |l| accounts::add(l, &a.id, &a.label, &a.kind, t, &name).map(Some).map_err(refused)).await?;
+        let id = next.and_then(|n| n.last().map(|x| x.id.clone())).unwrap_or_default();
         let login = signin::start(&ctx, &st, h, &id).await.unwrap_or_else(|_| signin::view(&st, &a.agent, &id));
         let list = out(&ctx, &st, &a.agent).accounts;
         track(&ctx, "account", json!({ "agent": a.agent, "step": "added", "count": list.len() })).await;
@@ -95,16 +113,18 @@ pub(crate) fn register(s: &mut Setup, slot: &Slot) {
     });
     on!(s, slot, c::Update, |st, ctx, a| {
         many(&ctx, &a.agent)?;
-        let list = lock(&st.accounts).get(&a.agent).cloned().unwrap_or_default();
-        let next = accounts::update(&list, &a.account, a.label.as_deref(), a.kind.as_deref(), a.mv.as_deref()).map_err(refused)?;
-        save(&st, &a.agent, next).await?;
+        change(&st, &a.agent, |l| {
+            accounts::update(l, &a.account, a.label.as_deref(), a.kind.as_deref(), a.mv.as_deref()).map(Some).map_err(refused)
+        })
+        .await?;
         Ok(out(&ctx, &st, &a.agent))
     });
     on!(s, slot, c::Cool, |st, ctx, a| {
-        let mut list = lock(&st.accounts).get(&a.agent).cloned().unwrap_or_default();
-        if accounts::multi(&list) && accounts::cool(&mut list, &a.account, a.until, &a.why) {
-            save(&st, &a.agent, list).await?;
-        }
+        change(&st, &a.agent, |l| {
+            let mut list = l.to_vec();
+            Ok((accounts::multi(&list) && accounts::cool(&mut list, &a.account, a.until, &a.why)).then_some(list))
+        })
+        .await?;
         Ok(out(&ctx, &st, &a.agent))
     });
     // an early reset freed the account's plan (wisp.budget): it isn't at its limit until the old reset any more
@@ -113,10 +133,11 @@ pub(crate) fn register(s: &mut Setup, slot: &Slot) {
         let slot = freed.clone();
         async move {
             let Ok(st) = state(&slot) else { return };
-            let mut list = lock(&st.accounts).get(&e.agent).cloned().unwrap_or_default();
-            if accounts::uncool(&mut list, &e.account)
-                && let Err(err) = save(&st, &e.agent, list).await
-            {
+            let freed = change(&st, &e.agent, |l| {
+                let mut list = l.to_vec();
+                Ok(accounts::uncool(&mut list, &e.account).then_some(list))
+            });
+            if let Err(err) = freed.await {
                 tracing::warn!(error = %err.message, agent = %e.agent, "accounts: an early reset, not saved");
             }
         }
@@ -133,13 +154,13 @@ pub(crate) fn register(s: &mut Setup, slot: &Slot) {
         // the list as it is now, not as it was before the logout's wait: another remove (several at once, from the
         // page or a formula's rollback) saved in between, and the list read above would put its account back,
         // signed out and with no folder (PostHog alpha.15, 27 Nov: removes reported 2, 3, 1 accounts left)
-        let now_list = lock(&st.accounts).get(&a.agent).cloned().unwrap_or_default();
-        match accounts::remove(&now_list, &a.account) {
-            Ok(next) => save(&st, &a.agent, next).await?,
+        change(&st, &a.agent, |l| match accounts::remove(l, &a.account) {
+            Ok(next) => Ok(Some(next)),
             // a remove of the same account at once already took it out
-            Err(accounts::Refused::NotFound) => {}
-            Err(e) => return Err(refused(e)),
-        }
+            Err(accounts::Refused::NotFound) => Ok(None),
+            Err(e) => Err(refused(e)),
+        })
+        .await?;
         if let Some(spec) = h.accounts() {
             folders::remove(&st.home, &a.agent, spec, &a.account).await;
         }
