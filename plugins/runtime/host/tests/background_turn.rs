@@ -86,11 +86,13 @@ async fn a_blocks_protocol_answer_waits_on_its_background_command_until_the_defa
 async fn a_question_taken_back_while_the_cli_lingers_leaves_the_task_in_review() {
     use wisp_proc::ProcService as _;
     use wisp_runtime_api::model::SessionState;
-    let r = rig_with(Recorder::default()).await;
-    let id =
-        r.rt.create(StartArgs { prompt: "devserver hold unask-linger".into(), cwd: Some(tmp()), ..StartArgs::default() }).await.unwrap().id;
-    until("the CLI starts its dev server", || async { r.sim.live() == 1 }).await;
-    common::open("unask-linger");
+    let clock = wisp_testkit::FakeClock::at(1_700_000_000_000);
+    let settings = [("runtime.backgroundWait".to_owned(), serde_json::json!(1))].into();
+    let r = rig_timed(Recorder { settings, ..Recorder::default() }, clock.service()).await;
+    let id = r.rt.create(StartArgs { prompt: "devserver start it".into(), cwd: Some(tmp()), ..StartArgs::default() }).await.unwrap().id;
+    until("the turn waits on its background command", || waiting(&r, id.as_str())).await;
+    // its turn lands when runtime.backgroundWait runs out; its CLI then lingers for LINGER before it is let go
+    clock.advance(60_001);
     until("the turn ends", || ended(&r, id.as_str(), 0)).await;
     assert_eq!(r.sim.live(), 1, "the finished turn's CLI lingers");
     let ask = wisp_runtime_api::commands::AskArgs { id: id.clone(), question: "Keep going?".into(), options: Vec::new(), details: None };
