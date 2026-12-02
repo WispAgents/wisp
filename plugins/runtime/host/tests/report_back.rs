@@ -544,10 +544,19 @@ async fn stopping_a_lead_stops_its_delegate_elsewhere_there() {
 /// the lead's turn ended just before the Stop).
 #[tokio::test(flavor = "multi_thread")]
 async fn stopping_a_lead_after_its_turn_landed_lands_it() {
-    let r = common::rig_with(far_host(None)).await;
-    // its CLI answers, then stays (a dev server up) until it is let go: the stop comes while the run lingers
-    let id = Box::pin(far_lead_on(&r, "devserver hold farstop-landed-l", "m1")).await;
-    open("farstop-landed-l");
+    let clock = wisp_testkit::FakeClock::at(1_700_000_000_000);
+    let settings = [("runtime.backgroundWait".to_owned(), json!(1))].into();
+    let r = common::rig_timed(wisp_runtime::Recorder { settings, ..far_host(None) }, clock.service()).await;
+    // its CLI answers with a dev server still up; runtime.backgroundWait lands its turn, then the CLI lingers until
+    // it is let go: the stop comes while the run lingers
+    let id = Box::pin(far_lead_on(&r, "devserver start it", "m1")).await;
+    until("its turn waits on its dev server", || async {
+        let t = last(&r, id.as_str()).await.unwrap();
+        let page = r.rt.activity(t.id.as_str(), None).await.unwrap();
+        page.items.iter().any(|s| format!("{:?}", s.activity).contains("Waiting on background task"))
+    })
+    .await;
+    clock.advance(60_001);
     ended(&r, id.as_str()).await;
     assert_eq!(wisp_proc::ProcService::live(&r.sim), 1, "the lead's CLI lingers");
     until("it waits on far", || async { r.rt.get(id.as_str()).await.is_ok_and(|s| !waits_on(&s).is_null()) }).await;
