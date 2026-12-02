@@ -228,6 +228,15 @@
   /* split.css body.split .split-main, body.has-rail .split-main */
   [data-kit='split-main'] { grid-row: 1 / -1; grid-column: 2; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
   [data-kit='stage'][data-layout='split'] > [data-kit='split-main'] { background: var(--bg); }
+  /* a picked crew member's task keeps their page's glow at the top of the main area (crew-view.css cv-glow: the same
+     box, colours and blur, behind the content), so the task reads as theirs; the task's body lets it through */
+  [data-kit='stage'][data-layout='split'][data-rail] > [data-kit='split-main'][data-tint] { position: relative; isolation: isolate; overflow: hidden; }
+  [data-kit='stage'][data-layout='split'][data-rail] > [data-kit='split-main'][data-tint]::before {
+    content: ''; position: absolute; z-index: -1; left: 50%; top: -140px; width: min(760px, 140%); height: 440px; transform: translateX(-50%); pointer-events: none;
+    background: radial-gradient(closest-side, color-mix(in srgb, var(--pc) 34%, transparent), transparent), radial-gradient(closest-side at 72% 62%, color-mix(in srgb, var(--accent) 8%, transparent), transparent);
+    filter: blur(8px);
+  }
+  [data-kit='stage'][data-layout='split'][data-rail] > [data-kit='split-main'][data-tint] [data-kit='it-body'] { background: transparent; }
   /* split.css .split-grip */
   [data-kit='split-grip'] {
     position: absolute; z-index: 6; top: 0; bottom: 0; left: calc(var(--rail-w) + var(--side-w) - 7.5px); width: 7px; cursor: col-resize; touch-action: none;

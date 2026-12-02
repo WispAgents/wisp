@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { createNavigation, decodeNav, encodeNav, memoryHistory } from '../src/nav-url.ts';
 import { initialNav, navigate, type Intent, type Main, type Nav, type Overlay, type Side } from '../src/nav.ts';
 import { createScope } from '../src/scope.ts';
+import { subscribe } from '../src/signals.ts';
 import type { CrewId, ExtensionId, Json, SessionId } from '../src/types.ts';
 import { createViews } from '../src/views.ts';
 import { prng } from './helpers.ts';
@@ -150,7 +151,8 @@ test('model: after any intents, a task pane sits beside its own task, a toast le
       if (next.main.kind === 'home') assert.equal(next.side.kind, 'none', `seed ${seed}: ${intent.t} left a side pane on Home`);
       if (intent.t === 'openFromToast') assert.deepEqual(next.overlays, []);
       if (intent.t === 'rename') assert.equal(next, nav);
-      if (intent.t === 'markDone' && nav.main.kind === 'task' && nav.main.id === intent.id) assert.equal(next.main.kind, 'home');
+      // #354: Home, or the picked crew member's page the task was opened under
+      if (intent.t === 'markDone' && nav.main.kind === 'task' && nav.main.id === intent.id) assert.equal(next.main.kind, nav.pick ? 'crew' : 'home');
       assert.equal(new Set(next.overlays.map((o) => o.id)).size, next.overlays.length, 'one of each overlay');
       nav = next;
     }
@@ -271,4 +273,49 @@ test('a_file_in_the_changes_side_round_trips_through_the_url_and_a_path_out_of_t
   for (const bad of ['../etc/passwd', '/etc/passwd', 'a/../../b']) {
     assert.deepEqual(decodeNav(`/task/h%3At1?side=changes%3Ah%3At1&file=${encodeURIComponent(bad)}`).side, { kind: 'changes', id: 'h:t1' });
   }
+});
+
+test('a crew member picked on the rail stays picked while one of their tasks is open', () => {
+  const ADA = 'laptop:ada' as CrewId;
+  const page = run(wide, { t: 'openCrew', id: ADA });
+  assert.equal(page.pick, ADA);
+  // a task from their page: the pick stays, and the URL carries it so Back, a reload or a link keep it
+  const task = run(page, { t: 'openTask', id: T1 });
+  assert.deepEqual(task.main, { kind: 'task', id: T1 });
+  assert.equal(task.pick, ADA);
+  assert.equal(encodeNav(task), `/task/${encodeURIComponent(T1)}?crew=${encodeURIComponent(ADA)}`);
+  assert.equal(decodeNav(encodeNav(task)).pick, ADA);
+  assert.equal(run(wide, { t: 'restore', to: decodeNav(encodeNav(task)) }).pick, ADA);
+  // stepping to another task keeps it too; done / archived goes back to their page, not Home
+  assert.equal(run(task, { t: 'openTask', id: T2, replace: true }).pick, ADA);
+  assert.deepEqual(run(task, { t: 'archive', id: T1 }).main, { kind: 'crew', id: ADA });
+  // All with a task open: the task stays, the pick goes; on their page All is Home
+  const all = run(task, { t: 'unpick' });
+  assert.deepEqual(all.main, { kind: 'task', id: T1 });
+  assert.equal('pick' in all, false);
+  assert.deepEqual(run(page, { t: 'unpick' }).main, { kind: 'home' });
+  // Home, a view, or Back to Home drop it; a task opened with nothing picked has none
+  assert.equal(run(task, { t: 'home' }).pick, undefined);
+  assert.equal(run(task, { t: 'openView', id: 'crew.org' as ExtensionId, params: null }).pick, undefined);
+  assert.equal(run(task, { t: 'back' }).pick, undefined);
+  assert.equal(openT1.pick, undefined);
+  // nothing picked: unpick changes nothing (the same object, no history entry)
+  assert.equal(run(openT1, { t: 'unpick' }), openT1);
+  // a reload on their page (or a link to it) starts with them picked
+  const loaded = createNavigation({ scope: createScope(), width: 1280, history: memoryHistory(`/crew/${encodeURIComponent(ADA)}`) });
+  assert.equal(loaded.nav().pick, ADA);
+});
+
+test('a navigation made while the state changes (dropping a pick the task is not under) ends up in the URL', () => {
+  const history = memoryHistory('/');
+  const nav = createNavigation({ scope: createScope(), width: 1280, history });
+  const ADA = 'laptop:ada' as CrewId;
+  // the shell's rule, as a subscriber: a task opened under a pick it isn't in drops the pick
+  subscribe(nav.nav, (n) => {
+    if (n.pick !== undefined && n.main.kind === 'task' && n.main.id === T2) nav.navigate({ t: 'unpick' });
+  });
+  nav.navigate({ t: 'openCrew', id: ADA });
+  nav.navigate({ t: 'openTask', id: T2 });
+  assert.equal(nav.nav().pick, undefined);
+  assert.equal(history.read(), `/task/${encodeURIComponent(T2)}`);
 });

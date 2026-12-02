@@ -21,6 +21,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- Crew: opening a task from a crew member's page keeps that member picked: the rail keeps their face on (not All), the list keeps only their jobs their colour tint stays, and the task keeps the glow of their page at the top of the main area. All with a task open drops the pick and leaves the task open; a done or archived job goes back to their page; a task that isn't theirs drops the pick.
 - **New task keeps the project you picked.** Going back to New task (or reloading) picked the list's first project again; the project chosen in its selector is now kept on this device until you pick another one or change the task list's project filter.
 - CLI: an attached task no longer prints a column of "… thinking" lines; the thinking line shows only while it's the newest and the next step or phrase is drawn over it.
 - **`wisp ship <id>` right after wisp starts** said "Ship it works on worktree sessions" for a task that has a

@@ -13,6 +13,8 @@ import { TASK_PAGE_INPUTS, taskPagePreloads } from './warm-task.ts';
 import { Overlays } from './Overlays.tsx';
 import { Head, ListLoading, PickStripView, Rail, SidebarList, SidebarTop } from './Sidebar.tsx';
 import { crewTint, type TintMember } from './crew-tint.ts';
+import { pickHolds } from './crew-pick.ts';
+import { SESSION, type SessionRow } from '../rows.ts';
 import { flatRow } from './rows-view.ts';
 import { escLeavesLauncher, stackView } from './stack-page.ts';
 import { besideTask, listDrag, listShown, listWidth, panelWidth } from './pane-widths.ts';
@@ -98,15 +100,23 @@ export function App(props: { readonly clients: Clients; readonly recent: Readabl
   // this wisp's own setting, not whichever computer's row came first (doc25c)
   const tintSetting = useSignal(homeSetting(shell.client, 'crew.tint'));
   const tint = createMemo(() => {
-    const n = nav().main;
+    // the pick, not the page: it stays while one of their tasks is open
+    const pick = nav().pick;
     const picked =
-      n.kind === 'crew'
+      pick !== undefined
         ? crew()
             .map((r) => flatRow<TintMember>(r))
             // the page is keyed `<peer>:<id>`, a member's row by its bare id (the tint never matched)
-            .find((m) => m.id === n.id || m.id === String(n.id).slice(String(n.id).indexOf(':') + 1))
+            .find((m) => m.id === pick || m.id === String(pick).slice(String(pick).indexOf(':') + 1))
         : undefined;
     return crewTint(picked, tintSetting());
+  });
+  // a task that isn't the picked member's (a toast, ⌘K, a link): the pick goes, the task stays open (v1 crew.js reveal)
+  const sessionRows = useSignal(shell.client.entities.list<SessionRow>(SESSION));
+  createEffect(() => {
+    const n = nav();
+    if (n.pick === undefined || n.main.kind !== 'task') return;
+    if (!pickHolds(String(n.pick), String(n.main.id), sessionRows())) shell.navigate({ t: 'unpick' });
   });
   // the list and the side panel: shown or hidden, and as wide as you dragged them (v1 wisp.sideHidden, wisp.sideW,
   // the panel's pref.w), kept on this device. A drag shows at once and is saved as it's let go.

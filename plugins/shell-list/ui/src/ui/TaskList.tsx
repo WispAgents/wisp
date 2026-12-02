@@ -53,15 +53,16 @@ function ListBody(): JSX.Element {
   const t = env.shell.t;
   const sections = useSignal(env.model.sections);
   const view = useSignal(env.model.view.value);
-  // a crew member's page open: the list holds only their jobs (v1 crew.js inPick), with v1's empty line
+  // a crew member picked (their page, or one of their tasks open): the list holds only their jobs (v1 crew.js inPick), with v1's empty line
   const nav = useSignal(env.shell.nav);
   const members = useSignal(env.client.entities.list<{ id: string; name: string }>('crew_member'));
   // the member's bare id: the page is keyed `<peer>:<id>`, while a member's row and a task's `crew.id` carry the bare
   // one (keyed, the list held none of their jobs and its empty line read "No tasks for yet.")
   const picked = createMemo(() => {
-    const m = nav().main;
-    if (m.kind !== 'crew') return undefined;
-    const id = String(m.id);
+    // the pick, not the page: it stays while one of their tasks is open
+    const pick = nav().pick;
+    if (pick === undefined) return undefined;
+    const id = String(pick);
     return id.slice(id.indexOf(':') + 1);
   });
   createEffect(() => env.model.setCrew(picked()));

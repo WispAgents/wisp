@@ -61,14 +61,13 @@ export function Rail(): JSX.Element {
       allLabel={shell.t('shell.rail.all')}
       orgLabel={shell.t('shell.rail.org')}
       addLabel={shell.t('shell.rail.add')}
-      allOn={nav().main.kind !== 'crew'}
+      // the pick stays while one of their tasks is open (nav's pick), so the face stays on and All off
+      allOn={nav().pick === undefined}
       orgOn={nav().main.kind === 'view' && String((nav().main as { id?: unknown }).id) === 'crew.org'}
-      pickedId={(() => {
-        const m = nav().main;
-        return m.kind === 'crew' ? String(m.id) : undefined;
-      })()}
+      pickedId={nav().pick === undefined ? undefined : String(nav().pick)}
       members={members()}
-      onAll={() => shell.navigate({ t: 'home' })}
+      // All: a member's page goes Home with the pick; a task that's open stays open (v1 crew.js pickAll)
+      onAll={() => shell.navigate(nav().main.kind === 'task' ? { t: 'unpick' } : { t: 'home' })}
       onMember={(id) => shell.navigate({ t: 'openCrew', id: id as never })}
       onOrg={() => shell.navigate({ t: 'openView', id: 'crew.org' as never, params: null as Json })}
       // wisp.crew's editor (an overlay view; without that plugin, navigation drops it)
@@ -286,10 +285,10 @@ export function SidebarList(props: { readonly onNew: () => void; readonly homeOn
   // a crew member picked on the rail: the list holds only their jobs (v1 crew.js inPick)
   const crew = useSignal(shell.client.entities.list<CrewRow>('crew_member'));
   const picked = createMemo(() => {
-    const m = nav().main;
-    if (m.kind !== 'crew') return undefined;
+    const pick = nav().pick;
+    if (pick === undefined) return undefined;
     // the page is keyed `<peer>:<id>`, a member's row by its bare id
-    const id = String(m.id);
+    const id = String(pick);
     const bare = id.slice(id.indexOf(':') + 1);
     return crew().find((c) => c.id === id || c.id === bare);
   });
