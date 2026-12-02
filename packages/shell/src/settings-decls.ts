@@ -30,6 +30,8 @@ export const SHELL_SETTINGS = [
   { key: 'shell.home.usageHeight', type: 'int', min: 0, max: 400, default: 35, scope: 'device' },
   /** the room Home's cards under Needs you took last time (wisp.budget's Spare allowance), held while they load */
   { key: 'shell.home.cardsHeight', type: 'int', min: 0, max: 800, default: 0, scope: 'device' },
+  /** New task's place, picked in its selector: project ids (where it starts first), 'none' (No folder), '' (the list's) */
+  { key: 'shell.home.place', type: 'string', default: '', scope: 'device' },
   /** the project the list shows (the top bar's chips): a project's id, or 'all' (v1 wisp.filter) */
   { key: 'shell.projectFilter', type: 'string', default: 'all', scope: 'device' },
   /** the phone apps' computer filter (the Tasks bar's title): a peer id, or 'all' (ADR-0065 step 13) */

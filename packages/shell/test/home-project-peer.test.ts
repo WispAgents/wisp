@@ -2,7 +2,7 @@
 // the first one by id or by place in the list, so on this computer it could start in the box's folder: runtime.create
 // refused it ("Not a project folder … it isn't on this computer") and Send looked stuck.
 import { expect, test } from 'vitest';
-import { isOn, launchProject } from '../src/frame/project-pick.ts';
+import { isOn, launchProject, placeValue, readPlace } from '../src/frame/project-pick.ts';
 import type { ProjectView } from '../src/frame/rows-view.ts';
 import home from '../src/frame/HomeView.tsx?raw';
 
@@ -36,4 +36,15 @@ test('another_computers_project_is_placed_from_its_own_computer', () => {
   expect(home).toMatch(/const from = \(p\?\.peer \?\? home\) as PeerId;/);
   expect(home).toMatch(/placeOn\(\{ cwd: p\.path, peer, home: from,/);
   expect(home).toMatch(/peers\.status\(from\)\(\)\.kind !== 'online'/);
+});
+
+// going back to New task picked another project: its pick was a plain signal, reset on each visit to the list's first
+test('new_tasks_place_pick_is_kept_and_read_back', () => {
+  expect(readPlace(placeValue(['b', 'c']))).toEqual({ where: 'b', also: ['c'] });
+  expect(readPlace(placeValue([]))).toEqual({ where: 'none', also: undefined });
+  expect(readPlace('')).toEqual({ where: undefined, also: undefined });
+  expect(readPlace(undefined)).toEqual({ where: undefined, also: undefined });
+  // the selector's pick is a device setting, not a signal Home's next mount starts over
+  expect(home).toMatch(/settings\.get\('shell\.home\.place'\)/);
+  expect(home).not.toMatch(/const \[where, setWhere\] = createSignal/);
 });

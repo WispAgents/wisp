@@ -42,7 +42,7 @@ import { MAX_RUNNERS, newGroup, nextRun } from './runs-small.ts';
 import { barMode, firstRunTools, launcherFull, type BarMode } from './first-run.ts';
 import { sandboxPeers, targetValue, whereItems } from './where.ts';
 import { placeOn } from './run-on.ts';
-import { dirsOf, isOn, launchOf, launchProject, parsePick, pickLabel, pickedProjects, placePick } from './project-pick.ts';
+import { dirsOf, isOn, launchOf, launchProject, parsePick, pickLabel, pickedProjects, placePick, placeValue, readPlace } from './project-pick.ts';
 import { openPlaces, releasePlaces, type PlaceTarget } from './project-switch.ts';
 import { openRunOn, releaseRunOn, type RunOnTarget } from './runon-switch.ts';
 import { promptKeys, remember, sentStore } from './prompt-keys.ts';
@@ -338,7 +338,6 @@ export function HomeView(props: { readonly onBack?: () => void }): JSX.Element {
   const [picking, setPicking] = createSignal(false);
   // `+` → Formula or task file…: what the picked file adds to the task, until its chip's ✕ (./formula-pick.ts)
   const [formula, setFormula] = createSignal<FormulaPick>();
-  const [where, setWhere] = createSignal<string | undefined>(undefined); // a project id, 'none', or the first project
   const [tipAt, setTipAt] = createSignal(0);
   // each visit to Home draws its own order of tips
   const tipSeed = Math.floor(Math.random() * 2 ** 32);
@@ -404,9 +403,16 @@ export function HomeView(props: { readonly onBack?: () => void }): JSX.Element {
   // (runtime.create `dirs`, F-comp-47) until you leave one out with its ×; + on any other chip (or ⌘-click) adds it
   const listFilter = useSignal(shell.projectFilter?.value ?? (() => 'all'));
   const listPick = createMemo(() => launchOf(parsePick(listFilter()), projects()));
-  const [ownAlso, setOwnAlso] = createSignal<readonly string[] | undefined>(undefined);
-  // the pick over the list changed (its ids, not a new projects list: an added folder or a rename keeps what + added)
-  createEffect(on(() => `${listPick().start ?? ''}|${listPick().also.join(',')}`, () => setOwnAlso(undefined), { defer: true }));
+  // the place picked in New task's own selector (`shell.home.place`): its ids, where it starts first, or 'none' for No
+  // folder; '' follows the list's pick. Kept on this device, so going back to Home (or a reload) finds the project
+  // you picked, not the list's first again (it was a plain signal, reset on every visit)
+  const placeSaved = useSignal(() => String(shell.client.settings.get('shell.home.place')() ?? ''));
+  const savePlace = (v: string): void => void shell.client.settings.set('shell.home.place', v).catch(() => undefined);
+  const where = (): string | undefined => readPlace(placeSaved()).where;
+  const ownAlso = (): readonly string[] | undefined => readPlace(placeSaved()).also;
+  // the pick over the list changed: New task follows it again. Keyed on the setting itself, not on the projects it
+  // resolves to, which change as the list loads on each visit (that would drop your own pick every time you come back)
+  createEffect(on(() => parsePick(listFilter()).join(','), () => savePlace(''), { defer: true }));
   // the list holds every connected computer's projects (a cloud box's `app` at /home/wisp/…): the one on this computer
   // first when two share a name, and the default is one of this computer's, never a folder that isn't here
   const onHome = (p: { peer?: string } | undefined): boolean => isOn(p, home);
@@ -602,7 +608,8 @@ export function HomeView(props: { readonly onBack?: () => void }): JSX.Element {
     setVary(undefined);
     // the other folders it works in: on this computer only (another one has its own checkouts, placed per folder later)
     const dirs = target() === home && onHome(p) ? dirsOf(p, also(), projects().filter(onHome)) : [];
-    setOwnAlso(undefined);
+    // the folders it also worked in go with this task; where it starts stays for the next one
+    savePlace(where() ?? '');
     // Try it two ways: one runtime.trial for both runs (linked, a worktree each), both rows at once
     const startTrial = (attachments: readonly Attachment[], cwd: string): boolean => {
       if (!tried || !p || !group) return false;
@@ -796,8 +803,7 @@ export function HomeView(props: { readonly onBack?: () => void }): JSX.Element {
   const placeTarget: PlaceTarget = {
     pick: () => placePick(project()?.id, also()),
     set: (ids) => {
-      setWhere(ids[0] ?? 'none');
-      setOwnAlso(ids.slice(1));
+      savePlace(placeValue(ids));
     },
     other: () => shell.navigate({ t: 'openOverlay', overlay: { kind: 'dialog', id: 'shell.projects' as never, params: null } }),
   };
