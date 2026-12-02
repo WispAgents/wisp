@@ -487,10 +487,11 @@ fn read_answer() -> String {
 /// Paths in specs that name a file of the formula's own (a skill's `path`) made absolute from `base`: the server
 /// reads them, from wherever it runs. URLs and absolute paths stay as they are.
 pub fn anchor_paths(resources: &mut [wisp_resources_api::Resource], base: &Path) {
-    // a trigger declared in a repo's formula starts its work in that repo when it names no project (a workflow it
-    // started ran in an empty scratch folder; workflows QA rounds 19, 23)
+    // a trigger or a recipe (`tasks:`) declared in a repo's formula starts its work in that repo when it names no
+    // project (a workflow a trigger started ran in an empty scratch folder, workflows QA rounds 19, 23; `wisp run
+    // <recipe>` too, QA 2026-12-02)
     if base.join(".git").exists() {
-        for r in resources.iter_mut().filter(|r| r.kind == "trigger") {
+        for r in resources.iter_mut().filter(|r| r.kind == "trigger" || r.kind == "task") {
             let empty = r.spec.get("project").and_then(Value::as_str).is_none_or(str::is_empty);
             if empty && let Some(o) = r.spec.as_object_mut() {
                 o.insert("project".into(), Value::String(base.display().to_string()));
