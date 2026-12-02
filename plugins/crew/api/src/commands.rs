@@ -107,7 +107,7 @@ pub struct MemberBody {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub cron: Option<String>,
-    /// how many of their jobs may run at once (1 when left out)
+    /// how many of their jobs may run at once (2 when left out)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub parallel: Option<f64>,
