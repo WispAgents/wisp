@@ -195,6 +195,11 @@ pub struct TaskFact {
     pub title: String,
     /// its folder (a trigger's `project` matches it)
     pub cwd: String,
+    /// the folder it stands for when it runs in a copy (a wisp worktree): the repo's own, with the same subfolder, so
+    /// a trigger declared on the project hears its tasks wherever they run. Additive (2026-12-02).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub project: Option<String>,
     pub agent: String,
     /// the crew member whose job it is
     #[serde(default, skip_serializing_if = "Option::is_none")]
