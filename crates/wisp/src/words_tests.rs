@@ -414,6 +414,8 @@ fn one_word_or_a_word_and_ids_is_never_a_task_and_says_what_to_type() {
         (&["rm", "123"], "wisp runtime delete <id>"),
         (&["delete", "01a1ef07823670f68eb62f4ddb8ededc"], "wisp runtime delete <id>"),
         (&["kill", "123"], "wisp stop <id>"),
+        (&["archive", "01a1ef07823670f68eb62f4ddb8ededc"], "wisp runtime archive <id>"),
+        (&["unarchive", "last"], "wisp runtime archive <id> --archived false"),
         (&["upgrade"], "wisp update"),
         (&["agents"], "wisp accounts harnesses"),
         (&["top"], "wisp ls --watch"),
