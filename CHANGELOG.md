@@ -42,6 +42,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **A recipe declared in a repo's `.wisp/` ran in an empty scratch folder**: `wisp run <recipe>` (and the app's
   Recipes) started it under no project. A recipe with no `project:` now runs in the repo that declares it, as its
   triggers already do.
+- **`wisp archive <id>` said only "isn't a command"**: it now says `wisp runtime archive <id>` (and `unarchive`, with
+  `--archived false`).
 - **New task sends again when a cloud box is connected.** The project list holds every connected computer's
   projects, and New task could default to a box's project (`app` at `/home/wisp/…`) while running on this computer:
   the server refused the folder and Send looked stuck. New task now starts in one of this computer's projects; a

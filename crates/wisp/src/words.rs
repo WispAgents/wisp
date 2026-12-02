@@ -121,6 +121,9 @@ const INSTEAD: &[(&str, &str)] = &[
     ("upgrade", "wisp update"),
     // QA round 15 #6: Fork is a task's ⋯ in the app
     ("fork", "wisp runtime fork --id <id> (Fork… in a task's ⋯)"),
+    // QA 2026-12-02: `wisp archive <id>` said only "isn't a command"
+    ("archive", "wisp runtime archive <id> (Archive in a task's ⋯)"),
+    ("unarchive", "wisp runtime archive <id> --archived false"),
     // QA round 13 #3: read-only intents get read-only answers (`top` was "did you mean wisp stop?")
     ("agents", "wisp accounts harnesses (the agents it can run)"),
     ("top", "wisp ls --watch (your tasks, live)"),
