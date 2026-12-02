@@ -240,6 +240,23 @@ async fn attached_run_answers_a_question_inline_and_replies_from_the_box() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn done_in_the_reply_box_marks_the_task_done_and_leaves() {
+    let dir = temp("serve-cli-done");
+    let (serve, port) = start(&dir);
+    let api = Api { http: reqwest::Client::new(), port, n: 0.into() };
+    let mut t = Pty::spawn(&dir, port, &["fix the add bug", "--agent", "claude"]);
+    let seen = t.expect("Enter to leave");
+    assert!(seen.contains("/done to finish"), "the box says how: {seen}");
+    let id = api.cmd("runtime.list", json!({})).await[0]["id"].as_str().unwrap().to_owned();
+    t.keys("/done\r");
+    t.expect("marked done");
+    assert_eq!(t.exit(), 0, "{}", t.text());
+    assert_eq!(api.cmd("runtime.get", json!({ "id": id })).await["state"], "done");
+    assert_eq!(api.turns(&id).await.len(), 1, "/done is no follow-up");
+    drop(serve);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn ctrl_c_detaches_and_a_second_ctrl_c_stops() {
     let dir = temp("serve-cli-ctrlc");
     let (serve, port) = start_with(&dir, &[("FAKE_HANG", "1")]);

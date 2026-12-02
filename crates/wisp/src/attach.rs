@@ -59,16 +59,49 @@ pub(crate) fn answer_refused(e: &CliError) -> String {
     if e.status() == 409 { "That question was already answered or replaced: nothing was sent.".to_owned() } else { e.to_string() }
 }
 
+/// A "… thinking" line is on screen without its newline: whatever is written next goes over it.
+static TRANSIENT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Takes a transient line off the screen (carriage return, erase line) before anything else is written.
+fn clear_transient(o: &mut impl Write) {
+    if TRANSIENT.swap(false, std::sync::atomic::Ordering::Relaxed) {
+        let _ = write!(o, "\r\x1b[2K");
+    }
+}
+
 fn out_line(text: &str) {
     let mut o = std::io::stdout().lock();
+    clear_transient(&mut o);
     let _ = writeln!(o, "{text}");
     let _ = o.flush();
 }
 
-fn prompt(text: &str) {
+/// A line shown only until the next one: in a terminal it's left without its newline and the next write erases it;
+/// in a pipe it's a plain line.
+fn transient_line(text: &str) {
+    if !std::io::stdout().is_terminal() {
+        return out_line(text);
+    }
     let mut o = std::io::stdout().lock();
+    clear_transient(&mut o);
     let _ = write!(o, "{text}");
     let _ = o.flush();
+    TRANSIENT.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
+fn prompt(text: &str) {
+    let mut o = std::io::stdout().lock();
+    clear_transient(&mut o);
+    let _ = write!(o, "{text}");
+    let _ = o.flush();
+}
+
+/// What the reply box takes to mark the task done and leave (the GUI's Mark done).
+const DONE_WORDS: [&str; 2] = ["/done", "/d"];
+
+/// The reply box's hint: Enter leaves, `/done` marks the task done (unless it already is), anything else replies.
+fn reply_hint(state: &str) -> &'static str {
+    if state == "done" { "Enter to leave, or reply ›" } else { "Enter to leave, /done to finish, or reply ›" }
 }
 
 fn b64(bytes: &[u8]) -> String {
@@ -430,6 +463,7 @@ pub async fn attach(c: &Client, home: &Path, id: &str, mode: Mode) -> Result<i32
             for o in outs {
                 match o {
                     Out::Line(l) => out_line(&l),
+                    Out::Thinking(l) => transient_line(&l),
                     Out::Answer(lines) => {
                         out_line("");
                         print_lines(&lines, &st);
@@ -453,10 +487,7 @@ pub async fn attach(c: &Client, home: &Path, id: &str, mode: Mode) -> Result<i32
                             return Ok(i32::from(state == "error"));
                         }
                         if mode.interactive && !matches!(asking, Prompt::Ask(..)) {
-                            out_line(&format!(
-                                "\n{}",
-                                term::dim(&st, &format!("{}  · Enter to leave, or reply ›", state_line(&st, &state)))
-                            ));
+                            out_line(&format!("\n{}", term::dim(&st, &format!("{}  · {}", state_line(&st, &state), reply_hint(&state)))));
                             prompt("› ");
                             asking = Prompt::Reply;
                         }
@@ -486,6 +517,19 @@ pub async fn attach(c: &Client, home: &Path, id: &str, mode: Mode) -> Result<i32
                         }
                     }
                     Prompt::Reply if text.is_empty() => return Ok(0),
+                    Prompt::Reply if DONE_WORDS.contains(&text.to_ascii_lowercase().as_str()) => {
+                        match c.cmd("runtime.setState", json!({ "id": id, "state": "done" })).await {
+                            Ok(_) => {
+                                out_line(&term::dim(&st, "  ✓ marked done"));
+                                return Ok(0);
+                            }
+                            Err(e) => {
+                                out_line(&format!("  ✗ {e}"));
+                                prompt("› ");
+                                asking = Prompt::Reply;
+                            }
+                        }
+                    }
                     Prompt::Reply => {
                         if let Err(e) = c.cmd("runtime.followUp", json!({ "id": id, "text": text })).await {
                             out_line(&format!("  ✗ {e}"));

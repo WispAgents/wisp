@@ -25,8 +25,9 @@ verbs over the HTTP routes, and polling for everything that changed.
   - the run streams over the task's topic (wisp-sync's Rust `SyncClient`, like the phone): its steps, then
     the answer drawn by the terminal block renderers;
   - a question or an approval is asked inline (a number or your own words);
-  - a reply box after the answer sends a follow-up into the same task, and a line typed while it runs is
-    queued.
+  - a reply box after the answer sends a follow-up into the same task (`/done` marks it done and leaves, Enter
+    alone just leaves), and a line typed while it runs is queued;
+  - "… thinking" shows only while it's the newest line: the next step or phrase is drawn over it.
 - Ctrl-C detaches (the task keeps running, and `wisp attach <id>` is printed); a second Ctrl-C within
   2 s stops it. `-d` returns at once with the id; outside a terminal that's the default, and `--wait`
   blocks. `wisp attach <id>`, `wisp show <id> --watch` and `wisp ls --watch` follow a task or the list

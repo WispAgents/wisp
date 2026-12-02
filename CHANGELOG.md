@@ -7,6 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- CLI: type `/done` (or `/d`) in the reply box after a task's answer to mark it done and leave, as the GUI's Mark done.
 - **Your team's hub (or your cloud wisp) is an MCP server any harness can add**: `claude mcp add --transport http acme
   https://acme.grid.trywisp.dev/api/mcp`, `codex mcp add acme --url …`, or any client's "remote MCP server" setting.
   The first time, it opens the grid in your browser: you sign in and click Allow, with no key to paste and no wisp
@@ -16,6 +17,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- CLI: an attached task no longer prints a column of "… thinking" lines; the thinking line shows only while it's the newest and the next step or phrase is drawn over it.
 - **New task sends again when a cloud box is connected.** The project list holds every connected computer's
   projects, and New task could default to a box's project (`app` at `/home/wisp/…`) while running on this computer:
   the server refused the folder and Send looked stuck. New task now starts in one of this computer's projects; a
