@@ -105,7 +105,7 @@ fn turns_of(text: &str) -> Vec<Turn> {
             let Out::Event(ev) = o else { continue };
             // the kit's event as the runtime's (wisp.claude's `to_runtime`, without its stats clean-up: steps carry none)
             let Ok(ev) = wisp_runtime_api::HarnessEvent::from_v1(ev.to_json()) else { continue };
-            if let Effect::Append(a) | Effect::Waiting(a) = activity::apply(&mut head, &ev, false, &|_| false) {
+            if let Effect::Append(a) | Effect::Waiting(a) = activity::apply(&mut head, &ev) {
                 let bytes = serde_json::to_vec(&a).map_or(0, |b| b.len());
                 turn.steps.push((at - t0, a.kind(), bytes));
             }

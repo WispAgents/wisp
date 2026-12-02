@@ -36,6 +36,9 @@ pub const ENV_REMOVE: [&str; 10] = [
 ];
 const SUBAGENT_MODELS: [&str; 2] = ["haiku", "sonnet"];
 pub const APPROVE_TOOL: &str = "mcp__wisp__approve";
+/// Claude Code's own wake-ups and session crons: under `-p` the process ends with the turn, so they never fire. Off
+/// where wisp's server gives the agent `resume_later`, wisp's scheduler, which brings it back.
+pub const WAKE_TOOLS: [&str; 4] = ["ScheduleWakeup", "CronCreate", "CronDelete", "CronList"];
 /// Claude in Chrome's tools (`--chrome`): allowed with the rest of the run's MCP servers, or in Edits every navigate,
 /// click and screenshot would wait on wisp's approval card.
 pub const CHROME_TOOLS: &str = "mcp__claude-in-chrome";
@@ -222,7 +225,7 @@ pub fn launch(run: &HarnessRun, bin: &str) -> Launch {
         files.push(LaunchFile { path: MCP_CONFIG_FILE.into(), contents: serde_json::json!({ "mcpServers": run.mcp_servers }).to_string() });
     }
     // a side discussion's writes go to wisp in whatever mode it runs (its main task's, Full auto too)
-    if run.mcp_servers.contains_key("wisp") && (run.mode == Mode::Edits || (run.gate && run.side)) {
+    if run.approves() {
         args.push("--permission-prompt-tool".into());
         args.push(APPROVE_TOOL.into());
     }
@@ -242,10 +245,12 @@ pub fn launch(run: &HarnessRun, bin: &str) -> Launch {
         args.push("--allowedTools".into());
         args.extend(allowed);
     }
-    // its built-in subagents would bypass the user's team; Plan that runs commands has its edit tools off
+    // its built-in subagents would bypass the user's team; Plan that runs commands has its edit tools off; its own
+    // schedulers die with the turn, so it waits with wisp's `resume_later`
     let off: Vec<&str> = if run.delegating { vec!["Task", "Agent", "Workflow"] } else { Vec::new() }
         .into_iter()
         .chain(EDIT_TOOLS.into_iter().filter(|_| plan_runs))
+        .chain(WAKE_TOOLS.into_iter().filter(|_| run.mcp_servers.contains_key("wisp")))
         .collect();
     if !off.is_empty() {
         args.push("--disallowedTools".into());
@@ -325,7 +330,7 @@ mod tests {
         assert!(a.contains(
             "--permission-mode acceptEdits --model opus --effort high --resume c1 --fork-session --no-session-persistence --mcp-config"
         ));
-        assert!(a.contains("--permission-prompt-tool mcp__wisp__approve --allowedTools mcp__wisp --disallowedTools Task Agent Workflow --add-dir /a /up --verbose"));
+        assert!(a.contains("--permission-prompt-tool mcp__wisp__approve --allowedTools mcp__wisp --disallowedTools Task Agent Workflow ScheduleWakeup CronCreate CronDelete CronList --add-dir /a /up --verbose"));
         assert!(a.contains("--mcp-config {tmp}/wisp-mcp.json --permission-prompt-tool"), "a file of the run's own: {a}");
         // a forked task's first run keeps its copy (audit fork-claude-session-lost: its next turn resumed a session
         // that was never written); a /btw's copy (above) is thrown away
@@ -449,7 +454,22 @@ mod tests {
             vec![Attachment { path: Some("/up/pic.png".into()), mime: "image/png".into(), size: 3, ..Attachment::default() }];
         let open = launch(&open, "claude").args;
         assert_eq!(flag(&open, "--permission-mode"), "bypassPermissions", "Claude Code's plan mode refuses commands with side effects");
-        assert_eq!(after(&open, "--disallowedTools"), ["Task", "Agent", "Workflow", "Edit", "MultiEdit", "Write", "NotebookEdit"]);
+        assert_eq!(
+            after(&open, "--disallowedTools"),
+            [
+                "Task",
+                "Agent",
+                "Workflow",
+                "Edit",
+                "MultiEdit",
+                "Write",
+                "NotebookEdit",
+                "ScheduleWakeup",
+                "CronCreate",
+                "CronDelete",
+                "CronList"
+            ]
+        );
         let sys = flag(&open, "--append-system-prompt");
         assert!(sys.starts_with("SYS\n\n# Plan mode\n\n"), "{sys}");
         assert!(sys.contains("can't change the project's files") && sys.contains("run commands, tests, builds and the app"));

@@ -109,6 +109,8 @@ impl Runtime {
         // a fallback you set carries on first; only with none left does it wait for the reset
         let fallback = self.moves_on(&s, &mut turn, &mut landing).await;
         let waits = fallback.is_none() && self.waits_reset(&s, &mut turn, &mut landing);
+        // background commands still running end with its CLI: its agent hears so on its next turn
+        crate::more::keep_stopped_background(&mut s, &head.background);
         self.apply_landing(&mut s, &landing, later_by.as_deref());
         let (s0, t0, l) = (s.clone(), turn.clone(), &landing); // its events ride on the write (ADR-0074)
         self.persist_emitting(&mut s, vec![turn.clone()], |sum| Self::end_events(&s0, &t0, interrupted, l, sum, &text)).await?;

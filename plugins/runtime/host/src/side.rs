@@ -93,7 +93,7 @@ const MAX_STEPS: usize = 500;
 fn take(out: ParserOutput, side: &mut SideOut, head: &mut Head, done: &mut bool) {
     for e in out.events {
         if !*done
-            && let Effect::Append(step) = activity::apply(head, &e, true, &|_| false)
+            && let Effect::Append(step) = activity::apply(head, &e)
             && side.activity.len() < MAX_STEPS
         {
             side.activity.push(step);

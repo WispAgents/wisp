@@ -6,6 +6,7 @@
 
 mod agents;
 mod ask;
+mod background;
 mod blocked;
 mod btw;
 mod crew_member;
@@ -34,6 +35,7 @@ use crate::runtime::Runtime;
 
 pub(crate) use agents::Rounds;
 pub(crate) use ask::{ask_id, reconcile_ask};
+pub(crate) use background::{keep_stopped_background, take_stopped_background};
 pub(crate) use propose::take_applied;
 pub(crate) use quick::QuickRuns;
 pub(crate) use report_back::{lead_of, still_working};
