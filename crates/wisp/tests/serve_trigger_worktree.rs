@@ -48,8 +48,16 @@ async fn a_project_trigger_hears_its_tasks_in_a_worktree() {
     let s = api.cmd("runtime.get", json!({ "id": id })).await;
     assert_ne!(s["cwd"], json!(repo.display().to_string()), "it ran in a worktree: {s}");
     api.cmd("runtime.setState", json!({ "id": id, "state": "done" })).await;
-    let tried = api.cmd("automations.trigger.test", json!({ "name": "after-done" })).await;
-    let mine = tried.as_array().unwrap().iter().find(|t| t["key"].as_str().is_some_and(|k| k.starts_with(&id))).cloned();
-    let mine = mine.unwrap_or_else(|| panic!("its task.done is tried: {tried}"));
+    // its task.done reaches the durable event log (what `trigger test` reads) after setState answers
+    let at = std::time::Instant::now();
+    let (mine, tried) = loop {
+        let tried = api.cmd("automations.trigger.test", json!({ "name": "after-done" })).await;
+        let mine = tried.as_array().unwrap().iter().find(|t| t["key"].as_str().is_some_and(|k| k.starts_with(&id))).cloned();
+        if let Some(mine) = mine {
+            break (mine, tried);
+        }
+        assert!(at.elapsed() < std::time::Duration::from_secs(60), "its task.done is tried: {tried}");
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    };
     assert_eq!(mine["result"], "would start", "the project's trigger hears its worktree task: {tried}");
 }
