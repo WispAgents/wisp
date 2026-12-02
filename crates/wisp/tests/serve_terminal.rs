@@ -327,17 +327,19 @@ async fn a_restarted_app_slow_to_exit_ends_on_its_own_and_gets_its_own_port_back
     // SO_REUSEADDR (ports.rs tests)
     let app = dir.join("slow_app.py");
     let clean = dir.join("clean.txt");
+    // each signal it gets, with the time: a failure says whether it was signalled twice or cut off early (CI only)
+    let signals = dir.join("signals.txt");
     std::fs::write(
         &app,
         "import os, signal, socket, sys, time\n\
-         def bye(*_):\n    time.sleep(2.2); open(sys.argv[1], 'a').write('clean\\n'); sys.exit(0)\n\
+         def bye(n, *_):\n    open(sys.argv[2], 'a').write('%d at %.3f\\n' % (n, time.time())); time.sleep(2.2); open(sys.argv[1], 'a').write('clean\\n'); sys.exit(0)\n\
          signal.signal(signal.SIGHUP, bye); signal.signal(signal.SIGTERM, bye)\n\
          s = socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)\n\
          s.bind(('127.0.0.1', int(os.environ['PORT']))); s.listen()\n\
          while True:\n    c, _ = s.accept(); c.close()\n",
     )
     .unwrap();
-    let command = format!("exec python3 '{}' '{}'", app.display(), clean.display());
+    let command = format!("exec python3 '{}' '{}' '{}'", app.display(), clean.display(), signals.display());
     let answers = |p: u16| std::net::TcpStream::connect_timeout(&([127, 0, 0, 1], p).into(), Duration::from_millis(200)).is_ok();
     let up = |p: u16| async move {
         let until = Instant::now() + Duration::from_secs(15);
@@ -350,10 +352,17 @@ async fn a_restarted_app_slow_to_exit_ends_on_its_own_and_gets_its_own_port_back
     let own = first["port"].as_u64().unwrap();
     up(u16::try_from(own).unwrap()).await;
     let t0 = Instant::now();
+    let t0_unix = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs_f64();
     let again = api.cmd("terminal.run.start", json!({ "id": id, "command": command, "cols": 80, "rows": 24, "restart": true })).await;
     assert_eq!((again["started"].as_bool(), again["port"].as_u64()), (Some(true), Some(own)), "its own port back: {again}");
     assert!(t0.elapsed() >= Duration::from_millis(2100), "the old app was waited for ({:?})", t0.elapsed());
-    assert_eq!(std::fs::read_to_string(&clean).unwrap_or_default(), "clean\n", "it ended on its own, not cut off by SIGKILL");
+    let took = t0.elapsed();
+    assert_eq!(
+        std::fs::read_to_string(&clean).unwrap_or_default(),
+        "clean\n",
+        "it ended on its own, not cut off by SIGKILL (the restart asked at {t0_unix:.3} and took {took:?}; the app's signals: {:?})",
+        std::fs::read_to_string(&signals).unwrap_or_default()
+    );
     up(u16::try_from(own).unwrap()).await;
     api.cmd("terminal.close", json!({ "kind": "run", "id": id })).await;
     drop(serve);
