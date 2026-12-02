@@ -19,6 +19,9 @@ pub const BACKLOG: usize = 12;
 pub enum Out {
     /// an activity or status line
     Line(String),
+    /// "… thinking": shown only while it's the newest line; a terminal draws the next line over it, so a run reads
+    /// thinking, then its phrase, then thinking again, never a column of old "thinking" lines
+    Thinking(String),
     /// the answer of a turn, drawn
     Answer(Vec<String>),
     /// the task waits on the user: a question or an approval, with its choices
@@ -242,7 +245,7 @@ impl View {
                 continue;
             }
             if let Some(line) = activity(&a, s, &cwd) {
-                out.push(Out::Line(line));
+                out.push(if st(&a, "kind") == "thinking" { Out::Thinking(line) } else { Out::Line(line) });
             }
         }
         let mut answered_now = false;
@@ -312,6 +315,7 @@ mod tests {
         out.iter()
             .flat_map(|o| match o {
                 Out::Line(l) => vec![l.clone()],
+                Out::Thinking(l) => vec![format!("TRANSIENT{l}")],
                 Out::Answer(a) => a.clone(),
                 Out::Ask { question, .. } => vec![format!("ASK {question}")],
                 Out::Answered => vec!["ANSWERED".into()],
@@ -353,7 +357,7 @@ mod tests {
             },
         };
         let out = v.ops(vec![log], &s, &r);
-        assert_eq!(lines(&out), ["  ▸ Read math.js", "  … thinking"]);
+        assert_eq!(lines(&out), ["  ▸ Read math.js", "TRANSIENT  … thinking"]);
         let done = json!({ "id": "T1", "idx": 0, "body": { "status": "done", "presentation": { "v": 1, "blocks": [{ "type": "hero", "title": "Fixed add", "status": "done", "summary": "a + b" }] } } });
         let out = v.ops(vec![up("turn", "T1", done), up("session", "S", session("review", Value::Null))], &s, &r);
         assert_eq!(lines(&out), ["✓ Fixed add", "  a + b", "IDLE review"]);
