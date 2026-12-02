@@ -762,6 +762,13 @@ pub async fn reply(c: &Client, f: &Flags, args: &[String], limit: Duration) -> R
         let w = wait(c, id, limit).await?;
         return shown(c, f, id, Some(w)).await;
     }
+    // `@rev …`: asked of Rev in the task, as the app's reply box does
+    if text.trim_start().starts_with('@')
+        && let Some(who) = crate::mention_cli::ask(c, &whole_id(c, id).await?, text).await?
+    {
+        out(f, &json!({ "asked": who }), &format!("  ✓ asked {}: the answer lands under your message (wisp show {id})", who.join(" and ")));
+        return Ok(0);
+    }
     let mut a = json!({ "id": id, "text": text });
     if f.yes {
         a["confirmLimit"] = json!(true);
