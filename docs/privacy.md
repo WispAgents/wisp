@@ -115,9 +115,9 @@ without your email address. It sets no advertising cookies and loads no tracking
 
 ### Book a demo
 
-The **Book a demo** section on the home page shows a Cal.com booking calendar, loaded from `cal.com`
-only when you scroll to it. If you book, the name, email and time you enter go to Cal.com, which
-sends us and you the invite. We use them only to hold the call and follow up on it.
+**Book a demo** opens our Cal.com booking page (`cal.com`); this site loads nothing from Cal.com. If you
+book, the name, email and time you enter go to Cal.com, which sends us and you the invite. We use them only to
+hold the call and follow up on it.
 
 ### The phone app waitlist
 

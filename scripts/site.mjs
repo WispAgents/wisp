@@ -254,21 +254,10 @@ const DOCS_URL = '/docs/';
 const DL = 'https://github.com/WispAgents/wisp/releases/latest/download';
 const GRID = 'https://grid.trywisp.dev';
 // Book a demo: a Cal.com event (cal.com/<user>/<event>). Cal.com emails the owner each booking with its time and
-// puts it on their calendar; the home page embeds the picker, every header links to it.
-const DEMO_CAL = 'trywisp/demo';
+// puts it on their calendar. Every header, the home page's section and the footer open its booking page in a new tab
+// (embedded, Cal.com draws a white frame around its picker that no style of ours reaches).
+const DEMO_CAL = 'mokhles-tz3cni/30min';
 const DEMO_URL = `https://cal.com/${DEMO_CAL}`;
-// The picker loads only when the section comes near the screen, so Cal.com's script never touches the first paint.
-const DEMO_JS = `<script>
-(function () { var el = document.getElementById('demo-cal'); if (!el || !('IntersectionObserver' in window)) return;
-var io = new IntersectionObserver(function (es) { if (!es.some(function (e) { return e.isIntersecting; })) return; io.disconnect();
-(function (C, A, L) { var p = function (a, ar) { a.q.push(ar); }; var d = C.document; C.Cal = C.Cal || function () { var cal = C.Cal; var ar = arguments; if (!cal.loaded) { cal.ns = {}; cal.q = cal.q || []; d.head.appendChild(d.createElement('script')).src = A; cal.loaded = true; } if (ar[0] === L) { var api = function () { p(api, arguments); }; var ns = ar[1]; api.q = api.q || []; if (typeof ns === 'string') { cal.ns[ns] = cal.ns[ns] || api; p(cal.ns[ns], ar); p(cal, ['initNamespace', ns]); } else p(cal, ar); return; } p(cal, ar); }; })(window, 'https://app.cal.com/embed/embed.js', 'init');
-Cal('init', 'demo', { origin: 'https://cal.com' });
-Cal.ns.demo('inline', { elementOrSelector: '#demo-cal', calLink: ${JSON.stringify(DEMO_CAL)}, config: { layout: 'month_view' } });
-Cal.ns.demo('ui', { hideEventTypeDetails: false, layout: 'month_view' });
-Cal.ns.demo('on', { action: 'linkReady', callback: function () { el.classList.add('loaded'); } });
-Cal.ns.demo('on', { action: 'bookingSuccessful', callback: function () { if (window.posthog && posthog.capture) posthog.capture('site demo booked'); } });
-}, { rootMargin: '600px 0px' }); io.observe(el); })();
-</script>`;
 
 // Usage counts (docs/privacy.md, "This site"): PostHog, loaded on the reader's first scroll, tap or key, or 4 s after the
 // page loaded, so its script never competes with the first paint or the first input (it was all of the home page's
@@ -438,7 +427,7 @@ ${head}</head>
       ${NAV.map(([t, h, c]) => `<a${c ? ` class="${c}"` : ''} href="${h}"${p === h || (h !== '/' && h.length > 1 && p.startsWith(h) && h !== DOCS_URL) ? ' aria-current="page"' : ''}>${t}</a>`).join('\n      ')}
     </nav>
     <a class="gh" href="${REPO}" rel="noopener">${GH_ICON}<span>GitHub</span></a>
-    <a class="btn ghost demo" href="/#demo" data-cta="demo"><span class="d-long">Book a demo</span><span class="d-short">Demo</span></a>
+    <a class="btn ghost demo" href="${DEMO_URL}" target="_blank" rel="noopener" data-cta="demo"><span class="d-long">Book a demo</span><span class="d-short">Demo</span></a>
     <a class="btn primary" href="/app.html">Get the app</a>
   </div>
 </header>
@@ -456,7 +445,7 @@ ${crumbs.length ? `<div class="wrap"><nav class="crumbs" aria-label="Breadcrumb"
       <li><a href="/cloud.html">Wisp Agents Cloud &amp; Grid</a></li>
       <li><a href="/agents/">Agents</a></li>
       <li><a href="/changelog.html">Changelog</a></li>
-      <li><a href="/#demo">Book a demo</a></li>
+      <li><a href="${DEMO_URL}" target="_blank" rel="noopener" data-cta="demo-footer">Book a demo</a></li>
     </ul></div>
     <div><h2>Learn</h2><ul>
       <li><a href="/docs/">Docs</a></li>
@@ -473,7 +462,7 @@ ${crumbs.length ? `<div class="wrap"><nav class="crumbs" aria-label="Breadcrumb"
   </div>
 </footer>
 ${PAGE_JS}
-${p === '/' ? DEMO_JS : ''}${ANALYTICS}
+${ANALYTICS}
 </body>
 </html>
 `;
@@ -789,16 +778,19 @@ ${sh('wisp ls --on "Acme hub"')}`,
       <div>
         <p class="eyebrow">Book a demo</p>
         <h2 id="demo-h">See Wisp Agents on your team’s work</h2>
-        <p class="muted">Thirty minutes with the people who build it. Pick a time that suits you; you get a calendar invite with the call link.</p>
+        <p class="muted">Thirty minutes with the people who build it, on a call. Bring a repo and the agents you use; we’ll show you how it fits.</p>
+        <p><a class="btn primary" href="${DEMO_URL}" target="_blank" rel="noopener" data-cta="demo-section">Pick a time ${ARROW}</a></p>
+      </div>
+      <div class="card demo-card">
+        <h3>What we’ll cover</h3>
         <ul>
           <li>Your agents running in parallel, on a repo like yours.</li>
           <li>Agents, projects and triggers declared as code, deployed to a team hub.</li>
           <li>Every line traced back to the task and the prompt that wrote it.</li>
-          <li>Wisp Agents Cloud, your own Grid, SSO and SCIM for your team.</li>
+          <li>Wisp Agents Cloud, your own Grid, SSO and SCIM.</li>
         </ul>
-        <p><a class="btn ghost" href="${DEMO_URL}" rel="noopener" data-cta="demo-page">Open the booking page ${ARROW}</a></p>
+        <p class="muted small">30 minutes · video call · you get a calendar invite with the link</p>
       </div>
-      <div class="demo-cal" id="demo-cal"><p class="muted small">Loading the calendar… or <a href="${DEMO_URL}" rel="noopener">book on Cal.com</a>.</p></div>
     </div>
   </section>
 

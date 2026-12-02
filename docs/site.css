@@ -147,10 +147,11 @@ section { padding: clamp(56px, 9vw, 104px) 0 0; }
 .pillar { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: clamp(24px, 4vw, 56px); align-items: start; }
 .pillar + .pillar { margin-top: clamp(48px, 7vw, 88px); }
 @media (max-width: 880px) { .pillar { grid-template-columns: 1fr; } }
-/* Book a demo: the Cal.com picker, held at its height so the page doesn't jump when it loads. */
-.demo-cal { min-height: 560px; border: 1px solid var(--line); border-radius: var(--r); background: var(--card); overflow: hidden; }
-.demo-cal > p { margin: 0; padding: 22px; }
-.demo-cal.loaded > p { display: none; }
+/* Book a demo: what the call covers, beside the Pick a time button. */
+.demo-card h3 { margin: 0; font-size: 1.05rem; }
+.demo-card ul { margin: 4px 0 6px; padding-left: 1.1em; }
+.demo-card li { margin: 0.35em 0; }
+.demo-card p { margin: 0; }
 .pillar ul { padding-left: 1.1em; margin: 0 0 1em; }
 .pillar li { margin: 0.3em 0; }
 .tag { display: inline-block; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent); border: 1px solid var(--accent); border-radius: 999px; padding: 1px 8px; vertical-align: middle; margin-left: 6px; }
