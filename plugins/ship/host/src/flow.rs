@@ -17,6 +17,36 @@ pub const STILL_WORKING: &str = "Still working: wait for it to finish, or stop i
 pub const ALREADY_SHIPPING: &str = "Already shipping: wait for it to land.";
 
 impl Ship {
+    /// The task, with an `origin` added since its worktree was made filled in (and kept): the worktree records its
+    /// remote once, so a repo started locally and given `git remote add origin` later was refused "no origin remote to
+    /// push to" for good (QA 2026-12-02).
+    pub(crate) async fn task_now(&self, call: &Call, session: &str) -> Result<ShipTask> {
+        let mut task = self.task(session)?;
+        let mut found = Vec::new();
+        for (i, r) in task.repos.iter().enumerate() {
+            if r.worktree.remote.as_deref().is_some_and(|x| !x.is_empty()) {
+                continue;
+            }
+            let Ok(repo) = self.shipper.repo(call, &r.worktree.path).await else { continue };
+            if repo.remote_url(call, "origin").await.ok().flatten().is_some_and(|u| !u.is_empty()) {
+                found.push(i);
+            }
+        }
+        if !found.is_empty() {
+            for &i in &found {
+                task.repos[i].worktree.remote = Some("origin".into());
+            }
+            self.tasks.update(session, |t| {
+                for &i in &found {
+                    if let Some(r) = t.repos.get_mut(i) {
+                        r.worktree.remote = Some("origin".into());
+                    }
+                }
+            });
+        }
+        Ok(task)
+    }
+
     pub(crate) async fn statuses(&self, call: &Call, task: &ShipTask) -> Vec<wisp_ship_api::RepoStatus> {
         let all = task.repos.iter().map(|r| self.shipper.status(call, &r.worktree, r.pr.as_ref()));
         join_all(all).await.into_iter().map(Result::unwrap_or_default).collect()
@@ -25,7 +55,7 @@ impl Ship {
     /// Ship it: commit, push and open (or update) the PR in each repo with something new. One repo ships
     /// even with nothing new (git says why); a failure names its repo and leaves PRs already opened.
     pub async fn ship_all(&self, call: &Call, session: &str, title: &str, body: &str, draft: bool) -> Result<Shipped> {
-        let mut task = self.task(session)?;
+        let mut task = self.task_now(call, session).await?;
         if task.repos.is_empty() {
             return Err(Refusal::Invalid(NO_TREE.into()).into());
         }
@@ -209,7 +239,7 @@ impl Ship {
     /// GET /sessions/:id/ship: each repo's branch and status; the first repo's at the top level, sums
     /// when there are several, and the draft message.
     pub async fn view(&self, call: &Call, session: &str, draft: &Draft) -> Result<Value> {
-        let task = self.task(session)?;
+        let task = self.task_now(call, session).await?;
         if task.repos.is_empty() {
             return Err(Refusal::Invalid(NO_TREE.into()).into());
         }

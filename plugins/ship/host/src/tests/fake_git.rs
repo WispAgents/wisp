@@ -25,6 +25,8 @@ pub struct GitState {
     pub push_fails: Option<String>,
     /// `git status` fails with this
     pub status_fails: Option<String>,
+    /// what `git remote get-url origin` says (None: no origin)
+    pub origin_url: Option<String>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -142,8 +144,8 @@ impl Repo for FakeRepo {
     fn files(&self, _call: &Call, _max: usize) -> F<Vec<String>> {
         done(Vec::new())
     }
-    fn remote_url(&self, _call: &Call, _remote: &str) -> F<Option<String>> {
-        done(None)
+    fn remote_url(&self, _call: &Call, remote: &str) -> F<Option<String>> {
+        done(if remote == "origin" { self.git.lock().origin_url.clone() } else { None })
     }
     fn fetch(&self, _call: &Call, req: FetchRequest) -> F<()> {
         self.log(format!("fetch {} {}", req.remote.unwrap_or_default(), req.refspec.unwrap_or_default()));

@@ -72,6 +72,23 @@ async fn ship_without_origin_says_so() {
     assert!(e.contains("origin"), "{e}");
 }
 
+/// QA 2026-12-02: the worktree records its remote when it's made; a repo started locally and given
+/// `git remote add origin` afterwards was refused "no origin remote" on every Ship. Ship reads origin again.
+#[tokio::test]
+async fn ship_finds_an_origin_added_after_the_worktree_was_made() {
+    let h = h();
+    let wts = h.track("t", &[("repo", None)]);
+    let mut task = h.task("t");
+    task.repos[0].worktree.remote = None;
+    h.ship.tasks.put(task);
+    h.dirty(&wts[0], 1);
+    h.git.lock().origin_url = Some("https://github.com/acme/repo.git".into());
+    h.ship.ship_all(&h.call, "t", "feat: x", "", false).await.unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(h.git.logged("push").len(), 1, "pushed to origin");
+    assert!(h.git.logged("push")[0].starts_with("push origin "), "{:?}", h.git.logged("push"));
+    assert_eq!(h.task("t").repos[0].worktree.remote.as_deref(), Some("origin"), "kept for the next look");
+}
+
 #[tokio::test]
 async fn a_second_ship_updates_the_open_pr() {
     let h = h();

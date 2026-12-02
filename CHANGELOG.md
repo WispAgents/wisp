@@ -27,6 +27,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - **Searching your tasks listed a task twice** when its title and one of its turns both held the words: once in
   `wisp runtime search`, and twice under the same key in ⌘K's past work. Each task now comes back once.
+- **Ship works on a repo you gave a remote after starting the task**: a task started in a local-only repo kept
+  saying "This repo has no origin remote to push to" after `git remote add origin …`, in the app and in `wisp ship`.
+  Ship now looks for `origin` again.
 - **The grid and your team's hubs work from your harness**: `wisp mcp` (Claude Code, Codex, opencode, Cursor, …)
   offered none of the grid's tools, so an agent couldn't see your teams, hubs, sandboxes or sign-in. It now offers all
   30 of them (`grid-client_status`, `_hubs`, `_hub`, `_hubCall`, `_teams`, `_signin`, `_sandboxes`, …), and their
