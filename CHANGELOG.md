@@ -34,6 +34,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   it in (as `wisp "…"` does): a task planned with `wisp later plan task --prompt …` (a relative `--folder` was dropped
   too), and the jobs of a member made with `wisp crew create` (the app's editor starts them in the open project). Both
   are where you are now.
+- **`wisp automations trigger test <name>` printed only "(none)"** for a trigger whose source had no recent events.
+  It now says what to give it (`--event @event.json`), as `wisp trigger test` does.
 - **New task sends again when a cloud box is connected.** The project list holds every connected computer's
   projects, and New task could default to a box's project (`app` at `/home/wisp/…`) while running on this computer:
   the server refused the folder and Send looked stuck. New task now starts in one of this computer's projects; a

@@ -37,6 +37,10 @@ pub fn said(id: &str, args: &Value, out: &Value, before: Option<&Value>) -> Opti
                 format!("  · factory run {run} has nothing working to stop")
             })
         }
+        // no events to try it on: what to give it, as `wisp trigger test` says (this printed "(none)"; QA 2026-12-02)
+        "automations.trigger.test" if out.as_array().is_some_and(Vec::is_empty) => {
+            Some("  no recent events of its source to try (give one: --event @event.json)\n  (a dry run: nothing started)".to_owned())
+        }
         "crew.checkin" | "crew.assign" => {
             let s = out.get("session")?;
             let (task, title, state) = (text(s, "id"), text(s, "title"), text(s, "state"));
@@ -170,6 +174,9 @@ mod tests {
     fn verbs_say_a_sentence_instead_of_a_field_dump_audit_h8() {
         let stop = said("factory.stop", &json!({ "id": "r1" }), &json!({ "stopping": true }), None).unwrap();
         assert!(stop.starts_with("  ✓ stopping factory run r1: its stations stop") && !stop.contains("true"), "{stop}");
+        let none = said("automations.trigger.test", &json!({ "name": "after-done" }), &json!([]), None).unwrap();
+        assert!(none.contains("no recent events of its source to try (give one: --event @event.json)"), "{none}");
+        assert_eq!(said("automations.trigger.test", &json!({}), &json!([{ "result": "would run" }]), None), None, "the table as before");
         let job = json!({ "session": { "id": "01a1", "title": "Zed · Check-in", "state": "running", "agent": "codex" } });
         assert_eq!(
             said("crew.checkin", &json!({ "id": "Zed" }), &job, None).unwrap(),
