@@ -80,6 +80,28 @@ pub async fn jobs(c: &Client, f: &Flags, prompt: &str) -> Result<Option<Vec<Valu
     Ok(Some(made))
 }
 
+/// `wisp reply <task> "@rev can you check this?"`: a reply that starts with members asks each of them in the task
+/// (`crew.ask`), their answer under it, as the app's reply box does; it went to the task's own agent with `@rev` in the
+/// words (QA 2026-12-02). The names of those asked; None when it doesn't start with members.
+pub async fn ask(c: &Client, task: &str, text: &str) -> Result<Option<Vec<String>>> {
+    let Some((names, words)) = leading(text) else { return Ok(None) };
+    let Ok(crew) = c.cmd("crew.list", json!({})).await else { return Ok(None) };
+    let crew = crew.as_array().cloned().unwrap_or_default();
+    let Some(members) = names.iter().map(|n| member(&crew, n)).collect::<Option<Vec<_>>>() else { return Ok(None) };
+    let who: Vec<String> = members.iter().filter_map(|m| m.get("name").and_then(Value::as_str).map(str::to_owned)).collect();
+    if words.is_empty() {
+        return Err(CliError::Usage(format!(
+            "what should {} look at? wisp reply {task} \"@{} <your question>\"",
+            who.join(" and "),
+            names.join(" @")
+        )));
+    }
+    for m in members {
+        c.cmd("crew.ask", json!({ "sessionId": task, "id": m["id"], "text": words })).await?;
+    }
+    Ok(Some(who))
+}
+
 #[cfg(test)]
 mod tests {
     use super::{leading, member};

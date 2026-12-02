@@ -10,7 +10,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - CLI: type `/done` (or `/d`) in the reply box after a task's answer to mark it done and leave, as the GUI's Mark done.
 - **`wisp "@ada add a subtract function"` gives Ada the job**, as New task's `@Ada …` does in the app: it
   started a task of your own with `@ada` in its words. Several members (`@ada, @bo: …`) each get the job; with one,
-  `--agent`/`--model`/`--effort`/`--mode` are that job's run. A word that isn't a member (`@README.md …`) stays a task.
+  `--agent`/`--model`/`--effort`/`--mode` are that job's run. A word that isn't a member (`@README.md …`) stays a task. And `wisp reply <task> "@ada can you check this?"` asks Ada in
+  that task, her answer under your message, as the app's reply box does (it went to the task's own agent).
 - **Your team's hub (or your cloud wisp) is an MCP server any harness can add**: `claude mcp add --transport http acme
   https://acme.grid.trywisp.dev/api/mcp`, `codex mcp add acme --url …`, or any client's "remote MCP server" setting.
   The first time, it opens the grid in your browser: you sign in and click Allow, with no key to paste and no wisp

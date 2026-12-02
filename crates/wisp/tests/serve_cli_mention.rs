@@ -51,7 +51,6 @@ async fn a_launch_that_starts_with_a_member_is_their_job() {
     let list = api.cmd("runtime.list", json!({})).await;
     assert_eq!(list.as_array().unwrap().len(), before + 2, "{out}{err}");
     assert!(out.contains("Bo's job") && out.contains("Ada's job"), "{out}");
-    let _ = bo;
 
     // a name alone starts nothing and says what's missing
     let n = api.cmd("runtime.list", json!({})).await.as_array().unwrap().len();
@@ -67,4 +66,16 @@ async fn a_launch_that_starts_with_a_member_is_their_job() {
     let id = out.split_whitespace().find(|w| w.len() == 32).unwrap();
     let task = api.cmd("runtime.get", json!({ "id": id })).await;
     assert_eq!(crew_of(&task), "", "{task}");
+
+    // a reply that starts with a member asks them in that task, as the app's reply box does
+    let (code, out, err) = wisp(&dir, port, &["reply", id, "@bo can you check this?"]);
+    assert_eq!(code, 0, "{out}{err}");
+    assert!(out.contains("asked Bo"), "{out}{err}");
+    let bo_jobs = api.cmd("crew.get", json!({ "id": bo })).await;
+    let mut asked = false;
+    for j in bo_jobs["jobList"].as_array().unwrap() {
+        let t = api.cmd("runtime.get", json!({ "id": j["sessionId"] })).await;
+        asked |= t.to_string().contains("can you check this?");
+    }
+    assert!(asked, "Bo was asked: {bo_jobs}");
 }
