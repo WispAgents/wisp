@@ -45,7 +45,7 @@
       "version": "1.0.0"
     }
   },
-  "permissions": ["router:read", "router:write", "stuff:read", "fs:read{path:~/.wisp/sessions}", "fs:write{path:~/.wisp/sessions}", "fs:write{path:~/.wisp/shots}", "proc:exec{bin:*}", "proc:spawn{bin:*}", "store:write{owner:runtime}", "telemetry:track", "worktrees:create", "accounts:write", "budget:read", "terminal:open", "terminal:input", "terminal:read", "terminal:close", "sandbox:place", "sandbox:bring", "sandbox:info", "machines:route", "machines:list", "machines:carry", "machines:bring", "machines:uncarry", "git:clone", "crew:read", "crew:assign", "crew:write", "connectors:agent.add"],
+  "permissions": ["router:read", "router:write", "stuff:read", "fs:read{path:~/.wisp/sessions}", "fs:write{path:~/.wisp/sessions}", "fs:write{path:~/.wisp/shots}", "proc:exec{bin:*}", "proc:spawn{bin:*}", "store:write{owner:runtime}", "telemetry:track", "worktrees:create", "accounts:write", "budget:read", "terminal:open", "terminal:input", "terminal:read", "terminal:close", "sandbox:place", "sandbox:bring", "sandbox:info", "machines:route", "machines:list", "machines:carry", "machines:bring", "machines:uncarry", "git:clone", "crew:read", "crew:assign", "crew:write", "connectors:agent.add", "mcp:session.set"],
   "server": {
     "builtin": "wisp-runtime"
   },
@@ -447,6 +447,13 @@
         "default": 0,
         "min": 0,
         "title": "Days a finished task stays in the list before it's archived (0: always)"
+      },
+      {
+        "key": "runtime.backgroundWait",
+        "type": "int",
+        "default": 120,
+        "min": 1,
+        "title": "Minutes a turn waits on the background commands its agent left running before wisp stops them"
       },
       {
         "key": "runtime.leanRuns",

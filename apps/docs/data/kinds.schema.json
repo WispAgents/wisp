@@ -1497,6 +1497,11 @@
           "description": "Auto: wisp picks the harness, model and thinking level for each task. Off until it's reworked (the owner, 2026-11-17): the one switch; the app hides Auto while it's off",
           "type": "boolean"
         },
+        "runtime.backgroundWait": {
+          "description": "Minutes a turn waits on the background commands its agent left running before wisp stops them",
+          "minimum": 1.0,
+          "type": "integer"
+        },
         "runtime.blocks": {
           "description": "wisp blocks: answers come as cards (off: plain markdown)",
           "type": "boolean"
