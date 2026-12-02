@@ -1,6 +1,6 @@
 // Pure tests for signal-only folding of finished turn transcripts (frame/transcript-group.ts).
 import { expect, test } from 'vitest';
-import { clusterLabel, groupFinishedSteps, MIN_CLUSTER } from '../src/frame/transcript-group.ts';
+import { chatClusterLabel, clusterLabel, groupFinishedSteps, MIN_CLUSTER } from '../src/frame/transcript-group.ts';
 import type { TranscriptStepRow } from '../src/frame/TurnTranscript.tsx';
 
 const T_STRINGS: Record<string, string> = {
@@ -16,6 +16,18 @@ const T_STRINGS: Record<string, string> = {
   'shell.task.group.thoughts.other': '{n} thoughts',
   'shell.task.group.actions.one': '1 action',
   'shell.task.group.actions.other': '{n} actions',
+  'shell.task.chatGroup.edits.one': 'edited 1 file',
+  'shell.task.chatGroup.edits.other': 'edited {n} files',
+  'shell.task.chatGroup.reads.one': 'read 1 file',
+  'shell.task.chatGroup.reads.other': 'read {n} files',
+  'shell.task.chatGroup.searches.one': 'searched once',
+  'shell.task.chatGroup.searches.other': 'searched {n} times',
+  'shell.task.chatGroup.commands.one': 'ran 1 command',
+  'shell.task.chatGroup.commands.other': 'ran {n} commands',
+  'shell.task.chatGroup.thoughts.one': 'thought once',
+  'shell.task.chatGroup.thoughts.other': 'thought {n} times',
+  'shell.task.chatGroup.actions.one': 'took 1 action',
+  'shell.task.chatGroup.actions.other': 'took {n} actions',
   'shell.task.steps.one': '1 step',
   'shell.task.steps.other': '{n} steps',
 };
@@ -183,4 +195,10 @@ test('thoughts stay surfaced as messages, never folded into the actions pill, in
     expect(quiet[1]?.kind === 'step' && quiet[1].step.kind).toBe('thinking');
     for (const e of quiet) if (e.kind === 'group') expect(e.counts.thoughts).toBe(0);
   }
+});
+
+test('chat mode says a cluster as what the agent did: one sentence, a capital first, commas between', () => {
+  expect(chatClusterLabel({ reads: 0, searches: 3, commands: 2, thoughts: 0, other: 0 }, 5, t)).toBe('Searched 3 times, ran 2 commands');
+  expect(chatClusterLabel({ edits: 1, reads: 12, searches: 1, commands: 0, thoughts: 0, other: 0 }, 14, t)).toBe('Edited 1 file, read 12 files, searched once');
+  expect(chatClusterLabel({ reads: 0, searches: 0, commands: 0, thoughts: 0, other: 0 }, 4, t)).toBe('Took 4 actions');
 });

@@ -179,6 +179,11 @@ fn commands(s: &mut Setup, slot: &Slot) {
             Ok(d)
         }
     });
+    pr_commands(s, slot);
+}
+
+/// What a shipped task's PR can do after it's open: refresh, details, merge, attach, fix conflicts, recheck.
+fn pr_commands(s: &mut Setup, slot: &Slot) {
     let sl = slot.clone();
     s.command::<api::Refresh, _, _>(move |ctx, call, a| {
         let sl = sl.clone();

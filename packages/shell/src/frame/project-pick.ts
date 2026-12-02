@@ -70,6 +70,18 @@ export function launchOf(ids: readonly string[], projects: readonly ProjectView[
  *  in; [] for No folder. The list's name = only that one, its + adds it (pickOnly / pickToggle, as over the list). */
 export const placePick = (start: string | undefined, also: readonly string[]): string[] => (start ? [start, ...also.filter((x, i) => x !== start && also.indexOf(x) === i)] : []);
 
+/** New task's own place pick as kept (`shell.home.place`): '' follows the list's pick, 'none' is No folder, else the
+ *  ids picked in its selector, where it starts first. `where` is undefined when it follows the list. */
+export function readPlace(value: string | undefined): { where: string | undefined; also: string[] | undefined } {
+  if (!value) return { where: undefined, also: undefined };
+  if (value === 'none') return { where: 'none', also: undefined };
+  const ids = parsePick(value);
+  return ids.length === 0 ? { where: undefined, also: undefined } : { where: ids[0], also: ids.slice(1) };
+}
+
+/** The value kept for a pick made in New task's selector: its ids, or 'none' for No folder. */
+export const placeValue = (ids: readonly string[]): string => (ids.length > 0 ? pickValue(ids) : 'none');
+
 /** Whether a project is on `home` (a row without its computer is this one's). */
 export function isOn(p: { readonly peer?: string } | undefined, home: string): boolean {
   return (p?.peer ?? home) === home;

@@ -9,7 +9,7 @@ import type { ShellContext } from '../contract.ts';
 import { parseInlineChatBlocks } from './chat-blocks.ts';
 import { changeFigures } from './rows-view.ts';
 import { stepIdOf, stepOpen, type StepOpen } from './step-open.ts';
-import { clusterLabel, groupFinishedSteps, type ClusterCounts } from './transcript-group.ts';
+import { chatClusterLabel, clusterLabel, groupFinishedSteps, type ClusterCounts } from './transcript-group.ts';
 import '../i18n/lazy.ts';
 
 const ICON: Readonly<Record<string, IconName>> = { read: 'read', edit: 'pen', run: 'terminal', error: 'warn', text: 'text', thinking: 'spark', tool: 'tool', search: 'search', agent: 'agent' };
@@ -266,7 +266,7 @@ export function TurnTranscript(props: {
                 <TimelineGroup
                   part="turn.transcript.group"
                   icon={groupIcon(g().counts)}
-                  label={clusterLabel(g().counts, g().items.length, t)}
+                  label={(props.chat ? chatClusterLabel : clusterLabel)(g().counts, g().items.length, t)}
                   count={g().items.length}
                   files={g().files}
                   expanded={open.isOpen(g().key)}

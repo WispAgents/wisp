@@ -164,6 +164,11 @@ export function renderTaskTurn(c: TurnCtx, tr: () => TurnRow): JSX.Element {
         <TurnTranscript steps={streamSteps()} changes={changes()} env={env} open={open} whole={whole} here={here} status={turn.status ?? ''} chat={chat.chatMode()} quiet={chat.chatMode() && !stepsShown()} answerCtx={turnAnswerCtx} t={t} />
       </Show>
     )));
+  /** the latest tool step's label, as the working line names it in Chat mode */
+  const currentStep = (): string | undefined => {
+    const last = steps().findLast((a) => a.kind !== 'text' && a.kind !== 'thinking');
+    return last ? here(last.label ?? last.kind) : undefined;
+  };
   const working = (): JSX.Element =>
     (made ??= runWithOwner(owner, () => (
       <WorkingPanel
@@ -174,7 +179,10 @@ export function renderTaskTurn(c: TurnCtx, tr: () => TurnRow): JSX.Element {
         status={
           (b as { by?: string }).by === 'compact'
             ? t('shell.work.compacting')
-            : t(s().state === 'waiting' ? 'shell.work.waiting' : 'shell.work.working', { name: harnessName() })
+            : s().state !== 'waiting' && chat.chatMode() && showStream() && currentStep()
+              ? // Chat mode's working line says what the agent does now (owner 2026-12-02, option A)
+                (currentStep() ?? '')
+              : t(s().state === 'waiting' ? 'shell.work.waiting' : 'shell.work.working', { name: harnessName() })
         }
         // a first turn counts from the send: its worktree and setup are part of the wait
         elapsed={duration(Math.max(0, tick() - (turn.idx === 0 ? Math.min(turn.started_at, s().created_at || turn.started_at) : turn.started_at)))}

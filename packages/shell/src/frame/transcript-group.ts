@@ -205,3 +205,19 @@ export function clusterLabel(counts: ClusterCounts, total: number, t: ShellConte
   if (counts.other > 0) parts.push(t(counts.other === 1 ? 'shell.task.group.actions.one' : 'shell.task.group.actions.other', { n: counts.other }));
   return parts.length > 0 ? parts.join(' · ') : t(total === 1 ? 'shell.task.steps.one' : 'shell.task.steps.other', { n: total });
 }
+
+/** Chat mode's line for a collapsed cluster, said as what the agent did (owner 2026-12-02, option A): "Edited 2 files,
+ * read 12 files, searched 3 times". Each part's key is lowercase; the line starts with a capital. */
+export function chatClusterLabel(counts: ClusterCounts, total: number, t: ShellContext['t']): string {
+  const kinds: readonly [string, number][] = [
+    ['edits', counts.edits ?? 0],
+    ['reads', counts.reads],
+    ['searches', counts.searches],
+    ['commands', counts.commands],
+    ['thoughts', counts.thoughts],
+    ['actions', counts.other],
+  ];
+  const parts = kinds.filter(([, n]) => n > 0).map(([k, n]) => t(`shell.task.chatGroup.${k}.${n === 1 ? 'one' : 'other'}`, { n }));
+  const line = parts.length > 0 ? parts.join(', ') : t(total === 1 ? 'shell.task.chatGroup.actions.one' : 'shell.task.chatGroup.actions.other', { n: total });
+  return line.charAt(0).toLocaleUpperCase() + line.slice(1);
+}
