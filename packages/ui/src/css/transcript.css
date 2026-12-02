@@ -173,6 +173,28 @@
   [data-kit='timeline'][data-chat][data-live] [data-kit='timeline-list']::before { bottom: 0; }
   /* and the orb sits on the status line's centre (its 24 px box was top-aligned in the taller row with Stop) */
   [data-kit='turn'][data-chat] [data-kit='working'][data-inline] { align-items: center; }
+  /* Chat mode is a quiet log (owner 2026-12-02, option A): the agent's messages are plain paragraphs (no rail, no
+     dots) and each run of tool calls between them is one dim line, its chevron first, that opens on click. */
+  [data-kit='timeline'][data-chat] [data-kit='timeline-list']::before { content: none; }
+  [data-kit='timeline'][data-chat] [data-kit='timeline-dot'] { display: none; }
+  [data-kit='timeline'][data-chat] [data-kit='timeline-msg'] { padding: var(--space-2) 0; }
+  [data-kit='timeline'][data-chat] [data-kit='timeline-step'][data-group] { padding-left: 0; }
+  [data-kit='timeline'][data-chat] [data-kit='timeline-step'][data-group]:not([data-open]) > button[data-kit='timeline-row'] {
+    gap: var(--space-2); min-height: var(--size-control-xs); padding: 0 var(--space-2) 0 0;
+    border-color: transparent; border-radius: var(--radius-sm); background: none; color: var(--faint);
+  }
+  [data-kit='timeline'][data-chat] [data-kit='timeline-step'][data-group]:not([data-open]) > button[data-kit='timeline-row']:hover { background: none; border-color: transparent; color: var(--muted); }
+  [data-kit='timeline'][data-chat] [data-kit='timeline-step'][data-group] > button[data-kit='timeline-row'] > [data-kit='timeline-icon'],
+  [data-kit='timeline'][data-chat] [data-kit='timeline-step'][data-group] [data-kit='timeline-group-count'] { display: none; }
+  [data-kit='timeline'][data-chat] [data-kit='timeline-step'][data-group] [data-kit='timeline-trail'] { order: -1; margin-left: 0; }
+  [data-kit='timeline'][data-chat] [data-kit='timeline-step'][data-group]:not([data-open]) [data-kit='timeline-chev'] { color: inherit; }
+  /* the working line closing a chat turn says what it does now, quietly: no orb, the step in muted shine */
+  [data-kit='turn'][data-chat] [data-kit='working'][data-inline] { padding-left: 0; }
+  [data-kit='turn'][data-chat] [data-kit='working'][data-inline] [data-kit='working-orb'] { display: none; }
+  [data-kit='turn'][data-chat] [data-kit='working'][data-inline] [data-kit='working-title'] { font-weight: var(--fw-regular); }
+  [data-kit='turn'][data-chat] [data-kit='working'][data-inline]:not([data-waiting]) [data-kit='working-title'] {
+    background-image: linear-gradient(100deg, var(--muted) 40%, var(--ink) 50%, var(--muted) 60%);
+  }
   [data-kit='timeline-step'][data-end='good'] [data-kit='timeline-icon'] { color: var(--good); }
   [data-kit='timeline-msg'] { flex-wrap: nowrap; align-items: flex-start; gap: var(--space-5); padding: var(--space-3) 0; }
   [data-kit='timeline-dot'] {
