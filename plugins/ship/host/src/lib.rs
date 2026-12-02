@@ -28,11 +28,15 @@ use wisp_ship_core::recheck::BOOT_DELAY_MS;
 /// The started ship, once its services are there. Each start puts its own (switched off and on, the
 /// new one's tasks and writer replace the old one's).
 #[derive(Debug, Default)]
-pub struct Cell(std::sync::RwLock<Option<Arc<Ship>>>);
+pub struct Cell(std::sync::RwLock<Option<Arc<Ship>>>, Arc<wire::Known>);
 
 impl Cell {
     pub fn get(&self) -> Option<Arc<Ship>> {
         self.0.read().unwrap_or_else(std::sync::PoisonError::into_inner).clone()
+    }
+    /// Each session's ship slot as last read or written (the writer's and the followers' shared view).
+    pub(crate) fn known(&self) -> Arc<wire::Known> {
+        self.1.clone()
     }
     fn set(&self, ship: Arc<Ship>) {
         *self.0.write().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(ship);
@@ -102,6 +106,19 @@ fn get(slot: &Slot) -> Result<Arc<Ship>> {
     slot.get().ok_or_else(|| wisp_kernel::WireError::unavailable("wisp.ship is starting"))
 }
 
+/// The ship, following task `id` now if it doesn't yet: ship learns the tasks with a worktree in a pass after it starts
+/// (`wire::boot`, 1.5 s on), so `wisp ship <id>` with wisp not running (the CLI starts it) was refused "Ship it works on
+/// worktree sessions" for a task that has one (QA 2026-12-02).
+async fn ready(ctx: &Ctx, call: &wisp_kernel::Call, slot: &Slot, id: &str) -> Result<Arc<Ship>> {
+    let ship = get(slot)?;
+    if ship.tasks.get(id).is_none()
+        && let Some(s) = wire::session(ctx, call, id).await
+    {
+        wire::follow_session(&ship, &slot.known(), &s);
+    }
+    Ok(ship)
+}
+
 fn commands(s: &mut Setup, slot: &Slot) {
     let sl = slot.clone();
     s.command::<api::Track, _, _>(move |_ctx, _call, task| {
@@ -115,7 +132,7 @@ fn commands(s: &mut Setup, slot: &Slot) {
     s.command::<api::View, _, _>(move |ctx, call, a| {
         let sl = sl.clone();
         async move {
-            let ship = get(&sl)?;
+            let ship = ready(&ctx, &call, &sl, &a.session).await?;
             let d = if a.draft.title.is_empty() { draft::draft_for(&ctx, &call, &a.session).await } else { a.draft };
             match ship.view(&call, &a.session, &d).await {
                 Ok(v) => Ok(v),
@@ -127,7 +144,7 @@ fn commands(s: &mut Setup, slot: &Slot) {
     s.command::<api::ShipIt, _, _>(move |ctx, call, a| {
         let sl = sl.clone();
         async move {
-            let ship = get(&sl)?;
+            let ship = ready(&ctx, &call, &sl, &a.session).await?;
             if let Err(e) = Ship::steward_mode_ok(&a.steward) {
                 return Err(why(&ctx, &call, &a.session, e).await);
             }
@@ -147,7 +164,7 @@ fn commands(s: &mut Setup, slot: &Slot) {
     s.command::<api::Write, _, _>(move |ctx, call, a| {
         let sl = sl.clone();
         async move {
-            let ship = get(&sl)?;
+            let ship = ready(&ctx, &call, &sl, &a.session).await?;
             // where the agent reads the diff: the task's worktree, else its folder
             let task = match ship.task(&a.session) {
                 Ok(t) => t,
@@ -162,20 +179,20 @@ fn commands(s: &mut Setup, slot: &Slot) {
         }
     });
     let sl = slot.clone();
-    s.command::<api::Refresh, _, _>(move |_ctx, call, a| {
+    s.command::<api::Refresh, _, _>(move |ctx, call, a| {
         let sl = sl.clone();
-        async move { Ok(get(&sl)?.refresh(&call, &a.session).await?) }
+        async move { Ok(ready(&ctx, &call, &sl, &a.session).await?.refresh(&call, &a.session).await?) }
     });
     let sl = slot.clone();
-    s.command::<api::Details, _, _>(move |_ctx, _call, a| {
+    s.command::<api::Details, _, _>(move |ctx, call, a| {
         let sl = sl.clone();
-        async move { Ok(get(&sl)?.details(&a.session).await?) }
+        async move { Ok(ready(&ctx, &call, &sl, &a.session).await?.details(&a.session).await?) }
     });
     let sl = slot.clone();
     s.command::<api::Merge, _, _>(move |ctx, call, a| {
         let sl = sl.clone();
         async move {
-            let out = match get(&sl)?.merge_all(&call, &a.session, a.admin).await {
+            let out = match ready(&ctx, &call, &sl, &a.session).await?.merge_all(&call, &a.session, a.admin).await {
                 Ok(o) => o,
                 Err(e) => return Err(why(&ctx, &call, &a.session, e).await),
             };
@@ -184,24 +201,25 @@ fn commands(s: &mut Setup, slot: &Slot) {
         }
     });
     let sl = slot.clone();
-    s.command::<api::Attach, _, _>(move |_ctx, call, a| {
+    s.command::<api::Attach, _, _>(move |ctx, call, a| {
         let sl = sl.clone();
-        async move { Ok(get(&sl)?.attach(&call, &a.session, &a.pr, a.remove).await?) }
+        async move { Ok(ready(&ctx, &call, &sl, &a.session).await?.attach(&call, &a.session, &a.pr, a.remove).await?) }
     });
     let sl = slot.clone();
-    s.command::<api::FixConflicts, _, _>(move |_ctx, call, a| {
+    s.command::<api::FixConflicts, _, _>(move |ctx, call, a| {
         let sl = sl.clone();
         async move {
-            get(&sl)?
+            ready(&ctx, &call, &sl, &a.session)
+                .await?
                 .fix_conflicts(&call, &a.session, true)
                 .await?
                 .ok_or_else(|| wisp_kernel::WireError::conflict("Could not start the fix: try again in a moment."))
         }
     });
     let sl = slot.clone();
-    s.command::<api::Recheck, _, _>(move |_ctx, call, a| {
+    s.command::<api::Recheck, _, _>(move |ctx, call, a| {
         let sl = sl.clone();
-        async move { Ok(get(&sl)?.recheck(&call, &a.session, a.lazy).await?) }
+        async move { Ok(ready(&ctx, &call, &sl, &a.session).await?.recheck(&call, &a.session, a.lazy).await?) }
     });
 }
 
@@ -246,20 +264,20 @@ impl Plugin for ShipPlugin {
 /// Stop, `wisp_ship_steward`, ADR-0132).
 fn follow_commands(s: &mut Setup, slot: &Slot) {
     let sl = slot.clone();
-    s.command::<api::CheckLog, _, _>(move |_ctx, _call, a| {
+    s.command::<api::CheckLog, _, _>(move |ctx, call, a| {
         let sl = sl.clone();
-        async move { Ok(get(&sl)?.check_log(&a.session, &a.url).await?) }
+        async move { Ok(ready(&ctx, &call, &sl, &a.session).await?.check_log(&a.session, &a.url).await?) }
     });
     let sl = slot.clone();
-    s.command::<api::PrDiff, _, _>(move |_ctx, _call, a| {
+    s.command::<api::PrDiff, _, _>(move |ctx, call, a| {
         let sl = sl.clone();
-        async move { Ok(get(&sl)?.pr_diff(&a.session, &a.url).await?) }
+        async move { Ok(ready(&ctx, &call, &sl, &a.session).await?.pr_diff(&a.session, &a.url).await?) }
     });
     let sl = slot.clone();
-    s.command::<api::SetSteward, _, _>(move |ctx, _call, a| {
+    s.command::<api::SetSteward, _, _>(move |ctx, call, a| {
         let sl = sl.clone();
         async move {
-            let ship = get(&sl)?;
+            let ship = ready(&ctx, &call, &sl, &a.session).await?;
             let st = ship.set_steward(&a.session, &a.mode)?;
             if st.is_some() {
                 look_soon(&ctx, &ship, &a.session);
