@@ -144,9 +144,11 @@ pub(crate) const ASK_TOOL: &str = r#"- If a decision would change the rest of th
   the user answers in wisp — you keep all your context. Ask one crisp question with 2–4 options.
 - If you must wait before you can go on (a deploy, CI, "check again in 10 minutes") or the user asks you to do
   something later ("in 5 minutes do X"), call `resume_later` ({resume_later}) and end your
-  turn: wisp sends your message back into this conversation at that time. Never sleep or poll for it, and don't
-  wait with your harness's own tools (a background command that notifies you when it ends, a wake-up, a cron):
-  they stop when your turn ends, so they never bring you back.
+  turn: wisp sends your message back into this conversation at that time. Never sleep or poll for it. For a wait
+  longer than a few minutes use `resume_later`, not your harness's own wake-ups or crons (they stop with your
+  turn): a background command still running when you answer keeps your turn open until it ends, at most a set
+  time, after which wisp stops it. Start what should stay up for the user (a dev server) detached from your
+  shell instead (setsid, nohup), never as a background command.
 - Once you know what this task is about, call `wisp_tag` ({wisp_tag}) with 3–8 short topic words
   the user would search for it by (area, feature, tech, kind of work). Once per task, again only if the topic changes.
 - If you open a GitHub pull request (gh pr create) or work on an existing one, attach it to this task with `wisp_pr`
