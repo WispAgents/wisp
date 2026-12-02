@@ -723,6 +723,7 @@ impl Runtime {
             attachments: a.attachments,
             at: now,
             by: a.by,
+            surface: a.surface,
             opts: a.confirm_limit.then(|| serde_json::json!({ "confirmLimit": true })),
             ..QueueItem::default()
         };
@@ -826,6 +827,7 @@ impl Runtime {
             attachments: a.attachments,
             at: self.now(),
             by: a.by,
+            surface: a.surface,
             opts,
             ..QueueItem::default()
         };

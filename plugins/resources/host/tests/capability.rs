@@ -37,7 +37,7 @@ impl Plugin for Acme {
 }
 
 fn ci() -> Caller {
-    Caller { set: "custom:ci".into(), session: None, plugin: None }
+    Caller { set: "custom:ci".into(), session: None, plugin: None, surface: None }
 }
 
 #[tokio::test]

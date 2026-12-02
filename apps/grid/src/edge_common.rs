@@ -18,7 +18,7 @@ const API_CORS: [(&str, &str); 4] = [
     ("access-control-allow-origin", "*"),
     (
         "access-control-allow-headers",
-        "authorization, content-type, x-wisp-passkey, x-wisp-client, x-wisp-plugin, idempotency-key, last-event-id",
+        "authorization, content-type, x-wisp-passkey, x-wisp-client, x-wisp-plugin, x-wisp-surface, idempotency-key, last-event-id",
     ),
     ("access-control-allow-methods", "GET, POST, PUT, DELETE, OPTIONS"),
     ("access-control-max-age", "600"),

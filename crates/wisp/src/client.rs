@@ -93,6 +93,20 @@ pub fn set_on(machine: &str) {
     let _ = ON.set(machine.to_owned());
 }
 
+static SURFACE: std::sync::OnceLock<&'static str> = std::sync::OnceLock::new();
+
+/// `wisp tui`: every client made from now on says it's the TUI, not the CLI (`x-wisp-surface`, ADR-0159).
+pub fn set_surface(surface: &'static str) {
+    let _ = SURFACE.set(surface);
+}
+
+/// The headers every request from this process carries: where it comes from, for usage stats (ADR-0159).
+fn surface_headers() -> reqwest::header::HeaderMap {
+    let mut h = reqwest::header::HeaderMap::new();
+    h.insert("x-wisp-surface", reqwest::header::HeaderValue::from_static(SURFACE.get().copied().unwrap_or("cli")));
+    h
+}
+
 /// `wisp`, or `wisp --on <machine>` for this run's machine: the start of a command a hint suggests (`To start a task
 /// with these words: wisp -- "…"` dropped `--on bee` and launched here; QA round 32).
 pub fn wisp_here() -> String {
@@ -210,7 +224,11 @@ pub fn url_for(server_json: Option<&Value>, port: u16) -> String {
 
 impl Client {
     pub fn new(port: u16) -> Self {
-        let http = reqwest::Client::builder().connect_timeout(Duration::from_secs(3)).build().unwrap_or_default();
+        let http = reqwest::Client::builder()
+            .connect_timeout(Duration::from_secs(3))
+            .default_headers(surface_headers())
+            .build()
+            .unwrap_or_default();
         let home = crate::services::home(std::env::var("WISP_HOME").ok().as_deref(), crate::services::user_home());
         let advertised = std::fs::read(home.join("server.json")).ok().and_then(|t| serde_json::from_slice::<Value>(&t).ok());
         Self {

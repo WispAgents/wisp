@@ -75,7 +75,7 @@ pub fn user() -> Call {
 }
 
 pub fn stranger() -> Call {
-    Call::new_root(Caller { set: "preview".into(), session: None, plugin: None })
+    Call::new_root(Caller { set: "preview".into(), session: None, plugin: None, surface: None })
 }
 
 pub fn owner() -> CancellationToken {

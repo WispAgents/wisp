@@ -1,6 +1,6 @@
 # Privacy policy
 
-Last updated: 2026-11-29
+Last updated: 2026-12-02
 
 This policy covers Wisp Agents: the `wisp-agents` app you run on your own computers, the Wisp Agents phone apps
 (Android `dev.trywisp.mobile`, and iPhone), Wisp Agents Cloud (`grid.trywisp.dev`) and this site (`trywisp.dev`).
@@ -25,7 +25,9 @@ used and what breaks.
 
 - **What's in them:** wisp's version, your OS, CPU architecture and Node.js version, which coding
   agents are installed and their versions, and events such as a task starting or ending (agent,
-  model, mode, how long it took, token counts and cost, how many files changed) or a trigger starting a
+  model, mode, how long it took, token counts and cost, how many files changed, and whether it was started
+  from the app, the terminal, an MCP client or an API key), an MCP client calling one of wisp's tools (only the
+  tool's name, whether it worked and how long it took, never what was asked or answered) or a trigger starting a
   task (only what kind of source started it, such as an issue or a schedule, and whether it ran). Error reports
   include the error's type, message and stack trace with paths removed.
 - **Who it's tied to:** a random ID made on install. No name, email or account, and PostHog keeps

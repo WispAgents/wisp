@@ -390,7 +390,8 @@ async fn still_there_counts_the_lines_left() {
 async fn an_agent_can_ask_but_not_answer() {
     let d = dir("agent", "", true);
     let k = kernel(&d, &Arc::new(Mutex::new("Fix".into())), true, &Kept::default()).await;
-    let agent = Caller { set: "agent:session".into(), session: Some("01a1bc12ab34cdef0123456789abcdef".into()), plugin: None };
+    let agent =
+        Caller { set: "agent:session".into(), session: Some("01a1bc12ab34cdef0123456789abcdef".into()), plugin: None, surface: None };
     let r = k.call(agent.clone(), "history.resumeRequest", json!({ "id": "t1", "why": "the login broke again" })).await.unwrap();
     assert_eq!(r["state"], "pending");
     let e = k.call(agent, "history.resumeAnswer", json!({ "request": r["id"], "approve": true })).await.unwrap_err();

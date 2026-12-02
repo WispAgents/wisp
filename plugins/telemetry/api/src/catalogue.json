@@ -198,6 +198,19 @@
   ]
  },
  {
+  "name": "mcp_tool",
+  "owner": "wisp.mcp",
+  "props": [
+   "agent",
+   "by",
+   "contributed",
+   "ms",
+   "ok",
+   "surface",
+   "tool"
+  ]
+ },
+ {
   "name": "merge",
   "owner": "wisp.ship",
   "props": [
@@ -388,7 +401,8 @@
    "routeTrying",
    "routeType",
    "routed",
-   "status"
+   "status",
+   "surface"
   ]
  },
  {
@@ -400,7 +414,8 @@
    "effort",
    "followUp",
    "mode",
-   "model"
+   "model",
+   "surface"
   ]
  },
  {

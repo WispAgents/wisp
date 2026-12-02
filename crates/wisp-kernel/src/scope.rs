@@ -103,7 +103,7 @@ mod tests {
     }
 
     fn agent(s: &str) -> Caller {
-        Caller { set: "agent:session".into(), session: Some(s.into()), plugin: None }
+        Caller { set: "agent:session".into(), session: Some(s.into()), plugin: None, surface: None }
     }
 
     #[tokio::test]

@@ -488,6 +488,11 @@ pub struct Turn {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub by: Option<String>,
+    /// where its prompt was sent from (ADR-0159): `ui`, `cli`, `tui`, `mcp`, `api`; none for wisp's own and older turns.
+    /// For usage stats. Additive (2026-12-02).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub surface: Option<String>,
     pub status: TurnStatus,
     pub started_at: i64,
     pub ended_at: Option<i64>,
@@ -540,6 +545,10 @@ pub struct QueueItem {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub by: Option<String>,
+    /// where it was sent from (ADR-0159), for its turn. Additive (2026-12-02).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub surface: Option<String>,
     /// how it runs when it is sent (mode, run overrides), as the follow-up carried them
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]

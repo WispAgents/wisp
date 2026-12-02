@@ -40,6 +40,7 @@ pub(super) fn create_and_follow_up(s: &mut Setup, slot: &Slot, made_kinds: Arc<K
             if rt.repo.session(a.id.as_str()).await.is_ok_and(|s| crate::term::term_of(&s).is_some()) {
                 return crate::term::follow_up(&ctx, &call, &rt, a.id.as_str(), &a.text).await;
             }
+            let a = c::FollowUpArgs { surface: call.caller().surface.clone(), ..a };
             rt.follow_up(a).await.map_err(WireError::from)
         }
     });
@@ -173,6 +174,7 @@ async fn create(ctx: &Ctx, call: &Call, slot: &Slot, kinds: &Kinds, mut a: Start
     args.hold |= wants_tree;
     let (cwd, title, mode) = (args.cwd.clone().unwrap_or_default(), args.title.clone().unwrap_or_default(), args.mode);
     let (reuse, tidy) = (args.worktree_key.clone(), args.worktree_tidy);
+    args.surface.clone_from(&call.caller().surface);
     let made = rt.create(args).await.map_err(WireError::from)?;
     let made = if wants_tree {
         // the mode the run has (none asked is Full auto, a cap applied), not the argument: `wisp "…" --mode auto` sends

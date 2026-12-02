@@ -140,8 +140,8 @@ pub fn resolve(h: &HeaderMap, params: &BTreeMap<String, String>, body: &[u8], o:
     // an untrusted plugin's UI speaks as that plugin (ADR-0048): only ever less than the user, never a built-in
     let as_plugin = header(h, "x-wisp-plugin").filter(|p| untrusted_plugin_id(p)).map(str::to_owned);
     let user = || match &as_plugin {
-        Some(p) => Caller { set: format!("plugin:{p}"), session: None, plugin: Some(p.clone()) },
-        None => Caller { set: o.user_set.to_owned(), session: None, plugin: None },
+        Some(p) => Caller { set: format!("plugin:{p}"), session: None, plugin: Some(p.clone()), surface: None },
+        None => Caller { set: o.user_set.to_owned(), session: None, plugin: None, surface: None },
     };
     if let Some(token) = h.get("x-wisp-token") {
         let token = token.to_str().map_err(|_| ApiError::BadToken)?;
@@ -149,12 +149,12 @@ pub fn resolve(h: &HeaderMap, params: &BTreeMap<String, String>, body: &[u8], o:
             return Ok(user());
         }
         if same(token, &connector_token(o.master)) {
-            return Ok(Caller { set: sets::CONNECTOR.into(), session: None, plugin: None });
+            return Ok(Caller { set: sets::CONNECTOR.into(), session: None, plugin: None, surface: None });
         }
         for id in named_sessions(params, h, body) {
             if same(token, &session_token(o.master, &id)) {
                 let set = o.agent_set.and_then(|f| f(&id)).unwrap_or_else(|| "agent:session".into());
-                return Ok(Caller { set, session: Some(id), plugin: None });
+                return Ok(Caller { set, session: Some(id), plugin: None, surface: None });
             }
         }
         return Err(ApiError::BadToken);
@@ -162,19 +162,35 @@ pub fn resolve(h: &HeaderMap, params: &BTreeMap<String, String>, body: &[u8], o:
     if let Some(key) = h.get("x-wisp-key") {
         let key = key.to_str().map_err(|_| ApiError::BadToken)?;
         return match o.key_set.and_then(|f| f(key)) {
-            Some(set) => Ok(Caller { set, session: None, plugin: None }),
+            Some(set) => Ok(Caller { set, session: None, plugin: None, surface: None }),
             None => Err(ApiError::BadToken),
         };
     }
     if o.via_proxy
         && let Some(set) = proxied_set(header(h, "x-wisp-proxy-via"))
     {
-        return Ok(Caller { set: set.into(), session: None, plugin: None });
+        return Ok(Caller { set: set.into(), session: None, plugin: None, surface: None });
     }
     if o.public {
-        return Ok(Caller { set: sets::PUBLIC.into(), session: None, plugin: None });
+        return Ok(Caller { set: sets::PUBLIC.into(), session: None, plugin: None, surface: None });
     }
     Ok(user())
+}
+
+/// The surfaces a client may name in `x-wisp-surface` (ADR-0159); anything else counts as none.
+pub const SURFACES: [&str; 3] = ["ui", "cli", "tui"];
+
+/// Where a request came from (ADR-0159), for usage stats only: `/api/mcp` is `mcp` whatever sent it (an agent, the
+/// user's editor through `wisp mcp`); else the client's own `x-wisp-surface` when it's one of [`SURFACES`]; else an
+/// API key's call is `api`. None: unknown (a script with the token, an old client).
+pub fn surface(path: &str, h: &HeaderMap) -> Option<&'static str> {
+    if path == "/api/mcp" || path.starts_with("/api/mcp/") {
+        return Some("mcp");
+    }
+    if let Some(s) = header(h, "x-wisp-surface").and_then(|s| SURFACES.into_iter().find(|k| *k == s)) {
+        return Some(s);
+    }
+    h.contains_key("x-wisp-key").then_some("api")
 }
 
 /// A plugin the user installed (`user.<name>`): the only ids `x-wisp-plugin` may name.
@@ -198,6 +214,24 @@ pub fn edge_denies(caller: &Caller, permission: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_request_s_surface_is_its_path_then_its_word_then_its_key() {
+        let h = |pairs: &[(&'static str, &'static str)]| {
+            let mut m = HeaderMap::new();
+            for (k, v) in pairs {
+                m.insert(*k, http::HeaderValue::from_static(v));
+            }
+            m
+        };
+        assert_eq!(surface("/api/mcp", &h(&[("x-wisp-surface", "cli")])), Some("mcp"), "wisp mcp's calls are MCP's");
+        assert_eq!(surface("/api/cmd", &h(&[("x-wisp-surface", "cli")])), Some("cli"));
+        assert_eq!(surface("/api/events", &h(&[("x-wisp-surface", "ui")])), Some("ui"));
+        assert_eq!(surface("/api/cmd", &h(&[("x-wisp-surface", "<script>")])), None, "only the known words");
+        assert_eq!(surface("/api/cmd", &h(&[("x-wisp-key", "k")])), Some("api"));
+        assert_eq!(surface("/api/cmd", &h(&[])), None);
+        assert_eq!(surface("/api/mcpx", &h(&[])), None);
+    }
 
     const M: &str = "master-token-0123456789abcdef";
 
@@ -310,10 +344,11 @@ mod tests {
         assert_eq!(set("member", false), "user:full", "not through the proxy, the header means nothing");
         assert_eq!(set("owner", true), "hub:owner");
         assert_eq!(set("admin", true), "user:full", "a word the edge doesn't send is the person's set");
-        let member = Caller { set: "hub:member".into(), session: None, plugin: None };
+        let member = Caller { set: "hub:member".into(), session: None, plugin: None, surface: None };
         assert!(edge_denies(&member, "apikeys:create"));
         // what each set holds, from capabilities.json
-        let may = |set: &str, p: &str| wisp_kernel::caps::allowed(&Caller { set: set.into(), session: None, plugin: None }, p);
+        let may =
+            |set: &str, p: &str| wisp_kernel::caps::allowed(&Caller { set: set.into(), session: None, plugin: None, surface: None }, p);
         // a hub's machines are its own sandboxes: its people reach them (a box's person never reaches a machine)
         assert!(may("hub:owner", "machines:add") && may("hub:member", "machines:list") && !may("box", "machines:list"));
         assert!(!may("hub:owner", "grid-client:computer") && !may("hub:owner", "update:apply"));

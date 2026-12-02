@@ -168,6 +168,18 @@
    ],
    "from": "plugins/accounts/host/src/ops.rs"
   },
+  "mcp_tool": {
+   "props": [
+    "agent",
+    "by",
+    "contributed",
+    "ms",
+    "ok",
+    "surface",
+    "tool"
+   ],
+   "from": "plugins/mcp/host/src/run.rs"
+  },
   "merge": {
    "props": [
     "agent"
@@ -338,7 +350,8 @@
     "routeTrying",
     "routeType",
     "routed",
-    "status"
+    "status",
+    "surface"
    ],
    "from": "plugins/telemetry/host/src/lib.rs"
   },
@@ -349,7 +362,8 @@
     "effort",
     "followUp",
     "mode",
-    "model"
+    "model",
+    "surface"
    ],
    "from": "plugins/telemetry/host/src/lib.rs"
   },

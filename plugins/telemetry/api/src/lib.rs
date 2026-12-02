@@ -28,7 +28,7 @@ pub struct CatalogueEntry {
     pub ui: Option<Map<String, Value>>,
 }
 
-/// v1's 52 events (ADR-0021: adding one is an entry here and a golden).
+/// v1's 52 events and v2's own (ADR-0021: adding one is an entry here and a golden; ADR-0149, ADR-0159).
 pub fn catalogue() -> &'static [CatalogueEntry] {
     static C: std::sync::OnceLock<Vec<CatalogueEntry>> = std::sync::OnceLock::new();
     C.get_or_init(|| serde_json::from_str(include_str!("catalogue.json")).unwrap_or_default())

@@ -277,7 +277,7 @@ async fn a_caller_without_git_commit_is_refused() {
     let h = h();
     let wts = h.track("t", &[("repo", None)]);
     h.dirty(&wts[0], 1);
-    let preview = Call::new_root(Caller { set: "preview".into(), session: None, plugin: None });
+    let preview = Call::new_root(Caller { set: "preview".into(), session: None, plugin: None, surface: None });
     assert!(h.ship.ship_all(&preview, "t", "feat: x", "", false).await.is_err());
     assert!(h.git.logged("commit").is_empty(), "nothing written");
 }

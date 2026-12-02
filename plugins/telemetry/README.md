@@ -11,8 +11,11 @@ Anonymous usage stats (v1 `server/telemetry.js`, `services/telemetry.js`), as AD
 - One random id per install, not tied to the machine or the user.
 - Sending never gets in the way: batches go every 15 s or at 50 events, each sink on its own with a 3 s
   budget, and a batch a sink doesn't take is dropped.
-- The catalogue (`api/src/catalogue.json`) is v1's 52 events with their property keys; an event or a key
-  it doesn't list is never sent. The page may send only its own events and values.
+- The catalogue (`api/src/catalogue.json`) is v1's 52 events with their property keys, plus v2's own
+  (`trigger_fired`, `mcp_tool`) and keys (`surface` on the turn events, ADR-0159); an event or a key it doesn't
+  list is never sent.
+- `surface` says where a call came from (`ui`, `cli`, `tui`, `mcp`, `api`; the kernel's `Caller.surface`, set at the
+  edge). `telemetry.track` adds the caller's own when the sender didn't; for stats only, never for access. The page may send only its own events and values.
 - Sinks deliver it (`telemetry.sink@1`); `wisp.posthog` is one. No other plugin names a vendor.
 
 - Errors go as `$exception` (ADR-0062): a server error at the edge (`kernel.failures`), a panic (kept with the

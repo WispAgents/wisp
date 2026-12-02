@@ -227,7 +227,7 @@ impl Edge {
             agent_set: None,
             key_set: None,
         };
-        let caller = self.caller(&parts.headers, &params, &body, &auth)?;
+        let caller = self.caller(&parts.headers, &params, &body, &auth)?.with_surface(auth::surface(parts.uri.path(), &parts.headers));
         if !open && entry.permission != CHECKED_INSIDE {
             let why = if auth::edge_denies(&caller, &entry.permission) {
                 Err(format!("{} may not {}", caller.set, entry.permission))
