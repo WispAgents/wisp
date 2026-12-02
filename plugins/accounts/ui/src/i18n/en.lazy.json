@@ -152,5 +152,6 @@
   "accounts.detail.mode.auto": "Full auto",
   "accounts.detail.budget": "Where automations stop",
   "accounts.detail.keys": "Keys",
-  "accounts.detail.keyFailed": "{name}’s key didn’t work on its last test: {message}"
+  "accounts.detail.keyFailed": "{name}’s key didn’t work on its last test: {message}",
+  "accounts.state.failing": "Can't start"
 }

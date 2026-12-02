@@ -721,14 +721,17 @@ impl Runtime {
             return Ok(false);
         };
         let (handle, rx, ctl_rx, ended_tx) = spawned?;
-        if let Stdin::Bytes(b) = &launch.stdin {
+        if let Stdin::Bytes(b) | Stdin::Stream(b) = &launch.stdin {
             // a CLI that exited before reading its prompt is driven all the same: `Live` is in, and only its drive
             // takes it out (a turn whose write failed here read as running forever, its follow-ups queued unstarted);
             // its exit ends the turn with what it said, and the next queued follow-up starts
             if let Err(err) = handle.write(b.clone()) {
                 tracing::warn!(task = %s.id, %err, "runtime: the prompt didn't reach the CLI");
             }
-            handle.close_stdin();
+            // a stream stays open: the driver writes the rest (ADR-0158)
+            if matches!(launch.stdin, Stdin::Bytes(_)) {
+                handle.close_stdin();
+            }
         }
         let rt = self.clone();
         let driver = h.driver(run);

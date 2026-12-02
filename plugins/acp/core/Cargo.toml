@@ -1,0 +1,19 @@
+[package]
+name = "wisp-acp-core"
+description = "wisp.acp core: the sans-IO Agent Client Protocol client (a harness parser), the ACP registry and an agent's launch"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+schemars.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+wisp-acp-api.workspace = true
+wisp-harness-kit.workspace = true
+wisp-runtime-api.workspace = true
+
+[lints]
+workspace = true

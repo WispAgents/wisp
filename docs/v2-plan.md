@@ -495,6 +495,16 @@ turn. When a screen or feature contradicts one, that's a bug: fix it toward the 
 
 - [ ] docs.trywisp.dev (ADR-0039) and the site rework (`marketing/positioning-v2.md`)
 
+- [x] Any ACP agent is a harness (owner, 2026-12-02; ADR-0158): **done** — `runtime.harnesses@1`
+  (`HarnessSource`, `wisp_runtime_api::harnesses(ctx)` everywhere a harness list was read), `Stdin::Stream`, the
+  `wisp.acp` plugin (`plugins/acp/{api,core,host}`: sans-IO ACP client and probe, registry fetch with a day's cache,
+  `acp:` kind in wisp.yml, keys in secrets.json, `acp.list|registry|add|update|remove|test`), off behind
+  `acp.enabled`. Checked live with opencode's ACP mode: add from the registry, Test, a task in a worktree, follow-up
+  resume, Stop. UI (mock B, picked 2026-12-02): `plugins/acp/ui` on two inputs, the new `shell.settings:agentsAdd`
+  (Add an agent: switch, registry, command line) and `shell.settings:harness` (an agent's Test, command, env,
+  Remove); a found harness whose check failed says *Can't start*; a harness the runtime dropped leaves the list.
+  **To do:** map wisp's mode to the agent's ACP session modes (opencode runs shell without asking in Edits); binary archives
+
 ### 4.10 After v2 is 100 %
 
 - [ ] The Linear TODO tickets (finish them all before the release; owner, 2026-11-17)

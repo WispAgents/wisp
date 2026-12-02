@@ -4075,6 +4075,7 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "wisp-accounts",
+ "wisp-acp-host",
  "wisp-antigravity",
  "wisp-api",
  "wisp-automations",
@@ -4201,6 +4202,45 @@ dependencies = [
  "sha2",
  "wisp-accounts-api",
  "wisp-harness-kit",
+]
+
+[[package]]
+name = "wisp-acp-api"
+version = "1.0.0-alpha.25"
+dependencies = [
+ "serde",
+ "serde_json",
+ "ts-rs",
+ "wisp-kernel",
+]
+
+[[package]]
+name = "wisp-acp-core"
+version = "1.0.0-alpha.25"
+dependencies = [
+ "schemars",
+ "serde",
+ "serde_json",
+ "wisp-acp-api",
+ "wisp-harness-kit",
+ "wisp-runtime-api",
+]
+
+[[package]]
+name = "wisp-acp-host"
+version = "1.0.0-alpha.25"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+ "wisp-acp-api",
+ "wisp-acp-core",
+ "wisp-kernel",
+ "wisp-proc",
+ "wisp-resources-api",
+ "wisp-runtime-api",
+ "wisp-store",
 ]
 
 [[package]]

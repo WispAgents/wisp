@@ -332,7 +332,7 @@ async fn publish_with(ctx: &Ctx, st: &State, fresh_tools: bool) {
 /// owner's audit: "when I add something it takes time").
 pub async fn probe(ctx: &Ctx, st: &std::sync::Arc<State>) {
     let mut asks = tokio::task::JoinSet::new();
-    for h in ctx.contributions(&wisp_runtime_api::HARNESS) {
+    for h in wisp_runtime_api::harnesses(ctx) {
         if h.login().is_none() || h.keys().is_some() {
             continue;
         }

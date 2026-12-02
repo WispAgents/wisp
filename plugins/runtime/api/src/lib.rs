@@ -69,6 +69,7 @@ pub fn session_topic(id: &str) -> String {
 }
 
 pub use harness::{
-    Exit, HARNESS, Harness, HarnessEvent, HarnessParser, HarnessRun, HarnessSys, Launch, ParserInput, ParserOutput, RunDriver, pure,
+    Exit, HARNESS, HARNESS_SOURCE, Harness, HarnessEvent, HarnessParser, HarnessRun, HarnessSource, HarnessSys, Launch, ParserInput,
+    ParserOutput, RunDriver, harnesses, pure,
 };
 pub use model::{Activity, Attachment, Mode, Presentation, QueueItem, Session, SessionState, Summary, Turn, TurnStatus};

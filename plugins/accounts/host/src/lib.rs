@@ -35,8 +35,8 @@ use wisp_accounts_core::watch::Watched;
 use wisp_kernel::services::Paths;
 use wisp_kernel::{Ctx, Failure, InterceptOpts, Manifest, Plugin, Result, Setup, WireError};
 use wisp_proc::Proc;
+use wisp_runtime_api::Harness;
 use wisp_runtime_api::hooks::BeforeRun;
-use wisp_runtime_api::{HARNESS, Harness};
 use wisp_store::Store;
 
 /// What the handlers share, built once the store is there.
@@ -98,7 +98,7 @@ pub(crate) fn state(slot: &Slot) -> Result<Arc<State>> {
 }
 
 pub(crate) fn harness(ctx: &Ctx, agent: &str) -> Option<Arc<dyn Harness>> {
-    ctx.contributions(&HARNESS).into_iter().find(|h| h.info().id == agent)
+    wisp_runtime_api::harnesses(ctx).into_iter().find(|h| h.info().id == agent)
 }
 
 pub(crate) fn now(ctx: &Ctx) -> i64 {

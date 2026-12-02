@@ -141,6 +141,8 @@ wisp-cursor-core = { path = "plugins/cursor/core" }
 wisp-opencode-core = { path = "plugins/opencode/core" }
 wisp-copilot-core = { path = "plugins/copilot/core" }
 wisp-grok-core = { path = "plugins/grok/core" }
+wisp-acp-api = { path = "plugins/acp/api" }
+wisp-acp-core = { path = "plugins/acp/core" }
 wisp-antigravity-core = { path = "plugins/antigravity/core" }
 wisp-accounts-api = { path = "plugins/accounts/api" }
 wisp-accounts-core = { path = "plugins/accounts/core" }

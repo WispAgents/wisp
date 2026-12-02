@@ -1,0 +1,42 @@
+{
+  "wispPlugin": 1,
+  "id": "wisp.acp",
+  "name": "Other agents (ACP)",
+  "version": "1.0.0-alpha.25",
+  "api": "^1",
+  "description": "Any agent that speaks the Agent Client Protocol as a harness (ADR-0158): added from ACP's registry or by its command line, kept as the acp kind, off by default",
+  "server": {
+    "builtin": "wisp-acp-host"
+  },
+  "requires": {
+    "wisp.runtime": "^1.0.0-0"
+  },
+  "permissions": [
+    "runtime:agents",
+    "secrets:read",
+    "secrets:write",
+    "net:fetch{host:cdn.agentclientprotocol.com}",
+    "proc:spawn{bin:*}",
+    "store:write{owner:acp}"
+  ],
+  "activation": [
+    "onStartup"
+  ],
+  "contributes": {
+    "settings": [
+      { "key": "acp.enabled", "type": "bool", "default": false, "title": "Other agents (ACP): run any agent that speaks the Agent Client Protocol as a harness" }
+    ],
+    "commands": [
+      { "id": "acp.list", "title": "The ACP agents added as harnesses, and whether Other agents (ACP) is on", "readOnly": true },
+      { "id": "acp.registry", "title": "ACP's registry of agents this computer can run", "readOnly": true },
+      { "id": "acp.add", "title": "Add an ACP agent as a harness, from the registry or by its command line (its secrets go to the secrets file)" },
+      { "id": "acp.update", "title": "Change an ACP agent's name, command or env, or switch it on or off" },
+      { "id": "acp.remove", "title": "Remove an ACP agent and its secrets" },
+      { "id": "acp.test", "title": "Start an ACP agent and open a session (no prompt, nothing spent): what it can do" }
+    ],
+    "topics": [
+      "plugin:wisp.acp:agents",
+      "plugin:wisp.acp:memo"
+    ]
+  }
+}

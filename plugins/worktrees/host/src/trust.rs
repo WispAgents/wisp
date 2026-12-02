@@ -66,7 +66,7 @@ pub async fn hook_items(dir: &str, user_home: &str, hooks: &ProjectHooks) -> Vec
 
 /// What the harness `agent` runs from a project's own files, from its plugin (`runtime.harness@1`).
 pub fn hooks_of(ctx: &wisp_kernel::Ctx, agent: &str) -> Option<ProjectHooks> {
-    ctx.contributions(&wisp_runtime_api::harness::HARNESS).iter().find(|h| h.info().id == agent).and_then(|h| h.project_hooks())
+    wisp_runtime_api::harnesses(ctx).iter().find(|h| h.info().id == agent).and_then(|h| h.project_hooks())
 }
 
 /// The setup steps a new worktree of `root` would run, as the card lists them.

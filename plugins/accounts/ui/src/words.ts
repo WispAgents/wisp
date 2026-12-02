@@ -19,9 +19,11 @@ export const present = (h: Pick<HarnessRow, 'available' | 'signedIn'>): boolean 
 /** "Checking…", "Ready", "Signed out", "Not found" and its tone (v1 sx-state). */
 /** `cli`: its CLI's own login as last asked, where the row's Sign in follows it: a found harness its CLI says is signed
  *  out reads Signed out, as its button says (QA r1 #23: "Sign in" beside "● Ready"). */
-export function harnessState(h: Pick<HarnessRow, 'available' | 'signedIn' | 'checking'>, cli?: boolean): { tone: Tone; label: string } {
+export function harnessState(h: Pick<HarnessRow, 'available' | 'signedIn' | 'checking'> & { readonly error?: string | undefined }, cli?: boolean): { tone: Tone; label: string } {
   if (h.checking) return { tone: 'neutral', label: t('accounts.state.checking') };
   if (h.available && cli === false) return { tone: 'warn', label: t('accounts.state.signedOut') };
+  // found, but its last check failed (an ACP agent whose Test didn't get through the handshake, ADR-0158)
+  if (h.available && h.error) return { tone: 'bad', label: t('accounts.state.failing') };
   if (h.available) return { tone: 'good', label: t('accounts.state.ready') };
   if (signedOut(h)) return { tone: 'warn', label: t('accounts.state.signedOut') };
   return { tone: 'bad', label: t('accounts.state.notFound') };
@@ -95,7 +97,8 @@ export function updateAllSummary(results: readonly UpdateOutcome[]): { readonly 
 
 /** The pane's harness rows (ADR-0066): wisp.runtime's detection rows in their order, each with what this plugin's
  * own row adds (sign-in, keys, accounts, Install); a detection row is the fresher of the two. With no detection rows
- * (a wisp before the topic), this plugin's rows as they are. */
+ * (a wisp before the topic), this plugin's rows as they are. A harness with no detection row is gone (wisp.runtime
+ * deletes the row of a harness that left: a removed ACP agent, ADR-0158), so its own row isn't shown either. */
 export function mergeHarnesses(mine: readonly HarnessRow[], detected: readonly DetectRow[]): HarnessRow[] {
   if (detected.length === 0) return foundFirst([...mine].sort((a, b) => a.ord - b.ord));
   const byId = new Map(mine.map((h) => [h.id, h]));
@@ -117,8 +120,7 @@ export function mergeHarnesses(mine: readonly HarnessRow[], detected: readonly D
         ...(d.state === 'checking' && { checking: true }),
       };
     });
-  const seen = new Set(out.map((h) => h.id));
-  return foundFirst([...out, ...mine.filter((h) => !seen.has(h.id)).sort((a, b) => a.ord - b.ord)]);
+  return foundFirst(out);
 }
 
 /** The harnesses found first, then the missing ones (v1: Copilot, not found, came last), each in wisp's order. */

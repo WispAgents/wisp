@@ -5,7 +5,8 @@
 // version and sign-in, Claude's and Codex's extra accounts ("Add another … account"), a CLI sign-in's steps, a key for
 // harnesses that take one (opencode), Install and Update, the notice when its program changed, then its program and
 // version, its switch (its plugin), its default model, thinking level and mode for a new task (`runtime.launch`, what
-// New task reads), and what other plugins add (wisp.budget's stop line). Every write shows at once.
+// New task reads), and what other plugins add (wisp.budget's stop line). Items other plugins add close the list,
+// each with its own detail (`shell.settings:agentsAdd`: wisp.acp's Add an agent). Every write shows at once.
 import { createEffect, createMemo, createResource, createSignal, For, Match, on, onCleanup, Show, Switch as Pick, type JSX } from 'solid-js';
 import { entityKey, type PluginClient } from '@wisp/client';
 import {
@@ -15,12 +16,14 @@ import {
   BROWSER_VALUES,
   LAUNCH_SETTING,
   MODES_FOR_HARNESS,
+  ExtView,
   Slot,
   browserGlobal,
   browserOwn,
   browserRow,
   defaultModels,
   harnessDefaults,
+  useExtensions,
   useShell,
   withBrowser,
   withHarnessDefaults,
@@ -50,6 +53,7 @@ import {
   Text,
   useSignal,
   Wrap,
+  type IconName,
 } from '@wisp/ui';
 import { useDetected } from '../detected.ts';
 import { fromRow, text } from '../source.ts';
@@ -279,7 +283,15 @@ export default function Agents(props: { readonly client: PluginClient; readonly 
       navRows(),
     ),
   );
-  const shown = (): string | undefined => shownItem(items(), picked());
+  // what other plugins add at the list's end (wisp.acp's Add an agent): one item each, keyed `x:<extension id>`
+  const added = useExtensions('shell.settings:agentsAdd');
+  const addItems = createMemo(() =>
+    added()
+      .map((ext) => ({ id: `x:${ext.id}`, label: shell.t(ext.def.bar?.label ?? ext.id), icon: (ext.def.bar?.icon ?? 'plus') as IconName }))
+      .filter((i) => query().trim() === '' || query().toLowerCase().split(/\s+/).filter(Boolean).every((w) => i.label.toLowerCase().includes(w))),
+  );
+  const allItems = createMemo(() => [...items(), ...addItems()]);
+  const shown = (): string | undefined => shownItem(allItems(), picked());
   // what a harness's detail reads: its detect row (models, levels, program), its plugin's switch, its defaults
   const detectOf = (id: string): DetectRow | undefined => detected().find((r) => r.id === id);
   const [plugins, { refetch: plugins_ }] = createResource(() => c.run(pluginList, { peer }).catch(() => []));
@@ -626,14 +638,18 @@ export default function Agents(props: { readonly client: PluginClient; readonly 
       <SettingsMasterDetail
         part="accounts.master"
         label={t('accounts.pane')}
-        items={items()}
+        items={allItems()}
         selected={shown() ?? ''}
         onSelect={setPicked}
         search={{ placeholder: t('accounts.search'), value: query(), onInput: setQuery }}
         empty={t('accounts.search.none')}
       >
         <Show when={shown()} keyed fallback={<SettingsEmpty part="accounts.search.empty" icon="search" title={t('accounts.search.none')} description={t('accounts.search.noneHint')} />}>
-          {(id) => (id === GENERAL ? <General /> : <HarnessDetail id={id} />)}
+          {(id) => {
+            if (id === GENERAL) return <General />;
+            const ext = id.startsWith('x:') ? added().find((x) => `x:${x.id}` === id) : undefined;
+            return ext ? <ExtView ext={ext} /> : <HarnessDetail id={id} />;
+          }}
         </Show>
       </SettingsMasterDetail>
       <Show when={keysOf()}>{(h) => <Keys c={c} h={h()} keys={keysFor(h().id)} onClose={() => setKeysOf(undefined)} />}</Show>

@@ -53,6 +53,9 @@ export const INPUTS = {
   // added 2026-11-25 (additive): rows other plugins add to a harness's detail in Settings → Agents (wisp.budget's
   // per-harness stop line); its extension gets the harness as `id`
   'shell.settings:harness': 'agents.harness',
+  // added 2026-12-02 (additive, ADR-0158): items other plugins add at the end of Settings → Agents' list, each with
+  // its own detail (wisp.acp's Add an agent); the item's words are its `bar.label` (a catalogue key), its mark `bar.icon`
+  'shell.settings:agentsAdd': 'agents.add',
   // added 2026-11-13 (additive): what other plugins put in Settings → Cloud under the account (wisp.machines' cloud
   // computers, v1 .cg-list: Open, Wake / Put to sleep, its agents)
   'shell.settings:cloud': 'cloud.computers',

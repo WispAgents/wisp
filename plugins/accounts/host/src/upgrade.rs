@@ -46,7 +46,7 @@ pub async fn check(ctx: &Ctx, st: &State) {
     if !on(ctx) {
         return;
     }
-    for h in ctx.contributions(&wisp_runtime_api::HARNESS) {
+    for h in wisp_runtime_api::harnesses(ctx) {
         let Some(u) = h.update() else { continue };
         let args = ["view".to_owned(), u.package.clone(), "version".to_owned()];
         let o = wisp_proc::ExecOpts { timeout: Some(Duration::from_secs(20)), ..wisp_proc::ExecOpts::default() };

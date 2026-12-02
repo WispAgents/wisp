@@ -133,3 +133,16 @@ test('update_all_says_what_took_and_what_didnt_audit_i_is11', () => {
   ]);
   expect(updateAllSummary([{ name: 'Codex', version: '9.9.10' }, { name: 'Grok', version: '1.2' }]).failed).toBe(false);
 });
+
+test("a harness that's found but whose last check failed says Can't start, never Ready (an ACP agent's failed Test, ADR-0158)", () => {
+  expect(harnessState(h('node', { available: true, error: 'It exited (code 0) before the ACP handshake.' }))).toEqual({ tone: 'bad', label: "Can't start" });
+  expect(harnessState(h('goose', { available: true })).label).toBe('Ready');
+  // signed out still says so first
+  expect(harnessState(h('gemini', { available: true, error: 'auth' }), false).label).toBe('Signed out');
+});
+
+test('a harness wisp.runtime no longer lists leaves the pane, even while its own row lingers (a removed ACP agent)', () => {
+  const d = (id: string, ord: number): DetectRow => ({ id, ord, state: 'installed', agent: { name: id, available: true, models: [] } });
+  const mine = [h('claude', { ord: 0 }), h('node', { ord: 9, available: true })];
+  expect(mergeHarnesses(mine, [d('claude', 0)]).map((x) => x.id)).toEqual(['claude']);
+});
