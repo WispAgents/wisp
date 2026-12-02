@@ -1191,6 +1191,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "wisp-mcp-api"
+version = "1.0.0-alpha.25"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tokio",
+ "ts-rs",
+ "wisp-kernel",
+]
+
+[[package]]
 name = "wisp-proc"
 version = "1.0.0-alpha.25"
 dependencies = [
@@ -1251,6 +1262,7 @@ dependencies = [
  "wisp-later-api",
  "wisp-machine-api",
  "wisp-machines-api",
+ "wisp-mcp-api",
  "wisp-proc",
  "wisp-resources-api",
  "wisp-router-api",

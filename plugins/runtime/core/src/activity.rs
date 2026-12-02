@@ -8,11 +8,11 @@ use serde_json::Value;
 use wisp_runtime_api::harness::{HarnessEvent, HarnessStats};
 use wisp_runtime_api::model::{Activity, ChangeOp, Edit, FileChange, FullOutput, Mode, ToolKind};
 
-/// How long a turn waits on a background shell (a dev server, a watcher) with nothing new from its CLI before it ends
-/// with the answer it already gave (`Head::interim`): an answer that said "I'll report once it's done" over a task that
-/// never ends held its turn, and the follow-ups queued behind it, for good. Never while its subagents work (their
-/// reports come back into the run).
-pub const BACKGROUND_QUIET_MS: i64 = 30 * 60_000;
+/// How long, by default, a turn waits on the background commands its agent left running when it answered (a watcher,
+/// a long test run) before wisp stops them and the turn ends with the answer it gave (`runtime.backgroundWait`, in
+/// minutes). Counted from that answer, not from the CLI's last output: a watcher is quiet until it's done. Never while
+/// its subagents work (their reports come back into the run).
+pub const BACKGROUND_WAIT_MS: i64 = 120 * 60_000;
 
 /// An agent message is kept whole up to this (UTF-16 units, as v1 counted).
 pub const MAX_TEXT: usize = 20_000;
@@ -163,8 +163,8 @@ impl Head {
         std::mem::take(&mut self.full)
     }
 
-    /// The turn waits only on a background shell it left up (a dev server), not on its subagents: after
-    /// [`BACKGROUND_QUIET_MS`] with nothing new from its CLI it ends with the answer it gave.
+    /// The turn waits only on background commands it left running, not on its subagents: after
+    /// [`BACKGROUND_WAIT_MS`] (or `runtime.backgroundWait`) after its answer, wisp stops them and it ends with that answer.
     #[must_use]
     pub fn waits_on_shell(&self) -> bool {
         self.interim.is_some() && !self.interim_agents
@@ -392,10 +392,8 @@ fn keep_full(head: &mut Head, ev: &HarnessEvent, mut a: Activity) -> Activity {
     a
 }
 
-/// Applies one event to the head and says what else to do. `plain`: the turn asked for a plain answer
-/// (wisp blocks off, or Chat mode: no end-of-turn report), so its prose is the whole answer; `is_fallback`: whether a text is an answer that broke the protocol (the block
-/// parser's `fallback`), passed in so this module stays independent of it.
-pub fn apply(head: &mut Head, ev: &HarnessEvent, plain: bool, is_fallback: &dyn Fn(&str) -> bool) -> Effect {
+/// Applies one event to the head and says what else to do.
+pub fn apply(head: &mut Head, ev: &HarnessEvent) -> Effect {
     match ev {
         HarnessEvent::Session { id, at } => {
             head.resume_id = Some(id.clone());
@@ -465,10 +463,10 @@ pub fn apply(head: &mut Head, ev: &HarnessEvent, plain: bool, is_fallback: &dyn 
                 head.interim_agents = true;
                 return Effect::Waiting(waiting_step(&head.background));
             }
-            // It ended its turn in plain text with background tasks still running ("I'll report once it's
-            // done"): the CLI wakes it when they finish. A full presentation is a finished task that left
-            // something up (a dev server), and so is any answer of a plain or Chat mode turn: prose is all it gives.
-            if background.unwrap_or(0) > 0 && !*is_error && !plain && is_fallback(text) {
+            // It answered with background commands still running, in any mode: the CLI wakes it when they finish, so
+            // the turn waits for that answer (up to `runtime.backgroundWait`). What should stay up for the user (a dev
+            // server) starts detached, not as a background command (the system prompt says so).
+            if background.unwrap_or(0) > 0 && !*is_error && !*stopped {
                 head.interim = Some((text.clone(), stats.clone()));
                 head.interim_agents = false;
                 return Effect::Waiting(waiting_step(&head.background));

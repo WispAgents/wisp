@@ -444,3 +444,37 @@ async fn no_harness_gets_a_secret_or_its_wisp_token_on_its_command_line_audit_i_
     // the token Claude's run had reached its MCP calls all the same (from the file)
     assert_ne!(common::wisp_token(common::records(&rec.join("claude.jsonl")).last().unwrap()), "");
 }
+
+/// Claude Code in Edits takes `--permission-prompt-tool mcp__wisp__approve` and stops before its first turn ("MCP tool
+/// `mcp__wisp__approve` (passed via --permission-prompt-tool) not found") unless wisp's server lists `approve` to that
+/// task: the runtime tells wisp.mcp on each run. A run that doesn't pass it (Full auto) isn't offered it.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_approve_tool_claude_is_told_to_use_is_listed_to_its_task() {
+    let dir = temp("serve-connectors-approve");
+    let rec = dir.join("rec");
+    std::fs::create_dir_all(&rec).unwrap();
+    let (_serve, port) = start_with(&dir, &[("FAKE_RECORD", rec.to_str().unwrap())]);
+    let api = Api { http: reqwest::Client::new(), port, n: 0.into() };
+    for (mode, passed) in [("edits", true), ("auto", false)] {
+        let id = run(&api, &dir, "claude", mode).await;
+        let argv = last_argv(&rec, "claude");
+        let flag = argv.iter().skip_while(|a| *a != "--permission-prompt-tool").nth(1).cloned();
+        assert_eq!(flag.as_deref() == Some("mcp__wisp__approve"), passed, "{mode}: {argv:?}");
+        let token = mcp_config(&rec)["mcpServers"]["wisp"]["headers"]["x-wisp-token"].as_str().unwrap().to_owned();
+        let list: Value = api
+            .http
+            .post(format!("http://127.0.0.1:{port}/api/mcp"))
+            .header("content-type", "application/json")
+            .header("x-wisp-token", token)
+            .header("x-wisp-session", &id)
+            .body(json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" }).to_string())
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        let tools = list["result"]["tools"].as_array().cloned().unwrap_or_default();
+        assert_eq!(tools.iter().any(|t| t["name"] == "approve"), passed, "{mode}: approve listed only where it's passed: {list}");
+    }
+}
