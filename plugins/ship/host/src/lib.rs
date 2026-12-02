@@ -151,6 +151,7 @@ fn commands(s: &mut Setup, slot: &Slot) {
             if a.save_task {
                 save_task_before_ship(&ctx, &call, &ship, &a.session).await;
             }
+            let a = drafted(&ctx, &call, a).await;
             let out = match ship.ship_all(&call, &a.session, &a.title, &a.body, a.draft).await {
                 Ok(o) => o,
                 Err(e) => return Err(why(&ctx, &call, &a.session, e).await),
@@ -365,6 +366,21 @@ fn start_timers(ctx: &Ctx, ship: &Arc<Ship>, known: Arc<wire::Known>) -> Result<
 
 #[cfg(test)]
 mod tests;
+
+/// What's left empty filled from the draft the dialog would have shown (the task's answer): `wisp ship` and an agent's
+/// ship tool send no body, and the PR opened with an empty description (QA 2026-12-02).
+async fn drafted(ctx: &Ctx, call: &wisp_kernel::Call, mut a: api::ShipArgs) -> api::ShipArgs {
+    if a.body.trim().is_empty() || a.title.trim().is_empty() {
+        let d = draft::draft_for(ctx, call, &a.session).await;
+        if a.title.trim().is_empty() {
+            a.title = d.title;
+        }
+        if a.body.trim().is_empty() {
+            a.body = d.body;
+        }
+    }
+    a
+}
 
 /// A usage event (wisp.telemetry decides whether it goes), off the caller's way.
 fn track(ctx: &wisp_kernel::Ctx, event: &'static str, props: serde_json::Value) {

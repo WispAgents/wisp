@@ -329,3 +329,17 @@ async fn bring_in_offers_a_new_stray_worktree_in_seconds_with_fifty_worktrees_au
     }
     eprintln!("offered after {} ms", at.elapsed().as_millis());
 }
+
+/// QA 2026-12-02: `wisp ship <id>` and an agent's ship tool send a title and no body, and the PR opened with an empty
+/// description. The body left empty is the draft the Ship dialog shows: the task's answer.
+#[tokio::test(flavor = "multi_thread")]
+async fn ship_without_a_body_writes_the_tasks_answer_into_the_pr() {
+    let f = fixture("wt-safe-body");
+    let (id, _) = task_in_a_worktree(&f, "fix it").await;
+    f.api.cmd("ship.ship", json!({ "session": id, "title": "Fix it" })).await;
+    let state: Value = serde_json::from_str(&read(&f.state)).unwrap();
+    let pr = &state["prs"]["1"];
+    assert_eq!(pr["title"], "Fix it", "the title sent stays: {pr}");
+    let body = pr["body"].as_str().unwrap_or_default();
+    assert!(body.contains("No question asked."), "the answer's summary is the PR's description: {body:?}");
+}
