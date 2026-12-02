@@ -1038,15 +1038,15 @@ pub(crate) fn register(s: &mut Setup, kind: Arc<StoredKind>, connectors: Arc<dyn
             // what "Not now" hid, before the first view (one small read): the card never offers it again for a moment
             let hid = dismissed(&store).await;
             lock(&pane.dismissed).extend(hid);
+            // each connector's last check outlives a restart (audit G GS7: every one read "Not checked yet" after it,
+            // a failing one looking fine): its row kept it, so the pane starts from there. Read here, before a command
+            // is served: read in the spawned task, a `connectors.list` first wrote the rows with no check and the kept
+            // one was gone for good (CI flake in signin.rs' a_sign_in_that_cant_be_renewed_…_outlives_a_restart)
+            let kept = last_tests(&store).await;
+            keep_older(&mut lock(&pane.tests), kept);
         }
         let (p, c) = (pane.clone(), ctx.clone());
         ctx.spawn(async move {
-            // each connector's last check outlives a restart (audit G GS7: every one read "Not checked yet" after it,
-            // a failing one looking fine): its row kept it, so the pane starts from there
-            if let Ok(store) = c.service::<Store>() {
-                let kept = last_tests(&store).await;
-                keep_older(&mut lock(&p.tests), kept);
-            }
             p.publish(&c).await;
             p.keep_fresh(&c).await;
         });
