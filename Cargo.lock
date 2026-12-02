@@ -5771,6 +5771,7 @@ dependencies = [
  "wisp-later-api",
  "wisp-machine-api",
  "wisp-machines-api",
+ "wisp-mcp-api",
  "wisp-proc",
  "wisp-resources-api",
  "wisp-router-api",

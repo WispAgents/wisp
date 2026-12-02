@@ -204,7 +204,7 @@ mod tests {
         ];
         // as side_run collects them
         let steps: Vec<Activity> =
-            evs.iter().filter_map(|e| if let Effect::Append(a) = apply(&mut h, e, true, &|_| false) { Some(a) } else { None }).collect();
+            evs.iter().filter_map(|e| if let Effect::Append(a) = apply(&mut h, e) { Some(a) } else { None }).collect();
         // alone (a step whose read fell outside MAX_STEPS) and with the read
         for batch in [steps[2..].to_vec(), steps.clone()] {
             let out = masked(batch);
