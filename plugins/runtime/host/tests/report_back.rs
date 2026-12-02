@@ -302,6 +302,9 @@ async fn a_lead_waiting_on_its_delegate_hears_once_after_a_restart() {
     let id = lead(&r, "boot-l", &["kid"]).await;
     delegate(&r, &id, &[("kid", "boot-k")]).await;
     open("boot-l");
+    // its own turn ended first: waits_on is set as it delegates, so "it waits" alone could start the second wisp while
+    // the first still ended the lead's turn on the same store (CI 2026-11-30, Windows: no report-back turn in 5 s)
+    ended(&r, id.as_str()).await;
     until("it waits", || async { r.rt.get(id.as_str()).await.is_ok_and(|s| !waits_on(&s).is_null()) }).await;
     // a second wisp on the same store (the first's runs are as good as gone: their gate never opens)
     let again = || async {
@@ -541,6 +544,7 @@ async fn a_lead_waiting_on_a_delegate_elsewhere_watches_it_again_after_a_restart
     let r = common::rig_with(far_host(Some(scope.clone()))).await;
     let id = Box::pin(far_lead(&r, "farboot-l", "m1")).await;
     open("farboot-l");
+    ended(&r, id.as_str()).await;
     until("it waits on far", || async { r.rt.get(id.as_str()).await.is_ok_and(|s| !waits_on(&s).is_null()) }).await;
     // the first wisp goes (its scope, and the watch on it, with it); a second one on the same store
     scope.cancel();
