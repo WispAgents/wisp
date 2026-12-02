@@ -684,7 +684,7 @@ impl Runtime {
     pub async fn search(&self, q: &str, limit: u32) -> Result<Vec<wisp_runtime_api::model::SearchHit>> {
         let text = q.to_owned();
         let hits = self.repo.store.read_async(move |r| r.search(&text, Some(&["session", "turn"]), limit)).await?;
-        let mut out = Vec::new();
+        let mut out: Vec<wisp_runtime_api::model::SearchHit> = Vec::new();
         for h in hits {
             let (sid, tid) = if h.kind == "turn" {
                 (self.repo.turn(&h.id).await.ok().map(|t| t.session_id.0), Some(h.id.clone()))
@@ -692,6 +692,14 @@ impl Runtime {
                 (Some(h.id.clone()), None)
             };
             let Some(sid) = sid else { continue };
+            // one hit per task, at its best rank: a task whose title and a turn both matched came back twice, and
+            // ⌘K keys its items by the task (`task:<id>`), so the same row showed twice under one key
+            if let Some(seen) = out.iter_mut().find(|o| o.id.0 == sid) {
+                if seen.turn_id.is_none() {
+                    seen.turn_id = tid.map(TurnId);
+                }
+                continue;
+            }
             let Some(row) = self.lock_list().get(&sid).cloned() else {
                 continue;
             };

@@ -712,3 +712,15 @@ async fn a_run_at_its_usage_limit_carries_on_with_the_tasks_fallback() {
     assert!(hero["summary"].as_str().unwrap().contains("fake m2"), "{hero}");
     assert!(!r.rt.get(&id).await.unwrap().unread, "nobody is pinged");
 }
+
+/// QA 2026-12-02: a task whose title and a turn both hold the words came back twice from `runtime.search` (once per
+/// hit), so `wisp runtime search` listed it twice and ⌘K's past work had two items keyed `task:<id>`. One hit per task.
+#[tokio::test(flavor = "multi_thread")]
+async fn search_finds_a_task_once_when_its_title_and_turn_both_match() {
+    let r = rig().await;
+    let id = r.rt.create(start("zebra stripes")).await.unwrap().id.0;
+    until("the turn to end", || async { last_status(&r, &id).await == Some(TurnStatus::Done) }).await;
+    let hits = r.rt.search("zebra", 10).await.unwrap();
+    assert_eq!(hits.iter().map(|h| h.id.0.as_str()).collect::<Vec<_>>(), vec![id.as_str()], "{hits:?}");
+    assert!(hits[0].turn_id.is_some(), "the turn that matched stays on the hit: {hits:?}");
+}
