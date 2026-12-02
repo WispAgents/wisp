@@ -39,6 +39,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **A trigger declared on a project never heard the project's tasks that ran in a worktree** (the default): `on:
   task.done` (and the other `task.*` events) in the repo's `.wisp/` said "not for it", because the event named only
   the worktree's folder. Task events now also say the project's folder (`project`), and the trigger matches it.
+- **A recipe declared in a repo's `.wisp/` ran in an empty scratch folder**: `wisp run <recipe>` (and the app's
+  Recipes) started it under no project. A recipe with no `project:` now runs in the repo that declares it, as its
+  triggers already do.
 - **New task sends again when a cloud box is connected.** The project list holds every connected computer's
   projects, and New task could default to a box's project (`app` at `/home/wisp/…`) while running on this computer:
   the server refused the folder and Send looked stuck. New task now starts in one of this computer's projects; a
