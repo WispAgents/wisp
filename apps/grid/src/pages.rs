@@ -21,6 +21,7 @@ mod in_app;
 mod join;
 mod layout;
 mod machines;
+mod oauth;
 mod scripts;
 mod share;
 mod signin;
@@ -33,7 +34,7 @@ mod teams_sso;
 mod teams_sso_setup;
 mod time;
 
-pub use account::{AccountPage, DeviceView, IdentityView, KeyView, RouteView, account_page};
+pub use account::{AccountPage, DeviceView, IdentityView, KeyView, McpView, RouteView, account_page};
 pub use device::{
     APP_URL, ActivatePage, DeviceAsk, MessagePage, OfflinePage, WakingPage, activate_page, message_page, offline_page, site_not_found,
     waking_page,
@@ -42,6 +43,7 @@ pub use home::{ComputerView, HomePage, InstanceView, Offers, ShareView, SiteView
 pub use hub::{ShareCard, Tried, gallery_page, gone_page, locked_page, share_page};
 pub use in_app::{InApp, Os, browser_name, in_app_browser, open_outside};
 pub use machines::{MachineView, Wish};
+pub use oauth::{ConsentPage, consent_page};
 pub use share::{SharePassPage, ShareViewPage, WebLook, share_pass_page, share_view_page};
 pub use signin::{Seats, SignInPage, dev_sign_in_page, sign_in_page};
 pub use teams::{

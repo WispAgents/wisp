@@ -91,6 +91,27 @@ args = ["-y", "wisp-agents", "mcp"]
 
 If `wisp` is installed globally, use `wisp mcp` instead of `npx -y wisp-agents mcp`.
 
+## Your team's hub as a remote MCP server
+
+Every wisp on a grid, your cloud wisp or a team's hub, is also an MCP server at its own address, `/api/mcp`. Add it
+to a harness on any computer: no key to paste and no wisp needed there. The first time, the harness opens the grid in
+your browser. You sign in and click Allow. You then act there as yourself, with your role in the team; leaving the team
+ends it. The team's page on the grid has these lines under **Use it from your harness**.
+
+```sh
+claude mcp add --transport http acme https://acme.grid.trywisp.dev/api/mcp   # then /mcp in Claude Code to sign in
+codex mcp add acme --url https://acme.grid.trywisp.dev/api/mcp && codex mcp login acme
+opencode mcp auth acme    # with { "mcp": { "acme": { "type": "remote", "url": "https://acme.grid.trywisp.dev/api/mcp" } } }
+```
+
+Cursor (`.cursor/mcp.json`): `{ "mcpServers": { "acme": { "url": "https://acme.grid.trywisp.dev/api/mcp" } } }`. Your
+own cloud wisp is `https://<your handle>.grid.trywisp.dev/api/mcp`. On your own grid, use its domain.
+
+It's standard MCP authorization (OAuth 2.1 with PKCE; the grid is the authorization server and registers clients
+itself), so any client that supports remote MCP servers with OAuth works. Account on the grid lists each connected app
+under Signed-in devices, with Remove; "sign out everywhere" takes them all. A script that can't do OAuth uses an API
+key (your own wisp) or `wisp mcp`.
+
 ## Agent skill
 
 [`skills/wisp/SKILL.md`](../skills/wisp/SKILL.md) teaches an agent when and how to hand work to

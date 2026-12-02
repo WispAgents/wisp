@@ -160,6 +160,10 @@ impl Grid {
         let Some(user) = self.accounts.user_by_handle(handle)?.filter(|u| u.disabled == 0) else {
             return Ok(self.not_found(&req, "Nobody here", "There's nobody with that handle here."));
         };
+        // what this address is as an MCP server, and who signs in to it (RFC 9728, ADR-0156): asked before any sign-in
+        if let Some(r) = self.mcp_resource_meta(req.method(), req.uri().path(), handle) {
+            return Ok(r);
+        }
         // a team's hub (ADR-0148): its members by role, and its deploy keys
         if let Some(hub) = self.teams.hub_by_user(&user.id)? {
             return self.hub_edge(req, &user, &hub).await;
@@ -174,25 +178,40 @@ impl Grid {
             Who::Nobody => self.keys.check(header_str(req.headers(), "authorization"))?,
             _ => None,
         };
+        // a harness's MCP token (ADR-0156), given for this address: its person; one that isn't good is a 401 to refresh on
+        let mcp = match (&key, &who) {
+            (None, Who::Nobody) => match self.mcp_bearer(req.headers(), handle)? {
+                Some(Ok(u)) => Some(u),
+                Some(Err(r)) => return Ok(r),
+                None => None,
+            },
+            _ => None,
+        };
         // a browser signed in here from the grid's pages (`/go`, `handoff.rs`)
-        let here = match (&key, &who) {
-            (None, Who::Nobody) => self.address_user(req.headers(), handle, &user),
+        let here = match (&key, &who, &mcp) {
+            (None, Who::Nobody, None) => self.address_user(req.headers(), handle, &user),
             _ => None,
         };
         let (cred, owner) = match (&key, who.credential(), here) {
             (Some((u, _)), _, _) => (Credential::Key, Some(u.id.clone())),
+            (None, None, None) if mcp.is_some() => (Credential::Mcp, mcp.as_ref().map(|u| u.id.clone())),
             (None, Some(c), _) => (c, who.user().map(|u| u.id.clone())),
             (None, None, Some(u)) => (Credential::Cookie, Some(u.id)),
             // the phone's <img> of a link its device asked for (edge_media.rs): checked after every other way in
             (None, None, None) if self.signed_media(&mut req, handle, &user) => (Credential::Device, Some(user.id.clone())),
             // an MCP server's webhook delivery (ADR-0146): the box's wisp checks its signature; the box sees it as no one
             (None, None, None) if events_hook(req.method(), req.uri().path()) => (Credential::Hook, Some(user.id.clone())),
+            // an MCP client with no token: the 401 it signs in from (RFC 9728), never a sign-in page
+            (None, None, None) if req.uri().path() == crate::mcp_oauth::MCP_PATH => return Ok(self.mcp_challenge(handle, false)),
             (None, None, None) => {
                 let pq = req.uri().path_and_query().map_or("/", |p| p.as_str()).to_owned();
                 return Ok(self.sign_in_at(req.method(), req.headers(), &pq, "/go"));
             }
         };
         if let Some(r) = no(&may(cred, Reach::Box)).filter(|_| cred != Credential::Session) {
+            return Ok(r);
+        }
+        if let Some(r) = mcp_path_only(cred, req.uri().path()) {
             return Ok(r);
         }
         if cred == Credential::Cookie && self.foreign_origin(req.method(), req.headers(), handle) {
@@ -358,13 +377,19 @@ pub fn events_hook(method: &Method, path: &str) -> bool {
             .is_some_and(|t| (8..=64).contains(&t.len()) && t.bytes().all(|b| b.is_ascii_alphanumeric()))
 }
 
+/// An MCP token opens its address's MCP server only (ADR-0156): anything else there is refused, never passed on.
+pub fn mcp_path_only(cred: Credential, path: &str) -> Option<Resp> {
+    (cred == Credential::Mcp && path != crate::mcp_oauth::MCP_PATH)
+        .then(|| crate::http::json(403, &serde_json::json!({ "error": "an MCP token opens /api/mcp at its address, nothing else" })))
+}
+
 /// A device token or an API key was checked here, and a bearer token is never sent by a browser on its own, so the
 /// request can't be a forged cross-site one: it goes on without the caller's Origin. The phone app's webview says
 /// `Origin: https://localhost`, which the box's wisp refuses on every write (`forbidden origin`, 403): its sync POSTs
 /// failed, the client reopened the stream for each, and the box showed online/offline over and over (2026-11-23).
 /// A cookie keeps its Origin (`foreign_origin` and the box's own check are what stop CSRF there).
 fn bearer_has_no_origin<B>(cred: Credential, req: &mut http::Request<B>) {
-    if matches!(cred, Credential::Device | Credential::Key) {
+    if matches!(cred, Credential::Device | Credential::Key | Credential::Mcp) {
         req.headers_mut().remove(http::header::ORIGIN);
     }
 }

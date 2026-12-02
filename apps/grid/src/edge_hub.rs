@@ -83,6 +83,9 @@ impl Grid {
         if let Some(r) = no(&may(cred, Reach::Box)).filter(|_| cred != Credential::Session) {
             return Ok(r);
         }
+        if let Some(r) = super::reach::mcp_path_only(cred, req.uri().path()) {
+            return Ok(r);
+        }
         if cred == Credential::Cookie && self.foreign_origin(req.method(), req.headers(), &hub.slug) {
             return Err(bad("forbidden origin", 403));
         }
@@ -95,7 +98,7 @@ impl Grid {
         }
         let mut req = req;
         // a bearer can't be sent by a browser on its own: no Origin for the box's wisp to refuse (edge_reach.rs)
-        if matches!(cred, Credential::HubKey | Credential::Device) {
+        if matches!(cred, Credential::HubKey | Credential::Device | Credential::Mcp) {
             req.headers_mut().remove(http::header::ORIGIN);
         }
         if let Some(v) = at.via() {
@@ -124,6 +127,18 @@ impl Grid {
             if crate::keys::bearer_key(auth).is_some() {
                 return Err(bad("An API key opens your own wisp. A hub takes its team's deploy keys (wgt_…).", 403));
             }
+            // a harness's MCP token for this hub (ADR-0156): its person, by their role in the team today
+            match self.mcp_bearer(h, &hub.slug)? {
+                Some(Ok(u)) => {
+                    return Ok(match self.teams.role(&u.id, &hub.slug)? {
+                        Some(role) => Ok(At::Person(u, role, Credential::Mcp)),
+                        // no longer in the team: the token is no good here, so the client asks again (and is refused)
+                        None => Err(self.mcp_challenge(&hub.slug, true)),
+                    });
+                }
+                Some(Err(r)) => return Ok(Err(r)),
+                None => {}
+            }
         }
         let (person, cred) = match (who.user().cloned(), who.credential()) {
             // a box asking for itself: the hub's own wisp
@@ -132,6 +147,8 @@ impl Grid {
             _ => match self.address_user(h, &hub.slug, acct) {
                 Some(u) => (u, Credential::Cookie),
                 None if super::reach::events_hook(req.method(), req.uri().path()) => return Ok(Ok(At::Hook)),
+                // an MCP client with no token: the 401 it signs in from (RFC 9728), never a sign-in page
+                None if req.uri().path() == crate::mcp_oauth::MCP_PATH => return Ok(Err(self.mcp_challenge(&hub.slug, false))),
                 None => {
                     let pq = req.uri().path_and_query().map_or("/", |p| p.as_str()).to_owned();
                     return Ok(Err(self.sign_in_at(req.method(), h, &pq, &format!("/go?hub={}", hub.slug))));

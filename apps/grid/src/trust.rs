@@ -25,6 +25,9 @@ pub enum Credential {
     Key,
     /// a team's deploy key (`wgt_…`, ADR-0148): CI, for its own team's hub
     HubKey,
+    /// an MCP access token (`wgm_…`, OAuth 2.1, ADR-0156): a harness, for one address's `/api/mcp` as the person who
+    /// allowed it (their role in the team, for a hub)
+    Mcp,
     /// `Box <handle> <secret>`: the cloud wisp asking for itself
     Box,
     /// a sandbox's own bearer, for that sandbox's address
@@ -37,13 +40,14 @@ pub enum Credential {
 }
 
 impl Credential {
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::Session,
         Self::Cookie,
         Self::Preview,
         Self::Device,
         Self::Key,
         Self::HubKey,
+        Self::Mcp,
         Self::Box,
         Self::Sandbox,
         Self::Hook,
@@ -183,11 +187,12 @@ const PREVIEW_ONLY: &str = "a preview cookie is good for its own label’s previ
 const KEY_OWN: &str = "a key reaches none of the grid’s own API";
 const KEYS_IN_BROWSER: &str = "API keys are made from Settings, in a browser";
 const HUB_KEY_OWN: &str = "a deploy key opens its own team’s hub, nothing else";
+const MCP_OWN: &str = "an MCP token opens the MCP server of the one address it was given for, nothing else";
 
 use Reach as R;
 
 /// The table. Changing a row is a deliberate act in the PR (`tests/trust.rs` pins it).
-pub const CAPABILITIES: [CapabilitySet; 10] = [
+pub const CAPABILITIES: [CapabilitySet; 11] = [
     CapabilitySet { credential: Credential::Session, allow: &[R::GridPages, R::GridRoutePage, R::GridTeams], deny: &[] },
     CapabilitySet {
         credential: Credential::Cookie,
@@ -250,6 +255,23 @@ pub const CAPABILITIES: [CapabilitySet; 10] = [
             deny(R::EdgeKeys, HUB_KEY_OWN),
             deny(R::GridPublish, HUB_KEY_OWN),
             deny(R::GridTeams, "a deploy key can’t change who is in a team, or make keys"),
+        ],
+    },
+    // ADR-0156: the edge narrows it further, to `/api/mcp` at the address the token names
+    CapabilitySet {
+        credential: Credential::Mcp,
+        allow: &[R::Box],
+        deny: &[
+            deny(R::Computer, MCP_OWN),
+            deny(R::Sandbox, MCP_OWN),
+            deny(R::Preview, MCP_OWN),
+            deny(R::GridTunnel, MCP_OWN),
+            deny(R::GridDevice, MCP_OWN),
+            deny(R::GridKeys, MCP_OWN),
+            deny(R::EdgeKeys, MCP_OWN),
+            deny(R::GridPublish, MCP_OWN),
+            deny(R::GridTeams, MCP_OWN),
+            deny(R::GridHooks, MCP_OWN),
         ],
     },
     CapabilitySet {
@@ -338,6 +360,7 @@ mod tests {
             (Credential::Device, true),
             (Credential::Key, false),
             (Credential::HubKey, false),
+            (Credential::Mcp, false),
             (Credential::Box, false),
             (Credential::Sandbox, false),
             (Credential::Hook, false),
@@ -347,6 +370,14 @@ mod tests {
         let why = may(Credential::Box, Reach::GridTeams);
         assert!(matches!(&why, Verdict::No(w) if w.contains("Box secret")), "{why:?}");
         assert!(Reach::ALL.contains(&Reach::GridTeams));
+    }
+
+    /// ADR-0156: an MCP token reaches a box's (or hub's) address and nothing of the grid's own, never a computer.
+    #[test]
+    fn an_mcp_token_reaches_one_address_and_nothing_else() {
+        let reached: Vec<Reach> = Reach::ALL.iter().copied().filter(|r| may(Credential::Mcp, *r).ok()).collect();
+        assert_eq!(reached, [Reach::Box]);
+        assert!(matches!(may(Credential::Mcp, Reach::Computer), Verdict::No(w) if w.contains("MCP token")));
     }
 
     /// ADR-0147: a computer's trigger URLs are made by wisp on that computer (its device token) only, and a call
