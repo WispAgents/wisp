@@ -72,7 +72,7 @@ jobs:
       - run: rustup toolchain install
       - uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
         with:
-          tool: cargo-deny@0.22.2,actionlint@1.7.12
+          tool: cargo-deny@0.22.2
       - run: npm ci --no-audit --no-fund
       - run: npm run check
       - run: cargo fmt --all --check
@@ -110,10 +110,18 @@ jobs:
       - name: tools tests
         run: node --test --test-reporter=dot "tools/**/*.test.ts"
       # the workflows themselves: expressions, job graph, action inputs, and their scripts through shellcheck
+      # from its release, checksum pinned (install-action has no actionlint); shellcheck is on the runner image
       - name: actionlint
         env:
           SHELLCHECK_OPTS: --severity=warning
-        run: actionlint -color
+          VERSION: 1.7.12
+          SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+        run: |
+          tgz="actionlint_${VERSION}_linux_amd64.tar.gz"
+          curl -fsSLo "$RUNNER_TEMP/$tgz" "https://github.com/rhysd/actionlint/releases/download/v${VERSION}/$tgz"
+          echo "$SHA256  $RUNNER_TEMP/$tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/$tgz" -C "$RUNNER_TEMP" actionlint
+          "$RUNNER_TEMP/actionlint" -color
 
   clippy:
     name: clippy (ubuntu-latest)
