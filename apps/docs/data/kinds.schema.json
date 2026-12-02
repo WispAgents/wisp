@@ -16,6 +16,53 @@
       "title": "AccountSpec",
       "type": "object"
     },
+    "acp": {
+      "additionalProperties": false,
+      "description": "One ACP agent.",
+      "properties": {
+        "args": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "command": {
+          "description": "the program, from PATH or a path",
+          "type": "string"
+        },
+        "enabled": {
+          "description": "off: declared, but not offered as a harness",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "env": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "its environment; secrets as `${secret:NAME}`",
+          "type": "object"
+        },
+        "name": {
+          "description": "as shown (the harness's name)",
+          "type": "string"
+        },
+        "registry": {
+          "description": "the registry id it came from (empty: added by hand)",
+          "type": "string"
+        },
+        "website": {
+          "description": "where to get it, when its program isn't found",
+          "type": "string"
+        }
+      },
+      "required": [
+        "command"
+      ],
+      "title": "AgentSpec",
+      "type": "object"
+    },
     "agent": {
       "additionalProperties": false,
       "description": "A named, reusable agent: which harness and how it runs (\"reviewer = codex, high effort, plan mode,\nthe linear connector\"). A task, a crew member, a team slot or a judge names one, or gives one inline.",
@@ -1322,6 +1369,10 @@
           "description": "Check for newer harness versions: once a day, wisp asks npm for the latest Claude Code, Codex and opencode (npm then knows which of them you have)",
           "type": "boolean"
         },
+        "acp.enabled": {
+          "description": "Other agents (ACP): run any agent that speaks the Agent Client Protocol as a harness",
+          "type": "boolean"
+        },
         "automations.webhookTriggers": {
           "description": "Webhook triggers: other services may start this computer's webhook triggers (POST /api/triggers/<name> with its secret)",
           "type": "boolean"
@@ -2405,6 +2456,38 @@
       ],
       "description": "A harness account (its sign-in stays in the harness's own folder)."
     },
+    "acp": {
+      "anyOf": [
+        {
+          "items": {
+            "allOf": [
+              {
+                "$ref": "#/$defs/acp"
+              },
+              {
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "type": "object"
+              }
+            ]
+          },
+          "type": "array"
+        },
+        {
+          "additionalProperties": {
+            "$ref": "#/$defs/acp"
+          },
+          "type": "object"
+        }
+      ],
+      "description": "One ACP agent."
+    },
     "agents": {
       "anyOf": [
         {
@@ -2933,6 +3016,38 @@
               }
             ],
             "description": "A harness account (its sign-in stays in the harness's own folder)."
+          },
+          "acp": {
+            "anyOf": [
+              {
+                "items": {
+                  "allOf": [
+                    {
+                      "$ref": "#/$defs/acp"
+                    },
+                    {
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "name"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                },
+                "type": "array"
+              },
+              {
+                "additionalProperties": {
+                  "$ref": "#/$defs/acp"
+                },
+                "type": "object"
+              }
+            ],
+            "description": "One ACP agent."
           },
           "agents": {
             "anyOf": [

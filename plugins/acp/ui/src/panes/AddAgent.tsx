@@ -91,7 +91,7 @@ export default function AddAgent(props: ExtensionProps): JSX.Element {
                 {s().kind === 'here' ? t('acp.registry.here') : t('acp.registry.runsWith', { via: (s() as { via: string }).via })}
               </Text>
               <Button size="sm" part="acp.registry.add" disabled={adding() !== ''} onClick={() => add(p.e.id, { registry: p.e.id })}>
-                {busy() ? t('acp.add.adding') : t('acp.add')}
+                {busy() ? t('acp.add.adding') : t('acp.addButton')}
               </Button>
             </Show>
             <Show when={s().kind === 'missing'}>
@@ -191,7 +191,7 @@ export default function AddAgent(props: ExtensionProps): JSX.Element {
                   }}
                 />
                 <Button size="sm" part="acp.line.add" disabled={adding() !== ''} onClick={addLine}>
-                  {adding() === 'line' ? t('acp.add.adding') : t('acp.add')}
+                  {adding() === 'line' ? t('acp.add.adding') : t('acp.addButton')}
                 </Button>
               </Inline>
             }
