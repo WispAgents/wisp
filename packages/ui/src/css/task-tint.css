@@ -1,0 +1,13 @@
+/* A picked crew member's task keeps their page's glow (#1240). Loaded with the task view (Task.tsx), not with the
+   first screen: in app-frame.css it put the phone's first screen 96 B over its CSS budget (ADR-0138's 41 KB). */
+@layer kit {
+  /* a picked crew member's task keeps their page's glow at the top of the main area (crew-view.css cv-glow: the same
+     box, colours and blur, behind the content), so the task reads as theirs; the task's body lets it through */
+  [data-kit='stage'][data-layout='split'][data-rail] > [data-kit='split-main'][data-tint] { position: relative; isolation: isolate; overflow: hidden; }
+  [data-kit='stage'][data-layout='split'][data-rail] > [data-kit='split-main'][data-tint]::before {
+    content: ''; position: absolute; z-index: -1; left: 50%; top: -140px; width: min(760px, 140%); height: 440px; transform: translateX(-50%); pointer-events: none;
+    background: radial-gradient(closest-side, color-mix(in srgb, var(--pc) 34%, transparent), transparent), radial-gradient(closest-side at 72% 62%, color-mix(in srgb, var(--accent) 8%, transparent), transparent);
+    filter: blur(8px);
+  }
+  [data-kit='stage'][data-layout='split'][data-rail] > [data-kit='split-main'][data-tint] [data-kit='it-body'] { background: transparent; }
+}

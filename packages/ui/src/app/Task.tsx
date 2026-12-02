@@ -9,6 +9,7 @@ import { IconButton } from '../controls/Button.tsx';
 import '../css/transcript.css';
 import '../css/app-usage.css';
 import '../css/rate.css';
+import '../css/task-tint.css';
 export * from './TaskHead.tsx';
 export * from './TaskDetails.tsx';
 export * from './TurnView.tsx';
