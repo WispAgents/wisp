@@ -220,3 +220,14 @@ fn github_says_whether_the_grid_has_an_app_and_the_teams_installation() {
     assert!(on.contains("Connected to acme-&#60;org&#62;") && on.contains(r#"action="/teams/acme/github/disconnect""#), "{on}");
     assert!(!page(GithubRow { app: true, connected: None }, "member").contains("/github/connect"), "a member doesn't manage it");
 }
+
+/// ADR-0156: the team page says how to add the hub to a harness as a remote MCP server.
+#[test]
+fn the_overview_says_how_to_reach_the_hub_from_a_harness() {
+    let mut p = TeamPage { slug: "acme".into(), url: "https://acme.g.test".into(), role: "member".into(), ..TeamPage::default() };
+    p.user.handle = "bo".into();
+    let html = super::teams_hub::overview(&p);
+    assert!(html.contains("Use it from your harness"), "{html}");
+    assert!(html.contains("claude mcp add --transport http acme https://acme.g.test/api/mcp"), "{html}");
+    assert!(html.contains(r#"data-copy="https://acme.g.test/api/mcp""#), "{html}");
+}

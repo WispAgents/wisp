@@ -180,11 +180,32 @@ pub(super) fn overview(p: &TeamPage) -> String {
         String::new()
     };
     format!(
-        "{stats}{setup}{head}{table}",
+        "{stats}{setup}{mcp}{head}{table}",
         stats = stats(p),
         setup = setup(p),
+        mcp = mcp(p),
         head = sechead("deploys", "Recent deploys", &all),
         table = deploy_table(p, RECENT)
+    )
+}
+
+/// The hub as a remote MCP server (ADR-0156): its address, and the one line that adds it to a harness. Each person
+/// signs in with the grid in their browser the first time; what they may do there is their role's.
+fn mcp(p: &TeamPage) -> String {
+    let url = format!("{}{}", p.url, crate::mcp_oauth::MCP_PATH);
+    let row = |what: &str, v: &str| {
+        let v = esc(v);
+        format!(
+            r#"<div class="r"><div class="tx"><b>{what}</b><small><code>{v}</code></small></div><button class="ghost line" type="button" data-copy="{v}"><span>Copy</span></button></div>"#
+        )
+    };
+    let slug = &p.slug;
+    format!(
+        r#"{head}<p class="hint">Any MCP client reaches the hub as you: it opens the grid in your browser to sign in the first time. Remove it on Account, under Signed-in devices.</p><div class="group">{a}{b}{c}</div>"#,
+        head = sechead("mcp", "Use it from your harness", ""),
+        a = row("MCP address", &url),
+        b = row("Claude Code", &format!("claude mcp add --transport http {slug} {url}")),
+        c = row("Codex", &format!("codex mcp add {slug} --url {url}")),
     )
 }
 

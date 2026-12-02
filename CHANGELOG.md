@@ -5,6 +5,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- **Your team's hub (or your cloud wisp) is an MCP server any harness can add**: `claude mcp add --transport http acme
+  https://acme.grid.trywisp.dev/api/mcp`, `codex mcp add acme --url …`, or any client's "remote MCP server" setting.
+  The first time, it opens the grid in your browser: you sign in and click Allow, with no key to paste and no wisp
+  needed on that computer. You act there as yourself, with your role in the team (leave the team and it stops at
+  once). The team page's "Use it from your harness" has the lines to copy, and Account lists each connected app under
+  Signed-in devices, with Remove.
+
 ### Fixed
 
 - **The grid and your team's hubs work from your harness**: `wisp mcp` (Claude Code, Codex, opencode, Cursor, …)

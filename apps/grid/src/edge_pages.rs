@@ -72,7 +72,7 @@ impl Grid {
                 ["instance", "stop"]
                 | ["computers" | "sites", _, "remove"]
                 | ["keys" | "signout"]
-                | ["keys" | "shares" | "devices", _, "revoke"]
+                | ["keys" | "shares" | "devices" | "mcp", _, "revoke"]
                 | ["identities", "unlink"]
                 | ["channels", "route", ..]
                 | ["machines", "waitlist"]
@@ -231,6 +231,18 @@ impl Grid {
         let p = AccountPage {
             user: page_user(u),
             devices: self.devices_of(&u.id)?,
+            mcp: self
+                .mcp
+                .list(&u.id)?
+                .into_iter()
+                .map(|g| pages::McpView {
+                    id: g.id,
+                    client: g.client,
+                    address: self.cfg.instance_url(&g.label).split("://").nth(1).unwrap_or_default().to_owned(),
+                    created_at: Some(g.created_at),
+                    last_used_at: g.last_used_at,
+                })
+                .collect(),
             computers: self.computers_of(&u.id)?,
             identities: self.identities_of(&u.id)?,
             providers: self.page_providers(),
@@ -272,6 +284,14 @@ impl Grid {
             }
             ["computers", id, "remove"] => self.remove_computer(u, id),
             ["machines", "waitlist"] => self.machines_waitlist(u, &b, h),
+            ["mcp", id, "revoke"] => {
+                let gone = self.mcp.revoke(&u.id, id)?;
+                Ok(self.back(
+                    "/account",
+                    if gone { "Removed. That app can't use your wisp now." } else { "That app was already removed." },
+                    !gone,
+                ))
+            }
             ["devices", id, "revoke"] => {
                 let r = self.accounts.revoke_device(&u.id, id)?;
                 for c in &r.computers {

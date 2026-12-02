@@ -292,6 +292,12 @@ turn. When a screen or feature contradicts one, that's a bug: fix it toward the 
       installer's OAuth, hourly tokens the hub renews for gh/git, signed webhooks → `issue.*`/`pr.review_requested` at
       once, `GH_TOKEN` the fallback); a hub's sandboxes sleep; a hub is called by its name. Left: `ci.*` webhooks,
       spaces per team, OIDC instead of a stored key
+- [x] **A wisp on the grid is a remote MCP server** (owner, 2026-12-02; ADR-0156): `<address>/api/mcp` for any harness,
+      signed in to with OAuth 2.1 by the grid (RFC 9728 metadata and `401` challenge, RFC 8414, RFC 7591 public clients,
+      PKCE, RFC 8707 tokens for one address; `/oauth/authorize` consent page); `Credential::Mcp` opens `/api/mcp` at its
+      address only, as the person by their role today; `wgm_`/`wgr_` (rotated, reuse revokes) in `mcp_grants`, gone with
+      sign-out, the account or the team; Account lists and removes them; the team page's "Use it from your harness",
+      `hub show`'s `mcp`. Checked live with opencode (sign-in, crew, a task on the hub) and Claude Code (discovery)
 - [x] **A team's own sign-in, SCIM, offboarding, the grid's sign-in as code** (owner, 2026-11-30; ADR-0152): a team's
       OIDC issuer (`team_sso`, secret sealed on the hub, `/sso/<team>`, domains, roles by group, `required` with
       `sessionHours` in `Teams::role`, owners exempt; issuer reached through `PublicHttp`, public https only); SCIM 2.0

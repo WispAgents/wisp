@@ -119,6 +119,15 @@ fn when(ms: &Value) -> String {
     ms.as_i64().map_or_else(|| "never".to_owned(), |t| wisp_cli_core::human::ago(t, now_ms()))
 }
 
+/// A hub as `wisp team open` says it: its address, state and your role, and its MCP server for any harness, signed in
+/// to in the browser (ADR-0156).
+fn said_hub(st: &wisp_cli_core::Style, team: &str, v: &Value) {
+    say(&format!("  {} {}  {}", paint(st, BOLD, team), s(v, "url"), paint(st, DIM, &format!("{} · you: {}", s(v, "state"), s(v, "role")))));
+    if !s(v, "mcp").is_empty() {
+        say(&paint(st, DIM, &format!("    MCP: claude mcp add --transport http {team} {}", s(v, "mcp"))));
+    }
+}
+
 pub async fn team(c: &Client, o: &Opts) -> Result<i32> {
     let st = crate::cli::style();
     let word = |i: usize| o.words.get(i).cloned().unwrap_or_default();
@@ -147,12 +156,7 @@ pub async fn team(c: &Client, o: &Opts) -> Result<i32> {
             if op == "restart" {
                 say(&format!("  {} {team}'s hub restarts on its next request, with its secrets as they are now", paint(&st, GREEN, "✓")));
             } else {
-                say(&format!(
-                    "  {} {}  {}",
-                    paint(&st, BOLD, &team),
-                    s(&v, "url"),
-                    paint(&st, DIM, &format!("{} · you: {}", s(&v, "state"), s(&v, "role")))
-                ));
+                said_hub(&st, &team, &v);
             }
             v
         }

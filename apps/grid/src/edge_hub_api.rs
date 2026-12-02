@@ -122,7 +122,9 @@ impl Grid {
         let members = self.teams.members(slug)?;
         Ok(json(
             200,
-            &json!({ "slug": hub.slug, "name": hub.name, "url": self.cfg.instance_url(&hub.slug), "state": state, "role": role, "members": members }),
+            // `mcp`: its address as a remote MCP server, signed in to with OAuth (ADR-0156)
+            &json!({ "slug": hub.slug, "name": hub.name, "url": self.cfg.instance_url(&hub.slug), "state": state, "role": role, "members": members,
+                     "mcp": format!("{}{}", self.cfg.instance_url(&hub.slug), crate::mcp_oauth::MCP_PATH) }),
         ))
     }
 

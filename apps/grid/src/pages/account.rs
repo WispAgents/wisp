@@ -19,6 +19,18 @@ pub struct DeviceView {
     pub last_seen_at: Option<i64>,
 }
 
+/// A harness's MCP access to one of your wisps (ADR-0156), as Account lists it.
+#[derive(Debug, Clone, Default)]
+pub struct McpView {
+    pub id: String,
+    /// the client's own name, as it registered
+    pub client: String,
+    /// the address it opens (`acme.grid.trywisp.dev`)
+    pub address: String,
+    pub created_at: Option<i64>,
+    pub last_used_at: Option<i64>,
+}
+
 /// One way the account signs in.
 #[derive(Debug, Clone, Default)]
 pub struct IdentityView {
@@ -53,6 +65,8 @@ pub struct KeyView {
 pub struct AccountPage {
     pub user: PageUser,
     pub devices: Vec<DeviceView>,
+    /// MCP clients allowed to use one of your wisps (ADR-0156)
+    pub mcp: Vec<McpView>,
     pub computers: Vec<ComputerView>,
     pub identities: Vec<IdentityView>,
     pub providers: Vec<Provider>,
@@ -166,6 +180,28 @@ fn keys(p: &AccountPage, hidden: &str) -> String {
 }
 
 fn devices(p: &AccountPage, hidden: &str) -> String {
+    let mcp: String = p
+        .mcp
+        .iter()
+        .map(|m| {
+            format!(
+                r#"<div class="r"><span class="ic">{KEY}</span><div class="tx"><b>“{client}”</b><small>MCP for {address} · added {added} · last used {used}</small></div>
+            <form class="inline" method="post" action="/mcp/{id}/revoke" data-confirm="Take its access away?">{hidden}<button class="ghost quiet">Remove</button></form></div>"#,
+                client = esc(&m.client),
+                address = esc(&m.address),
+                added = ago(m.created_at, p.now_ms),
+                used = ago(m.last_used_at, p.now_ms),
+                id = esc(&m.id),
+            )
+        })
+        .collect();
+    if p.devices.is_empty() && !mcp.is_empty() {
+        return mcp;
+    }
+    devices_only(p, hidden) + &mcp
+}
+
+fn devices_only(p: &AccountPage, hidden: &str) -> String {
     if p.devices.is_empty() {
         return format!(
             r#"<div class="r"><span class="ic">{LAPTOP}</span><div class="tx"><b>No devices yet</b><small>wisp on a computer and the phone app sign in here once, with a code.</small></div></div>"#
@@ -304,6 +340,16 @@ mod tests {
             now_ms: 1_793_000_000_000,
             ..AccountPage::default()
         }
+    }
+
+    /// ADR-0156: an MCP client allowed to use one of your wisps is listed with the devices, in its own words, and removable.
+    #[test]
+    fn an_mcp_client_is_listed_with_the_devices_and_removable() {
+        let mut p = page();
+        p.mcp = vec![McpView { id: "g1".into(), client: "Claude Code".into(), address: "acme.grid.example".into(), ..McpView::default() }];
+        let a = account_page(&PageCfg::default(), &p);
+        assert!(a.contains("“Claude Code”") && a.contains("MCP for acme.grid.example"), "{a}");
+        assert!(a.contains(r#"action="/mcp/g1/revoke""#) && !a.contains("No devices yet"));
     }
 
     #[test]

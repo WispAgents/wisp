@@ -250,6 +250,19 @@ pub const MIGRATIONS: &[&str] = &[
      team_id TEXT PRIMARY KEY REFERENCES teams(id) ON DELETE CASCADE, provider TEXT NOT NULL DEFAULT '',
      settings TEXT NOT NULL DEFAULT '{}', saml_metadata TEXT, has_secret INTEGER NOT NULL DEFAULT 0,
      connected_at INTEGER, tested_at INTEGER, tested_as TEXT, updated_by TEXT NOT NULL, updated_at INTEGER NOT NULL);",
+    // ADR-0156: MCP over OAuth 2.1. The clients that registered themselves (RFC 7591: public, no secret), and each
+    // person's grant to one address from one client: the hashes of its access and refresh tokens (and the refresh
+    // token before, whose reuse revokes it). Gone with the person or their sign-out (`offboard.rs`).
+    r"CREATE TABLE oauth_clients (
+     id TEXT PRIMARY KEY, name TEXT NOT NULL, redirect_uris TEXT NOT NULL, created_at INTEGER NOT NULL);
+   CREATE TABLE mcp_grants (
+     id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+     client_id TEXT NOT NULL REFERENCES oauth_clients(id) ON DELETE CASCADE, label TEXT NOT NULL,
+     access_hash TEXT NOT NULL UNIQUE, access_expires_at INTEGER NOT NULL,
+     refresh_hash TEXT NOT NULL UNIQUE, refresh_expires_at INTEGER NOT NULL, prev_refresh_hash TEXT,
+     created_at INTEGER NOT NULL, last_used_at INTEGER);
+   CREATE INDEX mcp_grants_user ON mcp_grants(user_id);
+   CREATE INDEX mcp_grants_prev ON mcp_grants(prev_refresh_hash);",
 ];
 
 /// Every table the migrations make (and `meta`), for tests and `wisp grid backup` checks.

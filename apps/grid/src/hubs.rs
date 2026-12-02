@@ -139,6 +139,8 @@ impl Teams {
         let now = self.clock.now_ms();
         self.db.tx(|tx| {
             tx.execute("DELETE FROM teams WHERE slug = ?1", [slug])?;
+            // its MCP grants (ADR-0156): a team made later under the same slug starts with none
+            tx.execute("DELETE FROM mcp_grants WHERE label = ?1", [slug])?;
             crate::rows::find::audit(tx, Some(&actor.id), "team.delete", Some(&json!({ "team": slug })), now)?;
             Ok(())
         })?;

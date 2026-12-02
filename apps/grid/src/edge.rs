@@ -73,6 +73,8 @@ mod keys;
 mod mail;
 #[path = "edge_media.rs"]
 mod media_route;
+#[path = "edge_oauth.rs"]
+mod oauth;
 #[path = "edge_pages.rs"]
 mod pages_route;
 #[path = "edge_preview.rs"]
@@ -121,6 +123,8 @@ pub struct Grid {
     pub accounts: Accounts,
     /// API keys (`wgk_…`): a script's way in to its user's own wisp (`keys.rs`)
     pub keys: crate::keys::ApiKeys,
+    /// MCP over OAuth 2.1 (`mcp_oauth.rs`, ADR-0156): harnesses' clients, codes and grants (`wgm_`, `wgr_`)
+    pub mcp: crate::mcp_oauth::McpAuth,
     /// a computer's webhook trigger URLs (`wgh_…`, `hooks.rs`, ADR-0147)
     pub hooks: crate::hooks::Hooks,
     /// webhook calls held for an offline computer until its tunnel is back (`hook_held.rs`, ADR-0147)
@@ -379,6 +383,10 @@ impl Grid {
         }
         // the signed-in pages and their forms (edge_pages.rs)
         if let Some(r) = self.pages_route(method.as_str(), parts.as_slice(), q, &head.headers, &bytes, &who).await {
+            return r;
+        }
+        // MCP over OAuth 2.1: the authorization server's metadata, registration, consent and tokens (edge_oauth.rs)
+        if let Some(r) = self.oauth_routes(&method, &parts, q, &head.headers, peer, &bytes) {
             return r;
         }
         // signing in: the device API, `/activate`, the providers' and the dev sign-in (edge_device.rs)

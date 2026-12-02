@@ -1,7 +1,7 @@
 //! Taking someone's way in away (ADR-0152): at once, everywhere, in one transaction.
 //!
 //! - [`sign_out`]: every session (the grid's, an address's, a preview's), every device (their computers go with them:
-//!   the edge closes their tunnels) and every API key. The account stays: they can sign in again if they're let in.
+//!   the edge closes their tunnels), every API key and every MCP grant (ADR-0156). The account stays: they can sign in again if they're let in.
 //! - [`disable`]: the same, and the account turned off (`users.disabled`): every lookup refuses it from now on
 //!   (sessions, devices, keys, sign-in). [`enable`] turns it back on; they sign in again.
 //! - [`sweep`]: everyone `auth.allow` no longer lets in (from what each identity said when it last signed in: its
@@ -24,6 +24,8 @@ pub struct Out {
     pub sessions: usize,
     pub devices: usize,
     pub keys: usize,
+    /// MCP grants (a harness's OAuth tokens, ADR-0156)
+    pub mcp: usize,
     pub computers: Vec<String>,
 }
 
@@ -32,16 +34,17 @@ pub fn sign_out_in(c: &Connection, user_id: &str, by: &str, now: i64) -> rusqlit
     let sessions = c.execute("DELETE FROM sessions WHERE user_id = ?1", [user_id])?;
     let devices = c.execute("UPDATE devices SET revoked_at = ?1 WHERE user_id = ?2 AND revoked_at IS NULL", params![now, user_id])?;
     let keys = c.execute("UPDATE api_keys SET revoked_at = ?1 WHERE user_id = ?2 AND revoked_at IS NULL", params![now, user_id])?;
+    let mcp = c.execute("DELETE FROM mcp_grants WHERE user_id = ?1", [user_id])?;
     let computers = c
         .prepare("DELETE FROM computers WHERE user_id = ?1 RETURNING id")?
         .query_map([user_id], |r| r.get::<_, String>(0))?
         .collect::<rusqlite::Result<Vec<_>>>()?;
-    let out = Out { sessions, devices, keys, computers };
+    let out = Out { sessions, devices, keys, mcp, computers };
     crate::rows::find::audit(
         c,
         Some(user_id),
         "user.signout",
-        Some(&json!({ "by": by, "sessions": out.sessions, "devices": out.devices, "keys": out.keys })),
+        Some(&json!({ "by": by, "sessions": out.sessions, "devices": out.devices, "keys": out.keys, "mcp": out.mcp })),
         now,
     )?;
     Ok(out)

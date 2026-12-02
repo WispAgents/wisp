@@ -68,7 +68,7 @@ pub fn trigger_path(trigger: &str, query: Option<&str>) -> String {
 /// The headers a webhook call takes to the computer: the caller's own, without the grid's credentials and marks.
 pub fn hook_headers(h: &HeaderMap) -> Vec<(String, String)> {
     let grid_bearer =
-        |v: &str| v.strip_prefix("Bearer ").is_some_and(|t| t.starts_with("wgd_") || t.starts_with("wgk_") || t.starts_with("wgt_"));
+        |v: &str| v.strip_prefix("Bearer ").is_some_and(|t| ["wgd_", "wgk_", "wgt_", "wgm_", "wgr_"].iter().any(|p| t.starts_with(p)));
     let mut out: Vec<(String, String)> = h
         .iter()
         .filter_map(|(k, v)| Some((k.as_str().to_ascii_lowercase(), v.to_str().ok()?.to_owned())))

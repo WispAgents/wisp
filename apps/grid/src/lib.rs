@@ -30,6 +30,7 @@ pub mod hooks;
 pub mod keys;
 #[path = "keys_fresh.rs"]
 pub mod keys_fresh;
+pub mod mcp_oauth;
 pub mod media;
 pub mod offboard;
 pub mod previews;
