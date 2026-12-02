@@ -345,8 +345,15 @@ impl Runtime {
     /// recorded on the turn (v1 `answer`).
     pub(crate) async fn answer_locked(self: &Arc<Self>, id: &SessionId, text: &str) -> Result<Value> {
         let mut s = self.repo.session(id.as_str()).await?;
+        let Some(open) = ask_id(&s) else {
+            return Err(RuntimeError::Conflict("Nothing is being asked on this task.".into()));
+        };
+        // kept before the question leaves `asks`: `pollAnswer` takes no task lock, and between the two it read neither
+        // the answer nor the question, said "taken back", and the agent lost the user's answer (a guard's Allow or Deny
+        // came back as "didn't answer": the_users_harness_lowers_a_safety_guard_only_on_the_users_allow)
+        self.keep_answer(&open, text);
         // the card's ask: the next one waiting behind it comes onto the card
-        let Some(ask) = ask_id(&s).and_then(|open| self.take_ask(&mut s, &open)) else {
+        let Some(ask) = self.take_ask(&mut s, &open) else {
             return Err(RuntimeError::Conflict("Nothing is being asked on this task.".into()));
         };
         let ask_id = ask.get("id").and_then(Value::as_str).unwrap_or_default().to_owned();
@@ -373,7 +380,6 @@ impl Runtime {
             }
             None => format!("You answered: {text}"),
         };
-        self.keep_answer(&ask_id, text);
         if ask.get("guard") == Some(&Value::Bool(true)) {
             with_slot(&mut s.ext, |m| m.insert(GUARD_TASK.into(), json!("answered")));
         }

@@ -172,11 +172,12 @@ impl Runtime {
     /// The card taken off the task, the agent's answer kept for `pollAnswer`, the row on its turn.
     async fn finish_setup(self: &Arc<Self>, id: &SessionId, ask_id: &str, words: &str, label: String) -> Result<Value> {
         let mut s = self.repo.session(id.as_str()).await?;
+        // the answer first: `pollAnswer` (no task lock) reads it or the open question, never neither ("taken back")
+        self.keep_answer(ask_id, words);
         // an approval asked while it was up comes onto the card next
         self.take_ask(&mut s, ask_id);
         self.asks().remove(ask_id);
         self.close_ask(ask_id);
-        self.keep_answer(ask_id, words);
         self.after_ask(&mut s);
         self.persist(&mut s, Vec::new()).await?;
         if let Some(t) = self.last_turn(id.as_str()).await? {
