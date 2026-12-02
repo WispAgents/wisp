@@ -242,6 +242,17 @@ impl Host for Recorder {
     }
 }
 
+/// The folder a task in a wisp worktree stands for: the repo's root with the subfolder it runs in (`<root>/sub` for
+/// `<worktree>/sub`). A trigger declared on the project matched only `cwd`, the worktree's own path, so it never heard a
+/// task that ran in one, the default (QA 2026-12-02). None outside a worktree: `cwd` is the folder.
+fn project_of(s: &wisp_runtime_api::model::Session) -> Option<String> {
+    let wt = s.ext_of("wisp.worktrees");
+    let (root, path) = (wt.get("root")?.as_str()?, wt.get("path")?.as_str()?);
+    let sub = std::path::Path::new(&s.cwd).strip_prefix(path).ok()?;
+    let folder = if sub.as_os_str().is_empty() { std::path::PathBuf::from(root) } else { std::path::Path::new(root).join(sub) };
+    Some(folder.display().to_string())
+}
+
 /// A `task.*` fact about `s` (ADR-0043).
 pub fn fact(
     s: &wisp_runtime_api::model::Session,
@@ -255,6 +266,7 @@ pub fn fact(
         turn_id: turn.cloned(),
         title: s.title.clone(),
         cwd: s.cwd.clone(),
+        project: project_of(s),
         agent: s.agent.clone(),
         crew: s.ext_of("wisp.crew").get("id").and_then(serde_json::Value::as_str).map(str::to_owned),
         tags: s.tags.clone(),

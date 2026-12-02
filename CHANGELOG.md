@@ -36,6 +36,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   are where you are now.
 - **`wisp automations trigger test <name>` printed only "(none)"** for a trigger whose source had no recent events.
   It now says what to give it (`--event @event.json`), as `wisp trigger test` does.
+- **A trigger declared on a project never heard the project's tasks that ran in a worktree** (the default): `on:
+  task.done` (and the other `task.*` events) in the repo's `.wisp/` said "not for it", because the event named only
+  the worktree's folder. Task events now also say the project's folder (`project`), and the trigger matches it.
 - **New task sends again when a cloud box is connected.** The project list holds every connected computer's
   projects, and New task could default to a box's project (`app` at `/home/wisp/…`) while running on this computer:
   the server refused the folder and Send looked stuck. New task now starts in one of this computer's projects; a

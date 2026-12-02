@@ -10,7 +10,12 @@ export type TaskFact = { sessionId: SessionId, turnId?: TurnId, title: string,
 /**
  * its folder (a trigger's `project` matches it)
  */
-cwd: string, agent: string, 
+cwd: string, 
+/**
+ * the folder it stands for when it runs in a copy (a wisp worktree): the repo's own, with the same subfolder, so
+ * a trigger declared on the project hears its tasks wherever they run. Additive (2026-12-02).
+ */
+project?: string, agent: string, 
 /**
  * the crew member whose job it is
  */
