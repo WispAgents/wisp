@@ -1,5 +1,6 @@
-//! `wisp later plan` from a terminal (QA 2026-12-02): a task planned for later runs where you typed it, as `wisp "…"`
-//! runs now. It ran in an empty scratch folder, under no project.
+//! Work started from a terminal runs where you typed it, as `wisp "…"` does (QA 2026-12-02): a task planned with
+//! `wisp later plan` and a crew member made with `wisp crew create` each ran in an empty scratch folder, under no
+//! project.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 mod common;
@@ -45,4 +46,21 @@ async fn a_task_planned_from_a_folder_runs_in_that_folder() {
     assert_eq!(cwd("add a changelog"), proj, "planned where it was typed: {plans}");
     let sub = wisp_proc::canonical_blocking(dir.join("proj/sub")).unwrap().display().to_string();
     assert_eq!(cwd("in sub"), sub, "the relative folder, from here: {plans}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_crew_member_made_from_a_folder_works_in_that_folder() {
+    let dir = temp("serve-crew-cli");
+    let (_serve, port) = start(&dir);
+    let api = Api { http: reqwest::Client::new(), port, n: 0.into() };
+    let proj = wisp_proc::canonical_blocking(dir.join("proj")).unwrap().display().to_string();
+    let (code, out, err) = wisp(&dir, port, &["crew", "create", "--name", "Ada", "--agent", "claude"]);
+    assert_eq!(code, 0, "{out}{err}");
+    let ada = api.cmd("crew.get", json!({ "id": "Ada" })).await;
+    assert_eq!(ada["cwd"], json!(proj), "their folder is where they were made: {ada}");
+    // one on another computer or in a sandbox keeps none of this one's folders
+    let (code, out, err) = wisp(&dir, port, &["crew", "create", "--name", "Sam", "--agent", "claude", "--sandbox", "box"]);
+    assert_eq!(code, 0, "{out}{err}");
+    let sam = api.cmd("crew.get", json!({ "id": "Sam" })).await;
+    assert_eq!(sam["cwd"], json!(""), "{sam}");
 }
