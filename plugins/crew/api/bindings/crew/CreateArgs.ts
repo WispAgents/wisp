@@ -80,7 +80,7 @@ mode?: string,
  */
 cron?: string, 
 /**
- * how many of their jobs may run at once (1 when left out)
+ * how many of their jobs may run at once (2 when left out)
  */
 parallel?: number, 
 /**
