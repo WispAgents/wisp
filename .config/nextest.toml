@@ -1,0 +1,19 @@
+# cargo-nextest (ADR-0157): CI runs the workspace's tests with `cargo nextest run --profile ci`, every test in its own
+# process and the binaries side by side (`cargo test` runs the binaries one after another: ~8 of its ~16 minutes).
+# Locally `cargo nextest run -p <crate>` and `cargo test -p <crate>` both work.
+
+[profile.default]
+# A flaky test is fixed at its cause, never retried (D-0053).
+retries = 0
+# Flag a slow test; kill one stuck for 5 minutes (a hang fails as itself, not as the whole job's timeout).
+slow-timeout = { period = "60s", terminate-after = 5 }
+
+[profile.ci]
+fail-fast = false
+# The failures again at the end, so the job log and tools/ci-logs.ts (G14) find each one.
+failure-output = "immediate-final"
+status-level = "fail"
+final-status-level = "slow"
+
+[profile.ci.junit]
+path = "junit.xml"

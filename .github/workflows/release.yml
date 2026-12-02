@@ -112,10 +112,10 @@ jobs:
       targets: ${{ steps.versions.outputs.targets }}
     steps:
       # A nightly builds the commit the nightly tests passed on, even if main has moved since.
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
       # Before anything is built: Cargo.toml, npm/wisp-agents/package.json (and its pins) and the tag
@@ -253,28 +253,28 @@ jobs:
       VERSION: ${{ needs.plan.outputs.version }}
       RUSTFLAGS: ${{ matrix.rustflags }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           ref: ${{ needs.plan.outputs.sha }}
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
       # rust-toolchain.toml's version, read from the checkout, so a toolchain bump needs no edit here
       - run: rustup toolchain install && rustup target add ${{ matrix.triple }} && rustup show active-toolchain
-      - uses: actions/cache@v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
           key: release-bin-${{ matrix.target }}-${{ hashFiles('Cargo.lock') }}
       - if: matrix.zig
-        uses: mlugg/setup-zig@v2
+        uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
         with:
           version: 0.14.1
       - if: matrix.zig
-        uses: taiki-e/install-action@v2
+        uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
         with:
-          tool: cargo-zigbuild
+          tool: cargo-zigbuild@0.24.1
       - name: Stamp the nightly version
         if: needs.plan.outputs.channel == 'nightly'
         run: node npm/scripts/release.mjs stamp-cargo "$VERSION" && cargo update --workspace
@@ -282,7 +282,7 @@ jobs:
         run: |
           build=(build); [ "${{ matrix.zig }}" = true ] && build=(zigbuild)
           cargo "${build[@]}" --release --locked -p wisp --target ${{ matrix.triple }}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: wisp-bin-${{ matrix.target }}
           if-no-files-found: error
@@ -300,16 +300,16 @@ jobs:
     env:
       VERSION: ${{ needs.plan.outputs.version }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           ref: ${{ needs.plan.outputs.sha }}
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
       - run: npm ci
       # apps/web/dist: the launcher carries it in web/ and sets WISP_WEB_DIR to it (wisp serve's web_dir())
       - run: npm run build
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           pattern: wisp-bin-*
           path: bins
@@ -362,7 +362,7 @@ jobs:
           wait "$pid" 2>/dev/null || true
           if [ $ok != true ]; then cat "$s/serve.log"; echo "::error::wisp serve from the packed tarballs didn't serve the web UI"; exit 1; fi
           echo "wisp $got from the tarballs serves the web UI"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: npm-packages
           if-no-files-found: error
@@ -388,15 +388,15 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       TAG: v${{ needs.plan.outputs.version }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           ref: ${{ needs.plan.outputs.sha }}
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           pattern: desktop-*
           merge-multiple: true
           path: out
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           pattern: wisp-bin-*
           path: bins
@@ -440,16 +440,16 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           registry-url: https://registry.npmjs.org
       - run: npm install -g npm@latest # trusted publishing needs npm 11.5+
       # release.mjs only (publish-tag): the tarballs come from the packages job
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           sparse-checkout: npm
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: npm-packages
           path: packed
@@ -514,15 +514,15 @@ jobs:
       VERSION: ${{ needs.plan.outputs.version }}
       SHA: ${{ needs.plan.outputs.sha }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           ref: ${{ needs.plan.outputs.sha }}
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           pattern: desktop-*
           merge-multiple: true
           path: out
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           pattern: wisp-bin-*
           path: bins
@@ -562,12 +562,12 @@ jobs:
       VERSION: ${{ needs.plan.outputs.version }}
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - name: Bump WispAgents/homebrew-tap
         run: |
           if [ -z "$TOKEN" ]; then echo "::notice::No HOMEBREW_TAP_TOKEN secret: bump the tap by hand."; exit 0; fi
           url="https://registry.npmjs.org/wisp-agents/-/wisp-agents-$VERSION.tgz"
-          for i in $(seq 1 30); do curl -fsSLo pkg.tgz "$url" && break; sleep 10; done # the CDN can lag the publish
+          for _ in $(seq 1 30); do curl -fsSLo pkg.tgz "$url" && break; sleep 10; done # the CDN can lag the publish
           test -s pkg.tgz || { echo "::error::$url never came up"; exit 1; }
           sha=$(sha256sum pkg.tgz | cut -d' ' -f1)
           git clone --depth 1 "https://x-access-token:$TOKEN@github.com/WispAgents/homebrew-tap.git" tap

@@ -5,6 +5,9 @@ name: nightly
 # real harness CLIs at their latest versions, which change upstream whether or not wisp does. A
 # failure here emails whoever last edited this schedule; run it by hand from the Actions tab or with
 # `gh workflow run nightly`.
+permissions:
+  contents: read
+
 on:
   schedule:
     - cron: '17 3 * * *' # 03:17 UTC
@@ -21,7 +24,5 @@ jobs:
       os: '["ubuntu-latest", "macos-latest", "windows-latest"]'
       node: '["22", "24", "latest"]'
       repeat: 3
-      # 30 fit three runs when a run took under 10 min. At ~11 min (Windows, macOS lts) the third
-      # run was cut off and every nightly since Nov 8 ended cancelled, so none published. v2's Rust suite runs
-      # every target to the end (~35 min cold), so three runs need ~120.
+      # the rust job's three runs: one is ~15 min cold on Linux and macOS, ~40 on Windows (ADR-0157)
       timeout: 120

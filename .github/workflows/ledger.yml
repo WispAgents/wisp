@@ -5,12 +5,20 @@ name: ledger
 on:
   pull_request:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ledger-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 jobs:
   check:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           fetch-depth: 0 # the base commit must be there for the diff
-      - uses: WispAgents/decision-ledger/action@v0.1.0
-      - uses: WispAgents/ingrain/action@v0.1.0
+      - uses: WispAgents/decision-ledger/action@7b5687affb6d796306a85aa5a412a0bdd9b9ff76 # v0.1.0
+      - uses: WispAgents/ingrain/action@db5aef107ead320260bffb92c8d6fe1975415b1a # v0.1.0

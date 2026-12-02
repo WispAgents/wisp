@@ -3,6 +3,9 @@ name: main
 # After a merge: every OS on Node 22 (the oldest line package.json's engines allow) and Node 24,
 # so a break the Linux-only PR run can't see (Windows paths and shims,
 # macOS) shows up on the commit that made it. monoflow never narrows this tier (plan §9.4.3).
+permissions:
+  contents: read
+
 on:
   push:
     branches: [main]

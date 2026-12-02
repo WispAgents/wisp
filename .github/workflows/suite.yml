@@ -1,10 +1,15 @@
 name: suite
 
-# The v2 suite on a matrix, called by pr.yml (Linux, Node 22 + 24), main.yml (every OS) and
-# nightly.yml (every OS, Node latest too, three times over). Structure rules, types, the tools' own
-# tests, the Rust workspace through cargo (once), then every other package's checks, each once (ADR-0001,
-# ADR-0069, ADR-0072: tools/ci-verify.ts). No network beyond the installs, no accounts: tests use fakes. Each job
-# uploads the JSON result (cargo test's failing crates included) for gate G14 (tools/g14.ts).
+# The v2 suite, called by pr.yml (Linux, Node 22 + 24), main.yml (every OS) and nightly.yml (every OS, Node latest
+# too, three times over). Parallel jobs, each doing one thing once (ADR-0157):
+#   lint     structure rules, fmt, spike locks, cargo deny, the tools' own tests      Linux, once
+#   clippy   the Cargo workspace, -D warnings                                        Linux (elsewhere: in `rust`)
+#   rust     the workspace's tests (cargo nextest), doctests, sdk/python, spikes     every OS
+#   node     typecheck, every npm package's tests (one vitest run), the web budgets  every OS × every Node
+#   budgets  the server budgets on a release build                                  Linux, once
+# Rust doesn't vary by Node version, so it's built once per OS, never once per Node leg. No network beyond the
+# installs, no accounts: tests use fakes. `rust` and `node` each upload a verify-all*.json (monoflow's shape, the
+# cargo run's failing crates in `rust`'s) that gate G14 (tools/g14.ts) unions.
 on:
   workflow_call:
     inputs:
@@ -17,7 +22,7 @@ on:
         type: string
         default: '["22", "24"]'
       repeat:
-        description: Runs of the test suites per job (cargo test --workspace and the monoflow pass); more than one surfaces flaky tests
+        description: Runs of the test suites per job; more than one surfaces flaky tests (fixed at the cause, D-0053)
         type: number
         default: 1
       artifact:
@@ -25,71 +30,56 @@ on:
         type: string
         default: verify-all
       timeout:
-        description: Minutes a job may take; one run is ~30 min cold (setup and clippy ~7, cargo test ~11-25, the other packages ~3-8, ADR-0072), a repeat adds its tests' worth
+        description: Minutes the rust job may take (Windows gets at least 90); the other jobs have their own
         type: number
-        default: 60
+        default: 45
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  # Backtraces keep file:line; full debuginfo is most of the test build's link time and of the cache's size.
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+  CARGO_PROFILE_TEST_DEBUG: line-tables-only
 
 jobs:
-  suite:
-    name: suite (${{ matrix.os }}, node ${{ matrix.node }})
-    runs-on: ${{ matrix.os }}
-    # Windows' Rust test step alone takes ~40 min (2026-11-29: 15:46 to 16:25) where Linux and macOS take 11-25, so one
-    # cold run ends past 60 and the job was cut off in its last step every time, its tests all passed: 90 there
-    timeout-minutes: ${{ startsWith(matrix.os, 'windows') && inputs.timeout < 90 && 90 || inputs.timeout }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: ${{ fromJSON(inputs.os) }}
-        node: ${{ fromJSON(inputs.node) }}
+  lint:
+    name: lint
+    if: contains(inputs.os, 'ubuntu')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
-          node-version: ${{ matrix.node }}
+          fetch-depth: 2 # a PR's merge commit and its base: the files the PR changes (cargo deny advisories)
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
           cache: npm
-
-      # monoflow: built once per OS and pin (the pin lives in tools/setup-monoflow.ts, so editing it
-      # busts the cache), never `monoflow init` (no hooks, no git shim: plan §9.4.3).
       - id: monoflow-cache
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: .agents/bin
           key: monoflow-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/setup-monoflow.ts') }}
       - if: steps.monoflow-cache.outputs.cache-hit != 'true'
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
           go-version: stable
           cache: false
       - run: node tools/setup-monoflow.ts --build
-
-      # The Rust workspace (ADR-0013): rustfmt (rustfmt.toml), clippy pedantic with -D warnings, every
-      # crate's tests, and cargo deny (licences, advisories, bans, sources: deny.toml). Builds share one cached target dir.
-      # the version pinned in rust-toolchain.toml (bump both together)
-      - uses: dtolnay/rust-toolchain@master
+      # the version rust-toolchain.toml pins, with its components: the file is the only place it's written
+      - run: rustup toolchain install
+      - uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
         with:
-          toolchain: 1.100.0
-          components: clippy, rustfmt
-      # one cache per Node leg: with a shared key the legs race to save it and the loser logs "Unable to reserve
-      # cache", and only the first Node's leg builds target/budgets (server budgets below), so its cache keeps them
-      - uses: Swatinem/rust-cache@v2
-        with:
-          key: node${{ matrix.node }}
-
-      - id: install
-        run: npm ci --no-audit --no-fund
+          tool: cargo-deny@0.22.2,actionlint@1.7.12
+      - run: npm ci --no-audit --no-fund
       - run: npm run check
-      - name: typecheck
-        # its output is the verify step's typecheck of every npm package whose own tsc -p it already covers (ADR-0072)
-        shell: bash
-        run: npm run typecheck 2>&1 | tee "$RUNNER_TEMP/typecheck.log"
-      - name: cargo fmt
-        run: cargo fmt --all --check
+      - run: cargo fmt --all --check
       # Each spike is its own Cargo workspace over the workspace's crates, so a dependency added to one of those crates
       # leaves the spike's Cargo.lock stale while the workspace's lock is fine; `--locked` then refuses the spike, and
-      # the server budgets gate measured nothing for hours (perf audit 2026-11-18 #2). Fails at once, on every runner,
-      # naming the spike and the fix.
+      # the server budgets gate measured nothing for hours (perf audit 2026-11-18 #2).
       - name: spike locks are current
-        shell: bash
         run: |
           stale=0
           for lock in spikes/*/Cargo.lock; do
@@ -100,41 +90,96 @@ jobs:
             fi
           done
           exit $stale
-      - name: cargo clippy
-        run: cargo clippy --workspace --all-targets --locked -- -D warnings
-      - name: cargo test
-        # every failing test in one run, not just the first failing binary's; its log names the failing crates for the
-        # verify step's result (G14). The workspace's tests run here only: the monoflow pass below leaves its crates out.
-        shell: bash
-        run: cargo test --workspace --locked --no-fail-fast 2>&1 | tee "$RUNNER_TEMP/cargo-test-1.log"
-      # a container action: Linux runners only (licences and advisories don't vary by OS)
+      # Licences, bans and sources only change with the PR; advisories change with the world (a crate yanked or a
+      # RustSec entry published overnight), so on a PR they're checked when it touches the lock or deny.toml, and on
+      # every push to main and every nightly, where a new one is main's to fix, not an unrelated PR's.
       - name: cargo deny
-        if: runner.os == 'Linux'
-        uses: EmbarkStudios/cargo-deny-action@v2
-        with:
-          command: check
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          checks=(bans licenses sources)
+          if [ "$EVENT" != pull_request ]; then
+            checks=(advisories "${checks[@]}")
+          else
+            # into a file, not `git diff | grep -q`: grep's early exit is git's SIGPIPE, which pipefail reads as no match
+            git diff --name-only HEAD^1 HEAD > "$RUNNER_TEMP/changed"
+            if grep -qE '(^|/)Cargo\.lock$|^deny\.toml$' "$RUNNER_TEMP/changed"; then checks=(advisories "${checks[@]}"); fi
+          fi
+          echo "cargo deny check ${checks[*]}"
+          cargo deny check "${checks[@]}"
       - name: tools tests
         run: node --test --test-reporter=dot "tools/**/*.test.ts"
+      # the workflows themselves: expressions, job graph, action inputs, and their scripts through shellcheck
+      - name: actionlint
+        env:
+          SHELLCHECK_OPTS: --severity=warning
+        run: actionlint -color
 
-      # The Python SDK (sdk/python) is a monoflow package whose tests run under pytest: a pinned one, on a
-      # setup-python interpreter (the runner's system python is externally managed, PEP 668).
-      # (after a failing Rust step too: the verify step below still runs sdk/python's tests)
-      - uses: actions/setup-python@v5
-        if: (success() || failure()) && steps.install.outcome == 'success'
+  clippy:
+    name: clippy (ubuntu-latest)
+    if: contains(inputs.os, 'ubuntu')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - run: rustup toolchain install
+      # PRs read main's cache and never write their own: a PR's cache is only ever its own, and each one evicted main's
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+  rust:
+    name: rust (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    # Windows' tests take the longest by far (2026-11-29: ~40 min through cargo test's one-binary-at-a-time run)
+    timeout-minutes: ${{ startsWith(matrix.os, 'windows') && inputs.timeout < 90 && 90 || inputs.timeout }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(inputs.os) }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+          cache: npm
+      - id: monoflow-cache
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: .agents/bin
+          key: monoflow-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/setup-monoflow.ts') }}
+      - if: steps.monoflow-cache.outputs.cache-hit != 'true'
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version: stable
+          cache: false
+      - run: node tools/setup-monoflow.ts --build
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
+        with:
+          tool: cargo-nextest@0.9.152
+      # tools/ci-verify.ts reads TypeScript's tsc
+      - id: install
+        run: npm ci --no-audit --no-fund
+      # Linux runs clippy as a job of its own, beside this one; macOS and Windows runners are scarce, so here
+      - name: cargo clippy
+        if: runner.os != 'Linux'
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: '3.12'
-      - name: pytest for sdk/python
-        if: (success() || failure()) && steps.install.outcome == 'success'
-        run: python -m pip install --disable-pip-version-check pytest==8.3.5
+      # sdk/python's tests run under a pinned pytest (the runner's system python is externally managed, PEP 668)
+      - run: python -m pip install --disable-pip-version-check pytest==8.3.5
 
-      # Every package monoflow knows but the Cargo workspace's members, which the steps above check once (verify --all
-      # re-ran their check, clippy and tests crate by crate and took macOS past its limit; ADR-0069). Each check once
-      # (ADR-0072): the typecheck step's programs stand for each npm package's own tsc -p they cover, every plain
-      # vitest package's tests run in one vitest process, the rest (sdk/python, the spikes, node --test) through monoflow. Runs after a failing Rust step too, so a red job still says which packages fail, and the
-      # result gets the cargo test step's failing crates (G14). Every run, even after a failing one, so a nightly says
-      # how flaky a package is (2 of 3); a repeat runs cargo test --workspace again too. The spikes' own workspaces build
-      # into the job's target dir and reuse what the workspace built.
-      - name: monoflow verify, every other package (${{ inputs.repeat }}×)
+      # Every test of the workspace in its own process, the binaries side by side (.config/nextest.toml, ADR-0157),
+      # then the doctests (nextest doesn't run them). Each run's log names the failing crates for the verify-all
+      # result (G14). Then sdk/python and the spikes (`ci-verify --part=rust`), building on this job's target dir. A
+      # repeat runs all of it again; every run runs to the end, so a nightly says how flaky something is (2 of 3).
+      - name: tests (${{ inputs.repeat }}×)
         if: (success() || failure()) && steps.install.outcome == 'success'
         shell: bash
         env:
@@ -142,40 +187,84 @@ jobs:
         run: |
           failed=0
           for i in $(seq 1 ${{ inputs.repeat }}); do
+            log="$RUNNER_TEMP/cargo-test-$i.log"
+            echo "::group::nextest, run $i of ${{ inputs.repeat }}"
+            cargo nextest run --workspace --locked --profile ci --no-fail-fast 2>&1 | tee "$log" || { failed=$((failed + 1)); echo "::error::cargo nextest run: run $i of ${{ inputs.repeat }} failed"; }
+            echo "::endgroup::"
+            echo "::group::doctests, run $i of ${{ inputs.repeat }}"
+            cargo test --workspace --doc --locked --no-fail-fast 2>&1 | tee -a "$log" || { failed=$((failed + 1)); echo "::error::doctests: run $i of ${{ inputs.repeat }} failed"; }
+            echo "::endgroup::"
+            echo "::group::sdk/python and the spikes, run $i of ${{ inputs.repeat }}"
+            node tools/ci-verify.ts --part=rust --no-cache --out="verify-all-$i.json" --cargo-log="$log" || { failed=$((failed + 1)); echo "::error::monoflow verify: run $i of ${{ inputs.repeat }} failed"; }
+            node tools/monoflow-report.ts "verify-all-$i.json" --title="rust, run $i (${{ matrix.os }})"
+            echo "::endgroup::"
+          done
+          cp verify-all-1.json verify-all.json
+          [ "$failed" = 0 ]
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ${{ inputs.artifact }}-rust-${{ matrix.os }}
+          path: |
+            verify-all*.json
+            target/nextest/ci/junit.xml
+          if-no-files-found: ignore
+          retention-days: 90
+
+  node:
+    name: node (${{ matrix.os }}, node ${{ matrix.node }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(inputs.os) }}
+        node: ${{ fromJSON(inputs.node) }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - id: monoflow-cache
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: .agents/bin
+          key: monoflow-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/setup-monoflow.ts') }}
+      - if: steps.monoflow-cache.outputs.cache-hit != 'true'
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version: stable
+          cache: false
+      - run: node tools/setup-monoflow.ts --build
+      # cargo metadata only (ci-verify lists the workspace's crates to leave them out): nothing compiles here
+      - run: rustup toolchain install
+      - id: install
+        run: npm ci --no-audit --no-fund
+      - name: typecheck
+        # its output stands for every npm package's own tsc -p it covers (ADR-0072)
+        shell: bash
+        run: npm run typecheck 2>&1 | tee "$RUNNER_TEMP/typecheck.log"
+      # Every npm package's checks, each once (ADR-0072): one vitest process for every plain vitest package, monoflow
+      # for the rest. After a failing typecheck too, so a red job still says which packages fail.
+      - name: npm packages (${{ inputs.repeat }}×)
+        if: (success() || failure()) && steps.install.outcome == 'success'
+        shell: bash
+        run: |
+          failed=0
+          for i in $(seq 1 ${{ inputs.repeat }}); do
             echo "::group::run $i of ${{ inputs.repeat }}"
-            if [ "$i" -gt 1 ]; then
-              cargo test --workspace --locked --no-fail-fast 2>&1 | tee "$RUNNER_TEMP/cargo-test-$i.log" || { failed=$((failed + 1)); echo "::error::cargo test --workspace: run $i of ${{ inputs.repeat }} failed"; }
-            fi
-            node tools/ci-verify.ts --no-cache --out="verify-all-$i.json" --cargo-log="$RUNNER_TEMP/cargo-test-$i.log" --typecheck-log="$RUNNER_TEMP/typecheck.log" || { failed=$((failed + 1)); echo "::error::monoflow verify: run $i of ${{ inputs.repeat }} failed"; }
-            node tools/monoflow-report.ts "verify-all-$i.json" --title="verify, run $i (${{ matrix.os }}, node ${{ matrix.node }})"
+            node tools/ci-verify.ts --part=node --no-cache --out="verify-all-$i.json" --typecheck-log="$RUNNER_TEMP/typecheck.log" || { failed=$((failed + 1)); echo "::error::verify: run $i of ${{ inputs.repeat }} failed"; }
+            node tools/monoflow-report.ts "verify-all-$i.json" --title="node, run $i (${{ matrix.os }}, node ${{ matrix.node }})"
             echo "::endgroup::"
           done
           cp verify-all-1.json verify-all.json
           [ "$failed" = 0 ]
 
-      # ADR-0011, ADR-0080, ADR-0082: the server's budgets on a real `wisp serve` with 5 000 tasks (cold start ≤ 150 ms, idle
-      # RSS ≤ 120 MB, the task list ≤ 5 ms, patch p99 ≤ 150 ms with 10 tasks streaming to 4 clients, append ≥ 20k events/s,
-      # write amplification ≤ 15×: tools/budgets.ts SERVER_BUDGETS), `wisp` and the fake agent the running tasks stream
-      # through built in the `budgets` profile (release, thin
-      # LTO: fat LTO's link would add minutes) into the job's target dir, the spike reusing the dependencies it shares with `wisp`. A miss fails
-      # the job and the table goes to the job summary. The timed budgets are medians of rounds bracketed by a calibration of
-      # the runner (ADR-0089): a run too noisy to judge fails too (exit 3, its own annotation), never passes. Once per run:
-      # Linux, the first Node of the matrix.
-      - name: server budgets
-        if: (success() || failure()) && steps.install.outcome == 'success' && runner.os == 'Linux' && matrix.node == fromJSON(inputs.node)[0]
-        shell: bash
-        env:
-          CARGO_TARGET_DIR: ${{ github.workspace }}/target
-        run: |
-          cargo build --locked --profile budgets -p wisp -p wisp-testkit
-          cargo run --locked --profile budgets --manifest-path spikes/server-budgets/Cargo.toml
-
       # ADR-0011, ADR-0105: the web bundle's budgets on the production build: each look's first screen (desktop and
       # phone, measured in the runner's Chrome: tools/first-screen.ts) at its ratchet toward 120 / 30 KB br
-      # (tools/budgets.ts FIRST_SCREEN_BUDGETS), index.html's own files at 120 / 30. A miss fails the job, and the
-      # numbers go to the job summary. Runs even after an earlier
-      # step failed, so every PR shows where the bundle stands. Once per run: Linux, the first Node of the matrix (the
-      # bundle doesn't vary by OS or Node).
+      # (tools/budgets.ts FIRST_SCREEN_BUDGETS), index.html's own files at 120 / 30. A miss fails the job; the numbers go
+      # to the job summary. Once per run: Linux, the first Node of the matrix (the bundle doesn't vary by OS or Node).
       - name: web build
         id: web-build
         if: (success() || failure()) && steps.install.outcome == 'success' && runner.os == 'Linux' && matrix.node == fromJSON(inputs.node)[0]
@@ -189,9 +278,35 @@ jobs:
         run: npm run build
 
       - if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: ${{ inputs.artifact }}-${{ matrix.os }}-node${{ matrix.node }}
           path: verify-all*.json
           if-no-files-found: ignore
           retention-days: 90
+
+  # ADR-0011, ADR-0080, ADR-0082: the server's budgets on a real `wisp serve` with 5 000 tasks (cold start ≤ 150 ms, idle
+  # RSS ≤ 120 MB, the task list ≤ 5 ms, patch p99 ≤ 150 ms with 10 tasks streaming to 4 clients, append ≥ 20k events/s,
+  # write amplification ≤ 15×: tools/budgets.ts SERVER_BUDGETS), `wisp` and the fake agent the running tasks stream
+  # through built in the `budgets` profile (release, thin LTO: fat LTO's link would add minutes), the spike reusing the
+  # dependencies it shares with `wisp`. A miss fails the job and the table goes to the job summary. The timed budgets
+  # are medians of rounds bracketed by a calibration of the runner (ADR-0089): a run too noisy to judge fails too
+  # (exit 3, its own annotation), never passes. A job of its own: alone on its runner, nothing else disturbs the timing.
+  budgets:
+    name: server budgets
+    if: contains(inputs.os, 'ubuntu')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+          workspaces: |
+            . -> target
+            spikes/server-budgets -> ../../target
+      - run: cargo build --locked --profile budgets -p wisp -p wisp-testkit
+      - run: cargo run --locked --profile budgets --manifest-path spikes/server-budgets/Cargo.toml
