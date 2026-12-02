@@ -40,9 +40,10 @@ test('an_opened_step_shows_its_whole_title_not_the_label_cut_for_the_row', () =>
 test('a_finished_turn_collapses_long_exploration_runs_and_keeps_edits_visible', () => {
   const host = document.createElement('div');
   document.body.append(host);
+  // chat mode says what the agent did (#1243): its own keys, lowercase parts, the line capitalised
   const tMap: Record<string, string> = {
-    'shell.task.group.reads.other': 'Read {n} files',
-    'shell.task.group.searches.one': '1 search',
+    'shell.task.chatGroup.reads.other': 'read {n} files',
+    'shell.task.chatGroup.searches.one': 'searched once',
   };
   const t = (k: string, v?: Record<string, string | number>): string => {
     let s = tMap[k] ?? k;
@@ -72,7 +73,7 @@ test('a_finished_turn_collapses_long_exploration_runs_and_keeps_edits_visible', 
   const topSteps = host.querySelectorAll('[data-kit="timeline-list"] > [data-kit="timeline-step"]');
   expect(topSteps.length).toBe(2);
   const groupBtn = host.querySelector<HTMLButtonElement>('[data-part="turn.transcript.group"] > button[data-kit="timeline-row"]');
-  expect(groupBtn?.textContent).toContain('Read 3 files · 1 search');
+  expect(groupBtn?.textContent).toContain('Read 3 files, searched once');
   expect(host.querySelector('[data-part="turn.transcript.group.body"]')).toBeNull();
 
   // Clicking expands compact file chips + the search row in place
