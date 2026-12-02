@@ -23,6 +23,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Claude tasks in Edits run again.** In Edits (and a side discussion that asks before writing), Claude Code stopped before its first turn with "MCP tool mcp__wisp__approve (passed via --permission-prompt-tool) not found": wisp told Claude to send its permission prompts to `approve` but never listed that tool to the task. The runtime now tells wisp's MCP server on each run, so `approve` is listed exactly where Claude is told to use it.
 - Crew: opening a task from a crew member's page keeps that member picked: the rail keeps their face on (not All), the list keeps only their jobs their colour tint stays, and the task keeps the glow of their page at the top of the main area. All with a task open drops the pick and leaves the task open; a done or archived job goes back to their page; a task that isn't theirs drops the pick.
 - **New task keeps the project you picked.** Going back to New task (or reloading) picked the list's first project again; the project chosen in its selector is now kept on this device until you pick another one or change the task list's project filter.
 - Removing several of a harness's accounts at once (Settings → Agents, or a formula's rollback) could bring one of

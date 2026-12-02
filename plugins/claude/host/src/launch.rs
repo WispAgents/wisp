@@ -222,7 +222,7 @@ pub fn launch(run: &HarnessRun, bin: &str) -> Launch {
         files.push(LaunchFile { path: MCP_CONFIG_FILE.into(), contents: serde_json::json!({ "mcpServers": run.mcp_servers }).to_string() });
     }
     // a side discussion's writes go to wisp in whatever mode it runs (its main task's, Full auto too)
-    if run.mcp_servers.contains_key("wisp") && (run.mode == Mode::Edits || (run.gate && run.side)) {
+    if run.approves() {
         args.push("--permission-prompt-tool".into());
         args.push(APPROVE_TOOL.into());
     }

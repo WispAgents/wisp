@@ -260,6 +260,7 @@ impl Runtime {
         if turn.idx == 0 && !claim.cancelled() {
             self.record_setup(&s, &run);
         }
+        self.say_approve(&s, &run, harness.info()).await;
         // boxed: every start comes through here, so its callers' futures stay small
         Box::pin(self.launch_turn(&s, turn, &harness, &run, &claim)).await
     }
