@@ -7,6 +7,8 @@
 //   back       pops the top overlay, then the side pane, then main (to Home)
 //   stepping   Next / Previous task (a phone's swipe and its menu twins, j/k) replaces the open task, like a pager,
 //              so Back returns to where the user came from, not through every task stepped past (v1 replaced too)
+//   pick       a crew member picked on the rail stays picked while one of their tasks is open (v1 crew.js crewPick):
+//              the rail keeps their face on, the list their jobs, the tint their colour. Home, a view or All drop it
 // What's open is never stored on entities.
 
 import { assertNever, type CrewId, type ExtensionId, type Json, type SessionId } from './types.ts';
@@ -22,6 +24,9 @@ export type Nav = {
   main: Main;
   side: Side;
   overlays: readonly Overlay[]; // a stack: the last one is on top and active
+  /** The crew member picked on the rail: their page, or a task opened while they were picked (in the URL as `?crew=`).
+   *  Absent when nothing is picked. Additive (2026-12-02). */
+  pick?: CrewId;
 };
 
 /** Where an Open on a toast or a notification goes. */
@@ -48,6 +53,9 @@ export type Intent =
   | { t: 'delete'; id: SessionId }
   | { t: 'rename'; id: SessionId }
   | { t: 'openFromToast'; target: Target }
+  /** All on the rail, or a task that isn't the picked member's: the pick goes; their page goes Home, an open task stays.
+   *  Additive (2026-12-02). */
+  | { t: 'unpick' }
   | { t: 'resize'; width: number }
   /** the URL changed under us (Back button, a shared link, a notification) */
   | { t: 'restore'; to: Omit<Nav, 'layout'> };
@@ -108,7 +116,9 @@ function leaveTask(nav: Nav, id: SessionId): Nav {
   const openMain = mainTask(nav.main) === id;
   const openSide = sideTask(nav.side) === id;
   if (!openMain && !openSide) return nav;
-  return { ...nav, main: openMain ? HOME : nav.main, side: NO_SIDE, overlays: openMain ? [] : nav.overlays };
+  // a picked member's task: back to their page, where it was opened from (the rail stays on them)
+  const away: Main = nav.pick ? { kind: 'crew', id: nav.pick } : HOME;
+  return { ...nav, main: openMain ? away : nav.main, side: NO_SIDE, overlays: openMain ? [] : nav.overlays };
 }
 
 function back(nav: Nav): Nav {
@@ -138,8 +148,23 @@ function fromToast(nav: Nav, target: Target): Nav {
   return same(next, nav) ? nav : next;
 }
 
+/** Who's picked after `intent`: the member whose page is open, else the pick a task keeps (or the URL's, on restore). */
+function pickAfter(prev: Nav, next: Nav, intent: Intent): CrewId | undefined {
+  if (next.main.kind === 'crew') return next.main.id;
+  if (next.main.kind !== 'task' || intent.t === 'unpick') return undefined;
+  return intent.t === 'restore' ? intent.to.pick : prev.pick;
+}
+
 /** The one writer of navigation state. Pure; returns `nav` itself when nothing changes. */
 export function navigate(nav: Nav, intent: Intent): Nav {
+  const next = step(nav, intent);
+  const pick = pickAfter(nav, next, intent);
+  if (next.pick === pick) return next;
+  const { pick: _was, ...rest } = next;
+  return pick === undefined ? rest : { ...rest, pick };
+}
+
+function step(nav: Nav, intent: Intent): Nav {
   switch (intent.t) {
     case 'openTask':
       return toMain(nav, { kind: 'task', id: intent.id });
@@ -172,13 +197,15 @@ export function navigate(nav: Nav, intent: Intent): Nav {
       return nav; // #406: editing the title is not a navigation
     case 'openFromToast':
       return fromToast(nav, intent.target);
+    case 'unpick':
+      return nav.main.kind === 'crew' ? toMain(nav, HOME) : nav;
     case 'resize': {
       const layout = layoutFor(intent.width);
       return layout === nav.layout ? nav : { ...nav, layout };
     }
     case 'restore': {
       const side = intent.to.main.kind === 'home' ? NO_SIDE : intent.to.side;
-      const next = { layout: nav.layout, main: intent.to.main, side, overlays: intent.to.overlays };
+      const next: Nav = { layout: nav.layout, main: intent.to.main, side, overlays: intent.to.overlays, ...(intent.to.pick !== undefined && { pick: intent.to.pick }) };
       return same(next, nav) ? nav : next;
     }
     default:
@@ -209,6 +236,7 @@ export function pushes(intent: Intent): boolean {
     case 'rename':
     case 'resize':
     case 'restore':
+    case 'unpick':
       return false;
     default:
       return assertNever(intent, 'navigation intent');

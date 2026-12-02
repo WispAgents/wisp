@@ -4,6 +4,7 @@
 //
 //   /                         home            ?side=changes:<task> | shell:… | pr:… | view:<ext>
 //   /task/<id>                a task          ?o=<kind>:<ext>[:<json params>]   (repeated, bottom first)
+//                                             ?crew=<id>                        (the member picked on the rail)
 //   /crew/<id>                a crew member   ?p=<json params>                  (a view's params)
 //   /view/<ext>               a plugin view
 
@@ -29,8 +30,10 @@ export function encodeNav(nav: Omit<Nav, 'layout'>): string {
   const q = new URLSearchParams();
   let path = '/';
   const m = nav.main;
-  if (m.kind === 'task') path = `/task/${encodeURIComponent(m.id)}`;
-  else if (m.kind === 'crew') path = `/crew/${encodeURIComponent(m.id)}`;
+  if (m.kind === 'task') {
+    path = `/task/${encodeURIComponent(m.id)}`;
+    if (nav.pick !== undefined) q.set('crew', nav.pick);
+  } else if (m.kind === 'crew') path = `/crew/${encodeURIComponent(m.id)}`;
   else if (m.kind === 'view') {
     path = `/view/${m.id}`;
     if (m.params !== null) q.set('p', JSON.stringify(m.params));
@@ -100,7 +103,11 @@ export function decodeNav(url: string): Omit<Nav, 'layout'> {
     .getAll('o')
     .map(decodeOverlay)
     .filter((o): o is Overlay => o !== undefined);
-  return { main: decodeMain(path, q), side: withFile(decodeSide(q.get('side')), q.get('file')), overlays };
+  const main = decodeMain(path, q);
+  const crew = q.get('crew');
+  // a member's page is its own pick (navigate() sets it from main); a task carries the one it was opened under
+  const pick = main.kind === 'task' && crew && ID.test(crew) ? (crew as CrewId) : undefined;
+  return { main, side: withFile(decodeSide(q.get('side')), q.get('file')), overlays, ...(pick !== undefined && { pick }) };
 }
 
 // ---------- the history adapter ----------
@@ -242,7 +249,7 @@ function knownViews(nav: Omit<Nav, 'layout'>, views: ViewRegistry | undefined): 
   const main = nav.main.kind === 'view' && !views.accepts('main', nav.main.id, nav.main.params) ? ({ kind: 'home' } as const) : nav.main;
   const side = nav.side.kind === 'view' && !views.accepts('side', nav.side.id, null) ? ({ kind: 'none' } as const) : nav.side;
   const overlays = nav.overlays.filter((o) => views.accepts('overlay', o.id, o.params));
-  return { main, side, overlays };
+  return { ...nav, main, side, overlays };
 }
 
 export function createNavigation(o: NavigationOptions): Navigation {
@@ -252,7 +259,7 @@ export function createNavigation(o: NavigationOptions): Navigation {
   const raw0 = decodeNav(url0);
   const decoded = knownViews(homed(raw0, home()), o.views);
   const start = decoded.main.kind === 'home' && decoded.side.kind !== 'none' ? { ...decoded, side: NO_SIDE } : decoded;
-  const state = signal<Nav>({ ...initialNav(o.width), ...start });
+  const state = signal<Nav>({ ...initialNav(o.width), ...start, ...(start.main.kind === 'crew' && { pick: start.main.id }) });
   // a share link to carry into New task: taken once, and gone from the URL (a reload or a Back doesn't bring it again)
   let share = shareLinkOf(url0);
   let shared = sharedIdOf(url0);
@@ -262,10 +269,12 @@ export function createNavigation(o: NavigationOptions): Navigation {
   const commit = (next: Nav, push: boolean): void => {
     const cur = untracked(state);
     if (next === cur || sameNav(next, cur)) return;
-    state(next);
+    // the URL first: setting the state runs effects that may navigate again (the shell drops a pick the open task
+    // isn't under), and their URL must land after this one, not under it
     const url = encodeNav(next);
     if (o.history && url !== o.history.read()) push ? o.history.push(url) : o.history.replace(url);
     o.onChange?.(url);
+    state(next);
   };
 
   if (o.history) {
