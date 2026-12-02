@@ -1002,7 +1002,8 @@ impl Runtime {
         let guard = self.task_lock(id).await;
         let mut s = self.repo.session(id).await?;
         let mut held = s.queue_held;
-        let plan = queue::stop(&mut Queue { items: &mut s.queue, held: &mut held }, self.run_state(id));
+        let run = self.run_state(id);
+        let plan = queue::stop(&mut Queue { items: &mut s.queue, held: &mut held }, run);
         s.queue_held = held;
         if clear_queue {
             s.queue.clear();
@@ -1014,7 +1015,10 @@ impl Runtime {
         self.cancel_asks(&mut s);
         if plan.stop_run {
             self.stop_run(id);
-        } else if s.state == SessionState::Running {
+        }
+        // a run still going lands itself once stopped; a lingering one (its turn landed, its CLI not let go yet) lands
+        // nothing again, so a lead it left waiting on a delegate would stay Running for good: land it here
+        if !matches!(run, Run::Running { .. }) && s.state == SessionState::Running {
             s.state = SessionState::Review;
         }
         // a lead is owed nothing once stopped, and its delegates stop with it (v1)

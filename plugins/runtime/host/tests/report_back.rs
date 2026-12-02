@@ -435,9 +435,14 @@ fn far_host(scope: Option<wisp_proc::Scope>) -> wisp_runtime::Recorder {
 /// A lead whose one member works `machine` (`m1`: another machine; `sandbox`), its turn held at gate `gate`, and its
 /// task handed there: the lead's id.
 async fn far_lead(r: &Rig, gate: &str, machine: &str) -> SessionId {
+    Box::pin(far_lead_on(r, &format!("gate {gate} lead"), machine)).await
+}
+
+/// [`far_lead`] with the lead's own prompt (the sim CLI's behaviour).
+async fn far_lead_on(r: &Rig, prompt: &str, machine: &str) -> SessionId {
     let mut ext = BTreeMap::new();
     ext.insert("wisp.runtime".to_owned(), json!({ "subagents": [{ "name": "far", "agent": "codex", "machine": machine }] }));
-    let start = StartArgs { prompt: format!("gate {gate} lead"), cwd: Some(common::tmp()), ext, ..StartArgs::default() };
+    let start = StartArgs { prompt: prompt.to_owned(), cwd: Some(common::tmp()), ext, ..StartArgs::default() };
     let id = r.rt.create(start).await.unwrap().id;
     until("the lead runs", || async { last(r, id.as_str()).await.is_some_and(|t| t.status == TurnStatus::Running) }).await;
     let task = DelegateTask { subagent: "far".into(), prompt: "fix it".into(), ..Default::default() };
@@ -531,6 +536,25 @@ async fn stopping_a_lead_stops_its_delegate_elsewhere_there() {
     assert_eq!(r.rt.get(id.as_str()).await.unwrap().state, SessionState::Review);
     assert_eq!(turns(&r, id.as_str()).await.len(), 1, "nothing sent back to a stopped lead");
     assert_eq!(asked(&r, "machines.bring").len(), 0, "nothing brought for a stopped lead");
+}
+
+/// Stop on a lead whose own turn already landed (it waits on its delegate elsewhere, its CLI not let go yet: the run
+/// lingers) lands it at once. Before, a lingering run counted as one to stop: the stop went to a run that never lands
+/// again and the lead stayed Running for good (CI flake in `stopping_a_lead_stops_its_delegate_elsewhere_there`, when
+/// the lead's turn ended just before the Stop).
+#[tokio::test(flavor = "multi_thread")]
+async fn stopping_a_lead_after_its_turn_landed_lands_it() {
+    let r = common::rig_with(far_host(None)).await;
+    // its CLI answers, then stays (a dev server up) until it is let go: the stop comes while the run lingers
+    let id = Box::pin(far_lead_on(&r, "devserver hold farstop-landed-l", "m1")).await;
+    open("farstop-landed-l");
+    ended(&r, id.as_str()).await;
+    assert_eq!(wisp_proc::ProcService::live(&r.sim), 1, "the lead's CLI lingers");
+    until("it waits on far", || async { r.rt.get(id.as_str()).await.is_ok_and(|s| !waits_on(&s).is_null()) }).await;
+    assert_eq!(r.rt.get(id.as_str()).await.unwrap().state, SessionState::Running);
+    r.rt.stop(id.as_str(), false).await.unwrap();
+    assert_eq!(r.rt.get(id.as_str()).await.unwrap().state, SessionState::Review, "a Stop on a landed lead lands it");
+    until("the stop reached it there", || async { !asked(&r, "machines.route runtime.stop").is_empty() }).await;
 }
 
 /// wisp restarts while a lead waits on a delegate on another machine: the new wisp watches it again (from the store's
