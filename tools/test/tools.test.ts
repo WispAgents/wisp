@@ -7,7 +7,7 @@ import test, { after } from 'node:test';
 import { discover } from '../check/core/workspace.ts';
 import { cargoFailures, tscFailures, vitestByPackage } from '../ci-logs.ts';
 import { covers, plan as verifyPlan, readProgram } from '../ci-plan.ts';
-import { candidates, combine, manifestDirs, merge, monoflowPiece, WRAPPER_ENV } from '../ci-verify.ts';
+import { candidates, combine, inPart, manifestDirs, merge, monoflowPiece, WRAPPER_ENV } from '../ci-verify.ts';
 import { affectedSet, parseImpact, scorePr, verdict, type PrScore } from '../g14.ts';
 import { clippedHint, fenceFor, markdown, packageFolders, readVerify, slowest } from '../monoflow-report.ts';
 import { MONOFLOW_COMMIT, WRAPPER, WRAPPER_SCRIPT, strays, writeWrapper } from '../setup-monoflow.ts';
@@ -195,10 +195,35 @@ test('ci-verify: the crates a --no-fail-fast cargo run names (failed targets, bu
   assert.equal(cargoFailures('test result: ok. 3 passed\n').size, 0, 'a green run names nothing');
 });
 
+test('ci-verify: the crates a cargo nextest run names (lib, bin, integration test, timeout), each once, through colours', () => {
+  const log = [
+    '        FAIL [   0.011s] (1/5) wisp-grid db::tests::fresh_db_has_every_table',
+    '2026-12-02T16:55:07.5821412Z \x1b[31;1m        FAIL\x1b[0m [   2.006s] (2/5) \x1b[35;1mwisp::serve_terminal\x1b[0m \x1b[34;1ma_terminal_opens\x1b[0m',
+    '     TIMEOUT [ 120.000s] wisp-proc::bin/wisp-shim spawns',
+    '        PASS [   0.013s] (5/5) wisp-store tests::it_works',
+    '     Summary [   0.014s] 5 tests run: 1 passed, 3 failed, 0 skipped',
+    '        FAIL [   0.011s] (1/5) wisp-grid db::tests::fresh_db_has_every_table',
+    'error: test run failed',
+  ].join('\n');
+  const f = cargoFailures(log);
+  assert.deepEqual([...f.keys()].sort(), ['wisp', 'wisp-grid', 'wisp-proc']);
+  assert.deepEqual(f.get('wisp-grid'), ['--lib failed'], 'the summary repeats a failure: named once');
+  assert.deepEqual(f.get('wisp'), ['--test serve_terminal failed']);
+  assert.deepEqual(f.get('wisp-proc'), ['--bin wisp-shim failed']);
+});
+
 test('ci-verify: monoflow is asked about every manifest folder but the workspace members (unless they hold another manifest)', () => {
   const files = ['Cargo.toml', 'package.json', 'crates/a/Cargo.toml', 'crates/a/src/lib.rs', 'both/Cargo.toml', 'both/package.json', 'spikes/x/Cargo.toml', 'apps/web/package.json', 'sdk/python/pyproject.toml', 'x/node_modules/y/package.json', 'crates/a/tests/fixtures/package.json'];
   assert.deepEqual(manifestDirs(files), ['.', 'apps/web', 'both', 'crates/a', 'sdk/python', 'spikes/x']);
   assert.deepEqual(candidates(files, new Set(['crates/a', 'both'])), ['apps/web', 'both', 'sdk/python', 'spikes/x']);
+});
+
+test('ci-verify: --part splits the folders: node takes the npm packages, rust the rest, none takes all', () => {
+  const files = ['package.json', 'apps/web/package.json', 'both/Cargo.toml', 'both/package.json', 'spikes/x/Cargo.toml', 'sdk/python/pyproject.toml'];
+  const dirs = ['apps/web', 'both', 'sdk/python', 'spikes/x'];
+  assert.deepEqual(inPart(dirs, files, 'node'), ['apps/web', 'both']);
+  assert.deepEqual(inPart(dirs, files, 'rust'), ['sdk/python', 'spikes/x']);
+  assert.deepEqual(inPart(dirs, files, undefined), dirs);
 });
 
 test("ci-verify: one result in monoflow's shape: counts, failures from monoflow and cargo, slowest first", () => {

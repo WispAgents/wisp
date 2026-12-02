@@ -8,7 +8,22 @@ export const stripAnsi = (s: string): string => s.replace(/\x1b\[[0-9;]*[A-Za-z]
 const GH_STAMP = /^\d{4}-\d\d-\d\dT[\d:.]+Z /;
 export const slash = (p: string): string => p.replaceAll('\\', '/');
 
-/** The crates whose tests failed or didn't build, from `cargo test --no-fail-fast`'s output (colours and all). */
+/** A failed test in `cargo nextest run`'s output: `FAIL [ 1.2s] (3/9) <crate>[::<kind/name>] <test>` (a TIMEOUT or a signal too). */
+const NEXTEST_FAIL = /^\s*(?:FAIL|TIMEOUT|ABORT|LEAK-FAIL|SIG[A-Z]+)\s+\[\s*[\d.]+s\]\s+(?:\(\s*\d+\/\s*\d+\)\s+)?(\S+)\s+\S/;
+
+/** nextest's binary id as cargo's target flag: `wisp` → `--lib`, `wisp::bin/x` → `--bin x`, `wisp::serve` → `--test serve`. */
+function nextestTarget(id: string): { crate: string; what: string } {
+  const at = id.indexOf('::');
+  if (at < 0) return { crate: id, what: '--lib' };
+  const rest = id.slice(at + 2);
+  const kind = /^(bin|example|bench)\/(.+)$/.exec(rest);
+  return { crate: id.slice(0, at), what: kind ? `--${kind[1]} ${kind[2]}` : `--test ${rest}` };
+}
+
+/**
+ * The crates whose tests failed or didn't build, from `cargo nextest run --no-fail-fast`'s output and `cargo test
+ * --doc --no-fail-fast`'s (colours and all).
+ */
 export function cargoFailures(log: string): Map<string, string[]> {
   const out = new Map<string, string[]>();
   const add = (crate: string, what: string): void => {
@@ -22,6 +37,11 @@ export function cargoFailures(log: string): Map<string, string[]> {
     const line = raw.replace(GH_STAMP, ''); // a GitHub log's timestamps
     const built = /error: could not compile `([^`]+)`(?: \(([^)]+)\))?/.exec(line);
     if (built?.[1]) add(built[1], `doesn't compile${built[2] ? ` (${built[2]})` : ''}`);
+    const nx = NEXTEST_FAIL.exec(line);
+    if (nx?.[1]) {
+      const { crate, what } = nextestTarget(nx[1]);
+      add(crate, `${what} failed`);
+    }
     if (/^error: \d+ targets? failed:/.test(line.trim())) {
       inList = true;
       continue;

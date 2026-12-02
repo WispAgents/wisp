@@ -17,7 +17,9 @@
 // Failures of the cargo test step (its log, `--cargo-log`) join the result as failed crates, so the job summary and
 // gate G14 (tools/g14.ts) see every failing package as they did.
 //
-//   node tools/ci-verify.ts --out=verify-all-1.json [--cargo-log=<file>] [--typecheck-log=<file>] [--jobs=N] [--no-cache] [dir…]
+//   node tools/ci-verify.ts --out=verify-all-1.json [--part=node|rust] [--cargo-log=<file>] [--typecheck-log=<file>] [--jobs=N] [--no-cache] [dir…]
+// `--part` splits the pass between CI's jobs (ADR-0157): `node` the npm packages (they vary by Node version), `rust`
+// the rest (sdk/python and the spikes, which build on the Rust job's target dir; they vary by OS only).
 //   node tools/ci-verify.ts --out=- --list        the packages it would verify, how, and the folders it skips
 //
 // The output has monoflow's `--json` shape (status, counts, `failed`, `errors`, `results` with each target's time and
@@ -66,6 +68,13 @@ export interface Piece {
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
+
+/** The folders of one `--part`: `node` those with a package.json, `rust` the others; every folder without one. */
+export function inPart(dirs: readonly string[], files: readonly string[], part: 'node' | 'rust' | undefined): string[] {
+  if (!part) return [...dirs];
+  const npm = new Set(files.filter((f) => f === 'package.json' || f.endsWith('/package.json')).map((f) => (f === 'package.json' ? '.' : f.slice(0, -'/package.json'.length))));
+  return dirs.filter((d) => npm.has(d) === (part === 'node'));
+}
 
 /** Folders holding a manifest, as monoflow lists files (git, tracked and untracked-not-ignored, skipped folders out). */
 export function manifestDirs(files: readonly string[]): string[] {
@@ -211,7 +220,7 @@ if (import.meta.main) {
   const flag = (n: string): string | undefined => argv.find((a) => a.startsWith(`--${n}=`))?.slice(n.length + 3);
   const out = flag('out');
   if (!out) {
-    process.stderr.write('usage: node tools/ci-verify.ts --out=<verify.json> [--cargo-log=<file>] [--typecheck-log=<file>] [--jobs=N] [--no-cache] [dir…]\n');
+    process.stderr.write('usage: node tools/ci-verify.ts --out=<verify.json> [--part=node|rust] [--cargo-log=<file>] [--typecheck-log=<file>] [--jobs=N] [--no-cache] [dir…]\n');
     process.exit(2);
   }
   const start = performance.now();
@@ -219,7 +228,12 @@ if (import.meta.main) {
   const ws = workspace();
   const only = argv.filter((a) => !a.startsWith('--'));
   const files = git(['ls-files', '--cached', '--others', '--exclude-standard']).split('\n').filter(Boolean);
-  const dirs = only.length ? only.map((d) => d.replace(/\/$/, '')) : candidates(files, ws.dirs);
+  const part = flag('part');
+  if (part !== undefined && part !== 'node' && part !== 'rust') {
+    process.stderr.write(`ci-verify: --part is node or rust, not ${part}\n`);
+    process.exit(2);
+  }
+  const dirs = inPart(only.length ? only.map((d) => d.replace(/\/$/, '')) : candidates(files, ws.dirs), files, part);
   // monoflow names each package; a folder it doesn't know, or knows under a name another folder took (three
   // packages are called `wisp`: monoflow keeps one), is skipped as `verify --all` skipped it
   const owners = await pool(dirs, 8, async (d) => ({ d, r: parse((await monoflow(['graph', 'query', d])).out) }));

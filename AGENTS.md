@@ -42,8 +42,8 @@ npm run dev:desktop              # the same + the Tauri window on Vite's URL, as
   **TypeScript + Solid only for UI** packages (`packages/{protocol,sync,client,tokens,ui,shell}`,
   `plugins/*/ui`, `apps/web`).
 - **One Rust toolchain:** `rust-toolchain.toml` pins the version (rustup installs it on the first cargo call) and
-  every CI workflow installs that same version, so rustfmt and clippy agree everywhere. Bump it on purpose, in its
-  own PR (the file and `.github/workflows/{suite,tauri,tauri-package,tauri-windows}.yml` together).
+  every CI workflow installs it from that file (`rustup toolchain install`, ADR-0157), so rustfmt and clippy agree
+  everywhere. Bump it on purpose, in its own PR: the file is the only place the version is written.
 - Rust (plan §9.2): edition 2024; `unsafe` forbidden except `wisp-proc`'s reviewed sys module; clippy
   pedantic with the workspace's short allow list; no `unwrap`/`expect`/`panic` outside tests; one
   `thiserror` enum per crate, mapped to `WireError {code, message, retry}` at the edge; a `tracing` span per
@@ -154,10 +154,11 @@ wisp aims to be the fastest dev tool there is. Speed is checked like correctness
 - Rust builds: share one target dir (`CARGO_TARGET_DIR`) per machine; never run two full
   `cargo build --workspace` at once on a shared machine.
 - `main` is protected. Work on a branch, open a PR. Commit by file name, never `git add -A`.
-- PR CI (`.github/workflows/suite.yml`) on Linux, Node 22 and 24: `npm run check`, `npm run typecheck`, the Cargo
-  workspace once through its own steps (fmt, clippy, test --no-fail-fast), then `node tools/ci-verify.ts`: every
-  other package's checks, each once (the typecheck step's programs, one vitest run, monoflow for the rest; ADR-0069,
-  ADR-0072). Label a PR `ci:full` to run every OS. monoflow
+- PR CI (`.github/workflows/suite.yml`) on Linux, Node 22 and 24, as parallel jobs that each run a check once
+  (ADR-0157): `lint` (check, fmt, cargo deny, actionlint), `clippy`, `rust` (the Cargo workspace's tests through
+  cargo-nextest, never retried, then sdk/python and the spikes), `node` per Node version (typecheck, then `node
+  tools/ci-verify.ts --part=node`: one vitest run, monoflow for the rest; ADR-0072) and the server `budgets`. The
+  `ci` check is the verdict. Label a PR `ci:full` to add macOS and Windows. monoflow
   reports the affected set; it does not skip anything until gate G14 passes (ADR-0001).
 - User-facing changes get a `CHANGELOG.md` entry under *Unreleased*.
 - Releasing is merging the version bump (`Cargo.toml` workspace version and `npm/wisp-agents/package.json`; see the `release` skill).

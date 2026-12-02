@@ -1,5 +1,5 @@
 # One Rust for every machine and CI job, so rustfmt and clippy agree everywhere. Bump it on purpose, in its own PR
-# (CI's toolchain steps in .github/workflows install this same version).
+# (CI installs it from this file, `rustup toolchain install`: nowhere else writes the version, ADR-0157).
 [toolchain]
 channel = "1.100.0"
 components = ["clippy", "rustfmt"]
