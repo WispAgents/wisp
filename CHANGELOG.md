@@ -16,6 +16,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **New task sends again when a cloud box is connected.** The project list holds every connected computer's
+  projects, and New task could default to a box's project (`app` at `/home/wisp/…`) while running on this computer:
+  the server refused the folder and Send looked stuck. New task now starts in one of this computer's projects; a
+  project you pick from another computer is set up here from its repo, or you're told its computer isn't connected.
+  Send no longer spins for good when the usage check (Ask near the limit) gets no answer: it goes after 3 s, and the
+  server's own check still applies.
+
 - **The grid and your team's hubs work from your harness**: `wisp mcp` (Claude Code, Codex, opencode, Cursor, …)
   offered none of the grid's tools, so an agent couldn't see your teams, hubs, sandboxes or sign-in. It now offers all
   30 of them (`grid-client_status`, `_hubs`, `_hub`, `_hubCall`, `_teams`, `_signin`, `_sandboxes`, …), and their

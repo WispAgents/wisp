@@ -70,6 +70,18 @@ export function launchOf(ids: readonly string[], projects: readonly ProjectView[
  *  in; [] for No folder. The list's name = only that one, its + adds it (pickOnly / pickToggle, as over the list). */
 export const placePick = (start: string | undefined, also: readonly string[]): string[] => (start ? [start, ...also.filter((x, i) => x !== start && also.indexOf(x) === i)] : []);
 
+/** Whether a project is on `home` (a row without its computer is this one's). */
+export function isOn(p: { readonly peer?: string } | undefined, home: string): boolean {
+  return (p?.peer ?? home) === home;
+}
+
+/** The project New task starts in: `want` (an id), this computer's when two computers have one by that name; with no
+ *  such id, this computer's first. The list holds every connected computer's projects (a cloud box's `app` at
+ *  /home/wisp/…), so a default from another computer sent a folder this one doesn't have, and the send was refused. */
+export function launchProject(projects: readonly ProjectView[], want: string | undefined, home: string): ProjectView | undefined {
+  return projects.find((p) => p.id === want && isOn(p, home)) ?? projects.find((p) => p.id === want) ?? projects.find((p) => isOn(p, home)) ?? projects[0];
+}
+
 /** The extra folders for runtime.create's `dirs`: every added project but the one it starts in, once each. */
 export function dirsOf(start: ProjectView | undefined, also: readonly string[], projects: readonly ProjectView[]): string[] {
   const out: string[] = [];

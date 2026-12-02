@@ -42,7 +42,7 @@ import { MAX_RUNNERS, newGroup, nextRun } from './runs-small.ts';
 import { barMode, firstRunTools, launcherFull, type BarMode } from './first-run.ts';
 import { sandboxPeers, targetValue, whereItems } from './where.ts';
 import { placeOn } from './run-on.ts';
-import { dirsOf, launchOf, parsePick, pickLabel, pickedProjects, placePick } from './project-pick.ts';
+import { dirsOf, isOn, launchOf, launchProject, parsePick, pickLabel, pickedProjects, placePick } from './project-pick.ts';
 import { openPlaces, releasePlaces, type PlaceTarget } from './project-switch.ts';
 import { openRunOn, releaseRunOn, type RunOnTarget } from './runon-switch.ts';
 import { promptKeys, remember, sentStore } from './prompt-keys.ts';
@@ -407,7 +407,10 @@ export function HomeView(props: { readonly onBack?: () => void }): JSX.Element {
   const [ownAlso, setOwnAlso] = createSignal<readonly string[] | undefined>(undefined);
   // the pick over the list changed (its ids, not a new projects list: an added folder or a rename keeps what + added)
   createEffect(on(() => `${listPick().start ?? ''}|${listPick().also.join(',')}`, () => setOwnAlso(undefined), { defer: true }));
-  const project = createMemo(() => (where() === 'none' ? undefined : (projects().find((p) => p.id === (where() ?? listPick().start)) ?? projects()[0])));
+  // the list holds every connected computer's projects (a cloud box's `app` at /home/wisp/…): the one on this computer
+  // first when two share a name, and the default is one of this computer's, never a folder that isn't here
+  const onHome = (p: { peer?: string } | undefined): boolean => isOn(p, home);
+  const project = createMemo(() => (where() === 'none' ? undefined : launchProject(projects(), where() ?? listPick().start, home)));
   const also = createMemo(() => (project() ? (ownAlso() ?? listPick().also).filter((id) => id !== project()?.id) : []));
   // wisp.worktrees' `worktrees.worktree` ('on' | 'off'), the same switch as Settings → General (B54: New task read and
   // wrote `defaults.worktree`, which no plugin declares, so its toggle never stuck and Settings' did nothing)
@@ -598,7 +601,7 @@ export function HomeView(props: { readonly onBack?: () => void }): JSX.Element {
     setCmpPicker(undefined);
     setVary(undefined);
     // the other folders it works in: on this computer only (another one has its own checkouts, placed per folder later)
-    const dirs = target() === home ? dirsOf(p, also(), projects()) : [];
+    const dirs = target() === home && onHome(p) ? dirsOf(p, also(), projects().filter(onHome)) : [];
     setOwnAlso(undefined);
     // Try it two ways: one runtime.trial for both runs (linked, a worktree each), both rows at once
     const startTrial = (attachments: readonly Attachment[], cwd: string): boolean => {
@@ -691,10 +694,19 @@ export function HomeView(props: { readonly onBack?: () => void }): JSX.Element {
     // on another computer: its checkout of the project's repo first, found or cloned there (v1 places.js), said meanwhile
     const go = (attachments: readonly Attachment[]): void => {
       const peer = target();
-      if (!p || peer === home) return start(attachments, p?.path ?? '');
+      // the computer the project's folder is on: this one, or another one whose project it is (a cloud box's)
+      const from = (p?.peer ?? home) as PeerId;
+      if (!p || peer === from) return start(attachments, p?.path ?? '');
       const where = shell.client.peers.name(peer);
+      // its folder is read there first (its origin): a computer that isn't connected would leave Send waiting
+      if (shell.client.peers.status(from)().kind !== 'online') {
+        menu.restore(prompt);
+        goalBack();
+        shell.toast.error(t('shell.runOn.away', { name: p.name, from: shell.client.peers.name(from), where }));
+        return;
+      }
       shell.toast.show(t('shell.runOn.setting', { name: p.name, where }));
-      placeOn({ cwd: p.path, peer, home, name: p.name, where, run: (cmd, args) => shell.client.commands.run(cmd, args), say: (name, w) => t('shell.runOn.noOrigin', { name, where: w }) }).then(
+      placeOn({ cwd: p.path, peer, home: from, name: p.name, where, run: (cmd, args) => shell.client.commands.run(cmd, args), say: (name, w) => t('shell.runOn.noOrigin', { name, where: w }) }).then(
         (cwd) => start(attachments, cwd),
         (err: unknown) => {
           menu.restore(prompt);
@@ -714,11 +726,11 @@ export function HomeView(props: { readonly onBack?: () => void }): JSX.Element {
   };
   // the repo is fetched while you type, so Send starts at once (v1 warmLaunch)
   const warmUp = warmer(Date.now, (path) => void shell.client.commands.run(warm, { peer: home, path }).catch(() => undefined));
-  const warmIt = (): void => warmUp(worktree() && target() === home ? project()?.path : undefined);
+  const warmIt = (): void => warmUp(worktree() && target() === home && onHome(project()) ? project()?.path : undefined);
   // no coding agent on this computer: the install strip (v1 setup.js)
   const setup = useSetup(shell, () => home, () => harnessOf(harnesses(), INSTALLABLE).logo, () => input?.focus());
   // the Recipes row: the picked project's recipes, each opening its run dialog (v1 renderLaunchRecipes)
-  const recipes = useRecipes(shell, () => home, () => (target() === home ? project()?.path : undefined));
+  const recipes = useRecipes(shell, () => home, () => (target() === home && onHome(project()) ? project()?.path : undefined));
   const newRecipeAct = { onClick: () => shell.navigate(newRecipeIntent(project()?.path, mode())) };
   // Start from an issue (wisp.issues' picker, an overlay view; without that plugin, navigation drops it)
   const issueAct = {

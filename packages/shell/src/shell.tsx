@@ -32,6 +32,8 @@ import { defaultModelName } from './frame/default-models.ts';
 /** The part of `window` the shell uses; tests pass happy-dom's. */
 /** the latest the first screen counts as drawn after the render, whatever the home list does (ADR-0105) */
 const FIRST_SCREEN_CAP_MS = 10_000;
+/** How long a send waits for a send hold's check before it goes anyway (ShellContext.sendHolds.check). */
+const HOLD_CHECK_MS = 3_000;
 
 export interface ShellWindow {
   readonly innerWidth: number;
@@ -244,7 +246,12 @@ export function createShell(o: ShellOptions): Shell {
       },
       async check(a) {
         for (const check of holdCheckList()) {
-          const h = await check(a).catch(() => undefined);
+          // a check that doesn't answer (its peer not connected: the command waits for the next welcome) lets the
+          // send go after HOLD_CHECK_MS rather than spin the Send button for good; the server's guard asks the same
+          let stop = (): void => undefined;
+          const late = new Promise<undefined>((r) => (stop = self.scope.timeout(HOLD_CHECK_MS, () => r(undefined))));
+          const h = await Promise.race([check(a).catch(() => undefined), late]);
+          stop();
           if (h) return h;
         }
         return undefined;
