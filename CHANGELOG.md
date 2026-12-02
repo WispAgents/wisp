@@ -7,6 +7,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- Site: **Book a demo** in every page's header and footer, and a section on the home page; each opens the Cal.com
+  booking page, and a booking emails the owner a calendar invite with the time.
 - CLI: type `/done` (or `/d`) in the reply box after a task's answer to mark it done and leave, as the GUI's Mark done.
 - **`wisp "@ada add a subtract function"` gives Ada the job**, as New task's `@Ada …` does in the app: it
   started a task of your own with `@ada` in its words. Several members (`@ada, @bo: …`) each get the job; with one,
