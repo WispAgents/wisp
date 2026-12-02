@@ -87,7 +87,7 @@ fn a_choice_takes_its_number_or_value_and_fills_its_sets() {
     let p = find("pr-review").unwrap_or_else(|| panic!("no pr-review"));
     let q = p.question("which").cloned().unwrap_or_else(|| panic!("no which"));
     let by_no = Preset::take(&q, "2").unwrap_or_default();
-    assert_eq!(by_no, Preset::take(&q, "pr.opened").unwrap_or_default());
+    assert_eq!(by_no, Preset::take(&q, "pr.created").unwrap_or_default());
     assert!(by_no.contains(&("match".to_owned(), "{}".to_owned())), "{by_no:?}");
     assert!(Preset::take(&q, "3").is_err() && Preset::take(&q, "0").is_err() && Preset::take(&q, "nope").is_err());
 }
@@ -182,6 +182,10 @@ fn a_hub_takes_the_presets_that_need_no_computer_and_never_only_mine() {
         values.extend(project_values("app"));
         let text = p.render(&values).unwrap();
         assert!(!text.contains(": me"), "{name}: {text}");
+        // every PR anyone opens (`pr.created`), not only a wisp task's (`pr.opened`): on a hub most PRs are people's
+        if name != "issue-to-pr" {
+            assert!(text.contains("on: pr.created") && !text.contains("on: pr.opened"), "{name}: {text}");
+        }
     }
 }
 

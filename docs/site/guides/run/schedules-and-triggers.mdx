@@ -147,6 +147,12 @@ triggers:
     match: { reviewer: me }      # only the teammate asked: one review, not one per teammate
     mode: plan
     prompt: "Review PR #{event.payload.number} with gh pr diff {event.payload.number}, then leave a review."
+
+  every-pr:
+    on: pr.created               # any PR opened in the repo, by anyone (pr.opened: only a PR a wisp task opened)
+    match: { draft: false, bot: false }   # a draft is reviewed once, when it's marked ready
+    mode: plan
+    prompt: "Review PR #{event.payload.number} with gh pr diff {event.payload.number}, then leave a review."
 ```
 </TabItem>
 </Tabs>
@@ -170,12 +176,13 @@ a list (any of them), or one of these:
 
 What the GitHub triggers' events carry, to filter on:
 
-| Field | Issues (`issue.opened`, `issue.labeled`) | Reviews (`pr.review_requested`) |
+| Field | Issues (`issue.opened`, `issue.labeled`) | Pull requests (`pr.review_requested`, `pr.created`) |
 | --- | --- | --- |
 | `author`, `bot` | who opened it; `bot: false` skips Dependabot, Renovate and apps | same |
 | `trusted` | `true`: only authors who may push to the repo (one cached `gh` call per author) | same |
 | `assignee`, `assignees` | its first assignee; any of them | |
-| `reviewer`, `reviewers` | | the reviewer just asked (a login, or a team's `org/slug`); everyone asked |
+| `reviewer`, `reviewers` | | the reviewer just asked (a login, or a team's `org/slug`); everyone asked (`pr.review_requested` only) |
+| `ready` | | `true`: a draft just marked ready for review (`pr.created` only) |
 | `label`, `labels` | the label just added (`issue.labeled`); all of them | `labels`: all of them |
 | `milestone` | its milestone's title | same |
 | `draft`, `fork` | | a draft PR; a PR from a fork |

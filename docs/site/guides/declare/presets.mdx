@@ -44,7 +44,7 @@ Pick with the arrow keys and Enter (or the choice's number). Press Enter to keep
 | Preset | What it does | Signs in to |
 | --- | --- | --- |
 | `issue-to-pr` | An issue gets a label; an agent builds it in its own worktree and opens a PR. | GitHub CLI, the agent |
-| `pr-review` | Another agent reviews each PR (or the ones you're asked to review) and leaves its review. | GitHub CLI, the agent |
+| `pr-review` | Another agent reviews each PR anyone opens (or the ones you're asked to review) and leaves its review. | GitHub CLI, the agent |
 | `ci-fixer` | When CI fails on a PR a wisp task opened, that task gets the failing log and pushes a fix. | GitHub CLI |
 | `software-factory` | All three together: issues become PRs, a second agent reviews them, red CI goes back to the builder. | GitHub CLI, both agents |
 | `nightly-audit` | On a schedule, agents map the code, audit each area in parallel and write one report. | the agent |

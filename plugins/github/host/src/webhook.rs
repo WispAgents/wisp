@@ -1,4 +1,4 @@
-//! A team hub's GitHub App webhook for pull requests (`pull_request`: `pr.review_requested`) (ADR-0148 §8e): the grid checked GitHub's signature and passes it here
+//! A team hub's GitHub App webhook for pull requests (`pull_request`: `pr.review_requested`, and `pr.created` for ADR-0160) (ADR-0148 §8e): the grid checked GitHub's signature and passes it here
 //! as `grid:github`, which reaches this route only. Its events are the poll's own (same payload, same key: the engine
 //! fires a trigger once whichever comes first), each placed in the projects that name its repo, and pushed to the
 //! triggers after the answer (202, at once: GitHub gives a delivery 10 s). A repo no project names starts nothing.
