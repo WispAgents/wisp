@@ -113,6 +113,12 @@ sending the page to your computer or opening wisp Cloud, how far down a page you
 section), and whether you're on a phone or a computer. Joining the phone app waitlist is counted
 without your email address. It sets no advertising cookies and loads no tracking pixels.
 
+### Book a demo
+
+The **Book a demo** section on the home page shows a Cal.com booking calendar, loaded from `cal.com`
+only when you scroll to it. If you book, the name, email and time you enter go to Cal.com, which
+sends us and you the invite. We use them only to hold the call and follow up on it.
+
 ### The phone app waitlist
 
 When you ask for the phone app with **Get the app**, your email address (and the phone you picked:

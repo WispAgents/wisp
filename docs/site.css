@@ -72,6 +72,10 @@ pre { margin: 0; padding: 16px 18px; background: var(--code); border: 1px solid 
 .gh svg { width: 18px; height: 18px; }
 @media (max-width: 860px) { .links .opt { display: none; } }
 @media (max-width: 620px) { .links { display: none; } .gh span { display: none; } .nav-in { gap: 12px; } }
+.d-short { display: none; }
+@media (max-width: 620px) { .gh { display: none; } .nav .btn.demo { margin-left: auto; } }
+@media (max-width: 420px) { .d-long { display: none; } .d-short { display: inline; } }
+@media (max-width: 360px) { .nav .alpha { display: none; } }
 @media (max-width: 420px) { .nav-in { gap: 8px; } .brand { font-size: 0.98rem; gap: 6px; } .alpha { margin-left: -4px; padding: 0 6px; font-size: 0.65rem; } .nav .btn { padding: 6px 11px; font-size: 0.85rem; } }
 
 /* buttons */
@@ -143,6 +147,10 @@ section { padding: clamp(56px, 9vw, 104px) 0 0; }
 .pillar { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: clamp(24px, 4vw, 56px); align-items: start; }
 .pillar + .pillar { margin-top: clamp(48px, 7vw, 88px); }
 @media (max-width: 880px) { .pillar { grid-template-columns: 1fr; } }
+/* Book a demo: the Cal.com picker, held at its height so the page doesn't jump when it loads. */
+.demo-cal { min-height: 560px; border: 1px solid var(--line); border-radius: var(--r); background: var(--card); overflow: hidden; }
+.demo-cal > p { margin: 0; padding: 22px; }
+.demo-cal.loaded > p { display: none; }
 .pillar ul { padding-left: 1.1em; margin: 0 0 1em; }
 .pillar li { margin: 0.3em 0; }
 .tag { display: inline-block; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent); border: 1px solid var(--accent); border-radius: 999px; padding: 1px 8px; vertical-align: middle; margin-left: 6px; }
