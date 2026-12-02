@@ -24,6 +24,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **`wisp ship` and an agent's ship tool opened PRs with an empty description**: they send no body, and none was
   written. The PR now gets the description the Ship dialog would show, from the task's answer.
 - **`wisp merge` said "The worktree … was kept" twice** when the task's folder stayed after the merge. Once now.
+- **`wisp later plan task --prompt …` ran the task in an empty scratch folder**, under no project, instead of the
+  folder you typed it in (as `wisp "…"` does), and a relative `--folder` was dropped. Both are where you are now.
+- **Work started from a terminal ran in an empty scratch folder**, under no project, instead of the folder you typed
+  it in (as `wisp "…"` does): a task planned with `wisp later plan task --prompt …` (a relative `--folder` was dropped
+  too), and the jobs of a member made with `wisp crew create` (the app's editor starts them in the open project). Both
+  are where you are now.
 - **New task sends again when a cloud box is connected.** The project list holds every connected computer's
   projects, and New task could default to a box's project (`app` at `/home/wisp/…`) while running on this computer:
   the server refused the folder and Send looked stuck. New task now starts in one of this computer's projects; a
