@@ -23,6 +23,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   once), and in the app's first second, it didn't know the task yet. Each Ship command now looks the task up itself.
 - **`wisp ship` and an agent's ship tool opened PRs with an empty description**: they send no body, and none was
   written. The PR now gets the description the Ship dialog would show, from the task's answer.
+- **`wisp merge` said "The worktree … was kept" twice** when the task's folder stayed after the merge. Once now.
 - **New task sends again when a cloud box is connected.** The project list holds every connected computer's
   projects, and New task could default to a box's project (`app` at `/home/wisp/…`) while running on this computer:
   the server refused the folder and Send looked stuck. New task now starts in one of this computer's projects; a

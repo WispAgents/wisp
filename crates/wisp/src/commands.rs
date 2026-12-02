@@ -451,11 +451,14 @@ async fn held(c: &Client, f: &crate::args::Flags, args: &[String]) -> Result<()>
 pub fn merged_words(r: &Value, had_tree: bool) -> String {
     let n = r.pointer("/pr/number").and_then(Value::as_u64).map_or_else(String::new, |n| format!(" PR #{n}"));
     let mut lines = vec![format!("  ✓ merged{n}")];
-    if let Some(t) = r.pointer("/sync/text").and_then(Value::as_str).filter(|t| !t.is_empty()) {
+    let kept: Vec<&str> = r.get("kept").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).collect();
+    // ship appends each kept note to the sync's text too (the event's readers see only that): said once, on its own line
+    // (QA 2026-12-02: the worktree line came twice)
+    let text = kept.iter().fold(r.pointer("/sync/text").and_then(Value::as_str).unwrap_or_default().to_owned(), |t, k| t.replace(k, ""));
+    if let Some(t) = Some(text.trim()).filter(|t| !t.is_empty()) {
         let mark = if r.pointer("/sync/ok").and_then(Value::as_bool) == Some(false) { "!" } else { "·" };
         lines.push(format!("  {mark} {t}"));
     }
-    let kept: Vec<&str> = r.get("kept").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).collect();
     if kept.is_empty() {
         // ship's tidy after a merge deletes the branch, here and on the remote (audit F orchestration F1: this said the
         // branch stays, which is the archive tidy's rule)
@@ -488,5 +491,13 @@ mod merged_tests {
             "  ✓ merged PR #1\n  ! Local main has commits of its own.\n  · The worktree /w was kept: it has 1 uncommitted change."
         );
         assert_eq!(merged_words(&json!({ "pr": { "number": 2 } }), false), "  ✓ merged PR #2", "in place: nothing about a worktree");
+        // as ship answers: the kept note on the sync's text too, said once (QA 2026-12-02)
+        let both = json!({ "pr": { "number": 1 }, "sync": { "ok": true, "text": "Local main is up to date with origin/main. The worktree /w was kept: it has 1 uncommitted change." }, "kept": ["The worktree /w was kept: it has 1 uncommitted change."] });
+        assert_eq!(
+            merged_words(&both, true),
+            "  ✓ merged PR #1\n  · Local main is up to date with origin/main.\n  · The worktree /w was kept: it has 1 uncommitted change."
+        );
+        let only = json!({ "pr": { "number": 1 }, "sync": { "ok": true, "text": "The worktree /w was kept: it has 1 uncommitted change." }, "kept": ["The worktree /w was kept: it has 1 uncommitted change."] });
+        assert_eq!(merged_words(&only, true), "  ✓ merged PR #1\n  · The worktree /w was kept: it has 1 uncommitted change.");
     }
 }
