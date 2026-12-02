@@ -263,7 +263,10 @@ async fn launch(c: &Client, p: &Parsed, args: &[String], cwd: &str, limit: Durat
     let shell_dir = std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from(cwd));
     let here = shell_dir.as_path();
     let o = crate::code::Opts::default();
-    if f.compare.is_some() {
+    // `@Ada …`: Ada's job, as New task gives it (the app's `@` menu)
+    if let Some(jobs) = crate::mention_cli::jobs(c, f, &prompt).await? {
+        made = jobs;
+    } else if f.compare.is_some() {
         // every run's harness, before any is made: `--compare bogus,nope` made two tasks that never started (QA
         // 2026-11-30); under a formula its agents are checked by the overlay
         if f.formula.is_empty() {

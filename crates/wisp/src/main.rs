@@ -32,6 +32,7 @@ mod hub_sso_cli;
 mod mcp_signin;
 mod mcp_stdio;
 mod mcp_tasks;
+mod mention_cli;
 mod notes_cli;
 mod offload_cli;
 mod plugin_cmd;
@@ -1594,6 +1595,24 @@ async fn launch_and_open(p: &Parsed, home: &Path, port: u16, cwd: &str) -> Resul
         [run, one] if run == "run" && one.contains(char::is_whitespace) => one.clone(),
         _ => p.words.join(" "),
     };
+    // `@Ada …`: Ada's job, as New task gives it (the app's `@` menu)
+    if let Some(jobs) = mention_cli::jobs(&c, &p.flags, &prompt).await? {
+        let tty = std::io::stdin().is_terminal() && std::io::stdout().is_terminal();
+        if let [one] = jobs.as_slice()
+            && tty
+            && !p.flags.detach
+        {
+            let id = one["id"].as_str().unwrap_or_default();
+            return attach::attach(&c, home, id, attach::Mode { interactive: true, until_idle: false, fresh: true }).await;
+        }
+        for j in &jobs {
+            let (id, title, who) =
+                (j["id"].as_str().unwrap_or_default(), j["title"].as_str().unwrap_or_default(), j["member"].as_str().unwrap_or_default());
+            say(&format!("  ◌ {who}'s job: {title}  ({id})\n    {}", client::attach_cmd(id)));
+            attach::remember(home, id, title, c.on_id().as_deref());
+        }
+        return Ok(0);
+    }
     let mut args = scripted::launch_args(&p.flags, &prompt, cwd);
     scripted::in_project(&c, &mut args).await;
     termctx_cli::attach(&c, p, &mut args, &prompt, cwd, home).await;
