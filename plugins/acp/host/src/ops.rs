@@ -9,7 +9,7 @@ use wisp_acp_core::AgentSpec;
 #[cfg(test)]
 use wisp_acp_core::registry::Via;
 use wisp_acp_core::registry::{self, Entry};
-use wisp_acp_core::spec::{id_from, id_problem, split_command};
+use wisp_acp_core::spec::{id_from, id_from_command, id_problem, split_command};
 use wisp_kernel::services::{NetRequest, secrets};
 use wisp_kernel::{Ctx, Result, WireError};
 use wisp_resources_api::{Op, OpKind};
@@ -235,7 +235,12 @@ pub(crate) async fn add(st: &State, a: AddArgs) -> Result<AgentRow> {
     let id = if let Some(i) = a.id.as_deref().map(str::trim).filter(|i| !i.is_empty()) {
         i.to_owned()
     } else {
-        let base = a.registry.as_deref().map_or_else(|| id_from(spec.label("")), registry::harness_id);
+        let base = match a.registry.as_deref() {
+            Some(r) => registry::harness_id(r),
+            // by its command line: its name when it has one, else its program's
+            None if !spec.name.trim().is_empty() => id_from(&spec.name),
+            None => id_from_command(&spec.command, &spec.args),
+        };
         if base.is_empty() {
             return Err(WireError::invalid("Give it an id: lowercase letters, digits and dashes"));
         }

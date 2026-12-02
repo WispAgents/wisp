@@ -109,4 +109,4 @@ Push, CI green on every OS, merge PR #756, release through release.yml, install 
 
 | # | Point | Status |
 |---|---|---|
-| 1 | A user can set up a harness wisp doesn't support, easily, from the Agents page | backend done (ADR-0158, `wisp.acp` behind `acp.enabled`): any ACP agent from the registry or a command line becomes a harness; the Settings UI waits on the mock pick (A dialog / B inline) |
+| 1 | A user can set up a harness wisp doesn't support, easily, from the Agents page | done (ADR-0158, `wisp.acp` behind `acp.enabled`): any ACP agent from the registry or a command line becomes a harness; Settings → Agents → Add an agent is mock B (picked 2026-12-02): the switch, the registry inline with search, a command line, and each agent's Test, command, env and Remove in its detail |

@@ -77,6 +77,30 @@ pub fn id_from(name: &str) -> String {
     if id_problem(&id).is_some() { String::new() } else { id }
 }
 
+/// What a command line runs, as a name for its id: the program's file name (`/opt/bin/kimi` → `kimi`), or for a runner
+/// (`npx`, `uvx`, `bunx`, `pnpm dlx`) the package it runs, its scope and version dropped (`npx -y @x/qwen-code@1 --acp`
+/// → `qwen-code`).
+pub fn program_name(command: &str, args: &[String]) -> String {
+    let base = |s: &str| s.rsplit(['/', '\\']).next().unwrap_or(s).trim_end_matches(".exe").to_owned();
+    let prog = base(command);
+    if !matches!(prog.as_str(), "npx" | "uvx" | "bunx" | "pnpm" | "pipx" | "uv") {
+        return prog;
+    }
+    let pkg = args.iter().find(|a| !a.starts_with('-') && !matches!(a.as_str(), "dlx" | "run" | "tool"));
+    pkg.map_or(prog, |p| {
+        let no_scope = p.rsplit('/').next().unwrap_or(p);
+        no_scope.split('@').find(|x| !x.is_empty()).unwrap_or(no_scope).to_owned()
+    })
+}
+
+/// The id an agent added by its command line gets: its program's name, or that with `-acp` when wisp takes it
+/// (`opencode acp` → `opencode-acp`, beside the built-in `opencode`); empty when neither is a valid id.
+pub fn id_from_command(command: &str, args: &[String]) -> String {
+    let name = program_name(command, args);
+    let id = id_from(&name);
+    if id.is_empty() { id_from(&format!("{name}-acp")) } else { id }
+}
+
 /// A command line as typed ("goose acp", `npx -y "@a/b c"`): words, double or single quotes keep spaces.
 pub fn split_command(line: &str) -> Vec<String> {
     let mut words = Vec::new();
@@ -108,6 +132,19 @@ pub fn split_command(line: &str) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_command_line_names_its_agent_by_its_program_or_the_package_a_runner_runs() {
+        let v = |a: &[&str]| a.iter().map(|x| (*x).to_owned()).collect::<Vec<_>>();
+        assert_eq!(program_name("/opt/bin/kimi", &v(&["acp"])), "kimi");
+        assert_eq!(program_name("npx", &v(&["-y", "@google/gemini-cli@0.72.0", "--acp"])), "gemini-cli");
+        assert_eq!(program_name("pnpm", &v(&["dlx", "qwen-code", "--acp"])), "qwen-code");
+        assert_eq!(program_name("uvx", &v(&["fast-agent-acp@1.2"])), "fast-agent-acp");
+        assert_eq!(id_from_command("goose", &v(&["acp"])), "goose");
+        // a built-in's name gets -acp, so both can be used side by side
+        assert_eq!(id_from_command("opencode", &v(&["acp"])), "opencode-acp");
+        assert_eq!(id_from_command("node", &v(&["--version"])), "node");
+    }
 
     #[test]
     fn ids_are_checked() {

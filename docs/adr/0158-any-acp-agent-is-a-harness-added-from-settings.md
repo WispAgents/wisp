@@ -4,7 +4,8 @@
 - Date: 2026-12-02
 - Source: the owner asked how a user can set up a harness wisp doesn't support, easily, from the Agents page, and
   picked "wisp.acp only first: ADR, mock, then build behind a Settings switch" (2026-12-02). Off by default (D-0023);
-  the Add dialog's design is picked from a mock before it is built (D-0056).
+  the design was picked from a mock before it was built (D-0056): B, the registry inline in Settings → Agents'
+  detail pane, not a dialog (owner, 2026-12-02).
 
 ## Context
 
@@ -39,7 +40,7 @@ reads stdout lines and answers with stdin writes, `close_stdin` and `stop`.
    - `wisp-acp-core` (sans-IO): the ACP client as a `HarnessParser` (below), the registry's JSON read into entries
      for this platform, and an agent's launch from its spec.
    - `wisp-acp-host`: one `AcpHarness` per declared agent, the `HarnessSource`, the resource kind, and the commands.
-   - `@wisp/plugin-acp-ui`: the Add dialog and the agent's detail parts in Settings → Agents.
+   - `@wisp-plugin/acp-ui`: *Add an agent* (an item of Settings → Agents' list) and the agent's own rows in its detail.
 3. **An agent is a resource, kind `acp`** (wisp as code, ADR-0026), kept as declared like a connector
    (`StoredKind`), so `wisp.yml` export, import and diff carry it:
    ```yaml
@@ -110,6 +111,10 @@ reads stdout lines and answers with stdin writes, `close_stdin` and `stop`.
 - `wisp-runtime-api` grows a point and a function; every harness reader moves to `harnesses(ctx)`. A built-in id
   always wins, so an ACP agent can't shadow Claude. A registry agent named like a built-in gets `-acp` on its id
   (`opencode-acp`, "OpenCode (ACP)"), so both can be used side by side.
+- `@wisp/shell` gains an input, `shell.settings:agentsAdd` (additive): items a plugin adds at the end of Settings →
+  Agents' list, each with its own detail, named by its extension's `bar.label`. wisp.acp's *Add an agent* is the
+  first; an added agent's own rows go on the existing `shell.settings:harness`. The pane shows *Can't start* for a
+  harness that's found but whose check failed, and drops a harness the runtime no longer lists.
 - `runtime-api`'s `Stdin` gains `Stream(bytes)`: written first and kept open (`Bytes` is written then closed). An ACP
   run needs stdin open for the rest of the conversation; the parser's `writes` go on it.
 - An npx agent's first run downloads its package (npm's cache after that); the first turn is slower and needs the
