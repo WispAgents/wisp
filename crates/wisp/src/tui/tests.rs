@@ -154,6 +154,42 @@ fn a_tool_step_shows_its_counts_and_opens_to_its_diff() {
     assert!(!screen(&a, 160, 48).contains("ttl = 3600"));
 }
 
+/// "thinking" shows only while it's the running turn's newest step: the next phrase or step takes its place, so the
+/// transcript reads thinking, phrase, thinking, never a pile of old "thinking" lines (as the CLI's attached view).
+#[test]
+fn only_the_newest_thinking_step_shows() {
+    let mut a = opened();
+    let ev = |seq: i64, b: Value| row("event", &seq.to_string(), json!({ "seq": seq, "turn_id": "T2", "body": b }));
+    let text = |a: &App| {
+        let (lines, _) = draw::transcript(a, a.open.as_ref().unwrap(), 120);
+        lines.iter().map(|l| l.spans.iter().map(|s| s.content.as_ref()).collect::<String>()).collect::<Vec<_>>().join("\n")
+    };
+    let t = a.open.as_mut().unwrap();
+    t.snapshot(vec![
+        row("session", "t2", json!({ "id": "t2", "title": "Add dark mode", "state": "running" })),
+        row("turn", "T2", json!({ "id": "T2", "idx": 1, "body": { "status": "running", "prompt": "Add dark mode" } })),
+        ev(4, json!({ "kind": "thinking" })),
+        ev(5, json!({ "kind": "text", "text": "Reading the tokens." })),
+        ev(6, json!({ "kind": "thinking" })),
+        ev(7, json!({ "kind": "text", "text": "Now the toggle." })),
+        ev(8, json!({ "kind": "thinking" })),
+    ]);
+    let s = text(&a);
+    assert_eq!(s.matches("thinking").count(), 1, "one, the newest:\n{s}");
+    assert!(s.find("Now the toggle.").unwrap() < s.find("thinking").unwrap(), "after the last phrase:\n{s}");
+    let t = a.open.as_mut().unwrap();
+    t.snapshot(vec![
+        row("session", "t2", json!({ "id": "t2", "title": "Add dark mode", "state": "running" })),
+        row("turn", "T2", json!({ "id": "T2", "idx": 1, "body": { "status": "running", "prompt": "Add dark mode" } })),
+        ev(4, json!({ "kind": "thinking" })),
+        ev(5, json!({ "kind": "text", "text": "Reading the tokens." })),
+        ev(6, json!({ "kind": "thinking" })),
+        ev(7, json!({ "kind": "text", "text": "Done thinking it through." })),
+    ]);
+    let s = text(&a);
+    assert!(!s.contains("   thinking") && !s.lines().any(|l| l.trim_end().ends_with(" thinking")), "a phrase replaced it:\n{s}");
+}
+
 /// `opened()` with its open ask replaced by `ask`.
 fn asking(ask: &Value) -> App {
     let mut a = opened();
