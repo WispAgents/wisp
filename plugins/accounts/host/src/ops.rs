@@ -133,12 +133,31 @@ pub(crate) fn register(s: &mut Setup, slot: &Slot) {
         // the list as it is now, not as it was before the logout's wait: another remove (several at once, from the
         // page or a formula's rollback) saved in between, and the list read above would put its account back,
         // signed out and with no folder (PostHog alpha.15, 27 Nov: removes reported 2, 3, 1 accounts left)
-        let now_list = lock(&st.accounts).get(&a.agent).cloned().unwrap_or_default();
-        match accounts::remove(&now_list, &a.account) {
-            Ok(next) => save(&st, &a.agent, next).await?,
-            // a remove of the same account at once already took it out
-            Err(accounts::Refused::NotFound) => {}
-            Err(e) => return Err(refused(e)),
+        // Read and change it under one lock: removes at once run on other threads, and one that read between
+        // another's read and its save put that account back (nightly, 1 Dec: b2 came back after b1, b2, b3 went).
+        let removed = {
+            let mut map = lock(&st.accounts);
+            match accounts::remove(map.get(&a.agent).map_or(&[][..], Vec::as_slice), &a.account) {
+                Ok(next) => {
+                    map.insert(a.agent.clone(), if accounts::multi(&next) { next } else { Vec::new() });
+                    true
+                }
+                // a remove of the same account at once already took it out
+                Err(accounts::Refused::NotFound) => false,
+                Err(e) => return Err(refused(e)),
+            }
+        };
+        if removed {
+            // the list memory holds when the write runs, not this remove's: writes queued out of order still leave
+            // the latest list on disk
+            let (st2, agent) = (st.clone(), a.agent.clone());
+            st.store
+                .write(move |w| {
+                    let keep = lock(&st2.accounts).get(&agent).cloned().unwrap_or_default();
+                    store::put_accounts(w, &agent, &keep)
+                })
+                .await
+                .map_err(crate::store_err)?;
         }
         if let Some(spec) = h.accounts() {
             folders::remove(&st.home, &a.agent, spec, &a.account).await;
