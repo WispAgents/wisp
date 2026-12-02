@@ -177,10 +177,10 @@ pub fn resolve(h: &HeaderMap, params: &BTreeMap<String, String>, body: &[u8], o:
     Ok(user())
 }
 
-/// The surfaces a client may name in `x-wisp-surface` (ADR-0158); anything else counts as none.
+/// The surfaces a client may name in `x-wisp-surface` (ADR-0159); anything else counts as none.
 pub const SURFACES: [&str; 3] = ["ui", "cli", "tui"];
 
-/// Where a request came from (ADR-0158), for usage stats only: `/api/mcp` is `mcp` whatever sent it (an agent, the
+/// Where a request came from (ADR-0159), for usage stats only: `/api/mcp` is `mcp` whatever sent it (an agent, the
 /// user's editor through `wisp mcp`); else the client's own `x-wisp-surface` when it's one of [`SURFACES`]; else an
 /// API key's call is `api`. None: unknown (a script with the token, an old client).
 pub fn surface(path: &str, h: &HeaderMap) -> Option<&'static str> {

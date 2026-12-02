@@ -11,7 +11,7 @@ use wisp_machines_api::{Body, ChannelRequest};
 
 use crate::{Slot, state};
 
-/// The headers that go along: the client's id and surface (ADR-0158), the command's idempotency key, and the body's type.
+/// The headers that go along: the client's id and surface (ADR-0159), the command's idempotency key, and the body's type.
 const PASS: [&str; 6] = ["content-type", "x-wisp-client", "x-wisp-surface", "idempotency-key", "last-event-id", "accept"];
 
 fn forward(req: &Request, rest: &str) -> ChannelRequest {

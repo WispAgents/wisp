@@ -10,13 +10,13 @@ use wisp_telemetry_api::{catalogue, entry, ui_event};
 /// failed, why (`no_npm`, `npm_failed`, `npm_timeout`, `download_failed`, `not_detected`, …): v1 only counted the
 /// attempts npm got through, so a first run that never got a harness was invisible (2026-11-25).
 /// `turn_started` / `turn_ended`: where the turn's prompt was sent from (`surface`: `ui`, `cli`, `tui`, `mcp`, `api`;
-/// ADR-0158).
+/// ADR-0159).
 const V2_ADDED: &[(&str, &[&str])] =
     &[("harness_install", &["how", "reason"]), ("turn_started", &["surface"]), ("turn_ended", &["surface"])];
 
 /// Events v2 sends that v1 had no feature for, each a deliberate change with its ADR. `trigger_fired` (ADR-0149): a
 /// trigger started, queued, held or failed to start a run; `on` is its source's family (`issue`, `chat`, `webhook`…),
-/// `target` what it runs (task, crew, workflow), `hub` whether it fired on a team's hub. `mcp_tool` (ADR-0158): one wisp
+/// `target` what it runs (task, crew, workflow), `hub` whether it fired on a team's hub. `mcp_tool` (ADR-0159): one wisp
 /// MCP tool called, by an agent or the user's editor: its name, whether it worked and how long it took, never its
 /// arguments or answer.
 const V2_EVENTS: &[(&str, &[&str])] =

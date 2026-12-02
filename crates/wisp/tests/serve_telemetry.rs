@@ -174,7 +174,7 @@ async fn a_trial_counts_one_try_two_ways_with_nothing_in_it_never_on_a_refusal_o
     drop(serve);
 }
 
-/// ADR-0158: where a call came from reaches PostHog. A task started by the CLI (`x-wisp-surface: cli`) sends its turns
+/// ADR-0159: where a call came from reaches PostHog. A task started by the CLI (`x-wisp-surface: cli`) sends its turns
 /// with `surface: cli`; a tool called over `/api/mcp` sends one `mcp_tool` with its name, never its arguments, and
 /// `surface: mcp` whatever the client said.
 #[tokio::test(flavor = "multi_thread")]

@@ -37,7 +37,7 @@ export interface HttpTransportOptions {
   asleep?: (status: number, body: string) => boolean;
 }
 
-/** Where these requests come from (ADR-0158): a wisp app, for usage stats only. */
+/** Where these requests come from (ADR-0159): a wisp app, for usage stats only. */
 const SURFACE = { 'x-wisp-surface': 'ui' } as const;
 
 /** An empty frame: no messages, no cursor. The link reads it as life, nothing else. */

@@ -22,7 +22,7 @@ pub struct Caller {
     /// the plugin making a nested call
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plugin: Option<String>,
-    /// where the request came from (ADR-0158): `ui`, `cli`, `tui`, `mcp` or `api`, decided at the edge. For usage
+    /// where the request came from (ADR-0159): `ui`, `cli`, `tui`, `mcp` or `api`, decided at the edge. For usage
     /// stats only: a client may say it, so nothing ever allows or refuses by it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub surface: Option<String>,
@@ -51,7 +51,7 @@ impl Caller {
     pub fn plugin(id: &str) -> Self {
         Self { set: format!("plugin:{id}"), session: None, plugin: Some(id.to_owned()), surface: None }
     }
-    /// The same caller, reached from `surface` (ADR-0158). Additive (2026-12-02).
+    /// The same caller, reached from `surface` (ADR-0159). Additive (2026-12-02).
     #[must_use]
     pub fn with_surface(mut self, surface: Option<&str>) -> Self {
         self.surface = surface.map(str::to_owned);

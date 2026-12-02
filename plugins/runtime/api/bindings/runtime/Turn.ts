@@ -16,7 +16,7 @@ export type Turn = { id: TurnId, sessionId: SessionId, idx: number, prompt: stri
  */
 by?: string, 
 /**
- * where its prompt was sent from (ADR-0158): `ui`, `cli`, `tui`, `mcp`, `api`; none for wisp's own and older turns.
+ * where its prompt was sent from (ADR-0159): `ui`, `cli`, `tui`, `mcp`, `api`; none for wisp's own and older turns.
  * For usage stats. Additive (2026-12-02).
  */
 surface?: string, status: TurnStatus, startedAt: bigint, endedAt: bigint | null, held?: Held, stats: TurnStats | null, presentation: Presentation | null, 

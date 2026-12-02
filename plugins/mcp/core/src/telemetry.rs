@@ -27,7 +27,7 @@ pub fn of(name: &str, args: &Map<String, Value>, agent_side: bool) -> Option<(&'
     }
 }
 
-/// One tool call, as `mcp_tool` (ADR-0158) counts it.
+/// One tool call, as `mcp_tool` (ADR-0159) counts it.
 #[derive(Debug, Clone, Copy)]
 #[allow(clippy::struct_excessive_bools)] // each is its own property of the event
 pub struct ToolUse<'a> {

@@ -116,7 +116,7 @@ test('http: one GET streams the frames, split anywhere; the hello rides on the q
   await t.post({ t: 'sub', topic: 'session:s1' }, new AbortController().signal);
   assert.equal(calls[1]?.url, 'https://box.example/api/events');
   assert.equal(calls[1]?.headers['x-wisp-client'], 'c1', 'names the stream it belongs to');
-  assert.equal(calls[1]?.headers['x-wisp-surface'], 'ui', 'says it is a wisp app (ADR-0158)');
+  assert.equal(calls[1]?.headers['x-wisp-surface'], 'ui', 'says it is a wisp app (ADR-0159)');
   assert.deepEqual(JSON.parse(String(calls[1]?.body ?? '')), { t: 'sub', topic: 'session:s1' });
 });
 

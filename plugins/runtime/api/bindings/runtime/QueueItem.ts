@@ -8,7 +8,7 @@ export type QueueItem = { id: string, text: string, attachments: Array<Attachmen
  */
 at: bigint, by?: string, 
 /**
- * where it was sent from (ADR-0158), for its turn. Additive (2026-12-02).
+ * where it was sent from (ADR-0159), for its turn. Additive (2026-12-02).
  */
 surface?: string, 
 /**

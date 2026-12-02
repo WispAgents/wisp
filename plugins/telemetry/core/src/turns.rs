@@ -50,7 +50,7 @@ pub struct TurnFacts {
     pub output_tokens: Option<f64>,
     #[serde(default)]
     pub cost_usd: Option<f64>,
-    /// where its prompt was sent from (ADR-0158): `ui`, `cli`, `tui`, `mcp`, `api`; None for wisp's own
+    /// where its prompt was sent from (ADR-0159): `ui`, `cli`, `tui`, `mcp`, `api`; None for wisp's own
     #[serde(default)]
     pub surface: Option<String>,
 }

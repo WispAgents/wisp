@@ -138,7 +138,7 @@ pub struct RunPick {
 #[ts(export, export_to = "runtime/")]
 #[allow(clippy::struct_excessive_bools)] // a wire shape: each flag is its own optional field callers send
 pub struct StartArgs {
-    /// where the call came from (ADR-0158): the runtime's handler fills it in from the caller, never the wire.
+    /// where the call came from (ADR-0159): the runtime's handler fills it in from the caller, never the wire.
     #[serde(skip)]
     #[ts(skip)]
     pub surface: Option<String>,
@@ -311,7 +311,7 @@ pub struct Created {
 #[ts(export, export_to = "runtime/")]
 pub struct FollowUpArgs {
     pub id: SessionId,
-    /// where the call came from (ADR-0158): the runtime's handler fills it in from the caller, never the wire.
+    /// where the call came from (ADR-0159): the runtime's handler fills it in from the caller, never the wire.
     #[serde(skip)]
     #[ts(skip)]
     pub surface: Option<String>,

@@ -179,7 +179,7 @@ async fn track(ctx: &Ctx, call: &Call, w: &Who, event: &str, mut props: Value) {
     }
 }
 
-/// `mcp_tool` (ADR-0158) for one tool call, off the call's way: a tool never waits on usage stats.
+/// `mcp_tool` (ADR-0159) for one tool call, off the call's way: a tool never waits on usage stats.
 fn tool_used(ctx: &Ctx, call: &Call, w: &Who, name: &str, contributed: bool, out: &Outcome, ms: u64) {
     let known = !matches!(out, Outcome::Rpc(..));
     let ok = matches!(out, Outcome::Text(_));

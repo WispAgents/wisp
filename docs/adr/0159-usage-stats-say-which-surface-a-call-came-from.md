@@ -1,4 +1,4 @@
-# ADR-0158: Usage stats say which surface a call came from; every MCP tool call is one `mcp_tool` event
+# ADR-0159: Usage stats say which surface a call came from; every MCP tool call is one `mcp_tool` event
 
 - Status: accepted
 - Date: 2026-12-02

@@ -95,12 +95,12 @@ pub fn set_on(machine: &str) {
 
 static SURFACE: std::sync::OnceLock<&'static str> = std::sync::OnceLock::new();
 
-/// `wisp tui`: every client made from now on says it's the TUI, not the CLI (`x-wisp-surface`, ADR-0158).
+/// `wisp tui`: every client made from now on says it's the TUI, not the CLI (`x-wisp-surface`, ADR-0159).
 pub fn set_surface(surface: &'static str) {
     let _ = SURFACE.set(surface);
 }
 
-/// The headers every request from this process carries: where it comes from, for usage stats (ADR-0158).
+/// The headers every request from this process carries: where it comes from, for usage stats (ADR-0159).
 fn surface_headers() -> reqwest::header::HeaderMap {
     let mut h = reqwest::header::HeaderMap::new();
     h.insert("x-wisp-surface", reqwest::header::HeaderValue::from_static(SURFACE.get().copied().unwrap_or("cli")));
