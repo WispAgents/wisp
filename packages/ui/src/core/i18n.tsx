@@ -16,6 +16,9 @@ export const KIT_STRINGS = {
   'clear-all': 'Clear all',
   notifications: 'Notifications',
   'show-lines': 'Show {n} more lines',
+  // a long ask in a phone's task, cut at six lines (design/mobile.md §Task)
+  'show-all': 'Show all',
+  'show-less': 'Show less',
   'show-file': 'Show {n} lines',
   'edit-file': 'Edit {path}',
   'time.now': 'now',

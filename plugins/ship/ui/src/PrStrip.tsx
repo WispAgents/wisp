@@ -7,7 +7,7 @@ import { For, Match, Show, Switch, createEffect, createMemo, createSignal, type 
 import { CommandError, entityKey, readonly, type EntityKey, type PluginClient } from '@wisp/client';
 import { mergeRequest } from './merge-request.ts';
 import type { ExtensionProps } from '@wisp/shell/contract';
-import { Button, Card, Icon, IconButton, ListRow, Stack, Switch as OnOff, Text, Toolbar, ToneChip, useSignal, Wrap, type ToolbarItem } from '@wisp/ui';
+import { Button, Card, Icon, IconButton, ListRow, Sheet, Stack, Switch as OnOff, Text, Toolbar, ToneChip, useSignal, Wrap, type ToolbarItem } from '@wisp/ui';
 import { fixConflicts, refresh, review, setSteward } from './commands.ts';
 import { t } from './i18n.ts';
 import { useMerge, type MergeAsk } from './MergeConfirm.tsx';
@@ -21,13 +21,16 @@ import { ShipRun } from './ShipRun.tsx';
 import { TONE, TONE_ICON } from './tones.ts';
 import { useBusy } from './busy.ts';
 import { openShip, useReviewCtx, useSession, useShip } from './use.ts';
+import { useShell } from './shell.ts';
 import type { ConflictFix, RepoPr, ShipSession } from './types.ts';
 import './i18n/lazy.ts';
 
 export default function PrStrip(props: ExtensionProps): JSX.Element {
   const key = (): EntityKey | undefined => (props.id ?? props.session?.()?.id) as EntityKey | undefined;
+  // a phone draws the PR on its reply box instead (PrDock, `shell.task:foot`): here, over the turns, it scrolled away
+  const phone = useShell().platform.phone;
   return (
-    <Show when={key()} keyed>
+    <Show when={!phone && key()} keyed>
       {(k) => <Strip client={props.client} k={k} />}
     </Show>
   );
@@ -39,7 +42,9 @@ export const quiet = (p: Promise<unknown>): void =>
     if (!(err instanceof CommandError)) throw err;
   });
 
-function Strip(props: { readonly client: PluginClient; readonly k: EntityKey }): JSX.Element {
+/** The PR's row and what it runs (its Merge, the menu's Merge PR #n…), over the turns or, on a phone (`dock`), docked
+ *  on the reply box as one line whose tap opens the whole card in a sheet. */
+export function Strip(props: { readonly client: PluginClient; readonly k: EntityKey; readonly dock?: boolean }): JSX.Element {
   const s = useSession(props.client, () => props.k);
   const ship = useShip(props.client, props.k);
   const run = useSignal(ship.flows.run);
@@ -70,10 +75,55 @@ function Strip(props: { readonly client: PluginClient; readonly k: EntityKey }):
       <Show when={!paneOpen()}>
         <Switch>
           <Match when={live()}>{(tr) => <ShipRun track={tr()} onRetry={() => openShip(props.client, ship.shell, props.k, s())} onDismiss={() => ship.flows.dismiss()} />}</Match>
-          <Match when={prsOf(s()).length > 0 && s()}>{(row) => <PrRow client={props.client} k={props.k} s={row()} merge={merge} ctx={ctx} />}</Match>
+          <Match when={prsOf(s()).length > 0 && s()}>
+            {(row) => (props.dock ? <PrDockRow client={props.client} k={props.k} s={row()} merge={merge} ctx={ctx} /> : <PrRow client={props.client} k={props.k} s={row()} merge={merge} ctx={ctx} />)}
+          </Match>
         </Switch>
       </Show>
       <merge.Confirm />
+    </>
+  );
+}
+
+/** The phone's PR line on the reply box (owner's pick A, 2026-12-03): its state's mark, the strip's title and line, and
+ *  Merge, in reach wherever the reader is in the task; a tap opens the whole card (Steward, risk, GitHub) in a sheet. */
+function PrDockRow(props: { readonly client: PluginClient; readonly k: EntityKey; readonly s: ShipSession; readonly merge: MergeAsk; readonly ctx: Accessor<ReviewContext> }): JSX.Element {
+  const [open, setOpen] = createSignal(false);
+  const prs = createMemo(() => prsOf(props.s));
+  const tone = createMemo((): PrTone => worstTone(prs().map((x) => prTone(x.pr, props.s.pr && x.pr === props.s.pr ? props.s.conflictFix : undefined))));
+  const ready = createMemo(() => openPrs(props.s));
+  const canMerge = (): boolean => ready().length > 0 && !ready().some((o) => o.pr.conflict);
+  const title = (): string => prStripTitle(t, prs());
+  return (
+    <>
+      <Card part="pr.dock" tone={TONE[tone()]} pad="2">
+        <ListRow
+          part="pr.dock.row"
+          title={title()}
+          sub={prStripSub(t, prs(), props.s.pr, props.s.conflictFix)}
+          lead={<Icon name={TONE_ICON[tone()]} size="md" tone={TONE[tone()] === 'accent' ? 'accent-ink' : TONE[tone()]} />}
+          actions={
+            <Show when={canMerge()}>
+              <Button
+                variant="secondary"
+                size="sm"
+                loading={props.merge.merging()}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  props.merge.ask();
+                }}
+                part="pr.dock.merge"
+              >
+                {ready().length > 1 ? t('wisp.ship.strip.mergeAll') : t('wisp.ship.strip.merge')}
+              </Button>
+            </Show>
+          }
+          onOpen={() => setOpen(true)}
+        />
+      </Card>
+      <Sheet title={title()} open={open()} onOpenChange={setOpen} part="pr.dock.sheet">
+        <PrRow client={props.client} k={props.k} s={props.s} merge={props.merge} ctx={props.ctx} />
+      </Sheet>
     </>
   );
 }

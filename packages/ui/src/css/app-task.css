@@ -636,6 +636,10 @@
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
+  /* a long ask's Show all is the phone apps' (their platform look cuts the ask at six lines): none in the browser */
+  [data-kit='ask-more'] {
+    display: none;
+  }
   /* feed.css .ask-atts, .att-pill: what went with the prompt */
   [data-kit='ask-atts'] {
     margin-top: var(--space-5);

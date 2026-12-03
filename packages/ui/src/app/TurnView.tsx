@@ -136,6 +136,12 @@ export function TurnView(props: TurnViewProps): JSX.Element {
   // the browser draws them all, as before
   const kitT = useT();
   const menu = useTurnMenu(props);
+  // longer than six lines on a phone: by its lines, or by its length at ~45 characters a line
+  const longAsk = (): boolean => {
+    const p = props.prompt ?? '';
+    return p.split('\n').length > 6 || p.length > 270;
+  };
+  const [wholeAsk, setWholeAsk] = createSignal(false);
   return (
     <article ref={menu.bind} data-kit="turn" data-turn={props.id} data-live={flag(props.live !== undefined || props.working !== undefined)} data-latest={flag(props.latest)} data-chat={flag(props.chat)}>
       <div data-kit="ask">
@@ -163,7 +169,14 @@ export function TurnView(props: TurnViewProps): JSX.Element {
           </ol>
         </Show>
         <Show when={props.prompt}>
-          <div data-kit="ask-text"><LinkedText text={props.prompt ?? ''} /></div>
+          <div data-kit="ask-text" data-clamp={flag(longAsk() && !wholeAsk())}><LinkedText text={props.prompt ?? ''} /></div>
+          {/* a long ask (a pasted spec) fills a phone's screen: the platform look cuts it at six lines with Show all here;
+              the browser's has no cut and hides the button */}
+          <Show when={longAsk()}>
+            <button type="button" data-kit="ask-more" aria-expanded={wholeAsk()} onClick={() => setWholeAsk((w) => !w)}>
+              {kitT(wholeAsk() ? 'show-less' : 'show-all')}
+            </button>
+          </Show>
         </Show>
         <Show when={(props.attachments ?? []).length > 0}>
           <AskAttachments items={props.attachments ?? []} />

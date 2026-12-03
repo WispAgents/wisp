@@ -46,6 +46,8 @@ export default definePluginUi({
     // Settings → General → tasks: Follow PRs I link (`ship.attachPasted`, ADR-0145)
     defineExtension({ id: 'wisp.ship.attachPasted', attachTo: { id: 'shell.settings:tasks' }, component: lazy(() => import('./PastedRow.tsx')) }),
     defineExtension({ id: 'wisp.ship.strip', attachTo: { id: 'shell.task:details' }, component: lazy(() => import('./PrStrip.tsx')) }),
+    // a phone's PR line on the reply box (PrDock); the strip above draws nothing there
+    defineExtension({ id: 'wisp.ship.dock', attachTo: { id: 'shell.task:foot' }, component: lazy(() => import('./PrDock.tsx')) }),
   ],
   // its title from the click's guess ("Ship it", "Push to PR #412"), never the shell's fallback
   views: [defineView({ kind: SHIP_VIEW, slot: 'overlay', overlay: 'dialog', parse: parseShipParams, title: (p) => dialogTitle(t, p.guess), component: lazy(() => import('./ShipDialog.tsx')) })],

@@ -119,6 +119,15 @@ Each screen lists what it holds (v1's features, Part B and docs/v1-features.md) 
   follows a leftward swipe on the page; iOS pushed as a page that follows the same swipe, and the edge swipe returns.
   Its button stays in the head.
 - The terminal opens inline (v1). Keyboard-only actions are hidden (v1 F-set-6: no shortcuts sheet in the app).
+- **The PR rides on the reply box** (owner's pick A of three mocks, 2026-12-03): one line over
+  the composer (`wisp.ship.dock` on `shell.task:foot`): the PR's state mark, *PR #n* and its line (checks, review), and
+  *Merge* as a tonal button, in reach wherever the reader is in the task. A tap opens the whole PR card (Steward, risk,
+  Refresh, GitHub, Merge) in a sheet. The card over the turns (`wisp.ship.strip`) draws nothing on a phone (it scrolled
+  away with them), and the status chips under the bar keep only *Changes* (no second PR chip).
+- Status chips are 32 dp/pt high (M3 assist chip, iOS capsule) with the 48 dp/44 pt target around them, not 48-high boxes.
+- An ask longer than six lines (by lines or ~270 characters) is cut with *Show all* (then *Show less*); the browser
+  shows it whole.
+- *Jump to latest* sits at the column's end over the reply box (Android: a 40 dp small FAB), not centred over the text.
 - **Android:** the composer is an M3 docked bar: a filled text field (28 dp radius), the attach and mode icons at its
   start, Send as a filled icon button (Stop in its place while running, same size). The mode menu is an M3 menu.
 - **iOS:** a Messages-like field: rounded (18 pt), `+` for attach/camera/dictation at its leading side, Send as the
