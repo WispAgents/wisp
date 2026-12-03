@@ -22,8 +22,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **The Android app looks like an Android app again.** Bottom sheets (*Show tasks from*, *Mode*, a task's ⋮) floated
   24 dp in from the edges and the bottom, and search and the project switcher opened as inset cards: they now dock
   full width and open full screen. The choices in a sheet are 56 dp rows with M3 radios, menus have 24 dp icons on
-  their own tone, every overflow is ⋮, the project button in the Tasks bar is an icon with a badge (it was an
-  outlined box), search and project rows are two lines (title, then details) instead of both cut in half, New task's
+  their own tone, every overflow is ⋮, search and project rows are two lines (title, then details) instead of both cut in half, New task's
   rows all read the same, the reply box's mode is a pill, and 👍 / 👎 no longer look disabled. The harness picker's
   sheet has M3 segmented buttons and sentence-case labels, and lost a blue frame drawn round it (also in the browser:
   the find-in-task ring matched the picker's find box). Tasks in the bottom bar is never greyed out; before a computer
@@ -32,6 +31,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   and two lines, and *Add computer* lines up with its title with a full-width *Add*.
 - **Crew and My Stuff on the phone follow *Show tasks from*.** With two computers every member and item showed twice
   whichever was picked; they now show the picked computer's, and search says which computer each crew member is on.
+- **trywisp.dev's "Send it to my computer" opens a share sheet in in-app browsers.** In X's, Instagram's or LinkedIn's browser on a phone there is no system share sheet, so the button only copied the link and said "paste it to yourself". It now opens the site's own sheet: Email, Messages, WhatsApp, Telegram or Copy link. It also opens when the browser refuses the system share sheet.
 - **Computers kept flipping Online / Offline**: every stream a page or the phone app opened carried the same client id,
   and a wisp closes a stream when another opens under the same id. Two tabs of wisp, or one computer saved twice on
   the phone (over SSH and through wisp Grid), took turns kicking each other off every few seconds, so every computer
