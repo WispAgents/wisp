@@ -491,13 +491,18 @@ export function sleepOn(timers: { setTimeout(fn: () => void, ms: number): unknow
     });
 }
 
-/** The screen's list after a sync: saved ones replaced in place (no token: that went to the native side), new ones at
- *  the end, dropped ones gone. */
+/** The screen's list after a sync: saved ones merged in place as the native side merges them (no token: that went to
+ *  the native side; the fields the sync doesn't send, the learnt peer id and the push pairing, kept: without its peer a
+ *  row read a peer never added and said Offline until the list reloaded), new ones at the end, dropped ones gone. */
 export function merged(now: readonly Computer[], save: readonly NewComputer[], drop: readonly string[]): Computer[] {
   const bare = (n: NewComputer): Computer => {
     const { token: _t, ...rest } = n as NewComputer & { token?: string };
     return rest as Computer;
   };
   const byId = new Map(save.map((n) => [n.id, bare(n)] as const));
-  return [...now.filter((c) => !drop.includes(c.id)).map((c) => byId.get(c.id) ?? c), ...save.filter((n) => !now.some((c) => c.id === n.id)).map(bare)];
+  const kept = now.filter((c) => !drop.includes(c.id)).map((c) => {
+    const n = byId.get(c.id);
+    return n ? ({ ...c, ...n } as Computer) : c;
+  });
+  return [...kept, ...save.filter((n) => !now.some((c) => c.id === n.id)).map(bare)];
 }
