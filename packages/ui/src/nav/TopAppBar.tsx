@@ -142,7 +142,7 @@ function Title(props: {
         <Show when={props.onTitle} fallback={<h1 data-kit="app-bar-title" data-part={props.part} data-text="control">{props.title}</h1>}>
           {(go) => (
             <h1 data-kit="app-bar-title" data-part={props.part} data-sub={flag(props.subtitle !== undefined)}>
-              <button type="button" data-kit="app-bar-title-button" aria-haspopup="dialog" onClick={() => go()()}>
+              <button type="button" data-kit="app-bar-title-button" aria-haspopup={props.subtitle === undefined ? undefined : 'dialog'} onClick={() => go()()}>
                 <Show
                   when={props.subtitle !== undefined || props.logo !== undefined}
                   fallback={
