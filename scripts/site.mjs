@@ -755,7 +755,7 @@ ${sh('wisp grid serve', 'run a Grid on your own server')}`,
         <h2 id="hubs-h">Your team’s agents, deployed like infrastructure<span class="tag">New</span></h2>
         <p class="muted">A team gets its own wisp on the Grid: a hub where its shared agents and triggers run, day and night. Declare them in a folder in your repo, plan every pull request and deploy every merge with a deploy key. Invite people with a link, and each opens the hub with their role: from the browser, the desktop app, the TUI or the CLI. Connect the grid’s GitHub App for the team’s repos; secrets stay on the grid, and each job can run in a sandbox of its own.</p>
         <p class="muted">Your people sign in with your own identity provider (Okta, Microsoft Entra, Google Workspace, ADFS: OIDC or SAML), with roles from its groups; SCIM adds and removes them at once, and owners read who did what in the team’s audit log.</p>
-        <p><a class="btn ghost" href="/docs/guides/declare/team-hubs/">Set up a team hub ${ARROW}</a> <a class="btn ghost" href="/docs/guides/declare/team-sign-in/">SSO, SAML and SCIM ${ARROW}</a></p>
+        <p><a class="btn ghost" href="/docs/guides/declare/team-hubs/">Set up a team hub ${ARROW}</a> <a class="btn ghost" href="/docs/guides/declare/pr-reviewer/">Your own PR reviewer ${ARROW}</a> <a class="btn ghost" href="/docs/guides/declare/team-sign-in/">SSO, SAML and SCIM ${ARROW}</a></p>
       </div>
       ${ways({
         label: 'A hub for your team',
