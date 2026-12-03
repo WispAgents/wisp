@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { EntityKey, PendingInfo, PeerId } from '@wisp/client';
 import { undone, hasFiles, heading, holdsWork, initiallyOpen, initiallyTicked, losesOf, newlyDone, outcome, planDone, removal, removeButton, rowStatus, stateOf, withSizes } from '../src/done.ts';
 import { t } from '../src/i18n.ts';
+import { onDoneOf, sandboxRow, settingPeer, split, type TaskSandbox } from '../src/done-sandbox.ts';
 import type { DoneFolder } from '../src/types.ts';
 import { doneTitle, parseDone } from '../src/view.ts';
 
@@ -141,5 +142,62 @@ describe('the files a row holding work lists', () => {
     expect(initiallyOpen([a, b, clean])).toEqual([]);
     expect(initiallyOpen([clean, off])).toEqual([]);
     expect([a, clean, off, folder('/e', { only: null, uncommitted: null })].map(hasFiles)).toEqual([true, false, false, false]);
+  });
+});
+
+describe('a task’s sandbox in the same question', () => {
+  const sb = (holds: boolean | null, over: Partial<TaskSandbox> = {}): TaskSandbox => ({ machine: 'm1', sandbox: 'sb1', name: 'Sandbox app', owner: 'task', state: 'online', holds, ...over });
+  const said = (f: DoneFolder): string => {
+    const s = stateOf(f);
+    return t(s.key, s.vars);
+  };
+
+  it('a sandbox is a row: clean ones start ticked, one holding work or that couldn’t be asked doesn’t', () => {
+    const clean = sandboxRow(sb(false), 't1');
+    const unpushed = sandboxRow(sb(true, { machine: 'm2', uncommitted: 0 }), 't1');
+    const dirty = sandboxRow(sb(true, { machine: 'm3', uncommitted: 3 }), 't1');
+    const unknown = sandboxRow(sb(null, { machine: 'm4' }), 't1');
+    expect(clean.path).toBe('sandbox:m1');
+    expect(clean.sandbox).toEqual({ machine: 'm1', judges: false });
+    expect([clean, unpushed, dirty, unknown].map(holdsWork)).toEqual([false, true, true, true]);
+    expect(initiallyTicked([clean, unpushed, dirty, unknown])).toEqual(['sandbox:m1']);
+    expect([clean, unpushed, dirty, unknown].map(said)).toEqual(['Clean', 'Changes not pushed', '3 uncommitted files', 'Couldn’t reach it']);
+    const loses = (f: DoneFolder): string | undefined => {
+      const l = losesOf(f);
+      return l && t(l.key, l.vars);
+    };
+    expect([clean, unpushed, dirty, unknown].map(loses)).toEqual([undefined, 'Its changes that weren’t pushed will be lost', '3 uncommitted files will be lost', 'Couldn’t ask it: what’s in it may be lost']);
+    expect(sandboxRow(sb(false, { owner: 'judges' }), 't1').sandbox?.judges).toBe(true);
+  });
+
+  it('the setting takes clean sandboxes with clean folders; Keep pins only folders; what goes where splits by row', () => {
+    const f = folder('/a');
+    const s1 = sandboxRow(sb(false), 't1');
+    const s2 = sandboxRow(sb(true, { machine: 'm2' }), 't1');
+    const plan = planDone('remove', [f, s1, s2]);
+    expect(plan.remove).toEqual(['/a', 'sandbox:m1']);
+    expect(plan.ask).toEqual([s2]);
+    expect(split(plan.remove, [f, s1, s2])).toEqual({ folders: ['/a'], machines: ['m1'] });
+    // a sandbox has no pin: Keep sends only the folders
+    expect(split(planDone('keep', [f, s1]).keep, [f, s1])).toEqual({ folders: ['/a'], machines: ['m1'] });
+    // a path that looks like a sandbox's but no row says so goes nowhere
+    expect(split(['sandbox:zz'], [f])).toEqual({ folders: [], machines: [] });
+  });
+
+  it('a task in a sandbox answers by this client’s own setting, and Always do this writes it there', () => {
+    expect(settingPeer('sbx', 'laptop', 1)).toBe('laptop');
+    expect(settingPeer('sbx', 'laptop', 0)).toBe('sbx');
+    expect(settingPeer('laptop', 'laptop', 1)).toBe('laptop');
+    expect([onDoneOf('remove'), onDoneOf('keep'), onDoneOf('ask'), onDoneOf(undefined), onDoneOf(3)]).toEqual(['remove', 'keep', 'ask', 'ask', 'ask']);
+  });
+
+  it('the title and the line under it say a sandbox goes with what’s in it', () => {
+    expect(doneTitle(parseDone({ key: 'home:t1', n: 1, sb: 1 }))).toBe('Delete its sandbox?');
+    expect(doneTitle(parseDone({ key: 'home:t1', n: 3, sb: 1 }))).toBe('Remove its worktrees and sandbox?');
+    expect(doneTitle(parseDone({ key: 'home:t1', n: 1, sb: 1, only: true }))).toBe('Its sandbox holds work');
+    expect(doneTitle(parseDone({ key: 'home:t1', n: 2, sb: 5 }))).toBe('Delete its 2 sandboxes?');
+    const s = sandboxRow(sb(false), 't1');
+    expect(t(heading([s], false).hint.key)).toBe('A sandbox goes from your grid with everything in it. What it pushed stays.');
+    expect(heading([folder('/a'), s], false).hint.key).toBe('worktrees.folders.hint.both');
   });
 });

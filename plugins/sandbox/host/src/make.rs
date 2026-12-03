@@ -221,6 +221,51 @@ pub(crate) async fn holds_work(ctx: &Ctx, call: &Call, h: &Held) -> bool {
     }
 }
 
+/// How long Done waits for one sandbox to say what it holds (an asleep box wakes first); past it, it holds work.
+const ASK_MS: u64 = 20_000;
+
+/// What a sandbox's project holds now (`sandbox.patch` there), within [`ASK_MS`]. Its folder: the one noted when it
+/// was made, else (a `/sandbox` made before launches noted it) its task's there. None: it couldn't be asked.
+async fn left(ctx: &Ctx, call: &Call, h: &Held) -> Option<core::Left> {
+    let ask = async {
+        let cwd = if h.cwd.is_empty() {
+            let id = core::checkable(h)?;
+            let task = calls::route::<rt::Get>(ctx, call, &h.machine, rt::IdArgs { id: id.into() }).await.ok()?;
+            task.cwd
+        } else {
+            h.cwd.clone()
+        };
+        let p = calls::route::<api::PatchCmd>(ctx, call, &h.machine, api::PatchArgs { cwd }).await.ok()?;
+        Some(core::Left { changed: !p.patch.trim().is_empty(), uncommitted: p.uncommitted, pushed: p.pushed })
+    };
+    // no clock (a bare test host): asked with no limit, as `holds_work` does
+    let Ok(clock) = ctx.clock() else { return ask.await };
+    tokio::select! {
+        l = ask => l,
+        () = clock.sleep(ASK_MS) => None,
+    }
+}
+
+/// `sandbox.ofTask`: the sandboxes Mark done asks about for a task, each with what deleting it loses. They're asked
+/// side by side, so one slow box holds back none of the others.
+pub(crate) async fn of_task(ctx: &Ctx, call: &Call, task: &str) -> api::TaskSandboxes {
+    let all = held(ctx, call).await;
+    let rows = core::for_done(&all, task).into_iter().map(|h| async move {
+        let judges = matches!(h.owner, Some(Owner::Judges { .. }));
+        let l = if judges { None } else { left(ctx, call, h).await };
+        api::TaskSandbox {
+            machine: h.machine.clone(),
+            sandbox: h.sandbox.clone(),
+            name: h.name.clone(),
+            owner: if judges { "judges" } else { "task" }.to_owned(),
+            state: h.state.clone(),
+            holds: core::holds(h.owner.as_ref(), l),
+            uncommitted: l.map(|l| l.uncommitted),
+        }
+    });
+    api::TaskSandboxes { sandboxes: futures::future::join_all(rows).await }
+}
+
 /// `sandbox.launch`: `/sandbox <prompt>` in New task. Refused up front when the harness can't start there.
 pub(crate) async fn launch(ctx: &Ctx, call: &Call, a: &api::LaunchArgs) -> Result<api::Launched> {
     launch_with(ctx, call, a, &|_| Box::pin(async {})).await
@@ -286,6 +331,8 @@ pub(crate) async fn launch_with(ctx: &Ctx, call: &Call, a: &api::LaunchArgs, ste
             return Err(e);
         }
     };
+    // its folder there, so Done can ask what deleting it loses
+    note_cwd(ctx, call, &machine, &cwd).await;
     let args = rt::StartArgs {
         prompt: a.prompt.clone(),
         cwd: Some(cwd),

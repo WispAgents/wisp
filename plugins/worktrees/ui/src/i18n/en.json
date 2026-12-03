@@ -5,5 +5,11 @@
   "worktrees.folders.ask.one": "Remove its worktree?",
   "worktrees.folders.ask.other": "Remove its {count} worktrees?",
   "worktrees.folders.holds.one": "This worktree holds work",
-  "worktrees.folders.holds.other": "These worktrees hold work"
+  "worktrees.folders.holds.other": "These worktrees hold work",
+  "worktrees.folders.ask.sandbox.one": "Delete its sandbox?",
+  "worktrees.folders.ask.sandbox.other": "Delete its {count} sandboxes?",
+  "worktrees.folders.ask.both": "Remove its worktrees and sandbox?",
+  "worktrees.folders.holds.sandbox.one": "Its sandbox holds work",
+  "worktrees.folders.holds.sandbox.other": "Its sandboxes hold work",
+  "worktrees.folders.holds.both": "These hold work"
 }

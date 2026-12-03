@@ -13,6 +13,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   browser), and this computer and your others show up. If this computer isn't on a Grid yet, the pane asks you to
   sign in first. The code works once, for two minutes. **Tailscale** and **Same Wi-Fi** add the computer over SSH
   instead, with its SSH key pinned by the QR.
+- **Mark done offers to delete the task's sandbox**: *Remove its worktree?* now lists a `/sandbox` task's sandbox (and
+  its goal's judges') beside its folders. A clean one is ticked; one with changes that weren't committed and pushed,
+  or that can't be reached, isn't. *When a task is done* applies to sandboxes too: *Remove clean ones* deletes clean
+  sandboxes on its own, and *Keep* leaves them. Before, a done task's sandbox stayed on your grid until you deleted
+  the task, still counting toward your sandboxes.
 - **The reply box is glass**: scroll back through a task and its turns pass behind the reply box, blurred, instead of
   being cut off above it. *Reduce transparency* (macOS Accessibility) keeps it solid.
 - **Guide: your own PR reviewer on a hub** ([docs](https://trywisp.dev/docs/guides/declare/pr-reviewer/)): a

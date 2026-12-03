@@ -3,10 +3,11 @@
 // the dialog (`worktrees.folders`, an overlay view). The rows are kept here by task, so the dialog opens on
 // them without asking again; a dialog restored from the URL asks for them itself.
 
-import { entityKey, signal, subscribe, type EntityKey, type ExtensionId, type PeerId, type PluginClient } from '@wisp/client';
-import { doneApply, doneList } from './commands.ts';
+import { entityKey, homeSetting, signal, subscribe, type EntityKey, type ExtensionId, type PeerId, type PluginClient } from '@wisp/client';
+import { doneApply, doneList, dropSandbox, sandboxesOf } from './commands.ts';
+import { onDoneOf, sandboxRow, settingPeer, split } from './done-sandbox.ts';
 import { newlyDone, planDone, SESSION } from './done.ts';
-import type { DoneFolder } from './types.ts';
+import { SETTING, type DoneApplyOut, type DoneFolder, type OnDone } from './types.ts';
 
 import { VIEW } from './view-id.ts';
 
@@ -15,6 +16,8 @@ export { VIEW };
 export interface Asked {
   readonly folders: readonly DoneFolder[];
   readonly only: boolean;
+  /** whose `worktrees.onDone` answered, where Always do this writes it */
+  readonly settingPeer: PeerId;
 }
 
 /** what each open question is about, by the task's entity key */
@@ -40,6 +43,32 @@ function settled(c: PluginClient, key: EntityKey): Promise<void> {
   });
 }
 
+/** The task's rows: its folders (on the task's wisp) and its sandboxes (on this client's own), and the setting that
+ *  answers for them. None: neither could be asked (the hourly cleanup still looks at the folders). */
+async function rowsNow(c: PluginClient, key: string): Promise<{ folders: DoneFolder[]; onDone: OnDone; settingPeer: PeerId } | undefined> {
+  const peer = peerOf(key);
+  const [list, sb] = await Promise.all([
+    c.run(doneList, { peer, sessionId: bare(key), sizes: false }).catch(() => undefined),
+    c.run(sandboxesOf, { peer: c.home, task: key }).then(
+      (r) => r.sandboxes ?? [], // an answer with no list has none
+      () => [], // no sandboxes here (or wisp.sandbox off): nothing to ask about them
+    ),
+  ]);
+  if (!list && sb.length === 0) return undefined;
+  const at = settingPeer(peer, c.home, sb.length);
+  const onDone = at === peer && list ? list.onDone : onDoneOf(homeSetting(c, SETTING.onDone)());
+  return { folders: [...(list?.folders ?? []), ...sb.map((s) => sandboxRow(s, bare(key)))], onDone, settingPeer: at };
+}
+
+/** Remove what the setting or the user picked: folders through worktrees.done.apply, sandboxes through sandbox.drop. */
+export function removeRows(c: PluginClient, key: string, rows: readonly DoneFolder[], paths: readonly string[], force: readonly string[] = []): { apply?: Promise<DoneApplyOut>; drops: Promise<number>[] } {
+  const { folders, machines } = split(paths, rows);
+  const forced = split(force, rows).folders;
+  const apply = folders.length ? c.run(doneApply, { peer: peerOf(key), sessionId: bare(key), remove: folders, force: forced }) : undefined;
+  const drops = machines.map((machine) => c.run(dropSandbox, { peer: c.home, machine }).then((r) => r.dropped));
+  return { ...(apply && { apply }), drops };
+}
+
 /** One task this client marked done: answer by the setting, or ask. */
 export async function askAbout(c: PluginClient, key: EntityKey): Promise<void> {
   await settled(c, key);
@@ -47,18 +76,21 @@ export async function askAbout(c: PluginClient, key: EntityKey): Promise<void> {
   if ((c.entities.peek<{ state?: string }>(SESSION, key) as { state?: string } | undefined)?.state !== 'done') return;
   const peer = peerOf(key);
   const sessionId = bare(key);
-  let list;
-  try {
-    list = await c.run(doneList, { peer, sessionId, sizes: false });
-  } catch {
-    return; // no list: the hourly cleanup still looks at it
+  const now = await rowsNow(c, key);
+  if (!now) return;
+  const plan = planDone(now.onDone, now.folders);
+  // Keep pins folders; a sandbox has no pin, so Keep leaves it (Settings → Sandboxes deletes it later)
+  const keep = split(plan.keep, now.folders).folders;
+  if (keep.length) quiet(c.run(doneApply, { peer, sessionId, keep, keepTasks: now.folders.filter((f) => keep.includes(f.path)).map((f) => f.task) }));
+  if (plan.remove.length) {
+    const r = removeRows(c, key, now.folders, plan.remove);
+    if (r.apply) quiet(r.apply);
+    for (const d of r.drops) quiet(d);
   }
-  const plan = planDone(list.onDone, list.folders);
-  if (plan.keep.length) quiet(c.run(doneApply, { peer, sessionId, keep: plan.keep, keepTasks: list.folders.map((f) => f.task) }));
-  if (plan.remove.length) quiet(c.run(doneApply, { peer, sessionId, remove: plan.remove }));
   if (plan.ask.length === 0) return;
-  asked({ ...asked(), [key]: { folders: plan.ask, only: plan.only } });
-  c.navigate({ t: 'openOverlay', overlay: { kind: 'dialog', id: VIEW as ExtensionId, params: { key, only: plan.only, n: plan.ask.length } } });
+  asked({ ...asked(), [key]: { folders: plan.ask, only: plan.only, settingPeer: now.settingPeer } });
+  const sb = plan.ask.filter((f) => f.sandbox).length;
+  c.navigate({ t: 'openOverlay', overlay: { kind: 'dialog', id: VIEW as ExtensionId, params: { key, only: plan.only, n: plan.ask.length, sb } } });
 }
 
 /** What's in flight at start (restored from disk after a reload): asked about before, so never again. */
@@ -78,9 +110,10 @@ export function watchDone(c: PluginClient, seen: Set<string> = inFlight(c)): voi
 export async function rowsFor(c: PluginClient, key: string, only: boolean): Promise<Asked> {
   const have = asked()[key];
   if (have) return have;
-  const list = await c.run(doneList, { peer: peerOf(key), sessionId: bare(key), sizes: false });
-  const plan = planDone(only ? 'remove' : 'ask', list.folders);
-  return { folders: plan.ask, only };
+  const now = await rowsNow(c, key);
+  if (!now) throw new Error('worktrees.folders: nothing to ask about');
+  const plan = planDone(only ? 'remove' : 'ask', now.folders);
+  return { folders: plan.ask, only, settingPeer: now.settingPeer };
 }
 
 /** The question is answered (or closed): its rows go. */
@@ -89,5 +122,5 @@ export function forget(key: string): void {
   asked(rest);
 }
 
-/** The `setting` row of the task's wisp, for Always do this (hidden when a formula or plugin locks it). */
-export const settingKey = (key: string, setting: string): EntityKey => entityKey(peerOf(key), setting);
+/** The `setting` row of a wisp, for Always do this (hidden when a formula or plugin locks it). */
+export const settingKey = (peer: PeerId, setting: string): EntityKey => entityKey(peer, setting);

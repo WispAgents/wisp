@@ -42,6 +42,7 @@
       { "id": "sandbox.own", "title": "Name a sandbox's owner once it exists (a crew job's task)" },
       { "id": "sandbox.drop", "title": "Delete the sandboxes of a task, a crew member, or one by its machine or its sandbox id (an agent: only its own task's)" },
       { "id": "sandbox.info", "title": "Your sandboxes, their owners, and what they start with", "readOnly": true },
+      { "id": "sandbox.ofTask", "title": "A task's own sandboxes (and its goal's judges'), each with whether deleting it loses work: what Mark done asks about", "readOnly": true },
       { "id": "sandbox.claude.begin", "title": "Sign in to Claude for every sandbox (claude setup-token)" },
       { "id": "sandbox.claude.code", "title": "The code Claude's sign-in page showed" },
       { "id": "sandbox.claude.state", "title": "How the Claude sign-in for sandboxes is going", "readOnly": true },

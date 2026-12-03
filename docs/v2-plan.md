@@ -547,6 +547,8 @@ turn. When a screen or feature contradicts one, that's a bug: fix it toward the 
     task's picks), shown while `sandbox.info` says the grid makes sandboxes. Fixed on the way: Run on listed every
     task's sandbox box as a computer (a task started there went with that box's owner): `where.ts sandboxPeers`.
     Already there: delegates (`machine: "sandbox"`), crew members and jobs, goal judges, deleted with their owner.
+    Mark done (12-03, ADR-0162): *Remove its worktree?* lists the task's sandbox and its judges' under
+    `worktrees.onDone` (`sandbox.ofTask`; one holding unpushed work starts unticked).
     Kept (ADR-0047): a sandbox gets its own Claude sign-in and env vars, never the user's box's credentials (it runs
     whatever it installs); other harnesses' keys go in as env vars
   - [x] TRY-28 settings audit (11-17): sections + search + ⌘K (see §3); found on the way: Esc in any search field

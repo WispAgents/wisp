@@ -337,3 +337,37 @@ async fn a_members_second_seed_leaves_the_first_jobs_folder_as_it_is() {
     let back = sb.call(Caller::user(), "sandbox.patch", json!({ "cwd": first })).await.unwrap();
     assert!(back["patch"].as_str().unwrap().contains("work.txt"), "the first folder's own base: {back}");
 }
+
+/// Done's question (design/worktrees-on-done.md): a project's patch says how many files are uncommitted there and
+/// whether its HEAD went up, so deleting a `/sandbox` task's sandbox never takes commits that exist nowhere else.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_patch_says_what_is_uncommitted_and_whether_its_commits_went_up() {
+    let home = dir("home-left");
+    let (_lead, args) = project();
+    let sb = app().with(SandboxPlugin { inside: Some(true), home: Some(home.clone()) }).service(wisp_proc::local()).start().await;
+    let out = sb.call(Caller::user(), "sandbox.seed", args).await.unwrap();
+    let cwd = PathBuf::from(out["cwd"].as_str().unwrap());
+    let at = |p: &serde_json::Value| {
+        (!p["patch"].as_str().unwrap().trim().is_empty(), p["uncommitted"].as_u64().unwrap_or(0), p["pushed"].as_bool().unwrap_or(false))
+    };
+    // as it came: the lead's uncommitted change is there, nothing changed since
+    let came = sb.call(Caller::user(), "sandbox.patch", json!({ "cwd": cwd })).await.unwrap();
+    assert_eq!(at(&came), (false, 1, false), "{came}");
+    // a commit there, never pushed
+    std::fs::write(cwd.join("new.txt"), "made there\n").unwrap();
+    git(&cwd, &["add", "new.txt"]);
+    git(&cwd, &["-c", "user.name=T", "-c", "user.email=t@e", "commit", "-qm", "there"]);
+    let committed = sb.call(Caller::user(), "sandbox.patch", json!({ "cwd": cwd })).await.unwrap();
+    assert_eq!(at(&committed), (true, 1, false), "{committed}");
+    // pushed: HEAD is on a remote branch
+    let remote = dir("remote-left");
+    git(&remote, &["init", "-q", "--bare"]);
+    git(&cwd, &["remote", "set-url", "origin", remote.to_str().unwrap()]);
+    git(&cwd, &["push", "-q", "origin", "fix"]);
+    let pushed = sb.call(Caller::user(), "sandbox.patch", json!({ "cwd": cwd })).await.unwrap();
+    assert_eq!(at(&pushed), (true, 1, true), "{pushed}");
+    // a file written after: uncommitted counts it
+    std::fs::write(cwd.join("later.txt"), "after the push\n").unwrap();
+    let later = sb.call(Caller::user(), "sandbox.patch", json!({ "cwd": cwd })).await.unwrap();
+    assert_eq!(at(&later), (true, 2, true), "{later}");
+}

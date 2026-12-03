@@ -3,15 +3,16 @@
 // it would lose. Remove closes at once and the removal runs behind (a toast says what went, or what was kept
 // and why); Keep pins every row. Esc, × or a click outside answers nothing: the hourly cleanup still looks.
 import { createEffect, createSignal, createUniqueId, For, onCleanup, onMount, Show, type JSX } from 'solid-js';
-import { setSetting, type EntityKey, type ExtensionId, type PluginClient, type SettingRow } from '@wisp/client';
+import { setSetting, type EntityKey, type ExtensionId, type PeerId, type PluginClient, type SettingRow } from '@wisp/client';
 import { useShell } from '@wisp/shell';
 import { Button, Checkbox, Divider, FoldToggle, HeldFiles, Inline, Skeleton, Stack, Text, useSignal, type HeldKind } from '@wisp/ui';
-import { bare, forget, peerOf, rowsFor, settingKey, VIEW } from '../ask.ts';
+import { bare, forget, peerOf, removeRows, rowsFor, settingKey, VIEW } from '../ask.ts';
 import { doneApply, doneList } from '../commands.ts';
+import { isSandbox, split } from '../done-sandbox.ts';
 import { hasFiles, heading, initiallyOpen, initiallyTicked, outcome, removal, removeButton, rowStatus, SESSION, undone, withSizes, type Said } from '../done.ts';
 import { fmtSize } from '../format.ts';
 import { t } from '../i18n.ts';
-import { SETTING, type DoneFolder } from '../types.ts';
+import { SETTING, type DoneApplyOut, type DoneFolder } from '../types.ts';
 import type { DoneParams } from '../view.ts';
 import '../i18n/lazy.ts';
 
@@ -39,7 +40,11 @@ function Row(props: {
   readonly onOpen: (on: boolean) => void;
 }): JSX.Element {
   const filesId = createUniqueId();
-  const who = (): string => (props.f.own ? t('worktrees.folders.this') : props.f.title || props.f.branch);
+  const who = (): string => {
+    const sb = props.f.sandbox;
+    if (sb) return t(sb.judges ? 'worktrees.folders.sandbox.judges' : 'worktrees.folders.sandbox');
+    return props.f.own ? t('worktrees.folders.this') : props.f.title || props.f.branch;
+  };
   const st = () => rowStatus(props.f, props.ticked);
   // what Remove would lose, in full, on hover
   const tip = (): { title?: string } => {
@@ -77,7 +82,8 @@ function Row(props: {
             part="worktrees.folders.state"
           />
         </Show>
-        <Show when={props.f.size !== null} fallback={<Skeleton shape="line" width="time-col" part="worktrees.folders.size" />}>
+        {/* a sandbox has no size here: its disk is the grid's */}
+        <Show when={!props.f.sandbox && props.f.size !== null} fallback={props.f.sandbox ? undefined : <Skeleton shape="line" width="time-col" part="worktrees.folders.size" />}>
           <Text size="sm" tone="muted" numeric nowrap align="end" part="worktrees.folders.size">
             {fmtSize(props.f.size ?? 0)}
           </Text>
@@ -123,7 +129,11 @@ export default function DoneDialog(props: { readonly client: PluginClient; reado
   const [always, setAlways] = createSignal(false);
   const [only, setOnly] = createSignal(props.params.only);
   // followed (useSignal, round 324): a row that lands or locks after the dialog opened hides Always do this
-  const setting = useSignal(c.entities.row<SettingRow>('setting', settingKey(key, SETTING.onDone)));
+  // whose setting answers: the task's wisp, or this client's own for a task that runs in a sandbox (ask.ts settingPeer)
+  const [settingAt, setSettingAt] = createSignal<PeerId>(peerOf(key));
+  const there = useSignal(c.entities.row<SettingRow>('setting', settingKey(peerOf(key), SETTING.onDone)));
+  const here = useSignal(c.entities.row<SettingRow>('setting', settingKey(c.home, SETTING.onDone)));
+  const setting = () => (settingAt() === peerOf(key) ? there() : here());
   // Remove already says what to do, and a formula or plugin's lock isn't the dialog's to change
   const lock = (): boolean => only() || !!setting()?.locked_by;
   const close = (): void => c.navigate({ t: 'closeOverlay', id: VIEW as ExtensionId });
@@ -144,10 +154,12 @@ export default function DoneDialog(props: { readonly client: PluginClient; reado
         if (!open) return;
         if (a.folders.length === 0) return close();
         setOnly(a.only);
+        setSettingAt(a.settingPeer);
         setFolders(a.folders);
         setTicked(initiallyTicked(a.folders));
         setOpened(initiallyOpen(a.folders));
-        // sizes after: du over a big node_modules takes seconds
+        // sizes after: du over a big node_modules takes seconds (a sandbox has none to wait for)
+        if (a.folders.every(isSandbox)) return;
         c.run(doneList, { peer: peerOf(key), sessionId: bare(key), sizes: true }).then(
           (full) => {
             const now = folders();
@@ -164,11 +176,10 @@ export default function DoneDialog(props: { readonly client: PluginClient; reado
   });
 
   const remember = (value: 'remove' | 'keep'): void => {
-    if (always() && !lock()) void c.run(setSetting, { peer: peerOf(key), key: SETTING.onDone, value }).catch(() => undefined);
+    if (always() && !lock()) void c.run(setSetting, { peer: settingAt(), key: SETTING.onDone, value }).catch(() => undefined);
   };
-  const answer = (body: { remove?: string[]; force?: string[]; keep?: string[] }, list: readonly DoneFolder[], loud: boolean): void => {
-    const keepTasks = body.keep ? list.filter((f) => body.keep?.includes(f.path)).map((f) => f.task) : [];
-    c.run(doneApply, { peer: peerOf(key), sessionId: bare(key), ...body, keepTasks }).then(
+  const said = (p: Promise<DoneApplyOut>, list: readonly DoneFolder[], loud: boolean): void => {
+    p.then(
       (out) => {
         const o = outcome(out, list);
         if (!o || (!loud && o.tone === 'success')) return;
@@ -179,6 +190,23 @@ export default function DoneDialog(props: { readonly client: PluginClient; reado
       () => undefined, // the client's onError says why
     );
   };
+  // Keep pins the folders; a sandbox has no pin, so Keep leaves it as it is
+  const keepAll = (list: readonly DoneFolder[]): void => {
+    const keep = split(list.map((f) => f.path), list).folders;
+    if (keep.length === 0) return;
+    const keepTasks = list.filter((f) => keep.includes(f.path)).map((f) => f.task);
+    said(c.run(doneApply, { peer: peerOf(key), sessionId: bare(key), keep, keepTasks }), list, false);
+  };
+  const removeTicked = (r: { remove: string[]; force: string[] }, list: readonly DoneFolder[]): void => {
+    const { apply, drops } = removeRows(c, key, list, r.remove, r.force);
+    if (apply) said(apply, list, true);
+    if (drops.length === 0) return;
+    // the sandboxes that went; one that didn't, the client's onError says why
+    void Promise.allSettled(drops).then((all) => {
+      const count = all.filter((x) => x.status === 'fulfilled').length;
+      if (count) shell.toast.success(t('worktrees.folders.sandbox.deleted', { count }));
+    });
+  };
   const onRemove = (): void => {
     const list = folders();
     if (!list) return;
@@ -186,14 +214,14 @@ export default function DoneDialog(props: { readonly client: PluginClient; reado
     if (r.remove.length === 0) return;
     remember('remove');
     close();
-    answer(r, list, true);
+    removeTicked(r, list);
   };
   const onKeep = (): void => {
     const list = folders();
     if (!list) return;
     remember('keep');
     close();
-    answer({ keep: list.map((f) => f.path) }, list, false);
+    keepAll(list);
   };
   const btn = () => removeButton(folders() ?? [], ticked());
   const head = () => heading(folders() ?? [], only());

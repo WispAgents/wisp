@@ -2,6 +2,7 @@
 // same by hand: a `gone` set for removals, the item's status for Keep, the offer held for Bring in).
 
 import { defineCommand, entityKey, type EntityReader, type LocalOp, type PeerId } from '@wisp/client';
+import type { TaskSandbox } from './done-sandbox.ts';
 import { KIND, type BringInArgs, type CleanArgs, type DismissArgs, type DoneApplyArgs, type DoneApplyOut, type DoneList, type KeepArgs, type WorktreeItem } from './types.ts';
 
 /** The pane opened (audit E6): wisp looks again for what's on disk and for Bring in's offers, and republishes the
@@ -74,4 +75,24 @@ export const doneApply = defineCommand<DoneApplyArgs, DoneApplyOut>({
       .map((t) => entityKey(a.peer, t))
       .filter((id) => base.peek<WorktreeItem>(KIND.item, id) !== undefined)
       .map((id): LocalOp => ({ e: KIND.item, id, op: 'patch', ops: [{ op: 'replace', path: '/status', value: 'kept' }] })),
+});
+
+/** The task's sandboxes Done asks about (wisp.sandbox, on this client's own wisp): each with whether deleting it loses
+ *  work. Quiet: a wisp without sandboxes (or the plugin off) just has none to ask about. */
+export const sandboxesOf = defineCommand<{ peer: PeerId; task: string }, { sandboxes: readonly TaskSandbox[] }>({
+  id: 'sandbox.ofTask',
+  owner: (a) => a.peer,
+  wire: (a) => ({ task: a.task }),
+  optimistic: 'none',
+  pending: 'the Done dialog (it opens once its rows are in)',
+  quiet: true,
+});
+
+/** Delete one sandbox (the Done dialog closed at once; a toast says it went, the client's onError why not). */
+export const dropSandbox = defineCommand<{ peer: PeerId; machine: string }, { dropped: number }>({
+  id: 'sandbox.drop',
+  owner: (a) => entityKey(a.peer, a.machine),
+  wire: (a) => ({ machine: a.machine }),
+  optimistic: 'none',
+  pending: 'the Done dialog (closed at once; a toast says how it went)',
 });
