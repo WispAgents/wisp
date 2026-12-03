@@ -17,6 +17,7 @@ import {
   listComputers,
   loadAccounts,
   loadRevokes,
+  merged,
   pollFlow,
   providersFor,
   saveAccounts,
@@ -778,4 +779,16 @@ test('scanning_the_desktops_grid_code_signs_in_like_the_browser_flow_with_no_bro
   await h2.cloud.pair(DEFAULT_GRID, 'wgp_used');
   assert.match(h2.cloud.signIn()?.error ?? '', /phone\.cloud\.error\.pairUsed/);
   assert.deepEqual(h2.cloud.accounts(), []);
+});
+
+// A refresh saves a computer again (a new token, a renamed one): the screen's list took the saved copy whole and lost the
+// peer id learnt from its welcome, so its row read a peer never added and said Offline until the native list reloaded.
+test('a_refresh_keeps_the_learnt_peer_on_the_screens_list', () => {
+  const had: Computer[] = [{ id: 'g1-c9', kind: 'grid', name: 'Studio', url: 'https://studio--mo.grid.trywisp.dev', grid: DEFAULT_GRID, computer: 'c9', account: 'a', peer: 'd918603106d7', push: true }];
+  const out = merged(had, [{ id: 'g1-c9', kind: 'grid', name: 'Studio Mac', url: 'https://studio--mo.grid.trywisp.dev', grid: DEFAULT_GRID, computer: 'c9', account: 'a', token: 'wgd_new' }], []);
+  assert.equal(out.length, 1);
+  assert.equal(out[0]?.peer, 'd918603106d7');
+  assert.equal(out[0]?.push, true);
+  assert.equal(out[0]?.name, 'Studio Mac', 'what the sync sent wins');
+  assert.equal((out[0] as { token?: string }).token, undefined, 'the token never reaches the screen');
 });

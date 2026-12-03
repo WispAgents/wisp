@@ -9,6 +9,7 @@
 import type { Ack, ClientMessage, Notice, PeerInfo, Reject, Topic } from '@wisp/protocol';
 import type { Devtools } from './devtools.ts';
 import type { EntityWriter } from './entities.ts';
+import { uuidv7 } from './ids.ts';
 import { hasFeature, updateCommand, updateReason, type FeatureAnswer, type FeatureNeed } from './features.ts';
 import { syncLink, type ClientInput, type ClientOutput, type LinkSaved, type PeerLink } from './peer.ts';
 import type { Scope } from './scope.ts';
@@ -143,6 +144,13 @@ export function createPeers(o: PeersOptions): Peers {
       if (p) feed(p, { kind: 'evicted', topic });
     });
   };
+  // Each link's stream gets its own client id: a wisp closes an open stream when another opens under the same id, so
+  // two holders of one id (two tabs sharing localStorage's `wisp.client`, one computer saved twice on a phone, over
+  // SSH and through the grid) took turns kicking each other off and every computer flipped Online/Offline. The
+  // install's id stays the prefix (logs); this page's random part and the link's number make it unique.
+  const page = uuidv7(now()).slice(-12);
+  let links = 0;
+  const streamId = (): string => `${o.clientId}.${page}.${++links}`;
   const statusOf = new Map<PeerId, WritableSignal<PeerStatus>>();
   const infoOf = new Map<PeerId, WritableSignal<PeerInfo | undefined>>();
   const on = {
@@ -355,7 +363,7 @@ export function createPeers(o: PeersOptions): Peers {
     add(cfg) {
       if (peers.has(cfg.peer)) throw new Error(`peer ${cfg.peer} is added twice`);
       const scope = o.scope.child(`peer:${cfg.peer}`);
-      const link = cfg.link ?? syncLink({ peer: cfg.peer, clientId: o.clientId, build: o.build, ...(cfg.saved && { saved: cfg.saved }) });
+      const link = cfg.link ?? syncLink({ peer: cfg.peer, clientId: streamId(), build: o.build, ...(cfg.saved && { saved: cfg.saved }) });
       const p: PeerRuntime = { cfg, link, scope, status: statusSig(cfg.peer), info: infoSig(cfg.peer), postQueue: [], posting: false, asleep: false, waking: false, lastError: 'not connected', postFails: 0 };
       peers.set(cfg.peer, p);
       ids([...untracked(ids), cfg.peer]);

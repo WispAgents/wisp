@@ -5,6 +5,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+
+- **Computers kept flipping Online / Offline**: every stream a page or the phone app opened carried the same client id,
+  and a wisp closes a stream when another opens under the same id. Two tabs of wisp, or one computer saved twice on
+  the phone (over SSH and through wisp Grid), took turns kicking each other off every few seconds, so every computer
+  read Online, then Offline, then Online. Each stream now has its own id. On the phone's Computers tab, a row also no
+  longer reads Offline for a moment when wisp Cloud refreshes the list, or for good after a computer's first connect
+  gives it its real id.
+
 ## [1.0.0-alpha.26] - 2026-12-03
 
 ### Added
