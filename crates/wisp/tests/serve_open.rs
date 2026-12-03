@@ -195,8 +195,12 @@ async fn a_folder_gone_opens_at_its_base() {
     serve.stop();
     // the server is gone once `wait` returns; what it started ends with its job a moment later (a kill on Windows
     // is asynchronous): wait for that, not for time
+    // only what was alive as it ended can be its: on Windows a pid outlives its parent as a child's ppid and comes back
+    // soon, so a stranger given serve's pid after it (the suite's tests run side by side) had children that read as
+    // serve's and "outlived it" (CI 2026-12-02, Windows)
+    let then: std::collections::HashSet<u32> = wisp_proc::processes().unwrap_or_default().iter().map(|p| p.pid).collect();
     let at = std::time::Instant::now();
-    while let Some(left) = started_by(serve_pid) {
+    while let Some(left) = started_by(serve_pid, &then) {
         assert!(at.elapsed() < std::time::Duration::from_secs(20), "wisp serve's {left:?} outlived it");
         tokio::time::sleep(std::time::Duration::from_millis(50)).await;
     }
@@ -214,12 +218,14 @@ async fn a_folder_gone_opens_at_its_base() {
 
 /// The live processes `root` started, and theirs (by parent pid, which a process keeps after its parent is gone);
 /// `None` when there are none.
-fn started_by(root: u32) -> Option<Vec<u32>> {
+/// What `root` started, still alive, among `then` (what was alive once it ended: anything newer isn't its).
+fn started_by(root: u32, then: &std::collections::HashSet<u32>) -> Option<Vec<u32>> {
     let all = wisp_proc::processes().unwrap_or_default();
     let mut tree = vec![root];
     let mut i = 0;
     while let Some(&p) = tree.get(i) {
-        let kids: Vec<u32> = all.iter().filter(|c| c.ppid == p && !c.zombie && !tree.contains(&c.pid)).map(|c| c.pid).collect();
+        let kids: Vec<u32> =
+            all.iter().filter(|c| c.ppid == p && !c.zombie && then.contains(&c.pid) && !tree.contains(&c.pid)).map(|c| c.pid).collect();
         tree.extend(kids);
         i += 1;
     }
