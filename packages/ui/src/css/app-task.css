@@ -1306,6 +1306,30 @@
   [data-kit='stage'][data-layout='stack'] [data-kit='reply-box']:not([data-awake]) > [data-kit='c-bar'] {
     display: none;
   }
+  /* the compact box (a crew member's New job on a phone, owner 2026-12-03: it ran edge to edge, two rows tall with an
+     empty bar): the text and Send on one line, inset from the screen's edges as the task page's dock is, growing with
+     what's typed while Send keeps to the last line */
+  [data-kit='reply-box'][data-compact] {
+    display: flex;
+    align-items: flex-end;
+    gap: var(--space-2);
+    margin: var(--space-3) var(--space-5) var(--space-4);
+    padding-block: var(--space-1);
+  }
+  [data-kit='reply-box'][data-compact] > [data-kit='mn-wrap'] {
+    flex: 1;
+    min-width: 0;
+    align-self: center;
+  }
+  [data-kit='reply-box'][data-compact] > [data-kit='c-top']:empty,
+  [data-kit='reply-box'][data-compact] > [data-kit='c-bar'] > [data-kit='grow'] {
+    display: none;
+  }
+  [data-kit='reply-box'][data-compact] > [data-kit='c-bar'],
+  [data-kit='stage'][data-layout='stack'] [data-kit='reply-box'][data-compact]:not([data-awake]) > [data-kit='c-bar'] {
+    display: flex;
+    flex: none;
+  }
   /* a plan's when, first in its details (v1 .pill.later-pill.pv-when) */
   [data-kit='it-when'] {
     display: inline-flex;

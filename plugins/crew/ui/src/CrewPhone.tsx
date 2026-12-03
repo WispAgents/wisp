@@ -48,6 +48,7 @@ import { KitSection } from './more/index.ts';
 import type { SessionRow } from './types.ts';
 import { VIEW } from './views.ts';
 import { useHarnessLabel } from './harness.ts';
+import { useReadOnVisit } from './read-on-visit.ts';
 import './i18n/lazy.ts';
 
 type Say = (k: string, v?: Readonly<Record<string, string | number>>) => string;
@@ -215,6 +216,8 @@ export function CrewPhoneMember(props: { readonly client: PluginClient; readonly
     const key = data.sessionKey(s.id);
     if (key) shell.navigate({ t: 'openTask', id: key as never });
   };
+  // going in reads its new reports: the ring on the root and the stories goes, the rows stay bold for this visit
+  const wasNew = useReadOnVisit(c, data, () => member()?.id, () => states().get(member()?.id ?? '')?.jobs ?? []);
   return (
     <Show
       when={member()}
@@ -372,7 +375,7 @@ export function CrewPhoneMember(props: { readonly client: PluginClient; readonly
                               part="crew.phone.job"
                               title={j().title}
                               sub={[j().origin, j().sub].filter(Boolean).join(' · ')}
-                              strong={j().unread}
+                              strong={j().unread || wasNew(j().id)}
                               push
                               time={when(j().at)}
                               pills={

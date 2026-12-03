@@ -38,6 +38,7 @@ import { VIEW } from './views.ts';
 import { KitSection, OffersSection } from './more/index.ts';
 import { offerOf } from './more/kit-view.ts';
 import { useHarnessLabel } from './harness.ts';
+import { useReadOnVisit } from './read-on-visit.ts';
 import './i18n/lazy.ts';
 
 const SHOW = 30;
@@ -81,6 +82,8 @@ function CrewPage(props: ExtensionProps): JSX.Element {
     const key = data.sessionKey(s.id);
     if (key) shell.navigate({ t: 'openTask', id: key as never });
   };
+  // going in reads its new reports: the rail's dot goes, the jobs stay marked new for this visit
+  const wasNew = useReadOnVisit(c, data, () => member()?.id, () => states().get(member()?.id ?? '')?.jobs ?? []);
   return (
     <Show when={member()} fallback={<EmptyState icon="crew" title={t('wisp.crew.page.missing')} compact />}>
       {(m) => {
@@ -226,7 +229,7 @@ function CrewPage(props: ExtensionProps): JSX.Element {
                           title={it.job.title}
                           summary={it.job.preview}
                           question={it.job.state === 'waiting' ? it.job.question || it.job.live || it.job.title : undefined}
-                          unread={!!it.job.unread && it.job.state === 'review'}
+                          unread={(!!it.job.unread && it.job.state === 'review') || wasNew(it.job.id)}
                           actions={[{ icon: 'expand', label: t('wisp.crew.page.open'), onClick: () => open(it.job) }]}
                           extra={
                             <Show when={offerOf(m().offers, it.job.id)}>

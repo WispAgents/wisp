@@ -23,6 +23,7 @@
     "machines:list",
     "machines:sessions",
     "runtime:followUp",
+    "runtime:markRead",
     "runtime:setExt",
     "runtime:turn.setExt",
     "resources:read",
