@@ -271,9 +271,12 @@ pub fn detach(task: &mut ShipTask, r: &str) -> Result<PrSummary, Refusal> {
 }
 
 /// Attaches a PR gh read: on the task's own branch it becomes the PR Ship it pushes to (true);
-/// otherwise it joins the list, once, at most 20.
-pub fn attach(task: &mut ShipTask, pr: PrSummary, repo: String) -> Result<bool, Refusal> {
-    if let Some(own) = task.repos.iter_mut().find(|r| !pr.branch.is_empty() && r.worktree.branch == pr.branch) {
+/// otherwise it joins the list, once, at most 20. The own branch is the one wisp made the worktree on, or the one
+/// it's on now (`live`, each repo's checked-out branch in order, "" unknown): an agent that made its own branch in
+/// its worktree and opened its PR from it attached its own work (#1293), not someone else's.
+pub fn attach(task: &mut ShipTask, pr: PrSummary, repo: String, live: &[String]) -> Result<bool, Refusal> {
+    let mine = |i: usize, made: &str| !pr.branch.is_empty() && (made == pr.branch || live.get(i).is_some_and(|b| *b == pr.branch));
+    if let Some((_, own)) = task.repos.iter_mut().enumerate().find(|(i, r)| mine(*i, &r.worktree.branch)) {
         task.prs.retain(|x| x.pr.url != pr.url);
         own.pr = Some(pr);
         return Ok(true);

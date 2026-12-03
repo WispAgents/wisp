@@ -12,6 +12,8 @@ use super::fake_gh::FakeGh;
 #[derive(Debug, Default)]
 pub struct GitState {
     pub dirty: HashMap<String, u32>,
+    /// the branch checked out, per folder (none: "", as git says for a detached HEAD)
+    pub branch: HashMap<String, String>,
     pub ahead: HashMap<String, u32>,
     /// commits the remote branch has, per folder (None: never pushed)
     pub pushed: HashMap<String, u32>,
@@ -90,8 +92,9 @@ impl Repo for FakeRepo {
             return Box::pin(async move { Err(WireError::invalid(why)) });
         }
         let n = self.git.lock().dirty.get(&self.p()).copied().unwrap_or(0);
+        let branch = self.git.lock().branch.get(&self.p()).cloned().unwrap_or_default();
         let entries = (0..n).map(|i| StatusEntry { path: format!("f{i}"), xy: ".M".into(), from: None }).collect();
-        done(Status { entries, ..Status::default() })
+        done(Status { branch, entries, ..Status::default() })
     }
     fn changes(&self, _call: &Call, _base: &str) -> F<Option<Changes>> {
         done(None)
