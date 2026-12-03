@@ -107,7 +107,7 @@ is a row in the list; the rail's pick (below) turns the list into that member's 
   busy, when the status chip doesn't say it), its folder. The last three open the editor. Under them, the numbers
   its jobs back up, each left out when nothing does: jobs done, this week, how long a job takes, who it hands work
   to. Then **tabs**, centred, the panel in the reading column:
-  - *Activity*: its jobs oldest first, each what was asked and where from (*You*, *Check-in*, *Tagged in “…”*,
+  - *Activity*: its jobs newest first (older ones behind *N earlier* at the bottom), each what was asked and where from (*You*, *Check-in*, *Tagged in “…”*,
     *Delegated by “…”*, *Trigger …*) and the member's answer: working (its live line), asking you (the question, its
     choices or Allow / Deny, a box to answer), or done (headline, summary, the tasks it followed up in, **Open job**,
     **Follow up**). Quiet check-ins fold into one faint line.

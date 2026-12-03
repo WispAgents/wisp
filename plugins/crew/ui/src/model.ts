@@ -183,7 +183,8 @@ export const quietJob = (s: SessionRow): boolean => (s.crew?.job === 'checkin' |
 
 export type ThreadItem = { kind: 'job'; job: SessionRow } | { kind: 'quiet'; id: string; jobs: SessionRow[] };
 
-/** The thread: jobs oldest first, runs of quiet ones folded into one line, the last `show` items. */
+/** The thread: jobs newest first, runs of quiet ones folded into one line (each run's jobs oldest first), the first
+ * `show` items; `earlier` counts the older ones past them. */
 export function threadItems(jobs: readonly SessionRow[], show: number): { items: ThreadItem[]; earlier: number } {
   const sorted = [...jobs].sort((a, b) => a.createdAt - b.createdAt);
   const out: ThreadItem[] = [];
@@ -192,7 +193,8 @@ export function threadItems(jobs: readonly SessionRow[], show: number): { items:
     if (quietJob(s) && prev?.kind === 'quiet') prev.jobs.push(s);
     else out.push(quietJob(s) ? { kind: 'quiet', id: `q-${s.id}`, jobs: [s] } : { kind: 'job', job: s });
   }
-  return { items: out.slice(Math.max(0, out.length - show)), earlier: Math.max(0, out.length - show) };
+  out.reverse();
+  return { items: out.slice(0, show), earlier: Math.max(0, out.length - show) };
 }
 
 /** What a card row says on its right: what it's doing, or when it finished. */
