@@ -12,6 +12,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   ALPHA badge. The name now keeps its width and the header drops items as it narrows, with breakpoints that follow the
   text size. Checked from 320 to 1200 px at 100%, 115% and 130% text: nothing overlaps, clips or overflows.
 - **trywisp.dev's "Send it to my computer" opens a share sheet in in-app browsers.** In X's, Instagram's or LinkedIn's browser on a phone there is no system share sheet, so the button only copied the link and said "paste it to yourself". It now opens the site's own sheet: Email, Messages, WhatsApp, Telegram or Copy link. It also opens when the browser refuses the system share sheet.
+- **Crew: going into a member's page reads their new reports.** The "new report" ring on the Crew tab, the stories and the rail's dot stayed after you went in and saw them, because only opening each job's own task marked it read. Now opening the member's page does, and the reports that were new stay bold for that visit so you can still see which they were.
+- **Phone Crew page: the New job box is one tidy line.** It ran edge to edge, two rows tall with an empty bar under the text. Now the text and Send sit on one line, inset like the task page's reply box, and it grows as you type.
 - **Computers kept flipping Online / Offline**: every stream a page or the phone app opened carried the same client id,
   and a wisp closes a stream when another opens under the same id. Two tabs of wisp, or one computer saved twice on
   the phone (over SSH and through wisp Grid), took turns kicking each other off every few seconds, so every computer
