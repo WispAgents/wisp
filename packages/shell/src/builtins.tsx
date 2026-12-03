@@ -14,6 +14,8 @@ import { parseCompare } from './frame/runs-small.ts';
 import { openFeedback, parseFeedback } from './frame/feedback.ts';
 import { rowMenuItems } from './frame/row-menu.ts';
 import { firstKeys } from './frame/launcher.ts';
+import { PROJECT_EDIT, PROJECT_REMOVE } from './frame/project-menu.ts';
+import { projectsNow } from './frame/project-switch.ts';
 
 const Palette = lazy(() => import('./palette/Palette.tsx'));
 const Shortcuts = lazy(() => import('./frame/Shortcuts.tsx'));
@@ -59,6 +61,28 @@ export function shellUi(ctx: ShellContext): PluginUiDef {
         parse: none,
         component: lazy(() => import('./frame/Projects.tsx')),
         title: () => ctx.t('shell.projects.title'),
+      }),
+      // a project's right-click menu (v1 #663): Edit project… (name and colour) and Remove project, asked first
+      defineView({
+        kind: PROJECT_EDIT,
+        slot: 'overlay',
+        overlay: 'dialog',
+        part: 'project.edit.modal',
+        parse: projectParams,
+        component: lazy(() => import('./frame/ProjectEditDialog.tsx')),
+        title: () => ctx.t('shell.projects.edit.title'),
+      }),
+      defineView({
+        kind: PROJECT_REMOVE,
+        slot: 'overlay',
+        overlay: 'dialog',
+        part: 'project.remove.modal',
+        parse: projectParams,
+        component: lazy(() => import('./frame/ProjectRemoveDialog.tsx')),
+        title: (p) => {
+          const id = (p as { id?: string } | null)?.id ?? '';
+          return ctx.t('shell.projects.removeAsk.title', { name: projectsNow(ctx).find((x) => x.id === id)?.name ?? id });
+        },
       }),
       // the runs of one ask side by side (v1 compare.js compareView); a task's Compare runs opens it
       // Rerun… (v1 rerunDialog): the task's spec to edit, then a new task from it
@@ -143,4 +167,10 @@ export function shellUi(ctx: ShellContext): PluginUiDef {
     // the palette's sources and the keys, once the first screen is drawn
     later: () => import('./builtins-later.ts').then((m) => ({ default: m.shellLater(ctx) })),
   };
+}
+
+/** A project dialog's params: the project's name and its computer. */
+function projectParams(p: unknown): { id: string; peer: string } {
+  const o = (p ?? {}) as { id?: unknown; peer?: unknown };
+  return { id: String(o.id ?? ''), peer: String(o.peer ?? '') };
 }

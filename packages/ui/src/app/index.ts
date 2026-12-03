@@ -76,6 +76,7 @@ export { RailCardBody, headingForCard, stepRow, type RailCardBodyProps, type Rai
 export { AutoPop } from './auto-pop-lazy.ts';
 export type { AutoPopProps, AutoPopRow } from './AutoPop.tsx';
 export { HarnessPicker, pickerPlace, type HarnessPickerProps, type HarnessPickerRow, type HarnessPickerOption, type HarnessPickerPane } from './HarnessPicker.tsx';
+export { ProjectEdit, type ProjectEditProps } from './ProjectEdit.tsx';
 export { ProjectsSheet, type ProjectsSheetProps, type ProjectsRow, type ProjectsPlace } from './ProjectsSheet.tsx';
 export { BtwList, type BtwItem } from './Btw.tsx';
 export { RateButtons, WhyForm, type Rating, type RateProps, type WhyFormProps } from './Rate.tsx';

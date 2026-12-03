@@ -13,6 +13,7 @@ import { displayCombo } from '../keys.ts';
 import { PROJECT_ORDER, needsYou, projectList, projectOfRow, type ProjectView } from './rows-view.ts';
 import { parsePick, pickOnly, pickToggle, pickValue } from './project-pick.ts';
 import { projectLabels } from './project-labels.ts';
+import { projectMenu } from './project-menu.ts';
 
 /** The palette source's id: the switcher opens the palette on it alone. */
 export const PROJECT_SOURCE = 'shell.projects';
@@ -155,6 +156,8 @@ function projectRows(
       run: () => o.only(p.id),
       // the + at the row's end adds it to the pick without closing; once in, a check and a −
       toggle: { on: inPick, label: ctx.t(inPick ? 'shell.pick.remove' : 'shell.pick.add', { name: p.name, key: displayCombo('mod+enter', apple).join('') }), run: () => o.toggle(p.id) },
+      // a right-click: Edit project… and Remove project (v1 #663)
+      menu: projectMenu(ctx, p),
     };
   });
 }

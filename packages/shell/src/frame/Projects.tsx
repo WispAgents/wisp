@@ -4,7 +4,8 @@
 // `project` kind, shown at once and rolled back with a toast if refused.
 
 import { createMemo, createResource, createSignal, onMount, Show, type JSX } from 'solid-js';
-import { defineCommand, entityKey, type PeerId, type PluginClient } from '@wisp/client';
+import { defineCommand, type PluginClient } from '@wisp/client';
+import { PROJECT_COLORS, addProject, dropProject, putProject, renameProject, specOf as specIn } from './project-commands.ts';
 import { Button, Dialog, Inline, PathField, ProjectsSheet, reorderable, useSignal } from '@wisp/ui';
 import { useShell } from '../context.tsx';
 import { usePluginClient } from '../slot.tsx';
@@ -15,7 +16,7 @@ import { projectRemoveAsk } from './project-remove.ts';
 import { addedName, folderOf, nameFor, whereIs } from './project-names.ts';
 import '../i18n/lazy.ts';
 
-const COLORS = ['violet', 'teal', 'amber', 'rose', 'sky', 'lime', 'orange', 'indigo', 'slate'] as const;
+const COLORS = PROJECT_COLORS;
 const IS_URL = /^(https?:\/\/|git@|ssh:\/\/)/;
 
 interface Found {
@@ -23,35 +24,6 @@ interface Found {
   readonly name: string;
 }
 
-const row = (peer: string, name: string, spec: Record<string, unknown>) => ({ e: 'project', id: entityKey(peer as PeerId, name), op: 'upsert' as const, v: { id: name, body: spec } as never });
-
-/** Add or change a project: its spec, as a resource. */
-const putProject = defineCommand<{ peer: string; name: string; spec: Record<string, unknown> }>({
-  id: 'resources.apply',
-  owner: (a) => a.peer,
-  wire: (a) => ({ resources: [{ kind: 'project', name: a.name, spec: a.spec }], trust: true }),
-  optimistic: (_b, a) => [row(a.peer, a.name, a.spec)],
-});
-/** Add a folder: named on the server (runtime.projectAdd, ADR-0077), so a taken name gets `-2` there, never an
- * overwrite; its row shows at once under the name it will most likely get (`guess`), replaced by the server's. */
-const addProject = defineCommand<{ peer: string; path: string; guess: string }, { name: string; path: string; created: boolean }>({
-  id: 'runtime.projectAdd',
-  owner: (a) => a.peer,
-  wire: (a) => ({ path: a.path }),
-  optimistic: (_b, a) => [row(a.peer, a.guess, { path: a.path })],
-});
-const dropProject = defineCommand<{ peer: string; name: string }>({
-  id: 'resources.apply',
-  owner: (a) => a.peer,
-  wire: (a) => ({ resources: [], destroy: [`project.${a.name}`] }),
-  optimistic: (_b, a) => [{ e: 'project', id: entityKey(a.peer as PeerId, a.name), op: 'del' }],
-});
-const renameProject = defineCommand<{ peer: string; from: string; to: string; spec: Record<string, unknown> }>({
-  id: 'resources.rename',
-  owner: (a) => a.peer,
-  wire: (a) => ({ kind: 'project', from: a.from, to: a.to }),
-  optimistic: (_b, a) => [{ e: 'project', id: entityKey(a.peer as PeerId, a.from), op: 'del' }, row(a.peer, a.to, a.spec)],
-});
 /** v1 GET /fs?q=: the folders the typed path could go on to (answered in the form typed: `~/…` stays `~/…`) */
 const folders = defineCommand<{ peer: string; q: string }, string[]>({ id: 'runtime.folders', owner: (a) => a.peer, wire: (a) => ({ q: a.q }), optimistic: 'none', pending: 'the folder suggestions' });
 const discover = defineCommand<{ peer: string }, Found[]>({ id: 'runtime.discover', owner: (a) => a.peer, wire: () => ({}), optimistic: 'none', pending: 'Found on this machine' });
@@ -82,10 +54,7 @@ export default function Projects(_p: { readonly client: PluginClient; readonly p
   const [source, setSource] = createSignal('');
   const [adding, setAdding] = createSignal(false);
   const [found, { refetch }] = createResource(() => shell.client.commands.run(discover, { peer: home }).catch((): Found[] => []));
-  const specOf = (id: string): Record<string, unknown> => {
-    const r = rows().find((x) => (x as { id?: string }).id === id) as { body?: Record<string, unknown> } | undefined;
-    return { ...(r?.body ?? {}) };
-  };
+  const specOf = (id: string): Record<string, unknown> => specIn(rows(), id);
   const counts = createMemo(() => projectCounts(sessions(), list()));
   const add = (path: string): void => {
     // a folder that's a project already stays one project (v1 addProject returned the one it had)

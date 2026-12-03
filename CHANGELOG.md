@@ -41,6 +41,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Right-click a project to edit or remove it** again (v1's menu, lost in v2): in the ⌘P switcher, ⌘K's Projects,
+  New task's project list and on the project selector in the top bar and in New task, *Edit project…* changes its
+  name and colour in a small dialog and *Remove project* asks first, then takes it out of wisp (its tasks and files
+  are kept). Right-clicking a project showed the browser's own menu.
 - **`wisp create pr-review` reviews every pull request, not only wisp's own.** Its "Every pull request opened"
   choice, the only one on a team hub, listened to `pr.opened`, which fires only for a PR a wisp task opened, so a
   person's PR was never reviewed. Its prompt also came out as "Review PR #: …". A new trigger source, `pr.created`,

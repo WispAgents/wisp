@@ -8,7 +8,7 @@
 
 import { createMemo, createSignal, onCleanup, type JSX } from 'solid-js';
 import type { PluginClient } from '@wisp/client';
-import { PaletteSheet, paletteRowId, useDerived, useSignal, type IconName, type PaletteRow } from '@wisp/ui';
+import { ContextMenu, PaletteSheet, paletteRowId, useDerived, useSignal, type IconName, type PaletteRow } from '@wisp/ui';
 import type { ProjectColor } from '@wisp/tokens';
 import type { PaletteContext, PaletteItem } from '../contract.ts';
 import { useShell } from '../context.tsx';
@@ -115,6 +115,16 @@ export default function Palette(_p: { readonly client: PluginClient; readonly pa
     setChanged((n) => n + 1);
     return true;
   };
+  // a right-click on a row with a menu (a project's Edit project… and Remove project, v1 #663): the row it was on,
+  // its menu at the pointer; a choice closes the palette first, so the dialog it opens is the one on screen
+  const [menuAt, setMenuAt] = createSignal<Ranked | undefined>();
+  const menuItems = createMemo(() => menuAt()?.item.menu?.items ?? []);
+  const pickMenu = (v: string): void => {
+    const m = menuAt()?.item.menu;
+    if (!m) return;
+    shell.navigate({ t: 'closeOverlay', id: 'shell.palette' as never });
+    m.select(v);
+  };
   const onKey = (e: KeyboardEvent): void => {
     fill();
     const n = shown().length;
@@ -148,33 +158,37 @@ export default function Palette(_p: { readonly client: PluginClient; readonly pa
         // a row's shortcut always shows (as VS Code and Linear do), not only on hover: it's how you learn it
         ...(it.kbd !== undefined && { kbd: it.kbd.split(' ') }),
         ...(it.toggle && { toggle: { on: it.toggle.on, label: it.toggle.label } }),
+        ...(it.menu && { menu: true }),
       };
     }),
   );
 
   return (
-    <PaletteSheet
-      value={query()}
-      placeholder={params.placeholder ?? shell.t('shell.palette.placeholder')}
-      label={params.title ?? shell.t('shell.palette.title')}
-      rows={rows()}
-      selected={sel()}
-      empty={shell.t('shell.palette.empty', { q: query().trim() })}
-      foot={{ navigate: shell.t('shell.palette.navigate'), open: shell.t('shell.palette.open'), close: shell.t('shell.palette.close') }}
-      // the phone apps' search view: Back (Android) / Cancel (iOS); the browser closes it with Esc or outside
-      close={{ back: shell.t('shell.phone.back'), cancel: shell.t('shell.phone.cancel'), onClose: () => shell.navigate({ t: 'closeOverlay', id: 'shell.palette' as never }) }}
-      onInput={(v) => {
-        fill();
-        setQuery(v);
-        setSel(0);
-        ask(v);
-      }}
-      onKeyDown={onKey}
-      onPick={(i) => run(shown()[i])}
-      onToggle={(i) => void toggle(shown()[i])}
-      onHover={setSel}
-      // the palette loads after its dialog opened, so the dialog's first focus missed the input
-      inputRef={(el) => requestAnimationFrame(() => el.focus())}
-    />
+    <ContextMenu items={menuItems()} onSelect={pickMenu} part="shell.palette.menu">
+      <PaletteSheet
+        value={query()}
+        placeholder={params.placeholder ?? shell.t('shell.palette.placeholder')}
+        label={params.title ?? shell.t('shell.palette.title')}
+        rows={rows()}
+        selected={sel()}
+        empty={shell.t('shell.palette.empty', { q: query().trim() })}
+        foot={{ navigate: shell.t('shell.palette.navigate'), open: shell.t('shell.palette.open'), close: shell.t('shell.palette.close') }}
+        // the phone apps' search view: Back (Android) / Cancel (iOS); the browser closes it with Esc or outside
+        close={{ back: shell.t('shell.phone.back'), cancel: shell.t('shell.phone.cancel'), onClose: () => shell.navigate({ t: 'closeOverlay', id: 'shell.palette' as never }) }}
+        onInput={(v) => {
+          fill();
+          setQuery(v);
+          setSel(0);
+          ask(v);
+        }}
+        onKeyDown={onKey}
+        onPick={(i) => run(shown()[i])}
+        onToggle={(i) => void toggle(shown()[i])}
+        onMenu={(i) => setMenuAt(shown()[i])}
+        onHover={setSel}
+        // the palette loads after its dialog opened, so the dialog's first focus missed the input
+        inputRef={(el) => requestAnimationFrame(() => el.focus())}
+      />
+    </ContextMenu>
   );
 }

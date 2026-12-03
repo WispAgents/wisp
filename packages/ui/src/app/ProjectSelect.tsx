@@ -6,6 +6,7 @@ import { For, Show, type JSX } from 'solid-js';
 import { flag, type PartName } from '../core/props.ts';
 import { Icon } from '../content/Icon.tsx';
 import type { IconName } from '../content/icons.ts';
+import { ContextMenu, type MenuEntry } from '../controls/Menu.tsx';
 
 export interface ProjectSelectProps {
   /** one name, "api + web", "4 projects", All projects or No folder */
@@ -22,9 +23,23 @@ export interface ProjectSelectProps {
   /** where it sits: the sidebar's head, New task's place line, a phone app bar (the platform look) */
   readonly where?: 'head' | 'launcher' | 'bar';
   readonly onOpen: () => void;
+  /** added 2026-12-03 (additive): a right-click on it (one project on): Edit project… and Remove project (v1 #663) */
+  readonly menu?: { readonly items: readonly MenuEntry[]; readonly onSelect: (value: string) => void } | undefined;
 }
 
 export function ProjectSelect(props: ProjectSelectProps): JSX.Element {
+  return (
+    <Show when={props.menu} fallback={<SelectButton {...props} />}>
+      {(m) => (
+        <ContextMenu items={m().items} onSelect={(v) => m().onSelect(v)} part={`${props.part}.menu` as PartName}>
+          <SelectButton {...props} />
+        </ContextMenu>
+      )}
+    </Show>
+  );
+}
+
+function SelectButton(props: ProjectSelectProps): JSX.Element {
   const several = (): boolean => props.colors.length > 1;
   return (
     <button

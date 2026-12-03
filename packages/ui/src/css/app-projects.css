@@ -61,4 +61,15 @@
   [data-kit='pj-repo'] > [data-kit='icon'] { grid-row: span 2; margin-top: 2px; color: var(--accent); }
   [data-kit='pj-repo'] > b { font-weight: 600; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   [data-kit='pj-repo'] > span { font: 11.5px var(--mono); color: var(--faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* Edit project (v1 modals.css .modal.project-edit, #663): a right-click on a project, in the top bar or New task */
+  [data-kit='dialog'][data-part~='project.edit.modal'] { width: min(400px, 100%); }
+  [data-kit='pe-form'] { display: block; min-width: 0; font-size: 0.875rem; line-height: 1.55; color: var(--ink); }
+  [data-kit='pe-field'] { display: grid; gap: 5px; margin-bottom: 12px; font-size: 12.5px; color: var(--muted); }
+  [data-kit='pe-field'] [data-kit='input'] { width: 100%; }
+  [data-kit='pe-colours'] { --k-gap: 2px; margin-left: -6px; }
+  [data-kit='pe-colours'] [data-kit='pj-swatch'][aria-checked='true'] { background: var(--bg-2); box-shadow: inset 0 0 0 1px var(--line-2); }
+  [data-kit='pe-where'] { margin: 0 0 14px; overflow-wrap: anywhere; font-size: 12.5px; line-height: 1.55; color: var(--muted); }
+  [data-kit='pe-foot'] { display: flex; justify-content: flex-end; gap: 8px; }
+  /* v1 body.wisp-mobile: a finger's swatch */
+  @media (pointer: coarse) { [data-kit='pe-colours'] [data-kit='pj-swatch'] { width: 44px; height: 44px; } }
 }

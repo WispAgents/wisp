@@ -44,6 +44,7 @@ import { sandboxPeers, targetValue, whereItems } from './where.ts';
 import { placeOn } from './run-on.ts';
 import { dirsOf, isOn, launchOf, launchProject, parsePick, pickLabel, pickedProjects, placePick, placeValue, readPlace } from './project-pick.ts';
 import { openPlaces, releasePlaces, type PlaceTarget } from './project-switch.ts';
+import { projectMenu } from './project-menu.ts';
 import { openRunOn, releaseRunOn, type RunOnTarget } from './runon-switch.ts';
 import { promptKeys, remember, sentStore } from './prompt-keys.ts';
 import { runForText, shownRun, type PickedRun } from './run-for.ts';
@@ -820,6 +821,8 @@ export function HomeView(props: { readonly onBack?: () => void }): JSX.Element {
       title: `${tip}\n${t('shell.home.placeTitle')}`,
       ariaLabel: t('shell.home.placeAria', { name: label }),
       onOpen: () => openPlaces(shell, placeTarget),
+      // one project: a right-click edits or removes it (v1 #663)
+      ...(p && picked.length === 1 && { menu: ((m) => ({ items: m.items, onSelect: m.select }))(projectMenu(shell, p)) }),
     };
   };
   const extras = () => [

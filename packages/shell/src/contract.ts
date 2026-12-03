@@ -5,7 +5,7 @@
 
 import type { Component, JSX } from 'solid-js';
 import type { Client, PluginClient, Nav, Intent, Readable } from '@wisp/client';
-import type { IconName, Toaster } from '@wisp/ui';
+import type { IconName, MenuEntry, Toaster } from '@wisp/ui';
 import type { Platform } from './platform/types.ts';
 
 /** Inputs the shell's own extensions offer. v1 spell SLOTS map 1:1 (`feed.top` → `shell.list:top`). */
@@ -458,6 +458,9 @@ export interface PaletteItem {
   /** added 2026-11-14 (additive): a second act at the row's end that leaves the palette open (a project's + / −:
    * add it to the pick, ⌘-Enter); `on` shows the check and the − */
   toggle?: { readonly on: boolean; readonly label: string; run(): void };
+  /** added 2026-12-03 (additive): what a right-click on the row offers (a project's Edit project… and Remove project,
+   * v1 #663); choosing one closes the palette, then runs `select` with its value */
+  menu?: { readonly items: readonly MenuEntry[]; select(value: string): void };
 }
 
 export interface PaletteContext {
