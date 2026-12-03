@@ -28,12 +28,14 @@ import {
 import { t } from '../i18n.ts';
 import { DEFAULT_PORT, foundOf, foundTitle, nameFor, portOf, removeAsk, stopAsk, type Found } from '../view.ts';
 import { iconOf, listLine, MachineDetail, type CardAct } from './Card.tsx';
+import { PhonePane } from './Phone.tsx';
 import '../i18n/lazy.ts';
 
 type Doc<T> = { readonly id: string; readonly body: T };
 type Ask = { readonly title: string; readonly body: string; readonly ok: string; readonly danger: boolean; readonly run: () => void };
 const HERE = 'machines:here';
 const ADD = 'machines:add';
+const PHONE = 'machines:phone';
 const say = t as (k: string, v?: Readonly<Record<string, string | number>>) => string;
 const quiet = (p: Promise<unknown>): void => {
   p.catch(() => {}); // the shell's onError shows the rollback toast
@@ -138,7 +140,7 @@ function HowTo(): JSX.Element {
 
 /** `inOverlay`: drawn inside the shell's overlay (the avatar menu's Machines, `MachinesView`), which brings the dialog,
  *  its title and close; else its own dialog (Settings → Machines' Manage). */
-export function MachinesDialog(props: { readonly client: PluginClient; readonly onClose: () => void; readonly withGrid?: boolean; readonly focusAdd?: boolean; readonly inOverlay?: boolean }): JSX.Element {
+export function MachinesDialog(props: { readonly client: PluginClient; readonly onClose: () => void; readonly withGrid?: boolean; readonly focusAdd?: boolean; readonly focusPhone?: boolean; readonly inOverlay?: boolean }): JSX.Element {
   const c = props.client;
   const peer = c.home;
   const shell = useShell();
@@ -152,7 +154,7 @@ export function MachinesDialog(props: { readonly client: PluginClient; readonly 
   const sig = createMemo(() => (statuses() as readonly Doc<StatusBody>[]).map((s) => `${s.id}:${s.body.state}`).join('|'));
   const [views, { refetch }] = createResource(sig, () => c.run(listMachines, { peer }).catch((): PeerView[] => []));
   const [editing, setEditing] = createSignal<string | null>(null);
-  const [sel, setSel] = createSignal<string | undefined>(props.focusAdd ? ADD : undefined);
+  const [sel, setSel] = createSignal<string | undefined>(props.focusPhone ? PHONE : props.focusAdd ? ADD : undefined);
   const [want, setWant] = createSignal<string | undefined>();
   const [formKey, setFormKey] = createSignal(1);
   const [picked, setPicked] = createSignal<Found | undefined>();
@@ -213,8 +215,8 @@ export function MachinesDialog(props: { readonly client: PluginClient; readonly 
     setPicked(h);
     setFormKey((n) => n + 1); // a fresh form, filled in; connecting still waits for the button
   };
-  // what the detail shows: this computer, a machine (its id) or Add; a pick that went away (removed) falls back
-  const ids = (): string[] => [...(props.withGrid ? [HERE] : []), ...list().map((m) => m.id), ADD];
+  // what the detail shows: this computer, Add to your phone, a machine (its id) or Add; a pick that went away (removed) falls back
+  const ids = (): string[] => [...(props.withGrid ? [HERE] : []), PHONE, ...list().map((m) => m.id), ADD];
   const selected = createMemo((): string => {
     const w = want();
     const added = w ? list().find((m) => m.address === w) : undefined;
@@ -230,6 +232,8 @@ export function MachinesDialog(props: { readonly client: PluginClient; readonly 
   };
   const items = (): SettingsMasterItem[] => [
     ...(props.withGrid ? [{ id: HERE, label: t('machines.here'), icon: 'laptop' as const, sub: t('machines.here.sub'), group: t('machines.group.here') }] : []),
+    // the phone app's Add computer → Scan from your computer reads this pane's QR (ADR-0161)
+    { id: PHONE, label: t('machines.phone'), icon: 'phone' as const, sub: t('machines.phone.sub'), group: t('machines.group.here') },
     ...list().map((m) => {
       const l = listLine(m, stateOf(m.id), viewOf(m.id));
       return { id: m.id, label: m.name, icon: iconOf(m), sub: l.sub, dot: l.dot, group: t('machines.group.machines') };
@@ -274,6 +278,9 @@ export function MachinesDialog(props: { readonly client: PluginClient; readonly 
     <Switch>
       <Match when={selected() === HERE}>
         <Slot input="shell.settings:machines" layout="contents" />
+      </Match>
+      <Match when={selected() === PHONE}>
+        <PhonePane client={c} />
       </Match>
       <Match when={selected() === ADD}>{addPane()}</Match>
       <Match when={list().find((m) => m.id === selected())} keyed>

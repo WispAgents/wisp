@@ -15,6 +15,8 @@ export type StateColor = 'good' | 'warn' | 'bad' | 'info';
 export type DiffColor = 'add' | 'del' | 'add-bg' | 'del-bg' | 'add-strong';
 /** Colour tokens in the term group. */
 export type TermColor = 'term-bg' | 'term-ink' | 'term-soft' | 'term-dim' | 'term-line' | 'term-good' | 'term-bad';
+/** Colour tokens in the qr group. */
+export type QrColor = 'qr-paper' | 'qr-ink';
 /** Colour tokens in the syntax group. */
 export type SyntaxColor = 'tk-k' | 'tk-s' | 'tk-c' | 'tk-n' | 'tk-t';
 /** Colour tokens in the spirit group. */
@@ -22,7 +24,7 @@ export type SpiritColor = 'spirit-eye' | 'spirit-trim' | 'spirit-shine' | 'spiri
 /** Colour tokens in the project group. */
 export type ProjectColor = 'pc-violet' | 'pc-teal' | 'pc-amber' | 'pc-rose' | 'pc-sky' | 'pc-lime' | 'pc-orange' | 'pc-indigo' | 'pc-slate';
 /** Every colour token. */
-export type ColorToken = SurfaceColor | InkColor | LineColor | AccentColor | StateColor | DiffColor | TermColor | SyntaxColor | SpiritColor | ProjectColor;
+export type ColorToken = SurfaceColor | InkColor | LineColor | AccentColor | StateColor | DiffColor | TermColor | QrColor | SyntaxColor | SpiritColor | ProjectColor;
 /** What something means: pills, banners, buttons, text. */
 export type Tone = 'neutral' | 'accent' | 'good' | 'warn' | 'bad' | 'info';
 /** The spacing scale (gap, padding, margin). */
@@ -42,7 +44,7 @@ export type Tracking = 'body' | 'title' | 'display';
 /** Shadows, for floating things only. */
 export type Shadow = '1' | '2' | '3' | 'scrim' | 'palette' | 'scrim-light';
 /** Fixed sizes: controls, icons, avatars, caps on floating widths. */
-export type Size = 'hairline' | 'scrub' | 'scrub-phone' | 'ring' | 'ring-thin' | 'tests-ring' | 'picker-h' | 'picker-side' | 'dialog-xl' | 'dialog-xl-h' | 'settings-nav' | 'settings-nav-narrow' | 'settings-head' | 'settings-head-phone' | 'map' | 'preview' | 'dot' | 'dot-lg' | 'icon-xs' | 'icon-sm' | 'icon-md' | 'icon' | 'icon-lg' | 'icon-goal' | 'avatar-sm' | 'avatar-md' | 'avatar-lg' | 'pill' | 'control-xs' | 'control-sm' | 'control-md' | 'control-lg' | 'touch' | 'bar' | 'bar-compact' | 'switch-w' | 'switch-h' | 'switch-knob' | 'check' | 'time-col' | 'menu-min' | 'menu-max' | 'tooltip-max' | 'hover-max' | 'popover' | 'toast' | 'dialog-sm' | 'dialog-md' | 'dialog-lg' | 'sheet-max' | 'prose' | 'row-min' | 'diff-gutter' | 'code-max' | 'media-max' | 'ask-thumb' | 'lazy-chunk' | 'rail' | 'rail-w' | 'panel-w' | 'team-w' | 'team-place-max' | 'team-name' | 'team-name-min' | 'team-use' | 'team-face' | 'side' | 'icon-tile' | 'pill-row' | 'time-row' | 'chip-lg' | 'pip' | 'new-task' | 'home-foot' | 'action-tile' | 'later-offset' | 'title-reserve' | 'meta-min' | 'home-top' | 'pick-max' | 'pick-max-phone' | 'details' | 'read' | 'v1-nudge' | 'v1-snug' | 'v1-tight' | 'v1-grip' | 'v1-indent' | 'task-head' | 'mac-rail-top' | 'mac-strip-top' | 'mac-strip-left' | 'mac-chips' | 'mac-brand' | 'mac-back' | 'mac-head' | 'meta-wide' | 'read-w';
+export type Size = 'hairline' | 'scrub' | 'scrub-phone' | 'ring' | 'ring-thin' | 'tests-ring' | 'picker-h' | 'picker-side' | 'dialog-xl' | 'dialog-xl-h' | 'settings-nav' | 'settings-nav-narrow' | 'settings-head' | 'settings-head-phone' | 'map' | 'preview' | 'dot' | 'dot-lg' | 'icon-xs' | 'icon-sm' | 'icon-md' | 'icon' | 'icon-lg' | 'icon-goal' | 'avatar-sm' | 'avatar-md' | 'avatar-lg' | 'pill' | 'control-xs' | 'control-sm' | 'control-md' | 'control-lg' | 'touch' | 'bar' | 'bar-compact' | 'switch-w' | 'switch-h' | 'switch-knob' | 'check' | 'time-col' | 'menu-min' | 'menu-max' | 'tooltip-max' | 'hover-max' | 'popover' | 'toast' | 'dialog-sm' | 'dialog-md' | 'dialog-lg' | 'sheet-max' | 'prose' | 'row-min' | 'diff-gutter' | 'code-max' | 'media-max' | 'ask-thumb' | 'lazy-chunk' | 'rail' | 'rail-w' | 'panel-w' | 'team-w' | 'team-place-max' | 'team-name' | 'team-name-min' | 'team-use' | 'team-face' | 'side' | 'icon-tile' | 'pill-row' | 'time-row' | 'chip-lg' | 'pip' | 'new-task' | 'home-foot' | 'action-tile' | 'later-offset' | 'title-reserve' | 'meta-min' | 'home-top' | 'pick-max' | 'pick-max-phone' | 'details' | 'qr' | 'read' | 'v1-nudge' | 'v1-snug' | 'v1-tight' | 'v1-grip' | 'v1-indent' | 'task-head' | 'mac-rail-top' | 'mac-strip-top' | 'mac-strip-left' | 'mac-chips' | 'mac-brand' | 'mac-back' | 'mac-head' | 'meta-wide' | 'read-w';
 /** Motion durations. */
 export type Duration = 'fast' | 'base' | 'slow' | 'slower' | 'enter';
 /** Easing curves. */
@@ -56,7 +58,7 @@ export const TONES: readonly Tone[] = ['neutral', 'accent', 'good', 'warn', 'bad
 export const SPACES: readonly Space[] = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
 export const RADII: readonly Radius[] = ['xs', 'sm', 'md', 'control', 'lg', 'xl', 'pill'];
 export const FONT_SIZES: readonly FontSize[] = ['xs', 'sm', 'md', 'lg', 'xl', 'title', 'display'];
-export const COLORS: readonly ColorToken[] = ['bg', 'bg-2', 'rail', 'sunk', 'panel', 'surface', 'surface-2', 'ink', 'ink-2', 'muted', 'faint', 'line', 'line-2', 'accent', 'accent-ink', 'accent-soft', 'on-accent', 'good', 'warn', 'bad', 'info', 'add', 'del', 'add-bg', 'del-bg', 'add-strong', 'term-bg', 'term-ink', 'term-soft', 'term-dim', 'term-line', 'term-good', 'term-bad', 'tk-k', 'tk-s', 'tk-c', 'tk-n', 'tk-t', 'spirit-eye', 'spirit-trim', 'spirit-shine', 'spirit-gold', 'spirit-leaf', 'spirit-blush', 'pc-violet', 'pc-teal', 'pc-amber', 'pc-rose', 'pc-sky', 'pc-lime', 'pc-orange', 'pc-indigo', 'pc-slate'];
+export const COLORS: readonly ColorToken[] = ['bg', 'bg-2', 'rail', 'sunk', 'panel', 'surface', 'surface-2', 'ink', 'ink-2', 'muted', 'faint', 'line', 'line-2', 'accent', 'accent-ink', 'accent-soft', 'on-accent', 'good', 'warn', 'bad', 'info', 'add', 'del', 'add-bg', 'del-bg', 'add-strong', 'term-bg', 'term-ink', 'term-soft', 'term-dim', 'term-line', 'term-good', 'term-bad', 'qr-paper', 'qr-ink', 'tk-k', 'tk-s', 'tk-c', 'tk-n', 'tk-t', 'spirit-eye', 'spirit-trim', 'spirit-shine', 'spirit-gold', 'spirit-leaf', 'spirit-blush', 'pc-violet', 'pc-teal', 'pc-amber', 'pc-rose', 'pc-sky', 'pc-lime', 'pc-orange', 'pc-indigo', 'pc-slate'];
 
 /** Layout widths in px, for JS (matchMedia, ResizeObserver). */
 export const BREAKPOINTS = {

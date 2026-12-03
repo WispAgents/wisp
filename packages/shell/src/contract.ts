@@ -33,6 +33,9 @@ export const INPUTS = {
   // added 2026-11-12 (additive): what other plugins put in Settings → Machines under its first group (wisp.grid-client's
   // Reach this computer from anywhere, v1 .mc-grid)
   'shell.settings:machines': 'machines.reach',
+  // added 2026-12-03 (additive, ADR-0161): Machines → Add to your phone's first way, the one picked when it's there:
+  // wisp.grid-client's wisp Grid (sign in first, then the QR that signs the phone in)
+  'shell.settings:phone': 'machines.phone',
   // added 2026-11-12 (additive): rows other plugins add to Settings → Usage's first group (wisp.crew's Crew track
   // record), and groups at its end (wisp.machine's Machine load), where v1 had them
   'shell.settings:usage': 'usage.links',

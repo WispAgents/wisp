@@ -11,7 +11,11 @@ const ui: PluginUiDef = {
   id: 'wisp.grid-client',
   settings: [{ id: 'cloud', group: 'computers', title: 'grid-client.pane', icon: 'cloud', order: 20, component: lazy(() => import('./panes/Cloud.tsx')) }],
   // this computer on a grid, in Settings → Machines too, where v1 had it (.mc-grid)
-  extensions: [defineExtension({ id: 'grid-client.machines', attachTo: { id: 'shell.settings:machines' }, component: lazy(() => import('./panes/Reach.tsx')) })],
+  extensions: [
+    defineExtension({ id: 'grid-client.machines', attachTo: { id: 'shell.settings:machines' }, component: lazy(() => import('./panes/Reach.tsx')) }),
+    // Machines → Add to your phone's first way (ADR-0161): sign in first, then the QR that signs the phone in
+    defineExtension({ id: 'grid-client.phone', attachTo: { id: 'shell.settings:phone' }, component: lazy(() => import('./panes/PhoneGrid.tsx')) }),
+  ],
   // a box's localhost in an answer's preview block, at the grid's preview address (ADR-0064)
   previewAddresses: [{ id: 'grid-client.box', map: previewAddress }],
   // a cloud wisp's way back to its grid's Home (docs/ux/2026-11-18-grid.md #9), in the account menu

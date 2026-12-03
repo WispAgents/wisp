@@ -7,8 +7,9 @@ use std::time::Duration;
 
 use tokio::io::AsyncReadExt;
 use wisp_kernel::Ctx;
-use wisp_machines_api::{FoundHost, Reachability, SshHost};
+use wisp_machines_api::{FoundHost, PhonePairing, Reachability, SshHost};
 use wisp_machines_core::hosts::{self, SshFiles};
+use wisp_machines_core::phone::{self, PhoneFacts};
 use wisp_machines_core::reachable::{self, Facts};
 use wisp_proc::{ExecOpts, Proc};
 
@@ -79,6 +80,33 @@ async fn banner(port: u16) -> Option<String> {
         }
     };
     tokio::time::timeout(Duration::from_secs(1), knock).await.ok().flatten()
+}
+
+/// sshd's `ssh-ed25519` host key (world-readable on macOS and Linux; older macOS kept it in `/etc`).
+async fn host_key() -> Option<String> {
+    for p in ["/etc/ssh/ssh_host_ed25519_key.pub", "/etc/ssh_host_ed25519_key.pub"] {
+        if let Ok(t) = tokio::fs::read_to_string(p).await {
+            return Some(t);
+        }
+    }
+    None
+}
+
+/// *Add to your phone* (ADR-0161): a code per way the phone reaches this computer, its host key pinned.
+pub async fn phone_code(ctx: &Ctx) -> PhonePairing {
+    let r = reachable(ctx).await;
+    let status =
+        if r.tailscale.running && r.tailscale.ssh == Some(true) { run(ctx, "tailscale", &["status", "--json"]).await } else { None };
+    let key = host_key().await;
+    phone::pairing(&PhoneFacts {
+        user: &r.user,
+        hostname: &r.hostname,
+        ssh: r.ssh.clone(),
+        tailscale: &r.tailscale,
+        host_key: key.as_deref(),
+        tailscale_status: status.as_deref(),
+        supported: r.supported,
+    })
 }
 
 pub async fn reachable(ctx: &Ctx) -> Reachability {

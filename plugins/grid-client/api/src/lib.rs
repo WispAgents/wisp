@@ -321,6 +321,21 @@ pub struct Keys {
 }
 
 /// A key just made: the only answer that carries `key`. wisp keeps it nowhere (no row, no topic, no log).
+/// *Add to your phone* through the grid (ADR-0161): a one-time code the phone app scans to sign in as this account.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "grid-client/")]
+pub struct PhonePair {
+    pub grid: String,
+    /// `wisp+grid://<host>?pair=wgp_…&name=…`: a credential until it's used or expires
+    pub code: String,
+    /// when the grid stops taking it (ms since the epoch)
+    #[ts(type = "number")]
+    pub expires_at: i64,
+    /// the QR's modules, a row per string, `1` dark
+    pub qr: Vec<String>,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, export_to = "grid-client/")]
@@ -424,6 +439,7 @@ command!(Teams = "grid-client.teams" : TeamsArgs => Value);
 command!(Reply = "grid-client.reply" : ReplyArgs => Replied);
 command!(KeyList = "grid-client.keys" read yes : NoArgs => Keys);
 command!(KeyCreate = "grid-client.keysCreate" : KeyArgs => NewKey);
+command!(PhonePairCmd = "grid-client.phonePair" : NoArgs => PhonePair);
 command!(KeyRevoke = "grid-client.keysRevoke" : IdArgs => Value);
 command!(HookList = "grid-client.hooks" read yes : HookArgs => Vec<TriggerHook>);
 command!(HookCreate = "grid-client.hooksCreate" : HookArgs => NewHook);

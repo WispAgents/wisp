@@ -9,16 +9,23 @@
 import type { PeerStatus } from '@wisp/client';
 import type { Scanned } from '@wisp/shell/platform';
 import { hostKeyRefused, type Computer, type SshComputer } from './bridge.ts';
-import { fromPairingCode } from './pair.ts';
+import { fromGridCode, fromPairingCode } from './pair.ts';
 
 export type NewSsh = Omit<SshComputer, 'id'>;
 
 /** What a scan leads to: save the computer it names, type it in instead (and why), or nothing (cancelled). */
-export type ScanOutcome = { readonly kind: 'save'; readonly computer: NewSsh } | { readonly kind: 'manual'; readonly why: 'unsupported' | 'denied' | 'notWisp' } | { readonly kind: 'none' };
+export type ScanOutcome =
+  | { readonly kind: 'save'; readonly computer: NewSsh }
+  /** the desktop's wisp Grid way (ADR-0161): sign in to that grid with the one-time code */
+  | { readonly kind: 'grid'; readonly grid: string; readonly code: string; readonly name: string }
+  | { readonly kind: 'manual'; readonly why: 'unsupported' | 'denied' | 'notWisp' }
+  | { readonly kind: 'none' };
 
 export function scanOutcome(s: Scanned): ScanOutcome {
   if (s === 'cancelled') return { kind: 'none' };
   if (s === 'unsupported' || s === 'denied') return { kind: 'manual', why: s };
+  const g = fromGridCode(s.text);
+  if (g) return { kind: 'grid', ...g };
   const c = fromPairingCode(s.text);
   return c ? { kind: 'save', computer: c } : { kind: 'manual', why: 'notWisp' };
 }

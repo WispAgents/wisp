@@ -299,6 +299,33 @@ pub struct Reachability {
     pub supported: bool,
 }
 
+/// *Add to your phone* (ADR-0161): a QR code per way the phone app reaches this computer over SSH, its host key pinned.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct PhonePairing {
+    pub user: String,
+    pub hostname: String,
+    pub ssh: SshServer,
+    /// machines run wisp's bootstrap with `sh`: Windows needs WSL for that
+    pub supported: bool,
+    /// sshd's `ssh-ed25519` host key, `SHA256:…`; `None` when it can't be read
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fingerprint: Option<String>,
+    /// tailnet first, then the local network; empty when no host key could be read
+    pub codes: Vec<PhoneCode>,
+}
+
+/// One `wisp+ssh://you@host:port?fp=SHA256:…&name=…` code and its QR.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct PhoneCode {
+    /// `tailscale` | `lan`
+    pub via: String,
+    pub host: String,
+    pub code: String,
+    pub fingerprint: String,
+    /// the QR's modules, a row per string, `1` dark; no quiet zone
+    pub qr: Vec<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct SshServer {
     pub running: bool,

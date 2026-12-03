@@ -9,6 +9,7 @@ import {
   accountComputers,
   accountKey,
   CloudError,
+  redeemPair,
   DEFAULT_GRID,
   gone,
   gridUrl,
@@ -323,6 +324,10 @@ function harness(o: { failForget?: boolean; secure?: SecureStore | null; list?: 
   const g = grid({
     '/api/device/code': () => res(200, { device_code: 'dc', user_code: 'AB-CD', interval: 1, expires_in: 600 }),
     '/api/device/token': () => res(200, { token, user: { handle: 'ada', name: 'Ada' }, instance: { url: 'https://ada.grid.trywisp.dev', name: 'Cloud' } }),
+    '/api/device/pair/redeem': (b) =>
+      b['code'] === 'wgp_live' && b['name'] === 'Phone (wisp app)'
+        ? res(200, { token, user: { handle: 'ada', name: 'Ada' }, instance: { url: 'https://ada.grid.trywisp.dev', name: 'Cloud' } })
+        : res(400, { error: 'invalid_grant' }),
     '/api/computers': (_b, h) => (h['authorization'] === `Bearer ${token}` ? res(200, computers) : res(401, {})),
     '/api/device/revoke': (_b, h) => {
       if (down) return new Error('offline');
@@ -739,4 +744,38 @@ test('closing_the_sheet_once_the_grid_said_yes_still_finishes_the_sign_in', asyn
   );
   assert.equal(sealed.get(tokenKey(A.key)), 'wgd_1');
   assert.ok(h.log.some((s) => s.id === savedId(A, 'c1') && s.token === 'wgd_1'));
+});
+
+// ADR-0161: the desktop's wisp Grid QR signs the phone in with one scan: its one-time code for this phone's own token.
+test('a_pairing_code_from_the_desktop_signs_the_phone_in', async () => {
+  const f = grid({
+    '/api/device/pair/redeem': (b) =>
+      b['code'] === 'wgp_live'
+        ? res(200, { token: 'wgd_phone', user: { handle: 'ada', name: 'Ada' }, instance: { url: 'https://ada.grid.example', name: 'Cloud' } })
+        : res(400, { error: 'invalid_grant', message: 'This code was used or is too old.' }),
+  });
+  const g = await redeemPair(f, DEFAULT_GRID, 'wgp_live', 'Pixel 9');
+  assert.deepEqual(g, { token: 'wgd_phone', handle: 'ada', name: 'Ada', instance: { url: 'https://ada.grid.example', name: 'Cloud' } });
+  assert.deepEqual(f.asked, ['POST /api/device/pair/redeem']);
+  await assert.rejects(redeemPair(f, DEFAULT_GRID, 'wgp_used', 'Pixel 9'), (e: unknown) => e instanceof CloudError && e.code === 'expired');
+  // a grid from before it
+  await assert.rejects(redeemPair(grid({}), DEFAULT_GRID, 'wgp_live', 'x'), (e: unknown) => e instanceof CloudError && e.code === 'notGrid');
+});
+
+test('scanning_the_desktops_grid_code_signs_in_like_the_browser_flow_with_no_browser', async () => {
+  const h = harness();
+  const done = h.cloud.pair(DEFAULT_GRID, 'wgp_live');
+  assert.deepEqual(h.cloud.signIn(), { grid: DEFAULT_GRID, via: undefined }, 'the sheet at once');
+  await h.run();
+  await done;
+  assert.deepEqual(h.opened, [], 'no browser');
+  assert.equal(h.cloud.signIn(), undefined);
+  assert.deepEqual(h.cloud.accounts().map((a) => a.key), [A.key]);
+  assert.equal(h.sealed.get(tokenKey(A.key)), 'wgd_1');
+  assert.deepEqual(h.list().map((c) => c.id), [savedId(A, 'box'), savedId(A, 'c1')], 'the computers, this one among them');
+  // a used or old code: the sheet says so, nothing is saved
+  const h2 = harness();
+  await h2.cloud.pair(DEFAULT_GRID, 'wgp_used');
+  assert.match(h2.cloud.signIn()?.error ?? '', /phone\.cloud\.error\.pairUsed/);
+  assert.deepEqual(h2.cloud.accounts(), []);
 });

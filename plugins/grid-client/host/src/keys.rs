@@ -104,6 +104,39 @@ pub async fn create(st: &Arc<St>, name: &str) -> Result<api::NewKey> {
     create_at(&st.http, &a.grid, &token, name).await
 }
 
+/// *Add to your phone* (ADR-0161): a one-time code from the grid this computer is signed in to, for the phone app to
+/// scan. Not signed in: refused, and the pane shows the sign-in first. Nothing is kept here.
+pub async fn phone_pair(st: &Arc<St>) -> Result<api::PhonePair> {
+    let (a, token) = st.signed_in().await.map_err(WireError::unavailable)?;
+    let name = crate::signin::label_of(crate::signin::host_name(st).await.as_deref());
+    phone_pair_at(&st.http, &a.grid, &token, &name).await
+}
+
+pub async fn phone_pair_at(http: &reqwest::Client, grid: &str, token: &str, name: &str) -> Result<api::PhonePair> {
+    let (status, v) = net::call(http, "POST", &format!("{grid}/api/device/pair"), Some(token), Some(&json!({})), &[]).await?;
+    if status == 404 {
+        return Err(WireError::unavailable(format!(
+            "{} can’t sign a phone in from here yet (its wisp Grid is older).",
+            net::host_of(grid)
+        )));
+    }
+    if status >= 400 {
+        return Err(net::refused(status, &v));
+    }
+    let code = v
+        .get("code")
+        .and_then(Value::as_str)
+        .filter(|c| c.starts_with("wgp_"))
+        .ok_or_else(|| WireError::internal("the grid made no phone code"))?;
+    let text = wisp_grid_client_core::phone_code(grid, code, name);
+    Ok(api::PhonePair {
+        grid: grid.to_owned(),
+        qr: wisp_grid_client_core::qr(&text),
+        code: text,
+        expires_at: v.get("expiresAt").and_then(Value::as_i64).unwrap_or_default(),
+    })
+}
+
 pub async fn revoke(st: &Arc<St>, id: &str) -> Result<Value> {
     let (a, token) = st.signed_in().await.map_err(WireError::unavailable)?;
     revoke_at(&st.http, &a.grid, &token, id).await
@@ -161,6 +194,9 @@ mod tests {
                                     json!({ "id": "0f0f0f0f0f0f", "name": "deploy", "hint": "AbCd", "createdAt": 9, "lastUsedAt": null, "key": "wgk_secretAbCd" }),
                                 ),
                                 (_, "DELETE", "/api/keys/a1b2c3d4e5f6") => (200, json!({ "ok": true })),
+                                (_, "POST", "/api/device/pair") => {
+                                    (200, json!({ "code": "wgp_onetime", "grid": "x", "expiresAt": 120_000 }))
+                                }
                                 _ => (404, json!({ "error": "No such key." })),
                             };
                             let mut r = http::Response::new(Full::new(Bytes::from(v.to_string())));
@@ -173,6 +209,21 @@ mod tests {
             }
         });
         (format!("http://127.0.0.1:{port}"), seen)
+    }
+
+    #[tokio::test]
+    async fn a_phone_code_comes_from_the_grid_with_the_device_token() {
+        let (grid, seen) = fake_grid(false).await;
+        let p = phone_pair_at(&net::client(false), &grid, "wgd_device", "studio").await.unwrap();
+        let host = grid.trim_start_matches("http://");
+        assert_eq!(p.code, format!("wisp+grid://{host}?pair=wgp_onetime&name=studio"));
+        assert_eq!((p.expires_at, p.grid.as_str()), (120_000, grid.as_str()));
+        assert!(!p.qr.is_empty() && p.qr.iter().all(|r| r.len() == p.qr.len()));
+        assert!(seen.lock().unwrap().iter().any(|l| l.starts_with("POST /api/device/pair Bearer wgd_device")), "{seen:?}");
+        // a grid from before ADR-0161 says so
+        let (old, _) = fake_grid(true).await;
+        let e = phone_pair_at(&net::client(false), &old, "wgd_device", "studio").await.unwrap_err();
+        assert!(e.message.contains("older"), "{}", e.message);
     }
 
     #[tokio::test]

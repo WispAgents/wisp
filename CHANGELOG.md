@@ -7,6 +7,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **Add to your phone**: the phone app's *Add computer → Scan from your computer* said to scan a QR code from wisp on
+  your computer, and there was none. Machines now has *Add to your phone* (also *Show QR code* in Settings →
+  Machines). Its default way is **wisp Grid**: one scan signs the phone in to your Grid account (no password, no
+  browser), and this computer and your others show up. If this computer isn't on a Grid yet, the pane asks you to
+  sign in first. The code works once, for two minutes. **Tailscale** and **Same Wi-Fi** add the computer over SSH
+  instead, with its SSH key pinned by the QR.
 - **The reply box is glass**: scroll back through a task and its turns pass behind the reply box, blurred, instead of
   being cut off above it. *Reduce transparency* (macOS Accessibility) keeps it solid.
 - **Guide: your own PR reviewer on a hub** ([docs](https://trywisp.dev/docs/guides/declare/pr-reviewer/)): a

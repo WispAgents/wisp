@@ -263,6 +263,12 @@ pub const MIGRATIONS: &[&str] = &[
      created_at INTEGER NOT NULL, last_used_at INTEGER);
    CREATE INDEX mcp_grants_user ON mcp_grants(user_id);
    CREATE INDEX mcp_grants_prev ON mcp_grants(prev_refresh_hash);",
+    // ADR-0161: Add to your phone through the grid. A one-time code a signed-in computer shows as a QR; the phone
+    // redeems it once, within minutes, for its own device token. Kept as the code's hash only.
+    r"CREATE TABLE device_pairings (
+     code_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+     from_device TEXT NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, consumed_at INTEGER);
+   CREATE INDEX device_pairings_user ON device_pairings(user_id);",
 ];
 
 /// Every table the migrations make (and `meta`), for tests and `wisp grid backup` checks.

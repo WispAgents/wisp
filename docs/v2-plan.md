@@ -426,6 +426,11 @@ turn. When a screen or feature contradicts one, that's a bug: fix it toward the 
 7. [x] Gestures with visible twins (round 225); seams (GestureHostProvider, row long-press) in round 227's work
 8. [x] The app's frontend (`@wisp/mobile` routes, launch on Computers, several peers) (round 281: its own entry `mobile/web` `npm run dev`/`build`; Stage → kit Frame + NavigationBar under a phone look; `Client.setHome` runs the shell on the launched computer, every peer stays connected; seams `secureStore`/`scanCode`/`registerPush`)
 9. [x] Android native: Keystore-sealed keys and tokens, QR host-key pinning, a port per computer (round 226)
+   9b. [x] The desktop half of the QR (2026-12-03, ADR-0161): Machines → *Add to your phone* (and Settings → Machines →
+       *Show QR code*); it had never been built, so the phone's *Scan from your computer* pointed at nothing. Ways:
+       **wisp Grid** (default; owner 2026-12-03: sign in first, one scan signs the phone in: grid
+       `/api/device/pair` + `/redeem`, phone `fromGridCode`/`redeemPair`), Tailscale and Same Wi-Fi
+       (`machines.phoneCode`, `wisp+ssh://…?fp=`). Needs a grid deploy and a phone release to reach users
 10. [ ] iOS native: **not now (owner, 2026-11-16: ignore iOS)**
 11. [x] Push (`wisp.push`, HPKE, grid relay) (round 228, reviewed by r241; no UI calls it yet: step 13)
 12. [x] Offline and bad network: core + shell hookups (round 229, reviewed by r241)

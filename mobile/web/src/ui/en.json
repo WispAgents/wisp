@@ -88,5 +88,6 @@
   "phone.cloud.addAccount": "Add another account",
   "phone.cloud.saveFailed": "Couldn’t update {handle}’s computers on this phone. Try again.",
   "phone.share.pick": "Open a computer to start a task with what you shared.",
-  "phone.share.unread": "Couldn’t read what you shared. Share it again."
+  "phone.share.unread": "Couldn’t read what you shared. Share it again.",
+  "phone.cloud.error.pairUsed": "That code was used or is too old. On your computer, show the QR code again and scan it."
 }

@@ -120,6 +120,8 @@ function AddSheet(props: {
   readonly deps: ComputersDeps;
   readonly t: T;
   readonly add: (c: NewSsh) => void;
+  /** the desktop's wisp Grid QR (ADR-0161): sign in to that grid with its one-time code */
+  readonly pair?: ((grid: string, code: string) => void) | undefined;
 }): JSX.Element {
   const [name, setName] = createSignal('');
   const [address, setAddress] = createSignal('');
@@ -149,7 +151,11 @@ function AddSheet(props: {
         if (o.kind === 'save') {
           close();
           props.add(o.computer);
-        } else if (o.kind === 'manual') setNote(props.t(WHY[o.why]));
+        } else if (o.kind === 'grid' && props.pair) {
+          close();
+          props.pair(o.grid, o.code);
+        } else if (o.kind === 'grid') setNote(props.t(WHY.notWisp));
+        else if (o.kind === 'manual') setNote(props.t(WHY[o.why]));
       },
       () => {
         setScanning(false);
@@ -294,7 +300,7 @@ export function Computers(props: { readonly client: PluginClient } & ComputersDe
           </Section>
         </Show>
       </Scroll>
-      <AddSheet open={adding()} onOpenChange={setAdding} deps={props} t={t} add={add} />
+      <AddSheet open={adding()} onOpenChange={setAdding} deps={props} t={t} add={add} pair={cloud ? (grid, code) => void cloud.pair(grid, code) : undefined} />
     </>
   );
 }

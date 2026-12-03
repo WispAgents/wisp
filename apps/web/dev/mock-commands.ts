@@ -951,6 +951,15 @@ export const COMMANDS: Record<string, CommandFn> = {
       supported: true,
     },
   }),
+  // Add to your phone's wisp Grid way (ADR-0161): the mock isn't signed in to a grid, so the pane shows the sign-in first
+  'grid-client.phonePair': () => {
+    throw new Error('Not signed in to wisp Cloud');
+  },
+  // Machines → Add to your phone (ADR-0161): the mock has no host key, so the pane shows the address to type
+  'machines.phoneCode': () => ({
+    ops: [],
+    result: { user: 'dev1', hostname: 'studio-macbook-pro-1.local', ssh: { running: true, banner: 'SSH-2.0-OpenSSH_9.9', port: 22 }, supported: true, codes: [] },
+  }),
   'runtime.cold': () => ({ ops: [], result: { cache: null, compact: null } }), // a small task: no cache hint, no Compact now
   'stuff.targets': () => ({ ops: [], result: [] }), // no grid to publish to
   // a read (QA round 13 #1), in the shape a real `wisp serve` answers (plugins/stuff/ui/test/goldens/share-preview.json):

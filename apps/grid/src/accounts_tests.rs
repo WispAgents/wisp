@@ -163,3 +163,49 @@ fn expired_device_codes_are_swept() {
     // the device polling the swept code is told to start again
     assert_eq!(a.poll(old["device_code"].as_str().unwrap()).unwrap().error(), Some("invalid_grant"));
 }
+
+/// ADR-0161: a signed-in computer's QR signs a phone in once, within two minutes, as the same account.
+#[test]
+fn a_pairing_code_signs_a_phone_in_once_then_dies() {
+    let (a, clock) = accounts();
+    let ada = a.dev_user("ada").unwrap();
+    let c = a.device_code("studio").unwrap();
+    a.decide(c["user_code"].as_str().unwrap(), &ada.id, true).unwrap();
+    let Poll::Token { token: studio, .. } = a.poll(c["device_code"].as_str().unwrap()).unwrap() else { panic!("no token") };
+    let (u, d) = a.device(&studio).unwrap().unwrap();
+
+    let (code, expires) = a.pair_code(&u, &d).unwrap();
+    assert!(code.starts_with("wgp_") && expires == a.now() + PAIR_TTL_MS);
+    let (phone, who) = a.pair_redeem(&code, "Pixel 9").unwrap().unwrap();
+    assert!(phone.starts_with("wgd_") && phone != studio && who.handle == "ada");
+    let (pu, pd) = a.device(&phone).unwrap().unwrap();
+    assert_eq!((pu.id.as_str(), pd.name.as_str()), (ada.id.as_str(), "Pixel 9"));
+    // once
+    assert!(a.pair_redeem(&code, "again").unwrap().is_none());
+    // too old
+    let (late, _) = a.pair_code(&u, &d).unwrap();
+    clock.advance(PAIR_TTL_MS + 1);
+    assert!(a.pair_redeem(&late, "late").unwrap().is_none());
+    // not a pairing code: a device token or nothing
+    assert!(a.pair_redeem(&studio, "x").unwrap().is_none());
+    assert!(a.pair_redeem("", "x").unwrap().is_none());
+    // kept hashed only
+    let kept: i64 = a.db.with(|c| c.query_row("SELECT count(*) FROM device_pairings WHERE code_hash = ?1", [&code], |r| r.get(0))).unwrap();
+    assert_eq!(kept, 0);
+}
+
+#[test]
+fn live_pairing_codes_are_capped_per_account() {
+    let (a, clock) = accounts();
+    let ada = a.dev_user("ada").unwrap();
+    let c = a.device_code("studio").unwrap();
+    a.decide(c["user_code"].as_str().unwrap(), &ada.id, true).unwrap();
+    let Poll::Token { token, .. } = a.poll(c["device_code"].as_str().unwrap()).unwrap() else { panic!("no token") };
+    let (u, d) = a.device(&token).unwrap().unwrap();
+    for _ in 0..LIVE_PAIRS_PER_USER {
+        a.pair_code(&u, &d).unwrap();
+    }
+    assert!(a.pair_code(&u, &d).is_err(), "a sixth waiting code");
+    clock.advance(PAIR_TTL_MS + 1);
+    assert!(a.pair_code(&u, &d).is_ok(), "expired ones are swept");
+}

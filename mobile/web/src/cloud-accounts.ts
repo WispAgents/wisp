@@ -25,6 +25,7 @@ import {
   loadAccounts,
   merged,
   pollFlow,
+  redeemPair,
   saveAccounts,
   signInUrl,
   startFlow,
@@ -32,6 +33,7 @@ import {
   toSave,
   withAccount,
   type CloudAccount,
+  type Granted,
   type Flow,
   type Provider,
 } from './cloud.ts';
@@ -67,6 +69,8 @@ export interface CloudAccounts {
   refresh(): Promise<void>;
   /** a provider's button (the hosted grid) or your own grid's Sign in: the sheet at once, the browser once the code comes */
   begin(grid: string, via: Provider | undefined): Promise<void>;
+  /** the desktop's wisp Grid QR: sign in with its one-time code (ADR-0161) */
+  pair(grid: string, code: string): Promise<void>;
   cancel(): void;
   signOut(key: string): Promise<void>;
   /** the account keys the screen draws a card for (a computer of any other account is this phone's own) */
@@ -174,6 +178,40 @@ export function createCloudAccounts(o: CloudAccountsDeps): CloudAccounts {
 
   const message = (err: unknown, grid: string): string => t(`phone.cloud.error.${err instanceof CloudError ? err.code : 'unreachable'}`, { host: hostOf(grid) });
 
+  // the grid has used up the code: the sign-in finishes even if the sheet closes now, or the token sealed below would
+  // belong to no account (or to one whose computers keep the old token)
+  const finish = async (grid: string, via: Provider | undefined, g: Granted, ctl: AbortController): Promise<void> => {
+    const a: CloudAccount = { key: accountKey(grid, g.handle), grid, handle: g.handle, name: g.name, ...(via && { via }) };
+    await keepToken(d.secure, a.key, g.token);
+    bump(a.key); // a refresh with the old token, still on its way, is dropped
+    stale.add(a.key);
+    keep(withAccount(accounts(), a));
+    if (!alive) return;
+    if (abort === ctl || !ctl.signal.aborted) signIn(undefined); // a newer sign-in's sheet stays
+    o.toast?.success(t('phone.cloud.signedIn', { handle: g.handle }));
+    const box = g.instance.url ? { url: g.instance.url, name: g.instance.name === 'Cloud' ? t('phone.cloud.box') : g.instance.name } : undefined;
+    await sync(a, g.token, box ? { box } : {});
+  };
+
+  /** The desktop's wisp Grid QR (ADR-0161): its one-time code signs this phone in, no browser; the sheet shows it
+   *  under way, and says so when the code was used or is too old. */
+  const pair = async (grid: string, code: string): Promise<void> => {
+    abort?.abort();
+    const ctl = new AbortController();
+    abort = ctl;
+    signIn({ grid, via: undefined });
+    try {
+      const g = await redeemPair(d.fetch, grid, code, d.deviceName, ctl.signal);
+      await finish(grid, undefined, g, ctl);
+    } catch (err) {
+      if (ctl.signal.aborted || (err instanceof CloudError && err.code === 'cancelled')) return;
+      const used = err instanceof CloudError && err.code === 'expired';
+      signIn({ grid, via: undefined, error: used ? t('phone.cloud.error.pairUsed', { host: hostOf(grid) }) : message(err, grid) });
+    } finally {
+      if (abort === ctl) abort = undefined;
+    }
+  };
+
   const begin = async (grid: string, via: Provider | undefined): Promise<void> => {
     abort?.abort(); // the last tap's flow wins
     const ctl = new AbortController();
@@ -185,18 +223,7 @@ export function createCloudAccounts(o: CloudAccountsDeps): CloudAccounts {
       signIn({ grid, via, flow });
       d.openInApp(signInUrl(flow, via, d.look)); // the tap was the choice: no second one
       const g = await pollFlow(flow, { fetch: d.fetch, sleep: d.sleep, now: d.now }, ctl.signal, (wake) => d.onResume(wake));
-      // the grid has used up the code: the sign-in finishes even if the sheet closes now, or the token sealed below
-      // would belong to no account (or to one whose computers keep the old token)
-      const a: CloudAccount = { key: accountKey(grid, g.handle), grid, handle: g.handle, name: g.name, ...(via && { via }) };
-      await keepToken(d.secure, a.key, g.token);
-      bump(a.key); // a refresh with the old token, still on its way, is dropped
-      stale.add(a.key);
-      keep(withAccount(accounts(), a));
-      if (!alive) return;
-      if (abort === ctl || !ctl.signal.aborted) signIn(undefined); // a newer sign-in's sheet stays
-      o.toast?.success(t('phone.cloud.signedIn', { handle: g.handle }));
-      const box = g.instance.url ? { url: g.instance.url, name: g.instance.name === 'Cloud' ? t('phone.cloud.box') : g.instance.name } : undefined;
-      await sync(a, g.token, box ? { box } : {});
+      await finish(grid, via, g, ctl);
     } catch (err) {
       if (ctl.signal.aborted || (err instanceof CloudError && err.code === 'cancelled')) return;
       signIn({ grid, via, error: message(err, grid) });
@@ -250,6 +277,7 @@ export function createCloudAccounts(o: CloudAccountsDeps): CloudAccounts {
     signIn,
     refresh,
     begin,
+    pair,
     cancel,
     signOut,
     known: () => new Set(accounts().map((a) => a.key)),

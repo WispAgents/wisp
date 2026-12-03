@@ -16,12 +16,15 @@ export interface Step {
 
 export interface StepsProps extends KitProps {
   readonly items: readonly Step[];
+  /** Instructions to follow rather than a record: a pending step shows its number, in the full ink (Add to your phone). */
+  readonly numbered?: boolean;
 }
 
-function StepMark(props: { readonly status: StepStatus }): JSX.Element {
+function StepMark(props: { readonly status: StepStatus; readonly n?: number | undefined }): JSX.Element {
   return (
     <span data-kit="step-mark" aria-hidden="true">
       <Switch>
+        <Match when={props.status === 'pending' && props.n}>{(n) => n()}</Match>
         <Match when={props.status === 'done'}><Icon name="check" size="sm" /></Match>
         <Match when={props.status === 'failed'}><Icon name="x" size="sm" /></Match>
         <Match when={props.status === 'skipped'}><Icon name="skip" size="sm" /></Match>
@@ -34,11 +37,11 @@ function StepMark(props: { readonly status: StepStatus }): JSX.Element {
 export function Steps(props: StepsProps): JSX.Element {
   const part = (): PartName => props.part ?? 'ui.steps';
   return (
-    <ol id={props.id} data-kit="steps" data-part={part()}>
+    <ol id={props.id} data-kit="steps" data-part={part()} data-numbered={props.numbered ? '' : undefined}>
       <For each={props.items}>
-        {(step) => (
+        {(step, i) => (
           <li data-kit="step" data-part={sub(part(), 'item')} data-status={step.status} aria-current={step.status === 'current' ? 'step' : undefined}>
-            <StepMark status={step.status} />
+            <StepMark status={step.status} n={props.numbered ? i() + 1 : undefined} />
             <div data-kit="step-text">
               <span data-kit="step-title">{step.title}</span>
               <Show when={step.detail}>{(d) => <p data-kit="step-detail">{d()}</p>}</Show>

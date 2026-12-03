@@ -232,6 +232,14 @@ describe('the rest', () => {
     expect(document.querySelector('[data-kit="check-box"]')?.getAttribute('aria-label')).toBe('Done');
   });
 
+  test('numbered Steps show the number of each step still to do, not of a done one', () => {
+    const c = mount(() => <Steps numbered items={[{ title: 'a', status: 'done' }, { title: 'b', status: 'pending' }, { title: 'c', status: 'pending' }]} />);
+    expect(c.querySelector('[data-kit="steps"]')?.hasAttribute('data-numbered')).toBe(true);
+    expect([...c.querySelectorAll('[data-kit="step-mark"]')].map((m) => m.textContent)).toEqual(['', '2', '3']);
+    const plain = mount(() => <Steps items={[{ title: 'x', status: 'pending' }]} />);
+    expect(plain.querySelector('[data-kit="step-mark"]')?.textContent).toBe('');
+  });
+
   test('SettingsRow labels its control; Section names itself by its heading', () => {
     mount(() => (
       <Section title="Appearance">

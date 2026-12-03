@@ -94,6 +94,15 @@ export const removeAccount = defineCommand<{ peer: PeerId; key: string }>({
   optimistic: (base, a) => change(base, a.peer, (r) => removed(r, a.key)),
 });
 
+/** Add to your phone (ADR-0161): a one-time code from the grid, as the QR the phone app scans to sign in as you. */
+export interface PhonePair {
+  readonly grid: string;
+  readonly code: string;
+  readonly expiresAt: number;
+  readonly qr: readonly string[];
+}
+export const phonePair = defineCommand<{ peer: PeerId }, PhonePair>({ id: 'grid-client.phonePair', owner: (a) => a.peer, wire: () => ({}), optimistic: 'none', pending: 'the QR code skeleton' });
+
 export const setComputer = defineCommand<{ peer: PeerId; on: boolean }>({
   id: 'grid-client.computer',
   owner: (a) => a.peer,

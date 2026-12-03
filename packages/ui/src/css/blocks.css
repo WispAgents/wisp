@@ -43,6 +43,11 @@
   [data-kit='step'][data-status='current'] [data-kit='step-mark'] { border-color: var(--accent); color: var(--accent); }
   /* the current step: the kit's Liquid (ADR-0140) */
   [data-kit='step-mark'] > [data-kit='liquid'] { width: var(--size-icon-sm); height: var(--size-icon-sm); }
+  /* numbered (instructions to follow): the number in the mark, and the titles in full ink, not muted as undone */
+  [data-kit='steps'][data-numbered] [data-kit='step'][data-status='pending'] [data-kit='step-mark'] {
+    border-color: transparent; background: var(--accent-soft); color: var(--accent-ink); font-size: var(--fs-xs); font-weight: var(--fw-semibold);
+  }
+  [data-kit='steps'][data-numbered] [data-kit='step'][data-status='pending'] [data-kit='step-title'] { color: var(--ink); }
   [data-kit='step-text'] { min-width: 0; }
   [data-kit='step-title'] { display: block; font-weight: var(--fw-semibold); line-height: var(--size-pill); color: var(--ink); }
   [data-kit='step'][data-status='skipped'] [data-kit='step-title'], [data-kit='step'][data-status='pending'] [data-kit='step-title'] { color: var(--muted); font-weight: var(--fw-medium); }

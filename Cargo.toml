@@ -170,6 +170,8 @@ x509-cert = { version = "0.2", default-features = false, features = ["pem"] }
 # the grid reads SAML (ADR-0154): a pull tokenizer whose qualified names, prefixes and attributes come as written, so the
 # grid canonicalizes (exc-c14n) and verifies XML signatures itself; no DTDs, no entities beyond XML's own
 quick-xml = "=0.42.0"
+# Add to your phone (ADR-0161): the pairing QR, encoded by the host; no image/svg features, no dependencies
+qrcode = { version = "=0.15.0", default-features = false, features = ["std"] }
 async-trait = "0.1"
 axum = { version = "0.8", default-features = false, features = ["http1", "http2", "json", "query", "tokio", "ws"] }
 base64 = "0.22"
