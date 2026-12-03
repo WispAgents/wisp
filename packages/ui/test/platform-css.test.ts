@@ -5,7 +5,10 @@ import { expect, test } from 'vitest';
 import { platformRules, platformSheetProblems, type PlatformSheetRule } from '@wisp/tokens/css-rules';
 
 const files = import.meta.glob<string>('../src/css/platform/*.css', { query: '?raw', import: 'default', eager: true });
-const sheets = Object.entries(files).map(([path, raw]) => ({ look: path.replace(/^.*\/|\.css$/g, ''), raw, css: raw.replace(/\/\*[^]*?\*\//g, '') }));
+// <look>.css, or <look>-<part>.css: a lazy part of the look that loads with its component (android-picker.css)
+const every = Object.entries(files).map(([path, raw]) => ({ look: path.replace(/^.*\/|(-[^/]*)?\.css$/g, ''), part: !/\/[^/-]+\.css$/.test(path), raw, css: raw.replace(/\/\*[^]*?\*\//g, '') }));
+/** The looks' own sheets; the bans below also run on their lazy parts. */
+const sheets = every.filter((s) => !s.part);
 /** Every rule as [selector, body, the at-rules it sits in]. */
 const rules = (css: string): Array<[string, string, string]> => platformRules(css).map((r) => [r.selector, r.body, r.at]);
 
@@ -16,7 +19,7 @@ test('there_is_a_sheet_per_phone_look_with_the_frame_and_navigation_variants', (
 });
 
 // every ban below is @wisp/tokens' platformSheetProblems, which `npm run check`'s css rule runs too (rounds 288, 291)
-const banned = (rule: PlatformSheetRule): string[] => sheets.flatMap((s) => platformSheetProblems(s.look, s.raw).filter((p) => p.kind === rule).map((p) => `${p.line}: ${p.message}`));
+const banned = (rule: PlatformSheetRule): string[] => every.flatMap((s) => platformSheetProblems(s.look, s.raw).filter((p) => p.kind === rule).map((p) => `${p.line}: ${p.message}`));
 
 test('every_platform_rule_sits_in_layer_kit_under_its_own_look', () => {
   for (const s of sheets) expect(rules(s.css).length, s.look).toBeGreaterThan(20);

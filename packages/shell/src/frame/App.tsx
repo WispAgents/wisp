@@ -196,8 +196,9 @@ export function App(props: { readonly clients: Clients; readonly recent: Readabl
         onPanelResize={onPanelResize}
         onPanelReset={() => void shell.client.settings.set('shell.panel.width', PANEL_W).catch(() => undefined)}
         listBehind={view().listBehind}
-        // the phone apps: a task and its side pane are pushed pages, the destinations give way (UX 2026-11-18 phone #2)
-        pushed={phone && (nav().main.kind === 'task' || hasSide())}
+        // the phone apps: a task, a crew member's page and the side pane are pushed pages, the destinations give way
+        // (UX 2026-11-18 phone #2; a member's page kept the bar under its job box: UI score round 3 #3)
+        pushed={phone && (nav().main.kind === 'task' || nav().main.kind === 'crew' || hasSide())}
         tint={tint()}
         // the phone apps (ADR-0065 step 8): Tasks · Crew · Stuff · Computers; the browser passes none
         nav={phone ? <PhoneNav /> : undefined}

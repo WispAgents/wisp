@@ -17,6 +17,7 @@ import { Icon } from '../content/Icon.tsx';
 import type { IconName } from '../content/icons.ts';
 import { ThinkingSlider, type ThinkingSliderProps } from '../controls/ThinkingSlider.tsx';
 import '../css/app-picker.css';
+import '../css/platform/android-picker.css';
 import { usePlatform } from '../platform/PlatformLook.tsx';
 import { Sheet } from '../controls/Dialog.tsx';
 

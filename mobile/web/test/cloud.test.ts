@@ -7,6 +7,7 @@ import type { SecureStore } from '@wisp/shell/platform';
 import {
   ACCOUNTS,
   accountComputers,
+  shadowed,
   accountKey,
   CloudError,
   redeemPair,
@@ -779,6 +780,18 @@ test('scanning_the_desktops_grid_code_signs_in_like_the_browser_flow_with_no_bro
   await h2.cloud.pair(DEFAULT_GRID, 'wgp_used');
   assert.match(h2.cloud.signIn()?.error ?? '', /phone\.cloud\.error\.pairUsed/);
   assert.deepEqual(h2.cloud.accounts(), []);
+});
+
+test('v1_copies_shadowed: a v1 copy of a signed-in account computer (same address, no account) is left out of the own list', () => {
+  const a = 'https://grid.trywisp.dev#ada';
+  const saved = [
+    { id: 'v1', kind: 'grid', name: 'wisp Cloud', url: 'https://ada.grid.trywisp.dev/' },
+    { id: 'v1-other', kind: 'grid', name: 'wisp Cloud', url: 'https://bob.grid.trywisp.dev' },
+    { id: `cloud:${a}:box`, kind: 'grid', name: 'Your cloud wisp', url: 'https://ada.grid.trywisp.dev', account: a },
+    { id: 'ssh1', kind: 'ssh', name: 'Studio', target: 'me@studio' },
+  ] as unknown as Computer[];
+  assert.deepEqual([...shadowed(saved, new Set([a]))], ['v1']);
+  assert.deepEqual([...shadowed(saved, new Set())], [], 'signed out: the v1 copy is the only way to it, it stays');
 });
 
 // A refresh saves a computer again (a new token, a renamed one): the screen's list took the saved copy whole and lost the

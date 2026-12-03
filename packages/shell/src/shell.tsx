@@ -8,7 +8,7 @@ import { render } from 'solid-js/web';
 import type { JSX } from 'solid-js';
 import { computed, effect, signal, untracked, type Client, type PeerId, type PluginClient, type Readable } from '@wisp/client';
 import { afterFirstScreen as afterFirstScreenKit, firstScreenDrawn, GestureHostProvider, KitProvider, KIT_STRINGS, loadPlatformStyles, type KitString, type Toaster } from '@wisp/ui';
-import type { PluginUiDef, PromptBox, SendHold, SendHoldAsk, SettingsPaneDef, ShellApi, ShellContext } from './contract.ts';
+import type { ComputerGroup, PluginUiDef, PromptBox, SendHold, SendHoldAsk, SettingsPaneDef, ShellApi, ShellContext } from './contract.ts';
 import { namespaceOf } from './define.ts';
 import { SHELL_STRINGS } from './i18n/en.ts';
 import { applyPlatformLook } from './platform/look.ts';
@@ -59,6 +59,8 @@ export interface ShellOptions {
   warn?: Warn;
   /** the phone app: whether Tasks can open yet (ShellContext.tasksReady); absent: always */
   tasksReady?: Readable<boolean>;
+  /** the phone app: its computers grouped by account (ShellContext.computerGroups) */
+  computerGroups?: Readable<readonly ComputerGroup[]>;
 }
 
 export interface Shell extends ShellApi {
@@ -173,6 +175,7 @@ export function createShell(o: ShellOptions): Shell {
     toast: toaster,
     platform,
     ...(o.tasksReady && { tasksReady: o.tasksReady }),
+    ...(o.computerGroups && { computerGroups: o.computerGroups }),
     theme: { pref: theme.pref, resolved: theme.resolved, set: theme.set },
     selection: { get: () => selected(), set: (k) => selected(k) },
     sidebar: {

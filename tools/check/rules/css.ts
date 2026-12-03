@@ -21,7 +21,8 @@ const ID = 'css';
 const KIT = 'packages/ui/';
 const STYLE_FILE = /\.(css|scss|sass|less|styl)$/;
 const SHEET = /^packages\/ui\/src\/css\/([^/]+\.css)$/;
-const PLATFORM_SHEET = /^packages\/ui\/src\/css\/platform\/([^/]+)\.css$/;
+// <look>.css, or <look>-<part>.css: a lazy part of a look that loads with its component (android-picker.css)
+const PLATFORM_SHEET = /^packages\/ui\/src\/css\/platform\/([^/-]+)(?:-[^/]+)?\.css$/;
 const STYLE_IMPORT = /\.(css|scss|sass|less|styl)(\?.*)?$/;
 
 function inKit(file: string): boolean {

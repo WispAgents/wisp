@@ -7,7 +7,7 @@ import { createToaster } from '@wisp/ui';
 import { createShell, type ShellWindow } from '../src/shell.tsx';
 import { nullPlatform } from '../src/platform/index.ts';
 import type { Platform } from '../src/platform/types.ts';
-import { ALL_COMPUTERS, computerOptions, computerTitle, hasComputerFilter, inComputer, knownComputer } from '../src/frame/computer-filter.ts';
+import { ALL_COMPUTERS, computerOptions, computerSections, computerTitle, hasComputerFilter, inComputer, knownComputer } from '../src/frame/computer-filter.ts';
 
 const tick = (ms = 0): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
@@ -99,4 +99,23 @@ test('one_computer_has_no_computer_filter_and_names_read_in_sentence_case', () =
   const name = (p: string): string => ({ local: 'this computer', studio: 'studio' })[p] ?? '';
   expect(computerOptions('all', ['local', 'studio'], name, 'All computers').map((o) => o.label)).toEqual(['All computers', 'This computer', 'Studio']);
   expect(computerTitle('local', ['local', 'studio'], name, 'All computers')).toBe('This computer');
+});
+
+test('computer_sections: All alone, then one section per account and Over SSH; a peer in no group is left out unless picked', () => {
+  const peers = ['v1', 'box', 'mac', 'box2', 'studio'];
+  const name = (p: string): string => ({ v1: 'wisp Cloud', box: 'Your cloud wisp', mac: 'MacBook', box2: 'Your cloud wisp', studio: 'Studio' })[p] ?? p;
+  const groups = [
+    { title: 'Ada', peers: ['box', 'mac'] },
+    { title: 'Ada at Acme', peers: ['box2'] },
+    { title: 'Over SSH', peers: ['studio'] },
+  ];
+  const s = computerSections('mac', peers, name, 'All computers', groups);
+  expect(s.map((x) => [x.title, x.options.map((o) => o.id)])).toEqual([
+    [undefined, ['all']],
+    ['Ada', ['box', 'mac']],
+    ['Ada at Acme', ['box2']],
+    ['Over SSH', ['studio']],
+  ]);
+  expect(computerSections('v1', peers, name, 'All', groups).at(-1)?.options.map((o) => o.id)).toEqual(['v1']);
+  expect(computerSections('all', peers, name, 'All', undefined).map((x) => x.options.length)).toEqual([1, 5]);
 });

@@ -2,7 +2,7 @@
 // palette's sources (tasks, crew, Actions, projects) and the keys the shell answers itself (v1 keys.js). The
 // first page doesn't carry their code (ADR-0011); builtins.tsx keeps the views and panes a link must find at start.
 import { batch } from 'solid-js';
-import type { ExtensionId, Json } from '@wisp/client';
+import { ownerOf, type EntityKey, type ExtensionId, type Json } from '@wisp/client';
 import type { PaletteItem, PluginUiLater, ShellContext, ShortcutDef } from './contract.ts';
 import { SESSION, type SessionRow } from './rows.ts';
 import { archive, forLater, markRead, setState } from './frame/commands.ts';
@@ -87,17 +87,26 @@ interface CrewMember {
 /** Crew: each member (role · when they run), Org once there is a crew, Add a crew member… (v1). */
 function crewItems(ctx: ShellContext): PaletteItem[] {
   const g = 'shell.palette.group.crew';
-  const crew = ctx.client.entities
-    .list<unknown>('crew_member')()
-    .map((r) => flatRow<CrewMember>(r));
-  const out: PaletteItem[] = crew.map((m) => ({
-    id: `crew:${m.id}`,
+  // each member by its store key: two computers can each have an Ada, and by the bare id they were two rows with one
+  // id that both opened the same one; with several computers each says whose it is (UI score round 2 #5)
+  const { entities, peers } = ctx.client;
+  const crew = entities
+    .keys('crew_member')()
+    .flatMap((key: EntityKey) => {
+      const r = entities.peek<unknown>('crew_member', key);
+      return r ? [{ key, m: flatRow<CrewMember>(r) }] : [];
+    });
+  const several = peers.list()().length > 1;
+  const out: PaletteItem[] = crew.map(({ key, m }) => ({
+    id: `crew:${key}`,
     group: g,
     label: m.name,
-    sub: [m.role, m.paused ? ctx.t('shell.crew.paused') : m.cron ? m.cron : ctx.t('shell.crew.whenAsked')].filter(Boolean).join(' · '),
+    sub: [m.role, m.paused ? ctx.t('shell.crew.paused') : m.cron ? m.cron : ctx.t('shell.crew.whenAsked'), several ? peers.name(ownerOf(key)) : '']
+      .filter(Boolean)
+      .join(' · '),
     icon: 'crew',
     keywords: `crew agent @${m.name}`,
-    run: () => ctx.navigate({ t: 'openCrew', id: m.id as never }),
+    run: () => ctx.navigate({ t: 'openCrew', id: key as never }),
   }));
   if (crew.length > 0)
     out.push({

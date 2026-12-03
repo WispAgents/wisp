@@ -6,12 +6,12 @@
 // same ⌘P list (tap = only, + adds). Under it, New task as the FAB (Android) / the bar's compose button (iOS: the kit hands a Fab's action to the root bar). Its
 // own chunk: only the phone apps load it, so the
 // browser's first download is unchanged.
-import { createMemo, createSignal, onCleanup, onMount, Show, type JSX } from 'solid-js';
+import { createMemo, createSignal, For, onCleanup, onMount, Show, type JSX } from 'solid-js';
 import { Button, Dialog, Fab, Inline, Input, Menu, PageStatus, ProjectSelect, RadioGroup, SelectionBar, Sheet, TopAppBar, useSignal, type PageStatusItem, type MenuEntry, type SelectionAction, type TaskSwipe, type ToolbarItem, type TopAppBarSelection } from '@wisp/ui';
 import { useShell } from '../context.tsx';
 import { Slot } from '../slot.tsx';
 import { displayCombo } from '../keys.ts';
-import { computerOptions, computerTitle, hasComputerFilter, knownComputer } from './computer-filter.ts';
+import { computerSections, computerTitle, hasComputerFilter, knownComputer } from './computer-filter.ts';
 import { openSwitcher } from './project-switch.ts';
 import { useAccount, useHeadChips } from './Sidebar.tsx';
 import { computed } from '@wisp/client';
@@ -26,13 +26,19 @@ function useComputers() {
   const pick = useSignal(shell.computerFilter?.value ?? (() => 'all'));
   const name = (p: string): string => shell.client.peers.name(p as never);
   const all = (): string => shell.t('shell.phone.allComputers');
+  // the phone app's groups (a wisp Cloud account's computers, Over SSH): one section each, as its Computers screen
+  const groups = useSignal(shell.computerGroups ?? (() => undefined));
+  const sections = () => computerSections(pick(), peers(), name, all(), groups());
   return {
     title: (): string => computerTitle(pick(), peers(), name, all()),
-    options: () => computerOptions(pick(), peers(), name, all()),
-    /** iOS's pull-down: the same choices, the one shown checked */
+    sections,
+    /** iOS's pull-down: the same choices, the one shown checked, a line between groups */
     menu: (): MenuEntry[] => {
       const on = knownComputer(pick(), peers());
-      return computerOptions(pick(), peers(), name, all()).map((o) => ({ value: o.id, label: o.label, checked: o.id === on }));
+      return sections().flatMap((sec, i) => [
+        ...(i > 0 ? [{ kind: 'separator' } as MenuEntry] : []),
+        ...sec.options.map((o): MenuEntry => ({ value: o.id, label: o.label, checked: o.id === on })),
+      ]);
     },
     on: (): string => knownComputer(pick(), peers()),
     /** more than one computer: the title is the filter */
@@ -46,13 +52,14 @@ function useBarProject(filter: () => string) {
   const shell = useShell();
   const head = useHeadChips(filter);
   const switchLabel = (): string => `${shell.t('shell.projects.switch')} (${displayCombo('mod+p', shell.platform.apple).join('')})`;
-  return () => {
+  const view = () => {
     const pk = head.pick();
     const cur = head.chips().find((c) => c.id === head.on()) ?? head.chips()[0];
     // beside the computer filter's All: All projects in full, so the two never read the same
     const label = pk?.label ?? (cur?.id === 'all' ? shell.t('shell.side.all') : (cur?.name ?? ''));
     return { label, colors: pk ? pk.colors : cur?.color ? [cur.color] : [], need: pk?.need ?? cur?.need ?? 0, needLabel: pk?.needLabel ?? cur?.needLabel, title: pk?.tip ?? cur?.title, ariaLabel: `${label} · ${switchLabel()}` };
   };
+  return Object.assign(view, { head });
 }
 
 export function PhoneHead(props: { readonly filter: () => string }): JSX.Element {
@@ -61,6 +68,10 @@ export function PhoneHead(props: { readonly filter: () => string }): JSX.Element
   const computers = useComputers();
   const project = useBarProject(props.filter);
   const [picking, setPicking] = createSignal(false);
+  // the project picker: a bottom sheet like *Show tasks from* (owner, 2026-12-03); search, several and adding are the
+  // full switcher's, one row away
+  const [projecting, setProjecting] = createSignal(false);
+  const openProject = (): void => void setProjecting(true);
   const selecting = useSignal(shell.listSelect?.on ?? (() => false));
   const picked = usePicked();
   // one memo: the bar's props read it, not the list (allSelected walks the list's order once per change)
@@ -70,7 +81,7 @@ export function PhoneHead(props: { readonly filter: () => string }): JSX.Element
   // the same two items for good, their words and contents read where they show: a memo over project() made new items on
   // every patch to any task (a need count moved), and the bar drew both again, the account menu's machine with it, 18
   // times in 100 streamed tokens behind an open task (perf r1 #15)
-  const actions: ToolbarItem[] = [
+  const projectItem: ToolbarItem =
     {
       id: 'project',
       get label() {
@@ -80,8 +91,9 @@ export function PhoneHead(props: { readonly filter: () => string }): JSX.Element
       priority: 'pin',
       // its dot and need count when a computer's name shares the bar (a phone has no room for both: the chip clipped its
       // own name at 390 px, "…projects 6" under "All comp…"). Not the toolbar's steps: they ended in a second ⋮ by the bar's
-      render: () => <ProjectSelect {...project()} part="phone.tasks.project" where="bar" compact={computers.filters()} onOpen={() => openSwitcher(shell)} />,
-    },
+      render: () => <ProjectSelect {...project()} part="phone.tasks.project" where="bar" onOpen={openProject} />,
+    };
+  const meItem: ToolbarItem =
     // icons only in an app bar (M3, HIG): the title keeps its room. Search is the bar's own (`search`): Android's icon
     // opens the M3 search view, iOS's field sits under the large title; both are the palette's task search
     {
@@ -92,11 +104,15 @@ export function PhoneHead(props: { readonly filter: () => string }): JSX.Element
       icon: 'user',
       priority: 'pin',
       render: () => <Menu trigger={{ icon: 'user', 'aria-label': account.label() }} items={account.items()} onSelect={account.onSelect} placement="bottom-end" part="phone.tasks.me" />,
-    },
-  ];
+    };
+  // with a computer's name in the title, the project chip has its own line under the bar, its name always shown (owner,
+  // 2026-12-03: it was an icon, or a clipped box with only a dot); new items only when that flips
+  // made once: the bar reads `below` more than once, and each read of a JSX prop would make the chip again
+  const projectChip = <ProjectSelect {...project()} part="phone.tasks.project" where="bar" onOpen={openProject} />;
+  const actions = createMemo((): ToolbarItem[] => (computers.filters() ? [meItem] : [projectItem, meItem]));
   // the same object while the title reads the same: the bar filters its actions by it, and a new one each time a need
   // count moved (every patch to any task) made it draw its actions again, the account menu's machine with them
-  const titleSelect = createMemo(() => ({ title: project().label, onOpen: () => openSwitcher(shell), action: 'project' }), undefined, { equals: (a, b) => a?.title === b.title });
+  const titleSelect = createMemo(() => ({ title: project().label, onOpen: openProject, action: 'project' }), undefined, { equals: (a, b) => a?.title === b.title });
   // selection mode's visible way in (the twin of a row's long-press menu's Select): in the bar's ⋮ (Android) / ⋯ (iOS),
   // as Files and Photos keep it, not a word of its own in the bar (UX 2026-11-18 phone #11). Named More, as the system
   // names its ⋯ / ⋮ (it was "Tasks", the bar's own name: QA round 6 phone #12)
@@ -121,7 +137,8 @@ export function PhoneHead(props: { readonly filter: () => string }): JSX.Element
           titleMenu: { label: shell.t('shell.phone.pickComputer'), items: computers.menu(), onSelect: (id: string) => computers.set(id) },
         })}
         search={{ label: shell.t('shell.phone.search'), onOpen: () => shell.palette.open() }}
-        actions={actions}
+        actions={actions()}
+        below={computers.filters() ? projectChip : undefined}
         {...(barMenu() && { menu: barMenu() as NonNullable<ReturnType<typeof barMenu>> })}
         actionsLabel={shell.t('shell.phone.tasksActions')}
         {...(selection() && { selection: selection() as TopAppBarSelection })}
@@ -131,17 +148,46 @@ export function PhoneHead(props: { readonly filter: () => string }): JSX.Element
         <PhoneSelectBar picked={picked} />
       </Show>
       <Sheet title={shell.t('shell.phone.pickComputer')} open={picking()} onOpenChange={setPicking} part="phone.tasks.computers" t={(k) => shell.t(`kit.${k}`)}>
+        {/* All, then one group per account and Over SSH (its legend the group's name); one radio name: one pick */}
+        <For each={computers.sections()}>
+          {(sec) => (
+            <RadioGroup
+              label={sec.title ?? shell.t('shell.phone.pickComputer')}
+              hideLabel={!sec.title}
+              name="computer-filter"
+              options={sec.options.map((o) => ({ value: o.id, label: o.label }))}
+              value={computers.on()}
+              onChange={(id) => {
+                computers.set(id);
+                setPicking(false);
+              }}
+            />
+          )}
+        </For>
+      </Sheet>
+      <Sheet title={shell.t('shell.phone.pickProject')} open={projecting()} onOpenChange={setProjecting} part="phone.tasks.projects-sheet" t={(k) => shell.t(`kit.${k}`)}>
         <RadioGroup
-          label={shell.t('shell.phone.pickComputer')}
+          label={shell.t('shell.phone.pickProject')}
           hideLabel
-          name="computer-filter"
-          options={computers.options().map((o) => ({ value: o.id, label: o.label }))}
-          value={computers.on()}
+          name="project-filter"
+          options={project.head.chips().map((c) => ({ value: c.id, label: c.id === 'all' ? shell.t('shell.side.all') : c.name, ...(c.need > 0 && { hint: c.needLabel }) }))}
+          value={project.head.pickIds().length > 1 ? undefined : project.head.on()}
           onChange={(id) => {
-            computers.set(id);
-            setPicking(false);
+            shell.projectFilter?.set(id);
+            setProjecting(false);
           }}
         />
+        <Button
+          variant="ghost"
+          icon="search"
+          part="phone.tasks.projects-more"
+          onClick={() => {
+            setProjecting(false);
+            openSwitcher(shell);
+          }}
+        >
+          {shell.t('shell.phone.projectsMore')}
+        </Button>
       </Sheet>
     </>
   );

@@ -1,6 +1,6 @@
 // The marks Find puts on what it found (R4-3): every place the words read in `root`, and the hit it is on, as CSS
 // Custom Highlights (`wisp-find`, `wisp-find-current`, find.css). Ranges over the text as drawn, so nothing in the
-// page is rewritten and Solid's nodes stay its own. A browser without the API rings the hit's step (`data-find`).
+// page is rewritten and Solid's nodes stay its own. A browser without the API rings the hit's step (`data-find-hit`).
 
 const HL = (): boolean => typeof CSS !== 'undefined' && 'highlights' in CSS && typeof Highlight !== 'undefined';
 
@@ -34,6 +34,6 @@ export function markFind(scope: Element, current: Element | undefined, query: st
       CSS.highlights.delete('wisp-find-current');
     };
   }
-  current?.setAttribute('data-find', '');
-  return () => current?.removeAttribute('data-find');
+  current?.setAttribute('data-find-hit', '');
+  return () => current?.removeAttribute('data-find-hit');
 }

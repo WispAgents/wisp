@@ -15,6 +15,30 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Typing a follow-up no longer shakes the task.** On every key the reply box shrank to one line to measure itself, the
+  page got shorter, and the turns jumped down by the box's extra lines for a frame before snapping back (every key on an
+  Android keyboard, which composes words). Where the task is scrolled is now kept through the measure.
+- **The phone's Computers screen and *Show tasks from* go by account.** Each wisp Cloud account is one section named
+  for it, its computers inside and *Sign out* / *Delete your account* in its ⋮ (they were buttons among the computers);
+  the computers you added yourself follow under *Over SSH*, ended by *Add a wisp Cloud account*. *Show tasks from* lists
+  the same groups under the same names. Computers brought over from v1 no longer show a second *wisp Cloud* copy of an
+  account's computer.
+- **The project picker on the phone is a bottom sheet** like *Show tasks from* (it opened full-screen search), with
+  *Search, pick several or add* one row away, and with several computers its chip has its own line under the bar, its
+  name in full (it was an icon, or a clipped box with only a dot). A task's reply box on Android is glass, as on the
+  desktop.
+- **The Android app looks like an Android app again.** Bottom sheets (*Show tasks from*, *Mode*, a task's ⋮) floated
+  24 dp in from the edges and the bottom, and search and the project switcher opened as inset cards: they now dock
+  full width and open full screen. The choices in a sheet are 56 dp rows with M3 radios, menus have 24 dp icons on
+  their own tone, every overflow is ⋮, search and project rows are two lines (title, then details) instead of both cut in half, New task's
+  rows all read the same, the reply box's mode is a pill, and 👍 / 👎 no longer look disabled. The harness picker's
+  sheet has M3 segmented buttons and sentence-case labels, and lost a blue frame drawn round it (also in the browser:
+  the find-in-task ring matched the picker's find box). Tasks in the bottom bar is never greyed out; before a computer
+  connects it says to open one. Computers is calmer: the current computer is marked by its tile and filled icon
+  only (no blue bold title), *Online* is grey beside its green dot, its help text and *Stay connected* fit in one
+  and two lines, and *Add computer* lines up with its title with a full-width *Add*.
+- **Crew and My Stuff on the phone follow *Show tasks from*.** With two computers every member and item showed twice
+  whichever was picked; they now show the picked computer's, and search says which computer each crew member is on.
 - **Ask near the limit: one "Send anyway" skipped two steps**: a yes was remembered both when the send was asked
   about and when its turn started, so the next ask came at 99% instead of 95%, and a few yeses in a row left no ask
   at all until the reset. A follow-up also counted its own task's last turn as still running when that turn's end

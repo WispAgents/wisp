@@ -36,8 +36,10 @@ phone in one go. Your cloud computer joins the list; tap it and you're in its wi
 tunnel. *Use your own wisp Grid* takes another grid's address and shows the code to allow there.
 
 Your own computers come along: each one you added to the grid (wisp on it: Machines → *Reach this
-computer from anywhere*) is listed under the cloud one, marked *Your computer · via grid*, with
-**Open** while it's online. The list comes from `GET /api/computers` with the device token (the
+computer from anywhere*) is listed in that account's section, under the cloud one, marked *Your computer*,
+with **Open** while it's online. Each account is one section headed by its name, with *Sign out* and *Delete your
+account* in its ⋮; the computers you added yourself follow (*Over SSH*), ended by *Add a wisp Cloud account*.
+*Show tasks from* on the Tasks bar lists them in the same groups. The list comes from `GET /api/computers` with the device token (the
 last one is kept, so the screen paints at once), and Open asks for a one-time link to that
 computer (`/api/device/link` with `computer`). It holds a tunnel open to the grid, so this
 reaches it from anywhere with no SSH. Over SSH (below) is folded under *Connect over SSH instead*. The app keeps a device token for it and asks the grid for a

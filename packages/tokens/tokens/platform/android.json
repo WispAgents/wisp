@@ -261,6 +261,14 @@
       "value": "0 1px 3px rgba(0, 0, 0, 0.3), 0 4px 8px 3px rgba(0, 0, 0, 0.15)",
       "spec": "M3 Elevation level 3 shadow"
     },
+    "scrim": {
+      "value": "rgba(0, 0, 0, 0.32)",
+      "spec": "M3 Scrim: the scrim colour (black) at 32% under modal sheets and dialogs"
+    },
+    "glass-blur": {
+      "value": "16px",
+      "spec": "The task's docked reply box: the turns behind it blurred (owner, 2026-12-03: as the desktop's glass)"
+    },
     "ease-standard": {
       "value": "cubic-bezier(0.2, 0, 0, 1)",
       "spec": "M3 Motion › Easing: standard"

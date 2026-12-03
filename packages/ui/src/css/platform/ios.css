@@ -1244,6 +1244,9 @@
   :root[data-platform='ios'] [data-kit='menu-item'] > [data-kit='kbd'] { display: none; }
   /* the search field under the large title (the list's root), folding away with it; the bar's magnifier takes over
      once it has (and is the only search on a page without the field) */
+  /* the row under the bar (TopAppBar `below`): the Tasks list's project chip, under the search field */
+  :root[data-platform='ios'] [data-kit='app-bar-below'] { display: flex; min-width: 0; padding: var(--space-0) var(--inset) var(--space-4); }
+  :root[data-platform='ios'] [data-kit='app-bar-below'] > [data-kit='p-select'] { max-width: 100%; }
   :root[data-platform='ios'] [data-kit='app-bar-search'] {
     padding: var(--space-0) var(--inset) var(--space-4);
     overflow: hidden;

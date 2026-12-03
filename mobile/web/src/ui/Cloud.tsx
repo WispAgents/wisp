@@ -10,7 +10,7 @@
 import { createSignal, For, Show, type JSX } from 'solid-js';
 import type { FetchLike } from '@wisp/client';
 import type { SecureStore } from '@wisp/shell/platform';
-import { Box, Button, Field, Input, Pill, Section, Sheet, Stack, Text, useSignal, Wrap } from '@wisp/ui';
+import { Box, Button, Field, Input, Menu, Pill, Section, Sheet, Stack, Text, useSignal, Wrap, type MenuEntry } from '@wisp/ui';
 import type { Computer } from '../bridge.ts';
 import type { CloudAccounts } from '../cloud-accounts.ts';
 import { accountComputers, DEFAULT_GRID, gridUrl, hostOf, providersFor, signInUrl, type GridAddressError, type PollDeps, type Provider } from '../cloud.ts';
@@ -133,12 +133,28 @@ export function Cloud(props: CloudProps): JSX.Element {
               const a = acct();
               return (
                 <Section
+                  segmented
                   part="phone.cloud.account"
-                  title={acct().name && acct().name !== acct().handle ? `${acct().name} · @${acct().handle}` : `@${acct().handle}`}
-                  description={
-                    [acct().via ? t('phone.cloud.via', { provider: LABEL[acct().via as Provider] }) : '', a.grid === DEFAULT_GRID ? '' : hostOf(a.grid)]
-                      .filter(Boolean)
-                      .join(' · ') || undefined
+                  title={acct().name || `@${acct().handle}`}
+                  description={[acct().name && acct().name !== acct().handle ? `@${acct().handle}` : '', acct().via ? LABEL[acct().via as Provider] : '', a.grid === DEFAULT_GRID ? '' : hostOf(a.grid)].filter(Boolean).join(' · ') || undefined}
+                  // the account's own actions in its ⋮ (owner's pick B, 2026-12-03): they were buttons among its computers
+                  actions={
+                    <Menu
+                      trigger={{ icon: 'dots', 'aria-label': t('phone.cloud.more', { handle: acct().handle }), variant: 'ghost', size: 'sm' }}
+                      items={[
+                        ...(acct().signedOut ? [{ value: 'again', label: t('phone.cloud.again'), icon: 'enter' } as MenuEntry] : []),
+                        { value: 'signout', label: t('phone.cloud.signOut'), icon: 'back' } as MenuEntry,
+                        { kind: 'separator' } as MenuEntry,
+                        { value: 'delete', label: t('phone.cloud.delete'), icon: 'trash', danger: true } as MenuEntry,
+                      ]}
+                      onSelect={(v) => {
+                        if (v === 'again') begin(a.grid, acct().via);
+                        else if (v === 'signout') void props.cloud.signOut(key);
+                        else if (v === 'delete') d.openExternal(`${a.grid}/account#delete`);
+                      }}
+                      placement="bottom-end"
+                      part="phone.cloud.account.menu"
+                    />
                   }
                 >
                   <Show when={acct().signedOut}>
@@ -150,38 +166,12 @@ export function Cloud(props: CloudProps): JSX.Element {
                   </Show>
                   {/* keyed by id: a list reload's new objects keep each row (its open dialog, its state) */}
                   <For each={accountComputers(a, props.list()).map((c) => c.id)}>{(id) => <Show when={props.list().find((c) => c.id === id)}>{(c) => props.row(c())}</Show>}</For>
-                  <Stack gap="3" align="start" padX="7" padY="3" part="phone.cloud.account.foot">
-                    <Wrap gap="4" part="phone.cloud.account.acts">
-                      <Show when={acct().signedOut}>
-                        <Button variant="primary" size="sm" part="phone.cloud.again" onClick={() => begin(a.grid, acct().via)}>
-                          {t('phone.cloud.again')}
-                        </Button>
-                      </Show>
-                      <Button variant="secondary" size="sm" part="phone.cloud.signout" onClick={() => void props.cloud.signOut(key)}>
-                        {t('phone.cloud.signOut')}
-                      </Button>
-                    </Wrap>
-                    <Button variant="link" tone="bad" part="phone.cloud.delete" onClick={() => d.openExternal(`${a.grid}/account#delete`)}>
-                      {t('phone.cloud.delete')}
-                    </Button>
-                  </Stack>
                 </Section>
               );
             }}
           </Show>
         )}
       </For>
-      {/* signed out, nothing here: *Add a cloud computer* is the last tile of the screen's list (owner's pick B,
-          2026-12-03); signed in, adding another account is here, under the accounts */}
-      <Show when={accounts().length > 0}>
-        <Section title={t('phone.cloud.title')} part="phone.cloud.more">
-          <Box padX="7" padY="3">
-            <Button variant="secondary" icon="plus" part="phone.cloud.add" onClick={() => setAdding(true)}>
-              {t('phone.cloud.addAccount')}
-            </Button>
-          </Box>
-        </Section>
-      </Show>
       <Sheet
         title={t(accounts().length ? 'phone.cloud.addAccount' : 'phone.cloud.sheetTitle')}
         open={props.adding()}
