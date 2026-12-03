@@ -7,8 +7,8 @@
 import { ErrorBoundary, Show, createEffect, createMemo, createResource, createSignal, on, onCleanup, type JSX } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import { defineCommand, type PeerId, type PluginClient, type Vars } from '@wisp/client';
-import { titleParts, usePluginClient, useShell, type SettingsPaneDef } from '@wisp/shell';
-import { Callout, EmptyState, Input, SettingsFrame, Skeleton, Stack, useAfterPaint, useDerived, useRevealSetting, useSignal } from '@wisp/ui';
+import { COMPUTERS_VIEW, titleParts, usePluginClient, useShell, type SettingsPaneDef } from '@wisp/shell';
+import { Button, Callout, EmptyState, Icon, Input, ListRow, SettingsFrame, Skeleton, Stack, useAfterPaint, useDerived, useRevealSetting, useSignal } from '@wisp/ui';
 import { t as own } from './i18n.ts';
 import { VIEW_ID, type SettingsParams } from './types.ts';
 import { pickPane, samePane, settingsIntent, type PaneEntry } from './nav.ts';
@@ -157,6 +157,35 @@ export function SettingsView(props: { readonly client: PluginClient; readonly pa
     return s === 'shell.dest.tasks' ? undefined : s;
   };
   const close = (): void => props.client.navigate({ t: 'closeOverlay', id: VIEW_ID });
+  // the phone apps: Settings are the launched computer's (its agents, its machines, its projects): the list says whose,
+  // with Switch to the Computers tab while the phone has more than one (owner 2026-12-03: which computer is picked must
+  // read the same everywhere)
+  const peers = useSignal(props.client.peers.list());
+  const subject = (): JSX.Element | undefined => {
+    if (!deps.phone || peers().length < 2) return undefined;
+    const name = props.client.peers.name(props.client.home);
+    return (
+      <ListRow
+        part="shell-settings.subject"
+        lead={<Icon name="laptop" />}
+        title={name}
+        sub={own('shell-settings.subject')}
+        actions={
+          <Button
+            variant="secondary"
+            size="sm"
+            part="shell-settings.subject.switch"
+            onClick={() => {
+              close();
+              props.client.navigate({ t: 'openView', id: COMPUTERS_VIEW as never, params: null });
+            }}
+          >
+            {own('shell-settings.subject.switch')}
+          </Button>
+        }
+      />
+    );
+  };
   const lede = (): string | undefined => {
     const c = current();
     if (!c) return undefined;
@@ -175,6 +204,7 @@ export function SettingsView(props: { readonly client: PluginClient; readonly pa
       title={own('shell-settings.title')}
       groups={groups()}
       search={search}
+      subject={subject()}
       current={current()?.pane.id ?? ''}
       onPick={open}
       paneTitle={current() ? deps.t(current()?.pane.title ?? '') : own('shell-settings.title')}

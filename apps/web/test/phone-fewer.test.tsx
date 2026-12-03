@@ -125,9 +125,11 @@ for (const kind of ['android', 'ios'] as const) {
     (root.querySelector('[data-part~="phone.tasks.new"]') as HTMLElement).click();
     await until(() => root.querySelector('[data-part="phone.new.bar.confirm"]') !== null);
     expect(root.querySelector('[data-part="phone.new.bar.confirm"]')?.textContent).toBe('Start');
-    // the setup list's rows say what they are: the place in two words (its sentence stays the tooltip)
+    // the setup list's rows say what they are: the place in two words (its sentence stays the tooltip). On a phone the
+    // launched computer is its own name, as Computers and the Tasks title call it, never "This computer" (2026-12-03)
     await until(() => root.querySelector('[data-part~="launcher.where"]') !== null);
-    expect(root.querySelector('[data-part~="launcher.where"]')?.getAttribute('aria-label')).toBe('This computer');
+    expect(root.querySelector('[data-part~="launcher.where"]')?.getAttribute('aria-label')).toBe(client.peers.name(client.home()));
+    expect(client.peers.name(client.home())).not.toBe('This computer');
     for (const part of ['launcher.mode', 'launcher.harness', 'launcher.team', 'launcher.more']) expect(root.querySelector(`[data-part~="${part}"]`), part).not.toBeNull();
     // QA r6 phone #11: the field in a phone's words, not the desktop's "Paste screenshots, drop logs or videos…"
     const field = root.querySelector<HTMLTextAreaElement>('[data-kit="launcher"] textarea');

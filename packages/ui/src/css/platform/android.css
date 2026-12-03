@@ -285,6 +285,8 @@
     height: var(--chip-h); max-width: 40vw; padding: var(--space-0) var(--space-2) var(--space-0) var(--space-4); border: var(--hairline) solid var(--outline);
     border-radius: var(--radius-xs); background: transparent; color: var(--on-surface-var); font: var(--type-label-l); letter-spacing: var(--track-label-l);
   }
+  /* its leading mark (a project's glyph, All projects' folder) at the chip's icon size */
+  :root[data-platform='android'] [data-kit='p-select'][data-where='bar'] > [data-kit='icon']:first-child { width: var(--chip-icon); height: var(--chip-icon); }
   :root[data-platform='android'] [data-kit='p-select'][data-where='bar'] > [data-kit='icon']:last-child { width: var(--size-icon-lg); height: var(--size-icon-lg); color: var(--on-surface-var); }
   /* compact (a computer's name in the title): an M3 filter chip's 18 dp leading icon and the need count, its menu arrow
      kept, 32 dp high */
@@ -320,6 +322,23 @@
     color: var(--on-surface-var);
   }
   :root[data-platform='android'] [data-kit='list-row-lead'] > [data-kit='avatar'] { width: var(--row-lead); height: var(--row-lead); }
+  /* an icon leading a row is M3's leading icon, 24 dp (the navigation bar's size), not the browser's 16 px */
+  :root[data-platform='android'] [data-kit='list-row-lead'] > [data-kit='icon'] { width: var(--nav-icon); height: var(--nav-icon); }
+  /* A segmented Section (M3 Expressive segmented list, Compose SegmentedListItem): rows to pick from (computers) are
+     tonal tiles 2 dp apart, small inner corners, the group's outer corners large, inset from the screen's edge; the
+     current one is the primary container and its leading icon a filled circle, so "which one am I on" reads at once */
+  :root[data-platform='android'] [data-kit='section'][data-segmented] > [data-kit='section-body'] { display: flex; flex-direction: column; gap: var(--space-1); margin: var(--space-0) var(--inset); }
+  :root[data-platform='android'] [data-kit='section'][data-segmented] > [data-kit='section-body'] > [data-kit='list-row'] { border-radius: var(--radius-xs); background: var(--surface-c1); }
+  :root[data-platform='android'] [data-kit='section'][data-segmented] > [data-kit='section-body'] > [data-kit='list-row']:first-child { border-top-left-radius: var(--radius-lg); border-top-right-radius: var(--radius-lg); }
+  :root[data-platform='android'] [data-kit='section'][data-segmented] > [data-kit='section-body'] > [data-kit='list-row']:last-child { border-bottom-left-radius: var(--radius-lg); border-bottom-right-radius: var(--radius-lg); }
+  :root[data-platform='android'] [data-kit='section'][data-segmented] > [data-kit='section-body'] > [data-kit='list-row'][data-current] { background: var(--primary-container); }
+  :root[data-platform='android'] [data-kit='section'][data-segmented] > [data-kit='section-body'] > [data-kit='list-row'][data-current] [data-kit='list-row-title'] { color: var(--on-primary-container); }
+  :root[data-platform='android'] [data-kit='section'][data-segmented] [data-kit='list-row'][data-lead] > [data-kit='list-row-lead'] { height: var(--row-lead); border-radius: var(--radius-pill); background: var(--surface-c3); color: var(--on-surface); }
+  :root[data-platform='android'] [data-kit='section'][data-segmented] [data-kit='list-row'][data-current][data-lead] > [data-kit='list-row-lead'] { background: var(--primary); color: var(--on-primary); }
+  /* the tile that adds one (Add a cloud computer): the primary colour on its title and icon circle */
+  :root[data-platform='android'] [data-kit='list-row'][data-adds] [data-kit='list-row-title'] { color: var(--primary); }
+  :root[data-platform='android'] [data-kit='section'][data-segmented] [data-kit='list-row'][data-adds][data-lead] > [data-kit='list-row-lead'] { background: var(--primary-container); color: var(--primary); }
+  :root[data-platform='android'] [data-kit='section'][data-segmented] [data-kit='list-row-lead'] > [data-kit='icon'] { width: var(--size-icon-lg); height: var(--size-icon-lg); }
   :root[data-platform='android'] [data-kit='list-row-title'],
   :root[data-platform='android'] [data-kit='list-row'][data-layout='feed'] > [data-kit='list-row-title'] { font: var(--type-body-l); letter-spacing: var(--track-body-l); color: var(--on-surface); }
   :root[data-platform='android'] [data-kit='list-row'][data-strong] [data-kit='list-row-title'] { font-weight: var(--fw-semibold); }
@@ -411,6 +430,9 @@
     margin: var(--space-0);
     padding: var(--space-0) var(--inset);
   }
+  /* a head with a description is taller than the subheader: 16 dp over it, so its title never sits on the row above
+     (Computers' wisp Cloud and In the background read as part of the list before them) */
+  :root[data-platform='android'] [data-kit='section-head'] { padding-top: var(--space-7); }
   :root[data-platform='android'] [data-kit='section-head'] [data-kit='heading'],
   :root[data-platform='android'] [data-kit='settings-group-title'] { font: var(--type-title-s); letter-spacing: var(--track-title-s); color: var(--primary); }
   :root[data-platform='android'] [data-kit='section-description'],
@@ -602,9 +624,11 @@
 
   /* Overlays (step 5, design/mobile.md §A.7). Dialog: the M3 basic dialog, 280–560 dp, 28 dp corners, surface
      container high, its actions end-aligned text buttons; a confirm (data-alert) has no ×. Not a window (`size:
-     'window'`: My Stuff's reader, an app): the whole screen, one surface, as on iOS (audit D #5). */
-  :root[data-platform='android'] [data-kit='dialog-positioner']:not([data-size='window']) { padding: var(--dialog-pad); }
-  :root[data-platform='android'] [data-kit='dialog']:not([data-size='window']) {
+     'window'`: My Stuff's reader, an app): the whole screen, one surface, as on iOS (audit D #5). Nor a page (`size:
+     'full'`: Settings from the me menu, phone-pages.css): these rules tied with that file's and won when this sheet
+     loaded last, so Settings sat in a card 24 dp in from both edges with the list showing beside it. */
+  :root[data-platform='android'] [data-kit='dialog-positioner']:not([data-size='window']):not([data-size='full']) { padding: var(--dialog-pad); }
+  :root[data-platform='android'] [data-kit='dialog']:not([data-size='window']):not([data-size='full']) {
     width: min(var(--dialog-max-w), 100%);
     min-width: min(var(--dialog-min-w), 100%);
     max-height: calc(100dvh - var(--dialog-pad) * 2);
@@ -1152,6 +1176,9 @@
   :root[data-platform='android'] [data-kit='field'] { gap: var(--space-2); color: var(--on-surface); }
   :root[data-platform='android'] [data-kit='field-label'] { color: var(--on-surface-var); font: var(--type-body-s); letter-spacing: var(--track-body-s); }
   :root[data-platform='android'] [data-kit='field'][data-float] { position: relative; }
+  /* M3: 16 dp between text fields; the label sits in the outline's notch half above the box, so a field right under
+     another's supporting text needs the room (Add computer's Name label sat on the Address hint) */
+  :root[data-platform='android'] [data-kit='field'] + [data-kit='field'][data-float] { margin-top: var(--space-6); }
   :root[data-platform='android'] [data-kit='field'][data-float] > [data-kit='field-label'] {
     position: absolute;
     z-index: 1;
@@ -1246,6 +1273,8 @@
   :root[data-platform='android'] [data-kit='app-bar-confirm'] > [data-kit='button']:active { background: color-mix(in srgb, var(--primary) calc(var(--state-pressed) * 100%), transparent); }
   :root[data-platform='android'] [data-kit='app-bar-confirm'] > [data-kit='button']:disabled { color: var(--on-surface); opacity: var(--state-disabled); }
   /* New task's Start: the full-screen dialog's one primary action, a filled M3 button (UX 2026-11-18 phone #5, QA r6 #11) */
+  /* a filled button keeps M3's 16 dp from the edge (the bar's 4 dp is for icon buttons' own 48 dp targets) */
+  :root[data-platform='android'] [data-kit='app-bar'][data-kind='compose'] [data-kit='app-bar-confirm'] { padding-right: var(--space-6); }
   :root[data-platform='android'] [data-kit='app-bar'][data-kind='compose'] [data-kit='app-bar-confirm'] > [data-kit='button'] { background: var(--primary); color: var(--on-primary); }
   :root[data-platform='android'] [data-kit='app-bar'][data-kind='compose'] [data-kit='app-bar-confirm'] > [data-kit='button']:active { background: color-mix(in srgb, var(--on-primary) calc(var(--state-pressed) * 100%), var(--primary)); }
   :root[data-platform='android'] [data-kit='app-bar'][data-kind='compose'] [data-kit='app-bar-confirm'] > [data-kit='button']:disabled {
@@ -1407,6 +1436,10 @@
   :root[data-platform='android'] [data-kit='trail-bar'] [data-kit='rate-btn'],
   :root[data-platform='android'] [data-kit='story-head'] [data-kit='icon-button'],
   :root[data-platform='android'] [data-part~='stuff.phone.row.menu.trigger'] { min-width: var(--tap-min); min-height: var(--tap-min); }
+  /* a turn's tools at full strength: the browser's 50 % waits for a hover a finger never makes (they read as disabled
+     beside the ⋯), and their icons at the platform's small icon size, not the browser's 13 px */
+  :root[data-platform='android'] [data-kit='trail-bar'] [data-kit='tb-btn'] { opacity: 1; color: var(--on-surface-var); }
+  :root[data-platform='android'] [data-kit='trail-bar'] [data-kit='tb-btn'] > [data-kit='icon'] { width: var(--size-icon-lg); height: var(--size-icon-lg); }
   /* QA phone r3 A6: the PR card's Check now and a block's Comment on this were 28 and 29 px: a finger's 48dp */
   :root[data-platform='android'] [data-part~='side.pr.check'],
   :root[data-platform='android'] [data-part~='pr.strip.check'] { min-width: var(--tap-min); min-height: var(--tap-min); }
@@ -1657,6 +1690,16 @@
   /* its words at the list's size, its mark like the rows' icons (no chip behind it): it reads as a row like its siblings (QA r7 phone #8) */
   :root[data-platform='android'] [data-kit='frame'][data-behind] [data-kit='l-bar'] > [data-kit='runners'] [data-kit='runner-btn'] [data-text='control'] { font: inherit; }
   :root[data-platform='android'] [data-kit='frame'][data-behind] [data-kit='l-bar'] > [data-kit='runners'] [data-kit='runner-btn'] > [data-kit='rb-logo'] { width: var(--size-icon); height: var(--size-icon); margin-right: var(--space-0); background: transparent; }
+  /* each row says what it sets, its value trailing as M3 trailing supporting text (*Runs on* … Studio, *Permissions* …
+     Full auto, *Agent* … Claude Code): a value alone didn't say it was the computer. The icons go (the labels say it;
+     the harness keeps its logo by its name), and Delegate…, an action, takes the primary colour */
+  :root[data-platform='android'] [data-kit='frame'][data-behind] [data-kit='l-bar'] > [data-label]::before { content: attr(data-label); flex: 1 0 auto; order: -1; text-align: start; color: var(--on-surface); }
+  :root[data-platform='android'] [data-kit='frame'][data-behind] [data-kit='l-bar'] > [data-label] > [data-kit='icon'] { display: none; }
+  :root[data-platform='android'] [data-kit='frame'][data-behind] [data-kit='l-bar'] > [data-label]::after,
+  :root[data-platform='android'] [data-kit='frame'][data-behind] [data-kit='l-bar'] > [data-label] > [data-text='control'] { color: var(--on-surface-var); }
+  :root[data-platform='android'] [data-kit='frame'][data-behind] [data-kit='l-bar'] > [data-kit='runners'][data-label] [data-kit='runner-btn'] { flex: 0 1 auto; justify-content: flex-end; color: var(--on-surface-var); }
+  :root[data-platform='android'] [data-kit='frame'][data-behind] [data-kit='l-bar'] > [data-a='team']:not([data-label]) { color: var(--primary); }
+  :root[data-platform='android'] [data-kit='frame'][data-behind] [data-kit='l-bar'] > [data-a='team']:not([data-label]) > [data-kit='icon'] { display: none; }
   /* a control's panel as a sheet (Delegate, QA r6 phone #7): the sheet's width, not the popover card's */
   :root[data-platform='android'] [data-kit='sheet'] [data-kit='team-pop'] { width: auto; max-height: none; }
   :root[data-platform='android'] [data-kit='frame'][data-behind] [data-kit='l-bar'] > [data-a='attach'] { grid-column: 1; order: 1; }

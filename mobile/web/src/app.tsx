@@ -95,7 +95,9 @@ export async function startPhoneApp(o: PhoneAppOptions): Promise<PhoneApp> {
     if (launcher) {
       const scan = platform.scanCode?.bind(platform);
       const cloud = cloudDeps(client, platform, w.localStorage, o.cloud);
-      s.register(phoneUi({ bridge, launcher, toast: toaster, newId: () => crypto.randomUUID(), cloud, ...(scan && { scan }), ...(stay && { stay }) }));
+      // opening a computer narrows the Tasks list to it (a device setting, so the shell run again on it reads it)
+      const narrow = (peer: string): void => s.context.computerFilter?.set(peer);
+      s.register(phoneUi({ bridge, launcher, toast: toaster, newId: () => crypto.randomUUID(), cloud, narrow, ...(scan && { scan }), ...(stay && { stay }) }));
     }
     stopExtend = o.extend?.(s, toaster, platform);
     // what Android's share sheet sent: New task on this shell's computer, once it can take tasks

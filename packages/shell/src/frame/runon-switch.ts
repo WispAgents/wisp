@@ -52,9 +52,19 @@ export function computersNow(ctx: ShellContext): string[] {
   return [...(peers.includes(home) ? [home] : []), ...peers.filter((p) => p !== home)];
 }
 
-/** A computer's name: This computer for the one this app runs on. */
+/** What the computer this app runs on is called: This computer in the browser and the desktop app, which run on it.
+ *  The phone apps run on none of their computers (the one launched is only where the shell's settings come from), so
+ *  there it is its own name, as the Computers tab and the Tasks filter call it: "This computer" beside "Studio" read
+ *  as the phone (owner 2026-12-03: which computer is picked must make sense across the app). */
+export function hereName(ctx: Pick<ShellContext, 'client' | 't' | 'platform'>, peer: string = ctx.client.home()): string {
+  // peers.name falls back to the bare id: that's no name to show
+  const name = ctx.platform.phone ? ctx.client.peers.name(peer as never) : '';
+  return name && name !== peer ? name : ctx.t('shell.card.thisComputer');
+}
+
+/** A computer's name: This computer for the one this app runs on (its own name on a phone: hereName). */
 export function computerName(ctx: ShellContext, peer: string): string {
-  return peer === ctx.client.home() ? ctx.t('shell.card.thisComputer') : ctx.client.peers.name(peer as never) || peer;
+  return peer === ctx.client.home() ? hereName(ctx, peer) : ctx.client.peers.name(peer as never) || peer;
 }
 
 /** The list's computer filter: the palette on the computers alone. */

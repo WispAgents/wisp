@@ -68,6 +68,32 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   state and *Merge*; a tap opens the whole card (Steward, GitHub, Merge) in a sheet. A long first message is cut at six
   lines with *Show all*, *Jump to latest* moved to the corner instead of covering the text, the chips under the
   title are slimmer, and an answer's activity says what it was (*1 read · 3 edits ›*) instead of an eye and a number.
+- **Phone app: one computer, picked the same way everywhere.** Tapping a computer on the Computers tab switches to it
+  and shows its tasks (the Tasks title is its name; *All computers* is in its menu), New task starts on it, and an
+  empty list says *No tasks on Studio yet* with *Show all computers*. The launched computer is called by its name, not
+  *This computer*; the me menu no longer opens the desktop's *Machines* list (it showed a second Studio as *Off*);
+  Settings says whose settings they are, with *Switch*. Each computer's ⋯ menu has *Rename* and *Remove from this
+  phone*, which the app had no way to do; a rename shows at once everywhere. The bar's need badge counts only the
+  computer shown, and *All projects* shrinks to its folder icon so the computer's name no longer reads *Stu…*.
+- **Phone app polish:** Settings fills the screen on Android (it sat in a card with the list showing at both sides);
+  section headers on Computers have room above them, and iOS groups have space between them; *Stay connected*'s help
+  wraps instead of ending in *so you …*; New task's *Start* sits 16 dp from the edge; Add computer's *Name* label no
+  longer sits on the address hint; a turn's tools are at full strength (they read as disabled on a touch screen); a
+  picture My Stuff can't load shows its icon instead of a broken image.
+- **Phone app: the Computers list reads as one group of choices.** On Android the computers are an M3 Expressive
+  segmented list (tonal tiles with rounded group corners, each icon in a circle, the current one filled); on iOS the
+  grouped box is visible in light mode (it was white on white) and each computer leads with a Settings-style icon
+  tile, the current one in the accent colour.
+- **Phone app: wisp Cloud no longer sits under your computers as a sign-up block.** Signed out, the list ends with an
+  *Add a cloud computer* tile that opens a *Sign in to wisp Cloud* sheet: one line on what it is, *Continue with
+  GitHub* and *Google* at the same width, and *Use your own wisp Grid*. A phone with no computer yet has *Sign in to
+  wisp Cloud* under *Add computer*.
+- **Phone app: New task says what each setting is.** Its rows read *Runs on* … Studio, *Permissions* … Full auto and
+  *Agent* … Claude Code (a bare *Studio* didn't say it was the computer), and *Delegate…* reads as the action it is.
+- **Phone app: the Tasks bar keeps its title.** *All computers* no longer ends in *…*: the project button is the folder
+  alone when All projects is shown (its need count repeated the list's own *Needs you* head), sized and tinted as the
+  bar's other icons. In My Stuff, a doc or file without a picture shows its icon on a tile instead of a speck in a grey
+  box, and on iOS *Stay connected* sits in a visible box like the computers above it.
 - Phone app: a crew member's tasks show in the Tasks list as on the desktop, in their sections with the member's face,
   in place of the row of story bubbles and the full-screen stories (the members themselves are on the Crew tab).
 - **Right-click a project to edit or remove it** again (v1's menu, lost in v2): in the ⌘P switcher, ⌘K's Projects,

@@ -4,7 +4,7 @@
 // with no card; iOS draws an inset grouped section, and its description moves under the box as the
 // section's footer (HIG: help text in footers).
 import { createUniqueId, Show, type JSX } from 'solid-js';
-import { sub, type KitProps, type PartName, type WithChildren } from '../core/props.ts';
+import { flag, sub, type KitProps, type PartName, type WithChildren } from '../core/props.ts';
 import type { HeadingLevel } from '../content/Text.tsx';
 import { Heading } from '../content/Text.tsx';
 import { Icon } from '../content/Icon.tsx';
@@ -18,6 +18,9 @@ export interface SectionProps extends KitProps, WithChildren {
   /** Buttons at the end of the title row. */
   readonly actions?: JSX.Element;
   readonly level?: HeadingLevel;
+  /** Its rows are things to pick (computers, accounts): on Android an M3 Expressive segmented list (each row its own
+   * tonal tile, the group's outer corners large, 2 dp between); iOS keeps its inset grouped box. */
+  readonly segmented?: boolean;
 }
 
 export function Section(props: SectionProps): JSX.Element {
@@ -26,7 +29,7 @@ export function Section(props: SectionProps): JSX.Element {
   const look = usePlatform();
   const footer = (): boolean => look() === 'ios';
   return (
-    <section id={props.id} aria-labelledby={headingId} data-kit="section" data-part={part()}>
+    <section id={props.id} aria-labelledby={headingId} data-kit="section" data-part={part()} data-segmented={flag(props.segmented)}>
       <div data-kit="section-head" data-part={sub(part(), 'head')}>
         <div data-kit="section-titles">
           <Heading level={props.level ?? 3} part={sub(part(), 'title')} id={headingId}>

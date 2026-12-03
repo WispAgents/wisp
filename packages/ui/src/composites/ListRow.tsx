@@ -67,6 +67,9 @@ export interface ListRowProps extends KitProps {
   /** feed (docs/ux/2026-11-18-desktop.md #2): the quick actions (RowButton `slot` 1–3) take the time's fixed slot on
    *  hover and keyboard focus, by opacity, so the title never moves. Additive (2026-11-18). */
   readonly slots?: boolean | undefined;
+  /** A row that adds something (*Add a cloud computer* at the end of a list): its title in the accent colour and its
+   *  leading icon tinted, so it reads as an action among the things, not one more of them. Additive (2026-12-03). */
+  readonly adds?: boolean | undefined;
 }
 
 /** How many lines the row's text takes on a phone (M3 one/two/three-line list items; iOS cell heights). */
@@ -270,6 +273,7 @@ function FeedRow(props: ListRowProps & { readonly partName: PartName }): JSX.Ele
       data-current={flag(props.current)}
       data-quiet={flag(props.quiet)}
       data-strong={flag(props.strong)}
+      data-adds={flag(props.adds)}
       data-time={flag(c.time() !== undefined)}
       data-layout="feed"
       data-quick={props.quick ? String(props.quick) : undefined}
@@ -332,6 +336,7 @@ export function ListRow(props: ListRowProps): JSX.Element {
       data-current={flag(props.current)}
       data-quiet={flag(props.quiet)}
       data-strong={flag(props.strong)}
+      data-adds={flag(props.adds)}
       data-time={flag(c.time() !== undefined)}
       data-foot={flag(!!c.foot())}
       data-interactive={flag(props.onOpen !== undefined || props.href !== undefined)}

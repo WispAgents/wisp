@@ -4,7 +4,7 @@
 // from navigation; the rest (whose menu is open, the dialogs) is local to this list.
 
 import { createEffect, createMemo, createSignal, For, Match, on, onCleanup, Show, Switch, type JSX } from 'solid-js';
-import { ContextMenu, EmptyState, ProjectHead, Skeleton, Stack, VirtualList, feedDoneColumn, useDerived, useSignal, type MenuEntry } from '@wisp/ui';
+import { Button, ContextMenu, EmptyState, ProjectHead, Skeleton, Stack, VirtualList, feedDoneColumn, useDerived, useSignal, type MenuEntry } from '@wisp/ui';
 import { listFace } from '../model/list-face.ts';
 import type { ProjectColor } from '@wisp/tokens';
 import type { EntityKey } from '@wisp/client';
@@ -66,13 +66,23 @@ function ListBody(): JSX.Element {
     return id.slice(id.indexOf(':') + 1);
   });
   createEffect(() => env.model.setCrew(picked()));
+  // one computer shown (the phone's Tasks title, the sidebar's computer selector): its empty list names it and offers
+  // the rest, so an empty Studio never reads as "you have no tasks" (owner 2026-12-03: which computer is shown must be clear)
+  const computerOn = useSignal(env.shell.computerFilter?.value ?? (() => 'all'));
+  const peers = useSignal(env.client.peers.list());
+  const shownComputer = (): string | undefined => {
+    const c = computerOn();
+    return c !== 'all' && peers().length > 1 && peers().includes(c as never) ? c : undefined;
+  };
   const emptyTitle = (): string => {
     const who = picked();
     if (who !== undefined) {
       const name = members().find((m) => m.id === who)?.name;
       return name ? t('shell-list.empty.crew', { name }) : t('shell-list.empty.all');
     }
-    return t(view().filter !== 'all' ? 'shell-list.empty.project' : 'shell-list.empty.all');
+    if (view().filter !== 'all') return t('shell-list.empty.project');
+    const c = shownComputer();
+    return c ? t('shell-list.empty.computer', { name: env.client.peers.name(c as never) || c }) : t('shell-list.empty.all');
   };
   const toggled = createMemo(() => new Set(view().toggled));
   // the crew's section (a narrow browser, where there's no rail): a plugin fills shell.list:crew. The phone apps draw
@@ -118,7 +128,22 @@ function ListBody(): JSX.Element {
         when={items().length > 0}
         fallback={
           // still coming: the shape of rows, not "No tasks yet" (QA round 2 #12)
-          <Show when={listFace(0, loaded()) === 'loading'} fallback={<EmptyState icon="spark" compact title={emptyTitle()} part="list.empty" />}>
+          <Show when={listFace(0, loaded()) === 'loading'} fallback={
+              <EmptyState
+                icon="spark"
+                compact
+                title={emptyTitle()}
+                part="list.empty"
+                {...(shownComputer() && picked() === undefined && {
+                  action: (
+                    <Button variant="secondary" size="sm" part="list.empty.all-computers" onClick={() => env.shell.computerFilter?.set('all')}>
+                      {t('shell-list.empty.allComputers')}
+                    </Button>
+                  ),
+                })}
+              />
+            }
+          >
             <Stack gap="7" part="list.loading">
               <For each={[0, 1, 2, 3, 4, 5]}>
                 {() => (

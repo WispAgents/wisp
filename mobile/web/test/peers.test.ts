@@ -140,3 +140,14 @@ test('a command run while the computer is down waits, and is sent once it is bac
   assert.deepEqual(await done, { ok: true });
   assert.equal(client.commands.pending()().length, 0);
 });
+
+test('a computer renamed on the phone keeps its peer and link, and the peer takes the new name', async () => {
+  const { clock, bridge, client } = await started([ssh('a', { name: 'Studio' })]);
+  const before = client.peers.list()();
+  assert.equal(client.peers.name(peerId('ssh-a')), 'Studio');
+  await bridge.save({ id: 'a', name: 'Linux box' });
+  await settle(clock);
+  assert.equal(client.peers.name(peerId('ssh-a')), 'Linux box', 'what the Tasks title and New task read');
+  assert.deepEqual(client.peers.list()(), ['ssh-a'], 'the same peer: no reconnect');
+  assert.notEqual(client.peers.list()(), before, 'a new list, so names built off it are read again');
+});

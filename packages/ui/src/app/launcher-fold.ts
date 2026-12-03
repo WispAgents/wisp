@@ -22,6 +22,9 @@ export interface LauncherTool {
   /** a feature that's on, cleared in one press: the tool is a chip with an ✕ (docs/ux/2026-11-18-desktop.md #3).
    *  Additive (2026-11-18). */
   readonly clear?: { readonly label: string; readonly act: Act } | undefined;
+  /** what the control sets, said before its value where New task's setup is a list of rows (the phone apps: *Runs on*
+   *  … Studio); unset, nothing is drawn. Additive (2026-12-03). */
+  readonly rowLabel?: string | undefined;
 }
 
 export interface FoldExtras {
