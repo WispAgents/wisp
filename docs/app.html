@@ -166,17 +166,19 @@
   function sendSheet(b) {
     if (!sheet) {
       var u = encodeURIComponent(SEND.url), t = encodeURIComponent(SEND.text), both = encodeURIComponent(SEND.text + ' ' + SEND.url);
+      // mailto:/sms: open in place (the OS hands them to the mail or SMS app; a new tab would stay blank, and
+      // in-app browsers may drop it); the WhatsApp and Telegram web links open in a new tab, so this page stays
       var ways = [
         ['email', 'Email', 'mailto:?subject=' + encodeURIComponent(SEND.title) + '&body=' + both],
         ['text', 'Messages', 'sms:?&body=' + both],
-        ['whatsapp', 'WhatsApp', 'https://wa.me/?text=' + both],
-        ['telegram', 'Telegram', 'https://t.me/share/url?url=' + u + '&text=' + t]
+        ['whatsapp', 'WhatsApp', 'https://wa.me/?text=' + both, 1],
+        ['telegram', 'Telegram', 'https://t.me/share/url?url=' + u + '&text=' + t, 1]
       ];
       sheet = d.createElement('dialog');
       sheet.className = 'send-sheet';
       sheet.setAttribute('aria-labelledby', 'send-title');
       sheet.innerHTML = '<h2 id="send-title">Send it to your computer</h2><p class="muted small">Open the link on your computer, then run <code>npx wisp-agents</code>.</p>'
-        + '<div class="send-ways">' + ways.map(function (w) { return '<a class="btn ghost" data-send-way="' + w[0] + '" href="' + w[2] + '" target="_blank" rel="noopener">' + w[1] + '</a>'; }).join('') + '</div>'
+        + '<div class="send-ways">' + ways.map(function (w) { return '<a class="btn ghost" data-send-way="' + w[0] + '" href="' + w[2] + '"' + (w[3] ? ' target="_blank" rel="noopener"' : '') + '>' + w[1] + '</a>'; }).join('') + '</div>'
         + '<div class="install send-link"><code>trywisp.dev</code><button class="btn primary" type="button" data-send-copy>Copy link</button></div>'
         + '<button class="btn ghost send-close" type="button" data-send-close autofocus>Close</button>';
       sheet.addEventListener('click', function (ev) {
