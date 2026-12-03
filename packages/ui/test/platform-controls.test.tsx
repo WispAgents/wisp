@@ -14,7 +14,8 @@ import { Field, GestureHostProvider, Input, PlatformLookProvider, SHEET_AFTER, S
 import { phoneOverlays } from '../src/controls/phone-part.ts';
 
 const GOLDEN = JSON.parse(goldenRaw) as Record<string, string>;
-const sheets = Object.entries(import.meta.glob<string>('../src/css/platform/*.css', { query: '?raw', import: 'default', eager: true })).map(([p, raw]) => ({
+// the looks' own sheets: <look>-<part>.css (android-picker.css) is a lazy part that loads with its component
+const sheets = Object.entries(import.meta.glob<string>('../src/css/platform/*.css', { query: '?raw', import: 'default', eager: true })).filter(([p]) => /\/[^/-]+\.css$/.test(p)).map(([p, raw]) => ({
   look: p.replace(/^.*\/|\.css$/g, '') as 'android' | 'ios',
   css: raw.replace(/\/\*[^]*?\*\//g, ''),
 }));

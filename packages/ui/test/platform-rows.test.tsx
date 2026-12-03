@@ -419,7 +419,8 @@ describe('PullRefresh', () => {
 });
 
 describe('the sheets have every step-4 variant', () => {
-  const files = import.meta.glob<string>('../src/css/platform/*.css', { query: '?raw', import: 'default', eager: true });
+  // the looks' own sheets: <look>-<part>.css (android-picker.css) is a lazy part that loads with its component
+  const files = Object.fromEntries(Object.entries(import.meta.glob<string>('../src/css/platform/*.css', { query: '?raw', import: 'default', eager: true })).filter(([p]) => /\/[^/-]+\.css$/.test(p)));
   const KITS = ['list-row', 'list-row-lead', 'swipe-band', 'section-head', 'settings-group-head', 'settings-group-body', 'card', 'banner', 'pill', 'skeleton', 'empty-state', 'pull-refresh'];
   for (const [path, css] of Object.entries(files)) {
     const look = path.replace(/^.*\/|\.css$/g, '');
