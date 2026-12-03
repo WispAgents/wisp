@@ -322,6 +322,11 @@ pub async fn generated(c: &Client, cat: &Catalogue, words: &[String], argv: &[St
             if v.info.id.starts_with("later.") && s != "last" && !crate::args::short_id(&s) {
                 continue;
             }
+            // a sandbox's task is keyed `<peer>:<id>` (it lives on the sandbox's own wisp, so `runtime.get` here never
+            // finds it): `sandbox of-task --task <peer>:<id>` said "no task", exit 4
+            if v.info.id.starts_with("sandbox.") && sandbox_task_key(&s) {
+                continue;
+            }
             args[k] = Value::String(crate::scripted::task_id(c, &s).await?);
         }
     }
@@ -360,6 +365,12 @@ pub async fn generated(c: &Client, cat: &Catalogue, words: &[String], argv: &[St
 /// `wisp goal set <task> <name>`: one word after the task is a declared goal's name, refused when no goal has it, as
 /// `--goal` is at launch; `--text "…"` (or several words, which no name is) sets words. True: the word was sent as a
 /// name. Audit G16: `wisp goal set <task> nevr`, a typo of `never`, silently became the goal "nevr".
+/// A task as the app keys one on another wisp, `<peer>:<id>` (both parts plain words), which only that wisp knows.
+fn sandbox_task_key(s: &str) -> bool {
+    let plain = |w: &str| !w.is_empty() && w.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
+    s.split_once(':').is_some_and(|(peer, id)| plain(peer) && plain(id))
+}
+
 fn goal_by_name(id: &str, rest: &[String], args: &mut Value) -> bool {
     let flag = |f: &str| rest.iter().any(|a| a == f || a.starts_with(&format!("{f}=")));
     if id != "goal.set" || flag("--text") || flag("--name") {
@@ -565,6 +576,18 @@ mod tests {
     use std::path::PathBuf;
 
     use super::*;
+
+    /// ADR-0162: a sandbox's task, keyed `<peer>:<id>`, goes as typed (`runtime.get` here never finds it); `last`, a
+    /// short id, a bare id or something else isn't one.
+    #[test]
+    fn a_sandbox_task_key_is_a_peer_and_an_id() {
+        assert!(sandbox_task_key("26a7be:01a239627f4671938bfb0c67651c0471"));
+        assert!(!sandbox_task_key("01a239627f4671938bfb0c67651c0471"));
+        assert!(!sandbox_task_key("last"));
+        assert!(!sandbox_task_key(":01a2"));
+        assert!(!sandbox_task_key("26a7be:"));
+        assert!(!sandbox_task_key("a b:c"));
+    }
 
     /// Audit G16: the word after the task is a goal's name; `--text`, or several words, are words.
     #[test]
