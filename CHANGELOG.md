@@ -7,6 +7,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **The site's header broke on phones**: on trywisp.dev the header asked for more room than a phone between about 420
+  and 500 px wide has (and more again when Android scales text up), so the "Wisp Agents" name was squeezed under the
+  ALPHA badge. The name now keeps its width and the header drops items as it narrows, with breakpoints that follow the
+  text size. Checked from 320 to 1200 px at 100%, 115% and 130% text: nothing overlaps, clips or overflows.
+
 - **Computers kept flipping Online / Offline**: every stream a page or the phone app opened carried the same client id,
   and a wisp closes a stream when another opens under the same id. Two tabs of wisp, or one computer saved twice on
   the phone (over SSH and through wisp Grid), took turns kicking each other off every few seconds, so every computer

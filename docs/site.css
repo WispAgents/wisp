@@ -57,26 +57,33 @@ pre { margin: 0; padding: 16px 18px; background: var(--code); border: 1px solid 
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 /* nav */
-.nav { position: sticky; top: 0; z-index: 5; background: color-mix(in srgb, var(--bg) 86%, transparent); backdrop-filter: saturate(1.4) blur(12px); -webkit-backdrop-filter: saturate(1.4) blur(12px); border-bottom: 1px solid var(--line); }
+.nav { container: nav / inline-size; position: sticky; top: 0; z-index: 5; background: color-mix(in srgb, var(--bg) 86%, transparent); backdrop-filter: saturate(1.4) blur(12px); -webkit-backdrop-filter: saturate(1.4) blur(12px); border-bottom: 1px solid var(--line); }
 .nav-in { display: flex; align-items: center; gap: 20px; height: 60px; }
-.brand { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); text-decoration: none; font-weight: 700; font-size: 1.15rem; letter-spacing: -0.02em; white-space: nowrap; }
+.brand { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); text-decoration: none; font-weight: 700; font-size: 1.15rem; letter-spacing: -0.02em; white-space: nowrap; flex: none; }
 .brand svg { width: 30px; height: 20px; }
 .alpha-note { margin: 8px 0 0; }
 /* the alpha badge beside the brand in the header: the word says it (not only the colour); one line at every width */
-.alpha { flex: none; display: inline-flex; align-items: center; height: 20px; padding: 0 8px; margin-left: -10px; border: 1px solid var(--accent); border-radius: 999px; background: color-mix(in srgb, var(--accent) 12%, var(--bg)); color: var(--accent); font-size: 0.7rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; white-space: nowrap; }
-.links { display: flex; gap: 4px; margin-left: 8px; flex: 1; min-width: 0; overflow: hidden; }
+.alpha { flex: none; display: inline-flex; align-items: center; height: 20px; padding: 0 8px; margin-left: -6px; border: 1px solid var(--accent); border-radius: 999px; background: color-mix(in srgb, var(--accent) 12%, var(--bg)); color: var(--accent); font-size: 0.7rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; white-space: nowrap; }
+.links { display: flex; gap: 4px; margin-left: 8px; flex: 1; min-width: 0; }
 .links a { color: var(--muted); text-decoration: none; padding: 6px 10px; border-radius: 8px; white-space: nowrap; font-size: 0.95rem; }
 .links a:hover, .links a[aria-current] { color: var(--fg); background: var(--bg2); }
 .nav .btn { padding: 7px 14px; font-size: 0.92rem; }
 .gh { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; color: var(--muted); text-decoration: none; font-size: 0.92rem; white-space: nowrap; }
 .gh svg { width: 18px; height: 18px; }
-@media (max-width: 860px) { .links .opt { display: none; } }
-@media (max-width: 620px) { .links { display: none; } .gh span { display: none; } .nav-in { gap: 12px; } }
+/* The header never squeezes: the brand keeps its width (flex: none) and items step out by breakpoint. The breakpoints
+   are container queries in em (relative to the header's font), so they move with the text when a phone or an in-app
+   browser scales text up (Android text zoom); px media queries let the brand slide under the alpha badge there.
+   Checked in Chrome from 320 to 1200 px at 100% and 115% text: nothing overlaps, clips or overflows. */
+@container nav (max-width: 66.25em) { .links .opt { display: none; } }
+@container nav (max-width: 56.25em) { .gh span { display: none; } }
+@container nav (max-width: 47.5em) { .links { display: none; } }
+@container nav (max-width: 38.75em) { .nav-in { gap: 12px; } }
 .d-short { display: none; }
-@media (max-width: 620px) { .gh { display: none; } .nav .btn.demo { margin-left: auto; } }
-@media (max-width: 420px) { .d-long { display: none; } .d-short { display: inline; } }
-@media (max-width: 360px) { .nav .alpha { display: none; } }
-@media (max-width: 420px) { .nav-in { gap: 8px; } .brand { font-size: 0.98rem; gap: 6px; } .alpha { margin-left: -4px; padding: 0 6px; font-size: 0.65rem; } .nav .btn { padding: 6px 11px; font-size: 0.85rem; } }
+@container nav (max-width: 38.75em) { .gh { display: none; } .nav .btn.demo { margin-left: auto; } }
+@container nav (max-width: 32.5em) { .d-long { display: none; } .d-short { display: inline; } }
+@container nav (max-width: 25em) { .nav .alpha { display: none; } }
+@container nav (max-width: 32.5em) { .nav-in { gap: 8px; } .brand { font-size: 0.98rem; gap: 6px; } .alpha { margin-left: -2px; padding: 0 6px; font-size: 0.65rem; } .nav .btn { padding: 6px 11px; font-size: 0.85rem; } }
+@container nav (max-width: 21.25em) { .nav .btn.demo { display: none; } .nav .btn.primary { margin-left: auto; } .nav-in { gap: 6px; } .brand { font-size: 0.92rem; } .nav .btn { padding: 5px 9px; font-size: 0.82rem; } }
 
 /* buttons */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 11px 18px; border-radius: 999px; font-weight: 600; font-size: 1rem; text-decoration: none; border: 1px solid transparent; cursor: pointer; white-space: nowrap; font-family: inherit; line-height: 1.2; }
