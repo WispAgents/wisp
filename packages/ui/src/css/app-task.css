@@ -948,8 +948,10 @@
     bottom: 0;
     z-index: 2;
     margin-top: auto;
-    padding: 14px 0 var(--space-7);
-    background: linear-gradient(transparent, var(--bg) 22px);
+    --dock-floor: var(--space-7);
+    padding: 14px 0 var(--dock-floor);
+    /* clear over the box, so the turns scrolling past show through its glass; a solid floor under it */
+    background: linear-gradient(transparent calc(100% - var(--dock-floor)), var(--bg) 0);
   }
   /* following the end (hold-view, follow.ts): the page pins the end itself, so the browser's scroll anchoring stays out
      of it (it would hold a line above the end as chunks land); a reader who left keeps it, which holds their line */
@@ -1278,6 +1280,19 @@
   }
   [data-kit='reply-box']:focus-within {
     border-color: color-mix(in srgb, var(--accent) 55%, var(--line-2));
+  }
+  /* the docked reply box is glass: the turns the reader scrolls show blurred behind it (owner, 2026-12-03) */
+  [data-kit='it-dock'] [data-kit='reply-box'] {
+    background: color-mix(in srgb, var(--surface) 58%, transparent);
+    -webkit-backdrop-filter: blur(10px) saturate(1.5);
+    backdrop-filter: blur(10px) saturate(1.5);
+  }
+  [data-kit='it-dock'] [data-kit='reply-box']:not(:focus-within) {
+    background: color-mix(in srgb, var(--surface-2) 50%, transparent);
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    [data-kit='it-dock'] [data-kit='reply-box'] { background: var(--surface); backdrop-filter: none; }
+    [data-kit='it-dock'] [data-kit='reply-box']:not(:focus-within) { background: var(--surface-2); }
   }
   [data-kit='stage'][data-layout='stack'] [data-kit='reply-box']:not([data-awake]) > [data-kit='c-bar'] {
     display: none;

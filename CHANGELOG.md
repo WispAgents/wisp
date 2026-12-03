@@ -7,6 +7,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **The reply box is glass**: scroll back through a task and its turns pass behind the reply box, blurred, instead of
+  being cut off above it. *Reduce transparency* (macOS Accessibility) keeps it solid.
 - **Guide: your own PR reviewer on a hub** ([docs](https://trywisp.dev/docs/guides/declare/pr-reviewer/)): a
   CodeRabbit-style reviewer declared as code on a team hub. It posts a summary comment it keeps up to date, line
   comments with suggested fixes, reviews again on each push and answers `@wisp-review` in the PR. Two signed GitHub
