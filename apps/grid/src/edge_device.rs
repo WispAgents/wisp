@@ -1,5 +1,6 @@
 //! The device API and its page on the grid's own address (v1 grid/server.js): RFC 8628 sign-in (`/api/device/code`,
-//! `/api/device/token`, `/activate`), a device signing itself out (`/api/device/revoke`, ADR-0078), and the dev sign-in.
+//! `/api/device/token`, `/activate`), a device signing itself out (`/api/device/revoke`, ADR-0078), a phone signed in
+//! by a computer's QR (`/api/device/pair`, `/api/device/pair/redeem`, ADR-0161), and the dev sign-in.
 
 use http::{HeaderMap, Method};
 use serde_json::{Value, json};
@@ -27,8 +28,10 @@ impl Grid {
         who: &Who,
     ) -> Option<Result<Resp>> {
         let (m, p) = (method.as_str(), parts);
-        let ours = matches!((m, p), ("POST", ["api", "device", "code" | "token" | "revoke"] | ["api", "computers"]))
-            || matches!((m, p), ("GET" | "POST", ["activate"]))
+        let ours = matches!(
+            (m, p),
+            ("POST", ["api", "device", "code" | "token" | "revoke" | "pair"] | ["api", "device", "pair", "redeem"] | ["api", "computers"])
+        ) || matches!((m, p), ("GET" | "POST", ["activate"]))
             || matches!(
                 (m, p),
                 (
@@ -69,6 +72,33 @@ impl Grid {
             }
             ("POST", ["api", "device", "token"]) => self.device_token(h, bytes),
             ("POST", ["api", "device", "revoke"]) => self.device_revoke(h),
+            // Add to your phone (ADR-0161): a signed-in computer's one-time code for a QR, and the phone redeeming it
+            ("POST", ["api", "device", "pair"]) => {
+                let Who::Device(user, device) = who else { return Err(bad("Sign in with this computer first.", 401)) };
+                if let Some(r) = no(&may(Credential::Device, Reach::GridDevice)) {
+                    return Ok(r);
+                }
+                let (code, expires) = self.accounts.pair_code(user, device)?;
+                Ok(json(200, &json!({ "code": code, "grid": self.cfg.public_url, "expiresAt": expires })))
+            }
+            ("POST", ["api", "device", "pair", "redeem"]) => {
+                // public, so counted per address: a script can't guess at codes (256 bits each, and these few tries)
+                let ip = client_ip(peer, h);
+                self.limits.hit(&format!("devpair|{ip}"), 10, self.clock.now_ms())?;
+                let b = parse_body(h, bytes)?;
+                let code = b.get("code").and_then(Value::as_str).unwrap_or_default();
+                let name = b.get("name").and_then(Value::as_str).unwrap_or_default();
+                Ok(match self.accounts.pair_redeem(code, name)? {
+                    Some((token, user)) => json(
+                        200,
+                        &json!({ "token": token, "user": { "handle": user.handle, "name": user.name }, "instance": self.instance(&user) }),
+                    ),
+                    None => json(
+                        400,
+                        &json!({ "error": "invalid_grant", "message": "This code was used or is too old. Show the QR code again on your computer." }),
+                    ),
+                })
+            }
             ("GET" | "POST", ["activate"]) => self.activate(method, h, peer, bytes, q),
             ("GET", ["auth", "dev"]) => self.dev_sign_in(q),
             ("GET", ["events"]) => Ok(self.events(match who {

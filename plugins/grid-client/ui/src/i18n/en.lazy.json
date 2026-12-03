@@ -85,5 +85,13 @@
   "grid-client.shares.kind.app": "App",
   "grid-client.shares.kind.plugin": "Plugin",
   "grid-client.shares.kind.report": "Report",
-  "grid-client.shares.kind.other": "Share"
+  "grid-client.shares.kind.other": "Share",
+  "grid-client.phone.signInFirst": "First sign this computer in to a wisp Grid. The phone then signs in to the same account with one scan.",
+  "grid-client.phone.addFirst": "Put this computer on your grid first, so the phone can reach it from anywhere.",
+  "grid-client.phone.qr": "QR code that signs the wisp phone app in to {grid}",
+  "grid-client.phone.how": "Signs the phone in to {grid} as {handle}. This computer and your others show up there.",
+  "grid-client.phone.once": "Works once, for two minutes. A new code shows here before then.",
+  "grid-client.phone.making": "Asking the grid for a code…",
+  "grid-client.phone.failed": "The grid didn't give a code.",
+  "grid-client.phone.again": "Try again"
 }

@@ -13,6 +13,7 @@ pub mod hosts;
 pub mod mirror;
 pub mod negotiate;
 pub mod peer_client;
+pub mod phone;
 pub mod reachable;
 pub mod reply;
 pub mod route;

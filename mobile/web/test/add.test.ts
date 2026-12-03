@@ -86,3 +86,8 @@ test('the_stay_connected_switch_asks_the_native_side_once_per_change_and_keeps_t
   scope.dispose();
   assert.equal(fns.size, 0, 'the scope takes its listener with it');
 });
+
+test('a_scanned_grid_code_signs_in_rather_than_adding_an_ssh_computer', () => {
+  const code = `wgp_${'b'.repeat(43)}`;
+  assert.deepEqual(scanOutcome({ text: `wisp+grid://grid.trywisp.dev?pair=${code}&name=Studio` }), { kind: 'grid', grid: 'https://grid.trywisp.dev', code, name: 'Studio' });
+});

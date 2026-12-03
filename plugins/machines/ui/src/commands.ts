@@ -49,6 +49,23 @@ export interface Reachability {
   readonly supported: boolean;
 }
 
+/** *Add to your phone* (ADR-0161): a code per way the phone reaches this computer, tailnet first. */
+export interface PhoneCode {
+  readonly via: 'tailscale' | 'lan';
+  readonly host: string;
+  readonly code: string;
+  readonly fingerprint: string;
+  readonly qr: readonly string[];
+}
+export interface PhonePairing {
+  readonly user: string;
+  readonly hostname: string;
+  readonly ssh: { readonly running: boolean; readonly banner: string; readonly port: number };
+  readonly supported: boolean;
+  readonly fingerprint?: string | null;
+  readonly codes: readonly PhoneCode[];
+}
+
 const drop = (base: EntityReader, peer: PeerId, id: string): EntityOps => {
   const k = entityKey(peer, id);
   return base.peek(PEER, k) ? [{ e: PEER, id: k, op: 'del' }] : [];
@@ -80,6 +97,8 @@ export const disconnect = defineCommand<{ peer: PeerId; id: string }>({ id: 'mac
 export const removeMachine = defineCommand<{ peer: PeerId; id: string }>({ id: 'machines.remove', owner: (a) => a.peer, wire: (a) => ({ id: a.id }), optimistic: (base, a) => drop(base, a.peer, a.id) });
 
 export const reachable = defineCommand<{ peer: PeerId }, Reachability>({ id: 'machines.reachable', owner: (a) => a.peer, wire: () => ({}), optimistic: 'none', pending: 'the Re-check button' });
+
+export const phoneCode = defineCommand<{ peer: PeerId }, PhonePairing>({ id: 'machines.phoneCode', owner: (a) => a.peer, wire: () => ({}), optimistic: 'none', pending: 'the QR code skeleton' });
 
 export const updateMachine = defineCommand<{ peer: PeerId; id: string } & MachineForm>({
   id: 'machines.update',

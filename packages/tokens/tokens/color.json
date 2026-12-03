@@ -47,6 +47,10 @@
     "term-good": { "light": "#4cc38a", "dark": "#4cc38a" },
     "term-bad": { "light": "#ff6369", "dark": "#ff6369" }
   },
+  "qr": {
+    "qr-paper": { "light": "#ffffff", "dark": "#ffffff", "$doc": "a QR code's ground: white in both themes, as cameras read dark modules on light" },
+    "qr-ink": { "light": "#000000", "dark": "#000000", "$doc": "a QR code's modules" }
+  },
   "syntax": {
     "tk-k": { "light": "#cf222e", "dark": "#ff7b72", "$doc": "keyword" },
     "tk-s": { "light": "#0a3069", "dark": "#a5d6ff", "$doc": "string" },

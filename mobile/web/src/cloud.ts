@@ -216,16 +216,33 @@ export async function pollFlow(f: Flow, d: PollDeps, signal: AbortSignal, nudge?
     // invalid_grant: the code was used already or the grid forgot it (apps/grid accounts.rs poll): start again
     if (e === 'expired_token' || e === 'invalid_grant') throw new CloudError('expired');
     if (e) throw new CloudError('notGrid', str(b['error_description']) || e);
-    const user = rec(b['user']);
-    const inst = rec(b['instance']);
-    const handle = str(user['handle']) || str(inst['handle']);
-    return {
-      token,
-      handle,
-      name: str(user['name']) || handle,
-      instance: { url: str(inst['url']), name: str(inst['name']) || 'Cloud' },
-    };
+    return grantedOf(b, token);
   }
+}
+
+/** The grid's answer to a sign-in that worked (the device flow's token, or a redeemed pairing code). */
+function grantedOf(b: Record<string, unknown>, token: string): Granted {
+  const user = rec(b['user']);
+  const inst = rec(b['instance']);
+  const handle = str(user['handle']) || str(inst['handle']);
+  return {
+    token,
+    handle,
+    name: str(user['name']) || handle,
+    instance: { url: str(inst['url']), name: str(inst['name']) || 'Cloud' },
+  };
+}
+
+/** *Add to your phone* through the grid (ADR-0161): the desktop's one-time code, redeemed for this phone's own device
+ *  token (`POST /api/device/pair/redeem`). Used or too old: 'expired' (the desktop shows a new one); a grid from
+ *  before it: 'notGrid'. */
+export async function redeemPair(fetch: FetchLike, grid: string, code: string, name: string, signal?: AbortSignal): Promise<Granted> {
+  const r = await call(fetch, `${grid}/api/device/pair/redeem`, { method: 'POST', body: { code, name }, ...(signal && { signal }) });
+  const b = rec(r.body);
+  const token = str(b['token']);
+  if (r.status === 200 && token.startsWith('wgd_')) return grantedOf(b, token);
+  if (str(b['error']) === 'invalid_grant') throw new CloudError('expired');
+  throw new CloudError(r.status === 404 ? 'notGrid' : 'unreachable', str(b['message']) || str(b['error']) || `HTTP ${r.status}`);
 }
 
 /** AbortSignal.any for WebViews older than it (Chrome 116, Safari 17.4), with the way to take its listeners off (one

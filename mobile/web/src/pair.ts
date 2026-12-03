@@ -4,6 +4,7 @@
 // (before the password is sent). Typed by hand there is no pin: the first key is shown and kept.
 
 import type { SshComputer } from './bridge.ts';
+import { gridUrl } from './cloud.ts';
 
 const FINGERPRINT = /^SHA256:[A-Za-z0-9+/]{43}$/;
 
@@ -32,4 +33,21 @@ export function fromPairingCode(text: string): Omit<SshComputer, 'id'> | undefin
   const at = host.includes(':') ? `[${host}]` : host;
   const name = (u.searchParams.get('name') ?? '').trim() || host;
   return { kind: 'ssh', name, target: port === 22 ? `${user}@${at}` : `${user}@${at}:${port}`, ...(port !== 22 && { sshPort: port }), fingerprint: fp };
+}
+
+/** *Add to your phone* through the grid (ADR-0161): `wisp+grid://<grid host>?pair=wgp_…&name=Studio`. The grid's
+ *  address as the sign-in's own field reads it (https, or http on a loopback grid), the one-time code, and the
+ *  computer's name for the toast; undefined for anything else. */
+export function fromGridCode(text: string): { readonly grid: string; readonly code: string; readonly name: string } | undefined {
+  const s = text.trim();
+  if (!s.startsWith('wisp+grid://')) return undefined;
+  const rest = s.slice('wisp+grid://'.length);
+  const q = rest.indexOf('?');
+  if (q <= 0) return undefined;
+  const grid = gridUrl(rest.slice(0, q));
+  if (typeof grid !== 'string') return undefined;
+  const params = new URLSearchParams(rest.slice(q + 1));
+  const code = params.get('pair') ?? '';
+  if (!/^wgp_[A-Za-z0-9_-]{20,}$/.test(code)) return undefined;
+  return { grid, code, name: (params.get('name') ?? '').trim() };
 }

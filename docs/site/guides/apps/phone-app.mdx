@@ -20,9 +20,12 @@ when the app is out.
 
 The app is built for each phone: Material design on Android, Apple's look on iPhone. Every wisp feature is in it.
 
-- **Your computers, anywhere.** Sign in to wisp Cloud with **Continue with GitHub** or **Continue with Google**.
-  Your cloud wisp and every computer you put on the Grid show up; tap one to work there. Or add a computer over
-  SSH: its address and your password or key, with its host key checked by a QR code.
+- **Your computers, anywhere.** On your computer, open avatar → **Machines** → **Add to your phone**. On the phone,
+  tap **Add computer** → **Scan from your computer** and point it at the QR code. The **wisp Grid** way (the
+  default) signs the phone in to your Grid account with that one scan: no password, no browser. Your cloud wisp
+  and every computer you put on the Grid show up. If the computer isn't on a Grid yet, the pane asks you to sign
+  in first. The **Tailscale** and **Same Wi-Fi** ways add the computer over SSH instead, with its host key pinned
+  by the QR code. You can also sign in on the phone with **Continue with GitHub** or **Continue with Google**.
 - **Tasks:** start one, follow it live, answer its questions, and read the report.
 - **Swipe a task:** right to **Mark done**, left to **Save for later**. Each swipe also has a button. Swipe the
   task's header to go to the next or previous task.
@@ -49,8 +52,10 @@ In the browser (`wisp --browser`, or your cloud wisp) it's the same window, menu
 <Shot name="settings-machines" alt="Settings → Machines: computers over SSH, Tailscale, and Reach this computer from anywhere" />
 </TabItem>
 <TabItem label="Phone app">
-This is switched on at the computer itself (see the Desktop app tab). Then, in the phone app, open **Computers**
-and sign in to wisp Cloud with GitHub or Google: the computer shows in the list.
+This is switched on at the computer itself (see the Desktop app tab). Then, on the computer, open **Machines** →
+**Add to your phone**, and in the phone app tap **Add computer** → **Scan from your computer**. One scan signs the
+phone in to the same account, and the computer shows in the list. Or sign in to wisp Cloud on the phone with GitHub
+or Google.
 </TabItem>
 <TabItem label="TUI">
 Send `/grid-client computer --on`.

@@ -100,6 +100,11 @@
         "readOnly": true
       },
       {
+        "id": "machines.phoneCode",
+        "title": "The QR code the wisp phone app scans to add this computer",
+        "readOnly": true
+      },
+      {
         "id": "machines.call",
         "title": "A request to a computer's wisp"
       },

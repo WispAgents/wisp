@@ -290,3 +290,46 @@ mod tests {
         assert_eq!(label_host("http://wisp.localhost:8080", "ada").as_deref(), Some("ada.wisp.localhost:8080"));
     }
 }
+
+/// *Add to your phone* through the grid (ADR-0161): what the phone app's *Scan from your computer* reads,
+/// `wisp+grid://<grid host>?pair=wgp_…&name=…`. The phone redeems the one-time code at that grid
+/// (`https`, or `http` on a loopback grid, as its own grid field reads an address) for a device token of its own.
+pub fn phone_code(grid: &str, code: &str, name: &str) -> String {
+    let host = grid.trim_end_matches('/').split("://").nth(1).unwrap_or(grid).trim_end_matches('/');
+    let enc = |s: &str| -> String {
+        s.bytes()
+            .map(|b| {
+                if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.' | b'_' | b'~') {
+                    char::from(b).to_string()
+                } else {
+                    format!("%{b:02X}")
+                }
+            })
+            .collect()
+    };
+    format!("wisp+grid://{host}?pair={}&name={}", enc(code), enc(name))
+}
+
+/// A QR's modules, a row per line, `1` dark, no quiet zone (the kit's `QrCode` draws it); empty when too long.
+pub fn qr(text: &str) -> Vec<String> {
+    let Ok(q) = qrcode::QrCode::with_error_correction_level(text.as_bytes(), qrcode::EcLevel::M) else { return Vec::new() };
+    let dark: Vec<bool> = q.to_colors().into_iter().map(|c| c == qrcode::Color::Dark).collect();
+    dark.chunks(q.width()).map(|r| r.iter().map(|&d| if d { '1' } else { '0' }).collect()).collect()
+}
+
+#[cfg(test)]
+mod phone_tests {
+    use super::*;
+
+    #[test]
+    fn the_phone_reads_the_grid_and_the_code() {
+        let code = "wgp_AbC-_9";
+        assert_eq!(
+            phone_code("https://grid.trywisp.dev", code, "Studio Mac"),
+            "wisp+grid://grid.trywisp.dev?pair=wgp_AbC-_9&name=Studio%20Mac"
+        );
+        assert_eq!(phone_code("http://wisp.localhost:4900/", code, "x"), "wisp+grid://wisp.localhost:4900?pair=wgp_AbC-_9&name=x");
+        let q = qr(&phone_code("https://grid.trywisp.dev", &format!("wgp_{}", "A".repeat(43)), "Studio"));
+        assert!(q.len() >= 21 && q.iter().all(|r| r.len() == q.len()));
+    }
+}

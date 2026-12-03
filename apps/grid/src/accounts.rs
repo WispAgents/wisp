@@ -21,7 +21,10 @@ use crate::rows::UserRow;
 
 #[path = "accounts_devices.rs"]
 mod devices;
+#[path = "accounts_pair.rs"]
+mod pair;
 pub use devices::{CODE_TTL_MS, INTERVAL_S, LIVE_CODES, LIVE_CODES_PER_IP, Pending, Poll, Revoked, computer_slug, normal_code};
+pub use pair::{LIVE_PAIRS_PER_USER, PAIR_TTL_MS};
 
 const DAY: i64 = 24 * 3_600_000;
 const SESSION_MS: i64 = 30 * DAY;

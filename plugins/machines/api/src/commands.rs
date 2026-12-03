@@ -6,7 +6,7 @@ use serde_json::Value;
 use ts_rs::TS;
 use wisp_kernel::Command;
 
-use crate::rows::{FoundHost, MirrorRow, PeerView, Reachability, SshHost};
+use crate::rows::{FoundHost, MirrorRow, PeerView, PhonePairing, Reachability, SshHost};
 
 /// Input to `machines.add` and `machines.update`.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
@@ -190,6 +190,14 @@ command!(Sessions, "machines.sessions", SessionsArgs, Vec<MirrorRow>, read_only 
 command!(Hosts, "machines.hosts", NoArgs, Vec<SshHost>, read_only = true);
 command!(Discover, "machines.discover", NoArgs, Vec<FoundHost>, read_only = true);
 command!(Reachable, "machines.reachable", NoArgs, Reachability, read_only = true);
+command!(
+    /// *Add to your phone* (ADR-0161): the QR the phone app scans, this computer's host key pinned
+    Pairing,
+    "machines.phoneCode",
+    NoArgs,
+    PhonePairing,
+    read_only = true
+);
 command!(CallPeer, "machines.call", CallArgs, Value);
 command!(Route, "machines.route", RouteArgs, Value);
 command!(

@@ -15,6 +15,8 @@ export type StateColor = 'good' | 'warn' | 'bad' | 'info';
 export type DiffColor = 'add' | 'del' | 'add-bg' | 'del-bg' | 'add-strong';
 /** Colour tokens in the term group. */
 export type TermColor = 'term-bg' | 'term-ink' | 'term-soft' | 'term-dim' | 'term-line' | 'term-good' | 'term-bad';
+/** Colour tokens in the qr group. */
+export type QrColor = 'qr-paper' | 'qr-ink';
 /** Colour tokens in the syntax group. */
 export type SyntaxColor = 'tk-k' | 'tk-s' | 'tk-c' | 'tk-n' | 'tk-t';
 /** Colour tokens in the spirit group. */
@@ -22,7 +24,7 @@ export type SpiritColor = 'spirit-eye' | 'spirit-trim' | 'spirit-shine' | 'spiri
 /** Colour tokens in the project group. */
 export type ProjectColor = 'pc-violet' | 'pc-teal' | 'pc-amber' | 'pc-rose' | 'pc-sky' | 'pc-lime' | 'pc-orange' | 'pc-indigo' | 'pc-slate';
 /** Every colour token. */
-export type ColorToken = SurfaceColor | InkColor | LineColor | AccentColor | StateColor | DiffColor | TermColor | SyntaxColor | SpiritColor | ProjectColor;
+export type ColorToken = SurfaceColor | InkColor | LineColor | AccentColor | StateColor | DiffColor | TermColor | QrColor | SyntaxColor | SpiritColor | ProjectColor;
 /** What something means: pills, banners, buttons, text. */
 export type Tone = 'neutral' | 'accent' | 'good' | 'warn' | 'bad' | 'info';
 /** The spacing scale (gap, padding, margin). */
@@ -56,7 +58,7 @@ export const TONES: readonly Tone[] = ['neutral', 'accent', 'good', 'warn', 'bad
 export const SPACES: readonly Space[] = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
 export const RADII: readonly Radius[] = ['xs', 'sm', 'md', 'control', 'lg', 'xl', 'pill'];
 export const FONT_SIZES: readonly FontSize[] = ['xs', 'sm', 'md', 'lg', 'xl', 'title', 'display'];
-export const COLORS: readonly ColorToken[] = ['bg', 'bg-2', 'rail', 'sunk', 'panel', 'surface', 'surface-2', 'ink', 'ink-2', 'muted', 'faint', 'line', 'line-2', 'accent', 'accent-ink', 'accent-soft', 'on-accent', 'good', 'warn', 'bad', 'info', 'add', 'del', 'add-bg', 'del-bg', 'add-strong', 'term-bg', 'term-ink', 'term-soft', 'term-dim', 'term-line', 'term-good', 'term-bad', 'tk-k', 'tk-s', 'tk-c', 'tk-n', 'tk-t', 'spirit-eye', 'spirit-trim', 'spirit-shine', 'spirit-gold', 'spirit-leaf', 'spirit-blush', 'pc-violet', 'pc-teal', 'pc-amber', 'pc-rose', 'pc-sky', 'pc-lime', 'pc-orange', 'pc-indigo', 'pc-slate'];
+export const COLORS: readonly ColorToken[] = ['bg', 'bg-2', 'rail', 'sunk', 'panel', 'surface', 'surface-2', 'ink', 'ink-2', 'muted', 'faint', 'line', 'line-2', 'accent', 'accent-ink', 'accent-soft', 'on-accent', 'good', 'warn', 'bad', 'info', 'add', 'del', 'add-bg', 'del-bg', 'add-strong', 'term-bg', 'term-ink', 'term-soft', 'term-dim', 'term-line', 'term-good', 'term-bad', 'qr-paper', 'qr-ink', 'tk-k', 'tk-s', 'tk-c', 'tk-n', 'tk-t', 'spirit-eye', 'spirit-trim', 'spirit-shine', 'spirit-gold', 'spirit-leaf', 'spirit-blush', 'pc-violet', 'pc-teal', 'pc-amber', 'pc-rose', 'pc-sky', 'pc-lime', 'pc-orange', 'pc-indigo', 'pc-slate'];
 
 /** Layout widths in px, for JS (matchMedia, ResizeObserver). */
 export const BREAKPOINTS = {

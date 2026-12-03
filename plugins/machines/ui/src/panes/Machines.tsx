@@ -28,7 +28,7 @@ export default function Machines(props: { readonly client: PluginClient }): JSX.
       .filter((p) => !p.data?.['sandbox'])
       .sort((a, b) => a.name.localeCompare(b.name));
   const r = () => reach();
-  const [managing, setManaging] = createSignal(false);
+  const [managing, setManaging] = createSignal<false | 'list' | 'phone'>(false);
   const copy = (cmd: string): void => {
     void navigator.clipboard?.writeText(cmd).catch(() => {});
   };
@@ -48,8 +48,20 @@ export default function Machines(props: { readonly client: PluginClient }): JSX.
           title={t('machines.title')}
           description={summary()}
           control={
-            <Button size="sm" variant="ghost" part="machines.manage" onClick={() => setManaging(true)}>
+            <Button size="sm" variant="ghost" part="machines.manage" onClick={() => setManaging('list')}>
               {t('machines.manage')}
+            </Button>
+          }
+        />
+      </SettingsGroup>
+      <SettingsGroup part="machines.phone.open">
+        <SettingsRow
+          part="machines.phone.row"
+          title={t('machines.phone')}
+          description={t('machines.phone.row')}
+          control={
+            <Button size="sm" variant="ghost" icon="phone" part="machines.phone.show" onClick={() => setManaging('phone')}>
+              {t('machines.phone.show')}
             </Button>
           }
         />
@@ -136,7 +148,7 @@ export default function Machines(props: { readonly client: PluginClient }): JSX.
         </Show>
       </SettingsGroup>
       <Show when={managing()}>
-        <MachinesDialog client={c} onClose={() => setManaging(false)} />
+        <MachinesDialog client={c} focusPhone={managing() === 'phone'} onClose={() => setManaging(false)} />
       </Show>
     </>
   );
