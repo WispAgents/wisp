@@ -1,6 +1,8 @@
 // The Computers destination (ADR-0065 steps 8 and 13, design/mobile.md §A.2): the saved computers, each with how it's
-// reached and its state as a word, the launched one marked; a tap launches it (the shell runs on it and shows its tasks,
-// in the same frame: launch() only switches the home and navigates). *Add computer* in the bar: *Scan from your
+// reached and its state as a word, the launched one marked *Current*; a tap on a row switches to it: the shell runs on
+// it and the Tasks list shows its tasks (the list's computer filter narrows to it, owner 2026-12-03: the computer you
+// picked is the one you see and the one New task starts on), in the same frame. Each row's ⋮ has Open, Rename and
+// Remove from this phone (a computer from a wisp Cloud account is that account's: it has none). *Add computer* in the bar: *Scan from your
 // computer* (the desktop's QR through the native scanner, the key pinned) or the address typed by hand. A computer
 // whose key changed says so on its row, with *Trust the new key* behind a confirmation. *Stay connected* (the
 // background connection) shows while an SSH computer without push is saved, ON unless turned off. wisp Cloud (step 14,
@@ -9,7 +11,7 @@
 import { createSignal, For, onCleanup, Show, type JSX } from 'solid-js';
 import type { PeerId, PluginClient } from '@wisp/client';
 import type { Scanned } from '@wisp/shell/platform';
-import { Button, Dialog, IconButton, EmptyState, Field, Input, ListRow, Pill, Scroll, Section, Sheet, Switch, Text, TopAppBar, useSignal, type Toaster } from '@wisp/ui';
+import { Button, Dialog, IconButton, EmptyState, Field, Icon, Input, ListRow, Menu, Pill, Scroll, Section, SettingsGroup, SettingsRow, Sheet, Stack, Switch, Text, TopAppBar, useSignal, type IconName, type MenuEntry, type Toaster } from '@wisp/ui';
 import type { Tone } from '@wisp/tokens';
 import { addSheet, alreadySaved, keyChanged, manualComputer, needsStay, scanOutcome, type AddressError, type NewSsh } from '../add.ts';
 import type { Computer, NativeBridge } from '../bridge.ts';
@@ -18,9 +20,12 @@ import type { Launcher } from '../launch.ts';
 import { peerMap } from '../peers.ts';
 import type { StayConnected } from '../stay.ts';
 import { Cloud, type CloudDeps } from './Cloud.tsx';
+import { RenameDialog } from './RenameDialog.tsx';
 import { createCloudAccounts, type CloudAccounts } from '../cloud-accounts.ts';
 
 const TONE: Record<ComputerState, Tone> = { online: 'good', connecting: 'info', offline: 'neutral', asleep: 'neutral', update: 'warn' };
+/** how it's reached, at a glance before its name */
+const VIA_ICON: Record<ComputerRow['via'], IconName> = { ssh: 'terminal', cloud: 'cloud', grid: 'laptop' };
 
 export interface ComputersDeps {
   readonly bridge: Pick<NativeBridge, 'list' | 'onComputers' | 'save' | 'trustHostKey' | 'forget'>;
@@ -33,17 +38,59 @@ export interface ComputersDeps {
   readonly newId?: () => string;
   /** wisp Cloud sign-in (Cloud.tsx); none: the screen has no cloud section */
   readonly cloud?: CloudDeps;
+  /** the Tasks list's computer filter set to this one (or All): what opening a computer shows */
+  readonly narrow?: (peer: string) => void;
+  /** opened from New task's Add a computer…: the Add sheet comes up at once */
+  readonly adding?: boolean;
 }
 
 type T = (k: string, vars?: Record<string, string>) => string;
 
-function Row(props: { readonly client: PluginClient; readonly row: ComputerRow; readonly deps: ComputersDeps; readonly t: T }): JSX.Element {
+function Row(props: {
+  readonly client: PluginClient;
+  readonly row: ComputerRow;
+  readonly deps: ComputersDeps;
+  readonly t: T;
+  /** more than one computer on the phone: opening one narrows the Tasks list to it */
+  readonly several: boolean;
+  /** this phone's own (not a wisp Cloud account's): it can be renamed and removed here */
+  readonly own?: boolean;
+}): JSX.Element {
   const status = useSignal(props.client.peers.status(props.row.peer));
   // the state follows the peer live: a row computed once would keep *Connecting*
   const state = (): ComputerState => stateOf(status());
   const changed = (): ReturnType<typeof keyChanged> => keyChanged(status());
   const [asking, setAsking] = createSignal(false);
-  const open = (): void => void props.deps.launcher.launch(props.row);
+  const [renaming, setRenaming] = createSignal(false);
+  const [removing, setRemoving] = createSignal(false);
+  const open = (): void => {
+    // the filter first: the shell run again on a switch reads it, so its list paints narrowed, never All then one
+    props.deps.narrow?.(props.several ? props.row.peer : 'all');
+    props.deps.launcher.launch(props.row);
+  };
+  const menu = (): MenuEntry[] => [
+    { value: 'open', label: props.t(props.row.current ? 'phone.computer.showTasks' : 'phone.open'), icon: 'feed' },
+    ...(props.own
+      ? [
+          { value: 'rename', label: props.t('phone.computer.rename'), icon: 'pen' } as MenuEntry,
+          { kind: 'separator' } as MenuEntry,
+          { value: 'remove', label: props.t('phone.computer.remove'), icon: 'trash', danger: true } as MenuEntry,
+        ]
+      : []),
+  ];
+  const act = (v: string): void => {
+    if (v === 'open') open();
+    else if (v === 'rename') setRenaming(true);
+    else if (v === 'remove') setRemoving(true);
+  };
+  const remove = (): void => {
+    setRemoving(false);
+    // the native side's list follows (onComputers): the row goes, and a launched one moves the home (followComputers)
+    props.deps.bridge.forget(props.row.id).then(
+      () => props.deps.toast?.success(props.t('phone.computer.removed', { name: props.row.name })),
+      () => props.deps.toast?.error(props.t('phone.computer.removeFailed', { name: props.row.name })),
+    );
+  };
   const trust = (fp: string): void => {
     setAsking(false); // the dialog goes at once; the row shows Connecting as the peer tries again
     props.deps.bridge.trustHostKey(props.row.id, fp).then(
@@ -56,8 +103,9 @@ function Row(props: { readonly client: PluginClient; readonly row: ComputerRow; 
       <ListRow
         part="phone.computer"
         title={props.row.name}
-        sub={changed() ? props.t('phone.key.changed') : props.t(`phone.via.${props.row.via}`)}
-        {...(changed() && { subTone: 'warn' as const })}
+        lead={<Icon name={VIA_ICON[props.row.via]} />}
+        sub={changed() ? props.t('phone.key.changed') : props.row.current ? props.t('phone.computer.current', { via: props.t(`phone.via.${props.row.via}`) }) : props.t(`phone.via.${props.row.via}`)}
+        {...(changed() ? { subTone: 'warn' as const } : props.row.current ? { subTone: 'accent-ink' as const } : {})}
         current={props.row.current}
         strong={props.row.current}
         pills={
@@ -68,11 +116,9 @@ function Row(props: { readonly client: PluginClient; readonly row: ComputerRow; 
         actions={
           <Show
             when={changed()}
-            fallback={
-              <Button variant={props.row.current ? 'secondary' : 'primary'} size="sm" part="phone.computer.open" onClick={open}>
-                {props.t(props.row.current ? 'phone.tasks' : 'phone.open')}
-              </Button>
-            }
+            // the row opens it: one tap, the same on every row (it was Open on one and Tasks on the launched one); the rest
+            // is in its menu, the visible twin of the long-press
+            fallback={<Menu trigger={{ icon: 'dots', 'aria-label': props.t('phone.computer.more', { name: props.row.name }), variant: 'ghost', size: 'sm' }} items={menu()} onSelect={act} placement="bottom-end" part="phone.computer.menu" />}
           >
             <Button variant="secondary" size="sm" part="phone.computer.trust" onClick={() => setAsking(true)}>
               {props.t('phone.key.trust')}
@@ -80,7 +126,33 @@ function Row(props: { readonly client: PluginClient; readonly row: ComputerRow; 
           </Show>
         }
         onOpen={() => (changed() ? setAsking(true) : open())}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          if (props.own) setRenaming(true);
+        }}
       />
+      <Show when={props.own}>
+        <RenameDialog open={renaming()} onOpenChange={setRenaming} name={props.row.name} t={props.t} onSave={(name) => void props.deps.bridge.save({ id: props.row.id, name }).catch(() => props.deps.toast?.error(props.t('phone.computer.renameFailed')))} />
+        <Dialog
+          role="alertdialog"
+          size="sm"
+          part="phone.computer.remove-dialog"
+          title={props.t('phone.computer.removeTitle', { name: props.row.name })}
+          description={props.t('phone.computer.removeHow')}
+          open={removing()}
+          onOpenChange={setRemoving}
+          footer={
+            <>
+              <Button variant="secondary" onClick={() => setRemoving(false)}>
+                {props.t('phone.cancel')}
+              </Button>
+              <Button variant="danger" part="phone.computer.remove-confirm" onClick={remove}>
+                {props.t('phone.computer.removeOk')}
+              </Button>
+            </>
+          }
+        />
+      </Show>
       <Show when={changed()}>
         {(c) => (
           <Dialog
@@ -205,7 +277,7 @@ function AddSheet(props: {
 export function Computers(props: { readonly client: PluginClient } & ComputersDeps): JSX.Element {
   const t: T = (k, vars) => props.client.t(k, vars);
   const [list, setList] = createSignal<readonly Computer[]>([]);
-  const [adding, setAdding] = createSignal(false);
+  const [adding, setAdding] = createSignal(props.adding === true);
   const load = (): Promise<void> => props.bridge.list().then((l) => void setList(l), () => undefined);
   const ready = load();
   onCleanup(props.bridge.onComputers(() => void load()));
@@ -227,8 +299,22 @@ export function Computers(props: { readonly client: PluginClient } & ComputersDe
     const own = new Set(list().filter((c) => !carded(c)).map((c) => c.id));
     return rows().filter((r) => own.has(r.id));
   };
-  const rowOf = (c: Computer): JSX.Element => <Show when={rows().find((r) => r.id === c.id)}>{(r) => <Row client={props.client} row={r()} deps={props} t={t} />}</Show>;
+  const several = (): boolean => list().length > 1;
+  const rowOf = (c: Computer): JSX.Element => <Show when={rows().find((r) => r.id === c.id)}>{(r) => <Row client={props.client} row={r()} deps={props} t={t} several={several()} />}</Show>;
   const accounts = (): boolean => known().size > 0;
+  // wisp Cloud's sign-in sheet: opened by the list's last tile (signed out) or the Cloud section's Add another account
+  const [cloudAdding, setCloudAdding] = createSignal(false);
+  const cloudTile = (): JSX.Element => (
+    <ListRow
+      part="phone.cloud.tile"
+      title={t('phone.cloud.tile')}
+      sub={t('phone.cloud.tileSub')}
+      lead={<Icon name="plus" />}
+      adds
+      push
+      onOpen={() => setCloudAdding(true)}
+    />
+  );
   const stayOn = useSignal(props.stay?.on ?? (() => false));
   const stayHere = useSignal(props.stay?.offered ?? (() => false));
   // the new computer is in the list at once; the native side's list follows (onComputers), or a refusal takes it back
@@ -273,9 +359,16 @@ export function Computers(props: { readonly client: PluginClient } & ComputersDe
               icon="laptop"
               title={t('phone.computers.empty')}
               action={
-                <Button variant="primary" icon="plus" part="phone.computers.add" onClick={() => setAdding(true)}>
-                  {t('phone.add.title')}
-                </Button>
+                <Stack gap="4" align="center" part="phone.computers.empty.acts">
+                  <Button variant="primary" icon="plus" part="phone.computers.add" onClick={() => setAdding(true)}>
+                    {t('phone.add.title')}
+                  </Button>
+                  <Show when={cloud}>
+                    <Button variant="link" part="phone.computers.cloud" onClick={() => setCloudAdding(true)}>
+                      {t('phone.cloud.sheetTitle')}
+                    </Button>
+                  </Show>
+                </Stack>
               }
             >
               {t('phone.computers.emptyHow')}
@@ -283,21 +376,24 @@ export function Computers(props: { readonly client: PluginClient } & ComputersDe
           }
         >
           <Show when={mine().length > 0}>
-            <Section title={t('phone.computers.saved')} description={t('phone.computers.help')}>
-              <For each={mine()}>{(row) => <Row client={props.client} row={row} deps={props} t={t} />}</For>
+            <Section segmented title={t('phone.computers.saved')} description={t('phone.computers.help')}>
+              <For each={mine()}>{(row) => <Row client={props.client} row={row} deps={props} t={t} several={several()} own />}</For>
+              {/* the cloud is one more computer to add (owner's pick B, 2026-12-03): its tile ends the list */}
+              <Show when={cloud && !accounts()}>{cloudTile()}</Show>
             </Section>
           </Show>
         </Show>
-        <Show when={props.cloud && cloud}>{(deps) => <Cloud t={t} deps={props.cloud as CloudDeps} cloud={deps() as CloudAccounts} list={list} row={rowOf} />}</Show>
+        <Show when={props.cloud && cloud}>{(deps) => <Cloud t={t} deps={props.cloud as CloudDeps} cloud={deps() as CloudAccounts} list={list} row={rowOf} adding={cloudAdding} setAdding={setCloudAdding} />}</Show>
         <Show when={props.stay && stayHere() && needsStay(list())}>
-          <Section title={t('phone.stay.section')}>
-            <ListRow
+          {/* a setting, drawn as one: its help wraps under the title (a list row's one-line sub cut it at "so you …") */}
+          <SettingsGroup title={t('phone.stay.section')}>
+            <SettingsRow
               part="phone.stay"
               title={t('phone.stay.title')}
-              sub={t('phone.stay.help')}
-              actions={<Switch aria-label={t('phone.stay.title')} checked={stayOn()} onChange={(on) => props.stay?.set(on)} part="phone.stay.switch" />}
+              description={t('phone.stay.help')}
+              control={<Switch aria-label={t('phone.stay.title')} checked={stayOn()} onChange={(on) => props.stay?.set(on)} part="phone.stay.switch" />}
             />
-          </Section>
+          </SettingsGroup>
         </Show>
       </Scroll>
       <AddSheet open={adding()} onOpenChange={setAdding} deps={props} t={t} add={add} pair={cloud ? (grid, code) => void cloud.pair(grid, code) : undefined} />

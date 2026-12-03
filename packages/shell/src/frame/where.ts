@@ -20,10 +20,12 @@ export function whereItems(
   name: (p: string) => string,
   t: (k: string) => string,
   targets: readonly WhereTarget[] = [],
+  /** the home's name (runon-switch hereName: its own name on a phone); This computer by default */
+  here?: string,
 ): MenuEntry[] {
   const others = peers.filter((p) => p !== home);
   return [
-    { value: home, label: t('shell.card.thisComputer'), icon: 'laptop', checked: picked === home },
+    { value: home, label: here ?? t('shell.card.thisComputer'), icon: 'laptop', checked: picked === home },
     ...others.map((p): MenuEntry => ({ value: p, label: name(p), icon: 'server', checked: picked === p })),
     ...targets.map((x): MenuEntry => ({ value: targetValue(x.id), label: x.label, icon: x.icon, checked: picked === targetValue(x.id) })),
   ];

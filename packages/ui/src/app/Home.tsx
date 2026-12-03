@@ -118,8 +118,10 @@ export interface LauncherProps {
   /** files dropped on the box; it lights up while they're over it */
   readonly onFiles?: (files: File[]) => void;
   readonly inputRef?: (el: HTMLTextAreaElement) => void;
-  readonly mode: { readonly label: string; readonly title: string; readonly icon?: IconName; readonly act?: Act };
+  /** `rowLabel` (and the runner's): what it sets, before its value where the setup is a list of rows (LauncherTool's). */
+  readonly mode: { readonly label: string; readonly title: string; readonly icon?: IconName; readonly act?: Act; readonly rowLabel?: string | undefined };
   readonly runner: {
+    readonly rowLabel?: string | undefined;
     readonly label: string;
     readonly title: string;
     /** Auto is the pick: the harness button shows Auto's mark and `pick` is Auto's preview (launcher.autoPreview, with
@@ -332,13 +334,13 @@ function LauncherBox(props: LauncherProps): JSX.Element {
           <WithAct
             act={props.mode.act}
             render={(trigger) => (
-              <button type="button" {...trigger()} data-kit="mode-btn" data-part="launcher.mode" title={props.mode.title}>
+              <button type="button" {...trigger()} data-kit="mode-btn" data-part="launcher.mode" data-label={props.mode.rowLabel} title={props.mode.title}>
                 <Icon name={props.mode.icon ?? 'spark'} />
                 <span data-text="control">{props.mode.label}</span>
               </button>
             )}
           />
-          <div data-kit="runners" data-open={flag(props.runner.open === true || props.runner.pickOpen === true || (props.runner.compares ?? []).some((c) => c.open === true))} data-cmp={flag((props.runner.compares?.length ?? 0) > 0)} data-many={flag((props.runner.compares?.length ?? 0) > 1)} data-trial={flag(trial())}>
+          <div data-kit="runners" data-label={props.runner.rowLabel} data-open={flag(props.runner.open === true || props.runner.pickOpen === true || (props.runner.compares ?? []).some((c) => c.open === true))} data-cmp={flag((props.runner.compares?.length ?? 0) > 0)} data-many={flag((props.runner.compares?.length ?? 0) > 1)} data-trial={flag(trial())}>
             <WithAct
               act={props.runner.act}
               render={(trigger) => (

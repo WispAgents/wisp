@@ -44,6 +44,7 @@ export function SettingsPhone(props: SettingsFrameProps): JSX.Element {
           when={props.view === 'pane'}
           fallback={
             <>
+              <Show when={props.subject}>{props.subject}</Show>
               <Show when={props.search}>
                 <div data-kit="settings-nav-search">{props.search}</div>
               </Show>

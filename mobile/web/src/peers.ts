@@ -97,6 +97,8 @@ export function followComputers(client: Client_, bridge: NativeBridge, scope: Sc
       const peer = peerOf(c);
       seen.add(peer);
       if (had?.peer === peer) {
+        // renamed on this phone: the same peer and link, its new name (Computers' Rename)
+        if (had.computer.name !== c.name) client.peers.rename?.(peer, c.name);
         current.set(raw.id, { peer, computer: c });
         continue;
       }

@@ -52,6 +52,9 @@ export interface SettingsFrameProps extends KitProps, WithChildren {
   readonly backLabel?: string | undefined;
   /** Above the list: a search field. */
   readonly search?: JSX.Element;
+  /** The phone apps: above the list, whose settings these are (the launched computer, and a way to switch). Additive
+   *  (2026-12-03). */
+  readonly subject?: JSX.Element;
   /** Keys on the whole frame (Escape closes it). */
   readonly onKeyDown?: (e: KeyboardEvent) => void;
 }

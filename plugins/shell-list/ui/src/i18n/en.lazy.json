@@ -43,6 +43,8 @@
   "shell-list.here.computer": "This computer",
   "shell-list.empty.all": "No tasks yet",
   "shell-list.empty.project": "No tasks in this project",
+  "shell-list.empty.computer": "No tasks on {name} yet",
+  "shell-list.empty.allComputers": "Show all computers",
   "shell-list.pill.asking": "Asking",
   "shell-list.pill.approval": "Needs approval",
   "shell-list.pill.held": "Held",

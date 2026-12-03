@@ -50,6 +50,9 @@ export interface CloudProps {
   readonly list: () => readonly Computer[];
   /** a saved computer's row, as the screen draws every one */
   readonly row: (c: Computer) => JSX.Element;
+  /** the sign-in sheet is open: the screen's *Add a cloud computer* tile and *Add another account* open it */
+  readonly adding: () => boolean;
+  readonly setAdding: (open: boolean) => void;
 }
 
 // size-ok: the cards, the sign-in choices and the sign-in sheet, one screen's section
@@ -61,7 +64,7 @@ export function Cloud(props: CloudProps): JSX.Element {
   const [own, setOwn] = createSignal(false);
   const [address, setAddress] = createSignal('');
   const [addrError, setAddrError] = createSignal<GridAddressError | undefined>();
-  const [adding, setAdding] = createSignal(false);
+  const setAdding = (open: boolean): void => props.setAdding(open);
   const begin = (grid: string, via: Provider | undefined): void => {
     setAdding(false);
     setOwn(false);
@@ -77,12 +80,15 @@ export function Cloud(props: CloudProps): JSX.Element {
   const keys = (): string[] => accounts().map((a) => a.key);
   const byKey = (key: string) => accounts().find((a) => a.key === key);
 
+  // the sign-in choices, one under the other at the sheet's width: the two providers as equals (one filled, one
+  // outlined, the same size), your own Grid as the quiet way under them
   const providers = (): JSX.Element => (
-    <Wrap gap="4" padX="7" padY="3" part="phone.cloud.providers">
+    <Stack gap="4" part="phone.cloud.providers">
       <For each={providersFor(d.look)}>
         {(p, i) => (
           <Button
             variant={i() === 0 ? 'primary' : 'secondary'}
+            fill
             {...(p === 'github' && { icon: 'github' as const })}
             part={`phone.cloud.${p}`}
             onClick={() => begin(DEFAULT_GRID, p)}
@@ -111,11 +117,11 @@ export function Cloud(props: CloudProps): JSX.Element {
             part="phone.cloud.address"
           />
         </Field>
-        <Button variant="primary" part="phone.cloud.own-go" onClick={ownGrid}>
+        <Button variant="primary" fill part="phone.cloud.own-go" onClick={ownGrid}>
           {t('phone.cloud.signIn')}
         </Button>
       </Show>
-    </Wrap>
+    </Stack>
   );
 
   return (
@@ -165,22 +171,33 @@ export function Cloud(props: CloudProps): JSX.Element {
           </Show>
         )}
       </For>
-      <Show
-        when={accounts().length === 0 || adding()}
-        fallback={
-          <Section title={t('phone.cloud.title')} part="phone.cloud.more">
-            <Box padX="7" padY="3">
-              <Button variant="secondary" icon="plus" part="phone.cloud.add" onClick={() => setAdding(true)}>
-                {t('phone.cloud.addAccount')}
-              </Button>
-            </Box>
-          </Section>
-        }
-      >
-        <Section title={t(accounts().length ? 'phone.cloud.addAccount' : 'phone.cloud.title')} description={t('phone.cloud.how')} part="phone.cloud">
-          {providers()}
+      {/* signed out, nothing here: *Add a cloud computer* is the last tile of the screen's list (owner's pick B,
+          2026-12-03); signed in, adding another account is here, under the accounts */}
+      <Show when={accounts().length > 0}>
+        <Section title={t('phone.cloud.title')} part="phone.cloud.more">
+          <Box padX="7" padY="3">
+            <Button variant="secondary" icon="plus" part="phone.cloud.add" onClick={() => setAdding(true)}>
+              {t('phone.cloud.addAccount')}
+            </Button>
+          </Box>
         </Section>
       </Show>
+      <Sheet
+        title={t(accounts().length ? 'phone.cloud.addAccount' : 'phone.cloud.sheetTitle')}
+        open={props.adding()}
+        onOpenChange={(o) => {
+          setAdding(o);
+          if (!o) setOwn(false);
+        }}
+        part="phone.cloud.choose"
+      >
+        <Stack gap="6" part="phone.cloud.choose.body">
+          <Text tone="muted" part="phone.cloud.how">
+            {t('phone.cloud.how')}
+          </Text>
+          {providers()}
+        </Stack>
+      </Sheet>
       <Sheet
         title={(() => {
           const s = signIn();

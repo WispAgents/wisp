@@ -248,6 +248,8 @@
     height: var(--tap-min); max-width: 40vw; padding: var(--space-0) var(--space-2); border: 0; background: transparent; color: var(--primary); font: var(--type-body);
   }
   :root[data-platform='ios'] [data-kit='p-select'][data-where='bar']:hover { background: transparent; }
+  /* its leading mark (a project's glyph, All projects' folder) at the chip's icon size */
+  :root[data-platform='ios'] [data-kit='p-select'][data-where='bar'] > [data-kit='icon']:first-child { width: var(--chip-icon); height: var(--chip-icon); }
   :root[data-platform='ios'] [data-kit='p-select'][data-where='bar'] > [data-kit='icon']:last-child { color: var(--primary); }
   /* compact (a computer's name in the title): a pull-down icon button, its glyph tinted at bar size, the need count and
      the chevron kept */
@@ -290,6 +292,29 @@
   :root[data-platform='ios'] :not([data-kit='swipe-row']):not([data-kit='virtual-row']) > [data-kit='list-row']:last-child::before { display: none; }
   :root[data-platform='ios'] [data-kit='list-row'][data-lead] > [data-kit='list-row-lead'] { justify-content: center; width: var(--row-lead); margin-inline-end: var(--row-lead-gap); color: var(--primary); }
   :root[data-platform='ios'] [data-kit='list-row-lead'] > [data-kit='avatar'] { width: var(--row-lead); height: var(--row-lead); }
+  /* A segmented Section (rows to pick from: computers): the inset grouped box takes the grouped fill, as it sits on the
+     plain white screen, not the grouped one (white on white read as no box); each row leads with a Settings-style
+     rounded-square icon tile, a quiet fill, and the current one's filled with the tint, which says "this one" without a
+     second highlight on the row */
+  :root[data-platform='ios'] [data-kit='section'][data-segmented] > [data-kit='section-body'] { background: var(--surface-grouped-2); }
+  :root[data-platform='ios'] [data-kit='section'][data-segmented] > [data-kit='section-body'] > [data-kit='list-row'][data-current] { background: transparent; }
+  /* the rest of Computers' groups (Stay connected, a wisp Cloud account) are on the same white screen: the same fill */
+  :root[data-platform='ios'] [data-part='phone.computers'] > [data-kit='settings-group'] > [data-kit='settings-group-body'],
+  :root[data-platform='ios'] [data-part='phone.computers'] > [data-kit='section'] > [data-kit='section-body'] { background: var(--surface-grouped-2); }
+  :root[data-platform='ios'] [data-kit='section'][data-segmented] [data-kit='list-row'][data-lead] > [data-kit='list-row-lead'] {
+    width: calc(var(--size-icon-lg) + var(--space-6));
+    height: calc(var(--size-icon-lg) + var(--space-6));
+    border-radius: var(--radius-sm);
+    background: var(--outline);
+    color: var(--on-surface);
+  }
+  :root[data-platform='ios'] [data-kit='section'][data-segmented] [data-kit='list-row'][data-current][data-lead] > [data-kit='list-row-lead'] { background: var(--primary); color: var(--on-primary); }
+  /* the row that adds one (Add a cloud computer): a tinted title, as a table's action row */
+  :root[data-platform='ios'] [data-kit='list-row'][data-adds] [data-kit='list-row-title'] { color: var(--primary); }
+  :root[data-platform='ios'] [data-kit='section'][data-segmented] [data-kit='list-row'][data-adds][data-lead] > [data-kit='list-row-lead'] { background: var(--primary); color: var(--on-primary); }
+  :root[data-platform='ios'] [data-kit='section'][data-segmented] [data-kit='list-row'][data-lead]::before { left: calc(var(--inset) + var(--size-icon-lg) + var(--space-6) + var(--row-lead-gap)); }
+  /* an icon leading a row at a table cell's symbol size, not the browser's 16 px */
+  :root[data-platform='ios'] [data-kit='list-row-lead'] > [data-kit='icon'] { width: var(--size-icon-lg); height: var(--size-icon-lg); }
   :root[data-platform='ios'] [data-kit='list-row-title'],
   :root[data-platform='ios'] [data-kit='list-row'][data-layout='feed'] > [data-kit='list-row-title'] { font: var(--type-body); color: var(--on-surface); }
   :root[data-platform='ios'] [data-kit='list-row'][data-row-lines='2'] [data-kit='list-row-title'],
@@ -1444,6 +1469,10 @@
   :root[data-platform='ios'] [data-kit='trail-bar'] [data-kit='rate-btn'],
   :root[data-platform='ios'] [data-kit='story-head'] [data-kit='icon-button'],
   :root[data-platform='ios'] [data-part~='stuff.phone.row.menu.trigger'] { min-width: var(--tap-min); min-height: var(--tap-min); }
+  /* a turn's tools at full strength: the browser's 50 % waits for a hover a finger never makes (they read as disabled
+     beside the ⋯), and their icons at the platform's small icon size, not the browser's 13 px */
+  :root[data-platform='ios'] [data-kit='trail-bar'] [data-kit='tb-btn'] { opacity: 1; color: var(--on-surface-var); }
+  :root[data-platform='ios'] [data-kit='trail-bar'] [data-kit='tb-btn'] > [data-kit='icon'] { width: var(--size-icon-lg); height: var(--size-icon-lg); }
   /* QA phone r3 A6: the PR card's Check now and a block's Comment on this were 28 and 29 px: a finger's 44pt */
   :root[data-platform='ios'] [data-part~='side.pr.check'],
   :root[data-platform='ios'] [data-part~='pr.strip.check'] { min-width: var(--tap-min); min-height: var(--tap-min); }
@@ -1723,6 +1752,16 @@
   /* its words at the list's size, its mark like the rows' icons (no chip behind it): it reads as a row like its siblings (QA r7 phone #8) */
   :root[data-platform='ios'] [data-kit='frame'][data-behind] [data-kit='l-bar'] > [data-kit='runners'] [data-kit='runner-btn'] [data-text='control'] { font: inherit; }
   :root[data-platform='ios'] [data-kit='frame'][data-behind] [data-kit='l-bar'] > [data-kit='runners'] [data-kit='runner-btn'] > [data-kit='rb-logo'] { width: var(--size-icon); height: var(--size-icon); margin-right: var(--space-0); background: transparent; }
+  /* each row says what it sets, its value trailing in the secondary colour (HIG's value cells: *Runs on* … Studio,
+     *Permissions* … Full auto, *Agent* … Claude Code); a value alone (*Studio*) didn't say it was the computer. The
+     icons go (the labels say it; the harness keeps its logo by its name) and Delegate…, an action, is tinted */
+  :root[data-platform='ios'] [data-kit='frame'][data-behind] [data-kit='l-bar'] > [data-label]::before { content: attr(data-label); flex: 1 0 auto; order: -1; text-align: start; color: var(--on-surface); }
+  :root[data-platform='ios'] [data-kit='frame'][data-behind] [data-kit='l-bar'] > [data-label] > [data-kit='icon'] { display: none; }
+  :root[data-platform='ios'] [data-kit='frame'][data-behind] [data-kit='l-bar'] > [data-label]::after,
+  :root[data-platform='ios'] [data-kit='frame'][data-behind] [data-kit='l-bar'] > [data-label] > [data-text='control'] { color: var(--on-surface-var); }
+  :root[data-platform='ios'] [data-kit='frame'][data-behind] [data-kit='l-bar'] > [data-kit='runners'][data-label] [data-kit='runner-btn'] { flex: 0 1 auto; justify-content: flex-end; gap: var(--space-4); color: var(--on-surface-var); }
+  :root[data-platform='ios'] [data-kit='frame'][data-behind] [data-kit='l-bar'] > [data-a='team']:not([data-label]) { color: var(--primary); }
+  :root[data-platform='ios'] [data-kit='frame'][data-behind] [data-kit='l-bar'] > [data-a='team']:not([data-label]) > [data-kit='icon'] { display: none; }
   /* a control's panel as a sheet (Delegate, QA r6 phone #7): the sheet's width, not the popover card's */
   :root[data-platform='ios'] [data-kit='sheet'] [data-kit='team-pop'] { width: auto; max-height: none; }
   :root[data-platform='ios'] [data-kit='frame'][data-behind] [data-kit='l-bar'] > [data-a='attach'] { grid-column: 1; order: 1; }

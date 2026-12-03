@@ -45,7 +45,9 @@ import { placeOn } from './run-on.ts';
 import { dirsOf, isOn, launchOf, launchProject, parsePick, pickLabel, pickedProjects, placePick, placeValue, readPlace } from './project-pick.ts';
 import { openPlaces, releasePlaces, type PlaceTarget } from './project-switch.ts';
 import { projectMenu } from './project-menu.ts';
-import { openRunOn, releaseRunOn, type RunOnTarget } from './runon-switch.ts';
+import { hereName, openRunOn, releaseRunOn, type RunOnTarget } from './runon-switch.ts';
+import { ALL_COMPUTERS } from './computer-filter.ts';
+import { COMPUTERS_VIEW } from './destinations.ts';
 import { promptKeys, remember, sentStore } from './prompt-keys.ts';
 import { runForText, shownRun, type PickedRun } from './run-for.ts';
 import { displayCombo } from '../keys.ts';
@@ -106,7 +108,11 @@ export function HomeView(props: { readonly onBack?: () => void }): JSX.Element {
   // the pick is kept in `runtime.launch` (its `where`), so the next New task starts on the same computer; until it
   // loads, or once that computer is gone, it's this one (target())
   const [ownRunOn, setOwnRunOn] = createSignal<string>();
-  const runOn = (): string => ownRunOn() ?? kept().where ?? home;
+  // a phone showing one computer's tasks starts the new one there (owner 2026-12-03: the computer you look at is the one
+  // you work on); All computers keeps the kept pick
+  const filtered = useSignal(shell.computerFilter?.value ?? (() => ALL_COMPUTERS));
+  const narrowed = (): string | undefined => (phone && filtered() !== ALL_COMPUTERS ? filtered() : undefined);
+  const runOn = (): string => ownRunOn() ?? narrowed() ?? kept().where ?? home;
   const setRunOn = (v: string): void => {
     setOwnRunOn(v);
     void shell.client.commands.run(setSetting, { peer: home, key: LAUNCH_SETTING, value: withWhere(kept(), v) as unknown as Json }).catch(() => undefined);
@@ -769,6 +775,11 @@ export function HomeView(props: { readonly onBack?: () => void }): JSX.Element {
   const mic = useMic(shell, { text, set: (v) => (setText(v), menu.typed(v), ask(v)), el: () => input });
   const tool = (id: string, part: string, icon: LauncherTool['icon'], label: string, title: string, more: Partial<LauncherTool> = {}): LauncherTool => ({ id, part, icon, label, title, ...more });
   const view = (id: string): void => shell.navigate({ t: 'openView', id: id as never, params: null as Json });
+  // Add a computer…: on a phone, the Computers tab's own Add sheet (the phone's computers; the desktop's Machines page
+  // reaches computers from the launched one, not from the phone)
+  const addComputer = (): void =>
+    phone ? shell.navigate({ t: 'openView', id: COMPUTERS_VIEW as never, params: { add: true } as Json }) : view('machine.this');
+  const here = (): string => hereName(shell);
   const settingsSheet = (pane: string): void => shell.navigate({ t: 'openOverlay', overlay: { kind: 'viewer', id: 'shell-settings.sheet' as never, params: { pane } } });
   const shown = (): { agent: string; label: string } | undefined => (agent() === 'auto' ? autoPick(preview()) : undefined);
   const pick = (): { name: string; logo?: string } => harnessOf(harnesses(), shown()?.agent ?? (agent() === 'auto' ? auto() : agent()));
@@ -784,18 +795,19 @@ export function HomeView(props: { readonly onBack?: () => void }): JSX.Element {
           (p) => shell.client.peers.name(p as PeerId),
           t,
           targets().map((d) => ({ id: d.id, label: d.label(), icon: d.icon })),
+          here(),
         ),
         { kind: 'separator' },
         { value: 'add', label: t('shell.home.addMachine'), icon: 'plus' },
       ],
       // a pick is the one place (the menu closes on it, as every menu does)
-      onSelect: (v) => (v === 'add' ? view('machine.this') : setRunOn(v)),
+      onSelect: (v) => (v === 'add' ? addComputer() : setRunOn(v)),
     },
   });
   // where a delegate can run away from the lead (v1 team.js whereMenu): this computer when the lead is elsewhere, and
   // every other machine
   const delegatePlaces = (): DelegatePlace[] => [
-    ...(target() === home ? [] : [{ id: 'here', label: t('shell.card.thisComputer'), icon: 'laptop' as const }]),
+    ...(target() === home ? [] : [{ id: 'here', label: here(), icon: 'laptop' as const }]),
     ...runOnPeers()
       .filter((p) => p !== home && p !== target())
       .map((p) => ({ id: p, label: shell.client.peers.name(p as PeerId), icon: 'server' as const })),
@@ -856,9 +868,11 @@ export function HomeView(props: { readonly onBack?: () => void }): JSX.Element {
       'launcher.where',
       placeOf()?.icon ?? (target() === home ? 'laptop' : 'server'),
       // a phone's setup chip names the place in two words (UX 2026-11-18 phone #5); the sentence stays its tooltip
-      placeOf()?.label() ?? (target() === home ? t(shell.platform.phone ? 'shell.card.thisComputer' : 'shell.home.where') : shell.client.peers.name(target())),
+      placeOf()?.label() ?? (target() === home ? (phone ? here() : t('shell.home.where')) : shell.client.peers.name(target())),
       t('shell.home.where'),
       {
+        // the phone's setup is a list of rows: each says what it sets before its value (*Runs on* … Studio)
+        ...(phone && { rowLabel: t('shell.home.whereSheet') }),
         text: target() !== home || placeOf() !== undefined,
         ...((target() !== home || placeOf() !== undefined) && { on: true }),
         act: whereAct(),
@@ -879,14 +893,14 @@ export function HomeView(props: { readonly onBack?: () => void }): JSX.Element {
                 agent: agent(),
                 run: [agentName(t, harnesses(), agent()), agent() === 'auto' ? (shown()?.label ?? '') : runnerPick({ agent: agent(), name: pick().name, model: modelWord({ model: model(), modelLabel: modelLabel() }), effort: effort(), account: '', fallback: defaultName(agent(), t('shell.runner.default')) })].filter(Boolean).join(' · '),
                 logo: agent() === 'auto' ? undefined : harnessOf(harnesses(), agent()).logo,
-                place: { icon: placeOf()?.icon ?? (target() === home ? 'laptop' : 'server'), label: placeOf()?.label() ?? (target() === home ? t('shell.card.thisComputer') : shell.client.peers.name(target())), title: t('shell.home.where') },
+                place: { icon: placeOf()?.icon ?? (target() === home ? 'laptop' : 'server'), label: placeOf()?.label() ?? (target() === home ? here() : shell.client.peers.name(target())), title: t('shell.home.where') },
                 placeAct: whereAct(),
               }}
               team={team()}
               onChange={pickTeam}
               peer={target()}
               places={delegatePlaces()}
-              onAddMachine={() => view('machine.this')}
+              onAddMachine={addComputer}
               preset={preset()}
               onPreset={setPreset}
             />
@@ -988,7 +1002,7 @@ export function HomeView(props: { readonly onBack?: () => void }): JSX.Element {
       const g = t('shell.home.whereSheet');
       const picked = t('shell.home.picked');
       const at = placeOf() ? runOn() : target();
-      const rows = (whereItems(runOnPeers(), at, home, (p) => shell.client.peers.name(p as PeerId), t, targets().map((d) => ({ id: d.id, label: d.label(), icon: d.icon }))) as { value: string; label: string; icon?: string; checked?: boolean }[]).map(
+      const rows = (whereItems(runOnPeers(), at, home, (p) => shell.client.peers.name(p as PeerId), t, targets().map((d) => ({ id: d.id, label: d.label(), icon: d.icon })), here()) as { value: string; label: string; icon?: string; checked?: boolean }[]).map(
         (m, i): PaletteItem => ({ id: `runon:${m.value}`, group: g, label: m.label, ...(m.icon !== undefined && { icon: m.icon }), rank: i, ...(m.checked && { sub: picked }), keywords: 'computer machine run on', run: () => setRunOn(m.value) }),
       );
       // No folder: no git repo, so no worktree either (v1 paintScratch). The pick is kept for every New task, as v1's
@@ -997,12 +1011,12 @@ export function HomeView(props: { readonly onBack?: () => void }): JSX.Element {
         { id: 'runon:how:worktree', on: worktree(), label: t('shell.home.worktree'), hint: t('shell.home.worktreeHint'), icon: 'branch', set: true },
         { id: 'runon:how:inPlace', on: !worktree(), label: t('shell.home.inPlace'), hint: t('shell.home.inPlaceHint'), icon: 'folder', set: false },
       ].map((h, i): PaletteItem => ({ id: h.id, group: t('shell.home.folderHow'), label: h.label, icon: h.icon, rank: i, sub: h.on ? `${picked} · ${h.hint}` : h.hint, keywords: 'worktree in place branch folder', run: () => setWorktree(h.set) }));
-      return [...rows, { id: 'runon:add', group: g, label: t('shell.home.addMachine'), icon: 'plus', rank: rows.length, keywords: 'add computer machine ssh', run: () => view('machine.this') }, ...how];
+      return [...rows, { id: 'runon:add', group: g, label: t('shell.home.addMachine'), icon: 'plus', rank: rows.length, keywords: 'add computer machine ssh', run: addComputer }, ...how];
     },
   };
   onCleanup(() => releaseRunOn(runOnTarget));
   const runOnSelect = (): NonNullable<LauncherProps['runOn']> => {
-    const place = placeOf()?.label() ?? (target() === home ? t('shell.card.thisComputer') : shell.client.peers.name(target()));
+    const place = placeOf()?.label() ?? (target() === home ? here() : shell.client.peers.name(target()));
     const label = whereHow() ? `${place} · ${whereHow()}` : place;
     return {
       label: t('shell.home.on'),
@@ -1093,8 +1107,9 @@ export function HomeView(props: { readonly onBack?: () => void }): JSX.Element {
           el.addEventListener('blur', () => setPromptFocused(false));
           setPromptFocused(document.activeElement === el);
         }}
-        mode={{ label: t(`shell.mode.${mode()}`), title: t('shell.home.fullAutoTitle'), icon: MODE_ICON[mode()], act: { menu: { title: t('shell.mode.sheet'), items: modeMenu(t, mode()), onSelect: (v) => ((modeTouched = true), setMode(v as Mode)) } } }}
+        mode={{ label: t(`shell.mode.${mode()}`), title: t('shell.home.fullAutoTitle'), icon: MODE_ICON[mode()], ...(phone && { rowLabel: t('shell.home.modeRow') }), act: { menu: { title: t('shell.mode.sheet'), items: modeMenu(t, mode()), onSelect: (v) => ((modeTouched = true), setMode(v as Mode)) } } }}
         runner={{
+          ...(phone && { rowLabel: t('shell.home.agentRow') }),
           // a picked file's agent and model are what runs (audit H5): the pill says them, never the bar's own pick
           ...((f) =>
             f

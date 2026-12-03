@@ -40,6 +40,7 @@ function ToolButton(props: { readonly t: LauncherTool; readonly inChip?: boolean
           data-a={props.inChip ? undefined : props.t.id}
           data-part={props.t.part}
           data-on={flag(props.t.on)}
+          data-label={props.t.rowLabel}
           title={props.t.title}
           aria-label={props.t.label}
           aria-pressed={props.t.on === undefined ? undefined : props.t.on}
