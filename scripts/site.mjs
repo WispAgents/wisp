@@ -282,17 +282,46 @@ const PAGE_JS = `<script>
   function track(e, p) { try { window.posthog && posthog.capture && posthog.capture(e, p); } catch (x) {} }
   // where on the page a click was: its block's data-where (hero, close), else its section's id
   function where(el) { var w = el.closest('[data-where]'), s = el.closest('section[id]'); return w ? w.getAttribute('data-where') : s ? s.id : 'page'; }
-  // a phone can't run npx: Send hands this page to the share sheet (Mail, Messages, AirDrop…) to open on a computer,
-  // or copies its link where there's no share sheet
+  // a phone can't run npx: Send hands this page to the share sheet (Mail, Messages, AirDrop…) to open on a computer.
+  // In-app browsers (X, Instagram, LinkedIn on Android) have no share sheet, or refuse it: there Send opens our own
+  // sheet (email, text, WhatsApp, Telegram, copy) rather than silently copying the link.
   var SEND = { title: 'Wisp Agents', text: 'Try Wisp Agents on my computer: npx wisp-agents', url: 'https://trywisp.dev/?utm_source=send' };
-  function send(b) {
-    var label = b.querySelector('span');
-    function said(t) { if (label) { var was = label.textContent; label.textContent = t; setTimeout(function () { label.textContent = was; }, 2400); } }
-    if (navigator.share) {
-      navigator.share(SEND).then(function () { track('site send', { how: 'share', done: true, where: where(b) }); }, function () { track('site send', { how: 'share', done: false, where: where(b) }); });
-    } else if (navigator.clipboard) {
-      navigator.clipboard.writeText(SEND.url).then(function () { said('Link copied: paste it to yourself'); track('site send', { how: 'copy', done: true, where: where(b) }); });
+  var sheet;
+  function sendSheet(b) {
+    if (!sheet) {
+      var u = encodeURIComponent(SEND.url), t = encodeURIComponent(SEND.text), both = encodeURIComponent(SEND.text + ' ' + SEND.url);
+      var ways = [
+        ['email', 'Email', 'mailto:?subject=' + encodeURIComponent(SEND.title) + '&body=' + both],
+        ['text', 'Messages', 'sms:?&body=' + both],
+        ['whatsapp', 'WhatsApp', 'https://wa.me/?text=' + both],
+        ['telegram', 'Telegram', 'https://t.me/share/url?url=' + u + '&text=' + t]
+      ];
+      sheet = d.createElement('dialog');
+      sheet.className = 'send-sheet';
+      sheet.setAttribute('aria-labelledby', 'send-title');
+      sheet.innerHTML = '<h2 id="send-title">Send it to your computer</h2><p class="muted small">Open the link on your computer, then run <code>npx wisp-agents</code>.</p>'
+        + '<div class="send-ways">' + ways.map(function (w) { return '<a class="btn ghost" data-send-way="' + w[0] + '" href="' + w[2] + '" target="_blank" rel="noopener">' + w[1] + '</a>'; }).join('') + '</div>'
+        + '<div class="install send-link"><code>trywisp.dev</code><button class="btn primary" type="button" data-send-copy>Copy link</button></div>'
+        + '<button class="btn ghost send-close" type="button" data-send-close autofocus>Close</button>';
+      sheet.addEventListener('click', function (ev) {
+        if (ev.target === sheet || ev.target.closest('[data-send-close]')) { sheet.close(); return; }
+        var w = ev.target.closest('[data-send-way]');
+        if (w) { track('site send', { how: w.getAttribute('data-send-way'), done: true, where: sheet.dataset.where }); setTimeout(function () { sheet.close(); }, 300); return; }
+        var c = ev.target.closest('[data-send-copy]');
+        if (c && navigator.clipboard) navigator.clipboard.writeText(SEND.url).then(function () { c.textContent = 'Copied'; setTimeout(function () { c.textContent = 'Copy link'; }, 1600); track('site send', { how: 'copy', done: true, where: sheet.dataset.where }); });
+      });
+      d.body.appendChild(sheet);
     }
+    sheet.dataset.where = where(b);
+    if (sheet.showModal) sheet.showModal(); else sheet.setAttribute('open', '');
+    track('site send', { how: 'sheet', done: false, where: where(b) });
+  }
+  function send(b) {
+    if (!navigator.share) { sendSheet(b); return; }
+    navigator.share(SEND).then(function () { track('site send', { how: 'share', done: true, where: where(b) }); }, function (e) {
+      // AbortError: the reader closed the share sheet. Anything else: the browser refused it, so show ours
+      if (e && e.name === 'AbortError') track('site send', { how: 'share', done: false, where: where(b) }); else sendSheet(b);
+    });
   }
   d.addEventListener('click', function (ev) {
     var c = ev.target.closest('[data-copy]');
