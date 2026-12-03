@@ -386,4 +386,59 @@
       animation: none;
     }
   }
+
+  /* The Android look of the picker and its thinking slider (they were in platform/android.css): only with the picker's
+     chunk, so the phone's first screen doesn't carry them (ADR-0138's budget). */
+  /* The harness picker in its sheet (UI score round 2 #2): one surface (the browser's grey effort band went), section
+     labels as M3 title small in sentence case (no all-caps overlines), and the account and browser choices as M3
+     segmented buttons: outlined, 40 dp, the picked one secondary container with a check, no raised thumb */
+  :root[data-platform='android'] [data-kit='sheet'] [data-kit='pk-effort'],
+  :root[data-platform='android'] [data-kit='sheet'] [data-kit='pk-vary'] { gap: var(--space-4); padding: var(--space-6) var(--space-0) var(--space-4); border-top: 0; background: transparent; }
+  :root[data-platform='android'] [data-kit='sheet'] [data-kit='pk-ehead'],
+  :root[data-platform='android'] [data-kit='sheet'] [data-kit='pk-head'],
+  :root[data-platform='android'] [data-kit='sheet'] [data-kit='think-title'] { padding: var(--space-0); font: var(--type-title-s); letter-spacing: var(--track-title-s); text-transform: none; color: var(--on-surface); }
+  :root[data-platform='android'] [data-kit='sheet'] [data-kit='think-hint'] { font: var(--type-body-m); color: var(--on-surface-var); }
+  :root[data-platform='android'] [data-kit='sheet'] [data-kit='think-value'] { font: var(--type-label-l); color: var(--primary); }
+  :root[data-platform='android'] [data-kit='sheet'] [data-kit='pk-seg'] { gap: var(--space-0); padding: var(--space-0); border: var(--hairline) solid var(--outline); border-radius: var(--radius-pill); background: transparent; }
+  :root[data-platform='android'] [data-kit='sheet'] [data-kit='pk-seg'] > button {
+    display: inline-flex; align-items: center; justify-content: center; gap: var(--space-4);
+    min-height: var(--button-h); padding: var(--space-0) var(--space-6); border-radius: var(--space-0);
+    font: var(--type-label-l); letter-spacing: var(--track-label-l); color: var(--on-surface); box-shadow: none;
+  }
+  :root[data-platform='android'] [data-kit='sheet'] [data-kit='pk-seg'] > button + button { border-left: var(--hairline) solid var(--outline); }
+  :root[data-platform='android'] [data-kit='sheet'] [data-kit='pk-seg'] > button[aria-checked='true'] { background: var(--primary-container); color: var(--on-primary-container); font-weight: inherit; box-shadow: none; }
+  :root[data-platform='android'] [data-kit='sheet'] [data-kit='pk-seg'] > button[aria-checked='true']::before {
+    content: ''; flex: none; width: var(--space-7); height: var(--space-7); background: currentColor;
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z'/%3E%3C/svg%3E") center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z'/%3E%3C/svg%3E") center / contain no-repeat;
+  }
+  :root[data-platform='android'] [data-kit='sheet'] [data-kit='picker'] [data-kit='pk-side'] { background: transparent; border-bottom: 0; }
+  :root[data-platform='android'] [data-kit='sheet'] [data-kit='pk-search'] { height: var(--field-h); margin: var(--space-0) var(--space-0) var(--space-4); padding: var(--space-0) var(--space-7); gap: var(--space-7); border: 0; border-radius: var(--radius-pill); background: var(--surface-c3); color: var(--on-surface-var); font: var(--type-body-l); }
+  :root[data-platform='android'] [data-kit='sheet'] [data-kit='pk-search'] > [data-kit='icon'] { width: var(--nav-icon); height: var(--nav-icon); }
+  :root[data-platform='android'] [data-kit='sheet'] [data-kit='pk-seg'] > button:focus-visible { box-shadow: inset 0 0 0 var(--size-ring) var(--primary); }
+
+  /* UX 2026-11-18 phone #9: the thinking levels named under the track (each a tap target the width of its stop) */
+  :root[data-platform='android'] [data-kit='think-labels'] { position: relative; display: block; height: var(--tap-min); margin-top: var(--space-2); }
+  :root[data-platform='android'] [data-kit='think-label'] {
+    position: absolute; top: 0; left: calc(var(--at) * 100%); transform: translateX(-50%);
+    min-width: var(--tap-min); max-width: calc(100% / 6); height: var(--tap-min); padding: var(--space-0);
+    color: var(--on-surface-var); font: var(--type-label-s, var(--type-footnote)); text-align: center;
+  }
+  :root[data-platform='android'] [data-kit='think-label']:first-child { transform: none; left: 0; text-align: start; }
+  :root[data-platform='android'] [data-kit='think-label']:last-child { transform: none; left: auto; right: 0; text-align: end; }
+  :root[data-platform='android'] [data-kit='think-label'][data-on] { color: var(--primary); font-weight: var(--fw-semibold); }
+  /* the agent picker in the composer's bottom sheet, as Delegate's panel is (owner 2026-11-21: one sheet for every
+     composer picker): the card fills the sheet's body, its harnesses one row of segments, its models a list, the
+     thinking levels named */
+  :root[data-platform='android'] [data-kit='picker'] {
+    position: static; width: auto; height: auto; min-height: 0; max-height: none;
+    grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr);
+    border: 0; border-radius: 0; box-shadow: none; background: transparent; transform: none; animation: none;
+  }
+  :root[data-platform='android'] [data-kit='picker'] [data-kit='pk-side'] { flex-direction: row; overflow-x: auto; border-right: 0; scrollbar-width: none; }
+  :root[data-platform='android'] [data-kit='picker'] [data-kit='pk-side'] > [data-kit='pk-head'],
+  :root[data-platform='android'] [data-kit='picker'] [data-kit='pk-h'] > [data-kit='pk-text'] > small { display: none; }
+  :root[data-platform='android'] [data-kit='picker'] [data-kit='pk-h'] { width: auto; flex: none; min-height: var(--tap-min); }
+  /* Set up another agent… at the row's end, one line like the chips before it (it was squeezed to a word a line) */
+  :root[data-platform='android'] [data-kit='picker'] [data-kit='pk-side'] > [data-kit='pk-setup'] { flex: none; white-space: nowrap; }
 }
