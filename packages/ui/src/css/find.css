@@ -18,5 +18,6 @@
   ::highlight(wisp-find) { background-color: color-mix(in srgb, var(--warn) 22%, transparent); }
   ::highlight(wisp-find-current) { background-color: color-mix(in srgb, var(--warn) 55%, transparent); color: var(--ink); }
   /* no Highlight API: the hit's step is ringed instead */
-  [data-find] { outline: var(--size-ring) solid var(--accent); outline-offset: var(--size-hairline); border-radius: var(--radius-sm); }
+  /* its own attribute: the harness picker's find box is data-find, and this ring drew round the whole picker */
+  [data-find-hit] { outline: var(--size-ring) solid var(--accent); outline-offset: var(--size-hairline); border-radius: var(--radius-sm); }
 }

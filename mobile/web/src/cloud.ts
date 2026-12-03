@@ -397,6 +397,15 @@ export function toSave(
 export const accountComputers = (a: Pick<CloudAccount, 'key'>, saved: readonly Computer[]): Computer[] =>
   saved.filter((c) => c.kind === 'grid' && c.account === a.key).sort((x, y) => Number(!!(x as GridComputer).computer) - Number(!!(y as GridComputer).computer));
 
+/** v1's copies of a signed-in account's computers (migrate.ts saved them with no account, cloud boxes named *wisp
+ *  Cloud*): their ids, to leave out of the phone's own list, where they showed each computer twice. Matched by address
+ *  against the computers of the accounts in `known`. */
+export function shadowed(saved: readonly Computer[], known: ReadonlySet<string>): Set<string> {
+  const norm = (u: string): string => u.replace(/\/+$/, '').toLowerCase();
+  const carded = new Set(saved.flatMap((c) => (c.kind === 'grid' && c.account && known.has(c.account) ? [norm(c.url)] : [])));
+  return new Set(saved.filter((c) => c.kind === 'grid' && !c.account && carded.has(norm(c.url))).map((c) => c.id));
+}
+
 /** The account's computers the grid no longer lists (removed there): forgotten here too. The box stays. */
 export const gone = (a: Pick<CloudAccount, 'key'>, list: readonly RemoteComputer[], saved: readonly Computer[]): string[] =>
   accountComputers(a, saved)

@@ -22,6 +22,7 @@ import type { StayConnected } from '../stay.ts';
 import { Cloud, type CloudDeps } from './Cloud.tsx';
 import { RenameDialog } from './RenameDialog.tsx';
 import { createCloudAccounts, type CloudAccounts } from '../cloud-accounts.ts';
+import { shadowed } from '../cloud.ts';
 
 const TONE: Record<ComputerState, Tone> = { online: 'good', connecting: 'info', offline: 'neutral', asleep: 'neutral', update: 'warn' };
 /** how it's reached, at a glance before its name */
@@ -250,7 +251,7 @@ function AddSheet(props: {
           </Button>
         </Section>
       </Show>
-      <Section title={props.t('phone.add.manualTitle')} description={note() ?? props.t('phone.add.manualHow')}>
+      <Section title={props.t(layout().scan ? 'phone.add.manualTitle' : 'phone.add.sshTitle')} description={note() ?? props.t('phone.add.manualHow')}>
         <Field label={props.t('phone.add.address')} hint={props.t('phone.add.addressHint')} {...(error() && { error: props.t(`phone.add.error.${error()}`) })}>
           <Input
             value={address()}
@@ -296,8 +297,10 @@ export function Computers(props: { readonly client: PluginClient } & ComputersDe
   // a signed-in account's computers are in its card; the rest (an account no longer here too) are this phone's own list
   const carded = (c: Computer): boolean => c.kind === 'grid' && !!c.account && known().has(c.account);
   const mine = (): ComputerRow[] => {
+    // v1's copies of an account's computers: its card has them (the launched one stays, or the current would vanish)
+    const twice = shadowed(list(), known());
     const own = new Set(list().filter((c) => !carded(c)).map((c) => c.id));
-    return rows().filter((r) => own.has(r.id));
+    return rows().filter((r) => own.has(r.id) && !(twice.has(r.id) && !r.current));
   };
   const several = (): boolean => list().length > 1;
   const rowOf = (c: Computer): JSX.Element => <Show when={rows().find((r) => r.id === c.id)}>{(r) => <Row client={props.client} row={r()} deps={props} t={t} several={several()} />}</Show>;
@@ -307,7 +310,7 @@ export function Computers(props: { readonly client: PluginClient } & ComputersDe
   const cloudTile = (): JSX.Element => (
     <ListRow
       part="phone.cloud.tile"
-      title={t('phone.cloud.tile')}
+      title={t(accounts() ? 'phone.cloud.tileAnother' : 'phone.cloud.tile')}
       sub={t('phone.cloud.tileSub')}
       lead={<Icon name="plus" />}
       adds
@@ -352,6 +355,8 @@ export function Computers(props: { readonly client: PluginClient } & ComputersDe
         ]}
       />
       <Scroll grow part="phone.computers" aria-label={t('phone.computers.title')}>
+        {/* wisp Cloud's accounts first, each its own section (owner's pick B, 2026-12-03); it also holds the sign-in sheet, so the empty screen's link opens it */}
+        <Show when={props.cloud && cloud}>{(deps) => <Cloud t={t} deps={props.cloud as CloudDeps} cloud={deps() as CloudAccounts} list={list} row={rowOf} adding={cloudAdding} setAdding={setCloudAdding} />}</Show>
         <Show
           when={mine().length > 0 || accounts()}
           fallback={
@@ -375,15 +380,14 @@ export function Computers(props: { readonly client: PluginClient } & ComputersDe
             </EmptyState>
           }
         >
-          <Show when={mine().length > 0}>
-            <Section segmented title={t('phone.computers.saved')} description={t('phone.computers.help')}>
+          {/* the rest: the computers this phone saved itself (SSH; v1's own when signed out), the cloud tile last */}
+          <Show when={mine().length > 0 || cloud}>
+            <Section segmented title={t(mine().length === 0 ? 'phone.cloud.title' : mine().every((r) => r.via === 'ssh') ? 'phone.computers.ssh' : 'phone.computers.saved')} part="phone.computers.own">
               <For each={mine()}>{(row) => <Row client={props.client} row={row} deps={props} t={t} several={several()} own />}</For>
-              {/* the cloud is one more computer to add (owner's pick B, 2026-12-03): its tile ends the list */}
-              <Show when={cloud && !accounts()}>{cloudTile()}</Show>
+              <Show when={cloud}>{cloudTile()}</Show>
             </Section>
           </Show>
         </Show>
-        <Show when={props.cloud && cloud}>{(deps) => <Cloud t={t} deps={props.cloud as CloudDeps} cloud={deps() as CloudAccounts} list={list} row={rowOf} adding={cloudAdding} setAdding={setCloudAdding} />}</Show>
         <Show when={props.stay && stayHere() && needsStay(list())}>
           {/* a setting, drawn as one: its help wraps under the title (a list row's one-line sub cut it at "so you …") */}
           <SettingsGroup title={t('phone.stay.section')}>

@@ -466,6 +466,8 @@ export const COMMANDS: Record<string, CommandFn> = {
       ),
     };
   },
+  // the factories a run can name (New task's picker asks): only the built-in one here
+  'factory.names': () => ({ ops: [], result: [{ name: 'default', description: 'Plan, build, check, review', builtin: true, stations: ['plan', 'build', 'check', 'review'] }] }),
   // a follow-up set for later in a task (the reply box's "in 10 min …", F-auto-5): over the box until it goes
   'later.add': (a, ctx) => {
     const x = obj(a);

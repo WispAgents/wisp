@@ -630,6 +630,12 @@ export interface PromptBox {
 }
 
 /** What every screen reads through useShell(): the shell's own state and services. */
+/** One group of computers in *Show tasks from* (ShellContext.computerGroups). */
+export interface ComputerGroup {
+  readonly title: string;
+  readonly peers: readonly string[];
+}
+
 export interface ShellContext {
   readonly client: Client;
   readonly nav: () => Nav;
@@ -654,6 +660,10 @@ export interface ShellContext {
    * peer id: frame/computer-filter.ts); a list in `shell.sidebar:list` shows only that computer's rows. The browser
    * leaves it at 'all' (no control sets it there) */
   readonly computerFilter?: { readonly value: Readable<string>; set(peer: string): void };
+  /** added 2026-12-03 (additive): the phone app's computers as its Computers screen groups them (a wisp Cloud account's
+   * name, Over SSH), in order; *Show tasks from* draws one section per group and lists no peer outside them (v1's copies
+   * of an account's computers stay out). Absent: one flat list of every peer */
+  readonly computerGroups?: Readable<readonly ComputerGroup[]>;
   /** added 2026-11-15 (additive, ADR-0065 step 13): the task keys in the order the list shows them now (its filters,
    * folded sections, sort), which the list publishes while it is mounted (the last order stays after it goes). A phone's
    * task page steps through it (Next task / Previous task, the head's swipe: frame/task-step.ts) */

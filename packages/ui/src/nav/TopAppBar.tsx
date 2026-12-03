@@ -103,6 +103,9 @@ export interface TopAppBarProps extends KitProps {
    *  `title` with the menu arrow, opening `onOpen`, and the action `action` leaves the actions; iOS and the browser keep
    *  `title` and the action as given. Ignored while `onTitle` is set. Additive (QA round 3 A10, 2026-11-18). */
   readonly titleSelect?: { readonly title: string; readonly onOpen: () => void; readonly action: string };
+  /** A row under the bar, the page's own filter (the Tasks list's project chip, M3's top app bar with chips under it);
+   *  on iOS under the search field. Additive (owner, 2026-12-03). */
+  readonly below?: JSX.Element;
   readonly actions?: readonly ToolbarItem[];
   /** The actions toolbar's name (default: the title). */
   readonly actionsLabel?: string;
@@ -407,6 +410,11 @@ function PhoneBar(props: TopAppBarProps & { readonly part: PartName }): JSX.Elem
             </button>
           </div>
         )}
+      </Show>
+      <Show when={props.below && editing() === undefined}>
+        <div data-kit="app-bar-below" data-part={sub(props.part, 'below')}>
+          {props.below}
+        </div>
       </Show>
     </header>
   );

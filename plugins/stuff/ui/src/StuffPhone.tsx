@@ -7,7 +7,7 @@
 import { createMemo, createSignal, onCleanup, Show, type JSX } from 'solid-js';
 import { ownerOf, type PluginClient } from '@wisp/client';
 import { useShell } from '@wisp/shell';
-import { StuffPhone, StuffPhoneApp, type MenuEntry, type StuffPhoneGroup } from '@wisp/ui';
+import { StuffPhone, StuffPhoneApp, useSignal, type MenuEntry, type StuffPhoneGroup } from '@wisp/ui';
 import { itemActions, type ActionId } from './actions.ts';
 import { phoneImage, phoneThumb } from './card.ts';
 import { publishTargets } from './commands.ts';
@@ -53,7 +53,15 @@ export default function StuffPhonePage(props: { readonly client: PluginClient })
   const scope = c.scope.child('stuff-phone');
   onCleanup(() => scope.dispose());
   c.watch(c.home, TOPIC, scope);
-  const entries = useEntries(c);
+  // the computer the Tasks bar shows ("Show tasks from"): its stuff only, as Tasks and Crew (with two computers every
+  // item showed once per computer whichever was picked: UI score round 1 #1); every computer's with All
+  const every = useEntries(c);
+  const computerOn = useSignal(shell.computerFilter?.value ?? ((): string => 'all'));
+  const peers = useSignal(c.peers.list());
+  const entries = createMemo(() => {
+    const f = computerOn();
+    return !f || f === 'all' || !peers().includes(f as never) ? every() : every().filter((e) => ownerOf(e.key) === f);
+  });
   const pins = pinsOf(c);
   const st = stuffState(c);
   c.run(publishTargets, { peer: c.home }).then(

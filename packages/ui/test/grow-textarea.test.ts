@@ -38,4 +38,19 @@ describe('growTextarea', () => {
     growTextarea(grown, 340);
     expect(grown.style.height, 'emptied: back to its text').toBe('60px');
   });
+  // owner, 2026-12-03 (a phone): shrunk to `auto` for the read, the task's scroll box (at its end) was clamped up by the
+  // reply box's extra lines and the turns jumped on every key; where it was scrolled is put back
+  it('the_box_it_sits_in_keeps_its_scroll_through_the_measure', () => {
+    const body = document.createElement('div');
+    let top = 1034;
+    // the browser's clamp happens at the layout the read forces, the box at `auto` (one line): the page is shorter then
+    const el = area(() => ((top = 969), 99));
+    body.append(el);
+    document.body.append(body);
+    Object.defineProperty(body, 'scrollTop', { get: () => top, set: (v: number) => void (top = v), configurable: true });
+    growTextarea(el, 340);
+    expect(el.style.height).toBe('99px');
+    expect(top, 'scrolled where it was').toBe(1034);
+    body.remove();
+  });
 });

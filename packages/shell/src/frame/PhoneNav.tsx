@@ -11,7 +11,9 @@ export function PhoneNav(): JSX.Element {
   const shell = useShell();
   const nav = useSignal(shell.nav);
   const offered = createMemo(() => destinationsOf((v) => shell.view(v) !== undefined));
-  // Tasks waits for a computer: the phone app says when one you opened has connected (shell.tasksReady)
+  // Tasks waits for a computer: the phone app says when one you opened has connected (shell.tasksReady). The
+  // destination stays drawn like the others (an M3 destination is never greyed out: it read as broken, UI score rounds
+  // 1 and 2); a tap before then says what to do instead of opening an empty list
   const ready = shell.tasksReady ? useSignal(shell.tasksReady) : () => true;
   const off = (id: string): boolean => id === 'tasks' && !ready();
   const items = createMemo((): readonly NavigationItem[] =>
@@ -20,12 +22,16 @@ export function PhoneNav(): JSX.Element {
       label: shell.t(d.label),
       icon: d.icon as IconName,
       ...(d.iconSelected && { iconSelected: d.iconSelected as IconName }),
-      ...(off(d.id) && { disabled: true }),
     })),
   );
   const select = (id: string): void => {
     const d = offered().find((x) => x.id === id);
-    if (!d || off(d.id)) return;
+    if (!d) return;
+    if (off(d.id)) {
+      shell.platform.haptic('select');
+      shell.toast.show(shell.t('shell.dest.tasksWait'));
+      return;
+    }
     shell.platform.haptic('select');
     shell.navigate(intentOf(d));
   };

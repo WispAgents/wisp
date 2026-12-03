@@ -5,6 +5,7 @@ import type { JSX } from 'solid-js';
 import type { IconName } from './icons.ts';
 import { FIRST_ICONS } from './icons-first.ts';
 import { afterFirstScreen } from '../controls/lazy-part.ts';
+import { usePlatform } from '../platform/PlatformLook.tsx';
 import type { KitProps } from '../core/props.ts';
 import type { TextTone } from './Text.tsx';
 
@@ -63,10 +64,16 @@ afterFirstScreen(() => {
   loadIcons().catch(() => undefined);
 });
 
+/** Android's own glyphs: overflow is always the vertical ⋮ (M3; rows and tiles drew ••• beside the bars' ⋮), and a
+ *  send button sends with an arrow, not a keyboard's ↵ (a phone has no Enter to point at) (UI score round 1 #6, #7).
+ *  iOS and the browser keep theirs. */
+const ANDROID: Partial<Record<IconName, IconName>> = { dots: 'dots-v', enter: 'send' };
+
 export function Icon(props: IconProps): JSX.Element {
   ensureSprite();
+  const look = usePlatform();
   const name = (): IconName => {
-    const n = props.name;
+    const n = (look() === 'android' && ANDROID[props.name]) || props.name;
     if (!set.rest && !(n in FIRST_ICONS)) loadIcons().catch(() => undefined);
     return n;
   };

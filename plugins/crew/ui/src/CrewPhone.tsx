@@ -89,8 +89,17 @@ export function CrewPhoneRoot(props: { readonly client: PluginClient }): JSX.Ele
   const states = useSignal(data.states);
   const { now, when } = useCtx(c);
   const stateOf = (m: CrewMember): State => states().get(m.id) ?? emptyState(!!m.paused);
+  // the computer the Tasks bar shows ("Show tasks from"): its crew only, as Tasks shows its tasks only. With every
+  // computer, each computer's crew is listed (a member is a computer's: two computers can each have an Ada).
+  const shell = useShell();
+  const filter = useSignal(shell.computerFilter?.value ?? ((): string => 'all'));
+  const peers = useSignal(c.peers.list());
+  const onComputer = (m: CrewMember): boolean => {
+    const f = filter();
+    return !f || f === 'all' || !peers().includes(f as never) || m.peer === f;
+  };
   // the stories row's order (asks you › new report › working › idle), so the Tasks glance and this list agree
-  const order = createMemo(() => storyOrder(ranked(), states()));
+  const order = createMemo(() => storyOrder(ranked(), states()).filter(onComputer));
   const add = (): void => overlay(c, VIEW.editor, {});
   const pick = (v: string): void => {
     if (v === 'import') overlay(c, VIEW.import, {});
@@ -98,10 +107,12 @@ export function CrewPhoneRoot(props: { readonly client: PluginClient }): JSX.Ele
     else if (v === 'record') overlay(c, VIEW.record, {});
   };
   // keyed by id: a row stays the same node while what it says follows its member (AGENTS.md "Nothing jumps")
-  const ids = createMemo(() => order().map((m) => m.id), undefined, {
+  // keyed by the store key (peer-prefixed): the same member id on two computers is two rows, each its own (keyed by
+  // id, one of them was drawn twice and the other never: UI score round 1 #1)
+  const ids = createMemo(() => order().map((m) => m.key as string), undefined, {
     equals: (a, b) => a.length === b.length && a.every((x, i) => x === b[i]),
   });
-  const byId = createMemo(() => new Map(order().map((m) => [m.id, m] as const)));
+  const byId = createMemo(() => new Map(order().map((m) => [m.key as string, m] as const)));
   return (
     <>
       <TopAppBar

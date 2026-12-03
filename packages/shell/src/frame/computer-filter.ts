@@ -40,3 +40,41 @@ export function computerOptions(filter: string | undefined, peers: readonly stri
 export function inComputer(filter: string, key: string): boolean {
   return filter === ALL_COMPUTERS || key.startsWith(`${filter}:`);
 }
+
+export interface ComputerSection {
+  /** the group's name (an account, Over SSH); none for All's own section */
+  readonly title?: string;
+  readonly options: readonly ComputerOption[];
+}
+
+/**
+ * The title's sheet in sections: All alone, then one per group the phone app gives (a wisp Cloud account's computers,
+ * Over SSH), each computer once. With groups, a peer in none is left out (v1's copy of an account's computer: it showed
+ * twice), unless it's the pick. Without groups: every peer in one section, as computerOptions.
+ */
+export function computerSections(
+  filter: string | undefined,
+  peers: readonly string[],
+  name: (peer: string) => string,
+  allLabel: string,
+  groups: readonly { readonly title: string; readonly peers: readonly string[] }[] | undefined,
+): ComputerSection[] {
+  const opts = computerOptions(filter, peers, name, allLabel);
+  const [all, ...rest] = opts;
+  const head: ComputerSection[] = all ? [{ options: [all] }] : [];
+  if (!groups?.length) return [...head, ...(rest.length ? [{ options: rest }] : [])];
+  const seen = new Set<string>();
+  const out: ComputerSection[] = [];
+  for (const g of groups) {
+    const options = g.peers.flatMap((p) => {
+      const o = rest.find((x) => x.id === p);
+      if (!o || seen.has(p)) return [];
+      seen.add(p);
+      return [o];
+    });
+    if (options.length) out.push({ title: g.title, options });
+  }
+  const picked = rest.find((o) => o.on && !seen.has(o.id));
+  if (picked) out.push({ options: [picked] });
+  return [...head, ...out];
+}

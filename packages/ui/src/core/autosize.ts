@@ -28,6 +28,13 @@ function metrics(el: HTMLTextAreaElement): Fit {
   return f;
 }
 
+/** The boxes around `el` scrolled away from their top, with where each is: what shrinking `el` could clamp. */
+function scrolledAncestors(el: HTMLElement): [HTMLElement, number][] {
+  const out: [HTMLElement, number][] = [];
+  for (let n = el.parentElement; n; n = n.parentElement) if (n.scrollTop > 0) out.push([n, n.scrollTop]);
+  return out;
+}
+
 /** Fit `el` to its content, between `minRows` and `maxRows` lines. */
 export function fitTextarea(el: HTMLTextAreaElement, minRows: number, maxRows: number): void {
   const f = metrics(el);
@@ -45,9 +52,14 @@ export function fitTextarea(el: HTMLTextAreaElement, minRows: number, maxRows: n
       return; // it still fits: nothing to write
     }
   } else {
-    // Measure from the smallest height so it can shrink as well as grow.
+    // Measure from the smallest height so it can shrink as well as grow. Shrunk for that one read, the page around a
+    // docked box is shorter, and a box scrolled to its end is clamped up by the difference: kept and put back below, or
+    // a task's turns jumped down a line and back on every key (a phone keyboard's composing never only adds)
+    const held = scrolledAncestors(el);
     el.style.height = `${min}px`;
     measured = el.scrollHeight;
+    el.style.height = `${Math.min(Math.max(measured, min), max)}px`; // its height before the boxes are put back
+    for (const [box, top] of held) if (box.scrollTop !== top) box.scrollTop = top;
   }
   const height = `${Math.min(Math.max(measured, min), max)}px`;
   if (el.style.height !== height) el.style.height = height;
@@ -62,9 +74,14 @@ export function growTextarea(el: HTMLTextAreaElement, max: number): void {
   // empty and never grown: its stylesheet's height is right, and measuring it forced a style and layout pass on the first
   // screen (perf r1 #4: 59 ms at 4×)
   if (el.value === '' && el.style.height === '') return;
+  // shrunk to `auto` for the read, the page around a docked box (a task's reply box) is shorter and a box scrolled to its
+  // end is clamped up: kept and put back, or the turns jumped down by the box's extra lines on every key (owner,
+  // 2026-12-03, a phone: "the task content moves whenever I type a follow-up")
+  const held = scrolledAncestors(el);
   el.style.height = 'auto';
   // one read: the height it then gets is this or the cap, so this alone says whether it scrolls (r2 #11)
   const h = el.scrollHeight;
   el.style.height = `${Math.min(max, h)}px`;
+  for (const [box, top] of held) if (box.scrollTop !== top) box.scrollTop = top;
   el.style.overflowY = h > max ? 'auto' : 'hidden';
 }
