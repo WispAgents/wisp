@@ -1529,10 +1529,12 @@
   }
   :root[data-platform='android'] [data-kit='page-status']::-webkit-scrollbar { display: none; }
   :root[data-platform='android'] [data-kit='page-pill'] {
-    display: inline-flex; flex: none; align-items: center; gap: var(--space-3); min-height: var(--tap-min);
+    display: inline-flex; flex: none; align-items: center; gap: var(--space-3); position: relative; height: var(--chip-h);
     padding: var(--space-0) var(--space-6); border: var(--hairline) solid var(--outline-var); border-radius: var(--radius-sm);
-    background-clip: content-box; color: var(--on-surface); font: var(--type-label-l);
+    color: var(--on-surface); font: var(--type-label-l);
   }
+  /* the chip is 32 high, its target the platform's minimum (the 48 dp box read as a heavy button) */
+  :root[data-platform='android'] [data-kit='page-pill']::after { content: ''; position: absolute; inset: calc((var(--chip-h) - var(--tap-min)) / 2) var(--space-0); }
   :root[data-platform='android'] [data-kit='page-pill'] > [data-kit='icon'] { color: var(--primary); }
   :root[data-platform='android'] [data-kit='page-pill'][aria-pressed='true'] { background-color: var(--primary-container); color: var(--on-primary-container); border-color: transparent; }
 
@@ -1541,6 +1543,33 @@
   :root[data-platform='android'] [data-kit='fold-head'] { min-height: var(--tap-min); margin: var(--space-0); padding: var(--space-0) var(--inset); border-radius: 0; font: var(--type-title-s); letter-spacing: var(--track-title-s); color: var(--primary); }
   :root[data-platform='android'] [data-kit='fold-head'] > [data-kit='fold-head-count'] { font: inherit; color: var(--on-surface-var); }
   :root[data-platform='android'] [data-kit='fold-head'] > [data-kit='icon'] { color: var(--primary); }
+  /* Jump to latest at the end of the column over the reply box (it sat centred, over the line being read): Android's
+     small FAB */
+  :root[data-platform='android'] [data-kit='to-latest'] { left: auto; right: var(--inset); translate: none; border-radius: var(--radius-md); }
+  :root[data-platform='android'] [data-kit='to-latest'] > [data-kit='icon-button'] { width: var(--row-lead); height: var(--row-lead); border: 0; border-radius: var(--radius-md); background: var(--surface-c3); color: var(--on-surface); }
+  /* a long ask cut at six lines, Show all under it (a pasted spec filled the screen) */
+  :root[data-platform='android'] [data-kit='ask-text'][data-clamp] { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 6; }
+  :root[data-platform='android'] [data-kit='ask-more'] { display: inline-flex; margin-top: var(--space-2); padding: var(--space-2) var(--space-0); border: 0; background: none; color: var(--primary); font: var(--type-label-l); }
+  /* a turn's activity as a chip in words ("1 read · 3 edits ›", as the steps' "6 commands ›"), 32 high in the
+     platform's target: an eye and a 1 didn't say what they were or that they open */
+  :root[data-platform='android'] [data-kit='tb-acts'] { position: relative; display: inline-flex; align-items: center; gap: var(--space-3); height: var(--chip-h); padding: var(--space-0) var(--space-4) var(--space-0) var(--space-5); border: var(--hairline) solid var(--outline-var); border-radius: var(--radius-sm); background: transparent; color: var(--on-surface-var); font: var(--type-label-l); }
+  :root[data-platform='android'] [data-kit='tb-acts']::after { content: ''; position: absolute; inset: calc((var(--chip-h) - var(--tap-min)) / 2) var(--space-0); }
+  :root[data-platform='android'] [data-kit='tb-acts'] > [data-kit='tb'] { font: inherit; color: inherit; }
+  :root[data-platform='android'] [data-kit='tb-acts'] > [data-kit='tb'] + [data-kit='tb']::before { content: '·'; margin-inline-end: var(--space-3); }
+  :root[data-platform='android'] [data-kit='tb-acts'] [data-kit='tb-n'],
+  :root[data-platform='android'] [data-kit='tb-acts'] [data-kit='tb'] > [data-kit='icon'] { display: none; }
+  :root[data-platform='android'] [data-kit='tb-acts'] [data-kit='tb-w'],
+  :root[data-platform='android'] [data-kit='tb-acts'] > [data-kit='tb-chev'] { display: inline-flex; }
+  :root[data-platform='android'] [data-kit='tb-acts'] > [data-kit='tb-chev'] > [data-kit='icon'] { width: var(--size-icon-sm); height: var(--size-icon-sm); }
+  :root[data-platform='android'] [data-kit='tb-acts'][aria-expanded='true'] > [data-kit='tb-chev'] { rotate: 90deg; }
+  /* the PR's line on the reply box (wisp.ship.dock): a slim card over the box, its row one line high */
+  :root[data-platform='android'] [data-part='pr.dock'] { margin: var(--space-0) var(--space-0) var(--space-4); }
+  :root[data-platform='android'] [data-part='pr.dock'] > [data-kit='card-body'] { padding: var(--space-1) var(--space-2); }
+  /* its sheet holds the whole card, which is the sheet's content there: no second frame inside the sheet's */
+  :root[data-platform='android'] [data-part='pr.dock.sheet'] [data-part='pr.strip'] { border: 0; background: transparent; box-shadow: none; }
+  :root[data-platform='android'] [data-part='pr.dock.sheet'] [data-part='pr.strip'] > [data-kit='card-body'] { padding: var(--space-0); }
+  :root[data-platform='android'] [data-part='pr.dock.row'] { min-height: var(--tap-min); padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); }
+  :root[data-platform='android'] [data-part='pr.dock.row'][data-lead] > [data-kit='list-row-lead'] { width: auto; min-height: 0; margin-inline-end: var(--space-4); }
   /* UX 2026-11-18 phone #5: New task has one primary action, the bar's Start (the sheet's / full-screen dialog's
      confirm); the box's round Send and the harness's + (Run on another agent too, in More) give way to it */
   :root[data-platform='android'] [data-kit='frame'][data-behind] [data-kit='launcher'] [data-kit='l-bar'] [data-kit='send'],

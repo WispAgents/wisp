@@ -63,6 +63,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   the next header.
 - `wisp sandbox drop --task <peer>:<id>` (and the new `sandbox of-task`) said "no task" for a `/sandbox` task: the
   CLI looked the task up on this computer, and that task lives on the sandbox's own wisp.
+- **Phone app: a task's PR stays in reach.** Its card sat at the top of the transcript and scrolled away, so a long
+  task meant scrolling all the way up to see the checks or press Merge. The PR is now one line on the reply box, its
+  state and *Merge*; a tap opens the whole card (Steward, GitHub, Merge) in a sheet. A long first message is cut at six
+  lines with *Show all*, *Jump to latest* moved to the corner instead of covering the text, the chips under the
+  title are slimmer, and an answer's activity says what it was (*1 read · 3 edits ›*) instead of an eye and a number.
 - Phone app: a crew member's tasks show in the Tasks list as on the desktop, in their sections with the member's face,
   in place of the row of story bubbles and the full-screen stories (the members themselves are on the Crew tab).
 - **Right-click a project to edit or remove it** again (v1's menu, lost in v2): in the ⌘P switcher, ⌘K's Projects,

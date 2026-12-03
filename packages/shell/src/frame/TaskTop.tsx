@@ -5,7 +5,6 @@ import '../i18n/lazy.ts';
 import '../i18n/home.ts';
 import { Show, lazy, on, type JSX } from 'solid-js';
 import { TaskHead } from '@wisp/ui';
-import { prBadge } from './side-newest.ts';
 import { TaskHeadSlot } from './slots.tsx';
 import { phoneTaskMenu } from './phone-menu.ts';
 import { rename } from './commands.ts';
@@ -20,8 +19,8 @@ const PhoneTaskBar = lazy(() => import('./PhoneHead.tsx').then((m) => ({ default
 /** The head; `screen` says a terminal task's CLI has the body (the head then spans the page). */
 export function TaskTop(props: { readonly p: TaskPage; readonly s: () => SessionRow; readonly screen: () => boolean }): JSX.Element {
   const {
-    shell, t, key, row, run, chat, detailsOpen, setDetailsOpen, phoneBar, leave, nav, side, sideNewest, steps,
-    stepTo, hasPr, diff, more, onMore, headBar,
+    shell, t, key, run, chat, detailsOpen, setDetailsOpen, phoneBar, leave, nav, side, sideNewest, steps,
+    stepTo, diff, more, onMore, headBar,
   } = props.p;
   const { menu, when } = props.p.r;
   const s = props.s;
@@ -57,12 +56,13 @@ export function TaskTop(props: { readonly p: TaskPage; readonly s: () => Session
           // UX 2026-11-18 phone #6: the same entries in three groups, the rest in This task ›
           menu={() => phoneTaskMenu(more(), t)}
           onSelect={onMore}
-          // UX 2026-11-18 phone #3: what the task holds, each a tap to its pane (a sheet over the task)
+          // UX 2026-11-18 phone #3: what the task holds, each a tap to its pane (a sheet over the task): its changes
           status={() => [
             ...(diff().files > 0
               ? [{ id: 'changes', icon: 'file' as const, label: t('shell.phone.files', { count: diff().files, n: diff().files, plus: `+${diff().plus}`, minus: `−${diff().minus}` }), on: nav().side.kind === 'changes', onSelect: () => side('changes') }]
               : []),
-            ...(hasPr() ? [{ id: 'pr', icon: 'branch' as const, label: ((b) => (b ? t('shell.phone.prNumber', { pr: b }) : t('shell.phone.pr')))(prBadge(row() as never)), on: nav().side.kind === 'pr', onSelect: () => shell.navigate({ t: 'toggleSide', side: { kind: 'pr', id: key as never } }) }] : []),
+            // the PR has its own line on the reply box (wisp.ship.dock, owner's pick A 2026-12-03), in reach at the end of a
+            // long task: no second pill for it here
           ]}
           details={() => <TaskSide p={props.p} s={s} />}
           detailsOpen={detailsOpen()}
