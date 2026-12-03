@@ -41,7 +41,7 @@ export interface DialogProps extends KitProps, WithChildren, WithVars {
   /** Or let the dialog render its own opening button. */
   readonly trigger?: MenuTrigger;
   /** 400, 600 (default) or 800 wide; xl: v1's Settings modal, 900 × 680 (less on a short window); full: the whole
-   *  screen (the phone's crew story, whose stylesheet draws it: crew-stories.css) */
+   *  screen (a phone page such as My Stuff's viewer, whose stylesheet draws it) */
   readonly size?: DialogSize;
   /** `alertdialog` for a confirm that interrupts. */
   readonly role?: 'dialog' | 'alertdialog';

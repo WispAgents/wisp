@@ -89,20 +89,6 @@ export const GESTURES = defineGestures({
     action: ['gesture.move-up', 'gesture.move-down'],
     haptic: { start: 'tap', line: 'select' },
   },
-  // the crew's story on phones (step 13b): a drag down closes it (×), a press held pauses it (Pause); its tap on the left
-  // or right half steps through the crew with ← and → on screen
-  'story.drag-down': {
-    kind: 'drag-down',
-    does: "close a crew member's story",
-    twin: { command: 'ui.close-story', parts: ['crew.story.close'] },
-    action: 'close',
-    haptic: { line: 'select' },
-  },
-  'story.long-press': {
-    kind: 'long-press',
-    does: 'hold the story still while pressed',
-    twin: { command: 'ui.pause-story', parts: ['crew.story.pause'] },
-  },
   // My Stuff on phones (step 14): a saved thing's row, Share (right) and Delete (left); both are in its ⋯ menu on screen
   'stuff.swipe': {
     kind: 'swipe-x',
