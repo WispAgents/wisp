@@ -75,14 +75,15 @@ function ListBody(): JSX.Element {
     return t(view().filter !== 'all' ? 'shell-list.empty.project' : 'shell-list.empty.all');
   };
   const toggled = createMemo(() => new Set(view().toggled));
-  // the crew's section (on the phone, where there's no rail): a plugin fills shell.list:crew. The phone apps draw it
-  // under their Tasks top bar instead (the crew's stories, step 13b: the shell's PhoneListTop), never in the list
+  // the crew's section (a narrow browser, where there's no rail): a plugin fills shell.list:crew. The phone apps draw
+  // none: their crew's jobs stay in the sections with the member's face, as the desktop's list shows them (owner,
+  // 2026-12-03)
   const crew = hasExtensions('shell.list:crew');
   const crewInList = (): boolean => crew() && !env.shell.platform.phone;
-  // a member's jobs for other tasks sit under the member, not in the sections (v1 crew.js): in the phone's Crew section,
-  // or side by side in the face's card beside the rail
+  // a member's jobs for other tasks sit under the member, not in the sections (v1 crew.js): in the browser's Crew
+  // section, or side by side in the face's card beside the rail
   const railCard = hasExtensions('shell.rail:card');
-  createEffect(() => env.model.setNest(env.split() ? railCard() : crew()));
+  createEffect(() => env.model.setNest(env.split() ? railCard() : crewInList()));
   // several projects picked: each section's rows grouped by project (none while a crew member is picked)
   const projects = useSignal(env.model.projects);
   const byProject = createMemo(() => {

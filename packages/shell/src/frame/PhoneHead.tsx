@@ -3,8 +3,7 @@
 // Machines, the All pill, New task row). Its title is the computer filter (*All* or a computer's name, a sheet to pick),
 // its Search (the palette over tasks: the M3 search view / the iOS search field) and the me menu (v1 #meMenu: you, Machines, Automations, Settings, the
 // theme), and the one project selector (owner, 2026-11-15: no chip row of projects on phones either), which opens the
-// same ⌘P list (tap = only, + adds). Under it, in the list, the crew's stories row (`shell.list:crew`, step 13b) and
-// New task as the FAB (Android) / the bar's compose button (iOS: the kit hands a Fab's action to the root bar). Its
+// same ⌘P list (tap = only, + adds). Under it, New task as the FAB (Android) / the bar's compose button (iOS: the kit hands a Fab's action to the root bar). Its
 // own chunk: only the phone apps load it, so the
 // browser's first download is unchanged.
 import { createMemo, createSignal, onCleanup, onMount, Show, type JSX } from 'solid-js';
@@ -260,14 +259,12 @@ function PhoneSelectBar(props: { readonly picked: Picked }): JSX.Element {
   );
 }
 
-/** Over the list: the crew's stories and New task (the projects are the bar's selector, owner 2026-11-15). */
+/** Over the list: New task (the projects are the bar's selector, owner 2026-11-15). */
 export function PhoneListTop(props: { readonly onNew: () => void }): JSX.Element {
   const shell = useShell();
   const selecting = useSignal(shell.listSelect?.on ?? (() => false));
   return (
     <>
-      {/* the crew as stories (step 13b): the crew's section, which the phone apps draw here and not in the list */}
-      <Slot input="shell.list:crew" layout="stack" />
       {/* selection mode: the bar's actions take over, so New task steps aside (M3's contextual bar; iOS's edit mode) */}
       <Show when={!selecting()}>
         <Fab label={shell.t('shell.side.new')} icon="plus" onClick={props.onNew} part="phone.tasks.new" />

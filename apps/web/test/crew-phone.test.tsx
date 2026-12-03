@@ -174,3 +174,15 @@ test('a_phones_browser_keeps_v1s_org_page_on_crew', async () => {
   expect(q('[data-part~="crew.phone.bar"]')).toBeNull();
   expect(q('[data-kit^="org"]')).not.toBeNull();
 });
+
+// 2026-12-03 (owner): the phone apps' Tasks list shows the crew's jobs as the desktop's list does, in its sections with
+// the member's face; no Crew section of members and no story rings
+for (const look of ['android', 'ios'] as const) {
+  test(`tasks_list_on_${look}_shows_crew_jobs_as_tasks_like_the_desktop`, async () => {
+    await start(phone(look));
+    // Ada's delegated review: nested under her in the browser's Crew section, a row of the list here
+    await until(() => document.querySelector('[data-pane="list"]')?.textContent?.includes('Review the reconnect fix') === true);
+    expect(q('[data-part~="section.crew"]')).toBeNull();
+    expect(q('[data-kit="stories"]')).toBeNull();
+  });
+}

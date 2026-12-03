@@ -1,5 +1,5 @@
 // The browser's Crew section at the top of the list (v1 #secCrew; see CrewListTop.tsx): its own chunk. It draws with
-// the kit's Org pieces (crew/Org.tsx, org and stuff-frame CSS), which the phone apps (they draw the stories row) never
+// the kit's Org pieces (crew/Org.tsx, org and stuff-frame CSS), which the phone apps (no Crew section there) never
 // need: imported with CrewListTop it brought them to every phone's first screen (perf r1 #1/#2).
 import { createMemo, createSignal, getOwner, lazy, runWithOwner, Show, type JSX } from 'solid-js';
 import type { ExtensionProps } from '@wisp/shell/contract';

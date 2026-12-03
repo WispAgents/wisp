@@ -3,7 +3,7 @@
    platform's own colours and metrics are in css/platform/<look>.css; this is the layout both share. */
 @layer kit {
   /* a page over the whole screen (Dialog size full: Settings from the me menu, a launched app), under the status bar
-     and over the gesture bar; over the platform sheets' dialog rules, whichever loads last (as crew-stories.css) */
+     and over the gesture bar; over the platform sheets' dialog rules, whichever loads last */
   :root [data-kit='dialog-positioner'][data-size='full']:not([data-place]) { padding: 0; place-items: stretch; overflow: hidden; }
   :root [data-kit='dialog-positioner'][data-size='full'] > [data-kit='dialog'][data-size='full']:not([data-place]) {
     width: 100%; min-width: 0; height: 100dvh; max-height: 100dvh; padding: 0; border: 0; border-radius: 0;
