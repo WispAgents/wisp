@@ -39,6 +39,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   and two lines, and *Add computer* lines up with its title with a full-width *Add*.
 - **Crew and My Stuff on the phone follow *Show tasks from*.** With two computers every member and item showed twice
   whichever was picked; they now show the picked computer's, and search says which computer each crew member is on.
+- **Ask near the limit: one "Send anyway" skipped two steps**: a yes was remembered both when the send was asked
+  about and when its turn started, so the next ask came at 99% instead of 95%, and a few yeses in a row left no ask
+  at all until the reset. A follow-up also counted its own task's last turn as still running when that turn's end
+  hadn't been counted yet. An automation (a crew job) now always waits when a window is used up, whatever you said
+  yes to for your own sends.
 - **The site's header broke on phones**: on trywisp.dev the header asked for more room than a phone between about 420
   and 500 px wide has (and more again when Android scales text up), so the "Wisp Agents" name was squeezed under the
   ALPHA badge. The name now keeps its width and the header drops items as it narrows, with breakpoints that follow the
