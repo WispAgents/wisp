@@ -90,10 +90,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   wisp Cloud* under *Add computer*.
 - **Phone app: New task says what each setting is.** Its rows read *Runs on* … Studio, *Permissions* … Full auto and
   *Agent* … Claude Code (a bare *Studio* didn't say it was the computer), and *Delegate…* reads as the action it is.
-- **Phone app: the Tasks bar keeps its title.** *All computers* no longer ends in *…*: the project button is the folder
-  alone when All projects is shown (its need count repeated the list's own *Needs you* head), sized and tinted as the
-  bar's other icons. In My Stuff, a doc or file without a picture shows its icon on a tile instead of a speck in a grey
-  box, and on iOS *Stay connected* sits in a visible box like the computers above it.
+- **Phone app: My Stuff and Computers read clearer.** In My Stuff, a doc or file without a picture shows its icon on a
+  tile instead of a speck in a grey box, and on iOS *Stay connected* sits in a visible box like the computers above it.
 - Phone app: a crew member's tasks show in the Tasks list as on the desktop, in their sections with the member's face,
   in place of the row of story bubbles and the full-screen stories (the members themselves are on the Crew tab).
 - **Right-click a project to edit or remove it** again (v1's menu, lost in v2): in the ⌘P switcher, ⌘K's Projects,

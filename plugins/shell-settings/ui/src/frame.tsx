@@ -160,7 +160,9 @@ export function SettingsView(props: { readonly client: PluginClient; readonly pa
   // the phone apps: Settings are the launched computer's (its agents, its machines, its projects): the list says whose,
   // with Switch to the Computers tab while the phone has more than one (owner 2026-12-03: which computer is picked must
   // read the same everywhere)
-  const peers = useSignal(props.client.peers.list());
+  // read on a phone only: a computer's Settings never show it, so they keep no watch on the peers (nor need a client
+  // that has them)
+  const peers = deps.phone ? useSignal(props.client.peers.list()) : (): readonly unknown[] => [];
   const subject = (): JSX.Element | undefined => {
     if (!deps.phone || peers().length < 2) return undefined;
     const name = props.client.peers.name(props.client.home);
