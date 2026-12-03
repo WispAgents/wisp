@@ -330,6 +330,8 @@ export interface SidebarHeadProps {
   /** added 2026-11-27 (additive, owner): the list's computer filter beside the project's (All computers, or one), the
    *  same selector; absent with one computer */
   readonly computer?: Omit<ProjectSelectProps, 'part' | 'where'> | undefined;
+  /** added 2026-12-03 (additive): the project selector's right-click while one project is on (v1 #663) */
+  readonly projectMenu?: ProjectSelectProps['menu'];
   readonly onBrand?: () => void;
   /** Home is open: the brand (which goes there) is where you are */
   readonly homeOn?: boolean;
@@ -449,6 +451,7 @@ export function SidebarHead(props: SidebarHeadProps): JSX.Element {
                 title={tip()}
                 ariaLabel={props.pick ? `${props.pick.label} · ${props.switchLabel ?? ''}` : props.switchLabel}
                 onOpen={() => open()()}
+                menu={props.pick ? undefined : props.projectMenu}
               />
             );
           }}

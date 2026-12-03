@@ -30,6 +30,9 @@ export interface PaletteRow {
   /** added 2026-11-14: a + at the row's end (hover and the keyboard's row; always on touch) that adds it without
    *  closing; `on` shows a check and turns the + into − (a project in the pick) */
   readonly toggle?: { readonly on: boolean; readonly label: string };
+  /** added 2026-12-03: the row has a right-click menu (a project's Edit project… and Remove project, v1 #663); the
+   *  caller's ContextMenu around the sheet opens it, `onMenu` saying which row */
+  readonly menu?: boolean;
 }
 
 export interface PaletteSheetProps {
@@ -47,6 +50,8 @@ export interface PaletteSheetProps {
   readonly onPick: (i: number) => void;
   /** a row's + / − (added 2026-11-14) */
   readonly onToggle?: (i: number) => void;
+  /** a right-click on a row with a `menu` (added 2026-12-03): the caller's ContextMenu opens at the pointer */
+  readonly onMenu?: (i: number) => void;
   /** the pointer moved over a row (mousemove, not enter: rows sliding under a still pointer don't take it) */
   readonly onHover: (i: number) => void;
   readonly inputRef?: (el: HTMLInputElement) => void;
@@ -174,6 +179,9 @@ export function PaletteSheet(props: PaletteSheetProps): JSX.Element {
                     title={r().tip}
                     onMouseMove={() => i() !== props.selected && props.onHover(i())}
                     onClick={() => props.onPick(i())}
+                    // a row with a menu tells the caller which row it is and lets the right-click reach its ContextMenu;
+                    // any other row keeps the browser's own menu
+                    onContextMenu={(e) => (r().menu && props.onMenu ? props.onMenu(i()) : e.stopPropagation())}
                   >
                     <span data-kit="pal-lead">
                       <Show when={r().dot} fallback={<Icon name={r().icon ?? 'arrow'} size="sm" />}>

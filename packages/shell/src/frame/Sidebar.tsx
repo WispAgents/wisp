@@ -8,6 +8,7 @@ import { computed, ownerOf, type EntityKey, type Json } from '@wisp/client';
 import { forLater, isSaved, markRead, setState } from './commands.ts';
 import { listShown } from './pane-widths.ts';
 import { openSwitcher } from './project-switch.ts';
+import { projectMenu } from './project-menu.ts';
 import { computerName, computersNow, openComputers } from './runon-switch.ts';
 import { ALL_COMPUTERS, hasComputerFilter, knownComputer } from './computer-filter.ts';
 import { parsePick, pickLabel, pickOnly, pickRemove, pickValue, pickedProjects, pickHas } from './project-pick.ts';
@@ -177,7 +178,7 @@ export function useAccount() {
 /** The project the list shows (All is 'all'): the chips set it, the list follows. */
 export function Head(props: { readonly filter: () => string; readonly setFilter: (id: string) => void }): JSX.Element {
   const shell = useShell();
-  const { chips, pick, on, reorder } = useHeadChips(props.filter);
+  const { chips, pick, on, reorder, projects } = useHeadChips(props.filter);
   const account = useAccount();
   const me = account.me;
   const slots = useHeadSlots();
@@ -215,6 +216,8 @@ export function Head(props: { readonly filter: () => string; readonly setFilter:
       onSwitch={() => openSwitcher(shell)}
       switchLabel={`${shell.t('shell.projects.switch')} (${displayCombo('mod+p', shell.platform.apple).join('')})`}
       onReorder={reorder}
+      // one project on: a right-click on the selector edits or removes it (v1 #663)
+      projectMenu={((p) => (p ? ((m) => ({ items: m.items, onSelect: m.select }))(projectMenu(shell, p)) : undefined))(projects().find((p) => p.id === on()))}
       accountAct={{ menu: { items: account.items(), onSelect: account.onSelect } }}
       accountLabel={account.label()}
       {...(me().initial !== undefined && { me: { initial: me().initial as string, state: me().state, ...(me().avatar !== undefined && { avatar: me().avatar as string }) } })}

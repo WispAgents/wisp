@@ -24,6 +24,11 @@ export const SHELL_STRINGS = {
   'shell.palette.group.tasks': 'Tasks',
   'shell.palette.group.projects': 'Projects',
   'shell.projects.switch': 'Switch project',
+  // a project's right-click menu and its dialogs' titles (v1 #663): the menu is on the first screen's palette rows
+  'shell.projects.menu.edit': 'Edit project…',
+  'shell.projects.menu.remove': 'Remove project',
+  'shell.projects.edit.title': 'Edit project',
+  'shell.projects.removeAsk.title': 'Remove “{name}” from wisp?',
   'shell.projects.switchPlaceholder': 'Switch to a project…',
   'shell.projects.current': 'Showing now',
   'shell.pick.n': '{n} projects',
