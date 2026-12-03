@@ -99,6 +99,8 @@ Each screen lists what it holds (v1's features, Part B and docs/v1-features.md) 
   (Reminders' collapsible lists); never the desktop's 11.5 px caption.
 - A row's title runs to the row's end less its time (the time's own width, measured), never to the pills' column: the
   pills share the second line with the sub. On Android the list's end scrolls clear of the FAB.
+- A finished task in *Needs you* shows no *Finished* pill (the section and the unread dot say it; the desktop keeps
+  v1's); a verdict with news (*Failed*, *Blocked*, *Stopped*), an ask and *Held* keep theirs.
 - With two computers or more the title is the computer filter and the project selector sits among the bar's actions as
   its compact form: the project's dot or glyph, the need count and its ▾, the name its label. A phone has no room for
   both names (the full chip clipped itself at 390 px).

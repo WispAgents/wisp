@@ -53,7 +53,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   11.5 px grey caption; they are now the platform's list subheader in a row you can tap. With two computers, the
   project selector in the bar no longer clips its own name: it shows its dot and need count, as an icon button would.
   A row's title now runs to its time instead of stopping at the pills' width ("Bump the retry li…" over "8h"), and on
-  Android the end of the list scrolls clear of *New task*. Computers' sections stand apart instead of a footer touching
+  Android the end of the list scrolls clear of *New task*. Rows in *Needs you* drop the plain *Finished* pill (the
+  section says it), so the agent's reply gets the line. Computers' sections stand apart instead of a footer touching
   the next header.
 - Phone app: a crew member's tasks show in the Tasks list as on the desktop, in their sections with the member's face,
   in place of the row of story bubbles and the full-screen stories (the members themselves are on the Crew tab).

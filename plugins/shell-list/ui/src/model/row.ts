@@ -29,6 +29,8 @@ export interface PillView {
   readonly live?: boolean;
   readonly title?: Txt;
   readonly variant?: 'soft' | 'outline';
+  /** says only what the row's section says (a finished task in Needs you): the phone apps leave it out */
+  readonly plain?: boolean;
 }
 
 export interface SubView {
@@ -189,7 +191,7 @@ function statusPill(s: SessionRow): PillView | undefined {
   if (isHeld(s.state, s)) return { id: 'status', label: tx('shell-list.pill.held'), tone: 'warn', dot: true };
   if (s.reminder) return { id: 'status', label: tx('shell-list.pill.reminder'), tone: 'info', icon: 'bell', title: raw(s.reminder.text) };
   const k = statusKey(s);
-  return { id: 'status', label: tx(`shell-list.status.${k}`), tone: STATUS_TONE[k] ?? 'neutral', dot: true };
+  return { id: 'status', label: tx(`shell-list.status.${k}`), tone: STATUS_TONE[k] ?? 'neutral', dot: true, ...(k === 'done' ? { plain: true } : {}) };
 }
 
 /** The goal's ring and round, and the overlap mark (v1 feed.js: after the state pill). */
