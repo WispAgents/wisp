@@ -286,6 +286,11 @@
     border-radius: var(--radius-xs); background: transparent; color: var(--on-surface-var); font: var(--type-label-l); letter-spacing: var(--track-label-l);
   }
   :root[data-platform='android'] [data-kit='p-select'][data-where='bar'] > [data-kit='icon']:last-child { width: var(--size-icon-lg); height: var(--size-icon-lg); color: var(--on-surface-var); }
+  /* compact (a computer's name in the title): an M3 filter chip's 18 dp leading icon and the need count, its menu arrow
+     kept, 32 dp high */
+  :root[data-platform='android'] [data-kit='p-select'][data-where='bar'][data-compact] { padding-inline: var(--space-3) var(--space-2); }
+  :root[data-platform='android'] [data-kit='p-select'][data-where='bar'][data-compact] > [data-kit='icon']:first-child { width: var(--size-icon-lg); height: var(--size-icon-lg); color: var(--on-surface-var); }
+  :root[data-platform='android'] [data-kit='p-select'][data-where='bar'][data-compact] > [data-kit='icon']:last-child { display: inline-block; }
   /* Toolbar in a bar (step 3): M3 top app bar actions are 48 dp icon targets; More is ⋮ */
   :root[data-platform='android'] [data-kit='app-bar'] [data-kit='toolbar'] [data-kit='icon-button'] {
     width: var(--bar-icon-target);
@@ -1520,6 +1525,10 @@
   :root[data-platform='android'] [data-kit='page-pill'] > [data-kit='icon'] { color: var(--primary); }
   :root[data-platform='android'] [data-kit='page-pill'][aria-pressed='true'] { background-color: var(--primary-container); color: var(--on-primary-container); border-color: transparent; }
 
+  /* the Tasks list's section heads (Needs you, Working, Done 238): an M3 list subheader, title small at the rows' inset,
+     a 48 dp row to tap (it folds the section); 11.5 px grey read as a footnote */
+  :root[data-platform='android'] [data-kit='fold-head'] { min-height: var(--tap-min); margin: var(--space-0); padding: var(--space-0) var(--inset); border-radius: 0; font: var(--type-title-s); letter-spacing: var(--track-title-s); color: var(--on-surface-var); }
+  :root[data-platform='android'] [data-kit='fold-head'] > [data-kit='fold-head-count'] { font: inherit; color: var(--on-surface-var); }
   /* UX 2026-11-18 phone #5: New task has one primary action, the bar's Start (the sheet's / full-screen dialog's
      confirm); the box's round Send and the harness's + (Run on another agent too, in More) give way to it */
   :root[data-platform='android'] [data-kit='frame'][data-behind] [data-kit='launcher'] [data-kit='l-bar'] [data-kit='send'],
