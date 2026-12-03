@@ -15,6 +15,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Stop all in This computer's Left behind goes in one step.** It sent one stop per process and the server never
+  rewrote the page's row, so each answer put its row back until the next sample 10 s later, the other rows' patches then
+  hit the wrong lines, and a process still in its 5 s SIGTERM grace came back at the next sample. Stop all is now one
+  call: the section goes at once, one toast says how many stopped (and how many couldn't), and a stopped process stays
+  off the list until its kill is due.
+
 - **Typing a follow-up no longer shakes the task.** On every key the reply box shrank to one line to measure itself, the
   page got shorter, and the turns jumped down by the box's extra lines for a frame before snapping back (every key on an
   Android keyboard, which composes words). Where the task is scrolled is now kept through the measure.

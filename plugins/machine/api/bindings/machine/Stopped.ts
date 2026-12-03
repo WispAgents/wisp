@@ -4,4 +4,8 @@ export type Stopped = { stopped: number,
 /**
  * when the stopped process started (ms), so a client can tell it from a later one on that pid
  */
-since?: number, };
+since?: number, 
+/**
+ * how many of a batch's pids it couldn't stop (wisp itself, not a task's, not a pid)
+ */
+refused?: number, };

@@ -4,4 +4,8 @@
  * `POST /machine/stop {pid}`. The pid as sent: v1 took a number or a numeric string, and answered 400
  * for anything else, so it is checked by the handler, not by the decoder.
  */
-export type StopArgs = { pid: number | string, };
+export type StopArgs = { pid?: number | string, 
+/**
+ * Stop all: every pid in one call, each checked like `pid`
+ */
+pids?: Array<number | string>, };

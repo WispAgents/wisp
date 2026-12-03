@@ -55,6 +55,8 @@ export const stopTask = defineCommand<{ id: EntityKey }>({
 
 export interface MachineCommands {
   readonly stopPid: CommandDef<{ pid: number }>;
+  /** Stop all: one call, so the rows go in one patch and the answer (with what it couldn't stop) is one toast */
+  readonly stopPids: CommandDef<{ pids: readonly number[] }, { stopped: number; refused?: number }>;
   readonly pause: CommandDef<{ until: number }>;
   readonly clean: CommandDef<{ ids?: readonly string[]; leftovers?: readonly string[] }>;
   /** build output only (ADR-0144): it runs in the background, a big `target/` for a minute, so each row shows
@@ -72,6 +74,11 @@ export interface MachineCommands {
 export function machineCommands(peer: PeerId): MachineCommands {
   return {
     stopPid: defineCommand({ id: 'machine.stop', owner: () => peer, optimistic: (base, a) => dropFrom(base, peer, 'leftovers', (x) => x.pid === a.pid) }),
+    stopPids: defineCommand({
+      id: 'machine.stop',
+      owner: () => peer,
+      optimistic: (base, a) => dropFrom(base, peer, 'leftovers', (x) => x.pid !== undefined && a.pids.includes(x.pid)),
+    }),
     pause: defineCommand({ id: 'machine.automations.pause', owner: () => peer, optimistic: (base, a) => pauseOps(base, peer, a.until) }),
     clean: defineCommand({
       id: 'worktrees.clean',
