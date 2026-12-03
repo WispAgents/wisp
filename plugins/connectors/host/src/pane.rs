@@ -1038,15 +1038,15 @@ pub(crate) fn register(s: &mut Setup, kind: Arc<StoredKind>, connectors: Arc<dyn
             // what "Not now" hid, before the first view (one small read): the card never offers it again for a moment
             let hid = dismissed(&store).await;
             lock(&pane.dismissed).extend(hid);
+            // each connector's last check outlives a restart (audit G GS7: every one read "Not checked yet" after it,
+            // a failing one looking fine): its row kept it, so the pane starts from there. Read here, before a command
+            // is served: read in the spawned task, a `connectors.list` first wrote the rows with no check and the kept
+            // one was gone for good (CI flake in signin.rs' a_sign_in_that_cant_be_renewed_…_outlives_a_restart)
+            let kept = last_tests(&store).await;
+            keep_older(&mut lock(&pane.tests), kept);
         }
         let (p, c) = (pane.clone(), ctx.clone());
         ctx.spawn(async move {
-            // each connector's last check outlives a restart (audit G GS7: every one read "Not checked yet" after it,
-            // a failing one looking fine): its row kept it, so the pane starts from there
-            if let Ok(store) = c.service::<Store>() {
-                let kept = last_tests(&store).await;
-                lock(&p.tests).extend(kept);
-            }
             p.publish(&c).await;
             p.keep_fresh(&c).await;
         });
@@ -1062,6 +1062,15 @@ async fn dismissed(store: &Store) -> BTreeSet<String> {
 }
 
 /// Each connector's last check, as its row on the pane's topic kept it.
+/// The checks kept from before the restart, for the connectors not checked since. One checked meanwhile (this start's
+/// read can come late: a connector added, checked and signed in first) keeps its newer check: `extend` put the kept
+/// one back over it, and a signed-in connector read "Needs sign-in (HTTP 401)" again (CI flake in signin.rs).
+fn keep_older(tests: &mut HashMap<String, ProbeResult>, kept: HashMap<String, ProbeResult>) {
+    for (id, t) in kept {
+        tests.entry(id).or_insert(t);
+    }
+}
+
 async fn last_tests(store: &Store) -> HashMap<String, ProbeResult> {
     let rows = store.read_async(|r| r.query(CONNECTOR.kind, &wisp_store::Query::default())).await.unwrap_or_default();
     rows.iter()
@@ -1078,6 +1087,16 @@ async fn last_tests(store: &Store) -> HashMap<String, ProbeResult> {
 mod tests {
     use super::*;
     use wisp_connectors_api::SecretField;
+
+    #[test]
+    fn a_kept_check_never_replaces_one_made_since_the_start() {
+        let probe = |ok: bool| ProbeResult { ok, ..ProbeResult::default() };
+        let mut now = HashMap::from([("signed".to_owned(), probe(true))]);
+        let kept = HashMap::from([("signed".to_owned(), probe(false)), ("other".to_owned(), probe(false))]);
+        keep_older(&mut now, kept);
+        assert!(now["signed"].ok, "the check made since stays");
+        assert!(!now["other"].ok, "one not checked since gets its kept check");
+    }
 
     /// Audit G GS7: after a restart every connector read "Not checked yet"; the row's last check is read back.
     #[tokio::test]
