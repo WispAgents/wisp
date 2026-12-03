@@ -136,15 +136,20 @@ test('no_folder_and_other_folder_are_reachable_inside_the_selectors_list', async
   expect(client.nav.nav().overlays.some((o) => String(o.id) === 'shell.projects')).toBe(true);
 });
 
-// Android with one computer: the one selector is the M3 top app bar's title menu (QA round 3 A10), the same ⌘P list
+const projectSheet = (): HTMLElement | null => document.querySelector<HTMLElement>('[data-part~="phone.tasks.projects-sheet"]');
+
+// Android with one computer: the one selector is the M3 top app bar's title menu (QA round 3 A10), its sheet the projects
 test('the_phone_tasks_screen_on_android_has_the_one_selector_as_its_title_menu_and_no_project_chips', async () => {
   const { root } = await start(nullPlatform({ kind: 'android', phone: true, mobile: true }), 390);
   const title = (): HTMLElement | null => root.querySelector<HTMLElement>('[data-part~="phone.tasks.bar"] [data-kit="app-bar-title-button"]');
   await until(() => title() !== null);
   expect(title()?.textContent).toContain('All projects');
   expect(root.querySelector('[data-part~="phone.tasks.projects"]'), 'no chip row').toBeNull();
-  // a tap opens the same ⌘P list
+  // a tap opens the Project bottom sheet (owner, 2026-12-03: like Show tasks from); its last row the full ⌘P list
   title()?.click();
+  await until(() => projectSheet()?.textContent?.includes('api') === true);
+  expect(projectSheet()?.textContent).toContain('All projects');
+  projectSheet()?.querySelector<HTMLElement>('[data-part~="phone.tasks.projects-more"]')?.click();
   await until(() => row('api') !== undefined);
   expect(row('All projects')).toBeDefined();
 });
@@ -159,8 +164,11 @@ for (const kind of ['ios', 'android'] as const) {
     expect(title()?.textContent).toContain('All projects');
     expect(root.querySelector('[data-part="phone.tasks.project"]'), 'not among the actions').toBeNull();
     expect(root.querySelector('[data-part~="phone.tasks.projects"]'), 'no chip row').toBeNull();
-    // a tap opens the same ⌘P list
+    // a tap opens the Project bottom sheet (owner, 2026-12-03: like Show tasks from); its last row the full ⌘P list
     title()?.click();
+    await until(() => projectSheet()?.textContent?.includes('api') === true);
+    expect(projectSheet()?.textContent).toContain('All projects');
+    projectSheet()?.querySelector<HTMLElement>('[data-part~="phone.tasks.projects-more"]')?.click();
     await until(() => row('api') !== undefined);
     expect(row('All projects')).toBeDefined();
   });
@@ -176,10 +184,9 @@ test('the_place_list_opened_again_with_no_new_task_box_behind_it_closes_rather_t
 });
 
 for (const kind of ['ios', 'android'] as const) {
-  // two computers: the title is the computer filter and the selector moves among the actions, where a phone has no room
-  // for its name beside the computer's (it clipped itself at 390 px, "…projects 6" under "All comp…"): its dot and need
-  // count, the name its label
-  test(`with_two_computers_the_phone_bars_project_selector_on_${kind}_is_compact_and_named_by_its_label`, async () => {
+  // two computers: the title is the computer filter, and the project chip has its own line under the bar with its name in
+  // full (owner, 2026-12-03: among the actions it was an icon, or a box clipped to its dot)
+  test(`with_two_computers_the_phone_bars_project_chip_on_${kind}_is_its_own_line_named_in_full`, async () => {
     const home = peerId('local');
     const studio = peerId('studio');
     const client = createClient({ clientId: 'c1', build: 't', home, width: 390 });
@@ -197,7 +204,8 @@ for (const kind of ['ios', 'android'] as const) {
     });
     const chip = (): HTMLElement | null => root.querySelector<HTMLElement>('[data-part="phone.tasks.project"]');
     await until(() => chip() !== null);
-    expect(chip()?.hasAttribute('data-compact')).toBe(true);
-    expect(chip()?.getAttribute('aria-label')).toContain('All projects');
+    expect(chip()?.hasAttribute('data-compact'), 'not squeezed to an icon').toBe(false);
+    expect(chip()?.closest('[data-kit="app-bar-below"]'), 'under the bar').not.toBeNull();
+    expect(chip()?.textContent).toContain('All projects');
   });
 }

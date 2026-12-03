@@ -58,7 +58,8 @@ export function fitTextarea(el: HTMLTextAreaElement, minRows: number, maxRows: n
     const held = scrolledAncestors(el);
     el.style.height = `${min}px`;
     measured = el.scrollHeight;
-    el.style.height = `${Math.min(Math.max(measured, min), max)}px`; // its height before the boxes are put back
+    const fit = `${Math.min(Math.max(measured, min), max)}px`; // its height before the boxes are put back
+    if (el.style.height !== fit) el.style.height = fit;
     for (const [box, top] of held) if (box.scrollTop !== top) box.scrollTop = top;
   }
   const height = `${Math.min(Math.max(measured, min), max)}px`;
