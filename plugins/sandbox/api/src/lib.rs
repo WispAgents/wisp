@@ -8,25 +8,32 @@ use wisp_kernel::Command;
 pub const PLUGIN_ID: &str = "wisp.sandbox";
 
 /// `/sandbox <prompt>` in New task: the task runs in a sandbox of its own.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct LaunchArgs {
     pub prompt: String,
     /// the project that goes along (none: an empty folder there)
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub cwd: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub agent: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub model: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub effort: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub mode: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub title: Option<String>,
     /// a goal for it (as `runtime.create` takes one): its judges run in the sandbox too
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub goal: Option<Value>,
 }
 
@@ -54,7 +61,7 @@ pub struct SetupRun {
 /// `sandbox.start`: `sandbox.launch` that answers at once. The launch is a row of its own (`sandbox.launch` on
 /// [`LAUNCHES_TOPIC`], keyed by `id`) from the first frame: its steps while the sandbox comes up, the task once it
 /// started there, or why it couldn't (kept until dismissed or tried again).
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct StartArgs {
     /// the client's id for the launch (its row is shown under it at once): 1–64 of `[A-Za-z0-9_-]`
@@ -64,7 +71,7 @@ pub struct StartArgs {
 }
 
 /// One launch by its id: `sandbox.retry` (start it again), `sandbox.dismiss` (forget a failed one).
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 pub struct LaunchId {
     pub id: String,
 }
@@ -73,13 +80,14 @@ pub struct LaunchId {
 pub const LAUNCHES_TOPIC: &str = "plugin:wisp.sandbox:launches";
 
 /// A seeded sandbox for an owner (a delegate, a crew job or member, a goal's judges): made, or the one it has.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct PlaceArgs {
     /// `{task}`, `{lead, member}`, `{crew, job}`, `{crew}` or `{judges}` (wisp-sandbox-core `Owner`)
     pub owner: Value,
     /// the folder whose work goes along
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub cwd: Option<String>,
 }
 
@@ -99,27 +107,34 @@ pub struct Placed {
 }
 
 /// What a sandbox's own wisp takes in: the project as a bundle, its uncommitted changes, its origin and author.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct SeedArgs {
     pub name: String,
     /// the upload the bundle and patch came in as (`POST /api/sandbox/seed/<key>/<part>`, ADR-0060); the lead always
     /// sends one, so the project's size isn't bound by a sync message's
     #[serde(default)]
+    #[ts(as = "Option<String>", optional)]
     pub key: String,
     /// with no `key`: `git bundle create --all`, base64 (a small project; none: an empty folder)
     #[serde(default)]
+    #[ts(as = "Option<String>", optional)]
     pub bundle: String,
     /// with no `key`: what isn't committed, as a binary diff from HEAD
     #[serde(default)]
+    #[ts(as = "Option<String>", optional)]
     pub patch: String,
     #[serde(default)]
+    #[ts(as = "Option<String>", optional)]
     pub branch: String,
     #[serde(default)]
+    #[ts(as = "Option<String>", optional)]
     pub origin: String,
     #[serde(default)]
+    #[ts(as = "Option<String>", optional)]
     pub author_name: String,
     #[serde(default)]
+    #[ts(as = "Option<String>", optional)]
     pub author_email: String,
 }
 
@@ -135,26 +150,30 @@ pub struct Seeded {
     pub setup_failed: bool,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct DropArgs {
     /// a task: its sandboxes, its judges' and delegates'
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub task: Option<String>,
     /// a crew member: theirs and their jobs'
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub crew: Option<String>,
     /// one sandbox, by its machine
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub machine: Option<String>,
     /// one sandbox, by its grid id: one the grid holds that no machine here keeps (made elsewhere, its machine gone).
     /// Additive (2026-11-26).
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub sandbox: Option<String>,
 }
 
 /// A sandbox's owner, once it's known (a crew job's sandbox, owned by the job's task once it exists).
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, ts_rs::TS)]
 pub struct OwnArgs {
     pub machine: String,
     pub owner: Value,
@@ -169,7 +188,7 @@ pub struct Dropped {
 pub struct Empty {}
 
 /// A project's changes in a sandbox since it came in (`sandbox.patch`, inside), or brought back here (`sandbox.bring`).
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 pub struct PatchArgs {
     pub cwd: String,
 }
@@ -226,13 +245,13 @@ pub struct TaskSandboxes {
 }
 
 /// `sandbox.rebase` (inside a sandbox): what a project's changes are counted from is now `tree`.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 pub struct RebaseArgs {
     pub cwd: String,
     pub tree: String,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 pub struct BringArgs {
     pub machine: String,
     /// the project's folder in the sandbox
@@ -241,6 +260,7 @@ pub struct BringArgs {
     pub into: String,
     /// keep the changes in a file and leave `into` as it is (a lead in Plan, a job that didn't finish)
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
     pub keep: bool,
 }
 
@@ -319,20 +339,21 @@ pub struct ClaudeSignIn {
     pub error: Option<String>,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 pub struct CodeArgs {
     pub code: String,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 pub struct EnvArgs {
     pub key: String,
     /// empty: the variable goes
     #[serde(default)]
+    #[ts(as = "Option<String>", optional)]
     pub value: String,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 pub struct AgentArgs {
     pub agent: String,
 }
@@ -355,25 +376,25 @@ macro_rules! command {
     };
 }
 
-command!(Launch = "sandbox.launch" : LaunchArgs => Launched);
-command!(Start = "sandbox.start" : StartArgs => Empty);
-command!(Retry = "sandbox.retry" : LaunchId => Empty);
-command!(Dismiss = "sandbox.dismiss" : LaunchId => Empty);
-command!(Place = "sandbox.place" : PlaceArgs => Placed);
-command!(Seed = "sandbox.seed" : SeedArgs => Seeded);
-command!(Drop = "sandbox.drop" : DropArgs => Dropped);
-command!(Own = "sandbox.own" : OwnArgs => Empty);
-command!(PatchCmd = "sandbox.patch" : PatchArgs => Patch, ro);
-command!(Rebase = "sandbox.rebase" : RebaseArgs => Empty);
-command!(Bring = "sandbox.bring" : BringArgs => Brought);
+command!(Launch = "sandbox.launch" : LaunchArgs => Launched; typed);
+command!(Start = "sandbox.start" : StartArgs => Empty; typed);
+command!(Retry = "sandbox.retry" : LaunchId => Empty; typed);
+command!(Dismiss = "sandbox.dismiss" : LaunchId => Empty; typed);
+command!(Place = "sandbox.place" : PlaceArgs => Placed; typed);
+command!(Seed = "sandbox.seed" : SeedArgs => Seeded; typed);
+command!(Drop = "sandbox.drop" : DropArgs => Dropped; typed);
+command!(Own = "sandbox.own" : OwnArgs => Empty; typed);
+command!(PatchCmd = "sandbox.patch" : PatchArgs => Patch, ro; typed);
+command!(Rebase = "sandbox.rebase" : RebaseArgs => Empty; typed);
+command!(Bring = "sandbox.bring" : BringArgs => Brought; typed);
 command!(InfoCmd = "sandbox.info" : Empty => Info, ro; typed);
 command!(OfTask = "sandbox.ofTask" : OfTaskArgs => TaskSandboxes, ro; typed);
 // typed: it takes nothing, so `wisp sandbox claude begin --x` is a usage error, not a 30 s sign-in run with --x as a field
 command!(ClaudeBegin = "sandbox.claude.begin" : Empty => ClaudeSignIn; typed);
-command!(ClaudeCode = "sandbox.claude.code" : CodeArgs => ClaudeSignIn);
+command!(ClaudeCode = "sandbox.claude.code" : CodeArgs => ClaudeSignIn; typed);
 command!(ClaudeState = "sandbox.claude.state" : Empty => ClaudeSignIn, ro; typed);
-command!(Logout = "sandbox.logout" : AgentArgs => Info);
-command!(Env = "sandbox.env" : EnvArgs => Info);
+command!(Logout = "sandbox.logout" : AgentArgs => Info; typed);
+command!(Env = "sandbox.env" : EnvArgs => Info; typed);
 
 #[cfg(test)]
 mod tests {

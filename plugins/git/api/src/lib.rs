@@ -329,17 +329,18 @@ pub struct Synced {
     pub text: String,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct CloneRequest {
     pub url: String,
     /// the folder it goes in; '' (or left out): `git.cloneDir`, else the usual repo folder (additive, 2026-11-11)
     #[serde(default)]
+    #[ts(as = "Option<String>", optional)]
     pub parent: String,
 }
 
 /// `git.origin`: a folder's repo, for running its task on another computer (v1 GET /projects/origin).
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 pub struct OriginArgs {
     pub path: String,
 }
@@ -388,10 +389,11 @@ pub struct GithubRepo {
 /// `git.checkout` (v1 POST /projects/checkout, services/places.js `checkout`): this computer's checkout of a repo:
 /// one already here (`known`: its projects' folders first, then the usual repo folders, two levels deep), else a
 /// fresh clone of it where clones go.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 pub struct CheckoutArgs {
     pub url: String,
     #[serde(default)]
+    #[ts(as = "Option<Vec<String>>", optional)]
     pub known: Vec<String>,
 }
 
