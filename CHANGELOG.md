@@ -5,6 +5,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Changed
+
+- **New task on the phone apps has a new layout**: the top bar's title shows the agent that will run the task, with
+  the project and computer under it. Tap it to open *Task setup*, where you pick the project, the agent and model,
+  the computer and Delegate. The prompt now fills the screen, and one line above the keyboard holds attach, the mic,
+  the mode (Plan, Edits or Full auto), More and a round Send within thumb reach. The four setup rows under the prompt
+  and the Start button in the top bar are gone.
+
 ### Fixed
 
 - **The site's header broke on phones**: on trywisp.dev the header asked for more room than a phone between about 420
