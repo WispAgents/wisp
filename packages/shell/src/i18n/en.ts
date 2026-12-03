@@ -372,7 +372,6 @@ export const SHELL_STRINGS = {
   'shell.select.ask.ok': 'Delete',
   'shell.select.ask.cancel': 'Cancel',
   'shell.phone.taskStatus': 'What this task holds',
-  'shell.phone.start': 'Start',
 } as const;
 
 // the rest, which only lazily loaded screens use, are in en.lazy.json (merged in by ./lazy.ts when they load)

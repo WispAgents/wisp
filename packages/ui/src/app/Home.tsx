@@ -15,6 +15,8 @@ import { suggestKeyDown, type PromptSuggest } from '../composer/suggest-keys.ts'
 import type { IconName } from '../content/icons.ts';
 import { ActIcon, WithAct, actAttrs, type Act } from './act.tsx';
 import { SheetMenus } from '../controls/Menu.tsx';
+import { Sheet } from '../controls/Dialog.tsx';
+import type { Translate } from '../core/i18n.tsx';
 import { foldOrder, foldTail, type LauncherTool } from './launcher-fold.ts';
 import { useTailFold } from './launcher-fold-measure.ts';
 import { useBarLabels } from './bar-labels.ts';
@@ -190,6 +192,18 @@ export interface LauncherProps {
   readonly hold?: Omit<HoldRowProps, 'place' | 'box'> | undefined;
   /** no coding agent on this computer (v1 .l-setup): the install strip over the prompt. Additive (2026-11-13). */
   readonly setup?: LauncherSetupProps | undefined;
+  /** The phone apps' New task (design/mobile.md §New task, owner 2026-12-03): the project, the agent, where it runs and
+   *  Delegate in a sheet the screen's title opens, each a row (`projectLabel`, the tools' `rowLabel`); the bar keeps
+   *  attach, the mic, the mode, More and Send. Additive (2026-12-03). */
+  readonly setupSheet?:
+    | {
+        readonly title: string;
+        readonly projectLabel: string;
+        readonly open: boolean;
+        readonly onOpenChange: (open: boolean) => void;
+        readonly t: Translate;
+      }
+    | undefined;
   readonly recipes: {
     readonly label: string;
     readonly empty: string;
@@ -258,6 +272,183 @@ function LauncherBox(props: LauncherProps): JSX.Element {
   };
   // a menu of its bar open (they live in a portal): it looks as it does with the caret in it (v1 :has(.open))
   const within = useOpenWithin();
+  // the phone apps' New task setup as a sheet (design/mobile.md §New task, owner 2026-12-03): the project, the agent,
+  // where it runs and Delegate leave the bar for it, each a row saying what it sets; the bar keeps attach, the mic,
+  // the mode, More and Send. Its choosers (menus, the harness picker, Delegate's panel) open over it.
+  const sheeted = (): boolean => props.setupSheet !== undefined;
+  const inSheet = (t: LauncherTool): boolean => sheeted() && (t.rowLabel !== undefined || t.id === 'team');
+  const barTools = (all: readonly LauncherTool[]): readonly LauncherTool[] => (sheeted() ? all.filter((t) => !inSheet(t)) : all);
+  const sheetTools = (): readonly LauncherTool[] => [...props.lead, ...props.mid].filter(inSheet);
+  const projects = (): JSX.Element => (
+    <div data-kit="l-projects" data-part="launcher.projects" data-label={props.setupSheet?.projectLabel}>
+      <span data-kit="l-in">{props.inLabel}</span>
+      <ProjectSelect {...props.place} part="launcher.place" where="launcher" />
+      <Show when={props.runOn}>
+        {(r) => (
+          <>
+            <span data-kit="l-in">{r().label}</span>
+            <ProjectSelect {...r().select} part="launcher.runon" where="launcher" />
+          </>
+        )}
+      </Show>
+    </div>
+  );
+  const runners = (): JSX.Element => (
+    <div data-kit="runners" data-label={props.runner.rowLabel} data-open={flag(props.runner.open === true || props.runner.pickOpen === true || (props.runner.compares ?? []).some((c) => c.open === true))} data-cmp={flag((props.runner.compares?.length ?? 0) > 0)} data-many={flag((props.runner.compares?.length ?? 0) > 1)} data-trial={flag(trial())}>
+      <WithAct
+        act={props.runner.act}
+        render={(trigger) => (
+          <button
+            type="button"
+            {...trigger()}
+            data-kit="runner-btn"
+            data-part="launcher.harness"
+            data-lead=""
+            data-auto={flag(props.runner.auto)}
+            data-file={flag(props.runner.file)}
+            data-def={flag(!props.runner.auto && props.runner.pickParts?.def === true)}
+            aria-haspopup="dialog"
+            aria-expanded={props.runner.open ? 'true' : 'false'}
+            title={props.runner.usage ? `${props.runner.title} · ${props.runner.usage.title}` : props.runner.title}
+            aria-description={props.runner.usage?.title}
+            onPointerEnter={() => props.runner.onWarm?.()}
+            onFocus={() => props.runner.onWarm?.()}
+          >
+            <span data-kit="rb-logo">
+              <Show
+                when={!props.runner.auto && props.runner.logo}
+                fallback={
+                  <i data-kit="auto-mark">
+                    <Icon name="spark" />
+                  </i>
+                }
+              >
+                {(src) => <img src={src()} alt="" />}
+              </Show>
+              <Show when={props.runner.usage}>{(u) => <span data-kit="rb-ring" data-part="launcher.harness.usage" data-tone={u().tone} aria-hidden="true" style={{ '--ctx': `${u().pct}%` }} />}</Show>
+            </span>
+            <span data-kit="rb-h" data-text="control">
+              {props.runner.label}
+            </span>
+            {/* a harness's model · thinking · account, in its button after its name, the chevron last (v1 .rb-m … .chev) */}
+            <Show when={!props.runner.auto}>
+              <span data-kit="auto-pv" data-part="launcher.model">
+                <span data-kit="apv-l" data-text="control">
+                  <Show when={props.runner.pickParts} fallback={props.runner.pick}>
+                    {(p) => (
+                      <>
+                        <span data-kit="rb-m">{p().model}</span>
+                        <Show when={p().effort}>
+                          <span data-kit="rb-e">
+                            {/* its own node: a Try it two ways lead folds "Default" and keeps the thinking level (v1 .rb-e) */}
+                            <span data-kit="rb-sep"> · </span>
+                            {p().effort}
+                          </span>
+                        </Show>
+                        <Show when={p().account}>
+                          <span data-kit="rb-a">{` · ${p().account}`}</span>
+                        </Show>
+                      </>
+                    )}
+                  </Show>
+                </span>
+              </span>
+            </Show>
+            <Icon name="chevron" />
+          </button>
+        )}
+      />
+      {/* Auto's pick with its logo: the pill's own segment after "Auto" (v1 #autoPv), what will Auto run */}
+      <Show when={props.runner.auto}>
+        <WithAct
+          act={props.runner.pickAct}
+          render={(trigger) => (
+            <button
+              type="button"
+              {...trigger()}
+              data-kit="auto-pv"
+              data-part="launcher.autoPreview"
+              aria-haspopup="dialog"
+              aria-expanded={props.runner.pickOpen ? 'true' : 'false'}
+              title={props.runner.pickTitle}
+              aria-label={props.runner.pickTitle}
+            >
+              <span data-kit="rb-logo" data-small="">
+                <Show when={props.runner.logo}>{(src) => <img src={src()} alt="" />}</Show>
+              </span>
+              <span data-kit="apv-l" data-text="control">
+                {props.runner.pick}
+              </span>
+            </button>
+          )}
+        />
+      </Show>
+      <Index each={props.runner.compares ?? []}>
+        {(c) => (
+          <>
+            <button type="button" data-kit="vs-btn" data-del="" data-part="launcher.compare.remove" title={c().removeLabel} aria-label={c().removeLabel} onClick={() => c().onRemove()}>
+              <span>vs</span>
+              <Icon name="x" />
+            </button>
+            <WithAct
+              act={c().act}
+              render={(trigger) => (
+                <button
+                  type="button"
+                  {...trigger()}
+                  data-kit="runner-btn"
+                  data-cmp=""
+                  data-vary={c().variant?.length ? '' : undefined}
+                  data-part="launcher.compare.runner"
+                  aria-haspopup="dialog"
+                  aria-expanded={c().open ? 'true' : 'false'}
+                  title={[c().label, ...(c().model ? [c().model as string] : []), ...(c().variant ?? [])].join(' · ')}
+                >
+                  <span data-kit="rb-logo" data-small="">
+                    <Show when={c().logo}>{(src) => <img src={src()} alt="" />}</Show>
+                  </span>
+                  <span data-kit="rb-h" data-text="control">
+                    {c().label}
+                  </span>
+                  <Show when={c().model}>
+                    {(m) => (
+                      <span data-kit="rb-v" data-text="control" data-part="launcher.compare.model">
+                        {m()}
+                      </span>
+                    )}
+                  </Show>
+                  <For each={c().variant ?? []}>
+                    {(w) => (
+                      <span data-kit="rb-v" data-text="control" data-part="launcher.compare.variant">
+                        {w}
+                      </span>
+                    )}
+                  </For>
+                  <Icon name="chevron" />
+                </button>
+              )}
+            />
+          </>
+        )}
+      </Index>
+      <WithAct
+        act={props.runner.compareAct}
+        render={(trigger) => (
+          <button
+            type="button"
+            {...trigger()}
+            data-kit="vs-btn"
+            data-part="launcher.compare"
+            hidden={props.runner.compareFull === true || props.runner.compareInMenu === true}
+            title={props.runner.compare}
+            aria-label={props.runner.compare}
+          >
+            <Icon name="plus" />
+          </button>
+        )}
+      />
+    </div>
+  );
   return (
     <div data-kit="sh-launch">
       <section
@@ -273,18 +464,7 @@ function LauncherBox(props: LauncherProps): JSX.Element {
         data-squeeze={props.tailMore !== undefined && fold.squeeze() > 0 ? String(fold.squeeze()) : undefined}
         {...dropHandlers(() => props.onFiles, setOver)}
       >
-        <div data-kit="l-projects" data-part="launcher.projects">
-          <span data-kit="l-in">{props.inLabel}</span>
-          <ProjectSelect {...props.place} part="launcher.place" where="launcher" />
-          <Show when={props.runOn}>
-            {(r) => (
-              <>
-                <span data-kit="l-in">{r().label}</span>
-                <ProjectSelect {...r().select} part="launcher.runon" where="launcher" />
-              </>
-            )}
-          </Show>
-        </div>
+        <Show when={!sheeted()}>{projects()}</Show>
         <Show when={props.setup}>{(s) => <LauncherSetup {...s()} />}</Show>
         <div data-kit="mn-wrap">
           <textarea
@@ -330,7 +510,7 @@ function LauncherBox(props: LauncherProps): JSX.Element {
           </div>
         </Show>
         <div data-kit="l-bar" ref={(el) => (fold.ref(el), barLabels.ref(el))} data-tight={flag(props.tailMore === undefined && barLabels.tight())} data-scroll={flag(fold.scroll())} data-try={flag(trial())} data-cmp={flag((props.runner.compares?.length ?? 0) > 0)}>
-          <Index each={props.lead}>{(t) => <Tool t={t()} />}</Index>
+          <Index each={barTools(props.lead)}>{(t) => <Tool t={t()} />}</Index>
           <WithAct
             act={props.mode.act}
             render={(trigger) => (
@@ -340,161 +520,8 @@ function LauncherBox(props: LauncherProps): JSX.Element {
               </button>
             )}
           />
-          <div data-kit="runners" data-label={props.runner.rowLabel} data-open={flag(props.runner.open === true || props.runner.pickOpen === true || (props.runner.compares ?? []).some((c) => c.open === true))} data-cmp={flag((props.runner.compares?.length ?? 0) > 0)} data-many={flag((props.runner.compares?.length ?? 0) > 1)} data-trial={flag(trial())}>
-            <WithAct
-              act={props.runner.act}
-              render={(trigger) => (
-                <button
-                  type="button"
-                  {...trigger()}
-                  data-kit="runner-btn"
-                  data-part="launcher.harness"
-                  data-lead=""
-                  data-auto={flag(props.runner.auto)}
-                  data-file={flag(props.runner.file)}
-                  data-def={flag(!props.runner.auto && props.runner.pickParts?.def === true)}
-                  aria-haspopup="dialog"
-                  aria-expanded={props.runner.open ? 'true' : 'false'}
-                  title={props.runner.usage ? `${props.runner.title} · ${props.runner.usage.title}` : props.runner.title}
-                  aria-description={props.runner.usage?.title}
-                  onPointerEnter={() => props.runner.onWarm?.()}
-                  onFocus={() => props.runner.onWarm?.()}
-                >
-                  <span data-kit="rb-logo">
-                    <Show
-                      when={!props.runner.auto && props.runner.logo}
-                      fallback={
-                        <i data-kit="auto-mark">
-                          <Icon name="spark" />
-                        </i>
-                      }
-                    >
-                      {(src) => <img src={src()} alt="" />}
-                    </Show>
-                    <Show when={props.runner.usage}>{(u) => <span data-kit="rb-ring" data-part="launcher.harness.usage" data-tone={u().tone} aria-hidden="true" style={{ '--ctx': `${u().pct}%` }} />}</Show>
-                  </span>
-                  <span data-kit="rb-h" data-text="control">
-                    {props.runner.label}
-                  </span>
-                  {/* a harness's model · thinking · account, in its button after its name, the chevron last (v1 .rb-m … .chev) */}
-                  <Show when={!props.runner.auto}>
-                    <span data-kit="auto-pv" data-part="launcher.model">
-                      <span data-kit="apv-l" data-text="control">
-                        <Show when={props.runner.pickParts} fallback={props.runner.pick}>
-                          {(p) => (
-                            <>
-                              <span data-kit="rb-m">{p().model}</span>
-                              <Show when={p().effort}>
-                                <span data-kit="rb-e">
-                                  {/* its own node: a Try it two ways lead folds "Default" and keeps the thinking level (v1 .rb-e) */}
-                                  <span data-kit="rb-sep"> · </span>
-                                  {p().effort}
-                                </span>
-                              </Show>
-                              <Show when={p().account}>
-                                <span data-kit="rb-a">{` · ${p().account}`}</span>
-                              </Show>
-                            </>
-                          )}
-                        </Show>
-                      </span>
-                    </span>
-                  </Show>
-                  <Icon name="chevron" />
-                </button>
-              )}
-            />
-            {/* Auto's pick with its logo: the pill's own segment after "Auto" (v1 #autoPv), what will Auto run */}
-            <Show when={props.runner.auto}>
-              <WithAct
-                act={props.runner.pickAct}
-                render={(trigger) => (
-                  <button
-                    type="button"
-                    {...trigger()}
-                    data-kit="auto-pv"
-                    data-part="launcher.autoPreview"
-                    aria-haspopup="dialog"
-                    aria-expanded={props.runner.pickOpen ? 'true' : 'false'}
-                    title={props.runner.pickTitle}
-                    aria-label={props.runner.pickTitle}
-                  >
-                    <span data-kit="rb-logo" data-small="">
-                      <Show when={props.runner.logo}>{(src) => <img src={src()} alt="" />}</Show>
-                    </span>
-                    <span data-kit="apv-l" data-text="control">
-                      {props.runner.pick}
-                    </span>
-                  </button>
-                )}
-              />
-            </Show>
-            <Index each={props.runner.compares ?? []}>
-              {(c) => (
-                <>
-                  <button type="button" data-kit="vs-btn" data-del="" data-part="launcher.compare.remove" title={c().removeLabel} aria-label={c().removeLabel} onClick={() => c().onRemove()}>
-                    <span>vs</span>
-                    <Icon name="x" />
-                  </button>
-                  <WithAct
-                    act={c().act}
-                    render={(trigger) => (
-                      <button
-                        type="button"
-                        {...trigger()}
-                        data-kit="runner-btn"
-                        data-cmp=""
-                        data-vary={c().variant?.length ? '' : undefined}
-                        data-part="launcher.compare.runner"
-                        aria-haspopup="dialog"
-                        aria-expanded={c().open ? 'true' : 'false'}
-                        title={[c().label, ...(c().model ? [c().model as string] : []), ...(c().variant ?? [])].join(' · ')}
-                      >
-                        <span data-kit="rb-logo" data-small="">
-                          <Show when={c().logo}>{(src) => <img src={src()} alt="" />}</Show>
-                        </span>
-                        <span data-kit="rb-h" data-text="control">
-                          {c().label}
-                        </span>
-                        <Show when={c().model}>
-                          {(m) => (
-                            <span data-kit="rb-v" data-text="control" data-part="launcher.compare.model">
-                              {m()}
-                            </span>
-                          )}
-                        </Show>
-                        <For each={c().variant ?? []}>
-                          {(w) => (
-                            <span data-kit="rb-v" data-text="control" data-part="launcher.compare.variant">
-                              {w}
-                            </span>
-                          )}
-                        </For>
-                        <Icon name="chevron" />
-                      </button>
-                    )}
-                  />
-                </>
-              )}
-            </Index>
-            <WithAct
-              act={props.runner.compareAct}
-              render={(trigger) => (
-                <button
-                  type="button"
-                  {...trigger()}
-                  data-kit="vs-btn"
-                  data-part="launcher.compare"
-                  hidden={props.runner.compareFull === true || props.runner.compareInMenu === true}
-                  title={props.runner.compare}
-                  aria-label={props.runner.compare}
-                >
-                  <Icon name="plus" />
-                </button>
-              )}
-            />
-          </div>
-          <Index each={props.mid}>{(t) => <Tool t={t()} />}</Index>
+          <Show when={!sheeted()}>{runners()}</Show>
+          <Index each={barTools(props.mid)}>{(t) => <Tool t={t()} />}</Index>
           <span data-kit="grow" />
           {/* by tool, not by slot: a chip keeps its node (an open Delegate panel, its field's caret) as others come and go */}
           <ForKeyed each={tail()}>{(t) => <Tool t={t()} />}</ForKeyed>
@@ -561,6 +588,17 @@ function LauncherBox(props: LauncherProps): JSX.Element {
           </div>
         </div>
       </section>
+      <Show when={props.setupSheet}>
+        {(ss) => (
+          <Sheet title={ss().title} open={ss().open} onOpenChange={(o) => ss().onOpenChange(o)} part="launcher.setup" t={ss().t}>
+            <div data-kit="l-setup" data-part="launcher.setup.rows">
+              {projects()}
+              {runners()}
+              <Index each={sheetTools()}>{(t) => <Tool t={t()} />}</Index>
+            </div>
+          </Sheet>
+        )}
+      </Show>
     </div>
   );
 }

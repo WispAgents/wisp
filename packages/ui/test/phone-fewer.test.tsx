@@ -122,9 +122,11 @@ for (const look of ['android', 'ios'] as const) {
     expect(css).toMatch(new RegExp(`\\[data-kit='frame'\\]\\[data-pushed\\] > \\[data-kit='frame-nav'\\] \\{ display: none; \\}`));
     expect(css).toMatch(/\[data-kit='c-bar'\] > button:not\(\[data-kit='send'\]\)[^{]*\{ min-width: var\(--tap-min\); min-height: var\(--tap-min\); \}/);
     expect(css).toMatch(/\[data-kit='row-run'\]\[data-local\] > \[data-kit='ir-w'\] \{ display: none; \}/);
-    // #5: New task's setup is a list (a row each) with attach and More on its last line
-    expect(css).toMatch(/\[data-kit='frame'\]\[data-behind\] \[data-kit='launcher'\] \[data-kit='l-bar'\] \{\s*display: grid;/);
-    expect(css).toMatch(/\[data-kit='l-bar'\] > \[data-a='where'\]::after/);
+    // #5, option D (owner 2026-12-03): New task's setup is a list (a row each) in the sheet its title opens; the bar is
+    // one docked line under the prompt (attach, mic, mode, More, Send)
+    expect(css).toMatch(/\[data-kit='l-setup'\] \{ display: flex; flex-direction: column;/);
+    expect(css).toMatch(/\[data-kit='l-setup'\] > \[data-a='where'\]::after/);
+    expect(css).toMatch(/\[data-kit='frame'\]\[data-behind\] \[data-kit='launcher'\] \[data-kit='l-bar'\] \{\s*position: sticky;/);
     // an older answer's icons fold into its ⋯, which stays at the end of the row (QA r10 #6)
     expect(css).toMatch(/\[data-kit='turn'\]:not\(\[data-latest\]\) \[data-kit='trail-bar'\] > \[data-kit='tb-tools'\] > \[data-kit='tb-btn'\],[^{]*> \[data-kit='rate'\] \{ display: none; \}/);
   });
@@ -195,17 +197,17 @@ for (const look of ['android', 'ios'] as const) {
   });
 }
 
-// QA r7 phone #8: New task's harness row reads like the rows around it (This computer, Full auto, Delegate): the
+// QA r7 phone #8: New task's harness row (in the setup sheet since option D) reads like the rows around it (This computer, Full auto, Delegate): the
 // list's type and colour, the same indent and the same gap after its mark, none of the pill's own padding or chip
 for (const look of ['android', 'ios'] as const) {
   test(`on_${look}_the_new_task_harness_row_is_a_row_like_its_siblings`, () => {
     const css = sheet(look);
-    const row = css.match(/\[data-kit='frame'\]\[data-behind\] \[data-kit='l-bar'\] > \[data-kit='runners'\] \[data-kit='runner-btn'\] \{([^}]*)\}/)?.[1] ?? '';
+    const row = css.match(/\[data-kit='l-setup'\] > \[data-kit='runners'\] \[data-kit='runner-btn'\] \{([^}]*)\}/)?.[1] ?? '';
     for (const d of ['padding: var(--space-0);', 'gap: var(--space-5);', 'font: var(--type-body);', 'color: var(--on-surface);', 'min-height: var(--tap-min);']) expect(row, d).toContain(d);
     // its mark the rows' icon size, so its name lines up with theirs
     expect(css).toMatch(/\[data-kit='runner-btn'\] > \[data-kit='rb-logo'\] \{ width: var\(--size-icon\); height: var\(--size-icon\);/);
     // its name at the list's size, not the pill's
-    expect(css).toMatch(/\[data-kit='frame'\]\[data-behind\] \[data-kit='l-bar'\] > \[data-kit='runners'\] \[data-kit='runner-btn'\] \[data-text='control'\] \{ font: inherit; \}/);
+    expect(css).toMatch(/\[data-kit='l-setup'\] > \[data-kit='runners'\] \[data-kit='runner-btn'\] \[data-text='control'\] \{ font: inherit; \}/);
   });
 }
 
@@ -232,7 +234,7 @@ for (const look of ['android', 'ios'] as const) {
     expect(css).not.toMatch(/\[data-kit='send'\]::after/);
     // the disabled fill keeps the circle (a `background:` shorthand would reset the clip)
     expect(css).not.toMatch(/\[data-kit='send'\]:disabled \{\s*background:/);
-    expect(css).toMatch(/\[data-kit='frame'\]\[data-behind\] \[data-kit='l-bar'\] > \[data-kit='runners'\] \[data-kit='runner-btn'\] \{[^}]*min-height: var\(--tap-min\);/);
+    expect(css).toMatch(/\[data-kit='l-setup'\] > \[data-kit='runners'\] \[data-kit='runner-btn'\] \{[^}]*min-height: var\(--tap-min\);/);
   });
 }
 

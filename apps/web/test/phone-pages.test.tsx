@@ -160,27 +160,36 @@ for (const kind of ['android', 'ios'] as const) {
     await until(() => client.entities.list('session')().length > 0);
     await until(() => root.querySelector('[data-part~="phone.tasks.new"]') !== null);
     (root.querySelector('[data-part~="phone.tasks.new"]') as HTMLElement).click();
-    // Goal, Worktree, Start later, Start from an issue and Recipes are in the bar's More on a phone (QA r2 #2)
-    const PARTS = ['launcher.input', 'launcher.harness', 'launcher.projects', 'launcher.attach', 'launcher.team', 'launcher.more', 'launcher.where', 'launcher.send'];
+    // Goal, Worktree, Start later, Start from an issue and Recipes are in the bar's More on a phone (QA r2 #2); the
+    // project, the agent, where it runs and Delegate are in the setup sheet the title opens (option D, owner 2026-12-03)
+    const PARTS = ['launcher.input', 'launcher.attach', 'launcher.mode', 'launcher.more', 'launcher.send'];
+    const SETUP = ['launcher.projects', 'launcher.harness', 'launcher.where', 'launcher.team'];
     // the bar and the whole prompt box under it
-    await until(() => root.querySelector('[data-part="phone.new.bar"] [data-part="phone.new.bar.confirm"]') !== null && PARTS.every((part) => root.querySelector(`[data-part~="${part}"]`) !== null));
+    await until(() => root.querySelector('[data-part="phone.new.bar"] [data-part="phone.new.bar.title"]') !== null && PARTS.every((part) => root.querySelector(`[data-part~="${part}"]`) !== null));
     const bar = root.querySelector('[data-part="phone.new.bar"]');
     expect(bar?.getAttribute('data-kind')).toBe('compose');
-    expect(bar?.textContent).toContain('New task');
+    // the title is the agent that will run it, the project and computer under it; no Start in the bar: Send is the round
+    // button under the prompt, by the thumb
+    expect(bar?.querySelector('[data-part="phone.new.bar.title.sub"]'), 'project · computer under the agent').not.toBeNull();
+    expect(bar?.querySelector('[data-part="phone.new.bar.confirm"]'), 'no Start in the bar').toBeNull();
     const out = bar?.querySelector('[data-part="phone.new.bar.back"]');
     // Android: the full-screen dialog's ×; iOS: the sheet's Cancel
     if (kind === 'android') expect(out?.getAttribute('aria-label')).toBe('Close');
     else expect(out?.textContent).toBe('Cancel');
-    const send = bar?.querySelector<HTMLButtonElement>('[data-part="phone.new.bar.confirm"]');
-    // one primary action, named for what it does (UX 2026-11-18 phone #5)
-    expect(send?.textContent).toBe('Start');
-    expect(send?.disabled, 'nothing typed yet').toBe(true);
     // over the list, which stays behind it; v1's Back and greeting bar are not drawn
     expect(root.querySelector('[data-kit="frame"]')?.hasAttribute('data-behind')).toBe(true);
     expect(root.querySelector('[data-part="split.back"]')).toBeNull();
-    // the prompt box keeps every v1 feature: harness pill and picker, folder, attachments, delegate, goal, the place
+    // the prompt box keeps every v1 feature: the box and its bar on the page, the setup in the title's sheet
     for (const part of PARTS)
       expect(root.querySelector(`[data-part~="${part}"]`), part).not.toBeNull();
+    for (const part of SETUP) expect(root.querySelector(`[data-part~="${part}"]`), `${part} waits in the setup sheet`).toBeNull();
+    bar?.querySelector<HTMLButtonElement>('[data-part="phone.new.bar.title"] button')?.click();
+    await until(() => SETUP.every((part) => document.querySelector(`[data-part~="launcher.setup"] [data-part~="${part}"]`) !== null));
+    for (const part of SETUP) expect(document.querySelector(`[data-part~="launcher.setup"] [data-part~="${part}"]`), part).not.toBeNull();
+    // no folder picked (the mock's New task): no git repo, so no Worktree (v1 paintScratch)
+    expect(document.querySelector('[data-part~="launcher.projects"]')?.textContent).toContain('No folder');
+    document.querySelector<HTMLButtonElement>('[data-part~="launcher.setup"] [data-kit="dialog-head"] button')?.click();
+    await until(() => document.querySelector('[data-part~="launcher.setup"]') === null);
     // … and the rest one tap away in More: the goal, the start time, an issue, the recipes
     // the open menu More drew (portaled: the one holding Start from an issue)
     const moreRows = (): string[] => {
@@ -193,20 +202,17 @@ for (const kind of ['android', 'ios'] as const) {
     more()?.click();
     await until(() => moreRows().some((l) => l.startsWith('Start later')));
     for (const w of ['Goal', 'Start later', 'Start from an issue', 'Recipes']) expect(moreRows().some((l) => l.startsWith(w)), w).toBe(true);
-    // no folder picked (the mock's New task): no git repo, so no Worktree (v1 paintScratch); with one it folds in too
-    // (packages/shell/test/phone-bar.test.ts)
-    expect(root.querySelector('[data-part~="launcher.projects"]')?.textContent).toContain('No folder');
+    // with no folder, no Worktree in More; with one it folds in too (packages/shell/test/phone-bar.test.ts)
     expect(moreRows().some((l) => l.startsWith('Worktree') || l.startsWith('In place')), 'no Worktree without a folder').toBe(false);
-    // one state for both Sends (QA r2 #12): the round one is off while the header's is
+    // Send is off until something is written (QA r2 #12), then on
     expect(root.querySelector<HTMLButtonElement>('[data-part="launcher.send"]')?.disabled, 'the round Send, nothing typed').toBe(true);
     const input = root.querySelector<HTMLTextAreaElement>('[data-part~="launcher.input"]');
     if (input) {
       input.value = 'Add a rate limit';
       input.dispatchEvent(new Event('input', { bubbles: true }));
     }
-    await until(() => bar?.querySelector<HTMLButtonElement>('[data-part="phone.new.bar.confirm"]')?.disabled === false);
-    expect(bar?.querySelector<HTMLButtonElement>('[data-part="phone.new.bar.confirm"]')?.disabled, 'typed: Send is on').toBe(false);
-    expect(root.querySelector<HTMLButtonElement>('[data-part="launcher.send"]')?.disabled, 'typed: the round Send is on too').toBe(false);
+    await until(() => root.querySelector<HTMLButtonElement>('[data-part="launcher.send"]')?.disabled === false);
+    expect(root.querySelector<HTMLButtonElement>('[data-part="launcher.send"]')?.disabled, 'typed: Send is on').toBe(false);
     // Close / Cancel goes back to the list and keeps the draft
     (out as HTMLElement).click();
     await until(() => root.querySelector('[data-kit="frame"]')?.getAttribute('data-page') === 'list');
@@ -221,8 +227,9 @@ for (const kind of ['android', 'ios'] as const) {
     await until(() => client.entities.list('session')().length > 0);
     await until(() => root.querySelector('[data-part~="phone.tasks.new"]') !== null);
     (root.querySelector('[data-part~="phone.tasks.new"]') as HTMLElement).click();
-    await until(() => root.querySelector('[data-part~="launcher.projects"]')?.textContent?.includes('wisp') === true);
-    expect(root.querySelector('[data-part~="launcher.projects"]')?.textContent, 'the folder').toContain('wisp');
+    // the folder, named under the agent in the title (its selector is in the setup sheet, option D)
+    await until(() => root.querySelector('[data-part="phone.new.bar.title.sub"]')?.textContent?.includes('wisp') === true);
+    expect(root.querySelector('[data-part="phone.new.bar.title.sub"]')?.textContent, 'the folder').toContain('wisp');
     expect(root.querySelector('[data-part~="launcher.worktree"]'), 'not in the bar: in More').toBeNull();
     const more = root.querySelector<HTMLElement>('[data-part~="launcher.more"]');
     expect(more?.getAttribute('aria-haspopup')).toBe('menu');
@@ -264,7 +271,8 @@ for (const kind of ['android', 'ios'] as const) {
     );
     const home = root.querySelector('[data-part="split.home"]');
     expect(home?.querySelector('[data-part~="launcher.input"]'), 'the prompt').not.toBeNull();
-    expect(home?.querySelector('[data-part~="launcher.projects"]'), 'the project selector').not.toBeNull();
+    // the project is named in the bar's title and picked in its setup sheet (option D, owner 2026-12-03)
+    expect(root.querySelector('[data-part="phone.new.bar.title.sub"]'), 'the project in the title').not.toBeNull();
     for (const part of ['split.greeting', 'split.next', 'tips', 'home.feedback'])
       expect(home?.querySelector(`[data-part~="${part}"]`), `${part} is not in the sheet`).toBeNull();
     // what the sheet holds besides the bar: the prompt box and its own popups, nothing of Home's page

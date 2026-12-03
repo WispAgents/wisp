@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // docs/ux/2026-11-18-phone.md, fewer options showing on the phone apps, through the real client and shell against the
 // mock peer: the task page under no tab bar (#2), the reply bar's options behind one chip and its sheet (#1), the side
-// panes as a sheet over the task with status pills (#3), New task's one Start (#5), the Tasks bar's Select in its menu
+// panes as a sheet over the task with status pills (#3), New task's one Send (#5, option D), the Tasks bar's Select in its menu
 // (#11), an older answer's icons behind ⋯ (#8). Each on Android and iOS; a phone's browser keeps v1's look.
 import { afterEach, expect, test } from 'vitest';
 import { createClient, peerId, type EntityKey } from '@wisp/client';
@@ -121,16 +121,20 @@ for (const kind of ['android', 'ios'] as const) {
     const bar = root.querySelector('[data-part="phone.tasks.bar"]') as HTMLElement;
     expect([...bar.querySelectorAll('button')].some((b) => (b.textContent ?? '').trim() === 'Select'), 'Select not a bar button').toBe(false);
     expect(bar.querySelector('[data-part="phone.tasks.bar.menu.trigger"]'), 'the bar’s menu').not.toBeNull();
-    // #5: New task's confirm says Start
+    // #5, option D (owner 2026-12-03): one Send, the round one under the prompt; no Start in the bar, whose title is
+    // the agent with the project and computer under it
     (root.querySelector('[data-part~="phone.tasks.new"]') as HTMLElement).click();
-    await until(() => root.querySelector('[data-part="phone.new.bar.confirm"]') !== null);
-    expect(root.querySelector('[data-part="phone.new.bar.confirm"]')?.textContent).toBe('Start');
-    // the setup list's rows say what they are: the place in two words (its sentence stays the tooltip). On a phone the
+    await until(() => root.querySelector('[data-part="phone.new.bar.title.sub"]') !== null);
+    expect(root.querySelector('[data-part="phone.new.bar.confirm"]'), 'no Start in the bar').toBeNull();
+    expect(root.querySelector('[data-part="phone.new.bar.title.sub"]')?.textContent).toContain(client.peers.name(client.home()));
+    for (const part of ['launcher.mode', 'launcher.send', 'launcher.more']) expect(root.querySelector(`[data-part~="${part}"]`), part).not.toBeNull();
+    // the setup sheet's rows say what they are: the place in two words (its sentence stays the tooltip). On a phone the
     // launched computer is its own name, as Computers and the Tasks title call it, never "This computer" (2026-12-03)
-    await until(() => root.querySelector('[data-part~="launcher.where"]') !== null);
-    expect(root.querySelector('[data-part~="launcher.where"]')?.getAttribute('aria-label')).toBe(client.peers.name(client.home()));
+    root.querySelector<HTMLButtonElement>('[data-part="phone.new.bar.title"] button')?.click();
+    await until(() => document.querySelector('[data-part~="launcher.setup"] [data-part~="launcher.where"]') !== null);
+    expect(document.querySelector('[data-part~="launcher.where"]')?.getAttribute('aria-label')).toBe(client.peers.name(client.home()));
     expect(client.peers.name(client.home())).not.toBe('This computer');
-    for (const part of ['launcher.mode', 'launcher.harness', 'launcher.team', 'launcher.more']) expect(root.querySelector(`[data-part~="${part}"]`), part).not.toBeNull();
+    for (const part of ['launcher.harness', 'launcher.team', 'launcher.projects']) expect(document.querySelector(`[data-part~="launcher.setup"] [data-part~="${part}"]`), part).not.toBeNull();
     // QA r6 phone #11: the field in a phone's words, not the desktop's "Paste screenshots, drop logs or videos…"
     const field = root.querySelector<HTMLTextAreaElement>('[data-kit="launcher"] textarea');
     expect(field?.placeholder).toBe('What should I go do?');

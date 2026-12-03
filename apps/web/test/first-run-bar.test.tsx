@@ -47,9 +47,9 @@ function watchMode(root: HTMLElement): { modes: string[]; stop: () => void } {
   const modes: string[] = [];
   const note = (): void => {
     if (root.querySelector('[data-part~="launcher.input"]') === null) return;
-    // full: Delegate on the bar (the phone's) or the one footer's `+` (the desktop's, UX 2026-11-18 #3); a first run has
-    // neither, only More options
-    const mode = root.querySelector('[data-part~="launcher.team"], [data-part~="launcher.plus"]') === null ? 'first' : 'full';
+    // the full bar: Delegate (the browser's), the desktop's `+`, or the phone's More menu (its Delegate is in the setup
+    // sheet since option D); the first run's More is a plain press that opens More options
+    const mode = root.querySelector('[data-part~="launcher.team"], [data-part~="launcher.plus"], [data-part~="launcher.more"][aria-haspopup="menu"]') === null ? 'first' : 'full';
     if (modes.at(-1) !== mode) modes.push(mode);
   };
   const mo = new MutationObserver(note);

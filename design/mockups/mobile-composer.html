@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="en" class="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>wisp · phone New task composer options</title>
+<style>
+/* tokens: wisp dark/light + M3 surface tones used by the Android app */
+:root {
+  --bg: #fbfbfa; --surf: #f1f2f6; --surf-2: #e6e8ef; --surf-3: #dcdfe8;
+  --ink: #171717; --ink-2: #3d3d3d; --muted: #6e6e6e; --faint: #9a9a9a; --line: #e2e3e8;
+  --accent: #2f5bea; --on-accent: #fff; --accent-soft: rgba(47,91,234,.12);
+  --good: #18794e; --warn: #a35c00; --kbd: #e9e3df; --key: #fff;
+  --sans: 'Roboto', 'Google Sans', system-ui, -apple-system, sans-serif;
+}
+html.dark {
+  --bg: #111111; --surf: #1b1f29; --surf-2: #232836; --surf-3: #2c3242;
+  --ink: #ededed; --ink-2: #c7c7c7; --muted: #9a9ca3; --faint: #6e7079; --line: #2a2f3c;
+  --accent: #6d8dff; --on-accent: #0b1640; --accent-soft: rgba(109,141,255,.16);
+  --good: #4cc38a; --warn: #f0a33a; --kbd: #2a201c; --key: #3a2e29;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: #0a0a0a; color: var(--ink); font: 16px/1.4 var(--sans); -webkit-font-smoothing: antialiased; }
+html:not(.dark) body { background: #d9d9d9; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+svg.i { width: 24px; height: 24px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+svg.s { width: 18px; height: 18px; }
+
+/* mock frame (not wisp UI) */
+.row { display: flex; gap: 36px; padding: 28px; flex-wrap: wrap; justify-content: center; }
+.cap { width: 380px; color: #bbb; font: 13px/1.45 system-ui; margin: 0 0 10px; min-height: 96px; }
+html:not(.dark) .cap { color: #333; }
+.cap b { display: block; color: #fff; font-size: 16px; margin-bottom: 4px; }
+html:not(.dark) .cap b { color: #000; }
+.phone { width: 380px; height: 820px; background: var(--bg); border-radius: 28px; overflow: hidden; position: relative; display: flex; flex-direction: column; box-shadow: 0 0 0 1px #333; }
+.status { height: 36px; flex: none; display: flex; align-items: center; justify-content: space-between; padding: 0 22px; font-size: 13px; font-weight: 500; color: var(--ink); }
+.kbd { height: 290px; flex: none; background: var(--kbd); display: grid; place-items: center; color: var(--faint); font-size: 13px; letter-spacing: .08em; text-transform: uppercase; position: relative; }
+.kbd::before { content: ''; position: absolute; inset: 14px 8px 40px; background:
+  repeating-linear-gradient(90deg, var(--key) 0 30px, transparent 30px 36px) 0 0/100% 46px no-repeat,
+  repeating-linear-gradient(90deg, var(--key) 0 30px, transparent 30px 36px) 18px 58px/100% 46px no-repeat,
+  repeating-linear-gradient(90deg, var(--key) 0 30px, transparent 30px 36px) 54px 116px/100% 46px no-repeat,
+  linear-gradient(var(--key), var(--key)) 90px 176px/180px 46px no-repeat; border-radius: 6px; opacity: .55; }
+.kbd span { position: relative; }
+
+/* shared pieces */
+.appbar { height: 64px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 8px 0 4px; }
+.appbar h1 { font-size: 22px; font-weight: 400; margin: 0; flex: 1; white-space: nowrap; }
+.iconbtn { width: 48px; height: 48px; display: grid; place-items: center; border-radius: 50%; color: var(--ink-2); flex: none; }
+.iconbtn.sm { width: 40px; height: 40px; }
+.fill { flex: 1; min-height: 0; }
+.prompt { color: var(--faint); font-size: 18px; padding: 8px 20px; }
+.prompt .caret { display: inline-block; width: 2px; height: 22px; background: var(--accent); vertical-align: -4px; margin-right: 1px; }
+.send { width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--on-accent); flex: none; }
+.send.off { background: var(--surf-3); color: var(--faint); }
+.send.ext { width: auto; border-radius: 16px; padding: 0 18px 0 14px; gap: 8px; display: inline-flex; align-items: center; font-weight: 500; font-size: 15px; }
+.chip { height: 32px; display: inline-flex; align-items: center; gap: 6px; padding: 0 10px 0 8px; border-radius: 8px; border: 1px solid var(--line); color: var(--ink-2); font-size: 14px; font-weight: 500; white-space: nowrap; flex: none; }
+.chip.t { background: var(--surf-2); border-color: transparent; }
+.chip .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--good); }
+.chip .dot.p { background: #7c6bd6; }
+.chev { width: 16px; height: 16px; stroke-width: 2; color: var(--muted); }
+.logo { width: 18px; height: 18px; border-radius: 5px; background: #d97757; display: inline-grid; place-items: center; color: #fff; font-size: 11px; font-weight: 700; flex: none; }
+.ann { position: absolute; right: 10px; background: #ffd84a; color: #000; font: 600 11px/1.3 system-ui; padding: 3px 7px; border-radius: 6px; max-width: 170px; box-shadow: 0 2px 8px rgba(0,0,0,.4); }
+
+/* A: chat bar */
+.a-dock { flex: none; padding: 6px 8px 8px; background: var(--bg); }
+.a-chips { display: flex; gap: 8px; overflow: hidden; padding: 4px 4px 10px; mask-image: linear-gradient(90deg, #000 85%, transparent); }
+.a-bar { display: flex; align-items: center; gap: 4px; background: var(--surf); border-radius: 28px; padding: 4px; }
+.a-bar .ph { flex: 1; color: var(--faint); padding: 0 6px; }
+
+/* B: summary line */
+.b-card { margin: 4px 12px 0; background: var(--surf); border-radius: 24px; display: flex; flex-direction: column; }
+.b-summary { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-top: 1px solid var(--line); color: var(--ink-2); font-size: 14px; }
+.b-summary .txt { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.b-summary .txt em { color: var(--muted); font-style: normal; }
+.b-tools { display: flex; align-items: center; gap: 2px; padding: 4px 8px 8px; }
+.sheet { position: absolute; left: 0; right: 0; bottom: 0; background: var(--surf); border-radius: 28px 28px 0 0; padding: 8px 0 20px; box-shadow: 0 -8px 30px rgba(0,0,0,.4); }
+.grab { width: 32px; height: 4px; border-radius: 2px; background: var(--faint); margin: 6px auto 14px; }
+.sheet h3 { margin: 0 24px 8px; font-size: 16px; font-weight: 500; }
+.sr { display: flex; align-items: center; gap: 16px; padding: 12px 24px; min-height: 56px; }
+.sr .ic { color: var(--muted); }
+.sr .l { flex: 1; } .sr .l small { display: block; color: var(--muted); font-size: 13px; }
+.scrim { position: absolute; inset: 0; background: rgba(0,0,0,.45); }
+
+/* C: chips under prompt */
+.c-card { margin: 4px 12px 0; background: var(--surf); border-radius: 24px; padding-bottom: 8px; }
+.c-chips { display: flex; flex-wrap: wrap; gap: 8px; padding: 6px 16px 12px; }
+.c-tools { display: flex; align-items: center; gap: 2px; padding: 0 8px 0 8px; }
+
+/* D: agent in title */
+.d-title { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; }
+.d-title .t { display: inline-flex; align-items: center; gap: 8px; font-size: 18px; font-weight: 500; }
+.d-title .sub { color: var(--muted); font-size: 13px; white-space: nowrap; }
+.d-dock { flex: none; display: flex; align-items: center; gap: 4px; padding: 6px 8px 8px; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 20px; overflow: hidden; height: 36px; flex: none; }
+.seg span { padding: 0 12px; display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 500; color: var(--muted); }
+.seg span.on { background: var(--accent-soft); color: var(--accent); }
+</style>
+</head>
+<body><script>if(location.hash==="#light")document.documentElement.classList.remove("dark")</script>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></symbol>
+  <symbol id="clip" viewBox="0 0 24 24"><path d="M20 11.5l-8.2 8.2a5 5 0 01-7.1-7.1l8.5-8.5a3.3 3.3 0 014.7 4.7l-8.5 8.5a1.7 1.7 0 01-2.4-2.4l7.8-7.8"/></symbol>
+  <symbol id="cam" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></symbol>
+  <symbol id="more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1" fill="currentColor"/><circle cx="12" cy="12" r="1" fill="currentColor"/><circle cx="19" cy="12" r="1" fill="currentColor"/></symbol>
+  <symbol id="dn" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+  <symbol id="rt" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+  <symbol id="pc" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></symbol>
+  <symbol id="shield" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></symbol>
+  <symbol id="bolt" viewBox="0 0 24 24"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></symbol>
+  <symbol id="folder" viewBox="0 0 24 24"><path d="M3 6h6l2 2h10v11H3z"/></symbol>
+  <symbol id="people" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5M16 4.8a3.5 3.5 0 010 6.4M18 14.8c1.8.7 3 2.5 3.5 5.2"/></symbol>
+  <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="tune" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></symbol>
+</svg>
+
+<div class="row">
+
+<!-- A -->
+<div>
+  <p class="cap"><b>A · Chat dock</b>Like ChatGPT / Claude / Gemini apps. The page is the prompt; everything else sits in one dock that rides the keyboard: settings as a scrolling chip row, then attach · mic · Send in thumb reach.</p>
+  <div class="phone">
+    <div class="status"><span>8:19</span><span>▴ ▮</span></div>
+    <div class="appbar"><span class="iconbtn"><svg class="i"><use href="#x"/></svg></span><h1>New task</h1><span class="iconbtn"><svg class="i"><use href="#more"/></svg></span></div>
+    <div class="prompt"><span class="caret"></span>What should I go do?</div>
+    <div class="fill"></div>
+    <div class="a-dock">
+      <div class="a-chips">
+        <span class="chip t"><span class="dot p"></span>wisp<svg class="i chev"><use href="#dn"/></svg></span>
+        <span class="chip t"><span class="logo">✳</span>Claude Code<svg class="i chev"><use href="#dn"/></svg></span>
+        <span class="chip t"><svg class="i s"><use href="#bolt"/></svg>Full auto<svg class="i chev"><use href="#dn"/></svg></span>
+        <span class="chip t"><svg class="i s"><use href="#pc"/></svg>MacBook-Pro<svg class="i chev"><use href="#dn"/></svg></span>
+      </div>
+      <div class="a-bar">
+        <span class="iconbtn sm"><svg class="i"><use href="#plus"/></svg></span>
+        <span class="fill"></span>
+        <span class="iconbtn sm"><svg class="i"><use href="#mic"/></svg></span>
+        <span class="send off"><svg class="i"><use href="#up"/></svg></span>
+      </div>
+    </div>
+    <div class="kbd"><span>keyboard</span></div>
+              </div>
+</div>
+
+<!-- B -->
+<div>
+  <p class="cap"><b>B · Summary line + sheet</b>The prompt card stays, but the three value rows become one line you tap. All setup (and Delegate, Schedule) lives in an M3 bottom sheet. Toolbar keeps attach · camera · mic and a Start button by the thumb.</p>
+  <div class="phone">
+    <div class="status"><span>8:19</span><span>▴ ▮</span></div>
+    <div class="appbar"><span class="iconbtn"><svg class="i"><use href="#x"/></svg></span><h1>New task</h1></div>
+    <div class="b-card">
+      <div style="padding:14px 16px 0"><span class="chip"><span class="dot p"></span>wisp<svg class="i chev"><use href="#dn"/></svg></span></div>
+      <div class="prompt" style="padding:12px 16px;min-height:150px"><span class="caret"></span>What should I go do?</div>
+      <div class="b-summary"><span class="logo">✳</span><span class="txt">Claude Code · Full auto <em>· on MacBook-Pro</em></span><svg class="i s"><use href="#rt"/></svg></div>
+      <div class="b-tools">
+        <span class="iconbtn"><svg class="i"><use href="#clip"/></svg></span>
+        <span class="iconbtn"><svg class="i"><use href="#cam"/></svg></span>
+        <span class="iconbtn"><svg class="i"><use href="#mic"/></svg></span>
+        <span class="fill"></span>
+        <span class="send ext off"><svg class="i s"><use href="#up"/></svg>Start</span>
+      </div>
+    </div>
+    <div class="fill"></div>
+    <div class="kbd"><span>keyboard</span></div>
+      </div>
+</div>
+
+<!-- B sheet -->
+<div>
+  <p class="cap"><b>B · the sheet open</b>Tapping the line (keyboard folds). Each row opens its own chooser; Delegate and Schedule are rows too, so nothing is hidden behind ⋯.</p>
+  <div class="phone">
+    <div class="status"><span>8:19</span><span>▴ ▮</span></div>
+    <div class="appbar"><span class="iconbtn"><svg class="i"><use href="#x"/></svg></span><h1>New task</h1></div>
+    <div class="b-card">
+      <div style="padding:14px 16px 0"><span class="chip"><span class="dot p"></span>wisp<svg class="i chev"><use href="#dn"/></svg></span></div>
+      <div class="prompt" style="padding:12px 16px;min-height:150px;color:var(--ink)">Fix the flaky sync test in packages/client</div>
+    </div>
+    <div class="scrim"></div>
+    <div class="sheet">
+      <div class="grab"></div>
+      <h3>Task setup</h3>
+      <div class="sr"><span class="logo" style="width:24px;height:24px">✳</span><span class="l">Agent<small>Claude Code · Opus 5.5</small></span><svg class="i s"><use href="#rt"/></svg></div>
+      <div class="sr"><svg class="i ic"><use href="#bolt"/></svg><span class="l">Permissions<small>Full auto</small></span><svg class="i s"><use href="#rt"/></svg></div>
+      <div class="sr"><svg class="i ic"><use href="#pc"/></svg><span class="l">Runs on<small>Mokhless-MacBook-Pro · new worktree</small></span><svg class="i s"><use href="#rt"/></svg></div>
+      <div class="sr"><svg class="i ic"><use href="#clock"/></svg><span class="l">When<small>Now</small></span><svg class="i s"><use href="#rt"/></svg></div>
+      <div class="sr"><svg class="i ic"><use href="#people"/></svg><span class="l" style="color:var(--accent)">Delegate to crew…</span></div>
+    </div>
+  </div>
+</div>
+
+<!-- C -->
+<div>
+  <p class="cap"><b>C · Chips in the card</b>Closest to today, just denser: the rows become M3 assist chips that wrap under the prompt (project first). Toolbar row at the card's foot with Send as a filled button, so the top-bar Start goes away.</p>
+  <div class="phone">
+    <div class="status"><span>8:19</span><span>▴ ▮</span></div>
+    <div class="appbar"><span class="iconbtn"><svg class="i"><use href="#x"/></svg></span><h1>New task</h1></div>
+    <div class="c-card">
+      <div class="prompt" style="padding:18px 18px 8px;min-height:170px"><span class="caret"></span>What should I go do?</div>
+      <div class="c-chips">
+        <span class="chip"><span class="dot p"></span>wisp</span>
+        <span class="chip"><span class="logo">✳</span>Claude Code</span>
+        <span class="chip"><svg class="i s"><use href="#bolt"/></svg>Full auto</span>
+        <span class="chip"><svg class="i s"><use href="#pc"/></svg>MacBook-Pro</span>
+        <span class="chip" style="color:var(--accent)"><svg class="i s"><use href="#people"/></svg>Delegate</span>
+      </div>
+      <div class="c-tools">
+        <span class="iconbtn"><svg class="i"><use href="#plus"/></svg></span>
+        <span class="iconbtn"><svg class="i"><use href="#mic"/></svg></span>
+        <span class="fill"></span>
+        <span class="send off"><svg class="i"><use href="#up"/></svg></span>
+      </div>
+    </div>
+    <div class="fill"></div>
+    <div class="kbd"><span>keyboard</span></div>
+      </div>
+</div>
+
+<!-- D -->
+<div>
+  <p class="cap"><b>D · Agent in the title</b>Like the ChatGPT model picker: the top bar title <i>is</i> the agent + project + computer, a tap opens the chooser sheet. The dock keeps the one choice people flip often, Permissions, as a 2-way toggle.</p>
+  <div class="phone">
+    <div class="status"><span>8:19</span><span>▴ ▮</span></div>
+    <div class="appbar"><span class="iconbtn"><svg class="i"><use href="#x"/></svg></span>
+      <div class="d-title"><span class="t"><span class="logo">✳</span>Claude Code<svg class="i chev"><use href="#dn"/></svg></span><span class="sub">wisp · MacBook-Pro</span></div>
+      <span class="iconbtn"><svg class="i"><use href="#more"/></svg></span></div>
+    <div class="prompt" style="padding-top:20px"><span class="caret"></span>What should I go do?</div>
+    <div class="fill"></div>
+    <div class="d-dock">
+      <span class="iconbtn sm"><svg class="i"><use href="#plus"/></svg></span>
+      <span class="seg"><span class="on"><svg class="i s" style="width:15px;height:15px"><use href="#bolt"/></svg>Auto</span><span>Ask</span></span>
+      <span class="fill"></span>
+      <span class="iconbtn sm"><svg class="i"><use href="#mic"/></svg></span>
+      <span class="send off"><svg class="i"><use href="#up"/></svg></span>
+    </div>
+    <div class="kbd"><span>keyboard</span></div>
+      </div>
+</div>
+
+</div>
+</body>
+</html>
