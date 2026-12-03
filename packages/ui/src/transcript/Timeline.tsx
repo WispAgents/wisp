@@ -156,6 +156,19 @@ export function TimelineMessage(props: KitProps & { readonly children?: JSX.Elem
   );
 }
 
+/** What you answered the agent mid-turn (its question, an approval): your words, drawn as your prompt is (a bubble on
+ *  the right, owner 2026-12-03), so the feed tells your replies from the agent's steps at a glance. */
+export function TimelineReply(props: KitProps & { readonly children?: JSX.Element; readonly anchor?: string; readonly label?: string }): JSX.Element {
+  const part = (): PartName => props.part ?? 'ui.timeline.reply';
+  return (
+    <li data-kit="timeline-reply" data-part={part()} data-anchor={props.anchor} aria-label={props.label}>
+      <div data-kit="timeline-reply-body" data-part={sub(part(), 'body')}>
+        {props.children}
+      </div>
+    </li>
+  );
+}
+
 export function TimelineFold(props: KitProps & { readonly label: string; readonly onOpen: () => void }): JSX.Element {
   return (
     <li data-kit="timeline-step" data-part={props.part ?? 'ui.timeline.fold'} data-tone="quiet">

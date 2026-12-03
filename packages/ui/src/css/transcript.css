@@ -203,6 +203,12 @@
     border-radius: var(--radius-pill);
   }
   [data-kit='timeline-msg-body'] { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+  /* your answer to the agent mid-turn: a bubble on the right, as your prompt is (app-task.css [data-kit='ask']) */
+  [data-kit='timeline-reply'] { display: flex; justify-content: flex-end; min-width: 0; padding: var(--space-3) 0; }
+  [data-kit='timeline-reply-body'] {
+    width: fit-content; min-width: 0; max-width: 80%; padding: var(--space-4) 14px;
+    background: var(--bg-2); border-radius: var(--radius); white-space: pre-wrap; overflow-wrap: anywhere;
+  }
 
   /* ---- live: the orb (the kit's Liquid, ADR-0140) and the working panel ---- */
   [data-kit='orb'] { display: inline-flex; flex: none; }

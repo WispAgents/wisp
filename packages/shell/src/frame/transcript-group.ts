@@ -42,15 +42,18 @@ const LEGACY_READ = /^using read(?: file)?$/i;
 const SEARCH_RUN = /^(searching|listing|finding)\b/i;
 const READING_PREFIX = /^reading\s+(.+)$/i;
 
+/** The agent asked you something, or you answered it: part of the conversation, never folded into a run of tool calls. */
+const isExchange = (s: TranscriptStepRow): boolean => s.kind === 'ask' || s.kind === 'answer';
+
 /** High-signal steps stay surfaced directly on a finished turn's rail (when Transcript is on). */
 export function isSignalStep(s: TranscriptStepRow): boolean {
-  return s.kind === 'text' || s.kind === 'thinking' || s.kind === 'edit' || s.kind === 'agent' || s.kind === 'error' || s.bad === true;
+  return s.kind === 'text' || s.kind === 'thinking' || s.kind === 'edit' || s.kind === 'agent' || isExchange(s) || s.kind === 'error' || s.bad === true;
 }
 
 /** In quiet Chat mode (Transcript off), agent messages and thoughts, delegations and errors stay surfaced; routine actions
  *  between messages fold into an expandable pill. A thought is what the agent says it is doing: it reads as a message. */
 export function isQuietSignalStep(s: TranscriptStepRow): boolean {
-  return s.kind === 'text' || s.kind === 'thinking' || s.kind === 'agent' || s.kind === 'error' || s.bad === true;
+  return s.kind === 'text' || s.kind === 'thinking' || s.kind === 'agent' || isExchange(s) || s.kind === 'error' || s.bad === true;
 }
 
 function classify(s: TranscriptStepRow): keyof ClusterCounts {
