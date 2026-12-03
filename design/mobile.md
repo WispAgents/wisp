@@ -95,8 +95,10 @@ Each screen lists what it holds (v1's features, Part B and docs/v1-features.md) 
 - **iOS:** a plain list with inset separators (Mail-like): title in *headline*, the live line in *subheadline*
   secondary, time trailing in *footnote*; unread as a leading blue dot; a disclosure chevron off (as Mail).
 - Section heads (*Needs you 6*, *Working*, *Done*) are a 44/48 pt row to tap (it folds the section) at the rows' inset:
-  M3 *title small* on Android, *headline* with the count in *body* secondary and a tinted chevron after it on iOS
+  M3 *title small* in the primary colour on Android (as Settings' subheaders), *headline* with the count in *body* secondary and a tinted chevron after it on iOS
   (Reminders' collapsible lists); never the desktop's 11.5 px caption.
+- A row's title runs to the row's end less its time (the time's own width, measured), never to the pills' column: the
+  pills share the second line with the sub. On Android the list's end scrolls clear of the FAB.
 - With two computers or more the title is the computer filter and the project selector sits among the bar's actions as
   its compact form: the project's dot or glyph, the need count and its ▾, the name its label. A phone has no room for
   both names (the full chip clipped itself at 390 px).
@@ -169,7 +171,7 @@ Each screen lists what it holds (v1's features, Part B and docs/v1-features.md) 
 - A connecting SSH computer shows its steps (SSH, wisp, tunnel) in its row as v1's card did, then *Online*.
 - The desktop's *Machines* (reaching other computers from a computer) is a setting pane here, as in v1.
 - **Android:** M3 outlined cards per account, list items inside; the connect form as a full-screen dialog.
-- **iOS:** inset grouped sections per account, 32 pt apart (a footer never sits on the next header); the connect
+- **iOS:** inset grouped sections per account, 32 pt apart (16 dp on Android) (a footer never sits on the next header); the connect
   form as a sheet.
 
 ### Search and the palette

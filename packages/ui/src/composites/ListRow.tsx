@@ -241,8 +241,17 @@ function FeedRow(props: ListRowProps & { readonly partName: PartName }): JSX.Ele
     onCleanup(() => mo.disconnect());
   });
   // with a mouse the quick actions sit before the time, whatever its width (B30); the time is the pills' last
-  // watched per element, not per label: "12m" becoming "13m" re-ran this and unwatched/rewatched the same time (#13)
-  const timeEl = createMemo(() => (c.time() === undefined || !props.quick || phone() || !pills ? undefined : (pills.lastElementChild ?? undefined)));
+  // watched per element, not per label: "12m" becoming "13m" re-ran this and unwatched/rewatched the same time (#13).
+  // On a phone the time is the row's own cell after the pills: the title runs to it, less its width
+  // read once the row is drawn: the cells' refs are set by then (the memo ran first and found no pills, so a row's time
+  // was watched only from its label's first change, a minute later)
+  const [drawn, setDrawn] = createSignal(false);
+  onMount(() => setDrawn(true));
+  const timeEl = createMemo(() => {
+    if (!drawn() || c.time() === undefined || !pills) return undefined;
+    if (phone()) return pills.nextElementSibling ?? undefined;
+    return props.quick ? (pills.lastElementChild ?? undefined) : undefined;
+  });
   createEffect(() => {
     const el = timeEl();
     if (el && row) onCleanup(watchTimeWidth(row, el));

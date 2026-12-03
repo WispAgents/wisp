@@ -315,7 +315,14 @@
   :root[data-platform='ios'] [data-kit='list-row'][data-time] > [data-kit='list-row-time'] { align-self: start; }
   /* a feed row (the Tasks list): the trailing column holds the time on the title's line and the pills on the next,
      each on its own line, right-aligned, so the time never sits on a pill (r285); the title stops at that column */
-  :root[data-platform='ios'] [data-kit='list-row'][data-layout='feed'] > [data-kit='list-row-title'] { grid-column: 2; padding-right: var(--space-0); }
+  /* the title runs to the row's end less the time (as the desktop's, v1 .it-head): in column 2 alone it took the pills'
+     width too, and "Bump the retry li…" stopped at half the row over a short "8h". The time's width is the row's
+     --k-time-w (composites/time-width.ts), 2.25rem until it is measured */
+  :root[data-platform='ios'] [data-kit='list-row'][data-layout='feed'][data-time] { --k-time-w: 2.25rem; }
+  /* the time's own width (the desktop's 64 px column took the title's room; the times still align at the end) */
+  :root[data-platform='ios'] [data-kit='list-row'][data-layout='feed'] > [data-kit='time'][data-column] { min-width: var(--space-0); }
+  :root[data-platform='ios'] [data-kit='list-row'][data-layout='feed'] > [data-kit='list-row-title'] { grid-column: 2 / 4; grid-row: 1; }
+  :root[data-platform='ios'] [data-kit='list-row'][data-layout='feed'][data-time] > [data-kit='list-row-title'] { padding-right: calc(var(--k-time-w) + var(--space-4)); }
   /* the feed row's leading column is one fixed width, the crew face's (20): the dot, a reminder's or origin's icon and
      a crew member's face sit centred in it, so every title starts at one x (r291; the browser's 10-pixel column let the
      face run into the title); Mark done's touch column (composites.css) stays the fourth */
