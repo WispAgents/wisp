@@ -40,6 +40,17 @@ type TurnPlans = BTreeMap<String, (u64, String, Vec<wisp_budget_api::Share>)>;
 /// Turns held per (agent, account): (task, turn).
 pub(crate) type HeldTurns = BTreeMap<(String, String), Vec<(String, String)>>;
 
+/// A run Ask near the limit counts as going on its account until its turn ends.
+#[derive(Debug, Clone)]
+pub(crate) struct Running {
+    pub agent: String,
+    pub account: String,
+    /// its task: a follow-up's estimate never counts its own task's last turn
+    pub session: String,
+    /// what it'll likely take, in units
+    pub units: f64,
+}
+
 struct State {
     store: Store,
     budget: Mutex<Budget>,
@@ -53,8 +64,8 @@ struct State {
     runs: Mutex<ask::Runs>,
     /// `runs` learned something not saved yet: the next save writes them with the spend (one commit a turn's end)
     runs_dirty: std::sync::atomic::AtomicBool,
-    /// runs going now: turn → (agent, account, their likely units)
-    running: Mutex<BTreeMap<String, (String, String, f64)>>,
+    /// runs going now, by turn
+    running: Mutex<BTreeMap<String, Running>>,
     /// automations Ask near the limit holds
     asked: Mutex<Vec<ask::Asked>>,
     /// accounts a run found at their usage limit (`budget.resetAt` said when): a task may wait for them (Wait for the
@@ -360,6 +371,8 @@ fn on_turns(s: &mut Setup, slot: &Slot) {
         let slot = ended.clone();
         async move {
             if let Ok(st) = state(&slot) {
+                // not running any more, before the slower work below: the next send's estimate reads it
+                lock(&st.running).remove(e.turn_id.as_str());
                 lock(&st.budget).end(e.session_id.as_str(), e.turn_id.as_str(), now(&ctx));
                 st.quiet_end(e.session_id.as_str());
                 usage::note_turn(&ctx, &st, &e);
@@ -368,7 +381,6 @@ fn on_turns(s: &mut Setup, slot: &Slot) {
                     st.runs_dirty.store(true, std::sync::atomic::Ordering::SeqCst);
                 }
                 st.ended(&ctx, &e).await;
-                lock(&st.running).remove(e.turn_id.as_str());
                 // a turn `ended` saved nothing for (no spend) learned nothing either; anything left goes now
                 if st.runs_dirty.load(std::sync::atomic::Ordering::SeqCst) {
                     st.save().await;
