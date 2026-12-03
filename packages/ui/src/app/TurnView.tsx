@@ -258,10 +258,16 @@ export function TurnView(props: TurnViewProps): JSX.Element {
                 {(a) => (
                   <span data-kit="tb" title={a().title}>
                     <Show when={a().icon}>{(i) => <Icon name={i()} />}</Show>
-                    {a().text}
+                    {/* the icon and its count in the browser; a phone says it in words (its title: "1 read"), as a chip
+                        that opens the activity, which an eye and a 1 didn't say */}
+                    <span data-kit="tb-n">{a().text}</span>
+                    <span data-kit="tb-w">{a().title}</span>
                   </span>
                 )}
               </Index>
+              <span data-kit="tb-chev">
+                <Icon name="chevron" />
+              </span>
             </button>
           </Show>
           <Index each={props.stats}>

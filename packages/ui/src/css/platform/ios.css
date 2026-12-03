@@ -1608,6 +1608,18 @@
   /* a long ask cut at six lines, Show all under it (a pasted spec filled the screen) */
   :root[data-platform='ios'] [data-kit='ask-text'][data-clamp] { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 6; }
   :root[data-platform='ios'] [data-kit='ask-more'] { display: inline-flex; margin-top: var(--space-2); padding: var(--space-2) var(--space-0); border: 0; background: none; color: var(--primary); font: var(--type-subhead); }
+  /* a turn's activity as a chip in words ("1 read · 3 edits ›", as the steps' "6 commands ›"), 32 high in the
+     platform's target: an eye and a 1 didn't say what they were or that they open */
+  :root[data-platform='ios'] [data-kit='tb-acts'] { position: relative; display: inline-flex; align-items: center; gap: var(--space-3); height: var(--seg-h); padding: var(--space-0) var(--space-4) var(--space-0) var(--space-5); border: var(--hairline) solid var(--outline-var); border-radius: var(--radius-pill); background: transparent; color: var(--on-surface-var); font: var(--type-subhead); }
+  :root[data-platform='ios'] [data-kit='tb-acts']::after { content: ''; position: absolute; inset: calc((var(--seg-h) - var(--tap-min)) / 2) var(--space-0); }
+  :root[data-platform='ios'] [data-kit='tb-acts'] > [data-kit='tb'] { font: inherit; color: inherit; }
+  :root[data-platform='ios'] [data-kit='tb-acts'] > [data-kit='tb'] + [data-kit='tb']::before { content: '·'; margin-inline-end: var(--space-3); }
+  :root[data-platform='ios'] [data-kit='tb-acts'] [data-kit='tb-n'],
+  :root[data-platform='ios'] [data-kit='tb-acts'] [data-kit='tb'] > [data-kit='icon'] { display: none; }
+  :root[data-platform='ios'] [data-kit='tb-acts'] [data-kit='tb-w'],
+  :root[data-platform='ios'] [data-kit='tb-acts'] > [data-kit='tb-chev'] { display: inline-flex; }
+  :root[data-platform='ios'] [data-kit='tb-acts'] > [data-kit='tb-chev'] > [data-kit='icon'] { width: var(--size-icon-sm); height: var(--size-icon-sm); }
+  :root[data-platform='ios'] [data-kit='tb-acts'][aria-expanded='true'] > [data-kit='tb-chev'] { rotate: 90deg; }
   /* the PR's line on the reply box (wisp.ship.dock): a slim card over the box, its row one line high */
   :root[data-platform='ios'] [data-part='pr.dock'] { margin: var(--space-0) var(--space-0) var(--space-4); }
   :root[data-platform='ios'] [data-part='pr.dock'] > [data-kit='card-body'] { padding: var(--space-1) var(--space-2); }

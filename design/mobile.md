@@ -128,6 +128,8 @@ Each screen lists what it holds (v1's features, Part B and docs/v1-features.md) 
 - An ask longer than six lines (by lines or ~270 characters) is cut with *Show all* (then *Show less*); the browser
   shows it whole.
 - *Jump to latest* sits at the column's end over the reply box (Android: a 40 dp small FAB), not centred over the text.
+- An answer's activity is a chip in words with a chevron (*1 read · 3 edits ›*, the count's own title), as the steps'
+  *6 commands ›*; the browser keeps its icon and count.
 - **Android:** the composer is an M3 docked bar: a filled text field (28 dp radius), the attach and mode icons at its
   start, Send as a filled icon button (Stop in its place while running, same size). The mode menu is an M3 menu.
 - **iOS:** a Messages-like field: rounded (18 pt), `+` for attach/camera/dictation at its leading side, Send as the
