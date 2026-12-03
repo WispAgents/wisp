@@ -52,6 +52,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Ask near the limit after a yes**: a send right after a task ended counted that task as still running, so a yes could
+  move your line past its last step and a crew job at a used-up window was no longer held until the reset. The ask now
+  waits for the turns that ended first.
+
 - Task chat: your answer to an agent's question shows as your own message, a bubble on the right like your prompt,
   not a grey tool row; the question gets the ask icon, and neither folds into a run of tool calls.
 - **Phone app: the Tasks list reads at a glance.** Its section heads (*Needs you 6*, *Working*) were the desktop's

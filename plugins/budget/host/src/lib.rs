@@ -260,6 +260,7 @@ fn sends(s: &mut Setup, slot: &Slot) {
         let slot = create.clone();
         async move {
             let Ok(st) = state(&slot) else { return Verdict::Continue };
+            ctx.events_delivered(ASK_WAIT).await;
             // a subagent's, an automation's, or one made held (it starts later: its turn's own guard asks then)
             if a.parent_id.is_some() || a.hold || wisp_budget_core::windows::unattended(a.by.as_deref()) {
                 return Verdict::Continue;
@@ -289,6 +290,7 @@ fn sends(s: &mut Setup, slot: &Slot) {
         let slot = follow.clone();
         async move {
             let Ok(st) = state(&slot) else { return Verdict::Continue };
+            ctx.events_delivered(ASK_WAIT).await;
             if wisp_budget_core::windows::unattended(a.by.as_deref()) {
                 return Verdict::Continue;
             }
@@ -396,6 +398,10 @@ macro_rules! on {
 /// How long a read waits for the turns that ended before it to be counted (ADR-0073): the handler is a few store
 /// writes; one stuck on a Drain watch notice doesn't hold Settings → Usage or the picker longer than this.
 const EVENTS_WAIT: std::time::Duration = std::time::Duration::from_secs(2);
+/// How long Ask near the limit waits for the turns that ended before a send (ADR-0073): a turn still counted as
+/// running adds half a run to the estimate, so a yes right after a turn ended was taken as crossing a higher step and
+/// moved the line past its last one (nightly 47021002211). Well under the interceptors' 500 ms, which fail open.
+const ASK_WAIT: std::time::Duration = std::time::Duration::from_millis(200);
 
 /// The budget's commands: view, hold, reset, record, dismiss and the auto-stop lines.
 fn commands(s: &mut Setup, slot: &Slot) {
@@ -517,7 +523,10 @@ impl Plugin for BudgetPlugin {
             let slot = hook.clone();
             async move {
                 match state(&slot) {
-                    Ok(st) => guard(&ctx, &st, c),
+                    Ok(st) => {
+                        ctx.events_delivered(ASK_WAIT).await;
+                        guard(&ctx, &st, c)
+                    }
                     Err(_) => Verdict::Continue,
                 }
             }
