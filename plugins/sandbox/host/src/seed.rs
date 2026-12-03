@@ -200,7 +200,13 @@ pub async fn patch(ctx: &Ctx, home: &Path, cwd: &str) -> Result<api::Patch> {
     let diff = run(&proc, &dir, "git", &["diff".to_owned(), "--binary".to_owned(), base.trim().to_owned(), now.clone()], None, 120)
         .await
         .map_err(|e| WireError::internal(format!("git diff: {e}")))?;
-    Ok(api::Patch { patch: diff, tree: now })
+    // what deleting the sandbox loses (Done's question): uncommitted files, and whether its commits went up
+    let git = |args: &[&str]| args.iter().map(|a| (*a).to_owned()).collect::<Vec<_>>();
+    let (st, br) = (git(&["status", "--porcelain", "--untracked-files=all"]), git(&["branch", "--remotes", "--contains", "HEAD"]));
+    let (status, remote) = tokio::join!(run(&proc, &dir, "git", &st, None, 60), run(&proc, &dir, "git", &br, None, 60));
+    let uncommitted = status.map_or(0, |s| u32::try_from(s.lines().filter(|l| !l.trim().is_empty()).count()).unwrap_or(u32::MAX));
+    let pushed = remote.is_ok_and(|r| r.lines().any(|l| !l.trim().is_empty()));
+    Ok(api::Patch { patch: diff, tree: now, uncommitted, pushed })
 }
 
 /// `sandbox.rebase` (inside a sandbox): a job's changes came back (into the lead's folder, or kept in a file there),

@@ -311,6 +311,7 @@ impl Plugin for SandboxPlugin {
             Ok(api::Empty {})
         });
         s.command::<api::InfoCmd, _, _>(|ctx, call, _a| async move { info(&ctx, &call).await });
+        s.command::<api::OfTask, _, _>(|ctx, call, a| async move { Ok(make::of_task(&ctx, &call, &a.task).await) });
         // the launches' rows (`sandbox.start`), once the store is there
         let slot: Slot = Arc::new(OnceLock::new());
         let l = slot.clone();

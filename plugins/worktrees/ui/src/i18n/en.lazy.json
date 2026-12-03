@@ -122,5 +122,15 @@
   "worktrees.state.goes-in.other": "Goes in {count} days",
   "worktrees.state.goes-next": "Goes next cleanup",
   "worktrees.keep.left": "A left over folder has no task to keep it",
-  "worktrees.folders.view": "Remove its worktrees?"
+  "worktrees.folders.view": "Remove its worktrees?",
+  "worktrees.folders.hint.sandbox": "A sandbox goes from your grid with everything in it. What it pushed stays.",
+  "worktrees.folders.hint.both": "Their branches stay, and a follow-up brings a folder back. A sandbox goes from your grid with everything in it.",
+  "worktrees.folders.sandbox": "Its sandbox",
+  "worktrees.folders.sandbox.judges": "Its goal’s judges",
+  "worktrees.folders.state.unreachable": "Couldn’t reach it",
+  "worktrees.folders.state.not-pushed": "Changes not pushed",
+  "worktrees.folders.loses.unreachable": "Couldn’t ask it: what’s in it may be lost",
+  "worktrees.folders.loses.not-pushed": "Its changes that weren’t pushed will be lost",
+  "worktrees.folders.sandbox.deleted.one": "Deleted its sandbox",
+  "worktrees.folders.sandbox.deleted.other": "Deleted its {count} sandboxes"
 }

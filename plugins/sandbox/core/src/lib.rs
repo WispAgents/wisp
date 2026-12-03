@@ -44,6 +44,8 @@ pub struct Held {
     pub machine: String,
     /// the grid's sandbox id
     pub sandbox: String,
+    /// its machine's name, as Settings shows it
+    pub name: String,
     pub owner: Option<Owner>,
     /// its drop failed once: the sweep tries again
     pub dropping: bool,
@@ -69,6 +71,7 @@ pub fn held(machines: &[Value]) -> Vec<Held> {
             Some(Held {
                 machine: m.get("id").and_then(Value::as_str).unwrap_or_default().to_owned(),
                 sandbox,
+                name: m.get("name").and_then(Value::as_str).unwrap_or_default().to_owned(),
                 owner: data.get("owner").and_then(|o| serde_json::from_value(o.clone()).ok()),
                 dropping: data.get("dropping").and_then(Value::as_bool).unwrap_or(false),
                 cwd: data.get("cwd").and_then(Value::as_str).unwrap_or_default().to_owned(),
@@ -197,6 +200,41 @@ pub fn agent_own_refusal(now: Option<&Owner>, next: &Owner, me: &str) -> Option<
         return None;
     }
     Some("an agent names only its own task's sandboxes, as its own task's".to_owned())
+}
+
+/// The sandboxes Mark done asks about (design/worktrees-on-done.md): the task's own (`/sandbox`) and its goal's judges'.
+/// A delegate's or a crew job's may still be at work, and one holding work its lead never got already stays when the
+/// lead is deleted ([`gone_with_task`]), so they wait for that; one whose drop is under way is the sweep's.
+pub fn for_done<'a>(all: &'a [Held], task: &str) -> Vec<&'a Held> {
+    let me = bare(task);
+    if me.is_empty() {
+        return Vec::new();
+    }
+    all.iter()
+        .filter(|h| !h.dropping)
+        .filter(|h| matches!(&h.owner, Some(Owner::Task { task: t } | Owner::Judges { judges: t }) if bare(t) == me))
+        .collect()
+}
+
+/// What a sandbox's project holds now (`sandbox.patch` there): changes since it came in, uncommitted files, and
+/// whether its HEAD is on a branch it pushed.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Left {
+    /// the patch since it came in isn't empty
+    pub changed: bool,
+    pub uncommitted: u32,
+    /// HEAD is on a remote branch (the work went up)
+    pub pushed: bool,
+}
+
+/// Whether deleting a sandbox loses work: changes since it came in, unless they're committed and pushed. Nothing
+/// changed: all it holds came from this computer (uncommitted files a dirty project brought along too). A goal's
+/// judges' holds none (they only read). None: it couldn't be asked, which Done counts as holding work.
+pub fn holds(owner: Option<&Owner>, left: Option<Left>) -> Option<bool> {
+    if matches!(owner, Some(Owner::Judges { .. })) {
+        return Some(false);
+    }
+    left.map(|l| l.changed && (l.uncommitted > 0 || !l.pushed))
 }
 
 /// The sandboxes that go when crew member `crew` leaves: their own, and any job's still here.
@@ -417,6 +455,40 @@ mod tests {
 
     fn m(id: &str, data: Value) -> Value {
         json!({ "id": id, "data": data })
+    }
+
+    #[test]
+    fn done_asks_about_the_tasks_own_sandbox_and_its_judges_never_a_delegates() {
+        let list = vec![
+            m("s1", json!({ "sandbox": "a1", "owner": { "task": "peer1:t1" } })),
+            m("s2", json!({ "sandbox": "a2", "owner": { "judges": "t1" } })),
+            m("s3", json!({ "sandbox": "a3", "owner": { "lead": "t1", "member": "far" } })),
+            m("s4", json!({ "sandbox": "a4", "owner": { "crew": "c1", "job": "t1" } })),
+            m("s5", json!({ "sandbox": "a5", "owner": { "task": "peer1:t2" } })),
+            m("s6", json!({ "sandbox": "a6", "owner": { "task": "peer1:t1" }, "dropping": true })),
+            m("s7", json!({ "sandbox": "a7" })),
+        ];
+        let all = held(&list);
+        let ids = |task: &str| for_done(&all, task).iter().map(|h| h.machine.clone()).collect::<Vec<_>>();
+        // by the app's key or the bare id: the same task
+        assert_eq!(ids("peer1:t1"), ["s1", "s2"]);
+        assert_eq!(ids("t1"), ["s1", "s2"]);
+        assert_eq!(ids("t2"), ["s5"]);
+        assert_eq!(ids(""), Vec::<String>::new());
+        assert_eq!(ids("peer1:"), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_sandbox_holds_work_until_its_changes_are_pushed_and_committed() {
+        let task = Owner::Task { task: "p:t1".into() };
+        let at = |changed, uncommitted, pushed| holds(Some(&task), Some(Left { changed, uncommitted, pushed }));
+        assert_eq!(at(false, 0, false), Some(false), "nothing changed since it came in");
+        assert_eq!(at(true, 0, false), Some(true), "commits never pushed");
+        assert_eq!(at(true, 0, true), Some(false), "pushed: the work is on its remote");
+        assert_eq!(at(true, 2, true), Some(true), "pushed, but files left uncommitted");
+        assert_eq!(at(false, 1, false), Some(false), "uncommitted, but only what came in from here");
+        assert_eq!(holds(Some(&task), None), None, "couldn't ask: Done counts it as holding work");
+        assert_eq!(holds(Some(&Owner::Judges { judges: "t1".into() }), None), Some(false), "judges only read");
     }
 
     #[test]

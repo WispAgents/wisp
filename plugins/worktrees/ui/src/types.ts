@@ -154,6 +154,9 @@ export interface DoneFolder {
   readonly unpushed: number;
   readonly pr: { readonly number: number; readonly url: string; readonly state: string } | null;
   readonly kept: boolean;
+  /** a sandbox on the grid rather than a folder here (`sandbox.ofTask`, done-sandbox.ts): its machine on this client's
+   *  own wisp, and whether it's the goal's judges' rather than the task's own */
+  readonly sandbox?: { readonly machine: string; readonly judges: boolean };
 }
 
 export interface DoneList {

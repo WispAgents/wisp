@@ -54,6 +54,26 @@ task is done* (Ask / Remove clean ones / Keep them), in `SETTINGS` for spells an
   worktree holds work*, with only those rows, unticked.
 - `keep`: no dialog; every folder is pinned.
 
+## Sandboxes
+
+The task's own sandbox (`/sandbox`) and its goal's judges' are rows of the same dialog (ADR-0162).
+`sandbox.ofTask` on this client's own wisp lists them. A delegate's or a crew job's sandbox is not
+listed: it may still be at work, and it goes when its lead is deleted.
+
+- The row says *Its sandbox* (or *Its goal’s judges*) over the sandbox's name, has no size, and its
+  state is *Clean*, *N uncommitted files*, *Changes not pushed* or *Couldn’t reach it*. A sandbox
+  holds work when its project changed since it came in and those changes aren't committed and
+  pushed. One that can't be asked holds work. Rows holding work start unticked, as folders do.
+- Title: *Delete its sandbox?* when only sandboxes are left to ask about, *Remove its worktrees and
+  sandbox?* when there are both; *Its sandbox holds work* / *These hold work* after Remove took the
+  clean ones. The line under it says a sandbox goes from the grid with everything in it.
+- **Remove** deletes ticked sandboxes (`sandbox.drop`) and a toast says *Deleted its sandbox*.
+  **Keep** leaves them as they are: a sandbox has no pin.
+- The setting works as it does for folders: *Remove clean ones* deletes clean sandboxes with no
+  dialog, and *Keep* leaves them. A task that runs in a sandbox follows this computer's setting, not
+  the sandbox's, and *Always do this* writes it here.
+- Done from anywhere else deletes no sandbox. Deleting the task still does.
+
 ## Done from anywhere else
 
 A channel, the phone's notification, `wisp_task done`, Ship it's merge, a spell hook

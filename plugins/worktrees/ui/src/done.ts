@@ -6,6 +6,8 @@
 import type { EntityKey, PendingInfo } from '@wisp/client';
 import type { Key, Vars } from './i18n.ts';
 import type { DoneApplyOut, DoneFolder, OnDone } from './types.ts';
+import { isSandbox } from './done-sandbox.ts';
+import { titleOf } from './view.ts';
 import './i18n/lazy.ts';
 
 // runtime's list row kind (Mark done patches its `/state`), and which commands mark a task done
@@ -48,6 +50,11 @@ export interface Said {
 
 /** The state column, first that applies: what the user weighs before removing it. */
 export function stateOf(f: DoneFolder): Said & { readonly warn: boolean } {
+  if (f.sandbox) {
+    if (f.only === null) return { key: 'worktrees.folders.state.unreachable', warn: true };
+    if (f.only === 0) return { key: 'worktrees.folders.state.clean', warn: false };
+    return (f.uncommitted ?? 0) > 0 ? { key: 'worktrees.folders.state.uncommitted', vars: { count: f.uncommitted ?? 0 }, warn: true } : { key: 'worktrees.folders.state.not-pushed', warn: true };
+  }
   if (f.only === null) return { key: 'worktrees.folders.state.unreadable', warn: true };
   if (f.only > 0) return (f.uncommitted ?? 0) > 0 ? { key: 'worktrees.folders.state.uncommitted', vars: { count: f.uncommitted ?? 0 }, warn: true } : { key: 'worktrees.folders.state.off-branch', warn: true };
   if (f.pr?.state === 'OPEN') return { key: 'worktrees.folders.state.pr-open', vars: { n: f.pr.number }, warn: false };
@@ -59,6 +66,10 @@ export function stateOf(f: DoneFolder): Said & { readonly warn: boolean } {
 /** What ticking a row holding work loses, said under its name; none for a clean one. */
 export function losesOf(f: DoneFolder): Said | undefined {
   if (!holdsWork(f)) return undefined;
+  if (f.sandbox) {
+    if (f.only === null) return { key: 'worktrees.folders.loses.unreachable' };
+    return (f.uncommitted ?? 0) > 0 ? { key: 'worktrees.folders.loses.uncommitted', vars: { count: f.uncommitted ?? 0 } } : { key: 'worktrees.folders.loses.not-pushed' };
+  }
   if (f.only === null) return { key: 'worktrees.folders.loses.unreadable' };
   return (f.uncommitted ?? 0) > 0 ? { key: 'worktrees.folders.loses.uncommitted', vars: { count: f.uncommitted ?? 0 } } : { key: 'worktrees.folders.loses.off-branch' };
 }
@@ -85,10 +96,13 @@ export function initiallyOpen(folders: readonly DoneFolder[]): string[] {
 
 /** The dialog's title and the line under it. */
 export function heading(folders: readonly DoneFolder[], only: boolean): { title: Said; hint: Said } {
-  const n = folders.length;
-  if (only) return { title: { key: 'worktrees.folders.holds', vars: { count: n } }, hint: { key: 'worktrees.folders.holds.hint' } };
+  const sb = folders.filter(isSandbox).length;
+  const title = titleOf(folders.length, sb, only);
+  if (only) return { title, hint: { key: 'worktrees.folders.holds.hint' } };
+  // a sandbox isn't brought back by a follow-up: the line under the title says what goes with it
+  if (sb > 0) return { title, hint: { key: sb === folders.length ? 'worktrees.folders.hint.sandbox' : 'worktrees.folders.hint.both' } };
   const dirty = folders.filter(holdsWork).length;
-  return { title: { key: 'worktrees.folders.ask', vars: { count: n } }, hint: dirty ? { key: 'worktrees.folders.hint.dirty', vars: { count: dirty } } : { key: 'worktrees.folders.hint' } };
+  return { title, hint: dirty ? { key: 'worktrees.folders.hint.dirty', vars: { count: dirty } } : { key: 'worktrees.folders.hint' } };
 }
 
 /** The Remove button: its label for the ticked count, and red once a ticked row holds work. */

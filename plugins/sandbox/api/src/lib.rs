@@ -181,6 +181,48 @@ pub struct Patch {
     /// the base, so the next job's patch holds only that job's changes (empty: a sandbox from before it)
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub tree: String,
+    /// files git calls changed or untracked there now (Done's question, what deleting it loses). Additive (2026-12-03):
+    /// an older sandbox says 0 and `pushed: false`, so its changes count as unpushed.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub uncommitted: u32,
+    /// its HEAD is on a remote branch: the commits went up
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub pushed: bool,
+}
+
+#[allow(clippy::trivially_copy_pass_by_ref)] // serde's skip_serializing_if passes a reference
+fn is_zero(n: &u32) -> bool {
+    *n == 0
+}
+
+/// `sandbox.ofTask`: the sandboxes Mark done asks about for a task (its own, its goal's judges').
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+pub struct OfTaskArgs {
+    /// the task, as the app keys it (`<peer>:<id>`) or its bare id
+    pub task: String,
+}
+
+/// One sandbox a task leaves, and what deleting it loses.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TaskSandbox {
+    pub machine: String,
+    pub sandbox: String,
+    pub name: String,
+    /// `task` (its own) or `judges` (its goal's)
+    pub owner: String,
+    /// its link (`online`, `asleep`, …)
+    pub state: String,
+    /// deleting it loses work: uncommitted files, or changes never pushed. None: it couldn't be asked
+    pub holds: Option<bool>,
+    /// uncommitted files there, when it was asked
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub uncommitted: Option<u32>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TaskSandboxes {
+    pub sandboxes: Vec<TaskSandbox>,
 }
 
 /// `sandbox.rebase` (inside a sandbox): what a project's changes are counted from is now `tree`.
@@ -325,6 +367,7 @@ command!(PatchCmd = "sandbox.patch" : PatchArgs => Patch, ro);
 command!(Rebase = "sandbox.rebase" : RebaseArgs => Empty);
 command!(Bring = "sandbox.bring" : BringArgs => Brought);
 command!(InfoCmd = "sandbox.info" : Empty => Info, ro; typed);
+command!(OfTask = "sandbox.ofTask" : OfTaskArgs => TaskSandboxes, ro; typed);
 // typed: it takes nothing, so `wisp sandbox claude begin --x` is a usage error, not a 30 s sign-in run with --x as a field
 command!(ClaudeBegin = "sandbox.claude.begin" : Empty => ClaudeSignIn; typed);
 command!(ClaudeCode = "sandbox.claude.code" : CodeArgs => ClaudeSignIn);
