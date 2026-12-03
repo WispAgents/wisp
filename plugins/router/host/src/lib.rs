@@ -214,9 +214,10 @@ impl Plugin for RouterPlugin {
             opening.open(store, home).await?;
             // the view row exists from the start: Settings → Auto never waits on a row nobody wrote. Written now
             // without the harness list, which asks each harness's CLI (version, models): boot never waits on a
-            // harness (a slow or hung CLI kept wisp from listening at all, #756); the list follows when it's known
-            let ps = projects(&ctx, &ctx.root_call()).await;
-            opening.published(view(&opening, &[], ps, now(&ctx))).await;
+            // harness (a slow or hung CLI kept wisp from listening at all, #756); the list follows when it's known.
+            // Nor the projects: exporting them was the longest wait left in boot (~4 ms of 58 on 5 000 tasks, more on a
+            // slow runner), and the full view follows a moment later with both
+            opening.published(view(&opening, &[], Vec::new(), now(&ctx))).await;
             let (c2, st2) = (ctx.clone(), opening.clone());
             ctx.spawn(async move {
                 let here = agents(&c2, &c2.root_call()).await;

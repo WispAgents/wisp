@@ -71,7 +71,8 @@ Rules that hold on both:
 
 - **The app opens with the Computers destination selected** (v1's behaviour, the default until the owner answers
   ADR-0065 open question 3), never inside a task; Tasks is one tap away. With no computer saved,
-  Computers shows *Continue with GitHub* / *Google* (*Apple* on iOS) first, *Connect over SSH instead* under it.
+  Computers shows *Add computer* with *Sign in to wisp Cloud* under it (the sheet with *Continue with GitHub* /
+  *Google*, *Apple* on iOS).
 - A **share from another app** opens New task from the first paint, with the shared items attached, the keyboard
   away so Send is in view; *Shared from outside wisp* stays above it until sent; nothing leaves the phone before
   Send (v1).
@@ -119,6 +120,17 @@ Each screen lists what it holds (v1's features, Part B and docs/v1-features.md) 
   follows a leftward swipe on the page; iOS pushed as a page that follows the same swipe, and the edge swipe returns.
   Its button stays in the head.
 - The terminal opens inline (v1). Keyboard-only actions are hidden (v1 F-set-6: no shortcuts sheet in the app).
+- **The PR rides on the reply box** (owner's pick A of three mocks, 2026-12-03): one line over
+  the composer (`wisp.ship.dock` on `shell.task:foot`): the PR's state mark, *PR #n* and its line (checks, review), and
+  *Merge* as a tonal button, in reach wherever the reader is in the task. A tap opens the whole PR card (Steward, risk,
+  Refresh, GitHub, Merge) in a sheet. The card over the turns (`wisp.ship.strip`) draws nothing on a phone (it scrolled
+  away with them), and the status chips under the bar keep only *Changes* (no second PR chip).
+- Status chips are 32 dp/pt high (M3 assist chip, iOS capsule) with the 48 dp/44 pt target around them, not 48-high boxes.
+- An ask longer than six lines (by lines or ~270 characters) is cut with *Show all* (then *Show less*); the browser
+  shows it whole.
+- *Jump to latest* sits at the column's end over the reply box (Android: a 40 dp small FAB), not centred over the text.
+- An answer's activity is a chip in words with a chevron (*1 read · 3 edits ›*, the count's own title), as the steps'
+  *6 commands ›*; the browser keeps its icon and count.
 - **Android:** the composer is an M3 docked bar: a filled text field (28 dp radius), the attach and mode icons at its
   start, Send as a filled icon button (Stop in its place while running, same size). The mode menu is an M3 menu.
 - **iOS:** a Messages-like field: rounded (18 pt), `+` for attach/camera/dictation at its leading side, Send as the
@@ -133,6 +145,10 @@ Each screen lists what it holds (v1's features, Part B and docs/v1-features.md) 
 - **iOS:** a sheet (large detent) with *Cancel* leading and *Send* trailing in its bar; choosers are pull-down menus
   where short, pushed lists inside the sheet where long (projects).
 - Sending goes back to the list where the new task shows at once (*Starting*); Back/Cancel keeps the draft.
+- The setup under the prompt is a list of value rows (2026-12-03): *Runs on* … Studio, *Permissions* … Full auto,
+  *Agent* … [logo] Claude Code, each label leading and its value trailing in the secondary colour (HIG value cells, M3
+  trailing supporting text), no leading icons; *Delegate…* below them in the accent, an action. The kit draws the label
+  from the control's `rowLabel`, which only the phone sets.
 
 ### Settings
 
@@ -166,12 +182,34 @@ Each screen lists what it holds (v1's features, Part B and docs/v1-features.md) 
 - The app's own screen (v1 `mobile/www/`): each wisp Cloud account is one card (picture, GitHub/Google/Apple mark,
   handle, account under it) with its computers as rows in that card; SSH computers as rows; each row's state as a
   dot and a word under its name (*Online*, *Offline*, *Over SSH*, *Asleep*), never a disabled button.
+- **Signed out, wisp Cloud is not a section** (owner's pick B, 2026-12-03, `target/cloud-mocks/`): the cloud is one more
+  computer to add, so the list's last tile is *Add a cloud computer* (*wisp Cloud · always on*; `ListRow adds`: accent
+  title, tinted icon). It opens the *Sign in to wisp Cloud* sheet: one line on what it is, the providers at the sheet's
+  width, *Use your own wisp Grid* under them. The pitch paragraph and the two unequal buttons under the list are gone.
+  Signed in, the accounts' cards stay, and *Add another account* opens the same sheet.
 - Actions: *Continue with GitHub/Google/Apple*, *Use your own wisp Grid*, *Connect over SSH instead* (address,
   password once or a key, *Scan from your computer* for the QR, nearby computers from Bonjour), *Keys on this phone*
   (make, import, copy the `authorized_keys` line), *Sign out*, and under it the quiet *Delete your account* link
   (48 dp tall, `--bad`, opens `/account#delete`).
 - A connecting SSH computer shows its steps (SSH, wisp, tunnel) in its row as v1's card did, then *Online*.
-- The desktop's *Machines* (reaching other computers from a computer) is a setting pane here, as in v1.
+- The desktop's *Machines* (reaching other computers from a computer) is a setting pane here, as in v1; it is not in
+  the me menu (the Computers tab is the one list of computers on a phone).
+- **One computer picked, read the same everywhere** (owner 2026-12-03): a tap on a row switches to it (no *Open* on one
+  row and *Tasks* on another); the picked one says *Current · <how it's reached>*. Switching narrows the Tasks list to
+  it (its title is the computer's name, *All computers* in its menu), New task starts on the computer the list shows,
+  and an empty list says *No tasks on <name> yet* with *Show all computers*. Nothing calls it *This computer* on a
+  phone: it has its name. Settings opens with that name on top and *Switch*, since they are that computer's settings.
+- Each row's ⋯ (the visible twin of long-press): *Open* (*Show its tasks* on the current one), *Rename*, *Remove from
+  this phone* (confirmed; its tasks stay on it). A wisp Cloud account's computers have only *Open*: the account owns them.
+- **The saved computers are a segmented Section** (`Section segmented`, owner 2026-12-03 "search for inspiration"):
+  - Android: an M3 Expressive segmented list (Compose `SegmentedListItem`): each row a `surface-c1` tile, 2 dp apart,
+    4 dp inner corners and 16 dp outer ones, inset 16 dp; the leading icon in a 40 dp tonal circle. The current one is
+    the primary container, its icon a filled primary circle.
+  - iOS: the inset grouped box takes the grouped fill (it sits on the plain white screen, where white read as no box),
+    and each row leads with a Settings-style rounded-square icon tile; the current one's tile is the tint, with no
+    second row highlight.
+  - Inspiration: Tailscale's iOS device list (status on each row, long-press for actions), Termius (one tap to a host).
+- **iOS on this white screen:** every group box (*Stay connected*, a cloud account) takes the grouped fill.
 - **Android:** M3 outlined cards per account, list items inside; the connect form as a full-screen dialog.
 - **iOS:** inset grouped sections per account, 32 pt apart (16 dp on Android) (a footer never sits on the next header); the connect
   form as a sheet.
@@ -396,7 +434,7 @@ narrow browser's under the media query (the reply box's mode button is icon-only
 - The app's own screen (`mobile/www/`) and the grid's device pages (`/activate`, *Device connected*)
   use **48px** targets, Android's own size (Play's pre-launch accessibility check flags less); wisp's
   page in the app keeps 44px.
-- Signing in to wisp Cloud is one tap everywhere in the app (*Continue with GitHub* / *Google*);
+- Signing in to wisp Cloud is one tap from its sheet (*Continue with GitHub* / *Google*);
   a grid address is only asked for behind *Use your own wisp Grid*.
 - Each wisp Cloud account is one card: its picture with the GitHub or Google mark it signs in with,
   the handle, and that account (`@login` or the email) under it; never *wisp Cloud* on every row

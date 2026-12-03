@@ -76,6 +76,9 @@ pub(crate) async fn batch(k: &Arc<KernelState>, ids: Vec<String>) {
         }
     }
     for (id, ctx, starts, durables) in started {
+        // each plugin's on_start runs before the next, and boot answers once all have: what each took is the cold
+        // start's breakdown (WISP_LOG=wisp_kernel=debug)
+        let took = std::time::Instant::now();
         let mut res = Ok(());
         for f in starts {
             if k.lock_plugins().ok().and_then(|ps| ps.phase(&id)) != Some(Phase::Starting) {
@@ -91,6 +94,7 @@ pub(crate) async fn batch(k: &Arc<KernelState>, ids: Vec<String>) {
                 break;
             }
         }
+        tracing::debug!(plugin = id, us = u64::try_from(took.elapsed().as_micros()).unwrap_or(u64::MAX), "started");
         match res {
             Ok(()) => {
                 finish(k, &id);

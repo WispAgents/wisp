@@ -48,6 +48,9 @@ export interface Peers {
   status(peer: PeerId): Readable<PeerStatus>;
   info(peer: PeerId): Readable<PeerInfo | undefined>;
   name(peer: PeerId): string;
+  /** what this device calls `peer` now (the phone's Rename): `name` reads it, and the list is published again so what
+   *  shows names off it reads it again. The link is untouched. Additive (2026-12-03). */
+  rename?(peer: PeerId, name: string): void;
   hasFeature(peer: PeerId, need: FeatureNeed): FeatureAnswer;
   /** keeps `topic` of `peer` live while `scope` lives; a passive watch never wakes a box */
   watch(peer: PeerId, topic: Topic, scope: Scope, opts?: { passive?: boolean }): void;
@@ -87,7 +90,7 @@ const WATCH_MS = 5_000;
 export const KEEP_UNWATCHED_MS = 30_000;
 
 interface PeerRuntime {
-  readonly cfg: PeerConfig;
+  cfg: PeerConfig; // replaced by rename(), never mutated
   readonly link: PeerLink;
   readonly scope: Scope;
   readonly status: WritableSignal<PeerStatus>;
@@ -392,6 +395,12 @@ export function createPeers(o: PeersOptions): Peers {
     // the name this device gave the computer (the phone's "Cloud", a machine's saved name) wins over what the
     // computer calls itself: a grid box's own name was its container id ("1959efa12b19"). Empty: the peer's own.
     name: (peer) => peers.get(peer)?.cfg.name || untracked(infoSig(peer))?.name || peer,
+    rename: (peer, name) => {
+      const p = peers.get(peer);
+      if (!p || p.cfg.name === name) return;
+      p.cfg = { ...p.cfg, name };
+      ids([...untracked(ids)]); // the same peers, a new list: titles and pickers built off it read the new name
+    },
     hasFeature: (peer, need) => hasFeature(untracked(infoSig(peer)), need, manager.name(peer)),
     watch(peer, topic, scope, opts = {}) {
       const p = peers.get(peer);

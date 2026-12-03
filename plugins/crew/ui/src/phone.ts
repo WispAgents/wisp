@@ -72,7 +72,7 @@ export interface JobRow {
   readonly unread: boolean;
 }
 
-/** A job's row on the Jobs tab, newest first (the browser's thread, oldest first, reads down a wide pane). */
+/** A job's row on the Jobs tab, newest first, like the browser's thread. */
 export function jobRows(jobs: readonly SessionRow[], c: Pick<Ctx, 't'>): JobRow[] {
   return [...jobs]
     .sort((a, b) => b.createdAt - a.createdAt)

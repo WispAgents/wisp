@@ -35,14 +35,16 @@ Never send builds to someone's own phone as part of QA.
 ### MOB-03 Computers screen on first start
 - **Run:** `qa/mobile.mjs` (390×844 and 412×915), Emulator
 - **Preconditions:** nothing saved (fresh install / empty localStorage).
-- **Steps:** open the app (or `npm run preview`); tap **Continue with GitHub**; close the sheet;
-  tap **Use your own wisp Grid**.
-- **Expected:** three sample tasks (working, asking, shipped), *Your agents, in your pocket*, then
-  **Continue with GitHub** and **Continue with Google**; no address field; *Connect over SSH
+- **Steps:** open the app (or `npm run preview`); tap **Sign in to wisp Cloud** under *Add computer*; tap
+  **Continue with GitHub**; close the sheet; open it again and tap **Use your own wisp Grid**. With a computer saved,
+  the same sheet opens from the list's last tile, **Add a cloud computer**.
+- **Expected:** three sample tasks (working, asking, shipped), *Your agents, in your pocket*; no wisp Cloud section
+  on the screen; the sheet *Sign in to wisp Cloud* holds one line on what it is, then **Continue with GitHub** and
+  **Continue with Google** at the sheet's width; no address field; *Connect over SSH
   instead* is folded at the bottom. GitHub opens the browser at
   `grid.trywisp.dev/auth/github/start` (return `/activate?code=…&app=android`), and the sheet shows
   the code and waits; after signing in, the browser asks to Allow that code. *Use your own wisp
-  Grid* opens the sheet with an empty address. No sideways scroll; no page errors.
+  Grid* shows an empty address field in the sheet. No sideways scroll; no page errors.
 
 ### MOB-03b Tips under your computers
 - **Run:** `npm run preview` (390×844 and 360 wide, light and dark), Emulator

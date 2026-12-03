@@ -148,29 +148,34 @@ export function StuffPhone(props: StuffPhoneProps): JSX.Element {
   );
   const Tile = (p: { readonly id: string }): JSX.Element => (
     <Show when={byId().get(p.id)}>
-      {(it) => (
-        <li data-kit="stuff-tile" data-part={sub(part(), 'tile')} data-id={p.id}>
-          <button type="button" data-kit="stuff-tile-open" data-part={sub(part(), 'tile.open')} onClick={() => props.onOpen(p.id)}>
-            <span data-kit="stuff-tile-thumb" data-preview={it().thumb ? it().thumb?.kind : undefined} aria-hidden="true">
-              <Show
-                when={it().image}
-                fallback={
-                  <Show when={it().thumb} fallback={<Icon name={it().icon} size="lg" />}>
-                    {(th) => <StuffThumbBody thumb={th()} />}
-                  </Show>
-                }
-              >
-                {(src) => <img src={src()} alt="" loading="lazy" decoding="async" />}
-              </Show>
-            </span>
-            <span data-kit="stuff-tile-name">
-              <span data-text="control">{it().title}</span>
-              <span data-text="control">{it().when ? `${it().when} · ${it().sub}` : it().sub}</span>
-            </span>
-          </button>
-          <span data-kit="stuff-tile-menu">{menuOf(it)}</span>
-        </li>
-      )}
+      {(it) => {
+        // a picture that can't load (offline, a file the computer moved) shows its kind's glyph, not the browser's
+        // broken-image mark in a white frame
+        const [broken, setBroken] = createSignal(false);
+        return (
+          <li data-kit="stuff-tile" data-part={sub(part(), 'tile')} data-id={p.id}>
+            <button type="button" data-kit="stuff-tile-open" data-part={sub(part(), 'tile.open')} onClick={() => props.onOpen(p.id)}>
+              <span data-kit="stuff-tile-thumb" data-preview={it().thumb ? it().thumb?.kind : undefined} aria-hidden="true">
+                <Show
+                  when={!broken() && it().image}
+                  fallback={
+                    <Show when={!broken() && it().thumb} fallback={<Icon name={it().icon} size="lg" />}>
+                      {(th) => <StuffThumbBody thumb={th()} />}
+                    </Show>
+                  }
+                >
+                  {(src) => <img src={src()} alt="" loading="lazy" decoding="async" onError={() => setBroken(true)} />}
+                </Show>
+              </span>
+              <span data-kit="stuff-tile-name">
+                <span data-text="control">{it().title}</span>
+                <span data-text="control">{it().when ? `${it().when} · ${it().sub}` : it().sub}</span>
+              </span>
+            </button>
+            <span data-kit="stuff-tile-menu">{menuOf(it)}</span>
+          </li>
+        );
+      }}
     </Show>
   );
   const Row = (p: { readonly id: string }): JSX.Element => (

@@ -69,7 +69,7 @@ fn editing_a_live_sign_in_starts_from_it_and_a_new_connection_needs_a_new_test()
     assert!(d.connected() && d.tested());
     assert_eq!(d.settings.issuer, "https://acme.okta.com");
     let (p, _, _) = w.sso.draft_for_test("acme").unwrap();
-    assert_eq!(p.client_secret, "shh");
+    assert_eq!(p.client_secret, super::super::tests::SECRET);
     // a new connection: test again before it can go live; the live one is untouched meanwhile
     let d = w.sso.draft_connect(&ada, "acme", &connect("https://acme2.okta.com", ""), false).unwrap();
     assert!(!d.tested(), "kept secret, new issuer: tested again");

@@ -10,7 +10,7 @@ import { listShown } from './pane-widths.ts';
 import { openSwitcher } from './project-switch.ts';
 import { projectMenu } from './project-menu.ts';
 import { computerName, computersNow, openComputers } from './runon-switch.ts';
-import { ALL_COMPUTERS, hasComputerFilter, knownComputer } from './computer-filter.ts';
+import { ALL_COMPUTERS, hasComputerFilter, inComputer, knownComputer } from './computer-filter.ts';
 import { parsePick, pickLabel, pickOnly, pickRemove, pickValue, pickedProjects, pickHas } from './project-pick.ts';
 import { displayCombo } from '../keys.ts';
 import { CrewRail, EmptyState, Feed, FeedSection, PickStrip, SidebarHead, Skeleton, SplitTop, Stack, TaskCard, useSignal, type MenuEntry, type ProjectChip, type RailMember, type SidebarHeadProps } from '@wisp/ui';
@@ -38,7 +38,23 @@ interface CrewRow {
 function useSessions(): () => readonly SessionRow[] {
   const shell = useShell();
   const all = useSignal(shell.client.entities.list<SessionRow>(SESSION));
-  return createMemo(() => all().filter((s) => !s.archived));
+  const keys = useSignal(shell.client.entities.keys(SESSION));
+  const peers = useSignal(shell.client.peers.list());
+  const filter = useSignal(shell.computerFilter?.value ?? (() => ALL_COMPUTERS));
+  return createMemo(() => {
+    const rows = all();
+    const on = knownComputer(filter(), peers());
+    if (on === ALL_COMPUTERS) return rows.filter((s) => !s.archived);
+    // one computer shown: the need-you counts are its own (the bar said 6 over Studio's empty list). By key, as the list
+    // filters (inComputer); `rows` is read above so a row's change counts again
+    const out: SessionRow[] = [];
+    for (const k of keys()) {
+      if (!inComputer(on, k)) continue;
+      const s = shell.client.entities.peek<SessionRow>(SESSION, k) as SessionRow | undefined;
+      if (s && !s.archived) out.push(s);
+    }
+    return out;
+  });
 }
 
 export function Rail(): JSX.Element {
@@ -150,7 +166,9 @@ export function useAccount() {
     ...meRow(),
     ...links().map((l): MenuEntry => ({ value: `link:${l.id}`, label: l.label, icon: l.icon, ...(l.hint !== undefined && { hint: l.hint }) })),
     { kind: 'separator' },
-    { value: 'machines', label: shell.t('shell.account.machines'), icon: 'server' },
+    // not in the phone apps: their Computers tab is where computers are, and this dialog listed the launched computer's
+    // own machines (its Studio "Off" beside the phone's Studio "Online"), a second list of computers under another name
+    ...(shell.platform.phone ? [] : [{ value: 'machines', label: shell.t('shell.account.machines'), icon: 'server' } as MenuEntry]),
     { value: 'automations', label: shell.t('shell.account.automations'), icon: 'bolt' },
     // quick access to Usage (owner, 2026-11-27): Settings opened on its Usage pane
     { value: 'usage', label: shell.t('shell.account.usage'), icon: 'stats' },

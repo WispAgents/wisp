@@ -248,6 +248,8 @@
     height: var(--tap-min); max-width: 40vw; padding: var(--space-0) var(--space-2); border: 0; background: transparent; color: var(--primary); font: var(--type-body);
   }
   :root[data-platform='ios'] [data-kit='p-select'][data-where='bar']:hover { background: transparent; }
+  /* its leading mark (a project's glyph, All projects' folder) at the chip's icon size */
+  :root[data-platform='ios'] [data-kit='p-select'][data-where='bar'] > [data-kit='icon']:first-child { width: var(--chip-icon); height: var(--chip-icon); }
   :root[data-platform='ios'] [data-kit='p-select'][data-where='bar'] > [data-kit='icon']:last-child { color: var(--primary); }
   /* compact (a computer's name in the title): a pull-down icon button, its glyph tinted at bar size, the need count and
      the chevron kept */
@@ -290,6 +292,29 @@
   :root[data-platform='ios'] :not([data-kit='swipe-row']):not([data-kit='virtual-row']) > [data-kit='list-row']:last-child::before { display: none; }
   :root[data-platform='ios'] [data-kit='list-row'][data-lead] > [data-kit='list-row-lead'] { justify-content: center; width: var(--row-lead); margin-inline-end: var(--row-lead-gap); color: var(--primary); }
   :root[data-platform='ios'] [data-kit='list-row-lead'] > [data-kit='avatar'] { width: var(--row-lead); height: var(--row-lead); }
+  /* A segmented Section (rows to pick from: computers): the inset grouped box takes the grouped fill, as it sits on the
+     plain white screen, not the grouped one (white on white read as no box); each row leads with a Settings-style
+     rounded-square icon tile, a quiet fill, and the current one's filled with the tint, which says "this one" without a
+     second highlight on the row */
+  :root[data-platform='ios'] [data-kit='section'][data-segmented] > [data-kit='section-body'] { background: var(--surface-grouped-2); }
+  :root[data-platform='ios'] [data-kit='section'][data-segmented] > [data-kit='section-body'] > [data-kit='list-row'][data-current] { background: transparent; }
+  /* the rest of Computers' groups (Stay connected, a wisp Cloud account) are on the same white screen: the same fill */
+  :root[data-platform='ios'] [data-part='phone.computers'] > [data-kit='settings-group'] > [data-kit='settings-group-body'],
+  :root[data-platform='ios'] [data-part='phone.computers'] > [data-kit='section'] > [data-kit='section-body'] { background: var(--surface-grouped-2); }
+  :root[data-platform='ios'] [data-kit='section'][data-segmented] [data-kit='list-row'][data-lead] > [data-kit='list-row-lead'] {
+    width: calc(var(--size-icon-lg) + var(--space-6));
+    height: calc(var(--size-icon-lg) + var(--space-6));
+    border-radius: var(--radius-sm);
+    background: var(--outline);
+    color: var(--on-surface);
+  }
+  :root[data-platform='ios'] [data-kit='section'][data-segmented] [data-kit='list-row'][data-current][data-lead] > [data-kit='list-row-lead'] { background: var(--primary); color: var(--on-primary); }
+  /* the row that adds one (Add a cloud computer): a tinted title, as a table's action row */
+  :root[data-platform='ios'] [data-kit='list-row'][data-adds] [data-kit='list-row-title'] { color: var(--primary); }
+  :root[data-platform='ios'] [data-kit='section'][data-segmented] [data-kit='list-row'][data-adds][data-lead] > [data-kit='list-row-lead'] { background: var(--primary); color: var(--on-primary); }
+  :root[data-platform='ios'] [data-kit='section'][data-segmented] [data-kit='list-row'][data-lead]::before { left: calc(var(--inset) + var(--size-icon-lg) + var(--space-6) + var(--row-lead-gap)); }
+  /* an icon leading a row at a table cell's symbol size, not the browser's 16 px */
+  :root[data-platform='ios'] [data-kit='list-row-lead'] > [data-kit='icon'] { width: var(--size-icon-lg); height: var(--size-icon-lg); }
   :root[data-platform='ios'] [data-kit='list-row-title'],
   :root[data-platform='ios'] [data-kit='list-row'][data-layout='feed'] > [data-kit='list-row-title'] { font: var(--type-body); color: var(--on-surface); }
   :root[data-platform='ios'] [data-kit='list-row'][data-row-lines='2'] [data-kit='list-row-title'],
@@ -1444,6 +1469,10 @@
   :root[data-platform='ios'] [data-kit='trail-bar'] [data-kit='rate-btn'],
   :root[data-platform='ios'] [data-kit='story-head'] [data-kit='icon-button'],
   :root[data-platform='ios'] [data-part~='stuff.phone.row.menu.trigger'] { min-width: var(--tap-min); min-height: var(--tap-min); }
+  /* a turn's tools at full strength: the browser's 50 % waits for a hover a finger never makes (they read as disabled
+     beside the ⋯), and their icons at the platform's small icon size, not the browser's 13 px */
+  :root[data-platform='ios'] [data-kit='trail-bar'] [data-kit='tb-btn'] { opacity: 1; color: var(--on-surface-var); }
+  :root[data-platform='ios'] [data-kit='trail-bar'] [data-kit='tb-btn'] > [data-kit='icon'] { width: var(--size-icon-lg); height: var(--size-icon-lg); }
   /* QA phone r3 A6: the PR card's Check now and a block's Comment on this were 28 and 29 px: a finger's 44pt */
   :root[data-platform='ios'] [data-part~='side.pr.check'],
   :root[data-platform='ios'] [data-part~='pr.strip.check'] { min-width: var(--tap-min); min-height: var(--tap-min); }
@@ -1589,10 +1618,12 @@
   }
   :root[data-platform='ios'] [data-kit='page-status']::-webkit-scrollbar { display: none; }
   :root[data-platform='ios'] [data-kit='page-pill'] {
-    display: inline-flex; flex: none; align-items: center; gap: var(--space-3); min-height: var(--tap-min);
+    display: inline-flex; flex: none; align-items: center; gap: var(--space-3); position: relative; height: var(--seg-h);
     padding: var(--space-0) var(--space-6); border: var(--hairline) solid var(--outline-var); border-radius: var(--radius-pill);
-    background-clip: content-box; color: var(--on-surface); font: var(--type-subhead);
+    color: var(--on-surface); font: var(--type-subhead);
   }
+  /* the chip is 32 high, its target the platform's minimum (the 48 dp box read as a heavy button) */
+  :root[data-platform='ios'] [data-kit='page-pill']::after { content: ''; position: absolute; inset: calc((var(--seg-h) - var(--tap-min)) / 2) var(--space-0); }
   :root[data-platform='ios'] [data-kit='page-pill'] > [data-kit='icon'] { color: var(--primary); }
   :root[data-platform='ios'] [data-kit='page-pill'][aria-pressed='true'] { background-color: var(--fill); color: var(--primary); border-color: transparent; }
 
@@ -1601,6 +1632,31 @@
   :root[data-platform='ios'] [data-kit='fold-head'] { min-height: var(--tap-min); margin: var(--space-0); padding: var(--space-0) var(--inset); border-radius: 0; font: var(--type-headline); letter-spacing: normal; color: var(--on-surface); }
   :root[data-platform='ios'] [data-kit='fold-head'] > [data-kit='fold-head-count'] { font: var(--type-body); color: var(--on-surface-var); }
   :root[data-platform='ios'] [data-kit='fold-head'] > [data-kit='icon'] { order: 1; color: var(--primary); }
+  /* Jump to latest at the end of the column over the reply box (it sat centred, over the line being read) */
+  :root[data-platform='ios'] [data-kit='to-latest'] { left: auto; right: var(--inset); translate: none; }
+  /* a long ask cut at six lines, Show all under it (a pasted spec filled the screen) */
+  :root[data-platform='ios'] [data-kit='ask-text'][data-clamp] { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 6; }
+  :root[data-platform='ios'] [data-kit='ask-more'] { display: inline-flex; margin-top: var(--space-2); padding: var(--space-2) var(--space-0); border: 0; background: none; color: var(--primary); font: var(--type-subhead); }
+  /* a turn's activity as a chip in words ("1 read · 3 edits ›", as the steps' "6 commands ›"), 32 high in the
+     platform's target: an eye and a 1 didn't say what they were or that they open */
+  :root[data-platform='ios'] [data-kit='tb-acts'] { position: relative; display: inline-flex; align-items: center; gap: var(--space-3); height: var(--seg-h); padding: var(--space-0) var(--space-4) var(--space-0) var(--space-5); border: var(--hairline) solid var(--outline-var); border-radius: var(--radius-pill); background: transparent; color: var(--on-surface-var); font: var(--type-subhead); }
+  :root[data-platform='ios'] [data-kit='tb-acts']::after { content: ''; position: absolute; inset: calc((var(--seg-h) - var(--tap-min)) / 2) var(--space-0); }
+  :root[data-platform='ios'] [data-kit='tb-acts'] > [data-kit='tb'] { font: inherit; color: inherit; }
+  :root[data-platform='ios'] [data-kit='tb-acts'] > [data-kit='tb'] + [data-kit='tb']::before { content: '·'; margin-inline-end: var(--space-3); }
+  :root[data-platform='ios'] [data-kit='tb-acts'] [data-kit='tb-n'],
+  :root[data-platform='ios'] [data-kit='tb-acts'] [data-kit='tb'] > [data-kit='icon'] { display: none; }
+  :root[data-platform='ios'] [data-kit='tb-acts'] [data-kit='tb-w'],
+  :root[data-platform='ios'] [data-kit='tb-acts'] > [data-kit='tb-chev'] { display: inline-flex; }
+  :root[data-platform='ios'] [data-kit='tb-acts'] > [data-kit='tb-chev'] > [data-kit='icon'] { width: var(--size-icon-sm); height: var(--size-icon-sm); }
+  :root[data-platform='ios'] [data-kit='tb-acts'][aria-expanded='true'] > [data-kit='tb-chev'] { rotate: 90deg; }
+  /* the PR's line on the reply box (wisp.ship.dock): a slim card over the box, its row one line high */
+  :root[data-platform='ios'] [data-part='pr.dock'] { margin: var(--space-0) var(--space-0) var(--space-4); }
+  :root[data-platform='ios'] [data-part='pr.dock'] > [data-kit='card-body'] { padding: var(--space-1) var(--space-2); }
+  /* its sheet holds the whole card, which is the sheet's content there: no second frame inside the sheet's */
+  :root[data-platform='ios'] [data-part='pr.dock.sheet'] [data-part='pr.strip'] { border: 0; background: transparent; box-shadow: none; }
+  :root[data-platform='ios'] [data-part='pr.dock.sheet'] [data-part='pr.strip'] > [data-kit='card-body'] { padding: var(--space-0); }
+  :root[data-platform='ios'] [data-part='pr.dock.row'] { min-height: var(--tap-min); padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); }
+  :root[data-platform='ios'] [data-part='pr.dock.row'][data-lead] > [data-kit='list-row-lead'] { width: auto; min-height: 0; margin-inline-end: var(--space-4); }
   /* UX 2026-11-18 phone #5: New task has one primary action, the bar's Start (the sheet's / full-screen dialog's
      confirm); the box's round Send and the harness's + (Run on another agent too, in More) give way to it */
   :root[data-platform='ios'] [data-kit='frame'][data-behind] [data-kit='launcher'] [data-kit='l-bar'] [data-kit='send'],
@@ -1696,6 +1752,16 @@
   /* its words at the list's size, its mark like the rows' icons (no chip behind it): it reads as a row like its siblings (QA r7 phone #8) */
   :root[data-platform='ios'] [data-kit='frame'][data-behind] [data-kit='l-bar'] > [data-kit='runners'] [data-kit='runner-btn'] [data-text='control'] { font: inherit; }
   :root[data-platform='ios'] [data-kit='frame'][data-behind] [data-kit='l-bar'] > [data-kit='runners'] [data-kit='runner-btn'] > [data-kit='rb-logo'] { width: var(--size-icon); height: var(--size-icon); margin-right: var(--space-0); background: transparent; }
+  /* each row says what it sets, its value trailing in the secondary colour (HIG's value cells: *Runs on* … Studio,
+     *Permissions* … Full auto, *Agent* … Claude Code); a value alone (*Studio*) didn't say it was the computer. The
+     icons go (the labels say it; the harness keeps its logo by its name) and Delegate…, an action, is tinted */
+  :root[data-platform='ios'] [data-kit='frame'][data-behind] [data-kit='l-bar'] > [data-label]::before { content: attr(data-label); flex: 1 0 auto; order: -1; text-align: start; color: var(--on-surface); }
+  :root[data-platform='ios'] [data-kit='frame'][data-behind] [data-kit='l-bar'] > [data-label] > [data-kit='icon'] { display: none; }
+  :root[data-platform='ios'] [data-kit='frame'][data-behind] [data-kit='l-bar'] > [data-label]::after,
+  :root[data-platform='ios'] [data-kit='frame'][data-behind] [data-kit='l-bar'] > [data-label] > [data-text='control'] { color: var(--on-surface-var); }
+  :root[data-platform='ios'] [data-kit='frame'][data-behind] [data-kit='l-bar'] > [data-kit='runners'][data-label] [data-kit='runner-btn'] { flex: 0 1 auto; justify-content: flex-end; gap: var(--space-4); color: var(--on-surface-var); }
+  :root[data-platform='ios'] [data-kit='frame'][data-behind] [data-kit='l-bar'] > [data-a='team']:not([data-label]) { color: var(--primary); }
+  :root[data-platform='ios'] [data-kit='frame'][data-behind] [data-kit='l-bar'] > [data-a='team']:not([data-label]) > [data-kit='icon'] { display: none; }
   /* a control's panel as a sheet (Delegate, QA r6 phone #7): the sheet's width, not the popover card's */
   :root[data-platform='ios'] [data-kit='sheet'] [data-kit='team-pop'] { width: auto; max-height: none; }
   :root[data-platform='ios'] [data-kit='frame'][data-behind] [data-kit='l-bar'] > [data-a='attach'] { grid-column: 1; order: 1; }

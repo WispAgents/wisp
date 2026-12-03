@@ -1,5 +1,7 @@
 {
   "shell-settings.title": "Settings",
+  "shell-settings.subject": "Settings for this computer",
+  "shell-settings.subject.switch": "Switch",
   "shell-settings.pane.general": "General",
   "shell-settings.pane.general.lede": "Where files open, where tasks open, and how tasks start.",
   "shell-settings.pane.general.keywords": "theme light dark appearance editor vscode cursor terminal take over open tasks in babysitting worktree review read times blocks",

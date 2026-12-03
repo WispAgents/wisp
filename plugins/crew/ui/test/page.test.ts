@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { jobOf } from '../src/jobs.ts';
-import { againPrompts, facts, folderChip, heroStats, pillOf, quietLabel, shortDuration } from '../src/page.ts';
+import { againPrompts, facts, folderChip, heroStats, pillOf, quietLabel, shortDuration, thread } from '../src/page.ts';
 import { t } from '../src/i18n.ts';
 import type { Member, SessionRow } from '../src/types.ts';
 
@@ -111,4 +111,17 @@ test('the_hero_shows_only_numbers_its_jobs_back_up', () => {
   expect([shortDuration(40_000), shortDuration(14 * 60_000), shortDuration(125 * 60_000), shortDuration(120 * 60_000)]).toEqual(['40s', '14m', '2h 5m', '2h']);
   expect(folderChip({ cwd: '/w/web', dirs: ['/w/api'], machine: 'studio' }, { t: say, place: (x) => x.toUpperCase() })).toBe('web · +1 folder · STUDIO');
   expect(folderChip({ cwd: '', machine: '' }, { t: say, place: (x) => x })).toBe('No folder');
+});
+
+test('a_members_activity_lists_its_newest_job_first_and_older_ones_behind_earlier', () => {
+  const job = (id: string, createdAt: number, o: Partial<SessionRow> = {}): SessionRow => ({ id, title: id, agent: 'claude', cwd: '', state: 'review', createdAt, updatedAt: createdAt, ...o });
+  const quiet = { state: 'done', archived: true, crew: { id: 'ada', job: 'checkin' } } as Partial<SessionRow>;
+  const jobs = [job('a', 1), job('q1', 2, quiet), job('q2', 3, quiet), job('b', 4), job('c', 5)];
+  const all = thread(jobs, 10);
+  expect(all.items.map((i) => (i.kind === 'job' ? i.job.id : i.jobs.map((j) => j.id).join('+')))).toEqual(['c', 'b', 'q1+q2', 'a']);
+  expect(all.earlier).toBe(0);
+  // the newest two shown, the rest counted as earlier
+  const two = thread(jobs, 2);
+  expect(two.items.map((i) => (i.kind === 'job' ? i.job.id : i.id))).toEqual(['c', 'b']);
+  expect(two.earlier).toBe(2);
 });

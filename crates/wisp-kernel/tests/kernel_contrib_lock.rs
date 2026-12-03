@@ -6,7 +6,7 @@
 mod common;
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
 
 use serde_json::json;
@@ -30,11 +30,15 @@ async fn contributions_read_while_plugins_switch_off_and_on_never_deadlock() {
             std::process::abort();
         }
     });
+    // the toggles start only once every reader has read: on a fast machine 400 toggles end before a reader thread is
+    // scheduled, and the test would then check no overlap at all (and fail its `> 0` on Windows CI)
+    let started = Arc::new(AtomicUsize::new(0));
     let readers: Vec<_> = (0..3)
         .map(|_| {
-            let (k, stop) = (k.clone(), stop.clone());
+            let (k, stop, started) = (k.clone(), stop.clone(), started.clone());
             std::thread::spawn(move || {
-                let mut n = 0usize;
+                let mut n = k.contributions(&WORDS).len();
+                started.fetch_add(1, Ordering::Release);
                 while !stop.load(Ordering::Relaxed) {
                     n += k.contributions(&WORDS).len();
                 }
@@ -43,6 +47,9 @@ async fn contributions_read_while_plugins_switch_off_and_on_never_deadlock() {
         })
         .collect();
     let toggles = async {
+        while started.load(Ordering::Acquire) < 3 {
+            tokio::task::yield_now().await;
+        }
         for _ in 0..200 {
             k.set_enabled("wisp.lockb", false).await.unwrap();
             k.set_enabled("wisp.lockb", true).await.unwrap();

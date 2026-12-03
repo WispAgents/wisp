@@ -106,6 +106,9 @@ export function CrewView(props: CrewViewProps): JSX.Element {
             <Switch>
               <Match when={tab() === 'activity' || !open()}>
                 <div data-kit="cv-main">
+                  <div data-kit="cv-thread" data-part="crew.thread">
+                    {props.thread}
+                  </div>
                   <Show when={props.earlier}>
                     {(e) => (
                       <button type="button" data-kit="link" data-part="crew.page.earlier" data-cv="earlier" onClick={() => e().onClick()}>
@@ -113,9 +116,6 @@ export function CrewView(props: CrewViewProps): JSX.Element {
                       </button>
                     )}
                   </Show>
-                  <div data-kit="cv-thread" data-part="crew.thread">
-                    {props.thread}
-                  </div>
                 </div>
               </Match>
               <Match when={open()} keyed>

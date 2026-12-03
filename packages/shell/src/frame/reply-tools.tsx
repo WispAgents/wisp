@@ -12,6 +12,7 @@ import { attachAct } from './capture.ts';
 import { runWords, type Runner, type useDefaultWords } from './runner.ts';
 import { whenAt, whenMenu, type When } from './pickers.ts';
 import { teamSize, type Delegate } from './team.ts';
+import { hereName } from './runon-switch.ts';
 import { plusTool } from './composer-plus.ts';
 import type { PeerId } from '@wisp/client';
 import type { useShell } from '../context.tsx';
@@ -84,7 +85,7 @@ export function useReplyTools(c: ReplyToolsCtx): { readonly replyTeamAct: () => 
             agent: replyRun()?.agent ?? s().agent,
             run: runWords(h().name, shownRun(), defaultName(shownRun().agent, t('shell.runner.default'))),
             logo: h().logo,
-            place: peer === shellHome ? { icon: 'laptop', label: t('shell.card.thisComputer'), title: t('shell.home.where') } : { icon: 'server', label: shell.client.peers.name(peer), title: t('shell.home.where') },
+            place: peer === shellHome ? { icon: 'laptop', label: hereName(shell, peer), title: t('shell.home.where') } : { icon: 'server', label: shell.client.peers.name(peer), title: t('shell.home.where') },
           }}
           team={team()}
           onChange={setTeam}
