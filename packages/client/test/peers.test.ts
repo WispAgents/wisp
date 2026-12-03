@@ -75,6 +75,29 @@ test('a peer goes by the name this device gave it, else by its own', async () =>
   assert.equal(peers.name(B), 'home', 'no name yet: its id');
 });
 
+// A wisp closes the open stream when another opens under the same client_id. Two tabs share localStorage's
+// `wisp.client`, and a phone may save one computer twice (over SSH and through the grid): with one id they kicked
+// each other off every few seconds and every computer flipped Online/Offline. Each link's stream has its own id.
+test('every stream has its own client_id: two tabs, and one computer added twice, never replace each other', async () => {
+  const { clock, scope, writer, peers, t } = await setup();
+  const other = createPeers({ scope, writer: createEntityStore().writer, clientId: 'c1', build: 'test' }); // a second tab
+  const t2 = fakeTransport();
+  const t3 = fakeTransport();
+  peers.add({ peer: A, name: 'laptop', transport: t });
+  peers.add({ peer: peerId('laptop-ssh'), name: 'laptop', transport: t2 }); // the same wisp, saved again
+  other.add({ peer: A, name: 'laptop', transport: t3 });
+  await settle();
+  const ids = [t, t2, t3].map((x) => x.connections[0]?.params['client_id']);
+  assert.equal(new Set(ids).size, 3, `distinct: ${ids.join(' ')}`);
+  for (const id of ids) assert.ok(id?.startsWith('c1.'), `the install's id stays the prefix: ${id}`);
+  // a reconnect of one link keeps its id (the server's stream for it is the one it replaces)
+  t.connections[0]?.end(new Error('dropped'));
+  await settle();
+  clock.advance(60_000);
+  await settle();
+  assert.equal(t.connections.at(-1)?.params['client_id'], ids[0]);
+});
+
 // ---------- status ----------
 
 test('a peer outside the protocol window is incompatible, and says which side to update', async () => {

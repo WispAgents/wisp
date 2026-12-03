@@ -8,7 +8,7 @@
 // background connection) shows while an SSH computer without push is saved, ON unless turned off. wisp Cloud (step 14,
 // Cloud.tsx): sign in with GitHub / Google or your own grid; each account a card with its computers.
 // Kit components only, no CSS: each platform's look comes from the kit.
-import { createSignal, For, onCleanup, Show, type JSX } from 'solid-js';
+import { createMemo, createSignal, For, onCleanup, Show, type JSX } from 'solid-js';
 import type { PeerId, PluginClient } from '@wisp/client';
 import type { Scanned } from '@wisp/shell/platform';
 import { Button, Dialog, IconButton, EmptyState, Field, Icon, Input, ListRow, Menu, Pill, Scroll, Section, SettingsGroup, SettingsRow, Sheet, Stack, Switch, Text, TopAppBar, useSignal, type IconName, type MenuEntry, type Toaster } from '@wisp/ui';
@@ -56,8 +56,11 @@ function Row(props: {
   /** this phone's own (not a wisp Cloud account's): it can be renamed and removed here */
   readonly own?: boolean;
 }): JSX.Element {
-  const status = useSignal(props.client.peers.status(props.row.peer));
-  // the state follows the peer live: a row computed once would keep *Connecting*
+  // the state follows the peer live (a row computed once would keep *Connecting*), and the peer too: the first welcome
+  // re-keys a computer to its wisp's own id, and a row still watching the old one read it removed and said Offline
+  const peer = createMemo(() => props.row.peer);
+  const watched = createMemo(() => useSignal(props.client.peers.status(peer())));
+  const status = (): ReturnType<ReturnType<typeof watched>> => watched()();
   const state = (): ComputerState => stateOf(status());
   const changed = (): ReturnType<typeof keyChanged> => keyChanged(status());
   const [asking, setAsking] = createSignal(false);
