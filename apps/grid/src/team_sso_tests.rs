@@ -30,11 +30,15 @@ pub(crate) fn world() -> World {
     World { a: Accounts { db, clock: clock.clone(), telemetry: None }, sso: Sso { teams, secrets: Some(secrets) }, clock }
 }
 
+/// The client secret the tests type. Its space and `!` are outside base64url, so the sealed (base64url) text can
+/// never contain it by chance; a short plain word like "shh" turned up in random ciphertext about once in 5,000 runs.
+pub(crate) const SECRET: &str = "shh, secret!";
+
 pub(crate) fn okta() -> SsoSettings {
     SsoSettings {
         issuer: "https://acme.okta.com/".into(),
         client_id: "0oa1".into(),
-        client_secret: Some("shh".into()),
+        client_secret: Some(SECRET.into()),
         domains: vec!["Acme.com".into()],
         group_roles: [("wisp-admins".to_owned(), "admin".to_owned()), ("eng".to_owned(), "member".to_owned())].into(),
         default_role: "viewer".into(),
@@ -76,11 +80,11 @@ fn only_an_owner_sets_it_the_secret_is_sealed_and_kept() {
     let t = w.sso.set(&ada, "acme", okta(), false).unwrap();
     assert_eq!((t.settings.client_secret, t.updated_by.as_str()), (None, "ada"), "the secret is never shown back");
     let raw: String = w.sso.teams.db.with(|c| c.query_row("SELECT group_concat(sealed) FROM user_secrets", [], |r| r.get(0))).unwrap();
-    assert!(!raw.contains("shh"), "sealed, not kept as typed");
+    assert!(!raw.contains(SECRET), "sealed, not kept as typed");
     // a later change without the secret keeps it
     w.sso.set(&ada, "acme", SsoSettings { label: "Acme SSO".into(), ..no_secret }, false).unwrap();
     let (p, t) = w.sso.provider("acme").unwrap().unwrap();
-    assert_eq!((p.id.as_str(), p.label.as_str(), p.client_secret.as_str()), ("sso:acme", "Acme SSO", "shh"));
+    assert_eq!((p.id.as_str(), p.label.as_str(), p.client_secret.as_str()), ("sso:acme", "Acme SSO", SECRET));
     assert_eq!(t.settings.default_role, "viewer");
     // off on the grid: no provider, and nobody sets one
     w.sso.teams.sso_on.store(false, Ordering::Relaxed);
