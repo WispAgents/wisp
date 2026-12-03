@@ -9,7 +9,7 @@ import { For, Show, createMemo, createSignal, type JSX } from 'solid-js';
 import { machineCommands, stopTask } from './commands.ts';
 import type { MachineData } from './data.ts';
 import type { Host } from './host.ts';
-import { clock, laterChoices, pctText, shortCommand, size, stopAsk, usingRows, wispRow, type UsingRow } from './view.ts';
+import { clock, laterChoices, pctText, shortCommand, size, stopAsk, stoppedSay, usingRows, wispRow, type UsingRow } from './view.ts';
 import './i18n/lazy.ts';
 
 interface Props {
@@ -111,8 +111,20 @@ export function LeftBehind(props: Props): JSX.Element {
   const kill = (pids: readonly number[]): void => {
     for (const pid of pids) void props.client.run(cmds.stopPid, { pid }).catch(() => {});
   };
+  // one command for all of them: the section goes at once, and one toast says how it went (a refusal of all is the
+  // client's error toast, and the rows come back)
+  const killAll = (pids: readonly number[]): void => {
+    void props.client
+      .run(cmds.stopPids, { pids })
+      .then((r) => {
+        const say = stoppedSay(pids.length, r.refused ?? 0, t);
+        if (say.ok) props.host.toast.success(say.text);
+        else props.host.toast.show(say.text, { tone: 'info' });
+      })
+      .catch(() => {});
+  };
   const stopAll = (): void =>
-    props.confirm({ title: t('machine.left.confirmTitle', { count: left().length }), body: t('machine.left.confirmBody'), ok: t('machine.act.stopAll'), run: () => kill(left().map((p) => p.pid)) });
+    props.confirm({ title: t('machine.left.confirmTitle', { count: left().length }), body: t('machine.left.confirmBody'), ok: t('machine.act.stopAll'), run: () => killAll(left().map((p) => p.pid)) });
   const fix = (id: string, command: string): void => {
     void props.client
       .run(cmds.fix, { group: id })

@@ -8,6 +8,7 @@ mod index;
 mod kinds;
 mod procs;
 mod rows;
+mod stopping;
 mod this_mac;
 mod watch;
 
