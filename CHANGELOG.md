@@ -52,6 +52,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Ask near the limit after a yes**: a send right after a task ended counted that task as still running, so a yes could
+  move your line past its last step and a crew job at a used-up window was no longer held until the reset. The ask now
+  waits for the turns that ended first.
 - Crew member page: Activity lists the member's jobs newest first, as the phone does; *N earlier* sits under the
   list and shows older ones.
 - Task chat: your answer to an agent's question shows as your own message, a bubble on the right like your prompt,
