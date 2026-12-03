@@ -78,3 +78,27 @@ async fn a_blocks_protocol_answer_waits_on_its_background_command_until_the_defa
     assert_eq!(t[0].status, TurnStatus::Done, "it ends with the answer it gave, not an error: {:?}", t[0]);
     assert_eq!(t[0].text.as_deref(), Some("The dev server is up on http://localhost:3000."));
 }
+
+/// A question taken back while the finished turn's CLI still lingers leaves the task in Review, as when it has gone.
+/// Before, a lingering run counted as one still going: the task went back to Running and nothing landed it again (CI
+/// flake in `serve_automations_audit`'s `drop_goal_takes_its_keep_going_question_back…`, when the goal's turn lingered).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_question_taken_back_while_the_cli_lingers_leaves_the_task_in_review() {
+    use wisp_proc::ProcService as _;
+    use wisp_runtime_api::model::SessionState;
+    let clock = wisp_testkit::FakeClock::at(1_700_000_000_000);
+    let settings = [("runtime.backgroundWait".to_owned(), serde_json::json!(1))].into();
+    let r = rig_timed(Recorder { settings, ..Recorder::default() }, clock.service()).await;
+    let id = r.rt.create(StartArgs { prompt: "devserver start it".into(), cwd: Some(tmp()), ..StartArgs::default() }).await.unwrap().id;
+    until("the turn waits on its background command", || waiting(&r, id.as_str())).await;
+    // its turn lands when runtime.backgroundWait runs out; its CLI then lingers for LINGER before it is let go
+    clock.advance(60_001);
+    until("the turn ends", || ended(&r, id.as_str(), 0)).await;
+    assert_eq!(r.sim.live(), 1, "the finished turn's CLI lingers");
+    let ask = wisp_runtime_api::commands::AskArgs { id: id.clone(), question: "Keep going?".into(), options: Vec::new(), details: None };
+    r.rt.ask(ask).await.unwrap();
+    assert_eq!(r.rt.get(id.as_str()).await.unwrap().state, SessionState::Waiting);
+    r.rt.unask(&id, "Keep going?").await.unwrap();
+    assert_eq!(r.sim.live(), 1, "still lingering");
+    assert_eq!(r.rt.get(id.as_str()).await.unwrap().state, SessionState::Review, "its turn had landed: Review");
+}

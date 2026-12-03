@@ -296,14 +296,15 @@ impl Runtime {
         taken
     }
 
-    /// What task `s` is once an ask went: still waiting while one is open, else its run's state.
+    /// What task `s` is once an ask went: still waiting while one is open, else its run's state. A lingering run (its
+    /// turn landed, its CLI not let go yet) is Review: nothing lands it again, so Running stayed for good.
     pub(crate) fn after_ask(&self, s: &mut Session) {
         s.state = if ask_id(s).is_some() {
             SessionState::Waiting
-        } else if self.run_state(s.id.as_str()) == wisp_runtime_core::queue::Run::Idle {
-            SessionState::Review
-        } else {
+        } else if matches!(self.run_state(s.id.as_str()), wisp_runtime_core::queue::Run::Running { .. }) {
             SessionState::Running
+        } else {
+            SessionState::Review
         };
     }
 
