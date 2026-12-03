@@ -237,6 +237,20 @@ async fn attach_and_detach_a_pr_by_url() {
     assert!(h.ship.attach(&h.call, "t", "https://github.com/acme/docs/pull/404", false).await.is_err());
 }
 
+/// #1293: the agent made `fix/stop-all` in its worktree (made on `wisp/repo`) and attached the PR it opened from
+/// it. git says the folder is on that branch now, so it's the task's own PR at once: the Steward's, Ship it's.
+#[tokio::test]
+async fn the_pr_of_the_branch_the_agent_checked_out_in_its_worktree_is_its_own() {
+    let h = h();
+    let wts = h.track("t", &[("repo", None)]);
+    h.git.lock().branch.insert(wts[0].path.clone(), "fix/stop-all".into());
+    h.gh.add_pr(serde_json::json!({"number": 1293, "url": "https://github.com/acme/repo/pull/1293", "title": "Stop all", "state": "OPEN", "isDraft": false, "headRefName": "fix/stop-all", "baseRefName": "main", "headRefOid": "abc", "statusCheckRollup": []}));
+    let a = h.ship.attach(&h.call, "t", "https://github.com/acme/repo/pull/1293", false).await.unwrap_or_else(|e| panic!("{e}"));
+    assert!(a.own, "{}", a.text);
+    assert_eq!(h.task("t").pr().map(|p| p.number), Some(1293));
+    assert_eq!(h.task("t").prs, [] as [wisp_ship_api::AttachedPr; 0]);
+}
+
 #[tokio::test]
 async fn pr_links_pasted_in_a_prompt_attach_once_and_one_gh_cannot_read_stays_text() {
     // ADR-0145: the composer, a follow-up, the CLI or a channel all land here through turn.started
