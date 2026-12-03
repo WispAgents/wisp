@@ -4,7 +4,7 @@
 // where the turn ended. The answer follows it (TaskView). What a step printed of a .env file (`cat .env`) reads
 // KEY=•••• under v1's Reveal line (env-reveal.ts keeps what's shown, per task).
 import { Index, Show, createEffect, createMemo, createSignal, type JSX } from 'solid-js';
-import { Answer, Button, EnvMask, Icon, Markdown, Text, Timeline, TimelineEnd, TimelineGroup, TimelineMessage, TimelineStep, DOTS, envFileNamed, envName, maskText, readsEnvFile, type BlockContext, type EnvReveal, type IconName } from '@wisp/ui';
+import { Answer, Button, EnvMask, Icon, Markdown, Text, Timeline, TimelineEnd, TimelineGroup, TimelineMessage, TimelineReply, TimelineStep, DOTS, envFileNamed, envName, maskText, readsEnvFile, type BlockContext, type EnvReveal, type IconName } from '@wisp/ui';
 import type { ShellContext } from '../contract.ts';
 import { parseInlineChatBlocks } from './chat-blocks.ts';
 import { changeFigures } from './rows-view.ts';
@@ -12,7 +12,7 @@ import { stepIdOf, stepOpen, type StepOpen } from './step-open.ts';
 import { chatClusterLabel, clusterLabel, groupFinishedSteps, type ClusterCounts } from './transcript-group.ts';
 import '../i18n/lazy.ts';
 
-const ICON: Readonly<Record<string, IconName>> = { read: 'read', edit: 'pen', run: 'terminal', error: 'warn', text: 'text', thinking: 'spark', tool: 'tool', search: 'search', agent: 'agent' };
+const ICON: Readonly<Record<string, IconName>> = { read: 'read', edit: 'pen', run: 'terminal', error: 'warn', text: 'text', thinking: 'spark', tool: 'tool', search: 'search', agent: 'agent', ask: 'ask' };
 
 function groupIcon(c: ClusterCounts): IconName {
   if ((c.edits ?? 0) > 0) return 'pen';
@@ -21,6 +21,12 @@ function groupIcon(c: ClusterCounts): IconName {
   if (c.commands > 0) return 'terminal';
   if (c.thoughts > 0) return 'spark';
   return 'tool';
+}
+
+/** An `answer` step's words in its bubble: what you typed or picked, without runtime's "You answered: " (ask.rs);
+ *  an approval's ("You allowed: …", "You denied: …") reads whole, as it says which way you went. */
+export function replyText(label: string): string {
+  return label.startsWith('You answered: ') ? label.slice('You answered: '.length) : label;
 }
 
 export interface TranscriptStepRow {
@@ -251,7 +257,13 @@ export function TurnTranscript(props: {
               return (
                 <Show
                   when={s().kind === 'text' || s().kind === 'thinking'}
-                  fallback={<Step a={s()} index={idx()} figures={figuresByFile()} here={props.here} env={props.env} open={open} whole={props.whole} t={t} />}
+                  fallback={
+                    <Show when={s().kind === 'answer'} fallback={<Step a={s()} index={idx()} figures={figuresByFile()} here={props.here} env={props.env} open={open} whole={props.whole} t={t} />}>
+                      <TimelineReply part="turn.transcript.reply" anchor={stepIdOf(s(), idx())} label={s().label ?? ''}>
+                        {replyText(s().label ?? '')}
+                      </TimelineReply>
+                    </Show>
+                  }
                 >
                   <TimelineMessage anchor={stepIdOf(s(), idx())}>
                     <MessageBody text={(s().kind === 'thinking' ? s().out : undefined) ?? s().label ?? ''} here={props.here} chat={props.chat === true} answerCtx={props.answerCtx} />

@@ -41,6 +41,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- Task chat: your answer to an agent's question shows as your own message, a bubble on the right like your prompt,
+  not a grey tool row; the question gets the ask icon, and neither folds into a run of tool calls.
 - Phone app: a crew member's tasks show in the Tasks list as on the desktop, in their sections with the member's face,
   in place of the row of story bubbles and the full-screen stories (the members themselves are on the Crew tab).
 - **Right-click a project to edit or remove it** again (v1's menu, lost in v2): in the ⌘P switcher, ⌘K's Projects,

@@ -139,3 +139,34 @@ test('a_clipped_step_offers_its_whole_output_and_fetches_it_only_when_asked', as
   expect(host.textContent).toContain('the middle the clip cut');
   expect(showAll(), 'shown whole: nothing more to offer').toBeNull();
 });
+
+test('your_answer_to_the_agent_is_a_bubble_of_your_words_and_the_question_stays_out_of_the_fold', () => {
+  const host = document.createElement('div');
+  document.body.append(host);
+  dispose = render(
+    () => (
+      <TurnTranscript
+        chat
+        quiet
+        steps={[
+          { kind: 'read', label: 'Reading src/a.ts', file: 'src/a.ts' },
+          { kind: 'ask', label: 'Asked you: Which branch?' },
+          { kind: 'answer', label: 'You answered: dev' },
+          { kind: 'answer', label: 'You allowed: run npm test' },
+          { kind: 'text', label: 'Going with dev.' },
+        ]}
+        changes={[]}
+        here={(s) => s}
+        status="done"
+        t={(k) => k}
+      />
+    ),
+    host,
+  );
+  const replies = [...host.querySelectorAll('[data-kit="timeline-reply"]')].map((e) => e.textContent);
+  // what you said, without the row's "You answered: "; an approval says which way you went
+  expect(replies).toEqual(['dev', 'You allowed: run npm test']);
+  // the question is its own row on the feed, not folded into the read's pill
+  const labels = [...host.querySelectorAll('[data-kit="timeline-label"]')].map((e) => e.textContent ?? '');
+  expect(labels.some((l) => l.includes('Asked you: Which branch?'))).toBe(true);
+});

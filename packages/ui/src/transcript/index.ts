@@ -10,6 +10,7 @@ export {
   TimelineFold,
   TimelineGroup,
   TimelineMessage,
+  TimelineReply,
   TimelineStep,
   type StepTone,
   type TimelineFileChip,
