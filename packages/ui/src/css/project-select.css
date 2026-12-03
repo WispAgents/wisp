@@ -19,6 +19,10 @@
   [data-kit='p-dots'] > [data-kit='p-dot'] + [data-kit='p-dot'] { margin-left: -3px; }
   /* the kit's chevron points right: turned down, it reads "opens a list" */
   [data-kit='p-select'] > [data-kit='icon']:last-child { transform: rotate(90deg); }
+  /* compact (a toolbar's icon form, a phone bar with a computer in its title): the dot and the need count; the name is
+     the button's label and title, the ▾ goes with it */
+  [data-kit='p-select'][data-compact] { padding-inline: var(--space-4); }
+  [data-kit='p-select'][data-compact] > [data-kit='p-name'], [data-kit='p-select'][data-compact] > [data-kit='icon']:last-child { display: none; }
 
   /* The pick strip (several projects, 2026-11-14): one slim line over the list. The chips scroll sideways rather than
      wrap; Only … and All projects keep their place at the end. */

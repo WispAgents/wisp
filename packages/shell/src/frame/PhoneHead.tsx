@@ -78,7 +78,9 @@ export function PhoneHead(props: { readonly filter: () => string }): JSX.Element
       },
       icon: 'folder',
       priority: 'pin',
-      render: () => <ProjectSelect {...project()} part="phone.tasks.project" where="bar" onOpen={() => openSwitcher(shell)} />,
+      // its dot and need count when a computer's name shares the bar (a phone has no room for both: the chip clipped its
+      // own name at 390 px, "…projects 6" under "All comp…"). Not the toolbar's steps: they ended in a second ⋮ by the bar's
+      render: () => <ProjectSelect {...project()} part="phone.tasks.project" where="bar" compact={computers.filters()} onOpen={() => openSwitcher(shell)} />,
     },
     // icons only in an app bar (M3, HIG): the title keeps its room. Search is the bar's own (`search`): Android's icon
     // opens the M3 search view, iOS's field sits under the large title; both are the palette's task search

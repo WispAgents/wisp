@@ -174,3 +174,30 @@ test('the_place_list_opened_again_with_no_new_task_box_behind_it_closes_rather_t
   await until(() => !client.nav.nav().overlays.some((o) => String(o.id) === 'shell.palette'));
   expect(client.nav.nav().overlays.some((o) => String(o.id) === 'shell.palette')).toBe(false);
 });
+
+for (const kind of ['ios', 'android'] as const) {
+  // two computers: the title is the computer filter and the selector moves among the actions, where a phone has no room
+  // for its name beside the computer's (it clipped itself at 390 px, "…projects 6" under "All comp…"): its dot and need
+  // count, the name its label
+  test(`with_two_computers_the_phone_bars_project_selector_on_${kind}_is_compact_and_named_by_its_label`, async () => {
+    const home = peerId('local');
+    const studio = peerId('studio');
+    const client = createClient({ clientId: 'c1', build: 't', home, width: 390 });
+    const shell = createShell({ client, toaster: createToaster(), platform: nullPlatform({ kind, phone: true, mobile: true }), home, window: window as unknown as ShellWindow });
+    await client.start([
+      { peer: home, name: 'Mac mini', transport: memTransport(createMockPeer({ epoch: 'e1' })) },
+      { peer: studio, name: 'Studio', transport: memTransport(createMockPeer({ epoch: 'e2' })) },
+    ]);
+    const root = document.createElement('div');
+    document.body.append(root);
+    const stop = shell.render(root);
+    stops.push(() => {
+      stop();
+      shell.dispose();
+    });
+    const chip = (): HTMLElement | null => root.querySelector<HTMLElement>('[data-part="phone.tasks.project"]');
+    await until(() => chip() !== null);
+    expect(chip()?.hasAttribute('data-compact')).toBe(true);
+    expect(chip()?.getAttribute('aria-label')).toContain('All projects');
+  });
+}

@@ -22,6 +22,8 @@ export interface ProjectSelectProps {
   readonly part: PartName;
   /** where it sits: the sidebar's head, New task's place line, a phone app bar (the platform look) */
   readonly where?: 'head' | 'launcher' | 'bar';
+  /** a bar too narrow for the name (a toolbar's icon form): the dot and the need count, the name in its label */
+  readonly compact?: boolean | undefined;
   readonly onOpen: () => void;
   /** added 2026-12-03 (additive): a right-click on it (one project on): Edit project… and Remove project (v1 #663) */
   readonly menu?: { readonly items: readonly MenuEntry[]; readonly onSelect: (value: string) => void } | undefined;
@@ -49,8 +51,9 @@ function SelectButton(props: ProjectSelectProps): JSX.Element {
       data-where={props.where}
       data-color={props.colors.length === 1 ? props.colors[0] : undefined}
       data-several={flag(several())}
-      title={props.title}
-      aria-label={props.ariaLabel}
+      data-compact={flag(props.compact)}
+      title={props.title ?? (props.compact ? props.label : undefined)}
+      aria-label={props.ariaLabel ?? (props.compact ? props.label : undefined)}
       aria-haspopup="dialog"
       onClick={() => props.onOpen()}
     >

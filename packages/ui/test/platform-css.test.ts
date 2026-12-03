@@ -42,14 +42,17 @@ test('nav_labels_and_bar_titles_never_wrap', () => {
 });
 
 test('a_feed_rows_time_and_pills_each_have_their_own_line_in_one_trailing_column', () => {
-  // r285: the time sat on the status pill; now line 1 holds the time, line 2 the pills, both in column 3, the title stops before it
+  // r285: the time sat on the status pill; now line 1 holds the time, line 2 the pills, both in column 3, the title runs to the time
   for (const s of sheets) {
     const R = `:root[data-platform='${s.look}'] [data-kit='list-row'][data-layout='feed']`;
     const body = (sel: string): string => rules(s.css).filter(([x]) => x.split(',').some((one) => one.trim() === sel)).map(([, b]) => b).join(';');
     expect(body(`${R} > [data-kit='time']`), s.look).toMatch(/grid-column: 3; grid-row: 1;/);
     expect(body(`${R} > [data-kit='time']`), s.look).not.toMatch(/position: absolute/);
     expect(body(`${R}[data-time][data-row-lines] > [data-kit='list-row-pills']`), s.look).toMatch(/grid-column: 3; grid-row: 2;/);
-    expect(body(`${R} > [data-kit='list-row-title']`), s.look).toMatch(/grid-column: 2;/);
+    // the title runs under column 3 to the time, less the time's measured width (it stopped at the pills' width:
+    // "Bump the retry li…" over "8h")
+    expect(body(`${R} > [data-kit='list-row-title']`), s.look).toMatch(/grid-column: 2 \/ 4; grid-row: 1;/);
+    expect(body(`${R}[data-time] > [data-kit='list-row-title']`), s.look).toMatch(/padding-right: calc\(var\(--k-time-w\) \+ var\(--space-4\)\);/);
   }
 });
 

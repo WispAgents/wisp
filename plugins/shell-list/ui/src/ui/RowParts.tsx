@@ -181,9 +181,12 @@ function PillsBy(props: { readonly pills: () => readonly PillView[] }): JSX.Elem
 
 export function Pills(props: { readonly view: RowView }): JSX.Element {
   const env = useEnv();
+  const phone = env.shell.platform.phone;
   return (
     <>
-      <PillsBy pills={() => props.view.pills.filter((p) => p.id === 'status')} />
+      {/* a phone's row drops the plain Finished: its section (Needs you) and the unread dot already say it, and on 390 px
+          it took the line the reply's words need */}
+      <PillsBy pills={() => props.view.pills.filter((p) => p.id === 'status' && !(phone && p.plain))} />
       <Show when={props.view.goal}>
         {(g) => <GoalPill n={g().n} progress={g().progress} paused={g().paused} title={say(env.shell.t, g().title, env.now())} part={'list.pill.goal card.goal' as `${string}.${string}`} />}
       </Show>

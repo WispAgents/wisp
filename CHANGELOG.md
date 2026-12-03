@@ -49,6 +49,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - Task chat: your answer to an agent's question shows as your own message, a bubble on the right like your prompt,
   not a grey tool row; the question gets the ask icon, and neither folds into a run of tool calls.
+- **Phone app: the Tasks list reads at a glance.** Its section heads (*Needs you 6*, *Working*) were the desktop's
+  11.5 px grey caption; they are now the platform's list subheader in a row you can tap. With two computers, the
+  project selector in the bar no longer clips its own name: it shows its dot and need count, as an icon button would.
+  A row's title now runs to its time instead of stopping at the pills' width ("Bump the retry li…" over "8h"), and on
+  Android the end of the list scrolls clear of *New task*. Rows in *Needs you* drop the plain *Finished* pill (the
+  section says it), so the agent's reply gets the line. Computers' sections stand apart instead of a footer touching
+  the next header.
 - Phone app: a crew member's tasks show in the Tasks list as on the desktop, in their sections with the member's face,
   in place of the row of story bubbles and the full-screen stories (the members themselves are on the Crew tab).
 - **Right-click a project to edit or remove it** again (v1's menu, lost in v2): in the ⌘P switcher, ⌘K's Projects,
