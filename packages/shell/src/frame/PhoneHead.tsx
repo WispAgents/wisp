@@ -280,17 +280,27 @@ export function PhoneListTop(props: { readonly onNew: () => void }): JSX.Element
 // Send in bold); the kit's platform sheet shapes the page under it. Send is the prompt box's own send (the same checks
 // and the same optimistic launch); Close / Cancel keep the draft, as Back did (v1). In this chunk with the Tasks head, so
 // the browser's first download only names one phone chunk.
-export function PhoneCompose(props: { readonly onClose: () => void; readonly onSend: () => void; readonly canSend: boolean }): JSX.Element {
+export function PhoneCompose(props: {
+  readonly onClose: () => void;
+  /** the agent that will run it, its logo, and the project · computer under it: the title opens the setup sheet */
+  readonly agent: string;
+  readonly logo?: string;
+  readonly where: string;
+  readonly onSetup: () => void;
+}): JSX.Element {
   const shell = useShell();
   const t = shell.t;
   return (
     <TopAppBar
       kind="compose"
       part="phone.new.bar"
-      title={t('shell.phone.newTask')}
+      // the agent in the title, as a chat app's model picker (owner 2026-12-03, design/mobile.md §New task, option D);
+      // Send is the round button by the thumb, under the prompt
+      title={props.agent}
+      subtitle={props.where}
+      titleLogo={props.logo}
+      onTitle={props.onSetup}
       back={{ label: t('shell.phone.close'), onBack: props.onClose, close: t('shell.phone.cancel') }}
-      // one primary action, named for what it does (UX 2026-11-18 phone #5): the box's own round Send gives way to it
-      confirm={{ label: t('shell.phone.start'), onSelect: props.onSend, disabled: !props.canSend }}
       t={(k) => t(`kit.${k}`)}
     />
   );

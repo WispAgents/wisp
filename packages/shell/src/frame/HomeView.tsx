@@ -99,6 +99,8 @@ export function HomeView(props: { readonly onBack?: () => void }): JSX.Element {
   // the phone apps' New task sheet / page holds the prompt box alone (r291): no greeting (its bar says New task), no
   // Needs you, cards, tips, keys or feedback line under it; the browser at a phone's width keeps v1's whole Home
   const sheet = (): boolean => phone && props.onBack !== undefined;
+  // the phone's setup sheet (the agent, the project, where it runs, Delegate), opened from New task's title
+  const [setupOpen, setSetupOpen] = createSignal(false);
   const t = shell.t;
   const home = usePluginClient('shell').home;
   // gh signed in or not, as Settings → Agents' GitHub row says it: the Sign in to GitHub tip waits for the answer
@@ -1072,12 +1074,84 @@ export function HomeView(props: { readonly onBack?: () => void }): JSX.Element {
         : []),
     ];
   };
+  // the agent pill's words and presses; on a phone also New task's title (owner 2026-12-03: option D)
+  const runnerNow = createMemo((): LauncherProps['runner'] => ({
+    ...(phone && { rowLabel: t('shell.home.agentRow') }),
+    // a picked file's agent and model are what runs (audit H5): the pill says them, never the bar's own pick
+    ...((f) =>
+      f
+        ? {
+            label: f.name && f.name !== f.harness ? t('shell.home.fileRunner', { name: f.name, harness: agentName(t, harnesses(), f.harness) }) : agentName(t, harnesses(), f.harness || agent()),
+            title: t('shell.home.fileRunnerTitle'),
+            auto: false,
+            file: true,
+            pick: [f.model || t('shell.home.fromFile'), f.effort].filter(Boolean).join(' · '),
+            pickTitle: t('shell.home.fileRunnerTitle'),
+          }
+        : {
+            label: agentName(t, harnesses(), agent()),
+            // the pill's tooltip: Auto's (what it will run, as pickTitle says) or the harness's
+            title: agent() === 'auto' ? t('shell.home.autoTitle') : t('shell.runner.title'),
+            auto: agent() === 'auto',
+            pick: runnerPick({ agent: agent(), shown: shown()?.label, name: pick().name, model: modelWord({ model: model(), modelLabel: modelLabel() }), effort: effort(), account: account()?.label ?? '', fallback: defaultName(agent(), t('shell.runner.default')) }),
+            // a picked harness's model, thinking and account as v1's parts: the narrow bar folds them one by one (launcher.css)
+            ...(agent() !== 'auto' && { pickParts: runnerParts({ model: modelWord({ model: model(), modelLabel: modelLabel() }), effort: effort(), account: account()?.label ?? '', fallback: defaultName(agent(), t('shell.runner.default')) }) }),
+            pickTitle:
+              agent() !== 'auto'
+                ? t('shell.runner.title')
+                : shown()
+                  ? t('shell.home.autoWhy', { label: preview()?.pick?.label ?? '', why: preview()?.why ?? '' })
+                  : t('shell.home.pickTitle', { name: pick().name }),
+          })(fileRunner(formula())),
+    // the bar's own harness's logo, never beside a picked file's agent
+    ...(pick().logo && !fileRunner(formula()) && { logo: pick().logo }),
+    compare: runs().length > 0 ? t('shell.home.compareMore', { n: MAX_RUNNERS }) : t('shell.home.compare'),
+    ...(ring() && { usage: ring() }),
+    // ONE pill, ONE press: the two-pane harness picker (v1 runner-picker.js); model, thinking and account are its right pane
+    act: { onClick: () => (setAutoPop(false), setCmpPicker(undefined), setPicker(!picker())) },
+    open: picker(),
+    // the hover fetches the picker's code and its answers, so the press reuses them (perf-ui-r2 #3)
+    // the picker's data module with the picker (off the first screen): a hover warms both
+    onWarm: () => (warmPicker(), void import('./picker-data.ts').then((m) => m.pickerDataOf(shell.client, target()).warm(agent()))),
+    // what will Auto run: Auto's pick, the pill's own segment (v1 #autoPv), opens the AutoPop
+    pickAct: { onClick: () => (setPicker(false), setCmpPicker(undefined), setAutoPop(!autoPop())) },
+    pickOpen: autoPop(),
+    compareAct,
+    compareFull: firstRun() || runs().length >= MAX_RUNNERS - 1,
+    // the desktop's one footer: Compare is in `+` (UX 2026-11-18 #3)
+    ...(desk() && { compareInMenu: true }),
+    compares: runs().map((r, i) => {
+      const h = harnessOf(harnesses(), r.agent);
+      const can = varies(r, i);
+      const words = can.length ? variantWords(t, vary()) : [];
+      return {
+        label: h.name,
+        logo: h.logo,
+        removeLabel: t('shell.home.compareRemove', { name: h.name }),
+        onRemove: () => (setCmpPicker(undefined), setRuns(runs().filter((_, k) => k !== i)), setVary(undefined)),
+        // its Default by the model it runs, as the lead's (QA r7 desktop #1)
+        ...runWords(r, words, defaultName(r.agent, t('shell.runner.default'))),
+        // the same two-pane harness picker as the lead's (v1 runnerPicker on .runner-btn.cmp-x), What's different in it
+        act: { onClick: () => (setPicker(false), setAutoPop(false), setCmpPicker(cmpPicker() === i ? undefined : i)) },
+        open: cmpPicker() === i,
+      };
+    }),
+  }));
   return (
     <>
     {/* the phone apps: New task is a page (Android's full-screen dialog) or a sheet (iOS) with Close / Cancel and Send in
         its bar; the browser at a phone's width keeps v1's Back and greeting */}
     <Show when={phone ? props.onBack : undefined}>
-      {(close) => <PhoneCompose onClose={close()} onSend={send} canSend={text().trim() !== '' || files().length > 0} />}
+      {(close) => (
+        <PhoneCompose
+          onClose={close()}
+          // the title is the agent, the project and computer under it; a tap opens the setup sheet (option D)
+          agent={runnerNow().label}
+          {...(runnerNow().logo && { logo: runnerNow().logo })}
+          where={`${place().label} · ${whereTool().label}`}
+          onSetup={() => setSetupOpen(true)}
+        />
+      )}
     </Show>
     <SplitHome {...(!sheet() && { greeting: t('shell.home.hello') })} {...(!phone && props.onBack && { onBack: props.onBack, backLabel: t('shell.home.back') })}>
       <Launcher
@@ -1097,6 +1171,7 @@ export function HomeView(props: { readonly onBack?: () => void }): JSX.Element {
         sendShortcut={sendShortcutOf(setting('settings.sendShortcut'))}
         firstRun={firstRun()}
         setup={target() === home ? setup() : undefined}
+        {...(sheet() && { setupSheet: { title: t('shell.home.setupSheet'), projectLabel: t('shell.home.projectRow'), open: setupOpen(), onOpenChange: setSetupOpen, t: (k: string) => t(`kit.${k}`) } })}
         suggest={suggest()}
         onPaste={(e) => menu.paste(e) || att.paste(e)}
         onFiles={att.add}
@@ -1107,69 +1182,8 @@ export function HomeView(props: { readonly onBack?: () => void }): JSX.Element {
           el.addEventListener('blur', () => setPromptFocused(false));
           setPromptFocused(document.activeElement === el);
         }}
-        mode={{ label: t(`shell.mode.${mode()}`), title: t('shell.home.fullAutoTitle'), icon: MODE_ICON[mode()], ...(phone && { rowLabel: t('shell.home.modeRow') }), act: { menu: { title: t('shell.mode.sheet'), items: modeMenu(t, mode()), onSelect: (v) => ((modeTouched = true), setMode(v as Mode)) } } }}
-        runner={{
-          ...(phone && { rowLabel: t('shell.home.agentRow') }),
-          // a picked file's agent and model are what runs (audit H5): the pill says them, never the bar's own pick
-          ...((f) =>
-            f
-              ? {
-                  label: f.name && f.name !== f.harness ? t('shell.home.fileRunner', { name: f.name, harness: agentName(t, harnesses(), f.harness) }) : agentName(t, harnesses(), f.harness || agent()),
-                  title: t('shell.home.fileRunnerTitle'),
-                  auto: false,
-                  file: true,
-                  pick: [f.model || t('shell.home.fromFile'), f.effort].filter(Boolean).join(' · '),
-                  pickTitle: t('shell.home.fileRunnerTitle'),
-                }
-              : {
-                  label: agentName(t, harnesses(), agent()),
-                  // the pill's tooltip: Auto's (what it will run, as pickTitle says) or the harness's
-                  title: agent() === 'auto' ? t('shell.home.autoTitle') : t('shell.runner.title'),
-                  auto: agent() === 'auto',
-                  pick: runnerPick({ agent: agent(), shown: shown()?.label, name: pick().name, model: modelWord({ model: model(), modelLabel: modelLabel() }), effort: effort(), account: account()?.label ?? '', fallback: defaultName(agent(), t('shell.runner.default')) }),
-                  // a picked harness's model, thinking and account as v1's parts: the narrow bar folds them one by one (launcher.css)
-                  ...(agent() !== 'auto' && { pickParts: runnerParts({ model: modelWord({ model: model(), modelLabel: modelLabel() }), effort: effort(), account: account()?.label ?? '', fallback: defaultName(agent(), t('shell.runner.default')) }) }),
-                  pickTitle:
-                    agent() !== 'auto'
-                      ? t('shell.runner.title')
-                      : shown()
-                        ? t('shell.home.autoWhy', { label: preview()?.pick?.label ?? '', why: preview()?.why ?? '' })
-                        : t('shell.home.pickTitle', { name: pick().name }),
-                })(fileRunner(formula())),
-          // the bar's own harness's logo, never beside a picked file's agent
-          ...(pick().logo && !fileRunner(formula()) && { logo: pick().logo }),
-          compare: runs().length > 0 ? t('shell.home.compareMore', { n: MAX_RUNNERS }) : t('shell.home.compare'),
-          ...(ring() && { usage: ring() }),
-          // ONE pill, ONE press: the two-pane harness picker (v1 runner-picker.js); model, thinking and account are its right pane
-          act: { onClick: () => (setAutoPop(false), setCmpPicker(undefined), setPicker(!picker())) },
-          open: picker(),
-          // the hover fetches the picker's code and its answers, so the press reuses them (perf-ui-r2 #3)
-          // the picker's data module with the picker (off the first screen): a hover warms both
-          onWarm: () => (warmPicker(), void import('./picker-data.ts').then((m) => m.pickerDataOf(shell.client, target()).warm(agent()))),
-          // what will Auto run: Auto's pick, the pill's own segment (v1 #autoPv), opens the AutoPop
-          pickAct: { onClick: () => (setPicker(false), setCmpPicker(undefined), setAutoPop(!autoPop())) },
-          pickOpen: autoPop(),
-          compareAct,
-          compareFull: firstRun() || runs().length >= MAX_RUNNERS - 1,
-          // the desktop's one footer: Compare is in `+` (UX 2026-11-18 #3)
-          ...(desk() && { compareInMenu: true }),
-          compares: runs().map((r, i) => {
-            const h = harnessOf(harnesses(), r.agent);
-            const can = varies(r, i);
-            const words = can.length ? variantWords(t, vary()) : [];
-            return {
-              label: h.name,
-              logo: h.logo,
-              removeLabel: t('shell.home.compareRemove', { name: h.name }),
-              onRemove: () => (setCmpPicker(undefined), setRuns(runs().filter((_, k) => k !== i)), setVary(undefined)),
-              // its Default by the model it runs, as the lead's (QA r7 desktop #1)
-              ...runWords(r, words, defaultName(r.agent, t('shell.runner.default'))),
-              // the same two-pane harness picker as the lead's (v1 runnerPicker on .runner-btn.cmp-x), What's different in it
-              act: { onClick: () => (setPicker(false), setAutoPop(false), setCmpPicker(cmpPicker() === i ? undefined : i)) },
-              open: cmpPicker() === i,
-            };
-          }),
-        }}
+        mode={{ label: t(`shell.mode.${mode()}`), title: t('shell.home.fullAutoTitle'), icon: MODE_ICON[mode()], act: { menu: { title: t('shell.mode.sheet'), items: modeMenu(t, mode()), onSelect: (v) => ((modeTouched = true), setMode(v as Mode)) } } }}
+        runner={runnerNow()}
         lead={desk() ? [plus()] : firstRunTools(firstRun(), 'lead', [
           tool('attach', 'launcher.attach', 'clip', t('shell.home.attach'), t('shell.home.attach'), { act: attachAct(shell, attach, picking()) }),
           ...(mic ? [tool('mic', 'launcher.mic', 'mic', mic.label(), mic.label(), { on: mic.on(), act: { onClick: mic.toggle } })] : []),

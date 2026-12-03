@@ -96,6 +96,10 @@ export interface TopAppBarProps extends KitProps {
   readonly search?: TopAppBarSearch;
   /** The title as a button with a chevron (the computer filter on the list). */
   readonly onTitle?: () => void;
+  /** Under the title, one line in the secondary colour, and a logo before it (New task's agent, with *project ·
+   *  computer* under it: design/mobile.md §New task, owner 2026-12-03). Drawn with `onTitle`'s button. Additive. */
+  readonly subtitle?: string | undefined;
+  readonly titleLogo?: string | undefined;
   /** iOS: the title's button opens this pull-down menu (a UIMenu from the title, its choices with checkmarks) in place
    *  of `onTitle`, which Android and the browser keep. Additive (ADR-0065 step 13, 2026-11-15). */
   readonly titleMenu?: TopAppBarMenu;
@@ -123,17 +127,44 @@ export function backTitle(label: string, t: Translate): string {
   return [...label].length > BACK_TITLE_MAX ? t('back') : label;
 }
 
-function Title(props: { readonly title: string; readonly onTitle: (() => void) | undefined; readonly menu?: TopAppBarMenu | undefined; readonly part: PartName }): JSX.Element {
+function Title(props: {
+  readonly title: string;
+  readonly onTitle: (() => void) | undefined;
+  readonly menu?: TopAppBarMenu | undefined;
+  readonly part: PartName;
+  readonly subtitle?: string | undefined;
+  readonly logo?: string | undefined;
+}): JSX.Element {
   return (
     <Show
       when={props.menu}
       fallback={
         <Show when={props.onTitle} fallback={<h1 data-kit="app-bar-title" data-part={props.part} data-text="control">{props.title}</h1>}>
           {(go) => (
-            <h1 data-kit="app-bar-title" data-part={props.part}>
-              <button type="button" data-kit="app-bar-title-button" onClick={() => go()()}>
-                <span data-text="control">{props.title}</span>
-                <Icon name="chevron" size="sm" />
+            <h1 data-kit="app-bar-title" data-part={props.part} data-sub={flag(props.subtitle !== undefined)}>
+              <button type="button" data-kit="app-bar-title-button" aria-haspopup="dialog" onClick={() => go()()}>
+                <Show
+                  when={props.subtitle !== undefined || props.logo !== undefined}
+                  fallback={
+                    <>
+                      <span data-text="control">{props.title}</span>
+                      <Icon name="chevron" size="sm" />
+                    </>
+                  }
+                >
+                  <span data-kit="app-bar-title-main">
+                    <Show when={props.logo}>{(src) => <img data-kit="app-bar-title-logo" src={src()} alt="" />}</Show>
+                    <span data-text="control">{props.title}</span>
+                    <Icon name="chevron" size="sm" />
+                  </span>
+                  <Show when={props.subtitle}>
+                    {(s) => (
+                      <span data-kit="app-bar-sub" data-text="control" data-part={sub(props.part, 'sub')}>
+                        {s()}
+                      </span>
+                    )}
+                  </Show>
+                </Show>
               </button>
             </h1>
           )}
@@ -328,7 +359,7 @@ function PhoneBar(props: TopAppBarProps & { readonly part: PartName }): JSX.Elem
       <Show when={editing()} fallback={
       <div data-kit="app-bar-row">
         <Show when={props.back}>{(b) => <BackControl back={b()} ios={ios()} part={sub(props.part, 'back')} t={t} />}</Show>
-        <Title title={title()} onTitle={onTitle()} menu={ios() ? props.titleMenu : undefined} part={sub(props.part, 'title')} />
+        <Title title={title()} onTitle={onTitle()} menu={ios() ? props.titleMenu : undefined} part={sub(props.part, 'title')} subtitle={props.subtitle} logo={props.titleLogo} />
         <div data-kit="app-bar-actions">
           <Show when={props.search}>
             {(q) => (

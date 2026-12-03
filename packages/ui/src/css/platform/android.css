@@ -279,6 +279,15 @@
   }
   :root[data-platform='android'] [data-kit='app-bar-title-button'] > [data-kit='icon'] { flex: none; transform: rotate(90deg); }
   :root[data-platform='android'] [data-kit='app-bar-title-button'] > [data-text='control'] { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  /* a title with a line under it (New task's agent over *project · computer*, option D, owner 2026-12-03): the agent's
+     logo, its name and the arrow on the first line, the second in the secondary colour; both one line, cut with … */
+  :root[data-platform='android'] [data-kit='app-bar-title'][data-sub] { overflow: visible; }
+  :root[data-platform='android'] [data-kit='app-bar-title'][data-sub] > [data-kit='app-bar-title-button'] { flex-direction: column; align-items: flex-start; gap: var(--space-0); min-height: var(--tap-min); justify-content: center; }
+  :root[data-platform='android'] [data-kit='app-bar-title-main'] { display: inline-flex; align-items: center; gap: var(--space-3); max-width: 100%; min-width: 0; font: var(--type-title-m); }
+  :root[data-platform='android'] [data-kit='app-bar-title-main'] > [data-text='control'] { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  :root[data-platform='android'] [data-kit='app-bar-title-main'] > [data-kit='icon'] { flex: none; transform: rotate(90deg); }
+  :root[data-platform='android'] [data-kit='app-bar-title-logo'] { flex: none; width: var(--size-icon); height: var(--size-icon); object-fit: contain; }
+  :root[data-platform='android'] [data-kit='app-bar-sub'] { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: var(--type-body-m); color: var(--on-surface-var); }
 
   /* the project selector in the Tasks bar (owner, 2026-11-15): an M3 filter chip with its menu arrow, 32 dp, 8 dp corners */
   :root[data-platform='android'] [data-kit='p-select'][data-where='bar'] {
@@ -1605,7 +1614,6 @@
   :root[data-platform='android'] [data-part='pr.dock.row'][data-lead] > [data-kit='list-row-lead'] { width: auto; min-height: 0; margin-inline-end: var(--space-4); }
   /* UX 2026-11-18 phone #5: New task has one primary action, the bar's Start (the sheet's / full-screen dialog's
      confirm); the box's round Send and the harness's + (Run on another agent too, in More) give way to it */
-  :root[data-platform='android'] [data-kit='frame'][data-behind] [data-kit='launcher'] [data-kit='l-bar'] [data-kit='send'],
   :root[data-platform='android'] [data-kit='frame'][data-behind] [data-kit='launcher'] [data-kit='l-bar'] [data-kit='vs-btn']:not([data-del]) { display: none; }
 
   /* UX 2026-11-18 phone #8: an older answer's icons wait behind its ⋯ (the latest answer's stay out); the ⋯ has the
@@ -1661,50 +1669,69 @@
   /* Set up another agent… at the row's end, one line like the chips before it (it was squeezed to a word a line) */
   :root[data-platform='android'] [data-kit='picker'] [data-kit='pk-side'] > [data-kit='pk-setup'] { flex: none; white-space: nowrap; }
 
-  /* UX 2026-11-18 phone #5: New task's setup as a short list under the prompt (HIG's grouped rows, M3 list items): the
-     place, the permissions, the harness by name and Delegate, a row each saying what it is; attach and More (…) on the
-     last line; Start is the bar's (the box's own Send gave way) */
-  :root[data-platform='android'] [data-kit='frame'][data-behind] [data-kit='launcher'] [data-kit='l-bar'] {
-    display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--space-0); overflow: visible;
-  }
-  :root[data-platform='android'] [data-kit='frame'][data-behind] [data-kit='l-bar'] > [data-a='where'],
-  :root[data-platform='android'] [data-kit='frame'][data-behind] [data-kit='l-bar'] > [data-kit='mode-btn'],
-  :root[data-platform='android'] [data-kit='frame'][data-behind] [data-kit='l-bar'] > [data-kit='runners'],
-  :root[data-platform='android'] [data-kit='frame'][data-behind] [data-kit='l-bar'] > [data-a='team'] {
-    grid-column: 1 / -1; display: flex; justify-content: flex-start; align-items: center; gap: var(--space-5); width: 100%;
+  /* New task's setup (option D, owner 2026-12-03; design/mobile.md §New task): the project, the agent, where it runs
+     and Delegate as a short list in the sheet its title opens (HIG's grouped rows, M3 list items), a row each saying
+     what it sets, its value trailing */
+  :root[data-platform='android'] [data-kit='l-setup'] { display: flex; flex-direction: column; align-items: stretch; padding-bottom: var(--space-4); }
+  :root[data-platform='android'] [data-kit='l-setup'] > [data-kit='l-projects'],
+  :root[data-platform='android'] [data-kit='l-setup'] > [data-a='where'],
+    :root[data-platform='android'] [data-kit='l-setup'] > [data-kit='runners'],
+  :root[data-platform='android'] [data-kit='l-setup'] > [data-a='team'] {
+    display: flex; justify-content: flex-start; align-items: center; gap: var(--space-5); width: 100%;
     min-height: var(--tap-min); padding: var(--space-0) var(--space-2); border-bottom: var(--hairline) solid var(--outline-var); border-radius: 0; background: transparent;
     font: var(--type-body-l); color: var(--on-surface);
   }
-  :root[data-platform='android'] [data-kit='frame'][data-behind] [data-kit='l-bar'] > [data-a='where']::after,
-  :root[data-platform='android'] [data-kit='frame'][data-behind] [data-kit='l-bar'] > [data-a='team']::after {
+  :root[data-platform='android'] [data-kit='l-setup'] > [data-a='where']::after,
+  :root[data-platform='android'] [data-kit='l-setup'] > [data-a='team']::after {
     content: attr(aria-label); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
-  :root[data-platform='android'] [data-kit='frame'][data-behind] [data-kit='l-bar'] > [data-a='where'] > [data-text='control'] { display: none; }
-  :root[data-platform='android'] [data-kit='frame'][data-behind] [data-kit='l-bar'] > [data-kit='mode-btn'] > [data-text='control'],
-  :root[data-platform='android'] [data-kit='frame'][data-behind] [data-kit='l-bar'] > [data-kit='runners'] [data-kit='runner-btn'] > [data-kit='rb-h'] { display: inline; }
+  :root[data-platform='android'] [data-kit='l-setup'] > [data-a='where'] > [data-text='control'] { display: none; }
+  :root[data-platform='android'] [data-kit='l-setup'] > [data-kit='runners'] [data-kit='runner-btn'] > [data-kit='rb-h'] { display: inline; }
   /* the harness row is a whole row to tap, as tall as the rows above and below it (QA r6 phone #8) */
-  :root[data-platform='android'] [data-kit='frame'][data-behind] [data-kit='l-bar'] > [data-kit='runners'] [data-kit='runner-btn'] {
+  :root[data-platform='android'] [data-kit='l-setup'] > [data-kit='runners'] [data-kit='runner-btn'] {
     flex: 1; justify-content: flex-start; gap: var(--space-5); min-height: var(--tap-min); padding: var(--space-0); border: 0; border-radius: 0;
     background: transparent; font: var(--type-body); color: var(--on-surface);
   }
   /* its words at the list's size, its mark like the rows' icons (no chip behind it): it reads as a row like its siblings (QA r7 phone #8) */
-  :root[data-platform='android'] [data-kit='frame'][data-behind] [data-kit='l-bar'] > [data-kit='runners'] [data-kit='runner-btn'] [data-text='control'] { font: inherit; }
-  :root[data-platform='android'] [data-kit='frame'][data-behind] [data-kit='l-bar'] > [data-kit='runners'] [data-kit='runner-btn'] > [data-kit='rb-logo'] { width: var(--size-icon); height: var(--size-icon); margin-right: var(--space-0); background: transparent; }
+  :root[data-platform='android'] [data-kit='l-setup'] > [data-kit='runners'] [data-kit='runner-btn'] [data-text='control'] { font: inherit; }
+  :root[data-platform='android'] [data-kit='l-setup'] > [data-kit='runners'] [data-kit='runner-btn'] > [data-kit='rb-logo'] { width: var(--size-icon); height: var(--size-icon); margin-right: var(--space-0); background: transparent; }
   /* each row says what it sets, its value trailing as M3 trailing supporting text (*Runs on* … Studio, *Permissions* …
      Full auto, *Agent* … Claude Code): a value alone didn't say it was the computer. The icons go (the labels say it;
      the harness keeps its logo by its name), and Delegate…, an action, takes the primary colour */
-  :root[data-platform='android'] [data-kit='frame'][data-behind] [data-kit='l-bar'] > [data-label]::before { content: attr(data-label); flex: 1 0 auto; order: -1; text-align: start; color: var(--on-surface); }
-  :root[data-platform='android'] [data-kit='frame'][data-behind] [data-kit='l-bar'] > [data-label] > [data-kit='icon'] { display: none; }
-  :root[data-platform='android'] [data-kit='frame'][data-behind] [data-kit='l-bar'] > [data-label]::after,
-  :root[data-platform='android'] [data-kit='frame'][data-behind] [data-kit='l-bar'] > [data-label] > [data-text='control'] { color: var(--on-surface-var); }
-  :root[data-platform='android'] [data-kit='frame'][data-behind] [data-kit='l-bar'] > [data-kit='runners'][data-label] [data-kit='runner-btn'] { flex: 0 1 auto; justify-content: flex-end; color: var(--on-surface-var); }
-  :root[data-platform='android'] [data-kit='frame'][data-behind] [data-kit='l-bar'] > [data-a='team']:not([data-label]) { color: var(--primary); }
-  :root[data-platform='android'] [data-kit='frame'][data-behind] [data-kit='l-bar'] > [data-a='team']:not([data-label]) > [data-kit='icon'] { display: none; }
+  :root[data-platform='android'] [data-kit='l-setup'] > [data-label]::before { content: attr(data-label); flex: 1 0 auto; order: -1; text-align: start; color: var(--on-surface); }
+  :root[data-platform='android'] [data-kit='l-setup'] > [data-label] > [data-kit='icon'] { display: none; }
+  :root[data-platform='android'] [data-kit='l-setup'] > [data-label]::after,
+  :root[data-platform='android'] [data-kit='l-setup'] > [data-label] > [data-text='control'] { color: var(--on-surface-var); }
+  :root[data-platform='android'] [data-kit='l-setup'] > [data-kit='runners'][data-label] [data-kit='runner-btn'] { flex: 0 1 auto; justify-content: flex-end; color: var(--on-surface-var); }
+  :root[data-platform='android'] [data-kit='l-setup'] > [data-a='team']:not([data-label]) { color: var(--primary); }
+  :root[data-platform='android'] [data-kit='l-setup'] > [data-a='team']:not([data-label]) > [data-kit='icon'] { display: none; }
   /* a control's panel as a sheet (Delegate, QA r6 phone #7): the sheet's width, not the popover card's */
   :root[data-platform='android'] [data-kit='sheet'] [data-kit='team-pop'] { width: auto; max-height: none; }
-  :root[data-platform='android'] [data-kit='frame'][data-behind] [data-kit='l-bar'] > [data-a='attach'] { grid-column: 1; order: 1; }
-  :root[data-platform='android'] [data-kit='frame'][data-behind] [data-kit='l-bar'] > [data-kit='grow'] { grid-column: 2; order: 1; }
-  :root[data-platform='android'] [data-kit='frame'][data-behind] [data-kit='l-bar'] > [data-a='more'] { grid-column: 3; order: 1; }
+  :root[data-platform='android'] [data-kit='l-setup'] > [data-kit='l-projects'] > [data-kit='l-in'] { display: none; }
+  :root[data-platform='android'] [data-kit='l-setup'] > [data-kit='l-projects'] > [data-kit='context-area'] { min-width: 0; }
+  :root[data-platform='android'] [data-kit='l-setup'] > [data-kit='l-projects'] [data-kit='p-select'][data-where] { max-width: 100%; min-width: 0; height: auto; padding: var(--space-0); border: 0; background: transparent; color: var(--on-surface-var); font: inherit; }
+  :root[data-platform='android'] [data-kit='l-setup'] > :last-child { border-bottom: 0; }
+  :root[data-platform='android'] [data-kit='l-setup'] > [data-a='team'] > [data-text='control'],
+  :root[data-platform='android'] [data-kit='l-setup'] [data-kit='vs-btn']:not([data-del]) { display: none; }
+  :root[data-platform='android'] [data-kit='l-setup'] > [data-kit='runners'][data-label] > [data-kit='runner-btn'] { flex: 0 1 auto; min-width: 0; margin-left: auto; }
+  /* the box under the title: the prompt fills the page, no card around it; one docked line under it rides the
+     keyboard (attach, the mic, the mode as a chip, More, then Send as a filled round button by the thumb) */
+  :root[data-platform='android'] [data-kit='frame'][data-behind] [data-kit='split-home'] { display: flex; flex-direction: column; padding-bottom: var(--space-0); }
+  :root[data-platform='android'] [data-kit='frame'][data-behind] [data-kit='sh-launch'] { flex: 1 0 auto; display: flex; flex-direction: column; }
+  :root[data-platform='android'] [data-kit='frame'][data-behind] [data-kit='launcher'],
+  :root[data-platform='android'] [data-kit='frame'][data-behind] [data-kit='launcher']:focus-within { flex: 1 0 auto; display: flex; flex-direction: column; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+  :root[data-platform='android'] [data-kit='frame'][data-behind] [data-kit='launcher'] > [data-kit='mn-wrap'] { flex: 1 0 auto; }
+  :root[data-platform='android'] [data-kit='frame'][data-behind] [data-kit='launcher'] [data-kit='l-bar'] {
+    position: sticky; bottom: var(--space-0); display: flex; align-items: center; gap: var(--space-1); overflow: visible;
+    padding: var(--space-2) var(--space-0); background: var(--surface-c0);
+  }
+  :root[data-platform='android'] [data-kit='frame'][data-behind] [data-kit='launcher'] [data-kit='l-bar'] > [data-kit='mode-btn'] {
+    flex: none; gap: var(--space-2); height: var(--chip-h); min-height: var(--chip-h); min-width: 0; padding: var(--space-0) var(--space-4) var(--space-0) var(--space-3);
+    border: var(--hairline) solid var(--outline-var); border-radius: var(--radius-sm); background: transparent; color: var(--on-surface); font: var(--type-label-l);
+  }
+  :root[data-platform='android'] [data-kit='frame'][data-behind] [data-kit='launcher'] [data-kit='l-bar'] > [data-kit='mode-btn'] > [data-text='control'] { display: inline; }
+  :root[data-platform='android'] [data-kit='frame'][data-behind] [data-kit='launcher'] [data-kit='l-bar'] > [data-kit='mode-btn'] > [data-kit='icon'] { color: var(--primary); }
+  :root[data-platform='android'] [data-kit='frame'][data-behind] [data-kit='launcher'] [data-kit='l-bar'] > [data-kit='send'] { box-shadow: none; }
 
   /* the side panel's sheet (#3) on Android (one detent): tall enough for a pane that has no height of its own (the
      Shell's terminal, a preview's frame), the task still showing above it */

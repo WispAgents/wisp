@@ -140,15 +140,20 @@ Each screen lists what it holds (v1's features, Part B and docs/v1-features.md) 
 
 - v1's home as a page: the prompt, the project (and *Also work in* chips), harness, mode, model, place (the computer
   and its worktree), attachments (files, camera, photo, video, dictation), schedule, the spells/recipes.
-- **Android:** a full-screen page from the FAB (container transform from the FAB), *Send* in the top bar's end and
-  in the composer. Choosers (project, harness, model) are M3 modal bottom sheets.
-- **iOS:** a sheet (large detent) with *Cancel* leading and *Send* trailing in its bar; choosers are pull-down menus
-  where short, pushed lists inside the sheet where long (projects).
+- **The layout (option D, owner 2026-12-03; mocks in `design/mockups/mobile-composer.html`):** the bar's title is the
+  agent that will run it (its logo, its name, a chevron) with *project · computer* under it in the secondary colour.
+  The prompt fills the page with no card around it. One docked line under it rides the keyboard: attach, the mic, the
+  mode as a chip (its menu: Plan · Edits · Full auto), More (⋯: Goal, Start later, Worktree, Formula, an issue,
+  Recipes, Run on another agent too), then Send as a filled round button by the thumb. The bar has no Start.
+- **Task setup** is a sheet the title opens: *Project* … wisp, *Agent* … [logo] Claude Code · its model, *Runs on* …
+  Studio, then *Delegate…* in the accent, an action. Each row is the real control (label leading, value trailing in
+  the secondary colour, HIG value cells / M3 trailing supporting text, no leading icons); its chooser (the project
+  list, the harness picker, the computers menu, Delegate's panel) opens over it. The kit draws the rows from the
+  Launcher's `setupSheet` and the tools' `rowLabel`, which only the phone sets.
+- **Android:** a full-screen page from the FAB (container transform from the FAB), Close (×) leading. Choosers are
+  M3 modal bottom sheets.
+- **iOS:** a sheet (large detent) with *Cancel* leading and the agent as its centred title; choosers are sheets too.
 - Sending goes back to the list where the new task shows at once (*Starting*); Back/Cancel keeps the draft.
-- The setup under the prompt is a list of value rows (2026-12-03): *Runs on* … Studio, *Permissions* … Full auto,
-  *Agent* … [logo] Claude Code, each label leading and its value trailing in the secondary colour (HIG value cells, M3
-  trailing supporting text), no leading icons; *Delegate…* below them in the accent, an action. The kit draws the label
-  from the control's `rowLabel`, which only the phone sets.
 
 ### Settings
 
