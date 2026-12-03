@@ -7,6 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **trywisp.dev's "Send it to my computer" opens a share sheet in in-app browsers.** In X's, Instagram's or LinkedIn's browser on a phone there is no system share sheet, so the button only copied the link and said "paste it to yourself". It now opens the site's own sheet: Email, Messages, WhatsApp, Telegram or Copy link. It also opens when the browser refuses the system share sheet.
 - **Computers kept flipping Online / Offline**: every stream a page or the phone app opened carried the same client id,
   and a wisp closes a stream when another opens under the same id. Two tabs of wisp, or one computer saved twice on
   the phone (over SSH and through wisp Grid), took turns kicking each other off every few seconds, so every computer
