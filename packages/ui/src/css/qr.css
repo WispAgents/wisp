@@ -1,7 +1,7 @@
 /* QrCode (ADR-0161): imported by QrCode.tsx, so it ships with the lazy code that draws one (ADR-0011). Black on white in
    both themes: a camera reads a QR by its dark modules on a light ground, and many scanners refuse it inverted. */
 @layer kit {
-  [data-kit='qr'] { display: block; width: 220px; max-width: 100%; height: auto; aspect-ratio: 1; border-radius: var(--radius-md); box-shadow: 0 0 0 var(--size-hairline) var(--line); }
+  [data-kit='qr'] { display: block; width: var(--size-qr); max-width: 100%; height: auto; aspect-ratio: 1; border-radius: var(--radius-md); box-shadow: 0 0 0 var(--size-hairline) var(--line); }
   [data-kit='qr-paper'] { fill: var(--qr-paper); }
   [data-kit='qr-ink'] { fill: var(--qr-ink); }
 }

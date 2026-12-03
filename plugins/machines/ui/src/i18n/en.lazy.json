@@ -155,11 +155,13 @@
   "machines.phone.row": "Show the QR code the wisp phone app scans to add this computer",
   "machines.phone.show": "Show QR code",
   "machines.phone.title": "Add this computer to your phone",
+  "machines.phone.lead": "Scan with the wisp app. Password once.",
+  "machines.phone.lead.grid": "Scan once with the wisp app. Nothing to type.",
   "machines.phone.1": "Open wisp on your phone",
   "machines.phone.1.text": "Tap Add computer, then Scan from your computer.",
   "machines.phone.2": "Scan this code",
   "machines.phone.2.text": "It tells the phone where this computer is and which SSH key is really its own.",
-  "machines.phone.3": "Type this computer’s password once",
+  "machines.phone.3": "Type your password once",
   "machines.phone.3.text": "The phone lets its own key in, then never asks again. The password isn’t kept.",
   "machines.phone.looking": "Reading this computer’s SSH key…",
   "machines.phone.failed": "wisp couldn’t read how to reach this computer. Press Re-check.",
@@ -175,8 +177,5 @@
   "machines.phone.qr": "QR code to add {target} to the wisp phone app",
   "machines.phone.key": "Key {fingerprint}",
   "machines.phone.copy": "Copy code",
-  "machines.phone.via.grid": "wisp Grid",
-  "machines.phone.2.grid": "It signs the phone in to your wisp Grid account. No password, no browser.",
-  "machines.phone.3.grid": "Open this computer on the phone",
-  "machines.phone.3.grid.text": "It shows under your account with your other computers. Works from anywhere, no SSH or VPN."
+  "machines.phone.via.grid": "wisp Grid"
 }
