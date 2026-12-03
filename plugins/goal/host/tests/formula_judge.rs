@@ -108,7 +108,13 @@ async fn checked(formula: Value) -> (Arc<Mutex<Seen>>, Value) {
     k.call(Caller::user(), "goal.check", json!({ "id": "t1" })).await.unwrap();
     for _ in 0..200 {
         let st = rt.task.lock().unwrap().ext.get("wisp.goal").cloned().unwrap_or_default();
-        if matches!(st.get("state").and_then(Value::as_str), Some("met" | "stalled" | "again")) {
+        // a stall is written first and its question asked after, so a stalled goal has settled once it asked
+        let settled = match st.get("state").and_then(Value::as_str) {
+            Some("met" | "again") => true,
+            Some("stalled") => !seen.lock().unwrap().asks.is_empty(),
+            _ => false,
+        };
+        if settled {
             return (seen, st);
         }
         tokio::time::sleep(Duration::from_millis(10)).await;
