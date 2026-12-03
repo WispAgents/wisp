@@ -37,6 +37,16 @@ use wisp_store::{Location, Query, Store, StoreError, SystemClock};
 
 // tools/budgets.ts `SERVER_BUDGETS`, the one list of the numbers (tools/test/budgets.test.ts fails when these differ)
 const COLD_START_MS: f64 = 150.0;
+/// Cold start is judged per machine (ADR-0163): its budget is `COLD_START_MS` on a runner whose calibration is this
+/// (ms), scaled by this job's own. GitHub's ubuntu runners come in two speeds (calibration ≈ 4.5–6.2 and 6.5–7.4 ms,
+/// cold start ≈ 21× it on both), so the same wisp passed or missed by which one a job landed on.
+const COLD_REFERENCE_CALIB_MS: f64 = 5.5;
+
+/// The cold start budget on a runner whose undisturbed calibration is `usual` ms: `COLD_START_MS` scaled from the
+/// reference runner's; the plain budget when the calibration is unknown.
+fn cold_budget(usual: f64) -> f64 {
+    if usual.is_finite() && usual > 0.0 { COLD_START_MS * usual / COLD_REFERENCE_CALIB_MS } else { COLD_START_MS }
+}
 const IDLE_RSS_MB: f64 = 120.0;
 const LIST_MS: f64 = 5.0;
 const PATCH_P99_MS: f64 = 150.0;
@@ -1072,6 +1082,12 @@ fn workload(scratch: &Path) -> Res<Duration> {
     Ok(took)
 }
 
+/// The CPU's model name (`/proc/cpuinfo`, Linux), so a report says which kind of runner it ran on.
+fn cpu_model() -> Option<String> {
+    let info = std::fs::read_to_string("/proc/cpuinfo").ok()?;
+    info.lines().find_map(|l| l.strip_prefix("model name")?.split_once(':').map(|(_, m)| m.trim().to_owned()))
+}
+
 /// The runner's speed now: the median of `CALIB_RUNS` workloads, in ms.
 fn calibrate(scratch: &Path) -> Res<f64> {
     let mut v = (0..CALIB_RUNS).map(|_| workload(scratch).map(ms)).collect::<Res<Vec<f64>>>()?;
@@ -1330,8 +1346,12 @@ impl Report {
             Timed::Patch => &self.patch_rounds,
         }
     }
+    /// `t`'s budget on this job's runner: cold start's is scaled to it (ADR-0163), the others are as written.
+    fn budget(&self, t: Timed) -> f64 {
+        if t == Timed::Cold { cold_budget(self.usual()) } else { t.budget() }
+    }
     fn judge(&self, t: Timed) -> Judged {
-        self.rounds(t).judge(self.usual(), t.budget())
+        self.rounds(t).judge(self.usual(), self.budget(t))
     }
 
     /// The timed budgets this run couldn't judge: over budget while most of their rounds ran on a slowed runner.
@@ -1373,7 +1393,13 @@ impl Report {
         let mut over = Vec::new();
         let cold = self.judge(Timed::Cold);
         if cold.verdict == Verdict::Miss {
-            over.push(format!("cold start {:.1} ms (median of {} rounds) > {COLD_START_MS} ms", cold.value, cold.clean));
+            over.push(format!(
+                "cold start {:.1} ms (median of {} rounds) > {:.1} ms ({COLD_START_MS} ms on a {COLD_REFERENCE_CALIB_MS} ms runner, this one {:.2} ms)",
+                cold.value,
+                cold.clean,
+                self.budget(Timed::Cold),
+                self.usual()
+            ));
         }
         if !self.rss.settled {
             over.push(format!("idle RSS never settled in 30 s (last {:.1} MB, budget {IDLE_RSS_MB} MB)", mb(self.rss.kb)));
@@ -1449,9 +1475,10 @@ impl Report {
             "| | measured | budget | rounds († the runner was slowed) and runs | |".into(),
             "|---|---:|---:|---|---|".into(),
             format!(
-                "| cold start → first response | {:.1} ms, median of {} | {COLD_START_MS} ms | each the median of {COLD_PER_ROUND} restarts: {} ms (every restart {c0:.1} – {c100:.1}) | {} |",
+                "| cold start → first response | {:.1} ms, median of {} | {:.1} ms ({COLD_START_MS} on a {COLD_REFERENCE_CALIB_MS} ms runner) | each the median of {COLD_PER_ROUND} restarts: {} ms (every restart {c0:.1} – {c100:.1}) | {} |",
                 cold.value,
                 of(cold),
+                self.budget(Timed::Cold),
                 self.cold_rounds.cell(usual, 1),
                 verdict(cold)
             ),
@@ -1501,8 +1528,11 @@ impl Report {
                  before and after each round): \
                  usual (the job's fastest) {cmin:.2} ms, slowest {cmax:.2} ms ({:.1}×). A round run while it was over \
                  {NOISY}× the usual is marked † and left out of the median while most rounds are clean; over budget with \
-                 most rounds marked is *too noisy to judge* (exit 3), never a pass.",
-                cmax / cmin
+                 most rounds marked is *too noisy to judge* (exit 3), never a pass. Cold start's budget is scaled to this \
+                 runner (ADR-0163): {COLD_START_MS} ms on a {COLD_REFERENCE_CALIB_MS} ms one, {:.1} ms here. The CPU: {}.",
+                cmax / cmin,
+                cold_budget(cmin),
+                cpu_model().unwrap_or_else(|| "unknown".into())
             ),
             if stole {
                 format!(
@@ -1635,7 +1665,7 @@ fn run(o: &Opts, dir: &Path) -> Res<Report> {
     // ROUNDS rounds, and more while the list or the cold start can't be judged yet (ADR-0092)
     let mut r = 0;
     while list_rounds.wants_more(fastest(&calibrations), LIST_MS, ROUNDS, MAX_ROUNDS)
-        || cold_rounds.wants_more(fastest(&calibrations), COLD_START_MS, ROUNDS, MAX_ROUNDS)
+        || cold_rounds.wants_more(fastest(&calibrations), cold_budget(fastest(&calibrations)), ROUNDS, MAX_ROUNDS)
     {
         let mut round = Vec::new();
         for i in 0..COLD_PER_ROUND {
@@ -1802,6 +1832,17 @@ fn main() {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    /// The same wisp missed on a slow runner and passed on a fast one (#1271: 151.3 ms at calibration 6.59, 96.9 at
+    /// 5.51); judged per machine both pass, and a real slowdown still misses on either (ADR-0163).
+    #[test]
+    fn cold_start_is_judged_per_machine() {
+        assert!((cold_budget(COLD_REFERENCE_CALIB_MS) - COLD_START_MS).abs() < 1e-9);
+        assert!(151.3 <= cold_budget(6.59) && 96.9 <= cold_budget(5.51));
+        assert!(151.3 * 1.2 > cold_budget(6.59) && 96.9 * 1.6 > cold_budget(5.51), "20 % or 60 % slower misses");
+        assert!((cold_budget(f64::INFINITY) - COLD_START_MS).abs() < 1e-9, "no calibration: the plain budget");
+        assert!((cold_budget(0.0) - COLD_START_MS).abs() < 1e-9);
+    }
 
     fn report(cold: u64, rss_mb: u64, settled: bool, list_us: u64) -> Report {
         report_all(cold, rss_mb, settled, list_us, 150_000, 20_000.0, 44)
