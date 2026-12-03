@@ -8,6 +8,7 @@
 //! look; what a user sets up is its settings, `worktrees.*`, and a project's `worktree:` policy).
 
 pub mod archived;
+pub mod branch;
 pub mod cleanup;
 pub mod done;
 mod du_walk;
@@ -257,6 +258,7 @@ impl Plugin for WorktreesPlugin {
             let st = rel.clone();
             async move { st.release(&ctx, e.session_id.as_str(), e.turn_id.as_str()).await }
         });
+        branch::register(s, &st);
         // archived and idle: a clean worktree goes (its branch stays); a run started for you, once it's done, too (its
         // branch when nothing is on it, ADR-0131: never on a turn ending alone). Changes come in bursts while a task
         // streams, so they're coalesced: one look per session per burst.
