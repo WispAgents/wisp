@@ -37,15 +37,24 @@ use wisp_store::{Location, Query, Store, StoreError, SystemClock};
 
 // tools/budgets.ts `SERVER_BUDGETS`, the one list of the numbers (tools/test/budgets.test.ts fails when these differ)
 const COLD_START_MS: f64 = 150.0;
-/// Cold start is judged per machine (ADR-0163): its budget is `COLD_START_MS` on a runner whose calibration is this
-/// (ms), scaled by this job's own. GitHub's ubuntu runners come in two speeds (calibration ≈ 4.5–6.2 and 6.5–7.4 ms,
-/// cold start ≈ 21× it on both), so the same wisp passed or missed by which one a job landed on.
+/// Cold start is judged per machine (ADR-0163): its budget is `COLD_START_MS` on a runner whose steady calibration
+/// (`steady`) is this (ms), scaled by this job's own. GitHub's ubuntu runners come in more than one speed and cold start
+/// is ≈ 20× the steady calibration on all of them, so the same wisp passed or missed by which one a job landed on.
 const COLD_REFERENCE_CALIB_MS: f64 = 5.5;
 
-/// The cold start budget on a runner whose undisturbed calibration is `usual` ms: `COLD_START_MS` scaled from the
+/// The cold start budget on a runner whose steady calibration is `steady` ms: `COLD_START_MS` scaled from the
 /// reference runner's; the plain budget when the calibration is unknown.
-fn cold_budget(usual: f64) -> f64 {
-    if usual.is_finite() && usual > 0.0 { COLD_START_MS * usual / COLD_REFERENCE_CALIB_MS } else { COLD_START_MS }
+fn cold_budget(steady: f64) -> f64 {
+    if steady.is_finite() && steady > 0.0 { COLD_START_MS * steady / COLD_REFERENCE_CALIB_MS } else { COLD_START_MS }
+}
+
+/// The runner's steady speed, what cold start's budget scales by: the job's second-fastest calibration. The fastest
+/// can be a fluke (2.39 ms among ~7 on a 6975P, which made the budget 65 ms), the median catches slow spells (10.99,
+/// 18.71); over 43 jobs the second-fastest tracked cold start best (ADR-0163). The fastest when there's one.
+fn steady(calibrations: &[f64]) -> f64 {
+    let mut c: Vec<f64> = calibrations.iter().copied().filter(|x| x.is_finite()).collect();
+    c.sort_by(f64::total_cmp);
+    c.get(1).or_else(|| c.first()).copied().unwrap_or(f64::INFINITY)
 }
 const IDLE_RSS_MB: f64 = 120.0;
 const LIST_MS: f64 = 5.0;
@@ -1348,7 +1357,7 @@ impl Report {
     }
     /// `t`'s budget on this job's runner: cold start's is scaled to it (ADR-0163), the others are as written.
     fn budget(&self, t: Timed) -> f64 {
-        if t == Timed::Cold { cold_budget(self.usual()) } else { t.budget() }
+        if t == Timed::Cold { cold_budget(steady(&self.calibrations)) } else { t.budget() }
     }
     fn judge(&self, t: Timed) -> Judged {
         self.rounds(t).judge(self.usual(), self.budget(t))
@@ -1398,7 +1407,7 @@ impl Report {
                 cold.value,
                 cold.clean,
                 self.budget(Timed::Cold),
-                self.usual()
+                steady(&self.calibrations)
             ));
         }
         if !self.rss.settled {
@@ -1529,9 +1538,9 @@ impl Report {
                  usual (the job's fastest) {cmin:.2} ms, slowest {cmax:.2} ms ({:.1}×). A round run while it was over \
                  {NOISY}× the usual is marked † and left out of the median while most rounds are clean; over budget with \
                  most rounds marked is *too noisy to judge* (exit 3), never a pass. Cold start's budget is scaled to this \
-                 runner (ADR-0163): {COLD_START_MS} ms on a {COLD_REFERENCE_CALIB_MS} ms one, {:.1} ms here. The CPU: {}.",
+                 runner (ADR-0163): {COLD_START_MS} ms on a {COLD_REFERENCE_CALIB_MS} ms one (its second-fastest calibration), {:.1} ms here. The CPU: {}.",
                 cmax / cmin,
-                cold_budget(cmin),
+                cold_budget(steady(&self.calibrations)),
                 cpu_model().unwrap_or_else(|| "unknown".into())
             ),
             if stole {
@@ -1665,7 +1674,7 @@ fn run(o: &Opts, dir: &Path) -> Res<Report> {
     // ROUNDS rounds, and more while the list or the cold start can't be judged yet (ADR-0092)
     let mut r = 0;
     while list_rounds.wants_more(fastest(&calibrations), LIST_MS, ROUNDS, MAX_ROUNDS)
-        || cold_rounds.wants_more(fastest(&calibrations), cold_budget(fastest(&calibrations)), ROUNDS, MAX_ROUNDS)
+        || cold_rounds.wants_more(fastest(&calibrations), cold_budget(steady(&calibrations)), ROUNDS, MAX_ROUNDS)
     {
         let mut round = Vec::new();
         for i in 0..COLD_PER_ROUND {
@@ -1836,6 +1845,16 @@ mod tests {
     /// The same wisp missed on a slow runner and passed on a fast one (#1271: 151.3 ms at calibration 6.59, 96.9 at
     /// 5.51); judged per machine both pass, and a real slowdown still misses on either (ADR-0163).
     #[test]
+    fn the_steady_calibration_is_the_second_fastest() {
+        // #1280's own job: one fluke at 2.39 among ~7 made the fastest-based budget 65 ms
+        assert!((steady(&[2.39, 6.62, 7.2, 6.9, 18.7]) - 6.62).abs() < 1e-9);
+        assert!((steady(&[5.0]) - 5.0).abs() < 1e-9);
+        assert!(steady(&[]).is_infinite() && (cold_budget(steady(&[])) - COLD_START_MS).abs() < 1e-9);
+        assert!((steady(&[f64::NAN, 6.0, 7.0]) - 7.0).abs() < 1e-9, "a broken bracket isn't a speed");
+        assert!(119.7 <= cold_budget(steady(&[2.39, 6.62, 7.2, 6.9])), "that job passes");
+    }
+
+    #[test]
     fn cold_start_is_judged_per_machine() {
         assert!((cold_budget(COLD_REFERENCE_CALIB_MS) - COLD_START_MS).abs() < 1e-9);
         assert!(151.3 <= cold_budget(6.59) && 96.9 <= cold_budget(5.51));
@@ -1867,7 +1886,8 @@ mod tests {
             cold_rounds: rounds(&[cold as f64; 5], &[], 1.0),
             list_rounds: rounds(&[list_us as f64 / 1000.0; 5], &[], 1.0),
             patch_rounds: rounds(&[patch_us as f64 / 1000.0; 3], &[], 1.0),
-            calibrations: vec![1.0, 1.2, 1.1],
+            // the reference runner's, so cold start's budget is the plain 150 ms (ADR-0163)
+            calibrations: vec![5.4, 5.5, 5.6],
             rss_before: rss(rss_mb * 1024),
             rss: rss(rss_mb * 1024),
             parts_before: None,
@@ -2172,7 +2192,8 @@ mod tests {
     fn a_miss_exits_1_a_run_too_noisy_to_judge_exits_3_and_says_why() {
         assert_eq!(report(10, 50, true, 1_000).exit_code(), 0);
         let mut r = report(10, 50, true, 1_000);
-        r.list_rounds = rounds(&[9.0, 9.0, 9.0, 4.0, 4.0], &[0, 1, 2], 2.5);
+        // 2.5× the fixture's usual calibration (5.4 ms)
+        r.list_rounds = rounds(&[9.0, 9.0, 9.0, 4.0, 4.0], &[0, 1, 2], 2.5 * 5.4);
         assert!(r.over().is_empty(), "{:?}", r.over());
         let noisy = r.noisy();
         assert_eq!(noisy.len(), 1);
