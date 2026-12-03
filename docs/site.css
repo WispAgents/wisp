@@ -295,3 +295,14 @@ html[data-way='cli'] [data-way-pick='cli'] { color: var(--fg); background: var(-
 @media (prefers-reduced-motion: no-preference) {
   .btn, .card, .logos a { transition: border-color 0.15s, opacity 0.15s; }
 }
+
+/* Send it to my computer, where the browser has no share sheet (in-app browsers): a bottom sheet of ways to send */
+.send-sheet { width: min(100% - 24px, 420px); margin: auto auto 12px; padding: 20px; border: 1px solid var(--line); border-radius: 18px; background: var(--card); color: var(--fg); }
+.send-sheet::backdrop { background: rgb(0 0 0 / 0.45); }
+.send-sheet h2 { margin: 0 0 4px; font-size: 1.15rem; }
+.send-sheet p { margin: 0 0 16px; }
+.send-ways { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.send-link { margin: 12px 0; justify-content: space-between; }
+.send-link .btn { padding: 8px 14px; font-size: 0.9rem; font-family: var(--sans); }
+.send-sheet p code { white-space: nowrap; }
+.send-close { width: 100%; }
