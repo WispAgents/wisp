@@ -29,9 +29,9 @@ fn pages(dir: &Path, out: &mut Vec<PathBuf>) {
 const UNCHECKED: &str = "<!-- example: unchecked -->";
 
 /// The page's yaml code blocks, but those marked [`UNCHECKED`]. Fences are read as Markdown does: a block opened
-/// with N backticks (```` ````yaml ```` when the example itself holds a ```` ``` ````, like a skill's
-/// ```` ```suggestion ````) ends at a line of at least N backticks and nothing else, not at the first ```` ``` ````
-/// inside it (which cut such a block short, and its `crew:` was never seen).
+/// with N backticks (four, when the example itself holds a three-backtick fence, like a skill's suggestion block)
+/// ends at a line of at least N backticks and nothing else, not at the first three-backtick line inside it (which
+/// cut such a block short, and its `crew:` was never seen).
 fn yaml_blocks(text: &str) -> Vec<String> {
     let ticks = |l: &str| l.len() - l.trim_start_matches('`').len();
     let mut out = Vec::new();
