@@ -52,6 +52,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- Crew member page: Activity lists the member's jobs newest first, as the phone does; *N earlier* sits under the
+  list and shows older ones.
 - Task chat: your answer to an agent's question shows as your own message, a bubble on the right like your prompt,
   not a grey tool row; the question gets the ask icon, and neither folds into a run of tool calls.
 - **Phone app: the Tasks list reads at a glance.** Its section heads (*Needs you 6*, *Working*) were the desktop's
