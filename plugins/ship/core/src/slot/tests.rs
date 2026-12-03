@@ -70,6 +70,27 @@ fn a_new_branch_drops_the_old_pr_and_a_move_keeps_it() {
     assert!(t3.repos[0].pr.is_none());
 }
 
+/// #1293: the agent made its own branch in the worktree and attached its PR (`wisp_pr`) while the slot still said
+/// `wisp/<task>`, so it joined `prs` and the Steward never showed. Once the worktree's slot follows the branch, that PR
+/// is the task's own (and leaves `prs`); another attached PR stays attached.
+#[test]
+fn the_attached_pr_of_the_branch_the_worktree_moved_to_becomes_its_own() {
+    let mut t = sync(None, &facts(Some(wt("wisp/task-1")))).unwrap();
+    let mine = PrSummary { branch: "fix/stop-all".into(), ..pr(1293, "OPEN") };
+    let other = PrSummary { branch: "feat/other".into(), ..pr(7, "OPEN") };
+    t.prs = vec![AttachedPr { repo: "o/app".into(), pr: mine.clone() }, AttachedPr { repo: "o/app".into(), pr: other.clone() }];
+    let t2 = sync(Some(t), &facts(Some(wt("fix/stop-all")))).unwrap();
+    assert_eq!(t2.repos[0].pr.as_ref(), Some(&mine));
+    assert_eq!(t2.pr().map(|p| p.number), Some(1293), "the task's own PR: the Steward's");
+    assert_eq!(t2.prs.iter().map(|x| x.pr.number).collect::<Vec<_>>(), [7]);
+    // a detached HEAD never reaches here (the worktrees slot keeps its branch), and an empty branch takes nothing
+    let mut t3 = sync(None, &facts(Some(wt("wisp/task-1")))).unwrap();
+    t3.prs = vec![AttachedPr { repo: "o/app".into(), pr: PrSummary { branch: String::new(), ..pr(8, "OPEN") } }];
+    let t4 = sync(Some(t3), &facts(Some(wt("")))).unwrap();
+    assert!(t4.repos[0].pr.is_none());
+    assert_eq!(t4.prs.len(), 1);
+}
+
 #[test]
 fn archived_and_subagent_facts_follow_the_session() {
     let t = sync(None, &facts(Some(wt("b")))).unwrap();

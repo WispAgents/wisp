@@ -10,7 +10,7 @@ use wisp_ship_core::follow;
 use wisp_ship_core::text::{LOG_LINES, across_note, attach_text, check_log_job, detach_text, log_tail, repo_of_url};
 
 use crate::error::{Result, ShipError};
-use crate::ops::{ShipReq, Shipper};
+use crate::ops::{ShipReq, Shipper, exists};
 use crate::ship::{Out, Ship};
 
 pub const STILL_WORKING: &str = "Still working: wait for it to finish, or stop it.";
@@ -197,12 +197,28 @@ impl Ship {
             .map_err(|e| Refusal::Invalid(format!("gh could not read that PR: {e}").chars().take(300).collect()))?;
         let repo =
             Some(repo_of_url(&pr.url)).filter(|s| !s.is_empty()).or_else(|| task.repos.first().map(|r| r.name.clone())).unwrap_or_default();
-        let own = decide::attach(&mut task, pr.clone(), repo)?;
+        let live = self.live_branches(call, &task).await;
+        let own = decide::attach(&mut task, pr.clone(), repo, &live)?;
         task.pushed_at = self.shipper.now(); // followed closely for a while
         let text = attach_text(&pr, own, prs_of(&task).len());
         self.save(task);
         self.recheck(call, session, false).await.ok();
         Ok(Attached { pr, own, text })
+    }
+
+    /// Each repo's checked-out branch now, in order ("" when its folder is gone or git can't tell): the branch an
+    /// agent made in its worktree counts as the task's own before the turn ends and the worktree's slot follows it.
+    async fn live_branches(&self, call: &Call, task: &ShipTask) -> Vec<String> {
+        join_all(task.repos.iter().map(|r| async move {
+            if !exists(&r.worktree.path).await {
+                return String::new();
+            }
+            match self.shipper.repo(call, &r.worktree.path).await {
+                Ok(repo) => repo.status(call).await.map(|s| s.branch).unwrap_or_default(),
+                Err(_) => String::new(),
+            }
+        }))
+        .await
     }
 
     /// The PR panel: every PR of the task in full, its own first. Reading them refreshes the card; a PR

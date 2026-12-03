@@ -156,6 +156,30 @@ fn a_task_across_repos_ships_only_those_with_news() {
     assert!(!shipping_start(&ShipTask { repos: repos.to_vec(), ..ShipTask::default() }, &[0], 0).update);
 }
 
+/// #1293: the agent made `fix/stop-all` in its worktree (made on `wisp/repo`) and opened its PR from it. Attached
+/// while the worktree is on that branch, it's the task's own at once (the Steward's), not an attached one; a PR of a
+/// branch the worktree isn't on stays attached.
+#[test]
+fn attach_takes_the_pr_of_the_branch_the_worktree_is_on_now_as_its_own() {
+    let mut task = ShipTask { repos: vec![repo("repo", None)], ..ShipTask::default() };
+    let pr = |n: u64, branch: &str| PrSummary {
+        number: n,
+        url: format!("https://github.com/acme/repo/pull/{n}"),
+        state: "OPEN".into(),
+        branch: branch.into(),
+        ..PrSummary::default()
+    };
+    let live = ["fix/stop-all".to_owned()];
+    assert_eq!(attach(&mut task, pr(7, "feat/other"), "repo".into(), &live), Ok(false));
+    assert_eq!(attach(&mut task, pr(1293, "fix/stop-all"), "repo".into(), &live), Ok(true));
+    assert_eq!(task.pr().map(|p| p.number), Some(1293));
+    assert_eq!(task.prs.iter().map(|x| x.pr.number).collect::<Vec<_>>(), [7]);
+    // git couldn't tell (""), or a PR without a branch: never own by accident
+    let mut t2 = ShipTask { repos: vec![repo("repo", None)], ..ShipTask::default() };
+    assert_eq!(attach(&mut t2, pr(8, ""), "repo".into(), &[String::new()]), Ok(false));
+    assert!(t2.pr().is_none());
+}
+
 /// v1 "wisp_pr: an agent attaches several PRs to its task; they are followed and merged like shipped ones".
 #[test]
 fn attach_and_detach() {
@@ -167,15 +191,15 @@ fn attach_and_detach() {
         branch: format!("feat/{name}"),
         ..PrSummary::default()
     };
-    assert_eq!(attach(&mut task, ext(901, "docs"), "docs".into()), Ok(false));
-    assert_eq!(attach(&mut task, ext(902, "api"), "api".into()), Ok(false));
-    assert_eq!(attach(&mut task, ext(901, "docs"), "docs".into()), Ok(false), "again: no duplicate");
+    assert_eq!(attach(&mut task, ext(901, "docs"), "docs".into(), &[]), Ok(false));
+    assert_eq!(attach(&mut task, ext(902, "api"), "api".into(), &[]), Ok(false));
+    assert_eq!(attach(&mut task, ext(901, "docs"), "docs".into(), &[]), Ok(false), "again: no duplicate");
     let listed: Vec<(String, u64)> = task.prs.iter().map(|x| (x.repo.clone(), x.pr.number)).collect();
     assert_eq!(listed, [("docs".into(), 901), ("api".into(), 902)]);
     assert!(task.pr().is_none(), "not the task's own PR");
     // the PR of the task's own branch becomes the one Ship it pushes to
     let own = PrSummary { branch: "wisp/repo".into(), ..ext(903, "repo") };
-    assert_eq!(attach(&mut task, own, "repo".into()), Ok(true));
+    assert_eq!(attach(&mut task, own, "repo".into(), &[]), Ok(true));
     assert_eq!(task.pr().map(|p| p.number), Some(903));
     assert_eq!(task.prs.len(), 2);
     assert!(detach(&mut task, "903").is_err_and(|e| e.message().contains("own branch")));
@@ -193,10 +217,10 @@ fn attach_and_detach() {
 fn at_most_twenty_attached() {
     let mut task = ShipTask::default();
     for n in 0..20 {
-        assert_eq!(attach(&mut task, pr(n, "OPEN"), "r".into()), Ok(false));
+        assert_eq!(attach(&mut task, pr(n, "OPEN"), "r".into(), &[]), Ok(false));
     }
-    assert!(attach(&mut task, pr(99, "OPEN"), "r".into()).is_err_and(|e| e.message().contains("at most 20")));
-    assert_eq!(attach(&mut task, pr(3, "MERGED"), "r".into()), Ok(false), "updating one already there is fine");
+    assert!(attach(&mut task, pr(99, "OPEN"), "r".into(), &[]).is_err_and(|e| e.message().contains("at most 20")));
+    assert_eq!(attach(&mut task, pr(3, "MERGED"), "r".into(), &[]), Ok(false), "updating one already there is fine");
 }
 
 /// Property: the sum is the sum, `repos` never exceeds the repo count, and a repo is pending exactly

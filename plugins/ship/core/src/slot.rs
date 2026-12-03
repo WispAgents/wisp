@@ -6,7 +6,7 @@
 use std::collections::BTreeMap;
 
 use serde_json::{Value, json};
-use wisp_ship_api::{ShipRepo, ShipTask, Worktree};
+use wisp_ship_api::{AttachedPr, PrSummary, ShipRepo, ShipTask, Worktree};
 
 /// What ship reads of a session: its folder, its worktree (`ext["wisp.worktrees"]`), whether it's
 /// archived, and whether it's a subagent's (its lead ships).
@@ -102,19 +102,34 @@ pub fn sync(was: Option<ShipTask>, f: &Facts) -> Option<ShipTask> {
     t.child = f.child;
     t.updated_at = t.updated_at.max(f.updated_at);
     if let Some(w) = &f.worktree {
+        let prs = &mut t.prs;
         match t.repos.first_mut() {
             Some(r) if r.worktree == *w => {}
             Some(r) => {
                 if r.worktree.branch != w.branch {
-                    r.pr = None;
+                    r.pr = own_on(r.pr.take(), prs, &w.branch);
                 }
                 r.worktree = w.clone();
                 r.name = repo_name(w);
             }
-            None => t.repos.push(ShipRepo { name: repo_name(w), worktree: w.clone(), pr: None }),
+            None => t.repos.push(ShipRepo { name: repo_name(w), worktree: w.clone(), pr: own_on(None, prs, &w.branch) }),
         }
     }
     (!t.repos.is_empty() || !t.prs.is_empty()).then_some(t)
+}
+
+/// The worktree's PR once it's on `branch`: the one it had if it's that branch's, else the attached PR of that
+/// branch, taken out of `prs` (an agent that made its own branch in the worktree and attached its PR with `wisp_pr`
+/// before the turn ended: it's the task's own, Ship it pushes to it and the Steward keeps it green).
+fn own_on(was: Option<PrSummary>, prs: &mut Vec<AttachedPr>, branch: &str) -> Option<PrSummary> {
+    if branch.is_empty() {
+        return None;
+    }
+    if let Some(p) = was.filter(|p| p.branch == branch) {
+        return Some(p);
+    }
+    let at = prs.iter().position(|x| x.pr.branch == branch)?;
+    Some(prs.remove(at).pr)
 }
 
 /// The row's fields from the slot (`runtime.summary@1`): only those with something to say.

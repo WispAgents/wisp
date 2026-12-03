@@ -15,6 +15,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **The Steward shows on the PR an agent opened from its own branch.** wisp makes a task's worktree on `wisp/<task>`,
+  and agents often make their own branch there (`fix/stop-all`) and open the PR from it. wisp kept the old branch name,
+  so that PR counted as an attached one: no Steward row, Ship it pushing the old branch, a merge deleting the wrong
+  branch and an archived folder coming back without the agent's commits. After each turn the worktree now follows the
+  branch the agent left it on, and a PR attached while the worktree is on its branch is the task's own at once.
 - **Typing a follow-up no longer shakes the task.** On every key the reply box shrank to one line to measure itself, the
   page got shorter, and the turns jumped down by the box's extra lines for a frame before snapping back (every key on an
   Android keyboard, which composes words). Where the task is scrolled is now kept through the measure.
