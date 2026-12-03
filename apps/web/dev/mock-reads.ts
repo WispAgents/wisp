@@ -162,6 +162,8 @@ export const READS: Record<string, Fn> = {
   'budget.compare': () => ({ ops: [], result: [] }),
   'settings.list': (_a, ctx) => ({ ops: [], result: settingsList(ctx) }),
   // sandbox-api Info (enabled, why, logins, env, sandboxes): this computer isn't signed in to a grid that makes them
+  // Mark done's question: the mock has no sandboxes, so Done asks only about folders
+  'sandbox.ofTask': () => ({ ops: [], result: { sandboxes: [] } }),
   'sandbox.info': () => ({ ops: [], result: { enabled: false, why: 'Sign in to a wisp Grid that makes sandboxes', logins: [], env: [], sandboxes: [] } }),
   'resources.kinds': () => ({ ops: [], result: KINDS }),
   // the task's shell starts (no pty behind it: nothing it types comes back)
