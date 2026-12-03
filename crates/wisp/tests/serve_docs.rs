@@ -28,20 +28,48 @@ fn pages(dir: &Path, out: &mut Vec<PathBuf>) {
 /// doesn't see, on the line before the block.
 const UNCHECKED: &str = "<!-- example: unchecked -->";
 
-/// The page's yaml code blocks, but those marked [`UNCHECKED`].
+/// The page's yaml code blocks, but those marked [`UNCHECKED`]. Fences are read as Markdown does: a block opened
+/// with N backticks (four, when the example itself holds a three-backtick fence, like a skill's suggestion block)
+/// ends at a line of at least N backticks and nothing else, not at the first three-backtick line inside it (which
+/// cut such a block short, and its `crew:` was never seen).
 fn yaml_blocks(text: &str) -> Vec<String> {
+    let ticks = |l: &str| l.len() - l.trim_start_matches('`').len();
     let mut out = Vec::new();
-    let mut rest = text;
-    while let Some(at) = rest.find("```yaml\n") {
-        let marked = rest[..at].trim_end().ends_with(UNCHECKED);
-        let body = &rest[at + 8..];
-        let Some(end) = body.find("```") else { break };
-        if !marked {
-            out.push(body[..end].to_owned());
+    let mut lines = text.lines();
+    let mut before = "";
+    while let Some(line) = lines.next() {
+        let open = ticks(line);
+        if open < 3 || line[open..].trim() != "yaml" {
+            if !line.trim().is_empty() {
+                before = line;
+            }
+            continue;
         }
-        rest = &body[end + 3..];
+        let mut body = String::new();
+        for l in lines.by_ref() {
+            let close = ticks(l.trim_end());
+            if close >= open && close == l.trim_end().len() {
+                break;
+            }
+            body.push_str(l);
+            body.push('\n');
+        }
+        if !before.trim_end().ends_with(UNCHECKED) {
+            out.push(body);
+        }
+        before = "";
     }
     out
+}
+
+#[test]
+fn a_longer_fence_holds_a_shorter_one_and_a_marked_block_is_skipped() {
+    let page = "text\n\n````yaml\ncrew:\n  rex:\n    brief: |\n      a ```suggestion block\n      ```\n    role: r\n````\n\n\
+                <!-- example: unchecked -->\n```yaml\nnot: checked\n```\n```yaml\nb: 2\n```\n";
+    let blocks = yaml_blocks(page);
+    assert_eq!(blocks.len(), 2, "{blocks:?}");
+    assert!(blocks[0].contains("role: r") && blocks[0].contains("```suggestion"), "{}", blocks[0]);
+    assert_eq!(blocks[1], "b: 2\n");
 }
 
 /// The `${secret:NAME}` names in a block.
