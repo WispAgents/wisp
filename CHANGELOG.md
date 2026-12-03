@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.0.0-alpha.26] - 2026-12-03
+
 ### Added
 
 - **Add to your phone**: the phone app's *Add computer → Scan from your computer* said to scan a QR code from wisp on
