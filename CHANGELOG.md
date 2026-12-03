@@ -31,6 +31,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   and two lines, and *Add computer* lines up with its title with a full-width *Add*.
 - **Crew and My Stuff on the phone follow *Show tasks from*.** With two computers every member and item showed twice
   whichever was picked; they now show the picked computer's, and search says which computer each crew member is on.
+- **The site's header broke on phones**: on trywisp.dev the header asked for more room than a phone between about 420
+  and 500 px wide has (and more again when Android scales text up), so the "Wisp Agents" name was squeezed under the
+  ALPHA badge. The name now keeps its width and the header drops items as it narrows, with breakpoints that follow the
+  text size. Checked from 320 to 1200 px at 100%, 115% and 130% text: nothing overlaps, clips or overflows.
 - **trywisp.dev's "Send it to my computer" opens a share sheet in in-app browsers.** In X's, Instagram's or LinkedIn's browser on a phone there is no system share sheet, so the button only copied the link and said "paste it to yourself". It now opens the site's own sheet: Email, Messages, WhatsApp, Telegram or Copy link. It also opens when the browser refuses the system share sheet.
 - **Computers kept flipping Online / Offline**: every stream a page or the phone app opened carried the same client id,
   and a wisp closes a stream when another opens under the same id. Two tabs of wisp, or one computer saved twice on

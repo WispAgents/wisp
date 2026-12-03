@@ -457,7 +457,7 @@ ${head}</head>
     <nav class="links" aria-label="Main">
       ${NAV.map(([t, h, c]) => `<a${c ? ` class="${c}"` : ''} href="${h}"${p === h || (h !== '/' && h.length > 1 && p.startsWith(h) && h !== DOCS_URL) ? ' aria-current="page"' : ''}>${t}</a>`).join('\n      ')}
     </nav>
-    <a class="gh" href="${REPO}" rel="noopener">${GH_ICON}<span>GitHub</span></a>
+    <a class="gh" href="${REPO}" rel="noopener" aria-label="GitHub">${GH_ICON}<span>GitHub</span></a>
     <a class="btn ghost demo" href="${DEMO_URL}" target="_blank" rel="noopener" data-cta="demo"><span class="d-long">Book a demo</span><span class="d-short">Demo</span></a>
     <a class="btn primary" href="/app.html">Get the app</a>
   </div>
