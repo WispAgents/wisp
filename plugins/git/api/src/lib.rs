@@ -41,6 +41,7 @@ pub const PERMISSIONS: &[(&str, &str)] = &[
     ("tools", "git:read"),
     ("status", "git:status"),
     ("changes", "git:diff"),
+    ("change_stats", "git:diff"),
     ("diff", "git:diff"),
     ("touched", "git:diff"),
     ("branches", "git:read"),
@@ -124,6 +125,12 @@ pub trait Repo: Send + Sync + std::fmt::Debug + 'static {
     fn status(&self, call: &Call) -> Fut<Status>;
     /// Everything changed since the merge-base with `base`, untracked files whole. None when git can't tell.
     fn changes(&self, call: &Call, base: &str) -> Fut<Option<Changes>>;
+    /// `changes`' per-file counts only, from git's `--numstat` (no line of any file read): what a figure shows. None
+    /// when git can't tell. Additive (2026-12-04): a repo without it reads the full changes and keeps their counts.
+    fn change_stats(&self, call: &Call, base: &str) -> Fut<Option<Vec<FileStat>>> {
+        let full = self.changes(call, base);
+        Box::pin(async move { Ok(full.await?.map(|c| c.stats)) })
+    }
     /// `git diff from [to] -- paths`, parsed.
     fn diff(&self, call: &Call, req: DiffRequest) -> Fut<Body>;
     fn touched(&self, call: &Call, base: &str) -> Fut<Option<Touched>>;

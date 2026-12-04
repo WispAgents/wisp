@@ -1,7 +1,7 @@
 //! The deciders of Ship it and Merge: what to do next given what git and GitHub said, and the words of
 //! each refusal. The host runs the git and gh calls between them.
 
-use wisp_ship_api::{AttachedPr, PrRef, PrSummary, RepoStatus, ShipRepo, ShipTask, Shipping, ToShip, Worktree};
+use wisp_ship_api::{AttachedPr, Changed, PrRef, PrSummary, RepoStatus, ShipRepo, ShipTask, Shipping, ToShip, Worktree};
 
 /// A request Ship it can't do, with v1's words. Invalid is a 400, Conflict a 409.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -212,6 +212,17 @@ pub fn to_ship(statuses: &[RepoStatus], repos: &[ShipRepo]) -> ToShip {
         ahead: sum(|s| s.ahead),
         unpushed: sum(|s| s.unpushed),
         repos: several.then(|| u32::try_from(with).unwrap_or(u32::MAX)),
+    }
+}
+
+/// A worktree's per-file counts (lines added, removed; git's `--numstat`, untracked files included) as the head's
+/// figures.
+pub fn changed(counts: &[(u32, u32)]) -> Changed {
+    let n = |v: u64| u32::try_from(v).unwrap_or(u32::MAX);
+    Changed {
+        files: n(counts.len() as u64),
+        plus: n(counts.iter().map(|c| u64::from(c.0)).sum()),
+        minus: n(counts.iter().map(|c| u64::from(c.1)).sum()),
     }
 }
 

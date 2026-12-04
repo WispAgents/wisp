@@ -6,6 +6,7 @@ pub mod base;
 pub mod diff;
 pub mod hunks;
 pub mod mask;
+pub mod numstat;
 pub mod ops;
 pub mod porcelain;
 pub mod repo_url;

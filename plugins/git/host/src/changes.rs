@@ -8,6 +8,7 @@ use std::path::Path;
 use tokio::task::JoinSet;
 use wisp_git_api::{Body, Changes, DiffRequest, FileDiff, FileStat};
 use wisp_git_core::diff::{UNTRACKED_MAX, finish, parse_diff, untracked_file};
+use wisp_git_core::numstat::{finish_stats, parse_stats};
 use wisp_git_core::porcelain::paths;
 use wisp_git_core::stage::{APPLY_DIFF, hunk_states, hunkable, split_diff};
 
@@ -22,6 +23,15 @@ pub struct Collected {
     pub files: Vec<FileDiff>,
     pub untracked: u32,
     pub staged: Option<u32>,
+}
+
+/// Changes' counts only (`Inner::stats`).
+#[derive(Debug)]
+pub struct Counted {
+    pub base: String,
+    pub at: String,
+    pub stats: Vec<FileStat>,
+    pub untracked: u32,
 }
 
 /// A diff's files sent inline up to this much JSON; past it, a blob ref.
@@ -69,6 +79,29 @@ impl Inner {
         .map_err(|e| GitError::Io(e.to_string()))?;
         let base = base.strip_prefix("refs/remotes/").and_then(|b| b.split_once('/')).map_or(base, |(_, b)| b).to_owned();
         Ok(Some(Collected { base, at, files, untracked: u32::try_from(extra).unwrap_or(u32::MAX), staged: None }))
+    }
+
+    /// `collect`'s counts without its rows: `git diff --numstat` and `--name-status` from the same merge-base (no
+    /// line of any file comes back), untracked files counted as `collect` reads them. Same stats, same order.
+    pub async fn stats(&self, base: &str) -> Result<Option<Counted>> {
+        let Some(at) = self.merge_base("HEAD", base).await? else {
+            return Ok(None);
+        };
+        let common = ["diff", "--relative", "--no-color", "--no-ext-diff", "-M", "-z"];
+        let numstat: Vec<&str> = common.iter().copied().chain(["--numstat", at.as_str()]).collect();
+        let names: Vec<&str> = common.iter().copied().chain(["--name-status", at.as_str()]).collect();
+        let (counts, named, listed) = tokio::join!(
+            self.git.raw(&self.dir, &numstat),
+            self.git.raw(&self.dir, &names),
+            self.git.raw(&self.dir, &["ls-files", "--others", "--exclude-standard", "-z"]),
+        );
+        let mut stats = parse_stats(&String::from_utf8_lossy(&counts?), &String::from_utf8_lossy(&named?));
+        let untracked = paths(&String::from_utf8_lossy(&listed?));
+        let extra = untracked.len().saturating_sub(UNTRACKED_MAX);
+        stats.extend(read_untracked(&self.dir, untracked.into_iter().take(UNTRACKED_MAX).collect()).await.iter().map(FileDiff::stat));
+        finish_stats(&mut stats);
+        let base = base.strip_prefix("refs/remotes/").and_then(|b| b.split_once('/')).map_or(base, |(_, b)| b).to_owned();
+        Ok(Some(Counted { base, at, stats, untracked: u32::try_from(extra).unwrap_or(u32::MAX) }))
     }
 
     pub async fn pack(&self, c: Collected, inline: bool) -> Result<Changes> {

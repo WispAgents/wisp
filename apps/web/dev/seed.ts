@@ -8,6 +8,7 @@ import { accountRows } from './mock-reads.ts';
 import { SEED_ACCOUNTS } from './mock-cloud.ts';
 import { THREAD_TASK, threadRows } from './mock-threads.ts';
 import { MACHINES, machineRows } from './mock-machines.ts';
+import { withChanged } from './mock-git.ts';
 
 /** MOCK_BUSY=1: a busy machine (the machine chip in the top bar). */
 const BUSY = typeof process !== 'undefined' && process.env['MOCK_BUSY'] === '1';
@@ -872,6 +873,8 @@ export function seed(o: { peer: string; now: number; extra: number; harnesses?: 
       },
     })),
   );
+  // the head's Changes +n −n, as wisp.ship counts it onto the row (summary.changed)
+  withChanged(topics as Map<string, { e: string; id: string; v: unknown }[]>);
   return {
     topics,
     plugins: PLUGINS,
@@ -1067,6 +1070,8 @@ export function fromV1(v1: V1Seed, peer: string): Seeded {
   );
   topics.set('machines', []);
   topics.set('stuff', []);
+  // the head's Changes +n −n, as wisp.ship counts it onto the row (summary.changed)
+  withChanged(topics as Map<string, { e: string; id: string; v: unknown }[]>);
   return {
     topics,
     plugins: PLUGINS,

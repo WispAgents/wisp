@@ -188,7 +188,9 @@ impl Ship {
 
     async fn check(&self, call: &Call, session: &str) -> Result<ToShip> {
         let task = self.task(session)?;
-        let next = to_ship(&self.statuses(call, &task).await, &task.repos);
+        // the head's figures with it: both read the same worktree at the same moment
+        let (statuses, ()) = tokio::join!(self.statuses(call, &task), self.count_changed(call, session));
+        let next = to_ship(&statuses, &task.repos);
         let changed = self.tasks.update(session, |t| (t.to_ship != Some(next)).then(|| t.to_ship = Some(next)).is_some()).unwrap_or(false);
         if changed {
             self.emit(Out::ToShip { session: session.into(), to_ship: next });
