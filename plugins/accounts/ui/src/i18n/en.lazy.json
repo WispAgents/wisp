@@ -126,6 +126,7 @@
   "accounts.state.limitUntil": "At its limit until {until}",
   "accounts.general": "General",
   "accounts.search": "Search agents and settings",
+  "accounts.phone.every": "Every agent",
   "accounts.search.none": "No agent or setting matches",
   "accounts.search.noneHint": "Search by a harness's name or a setting, like “model” or “sign in”.",
   "accounts.state.atLimit": "At its limit",
