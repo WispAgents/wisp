@@ -5,6 +5,23 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- Other agents (ACP): a signed-out agent signs in without leaving wisp. Its detail in Settings → Agents lists the
+  agent's own ways to sign in: *Sign in* opens its sign-in page (or runs its login and shows the page and the code,
+  with a box for a code to type back), *Add key* keeps its key in secrets.json. A sign-in that works runs the turn
+  that stopped signed out again. The harness picker and Home show the same for an ACP agent (ADR-0164).
+- Other agents (ACP): a Test that fails says how to fix it, with one button: *Get Node.js* or *Get uv* when npx or
+  uvx is missing (with the install command to copy), *Try it* to start the agent in its ACP mode (`--acp`), *Add key*
+  when it asks for a key, or *Test* again after a network error (ADR-0164).
+
+### Fixed
+
+- The harness picker and Home no longer offer a Sign in that fails for an agent wisp can't sign in through its CLI.
+- Other agents (ACP): Settings → Agents says *Signed out* for a signed-out ACP agent instead of *Ready*, a turn that
+  fails tests the agent again so its detail shows the sign-in, and a program that isn't an ACP agent fails its Test in
+  seconds instead of after two minutes.
+
 ## [1.0.0-alpha.27] - 2026-12-04
 
 ### Added

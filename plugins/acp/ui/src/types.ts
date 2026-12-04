@@ -25,6 +25,60 @@ export interface TestResult {
   signedOut: boolean;
   auth?: string[];
   error?: string;
+  /** the ways it signs in (ADR-0164) */
+  methods?: AuthMethod[];
+  /** a failed test's one fix (ADR-0164) */
+  fix?: Fix;
+}
+
+/** How wisp signs it in with one method: asks it (`authenticate`), keeps keys, or runs its login command. */
+export type AuthKind = 'agent' | 'key' | 'terminal';
+
+export interface AuthVar {
+  name: string;
+  label?: string;
+  secret: boolean;
+  optional: boolean;
+}
+
+export interface AuthMethod {
+  id: string;
+  name: string;
+  description?: string;
+  kind: AuthKind;
+  vars?: AuthVar[];
+  /** where to get the key */
+  link?: string;
+  command?: string;
+  args?: string[];
+  env?: Record<string, string>;
+}
+
+export type FixKind = 'install' | 'args' | 'key' | 'retry';
+
+export interface Fix {
+  kind: FixKind;
+  /** install: the program (Node.js, uv, the agent) */
+  what?: string;
+  url?: string;
+  /** install: a command that installs it, to copy */
+  command?: string;
+  /** args: the command line to start it with instead */
+  line?: string;
+  /** key: the env var it asked for */
+  env?: string;
+}
+
+/** A sign-in under way, or the last one that failed. */
+export interface Signing {
+  method: string;
+  at: number;
+  link?: string;
+  code?: string;
+  /** a terminal login: it reads a code typed back */
+  input: boolean;
+  error?: string;
+  live: boolean;
 }
 
 export interface EnvVar {
@@ -49,6 +103,7 @@ export interface AgentRow {
   enabled: boolean;
   test?: TestResult;
   testing: boolean;
+  signing?: Signing;
 }
 
 export interface RegistryEntry {

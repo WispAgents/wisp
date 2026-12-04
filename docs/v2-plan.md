@@ -508,6 +508,8 @@ turn. When a screen or feature contradicts one, that's a bug: fix it toward the 
   resume, Stop. UI (mock B, picked 2026-12-02): `plugins/acp/ui` on two inputs, the new `shell.settings:agentsAdd`
   (Add an agent: switch, registry, command line) and `shell.settings:harness` (an agent's Test, command, env,
   Remove); a found harness whose check failed says *Can't start*; a harness the runtime dropped leaves the list.
+  Sign-in and start-error fixes inside wisp (owner, 2026-12-04; ADR-0164): **done** — `acp.signIn|signInInput|signInCancel`
+  from the agent's `authMethods`, its detail's and `shell.runner:signin`'s rows, `TestResult.fix` with one button.
   **To do:** map wisp's mode to the agent's ACP session modes (opencode runs shell without asking in Edits); binary archives
 
 ### 4.10 After v2 is 100 %
