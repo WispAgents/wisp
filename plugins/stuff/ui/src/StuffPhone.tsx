@@ -13,6 +13,7 @@ import { phoneImage, phoneThumb } from './card.ts';
 import { publishTargets } from './commands.ts';
 import { useEntries, useTaskTitle, type Entry } from './items.ts';
 import { kindOf } from './kinds.ts';
+import { srcOf } from './media.ts';
 import { cardMeta, computerOf, groupItems, withComputer, kindChips, shownItems, when, type KindFilter } from './model.ts';
 import { pageRun, type Shown } from './page-run.ts';
 import { PaneCards, pinsOf } from './pins.tsx';
@@ -106,8 +107,9 @@ export default function StuffPhonePage(props: { readonly client: PluginClient })
       label: g.label,
       items: g.items.flatMap((it) => {
         const e = byItem().get(it);
-        const image = phoneImage(it);
-        const thumb = image ? undefined : phoneThumb(it);
+        const src = e && srcOf(c, e.key);
+        const image = phoneImage(it, src);
+        const thumb = image ? undefined : phoneThumb(it, src);
         return e
           ? [{ id: e.key, title: it.title || it.name, sub: withComputer(cardMeta(it, t), computer(ownerOf(e.key))), when: when(it.at, now), icon: kindOf(it.kind).icon, ...(image && { image }), ...(thumb && { thumb }), menu: actionsOf(e, items) }]
           : [];
