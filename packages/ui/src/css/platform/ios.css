@@ -14,6 +14,8 @@
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr) auto;
     grid-template-areas: 'top' 'body' 'nav';
+    padding-left: var(--safe-left);
+    padding-right: var(--safe-right);
     background: var(--surface-c0);
     color: var(--on-surface);
     font-family: var(--font-ui);
@@ -22,9 +24,7 @@
     grid-area: top;
     height: auto;
     min-height: calc(var(--bar-h) + var(--safe-top));
-    /* in landscape the bars and panes run under the sensor housing and the rounded corners, edge to edge, and their
-       content keeps clear of them (HIG Layout: safe area); the frame itself isn't inset, or it letterboxed them */
-    padding: var(--safe-top) var(--safe-right) var(--space-0) var(--safe-left);
+    padding: var(--safe-top) var(--space-0) var(--space-0);
     gap: var(--bar-button-gap);
     border-bottom: 0;
     background: var(--surface-c0);
@@ -47,7 +47,6 @@
     border-width: var(--hairline);
   }
   :root[data-platform='ios'] [data-kit='frame'][data-layout='stack'] [data-kit='frame-pane'][data-pane='list'] { background: var(--surface-c0); }
-  :root[data-platform='ios'] [data-kit='frame'][data-layout='stack'] [data-kit='frame-pane'] { padding-inline: var(--safe-left) var(--safe-right); }
   :root[data-platform='ios'] [data-kit='frame'] > [data-kit='frame-body']:last-child { padding-bottom: var(--safe-bottom); }
   /* a pushed page (a task, its side pane; UX 2026-11-18 phone #2): the destinations give way, as HIG's
      hidesBottomBarWhenPushed and an M3 detail screen; the page's own bottom (the reply box) sits on the safe area */
@@ -708,8 +707,7 @@
     width: 100%;
     height: calc(100dvh - var(--safe-top) - var(--sheet-top-gap));
     max-height: none;
-    /* full width in landscape too, as UIKit's sheet there, its content clear of the sensor housing */
-    padding: var(--space-0) var(--safe-right) var(--safe-bottom) var(--safe-left);
+    padding: var(--space-0) var(--space-0) var(--safe-bottom);
     border: 0;
     border-radius: var(--radius-sheet) var(--radius-sheet) var(--space-0) var(--space-0);
     background: var(--surface-grouped-1);
@@ -1359,69 +1357,6 @@
   :root[data-platform='ios'] [data-kit='sheet'] [data-kit='ml-name'] { display: inline; }
   :root[data-platform='ios'] [data-kit='sheet'] [data-kit='it-meta'] { color: var(--on-surface-var); }
   :root[data-platform='ios'] [data-kit='sheet'] [data-kit='it-actions']:empty { display: none; }
-  /* Search: the navigation bar's search field at the top, Cancel at its end, the results in place under it; no
-     keyboard hints */
-  :root[data-platform='ios'] [data-kit='backdrop'][data-place='top'] { background: transparent; }
-  :root[data-platform='ios'] [data-kit='dialog-positioner'][data-place='top'] { place-items: stretch; padding: var(--space-0); }
-  :root[data-platform='ios'] [data-kit='dialog'][data-place='top'] {
-    width: 100%;
-    max-width: none;
-    height: 100dvh;
-    max-height: 100dvh;
-    margin: var(--space-0);
-    padding: var(--safe-top) var(--safe-right) var(--space-0) var(--safe-left);
-    border: 0;
-    border-radius: var(--space-0);
-    background: var(--surface-c0);
-    box-shadow: none;
-    color: var(--on-surface);
-    font-family: var(--font-ui);
-    animation: k-ios-search var(--dur-short) var(--ease-standard);
-  }
-  @keyframes k-ios-search { from { opacity: 0; } }
-  :root[data-platform='ios'] [data-kit='pal-input'] { height: var(--bar-h); gap: var(--space-0); padding: var(--space-0) var(--space-0) var(--space-0) var(--inset); border-bottom: var(--hairline) solid var(--outline); }
-  :root[data-platform='ios'] [data-kit='pal-input'] > [data-kit='icon'] {
-    box-sizing: content-box;
-    height: var(--field-h);
-    padding: var(--space-0) var(--space-2) var(--space-0) var(--space-4);
-    border-radius: var(--radius-md) var(--space-0) var(--space-0) var(--radius-md);
-    background: var(--fill);
-    color: var(--on-surface-var);
-  }
-  :root[data-platform='ios'] [data-kit='pal-input'] > input {
-    height: var(--field-h);
-    padding-right: var(--space-4);
-    border-radius: var(--space-0) var(--radius-md) var(--radius-md) var(--space-0);
-    background: var(--fill);
-    font: var(--type-body);
-    color: var(--on-surface);
-  }
-  :root[data-platform='ios'] [data-kit='pal-input'] > input::placeholder { color: var(--on-surface-var); }
-  :root[data-platform='ios'] [data-kit='pal-input'] > [data-kit='button'] {
-    flex: none;
-    min-width: var(--tap-min);
-    height: var(--tap-min);
-    padding: var(--space-0) var(--inset) var(--space-0) var(--space-4);
-    border: 0;
-    background: transparent;
-    color: var(--primary);
-    font: var(--type-body);
-  }
-  :root[data-platform='ios'] [data-kit='pal-list'] { padding: var(--space-0); }
-  :root[data-platform='ios'] [data-kit='pal-group'] { padding: var(--space-6) var(--inset) var(--space-2); font: var(--type-footnote); text-transform: uppercase; color: var(--on-surface-var); }
-  :root[data-platform='ios'] [data-kit='pal-row'] {
-    height: var(--row-h-1);
-    padding: var(--space-0) var(--inset);
-    border-radius: var(--space-0);
-    box-shadow: inset var(--inset) calc(var(--hairline) * -1) var(--surface-c0), inset var(--space-0) calc(var(--hairline) * -1) var(--outline);
-    color: var(--on-surface);
-    font: var(--type-body);
-  }
-  :root[data-platform='ios'] [data-kit='pal-row'][data-on] { background: transparent; }
-  :root[data-platform='ios'] [data-kit='pal-row']:active { background: color-mix(in srgb, var(--on-surface) calc(var(--state-pressed) * 100%), transparent); }
-  :root[data-platform='ios'] [data-kit='pal-sub'] { font: var(--type-subhead); color: var(--on-surface-var); }
-  :root[data-platform='ios'] [data-kit='pal-kbd'],
-  :root[data-platform='ios'] [data-kit='pal-foot'] { display: none; }
   @media (prefers-reduced-motion: reduce) {
     :root[data-platform='ios'] [data-kit='frame'][data-behind][data-page='main'] [data-kit='frame-pane'][data-pane='main'],
     :root[data-platform='ios'] [data-kit='dialog'][data-place='top'] { animation: none; }
@@ -1857,86 +1792,4 @@
   :root[data-platform='ios'] [data-part='pr.strip.bar'] [data-kit='icon-button'],
   :root[data-platform='ios'] [data-part='ship.run.bar'] [data-kit='button'],
   :root[data-platform='ios'] [data-part='ship.run.bar'] [data-kit='icon-button'] { min-height: var(--tap-min); }
-}
-
-@layer kit {
-  /* An iPhone in landscape (the compact vertical size class, under 480 pt; owner 2026-12-04: "landscape mode sucks"):
-     the height is the scarce thing. As UIKit does there, a root page has no large title (it is the inline one, its
-     search a bar button), the tab bar puts each title beside its glyph on one short row, the task's details scroll away
-     with its turns and the reply box is one line (the text, then its tools and Send), so the turns keep the screen. */
-  @media (not (min-height: 480px)) {
-    :root[data-platform='ios'] [data-kit='app-bar'][data-large] [data-kit='app-bar-large'] { height: 0; padding-bottom: 0; opacity: 0; }
-    :root[data-platform='ios'] [data-kit='app-bar'][data-large] [data-kit='app-bar-search'] { max-height: 0; padding-bottom: 0; opacity: 0; }
-    :root[data-platform='ios'] [data-kit='app-bar'][data-large] [data-kit='app-bar-title'] { opacity: 1; pointer-events: auto; }
-    :root[data-platform='ios'] [data-kit='app-bar'][data-large] [data-kit='app-bar-row'] {
-      grid-template-columns: minmax(0, 1fr) minmax(0, max-content) minmax(max-content, 1fr);
-    }
-    :root[data-platform='ios'] [data-kit='app-bar'][data-large]:not([data-collapsed]) [data-kit='app-bar-actions'] { grid-column: 3; }
-    :root[data-platform='ios'] [data-kit='app-bar'][data-kind='root']:not([data-collapsed]) [data-kit='app-bar-search-icon'] { display: contents; }
-    :root[data-platform='ios'] [data-kit='nav-bar'] { height: calc(var(--tap-min) + var(--safe-bottom)); }
-    :root[data-platform='ios'] [data-kit='nav-item'] { flex-direction: row; justify-content: center; align-items: center; gap: var(--space-3); padding: var(--space-0) var(--space-1); }
-    :root[data-platform='ios'] [data-kit='nav-pill'] > [data-kit='icon'] { width: var(--size-icon-lg); height: var(--size-icon-lg); }
-    :root[data-platform='ios'] [data-kit='nav-label'] { font: var(--type-footnote); }
-    :root[data-platform='ios'] [data-kit='split-head'] { min-height: var(--bar-h); padding-block: var(--space-2); }
-    /* a sheet has no medium detent in the compact height (UISheetPresentationController): half of 393 pt left Reply
-       options a 120 pt list */
-    :root[data-platform='ios'] [data-kit='sheet'][data-detent='medium'] { height: calc(100dvh - var(--safe-top) - var(--sheet-top-gap)); }
-    :root[data-platform='ios'] [data-kit='it-bar'] { position: static; }
-    :root[data-platform='ios'] [data-kit='it-dock'] { padding-top: var(--space-3); --dock-floor: var(--space-4); }
-    :root[data-platform='ios'] [data-kit='overlap-strip'] { margin-bottom: var(--space-3); }
-    /* the task's head is one row: Changes is its icon and figures (the figures say what it opens), so the title keeps
-       its room beside Ship and Done */
-    :root[data-platform='ios'] [data-kit='head-act'][data-part~='split.changes'] > [data-text='control'] { display: none; }
-    /* beside an open side pane: Ship and Done are their glyphs too, or the title was cut to "Fix t…" */
-    :root[data-platform='ios'] [data-kit='frame'][data-side] [data-kit='split-head'] [data-part~='split.ship'] > [data-text='control'],
-    :root[data-platform='ios'] [data-kit='frame'][data-side] [data-kit='head-act'][data-part~='split.done'] > [data-text='control'] { display: none; }
-    /* the reply box on one line: the text first, its tools and Send after it on the text's last line; what sits over
-       the text (queued replies, a hold, the goal) keeps the box's whole width above that line */
-    :root[data-platform='ios'] [data-kit='it-dock'] [data-kit='reply-box'] {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) auto;
-      grid-auto-flow: row dense;
-      align-items: end;
-      column-gap: var(--space-2);
-      padding-block: var(--space-1);
-    }
-    :root[data-platform='ios'] [data-kit='it-dock'] [data-kit='reply-box'] > * { grid-column: 1 / -1; }
-    :root[data-platform='ios'] [data-kit='it-dock'] [data-kit='reply-box'] > [data-kit='c-top']:empty { display: none; }
-    :root[data-platform='ios'] [data-kit='it-dock'] [data-kit='reply-box'] > [data-kit='mn-wrap'] { grid-column: 1; align-self: center; }
-    :root[data-platform='ios'] [data-kit='it-dock'] [data-kit='reply-box'] > [data-kit='c-bar'] { grid-column: 2; max-width: 60vw; }
-    /* typing (landscape QA 2026-12-04: the text wrapped in a 140 px column beside the tools): the mode chip folds to its
-       icons, as it does when cut, and the mic steps aside (the keyboard that's up has its own) */
-    :root[data-platform='ios'] [data-kit='it-dock'] [data-kit='reply-box']:focus-within [data-kit='c-opts'] > [data-kit='c-opts-mode'],
-    :root[data-platform='ios'] [data-kit='it-dock'] [data-kit='reply-box']:focus-within [data-part~='composer.mic'] { display: none; }
-  }
-  /* landscape A (owner's pick, 2026-12-04, design/mockups/phone-landscape-A.png), the iPhone's side by side (a Pro Max):
-     the Tasks bar is the list column's own head and the open task runs the full height beside it, over the tab bar */
-  @media (not (min-height: 480px)) and (min-width: 900px) {
-    /* the list's column holds the left inset and the last column the right one: the panes run under the sensor housing,
-       their content clear of it */
-    :root[data-platform='ios'] [data-kit='frame'][data-layout='split'] {
-      grid-template-columns: calc(var(--k-sb-w) + var(--safe-left)) minmax(0, 1fr);
-      grid-template-rows: auto minmax(0, 1fr) auto;
-      grid-template-areas: 'top main' 'list main' 'nav nav';
-    }
-    :root[data-platform='ios'] [data-kit='frame'][data-layout='split'][data-side] {
-      grid-template-columns: calc(var(--k-sb-w) + var(--safe-left)) minmax(0, 1fr) calc(var(--k-side-w) + var(--safe-right));
-      grid-template-areas: 'top main side' 'list main side' 'nav nav nav';
-    }
-    :root[data-platform='ios'] [data-kit='frame'][data-layout='split'][data-list='closed'] { grid-template-columns: var(--space-0) minmax(0, 1fr); }
-    :root[data-platform='ios'] [data-kit='frame'][data-layout='split'][data-list='closed'][data-side] {
-      grid-template-columns: var(--space-0) minmax(0, 1fr) calc(var(--k-side-w) + var(--safe-right));
-    }
-    :root[data-platform='ios'] [data-kit='frame'][data-layout='split'][data-list='closed'] > [data-kit='frame-top'] { display: none; }
-    :root[data-platform='ios'] [data-kit='frame'][data-layout='split'] > [data-kit='frame-top'] { min-width: 0; padding-right: var(--space-0); border-right: var(--hairline) solid var(--outline); }
-    :root[data-platform='ios'] [data-kit='frame'][data-layout='split'] [data-kit='frame-pane'][data-pane='list'] { padding-left: var(--safe-left); }
-    :root[data-platform='ios'] [data-kit='frame'][data-layout='split'] [data-kit='frame-pane'][data-pane='main'] { padding-right: var(--safe-right); }
-    :root[data-platform='ios'] [data-kit='frame'][data-layout='split'][data-list='closed'] [data-kit='frame-pane'][data-pane='main'] { padding-left: var(--safe-left); }
-    :root[data-platform='ios'] [data-kit='frame'][data-layout='split'][data-side] [data-kit='frame-pane'][data-pane='main'] { padding-right: var(--space-0); }
-    :root[data-platform='ios'] [data-kit='frame'][data-layout='split'] [data-kit='frame-pane'][data-pane='side'] { padding-right: var(--safe-right); }
-    :root[data-platform='ios'] [data-kit='frame'][data-layout='split'] > [data-kit='frame-body'] { display: contents; }
-    :root[data-platform='ios'] [data-kit='frame'][data-layout='split'] [data-kit='frame-pane'][data-pane='list'] { grid-area: list; }
-    :root[data-platform='ios'] [data-kit='frame'][data-layout='split'] [data-kit='frame-pane'][data-pane='main'] { grid-area: main; }
-    :root[data-platform='ios'] [data-kit='frame'][data-layout='split'] [data-kit='frame-pane'][data-pane='side'] { grid-area: side; }
-  }
 }
