@@ -29,11 +29,12 @@
     opacity: 0; transform: scale(0.85); transition: opacity 0.14s, transform 0.14s var(--ease), color 0.14s; pointer-events: none;
   }
   [data-kit='cmt-add']:hover { color: var(--accent-ink); }
-  [data-kit='answer-block']:hover > [data-kit='cmt-add'], [data-kit='cmt-add']:focus-visible, [data-kit='cmt-add'][data-on] { opacity: 1; transform: none; pointer-events: auto; }
-  /* a finger needs more room than a pointer; a tap on the block is its hover */
+  [data-kit='answer-block']:hover > [data-kit='cmt-add'], [data-kit='answer-block'][data-cmt-touch] > [data-kit='cmt-add'], [data-kit='cmt-add']:focus-visible, [data-kit='cmt-add'][data-on] { opacity: 1; transform: none; pointer-events: auto; }
+  /* a finger needs more room than a pointer; a touch on the block shows it (data-cmt-touch, answer-comments.tsx) */
   @media (hover: none) {
     [data-kit='cmt-add'] { width: 34px; height: 34px; top: -20px; right: -8px; }
     [data-kit='cmt-add']::before { content: ''; position: absolute; inset: -5px; }
+    [data-kit='cmt-add'][data-whole] { opacity: 1; transform: none; pointer-events: auto; }
   }
 
   /* marks: a number at the end of the words, a ring and a corner number on a whole block */
