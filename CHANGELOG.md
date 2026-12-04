@@ -19,6 +19,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A zoomed picture can be moved on the phone.** Opening a picture full screen and zooming in left you stuck on
+  the spot you tapped. Now a finger (or the mouse) drags a zoomed picture around, stopping at its edges, and two
+  fingers pinch it in and out. The tap that ends a drag no longer zooms back out.
 - **A picture's Download button is the size of its neighbours on the phone.** On Android it was a small 28 px link
   with a 15 px icon between Copy and Save to My Stuff (40 px, 24 px icons); it is now the same kit button as theirs.
 - **Swiping a task done on the phone finishes.** A swiped row with something animating in it (a crew member's

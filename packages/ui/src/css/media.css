@@ -106,6 +106,15 @@
   [data-kit='viewer'][data-zoomed] [data-kit='viewer-img'] {
     cursor: zoom-out;
   }
+  /* the viewer's own drag and pinch, not the page's scroll or zoom; a video keeps its controls' gestures */
+  [data-kit='viewer']:not([data-video]) {
+    touch-action: none;
+  }
+  /* a drag or pinch follows the fingers, no easing behind them */
+  [data-kit='viewer'][data-gesture] [data-kit='viewer-img'] {
+    cursor: grabbing;
+    transition: none;
+  }
   [data-kit='viewer-vid'] {
     background: var(--term-bg);
   }
