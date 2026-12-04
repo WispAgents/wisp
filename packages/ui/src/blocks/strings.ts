@@ -27,6 +27,7 @@ export const BLOCK_STRINGS = {
   'block.comment.save': 'Comment',
   'block.comment.cancel': 'Cancel',
   'block.comment.hint': '⌘↵ to keep it · it goes with your next follow-up',
+  'block.comment.hint.touch': 'It goes with your next follow-up',
   ...CONTENT_STRINGS,
   ...RICH_STRINGS,
 } as const;

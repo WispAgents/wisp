@@ -16,7 +16,8 @@ export interface CommentCardProps extends KitProps {
   readonly onInput: (v: string) => void;
   readonly onSave: () => void;
   readonly onCancel: () => void;
-  readonly labels: { readonly save: string; readonly cancel: string; readonly hint: string };
+  /** `touchHint`: the hint on a touch screen, which has no ⌘↵ (v1 dropped its keys there). Additive (2026-12-04). */
+  readonly labels: { readonly save: string; readonly cancel: string; readonly hint: string; readonly touchHint?: string };
 }
 
 export function CommentCard(props: CommentCardProps): JSX.Element {
@@ -48,7 +49,10 @@ export function CommentCard(props: CommentCardProps): JSX.Element {
         }}
       />
       <div data-kit="cmt-foot">
-        <span data-kit="cmt-hint">{props.labels.hint}</span>
+        <span data-kit="cmt-hint" data-touch-alt={props.labels.touchHint === undefined ? undefined : ''}>
+          {props.labels.hint}
+        </span>
+        <Show when={props.labels.touchHint}>{(h) => <span data-kit="cmt-hint" data-touch="">{h()}</span>}</Show>
         <button type="button" data-kit="button" data-variant="ghost" data-size="sm" onClick={() => props.onCancel()}>
           <span data-kit="button-content">
             <span data-kit="button-label">{props.labels.cancel}</span>

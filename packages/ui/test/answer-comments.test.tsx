@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { createSignal } from 'solid-js';
 import { mount, part, tick } from './helpers.tsx';
 import { Answer, type AnswerCommentAt, type AnswerCommentMark } from '../src/index.ts';
-import { locate, quoteOf } from '../src/blocks/comment-range.ts';
+import { COMMENT_WORDS, locate, quoteOf } from '../src/blocks/comment-range.ts';
 
 describe('F-page-10: comments on an answer (v1 comments.js)', () => {
   test('F-page-10: locate_finds_the_words_across_text_nodes_with_whitespace_runs_as_one_v1_find_range', () => {
@@ -66,5 +66,56 @@ describe('F-page-10: comments on an answer (v1 comments.js)', () => {
     expect(added).toEqual([]);
     const share = mount(() => <Answer blocks={[{ type: 'markdown', text: 'Hi' }]} ctx={{}} />);
     expect(share.querySelector('[data-part="answer.block.comment"]')).toBeNull();
+  });
+
+  // 2026-12-04 (comments on a phone): a finger has no hover, so a block's Comment came up only where the browser
+  // happens to keep a tap's :hover; the block a finger touches now shows it (v1 comments.js `cmt-touch`)
+  const host = (n = 1) => {
+    const comment = { marks: () => [], next: () => n, label: (at: AnswerCommentAt) => `Text · ${at.i}`, add: () => undefined };
+    const blocks = [
+      { type: 'markdown', text: 'One two three' },
+      { type: 'markdown', text: 'Four five six' },
+      { type: 'task', id: 'abc' },
+    ];
+    return mount(() => <Answer blocks={blocks} ctx={{ comment }} />);
+  };
+  const touchDown = (el: Element, pointerType = 'touch'): void => void el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerType, isPrimary: true }));
+
+  test('F-page-10: a_finger_on_a_block_brings_up_its_comment_and_another_block_or_elsewhere_takes_it_away', () => {
+    const box = host();
+    const [a, b] = [...box.querySelectorAll('[data-kit="answer-block"]')];
+    if (!a || !b) throw new Error('no blocks');
+    touchDown(a.querySelector('p') ?? a);
+    expect(a.hasAttribute('data-cmt-touch')).toBe(true);
+    touchDown(b.querySelector('p') ?? b);
+    expect(a.hasAttribute('data-cmt-touch'), 'one block at a time').toBe(false);
+    expect(b.hasAttribute('data-cmt-touch')).toBe(true);
+    touchDown(document.body);
+    expect(b.hasAttribute('data-cmt-touch'), 'a touch elsewhere lets it go').toBe(false);
+    touchDown(a, 'mouse');
+    expect(a.hasAttribute('data-cmt-touch'), 'a mouse has its hover').toBe(false);
+    const css = Object.entries(import.meta.glob<string>('../src/css/answer-comments.css', { query: '?raw', import: 'default', eager: true }))[0]?.[1] ?? '';
+    expect(css).toContain("[data-kit='answer-block'][data-cmt-touch] > [data-kit='cmt-add']");
+  });
+
+  test('F-page-10: a_block_that_is_one_control_keeps_its_comment_up_on_touch_and_others_do_not', () => {
+    const box = host();
+    const adds = [...box.querySelectorAll<HTMLElement>('[data-part="answer.block.comment"]')];
+    expect(adds.map((b) => b.closest('[data-kit="answer-block"]')?.getAttribute('data-type') + ':' + b.hasAttribute('data-whole'))).toEqual(['markdown:false', 'markdown:false', 'task:true']);
+  });
+
+  test('F-page-10: words_handed_to_a_block_by_the_phone_menu_open_the_card_on_those_words', () => {
+    const box = host();
+    const b = box.querySelectorAll('[data-kit="answer-block"]')[1] as HTMLElement;
+    const text = b.querySelector('p')?.firstChild as Text;
+    const r = document.createRange();
+    r.setStart(text, 5);
+    r.setEnd(text, 9);
+    b.dispatchEvent(new CustomEvent(COMMENT_WORDS, { detail: r }));
+    const card = part('answer.comment.card');
+    expect(card?.querySelector('[data-kit="cmt-code"]')?.textContent).toBe('five');
+    expect(card?.textContent).toContain('Text · 1');
+    // a hint for a finger too (no ⌘↵ on a phone)
+    expect([...(card?.querySelectorAll('[data-kit="cmt-hint"]') ?? [])].map((h) => h.hasAttribute('data-touch'))).toEqual([false, true]);
   });
 });
