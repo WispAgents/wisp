@@ -29,6 +29,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **The Shell opens on the phone apps.** Opening Shell in a task's side pane on Android or iPhone showed "This part of
+  wisp hit an error" instead of the terminal. It opens now, with its key row above the keyboard.
 - **The phone apps work in landscape.** On Android the navigation rail was drawn over the top bar and the task list,
   its labels cut to "Ta", "C", "S", and the task's header and reply box left almost no room for the conversation. On a
   large iPhone the iPad sidebar opened and pushed the task off the screen. In landscape the bars are now shorter, the
