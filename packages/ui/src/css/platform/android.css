@@ -56,7 +56,9 @@
 
   @media (min-width: 600px) {
     :root[data-platform='android'] [data-kit='frame'] {
-      grid-template-columns: var(--nav-rail-w) minmax(0, 1fr);
+      /* the rail's column holds the cutout's inset too (a phone in landscape): the rail is padded past the cutout, so a
+         column of only --nav-rail-w drew it over the top bar and the list, its labels cut to "Ta", "C" */
+      grid-template-columns: calc(var(--nav-rail-w) + var(--safe-left)) minmax(0, 1fr);
       grid-template-rows: auto minmax(0, 1fr);
       grid-template-areas: 'nav top' 'nav body';
       padding-left: 0;
@@ -1863,4 +1865,43 @@
   :root[data-platform='android'] [data-part='pr.strip.bar'] [data-kit='icon-button'],
   :root[data-platform='android'] [data-part='ship.run.bar'] [data-kit='button'],
   :root[data-platform='android'] [data-part='ship.run.bar'] [data-kit='icon-button'] { min-height: var(--tap-min); }
+}
+
+@layer kit {
+  /* A phone in landscape (M3 compact height class, < 480 dp; owner 2026-12-04: "landscape mode sucks"): the height is
+     the scarce thing, so the chrome gives it back to the content. The top app bar is the landscape action bar (48 dp),
+     the rail starts under it with its destinations closer, the FAB is its icon, a pushed page takes the whole width
+     (the rail gives way, as the navigation bar does in portrait), the task's details scroll away with its turns and the
+     reply box is one line (the text, then its tools and Send), so the turns keep most of the screen. */
+  @media (not (min-height: 480px)) {
+    :root[data-platform='android'] [data-kit='frame'] { --bar-h: var(--bar-h-land); }
+    :root[data-platform='android'] [data-kit='nav-bar'] { gap: var(--space-2); padding-top: calc(var(--safe-top) + var(--space-4)); }
+    :root[data-platform='android'] [data-kit='fab'][data-extended] { gap: var(--space-0); padding: var(--space-0) calc((var(--fab) - var(--fab-icon)) / 2); }
+    :root[data-platform='android'] [data-kit='fab'][data-extended] > [data-kit='fab-label'] { max-width: 0; opacity: 0; }
+    :root[data-platform='android'] [data-kit='frame'][data-pushed] {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: auto minmax(0, 1fr);
+      grid-template-areas: 'top' 'body';
+      padding-left: var(--safe-left);
+    }
+    :root[data-platform='android'] [data-kit='frame'][data-pushed] > [data-kit='frame-nav'] { display: none; }
+    :root[data-platform='android'] [data-kit='split-head'] { min-height: var(--bar-h); padding-block: var(--space-2); }
+    :root[data-platform='android'] [data-kit='it-bar'] { position: static; }
+    :root[data-platform='android'] [data-kit='it-dock'] { padding-top: var(--space-3); --dock-floor: var(--space-4); }
+    :root[data-platform='android'] [data-kit='overlap-strip'] { margin-bottom: var(--space-3); }
+    /* the reply box on one line: the text first, its tools and Send after it on the text's last line; what sits over
+       the text (queued replies, a hold, the goal) keeps the box's whole width above that line */
+    :root[data-platform='android'] [data-kit='it-dock'] [data-kit='reply-box'] {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      grid-auto-flow: row dense;
+      align-items: end;
+      column-gap: var(--space-2);
+      padding-block: var(--space-1);
+    }
+    :root[data-platform='android'] [data-kit='it-dock'] [data-kit='reply-box'] > * { grid-column: 1 / -1; }
+    :root[data-platform='android'] [data-kit='it-dock'] [data-kit='reply-box'] > [data-kit='c-top']:empty { display: none; }
+    :root[data-platform='android'] [data-kit='it-dock'] [data-kit='reply-box'] > [data-kit='mn-wrap'] { grid-column: 1; align-self: center; }
+    :root[data-platform='android'] [data-kit='it-dock'] [data-kit='reply-box'] > [data-kit='c-bar'] { grid-column: 2; max-width: 60vw; }
+  }
 }

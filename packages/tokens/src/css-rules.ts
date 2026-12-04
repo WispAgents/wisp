@@ -313,8 +313,9 @@ export interface PlatformSheetProblem {
   readonly message: string;
 }
 
-/** M3 window size classes (compact < 600 dp, expanded ≥ 840 dp) and the browser's split (900): the only px in a query. */
-export const PLATFORM_BREAKPOINTS: ReadonlySet<number> = new Set([600, 840, 900]);
+/** M3 window size classes (width: compact < 600 dp, expanded ≥ 840 dp; height: compact < 480 dp, a phone in landscape)
+ * and the browser's split (900): the only px in a query. */
+export const PLATFORM_BREAKPOINTS: ReadonlySet<number> = new Set([480, 600, 840, 900]);
 
 export interface PlatformRule {
   readonly selector: string;

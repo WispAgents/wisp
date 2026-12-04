@@ -229,6 +229,14 @@ Each screen lists what it holds (v1's features, Part B and docs/v1-features.md) 
 - Under 600 dp: one pane, the bottom bar. 600–839: rail (Android) / tab bar (iOS), one pane. From 840: list and task
   side by side (Android list-detail; iPad split view), the side panel as a third pane from 1200.
 - A foldable's hinge is never under a pane's edge (Android `WindowLayoutInfo`, through the platform module).
+- A phone in landscape is the compact *height* class (under 480 dp / pt; owner 2026-12-04). Height is what's scarce, so
+  the chrome gives it back: Android's top app bar is the landscape action bar (48 dp), the rail's column holds the
+  cutout's inset and its destinations start under the bar, the FAB is its icon, and a pushed page takes the whole width
+  (the rail gives way as the bottom bar does in portrait). iOS has no large title there (the inline title, search as a
+  bar button, as UIKit does), its tab bar puts each title beside its glyph on one 44 pt row, and the iPad sidebar needs
+  480 pt of height too, so a Pro Max (932 pt wide) keeps the tab bar. On both, the task's details scroll away with its
+  turns and its reply box is one line (the text, then its tools and Send); an open side pane takes the list's place under
+  1180 dp, as in the browser.
 
 ## A.4 Gestures and their visible twins
 

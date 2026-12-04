@@ -103,8 +103,9 @@
     text-align: center;
   }
 
-  /* iPad (regular width): the sidebar, 320 pt, icon and title on one row, the selected row filled */
-  @media (min-width: 900px) {
+  /* iPad (regular width): the sidebar, 320 pt, icon and title on one row, the selected row filled. Not an iPhone in
+     landscape (a Pro Max is 932 pt wide but under 480 tall): the 320 pt sidebar left the task pane running off screen */
+  @media (min-width: 900px) and (min-height: 480px) {
     :root[data-platform='ios'] [data-kit='frame'] {
       grid-template-columns: var(--nav-rail-w) minmax(0, 1fr);
       grid-template-rows: auto minmax(0, 1fr);
@@ -1851,4 +1852,43 @@
   :root[data-platform='ios'] [data-part='pr.strip.bar'] [data-kit='icon-button'],
   :root[data-platform='ios'] [data-part='ship.run.bar'] [data-kit='button'],
   :root[data-platform='ios'] [data-part='ship.run.bar'] [data-kit='icon-button'] { min-height: var(--tap-min); }
+}
+
+@layer kit {
+  /* An iPhone in landscape (the compact vertical size class, under 480 pt; owner 2026-12-04: "landscape mode sucks"):
+     the height is the scarce thing. As UIKit does there, a root page has no large title (it is the inline one, its
+     search a bar button), the tab bar puts each title beside its glyph on one short row, the task's details scroll away
+     with its turns and the reply box is one line (the text, then its tools and Send), so the turns keep the screen. */
+  @media (not (min-height: 480px)) {
+    :root[data-platform='ios'] [data-kit='app-bar'][data-large] [data-kit='app-bar-large'] { height: 0; padding-bottom: 0; opacity: 0; }
+    :root[data-platform='ios'] [data-kit='app-bar'][data-large] [data-kit='app-bar-search'] { max-height: 0; padding-bottom: 0; opacity: 0; }
+    :root[data-platform='ios'] [data-kit='app-bar'][data-large] [data-kit='app-bar-title'] { opacity: 1; pointer-events: auto; }
+    :root[data-platform='ios'] [data-kit='app-bar'][data-large] [data-kit='app-bar-row'] {
+      grid-template-columns: minmax(0, 1fr) minmax(0, max-content) minmax(max-content, 1fr);
+    }
+    :root[data-platform='ios'] [data-kit='app-bar'][data-large]:not([data-collapsed]) [data-kit='app-bar-actions'] { grid-column: 3; }
+    :root[data-platform='ios'] [data-kit='app-bar'][data-kind='root']:not([data-collapsed]) [data-kit='app-bar-search-icon'] { display: contents; }
+    :root[data-platform='ios'] [data-kit='nav-bar'] { height: calc(var(--tap-min) + var(--safe-bottom)); }
+    :root[data-platform='ios'] [data-kit='nav-item'] { flex-direction: row; justify-content: center; align-items: center; gap: var(--space-3); padding: var(--space-0) var(--space-1); }
+    :root[data-platform='ios'] [data-kit='nav-pill'] > [data-kit='icon'] { width: var(--size-icon-lg); height: var(--size-icon-lg); }
+    :root[data-platform='ios'] [data-kit='nav-label'] { font: var(--type-footnote); }
+    :root[data-platform='ios'] [data-kit='split-head'] { min-height: var(--bar-h); padding-block: var(--space-2); }
+    :root[data-platform='ios'] [data-kit='it-bar'] { position: static; }
+    :root[data-platform='ios'] [data-kit='it-dock'] { padding-top: var(--space-3); --dock-floor: var(--space-4); }
+    :root[data-platform='ios'] [data-kit='overlap-strip'] { margin-bottom: var(--space-3); }
+    /* the reply box on one line: the text first, its tools and Send after it on the text's last line; what sits over
+       the text (queued replies, a hold, the goal) keeps the box's whole width above that line */
+    :root[data-platform='ios'] [data-kit='it-dock'] [data-kit='reply-box'] {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      grid-auto-flow: row dense;
+      align-items: end;
+      column-gap: var(--space-2);
+      padding-block: var(--space-1);
+    }
+    :root[data-platform='ios'] [data-kit='it-dock'] [data-kit='reply-box'] > * { grid-column: 1 / -1; }
+    :root[data-platform='ios'] [data-kit='it-dock'] [data-kit='reply-box'] > [data-kit='c-top']:empty { display: none; }
+    :root[data-platform='ios'] [data-kit='it-dock'] [data-kit='reply-box'] > [data-kit='mn-wrap'] { grid-column: 1; align-self: center; }
+    :root[data-platform='ios'] [data-kit='it-dock'] [data-kit='reply-box'] > [data-kit='c-bar'] { grid-column: 2; max-width: 60vw; }
+  }
 }
