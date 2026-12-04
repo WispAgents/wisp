@@ -1,13 +1,14 @@
 // An answer's menu on a phone (UX 2026-11-18 phone #8; QA r6 #15, r8 #2, r9 #2): its ⋯ and a long-press on the answer
-// open one menu of what the answer offers. Copy (its words), Comment… (on the block held: that block's own Comment),
-// the trail's tools (Agent notes, Restore, Fork) and what has its own control on the trail (Good / Bad result). The
-// hold's menu opens where the finger was, kept on screen; it opens once the finger is up (opened under it, the lift was
-// a press outside it). The browser draws none of it: its trail shows every tool.
+// open one menu of what the answer offers. Copy (its words), Comment… (on the words the hold picked, else the block it
+// held), the trail's tools (Agent notes, Restore, Fork) and what has its own control on the trail (Good / Bad result).
+// The hold's menu opens where the finger was, kept on screen; it opens once the finger is up (opened under it, the lift
+// was a press outside it). The browser draws none of it: its trail shows every tool.
 import { createEffect, createSignal, onCleanup, type Accessor } from 'solid-js';
 import type { MenuPoint } from '../controls/Menu.tsx';
 import type { MenuEntry } from '../controls/menu-entries.ts';
 import type { IconName } from '../content/icons.ts';
 import { useT } from '../core/i18n.tsx';
+import { COMMENT_WORDS } from '../blocks/comment-range.ts';
 import { bindLongPress } from '../gestures/bind.ts';
 import type { GestureHost } from '../gestures/host.tsx';
 import { useGesture } from '../gestures/use.ts';
@@ -58,17 +59,17 @@ export function useTurnMenu(props: { readonly tools: readonly TurnTool[]; readon
   };
   const pick = (id: string): void => {
     if (id === COPY) return props.phoneMenu?.copy?.onCopy(answerText(turnEl));
-    // the block held as it opened (the menu has closed, and forgotten it, by the time it says what was picked); its
-    // Comment is pressed once the menu is gone (its card takes the focus the menu gives back)
-    if (id === COMMENT) {
-      const add = held?.querySelector<HTMLElement>(":scope > [data-kit='cmt-add']");
-      return void requestAnimationFrame(() => add?.click());
-    }
+    // the block held as it opened (the menu has closed, and forgotten it, by the time it says what was picked), once the
+    // menu is gone (the card takes the focus the menu gives back): on the words the hold picked there (the menu let the
+    // selection go, so no bubble came), else the whole block
+    if (id === COMMENT) return void requestAnimationFrame(commentOn(held, heldWords));
     [...props.tools, ...(props.phoneMenu?.more ?? [])].find((x) => x.id === id)?.act?.onClick?.();
   };
   let held: HTMLElement | undefined;
-  const openAt = (at: MenuPoint, on?: HTMLElement): void => {
+  let heldWords: Range | undefined;
+  const openAt = (at: MenuPoint, on?: HTMLElement, words?: Range): void => {
     held = on;
+    heldWords = on ? words : undefined;
     setFrom(at);
     setBlock(on);
     setOpen(true);
@@ -83,9 +84,9 @@ export function useTurnMenu(props: { readonly tools: readonly TurnTool[]; readon
     'turn.long-press',
     (el, host) => {
       turnEl = el;
-      return bindHold(el, host, (at, on) => {
+      return bindHold(el, host, (at, on, words) => {
         if (!folds()) return false;
-        openAt(at, on);
+        openAt(at, on, words);
         return true;
       });
     },
@@ -108,9 +109,9 @@ function markOpen(open: Accessor<boolean>): void {
 }
 
 /** The hold on an answer: the menu opens once the finger is up, where it was, on the block it held (when that block
- * takes comments); the text the browser selected under the hold is let go, its bubble giving way to the menu. `open`
- * says whether there was a menu to open. */
-function bindHold(el: HTMLElement, host: GestureHost, open: (at: MenuPoint, on?: HTMLElement) => boolean): () => void {
+ * takes comments); the text the browser selected under the hold is let go, its bubble giving way to the menu, and
+ * handed to `open` (the menu's Comment… is then on those words). `open` says whether there was a menu to open. */
+function bindHold(el: HTMLElement, host: GestureHost, open: (at: MenuPoint, on?: HTMLElement, words?: Range) => boolean): () => void {
   let pressed: EventTarget | null = null;
   const down = (e: PointerEvent): void => void (pressed = e.target);
   el.addEventListener('pointerdown', down, true);
@@ -118,7 +119,10 @@ function bindHold(el: HTMLElement, host: GestureHost, open: (at: MenuPoint, on?:
     host,
     onLift: true,
     // only a hold that opened the menu lets the selection go (no menu: the hold is the browser's, selecting words)
-    onLongPress: (at) => void (open(at, heldBlock(pressed)) && getSelection()?.removeAllRanges()),
+    onLongPress: (at) => {
+      const on = heldBlock(pressed);
+      if (open(at, on, on && wordsIn(on))) getSelection()?.removeAllRanges();
+    },
   });
   return () => {
     el.removeEventListener('pointerdown', down, true);
@@ -130,6 +134,20 @@ function bindHold(el: HTMLElement, host: GestureHost, open: (at: MenuPoint, on?:
 function heldBlock(target: EventTarget | null): HTMLElement | undefined {
   const b = target instanceof Element ? target.closest<HTMLElement>("[data-kit='answer-block']") : null;
   return b?.querySelector(":scope > [data-kit='cmt-add']") ? b : undefined;
+}
+
+/** Comment… on the block held: on the words its hold picked (answer-comments.tsx takes them), or its own Comment */
+const commentOn = (block: HTMLElement | undefined, words: Range | undefined) => (): void => {
+  if (block && words) block.dispatchEvent(new CustomEvent(COMMENT_WORDS, { detail: words }));
+  else block?.querySelector<HTMLElement>(":scope > [data-kit='cmt-add']")?.click();
+};
+
+/** the words selected in `block` (a hold selects the word under it, a drag after it more), kept past the selection */
+function wordsIn(block: HTMLElement): Range | undefined {
+  const sel = getSelection();
+  if (!sel || sel.isCollapsed || sel.rangeCount === 0 || !sel.toString().trim()) return undefined;
+  const r = sel.getRangeAt(0);
+  return block.contains(r.startContainer) && block.contains(r.endContainer) ? r.cloneRange() : undefined;
 }
 
 /** the answer's words, without its controls' (a block's Comment, a code block's Copy) */

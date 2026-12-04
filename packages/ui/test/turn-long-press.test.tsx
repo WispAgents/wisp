@@ -3,6 +3,7 @@
 import { afterEach, describe, expect, test } from 'vitest';
 import { mount, until } from './helpers.tsx';
 import { GestureHostProvider, type GestureHost, PlatformLookProvider, TurnView } from '../src/index.ts';
+import { COMMENT_WORDS } from '../src/blocks/comment-range.ts';
 
 afterEach(() => {
   document.body.innerHTML = '';
@@ -208,6 +209,35 @@ describe('the answer menu holds the answer’s actions (QA r9 #2)', () => {
     rows().find((r) => r.textContent?.includes('Good result'))?.click();
     await until(() => rated.length > 0);
     expect(rated).toEqual(['up']);
+  }, 15_000);
+
+  // 2026-12-04 (comments on a phone): the hold selects the word under the finger and the menu let it go, so Comment…
+  // was on the whole block and words could never be commented on in the phone apps; the words held now go with it
+  test('comment_after_a_hold_that_picked_words_is_on_those_words_not_the_whole_block', async () => {
+    let comments = 0;
+    const { box, rows } = mountFull(() => undefined, () => (comments += 1), () => undefined);
+    const block = box.querySelector('[data-kit="answer-block"]') as HTMLElement;
+    const p = block.querySelector('p') as HTMLElement;
+    const got: string[] = [];
+    block.addEventListener(COMMENT_WORDS, (e) => got.push(String((e as CustomEvent<unknown>).detail)));
+    p.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerType: 'touch', isPrimary: true, pointerId: 1, clientX: 120, clientY: 80 }));
+    await wait(900);
+    // the browser's long-press selected a word under the finger
+    const text = p.firstChild as Text;
+    const at = text.data.indexOf('docs/dev.md');
+    const r = document.createRange();
+    r.setStart(text, at);
+    r.setEnd(text, at + 'docs/dev.md'.length);
+    getSelection()?.removeAllRanges();
+    getSelection()?.addRange(r);
+    p.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, cancelable: true, pointerType: 'touch', isPrimary: true, pointerId: 1, clientX: 120, clientY: 80 }));
+    await until(() => rows().length > 0, 2000);
+    expect(getSelection()?.isCollapsed ?? true, 'the menu let the selection go').toBe(true);
+    await wait(400);
+    rows()[1]?.click();
+    await until(() => got.length === 1, 2000);
+    expect(got, 'the words the hold picked').toEqual(['docs/dev.md']);
+    expect(comments, 'not the whole block').toBe(0);
   }, 15_000);
 
   test('the_dots_offer_the_same_without_comment', async () => {
