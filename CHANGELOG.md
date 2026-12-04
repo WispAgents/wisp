@@ -15,6 +15,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Stop all in This computer's Left behind goes in one step.** It sent one stop per process and the server never
+  rewrote the page's row, so each answer put its row back until the next sample 10 s later, the other rows' patches then
+  hit the wrong lines, and a process still in its 5 s SIGTERM grace came back at the next sample. Stop all is now one
+  call: the section goes at once, one toast says how many stopped (and how many couldn't), and a stopped process stays
+  off the list until its kill is due.
+
 - **The CLI refuses a mistyped flag on every built-in command** (#1161). About 45 commands (`git`, `sandbox`, `share`,
   `resources`, `learn`, `telemetry feedback`, `channels`, `connectors oauth-finish|token|spec|for-turn`) declared no
   argument type, so the CLI passed any `--flag` through and the server dropped the ones it didn't know:

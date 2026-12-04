@@ -27,6 +27,7 @@ use wisp_store::Store;
 
 use crate::calls;
 use crate::rows::{LOAD, SNAPSHOT, platform_name, rows};
+use crate::stopping::{Stopping, forget_in};
 use crate::this_mac::{Guard, lock, run, run_any};
 
 /// Sampling when nothing runs and nobody reads the page: once a minute (the history's pace).
@@ -52,6 +53,8 @@ pub struct Procs {
     ran_at: Mutex<i64>,
     /// the tasks a sample names, kept current from runtime's events (never every task each sample)
     index: crate::index::TaskIndex,
+    /// what a Stop just signalled: out of the samples until it's killed (`stopping.rs`)
+    stopping: Mutex<Stopping>,
 }
 
 impl std::fmt::Debug for Procs {
@@ -125,6 +128,7 @@ impl Procs {
             history_sent: Mutex::new(None),
             ran_at: Mutex::new(0),
             index: crate::index::TaskIndex::default(),
+            stopping: Mutex::new(Stopping::default()),
         }
     }
 
@@ -221,7 +225,8 @@ impl Procs {
         let (placed, leftovers, groups): (Placed, _, _) = {
             let mut a = lock(&self.attr);
             let placed = a.place(procs, &runs, &known);
-            let (l, gr) = a.leftovers(&placed, &known, now);
+            let (mut l, mut gr) = a.leftovers(&placed, &known, now);
+            lock(&self.stopping).hide(&mut l, &mut gr, now);
             (placed, l, gr)
         };
         let usage = view::rows(&placed);
@@ -388,7 +393,7 @@ fn stop(p: &Procs, pid: &Value) -> Result<Stopped> {
     // the process the sample saw, by pid and start: one that ended and gave its pid to another is "it already ended"
     match wisp_proc::signal_if_same(pid, start, wisp_proc::Signal::Term) {
         Ok(()) => {}
-        Err(wisp_proc::ProcError::Exited) => return Ok(Stopped { stopped: 0, since }),
+        Err(wisp_proc::ProcError::Exited) => return Ok(Stopped { stopped: 0, since, refused: None }),
         Err(e) => return Err(WireError::internal(e.to_string())),
     }
     tokio::spawn(async move {
@@ -398,10 +403,50 @@ fn stop(p: &Procs, pid: &Value) -> Result<Stopped> {
             Err(e) => tracing::warn!(error = %e, pid, "machine: SIGKILL after SIGTERM"),
         }
     });
-    if let Some(l) = lock(&p.last).as_mut() {
-        l.0.leftovers.retain(|x| x.pid != pid);
+    Ok(Stopped { stopped: 1, since, refused: None })
+}
+
+/// `machine.stop`: `pid`, or Stop all's `pids` in one call (one patch on the page, one answer, one toast). Each one
+/// signalled stays out of the samples through its kill (`Stopping`), and the last view goes out again without it
+/// before the answer, so the page's patch settles on a row that agrees instead of the rows coming back until the next
+/// sample. A batch answers what it stopped and how many it couldn't; it fails only when it stopped none and one was
+/// refused.
+async fn stop_many(p: &Procs, ctx: &Ctx, g: &Guard, a: c::StopArgs) -> Result<Stopped> {
+    let now = ctx.clock()?.now_ms();
+    let asked: Vec<Value> = a.pid.into_iter().chain(a.pids).collect();
+    if asked.is_empty() {
+        return Err(WireError::invalid("pid must be a process id"));
     }
-    Ok(Stopped { stopped: 1, since })
+    let (mut out, mut first_err, mut gone) = (Stopped { stopped: 0, since: None, refused: None }, None, Vec::new());
+    for pid in &asked {
+        match stop(p, pid) {
+            Ok(s) => {
+                out.stopped += s.stopped;
+                out.since = out.since.or(s.since);
+                gone.extend(pid.as_u64().or_else(|| pid.as_str().and_then(|x| x.parse().ok())).and_then(|n| u32::try_from(n).ok()));
+            }
+            Err(e) => {
+                out.refused = Some(out.refused.unwrap_or(0) + 1);
+                first_err.get_or_insert(e);
+            }
+        }
+    }
+    if !gone.is_empty() {
+        {
+            let mut st = lock(&p.stopping);
+            for pid in &gone {
+                st.add(*pid, now);
+            }
+        }
+        if let Some(l) = lock(&p.last).as_mut() {
+            forget_in(&mut l.0, |x| gone.contains(&x));
+        }
+        p.republish(ctx, g, now).await;
+    }
+    match first_err {
+        Some(e) if gone.is_empty() => Err(e),
+        _ => Ok(out),
+    }
 }
 
 /// File a fix: the crew's fixer takes it (`machine.fixer@1`), else a task in the project the processes
@@ -470,10 +515,10 @@ pub(crate) fn setup(s: &mut Setup, g: &Arc<Guard>) -> Arc<Procs> {
             Ok(p.read(&ctx, &g, &proc, now).await)
         }
     });
-    let sp = p.clone();
-    s.command::<c::Stop, _, _>(move |_ctx, _call, a| {
-        let p = sp.clone();
-        async move { stop(&p, &a.pid) }
+    let (sp, sg) = (p.clone(), g.clone());
+    s.command::<c::Stop, _, _>(move |ctx, _call, a| {
+        let (p, g) = (sp.clone(), sg.clone());
+        async move { stop_many(&p, &ctx, &g, a).await }
     });
     let fp = p.clone();
     s.command::<c::Fix, _, _>(move |ctx, call, a| {

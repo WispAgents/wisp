@@ -38,9 +38,13 @@ pub struct NoArgs {}
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "machine/")]
 pub struct StopArgs {
-    #[serde(default)]
-    #[ts(type = "number | string")]
-    pub pid: Value,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(type = "number | string", optional)]
+    pub pid: Option<Value>,
+    /// Stop all: every pid in one call, each checked like `pid`
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(type = "Array<number | string>", optional)]
+    pub pids: Vec<Value>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -51,6 +55,10 @@ pub struct Stopped {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional, type = "number")]
     pub since: Option<i64>,
+    /// how many of a batch's pids it couldn't stop (wisp itself, not a task's, not a pid)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub refused: Option<u32>,
 }
 
 /// `POST /machine/fix {group}`: a leftover group's id.

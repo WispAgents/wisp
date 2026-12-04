@@ -294,6 +294,12 @@ export function stopAsk(x: Pick<UsingRow, 'kind' | 'title' | 'ids'>, t: T, carry
     : { title: t('machine.stop.nowTitle', { what }), body: t('machine.stop.nowBody', { at: carryOn }) };
 }
 
+/** What Stop all's toast says: all of them stopped, or how many it couldn't (wisp's own, or ones no task left). */
+export function stoppedSay(asked: number, refused: number, t: T): { ok: boolean; text: string } {
+  if (refused <= 0) return { ok: true, text: t('machine.left.stopped', { count: asked }) };
+  return { ok: false, text: t('machine.left.stoppedSome', { count: asked - refused, refused }) };
+}
+
 // ---------- Overview (ADR-0144: status first) ----------
 
 /** The line on top: is this computer OK, in one sentence, and the facts behind it. */
