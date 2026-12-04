@@ -29,6 +29,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A scheduled task's title no longer runs under its time on the phone.** A task that scheduled a check-in while
+  on screen (its "2m" became "10:02 PM") kept measuring the old time, read 0 px wide, and its title ran under the
+  new one. The row now measures the time it shows.
 - **Swiping back from New task on the phone returns to your tasks.** On Android, the edge swipe (or the Back button)
   on the New task page closed the whole app instead of going back to the task list, as its × does. It now goes back
   to the list, like Back from a task; a sheet open over New task closes first.
