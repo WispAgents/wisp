@@ -29,6 +29,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- Other agents (ACP): a task on an ACP agent shows the agent's name ("Claude Agent (ACP)") in the task list, the side
+  panel, the reply box and the harness chip, not its id (`claude-acp`). The harness picker no longer offers an agent
+  whose Test fails; when it's the one in use, its pane says why it can't start, with *Fix it in Settings*.
 - **A zoomed picture can be moved on the phone.** Opening a picture full screen and zooming in left you stuck on
   the spot you tapped. Now a finger (or the mouse) drags a zoomed picture around, stopping at its edges, and two
   fingers pinch it in and out. The tap that ends a drag no longer zooms back out.

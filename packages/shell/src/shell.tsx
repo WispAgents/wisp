@@ -28,6 +28,8 @@ import { watchCoreTopics } from './watch.ts';
 import { pluginStyles } from './theme-styles/mount.ts';
 import { answeredInPlace, errorWords, wireNotices } from './toasts.ts';
 import { defaultModelName } from './frame/default-models.ts';
+import { HARNESS_ROW, HARNESSES_TOPIC, type HarnessTopicRow } from './frame/runner.ts';
+import { withRuntimeNames } from './frame/harness.ts';
 
 /** The part of `window` the shell uses; tests pass happy-dom's. */
 /** the latest the first screen counts as drawn after the render, whatever the home list does (ADR-0105) */
@@ -98,6 +100,16 @@ export function createShell(o: ShellOptions): Shell {
   const registry = createRegistry(warn);
   const clients = new Map<string, PluginClient>([['shell', self]]);
   // each plugin's tabs beside a task, with the client its tabs and body run as
+  // the harnesses as the screens name them: what the plugins register, then each agent the runtime offers that no plugin
+  // describes (an ACP agent, ADR-0158) by the name on the harnesses topic, so a task on it isn't named by its id
+  const harnesses = computed(() =>
+    withRuntimeNames(
+      registry.harnesses(),
+      client.entities
+        .keys(HARNESS_ROW)()
+        .flatMap((k) => client.entities.row<HarnessTopicRow>(HARNESS_ROW, k)() ?? []),
+    ),
+  );
   const sideTabs = computed(() =>
     registry.sideTabs().flatMap((d) => {
       const pc = clients.get(d.plugin);
@@ -288,7 +300,7 @@ export function createShell(o: ShellOptions): Shell {
     afterFirstScreen: (run) => afterFirstScreen(run),
     extensions: (input) => registry.input(input),
     settingsPanes: () => registry.settingsPanes,
-    harnesses: () => registry.harnesses,
+    harnesses: () => harnesses,
     promptSources: () => registry.prompt,
     launchTargets: () => registry.launchTargets,
     laterReady: () => {
@@ -409,6 +421,16 @@ export function createShell(o: ShellOptions): Shell {
 
   register(shellUi(context));
   watchCoreTopics(client, client.home, self.scope);
+  // passive: names for the harnesses above, never waking a sleeping box; again for a new home
+  let namesScope: ReturnType<typeof self.scope.child> | undefined;
+  self.scope.add(
+    effect(() => {
+      const home = client.home();
+      namesScope?.dispose();
+      namesScope = self.scope.child('harness-names');
+      client.peers.watch(home, HARNESSES_TOPIC, namesScope, { passive: true });
+    }),
+  );
   wireNotices(context, self.scope);
   // ADR-0007: trusted themes' contributes.partStyles, in @layer plugins, while the shell lives
   pluginStyles(client, self, o.home, o.window.document, self.scope.child('plugin-styles'));

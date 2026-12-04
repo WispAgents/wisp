@@ -266,3 +266,15 @@ test('recent_keeps_the_last_five_picks_latest_first_without_repeats_and_favourit
   // the setting read leniently: junk dropped
   expect(pickerMemory({ recent: [{ agent: 'x', model: '' }, 7, { agent: '' }], favourites: 'no' })).toEqual({ recent: [{ agent: 'x', model: '' }], favourites: [] });
 });
+
+test('an_agent_found_but_failing_its_own_check_is_left_out_like_one_not_installed_unless_in_use', () => {
+  // an ACP agent whose Test didn't get through (ADR-0158): it can't start, so it isn't a choice; in use, it says so
+  const FAKECHAT: AgentOffer = { id: 'fakechat', name: 'fakechat', available: true, error: "It didn't answer the ACP handshake in time", models: [], efforts: [] };
+  expect(pickerRows([CODEX, FAKECHAT], { auto: false, autoName: 'Auto' }).map((r) => r.id)).toEqual(['codex']);
+  const inUse = pickerRows([CODEX, FAKECHAT], { auto: false, autoName: 'Auto', inUse: 'fakechat' });
+  expect(inUse.map((r) => [r.id, r.sub.k, r.off])).toContainEqual(['fakechat', 'failing', true]);
+  expect(useHarness({ agent: 'codex', model: '', effort: '', account: '' }, 'fakechat', [CODEX, FAKECHAT])).toBeUndefined();
+  expect(findAll([FAKECHAT], 'fake', 'Default')).toEqual([]);
+  // signed out wins over an error: its pane offers the sign-in
+  expect(subLine({ ...FAKECHAT, signedIn: false })).toEqual({ k: 'signedOut' });
+});
