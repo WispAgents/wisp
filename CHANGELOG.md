@@ -29,6 +29,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- Other agents (ACP): a task on an ACP agent shows the agent's name ("Claude Agent (ACP)") in the task list, the side
+  panel, the reply box and the harness chip, not its id (`claude-acp`). The harness picker no longer offers an agent
+  whose Test fails; when it's the one in use, its pane says why it can't start, with *Fix it in Settings*.
 - **A scheduled task's title no longer runs under its time on the phone.** A task that scheduled a check-in while
   on screen (its "2m" became "10:02 PM") kept measuring the old time, read 0 px wide, and its title ran under the
   new one. The row now measures the time it shows.
