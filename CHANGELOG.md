@@ -31,6 +31,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - **The Shell opens on the phone apps.** Opening Shell in a task's side pane on Android or iPhone showed "This part of
   wisp hit an error" instead of the terminal. It opens now, with its key row above the keyboard.
+- Other agents (ACP): an agent's API-key boxes in Settings → Agents line up with the rows above them instead of
+  running to the card's edge.
 - **Pictures show in My Stuff on the phone.** Every picture tile and app cover was a grey box with an icon, and
   tapping a picture opened nothing: they asked the phone app itself for the file instead of your computer. They now
   load through the computer's connection (a link the grid signs for an hour, or the tunnel), as pictures in an
