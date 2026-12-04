@@ -17,14 +17,24 @@ no code. The platform's `onBack(BackEvent)` seam (predictive Back, edge swipe) i
 1. **One kind per navigation**, derived by a pure function of the nav state before and after (`forward`, `back`,
    `step-next`, `step-prev`, `tab`, `none`), in `packages/shell`. Features never pick motion.
 2. **The kit draws each kind in the platform's own way** (`design/mobile-motion.md`'s table): M3 shared axis X /
-   container transform / fade through on Android; UIKit push/pop, instant tabs on iOS; a 150 ms cross-fade under
-   reduced motion. CSS lives in `packages/ui/src/css/platform/{android,ios}-motion.css`, lazy-loaded with the phone
-   look so the browser's first-screen CSS doesn't grow.
+   fade through on Android; UIKit push/pop, a pager step, instant tabs on iOS; a 150 ms cross-fade under reduced
+   motion. CSS lives in `packages/ui/src/css/platform/{android,ios}-motion.css`, loaded only once the switch is on, so
+   neither the browser's nor the phone's first screen grows.
 3. **Through the View Transitions API** with types, feature-detected; without it the page swaps at once. No new
    dependency.
 4. **Back by gesture scrubs the Back transition** (paused, `currentTime` from the gesture's progress). The Android
    app sends predictive Back's progress through the existing `wisp-back` event.
-5. **Off by default** behind `ui.motion.pages` (D-0023) until the owner turns it on.
+5. **Off by default** behind Settings → General → *Page animations* (`shell.motion.pages`, a device setting: the
+   shell's keys are `shell.*`; D-0023) until the owner turns it on.
+6. **The navigation store hands its writes to the transition** (`Navigation.setTransition`, additive): `nav()` answers
+   the new state before the write, follow-ups join the waiting transition, and a navigation made during the write lands
+   in the same new page, so one tap is one transition.
+7. **`tools/check`'s platform-scope rule** accepts the look root's own view-transition pseudo-elements and descendants
+   under `:active-view-transition-type()`, still scoped to the look (`:root[data-platform='<look>']`).
+8. **Page motion tokens** per look: `--page-shift`, `--page-dur`, `--page-ease`, `--page-dim`, each citing its spec.
+
+The owner picked shared axis X for Android's list → task (2026-12-04). Back by gesture (decision 4) needs the Android
+side to send predictive Back's progress and is built in its own PR.
 
 ## Places it reaches (ADR-0040)
 

@@ -47,8 +47,8 @@ Rules that hold on both:
 - **Back:** the system Back (gesture or button) closes the newest sheet, menu or dialog, then the open page, then the
   computer filter, then leaves the app. Predictive Back (Android 14+): the page shrinks and follows the gesture's
   progress before letting go, and lands on what Back will show.
-- **Motion:** M3 *emphasized* for pages (container transform from a row into its task page; shared axis X between
-  tasks; fade through between destinations); *standard* for small things. Durations from the tokens (§A.8).
+- **Motion:** M3 *emphasized* for pages (shared axis X into a task and between tasks, the owner's pick of 2026-12-04;
+  fade through between destinations); *standard* for small things. Every navigation's numbers: `design/mobile-motion.md`.
 
 ### iOS (Apple HIG)
 
@@ -65,7 +65,7 @@ Rules that hold on both:
 - **Sheets** for anything that isn't a place: New task, the row's actions on long-press menus, pickers, the project
   sheet, sign-in. Medium and large detents where the content is short.
 - **Motion:** springs (the tokens' `--spring-*`, approximated with `linear()` easing), the standard push/pop, sheets
-  that follow the finger.
+  that follow the finger. Every navigation's numbers: `design/mobile-motion.md`.
 
 ### Both
 

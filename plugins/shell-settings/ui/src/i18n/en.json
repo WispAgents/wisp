@@ -4,7 +4,7 @@
   "shell-settings.subject.switch": "Switch",
   "shell-settings.pane.general": "General",
   "shell-settings.pane.general.lede": "Where files open, where tasks open, and how tasks start.",
-  "shell-settings.pane.general.keywords": "theme light dark appearance editor vscode cursor terminal take over open tasks in babysitting worktree review read times blocks",
+  "shell-settings.pane.general.keywords": "theme light dark appearance animations motion editor vscode cursor terminal take over open tasks in babysitting worktree review read times blocks",
   "shell-settings.pane.chat": "Chat",
   "shell-settings.pane.chat.lede": "Chat mode, tool calls, shortcuts and display.",
   "shell-settings.pane.appearance.lede": "Light or dark, on this computer and every device that opens it.",

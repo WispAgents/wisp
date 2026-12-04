@@ -47,6 +47,10 @@
     --dur-medium: 350ms; /* UIKit: a push or sheet transition ≈ 0.35 s */
     --dur-long: 500ms; /* SwiftUI .smooth / .snappy default duration 0.5 s */
     --swipe-line: 0.5; /* Mail: a full swipe past half the row runs the first action */
+    --page-shift: 33%; /* UIKit navigation push: the page underneath moves a third of the width (Ionic ios.transition OFF_LEFT -33%) */
+    --page-dur: 540ms; /* UIKit navigation push/pop as Ionic measured it (ios.transition DURATION 540 ms) */
+    --page-ease: cubic-bezier(0.32, 0.72, 0, 1); /* UIKit navigation push/pop curve, the cubic fit of its spring (Ionic ios.transition) */
+    --page-dim: 0.9; /* UIKit navigation push: the page underneath dims about 10 % (Ionic ios.transition cover opacity 0.1) */
     --grabber-w: 36px; /* UISheetPresentationController grabber 36 × 5 pt */
     --grabber-h: 5px; /* UISheetPresentationController grabber 36 × 5 pt */
     --safe-top: env(safe-area-inset-top, 0px); /* HIG Layout › Safe areas: the status bar, the notch, the Dynamic Island */

@@ -7,6 +7,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **Page animations in the phone apps** (off by default: Settings → General → *Page animations*). On Android, opening a
+  task, going back and stepping to the next or previous task slide and fade the Material way, and the Tasks, Crew and
+  Stuff tabs fade through with the bar held still. On the iPhone, pages push in from the right over the dimmed list and
+  pop back, the next task slides in like a pager, and tabs switch at once, as in Apple's own apps. With Reduce motion
+  on, every page change is a short cross-fade (ADR-0165, `design/mobile-motion.md`).
 - Other agents (ACP): a signed-out agent signs in without leaving wisp. Its detail in Settings → Agents lists the
   agent's own ways to sign in: *Sign in* opens its sign-in page (or runs its login and shows the page and the code,
   with a box for a code to type back), *Add key* keeps its key in secrets.json. A sign-in that works runs the turn

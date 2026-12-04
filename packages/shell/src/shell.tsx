@@ -7,7 +7,7 @@
 import { render } from 'solid-js/web';
 import type { JSX } from 'solid-js';
 import { computed, effect, signal, untracked, type Client, type PeerId, type PluginClient, type Readable } from '@wisp/client';
-import { afterFirstScreen as afterFirstScreenKit, firstScreenDrawn, GestureHostProvider, KitProvider, KIT_STRINGS, loadPlatformStyles, type KitString, type Toaster } from '@wisp/ui';
+import { afterFirstScreen as afterFirstScreenKit, firstScreenDrawn, GestureHostProvider, KitProvider, KIT_STRINGS, loadPageMotion, loadPlatformStyles, pageTransition, type KitString, type Toaster } from '@wisp/ui';
 import type { ComputerGroup, PluginUiDef, PromptBox, SendHold, SendHoldAsk, SettingsPaneDef, ShellApi, ShellContext } from './contract.ts';
 import { namespaceOf } from './define.ts';
 import { SHELL_STRINGS } from './i18n/en.ts';
@@ -28,6 +28,7 @@ import { watchCoreTopics } from './watch.ts';
 import { pluginStyles } from './theme-styles/mount.ts';
 import { answeredInPlace, errorWords, wireNotices } from './toasts.ts';
 import { defaultModelName } from './frame/default-models.ts';
+import { navMotion } from './frame/nav-motion.ts';
 
 /** The part of `window` the shell uses; tests pass happy-dom's. */
 /** the latest the first screen counts as drawn after the render, whatever the home list does (ADR-0105) */
@@ -161,6 +162,14 @@ export function createShell(o: ShellOptions): Shell {
   const pickOn = computed(() => picking().on);
   const pickKeys = computed(() => picking().keys);
   const recent = signal<readonly string[]>([]);
+  // the phone apps' page transitions (ADR-0165), behind Settings → Page animations (off by default, D-0023): each
+  // write of what's open runs inside a view transition of its kind; the switch's sheet loads only once it's on
+  if (look) {
+    const motion = settings.get('shell.motion.pages');
+    self.scope.add(effect(() => void (motion() === true && loadPageMotion().catch((e: unknown) => warn('page motion', e)))));
+    client.nav.setTransition?.((from, to, apply) => (untracked(motion) === true ? pageTransition(navMotion(from, to, untracked(listOrder)), apply) : apply()));
+    self.scope.add(() => client.nav.setTransition?.(undefined));
+  }
   const nav = client.nav.nav;
   const openTask = computed(() => {
     const m = nav().main;

@@ -65,21 +65,24 @@ are 0 when the system turns animations off.
 - A Capacitor plugin doing the same with forward/back/root directions, for comparison:
   [@capgo/capacitor-transitions](https://www.jsdelivr.com/package/npm/@capgo/capacitor-transitions).
 
-## How it would be built (ADR-0165)
+## How it's built (ADR-0165)
 
-- **Where:** the kit (`packages/ui`) owns the animations, in `css/platform/android-motion.css` and `ios-motion.css`
-  (`[data-platform]` rules stay in platform files). The shell computes the navigation's *kind* from the nav reducer's
-  before/after (`packages/client/src/nav.ts`: deeper main/side = `forward`, `back`, `openTask {replace}` = `step` with
-  its direction, a destination change = `tab`, `restore` = `none`) and hands it to the kit. Features never see it.
-- **How:** the View Transitions API (`document.startViewTransition({update, types: [kind, direction]})`), styled with
-  `:active-view-transition-type()`. Android's WebView is Chromium (types since 125); iOS WKWebView has them from iOS 18.
-  Without the API the page swaps at once (no fallback animation). The container transform names the tapped row and
-  the task page's root the same `view-transition-name` for that one transition only.
-- **Gestures:** `Platform.onBack` (`BackEvent` start/progress/commit/cancel, already typed) starts a `back`
-  transition, pauses its animations and sets `currentTime` from the progress; commit plays, cancel reverses. The
-  Android native side has to send predictive Back's progress (`OnBackPressedCallback.handleOnBackProgressed`), which
-  today it doesn't (it sends one `back`).
-- **Switch:** behind *Settings → Appearance → Page animations* (`ui.motion.pages`), off by default (D-0023) until the
-  owner turns it on.
-- **Checked by:** a unit test of the kind-from-nav function (every intent), `qa/feedback.mjs` (still a visible change
-  within 100 ms), the tap → frame budget with the transitions on, and the Android emulator + iOS Simulator by hand.
+The owner picked **A** (shared axis X) for Android's list → task on 2026-12-04; the container transform stays for the
+New task FAB, not built yet.
+
+- **The kind:** `packages/shell/src/frame/nav-motion.ts` (pure, `test/nav-motion.test.ts`) reads it from the nav state
+  before and after: deeper = `forward`, shallower = `back`, another task at the same depth = `step-next` / `step-prev`
+  by the list's order, another destination = `tab`, anything else (overlays, the side sheet, the split layout, a resize)
+  = `none`. Features never see it.
+- **The write:** `@wisp/client`'s navigation store hands each write of what's open to `setTransition`'s function; until
+  the transition captures the old page `nav()` already answers the new state, follow-up navigations join the waiting
+  transition and navigations made while it writes land in the same new page (`test/nav-transition.test.ts`).
+- **The look:** the kit's `pageTransition(kind, update)` (`packages/ui/src/motion/page-motion.ts`) starts a root view
+  transition typed with the kind; `css/platform/android-motion.css` and `ios-motion.css` draw it from the tokens
+  `--page-shift`, `--page-dur`, `--page-ease`, `--page-dim`. Without View Transition types (iOS before 18) the page swaps
+  at once. The sheets load only once the switch is on.
+- **Switch:** Settings → General → *Page animations* (`shell.motion.pages`, this device, off by default: D-0023), shown
+  only in the phone apps.
+- **Not built yet:** Back by gesture (predictive Back / the edge swipe scrubbing the Back transition: the Android side
+  sends only one `back` today, not the gesture's progress), the New task container transform, the picture viewer's
+  container transform.

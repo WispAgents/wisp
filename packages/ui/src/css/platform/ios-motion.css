@@ -1,0 +1,50 @@
+/* The iPhone app's page transitions (ADR-0165, design/mobile-motion.md): the root's view transition, by the
+   navigation's type. UIKit's push and pop (the new page from the trailing edge over the old one, which moves a third
+   of the width and dims), a pager slide between tasks; tabs switch at once (motion/page-motion.ts starts no
+   transition for them). Loaded with the first transition, so the phone's first screen doesn't carry it (ADR-0138). */
+@layer reset, tokens, kit, plugins;
+
+@layer kit {
+  :root[data-platform='ios']::view-transition-old(root),
+  :root[data-platform='ios']::view-transition-new(root) {
+    mix-blend-mode: normal;
+    animation-duration: var(--page-dur);
+    animation-timing-function: var(--page-ease);
+    animation-fill-mode: both;
+  }
+
+  /* push: the new page over the old one, its leading edge shadowed */
+  :root[data-platform='ios']:active-view-transition-type(forward)::view-transition-old(root) { animation-name: k-ios-push-under; }
+  :root[data-platform='ios']:active-view-transition-type(forward)::view-transition-new(root) { animation-name: k-ios-push-in; box-shadow: var(--elev-2); }
+  /* pop: the old page leaves over the one coming back */
+  :root[data-platform='ios']:active-view-transition-type(back)::view-transition-old(root) { animation-name: k-ios-pop-out; z-index: 1; box-shadow: var(--elev-2); }
+  :root[data-platform='ios']:active-view-transition-type(back)::view-transition-new(root) { animation-name: k-ios-pop-under; }
+  /* the next or previous task: both pages slide a full width together */
+  :root[data-platform='ios']:active-view-transition-type(step-next)::view-transition-old(root) { animation-name: k-ios-page-out-start; }
+  :root[data-platform='ios']:active-view-transition-type(step-next)::view-transition-new(root) { animation-name: k-ios-push-in; }
+  :root[data-platform='ios']:active-view-transition-type(step-prev)::view-transition-old(root) { animation-name: k-ios-pop-out; }
+  :root[data-platform='ios']:active-view-transition-type(step-prev)::view-transition-new(root) { animation-name: k-ios-page-in-start; }
+  :root[data-platform='ios']:active-view-transition-type(tab)::view-transition-old(root),
+  :root[data-platform='ios']:active-view-transition-type(tab)::view-transition-new(root) { animation: none; }
+
+  /* reduced motion: a 150 ms cross-fade, no slide */
+  @media (prefers-reduced-motion: reduce) {
+    :root[data-platform='ios']:active-view-transition-type(forward)::view-transition-old(root),
+    :root[data-platform='ios']:active-view-transition-type(back)::view-transition-old(root),
+    :root[data-platform='ios']:active-view-transition-type(step-next)::view-transition-old(root),
+    :root[data-platform='ios']:active-view-transition-type(step-prev)::view-transition-old(root) { animation: k-ios-fade-out 150ms linear both; box-shadow: none; }
+    :root[data-platform='ios']:active-view-transition-type(forward)::view-transition-new(root),
+    :root[data-platform='ios']:active-view-transition-type(back)::view-transition-new(root),
+    :root[data-platform='ios']:active-view-transition-type(step-next)::view-transition-new(root),
+    :root[data-platform='ios']:active-view-transition-type(step-prev)::view-transition-new(root) { animation: k-ios-fade-in 150ms linear both; box-shadow: none; }
+  }
+
+  @keyframes k-ios-push-in { from { transform: translateX(100%); } }
+  @keyframes k-ios-push-under { to { transform: translateX(calc(-1 * var(--page-shift))); filter: brightness(var(--page-dim)); } }
+  @keyframes k-ios-pop-out { to { transform: translateX(100%); } }
+  @keyframes k-ios-pop-under { from { transform: translateX(calc(-1 * var(--page-shift))); filter: brightness(var(--page-dim)); } }
+  @keyframes k-ios-page-out-start { to { transform: translateX(-100%); } }
+  @keyframes k-ios-page-in-start { from { transform: translateX(-100%); } }
+  @keyframes k-ios-fade-out { to { opacity: 0; } }
+  @keyframes k-ios-fade-in { from { opacity: 0; } }
+}

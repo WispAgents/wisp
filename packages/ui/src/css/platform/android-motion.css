@@ -1,0 +1,55 @@
+/* The Android app's page transitions (ADR-0165, design/mobile-motion.md): the root's view transition, by the
+   navigation's type. M3 shared axis X for going deeper, back and stepping between tasks; fade through between
+   destinations, the navigation bar held still. Loaded with the first transition (motion/page-motion.ts), so the phone's
+   first screen doesn't carry it (ADR-0138). */
+@layer reset, tokens, kit, plugins;
+
+@layer kit {
+  :root[data-platform='android']::view-transition-old(root),
+  :root[data-platform='android']::view-transition-new(root) {
+    mix-blend-mode: normal;
+    animation-duration: var(--page-dur);
+    animation-timing-function: var(--page-ease);
+    animation-fill-mode: both;
+  }
+
+  /* shared axis X: the outgoing page is gone by 35 %, the incoming one shows from 30 %, both sliding 30 dp */
+  :root[data-platform='android']:active-view-transition-type(forward)::view-transition-old(root),
+  :root[data-platform='android']:active-view-transition-type(step-next)::view-transition-old(root) { animation-name: k-android-axis-out-start; }
+  :root[data-platform='android']:active-view-transition-type(forward)::view-transition-new(root),
+  :root[data-platform='android']:active-view-transition-type(step-next)::view-transition-new(root) { animation-name: k-android-axis-in-end; }
+  :root[data-platform='android']:active-view-transition-type(back)::view-transition-old(root),
+  :root[data-platform='android']:active-view-transition-type(step-prev)::view-transition-old(root) { animation-name: k-android-axis-out-end; }
+  :root[data-platform='android']:active-view-transition-type(back)::view-transition-new(root),
+  :root[data-platform='android']:active-view-transition-type(step-prev)::view-transition-new(root) { animation-name: k-android-axis-in-start; }
+
+  /* fade through: out 90 ms, then in 210 ms growing from 92 %; the navigation bar is its own still layer */
+  :root[data-platform='android']:active-view-transition-type(tab) [data-kit='frame-nav'] { view-transition-name: phone-nav; }
+  :root[data-platform='android']:active-view-transition-type(tab)::view-transition-old(root) { animation: k-android-fade-out 90ms var(--ease-emph-in) both; }
+  :root[data-platform='android']:active-view-transition-type(tab)::view-transition-new(root) { animation: k-android-fade-through 210ms var(--ease-emph-out) 90ms both; }
+  :root[data-platform='android']::view-transition-group(phone-nav),
+  :root[data-platform='android']::view-transition-new(phone-nav) { animation: none; }
+  :root[data-platform='android']::view-transition-old(phone-nav) { display: none; }
+
+  /* reduced motion: a 150 ms cross-fade, no slide, no scale */
+  @media (prefers-reduced-motion: reduce) {
+    :root[data-platform='android']:active-view-transition-type(forward)::view-transition-old(root),
+    :root[data-platform='android']:active-view-transition-type(back)::view-transition-old(root),
+    :root[data-platform='android']:active-view-transition-type(step-next)::view-transition-old(root),
+    :root[data-platform='android']:active-view-transition-type(step-prev)::view-transition-old(root),
+    :root[data-platform='android']:active-view-transition-type(tab)::view-transition-old(root) { animation: k-android-fade-out 150ms linear both; }
+    :root[data-platform='android']:active-view-transition-type(forward)::view-transition-new(root),
+    :root[data-platform='android']:active-view-transition-type(back)::view-transition-new(root),
+    :root[data-platform='android']:active-view-transition-type(step-next)::view-transition-new(root),
+    :root[data-platform='android']:active-view-transition-type(step-prev)::view-transition-new(root),
+    :root[data-platform='android']:active-view-transition-type(tab)::view-transition-new(root) { animation: k-android-fade-in 150ms linear both; }
+  }
+
+  @keyframes k-android-axis-out-start { 35% { opacity: 0; } to { opacity: 0; transform: translateX(calc(-1 * var(--page-shift))); } }
+  @keyframes k-android-axis-in-end { from { opacity: 0; transform: translateX(var(--page-shift)); } 30% { opacity: 0; } }
+  @keyframes k-android-axis-out-end { 35% { opacity: 0; } to { opacity: 0; transform: translateX(var(--page-shift)); } }
+  @keyframes k-android-axis-in-start { from { opacity: 0; transform: translateX(calc(-1 * var(--page-shift))); } 30% { opacity: 0; } }
+  @keyframes k-android-fade-out { to { opacity: 0; } }
+  @keyframes k-android-fade-in { from { opacity: 0; } }
+  @keyframes k-android-fade-through { from { opacity: 0; transform: scale(0.92); } }
+}
