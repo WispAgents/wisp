@@ -300,6 +300,11 @@ pub async fn publish(ctx: &Ctx, st: &State) {
     publish_with(ctx, st, true).await;
 }
 
+/// `publish` with what's known (git and gh not asked again): fast enough for a command to wait on before it answers.
+pub async fn publish_quick(ctx: &Ctx, st: &State) {
+    publish_with(ctx, st, false).await;
+}
+
 /// `publish`, one at a time, the snapshot taken inside (an older one never lands last); `fresh_tools`: ask git and gh
 /// again.
 async fn publish_with(ctx: &Ctx, st: &State, fresh_tools: bool) {

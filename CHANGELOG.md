@@ -7,6 +7,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Signing an agent in from the phone takes one tap after you paste the code.** After Continue, Settings → Agents
+  showed "Checking the code…" and then the paste box again until the computer's next update arrived, which over the
+  grid on a phone was long enough to make you tap again. The same box under Settings → Sandboxes went back to an
+  emptied paste box with no spinner as soon as you pressed Done. Both now stay on "Checking" until the sign-in ends.
 - **Auto's "Never pick" says so the moment you press it.** The "Auto won't pick …" toast used to wait for a round
   trip to the server first. It also no longer loses your rules: if Auto's rules couldn't be read, it used to save the
   new rule as the whole list, wiping the rest. Now it changes nothing and says so.
