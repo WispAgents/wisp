@@ -19,6 +19,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   its worktree made) failed with "no task", or did nothing and the task ran anyway once its worktree was ready. Now the
   task stops before its first turn, and its prompt stays in the queue, held, so you can send it again. A follow-up sent
   that early waits for the task instead of failing.
+- **A new recipe shows on New task at once.** The Recipes row under the prompt was read once when Home opened, so a
+  recipe saved from + New (or edited or removed in Settings) showed only after a reload. It now follows the recipes as
+  they change.
+- **The workflow board's breadcrumb sits in its header only.** *Task › Workflow* is now the head's title (the task
+  part goes back to it) instead of a second copy under the head.
 - **Stop all in This computer's Left behind goes in one step.** It sent one stop per process and the server never
   rewrote the page's row, so each answer put its row back until the next sample 10 s later, the other rows' patches then
   hit the wrong lines, and a process still in its 5 s SIGTERM grace came back at the next sample. Stop all is now one
