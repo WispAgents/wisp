@@ -6,6 +6,7 @@ import './i18n/lazy.ts';
 import type { IconName, StuffThumb } from '@wisp/ui';
 import { kindOf } from './kinds.ts';
 import { bare, behind, cardMeta, ext, texty, when, type Translate } from './model.ts';
+import type { Src } from './media.ts';
 import type { Item } from './types.ts';
 
 export const fileUrl = (id: string, rev?: number, download = false): string => `/api/stuff/${encodeURIComponent(id)}/file?r=${rev ?? 1}${download ? '&download=1' : ''}`;
@@ -13,8 +14,8 @@ export const coverUrl = (id: string, rev?: number): string => `/api/stuff/${enco
 
 /** What a phone tile or row shows in its thumbnail: a picture's file or an app's cover, as the page's cards do;
  *  undefined keeps the kind's glyph (QA r2 phone #13: every tile was a glyph, even a picture). */
-export function phoneImage(it: Item): string | undefined {
-  const th = thumbOf(it);
+export function phoneImage(it: Item, src?: Src | undefined): string | undefined {
+  const th = thumbOf(it, src);
   if (th.kind === 'image') return th.src;
   if (th.kind === 'app') return th.cover;
   return undefined;
@@ -22,18 +23,22 @@ export function phoneImage(it: Item): string | undefined {
 
 /** The preview a phone tile draws in place of its glyph: a doc's page, code's lines, an app's window, as the page's cards
  *  do (QA phone r3 #5); a picture is its image (phoneImage), and the rest keep the glyph. */
-export function phoneThumb(it: Item): StuffThumb | undefined {
-  const th = thumbOf(it);
+export function phoneThumb(it: Item, src?: Src | undefined): StuffThumb | undefined {
+  const th = thumbOf(it, src);
   return th.kind === 'doc' || th.kind === 'code' || th.kind === 'app' ? th : undefined;
 }
 
-/** The preview (v1 thumbBody): an app's window, the picture, a doc's opening, a snippet's first lines, a link's site. */
-export function thumbOf(it: Item): StuffThumb {
+/** The preview (v1 thumbBody): an app's window, the picture, a doc's opening, a snippet's first lines, a link's site.
+ *  `src` turns a file's route into what the page loads (media.ts: the phone app's is signed); while it's asked for, a
+ *  picture or video shows its glyph. */
+export function thumbOf(it: Item, src: Src = (p) => p): StuffThumb {
   const k = kindOf(it.kind);
-  if (it.kind === 'app') return { kind: 'app', name: it.name || 'app', cover: it.cover ? coverUrl(it.id, it.rev) : undefined, initial: (it.title || '?').trim().charAt(0).toUpperCase() || '?', excerpt: it.excerpt };
+  if (it.kind === 'app') return { kind: 'app', name: it.name || 'app', cover: it.cover ? src(coverUrl(it.id, it.rev)) : undefined, initial: (it.title || '?').trim().charAt(0).toUpperCase() || '?', excerpt: it.excerpt };
   if (it.pending && it.kind !== 'doc' && it.kind !== 'code') return { kind: 'pending', icon: k.icon };
-  if (it.kind === 'image') return { kind: 'image', src: fileUrl(it.id, it.rev) };
-  if (it.kind === 'video') return { kind: 'video', src: fileUrl(it.id, it.rev) };
+  if (it.kind === 'image' || it.kind === 'video') {
+    const url = src(fileUrl(it.id, it.rev));
+    return url ? { kind: it.kind, src: url } : { kind: 'pending', icon: k.icon };
+  }
   if (it.kind === 'doc' && texty(it)) return { kind: 'doc', markdown: (it.excerpt ?? '').slice(0, 700) };
   if (it.kind === 'code' && texty(it)) return { kind: 'code', text: it.excerpt ?? '', lang: it.lang || ext(it).toLowerCase() };
   if (it.kind === 'link') {

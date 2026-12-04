@@ -29,9 +29,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
-- Other agents (ACP): Gemini CLI's *Gemini API key* and Codex's *Use OpenAI API key* ask for the key and signs in with it, instead of a *Sign in* that
-  failed; wisp sends the key again on every run, since Gemini keeps it only while it runs. A key an agent turns down
+- Other agents (ACP): Gemini CLI's *Gemini API key* and Codex's *Use OpenAI API key* ask for the key and sign in with it, instead of a *Sign in*
+  that failed; wisp sends the key again on every run, since Gemini keeps it only while it runs. A key an agent turns down
   says so under its Test. Gemini's *AI API Gateway*, which wisp can't fill in, is no longer offered (ADR-0165).
+- **Pictures show in My Stuff on the phone.** Every picture tile and app cover was a grey box with an icon, and
+  tapping a picture opened nothing: they asked the phone app itself for the file instead of your computer. They now
+  load through the computer's connection (a link the grid signs for an hour, or the tunnel), as pictures in an
+  answer do; the viewer, Copy picture and Download too. In the browser, another computer's picture loads through it.
+- **The phone app's New task field fills the page after you attach a file.** With the keyboard down, only the
+  top two lines took a tap; now a tap anywhere on the page puts the cursor in the field (Android and iPhone).
 - **A zoomed picture can be moved on the phone.** Opening a picture full screen and zooming in left you stuck on
   the spot you tapped. Now a finger (or the mouse) drags a zoomed picture around, stopping at its edges, and two
   fingers pinch it in and out. The tap that ends a drag no longer zooms back out.
