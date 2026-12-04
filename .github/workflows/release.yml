@@ -57,7 +57,8 @@ name: release
 # was merged to main: the PR review is the gate, as in most projects, with no approval step in the run.
 #
 # Secrets (all optional):
-#   HOMEBREW_TAP_TOKEN          a token that can push to WispAgents/homebrew-tap; without it the tap is skipped
+#   HOMEBREW_TAP_TOKEN          optional: a token that can push to WispAgents/homebrew-tap. Without it this job skips,
+#                               and the tap's own bump.yml (every 20 min, its GITHUB_TOKEN) bumps it from npm's latest
 # Extra dist-tags (`alpha`) go through the same trusted publisher: on npmjs.com, wisp-agents → Settings →
 # trusted publishing, "Allow npm dist-tag" must be on. Without it the release still ships (on `latest`) and
 # the npm job warns with the command to run.
@@ -565,7 +566,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Bump WispAgents/homebrew-tap
         run: |
-          if [ -z "$TOKEN" ]; then echo "::notice::No HOMEBREW_TAP_TOKEN secret: bump the tap by hand."; exit 0; fi
+          if [ -z "$TOKEN" ]; then echo "::notice::No HOMEBREW_TAP_TOKEN secret: WispAgents/homebrew-tap's bump.yml picks $VERSION up within 20 min."; exit 0; fi
           url="https://registry.npmjs.org/wisp-agents/-/wisp-agents-$VERSION.tgz"
           for _ in $(seq 1 30); do curl -fsSLo pkg.tgz "$url" && break; sleep 10; done # the CDN can lag the publish
           test -s pkg.tgz || { echo "::error::$url never came up"; exit 1; }
