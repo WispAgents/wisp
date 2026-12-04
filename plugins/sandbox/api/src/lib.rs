@@ -58,9 +58,10 @@ pub struct SetupRun {
     pub tail: String,
 }
 
-/// `sandbox.start`: `sandbox.launch` that answers at once. The launch is a row of its own (`sandbox.launch` on
-/// [`LAUNCHES_TOPIC`], keyed by `id`) from the first frame: its steps while the sandbox comes up, the task once it
-/// started there, or why it couldn't (kept until dismissed or tried again).
+// `sandbox.start`: `sandbox.launch` that answers at once. The launch is a row of its own (`sandbox.launch` on
+// [`LAUNCHES_TOPIC`], keyed by `id`) from the first frame.
+/// A task started in a sandbox of its own, answering at once: its launch shows its steps while the sandbox comes up,
+/// the task once it started there, or why it couldn't (kept until dismissed or tried again).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct StartArgs {
@@ -111,8 +112,9 @@ pub struct Placed {
 #[serde(rename_all = "camelCase")]
 pub struct SeedArgs {
     pub name: String,
-    /// the upload the bundle and patch came in as (`POST /api/sandbox/seed/<key>/<part>`, ADR-0060); the lead always
-    /// sends one, so the project's size isn't bound by a sync message's
+    // (`POST /api/sandbox/seed/<key>/<part>`, ADR-0060; the lead always sends one, so the project's size isn't bound
+    // by a sync message's)
+    /// the upload the bundle and patch came in as
     #[serde(default)]
     #[ts(as = "Option<String>", optional)]
     pub key: String,

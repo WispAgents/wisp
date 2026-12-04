@@ -128,7 +128,8 @@ pub struct Line {
     pub line: String,
 }
 
-/// A message the grid held for this cloud wisp (`POST /api/channels/inbound`).
+// (`POST /api/channels/inbound`)
+/// A message the grid held for this cloud wisp.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, ts_rs::TS)]
 pub struct InboundArgs {
     pub channel: String,
