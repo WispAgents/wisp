@@ -32,6 +32,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A command in the transcript reads like v1 again.** An opened command step wrapped its title onto two lines beside
+  the command, and the command sat in a grey chip. The command is now faint text after the title, like in v1. Opening a
+  step moves it into the output box as a `$ command` first line, above a dashed rule, so the title stays on one line.
+  A phone hides the command on the row. In a "Ran N commands" card, the steps are flat rows split by hairlines. An
+  opened step's output runs edge to edge under its row, like a terminal panel, instead of a box inside a band inside a
+  card.
+  A failed step left in the chat reads the same way: a compact red line with its chevron first, like the "Ran N
+  commands" lines around it. Opened, it's the same card, with its output on a red tint. A step's title now shows in
+  full before its command does.
 - **Stopping a task you just started works.** A Stop pressed while a new task was still being set up (its project read,
   its worktree made) failed with "no task", or did nothing and the task ran anyway once its worktree was ready. Now the
   task stops before its first turn, and its prompt stays in the queue, held, so you can send it again. A follow-up sent

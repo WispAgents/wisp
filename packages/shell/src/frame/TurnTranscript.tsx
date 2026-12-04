@@ -4,7 +4,7 @@
 // where the turn ended. The answer follows it (TaskView). What a step printed of a .env file (`cat .env`) reads
 // KEY=•••• under v1's Reveal line (env-reveal.ts keeps what's shown, per task).
 import { Index, Show, createEffect, createMemo, createSignal, type JSX } from 'solid-js';
-import { Answer, Button, EnvMask, Icon, Markdown, Text, Timeline, TimelineEnd, TimelineGroup, TimelineMessage, TimelineReply, TimelineStep, DOTS, envFileNamed, envName, maskText, readsEnvFile, type BlockContext, type EnvReveal, type IconName } from '@wisp/ui';
+import { Answer, Button, EnvMask, Icon, Markdown, Text, Timeline, TimelineEnd, TimelineGroup, TimelineMessage, TimelineReply, TimelineStep, TimelineOutput, DOTS, envFileNamed, envName, maskText, readsEnvFile, type BlockContext, type EnvReveal, type IconName } from '@wisp/ui';
 import type { ShellContext } from '../contract.ts';
 import { parseInlineChatBlocks } from './chat-blocks.ts';
 import { changeFigures } from './rows-view.ts';
@@ -127,6 +127,8 @@ function Step(props: {
   const nums = () => (props.a.kind === 'edit' && props.a.file ? props.figures.get(props.a.file) : undefined);
   const command = (): string | undefined =>
     props.a.kind === 'run' && props.a.detail && !(props.a.label ?? '').includes(props.a.detail.slice(0, 24)) ? props.here(props.a.detail) : undefined;
+  // an opened run step's box starts with the whole command, even when the label already quotes it (v1 .tx-cmdline)
+  const cmdline = (): string | undefined => (props.a.kind === 'run' && props.a.detail ? props.here(props.a.detail) : undefined);
   const more = (): string | undefined => props.a.out ?? (props.a.kind === 'error' ? props.a.label : undefined);
   // a step whose label was cut opens to its whole title (v1 #779/#780), with its output when it has one
   const opens = (): boolean => more() !== undefined || props.a.title !== undefined;
@@ -158,7 +160,7 @@ function Step(props: {
                   onToggle={(on) => props.env?.set(id(), on)}
                 />
               </Show>
-              <pre>{props.here(wholeText() ?? out()?.text ?? m)}</pre>
+              <TimelineOutput part="turn.transcript.out" {...(cmdline() !== undefined ? { command: cmdline() as string } : {})} text={props.here(wholeText() ?? out()?.text ?? m)} />
               <Show when={props.a.seq !== undefined && props.whole && !out()?.env && wholeText() === undefined ? props.a.full : undefined}>
                 {(full) => <ShowAll lines={full().lines} seq={props.a.seq ?? 0} whole={props.whole!} got={(seq, text) => props.open.setWhole(seq, text)} t={t} />}
               </Show>

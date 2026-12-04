@@ -41,17 +41,17 @@ test('F-page-41: the transcript step’s output has v1’s line over it, Reveal 
   const t = (k: string, v?: Readonly<Record<string, string | number>>): string => (k === 'shell.env.hidden' ? `${String(v?.['name'])}’s values are hidden` : k);
   off.push(render(() => <TurnTranscript steps={[{ kind: 'run', label: 'Show the env', detail: 'cat apps/.env.local', out: 'SECRET=hunter2' }]} changes={[]} here={(s) => s} status="done" env={env} t={t as never} />, host));
   (host.querySelector('[data-kit="timeline-row"]') as HTMLButtonElement).click();
-  expect(host.querySelector('pre')?.textContent).toBe('SECRET=••••');
+  expect(host.querySelector('[data-kit="timeline-res"]')?.textContent).toBe('SECRET=••••');
   expect(host.querySelector('[data-part="turn.transcript.envMask"]')?.textContent).toBe('.env.local’s values are hiddenshell.env.reveal');
   expect(host.textContent).not.toContain('hunter2');
   const btn = (): HTMLButtonElement => host.querySelector('[data-part="turn.transcript.envMask.reveal"]') as HTMLButtonElement;
   const bar = host.querySelector('[data-part="turn.transcript.envMask"]');
   btn().click();
-  expect(host.querySelector('pre')?.textContent).toBe('SECRET=hunter2');
+  expect(host.querySelector('[data-kit="timeline-res"]')?.textContent).toBe('SECRET=hunter2');
   expect(btn().textContent).toBe('shell.env.hide');
   expect(host.querySelector('[data-part="turn.transcript.envMask"]')).toBe(bar); // in place
   btn().click();
-  expect(host.querySelector('pre')?.textContent).toBe('SECRET=••••');
+  expect(host.querySelector('[data-kit="timeline-res"]')?.textContent).toBe('SECRET=••••');
 });
 
 test('ADR-0050: a step the server masked shows the masked text until Reveal brings its value; Reveal names it by its event', () => {

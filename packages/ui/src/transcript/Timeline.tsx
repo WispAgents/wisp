@@ -40,7 +40,7 @@ export type StepTone = 'neutral' | 'bad' | 'warn' | 'quiet';
 export interface TimelineStepProps extends KitProps {
   readonly icon: IconName;
   readonly label: string;
-  /** the command a run step ran, in mono, after the label */
+  /** the command a run step ran, in mono, after the label on the closed row (an opened step's detail shows it, TimelineOutput) */
   readonly command?: string;
   /** lines added / removed by an edit */
   readonly nums?: { readonly add: number; readonly del: number };
@@ -62,6 +62,31 @@ export interface TimelineStepProps extends KitProps {
   readonly copy?: () => string;
 }
 
+export interface TimelineOutputProps extends KitProps {
+  /** the command a run step ran: the box's first line, after a `$` (v1 .tx-cmdline) */
+  readonly command?: string;
+  /** what it printed */
+  readonly text: string;
+}
+
+/** An opened step's output (v1 .tx-out): a mono box, the command first when there is one, then what it printed. */
+export function TimelineOutput(props: TimelineOutputProps): JSX.Element {
+  return (
+    <pre data-kit="timeline-out" data-part={props.part ?? 'ui.timeline.out'}>
+      <Show when={props.command}>
+        {(c) => (
+          <span data-kit="timeline-cmdline">
+            <b>$</b> {c()}
+          </span>
+        )}
+      </Show>
+      <Show when={props.text !== ''}>
+        <span data-kit="timeline-res">{props.text}</span>
+      </Show>
+    </pre>
+  );
+}
+
 function StepRow(props: TimelineStepProps & { readonly part: PartName }): JSX.Element {
   return (
     <>
@@ -72,7 +97,7 @@ function StepRow(props: TimelineStepProps & { readonly part: PartName }): JSX.El
       <span data-kit="timeline-label" data-part={sub(props.part, 'label')} data-text={props.expanded ? undefined : 'control'} title={props.label}>
         {props.label}
       </span>
-      <Show when={props.command}>
+      <Show when={!props.expanded && props.command}>
         <code data-kit="timeline-cmd" data-text="control" title={props.command}>
           {props.command}
         </code>

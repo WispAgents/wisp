@@ -86,7 +86,7 @@
     grid-column: 1 / -1; width: 100%; min-height: var(--size-control-sm);
     padding: var(--space-2) var(--space-5) var(--space-2) var(--space-4);
     border: 0; border-bottom: var(--size-hairline) solid var(--line); border-radius: 0;
-    background: var(--surface-2); color: var(--ink); font-weight: var(--fw-medium);
+    background: none; color: var(--muted); font-weight: var(--fw-regular);
   }
   [data-kit='timeline-step'][data-group][data-open] > button[data-kit='timeline-row']:hover { background: var(--bg-2); }
   [data-kit='timeline-icon'] {
@@ -98,9 +98,9 @@
   [data-kit='timeline-label'] { flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   /* an opened step shows its whole title: the line it was cut to wraps (v1 transcript.css .tx-step.open .tx-label) */
   [data-kit='timeline-step'][data-open]:not([data-group]) > [data-kit='timeline-row'] > [data-kit='timeline-label'] { text-wrap-mode: wrap; overflow-wrap: anywhere; }
+  /* the command after a run step's label (v1 .tx-cmd): faint mono text, no chip; it gives way three times faster than the label */
   [data-kit='timeline-cmd'] {
-    flex: 0 3 auto; min-width: 0; padding: var(--space-1) var(--space-3); border-radius: var(--radius-xs);
-    background: var(--bg-2); font-family: var(--mono); font-size: var(--fs-xs); color: var(--ink-2);
+    flex: 0 3 auto; min-width: 0; font-family: var(--mono); font-size: var(--fs-sm); color: var(--faint);
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
   [data-kit='timeline-trail'] {
@@ -136,19 +136,26 @@
   }
   [data-kit='timeline-file'] > [data-kit='icon'] { flex: none; color: var(--faint); }
   [data-kit='timeline-file-name'] { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  [data-kit='timeline-sublist'] { list-style: none; margin: 0; padding: var(--space-2); display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+  /* a group's card holds its steps flat (owner's pick B, 2026-12-04): rows split by hairlines, no inner bands or boxes;
+     an opened step's output runs edge to edge under its row, like a terminal panel */
+  [data-kit='timeline-sublist'] { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; min-width: 0; }
   [data-kit='timeline-sublist'] > [data-kit='timeline-step'] { padding-left: 0; }
+  [data-kit='timeline-sublist'] > [data-kit='timeline-step'] + [data-kit='timeline-step'] { border-top: var(--size-hairline) solid var(--line); }
   [data-kit='timeline-sublist'] [data-kit='timeline-row'] {
-    gap: var(--space-4); min-height: var(--size-control-xs); padding: var(--space-2) var(--space-4) var(--space-2) var(--space-3);
-    border-radius: var(--radius-sm); font-size: var(--fs-sm);
+    gap: var(--space-4); min-height: var(--size-control-sm); padding: var(--space-3) var(--space-6);
+    border-radius: 0; font-size: var(--fs-sm);
   }
+  [data-kit='timeline-sublist'] [data-kit='timeline-step'][data-open] > [data-kit='timeline-row'] { background: none; color: var(--ink); }
+  [data-kit='timeline-sublist'] [data-kit='timeline-step'][data-open] > button[data-kit='timeline-row']:hover { background: var(--bg-2); }
   [data-kit='timeline-sublist'] [data-kit='timeline-icon'] { width: var(--size-icon); height: var(--size-icon); background: transparent; }
   [data-kit='timeline-sublist'] button[data-kit='timeline-row']:hover > [data-kit='timeline-icon'],
   [data-kit='timeline-sublist'] [data-kit='timeline-step'][data-open] > [data-kit='timeline-row'] > [data-kit='timeline-icon'] { background: transparent; }
-  [data-kit='timeline-sublist'] [data-kit='timeline-detail'] { margin: var(--space-1) var(--space-3) var(--space-3) var(--space-8); }
+  [data-kit='timeline-sublist'] [data-kit='timeline-detail'] { margin: 0; }
   [data-kit='timeline-sublist'] [data-kit='timeline-detail'] > pre {
-    padding: var(--space-4) var(--space-5); background: var(--bg-2); border-radius: var(--radius-sm); font-size: var(--fs-xs);
+    padding: var(--space-5) var(--space-9) var(--space-5) var(--space-6); background: var(--bg-2); border: 0; border-top: var(--size-hairline) solid var(--line);
+    border-radius: 0; font-size: var(--fs-xs);
   }
+  [data-kit='timeline-sublist'] [data-kit='timeline-detail'] > [data-kit='env-mask'] { margin: 0; border: 0; border-top: var(--size-hairline) solid var(--line); border-radius: 0; }
   [data-kit='timeline-end-slot'] { flex: none; margin-left: var(--space-3); }
   [data-kit='timeline-detail'] { position: relative; grid-column: 1 / -1; min-width: 0; margin: var(--space-1) 0 var(--space-4) var(--space-8); animation: kit-rise var(--dur-base) var(--ease); }
   /* a step's Copy: the detail's top-right corner, over the output's box (or the .env line), which keeps room for it */
@@ -159,6 +166,12 @@
     background: var(--surface-2); border: var(--size-hairline) solid var(--line);
     font-family: var(--mono); font-size: var(--fs-xs); line-height: var(--lh-base); color: var(--ink-2); white-space: pre-wrap; overflow-wrap: anywhere;
   }
+  /* an opened run step's output starts with its command (v1 .tx-cmdline/.tx-res), a dashed line between them */
+  [data-kit='timeline-cmdline'], [data-kit='timeline-res'] { display: block; }
+  [data-kit='timeline-cmdline'] { color: var(--ink); }
+  [data-kit='timeline-cmdline'] > b { color: var(--faint); font-weight: var(--fw-medium); }
+  [data-kit='timeline-res'] { color: var(--muted); }
+  [data-kit='timeline-cmdline'] + [data-kit='timeline-res'] { margin-top: var(--space-4); padding-top: var(--space-4); border-top: var(--size-hairline) dashed var(--line-2); }
   [data-kit='timeline-step'][data-tone='bad'] > [data-kit='timeline-detail'] > pre { color: var(--bad); background: var(--del-bg); border-color: color-mix(in srgb, var(--bad) 22%, var(--line)); }
   [data-kit='timeline-detail'] > [data-kit='timeline-copy'] + [data-kit='env-mask'], [data-kit='timeline-detail'] > [data-kit='timeline-copy'] + pre { padding-right: var(--space-9); }
   [data-kit='timeline-step'][data-tone='bad'] [data-kit='timeline-icon'], [data-kit='timeline-step'][data-tone='bad'] [data-kit='timeline-label'] { color: var(--bad); }
@@ -188,6 +201,34 @@
   [data-kit='timeline'][data-chat] [data-kit='timeline-step'][data-group] [data-kit='timeline-group-count'] { display: none; }
   [data-kit='timeline'][data-chat] [data-kit='timeline-step'][data-group] [data-kit='timeline-trail'] { order: -1; margin-left: 0; }
   [data-kit='timeline'][data-chat] [data-kit='timeline-step'][data-group]:not([data-open]) [data-kit='timeline-chev'] { color: inherit; }
+  /* chat: a step left on the rail (an error, an edit) reads like a group's line: compact, chevron first, no icon; opened,
+     it is the same flat card, its output edge to edge under its row (owner's pick B, 2026-12-04) */
+  [data-kit='timeline'][data-chat] [data-kit='timeline-list'] > [data-kit='timeline-step']:not([data-group]) { padding-left: 0; padding-top: var(--space-1); padding-bottom: var(--space-1); }
+  [data-kit='timeline'][data-chat] [data-kit='timeline-list'] > [data-kit='timeline-step']:not([data-group]) > [data-kit='timeline-row'] {
+    flex: 0 1 auto; width: fit-content; max-width: 100%; gap: var(--space-2); min-height: var(--size-control-xs);
+    padding: 0 var(--space-2) 0 0; background: none; font-size: var(--fs-sm); color: var(--faint);
+  }
+  [data-kit='timeline'][data-chat] [data-kit='timeline-list'] > [data-kit='timeline-step']:not([data-group]) > div[data-kit='timeline-row'] { padding-left: calc(var(--size-icon-sm) + var(--space-2)); }
+  [data-kit='timeline'][data-chat] [data-kit='timeline-list'] > [data-kit='timeline-step']:not([data-group]) > button[data-kit='timeline-row']:hover { background: none; color: var(--muted); }
+  [data-kit='timeline'][data-chat] [data-kit='timeline-list'] > [data-kit='timeline-step']:not([data-group]) > [data-kit='timeline-row'] > [data-kit='timeline-icon'] { display: none; }
+  /* the step's title reads whole before its command does: the command gives way first, the title only past 70% */
+  [data-kit='timeline'][data-chat] [data-kit='timeline-list'] > [data-kit='timeline-step']:not([data-group]) > [data-kit='timeline-row'] > [data-kit='timeline-label'],
+  [data-kit='timeline'][data-chat] [data-kit='timeline-sublist'] [data-kit='timeline-row'] > [data-kit='timeline-label'] { flex-shrink: 0; max-width: 70%; }
+  [data-kit='timeline'][data-chat] [data-kit='timeline-list'] > [data-kit='timeline-step']:not([data-group]) > [data-kit='timeline-row'] > [data-kit='timeline-trail'] { display: contents; }
+  [data-kit='timeline'][data-chat] [data-kit='timeline-list'] > [data-kit='timeline-step']:not([data-group]) [data-kit='timeline-chev'] { order: -1; color: inherit; }
+  [data-kit='timeline'][data-chat] [data-kit='timeline-list'] > [data-kit='timeline-step']:not([data-group])[data-open] {
+    z-index: var(--z-raised); margin: var(--space-2) 0 var(--space-3); padding: 0;
+    border-radius: var(--radius-lg); background: var(--surface); border: var(--size-hairline) solid var(--line-2); overflow: clip;
+  }
+  [data-kit='timeline'][data-chat] [data-kit='timeline-list'] > [data-kit='timeline-step']:not([data-group])[data-open] > [data-kit='timeline-row'] {
+    width: 100%; min-height: var(--size-control-sm); padding: var(--space-2) var(--space-5) var(--space-2) var(--space-4);
+    border-bottom: var(--size-hairline) solid var(--line); border-radius: 0; background: none; color: var(--muted);
+  }
+  [data-kit='timeline'][data-chat] [data-kit='timeline-list'] > [data-kit='timeline-step']:not([data-group])[data-open] > button[data-kit='timeline-row']:hover { background: var(--bg-2); }
+  [data-kit='timeline'][data-chat] [data-kit='timeline-list'] > [data-kit='timeline-step']:not([data-group]) > [data-kit='timeline-detail'] { margin: 0; }
+  [data-kit='timeline'][data-chat] [data-kit='timeline-list'] > [data-kit='timeline-step']:not([data-group]) > [data-kit='timeline-detail'] > pre { padding: var(--space-5) var(--space-9) var(--space-5) var(--space-6); border: 0; border-radius: 0; background: var(--bg-2); }
+  [data-kit='timeline'][data-chat] [data-kit='timeline-list'] > [data-kit='timeline-step']:not([data-group])[data-tone='bad'] > [data-kit='timeline-detail'] > pre { background: var(--del-bg); }
+  [data-kit='timeline'][data-chat] [data-kit='timeline-list'] > [data-kit='timeline-step']:not([data-group]) > [data-kit='timeline-detail'] > [data-kit='env-mask'] { margin: 0; border: 0; border-bottom: var(--size-hairline) solid var(--line); border-radius: 0; }
   /* the working line closing a chat turn says what it does now, quietly: no orb, the step in muted shine */
   [data-kit='turn'][data-chat] [data-kit='working'][data-inline] { padding-left: 0; }
   [data-kit='turn'][data-chat] [data-kit='working'][data-inline] [data-kit='working-orb'] { display: none; }
@@ -263,4 +304,6 @@
   [data-kit='working-queued'] { font-size: 12.5px; color: var(--accent-ink); font-weight: 500; white-space: nowrap; }
   [data-kit='working-grow'] { flex: 1; }
   [data-kit='working-actions'] { display: flex; align-items: center; gap: var(--space-4); min-width: 0; flex-wrap: nowrap; }
+  /* a phone has no room for the command beside the label (v1 transcript.css @media 720px): opening shows it */
+  @media (max-width: 720px) { [data-kit='timeline-cmd'] { display: none; } }
 }

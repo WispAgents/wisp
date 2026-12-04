@@ -12,11 +12,13 @@ export {
   TimelineMessage,
   TimelineReply,
   TimelineStep,
+  TimelineOutput,
   type StepTone,
   type TimelineFileChip,
   type TimelineGroupProps,
   type TimelineProps,
   type TimelineStepProps,
+  type TimelineOutputProps,
 } from './Timeline.tsx';
 export { TurnFold, type TurnFoldProps } from './TurnFold.tsx';
 export { WorkingPanel, type WorkingPanelProps } from './WorkingPanel.tsx';
