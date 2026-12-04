@@ -35,10 +35,13 @@ export default function Rerun(props: { readonly params: { readonly id: string; r
     if (cur) setEdits({ ...cur, ...p });
   };
   const [picking, setPicking] = createSignal(false);
+  // finding or cloning the repo on another computer takes a while: Run shows it's working and takes no second press,
+  // which started a second copy of the task (feedback audit 2026-12-04)
+  const [placing, setPlacing] = createSignal(false);
   const go = (): void => {
     const s = spec();
     const x = e();
-    if (!s || !x?.prompt.trim()) return;
+    if (!s || !x?.prompt.trim() || placing()) return;
     const id = entityKey(x.peer as PeerId, newRowId());
     const begin = (cwd: string | undefined): void => {
       void shell.client.commands.run(create, rerunArgs({ ...(s as never as object), ...(cwd !== undefined && { cwd }) } as never, x, { of: key, id, at: Date.now() }) as never).catch(() => undefined);
@@ -51,10 +54,10 @@ export default function Rerun(props: { readonly params: { readonly id: string; r
     const where = shell.client.peers.name(x.peer as PeerId);
     const name = cwd.split(/[\\/]/).filter(Boolean).pop() ?? cwd;
     shell.toast.show(t('shell.runOn.setting', { name, where }));
-    placeOn({ cwd, peer: x.peer, home: peer, name, where, run: (cmd, args) => shell.client.commands.run(cmd, args), say: (n, w) => t('shell.runOn.noOrigin', { name: n, where: w }) }).then(
-      begin,
-      (err: unknown) => shell.toast.error(err instanceof Error ? err.message : t('shell.runOn.failed', { where })),
-    );
+    setPlacing(true);
+    placeOn({ cwd, peer: x.peer, home: peer, name, where, run: (cmd, args) => shell.client.commands.run(cmd, args), say: (n, w) => t('shell.runOn.noOrigin', { name: n, where: w }) })
+      .then(begin, (err: unknown) => shell.toast.error(err instanceof Error ? err.message : t('shell.runOn.failed', { where })))
+      .finally(() => setPlacing(false));
   };
   return (
     <Show when={e()} fallback={<Text tone="muted">{t('shell.rerun.loading')}</Text>}>
@@ -81,7 +84,7 @@ export default function Rerun(props: { readonly params: { readonly id: string; r
               onClick={() => setPicking(!picking())}
             />
             <span data-kit="grow" />
-            <Button variant="primary" size="sm" icon="rerun" disabled={!x().prompt.trim()} onClick={go} part="rerun.go">
+            <Button variant="primary" size="sm" icon="rerun" disabled={!x().prompt.trim()} loading={placing()} onClick={go} part="rerun.go">
               {t('shell.rerun.go')}
             </Button>
           </Wrap>
