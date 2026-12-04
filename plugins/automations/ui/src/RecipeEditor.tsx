@@ -1,13 +1,15 @@
-// A recipe from a task (v1 automations.js recipeForm, opened by Save as recipe… in a task's menu): its name, the
-// prompt (`{version}` becomes a field when it's run), the project (any, picked when run), the mode (the launcher's
-// default) and the task's harness, model and effort as they were. Create recipe saves it (`automations.task.set`) and
-// opens Settings → Automations on it; Cancel keeps nothing.
-import { createMemo, createSignal, Show, type JSX } from 'solid-js';
+// A recipe (v1 automations.js recipeForm, opened by Save as recipe… in a task's menu, + New in New task's recipes and
+// Edit in Automations), edited as New task's own box (owner 2026-12-04, design/mockups/recipe-new.html option B): its
+// name as `/Name` (how it's run from the box), then the prompt in a PromptCard with "in [project]" over it and the mode
+// and the harness under it (`{version}` is marked as a field, asked when it's run). Create recipe (or ⌘↵) saves it
+// (`automations.task.set`) and opens Settings → Automations on it; Cancel keeps nothing.
+import { createMemo, createSignal, For, Show, type JSX } from 'solid-js';
 import { defineCommand, type PeerId, type PluginClient } from '@wisp/client';
-import { projectList, useRunWords, useShell } from '@wisp/shell';
-import { Button, Dialog, Field, Input, Inline, Select, Stack, Text, TextArea, useSignal } from '@wisp/ui';
+import { projectList, RunnerPicker, useRunWords, useShell } from '@wisp/shell';
+import { AutoRunner, Button, Dialog, Inline, Input, Kbd, Pill, PromptCard, Select, Stack, Text, useSignal } from '@wisp/ui';
 import { t } from './i18n.ts';
 import { recipeBody, recipeKey, recipeName, recipeParams, type RecipeDraft } from './recipe.ts';
+import { forgetRecipes } from './slash.ts';
 import './i18n/lazy.ts';
 
 const save = defineCommand<{ peer: PeerId; draft: RecipeDraft; base?: Readonly<Record<string, unknown>> | undefined }, unknown>({
@@ -36,8 +38,16 @@ export const RECIPE_VIEW = 'automations.recipe';
 export default function RecipeEditor(props: { readonly client: PluginClient; readonly params: RecipeDraft }): JSX.Element {
   const c = props.client;
   const say = t as (k: string, v?: Readonly<Record<string, string | number>>) => string;
-  // the run in the picker's words (QA r15 #3: it printed "claude · opus · high")
-  const runWords = useRunWords(useShell());
+  const shell = useShell();
+  const harnesses = useSignal(shell.harnesses());
+  // the run in the picker's words (QA r15 #3: it printed "claude · opus · high"): the chip shows the harness apart
+  const runWords = useRunWords(shell);
+  const harnessName = (): string => (runner().agent ? (harnesses().find((h) => h.id === runner().agent)?.name ?? runner().agent) : say('automations.form.launcherDefault'));
+  const modelWords = (): string | undefined => {
+    if (!runner().agent) return undefined;
+    const all = runWords({ ...runner(), cwd: project() || undefined });
+    return all.startsWith(`${harnessName()} · `) ? all.slice(harnessName().length + 3) : all;
+  };
   const [name, setName] = createSignal(props.params.name);
   const editing = props.params.editing;
   const key = (): string => recipeKey(name(), props.params.name, editing);
@@ -50,6 +60,10 @@ export default function RecipeEditor(props: { readonly client: PluginClient; rea
       .catch(() => undefined);
   const [project, setProject] = createSignal(props.params.project ?? '');
   const [mode, setMode] = createSignal(props.params.mode ?? '');
+  // the harness, model and effort it runs on ('' : the launcher's), picked in New task's runner picker
+  const [runner, setRunner] = createSignal({ agent: props.params.agent ?? '', model: props.params.model ?? '', effort: props.params.effort ?? '' });
+  const [picking, setPicking] = createSignal(false);
+  let runnerBtn: HTMLButtonElement | undefined;
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal('');
   const rows = useSignal(c.entities.list<unknown>('project'));
@@ -64,12 +78,13 @@ export default function RecipeEditor(props: { readonly client: PluginClient; rea
     setBusy(true);
     setError('');
     const as = key();
-    const draft = { ...props.params, name: name(), key: as, prompt: prompt(), project: project(), mode: mode() };
+    const draft = { ...props.params, ...runner(), name: name(), key: as, prompt: prompt(), project: project(), mode: mode() };
     (editing ? c.run(saved, { peer: c.home }).then((all) => all.find((r) => r['name'] === editing)) : Promise.resolve(undefined))
       .then((base) => c.run(save, { peer: c.home, draft, base }))
       .then(() => (editing && editing !== as ? c.run(removeOld, { peer: c.home, name: editing }) : undefined))
       .then(
         () => {
+          forgetRecipes();
           close();
           // Edit came from the Automations list, which reads its lists again; Save as recipe… opens it on the recipe
           if (editing) return;
@@ -89,57 +104,111 @@ export default function RecipeEditor(props: { readonly client: PluginClient; rea
       onOpenChange={(o) => !o && close()}
       closeOnOutside={false}
       footer={
-        <Inline gap="2" justify="end">
-          <Button variant="ghost" size="sm" onClick={close}>
-            {say('automations.recipe.cancel')}
-          </Button>
-          <Button variant="primary" size="sm" loading={busy()} onClick={create}>
-            {say(editing ? 'automations.recipe.save' : 'automations.recipe.create')}
-          </Button>
+        <Inline gap="2" justify="between" align="center">
+          <Show when={key()} fallback={<span />}>
+            <Text size="sm" tone="faint" truncate title={say('automations.recipe.runFrom', { name: key() })}>
+              {say('automations.recipe.runFrom', { name: key() })}
+            </Text>
+          </Show>
+          <Inline gap="2" align="center">
+            <Button variant="ghost" size="sm" onClick={close}>
+              {say('automations.recipe.cancel')}
+            </Button>
+            <Button variant="primary" size="sm" loading={busy()} onClick={create}>
+              {say(editing ? 'automations.recipe.save' : 'automations.recipe.create')}
+              <Kbd keys={['⌘', '↵']} inline />
+            </Button>
+          </Inline>
         </Inline>
       }
     >
-      <Stack gap="4">
-        <Field label={say('automations.recipe.name')} {...(key() && key() !== name().trim() && { hint: say('automations.recipe.savedAs', { name: key() }) })}>
-          <Input value={name()} onInput={setName} maxLength={60} spellcheck={false} placeholder={say('automations.recipe.namePlaceholder')} autofocus />
-        </Field>
-        <Field
-          label={say('automations.recipe.prompt')}
-          hint={
-            params().length
-              ? say('automations.recipe.fields', {
-                  fields: params()
-                    .map((p) => `{${p}}`)
-                    .join(' '),
-                })
-              : say('automations.recipe.noFields')
-          }
-        >
-          <TextArea value={prompt()} onInput={setPrompt} minRows={5} maxRows={12} spellcheck={false} mono />
-        </Field>
-        <Field label={say('automations.recipe.project')}>
-          <Select
-            aria-label={say('automations.recipe.project')}
-            value={project()}
-            onChange={setProject}
-            items={[{ value: '', label: say('automations.recipe.anyProject') }, ...projects().map((p) => ({ value: p.path, label: p.name }))]}
+      <Stack gap="3">
+        <Stack gap="1">
+          <Input
+            variant="title"
+            prefix="/"
+            value={name()}
+            onInput={setName}
+            maxLength={60}
+            spellcheck={false}
+            placeholder={say('automations.recipe.namePlaceholder')}
+            aria-label={say('automations.recipe.name')}
+            autofocus
           />
-        </Field>
-        <Field label={say('automations.recipe.mode')}>
-          <Select
-            aria-label={say('automations.recipe.mode')}
-            value={mode()}
-            onChange={setMode}
-            items={['', 'plan', 'edits', 'auto'].map((m) => ({ value: m, label: say(`automations.recipe.mode.${m || 'default'}`) }))}
-          />
-        </Field>
-        <Show when={props.params.agent}>
-          {(a) => (
+          <Show when={key() && key() !== name().trim()}>
             <Text size="sm" tone="muted">
-              {say('automations.recipe.runsOn', { runner: runWords({ agent: a(), model: props.params.model, effort: props.params.effort, cwd: props.params.project || undefined }) })}
+              {say('automations.recipe.savedAs', { name: key() })}
             </Text>
-          )}
-        </Show>
+          </Show>
+        </Stack>
+        <PromptCard
+          part="automations.recipe.prompt"
+          aria-label={say('automations.recipe.prompt')}
+          value={prompt()}
+          onInput={setPrompt}
+          placeholder={say('automations.recipe.promptPlaceholder')}
+          fields
+          minRows={4}
+          maxRows={12}
+          onSubmit={create}
+          top={
+            <>
+              <Text size="sm" tone="faint" nowrap>
+                {say('automations.recipe.in')}
+              </Text>
+              <Select
+                variant="chip"
+                aria-label={say('automations.recipe.project')}
+                value={project()}
+                onChange={setProject}
+                items={[{ value: '', label: say('automations.recipe.anyProjectShort') }, ...projects().map((p) => ({ value: p.path, label: p.name }))]}
+              />
+            </>
+          }
+          bar={
+            <>
+              <Select
+                variant="chip"
+                icon="spark"
+                aria-label={say('automations.recipe.mode')}
+                value={mode()}
+                onChange={setMode}
+                items={['', 'plan', 'edits', 'auto'].map((m) => ({ value: m, label: say(`automations.recipe.mode.${m || 'default'}`) }))}
+              />
+              <AutoRunner
+                part="automations.recipe.runner"
+                ref={(el) => (runnerBtn = el)}
+                harness={harnessName()}
+                model={modelWords()}
+                logo={harnesses().find((h) => h.id === runner().agent)?.logo}
+                title={say('automations.recipe.harnessTitle')}
+                onClick={() => setPicking(!picking())}
+              />
+              <RunnerPicker
+                open={picking()}
+                onOpenChange={setPicking}
+                anchor={() => runnerBtn}
+                peer={c.home}
+                value={runner()}
+                onChange={(r) => setRunner({ agent: r.agent, model: r.model ?? '', effort: r.effort ?? '' })}
+              />
+            </>
+          }
+        />
+        <Inline gap="2" align="center">
+          <Show when={params().length} fallback={<Text size="sm" tone="faint">{say('automations.recipe.noFields')}</Text>}>
+            <Text size="sm" tone="faint" nowrap>
+              {say('automations.recipe.asks')}
+            </Text>
+            <For each={params()}>
+              {(p) => (
+                <Pill variant="outline" size="sm" part="automations.recipe.field">
+                  {p}
+                </Pill>
+              )}
+            </For>
+          </Show>
+        </Inline>
         <Show when={error()}>
           <Text size="sm" tone="bad">
             {error()}

@@ -142,8 +142,8 @@ test('the_rerun_bar_wraps_so_its_pickers_keep_their_values', async () => {
 // QA r15 #3: Save as recipe… said "Runs on claude · opus · high": the run in the picker's words, the harness's name,
 // the model's, the thinking level's; on its Default, what Default runs
 for (const [given, says] of [
-  [{ agent: 'claude', model: 'claude-opus-5-5', effort: 'high' }, 'Runs on Claude Code · Opus 5.5 · High'],
-  [{ agent: 'claude', model: '', effort: '' }, 'Runs on Claude Code · Opus'],
+  [{ agent: 'claude', model: 'claude-opus-5-5', effort: 'high' }, 'Claude Code | Opus 5.5 · High'],
+  [{ agent: 'claude', model: '', effort: '' }, 'Claude Code | Opus'],
 ] as const) {
   test(`save_as_recipe_names_its_run_in_words_${given.model || 'default'}`, async () => {
     const mock = createMockPeer({ epoch: 'e1', harnesses: true });
@@ -160,7 +160,12 @@ for (const [given, says] of [
       shell.dispose();
     });
     client.nav.navigate({ t: 'openOverlay', overlay: { kind: 'dialog', id: 'automations.recipe' as never, params: { name: 'x', prompt: 'y', project: '', mode: '', ...given } } });
-    const line = (): string => [...document.querySelectorAll('[data-part~="automations.recipe"] [data-kit="text"], [role="dialog"] [data-kit="text"]')].map((e) => e.textContent ?? '').find((x) => x.startsWith('Runs on')) ?? '';
+    // the harness chip under the prompt (owner 2026-12-04, option B; it was a "Runs on …" line): its name, then its run
+    const line = (): string => {
+      const chip = document.querySelector('[data-part="automations.recipe.runner"]');
+      const part = (k: string): string => chip?.querySelector(`[data-kit="${k}"]`)?.textContent ?? '';
+      return chip ? `${part('rb-h')} | ${part('rb-m')}` : '';
+    };
     await until(() => line() === says);
     expect(line()).toBe(says);
   });

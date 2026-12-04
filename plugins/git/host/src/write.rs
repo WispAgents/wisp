@@ -305,6 +305,8 @@ impl Inner {
         }
         self.git.run(&root, &args(&["read-tree", "--reset", "-u", &to]), Opts::default()).await?;
         self.git.run(&root, &args(&["reset", "--quiet", "--mixed", &head]), Opts::default()).await?;
+        // the folder is what it was: whoever counts it (the task head's Changes figures) counts it again
+        self.notify("status");
         Ok(())
     }
 

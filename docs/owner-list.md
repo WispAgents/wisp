@@ -110,3 +110,11 @@ Push, CI green on every OS, merge PR #756, release through release.yml, install 
 | # | Point | Status |
 |---|---|---|
 | 1 | A user can set up a harness wisp doesn't support, easily, from the Agents page | done (ADR-0158, `wisp.acp` behind `acp.enabled`): any ACP agent from the registry or a command line becomes a harness; Settings → Agents → Add an agent is mock B (picked 2026-12-02): the switch, the registry inline with search, a command line, and each agent's Test, command, env and Remove in its detail |
+
+## New recipe dialog and /recipes, 2026-12-04
+
+| # | Point | Status |
+|---|---|---|
+| 1 | Rework the New recipe dialog; give options to pick from | done: mocks A/B/C in `design/mockups/recipe-new.html` (+ PNGs); the owner picked **B** (like New task's box). Built with the kit's new `PromptCard` (`packages/ui/src/composer/PromptCard.tsx`), the `chip` Select and the `title` Input; `RecipeEditor.tsx`; the harness, model and effort are picked in the dialog |
+| 2 | Match triggers to it | done: the trigger form's project, recipe/prompt, mode and harness are one `PromptCard` (`AutomationsPage.tsx` TriggerForm) |
+| 3 | The dialog shows `/name`, so `/name` must run the recipe from the composer | done: `plugins/automations/ui/src/slash.ts`, a `/` prompt source in New task's box: lists recipes, `/Release 2.4.0 main` runs it (`automations.task.run` `words`, like `wisp run`), a missing field opens the Run dialog filled; tests `slash.test.ts` |

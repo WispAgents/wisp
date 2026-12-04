@@ -1,32 +1,27 @@
-// Audit F setup F2: a new task's page crashed right after it started ("This part of wisp hit an error · Unexpected end
-// of JSON input"). The head's changes read had '' as its source while the task had no worktree yet; Solid's
-// createResource fetches for '' (it skips only undefined, null and false), so JSON.parse('') threw into the resource.
+// The task head's Changes +n −n comes off the task's row (`summary.changed`, counted by wisp.ship on the server), so it
+// shows with the row: no read of the page's own to wait for (it took about a second after a turn ended). Audit F setup
+// F2 still holds: a new task with no worktree yet has no figures and nothing to throw.
 import { expect, test } from 'vitest';
-import { createResource, createRoot } from 'solid-js';
-import { changeWhere, whereOf } from '../src/frame/change-where.ts';
+import { changedOf, worktreePath } from '../src/frame/change-where.ts';
 
-test('a_task_with_no_worktree_yet_has_no_changes_read_audit_f_setup_f2', async () => {
-  const fresh = { summary: {}, body: { cwd: '/repo' } };
-  expect(changeWhere(fresh, undefined)).toBeUndefined();
-  expect(changeWhere(undefined, undefined)).toBeUndefined();
-  // the resource never fetches for it, so it never holds a parse error
-  let fetched = 0;
-  await createRoot(async (dispose) => {
-    const [r] = createResource(
-      () => changeWhere(fresh, undefined),
-      () => (fetched++, 1),
-    );
-    await Promise.resolve();
-    expect(r.error).toBeUndefined();
-    dispose();
-  });
-  expect(fetched).toBe(0);
-  // once the worktree is there: its folder and base, read back from the key
-  const wt = { summary: { toShip: { dirty: 1 } }, body: { ext: { 'wisp.worktrees': { path: '/w/t1', baseRef: 'origin/main' } } } };
-  const key = changeWhere(wt, { id: 't1', status: 'done' });
-  expect(key && whereOf(key)).toEqual({ path: '/w/t1', base: 'origin/main' });
-  expect(changeWhere({ summary: { worktree: { cwd: '/w/t2' } } }, undefined)).toBeDefined();
-  // a key that isn't one is no read, never a throw
-  expect(whereOf('')).toBeUndefined();
-  expect(whereOf('[1]')).toBeUndefined();
+const wt = { path: '/w/t1', baseRef: 'origin/main' };
+const row = (changed: unknown) => ({ summary: { changed }, body: { ext: { 'wisp.worktrees': wt } } });
+
+test('the_heads_changes_figures_are_the_rows_with_no_read_of_their_own', () => {
+  expect(changedOf(row({ files: 2, plus: 5, minus: 1 }))).toEqual({ files: 2, plus: 5, minus: 1 });
+  // the older place of the worktree on the row
+  expect(changedOf({ summary: { worktree: { cwd: '/w/t2' }, changed: { files: 1, plus: 1, minus: 0 } } })).toEqual({ files: 1, plus: 1, minus: 0 });
+});
+
+test('no_worktree_nothing_changed_or_a_bad_value_is_no_figures_audit_f_setup_f2', () => {
+  const none = { files: 0, plus: 0, minus: 0 };
+  expect(changedOf(undefined)).toEqual(none);
+  // a new task, no worktree yet: none, even with a stale count on it
+  expect(changedOf({ summary: { changed: { files: 3, plus: 1, minus: 1 } }, body: { cwd: '/repo' } })).toEqual(none);
+  expect(changedOf(row(undefined))).toEqual(none);
+  expect(changedOf(row(null))).toEqual(none);
+  expect(changedOf(row({ files: 0, plus: 4, minus: 0 }))).toEqual(none);
+  expect(changedOf(row({ files: '2', plus: -1 }))).toEqual(none);
+  expect(changedOf(row({ files: 2, plus: -1, minus: Number.NaN }))).toEqual({ files: 2, plus: 0, minus: 0 });
+  expect(worktreePath(row(undefined))).toBe('/w/t1');
 });

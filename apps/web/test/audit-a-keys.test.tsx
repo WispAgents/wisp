@@ -5,7 +5,7 @@
 //   #12 L, M, ⇧R and V did nothing on the picked row (v1 keys.js acts on the focused row).
 //   #13 E on the picked row and Archive from the task's ⋯ had no Undo (the row's buttons do).
 import { afterEach, expect, test } from 'vitest';
-import { createClient, peerId, type EntityKey } from '@wisp/client';
+import { createClient, defineCommand, peerId, type EntityKey } from '@wisp/client';
 import { createShell, nullPlatform, type ShellWindow } from '@wisp/shell';
 import { createToaster } from '@wisp/ui';
 import { createMockPeer } from '../dev/mock-peer.ts';
@@ -55,7 +55,7 @@ async function start() {
   await until(() => document.querySelector('[data-part="card"][data-id]') !== null);
   // the keys are the shell's later part (builtins-later.ts), in once the first screen is drawn
   await shell.context.laterReady?.();
-  return { client, shell, root, sent, rows, keyOf, toasts };
+  return { client, shell, root, sent, rows, keyOf, toasts, mock };
 }
 
 const press = (key: string, o: KeyboardEventInit = {}): void => void document.body.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...o }));
@@ -144,21 +144,26 @@ test('marking_the_picked_row_done_and_archiving_from_the_tasks_menu_offer_undo_a
 // Audit A #9: the head's "Changes +n −n" added up every turn's edits (+6 −6 after two follow-ups to a one-line fix, and
 // still there after Revert or after the PR merged): it says what git says is changed now, as the Changes pane does, and
 // nothing once git has nothing to show (or the worktree is gone)
+// wisp.ship's count landing on the row (`summary.changed`), as the server's recount does
+const counted = defineCommand<{ key: string; changed: unknown }>({ id: 'test.counted', owner: (a) => a.key as EntityKey, optimistic: 'none', pending: 'counting' });
+
 test('the_heads_changes_figures_are_whats_changed_now_not_every_turns_sum_audit_a_9', async () => {
-  const { client, keyOf } = await start();
-  let now: { stats: { path: string; add: number; del: number }[] } | null = { stats: [{ path: 'math.js', add: 1, del: 1 }] };
-  const run = client.commands.run.bind(client.commands);
-  client.commands.run = ((cmd: { id: string }, args: unknown) =>
-    cmd.id === 'git.changes' ? Promise.resolve(now && { base: 'HEAD', at: 'x', untracked: 0, body: { kind: 'inline', files: [] }, ...now }) : run(cmd as never, args as never)) as typeof client.commands.run;
+  const { client, sent, keyOf, mock } = await start();
+  mock.handle('test.counted', (a) => {
+    const { key, changed } = a as { key: string; changed: unknown };
+    return { ops: [{ topic: 'list', e: 'session', id: key, op: 'patch', ops: [{ op: 'add', path: '/summary/changed', value: changed }] }] } as never;
+  });
   const key = keyOf(/^Add rate limiting/);
+  // what git counts now in the worktree: one file, +1 −1
+  await client.commands.run(counted, { key, changed: { files: 1, plus: 1, minus: 1 } });
   client.nav.navigate({ t: 'openTask', id: key as never });
   const figures = (): string => document.querySelector('[data-part~="split.changes"]')?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
   await until(() => /\+1 −1/.test(figures()));
   expect(figures()).toMatch(/\+1 −1/);
-  // reverted: git shows nothing, the head shows no figures
-  now = null;
-  client.nav.navigate({ t: 'home' });
-  client.nav.navigate({ t: 'openTask', id: key as never });
+  // the figures come with the row: the head asks git nothing of its own (it waited on that read, about a second)
+  expect(sent.filter((c) => c.id === 'git.changes').map((c) => c.args), 'no read of the head\'s own').toEqual([]);
+  // reverted: the row says nothing changed, and the open task's head drops its figures, no reopening
+  await client.commands.run(counted, { key, changed: null });
   await until(() => document.querySelector('[data-part~="split.more"]') !== null && !/\+\d/.test(figures()));
   expect(figures()).not.toMatch(/\+\d/);
 });

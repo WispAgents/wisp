@@ -122,6 +122,41 @@ export function gitChanges(a: Args, g: GitCtx): unknown {
   };
 }
 
+/** wisp.ship's count on the task's row (`summary.changed`, the head's Changes +n −n): what git.changes says now, summed;
+ * none when the worktree holds nothing. */
+export function changedFor(dir: string, g: GitCtx): { files: number; plus: number; minus: number } | undefined {
+  const r = gitChanges({ path: dir, statsOnly: true }, g) as { stats?: { add: number; del: number }[] } | null;
+  const stats = r?.stats ?? [];
+  if (stats.length === 0) return undefined;
+  return { files: stats.length, plus: stats.reduce((n, f) => n + f.add, 0), minus: stats.reduce((n, f) => n + f.del, 0) };
+}
+
+interface SeedRow {
+  e: string;
+  id: string;
+  v: unknown;
+}
+
+/** The seed's rows as wisp.ship leaves them: each worktree task's row carries its count (`changedFor`). */
+export function withChanged(topics: Map<string, SeedRow[]>): void {
+  for (const r of topics.get('list') ?? []) {
+    if (r.e !== 'session') continue;
+    const v = r.v as { summary?: Record<string, unknown> };
+    const wt = v.summary?.['worktree'] as { path?: string; cwd?: string } | null | undefined;
+    const dir = wt?.path ?? wt?.cwd;
+    if (!dir) continue;
+    const own = topics.get(`session:${r.id.slice(r.id.indexOf(':') + 1)}`) ?? [];
+    const turns = own
+      .filter((x) => x.e === 'turn')
+      .map((x) => {
+        const body = ((x.v ?? {}) as { body?: { changes?: Change[]; ext?: { 'wisp.runtime'?: { changes?: Change[] } } } }).body ?? {};
+        return { changes: body.ext?.['wisp.runtime']?.changes ?? body.changes ?? [] };
+      });
+    const changed = changedFor(dir, { turnsOf: () => turns, base: () => 'main' });
+    if (changed) v.summary = { ...v.summary, changed };
+  }
+}
+
 export function gitStage(a: Args): unknown {
   state.set(`${str(a, 'dir')}\n${str(a, 'path')}`, { staged: a['unstage'] !== true, gone: false });
   return { ok: true };

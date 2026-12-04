@@ -59,7 +59,19 @@ async fn every_method_checks_its_permission_first() {
     assert!(r.worktree_add(&st, WorktreeAdd::default()).await.is_err());
     assert!(r.on_change(&st, &o, Arc::new(|_| {})).is_err());
     // every trait method is in the permission table
-    for m in ["status", "changes", "diff", "worktree_add", "worktree_remove", "commit", "push", "sync_base", "on_change", "touch"] {
+    for m in [
+        "status",
+        "changes",
+        "change_stats",
+        "diff",
+        "worktree_add",
+        "worktree_remove",
+        "commit",
+        "push",
+        "sync_base",
+        "on_change",
+        "touch",
+    ] {
         assert!(wisp_git_api::permission(m).is_some(), "{m}");
     }
 }
@@ -157,6 +169,44 @@ async fn changes_from_the_merge_base_with_untracked_and_stage_state() {
     assert_eq!(summary.stats, c.stats);
     assert!(files(&summary).is_empty());
     assert_eq!(summary.staged, None);
+}
+
+/// The task head's figures come from `--numstat` (`Repo::change_stats`), never a full diff read and thrown away: the
+/// same counts, statuses and order as the full read, over a commit past the base, a rename, a delete, a binary, a
+/// generated file, a staged edit and untracked files.
+#[tokio::test]
+async fn change_stats_from_numstat_are_the_full_reads_counts() {
+    let t = tmp("numstat");
+    let dir = repo(&t);
+    let body: String = (1..=40).map(|i| format!("keep {i}\n")).collect();
+    write(&dir, "moved.txt", &body);
+    write(&dir, "gone.txt", "bye\n");
+    git(&dir, &["add", "-A"]);
+    git(&dir, &["commit", "-q", "-m", "more"]);
+    git(&dir, &["push", "-q", "origin", "main"]);
+    git(&dir, &["checkout", "-q", "-b", "wisp/n"]);
+    edit(&dir);
+    git(&dir, &["mv", "moved.txt", "renamed.txt"]);
+    git(&dir, &["rm", "-q", "gone.txt"]);
+    git(&dir, &["add", "a.txt"]);
+    git(&dir, &["commit", "-q", "-m", "work"]);
+    std::fs::write(dir.join("pic.bin"), [0u8, 1, 2, 0, 3]).unwrap();
+    write(&dir, "dist/out.js", "x\ny\n");
+    write(&dir, "a b.txt", "spaced\n");
+    let (svc, s) = service();
+    let args = ChangesArgs { path: dir.display().to_string(), base: "origin/main".into(), inline: true, ..Default::default() };
+    let full = wisp_git::commands::changes(&svc, args.clone()).await.unwrap().unwrap();
+    let r = s.repo(&user(), &owner(), dir.to_str().unwrap()).await.unwrap();
+    let stats = r.change_stats(&user(), "origin/main").await.unwrap().unwrap();
+    assert_eq!(stats, full.stats);
+    let paths: Vec<&str> = stats.iter().map(|f| f.path.as_str()).collect();
+    assert_eq!(paths, ["a b.txt", "a.txt", "dist/out.js", "gone.txt", "new.txt", "pic.bin", "renamed.txt"]);
+    assert_eq!(stats.iter().map(|f| f.status).collect::<String>(), "AMADAAR");
+    assert!(stats[5].binary && stats[2].generated);
+    // the command's stats-only answer is the same read
+    let only = wisp_git::commands::changes(&svc, ChangesArgs { stats_only: true, ..args }).await.unwrap().unwrap();
+    assert_eq!(only.stats, full.stats);
+    assert_eq!(r.change_stats(&stranger(), "origin/main").await.unwrap_err().code, wisp_kernel::Code::Forbidden);
 }
 
 /// QA r1 #3: Changes on a task with no repo (a scratch folder) was refused with "<path> isn’t in a git repo", which
@@ -410,7 +460,22 @@ async fn restore_puts_the_folder_and_the_branch_back_at_a_checkpoint() {
     git(&dir, &["add", "-A"]);
     git(&dir, &["commit", "-qm", "agent work"]);
     write(&dir, "later.txt", "made after\n");
+    // who counts the folder (the task head's Changes figures) hears the rollback
+    let heard = Arc::new(AtomicUsize::new(0));
+    let h = heard.clone();
+    let _sub = r
+        .on_change(
+            &user(),
+            &o,
+            Arc::new(move |c| {
+                if c.kind == "status" {
+                    h.fetch_add(1, Ordering::SeqCst);
+                }
+            }),
+        )
+        .unwrap();
     r.restore(&user(), &snap, &head).await.unwrap();
+    assert_eq!(heard.load(Ordering::SeqCst), 1, "the restore told its watchers");
     assert_eq!(r.rev_parse(&user(), "HEAD").await.unwrap().unwrap(), head, "the commit left the branch");
     assert!(!dir.join("new.txt").exists() && !dir.join("later.txt").exists(), "files made since are gone");
     assert_eq!(std::fs::read_to_string(dir.join("notes.txt")).unwrap(), "mine, untracked\n");

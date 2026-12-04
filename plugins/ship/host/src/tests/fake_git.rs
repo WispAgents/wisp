@@ -9,7 +9,7 @@ use wisp_kernel::{Call, CancellationToken, Result, WireError};
 
 use super::fake_gh::FakeGh;
 
-#[derive(Debug, Default)]
+#[derive(Default)]
 pub struct GitState {
     pub dirty: HashMap<String, u32>,
     /// the branch checked out, per folder (none: "", as git says for a detached HEAD)
@@ -29,6 +29,18 @@ pub struct GitState {
     pub status_fails: Option<String>,
     /// what `git remote get-url origin` says (None: no origin)
     pub origin_url: Option<String>,
+    /// each folder's changed files against its base, (added, removed) lines (`change_stats`; none: git can't tell)
+    pub stats: HashMap<String, Vec<(u32, u32)>>,
+    /// `change_stats` fails with this
+    pub stats_fail: Option<String>,
+    /// who hears a write (`on_change`), by the repo (its main checkout: the fake's is the folder) it subscribed to
+    pub watchers: Vec<(String, CancellationToken, ChangeFn)>,
+}
+
+impl std::fmt::Debug for GitState {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("GitState").field("dirty", &self.dirty).field("log", &self.log).finish_non_exhaustive()
+    }
 }
 
 #[derive(Debug, Clone, Default)]
@@ -40,6 +52,14 @@ pub struct FakeGit {
 impl FakeGit {
     pub fn lock(&self) -> std::sync::MutexGuard<'_, GitState> {
         self.st.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+    /// A write through git.service in `path` (a Revert in the Changes pane): every live watcher hears it.
+    pub fn wrote(&self, path: &str) {
+        let live: Vec<ChangeFn> =
+            self.lock().watchers.iter().filter(|(root, t, _)| root == path && !t.is_cancelled()).map(|(_, _, cb)| cb.clone()).collect();
+        for cb in live {
+            cb(RepoChange { root: path.into(), path: path.into(), kind: "status".into() });
+        }
     }
     pub fn logged(&self, prefix: &str) -> Vec<String> {
         self.lock().log.iter().filter(|l| l.starts_with(prefix)).cloned().collect()
@@ -98,6 +118,26 @@ impl Repo for FakeRepo {
     }
     fn changes(&self, _call: &Call, _base: &str) -> F<Option<Changes>> {
         done(None)
+    }
+    fn change_stats(&self, _call: &Call, base: &str) -> F<Option<Vec<FileStat>>> {
+        if let Some(why) = self.git.lock().stats_fail.clone() {
+            return Box::pin(async move { Err(WireError::invalid(why)) });
+        }
+        self.log(format!("numstat {} {base}", self.p()));
+        let files = self.git.lock().stats.get(&self.p()).map(|v| {
+            v.iter()
+                .enumerate()
+                .map(|(i, (add, del))| FileStat {
+                    path: format!("f{i}"),
+                    status: 'M',
+                    add: *add,
+                    del: *del,
+                    binary: false,
+                    generated: false,
+                })
+                .collect()
+        });
+        done(files)
     }
     fn diff(&self, _call: &Call, _req: DiffRequest) -> F<Body> {
         done(Body::Inline { files: Vec::new() })
@@ -221,8 +261,10 @@ impl Repo for FakeRepo {
     fn patch(&self, _call: &Call, _base: &str) -> F<String> {
         done(String::new())
     }
-    fn on_change(&self, _call: &Call, owner: &CancellationToken, _cb: ChangeFn) -> Result<Subscription> {
-        Ok(Subscription::new(owner.child_token()))
+    fn on_change(&self, _call: &Call, owner: &CancellationToken, cb: ChangeFn) -> Result<Subscription> {
+        let token = owner.child_token();
+        self.git.lock().watchers.push((self.info.root.clone(), token.clone(), cb));
+        Ok(Subscription::new(token))
     }
     fn touch(&self, _call: &Call, _kind: &str) -> Result<()> {
         Ok(())

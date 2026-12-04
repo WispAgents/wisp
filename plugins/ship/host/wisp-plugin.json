@@ -38,6 +38,7 @@
     "git:worktree.add",
     "git:worktree.remove",
     "git:branch.delete",
+    "git:watch",
     "worktrees:remove",
     "proc:exec{bin:gh}"
   ],

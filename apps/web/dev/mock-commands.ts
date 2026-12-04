@@ -5,7 +5,7 @@
 // sends here, with the args the plugin's api crate has.
 
 import type { EntityOp, PatchOp, Topic } from '@wisp/protocol';
-import { filesOf, gitChanges, gitCommit, gitRevert, gitStage, type GitCtx } from './mock-git.ts';
+import { changedFor, filesOf, gitChanges, gitCommit, gitRevert, gitStage, type GitCtx } from './mock-git.ts';
 import { CLOUD_COMMANDS } from './mock-cloud.ts';
 import { HOOK_COMMANDS, keepTriggers } from './mock-hooks.ts';
 import { KEY_COMMANDS } from './mock-keys.ts';
@@ -85,8 +85,9 @@ const NO_AGENTS = env('MOCK_NO_AGENTS');
 const agentsNow = (): unknown[] =>
   NO_AGENTS ? MOCK_AGENTS.map((a) => ({ ...a, available: false })) : COMPOSER ? MOCK_AGENTS.map((a) => (a.id === 'codex' ? { ...a, available: false, signedIn: false } : a)) : MOCK_AGENTS;
 const RECIPES = [
-  { name: 'Prepare release', prompt: 'Prepare release {version}: bump, changelog, tag.' },
-  { name: 'Fix lint', prompt: 'Run the linter and fix what it finds.' },
+  // names as the server keeps them (recipeName: no spaces, `wisp run <name>` and `/<name>` type them); titles as written
+  { name: 'Prepare-release', title: 'Prepare release', prompt: 'Prepare release {version}: bump, changelog, tag.' },
+  { name: 'Fix-lint', title: 'Fix lint', prompt: 'Run the linter and fix what it finds.' },
 ];
 
 /** The task whose worktree (or folder) is `dir`, and its turns' bodies (their `changes`). */
@@ -103,17 +104,28 @@ function taskFiles(ctx: CommandCtx, id: string): Map<string, string> {
   return filesOf(turns);
 }
 
+/** A write in a task's folder (Revert, stage, commit): wisp.ship counts it again onto the task's row (`summary.changed`). */
+function recounted(dir: string, ctx: CommandCtx): EntityOp[] {
+  const id = taskAt(dir, ctx)?.id;
+  if (!id) return [];
+  const changed = changedFor(dir, gitCtx(ctx));
+  return [{ topic: 'list', e: 'session', id, op: 'patch', ops: [{ op: 'add', path: '/summary/changed', value: changed ?? null }] }];
+}
+
+function taskAt(dir: string, ctx: CommandCtx): { id: string; v: Record<string, unknown> } | undefined {
+  return ctx
+    .rows('list')
+    .map((r) => ({ id: r.id, v: (r.v ?? {}) as Record<string, unknown> }))
+    .find((r) => {
+      const sum = (r.v['summary'] ?? {}) as Record<string, unknown>;
+      const wt = (sum['worktree'] ?? {}) as Record<string, unknown>;
+      const body = (r.v['body'] ?? {}) as Record<string, unknown>;
+      return [wt['cwd'], wt['path'], body['cwd'], sum['cwd']].includes(dir);
+    });
+}
+
 function gitCtx(ctx: CommandCtx): GitCtx {
-  const task = (dir: string): { id: string; v: Record<string, unknown> } | undefined =>
-    ctx
-      .rows('list')
-      .map((r) => ({ id: r.id, v: (r.v ?? {}) as Record<string, unknown> }))
-      .find((r) => {
-        const sum = (r.v['summary'] ?? {}) as Record<string, unknown>;
-        const wt = (sum['worktree'] ?? {}) as Record<string, unknown>;
-        const body = (r.v['body'] ?? {}) as Record<string, unknown>;
-        return [wt['cwd'], wt['path'], body['cwd'], sum['cwd']].includes(dir);
-      });
+  const task = (dir: string): { id: string; v: Record<string, unknown> } | undefined => taskAt(dir, ctx);
   return {
     turnsOf: (dir) => {
       const t = task(dir);
@@ -734,9 +746,18 @@ export const COMMANDS: Record<string, CommandFn> = {
     if (text === undefined) throw new Error('no such file in the task’s folder');
     return { ops: [], result: { path: String(obj(a)['path']), text, hash: 'mock', root: '/mock' } };
   },
-  'git.stage': (a) => ({ ops: [], result: gitStage(obj(a)) }),
-  'git.revert': (a) => ({ ops: [], result: gitRevert(obj(a)) }),
-  'git.commit': (a) => ({ ops: [], result: gitCommit(obj(a)) }),
+  'git.stage': (a, ctx) => {
+    const result = gitStage(obj(a));
+    return { ops: recounted(String(obj(a)['dir'] ?? ''), ctx), result };
+  },
+  'git.revert': (a, ctx) => {
+    const result = gitRevert(obj(a));
+    return { ops: recounted(String(obj(a)['dir'] ?? ''), ctx), result };
+  },
+  'git.commit': (a, ctx) => {
+    const result = gitCommit(obj(a));
+    return { ops: recounted(String(obj(a)['dir'] ?? ''), ctx), result };
+  },
   // read-only answers the app asks for at start and on a task page: nothing to show in the mock
   // the harnesses the picker offers (runtime.agents' AgentOffer): three set up, the rest registered but not on this
   // machine, so the trigger form's runner picker and New task's show and can be measured

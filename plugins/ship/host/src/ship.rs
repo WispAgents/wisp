@@ -58,6 +58,10 @@ pub struct Ship {
     sink: Sink,
     /// one recheck at a time per task
     pub(crate) gate: Mutex<CheckGate>,
+    /// one count of the worktree's changes at a time per task (`recount`)
+    pub(crate) counting: Mutex<CheckGate>,
+    /// the folders whose writes count their tasks again (count.rs)
+    pub(crate) watch: Arc<Mutex<crate::count::Watch>>,
     /// the PR tick doesn't overlap itself
     pub(crate) polling: AtomicBool,
     /// tasks whose conflict fix is being decided (asking git about the base)
@@ -81,6 +85,8 @@ impl Ship {
             tasks,
             sink,
             gate: Mutex::default(),
+            counting: Mutex::default(),
+            watch: Arc::default(),
             polling: AtomicBool::new(false),
             starting: Mutex::default(),
             auto_fix: AtomicBool::new(false),
