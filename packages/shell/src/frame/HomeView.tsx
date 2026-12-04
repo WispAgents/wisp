@@ -261,16 +261,26 @@ export function HomeView(props: { readonly onBack?: () => void }): JSX.Element {
     pk.model ? (pk.label.split(' · ')[1] ?? pk.model) : t('shell.auto.defaultModel', { name: agentName(t, harnesses(), pk.agent) });
   const typeWord = (type: string): string => (type === 'ui' ? 'UI' : type);
   // Never pick this model for this kind of task: said at once with Undo, the toast says why if the peer refuses
-  const never = async (pk: { agent: string; model: string; label: string }, type: string): Promise<void> => {
+  // The toast shows on the press, before the list is read (it used to wait for the read). A failed read writes nothing:
+  // `[rule]` alone would replace every rule already on the list.
+  const never = (pk: { agent: string; model: string; label: string }, type: string): void => {
     const rule = neverRule(pk, type);
-    const now = await shell.client.commands.run(autoRules, { peer: home }).then(
-      (v) => v.settings?.blocked ?? [],
-      () => [] as string[],
-    );
-    if (now.includes(rule)) return;
     const set = (list: readonly string[]): Promise<unknown> => shell.client.commands.run(autoBlocked, { peer: home, blocked: list }).then(() => ask(text()));
-    shell.toast.show(t('shell.auto.wont', { model: neverModel(pk), kind: typeWord(type) }), { action: { label: t('shell.auto.undo'), onClick: () => void set(now).catch(() => undefined) } });
-    await set([...now, rule]).catch(() => undefined);
+    // the list as it was before this press (undefined: unread, nothing written), once added to
+    const before = shell.client.commands.run(autoRules, { peer: home }).then(
+      async (v) => {
+        const now = v.settings?.blocked ?? [];
+        if (!now.includes(rule)) await set([...now, rule]).catch(() => undefined);
+        return now;
+      },
+      () => {
+        shell.toast.error(t('shell.auto.neverFailed'));
+        return undefined;
+      },
+    );
+    shell.toast.show(t('shell.auto.wont', { model: neverModel(pk), kind: typeWord(type) }), {
+      action: { label: t('shell.auto.undo'), onClick: () => void before.then((now) => (now && !now.includes(rule) ? set(now) : undefined)).catch(() => undefined) },
+    });
   };
   // Until your first task the box is the prompt, how it runs and Send; the rest waits behind More options (v1
   // launcher.js firstRun). Once opened, or once there's a task of yours, it stays full (kept in this browser).
@@ -1304,7 +1314,7 @@ export function HomeView(props: { readonly onBack?: () => void }): JSX.Element {
           }}
           onNever={(x, type) => {
             setAutoPop(false);
-            void never(x, type);
+            never(x, type);
           }}
         />
       </Show>

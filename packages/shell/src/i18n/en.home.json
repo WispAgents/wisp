@@ -34,6 +34,7 @@
   "shell.goal.withMessage": "Sent with your message",
   "shell.goal.editLive": "Done when: {text}\nEdit goal…",
   "shell.auto.wont": "Auto won’t pick {model} for {kind} tasks",
+  "shell.auto.neverFailed": "Couldn’t read Auto’s rules, so nothing changed. Try again.",
   "shell.auto.undo": "Undo",
   "shell.auto.defaultModel": "{name}’s default model",
   "shell.home.compare": "Compare: run the same task on another harness, side by side",
