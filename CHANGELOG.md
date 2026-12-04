@@ -15,8 +15,29 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   uvx is missing (with the install command to copy), *Try it* to start the agent in its ACP mode (`--acp`), *Add key*
   when it asks for a key, or *Test* again after a network error (ADR-0164).
 
+### Changed
+
+- **The phone app's agent picker is one sheet you step through.** Tap the agent in New task and every agent is listed
+  top to bottom with its state; one tap picks it. Under them, Model, Thinking, Account and Browser each show their
+  value and open their own short list in the same sheet, with Back to return. Task setup steps aside first, so you
+  never get a sheet on top of a sheet, and no agent hides off the edge of a sideways strip anymore.
+- **Settings → Agents on the phone is a list, then a page per agent.** The agents come first, and the settings every
+  agent shares sit under them. Tap an agent for its own page, and the screen's Back returns to the list. A setting with
+  choices is one row showing its value: tap it to read what it does and pick from a list, instead of a dropdown under a
+  paragraph.
+  Its accounts are rows of that page, flush with the rest, not a box indented under it.
+
 ### Fixed
 
+- **A zoomed picture can be moved on the phone.** Opening a picture full screen and zooming in left you stuck on
+  the spot you tapped. Now a finger (or the mouse) drags a zoomed picture around, stopping at its edges, and two
+  fingers pinch it in and out. The tap that ends a drag no longer zooms back out.
+- **A picture's Download button is the size of its neighbours on the phone.** On Android it was a small 28 px link
+  with a 15 px icon between Copy and Save to My Stuff (40 px, 24 px icons); it is now the same kit button as theirs.
+- **Swiping a task done on the phone finishes.** A swiped row with something animating in it (a crew member's
+  spirit, a live dot) stayed swiped off with its "Mark done" band showing, and the task wasn't marked done until you
+  reloaded. The swipe now always runs its action and the task leaves the list. The same goes for swiping a saved
+  thing in My Stuff.
 - **Auto's "Never pick" says so the moment you press it.** The "Auto won't pick …" toast used to wait for a round
   trip to the server first. It also no longer loses your rules: if Auto's rules couldn't be read, it used to save the
   new rule as the whole list, wiping the rest. Now it changes nothing and says so.

@@ -284,11 +284,18 @@ export function Swipe(props: SwipeProps): JSX.Element {
 
 /** `then`, once what `el` and its children are animating (the fly's transform, the close's height) has finished, from the
  * next frame (the step's styles applied); at once when nothing is (no transition on this look, reduced motion, a test
- * page). Finished or cancelled alike: the action must run. */
+ * page). Finished or cancelled alike: the action must run. Only animations that end count: a row's endless ones (a crew
+ * spirit breathing, a live dot pulsing) never finish, and waiting on them left the row flown off with nothing run. */
 function settled(el: HTMLElement | undefined, then: () => void): void {
   requestAnimationFrame(() => {
-    const running = (el?.getAnimations?.({ subtree: true }) ?? []).filter((a) => a.playState === 'running');
+    const running = (el?.getAnimations?.({ subtree: true }) ?? []).filter((a) => a.playState === 'running' && ends(a));
     if (running.length === 0) return then();
     void Promise.allSettled(running.map((a) => a.finished)).then(then);
   });
 }
+
+/** the animation finishes some time: not one that repeats forever */
+const ends = (a: Pick<Animation, 'effect'>): boolean => {
+  const end = a.effect?.getComputedTiming().endTime;
+  return typeof end === 'number' && Number.isFinite(end);
+};

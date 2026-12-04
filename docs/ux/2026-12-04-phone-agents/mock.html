@@ -1,0 +1,171 @@
+<!doctype html>
+<!-- Mocks for the phone agent picker and Settings → Agents (2026-12-04, D-0056). Static HTML, not app code. -->
+<html><head><meta charset="utf-8"><title>Phone agents mocks</title>
+<style>
+:root{--p:#3557d6;--pc:#e3e8fb;--on:#1b1c1f;--sub:#5d6068;--line:#e4e5ea;--sur:#f6f7fb;--card:#fff;--ok:#1f8a4c;--warn:#b26a00}
+body.dark{--p:#9fb3ff;--pc:#2a3358;--on:#e6e7ec;--sub:#a3a6b0;--line:#33353c;--sur:#141518;--card:#1d1f24;--ok:#6fd39a;--warn:#f0b04a;background:#0b0c0e}
+*{box-sizing:border-box}body{margin:0;font:14px/1.35 Roboto,system-ui,-apple-system,sans-serif;background:#d9dbe1;color:var(--on);padding:24px}
+.row-of{display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start}
+.cap{width:390px;font:600 13px system-ui;color:#333;margin:0 0 8px}body.dark .cap{color:#ccc}
+.ph{width:390px;height:844px;background:var(--sur);border-radius:28px;overflow:hidden;position:relative;box-shadow:0 2px 14px #0002;display:flex;flex-direction:column}
+.bar{height:64px;display:flex;align-items:center;gap:12px;padding:0 8px 0 4px;flex:none}
+.bar .t{font-size:22px;flex:1}.ib{width:48px;height:48px;display:grid;place-items:center;font-size:22px;color:var(--on)}
+.scrim{position:absolute;inset:0;background:#0006}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:var(--card);border-radius:28px 28px 0 0;display:flex;flex-direction:column;max-height:92%}
+.grab{width:32px;height:4px;border-radius:2px;background:#79747e66;margin:14px auto 6px}
+.sh{display:flex;align-items:center;gap:4px;padding:4px 8px 8px 4px}.sh .t{font-size:20px;flex:1;padding-left:12px}.sh .back+.t{padding-left:0}
+.scroll{overflow:auto;padding-bottom:20px}
+.sec{font:500 14px system-ui;color:var(--p);padding:16px 16px 6px}
+.li{display:flex;align-items:center;gap:16px;min-height:56px;padding:8px 16px 8px 16px}
+.li.two{min-height:72px}.li .tx{flex:1;min-width:0}.li .h{font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.li .s{font-size:14px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.li .v{color:var(--sub);font-size:14px;white-space:nowrap}.chev{color:var(--sub);font-size:18px}
+.li.sel{background:var(--pc);border-radius:16px;margin:0 8px;padding:8px}
+.av{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;font-size:20px;flex:none;background:var(--sur)}
+.cc{background:#f3dccf}.cx{background:#e3e6fb}.oc{background:#eee}
+.radio{width:20px;height:20px;border-radius:50%;border:2px solid var(--sub);flex:none}
+.radio.on{border-color:var(--p);box-shadow:inset 0 0 0 4px var(--card),inset 0 0 0 10px var(--p)}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--ok);margin-right:6px;vertical-align:1px}.dot.w{background:var(--warn)}.dot.off{background:#9aa}
+.chip{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 14px;border:1px solid var(--line);border-radius:8px;font-size:14px;white-space:nowrap}
+.chip.on{background:var(--pc);border-color:transparent;font-weight:500}
+.chips{display:flex;flex-wrap:wrap;gap:8px;padding:4px 16px 8px}
+.seg{display:flex;margin:4px 16px 8px;border:1px solid var(--sub);border-radius:20px;overflow:hidden;height:40px}
+.seg span{flex:1;display:grid;place-items:center;font-size:13px;border-left:1px solid var(--sub);white-space:nowrap}.seg span:first-child{border:0}
+.seg span.on{background:var(--pc);font-weight:500}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:4px 16px 8px}
+.card{border:1px solid var(--line);border-radius:16px;padding:12px;display:flex;gap:10px;align-items:center}
+.card.on{border:2px solid var(--p);background:var(--pc);padding:11px}.card .h{font-size:15px;font-weight:500}.card .s{font-size:12px;color:var(--sub)}
+.card.add{border-style:dashed;color:var(--p)}
+.btn{height:40px;border-radius:20px;padding:0 24px;background:var(--p);color:#fff;display:inline-grid;place-items:center;font-weight:500}
+body.dark .btn{color:#0b1640}
+.tbtn{color:var(--p);font-weight:500;font-size:14px}
+.foot{padding:12px 16px;display:flex;justify-content:flex-end;gap:8px;border-top:1px solid var(--line)}
+.search{margin:0 16px 8px;height:56px;border-radius:28px;background:var(--pc);display:flex;align-items:center;gap:12px;padding:0 16px;color:var(--sub);font-size:16px}
+body.dark .search{background:#262830}
+.sw{width:52px;height:32px;border-radius:16px;background:var(--line);border:2px solid var(--sub);position:relative;flex:none}.sw:after{content:"";position:absolute;width:16px;height:16px;border-radius:50%;background:var(--sub);left:6px;top:6px}
+.sw.on{background:var(--p);border-color:var(--p)}.sw.on:after{width:24px;height:24px;left:22px;top:2px;background:#fff}
+.hr{height:1px;background:var(--line);margin:8px 16px}
+.compose{padding:8px 16px;color:var(--sub);font-size:16px}
+.title{display:flex;flex-direction:column}.title .a{font-size:16px;font-weight:500}.title .b{font-size:12px;color:var(--sub)}
+.head{display:flex;gap:16px;align-items:center;padding:8px 16px 16px}.head .av{width:56px;height:56px;font-size:28px;border-radius:16px}
+.head .n{font-size:24px}.head .m{color:var(--sub)}
+.box{background:var(--card);border-radius:16px;margin:0 16px 8px;overflow:hidden}
+.box .li+.li{border-top:1px solid var(--line)}
+.note{font-size:12px;color:var(--sub);padding:0 16px 8px}
+h2{font:600 18px system-ui;margin:36px 0 12px}h2:first-child{margin-top:0}body.dark h2{color:#eee}
+p.why{max-width:1250px;margin:0 0 14px;font:14px/1.5 system-ui;color:#333}body.dark p.why{color:#ccc}
+</style></head>
+<body>
+<h2 id="A">A: one sheet that steps in (recommended)</h2>
+<p class="why">Tapping the agent in New task opens one sheet, with no second sheet stacked on top. Agents are a vertical list you can read at a glance: every agent shows with its status and "Set up another agent" sits at the end. Picking an agent is one tap. Model, thinking, account and browser are rows that show their current value, and each opens its own page inside the same sheet with a back arrow. Thinking becomes a list with a line per level instead of a slider.</p>
+<div class="row-of">
+ <div><div class="cap">A1 · New task → tap the agent</div>
+ <div class="ph" id="a1"><div class="bar"><span class="ib">✕</span><div class="title"><span class="a">🦀 Claude Code · Opus 5.5 ▾</span><span class="b">wisp · Studio</span></div></div>
+  <div class="compose">What should I go do?</div><div class="scrim"></div>
+  <div class="sheet"><div class="grab"></div><div class="sh"><span class="t">Agent</span><span class="ib">✕</span></div><div class="scroll">
+   <div class="li two sel"><span class="av cc">🦀</span><div class="tx"><div class="h">Claude Code</div><div class="s"><span class="dot"></span>Ready · 2 accounts</div></div><span class="radio on"></span></div>
+   <div class="li two"><span class="av cx">◎</span><div class="tx"><div class="h">Codex</div><div class="s"><span class="dot"></span>Ready</div></div><span class="radio"></span></div>
+   <div class="li two"><span class="av oc">▣</span><div class="tx"><div class="h">opencode</div><div class="s"><span class="dot off"></span>Not set up · tap to install</div></div><span class="chev">›</span></div>
+   <div class="li"><span class="av" style="background:none;color:var(--p)">＋</span><div class="tx"><div class="h" style="color:var(--p)">Set up another agent</div></div></div>
+   <div class="sec">For this task</div>
+   <div class="li"><div class="tx"><div class="h">Model</div></div><span class="v">Opus 5.5</span><span class="chev">›</span></div>
+   <div class="li"><div class="tx"><div class="h">Thinking</div></div><span class="v">Default</span><span class="chev">›</span></div>
+   <div class="li"><div class="tx"><div class="h">Account</div></div><span class="v">Auto · Personal</span><span class="chev">›</span></div>
+   <div class="li"><div class="tx"><div class="h">Browser</div></div><span class="v">Default</span><span class="chev">›</span></div>
+  </div></div></div></div>
+ <div><div class="cap">A2 · Model (inside the same sheet)</div>
+ <div class="ph"><div class="bar"><span class="ib">✕</span><div class="title"><span class="a">🦀 Claude Code · Opus 5.5 ▾</span><span class="b">wisp · Studio</span></div></div>
+  <div class="compose">What should I go do?</div><div class="scrim"></div>
+  <div class="sheet"><div class="grab"></div><div class="sh"><span class="ib back">←</span><span class="t">Model</span><span class="ib">✕</span></div><div class="scroll">
+   <div class="search" style="height:48px">⌕ Search models</div>
+   <div class="li two"><div class="tx"><div class="h">Default</div><div class="s">Whatever Claude Code is set to</div></div><span class="radio"></span></div>
+   <div class="li two sel"><div class="tx"><div class="h">Opus 5.5</div><div class="s">Most capable</div></div><span class="radio on"></span></div>
+   <div class="li two"><div class="tx"><div class="h">Sonnet 5.5</div><div class="s">Fast and capable</div></div><span class="radio"></span></div>
+   <div class="li two"><div class="tx"><div class="h">Haiku 5.5</div><div class="s">Fastest</div></div><span class="radio"></span></div>
+   <div class="note" style="padding-top:8px">Picking a model goes back to Agent. Keep it as Claude Code's default in Settings → Agents.</div>
+  </div></div></div></div>
+ <div><div class="cap">A3 · Thinking (a list, not a slider)</div>
+ <div class="ph"><div class="bar"><span class="ib">✕</span><div class="title"><span class="a">🦀 Claude Code · Opus 5.5 ▾</span><span class="b">wisp · Studio</span></div></div>
+  <div class="compose">What should I go do?</div><div class="scrim"></div>
+  <div class="sheet"><div class="grab"></div><div class="sh"><span class="ib back">←</span><span class="t">Thinking</span><span class="ib">✕</span></div><div class="scroll">
+   <div class="li two sel"><div class="tx"><div class="h">Default</div><div class="s">As Claude Code is set</div></div><span class="radio on"></span></div>
+   <div class="li two"><div class="tx"><div class="h">Low</div><div class="s">Quick answers, fewest tokens</div></div><span class="radio"></span></div>
+   <div class="li two"><div class="tx"><div class="h">Medium</div><div class="s">Most everyday work</div></div><span class="radio"></span></div>
+   <div class="li two"><div class="tx"><div class="h">High</div><div class="s">Harder problems</div></div><span class="radio"></span></div>
+   <div class="li two"><div class="tx"><div class="h">X-High</div><div class="s">The hardest; slowest and costliest</div></div><span class="radio"></span></div>
+  </div></div></div></div>
+</div>
+
+<h2 id="B">B: everything on one sheet, chips and cards</h2>
+<p class="why">One sheet with no sub-pages. Agents are a 2×2 grid of cards. Models are chips that wrap. Thinking is a five-part segmented button. Account and browser fold under "More options". You see every choice at once, but the sheet is taller and the controls are smaller.</p>
+<div class="row-of">
+ <div><div class="cap">B1 · New task → tap the agent</div>
+ <div class="ph"><div class="bar"><span class="ib">✕</span><div class="title"><span class="a">🦀 Claude Code · Opus 5.5 ▾</span><span class="b">wisp · Studio</span></div></div>
+  <div class="compose">What should I go do?</div><div class="scrim"></div>
+  <div class="sheet"><div class="grab"></div><div class="sh"><span class="t">Agent and model</span><span class="ib">✕</span></div><div class="scroll">
+   <div class="grid2">
+    <div class="card on"><span class="av cc">🦀</span><div><div class="h">Claude Code</div><div class="s"><span class="dot"></span>Ready</div></div></div>
+    <div class="card"><span class="av cx">◎</span><div><div class="h">Codex</div><div class="s"><span class="dot"></span>Ready</div></div></div>
+    <div class="card"><span class="av oc">▣</span><div><div class="h">opencode</div><div class="s"><span class="dot off"></span>Set up</div></div></div>
+    <div class="card add"><span class="av" style="background:none">＋</span><div class="h">Another agent</div></div>
+   </div>
+   <div class="sec">Model</div>
+   <div class="chips"><span class="chip">Default</span><span class="chip on">✓ Opus 5.5</span><span class="chip">Sonnet 5.5</span><span class="chip">Haiku 5.5</span></div>
+   <div class="sec">Thinking</div>
+   <div class="seg"><span class="on">Default</span><span>Low</span><span>Med</span><span>High</span><span>X-High</span></div>
+   <div class="li"><div class="tx"><div class="h">More options</div><div class="s">Account Auto · Browser Default</div></div><span class="chev">⌄</span></div>
+  </div><div class="foot"><span class="btn">Done</span></div></div></div></div>
+</div>
+
+<h2 id="S">Settings → Agents (goes with A or B)</h2>
+<p class="why">A list first, then one page per agent, the same way phone settings apps work. The cut-off tab strip goes away. Each setting is one row with its value. The long explanation moves to the page that opens when you tap the row, so the list stays short. The search box is the rounded M3 search bar.</p>
+<div class="row-of">
+ <div><div class="cap">S1 · Settings → Agents</div>
+ <div class="ph"><div class="bar"><span class="ib">←</span><span class="t">Agents</span></div><div class="scroll">
+  <div class="search">⌕ Search agents and settings</div>
+  <div class="sec">On Studio</div>
+  <div class="box">
+   <div class="li two"><span class="av cc">🦀</span><div class="tx"><div class="h">Claude Code</div><div class="s"><span class="dot"></span>Ready · 2 accounts · Work at its limit</div></div><span class="chev">›</span></div>
+   <div class="li two"><span class="av cx">◎</span><div class="tx"><div class="h">Codex</div><div class="s"><span class="dot"></span>Ready · 1 account</div></div><span class="chev">›</span></div>
+   <div class="li two"><span class="av oc">▣</span><div class="tx"><div class="h">opencode</div><div class="s"><span class="dot off"></span>Not installed</div></div><span class="tbtn">Install</span></div>
+   <div class="li"><span class="av" style="background:none;color:var(--p)">＋</span><div class="tx"><div class="h" style="color:var(--p)">Set up another agent</div></div></div>
+  </div>
+  <div class="sec">Every agent</div>
+  <div class="box">
+   <div class="li"><div class="tx"><div class="h">GitHub</div><div class="s">For branches and pull requests</div></div><span class="v"><span class="dot"></span>Signed in</span><span class="chev">›</span></div>
+   <div class="li"><div class="tx"><div class="h">Browser</div><div class="s">What agents drive</div></div><span class="v">Default</span><span class="chev">›</span></div>
+   <div class="li"><div class="tx"><div class="h">Lean Claude Code runs</div><div class="s">Faster start, fewer features</div></div><span class="v">Side runs</span><span class="chev">›</span></div>
+   <div class="li"><div class="tx"><div class="h">Ask before a changed harness</div><div class="s">Wait until you trust it</div></div><span class="sw"></span></div>
+  </div>
+  <div style="padding:8px 16px"><span class="tbtn">↻ Look for agents again</span></div>
+ </div></div></div>
+ <div><div class="cap">S2 · Claude Code</div>
+ <div class="ph"><div class="bar"><span class="ib">←</span><span class="t"></span></div><div class="scroll">
+  <div class="head"><span class="av cc">🦀</span><div><div class="n">Claude Code</div><div class="m"><span class="dot"></span>Ready · v9.9.9</div></div></div>
+  <div class="sec">Accounts</div>
+  <div class="box">
+   <div class="li two"><div class="tx"><div class="h">Personal</div><div class="s">sam@example.com · Max</div></div><span class="ib" style="width:32px">⋮</span></div>
+   <div class="li two"><div class="tx"><div class="h">Work</div><div class="s" style="color:var(--warn)">At its limit until 21:08</div></div><span class="ib" style="width:32px">⋮</span></div>
+   <div class="li"><div class="tx"><div class="h" style="color:var(--p)">＋ Add another account</div></div></div>
+  </div>
+  <div class="sec">New tasks start with</div>
+  <div class="box">
+   <div class="li"><div class="tx"><div class="h">Model</div></div><span class="v">Default</span><span class="chev">›</span></div>
+   <div class="li"><div class="tx"><div class="h">Mode</div></div><span class="v">As New task has it</span><span class="chev">›</span></div>
+   <div class="li"><div class="tx"><div class="h">Browser</div></div><span class="v">As in Every agent</span><span class="chev">›</span></div>
+  </div>
+  <div class="sec">Automations</div>
+  <div class="box"><div class="li"><div class="tx"><div class="h">Stop at usage</div><div class="s">5 turns · 112k tokens · $0.09</div></div><span class="v">Same</span><span class="chev">›</span></div></div>
+  <div class="note">Found at path not reported · <span class="tbtn">Re-check</span></div>
+ </div></div></div>
+ <div><div class="cap">S3 · Tap a row → its choices and why</div>
+ <div class="ph"><div class="bar"><span class="ib">←</span><span class="t">Lean Claude Code runs</span></div><div class="scroll">
+  <div class="note" style="font-size:14px;padding:4px 16px 12px">Runs without telemetry, error reports and update checks, about a second faster to start. A lean run has no claude.ai connectors, no org memory, no /ultrareview and no push notifications.</div>
+  <div class="box">
+   <div class="li two"><div class="tx"><div class="h">Off</div><div class="s">Every run is a full run</div></div><span class="radio"></span></div>
+   <div class="li two"><div class="tx"><div class="h">wisp's side runs</div><div class="s">Judges, reviews, the retro</div></div><span class="radio on"></span></div>
+   <div class="li two"><div class="tx"><div class="h">All Claude runs</div><div class="s">Your tasks too</div></div><span class="radio"></span></div>
+  </div>
+ </div></div></div>
+</div>
+</body></html>

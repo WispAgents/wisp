@@ -2,12 +2,15 @@
 // (Settings → Agents: General, then one item per harness; harness audit r2). A search box above the list narrows it
 // (the caller filters: by name and by the settings each item holds); ↑↓ on the list moves the pick, and the pick shows
 // at once. Under 720px the list sits over the detail as one row of chips, or, with `stack` (Machines), the list alone
-// until a pick, then the detail alone with Back.
+// until a pick, then the detail alone with Back; in the phone apps, `phone`: the list and its foot, each item a page.
 import { createSignal, For, Show, type JSX } from 'solid-js';
 import { flag, sub, type KitProps, type PartName } from '../core/props.ts';
 import { Icon } from '../content/Icon.tsx';
 import type { IconName } from '../content/icons.ts';
+import { usePlatform } from '../platform/PlatformLook.tsx';
 import '../css/settings-master.css';
+import '../css/platform/android-settings.css';
+import '../css/platform/ios-settings.css';
 
 export interface SettingsMasterItem {
   readonly id: string;
@@ -34,22 +37,45 @@ export interface SettingsMasterDetailProps extends KitProps {
   readonly empty: string;
   /** under 720px, the list alone, then the picked item alone with this Back label (a phone's push), not a row of chips */
   readonly stack?: { readonly back: string } | undefined;
+  /** the phone apps only (the browser ignores it; owner 2026-12-04, docs/ux/2026-12-04-phone-agents.md S1): the list,
+   *  then the item's page, opening one being the caller's navigation (`onOpen`; `opened` says the page shows) so the
+   *  screen's own Back goes up to the list; `foot` under the list with its heading (Settings → Agents: Every agent),
+   *  the items in `hide` left out of it (what the foot holds). Additive. */
+  readonly phone?:
+    | {
+        readonly opened: boolean;
+        readonly onOpen: (id: string) => void;
+        /** drawn under the list (a function: made in the list's own scope, never where a tap reads `phone`) */
+        readonly foot?: () => JSX.Element;
+        readonly footLabel?: string | undefined;
+        readonly hide?: readonly string[] | undefined;
+      }
+    | undefined;
   /** the picked item's settings */
   readonly children: JSX.Element;
 }
 
 export function SettingsMasterDetail(props: SettingsMasterDetailProps): JSX.Element {
   const part = (): PartName => props.part ?? 'settings.master';
+  const look = usePlatform();
+  const ph = (): SettingsMasterDetailProps['phone'] => (look() === 'web' ? undefined : props.phone);
   // stack: whether the detail is pushed over the list (narrow only; the CSS ignores it when wide)
-  const [open, setOpen] = createSignal(false);
+  const [own, setOpen] = createSignal(false);
+  const open = (): boolean => ph()?.opened ?? own();
+  const items = (): readonly SettingsMasterItem[] => ((hide) => (hide.length ? props.items.filter((i) => !hide.includes(i.id)) : props.items))(ph()?.hide ?? []);
+  let root: HTMLDivElement | undefined;
   const pick = (id: string): void => {
+    const p = ph();
+    if (p) return void p.onOpen(id);
     setOpen(true);
     props.onSelect(id);
+    // a push starts at the page's top, not where the list was scrolled to
+    if (props.stack) queueMicrotask(() => root?.scrollIntoView?.({ block: 'start' }));
   };
   let list: HTMLDivElement | undefined;
   const keys = (e: KeyboardEvent): void => {
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' && e.key !== 'Home' && e.key !== 'End') return;
-    const ids = props.items.map((i) => i.id);
+    const ids = items().map((i) => i.id);
     if (ids.length === 0) return;
     e.preventDefault();
     const at = ids.indexOf(props.selected);
@@ -61,7 +87,7 @@ export function SettingsMasterDetail(props: SettingsMasterDetailProps): JSX.Elem
     queueMicrotask(() => list?.querySelector<HTMLButtonElement>(`[data-id="${CSS.escape(id)}"]`)?.focus());
   };
   return (
-    <div id={props.id} data-kit="settings-master" data-part={part()} data-stack={flag(!!props.stack)} data-open={flag(open())}>
+    <div ref={(el) => (root = el)} id={props.id} data-kit="settings-master" data-part={part()} data-stack={flag(!!props.stack || !!ph())} data-open={flag(open())}>
       <div data-kit="settings-master-side">
         <Show when={props.search}>
           {(q) => (
@@ -86,10 +112,10 @@ export function SettingsMasterDetail(props: SettingsMasterDetailProps): JSX.Elem
           )}
         </Show>
         <div ref={(el) => (list = el)} data-kit="settings-master-list" role="listbox" aria-label={props.label} aria-orientation="vertical" onKeyDown={keys}>
-          <For each={props.items}>
+          <For each={items()}>
             {(i, at) => (
               <>
-              <Show when={i.group && i.group !== props.items[at() - 1]?.group ? i.group : undefined}>
+              <Show when={i.group && i.group !== items()[at() - 1]?.group ? i.group : undefined}>
                 {(g) => (
                   <p data-kit="settings-master-group" data-part={sub(part(), 'group')} role="presentation">
                     {g()}
@@ -119,19 +145,37 @@ export function SettingsMasterDetail(props: SettingsMasterDetailProps): JSX.Elem
                   </Show>
                 </span>
                 <Show when={i.dot}>{(d) => <span data-kit="settings-master-dot" data-tone={d()} aria-hidden="true" />}</Show>
+                {/* a phone's push: the row says it opens a page (the CSS draws it only there) */}
+                <span data-kit="settings-master-chev" aria-hidden="true">
+                  <Icon name="chevron" />
+                </span>
               </button>
               </>
             )}
           </For>
-          <Show when={props.items.length === 0}>
+          <Show when={items().length === 0}>
             <p data-kit="settings-master-empty" data-part={sub(part(), 'empty')}>
               {props.empty}
             </p>
           </Show>
         </div>
+        <Show when={ph()?.foot}>
+          {(foot) => (
+            <div data-kit="settings-master-foot" data-part={sub(part(), 'foot')}>
+              <Show when={ph()?.footLabel}>
+                {(l) => (
+                  <p data-kit="settings-master-group" role="presentation">
+                    {l()}
+                  </p>
+                )}
+              </Show>
+              {foot()()}
+            </div>
+          )}
+        </Show>
       </div>
       <div data-kit="settings-master-detail" data-part={sub(part(), 'detail')}>
-        <Show when={props.stack}>
+        <Show when={!ph() && props.stack}>
           {(st) => (
             <button type="button" data-kit="settings-master-back" data-part={sub(part(), 'back')} onClick={() => setOpen(false)}>
               <Icon name="back" />

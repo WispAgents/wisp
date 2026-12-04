@@ -1,0 +1,73 @@
+/* HarnessSheet on Android (owner 2026-12-04, docs/ux/2026-12-04-phone-agents.md option A): the agent picker as one sheet
+   that steps in. Loaded with the picker's chunk, every rule under :root[data-platform='android'], so the browser's
+   picker (HarnessPicker's two panes) is unchanged. */
+@layer reset, tokens, kit, plugins;
+
+@layer kit {
+  /* edge to edge in the sheet's body (its own inset is the rows') */
+  :root[data-platform='android'] [data-kit='hs'] { display: flex; flex-direction: column; gap: var(--space-2); margin: var(--space-0) calc(var(--inset) * -1); padding-bottom: calc(var(--space-6) + var(--safe-bottom)); }
+  :root[data-platform='android'] [data-kit='hs-list'],
+  :root[data-platform='android'] [data-kit='hs-group'] { display: flex; flex-direction: column; }
+  :root[data-platform='android'] [data-kit='hs-row'] {
+    display: flex; align-items: center; gap: var(--row-lead-gap); width: 100%; min-height: var(--row-h-1);
+    padding: var(--row-pad-y) var(--inset); text-align: left; color: var(--on-surface); background: transparent;
+  }
+  :root[data-platform='android'] [data-kit='hs-row'][data-two] { min-height: var(--row-h-2); }
+  :root[data-platform='android'] [data-kit='hs-row'][data-off] { color: var(--on-surface-var); }
+  :root[data-platform='android'] [data-kit='hs-row'][aria-disabled='true'] { opacity: 0.38; }
+  :root[data-platform='android'] [data-kit='hs-row'] > [data-kit='icon'] { flex: none; width: var(--size-icon-lg); height: var(--size-icon-lg); color: var(--on-surface-var); }
+  :root[data-platform='android'] [data-kit='hs-mark'] {
+    flex: none; display: inline-flex; align-items: center; justify-content: center;
+    width: var(--row-lead); height: var(--row-lead); border-radius: var(--radius-md); background: var(--surface-c3);
+  }
+  :root[data-platform='android'] [data-kit='hs-mark'][data-small] { width: var(--nav-icon); height: var(--nav-icon); border-radius: var(--radius-xs); background: transparent; }
+  :root[data-platform='android'] [data-kit='hs-mark'] > img { width: 60%; height: 60%; object-fit: contain; }
+  :root[data-platform='android'] [data-kit='hs-mark'][data-small] > img { width: 100%; height: 100%; }
+  :root[data-platform='android'] [data-kit='hs-mark'] > [data-kit='icon'] { width: var(--radio); height: var(--radio); color: var(--on-surface-var); }
+  :root[data-platform='android'] [data-kit='hs-row'][data-add] { color: var(--primary); }
+  :root[data-platform='android'] [data-kit='hs-row'][data-add] [data-kit='hs-mark'] { background: transparent; }
+  :root[data-platform='android'] [data-kit='hs-row'][data-add] [data-kit='hs-mark'] > [data-kit='icon'] { color: var(--primary); }
+  :root[data-platform='android'] [data-kit='hs-text'] { display: flex; flex: 1; min-width: 0; flex-direction: column; }
+  :root[data-platform='android'] [data-kit='hs-text'] > b,
+  :root[data-platform='android'] [data-kit='hs-text'] > small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: inherit; }
+  :root[data-platform='android'] [data-kit='hs-text'] > small { color: var(--on-surface-var); }
+  :root[data-platform='android'] [data-kit='hs-text'] > small[data-warn] { color: var(--warn, var(--error)); }
+  :root[data-platform='android'] [data-kit='hs-value'] { flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--on-surface-var); }
+  :root[data-platform='android'] [data-kit='hs-opt'] { display: flex; align-items: center; }
+  :root[data-platform='android'] [data-kit='hs-opt'] > [data-kit='hs-row'] { flex: 1; min-width: 0; }
+  :root[data-platform='android'] [data-kit='hs-star'] {
+    flex: none; display: inline-flex; align-items: center; justify-content: center;
+    width: var(--tap-min); height: var(--tap-min); margin-right: var(--space-4); color: var(--on-surface-var);
+  }
+  :root[data-platform='android'] [data-kit='hs-star'][data-on] { color: var(--primary); }
+  :root[data-platform='android'] [data-kit='hs-star'] > [data-kit='icon'] { width: var(--radio); height: var(--radio); }
+  :root[data-platform='android'] [data-kit='hs-search'] {
+    display: flex; align-items: center; gap: var(--space-6); height: var(--field-h); margin: var(--space-0) var(--inset) var(--space-4);
+    padding: var(--space-0) var(--space-7); border-radius: var(--radius-pill); background: var(--surface-c3); color: var(--on-surface-var);
+  }
+  :root[data-platform='android'] [data-kit='hs-search'] > [data-kit='icon'] { flex: none; width: var(--radio); height: var(--radio); }
+  :root[data-platform='android'] [data-kit='hs-search'] > input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--on-surface); font: inherit; }
+  :root[data-platform='android'] [data-kit='hs-head'] { margin: var(--space-0); padding: var(--space-7) var(--inset) var(--space-3); }
+  :root[data-platform='android'] [data-kit='hs-note'] { margin: var(--space-0); padding: var(--space-4) var(--inset); color: var(--on-surface-var); }
+  :root[data-platform='android'] [data-kit='hs-link'] { padding: var(--space-0); color: var(--primary); background: none; font: inherit; }
+  :root[data-platform='android'] [data-kit='hs-body'] { padding: var(--space-4) var(--inset); }
+  :root[data-platform='android'] [data-kit='hs-radio'] { flex: none; width: var(--radio); height: var(--radio); }
+  :root[data-platform='android'] [data-kit='dialog-head'] > [data-back] { flex: none; margin-right: var(--space-2); }
+  :root[data-platform='android'] [data-kit='dialog-head'] > [data-back] + [data-kit='dialog-title'] { flex: 1; }
+  /* Android: M3 list items (body large, body medium under), title small primary headings, the picked harness in the
+     secondary container, radios at the end */
+  :root[data-platform='android'] [data-kit='hs-row'] { font: var(--type-body-l); letter-spacing: var(--track-body-l); }
+  :root[data-platform='android'] [data-kit='hs-text'] > small,
+  :root[data-platform='android'] [data-kit='hs-value'],
+  :root[data-platform='android'] [data-kit='hs-note'] { font: var(--type-body-m); letter-spacing: var(--track-body-m); }
+  :root[data-platform='android'] [data-kit='hs-head'] { font: var(--type-title-s); letter-spacing: var(--track-title-s); color: var(--primary); }
+  :root[data-platform='android'] [data-kit='hs-search'] { font: var(--type-body-l); }
+  :root[data-platform='android'] [data-kit='hs-row'][data-on] {
+    width: auto; margin: var(--space-0) var(--space-4); padding-left: calc(var(--inset) - var(--space-4)); padding-right: calc(var(--inset) - var(--space-4));
+    background: var(--primary-container); color: var(--on-primary-container); border-radius: var(--radius-lg);
+  }
+  :root[data-platform='android'] [data-kit='hs-row'][data-on] [data-kit='hs-text'] > small { color: var(--on-primary-container); }
+  :root[data-platform='android'] [data-kit='hs-row']:active { background: color-mix(in srgb, var(--on-surface) 10%, transparent); }
+  :root[data-platform='android'] [data-kit='hs-radio'] { border: var(--size-ring) solid var(--on-surface-var); border-radius: 50%; }
+  :root[data-platform='android'] [data-on] > [data-kit='hs-radio'] { border-color: var(--primary); box-shadow: inset 0 0 0 var(--space-1) var(--primary-container), inset 0 0 0 var(--radio-dot) var(--primary); }
+}
