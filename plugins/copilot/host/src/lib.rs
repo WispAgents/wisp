@@ -62,12 +62,22 @@ fn mode(m: Mode) -> &'static str {
     }
 }
 
-/// The session a run continues, or the id a new one gets (the turn's, a uuid).
+/// The session a run continues, or the id a new one gets (the turn's, as a uuid).
 pub fn session_of(run: &HarnessRun) -> String {
     run.resume_id
         .clone()
         .filter(|r| !r.is_empty())
-        .unwrap_or_else(|| if run.turn_id.is_empty() { run.session_id.clone() } else { run.turn_id.clone() })
+        .unwrap_or_else(|| as_uuid(if run.turn_id.is_empty() { &run.session_id } else { &run.turn_id }))
+}
+
+/// wisp's ids are 32 hex digits without dashes; copilot's `--session-id` refuses anything but a dashed uuid
+/// ("The value is not a valid UUID, so a new session cannot be created"), so they get the 8-4-4-4-12 dashes.
+/// Any other shape is left as it is.
+fn as_uuid(id: &str) -> String {
+    if id.len() != 32 || !id.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return id.to_owned();
+    }
+    format!("{}-{}-{}-{}-{}", &id[..8], &id[8..12], &id[12..16], &id[16..20], &id[20..])
 }
 
 /// The launch (the runtime already put wisp's protocol ahead of a new session's prompt).
@@ -304,5 +314,18 @@ mod tests {
         assert_eq!(l.env_remove, ["COPILOT_ALLOW_ALL"]);
         let resumed = HarnessRun { resume_id: Some("prev-1".into()), ..run };
         assert_eq!(session_of(&resumed), "prev-1");
+    }
+
+    #[test]
+    fn a_wisp_id_reaches_copilot_as_a_dashed_uuid() {
+        // copilot 1.0.120 refuses `--session-id 01a23dd5be9d74eb988bc4ca03f19119` ("not a valid UUID")
+        let run = HarnessRun { turn_id: "01a23dd5be9d74eb988bc4ca03f19119".into(), ..HarnessRun::default() };
+        assert_eq!(session_of(&run), "01a23dd5-be9d-74eb-988b-c4ca03f19119");
+        assert!(launch(&run, "copilot").args.windows(2).any(|w| w == ["--session-id", "01a23dd5-be9d-74eb-988b-c4ca03f19119"]));
+        let no_turn = HarnessRun { session_id: "01a23dd5be9d74eb988bc4ca03f19119".into(), ..HarnessRun::default() };
+        assert_eq!(session_of(&no_turn), "01a23dd5-be9d-74eb-988b-c4ca03f19119");
+        // already a uuid, or a resumed copilot session: as it is
+        let dashed = HarnessRun { turn_id: "11111111-2222-4333-8444-555555555555".into(), ..HarnessRun::default() };
+        assert_eq!(session_of(&dashed), "11111111-2222-4333-8444-555555555555");
     }
 }
