@@ -1,7 +1,7 @@
 // The harness picker's model (v1 runner-picker.js), DOM-free: the left pane's rows (Auto first, then each harness with
 // its sub-line), which harness the right pane shows on open, what that pane lists (Auto's goals, or the harness's models
 // grouped by provider and narrowed by the search), and what a pick changes. The kit's HarnessPicker draws it.
-import { offerState, type AgentModel, type AgentOffer, type Runner } from './runner.ts';
+import { cantRun, offerState, type AgentModel, type AgentOffer, type Runner } from './runner.ts';
 
 export const AUTO = 'auto';
 /** Auto's goals (v1 runners.js AUTO_GOALS), what its right pane lists in place of models */
@@ -15,6 +15,8 @@ export type SubLine =
   | { readonly k: 'checking' }
   | { readonly k: 'signedOut' }
   | { readonly k: 'missing' }
+  /** found, but its own check says it can't start */
+  | { readonly k: 'failing' }
   /** how full its fullest window is, and in how long it resets (ms) when the harness says; `full`: at its limit */
   | { readonly k: 'used'; readonly label: string; readonly pct: number; readonly resetsIn?: number; readonly full?: true }
   | { readonly k: 'models'; readonly n: number }
@@ -41,6 +43,7 @@ export function subLine(a: AgentOffer, used?: UsedWindow | null): SubLine {
   if (s === 'checking') return { k: 'checking' };
   if (s === 'signedOut') return { k: 'signedOut' };
   if (s === 'missing') return { k: 'missing' };
+  if (s === 'failing') return { k: 'failing' };
   // null: read, and the CLI gives no window; undefined: not read yet
   if (used === null) return { k: 'unreported' };
   if (!used) return { k: 'none' };
@@ -67,12 +70,12 @@ export function pickerRows(
   offers: readonly AgentOffer[],
   o: { readonly auto: boolean; readonly autoName: string; readonly used?: (id: string) => UsedWindow | null | undefined; readonly inUse?: string },
 ): PickerRow[] {
-  const rows = offers.filter((a) => offerState(a) !== 'missing' || a.id === o.inUse).map((a): PickerRow => {
+  const rows = offers.filter((a) => !cantRun(offerState(a)) || a.id === o.inUse).map((a): PickerRow => {
     const s = offerState(a);
     const sub = subLine(a, s === 'ready' ? o.used?.(a.id) : undefined);
     // at its limit it's greyed like one that can't run, still listed with when it resets
     const full = sub.k === 'used' && sub.full === true;
-    return { id: a.id, name: a.name, sub, off: full || s === 'missing' || s === 'signedOut' || (s === 'checking' && !a.available), auto: false };
+    return { id: a.id, name: a.name, sub, off: full || cantRun(s) || s === 'signedOut' || (s === 'checking' && !a.available), auto: false };
   });
   return o.auto ? [{ id: AUTO, name: o.autoName, sub: { k: 'auto' }, off: false, auto: true }, ...rows] : rows;
 }
@@ -122,7 +125,7 @@ export function useHarness(value: Runner, id: string, offers: readonly AgentOffe
   if (id === value.agent) return undefined;
   if (id === AUTO) return { agent: AUTO, model: '', effort: '', account: '' };
   const a = offers.find((x) => x.id === id);
-  if (!a || offerState(a) === 'missing' || offerState(a) === 'signedOut' || (a.checking === true && !a.available)) return undefined;
+  if (!a || cantRun(offerState(a)) || offerState(a) === 'signedOut' || (a.checking === true && !a.available)) return undefined;
   return { agent: id, model: '', effort: '', account: '' };
 }
 
@@ -255,7 +258,7 @@ export function findAll(offers: readonly AgentOffer[], query: string, defaultLab
   const out: FindGroup[] = [];
   for (const a of offers) {
     const st = offerState(a);
-    if (st === 'missing' || st === 'signedOut') continue;
+    if (cantRun(st) || st === 'signedOut') continue;
     const byName = Math.floor(matchScore(a.name, q) / 6);
     const all: AgentModel[] = [{ id: '', label: defaultLabel }, ...a.models.filter((m) => m.id !== '')];
     const items = all

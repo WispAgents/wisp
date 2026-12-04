@@ -78,17 +78,18 @@ test('a_compared_agents_chip_names_its_default_model_too', async () => {
     shell.dispose();
   });
   await until(() => (root.querySelector('[data-part~="launcher.harness"]')?.textContent ?? '').includes('Opus'));
-  // + › Compare with another agent…: the next installed harness (here the mock's one, Claude Code again, from its
-  // Default like the lead)
+  // + › Compare with another agent…: the next installed harness. Only Claude's UI is registered here, but the runtime's
+  // harnesses topic names the mock's Codex too (a harness no plugin UI describes, as an ACP agent), so it's Codex, from
+  // its Default like the lead
   root.querySelector<HTMLElement>('[data-part~="launcher.plus"]')?.click();
   const item = (): HTMLElement | undefined => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((e) => /Compare/.test(e.textContent ?? ''));
   await until(() => item() !== undefined);
   item()?.click();
   const run = (): string => root.querySelector('[data-part="launcher.compare.runner"]')?.textContent ?? '';
   await until(() => run() !== '');
-  await until(() => run().includes('Opus'));
-  expect(run()).toContain('Claude Code');
-  expect(run()).toContain('Opus');
+  await until(() => run().includes('GPT-6.1-Sol'));
+  expect(run()).toContain('Codex');
+  expect(run()).toContain('GPT-6.1-Sol');
   expect(run()).not.toContain('Default');
 });
 
