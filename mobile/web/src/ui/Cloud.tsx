@@ -7,7 +7,7 @@
 // the grid as rows openable like any saved computer, *Sign out* and under it the quiet *Delete your account* link (the
 // grid's own page confirms). The device token is sealed in the phone's store (SecureStore) and handed to the native side
 // with each computer; nothing secret is in web storage. Kit components only, no CSS.
-import { createSignal, For, Show, type JSX } from 'solid-js';
+import { createSignal, For, onCleanup, Show, type JSX } from 'solid-js';
 import type { FetchLike } from '@wisp/client';
 import type { SecureStore } from '@wisp/shell/platform';
 import { Box, Button, Field, Input, Menu, Pill, Section, Sheet, Stack, Text, useSignal, Wrap, type MenuEntry } from '@wisp/ui';
@@ -71,6 +71,16 @@ export function Cloud(props: CloudProps): JSX.Element {
     void props.cloud.begin(grid, via);
   };
   const cancel = (): void => props.cloud.cancel();
+  // Copy code says Copied for a moment, as the kit's CopyButton does: it copied with no sign (feedback audit 2026-12-04)
+  const [copied, setCopied] = createSignal(false);
+  const quiet = new AbortController();
+  onCleanup(() => quiet.abort());
+  const copyCode = (code: string): void =>
+    void d.copy?.(code).then((ok) => {
+      if (!ok) return;
+      setCopied(true);
+      void d.sleep(1200, quiet.signal).then(() => setCopied(false), () => undefined);
+    });
   const ownGrid = (): void => {
     const g = gridUrl(address());
     if (typeof g !== 'string') return void setAddrError(g.error);
@@ -257,8 +267,8 @@ export function Cloud(props: CloudProps): JSX.Element {
                       : t('phone.cloud.reopen')}
                   </Button>
                   <Show when={d.copy && s().flow}>
-                    <Button variant="secondary" part="phone.cloud.copy" onClick={() => void d.copy?.(s().flow?.userCode ?? '')}>
-                      {t('phone.cloud.copy')}
+                    <Button variant="secondary" part="phone.cloud.copy" onClick={() => copyCode(s().flow?.userCode ?? '')}>
+                      {t(copied() ? 'phone.cloud.copied' : 'phone.cloud.copy')}
                     </Button>
                   </Show>
                   <Button variant="ghost" part="phone.cloud.cancel" onClick={cancel}>
