@@ -1303,7 +1303,8 @@
     background: color-mix(in srgb, var(--surface-2) 50%, transparent);
   }
   @media (prefers-reduced-transparency: reduce) {
-    [data-kit='it-dock'] :is([data-kit='reply-box'], [data-kit='cmt-bar']) { background: var(--surface); backdrop-filter: none; }
+    [data-kit='it-dock'] [data-kit='reply-box'],
+    [data-kit='it-dock'] [data-kit='cmt-bar'] { background: var(--surface); backdrop-filter: none; }
     [data-kit='it-dock'] [data-kit='reply-box']:not(:focus-within) { background: var(--surface-2); }
   }
   [data-kit='stage'][data-layout='stack'] [data-kit='reply-box']:not([data-awake]) > [data-kit='c-bar'] {
