@@ -8,6 +8,10 @@ export interface Located {
   readonly to: readonly [number, number];
 }
 
+/** Sent to an answer's block with the words to comment on (a `Range` in `detail`): a phone's hold on an answer opens
+ * its menu and lets the selection go, and the menu's Comment… hands the block the words the hold picked. */
+export const COMMENT_WORDS = 'wisp:comment-words';
+
 const WS = /\s/;
 
 export function locate(texts: readonly string[], quote: string): Located | undefined {

@@ -31,6 +31,25 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - **The Shell opens on the phone apps.** Opening Shell in a task's side pane on Android or iPhone showed "This part of
   wisp hit an error" instead of the terminal. It opens now, with its key row above the keyboard.
+- **The phone apps work in landscape.** On Android the navigation rail was drawn over the top bar and the task list,
+  its labels cut to "Ta", "C", "S", and the task's header and reply box left almost no room for the conversation. On a
+  large iPhone the iPad sidebar opened and pushed the task off the screen. In landscape the bars are now shorter, the
+  rail sits beside the content, the task's details scroll away with the conversation, and the reply box is a single
+  line. On wide phones the task list keeps its own header (projects, search, account) and the open task runs the full
+  height beside it. On Android, New task is the button at the top of the rail. A task's side pane (Changes, PR,
+  Shell) now takes the list's place, so the task isn't squeezed between them. The screens run edge to edge under the
+  camera cutout and the Dynamic Island while their content stays clear of them: Settings, search and the sheets no
+  longer put text under the notch, and the bars no longer stop short with black strips beside them. On iPhone a sheet
+  (Reply options, a project) opens at full height instead of half the screen.
+- Other agents (ACP): a task on an ACP agent shows the agent's name ("Claude Agent (ACP)") in the task list, the side
+  panel, the reply box and the harness chip, not its id (`claude-acp`). The harness picker no longer offers an agent
+  whose Test fails; when it's the one in use, its pane says why it can't start, with *Fix it in Settings*.
+- **A scheduled task's title no longer runs under its time on the phone.** A task that scheduled a check-in while
+  on screen (its "2m" became "10:02 PM") kept measuring the old time, read 0 px wide, and its title ran under the
+  new one. The row now measures the time it shows.
+- **Swiping back from New task on the phone returns to your tasks.** On Android, the edge swipe (or the Back button)
+  on the New task page closed the whole app instead of going back to the task list, as its × does. It now goes back
+  to the list, like Back from a task; a sheet open over New task closes first.
 - Other agents (ACP): an agent's API-key boxes in Settings → Agents line up with the rows above them instead of
   running to the card's edge.
 - **Pictures show in My Stuff on the phone.** Every picture tile and app cover was a grey box with an icon, and
@@ -55,6 +74,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   shows it's working and ignores a second press, which used to start a second copy of the task.
 - **The phone app's "Copy code" says Copied.** Copying the sign-in code for wisp Cloud gave no sign that it worked,
   or that it didn't. It now reads Copied, or Couldn't copy, for a moment.
+- **Commenting on an answer works on a phone.** In the phone apps, holding words in an answer opened the answer's
+  menu and dropped the words, so Comment… always commented on the whole block. It now comments on the words you held,
+  or dragged across. A block you touch shows its Comment button: before, the button needed a mouse hover. A task card
+  or a thing from My Stuff keeps its button showing on touch screens, because tapping the card opens it. The comment
+  card no longer tells a phone to press ⌘↵. On every screen, "N comments go with your next follow-up" above the reply
+  box now has a backing, so the answer scrolling behind it no longer runs through the words.
 - The harness picker and Home no longer offer a Sign in that fails for an agent wisp can't sign in through its CLI.
 - Other agents (ACP): Settings → Agents says *Signed out* for a signed-out ACP agent instead of *Ready*, a turn that
   fails tests the agent again so its detail shows the sign-in, and a program that isn't an ACP agent fails its Test in

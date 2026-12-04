@@ -30,6 +30,9 @@ export function PhoneStage(props: StageProps): JSX.Element {
       main={props.main}
       side={side()}
       sideOpen={open()}
+      // split (a phone in landscape, a tablet): the side pane takes the list's place in a window too narrow for both
+      // (pane-widths.ts listShown, v1 panelSqueeze); without it the task was squeezed to ~150 dp between them
+      listOpen={!(props.layout === 'split' && props.listHidden === true)}
       nav={props.nav}
       // New task over the list (stack-page.ts): the platform's full-screen dialog / sheet
       behind={props.layout === 'stack' && page() === 'main' && props.listBehind === true}

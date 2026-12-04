@@ -424,7 +424,7 @@ export function ChangesPane(): JSX.Element {
             setDraft(undefined);
           }}
           onCancel={() => setDraft(undefined)}
-          labels={{ save: t('shell-task.comment.save'), cancel: t('shell-task.comment.cancel'), hint: t('shell-task.comment.hint') }}
+          labels={{ save: t('shell-task.comment.save'), cancel: t('shell-task.comment.cancel'), hint: t('shell-task.comment.hint'), touchHint: t('shell-task.comment.hint.touch') }}
         />
       ),
     };

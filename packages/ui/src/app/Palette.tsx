@@ -15,6 +15,9 @@ import { Skeleton } from '../content/Skeleton.tsx';
 import { Button, IconButton } from '../controls/Button.tsx';
 import { usePlatform } from '../platform/PlatformLook.tsx';
 import '../css/palette.css';
+// the phone looks' search page (css/platform/<look>-palette.css): with the palette, not on the phone's first screen
+import '../css/platform/android-palette.css';
+import '../css/platform/ios-palette.css';
 
 export interface PaletteRow {
   readonly id: string;
