@@ -13,7 +13,8 @@ import { Icon } from '../content/Icon.tsx';
 import { Sheet } from '../controls/Dialog.tsx';
 import { usePlatform } from '../platform/PlatformLook.tsx';
 import '../css/settings.css';
-import '../css/settings-phone.css';
+import '../css/platform/android-settings.css';
+import '../css/platform/ios-settings.css';
 
 /** One setting as a row reads it: @wisp/client's TypedSettings `get(key)` / `lockedBy(key)` / `set`. */
 export interface SettingSource<V> {

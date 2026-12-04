@@ -9,7 +9,8 @@ import { Icon } from '../content/Icon.tsx';
 import type { IconName } from '../content/icons.ts';
 import { usePlatform } from '../platform/PlatformLook.tsx';
 import '../css/settings-master.css';
-import '../css/settings-phone.css';
+import '../css/platform/android-settings.css';
+import '../css/platform/ios-settings.css';
 
 export interface SettingsMasterItem {
   readonly id: string;

@@ -10,7 +10,8 @@ import { flag } from '../core/props.ts';
 import { Icon } from '../content/Icon.tsx';
 import { Sheet } from '../controls/Dialog.tsx';
 import type { HarnessPickerOption, HarnessPickerPane, HarnessPickerProps, HarnessPickerRow } from './HarnessPicker.tsx';
-import '../css/harness-sheet.css';
+import '../css/platform/android-harness-sheet.css';
+import '../css/platform/ios-harness-sheet.css';
 
 /** a page of the sheet: the first, the pane's list, a setting's choices, or a harness that can't run yet */
 export type SheetPage = { readonly k: 'root' } | { readonly k: 'list' } | { readonly k: 'think' } | { readonly k: 'acct' } | { readonly k: 'browser' } | { readonly k: 'vary'; readonly id: string } | { readonly k: 'body'; readonly id: string };
