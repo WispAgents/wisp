@@ -27,6 +27,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   `wisp git commit --message m --al` committed without `--all`, and `wisp sandbox drop --task T --machin bee` would
   have dropped every sandbox of the task. Each now lists its flags in `--help`, refuses one it doesn't take (exit 2),
   takes its required fields as words, and its MCP tool has a real input schema.
+
 - **The Steward shows on the PR an agent opened from its own branch.** wisp makes a task's worktree on `wisp/<task>`,
   and agents often make their own branch there (`fix/stop-all`) and open the PR from it. wisp kept the old branch name,
   so that PR counted as an attached one: no Steward row, Ship it pushing the old branch, a merge deleting the wrong
