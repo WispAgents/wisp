@@ -107,7 +107,7 @@ export default function AutomationsPage(props: { readonly client: PluginClient; 
   const openRecipe = (draft: Record<string, string> = { name: '', prompt: '' }): void =>
     c.navigate({ t: 'openOverlay', overlay: { kind: 'dialog', id: 'automations.recipe' as never, params: draft } });
   const edit = (r: Recipe): void =>
-    openRecipe({ editing: r.name, name: r.name, prompt: r.prompt, project: r.project ?? '', mode: r.mode ?? '', agent: r.agent ?? '', model: r.model ?? '', effort: r.effort ?? '' });
+    openRecipe({ editing: r.name, name: r.title?.trim() || r.name, prompt: r.prompt, project: r.project ?? '', mode: r.mode ?? '', agent: r.agent ?? '', model: r.model ?? '', effort: r.effort ?? '' });
   // the switch moves at once (ADR-0017) and goes back on a refusal, which the shell toasts (audit G3)
   const [flipped, setFlipped] = createSignal<Readonly<Record<string, boolean>>>({});
   const isOn = (x: Trigger): boolean => flipped()[x.name] ?? x.state !== 'off';
@@ -449,7 +449,7 @@ function TriggerForm(props: {
           aria-label={say('automations.form.run')}
           value={f().recipe}
           onChange={(v) => set({ recipe: v })}
-          items={[{ value: '', label: say('automations.form.thisPrompt') }, ...props.recipes.map((r) => ({ value: r.name, label: say('automations.form.recipe', { name: r.name }) }))]}
+          items={[{ value: '', label: say('automations.form.thisPrompt') }, ...props.recipes.map((r) => ({ value: r.name, label: say('automations.form.recipe', { name: r.title?.trim() || r.name }) }))]}
         />
       </AutoRow>
       <Show when={!f().recipe}>

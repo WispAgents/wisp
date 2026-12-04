@@ -15,6 +15,8 @@ export interface RecipeDraft {
   readonly session?: string;
   /** Edit (v1 recipeForm with `d.id`): the recipe's name as saved; Save replaces it (a new name renames it) */
   readonly editing?: string;
+  /** the key it's saved under (`recipeKey`), when not `recipeName(name)` */
+  readonly key?: string;
 }
 
 export function parseDraft(p: unknown): RecipeDraft {
@@ -50,9 +52,15 @@ export const recipeName = (s: string): string =>
     .replace(/^[-.]+|[-.]+$/g, '')
     .slice(0, 60);
 
-/** The draft from a task: its title, its first prompt, its mode and runner (v1 saveAsRecipe). */
+/** The key Save writes: an edit that leaves the name as it opened keeps its key (a v1 recipe `run-tests`, titled "Run
+ * tests", isn't renamed `Run-tests`, which `wisp run` would then need); any other name is keyed with `recipeName`. */
+export const recipeKey = (typed: string, opened: string, editing: string | undefined): string =>
+  editing && recipeName(typed) === recipeName(opened) ? editing : recipeName(typed);
+
+/** The draft from a task: its title as written (Create recipe keys it with `recipeName`), its first prompt, its mode
+ * and runner (v1 saveAsRecipe). */
 export function draftOf(task: { readonly title?: string; readonly mode?: string; readonly agent?: string; readonly model?: string; readonly effort?: string }, firstPrompt: string): RecipeDraft {
-  return { name: recipeName(task.title ?? ''), prompt: firstPrompt, project: '', mode: task.mode ?? '', agent: task.agent ?? '', model: task.model ?? '', effort: task.effort ?? '' };
+  return { name: (task.title ?? '').trim().slice(0, 60), prompt: firstPrompt, project: '', mode: task.mode ?? '', agent: task.agent ?? '', model: task.model ?? '', effort: task.effort ?? '' };
 }
 
 /** Every `{field}` a recipe's prompt and steps ask for when it's run, once each, in order (v1 recipeParams). */
@@ -66,9 +74,14 @@ export const parseRun = (p: unknown): { name: string; project: string } => {
 
 /** What Create recipe / Save sends (`automations.task.set`, which replaces the whole task): the editor's fields, over
  * the recipe as saved when it's an edit, so what the editor doesn't show (steps, a schedule, a goal from a formula)
- * stays. A field emptied in the editor (Any project, Launcher default) is left out. */
+ * stays. A field emptied in the editor (Any project, Launcher default) is left out. The name as typed goes as its
+ * `title` when the key can't hold it ("Fix lint" is `Fix-lint`, titled "Fix lint"), so the chip reads the user's words. */
 export function recipeBody(d: RecipeDraft, base: Readonly<Record<string, unknown>> = {}): Record<string, unknown> {
-  const out: Record<string, unknown> = { ...base, name: recipeName(d.name), prompt: d.prompt };
+  const name = d.key || recipeName(d.name);
+  const typed = d.name.trim().replace(/\s+/g, ' ');
+  const out: Record<string, unknown> = { ...base, name, prompt: d.prompt };
+  if (typed && typed !== name) out['title'] = typed;
+  else delete out['title'];
   for (const k of ['project', 'mode', 'agent', 'model', 'effort'] as const) {
     const v = d[k];
     if (v) out[k] = v;

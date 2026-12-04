@@ -16,6 +16,7 @@ serde_json.workspace = true
 # the scrub and the signing run on the blocking pool (perf audit 2026-11-19 #8)
 tokio.workspace = true
 tracing.workspace = true
+ts-rs.workspace = true
 wisp-kernel.workspace = true
 wisp-share-api.workspace = true
 wisp-share-core.workspace = true

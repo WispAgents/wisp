@@ -457,7 +457,7 @@ pub struct RunOpts {
     pub attachments: Vec<Value>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "lowercase")]
 pub enum ActKind {
     Answer,
@@ -478,22 +478,27 @@ impl From<ActionKind> for ActKind {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct ActArgs {
     pub session_id: String,
     pub kind: ActKind,
     #[serde(default, rename = "ref", skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub reference: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub index: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub text: Option<String>,
     #[serde(default = "yes")]
+    #[ts(as = "Option<bool>", optional)]
     pub approvals: bool,
     /// the transport checked it came from the person linked on this channel (their own id, not just the chat): a
     /// setup card (ADR-0113) is answered only so. Additive (2026-11-20).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
     pub person: bool,
 }
 

@@ -5,7 +5,7 @@
 // plan needs no layout reads after a write. Left/Right/Home/End move focus, as in any toolbar.
 import { reorderable, type OnReorder } from '../core/reorder.ts';
 import { markObserverPass, observeSoon } from '../core/observer-scope.ts';
-import { createMemo, createSignal, For, onCleanup, onMount, Show, type JSX } from 'solid-js';
+import { batch, createMemo, createSignal, For, onCleanup, onMount, Show, type JSX } from 'solid-js';
 import { Key } from '@zag-js/solid';
 import type { Space } from '@wisp/tokens';
 import { spaceVar } from '@wisp/tokens';
@@ -139,19 +139,26 @@ export function Toolbar(props: ToolbarProps): JSX.Element {
   const look = usePlatform();
   const moreIcon = (): IconName => (look() === 'android' ? 'dots-v' : 'dots');
   const [level, setLevel] = createSignal(0);
+  // items that draw nothing in either form (a chip shown only when it matters, the Update pill with no update) take no
+  // room and never fold: in More they'd be a choice that opens nothing (owner 2026-12-04: "This computer does nothing")
+  const [empty, setEmpty] = createSignal<ReadonlySet<string>>(new Set(), { equals: (a, b) => a.size === b.size && [...a].every((id) => b.has(id)) });
+  const priorityOf = (i: ToolbarItem): PlanItem['priority'] => (empty().has(i.id) ? 'pin' : i.priority);
   const forms = createMemo(() =>
     formsAt(
-      props.items.map((i) => ({ id: i.id, priority: i.priority, full: 0, icon: 0 })),
+      props.items.map((i) => ({ id: i.id, priority: priorityOf(i), full: 0, icon: 0 })),
       level(),
     ),
   );
   const formOf = (id: string): ItemForm => forms().get(id) ?? 'full';
   const gapPx = (): number => [0, 2, 4, 6, 8, 10, 12, 16, 24, 32][Number(props.gap ?? '2')] ?? 4;
   const observe = useMeasure((sizes) => {
-    const items: PlanItem[] = props.items.map((i) => ({ id: i.id, priority: i.priority, full: sizes.get(`${i.id}:full`) ?? 0, icon: sizes.get(`${i.id}:icon`) ?? 0 }));
-    const input = { items, available: sizes.get('bar') ?? Infinity, gap: gapPx(), more: sizes.get('more') ?? 0 };
-    // Hysteresis of one item's width: the widest icon form.
-    setLevel((prev) => nextLevel(input, prev, Math.max(0, ...items.map((i) => i.icon))));
+    batch(() => {
+      setEmpty(new Set(props.items.filter((i) => sizes.get(`${i.id}:full`) === 0 && sizes.get(`${i.id}:icon`) === 0).map((i) => i.id)));
+      const items: PlanItem[] = props.items.map((i) => ({ id: i.id, priority: priorityOf(i), full: sizes.get(`${i.id}:full`) ?? 0, icon: sizes.get(`${i.id}:icon`) ?? 0 }));
+      const input = { items, available: sizes.get('bar') ?? Infinity, gap: gapPx(), more: sizes.get('more') ?? 0 };
+      // Hysteresis of one item's width: the widest icon form.
+      setLevel((prev) => nextLevel(input, prev, Math.max(0, ...items.map((i) => i.icon))));
+    });
   });
   const overflowed = (): MenuEntry[] =>
     props.items

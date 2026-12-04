@@ -13,7 +13,7 @@ pub const FORMAT: u32 = 1;
 pub const EXTENSION: &str = "wisp-task";
 
 /// What a share holds, smallest first.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "lowercase")]
 pub enum Level {
     /// the ask and the setup: reproducible, nothing of the output
@@ -84,10 +84,11 @@ pub struct Bundle {
     pub sig: String,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, ts_rs::TS)]
 pub struct ShareArgs {
     pub id: String,
     #[serde(default)]
+    #[ts(as = "Option<Level>", optional)]
     pub level: Level,
 }
 
@@ -151,8 +152,10 @@ pub struct ShareTarget {
     pub host: String,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, ts_rs::TS)]
 pub struct OpenArgs {
+    /// the `.wisp-task` bundle, as JSON
+    #[ts(type = "unknown")]
     pub bundle: Bundle,
 }
 
@@ -190,10 +193,10 @@ macro_rules! command {
     };
 }
 
-command!(PreviewCmd = "share.preview" ["share:make"] read yes : ShareArgs => Preview);
-command!(Make = "share.bundle" ["share:make"] : ShareArgs => Bundle);
-command!(Open = "share.open" ["share:open"] read yes : OpenArgs => Opened);
-command!(Import = "share.import" ["share:open"] : OpenArgs => Value);
+command!(PreviewCmd = "share.preview" ["share:make"] read yes : ShareArgs => Preview; typed);
+command!(Make = "share.bundle" ["share:make"] : ShareArgs => Bundle; typed);
+command!(Open = "share.open" ["share:open"] read yes : OpenArgs => Opened; typed);
+command!(Import = "share.import" ["share:open"] : OpenArgs => Value; typed);
 
 /// What goes to a destination: the content's exact bytes, signed with this wisp's share key. Additive
 /// (2026-11-09, ADR-0038).
@@ -237,39 +240,50 @@ pub trait ShareDestination: Send + Sync + 'static {
 pub const DESTINATION: wisp_kernel::Point<dyn ShareDestination> = wisp_kernel::Point::new("share.destination", 1);
 
 /// `share.send`: a task (`id`, `level`) or any other kind (`content`) to a destination.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct SendArgs {
     /// a destination's id: `wisp-cloud`
     pub to: String,
     /// task by default
     #[serde(default)]
+    #[ts(optional)]
     pub kind: Option<String>,
     /// a task: its id (the scrubbed, signed bundle of `level` goes)
     #[serde(default)]
+    #[ts(optional)]
     pub id: Option<String>,
     #[serde(default)]
+    #[ts(as = "Option<Level>", optional)]
     pub level: Level,
     /// any other kind: what goes, as the preview showed it
     #[serde(default)]
+    #[ts(optional)]
     pub content: Option<Value>,
     #[serde(default)]
+    #[ts(optional)]
     pub key: Option<String>,
     #[serde(default)]
+    #[ts(optional)]
     pub title: Option<String>,
     #[serde(default)]
+    #[ts(optional)]
     pub summary: Option<String>,
     #[serde(default)]
+    #[ts(as = "Option<Vec<String>>", optional)]
     pub tags: Vec<String>,
     #[serde(default)]
+    #[ts(optional)]
     pub access: Option<Value>,
     #[serde(default)]
+    #[ts(type = "number", optional)]
     pub expires_at: Option<i64>,
     #[serde(default)]
+    #[ts(optional)]
     pub publish: Option<bool>,
 }
 
-command!(SendCmd = "share.send" ["share:make"] : SendArgs => Value);
+command!(SendCmd = "share.send" ["share:make"] : SendArgs => Value; typed);
 command!(Destinations = "share.destinations" ["share:make"] read yes : NoArgs => Value; typed);
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
