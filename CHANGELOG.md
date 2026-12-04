@@ -29,6 +29,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A scheduled task's title no longer runs under its time on the phone.** A task that scheduled a check-in while
+  on screen (its "2m" became "10:02 PM") kept measuring the old time, read 0 px wide, and its title ran under the
+  new one. The row now measures the time it shows.
 - **Pictures show in My Stuff on the phone.** Every picture tile and app cover was a grey box with an icon, and
   tapping a picture opened nothing: they asked the phone app itself for the file instead of your computer. They now
   load through the computer's connection (a link the grid signs for an hour, or the tunnel), as pictures in an
