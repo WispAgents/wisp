@@ -213,6 +213,8 @@
   [data-kit='settings-input-row'] > [data-kit='input'], [data-kit='settings-input-row'] > [data-kit='field-box'] { flex: 1; min-width: 12.5rem; }
   [data-kit='settings-input-row'] > [data-kit='button'] { flex: none; }
   [data-kit='settings-field-row'] > [data-kit='button'] { flex: none; }
+  /* boxes stacked under a row (an ACP agent's key fields): they take the row's width inside its padding */
+  [data-kit='settings-field-row'] > [data-kit='stack'] { flex: 1; }
   @container settings (max-width: 520px) { [data-kit='settings-field-row'] { flex-direction: column; align-items: stretch; } }
 
   /* Plan budget (v1 modals.css .bg-acct): name over the rows; each window is label · bar · percent, its line under */

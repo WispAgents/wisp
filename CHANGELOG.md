@@ -32,6 +32,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Swiping back from New task on the phone returns to your tasks.** On Android, the edge swipe (or the Back button)
   on the New task page closed the whole app instead of going back to the task list, as its × does. It now goes back
   to the list, like Back from a task; a sheet open over New task closes first.
+- Other agents (ACP): an agent's API-key boxes in Settings → Agents line up with the rows above them instead of
+  running to the card's edge.
 - **Pictures show in My Stuff on the phone.** Every picture tile and app cover was a grey box with an icon, and
   tapping a picture opened nothing: they asked the phone app itself for the file instead of your computer. They now
   load through the computer's connection (a link the grid signs for an hour, or the tunnel), as pictures in an
