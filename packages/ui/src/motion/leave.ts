@@ -7,23 +7,33 @@ import { createComputed, on, onCleanup, type Accessor } from 'solid-js';
 import { documentLook } from '../platform/look.ts';
 import { motionOn } from './page-motion.ts';
 
-export type LeaveKind = 'sheet' | 'dialog' | 'backdrop' | 'menu' | 'listbox' | 'popover' | 'tooltip' | 'context';
+/** `new-task`: the page over the list, closing; `under`: the screen as it was, held under the page opening over it */
+export type LeaveKind = 'sheet' | 'dialog' | 'backdrop' | 'menu' | 'listbox' | 'popover' | 'tooltip' | 'context' | 'new-task' | 'under';
 
 /** the longest exit (iOS's sheet); a copy whose animation never ends (a tab in the background) goes then anyway */
 const MAX_MS = 700;
 
 /** Plays `el`'s exit on a copy of it, if it is on screen and motion is on. Call it while `el` is still drawn. A surface in
  *  its positioner (a dialog's, Zag's) is copied with it: the look's rules that match through the positioner, and Zag's
- *  placement, come along, and only the surface inside it moves. */
-export function leave(el: HTMLElement | null | undefined, kind: LeaveKind): void {
+ *  placement, come along, and only the surface inside it moves. `within`: an ancestor whose rules the surface needs
+ *  (the frame New task sits in): the copy sits in a bare copy of it, its attributes and nothing else. */
+export function leave(el: HTMLElement | null | undefined, kind: LeaveKind, within?: HTMLElement): void {
   if (!el?.isConnected || !motionOn()) return;
   const doc = el.ownerDocument;
   if (documentLook(doc) === 'web') return;
   const r = el.getBoundingClientRect();
   if (r.width === 0 || r.height === 0) return;
-  const wrap = el.parentElement && POSITIONERS.has(el.parentElement.getAttribute('data-kit') ?? '') ? el.parentElement : undefined;
-  const from = wrap ?? el;
-  const ghost = from.cloneNode(true) as HTMLElement;
+  const wrap = within ?? (el.parentElement && POSITIONERS.has(el.parentElement.getAttribute('data-kit') ?? '') ? el.parentElement : undefined);
+  const ghost = (within ? within.cloneNode(false) : (wrap ?? el).cloneNode(true)) as HTMLElement;
+  // within: each box from `within` down to `el`, bare, then `el`'s copy (the one that moves)
+  let moving: Element | null = wrap ? ghost.firstElementChild : ghost;
+  if (within) {
+    const chain: HTMLElement[] = [];
+    for (let n = el.parentElement; n && n !== within; n = n.parentElement) chain.unshift(n);
+    let at: HTMLElement = ghost;
+    for (const n of chain) at = at.appendChild(n.cloneNode(false) as HTMLElement);
+    moving = at.appendChild(el.cloneNode(true) as HTMLElement);
+  }
   for (const n of [ghost, ...ghost.querySelectorAll('[id]')]) n.removeAttribute('id');
   // a dialog the look draws as a sheet (the iPhone's confirms) leaves as a sheet: down, not a fade
   const as = kind === 'dialog' && el.getAttribute('data-kit') === 'sheet' ? 'sheet' : kind;
@@ -37,11 +47,11 @@ export function leave(el: HTMLElement | null | undefined, kind: LeaveKind): void
     ghost.style.setProperty('--k-leave-w', `${r.width}px`);
     ghost.style.setProperty('--k-leave-h', `${r.height}px`);
   }
-  // a scrim's copy goes under every other copy (one z-index for all: the later one wins), whichever left first
-  if (as === 'backdrop') doc.body.prepend(ghost);
+  // a scrim's copy goes under every other copy (one z-index for all: the later one wins), whichever left first; a
+  // page's copy left under the next one (`under`) goes first too
+  if (as === 'backdrop' || as === 'under') doc.body.prepend(ghost);
   else doc.body.append(ghost);
   const drop = (): void => ghost.remove();
-  const moving = wrap ? ghost.firstElementChild : ghost;
   const name = moving ? (doc.defaultView?.getComputedStyle(moving).animationName ?? 'none') : 'none';
   if (name === 'none' || name === '') return drop();
   ghost.addEventListener('animationend', (e) => e.target === moving && drop());

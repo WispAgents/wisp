@@ -10,7 +10,8 @@
 // beside them as a rail from 600 dp on Android. The frame is the ComposeHost: on iOS a Fab's action is
 // drawn as the compose button at the top bar's end unless a root TopAppBar draws it. The browser draws
 // none of it, `nav` included: its DOM is the same as before (test/goldens/platform-browser.json).
-import { children, Show, type JSX } from 'solid-js';
+import { children, createComputed, on, Show, type JSX } from 'solid-js';
+import { leave } from '../motion/leave.ts';
 import { flag, styleOf, type KitProps, type WithVars } from '../core/props.ts';
 import { useT, type Translate } from '../core/i18n.tsx';
 import { usePlatform } from '../platform/PlatformLook.tsx';
@@ -94,8 +95,25 @@ function FrameBody(props: FrameProps): JSX.Element {
   const active = (p: FramePage): '' | undefined => flag(props.layout === 'split' || props.page === p);
   // resolved once (a getter builds the bar on every read), and only under a phone look
   const nav = children(() => (look() !== 'web' ? props.nav : undefined));
+  // New task over the list (ADR-0165): opening, the list as it was stays under it while it grows (the stack shows one
+  // page; the look's sheet holds the copy for as long as the page takes, if it draws one). Closing back to the list
+  // (its ×, Back), it leaves as it came: into the FAB on Android, down on the iPhone. Not when a task opens from it
+  // (Send): that's the task's own page transition
+  let frame: HTMLDivElement | undefined;
+  let main: HTMLElement | undefined;
+  createComputed(
+    on(
+      () => [props.behind === true && props.page === 'main', props.page] as const,
+      ([over, page], was) => {
+        if (was?.[0] === false && over && was[1] === 'list') leave(frame, 'under');
+        else if (was?.[0] === true && !over && page === 'list') leave(main, 'new-task', frame);
+      },
+      { defer: true },
+    ),
+  );
   return (
     <div
+      ref={frame}
       id={props.id}
       data-kit="frame"
       data-part={props.part ?? 'shell.app'}
@@ -120,7 +138,7 @@ function FrameBody(props: FrameProps): JSX.Element {
             {(fn) => <Grip onResize={fn()} label={t('resize')} />}
           </Show>
         </section>
-        <main data-kit="frame-pane" data-pane="main" data-part="shell.main" data-active={active('main')} aria-label={props.mainLabel}>
+        <main ref={main} data-kit="frame-pane" data-pane="main" data-part="shell.main" data-active={active('main')} aria-label={props.mainLabel}>
           <ComposeScope id="main">{props.main}</ComposeScope>
         </main>
         <Show when={props.sideOpen}>

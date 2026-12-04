@@ -16,10 +16,18 @@ export interface ViewItem {
   readonly video?: boolean;
 }
 
+const SET = "[data-kit='rb-media']:not([data-broken]) [data-kit='rb-image'], [data-kit='rb-media']:not([data-broken]) [data-kit='rb-video']";
+const setOf = (from: Element): Element[] => [...((from.closest("[data-kit='answer']") ?? from.parentElement)?.querySelectorAll(SET) ?? [])];
+
+/** The picture or video `at` in the set `from` belongs to (mediaSet's order), or `from` itself when it has no set. */
+export function mediaAt(from: Element, at: number): Element {
+  const all = setOf(from);
+  return all.includes(from) ? (all[at] ?? from) : from;
+}
+
 /** The answer's pictures and videos that loaded, in order, and where `from` is among them (v1 zoomInSet). */
 export function mediaSet(from: Element): { readonly list: readonly ViewItem[]; readonly at: number } {
-  const root = from.closest("[data-kit='answer']") ?? from.parentElement;
-  const all = [...(root?.querySelectorAll("[data-kit='rb-media']:not([data-broken]) [data-kit='rb-image'], [data-kit='rb-media']:not([data-broken]) [data-kit='rb-video']") ?? [])];
+  const all = setOf(from);
   const list = all.map((m) => ({ src: m.getAttribute('src') ?? '', alt: (m.tagName === 'VIDEO' ? m.getAttribute('aria-label') : m.getAttribute('alt')) ?? '', video: m.tagName === 'VIDEO' }));
   const at = all.indexOf(from);
   return at < 0 ? { list: [{ src: from.getAttribute('src') ?? '', alt: from.getAttribute('alt') ?? '', video: from.tagName === 'VIDEO' }], at: 0 } : { list, at };
@@ -30,7 +38,8 @@ const ZOOM = 2.5;
 const MAX = 8;
 const STEP = 1.6;
 
-export function MediaViewer(props: { readonly list: readonly ViewItem[]; readonly at: number; readonly onClose: () => void }): JSX.Element {
+/** `onClose` gets the one it shows as it closes (a picture closes back into its own thumbnail). */
+export function MediaViewer(props: { readonly list: readonly ViewItem[]; readonly at: number; readonly onClose: (at: number) => void }): JSX.Element {
   const t = useBlockT();
   const [at, setAt] = createSignal(Math.max(0, Math.min(props.list.length - 1, props.at)));
   const [zoom, setZoom] = createSignal<{ s: number; x: number; y: number } | undefined>();
@@ -62,7 +71,7 @@ export function MediaViewer(props: { readonly list: readonly ViewItem[]; readonl
       e.preventDefault();
       e.stopPropagation();
     };
-    if (e.key === 'Escape') return (own(), props.onClose());
+    if (e.key === 'Escape') return (own(), props.onClose(at()));
     const vid = item().video;
     if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !(vid && e.target instanceof HTMLVideoElement)) return (own(), go(e.key === 'ArrowLeft' ? -1 : 1));
     if (!vid && (e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'c') return (own(), copy());
@@ -156,7 +165,7 @@ export function MediaViewer(props: { readonly list: readonly ViewItem[]; readonl
         data-video={item().video ? '' : undefined}
         data-zoomed={zoom() ? '' : undefined}
         data-gesture={gesture() ? '' : undefined}
-        onClick={() => props.onClose()}
+        onClick={() => props.onClose(at())}
       >
         <Show
           when={item().video}
@@ -254,7 +263,7 @@ export function MediaViewer(props: { readonly list: readonly ViewItem[]; readonl
           <a data-kit="viewer-btn" data-part="block.viewer.open" href={item().src} target="_blank" rel="noopener" aria-label={t('block.viewer.original')} title={t('block.viewer.original')}>
             <Icon name="external" />
           </a>
-          <button type="button" data-kit="viewer-btn" data-part="block.viewer.close" aria-label={t('block.viewer.close')} title={t('block.viewer.close')} onClick={() => props.onClose()}>
+          <button type="button" data-kit="viewer-btn" data-part="block.viewer.close" aria-label={t('block.viewer.close')} title={t('block.viewer.close')} onClick={() => props.onClose(at())}>
             <Icon name="x" />
           </button>
         </div>

@@ -4,7 +4,16 @@
 // look without View Transition types (iOS before 18) and a navigation with no origin swap at once.
 import { documentLook, type Look } from '../platform/look.ts';
 
-export type PageMotion = 'forward' | 'back' | 'step-next' | 'step-prev' | 'tab' | 'none';
+export type PageMotion =
+  | 'forward'
+  | 'back'
+  | 'step-next'
+  | 'step-prev'
+  | 'tab'
+  /** a picture opening from its thumbnail into the viewer, and closing back into it */
+  | 'zoom-in'
+  | 'zoom-out'
+  | 'none';
 
 const SHEETS: Record<Exclude<Look, 'web'>, () => Promise<unknown>> = {
   android: () => import('./android-motion.ts'),
@@ -52,10 +61,14 @@ export function moves(look: Look, kind: PageMotion): boolean {
 }
 
 /** Runs `update` (the navigation's state write) inside a view transition of its kind, or at once where nothing moves.
- *  `update` always runs exactly once, also when the browser skips or refuses the transition. */
-export function pageTransition(kind: PageMotion, update: () => void, doc: WithTransitions | undefined = globalThis.document as WithTransitions | undefined): void {
+ *  `update` always runs exactly once, also when the browser skips or refuses the transition. The promise settles when
+ *  the transition is over (at once without one); it never rejects. */
+export function pageTransition(kind: PageMotion, update: () => void, doc: WithTransitions | undefined = globalThis.document as WithTransitions | undefined): Promise<void> {
   const typed = typeof ViewTransition !== 'undefined' && 'types' in ViewTransition.prototype;
-  if (!doc || !moves(documentLook(doc), kind) || typeof doc.startViewTransition !== 'function' || !typed) return update();
+  if (!doc || !moves(documentLook(doc), kind) || typeof doc.startViewTransition !== 'function' || !typed) {
+    update();
+    return Promise.resolve();
+  }
   let ran = false;
   const once = (): void => {
     if (ran) return;
@@ -67,9 +80,10 @@ export function pageTransition(kind: PageMotion, update: () => void, doc: WithTr
     // a transition skipped before its update ran (another started over it) still runs it; these only keep a refusal
     // from surfacing as an unhandled rejection
     vt.ready.catch(() => undefined);
-    vt.finished.catch(() => undefined);
     vt.updateCallbackDone.catch(() => once());
+    return vt.finished.catch(() => undefined);
   } catch {
     once();
+    return Promise.resolve();
   }
 }
