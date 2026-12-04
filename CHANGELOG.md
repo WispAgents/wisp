@@ -32,6 +32,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Other agents (ACP): a task on an ACP agent shows the agent's name ("Claude Agent (ACP)") in the task list, the side
   panel, the reply box and the harness chip, not its id (`claude-acp`). The harness picker no longer offers an agent
   whose Test fails; when it's the one in use, its pane says why it can't start, with *Fix it in Settings*.
+- Other agents (ACP): an agent's API-key boxes in Settings → Agents line up with the rows above them instead of
+  running to the card's edge.
 - **Pictures show in My Stuff on the phone.** Every picture tile and app cover was a grey box with an icon, and
   tapping a picture opened nothing: they asked the phone app itself for the file instead of your computer. They now
   load through the computer's connection (a link the grid signs for an hour, or the tunnel), as pictures in an
