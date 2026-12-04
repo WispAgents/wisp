@@ -37,6 +37,22 @@ test('an_opened_step_shows_its_whole_title_not_the_label_cut_for_the_row', () =>
   expect(labels()[0]).toBe(whole);
 });
 
+test('an_opened_run_step_moves_its_command_from_the_row_into_the_output_box_v1_tx_cmdline', () => {
+  const host = document.createElement('div');
+  document.body.append(host);
+  dispose = render(
+    () => <TurnTranscript steps={[{ kind: 'run', label: 'Read CI triggers and recent runs', detail: 'sed -n 1,30p suite.yml', out: 'on: push' }]} changes={[]} here={(s) => s} status="done" t={(k) => k} />,
+    host,
+  );
+  // closed: one line, the command after the label
+  expect(host.querySelector('[data-kit="timeline-cmd"]')?.textContent).toBe('sed -n 1,30p suite.yml');
+  host.querySelector<HTMLButtonElement>('button[data-kit="timeline-row"]')?.click();
+  // opened: the row keeps only the label, so it never wraps under the command; the box starts with `$ command`
+  expect(host.querySelector('[data-kit="timeline-cmd"]')).toBeNull();
+  expect(host.querySelector('[data-kit="timeline-cmdline"]')?.textContent).toBe('$ sed -n 1,30p suite.yml');
+  expect(host.querySelector('[data-kit="timeline-res"]')?.textContent).toBe('on: push');
+});
+
 test('a_finished_turn_collapses_long_exploration_runs_and_keeps_edits_visible', () => {
   const host = document.createElement('div');
   document.body.append(host);

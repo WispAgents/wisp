@@ -98,9 +98,9 @@
   [data-kit='timeline-label'] { flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   /* an opened step shows its whole title: the line it was cut to wraps (v1 transcript.css .tx-step.open .tx-label) */
   [data-kit='timeline-step'][data-open]:not([data-group]) > [data-kit='timeline-row'] > [data-kit='timeline-label'] { text-wrap-mode: wrap; overflow-wrap: anywhere; }
+  /* the command after a run step's label (v1 .tx-cmd): faint mono text, no chip; it gives way three times faster than the label */
   [data-kit='timeline-cmd'] {
-    flex: 0 3 auto; min-width: 0; padding: var(--space-1) var(--space-3); border-radius: var(--radius-xs);
-    background: var(--bg-2); font-family: var(--mono); font-size: var(--fs-xs); color: var(--ink-2);
+    flex: 0 3 auto; min-width: 0; font-family: var(--mono); font-size: var(--fs-sm); color: var(--faint);
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
   [data-kit='timeline-trail'] {
@@ -159,6 +159,12 @@
     background: var(--surface-2); border: var(--size-hairline) solid var(--line);
     font-family: var(--mono); font-size: var(--fs-xs); line-height: var(--lh-base); color: var(--ink-2); white-space: pre-wrap; overflow-wrap: anywhere;
   }
+  /* an opened run step's output starts with its command (v1 .tx-cmdline/.tx-res), a dashed line between them */
+  [data-kit='timeline-cmdline'], [data-kit='timeline-res'] { display: block; }
+  [data-kit='timeline-cmdline'] { color: var(--ink); }
+  [data-kit='timeline-cmdline'] > b { color: var(--faint); font-weight: var(--fw-medium); }
+  [data-kit='timeline-res'] { color: var(--muted); }
+  [data-kit='timeline-cmdline'] + [data-kit='timeline-res'] { margin-top: var(--space-4); padding-top: var(--space-4); border-top: var(--size-hairline) dashed var(--line-2); }
   [data-kit='timeline-step'][data-tone='bad'] > [data-kit='timeline-detail'] > pre { color: var(--bad); background: var(--del-bg); border-color: color-mix(in srgb, var(--bad) 22%, var(--line)); }
   [data-kit='timeline-detail'] > [data-kit='timeline-copy'] + [data-kit='env-mask'], [data-kit='timeline-detail'] > [data-kit='timeline-copy'] + pre { padding-right: var(--space-9); }
   [data-kit='timeline-step'][data-tone='bad'] [data-kit='timeline-icon'], [data-kit='timeline-step'][data-tone='bad'] [data-kit='timeline-label'] { color: var(--bad); }
@@ -263,4 +269,6 @@
   [data-kit='working-queued'] { font-size: 12.5px; color: var(--accent-ink); font-weight: 500; white-space: nowrap; }
   [data-kit='working-grow'] { flex: 1; }
   [data-kit='working-actions'] { display: flex; align-items: center; gap: var(--space-4); min-width: 0; flex-wrap: nowrap; }
+  /* a phone has no room for the command beside the label (v1 transcript.css @media 720px): opening shows it */
+  @media (max-width: 720px) { [data-kit='timeline-cmd'] { display: none; } }
 }
