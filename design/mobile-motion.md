@@ -1,0 +1,85 @@
+# Phone navigation motion
+
+How every navigation in the phone apps moves, on Android (Material 3) and iOS (HIG). It fills in the one-line
+*Motion* bullets of `design/mobile.md` §A (Android, iOS) with numbers, one row per navigation. The live mock is
+`design/mockups/mobile-motion.html` (both phones side by side, slow motion, reduced motion, the drag-to-Back handle).
+The browser and the Home Screen web app keep v1's motion (Part B of `design/mobile.md`); nothing here reaches them.
+
+## Rules
+
+1. **Motion says where you went.** Deeper goes right/in, Back comes left/out, a sibling (next task) slides the way it
+   lies, a peer (a destination) neither: it fades. The same navigation always moves the same way.
+2. **The platform's own transition, not ours.** Each row below is what a native app on that platform does, with the
+   platform's numbers. Features don't pick motion: the kit draws it from what the navigation *is* (`forward`, `back`,
+   `step`, `tab`, `sheet`, `none`).
+3. **Within one frame** (ADR-0017): the transition starts on the tap's frame with the new page's skeleton; it never
+   waits for data. A tap during a transition ends the running one at its end state and starts the next.
+4. **Interruptible Back.** Back by gesture is the Back animation paused and driven by the finger; letting go past
+   half (or flicking) plays it on from where it is, before half reverses it.
+5. **Nothing animates without an origin.** Cold start, a deep link, a notification tap and a restored URL draw the
+   page at once.
+6. **Reduced motion** (system setting): every page change is a 150 ms cross-fade. No slide, no scale, no parallax.
+   Still a change you can see (Chrome's guidance: reduce, don't remove).
+7. **Cheap to draw:** only `transform`, `opacity` and `clip-path` animate (compositor-only); never width, height or
+   layout. 0 long tasks during a transition on a 4×-throttled CPU (ADR-0011's tap → frame budget).
+
+## Each navigation
+
+| Navigation | Android (M3) | iOS (HIG) |
+|---|---|---|
+| **Destination** (Tasks · Crew · Stuff · Computers) | *Fade through*: old page fades out 90 ms (emphasized accelerate), new fades in 210 ms (emphasized decelerate) scaling .92 → 1. The bar's pill indicator slides/fades 200 ms. | **No transition** (UITabBarController swaps at once). Reselecting the current tab pops to its root (animated pop). |
+| **List → task** | Pick: **A** *shared axis X* (new page in from +30 dp fading in after 30 %, old out to −30 dp fading out by 35 %, 300 ms emphasized), or **B** *container transform* (the page grows out of the tapped row's box, clip-path from the row to full screen, corner 12 → 0, 450 ms emphasized; the list fades under it). | **Push**: new page in from the right edge (100 % → 0), old page to −33 % under a 10 % black dim, a soft shadow on the new page's left edge. 540 ms, `cubic-bezier(.32,.72,0,1)`. Back button title cross-fades. |
+| **Back** (button, system Back) | The same reversed (B: shrinks back into its row, 400 ms; if the row has scrolled away, A's shared axis instead). | **Pop**: the reverse of push. |
+| **Back by gesture** | **Predictive Back** (Android 14+): the page scales 1 → .9, shifts up to (width/20 − 8) dp toward the gesture, corners round to 28 dp, the page under it shows; commit: it fades out while shrinking to .88 (200 ms accelerate); cancel: springs back (250 ms decelerate). | **Edge swipe**: the page follows the finger 1:1, the page under it from −33 % and dimmed; release plays the pop on from there (or reverses). |
+| **Task → Changes, Terminal, PR, Preview, a file** (side panes as pages on a phone) | Shared axis X forward / back. | Push / pop. |
+| **Next / previous task** (swipe, ‹ ›, j/k; replaces, no history) | Shared axis X in the step's direction (next = forward, previous = back). | Both pages slide together a full width (a pager), 400 ms, same curve. During a swipe they follow the finger. |
+| **New task** | *Container transform*: the extended FAB grows into the New task page (450 ms); Back shrinks it into the FAB. | **Sheet** (large detent): slides up on a spring; the page behind scales to .92 and rounds its corners (iOS card sheet). |
+| **Sheets, pickers, the PR card, task setup** | Bottom sheet up 400 ms emphasized decelerate, down 200 ms emphasized accelerate; the scrim fades with it; drag follows the finger. | Spring up and down (`--spring-smooth`); medium-detent sheets don't scale the page behind. |
+| **Dialogs** | Fade + scale .9 → 1, 300 ms decelerate (already in the kit). | Fade + scale 1.1 → 1 (alert), spring. |
+| **Menus** | Fade + scale-Y from the anchor, 150 ms. | Context menu grows from its source, spring. |
+| **Settings list → a setting's page** | Shared axis X. | Push. |
+| **A picture opened from a block** | Container transform from the thumbnail (both platforms, `view-transition-name` on the thumbnail and the viewer's image). | |
+| **Cold start, deep link, notification tap, URL restored** | None. | None. |
+
+Durations stretch with the system's animator scale (Android *Animator duration scale*, a slow-animations setting) and
+are 0 when the system turns animations off.
+
+## Sources
+
+- M3 transition patterns (container transform, shared axis, fade through; fade through scales 92 % → 100 %; the
+  emphasized and standard curves and durations): [material.io: the motion system](https://material.io/design/motion/the-motion-system.html),
+  [Material Components Android: Motion](https://github.com/material-components/material-components-android/blob/master/docs/theming/Motion.md),
+  [Material Motion codelab](https://developer.android.com/codelabs/material-motion-android).
+- Predictive Back (exit scale 100 → 90 %, max shift (w/20 − 8) dp, fade done by 35 % of the commit):
+  [Android: predictive Back design](https://developer.android.com/design/ui/mobile/guides/patterns/predictive-back),
+  [support animations](https://developer.android.com/guide/navigation/custom-back/support-animations).
+- iOS push/pop numbers, the closest published port of UIKit's transition (540 ms, `cubic-bezier(.32,.72,0,1)`, under
+  page at −33 %, opacity/dim, edge shadow, swipe-back near-linear):
+  [Ionic `ios.transition.ts`](https://github.com/ionic-team/ionic-framework/blob/main/core/src/utils/transition/ios.transition.ts)
+  and [ionic-framework#28302](https://github.com/ionic-team/ionic-framework/pull/28302) (UIKit itself uses a spring;
+  the curve approximates it). Interrupted push is never cancelled, pop can be:
+  [WWDC24 10145](https://developer.apple.com/videos/play/wwdc2024/10145/).
+- View Transitions (types for direction, `:active-view-transition-type()`, feature detection, `skipTransition`,
+  `hasUAVisualTransition`, reduced motion): [Chrome: same-document view transitions](https://developer.chrome.com/docs/web-platform/view-transitions/same-document),
+  [MDN](https://developer.mozilla.org/docs/Web/API/View_Transition_API).
+- A Capacitor plugin doing the same with forward/back/root directions, for comparison:
+  [@capgo/capacitor-transitions](https://www.jsdelivr.com/package/npm/@capgo/capacitor-transitions).
+
+## How it would be built (ADR-0165)
+
+- **Where:** the kit (`packages/ui`) owns the animations, in `css/platform/android-motion.css` and `ios-motion.css`
+  (`[data-platform]` rules stay in platform files). The shell computes the navigation's *kind* from the nav reducer's
+  before/after (`packages/client/src/nav.ts`: deeper main/side = `forward`, `back`, `openTask {replace}` = `step` with
+  its direction, a destination change = `tab`, `restore` = `none`) and hands it to the kit. Features never see it.
+- **How:** the View Transitions API (`document.startViewTransition({update, types: [kind, direction]})`), styled with
+  `:active-view-transition-type()`. Android's WebView is Chromium (types since 125); iOS WKWebView has them from iOS 18.
+  Without the API the page swaps at once (no fallback animation). The container transform names the tapped row and
+  the task page's root the same `view-transition-name` for that one transition only.
+- **Gestures:** `Platform.onBack` (`BackEvent` start/progress/commit/cancel, already typed) starts a `back`
+  transition, pauses its animations and sets `currentTime` from the progress; commit plays, cancel reverses. The
+  Android native side has to send predictive Back's progress (`OnBackPressedCallback.handleOnBackProgressed`), which
+  today it doesn't (it sends one `back`).
+- **Switch:** behind *Settings → Appearance → Page animations* (`ui.motion.pages`), off by default (D-0023) until the
+  owner turns it on.
+- **Checked by:** a unit test of the kind-from-nav function (every intent), `qa/feedback.mjs` (still a visible change
+  within 100 ms), the tap → frame budget with the transitions on, and the Android emulator + iOS Simulator by hand.
