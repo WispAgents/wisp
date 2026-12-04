@@ -435,7 +435,7 @@ function PickerOpen(props: RunnerPickerProps): JSX.Element {
   };
   const viewRows = createMemo((): HarnessPickerRow[] => [
     // Recent & favourites first, when there's a pick in either
-    ...(saved() > 0 ? [{ id: QUICK, name: t('shell.runner.quick'), icon: 'star' as const, sub: t('shell.runner.quickSub', { count: saved() }) }] : []),
+    ...(saved() > 0 ? [{ id: QUICK, name: t('shell.runner.quick'), icon: 'star' as const, sub: t('shell.runner.quickSub', { count: saved() }), opens: true }] : []),
     ...rows().map((r) => ({
       id: r.id,
       name: r.name,
@@ -465,6 +465,7 @@ function PickerOpen(props: RunnerPickerProps): JSX.Element {
         change(id === FACTORY ? useFactory(props.value) : useHarness(props.value, id, agents()));
       }}
       find={{ placeholder: t('shell.runner.find'), value: find(), onInput: setFind }}
+      phone={{ title: t('shell.runner.phoneTitle'), section: t('shell.runner.forTask'), back: t('shell.runner.back') }}
       pane={pane()}
       onClose={close}
       // the harnesses that can run are listed; another is set up in Settings → Agents (UX 2026-11-18 #9)

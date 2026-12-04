@@ -137,3 +137,17 @@ test('a zoomed picture pans under a drag and two fingers pinch it; the click end
   await tick();
   expect(document.querySelector("[data-kit='viewer']")?.hasAttribute('data-zoomed')).toBe(false);
 });
+
+test('Download on a picture is the kit IconButton like Copy and Save, so a platform sizes them all alike, and saves the file', () => {
+  const ctx: BlockContext = { media: (p) => `/api/sessions/s/file?path=${encodeURIComponent(p)}` };
+  mount(() => <Answer ctx={ctx} blocks={[{ type: 'image', path: 'shots/before.png', caption: 'Before' }]} />);
+  const dl = part('image.tools.download');
+  expect(dl?.getAttribute('data-kit')).toBe('icon-button');
+  expect(dl?.getAttribute('data-size')).toBe(part('image.tools.copy')?.getAttribute('data-size'));
+  const saved: { href: string; download: string }[] = [];
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+    saved.push({ href: this.getAttribute('href') ?? '', download: this.download });
+  });
+  click(dl);
+  expect(saved).toEqual([{ href: '/api/sessions/s/file?path=shots%2Fbefore.png', download: 'before.png' }]);
+});

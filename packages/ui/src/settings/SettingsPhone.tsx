@@ -37,7 +37,7 @@ export function SettingsPhone(props: SettingsFrameProps): JSX.Element {
           <TopAppBar kind="page" part={sub(part(), 'bar')} title={props.title} back={{ label: props.backLabel ?? props.closeLabel, onBack: close }} />
         }
       >
-        <TopAppBar kind="page" part={sub(part(), 'pane-bar')} title={props.paneTitle} back={{ label: props.title, onBack: () => props.onUp() }} />
+        <TopAppBar kind="page" part={sub(part(), 'pane-bar')} title={props.paneTitle} back={{ label: props.upTitle ?? props.title, onBack: () => props.onUp() }} />
       </Show>
       <div data-kit="phone-page-body" data-part={sub(part(), 'body')} ref={(el) => (refs.body = el)}>
         <Show

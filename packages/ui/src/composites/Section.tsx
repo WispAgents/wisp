@@ -86,6 +86,9 @@ export interface SettingsRowProps extends KitProps {
   /** the setting this row sets (its registry key): Settings' search finds the row by it, scrolls to it and lights it
    *  (revealSetting). Additive (2026-11-26). */
   readonly settingKey?: string | undefined;
+  /** the phone apps: the control is a choice's row (its value and a chevron) and the whole row opens it. Additive
+   *  (2026-12-04). */
+  readonly pick?: boolean;
 }
 
 export function SettingsRow(props: SettingsRowProps): JSX.Element {
@@ -103,6 +106,7 @@ export function SettingsRow(props: SettingsRowProps): JSX.Element {
       data-choices={props.choices ? '' : undefined}
       data-keep-right={props.keepRight ? '' : undefined}
       data-setting-key={props.settingKey}
+      data-pick={props.pick ? '' : undefined}
     >
       <Show when={props.tile}>
         {(n) => (

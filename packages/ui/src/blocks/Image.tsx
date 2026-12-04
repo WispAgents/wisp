@@ -4,12 +4,11 @@
 // Copy, Download, Save to My Stuff and Show in folder; one that can't load says so in one calm line.
 import { createSignal, Show, type JSX } from 'solid-js';
 import { IconButton } from '../controls/Button.tsx';
-import { Icon } from '../content/Icon.tsx';
 import { Skeleton } from '../content/Skeleton.tsx';
 import { createTimer } from './content-scope.ts';
 import { KeepButton } from './keep-button.tsx';
 import { mediaKeep } from './keep.ts';
-import { copyImage, fileName } from './media-copy.ts';
+import { copyImage, fileName, saveFile } from './media-copy.ts';
 import { MediaViewer, mediaSet, type ViewItem } from './Viewer.tsx';
 import { useBlocks, useBlockT } from './context.tsx';
 import { opt } from './read.ts';
@@ -74,16 +73,13 @@ export function MediaTools(props: {
           part={`${props.part}.copy`}
         />
       </Show>
-      <a
-        data-kit="rb-media-btn"
-        data-part={`${props.part}.download`}
-        href={props.src}
-        download={fileName(props.src, props.alt)}
-        title={t('block.image.download')}
-        aria-label={t('block.image.download')}
-      >
-        <Icon name="download" />
-      </a>
+      <IconButton
+        icon="download"
+        size="sm"
+        label={t('block.image.download')}
+        onClick={() => saveFile(props.src, fileName(props.src, props.alt))}
+        part={`${props.part}.download`}
+      />
       <KeepButton keep={props.block && mediaKeep(props.block, props.video ? 'video' : 'image')} size="sm" part={`${props.part}.keep`} />
       <Show when={folder()}>
         <IconButton icon="folder" size="sm" label={t('block.doc.reveal')} onClick={() => ctx.revealFile?.(props.name)} part={`${props.part}.folder`} />
