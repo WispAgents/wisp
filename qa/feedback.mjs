@@ -148,7 +148,9 @@ async function open(browser, url, opener, size, mode, at, ph) {
     await p.waitForTimeout(600);
     return { ctx, p, errors };
   }
-  await p.goto(url);
+  // the load gets the app's own 20 s, as a phone view's does: under the 2.5 s an action gets, a cold vite (its first
+  // transform of the app) failed the first view before anything was pressed
+  await p.goto(url, { timeout: 20_000 });
   await p.locator('[data-part="shell.app"]').first().waitFor({ state: 'attached', timeout: 20_000 });
   await p.waitForTimeout(500);
   await opener(p).catch(() => {});

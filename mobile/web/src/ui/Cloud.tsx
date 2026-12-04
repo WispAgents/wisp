@@ -71,15 +71,15 @@ export function Cloud(props: CloudProps): JSX.Element {
     void props.cloud.begin(grid, via);
   };
   const cancel = (): void => props.cloud.cancel();
-  // Copy code says Copied for a moment, as the kit's CopyButton does: it copied with no sign (feedback audit 2026-12-04)
-  const [copied, setCopied] = createSignal(false);
+  // Copy code says Copied (or that it couldn't) for a moment, as the kit's CopyButton does: it copied, or failed to,
+  // with no sign either way (feedback audit 2026-12-04)
+  const [copied, setCopied] = createSignal<'copied' | 'failed' | undefined>();
   const quiet = new AbortController();
   onCleanup(() => quiet.abort());
   const copyCode = (code: string): void =>
     void d.copy?.(code).then((ok) => {
-      if (!ok) return;
-      setCopied(true);
-      void d.sleep(1200, quiet.signal).then(() => setCopied(false), () => undefined);
+      setCopied(ok ? 'copied' : 'failed');
+      void d.sleep(1200, quiet.signal).then(() => setCopied(undefined), () => undefined);
     });
   const ownGrid = (): void => {
     const g = gridUrl(address());
@@ -268,7 +268,7 @@ export function Cloud(props: CloudProps): JSX.Element {
                   </Button>
                   <Show when={d.copy && s().flow}>
                     <Button variant="secondary" part="phone.cloud.copy" onClick={() => copyCode(s().flow?.userCode ?? '')}>
-                      {t(copied() ? 'phone.cloud.copied' : 'phone.cloud.copy')}
+                      {t(copied() === 'copied' ? 'phone.cloud.copied' : copied() === 'failed' ? 'phone.cloud.copyFailed' : 'phone.cloud.copy')}
                     </Button>
                   </Show>
                   <Button variant="ghost" part="phone.cloud.cancel" onClick={cancel}>

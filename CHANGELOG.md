@@ -12,7 +12,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   new rule as the whole list, wiping the rest. Now it changes nothing and says so.
 - **Rerun on another computer can't be started twice.** While wisp finds or clones the repo there, the Run button
   shows it's working and ignores a second press, which used to start a second copy of the task.
-- **The phone app's "Copy code" says Copied.** Copying the sign-in code for wisp Cloud gave no sign that it worked.
+- **The phone app's "Copy code" says Copied.** Copying the sign-in code for wisp Cloud gave no sign that it worked,
+  or that it didn't. It now reads Copied, or Couldn't copy, for a moment.
 
 ## [1.0.0-alpha.27] - 2026-12-04
 

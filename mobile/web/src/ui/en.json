@@ -80,6 +80,7 @@
   "phone.cloud.reopen": "Open the sign-in page",
   "phone.cloud.copy": "Copy code",
   "phone.cloud.copied": "Copied",
+  "phone.cloud.copyFailed": "Couldn’t copy",
   "phone.cloud.failed": "Not signed in",
   "phone.cloud.retry": "Try again",
   "phone.cloud.error.unreachable": "Can’t reach {host}. Check your connection and try again.",
