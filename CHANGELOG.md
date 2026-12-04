@@ -15,6 +15,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Stopping a task you just started works.** A Stop pressed while a new task was still being set up (its project read,
+  its worktree made) failed with "no task", or did nothing and the task ran anyway once its worktree was ready. Now the
+  task stops before its first turn, and its prompt stays in the queue, held, so you can send it again. A follow-up sent
+  that early waits for the task instead of failing.
 - **Stop all in This computer's Left behind goes in one step.** It sent one stop per process and the server never
   rewrote the page's row, so each answer put its row back until the next sample 10 s later, the other rows' patches then
   hit the wrong lines, and a process still in its 5 s SIGTERM grace came back at the next sample. Stop all is now one
