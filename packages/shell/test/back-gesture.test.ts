@@ -1,0 +1,106 @@
+// ADR-0165 §4: a Back gesture whose Back is a page's (a task to its list) drives the Back transition: the navigation
+// runs once inside it, the app's Back on release finishes it rather than going Back twice, a cancel puts the task back.
+// Any other Back isn't scrubbed.
+import { expect, test, vi } from 'vitest';
+import { createNavigation, createScope, memoryHistory, type Navigation } from '@wisp/client';
+import type { BackScrub } from '@wisp/ui';
+import { createBackGesture } from '../src/frame/back-gesture.ts';
+
+const setup = (on = true) => {
+  const history = memoryHistory('/');
+  const nav = createNavigation({ scope: createScope('t'), width: 390, history });
+  const scrubs: { edge: string; update: () => void; scrub: BackScrub & { calls: string[]; restore?: () => void } }[] = [];
+  const gesture = createBackGesture({
+    nav,
+    on: () => on,
+    order: () => [],
+    scrub: (edge, update) => {
+      const calls: string[] = [];
+      const scrub = {
+        calls,
+        progress: (p: number) => void calls.push(`progress ${p}`),
+        commit: () => void calls.push('commit'),
+        cancel(restore: () => void) {
+          calls.push('cancel');
+          this.restore = restore;
+        },
+      } as BackScrub & { calls: string[]; restore?: () => void };
+      scrubs.push({ edge, update, scrub });
+      return scrub;
+    },
+  });
+  // a page transition that writes at once (the shell's runs the gesture's own navigations so)
+  nav.setTransition?.((_from, _to, apply) => apply());
+  return { nav, history, gesture, scrubs };
+};
+
+/** The app's Back (boot.ts back()): a holder first, then the back intent. */
+const appBack = (nav: Navigation): void => {
+  if (nav.takeBack?.()) return;
+  nav.navigate({ t: 'back' });
+};
+
+test('a_back_from_a_task_runs_once_inside_the_gesture_and_the_release_finishes_it', () => {
+  const { nav, gesture, scrubs } = setup();
+  nav.navigate({ t: 'openTask', id: 'p:a' as never });
+  gesture.handle({ phase: 'start', edge: 'left' });
+  expect(scrubs).toHaveLength(1);
+  expect(nav.nav().main.kind).toBe('task'); // the transition hasn't captured the old page yet
+  scrubs[0]!.update(); // it has: the Back runs
+  expect(nav.nav().main.kind).toBe('home');
+  gesture.handle({ phase: 'progress', edge: 'left', progress: 0.3 });
+  appBack(nav); // Android's release, the edge swipe's commit
+  expect(scrubs[0]!.scrub.calls).toEqual(['progress 0.3', 'commit']);
+  expect(nav.nav().main.kind).toBe('home'); // not Back twice
+  // the next Back is the app's own again
+  gesture.handle({ phase: 'progress', edge: 'left', progress: 0.9 });
+  expect(scrubs[0]!.scrub.calls).toHaveLength(2);
+});
+
+test('a_cancel_plays_back_and_restores_the_task_as_it_was', () => {
+  const { nav, history, gesture, scrubs } = setup();
+  nav.navigate({ t: 'openTask', id: 'p:a' as never });
+  const url = history.read();
+  gesture.handle({ phase: 'start', edge: 'right' });
+  expect(scrubs[0]!.edge).toBe('right');
+  scrubs[0]!.update();
+  gesture.handle({ phase: 'cancel' });
+  expect(scrubs[0]!.scrub.calls).toEqual(['cancel']);
+  scrubs[0]!.scrub.restore!();
+  expect(nav.nav().main).toEqual({ kind: 'task', id: 'p:a' });
+  expect(history.read()).toBe(url);
+  // over: the app's Back goes Back the usual way
+  appBack(nav);
+  expect(nav.nav().main.kind).toBe('home');
+});
+
+test('a_release_before_the_old_page_is_captured_still_goes_back_once', () => {
+  const { nav, gesture, scrubs } = setup();
+  nav.navigate({ t: 'openTask', id: 'p:a' as never });
+  gesture.handle({ phase: 'start', edge: 'left' });
+  appBack(nav); // a flick quicker than a frame
+  expect(nav.nav().main.kind).toBe('task');
+  scrubs[0]!.update();
+  expect(nav.nav().main.kind).toBe('home');
+  expect(scrubs[0]!.scrub.calls).toEqual(['commit']);
+});
+
+test('nothing_is_scrubbed_with_animations_off_or_when_back_is_not_a_pages', () => {
+  const off = setup(false);
+  off.nav.navigate({ t: 'openTask', id: 'p:a' as never });
+  off.gesture.handle({ phase: 'start', edge: 'left' });
+  expect(off.scrubs).toHaveLength(0);
+  // on the list there's no page to go back from: Back is the app's (it may leave)
+  const { nav, gesture, scrubs } = setup();
+  gesture.handle({ phase: 'start', edge: 'left' });
+  expect(scrubs).toHaveLength(0);
+  // a held page (New task over the list) takes Back itself
+  const held = vi.fn(() => true);
+  nav.holdBack?.(held);
+  appBack(nav);
+  expect(held).toHaveBeenCalledTimes(1);
+  // a progress or cancel with no gesture under way does nothing
+  gesture.handle({ phase: 'progress', edge: 'left', progress: 0.5 });
+  gesture.handle({ phase: 'cancel' });
+  expect(scrubs).toHaveLength(0);
+});

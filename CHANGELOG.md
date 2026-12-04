@@ -14,6 +14,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   on, every page change is a short cross-fade. Menus, dropdowns and popovers grow from what you tapped, and menus,
   sheets, dialogs and tooltips now animate away when they close instead of vanishing (a sheet slides down, a menu
   shrinks into its button) (ADR-0165, `design/mobile-motion.md`).
+- **Back follows your finger in the phone apps** (with *Animations* on). On Android, Back by gesture shows the task
+  list behind the task as you swipe: the page shrinks, rounds its corners and leans toward your finger, then slips
+  away when you let go, or grows back if you change your mind (predictive Back). On the iPhone, swiping from the left
+  edge drags the task off to the right over the list, as in Apple's own apps; let go past halfway or flick to go back.
+  The iPhone's Back and the previous task also slide again instead of shrinking like a menu (ADR-0165 §4).
 - Other agents (ACP): a signed-out agent signs in without leaving wisp. Its detail in Settings → Agents lists the
   agent's own ways to sign in: *Sign in* opens its sign-in page (or runs its login and shows the page and the code,
   with a box for a code to type back), *Add key* keeps its key in secrets.json. A sign-in that works runs the turn
@@ -39,6 +44,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Other agents (ACP): Gemini CLI's *Gemini API key* and Codex's *Use OpenAI API key* ask for the key and sign in with it, instead of a *Sign in*
   that failed; wisp sends the key again on every run, since Gemini keeps it only while it runs. A key an agent turns down
   says so under its Test. Gemini's *AI API Gateway*, which wisp can't fill in, is no longer offered (ADR-0166).
+- **A signed-out harness's sign-in page in the phone picker sits in the sheet's inset.** Tapping a harness that
+  can't run yet (signed out, not set up) steps into its page in the Agent sheet; its *Sign in* and the line above it
+  sat flush against the sheet's left edge.
+
 - **The Shell opens on the phone apps.** Opening Shell in a task's side pane on Android or iPhone showed "This part of
   wisp hit an error" instead of the terminal. It opens now, with its key row above the keyboard.
 - **The phone apps work in landscape.** On Android the navigation rail was drawn over the top bar and the task list,

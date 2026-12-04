@@ -3,3 +3,4 @@ export { PlatformLookProvider, usePlatform } from './PlatformLook.tsx';
 export { loadPlatformStyles, platformReady } from './styles.ts';
 export { loadPageMotion, motionOn, moves, pageTransition, setMotion, type PageMotion } from '../motion/page-motion.ts';
 export { leave, leavesOnClose, leavesOnCleanup, type LeaveKind } from '../motion/leave.ts';
+export { catchUp, scrubBack, scrubTime, SCRUB_CANCEL_MS, SCRUB_COMMIT_MS, SCRUB_SPAN, type BackEdge, type BackScrub } from '../motion/back-scrub.ts';
