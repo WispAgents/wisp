@@ -35,6 +35,7 @@ import type { GestureHost } from '../gestures/host.tsx';
 import { markGesture } from '../gestures/use.ts';
 import { pressTimers, type Schedule } from '../gestures/press-scope.ts';
 import '../css/menu-sheet.css';
+import { leave, leavesOnCleanup } from '../motion/leave.ts';
 
 // the iOS tokens the context menu's place needs before it draws (ios.json: ctx-row-h, ctx-w, ctx-gap)
 const IOS_ROW = 44;
@@ -422,17 +423,23 @@ function ContextPreview(props: PhoneMenuProps): JSX.Element {
   };
   return (
     <Portal>
-      <div data-kit="context-backdrop" data-part={sub(props.part, 'backdrop')} onClick={() => props.onClose()} />
+      <div ref={(el) => leavesOnCleanup(el, 'backdrop')} data-kit="context-backdrop" data-part={sub(props.part, 'backdrop')} onClick={() => props.onClose()} />
       <div
         aria-hidden="true"
         data-kit="context-preview"
         data-part={sub(props.part, 'preview')}
         style={{ '--k-cx-top': `${place().previewTop}px`, '--k-cx-left': `${row.left}px`, '--k-cx-w': `${row.width}px`, '--k-cx-h': `${row.height}px` }}
-        ref={(el) => el.append(clone)}
+        ref={(el) => {
+          el.append(clone);
+          leavesOnCleanup(el, 'context');
+        }}
         onClick={() => props.onClose()}
       />
       <div
-        ref={menu}
+        ref={(el) => {
+          menu = el;
+          leavesOnCleanup(el, 'context');
+        }}
         role="menu"
         aria-modal="true"
         aria-label={titleOf(props.target) || t('gesture.actions')}
@@ -624,6 +631,7 @@ export function bindTip(el: HTMLElement, o: TipBind): () => void {
   let fired = false;
   const hide = (): void => {
     hideAfter?.();
+    leave(tip, 'tooltip');
     tip?.remove();
     tip = undefined;
   };

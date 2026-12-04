@@ -184,6 +184,9 @@ export interface Navigation {
   /** added 2026-11-26 (additive): the id a share-sheet share was kept under (`?shared=<id>`: the installed web app's
    *  share target, @wisp/shell sw.ts), once; undefined after, or when there was none. Gone from the URL at start. */
   takeShared?(): string | undefined;
+  /** added 2026-12-04 (additive, ADR-0165): wraps each write of what's open; the phone apps run it inside a page
+   *  transition. Until `apply` runs, `nav()` already answers the new state, so a navigation right after builds on it. */
+  setTransition?(fn: NavTransition | undefined): void;
   /** added 2026-12-04 (additive): a page that isn't a navigation of its own takes Back while it's up (a phone's New
    *  task over the list, App's `launcher`): `fn` answers true when it took it. The newest holder is asked first;
    *  the returned function lets go. A `back` intent asks them before it changes the nav. */
@@ -192,6 +195,9 @@ export interface Navigation {
    *  (Android's edge swipe, iOS's) calls this first, so it never leaves the app while a held page is up. */
   takeBack?(): boolean;
 }
+
+/** Writes `to` by calling `apply` exactly once, now or after the old page is captured (ADR-0165). */
+export type NavTransition = (from: Nav, to: Nav, apply: () => void) => void;
 
 // A Grid share link and nothing else: `http(s)://<host>/s/<16 characters>`, no user, path, query or fragment.
 const SHARE_LINK = /^https?:\/\/[a-z0-9][a-z0-9.:-]*\/s\/[A-Za-z0-9_-]{16}$/i;
@@ -273,20 +279,44 @@ export function createNavigation(o: NavigationOptions): Navigation {
   const clean0 = raw0.main.kind === 'home' && raw0.side.kind !== 'none' ? encodeNav(start) : withoutShare(url0);
   if (o.history && clean0 !== url0) o.history.replace(clean0);
 
+  // a write waiting for its page transition to capture the old page (ADR-0165): what's open already, for whoever asks
+  let pending: Nav | undefined;
+  let latest: Nav = untracked(state);
+  let applying = false;
+  let transition: NavTransition | undefined;
+  const current = (): Nav => pending ?? untracked(state);
   const commit = (next: Nav, push: boolean): void => {
-    const cur = untracked(state);
+    const cur = current();
     if (next === cur || sameNav(next, cur)) return;
     // the URL first: setting the state runs effects that may navigate again (the shell drops a pick the open task
     // isn't under), and their URL must land after this one, not under it
     const url = encodeNav(next);
     if (o.history && url !== o.history.read()) push ? o.history.push(url) : o.history.replace(url);
     o.onChange?.(url);
-    state(next);
+    latest = next;
+    // no transition, or a navigation made while one writes (an effect following the write): straight in, so it lands
+    // in the same new page
+    if (!transition || applying) {
+      pending = undefined;
+      return void state(next);
+    }
+    // one waits to capture the old page: this joins it (the shell's follow-ups to a tap: a pick, Home's fix-ups)
+    if (pending !== undefined) return void (pending = next);
+    pending = next;
+    transition(cur, next, () => {
+      applying = true;
+      try {
+        pending = undefined;
+        if (latest !== untracked(state)) state(latest);
+      } finally {
+        applying = false;
+      }
+    });
   };
 
   if (o.history) {
     const h = o.history;
-    o.scope.add(h.listen((url) => commit(navigate(untracked(state), { t: 'restore', to: knownViews(homed(decodeNav(url), home()), o.views) }), false)));
+    o.scope.add(h.listen((url) => commit(navigate(current(), { t: 'restore', to: knownViews(homed(decodeNav(url), home()), o.views) }), false)));
   }
 
   // pages that take Back while they're up (holdBack): asked newest first
@@ -294,7 +324,10 @@ export function createNavigation(o: NavigationOptions): Navigation {
   const takeBack = (): boolean => [...holders].reverse().some((fn) => fn());
 
   return {
-    nav: () => state(),
+    nav: () => {
+      const s = state();
+      return pending ?? s;
+    },
     holdBack(fn) {
       holders.push(fn);
       return () => {
@@ -314,9 +347,12 @@ export function createNavigation(o: NavigationOptions): Navigation {
       shared = undefined;
       return id;
     },
+    setTransition(fn) {
+      transition = fn;
+    },
     navigate(intent) {
       if (intent.t === 'back' && takeBack()) return;
-      const cur = untracked(state);
+      const cur = current();
       const next = homed(navigate(cur, intent), home(), o.taskKey) as Nav;
       const checked = { ...next, ...knownViews(next, o.views) };
       if (!sameNav(checked, next)) warn(`navigation to an unregistered view`, intent);

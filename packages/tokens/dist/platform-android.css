@@ -79,6 +79,7 @@
     --dur-medium: 300ms; /* M3 Motion › Duration: medium2 300 ms */
     --dur-long: 500ms; /* M3 Motion › Duration: long2 500 ms */
     --swipe-line: 0.33; /* v1's swipe threshold: a third of the row (design/mobile.md §A.4) */
+    --page-shift: 30px; /* M3 Motion › Transition patterns › Shared axis X: the pages slide 30 dp (design/mobile-motion.md) */
     --grabber-w: 32px; /* M3 Bottom sheets › Specs: drag handle 32 × 4 dp */
     --grabber-h: 4px; /* M3 Bottom sheets › Specs: drag handle 32 × 4 dp */
     --safe-top: env(safe-area-inset-top, 0px); /* edge-to-edge (Android 15 enforces it): the status bar */

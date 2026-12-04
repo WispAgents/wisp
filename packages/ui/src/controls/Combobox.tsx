@@ -9,6 +9,7 @@ import { Icon } from '../content/Icon.tsx';
 import { useField, useFieldText } from './Field.tsx';
 import type { FieldSize } from './Input.tsx';
 import type { SelectOption } from './Select.tsx';
+import { leavesOnClose } from '../motion/leave.ts';
 
 export interface ComboboxProps extends KitProps, Labelled {
   readonly items: readonly SelectOption[];
@@ -92,7 +93,7 @@ function OptionList(props: {
   return (
     <Portal>
       <div {...props.api.getPositionerProps()} data-kit="positioner">
-        <ul {...props.api.getContentProps()} data-kit="listbox" data-part={sub(props.part, 'list')}>
+        <ul {...props.api.getContentProps()} ref={(el) => leavesOnClose(() => props.api.open, () => el, 'listbox')} data-kit="listbox" data-part={sub(props.part, 'list')}>
           <For each={props.items} fallback={<li data-kit="listbox-empty">{props.emptyText}</li>}>
             {(item) => (
               <li {...props.api.getItemProps({ item })} data-kit="option" data-part={sub(props.part, 'option')}>

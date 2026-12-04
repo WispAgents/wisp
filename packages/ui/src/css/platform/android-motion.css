@@ -1,0 +1,86 @@
+/* The Android app's page transitions (ADR-0165, design/mobile-motion.md): the root's view transition, by the
+   navigation's type. M3 shared axis X for going deeper, back and stepping between tasks; fade through between
+   destinations, the navigation bar held still. Loaded with the first transition (motion/page-motion.ts), so the phone's
+   first screen doesn't carry it (ADR-0138). */
+@layer reset, tokens, kit, plugins;
+
+@layer kit {
+  :root[data-platform='android']::view-transition-old(root),
+  :root[data-platform='android']::view-transition-new(root) {
+    mix-blend-mode: normal;
+    animation-duration: var(--dur-medium); /* M3 shared axis: 300 ms */
+    animation-timing-function: var(--ease-emph);
+    animation-fill-mode: both;
+  }
+
+  /* shared axis X: the outgoing page is gone by 35 %, the incoming one shows from 30 %, both sliding 30 dp */
+  :root[data-platform='android']:active-view-transition-type(forward)::view-transition-old(root),
+  :root[data-platform='android']:active-view-transition-type(step-next)::view-transition-old(root) { animation-name: k-android-axis-out-start; }
+  :root[data-platform='android']:active-view-transition-type(forward)::view-transition-new(root),
+  :root[data-platform='android']:active-view-transition-type(step-next)::view-transition-new(root) { animation-name: k-android-axis-in-end; }
+  :root[data-platform='android']:active-view-transition-type(back)::view-transition-old(root),
+  :root[data-platform='android']:active-view-transition-type(step-prev)::view-transition-old(root) { animation-name: k-android-axis-out-end; }
+  :root[data-platform='android']:active-view-transition-type(back)::view-transition-new(root),
+  :root[data-platform='android']:active-view-transition-type(step-prev)::view-transition-new(root) { animation-name: k-android-axis-in-start; }
+
+  /* fade through: out 90 ms, then in 210 ms growing from 92 %; the navigation bar is its own still layer */
+  :root[data-platform='android']:active-view-transition-type(tab) [data-kit='frame-nav'] { view-transition-name: phone-nav; }
+  :root[data-platform='android']:active-view-transition-type(tab)::view-transition-old(root) { animation: k-android-fade-out 90ms var(--ease-emph-in) both; }
+  :root[data-platform='android']:active-view-transition-type(tab)::view-transition-new(root) { animation: k-android-fade-through 210ms var(--ease-emph-out) 90ms both; }
+  :root[data-platform='android']::view-transition-group(phone-nav),
+  :root[data-platform='android']::view-transition-new(phone-nav) { animation: none; }
+  :root[data-platform='android']::view-transition-old(phone-nav) { display: none; }
+
+  /* reduced motion: a 150 ms cross-fade, no slide, no scale */
+  @media (prefers-reduced-motion: reduce) {
+    :root[data-platform='android']:active-view-transition-type(forward)::view-transition-old(root),
+    :root[data-platform='android']:active-view-transition-type(back)::view-transition-old(root),
+    :root[data-platform='android']:active-view-transition-type(step-next)::view-transition-old(root),
+    :root[data-platform='android']:active-view-transition-type(step-prev)::view-transition-old(root),
+    :root[data-platform='android']:active-view-transition-type(tab)::view-transition-old(root) { animation: k-android-fade-out 150ms linear both; }
+    :root[data-platform='android']:active-view-transition-type(forward)::view-transition-new(root),
+    :root[data-platform='android']:active-view-transition-type(back)::view-transition-new(root),
+    :root[data-platform='android']:active-view-transition-type(step-next)::view-transition-new(root),
+    :root[data-platform='android']:active-view-transition-type(step-prev)::view-transition-new(root),
+    :root[data-platform='android']:active-view-transition-type(tab)::view-transition-new(root) { animation: k-android-fade-in 150ms linear both; }
+  }
+
+  @keyframes k-android-axis-out-start { 35% { opacity: 0; } to { opacity: 0; transform: translateX(calc(-1 * var(--page-shift))); } }
+  @keyframes k-android-axis-in-end { from { opacity: 0; transform: translateX(var(--page-shift)); } 30% { opacity: 0; } }
+  @keyframes k-android-axis-out-end { 35% { opacity: 0; } to { opacity: 0; transform: translateX(var(--page-shift)); } }
+  @keyframes k-android-axis-in-start { from { opacity: 0; transform: translateX(calc(-1 * var(--page-shift))); } 30% { opacity: 0; } }
+  @keyframes k-android-fade-out { to { opacity: 0; } }
+  @keyframes k-android-fade-in { from { opacity: 0; } }
+  @keyframes k-android-fade-through { from { opacity: 0; transform: scale(0.92); } }
+
+  /* Menus, lists and popovers open the M3 way, from where they're anchored (Zag's --transform-origin), not the
+     browser's small pop */
+  :root[data-platform='android'] [data-kit='menu'][data-state='open'],
+  :root[data-platform='android'] [data-kit='listbox'][data-state='open'],
+  :root[data-platform='android'] [data-kit='popover'][data-state='open'] { transform-origin: var(--transform-origin, top center); animation: k-android-pop-in var(--dur-medium) var(--ease-emph-out); }
+
+  /* Overlays leave as they came (ADR-0165): motion/leave.ts lays a copy where the overlay was, then this plays its exit */
+  :root[data-platform='android'] [data-leaving][data-leave-wrap] { pointer-events: none !important; } /* !important: a leaving copy is never a target, whatever its positioner says */
+  :root[data-platform='android'] [data-leaving]:not([data-leave-wrap]) { position: fixed !important; inset: auto !important; left: var(--k-leave-x) !important; top: var(--k-leave-y) !important; width: var(--k-leave-w) !important; height: var(--k-leave-h) !important; min-width: 0 !important; max-width: none !important; max-height: none !important; margin: var(--space-0) !important; z-index: var(--z-overlay) !important; pointer-events: none !important; transition: none !important; } /* !important: a leaving copy (motion/leave.ts) must drop every rule of the overlay it copies: higher-specificity look rules (the dialog's :not()s) */
+  :root[data-platform='android'] [data-leaving='sheet']:not([data-leave-wrap]),
+  :root[data-platform='android'] [data-leaving='sheet'][data-leave-wrap] > [data-kit] { animation: k-android-sheet-out 200ms var(--ease-emph-in) both !important; } /* !important: a leaving copy (motion/leave.ts) must drop every rule of the overlay it copies: higher-specificity look rules (the dialog's :not()s) */
+  :root[data-platform='android'] [data-leaving='dialog']:not([data-leave-wrap]),
+  :root[data-platform='android'] [data-leaving='dialog'][data-leave-wrap] > [data-kit] { animation: k-android-fade-out var(--dur-short) var(--ease-emph-in) both !important; } /* !important: a leaving copy (motion/leave.ts) must drop every rule of the overlay it copies: higher-specificity look rules (the dialog's :not()s) */
+  :root[data-platform='android'] [data-leaving='backdrop']:not([data-leave-wrap]),
+  :root[data-platform='android'] [data-leaving='backdrop'][data-leave-wrap] > [data-kit] { animation: k-android-fade-out 200ms linear both !important; } /* !important: a leaving copy (motion/leave.ts) must drop every rule of the overlay it copies: higher-specificity look rules (the dialog's :not()s) */
+  :root[data-platform='android'] [data-leaving='menu']:not([data-leave-wrap]),
+  :root[data-platform='android'] [data-leaving='menu'][data-leave-wrap] > [data-kit] { animation: k-android-pop-out var(--dur-short) var(--ease-emph-in) both !important; transform-origin: var(--transform-origin, top center); } /* !important: a leaving copy (motion/leave.ts) must drop every rule of the overlay it copies: higher-specificity look rules (the dialog's :not()s) */
+  :root[data-platform='android'] [data-leaving='listbox']:not([data-leave-wrap]),
+  :root[data-platform='android'] [data-leaving='listbox'][data-leave-wrap] > [data-kit] { animation: k-android-pop-out var(--dur-short) var(--ease-emph-in) both !important; transform-origin: var(--transform-origin, top center); } /* !important: a leaving copy (motion/leave.ts) must drop every rule of the overlay it copies: higher-specificity look rules (the dialog's :not()s) */
+  :root[data-platform='android'] [data-leaving='popover']:not([data-leave-wrap]),
+  :root[data-platform='android'] [data-leaving='popover'][data-leave-wrap] > [data-kit] { animation: k-android-pop-out var(--dur-short) var(--ease-emph-in) both !important; transform-origin: var(--transform-origin, top center); } /* !important: a leaving copy (motion/leave.ts) must drop every rule of the overlay it copies: higher-specificity look rules (the dialog's :not()s) */
+  :root[data-platform='android'] [data-leaving='tooltip']:not([data-leave-wrap]),
+  :root[data-platform='android'] [data-leaving='tooltip'][data-leave-wrap] > [data-kit] { animation: k-android-fade-out var(--dur-short) linear both !important; } /* !important: a leaving copy (motion/leave.ts) must drop every rule of the overlay it copies: higher-specificity look rules (the dialog's :not()s) */
+  @media (prefers-reduced-motion: reduce) {
+    :root[data-platform='android'] [data-leaving],
+    :root[data-platform='android'] [data-leaving] > [data-kit] { animation: none !important; }
+  }
+  @keyframes k-android-sheet-out { to { transform: translateY(100%); } }
+  @keyframes k-android-pop-in { from { opacity: 0; transform: scaleY(0.8); } }
+  @keyframes k-android-pop-out { to { opacity: 0; transform: scaleY(0.9); } }
+}

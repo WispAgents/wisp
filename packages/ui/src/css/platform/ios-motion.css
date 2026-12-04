@@ -1,0 +1,90 @@
+/* The iPhone app's page transitions (ADR-0165, design/mobile-motion.md): the root's view transition, by the
+   navigation's type. UIKit's push and pop (the new page from the trailing edge over the old one, which moves a third
+   of the width and dims), a pager slide between tasks; tabs switch at once (motion/page-motion.ts starts no
+   transition for them). Loaded with the first transition, so the phone's first screen doesn't carry it (ADR-0138). */
+@layer reset, tokens, kit, plugins;
+
+@layer kit {
+  /* UIKit's navigation push and pop, as Ionic's ios.transition measured them: the page underneath moves a third of the
+     width and dims about 10 %, 540 ms on the cubic fit of UIKit's spring. Here, not in the look's tokens: only this
+     sheet reads them, and it loads after the first screen (ADR-0138's budget) */
+  :root[data-platform='ios']::view-transition-old(root),
+  :root[data-platform='ios']::view-transition-new(root) {
+    --page-shift: 33%;
+    --page-dur: 540ms;
+    --page-ease: cubic-bezier(0.32, 0.72, 0, 1);
+    --page-dim: 0.9;
+    mix-blend-mode: normal;
+    animation-duration: var(--page-dur);
+    animation-timing-function: var(--page-ease);
+    animation-fill-mode: both;
+  }
+
+  /* push: the new page over the old one, its leading edge shadowed */
+  :root[data-platform='ios']:active-view-transition-type(forward)::view-transition-old(root) { animation-name: k-ios-push-under; }
+  :root[data-platform='ios']:active-view-transition-type(forward)::view-transition-new(root) { animation-name: k-ios-push-in; box-shadow: var(--elev-2); }
+  /* pop: the old page leaves over the one coming back */
+  :root[data-platform='ios']:active-view-transition-type(back)::view-transition-old(root) { animation-name: k-ios-pop-out; z-index: 1; box-shadow: var(--elev-2); }
+  :root[data-platform='ios']:active-view-transition-type(back)::view-transition-new(root) { animation-name: k-ios-pop-under; }
+  /* the next or previous task: both pages slide a full width together */
+  :root[data-platform='ios']:active-view-transition-type(step-next)::view-transition-old(root) { animation-name: k-ios-page-out-start; }
+  :root[data-platform='ios']:active-view-transition-type(step-next)::view-transition-new(root) { animation-name: k-ios-push-in; }
+  :root[data-platform='ios']:active-view-transition-type(step-prev)::view-transition-old(root) { animation-name: k-ios-pop-out; }
+  :root[data-platform='ios']:active-view-transition-type(step-prev)::view-transition-new(root) { animation-name: k-ios-page-in-start; }
+  :root[data-platform='ios']:active-view-transition-type(tab)::view-transition-old(root),
+  :root[data-platform='ios']:active-view-transition-type(tab)::view-transition-new(root) { animation: none; }
+
+  /* reduced motion: a 150 ms cross-fade, no slide */
+  @media (prefers-reduced-motion: reduce) {
+    :root[data-platform='ios']:active-view-transition-type(forward)::view-transition-old(root),
+    :root[data-platform='ios']:active-view-transition-type(back)::view-transition-old(root),
+    :root[data-platform='ios']:active-view-transition-type(step-next)::view-transition-old(root),
+    :root[data-platform='ios']:active-view-transition-type(step-prev)::view-transition-old(root) { animation: k-ios-fade-out 150ms linear both; box-shadow: none; }
+    :root[data-platform='ios']:active-view-transition-type(forward)::view-transition-new(root),
+    :root[data-platform='ios']:active-view-transition-type(back)::view-transition-new(root),
+    :root[data-platform='ios']:active-view-transition-type(step-next)::view-transition-new(root),
+    :root[data-platform='ios']:active-view-transition-type(step-prev)::view-transition-new(root) { animation: k-ios-fade-in 150ms linear both; box-shadow: none; }
+  }
+
+  @keyframes k-ios-push-in { from { transform: translateX(100%); } }
+  @keyframes k-ios-push-under { to { transform: translateX(calc(-1 * var(--page-shift))); filter: brightness(var(--page-dim)); } }
+  @keyframes k-ios-pop-out { to { transform: translateX(100%); } }
+  @keyframes k-ios-pop-under { from { transform: translateX(calc(-1 * var(--page-shift))); filter: brightness(var(--page-dim)); } }
+  @keyframes k-ios-page-out-start { to { transform: translateX(-100%); } }
+  @keyframes k-ios-page-in-start { from { transform: translateX(-100%); } }
+  @keyframes k-ios-fade-out { to { opacity: 0; } }
+  @keyframes k-ios-fade-in { from { opacity: 0; } }
+
+  /* Menus, lists and popovers open the HIG way, from where they're anchored (Zag's --transform-origin), not the
+     browser's small pop */
+  :root[data-platform='ios'] [data-kit='menu'][data-state='open'],
+  :root[data-platform='ios'] [data-kit='listbox'][data-state='open'],
+  :root[data-platform='ios'] [data-kit='popover'][data-state='open'] { transform-origin: var(--transform-origin, top center); animation: k-ios-pop-in var(--spring-snappy-dur) var(--spring-snappy); }
+
+  /* Overlays leave as they came (ADR-0165): motion/leave.ts lays a copy where the overlay was, then this plays its exit */
+  :root[data-platform='ios'] [data-leaving][data-leave-wrap] { pointer-events: none !important; } /* !important: a leaving copy is never a target, whatever its positioner says */
+  :root[data-platform='ios'] [data-leaving]:not([data-leave-wrap]) { position: fixed !important; inset: auto !important; left: var(--k-leave-x) !important; top: var(--k-leave-y) !important; width: var(--k-leave-w) !important; height: var(--k-leave-h) !important; min-width: 0 !important; max-width: none !important; max-height: none !important; margin: var(--space-0) !important; z-index: var(--z-overlay) !important; pointer-events: none !important; transition: none !important; } /* !important: a leaving copy (motion/leave.ts) must drop every rule of the overlay it copies: higher-specificity look rules (the dialog's :not()s) */
+  :root[data-platform='ios'] [data-leaving='sheet']:not([data-leave-wrap]),
+  :root[data-platform='ios'] [data-leaving='sheet'][data-leave-wrap] > [data-kit] { animation: k-ios-sheet-out var(--dur-long) cubic-bezier(0.32, 0.72, 0, 1) both !important; } /* !important: a leaving copy (motion/leave.ts) must drop every rule of the overlay it copies: higher-specificity look rules (the dialog's :not()s) */
+  :root[data-platform='ios'] [data-leaving='dialog']:not([data-leave-wrap]),
+  :root[data-platform='ios'] [data-leaving='dialog'][data-leave-wrap] > [data-kit] { animation: k-ios-fade-out 200ms ease-out both !important; } /* !important: a leaving copy (motion/leave.ts) must drop every rule of the overlay it copies: higher-specificity look rules (the dialog's :not()s) */
+  :root[data-platform='ios'] [data-leaving='backdrop']:not([data-leave-wrap]),
+  :root[data-platform='ios'] [data-leaving='backdrop'][data-leave-wrap] > [data-kit] { animation: k-ios-fade-out var(--dur-medium) ease-out both !important; } /* !important: a leaving copy (motion/leave.ts) must drop every rule of the overlay it copies: higher-specificity look rules (the dialog's :not()s) */
+  :root[data-platform='ios'] [data-leaving='menu']:not([data-leave-wrap]),
+  :root[data-platform='ios'] [data-leaving='menu'][data-leave-wrap] > [data-kit] { animation: k-ios-pop-out var(--dur-short) cubic-bezier(0.32, 0.72, 0, 1) both !important; transform-origin: var(--transform-origin, top center); } /* !important: a leaving copy (motion/leave.ts) must drop every rule of the overlay it copies: higher-specificity look rules (the dialog's :not()s) */
+  :root[data-platform='ios'] [data-leaving='listbox']:not([data-leave-wrap]),
+  :root[data-platform='ios'] [data-leaving='listbox'][data-leave-wrap] > [data-kit] { animation: k-ios-pop-out var(--dur-short) cubic-bezier(0.32, 0.72, 0, 1) both !important; transform-origin: var(--transform-origin, top center); } /* !important: a leaving copy (motion/leave.ts) must drop every rule of the overlay it copies: higher-specificity look rules (the dialog's :not()s) */
+  :root[data-platform='ios'] [data-leaving='popover']:not([data-leave-wrap]),
+  :root[data-platform='ios'] [data-leaving='popover'][data-leave-wrap] > [data-kit] { animation: k-ios-pop-out var(--dur-short) cubic-bezier(0.32, 0.72, 0, 1) both !important; transform-origin: var(--transform-origin, top center); } /* !important: a leaving copy (motion/leave.ts) must drop every rule of the overlay it copies: higher-specificity look rules (the dialog's :not()s) */
+  :root[data-platform='ios'] [data-leaving='context']:not([data-leave-wrap]),
+  :root[data-platform='ios'] [data-leaving='context'][data-leave-wrap] > [data-kit] { animation: k-ios-pop-out var(--dur-short) cubic-bezier(0.32, 0.72, 0, 1) both !important; } /* !important: a leaving copy (motion/leave.ts) must drop every rule of the overlay it copies: higher-specificity look rules (the dialog's :not()s) */
+  :root[data-platform='ios'] [data-leaving='tooltip']:not([data-leave-wrap]),
+  :root[data-platform='ios'] [data-leaving='tooltip'][data-leave-wrap] > [data-kit] { animation: k-ios-fade-out var(--dur-short) linear both !important; } /* !important: a leaving copy (motion/leave.ts) must drop every rule of the overlay it copies: higher-specificity look rules (the dialog's :not()s) */
+  @media (prefers-reduced-motion: reduce) {
+    :root[data-platform='ios'] [data-leaving],
+    :root[data-platform='ios'] [data-leaving] > [data-kit] { animation: none !important; }
+  }
+  @keyframes k-ios-sheet-out { to { transform: translateY(100%); } }
+  @keyframes k-ios-pop-in { from { opacity: 0; transform: scale(0.6); } }
+  @keyframes k-ios-pop-out { to { opacity: 0; transform: scale(0.8); } }
+}

@@ -305,6 +305,10 @@
       "value": "0.33",
       "spec": "v1's swipe threshold: a third of the row (design/mobile.md §A.4)"
     },
+    "page-shift": {
+      "value": "30px",
+      "spec": "M3 Motion › Transition patterns › Shared axis X: the pages slide 30 dp (design/mobile-motion.md)"
+    },
     "grabber-w": {
       "value": "32px",
       "spec": "M3 Bottom sheets › Specs: drag handle 32 × 4 dp"
