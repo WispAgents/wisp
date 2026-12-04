@@ -92,7 +92,8 @@ async fn a_merged_tasks_fork_and_follow_up_say_where_they_are_audit_f_orchestrat
     let repo = dir.join("proj");
     std::fs::create_dir_all(&repo).unwrap();
     let repo = wisp_proc::canonical_blocking(&repo).unwrap();
-    std::fs::write(repo.join("math.js"), "export const add = (a, b) => a + b;\n").unwrap();
+    // the bug the fake fixes, so its turn leaves the worktree dirty and ship's recheck says so on the row
+    std::fs::write(repo.join("math.js"), "export const add = (a, b) => a - b;\n").unwrap();
     git(&repo, &["init", "-q", "-b", "main"]);
     git(&repo, &["add", "."]);
     git(&repo, &["commit", "-qm", "init"]);
@@ -103,6 +104,18 @@ async fn a_merged_tasks_fork_and_follow_up_say_where_they_are_audit_f_orchestrat
     let cwd = task["cwd"].as_str().unwrap().to_owned();
     assert_ne!(Path::new(&cwd), repo.as_path(), "it ran in a worktree");
     let branch = git_out(&repo, &["branch", "--format=%(refname:short)"]).lines().find(|b| b.starts_with("wisp/")).unwrap().to_owned();
+    // ship's turn-end recheck runs git in the worktree (status, and since #1302 its Changes count): it writes what's left
+    // to ship and the figures once both reads are done. A merge comes after that; removing the folder while git still ran
+    // in it is what Windows refused ("Permission denied", main.yml 47254422550, nightly 47267040389)
+    let at = std::time::Instant::now();
+    loop {
+        let ship = &api.cmd("runtime.get", json!({ "id": id })).await["ext"]["wisp.ship"];
+        if ship["toShip"]["dirty"].as_u64().is_some_and(|n| n > 0) && ship["changed"]["files"].as_u64().is_some_and(|n| n > 0) {
+            break;
+        }
+        assert!(at.elapsed() < std::time::Duration::from_secs(30), "ship never rechecked the ended turn: {ship}");
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
     // merged: ship's tidy removes its worktree and deletes its branch
     git(&repo, &["worktree", "remove", "--force", &cwd]);
     git(&repo, &["branch", "-D", &branch]);
