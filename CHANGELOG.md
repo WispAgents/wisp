@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.0.0-alpha.27] - 2026-12-04
+
 ### Added
 
 - **Type `/` and a recipe's name in New task to run it.** The `/` menu lists your recipes after the commands, with the
@@ -31,6 +33,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   and the Start button in the top bar are gone.
 
 ### Fixed
+
+- **New Copilot tasks start again.** Copilot CLI 1.0.120 refuses a `--session-id` that isn't a dashed UUID, and wisp
+  sent its 32-digit ids without dashes, so every new Copilot task on alpha.26 failed before it began. wisp now adds the
+  dashes. Resumed sessions are unchanged.
 
 - **A command in the transcript reads like v1 again.** An opened command step wrapped its title onto two lines beside
   the command, and the command sat in a grey chip. The command is now faint text after the title, like in v1. Opening a
