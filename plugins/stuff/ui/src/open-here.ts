@@ -7,6 +7,7 @@ import type { ShellContext } from '@wisp/shell';
 import { copyImage } from '@wisp/ui';
 import { launchApp } from './commands.ts';
 import { fileUrl as itemFile } from './card.ts';
+import { srcNow } from './media.ts';
 import { ext, texty } from './model.ts';
 import { appAddress } from './opened.ts';
 import type { Entry } from './items.ts';
@@ -38,11 +39,15 @@ export function openers(d: OpenDeps) {
     if (body === null) throw new Error(t('stuff.toast.gone'));
     return typeof body === 'string' ? body : JSON.stringify(body, null, 2);
   };
+  // a file's URL as this page loads it (media.ts: the phone app's is signed, another computer's goes through this wisp)
+  const src = (e: Entry, download = false): Promise<string> => srcNow(c, e.key, itemFile(e.it.id, e.it.rev, download));
   const download = (e: Entry): void => {
-    const a = document.createElement('a');
-    a.href = itemFile(e.it.id, e.it.rev, true);
-    a.download = e.it.name;
-    a.click();
+    src(e, true).then((href) => {
+      const a = document.createElement('a');
+      a.href = href;
+      a.download = e.it.name;
+      a.click();
+    }, fail);
   };
   // the item's own computer runs it: a mapping keyed by the item is asked about that computer (ownerOf)
   const maps = (e: Entry): ((url: string) => string | undefined)[] => (shell.previewAddresses?.()() ?? []).map((p) => p.map({ client: p.client, task: e.key }));
@@ -67,21 +72,22 @@ export function openers(d: OpenDeps) {
     if (it.kind === 'link') return win(it.url ?? '');
     if (it.kind === 'image' || it.kind === 'video') {
       const media = (d.media?.() ?? [e]).filter((x) => (x.it.kind === 'image' || x.it.kind === 'video') && !x.it.pending);
-      const list = media.map((x) => ({ src: itemFile(x.it.id, x.it.rev), alt: x.it.title, ...(x.it.kind === 'video' && { video: true }) }));
-      return d.show({ kind: 'media', list, at: Math.max(0, media.findIndex((x) => x.key === e.key)) });
+      const at = Math.max(0, media.findIndex((x) => x.key === e.key));
+      Promise.all(media.map(async (x) => ({ src: await src(x).catch(() => itemFile(x.it.id, x.it.rev)), alt: x.it.title, ...(x.it.kind === 'video' && { video: true }) }))).then((list) => d.show({ kind: 'media', list, at }), fail);
+      return;
     }
     if (texty(it)) {
       const fence = (text: string): string => `\`\`\`${it.lang || ext(it).toLowerCase()}\n${text.replace(/\n$/, '')}\n\`\`\``;
       textOf(e).then((text) => d.show({ kind: 'doc', e, text: it.kind === 'code' ? fence(text) : text }), fail);
       return;
     }
-    if (it.mime === 'application/pdf') return win(itemFile(it.id, it.rev));
+    if (it.mime === 'application/pdf') return void src(e).then(win, fail);
     download(e);
   };
   // v1 copyItem: a link's address, a picture as a picture, else the file's text (not just its opening)
   const copy = (e: Entry): void => {
     if (e.it.kind === 'link') return void shell.platform.copy(e.it.url ?? '');
-    if (e.it.kind === 'image') return void copyImage(itemFile(e.it.id, e.it.rev));
+    if (e.it.kind === 'image') return void src(e).then(copyImage, fail);
     textOf(e).then((text) => void shell.platform.copy(text), fail);
   };
   // Use in a new task (v1 mentionInNew): New task, with the thing mentioned in its prompt box (the agent gets its file)

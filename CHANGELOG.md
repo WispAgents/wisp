@@ -31,6 +31,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - Other agents (ACP): an agent's API-key boxes in Settings → Agents line up with the rows above them instead of
   running to the card's edge.
+- **Pictures show in My Stuff on the phone.** Every picture tile and app cover was a grey box with an icon, and
+  tapping a picture opened nothing: they asked the phone app itself for the file instead of your computer. They now
+  load through the computer's connection (a link the grid signs for an hour, or the tunnel), as pictures in an
+  answer do; the viewer, Copy picture and Download too. In the browser, another computer's picture loads through it.
+- **The phone app's New task field fills the page after you attach a file.** With the keyboard down, only the
+  top two lines took a tap; now a tap anywhere on the page puts the cursor in the field (Android and iPhone).
 - **A zoomed picture can be moved on the phone.** Opening a picture full screen and zooming in left you stuck on
   the spot you tapped. Now a finger (or the mouse) drags a zoomed picture around, stopping at its edges, and two
   fingers pinch it in and out. The tap that ends a drag no longer zooms back out.
