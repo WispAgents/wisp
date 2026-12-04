@@ -32,6 +32,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Stopping a task you just started works.** A Stop pressed while a new task was still being set up (its project read,
+  its worktree made) failed with "no task", or did nothing and the task ran anyway once its worktree was ready. Now the
+  task stops before its first turn, and its prompt stays in the queue, held, so you can send it again. A follow-up sent
+  that early waits for the task instead of failing.
 - **The top bar's More menu no longer lists items that do nothing.** When the sidebar head is narrow, This computer's
   chip and the Update pill folded into More even when they had nothing to show, and choosing This computer did
   nothing at all. Now an item that draws nothing stays out of More, and This computer opens Settings → This computer,

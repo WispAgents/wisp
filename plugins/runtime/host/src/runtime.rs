@@ -74,6 +74,8 @@ pub struct Runtime {
     pub(crate) quick_runs: crate::more::QuickRuns,
     /// each task's runs that are starting (a turn before its spawn, a /btw): a delete cancels them (`claims.rs`)
     pub(crate) claims: crate::claims::Claims,
+    /// the new tasks being made under their client's id: a Stop then holds the first turn (`creating.rs`)
+    pub(crate) creating: crate::creating::Creating,
     /// the harness probes, run once and kept while their CLI is the same file (`probes.rs`, ADR-0011)
     pub(crate) probes: Arc<crate::probes::Probes>,
     /// which detection round last settled each harness's row on the `harnesses` topic (`more/agents.rs`, ADR-0066)
@@ -120,6 +122,7 @@ impl Runtime {
             caps: Mutex::default(),
             quick_runs: crate::more::QuickRuns::default(),
             claims: crate::claims::Claims::default(),
+            creating: crate::creating::Creating::default(),
             probes: Arc::new(crate::probes::Probes::new(clock.clone())),
             harness_rounds: crate::more::Rounds::default(),
             far_watch: Mutex::default(),
@@ -651,6 +654,8 @@ impl Runtime {
             .or_else(|| first.as_ref().map(|h| h.info().id.clone()))
             .unwrap_or_default();
         let (model, effort) = self.model_and_effort(pick.as_ref(), &a, &agent);
+        // under its client's id: a Stop before its row is in finds it (the create handler took it first; a trial's run now)
+        let _made = a.id.as_ref().and_then(|id| self.creating.begin(id.as_str()));
         let id = self.new_task_id(a.id.clone()).await?;
         let now = self.now();
         let mut s = Session {
@@ -739,8 +744,32 @@ impl Runtime {
             self.persist(&mut s, Vec::new()).await?;
             return Ok(Created { id: s.id, turn_id: None });
         }
-        let turn_id = self.start_turn(s.clone(), item).await?;
+        self.start_first(s, item).await
+    }
+
+    /// A new task's first turn starts, unless a Stop reached it while it was made (checked after its save: a later Stop
+    /// read it saved, and stops its start as any): its first prompt then waits, held.
+    async fn start_first(self: &Arc<Self>, s: Session, item: QueueItem) -> Result<Created> {
+        if self.creating.stopped(s.id.as_str()) {
+            return self.hold_first(s.id, item).await;
+        }
+        // starting (marked before its save): a follow-up that waited for it queues or steers
+        self.creating.saved(s.id.as_str());
+        // boxed: the start's future is large, and every create's caller awaits this one (clippy large_futures)
+        let turn_id = Box::pin(self.start_turn(s.clone(), item)).await?;
         Ok(Created { id: s.id, turn_id: Some(turn_id) })
+    }
+
+    /// A new task a Stop reached while it was made: its first prompt waits at the front of its queue, held.
+    async fn hold_first(self: &Arc<Self>, id: SessionId, item: QueueItem) -> Result<Created> {
+        let _guard = self.task_lock(id.as_str()).await;
+        let mut s = self.repo.session(id.as_str()).await?;
+        s.queue.insert(0, item);
+        s.queue_held = true;
+        s.state = SessionState::Review;
+        self.persist(&mut s, Vec::new()).await?;
+        self.creating.saved(id.as_str());
+        Ok(Created { id, turn_id: None })
     }
 
     /// A task created held for its worktree: it moves into `wt` (`ext["wisp.worktrees"]`, its cwd), and its
@@ -770,8 +799,9 @@ impl Runtime {
                 o.insert("setupFailed".into(), serde_json::json!(why));
             }
         }
-        s.queue_held = false;
-        if s.queue.is_empty() {
+        // a Stop while its worktree was made: the first turn stays held (the Stop held the queue; this lifted it)
+        s.queue_held = self.creating.stopped(id) && !s.queue.is_empty();
+        if s.queue.is_empty() || s.queue_held {
             self.persist(&mut s, Vec::new()).await?;
             return Ok(None);
         }
@@ -793,6 +823,8 @@ impl Runtime {
     /// never runs with them (audit doc19a: a task-level `next` went to whichever item started first).
     #[allow(clippy::too_many_lines)] // one pass: lock, decide, then act on the plan
     pub(crate) async fn follow_up_with_next(self: &Arc<Self>, a: FollowUpArgs, next: Option<serde_json::Value>) -> Result<FollowedUp> {
+        // sent to a task still being made: it goes once the task is saved, not "no task" (`creating.rs`)
+        self.creating.until_saved(a.id.as_str()).await;
         let guard = self.task_lock(a.id.as_str()).await;
         let mut s = self.repo.session(a.id.as_str()).await?;
         if a.text.trim().is_empty() && a.attachments.is_empty() {
@@ -998,9 +1030,14 @@ impl Runtime {
     }
 
     /// `runtime.stop`: a Stop never discards queued follow-ups, it holds them.
+    /// One on a task still being made (its row not in yet) holds its first turn instead (`creating.rs`).
     pub async fn stop(self: &Arc<Self>, id: &str, clear_queue: bool) -> Result<()> {
+        let being_made = self.creating.stop(id);
         let guard = self.task_lock(id).await;
-        let mut s = self.repo.session(id).await?;
+        let mut s = match self.repo.session(id).await {
+            Err(RuntimeError::NoTask(_)) if being_made => return Ok(()),
+            r => r?,
+        };
         let mut held = s.queue_held;
         let run = self.run_state(id);
         let plan = queue::stop(&mut Queue { items: &mut s.queue, held: &mut held }, run);

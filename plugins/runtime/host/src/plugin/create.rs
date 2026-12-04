@@ -121,6 +121,12 @@ async fn held(slot: &Slot, call: &Call, a: &mut StartArgs) -> WireResult<Option<
 }
 
 async fn create(ctx: &Ctx, call: &Call, slot: &Slot, kinds: &Kinds, mut a: StartArgs) -> WireResult<c::Created> {
+    // the client shows it from now on: a Stop pressed while its project, worktree and setup are read holds its first
+    // turn, until the worktree is made too (`creating.rs`)
+    let _made = match &a.id {
+        Some(id) => rt(slot)?.creating.begin(id.as_str()),
+        None => None,
+    };
     // a task an agent starts (or a plugin makes under one) gets nothing that agent's task may not have
     let parent = held(slot, call, &mut a).await?;
     // a project by name (a declared task's `project: web`) is its folder before anything reads the folder
