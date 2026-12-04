@@ -241,6 +241,11 @@ Each screen lists what it holds (v1's features, Part B and docs/v1-features.md) 
   the chrome. There's no full-width top bar: the Tasks bar (projects, search, account, ⋮) is the list column's own head,
   the open task runs the full height beside it with its one-row head (Changes as its icon and figures, Ship, Done), and
   on Android New task is the rail's FAB over the destinations (M3 rail with FAB; the list's own FAB steps aside).
+- Edge to edge at the sides (HIG safe area, M3 display cutouts): the frame itself is never inset. The bars, panes,
+  sheets, full-screen pages and the search page run under the cutout / sensor housing and the side navigation bar,
+  and pad their content by `--safe-left` / `--safe-right` (the list's column and the last column hold the insets in
+  the side by side). An iOS sheet has no medium detent in the compact height (it opens at its large one), and beside
+  an open side pane the task's Ship and Done are their icons, as Changes is.
 
 ## A.4 Gestures and their visible twins
 

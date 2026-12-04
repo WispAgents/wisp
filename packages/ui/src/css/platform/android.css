@@ -817,7 +817,9 @@
     :root[data-platform='android'] body[data-nav-bar] { --toast-bottom: var(--snack-margin); }
     :root[data-platform='android'] body[data-nav-bar][data-fab] { --toast-bottom: calc(var(--fab-ext-h) + var(--fab-margin) + var(--snack-margin)); }
   }
-  :root[data-platform='android'] [data-kit='toasts'] { width: min(var(--snack-max-w), calc(100vw - var(--snack-margin) * 2)); }
+  /* within the pane it's centred on (--toast-room, toast-dock-scope.ts): the window's width ran a long one off the screen's
+     edge beside the list (landscape QA 2026-12-04: its Dismiss was off screen) */
+  :root[data-platform='android'] [data-kit='toasts'] { width: min(var(--snack-max-w), calc(var(--toast-room, 100vw) - var(--snack-margin) * 2)); }
   :root[data-platform='android'] [data-kit='toast'] {
     border: 0;
     border-radius: var(--radius-xs);
@@ -1443,12 +1445,13 @@
     animation: k-android-search var(--dur-medium) var(--ease-emph-out);
   }
   @keyframes k-android-search { from { opacity: 0; clip-path: inset(var(--space-0) var(--space-0) 100% var(--space-0)); } }
-  :root[data-platform='android'] [data-kit='pal-input'] { height: var(--bar-h); gap: var(--space-2); padding: var(--space-0) var(--bar-pad); border-bottom: var(--hairline) solid var(--outline-var); background: var(--surface-c3); }
+  /* in landscape the bar's surface runs under the cutout and its content keeps clear of it (QA 2026-12-04) */
+  :root[data-platform='android'] [data-kit='pal-input'] { height: var(--bar-h); gap: var(--space-2); padding: var(--space-0) calc(var(--bar-pad) + var(--safe-right)) var(--space-0) calc(var(--bar-pad) + var(--safe-left)); border-bottom: var(--hairline) solid var(--outline-var); background: var(--surface-c3); }
   :root[data-platform='android'] [data-kit='pal-input'] > [data-kit='icon-button'] { width: var(--bar-icon-target); height: var(--bar-icon-target); border-radius: var(--radius-pill); color: var(--on-surface); }
   :root[data-platform='android'] [data-kit='pal-input'] > [data-kit='icon'] { margin: var(--space-0) var(--space-4); color: var(--on-surface-var); }
   :root[data-platform='android'] [data-kit='pal-input'] > input { font: var(--type-body-l); letter-spacing: var(--track-body-l); color: var(--on-surface); }
   :root[data-platform='android'] [data-kit='pal-input'] > input::placeholder { color: var(--on-surface-var); }
-  :root[data-platform='android'] [data-kit='pal-list'] { padding: var(--space-2) var(--space-0); }
+  :root[data-platform='android'] [data-kit='pal-list'] { padding: var(--space-2) var(--safe-right) var(--space-2) var(--safe-left); }
   :root[data-platform='android'] [data-kit='pal-group'] { padding: var(--space-6) var(--inset) var(--space-2); font: var(--type-title-s); letter-spacing: var(--track-title-s); color: var(--primary); }
   /* M3 list items (UI score round 2 #4, #5): the headline over its supporting text when it has one (two lines), a
      24 dp leading slot, the + a 48 dp trailing icon button; one line cut both the title and its meta in half. A row
@@ -1881,12 +1884,17 @@
     :root[data-platform='android'] [data-kit='nav-bar'] { gap: var(--space-2); padding-top: calc(var(--safe-top) + var(--space-4)); }
     :root[data-platform='android'] [data-kit='fab'][data-extended] { gap: var(--space-0); padding: var(--space-0) calc((var(--fab) - var(--fab-icon)) / 2); }
     :root[data-platform='android'] [data-kit='fab'][data-extended] > [data-kit='fab-label'] { max-width: 0; opacity: 0; }
+    /* edge to edge (M3 Layout: display cutouts): the panes run under the cutout and the navigation bar at either side,
+       their content clear of them; the frame's own inset left black strips beside them (QA 2026-12-04) */
+    :root[data-platform='android'] [data-kit='frame'] { padding-left: var(--space-0); padding-right: var(--space-0); }
+    :root[data-platform='android'] [data-kit='frame'] > [data-kit='frame-top'] { padding-right: var(--safe-right); }
+    :root[data-platform='android'] [data-kit='frame'][data-layout='stack'] [data-kit='frame-pane'] { padding-right: var(--safe-right); }
     :root[data-platform='android'] [data-kit='frame'][data-pushed] {
       grid-template-columns: minmax(0, 1fr);
       grid-template-rows: auto minmax(0, 1fr);
       grid-template-areas: 'top' 'body';
-      padding-left: var(--safe-left);
     }
+    :root[data-platform='android'] [data-kit='frame'][data-pushed][data-layout='stack'] [data-kit='frame-pane'] { padding-left: var(--safe-left); }
     :root[data-platform='android'] [data-kit='frame'][data-pushed] > [data-kit='frame-nav'] { display: none; }
     :root[data-platform='android'] [data-kit='split-head'] { min-height: var(--bar-h); padding-block: var(--space-2); }
     :root[data-platform='android'] [data-kit='it-bar'] { position: static; }
@@ -1895,6 +1903,10 @@
     /* the task's head is one row: Changes is its icon and figures (the figures say what it opens), so the title keeps
        its room beside Ship and Done */
     :root[data-platform='android'] [data-kit='head-act'][data-part~='split.changes'] > [data-text='control'] { display: none; }
+    /* beside an open side pane the task keeps about 400 dp: Ship and Done are their icons too (their names are their
+       tooltips and labels), or the title was cut to its first letter (QA 2026-12-04) */
+    :root[data-platform='android'] [data-kit='frame'][data-side] [data-kit='split-head'] [data-part~='split.ship'] > [data-text='control'],
+    :root[data-platform='android'] [data-kit='frame'][data-side] [data-kit='head-act'][data-part~='split.done'] > [data-text='control'] { display: none; }
   }
   /* landscape A (owner's pick, 2026-12-04, design/mockups/phone-landscape-A.png): the rail carries the screen's chrome.
      New task is the rail's FAB over the destinations (M3 rail with FAB), the Tasks bar is the list column's own head,
@@ -1926,18 +1938,19 @@
       grid-template-areas: 'nav top main' 'nav list main';
     }
     :root[data-platform='android'] [data-kit='frame'][data-layout='split'][data-side] {
-      grid-template-columns: calc(var(--nav-rail-w) + var(--safe-left)) var(--k-sb-w) minmax(0, 1fr) var(--k-side-w);
+      grid-template-columns: calc(var(--nav-rail-w) + var(--safe-left)) var(--k-sb-w) minmax(0, 1fr) calc(var(--k-side-w) + var(--safe-right));
       grid-template-areas: 'nav top main side' 'nav list main side';
     }
     /* the side pane took the list's place: its head goes with it */
     :root[data-platform='android'] [data-kit='frame'][data-layout='split'][data-list='closed'] { --k-sb-w: var(--space-0); }
     :root[data-platform='android'] [data-kit='frame'][data-layout='split'][data-list='closed'] > [data-kit='frame-top'] { display: none; }
-    :root[data-platform='android'] [data-kit='frame'][data-layout='split'] > [data-kit='frame-top'] { min-width: 0; border-right: var(--size-hairline) solid var(--outline-var); }
+    :root[data-platform='android'] [data-kit='frame'][data-layout='split'] > [data-kit='frame-top'] { min-width: 0; padding-right: var(--space-0); border-right: var(--size-hairline) solid var(--outline-var); }
     :root[data-platform='android'] [data-kit='frame'][data-layout='split'] > [data-kit='frame-body'] { display: contents; }
     :root[data-platform='android'] [data-kit='frame'][data-layout='split'] [data-kit='frame-pane'] { padding-bottom: var(--safe-bottom); }
     :root[data-platform='android'] [data-kit='frame'][data-layout='split'] [data-kit='frame-pane'][data-pane='list'] { grid-area: list; }
-    :root[data-platform='android'] [data-kit='frame'][data-layout='split'] [data-kit='frame-pane'][data-pane='main'] { grid-area: main; padding-top: var(--safe-top); }
-    :root[data-platform='android'] [data-kit='frame'][data-layout='split'] [data-kit='frame-pane'][data-pane='side'] { grid-area: side; padding-top: var(--safe-top); }
+    :root[data-platform='android'] [data-kit='frame'][data-layout='split'] [data-kit='frame-pane'][data-pane='main'] { grid-area: main; padding-top: var(--safe-top); padding-right: var(--safe-right); }
+    :root[data-platform='android'] [data-kit='frame'][data-layout='split'][data-side] [data-kit='frame-pane'][data-pane='main'] { padding-right: var(--space-0); }
+    :root[data-platform='android'] [data-kit='frame'][data-layout='split'] [data-kit='frame-pane'][data-pane='side'] { grid-area: side; padding-top: var(--safe-top); padding-right: var(--safe-right); }
     /* the reply box on one line: the text first, its tools and Send after it on the text's last line; what sits over
        the text (queued replies, a hold, the goal) keeps the box's whole width above that line */
     :root[data-platform='android'] [data-kit='it-dock'] [data-kit='reply-box'] {
@@ -1952,5 +1965,9 @@
     :root[data-platform='android'] [data-kit='it-dock'] [data-kit='reply-box'] > [data-kit='c-top']:empty { display: none; }
     :root[data-platform='android'] [data-kit='it-dock'] [data-kit='reply-box'] > [data-kit='mn-wrap'] { grid-column: 1; align-self: center; }
     :root[data-platform='android'] [data-kit='it-dock'] [data-kit='reply-box'] > [data-kit='c-bar'] { grid-column: 2; max-width: 60vw; }
+    /* typing (landscape QA 2026-12-04: the text wrapped in a 140 px column beside the tools): the mode chip folds to its
+       icons, as it does when cut, and the mic steps aside (the keyboard that's up has its own) */
+    :root[data-platform='android'] [data-kit='it-dock'] [data-kit='reply-box']:focus-within [data-kit='c-opts'] > [data-kit='c-opts-mode'],
+    :root[data-platform='android'] [data-kit='it-dock'] [data-kit='reply-box']:focus-within [data-part~='composer.mic'] { display: none; }
   }
 }

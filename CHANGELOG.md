@@ -13,7 +13,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   rail sits beside the content, the task's details scroll away with the conversation, and the reply box is a single
   line. On wide phones the task list keeps its own header (projects, search, account) and the open task runs the full
   height beside it. On Android, New task is the button at the top of the rail. A task's side pane (Changes, PR,
-  Shell) now takes the list's place, so the task isn't squeezed between them.
+  Shell) now takes the list's place, so the task isn't squeezed between them. The screens run edge to edge under the
+  camera cutout and the Dynamic Island while their content stays clear of them: Settings, search and the sheets no
+  longer put text under the notch, and the bars no longer stop short with black strips beside them. On iPhone a sheet
+  (Reply options, a project) opens at full height instead of half the screen.
 - **Swiping a task done on the phone finishes.** A swiped row with something animating in it (a crew member's
   spirit, a live dot) stayed swiped off with its "Mark done" band showing, and the task wasn't marked done until you
   reloaded. The swipe now always runs its action and the task leaves the list. The same goes for swiping a saved
