@@ -1,0 +1,51 @@
+/* PromptCard (owner 2026-12-04, recipe-new option B) and the two looks only it and the recipe dialog use: the Select
+   chip and the title Input. Imported by composer/PromptCard.tsx, so it ships in the lazy chunks that draw one (the
+   recipe dialog, the trigger form), never in the first screen's CSS (ADR-0011: initial CSS ≤ 30 KB br). */
+@layer kit {
+  /* New task's frame (app-home.css [data-kit='launcher']) for a saved prompt: "in [project]" on top, the text, the
+     chips bar. The mirror under the text draws {field}s as tokens. */
+  [data-kit='prompt-card'] {
+    display: flex; flex-direction: column; gap: var(--space-2); min-width: 0;
+    padding: var(--space-4) var(--space-5) var(--space-4); border: 1px solid var(--line); border-radius: var(--radius);
+    background: var(--surface); box-shadow: var(--shadow-1); transition: box-shadow 0.15s, border-color 0.15s;
+  }
+  [data-kit='prompt-card']:focus-within {
+    border-color: color-mix(in srgb, var(--accent) 55%, var(--line-2)); box-shadow: 0 0 0 3px var(--accent-soft);
+  }
+  [data-kit='prc-top'], [data-kit='prc-bar'] { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
+  [data-kit='prc-top'] > *, [data-kit='prc-bar'] > * { flex: none; max-width: 100%; }
+  [data-kit='prc-bar'] { padding-top: var(--space-2); overflow: hidden; }
+  [data-kit='prc-text'] { position: relative; }
+  [data-kit='prc-input'], [data-kit='prc-mirror'] {
+    display: block; width: 100%; margin: 0; padding: var(--space-3) var(--space-2); border: 0;
+    font: inherit; font-size: var(--fs-md); line-height: var(--lh-base); letter-spacing: normal;
+    white-space: pre-wrap; overflow-wrap: break-word; word-break: normal; tab-size: 4;
+  }
+  [data-kit='prc-input'] {
+    position: relative; z-index: 1; resize: none; outline: 0; background: transparent; color: var(--ink); overflow-y: auto;
+  }
+  [data-kit='prc-input'][data-fields] { color: transparent; caret-color: var(--ink); }
+  [data-kit='prc-input']::placeholder { color: var(--faint); }
+  [data-kit='prc-mirror'] { position: absolute; inset: 0; overflow: hidden; color: var(--ink); pointer-events: none; }
+  [data-kit='prc-field'] { border-radius: var(--radius-xs); background: var(--accent-soft); color: var(--accent-ink); }
+  [data-kit='prc-note'] { padding: var(--space-3) var(--space-2); font-size: var(--fs-md); color: var(--ink-2); }
+
+  /* Select as a chip: New task's pill (project-select.css p-select), its leading icon unturned */
+  [data-kit='select-trigger'][data-variant='chip'] {
+    height: 26px; padding: var(--space-0) var(--space-3) var(--space-0) var(--space-5); gap: var(--space-3);
+    border: 1px solid var(--line-2); border-radius: var(--radius-pill); background: var(--surface);
+    font-size: var(--fs-sm); font-weight: var(--fw-medium); color: var(--ink);
+  }
+  [data-kit='select-trigger'][data-variant='chip']:hover { background: var(--bg-2); }
+  [data-kit='select-trigger'][data-variant='chip'] > [data-kit='icon']:first-child { transform: none; color: var(--warn); }
+  /* Input as a title (the recipe's /name): no box, the dialog title's size */
+  [data-kit='field-box'][data-variant='title'], [data-kit='input'][data-variant='title'] {
+    height: 36px; padding: var(--space-0) var(--space-2); border-color: transparent; background: none;
+    font-size: var(--fs-title); font-weight: var(--fw-semibold); color: var(--ink);
+  }
+  [data-kit='field-box'][data-variant='title']:hover { border-color: transparent; }
+  [data-kit='field-box'][data-variant='title']:focus-within { border-color: transparent; box-shadow: none; }
+  [data-kit='field-box'][data-variant='title'] > [data-kit='field-prefix'] { font-weight: var(--fw-semibold); }
+  /* a dialog foot split in two (the recipe dialog: "Run it from the box: /Release" left, the buttons right) spans it */
+  [data-kit='dialog-foot'] > [data-justify='between'] { flex: 1 1 auto; min-width: 0; }
+}

@@ -6,6 +6,7 @@
 import { children, createEffect, For, on, onMount, Show, type JSX } from 'solid-js';
 import { fitTextarea } from '../core/autosize.ts';
 import { sub, type KitProps, type PartName } from '../core/props.ts';
+import '../css/prompt-card.css';
 
 export interface PromptCardProps extends KitProps {
   readonly 'aria-label': string;

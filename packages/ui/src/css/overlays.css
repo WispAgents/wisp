@@ -129,8 +129,6 @@
   [data-kit='split-panel'] { min-width: 0; }
   /* A footer is a bar: its buttons shrink with an ellipsis instead of wrapping. */
   [data-kit='dialog-foot'] > [data-kit='button'] { flex: 0 1 auto; min-width: 0; }
-  /* a foot split in two (a note on the left, the buttons on the right): it takes the whole line (2026-12-04) */
-  [data-kit='dialog-foot'] > [data-justify='between'] { flex: 1 1 auto; min-width: 0; }
   /* A dialog placed at the top (the palette, the issue picker; v1 palette.css) */
   /* v1 .overlay:has(.palette): near the top, a light scrim; the sheet is the whole box */
   [data-kit='backdrop'][data-place='top'] { background: var(--shadow-scrim-light); }
