@@ -9,13 +9,16 @@ import { CommentCard } from '../app/Comments.tsx';
 import { Icon } from '../content/Icon.tsx';
 import { styleOf } from '../core/props.ts';
 import { useBlockT } from './context.tsx';
-import { locate, quoteOf } from './comment-range.ts';
+import { COMMENT_WORDS, locate, quoteOf } from './comment-range.ts';
 import { useFrame, useTimeout } from './rich-scope.ts';
 import type { AnswerBlock, AnswerCommentAt, AnswerCommentMark, AnswerComments } from './types.ts';
 
 // Blocks that are buttons already: commenting on them means nothing (v1 SKIP)
 const SKIP = new Set(['next', 'actions', 'question', 'blocked', 'spell', 'pending']);
 export const commentable = (type: string): boolean => !SKIP.has(type);
+// Blocks that are one control edge to edge (a task's card, a thing in My Stuff): a tap opens them, so a finger can't
+// bring their Comment up as it does on other blocks; on a touch screen it stays up on these
+const WHOLE_CONTROL = new Set(['task', 'stuff']);
 
 /** What the card sits beside: the block's button, or the words picked (their range, kept past the selection). */
 type Anchor = { readonly el: Element } | { readonly range: Range };
@@ -134,6 +137,21 @@ function useWordMarks(holderOf: () => Element | undefined, words: () => readonly
   return tags;
 }
 
+/** A phone's answer menu (turn-menu.ts) hands the block the words its hold picked: Comment… is on those (none that
+ * make a quote: on the whole block, its own button). */
+function takeWords(btn: HTMLButtonElement | undefined, open: (quote: string, range: Range) => void): void {
+  const holder = btn?.parentElement;
+  if (!holder) return;
+  const onWords = (e: Event): void => {
+    const range = (e as CustomEvent<unknown>).detail;
+    const quote = range instanceof Range ? quoteOf(range.toString()) : undefined;
+    if (quote && range instanceof Range) open(quote, range);
+    else btn.click();
+  };
+  holder.addEventListener(COMMENT_WORDS, onWords);
+  onCleanup(() => holder.removeEventListener(COMMENT_WORDS, onWords));
+}
+
 /** On one block: its Comment button, the numbers of what waits on it, the ring round it when the whole block is. */
 export function BlockComment(props: { readonly cm: Commenting; readonly i: number; readonly block: AnswerBlock }): JSX.Element {
   const t = useBlockT();
@@ -143,6 +161,7 @@ export function BlockComment(props: { readonly cm: Commenting; readonly i: numbe
   const words = createMemo(() => mine().filter((m) => m.quote));
   const tags = useWordMarks(() => btn?.parentElement ?? undefined, words);
   const drafting = (): boolean => props.cm.draft()?.at.i === props.i && props.cm.draft()?.at.quote === undefined;
+  onMount(() => takeWords(btn, (quote, range) => props.cm.open({ i: props.i, block: props.block, quote }, { range })));
   return (
     <>
       <button
@@ -152,6 +171,7 @@ export function BlockComment(props: { readonly cm: Commenting; readonly i: numbe
         data-cmt-own=""
         data-part="answer.block.comment"
         data-on={drafting() ? '' : undefined}
+        data-whole={WHOLE_CONTROL.has(props.block.type) ? '' : undefined}
         title={t('block.comment.on')}
         aria-label={t('block.comment.on')}
         onClick={(e) => {
@@ -228,6 +248,28 @@ function watchSelection(f: () => void): void {
   });
 }
 
+// A finger has no hover: the block it touched shows its Comment, until it touches another or somewhere else (v1
+// comments.js `cmt-touch`). One listener for every answer on the page.
+const touched: { block: HTMLElement | undefined; watchers: number } = { block: undefined, watchers: 0 };
+const onTouchDown = (e: PointerEvent): void => {
+  if (e.pointerType !== 'touch') return;
+  const b = e.target instanceof Element ? e.target.closest<HTMLElement>("[data-kit='answer-block']") : null;
+  const on = b?.querySelector(":scope > [data-kit='cmt-add']") ? b : undefined;
+  if (on === touched.block) return;
+  touched.block?.removeAttribute('data-cmt-touch');
+  touched.block = on;
+  on?.setAttribute('data-cmt-touch', '');
+};
+function watchTouch(): void {
+  if (touched.watchers++ === 0) document.addEventListener('pointerdown', onTouchDown, true);
+  onCleanup(() => {
+    if (--touched.watchers > 0) return;
+    document.removeEventListener('pointerdown', onTouchDown, true);
+    touched.block?.removeAttribute('data-cmt-touch');
+    touched.block = undefined;
+  });
+}
+
 const rectOf = (a: Anchor): DOMRect => ('el' in a ? a.el.getBoundingClientRect() : a.range.getBoundingClientRect());
 
 /** The answer's selection bubble and the open card (both over the page, beside what they're about). */
@@ -247,7 +289,10 @@ export function CommentLayer(props: { readonly cm: Commenting; readonly root: ()
     // wait for the hand to settle (dragging, a phone's handles) before offering anything
     settle.start(coarse() ? 380 : 160, read);
   };
-  onMount(() => watchSelection(onSel));
+  onMount(() => {
+    watchSelection(onSel);
+    watchTouch();
+  });
   // the bubble follows its words as the page scrolls (v1)
   createEffect(() => {
     if (!picked()) return;
@@ -334,7 +379,7 @@ function CommentFloat(props: { readonly cm: Commenting; readonly draft: Draft })
             props.cm.close();
           }}
           onCancel={() => props.cm.close()}
-          labels={{ save: t('block.comment.save'), cancel: t('block.comment.cancel'), hint: t('block.comment.hint') }}
+          labels={{ save: t('block.comment.save'), cancel: t('block.comment.cancel'), hint: t('block.comment.hint'), touchHint: t('block.comment.hint.touch') }}
         />
       </div>
     </Portal>

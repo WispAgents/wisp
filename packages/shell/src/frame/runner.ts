@@ -28,6 +28,8 @@ export interface AgentOffer {
   readonly checking?: boolean;
   /** what it can do with a browser here (`AgentStatus.browser`, ADR-0128); a wisp from before it says nothing */
   readonly browser?: BrowserCan;
+  /** found, but its own check failed (`AgentStatus.error`: an ACP agent whose Test didn't get through, ADR-0158) */
+  readonly error?: string | null;
 }
 
 /** What `agent`'s Default runs, by name, when its harness can tell (HarnessModel.resolves, read from its own config by
@@ -129,13 +131,18 @@ export function offersFrom(rows: readonly HarnessTopicRow[], answered: readonly 
   return [...rows].sort((a, b) => a.ord - b.ord).map((r) => ({ ...r.agent, id: r.id, ...(r.state === 'checking' && { checking: true }) }));
 }
 
-/** A harness row's state in the picker: still checking, ready, signed out (picked, it signs in) or not set up here. */
-export type OfferState = 'checking' | 'ready' | 'signedOut' | 'missing';
-export function offerState(a: Pick<AgentOffer, 'available' | 'signedIn' | 'checking'>): OfferState {
+/** A harness row's state in the picker: still checking, ready, signed out (picked, it signs in), found but failing its
+ *  own check (it can't start: its pane says why), or not set up here. */
+export type OfferState = 'checking' | 'ready' | 'signedOut' | 'failing' | 'missing';
+export function offerState(a: Pick<AgentOffer, 'available' | 'signedIn' | 'checking'> & { readonly error?: string | null | undefined }): OfferState {
   if (a.checking) return 'checking';
   if (a.signedIn === false) return 'signedOut';
+  if (a.available && a.error) return 'failing';
   return a.available ? 'ready' : 'missing';
 }
+
+/** It can't run here: not set up, or found and failing its own check. */
+export const cantRun = (s: OfferState): boolean => s === 'missing' || s === 'failing';
 
 /** The order rows show in while the picker is open: the ones already shown keep their place (a harness that settles
  * never jumps), new ones go after them; `next` is the order a fresh look would use. */
