@@ -29,7 +29,8 @@
     gap: var(--space-6);
   }
   [data-kit='sh-title'] {
-    flex: 1;
+    /* its own width first: crumbs before it give way faster */
+    flex: 1 1 auto;
     min-width: 0;
     font: 600 var(--fs-lg) / 1.3 var(--display);
     letter-spacing: -0.015em;
@@ -38,25 +39,6 @@
     text-overflow: ellipsis;
     border-radius: 5px;
   }
-  /* a page under a task (a workflow's board): the task as a crumb before the title, muted, the title keeping the room */
-  [data-kit='sh-crumb'] {
-    flex: 0 1 auto;
-    min-width: 0;
-    max-width: 40%;
-    margin-right: calc(var(--space-6) * -1 + var(--space-2));
-    padding: 0;
-    border: 0;
-    background: none;
-    color: var(--muted);
-    font: 500 var(--fs-lg) / 1.3 var(--display);
-    letter-spacing: -0.015em;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    cursor: pointer;
-  }
-  [data-kit='sh-crumb']:hover { color: var(--ink); }
-  [data-kit='sh-crumb-sep'] { display: flex; flex: none; margin-right: calc(var(--space-6) * -1 + var(--space-2)); color: var(--faint); }
   /* renaming in place: it looks like the field it is (audit A #18: a click showed only a caret) */
   [data-kit='sh-title'][contenteditable] {
     padding: 0 var(--space-2);

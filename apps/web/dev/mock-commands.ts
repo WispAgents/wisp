@@ -609,7 +609,8 @@ export const COMMANDS: Record<string, CommandFn> = {
     const id = typeof x['id'] === 'string' && x['id'] !== '' ? x['id'] : `${ctx.peer}:${at.toString(36)}`;
     const row = {
       id,
-      parent_id: null,
+      // a subtask (`/side`, a delegate): runtime keeps its lead's bare id
+      parent_id: typeof x['parentId'] === 'string' && x['parentId'] !== '' ? x['parentId'].slice(x['parentId'].indexOf(':') + 1) : null,
       title: prompt.split('\n')[0]?.slice(0, 80) ?? 'New task',
       state: 'running',
       agent: typeof x['agent'] === 'string' ? x['agent'] : 'claude',

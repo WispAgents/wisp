@@ -1,0 +1,32 @@
+/* The task head's crumbs (HeadCrumbs.tsx), loaded with them: only a subtask or a page under a task draws them, so
+   neither first screen pays for these rules (tools/budgets.ts). */
+@layer kit {
+  /* the crumbs before the title, muted: a page under a task (a workflow's board) or a subtask's lineage (Lead ›
+     Subagent ›); one group that shrinks before the title, each crumb ellipsized, the title keeping the room */
+  [data-kit='sh-crumbs'] {
+    display: flex;
+    /* the title takes its own width first; the crumbs give way four times as fast */
+    flex: 0 4 auto;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
+    max-width: 40%;
+    margin-right: calc(var(--space-6) * -1 + var(--space-2));
+  }
+  [data-kit='sh-crumb'] {
+    flex: 0 1 auto;
+    min-width: 2.5em;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--muted);
+    font: 500 var(--fs-lg) / 1.3 var(--display);
+    letter-spacing: -0.015em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    cursor: pointer;
+  }
+  [data-kit='sh-crumb']:hover { color: var(--ink); }
+  [data-kit='sh-crumb-sep'] { display: flex; flex: none; color: var(--faint); }
+}

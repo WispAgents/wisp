@@ -52,6 +52,7 @@ export {
   type ReplyCap,
   type TaskAction,
   type HeadAction,
+  type HeadCrumb,
   type TaskDetailsProps,
   type TaskPlaceChip,
   type TaskHeadProps,

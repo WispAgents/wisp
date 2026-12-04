@@ -1,11 +1,17 @@
 // The open task's head as v1 draws it (web/css/split.css .split-head): the title, its state and the head's actions,
 // which fold to their icon and then into More as the pane narrows (design/layout.md).
-import { Show, createSignal, on, type JSX } from 'solid-js';
+import { Show, Suspense, createSignal, lazy, on, type JSX } from 'solid-js';
 import { ForKeyed } from '../core/keyed.tsx';
 import { flag } from '../core/props.ts';
 import { ActIcon, WithAct } from './act.tsx';
 import { Icon } from '../content/Icon.tsx';
 import type { TaskAction } from './TaskDetails.tsx';
+import type { HeadCrumb } from './HeadCrumbs.tsx';
+
+export type { HeadCrumb } from './HeadCrumbs.tsx';
+
+// the crumbs and their CSS come with the first page that has any (a subtask, a workflow's board), never on a first screen
+const HeadCrumbs = lazy(() => import('./HeadCrumbs.tsx').then((m) => ({ default: m.HeadCrumbs })));
 
 export interface TaskHeadProps {
   readonly title: string;
@@ -30,7 +36,12 @@ export interface TaskHeadProps {
   readonly bar?: readonly HeadAction[];
   /** a page under a task (a workflow's board): the task it belongs to, a crumb before the title (Task › Board) that
    *  goes back to it. The head is the only place the crumb shows. Additive. */
-  readonly parent?: { readonly label: string; readonly title?: string; readonly part?: string; readonly onClick: () => void };
+  readonly parent?: HeadCrumb;
+  /** a subtask: the tasks above it, its root first (Lead › Subagent › title), each a crumb that opens it. Shown before
+   *  `parent`; a long trail shrinks each crumb, the title keeping its room. Additive. */
+  readonly trail?: readonly HeadCrumb[];
+  /** the trail's accessible name (a `nav` landmark) */
+  readonly trailLabel?: string;
   /** Settings → Chat → Chat width: aligns the head's horizontal inset with the body. Additive. */
   readonly chatWidth?: 'comfortable' | 'wide' | 'full';
 }
@@ -93,6 +104,7 @@ function HeadBar(props: { readonly items: readonly HeadAction[] }): JSX.Element 
 /** v1 #splitHead: the dot, the title, the side panel and close buttons (back on a phone). */
 export function TaskHead(props: TaskHeadProps): JSX.Element {
   const [editing, setEditing] = createSignal(false);
+  const crumbs = (): readonly HeadCrumb[] => [...(props.trail ?? []), ...(props.parent ? [props.parent] : [])];
   return (
     <header data-kit="split-head" data-part="split.head" data-color={props.color} data-width={props.chatWidth} data-drag="">
       <div data-kit="sh-row">
@@ -101,17 +113,11 @@ export function TaskHead(props: TaskHeadProps): JSX.Element {
             <Icon name="back" />
           </button>
         </Show>
-        <Show when={props.parent}>
-          {(p) => (
-            <>
-              <button type="button" data-kit="sh-crumb" data-part={p().part ?? 'split.crumb'} title={p().title ?? p().label} onClick={() => p().onClick()}>
-                {p().label}
-              </button>
-              <span data-kit="sh-crumb-sep" aria-hidden="true">
-                <Icon name="chevron" size="sm" />
-              </span>
-            </>
-          )}
+        <Show when={crumbs().length > 0}>
+          {/* its own boundary: the crumbs' first load never suspends the task page */}
+          <Suspense>
+            <HeadCrumbs crumbs={crumbs()} label={props.trailLabel} />
+          </Suspense>
         </Show>
         <h2
           data-kit="sh-title"

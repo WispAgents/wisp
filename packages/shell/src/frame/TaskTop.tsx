@@ -4,13 +4,16 @@
 import '../i18n/lazy.ts';
 import '../i18n/home.ts';
 import { Show, lazy, on, type JSX } from 'solid-js';
-import { TaskHead } from '@wisp/ui';
+import { TaskHead, useDerived, type HeadCrumb } from '@wisp/ui';
+import type { EntityKey } from '@wisp/client';
 import { TaskHeadSlot } from './slots.tsx';
 import { phoneTaskMenu } from './phone-menu.ts';
 import { rename } from './commands.ts';
 import type { TaskPage } from './task-page.ts';
 import type { SessionRow } from '../rows.ts';
 import { TaskSide } from './TaskSide.tsx';
+import { SESSION } from '../rows.ts';
+import { lineageOf } from './lineage.ts';
 
 // the phone apps' task head (ADR-0065 step 13): the platform's app bar with the task's menu, in the phone heads' chunk
 // (the list's head loaded it already)
@@ -25,6 +28,14 @@ export function TaskTop(props: { readonly p: TaskPage; readonly s: () => Session
   const { menu, when } = props.p.r;
   const s = props.s;
   const color = (): string => String(s().summary['color'] ?? 'slate');
+  // a subtask's lineage (root › … › lead): each ancestor read by its key, so only those rows are tracked (ADR-0011)
+  const read = (k: string): SessionRow | undefined => (k === key ? s() : shell.client.entities.row<SessionRow>(SESSION, k as EntityKey)());
+  const lineage = useDerived(() => lineageOf(key, read));
+  const trail = (): readonly HeadCrumb[] =>
+    lineage().map((a) => {
+      const label = a.title || t('shell.task.untitled');
+      return { id: a.key, label, title: t('shell.task.openLead', { title: label }), part: 'task.crumb', onClick: () => shell.navigate({ t: 'openTask', id: a.key as never }) };
+    });
   return (
     <Show
       when={phoneBar() && leave}
@@ -40,6 +51,8 @@ export function TaskTop(props: { readonly p: TaskPage; readonly s: () => Session
       closeLabel={t('shell.task.close')}
       {...(leave && { onBack: leave, backLabel: t('shell.home.back') })}
       onClose={() => shell.navigate({ t: 'home' })}
+      trail={trail()}
+      trailLabel={t('shell.task.lineage')}
       onRename={(title) => void run(rename, { id: key, title }).catch(() => undefined)}
       onPanel={sideNewest}
       panelOn={nav().side.kind !== 'none'}
