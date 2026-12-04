@@ -5,7 +5,7 @@
 import { createSignal, For, onCleanup, Show, type JSX } from 'solid-js';
 import { entityKey, type DeepReadonly, type PluginClient } from '@wisp/client';
 import { useShell, type ExtensionProps } from '@wisp/shell';
-import { Button, Field, Inline, Input, SettingsRow, SettingsSignIn, Stack, Text, useSignal } from '@wisp/ui';
+import { Button, Field, Inline, Input, SettingsFieldRow, SettingsRow, SettingsSignIn, Stack, Text, useSignal } from '@wisp/ui';
 import { signIn, signInCancel, signInInput } from '../commands.ts';
 import { keyValues, signInMethods, wantsSignIn } from '../lib.ts';
 import { AGENT, TOPIC, type AgentRow, type AuthMethod } from '../types.ts';
@@ -84,7 +84,12 @@ export function SignInSteps(props: { readonly c: PluginClient; readonly row: Dee
   const under = (m: DeepReadonly<AuthMethod>): JSX.Element => (
     <>
       <Show when={keyOf() === m.id}>
-        <KeyBoxes c={c} row={r()} method={m} onDone={() => setKeyOf(undefined)} />
+        {/* under a settings row the boxes keep the row's padding, as the sign-in steps do with `inset` */}
+        <Show when={props.compact !== true} fallback={<KeyBoxes c={c} row={r()} method={m} onDone={() => setKeyOf(undefined)} />}>
+          <SettingsFieldRow part="acp.signIn.keyRow">
+            <KeyBoxes c={c} row={r()} method={m} onDone={() => setKeyOf(undefined)} />
+          </SettingsFieldRow>
+        </Show>
       </Show>
       <Show when={r().signing?.method === m.id && r().signing}>
         {(s) => (

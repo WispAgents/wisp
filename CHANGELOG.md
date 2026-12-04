@@ -29,6 +29,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- Other agents (ACP): an agent's API-key boxes in Settings → Agents line up with the rows above them instead of
+  running to the card's edge.
 - **A zoomed picture can be moved on the phone.** Opening a picture full screen and zooming in left you stuck on
   the spot you tapped. Now a finger (or the mouse) drags a zoomed picture around, stopping at its edges, and two
   fingers pinch it in and out. The tap that ends a drag no longer zooms back out.
