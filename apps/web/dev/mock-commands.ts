@@ -85,8 +85,9 @@ const NO_AGENTS = env('MOCK_NO_AGENTS');
 const agentsNow = (): unknown[] =>
   NO_AGENTS ? MOCK_AGENTS.map((a) => ({ ...a, available: false })) : COMPOSER ? MOCK_AGENTS.map((a) => (a.id === 'codex' ? { ...a, available: false, signedIn: false } : a)) : MOCK_AGENTS;
 const RECIPES = [
-  { name: 'Prepare release', prompt: 'Prepare release {version}: bump, changelog, tag.' },
-  { name: 'Fix lint', prompt: 'Run the linter and fix what it finds.' },
+  // names as the server keeps them (recipeName: no spaces, `wisp run <name>` and `/<name>` type them); titles as written
+  { name: 'Prepare-release', title: 'Prepare release', prompt: 'Prepare release {version}: bump, changelog, tag.' },
+  { name: 'Fix-lint', title: 'Fix lint', prompt: 'Run the linter and fix what it finds.' },
 ];
 
 /** The task whose worktree (or folder) is `dir`, and its turns' bodies (their `changes`). */
