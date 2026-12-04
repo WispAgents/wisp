@@ -30,9 +30,24 @@ export interface TaskHeadProps {
   readonly bar?: readonly HeadAction[];
   /** a page under a task (a workflow's board): the task it belongs to, a crumb before the title (Task › Board) that
    *  goes back to it. The head is the only place the crumb shows. Additive. */
-  readonly parent?: { readonly label: string; readonly title?: string; readonly part?: string; readonly onClick: () => void };
+  readonly parent?: HeadCrumb;
+  /** a subtask: the tasks above it, its root first (Lead › Subagent › title), each a crumb that opens it. Shown before
+   *  `parent`; a long trail shrinks each crumb, the title keeping its room. Additive. */
+  readonly trail?: readonly HeadCrumb[];
+  /** the trail's accessible name (a `nav` landmark) */
+  readonly trailLabel?: string;
   /** Settings → Chat → Chat width: aligns the head's horizontal inset with the body. Additive. */
   readonly chatWidth?: 'comfortable' | 'wide' | 'full';
+}
+
+/** A crumb before the title: what it opens, its words and its tooltip. */
+export interface HeadCrumb {
+  readonly label: string;
+  readonly title?: string;
+  readonly part?: string;
+  /** keys the crumb in a trail (a task's key); the label otherwise */
+  readonly id?: string;
+  readonly onClick: () => void;
 }
 
 /** One of the head's actions: a TaskAction, with a diff's figures after its words (Changes) or a ▾ (a menu). */
@@ -93,6 +108,7 @@ function HeadBar(props: { readonly items: readonly HeadAction[] }): JSX.Element 
 /** v1 #splitHead: the dot, the title, the side panel and close buttons (back on a phone). */
 export function TaskHead(props: TaskHeadProps): JSX.Element {
   const [editing, setEditing] = createSignal(false);
+  const crumbs = (): readonly HeadCrumb[] => [...(props.trail ?? []), ...(props.parent ? [props.parent] : [])];
   return (
     <header data-kit="split-head" data-part="split.head" data-color={props.color} data-width={props.chatWidth} data-drag="">
       <div data-kit="sh-row">
@@ -101,17 +117,21 @@ export function TaskHead(props: TaskHeadProps): JSX.Element {
             <Icon name="back" />
           </button>
         </Show>
-        <Show when={props.parent}>
-          {(p) => (
-            <>
-              <button type="button" data-kit="sh-crumb" data-part={p().part ?? 'split.crumb'} title={p().title ?? p().label} onClick={() => p().onClick()}>
-                {p().label}
-              </button>
-              <span data-kit="sh-crumb-sep" aria-hidden="true">
-                <Icon name="chevron" size="sm" />
-              </span>
-            </>
-          )}
+        <Show when={crumbs().length > 0}>
+          <nav data-kit="sh-crumbs" data-part="split.crumbs" data-depth={crumbs().length} aria-label={props.trailLabel}>
+            <ForKeyed each={crumbs()} by={(c) => c.id ?? c.label}>
+              {(c) => (
+                <>
+                  <button type="button" data-kit="sh-crumb" data-part={c().part ?? 'split.crumb'} title={c().title ?? c().label} onClick={() => c().onClick()}>
+                    {c().label}
+                  </button>
+                  <span data-kit="sh-crumb-sep" aria-hidden="true">
+                    <Icon name="chevron" size="sm" />
+                  </span>
+                </>
+              )}
+            </ForKeyed>
+          </nav>
         </Show>
         <h2
           data-kit="sh-title"
