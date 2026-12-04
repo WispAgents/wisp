@@ -80,6 +80,13 @@ export function App(props: { readonly clients: Clients; readonly recent: Readabl
     document.addEventListener('keydown', onKey);
     onCleanup(() => document.removeEventListener('keydown', onKey));
   });
+  // …and so does Back (the phone's edge swipe, Android's Back button): a stack's New task page goes back to the list,
+  // as its × does, instead of leaving the app (New task is this signal over Home, not a navigation of its own)
+  createEffect(() => {
+    if (!launcher() || nav().layout !== 'stack') return;
+    const hold = shell.client.nav.holdBack;
+    if (hold) onCleanup(hold(() => nav().overlays.length === 0 && (setLauncher(false), true)));
+  });
   // F-phone-8: the task page's code loads while the list sits idle, so the first tap on a slow phone doesn't wait
   // on the network with nothing on screen
   onMount(() => {

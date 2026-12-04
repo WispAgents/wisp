@@ -126,3 +126,35 @@ test('Back closes what is open; with nothing left it leaves the app', () => {
   assert.equal(bridge.leaves, 1, 'nothing left: the app goes behind');
   client.dispose();
 });
+
+test('Back on New task (a held page over the list) goes back to the list, never out of the app', () => {
+  const bridge = fakeBridge();
+  const client = createClient({ clientId: 'p', build: 'test', home: PHONE, width: 390 });
+  let open = true; // App's launcher: New task over Home, held while it's up
+  const let_go = client.nav.holdBack?.(() => open && !(open = false));
+  assert.ok(let_go, 'the client lets a page hold Back');
+  back(client, bridge);
+  assert.equal(open, false, 'the edge swipe closed New task');
+  assert.equal(bridge.leaves, 0, 'and stayed in the app, on the list');
+  let_go();
+  back(client, bridge);
+  assert.equal(bridge.leaves, 1, 'nothing held, nothing open: the app goes behind');
+  client.dispose();
+});
+
+test('a held page lets an overlay over it close first, and an in-app Back asks the holder too', () => {
+  const bridge = fakeBridge();
+  const client = createClient({ clientId: 'p', build: 'test', home: PHONE, width: 390 });
+  let open = true;
+  const stop = client.nav.holdBack?.(() => client.nav.nav().overlays.length === 0 && open && !(open = false));
+  client.plugin('t').registerView({ id: 't.sheet', slot: 'overlay', parse: () => null });
+  client.nav.navigate({ t: 'openOverlay', overlay: { kind: 'sheet', id: 't.sheet' as never, params: null } });
+  assert.equal(client.nav.nav().overlays.length, 1);
+  back(client, bridge);
+  assert.equal(client.nav.nav().overlays.length, 0, 'the overlay closed first');
+  assert.equal(open, true, 'New task stays under it');
+  client.nav.navigate({ t: 'back' });
+  assert.equal(open, false, 'a back intent (keys, a button) closes New task as the swipe does');
+  stop?.();
+  client.dispose();
+});
