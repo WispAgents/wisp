@@ -15,6 +15,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A new recipe shows on New task at once.** The Recipes row under the prompt was read once when Home opened, so a
+  recipe saved from + New (or edited or removed in Settings) showed only after a reload. It now follows the recipes as
+  they change.
 - **Stop all in This computer's Left behind goes in one step.** It sent one stop per process and the server never
   rewrote the page's row, so each answer put its row back until the next sample 10 s later, the other rows' patches then
   hit the wrong lines, and a process still in its 5 s SIGTERM grace came back at the next sample. Stop all is now one
