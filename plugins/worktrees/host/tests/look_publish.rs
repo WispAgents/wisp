@@ -84,6 +84,10 @@ async fn the_pane_says_its_looking_from_the_start_of_a_look() {
 /// Audit B #18 (round C): `worktrees.view` still said `looking: true` 40+ minutes after start. A look that never ends
 /// (here: its read of the tasks never comes back) ends at `look_max` with what the last look had, and the pane is told
 /// once it's over, so its rows stop saying it's looking.
+///
+/// The hang is the look's read of the tasks, and only that: the disk is read without a process (nightly 47267040389,
+/// Windows: spawning `df` on a loaded runner outlasted the 300 ms, both looks were cut before they read the tasks, the
+/// fake stayed armed and the next `view` waited on it for good: TIMEOUT at 300 s).
 #[tokio::test(flavor = "multi_thread")]
 async fn a_look_that_hangs_ends_and_the_pane_stops_saying_its_looking() {
     let dir = std::env::temp_dir().join(format!("wisp-wt-hang-{}", std::process::id()));
@@ -91,7 +95,7 @@ async fn a_look_that_hangs_ends_and_the_pane_stops_saying_its_looking() {
     let git = wisp_git::service(wisp_proc::local(), None, Arc::new(|| 1_000_000), None);
     let engine = Engine::new(
         Arc::new(wisp_git::Service(git)),
-        wisp_proc::local(),
+        Arc::new(NoDisk(wisp_proc::local())),
         wisp_testkit::FakeClock::at(1_000_000).service(),
         dir.join("h").to_string_lossy().into_owned(),
         dir.join("u").to_string_lossy().into_owned(),
@@ -109,7 +113,13 @@ async fn a_look_that_hangs_ends_and_the_pane_stops_saying_its_looking() {
     let c = Cleanup::new(Arc::new(engine), port.clone(), Call::new_root(Caller::user()));
     c.set_look_max(300);
     let wait = Duration::from_secs(10);
-    tokio::time::timeout(wait, c.scan()).await.expect("the look ends though its read never came back");
+    let look = tokio::spawn({
+        let c = c.clone();
+        async move { c.scan().await }
+    });
+    // the look is held on its read of the tasks (the fake is no longer armed, so no later read waits)
+    tokio::time::timeout(wait, port.held.acquire()).await.expect("the look reads the tasks").unwrap().forget();
+    tokio::time::timeout(wait, look).await.expect("the look ends though its read never came back").unwrap();
     assert!(!c.view(false).await.looking, "nor does the pane say it's still looking");
     // a later look starts and ends as usual
     tokio::time::timeout(wait, c.scan()).await.expect("the next look ends");
@@ -133,6 +143,32 @@ impl wisp_proc::ProcService for SlowDu {
     fn exec(&self, bin: &str, args: &[String], opts: wisp_proc::ExecOpts) -> BoxFuture<'static, wisp_proc::Result<wisp_proc::ExecResult>> {
         if bin == "du" {
             return Box::pin(std::future::pending());
+        }
+        self.0.exec(bin, args, opts)
+    }
+    fn spawn_detached(&self, bin: &str, args: &[String], opts: wisp_proc::SpawnOpts) -> wisp_proc::Result<u32> {
+        self.0.spawn_detached(bin, args, opts)
+    }
+    fn live(&self) -> usize {
+        self.0.live()
+    }
+    fn kill_all(&self, grace: Duration) -> BoxFuture<'static, ()> {
+        self.0.kill_all(grace)
+    }
+}
+
+/// `local()`, but `df` answers at once that there is none: no process is spawned before a look reads the tasks.
+struct NoDisk(wisp_proc::Proc);
+impl wisp_proc::ProcService for NoDisk {
+    fn which(&self, bin: &str, env: Option<Vec<(String, String)>>) -> BoxFuture<'static, Option<std::path::PathBuf>> {
+        self.0.which(bin, env)
+    }
+    fn spawn(&self, bin: &str, args: &[String], opts: wisp_proc::SpawnOpts) -> wisp_proc::Result<wisp_proc::Child> {
+        self.0.spawn(bin, args, opts)
+    }
+    fn exec(&self, bin: &str, args: &[String], opts: wisp_proc::ExecOpts) -> BoxFuture<'static, wisp_proc::Result<wisp_proc::ExecResult>> {
+        if bin == "df" {
+            return Box::pin(std::future::ready(Err(wisp_proc::ProcError::NotFound(bin.to_owned()))));
         }
         self.0.exec(bin, args, opts)
     }
