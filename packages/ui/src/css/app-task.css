@@ -1291,8 +1291,10 @@
   [data-kit='reply-box']:focus-within {
     border-color: color-mix(in srgb, var(--accent) 55%, var(--line-2));
   }
-  /* the docked reply box is glass: the turns the reader scrolls show blurred behind it (owner, 2026-12-03) */
-  [data-kit='it-dock'] [data-kit='reply-box'] {
+  /* the docked reply box is glass: the turns the reader scrolls show blurred behind it (owner, 2026-12-03); so is the
+     comment tray's line over it, or the turns ran through its words */
+  [data-kit='it-dock'] [data-kit='reply-box'],
+  [data-kit='it-dock'] [data-kit='cmt-bar'] {
     background: color-mix(in srgb, var(--surface) 58%, transparent);
     -webkit-backdrop-filter: blur(10px) saturate(1.5);
     backdrop-filter: blur(10px) saturate(1.5);
@@ -1301,7 +1303,7 @@
     background: color-mix(in srgb, var(--surface-2) 50%, transparent);
   }
   @media (prefers-reduced-transparency: reduce) {
-    [data-kit='it-dock'] [data-kit='reply-box'] { background: var(--surface); backdrop-filter: none; }
+    [data-kit='it-dock'] :is([data-kit='reply-box'], [data-kit='cmt-bar']) { background: var(--surface); backdrop-filter: none; }
     [data-kit='it-dock'] [data-kit='reply-box']:not(:focus-within) { background: var(--surface-2); }
   }
   [data-kit='stage'][data-layout='stack'] [data-kit='reply-box']:not([data-awake]) > [data-kit='c-bar'] {

@@ -115,7 +115,19 @@ describe('F-page-10: comments on an answer (v1 comments.js)', () => {
     const card = part('answer.comment.card');
     expect(card?.querySelector('[data-kit="cmt-code"]')?.textContent).toBe('five');
     expect(card?.textContent).toContain('Text · 1');
-    // a hint for a finger too (no ⌘↵ on a phone)
-    expect([...(card?.querySelectorAll('[data-kit="cmt-hint"]') ?? [])].map((h) => h.hasAttribute('data-touch'))).toEqual([false, true]);
+    // a pointer's hint names ⌘↵
+    expect(card?.querySelector('[data-kit="cmt-hint"]')?.textContent).toContain('⌘↵');
+  });
+
+  test('F-page-10: a_touch_screens_card_hint_has_no_keys', () => {
+    const was = window.matchMedia;
+    window.matchMedia = ((q: string) => ({ matches: q === '(hover: none)', media: q, addEventListener: () => undefined, removeEventListener: () => undefined })) as unknown as typeof window.matchMedia;
+    try {
+      const box = host();
+      (box.querySelector('[data-part="answer.block.comment"]') as HTMLButtonElement).click();
+      expect(part('answer.comment.card')?.querySelector('[data-kit="cmt-hint"]')?.textContent).toBe('It goes with your next follow-up');
+    } finally {
+      window.matchMedia = was;
+    }
   });
 });

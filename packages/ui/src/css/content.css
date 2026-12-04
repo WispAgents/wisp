@@ -149,25 +149,12 @@
   [data-kit='textarea'][data-cmt] { height: auto; min-height: 3.375rem; max-height: 11.25rem; padding: 8px 10px; resize: vertical; font-size: 14px; }
   [data-kit='cmt-foot'] { display: flex; align-items: center; gap: 6px; }
   [data-kit='cmt-hint'] { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 11.5px; color: var(--faint); }
-  /* a touch screen has no ⌘↵: its own hint instead (the phone apps say so in platform/*.css) */
-  [data-kit='cmt-hint'][data-touch] { display: none; }
-  @media (hover: none) {
-    [data-kit='cmt-hint'][data-touch-alt] { display: none; }
-    [data-kit='cmt-hint'][data-touch] { display: block; }
-  }
   [data-kit='cmt-tray'] { margin: 0 0 6px; display: flex; flex-direction: column; gap: 2px; }
   [data-kit='cmt-bar'] { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 24px; padding-left: 8px; font-size: 11.5px; color: var(--faint); }
   [data-kit='cmt-for'] { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   [data-kit='cmt-bar'] > [data-kit='button'][data-hide] { visibility: hidden; }
-  /* over the reply box the dock is clear (the turns scroll past behind it, 2026-12-03): the line takes the box's glass,
-     or the turns' words ran through "2 comments go with your next follow-up" (the rows have their own fill) */
-  [data-kit='it-dock'] [data-kit='cmt-bar'] {
-    border-radius: 8px;
-    background: color-mix(in srgb, var(--surface) 58%, transparent);
-    -webkit-backdrop-filter: blur(10px) saturate(1.5);
-    backdrop-filter: blur(10px) saturate(1.5);
-  }
-  @media (prefers-reduced-transparency: reduce) { [data-kit='it-dock'] [data-kit='cmt-bar'] { background: var(--surface); backdrop-filter: none; } }
+  /* over the reply box (clear since 2026-12-03, its glass in app-task.css) the turns ran through this line's words */
+  [data-kit='it-dock'] [data-kit='cmt-bar'] { border-radius: 8px; }
   [data-kit='cmt-list'] { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; max-height: 7.25rem; overflow-y: auto; }
   [data-kit='cmt-row'] { position: relative; flex: none; display: flex; align-items: center; height: 32px; padding: 0 30px 0 8px; border-radius: 8px; background: var(--bg-2); }
   [data-kit='cmt-body'] { display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1; height: 100%; text-align: left; font-size: 13px; color: var(--ink); white-space: nowrap; }
