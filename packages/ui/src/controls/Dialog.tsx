@@ -23,6 +23,7 @@ import { useGestureHost } from '../gestures/host.tsx';
 import { phoneOverlays } from './phone-part.ts';
 import { SurfaceTitle } from './surface-title.ts';
 import type { Detent } from './phone-math.ts';
+import { leavesOnCleanup } from '../motion/leave.ts';
 
 /** v1: v1's .modal (640 wide, 18px 20px 20px, its 600 18px title): the crew editor */
 /** window: v1's reader and app window (.dr, .ap), 18px in from the window's edges, the whole screen on a phone */
@@ -118,13 +119,15 @@ function Surface(props: DialogProps & { readonly kind: Kind; readonly parts: Par
   };
   return (
     <Portal>
-      <div {...props.parts.backdrop()} data-kit="backdrop" data-sheet={props.kind === 'sheet' ? '' : undefined} data-place={props.place} />
+      <div {...props.parts.backdrop()} ref={(el) => leavesOnCleanup(el, 'backdrop')} data-kit="backdrop" data-sheet={props.kind === 'sheet' ? '' : undefined} data-place={props.place} />
       <div {...props.parts.positioner()} data-kit="dialog-positioner" data-sheet={props.kind === 'sheet' ? '' : undefined} data-size={props.size ?? 'md'} data-place={props.place}>
         <div
           {...props.parts.content()}
           // shown before its machine: focus goes in (the machine traps it once it lands), so Escape and typing reach it
           ref={(el) => {
             props.onContent?.(el);
+            // the phone apps with motion on: it slides or fades away as it goes (ADR-0165)
+            leavesOnCleanup(el, props.kind);
             if (props.parts.plain()) queueMicrotask(() => (props.initialFocus?.() ?? el).focus());
             bind(el);
           }}

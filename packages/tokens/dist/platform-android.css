@@ -79,9 +79,6 @@
     --dur-long: 500ms; /* M3 Motion › Duration: long2 500 ms */
     --swipe-line: 0.33; /* v1's swipe threshold: a third of the row (design/mobile.md §A.4) */
     --page-shift: 30px; /* M3 Motion › Transition patterns › Shared axis X: the pages slide 30 dp (design/mobile-motion.md) */
-    --page-dur: 300ms; /* M3 Motion › Transition patterns › Shared axis: 300 ms */
-    --page-ease: cubic-bezier(0.2, 0, 0, 1); /* M3 Motion › Easing: emphasized, for a full-screen page */
-    --page-dim: 1; /* M3 shared axis fades the outgoing page; nothing dims it (brightness 1) */
     --grabber-w: 32px; /* M3 Bottom sheets › Specs: drag handle 32 × 4 dp */
     --grabber-h: 4px; /* M3 Bottom sheets › Specs: drag handle 32 × 4 dp */
     --safe-top: env(safe-area-inset-top, 0px); /* edge-to-edge (Android 15 enforces it): the status bar */

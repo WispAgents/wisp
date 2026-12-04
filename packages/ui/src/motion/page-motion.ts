@@ -11,8 +11,23 @@ const SHEETS: Record<Exclude<Look, 'web'>, () => Promise<unknown>> = {
   ios: () => import('./ios-motion.ts'),
 };
 
-/** this look's sheet once asked for (a failed fetch is tried again on the next call) */
-const loaded: { sheet?: Promise<unknown> } = {};
+/** this look's sheet once asked for (a failed fetch is tried again on the next call), and whether motion is on */
+const loaded: { sheet?: Promise<unknown>; on: boolean } = { on: false };
+
+/** Switches the phone apps' motion on or off (Settings → Animations): on loads the look's sheet first. Overlays' exits
+ *  (./leave.ts) follow it; page transitions are asked per navigation by the shell. */
+export function setMotion(on: boolean, doc: Document | undefined = globalThis.document): Promise<void> {
+  if (!on) {
+    loaded.on = false;
+    return Promise.resolve();
+  }
+  return loadPageMotion(doc).then(() => {
+    loaded.on = true;
+  });
+}
+
+/** Whether motion is on and its sheet is here. */
+export const motionOn = (): boolean => loaded.on;
 
 /** Fetches this look's transitions (once): the shell calls it when page animations are switched on, so the phone's
  *  first screen never carries them (ADR-0138). Nothing in the browser. */

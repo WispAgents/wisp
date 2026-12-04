@@ -7,7 +7,7 @@
 import { render } from 'solid-js/web';
 import type { JSX } from 'solid-js';
 import { computed, effect, signal, untracked, type Client, type PeerId, type PluginClient, type Readable } from '@wisp/client';
-import { afterFirstScreen as afterFirstScreenKit, firstScreenDrawn, GestureHostProvider, KitProvider, KIT_STRINGS, loadPageMotion, loadPlatformStyles, pageTransition, type KitString, type Toaster } from '@wisp/ui';
+import { afterFirstScreen as afterFirstScreenKit, firstScreenDrawn, GestureHostProvider, KitProvider, KIT_STRINGS, loadPlatformStyles, pageTransition, setMotion, type KitString, type Toaster } from '@wisp/ui';
 import type { ComputerGroup, PluginUiDef, PromptBox, SendHold, SendHoldAsk, SettingsPaneDef, ShellApi, ShellContext } from './contract.ts';
 import { namespaceOf } from './define.ts';
 import { SHELL_STRINGS } from './i18n/en.ts';
@@ -162,11 +162,11 @@ export function createShell(o: ShellOptions): Shell {
   const pickOn = computed(() => picking().on);
   const pickKeys = computed(() => picking().keys);
   const recent = signal<readonly string[]>([]);
-  // the phone apps' page transitions (ADR-0165), behind Settings → Page animations (off by default, D-0023): each
-  // write of what's open runs inside a view transition of its kind; the switch's sheet loads only once it's on
+  // the phone apps' motion (ADR-0165), behind Settings → Animations (off by default, D-0023): each write of what's open
+  // runs inside a view transition of its kind, and overlays leave as they came; the look's sheet loads once it's on
   if (look) {
     const motion = settings.get('shell.motion.pages');
-    self.scope.add(effect(() => void (motion() === true && loadPageMotion().catch((e: unknown) => warn('page motion', e)))));
+    self.scope.add(effect(() => void setMotion(motion() === true).catch((e: unknown) => warn('motion', e))));
     client.nav.setTransition?.((from, to, apply) => (untracked(motion) === true ? pageTransition(navMotion(from, to, untracked(listOrder)), apply) : apply()));
     self.scope.add(() => client.nav.setTransition?.(undefined));
   }

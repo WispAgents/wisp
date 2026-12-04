@@ -14,6 +14,7 @@ import type { MenuTrigger, Placement } from './Menu.tsx';
 import { TriggerButton, triggerName } from './trigger.tsx';
 import { usePlatform } from '../platform/PlatformLook.tsx';
 import { Sheet } from './Dialog.tsx';
+import { leavesOnClose } from '../motion/leave.ts';
 
 export interface PopoverProps extends KitProps, WithChildren, WithVars {
   readonly trigger: MenuTrigger;
@@ -92,7 +93,7 @@ function Floating(props: PopoverProps): JSX.Element {
       </Show>
       <Portal>
         <div {...api().getPositionerProps()} data-kit="positioner">
-          <div {...api().getContentProps()} data-kit="popover" data-part={props.cardPart ? `${part()} ${props.cardPart}` : part()} data-bare={props.bare ? '' : undefined} style={styleOf({}, props.vars)}>
+          <div {...api().getContentProps()} ref={(el) => leavesOnClose(() => api().open, () => el, 'popover')} data-kit="popover" data-part={props.cardPart ? `${part()} ${props.cardPart}` : part()} data-bare={props.bare ? '' : undefined} style={styleOf({}, props.vars)}>
             <Show when={props.title}>
               {(title) => (
                 <div data-kit="popover-head">

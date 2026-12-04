@@ -18,6 +18,7 @@ import { filteredItems, firstMatch } from './menu-filtering.ts';
 import { usePlatform } from '../platform/PlatformLook.tsx';
 import { fromPoint, underBox } from './menu-anchor.ts';
 import { Flyout, flyoutPointer, type FlyContext } from './menu-flyout.tsx';
+import { leavesOnClose } from '../motion/leave.ts';
 
 const BACK = 'menu:back';
 
@@ -274,6 +275,8 @@ function MenuContent(props: { readonly state: MenuState; readonly items: readonl
     return s ? filteredItems(s, query()) : [];
   });
   let content: HTMLElement | undefined;
+  // the phone apps with motion on: it fades back toward its button as it closes, rows and all (ADR-0165)
+  leavesOnClose(() => api().open, () => content, 'menu');
   let box: HTMLInputElement | undefined;
   createEffect(
     // by its value: the rows rebuilt (a patch to the task) are the same submenu, and what's typed stays

@@ -78,11 +78,21 @@ New task FAB, not built yet.
   the transition captures the old page `nav()` already answers the new state, follow-up navigations join the waiting
   transition and navigations made while it writes land in the same new page (`test/nav-transition.test.ts`).
 - **The look:** the kit's `pageTransition(kind, update)` (`packages/ui/src/motion/page-motion.ts`) starts a root view
-  transition typed with the kind; `css/platform/android-motion.css` and `ios-motion.css` draw it from the tokens
-  `--page-shift`, `--page-dur`, `--page-ease`, `--page-dim`. Without View Transition types (iOS before 18) the page swaps
+  transition typed with the kind; `css/platform/android-motion.css` and `ios-motion.css` draw it: Android from
+  the token `--page-shift` (30 dp) with the look's `--dur-medium` and `--ease-emph`, iOS from `--page-shift`, `--page-dur`,
+  `--page-ease` and `--page-dim` declared in its motion sheet (they'd cost the first screen as tokens). Without View Transition types (iOS before 18) the page swaps
   at once. The sheets load only once the switch is on.
-- **Switch:** Settings → General → *Page animations* (`shell.motion.pages`, this device, off by default: D-0023), shown
-  only in the phone apps.
+- **Overlays** (menus, dropdowns, popovers, sheets, dialogs, the context menu, tooltips): they open the platform's way
+  from where they're anchored (Zag's `--transform-origin`): Android scales Y from .8 over `--dur-medium` emphasized
+  decelerate, iOS grows from .6 on `--spring-snappy`. They leave the way they came. The overlay is unmounted (or hidden)
+  at once, so its focus, layers and dismiss stay exactly as before, and `leave()` (`packages/ui/src/motion/leave.ts`)
+  lays an inert, id-free copy where it was, which plays the look's exit and is removed on `animationend` (700 ms at
+  most). Android: a sheet goes down 200 ms emphasized accelerate, a dialog and the scrim fade, a menu or list shrinks
+  to .9 and fades. iOS: a sheet goes down on the page curve, an alert and the scrim fade, a menu, list, popover or
+  context menu shrinks to .8 and fades. A dialog the look draws as a sheet (the iPhone's confirms) leaves as a sheet.
+  The scrim's copy always sits under the surface's. Under reduced motion nothing animates out.
+- **Switch:** Settings → General → *Animations* (`shell.motion.pages`, this device, off by default: D-0023), shown only
+  in the phone apps; it turns on page transitions and overlay motion together.
 - **Not built yet:** Back by gesture (predictive Back / the edge swipe scrubbing the Back transition: the Android side
   sends only one `back` today, not the gesture's progress), the New task container transform, the picture viewer's
   container transform.
