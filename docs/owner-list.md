@@ -118,3 +118,9 @@ Push, CI green on every OS, merge PR #756, release through release.yml, install 
 | 1 | Rework the New recipe dialog; give options to pick from | done: mocks A/B/C in `design/mockups/recipe-new.html` (+ PNGs); the owner picked **B** (like New task's box). Built with the kit's new `PromptCard` (`packages/ui/src/composer/PromptCard.tsx`), the `chip` Select and the `title` Input; `RecipeEditor.tsx`; the harness, model and effort are picked in the dialog |
 | 2 | Match triggers to it | done: the trigger form's project, recipe/prompt, mode and harness are one `PromptCard` (`AutomationsPage.tsx` TriggerForm) |
 | 3 | The dialog shows `/name`, so `/name` must run the recipe from the composer | done: `plugins/automations/ui/src/slash.ts`, a `/` prompt source in New task's box: lists recipes, `/Release 2.4.0 main` runs it (`automations.task.run` `words`, like `wisp run`), a missing field opens the Run dialog filled; tests `slash.test.ts` |
+
+## Phone agent pickers and settings, 2026-12-04
+
+| # | Point | Status |
+|---|---|---|
+| 1 | Refine and redo the agent pickers and settings in the phone app; easier to navigate and pick | done: mocks in `docs/ux/2026-12-04-phone-agents.md`, the owner picked **A** + S1–S3. The picker is one sheet that steps in (`packages/ui/src/app/HarnessSheet.tsx`; the sheet head's Back, `Dialog` `back`); Task setup closes as it opens (HomeView). Settings → Agents is a list, then each agent's page as a navigation (`SettingsMasterDetail` `phone`, the frame's `upTitle`); choice settings are value rows opening a radio sheet (`PickRow`). Tests `packages/ui/test/harness-sheet.test.tsx` |

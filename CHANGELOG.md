@@ -5,6 +5,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Changed
+
+- **The phone app's agent picker is one sheet you step through.** Tap the agent in New task and every agent is listed
+  top to bottom with its state; one tap picks it. Under them, Model, Thinking, Account and Browser each show their
+  value and open their own short list in the same sheet, with Back to return. Task setup steps aside first, so you
+  never get a sheet on top of a sheet, and no agent hides off the edge of a sideways strip anymore.
+- **Settings → Agents on the phone is a list, then a page per agent.** The agents come first, and the settings every
+  agent shares sit under them. Tap an agent for its own page, and the screen's Back returns to the list. A setting with
+  choices is one row showing its value: tap it to read what it does and pick from a list, instead of a dropdown under a
+  paragraph.
+
 ### Fixed
 
 - **Swiping a task done on the phone finishes.** A swiped row with something animating in it (a crew member's

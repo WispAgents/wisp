@@ -643,6 +643,15 @@ export default function Agents(props: { readonly client: PluginClient; readonly 
         onSelect={setPicked}
         search={{ placeholder: t('accounts.search'), value: query(), onInput: setQuery }}
         empty={t('accounts.search.none')}
+        // the phone apps (owner 2026-12-04, S1): the agents, then Every agent (General's settings) under them, General
+        // listed again while a search runs; opening one is a navigation (its filter), so the screen's Back comes here
+        phone={{
+          opened: (props.filter ?? '') !== '',
+          onOpen: (id) => shell.navigate({ t: 'openOverlay', overlay: { kind: 'viewer', id: 'shell-settings.sheet' as never, params: { pane: 'agents', filter: id } } }),
+          footLabel: t('accounts.phone.every'),
+          foot: () => <Show when={query().trim() === ''}>{General()}</Show>,
+          hide: query().trim() === '' ? [GENERAL] : [],
+        }}
       >
         <Show when={shown()} keyed fallback={<SettingsEmpty part="accounts.search.empty" icon="search" title={t('accounts.search.none')} description={t('accounts.search.noneHint')} />}>
           {(id) => {
