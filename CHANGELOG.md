@@ -7,6 +7,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Swiping a task done on the phone finishes.** A swiped row with something animating in it (a crew member's
+  spirit, a live dot) stayed swiped off with its "Mark done" band showing, and the task wasn't marked done until you
+  reloaded. The swipe now always runs its action and the task leaves the list. The same goes for swiping a saved
+  thing in My Stuff.
 - **Auto's "Never pick" says so the moment you press it.** The "Auto won't pick …" toast used to wait for a round
   trip to the server first. It also no longer loses your rules: if Auto's rules couldn't be read, it used to save the
   new rule as the whole list, wiping the rest. Now it changes nothing and says so.

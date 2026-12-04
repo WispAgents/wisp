@@ -57,7 +57,7 @@ describe('a swipe runs its action (audit A #8)', () => {
     draw('android', swiped);
     let finish: () => void = () => undefined;
     const finished = new Promise<void>((r) => (finish = r));
-    const running = { playState: 'running', finished } as unknown as Animation;
+    const running = { playState: 'running', finished, effect: { getComputedTiming: () => ({ endTime: 300 }) } } as unknown as Animation;
     vi.spyOn(HTMLElement.prototype, 'getAnimations').mockImplementation(function (this: HTMLElement) {
       return this.getAttribute('data-kit') === 'swipe' ? [running] : [];
     });
@@ -67,5 +67,21 @@ describe('a swipe runs its action (audit A #8)', () => {
     finish();
     await until(() => swiped.length > 0, 2000);
     expect(swiped).toEqual(['left']);
+  });
+
+  it('an_endless_animation_in_the_row_does_not_hold_the_action', async () => {
+    // a crew spirit breathing or a live dot pulsing in the row repeats forever: its `finished` never settles, and the
+    // row sat flown off with its band showing and nothing run until a reload
+    rect();
+    const swiped: SwipeDir[] = [];
+    draw('android', swiped);
+    const endless = { playState: 'running', finished: new Promise<void>(() => undefined), effect: { getComputedTiming: () => ({ endTime: Infinity }) } } as unknown as Animation;
+    vi.spyOn(HTMLElement.prototype, 'getAnimations').mockImplementation(function (this: HTMLElement) {
+      return this.getAttribute('data-kit') === 'swipe' ? [endless] : [];
+    });
+    swipe(100, 100 + W * 0.7);
+    await until(() => swiped.length > 0, 2000);
+    expect(swiped).toEqual(['right']);
+    expect(q('[data-kit="swipe"]')?.dataset['phase']).toBe('idle');
   });
 });
