@@ -15,6 +15,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   agent shares sit under them. Tap an agent for its own page, and the screen's Back returns to the list. A setting with
   choices is one row showing its value: tap it to read what it does and pick from a list, instead of a dropdown under a
   paragraph.
+  Its accounts are rows of that page, flush with the rest, not a box indented under it.
 
 ### Fixed
 
