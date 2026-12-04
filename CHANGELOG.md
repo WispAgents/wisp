@@ -21,6 +21,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   A phone hides the command on the row. In a "Ran N commands" card, the steps are flat rows split by hairlines. An
   opened step's output runs edge to edge under its row, like a terminal panel, instead of a box inside a band inside a
   card.
+  A failed step left in the chat reads the same way: a compact red line with its chevron first, like the "Ran N
+  commands" lines around it. Opened, it's the same card, with its output on a red tint. A step's title now shows in
+  full before its command does.
 - **A new recipe shows on New task at once.** The Recipes row under the prompt was read once when Home opened, so a
   recipe saved from + New (or edited or removed in Settings) showed only after a reload. It now follows the recipes as
   they change.

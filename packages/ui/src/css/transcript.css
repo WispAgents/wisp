@@ -152,7 +152,7 @@
   [data-kit='timeline-sublist'] [data-kit='timeline-step'][data-open] > [data-kit='timeline-row'] > [data-kit='timeline-icon'] { background: transparent; }
   [data-kit='timeline-sublist'] [data-kit='timeline-detail'] { margin: 0; }
   [data-kit='timeline-sublist'] [data-kit='timeline-detail'] > pre {
-    padding: var(--space-5) var(--space-6); background: var(--bg-2); border: 0; border-top: var(--size-hairline) solid var(--line);
+    padding: var(--space-5) var(--space-9) var(--space-5) var(--space-6); background: var(--bg-2); border: 0; border-top: var(--size-hairline) solid var(--line);
     border-radius: 0; font-size: var(--fs-xs);
   }
   [data-kit='timeline-sublist'] [data-kit='timeline-detail'] > [data-kit='env-mask'] { margin: 0; border: 0; border-top: var(--size-hairline) solid var(--line); border-radius: 0; }
@@ -201,6 +201,34 @@
   [data-kit='timeline'][data-chat] [data-kit='timeline-step'][data-group] [data-kit='timeline-group-count'] { display: none; }
   [data-kit='timeline'][data-chat] [data-kit='timeline-step'][data-group] [data-kit='timeline-trail'] { order: -1; margin-left: 0; }
   [data-kit='timeline'][data-chat] [data-kit='timeline-step'][data-group]:not([data-open]) [data-kit='timeline-chev'] { color: inherit; }
+  /* chat: a step left on the rail (an error, an edit) reads like a group's line: compact, chevron first, no icon; opened,
+     it is the same flat card, its output edge to edge under its row (owner's pick B, 2026-12-04) */
+  [data-kit='timeline'][data-chat] [data-kit='timeline-list'] > [data-kit='timeline-step']:not([data-group]) { padding-left: 0; padding-top: var(--space-1); padding-bottom: var(--space-1); }
+  [data-kit='timeline'][data-chat] [data-kit='timeline-list'] > [data-kit='timeline-step']:not([data-group]) > [data-kit='timeline-row'] {
+    flex: 0 1 auto; width: fit-content; max-width: 100%; gap: var(--space-2); min-height: var(--size-control-xs);
+    padding: 0 var(--space-2) 0 0; background: none; font-size: var(--fs-sm); color: var(--faint);
+  }
+  [data-kit='timeline'][data-chat] [data-kit='timeline-list'] > [data-kit='timeline-step']:not([data-group]) > div[data-kit='timeline-row'] { padding-left: calc(var(--size-icon-sm) + var(--space-2)); }
+  [data-kit='timeline'][data-chat] [data-kit='timeline-list'] > [data-kit='timeline-step']:not([data-group]) > button[data-kit='timeline-row']:hover { background: none; color: var(--muted); }
+  [data-kit='timeline'][data-chat] [data-kit='timeline-list'] > [data-kit='timeline-step']:not([data-group]) > [data-kit='timeline-row'] > [data-kit='timeline-icon'] { display: none; }
+  /* the step's title reads whole before its command does: the command gives way first, the title only past 70% */
+  [data-kit='timeline'][data-chat] [data-kit='timeline-list'] > [data-kit='timeline-step']:not([data-group]) > [data-kit='timeline-row'] > [data-kit='timeline-label'],
+  [data-kit='timeline'][data-chat] [data-kit='timeline-sublist'] [data-kit='timeline-row'] > [data-kit='timeline-label'] { flex-shrink: 0; max-width: 70%; }
+  [data-kit='timeline'][data-chat] [data-kit='timeline-list'] > [data-kit='timeline-step']:not([data-group]) > [data-kit='timeline-row'] > [data-kit='timeline-trail'] { display: contents; }
+  [data-kit='timeline'][data-chat] [data-kit='timeline-list'] > [data-kit='timeline-step']:not([data-group]) [data-kit='timeline-chev'] { order: -1; color: inherit; }
+  [data-kit='timeline'][data-chat] [data-kit='timeline-list'] > [data-kit='timeline-step']:not([data-group])[data-open] {
+    z-index: var(--z-raised); margin: var(--space-2) 0 var(--space-3); padding: 0;
+    border-radius: var(--radius-lg); background: var(--surface); border: var(--size-hairline) solid var(--line-2); overflow: clip;
+  }
+  [data-kit='timeline'][data-chat] [data-kit='timeline-list'] > [data-kit='timeline-step']:not([data-group])[data-open] > [data-kit='timeline-row'] {
+    width: 100%; min-height: var(--size-control-sm); padding: var(--space-2) var(--space-5) var(--space-2) var(--space-4);
+    border-bottom: var(--size-hairline) solid var(--line); border-radius: 0; background: none; color: var(--muted);
+  }
+  [data-kit='timeline'][data-chat] [data-kit='timeline-list'] > [data-kit='timeline-step']:not([data-group])[data-open] > button[data-kit='timeline-row']:hover { background: var(--bg-2); }
+  [data-kit='timeline'][data-chat] [data-kit='timeline-list'] > [data-kit='timeline-step']:not([data-group]) > [data-kit='timeline-detail'] { margin: 0; }
+  [data-kit='timeline'][data-chat] [data-kit='timeline-list'] > [data-kit='timeline-step']:not([data-group]) > [data-kit='timeline-detail'] > pre { padding: var(--space-5) var(--space-9) var(--space-5) var(--space-6); border: 0; border-radius: 0; background: var(--bg-2); }
+  [data-kit='timeline'][data-chat] [data-kit='timeline-list'] > [data-kit='timeline-step']:not([data-group])[data-tone='bad'] > [data-kit='timeline-detail'] > pre { background: var(--del-bg); }
+  [data-kit='timeline'][data-chat] [data-kit='timeline-list'] > [data-kit='timeline-step']:not([data-group]) > [data-kit='timeline-detail'] > [data-kit='env-mask'] { margin: 0; border: 0; border-bottom: var(--size-hairline) solid var(--line); border-radius: 0; }
   /* the working line closing a chat turn says what it does now, quietly: no orb, the step in muted shine */
   [data-kit='turn'][data-chat] [data-kit='working'][data-inline] { padding-left: 0; }
   [data-kit='turn'][data-chat] [data-kit='working'][data-inline] [data-kit='working-orb'] { display: none; }
