@@ -1,13 +1,13 @@
 // A task's workflow board in the main area (ADR-0120), opened from the workflow row in the task's details. Its head is a
 // task's head: the workflow's name, Back and Close to the task, and the run's actions (Stop the run, asked first; Copy
-// as workflow). Under it a breadcrumb, task › workflow, so the way back is always in sight, then where the run is (a
-// bar that fills as steps end, how long, what it cost of its budget) and the kit's RunBoard: phases as lanes, each step
+// as workflow). The head's title is a breadcrumb, task › workflow, so the way back is always in sight (only there, not
+// again under it). Under it where the run is (a bar that fills as steps end, how long, what it cost of its budget) and the kit's RunBoard: phases as lanes, each step
 // a card that opens its task, a fan-out a grid of dots. A step's task has the same row in its details, back here: the
 // navigation is task → board → step and back. The task's other runs fold into one line each; a click shows one.
 
 import { For, Show, createMemo, createSignal, type JSX } from 'solid-js';
 import type { EntityKey, PluginClient } from '@wisp/client';
-import { Box, Button, Dialog, Icon, Inline, Meter, Pill, RunBoard, Scroll, Stack, TaskHead, Text, type HeadAction } from '@wisp/ui';
+import { Box, Button, Dialog, Inline, Meter, Pill, RunBoard, Scroll, Stack, TaskHead, Text, type HeadAction } from '@wisp/ui';
 import { t } from './i18n.ts';
 import { asFormula, lanes, line, live, phaseNow, pill, share } from './model.ts';
 import { current, editRun, openTask, saveWorkflow, savedName, stopRun, useNow, useRuns } from './use.ts';
@@ -74,20 +74,12 @@ export default function Board(props: { readonly client: PluginClient; readonly p
         backLabel={t('wisp.workflows.backTo', { task: taskTitle() })}
         onBack={back}
         onClose={back}
+        parent={{ label: taskTitle(), title: t('wisp.workflows.backTo', { task: taskTitle() }), part: 'workflows.crumb.task', onClick: back }}
         bar={bar()}
       />
       <Scroll part="workflows.scroll" grow>
         <Box pad="5">
           <Stack gap="4">
-            <Inline gap="1" align="center" part="workflows.crumbs">
-              <Button part="workflows.crumb.task" variant="ghost" size="xs" icon="back" onClick={back}>
-                {taskTitle()}
-              </Button>
-              <Icon name="chevron" size="sm" />
-              <Text size="sm" weight="medium" truncate>
-                {shown()?.workflow ?? ''}
-              </Text>
-            </Inline>
             <Show when={shown()} fallback={<Text tone="muted">{t('wisp.workflows.none')}</Text>}>
               {(r) => {
                 const p = (): ReturnType<typeof pill> => pill(r());
