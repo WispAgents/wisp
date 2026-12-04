@@ -7,7 +7,7 @@ import { defineCommand, type PeerId, type PluginClient } from '@wisp/client';
 import { projectList, useRunWords, useShell } from '@wisp/shell';
 import { Button, Dialog, Field, Input, Inline, Select, Stack, Text, TextArea, useSignal } from '@wisp/ui';
 import { t } from './i18n.ts';
-import { recipeBody, recipeName, recipeParams, type RecipeDraft } from './recipe.ts';
+import { recipeBody, recipeKey, recipeName, recipeParams, type RecipeDraft } from './recipe.ts';
 import './i18n/lazy.ts';
 
 const save = defineCommand<{ peer: PeerId; draft: RecipeDraft; base?: Readonly<Record<string, unknown>> | undefined }, unknown>({
@@ -38,8 +38,9 @@ export default function RecipeEditor(props: { readonly client: PluginClient; rea
   const say = t as (k: string, v?: Readonly<Record<string, string | number>>) => string;
   // the run in the picker's words (QA r15 #3: it printed "claude · opus · high")
   const runWords = useRunWords(useShell());
-  const [name, setName] = createSignal(recipeName(props.params.name));
+  const [name, setName] = createSignal(props.params.name);
   const editing = props.params.editing;
+  const key = (): string => recipeKey(name(), props.params.name, editing);
   const [prompt, setPrompt] = createSignal(props.params.prompt);
   const from = props.params.session;
   if (from && !props.params.prompt)
@@ -62,8 +63,8 @@ export default function RecipeEditor(props: { readonly client: PluginClient; rea
     }
     setBusy(true);
     setError('');
-    const as = recipeName(name());
-    const draft = { ...props.params, name: as, prompt: prompt(), project: project(), mode: mode() };
+    const as = key();
+    const draft = { ...props.params, name: name(), key: as, prompt: prompt(), project: project(), mode: mode() };
     (editing ? c.run(saved, { peer: c.home }).then((all) => all.find((r) => r['name'] === editing)) : Promise.resolve(undefined))
       .then((base) => c.run(save, { peer: c.home, draft, base }))
       .then(() => (editing && editing !== as ? c.run(removeOld, { peer: c.home, name: editing }) : undefined))
@@ -99,7 +100,7 @@ export default function RecipeEditor(props: { readonly client: PluginClient; rea
       }
     >
       <Stack gap="4">
-        <Field label={say('automations.recipe.name')} {...(recipeName(name()) && recipeName(name()) !== name().trim() && { hint: say('automations.recipe.savedAs', { name: recipeName(name()) }) })}>
+        <Field label={say('automations.recipe.name')} {...(key() && key() !== name().trim() && { hint: say('automations.recipe.savedAs', { name: key() }) })}>
           <Input value={name()} onInput={setName} maxLength={60} spellcheck={false} placeholder={say('automations.recipe.namePlaceholder')} autofocus />
         </Field>
         <Field
