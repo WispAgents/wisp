@@ -17,4 +17,8 @@ link?: string,
 /**
  * a terminal method's program (empty: the agent's own command) and its arguments
  */
-command?: string, args?: Array<string>, env?: { [key in string]: string }, };
+command?: string, args?: Array<string>, env?: { [key in string]: string }, 
+/**
+ * a key method whose one key goes in `authenticate`'s `_meta["api-key"]`, not in the env (ADR-0166)
+ */
+inAuthenticate?: boolean, };

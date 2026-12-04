@@ -135,6 +135,8 @@ test('a_harness_that_can_t_run_opens_its_set_up_page_and_back_shows_the_one_in_u
   rowNamed('opencode')?.click();
   await until(() => title() === 'opencode');
   expect(document.querySelector('[data-test="setup"]')?.textContent).toBe('Install opencode');
+  // its sign-in or set-up sits in the page's inset, never flush to the sheet's edge (the user's screenshot, 2026-12-04)
+  expect(document.querySelector('[data-test="setup"]')?.parentElement?.getAttribute('data-kit')).toBe('hs-body');
   back()?.click();
   await until(() => title() === 'Agent');
   expect(log).toEqual(['preview:opencode', 'preview:claude']);

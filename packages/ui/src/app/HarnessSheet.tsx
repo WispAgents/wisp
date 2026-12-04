@@ -99,7 +99,8 @@ export function HarnessSheet(props: HarnessPickerProps & { readonly close: () =>
       if (!r) return null;
       return <Radios part="runner.sheet.vary" options={r.options.map((o) => ({ id: o.id, label: o.label, hint: o.title }))} value={r.value} onPick={pick(r.onPick)} />;
     }
-    if (at.k === 'body') return p().body ?? <List pane={p()} />;
+    // the harness's own page (its sign-in, how to set it up): inset like the first page's body, never flush to the edge
+    if (at.k === 'body') return p().body === undefined ? <List pane={p()} /> : <div data-kit="hs-body">{p().body}</div>;
     return <List pane={p()} search />;
   };
   return (

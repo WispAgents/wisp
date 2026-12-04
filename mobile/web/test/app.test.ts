@@ -53,6 +53,32 @@ test('the_app_opens_on_computers: never inside a task, whatever the last place w
   phone.client.dispose();
 });
 
+test('a_back_gestures_commit_with_no_native_back_after_it_goes_back: the iPhone edge swipe (ADR-0165)', async () => {
+  const w = phoneWindow('ios');
+  const heard = new Map<string, ((e: Event) => void)[]>();
+  Object.assign(w, { addEventListener: (type: string, fn: (e: Event) => void) => void heard.set(type, [...(heard.get(type) ?? []), fn]) });
+  const send = (detail: unknown): void => {
+    for (const fn of heard.get('wisp-back') ?? []) fn({ detail } as unknown as Event);
+  };
+  const phone = await bootPhone({
+    build: 'test',
+    window: w,
+    bridge: fakeBridge([ssh('a', { name: 'Studio' })]),
+    client: { history: memoryHistory('/'), timers: fakeTimers() },
+    createShell: (client) => {
+      client.plugin('phone').registerView({ id: COMPUTERS_VIEW, slot: 'main', parse: () => null as Json });
+    },
+  });
+  const computers = { kind: 'view', id: COMPUTERS_VIEW, params: null };
+  assert.deepEqual(phone.client.nav.nav().main, computers);
+  send({ phase: 'start', edge: 'left' });
+  send({ phase: 'progress', edge: 'left', progress: 0.7 });
+  assert.deepEqual(phone.client.nav.nav().main, computers, 'the gesture alone moves nothing');
+  send({ phase: 'commit' });
+  assert.deepEqual(phone.client.nav.nav().main, { kind: 'home' }, 'its commit is the app’s Back');
+  phone.client.dispose();
+});
+
 test('the_phone_sets_its_look_on_the_root: Material 3 on Android, HIG on iOS', () => {
   for (const kind of ['android', 'ios'] as const) {
     const w = phoneWindow(kind);

@@ -31,6 +31,9 @@
   :root[data-platform='ios']:active-view-transition-type(step-next)::view-transition-new(root) { animation-name: k-ios-push-in; }
   :root[data-platform='ios']:active-view-transition-type(step-prev)::view-transition-old(root) { animation-name: k-ios-pop-out; }
   :root[data-platform='ios']:active-view-transition-type(step-prev)::view-transition-new(root) { animation-name: k-ios-page-in-start; }
+  /* the edge swipe (back-scrub.ts drives it): the pop, following the finger 1:1 */
+  :root[data-platform='ios']:active-view-transition-type(back-from-left)::view-transition-old(root) { animation-name: k-ios-pop-out; animation-timing-function: linear; z-index: 1; box-shadow: var(--elev-2); }
+  :root[data-platform='ios']:active-view-transition-type(back-from-left)::view-transition-new(root) { animation-name: k-ios-pop-under; animation-timing-function: linear; }
   :root[data-platform='ios']:active-view-transition-type(tab)::view-transition-old(root),
   :root[data-platform='ios']:active-view-transition-type(tab)::view-transition-new(root) { animation: none; }
 
@@ -39,11 +42,13 @@
     :root[data-platform='ios']:active-view-transition-type(forward)::view-transition-old(root),
     :root[data-platform='ios']:active-view-transition-type(back)::view-transition-old(root),
     :root[data-platform='ios']:active-view-transition-type(step-next)::view-transition-old(root),
-    :root[data-platform='ios']:active-view-transition-type(step-prev)::view-transition-old(root) { animation: k-ios-fade-out 150ms linear both; box-shadow: none; }
+    :root[data-platform='ios']:active-view-transition-type(step-prev)::view-transition-old(root),
+    :root[data-platform='ios']:active-view-transition-type(back-from-left)::view-transition-old(root) { animation: k-ios-fade-out 150ms linear both; box-shadow: none; }
     :root[data-platform='ios']:active-view-transition-type(forward)::view-transition-new(root),
     :root[data-platform='ios']:active-view-transition-type(back)::view-transition-new(root),
     :root[data-platform='ios']:active-view-transition-type(step-next)::view-transition-new(root),
-    :root[data-platform='ios']:active-view-transition-type(step-prev)::view-transition-new(root) { animation: k-ios-fade-in 150ms linear both; box-shadow: none; }
+    :root[data-platform='ios']:active-view-transition-type(step-prev)::view-transition-new(root),
+    :root[data-platform='ios']:active-view-transition-type(back-from-left)::view-transition-new(root) { animation: k-ios-fade-in 150ms linear both; box-shadow: none; }
   }
 
   @keyframes k-ios-push-in { from { transform: translateX(100%); } }
@@ -59,7 +64,7 @@
      browser's small pop */
   :root[data-platform='ios'] [data-kit='menu'][data-state='open'],
   :root[data-platform='ios'] [data-kit='listbox'][data-state='open'],
-  :root[data-platform='ios'] [data-kit='popover'][data-state='open'] { transform-origin: var(--transform-origin, top center); animation: k-ios-pop-in var(--spring-snappy-dur) var(--spring-snappy); }
+  :root[data-platform='ios'] [data-kit='popover'][data-state='open'] { transform-origin: var(--transform-origin, top center); animation: k-ios-menu-in var(--spring-snappy-dur) var(--spring-snappy); }
 
   /* Overlays leave as they came (ADR-0165): motion/leave.ts lays a copy where the overlay was, then this plays its exit */
   :root[data-platform='ios'] [data-leaving][data-leave-wrap] { pointer-events: none !important; } /* !important: a leaving copy is never a target, whatever its positioner says */
@@ -71,13 +76,13 @@
   :root[data-platform='ios'] [data-leaving='backdrop']:not([data-leave-wrap]),
   :root[data-platform='ios'] [data-leaving='backdrop'][data-leave-wrap] > [data-kit] { animation: k-ios-fade-out var(--dur-medium) ease-out both !important; } /* !important: a leaving copy (motion/leave.ts) must drop every rule of the overlay it copies: higher-specificity look rules (the dialog's :not()s) */
   :root[data-platform='ios'] [data-leaving='menu']:not([data-leave-wrap]),
-  :root[data-platform='ios'] [data-leaving='menu'][data-leave-wrap] > [data-kit] { animation: k-ios-pop-out var(--dur-short) cubic-bezier(0.32, 0.72, 0, 1) both !important; transform-origin: var(--transform-origin, top center); } /* !important: a leaving copy (motion/leave.ts) must drop every rule of the overlay it copies: higher-specificity look rules (the dialog's :not()s) */
+  :root[data-platform='ios'] [data-leaving='menu'][data-leave-wrap] > [data-kit] { animation: k-ios-menu-out var(--dur-short) cubic-bezier(0.32, 0.72, 0, 1) both !important; transform-origin: var(--transform-origin, top center); } /* !important: a leaving copy (motion/leave.ts) must drop every rule of the overlay it copies: higher-specificity look rules (the dialog's :not()s) */
   :root[data-platform='ios'] [data-leaving='listbox']:not([data-leave-wrap]),
-  :root[data-platform='ios'] [data-leaving='listbox'][data-leave-wrap] > [data-kit] { animation: k-ios-pop-out var(--dur-short) cubic-bezier(0.32, 0.72, 0, 1) both !important; transform-origin: var(--transform-origin, top center); } /* !important: a leaving copy (motion/leave.ts) must drop every rule of the overlay it copies: higher-specificity look rules (the dialog's :not()s) */
+  :root[data-platform='ios'] [data-leaving='listbox'][data-leave-wrap] > [data-kit] { animation: k-ios-menu-out var(--dur-short) cubic-bezier(0.32, 0.72, 0, 1) both !important; transform-origin: var(--transform-origin, top center); } /* !important: a leaving copy (motion/leave.ts) must drop every rule of the overlay it copies: higher-specificity look rules (the dialog's :not()s) */
   :root[data-platform='ios'] [data-leaving='popover']:not([data-leave-wrap]),
-  :root[data-platform='ios'] [data-leaving='popover'][data-leave-wrap] > [data-kit] { animation: k-ios-pop-out var(--dur-short) cubic-bezier(0.32, 0.72, 0, 1) both !important; transform-origin: var(--transform-origin, top center); } /* !important: a leaving copy (motion/leave.ts) must drop every rule of the overlay it copies: higher-specificity look rules (the dialog's :not()s) */
+  :root[data-platform='ios'] [data-leaving='popover'][data-leave-wrap] > [data-kit] { animation: k-ios-menu-out var(--dur-short) cubic-bezier(0.32, 0.72, 0, 1) both !important; transform-origin: var(--transform-origin, top center); } /* !important: a leaving copy (motion/leave.ts) must drop every rule of the overlay it copies: higher-specificity look rules (the dialog's :not()s) */
   :root[data-platform='ios'] [data-leaving='context']:not([data-leave-wrap]),
-  :root[data-platform='ios'] [data-leaving='context'][data-leave-wrap] > [data-kit] { animation: k-ios-pop-out var(--dur-short) cubic-bezier(0.32, 0.72, 0, 1) both !important; } /* !important: a leaving copy (motion/leave.ts) must drop every rule of the overlay it copies: higher-specificity look rules (the dialog's :not()s) */
+  :root[data-platform='ios'] [data-leaving='context'][data-leave-wrap] > [data-kit] { animation: k-ios-menu-out var(--dur-short) cubic-bezier(0.32, 0.72, 0, 1) both !important; } /* !important: a leaving copy (motion/leave.ts) must drop every rule of the overlay it copies: higher-specificity look rules (the dialog's :not()s) */
   :root[data-platform='ios'] [data-leaving='tooltip']:not([data-leave-wrap]),
   :root[data-platform='ios'] [data-leaving='tooltip'][data-leave-wrap] > [data-kit] { animation: k-ios-fade-out var(--dur-short) linear both !important; } /* !important: a leaving copy (motion/leave.ts) must drop every rule of the overlay it copies: higher-specificity look rules (the dialog's :not()s) */
   @media (prefers-reduced-motion: reduce) {
@@ -85,6 +90,7 @@
     :root[data-platform='ios'] [data-leaving] > [data-kit] { animation: none !important; }
   }
   @keyframes k-ios-sheet-out { to { transform: translateY(100%); } }
-  @keyframes k-ios-pop-in { from { opacity: 0; transform: scale(0.6); } }
-  @keyframes k-ios-pop-out { to { opacity: 0; transform: scale(0.8); } }
+  /* a menu's own names: the page's pop (k-ios-pop-out) slides; one name, one animation per look */
+  @keyframes k-ios-menu-in { from { opacity: 0; transform: scale(0.6); } }
+  @keyframes k-ios-menu-out { to { opacity: 0; transform: scale(0.8); } }
 }

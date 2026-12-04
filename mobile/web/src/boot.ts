@@ -96,6 +96,8 @@ export async function bootPhone(o: PhoneOptions): Promise<Phone> {
   followComputers(client, bridge, client.scope, computers);
   openOnComputers(client);
   client.scope.add(bridge.onBack(() => back(client, bridge, o.tasksReady)));
+  // a Back gesture's commit that no native Back follows (the iPhone's edge swipe): the same Back as Android's (ADR-0165)
+  client.scope.add(platform.onBack((e) => void (e.phase === 'commit' && back(client, bridge, o.tasksReady))));
   const hidden = (): void => {
     if (w.document.visibilityState === 'hidden') void client.flush();
     else client.peers.resume();

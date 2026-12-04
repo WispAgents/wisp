@@ -6,6 +6,7 @@ use std::sync::PoisonError;
 use serde_json::Value;
 use wisp_acp_api::{AcpView, AddArgs, AgentRow, EnvVar, RegistryEntry, RegistryView, TestResult, UpdateArgs, env_plan};
 use wisp_acp_core::AgentSpec;
+use wisp_acp_core::auth::KeyAuth;
 #[cfg(test)]
 use wisp_acp_core::registry::Via;
 use wisp_acp_core::registry::{self, Entry};
@@ -41,6 +42,14 @@ pub(crate) async fn reveal(ctx: &Ctx, id: &str, env: &BTreeMap<String, String>) 
         }
     }
     out
+}
+
+/// The key a method takes in `authenticate`, read from secrets.json (ADR-0166); none when it isn't set.
+pub(crate) async fn reveal_auth(ctx: &Ctx, id: &str, spec: &AgentSpec) -> Option<KeyAuth> {
+    let a = spec.auth.as_ref()?;
+    let got = reveal(ctx, id, &BTreeMap::from([(String::new(), a.key.clone())])).await;
+    let key = got.into_values().next().filter(|k| !k.is_empty() && !k.starts_with(SECRET_REF))?;
+    Some(KeyAuth { method: a.method.clone(), key })
 }
 
 fn line_of(spec: &AgentSpec) -> String {
@@ -345,7 +354,8 @@ pub(crate) async fn test(st: &State, id: &str) -> Result<TestResult> {
     st.testing.lock().unwrap_or_else(PoisonError::into_inner).insert(id.to_owned());
     publish(st).await;
     let env = reveal(&st.ctx, id, &spec.env).await;
-    let r = crate::test::run(&st.ctx, &spec, &env, now(st)).await;
+    let auth = reveal_auth(&st.ctx, id, &spec).await;
+    let r = crate::test::run(&st.ctx, &spec, &env, auth, now(st)).await;
     st.testing.lock().unwrap_or_else(PoisonError::into_inner).remove(id);
     if let Ok(s) = st.store() {
         let _ = store::put_memo(&s, &store::test_key(id), serde_json::to_value(&r).unwrap_or(Value::Null)).await;

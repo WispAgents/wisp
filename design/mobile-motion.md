@@ -93,6 +93,23 @@ New task FAB, not built yet.
   The scrim's copy always sits under the surface's. Under reduced motion nothing animates out.
 - **Switch:** Settings → General → *Animations* (`shell.motion.pages`, this device, off by default: D-0023), shown only
   in the phone apps; it turns on page transitions and overlay motion together.
-- **Not built yet:** Back by gesture (predictive Back / the edge swipe scrubbing the Back transition: the Android side
-  sends only one `back` today, not the gesture's progress), the New task container transform, the picture viewer's
-  container transform.
+- **Back by gesture** (rule 4): `packages/shell/src/frame/back-gesture.ts` (`test/back-gesture.test.ts`) takes the
+  platform's Back events (wired by `back-gesture-wire.ts`, which the shell loads with `import()` in a phone look only). When a gesture starts and its Back is a page's (`navMotion` says `back`: a task to its list),
+  the kit's `scrubBack(edge, update)` (`packages/ui/src/motion/back-scrub.ts`) starts a root view transition typed
+  `back-from-left` / `back-from-right` with the Back navigation as its update, pauses its animations and sets their time
+  from the gesture's progress. Android drives the first 70 % (the page shrinks to .9, moves (width/20 − 8) dp toward the
+  finger, rounds to `--radius-xl`, the list still under it); letting go plays the rest in at most 200 ms (it fades out
+  shrinking to .88). The iPhone's pop follows the finger 1:1, linear, and finishes in at most 250 ms. A cancel plays it
+  back in at most 250 ms, `restore`s what was open (history as it was) under the old page's picture, then lifts it. The
+  release is the app's Back itself (`boot.ts back()`): the gesture holds Back (`nav.holdBack`) while it runs, so the
+  release finishes it instead of going Back twice. Any other Back (an overlay, New task, nothing to go back to) isn't
+  scrubbed. Under reduced motion the gesture scrubs a cross-fade.
+  - **Android:** `MainActivity`'s `OnBackPressedCallback` sends `handleOnBackStarted` / `Progressed` / `Cancelled` to
+    the page as `wisp-back` events (only while the bundle takes Back); letting go is `handleOnBackPressed`, as for the
+    button. Predictive Back is on by default from targetSdk 36.
+  - **iPhone:** the app's web view has no edge swipe, so the kit's `bindEdgeBack` stands in: a touch starting in the
+    24 px left edge zone (the one every other gesture leaves to the system) that moves right is Back; past half the
+    width or a flick commits. The shell sends it on as the same `wisp-back` events, and `boot.ts` goes Back on its
+    commit. The touch is followed on the element it started on: Back takes that page out of the document, and a
+    detached element's touches no longer reach the window.
+- **Not built yet:** the New task container transform, the picture viewer's container transform.
