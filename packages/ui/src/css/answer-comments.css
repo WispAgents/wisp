@@ -36,8 +36,6 @@
     [data-kit='cmt-add']::before { content: ''; position: absolute; inset: -5px; }
     [data-kit='cmt-add'][data-whole] { opacity: 1; transform: none; pointer-events: auto; }
   }
-  /* a block that is one control (a task's card): a tap opens it, so on touch its Comment stays up (the phone apps are touch) */
-  :root[data-platform] [data-kit='cmt-add'][data-whole] { opacity: 1; transform: none; pointer-events: auto; }
 
   /* marks: a number at the end of the words, a ring and a corner number on a whole block */
   [data-kit='cmt-mark'] {

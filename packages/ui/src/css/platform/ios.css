@@ -1489,6 +1489,11 @@
   :root[data-platform='ios'] [data-part~='side.pr.check'],
   :root[data-platform='ios'] [data-part~='pr.strip.check'] { min-width: var(--tap-min); min-height: var(--tap-min); }
   :root[data-platform='ios'] [data-kit='cmt-add'] { width: var(--tap-min); height: var(--tap-min); top: calc(var(--tap-min) / -2); right: calc(var(--space-4) * -1); }
+  /* the app is touch at any pointer: a block that is one control (a task's card) keeps its Comment up (a tap opens it),
+     and the comment card's hint has no ⌘↵ */
+  :root[data-platform='ios'] [data-kit='cmt-add'][data-whole] { opacity: 1; transform: none; pointer-events: auto; }
+  :root[data-platform='ios'] [data-kit='cmt-hint'][data-touch-alt] { display: none; }
+  :root[data-platform='ios'] [data-kit='cmt-hint'][data-touch] { display: block; }
   /* QA phone r3 #3: the goal line says what it's for, as a native form names its field (v1's narrow box gave the label's
      room to the condition; the hint now gives way with "…") */
   :root[data-platform='ios'] [data-kit='lg-k'] > [data-text='control'] { display: inline; }
