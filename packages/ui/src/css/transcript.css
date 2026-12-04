@@ -145,9 +145,15 @@
   [data-kit='timeline-sublist'] [data-kit='timeline-icon'] { width: var(--size-icon); height: var(--size-icon); background: transparent; }
   [data-kit='timeline-sublist'] button[data-kit='timeline-row']:hover > [data-kit='timeline-icon'],
   [data-kit='timeline-sublist'] [data-kit='timeline-step'][data-open] > [data-kit='timeline-row'] > [data-kit='timeline-icon'] { background: transparent; }
-  [data-kit='timeline-sublist'] [data-kit='timeline-detail'] { margin: var(--space-1) var(--space-3) var(--space-3) var(--space-8); }
+  /* an opened step in a group's card is one block, not a box in a band in a card: its row and its output share the
+     band, and the output lines up with the label (row padding + icon + gap) and keeps the row's right padding */
+  [data-kit='timeline-sublist'] > [data-kit='timeline-step'][data-open] { border-radius: var(--radius-sm); background: var(--bg-2); }
+  [data-kit='timeline-sublist'] > [data-kit='timeline-step'][data-open] > [data-kit='timeline-row'] { background: none; }
+  [data-kit='timeline-sublist'] [data-kit='timeline-detail'] {
+    margin: 0 var(--space-4) var(--space-4) var(--sub-lead, calc(var(--space-3) + var(--size-icon) + var(--space-4)));
+  }
   [data-kit='timeline-sublist'] [data-kit='timeline-detail'] > pre {
-    padding: var(--space-4) var(--space-5); background: var(--bg-2); border-radius: var(--radius-sm); font-size: var(--fs-xs);
+    padding: var(--space-4) var(--space-5); background: var(--surface); border-radius: var(--radius-sm); font-size: var(--fs-xs);
   }
   [data-kit='timeline-end-slot'] { flex: none; margin-left: var(--space-3); }
   [data-kit='timeline-detail'] { position: relative; grid-column: 1 / -1; min-width: 0; margin: var(--space-1) 0 var(--space-4) var(--space-8); animation: kit-rise var(--dur-base) var(--ease); }
@@ -193,6 +199,8 @@
   [data-kit='timeline'][data-chat] [data-kit='timeline-step'][data-group] > button[data-kit='timeline-row'] > [data-kit='timeline-icon'],
   [data-kit='timeline'][data-chat] [data-kit='timeline-step'][data-group] [data-kit='timeline-group-count'] { display: none; }
   [data-kit='timeline'][data-chat] [data-kit='timeline-step'][data-group] [data-kit='timeline-trail'] { order: -1; margin-left: 0; }
+  /* chat puts a step's chevron first, so its label (and its opened output) starts one chevron and gap further in */
+  [data-kit='timeline'][data-chat] [data-kit='timeline-sublist'] { --sub-lead: calc(var(--space-3) + var(--size-icon-sm) + var(--space-4) + var(--size-icon) + var(--space-4)); }
   [data-kit='timeline'][data-chat] [data-kit='timeline-step'][data-group]:not([data-open]) [data-kit='timeline-chev'] { color: inherit; }
   /* the working line closing a chat turn says what it does now, quietly: no orb, the step in muted shine */
   [data-kit='turn'][data-chat] [data-kit='working'][data-inline] { padding-left: 0; }

@@ -18,7 +18,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **A command in the transcript reads like v1 again.** An opened command step wrapped its title onto two lines beside
   the command, and the command sat in a grey chip. The command is now faint text after the title, like in v1. Opening a
   step moves it into the output box as a `$ command` first line, above a dashed rule, so the title stays on one line.
-  A phone hides the command on the row.
+  A phone hides the command on the row. In a group's card, an opened step is one grey band. Its output box lines up
+  under the title, so it's no longer a box inside a band inside a card.
 - **A new recipe shows on New task at once.** The Recipes row under the prompt was read once when Home opened, so a
   recipe saved from + New (or edited or removed in Settings) showed only after a reload. It now follows the recipes as
   they change.
