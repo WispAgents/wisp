@@ -21,6 +21,15 @@ test('there_is_a_sheet_per_phone_look_with_the_frame_and_navigation_variants', (
 // every ban below is @wisp/tokens' platformSheetProblems, which `npm run check`'s css rule runs too (rounds 288, 291)
 const banned = (rule: PlatformSheetRule): string[] => every.flatMap((s) => platformSheetProblems(s.look, s.raw).filter((p) => p.kind === rule).map((p) => `${p.line}: ${p.message}`));
 
+test('a_keyframes_name_is_defined_once_per_look_across_its_sheets', () => {
+  // a look's sheet and its lazy parts share one document: a second @keyframes of a name silently replaces the first
+  // (the iPhone's page pop once shrank like a menu)
+  for (const look of ['android', 'ios']) {
+    const names = every.filter((s) => s.look === look).flatMap((s) => [...s.css.matchAll(/@keyframes ([\w-]+)/g)].map((m) => m[1]));
+    expect(names.filter((n, i) => names.indexOf(n) !== i), look).toEqual([]);
+  }
+});
+
 test('every_platform_rule_sits_in_layer_kit_under_its_own_look', () => {
   for (const s of sheets) expect(rules(s.css).length, s.look).toBeGreaterThan(20);
   expect(banned('platform-scope')).toEqual([]);

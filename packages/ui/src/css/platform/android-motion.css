@@ -31,6 +31,14 @@
   :root[data-platform='android']::view-transition-new(phone-nav) { animation: none; }
   :root[data-platform='android']::view-transition-old(phone-nav) { display: none; }
 
+  /* predictive Back (back-scrub.ts drives it): the page shrinks to .9, moves (width/20 − 8 dp) the way the finger goes
+     and rounds its corners over the list, which shows under it; the gesture runs the first 70 %, letting go the rest
+     (it fades out shrinking to .88) */
+  :root[data-platform='android']:active-view-transition-type(back-from-left)::view-transition-old(root) { animation: k-android-pb-out-left var(--dur-medium) linear both; z-index: 1; }
+  :root[data-platform='android']:active-view-transition-type(back-from-right)::view-transition-old(root) { animation: k-android-pb-out-right var(--dur-medium) linear both; z-index: 1; }
+  :root[data-platform='android']:active-view-transition-type(back-from-left)::view-transition-new(root),
+  :root[data-platform='android']:active-view-transition-type(back-from-right)::view-transition-new(root) { animation: k-android-pb-under var(--dur-medium) linear both; }
+
   /* reduced motion: a 150 ms cross-fade, no slide, no scale */
   @media (prefers-reduced-motion: reduce) {
     :root[data-platform='android']:active-view-transition-type(forward)::view-transition-old(root),
@@ -43,6 +51,10 @@
     :root[data-platform='android']:active-view-transition-type(step-next)::view-transition-new(root),
     :root[data-platform='android']:active-view-transition-type(step-prev)::view-transition-new(root),
     :root[data-platform='android']:active-view-transition-type(tab)::view-transition-new(root) { animation: k-android-fade-in 150ms linear both; }
+    :root[data-platform='android']:active-view-transition-type(back-from-left)::view-transition-old(root),
+    :root[data-platform='android']:active-view-transition-type(back-from-right)::view-transition-old(root) { animation: k-android-fade-out var(--dur-medium) linear both; }
+    :root[data-platform='android']:active-view-transition-type(back-from-left)::view-transition-new(root),
+    :root[data-platform='android']:active-view-transition-type(back-from-right)::view-transition-new(root) { animation: none; }
   }
 
   @keyframes k-android-axis-out-start { 35% { opacity: 0; } to { opacity: 0; transform: translateX(calc(-1 * var(--page-shift))); } }
@@ -51,6 +63,18 @@
   @keyframes k-android-axis-in-start { from { opacity: 0; transform: translateX(calc(-1 * var(--page-shift))); } 30% { opacity: 0; } }
   @keyframes k-android-fade-out { to { opacity: 0; } }
   @keyframes k-android-fade-in { from { opacity: 0; } }
+  @keyframes k-android-pb-out-left {
+    from { clip-path: inset(0 round var(--space-0)); }
+    70% { opacity: 1; transform: translateX(calc(5vw - var(--space-4))) scale(0.9); clip-path: inset(0 round var(--radius-xl)); }
+    to { opacity: 0; transform: translateX(calc(5vw - var(--space-4))) scale(0.88); clip-path: inset(0 round var(--radius-xl)); }
+  }
+  @keyframes k-android-pb-out-right {
+    from { clip-path: inset(0 round var(--space-0)); }
+    70% { opacity: 1; transform: translateX(calc(var(--space-4) - 5vw)) scale(0.9); clip-path: inset(0 round var(--radius-xl)); }
+    to { opacity: 0; transform: translateX(calc(var(--space-4) - 5vw)) scale(0.88); clip-path: inset(0 round var(--radius-xl)); }
+  }
+  /* the list under it holds still and shows through as the page shrinks */
+  @keyframes k-android-pb-under { from { opacity: 1; } }
   @keyframes k-android-fade-through { from { opacity: 0; transform: scale(0.92); } }
 
   /* Menus, lists and popovers open the M3 way, from where they're anchored (Zag's --transform-origin), not the

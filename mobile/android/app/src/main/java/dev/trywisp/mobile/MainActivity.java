@@ -12,6 +12,7 @@ import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebView;
+import androidx.activity.BackEventCompat;
 import androidx.activity.OnBackPressedCallback;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
@@ -104,7 +105,25 @@ public class MainActivity extends BridgeActivity {
         });
         // Back goes back in the WebView: from wisp's page to the machines list, and closes an open
         // sheet there (it pushes a history entry). Only with nothing to go back to does it leave.
+        // Predictive Back (Android 14+, on by default from targetSdk 36): while the bundle takes Back, the gesture's
+        // start, progress and cancel go to the page as `wisp-back` events, which draws the page going back under the
+        // finger (ADR-0165); letting go is handleOnBackPressed, as for the button.
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackStarted(BackEventCompat e) {
+                gesture("{phase:'start',edge:'" + edgeOf(e) + "'}");
+            }
+
+            @Override
+            public void handleOnBackProgressed(BackEventCompat e) {
+                gesture("{phase:'progress',edge:'" + edgeOf(e) + "',progress:" + Math.max(0f, Math.min(1f, e.getProgress())) + "}");
+            }
+
+            @Override
+            public void handleOnBackCancelled() {
+                gesture("{phase:'cancel'}");
+            }
+
             @Override
             public void handleOnBackPressed() {
                 if (WispSshPlugin.back()) return; // the bundle (v2) closes what's open, or calls leave
@@ -118,6 +137,17 @@ public class MainActivity extends BridgeActivity {
                 setEnabled(true);
             }
         });
+    }
+
+    private static String edgeOf(BackEventCompat e) {
+        return e.getSwipeEdge() == BackEventCompat.EDGE_RIGHT ? "right" : "left";
+    }
+
+    /** A Back gesture event to the page (shell platform/capacitor.ts nativeBack), only while the bundle takes Back. */
+    private void gesture(String detail) {
+        if (!WispSshPlugin.takesBack()) return;
+        WebView web = getBridge().getWebView();
+        web.evaluateJavascript("window.dispatchEvent(new CustomEvent('wisp-back',{detail:" + detail + "}))", null);
     }
 
     @Override
