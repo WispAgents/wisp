@@ -118,14 +118,16 @@ pub struct SigninArgs {
 pub struct OauthFinishArgs {
     /// the callback's query: `state`, `code`, or `error` and `error_description`
     #[serde(default)]
+    #[ts(as = "Option<BTreeMap<String, String>>", optional)]
     pub query: BTreeMap<String, String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct TokenArgs {
     pub id: String,
     /// the server refused the one it had: refresh even if it hasn't run out
     #[serde(default)]
+    #[ts(as = "Option<bool>", optional)]
     pub force: bool,
 }
 
@@ -265,7 +267,7 @@ command!(
     "connectors:oauthFinish",
     false,
     OauthFinishArgs,
-    SignedInName
+    SignedInName; typed
 );
 command!(
     /// The proxy's fresh token: wisp is the only writer of tokens, so the proxy never refreshes itself.
@@ -274,7 +276,7 @@ command!(
     "connectors:token",
     false,
     TokenArgs,
-    TokenOut
+    TokenOut; typed
 );
 command!(
     /// What the proxy runs for one connector, with its secret values: the proxy's token only.
@@ -283,7 +285,7 @@ command!(
     "connectors:spec",
     true,
     IdArgs,
-    ProxySpec
+    ProxySpec; typed
 );
 command!(
     /// The `mcpServers` a turn gets (also [`crate::ConnectorsService`], for the runner's hot path).
@@ -292,7 +294,7 @@ command!(
     "connectors:forTurn",
     true,
     TurnQuery,
-    McpServers
+    McpServers; typed
 );
 command!(
     /// `wisp_connectors`

@@ -26,6 +26,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   call: the section goes at once, one toast says how many stopped (and how many couldn't), and a stopped process stays
   off the list until its kill is due.
 
+- **The CLI refuses a mistyped flag on every built-in command** (#1161). About 45 commands (`git`, `sandbox`, `share`,
+  `resources`, `learn`, `telemetry feedback`, `channels`, `connectors oauth-finish|token|spec|for-turn`) declared no
+  argument type, so the CLI passed any `--flag` through and the server dropped the ones it didn't know:
+  `wisp git commit --message m --al` committed without `--all`, and `wisp sandbox drop --task T --machin bee` would
+  have dropped every sandbox of the task. Each now lists its flags in `--help`, refuses one it doesn't take (exit 2),
+  takes its required fields as words, and its MCP tool has a real input schema.
+
 - **The Steward shows on the PR an agent opened from its own branch.** wisp makes a task's worktree on `wisp/<task>`,
   and agents often make their own branch there (`fix/stop-all`) and open the PR from it. wisp kept the old branch name,
   so that PR counted as an attached one: no Steward row, Ship it pushing the old branch, a merge deleting the wrong

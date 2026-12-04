@@ -99,11 +99,12 @@ macro_rules! typed_command {
 #[derive(Debug, Clone, Default, Serialize, Deserialize, ts_rs::TS)]
 pub struct Empty {}
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 pub struct SendArgs {
     pub msg: Msg,
     /// the task it's about: its buttons (Stop) act on it. Additive (2026-11-17, TRY-23).
     #[serde(default, rename = "sessionId", skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub session_id: Option<String>,
 }
 
@@ -112,11 +113,13 @@ pub struct Sent {
     pub sent: u32,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct NotifyArgs {
     pub session_id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// the task's list row
+    #[ts(type = "Record<string, unknown>", optional)]
     pub summary: Option<SummaryView>,
 }
 
@@ -125,22 +128,27 @@ pub struct Line {
     pub line: String,
 }
 
-/// A message the grid held for this cloud wisp (`POST /api/channels/inbound`).
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+// (`POST /api/channels/inbound`)
+/// A message the grid held for this cloud wisp.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, ts_rs::TS)]
 pub struct InboundArgs {
     pub channel: String,
     #[serde(default)]
+    #[ts(as = "Option<Headers>", optional)]
     pub headers: Headers,
     /// the raw body, base64: the channel's signature is over these exact bytes
     pub body: String,
     /// when the grid took it, ms
     #[serde(default)]
+    #[ts(type = "number", optional)]
     pub at: i64,
     /// messages the grid lost for this channel before this one
     #[serde(default)]
+    #[ts(as = "Option<u32>", optional)]
     pub dropped: u32,
     /// the grid's delivery mark was present and good
     #[serde(default)]
+    #[ts(as = "Option<bool>", optional)]
     pub verified: bool,
 }
 
@@ -150,7 +158,7 @@ pub struct HttpOut {
     pub body: Value,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 pub struct ChannelArg {
     pub channel: String,
 }
@@ -164,12 +172,12 @@ pub struct ExtraArgs {
 typed_command!(View, "channels.view", Empty, Value, read_only = true);
 command!(Update, "channels.update", Value, Value, ts = UPDATE_TS);
 typed_command!(Test, "channels.test", TestArgs, Vec<Tested>);
-command!(SendNotice, "channels.send", SendArgs, Sent);
-command!(Notify, "channels.notify", NotifyArgs, Empty);
-command!(Act, "channels.act", ActArgs, Line);
-command!(Inbound, "channels.inbound", InboundArgs, HttpOut);
+typed_command!(SendNotice, "channels.send", SendArgs, Sent);
+typed_command!(Notify, "channels.notify", NotifyArgs, Empty);
+typed_command!(Act, "channels.act", ActArgs, Line);
+typed_command!(Inbound, "channels.inbound", InboundArgs, HttpOut);
 typed_command!(Routed, "channels.routed", Value, HttpOut);
-command!(Rotate, "channels.rotate", ChannelArg, HttpOut);
+typed_command!(Rotate, "channels.rotate", ChannelArg, HttpOut);
 command!(Extra, "channels.extra", ExtraArgs, Value, ts = EXTRA_TS, read_only = true);
 typed_command!(Refresh, "channels.refresh", Empty, Empty);
 typed_command!(PhoneView, "channels.status", Empty, PhoneStatus, read_only = true);

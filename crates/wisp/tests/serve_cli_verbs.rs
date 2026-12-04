@@ -772,3 +772,37 @@ async fn with_auto_off_router_and_any_words_is_refused_and_makes_no_task() {
     assert_eq!(api.cmd("runtime.list", json!({})).await.as_array().unwrap().len(), 0, "no task was made");
     drop(serve);
 }
+
+/// #1161: a command with no declared argument type took any `--flag` as a field, and serde dropped the ones it didn't
+/// know, so a typo was silently lost (`wisp git commit --al` committed less; `wisp sandbox drop --task T --machin bee`
+/// dropped every sandbox of the task). Every built-in command declares its arguments, so the CLI refuses a flag it
+/// doesn't take; only a user's exec plugin may leave them out (it then takes `--args JSON` and flags as fields).
+#[tokio::test(flavor = "multi_thread")]
+async fn every_built_in_command_declares_its_arguments_so_a_mistyped_flag_is_refused() {
+    let dir = temp("serve-cli-typed");
+    let (serve, port) = start(&dir);
+    let api = Api { http: reqwest::Client::new(), port, n: 0.into() };
+    let untyped = |catalogue: &serde_json::Value| -> Vec<String> {
+        let all = catalogue.as_array().unwrap().iter();
+        all.filter(|c| !c.get("args").is_some_and(serde_json::Value::is_string))
+            .filter_map(|c| c["id"].as_str().map(str::to_owned))
+            .collect()
+    };
+    let mut missing = Vec::new();
+    for id in untyped(&api.cmd("cli.catalogue", json!({})).await) {
+        // a lazy plugin (`onCommand`) registers its commands when it wakes, as the CLI wakes it before running one
+        if untyped(&api.cmd("cli.catalogue", json!({ "wake": id })).await).contains(&id) {
+            missing.push(id);
+        }
+    }
+    assert!(missing.is_empty(), "built-in commands with no argument type (they take any --flag): {missing:?}");
+    // the issue's two: a typo is a usage error naming the flags it does take, and nothing ran
+    for (args, flag) in [
+        (&["git", "commit", "--dir", "proj", "--message", "m1", "--al"][..], "--al"),
+        (&["sandbox", "drop", "--task", "T1", "--machin", "bee"], "--machin"),
+    ] {
+        let (code, out, err) = wisp(&dir, port, &args.iter().map(|a| (*a).to_owned()).collect::<Vec<_>>());
+        assert!(code == 2 && err.contains(&format!("has no {flag}")), "wisp {} → {code}: {out}{err}", args.join(" "));
+    }
+    drop(serve);
+}

@@ -13,27 +13,30 @@ use wisp_share_api::{Bundle, Destinations, Level, NoArgs, PLUGIN_ID, SendArgs, S
 
 use crate::calls;
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 pub struct CreateArgs {
     /// the task
     pub session: String,
     /// '' or none: anyone with the link
     #[serde(default)]
+    #[ts(optional)]
     pub passkey: Option<String>,
     /// the answers and the files changed go too (a report), not only the ask
     #[serde(default)]
+    #[ts(as = "Option<bool>", optional)]
     pub work: bool,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 pub struct SessionArgs {
     pub session: String,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 pub struct PeekArgs {
     pub url: String,
     #[serde(default)]
+    #[ts(optional)]
     pub passkey: Option<String>,
 }
 
@@ -46,6 +49,10 @@ macro_rules! command {
             const PERMISSION: Option<&'static str> = Some($perm);
             $(const READ_ONLY: bool = { let _ = stringify!($ro); true };)?
             type Args = $args;
+            // typed: the generated CLI's flags and --help come from the argument type, a flag it doesn't take is refused (#1161)
+            fn args_ts() -> Option<String> {
+                Some(format!("{}{}", <$args as ts_rs::TS>::docs().unwrap_or_default(), <$args as ts_rs::TS>::inline(&ts_rs::Config::default())))
+            }
             type Out = $out;
         }
     };
