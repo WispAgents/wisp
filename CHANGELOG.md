@@ -24,6 +24,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   A failed step left in the chat reads the same way: a compact red line with its chevron first, like the "Ran N
   commands" lines around it. Opened, it's the same card, with its output on a red tint. A step's title now shows in
   full before its command does.
+- **The top bar's More menu no longer lists items that do nothing.** When the sidebar head is narrow, This computer's
+  chip and the Update pill folded into More even when they had nothing to show, and choosing This computer did
+  nothing at all. Now an item that draws nothing stays out of More, and This computer opens Settings → This computer,
+  the same as its chip.
 - **A recipe keeps its name as you typed it.** A recipe named "Fix lint" showed as "Fix-lint" on New task, in
   Settings → Automations and in its run dialog. The name you type is now kept as its title; `wisp run Fix-lint` still
   runs it. Editing a recipe without renaming it keeps the name `wisp run` takes.
