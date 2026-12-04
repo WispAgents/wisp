@@ -184,6 +184,13 @@ export interface Navigation {
   /** added 2026-11-26 (additive): the id a share-sheet share was kept under (`?shared=<id>`: the installed web app's
    *  share target, @wisp/shell sw.ts), once; undefined after, or when there was none. Gone from the URL at start. */
   takeShared?(): string | undefined;
+  /** added 2026-12-04 (additive): a page that isn't a navigation of its own takes Back while it's up (a phone's New
+   *  task over the list, App's `launcher`): `fn` answers true when it took it. The newest holder is asked first;
+   *  the returned function lets go. A `back` intent asks them before it changes the nav. */
+  holdBack?(fn: () => boolean): () => void;
+  /** added 2026-12-04 (additive): offer Back to the holders (newest first); true when one took it. A phone's Back
+   *  (Android's edge swipe, iOS's) calls this first, so it never leaves the app while a held page is up. */
+  takeBack?(): boolean;
 }
 
 // A Grid share link and nothing else: `http(s)://<host>/s/<16 characters>`, no user, path, query or fragment.
@@ -282,8 +289,20 @@ export function createNavigation(o: NavigationOptions): Navigation {
     o.scope.add(h.listen((url) => commit(navigate(untracked(state), { t: 'restore', to: knownViews(homed(decodeNav(url), home()), o.views) }), false)));
   }
 
+  // pages that take Back while they're up (holdBack): asked newest first
+  const holders: (() => boolean)[] = [];
+  const takeBack = (): boolean => [...holders].reverse().some((fn) => fn());
+
   return {
     nav: () => state(),
+    holdBack(fn) {
+      holders.push(fn);
+      return () => {
+        const i = holders.lastIndexOf(fn);
+        if (i >= 0) holders.splice(i, 1);
+      };
+    },
+    takeBack,
     hasShare: () => share !== undefined,
     takeShare() {
       const link = share;
@@ -296,6 +315,7 @@ export function createNavigation(o: NavigationOptions): Navigation {
       return id;
     },
     navigate(intent) {
+      if (intent.t === 'back' && takeBack()) return;
       const cur = untracked(state);
       const next = homed(navigate(cur, intent), home(), o.taskKey) as Nav;
       const checked = { ...next, ...knownViews(next, o.views) };
