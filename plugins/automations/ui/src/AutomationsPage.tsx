@@ -22,9 +22,10 @@ import {
   englishT,
   IconButton,
   Input,
+  PromptCard,
   Select,
   Switch as KitSwitch,
-  TextArea,
+  Text,
   timeLabel,
   TriggerKinds,
   useSignal,
@@ -356,14 +357,6 @@ function TriggerForm(props: {
           />
         </AutoRow>
       </Show>
-      <AutoRow label={say('automations.form.project')}>
-        <Select
-          aria-label={say('automations.form.project')}
-          value={f().project}
-          onChange={(v) => ((picked = true), set({ project: v }))}
-          items={[...(TASK_KINDS.has(kind()) || members().length ? [{ value: '', label: anyProject() }] : []), ...projectItems(projects(), f().project)]}
-        />
-      </AutoRow>
       <Show when={kind() === 'schedule'}>
         <AutoRow label={say('automations.form.when')}>
           <Input
@@ -444,48 +437,79 @@ function TriggerForm(props: {
           />
         </AutoRow>
       </Show>
-      <AutoRow label={say('automations.form.run')}>
-        <Select
-          aria-label={say('automations.form.run')}
-          value={f().recipe}
-          onChange={(v) => set({ recipe: v })}
-          items={[{ value: '', label: say('automations.form.thisPrompt') }, ...props.recipes.map((r) => ({ value: r.name, label: say('automations.form.recipe', { name: r.title?.trim() || r.name }) }))]}
-        />
+      {/* what it runs, as New task's box and the New recipe dialog draw it (owner 2026-12-04, recipe-new option B): the
+          project and the recipe over the prompt, the mode and the harness under it */}
+      <AutoRow stack label={say('automations.form.run')} part="automations.run">
+        <PromptCard
+          part="automations.form.prompt"
+          aria-label={say('automations.form.prompt')}
+          {...(!f().recipe && { value: f().prompt, onInput: (v: string) => set({ prompt: v }) })}
+          placeholder={say('automations.form.promptPlaceholder')}
+          minRows={5}
+          maxRows={12}
+          onSubmit={save}
+          top={
+            <>
+              <Text size="sm" tone="faint" nowrap>
+                {say('automations.recipe.in')}
+              </Text>
+              <Select
+                variant="chip"
+                aria-label={say('automations.form.project')}
+                value={f().project}
+                onChange={(v) => ((picked = true), set({ project: v }))}
+                items={[...(TASK_KINDS.has(kind()) || members().length ? [{ value: '', label: anyProject() }] : []), ...projectItems(projects(), f().project)]}
+              />
+              <Text size="sm" tone="faint" nowrap>
+                {say('automations.form.runs')}
+              </Text>
+              <Select
+                variant="chip"
+                aria-label={say('automations.form.run')}
+                value={f().recipe}
+                onChange={(v) => set({ recipe: v })}
+                items={[{ value: '', label: say('automations.form.thisPrompt') }, ...props.recipes.map((r) => ({ value: r.name, label: `/${r.name}` }))]}
+              />
+            </>
+          }
+          bar={
+            f().crew ? undefined : (
+              <>
+                <Select
+                  variant="chip"
+                  icon="spark"
+                  aria-label={say('automations.form.mode')}
+                  value={f().mode}
+                  onChange={(v) => set({ mode: v })}
+                  items={['plan', 'edits', 'auto'].map((m) => ({ value: m, label: say(`automations.recipe.mode.${m}`) }))}
+                />
+                {/* v1 runnerField: the runner button opens the harness · model picker; Use launcher default clears it */}
+                <AutoRunner
+                  harness={f().agent ? (harnesses().find((h) => h.id === f().agent)?.name ?? f().agent) : say('automations.form.launcherDefault')}
+                  model={f().agent ? f().model || say('automations.form.defaultModel') : undefined}
+                  logo={harnesses().find((h) => h.id === f().agent)?.logo}
+                  title={say('automations.form.harnessTitle')}
+                  onClick={() => setPicking(!picking())}
+                  reset={f().agent ? { label: say('automations.form.useDefault'), onClick: () => set({ agent: '', model: '' }) } : undefined}
+                />
+                <RunnerPicker
+                  open={picking()}
+                  onOpenChange={setPicking}
+                  anchor={() => document.querySelector('[data-part="automations.runner"] [data-kit="au-runner-btn"]')}
+                  peer={c.home}
+                  efforts={false}
+                  value={{ agent: f().agent, model: f().model, effort: '' }}
+                  onChange={(r) => set({ agent: r.agent, model: r.model })}
+                />
+              </>
+            )
+          }
+        >
+          {say('automations.form.runsRecipe', { name: f().recipe })}
+        </PromptCard>
       </AutoRow>
-      <Show when={!f().recipe}>
-        <AutoRow stack label={say('automations.form.prompt')}>
-          <TextArea mono value={f().prompt} onInput={(v) => set({ prompt: v })} minRows={6} maxRows={12} spellcheck={false} aria-label={say('automations.form.prompt')} />
-        </AutoRow>
-      </Show>
-      <Show when={!f().crew} fallback={<AutoNote tone="muted">{say('automations.form.crewRuns')}</AutoNote>}>
-        <AutoRow label={say('automations.form.mode')}>
-          <Select
-            aria-label={say('automations.form.mode')}
-            value={f().mode}
-            onChange={(v) => set({ mode: v })}
-            items={['plan', 'edits', 'auto'].map((m) => ({ value: m, label: say(`automations.recipe.mode.${m}`) }))}
-          />
-        </AutoRow>
-        <AutoRow label={say('automations.form.harness')}>
-          {/* v1 runnerField: the runner button opens the harness · model picker; Use launcher default clears it */}
-          <AutoRunner
-            harness={f().agent ? (harnesses().find((h) => h.id === f().agent)?.name ?? f().agent) : say('automations.form.launcherDefault')}
-            model={f().agent ? f().model || say('automations.form.defaultModel') : undefined}
-            logo={harnesses().find((h) => h.id === f().agent)?.logo}
-            title={say('automations.form.harnessTitle')}
-            onClick={() => setPicking(!picking())}
-            reset={f().agent ? { label: say('automations.form.useDefault'), onClick: () => set({ agent: '', model: '' }) } : undefined}
-          />
-          <RunnerPicker
-            open={picking()}
-            onOpenChange={setPicking}
-            anchor={() => document.querySelector('[data-part="automations.runner"] [data-kit="au-runner-btn"]')}
-            peer={c.home}
-            efforts={false}
-            value={{ agent: f().agent, model: f().model, effort: '' }}
-            onChange={(r) => set({ agent: r.agent, model: r.model })}
-          />
-        </AutoRow>
+      <Show when={f().crew}>
+        <AutoNote tone="muted">{say('automations.form.crewRuns')}</AutoNote>
       </Show>
       <Show when={warning(f())}>{(w) => <AutoNote tone="warn">{w()}</AutoNote>}</Show>
       <Show when={problem()}>{(p) => <AutoNote tone="warn">{p()}</AutoNote>}</Show>

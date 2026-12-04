@@ -5,7 +5,24 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- **Type `/` and a recipe's name in New task to run it.** The `/` menu lists your recipes after the commands, with the
+  fields each one asks for and the first line of its prompt. Sending `/Release 2.4.0 main` runs the recipe with those
+  values: the words fill its `{fields}` in order, the last field takes the rest of the line, and quotes keep several
+  words together. It runs in the picked project when the recipe has none of its own, and the new task opens when it
+  starts. If you leave a field out, the Run dialog opens with what you typed already filled in. This is the same run
+  as `wisp run Release 2.4.0 main`.
+
 ### Changed
+
+- **The New recipe dialog looks like New task's box.** The name is the dialog's big `/Release` title, which is how you
+  run the recipe. You write the prompt in New task's frame: the project sits on top ("in Any project"), and the mode
+  and the harness are chips under it. Each `{field}` in the prompt is highlighted, and the fields it will ask for are
+  listed under the box. The harness, model and effort can now be picked in the dialog (before, it only showed the ones
+  from the task you saved it from). ⌘↵ creates the recipe.
+- **The trigger form's Run section matches it.** The project, the recipe or prompt it runs, the mode and the harness are
+  now one New task-style box, where there used to be five separate rows.
 
 - **New task on the phone apps has a new layout**: the top bar's title shows the agent that will run the task, with
   the project and computer under it. Tap it to open *Task setup*, where you pick the project, the agent and model,

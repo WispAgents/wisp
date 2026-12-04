@@ -345,6 +345,18 @@
       border-color 0.15s,
       box-shadow 0.15s;
   }
+  /* in a PromptCard's bar (2026-12-04): New task's pill size, beside the mode chip */
+  [data-kit='prc-bar'] [data-kit='au-runner-btn'] {
+    height: 26px;
+    padding: 0 10px 0 3px;
+    border-color: var(--line-2);
+    border-radius: var(--radius-pill);
+  }
+  [data-kit='prc-bar'] [data-kit='au-runner-btn'] > [data-kit='rb-logo'] {
+    width: 20px;
+    height: 20px;
+    border-radius: var(--radius-pill);
+  }
   [data-kit='au-runner-btn']:hover {
     background: var(--bg-2);
   }

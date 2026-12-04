@@ -1,0 +1,125 @@
+<!doctype html><meta charset=utf-8><title>New recipe: options</title>
+<!-- New recipe modal redesign: options A/B/C. Open with #A-dark, #B-light, #C-phone… to show one frame (screenshots),
+     or with no hash to see them all. Values are the kit's (Dialog 600px, 14px radius, inputs 9px, #171717 panel). -->
+<style>
+*{box-sizing:border-box;margin:0}
+body{font:14px/1.55 -apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,sans-serif;background:#0b0b0c;color:#ededed;-webkit-font-smoothing:antialiased}
+.dark{--app:#111;--bg:#171717;--in:#1a1a1a;--line:#262626;--line2:#333;--tx:#ededed;--mu:#a3a3a3;--fa:#737373;--chip:#1f1f1f;--acc:#8b98ff;--tok:#8b98ff22;--tokt:#aab4ff;--scrim:#000a}
+.light{--app:#fafafa;--bg:#fff;--in:#fff;--line:#e8e8e8;--line2:#dcdcdc;--tx:#171717;--mu:#666;--fa:#8f8f8f;--chip:#f4f4f4;--acc:#5b6cff;--tok:#5b6cff18;--tokt:#3d4fe0;--scrim:#0003}
+.frame{width:1440px;height:900px;position:relative;background:var(--app);color:var(--tx);overflow:hidden;display:grid;place-items:center}
+.frame.ph{width:390px;height:844px;place-items:end center}
+.ghost{position:absolute;inset:0;padding:10px}
+.ghost .side{position:absolute;left:56px;top:8px;bottom:8px;width:330px;border:1px solid var(--line);border-radius:12px;background:var(--bg)}
+.ghost .hero{position:absolute;left:560px;right:140px;top:90px;text-align:center;font-size:22px;font-weight:600}
+.ghost .box{position:absolute;left:540px;right:140px;top:140px;height:150px;border:1px solid var(--line);border-radius:14px;background:var(--bg)}
+.scrim{position:absolute;inset:0;background:var(--scrim)}
+.dlg{position:relative;width:600px;background:var(--bg);border:1px solid var(--line);border-radius:14px;box-shadow:0 24px 60px -20px #000b;padding:16px 24px 20px}
+.ph .dlg{width:100%;border-radius:16px 16px 0 0;padding:10px 16px 24px;border-bottom:0}
+.grab{width:36px;height:4px;border-radius:2px;background:var(--line2);margin:0 auto 10px}
+.hd{display:flex;align-items:center;gap:10px;height:40px}
+.hd h2{font-size:17px;font-weight:600;flex:1}
+.x{color:var(--fa);font-size:16px}
+.lab{font-size:13px;font-weight:600;margin:12px 0 6px;display:flex;align-items:center;gap:8px}
+.lab .fa{font-weight:400}
+.in{height:32px;border:1px solid var(--line2);border-radius:9px;background:var(--in);padding:0 10px;display:flex;align-items:center;font-size:13px}
+.ta{border:1px solid var(--line2);border-radius:9px;background:var(--in);padding:8px 10px;font:12.5px/1.55 "SF Mono",Menlo,monospace;min-height:120px;white-space:pre-wrap}
+.tok{background:var(--tok);color:var(--tokt);border-radius:4px;padding:0 3px}
+.mu{color:var(--mu)}.fa{color:var(--fa)}.sm{font-size:12.5px}
+.row{display:flex;align-items:center;gap:8px;flex-wrap:nowrap}
+.sel{height:30px;display:inline-flex;align-items:center;gap:6px;padding:0 10px;border:1px solid var(--line2);border-radius:9px;font-size:13px;white-space:nowrap}
+.chip{height:26px;display:inline-flex;align-items:center;gap:6px;padding:0 9px;border-radius:999px;background:var(--chip);border:1px solid var(--line);font-size:12.5px;color:var(--mu);white-space:nowrap}
+.chip b{color:var(--tx);font-weight:500}
+.btn{height:30px;display:inline-flex;align-items:center;padding:0 12px;border-radius:8px;font-size:13px;font-weight:500;white-space:nowrap}
+.btn.pri{background:var(--tx);color:var(--bg)}
+.ft{display:flex;align-items:center;gap:8px;margin-top:18px}
+.sp{flex:1}
+.kbd{font:11px/1 "SF Mono",monospace;border:1px solid var(--line2);border-radius:4px;padding:2px 4px;color:var(--fa)}
+.mono{font:12px "SF Mono",Menlo,monospace}
+.sec{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--fa);font-weight:600}
+.card{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--in)}
+.seg{display:inline-flex;border:1px solid var(--line2);border-radius:9px;padding:2px;gap:2px}
+.seg span{height:26px;display:inline-flex;align-items:center;padding:0 10px;border-radius:7px;font-size:12.5px;color:var(--mu);white-space:nowrap}
+.seg span.on{background:var(--chip);color:var(--tx);box-shadow:0 0 0 1px var(--line2)}
+.tag{position:absolute;top:14px;left:14px;font:600 12px/1 -apple-system;padding:6px 9px;border-radius:6px;background:#8b98ff;color:#0b0b0c;z-index:9}
+.all .frame{margin:24px}
+</style>
+<body>
+<template id="ghost"><div class="ghost"><div class="side"></div><div class="hero">What should wisp do next?</div><div class="box"></div></div><div class="scrim"></div></template>
+
+<!-- ───────────── A · Tidy form ───────────── -->
+<template id="A"><div class="dlg">
+  <div class="grab"></div>
+  <div class="hd"><h2>New recipe</h2><span class="x">✕</span></div>
+  <div class="lab">Name <span class="fa sm">· run it with <span class="mono">/Release</span></span></div>
+  <div class="in">Release</div>
+  <div class="lab">Prompt</div>
+  <div class="ta">Bump the version to <span class="tok">{version}</span>, move the Unreleased notes in CHANGELOG.md under it, open the release PR and merge it on green.</div>
+  <div class="row" style="margin-top:8px"><span class="fa sm">Asks when run:</span><span class="chip"><b>version</b></span><span class="sp"></span><span class="fa sm">Type <span class="mono">{name}</span> to add a field</span></div>
+  <div style="height:1px;background:var(--line);margin:16px 0 4px"></div>
+  <div class="row" style="gap:16px;margin-top:10px">
+    <div style="flex:1"><div class="lab" style="margin-top:0">Project</div><div class="sel" style="width:100%">wisp <span class="sp"></span><span class="fa">⌄</span></div></div>
+    <div style="flex:1"><div class="lab" style="margin-top:0">Mode</div><div class="sel" style="width:100%">Full auto <span class="sp"></span><span class="fa">⌄</span></div></div>
+  </div>
+  <div class="row sm mu" style="margin-top:12px">Runs on <b style="font-weight:500;color:var(--tx)">Claude Code · Opus · High</b></div>
+  <div class="ft"><span class="sp"></span><span class="btn">Cancel</span><span class="btn pri">Create recipe</span></div>
+</div></template>
+
+<!-- ───────────── B · Like the composer ───────────── -->
+<template id="B"><div class="dlg">
+  <div class="grab"></div>
+  <div class="hd"><h2>New recipe</h2><span class="x">✕</span></div>
+  <div class="row" style="margin:6px 0 10px"><span style="font-size:20px;font-weight:600;color:var(--fa)">/</span><span style="font-size:20px;font-weight:600">Release</span><span style="width:1.5px;height:22px;background:var(--acc)"></span></div>
+  <div style="border:1px solid var(--line2);border-radius:14px;background:var(--in)">
+    <div class="row sm" style="padding:8px 10px 0"><span class="fa">in</span><span class="chip"><b>wisp</b> ⌄</span><span class="fa">on</span><span class="chip"><b>This computer</b> ⌄</span></div>
+    <div style="padding:10px 12px;min-height:110px">Bump the version to <span class="tok">{version}</span>, move the Unreleased notes in CHANGELOG.md under it, open the release PR and merge it on green.</div>
+    <div class="row" style="padding:0 10px 10px"><span class="chip">✦ <b>Full auto</b> ⌄</span><span class="chip"><b>Claude Code</b> · Opus · High ⌄</span><span class="sp"></span></div>
+  </div>
+  <div class="row sm" style="margin-top:10px"><span class="fa">Asks for</span><span class="chip"><b>version</b></span><span class="fa">when you run it</span><span class="sp"></span><span class="fa">{name} adds a field</span></div>
+  <div class="ft"><span class="fa sm hint">Run it from the box: <span class="mono">/Release</span></span><span class="sp"></span><span class="btn">Cancel</span><span class="btn pri">Create recipe <span class="kbd" style="margin-left:6px;border-color:#fff3;color:inherit;opacity:.6">⌘↵</span></span></div>
+</div></template>
+
+<!-- ───────────── C · Edit + live preview ───────────── -->
+<template id="C"><div class="dlg" style="width:880px;padding:0">
+  <div class="hd" style="padding:12px 20px 0 24px"><h2>New recipe</h2><span class="x">✕</span></div>
+  <div style="display:grid;grid-template-columns:1fr 330px">
+    <div style="padding:4px 24px 20px">
+      <div class="lab">Name</div><div class="in">Release</div>
+      <div class="lab">Prompt</div>
+      <div class="ta" style="min-height:150px">Bump the version to <span class="tok">{version}</span>, move the Unreleased notes in CHANGELOG.md under it, open the release PR and merge it on green.</div>
+      <div class="lab">Project</div><div class="sel" style="width:100%">wisp<span class="sp"></span><span class="fa">⌄</span></div>
+      <div class="lab">Mode</div>
+      <div class="seg"><span>Default</span><span>Plan</span><span>Edits</span><span class="on">Full auto</span></div>
+      <div class="sm mu" style="margin-top:12px">Runs on <b style="font-weight:500;color:var(--tx)">Claude Code · Opus · High</b></div>
+    </div>
+    <div style="border-left:1px solid var(--line);background:var(--app);padding:16px 20px;border-radius:0 14px 0 0">
+      <div class="sec">When you run it</div>
+      <div class="card" style="margin-top:10px">
+        <div style="font-weight:600;font-size:13.5px">Run Release</div>
+        <div class="lab" style="margin-top:8px">version</div><div class="in fa">2.4.0</div>
+        <div class="row" style="margin-top:10px"><span class="sp"></span><span class="btn pri" style="height:26px;font-size:12px">Run</span></div>
+      </div>
+      <div class="sec" style="margin-top:18px">From anywhere</div>
+      <div class="card mono" style="margin-top:10px;line-height:1.9"><span class="fa">box</span>&nbsp; /Release 2.4.0<br><span class="fa">cli</span>&nbsp; wisp run Release 2.4.0<br><span class="fa">mcp</span>&nbsp; automations.recipe.run</div>
+    </div>
+  </div>
+  <div class="ft" style="margin:0;padding:12px 20px;border-top:1px solid var(--line)"><span class="sp"></span><span class="btn">Cancel</span><span class="btn pri">Create recipe</span></div>
+</div></template>
+
+<script>
+const opts={A:'A · Tidy form',B:'B · Like the composer',C:'C · Edit + live preview'};
+const ids=[];for(const o of 'ABC')for(const v of ['dark','light','phone'])ids.push(o+'-'+v);
+const one=location.hash.slice(1);
+const show=one?[one]:ids;
+if(!one)document.body.className='all';
+for(const id of show){
+  const [o,v]=id.split('-');
+  const f=document.createElement('div');
+  f.className='frame '+(v==='light'?'light':'dark')+(v==='phone'?' ph':'');
+  f.innerHTML=(v==='phone'?'':document.getElementById('ghost').innerHTML)+(v==='phone'?'<div class="scrim"></div>':'')+document.getElementById(o).innerHTML+(one?'':'<span class="tag">'+opts[o]+' · '+v+'</span>');
+  if(v==='phone')f.querySelectorAll('.hint').forEach(g=>g.remove());if(v!=='phone')f.querySelectorAll('.grab').forEach(g=>g.remove());
+  if(v==='phone'){const d=f.querySelector('.dlg');d.style.width='';d.querySelectorAll('.row').forEach(r=>r.style.flexWrap='wrap');
+    const g=d.querySelector('[style*="grid-template-columns"]');if(g){g.style.gridTemplateColumns='1fr';g.lastElementChild.style.display='none'}
+    d.querySelectorAll('[style*="gap:16px"]').forEach(r=>r.style.flexDirection='column');d.querySelectorAll('[style*="gap:16px"]>div').forEach(x=>x.style.width='100%')}
+  document.body.appendChild(f);
+}
+</script>

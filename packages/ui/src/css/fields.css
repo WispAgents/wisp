@@ -129,4 +129,22 @@
   [data-kit='field-required'] { margin-left: var(--space-1); color: var(--faint); }
   [data-kit='field-hint'] { font-size: var(--fs-sm); color: var(--muted); }
   [data-kit='field-error'] { font-size: var(--fs-sm); color: var(--bad); }
+
+  /* Select as a chip (PromptCard's bar and top, 2026-12-04): New task's pill (project-select.css p-select) */
+  [data-kit='select-trigger'][data-variant='chip'] {
+    height: 26px; padding: var(--space-0) var(--space-3) var(--space-0) var(--space-5); gap: var(--space-3);
+    border: 1px solid var(--line-2); border-radius: var(--radius-pill); background: var(--surface);
+    font-size: var(--fs-sm); font-weight: var(--fw-medium); color: var(--ink);
+  }
+  [data-kit='select-trigger'][data-variant='chip']:hover { background: var(--bg-2); }
+  [data-kit='select-trigger'] > [data-kit='icon']:first-child { transform: none; }
+  [data-kit='select-trigger'][data-variant='chip'] > [data-kit='icon']:first-child { color: var(--warn); }
+  /* Input as a title (the recipe's /name): no box, the dialog title's size */
+  [data-kit='field-box'][data-variant='title'], [data-kit='input'][data-variant='title'] {
+    height: 36px; padding: var(--space-0) var(--space-2); border-color: transparent; background: none;
+    font-size: var(--fs-title); font-weight: var(--fw-semibold); color: var(--ink);
+  }
+  [data-kit='field-box'][data-variant='title']:hover { border-color: transparent; }
+  [data-kit='field-box'][data-variant='title']:focus-within { border-color: transparent; box-shadow: none; }
+  [data-kit='field-box'][data-variant='title'] > [data-kit='field-prefix'] { font-weight: var(--fw-semibold); }
 }

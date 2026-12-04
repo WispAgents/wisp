@@ -33,7 +33,7 @@ const start = defineCommand<{ peer: PeerId; name: string; params: Record<string,
   pending: 'Run',
 });
 
-export default function RecipeRun(props: { readonly client: PluginClient; readonly params: { name: string; project: string } }): JSX.Element {
+export default function RecipeRun(props: { readonly client: PluginClient; readonly params: { name: string; project: string; values?: Record<string, string> } }): JSX.Element {
   // the run in the picker's words, never its ids (QA r15 #3)
   const shell = useShell();
   const runWords = useRunWords(shell);
@@ -43,7 +43,9 @@ export default function RecipeRun(props: { readonly client: PluginClient; readon
   const recipe = createMemo(() => list()?.find((r) => r.name === props.params.name));
   const label = (): string => recipe()?.title?.trim() || props.params.name;
   const fields = createMemo(() => (recipe() ? fieldsOf(recipe() as Declared) : []));
-  const [values, setValues] = createSignal<Record<string, string>>({});
+  const [values, setValues] = createSignal<Record<string, string>>({ ...props.params.values });
+  // the caret in the first field still empty (`/name …` may have filled the ones before it)
+  const firstEmpty = createMemo(() => fields().find((f) => !(props.params.values?.[f] ?? '').trim()));
   const rows = useSignal(c.entities.list<unknown>('project'));
   const order = useSignal(homeSetting(c, PROJECT_ORDER)); // this wisp's order, not another computer's (doc25c)
   // in the launcher's order (Settings › Projects), as Home lists them
@@ -90,7 +92,7 @@ export default function RecipeRun(props: { readonly client: PluginClient; readon
         <For each={fields()}>
           {(f, i) => (
             <Field label={f}>
-              <Input value={values()[f] ?? ''} onInput={(v) => setValues({ ...values(), [f]: v })} spellcheck={false} autofocus={i() === 0} onKeyDown={(e) => e.key === 'Enter' && !e.isComposing && run()} />
+              <Input value={values()[f] ?? ''} onInput={(v) => setValues({ ...values(), [f]: v })} spellcheck={false} autofocus={firstEmpty() === undefined ? i() === 0 : f === firstEmpty()} onKeyDown={(e) => e.key === 'Enter' && !e.isComposing && run()} />
             </Field>
           )}
         </For>

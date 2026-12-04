@@ -53,6 +53,8 @@ export interface InputProps extends TextControlProps {
   readonly icon?: IconName;
   /** Leading text inside the box: `https://`, `$`. */
   readonly prefix?: string;
+  /** `title`: no box, a dialog title's size (a recipe's `/name`, 2026-12-04, additive). */
+  readonly variant?: 'field' | 'title';
   readonly ref?: (el: HTMLInputElement) => void;
 }
 
@@ -106,6 +108,7 @@ export function Input(props: InputProps): JSX.Element {
       data-part={bare ? undefined : (props.part ?? 'ui.input')}
       data-size={bare ? undefined : (props.size ?? 'md')}
       data-mono={flag(props.mono)}
+      data-variant={!bare && props.variant === 'title' ? 'title' : undefined}
     />
   );
   return (
@@ -117,6 +120,7 @@ export function Input(props: InputProps): JSX.Element {
         data-mono={flag(props.mono)}
         data-invalid={flag(aria.invalid())}
         data-disabled={flag(props.disabled)}
+        data-variant={props.variant === 'title' ? 'title' : undefined}
       >
         <Show when={props.icon}>{(name) => <Icon name={name()} size="md" />}</Show>
         <Show when={props.prefix}>{(text) => <span data-kit="field-prefix">{text()}</span>}</Show>

@@ -11,6 +11,7 @@ import { flag, sub, type KitProps, type Labelled, type PartName } from '../core/
 import { lazyPart, warm, type Replay } from './lazy-part.ts';
 import type { SelectApi } from './select-machine.tsx';
 import { Icon } from '../content/Icon.tsx';
+import type { IconName } from '../content/icons.ts';
 import { useField, useFieldText } from './Field.tsx';
 import type { FieldSize } from './Input.tsx';
 import { usePlatform } from '../platform/PlatformLook.tsx';
@@ -37,6 +38,10 @@ export interface SelectProps extends KitProps, Labelled {
   readonly name?: string;
   /** Code-ish values. */
   readonly mono?: boolean;
+  /** `chip`: New task's pill, in a PromptCard's top and bar (2026-12-04, additive). */
+  readonly variant?: 'field' | 'chip';
+  /** A leading icon (a chip's mode spark). */
+  readonly icon?: IconName;
 }
 
 const machine = lazyPart(() => import('./select-machine.tsx'));
@@ -134,7 +139,9 @@ export function Select(props: SelectProps): JSX.Element {
         data-size={props.size ?? 'md'}
         data-mono={flag(props.mono)}
         data-placeholder={flag(!has())}
+        data-variant={props.variant === 'chip' ? 'chip' : undefined}
       >
+        <Show when={props.icon}>{(i) => <Icon name={i()} size="sm" />}</Show>
         <span data-kit="select-value" data-text="control">{has() ? text() : (props.placeholder ?? '')}</span>
         <Icon name="chevron" size="sm" />
       </button>
