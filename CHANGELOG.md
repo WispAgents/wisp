@@ -7,6 +7,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A zoomed picture can be moved on the phone.** Opening a picture full screen and zooming in left you stuck on
+  the spot you tapped. Now a finger (or the mouse) drags a zoomed picture around, stopping at its edges, and two
+  fingers pinch it in and out. The tap that ends a drag no longer zooms back out.
 - **Swiping a task done on the phone finishes.** A swiped row with something animating in it (a crew member's
   spirit, a live dot) stayed swiped off with its "Mark done" band showing, and the task wasn't marked done until you
   reloaded. The swipe now always runs its action and the task leaves the list. The same goes for swiping a saved
