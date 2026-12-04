@@ -3,8 +3,9 @@
 //! cookie (the page is another origin, `https://localhost`). The phone asks `POST <address>/_grid/media {paths}` with
 //! its device token; each answer is the path with `_ge=<expiry>&_gd=<device>&_gs=<HMAC>` added, the HMAC over the
 //! address, the account, the device, the expiry and the exact path and query. Only `GET`/`HEAD` of an answer's file
-//! (`/api/sessions/<id>/file?path=…`) or a prompt's upload (`/api/uploads/<id>`), on the wisp or a machine through it
-//! (`/api/peer/<m>/…`); an hour; the device revoked, its links stop at once (the edge checks that, not this module).
+//! (`/api/sessions/<id>/file?path=…`), a prompt's upload (`/api/uploads/<id>`) or a My Stuff item's file or app cover
+//! (`/api/stuff/<id>/file?r=<rev>[&download=1]`, `/api/stuff/<id>/cover?r=<rev>`: a picture tile on the phone), on the
+//! wisp or a machine through it (`/api/peer/<m>/…`); an hour; the device revoked, its links stop at once (the edge checks that, not this module).
 //!
 //! Pure: the clock and the device check are the caller's.
 use hmac::{Hmac, Mac};
@@ -65,9 +66,25 @@ pub fn is_media_path(p: &str) -> bool {
     if let Some(id) = rest.strip_prefix("uploads/") {
         return segment(id);
     }
+    if let Some(r) = rest.strip_prefix("stuff/") {
+        return stuff_path(r);
+    }
     let Some(r) = rest.strip_prefix("sessions/") else { return false };
     let Some((id, q)) = r.split_once("/file?path=") else { return false };
     segment(id) && !q.is_empty()
+}
+
+/// A My Stuff item's bytes as the page asks for them: `<id>/file?r=<rev>` (`&download=1` for Download) or
+/// `<id>/cover?r=<rev>`, nothing else (no other route under `/stuff/` is signed).
+fn stuff_path(r: &str) -> bool {
+    let Some((id, rest)) = r.split_once('/') else { return false };
+    let rev = |q: &str| !q.is_empty() && q.len() <= 12 && q.bytes().all(|b| b.is_ascii_digit());
+    segment(id)
+        && match (rest.strip_prefix("file?r="), rest.strip_prefix("cover?r=")) {
+            (Some(q), _) => rev(q.strip_suffix("&download=1").unwrap_or(q)),
+            (_, Some(q)) => rev(q),
+            _ => false,
+        }
 }
 
 impl MediaKey {
@@ -128,8 +145,17 @@ mod tests {
     }
 
     #[test]
-    fn media_paths_are_files_and_uploads_only() {
-        for ok in [FILE, UP, "/api/peer/my-mac/api/uploads/u1", "/api/peer/a%20b/api/sessions/x.y/file?path=a"] {
+    fn media_paths_are_files_uploads_and_stuff_only() {
+        for ok in [
+            FILE,
+            UP,
+            "/api/peer/my-mac/api/uploads/u1",
+            "/api/peer/a%20b/api/sessions/x.y/file?path=a",
+            "/api/stuff/k1/file?r=1",
+            "/api/stuff/k1/file?r=12&download=1",
+            "/api/stuff/k1/cover?r=3",
+            "/api/peer/my-mac/api/stuff/k1/file?r=2",
+        ] {
             assert!(is_media_path(ok), "{ok}");
         }
         for no in [
@@ -143,6 +169,13 @@ mod tests {
             "/api/peer/m/uploads/u1",
             "/api/peer//api/uploads/u1",
             "/api/stuff/1/file",
+            "/api/stuff/1/file?r=",
+            "/api/stuff/1/file?r=x",
+            "/api/stuff/1/file?r=1&x=2",
+            "/api/stuff/1/cover?r=1&download=1",
+            "/api/stuff/1/reveal?r=1",
+            "/api/stuff/upload",
+            "/api/stuff/../x/file?r=1",
             "/_grid/media",
             "/",
         ] {
