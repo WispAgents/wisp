@@ -19,7 +19,7 @@ use crate::service::{GitServiceImpl, Service};
 pub const EXT: &str = "wisp.git";
 
 /// Where a turn's rollback goes: the folder (`to`) and the branch (`head`) as they were.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 pub struct Checkpoint {
     pub to: String,
     pub head: String,
@@ -51,7 +51,7 @@ impl RunPart for Keep {
     }
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 pub struct RestoreTurnArgs {
     /// the task
     pub id: String,
@@ -59,6 +59,7 @@ pub struct RestoreTurnArgs {
     /// put the folder back as it was just before that restore (its answer's `undo`), not to the turn's checkpoint.
     /// Additive (2026-11-18).
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub undo: Option<Checkpoint>,
 }
 
@@ -76,6 +77,14 @@ pub struct RestoreTurn;
 impl Command for RestoreTurn {
     const ID: &'static str = "git.restoreTurn";
     type Args = RestoreTurnArgs;
+    /// typed: the generated CLI refuses a flag it doesn't take (#1161)
+    fn args_ts() -> Option<String> {
+        Some(format!(
+            "{}{}",
+            <RestoreTurnArgs as ts_rs::TS>::docs().unwrap_or_default(),
+            <RestoreTurnArgs as ts_rs::TS>::inline(&ts_rs::Config::default())
+        ))
+    }
     type Out = Restored;
 }
 

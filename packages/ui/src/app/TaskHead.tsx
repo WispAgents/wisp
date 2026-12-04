@@ -28,6 +28,9 @@ export interface TaskHeadProps {
    *  Changes +n −n, Ship ▾, Done, ⋯; after what plugins put there, before the panel toggle. A narrow pane keeps their
    *  icons (the words in the tooltip). Additive (2026-11-18). */
   readonly bar?: readonly HeadAction[];
+  /** a page under a task (a workflow's board): the task it belongs to, a crumb before the title (Task › Board) that
+   *  goes back to it. The head is the only place the crumb shows. Additive. */
+  readonly parent?: { readonly label: string; readonly title?: string; readonly part?: string; readonly onClick: () => void };
   /** Settings → Chat → Chat width: aligns the head's horizontal inset with the body. Additive. */
   readonly chatWidth?: 'comfortable' | 'wide' | 'full';
 }
@@ -97,6 +100,18 @@ export function TaskHead(props: TaskHeadProps): JSX.Element {
           <button type="button" data-kit="sh-back" data-part="split.back" aria-label={props.backLabel} title={props.backLabel} onClick={() => props.onBack?.()}>
             <Icon name="back" />
           </button>
+        </Show>
+        <Show when={props.parent}>
+          {(p) => (
+            <>
+              <button type="button" data-kit="sh-crumb" data-part={p().part ?? 'split.crumb'} title={p().title ?? p().label} onClick={() => p().onClick()}>
+                {p().label}
+              </button>
+              <span data-kit="sh-crumb-sep" aria-hidden="true">
+                <Icon name="chevron" size="sm" />
+              </span>
+            </>
+          )}
         </Show>
         <h2
           data-kit="sh-title"

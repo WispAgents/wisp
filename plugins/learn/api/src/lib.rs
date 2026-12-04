@@ -158,11 +158,11 @@ command!(
 ; typed);
 command!(
     /// Replace one list (v1 PUT /preferences): cleaned, deduped and capped.
-    Set = "learn.set" [PERM_WRITE] : SetArgs => Lists
+    Set = "learn.set" [PERM_WRITE] : SetArgs => Lists; typed
 );
 command!(
     /// A retro of this task now.
-    RunRetro = "learn.retro" [PERM_WRITE] : RetroArgs => Retro
+    RunRetro = "learn.retro" [PERM_WRITE] : RetroArgs => Retro; typed
 );
 
 #[cfg(test)]
