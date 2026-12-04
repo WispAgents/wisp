@@ -132,8 +132,15 @@ impl Command for Feedback {
     const ID: &'static str = "telemetry.feedback";
     const PERMISSION: Option<&'static str> = Some("telemetry:feedback");
     type Args = Value;
+    /// written out for the generated CLI and the MCP tools: a flag it doesn't take is refused (#1161)
+    fn args_ts() -> Option<String> {
+        Some(FEEDBACK_TS.to_owned())
+    }
     type Out = Value;
 }
+
+/// [`Feedback`]'s argument (wisp-telemetry-core `feedback::parse` reads it).
+pub const FEEDBACK_TS: &str = "/** Thumbs on a turn and/or a note to the wisp team (with how the run was set up, never the prompt or the result). */ { /** up or down; null takes it back */ rating?: \"up\" | \"down\" | null, /** what happened, or the idea */ text?: string, /** a note's kind: bug or idea */ kind?: \"bug\" | \"idea\", /** the task the thumbs are on */ sessionId?: string, /** the turn the thumbs are on */ turnId?: string, /** where it was sent from */ source?: string }";
 
 /// An event as it was queued (scrubbed, common properties and the distinct id in).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

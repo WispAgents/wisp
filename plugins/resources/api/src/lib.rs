@@ -471,7 +471,7 @@ pub struct Plan {
 }
 
 /// `resources.rename`: one resource renamed in place (`wisp mv`).
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 pub struct RenameArgs {
     pub kind: String,
     pub from: String,
@@ -479,7 +479,7 @@ pub struct RenameArgs {
 }
 
 /// `resources.refresh`: what wisp has now becomes the baseline of these resources (`--refresh-only`).
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 pub struct RefreshArgs {
     /// `kind/name`
     pub resources: Vec<String>,
@@ -571,12 +571,37 @@ impl Command for PlanCmd {
     }
 }
 
+/// [`PlanCmd`]'s and [`Apply`]'s fields, written out once for both.
+macro_rules! plan_fields {
+    () => {
+        "{ /** the resources, as a formula declares them: { kind, name, spec } each (wisp resources kinds lists the kinds) */ resources: Array<Record<string, unknown>>, /** also remove what they don't declare, in the kinds they name, of what this source applied before */ prune?: boolean, /** where they come from (a folder and workspace, or files): prune removes only what this source applied */ source?: string, /** prune whatever applied it */ prune_all?: boolean, /** they came from somewhere else (a link, a gist, a teammate): what changes who may act needs trust */ foreign?: boolean, /** yes to what changes who may act */ trust?: boolean, /** kind.name addresses to remove (wisp destroy) */ destroy?: Array<string>, /** the sections they name, an empty one too: with prune, a kind named here with nothing in it is emptied */ kinds?: Array<string> }"
+    };
+}
 /// [`PlanCmd`]'s argument for the generated CLI and the MCP tools.
-pub const PLAN_TS: &str = "/** What applying these resources would change (wisp diff): each one to add, change or remove, and the problems apply would refuse; nothing changes. */ { /** the resources, as a formula declares them: { kind, name, spec } each (wisp resources kinds lists the kinds) */ resources: Array<Record<string, unknown>>, /** also remove what they don't declare, in the kinds they name, of what this source applied before */ prune?: boolean, /** where they come from (a folder and workspace, or files): prune removes only what this source applied */ source?: string, /** prune whatever applied it */ prune_all?: boolean, /** they came from somewhere else (a link, a gist, a teammate): what changes who may act needs trust */ foreign?: boolean, /** yes to what changes who may act */ trust?: boolean, /** kind.name addresses to remove (wisp destroy) */ destroy?: Array<string>, /** the sections they name, an empty one too: with prune, a kind named here with nothing in it is emptied */ kinds?: Array<string> }";
-command!(Apply = "resources.apply" ["resources:apply"] : PlanArgs => Applied);
+pub const PLAN_TS: &str = concat!(
+    "/** What applying these resources would change (wisp diff): each one to add, change or remove, and the problems apply would refuse; nothing changes. */ ",
+    plan_fields!()
+);
+/// [`Apply`]'s argument: the plan's, applied (`wisp apply` with a formula already read; it took any `--flag`, #1161).
+pub const APPLY_TS: &str = concat!(
+    "/** Apply these resources (wisp apply): add, change or remove what the plan says; what changes who may act needs trust. */ ",
+    plan_fields!()
+);
+/// `resources.apply`: the resources applied.
+#[derive(Debug)]
+pub struct Apply;
+impl Command for Apply {
+    const ID: &'static str = "resources.apply";
+    const PERMISSION: Option<&'static str> = Some("resources:apply");
+    type Args = PlanArgs;
+    type Out = Applied;
+    fn args_ts() -> Option<String> {
+        Some(APPLY_TS.to_owned())
+    }
+}
 command!(Export = "resources.export" ["resources:read"] read yes : ExportArgs => Vec<Resource>; typed);
-command!(Rename = "resources.rename" ["resources:apply"] : RenameArgs => Value);
-command!(Refresh = "resources.refresh" ["resources:apply"] : RefreshArgs => Vec<String>);
+command!(Rename = "resources.rename" ["resources:apply"] : RenameArgs => Value; typed);
+command!(Refresh = "resources.refresh" ["resources:apply"] : RefreshArgs => Vec<String>; typed);
 
 /// `resources.read`: a formula pasted into the app's Import (YAML, JSON or TOML), as the resources it declares and
 /// the secrets it references; nothing changes. Additive (2026-11-11).
@@ -617,10 +642,11 @@ pub struct WriteOut {
 /// `resources.secretSet` / `resources.secretRemove` (`wisp secret set|rm NAME`): a secret a formula references as
 /// `${secret:NAME}`, kept in the secrets file, never in the store or a formula. A name is letters, digits, `_` and
 /// `-`, so it can't reach a plugin's own secrets (theirs are `ns/…` or `ns:…`). Additive (2026-11-17).
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 pub struct SecretArgs {
     pub name: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[ts(as = "Option<String>", optional)]
     pub value: String,
 }
 
@@ -636,8 +662,8 @@ pub fn secret_name_ok(name: &str) -> bool {
     !name.is_empty() && name.len() <= 64 && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
 }
 
-command!(SecretSet = "resources.secretSet" ["resources:secrets"] : SecretArgs => SecretOut);
-command!(SecretRemove = "resources.secretRemove" ["resources:secrets"] : SecretArgs => SecretOut);
+command!(SecretSet = "resources.secretSet" ["resources:secrets"] : SecretArgs => SecretOut; typed);
+command!(SecretRemove = "resources.secretRemove" ["resources:secrets"] : SecretArgs => SecretOut; typed);
 
 /// `resources.read` (audit D6: its tool took only `{args}`).
 #[derive(Debug)]

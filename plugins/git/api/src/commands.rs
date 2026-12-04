@@ -8,13 +8,13 @@ use wisp_kernel::Command;
 
 use crate::{Changes, Cloned, Status, Tools};
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct PathArgs {
     pub path: String,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[allow(clippy::struct_excessive_bools)] // independent wire flags on git.changes
 pub struct ChangesArgs {
@@ -23,18 +23,23 @@ pub struct ChangesArgs {
     pub base: String,
     /// .env files shown unmasked (the page's Reveal)
     #[serde(default)]
+    #[ts(as = "Option<Vec<String>>", optional)]
     pub reveal: Vec<String>,
     /// .env masking on (v1 `defaults.maskEnvFiles` unless 'off')
     #[serde(default = "yes")]
+    #[ts(as = "Option<bool>", optional)]
     pub mask: bool,
     /// with each file's stage state
     #[serde(default = "yes")]
+    #[ts(as = "Option<bool>", optional)]
     pub stage_state: bool,
     /// files inline whatever their size (v1 routes); else past 512 KB they go as a blob ref
     #[serde(default)]
+    #[ts(as = "Option<bool>", optional)]
     pub inline: bool,
     /// omit diff rows from `body` and return only `stats` (task head figures, background tab count)
     #[serde(default)]
+    #[ts(as = "Option<bool>", optional)]
     pub stats_only: bool,
 }
 
@@ -42,7 +47,7 @@ fn yes() -> bool {
     true
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct RevertArgs {
     /// the folder (a worktree)
@@ -51,13 +56,17 @@ pub struct RevertArgs {
     /// the file, relative to `dir`
     pub path: String,
     #[serde(default)]
+    #[ts(optional)]
     pub hunk: Option<usize>,
     #[serde(default)]
+    #[ts(optional)]
     pub key: Option<String>,
-    /// Undo: the file's text from before (`Some(None)`: it wasn't there), if its hash is still `hash`
+    /// Undo: the file's text from before (null: it wasn't there), if its hash is still `hash`
     #[serde(default, with = "double_option")]
+    #[ts(type = "string | null", optional)]
     pub restore: Option<Option<String>>,
     #[serde(default)]
+    #[ts(optional)]
     pub hash: Option<String>,
 }
 
@@ -83,26 +92,30 @@ pub struct Reverted {
     pub hash: Option<String>,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct StageArgs {
     pub dir: String,
     pub base: String,
     pub path: String,
     #[serde(default)]
+    #[ts(optional)]
     pub hunk: Option<usize>,
     #[serde(default)]
+    #[ts(optional)]
     pub key: Option<String>,
     #[serde(default)]
+    #[ts(as = "Option<bool>", optional)]
     pub unstage: bool,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct CommitArgs {
     pub dir: String,
     pub message: String,
     #[serde(default)]
+    #[ts(as = "Option<bool>", optional)]
     pub all: bool,
 }
 
@@ -137,13 +150,13 @@ macro_rules! command {
     };
 }
 
-command!(GetStatus, "git.status", "git:status", true, PathArgs, Status);
-command!(GetChanges, "git.changes", "git:diff", true, ChangesArgs, Option<Changes>);
-command!(Revert, "git.revert", "git:revert", false, RevertArgs, Reverted);
-command!(Stage, "git.stage", "git:stage", false, StageArgs, Done);
-command!(Commit, "git.commit", "git:commit", false, CommitArgs, Committed);
-command!(GetTools, "git.tools", "git:read", true, (), Tools);
-command!(GetOrigin, "git.origin", "git:read", true, crate::OriginArgs, crate::Origin);
+command!(GetStatus, "git.status", "git:status", true, PathArgs, Status; typed);
+command!(GetChanges, "git.changes", "git:diff", true, ChangesArgs, Option<Changes>; typed);
+command!(Revert, "git.revert", "git:revert", false, RevertArgs, Reverted; typed);
+command!(Stage, "git.stage", "git:stage", false, StageArgs, Done; typed);
+command!(Commit, "git.commit", "git:commit", false, CommitArgs, Committed; typed);
+command!(GetTools, "git.tools", "git:read", true, (), Tools; typed);
+command!(GetOrigin, "git.origin", "git:read", true, crate::OriginArgs, crate::Origin; typed);
 command!(GithubRepos, "git.githubRepos", "git:read", true, crate::GithubReposArgs, Vec<crate::GithubRepo>; typed);
-command!(Checkout, "git.checkout", "git:clone", false, crate::CheckoutArgs, Cloned);
-command!(Clone, "git.clone", "git:clone", false, crate::CloneRequest, Cloned);
+command!(Checkout, "git.checkout", "git:clone", false, crate::CheckoutArgs, Cloned; typed);
+command!(Clone, "git.clone", "git:clone", false, crate::CloneRequest, Cloned; typed);

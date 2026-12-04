@@ -14,6 +14,8 @@ export const RUN_VIEW = 'automations.run';
 
 interface Declared {
   readonly name: string;
+  /** its name as written, when the name (a key) can't hold it */
+  readonly title?: string;
   readonly prompt: string;
   readonly steps?: readonly string[];
   readonly project?: string;
@@ -39,6 +41,7 @@ export default function RecipeRun(props: { readonly client: PluginClient; readon
   const say = t as (k: string, v?: Readonly<Record<string, string | number>>) => string;
   const [list] = createResource(() => c.run(tasks, { peer: c.home }).catch(() => [] as Declared[]));
   const recipe = createMemo(() => list()?.find((r) => r.name === props.params.name));
+  const label = (): string => recipe()?.title?.trim() || props.params.name;
   const fields = createMemo(() => (recipe() ? fieldsOf(recipe() as Declared) : []));
   const [values, setValues] = createSignal<Record<string, string>>({});
   const rows = useSignal(c.entities.list<unknown>('project'));
@@ -66,7 +69,7 @@ export default function RecipeRun(props: { readonly client: PluginClient; readon
   return (
     <Dialog
       part="automations.run"
-      title={props.params.name}
+      title={label()}
       open
       onOpenChange={(o) => !o && close()}
       footer={
@@ -103,7 +106,7 @@ export default function RecipeRun(props: { readonly client: PluginClient; readon
         </Show>
         <Show when={error()}>
           <Text size="sm" tone="bad">
-            {say('automations.run.failed', { name: props.params.name, why: error() })}
+            {say('automations.run.failed', { name: label(), why: error() })}
           </Text>
         </Show>
       </Stack>
