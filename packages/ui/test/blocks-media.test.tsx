@@ -89,3 +89,17 @@ test('Copy image puts a PNG on the clipboard and says so on the button; ⌘C in 
   expect(wrote.length).toBe(2);
   expect(part('block.viewer.copy')?.hasAttribute('data-done')).toBe(true);
 });
+
+test('Download on a picture is the kit IconButton like Copy and Save, so a platform sizes them all alike, and saves the file', () => {
+  const ctx: BlockContext = { media: (p) => `/api/sessions/s/file?path=${encodeURIComponent(p)}` };
+  mount(() => <Answer ctx={ctx} blocks={[{ type: 'image', path: 'shots/before.png', caption: 'Before' }]} />);
+  const dl = part('image.tools.download');
+  expect(dl?.getAttribute('data-kit')).toBe('icon-button');
+  expect(dl?.getAttribute('data-size')).toBe(part('image.tools.copy')?.getAttribute('data-size'));
+  const saved: { href: string; download: string }[] = [];
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+    saved.push({ href: this.getAttribute('href') ?? '', download: this.download });
+  });
+  click(dl);
+  expect(saved).toEqual([{ href: '/api/sessions/s/file?path=shots%2Fbefore.png', download: 'before.png' }]);
+});

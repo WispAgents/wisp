@@ -68,22 +68,6 @@
     transform: none;
     pointer-events: auto;
   }
-  [data-kit='rb-media-btn'] {
-    display: grid;
-    place-items: center;
-    width: 28px;
-    height: 28px;
-    border-radius: 7px;
-    color: var(--muted);
-  }
-  [data-kit='rb-media-btn']:hover {
-    background: var(--surface-2);
-    color: var(--ink);
-  }
-  [data-kit='rb-media-btn'] > [data-kit='icon'] {
-    width: 15px;
-    height: 15px;
-  }
   @media (hover: none) {
     [data-kit='rb-media-tools'] {
       opacity: 1;

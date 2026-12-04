@@ -7,6 +7,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A picture's Download button is the size of its neighbours on the phone.** On Android it was a small 28 px link
+  with a 15 px icon between Copy and Save to My Stuff (40 px, 24 px icons); it is now the same kit button as theirs.
 - **Swiping a task done on the phone finishes.** A swiped row with something animating in it (a crew member's
   spirit, a live dot) stayed swiped off with its "Mark done" band showing, and the task wasn't marked done until you
   reloaded. The swipe now always runs its action and the task leaves the list. The same goes for swiping a saved
