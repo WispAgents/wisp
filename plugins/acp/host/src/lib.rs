@@ -80,11 +80,12 @@ impl State {
                 continue;
             }
             let env = ops::reveal(&self.ctx, &id, &spec.env).await;
+            let auth = ops::reveal_auth(&self.ctx, &id, &spec).await;
             let test = match &store {
                 Some(s) => store::test_of(s, &id).await,
                 None => None,
             };
-            list.push(Arc::new(AcpHarness::new(&id, spec, env, test)));
+            list.push(Arc::new(AcpHarness::new(&id, spec, env, test).with_auth(auth)));
         }
         *self.harnesses.lock().unwrap_or_else(PoisonError::into_inner) = list;
     }

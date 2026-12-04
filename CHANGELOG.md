@@ -41,6 +41,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- Other agents (ACP): Gemini CLI's *Gemini API key* and Codex's *Use OpenAI API key* ask for the key and sign in with it, instead of a *Sign in*
+  that failed; wisp sends the key again on every run, since Gemini keeps it only while it runs. A key an agent turns down
+  says so under its Test. Gemini's *AI API Gateway*, which wisp can't fill in, is no longer offered (ADR-0166).
 - **A signed-out harness's sign-in page in the phone picker sits in the sheet's inset.** Tapping a harness that
   can't run yet (signed out, not set up) steps into its page in the Agent sheet; its *Sign in* and the line above it
   sat flush against the sheet's left edge.
