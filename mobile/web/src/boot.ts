@@ -114,9 +114,11 @@ export function openOnComputers(client: Pick<Client, 'nav' | 'views'>): void {
   if (client.views.accepts('main', COMPUTERS_VIEW, null)) client.nav.navigate(intentOf({ view: COMPUTERS_VIEW }));
 }
 
-/** Back closes what's open (an overlay, the side, a task); with nothing left the app goes behind. On Computers while
+/** Back closes what's open (a held page such as New task, an overlay, the side, a task); with nothing left the app goes behind. On Computers while
  *  Tasks can't open yet (no computer opened and connected) it goes behind too: Back never lands on Tasks early. */
 export function back(client: Pick<Client, 'nav'>, bridge: Pick<NativeBridge, 'leave'>, tasksReady?: () => boolean): void {
+  // a page that isn't a navigation of its own (New task over the list) takes it first: Back closes it, never the app
+  if (client.nav.takeBack?.()) return;
   const before = untracked(client.nav.nav);
   const onComputers = before.main.kind === 'view' && String(before.main.id) === COMPUTERS_VIEW && before.overlays.length === 0 && before.side.kind === 'none';
   if (onComputers && tasksReady && !untracked(tasksReady)) {
