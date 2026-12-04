@@ -163,7 +163,7 @@ impl AcpClient {
                 }
                 match self.plan.auth.clone() {
                     Some(a) => {
-                        self.send(out, Pending::Auth(false), "authenticate", &crate::auth::authenticate_params(&a.method, Some(&a.key)))
+                        self.send(out, Pending::Auth(false), "authenticate", &crate::auth::authenticate_params(&a.method, Some(&a.key)));
                     }
                     None => self.open_session(out),
                 }

@@ -190,7 +190,7 @@ impl SignIn {
             Some(Incoming::Response { id: 0, result: Err(e) }) => {
                 step.done = Some(Outcome::Failed(format!("It answered initialize with an error: {}", e.message)));
             }
-            Some(Incoming::Response { id: 1, result: Ok(_) }) => {
+            Some(Incoming::Response { id: 1 | 3, result: Ok(_) }) => {
                 self.authed = true;
                 step.send.push(rpc::request(2, "session/new", &json!({ "cwd": self.cwd, "mcpServers": [] })));
             }
@@ -201,10 +201,6 @@ impl SignIn {
             }
             Some(Incoming::Response { id: 1 | 3, result: Err(e) }) => {
                 step.done = Some(Outcome::Failed(if e.message.is_empty() { "It didn't sign in.".to_owned() } else { e.message }));
-            }
-            Some(Incoming::Response { id: 3, result: Ok(_) }) => {
-                self.authed = true;
-                step.send.push(rpc::request(2, "session/new", &json!({ "cwd": self.cwd, "mcpServers": [] })));
             }
             Some(Incoming::Response { id: 2, result }) if self.authed => {
                 // signed in even when a session wouldn't open for another reason: the Test that follows says why
