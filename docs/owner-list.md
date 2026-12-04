@@ -110,6 +110,7 @@ Push, CI green on every OS, merge PR #756, release through release.yml, install 
 | # | Point | Status |
 |---|---|---|
 | 1 | A user can set up a harness wisp doesn't support, easily, from the Agents page | done (ADR-0158, `wisp.acp` behind `acp.enabled`): any ACP agent from the registry or a command line becomes a harness; Settings → Agents → Add an agent is mock B (picked 2026-12-02): the switch, the registry inline with search, a command line, and each agent's Test, command, env and Remove in its detail |
+| 2 | ACP easier: users never leave wisp to sign in; an agent that won't start is easy to fix (2026-12-04) | done (ADR-0164): the agent's own `authMethods` as *Sign in* / *Add key* rows (browser sign-in through `authenticate`, its login on a pty with link and code, keys to secrets.json), also in the harness picker and Home; a sign-in that took reruns the waiting turn; a failed Test carries one fix button (install Node.js/uv/the agent, try `--acp`, add the key it named, retry) |
 
 ## New recipe dialog and /recipes, 2026-12-04
 

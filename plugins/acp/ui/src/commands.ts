@@ -56,6 +56,39 @@ export const testAgent = defineCommand<OnPeer & { id: string }>({
   optimistic: (base, a) => change(base, a.peer, a.id, (r) => ({ ...r, testing: true })),
 });
 
+/** Sign it in with one of its methods (ADR-0164): the row shows the sign-in at once (a key method: testing). */
+export const signIn = defineCommand<OnPeer & { id: string; method: string; values?: EnvSet[] }, AgentRow>({
+  id: 'acp.signIn',
+  owner: (a) => entityKey(a.peer, a.id),
+  wire: ({ peer: _p, ...body }) => body,
+  optimistic: (base, a) =>
+    change(base, a.peer, a.id, (r) => {
+      const m = r.test?.methods?.find((x) => x.id === a.method);
+      if (m?.kind === 'key') return { ...r, testing: true };
+      return { ...r, signing: { method: a.method, at: Date.now(), input: m?.kind === 'terminal', live: true } };
+    }),
+});
+
+/** A code typed back to its login under way. */
+export const signInInput = defineCommand<OnPeer & { id: string; text: string }, AgentRow>({
+  id: 'acp.signInInput',
+  owner: (a) => entityKey(a.peer, a.id),
+  wire: (a) => ({ id: a.id, text: a.text }),
+  optimistic: 'none',
+  pending: 'the sign-in box\'s Continue',
+});
+
+export const signInCancel = defineCommand<OnPeer & { id: string }, AgentRow>({
+  id: 'acp.signInCancel',
+  owner: (a) => entityKey(a.peer, a.id),
+  wire: (a) => ({ id: a.id }),
+  optimistic: (base, a) =>
+    change(base, a.peer, a.id, (r) => {
+      const { signing: _s, ...rest } = r;
+      return rest;
+    }),
+});
+
 /** The env as it reads after `sets`: a new key added, a value changed, an empty value removing it (a secret's empty
  *  value keeps it: nothing typed is no change). Never a secret's value on the row. */
 export function mergeEnv(env: readonly { key: string; secret: boolean; value: string; set: boolean }[], sets: readonly EnvSet[]): AgentRow['env'] {

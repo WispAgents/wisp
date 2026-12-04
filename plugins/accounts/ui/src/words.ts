@@ -24,6 +24,8 @@ export function harnessState(h: Pick<HarnessRow, 'available' | 'signedIn' | 'che
   if (h.available && cli === false) return { tone: 'warn', label: t('accounts.state.signedOut') };
   // found, but its last check failed (an ACP agent whose Test didn't get through the handshake, ADR-0158)
   if (h.available && h.error) return { tone: 'bad', label: t('accounts.state.failing') };
+  // found and its own check says signed out (an ACP agent's Test, ADR-0164): never Ready beside its Sign in
+  if (h.available && h.signedIn === false && cli === undefined) return { tone: 'warn', label: t('accounts.state.signedOut') };
   if (h.available) return { tone: 'good', label: t('accounts.state.ready') };
   if (signedOut(h)) return { tone: 'warn', label: t('accounts.state.signedOut') };
   return { tone: 'bad', label: t('accounts.state.notFound') };
