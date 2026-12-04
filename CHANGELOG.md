@@ -29,9 +29,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
-- Other agents (ACP): Gemini CLI's *Gemini API key* asks for the key and signs in with it, instead of a *Sign in* that
+- Other agents (ACP): Gemini CLI's *Gemini API key* and Codex's *Use OpenAI API key* ask for the key and signs in with it, instead of a *Sign in* that
   failed; wisp sends the key again on every run, since Gemini keeps it only while it runs. A key an agent turns down
-  says so under its Test (ADR-0165).
+  says so under its Test. Gemini's *AI API Gateway*, which wisp can't fill in, is no longer offered (ADR-0165).
 - **A zoomed picture can be moved on the phone.** Opening a picture full screen and zooming in left you stuck on
   the spot you tapped. Now a finger (or the mouse) drags a zoomed picture around, stopping at its edges, and two
   fingers pinch it in and out. The tap that ends a drag no longer zooms back out.

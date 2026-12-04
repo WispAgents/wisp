@@ -73,7 +73,8 @@ pub struct Plan {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Pending {
     Initialize,
-    Auth,
+    /// `authenticate` with the saved key: the string shape, then (`true`) the object one
+    Auth(bool),
     Load,
     New,
     Prompt,
@@ -161,11 +162,18 @@ impl AcpClient {
                     out.emit(HarnessEvent::Cli { version, catalog: Some(name.to_owned()), models: BTreeMap::new() });
                 }
                 match self.plan.auth.clone() {
-                    Some(a) => self.send(out, Pending::Auth, "authenticate", &crate::auth::authenticate_params(&a.method, Some(&a.key))),
+                    Some(a) => {
+                        self.send(out, Pending::Auth(false), "authenticate", &crate::auth::authenticate_params(&a.method, Some(&a.key)))
+                    }
                     None => self.open_session(out),
                 }
             }
-            (Pending::Auth, Ok(_)) => self.open_session(out),
+            (Pending::Auth(_), Ok(_)) => self.open_session(out),
+            // not that shape: once more as `{apiKey}` (ADR-0165)
+            (Pending::Auth(false), Err(_)) if self.plan.auth.is_some() => {
+                let a = self.plan.auth.clone().unwrap_or_default();
+                self.send(out, Pending::Auth(true), "authenticate", &crate::auth::authenticate_params_object(&a.method, &a.key));
+            }
             (Pending::Load, Ok(_)) => {
                 self.loading = false;
                 self.session.clone_from(&self.plan.resume_id);
@@ -196,13 +204,13 @@ impl AcpClient {
                 let text = self.last.clone();
                 self.finish_with(out, text, false, stopped, Some(reason), false);
             }
-            (Pending::Initialize | Pending::Auth | Pending::New | Pending::Prompt, Err(e)) => {
+            (Pending::Initialize | Pending::Auth(_) | Pending::New | Pending::Prompt, Err(e)) => {
                 self.flush(out);
                 // a saved key it turned down is a sign-in to do again
-                let auth = e.code == AUTH_REQUIRED || what == Pending::Auth;
+                let auth = e.code == AUTH_REQUIRED || matches!(what, Pending::Auth(_));
                 let what = match what {
                     Pending::Initialize => "The agent didn't start an ACP connection",
-                    Pending::Auth => "The agent didn't take its saved key",
+                    Pending::Auth(_) => "The agent didn't take its saved key",
                     Pending::New => "The agent didn't open a session",
                     _ => "The agent's turn failed",
                 };

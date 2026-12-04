@@ -72,7 +72,12 @@ impl Probe {
                     None => self.open(&mut step),
                 }
             }
-            Some(Incoming::Response { id: 2, result }) if self.auth.is_some() => match result {
+            Some(Incoming::Response { id: 2, result: Err(_) }) if self.auth.is_some() => {
+                // not that shape: once more as `{apiKey}` (ADR-0165)
+                let a = self.auth.clone().unwrap_or_default();
+                step.send.push(rpc::request(3, "authenticate", &crate::auth::authenticate_params_object(&a.method, &a.key)));
+            }
+            Some(Incoming::Response { id: 2 | 3, result }) if self.auth.is_some() => match result {
                 Ok(_) => self.open(&mut step),
                 // the saved key turned down: signed out, and why
                 Err(e) => {
@@ -201,6 +206,10 @@ mod tests {
         let mut p = Probe::new("/tmp/x", 0).with_auth(auth);
         let _ = p.on_line(&json_line(&json!({ "jsonrpc": "2.0", "id": 0, "result": { "protocolVersion": 1 } })));
         let s = p.on_line(&json_line(&json!({ "jsonrpc": "2.0", "id": 2, "error": { "code": -32000, "message": "API key not valid" } })));
+        // refused as a string: once more as `{apiKey}` (Codex's adapter's shape)
+        let sent: Value = serde_json::from_slice(&s.send[0]).unwrap_or(Value::Null);
+        assert_eq!((sent["id"].as_u64(), sent["params"]["_meta"]["api-key"]["apiKey"].as_str()), (Some(3), Some("k")));
+        let s = p.on_line(&json_line(&json!({ "jsonrpc": "2.0", "id": 3, "error": { "code": -32000, "message": "API key not valid" } })));
         assert!(s.done);
         let r = p.finish(None, false);
         assert!(r.ok && r.signed_out);

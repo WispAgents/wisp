@@ -25,12 +25,19 @@ pub struct KeyAuth {
     pub key: String,
 }
 
-/// `authenticate`'s params: the method, and the key in `_meta` when there is one.
+/// `authenticate`'s params: the method, and the key in `_meta` when there is one. ACP has no shape for it: Gemini CLI
+/// reads `"api-key": "<key>"`, Codex's adapter `"api-key": {"apiKey": "<key>"}`, and each refuses the other's (no key,
+/// then none in its env). So the string goes first and, refused, the object once (`second`, ADR-0165).
 pub fn authenticate_params(method: &str, key: Option<&str>) -> Value {
     match key {
         Some(k) => json!({ "methodId": method, "_meta": { "api-key": k } }),
         None => json!({ "methodId": method }),
     }
+}
+
+/// The second try: the key as `{"apiKey": …}`.
+pub fn authenticate_params_object(method: &str, key: &str) -> Value {
+    json!({ "methodId": method, "_meta": { "api-key": { "apiKey": key } } })
 }
 
 /// The name a method's `authenticate` key is kept under in an agent's secrets (`acp:<id>:` + this).
@@ -62,7 +69,9 @@ fn env_of(v: &Value) -> BTreeMap<String, String> {
 
 fn method(m: &Value) -> Option<AuthMethod> {
     let id = s(&m["id"]);
-    if id.is_empty() {
+    // a gateway (`_meta.gateway`: Gemini CLI's and Codex's) needs its URL and headers, which wisp has no box for: a
+    // Sign in that can only fail isn't offered (ADR-0165)
+    if id.is_empty() || !m["_meta"]["gateway"].is_null() {
         return None;
     }
     let mut out = AuthMethod {
@@ -185,8 +194,17 @@ impl SignIn {
                 self.authed = true;
                 step.send.push(rpc::request(2, "session/new", &json!({ "cwd": self.cwd, "mcpServers": [] })));
             }
-            Some(Incoming::Response { id: 1, result: Err(e) }) => {
+            // a key in the shape it didn't take: once more as `{apiKey}` (id 3)
+            Some(Incoming::Response { id: 1, result: Err(_) }) if self.key.is_some() => {
+                let k = self.key.take().unwrap_or_default();
+                step.send.push(rpc::request(3, "authenticate", &authenticate_params_object(&self.method, &k)));
+            }
+            Some(Incoming::Response { id: 1 | 3, result: Err(e) }) => {
                 step.done = Some(Outcome::Failed(if e.message.is_empty() { "It didn't sign in.".to_owned() } else { e.message }));
+            }
+            Some(Incoming::Response { id: 3, result: Ok(_) }) => {
+                self.authed = true;
+                step.send.push(rpc::request(2, "session/new", &json!({ "cwd": self.cwd, "mcpServers": [] })));
             }
             Some(Incoming::Response { id: 2, result }) if self.authed => {
                 // signed in even when a session wouldn't open for another reason: the Test that follows says why
@@ -335,12 +353,26 @@ mod tests {
             "description": "Use an API key with Gemini Developer API", "_meta": { "api-key": { "provider": "google" } } }] });
         let m = &methods(&init)[0];
         assert_eq!((m.kind, m.in_authenticate), (AuthKind::Key, true));
+        let gateway =
+            json!({ "authMethods": [{ "id": "gateway", "name": "AI API Gateway", "_meta": { "gateway": { "protocol": "google" } } }] });
+        assert_eq!(methods(&gateway), Vec::<AuthMethod>::new());
         assert_eq!(m.vars.iter().map(|v| (v.name.as_str(), v.secret)).collect::<Vec<_>>(), [(AUTH_KEY_SECRET, true)]);
         let mut s = SignIn::new("gemini-api-key", "/tmp/x").with_key("k");
         let step = s.on_line(&json_line(&json!({ "jsonrpc": "2.0", "id": 0, "result": init })));
         let sent: Value = serde_json::from_slice(&step.send[0]).unwrap_or(Value::Null);
         assert_eq!(sent["params"], json!({ "methodId": "gemini-api-key", "_meta": { "api-key": "k" } }));
         assert_eq!(authenticate_params("oauth", None), json!({ "methodId": "oauth" }));
+        // Codex's adapter (2.13.0) reads `{apiKey}`: the string refused, the object once, then the session
+        let refused =
+            json!({ "jsonrpc": "2.0", "id": 1, "error": { "code": -32603, "message": "CODEX_API_KEY or OPENAI_API_KEY is not set" } });
+        let step = s.on_line(&json_line(&refused));
+        let sent: Value = serde_json::from_slice(&step.send[0]).unwrap_or(Value::Null);
+        assert_eq!((sent["id"].as_u64(), sent["params"]["_meta"]["api-key"]["apiKey"].as_str()), (Some(3), Some("k")));
+        let step = s.on_line(&json_line(&json!({ "jsonrpc": "2.0", "id": 3, "result": {} })));
+        let sent: Value = serde_json::from_slice(&step.send[0]).unwrap_or(Value::Null);
+        assert_eq!(sent["method"], "session/new");
+        let step = s.on_line(&json_line(&json!({ "jsonrpc": "2.0", "id": 2, "result": { "sessionId": "s" } })));
+        assert_eq!(step.done, Some(Outcome::SignedIn));
     }
 
     #[test]
