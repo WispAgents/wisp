@@ -10,7 +10,7 @@ import { Icon } from '../content/Icon.tsx';
 import type { IconName } from '../content/icons.ts';
 import { Tabs } from '../controls/Tabs.tsx';
 import { CrewHero, type CrewChip } from './CrewHero.tsx';
-import { WithAct, type Act } from '../app/act.tsx';
+import { ActIcon, WithAct, type Act } from '../app/act.tsx';
 import '../css/crew-view.css';
 
 export type { CrewChip } from './CrewHero.tsx';
@@ -158,7 +158,9 @@ export function CrewView(props: CrewViewProps): JSX.Element {
                 act={props.dock.checkIn.act}
                 render={(trigger) => (
                   <button type="button" {...trigger()} data-kit="cv-ghost" data-part="crew.dock.checkin" title={props.dock.checkIn.title}>
-                    <Icon name="clock" />
+                    <ActIcon act={props.dock.checkIn.act}>
+                      <Icon name="clock" />
+                    </ActIcon>
                     <span data-text="control">{props.dock.checkIn.label}</span>
                   </button>
                 )}
@@ -339,7 +341,9 @@ export function CrewSideActions(props: { readonly items: readonly { readonly ico
             act={a.act}
             render={(trigger) => (
               <button type="button" {...trigger()} data-kit="cv-ghost" data-danger={flag(a.danger)} title={a.label} aria-label={a.label}>
-                <Icon name={a.icon} />
+                <ActIcon act={a.act}>
+                  <Icon name={a.icon} />
+                </ActIcon>
                 <Show when={!a.danger}>
                   <span data-text="control">{a.label}</span>
                 </Show>

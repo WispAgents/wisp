@@ -66,6 +66,7 @@
   "wisp.crew.page.send": "Send (↵)",
   "wisp.crew.page.checkin": "Check in now",
   "wisp.crew.page.checkin.title": "Start a check-in now",
+  "wisp.crew.page.checkin.queued": "{name} is busy: check-in queued",
   "wisp.crew.page.remove": "Remove from crew",
   "wisp.crew.page.remove.confirm": "Remove {name} from your crew?",
   "wisp.crew.page.remove.why": "Their jobs stay as tasks. What they remember goes, and triggers that send them work are turned off.",

@@ -36,6 +36,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Check in now opens the check-in task.** Tapping *Check in now* on a crew member's page on Android, iPhone, web,
+  desktop or in the TUI started the check-in in the background without opening it or showing pending feedback (leaving
+  you on the Wakes or How they work tab). The button now shows pending state while starting, opens the new check-in
+  task as soon as it starts, and shows a toast if the member is busy and the check-in was queued.
 - **The Shell opens on the phone apps.** Opening Shell in a task's side pane on Android or iPhone showed "This part of
   wisp hit an error" instead of the terminal. It opens now, with its key row above the keyboard.
 - **The phone apps work in landscape.** On Android the navigation rail was drawn over the top bar and the task list,

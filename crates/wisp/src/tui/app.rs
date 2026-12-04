@@ -1482,6 +1482,52 @@ impl App {
         }
     }
 
+    fn view_done(&mut self, v: &str, got: std::result::Result<Value, String>) -> Vec<Effect> {
+        let rows = self.views.entry(v.to_owned()).or_default();
+        rows.loading = false;
+        match got {
+            Ok(val) => {
+                let ptr = match self.reg.find(v).map(|x| x.source()) {
+                    Some(Source::Command { rows, .. }) => rows,
+                    _ => String::new(),
+                };
+                let list = if ptr.is_empty() { &val } else { val.pointer(&ptr).unwrap_or(&Value::Null) };
+                // a row action's answer isn't the list: open the task it started, say when it queued, else reload the list
+                if let Some(a) = list.as_array() {
+                    rows.rows = self.reg.find(v).map_or_else(|| a.clone(), |x| x.shape(a.clone()));
+                    rows.sel = rows.sel.min(rows.rows.len().saturating_sub(1));
+                    rows.error.clear();
+                    Vec::new()
+                } else if let Some(sess) = val.get("session").filter(|x| !s(x, "id").is_empty()) {
+                    let id = s(sess, "id").to_owned();
+                    if !self.tasks.rows.contains_key(&id) {
+                        self.tasks.rows.insert(
+                            id.clone(),
+                            json!({ "id": id, "title": s(sess, "title"), "state": "starting", "updated_at": i64::MAX - 1 }),
+                        );
+                    }
+                    self.screen = None;
+                    self.new_task = false;
+                    self.focus = Zone::Task;
+                    self.sel = None;
+                    self.select(Some(id))
+                } else {
+                    if val.get("queued").and_then(Value::as_str).is_some() {
+                        let msg =
+                            val.get("position").and_then(Value::as_u64).map_or_else(|| "Queued".to_owned(), |n| format!("Queued (#{n})"));
+                        self.toast(msg, false);
+                    }
+                    self.load(v)
+                }
+            }
+            Err(e) => {
+                rows.error.clone_from(&e);
+                self.toast(e, true);
+                Vec::new()
+            }
+        }
+    }
+
     pub fn done(&mut self, then: Then, got: std::result::Result<Value, String>) -> Vec<Effect> {
         match (then, got) {
             // no agents list: New task offers Auto only
@@ -1489,31 +1535,7 @@ impl App {
             // an answer refused (the ask changed: the run loop put it in plain words) is said, never sent again
             (Then::Nothing | Then::Catalogue | Then::Mentions(_) | Then::Answered, Err(e)) => self.toast(e, true),
             (Then::Btw(task), got) => self.btw_came(&task, got),
-            (Then::View(v), got) => {
-                let rows = self.views.entry(v.clone()).or_default();
-                rows.loading = false;
-                match got {
-                    Ok(val) => {
-                        let ptr = match self.reg.find(&v).map(|x| x.source()) {
-                            Some(Source::Command { rows, .. }) => rows,
-                            _ => String::new(),
-                        };
-                        let list = if ptr.is_empty() { &val } else { val.pointer(&ptr).unwrap_or(&Value::Null) };
-                        // a row action's answer isn't the list: read the list again
-                        if let Some(a) = list.as_array() {
-                            rows.rows = self.reg.find(&v).map_or_else(|| a.clone(), |x| x.shape(a.clone()));
-                            rows.sel = rows.sel.min(rows.rows.len().saturating_sub(1));
-                            rows.error.clear();
-                        } else {
-                            return self.load(&v);
-                        }
-                    }
-                    Err(e) => {
-                        rows.error.clone_from(&e);
-                        self.toast(e, true);
-                    }
-                }
-            }
+            (Then::View(v), got) => return self.view_done(&v, got),
             (Then::Agents, Ok(v)) => self.agents_came(&v),
             (Then::Catalogue, Ok(v)) => self.catalogue_came(v),
             (Then::Mentions(kind), Ok(v)) => {
