@@ -15,6 +15,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A recipe keeps its name as you typed it.** A recipe named "Fix lint" showed as "Fix-lint" on New task, in
+  Settings → Automations and in its run dialog. The name you type is now kept as its title; `wisp run Fix-lint` still
+  runs it. Editing a recipe without renaming it keeps the name `wisp run` takes.
 - **A new recipe shows on New task at once.** The Recipes row under the prompt was read once when Home opened, so a
   recipe saved from + New (or edited or removed in Settings) showed only after a reload. It now follows the recipes as
   they change.
