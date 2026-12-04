@@ -201,7 +201,7 @@ export function App(props: { readonly clients: Clients; readonly recent: Readabl
         pushed={phone && (nav().main.kind === 'task' || nav().main.kind === 'crew' || hasSide())}
         tint={tint()}
         // the phone apps (ADR-0065 step 8): Tasks · Crew · Stuff · Computers; the browser passes none
-        nav={phone ? <PhoneNav /> : undefined}
+        nav={phone ? <PhoneNav onNew={onNew} /> : undefined}
         mainLabel={shell.t('shell.main')}
         sideLabel={shell.t('shell.side')}
         {...(titlebar && { titlebar })}

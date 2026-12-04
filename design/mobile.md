@@ -237,6 +237,10 @@ Each screen lists what it holds (v1's features, Part B and docs/v1-features.md) 
   480 pt of height too, so a Pro Max (932 pt wide) keeps the tab bar. On both, the task's details scroll away with its
   turns and its reply box is one line (the text, then its tools and Send); an open side pane takes the list's place under
   1180 dp, as in the browser.
+- Landscape side by side is option A (owner's pick, 2026-12-04, `design/mockups/phone-landscape*.png`): the rail carries
+  the chrome. There's no full-width top bar: the Tasks bar (projects, search, account, ⋮) is the list column's own head,
+  the open task runs the full height beside it with its one-row head (Changes as its icon and figures, Ship, Done), and
+  on Android New task is the rail's FAB over the destinations (M3 rail with FAB; the list's own FAB steps aside).
 
 ## A.4 Gestures and their visible twins
 

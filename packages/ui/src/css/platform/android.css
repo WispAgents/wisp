@@ -152,6 +152,9 @@
     :root[data-platform='android'] [data-kit='nav-pill'] { width: var(--rail-pill-w); }
   }
 
+  /* the rail's FAB (NavigationBar `fab`): drawn only where the rail is the screen's chrome (a phone in landscape, below) */
+  :root[data-platform='android'] [data-kit='nav-fab'] { display: none; }
+
   /* Fab (step 3): the M3 extended FAB at the pane's bottom end, above the navigation bar; it shrinks to
      the 56 dp FAB on scroll down (the label folds, the icon stays put) and gives way (v1 fab.js). */
   :root[data-platform='android'] [data-kit='fab'] {
@@ -1889,6 +1892,52 @@
     :root[data-platform='android'] [data-kit='it-bar'] { position: static; }
     :root[data-platform='android'] [data-kit='it-dock'] { padding-top: var(--space-3); --dock-floor: var(--space-4); }
     :root[data-platform='android'] [data-kit='overlap-strip'] { margin-bottom: var(--space-3); }
+    /* the task's head is one row: Changes is its icon and figures (the figures say what it opens), so the title keeps
+       its room beside Ship and Done */
+    :root[data-platform='android'] [data-kit='head-act'][data-part~='split.changes'] > [data-text='control'] { display: none; }
+  }
+  /* landscape A (owner's pick, 2026-12-04, design/mockups/phone-landscape-A.png): the rail carries the screen's chrome.
+     New task is the rail's FAB over the destinations (M3 rail with FAB), the Tasks bar is the list column's own head,
+     and the open task runs the screen's full height beside them, its one-row head over the turns */
+  @media (not (min-height: 480px)) and (min-width: 600px) {
+    :root[data-platform='android'] [data-kit='nav-bar'] { padding-top: calc(var(--safe-top) + var(--space-3)); }
+    :root[data-platform='android'] [data-kit='nav-fab'] {
+      display: grid;
+      place-items: center;
+      flex: none;
+      align-self: center;
+      width: var(--fab);
+      height: var(--fab);
+      margin-bottom: var(--space-4);
+      padding: var(--space-0);
+      border: 0;
+      border-radius: var(--fab-radius);
+      background: var(--primary-container);
+      color: var(--on-primary-container);
+      -webkit-tap-highlight-color: transparent;
+    }
+    :root[data-platform='android'] [data-kit='nav-fab'] > [data-kit='icon'] { width: var(--fab-icon); height: var(--fab-icon); }
+    :root[data-platform='android'] [data-kit='nav-fab']:active { background: color-mix(in srgb, var(--on-primary-container) calc(var(--state-pressed) * 100%), var(--primary-container)); }
+    :root[data-platform='android'] [data-kit='nav-fab']:focus-visible { outline: var(--size-ring) solid var(--primary); outline-offset: var(--space-2); }
+    :root[data-platform='android'] [data-kit='fab'][data-part~='phone.tasks.new'] { display: none; }
+    :root[data-platform='android'] [data-kit='frame'][data-layout='split'] {
+      grid-template-columns: calc(var(--nav-rail-w) + var(--safe-left)) var(--k-sb-w) minmax(0, 1fr);
+      grid-template-rows: auto minmax(0, 1fr);
+      grid-template-areas: 'nav top main' 'nav list main';
+    }
+    :root[data-platform='android'] [data-kit='frame'][data-layout='split'][data-side] {
+      grid-template-columns: calc(var(--nav-rail-w) + var(--safe-left)) var(--k-sb-w) minmax(0, 1fr) var(--k-side-w);
+      grid-template-areas: 'nav top main side' 'nav list main side';
+    }
+    /* the side pane took the list's place: its head goes with it */
+    :root[data-platform='android'] [data-kit='frame'][data-layout='split'][data-list='closed'] { --k-sb-w: var(--space-0); }
+    :root[data-platform='android'] [data-kit='frame'][data-layout='split'][data-list='closed'] > [data-kit='frame-top'] { display: none; }
+    :root[data-platform='android'] [data-kit='frame'][data-layout='split'] > [data-kit='frame-top'] { min-width: 0; border-right: var(--size-hairline) solid var(--outline-var); }
+    :root[data-platform='android'] [data-kit='frame'][data-layout='split'] > [data-kit='frame-body'] { display: contents; }
+    :root[data-platform='android'] [data-kit='frame'][data-layout='split'] [data-kit='frame-pane'] { padding-bottom: var(--safe-bottom); }
+    :root[data-platform='android'] [data-kit='frame'][data-layout='split'] [data-kit='frame-pane'][data-pane='list'] { grid-area: list; }
+    :root[data-platform='android'] [data-kit='frame'][data-layout='split'] [data-kit='frame-pane'][data-pane='main'] { grid-area: main; padding-top: var(--safe-top); }
+    :root[data-platform='android'] [data-kit='frame'][data-layout='split'] [data-kit='frame-pane'][data-pane='side'] { grid-area: side; padding-top: var(--safe-top); }
     /* the reply box on one line: the text first, its tools and Send after it on the text's last line; what sits over
        the text (queued replies, a hold, the goal) keeps the box's whole width above that line */
     :root[data-platform='android'] [data-kit='it-dock'] [data-kit='reply-box'] {

@@ -11,7 +11,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   its labels cut to "Ta", "C", "S", and the task's header and reply box left almost no room for the conversation. On a
   large iPhone the iPad sidebar opened and pushed the task off the screen. In landscape the bars are now shorter, the
   rail sits beside the content, the task's details scroll away with the conversation, and the reply box is a single
-  line. A task's side pane (Changes, PR, Shell) now takes the list's place, so the task isn't squeezed between them.
+  line. On wide phones the task list keeps its own header (projects, search, account) and the open task runs the full
+  height beside it. On Android, New task is the button at the top of the rail. A task's side pane (Changes, PR,
+  Shell) now takes the list's place, so the task isn't squeezed between them.
 - **Swiping a task done on the phone finishes.** A swiped row with something animating in it (a crew member's
   spirit, a live dot) stayed swiped off with its "Mark done" band showing, and the task wasn't marked done until you
   reloaded. The swipe now always runs its action and the task leaves the list. The same goes for swiping a saved

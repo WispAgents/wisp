@@ -1876,6 +1876,29 @@
     :root[data-platform='ios'] [data-kit='it-bar'] { position: static; }
     :root[data-platform='ios'] [data-kit='it-dock'] { padding-top: var(--space-3); --dock-floor: var(--space-4); }
     :root[data-platform='ios'] [data-kit='overlap-strip'] { margin-bottom: var(--space-3); }
+    /* the task's head is one row: Changes is its icon and figures (the figures say what it opens), so the title keeps
+       its room beside Ship and Done */
+    :root[data-platform='ios'] [data-kit='head-act'][data-part~='split.changes'] > [data-text='control'] { display: none; }
+  }
+  /* landscape A (owner's pick, 2026-12-04, design/mockups/phone-landscape-A.png), the iPhone's side by side (a Pro Max):
+     the Tasks bar is the list column's own head and the open task runs the full height beside it, over the tab bar */
+  @media (not (min-height: 480px)) and (min-width: 900px) {
+    :root[data-platform='ios'] [data-kit='frame'][data-layout='split'] {
+      grid-template-columns: var(--k-sb-w) minmax(0, 1fr);
+      grid-template-rows: auto minmax(0, 1fr) auto;
+      grid-template-areas: 'top main' 'list main' 'nav nav';
+    }
+    :root[data-platform='ios'] [data-kit='frame'][data-layout='split'][data-side] {
+      grid-template-columns: var(--k-sb-w) minmax(0, 1fr) var(--k-side-w);
+      grid-template-areas: 'top main side' 'list main side' 'nav nav nav';
+    }
+    :root[data-platform='ios'] [data-kit='frame'][data-layout='split'][data-list='closed'] { --k-sb-w: var(--space-0); }
+    :root[data-platform='ios'] [data-kit='frame'][data-layout='split'][data-list='closed'] > [data-kit='frame-top'] { display: none; }
+    :root[data-platform='ios'] [data-kit='frame'][data-layout='split'] > [data-kit='frame-top'] { min-width: 0; border-right: var(--hairline) solid var(--outline); }
+    :root[data-platform='ios'] [data-kit='frame'][data-layout='split'] > [data-kit='frame-body'] { display: contents; }
+    :root[data-platform='ios'] [data-kit='frame'][data-layout='split'] [data-kit='frame-pane'][data-pane='list'] { grid-area: list; }
+    :root[data-platform='ios'] [data-kit='frame'][data-layout='split'] [data-kit='frame-pane'][data-pane='main'] { grid-area: main; }
+    :root[data-platform='ios'] [data-kit='frame'][data-layout='split'] [data-kit='frame-pane'][data-pane='side'] { grid-area: side; }
     /* the reply box on one line: the text first, its tools and Send after it on the text's last line; what sits over
        the text (queued replies, a hold, the goal) keeps the box's whole width above that line */
     :root[data-platform='ios'] [data-kit='it-dock'] [data-kit='reply-box'] {
