@@ -15,6 +15,8 @@ pub struct Probe {
     caps: Caps,
     sent_new: bool,
     done: bool,
+    /// what it printed on stdout that isn't ACP (a usage line, a chat prompt), for the fix
+    noise: String,
 }
 
 /// What one line asks of the caller.
@@ -49,10 +51,8 @@ impl Probe {
                 self.result.resume = self.caps.load_session;
                 self.result.mcp = self.caps.mcp_http;
                 self.result.images = self.caps.image;
-                self.result.auth = v["authMethods"]
-                    .as_array()
-                    .map(|a| a.iter().filter_map(|m| m["name"].as_str().or_else(|| m["id"].as_str()).map(str::to_owned)).collect())
-                    .unwrap_or_default();
+                self.result.methods = crate::auth::methods(&v);
+                self.result.auth = self.result.methods.iter().map(|m| m.name.clone()).collect();
                 self.sent_new = true;
                 step.send.push(rpc::request(1, "session/new", &json!({ "cwd": self.cwd, "mcpServers": [] })));
             }
@@ -80,9 +80,18 @@ impl Probe {
                     rpc::error(&id, METHOD_NOT_FOUND, &format!("wisp doesn't serve {method}"))
                 });
             }
+            None if self.noise.len() < 2_000 && !line.trim().is_empty() => {
+                self.noise.push_str(line.trim());
+                self.noise.push('\n');
+            }
             _ => {}
         }
         step
+    }
+
+    /// What it printed on stdout that wasn't ACP.
+    pub fn noise(&self) -> &str {
+        &self.noise
     }
 
     fn fail(&mut self, why: String) {

@@ -7,13 +7,17 @@ use wisp_store::{Col, EntityDef, Migration, Query, Row, Store};
 
 pub const OWNER: &str = "acp";
 
-pub const MIGRATIONS: &[Migration] = &[Migration::sql(
-    1,
-    "CREATE TABLE acp_agent (id TEXT PRIMARY KEY, name TEXT NOT NULL, registry TEXT NOT NULL, command TEXT NOT NULL,
+pub const MIGRATIONS: &[Migration] = &[
+    Migration::sql(
+        1,
+        "CREATE TABLE acp_agent (id TEXT PRIMARY KEY, name TEXT NOT NULL, registry TEXT NOT NULL, command TEXT NOT NULL,
        args TEXT NOT NULL, line TEXT NOT NULL, env TEXT NOT NULL, website TEXT NOT NULL, enabled INTEGER NOT NULL,
        test TEXT, testing INTEGER NOT NULL) STRICT;
      CREATE TABLE acp_memo (id TEXT PRIMARY KEY, body TEXT NOT NULL) STRICT;",
-)];
+    ),
+    // a sign-in under way, or the last one that failed (ADR-0164)
+    Migration::sql(2, "ALTER TABLE acp_agent ADD COLUMN signing TEXT;"),
+];
 
 fn topics(_: &Row) -> Vec<String> {
     vec![TOPIC.into()]
@@ -42,8 +46,9 @@ pub const AGENT: EntityDef = EntityDef {
         ("enabled", Col::Bool),
         ("test", Col::Text),
         ("testing", Col::Bool),
+        ("signing", Col::Text),
     ],
-    json_columns: &["args", "env", "test"],
+    json_columns: &["args", "env", "test", "signing"],
     parent: None,
     seq: None,
     topics,
@@ -68,10 +73,15 @@ pub fn install(store: &Store) -> wisp_store::Result<()> {
 }
 
 pub fn row_of(a: &AgentRow) -> Row {
-    match serde_json::to_value(a) {
+    let mut row: Row = match serde_json::to_value(a) {
         Ok(Value::Object(o)) => o.into_iter().collect(),
-        _ => Row::new(),
+        _ => return Row::new(),
+    };
+    // a field left out when empty is written as null, so a cleared one (a sign-in that ended) is cleared in the table
+    for (c, _) in AGENT.columns {
+        row.entry((*c).to_owned()).or_insert(Value::Null);
     }
+    row
 }
 
 /// The rows Settings → Agents shows: exactly `rows` (others deleted).
@@ -132,4 +142,33 @@ pub fn test_key(id: &str) -> String {
 
 pub async fn test_of(store: &Store, id: &str) -> Option<TestResult> {
     memo(store, &test_key(id)).await.and_then(|v| serde_json::from_value(v).ok())
+}
+
+#[cfg(test)]
+mod tests {
+    use wisp_acp_api::{Signing, TestResult};
+
+    use super::*;
+
+    #[test]
+    fn every_field_of_a_full_row_has_a_column() {
+        // a field the table doesn't have fails the whole topic's write (a sign-in's `signing` once did)
+        let full = AgentRow {
+            test: Some(TestResult::default()),
+            signing: Some(Signing { error: Some("x".into()), ..Signing::default() }),
+            ..AgentRow::default()
+        };
+        let cols: Vec<&str> = AGENT.columns.iter().map(|(c, _)| *c).collect();
+        for k in row_of(&full).keys() {
+            assert!(cols.contains(&k.as_str()), "acp_agent has no column {k}");
+        }
+        // an empty one is still written (null), so clearing it clears the column
+        let empty = row_of(&AgentRow::default());
+        assert_eq!(empty.get("signing"), Some(&Value::Null));
+        assert_eq!(empty.get("test"), Some(&Value::Null));
+        let in_sql = format!("{MIGRATIONS:?}");
+        for c in &cols {
+            assert!(in_sql.contains(c), "no migration makes column {c}");
+        }
+    }
 }
