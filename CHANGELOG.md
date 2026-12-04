@@ -32,6 +32,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Other agents (ACP): Gemini CLI's *Gemini API key* and Codex's *Use OpenAI API key* ask for the key and sign in with it, instead of a *Sign in*
   that failed; wisp sends the key again on every run, since Gemini keeps it only while it runs. A key an agent turns down
   says so under its Test. Gemini's *AI API Gateway*, which wisp can't fill in, is no longer offered (ADR-0165).
+- Other agents (ACP): an agent's API-key boxes in Settings → Agents line up with the rows above them instead of
+  running to the card's edge.
 - **Pictures show in My Stuff on the phone.** Every picture tile and app cover was a grey box with an icon, and
   tapping a picture opened nothing: they asked the phone app itself for the file instead of your computer. They now
   load through the computer's connection (a link the grid signs for an hour, or the tunnel), as pictures in an
