@@ -14,6 +14,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   on, every page change is a short cross-fade. Menus, dropdowns and popovers grow from what you tapped, and menus,
   sheets, dialogs and tooltips now animate away when they close instead of vanishing (a sheet slides down, a menu
   shrinks into its button) (ADR-0165, `design/mobile-motion.md`).
+- **Back follows your finger in the phone apps** (with *Animations* on). On Android, Back by gesture shows the task
+  list behind the task as you swipe: the page shrinks, rounds its corners and leans toward your finger, then slips
+  away when you let go, or grows back if you change your mind (predictive Back). On the iPhone, swiping from the left
+  edge drags the task off to the right over the list, as in Apple's own apps; let go past halfway or flick to go back.
+  The iPhone's Back and the previous task also slide again instead of shrinking like a menu (ADR-0165 §4).
 - Other agents (ACP): a signed-out agent signs in without leaving wisp. Its detail in Settings → Agents lists the
   agent's own ways to sign in: *Sign in* opens its sign-in page (or runs its login and shows the page and the code,
   with a box for a code to type back), *Add key* keeps its key in secrets.json. A sign-in that works runs the turn

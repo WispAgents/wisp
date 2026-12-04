@@ -1301,7 +1301,6 @@
   :root[data-platform='ios'] [data-kit='reply-box'] [data-kit='reply']::-webkit-scrollbar,
   :root[data-platform='ios'] [data-kit='launcher'] [data-kit='l-bar']::-webkit-scrollbar,
   :root[data-platform='ios'] [data-kit='reply-box'] [data-kit='c-bar']::-webkit-scrollbar { display: none; }
-  @keyframes k-ios-sheet { from { transform: translateY(100%); } }
   /* the composer, Messages-like: a rounded field on the page, Send the filled up-arrow circle at its end */
   :root[data-platform='ios'] [data-kit='reply-box'],
   :root[data-platform='ios'] [data-kit='launcher'] {

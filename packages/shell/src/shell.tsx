@@ -29,6 +29,7 @@ import { pluginStyles } from './theme-styles/mount.ts';
 import { answeredInPlace, errorWords, wireNotices } from './toasts.ts';
 import { defaultModelName } from './frame/default-models.ts';
 import { navMotion } from './frame/nav-motion.ts';
+import type { BackGesture } from './frame/back-gesture.ts';
 import { HARNESS_ROW, HARNESSES_TOPIC, type HarnessTopicRow } from './frame/runner.ts';
 import { withRuntimeNames } from './frame/harness.ts';
 
@@ -179,7 +180,16 @@ export function createShell(o: ShellOptions): Shell {
   if (look) {
     const motion = settings.get('shell.motion.pages');
     self.scope.add(effect(() => void setMotion(motion() === true).catch((e: unknown) => warn('motion', e))));
-    client.nav.setTransition?.((from, to, apply) => (untracked(motion) === true ? pageTransition(navMotion(from, to, untracked(listOrder)), apply) : apply()));
+    // Back by gesture (ADR-0165 §4): the platform's Back events drive the Back transition; its own navigations apply
+    // at once, inside the transition it holds. Loaded with the phone look only (frame/back-gesture-wire.ts)
+    const back: { gesture?: BackGesture } = {};
+    void import('./frame/back-gesture-wire.ts')
+      .then((m) => {
+        if (!self.scope.alive) return;
+        back.gesture = m.wireBackGesture({ nav: client.nav, platform, look, motion, order: listOrder, win: o.window.document.defaultView, add: (stop) => self.scope.add(stop) });
+      })
+      .catch((e: unknown) => warn('back gesture', e));
+    client.nav.setTransition?.((from, to, apply) => (untracked(motion) === true && back.gesture?.direct() !== true ? pageTransition(navMotion(from, to, untracked(listOrder)), apply) : apply()));
     self.scope.add(() => client.nav.setTransition?.(undefined));
   }
   const nav = client.nav.nav;
