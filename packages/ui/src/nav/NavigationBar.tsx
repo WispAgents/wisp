@@ -7,7 +7,7 @@
 // `navigate()`, which never waits on data), and the pill's state layer shows the press itself.
 import { onCleanup, Show, type JSX } from 'solid-js';
 import { Key } from '@zag-js/solid';
-import { flag, type KitProps } from '../core/props.ts';
+import { flag, type KitProps, type PartName } from '../core/props.ts';
 import { Icon } from '../content/Icon.tsx';
 import type { IconName } from '../content/icons.ts';
 import { usePlatform } from '../platform/PlatformLook.tsx';
@@ -35,6 +35,9 @@ export interface NavigationBarProps extends KitProps {
   readonly onSelect: (id: string) => void;
   /** The badge's accessible text, given the count ("3 need you"). */
   readonly badgeLabel?: (n: number) => string;
+  /** The screen's main action as the M3 rail's FAB, over its destinations (Android only; the platform sheet shows it
+   *  where the rail is the screen's only chrome: a phone in landscape). Additive. */
+  readonly fab?: { readonly label: string; readonly icon: IconName; readonly onClick: () => void; readonly part?: PartName };
 }
 
 export function NavigationBar(props: NavigationBarProps): JSX.Element {
@@ -43,6 +46,13 @@ export function NavigationBar(props: NavigationBarProps): JSX.Element {
     <Show when={look() !== 'web'}>
       {/* a snackbar / the iOS capsule sits above it */}
       <nav ref={() => onCleanup(markRoot('data-nav-bar'))} id={props.id} aria-label={props['aria-label']} data-kit="nav-bar" data-part={props.part ?? 'ui.nav-bar'}>
+        <Show when={look() === 'android' ? props.fab : undefined}>
+          {(f) => (
+            <button type="button" data-kit="nav-fab" data-part={f().part ?? `${props.part ?? 'ui.nav-bar'}.fab`} aria-label={f().label} title={f().label} onClick={() => f().onClick()}>
+              <Icon name={f().icon} />
+            </button>
+          )}
+        </Show>
         <Key each={props.items} by={(i) => i.id}>
           {(item) => {
             const on = (): boolean => item().id === props.selected;

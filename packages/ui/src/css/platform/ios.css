@@ -103,8 +103,9 @@
     text-align: center;
   }
 
-  /* iPad (regular width): the sidebar, 320 pt, icon and title on one row, the selected row filled */
-  @media (min-width: 900px) {
+  /* iPad (regular width): the sidebar, 320 pt, icon and title on one row, the selected row filled. Not an iPhone in
+     landscape (a Pro Max is 932 pt wide but under 480 tall): the 320 pt sidebar left the task pane running off screen */
+  @media (min-width: 900px) and (min-height: 480px) {
     :root[data-platform='ios'] [data-kit='frame'] {
       grid-template-columns: var(--nav-rail-w) minmax(0, 1fr);
       grid-template-rows: auto minmax(0, 1fr);
@@ -1356,69 +1357,6 @@
   :root[data-platform='ios'] [data-kit='sheet'] [data-kit='ml-name'] { display: inline; }
   :root[data-platform='ios'] [data-kit='sheet'] [data-kit='it-meta'] { color: var(--on-surface-var); }
   :root[data-platform='ios'] [data-kit='sheet'] [data-kit='it-actions']:empty { display: none; }
-  /* Search: the navigation bar's search field at the top, Cancel at its end, the results in place under it; no
-     keyboard hints */
-  :root[data-platform='ios'] [data-kit='backdrop'][data-place='top'] { background: transparent; }
-  :root[data-platform='ios'] [data-kit='dialog-positioner'][data-place='top'] { place-items: stretch; padding: var(--space-0); }
-  :root[data-platform='ios'] [data-kit='dialog'][data-place='top'] {
-    width: 100%;
-    max-width: none;
-    height: 100dvh;
-    max-height: 100dvh;
-    margin: var(--space-0);
-    padding: var(--safe-top) var(--space-0) var(--space-0);
-    border: 0;
-    border-radius: var(--space-0);
-    background: var(--surface-c0);
-    box-shadow: none;
-    color: var(--on-surface);
-    font-family: var(--font-ui);
-    animation: k-ios-search var(--dur-short) var(--ease-standard);
-  }
-  @keyframes k-ios-search { from { opacity: 0; } }
-  :root[data-platform='ios'] [data-kit='pal-input'] { height: var(--bar-h); gap: var(--space-0); padding: var(--space-0) var(--space-0) var(--space-0) var(--inset); border-bottom: var(--hairline) solid var(--outline); }
-  :root[data-platform='ios'] [data-kit='pal-input'] > [data-kit='icon'] {
-    box-sizing: content-box;
-    height: var(--field-h);
-    padding: var(--space-0) var(--space-2) var(--space-0) var(--space-4);
-    border-radius: var(--radius-md) var(--space-0) var(--space-0) var(--radius-md);
-    background: var(--fill);
-    color: var(--on-surface-var);
-  }
-  :root[data-platform='ios'] [data-kit='pal-input'] > input {
-    height: var(--field-h);
-    padding-right: var(--space-4);
-    border-radius: var(--space-0) var(--radius-md) var(--radius-md) var(--space-0);
-    background: var(--fill);
-    font: var(--type-body);
-    color: var(--on-surface);
-  }
-  :root[data-platform='ios'] [data-kit='pal-input'] > input::placeholder { color: var(--on-surface-var); }
-  :root[data-platform='ios'] [data-kit='pal-input'] > [data-kit='button'] {
-    flex: none;
-    min-width: var(--tap-min);
-    height: var(--tap-min);
-    padding: var(--space-0) var(--inset) var(--space-0) var(--space-4);
-    border: 0;
-    background: transparent;
-    color: var(--primary);
-    font: var(--type-body);
-  }
-  :root[data-platform='ios'] [data-kit='pal-list'] { padding: var(--space-0); }
-  :root[data-platform='ios'] [data-kit='pal-group'] { padding: var(--space-6) var(--inset) var(--space-2); font: var(--type-footnote); text-transform: uppercase; color: var(--on-surface-var); }
-  :root[data-platform='ios'] [data-kit='pal-row'] {
-    height: var(--row-h-1);
-    padding: var(--space-0) var(--inset);
-    border-radius: var(--space-0);
-    box-shadow: inset var(--inset) calc(var(--hairline) * -1) var(--surface-c0), inset var(--space-0) calc(var(--hairline) * -1) var(--outline);
-    color: var(--on-surface);
-    font: var(--type-body);
-  }
-  :root[data-platform='ios'] [data-kit='pal-row'][data-on] { background: transparent; }
-  :root[data-platform='ios'] [data-kit='pal-row']:active { background: color-mix(in srgb, var(--on-surface) calc(var(--state-pressed) * 100%), transparent); }
-  :root[data-platform='ios'] [data-kit='pal-sub'] { font: var(--type-subhead); color: var(--on-surface-var); }
-  :root[data-platform='ios'] [data-kit='pal-kbd'],
-  :root[data-platform='ios'] [data-kit='pal-foot'] { display: none; }
   @media (prefers-reduced-motion: reduce) {
     :root[data-platform='ios'] [data-kit='frame'][data-behind][data-page='main'] [data-kit='frame-pane'][data-pane='main'],
     :root[data-platform='ios'] [data-kit='dialog'][data-place='top'] { animation: none; }

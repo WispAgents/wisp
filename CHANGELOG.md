@@ -29,6 +29,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **The phone apps work in landscape.** On Android the navigation rail was drawn over the top bar and the task list,
+  its labels cut to "Ta", "C", "S", and the task's header and reply box left almost no room for the conversation. On a
+  large iPhone the iPad sidebar opened and pushed the task off the screen. In landscape the bars are now shorter, the
+  rail sits beside the content, the task's details scroll away with the conversation, and the reply box is a single
+  line. On wide phones the task list keeps its own header (projects, search, account) and the open task runs the full
+  height beside it. On Android, New task is the button at the top of the rail. A task's side pane (Changes, PR,
+  Shell) now takes the list's place, so the task isn't squeezed between them. The screens run edge to edge under the
+  camera cutout and the Dynamic Island while their content stays clear of them: Settings, search and the sheets no
+  longer put text under the notch, and the bars no longer stop short with black strips beside them. On iPhone a sheet
+  (Reply options, a project) opens at full height instead of half the screen.
 - Other agents (ACP): a task on an ACP agent shows the agent's name ("Claude Agent (ACP)") in the task list, the side
   panel, the reply box and the harness chip, not its id (`claude-acp`). The harness picker no longer offers an agent
   whose Test fails; when it's the one in use, its pane says why it can't start, with *Fix it in Settings*.
