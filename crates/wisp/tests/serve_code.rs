@@ -11,7 +11,7 @@ use std::io::{Read, Write};
 use std::path::Path;
 use std::process::{Command, Stdio};
 
-use common::{Api, start, temp, yaml_str};
+use common::{Api, ended, start, temp, yaml_str};
 use serde_json::{Value, json};
 
 fn wisp(dir: &Path, port: u16, args: &[&str]) -> (i32, String, String) {
@@ -221,8 +221,14 @@ async fn a_formula_applied_exported_and_its_workflow_run() {
     let n = api.cmd("runtime.get", json!({ "id": new })).await;
     assert_eq!((n["agent"].as_str(), n["effort"].as_str()), (Some("claude"), Some("low")));
     assert_eq!(api.cmd("runtime.spec", json!({ "id": new })).await["lineage"]["rerunOf"], triage.as_str());
-    let (code, _, _) = wisp(&dir, port, &["rerun", &triage, "--formula", "other.yml", "--fill-from-snapshot"]);
+    let (code, out, _) = wisp(&dir, port, &["rerun", &triage, "--formula", "other.yml", "--fill-from-snapshot"]);
     assert_eq!(code, 0);
+    let filled = out.split(" → ").nth(1).unwrap().split_whitespace().next().unwrap().to_owned();
+    // both reruns run the fake agent in proj, which edits math.js: they end before the test edits it and commits (Windows
+    // main.yml 47254921647: `git commit` read math.js while the fake rewrote it, "short read while indexing math.js")
+    for id in [&new, &filled] {
+        api.until(id, "the rerun ends", |t| t.first().is_some_and(ended)).await;
+    }
 
     // rerun from the same code after the repo moved on: a detached worktree at the first commit
     std::fs::write(proj.join("math.js"), "export const add = (a, b) => a + b;\n").unwrap();
