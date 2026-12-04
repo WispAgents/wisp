@@ -96,7 +96,7 @@ describe('Toolbar collapses as measured', () => {
   // the bar's laid-out width (`offsetWidth`, its border box, which the toolbar compares with what its observer reported):
   // what the last `resize` reported, unless a test says how a fold changes it
   let laid = 0;
-  const resize = (bar: number): void => {
+  const resize = (bar: number, empty: readonly string[] = []): void => {
     laid = bar;
     for (const o of observers) {
       for (const el of o.els) {
@@ -106,7 +106,7 @@ describe('Toolbar collapses as measured', () => {
       }
       const entries = o.els.map((el) => {
         const key = (el as HTMLElement).dataset['measure'] ?? '';
-        const width = key === 'bar' ? bar : key.endsWith(':full') ? 100 : 32;
+        const width = key === 'bar' ? bar : empty.includes(key.split(':')[0] ?? '') ? 0 : key.endsWith(':full') ? 100 : 32;
         return { target: el, contentRect: { width }, borderBoxSize: [{ inlineSize: width, blockSize: 32 }] } as unknown as ResizeObserverEntry;
       });
       o.cb(entries);
@@ -157,6 +157,21 @@ describe('Toolbar collapses as measured', () => {
     expect(part('reply.bar.more.trigger')).not.toBeNull();
     expect(form('send')).toBe('full');
     expect(document.querySelector('[data-kit="toolbar-item"][data-item="send"]')).toBe(sendNode);
+  });
+
+  // owner 2026-12-04, "This computer does nothing": the top bar's machine chip draws nothing until it matters, yet it
+  // folded first (the lowest priority) and More listed it, a choice that did nothing
+  test('an_item_that_draws_nothing_never_folds_into_more', async () => {
+    const withChip: ToolbarItem[] = [{ id: 'chip', label: 'This computer', icon: 'laptop', priority: 0, onSelect: noop }, ...items];
+    mount(() => <Toolbar aria-label="Reply bar" items={withChip} part="reply.bar" />);
+    await tick();
+    resize(150, ['chip']);
+    expect(form('attach'), 'the real items still fold').toBe('overflow');
+    expect(form('chip'), 'the empty one stays where it is').toBe('full');
+    resize(400, ['chip']);
+    expect(part('reply.bar.more.trigger'), 'nothing to fold, no More').toBeNull();
+    resize(150);
+    expect(form('chip'), 'once it draws, it folds first again').toBe('overflow');
   });
 
   test('labels are control text: one line', async () => {

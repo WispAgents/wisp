@@ -15,6 +15,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **The top bar's More menu no longer lists items that do nothing.** When the sidebar head is narrow, This computer's
+  chip and the Update pill folded into More even when they had nothing to show, and choosing This computer did
+  nothing at all. Now an item that draws nothing stays out of More, and This computer opens Settings → This computer,
+  the same as its chip.
 - **Stop all in This computer's Left behind goes in one step.** It sent one stop per process and the server never
   rewrote the page's row, so each answer put its row back until the next sample 10 s later, the other rows' patches then
   hit the wrong lines, and a process still in its 5 s SIGTERM grace came back at the next sample. Stop all is now one

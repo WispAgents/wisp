@@ -29,7 +29,14 @@ export default definePluginUi({
     }),
   ],
   extensions: [
-    defineExtension({ id: 'machine.chip', attachTo: { id: 'shell.topbar:machines' }, component: Chip, bar: { icon: 'laptop', label: STATIC_NAME_KEY, priority: 40 }, order: -1 }),
+    // folded into the bar's More, it opens the pane as the chip does (it did nothing there, owner 2026-12-04)
+    defineExtension({
+      id: 'machine.chip',
+      attachTo: { id: 'shell.topbar:machines' },
+      component: Chip,
+      bar: { icon: 'laptop', label: STATIC_NAME_KEY, priority: 40, select: (p) => openSettings((i) => p.client.navigate(i), 'machine') },
+      order: -1,
+    }),
     // Settings → Usage → Machine load (v1 .sx-load)
     defineExtension({ id: 'machine.load', attachTo: { id: 'shell.settings:usageEnd' }, component: Load }),
     defineExtension({ id: 'machine.ram', attachTo: { id: 'shell.row:head' }, component: Ram, if: (p) => (p.session?.() as { res?: unknown } | undefined)?.res !== undefined }),
