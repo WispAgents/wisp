@@ -1785,7 +1785,10 @@
   :root[data-platform='ios'] [data-kit='frame'][data-behind] [data-kit='sh-launch'] { flex: 1 0 auto; display: flex; flex-direction: column; }
   :root[data-platform='ios'] [data-kit='frame'][data-behind] [data-kit='launcher'],
   :root[data-platform='ios'] [data-kit='frame'][data-behind] [data-kit='launcher']:focus-within { flex: 1 0 auto; display: flex; flex-direction: column; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
-  :root[data-platform='ios'] [data-kit='frame'][data-behind] [data-kit='launcher'] > [data-kit='mn-wrap'] { flex: 1 0 auto; }
+  :root[data-platform='ios'] [data-kit='frame'][data-behind] [data-kit='launcher'] > [data-kit='mn-wrap'] { flex: 1 0 auto; display: flex; flex-direction: column; }
+  /* the field itself fills the page, not only the box around it: with the keyboard down (a file picked, Back) the
+     page below its two lines was dead and a tap there didn't take the caret (owner, 2026-12-04) */
+  :root[data-platform='ios'] [data-kit='frame'][data-behind] [data-kit='launcher'] > [data-kit='mn-wrap'] > [data-kit='prompt'] { flex: 1 0 auto; }
   :root[data-platform='ios'] [data-kit='frame'][data-behind] [data-kit='launcher'] [data-kit='l-bar'] {
     position: sticky; bottom: var(--space-0); display: flex; align-items: center; gap: var(--space-1); overflow: visible;
     padding: var(--space-2) var(--space-0); background: var(--surface-c1);

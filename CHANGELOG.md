@@ -29,6 +29,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **The phone app's New task field fills the page after you attach a file.** With the keyboard down, only the
+  top two lines took a tap; now a tap anywhere on the page puts the cursor in the field (Android and iPhone).
+
 - **A zoomed picture can be moved on the phone.** Opening a picture full screen and zooming in left you stuck on
   the spot you tapped. Now a finger (or the mouse) drags a zoomed picture around, stopping at its edges, and two
   fingers pinch it in and out. The tap that ends a drag no longer zooms back out.
