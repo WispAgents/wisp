@@ -152,6 +152,21 @@ fn in_its_folder<'a>(m: &'a Member, w: &WaitingJob) -> std::borrow::Cow<'a, Memb
     }
 }
 
+/// What the crew keeps on the job's task: whose it is, what kind, what it was asked (for its page; a check-in's prompt
+/// is the crew's own), where it came from and whether you started it yourself.
+fn ext_of(m: &Member, w: &WaitingJob) -> CrewExt {
+    let asked = (w.job != JobKind::Checkin && !w.prompt.trim().is_empty()).then(|| w.prompt.chars().take(2000).collect::<String>());
+    CrewExt {
+        id: m.id.clone(),
+        job: w.job,
+        prompt: asked,
+        from: w.from.clone(),
+        reply: w.reply.clone(),
+        by_you: w.by_you,
+        ..CrewExt::default()
+    }
+}
+
 async fn start(
     ctx: &Ctx,
     call: &Call,
@@ -163,11 +178,9 @@ async fn start(
 ) -> Result<Value, WireError> {
     let m = &*in_its_folder(m, w);
     let (prompt, job, attachments) = (&w.prompt, w.job, &w.attachments);
-    // what it was asked, for its page (a check-in's prompt is the crew's own)
-    let asked = (job != JobKind::Checkin && !prompt.trim().is_empty()).then(|| prompt.chars().take(2000).collect::<String>());
     // on the member's machine, or in a sandbox (a fresh one per job, or the member's own): the job's task runs there
     let place = sandbox_for(ctx, call, m).await?;
-    let mut ext = CrewExt { id: m.id.clone(), job, prompt: asked, from: w.from.clone(), reply: w.reply.clone(), ..CrewExt::default() };
+    let mut ext = ext_of(m, w);
     if place.is_some() {
         // no such member over there: the note goes with the job (`Note::part` reads it)
         ext.note = Some(wisp_crew_core::note::crew_note(m, &ext, None, &st.local()));
@@ -386,8 +399,9 @@ async fn delegated(ctx: &Ctx, call: &Call, st: &State, m: &Member, w: WaitingJob
     Ok(c::Started { session: Some(start(ctx, call, st, &m, &w, capped, slot).await?), ..c::Started::default() })
 }
 
-/// `crew.checkin`: one check-in at a time per member (v1 `checkin`).
-pub(crate) async fn checkin(ctx: &Ctx, call: &Call, st: &State, id: &str, wake: bool) -> Result<c::Started, WireError> {
+/// `crew.checkin`: one check-in at a time per member (v1 `checkin`). `by_you`: you asked for it now (Check in now, a new
+/// member's first check-in), not the scheduler: its report is waited on, so it lands in Needs you.
+pub(crate) async fn checkin(ctx: &Ctx, call: &Call, st: &State, id: &str, wake: bool, by_you: bool) -> Result<c::Started, WireError> {
     let m = st.member(id)?;
     // paused members skip check-ins (v1): Check in now said nothing, queued one, then "already checking in" (audit E7)
     if m.paused {
@@ -403,7 +417,7 @@ pub(crate) async fn checkin(ctx: &Ctx, call: &Call, st: &State, id: &str, wake: 
     st.update(&m.id, |live| count_checkin(live, at)).ok_or_else(gone)?;
     st.save().await;
     let m = st.member(&m.id)?;
-    assign(ctx, call, st, &m, work(prompt, JobKind::Checkin, Vec::new(), None)).await
+    assign(ctx, call, st, &m, WaitingJob { by_you, ..work(prompt, JobKind::Checkin, Vec::new(), None) }).await
 }
 
 macro_rules! on {
@@ -552,7 +566,8 @@ async fn create(ctx: &Ctx, call: &Call, st: &State, a: c::CreateArgs) -> Result<
     st.insert(m.clone());
     st.save().await;
     ctx.emit(call, &wisp_crew_api::events::Joined { crew_id: m.id.clone(), name: m.name.clone(), how: "create".into() });
-    let session = if a.checkin == Some(true) { checkin(ctx, call, st, &m.id, false).await.ok().and_then(|s| s.session) } else { None };
+    let session =
+        if a.checkin == Some(true) { checkin(ctx, call, st, &m.id, false, true).await.ok().and_then(|s| s.session) } else { None };
     Ok(c::Created { member: view(ctx, call, st, &m).await, session })
 }
 
@@ -632,7 +647,7 @@ fn work_commands(s: &mut Setup, st: &Arc<State>) {
             None => assign(&ctx, &call, &st, &m, task_work(&st, &m, prompt, a.attachments, run)).await,
         }
     });
-    on!(s, st, c::Checkin, |st, ctx, call, a| checkin(&ctx, &call, &st, &a.id, false).await);
+    on!(s, st, c::Checkin, |st, ctx, call, a| checkin(&ctx, &call, &st, &a.id, false, true).await);
     wakes(s, st);
     crate::stats::register(s, st);
 }
@@ -670,7 +685,7 @@ async fn run_tick(ctx: &Ctx, st: &State) {
         if due_now(&m, t, &zone)
             && let Some(fire) = st.update(&id, |live| tick(live, t, &zone)).flatten()
         {
-            match checkin(ctx, &call, st, &id, fire.wake).await {
+            match checkin(ctx, &call, st, &id, fire.wake, false).await {
                 // a wake-up is used up only once its check-in started or queued
                 Ok(_) if fire.wake => {
                     st.update(&id, |live| clear_wake(live, t));

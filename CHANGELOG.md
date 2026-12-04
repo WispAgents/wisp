@@ -58,6 +58,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **A crew member's jobs stay in the phone's Tasks list in landscape.** On a phone 900 px wide or more turned sideways
   (an iPhone Pro Max, a foldable), a job a member did for another task left Tasks and could only be found on the Crew
   tab. It now sits in its section with the member's face, working or finished, as on the desktop.
+- **A check-in you start with Check in now lands in Needs you.** Its report could be filed under For later (or
+  archived as nothing new) like a scheduled check-in, so it left Working and seemed to vanish from the phone's Tasks
+  list. You asked for it, so it now lands in Needs you when it finishes; scheduled check-ins still file quietly.
 - **The Shell opens on the phone apps.** Opening Shell in a task's side pane on Android or iPhone showed "This part of
   wisp hit an error" instead of the terminal. It opens now, with its key row above the keyboard.
 - **The phone apps work in landscape.** On Android the navigation rail was drawn over the top bar and the task list,

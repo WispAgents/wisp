@@ -21,4 +21,8 @@ prompt?: string,
  * kit), written here and carried with the job, since the wisp it runs on has no such member (v1 `crewJob.note`).
  * Additive (2026-11-14).
  */
-note?: string, };
+note?: string, 
+/**
+ * you started it yourself (Check in now), so someone waits on it (`WaitingJob::by_you`). Additive (2026-12-05).
+ */
+byYou?: boolean, };
