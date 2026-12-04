@@ -110,6 +110,7 @@ Push, CI green on every OS, merge PR #756, release through release.yml, install 
 | # | Point | Status |
 |---|---|---|
 | 1 | A user can set up a harness wisp doesn't support, easily, from the Agents page | done (ADR-0158, `wisp.acp` behind `acp.enabled`): any ACP agent from the registry or a command line becomes a harness; Settings → Agents → Add an agent is mock B (picked 2026-12-02): the switch, the registry inline with search, a command line, and each agent's Test, command, env and Remove in its detail |
+| 2 | ACP easier: users never leave wisp to sign in; an agent that won't start is easy to fix (2026-12-04) | done (ADR-0164): the agent's own `authMethods` as *Sign in* / *Add key* rows (browser sign-in through `authenticate`, its login on a pty with link and code, keys to secrets.json), also in the harness picker and Home; a sign-in that took reruns the waiting turn; a failed Test carries one fix button (install Node.js/uv/the agent, try `--acp`, add the key it named, retry) |
 
 ## New recipe dialog and /recipes, 2026-12-04
 
@@ -118,3 +119,9 @@ Push, CI green on every OS, merge PR #756, release through release.yml, install 
 | 1 | Rework the New recipe dialog; give options to pick from | done: mocks A/B/C in `design/mockups/recipe-new.html` (+ PNGs); the owner picked **B** (like New task's box). Built with the kit's new `PromptCard` (`packages/ui/src/composer/PromptCard.tsx`), the `chip` Select and the `title` Input; `RecipeEditor.tsx`; the harness, model and effort are picked in the dialog |
 | 2 | Match triggers to it | done: the trigger form's project, recipe/prompt, mode and harness are one `PromptCard` (`AutomationsPage.tsx` TriggerForm) |
 | 3 | The dialog shows `/name`, so `/name` must run the recipe from the composer | done: `plugins/automations/ui/src/slash.ts`, a `/` prompt source in New task's box: lists recipes, `/Release 2.4.0 main` runs it (`automations.task.run` `words`, like `wisp run`), a missing field opens the Run dialog filled; tests `slash.test.ts` |
+
+## Phone agent pickers and settings, 2026-12-04
+
+| # | Point | Status |
+|---|---|---|
+| 1 | Refine and redo the agent pickers and settings in the phone app; easier to navigate and pick | done: mocks in `docs/ux/2026-12-04-phone-agents.md`, the owner picked **A** + S1–S3. The picker is one sheet that steps in (`packages/ui/src/app/HarnessSheet.tsx`; the sheet head's Back, `Dialog` `back`); Task setup closes as it opens (HomeView). Settings → Agents is a list, then each agent's page as a navigation (`SettingsMasterDetail` `phone`, the frame's `upTitle`); choice settings are value rows opening a radio sheet (`PickRow`). Tests `packages/ui/test/harness-sheet.test.tsx` |

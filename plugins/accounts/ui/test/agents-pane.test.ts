@@ -146,3 +146,11 @@ test('a harness wisp.runtime no longer lists leaves the pane, even while its own
   const mine = [h('claude', { ord: 0 }), h('node', { ord: 9, available: true })];
   expect(mergeHarnesses(mine, [d('claude', 0)]).map((x) => x.id)).toEqual(['claude']);
 });
+
+// ADR-0164: an ACP agent found but signed out (its Test said so) read "● Ready" beside its own Sign in rows
+test('a_found_harness_its_own_check_says_is_signed_out_reads_signed_out', () => {
+  const acp = h('fakeacp', { available: true, signedIn: false, signIn: 'none' });
+  expect(harnessState(acp)).toEqual({ tone: 'warn', label: 'Signed out' });
+  // a CLI login that says signed in wins over a stale detect
+  expect(harnessState(acp, true).label).toBe('Ready');
+});

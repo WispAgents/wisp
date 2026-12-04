@@ -15,6 +15,16 @@ export function fileName(src: string, alt = ''): string {
   return `${(alt || base || 'image').replace(/[^\w.-]+/g, '-').slice(0, 60)}.png`;
 }
 
+/** Saves the file the way a link with `download` would (v1 imageButtons' download link), so the control that asks
+ *  for it can be the kit's IconButton and size like its neighbours on every platform. */
+export function saveFile(src: string, name: string): void {
+  const a = document.createElement('a');
+  a.href = src;
+  a.download = name;
+  a.rel = 'noopener';
+  a.click();
+}
+
 /** The picture as a PNG: loaded by the browser as the page shows it and drawn onto a canvas (the clipboard reliably
  *  takes only PNG). Another site's picture taints the canvas: that throws, and the caller copies its link. */
 async function pngBlob(src: string): Promise<Blob> {

@@ -220,8 +220,8 @@ export const NOT_MOCKED: Readonly<Record<string, string>> = Object.fromEntries([
     'lsp.ask', 'worktrees.grep', 'worktrees.save',
     'runtime.terminal', 'runtime.exec', 'git.restoreTurn',
   ]),
-  ...reason("ACP agents (ADR-0158): ACP's registry is fetched from the network and an agent's Test starts its program; the mock has neither", [
-    'acp.add', 'acp.registry', 'acp.remove', 'acp.test', 'acp.update',
+  ...reason("ACP agents (ADR-0158, ADR-0164): ACP's registry is fetched from the network, and an agent's Test and sign-in start its program; the mock has neither", [
+    'acp.add', 'acp.registry', 'acp.remove', 'acp.signIn', 'acp.signInCancel', 'acp.signInInput', 'acp.test', 'acp.update',
   ]),
   ...reason('updates: needs the release feed', ['update.check', 'update.install']),
   ...reason(ACTION, [

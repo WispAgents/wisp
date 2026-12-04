@@ -79,7 +79,18 @@ async fn row(st: &State, id: &str, spec: &AgentSpec, test: Option<TestResult>) -
         enabled: spec.on(),
         test,
         testing: st.testing.lock().unwrap_or_else(PoisonError::into_inner).contains(id),
+        signing: crate::signin::view_of(st, id),
     }
+}
+
+/// Agent `id`'s row as it is now.
+pub(crate) async fn row_now(st: &State, id: &str) -> Result<AgentRow> {
+    let spec = st.spec(id).await?;
+    let test = match st.store() {
+        Ok(s) => store::test_of(&s, id).await,
+        Err(_) => None,
+    };
+    Ok(row(st, id, &spec, test).await)
 }
 
 async fn rows(st: &State) -> Vec<AgentRow> {
@@ -107,7 +118,7 @@ pub(crate) async fn publish(st: &State) {
     }
 }
 
-async fn apply(st: &State, op: OpKind, id: &str, spec: &AgentSpec, before: Option<&AgentSpec>) -> Result<()> {
+pub(crate) async fn apply(st: &State, op: OpKind, id: &str, spec: &AgentSpec, before: Option<&AgentSpec>) -> Result<()> {
     let spec = serde_json::to_value(spec).map_err(|e| WireError::internal(e.to_string()))?;
     let before = before.map(|b| serde_json::to_value(b).unwrap_or(Value::Null));
     let op = Op { op, kind: wisp_acp_api::RESOURCE.into(), name: id.to_owned(), spec, id: None, changes: Vec::new(), before };
@@ -117,7 +128,7 @@ async fn apply(st: &State, op: OpKind, id: &str, spec: &AgentSpec, before: Optio
     kind.apply(&st.ctx.root_call(), &op).await
 }
 
-async fn write_secrets(ctx: &Ctx, put: &[(String, String)], drop: &[String]) -> Result<()> {
+pub(crate) async fn write_secrets(ctx: &Ctx, put: &[(String, String)], drop: &[String]) -> Result<()> {
     let s = secrets(ctx)?;
     for (k, v) in put {
         s.set(k, v).await?;
@@ -306,6 +317,7 @@ pub(crate) async fn update(st: &State, a: UpdateArgs) -> Result<AgentRow> {
 
 pub(crate) async fn remove(st: &State, id: &str) -> Result<AcpView> {
     let prev = st.spec(id).await?;
+    crate::signin::drop_flow(st, id).await;
     apply(st, OpKind::Delete, id, &prev, None).await?;
     if let Ok(s) = secrets(&st.ctx) {
         for k in s.keys(&format!("acp:{id}:")).await.unwrap_or_default() {

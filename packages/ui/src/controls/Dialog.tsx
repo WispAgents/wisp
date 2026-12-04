@@ -56,6 +56,9 @@ export interface DialogProps extends KitProps, WithChildren, WithVars {
   readonly t?: Translate;
   /** iOS sheets only: the heights it rests at, opening at the first (default medium and large) */
   readonly detents?: readonly Detent[];
+  /** a Back before the title (a phone sheet that steps into a page of its own: the agent picker's Model, Thinking).
+   *  Additive (2026-12-04). */
+  readonly back?: { readonly label: string; readonly onClick: () => void } | undefined;
 }
 
 type Kind = 'dialog' | 'sheet';
@@ -140,6 +143,13 @@ function Surface(props: DialogProps & { readonly kind: Kind; readonly parts: Par
             </Show>
           </Show>
           <header data-kit="dialog-head" data-part={sub(props.part, 'head')}>
+            <Show when={props.back}>
+              {(b) => (
+                <button type="button" data-kit="icon-button" data-variant="ghost" data-size="sm" data-back="" data-part={sub(props.part, 'back')} aria-label={b().label} title={b().label} onClick={() => b().onClick()}>
+                  <Icon name="back" size="md" />
+                </button>
+              )}
+            </Show>
             <h2 {...props.parts.title()} data-kit="dialog-title" data-part={sub(props.part, 'title')}>
               {props.title}
             </h2>
