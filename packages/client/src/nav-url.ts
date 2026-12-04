@@ -187,6 +187,13 @@ export interface Navigation {
   /** added 2026-12-04 (additive, ADR-0165): wraps each write of what's open; the phone apps run it inside a page
    *  transition. Until `apply` runs, `nav()` already answers the new state, so a navigation right after builds on it. */
   setTransition?(fn: NavTransition | undefined): void;
+  /** added 2026-12-04 (additive): a page that isn't a navigation of its own takes Back while it's up (a phone's New
+   *  task over the list, App's `launcher`): `fn` answers true when it took it. The newest holder is asked first;
+   *  the returned function lets go. A `back` intent asks them before it changes the nav. */
+  holdBack?(fn: () => boolean): () => void;
+  /** added 2026-12-04 (additive): offer Back to the holders (newest first); true when one took it. A phone's Back
+   *  (Android's edge swipe, iOS's) calls this first, so it never leaves the app while a held page is up. */
+  takeBack?(): boolean;
 }
 
 /** Writes `to` by calling `apply` exactly once, now or after the old page is captured (ADR-0165). */
@@ -312,11 +319,23 @@ export function createNavigation(o: NavigationOptions): Navigation {
     o.scope.add(h.listen((url) => commit(navigate(current(), { t: 'restore', to: knownViews(homed(decodeNav(url), home()), o.views) }), false)));
   }
 
+  // pages that take Back while they're up (holdBack): asked newest first
+  const holders: (() => boolean)[] = [];
+  const takeBack = (): boolean => [...holders].reverse().some((fn) => fn());
+
   return {
     nav: () => {
       const s = state();
       return pending ?? s;
     },
+    holdBack(fn) {
+      holders.push(fn);
+      return () => {
+        const i = holders.lastIndexOf(fn);
+        if (i >= 0) holders.splice(i, 1);
+      };
+    },
+    takeBack,
     hasShare: () => share !== undefined,
     takeShare() {
       const link = share;
@@ -332,6 +351,7 @@ export function createNavigation(o: NavigationOptions): Navigation {
       transition = fn;
     },
     navigate(intent) {
+      if (intent.t === 'back' && takeBack()) return;
       const cur = current();
       const next = homed(navigate(cur, intent), home(), o.taskKey) as Nav;
       const checked = { ...next, ...knownViews(next, o.views) };
