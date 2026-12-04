@@ -966,6 +966,24 @@ fn the_crew_view_adds_members_gives_jobs_pauses_and_removes() {
     assert!(matches!(&a.overlay, Some(Overlay::Confirm(q, c, _)) if q.contains("Ada") && c == "crew.remove"));
 }
 
+#[test]
+fn crew_checkin_in_tui_opens_the_started_task_or_toasts_when_queued() {
+    let mut a = opened();
+    a.open_view("crew");
+    a.done(Then::View("crew".into()), Ok(json!([{ "id": "m1", "name": "Ada", "role": "reviewer", "running": 0, "jobs": 1 }])));
+    // queued: stays on crew, shows a toast, and refreshes the table
+    let fx = a.done(Then::View("crew".into()), Ok(json!({ "queued": "q1", "position": 2 })));
+    assert_eq!(a.screen.as_deref(), Some("crew"));
+    assert!(a.toasts.iter().any(|t| !t.bad && t.text.contains("Queued (#2)")), "{:?}", a.toasts);
+    assert_eq!(fx, vec![Effect::Cmd { id: "crew.list".into(), args: json!({}), then: Then::View("crew".into()) }]);
+    // started: leaves the crew table and opens the check-in task
+    let fx = a.done(Then::View("crew".into()), Ok(json!({ "session": { "id": "t-chk", "title": "Ada · Check-in" } })));
+    assert_eq!(a.screen, None);
+    assert_eq!(a.sel.as_deref(), Some("t-chk"));
+    assert_eq!(a.focus, Zone::Task);
+    assert_eq!(fx, vec![Effect::Watch(Some("t-chk".into()))]);
+}
+
 /// TRY-7: New task is a page (where, agent, mode, each with its key), not the last task under an empty box; Ctrl-A
 /// steps the agent through Auto and the installed harnesses, and the new task starts on the one picked.
 #[test]

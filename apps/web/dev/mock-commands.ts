@@ -689,6 +689,23 @@ export const COMMANDS: Record<string, CommandFn> = {
     const row = ops.find((o) => o.op === 'upsert');
     return { ops, result: { session: row && row.op === 'upsert' ? row.v : undefined } };
   },
+  // Check in now (crew.checkin): a running check-in task for the member, refused when paused or already checking in
+  'crew.checkin': (a, ctx) => {
+    const crewId = str(obj(a), 'id');
+    const member = (ctx.row('crew', 'crew_member', crewId) as { name?: string; paused?: boolean } | undefined) ?? refuse('not_found', `no crew member ${crewId}`);
+    const name = member.name || crewId;
+    if (member.paused) refuse('conflict', `${name} is paused. Resume them to check in.`);
+    const title = `${name} · Check-in`;
+    const made = COMMANDS['runtime.create']?.({ prompt: title, title }, ctx) ?? refuse('internal', 'no create');
+    const ops = made.ops.map((o): EntityOp => {
+      if (o.op !== 'upsert') return o;
+      const v = o.v as Record<string, unknown>;
+      const body = obj(v['body']);
+      return { ...o, v: { ...v, title, body: { ...body, ext: { ...obj(body['ext']), 'wisp.crew': { id: crewId, job: 'checkin' } } } } };
+    });
+    const row = ops.find((o) => o.op === 'upsert');
+    return { ops, result: { session: row && row.op === 'upsert' ? row.v : undefined } };
+  },
   // Try it two ways (runtime.trial, ADR-0056): two runs of one task on one harness, linked; run B with its change
   'runtime.trial': (a, ctx) => {
     const x = obj(a);

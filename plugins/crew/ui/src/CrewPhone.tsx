@@ -9,7 +9,7 @@
 // - Org (the chart, F-crew-14) pushed from the root with Back.
 // Every write is the browser page's own command (crew.update, crew.assign, crew.checkIn, crew.remove): it shows at once
 // and rolls back with the shell's toast when refused. Its own chunk: only the phone apps load it.
-import { createMemo, createSignal, For, Show, type JSX } from 'solid-js';
+import { createMemo, createSignal, For, onCleanup, Show, type JSX } from 'solid-js';
 import { uuidv7, type PluginClient } from '@wisp/client';
 import { useHere, useShell } from '@wisp/shell';
 import {
@@ -38,6 +38,7 @@ import {
   type ToolbarItem,
 } from '@wisp/ui';
 import { assignJob, checkIn, removeMember, updateMember, type MemberPatch } from './commands.ts';
+import { checkInOutcome } from './checkin.ts';
 import { crewData, emptyState, type CrewMember } from './data.ts';
 import { t } from './i18n.ts';
 import type { State } from './model.ts';
@@ -220,6 +221,9 @@ export function CrewPhoneMember(props: { readonly client: PluginClient; readonly
   const [removing, setRemoving] = createSignal(false);
   const [editing, setEditing] = createSignal<'notebook' | 'brief' | undefined>();
   const [text, setText] = createSignal('');
+  const [checkingId, setCheckingId] = createSignal<string | undefined>();
+  let alive = true;
+  onCleanup(() => (alive = false));
   const back = (): void => toOrg(c, false);
   // a member with no harness of its own runs as New task does while Auto is off (audit A #22)
   const harness = useHarnessLabel(c, harnesses);
@@ -247,7 +251,23 @@ export function CrewPhoneMember(props: { readonly client: PluginClient; readonly
         const jobIds = createMemo(() => jobs().map((j) => j.id), undefined, { equals: (a, b) => a.length === b.length && a.every((x, i) => x === b[i]) });
         const jobById = createMemo(() => new Map(jobs().map((j) => [j.id, j] as const)));
         const update = (patch: MemberPatch): void => void c.run(updateMember, { key: m().key, id: m().id, ...patch }).catch(() => undefined);
-        const checkin = (): void => void c.run(checkIn, { key: m().key, crewId: m().id }).catch(() => undefined);
+        const checking = (): boolean => checkingId() === m().id;
+        const checkin = (): void => {
+          const cur = m();
+          if (checkingId() === cur.id) return;
+          setCheckingId(cur.id);
+          c.run(checkIn, { key: cur.key, crewId: cur.id })
+            .then((out) => {
+              if (!alive || member()?.id !== cur.id) return;
+              const next = checkInOutcome(cur.key, out, data.sessionKey, c.peers.list()());
+              if (next.kind === 'open') shell.navigate({ t: 'openTask', id: next.key as never });
+              else if (next.kind === 'queued') shell.toast.show(say('wisp.crew.page.checkin.queued', { name: cur.name }));
+            })
+            .catch(() => undefined)
+            .finally(() => {
+              if (checkingId() === cur.id) setCheckingId(undefined);
+            });
+        };
         const send = (): void => {
           const prompt = draft().trim();
           if (!prompt) return;
@@ -432,7 +452,7 @@ export function CrewPhoneMember(props: { readonly client: PluginClient; readonly
                   <For each={wakeLines(m(), { t, now: now(), when })}>{(w) => <ListRow part={`crew.phone.wake.${w.id}`} title={w.title} sub={w.sub} />}</For>
                 </Section>
                 <Wrap gap="4" padX="7" padY="3" part="crew.phone.wakes.acts">
-                  <Button variant="secondary" size="sm" icon="clock" part="crew.phone.checkin" onClick={checkin}>
+                  <Button variant="secondary" size="sm" icon="clock" part="crew.phone.checkin" loading={checking()} onClick={checkin}>
                     {t('wisp.crew.page.checkin')}
                   </Button>
                   <Button variant="secondary" size="sm" icon="pen" part="crew.phone.schedule" onClick={() => overlay(c, VIEW.editor, { id: m().id })}>
