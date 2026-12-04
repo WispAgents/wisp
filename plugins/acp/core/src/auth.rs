@@ -17,6 +17,25 @@ use crate::client::AcpClient;
 use crate::rpc::{self, AUTH_REQUIRED, Incoming, METHOD_NOT_FOUND};
 
 /// The ways `init` (an `initialize` answer) says the agent signs in, in its order.
+/// A key an agent takes in `authenticate` (`_meta["api-key"]`, as Gemini CLI asks) rather than in its env: sent again
+/// before every session, since such an agent keeps it only for the life of its process (ADR-0165).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct KeyAuth {
+    pub method: String,
+    pub key: String,
+}
+
+/// `authenticate`'s params: the method, and the key in `_meta` when there is one.
+pub fn authenticate_params(method: &str, key: Option<&str>) -> Value {
+    match key {
+        Some(k) => json!({ "methodId": method, "_meta": { "api-key": k } }),
+        None => json!({ "methodId": method }),
+    }
+}
+
+/// The name a method's `authenticate` key is kept under in an agent's secrets (`acp:<id>:` + this).
+pub const AUTH_KEY_SECRET: &str = "api-key";
+
 pub fn methods(init: &Value) -> Vec<AuthMethod> {
     init["authMethods"].as_array().map(|a| a.iter().filter_map(method).collect()).unwrap_or_default()
 }
@@ -88,6 +107,12 @@ fn method(m: &Value) -> Option<AuthMethod> {
             out.args = strings(&m["args"]);
             out.env = env_of(&m["env"]);
         }
+        // a key it takes in `authenticate` (Gemini CLI's "Gemini API key"): asked for like an env key, sent in `_meta`
+        _ if !m["_meta"]["api-key"].is_null() => {
+            out.kind = AuthKind::Key;
+            out.in_authenticate = true;
+            out.vars = vec![AuthVar { name: AUTH_KEY_SECRET.to_owned(), label: "API key".into(), secret: true, optional: false }];
+        }
         _ if meta.is_object() => {
             out.kind = AuthKind::Terminal;
             out.command = s(&meta["command"]);
@@ -122,11 +147,20 @@ pub struct SignIn {
     method: String,
     cwd: String,
     authed: bool,
+    /// the key sent in `authenticate` (a method that takes one there)
+    key: Option<String>,
 }
 
 impl SignIn {
     pub fn new(method: &str, cwd: &str) -> Self {
-        Self { method: method.to_owned(), cwd: cwd.to_owned(), authed: false }
+        Self { method: method.to_owned(), cwd: cwd.to_owned(), authed: false, key: None }
+    }
+
+    /// The same, sending `key` in `authenticate`'s `_meta["api-key"]`.
+    #[must_use]
+    pub fn with_key(mut self, key: &str) -> Self {
+        self.key = Some(key.to_owned());
+        self
     }
 
     /// What goes on stdin first (`initialize`, id 0).
@@ -139,7 +173,7 @@ impl SignIn {
         match rpc::parse(line) {
             Some(Incoming::Response { id: 0, result: Ok(v) }) => {
                 if methods(&v).iter().any(|m| m.id == self.method) {
-                    step.send.push(rpc::request(1, "authenticate", &json!({ "methodId": self.method })));
+                    step.send.push(rpc::request(1, "authenticate", &authenticate_params(&self.method, self.key.as_deref())));
                 } else {
                     step.done = Some(Outcome::Failed(format!("It no longer offers {} to sign in.", self.method)));
                 }
@@ -292,6 +326,21 @@ mod tests {
         assert_eq!((m[4].kind, m[4].command.as_str()), (AuthKind::Terminal, "/usr/bin/node"));
         assert_eq!(m[4].args, ["cli.js", "/login"]);
         assert_eq!(methods(&json!({})), Vec::<AuthMethod>::new());
+    }
+
+    #[test]
+    fn a_key_taken_in_authenticate_is_a_key_method_sent_in_meta() {
+        // Gemini CLI 0.72.0's "Gemini API key", as it answers initialize
+        let init = json!({ "authMethods": [{ "id": "gemini-api-key", "name": "Gemini API key",
+            "description": "Use an API key with Gemini Developer API", "_meta": { "api-key": { "provider": "google" } } }] });
+        let m = &methods(&init)[0];
+        assert_eq!((m.kind, m.in_authenticate), (AuthKind::Key, true));
+        assert_eq!(m.vars.iter().map(|v| (v.name.as_str(), v.secret)).collect::<Vec<_>>(), [(AUTH_KEY_SECRET, true)]);
+        let mut s = SignIn::new("gemini-api-key", "/tmp/x").with_key("k");
+        let step = s.on_line(&json_line(&json!({ "jsonrpc": "2.0", "id": 0, "result": init })));
+        let sent: Value = serde_json::from_slice(&step.send[0]).unwrap_or(Value::Null);
+        assert_eq!(sent["params"], json!({ "methodId": "gemini-api-key", "_meta": { "api-key": "k" } }));
+        assert_eq!(authenticate_params("oauth", None), json!({ "methodId": "oauth" }));
     }
 
     #[test]

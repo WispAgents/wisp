@@ -17,6 +17,8 @@ pub struct Probe {
     done: bool,
     /// what it printed on stdout that isn't ACP (a usage line, a chat prompt), for the fix
     noise: String,
+    /// its saved `authenticate` key: sent (id 2) before `session/new`, as a run does (ADR-0165)
+    auth: Option<crate::auth::KeyAuth>,
 }
 
 /// What one line asks of the caller.
@@ -30,6 +32,18 @@ pub struct Step {
 impl Probe {
     pub fn new(cwd: &str, at: i64) -> Self {
         Self { cwd: cwd.to_owned(), result: TestResult { at, ..TestResult::default() }, ..Self::default() }
+    }
+
+    /// The same, signing in with a saved `authenticate` key first.
+    #[must_use]
+    pub fn with_auth(mut self, auth: Option<crate::auth::KeyAuth>) -> Self {
+        self.auth = auth;
+        self
+    }
+
+    fn open(&mut self, step: &mut Step) {
+        self.sent_new = true;
+        step.send.push(rpc::request(1, "session/new", &json!({ "cwd": self.cwd, "mcpServers": [] })));
     }
 
     /// What goes on stdin first (`initialize`, id 0).
@@ -53,9 +67,25 @@ impl Probe {
                 self.result.images = self.caps.image;
                 self.result.methods = crate::auth::methods(&v);
                 self.result.auth = self.result.methods.iter().map(|m| m.name.clone()).collect();
-                self.sent_new = true;
-                step.send.push(rpc::request(1, "session/new", &json!({ "cwd": self.cwd, "mcpServers": [] })));
+                match &self.auth {
+                    Some(a) => step.send.push(rpc::request(2, "authenticate", &crate::auth::authenticate_params(&a.method, Some(&a.key)))),
+                    None => self.open(&mut step),
+                }
             }
+            Some(Incoming::Response { id: 2, result }) if self.auth.is_some() => match result {
+                Ok(_) => self.open(&mut step),
+                // the saved key turned down: signed out, and why
+                Err(e) => {
+                    self.result.ok = true;
+                    self.result.signed_out = true;
+                    self.result.error = Some(format!(
+                        "It didn't take the saved key: {}",
+                        if e.message.is_empty() { "no reason given" } else { &e.message }
+                    ));
+                    self.done = true;
+                    step.done = true;
+                }
+            },
             Some(Incoming::Response { id: 0, result: Err(e) }) => {
                 self.fail(format!("It answered initialize with an error: {}", e.message));
                 step.done = true;
@@ -151,6 +181,30 @@ mod tests {
         assert!(r.ok && r.resume && r.mcp && !r.images && !r.signed_out);
         assert_eq!((r.agent.as_str(), r.version.as_str(), r.at), ("goose", "1.61.1", 5));
         assert_eq!(r.auth, vec!["Sign in with Google"]);
+    }
+
+    #[test]
+    fn a_saved_key_signs_in_before_the_session_and_a_refused_one_is_signed_out() {
+        let auth = Some(crate::auth::KeyAuth { method: "gemini-api-key".into(), key: "k".into() });
+        let mut p = Probe::new("/tmp/x", 0).with_auth(auth.clone());
+        let s = p.on_line(&json_line(&json!({ "jsonrpc": "2.0", "id": 0, "result": { "protocolVersion": 1 } })));
+        let sent: Value = serde_json::from_slice(&s.send[0]).unwrap_or(Value::Null);
+        assert_eq!((sent["id"].as_u64(), sent["method"].as_str()), (Some(2), Some("authenticate")));
+        assert_eq!(sent["params"]["_meta"]["api-key"], "k");
+        let s = p.on_line(&json_line(&json!({ "jsonrpc": "2.0", "id": 2, "result": {} })));
+        let sent: Value = serde_json::from_slice(&s.send[0]).unwrap_or(Value::Null);
+        assert_eq!(sent["method"], "session/new");
+        let _ = p.on_line(&json_line(&json!({ "jsonrpc": "2.0", "id": 1, "result": { "sessionId": "s" } })));
+        let r = p.finish(None, false);
+        assert!(r.ok && !r.signed_out);
+
+        let mut p = Probe::new("/tmp/x", 0).with_auth(auth);
+        let _ = p.on_line(&json_line(&json!({ "jsonrpc": "2.0", "id": 0, "result": { "protocolVersion": 1 } })));
+        let s = p.on_line(&json_line(&json!({ "jsonrpc": "2.0", "id": 2, "error": { "code": -32000, "message": "API key not valid" } })));
+        assert!(s.done);
+        let r = p.finish(None, false);
+        assert!(r.ok && r.signed_out);
+        assert_eq!(r.error.as_deref(), Some("It didn't take the saved key: API key not valid"));
     }
 
     #[test]

@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use wisp_acp_api::TestResult;
 use wisp_acp_core::AgentSpec;
+use wisp_acp_core::auth::KeyAuth;
 use wisp_acp_core::fix::{Failure, diagnose};
 use wisp_acp_core::probe::{Probe, is_protocol};
 use wisp_kernel::Ctx;
@@ -16,7 +17,7 @@ const TEST_MS: u64 = 120_000;
 /// Once it has written text that isn't ACP, and nothing that is, the test waits only this long more (ADR-0164).
 const NOISE_MS: u64 = 8_000;
 
-pub(crate) async fn run(ctx: &Ctx, spec: &AgentSpec, env: &Env, at: i64) -> TestResult {
+pub(crate) async fn run(ctx: &Ctx, spec: &AgentSpec, env: &Env, auth: Option<KeyAuth>, at: i64) -> TestResult {
     let failed = |why: String| TestResult { ok: false, at, error: Some(why), ..TestResult::default() };
     let Ok(proc) = ctx.service::<wisp_proc::Proc>() else {
         return failed("wisp can't start programs here".into());
@@ -45,7 +46,7 @@ pub(crate) async fn run(ctx: &Ctx, spec: &AgentSpec, env: &Env, at: i64) -> Test
     };
     let (handle, mut out) = child.split();
     let _ = handle.write(Probe::first());
-    let mut probe = Probe::new(&dir.to_string_lossy(), at);
+    let mut probe = Probe::new(&dir.to_string_lossy(), at).with_auth(auth);
     let (mut buf, mut stderr) = (Vec::<u8>::new(), String::new());
     // a program that writes plain text (a chat prompt, a usage line) and nothing in ACP isn't waited on for long
     let mut deadline = tokio::time::Instant::now() + Duration::from_millis(TEST_MS);

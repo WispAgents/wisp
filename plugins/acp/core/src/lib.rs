@@ -18,4 +18,4 @@ pub mod rpc;
 pub mod spec;
 
 pub use client::{AcpClient, Caps, Plan};
-pub use spec::AgentSpec;
+pub use spec::{AgentSpec, SpecAuth};

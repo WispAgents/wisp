@@ -66,11 +66,14 @@ pub struct Plan {
     pub mcp_servers: BTreeMap<String, Value>,
     /// rules the user allowed for this turn (`acp:<kind>`, from a Blocked event's `rule`)
     pub grants: Vec<String>,
+    /// a key the agent takes in `authenticate`: sent before the session opens (ADR-0165)
+    pub auth: Option<crate::auth::KeyAuth>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Pending {
     Initialize,
+    Auth,
     Load,
     New,
     Prompt,
@@ -157,8 +160,12 @@ impl AcpClient {
                     let version = v["agentInfo"]["version"].as_str().map(str::to_owned);
                     out.emit(HarnessEvent::Cli { version, catalog: Some(name.to_owned()), models: BTreeMap::new() });
                 }
-                self.open_session(out);
+                match self.plan.auth.clone() {
+                    Some(a) => self.send(out, Pending::Auth, "authenticate", &crate::auth::authenticate_params(&a.method, Some(&a.key))),
+                    None => self.open_session(out),
+                }
             }
+            (Pending::Auth, Ok(_)) => self.open_session(out),
             (Pending::Load, Ok(_)) => {
                 self.loading = false;
                 self.session.clone_from(&self.plan.resume_id);
@@ -189,11 +196,13 @@ impl AcpClient {
                 let text = self.last.clone();
                 self.finish_with(out, text, false, stopped, Some(reason), false);
             }
-            (Pending::Initialize | Pending::New | Pending::Prompt, Err(e)) => {
+            (Pending::Initialize | Pending::Auth | Pending::New | Pending::Prompt, Err(e)) => {
                 self.flush(out);
-                let auth = e.code == AUTH_REQUIRED;
+                // a saved key it turned down is a sign-in to do again
+                let auth = e.code == AUTH_REQUIRED || what == Pending::Auth;
                 let what = match what {
                     Pending::Initialize => "The agent didn't start an ACP connection",
+                    Pending::Auth => "The agent didn't take its saved key",
                     Pending::New => "The agent didn't open a session",
                     _ => "The agent's turn failed",
                 };

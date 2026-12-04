@@ -14,8 +14,8 @@ use std::sync::{Arc, PoisonError};
 use std::time::Duration;
 
 use wisp_acp_api::{AgentRow, AuthKind, AuthMethod, EnvSet, SignInArgs, Signing, env_plan};
-use wisp_acp_core::AgentSpec;
-use wisp_acp_core::auth::{Outcome, SignIn, said};
+use wisp_acp_core::auth::{AUTH_KEY_SECRET, Outcome, SignIn, said};
+use wisp_acp_core::{AgentSpec, SpecAuth};
 use wisp_kernel::{Result, WireError};
 use wisp_proc::{ChildHandle, Output, PtySize, SpawnOpts, Stream};
 use wisp_resources_api::OpKind;
@@ -92,9 +92,20 @@ async fn keys(st: &Arc<State>, id: &str, spec: &AgentSpec, m: &AuthMethod, value
         }
         sets.push(EnvSet { key: v.name.clone(), value, secret: v.secret });
     }
-    let (env, put, drop) = env_plan(id, &sets, &spec.env);
     let mut next = spec.clone();
-    next.env = env;
+    let (put, drop) = if m.in_authenticate {
+        // its one key, kept as a secret the spec names; runs and the Test send it in `authenticate` (ADR-0165)
+        let name = format!("acp:{id}:{AUTH_KEY_SECRET}");
+        let key = sets.into_iter().next().map(|s| s.value).unwrap_or_default();
+        next.auth = Some(SpecAuth { method: m.id.clone(), key: format!("${{secret:{name}}}") });
+        (vec![(name, key)], Vec::new())
+    } else {
+        let (env, put, drop) = env_plan(id, &sets, &spec.env);
+        next.env = env;
+        // signed in another way: the key sent in `authenticate` no longer is
+        next.auth = None;
+        (put, drop)
+    };
     ops::write_secrets(&st.ctx, &put, &drop).await?;
     ops::apply(st, OpKind::Update, id, &next, Some(spec)).await?;
     let r = ops::test(st, id).await?;
@@ -289,6 +300,9 @@ fn keep(text: &mut String, more: &str) {
 /// A sign-in ended: a Test says whether it took; a good one clears the row and reruns the waiting turn.
 async fn finish(st: &Arc<State>, id: &str, ended: Ended) {
     let Some(ended) = ended else { return };
+    if ended.is_ok() {
+        forget_key(st, id).await;
+    }
     let why = match ended {
         Ok(()) => match ops::test(st, id).await {
             Ok(r) if r.ok && !r.signed_out => {
@@ -309,6 +323,20 @@ async fn finish(st: &Arc<State>, id: &str, ended: Ended) {
         f.handle = None;
     });
     ops::publish(st).await;
+}
+
+/// Signed in another way: runs stop sending the key a method took in `authenticate` (its secret stays, for a sign-in
+/// with that method again).
+async fn forget_key(st: &Arc<State>, id: &str) {
+    let Ok(spec) = st.spec(id).await else { return };
+    if spec.auth.is_none() {
+        return;
+    }
+    let mut next = spec.clone();
+    next.auth = None;
+    if let Err(e) = ops::apply(st, OpKind::Update, id, &next, Some(&spec)).await {
+        tracing::warn!(agent = %id, error = %e.message, "acp: dropping the saved authenticate key");
+    }
 }
 
 /// The runtime runs the turns a signed-out card armed for this agent again.
