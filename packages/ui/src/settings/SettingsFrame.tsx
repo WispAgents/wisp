@@ -46,6 +46,9 @@ export interface SettingsFrameProps extends KitProps, WithChildren {
   /** Narrow: Back to the list. */
   readonly onUp: () => void;
   readonly upLabel: string;
+  /** The phone apps: Back's title on a pane opened on one of its items (Agents → Claude Code says ‹ Agents; default:
+   *  `title`). Additive (2026-12-04). */
+  readonly upTitle?: string | undefined;
   readonly onClose?: () => void;
   readonly closeLabel: string;
   /** The phone apps: what the list's Back returns to (iOS titles Back with it; default: `closeLabel`). Additive (2026-11-15). */

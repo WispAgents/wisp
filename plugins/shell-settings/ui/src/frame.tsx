@@ -209,11 +209,14 @@ export function SettingsView(props: { readonly client: PluginClient; readonly pa
       subject={subject()}
       current={current()?.pane.id ?? ''}
       onPick={open}
-      paneTitle={current() ? deps.t(current()?.pane.title ?? '') : own('shell-settings.title')}
+      // a phone's pane opened on one harness (Agents → Claude Code) is titled with it; Back says the pane
+      paneTitle={(deps.phone && props.params.filter !== undefined ? deps.harnesses?.().find((h) => h.id === props.params.filter)?.name : undefined) ?? (current() ? deps.t(current()?.pane.title ?? '') : own('shell-settings.title'))}
       lede={lede()}
       view={props.params.pane === undefined ? 'list' : 'pane'}
-      onUp={() => props.client.navigate(settingsIntent())}
+      // a phone's pane opened on one of its items (Agents → Claude Code): up is that pane's list, then Settings
+      onUp={() => props.client.navigate(deps.phone && props.params.pane !== undefined && props.params.filter !== undefined ? settingsIntent(props.params.pane) : settingsIntent())}
       upLabel={own('shell-settings.up')}
+      {...(deps.phone && props.params.pane !== undefined && props.params.filter !== undefined && current() && { upTitle: deps.t(current()?.pane.title ?? '') })}
       onClose={close}
       closeLabel={own('shell-settings.close')}
       backLabel={backLabel()}

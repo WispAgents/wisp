@@ -1118,7 +1118,8 @@ export function HomeView(props: { readonly onBack?: () => void }): JSX.Element {
     compare: runs().length > 0 ? t('shell.home.compareMore', { n: MAX_RUNNERS }) : t('shell.home.compare'),
     ...(ring() && { usage: ring() }),
     // ONE pill, ONE press: the two-pane harness picker (v1 runner-picker.js); model, thinking and account are its right pane
-    act: { onClick: () => (setAutoPop(false), setCmpPicker(undefined), setPicker(!picker())) },
+    // a phone's Task setup steps aside for it: one sheet at a time (owner 2026-12-04)
+    act: { onClick: () => (setAutoPop(false), setCmpPicker(undefined), sheet() && setSetupOpen(false), setPicker(!picker())) },
     open: picker(),
     // the hover fetches the picker's code and its answers, so the press reuses them (perf-ui-r2 #3)
     // the picker's data module with the picker (off the first screen): a hover warms both
