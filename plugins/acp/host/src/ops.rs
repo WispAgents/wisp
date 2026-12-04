@@ -44,7 +44,7 @@ pub(crate) async fn reveal(ctx: &Ctx, id: &str, env: &BTreeMap<String, String>) 
     out
 }
 
-/// The key a method takes in `authenticate`, read from secrets.json (ADR-0165); none when it isn't set.
+/// The key a method takes in `authenticate`, read from secrets.json (ADR-0166); none when it isn't set.
 pub(crate) async fn reveal_auth(ctx: &Ctx, id: &str, spec: &AgentSpec) -> Option<KeyAuth> {
     let a = spec.auth.as_ref()?;
     let got = reveal(ctx, id, &BTreeMap::from([(String::new(), a.key.clone())])).await;

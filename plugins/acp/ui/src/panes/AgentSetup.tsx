@@ -72,7 +72,7 @@ function Setup(props: { readonly c: ExtensionProps['client']; readonly row: Deep
                 return '';
               })()}
             </Show>
-            {/* signed out with a reason: a saved key it turned down (ADR-0165) */}
+            {/* signed out with a reason: a saved key it turned down (ADR-0166) */}
             <Show when={said().kind === 'signedOut' && r().test?.error}>
               {(e) => (
                 <Text size="sm" tone="bad">

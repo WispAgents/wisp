@@ -94,7 +94,7 @@ async fn keys(st: &Arc<State>, id: &str, spec: &AgentSpec, m: &AuthMethod, value
     }
     let mut next = spec.clone();
     let (put, drop) = if m.in_authenticate {
-        // its one key, kept as a secret the spec names; runs and the Test send it in `authenticate` (ADR-0165)
+        // its one key, kept as a secret the spec names; runs and the Test send it in `authenticate` (ADR-0166)
         let name = format!("acp:{id}:{AUTH_KEY_SECRET}");
         let key = sets.into_iter().next().map(|s| s.value).unwrap_or_default();
         next.auth = Some(SpecAuth { method: m.id.clone(), key: format!("${{secret:{name}}}") });

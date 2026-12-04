@@ -66,7 +66,7 @@ pub struct Plan {
     pub mcp_servers: BTreeMap<String, Value>,
     /// rules the user allowed for this turn (`acp:<kind>`, from a Blocked event's `rule`)
     pub grants: Vec<String>,
-    /// a key the agent takes in `authenticate`: sent before the session opens (ADR-0165)
+    /// a key the agent takes in `authenticate`: sent before the session opens (ADR-0166)
     pub auth: Option<crate::auth::KeyAuth>,
 }
 
@@ -169,7 +169,7 @@ impl AcpClient {
                 }
             }
             (Pending::Auth(_), Ok(_)) => self.open_session(out),
-            // not that shape: once more as `{apiKey}` (ADR-0165)
+            // not that shape: once more as `{apiKey}` (ADR-0166)
             (Pending::Auth(false), Err(_)) if self.plan.auth.is_some() => {
                 let a = self.plan.auth.clone().unwrap_or_default();
                 self.send(out, Pending::Auth(true), "authenticate", &crate::auth::authenticate_params_object(&a.method, &a.key));

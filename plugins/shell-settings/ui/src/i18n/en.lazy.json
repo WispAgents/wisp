@@ -32,6 +32,8 @@
   "shell-settings.apps.hint": "Agents may answer with a small page you use in place, like a slider with a live preview or a list to pick from. It runs sandboxed, with no network, and sends nothing until you click Send",
   "shell-settings.crew-tint": "Crew tint",
   "shell-settings.crew-tint.hint": "With the crew rail, the task list takes a very light tint of the colour of the member you pick. Each member’s own is in their editor, under Task panel",
+  "shell-settings.motion": "Animations",
+  "shell-settings.motion.hint": "Pages slide as you open a task, go back or switch tabs, and menus and sheets open and close in place, the way this phone’s own apps move",
   "shell-settings.pane.chat.keywords": "chat mode transcript tool calls zen hide successful thinking reasoning follow-up queue interrupt steer send shortcut enter width time format 12-hour 24-hour",
   "shell-settings.chat-mode": "Chat mode",
   "shell-settings.chat-mode.hint": "Show tasks as a continuous chat with live messages and steps, without an end-of-turn report. Agents can still use wisp blocks inside responses when enabled in General",

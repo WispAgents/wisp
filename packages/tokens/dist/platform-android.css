@@ -5,6 +5,7 @@
   :root[data-platform='android'] {
     --tap-min: 48px; /* M3 Accessibility › Layout and typography: touch targets at least 48 × 48 dp */
     --bar-h: 64px; /* M3 Top app bar › Specs: small top app bar container height 64 dp */
+    --bar-h-land: 48px; /* Material Components: ?attr/actionBarSize is 48 dp on a phone in landscape (abc_action_bar_default_height_material, values-land); the top app bar in the compact height class */
     --bar-h-large: 112px; /* M3 Top app bar › Specs: medium top app bar container height 112 dp */
     --nav-h: 80px; /* M3 Navigation bar › Specs: container height 80 dp */
     --nav-rail-w: 80px; /* M3 Navigation rail › Specs: container width 80 dp */
@@ -78,6 +79,7 @@
     --dur-medium: 300ms; /* M3 Motion › Duration: medium2 300 ms */
     --dur-long: 500ms; /* M3 Motion › Duration: long2 500 ms */
     --swipe-line: 0.33; /* v1's swipe threshold: a third of the row (design/mobile.md §A.4) */
+    --page-shift: 30px; /* M3 Motion › Transition patterns › Shared axis X: the pages slide 30 dp (design/mobile-motion.md) */
     --grabber-w: 32px; /* M3 Bottom sheets › Specs: drag handle 32 × 4 dp */
     --grabber-h: 4px; /* M3 Bottom sheets › Specs: drag handle 32 × 4 dp */
     --safe-top: env(safe-area-inset-top, 0px); /* edge-to-edge (Android 15 enforces it): the status bar */

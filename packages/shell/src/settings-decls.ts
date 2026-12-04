@@ -36,6 +36,8 @@ export const SHELL_SETTINGS = [
   { key: 'shell.projectFilter', type: 'string', default: 'all', scope: 'device' },
   /** the phone apps' computer filter (the Tasks bar's title): a peer id, or 'all' (ADR-0065 step 13) */
   { key: 'shell.computerFilter', type: 'string', default: 'all', scope: 'device' },
+  /** the phone apps' motion: page transitions and overlays' exits (ADR-0165, design/mobile-motion.md); off until the owner turns it on (D-0023) */
+  { key: 'shell.motion.pages', type: 'bool', default: false, scope: 'device' },
   /** other wisps this device connects to: [{ peer, name, base }] */
   { key: 'shell.peers', type: 'json', default: [] as Json[], scope: 'device' },
 ] as const;

@@ -121,7 +121,7 @@ pub struct AuthMethod {
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     #[ts(as = "Option<BTreeMap<String, String>>", optional)]
     pub env: BTreeMap<String, String>,
-    /// a key method whose one key goes in `authenticate`'s `_meta["api-key"]`, not in the env (ADR-0165)
+    /// a key method whose one key goes in `authenticate`'s `_meta["api-key"]`, not in the env (ADR-0166)
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[ts(as = "Option<bool>", optional)]
     pub in_authenticate: bool,

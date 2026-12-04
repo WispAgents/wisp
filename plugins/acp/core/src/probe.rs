@@ -17,7 +17,7 @@ pub struct Probe {
     done: bool,
     /// what it printed on stdout that isn't ACP (a usage line, a chat prompt), for the fix
     noise: String,
-    /// its saved `authenticate` key: sent (id 2) before `session/new`, as a run does (ADR-0165)
+    /// its saved `authenticate` key: sent (id 2) before `session/new`, as a run does (ADR-0166)
     auth: Option<crate::auth::KeyAuth>,
 }
 
@@ -73,7 +73,7 @@ impl Probe {
                 }
             }
             Some(Incoming::Response { id: 2, result: Err(_) }) if self.auth.is_some() => {
-                // not that shape: once more as `{apiKey}` (ADR-0165)
+                // not that shape: once more as `{apiKey}` (ADR-0166)
                 let a = self.auth.clone().unwrap_or_default();
                 step.send.push(rpc::request(3, "authenticate", &crate::auth::authenticate_params_object(&a.method, &a.key)));
             }

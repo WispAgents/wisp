@@ -47,8 +47,8 @@ Rules that hold on both:
 - **Back:** the system Back (gesture or button) closes the newest sheet, menu or dialog, then the open page, then the
   computer filter, then leaves the app. Predictive Back (Android 14+): the page shrinks and follows the gesture's
   progress before letting go, and lands on what Back will show.
-- **Motion:** M3 *emphasized* for pages (container transform from a row into its task page; shared axis X between
-  tasks; fade through between destinations); *standard* for small things. Durations from the tokens (§A.8).
+- **Motion:** M3 *emphasized* for pages (shared axis X into a task and between tasks, the owner's pick of 2026-12-04;
+  fade through between destinations); *standard* for small things. Every navigation's numbers: `design/mobile-motion.md`.
 
 ### iOS (Apple HIG)
 
@@ -65,7 +65,7 @@ Rules that hold on both:
 - **Sheets** for anything that isn't a place: New task, the row's actions on long-press menus, pickers, the project
   sheet, sign-in. Medium and large detents where the content is short.
 - **Motion:** springs (the tokens' `--spring-*`, approximated with `linear()` easing), the standard push/pop, sheets
-  that follow the finger.
+  that follow the finger. Every navigation's numbers: `design/mobile-motion.md`.
 
 ### Both
 
@@ -229,6 +229,23 @@ Each screen lists what it holds (v1's features, Part B and docs/v1-features.md) 
 - Under 600 dp: one pane, the bottom bar. 600–839: rail (Android) / tab bar (iOS), one pane. From 840: list and task
   side by side (Android list-detail; iPad split view), the side panel as a third pane from 1200.
 - A foldable's hinge is never under a pane's edge (Android `WindowLayoutInfo`, through the platform module).
+- A phone in landscape is the compact *height* class (under 480 dp / pt; owner 2026-12-04). Height is what's scarce, so
+  the chrome gives it back: Android's top app bar is the landscape action bar (48 dp), the rail's column holds the
+  cutout's inset and its destinations start under the bar, the FAB is its icon, and a pushed page takes the whole width
+  (the rail gives way as the bottom bar does in portrait). iOS has no large title there (the inline title, search as a
+  bar button, as UIKit does), its tab bar puts each title beside its glyph on one 44 pt row, and the iPad sidebar needs
+  480 pt of height too, so a Pro Max (932 pt wide) keeps the tab bar. On both, the task's details scroll away with its
+  turns and its reply box is one line (the text, then its tools and Send); an open side pane takes the list's place under
+  1180 dp, as in the browser.
+- Landscape side by side is option A (owner's pick, 2026-12-04, `design/mockups/phone-landscape*.png`): the rail carries
+  the chrome. There's no full-width top bar: the Tasks bar (projects, search, account, ⋮) is the list column's own head,
+  the open task runs the full height beside it with its one-row head (Changes as its icon and figures, Ship, Done), and
+  on Android New task is the rail's FAB over the destinations (M3 rail with FAB; the list's own FAB steps aside).
+- Edge to edge at the sides (HIG safe area, M3 display cutouts): the frame itself is never inset. The bars, panes,
+  sheets, full-screen pages and the search page run under the cutout / sensor housing and the side navigation bar,
+  and pad their content by `--safe-left` / `--safe-right` (the list's column and the last column hold the insets in
+  the side by side). An iOS sheet has no medium detent in the compact height (it opens at its large one), and beside
+  an open side pane the task's Ship and Done are their icons, as Changes is.
 
 ## A.4 Gestures and their visible twins
 

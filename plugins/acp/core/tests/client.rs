@@ -241,7 +241,7 @@ fn signed_out_shows_the_sign_in_card() {
 
 #[test]
 fn a_saved_authenticate_key_is_sent_before_every_session() {
-    // ADR-0165: Gemini CLI keeps a key given in `authenticate` only while it runs, so each run sends it again
+    // ADR-0166: Gemini CLI keeps a key given in `authenticate` only while it runs, so each run sends it again
     let auth = Some(wisp_acp_core::auth::KeyAuth { method: "gemini-api-key".into(), key: "k1".into() });
     let mut c = AcpClient::new(Plan { auth: auth.clone(), ..plan(Mode::Auto) });
     let w = writes(&line(&mut c, &init_ok(json!({}))));

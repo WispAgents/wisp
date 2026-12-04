@@ -18,7 +18,7 @@ use crate::rpc::{self, AUTH_REQUIRED, Incoming, METHOD_NOT_FOUND};
 
 /// The ways `init` (an `initialize` answer) says the agent signs in, in its order.
 /// A key an agent takes in `authenticate` (`_meta["api-key"]`, as Gemini CLI asks) rather than in its env: sent again
-/// before every session, since such an agent keeps it only for the life of its process (ADR-0165).
+/// before every session, since such an agent keeps it only for the life of its process (ADR-0166).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct KeyAuth {
     pub method: String,
@@ -27,7 +27,7 @@ pub struct KeyAuth {
 
 /// `authenticate`'s params: the method, and the key in `_meta` when there is one. ACP has no shape for it: Gemini CLI
 /// reads `"api-key": "<key>"`, Codex's adapter `"api-key": {"apiKey": "<key>"}`, and each refuses the other's (no key,
-/// then none in its env). So the string goes first and, refused, the object once (`second`, ADR-0165).
+/// then none in its env). So the string goes first and, refused, the object once (`second`, ADR-0166).
 pub fn authenticate_params(method: &str, key: Option<&str>) -> Value {
     match key {
         Some(k) => json!({ "methodId": method, "_meta": { "api-key": k } }),
@@ -70,7 +70,7 @@ fn env_of(v: &Value) -> BTreeMap<String, String> {
 fn method(m: &Value) -> Option<AuthMethod> {
     let id = s(&m["id"]);
     // a gateway (`_meta.gateway`: Gemini CLI's and Codex's) needs its URL and headers, which wisp has no box for: a
-    // Sign in that can only fail isn't offered (ADR-0165)
+    // Sign in that can only fail isn't offered (ADR-0166)
     if id.is_empty() || !m["_meta"]["gateway"].is_null() {
         return None;
     }

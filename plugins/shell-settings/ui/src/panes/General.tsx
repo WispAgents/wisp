@@ -145,6 +145,16 @@ export default function General(props: { readonly client: PluginClient }): JSX.E
             { value: 'dark', label: t('shell-settings.theme.dark'), icon: 'moon' },
           ]}
         />
+        {/* the phone apps' page transitions (ADR-0165): only a phone moves its pages, so only a phone shows the switch */}
+        <Show when={shell.platform.phone}>
+          <SwitchSetting
+            part="settings.motion"
+            title={t('shell-settings.motion')}
+            description={t('shell-settings.motion.hint')}
+            source={{ value: () => shell.client.settings.get('shell.motion.pages')() === true, set: (on: boolean) => void shell.client.settings.set('shell.motion.pages', on).catch(() => undefined) }}
+            locked={locked}
+          />
+        </Show>
         <OnOffRow client={props.client} k={KEYS.crewTint} dflt title="shell-settings.crew-tint" hint="shell-settings.crew-tint.hint" />
       </SettingsGroup>
       {/* what other plugins put at the end of General (wisp.update's Updates row, as v1 had it here) */}

@@ -23,7 +23,7 @@ export type { Family } from './selectors.ts';
 export { HOME, NO_SIDE, SPLIT_MIN_WIDTH, initialNav, layoutFor, navigate, pushes, sameNav } from './nav.ts';
 export type { Intent, Layout, Main, Nav, Overlay, Side, Target } from './nav.ts';
 export { browserHistory, createNavigation, decodeNav, encodeNav, memoryHistory } from './nav-url.ts';
-export type { HistoryAdapter, Navigation, NavigationOptions, WindowLike } from './nav-url.ts';
+export type { HistoryAdapter, NavTransition, Navigation, NavigationOptions, WindowLike } from './nav-url.ts';
 export { createViews } from './views.ts';
 export type { Slot, ViewDecl, ViewHandle, ViewRegistry } from './views.ts';
 // kind 4: flows

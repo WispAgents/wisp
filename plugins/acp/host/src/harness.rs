@@ -23,7 +23,7 @@ pub struct AcpHarness {
     /// the env with its `${secret:…}` read (never on argv: ADR-0116)
     env: BTreeMap<String, String>,
     test: Option<TestResult>,
-    /// a key it takes in `authenticate`, sent before each run's session (ADR-0165)
+    /// a key it takes in `authenticate`, sent before each run's session (ADR-0166)
     auth: Option<KeyAuth>,
 }
 

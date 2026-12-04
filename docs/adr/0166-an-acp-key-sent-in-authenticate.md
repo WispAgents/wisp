@@ -1,4 +1,4 @@
-# ADR-0165: an ACP agent's key that goes in `authenticate`, sent before every session
+# ADR-0166: an ACP agent's key that goes in `authenticate`, sent before every session
 
 - Status: proposed
 - Date: 2026-12-04

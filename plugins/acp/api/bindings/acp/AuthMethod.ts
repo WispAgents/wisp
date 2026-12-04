@@ -19,6 +19,6 @@ link?: string,
  */
 command?: string, args?: Array<string>, env?: { [key in string]: string }, 
 /**
- * a key method whose one key goes in `authenticate`'s `_meta["api-key"]`, not in the env (ADR-0165)
+ * a key method whose one key goes in `authenticate`'s `_meta["api-key"]`, not in the env (ADR-0166)
  */
 inAuthenticate?: boolean, };
