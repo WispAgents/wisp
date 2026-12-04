@@ -1,11 +1,17 @@
 // The open task's head as v1 draws it (web/css/split.css .split-head): the title, its state and the head's actions,
 // which fold to their icon and then into More as the pane narrows (design/layout.md).
-import { Show, createSignal, on, type JSX } from 'solid-js';
+import { Show, Suspense, createSignal, lazy, on, type JSX } from 'solid-js';
 import { ForKeyed } from '../core/keyed.tsx';
 import { flag } from '../core/props.ts';
 import { ActIcon, WithAct } from './act.tsx';
 import { Icon } from '../content/Icon.tsx';
 import type { TaskAction } from './TaskDetails.tsx';
+import type { HeadCrumb } from './HeadCrumbs.tsx';
+
+export type { HeadCrumb } from './HeadCrumbs.tsx';
+
+// the crumbs and their CSS come with the first page that has any (a subtask, a workflow's board), never on a first screen
+const HeadCrumbs = lazy(() => import('./HeadCrumbs.tsx').then((m) => ({ default: m.HeadCrumbs })));
 
 export interface TaskHeadProps {
   readonly title: string;
@@ -38,16 +44,6 @@ export interface TaskHeadProps {
   readonly trailLabel?: string;
   /** Settings → Chat → Chat width: aligns the head's horizontal inset with the body. Additive. */
   readonly chatWidth?: 'comfortable' | 'wide' | 'full';
-}
-
-/** A crumb before the title: what it opens, its words and its tooltip. */
-export interface HeadCrumb {
-  readonly label: string;
-  readonly title?: string;
-  readonly part?: string;
-  /** keys the crumb in a trail (a task's key); the label otherwise */
-  readonly id?: string;
-  readonly onClick: () => void;
 }
 
 /** One of the head's actions: a TaskAction, with a diff's figures after its words (Changes) or a ▾ (a menu). */
@@ -118,20 +114,10 @@ export function TaskHead(props: TaskHeadProps): JSX.Element {
           </button>
         </Show>
         <Show when={crumbs().length > 0}>
-          <nav data-kit="sh-crumbs" data-part="split.crumbs" data-depth={crumbs().length} aria-label={props.trailLabel}>
-            <ForKeyed each={crumbs()} by={(c) => c.id ?? c.label}>
-              {(c) => (
-                <>
-                  <button type="button" data-kit="sh-crumb" data-part={c().part ?? 'split.crumb'} title={c().title ?? c().label} onClick={() => c().onClick()}>
-                    {c().label}
-                  </button>
-                  <span data-kit="sh-crumb-sep" aria-hidden="true">
-                    <Icon name="chevron" size="sm" />
-                  </span>
-                </>
-              )}
-            </ForKeyed>
-          </nav>
+          {/* its own boundary: the crumbs' first load never suspends the task page */}
+          <Suspense>
+            <HeadCrumbs crumbs={crumbs()} label={props.trailLabel} />
+          </Suspense>
         </Show>
         <h2
           data-kit="sh-title"
