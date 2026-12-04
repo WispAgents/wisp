@@ -4,6 +4,7 @@
 //! only through `git.service@^1`, gh only through the kernel's proc service, all of it async.
 
 mod agent;
+pub mod count;
 pub mod draft;
 pub mod error;
 pub mod flow;

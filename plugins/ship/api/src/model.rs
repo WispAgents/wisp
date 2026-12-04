@@ -200,6 +200,16 @@ pub struct ToShip {
     pub repos: Option<u32>,
 }
 
+/// What the task's worktree holds against its base, as git counts it now (the Changes pane's files): the task head's
+/// Changes +n −n reads it off the row, so it shows with the row and never waits on a git read of its own.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "ship/")]
+pub struct Changed {
+    pub files: u32,
+    pub plus: u32,
+    pub minus: u32,
+}
+
 /// A worktree's status for Ship it (v1 worktreeStatus).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "ship/")]
@@ -328,6 +338,10 @@ pub struct ShipTask {
     pub prs: Vec<AttachedPr>,
     #[serde(default)]
     pub to_ship: Option<ToShip>,
+    /// the first repo's worktree against its base, counted (`Changed`). Additive (2026-12-04).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub changed: Option<Changed>,
     #[serde(default)]
     pub shipping: Option<Shipping>,
     #[serde(default)]

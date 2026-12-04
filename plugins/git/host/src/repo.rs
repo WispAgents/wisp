@@ -7,8 +7,8 @@ use std::sync::Arc;
 
 use wisp_git_api::{
     Applied, ApplyRequest, BaseMerged, BaseRef, Blobs, Body, Branch, CatchUpRequest, CaughtUp, ChangeFn, Changes, CommitRequest,
-    DiffRequest, FetchRequest, Fut, MergeTree, PushRequest, Repo, RepoChange, RepoInfo, StageRequest, Status, Subscription, Synced,
-    Touched, WorktreeAdd, WorktreeEntry, permission,
+    DiffRequest, FetchRequest, FileStat, Fut, MergeTree, PushRequest, Repo, RepoChange, RepoInfo, StageRequest, Status, Subscription,
+    Synced, Touched, WorktreeAdd, WorktreeEntry, permission,
 };
 use wisp_kernel::{Call, CancellationToken, Result, WireError};
 
@@ -69,6 +69,10 @@ impl Repo for RepoImpl {
     fn changes(&self, call: &Call, base: &str) -> Fut<Option<Changes>> {
         let base = base.to_owned();
         guarded!(self, call, "changes", |me| me.changes(&base, false))
+    }
+    fn change_stats(&self, call: &Call, base: &str) -> Fut<Option<Vec<FileStat>>> {
+        let base = base.to_owned();
+        guarded!(self, call, "change_stats", |me| async move { Ok::<_, crate::error::GitError>(me.stats(&base).await?.map(|s| s.stats)) })
     }
     fn diff(&self, call: &Call, req: DiffRequest) -> Fut<Body> {
         guarded!(self, call, "diff", |me| me.diff(req))

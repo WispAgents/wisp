@@ -23,11 +23,10 @@ export interface TaskAsksCtx {
   readonly row: () => SessionRow | undefined;
   readonly sessions: () => readonly SessionRow[];
   readonly harnessView: (id: string) => { name: string; logo?: string };
-  readonly refetchChanges: () => unknown;
 }
 
 export function useTaskAsks(c: TaskAsksCtx) {
-  const { shell, t, key, bare, run, row, sessions, harnessView, refetchChanges } = c;
+  const { shell, t, key, bare, run, row, sessions, harnessView } = c;
 // Stop asks first (v1 #781): what else stops (its running subagents, a subagent's report), and that queued follow-ups stay
 const [stopAsk, setStopAsk] = createSignal<(StopQuestion & { readonly factory?: true }) | undefined>();
 const [stopping, setStopping] = createSignal(false);
@@ -53,16 +52,14 @@ const doRestore = (): void => {
         const undo = r?.undo;
         if (!undo) return;
         shell.toast.show(t('shell.restore.done'), {
-          action: { label: t('shell.restore.undo'), onClick: () => void run(restore, { id: key, turn: turnId, undo }).then(() => refetchChanges(), () => undefined) },
+          action: { label: t('shell.restore.undo'), onClick: () => void run(restore, { id: key, turn: turnId, undo }).catch(() => undefined) },
         });
       },
       () => undefined,
     )
-    .finally(() => {
-      setRestoring(false);
-      // what git shows now in the folder, read again: the figure isn't left at what it was before (orch #17)
-      void refetchChanges();
-    });
+    // the head's figure follows on its own: the restore tells git's watchers, and wisp.ship counts the folder again
+    // onto the row (orch #17: never left at what it was before)
+    .finally(() => setRestoring(false));
 };
 const doStop = (): void => {
   const factory = stopAsk()?.factory === true;

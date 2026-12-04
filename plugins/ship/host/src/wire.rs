@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use serde_json::Value;
 use wisp_kernel::{Call, Ctx, Setup};
 use wisp_runtime_api::commands as rt;
-use wisp_runtime_api::events::{SessionChanged, SessionDeleted, TurnEnded, TurnStarted};
+use wisp_runtime_api::events::{SessionChanged, SessionDeleted, TurnActivity, TurnEnded, TurnStarted};
 use wisp_runtime_api::model::{Session, SessionState, Turn};
 use wisp_runtime_api::points::{SUMMARY, SummaryField};
 use wisp_ship_api::PLUGIN;
@@ -284,6 +284,7 @@ pub(crate) fn register(s: &mut Setup, slot: &Slot) -> Arc<Known> {
         let (sl, kn) = (sl.clone(), kn.clone());
         async move {
             if let Some(ship) = sl.get() {
+                ship.unwatch(e.id.as_str());
                 ship.tasks.remove(e.id.as_str());
                 ship.tasks.set_live(e.id.as_str(), false);
             }
@@ -302,6 +303,7 @@ pub(crate) fn register(s: &mut Setup, slot: &Slot) -> Arc<Known> {
             }
         }
     });
+    on_activity(s, slot);
     let (sl, kn) = (slot.clone(), known.clone());
     s.on::<TurnEnded, _, _>(move |ctx, e| {
         let (sl, kn) = (sl.clone(), kn.clone());
@@ -315,7 +317,36 @@ pub(crate) fn register(s: &mut Setup, slot: &Slot) -> Arc<Known> {
     known
 }
 
+/// An edit (or a command) in a running turn: the head's Changes figures are counted again, as it works.
+fn on_activity(s: &mut Setup, slot: &Slot) {
+    let sl = slot.clone();
+    s.on::<TurnActivity, _, _>(move |_ctx, e| {
+        let sl = sl.clone();
+        async move {
+            if let Some(ship) = sl.get()
+                && crate::count::touches_files(&e.items)
+            {
+                ship.ask_recount(e.session_id.as_str());
+            }
+        }
+    });
+}
+
 /// Once the ship is there: the slot's writer.
 pub(crate) fn start(ctx: &Ctx, ship: &Arc<Ship>, known: &Arc<Known>) {
     start_writer(ctx, ship, known);
+    start_counter(ctx, ship);
+}
+
+/// The tasks whose worktree changed are counted again (`Ship::recount`), each off the others' way.
+fn start_counter(ctx: &Ctx, ship: &Arc<Ship>) {
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<String>();
+    ship.on_recount(tx);
+    let (cx, ship) = (ctx.clone(), ship.clone());
+    ctx.spawn(async move {
+        while let Some(id) = rx.recv().await {
+            let (c, s) = (cx.clone(), ship.clone());
+            cx.spawn(async move { s.recount(&c.root_call(), &id).await });
+        }
+    });
 }

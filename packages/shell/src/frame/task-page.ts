@@ -3,9 +3,9 @@
 // its own component (TaskDock.tsx, TaskSide.tsx, TaskTop.tsx, TaskTurns.tsx).
 import '../i18n/lazy.ts';
 import '../i18n/home.ts';
-import { defineCommand, entityKey, ownerOf, type EntityKey, type Json } from '@wisp/client';
+import { entityKey, ownerOf, type EntityKey, type Json } from '@wisp/client';
 import { createMemo, createResource, createSignal, onCleanup, untrack } from 'solid-js';
-import { changeWhere as changeWhereOf, whereOf } from './change-where.ts';
+import { changedOf } from './change-where.ts';
 import { useSignal, type LedgerString, type TaskPlaceChip, type TaskScroll } from '@wisp/ui';
 import { useShell } from '../context.tsx';
 import { blockStrings } from '../block-strings.ts';
@@ -43,16 +43,6 @@ import { useTaskReply } from './task-reply.ts';
 
 /** The ledger's words: `shell.ledger.<key>`, a count of one in its own words (`.one`). */
 const ONE: Readonly<Partial<Record<LedgerString, string>>> = { turns: 'n', matches: 'n', count: 'd', sum: 'files' };
-
-/** git's read of the task's folder (wisp.git's `git.changes`): stats only, for the head's Changes figures */
-const changesNow = defineCommand<{ key: string; path: string; base: string }, { readonly stats?: readonly { readonly add: number; readonly del: number }[] } | null>({
-  id: 'git.changes',
-  owner: (a) => a.key as EntityKey,
-  wire: (a) => ({ path: a.path, base: a.base, stageState: false, statsOnly: true }),
-  optimistic: 'none',
-  quiet: true,
-  pending: 'what changed',
-});
 
 export type TaskPage = ReturnType<typeof useTaskPage>;
 
@@ -338,21 +328,14 @@ export function useTaskPage(props: { readonly id: string; readonly onBack?: () =
     const w = row()?.summary['toShip'] as { dirty?: number; ahead?: number } | null | undefined;
     return (w?.dirty ?? 0) > 0 || (w?.ahead ?? 0) > 0;
   };
-  // what's changed now in the task's folder, as git says it (the head's Changes +n −n, as the Changes pane shows): not
-  // every turn's edits added up (audit A #9: +6 −6 for a one-line fix after two follow-ups, still there after Revert
-  // or after the merged PR's worktree went). Read again when a turn ends or what the worktree holds changes; none when
-  // git can't read the folder (it's gone) or shows nothing, or the task has no worktree.
-  const changeWhere = createMemo(() => changeWhereOf(row(), turns().at(-1)));
-  const [changedNow, { refetch: refetchChanges }] = createResource(changeWhere, (w) => {
-    const at = whereOf(w);
-    return at ? run(changesNow, { key, ...at }).catch(() => null) : null;
-  });
-  const diff = createMemo(() => {
-    const stats = changeWhere() ? (changedNow.latest?.stats ?? []) : [];
-    return { files: stats.length, plus: stats.reduce((n, f) => n + f.add, 0), minus: stats.reduce((n, f) => n + f.del, 0) };
-  });
+  // what's changed now in the task's worktree, as git counts it (the head's Changes +n −n, as the Changes pane shows): not
+  // every turn's edits added up (audit A #9: +6 −6 for a one-line fix after two follow-ups, still there after Revert or
+  // after the merged PR's worktree went). wisp.ship counts it on the server whenever the worktree changes (an edit in
+  // the turn, its end, a Revert, a restore) and the row carries it (`summary.changed`), so the figures come with the
+  // row: no read of the page's own to wait for. None when the worktree holds nothing, is gone, or the task has none.
+  const diff = createMemo(() => changedOf(row()), undefined, { equals: (a, b) => a.files === b.files && a.plus === b.plus && a.minus === b.minus });
   // Stop's and Restore's questions (task-asks.tsx)
-  const { askStop, setStopAsk, stopping, setRestoreAsk, restoring, asks } = useTaskAsks({ shell, t, key, bare, run, row, sessions, harnessView, refetchChanges });
+  const { askStop, setStopAsk, stopping, setRestoreAsk, restoring, asks } = useTaskAsks({ shell, t, key, bare, run, row, sessions, harnessView });
   // the head's bar, its More menu and the task keys (task-actions.ts)
   const { more, onMore, headBar } = useTaskActions({
     shell, t, key, bare, peer, run, clients, row, sessions, nav, phoneBar, busyNow, lastTurn, canRollback, forLaterNow, canSaveForLater,

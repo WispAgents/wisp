@@ -2,6 +2,7 @@
 //! fake gh behind the proc service. Each test names the v1 case (or edge case) it ports.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+mod counts;
 mod fake_gh;
 mod fake_git;
 mod flows;

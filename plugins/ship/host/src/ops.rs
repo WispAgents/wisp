@@ -5,10 +5,10 @@ use std::sync::Arc;
 
 use wisp_git_api::{CatchUpRequest, CaughtUp, CommitRequest, FetchRequest, MergeTree, PushRequest, Repo, WorktreeAdd};
 use wisp_kernel::{Call, CancellationToken, Clock};
-use wisp_ship_api::{PrSummary, RepoStatus, Synced, Worktree};
+use wisp_ship_api::{Changed, PrSummary, RepoStatus, Synced, Worktree};
 use wisp_ship_core::Refusal;
 use wisp_ship_core::decide::{
-    HISTORY_DIR, Tidied, cleans_up, commit_message, created_url, diverged, merge_plan, merged_head, pr_create_args, push_refspec,
+    HISTORY_DIR, Tidied, changed, cleans_up, commit_message, created_url, diverged, merge_plan, merged_head, pr_create_args, push_refspec,
     push_target, repo_status, reuse_pr, tidy_note, unpushed_from,
 };
 
@@ -77,6 +77,14 @@ impl Shipper {
             }
         }
         Ok(repo_status(true, dirty, ahead.ok().flatten(), &counts))
+    }
+
+    /// What `repo` (the task's worktree) holds against its base, counted by git (`--numstat`, never a full diff): None
+    /// when git can't tell (no merge-base). Err when git failed.
+    pub async fn changed(&self, call: &Call, repo: &Arc<dyn Repo>, wt: &Worktree) -> Result<Option<Changed>> {
+        let base = if wt.base_ref.is_empty() { "HEAD" } else { wt.base_ref.as_str() };
+        let stats = repo.change_stats(call, base).await?;
+        Ok(stats.map(|s| changed(&s.iter().map(|f| (f.add, f.del)).collect::<Vec<_>>())))
     }
 
     /// Archiving removed a clean worktree: bring it back from its branch before shipping.

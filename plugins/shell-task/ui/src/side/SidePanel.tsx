@@ -43,20 +43,6 @@ const openApp = defineCommand<{ key: EntityKey; cwd: string }, { ok: boolean }>(
   optimistic: 'none',
   pending: 'Open in terminal app',
 });
-/** Background Changes tab file count while another pane is open: stats only, no stage reads or diff rows. */
-const readChangesCount = defineCommand<
-  { key: EntityKey; path: string; base: string },
-  { readonly stats?: readonly unknown[]; readonly body?: { readonly kind: 'inline'; readonly files: readonly unknown[] } | { readonly kind: 'blob' } } | null
->({
-  id: 'git.changes',
-  owner: (a) => a.key,
-  wire: (a) => ({ path: a.path, base: a.base, stageState: false, statsOnly: true }),
-  optimistic: 'none',
-  quiet: true,
-  pending: 'the Changes tab count',
-});
-
-
 /** Until when a panel that mounts takes the keyboard focus onto its open tab: an arrow key (or Enter) on the strip opened
  * a pane whose panel is drawn afresh (Thread, a pinned app: a `view:` side), and the focus went with the old strip (audit
  * E #5: → reached Thread, then the focus fell to the page and the next → did nothing). */
@@ -172,29 +158,17 @@ export function SidePanel(props: { readonly pane: SidePane; readonly file?: stri
   const touched = (): number => edited().length;
   // what wisp saw edited outside the folder git reads: the Changes pane lists those beside git's, so the count does too
   const outside = (): number => outsideFolder(edited().map((path) => ({ path }))).length;
-  // read again when the work can have moved: the task's state, what's uncommitted or ahead (not on every row patch while
-  // it streams); the answer is dropped once Changes is open (its own read is the newer one)
-  const moved = (): string => {
-    const r = task.task() as { state?: string; summary?: { toShip?: { dirty?: number; ahead?: number } | null } } | undefined;
-    return `${r?.state ?? ''}|${r?.summary?.toShip?.dirty ?? 0}|${r?.summary?.toShip?.ahead ?? 0}`;
+  // git's count of the worktree, off the task's row (`summary.changed`, counted by wisp.ship whenever the worktree changes):
+  // no read of the tab's own, so it moves with the row; dropped once Changes is open (its own read is the newer one)
+  const counted = (): number | undefined => {
+    const c = (task.task() as { summary?: { changed?: { files?: unknown } | null } } | undefined)?.summary?.changed;
+    return typeof c?.files === 'number' && c.files > 0 ? c.files : gitDir() ? 0 : undefined;
   };
-  createResource(
-    () => (props.pane !== 'changes' && gitDir() ? `${gitDir()}\n${wt()?.baseRef || wt()?.base || 'HEAD'}\n${moved()}` : undefined),
-    (k) => {
-      const [path = '', base = 'HEAD'] = k.split('\n');
-      return task.client
-        // the tab's count is a look in the background: its refusal is no toast (a phone since UX 2026-11-18 phone #14;
-        // the browser too since the audit of 2026-11-19: a worktree cleaned up after the task toasted "no such folder:
-        // /Users/…" on every open); the Changes pane says it in words
-        .run(readChangesCount, { key: task.key as EntityKey, path, base })
-        .then((g) => {
-          if (!g || untrack(() => props.pane) === 'changes') return;
-          const n = g.stats ? g.stats.length : g.body?.kind === 'inline' ? g.body.files.length : undefined;
-          if (n !== undefined) setChangeStat(task.key, { files: n + untrack(outside) });
-        })
-        .catch(() => undefined);
-    },
-  );
+  createEffect(() => {
+    const n = counted();
+    if (n === undefined || props.pane === 'changes') return;
+    setChangeStat(task.key, { files: n + untrack(outside) });
+  });
   // what isn't committed counts only in a worktree (in place it's the project folder's, the user's own work too)
   const files = (): number => changeStat(task.key)?.files ?? Math.max(touched(), gitDir() ? (place()?.dirty ?? 0) : 0);
   const pr = () => raw()?.summary?.pr ?? undefined;

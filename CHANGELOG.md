@@ -27,6 +27,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   they change.
 - **The workflow board's breadcrumb sits in its header only.** *Task › Workflow* is now the head's title (the task
   part goes back to it) instead of a second copy under the head.
+- **The task head's Changes +n −n shows at once, and moves while the agent works.** The head read git itself after each
+  turn ended (a round trip and a full diff of the worktree), so the figures came about a second after the rest of the
+  head, and stayed stale for the whole turn. Ship it now counts the worktree on the server (`git diff --numstat`, no
+  file contents read) whenever it changes: an edit or command in the running turn, the turn's end, a Revert, stage or
+  commit in the Changes pane, a restore. The count rides on the task's row (`changed`), so the head and the side
+  panel's Changes tab show it with the row and send no read of their own.
 - **Stop all in This computer's Left behind goes in one step.** It sent one stop per process and the server never
   rewrote the page's row, so each answer put its row back until the next sample 10 s later, the other rows' patches then
   hit the wrong lines, and a process still in its 5 s SIGTERM grace came back at the next sample. Stop all is now one
