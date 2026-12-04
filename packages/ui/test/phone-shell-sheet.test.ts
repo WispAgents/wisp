@@ -58,3 +58,21 @@ test('one_of_two_key_rows_letting_go_leaves_the_keyboard_flag_to_the_other', () 
   b();
   expect(document.body.hasAttribute('data-kb')).toBe(false);
 });
+
+// the Shell's key row is bound from its ref, before Solid puts it in the page: its document is then the template's,
+// which has no body, and the pane crashed ("Cannot read properties of null (reading 'toggleAttribute')")
+test('a_key_row_bound_before_it_is_in_the_page_flags_the_window_page_instead_of_crashing', () => {
+  const fns: (() => void)[] = [];
+  const vv = { height: 500, offsetTop: 0, addEventListener: (_t: string, fn: () => void) => void fns.push(fn), removeEventListener: () => undefined };
+  // the browser's inert template document has no body (the test DOM always makes one, so the row says so itself)
+  const el = document.createElement('div');
+  Object.defineProperty(el, 'ownerDocument', { value: { body: null } });
+  const stop = bindAccessory(el, { innerHeight: 844, visualViewport: vv });
+  expect(document.body.hasAttribute('data-kb')).toBe(true);
+  document.body.append(el);
+  fns.forEach((fn) => fn());
+  expect(document.body.style.getPropertyValue('--k-kb')).toBe('344px');
+  stop();
+  el.remove();
+  expect(document.body.hasAttribute('data-kb')).toBe(false);
+});

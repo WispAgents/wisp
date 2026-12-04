@@ -24,8 +24,16 @@ export function keyboardInset(w: Pick<ViewportWindow, 'innerHeight' | 'visualVie
 /** the key rows bound now, each with how much keyboard it last saw: the page's flag follows the last one still bound */
 const bound = new Map<HTMLElement, number>();
 
+/** The page's body: the row's own document once it is in the page. A row bound while still in its template (Solid's
+ *  clones live in the template's inert document, which has no body) flags the window's page: reading `.body` there
+ *  threw, and the Shell pane showed "This part of wisp hit an error" (landscape QA 2026-12-04). */
+function pageBody(el: HTMLElement): HTMLElement | null {
+  return (el.isConnected ? el.ownerDocument.body : null) ?? globalThis.document?.body ?? null;
+}
+
 /** The body's `data-kb` and `--k-kb` from the bound rows (the largest inset any of them sees). */
-function flag(body: HTMLElement): void {
+function flag(body: HTMLElement | null): void {
+  if (!body) return;
   const kb = Math.max(0, ...bound.values());
   body.toggleAttribute('data-kb', kb > 0);
   if (kb > 0) body.style.setProperty('--k-kb', `${kb}px`);
@@ -36,12 +44,11 @@ function flag(body: HTMLElement): void {
  *  (`data-kb` and `--k-kb` on the body: a sheet holding the terminal makes room, QA round 6 phone #1; with two rows
  *  bound, the flag stays until the last lets go). Returns the stop. */
 export function bindAccessory(el: HTMLElement, w: ViewportWindow): () => void {
-  const body = el.ownerDocument.body;
   const write = (): void => {
     const kb = keyboardInset(w);
     el.style.setProperty('--k-kb', `${kb}px`);
     bound.set(el, kb);
-    flag(body);
+    flag(pageBody(el));
   };
   write();
   const v = w.visualViewport;
@@ -52,6 +59,6 @@ export function bindAccessory(el: HTMLElement, w: ViewportWindow): () => void {
     v?.removeEventListener('scroll', write);
     el.style.removeProperty('--k-kb');
     bound.delete(el);
-    flag(body);
+    flag(pageBody(el));
   };
 }
