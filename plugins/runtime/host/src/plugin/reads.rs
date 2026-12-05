@@ -30,6 +30,9 @@ pub(super) fn reads(s: &mut Setup, slot: &Slot) {
     });
     // Continue on…'s preview: what a hand-off to `agent` would carry, built by the hand-off's own note (ADR-0125)
     cmd!(s, slot, c::HandoffPreview, |r, call, a| r.handoff_preview(a.id.as_str(), &a.agent).await);
+    // a vendor not answering (ADR-0168): the outages, and moving their stuck tasks to another vendor when asked
+    cmd!(s, slot, c::VendorDown, |r, call, _a| Ok(r.vendor_down()));
+    cmd!(s, slot, c::MoveStuck, |r, call, a| r.move_stuck(a).await);
     exec(s, slot);
     cmd!(s, slot, c::AppState, |r, call, a| r.app_state(a.id.as_str(), a.turn_id.as_str(), &a.block, a.state).await.map(|()| c::Ack {}));
     cmd!(s, slot, c::TurnSetExt, |r, call, a| {

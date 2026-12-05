@@ -45,7 +45,7 @@
       "version": "1.0.0"
     }
   },
-  "permissions": ["router:read", "router:write", "stuff:read", "fs:read{path:~/.wisp/sessions}", "fs:write{path:~/.wisp/sessions}", "fs:write{path:~/.wisp/shots}", "proc:exec{bin:*}", "proc:spawn{bin:*}", "store:write{owner:runtime}", "telemetry:track", "worktrees:create", "accounts:write", "budget:read", "terminal:open", "terminal:input", "terminal:read", "terminal:close", "sandbox:place", "sandbox:bring", "sandbox:info", "machines:route", "machines:list", "machines:carry", "machines:bring", "machines:uncarry", "git:clone", "crew:read", "crew:assign", "crew:write", "connectors:agent.add", "mcp:session.set"],
+  "permissions": ["router:read", "router:write", "stuff:read", "fs:read{path:~/.wisp/sessions}", "fs:write{path:~/.wisp/sessions}", "fs:write{path:~/.wisp/shots}", "proc:exec{bin:*}", "proc:spawn{bin:*}", "store:write{owner:runtime}", "telemetry:track", "worktrees:create", "accounts:write", "budget:read", "terminal:open", "terminal:input", "terminal:read", "terminal:close", "sandbox:place", "sandbox:bring", "sandbox:info", "machines:route", "machines:list", "machines:carry", "machines:bring", "machines:uncarry", "git:clone", "crew:read", "crew:assign", "crew:write", "connectors:agent.add", "mcp:session.set", "channels:send"],
   "server": {
     "builtin": "wisp-runtime"
   },
@@ -428,6 +428,15 @@
         "uiOnly": "Continue on…'s preview sheet; an agent hands a task on with runtime_followUp's run and handoff"
       },
       {
+        "id": "runtime.vendorDown",
+        "title": "The harnesses that aren't answering: three or more tasks stuck on one in the last 30 minutes (model at capacity, the vendor's server errors, the account turned away)",
+        "readOnly": true
+      },
+      {
+        "id": "runtime.moveStuck",
+        "title": "Move every task stuck on a harness that isn't answering to a harness on another vendor, each with its latest turn"
+      },
+      {
         "id": "runtime.projectTest",
         "title": "Set the command that runs a project's tests"
       },
@@ -475,6 +484,7 @@
       { "key": "runtime.picker", "type": "json", "default": {}, "title": "The runner picker's Recent (the last 5 harness + model picks, latest first) and Favourites (starred): { recent: [{ agent, model }], favourites: [{ agent, model }] }" },
       { "key": "runtime.teams", "type": "json", "default": [], "title": "Delegate's saved teams (presets): [{ id, name, members: [{ name, agent, model?, effort?, use?, count?, machine? }] }]; Presets picks one, Save as preset keeps one (v1 config.teams)" },
       { "key": "runtime.limitWait", "type": "bool", "default": false, "title": "Wait for the reset: a task at its usage limit carries on by itself after the reset, in the same conversation" },
+      { "key": "runtime.vendorDown", "type": "bool", "default": false, "title": "Vendor down: when one harness fails the same way on 3 or more tasks (model at capacity, server errors, account turned away), offer to move them all to another vendor in one click, and tell your phone" },
       { "key": "runtime.followUp", "type": "enum", "values": ["interrupt", "queue"], "default": "interrupt", "title": "A follow-up while a task works: interrupt it, or queue after it" },
       { "key": "runtime.setupAnswerSets", "type": "json", "default": [], "title": "The API keys' capability sets (custom:<name>) you let answer an agent's setup cards (ADR-0113): none unless you list them" }
     ]

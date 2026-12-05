@@ -30,6 +30,7 @@ wisp-worktrees-api.workspace = true
 wisp-runtime-core.workspace = true
 wisp-envmask.workspace = true
 wisp-router-api.workspace = true
+wisp-channels-api.workspace = true
 wisp-issues-api.workspace = true
 serde.workspace = true
 blake3.workspace = true
