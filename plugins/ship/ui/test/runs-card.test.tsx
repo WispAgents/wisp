@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// ADR-0172 (owner's pick B, 2026-12-05): a task's GitHub Actions runs in a Runs card under the PR card on a computer,
+// ADR-0174 (owner's pick B, 2026-12-05): a task's GitHub Actions runs in a Runs card under the PR card on a computer,
 // and as one line on the reply box on a phone (wisp.ship.runDock) that opens the same cards in a sheet. The Wake switch
 // changes at once and runs ship.run_wake with the run's `owner/repo#id`.
 import { afterEach, expect, test } from 'vitest';

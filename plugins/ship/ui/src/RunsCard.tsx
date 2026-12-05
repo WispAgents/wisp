@@ -1,4 +1,4 @@
-// The Runs card (ADR-0172, owner's pick B, 2026-12-05): under the PR card in the open task's details column, a card per
+// The Runs card (ADR-0174, owner's pick B, 2026-12-05): under the PR card in the open task's details column, a card per
 // GitHub Actions run the task follows. Its row (workflow #n, branch · commit · state, GitHub), its jobs with how long
 // each took, the Wake switch, and Re-run failed / Cancel / stop following. A run that passed folds to its row. On a
 // phone the dock (RunDock) opens the same cards in a sheet.

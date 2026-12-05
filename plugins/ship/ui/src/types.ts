@@ -141,7 +141,7 @@ export interface ShipSession {
   readonly risk?: readonly RiskVerdict[];
   /** other open tasks changing the same files (overlaps.js), in words */
   readonly overlap?: string;
-  /** GitHub Actions runs it follows (ADR-0172: `wisp_run`, a pasted run link) */
+  /** GitHub Actions runs it follows (ADR-0174: `wisp_run`, a pasted run link) */
   readonly runs?: readonly AttachedRun[];
 }
 
@@ -157,7 +157,7 @@ export interface RunJob {
   readonly failedStep?: string;
 }
 
-/** A GitHub Actions run a task follows (ADR-0172; plugins/ship/api/bindings/ship/AttachedRun.ts). */
+/** A GitHub Actions run a task follows (ADR-0174; plugins/ship/api/bindings/ship/AttachedRun.ts). */
 export interface AttachedRun {
   readonly repo: string;
   readonly id: number;

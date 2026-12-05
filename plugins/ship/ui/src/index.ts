@@ -34,7 +34,7 @@ export default definePluginUi({
         return !!s?.shipping || prOf(s) !== undefined;
       },
     }),
-    // `● Release #4821` on a task's row while a run it follows runs or failed (ADR-0172)
+    // `● Release #4821` on a task's row while a run it follows runs or failed (ADR-0174)
     defineExtension({
       id: 'wisp.ship.runPill',
       attachTo: { id: 'shell.row:head' },
@@ -51,7 +51,7 @@ export default definePluginUi({
       component: lazy(() => import('./PrLink.tsx')),
       if: (p) => prOfLink(sess(p), p.href) !== undefined,
     }),
-    // a run's link in the turns as its live chip (ADR-0172)
+    // a run's link in the turns as its live chip (ADR-0174)
     defineExtension({
       id: 'wisp.ship.runLink',
       attachTo: { id: 'shell.task:link' },
@@ -63,7 +63,7 @@ export default definePluginUi({
     defineExtension({ id: 'wisp.ship.strip', attachTo: { id: 'shell.task:details' }, component: lazy(() => import('./PrStrip.tsx')) }),
     // a phone's PR line on the reply box (PrDock); the strip above draws nothing there
     defineExtension({ id: 'wisp.ship.dock', attachTo: { id: 'shell.task:foot' }, component: lazy(() => import('./PrDock.tsx')) }),
-    // the Runs card under the PR card (ADR-0172, pick B), and its line on a phone's reply box; only on a task with runs
+    // the Runs card under the PR card (ADR-0174, pick B), and its line on a phone's reply box; only on a task with runs
     defineExtension({ id: 'wisp.ship.runs', attachTo: { id: 'shell.task:details' }, component: lazy(() => import('./RunsCard.tsx')), if: (p) => runsOf(sess(p)).length > 0 }),
     defineExtension({ id: 'wisp.ship.runDock', attachTo: { id: 'shell.task:foot' }, component: lazy(() => import('./RunDock.tsx')), if: (p) => runsOf(sess(p)).length > 0 }),
     // Settings → General → tasks: Follow GitHub Actions runs (`ship.runs`, off by default)

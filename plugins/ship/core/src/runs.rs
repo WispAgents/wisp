@@ -1,4 +1,4 @@
-//! GitHub Actions runs on a task (ADR-0172), pure: a run's reference as the agent or a person gives it, gh's JSON to
+//! GitHub Actions runs on a task (ADR-0174), pure: a run's reference as the agent or a person gives it, gh's JSON to
 //! the row, when to ask GitHub again, when the task wakes, and the words the agent and the card read.
 
 use std::fmt::Write as _;
@@ -307,25 +307,18 @@ pub fn wake_text(ended: &[(AttachedRun, Vec<(u64, String)>)], now: i64) -> Strin
         }
         let sha: String = r.sha.chars().take(7).collect();
         let at = match (r.branch.is_empty(), sha.is_empty()) {
-            (false, false) => format!(" on `{}` (`{sha}`)", r.branch),
-            (false, true) => format!(" on `{}`", r.branch),
+            (false, false) => format!(" on {} ({sha})", r.branch),
+            (false, true) => format!(" on {}", r.branch),
             _ => String::new(),
         };
         let took = elapsed(r, now).map(|e| format!(" after {e}")).unwrap_or_default();
-        let _ = write!(out, "GitHub run finished: **{}**{at} **{}**{took}. {}", label(r), outcome(r), r.url);
+        let _ = write!(out, "GitHub run finished: {}{at} {}{took}. {}", label(r), outcome(r), r.url);
         let failed: Vec<&RunJob> = failed_jobs(r).collect();
         if !failed.is_empty() {
-            let names: Vec<String> =
-                failed
-                    .iter()
-                    .map(|j| {
-                        if j.failed_step.is_empty() {
-                            format!("`{}`", j.name)
-                        } else {
-                            format!("`{}` → step `{}`", j.name, j.failed_step)
-                        }
-                    })
-                    .collect();
+            let names: Vec<String> = failed
+                .iter()
+                .map(|j| if j.failed_step.is_empty() { j.name.clone() } else { format!("{} (step {})", j.name, j.failed_step) })
+                .collect();
             let _ = write!(out, "\nFailed: {}.", names.join(", "));
             let passed: Vec<&str> = r.jobs.iter().filter(|j| j.conclusion == "success").map(|j| j.name.as_str()).collect();
             if !passed.is_empty() {
@@ -333,7 +326,7 @@ pub fn wake_text(ended: &[(AttachedRun, Vec<(u64, String)>)], now: i64) -> Strin
             }
             for (id, log) in logs.iter().filter(|(_, l)| !l.trim().is_empty()) {
                 let name = r.jobs.iter().find(|j| j.id == *id).map_or("a job", |j| j.name.as_str());
-                let _ = write!(out, "\n\nThe end of `{name}`'s log:\n```\n{}\n```", log.trim_end());
+                let _ = write!(out, "\n\nThe end of {name}'s log:\n```\n{}\n```", log.trim_end());
             }
         }
     }

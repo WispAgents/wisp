@@ -1,4 +1,4 @@
-//! GitHub Actions runs on a task (ADR-0172): attaching one (`wisp_run`, a pasted link, `wisp ship run`), the tick
+//! GitHub Actions runs on a task (ADR-0174): attaching one (`wisp_run`, a pasted link, `wisp ship run`), the tick
 //! that reads the unfinished ones, and the follow-up that wakes the task when one it waits on ends. gh runs in the
 //! task's folder, as it does for the task's PRs.
 

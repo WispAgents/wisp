@@ -11,7 +11,7 @@
 pub const LATER_SCHEDULE: &str = "later.agent.schedule"; // POST /internal/later
 pub const TAG: &str = "runtime.agent.tag"; // POST /internal/tags
 pub const PR: &str = "ship.agent.pr"; // POST /internal/prs
-pub const RUN: &str = "ship.agent.run"; // wisp_run (ADR-0172): no v1 route
+pub const RUN: &str = "ship.agent.run"; // wisp_run (ADR-0174): no v1 route
 pub const WATCH: &str = "runtime.agent.watch"; // POST /internal/watch (owned by wisp.runtime: the watch is the task's)
 pub const STUFF_SAVE: &str = "stuff.agent.save"; // POST /internal/stuff
 pub const STUFF_LIST: &str = "stuff.agent.list"; // GET /internal/stuff/:id

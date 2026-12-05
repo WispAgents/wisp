@@ -2,7 +2,7 @@
 import type { RunJob } from "./RunJob";
 
 /**
- * A GitHub Actions run a task follows (ADR-0172).
+ * A GitHub Actions run a task follows (ADR-0174).
  */
 export type AttachedRun = { 
 /**

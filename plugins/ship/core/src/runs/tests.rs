@@ -165,10 +165,10 @@ fn the_agent_is_told_to_end_its_turn_only_when_it_will_be_woken() {
 fn the_wake_names_the_failed_step_the_passed_jobs_and_the_log_tail() {
     let r = run_of(&gh("completed", "failure"), "", NOW);
     let text = wake_text(&[(r, vec![(3, "npm error code E403\n".into()), (1, "   ".into())])], NOW);
-    assert!(text.starts_with("GitHub run finished: **Release #4821** on `main` (`a1b2c3d`) **failed** after 6m 40s."), "{text}");
-    assert!(text.contains("Failed: `publish-npm` → step `npm publish`. Passed: build, test (22)."), "{text}");
-    assert!(text.contains("The end of `publish-npm`'s log:\n```\nnpm error code E403\n```"), "{text}");
-    assert!(!text.contains("`build`'s log"), "an empty log adds nothing");
+    assert!(text.starts_with("GitHub run finished: Release #4821 on main (a1b2c3d) failed after 6m 40s."), "{text}");
+    assert!(text.contains("Failed: publish-npm (step npm publish). Passed: build, test (22)."), "{text}");
+    assert!(text.contains("The end of publish-npm's log:\n```\nnpm error code E403\n```"), "{text}");
+    assert!(!text.contains("build's log"), "an empty log adds nothing");
     let ok = run_of(&gh("completed", "success"), "", NOW);
     let two = wake_text(&[(ok.clone(), vec![]), (ok, vec![])], NOW);
     assert_eq!(two.matches("GitHub run finished").count(), 2, "runs ending together go in one follow-up");

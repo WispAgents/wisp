@@ -15,7 +15,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   failed, a run link in the turns reads as a live chip with a hover card, and on a phone the run rides on the reply
   box. When the run ends wisp sends the task one follow-up naming the failed jobs with the end of their logs. A pasted
   run link attaches its run too (without waking). CLI: `wisp ship run-attach <task> <link>` and `run-detach`,
-  `run-wake`, `run-rerun`, `run-cancel` (ADR-0172).
+  `run-wake`, `run-rerun`, `run-cancel` (ADR-0174).
+- **Sign in with Apple (grid).** A grid can list `apple` in grid.json's `auth.providers` (the Services ID, team, key
+  id, and the `.p8` from an env var or file); its sign-in page then shows *Continue with Apple*, first on an iPhone,
+  iPad or Mac. Accounts are keyed by Apple's user id, never the (possibly hidden) email; the name Apple sends the
+  first time becomes the account's name. Off unless listed (ADR-0172).
 - **Android early access without anyone adding you (grid).** `earlyAccess.android.joinUrl` points at a testers group
   anyone can join (a `@googlegroups.com` group, which Play takes where a custom-domain Workspace group is refused): the
   email and the app's button send you there first (one tap, *Join group*), then to Google Play's *Become a tester*. No

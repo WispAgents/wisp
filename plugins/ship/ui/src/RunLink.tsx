@@ -1,4 +1,4 @@
-// A run's link in the open task's turns (ADR-0172, as ADR-0145 does for PRs): its live chip in the run's tone, a card
+// A run's link in the open task's turns (ADR-0174, as ADR-0145 does for PRs): its live chip in the run's tone, a card
 // on hover (title, state, jobs), a click opens it on GitHub. Only for the task's own runs.
 import { Show, type JSX } from 'solid-js';
 import type { EntityKey } from '@wisp/client';

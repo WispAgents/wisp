@@ -1,4 +1,4 @@
-//! `ship.agent.run`: the `wisp_run` tool (ADR-0172), the same way for GitHub Actions runs.
+//! `ship.agent.run`: the `wisp_run` tool (ADR-0174), the same way for GitHub Actions runs.
 //!
 //! `ship.agent.pr`: the `wisp_pr` tool (v1 POST /internal/prs). The agent attaches a GitHub PR to its task, or
 //! detaches one; it shows on the task's PR row like one Ship it opened, and wisp follows its checks and reviews.
@@ -93,7 +93,7 @@ pub(crate) fn register(s: &mut Setup, slot: &Slot) {
     });
 }
 
-/// `ship.agent.run`: the `wisp_run` tool (ADR-0172). Like `wisp_pr`: a subagent's run goes on its lead's task.
+/// `ship.agent.run`: the `wisp_run` tool (ADR-0174). Like `wisp_pr`: a subagent's run goes on its lead's task.
 fn register_run(s: &mut Setup, slot: &Slot) {
     let sl = slot.clone();
     s.command::<api::AgentRun, _, _>(move |ctx, call, a| {

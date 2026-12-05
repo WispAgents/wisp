@@ -1,5 +1,5 @@
 //! PR and Actions run links in what someone wrote: a prompt, a follow-up, a channel message. Pasting one is how a
-//! person says "this task is about that PR" (ADR-0145) or "that run" (ADR-0172), so wisp attaches it as `wisp_pr` or
+//! person says "this task is about that PR" (ADR-0145) or "that run" (ADR-0174), so wisp attaches it as `wisp_pr` or
 //! `wisp_run` would, without being asked twice.
 
 /// At most this many links from one message: a pasted changelog of PRs is not a request to follow them all.

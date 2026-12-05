@@ -1,5 +1,5 @@
 // Settings → General, in the tasks group (`shell.settings:tasks`): Follow GitHub Actions runs, the switch for `ship.runs`
-// (ADR-0172; off by default, D-0023). On, an agent's `wisp_run` and a pasted run link attach runs to the task, the
+// (ADR-0174; off by default, D-0023). On, an agent's `wisp_run` and a pasted run link attach runs to the task, the
 // Runs card shows them, and the task wakes when one it waits on ends.
 import type { JSX } from 'solid-js';
 import { computed, entityKey, setSetting, type SettingRow } from '@wisp/client';

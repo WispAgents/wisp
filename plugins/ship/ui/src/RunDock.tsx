@@ -1,4 +1,4 @@
-// `wisp.ship.runDock` (ADR-0172): on a phone, the task's runs ride on its reply box (`shell.task:foot`) under the PR's
+// `wisp.ship.runDock` (ADR-0174): on a phone, the task's runs ride on its reply box (`shell.task:foot`) under the PR's
 // line, one line for the run that needs eyes (failed, else running, else the newest); a tap opens every run's card in a
 // sheet. Nothing on a desktop: the Runs card sits in the details column there.
 import { Show, createSignal, type JSX } from 'solid-js';

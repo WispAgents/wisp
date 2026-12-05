@@ -1,4 +1,4 @@
-# ADR-0172: an agent attaches GitHub Actions runs to its task, and the task wakes when one ends
+# ADR-0174: an agent attaches GitHub Actions runs to its task, and the task wakes when one ends
 
 - Status: accepted (the owner picked B of `design/mockups/gh-runs.html`, 2026-12-05: a Runs card under the PR card)
 - Date: 2026-12-05
@@ -60,8 +60,10 @@ deploy, `workflow_dispatch` (`gh workflow run`), a nightly job, a re-run on `mai
 5. **The task wakes when a run ends.** When a run with `wake` turns `completed`, wisp.ship sends one follow-up
    through `runtime.followUp` (a permission it already has for the Steward), `by: wisp`, queued:
 
-   > GitHub run finished: **release.yml #4821** on `main` (`a1b2c3d`) **failed** after 6m 40s.
-   > Failed: `publish-npm` → step `npm publish` (log tail below). Passed: `build`, `test (22)`, `test (24)`.
+   > GitHub run finished: Release #4821 on main (a1b2c3d) failed after 6m 40s. <run link>
+   > Failed: publish-npm (step npm publish). Passed: build, test (22), test (24).
+
+   It's plain text with only the log tails fenced, like the Steward's follow-ups: the turn shows it as written.
 
    Then up to 60 lines of each failed job's log tail (the existing `gh.job_log`, two jobs at most). On success it
    says so in one line. `woke` is set so a run wakes the task once per attempt. A re-run (a new `attempt`, from

@@ -156,7 +156,7 @@ pub fn row_fields(slot: &Value, out: &mut BTreeMap<String, Value>) {
     if !t.prs.is_empty() {
         out.insert("prs".into(), json!(t.prs));
     }
-    // the Runs card and the row's run chip read them here (ADR-0172)
+    // the Runs card and the row's run chip read them here (ADR-0174)
     if !t.runs.is_empty() {
         out.insert("runs".into(), json!(t.runs));
     }

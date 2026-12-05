@@ -554,7 +554,7 @@ function withRisk(topics: Map<Topic, Row[]>, list: Row[], now: number): void {
   }
 }
 
-/** `runs` (ADR-0172): `ask`'s task follows three GitHub Actions runs: the release it waits on, running (its jobs part done,
+/** `runs` (ADR-0174): `ask`'s task follows three GitHub Actions runs: the release it waits on, running (its jobs part done,
  *  waking on), a deploy that failed at `npm publish`, and a docs build that passed (folded); its answer links the release:
  *  the Runs card under the PR card, the row's chip, the link's live chip, the phone's dock. */
 function withRuns(topics: Map<Topic, Row[]>, list: Row[], now: number): void {

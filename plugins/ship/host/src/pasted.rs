@@ -50,7 +50,7 @@ pub(crate) fn ensure_followed(ship: &Ship, t: &Session) {
     ship.tasks.put(kept.unwrap_or_else(|| api::ShipTask { session: id.clone(), cwd: t.cwd.clone(), child, ..api::ShipTask::default() }));
 }
 
-/// On `turn.started`: read the turn's prompt and attach each new PR (and GitHub Actions run, ADR-0172) it links. A link gh can't read is left as text.
+/// On `turn.started`: read the turn's prompt and attach each new PR (and GitHub Actions run, ADR-0174) it links. A link gh can't read is left as text.
 pub(crate) async fn turn_started(ctx: &Ctx, ship: &Arc<Ship>, e: &TurnStarted) {
     if !attach_pasted(ctx.setting(ATTACH_PASTED).as_ref()) {
         return;
@@ -64,7 +64,7 @@ pub(crate) async fn turn_started(ctx: &Ctx, ship: &Arc<Ship>, e: &TurnStarted) {
         return;
     }
     let prs = !new_links(ship.tasks.get(id).as_ref(), pr_links(&turn.prompt)).is_empty();
-    // a run link too (ADR-0172), while following runs is on
+    // a run link too (ADR-0174), while following runs is on
     let runs = ship.runs_on() && !crate::run_wire::runs_in(&turn.prompt).is_empty();
     if !prs && !runs {
         return;

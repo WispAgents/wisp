@@ -75,6 +75,7 @@ pub fn sign_in_page(cfg: &PageCfg, p: &SignInPage) -> String {
             waitlisted: p.waitlisted,
             in_app: in_app.as_ref(),
             last: &p.last,
+            apple_device: super::join::apple_device(&p.ua),
         })
     };
     let mut sso = if p.team_sso && !p.linking { team_sso_box(&p.ret) } else { String::new() };
@@ -155,12 +156,21 @@ fn strip() -> String {
     )
 }
 
+/// "GitHub", "GitHub or Google", "GitHub, Google or Apple".
+fn or_list(names: &[&str]) -> String {
+    match names {
+        [] => String::new(),
+        [one] => (*one).to_owned(),
+        [rest @ .., last] => format!("{} or {last}", rest.join(", ")),
+    }
+}
+
 fn how(cfg: &PageCfg, providers: &[Provider]) -> String {
     let ways: Vec<&Provider> = providers.iter().filter(|p| p.id != "dev").collect();
     let with = if ways.is_empty() {
         String::new()
     } else {
-        format!("With {}. ", esc(&ways.iter().map(|p| p.label.as_str()).collect::<Vec<_>>().join(" or ")))
+        format!("With {}. ", esc(&or_list(&ways.iter().map(|p| p.label.as_str()).collect::<Vec<_>>())))
     };
     let chips: String = ways.iter().map(|p| format!(r#"<span class="chip">{}{}</span>"#, logo(&p.id), esc(&p.label))).collect();
     let agents: String =
@@ -290,7 +300,8 @@ mod tests {
         let back = page("google", false);
         let g = back.find("/auth/google/start").unwrap_or(usize::MAX);
         assert!(g < back.find("/auth/github/start").unwrap_or(0), "the last way first");
-        assert!(back.contains(r#"Continue with Google<span class="last">Last used</span>"#), "{back}");
+        // three ways share one row (ADR-0172), so "Continue with" is its own span that drops on phones
+        assert!(back.contains(r#"<span class="cw">Continue with </span>Google</span><span class="last">Last used</span>"#), "{back}");
         assert!(back.contains(r#"<a class="btn first" href="/auth/google/start">"#));
     }
 

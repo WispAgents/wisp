@@ -1,4 +1,4 @@
-//! GitHub Actions runs wired to wisp (ADR-0172): the Runs card's and the CLI's commands, the setting, the line the
+//! GitHub Actions runs wired to wisp (ADR-0174): the Runs card's and the CLI's commands, the setting, the line the
 //! agent reads in its system prompt (`runtime.prompt@1`), pasted run links, and the wake follow-up sent as the task's
 //! next turn unless the task is Done or archived by then.
 
@@ -116,7 +116,7 @@ pub(crate) fn wake(ctx: &Ctx, session: String, prompt: String) {
     });
 }
 
-/// A pasted run link attaches the run (ADR-0172, the rules of ADR-0145): without waking, since whoever pasted it is
+/// A pasted run link attaches the run (ADR-0174, the rules of ADR-0145): without waking, since whoever pasted it is
 /// there. How many attached.
 pub async fn attach_links(ship: &Ship, id: &str, text: &str) -> u32 {
     if !ship.runs_on() {
