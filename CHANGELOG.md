@@ -45,6 +45,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- Ship it pressed the moment a task finishes no longer says *Still working*: ship asks the runtime instead of
+  waiting for its own turn-ended handler to catch up.
 - **Check in now opens the check-in task.** Tapping *Check in now* on a crew member's page on Android, iPhone, web,
   desktop or in the TUI started the check-in in the background without opening it or showing pending feedback (leaving
   you on the Wakes or How they work tab). The button now shows pending state while starting, opens the new check-in
