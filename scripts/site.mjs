@@ -363,6 +363,9 @@ const PAGE_JS = `<script>
   d.querySelectorAll('form[data-waitlist]').forEach(function (f) {
     var input = f.querySelector('input[type=email]'), msg = f.querySelector('.msg'), btn = f.querySelector('button');
     function say(t, err) { msg.textContent = t; msg.classList.toggle('err', !!err); }
+    // the button says what the picked phone gets: iPhone's waitlist, Android's early access
+    var cta = f.querySelector('[data-cta]'), CTA = { ios: 'Join the waitlist', android: 'Request early access', both: 'Get both' };
+    f.querySelectorAll('input[name=platform]').forEach(function (r) { r.addEventListener('change', function () { if (r.checked) cta.textContent = CTA[r.value]; }); });
     input.addEventListener('input', function () { input.removeAttribute('aria-invalid'); say(''); });
     f.addEventListener('submit', function (ev) {
       ev.preventDefault();
@@ -376,10 +379,19 @@ const PAGE_JS = `<script>
       }).then(function (r) {
         btn.disabled = false;
         if (r.ok) {
-          var phone = { ios: 'iPhone', android: 'Android', both: 'iPhone and Android' }[platform];
           var t = d.createElement('div'); t.className = 'thanks ph-no-capture'; t.setAttribute('role', 'status'); t.tabIndex = -1;
-          t.innerHTML = '<b>You’re on the list.</b> We’ll email <span></span> once, when Wisp Agents is out for ' + phone + '. Nothing else.';
-          t.querySelector('span').textContent = email;
+          var parts = [];
+          if (platform !== 'android') parts.push('<b>You’re on the iPhone waitlist.</b> One email to <span data-to></span> when it’s out.');
+          if (platform !== 'ios') {
+            var link = r.j && typeof r.j.link === 'string' && r.j.link.indexOf('https://play.google.com/') === 0 ? r.j.link : '';
+            var open = link ? ' On your phone: <a data-play rel="noopener" target="_blank">open it in Google Play</a>.' : '';
+            parts.push(r.j && r.j.access === 'added'
+              ? '<b>You’re in Android early access.</b> We emailed the link to <span data-to></span>.' + open
+              : '<b>Android early access requested.</b> We’ll add <span data-to></span> and email the link, usually within the hour.');
+            t.innerHTML = parts.join('<br>');
+            var a = t.querySelector('[data-play]'); if (a) a.href = link;
+          } else t.innerHTML = parts.join('<br>');
+          t.querySelectorAll('[data-to]').forEach(function (s) { s.textContent = email; });
           f.replaceWith(t); t.focus();
           track('site waitlist', { platform: platform, where: where(f) });
         } else if (r.status === 429) say('Too many tries from here. Wait a minute, then try again.', true);
@@ -559,7 +571,7 @@ const FAQ = [
   ['Does my code leave my computer?', 'No. Wisp Agents runs on your machines. Your prompts and code go only to the agents you use, under your own accounts, as they would without Wisp Agents. Wisp Agents sends anonymous usage counts you can turn off, never your code or prompts.'],
   ['Do I need an API key?', 'No. If you already use Claude Code or Codex with a subscription, Wisp Agents uses that same sign-in. API keys work too, for agents that take them.'],
   ['Can I use it from the terminal?', 'Yes. Everything the app does, the CLI does (wisp "fix the flaky test", wisp ls, wisp ship), and wisp tui is a full terminal UI. After a command fails, wisp "check the error above" hands the agent what just happened in that terminal. Your agents can drive Wisp Agents too, through its MCP server.'],
-  ['Is there a phone app?', 'The phone apps for iPhone and Android are coming. Join the waitlist on the Get the app page and we email you once, when yours is out. Today you can already use Wisp Agents from your phone’s browser, from Wisp Agents Cloud or a computer you put on the Grid.'],
+  ['Is there a phone app?', 'The iPhone app is coming: join its waitlist on the Get the app page and we email you once, when it’s out. The Android app is in early access on Google Play: request it there, or from Settings → General in Wisp Agents, and we email you the link. Today you can already use Wisp Agents from your phone’s browser, from Wisp Agents Cloud or a computer you put on the Grid.'],
   ['Does it run on Windows and Linux?', 'Yes. The desktop app runs on macOS, Windows and Linux, and the command line installs with npm on macOS, Windows and Linux, x64 and Arm (Node.js 18 or later).'],
   ['What does “as code” mean here?', 'Your agents, crew, machines, skills, MCP servers and workflows can live as files in your repo’s .wisp/ folder. You review them in a pull request, apply them with wisp apply, and every task the agents ran is kept next to the code it wrote.'],
 ];
@@ -732,8 +744,8 @@ ${sh('wisp adopt --all --since 7d', 'sessions you ran outside wisp')}`,
         <div class="app-shots">${deskShot('desktop-org', 'The crew’s Org page in the Wisp Agents desktop app: who hands work to whom', { sizes: '(max-width: 880px) 92vw, 540px' })}</div>
       </div>
       <div class="app-card" id="phone">
-        <h3>Phone apps <span class="tag">Waitlist</span></h3>
-        <p class="muted">For iPhone and Android, built for each. Answer an agent’s question, check a report, start a task from the train. Join the waitlist and we email you once, when yours is out.</p>
+        <h3>Phone apps <span class="tag">Android early access</span></h3>
+        <p class="muted">For iPhone and Android, built for each. Answer an agent’s question, check a report, start a task from the train. Android is in early access now; the iPhone app is coming.</p>
         ${waitlistForm('home')}
         <div class="app-shots">
           ${phoneShot('ios-list', 'The task list in the Wisp Agents iPhone app', { sizes: '210px' })}
@@ -875,8 +887,9 @@ const SOFTWARE = {
   author: { '@id': `${SITE}/#org` },
 };
 
-/** The phone app waitlist: posts to wisp Cloud's list (apps/grid edge_waitlist.rs, kind phone-app). Without JavaScript the
- * form still posts there. */
+/** The phone apps: iPhone's waitlist and Android's early access (ADR-0169). Posts to wisp Cloud's list (apps/grid
+ * edge_waitlist.rs, kind phone-app); for Android the grid adds the address to the Play testers and emails the link.
+ * The button says what the picked phone gets. Without JavaScript the form still posts there. */
 function waitlistForm(where) {
   const id = `wl-${where}`;
   return `<form class="wl ph-no-capture" data-waitlist action="${GRID}/api/waitlist" method="post" novalidate>
@@ -884,7 +897,7 @@ function waitlistForm(where) {
   <label class="sr" for="${id}">Your email</label>
   <div class="wl-row">
     <input id="${id}" type="email" name="email" required autocomplete="email" inputmode="email" placeholder="you@example.com" maxlength="254" />
-    <button class="btn primary" type="submit">${PHONE_ICON}Join the waitlist</button>
+    <button class="btn primary" type="submit">${PHONE_ICON}<span data-cta>Get both</span></button>
   </div>
   <fieldset><legend>For</legend>
     <label><input type="radio" name="platform" value="ios" /> iPhone</label>
@@ -892,7 +905,7 @@ function waitlistForm(where) {
     <label><input type="radio" name="platform" value="both" checked /> Both</label>
   </fieldset>
   <p class="msg" role="alert" aria-live="polite"></p>
-  <p class="small muted" style="margin:0">One email when the app is out, nothing else. <a href="/privacy.html#the-phone-app-waitlist">What we do with your address</a>.</p>
+  <p class="small muted" style="margin:0">iPhone: one email when it’s out. Android: early access on Google Play, the link by email (use your Play account’s address). Nothing else. <a href="/privacy.html#the-phone-app-waitlist">What we do with your address</a>.</p>
 </form>`;
 }
 
@@ -906,7 +919,7 @@ function appPage() {
   <header class="doc-head">
     <p class="eyebrow">Get the app</p>
     <h1>Wisp Agents on your desk and in your pocket</h1>
-    <p class="lede">The desktop app for macOS, Windows and Linux is ready today. The phone apps for iPhone and Android are next: join the waitlist and we email you once, when yours is out.</p>
+    <p class="lede">The desktop app for macOS, Windows and Linux is ready today. The Android app is in early access on Google Play; the iPhone app is next, with a waitlist.</p>
   </header>
   <div class="apps">
     <div class="app-card desk" id="desktop">
@@ -921,7 +934,7 @@ function appPage() {
       <div class="app-shots">${deskShot('desktop-task', 'The Wisp Agents desktop app with a finished task and its report', { sizes: '(max-width: 880px) 92vw, 540px' })}</div>
     </div>
     <div class="app-card" id="phone">
-      <h2 style="font-size:1.5rem;margin:0">Phone apps <span class="tag">Waitlist</span></h2>
+      <h2 style="font-size:1.5rem;margin:0">Phone apps <span class="tag">Android early access</span></h2>
       <p class="muted">Built for each phone: Material on Android, Apple’s look on iPhone. Your tasks and crew, the answers and their diffs, a reply box, notifications, and your computers over SSH or Wisp Agents Cloud.</p>
       ${waitlistForm('app')}
       <p class="small muted">Can’t wait? Open your Wisp Agents Cloud instance, or a computer you put on the Grid, in your phone’s browser and choose <b>Add to Home Screen</b>: it runs full screen. <a href="/docs/guides/apps/phone-app/">How</a>.</p>
@@ -943,7 +956,7 @@ function appPage() {
   return page({
     path: '/app.html',
     title: 'Download Wisp Agents — macOS, Windows, Linux & Phone',
-    description: 'Download the Wisp Agents desktop app for macOS, Windows and Linux, or join the iPhone and Android waitlist. Run and follow coding agents from anywhere.',
+    description: 'Download the Wisp Agents desktop app for macOS, Windows and Linux, request Android early access, or join the iPhone waitlist. Run and follow coding agents from anywhere.',
     crumbs: [['Get the app', '/app.html']],
     body,
     schema: [{ ...SOFTWARE, '@id': `${SITE}/app.html#app` }],
@@ -969,7 +982,7 @@ function cloudPage() {
     <div class="card"><h3>Your sign-ins</h3><p>Sign in to Claude Code, Codex and the others on your cloud instance, with your own plans. Secrets are encrypted.</p></div>
     <div class="card"><h3>Share</h3><p>Share a task, a setup or a crew member with a link, with the access you choose.</p></div>
     <div class="card"><h3>Run your own Grid</h3><p>The same service on your own server for your team: <code>wisp grid serve</code>, with sign-in through GitHub or Google. <a href="/docs/guides/run/machines/">How</a>.</p></div>
-    <div class="card"><h3>From your phone</h3><p>Open your grid address on your phone and add it to your Home Screen. The phone apps are <a href="/app.html#phone">on the waitlist</a>.</p></div>
+    <div class="card"><h3>From your phone</h3><p>Open your grid address on your phone and add it to your Home Screen. The Android app is <a href="/app.html#phone">in early access</a>; the iPhone app has a waitlist.</p></div>
   </div>
   <section aria-labelledby="how-h" style="padding-top:56px">
     <h2 id="how-h">Get started</h2>
@@ -1260,7 +1273,7 @@ Install: \`npm install -g wisp-agents\` (Node.js 18+), \`brew install --cask wis
 ## Pages
 
 - [Home](${SITE}/): what Wisp Agents is, Declare · Run · Track
-- [Get the app](${SITE}/app.html): desktop downloads, phone app waitlist
+- [Get the app](${SITE}/app.html): desktop downloads, Android early access, iPhone waitlist
 - [Wisp Agents Cloud](${SITE}/cloud.html): your own instance on a server; self-hosted Grids
 - [Agents](${SITE}/agents/): how Wisp Agents runs each coding agent
 ${AGENTS.map((a) => `- [${a.name}](${SITE}/agents/${a.slug}.html): flags, modes, models`).join('\n')}

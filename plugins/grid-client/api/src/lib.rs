@@ -397,6 +397,41 @@ pub struct NewHook {
     pub url: String,
 }
 
+/// `grid-client.phoneAppJoin`: ask for the phone app (ADR-0169): iPhone's waitlist, or Android's early access.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "grid-client/")]
+pub struct PhoneAppArgs {
+    /// the address to tell; for Android, the one the phone signs in to Google Play with
+    pub email: String,
+    /// `ios` or `android`
+    pub platform: String,
+}
+
+/// Where this wisp's person stands with the phone apps (`grid-client.phoneApp`), kept here so Home and Settings know.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "grid-client/")]
+pub struct PhoneApp {
+    /// the address last used for it; "" before any
+    #[serde(default)]
+    pub email: String,
+    /// on the iPhone waitlist
+    #[serde(default)]
+    pub ios: bool,
+    /// Android's early access: "" not asked, `added` (the link works now), `requested` (it's added later)
+    #[serde(default)]
+    pub android: String,
+    /// the Play opt-in link, once added
+    #[serde(default)]
+    pub link: String,
+    /// the link as a QR code's rows (`1` dark), for a phone to scan off the screen
+    #[serde(default)]
+    pub qr: Vec<String>,
+    /// an address to offer before any is used: the signed-in grid account's
+    #[serde(default)]
+    pub suggested: String,
+}
+
 macro_rules! command {
     ($name:ident = $id:literal $(read $ro:ident)? : $args:ty => $out:ty) => {
         #[derive(Debug)]
@@ -444,6 +479,8 @@ command!(KeyRevoke = "grid-client.keysRevoke" : IdArgs => Value);
 command!(HookList = "grid-client.hooks" read yes : HookArgs => Vec<TriggerHook>);
 command!(HookCreate = "grid-client.hooksCreate" : HookArgs => NewHook);
 command!(HookRevoke = "grid-client.hooksRevoke" : IdArgs => Value);
+command!(PhoneAppGet = "grid-client.phoneApp" read yes : NoArgs => PhoneApp);
+command!(PhoneAppJoin = "grid-client.phoneAppJoin" : PhoneAppArgs => PhoneApp);
 
 mod hubs;
 pub use hubs::*;

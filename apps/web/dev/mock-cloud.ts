@@ -67,4 +67,47 @@ export const CLOUD_COMMANDS: Record<string, (args: unknown, ctx: CommandCtx) => 
     const left = list.filter((x) => x.key !== key);
     return rewrite(ctx, gone.current ? left.map((x, i) => ({ ...x, current: i === 0 })) : left);
   },
+  // Get wisp on your phone (ADR-0169): answered as wisp.grid-client's phone.rs does (PhoneApp.ts). Signed in, the
+  // account's address is offered; iPhone joins its list, Android is added at once with a link and its QR code.
+  'grid-client.phoneApp': (_a, ctx) => {
+    const { row } = current(ctx);
+    const kept = { ...NO_PHONE, ...((row['phone'] as Partial<MockPhone> | null | undefined) ?? {}) };
+    return { ops: [], result: { ...kept, suggested: kept.email ? '' : row['signedIn'] ? `${String(row['handle'])}@example.com` : '' } };
+  },
+  'grid-client.phoneAppJoin': (a, ctx) => {
+    const { email = '', platform = '' } = (a ?? {}) as { email?: string; platform?: string };
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(email.trim())) return refuse('invalid', "That doesn't look like an email address.");
+    const { id, row } = current(ctx);
+    const was = { ...NO_PHONE, ...((row['phone'] as Partial<MockPhone> | null | undefined) ?? {}) };
+    const e = email.trim().toLowerCase();
+    const base: MockPhone = was.email === e ? was : { ...NO_PHONE, email: e };
+    const phone: MockPhone = platform === 'ios' ? { ...base, ios: true } : { ...base, android: 'added', link: PLAY_LINK, qr: MOCK_QR };
+    return { ops: [{ topic: CLOUD_TOPIC, e: 'grid-client.cloud', id, op: 'upsert', v: { ...row, phone } }], result: phone };
+  },
 };
+
+/** plugins/grid-client/api/bindings/grid-client/PhoneApp.ts */
+interface MockPhone {
+  email: string;
+  ios: boolean;
+  android: string;
+  link: string;
+  qr: string[];
+  suggested: string;
+}
+
+const NO_PHONE: MockPhone = { email: '', ios: false, android: '', link: '', qr: [], suggested: '' };
+const PLAY_LINK = 'https://play.google.com/apps/internaltest/4700000000000000000';
+/** a 21×21 pattern shaped like a QR code's (its three finders), enough for the dialog's look */
+const MOCK_QR: string[] = Array.from({ length: 21 }, (_, y) =>
+  Array.from({ length: 21 }, (_, x) => {
+    const finder = (fx: number, fy: number): boolean | undefined => {
+      const dx = x - fx;
+      const dy = y - fy;
+      if (dx < 0 || dy < 0 || dx > 6 || dy > 6) return undefined;
+      return dx === 0 || dy === 0 || dx === 6 || dy === 6 || (dx >= 2 && dx <= 4 && dy >= 2 && dy <= 4);
+    };
+    const f = finder(0, 0) ?? finder(14, 0) ?? finder(0, 14);
+    return (f ?? (x * 7 + y * 13) % 3 === 0) ? '1' : '0';
+  }).join(''),
+);

@@ -53,6 +53,8 @@ pub struct SignInPage {
     pub focus: bool,
     /// Teams may sign in with their own SSO here (ADR-0152): the page asks for the team.
     pub team_sso: bool,
+    /// The grid has a reviewer's password sign-in (ADR-0170): a quiet link to it under the ways in.
+    pub password: bool,
 }
 
 pub fn sign_in_page(cfg: &PageCfg, p: &SignInPage) -> String {
@@ -75,7 +77,13 @@ pub fn sign_in_page(cfg: &PageCfg, p: &SignInPage) -> String {
             last: &p.last,
         })
     };
-    let sso = if p.team_sso && !p.linking { team_sso_box(&p.ret) } else { String::new() };
+    let mut sso = if p.team_sso && !p.linking { team_sso_box(&p.ret) } else { String::new() };
+    if p.password && !p.linking {
+        sso += &format!(
+            r#"<p class="fine"><a href="/signin/password?return={}">Sign in with a password</a> (app reviewers)</p>"#,
+            esc(&encode_component(&p.ret))
+        );
+    }
     let top = in_app.as_ref().map(|a| in_app_box(a, &here)).unwrap_or_default() + &join(&p.error, p.linking) + &sso;
     let title = format!("{} · your agents keep working when your laptop closes", cfg.name);
     let mut out = site_head(&title, cfg, p.analytics.as_deref());

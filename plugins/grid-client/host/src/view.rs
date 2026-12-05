@@ -23,6 +23,8 @@ const MIGRATIONS: &[Migration] = &[
     Migration::sql(3, "ALTER TABLE grid_client_cloud ADD COLUMN preview TEXT NOT NULL DEFAULT '';"),
     // docs/ux/2026-11-18-grid.md #9: in a grid box, the grid's own address
     Migration::sql(4, "ALTER TABLE grid_client_cloud ADD COLUMN home TEXT NOT NULL DEFAULT '';"),
+    // ADR-0169: where this wisp's person stands with the phone apps (Home's card leaves, Settings' row says it)
+    Migration::sql(5, "ALTER TABLE grid_client_cloud ADD COLUMN phone TEXT;"),
 ];
 
 pub const CLOUD: EntityDef = EntityDef {
@@ -40,8 +42,9 @@ pub const CLOUD: EntityDef = EntityDef {
         ("accounts", Col::Text),
         ("preview", Col::Text),
         ("home", Col::Text),
+        ("phone", Col::Text),
     ],
-    json_columns: &["computer", "signin", "accounts"],
+    json_columns: &["computer", "signin", "accounts", "phone"],
     parent: None,
     seq: None,
     topics: |_| vec![TOPIC.to_owned()],
@@ -53,7 +56,11 @@ pub fn install(store: &wisp_store::Store) -> wisp_store::Result<()> {
 }
 
 /// The row: the status, and the newest sign-in (the one started last).
-pub fn row(status: &wisp_grid_client_api::Status, signin: Option<&wisp_grid_client_api::SignIn>) -> Row {
+pub fn row(
+    status: &wisp_grid_client_api::Status,
+    signin: Option<&wisp_grid_client_api::SignIn>,
+    phone: &wisp_grid_client_api::PhoneApp,
+) -> Row {
     let mut r = Row::new();
     r.insert("id".into(), json!("this"));
     r.insert("signedIn".into(), json!(status.signed_in));
@@ -65,6 +72,7 @@ pub fn row(status: &wisp_grid_client_api::Status, signin: Option<&wisp_grid_clie
     r.insert("accounts".into(), serde_json::to_value(&status.accounts).unwrap_or(Value::Null));
     r.insert("preview".into(), json!(status.preview));
     r.insert("home".into(), json!(status.home));
+    r.insert("phone".into(), serde_json::to_value(phone).unwrap_or(Value::Null));
     r
 }
 
@@ -74,7 +82,8 @@ pub fn publish(st: &std::sync::Arc<St>) {
     st.ctx.spawn(async move {
         let status = crate::status(&st2);
         let newest = lock(&st2.flows).values().max_by_key(|f| f.expires_at).cloned();
-        let r = row(&status, newest.as_ref());
+        let phone = st2.phone_app().await.unwrap_or_default();
+        let r = row(&status, newest.as_ref(), &phone);
         if let Err(e) = st2.store.write(move |w| w.upsert(CLOUD.kind, r).map(|_| ())).await {
             tracing::warn!(error = %e, "grid-client: writing Settings → Cloud's row");
         }
@@ -110,7 +119,7 @@ mod tests {
             verify_url: "https://grid.trywisp.dev/device".into(),
             ..SignIn::default()
         };
-        let r = row(&out, Some(&waiting));
+        let r = row(&out, Some(&waiting), &wisp_grid_client_api::PhoneApp::default());
         db.write(move |w| w.upsert(CLOUD.kind, r).map(|_| ())).await.unwrap();
         let got = db.read(|x| x.get("grid-client.cloud", "this")).unwrap().unwrap();
         assert_eq!(got["signedIn"], false);
@@ -131,12 +140,17 @@ mod tests {
             preview: "https://p{port}--ada.grid.trywisp.dev".into(),
             home: "https://grid.trywisp.dev".into(),
         };
-        let r = row(&signed, None);
+        let r = row(&signed, None, &wisp_grid_client_api::PhoneApp { email: "ada@x.dev".into(), ios: true, ..Default::default() });
         db.write(move |w| w.upsert(CLOUD.kind, r).map(|_| ())).await.unwrap();
         let got = db.read(|x| x.get("grid-client.cloud", "this")).unwrap().unwrap();
         assert_eq!((got["signedIn"].clone(), got["handle"].clone()), (json!(true), json!("ada")));
         assert!(got["signin"].is_null());
         assert_eq!(got["accounts"][0]["key"], "https://grid.trywisp.dev#ada", "each account, for Switch and Sign out");
         assert_eq!(got["preview"], "https://p{port}--ada.grid.trywisp.dev", "a box's preview template, for the answer's preview block");
+        assert_eq!(
+            (got["phone"]["ios"].clone(), got["phone"]["android"].clone()),
+            (json!(true), json!("")),
+            "the phone apps, for Home and Settings"
+        );
     }
 }

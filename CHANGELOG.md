@@ -7,6 +7,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **Password sign-in for app store reviewers (grid).** A grid can set `auth.reviewer` in grid.json (a username and a
+  password hash from `wisp-grid hash-password`) so Google Play's and Apple's reviewers sign in to one account at
+  `/signin/password`; off unless set, 5 tries a minute per address (ADR-0170).
+- **Get the phone app from inside wisp.** Settings → General → *Phone app* → **Get it** opens one dialog: **Request
+  early access** for Android and **Join the waitlist** for iPhone, one tap when wisp knows your address (the one
+  you're signed in to wisp Cloud with). For Android, wisp Cloud adds you to the app's testers on Google Play and
+  emails you the link, which also shows in the dialog as a button and a QR code to scan. A *Get wisp on your phone*
+  card on Home is there too, off by default (*Suggest it on Home* in that row). The site's form says the same
+  (ADR-0169).
 - **Recipes in a task's follow-up box.** Type `/` in a task's reply box and your recipes are listed after wisp's own
   commands. Sending `/name …` runs the recipe as a subtask of that task, in its folder (its worktree), with its agent
   unless the recipe names one, and opens it. So you can make your own `/merge`, `/review` or `/deploy`. A recipe that

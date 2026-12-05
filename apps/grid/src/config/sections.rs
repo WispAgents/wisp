@@ -62,6 +62,25 @@ pub struct AuthConfig {
     /// teams may set up their own sign-in (OIDC) and SCIM (ADR-0152); off unless the operator turns it on
     #[serde(default)]
     pub team_sso: bool,
+    /// one username and password that sign in to one account, for app store reviewers (ADR-0170); off unless set
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reviewer: Option<ReviewerConfig>,
+}
+
+/// grid.json's `auth.reviewer` (ADR-0170): Google Play's and Apple's reviewers can't use their own accounts or make
+/// one, so this is the one way in by password. It signs in to one account (`password:<username>`), like any other
+/// sign-in: `signup` and `allow` still decide whether that account may be made.
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ReviewerConfig {
+    pub username: String,
+    /// `wisp-grid hash-password` (scrypt `<salt hex>:<hash hex>`); never the password itself
+    pub password_hash: String,
+    /// the account's email (e.g. reviewer@<domain>), so `allow` can name it; "" for none
+    #[serde(default)]
+    pub email: String,
+    #[serde(default)]
+    pub name: String,
 }
 
 /// The container driver's settings (the defaults are boxd's `CONTAINER`).
@@ -319,4 +338,61 @@ pub struct AuditConfig {
     /// days the audit log keeps a line (365 unless set; at least 1)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub keep_days: Option<i64>,
+}
+
+/// grid.json's `earlyAccess` (ADR-0169): who asks for the Android app is added to the Google Group that is the Play
+/// closed testing track's testers list, and emailed its opt-in link. The secrets are files or env vars, never grid.json:
+/// the service account (`GRID_EARLY_ACCESS_SERVICE_ACCOUNT`) and the mail provider's key (`GRID_EARLY_ACCESS_MAIL_KEY`),
+/// each also `*_FILE`.
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct EarlyAccessConfig {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub android: Option<AndroidAccessConfig>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mail: Option<AccessMailConfig>,
+    /// emails sent an hour, all addresses together (30 unless set): a stranger's address typed in costs one email, once
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub send_per_hour: Option<i64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AndroidAccessConfig {
+    /// the closed track's "Join on the web" link (`https://play.google.com/apps/testing/dev.trywisp.mobile`)
+    pub opt_in_url: String,
+    /// the testers Google Group's address (a Cloud Identity or Workspace group that takes outside members)
+    pub group: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub service_account_file: Option<String>,
+    /// default `GRID_EARLY_ACCESS_SERVICE_ACCOUNT`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub service_account_env: Option<String>,
+    /// tests and proxies: default `https://cloudidentity.googleapis.com`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub api: Option<String>,
+}
+
+/// How early access's email leaves: Resend or Mailgun (an API key) or SES (the same keys as `mail.outbound`).
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AccessMailConfig {
+    /// `resend`, `mailgun` or `ses`
+    pub provider: String,
+    /// `wisp <hello@trywisp.dev>`: an address the provider lets this grid send from
+    pub from: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub api_key_file: Option<String>,
+    /// default `GRID_EARLY_ACCESS_MAIL_KEY`; for SES, the secret access key
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub api_key_env: Option<String>,
+    /// SES only
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub region: Option<String>,
+    /// SES only
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub access_key_id: Option<String>,
+    /// tests, proxies and Mailgun's EU region: default `https://api.resend.com` / `https://api.mailgun.net`, or SES's own endpoint
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub api: Option<String>,
 }

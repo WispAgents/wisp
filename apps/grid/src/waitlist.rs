@@ -41,6 +41,8 @@ pub const PLATFORMS: [&str; 3] = ["ios", "android", "both"];
 /// An address waiting for an app.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct AppWait {
+    /// the address as kept (trimmed, lowercased)
+    pub email: String,
     pub kind: String,
     pub platform: String,
     /// it was already on this list (the platform is updated to the latest answer)
@@ -74,7 +76,7 @@ impl Accounts {
                  ON CONFLICT (email, kind) DO UPDATE SET platform = excluded.platform",
                 params![email, kind, platform, source, now],
             )?;
-            Ok(AppWait { kind: kind.to_owned(), platform: platform.to_owned(), again })
+            Ok(AppWait { email: email.clone(), kind: kind.to_owned(), platform: platform.to_owned(), again })
         })
     }
 
@@ -163,7 +165,7 @@ mod tests {
         let clock = ManualClock::new(1_000);
         let a = Accounts { db: Arc::new(Db::memory().unwrap()), clock: clock.clone(), telemetry: None };
         let w = a.wait_for_app(" Ada@X.dev ", "phone-app", "ios", "site").unwrap();
-        assert_eq!(w, AppWait { kind: "phone-app".into(), platform: "ios".into(), again: false });
+        assert_eq!(w, AppWait { email: "ada@x.dev".into(), kind: "phone-app".into(), platform: "ios".into(), again: false });
         clock.advance(10);
         // again, for both phones: one row, first date kept, platform updated
         let w = a.wait_for_app("ada@x.dev", "phone-app", "both", "site").unwrap();

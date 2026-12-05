@@ -5,10 +5,11 @@ name: android
 # phone app, mobile/web (@wisp/mobile, ADR-0065): `npm run sync` builds it with vite into mobile/www
 # (Capacitor's webDir), which `cap sync` copies to the bundle's base/assets/public/. On main (a push that
 # touches the app or what it's built from, or by hand: `gh workflow run android`) it then publishes it,
-# as npm releases do: every build goes to Play's internal testing, and a build that bumps
+# as npm releases do: every build goes to Play's internal testing and to the PLAY_TESTERS_TRACK variable's
+# closed track (alpha by default: early access, ADR-0169), and a build that bumps
 # mobile/package.json's version also goes to the PLAY_PROMOTE_TRACK variable's track (production by
 # default). A prerelease version (one with a `-`, e.g. 1.0.0-alpha.1) is never promoted: it stays on
-# internal testing whatever PLAY_PROMOTE_TRACK says. Notes: scripts/play.mjs.
+# the testing tracks whatever PLAY_PROMOTE_TRACK says. Notes: scripts/play.mjs.
 #
 # versionCode is 100 + the run number, so each build can go to Play after the last (builds made by
 # hand went up to 20). versionName is mobile/package.json's version: bump it there for a release.
@@ -113,6 +114,7 @@ jobs:
         env:
           PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           PROMOTE_TRACK: ${{ vars.PLAY_PROMOTE_TRACK || 'production' }}
+          PLAY_TESTERS_TRACK: ${{ vars.PLAY_TESTERS_TRACK || 'alpha' }}
         run: |
           if [ -z "$PLAY_SERVICE_ACCOUNT_JSON" ]; then echo "::notice::No PLAY_SERVICE_ACCOUNT_JSON secret: not published."; exit 0; fi
           if [ -z "$SIGNED" ]; then echo "::error::The bundle is unsigned: Play won't take it."; exit 1; fi

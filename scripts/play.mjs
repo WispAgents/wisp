@@ -3,8 +3,10 @@
 // .github/workflows/android.yml. Node built-ins only: the service account key never leaves this
 // process for a third-party action.
 //   node scripts/play.mjs notes                                  # the "What's new" text
-//   PLAY_SERVICE_ACCOUNT_JSON='{…}' node scripts/play.mjs upload <aab> <versionCode> <versionName> [promoteTrack]
-// upload puts the bundle on internal testing; with promoteTrack (a version bump, not a prerelease) it also puts the
+//   PLAY_SERVICE_ACCOUNT_JSON='{…}' [PLAY_TESTERS_TRACK=alpha] node scripts/play.mjs upload <aab> <versionCode> <versionName> [promoteTrack]
+// upload puts the bundle on internal testing (the team) and on the testers track (closed testing, `alpha` unless
+// PLAY_TESTERS_TRACK says otherwise, `none` for none): early access, whose Google Group the grid adds people to
+// (ADR-0169). Prereleases go there too. A refused testers release (the track's first review) warns, never fails. With promoteTrack (a version bump, not a prerelease) it also puts the
 // same build on that track, in a second edit so a refused promotion (a personal account's
 // production gate) still leaves the internal release out.
 
@@ -94,7 +96,7 @@ export function release(versionCode, versionName, notes) {
   };
 }
 
-export async function publish({ key, aab, versionCode, versionName, notes, promote, api, fetchImpl = fetch, log = console.log }) {
+export async function publish({ key, aab, versionCode, versionName, notes, promote, testers = 'alpha', api, fetchImpl = fetch, log = console.log }) {
   const play = client(await token(key, fetchImpl), { api, fetchImpl });
   const rel = release(versionCode, versionName, notes);
   await play.edit(async (e) => {
@@ -103,6 +105,14 @@ export async function publish({ key, aab, versionCode, versionName, notes, promo
     await e.setTrack('internal', rel);
   });
   log(`Internal testing: ${rel.name}`);
+  if (testers && testers !== 'none' && testers !== 'internal') {
+    try {
+      await play.edit((e) => e.setTrack(testers, rel));
+      log(`${testers} (early access): ${rel.name}`);
+    } catch (err) {
+      log(`::warning::${testers} (early access) refused ${rel.name}: ${err.message}`);
+    }
+  }
   if (!promote) return;
   // a prerelease (1.0.0-alpha.1) stays with the testers: never promoted, whatever the track
   if (String(versionName).includes('-')) return log(`${versionName} is a prerelease: not promoted to ${promote}`);
@@ -119,7 +129,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   } else if (cmd === 'upload' && aab && versionCode && versionName) {
     const raw = process.env.PLAY_SERVICE_ACCOUNT_JSON;
     if (!raw) { console.error('PLAY_SERVICE_ACCOUNT_JSON is not set.'); process.exit(1); }
-    publish({ key: JSON.parse(raw), aab, versionCode, versionName, notes, promote })
+    publish({ key: JSON.parse(raw), aab, versionCode, versionName, notes, promote, testers: process.env.PLAY_TESTERS_TRACK || 'alpha' })
       .catch((err) => { console.error(err.message); process.exit(1); });
   } else {
     console.error('usage: play.mjs notes | upload <aab> <versionCode> <versionName> [promoteTrack]');

@@ -39,7 +39,8 @@ impl Grid {
                     ["auth", "dev"] | ["events" | "signin"] | ["auth", _, "start" | "callback"] | ["api", "me" | "computers"] | ["saml", _]
                 )
             )
-            || matches!((m, p), ("POST", ["saml", _, "acs"]));
+            || matches!((m, p), ("POST", ["saml", _, "acs"]))
+            || matches!((m, p), ("GET" | "POST", ["signin", "password"]));
         if !ours {
             return None;
         }
@@ -106,6 +107,9 @@ impl Grid {
                 _ => None,
             })),
             ("GET", ["signin"]) => Ok(self.signin_route(h, q)),
+            // app store reviewers' one way in by password (edge_reviewer.rs, ADR-0170); 404 unless grid.json sets it
+            ("GET", ["signin", "password"]) => self.reviewer_form(q, "", 200),
+            ("POST", ["signin", "password"]) => self.reviewer_sign_in(h, peer, bytes).await,
             // a provider's id is written into its callback URL encoded (`oidc%3Acorp`, `sso%3Aacme`)
             ("GET", ["auth", id, "start"]) => self.auth_start(h, &crate::http::decode_component(id), q).await,
             ("GET", ["auth", id, "callback"]) => Ok(self.auth_callback(h, &crate::http::decode_component(id), q).await),
@@ -117,7 +121,7 @@ impl Grid {
                 let computers: Vec<Value> = self.accounts.computers(&u.id)?.iter().map(|c| self.computer_view(c)).collect();
                 Ok(json(
                     200,
-                    &json!({ "user": { "handle": u.handle, "name": u.name }, "instance": self.instance(u), "computers": computers, "teams": self.teams.of(&u.id)?, "hubs": self.teams.hubs_of(&u.id, |s| self.cfg.instance_url(s))? }),
+                    &json!({ "user": { "handle": u.handle, "name": u.name, "email": u.email }, "instance": self.instance(u), "computers": computers, "teams": self.teams.of(&u.id)?, "hubs": self.teams.hubs_of(&u.id, |s| self.cfg.instance_url(s))? }),
                 ))
             }
             ("POST", ["api", "computers"]) => {

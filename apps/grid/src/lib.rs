@@ -52,7 +52,9 @@ pub mod push;
 pub mod route;
 
 // publishing and reach
+pub mod early_access;
 pub mod github_app;
+pub mod google_sa;
 pub mod hub_deploys;
 pub mod hub_github;
 pub mod hub_hooks;

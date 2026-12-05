@@ -9,6 +9,9 @@
 //!   with its providers (GitHub, Google, OIDC), boxes as containers through boxd (`hostd.driver: "container"`,
 //!   `hostd.container.boxd`: boxd's socket) or as processes here (`"process"`). Runs until SIGTERM or Ctrl-C.
 //!
+//! - `wisp-grid hash-password`: reads a password on stdin and prints its hash for grid.json's
+//!   `auth.reviewer.passwordHash` (ADR-0170).
+//!
 //! - `wisp-grid waitlist [--data DIR]`: who's waiting for a seat or for the phone apps, and who wants more machines (Add a cloud machine).
 //!
 //! - `wisp-grid auth show|check|apply` and `wisp-grid user list|disable|enable|signout` (`cli_admin.rs`, ADR-0152);
@@ -45,6 +48,20 @@ pub async fn main(args: Vec<String>) -> i32 {
                 1
             }
         },
+        Some("hash-password") => {
+            // stdin, so the password is in no shell history or process list
+            let mut pass = String::new();
+            let _ = std::io::stdin().read_line(&mut pass);
+            let pass = pass.trim_end_matches(['\r', '\n']);
+            if crate::shares::could_be_password(pass) && pass.len() >= 12 {
+                use std::io::Write as _;
+                let _ = writeln!(std::io::stdout(), "{}", crate::shares::hash_password(pass));
+                0
+            } else {
+                eprintln!("  ✗ wisp-grid hash-password: give a password of 12 characters or more on stdin");
+                1
+            }
+        }
         Some("waitlist") => match waitlist(flag(&args, "--data").map(PathBuf::from)) {
             Ok(text) => {
                 use std::io::Write as _;
@@ -90,7 +107,7 @@ pub async fn main(args: Vec<String>) -> i32 {
         }
         _ => {
             eprintln!(
-                "wisp-grid dev [--port N] [--data DIR] [--wisp PATH] [--idle-ms N] [--real-harnesses]\nwisp-grid serve [--data DIR]\nwisp-grid waitlist [--data DIR]\nwisp-grid auth show | check FILE | apply FILE [--data DIR]\nwisp-grid user list | disable HANDLE | enable HANDLE | signout HANDLE [--data DIR]\nwisp-grid audit [--since 7d] [--action team.] [--user H] [--team T] [--limit N] [--json] [--data DIR]\nwisp-grid backup [--out FILE] [--data DIR]"
+                "wisp-grid dev [--port N] [--data DIR] [--wisp PATH] [--idle-ms N] [--real-harnesses]\nwisp-grid serve [--data DIR]\nwisp-grid waitlist [--data DIR]\nwisp-grid hash-password < password\nwisp-grid auth show | check FILE | apply FILE [--data DIR]\nwisp-grid user list | disable HANDLE | enable HANDLE | signout HANDLE [--data DIR]\nwisp-grid audit [--since 7d] [--action team.] [--user H] [--team T] [--limit N] [--json] [--data DIR]\nwisp-grid backup [--out FILE] [--data DIR]"
             );
             2
         }
