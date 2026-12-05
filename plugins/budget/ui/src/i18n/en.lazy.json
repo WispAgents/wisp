@@ -188,5 +188,7 @@
   "budget.usage.cli.spent": "{name} says {what}",
   "budget.usage.cli.spentDays.one": "{name} says {what} in {count} day",
   "budget.usage.cli.spentDays.other": "{name} says {what} in {count} days",
-  "budget.usage.spend.notPriced": "not priced"
+  "budget.usage.spend.notPriced": "not priced",
+  "budget.usage.vendorDown.title": "Vendor down",
+  "budget.usage.vendorDown.description": "When one harness fails the same way on 3 or more tasks in 30 minutes (its model at capacity, its servers erroring, the account turned away), Home offers to move them all to a harness on another vendor, and your phone and channels hear once. Never by itself"
 }

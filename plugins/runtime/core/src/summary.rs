@@ -141,6 +141,10 @@ pub fn summarize(s: &Session, f: &RowFacts<'_>, mut fields: BTreeMap<String, Val
         out.insert("capped".into(), json!(crate::agent_task::mode_id(c)));
     }
     out.extend(halt(f.last).map(|h| ("halt".to_owned(), json!(h))));
+    // a vendor not answering (ADR-0168): why the last turn stuck, which the banner groups by harness
+    if let Some(c) = f.last.and_then(crate::outage::stuck_turn) {
+        out.insert("stuck".into(), json!(c.id()));
+    }
     if let Some(h) = f.last.filter(|t| t.status == TurnStatus::Held).and_then(|t| t.held.as_ref()) {
         out.insert("held".into(), json!({ "kind": h.kind, "by": h.by, "until": h.until, "data": h.data, "turnId": t_id(f.last) }));
     }

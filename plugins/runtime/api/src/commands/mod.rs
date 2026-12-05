@@ -9,11 +9,13 @@ mod more;
 mod slots;
 mod tasks;
 mod trial;
+mod vendor;
 
 pub use more::*;
 pub use slots::*;
 pub use tasks::*;
 pub use trial::*;
+pub use vendor::*;
 
 use crate::model::{Presentation, SearchHit, Session, Summary, Turn};
 
@@ -40,7 +42,8 @@ macro_rules! command {
 /// (`of`: the task an agent tool reads, `runtime.agent.session` / `taskState`)
 const TASK_ARGS: &[&str] = &["id", "sessionId", "session", "parentId", "from", "taskId", "of"];
 /// Its commands that answer about every task: refused to an agent's token (`wisp_kernel::scope`).
-const EVERY_TASK: Lists = Lists(&["runtime.list", "runtime.search", "runtime.history", "runtime.slots"]);
+const EVERY_TASK: Lists =
+    Lists(&["runtime.list", "runtime.search", "runtime.history", "runtime.slots", "runtime.vendorDown", "runtime.moveStuck"]);
 
 struct Lists(&'static [&'static str]);
 impl Lists {
@@ -154,6 +157,14 @@ command!(Discover = "runtime.discover": DiscoverArgs => Vec<FoundRepo>, read_onl
 command!(Folders = "runtime.folders": FoldersArgs => Vec<String>, read_only);
 command!(Usage = "runtime.usage": UsageArgs => UsageSummary, read_only);
 command!(HandoffPreview = "runtime.handoffPreview": HandoffPreviewArgs => HandoffPreviewView, read_only);
+command!(
+    /// The harnesses failing the same way on several tasks (ADR-0168).
+    VendorDown = "runtime.vendorDown": VendorDownArgs => VendorDownView, read_only
+);
+command!(
+    /// Hand every task stuck on a harness that isn't answering to another vendor's (ADR-0168). Only when asked.
+    MoveStuck = "runtime.moveStuck": MoveStuckArgs => MovedStuck
+);
 command!(Sessions = "runtime.sessions": SessionsArgs => Vec<crate::harness::sessions::OutsideSession>, read_only);
 command!(AdoptSession = "runtime.adoptSession": AdoptSessionArgs => Created);
 command!(RestoreSession = "runtime.restoreSession": RestoreSessionArgs => Value);

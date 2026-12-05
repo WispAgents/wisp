@@ -5816,6 +5816,7 @@ dependencies = [
  "tracing",
  "wisp-accounts-api",
  "wisp-budget-api",
+ "wisp-channels-api",
  "wisp-crew-api",
  "wisp-envmask",
  "wisp-git-api",
