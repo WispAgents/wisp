@@ -153,6 +153,7 @@ fn commands(s: &mut Setup, slot: &Slot) {
                 save_task_before_ship(&ctx, &call, &ship, &a.session).await;
             }
             let a = drafted(&ctx, &call, a).await;
+            wire::settle_live(&ctx, &call, &ship, &a.session).await;
             let out = match ship.ship_all(&call, &a.session, &a.title, &a.body, a.draft).await {
                 Ok(o) => o,
                 Err(e) => return Err(why(&ctx, &call, &a.session, e).await),

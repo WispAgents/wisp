@@ -76,6 +76,24 @@ pub(crate) async fn session(ctx: &Ctx, call: &Call, id: &str) -> Option<Session>
     ctx.run::<rt::Get>(call, rt::IdArgs { id: id.into() }).await.ok()
 }
 
+/// Asks the runtime whether task `id` is still working when ship's own flag says it is. The flag is cleared by the
+/// `turn.ended` handler after it reads the session, so a Ship sent the moment a turn ends (the runtime already
+/// shows it ended) was refused "Still working" (macOS CI, `ship_without_a_body_writes_the_tasks_answer_into_the_pr`).
+pub(crate) async fn settle_live(ctx: &Ctx, call: &Call, ship: &Ship, id: &str) {
+    if ship.tasks.is_live(id)
+        && let Some(s) = session(ctx, call, id).await
+    {
+        settle_from(ship, &s);
+    }
+}
+
+/// The runtime's word wins over ship's flag: a session that isn't running is no longer live.
+pub fn settle_from(ship: &Ship, s: &Session) {
+    if s.state != SessionState::Running {
+        ship.tasks.set_live(s.id.as_str(), false);
+    }
+}
+
 /// A merged task's folder goes the way every removal does, through the worktrees plugin (`worktrees.remove`: strict,
 /// its per-folder lock, the turns' claims, the folders working tasks are in), never by git behind its back. Keep
 /// worktree on (`kept` in worktrees' slot) keeps it; the branch is left to ship (it deletes it only once the folder

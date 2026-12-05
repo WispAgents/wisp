@@ -295,3 +295,22 @@ async fn a_caller_without_git_commit_is_refused() {
     assert!(h.ship.ship_all(&preview, "t", "feat: x", "", false).await.is_err());
     assert!(h.git.logged("commit").is_empty(), "nothing written");
 }
+
+/// A Ship sent the moment a turn ends, before ship's `turn.ended` handler clears its flag: the runtime's word (the
+/// session no longer running) lets it through; a session still running is refused as before.
+#[tokio::test]
+async fn ship_right_after_the_turn_ends_goes_by_the_runtime_not_a_stale_flag() {
+    use wisp_runtime_api::model::{Session, SessionState};
+    let h = h();
+    let wts = h.track("t", &[("repo", None)]);
+    h.dirty(&wts[0], 1);
+    h.ship.tasks.set_live("t", true);
+    let running = Session { id: "t".into(), state: SessionState::Running, ..Session::default() };
+    crate::wire::settle_from(&h.ship, &running);
+    let busy = h.ship.ship_all(&h.call, "t", "x", "", false).await.map(|_| ()).unwrap_err().to_string();
+    assert!(busy.contains("Still working"), "{busy}");
+    let ended = Session { id: "t".into(), state: SessionState::Review, ..Session::default() };
+    crate::wire::settle_from(&h.ship, &ended);
+    let out = h.ship.ship_all(&h.call, "t", "x", "", false).await.unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(out.pr.number, 1);
+}
