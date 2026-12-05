@@ -1,12 +1,13 @@
 // A subtask's head names the tasks above it (root › lead › title), each crumb opening its task; a page under a task
 // (a workflow's board) still gets its one `parent` crumb, after the trail.
-import { beforeAll, expect, test, vi } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { TaskHead } from '../src/index.ts';
 import { mount } from './helpers.tsx';
+// loaded up front: its cold import (CSS, icons) can outlast waitFor's window on a loaded CI runner, so the first
+// test to mount TaskHead failed. Cached, lazy() below resolves in microtasks.
+import '../src/app/HeadCrumbs.tsx';
 
-// the crumbs come lazily (HeadCrumbs.tsx). Load that module once up front: its cold import (CSS, icons) can outlast
-// waitFor's window on a loaded CI runner, so the first test to mount it failed. Then only lazy()'s microtasks remain.
-beforeAll(() => import('../src/app/HeadCrumbs.tsx'));
+// the crumbs come lazily (HeadCrumbs.tsx): wait for them to land
 const landed = (host: Element) => vi.waitFor(() => expect(host.querySelector('[data-kit="sh-crumbs"]')).not.toBeNull());
 
 const head = { title: 'Check key TTLs', color: 'blue', renameLabel: 'Rename', panelLabel: 'Panel', closeLabel: 'Close' } as const;
