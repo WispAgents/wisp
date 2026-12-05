@@ -20,6 +20,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   agent, which went on without it. wisp now gives Claude Code's calls to its tools as long as a question waits (as
   Codex, Copilot, Grok and opencode already had), which also covers a `delegate` or `wisp_launch` that waits on its
   subtasks.
+- **A long question from the agent scrolls.** Its question (or a tool's approval) now sits in the task's feed under
+  the last turn instead of pinned over the reply box, so on a phone a long one no longer fills the screen with
+  choices you can't scroll to.
 - **The Android app opens straight onto your computers.** The launch logo now stays until wisp's first screen is
   drawn and fades into it: no blank screen between the logo and the app, and no *No computers yet* flashing for a
   moment before your saved computers replace it. The app also starts sooner: the first screen's code loads in

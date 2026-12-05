@@ -1,28 +1,20 @@
-// `shell-task.foot`: over the reply box, what waits on you (v1 turns.js renderAskCard, the queue under the
-// composer): the agent's question with its choices (or a tool's Allow / Always / Deny). The queued follow-ups
-// under it are shell-composer's extension in the same slot (edit, combine, move, send now, cancel). Each control
-// answers at once (design/feedback.md); a refusal brings it back with the shell's toast.
+// `shell-task.foot`: over the reply box, the agent's question only while its task has no turn yet. Once it has one the
+// question is in the feed, under the last turn (cards/TurnAsk.tsx): pinned here, a long one pushed the reply box off a
+// phone and couldn't scroll. The queued follow-ups are shell-composer's, inside the reply box.
 import { Show, createMemo, type JSX } from 'solid-js';
-import { defineCommand, type EntityKey } from '@wisp/client';
+import type { EntityKey } from '@wisp/client';
 import type { ExtensionProps } from '@wisp/shell/contract';
 import { Stack, useDerived, useSignal } from '@wisp/ui';
 import { AskCard } from '../cards/AskCard.tsx';
 import { useShell } from '../shell.ts';
 import { keyOf } from '../open-task.ts';
 import { KIND } from '../types.ts';
-import { askOf } from './model.ts';
+import { answer } from './answer.ts';
+import { askOf, lastTurnOf } from './model.ts';
+
+export { answer } from './answer.ts';
 
 const bare = (key: string): string => key.slice(key.indexOf(':') + 1);
-const askPath = '/body/ext/wisp.runtime/ask';
-
-/** runtime.answer: the question's answer (a choice, typed text, allow / always / deny), naming the question it answers:
- * one that's no longer open is refused, and a setup card is answered only so (ADR-0113). */
-export const answer = defineCommand<{ key: EntityKey; id: string; text: string; askId: string }>({
-  id: 'runtime.answer',
-  owner: (a) => a.key,
-  wire: (a) => ({ id: a.id, text: a.text, askId: a.askId }),
-  optimistic: (_b, a) => [{ e: KIND.session, id: a.key, op: 'patch', ops: [{ op: 'replace', path: askPath, value: null }] }],
-});
 
 export default function TaskFoot(props: ExtensionProps): JSX.Element {
   const shell = useShell();
@@ -36,7 +28,12 @@ export default function TaskFoot(props: ExtensionProps): JSX.Element {
     const k = key();
     return k ? useSignal(props.client.entities.row<unknown>(KIND.session, k)) : () => undefined;
   });
-  const ask = createMemo(() => askOf(row()()));
+  const turns = useSignal(props.client.entities.list<unknown>('turn'));
+  const noTurn = createMemo(() => {
+    const k = key();
+    return !!k && !lastTurnOf(turns() as readonly unknown[], bare(k));
+  });
+  const ask = createMemo(() => (noTurn() ? askOf(row()()) : undefined));
   const reply = (text: string, askId: string): void => {
     const k = key();
     if (k) void props.client.run(answer, { key: k, id: bare(k), text, askId }).catch(() => undefined);
