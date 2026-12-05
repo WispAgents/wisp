@@ -138,6 +138,30 @@ describe('ListRow', () => {
 });
 
 describe('Section and SettingsGroup', () => {
+  // R1-07 (phone release QA): on iOS, Add computer's explanation sat under its Add button and Add was a small button
+  // inside the fields. A form section's action goes under the group and its footer on iOS, under the fields elsewhere.
+  it('a_form_sections_action_is_under_the_footer_on_ios_and_under_the_fields_elsewhere', () => {
+    for (const look of ['ios', 'android', 'browser'] as const) {
+      const host = as(look as Look, () => (
+        <Section title="Connect over SSH" description="Type how you reach it." action={<button data-kit="button">Add</button>}>
+          <Text>fields</Text>
+        </Section>
+      ));
+      const section = host.querySelector('[data-kit="section"]');
+      expect(section?.hasAttribute('data-action'), look).toBe(true);
+      const kids = [...(section?.children ?? [])].map((e) => e.getAttribute('data-kit'));
+      const body = host.querySelector('[data-kit="section-body"]');
+      if (look === 'ios') {
+        expect(kids, look).toEqual(['section-head', 'section-body', 'section-footer', 'section-action']);
+        expect(body?.querySelector('[data-kit="button"]'), 'not among the fields').toBeNull();
+      } else {
+        expect(kids, look).toEqual(['section-head', 'section-body']);
+        expect(body?.lastElementChild?.textContent, 'last under the fields').toBe('Add');
+      }
+      host.remove();
+    }
+  });
+
   it('ios_moves_the_help_text_under_the_box_as_the_footer', () => {
     as('ios', () => (
       <>

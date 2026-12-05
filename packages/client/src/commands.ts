@@ -106,6 +106,8 @@ export interface CommandsOptions {
   onError?: (err: CommandError, cmd: string, again?: () => void) => void;
   warn?: Warn;
   now?: () => number;
+  /** peers that never sync: a command for one is refused (`no_computer`), never kept (ClientOptions.localOnly) */
+  localOnly?: readonly PeerId[];
 }
 
 const NS = 'pending';
@@ -138,6 +140,7 @@ export function createCommands(o: CommandsOptions): Commands {
   const waiters = new Map<string, Waiter>(); // by mid; restored commands have none
   const agains = new Map<string, () => void>(); // by mid: run it again, for the refusal's Try again
   const byKey = new Map<string, string>(); // dedupe key → mid
+  const local = new Set<PeerId>(o.localOnly ?? []);
   const view = signal<readonly PendingView[]>([]);
 
   const refresh = (): void => view([...records.values()].map((r) => ({ mid: r.mid, cmd: r.cmd, peer: r.peer, waiting: !sent.has(r.mid) })));
@@ -229,6 +232,12 @@ export function createCommands(o: CommandsOptions): Commands {
       const w = deferred();
       const gate = def.feature && untracked(o.peers.info(peer)) ? o.peers.hasFeature(peer, def.feature) : { ok: true as const };
       const rerun = (): void => void api.run(def, args).catch(() => {});
+      // a peer that never syncs (a phone with no computer): nothing would ever send it (R1-04: a crew member made
+      // with no computer sat in the outbox for good, shown as made)
+      if (local.has(peer)) {
+        fail(def.id, new CommandError({ code: 'no_computer', message: `${def.id} needs a computer: ${peer} never syncs` }), w, undefined, def.quiet === true);
+        return w.promise as Promise<R>;
+      }
       if (!gate.ok) {
         fail(def.id, new CommandError({ code: 'unavailable', message: gate.reason }), w, undefined, def.quiet === true);
         return w.promise as Promise<R>;
@@ -259,6 +268,10 @@ export function createCommands(o: CommandsOptions): Commands {
       const saved = (await o.persist.entries(NS)).map(([, v]) => v as PendingRecord).sort((a, b) => a.at - b.at);
       for (const r of saved) {
         if (records.has(r.mid)) continue;
+        if (local.has(r.peer)) {
+          save(r, undefined); // kept by a run before this rule: it would never go
+          continue;
+        }
         records.set(r.mid, r);
         waiters.set(r.mid, deferred()); // so running it again joins it instead of sending twice
         byKey.set(r.key, r.mid);

@@ -8,12 +8,14 @@ import type { Topic } from '@wisp/protocol';
 
 export const CORE_TOPICS: readonly Topic[] = ['list', 'config', 'crew', 'machines', 'stuff'];
 
-export function watchCoreTopics(client: Client, home: PeerId | Readable<PeerId>, owner: Scope): void {
+/** `onlyHome` (the phone app, ADR-0065): the home computer's alone; another computer's rows are never synced in the
+ *  background (R1-05/R1-06: a phone synced a computer it never opened, 740 tasks, and showed its crew). */
+export function watchCoreTopics(client: Client, home: PeerId | Readable<PeerId>, owner: Scope, onlyHome = false): void {
   const homeOf = typeof home === 'function' ? home : (): PeerId => home;
   const per = new Map<PeerId, { scope: Scope; passive: boolean }>();
   const stop = effect(() => {
     const curHome = homeOf();
-    const peers = new Set(client.peers.list()());
+    const peers = new Set(client.peers.list()().filter((p) => !onlyHome || p === curHome));
     for (const [peer, entry] of per) {
       const wantPassive = peer !== curHome;
       if (peers.has(peer) && entry.passive === wantPassive) continue;

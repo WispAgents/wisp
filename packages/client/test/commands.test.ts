@@ -332,3 +332,31 @@ test('a quiet read refused by the peer rejects to its caller and never reaches o
   await assert.rejects(done, (e: unknown) => e instanceof CommandError && e.code === 'not_found');
   assert.deepEqual(errors, [], 'no toast');
 });
+
+// R1-04 (phone release QA): a phone with no computer has the home `phone`, which never syncs. A crew member made there
+// sat in the outbox for good (`pending`, peer "phone"), shown as made and kept across restarts.
+test('a_command_for_a_peer_that_never_syncs_is_refused_not_kept', async () => {
+  const PHONE = peerId('phone');
+  const persist = memoryPersist();
+  const clock = fakeTimers(1_700_000_000_000);
+  const scope = createScope('test', clock);
+  const { reader, writer } = createEntityStore();
+  const peers = createPeers({ scope, writer, clientId: 'c1', build: 'test' });
+  const errors: CommandError[] = [];
+  const add = defineCommand<{ id: EntityKey; name: string }>({
+    id: 'crew.create',
+    owner: (a) => a.id,
+    optimistic: (_b, a) => [{ e: 'crew', id: a.id, op: 'upsert', v: { name: a.name } }],
+  });
+  // a run before the rule kept one
+  await persist.write([{ ns: 'pending', key: 'm0', value: { mid: 'm0', cmd: 'crew.create', args: {}, peer: PHONE, ops: [], key: 'k', at: 1 } }]);
+  const commands = createCommands({ reader, writer, peers, persist, now: clock.now, localOnly: [PHONE], onError: (e) => errors.push(e) });
+  await commands.restore();
+  assert.deepEqual(untracked(commands.pending()), [], 'the kept one is dropped');
+  assert.deepEqual(await persist.entries('pending'), []);
+  const id = entityKey(PHONE, 'ada');
+  await assert.rejects(commands.run(add, { id, name: 'Ada' }), (e: CommandError) => e.code === 'no_computer');
+  assert.equal(reader.peek('crew', id), undefined, 'no phantom row');
+  assert.deepEqual(untracked(commands.pending()), []);
+  assert.equal(errors[0]?.code, 'no_computer', 'the toast says why');
+});

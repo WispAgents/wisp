@@ -4,7 +4,7 @@
 // last the follow-up itself, its files uploaded first.
 import '../i18n/lazy.ts';
 import '../i18n/home.ts';
-import { createSignal, type Accessor } from 'solid-js';
+import { createEffect, createMemo, createSignal, on, type Accessor } from 'solid-js';
 import { entityKey, newRowId, uuidv7, type EntityKey, type PeerId } from '@wisp/client';
 import type { SendHold } from '../contract.ts';
 import { goalGate, goalWire, type DeclaredGoal } from './goal-gate.ts';
@@ -70,6 +70,14 @@ export function useReplySend(c: ReplySendCtx): {
 } {
   const { shell, t, key, bare, peer, shellHome, run, clients, row, turns, text, setText, input, menu, sent, att, files } = c;
   const { goal, setGoalText, pickedReplyGoal, setPickedReplyGoal, setReplyGoal, goalInput, when, setWhen, picked, teamChanged, setTeamChanged, runOf, queues, toEnd } = c;
+  // Ask near the limit (ADR-0173): the checks asked as you start typing a reply, so Send answers in its first frame
+  const typing = createMemo(() => text().trim() !== '');
+  createEffect(
+    on(typing, (on_) => {
+      const agent = runOf()?.agent ?? row()?.agent ?? '';
+      if (on_ && agent) shell.sendHolds?.warm?.({ peer, agent, session: bare });
+    }),
+  );
   // ADR-0067: plugins' prompt sources may still be on their way (the page's first moments, or a load tried again):
   // a send waits for them once, then goes whatever they did
   let waited = false;

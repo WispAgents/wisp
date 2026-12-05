@@ -29,6 +29,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Send doesn't wait on the usage check.** New task and the reply box ask *Ask near the limit* ahead, as they open
+  or as you type, so Send goes in its first frame instead of spinning 2–5 s on a cloud computer; near your line you
+  still get the row asking first (ADR-0173).
+- **Phone app: Crew and Stuff need a computer, like Tasks.** With none open they say *Open a computer first* instead
+  of showing another computer's crew, and a crew member or file added with no computer no longer sits unsent forever.
+- **Phone app: every screen shows the Current computer only.** Crew no longer lists another saved computer's crew, and
+  the app no longer loads and syncs every saved computer in the background at start: only the Current one, the others
+  when you open them.
+- **iPhone app: the Add computer sheet follows iOS.** The fields sit in an inset group with room between them, the
+  explanation right under the group, and **Add** is a full-width button under it.
 - **Phone app: Send on New task answers at once.** With a project from another computer, New task closes and a toast
   says it's being set up there for as long as the clone takes; the task opens when it starts only if you're still
   there (otherwise the toast offers **Open**), and a failure says why and puts your words back.

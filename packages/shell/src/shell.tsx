@@ -63,6 +63,8 @@ export interface ShellOptions {
   warn?: Warn;
   /** the phone app: whether Tasks can open yet (ShellContext.tasksReady); absent: always */
   tasksReady?: Readable<boolean>;
+  /** the phone app: only the home computer's shared topics are watched (watchCoreTopics `onlyHome`) */
+  watchOnlyHome?: boolean;
   /** the phone app: its computers grouped by account (ShellContext.computerGroups) */
   computerGroups?: Readable<readonly ComputerGroup[]>;
 }
@@ -81,7 +83,7 @@ export interface Shell extends ShellApi {
 const RECENT_MAX = 20;
 
 /** the wire's error codes (wisp-kernel `Code`) that have words of their own in `shell.err.*` */
-const ERROR_CODES = new Set(['not_found', 'invalid', 'forbidden', 'conflict', 'unavailable', 'timeout', 'service_gone', 'vetoed', 'plugin_off', 'too_large', 'internal', 'unknown']);
+const ERROR_CODES = new Set(['not_found', 'invalid', 'forbidden', 'conflict', 'unavailable', 'timeout', 'service_gone', 'vetoed', 'plugin_off', 'too_large', 'internal', 'unknown', 'no_computer']);
 
 // size-ok: the factory wires the shell's parts together; each part lives in its own module
 export function createShell(o: ShellOptions): Shell {
@@ -167,6 +169,35 @@ export function createShell(o: ShellOptions): Shell {
   const holdCheckFor = (reason: string): ((a: SendHoldAsk) => Promise<SendHold | undefined>) | undefined =>
     holdDefs().find((d) => d.reason === reason)?.check ?? holdChecks.get(reason);
   answeredInPlace((reason) => holdCheckFor(reason) !== undefined);
+  // each send hold's last answer, by computer, harness, account and new task or follow-up (ADR-0173)
+  const holdAnswers = new Map<string, { readonly hold: SendHold | undefined }>();
+  const holdAsking = new Map<string, Promise<SendHold | undefined>>();
+  const holdKey = (a: SendHoldAsk): string => [a.peer, a.agent, a.account ?? '', a.session === undefined ? 'new' : 'follow'].join('\u0000');
+  const askHolds = (a: SendHoldAsk, key: string): Promise<SendHold | undefined> => {
+    const asking = holdAsking.get(key);
+    if (asking) return asking;
+    const p = (async (): Promise<SendHold | undefined> => {
+      for (const check of holdCheckList()) {
+        // a check that doesn't answer (its peer not connected: the command waits for the next welcome) lets the
+        // send go after HOLD_CHECK_MS rather than spin the Send button for good; the server's guard asks the same
+        let stop = (): void => undefined;
+        let late = false;
+        const timeout = new Promise<undefined>((r) => (stop = self.scope.timeout(HOLD_CHECK_MS, () => ((late = true), r(undefined)))));
+        const h = await Promise.race([check(a).catch(() => undefined), timeout]);
+        stop();
+        if (h) return h;
+        // a check that timed out says nothing: it isn't kept as "no hold"
+        if (late) throw new Error('late');
+      }
+      return undefined;
+    })().then(
+      (hold) => (holdAnswers.set(key, { hold }), hold),
+      () => undefined,
+    );
+    holdAsking.set(key, p);
+    void p.finally(() => holdAsking.delete(key));
+    return p;
+  };
   errorWords((code) => (ERROR_CODES.has(code) ? t(`shell.err.${code}`) : undefined), t('shell.pane.retry'));
   // Download where the page can't save (the Android app): the platform saves it and the toast says where (v1 #507)
   const save = platform.saveFile?.bind(platform);
@@ -288,17 +319,19 @@ export function createShell(o: ShellOptions): Shell {
           if (holdChecks.get(reason) === check) holdChecks.delete(reason);
         };
       },
-      async check(a) {
-        for (const check of holdCheckList()) {
-          // a check that doesn't answer (its peer not connected: the command waits for the next welcome) lets the
-          // send go after HOLD_CHECK_MS rather than spin the Send button for good; the server's guard asks the same
-          let stop = (): void => undefined;
-          const late = new Promise<undefined>((r) => (stop = self.scope.timeout(HOLD_CHECK_MS, () => r(undefined))));
-          const h = await Promise.race([check(a).catch(() => undefined), late]);
-          stop();
-          if (h) return h;
-        }
-        return undefined;
+      check(a) {
+        // ADR-0173: Send answers within one frame. The last answer for this computer, harness and account is used at
+        // once when it was no hold, and asked again behind it; a hold, or nothing known yet, is asked now (the box
+        // warms it as it opens, so that wait is rare). The server's own guard (`budget_hold`) is the backstop.
+        const key = holdKey(a);
+        const known = holdAnswers.get(key);
+        const fresh = askHolds(a, key);
+        if (known && known.hold === undefined) return Promise.resolve(undefined);
+        return fresh;
+      },
+      warm(a) {
+        const key = holdKey(a);
+        if (!holdAsking.has(key)) void askHolds(a, key);
       },
       answers: (reason) => (reason === undefined ? undefined : holdCheckFor(reason)),
     },
@@ -449,7 +482,7 @@ export function createShell(o: ShellOptions): Shell {
   }
 
   register(shellUi(context));
-  watchCoreTopics(client, client.home, self.scope);
+  watchCoreTopics(client, client.home, self.scope, o.watchOnlyHome === true);
   // passive: names for the harnesses above, never waking a sleeping box; again for a new home
   let namesScope: ReturnType<typeof self.scope.child> | undefined;
   self.scope.add(

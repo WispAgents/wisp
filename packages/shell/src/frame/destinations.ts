@@ -49,3 +49,11 @@ export function destinationOf(main: Main): DestinationId {
 export function intentOf(d: Pick<Destination, 'view'>): Intent {
   return d.view === undefined ? { t: 'home' } : { t: 'openView', id: d.view as ExtensionId, params: null as Json };
 }
+
+/** What a destination says instead of opening while no computer is usable (the phone app before one connects): Tasks,
+ *  Crew and Stuff are a computer's (R1-04: Crew and Stuff showed cached rows of another computer, and their Add made
+ *  what no computer ever got); Computers always opens. An i18n key, or undefined: it opens. */
+export function waitsFor(id: DestinationId, ready: boolean): string | undefined {
+  if (ready || id === 'computers') return undefined;
+  return `shell.dest.${id}Wait`;
+}

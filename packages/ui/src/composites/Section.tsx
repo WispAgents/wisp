@@ -21,6 +21,9 @@ export interface SectionProps extends KitProps, WithChildren {
   /** Its rows are things to pick (computers, accounts): on Android an M3 Expressive segmented list (each row its own
    * tonal tile, the group's outer corners large, 2 dp between); iOS keeps its inset grouped box. */
   readonly segmented?: boolean;
+  /** added 2026-12-05: the section's one action (a form's Add): under its fields on Android; on iOS a full-width button
+   * under the group and its footer (HIG: the help text sits right under the group it explains; R1-07) */
+  readonly action?: JSX.Element;
 }
 
 export function Section(props: SectionProps): JSX.Element {
@@ -29,7 +32,7 @@ export function Section(props: SectionProps): JSX.Element {
   const look = usePlatform();
   const footer = (): boolean => look() === 'ios';
   return (
-    <section id={props.id} aria-labelledby={headingId} data-kit="section" data-part={part()} data-segmented={flag(props.segmented)}>
+    <section id={props.id} aria-labelledby={headingId} data-kit="section" data-part={part()} data-segmented={flag(props.segmented)} data-action={flag(props.action !== undefined)}>
       <div data-kit="section-head" data-part={sub(part(), 'head')}>
         <div data-kit="section-titles">
           <Heading level={props.level ?? 3} part={sub(part(), 'title')} id={headingId}>
@@ -47,11 +50,17 @@ export function Section(props: SectionProps): JSX.Element {
       </div>
       <div data-kit="section-body" data-part={sub(part(), 'body')}>
         {props.children}
+        <Show when={!footer() && props.action}>{props.action}</Show>
       </div>
       <Show when={footer() && props.description}>
         <p data-kit="section-footer" data-part={sub(part(), 'footer')}>
           {props.description}
         </p>
+      </Show>
+      <Show when={footer() && props.action}>
+        <div data-kit="section-action" data-part={sub(part(), 'action')}>
+          {props.action}
+        </div>
       </Show>
     </section>
   );

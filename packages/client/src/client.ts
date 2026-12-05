@@ -10,7 +10,7 @@ import { createDevtools, type Devtools } from './devtools.ts';
 import { createDrafts, type Drafts } from './drafts.ts';
 import { createEntityStore, type EntityReader } from './entities.ts';
 import { keyOfId } from './ids.ts';
-import { loadFirstPaint, persistEntities, restoreFirstPaint } from './first-paint.ts';
+import { loadFirstPaint, loadPeerRows, persistEntities, restoreFirstPaint, restorePeer, type SavedPeer } from './first-paint.ts';
 import { createI18n, type Catalogue, type I18n } from './i18n.ts';
 import { interpret, type Machine, type MachineDef } from './machine.ts';
 import { createNavigation, decodeNav, homed, type HistoryAdapter, type Navigation } from './nav-url.ts';
@@ -40,6 +40,14 @@ export interface ClientOptions {
   warn?: Warn;
   /** a command was refused: show the toast */
   onError?: (err: CommandError, cmd: string, again?: () => void) => void;
+  /** added 2026-12-05: peers that never sync (the phone app's `phone`, its home before it has a computer). A command
+   *  for one is refused at once (`no_computer`) instead of waiting in the outbox for good; one an earlier run kept is
+   *  dropped. */
+  localOnly?: readonly PeerId[];
+  /** added 2026-12-05: `'home'` (the phone app): only the home computer's rows are in memory. `start` reads only its
+   *  saved rows; another computer's are read the first time something watches it; a computer that stops being home
+   *  drops its rows once nothing watches them (`Peers.release`). Absent: every peer's (a desktop shows them merged). */
+  rows?: 'home';
 }
 
 export interface PluginClient {
@@ -111,8 +119,35 @@ export function createClient(o: ClientOptions): Client {
   };
   const persist = o.persist ?? memoryPersist();
   const { reader, writer } = createEntityStore(warn);
-  const peers = createPeers({ scope, writer, clientId: o.clientId, build: o.build, warn, devtools });
-  const commands = createCommands({ reader, writer, peers, persist, devtools, warn, now: () => scope.timers.now(), ...(o.onError && { onError: o.onError }) });
+  const allPeers = createPeers({ scope, writer, clientId: o.clientId, build: o.build, warn, devtools });
+  // rows: 'home': the peers whose saved rows aren't read yet; a watch on one reads them first (R1-06: a phone read and
+  // synced every saved computer's rows at start, 740 tasks of one it never opened, ~40 s of CPU)
+  const later = new Map<PeerId, SavedPeer | Promise<void>>();
+  const readLater = (peer: PeerId): Promise<void> | undefined => {
+    const l = later.get(peer);
+    if (l === undefined || l instanceof Promise) return l;
+    const p = loadPeerRows(persist, peer).then(
+      (rows) => restorePeer(writer, peer, l.link, rows),
+      (err: unknown) => warn(`saved rows of ${peer} not read`, String(err)),
+    );
+    later.set(peer, p);
+    void p.finally(() => later.delete(peer));
+    return p;
+  };
+  const peers: Peers =
+    o.rows === 'home'
+      ? {
+          ...allPeers,
+          watch(peer, topic, owner, opts) {
+            const reading = readLater(peer);
+            if (!reading) return allPeers.watch(peer, topic, owner, opts);
+            let gone = false;
+            owner.add(() => (gone = true));
+            void reading.then(() => gone || allPeers.watch(peer, topic, owner, opts));
+          },
+        }
+      : allPeers;
+  const commands = createCommands({ reader, writer, peers, persist, devtools, warn, now: () => scope.timers.now(), ...(o.onError && { onError: o.onError }), ...(o.localOnly && { localOnly: o.localOnly }) });
   const views = createViews();
   const transcripts = createTranscripts({ reader, writer, peers });
   const drafts = createDrafts({ scope, persist, warn });
@@ -157,8 +192,10 @@ export function createClient(o: ClientOptions): Client {
     async start(list) {
       // every read the first paint needs at once (they're independent), applied in the order they were before: the rows,
       // then the place they make sense of (nothing renders until start returns)
-      const [saved, , last] = await Promise.all([loadFirstPaint(persist), Promise.all([drafts.load(), settings.load()]), persist.get('nav', 'last')]);
+      const only = o.rows === 'home' ? untracked(home) : undefined;
+      const [saved, , last] = await Promise.all([loadFirstPaint(persist, only === undefined ? undefined : (p) => p === only), Promise.all([drafts.load(), settings.load()]), persist.get('nav', 'last')]);
       restoreFirstPaint(writer, saved);
+      for (const [peer, s] of saved) if (s.later) later.set(peer, s);
       // plugins registered their views by now, so the URL may name one; when it says nothing
       // (`/`), the app goes back where it was
       const url = o.history?.read() ?? '/';
@@ -181,7 +218,11 @@ export function createClient(o: ClientOptions): Client {
     },
     home: () => home(),
     setHome: (peer) => {
-      if (untracked(home) !== peer) home(peer);
+      const was = untracked(home);
+      if (was === peer) return;
+      home(peer);
+      // rows: 'home': the computer that was Current shows nothing once nothing watches it (R1-05)
+      if (o.rows === 'home') allPeers.release?.(was);
     },
     dispose: () => scope.dispose(),
   };

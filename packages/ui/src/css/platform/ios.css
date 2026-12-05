@@ -473,6 +473,16 @@
     font: var(--type-footnote);
     color: var(--on-surface-var);
   }
+  /* a form section (Section `action`, R1-07: Add computer): the fields in the inset grouped box with room between one's
+     hint and the next label, the footer right under the box, then the action as a full-width button. In a sheet the
+     group sits on the body's inset (as settings-group does) and its box is the tertiary grouped fill, the fields
+     the secondary one, so the group reads on the sheet's own background. */
+  :root[data-platform='ios'] [data-kit='section'][data-action] > [data-kit='section-body'] { display: flex; flex-direction: column; gap: var(--space-7); padding: var(--space-6) var(--space-6) var(--space-7); }
+  :root[data-platform='ios'] [data-kit='sheet'] > [data-kit='dialog-body'] [data-kit='section'][data-action] { margin-left: var(--space-0); margin-right: var(--space-0); }
+  :root[data-platform='ios'] [data-kit='sheet'] [data-kit='section'][data-action] > [data-kit='section-body'] { background: var(--surface-grouped-2); }
+  :root[data-platform='ios'] [data-kit='sheet'] [data-kit='section'][data-action] > [data-kit='section-body'] [data-kit='input'] { background: var(--surface-grouped-1); }
+  :root[data-platform='ios'] [data-kit='section-action'] { display: flex; flex-direction: column; padding: var(--space-7) var(--space-0) var(--space-0); }
+  :root[data-platform='ios'] [data-kit='section-action'] > [data-kit='button'] { width: 100%; }
   /* the separator starts at the text, as a table's inset separator */
   :root[data-platform='ios'] [data-kit='settings-group-body'] > [data-kit='settings-row'] {
     min-height: var(--row-h-1);

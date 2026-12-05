@@ -345,6 +345,13 @@ export function HomeView(props: { readonly onBack?: () => void }): JSX.Element {
   const sentGoal = (g: string): string | { readonly name: string } => goalWire(g, picked()) ?? g;
   // a goal another peer declared is no goal here: a new place forgets the pick (Done when keeps its words)
   createEffect(on(target, () => (setPicked(undefined), goals.reset(), goals.warm()), { defer: true }));
+  // Ask near the limit (ADR-0173): the checks asked as New task opens and its harness or computer changes, so Send
+  // answers from what's known in its first frame
+  createEffect(() => {
+    const a = agent() === 'auto' ? '' : agent();
+    const ask = { peer: target(), agent: a, ...(account()?.id && { account: account()?.id ?? '' }) };
+    if (a) untrack(() => shell.sendHolds?.warm?.(ask));
+  });
   const setGoal = (v: string | undefined): void => {
     if (v === undefined) setGoalOn(false);
     else putGoal({ on: true, text: v });

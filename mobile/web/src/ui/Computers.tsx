@@ -336,7 +336,15 @@ function AddSheet(props: {
           </Button>
         </Section>
       </Show>
-      <Section title={props.t(layout().scan ? 'phone.add.manualTitle' : 'phone.add.sshTitle')} description={note() ?? props.t('phone.add.manualHow')}>
+      <Section
+        title={props.t(layout().scan ? 'phone.add.manualTitle' : 'phone.add.sshTitle')}
+        description={note() ?? props.t('phone.add.manualHow')}
+        action={
+          <Button variant={layout().primary === 'address' ? 'primary' : 'secondary'} part="phone.add.save" onClick={save}>
+            {props.t('phone.add.save')}
+          </Button>
+        }
+      >
         <Field label={props.t('phone.add.address')} hint={props.t('phone.add.addressHint')} {...(error() && { error: props.t(`phone.add.error.${error()}`) })}>
           <Input
             value={address()}
@@ -356,9 +364,6 @@ function AddSheet(props: {
         <Field label={props.t('phone.add.name')} hint={props.t('phone.add.nameHint')}>
           <Input value={name()} onInput={setName} part="phone.add.name" />
         </Field>
-        <Button variant={layout().primary === 'address' ? 'primary' : 'secondary'} part="phone.add.save" onClick={save}>
-          {props.t('phone.add.save')}
-        </Button>
       </Section>
     </Sheet>
   );

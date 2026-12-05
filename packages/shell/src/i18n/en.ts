@@ -309,6 +309,7 @@ export const SHELL_STRINGS = {
   'shell.err.too_large': 'That is too large.',
   'shell.err.internal': 'Something went wrong in wisp.',
   'shell.err.unknown': "That didn't work.",
+  'shell.err.no_computer': 'Open a computer first: this needs one.',
 
   'shell.diag.title': 'Diagnostics',
   'shell.compare.title': 'Compare',
@@ -339,6 +340,8 @@ export const SHELL_STRINGS = {
   'shell.dest.label': 'Destinations',
   'shell.dest.tasks': 'Tasks',
   'shell.dest.tasksWait': 'Open a computer first: its tasks show here once it connects.',
+  'shell.dest.crewWait': 'Open a computer first: its crew shows here once it connects.',
+  'shell.dest.stuffWait': 'Open a computer first: its stuff shows here once it connects.',
   'shell.dest.crew': 'Crew',
   'shell.dest.stuff': 'Stuff',
   'shell.dest.computers': 'Computers',

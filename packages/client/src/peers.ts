@@ -74,6 +74,9 @@ export interface Peers {
   onAnswer(fn: (peer: PeerId, a: Answer) => void): () => void;
   onNotice(fn: (peer: PeerId, n: Notice) => void): () => void;
   onRows(fn: (peer: PeerId, r: RowsAnswer) => void): () => void;
+  /** added 2026-12-05: `peer`'s rows go as soon as nothing watches them, not after KEEP_UNWATCHED_MS (the phone app's
+   *  computer that stopped being Current: its rows aren't shown with the new one's); until something watches it again */
+  release?(peer: PeerId): void;
 }
 
 export interface PeersOptions {
@@ -128,6 +131,15 @@ export function createPeers(o: PeersOptions): Peers {
   // only what's open stays in memory (AGENTS.md): a topic's rows go a while after its last watch ends (perf r2 #14: a
   // task's turns and events stayed for good once it had been opened, every streamed event of a task looked at once)
   const watching = new Map<string, { n: number; stop?: () => void }>();
+  const released = new Set<PeerId>(); // peers whose rows go as soon as nothing watches them (release)
+  const drop = (peer: PeerId, topic: Topic, k: string): void => {
+    if ((watching.get(k)?.n ?? 0) > 0) return;
+    watching.get(k)?.stop?.();
+    watching.delete(k);
+    o.writer.dropTopic(peer, topic);
+    const p = peers.get(peer);
+    if (p) feed(p, { kind: 'evicted', topic });
+  };
   const held = (peer: PeerId, topic: Topic, by: 1 | -1): void => {
     const k = `${peer}\u0000${topic}`;
     const w = watching.get(k) ?? { n: 0 };
@@ -136,13 +148,8 @@ export function createPeers(o: PeersOptions): Peers {
     delete w.stop;
     watching.set(k, w);
     if (w.n > 0) return;
-    w.stop = o.scope.timeout(KEEP_UNWATCHED_MS, () => {
-      if ((watching.get(k)?.n ?? 0) > 0) return;
-      watching.delete(k);
-      o.writer.dropTopic(peer, topic);
-      const p = peers.get(peer);
-      if (p) feed(p, { kind: 'evicted', topic });
-    });
+    if (released.has(peer)) return drop(peer, topic, k);
+    w.stop = o.scope.timeout(KEEP_UNWATCHED_MS, () => drop(peer, topic, k));
   };
   // Each link's stream gets its own client id: a wisp closes an open stream when another opens under the same id, so
   // two holders of one id (two tabs sharing localStorage's `wisp.client`, one computer saved twice on a phone, over
@@ -426,6 +433,7 @@ export function createPeers(o: PeersOptions): Peers {
         return;
       }
       const passive = opts.passive === true;
+      released.delete(peer);
       feed(p, { kind: 'subscribe', topic, passive });
       held(peer, topic, +1);
       scope.add(() => {
@@ -433,6 +441,13 @@ export function createPeers(o: PeersOptions): Peers {
         held(peer, topic, -1);
       });
       if (!passive && p.asleep) void manager.wake(peer); // opening one of its tasks wakes a box
+    },
+    release(peer) {
+      released.add(peer);
+      for (const [k, w] of [...watching]) {
+        if (w.n > 0 || !k.startsWith(`${peer}\u0000`)) continue;
+        drop(peer, k.slice(peer.length + 1) as Topic, k);
+      }
     },
     async wake(peer) {
       const p = peers.get(peer);

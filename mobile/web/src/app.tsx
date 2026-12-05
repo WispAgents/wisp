@@ -103,6 +103,7 @@ export async function startPhoneApp(o: PhoneAppOptions): Promise<PhoneApp> {
       window: w as unknown as Parameters<typeof createShell>[0]['window'],
       ...(ready && { tasksReady: ready }),
       computerGroups: groups,
+      watchOnlyHome: true,
     });
     for (const { path, def } of o.plugins()) {
       if (!def) continue;
