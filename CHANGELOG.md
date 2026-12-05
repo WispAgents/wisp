@@ -19,6 +19,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   away when you let go, or grows back if you change your mind (predictive Back). On the iPhone, swiping from the left
   edge drags the task off to the right over the list, as in Apple's own apps; let go past halfway or flick to go back.
   The iPhone's Back and the previous task also slide again instead of shrinking like a menu (ADR-0165 §4).
+- **More motion in the phone apps** (with *Animations* on). On Android, the New task button grows into the New task
+  page over the task list and shrinks back into the button when you close it, and the tab bar's highlight grows out
+  from the middle when you switch tabs. On the iPhone, the New task sheet slides back down when you close it. On both,
+  a picture opens by growing out of its thumbnail and closes back into it (ADR-0165, `design/mobile-motion.md`).
 - Other agents (ACP): a signed-out agent signs in without leaving wisp. Its detail in Settings → Agents lists the
   agent's own ways to sign in: *Sign in* opens its sign-in page (or runs its login and shows the page and the code,
   with a box for a code to type back), *Add key* keeps its key in secrets.json. A sign-in that works runs the turn
@@ -45,6 +49,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   project and location. With a project and no Google Cloud sign-in on the computer, wisp runs Google's own login
   (`gcloud auth application-default login`) in the same sign-in box. It used to say it signed in, then fail on the
   first message (ADR-0167).
+- Other agents (ACP): an agent just added says *Checking…* in Settings → Agents and the picker until its first Test
+  answers, instead of *Ready* and then *Signed out* a moment later. An agent that was never Tested (wisp stopped
+  mid-Test, added from `wisp.yml`, its command changed) is Tested when wisp starts or when it's applied.
+- Ship it pressed the moment a task finishes no longer says *Still working*: ship asks the runtime instead of
+  waiting for its own turn-ended handler to catch up.
 - **Check in now opens the check-in task.** Tapping *Check in now* on a crew member's page on Android, iPhone, web,
   desktop or in the TUI started the check-in in the background without opening it or showing pending feedback (leaving
   you on the Wakes or How they work tab). The button now shows pending state while starting, opens the new check-in
@@ -55,6 +64,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **A signed-out harness's sign-in page in the phone picker sits in the sheet's inset.** Tapping a harness that
   can't run yet (signed out, not set up) steps into its page in the Agent sheet; its *Sign in* and the line above it
   sat flush against the sheet's left edge.
+- **A crew member's jobs stay in the phone's Tasks list in landscape.** On a phone 900 px wide or more turned sideways
+  (an iPhone Pro Max, a foldable), a job a member did for another task left Tasks and could only be found on the Crew
+  tab. It now sits in its section with the member's face, working or finished, as on the desktop.
+- **A check-in you start with Check in now lands in Needs you.** Its report could be filed under For later (or
+  archived as nothing new) like a scheduled check-in, so it left Working and seemed to vanish from the phone's Tasks
+  list. You asked for it, so it now lands in Needs you when it finishes; scheduled check-ins still file quietly.
 - **The Shell opens on the phone apps.** Opening Shell in a task's side pane on Android or iPhone showed "This part of
   wisp hit an error" instead of the terminal. It opens now, with its key row above the keyboard.
 - **The phone apps work in landscape.** On Android the navigation rail was drawn over the top bar and the task list,

@@ -9,7 +9,7 @@ import { createClient, peerId, type Client } from '@wisp/client';
 import { createShell, nullPlatform, type Platform, type ShellWindow } from '@wisp/shell';
 import { createToaster } from '@wisp/ui';
 import { COMMANDS } from '../dev/mock-commands.ts';
-import { createMockPeer, type MockTimers } from '../dev/mock-peer.ts';
+import { createMockPeer, type MockPeer, type MockTimers } from '../dev/mock-peer.ts';
 import { memTransport } from '../dev/mem-transport.ts';
 import { pluginUis } from '../src/plugins.ts';
 import { until } from './until.ts';
@@ -32,6 +32,19 @@ async function start(platform: Platform): Promise<{
   client: Client;
   sent: { cmd: string; args: Record<string, unknown> }[];
 }> {
+  const { client, sent } = await startMock(platform);
+  return { client, sent };
+}
+
+/** `width`: the window's (900 px and wider lays out split, as a big phone in landscape does) */
+async function startMock(
+  platform: Platform,
+  width = 390,
+): Promise<{
+  client: Client;
+  peer: MockPeer;
+  sent: { cmd: string; args: Record<string, unknown> }[];
+}> {
   const mock = createMockPeer({ epoch: 'e1', crew: true, timers });
   const sent: { cmd: string; args: Record<string, unknown> }[] = [];
   for (const cmd of ['crew.assign', 'crew.update']) {
@@ -39,7 +52,7 @@ async function start(platform: Platform): Promise<{
     mock.handle(cmd, (a, ctx) => (sent.push({ cmd, args: a as Record<string, unknown> }), fn ? fn(a, ctx) : { ops: [] }));
   }
   const home = peerId('local');
-  const client = createClient({ clientId: 'c1', build: 't', home, width: 390 });
+  const client = createClient({ clientId: 'c1', build: 't', home, width });
   const shell = createShell({
     client,
     toaster: createToaster(),
@@ -56,7 +69,7 @@ async function start(platform: Platform): Promise<{
     stop();
     shell.dispose();
   });
-  return { client, sent };
+  return { client, peer: mock, sent };
 }
 
 const phone = (kind: 'android' | 'ios'): Platform => nullPlatform({ kind, phone: true, mobile: true });
@@ -184,5 +197,40 @@ for (const look of ['android', 'ios'] as const) {
     await until(() => document.querySelector('[data-pane="list"]')?.textContent?.includes('Review the reconnect fix') === true);
     expect(q('[data-part~="section.crew"]')).toBeNull();
     expect(q('[data-kit="stories"]')).toBeNull();
+  });
+}
+
+// 2026-12-04 (owner): a crew job stays in the phone's Tasks list while it works and once it finishes (filed For later by
+// the member), as on the desktop, in portrait and in landscape: a phone 900 px wide or more lays out split, and there
+// the list nested a member's jobs for other tasks under the rail's crew cards, which no phone draws
+for (const [look, width] of [
+  ['android', 390],
+  ['ios', 390],
+  ['ios', 932],
+] as const) {
+  test(`a_crew_job_stays_in_the_tasks_list_once_it_finishes_on_${look}_at_${width}px`, async () => {
+    const { client, peer } = await startMock(phone(look), width);
+    const list = (): string => document.querySelector('[data-pane="list"]')?.textContent ?? '';
+    // Ada's delegated review, while it works
+    await until(() => list().includes('Review the reconnect fix'));
+    const rows = client.entities.list<{ title: string }>('session')();
+    const id = String(client.entities.keys('session')()[rows.findIndex((r) => r.title.startsWith('Review the reconnect fix'))]);
+    // …and once it lands: finished, filed For later by her
+    const set = (path: string, value: unknown) => ({ op: 'replace' as const, path, value });
+    peer.handle('test.finish', () => ({
+      ops: [
+        {
+          topic: 'list' as never,
+          e: 'session',
+          id,
+          op: 'patch' as const,
+          ops: [set('/state', 'review'), set('/summary/state', 'review'), set('/summary/live', ''), set('/summary/forLater', { at: Date.now(), by: 'crew' }), set('/updated_at', Date.now())],
+        },
+      ],
+    }));
+    await client.commands.run({ id: 'test.finish', owner: () => 'local', optimistic: 'none', pending: 'done' } as never, {} as never);
+    const under = (): string => list().slice(list().indexOf('For later'));
+    await until(() => list().includes('For later') && under().includes('Review the reconnect fix'));
+    expect(list().indexOf('Review the reconnect fix'), 'once, under For later').toBe(list().lastIndexOf('Review the reconnect fix'));
   });
 }

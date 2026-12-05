@@ -9,6 +9,7 @@ import { useTurnMenu, type TurnPhoneMenu, type TurnTool } from './turn-menu.ts';
 import { Icon } from '../content/Icon.tsx';
 import { LinkedText } from '../content/markdown/links.tsx';
 import { Wrap } from '../layout/Stack.tsx';
+import { zoomClose, zoomOpen } from '../motion/zoom.ts';
 import type { IconName } from '../content/icons.ts';
 
 // the full-screen picture viewer, loaded on the first click on a sent picture (it is the answers' viewer too)
@@ -29,6 +30,7 @@ export interface TurnAttachment {
 /** v1 .ask-atts: what went with the prompt, under its words. The pictures open in the media viewer, in their order. */
 function AskAttachments(props: { readonly items: readonly TurnAttachment[] }): JSX.Element {
   const [view, setView] = createSignal<number | undefined>();
+  let box: HTMLDivElement | undefined;
   const pictures = (): { src: string; alt: string }[] => props.items.flatMap((a) => (a.image && a.src ? [{ src: a.src, alt: a.name }] : []));
   const pill = (a: TurnAttachment): JSX.Element => (
     <>
@@ -37,7 +39,7 @@ function AskAttachments(props: { readonly items: readonly TurnAttachment[] }): J
     </>
   );
   return (
-    <div data-kit="ask-atts">
+    <div data-kit="ask-atts" ref={box}>
       <Wrap gap="4" part="turn.atts">
         <For each={props.items}>
           {(a) => (
@@ -61,7 +63,12 @@ function AskAttachments(props: { readonly items: readonly TurnAttachment[] }): J
               }
             >
               {(src) => (
-                <button type="button" data-kit="ask-att-img" title={a.name} onClick={() => setView(Math.max(0, pictures().findIndex((p) => p.src === src())))}>
+                <button
+                  type="button"
+                  data-kit="ask-att-img"
+                  title={a.name}
+                  onClick={(e) => zoomOpen(e.currentTarget.querySelector('img'), () => setView(Math.max(0, pictures().findIndex((p) => p.src === src()))))}
+                >
                   <img src={src()} alt={a.name} loading="lazy" />
                 </button>
               )}
@@ -70,7 +77,11 @@ function AskAttachments(props: { readonly items: readonly TurnAttachment[] }): J
         </For>
       </Wrap>
       <Show when={view() !== undefined}>
-        <MediaViewer list={pictures()} at={view() ?? 0} onClose={() => setView(undefined)} />
+        <MediaViewer
+          list={pictures()}
+          at={view() ?? 0}
+          onClose={(at) => zoomClose(() => (box ? box.querySelectorAll('[data-kit="ask-att-img"] img')[at] : undefined), () => setView(undefined))}
+        />
       </Show>
     </div>
   );

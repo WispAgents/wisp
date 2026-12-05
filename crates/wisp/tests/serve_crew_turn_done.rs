@@ -1,7 +1,8 @@
 //! End-to-end verification of crew turn-end wiring (v1 `#turnDone` / `#ended` / `#sendFollowUps`):
 //! - `{"type":"crew"}` blocks are stripped from `turn.presentation.blocks` before persisting.
 //! - `topic` in a `crew` block renames the job on turn 1.
-//! - `forLater: true` persists `ext["wisp.runtime"]["forLater"]` with `by: "crew"`.
+//! - `forLater: true` is ignored on a check-in you started (Check in now): it lands in Needs you, unread (a scheduled
+//!   check-in's For later is `wisp.crew`'s unit test `a_check_in_you_started_lands_in_needs_you_whatever_its_block_says`).
 //! - `remember`, `notebook`, and `wakeIn` update the member's notebook and `wakeAt`.
 //! - Every finished job records an entry in `member.log`.
 //! - `followUp` sends a message to a linked task, joins the member to that task's delegates, and records `sent`.
@@ -54,14 +55,15 @@ async fn crew_block_is_stripped_and_wires_memory_for_later_topic_log_and_follow_
         tokio::time::sleep(std::time::Duration::from_millis(50)).await;
     };
 
-    // crew block stripped from stored presentation; topic renamed the task; forLater persisted with by: "crew".
+    // crew block stripped from stored presentation; topic renamed the task; Check in now is yours: Needs you, not For later
     let turns = api.cmd("runtime.turns", json!({ "id": checkin_id })).await;
     let blocks = turns[0]["presentation"]["blocks"].as_array().unwrap();
     assert!(blocks.iter().all(|b| b["type"] != "crew"), "crew block must be stripped: {blocks:?}");
     let session = api.cmd("runtime.get", json!({ "id": checkin_id })).await;
     assert_eq!(session["title"], "Daily coding-agent pain check", "crew.topic names turn 1: {session}");
-    assert_eq!(session["ext"]["wisp.runtime"]["forLater"]["by"], "crew", "forLater persisted: {session}");
-    assert!(session["ext"]["wisp.runtime"]["forLater"]["at"].is_i64(), "{session}");
+    assert_eq!(session["ext"]["wisp.crew"]["byYou"], true, "{session}");
+    assert!(session["ext"]["wisp.runtime"].get("forLater").is_none(), "Check in now never lands For later: {session}");
+    assert_eq!((session["state"].as_str(), session["unread"].as_bool()), (Some("review"), Some(true)), "Needs you: {session}");
 
     // Member memory (remember + wakeIn) and log updated.
     let nb = member["notebook"].as_str().unwrap();
@@ -70,7 +72,7 @@ async fn crew_block_is_stripped_and_wires_memory_for_later_topic_log_and_follow_
     let log = member["log"].as_array().unwrap();
     assert_eq!(log.len(), 1, "{log:?}");
     assert_eq!(log[0]["sessionId"], checkin_id);
-    assert_eq!(log[0]["forLater"], true);
+    assert_ne!(log[0]["forLater"], true, "{log:?}");
 
     // 2. Ask Ada in a task (creates a link in m.links), and have her rewrite the notebook and send a followUp to that task.
     let _ = std::fs::remove_file(&block_file);

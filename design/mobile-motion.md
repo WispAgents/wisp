@@ -33,7 +33,7 @@ The browser and the Home Screen web app keep v1's motion (Part B of `design/mobi
 | **Back by gesture** | **Predictive Back** (Android 14+): the page scales 1 → .9, shifts up to (width/20 − 8) dp toward the gesture, corners round to 28 dp, the page under it shows; commit: it fades out while shrinking to .88 (200 ms accelerate); cancel: springs back (250 ms decelerate). | **Edge swipe**: the page follows the finger 1:1, the page under it from −33 % and dimmed; release plays the pop on from there (or reverses). |
 | **Task → Changes, Terminal, PR, Preview, a file** (side panes as pages on a phone) | Shared axis X forward / back. | Push / pop. |
 | **Next / previous task** (swipe, ‹ ›, j/k; replaces, no history) | Shared axis X in the step's direction (next = forward, previous = back). | Both pages slide together a full width (a pager), 400 ms, same curve. During a swipe they follow the finger. |
-| **New task** | *Container transform*: the extended FAB grows into the New task page (450 ms); Back shrinks it into the FAB. | **Sheet** (large detent): slides up on a spring; the page behind scales to .92 and rounds its corners (iOS card sheet). |
+| **New task** | *Container transform*: the extended FAB grows into the New task page (500 ms, over the list); Back shrinks it into the FAB (300 ms). | **Sheet** (large detent): slides up on a spring; the page behind scales to .92 and rounds its corners (iOS card sheet). |
 | **Sheets, pickers, the PR card, task setup** | Bottom sheet up 400 ms emphasized decelerate, down 200 ms emphasized accelerate; the scrim fades with it; drag follows the finger. | Spring up and down (`--spring-smooth`); medium-detent sheets don't scale the page behind. |
 | **Dialogs** | Fade + scale .9 → 1, 300 ms decelerate (already in the kit). | Fade + scale 1.1 → 1 (alert), spring. |
 | **Menus** | Fade + scale-Y from the anchor, 150 ms. | Context menu grows from its source, spring. |
@@ -67,8 +67,8 @@ are 0 when the system turns animations off.
 
 ## How it's built (ADR-0165)
 
-The owner picked **A** (shared axis X) for Android's list → task on 2026-12-04; the container transform stays for the
-New task FAB, not built yet.
+The owner picked **A** (shared axis X) for Android's list → task on 2026-12-04; the container transform is the New
+task FAB's and a picture's.
 
 - **The kind:** `packages/shell/src/frame/nav-motion.ts` (pure, `test/nav-motion.test.ts`) reads it from the nav state
   before and after: deeper = `forward`, shallower = `back`, another task at the same depth = `step-next` / `step-prev`
@@ -112,4 +112,20 @@ New task FAB, not built yet.
     width or a flick commits. The shell sends it on as the same `wisp-back` events, and `boot.ts` goes Back on its
     commit. The touch is followed on the element it started on: Back takes that page out of the document, and a
     detached element's touches no longer reach the window.
-- **Not built yet:** the New task container transform, the picture viewer's container transform.
+- **New task** (Android's container transform): the FAB keeps its box on `<body>` when tapped (`rememberOrigin`,
+  `packages/ui/src/motion/origin.ts`: `data-grow-from` and the insets `--k-from-t/r/b/l`, only while motion is on).
+  The page grows out of it: `clip-path` from the FAB's box and `--radius-lg` to the screen, from the FAB's
+  `--primary-container`, over `--dur-long` emphasized, its content showing from 30 %. A CSS animation on the page as it
+  mounts, not a view transition: the prompt takes focus in the tap, so the keyboard opens (a view transition's update
+  runs a frame later). The stack shows one page, so `Frame` leaves a copy of the list as it was under it (`leave(frame,
+  'under')`, z-index −1, held as long as the grow) for it to grow over. Closing to the list (×, Back), `Frame` leaves
+  the page inside a bare copy of the frame (`leave(main, 'new-task', frame)`: the look's rules still reach it), and it
+  shrinks back into the FAB over `--dur-medium`, its content gone by 30 %. iPhone: New task's sheet slides back down
+  on the page curve. Sending a task from it is the task's page transition. Reduced motion: no grow, no shrink.
+- **A picture** (both looks): opening an image or video block's picture, or a prompt's attached picture, runs a root
+  view transition typed `zoom-in` (`zoomOpen`, `packages/ui/src/motion/zoom.ts`): the thumbnail (`data-zooming`) and
+  the viewer's image share `view-transition-name: media-zoom`, so the picture travels from its place to full screen
+  while the page cross-fades. Closing (`zoom-out`) lands it back on the thumbnail of the picture on screen (the viewer
+  may have been swiped to another). Android: `--dur-medium` emphasized; iPhone: `--dur-long` on the page curve.
+- **The navigation bar** (Android): the selected destination's indicator grows out from its centre (`clip-path` from
+  40 % wide, `--dur-medium` emphasized decelerate), as M3's does.

@@ -131,6 +131,7 @@ impl ResourceKind for AgentKind {
             }
             self.0.kind.apply(call, op).await?;
             self.0.rebuild().await;
+            ops::test_untested(&self.0).await;
             ops::publish(&self.0).await;
             self.0.redetect(Some(&op.name));
             Ok(())
@@ -240,12 +241,14 @@ impl Plugin for AcpPlugin {
             store::install(&store).map_err(WireError::from)?;
             start.kind.ensure()?;
             start.rebuild().await;
+            ops::test_untested(&start).await;
             ops::publish(&start).await;
             // the switch: its harnesses come and go with it
             let w = start.clone();
             ctx.watch_setting(SETTING, move |_| {
                 let st = w.clone();
                 w.ctx.spawn(async move {
+                    ops::test_untested(&st).await;
                     ops::publish(&st).await;
                     st.redetect(None);
                 });

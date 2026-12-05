@@ -3,8 +3,11 @@
 import { expect, test, vi } from 'vitest';
 import { TaskHead } from '../src/index.ts';
 import { mount } from './helpers.tsx';
+// the crumbs' lazy chunk, loaded with the file: in CI's one vitest run over every package, the first mount paid its
+// cold transform inside `landed`'s 1 s wait and timed out (nightly 47497006708)
+import '../src/app/HeadCrumbs.tsx';
 
-// the crumbs come lazily (HeadCrumbs.tsx): wait for them to land
+// the crumbs come lazily (TaskHead's lazy()): wait for them to land
 const landed = (host: Element) => vi.waitFor(() => expect(host.querySelector('[data-kit="sh-crumbs"]')).not.toBeNull());
 
 const head = { title: 'Check key TTLs', color: 'blue', renameLabel: 'Rename', panelLabel: 'Panel', closeLabel: 'Close' } as const;

@@ -9,7 +9,8 @@ import { createTimer } from './content-scope.ts';
 import { KeepButton } from './keep-button.tsx';
 import { mediaKeep } from './keep.ts';
 import { copyImage, fileName, saveFile } from './media-copy.ts';
-import { MediaViewer, mediaSet, type ViewItem } from './Viewer.tsx';
+import { MediaViewer, mediaAt, mediaSet, type ViewItem } from './Viewer.tsx';
+import { zoomClose, zoomOpen } from '../motion/zoom.ts';
 import { useBlocks, useBlockT } from './context.tsx';
 import { opt } from './read.ts';
 import { CantShow, InlineMd } from './rich-ui.tsx';
@@ -114,7 +115,8 @@ export function ImageBlock(props: BlockProps): JSX.Element {
   const bytes = useArrived();
   let img: HTMLImageElement | undefined;
   const open = (): void => {
-    if (img) setView(mediaSet(img));
+    const from = img;
+    if (from) zoomOpen(from, () => setView(mediaSet(from)));
   };
   return (
     <figure data-kit="rb-media" data-card="" data-part="block.image" data-broken={broken() || media.url() === undefined ? '' : undefined}>
@@ -146,7 +148,7 @@ export function ImageBlock(props: BlockProps): JSX.Element {
         </Show>
       </Show>
       <Caption text={caption()} part="block.image.caption" />
-      <Show when={view()}>{(v) => <MediaViewer list={v().list} at={v().at} onClose={() => setView(undefined)} />}</Show>
+      <Show when={view()}>{(v) => <MediaViewer list={v().list} at={v().at} onClose={(at) => zoomClose(() => (img ? mediaAt(img, at) : undefined), () => setView(undefined))} />}</Show>
     </figure>
   );
 }

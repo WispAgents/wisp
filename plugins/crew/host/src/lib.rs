@@ -497,6 +497,35 @@ mod tests {
         assert_eq!(Filed.outcome(&Session::default(), &turn), None, "not a crew job");
     }
 
+    /// A scheduled check-in's digest may go For later; one you started with Check in now (`byYou`) lands in Needs you,
+    /// whatever its crew block says (owner, 2026-12-05).
+    #[test]
+    fn a_check_in_you_started_lands_in_needs_you_whatever_its_block_says() {
+        let turn_with = |block: serde_json::Value| wisp_runtime_api::model::Turn {
+            presentation: Some(serde_json::from_value(serde_json::json!({ "v": 1, "blocks": [block] })).unwrap()),
+            ..wisp_runtime_api::model::Turn::default()
+        };
+        let session = |by_you: bool| {
+            let job = CrewExt { id: "m1".into(), job: wisp_crew_api::JobKind::Checkin, by_you, ..CrewExt::default() };
+            let mut s = Session::default();
+            s.ext.insert(wisp_crew_api::PLUGIN_ID.into(), serde_json::to_value(&job).unwrap());
+            s
+        };
+        let later = turn_with(serde_json::json!({ "type": "crew", "forLater": true }));
+        let quiet = turn_with(serde_json::json!({ "type": "crew", "quiet": true }));
+        assert_eq!(
+            Filed.outcome(&session(false), &later),
+            Some(Outcome { quiet: false, filed: false, later: true }),
+            "scheduled: For later"
+        );
+        assert_eq!(Filed.outcome(&session(true), &later), Some(Outcome { quiet: false, filed: false, later: false }), "yours: Needs you");
+        assert_eq!(
+            Filed.outcome(&session(true), &quiet),
+            Some(Outcome { quiet: false, filed: false, later: false }),
+            "never archived quiet"
+        );
+    }
+
     #[test]
     fn a_member_is_made_from_v1s_body_and_found_by_handle() {
         let st = State::new();
