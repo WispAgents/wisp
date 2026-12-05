@@ -1,11 +1,19 @@
-// The Capacitor iPhone app (mobile/ios, ADR-0065 build step 10). Its Swift side is glue only; until it
-// grows its own plugins, everything here is a stock Capacitor plugin or the WKWebView's own browser API.
+// The Capacitor iPhone app (mobile/ios, ADR-0065 build step 10, ADR-0173). Its Swift side is the app's WispSsh plugin
+// (mobile/ios/App/App/WispSshPlugin.swift); everything else here is a stock Capacitor plugin or the WKWebView's own
+// browser API.
 
 import { browserPlatform } from './browser.ts';
-import { capacitorPlatform } from './capacitor.ts';
+import { capacitorPlatform, pluginFn } from './capacitor.ts';
 import type { Platform, PlatformWindow } from './types.ts';
 
 export function iosPlatform(w: PlatformWindow): Platform {
   const base = browserPlatform(w);
-  return { ...capacitorPlatform(w, 'ios', (url) => base.openExternal(url)), apple: true };
+  // Safari through the app's plugin: a WKWebView's window.open from a promise (the sign-in's, after the device code
+  // arrives) is no click, and may be held as an unasked popup. An app without it still opens the tab.
+  const open = pluginFn(w.Capacitor, 'WispSsh', 'openExternal');
+  const openExternal = (url: string): void => {
+    if (open) void open({ url }).catch(() => base.openExternal(url));
+    else base.openExternal(url);
+  };
+  return { ...capacitorPlatform(w, 'ios', openExternal), apple: true };
 }
