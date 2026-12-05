@@ -19,6 +19,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   away when you let go, or grows back if you change your mind (predictive Back). On the iPhone, swiping from the left
   edge drags the task off to the right over the list, as in Apple's own apps; let go past halfway or flick to go back.
   The iPhone's Back and the previous task also slide again instead of shrinking like a menu (ADR-0165 §4).
+- **More motion in the phone apps** (with *Animations* on). On Android, the New task button grows into the New task
+  page over the task list and shrinks back into the button when you close it, and the tab bar's highlight grows out
+  from the middle when you switch tabs. On the iPhone, the New task sheet slides back down when you close it. On both,
+  a picture opens by growing out of its thumbnail and closes back into it (ADR-0165, `design/mobile-motion.md`).
 - Other agents (ACP): a signed-out agent signs in without leaving wisp. Its detail in Settings → Agents lists the
   agent's own ways to sign in: *Sign in* opens its sign-in page (or runs its login and shows the page and the code,
   with a box for a code to type back), *Add key* keeps its key in secrets.json. A sign-in that works runs the turn

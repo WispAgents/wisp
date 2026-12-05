@@ -66,6 +66,16 @@
   :root[data-platform='ios'] [data-kit='listbox'][data-state='open'],
   :root[data-platform='ios'] [data-kit='popover'][data-state='open'] { transform-origin: var(--transform-origin, top center); animation: k-ios-menu-in var(--spring-snappy-dur) var(--spring-snappy); }
 
+  /* a picture opens out of its thumbnail and closes back into it (motion/zoom.ts, the Photos zoom): one shared element
+     on the page curve, the page cross-fading under it */
+  :root[data-platform='ios']:active-view-transition-type(zoom-in) [data-zooming],
+  :root[data-platform='ios']:active-view-transition-type(zoom-in) [data-kit='viewer-img'] { view-transition-name: media-zoom; }
+  :root[data-platform='ios']:active-view-transition-type(zoom-out) [data-zooming],
+  :root[data-platform='ios']:active-view-transition-type(zoom-out) [data-kit='viewer-img'] { view-transition-name: media-zoom; }
+  :root[data-platform='ios']::view-transition-group(media-zoom) { animation-duration: var(--dur-long); animation-timing-function: cubic-bezier(0.32, 0.72, 0, 1); }
+  :root[data-platform='ios']::view-transition-old(media-zoom),
+  :root[data-platform='ios']::view-transition-new(media-zoom) { animation-duration: var(--dur-short); height: 100%; object-fit: contain; }
+
   /* Overlays leave as they came (ADR-0165): motion/leave.ts lays a copy where the overlay was, then this plays its exit */
   :root[data-platform='ios'] [data-leaving][data-leave-wrap] { pointer-events: none !important; } /* !important: a leaving copy is never a target, whatever its positioner says */
   :root[data-platform='ios'] [data-leaving]:not([data-leave-wrap]) { position: fixed !important; inset: auto !important; left: var(--k-leave-x) !important; top: var(--k-leave-y) !important; width: var(--k-leave-w) !important; height: var(--k-leave-h) !important; min-width: 0 !important; max-width: none !important; max-height: none !important; margin: var(--space-0) !important; z-index: var(--z-overlay) !important; pointer-events: none !important; transition: none !important; } /* !important: a leaving copy (motion/leave.ts) must drop every rule of the overlay it copies: higher-specificity look rules (the dialog's :not()s) */
@@ -88,7 +98,12 @@
   @media (prefers-reduced-motion: reduce) {
     :root[data-platform='ios'] [data-leaving],
     :root[data-platform='ios'] [data-leaving] > [data-kit] { animation: none !important; }
+    :root[data-platform='ios'] [data-leaving] [data-kit='frame-pane'] { animation: none !important; }
+    :root[data-platform='ios']::view-transition-group(media-zoom) { animation: none; }
   }
+  /* New task's sheet slides back down when it closes (the frame's copy holds it where it was) */
+  :root[data-platform='ios'] [data-leaving='new-task'][data-leave-wrap] { position: fixed !important; inset: 0 !important; z-index: var(--z-overlay) !important; background: transparent !important; } /* !important: the frame's copy only holds the leaving page where it was */
+  :root[data-platform='ios'] [data-leaving='new-task'] [data-kit='frame-pane'][data-pane='main'] { animation: k-ios-sheet-out var(--dur-long) cubic-bezier(0.32, 0.72, 0, 1) both !important; } /* !important: over the sheet's own entrance */
   @keyframes k-ios-sheet-out { to { transform: translateY(100%); } }
   /* a menu's own names: the page's pop (k-ios-pop-out) slides; one name, one animation per look */
   @keyframes k-ios-menu-in { from { opacity: 0; transform: scale(0.6); } }
