@@ -511,7 +511,7 @@ turn. When a screen or feature contradicts one, that's a bug: fix it toward the 
   Sign-in and start-error fixes inside wisp (owner, 2026-12-04; ADR-0164): **done** — `acp.signIn|signInInput|signInCancel`
   from the agent's `authMethods`, its detail's and `shell.runner:signin`'s rows, `TestResult.fix` with one button.
   Tried with real registry agents (2026-12-04): Claude Agent ran a task; Gemini CLI's and Codex ACP's key-in-`authenticate`
-  methods fixed, gateway methods hidden (ADR-0166). **To do:** Gemini's *Vertex AI* method; ACP agents named by id (not name) on the task
+  methods fixed, gateway methods hidden (ADR-0166). Gemini's *Vertex AI* signs in with its env (ADR-0167). **To do:** ACP agents named by id (not name) on the task
   screens; the agents list says Ready before an ACP agent's first Test answers.
   **To do:** map wisp's mode to the agent's ACP session modes (opencode runs shell without asking in Edits); binary archives
 

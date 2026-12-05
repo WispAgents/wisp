@@ -41,6 +41,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- Other agents (ACP): Gemini CLI's *Vertex AI* asks for what it needs: an express-mode API key, or a Google Cloud
+  project and location. With a project and no Google Cloud sign-in on the computer, wisp runs Google's own login
+  (`gcloud auth application-default login`) in the same sign-in box. It used to say it signed in, then fail on the
+  first message (ADR-0167).
 - **Check in now opens the check-in task.** Tapping *Check in now* on a crew member's page on Android, iPhone, web,
   desktop or in the TUI started the check-in in the background without opening it or showing pending feedback (leaving
   you on the Wakes or How they work tab). The button now shows pending state while starting, opens the new check-in

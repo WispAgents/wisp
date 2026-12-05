@@ -106,6 +106,23 @@ describe('sign-in', () => {
     expect(keyValues(key, { API_KEY: 'a', REGION: 'eu' }).values).toHaveLength(2);
   });
 
+  it("sends a one-of method only when one of its groups is filled (Vertex AI, ADR-0167)", () => {
+    const vertex = {
+      id: 'vertex-ai',
+      name: 'Vertex AI',
+      kind: 'key' as const,
+      vars: [
+        { name: 'GOOGLE_API_KEY', label: 'API key (express mode)', secret: true, optional: true },
+        { name: 'GOOGLE_CLOUD_PROJECT', label: 'Project', secret: false, optional: true },
+        { name: 'GOOGLE_CLOUD_LOCATION', label: 'Location', secret: false, optional: true },
+      ],
+      oneOf: [['GOOGLE_API_KEY'], ['GOOGLE_CLOUD_PROJECT', 'GOOGLE_CLOUD_LOCATION']],
+    };
+    expect(keyValues(vertex, { GOOGLE_CLOUD_PROJECT: 'p' }).oneOf).toEqual([['API key (express mode)'], ['Project', 'Location']]);
+    expect(keyValues(vertex, { GOOGLE_API_KEY: 'k' })).toEqual({ values: [{ key: 'GOOGLE_API_KEY', value: 'k', secret: true }] });
+    expect(keyValues(vertex, { GOOGLE_CLOUD_PROJECT: 'p', GOOGLE_CLOUD_LOCATION: ' us-central1 ' }).oneOf).toBeUndefined();
+  });
+
   it("a signed-out test's words no longer send you to a terminal", () => {
     expect(testSays({ name: 'Gemini', testing: false, test: base })).toEqual({ kind: 'signedOut', who: 'Gemini', how: '' });
   });

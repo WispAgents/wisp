@@ -76,9 +76,10 @@
     },
     "acp.SpecAuth": {
       "additionalProperties": false,
-      "description": "The method, and its key as `${secret:NAME}`.",
+      "description": "The method, and its key as `${secret:NAME}` (none when the method is only chosen).",
       "properties": {
         "key": {
+          "description": "none: the method is only chosen, its values are in the env (ADR-0167)",
           "type": "string"
         },
         "method": {
@@ -86,8 +87,7 @@
         }
       },
       "required": [
-        "method",
-        "key"
+        "method"
       ],
       "type": "object"
     },
