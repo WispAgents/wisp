@@ -5,6 +5,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+
+- **A Claude Code agent's question waits for your answer again.** Claude Code gave up on wisp's `ask_user` after 60
+  seconds ("The operation timed out."), so an answer sent after that was shown as answered but never reached the
+  agent, which went on without it. wisp now gives Claude Code's calls to its tools as long as a question waits (as
+  Codex, Copilot, Grok and opencode already had), which also covers a `delegate` or `wisp_launch` that waits on its
+  subtasks.
+
 ## [1.0.0-alpha.28] - 2026-12-05
 
 ### Added
