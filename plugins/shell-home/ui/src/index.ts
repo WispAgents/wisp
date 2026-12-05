@@ -8,6 +8,13 @@ import type { NotifierDeps } from './notify.ts';
 
 export type { NotifierDeps } from './notify.ts';
 
+/** Whether wisp is in front, for the notifier's `focused`: the page is shown and has focus. Focus alone isn't it: the
+ * Android app's WebView keeps `document.hasFocus()` true after Home sends the app to the background, so a task that
+ * finished or asked then never made a system notification, only a toast nobody saw. */
+export function inFront(doc: Pick<Document, 'visibilityState' | 'hasFocus'>): boolean {
+  return doc.visibilityState === 'visible' && doc.hasFocus();
+}
+
 /** Starts the notifier (./notify.ts), which loads apart from the first page (ADR-0011): it watches what changes from
  * then on, so a few milliseconds later misses nothing. Returns its stop. */
 export function startNotifier(d: NotifierDeps): () => void {
