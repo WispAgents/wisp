@@ -71,6 +71,77 @@ async fn an_address_is_added_and_emailed_the_link_once_however_often_it_asks() {
 }
 
 #[tokio::test]
+async fn by_hand_a_request_waits_with_no_email_until_the_operator_adds_it() {
+    let (ea, g, m, _) = access(30, true);
+    let ea = ea.by_hand(true);
+    // asked: kept, no group, no email, no link (it wouldn't open for them yet)
+    assert_eq!(ea.request("ada@x.dev").await, Access::Requested);
+    assert_eq!(ea.sweep().await, 0);
+    assert_eq!(state(&ea, "ada@x.dev"), ("pending".into(), 0));
+    assert!(g.added.lock().unwrap().is_empty() && m.sent.lock().unwrap().is_empty());
+    // the operator put it on the Play list: the link goes out now, once
+    assert_eq!(ea.mark_added("Ada@X.dev ").await.unwrap(), "sent");
+    assert_eq!(ea.mark_added("ada@x.dev").await.unwrap(), "sent");
+    assert_eq!(m.sent.lock().unwrap().len(), 1);
+    assert!(g.added.lock().unwrap().is_empty());
+    // asking again after that answers added: the link works for them now
+    assert_eq!(ea.request("ada@x.dev").await, Access::Added);
+    // someone added by hand who never asked here is emailed too; a non-address is refused
+    assert_eq!(ea.mark_added("bob@x.dev").await.unwrap(), "sent");
+    assert!(ea.mark_added("not an address").await.is_err());
+    assert_eq!(m.sent.lock().unwrap().len(), 2);
+}
+
+#[tokio::test]
+async fn by_hand_past_the_hours_cap_the_sweep_sends_the_added_ones_later() {
+    let (ea, _, m, clock) = access(1, true);
+    let ea = ea.by_hand(true);
+    ea.request("a@x.dev").await;
+    ea.request("b@x.dev").await;
+    assert_eq!(ea.mark_added("a@x.dev").await.unwrap(), "sent");
+    assert_eq!(ea.mark_added("b@x.dev").await.unwrap(), "added");
+    clock.advance(HOUR_MS);
+    assert_eq!(ea.sweep().await, 1);
+    assert_eq!(state(&ea, "b@x.dev"), ("sent".into(), 0));
+    assert_eq!(m.sent.lock().unwrap().len(), 2);
+}
+
+#[tokio::test]
+async fn a_group_people_join_themselves_is_in_the_answer_and_the_email_before_the_opt_in_link() {
+    const JOIN: &str = "https://groups.google.com/g/wisp-android-testers";
+    let (ea, g, m, _) = access(30, true);
+    let ea = ea.joined_at(Some(JOIN.into()));
+    assert_eq!(ea.request("ada@x.dev").await, Access::Added);
+    assert_eq!(ea.first_link(), JOIN);
+    let sent = m.sent.lock().unwrap().clone();
+    assert_eq!(sent.len(), 1);
+    let text = &sent[0].2;
+    // the group first, then the opt-in link
+    let (j, l) = (text.find(JOIN).unwrap(), text.find(LINK).unwrap());
+    assert!(j < l && text.contains("Join group"));
+    // the fake group is the one given here; from_config puts SelfJoin there, which adds nobody
+    assert_eq!(*g.added.lock().unwrap(), ["ada@x.dev"]);
+}
+
+#[tokio::test]
+async fn from_config_with_a_join_url_needs_no_service_account() {
+    let c: EarlyAccessConfig = serde_json::from_value(json!({
+        "android": { "optInUrl": LINK, "group": "wisp-android-testers@googlegroups.com",
+                     "joinUrl": "https://groups.google.com/g/wisp-android-testers" }
+    }))
+    .unwrap();
+    let ea = EarlyAccess::from_config(Some(&c), &Env::new(), Arc::new(Db::memory().unwrap()), ManualClock::new(1)).unwrap().unwrap();
+    assert_eq!(ea.first_link(), "https://groups.google.com/g/wisp-android-testers");
+    // no mail set up: kept and added, nothing sent
+    assert_eq!(ea.request("bob@x.dev").await, Access::Added);
+    let bad: EarlyAccessConfig = serde_json::from_value(json!({
+        "android": { "optInUrl": LINK, "group": "g@googlegroups.com", "joinUrl": "http://groups.google.com/g/x" }
+    }))
+    .unwrap();
+    assert!(EarlyAccess::from_config(Some(&bad), &Env::new(), Arc::new(Db::memory().unwrap()), ManualClock::new(1)).is_err());
+}
+
+#[tokio::test]
 async fn a_group_that_refuses_leaves_it_requested_and_the_sweep_finishes_it() {
     let (ea, g, m, _) = access(30, true);
     g.down.store(true, Ordering::SeqCst);

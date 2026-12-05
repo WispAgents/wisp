@@ -14,6 +14,9 @@
 //!
 //! - `wisp-grid waitlist [--data DIR]`: who's waiting for a seat or for the phone apps, and who wants more machines (Add a cloud machine).
 //!
+//! - `wisp-grid early-access added EMAIL… [--data DIR]`: with `earlyAccess.android.byHand`, says these addresses are now
+//!   on the Android track's testers list in Play Console, and emails each the opt-in link (once; ADR-0169).
+//!
 //! - `wisp-grid auth show|check|apply` and `wisp-grid user list|disable|enable|signout` (`cli_admin.rs`, ADR-0152);
 //!   `wisp-grid audit` and `wisp-grid backup` (ADR-0153).
 //!
@@ -70,6 +73,17 @@ pub async fn main(args: Vec<String>) -> i32 {
             }
             Err(e) => {
                 eprintln!("  ✗ wisp-grid waitlist: {e}");
+                1
+            }
+        },
+        Some("early-access") => match early_access_added(&args).await {
+            Ok(text) => {
+                use std::io::Write as _;
+                let _ = std::io::stdout().write_all(text.as_bytes());
+                0
+            }
+            Err(e) => {
+                eprintln!("  ✗ wisp-grid early-access: {e}");
                 1
             }
         },
@@ -306,6 +320,49 @@ fn waitlist(data: Option<PathBuf>) -> crate::Result<String> {
     let clock = crate::clock::system();
     let db = std::sync::Arc::new(crate::db::Db::open(&cfg.data_dir, clock.now_ms())?);
     crate::wishes::report(&crate::accounts::Accounts { db, clock, telemetry: None })
+}
+
+/// `wisp-grid early-access added EMAIL… [--data DIR]`: each address is on the testers list now; email it the link.
+async fn early_access_added(args: &[String]) -> crate::Result<String> {
+    let mut emails = Vec::new();
+    let mut skip = false;
+    for a in args.iter().skip(1) {
+        if std::mem::take(&mut skip) {
+            continue;
+        }
+        skip = a == "--data";
+        if !skip && !a.starts_with("--data=") {
+            emails.push(a.as_str());
+        }
+    }
+    let ("added", rest) = emails.split_first().map_or(("", &[][..]), |(w, r)| (*w, r)) else {
+        return Err(crate::bad("usage: wisp-grid early-access added EMAIL… [--data DIR]", 400));
+    };
+    if rest.is_empty() {
+        return Err(crate::bad("usage: wisp-grid early-access added EMAIL… [--data DIR]", 400));
+    }
+    let data = flag(args, "--data").map(PathBuf::from);
+    let cfg = crate::config::load(crate::config::LoadOptions { data_dir: data, ..crate::config::LoadOptions::default() })?;
+    let clock = crate::clock::system();
+    let db = std::sync::Arc::new(crate::db::Db::open(&cfg.data_dir, clock.now_ms())?);
+    let Some(ea) =
+        crate::early_access::EarlyAccess::from_config(cfg.file_cfg.early_access.as_ref(), &crate::config::process_env(), db, clock)?
+    else {
+        return Err(crate::bad("grid.json has no earlyAccess.android", 400));
+    };
+    let mut out = String::new();
+    for e in rest {
+        let line = match ea.mark_added(e).await {
+            Ok(s) if s == "sent" => format!("  ✓ {e}: on the list, link emailed\n"),
+            Ok(s) if s == "added" => {
+                format!("  ◌ {e}: on the list; the email waits (no mail set up, the hour's cap, or it failed: see `wisp-grid waitlist`)\n")
+            }
+            Ok(s) => format!("  ✗ {e}: {s}\n"),
+            Err(err) => format!("  ✗ {e}: {err}\n"),
+        };
+        out.push_str(&line);
+    }
+    Ok(out)
 }
 
 async fn serve(data: Option<PathBuf>) -> crate::Result<()> {

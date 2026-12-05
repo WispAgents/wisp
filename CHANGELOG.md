@@ -11,6 +11,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   id, and the `.p8` from an env var or file); its sign-in page then shows *Continue with Apple*, first on an iPhone,
   iPad or Mac. Accounts are keyed by Apple's user id, never the (possibly hidden) email; the name Apple sends the
   first time becomes the account's name. Off unless listed (ADR-0172).
+- **Android early access without anyone adding you (grid).** `earlyAccess.android.joinUrl` points at a testers group
+  anyone can join (a `@googlegroups.com` group, which Play takes where a custom-domain Workspace group is refused): the
+  email and the app's button send you there first (one tap, *Join group*), then to Google Play's *Become a tester*. No
+  service account, no one adding addresses by hand (ADR-0169).
 - **Password sign-in for app store reviewers (grid).** A grid can set `auth.reviewer` in grid.json (a username and a
   password hash from `wisp-grid hash-password`) so Google Play's and Apple's reviewers sign in to one account at
   `/signin/password`; off unless set, 5 tries a minute per address (ADR-0170).
@@ -33,6 +37,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Android early access no longer emails a link that doesn't open yet.** A grid whose Play testers are an email
+  list it fills by hand sets `earlyAccess.android.byHand`: a request is kept with no email and no link (the app and
+  site say the link comes once you're on the testers list), and `wisp-grid early-access added EMAIL…` emails each
+  address the opt-in link once it's on the list in Play Console (ADR-0169).
 - **The phone app works with a computer over SSH.** It connected, but the computer stayed Offline: wisp gave the
   app no token to prove itself and refused its page's requests. wisp now writes a token to `server.json` (now readable
   by you alone) that the app sends, and only that token lets the app's page read wisp.

@@ -54,9 +54,13 @@ pub struct EarlyAccess {
     clock: SharedClock,
     /// the closed track's opt-in link
     pub link: String,
+    /// `joinUrl`: the testers group people join themselves, before the opt-in link
+    pub join: Option<String>,
     testers: Arc<dyn Testers>,
     mailer: Option<Arc<dyn Mailer>>,
     per_hour: i64,
+    /// `byHand`: the operator adds each address in Play Console and says so (`mark_added`); requests just wait
+    by_hand: bool,
     /// one address at a time through the steps, so two posts of one address add it once and email it once
     busy: tokio::sync::Mutex<()>,
 }
@@ -67,15 +71,26 @@ impl std::fmt::Debug for EarlyAccess {
     }
 }
 
-/// The email: what to do with the link, and that it won't come again.
-pub fn email_text(email: &str, link: &str) -> (String, String) {
+/// The email: what to do with the link (after joining the group, when people join it themselves), and that it won't
+/// come again.
+pub fn email_text(email: &str, link: &str, join: Option<&str>) -> (String, String) {
+    let steps = match join {
+        Some(join) => format!(
+            "1. Signed in to Google as {email}, join the testers group (one tap, \"Join group\"):\n   {join}\n\
+             2. Then on your Android phone, signed in to Google Play as {email}, open:\n   {link}\n\
+             3. Tap \"Become a tester\", then \"Download it on Google Play\".\n\n"
+        ),
+        None => format!(
+            "1. On your Android phone, signed in to Google Play as {email}, open:\n   {link}\n\
+             2. Tap \"Become a tester\", then \"Download it on Google Play\".\n\n"
+        ),
+    };
     (
         "Your early access to wisp for Android".to_owned(),
         format!(
             "You asked for early access to the wisp app for Android, and you're in.\n\n\
-             1. On your Android phone, signed in to Google Play as {email}, open:\n   {link}\n\
-             2. Tap \"Become a tester\", then \"Download it on Google Play\".\n\n\
-             Google Play can take a few minutes to let you in after this email.\n\n\
+             {steps}\
+             Google Play can take a few minutes to let you in.\n\n\
              If you didn't ask for this, ignore this email: you won't get another one.\n\n\
              wisp · https://trywisp.dev\n"
         ),
@@ -91,7 +106,26 @@ impl EarlyAccess {
         mailer: Option<Arc<dyn Mailer>>,
         per_hour: i64,
     ) -> Self {
-        Self { db, clock, link, testers, mailer, per_hour: per_hour.max(1), busy: tokio::sync::Mutex::new(()) }
+        Self { db, clock, link, join: None, testers, mailer, per_hour: per_hour.max(1), by_hand: false, busy: tokio::sync::Mutex::new(()) }
+    }
+
+    /// People join the testers group themselves at `join` (`joinUrl`): nothing to add, the email sends them there.
+    #[must_use]
+    pub fn joined_at(mut self, join: Option<String>) -> Self {
+        self.join = join;
+        self
+    }
+
+    /// The link an answer gives: the group to join first, when people join it themselves; else the opt-in link.
+    pub fn first_link(&self) -> &str {
+        self.join.as_deref().unwrap_or(&self.link)
+    }
+
+    /// Requests wait for the operator (`byHand`) instead of going into the group.
+    #[must_use]
+    pub fn by_hand(mut self, on: bool) -> Self {
+        self.by_hand = on;
+        self
     }
 
     /// grid.json's `earlyAccess`, its secrets read now. None without `android` (no early access to give); an error
@@ -103,9 +137,19 @@ impl EarlyAccess {
             return Err(GridError::Config("earlyAccess.android: needs optInUrl (https://…) and group (its address)".into()));
         }
         let http = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build().unwrap_or_default();
-        let testers = Arc::new(CloudIdentity::from(a, env, http.clone())?);
+        let join = a.join_url.clone().filter(|u| !u.trim().is_empty());
+        if join.as_deref().is_some_and(|u| !u.starts_with("https://")) {
+            return Err(GridError::Config("earlyAccess.android.joinUrl: needs https://…".into()));
+        }
+        // a group people join themselves has nothing to add them with
+        let testers: Arc<dyn Testers> =
+            if join.is_some() { Arc::new(SelfJoin) } else { Arc::new(CloudIdentity::from(a, env, http.clone())?) };
         let mailer = c.mail.as_ref().map(|m| mailer_of(m, env, http)).transpose()?;
-        Ok(Some(Self::new(db, clock, a.opt_in_url.clone(), testers, mailer, c.send_per_hour.unwrap_or(30))))
+        Ok(Some(
+            Self::new(db, clock, a.opt_in_url.clone(), testers, mailer, c.send_per_hour.unwrap_or(30))
+                .by_hand(a.by_hand == Some(true))
+                .joined_at(join),
+        ))
     }
 
     /// `email` (already checked and lowercased by the waitlist) asked for the Android app.
@@ -126,6 +170,10 @@ impl EarlyAccess {
         let state: Option<String> =
             self.db.with(|c| c.query_row("SELECT state FROM app_access WHERE email = ?1", [email], |r| r.get(0)).optional()).ok().flatten();
         let Some(mut state) = state else { return Access::Requested };
+        // by hand, only the operator moves an address on (`mark_added`): until then no email and no link
+        if state == "pending" && self.by_hand {
+            return Access::Requested;
+        }
         if state == "pending" {
             let now = self.clock.now_ms();
             match self.testers.add(email, now).await {
@@ -145,7 +193,7 @@ impl EarlyAccess {
             && self.sent_last_hour() < self.per_hour
         {
             let now = self.clock.now_ms();
-            let (subject, text) = email_text(email, &self.link);
+            let (subject, text) = email_text(email, &self.link, self.join.as_deref());
             match m.send(email, &subject, &text, now).await {
                 Ok(()) => self.set(email, "UPDATE app_access SET state = 'sent', sent_at = ?2, last_error = NULL WHERE email = ?1", now),
                 Err(e) => {
@@ -155,6 +203,27 @@ impl EarlyAccess {
             }
         }
         Access::Added
+    }
+
+    /// The operator added `email` to the track's testers by hand: from now on it's `added`, and the link goes out now
+    /// (or with the sweep, past the hour's cap). Answers where it stands: `sent`, `added` (the email waits) or `pending`.
+    /// An address emailed before isn't emailed again.
+    pub async fn mark_added(&self, email: &str) -> Result<String> {
+        let email = email.trim().to_lowercase();
+        if !email.contains('@') || email.chars().any(char::is_whitespace) {
+            return Err(GridError::Config(format!("{email:?} isn't an email address")));
+        }
+        let now = self.clock.now_ms();
+        self.db.with(|c| {
+            c.execute(
+                "INSERT INTO app_access (email, state, created_at, added_at) VALUES (?1, 'added', ?2, ?2)
+                 ON CONFLICT(email) DO UPDATE SET state = 'added', added_at = ?2, attempts = 0, last_error = NULL
+                 WHERE state = 'pending'",
+                params![email, now],
+            )
+        })?;
+        self.step(&email).await;
+        self.db.with(|c| c.query_row("SELECT state FROM app_access WHERE email = ?1", [&email], |r| r.get(0)))
     }
 
     fn set(&self, email: &str, sql: &str, now: i64) {
@@ -186,10 +255,10 @@ impl EarlyAccess {
             .db
             .with(|c| {
                 let mut s = c.prepare(
-                    "SELECT email FROM app_access WHERE (state = 'pending' OR (state = 'added' AND ?1)) AND attempts < ?2
+                    "SELECT email FROM app_access WHERE ((state = 'pending' AND NOT ?3) OR (state = 'added' AND ?1)) AND attempts < ?2
                      ORDER BY created_at LIMIT 20",
                 )?;
-                s.query_map(params![mail, MAX_ATTEMPTS], |r| r.get(0))?.collect()
+                s.query_map(params![mail, MAX_ATTEMPTS, self.by_hand], |r| r.get(0))?.collect()
             })
             .unwrap_or_default();
         for e in &due {
@@ -265,6 +334,16 @@ impl CloudIdentity {
 /// Google's `{error: {message}}`, short.
 fn google_message(v: &Value) -> String {
     v.pointer("/error/message").and_then(Value::as_str).unwrap_or("no message").chars().take(200).collect()
+}
+
+/// A group anyone can join (`joinUrl`): people add themselves, so there's nothing to do here.
+struct SelfJoin;
+
+#[async_trait]
+impl Testers for SelfJoin {
+    async fn add(&self, _email: &str, _now_ms: i64) -> std::result::Result<(), String> {
+        Ok(())
+    }
 }
 
 #[async_trait]

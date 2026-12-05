@@ -24,6 +24,13 @@ on:
         description: A nightly's version, stamped into npm/wisp-agents/package.json before the build; empty keeps its own
         type: string
         default: ''
+    # The Mac app's Developer ID and notarization (the mac job's "Import the Developer ID"). All optional.
+    secrets:
+      MACOS_CERTIFICATE: { required: false } # the Developer ID Application certificate and key, a .p12, base64
+      MACOS_CERTIFICATE_PASSWORD: { required: false } # the .p12's password
+      APPLE_API_KEY: { required: false } # an App Store Connect API key (.p8 text) notarytool signs in with
+      APPLE_API_KEY_ID: { required: false }
+      APPLE_API_ISSUER: { required: false }
 
 permissions:
   contents: read
@@ -56,10 +63,43 @@ jobs:
           node npm/scripts/release.mjs stamp-cargo "${{ inputs.version }}"
           cargo update --workspace
       - run: npm ci # the web build the app carries (desktop/scripts/package.mjs)
+      # The Developer ID goes into a keychain of this run's own, and the App Store Connect API key into a file, so
+      # package.mjs signs, notarizes and staples (a browser download then opens without the "can't verify" warning).
+      # Without the secrets (a fork, a repo not set up yet) the app is signed ad hoc, as before.
+      - name: Import the Developer ID
+        env:
+          CERT: ${{ secrets.MACOS_CERTIFICATE }}
+          CERT_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          API_KEY: ${{ secrets.APPLE_API_KEY }}
+          API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: |
+          if [ -z "$CERT" ]; then echo "::notice::No MACOS_CERTIFICATE secret: the Mac app is signed ad hoc and not notarized"; exit 0; fi
+          keychain="$RUNNER_TEMP/wisp-sign.keychain-db"
+          pass=$(openssl rand -hex 24)
+          echo "$CERT" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$pass" "$keychain"
+          security set-keychain-settings -lut 7200 "$keychain"
+          security unlock-keychain -p "$pass" "$keychain"
+          security import "$RUNNER_TEMP/cert.p12" -k "$keychain" -P "$CERT_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$pass" "$keychain" >/dev/null
+          security list-keychains -d user -s "$keychain" login.keychain-db
+          rm "$RUNNER_TEMP/cert.p12"
+          identity=$(security find-identity -v -p codesigning "$keychain" | awk -F'"' '/Developer ID Application/ { print $2; exit }')
+          [ -n "$identity" ] || { echo "::error::MACOS_CERTIFICATE holds no Developer ID Application identity"; exit 1; }
+          echo "$API_KEY" > "$RUNNER_TEMP/AuthKey.p8"
+          { echo "MAC_SIGN_IDENTITY=$identity"; echo "APPLE_API_KEY_PATH=$RUNNER_TEMP/AuthKey.p8"
+            echo "APPLE_API_KEY_ID=$API_KEY_ID"; echo "APPLE_API_ISSUER=$API_ISSUER"; } >> "$GITHUB_ENV"
+          echo "Signing as $identity"
       - run: node desktop/scripts/package.mjs --target aarch64-apple-darwin
       # Free arm64 Cargo build dirs (~5 GB) before building x86_64 so hdiutil has disk headroom.
       - run: rm -rf target/aarch64-apple-darwin desktop/src-tauri/target/aarch64-apple-darwin
       - run: node desktop/scripts/package.mjs --target x86_64-apple-darwin
+      - name: Remove the signing keychain
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/wisp-sign.keychain-db" ]; then security delete-keychain "$RUNNER_TEMP/wisp-sign.keychain-db"; fi
+          rm -f "$RUNNER_TEMP/AuthKey.p8"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: desktop-mac
