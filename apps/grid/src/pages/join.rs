@@ -20,6 +20,13 @@ pub(super) struct Join<'a> {
     pub in_app: Option<&'a InApp>,
     /// the way this browser signed in last (`wisp_last_way`), first with a Last used tag (#10)
     pub last: &'a str,
+    /// an iPhone, iPad or Mac (its User-Agent): Apple comes first (ADR-0172)
+    pub apple_device: bool,
+}
+
+/// An iPhone, iPad or Mac by its User-Agent (an iPad's Safari says Macintosh).
+pub(super) fn apple_device(ua: &str) -> bool {
+    ["iPhone", "iPad", "Macintosh"].iter().any(|d| ua.contains(d))
 }
 
 /// A provider's logo: its own icon, else the one before a `:` (`oidc:corp`), else a key (dev: code).
@@ -29,25 +36,26 @@ pub(super) fn logo(id: &str) -> &'static str {
 }
 
 /// The way this browser used last first (so a returning person doesn't make a second account with another one), then
-/// GitHub, dev last, the rest as the grid lists them; Google left out in an app's browser, where its sign-in can only
+/// Apple on an Apple device (ADR-0172), then GitHub, dev last, the rest as the grid lists them; Google left out in an app's browser, where its sign-in can only
 /// fail (it refuses web views).
-fn ordered<'p>(providers: &'p [Provider], in_app: bool, last: &str) -> Vec<&'p Provider> {
+fn ordered<'p>(providers: &'p [Provider], in_app: bool, last: &str, apple_device: bool) -> Vec<&'p Provider> {
     let mut list: Vec<&Provider> = providers.iter().filter(|p| !(in_app && p.id == "google")).collect();
     list.sort_by_key(|p| match p.id.as_str() {
         id if !last.is_empty() && id == last => 0,
-        "github" => 1,
-        "dev" => 3,
-        _ => 2,
+        "apple" if apple_device => 1,
+        "github" => 2,
+        "dev" => 4,
+        _ => 3,
     });
     list
 }
 
 fn buttons(j: &Join<'_>, wl: bool) -> String {
     let q = if j.ret.is_empty() { String::new() } else { format!("?return={}", encode_component(j.ret)) };
-    let list = ordered(j.providers, j.in_app.is_some(), j.last);
-    // Two ways in share one row, so adding Google doesn't push the page down; "Continue with" drops
-    // on phones.
-    let pair = list.len() == 2;
+    let list = ordered(j.providers, j.in_app.is_some(), j.last, j.apple_device);
+    // Two or three ways in share one row (it wraps), so adding Google or Apple doesn't push the page down;
+    // "Continue with" drops on phones.
+    let pair = (2..=3).contains(&list.len());
     let mut out = String::new();
     for (i, p) in list.iter().enumerate() {
         let first = if i == 0 && !wl && j.in_app.is_none() { " first" } else { "" };

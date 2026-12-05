@@ -107,6 +107,41 @@ async fn by_hand_past_the_hours_cap_the_sweep_sends_the_added_ones_later() {
 }
 
 #[tokio::test]
+async fn a_group_people_join_themselves_is_in_the_answer_and_the_email_before_the_opt_in_link() {
+    const JOIN: &str = "https://groups.google.com/g/wisp-android-testers";
+    let (ea, g, m, _) = access(30, true);
+    let ea = ea.joined_at(Some(JOIN.into()));
+    assert_eq!(ea.request("ada@x.dev").await, Access::Added);
+    assert_eq!(ea.first_link(), JOIN);
+    let sent = m.sent.lock().unwrap().clone();
+    assert_eq!(sent.len(), 1);
+    let text = &sent[0].2;
+    // the group first, then the opt-in link
+    let (j, l) = (text.find(JOIN).unwrap(), text.find(LINK).unwrap());
+    assert!(j < l && text.contains("Join group"));
+    // the fake group is the one given here; from_config puts SelfJoin there, which adds nobody
+    assert_eq!(*g.added.lock().unwrap(), ["ada@x.dev"]);
+}
+
+#[tokio::test]
+async fn from_config_with_a_join_url_needs_no_service_account() {
+    let c: EarlyAccessConfig = serde_json::from_value(json!({
+        "android": { "optInUrl": LINK, "group": "wisp-android-testers@googlegroups.com",
+                     "joinUrl": "https://groups.google.com/g/wisp-android-testers" }
+    }))
+    .unwrap();
+    let ea = EarlyAccess::from_config(Some(&c), &Env::new(), Arc::new(Db::memory().unwrap()), ManualClock::new(1)).unwrap().unwrap();
+    assert_eq!(ea.first_link(), "https://groups.google.com/g/wisp-android-testers");
+    // no mail set up: kept and added, nothing sent
+    assert_eq!(ea.request("bob@x.dev").await, Access::Added);
+    let bad: EarlyAccessConfig = serde_json::from_value(json!({
+        "android": { "optInUrl": LINK, "group": "g@googlegroups.com", "joinUrl": "http://groups.google.com/g/x" }
+    }))
+    .unwrap();
+    assert!(EarlyAccess::from_config(Some(&bad), &Env::new(), Arc::new(Db::memory().unwrap()), ManualClock::new(1)).is_err());
+}
+
+#[tokio::test]
 async fn a_group_that_refuses_leaves_it_requested_and_the_sweep_finishes_it() {
     let (ea, g, m, _) = access(30, true);
     g.down.store(true, Ordering::SeqCst);

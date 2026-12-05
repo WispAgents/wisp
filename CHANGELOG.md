@@ -7,6 +7,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **Sign in with Apple (grid).** A grid can list `apple` in grid.json's `auth.providers` (the Services ID, team, key
+  id, and the `.p8` from an env var or file); its sign-in page then shows *Continue with Apple*, first on an iPhone,
+  iPad or Mac. Accounts are keyed by Apple's user id, never the (possibly hidden) email; the name Apple sends the
+  first time becomes the account's name. Off unless listed (ADR-0172).
+- **Android early access without anyone adding you (grid).** `earlyAccess.android.joinUrl` points at a testers group
+  anyone can join (a `@googlegroups.com` group, which Play takes where a custom-domain Workspace group is refused): the
+  email and the app's button send you there first (one tap, *Join group*), then to Google Play's *Become a tester*. No
+  service account, no one adding addresses by hand (ADR-0169).
 - **Password sign-in for app store reviewers (grid).** A grid can set `auth.reviewer` in grid.json (a username and a
   password hash from `wisp-grid hash-password`) so Google Play's and Apple's reviewers sign in to one account at
   `/signin/password`; off unless set, 5 tries a minute per address (ADR-0170).

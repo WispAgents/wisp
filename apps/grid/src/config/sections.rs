@@ -371,6 +371,11 @@ pub struct AndroidAccessConfig {
     /// tests and proxies: default `https://cloudidentity.googleapis.com`
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub api: Option<String>,
+    /// the testers group's "join" page (`https://groups.google.com/g/<name>`): a group anyone can join, so nobody
+    /// adds anyone. The email (and the answer's link) sends people there first, then to `optInUrl`; no service
+    /// account is needed. Play takes a `@googlegroups.com` group, not a Workspace one on a custom domain.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub join_url: Option<String>,
     /// the track's testers are an email list the operator fills in Play Console, not `group`: a request waits (no
     /// email, no link) until `wisp-grid early-access added <email>` says it's on the list, which emails the link then
     #[serde(default, skip_serializing_if = "Option::is_none")]
