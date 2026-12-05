@@ -29,7 +29,8 @@ pub struct SignIn {
     pub flows: Flows,
     /// SAML answers checked at the ACS, until their callback takes them, and the assertions already used
     pub saml: crate::edge::SamlState,
-    pub http: Arc<dyn AuthHttp>,
+    /// grid.json's providers (GitHub, Google, Apple, OIDC); a test puts a fake here
+    http: std::sync::RwLock<Arc<dyn AuthHttp>>,
     /// teams' own issuers: public https only (`public_http.rs`); a test puts a fake here
     team_http: std::sync::RwLock<Arc<dyn AuthHttp>>,
 }
@@ -83,7 +84,7 @@ impl SignIn {
             live: std::sync::RwLock::new(Arc::new(live)),
             flows: Flows::default(),
             saml: crate::edge::SamlState::default(),
-            http: Arc::new(Reqwest(reqwest::Client::new())),
+            http: std::sync::RwLock::new(Arc::new(Reqwest(reqwest::Client::new()))),
             team_http: std::sync::RwLock::new(team),
         }
     }
@@ -96,6 +97,15 @@ impl SignIn {
     /// New settings in force from now on.
     pub fn swap(&self, next: AuthLive) {
         *self.live.write().unwrap_or_else(std::sync::PoisonError::into_inner) = Arc::new(next);
+    }
+
+    pub fn http(&self) -> Arc<dyn AuthHttp> {
+        self.http.read().unwrap_or_else(std::sync::PoisonError::into_inner).clone()
+    }
+
+    /// For tests: grid.json's providers reached through `http`.
+    pub fn set_http(&self, http: Arc<dyn AuthHttp>) {
+        *self.http.write().unwrap_or_else(std::sync::PoisonError::into_inner) = http;
     }
 
     pub fn team_http(&self) -> Arc<dyn AuthHttp> {
@@ -228,6 +238,36 @@ impl Grid {
         Ok(if link { r } else { self.remember_way(r, &p.id) })
     }
 
+    /// `POST /auth/<id>/callback`: Apple's answer (`form_post`, ADR-0172), a cross-site POST that carries no
+    /// `SameSite=Lax` cookie. Like SAML's ACS, it becomes a redirect to the GET callback, which this browser reaches
+    /// with its flow cookie; the name Apple sends the first time is kept on the flow, never put in the URL. Only a
+    /// provider that answers this way takes a POST.
+    #[allow(clippy::many_single_char_names)] // h, b, s, q: the request, its form, a field, the callback's query
+    pub(super) fn auth_form_post(&self, h: &HeaderMap, id: &str, bytes: &[u8]) -> Resp {
+        let live = self.signin.live();
+        if !live.providers.iter().any(|p| p.id == id && matches!(p.kind, crate::auth::Kind::Apple { .. })) {
+            return crate::http::json(405, &serde_json::json!({ "error": "method not allowed" }));
+        }
+        let b = crate::http::parse_body(h, bytes).unwrap_or_default();
+        let s = |k: &str| b.get(k).and_then(serde_json::Value::as_str).unwrap_or_default().to_owned();
+        let state = s("state");
+        let name = crate::auth::apple_user_name(&s("user"));
+        if !name.is_empty() {
+            self.signin.flows.note_name(id, &state, &name, self.clock.now_ms());
+        }
+        let mut q = url::form_urlencoded::Serializer::new(String::new());
+        for k in ["code", "state", "error"] {
+            let v = s(k);
+            if !v.is_empty() {
+                q.append_pair(k, &v);
+            }
+        }
+        if s("error") == "user_cancelled_authorize" {
+            q.append_pair("error_description", "You cancelled signing in with Apple.");
+        }
+        redirect(&format!("/auth/{}/callback?{}", crate::http::encode_component(id), q.finish()), &[])
+    }
+
     /// The provider `id` names: one of grid.json's, or a team's own (`sso:<team>`, with its row).
     pub(super) fn find_provider(&self, id: &str) -> Result<Option<(Provider, Option<crate::team_sso::TeamSso>)>> {
         if let Some(slug) = id.strip_prefix("sso:") {
@@ -237,7 +277,7 @@ impl Grid {
     }
 
     fn http_for(&self, team: bool) -> Arc<dyn AuthHttp> {
-        if team { self.signin.team_http() } else { self.signin.http.clone() }
+        if team { self.signin.team_http() } else { self.signin.http() }
     }
 
     /// The way in this browser took, for the sign-in page to put first next time (#10): the provider's id only, a
@@ -356,3 +396,7 @@ impl Grid {
         r
     }
 }
+
+#[cfg(test)]
+#[path = "edge_apple_signin_tests.rs"]
+mod apple_tests;
