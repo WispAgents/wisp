@@ -7,7 +7,7 @@
 import { render } from 'solid-js/web';
 import type { JSX } from 'solid-js';
 import { computed, effect, signal, untracked, type Client, type PeerId, type PluginClient, type Readable } from '@wisp/client';
-import { afterFirstScreen as afterFirstScreenKit, firstScreenDrawn, GestureHostProvider, KitProvider, KIT_STRINGS, loadPlatformStyles, pageTransition, setMotion, type KitString, type Toaster } from '@wisp/ui';
+import { afterFirstScreen as afterFirstScreenKit, fileSaver, firstScreenDrawn, GestureHostProvider, KitProvider, KIT_STRINGS, loadPlatformStyles, pageTransition, setMotion, type KitString, type Toaster } from '@wisp/ui';
 import type { ComputerGroup, PluginUiDef, PromptBox, SendHold, SendHoldAsk, SettingsPaneDef, ShellApi, ShellContext } from './contract.ts';
 import { namespaceOf } from './define.ts';
 import { SHELL_STRINGS } from './i18n/en.ts';
@@ -168,6 +168,16 @@ export function createShell(o: ShellOptions): Shell {
     holdDefs().find((d) => d.reason === reason)?.check ?? holdChecks.get(reason);
   answeredInPlace((reason) => holdCheckFor(reason) !== undefined);
   errorWords((code) => (ERROR_CODES.has(code) ? t(`shell.err.${code}`) : undefined), t('shell.pane.retry'));
+  // Download where the page can't save (the Android app): the platform saves it and the toast says where (v1 #507)
+  const save = platform.saveFile?.bind(platform);
+  fileSaver(
+    save &&
+      ((url, name) =>
+        void save(url, name).then(
+          (where) => void (where && toaster.success(t('shell.saved', { where }))),
+          (e: unknown) => void toaster.error(t('shell.saveFailed', { name, why: e instanceof Error ? e.message : String(e) })),
+        )),
+  );
   const taskCard = signal<((key: string) => JSX.Element) | undefined>(undefined);
   // the list's order (published by the list) and the phone list's selection mode (frame/list-select.ts)
   const listOrder = signal<readonly string[]>([]);

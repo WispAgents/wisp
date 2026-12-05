@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.0.0-alpha.28] - 2026-12-05
+
 ### Added
 
 - **Vendor down: move every stuck task to another vendor** (off by default: Settings → Usage → *Vendor down*). When
@@ -15,6 +17,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   answering on 4 tasks"); and `runtime_vendorDown` / `runtime_moveStuck` let you (or your agent) hand every stuck task
   to a harness on another vendor in one go, each with its latest turn, as Continue on… does. Never by itself, never to
   the same company's models or another account of it (ADR-0168, TRY-39).
+- **A subtask's header shows the tasks above it.** Open a side discussion or a delegate's run and the header reads
+  `Lead › Subtask › title`, root first, each crumb a click back to that task, however deep the chain. Crumbs shrink
+  before the title does on a narrow window or a phone.
 - **Animations in the phone apps** (off by default: Settings → General → *Animations*). On Android, opening a
   task, going back and stepping to the next or previous task slide and fade the Material way, and the Tasks, Crew and
   Stuff tabs fade through with the bar held still. On the iPhone, pages push in from the right over the dimmed list and
@@ -57,6 +62,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   the card's height on iOS and Android; it sits on the title's line, as on the computer.
 - **A plugin's widget at the top of the phone's Tasks list** got the list's own plugin client, so one that kept its own
   settings (a store) failed and showed nothing; each widget gets its own plugin's client.
+- **Download works in the Android app again.** Download on a picture or video in an answer, in the full-screen viewer,
+  on a My Stuff file and on a crew file opened the file itself in place of wisp (or did nothing), because the app's
+  WebView ignores a page's download links. The app saves it again, as wisp 1 did: pictures to Pictures/wisp, videos to
+  Movies/wisp, other files to Download/wisp, with a "Saved to …" note (or why it couldn't).
 - **Signing an agent in from the phone takes one tap after you paste the code.** After Continue, Settings → Agents
   showed "Checking the code…" and then the paste box again until the computer's next update arrived, which over the
   grid on a phone was long enough to make you tap again. The same box under Settings → Sandboxes went back to an
@@ -68,6 +77,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Other agents (ACP): an agent just added says *Checking…* in Settings → Agents and the picker until its first Test
   answers, instead of *Ready* and then *Signed out* a moment later. An agent that was never Tested (wisp stopped
   mid-Test, added from `wisp.yml`, its command changed) is Tested when wisp starts or when it's applied.
+- A goal's turn that ends in the first moment after wisp starts is judged once, not reset and judged again.
 - Ship it pressed the moment a task finishes no longer says *Still working*: ship asks the runtime instead of
   waiting for its own turn-ended handler to catch up.
 - **Check in now opens the check-in task.** Tapping *Check in now* on a crew member's page on Android, iPhone, web,
@@ -152,9 +162,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   words together. It runs in the picked project when the recipe has none of its own, and the new task opens when it
   starts. If you leave a field out, the Run dialog opens with what you typed already filled in. This is the same run
   as `wisp run Release 2.4.0 main`.
-- **A subtask's header shows the tasks above it.** Open a side discussion or a delegate's run and the header reads
-  `Lead › Subtask › title`, root first, each crumb a click back to that task, however deep the chain. Crumbs shrink
-  before the title does on a narrow window or a phone.
 
 ### Changed
 

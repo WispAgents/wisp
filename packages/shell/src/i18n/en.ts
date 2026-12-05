@@ -10,6 +10,9 @@ export const SHELL_STRINGS = {
   'shell.side': 'Side panel',
   // the side panel as a sheet's title (App.tsx, the first page): here, not en.lazy.json
   'shell.side.sheet': 'Side panel',
+  // a Download the Android app saved (shell.tsx fileSaver): where it went, or why not
+  'shell.saved': 'Saved to {where}',
+  'shell.saveFailed': 'Couldn’t save {name}: {why}',
 
   'shell.palette.title': 'Command palette',
   'shell.palette.group.actions': 'Actions',

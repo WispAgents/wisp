@@ -3,7 +3,7 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { mount, part, tick } from './helpers.tsx';
 import { Answer, type BlockContext } from '../src/index.ts';
-import { fileName } from '../src/blocks/media-copy.ts';
+import { fileName, fileSaver, savesNatively } from '../src/blocks/media-copy.ts';
 
 const click = (el: Element | null | undefined): void => void el?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
 const key = (k: string, o: KeyboardEventInit = {}): void => void dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, ...o }));
@@ -150,4 +150,33 @@ test('Download on a picture is the kit IconButton like Copy and Save, so a platf
   });
   click(dl);
   expect(saved).toEqual([{ href: '/api/sessions/s/file?path=shots%2Fbefore.png', download: 'before.png' }]);
+});
+
+test('in the Android app Download goes to the platform saver with the whole address, never a link the WebView would open_v1_android_download', async () => {
+  const saved: [string, string][] = [];
+  fileSaver((url, name) => void saved.push([url, name]));
+  try {
+    const opened = vi.spyOn(HTMLAnchorElement.prototype, 'click');
+    const ctx: BlockContext = { media: (p) => `/api/sessions/s/file?path=${encodeURIComponent(p)}` };
+    mount(() => <Answer ctx={ctx} blocks={[{ type: 'image', path: 'shots/before.png', caption: 'Before' }]} />);
+    const whole = new URL('/api/sessions/s/file?path=shots%2Fbefore.png', document.baseURI).href;
+    click(part('image.tools.download'));
+    expect(saved).toEqual([[whole, 'before.png']]);
+    // full screen: the viewer's Download too, and the link isn't followed
+    click(document.querySelector("[data-kit='rb-image']"));
+    await tick();
+    const dl = part('block.viewer.download');
+    const ev = new MouseEvent('click', { bubbles: true, cancelable: true });
+    dl?.dispatchEvent(ev);
+    expect(ev.defaultPrevented).toBe(true);
+    expect(saved).toEqual([
+      [whole, 'before.png'],
+      [whole, 'before.png'],
+    ]);
+    expect(opened).not.toHaveBeenCalled();
+    expect(savesNatively()).toBe(true);
+  } finally {
+    fileSaver(undefined);
+  }
+  expect(savesNatively()).toBe(false);
 });
