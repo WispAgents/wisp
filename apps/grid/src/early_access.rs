@@ -57,6 +57,8 @@ pub struct EarlyAccess {
     testers: Arc<dyn Testers>,
     mailer: Option<Arc<dyn Mailer>>,
     per_hour: i64,
+    /// `byHand`: the operator adds each address in Play Console and says so (`mark_added`); requests just wait
+    by_hand: bool,
     /// one address at a time through the steps, so two posts of one address add it once and email it once
     busy: tokio::sync::Mutex<()>,
 }
@@ -91,7 +93,14 @@ impl EarlyAccess {
         mailer: Option<Arc<dyn Mailer>>,
         per_hour: i64,
     ) -> Self {
-        Self { db, clock, link, testers, mailer, per_hour: per_hour.max(1), busy: tokio::sync::Mutex::new(()) }
+        Self { db, clock, link, testers, mailer, per_hour: per_hour.max(1), by_hand: false, busy: tokio::sync::Mutex::new(()) }
+    }
+
+    /// Requests wait for the operator (`byHand`) instead of going into the group.
+    #[must_use]
+    pub fn by_hand(mut self, on: bool) -> Self {
+        self.by_hand = on;
+        self
     }
 
     /// grid.json's `earlyAccess`, its secrets read now. None without `android` (no early access to give); an error
@@ -105,7 +114,9 @@ impl EarlyAccess {
         let http = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build().unwrap_or_default();
         let testers = Arc::new(CloudIdentity::from(a, env, http.clone())?);
         let mailer = c.mail.as_ref().map(|m| mailer_of(m, env, http)).transpose()?;
-        Ok(Some(Self::new(db, clock, a.opt_in_url.clone(), testers, mailer, c.send_per_hour.unwrap_or(30))))
+        Ok(Some(
+            Self::new(db, clock, a.opt_in_url.clone(), testers, mailer, c.send_per_hour.unwrap_or(30)).by_hand(a.by_hand == Some(true)),
+        ))
     }
 
     /// `email` (already checked and lowercased by the waitlist) asked for the Android app.
@@ -126,6 +137,10 @@ impl EarlyAccess {
         let state: Option<String> =
             self.db.with(|c| c.query_row("SELECT state FROM app_access WHERE email = ?1", [email], |r| r.get(0)).optional()).ok().flatten();
         let Some(mut state) = state else { return Access::Requested };
+        // by hand, only the operator moves an address on (`mark_added`): until then no email and no link
+        if state == "pending" && self.by_hand {
+            return Access::Requested;
+        }
         if state == "pending" {
             let now = self.clock.now_ms();
             match self.testers.add(email, now).await {
@@ -157,6 +172,27 @@ impl EarlyAccess {
         Access::Added
     }
 
+    /// The operator added `email` to the track's testers by hand: from now on it's `added`, and the link goes out now
+    /// (or with the sweep, past the hour's cap). Answers where it stands: `sent`, `added` (the email waits) or `pending`.
+    /// An address emailed before isn't emailed again.
+    pub async fn mark_added(&self, email: &str) -> Result<String> {
+        let email = email.trim().to_lowercase();
+        if !email.contains('@') || email.chars().any(char::is_whitespace) {
+            return Err(GridError::Config(format!("{email:?} isn't an email address")));
+        }
+        let now = self.clock.now_ms();
+        self.db.with(|c| {
+            c.execute(
+                "INSERT INTO app_access (email, state, created_at, added_at) VALUES (?1, 'added', ?2, ?2)
+                 ON CONFLICT(email) DO UPDATE SET state = 'added', added_at = ?2, attempts = 0, last_error = NULL
+                 WHERE state = 'pending'",
+                params![email, now],
+            )
+        })?;
+        self.step(&email).await;
+        self.db.with(|c| c.query_row("SELECT state FROM app_access WHERE email = ?1", [&email], |r| r.get(0)))
+    }
+
     fn set(&self, email: &str, sql: &str, now: i64) {
         if let Err(e) = self.db.with(|c| c.execute(sql, params![email, now])) {
             tracing::warn!("grid: early access: {e}");
@@ -186,10 +222,10 @@ impl EarlyAccess {
             .db
             .with(|c| {
                 let mut s = c.prepare(
-                    "SELECT email FROM app_access WHERE (state = 'pending' OR (state = 'added' AND ?1)) AND attempts < ?2
+                    "SELECT email FROM app_access WHERE ((state = 'pending' AND NOT ?3) OR (state = 'added' AND ?1)) AND attempts < ?2
                      ORDER BY created_at LIMIT 20",
                 )?;
-                s.query_map(params![mail, MAX_ATTEMPTS], |r| r.get(0))?.collect()
+                s.query_map(params![mail, MAX_ATTEMPTS, self.by_hand], |r| r.get(0))?.collect()
             })
             .unwrap_or_default();
         for e in &due {
