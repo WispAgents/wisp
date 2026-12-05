@@ -41,7 +41,7 @@ import { defaultHarness, harnessOf } from './harness.ts';
 import { MAX_RUNNERS, newGroup, nextRun } from './runs-small.ts';
 import { barMode, firstRunTools, launcherFull, type BarMode } from './first-run.ts';
 import { sandboxPeers, targetValue, whereItems } from './where.ts';
-import { placeOn } from './run-on.ts';
+import { placeOn, stillAt } from './run-on.ts';
 import { dirsOf, isOn, launchOf, launchProject, parsePick, pickLabel, pickedProjects, placePick, placeValue, readPlace } from './project-pick.ts';
 import { openPlaces, releasePlaces, type PlaceTarget } from './project-switch.ts';
 import { projectMenu } from './project-menu.ts';
@@ -630,7 +630,13 @@ export function HomeView(props: { readonly onBack?: () => void }): JSX.Element {
     // the folders it also worked in go with this task; where it starts stays for the next one
     savePlace(where() ?? '');
     // Try it two ways: one runtime.trial for both runs (linked, a worktree each), both rows at once
-    const startTrial = (attachments: readonly Attachment[], cwd: string): boolean => {
+    // `open`: show the task once it's made (Send's own frame), or only offer it (it was set up elsewhere first, and you
+    // moved on meanwhile: R1-01)
+    const opened = (open: boolean): void => {
+      if (open) return void shell.navigate({ t: 'openTask', id: id as EntityKey as never });
+      shell.toast.success(t('shell.runOn.started', { where: shell.client.peers.name(target()) }), { action: { label: t('shell.runOn.open'), onClick: () => shell.navigate({ t: 'openTask', id: id as EntityKey as never }) } });
+    };
+    const startTrial = (attachments: readonly Attachment[], cwd: string, open: boolean): boolean => {
       if (!tried || !p || !group) return false;
       shell.client.commands
         .run(trial, {
@@ -656,7 +662,7 @@ export function HomeView(props: { readonly onBack?: () => void }): JSX.Element {
           },
         })
         .catch(() => (menu.restore(prompt), goalBack()));
-      shell.navigate({ t: 'openTask', id: id as EntityKey as never });
+      opened(open);
       return true;
     };
     const yes = through?.kind === 'confirmed';
@@ -671,8 +677,8 @@ export function HomeView(props: { readonly onBack?: () => void }): JSX.Element {
         setHold(h ?? { reason: reason ?? '', say: (err as Error).message }),
       );
     };
-    const start = (attachments: readonly Attachment[], cwd: string): void => {
-      if (startTrial(attachments, cwd)) return;
+    const start = (attachments: readonly Attachment[], cwd: string, open = true): void => {
+      if (startTrial(attachments, cwd, open)) return;
       shell.client.commands
         .run(create, {
           peer: target(),
@@ -715,7 +721,7 @@ export function HomeView(props: { readonly onBack?: () => void }): JSX.Element {
           })
           .catch(() => undefined);
       }
-      shell.navigate({ t: 'openTask', id: id as EntityKey as never });
+      opened(open);
     };
     // on another computer: its checkout of the project's repo first, found or cloned there (v1 places.js), said meanwhile
     const go = (attachments: readonly Attachment[]): void => {
@@ -731,11 +737,21 @@ export function HomeView(props: { readonly onBack?: () => void }): JSX.Element {
         shell.toast.error(t('shell.runOn.away', { name: p.name, from: shell.client.peers.name(from), where }));
         return;
       }
-      shell.toast.show(t('shell.runOn.setting', { name: p.name, where }));
+      // Send answers in its frame (R1-01: a clone there takes seconds, and nothing showed): the phone's New task closes,
+      // a toast says it's being set up for as long as it takes; the task opens once it starts only if you're still
+      // where Send left you, else the toast that says so has Open. A failure says why and puts the words back
+      const pending = shell.toast.show(t('shell.runOn.setting', { name: p.name, where }), { tone: 'loading', duration: Number.POSITIVE_INFINITY });
+      if (sheet()) props.onBack?.();
+      const left = untrack(() => shell.nav().main);
       placeOn({ cwd: p.path, peer, home: from, name: p.name, where, run: (cmd, args) => shell.client.commands.run(cmd, args), say: (name, w) => t('shell.runOn.noOrigin', { name, where: w }) }).then(
-        (cwd) => start(attachments, cwd),
+        (cwd) => {
+          shell.toast.dismiss(pending);
+          start(attachments, cwd, stillAt(left, untrack(() => shell.nav().main)));
+        },
         (err: unknown) => {
+          shell.toast.dismiss(pending);
           menu.restore(prompt);
+          goalBack();
           shell.toast.error(err instanceof Error ? err.message : t('shell.runOn.failed', { where }));
         },
       );

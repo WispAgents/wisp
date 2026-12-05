@@ -3,7 +3,7 @@
 // disabled button), and which one is launched (the shell's home: new tasks, its settings). Pure.
 
 import type { PeerId, PeerStatus } from '@wisp/client';
-import type { Computer } from './bridge.ts';
+import { sshFailure, type Computer, type SshFailure } from './bridge.ts';
 
 export type ComputerState = 'online' | 'connecting' | 'offline' | 'asleep' | 'update';
 
@@ -44,4 +44,15 @@ export function computerRows(list: readonly Computer[], peers: ReadonlyMap<strin
     out.push({ id: c.id, peer, name: c.name, via, state: stateOf(status(peer)), current: peer === home });
   }
   return out;
+}
+
+// the client's own words for a peer it hasn't tried yet or that just dropped: not a reason to show
+const PLACEHOLDER = new Set(['not added', 'not connected', 'connection closed', 'aborted']);
+
+/** Why an SSH computer's row is Offline, in plain words (R1-02: the reason was dropped): `password` asks for it once;
+ *  none while it connects, for a changed key (its row has Trust the new key), or before any attempt. */
+export function rowWhy(via: ComputerRow['via'], s: PeerStatus | undefined): { readonly kind: Exclude<SshFailure, 'keyChanged'>; readonly reason: string } | undefined {
+  if (via !== 'ssh' || s?.kind !== 'unreachable' || PLACEHOLDER.has(s.reason)) return undefined;
+  const kind = sshFailure(s.reason);
+  return kind === 'keyChanged' ? undefined : { kind, reason: s.reason };
 }

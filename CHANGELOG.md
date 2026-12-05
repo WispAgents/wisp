@@ -29,6 +29,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Phone app: Send on New task answers at once.** With a project from another computer, New task closes and a toast
+  says it's being set up there for as long as the clone takes; the task opens when it starts only if you're still
+  there (otherwise the toast offers **Open**), and a failure says why and puts your words back.
+- **Phone app: Tasks opens the computer marked Current.** It said *Open a computer first* while the Computers list
+  showed it *Current · Online*. Your first wisp Cloud sign-in now opens the cloud computer, so it works from the first open.
+- **Phone app: Connect over SSH asks for your password.** When the computer refuses the phone's key, tapping it asks
+  for the password once (it adds the phone's key and isn't kept); a wrong password, an address that can't be found or
+  reached, or a refused connection now says so on the computer's row.
+- **Phone app: the SSH address is typed as is.** The keyboard no longer capitalises or corrects it (`you@host`
+  stayed `You@host`).
+- **Phone app: tapping a computer that can't be reached keeps Current where it was.** The row shows *Connecting*,
+  and the computer becomes Current only once it connects.
 - **Android early access no longer emails a link that doesn't open yet.** A grid whose Play testers are an email
   list it fills by hand sets `earlyAccess.android.byHand`: a request is kept with no email and no link (the app and
   site say the link comes once you're on the testers list), and `wisp-grid early-access added EMAIL…` emails each

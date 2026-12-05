@@ -122,6 +122,24 @@ export function hostKeyRefused(message: string): { readonly fingerprint: string;
   return undefined;
 }
 
+/**
+ * Why an SSH connect failed, in the words the row shows (`phone.why.<kind>`), from Tunnel.java's message:
+ * `password` (the phone's key was refused and no password was tried: ask for it once), `wrongPassword` (refused with
+ * the password too), `noHost`, `refused`, `unreachable` (no route, timed out), `keyChanged` (Trust the new key), or
+ * `other` (anything else: its own words are shown).
+ */
+export type SshFailure = 'password' | 'wrongPassword' | 'noHost' | 'refused' | 'unreachable' | 'keyChanged' | 'other';
+
+export function sshFailure(message: string): SshFailure {
+  const m = message.replace(/^@@wisp fail \S+ /, '');
+  if (hostKeyRefused(m)) return 'keyChanged';
+  if (m.startsWith('Authentication failed:')) return m.includes('and the password') ? 'wrongPassword' : 'password';
+  if (m.startsWith('Couldn’t resolve ')) return 'noHost';
+  if (m.startsWith('Connection refused by ')) return 'refused';
+  if (m.startsWith('Timed out reaching ') || m.endsWith(' is unreachable from this phone.')) return 'unreachable';
+  return 'other';
+}
+
 const record = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' ? (v as Record<string, unknown>) : {});
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 

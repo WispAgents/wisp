@@ -71,3 +71,9 @@ export async function placeOn(o: {
   if (!known.includes(got.dir)) await o.run(addProject, { peer: o.peer, name: o.name, path: got.dir }).catch(() => undefined);
   return moved(o.cwd, here.root || o.cwd, got.dir);
 }
+
+/** Whether a task set up elsewhere first may open by itself once it starts: only if you're still on the screen Send
+ *  left you on (R1-01: it jumped in 5–8 s later from wherever you'd gone). */
+export function stillAt(atSend: { readonly kind: string }, now: { readonly kind: string }): boolean {
+  return JSON.stringify(atSend) === JSON.stringify(now);
+}

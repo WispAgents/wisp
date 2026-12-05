@@ -108,5 +108,16 @@
   "phone.cloud.error.pairUsed": "That code was used or is too old. On your computer, show the QR code again and scan it.",
   "phone.computers.ssh": "Over SSH",
   "phone.cloud.more": "More for @{handle}",
-  "phone.cloud.tileAnother": "Add a wisp Cloud account"
+  "phone.cloud.tileAnother": "Add a wisp Cloud account",
+  "phone.why.password": "Needs your password once",
+  "phone.why.wrongPassword": "Wrong password: try again",
+  "phone.why.noHost": "Can’t find this address",
+  "phone.why.refused": "Refused the connection: is SSH (Remote Login) on?",
+  "phone.why.unreachable": "Can’t be reached from this phone",
+  "phone.why.other": "{reason}",
+  "phone.password.title": "Sign in to {name}",
+  "phone.password.how": "Your password signs in once: the phone adds its own key there, then forgets the password.",
+  "phone.password.label": "Password",
+  "phone.password.go": "Sign in",
+  "phone.password.wrong": "Wrong password. Try again."
 }

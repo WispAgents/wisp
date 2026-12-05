@@ -42,6 +42,10 @@ interface TextControlProps extends KitProps, Labelled {
   readonly maxLength?: number;
   readonly autocomplete?: string;
   readonly spellcheck?: boolean;
+  /** `off` for what is typed as is (an address, a user name): a phone keyboard neither capitalises nor corrects it. */
+  readonly autocapitalize?: 'off' | 'none' | 'sentences' | 'words' | 'characters';
+  /** false: the phone keyboard doesn't swap words (iOS Safari, Android WebView keyboards that honour it). */
+  readonly autocorrect?: boolean;
 }
 
 export interface InputProps extends TextControlProps {
@@ -94,6 +98,8 @@ export function Input(props: InputProps): JSX.Element {
       maxLength={props.maxLength}
       autocomplete={props.autocomplete}
       spellcheck={props.spellcheck}
+      autocapitalize={props.autocapitalize}
+      autocorrect={props.autocorrect === undefined ? undefined : props.autocorrect ? 'on' : 'off'}
       aria-label={props['aria-label']}
       aria-labelledby={props['aria-labelledby']}
       aria-describedby={aria.describedBy()}
@@ -163,6 +169,8 @@ export function TextArea(props: TextAreaProps): JSX.Element {
       autofocus={props.autofocus}
       maxLength={props.maxLength}
       spellcheck={props.spellcheck}
+      autocapitalize={props.autocapitalize}
+      autocorrect={props.autocorrect === undefined ? undefined : props.autocorrect ? 'on' : 'off'}
       aria-label={props['aria-label']}
       aria-labelledby={props['aria-labelledby']}
       aria-describedby={aria.describedBy()}

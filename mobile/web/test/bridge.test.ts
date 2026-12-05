@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createClient, type SessionId } from '@wisp/client';
-import { capacitorBridge, exposePlugins, type CapacitorLike } from '../src/bridge.ts';
+import { capacitorBridge, exposePlugins, sshFailure, type CapacitorLike } from '../src/bridge.ts';
 import { back } from '../src/boot.ts';
 import { fromV1, migrateV1 } from '../src/migrate.ts';
 import { PHONE } from '../src/peers.ts';
@@ -157,4 +157,17 @@ test('a held page lets an overlay over it close first, and an in-app Back asks t
   assert.equal(open, false, 'a back intent (keys, a button) closes New task as the swipe does');
   stop?.();
   client.dispose();
+});
+
+test('an_ssh_failure_reads_as_its_reason: the key refused asks for the password, the rest in plain words (R1-02)', () => {
+  // Tunnel.java's messages, as the connect's rejection (and the peer's status) carries them
+  assert.equal(sshFailure('Authentication failed: the machine refused this phone’s key.'), 'password');
+  assert.equal(sshFailure('Authentication failed: the machine refused this phone’s key and the password.'), 'wrongPassword');
+  assert.equal(sshFailure('@@wisp fail ssh Authentication failed: the machine refused this phone’s key.'), 'password');
+  assert.equal(sshFailure('Couldn’t resolve studio.local.'), 'noHost');
+  assert.equal(sshFailure('Connection refused by 10.0.2.2:22.'), 'refused');
+  assert.equal(sshFailure('Timed out reaching 10.255.255.1:22.'), 'unreachable');
+  assert.equal(sshFailure('10.255.255.1 is unreachable from this phone.'), 'unreachable');
+  assert.equal(sshFailure('This computer’s key changed: it is now SHA256:abc.'), 'keyChanged');
+  assert.equal(sshFailure('wisp didn’t start: exit 127'), 'other');
 });

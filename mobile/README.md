@@ -93,7 +93,9 @@ npm run open         # or open it in Android Studio
 cd web && npm run dev   # the app in a desktop browser with mock computers: http://127.0.0.1:5190/?platform=android
 ```
 
-Without `JAVA_HOME` set: `export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"`.
+Without `JAVA_HOME` set: `export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"`. Without
+`ANDROID_HOME` (Gradle then says *SDK location not found*): `export ANDROID_HOME=~/Library/Android/sdk` (macOS; Android
+Studio's SDK Manager shows the path).
 
 ## Google Play
 

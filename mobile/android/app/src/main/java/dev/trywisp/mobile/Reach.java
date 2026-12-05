@@ -56,6 +56,12 @@ final class Reach {
                 t.stop(); // it gave up (auth, host key, the script): a new connect tries again
                 t = null;
             }
+            if (t != null && fresh.hasPassword() && !"ready".equals(t.state())) {
+                // the password the page just asked for: an attempt still connecting without it (the sync's own retry)
+                // would refuse the key again and take this call with it; the new one settles every call waiting
+                t.stop();
+                t = null;
+            }
             if (t != null && "ready".equals(t.state())) {
                 call.resolve(answer(t, name));
                 return;

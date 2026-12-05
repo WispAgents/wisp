@@ -212,34 +212,92 @@ test('the Computers rows: how each is reached, its state as a word, the launched
   assert.equal(stateOf(undefined), 'offline');
 });
 
-test('tasks_waits_for_a_computer_you_opened: dimmed until you pick one and it is online', async () => {
+test('tasks_opens_the_current_computer_when_it_is_online: no pick needed (R1-03, it read Current · Online and refused)', async () => {
   const { clock, bridge, storage, client, scope } = await twoComputers();
-  const launcher = createLauncher({ client, storage, scope });
-  const shellScope = createScope('shell', clock);
-  const ready = tasksReady({ client, launcher, storage, list: () => bridge.list(), scope: shellScope });
+  const ready = tasksReady({ client });
   await settle(clock);
-  assert.equal(client.home(), 'studio', 'the first saved one runs the shell');
+  assert.equal(client.home(), 'studio', 'the first saved one is Current');
   assert.equal(client.peers.status(peerId('studio'))().kind, 'online');
-  assert.equal(ready(), false, 'online, but nobody picked it: Tasks stays dimmed');
-  launcher.launch({ id: 'a', peer: peerId('studio') });
-  assert.equal(ready(), true, 'picked and online: in the press frame');
-  shellScope.dispose();
+  assert.equal(ready(), true, 'Current and online: Tasks opens it, as its row would');
+  assert.equal(storage.getItem(LAUNCHED), null, 'and the app still opened on Computers: nothing was launched by itself');
+  void bridge;
   client.dispose();
   scope.dispose();
 });
 
-test('tasks_is_ready_at_start_for_the_computer_opened_on_an_earlier_run', async () => {
-  const { clock, bridge, client, scope } = await twoComputers();
-  const storage = memoryStorage([[LAUNCHED, 'a']]);
+test('tapping_an_unreachable_computer_keeps_current_until_it_connects (R1-09)', async () => {
+  const clock = fakeTimers();
+  const bridge = fakeBridge([ssh('a', { name: 'Studio', peer: 'studio' }), ssh('b', { name: 'Laptop', peer: 'laptop' })]);
+  bridge.answers = [{ kind: 'ssh', port: 5001, token: 't', name: 'x' }];
+  let laptopUp = false;
+  const connect = bridge.connect.bind(bridge);
+  bridge.connect = async (id, o) => (id === 'b' && !laptopUp ? Promise.reject(new Error('Timed out reaching laptop:22.')) : connect(id, o));
+  const srv = fakeServer();
+  const storage = memoryStorage();
+  const known = await bridge.list();
+  const client = createClient({ clientId: 'phone-1', build: 'test', home: startHome(known, storage), width: 390, timers: clock, history: memoryHistory('/') });
+  client.plugin('phone').registerView({ id: COMPUTERS_VIEW as never, slot: 'main', parse: () => null as Json });
+  await client.start(await phonePeers(bridge, known, { fetch: srv.fetch }));
+  const scope = createScope('follow', clock);
+  followComputers(client, bridge, scope, known, { fetch: srv.fetch });
+  for (const p of client.peers.list()()) client.peers.watch(p, 'list', client.scope);
+  await settle(clock);
+  srv.streams.forEach((st) => st.frame(null, welcome('studio')));
+  await settle(clock);
+  const laptop = peerId('laptop');
+  assert.equal(client.peers.status(laptop)().kind, 'unreachable');
   const launcher = createLauncher({ client, storage, scope });
-  const shellScope = createScope('shell', clock);
-  const ready = tasksReady({ client, launcher, storage, list: () => bridge.list(), scope: shellScope });
+  client.nav.navigate({ t: 'openView', id: COMPUTERS_VIEW as never, params: null });
+
+  assert.equal(launcher.launch({ id: 'b', peer: laptop }), true);
+  assert.equal(client.home(), 'studio', 'Current stays on the computer that works');
+  assert.equal(launcher.pending(), laptop, 'the tapped row pends');
   await settle(clock);
-  assert.equal(ready(), true, 'Studio was opened last time and is online');
-  const other = tasksReady({ client, launcher, storage: memoryStorage([[LAUNCHED, 'b']]), list: () => bridge.list(), scope: shellScope });
+  assert.equal(client.peers.status(laptop)().kind, 'unreachable');
+  assert.equal(client.home(), 'studio', 'the connect failed: nothing switched');
+  assert.equal(launcher.pending(), undefined, 'the row stops pending and says why');
+  assert.equal(storage.getItem(LAUNCHED), null);
+
+  laptopUp = true;
+  launcher.launch({ id: 'b', peer: laptop });
   await settle(clock);
-  assert.equal(other(), false, 'Laptop was opened last time, not the shell\u2019s computer');
-  shellScope.dispose();
+  srv.streams.slice(-1).forEach((st) => st.frame(null, welcome('laptop')));
+  await settle(clock);
+  assert.equal(client.peers.status(laptop)().kind, 'online');
+  assert.equal(client.home(), 'laptop', 'Current once it connects');
+  assert.equal(storage.getItem(LAUNCHED), 'b');
+  assert.deepEqual(client.nav.nav().main, { kind: 'home' }, 'and its tasks open');
+  client.dispose();
+  scope.dispose();
+});
+
+test('the_first_cloud_sign_in_opens_the_cloud_computer_once_its_peer_is_added, never over one you opened', async () => {
+  const clock = fakeTimers();
+  const bridge = fakeBridge([]);
+  bridge.answers = [{ kind: 'grid', base: 'https://mo.grid.test', token: 't', name: 'x' }];
+  const srv = fakeServer();
+  const storage = memoryStorage();
+  const client = createClient({ clientId: 'phone-1', build: 'test', home: startHome([], storage), width: 390, timers: clock, history: memoryHistory('/') });
+  client.plugin('phone').registerView({ id: COMPUTERS_VIEW as never, slot: 'main', parse: () => null as Json });
+  await client.start([]);
+  const scope = createScope('follow', clock);
+  followComputers(client, bridge, scope, [], { fetch: srv.fetch });
+  const launcher = createLauncher({ client, storage, scope });
+  client.nav.navigate({ t: 'openView', id: COMPUTERS_VIEW as never, params: null });
+
+  launcher.first({ id: 'cloud', peer: peerId('grid-cloud') }); // the sign-in saved it; its peer isn't there yet
+  await bridge.save(grid('cloud', { name: 'wisp Cloud' }));
+  await settle(clock);
+  srv.streams.forEach((st) => st.frame(null, welcome('grid-cloud')));
+  await settle(clock);
+  assert.equal(client.home(), 'grid-cloud');
+  assert.equal(storage.getItem(LAUNCHED), 'cloud', 'it was opened: the next start runs the shell on it');
+  assert.deepEqual(client.nav.nav().main, { kind: 'home' }, 'download, open, sign in: you are in a working wisp');
+
+  client.nav.navigate({ t: 'openView', id: COMPUTERS_VIEW as never, params: null });
+  launcher.first({ id: 'other', peer: peerId('grid-other') });
+  await settle(clock);
+  assert.deepEqual(client.nav.nav().main, { kind: 'view', id: COMPUTERS_VIEW, params: null }, 'a second account\u2019s sign-in leaves you where you are');
   client.dispose();
   scope.dispose();
 });
@@ -253,7 +311,7 @@ test('the_phone_without_a_computer_never_offers_tasks', async () => {
   await client.start([]);
   const scope = createScope('follow', clock);
   const launcher = createLauncher({ client, storage, scope });
-  const ready = tasksReady({ client, launcher, storage, list: () => bridge.list(), scope });
+  const ready = tasksReady({ client });
   await settle(clock);
   assert.equal(client.home(), PHONE);
   assert.equal(ready(), false);
@@ -278,14 +336,14 @@ test('launching_a_computer_still_connecting_stays_on_computers_and_opens_its_tas
   const scope = createScope('follow', clock);
   followComputers(client, bridge, scope, known, { fetch: srv.fetch });
   const launcher = createLauncher({ client, storage, scope });
-  const ready = tasksReady({ client, launcher, storage, list: () => bridge.list(), scope });
+  const ready = tasksReady({ client });
   for (const p of client.peers.list()()) client.peers.watch(p, 'list', client.scope);
   client.nav.navigate({ t: 'openView', id: COMPUTERS_VIEW as never, params: null });
   assert.notEqual(client.peers.status(peerId('studio'))().kind, 'online');
 
   assert.equal(launcher.launch({ id: 'a', peer: peerId('studio') }), true);
   assert.deepEqual(client.nav.nav().main, { kind: 'view', id: COMPUTERS_VIEW, params: null }, 'still on Computers');
-  assert.equal(ready(), false, 'picked, not connected yet');
+  assert.equal(launcher.pending(), peerId('studio'), 'its row pends meanwhile');
   await settle(clock);
   srv.streams.forEach((st) => st.frame(null, welcome('studio')));
   await settle(clock);

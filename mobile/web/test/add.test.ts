@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { alreadySaved, keyChanged, manualComputer, needsStay, scanOutcome, stayConnected } from '../src/add.ts';
 import type { Computer } from '../src/bridge.ts';
+import { rowWhy } from '../src/computers.ts';
 
 const FP = 'SHA256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU';
 
@@ -90,4 +91,14 @@ test('the_stay_connected_switch_asks_the_native_side_once_per_change_and_keeps_t
 test('a_scanned_grid_code_signs_in_rather_than_adding_an_ssh_computer', () => {
   const code = `wgp_${'b'.repeat(43)}`;
   assert.deepEqual(scanOutcome({ text: `wisp+grid://grid.trywisp.dev?pair=${code}&name=Studio` }), { kind: 'grid', grid: 'https://grid.trywisp.dev', code, name: 'Studio' });
+});
+
+test('an_offline_ssh_row_says_why_and_a_refused_key_asks_for_the_password (R1-02)', () => {
+  assert.deepEqual(rowWhy('ssh', { kind: 'unreachable', reason: 'Authentication failed: the machine refused this phone’s key.' }), { kind: 'password', reason: 'Authentication failed: the machine refused this phone’s key.' });
+  assert.equal(rowWhy('ssh', { kind: 'unreachable', reason: 'Timed out reaching 10.255.255.1:22.' })?.kind, 'unreachable');
+  assert.equal(rowWhy('ssh', { kind: 'unreachable', reason: 'Connection refused by 10.0.2.2:22.' })?.kind, 'refused');
+  assert.equal(rowWhy('ssh', { kind: 'unreachable', reason: 'not added' }), undefined, 'not tried yet: nothing to explain');
+  assert.equal(rowWhy('ssh', { kind: 'unreachable', reason: `This computer’s key changed: it is now ${FP}.` }), undefined, 'its row has Trust the new key');
+  assert.equal(rowWhy('ssh', { kind: 'connecting' }), undefined);
+  assert.equal(rowWhy('grid', { kind: 'unreachable', reason: 'HTTP 502' }), undefined);
 });

@@ -679,6 +679,10 @@
   :root[data-platform='android'] [data-kit='dialog'] > [data-kit='dialog-description'],
   :root[data-platform='android'] [data-kit='dialog'] > [data-kit='dialog-body'] { margin: var(--space-0); font: var(--type-body-m); letter-spacing: var(--track-body-m); color: var(--on-surface-var); }
   :root[data-platform='android'] [data-kit='dialog'] > [data-kit='dialog-description'] + [data-kit='dialog-body'] { margin-top: var(--dialog-gap); }
+  /* a text field in a dialog (Rename, an SSH computer's password): its label's notch is the dialog's surface, and the
+     body (it scrolls) leaves the label's top half room, which it clipped */
+  :root[data-platform='android'] [data-kit='dialog'] { --field-notch: var(--surface-c3); }
+  :root[data-platform='android'] [data-kit='dialog'] > [data-kit='dialog-body'] > [data-kit='field'][data-float]:first-child { margin-top: var(--space-3); }
   :root[data-platform='android'] [data-kit='dialog'] > [data-kit='dialog-body']:empty { display: none; }
   :root[data-platform='android'] [data-kit='dialog'] > [data-kit='dialog-foot'] { justify-content: flex-end; gap: var(--dialog-actions-gap); margin-top: var(--dialog-pad); }
   :root[data-platform='android'] [data-kit='dialog'] > [data-kit='dialog-foot'] > [data-kit='button'] {

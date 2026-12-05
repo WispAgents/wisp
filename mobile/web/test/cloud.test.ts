@@ -345,6 +345,7 @@ function harness(o: { failForget?: boolean; secure?: SecureStore | null; list?: 
   const opened: string[] = [];
   const resumes = new Set<() => void>();
   const toasts: string[] = [];
+  const signedIn: string[] = [];
   let list: readonly Computer[] = o.list ?? [];
   let ready!: () => void;
   const readyP = new Promise<void>((r) => (ready = r));
@@ -374,6 +375,7 @@ function harness(o: { failForget?: boolean; secure?: SecureStore | null; list?: 
     reload: () => {},
     toast: { error: (m: string) => void toasts.push(`error: ${m}`), success: (m: string) => void toasts.push(m) },
     t: (k, v) => (v ? `${k} ${JSON.stringify(v)}` : k),
+    onSignedIn: (c) => void signedIn.push(c.id),
   });
   const run = async (): Promise<void> => {
     for (let i = 0; i < 6; i++) {
@@ -389,6 +391,7 @@ function harness(o: { failForget?: boolean; secure?: SecureStore | null; list?: 
     log,
     toasts,
     opened,
+    signedIn,
     run,
     ready,
     list: () => list,
@@ -436,6 +439,7 @@ test('signing_in_opens_the_provider_seals_the_token_and_saves_the_box_and_comput
     [savedId(A, 'box'), savedId(A, 'c1')],
   );
   assert.ok(![...h.storage.map.values()].some((v) => v.includes('wgd_1')), 'no token in web storage');
+  assert.deepEqual(h.signedIn, [savedId(A, 'box')], 'signed in: the cloud computer is handed over to open (R1-03)');
 });
 
 test('signing_in_again_saves_every_computer_again_with_the_new_token', async () => {

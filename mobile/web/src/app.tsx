@@ -81,7 +81,7 @@ export async function startPhoneApp(o: PhoneAppOptions): Promise<PhoneApp> {
   const make = (client: Client, platform: Platform, bridge: NativeBridge): Shell => {
     readyScope?.dispose();
     readyScope = client.scope.child('tasks-ready');
-    ready = launcher ? tasksReady({ client, launcher, storage: w.localStorage, list: () => bridge.list(), scope: readyScope }) : undefined;
+    ready = launcher ? tasksReady({ client }) : undefined;
     // *Show tasks from* in the Computers screen's groups (an account's computers, Over SSH), again on each change
     const cloud = cloudDeps(client, platform, w.localStorage, o.cloud);
     const groups = signal<readonly ComputerGroup[]>([]);

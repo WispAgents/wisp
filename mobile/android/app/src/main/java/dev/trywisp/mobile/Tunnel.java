@@ -29,6 +29,7 @@ import net.schmizz.sshj.connection.channel.direct.DirectConnection;
 import net.schmizz.sshj.connection.channel.direct.LocalPortForwarder;
 import net.schmizz.sshj.connection.channel.direct.Parameters;
 import net.schmizz.sshj.connection.channel.direct.Session;
+import net.schmizz.sshj.transport.TransportException;
 import net.schmizz.sshj.transport.verification.HostKeyVerifier;
 import net.schmizz.sshj.userauth.UserAuthException;
 import net.schmizz.sshj.userauth.keyprovider.KeyPairWrapper;
@@ -254,7 +255,13 @@ public final class Tunnel {
                 // Some servers only ask for it through keyboard-interactive (PAM).
                 methods.add(new AuthKeyboardInteractive(new PasswordResponseProvider(new OnePassword(password))));
             }
-            c.auth(user, methods);
+            try {
+                c.auth(user, methods);
+            } catch (TransportException e) {
+                // a server that hangs up on a refused login (macOS sshd after a wrong password through PAM) reads as
+                // "Socket closed": it's still the login it refused, said as such (wrong password, or the key alone)
+                throw new UserAuthException("the server closed the connection during login", e);
+            }
             if (password != null && !password.isEmpty()) letIn(c);
 
             Session session = c.startSession();
