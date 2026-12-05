@@ -1130,6 +1130,9 @@
     flex-direction: column;
     gap: var(--space-1);
   }
+  /* what leads Needs you's rows (ADR-0168): flush with the rows' text, a row's gap under it; empty, it takes no room */
+  [data-kit='sh-lead'] { display: contents; }
+  [data-kit='sh-lead'] [data-kit='banner'] { margin: 0 0 var(--space-4); }
   [data-kit='sh-next'] > h4,
   [data-kit='sh-tips'] > h4 {
     display: flex;

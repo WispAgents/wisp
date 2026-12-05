@@ -33,6 +33,8 @@ pub struct Runtime {
     pub proc: Proc,
     pub clock: Arc<dyn Clock>,
     pub(crate) list: Mutex<BTreeMap<String, Arc<Summary>>>,
+    /// the harnesses whose outage the phone already heard of, and when (ADR-0168: once per outage)
+    pub(crate) outage_told: Mutex<HashMap<String, i64>>,
     pub(crate) live: Mutex<HashMap<String, Live>>,
     /// tasks whose turn is saved as running but whose CLI isn't spawned yet (`Starting`): the queue reads them as
     /// running, so a follow-up sent then waits instead of starting a second turn beside it (B37)
@@ -105,6 +107,7 @@ impl Runtime {
             host,
             proc,
             list: Mutex::default(),
+            outage_told: Mutex::default(),
             live: Mutex::default(),
             starting: Arc::default(),
             stops: Arc::default(),

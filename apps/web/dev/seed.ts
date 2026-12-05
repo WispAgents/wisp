@@ -624,6 +624,24 @@ function withEnv(topics: Map<Topic, Row[]>): void {
 
 /** A lead's usage (v1 #785): its own numbers, two subagents (one on Codex: another plan), the server's sum and how
  * full its context is, as wisp.runtime puts them on the row (usage_row.rs). */
+/** `vendorDown` (ADR-0168): Codex fails on four tasks in the last 20 minutes, three at capacity and one with a 503, while
+ * its plan has room: the server's rows say `stuck`, so Home's card leads Needs you. */
+function withVendorDown(peer: string, now: number, list: Row[], topics: Map<Topic, Row[]>, at: number): void {
+  const stuck: [string, string, number][] = [
+    ['Fix the flaky upload test', 'capacity', 19],
+    ['Port the billing page', 'capacity', 12],
+    ['Bump the deps', 'server', 7],
+    ['Write the API docs', 'capacity', 2],
+  ];
+  stuck.forEach(([title, why, ago], i) => {
+    const t: Task = { title, agent: 'codex', state: 'error', ago: ago * MIN, cwd: '~/code/wisp', prompt: title, answer: why === 'server' ? 'unexpected status 503 Service Unavailable' : 'ERROR: Selected model is at capacity. Please try a different model.', unread: true, model: 'gpt-5.5-codex' };
+    const made = sessionTopic(peer, at + i, t, now);
+    ((made.list.v as { summary: Record<string, unknown> }).summary)['stuck'] = why;
+    list.push(made.list);
+    topics.set(`session:${made.list.id.slice(made.list.id.indexOf(':') + 1)}` as Topic, made.own);
+  });
+}
+
 function withUsage(list: Row[]): void {
   const done = list.filter((r) => (r.v as { summary: { status: string } }).summary.status === 'done');
   const [lead, sub] = done;
@@ -773,7 +791,7 @@ function sandboxLaunches(now: number): Row[] {
   ];
 }
 
-export function seed(o: { peer: string; now: number; extra: number; harnesses?: boolean; firstRun?: boolean; computers?: boolean; media?: boolean; ask?: boolean; risk?: boolean; prlink?: boolean; env?: boolean; usage?: boolean; trial?: boolean; cloud?: boolean; crew?: boolean; setup?: boolean; team?: boolean; farJob?: boolean; factory?: boolean; sandbox?: boolean; machines?: boolean }): Seeded {
+export function seed(o: { peer: string; now: number; extra: number; harnesses?: boolean; firstRun?: boolean; computers?: boolean; media?: boolean; ask?: boolean; risk?: boolean; prlink?: boolean; env?: boolean; usage?: boolean; vendorDown?: boolean; trial?: boolean; cloud?: boolean; crew?: boolean; setup?: boolean; team?: boolean; farJob?: boolean; factory?: boolean; sandbox?: boolean; machines?: boolean }): Seeded {
   const topics = new Map<Topic, Row[]>();
   const list: Row[] = [];
   (o.firstRun ? [] : TASKS).forEach((t, i) => {
@@ -810,6 +828,7 @@ export function seed(o: { peer: string; now: number; extra: number; harnesses?: 
   if (o.prlink) withPrLink(topics, list, o.now);
   if (o.env) withEnv(topics);
   if (o.usage) withUsage(list);
+  if (o.vendorDown) withVendorDown(o.peer, o.now, list, topics, TASKS.length + o.extra + 20);
   if (o.trial) withTrial(o.peer, o.now, list, topics, TASKS.length + o.extra);
   if (o.crew) withCrew(o.peer, o.now, list, topics, TASKS.length + o.extra + 2, o.setup === true);
   if (o.team) withTeam(o.peer, o.now, list, topics, TASKS.length + o.extra + 8);
@@ -823,6 +842,7 @@ export function seed(o: { peer: string; now: number; extra: number; harnesses?: 
     { e: 'setting', id: 'defaults.agent', v: { key: 'defaults.agent', value: 'claude', locked_by: null } },
     // the token dashboard pinned on Home (wisp.stuff's panes setting)
     { e: 'setting', id: 'stuff.panes', v: { key: 'stuff.panes', value: 'st2@home,st2@task', locked_by: null } },
+    ...(o.vendorDown ? [{ e: 'setting', id: 'runtime.vendorDown', v: { key: 'runtime.vendorDown', value: true, locked_by: null } }] : []),
     ...TERMINALS,
     ...(o.computers ? [{ e: 'project', id: COMPUTERS_PROJECT.id, v: COMPUTERS_PROJECT }] : []),
   ]);

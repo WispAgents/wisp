@@ -121,6 +121,7 @@ impl Runtime {
         if let Some(next) = fallback {
             self.spawn_fallback(&s.id, next);
         }
+        self.spawn_outage_check(&s, &turn); // stuck on its vendor: an outage the phone hears of once (ADR-0168)
         if let (true, Some(l)) = (waits, turn.limit.as_ref()) {
             let (rt, sid, agent, until) = (self.clone(), s.id.0.clone(), turn.agent.clone(), l.until);
             tokio::spawn(async move { rt.schedule_reset(&sid, &agent, until).await });

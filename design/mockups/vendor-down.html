@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Vendor down: move every stuck task (TRY-39, ADR-0168)</title>
+<style>
+:root {
+  --bg: #ffffff; --bg-2: #f6f6f5; --surface: #ffffff; --side: #fafaf9;
+  --ink: #171717; --ink-2: #3d3d3d; --muted: #6e6e6e; --faint: #959595; --line: #ebebea; --line-2: #dcdcda;
+  --accent: #2f5bea; --accent-soft: rgba(47, 91, 234, 0.08);
+  --good: #18794e; --warn: #a35c00; --warn-soft: rgba(240, 163, 58, 0.12); --warn-line: rgba(163, 92, 0, 0.28); --bad: #cd2b31;
+  --dot: #7c6cff;
+  --sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', 'Segoe UI', system-ui, sans-serif;
+}
+[data-theme='dark'] {
+  --bg: #111111; --bg-2: #1a1a1a; --surface: #171717; --side: #141414;
+  --ink: #ededed; --ink-2: #c7c7c7; --muted: #8f8f8f; --faint: #6e6e6e; --line: #262626; --line-2: #333333;
+  --accent: #6d8dff; --accent-soft: rgba(109, 141, 255, 0.12);
+  --good: #4cc38a; --warn: #f0a33a; --warn-soft: rgba(240, 163, 58, 0.10); --warn-line: rgba(240, 163, 58, 0.30); --bad: #ff6369;
+  --dot: #8f82ff;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg-2); color: var(--ink); font: 13px/1.45 var(--sans); }
+header { display: flex; align-items: center; gap: 12px; padding: 14px 24px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--bg); z-index: 5; }
+header h1 { font-size: 15px; margin: 0; font-weight: 600; flex: 1; white-space: nowrap; }
+.seg { display: inline-flex; border: 1px solid var(--line-2); border-radius: 8px; overflow: hidden; }
+.seg button { font: inherit; border: 0; background: transparent; color: var(--muted); padding: 5px 11px; cursor: pointer; white-space: nowrap; }
+.seg button[aria-pressed='true'] { background: var(--accent-soft); color: var(--accent); }
+section.opt { padding: 22px 24px 30px; border-bottom: 1px solid var(--line); }
+.opt > h2 { margin: 0 0 4px; font-size: 15px; font-weight: 600; }
+.opt > h2 span { color: var(--faint); font-weight: 500; margin-right: 6px; }
+.opt > p { margin: 0 0 14px; color: var(--muted); max-width: 900px; }
+.pair { display: flex; gap: 22px; align-items: flex-start; flex-wrap: wrap; }
+
+/* the app frame (v1's look: sidebar + main) */
+.app { width: 1040px; height: 560px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); display: grid; grid-template-columns: 300px 1fr; overflow: hidden; position: relative; }
+.side { background: var(--side); border-right: 1px solid var(--line); padding: 14px 12px; display: flex; flex-direction: column; gap: 10px; overflow: hidden; }
+.logo { font-weight: 700; font-size: 16px; padding: 2px 6px; color: var(--ink); }
+.newtask { border: 1px solid var(--accent); border-radius: 8px; padding: 7px 10px; color: var(--ink); background: var(--surface); }
+.sec { color: var(--muted); font-size: 12px; padding: 4px 6px 0; white-space: nowrap; }
+.row { padding: 6px 6px 6px 22px; position: relative; border-radius: 8px; }
+.row::before { content: ''; position: absolute; left: 8px; top: 12px; width: 6px; height: 6px; border-radius: 50%; background: var(--dot); }
+.row.stuck::before { background: var(--bad); }
+.row b { font-weight: 600; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row small { color: var(--muted); display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row small .err { color: var(--bad); }
+.row.moving small .mv { color: var(--accent); }
+.main { padding: 26px 40px; display: flex; flex-direction: column; gap: 14px; overflow: hidden; position: relative; }
+.main h3 { text-align: center; font-size: 22px; margin: 18px 0 4px; }
+.composer { border: 1px solid var(--line-2); border-radius: 12px; height: 110px; padding: 12px 14px; color: var(--faint); background: var(--surface); }
+
+/* the banner itself */
+.banner { border: 1px solid var(--warn-line); background: var(--warn-soft); border-radius: 10px; padding: 10px 12px; display: grid; gap: 8px; }
+.banner .head { display: flex; gap: 8px; align-items: flex-start; }
+.banner .ic { color: var(--warn); flex: none; width: 16px; height: 16px; margin-top: 1px; }
+.banner .t { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.banner .why { color: var(--muted); font-size: 12px; }
+.acts { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.btn { font: inherit; font-size: 12px; border-radius: 7px; padding: 4px 10px; border: 1px solid var(--line-2); background: var(--surface); color: var(--ink); white-space: nowrap; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; }
+.btn.primary { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.btn.ghost { background: transparent; border-color: transparent; color: var(--muted); }
+.btn .left { color: var(--good); font-size: 11px; }
+.btn.primary .left { color: inherit; opacity: .75; }
+.split { display: inline-flex; }
+.split .btn:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.split .btn:last-child { border-top-left-radius: 0; border-bottom-left-radius: 0; border-left: 1px solid color-mix(in srgb, var(--bg) 30%, transparent); padding: 4px 7px; }
+.menu { position: absolute; background: var(--surface); border: 1px solid var(--line-2); border-radius: 10px; box-shadow: 0 8px 28px rgba(0,0,0,.14); padding: 5px; width: 250px; z-index: 3; }
+.menu .mi { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px; white-space: nowrap; }
+.menu .mi:first-child { background: var(--accent-soft); }
+.menu .mi span:nth-child(2) { flex: 1; }
+.menu .mi small { color: var(--muted); }
+.menu .mi.off { color: var(--faint); }
+.menu .cap { color: var(--faint); font-size: 11px; padding: 6px 8px 2px; }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.chip { border: 1px solid var(--line-2); background: var(--surface); border-radius: 999px; padding: 2px 9px; font-size: 12px; white-space: nowrap; }
+.pick { display: flex; gap: 6px; flex-wrap: wrap; }
+.pick .p { border: 1px solid var(--line-2); border-radius: 8px; padding: 6px 10px; display: grid; gap: 1px; min-width: 128px; background: var(--surface); }
+.pick .p.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+.pick .p b { font-weight: 600; white-space: nowrap; }
+.pick .p small { color: var(--muted); white-space: nowrap; }
+.pick .p.off { opacity: .5; }
+.bar { position: absolute; left: 0; right: 0; top: 0; display: flex; align-items: center; gap: 10px; padding: 7px 16px; background: var(--warn-soft); border-bottom: 1px solid var(--warn-line); z-index: 2; }
+.bar .t { font-weight: 600; white-space: nowrap; }
+.bar .why { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; }
+.note { color: var(--muted); font-size: 12px; }
+
+/* phone */
+.phone { width: 390px; height: 760px; border: 1px solid var(--line); border-radius: 34px; background: var(--bg); overflow: hidden; position: relative; display: flex; flex-direction: column; }
+.phone .status { height: 40px; display: flex; justify-content: space-between; align-items: center; padding: 0 26px; font-size: 13px; font-weight: 600; }
+.phone .top { display: flex; align-items: center; justify-content: space-between; padding: 6px 18px 10px; }
+.phone .top b { font-size: 22px; }
+.phone .list { padding: 0 12px; display: flex; flex-direction: column; gap: 4px; overflow: hidden; flex: 1; }
+.phone .row { padding: 9px 8px 9px 24px; }
+.phone .row::before { top: 15px; }
+.phone .row b { font-size: 15px; }
+.phone .row small { font-size: 13px; }
+.phone .banner { margin: 4px 0 8px; padding: 12px; }
+.phone .banner .t { white-space: normal; font-size: 14px; }
+.phone .btn { font-size: 14px; padding: 8px 14px; border-radius: 10px; }
+.sheet { position: absolute; left: 0; right: 0; bottom: 0; background: var(--surface); border-top-left-radius: 18px; border-top-right-radius: 18px; box-shadow: 0 -8px 30px rgba(0,0,0,.18); padding: 10px 16px 26px; display: grid; gap: 6px; z-index: 4; }
+.sheet .grab { width: 36px; height: 4px; border-radius: 2px; background: var(--line-2); margin: 0 auto 6px; }
+.sheet h4 { margin: 0 0 2px; font-size: 16px; }
+.sheet .mi { display: flex; align-items: center; gap: 10px; padding: 11px 6px; border-bottom: 1px solid var(--line); font-size: 15px; }
+.sheet .mi span:nth-child(1) { flex: 1; }
+.sheet .mi small { color: var(--muted); font-size: 13px; }
+.sheet .mi.off { color: var(--faint); }
+.scrim { position: absolute; inset: 0; background: rgba(0,0,0,.28); z-index: 3; }
+.fab { position: absolute; bottom: 18px; left: 50%; transform: translateX(-50%); }
+svg.i { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Vendor down: one click moves every stuck task to another vendor</h1>
+  <div class="seg" id="theme"><button data-t="light" aria-pressed="true">Light</button><button data-t="dark">Dark</button></div>
+</header>
+
+<template id="warn"><svg class="i ic" viewBox="0 0 16 16"><path d="M8 2.2 14.5 13.5h-13z"/><path d="M8 6.5v3.2M8 11.6v.1"/></svg></template>
+
+<!-- A ───────────────────────────────────────────── -->
+<section class="opt" id="A">
+  <h2><span>A</span>In the list, over Needs you</h2>
+  <p>The banner sits at the top of the task list, above Needs you, where the stuck tasks already are. One button moves them all to the harness with the most plan left on another vendor; its arrow opens the others, each with what its plan has left. Each stuck row says why in red. The same banner leads Home's Needs you, and on the phone it leads the Tasks list, with the other vendors in a bottom sheet.</p>
+  <div class="pair">
+    <div class="app">
+      <div class="side">
+        <div class="logo">wisp</div>
+        <div class="newtask">+ New task</div>
+        <div class="banner">
+          <div class="head"><span class="wi"></span><div><div class="t">Codex isn't answering on 4 tasks</div><div class="why">Model at capacity for 12 min. Your plan has room.</div></div></div>
+          <div class="acts">
+            <span class="split"><button class="btn primary">Move all to Claude Code <span class="left">62% left</span></button><button class="btn primary">▾</button></span>
+            <button class="btn ghost">Not now</button>
+          </div>
+        </div>
+        <div class="sec">Needs you 6</div>
+        <div class="row stuck"><b>Fix the flaky upload test</b><small><span class="err">Model at capacity</span> · Codex</small></div>
+        <div class="row stuck"><b>Port the billing page</b><small><span class="err">Model at capacity</span> · Codex</small></div>
+        <div class="row stuck"><b>Bump the deps</b><small><span class="err">503 Service Unavailable</span> · Codex</small></div>
+        <div class="row stuck"><b>Write the API docs</b><small><span class="err">Model at capacity</span> · Codex</small></div>
+        <div class="row"><b>Refactor the store</b><small>Finished · Claude Code</small></div>
+      </div>
+      <div class="main">
+        <h3>What should wisp do next?</h3>
+        <div class="composer">What should I go do?</div>
+        <div class="menu" style="left: 28px; top: 158px;">
+          <div class="cap">Move the 4 tasks to</div>
+          <div class="mi"><span>✓</span><span>Claude Code</span><small>62% left</small></div>
+          <div class="mi"><span></span><span>Gemini CLI</span><small>90% left</small></div>
+          <div class="mi"><span></span><span>Grok</span><small>plan not known</small></div>
+          <div class="mi off"><span></span><span>Copilot · GPT-5</span><small>same vendor</small></div>
+          <div class="cap">Each takes its latest turn. Continue on… moves one back.</div>
+        </div>
+      </div>
+    </div>
+    <div class="phone">
+      <div class="status"><span>9:41</span><span>●●● ▮</span></div>
+      <div class="top"><b>Tasks</b><span class="btn">+ New</span></div>
+      <div class="list">
+        <div class="banner">
+          <div class="head"><span class="wi"></span><div><div class="t">Codex isn't answering on 4 tasks</div><div class="why">Model at capacity for 12 min. Your plan has room.</div></div></div>
+          <div class="acts"><button class="btn primary">Move all to…</button><button class="btn ghost">Not now</button></div>
+        </div>
+        <div class="row stuck"><b>Fix the flaky upload test</b><small><span class="err">Model at capacity</span> · Codex</small></div>
+        <div class="row stuck"><b>Port the billing page</b><small><span class="err">Model at capacity</span> · Codex</small></div>
+        <div class="row stuck"><b>Bump the deps</b><small><span class="err">503 Service Unavailable</span> · Codex</small></div>
+      </div>
+      <div class="scrim"></div>
+      <div class="sheet">
+        <div class="grab"></div>
+        <h4>Move 4 tasks to</h4>
+        <div class="mi"><span>Claude Code</span><small>62% left</small></div>
+        <div class="mi"><span>Gemini CLI</span><small>90% left</small></div>
+        <div class="mi"><span>Grok</span><small>plan not known</small></div>
+        <div class="mi off"><span>Copilot · GPT-5</span><small>same vendor</small></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- B ───────────────────────────────────────────── -->
+<section class="opt" id="B">
+  <h2><span>B</span>A card on Home with the tasks and the pick laid out</h2>
+  <p>On Home, a card leads Needs you: the stuck tasks as chips (untick one to leave it), the other vendors as tiles with their plan left, the roomiest picked, and one Move button that says the count. The task list only marks the rows. Slower to read, nothing hidden behind a menu. On the phone it is the same card at the top of Tasks.</p>
+  <div class="pair">
+    <div class="app">
+      <div class="side">
+        <div class="logo">wisp</div>
+        <div class="newtask">+ New task</div>
+        <div class="sec">Needs you 6</div>
+        <div class="row stuck"><b>Fix the flaky upload test</b><small><span class="err">Model at capacity</span> · Codex</small></div>
+        <div class="row stuck"><b>Port the billing page</b><small><span class="err">Model at capacity</span> · Codex</small></div>
+        <div class="row stuck"><b>Bump the deps</b><small><span class="err">503 Service Unavailable</span> · Codex</small></div>
+        <div class="row stuck"><b>Write the API docs</b><small><span class="err">Model at capacity</span> · Codex</small></div>
+        <div class="row"><b>Refactor the store</b><small>Finished · Claude Code</small></div>
+      </div>
+      <div class="main">
+        <h3>What should wisp do next?</h3>
+        <div class="composer">What should I go do?</div>
+        <div class="sec" style="padding-left:2px">Needs you 6</div>
+        <div class="banner" style="padding:14px 16px; gap:10px">
+          <div class="head"><span class="wi"></span><div><div class="t">Codex isn't answering on 4 tasks</div><div class="why">Its model has been at capacity for 12 minutes (one says 503). Your plan has room, so this is Codex's side.</div></div></div>
+          <div class="chips"><span class="chip">✓ Fix the flaky upload test</span><span class="chip">✓ Port the billing page</span><span class="chip">✓ Bump the deps</span><span class="chip">✓ Write the API docs</span></div>
+          <div class="pick">
+            <div class="p on"><b>Claude Code</b><small>Opus 5.5 · 62% left</small></div>
+            <div class="p"><b>Gemini CLI</b><small>Gemini 3 Pro · 90% left</small></div>
+            <div class="p"><b>Grok</b><small>plan not known</small></div>
+          </div>
+          <div class="acts"><button class="btn primary">Move 4 tasks to Claude Code</button><button class="btn ghost">Not now</button><span class="note">Each takes its latest turn; Continue on… moves one back.</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="phone">
+      <div class="status"><span>9:41</span><span>●●● ▮</span></div>
+      <div class="top"><b>Tasks</b><span class="btn">+ New</span></div>
+      <div class="list">
+        <div class="banner" style="gap:10px">
+          <div class="head"><span class="wi"></span><div><div class="t">Codex isn't answering on 4 tasks</div><div class="why">At capacity for 12 min. Your plan has room.</div></div></div>
+          <div class="chips"><span class="chip">✓ Fix the flaky upload…</span><span class="chip">✓ Port the billing page</span><span class="chip">✓ Bump the deps</span><span class="chip">✓ Write the API docs</span></div>
+          <div class="pick">
+            <div class="p on"><b>Claude Code</b><small>62% left</small></div>
+            <div class="p"><b>Gemini CLI</b><small>90% left</small></div>
+          </div>
+          <div class="acts"><button class="btn primary">Move 4 tasks</button><button class="btn ghost">Not now</button></div>
+        </div>
+        <div class="row stuck"><b>Fix the flaky upload test</b><small><span class="err">Model at capacity</span> · Codex</small></div>
+        <div class="row stuck"><b>Port the billing page</b><small><span class="err">Model at capacity</span> · Codex</small></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- C ───────────────────────────────────────────── -->
+<section class="opt" id="C">
+  <h2><span>C</span>A thin bar over every page, like an incident notice</h2>
+  <p>One line across the top of the main pane, on every page, until it's gone or dismissed: who, how many, why, and Move all to the roomiest other vendor with a menu for the rest. A stuck task's own page shows it too. The quietest in space and the loudest in reach. On the phone it is a strip under the title bar; Move all opens the bottom sheet.</p>
+  <div class="pair">
+    <div class="app">
+      <div class="side">
+        <div class="logo">wisp</div>
+        <div class="newtask">+ New task</div>
+        <div class="sec">Needs you 6</div>
+        <div class="row stuck"><b>Fix the flaky upload test</b><small><span class="err">Model at capacity</span> · Codex</small></div>
+        <div class="row stuck"><b>Port the billing page</b><small><span class="err">Model at capacity</span> · Codex</small></div>
+        <div class="row stuck"><b>Bump the deps</b><small><span class="err">503 Service Unavailable</span> · Codex</small></div>
+        <div class="row stuck"><b>Write the API docs</b><small><span class="err">Model at capacity</span> · Codex</small></div>
+        <div class="row"><b>Refactor the store</b><small>Finished · Claude Code</small></div>
+      </div>
+      <div class="main" style="padding-top:60px">
+        <div class="bar"><span class="wi"></span><span class="t">Codex isn't answering on 4 tasks</span><span class="why">Model at capacity for 12 min · your plan has room</span>
+          <span class="split"><button class="btn primary">Move all to Claude Code <span class="left">62% left</span></button><button class="btn primary">▾</button></span><button class="btn ghost">✕</button></div>
+        <h3>What should wisp do next?</h3>
+        <div class="composer">What should I go do?</div>
+      </div>
+    </div>
+    <div class="phone">
+      <div class="status"><span>9:41</span><span>●●● ▮</span></div>
+      <div class="top"><b>Tasks</b><span class="btn">+ New</span></div>
+      <div class="bar" style="position:static; padding:9px 14px; flex-wrap:wrap"><span class="wi"></span><span class="t">Codex: 4 tasks stuck</span><span class="why">at capacity</span><button class="btn primary" style="font-size:13px;padding:5px 11px">Move all</button></div>
+      <div class="list" style="padding-top:8px">
+        <div class="row stuck"><b>Fix the flaky upload test</b><small><span class="err">Model at capacity</span> · Codex</small></div>
+        <div class="row stuck"><b>Port the billing page</b><small><span class="err">Model at capacity</span> · Codex</small></div>
+        <div class="row stuck"><b>Bump the deps</b><small><span class="err">503 Service Unavailable</span> · Codex</small></div>
+        <div class="row stuck"><b>Write the API docs</b><small><span class="err">Model at capacity</span> · Codex</small></div>
+        <div class="row"><b>Refactor the store</b><small>Finished · Claude Code</small></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script>
+const warn = document.getElementById('warn').innerHTML;
+document.querySelectorAll('.wi').forEach((n) => { n.outerHTML = warn; });
+const set = (t) => {
+  document.documentElement.dataset.theme = t;
+  document.querySelectorAll('#theme button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.t === t)));
+};
+document.querySelectorAll('#theme button').forEach((b) => b.addEventListener('click', () => set(b.dataset.t)));
+const q = new URLSearchParams(location.search);
+if (q.get('theme')) set(q.get('theme'));
+if (q.get('only')) document.querySelectorAll('section.opt').forEach((s) => { if (s.id !== q.get('only')) s.style.display = 'none'; });
+</script>
+</body>
+</html>

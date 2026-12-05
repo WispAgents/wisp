@@ -15,6 +15,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **The Android app opens straight onto your computers.** The launch logo now stays until wisp's first screen is
+  drawn and fades into it: no blank screen between the logo and the app, and no *No computers yet* flashing for a
+  moment before your saved computers replace it. The app also starts sooner: the first screen's code loads in
+  parallel instead of one piece after another, and what it remembers from the last run (tasks, drafts, settings,
+  where you were) is read from the phone in 3 rounds instead of 10. First paint on a throttled phone profile:
+  480 → 412 ms on a fresh install, 384 → 324 ms on a relaunch (`qa/phone-first-paint.mjs`).
 - **The Android app's notifications switch works.** Settings → Notifications on the phone now asks the phone for
   permission and shows *Notifications on this phone*. Before, it always said notifications were unsupported, because it
   asked the app's web view, not the phone. If you refuse, the hint says to allow wisp in the phone's Settings, and the
@@ -24,6 +30,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **Vendor down: move every stuck task to another vendor** (off by default: Settings → Usage → *Vendor down*). When
+  one harness fails the same way on 3 or more tasks within 30 minutes (its model at capacity, its servers erroring,
+  the account suspended or signed out) while your plan still has room, wisp sees it's the vendor, not the task: a card
+  leads Needs you on Home (on the phone, the Tasks list) with the stuck tasks to tick and the harnesses on other
+  vendors with what their plan has left, and one Move button; your phone and chat channels hear once ("Codex isn't
+  answering on 4 tasks"); and `runtime_vendorDown` / `runtime_moveStuck` let you (or your agent) hand every stuck task
+  to a harness on another vendor in one go, each with its latest turn, as Continue on… does. Never by itself, never to
+  the same company's models or another account of it (ADR-0168, TRY-39).
 - **A subtask's header shows the tasks above it.** Open a side discussion or a delegate's run and the header reads
   `Lead › Subtask › title`, root first, each crumb a click back to that task, however deep the chain. Crumbs shrink
   before the title does on a narrow window or a phone.
@@ -65,11 +79,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A card with a title over its text on the phone** (a usage limit's, Vendor down's) put its icon in the middle of
+  the card's height on iOS and Android; it sits on the title's line, as on the computer.
+- **A plugin's widget at the top of the phone's Tasks list** got the list's own plugin client, so one that kept its own
+  settings (a store) failed and showed nothing; each widget gets its own plugin's client.
 - **Download works in the Android app again.** Download on a picture or video in an answer, in the full-screen viewer,
   on a My Stuff file and on a crew file opened the file itself in place of wisp (or did nothing), because the app's
   WebView ignores a page's download links. The app saves it again, as wisp 1 did: pictures to Pictures/wisp, videos to
   Movies/wisp, other files to Download/wisp, with a "Saved to …" note (or why it couldn't).
-
 - **Signing an agent in from the phone takes one tap after you paste the code.** After Continue, Settings → Agents
   showed "Checking the code…" and then the paste box again until the computer's next update arrived, which over the
   grid on a phone was long enough to make you tap again. The same box under Settings → Sandboxes went back to an

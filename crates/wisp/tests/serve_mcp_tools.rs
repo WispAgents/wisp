@@ -1084,6 +1084,7 @@ async fn an_agents_capability_set_writes_only_its_own_work() {
         "runtime.fork",
         "runtime.held",
         "runtime.markRead",
+        "runtime.moveStuck", // every task stuck on a harness, to another vendor, on the user's ask (ADR-0168)
         "runtime.note",
         "runtime.pin",
         "runtime.probe",

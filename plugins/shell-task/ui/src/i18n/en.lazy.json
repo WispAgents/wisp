@@ -322,5 +322,20 @@
   "shell-task.pr.risk.judge": "Judge",
   "shell-task.pr.risk.again": "Judge again",
   "shell-task.pr.risk.by": "Judged by {name}",
-  "shell-task.pr.risk.partial": "only the start of a long diff"
+  "shell-task.pr.risk.partial": "only the start of a long diff",
+  "shell-task.vendorDown.title": "{name} isn't answering on {n} tasks",
+  "shell-task.vendorDown.why.capacity": "Its model has been at capacity for {minutes} min. Your plan has room, so this is {name}'s side.",
+  "shell-task.vendorDown.why.server": "Its servers have been erroring for {minutes} min. Your plan has room, so this is {name}'s side.",
+  "shell-task.vendorDown.why.auth": "The account has been turned away for {minutes} min (suspended or signed out).",
+  "shell-task.vendorDown.tasks": "The tasks to move",
+  "shell-task.vendorDown.to": "Move them to",
+  "shell-task.vendorDown.left": "{left}% left",
+  "shell-task.vendorDown.unknown": "plan not known",
+  "shell-task.vendorDown.reading": "Looking for another vendor…",
+  "shell-task.vendorDown.none": "No harness on another vendor is set up. Set one up in Settings → Agents to move these off {name}.",
+  "shell-task.vendorDown.move": "Move {n} tasks to {name}",
+  "shell-task.vendorDown.moveNone": "Move {n} tasks",
+  "shell-task.vendorDown.notNow": "Not now",
+  "shell-task.vendorDown.note": "Each takes its latest turn; Continue on… moves one back.",
+  "shell-task.vendorDown.moved": "Moved {n} tasks to {name}"
 }

@@ -87,6 +87,8 @@ export async function bootPhone(o: PhoneOptions): Promise<Phone> {
   const bridge = o.bridge ?? capacitorBridge(w.Capacitor);
   const platform = phonePlatform(w, bridge);
   const persist = w.indexedDB && w.IDBKeyRange ? { persist: indexedDBPersist(w.indexedDB, w.IDBKeyRange) } : {};
+  // opens the database now, while the native side answers (v1's list, the computers): the first paint's reads find it open
+  void persist.persist?.get('nav', 'last').catch(() => undefined);
   await migrateV1(w.localStorage, bridge).catch((err: unknown) => o.client?.warn?.('v1 computers not copied', String(err)));
   const computers = await bridge.list();
   const home = startHome(computers, w.localStorage);
