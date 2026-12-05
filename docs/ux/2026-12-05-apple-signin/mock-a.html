@@ -1,0 +1,203 @@
+<!doctype html><html lang="en"><head><base href="https://grid.trywisp.dev/"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>wisp Cloud · your agents keep working when your laptop closes</title><meta name="referrer" content="same-origin"><meta name="description" content="Your own wisp on a server: Claude Code, Codex and the rest keep working when your laptop closes, and the report waits on your phone.">
+<link rel="canonical" href="https://grid.trywisp.dev/"><meta property="og:type" content="website"><meta property="og:url" content="https://grid.trywisp.dev/"><meta property="og:title" content="wisp Cloud · your agents keep working when your laptop closes"><meta property="og:description" content="Your own wisp on a server: Claude Code, Codex and the rest keep working when your laptop closes, and the report waits on your phone."><meta property="og:image" content="https://grid.trywisp.dev/_grid/a/og.png"><meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/_grid/a/icon.svg"><style>
+:root{--bg:#f4f3ef;--bg-2:#ecebe6;--surface:#fff;--ink:#141414;--ink-2:#3a3a38;--muted:#6c6b66;--faint:#a6a49d;--line:#e1dfd8;--line-2:#d1cfc7;--accent:#2f5bea;--accent-soft:rgba(47,91,234,.1);--good:#18794e;--bad:#cd2b31;--band:#121212;--band-ink:#ededed;--band-muted:#8f8f8f;--band-line:#262626;--win-bar:#ebeae6;
+--shadow:0 1px 1px rgba(0,0,0,.04),0 2px 6px rgba(0,0,0,.04),0 40px 80px -40px rgba(30,28,20,.35);
+--sans:-apple-system,BlinkMacSystemFont,'SF Pro Text','Inter','Segoe UI',system-ui,sans-serif;--display:-apple-system,BlinkMacSystemFont,'SF Pro Display','Inter','Segoe UI',system-ui,sans-serif;--mono:ui-monospace,'SF Mono','JetBrains Mono',Menlo,Consolas,monospace;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#0e0e0d;--bg-2:#151514;--surface:#171717;--ink:#ededeb;--ink-2:#c8c7c2;--muted:#8d8c86;--faint:#5c5b57;--line:#232322;--line-2:#31302e;--accent:#6d8dff;--accent-soft:rgba(109,141,255,.14);--good:#4cc38a;--bad:#ff6369;--band:#161615;--band-line:#2a2a28;--win-bar:#1d1d1c;--shadow:0 1px 1px rgba(0,0,0,.3),0 40px 80px -40px rgba(0,0,0,.9);color-scheme:dark}img.mono{filter:invert(1)}}
+*,*::before,*::after{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:72px;-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 var(--sans);-webkit-font-smoothing:antialiased;overflow-x:hidden}
+a{color:inherit}img{display:block;max-width:100%;height:auto}code{font-family:var(--mono);font-size:.86em;padding:.12em .38em;border-radius:5px;background:rgba(127,127,127,.12);white-space:nowrap}
+h1,h2,h3{font-family:var(--display);margin:0;letter-spacing:-.03em;text-wrap:balance}p{margin:0}
+.wrap{max-width:1120px;margin:0 auto;padding:0 28px}
+.nav{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--bg) 86%,transparent);backdrop-filter:saturate(1.4) blur(12px);border-bottom:1px solid transparent}
+.nav.scrolled{border-bottom-color:var(--line)}
+.nav .wrap{display:flex;align-items:center;gap:22px;height:60px}
+.brand{display:flex;align-items:center;gap:9px;font-weight:650;font-size:17px;letter-spacing:-.02em;text-decoration:none}
+.mark{width:26px;height:14px;flex:none;background:linear-gradient(90deg,var(--ink) 72%,var(--accent) 90%);-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 45 24%22%3E%3Cpath d=%22M1.1,7L1.6,6.9L1.8,7.1L2.1,7.4L2.5,7.9L2.9,8.8L3.2,9.8L3.6,11L3.9,12.4L4.3,13.8L4.7,15.4L5.1,17L5.6,18.6L5.9,19.7L6.5,20.7L7.1,21.6L7.9,22.4L9,23L10.2,23.3L11.5,23.3L12.7,22.9L13.7,22.2L14.7,21.3L15.5,20.2L16.2,19L16.8,17.9L17.3,16.6L17.9,15.3L18.4,14L19,12.7L19.5,11.5L20,10.3L20.5,9.4L20.9,8.7L21.1,8.4L20.9,8.5L19.9,8.7L18.8,8.5L18.6,8.3L18.8,8.6L19.1,9.3L19.5,10.2L19.9,11.4L20.4,12.6L20.9,14L21.4,15.3L21.9,16.7L22.4,18L23,19.1L23.7,20.4L24.6,21.5L25.6,22.4L26.8,23.1L28.2,23.5L29.6,23.5L30.9,23L32,22.3L32.8,21.4L33.5,20.3L34.1,19.1L34.5,17.9L34.9,16.4L35.2,14.9L35.5,13.4L35.6,11.8L35.7,10.4L35.7,8.9L35.6,7.6L35.3,6.3L35,5.1L34.4,4L33.6,3.1L32.6,2.6L31.6,2.4L30.7,2.6L30,3.1L29.6,3.8L29.4,4.5L29.5,5.3L29.9,6L30.3,6.7L31,7.2L31.9,7.7L33,8L34.2,8.1L35,8L35.8,7.9L36.6,7.8L37.3,7.6L37.9,7.3L38.6,7L39.2,6.6L39.8,6.2L40.3,5.8L40.8,5.4L41.3,4.9L41.7,4.4L41.8,4.2L41.9,3.8L41.8,3.5L41.6,3.3L41.3,3.1L41,3.1L40.7,3.1L40.4,3.3L40,3.8L39.6,4.2L39.2,4.5L38.8,4.9L38.3,5.2L37.8,5.5L37.3,5.8L36.7,6L36.1,6.2L35.5,6.3L34.9,6.4L34.2,6.4L33.2,6.3L32.5,6.1L31.9,5.8L31.6,5.5L31.3,5.2L31.3,4.9L31.3,4.6L31.4,4.5L31.4,4.5L31.4,4.5L31.5,4.6L31.6,4.6L31.9,4.9L32.2,5.4L32.4,6L32.5,6.8L32.5,7.7L32.4,8.8L32.2,10L32,11.3L31.6,12.6L31.2,13.9L30.7,15.1L30.2,16.4L29.8,17.2L29.4,17.8L29.1,18.2L28.8,18.4L28.7,18.4L28.8,18.4L29,18.3L29,18.3L29,18.2L28.8,18L28.4,17.5L28.1,16.6L27.7,15.7L27.3,14.6L26.9,13.4L26.5,12.1L26.1,10.7L25.6,9.4L25.2,8L24.7,6.8L24.1,5.6L23.3,4.4L22,3.3L19.9,2.7L17.8,3.3L16.6,4.4L15.8,5.5L15.1,6.7L14.6,7.9L14,9.3L13.5,10.7L13.1,12L12.6,13.4L12.2,14.7L11.8,15.8L11.5,16.7L11.1,17.6L10.8,18.2L10.5,18.5L10.4,18.6L10.4,18.7L10.5,18.7L10.6,18.7L10.5,18.8L10.3,18.6L10,18.3L9.7,17.8L9.3,17.2L8.7,15.7L8.1,14.2L7.4,12.8L6.8,11.4L6.2,10L5.6,8.8L5,7.7L4.3,6.7L3.5,5.9L2.7,5.3L1.6,5.1L0.7,5.4L0.4,5.5L0.2,5.7L0.1,6L0.1,6.3L0.2,6.6L0.5,6.9L0.8,7Z%22/%3E%3Cpath d=%22M7.5,20.9a2.3,2.3 0 1 0 4.6,0a2.3,2.3 0 1 0 -4.6,0M8,21a2.3,2.3 0 1 0 4.7,0a2.3,2.3 0 1 0 -4.7,0M8.6,21a2.4,2.4 0 1 0 4.7,0a2.4,2.4 0 1 0 -4.7,0M9.1,20.7a2.4,2.4 0 1 0 4.8,0a2.4,2.4 0 1 0 -4.8,0M15.8,6.4a3,3 0 1 0 6,0a3,3 0 1 0 -6,0M16.4,5.9a3,3 0 1 0 6.1,0a3,3 0 1 0 -6.1,0M16.9,5.7a3,3 0 1 0 6.1,0a3,3 0 1 0 -6.1,0M17.4,5.9a3,3 0 1 0 6.1,0a3,3 0 1 0 -6.1,0M17.9,6.4a3,3 0 1 0 6.1,0a3,3 0 1 0 -6.1,0M25.3,20.7a2.6,2.6 0 1 0 5.3,0a2.6,2.6 0 1 0 -5.3,0M25.9,20.9a2.6,2.6 0 1 0 5.2,0a2.6,2.6 0 1 0 -5.2,0M26.6,20.9a2.6,2.6 0 1 0 5.2,0a2.6,2.6 0 1 0 -5.2,0M27.3,20.7a2.5,2.5 0 1 0 5.1,0a2.5,2.5 0 1 0 -5.1,0M30,3.5a1.1,1.1 0 1 0 2.1,0a1.1,1.1 0 1 0 -2.1,0M29.7,3.8a1,1 0 1 0 2,0a1,1 0 1 0 -2,0%22/%3E%3Ccircle cx=%2242.4%22 cy=%222.5%22 r=%222.6%22/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 45 24%22%3E%3Cpath d=%22M1.1,7L1.6,6.9L1.8,7.1L2.1,7.4L2.5,7.9L2.9,8.8L3.2,9.8L3.6,11L3.9,12.4L4.3,13.8L4.7,15.4L5.1,17L5.6,18.6L5.9,19.7L6.5,20.7L7.1,21.6L7.9,22.4L9,23L10.2,23.3L11.5,23.3L12.7,22.9L13.7,22.2L14.7,21.3L15.5,20.2L16.2,19L16.8,17.9L17.3,16.6L17.9,15.3L18.4,14L19,12.7L19.5,11.5L20,10.3L20.5,9.4L20.9,8.7L21.1,8.4L20.9,8.5L19.9,8.7L18.8,8.5L18.6,8.3L18.8,8.6L19.1,9.3L19.5,10.2L19.9,11.4L20.4,12.6L20.9,14L21.4,15.3L21.9,16.7L22.4,18L23,19.1L23.7,20.4L24.6,21.5L25.6,22.4L26.8,23.1L28.2,23.5L29.6,23.5L30.9,23L32,22.3L32.8,21.4L33.5,20.3L34.1,19.1L34.5,17.9L34.9,16.4L35.2,14.9L35.5,13.4L35.6,11.8L35.7,10.4L35.7,8.9L35.6,7.6L35.3,6.3L35,5.1L34.4,4L33.6,3.1L32.6,2.6L31.6,2.4L30.7,2.6L30,3.1L29.6,3.8L29.4,4.5L29.5,5.3L29.9,6L30.3,6.7L31,7.2L31.9,7.7L33,8L34.2,8.1L35,8L35.8,7.9L36.6,7.8L37.3,7.6L37.9,7.3L38.6,7L39.2,6.6L39.8,6.2L40.3,5.8L40.8,5.4L41.3,4.9L41.7,4.4L41.8,4.2L41.9,3.8L41.8,3.5L41.6,3.3L41.3,3.1L41,3.1L40.7,3.1L40.4,3.3L40,3.8L39.6,4.2L39.2,4.5L38.8,4.9L38.3,5.2L37.8,5.5L37.3,5.8L36.7,6L36.1,6.2L35.5,6.3L34.9,6.4L34.2,6.4L33.2,6.3L32.5,6.1L31.9,5.8L31.6,5.5L31.3,5.2L31.3,4.9L31.3,4.6L31.4,4.5L31.4,4.5L31.4,4.5L31.5,4.6L31.6,4.6L31.9,4.9L32.2,5.4L32.4,6L32.5,6.8L32.5,7.7L32.4,8.8L32.2,10L32,11.3L31.6,12.6L31.2,13.9L30.7,15.1L30.2,16.4L29.8,17.2L29.4,17.8L29.1,18.2L28.8,18.4L28.7,18.4L28.8,18.4L29,18.3L29,18.3L29,18.2L28.8,18L28.4,17.5L28.1,16.6L27.7,15.7L27.3,14.6L26.9,13.4L26.5,12.1L26.1,10.7L25.6,9.4L25.2,8L24.7,6.8L24.1,5.6L23.3,4.4L22,3.3L19.9,2.7L17.8,3.3L16.6,4.4L15.8,5.5L15.1,6.7L14.6,7.9L14,9.3L13.5,10.7L13.1,12L12.6,13.4L12.2,14.7L11.8,15.8L11.5,16.7L11.1,17.6L10.8,18.2L10.5,18.5L10.4,18.6L10.4,18.7L10.5,18.7L10.6,18.7L10.5,18.8L10.3,18.6L10,18.3L9.7,17.8L9.3,17.2L8.7,15.7L8.1,14.2L7.4,12.8L6.8,11.4L6.2,10L5.6,8.8L5,7.7L4.3,6.7L3.5,5.9L2.7,5.3L1.6,5.1L0.7,5.4L0.4,5.5L0.2,5.7L0.1,6L0.1,6.3L0.2,6.6L0.5,6.9L0.8,7Z%22/%3E%3Cpath d=%22M7.5,20.9a2.3,2.3 0 1 0 4.6,0a2.3,2.3 0 1 0 -4.6,0M8,21a2.3,2.3 0 1 0 4.7,0a2.3,2.3 0 1 0 -4.7,0M8.6,21a2.4,2.4 0 1 0 4.7,0a2.4,2.4 0 1 0 -4.7,0M9.1,20.7a2.4,2.4 0 1 0 4.8,0a2.4,2.4 0 1 0 -4.8,0M15.8,6.4a3,3 0 1 0 6,0a3,3 0 1 0 -6,0M16.4,5.9a3,3 0 1 0 6.1,0a3,3 0 1 0 -6.1,0M16.9,5.7a3,3 0 1 0 6.1,0a3,3 0 1 0 -6.1,0M17.4,5.9a3,3 0 1 0 6.1,0a3,3 0 1 0 -6.1,0M17.9,6.4a3,3 0 1 0 6.1,0a3,3 0 1 0 -6.1,0M25.3,20.7a2.6,2.6 0 1 0 5.3,0a2.6,2.6 0 1 0 -5.3,0M25.9,20.9a2.6,2.6 0 1 0 5.2,0a2.6,2.6 0 1 0 -5.2,0M26.6,20.9a2.6,2.6 0 1 0 5.2,0a2.6,2.6 0 1 0 -5.2,0M27.3,20.7a2.5,2.5 0 1 0 5.1,0a2.5,2.5 0 1 0 -5.1,0M30,3.5a1.1,1.1 0 1 0 2.1,0a1.1,1.1 0 1 0 -2.1,0M29.7,3.8a1,1 0 1 0 2,0a1,1 0 1 0 -2,0%22/%3E%3Ccircle cx=%2242.4%22 cy=%222.5%22 r=%222.6%22/%3E%3C/svg%3E") center/contain no-repeat}
+.tag{font:500 12px var(--sans);padding:2px 8px;border-radius:99px;color:var(--accent);background:var(--accent-soft);letter-spacing:0}
+.links{display:flex;gap:22px}.links a{font-size:14px;color:var(--muted);text-decoration:none}.links a:hover{color:var(--ink)}
+.nav .right{margin-left:auto;display:flex;gap:10px;align-items:center}
+.pill{display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 14px;border-radius:10px;font-size:14px;font-weight:550;text-decoration:none;border:1px solid var(--line-2);background:var(--surface);cursor:pointer}
+.pill.dark{background:var(--ink);color:var(--bg);border-color:var(--ink)}.pill svg{width:16px;height:16px}
+.hero{padding:72px 0 40px}.hero .wrap{display:grid;grid-template-columns:minmax(0,.92fr) minmax(0,1.08fr);gap:56px;align-items:center}
+.kicker{font:13px var(--mono);color:var(--muted);display:flex;align-items:center;gap:8px;margin-bottom:18px}.kicker i{width:7px;height:7px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 4px var(--accent-soft)}
+h1.big{font-size:clamp(40px,5.4vw,64px);line-height:1.02;font-weight:700}h1.big span{color:var(--faint)}
+.lede{margin-top:20px;font-size:17.5px;color:var(--ink-2);max-width:500px}
+.join{margin-top:28px;max-width:440px}
+.join .btn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;height:52px;border-radius:12px;border:1px solid var(--line-2);background:var(--surface);color:var(--ink);font:550 15.5px var(--sans);text-decoration:none;cursor:pointer;transition:border-color .15s,transform .15s}
+.join .btn:hover{border-color:var(--faint);transform:translateY(-1px)}.join .btn svg,.join .btn img{width:19px;height:19px}
+.join .btn.first{background:var(--ink);color:var(--bg);border-color:var(--ink)}.btn{position:relative}.btn .last{position:absolute;right:12px;top:50%;transform:translateY(-50%);padding:2px 7px;border-radius:99px;background:color-mix(in srgb,currentColor 14%,transparent);font:550 11px var(--sans);letter-spacing:0}
+.join .btn+.btn,.join .btn+.ways{margin-top:10px}
+.join .ways{display:grid;grid-template-columns:1fr 1fr;gap:10px}.join .ways .btn{gap:8px;white-space:nowrap}.join .ways .btn+.btn{margin-top:0}
+@media (max-width:480px){.join .ways .cw{display:none}}
+.join .fine{margin-top:12px;font-size:13px;color:var(--muted);display:flex;flex-wrap:wrap;gap:6px 14px}.join .fine span{display:inline-flex;align-items:center;gap:5px}.join .fine svg{width:14px;height:14px;color:var(--good)}
+.join .full{margin:0 0 14px;font-size:14.5px;color:var(--ink-2)}.join .full b{color:var(--ink)}.final .join .full{text-align:center}
+.inapp{margin-top:28px;max-width:440px;padding:16px;border-radius:14px;border:1px solid var(--line-2);background:var(--surface)}
+.inapp p{font-size:14.5px;color:var(--ink-2)}.inapp p b{color:var(--ink)}
+.inapp .ways{display:grid;grid-template-columns:1.4fr 1fr;gap:10px;margin-top:14px}
+.inapp .btn{display:flex;align-items:center;justify-content:center;gap:8px;height:48px;padding:0 14px;border-radius:12px;border:1px solid var(--line-2);background:var(--surface);color:var(--ink);font:550 15px var(--sans);text-decoration:none;cursor:pointer;white-space:nowrap;transition:transform .15s,border-color .15s}
+.inapp .btn:active{transform:scale(.97)}.inapp .btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.inapp .btn.first{background:var(--ink);color:var(--bg);border-color:var(--ink)}.inapp .btn svg{width:17px;height:17px;flex:none}
+.inapp .tip{margin-top:10px;font-size:13px;color:var(--muted)}.inapp .tip b{white-space:nowrap}
+.inapp .link{display:block;width:100%;margin-top:10px;height:44px;padding:0 12px;border-radius:10px;border:1px solid var(--line-2);background:var(--bg);color:var(--ink);font:16px var(--mono)}
+.inapp .mail{margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}.inapp .mail label{display:block;font-size:13.5px;color:var(--ink-2);margin-bottom:8px}
+.inapp .mail div{display:flex;gap:8px}.inapp .mail input{flex:1;min-width:0;height:44px;padding:0 12px;border-radius:10px;border:1px solid var(--line-2);background:var(--bg);color:var(--ink);font:16px var(--sans)}
+.inapp .mail input:focus{outline:0;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}.inapp .mail .btn{height:44px;padding:0 16px}
+.inapp .sent{display:flex;align-items:flex-start;gap:8px;color:var(--ink);font-size:14.5px}.inapp .sent svg{width:17px;height:17px;flex:none;margin-top:2px;color:var(--good)}.inapp .err{margin:10px 0 0}
+.inapp+.join{margin-top:14px}
+.inapp [hidden]{display:none!important}
+.err{margin:0 0 14px;padding:11px 14px;border-radius:10px;border:1px solid color-mix(in srgb,var(--bad) 35%,var(--line));color:var(--bad);font-size:14px;background:color-mix(in srgb,var(--bad) 6%,transparent)}
+.stage{position:relative}
+.win{border-radius:14px;overflow:hidden;background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow)}
+.win .bar{display:flex;align-items:center;gap:7px;height:34px;padding:0 12px;background:var(--win-bar);border-bottom:1px solid var(--line)}
+.win .bar i{width:10px;height:10px;border-radius:50%;background:var(--line-2)}.win .bar i:nth-child(1){background:#ff5f57}.win .bar i:nth-child(2){background:#febc2e}.win .bar i:nth-child(3){background:#28c840}
+.win .url{margin:0 auto;font:12px var(--mono);color:var(--muted);padding:3px 12px;border-radius:7px;background:var(--surface);border:1px solid var(--line);display:flex;gap:6px;align-items:center}.win .url svg{width:12px;height:12px;color:var(--good)}
+.win picture,.win img{width:100%}
+.float{position:absolute;left:-36px;bottom:-30px;width:300px;padding:14px 16px;border-radius:14px;background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow);font-size:13.5px}
+.float .row{display:flex;align-items:center;gap:10px}
+.sw{position:relative;width:38px;height:22px;border-radius:99px;background:var(--line-2);border:0;cursor:pointer;flex:none;transition:background .2s}.sw::after{content:'';position:absolute;left:3px;top:3px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.25);transition:transform .2s}
+.sw[aria-checked=true]{background:var(--ink)}.sw[aria-checked=true]::after{transform:translateX(16px)}
+.float b{font-weight:600}.float .t{margin-left:auto;font:12px var(--mono);color:var(--muted)}
+.jobs{margin-top:12px;display:flex;flex-direction:column;gap:8px}
+.job{padding:8px 10px;border-radius:9px;border:1px solid var(--line);background:var(--bg)}
+.job .n{display:flex;justify-content:space-between;gap:8px;font-size:12.5px}.job .n em{font-style:normal;font:11px var(--mono);color:var(--good)}
+.job .p{margin-top:6px;height:3px;border-radius:2px;background:var(--line);overflow:hidden}.job .p span{display:block;height:100%;width:30%;background:var(--accent);border-radius:2px;transition:width 1.2s linear}
+.where{margin-top:10px;font:12px var(--mono);color:var(--muted)}
+.strip{border-top:1px solid var(--line);border-bottom:1px solid var(--line);margin-top:56px}
+.strip .wrap{display:flex;align-items:center;gap:28px;height:64px;flex-wrap:wrap}.strip .l{font:12.5px var(--mono);color:var(--muted)}
+.strip ul{display:flex;gap:24px;list-style:none;margin:0;padding:0;flex-wrap:wrap}.strip li{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:550}.strip li img,.strip li svg{width:18px;height:18px}
+section.s{padding:96px 0 0}.num{font:13px var(--mono);color:var(--muted);letter-spacing:.06em;margin-bottom:14px}
+h2.t{font-size:clamp(32px,4vw,46px);line-height:1.05;font-weight:700}h2.t span{color:var(--faint)}
+.sub{margin-top:16px;font-size:17px;color:var(--ink-2);max-width:580px}
+.steps{margin-top:40px;display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.step{padding:22px;border-radius:16px;background:var(--surface);border:1px solid var(--line)}
+.step .k{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:var(--bg);border:1px solid var(--line);font:600 14px var(--mono)}
+.step h3{margin-top:16px;font-size:19px;letter-spacing:-.02em}.step p{margin-top:8px;color:var(--muted);font-size:15px}
+.step .chips{margin-top:14px;display:flex;flex-wrap:wrap;gap:6px}.chip{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border-radius:8px;border:1px solid var(--line);font-size:12.5px;background:var(--bg)}.chip img,.chip svg{width:14px;height:14px}
+.split{margin-top:40px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:40px;align-items:start}
+.split .win{max-height:560px}.split .win picture img{object-fit:cover;object-position:top}
+.points{display:flex;flex-direction:column;gap:22px}.pt h3{font-size:18px;letter-spacing:-.02em}.pt p{margin-top:6px;color:var(--muted);font-size:15px}
+.band{margin-top:96px;background:var(--band);color:var(--band-ink);padding:88px 0}
+.band .num{color:var(--band-muted)}.band h2.t span{color:#6b6b68}.band .sub{color:#b9b9b5}
+.grid4{margin-top:40px;display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--band-line);border:1px solid var(--band-line);border-radius:16px;overflow:hidden}
+.grid4 div{background:var(--band);padding:22px}.grid4 svg{width:20px;height:20px;color:#9fb3ff}.grid4 h3{margin-top:14px;font-size:16px;letter-spacing:-.01em}.grid4 p{margin-top:6px;font-size:14px;color:var(--band-muted)}
+.band .cmd{margin-top:28px;display:inline-flex;gap:10px;align-items:center;font:13px var(--mono);padding:10px 14px;border-radius:10px;border:1px solid var(--band-line);color:var(--band-ink)}
+.final{padding:96px 0;text-align:center}.final h2{font-size:clamp(34px,4.4vw,52px);font-weight:700;line-height:1.04}.final .join{margin:28px auto 0}
+.foot{border-top:1px solid var(--line);padding:26px 0 40px;font-size:13px;color:var(--muted)}.foot .wrap{display:flex;gap:18px;flex-wrap:wrap}.foot a{text-decoration:none}.foot a:hover{color:var(--ink)}
+.dark-only{display:none}@media (prefers-color-scheme:dark){.dark-only{display:block}.light-only{display:none}}
+.narrow{max-width:420px;margin:0 auto;padding:80px 24px}
+.card{padding:24px;border-radius:16px;background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow)}
+label.f{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--muted);margin-top:14px}
+.input{height:46px;border-radius:11px;border:1px solid var(--line-2);background:var(--bg);color:var(--ink);padding:0 14px;font:15px var(--sans)}
+.input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+@media (max-width:920px){.hero .wrap,.split{grid-template-columns:1fr}.hero{padding-top:40px}.float{position:relative;left:auto;bottom:auto;width:auto;margin:-24px 16px 0}.steps,.grid4{grid-template-columns:1fr 1fr}.links{display:none}}
+@media (max-width:600px){.steps,.grid4{grid-template-columns:1fr}.wrap{padding:0 20px}.nav .right .pill:not(.dark){display:none}}
+.going{pointer-events:none;opacity:.55;cursor:progress}.primary.wait>svg,.ghost.wait>svg{display:none}.wait{pointer-events:none;opacity:.75}.wait::after{content:'';width:12px;height:12px;flex:none;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;animation:wait-spin .7s linear infinite}@keyframes wait-spin{to{transform:rotate(360deg)}}
+</style><style>.apple-black{background:#000!important;color:#fff!important;border-color:#000!important;width:100%;justify-content:center}
+[data-theme=dark] .apple-black,@media (prefers-color-scheme:dark){.apple-black{background:#fff!important;color:#000!important}}</style></head><body>
+<header class="nav" id="nav"><div class="wrap"><a class="brand" href="/"><span class="mark"></span>wisp<span class="tag">Cloud</span></a>
+<nav class="links"><a href="#how">How it works</a><a href="#report">What you get back</a><a href="#private">Private by design</a></nav>
+<div class="right"><a class="pill" href="https://trywisp.dev" target="_blank" rel="noopener">trywisp.dev</a><a class="pill dark" href="#join">Sign in</a></div></div></header>
+<main>
+<section class="hero"><div class="wrap">
+  <div>
+    <div class="kicker"><i></i>wisp Cloud · grid.trywisp.dev</div>
+    <h1 class="big">Close the laptop.<br><span>Your agents keep going.</span></h1>
+    <p class="lede">Your own wisp, running on a server. Start Claude Code, Codex or opencode on a task, shut the lid, and read the report from your phone. Same app, same reports, nothing to keep awake.</p>
+    <div class="join" id="join">
+    
+    
+    <div class="ways"><a class="btn first" href="/auth/github/start"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.52-1.33-1.28-1.69-1.28-1.69-1.04-.71.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.04 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.58.23 2.75.11 3.04.74.81 1.19 1.83 1.19 3.09 0 4.41-2.7 5.38-5.26 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5Z"/></svg><span><span class="cw">Continue with </span>GitHub</span></a><a class="btn" href="/auth/google/start"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M23.5 12.27c0-.85-.08-1.67-.22-2.45H12v4.64h6.45a5.52 5.52 0 0 1-2.4 3.62v3h3.88c2.27-2.09 3.57-5.17 3.57-8.81Z"/><path fill="#34A853" d="M12 24c3.24 0 5.96-1.07 7.94-2.9l-3.88-3.01c-1.07.72-2.45 1.15-4.06 1.15-3.13 0-5.78-2.11-6.72-4.95H1.27v3.11A12 12 0 0 0 12 24Z"/><path fill="#FBBC05" d="M5.28 14.29a7.2 7.2 0 0 1 0-4.58V6.6H1.27a12 12 0 0 0 0 10.8l4.01-3.11Z"/><path fill="#EA4335" d="M12 4.77c1.76 0 3.34.61 4.59 1.8l3.44-3.44A11.97 11.97 0 0 0 12 0 12 12 0 0 0 1.27 6.6l4.01 3.11C6.22 6.88 8.87 4.77 12 4.77Z"/></svg><span><span class="cw">Continue with </span>Google</span></a><a class="btn" href="/auth/apple/start"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M16.37 12.73c-.02-2.3 1.88-3.4 1.96-3.46-1.07-1.56-2.73-1.78-3.32-1.8-1.41-.14-2.76.83-3.47.83-.72 0-1.82-.81-3-.79-1.54.02-2.96.9-3.76 2.27-1.6 2.78-.41 6.9 1.15 9.16.76 1.1 1.67 2.34 2.86 2.3 1.15-.05 1.58-.74 2.97-.74 1.38 0 1.77.74 2.98.72 1.23-.02 2.01-1.12 2.76-2.23.87-1.28 1.23-2.52 1.25-2.58-.03-.01-2.4-.92-2.38-3.68ZM14.1 5.98c.63-.77 1.06-1.83.94-2.89-.91.04-2.01.61-2.66 1.37-.58.67-1.1 1.76-.96 2.8 1.01.08 2.05-.52 2.68-1.28Z"/></svg><span><span class="cw">Continue with </span>Apple</span></a></div>
+    <div class="fine"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>Nothing to install</span><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>Your own agent accounts</span><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>Free during the preview</span></div></div>
+  </div>
+  <div class="stage">
+    <div class="win"><div class="bar"><i></i><i></i><i></i><span class="url"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7.5 3v5.5c0 4.6-3.2 8.4-7.5 9.5-4.3-1.1-7.5-4.9-7.5-9.5V6L12 3z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>you.grid.trywisp.dev</span></div><picture><source srcset="/_grid/a/dark-app.webp" media="(prefers-color-scheme: dark)"><img src="/_grid/a/light-app.webp" alt="wisp: tasks running and waiting for you" decoding="async"></picture></div>
+    <div class="float" aria-live="polite">
+      <div class="row"><button class="sw" id="lid" role="switch" aria-checked="false" aria-label="Close the laptop"></button><b id="lidText">Laptop open</b><span class="t" id="clock">18:40</span></div>
+      <div class="jobs">
+        <div class="job"><div class="n"><span>Migrate billing to the new API</span><em>running</em></div><div class="p"><span></span></div></div>
+        <div class="job"><div class="n"><span>Add e2e tests for checkout</span><em>running</em></div><div class="p"><span></span></div></div>
+      </div>
+      <p class="where" id="where">Flip the switch: the laptop sleeps, your grid doesn’t.</p>
+    </div>
+  </div>
+</div></section>
+
+<div class="strip"><div class="wrap"><span class="l">Signs in with your own accounts</span><ul>
+  <li><img src="/_grid/a/claudecode-color.svg" alt="" class="">Claude Code</li><li><img src="/_grid/a/codex-color.svg" alt="" class="">Codex</li><li><img src="/_grid/a/opencode.svg" alt="" class="mono">opencode</li><li><img src="/_grid/a/cursor.svg" alt="" class="mono">Cursor</li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.52-1.33-1.28-1.69-1.28-1.69-1.04-.71.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.04 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.58.23 2.75.11 3.04.74.81 1.19 1.83 1.19 3.09 0 4.41-2.7 5.38-5.26 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5Z"/></svg>GitHub</li></ul></div></div>
+
+<section class="s" id="how"><div class="wrap">
+  <p class="num">01 · HOW IT WORKS</p>
+  <h2 class="t">Three minutes from here<br><span>to your first task.</span></h2>
+  <div class="steps">
+    <div class="step"><span class="k">1</span><h3>Sign in</h3><p>With GitHub or Google. You get your own wisp at <code>you.grid.trywisp.dev</code>, in a box nobody else can touch.</p><div class="chips"><span class="chip"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.52-1.33-1.28-1.69-1.28-1.69-1.04-.71.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.04 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.58.23 2.75.11 3.04.74.81 1.19 1.83 1.19 3.09 0 4.41-2.7 5.38-5.26 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5Z"/></svg>GitHub</span><span class="chip"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M23.5 12.27c0-.85-.08-1.67-.22-2.45H12v4.64h6.45a5.52 5.52 0 0 1-2.4 3.62v3h3.88c2.27-2.09 3.57-5.17 3.57-8.81Z"/><path fill="#34A853" d="M12 24c3.24 0 5.96-1.07 7.94-2.9l-3.88-3.01c-1.07.72-2.45 1.15-4.06 1.15-3.13 0-5.78-2.11-6.72-4.95H1.27v3.11A12 12 0 0 0 12 24Z"/><path fill="#FBBC05" d="M5.28 14.29a7.2 7.2 0 0 1 0-4.58V6.6H1.27a12 12 0 0 0 0 10.8l4.01-3.11Z"/><path fill="#EA4335" d="M12 4.77c1.76 0 3.34.61 4.59 1.8l3.44-3.44A11.97 11.97 0 0 0 12 0 12 12 0 0 0 1.27 6.6l4.01 3.11C6.22 6.88 8.87 4.77 12 4.77Z"/></svg>Google</span></div></div>
+    <div class="step"><span class="k">2</span><h3>Connect your agents</h3><p>Sign in to Claude Code, Codex and GitHub from Settings → Agents: a link and a code, no terminal. Only what you sign in to shows up.</p><div class="chips"><span class="chip"><img src="/_grid/a/claudecode-color.svg" alt="">Claude Code</span><span class="chip"><img src="/_grid/a/codex-color.svg" alt="">Codex</span><span class="chip"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.52-1.33-1.28-1.69-1.28-1.69-1.04-.71.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.04 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.58.23 2.75.11 3.04.74.81 1.19 1.83 1.19 3.09 0 4.41-2.7 5.38-5.26 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5Z"/></svg>gh</span></div></div>
+    <div class="step"><span class="k">3</span><h3>Send tasks from anywhere</h3><p>From the browser, from wisp on your computer (Settings → Cloud) or from the phone app. It sleeps when idle and wakes for you and your schedules.</p><div class="chips"><span class="chip"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M3 12h18M12 3c2.6 2.6 3.8 5.6 3.8 9s-1.2 6.4-3.8 9c-2.6-2.6-3.8-5.6-3.8-9S9.4 5.6 12 3z" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>Browser</span><span class="chip"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="11" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M2.5 19h19" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>Desktop</span><span class="chip"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M11 18.5h2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>Phone</span></div></div>
+  </div>
+</div></section>
+
+<section class="s" id="report"><div class="wrap">
+  <p class="num">02 · WHAT YOU GET BACK</p>
+  <h2 class="t">The report,<br><span>not the transcript.</span></h2>
+  <div class="split">
+    <div class="win"><div class="bar"><i></i><i></i><i></i><span class="url"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7.5 3v5.5c0 4.6-3.2 8.4-7.5 9.5-4.3-1.1-7.5-4.9-7.5-9.5V6L12 3z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>you.grid.trywisp.dev</span></div><picture><source srcset="/_grid/a/dark-report.webp" media="(prefers-color-scheme: dark)"><img src="/_grid/a/light-report.webp" alt="A wisp report: what changed, the diff, the tests" decoding="async"></picture></div>
+    <div class="points">
+      <div class="pt"><h3>What changed and why</h3><p>Each task ends with a short brief: the diff that matters, the tests it ran, the numbers that moved, and what it couldn’t do.</p></div>
+      <div class="pt"><h3>It asks when it must</h3><p>A question or an approval waits on the card, and on your phone, until you answer. Everything else just runs.</p></div>
+      <div class="pt"><h3>Ship it from the card</h3><p>Every task works in its own branch. One click commits, pushes and opens the pull request with your GitHub.</p></div>
+      <div class="pt"><h3>Follow up in one line</h3><p>“Now add the same to RefreshQueue.” It picks up where it left off, with its context.</p></div>
+    </div>
+  </div>
+</div></section>
+
+<section class="band" id="private"><div class="wrap">
+  <p class="num">03 · PRIVATE BY DESIGN</p>
+  <h2 class="t">Your box, your keys.<br><span>Nobody else’s agents next door.</span></h2>
+  <p class="sub">wisp runs your agents with real permissions, so every person gets a sandbox of their own on this grid, and nothing of yours leaves it.</p>
+  <div class="grid4">
+    <div><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7.5 3v5.5c0 4.6-3.2 8.4-7.5 9.5-4.3-1.1-7.5-4.9-7.5-9.5V6L12 3z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg><h3>Its own sandbox</h3><p>Your wisp runs in its own gVisor container: its own kernel boundary, filesystem and network. Other users can’t reach it.</p></div>
+    <div><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M11 12l8-8M16 7l2.5 2.5M14 9l2 2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><h3>Logins stay yours</h3><p>Claude, ChatGPT and GitHub sign in inside your box and stay in your folder. The grid never sees a password.</p></div>
+    <div><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 019.5 4a8.5 8.5 0 1010.5 10.5z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg><h3>Sleeps when idle</h3><p>Nothing running, nobody looking: it stops, and wakes in seconds when you open it or a schedule is due.</p></div>
+    <div><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8l-4 4 4 4M16 8l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><h3>Open source</h3><p>The whole grid is in the wisp repo (MIT). Rather host it yourself? One command on any Linux box.</p></div>
+  </div>
+  <span class="cmd">$ npx wisp-agents grid init --domain wisp.example.com</span>
+</div></section>
+
+<section class="final"><div class="wrap">
+  <h2>Leave the agents working.<br><span style="color:var(--faint)">Go have dinner.</span></h2>
+  <div class="join" id="join">
+    
+    
+    <div class="ways"><a class="btn first" href="/auth/github/start"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.52-1.33-1.28-1.69-1.28-1.69-1.04-.71.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.04 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.58.23 2.75.11 3.04.74.81 1.19 1.83 1.19 3.09 0 4.41-2.7 5.38-5.26 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5Z"/></svg><span><span class="cw">Continue with </span>GitHub</span></a><a class="btn" href="/auth/google/start"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M23.5 12.27c0-.85-.08-1.67-.22-2.45H12v4.64h6.45a5.52 5.52 0 0 1-2.4 3.62v3h3.88c2.27-2.09 3.57-5.17 3.57-8.81Z"/><path fill="#34A853" d="M12 24c3.24 0 5.96-1.07 7.94-2.9l-3.88-3.01c-1.07.72-2.45 1.15-4.06 1.15-3.13 0-5.78-2.11-6.72-4.95H1.27v3.11A12 12 0 0 0 12 24Z"/><path fill="#FBBC05" d="M5.28 14.29a7.2 7.2 0 0 1 0-4.58V6.6H1.27a12 12 0 0 0 0 10.8l4.01-3.11Z"/><path fill="#EA4335" d="M12 4.77c1.76 0 3.34.61 4.59 1.8l3.44-3.44A11.97 11.97 0 0 0 12 0 12 12 0 0 0 1.27 6.6l4.01 3.11C6.22 6.88 8.87 4.77 12 4.77Z"/></svg><span><span class="cw">Continue with </span>Google</span></a></div>
+    <div class="fine"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>Nothing to install</span><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>Your own agent accounts</span><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>Free during the preview</span></div></div>
+</div></section>
+</main>
+<script>
+(() => {
+  const lid = document.getElementById('lid'), text = document.getElementById('lidText'), where = document.getElementById('where'), clock = document.getElementById('clock');
+  const bars = [...document.querySelectorAll('.job .p span')];
+  let m = 18 * 60 + 40, closed = false, w = [30, 52];
+  const tick = () => {
+    m = (m + (closed ? 17 : 1)) % 1440;
+    clock.textContent = String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+    w = w.map((x, i) => Math.min(100, x + (closed ? 6 + i * 3 : 0.6)));
+    bars.forEach((b, i) => (b.style.width = w[i] + '%'));
+    document.querySelectorAll('.job em').forEach((e, i) => (e.textContent = w[i] >= 100 ? 'done' : 'running'));
+    if (w.every((x) => x >= 100)) { w = [6, 18]; }
+  };
+  setInterval(tick, 900); tick();
+  lid.onclick = () => {
+    closed = !closed;
+    lid.setAttribute('aria-checked', closed);
+    text.textContent = closed ? 'Laptop closed' : 'Laptop open';
+    where.textContent = closed ? 'Still running on grid.trywisp.dev. The report waits on your phone.' : 'Flip the switch: the laptop sleeps, your grid doesn’t.';
+  };
+})();
+</script>
+<footer class="foot"><div class="wrap"><span>wisp Cloud · grid.trywisp.dev</span><a href="https://trywisp.dev" target="_blank" rel="noopener">wisp</a><a href="https://github.com/WispAgents/wisp" target="_blank" rel="noopener">Open source (MIT)</a><a href="https://github.com/WispAgents/wisp/tree/main/grid" target="_blank" rel="noopener">Run your own grid</a></div></footer>
+<script>addEventListener('scroll',()=>document.getElementById('nav').classList.toggle('scrolled',scrollY>8),{passive:true})</script><script>(()=>{const go=(b)=>{if(b)setTimeout(()=>{b.classList.add('wait');b.setAttribute('aria-busy','true')})},back=[];document.addEventListener('submit',(e)=>{if(e.defaultPrevented)return;const b=e.submitter||e.target.querySelector('button');if(b&&b.classList.contains('wait'))return e.preventDefault();go(b)});
+document.addEventListener('click',(e)=>{if(e.defaultPrevented||e.button!==0||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;const a=e.target.closest('a[href]');if(!a||(a.target&&a.target!=='_self')||a.hasAttribute('download'))return;const u=new URL(a.href,location.href);if(!/^https?:$/.test(u.protocol)||(u.origin===location.origin&&u.pathname===location.pathname&&u.search===location.search))return;if(a.classList.contains('wait')||a.classList.contains('going'))return e.preventDefault();
+const w=a.dataset.wake,st=w&&a.closest('.mrow')?.querySelector('.st');if(st&&!back.some(([s])=>s===st)){back.push([st,[...st.childNodes]]);const d=st.querySelector('.dot')?.cloneNode();st.textContent=w;if(d){d.className='dot starting';st.prepend(d)}}if(a.matches('.primary,.ghost'))go(a);else{a.classList.add('going');a.setAttribute('aria-busy','true')}});
+addEventListener('pageshow',()=>{document.querySelectorAll('.wait,.going').forEach((b)=>{b.classList.remove('wait','going');b.removeAttribute('aria-busy')});back.splice(0).forEach(([s,n])=>s.replaceChildren(...n))})})()</script></body></html>

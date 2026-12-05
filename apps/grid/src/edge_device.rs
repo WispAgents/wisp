@@ -113,6 +113,8 @@ impl Grid {
             // a provider's id is written into its callback URL encoded (`oidc%3Acorp`, `sso%3Aacme`)
             ("GET", ["auth", id, "start"]) => self.auth_start(h, &crate::http::decode_component(id), q).await,
             ("GET", ["auth", id, "callback"]) => Ok(self.auth_callback(h, &crate::http::decode_component(id), q).await),
+            // Sign in with Apple answers with a POST (`form_post`, ADR-0172): turned into the GET above
+            ("POST", ["auth", id, "callback"]) => Ok(self.auth_form_post(h, &crate::http::decode_component(id), bytes)),
             // a team's SAML sign-in (edge_team_saml.rs, ADR-0154): the IdP posts here; our metadata for it
             ("POST", ["saml", slug, "acs"]) => Ok(self.saml_acs(h, &format!("sso:{slug}"), bytes)),
             ("GET", ["saml", slug]) => self.saml_metadata(slug),
