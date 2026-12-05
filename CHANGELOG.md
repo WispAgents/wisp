@@ -5,6 +5,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- **Recipes in a task's follow-up box.** Type `/` in a task's reply box and your recipes are listed after wisp's own
+  commands. Sending `/name …` runs the recipe as a subtask of that task, in its folder (its worktree), with its agent
+  unless the recipe names one, and opens it. So you can make your own `/merge`, `/review` or `/deploy`. A recipe that
+  asks for fields you left out opens its Run dialog first. Any other `/word` still goes to the task's agent. From the
+  CLI: `wisp run <recipe> --parent <task>`.
+
 ### Fixed
 
 - **The Android app's notifications switch works.** Settings → Notifications on the phone now asks the phone for

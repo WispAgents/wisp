@@ -501,6 +501,19 @@ mod tests {
         assert!(start_args(&t, &RunTask::default(), "hand").is_err(), "a missing param says which");
     }
 
+    /// `/name` from a task's reply box (owner 2026-12-05): the run goes under that task (`parentId`) with no folder of its
+    /// own (`project: null`), so runtime starts it in the task's folder, whatever project the recipe names.
+    #[test]
+    fn a_run_from_a_reply_goes_under_its_task_in_its_folder() {
+        let t =
+            NamedTask { name: "merge".into(), spec: TaskDecl { prompt: "merge it".into(), project: "/w".into(), ..TaskDecl::default() } };
+        let over = [("parentId".to_owned(), json!("task-1")), ("project".to_owned(), Value::Null)].into_iter().collect();
+        let a = start_args(&t, &RunTask { name: "merge".into(), over, ..RunTask::default() }, "hand").unwrap();
+        assert_eq!(a.parent_id.as_ref().map(|p| p.0.as_str()), Some("task-1"));
+        assert_eq!(a.cwd, None, "the task's folder, not the recipe's project");
+        assert_eq!(a.prompt, "merge it");
+    }
+
     /// ADR-0114: a declared task's `factory` (or `tasks.default`'s) reaches its run; `wisp run <task> --factory` lays one over.
     #[test]
     fn a_declared_tasks_factory_reaches_its_run() {
