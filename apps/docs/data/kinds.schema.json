@@ -1487,6 +1487,10 @@
           "description": "Hide .env values: what a task shows of a .env file (its output, edits, blocks, Changes) leaves wisp as dots until you reveal one",
           "type": "boolean"
         },
+        "grid-client.phoneApp": {
+          "description": "Suggest the wisp phone apps on Home (iPhone waitlist, Android early access) until you've asked",
+          "type": "boolean"
+        },
         "grid-client.previews": {
           "description": "Show local pages in previews",
           "type": "boolean"

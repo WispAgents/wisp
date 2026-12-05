@@ -24,6 +24,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **The phone app works with a computer over SSH.** It connected, but the computer stayed Offline: wisp gave the
+  app no token to prove itself and refused its page's requests. wisp now writes a token to `server.json` (now readable
+  by you alone) that the app sends, and only that token lets the app's page read wisp.
+- **Android tells you again when a task finishes or asks while wisp is in the background.** The app's WebView kept
+  reporting focus after Home, so wisp thought you were looking and only showed a toast nobody saw. wisp now also
+  checks the page is visible, on the web too.
 - **A Claude Code agent's question waits for your answer again.** Claude Code gave up on wisp's `ask_user` after 60
   seconds ("The operation timed out."), so an answer sent after that was shown as answered but never reached the
   agent, which went on without it. wisp now gives Claude Code's calls to its tools as long as a question waits (as

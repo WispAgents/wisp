@@ -70,7 +70,7 @@ pub async fn serve(edge: Arc<Edge>, listener: TcpListener) -> std::io::Result<Se
         Some(home) => {
             tokio::fs::create_dir_all(home).await?;
             let id = edge.ident.get_or_init(|| Ident::new(&edge.cfg.master, home));
-            Some(write_server_json(home, addr, &edge.cfg.version, id).await?)
+            Some(write_server_json(home, addr, &edge.cfg.version, id, &crate::auth::loopback_token(&edge.cfg.master)).await?)
         }
         None => None,
     };
@@ -142,12 +142,20 @@ pub fn home_hash(home: &Path) -> String {
     crate::auth::hex(&digest[..16])
 }
 
-async fn write_server_json(home: &Path, addr: SocketAddr, version: &str, id: &Ident) -> std::io::Result<PathBuf> {
+/// `token` is the loopback token (ADR-0171): the file is the user's alone (0600), as the secrets file is.
+async fn write_server_json(home: &Path, addr: SocketAddr, version: &str, id: &Ident, token: &str) -> std::io::Result<PathBuf> {
     let file = home.join("server.json");
     let port = addr.port();
-    let body = json!({"url": advertised_url(addr), "port": port, "pid": std::process::id(), "version": version, "apiVersion": API_VERSION, "startedAt": now_ms(), "instance": id.instance, "homeHash": id.home_hash});
+    let body = json!({"url": advertised_url(addr), "port": port, "pid": std::process::id(), "version": version, "apiVersion": API_VERSION, "startedAt": now_ms(), "instance": id.instance, "homeHash": id.home_hash, "token": token});
     let tmp = home.join(format!("server.json.{}.tmp", std::process::id()));
-    tokio::fs::write(&tmp, serde_json::to_vec_pretty(&body).unwrap_or_default()).await?;
+    let mut open = tokio::fs::OpenOptions::new();
+    open.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    open.mode(0o600);
+    let mut f = open.open(&tmp).await?;
+    tokio::io::AsyncWriteExt::write_all(&mut f, &serde_json::to_vec_pretty(&body).unwrap_or_default()).await?;
+    tokio::io::AsyncWriteExt::flush(&mut f).await?;
+    drop(f);
     tokio::fs::rename(&tmp, &file).await?;
     Ok(file)
 }

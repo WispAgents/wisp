@@ -12,6 +12,7 @@
 //! | via the proxy with `x-wisp-proxy-via: owner`, `member`, `viewer`, `deploy`, `plan` | a team hub's `hub:owner`, `hub:member`, `hub:viewer`, `hub:deploy`, `hub:plan` (ADR-0148) |
 //! | via the proxy, otherwise                          | the user set                                 |
 //! | the local page (Host and Origin checked)          | the user set                                 |
+//! | `Authorization: Bearer` = the loopback token, not via the proxy (ADR-0171) | the user set (the phone app over SSH) |
 //! | either of those two with `x-wisp-plugin: user.<x>` | `plugin:user.<x>`: an untrusted plugin's UI (ADR-0048), never more than the user |
 //!
 //! The session an agent token speaks for is named by the URL (`:id`, `:sid`), then `x-wisp-session`,
@@ -53,6 +54,12 @@ pub fn same(a: &str, b: &str) -> bool {
 /// The token a session's agent gets: it speaks for that session only.
 pub fn session_token(master: &str, session: &str) -> String {
     derive(master, &format!("session:{session}"))
+}
+
+/// The token `server.json` carries (0600) for the phone app on an SSH computer (ADR-0171): sent as
+/// `Authorization: Bearer`, it speaks for the user, as the local page does.
+pub fn loopback_token(master: &str) -> String {
+    derive(master, "loopback")
 }
 
 /// The token connector proxies get: it opens only the routes they use.
@@ -158,6 +165,9 @@ pub fn resolve(h: &HeaderMap, params: &BTreeMap<String, String>, body: &[u8], o:
             }
         }
         return Err(ApiError::BadToken);
+    }
+    if crate::phone::token_ok(h, o.master, o.via_proxy) {
+        return Ok(user());
     }
     if let Some(key) = h.get("x-wisp-key") {
         let key = key.to_str().map_err(|_| ApiError::BadToken)?;

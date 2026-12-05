@@ -19,9 +19,18 @@ pub fn safe_method(m: &Method) -> bool {
     m == Method::GET || m == Method::HEAD
 }
 
-/// Host, then (non-GET) Origin.
-pub fn check(method: &Method, h: &HeaderMap, port: u16, proxy: &TrustedProxy, via_proxy: bool, open: bool) -> Result<(), ApiError> {
-    if open {
+/// Host, then (non-GET) Origin. `token` (the phone's loopback token, ADR-0171) stands in for both: the phone's tunnel
+/// may listen on another port, and its page is its own origin.
+pub fn check(
+    method: &Method,
+    h: &HeaderMap,
+    port: u16,
+    proxy: &TrustedProxy,
+    via_proxy: bool,
+    open: bool,
+    token: bool,
+) -> Result<(), ApiError> {
+    if open || token {
         return Ok(());
     }
     if !via_proxy && !header(h, "host").is_some_and(|x| local_host(x, port)) {
@@ -96,22 +105,26 @@ mod tests {
     fn host_is_checked_unless_via_proxy_or_open() {
         let p = TrustedProxy::off();
         let bad = hm(&[("host", "attacker.example:4477")]);
-        assert!(matches!(check(&Method::GET, &bad, P, &p, false, false), Err(ApiError::ForbiddenHost)));
-        assert!(check(&Method::GET, &bad, P, &p, true, false).is_ok());
-        assert!(check(&Method::POST, &bad, P, &p, false, true).is_ok());
-        assert!(matches!(check(&Method::GET, &hm(&[]), P, &p, false, false), Err(ApiError::ForbiddenHost)));
+        assert!(matches!(check(&Method::GET, &bad, P, &p, false, false, false), Err(ApiError::ForbiddenHost)));
+        assert!(check(&Method::GET, &bad, P, &p, true, false, false).is_ok());
+        assert!(check(&Method::POST, &bad, P, &p, false, true, false).is_ok());
+        assert!(matches!(check(&Method::GET, &hm(&[]), P, &p, false, false, false), Err(ApiError::ForbiddenHost)));
     }
 
     #[test]
     fn non_get_origin_must_be_local() {
         let p = TrustedProxy::off();
         let h = |o: &str| hm(&[("host", "127.0.0.1:4477"), ("origin", o)]);
-        assert!(check(&Method::POST, &h("http://localhost:4477"), P, &p, false, false).is_ok());
-        assert!(matches!(check(&Method::POST, &h("https://evil.example"), P, &p, false, false), Err(ApiError::ForbiddenOrigin)));
-        assert!(matches!(check(&Method::POST, &h("null"), P, &p, false, false), Err(ApiError::ForbiddenOrigin)));
+        assert!(check(&Method::POST, &h("http://localhost:4477"), P, &p, false, false, false).is_ok());
+        assert!(matches!(check(&Method::POST, &h("https://evil.example"), P, &p, false, false, false), Err(ApiError::ForbiddenOrigin)));
+        assert!(matches!(check(&Method::POST, &h("null"), P, &p, false, false, false), Err(ApiError::ForbiddenOrigin)));
         // a GET with a foreign Origin is a read the browser won't show the page anyway
-        assert!(check(&Method::GET, &h("https://evil.example"), P, &p, false, false).is_ok());
-        assert!(check(&Method::POST, &hm(&[("host", "127.0.0.1:4477")]), P, &p, false, false).is_ok());
+        assert!(check(&Method::GET, &h("https://evil.example"), P, &p, false, false, false).is_ok());
+        assert!(check(&Method::POST, &hm(&[("host", "127.0.0.1:4477")]), P, &p, false, false, false).is_ok());
+        // the phone's loopback token (ADR-0171): its tunnel's port and its page's origin don't matter
+        let phone = hm(&[("host", "127.0.0.1:52011"), ("origin", "https://localhost")]);
+        assert!(matches!(check(&Method::POST, &phone, P, &p, false, false, false), Err(ApiError::ForbiddenHost)));
+        assert!(check(&Method::POST, &phone, P, &p, false, false, true).is_ok());
     }
 
     #[test]
@@ -119,26 +132,26 @@ mod tests {
         let p = TrustedProxy::off();
         let h = |o: &str| hm(&[("host", "127.0.0.1:4477"), ("origin", o)]);
         for pane in ["http://localhost:47177", "http://127.0.0.1:47177", "http://[::1]:5173"] {
-            let e = check(&Method::POST, &h(pane), P, &p, false, false).err();
+            let e = check(&Method::POST, &h(pane), P, &p, false, false, false).err();
             assert!(matches!(e, Some(ApiError::PaneOrigin)), "{pane}");
             let w = e.map(|e| e.to_wire()).unwrap();
             assert_eq!(w.code, wisp_kernel::Code::Forbidden);
             assert!(w.message.contains("can only propose"), "{}", w.message);
         }
         for not in ["http://localhost.evil.example:47177", "http://localhost", "http://localhost:x"] {
-            assert!(matches!(check(&Method::POST, &h(not), P, &p, false, false), Err(ApiError::ForbiddenOrigin)), "{not}");
+            assert!(matches!(check(&Method::POST, &h(not), P, &p, false, false, false), Err(ApiError::ForbiddenOrigin)), "{not}");
         }
         // through the grid's proxy a local origin is no pane of yours: the plain refusal
         let px = TrustedProxy::new(Some("0123456789abcdef0123456789abcdef"), Some("https://ada.grid.trywisp.dev"));
-        assert!(matches!(check(&Method::POST, &h("http://localhost:47177"), P, &px, true, false), Err(ApiError::ForbiddenOrigin)));
+        assert!(matches!(check(&Method::POST, &h("http://localhost:47177"), P, &px, true, false, false), Err(ApiError::ForbiddenOrigin)));
     }
 
     #[test]
     fn via_proxy_origin_is_the_public_url() {
         let p = TrustedProxy::new(Some("0123456789abcdef0123456789abcdef"), Some("https://ada.grid.trywisp.dev"));
         let h = |o: &str| hm(&[("host", "anything"), ("origin", o)]);
-        assert!(check(&Method::POST, &h("https://ada.grid.trywisp.dev"), P, &p, true, false).is_ok());
-        assert!(matches!(check(&Method::POST, &h("http://localhost:4477"), P, &p, true, false), Err(ApiError::ForbiddenOrigin)));
+        assert!(check(&Method::POST, &h("https://ada.grid.trywisp.dev"), P, &p, true, false, false).is_ok());
+        assert!(matches!(check(&Method::POST, &h("http://localhost:4477"), P, &p, true, false, false), Err(ApiError::ForbiddenOrigin)));
     }
 
     #[test]
