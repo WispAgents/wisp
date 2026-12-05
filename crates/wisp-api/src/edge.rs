@@ -178,10 +178,19 @@ impl Edge {
                 None => fail(&ApiError::NotFound),
             };
         }
-        match self.route(req, via).await {
+        // the phone app over SSH (ADR-0171): its preflight, then CORS on what its token opened
+        if let Some(a) = crate::phone::preflight(req.method(), req.headers()) {
+            return a;
+        }
+        let phone = crate::phone::app_origin(req.headers()).filter(|_| crate::phone::token_ok(req.headers(), &self.cfg.master, via));
+        let mut a = match self.route(req, via).await {
             Ok(a) => a,
             Err(e) => fail(&e),
+        };
+        if let Some(origin) = phone {
+            crate::phone::allow(&mut a, origin);
         }
+        a
     }
 
     async fn route(self: &Arc<Self>, req: http::Request<Incoming>, via: bool) -> Result<Answer, ApiError> {
@@ -190,7 +199,8 @@ impl Edge {
         let found = self.find(&method, &path).await;
         let perm = found.as_ref().map(|(e, _)| e.permission.as_str());
         let open = matches!(perm, Some(OPEN | OPEN_QUIET));
-        guard::check(&method, &parts.headers, self.port(), &self.cfg.proxy, via, open)?;
+        let token = crate::phone::token_ok(&parts.headers, &self.cfg.master, via);
+        guard::check(&method, &parts.headers, self.port(), &self.cfg.proxy, via, open, token)?;
         if guard::is_share(&method, &path) {
             return Ok(respond::redirect(303, guard::SHARE_LANDING));
         }
