@@ -351,6 +351,9 @@
      words at once read as noise: the owner, 2026-12-03, "the computers tab is not clean") */
   :root[data-platform='android'] [data-kit='section'][data-segmented] > [data-kit='section-body'] > [data-kit='list-row'] [data-kit='list-row-title'] { color: var(--on-surface); font-weight: inherit; }
   :root[data-platform='android'] [data-kit='section'][data-segmented] [data-kit='list-row-pills'] [data-kit='pill-label'] { color: var(--on-surface-var); }
+  /* a computer's state at the head of its second line (R1-25): the line's own type and colour, the dot keeps its tone */
+  :root[data-platform='android'] [data-kit='section'][data-segmented] [data-kit='list-row-sub'] > [data-kit='pill'] { height: auto; padding: var(--space-0); gap: var(--space-2); color: inherit; font: inherit; letter-spacing: inherit; vertical-align: top; }
+  :root[data-platform='android'] [data-kit='section'][data-segmented] [data-kit='list-row-sub'] > [data-kit='pill'] [data-kit='pill-label'] { color: inherit; }
   :root[data-platform='android'] [data-kit='section'][data-segmented] [data-kit='list-row'][data-lead] > [data-kit='list-row-lead'] { height: var(--row-lead); border-radius: var(--radius-pill); background: var(--surface-c3); color: var(--on-surface); }
   :root[data-platform='android'] [data-kit='section'][data-segmented] [data-kit='list-row'][data-current][data-lead] > [data-kit='list-row-lead'] { background: var(--primary); color: var(--on-primary); }
   /* the tile that adds one (Add a cloud computer): the primary colour on its icon circle, its title a row's like the
@@ -584,7 +587,7 @@
   :root[data-platform='android'] [data-kit='empty-state-icon'] > [data-kit='icon'] { width: var(--empty-icon); height: var(--empty-icon); }
   :root[data-platform='android'] [data-kit='empty-state-title'] { font: var(--type-title-l); color: var(--on-surface); }
   :root[data-platform='android'] [data-kit='empty-state'][data-compact] [data-kit='empty-state-title'] { font: var(--type-title-m); }
-  :root[data-platform='android'] [data-kit='empty-state-action'] [data-kit='button'] {
+  :root[data-platform='android'] [data-kit='empty-state-action']:not([data-wide]) [data-kit='button'] {
     height: var(--button-h);
     padding: var(--space-0) var(--button-pad);
     border: 0;
@@ -808,7 +811,9 @@
   :root[data-platform='android'] [data-kit='menu-item'][data-danger] > [data-kit='icon'],
   :root[data-platform='android'] [data-kit='menu-item'][data-danger][data-highlighted] { color: var(--error); }
   :root[data-platform='android'] [data-kit='menu-item'][data-disabled] { opacity: var(--state-disabled); }
-  :root[data-platform='android'] [data-kit='menu-separator'] { height: var(--hairline); margin: var(--menu-pad-y) var(--space-0); background: var(--outline-var); }
+  /* outline-variant is wisp's line, which vanished on the menu's tonal surface: the divider read as an empty 17 dp gap
+     above Remove (R1-22); M3's outline-variant is a visible grey on surface-container, so it's mixed from on-surface */
+  :root[data-platform='android'] [data-kit='menu-separator'] { height: var(--hairline); margin: var(--menu-pad-y) var(--space-0); background: color-mix(in srgb, var(--on-surface) 16%, transparent); }
   :root[data-platform='android'] [data-kit='menu-group-label'] { padding: var(--menu-pad-y) var(--menu-item-pad); font: var(--type-title-s); color: var(--on-surface-var); }
 
   /* Toast: the M3 snackbar. Inverse surface, 4 dp corners, 48 dp, its action (Undo) a text button in inverse

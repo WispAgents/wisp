@@ -12,6 +12,8 @@ import { shellSettingsUi } from '@wisp-plugin/shell-settings-ui';
 import { inFront, startNotifier } from '@wisp-plugin/shell-home-ui';
 import { onPhone, type PhoneWindow } from './boot.ts';
 import { startPhoneApp } from './app.tsx';
+import { followBars } from './bars.ts';
+import { followFocus } from './keyboard.ts';
 import type { NativeBridge } from './bridge.ts';
 import { pluginUis as plugins } from './plugins.ts';
 
@@ -63,6 +65,12 @@ async function main(): Promise<void> {
   // network: the screen is drawn from what's on the phone well before that.
   const painted = (window as { wispAndroid?: { painted?: () => void } }).wispAndroid?.painted;
   if (painted) requestAnimationFrame(() => requestAnimationFrame(() => painted.call((window as { wispAndroid?: object }).wispAndroid)));
+  // the system bars and the window behind the page follow wisp's theme (R1-17); exposePlugins listed it where the app has it
+  const bars = (w.Capacitor as { Plugins?: Record<string, Record<string, ((a: object) => Promise<unknown>) | undefined> | undefined> } | undefined)?.Plugins?.['WispSsh']?.['systemBars'];
+  if (bars) followBars(window, (b) => void bars(b).catch(() => undefined));
+  // a field focused for you (New task's prompt) brings the keyboard up (R1-15)
+  const android = (window as { wispAndroid?: { keyboard?: () => void } }).wispAndroid;
+  if (android?.keyboard) followFocus(document, () => android.keyboard?.call(android));
   // bootPhone writes what's waiting when the app is hidden
   if (import.meta.env.DEV) (window as unknown as { __wispPhone?: unknown }).__wispPhone = app;
 }

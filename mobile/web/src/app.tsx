@@ -6,7 +6,7 @@ import { signal, untracked, type Client, type FetchLike, type Readable, type Sco
 import { commandErrorToast, createShell, type ComputerGroup, type PluginUiDef, type Shell } from '@wisp/shell';
 import type { Platform, SecureStore } from '@wisp/shell/platform';
 import { createToaster, type Toaster } from '@wisp/ui';
-import type { Computer, NativeBridge } from './bridge.ts';
+import { PLUGIN, type CapacitorLike, type Computer, type NativeBridge } from './bridge.ts';
 import { bootPhone, type PhoneWindow } from './boot.ts';
 import { createLauncher, tasksReady, type Launcher } from './launch.ts';
 import { phoneUi } from './ui/index.tsx';
@@ -52,6 +52,8 @@ export function cloudDeps(client: Client, platform: Platform, storage: StorageLi
     sleep: sleepOn(client.scope.timers),
     now: () => client.scope.timers.now(),
     openInApp: (url) => platform.openInApp(url),
+    // the Android app's own (WispSshPlugin.closeInApp, listed only where the native side has it)
+    closeInApp: () => void (globalThis as { Capacitor?: CapacitorLike }).Capacitor?.Plugins?.[PLUGIN]?.['closeInApp']?.({})?.catch(() => undefined),
     openExternal: (url) => platform.openExternal(url),
     onResume: (fn) => platform.onResume(fn),
     copy: (text) => platform.copy(text),

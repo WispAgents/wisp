@@ -37,6 +37,26 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Phone app: the first screen leads with wisp Cloud.** *Continue with GitHub* and *Google*
+  are full-width, the first one filled, with *Add a computer you already run wisp on* under them. Sign-in opens in a
+  Custom Tab over the app on Android and closes by itself once you allow it, and the code to match is large, in mono,
+  on its own line. The launch screen no longer leaves a grey circle as it fades.
+- **Phone app: switching back to a computer paints at once.** The computer that stops being Current leaves memory but
+  keeps its saved rows, which are read again when you switch back to it.
+- **Phone app: one word for a task that is running.** The list said *Starting up* while the task page said *working*;
+  both now say *Working* until the first step shows.
+- **Phone app (Android): bars and window follow the theme.** Status and navigation bars, and the window behind the
+  page, take wisp's light or dark (also in landscape and on resume, with no dark-on-dark icons after the phone's own
+  mode flips). New task's prompt brings the keyboard up.
+- **Phone app: sheets and forms.** A sheet no longer scrolls sideways (a grey bar above the gesture bar), an error
+  replaces the field's hint instead of pushing the sheet up, Add crew member is a bottom sheet with an inline *Give
+  them a name* instead of the browser's bubble, and the tap highlight is gone.
+- **Phone app: Computers.** Each computer's state sits under its name, so long names no longer cut off, and the SSH
+  line can take two lines; the ⋮ menu's divider shows instead of an empty gap; the Remove dialog mentions the saved
+  key only for a computer that connected; a toast no longer covers New task's header.
+- **iPhone look.** Computers is an inset grouped screen (grey behind, white cells, HIG gaps), Send is the filled
+  arrow-up circle, the side panel's segments share the bar instead of scrolling sideways, and alerts are opaque.
+
 - **Send doesn't wait on the usage check.** New task and the reply box ask *Ask near the limit* ahead, as they open
   or as you type, so Send goes in its first frame instead of spinning 2–5 s on a cloud computer; near your line you
   still get the row asking first (ADR-0173).

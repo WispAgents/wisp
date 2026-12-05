@@ -19,10 +19,10 @@ import { computerRows, rowWhy, stateOf, type ComputerRow, type ComputerState } f
 import type { Launcher } from '../launch.ts';
 import { peerMap } from '../peers.ts';
 import type { StayConnected } from '../stay.ts';
-import { Cloud, type CloudDeps } from './Cloud.tsx';
+import { Cloud, LABEL, type CloudDeps } from './Cloud.tsx';
 import { RenameDialog } from './RenameDialog.tsx';
 import { createCloudAccounts, type CloudAccounts } from '../cloud-accounts.ts';
-import { shadowed } from '../cloud.ts';
+import { DEFAULT_GRID, providersFor, shadowed } from '../cloud.ts';
 
 const TONE: Record<ComputerState, Tone> = { online: 'good', connecting: 'info', offline: 'neutral', asleep: 'neutral', update: 'warn' };
 /** how it's reached, at a glance before its name */
@@ -146,23 +146,26 @@ function Row(props: {
         part="phone.computer"
         title={props.row.name}
         lead={<Icon name={VIA_ICON[props.row.via]} />}
+        // the state leads the line under the name, so the name takes the row's width (R1-25: "Mokhless-MacBoo…" beside
+        // a pill and the ⋮); the line wraps to two for why it's offline
         sub={
-          changed()
-            ? props.t('phone.key.changed')
-            : why()
-              ? props.t(`phone.why.${why()?.kind}`, { reason: why()?.reason ?? '' })
-              : props.row.current
-                ? props.t('phone.computer.current', { via: props.t(`phone.via.${props.row.via}`) })
-                : props.t(`phone.via.${props.row.via}`)
+          <>
+            <Pill tone={changed() ? 'warn' : TONE[state()]} dot live={state() === 'connecting'} variant="plain" part="phone.computer.state">
+              {props.t(changed() ? 'phone.state.keyChanged' : `phone.state.${state()}`)}
+            </Pill>
+            {' · '}
+            {changed()
+              ? props.t('phone.key.changed')
+              : why()
+                ? props.t(`phone.why.${why()?.kind}`, { reason: why()?.reason ?? '' })
+                : props.row.current
+                  ? props.t('phone.computer.current', { via: props.t(`phone.via.${props.row.via}`) })
+                  : props.t(`phone.via.${props.row.via}`)}
+          </>
         }
         {...(changed() || why() ? { subTone: 'warn' as const } : props.row.current ? { subTone: 'accent-ink' as const } : {})}
         current={props.row.current}
         strong={props.row.current}
-        pills={
-          <Pill tone={changed() ? 'warn' : TONE[state()]} dot live={state() === 'connecting'} variant="plain" size="sm">
-            {props.t(changed() ? 'phone.state.keyChanged' : `phone.state.${state()}`)}
-          </Pill>
-        }
         actions={
           <Show
             when={changed()}
@@ -224,7 +227,8 @@ function Row(props: {
           size="sm"
           part="phone.computer.remove-dialog"
           title={props.t('phone.computer.removeTitle', { name: props.row.name })}
-          description={props.t('phone.computer.removeHow')}
+          // only a computer that has answered has tasks and a wisp running there to speak of (R1-23)
+          description={props.t(props.row.met ? 'phone.computer.removeHow' : 'phone.computer.removeHowNew')}
           open={removing()}
           onOpenChange={setRemoving}
           footer={
@@ -477,30 +481,54 @@ export function Computers(props: { readonly client: PluginClient } & ComputersDe
           when={mine().length > 0 || accounts()}
           fallback={
             <Show when={listed()}>
-              <EmptyState
-                icon="laptop"
-                title={t('phone.computers.empty')}
-                action={
-                  <Stack gap="4" align="center" part="phone.computers.empty.acts">
-                    <Button variant="primary" icon="plus" part="phone.computers.add" onClick={() => setAdding(true)}>
-                      {t('phone.add.title')}
-                    </Button>
-                    <Show when={cloud}>
-                      <Button variant="link" part="phone.computers.cloud" onClick={() => setCloudAdding(true)}>
-                        {t('phone.cloud.sheetTitle')}
+              <Show
+                when={cloud}
+                fallback={
+                  <EmptyState
+                    icon="laptop"
+                    title={t('phone.computers.empty')}
+                    action={
+                      <Button variant="primary" icon="plus" part="phone.computers.add" onClick={() => setAdding(true)}>
+                        {t('phone.add.title')}
                       </Button>
-                    </Show>
-                  </Stack>
+                    }
+                  >
+                    {t('phone.computers.emptyHow')}
+                  </EmptyState>
                 }
               >
-                {t('phone.computers.emptyHow')}
-              </EmptyState>
+                {(c) => (
+                  // a new phone leads with wisp Cloud, the path that needs nothing else (R1-18): its providers full width,
+                  // a computer that already runs wisp second
+                  <EmptyState
+                    icon="cloud"
+                    title={t('phone.computers.start')}
+                    wide
+                    action={
+                      <Stack gap="4" align="stretch" part="phone.computers.empty.acts">
+                        <For each={providersFor(props.cloud?.look ?? 'android')}>
+                          {(p, i) => (
+                            <Button variant={i() === 0 ? 'primary' : 'secondary'} fill {...(p === 'github' && { icon: 'github' as const })} part={`phone.computers.${p}`} onClick={() => void c().begin(DEFAULT_GRID, p)}>
+                              {t('phone.cloud.continue', { provider: LABEL[p] })}
+                            </Button>
+                          )}
+                        </For>
+                        <Button variant="link" part="phone.computers.add" onClick={() => setAdding(true)}>
+                          {t('phone.computers.addOwn')}
+                        </Button>
+                      </Stack>
+                    }
+                  >
+                    {t('phone.computers.startHow')}
+                  </EmptyState>
+                )}
+              </Show>
             </Show>
           }
         >
           {/* the rest: the computers this phone saved itself (SSH; v1's own when signed out), the cloud tile last */}
           <Show when={mine().length > 0 || cloud}>
-            <Section segmented title={t(mine().length === 0 ? 'phone.cloud.title' : mine().every((r) => r.via === 'ssh') ? 'phone.computers.ssh' : 'phone.computers.saved')} part="phone.computers.own">
+            <Section segmented title={t(mine().length === 0 ? 'phone.cloud.title' : mine().every((r) => r.via === 'ssh') ? 'phone.computers.ssh' : accounts() ? 'phone.computers.saved' : 'phone.computers.onPhone')} part="phone.computers.own">
               <For each={mine()}>{(row) => <Row client={props.client} row={row} deps={props} t={t} several={several()} own />}</For>
               <Show when={cloud}>{cloudTile()}</Show>
             </Section>

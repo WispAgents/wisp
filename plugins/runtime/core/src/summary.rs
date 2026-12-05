@@ -47,6 +47,9 @@ fn status(f: &RowFacts<'_>, waiting: &str) -> String {
     if last == Some(TurnStatus::Error) { "blocked".into() } else { "info".into() }
 }
 
+/// A running turn's live line before its first step: the task's page says the agent is working from the start.
+pub const WORKING: &str = "Working";
+
 fn live(f: &RowFacts<'_>, waiting: &str) -> String {
     if let Some((q, _, _)) = f.ask {
         return format!("Asks: {q}");
@@ -58,7 +61,9 @@ fn live(f: &RowFacts<'_>, waiting: &str) -> String {
         if let Some(step) = f.live_step.filter(|s| !s.is_empty()) {
             return step.to_owned();
         }
-        return if t.by.as_deref() == Some("compact") { "Compacting" } else { "Starting up" }.into();
+        // "Working" until its first step, as the task's page says "<agent> is working" from the start: a row saying
+        // Starting up for a whole turn that runs no tool contradicted it (R1-11)
+        return if t.by.as_deref() == Some("compact") { "Compacting" } else { WORKING }.into();
     }
     if !waiting.is_empty() {
         return waiting.to_owned();

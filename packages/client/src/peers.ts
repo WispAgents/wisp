@@ -136,7 +136,8 @@ export function createPeers(o: PeersOptions): Peers {
     if ((watching.get(k)?.n ?? 0) > 0) return;
     watching.get(k)?.stop?.();
     watching.delete(k);
-    o.writer.dropTopic(peer, topic);
+    // a released peer leaves memory only: its saved rows stay on disk, so switching back to it paints at once
+    o.writer.dropTopic(peer, topic, released.has(peer));
     const p = peers.get(peer);
     if (p) feed(p, { kind: 'evicted', topic });
   };

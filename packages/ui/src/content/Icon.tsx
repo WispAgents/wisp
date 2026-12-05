@@ -66,14 +66,17 @@ afterFirstScreen(() => {
 
 /** Android's own glyphs: overflow is always the vertical ⋮ (M3; rows and tiles drew ••• beside the bars' ⋮), and a
  *  send button sends with an arrow, not a keyboard's ↵ (a phone has no Enter to point at) (UI score round 1 #6, #7).
- *  iOS and the browser keep theirs. */
+ *  The browser keeps its own. */
 const ANDROID: Partial<Record<IconName, IconName>> = { dots: 'dots-v', enter: 'send' };
+/** iOS sends with the arrow up in its filled circle (Messages, SF arrow.up.circle.fill), never ↵ (R1-24); its overflow
+ *  stays •••. */
+const IOS: Partial<Record<IconName, IconName>> = { enter: 'send' };
 
 export function Icon(props: IconProps): JSX.Element {
   ensureSprite();
   const look = usePlatform();
   const name = (): IconName => {
-    const n = (look() === 'android' && ANDROID[props.name]) || props.name;
+    const n = (look() === 'android' && ANDROID[props.name]) || (look() === 'ios' && IOS[props.name]) || props.name;
     if (!set.rest && !(n in FIRST_ICONS)) loadIcons().catch(() => undefined);
     return n;
   };

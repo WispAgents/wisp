@@ -34,6 +34,8 @@ export interface EntityReader {
 export interface ChangedRow {
   readonly kind: string;
   readonly key: EntityKey;
+  /** it left memory only (dropTopic's `memoryOnly`): its saved copy stays for the next first paint */
+  readonly memoryOnly?: true;
 }
 
 /** A base row as persisted for first paint. */
@@ -62,8 +64,9 @@ export interface EntityWriter {
   /** the peer's cache is no longer trusted (a new epoch, or the cursor is too old) */
   resetPeer(peer: PeerId): void;
   /** nothing watches `topic` any more: the rows only it held leave memory (a closed task's turns and events), and it no
-   *  longer counts as loaded; a row another topic holds too (a task's row on `list`) stays */
-  dropTopic(peer: PeerId, topic: Topic): void;
+   *  longer counts as loaded; a row another topic holds too (a task's row on `list`) stays. `memoryOnly`: the rows' saved
+   *  copies stay (the phone's computer that stopped being Current: switching back paints from them) */
+  dropTopic(peer: PeerId, topic: Topic, memoryOnly?: boolean): void;
   /** `synced`: the topics the saved link had whole (they count as loaded, LinkSaved.synced) */
   restore(peer: PeerId, cursor: number, rows: readonly StoredRow[], synced?: readonly Topic[]): void;
   addPending(mid: string, peer: PeerId, ops: EntityOps): void;
@@ -322,13 +325,13 @@ export function createEntityStore(warn: Warn = () => {}): { reader: EntityReader
       const left = [...was].filter((k) => !k.startsWith(`${peer}\u0000`));
       if (left.length !== was.size) whole(new Set(left));
     },
-    dropTopic(peer, topic) {
+    dropTopic(peer, topic, memoryOnly = false) {
       const touched: ChangedRow[] = [];
       for (const [kind, c] of collections) {
         for (const [key, r] of c.rows) {
           if (r.peer !== peer || !r.topics.has(topic)) continue;
           const gone = dropTopicRow(kind, key, topic);
-          if (gone) touched.push(gone);
+          if (gone) touched.push(memoryOnly ? { ...gone, memoryOnly: true } : gone);
         }
       }
       recomputeAll(touched);

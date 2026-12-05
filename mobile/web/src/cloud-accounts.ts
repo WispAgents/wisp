@@ -230,6 +230,7 @@ export function createCloudAccounts(o: CloudAccountsDeps): CloudAccounts {
       signIn({ grid, via, flow });
       d.openInApp(signInUrl(flow, via, d.look)); // the tap was the choice: no second one
       const g = await pollFlow(flow, { fetch: d.fetch, sleep: d.sleep, now: d.now }, ctl.signal, (wake) => d.onResume(wake));
+      d.closeInApp?.(); // allowed: the provider's page over the app goes, the app comes back (R1-14)
       await finish(grid, via, g, ctl);
     } catch (err) {
       if (ctl.signal.aborted || (err instanceof CloudError && err.code === 'cancelled')) return;

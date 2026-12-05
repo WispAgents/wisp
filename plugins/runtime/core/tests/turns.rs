@@ -247,6 +247,9 @@ fn the_row_says_what_the_last_answer_said_and_what_runs_now() {
         none(),
     );
     assert_eq!((row.status.as_str(), row.live.as_str()), ("running", "Run tests"));
+    // before its first step the row says what the task's page says (it read Starting up for a whole text-only turn, R1-11)
+    let row = summarize(&s, &RowFacts { last: Some(&running), report: Some(&running), ..RowFacts::default() }, none());
+    assert_eq!((row.status.as_str(), row.live.as_str()), ("running", "Working"));
     let compact = Turn { status: TurnStatus::Running, by: Some("compact".into()), ..Turn::default() };
     assert_eq!(summarize(&s, &RowFacts { last: Some(&compact), ..RowFacts::default() }, none()).live, "Compacting");
 }

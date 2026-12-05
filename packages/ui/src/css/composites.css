@@ -509,6 +509,21 @@
     color: var(--muted);
     line-height: var(--lh-snug);
   }
+  /* a segmented list's rows (the phone's computers) say their state and why on the second line: up to two lines, so a
+     reason ("Needs your password to sign in…") is read, not cut at one; a pill in it sits in the line */
+  [data-kit='section'][data-segmented] [data-kit='list-row-sub'] {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    /* a description, not control text: it wraps (pre-line, as the ask cards' words) */
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+  }
+  [data-kit='section'][data-segmented] [data-kit='list-row-sub'] > [data-kit='pill'] {
+    display: inline-flex;
+    vertical-align: baseline;
+  }
   @media (hover: none) {
     [data-kit='list-row-actions'] {
       opacity: 1;
@@ -742,6 +757,14 @@
   }
   [data-kit='empty-state-action'] {
     margin-top: var(--space-2);
+  }
+  /* wide: several choices one under the other (the phone's first screen: wisp Cloud's providers, then your own
+     computer), each button its own variant; the platforms' one-step look stays on the narrow action */
+  [data-kit='empty-state-action'][data-wide] {
+    align-self: stretch;
+    width: 100%;
+    max-width: var(--size-dialog-sm);
+    margin-inline: auto;
   }
 
   /* Banner and Callout: the tone tints the fill and the whole hairline border, never one side. */

@@ -9,8 +9,8 @@ import { combine, edit, queueRowOps, remove, reorder, taskQueue, type QueueItemR
 import { titleOf, type LaunchBody } from './model/launch.ts';
 import { KIND, type Attachment, type Mode, type QueueItem, type Row, type Runner, type Session, type TeamMember } from './types.ts';
 
-/** The words a pending card shows while it starts (server data, as the peer writes it). */
-const STARTING = 'Starting up';
+/** The words a task's row shows until its run's first step, as the peer writes them (runtime summary.rs WORKING). */
+const STARTING = 'Working';
 
 const session = (base: EntityReader, key: EntityKey): Row<Session> | undefined => base.peek<Session>(KIND.session, key);
 const patch = (key: EntityKey, ops: { path: string; value: unknown }[]): EntityOps => [{ e: KIND.session, id: key, op: 'patch', ops: ops.map((o) => ({ op: 'add', ...o })) }];

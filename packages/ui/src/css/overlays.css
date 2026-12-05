@@ -35,7 +35,9 @@
   [data-kit='backdrop'] { position: fixed; inset: 0; z-index: var(--z-overlay); background: var(--shadow-scrim); animation: kit-fade var(--dur-slow) var(--ease); }
   [data-kit='dialog-positioner'] {
     position: fixed; inset: 0; z-index: var(--z-overlay); display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; padding: 1.25rem; /* v1 .overlay: 20px all round; one column the window wide, so a card's min(…, 100%) holds */
-    overflow-y: auto; overscroll-behavior: contain;
+    /* x hidden: with y auto it computed to auto, and a sheet's ✕ that reaches past its edge (its optical inset) made
+       the whole sheet scroll sideways, a scrollbar above the gesture bar (R1-20) */
+    overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain;
   }
   [data-kit='dialog'], [data-kit='sheet'] {
     position: relative; display: flex; flex-direction: column; width: min(var(--dialog-w, var(--size-dialog-md)), 100%); max-height: 86vh;

@@ -74,8 +74,10 @@ public class MainActivity extends BridgeActivity {
         // Between pages (the list, then wisp's) the WebView shows its own background: the pages'
         // (--bg in web/css/tokens.css), so dark mode doesn't flash white. It also draws the parts
         // just off screen ahead of time, so a fling doesn't show blank tiles.
-        boolean night = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
-        web.setBackgroundColor(night ? 0xFF111111 : 0xFFFFFFFF);
+        // The page's own theme (its last, kept by Bars) on the window, the bars and the WebView, now and once more after
+        // Capacitor's SystemBars has set its own (posted, as that is): a dark wisp on a light phone had light grey bars.
+        Bars.restore(this);
+        web.post(() -> Bars.restore(this));
         web.getSettings().setOffscreenPreRaster(true);
         // Tapped with the app gone (closed, or killed while the screen was off): the intent comes
         // here, not to onNewIntent. Not on a re-create, which would open it again.
@@ -164,6 +166,14 @@ public class MainActivity extends BridgeActivity {
         if (!WispSshPlugin.takesBack()) return;
         WebView web = getBridge().getWebView();
         web.evaluateJavascript("window.dispatchEvent(new CustomEvent('wisp-back',{detail:" + detail + "}))", null);
+    }
+
+    // A rotation or the phone's dark mode: Capacitor's SystemBars puts the theme's window background back, and the page
+    // says its colours again only if its theme changed.
+    @Override
+    public void onConfigurationChanged(Configuration c) {
+        super.onConfigurationChanged(c);
+        Bars.restore(this);
     }
 
     @Override
@@ -328,6 +338,10 @@ public class MainActivity extends BridgeActivity {
         SplashScreenViewProvider p = splash;
         if (p == null) return;
         splash = null;
+        // the icon goes at once and only the plain background fades: on Android 12+ the icon is its own layer, which
+        // the view's alpha didn't fade, so a grey circle sat over the first screen until the end (R1-18)
+        android.view.View icon = p.getIconView();
+        if (icon != null) icon.setVisibility(android.view.View.INVISIBLE);
         p.getView().animate().alpha(0f).setDuration(150).withEndAction(p::remove).start();
     }
 
@@ -388,6 +402,19 @@ public class MainActivity extends BridgeActivity {
         public void dictateStop() {
             runOnUiThread(() -> {
                 if (dictation != null) dictation.stop();
+            });
+        }
+
+        // A field the page focused for you (New task's prompt, a sheet's first field): the WebView doesn't bring the
+        // keyboard up for a focus a script made, so the page asks (R1-15). Nothing when it's up already.
+        @JavascriptInterface
+        public void keyboard() {
+            runOnUiThread(() -> {
+                WebView web = getBridge().getWebView();
+                androidx.core.view.WindowInsetsCompat in = androidx.core.view.ViewCompat.getRootWindowInsets(web);
+                if (in != null && in.isVisible(androidx.core.view.WindowInsetsCompat.Type.ime())) return;
+                web.requestFocus();
+                androidx.core.view.WindowCompat.getInsetsController(getWindow(), web).show(androidx.core.view.WindowInsetsCompat.Type.ime());
             });
         }
 

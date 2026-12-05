@@ -167,7 +167,7 @@ impl Runtime {
                 () = tokio::time::sleep_until(d.published + PUBLISH_EVERY), if !d.pending.is_empty() => self.publish(&mut d, true),
                 () = tokio::time::sleep_until(d.row_at + ROW_EVERY), if !d.finished && self.row_stale(&d) => self.refresh_row(&mut d),
             }
-            // the first step shows at once: until then the row says Starting up
+            // the first step shows at once: until then the row says Working
             if d.row_label.is_none() && !d.finished && self.row_stale(&d) {
                 self.refresh_row(&mut d);
             }

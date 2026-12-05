@@ -16,6 +16,8 @@ export interface ComputerRow {
   readonly state: ComputerState;
   /** the launched computer: the shell runs on it */
   readonly current: boolean;
+  /** its wisp has answered this phone at least once (a peer id learnt from a welcome): it runs there, with tasks */
+  readonly met: boolean;
 }
 
 export function stateOf(s: PeerStatus | undefined): ComputerState {
@@ -41,7 +43,7 @@ export function computerRows(list: readonly Computer[], peers: ReadonlyMap<strin
     const peer = peers.get(c.id);
     if (!peer) continue;
     const via = c.kind === 'ssh' ? 'ssh' : c.computer ? 'grid' : 'cloud';
-    out.push({ id: c.id, peer, name: c.name, via, state: stateOf(status(peer)), current: peer === home });
+    out.push({ id: c.id, peer, name: c.name, via, state: stateOf(status(peer)), current: peer === home, met: c.peer !== undefined });
   }
   return out;
 }

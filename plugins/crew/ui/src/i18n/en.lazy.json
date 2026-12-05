@@ -106,7 +106,7 @@
   "wisp.crew.page.starting": "Starting up",
   "wisp.crew.page.missing": "This crew member isn’t here any more.",
   "wisp.crew.editor.name": "Name",
-  "wisp.crew.editor.namePlaceholder": "Ada",
+  "wisp.crew.editor.namePlaceholder": "Their name, like Ada",
   "wisp.crew.editor.role": "Role",
   "wisp.crew.editor.rolePlaceholder": "CI watcher, PR reviewer…",
   "wisp.crew.editor.cron": "Checks in",

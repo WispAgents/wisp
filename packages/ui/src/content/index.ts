@@ -11,6 +11,7 @@ export { Liquid, type LiquidProps } from './Liquid.tsx';
 export { Skeleton, type SkeletonProps, type SkeletonWidth } from './Skeleton.tsx';
 export { QrCode, qrPath, type QrCodeProps } from './QrCode.tsx';
 export { Divider, type DividerProps } from './Divider.tsx';
+export { OneTimeCode, type OneTimeCodeProps } from './OneTimeCode.tsx';
 export { LabelDivider, type LabelDividerProps } from './LabelDivider.tsx';
 export { FileView, type FileViewProps, type GutterMark } from './file/FileView.tsx';
 export { langOfPath, lineAt, nameAt } from './file/file-text.ts';

@@ -10,7 +10,7 @@
 import { createSignal, For, onCleanup, Show, type JSX } from 'solid-js';
 import type { FetchLike } from '@wisp/client';
 import type { SecureStore } from '@wisp/shell/platform';
-import { Box, Button, Field, Input, Menu, Pill, Section, Sheet, Stack, Text, useSignal, Wrap, type MenuEntry } from '@wisp/ui';
+import { Box, Button, Field, Input, Menu, OneTimeCode, Pill, Section, Sheet, Stack, Text, useSignal, Wrap, type MenuEntry } from '@wisp/ui';
 import type { Computer } from '../bridge.ts';
 import type { CloudAccounts } from '../cloud-accounts.ts';
 import { accountComputers, DEFAULT_GRID, gridUrl, hostOf, providersFor, signInUrl, type GridAddressError, type PollDeps, type Provider } from '../cloud.ts';
@@ -29,6 +29,8 @@ export interface CloudDeps {
   readonly now: () => number;
   /** the provider's page over the app (Custom Tabs, ASWebAuthenticationSession) */
   readonly openInApp: (url: string) => void;
+  /** closes the page openInApp opened and brings the app back (Android's Custom Tab); none: the user comes back */
+  readonly closeInApp?: () => void;
   /** the system browser (the grid's account page, to delete the account) */
   readonly openExternal: (url: string) => void;
   /** the app came back (from the browser): poll at once */
@@ -40,7 +42,7 @@ export interface CloudDeps {
 
 type T = (k: string, vars?: Record<string, string>) => string;
 
-const LABEL: Record<Provider, string> = { github: 'GitHub', google: 'Google', apple: 'Apple' };
+export const LABEL: Record<Provider, string> = { github: 'GitHub', google: 'Google', apple: 'Apple' };
 
 export interface CloudProps {
   readonly t: T;
@@ -242,9 +244,7 @@ export function Cloud(props: CloudProps): JSX.Element {
                 }
                 part="phone.cloud.wait"
               >
-                <Text mono size="lg" part="phone.cloud.code">
-                  {s().flow?.userCode ?? '…'}
-                </Text>
+                <OneTimeCode code={s().flow?.userCode} part="phone.cloud.code" />
                 <Pill tone="info" dot live variant="plain" size="sm">
                   {t(s().flow ? 'phone.cloud.waiting' : 'phone.cloud.asking', {
                     host: hostOf(s().grid),

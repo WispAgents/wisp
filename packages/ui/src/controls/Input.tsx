@@ -93,7 +93,9 @@ export function Input(props: InputProps): JSX.Element {
       placeholder={props.placeholder}
       disabled={props.disabled}
       readOnly={props.readOnly}
-      required={aria.required()}
+      // aria-required, never the native attribute: the browser's own "Please fill out this field." bubble isn't the kit's
+      // (R1-21); the Field says what's missing inline
+      aria-required={aria.required() ? 'true' : undefined}
       autofocus={props.autofocus}
       maxLength={props.maxLength}
       autocomplete={props.autocomplete}
@@ -165,7 +167,9 @@ export function TextArea(props: TextAreaProps): JSX.Element {
       placeholder={props.placeholder}
       disabled={props.disabled}
       readOnly={props.readOnly}
-      required={aria.required()}
+      // aria-required, never the native attribute: the browser's own "Please fill out this field." bubble isn't the kit's
+      // (R1-21); the Field says what's missing inline
+      aria-required={aria.required() ? 'true' : undefined}
       autofocus={props.autofocus}
       maxLength={props.maxLength}
       spellcheck={props.spellcheck}

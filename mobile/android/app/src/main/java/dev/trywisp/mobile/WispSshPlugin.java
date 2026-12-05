@@ -158,6 +158,65 @@ public class WispSshPlugin extends Plugin {
         call.resolve();
     }
 
+    // A sign-in page over the app (R1-14): a Custom Tab, so it sits in the app's task, says whose page it is, and goes
+    // when the app comes back (closeInApp, or the grid's dev.trywisp.mobile:// link: MainActivity is singleTask, which
+    // finishes what's above it). It was a full Chrome tab that stayed in Chrome after. The Custom Tabs protocol is the
+    // intent's extras (androidx.browser only builds them), so no library: a browser without Custom Tabs opens it as a
+    // plain page, still in the app's task.
+    @PluginMethod
+    public void openInApp(PluginCall call) {
+        String url = call.getString("url", "");
+        if (!url.startsWith("https://") && !url.startsWith("http://")) {
+            call.reject("Not a web address.");
+            return;
+        }
+        android.content.Intent i = new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url));
+        android.os.Bundle session = new android.os.Bundle();
+        session.putBinder("android.support.customtabs.extra.SESSION", null); // marks it a Custom Tab
+        i.putExtras(session);
+        i.putExtra("android.support.customtabs.extra.TITLE_VISIBILITY", 1); // the page's title over its address
+        i.putExtra("androidx.browser.customtabs.extra.SHARE_STATE", 2); // no Share in a sign-in
+        getActivity().runOnUiThread(() -> {
+            try {
+                getActivity().startActivity(i);
+                call.resolve();
+            } catch (android.content.ActivityNotFoundException e) {
+                call.reject("No browser on this phone.", e);
+            }
+        });
+    }
+
+    // The sign-in finished: the app comes back over its Custom Tab, which finishes (MainActivity is singleTask). Only
+    // while the app's task is in front (its tab is): Android refuses the start otherwise, and nothing happens.
+    @PluginMethod
+    public void closeInApp(PluginCall call) {
+        android.app.Activity a = getActivity();
+        a.runOnUiThread(() -> {
+            try {
+                a.startActivity(new android.content.Intent(a, MainActivity.class).addFlags(android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP | android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP));
+            } catch (RuntimeException ignored) {
+                // refused from the background: the user comes back by hand, as before
+            }
+            call.resolve();
+        });
+    }
+
+    // The page's theme on the system bars and the window behind it (Bars.java, R1-17): {color: its background as CSS
+    // gives it, dark}.
+    @PluginMethod
+    public void systemBars(PluginCall call) {
+        Integer color = Bars.parse(call.getString("color", ""));
+        if (color == null) {
+            call.reject("Not a colour.");
+            return;
+        }
+        boolean dark = Boolean.TRUE.equals(call.getBoolean("dark", false));
+        getActivity().runOnUiThread(() -> {
+            Bars.apply(getActivity(), color, dark);
+            call.resolve();
+        });
+    }
+
     // Share: Android's own chooser. The System WebView has no navigator.share and the app carries no
     // Share plugin, so the page's Share was a silent copy. The chooser tells nothing of what was picked:
     // once it is open, it's shared.

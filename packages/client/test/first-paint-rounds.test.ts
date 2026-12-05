@@ -97,3 +97,25 @@ test('rows_home_reads_only_the_current_computer_then_another_when_it_is_watched'
   assert.deepEqual(client.entities.keys('session')(), ['laptop:s1'], 'the computer that stopped being Current shows nothing once unwatched');
   client.dispose();
 });
+
+// R1-06 follow-up: releasing the computer that stopped being Current deleted its saved rows too, so switching back
+// painted nothing until the network answered. Only memory is freed: the saved rows stay, and the next watch reads them.
+test('rows_home_keeps_the_released_computers_saved_rows_and_reads_them_when_watched_again', async () => {
+  const p = await earlierRun();
+  const studio = peerId('studio');
+  const laptop = peerId('laptop');
+  const client = createClient({ clientId: 'c1', build: 'test', home: studio, width: 390, persist: p, timers: fakeTimers(1_700_000_000_000), history: memoryHistory('/'), rows: 'home' });
+  await client.start(['studio', 'laptop'].map((n) => ({ peer: peerId(n), name: n, transport: fakeTransport() })));
+  const shell = client.scope.child('studio-shell');
+  client.peers.watch(studio, 'list', shell);
+  client.setHome(laptop);
+  shell.dispose();
+  assert.deepEqual(client.entities.keys('session')(), [], 'out of memory');
+  await client.flush();
+  assert.equal((await p.entries('rows:studio')).length, 1, 'still saved');
+  client.setHome(studio);
+  client.peers.watch(studio, 'list', client.scope.child('studio-again'));
+  for (const until = Date.now() + 2_000; client.entities.keys('session')().length < 1 && Date.now() < until; ) await new Promise((r) => setTimeout(r, 1));
+  assert.deepEqual(client.entities.keys('session')(), ['studio:s1'], 'painted from the saved rows on the way back');
+  client.dispose();
+});

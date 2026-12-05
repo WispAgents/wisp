@@ -131,7 +131,11 @@ export function persistEntities(o: PersistEntitiesOptions): EntityPersister {
   }
 
   const stop = o.writer.onChange((rows) => {
-    for (const r of rows) dirty.set(rowId(r.kind, r.key), r);
+    for (const r of rows) {
+      // gone from memory only: its saved copy stays, and a change not saved yet is replayed from the saved cursor
+      if (r.memoryOnly) dirty.delete(rowId(r.kind, r.key));
+      else dirty.set(rowId(r.kind, r.key), r);
+    }
     cancel ??= o.scope.timeout(wait, () => {
       cancel = undefined;
       flush().catch((err: unknown) => o.warn?.('rows not saved', String(err)));

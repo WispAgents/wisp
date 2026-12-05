@@ -308,9 +308,12 @@
      second highlight on the row */
   :root[data-platform='ios'] [data-kit='section'][data-segmented] > [data-kit='section-body'] { background: var(--surface-grouped-2); }
   :root[data-platform='ios'] [data-kit='section'][data-segmented] > [data-kit='section-body'] > [data-kit='list-row'][data-current] { background: transparent; }
-  /* the rest of Computers' groups (Stay connected, a wisp Cloud account) are on the same white screen: the same fill */
+  /* Computers is an inset grouped screen (R1-24): the grouped grey under its bar and its boxes, the boxes the white
+     secondary grouped cells (black and #1c1c1e in dark); it was a white page with grey cells, the other way round */
+  :root[data-platform='ios'] [data-part~='phone.computers.bar'],
+  :root[data-platform='ios'] [data-part='phone.computers'] { background: var(--surface-grouped-0); }
   :root[data-platform='ios'] [data-part='phone.computers'] > [data-kit='settings-group'] > [data-kit='settings-group-body'],
-  :root[data-platform='ios'] [data-part='phone.computers'] > [data-kit='section'] > [data-kit='section-body'] { background: var(--surface-grouped-2); }
+  :root[data-platform='ios'] [data-part='phone.computers'] > [data-kit='section'] > [data-kit='section-body'] { background: var(--surface-grouped-1); }
   :root[data-platform='ios'] [data-kit='section'][data-segmented] [data-kit='list-row'][data-lead] > [data-kit='list-row-lead'] {
     width: calc(var(--size-icon-lg) + var(--space-6));
     height: calc(var(--size-icon-lg) + var(--space-6));
@@ -437,7 +440,8 @@
   :root[data-platform='ios'] [data-kit='settings-group'] { display: flex; flex-direction: column; gap: var(--space-0); margin: var(--space-0) var(--inset); }
   /* inset grouped sections stand apart (UITableView's ~35 pt between one box's footer and the next header): stacked in a
      scroll with no gap of their own, Computers' "Each one stays connected…" sat on WISP CLOUD's header */
-  :root[data-platform='ios'] [data-kit='section'] + [data-kit='section'] { margin-top: var(--space-9); }
+  :root[data-platform='ios'] [data-kit='section'] + [data-kit='section'],
+  :root[data-platform='ios'] [data-part='phone.computers'] > [data-kit='section'] + [data-kit='settings-group'] { margin-top: var(--space-9); }
   :root[data-platform='ios'] [data-kit='section-head'],
   :root[data-platform='ios'] [data-kit='settings-group-head'] {
     align-items: flex-end;
@@ -601,7 +605,7 @@
   :root[data-platform='ios'] [data-kit='empty-state-icon'] > [data-kit='icon'] { width: var(--empty-icon); height: var(--empty-icon); }
   :root[data-platform='ios'] [data-kit='empty-state-title'] { font: var(--type-title2); font-weight: var(--fw-semibold); color: var(--on-surface); }
   :root[data-platform='ios'] [data-kit='empty-state'][data-compact] [data-kit='empty-state-title'] { font: var(--type-headline); }
-  :root[data-platform='ios'] [data-kit='empty-state-action'] [data-kit='button'] {
+  :root[data-platform='ios'] [data-kit='empty-state-action']:not([data-wide]) [data-kit='button'] {
     height: var(--button-h-sm);
     padding: var(--space-0) var(--button-pad);
     border: 0;
@@ -674,10 +678,12 @@
     overflow: hidden;
     border: 0;
     border-radius: var(--radius-dialog);
-    background: var(--chrome);
+    /* the alert's thick material read as see-through over a busy screen (a list showed through its words): a solid
+       tertiary background (white, #2c2c2e in dark) with the blur kept for its edge; the scrim dims what's behind */
+    background: var(--surface-c2);
     -webkit-backdrop-filter: blur(var(--ctx-blur));
     backdrop-filter: blur(var(--ctx-blur));
-    box-shadow: none;
+    box-shadow: var(--elev-2, none);
     color: var(--on-surface);
     font-family: var(--font-ui);
     text-align: center;
@@ -1472,7 +1478,9 @@
     border: 0;
     background: transparent;
   }
-  :root[data-platform='ios'] [data-pane='side'] [data-kit='tabs'][data-part='panel.tabs'] > [data-kit='tab-list'] { flex: 1 1 auto; }
+  /* a segmented control never scrolls sideways (R1-24: "Token…" cut at the strip's end, the rest off screen): the
+     segments share the bar as UISegmentedControl's do, each name ending in … only if it can't fit */
+  :root[data-platform='ios'] [data-pane='side'] [data-kit='tabs'][data-part='panel.tabs'] > [data-kit='tab-list'] { flex: 1 1 auto; overflow: hidden; }
   :root[data-platform='ios'] [data-pane='side'] [data-kit='tabs'][data-part='panel.tabs'] [data-kit='tab'] {
     /* by its name's width, the room left shared out: a short name (PR) never takes a long one's room */
     flex: 1 1 auto;
@@ -1760,7 +1768,9 @@
   :root[data-platform='ios'] [data-part~='phone.side.sheet'] [data-kit='tabs'][data-part='panel.tabs'] [data-kit='tab'] { flex: 1 0 auto; width: auto; min-width: var(--tap-min); padding: var(--space-0) var(--space-2); }
   :root[data-platform='ios'] [data-part~='phone.side.sheet'] [data-part~='side.head'] { padding-left: var(--space-0); padding-right: var(--space-0); }
   :root[data-platform='ios'] [data-part~='phone.side.sheet'] [data-kit='tabs'][data-part='panel.tabs'] [data-kit='tab'] > [data-kit='icon'] { display: none; }
-  :root[data-platform='ios'] [data-part~='phone.side.sheet'] [data-kit='tabs'][data-part='panel.tabs'] [data-kit='tab-label'] { display: inline; }
+  /* a plugin's long pane name ("Token budget dashboard") ends in … within its segment, as UISegmentedControl's titles do,
+     so the five built-in ones and it fit the bar instead of scrolling it sideways with the name cut at the edge (R1-24) */
+  :root[data-platform='ios'] [data-part~='phone.side.sheet'] [data-kit='tabs'][data-part='panel.tabs'] [data-kit='tab-label'] { display: inline-block; max-width: 5em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
   :root[data-platform='ios'] [data-part~='phone.side.sheet'] [data-part~='side.head'] > [data-kit='icon-button']:last-child,
   :root[data-platform='ios'] [data-part~='phone.side.sheet'] [data-part~='side.head'] > [data-kit='box'] { display: none; }
   /* QA r7 #5: when the five don't fit (a count beside Changes, a larger text size) the row scrolls, its open tab kept in
@@ -1804,4 +1814,7 @@
   :root[data-platform='ios'] [data-part='pr.strip.bar'] [data-kit='icon-button'],
   :root[data-platform='ios'] [data-part='ship.run.bar'] [data-kit='button'],
   :root[data-platform='ios'] [data-part='ship.run.bar'] [data-kit='icon-button'] { min-height: var(--tap-min); }
+  /* a computer's state at the head of its second line (R1-25): the line's own type and colour, the dot keeps its tone */
+  :root[data-platform='ios'] [data-kit='section'][data-segmented] [data-kit='list-row-sub'] > [data-kit='pill'] { height: auto; padding: var(--space-0); gap: var(--space-2); color: inherit; font: inherit; letter-spacing: inherit; vertical-align: top; }
+  :root[data-platform='ios'] [data-kit='section'][data-segmented] [data-kit='list-row-sub'] > [data-kit='pill'] [data-kit='pill-label'] { color: inherit; }
 }

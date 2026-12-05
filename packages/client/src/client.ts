@@ -123,11 +123,20 @@ export function createClient(o: ClientOptions): Client {
   // rows: 'home': the peers whose saved rows aren't read yet; a watch on one reads them first (R1-06: a phone read and
   // synced every saved computer's rows at start, 740 tasks of one it never opened, ~40 s of CPU)
   const later = new Map<PeerId, SavedPeer | Promise<void>>();
+  // computers that stopped being Current: their rows left memory (Peers.release) but not the disk; the next watch reads
+  // them back so switching back paints at once. Into memory only, under the live link: its cursor stays, nothing counts
+  // as loaded (the topics fetch fresh behind), and a row something else holds in memory now is newer and stays.
+  const cold = new Set<PeerId>();
   const readLater = (peer: PeerId): Promise<void> | undefined => {
     const l = later.get(peer);
-    if (l === undefined || l instanceof Promise) return l;
+    if (l instanceof Promise) return l;
+    if (l === undefined && !cold.has(peer)) return undefined;
+    cold.delete(peer);
     const p = loadPeerRows(persist, peer).then(
-      (rows) => restorePeer(writer, peer, l.link, rows),
+      (rows) =>
+        l === undefined
+          ? writer.restore(peer, writer.cursor(peer), rows.filter((r) => writer.stored(r.e, r.key) === undefined), [])
+          : restorePeer(writer, peer, l.link, rows),
       (err: unknown) => warn(`saved rows of ${peer} not read`, String(err)),
     );
     later.set(peer, p);
@@ -222,7 +231,10 @@ export function createClient(o: ClientOptions): Client {
       if (was === peer) return;
       home(peer);
       // rows: 'home': the computer that was Current shows nothing once nothing watches it (R1-05)
-      if (o.rows === 'home') allPeers.release?.(was);
+      if (o.rows === 'home') {
+        allPeers.release?.(was);
+        if (!later.has(was)) cold.add(was);
+      }
     },
     dispose: () => scope.dispose(),
   };

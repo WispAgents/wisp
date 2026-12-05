@@ -5,6 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
     <meta name="color-scheme" content="light dark" />
     <title>wisp</title>
+    <!-- no favicon request: the WebView asked for /favicon.ico and logged a 404 (R1-26) -->
+    <link rel="icon" href="data:," />
     <!-- before any module: the last theme, so a dark phone never flashes white (@wisp/shell PREPAINT_THEME) -->
     <script>try{var t=localStorage.getItem('wisp.theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
     <script type="module" src="/src/main.tsx"></script>

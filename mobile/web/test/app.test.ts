@@ -207,6 +207,8 @@ test('the Computers rows: how each is reached, its state as a word, the launched
       ['Laptop', 'grid', 'offline', false],
     ],
   );
+  // only one whose wisp has answered says its tasks stay there when it's removed (R1-23)
+  assert.deepEqual(rows.map((r) => r.met), [true, false, false]);
   assert.equal(stateOf({ kind: 'waking' }), 'connecting');
   assert.equal(stateOf({ kind: 'incompatible', reason: 'old', update: 'peer' }), 'update');
   assert.equal(stateOf(undefined), 'offline');

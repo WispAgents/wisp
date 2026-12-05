@@ -1,6 +1,6 @@
 // The toast stack keeps clear of the box at the bottom (toast-dock-scope.ts; v1 toast.js clearDock): B18.
 import { expect, test } from 'vitest';
-import { centreX, dockBottom, promptX, roomFor } from '../src/controls/toast-dock-scope.ts';
+import { centreX, clearOf, dockBottom, promptX, roomFor } from '../src/controls/toast-dock-scope.ts';
 
 const box = (top: number, bottom: number, left = 400, right = 1100) => ({ top, bottom, left, right, width: right - left });
 
@@ -49,4 +49,15 @@ test('the stack centres on the prompt box, not the main pane, when one is drawn'
   expect(promptX(1440, main, [box(804, 884, 0, 300)])).toBe(880);
   // no main pane: a prompt box in the window still wins
   expect(promptX(390, null, [box(700, 800, 10, 370)])).toBe(190);
+});
+
+test('a box filling most of the window (New task on a phone) is cleared by its bar of controls, never its top (R1-10)', () => {
+  const page = box(60, 520, 0, 412);
+  const bar = box(470, 516, 0, 412);
+  // the whole box would lift the stack over the page's header
+  expect(dockBottom(560, 412, [page])).toBe('510px');
+  expect(dockBottom(560, 412, [clearOf(560, page, bar)])).toBe('100px');
+  // a reply box (short) is cleared whole; no bar drawn: the box
+  expect(clearOf(900, box(804, 884), box(850, 880))).toEqual(box(804, 884));
+  expect(clearOf(560, page, null)).toEqual(page);
 });

@@ -55,10 +55,12 @@ import './i18n/lazy.ts';
 type Say = (k: string, v?: Readonly<Record<string, string | number>>) => string;
 const say = t as Say;
 
+// the editor comes up as the phone's sheet, as every other phone form does (R1-21: a centred desktop modal, its step
+// tabs cut off); the rest stay dialogs
 const overlay = (c: PluginClient, id: string, params: unknown): void =>
   c.navigate({
     t: 'openOverlay',
-    overlay: { kind: 'dialog', id: id as never, params: params as never },
+    overlay: { kind: id === VIEW.editor ? 'sheet' : 'dialog', id: id as never, params: params as never },
   });
 const toOrg = (c: PluginClient, chart: boolean): void =>
   c.navigate({
