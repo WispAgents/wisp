@@ -80,6 +80,20 @@ async fn method_of(st: &Arc<State>, id: &str, method: &str) -> Result<AuthMethod
 
 /// A key method: the values kept as the agent's secrets, then a Test says whether they work.
 async fn keys(st: &Arc<State>, id: &str, spec: &AgentSpec, m: &AuthMethod, values: &[EnvSet]) -> Result<AgentRow> {
+    let given: Vec<&str> = values.iter().filter(|x| !x.value.trim().is_empty()).map(|x| x.key.as_str()).collect();
+    if let Some(groups) = wisp_acp_core::auth::unfilled(m, &given) {
+        return Err(WireError::invalid(format!("Fill in the {groups} to sign in.")));
+    }
+    // Vertex AI with a project and no key reads Google Cloud's sign-in: its login runs here when there's none
+    let gcloud_login =
+        m.gcloud && !given.contains(&"GOOGLE_API_KEY") && !has_google_credentials(&ops::reveal(&st.ctx, id, &spec.env).await);
+    if gcloud_login && st.ctx.service::<wisp_proc::Proc>()?.which("gcloud", None).await.is_none() {
+        return Err(WireError::invalid(
+            "Vertex AI with a project reads Google Cloud's sign-in, and this computer has none. Install the Google Cloud CLI \
+             (cloud.google.com/sdk/docs/install) and save again, or use an API key (express mode)."
+                .to_owned(),
+        ));
+    }
     let mut sets = Vec::new();
     for v in &m.vars {
         let value = values.iter().find(|x| x.key == v.name).map(|x| x.value.trim().to_owned()).unwrap_or_default();
@@ -102,17 +116,54 @@ async fn keys(st: &Arc<State>, id: &str, spec: &AgentSpec, m: &AuthMethod, value
     } else {
         let (env, put, drop) = env_plan(id, &sets, &spec.env);
         next.env = env;
-        // signed in another way: the key sent in `authenticate` no longer is
-        next.auth = None;
+        // signed in another way: the key sent in `authenticate` no longer is; a method the agent keeps one of in its own
+        // settings is chosen before every session instead (ADR-0167)
+        next.auth = m.select.then(|| SpecAuth { method: m.id.clone(), key: String::new() });
+        // a method's other boxes left empty: values from an earlier sign-in with it no longer apply
+        for v in &m.vars {
+            if !sets.iter().any(|s| s.key == v.name) {
+                next.env.remove(&v.name);
+            }
+        }
         (put, drop)
     };
     ops::write_secrets(&st.ctx, &put, &drop).await?;
     ops::apply(st, OpKind::Update, id, &next, Some(spec)).await?;
+    if gcloud_login {
+        let login = AuthMethod {
+            id: m.id.clone(),
+            name: m.name.clone(),
+            kind: AuthKind::Terminal,
+            command: "gcloud".into(),
+            args: vec!["auth".into(), "application-default".into(), "login".into()],
+            ..AuthMethod::default()
+        };
+        begin(st, id, &next, login).await?;
+        return ops::row_now(st, id).await;
+    }
     let r = ops::test(st, id).await?;
     if r.ok && !r.signed_out {
         signed_in(st, id).await;
     }
     ops::row_now(st, id).await
+}
+
+/// Google Cloud's sign-in on this computer (application default credentials): `GOOGLE_APPLICATION_CREDENTIALS` (the
+/// agent's env, else wisp's) naming a file, or gcloud's own file (`$CLOUDSDK_CONFIG`, else `~/.config/gcloud`, or
+/// `%APPDATA%\\gcloud` on Windows).
+fn has_google_credentials(env: &crate::Env) -> bool {
+    let var = |k: &str| env.get(k).cloned().filter(|v| !v.is_empty()).or_else(|| std::env::var(k).ok().filter(|v| !v.is_empty()));
+    if var("GOOGLE_APPLICATION_CREDENTIALS").is_some_and(|f| std::path::Path::new(&f).is_file()) {
+        return true;
+    }
+    let dir = var("CLOUDSDK_CONFIG").map(std::path::PathBuf::from).or_else(|| {
+        if cfg!(windows) {
+            std::env::var("APPDATA").ok().map(|a| std::path::Path::new(&a).join("gcloud"))
+        } else {
+            std::env::var("HOME").ok().map(|h| std::path::Path::new(&h).join(".config").join("gcloud"))
+        }
+    });
+    dir.is_some_and(|d| d.join("application_default_credentials.json").is_file())
 }
 
 /// An agent or terminal method: start it, keep its handle on the row, follow it in the background.
@@ -301,7 +352,8 @@ fn keep(text: &mut String, more: &str) {
 async fn finish(st: &Arc<State>, id: &str, ended: Ended) {
     let Some(ended) = ended else { return };
     if ended.is_ok() {
-        forget_key(st, id).await;
+        let method = view_of(st, id).map(|v| v.method).unwrap_or_default();
+        forget_key(st, id, &method).await;
     }
     let why = match ended {
         Ok(()) => match ops::test(st, id).await {
@@ -327,9 +379,10 @@ async fn finish(st: &Arc<State>, id: &str, ended: Ended) {
 
 /// Signed in another way: runs stop sending the key a method took in `authenticate` (its secret stays, for a sign-in
 /// with that method again).
-async fn forget_key(st: &Arc<State>, id: &str) {
+async fn forget_key(st: &Arc<State>, id: &str, method: &str) {
     let Ok(spec) = st.spec(id).await else { return };
-    if spec.auth.is_none() {
+    // none, or the one this sign-in was for (Vertex AI's Google Cloud login keeps it chosen)
+    if spec.auth.as_ref().is_none_or(|a| a.method == method) {
         return;
     }
     let mut next = spec.clone();
@@ -381,6 +434,25 @@ mod tests {
     use std::collections::BTreeMap;
 
     use super::*;
+
+    /// ADR-0167: Vertex AI with a project reads Google Cloud's sign-in: found from the agent's env (a key file, or
+    /// gcloud's folder), so a login runs only when there's none.
+    #[test]
+    fn google_credentials_are_found_from_the_agents_env() {
+        let dir = std::env::temp_dir().join(format!("wisp-acp-adc-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let file = dir.join("application_default_credentials.json");
+        let _ = std::fs::write(&file, "{}");
+        let env = |k: &str, v: &std::path::Path| BTreeMap::from([(k.to_owned(), v.to_string_lossy().into_owned())]);
+        assert!(has_google_credentials(&env("GOOGLE_APPLICATION_CREDENTIALS", &file)));
+        assert!(has_google_credentials(&env("CLOUDSDK_CONFIG", &dir)));
+        let none = dir.join("none");
+        assert!(!has_google_credentials(&BTreeMap::from([
+            ("GOOGLE_APPLICATION_CREDENTIALS".to_owned(), none.to_string_lossy().into_owned()),
+            ("CLOUDSDK_CONFIG".to_owned(), none.to_string_lossy().into_owned()),
+        ])));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn a_terminal_method_runs_its_own_command_or_the_agents_with_its_args() {

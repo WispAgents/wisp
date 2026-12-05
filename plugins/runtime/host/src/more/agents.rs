@@ -174,12 +174,13 @@ impl Runtime {
                 let (h, adjust) = (h.clone(), adjust.clone());
                 Box::pin(async move {
                     let found = h.detect(&sys).await;
+                    let checking = found.checking;
                     let mut status = status_of(h.as_ref(), found);
                     adjust(&mut status);
                     if let Some(v) = &status.version {
                         crate::setup::note_version(&format!("harness:{}", status.id), v);
                     }
-                    self.harness_settled(round, u32::try_from(ord).unwrap_or(u32::MAX), &status).await;
+                    self.harness_settled(round, u32::try_from(ord).unwrap_or(u32::MAX), &status, checking).await;
                     status
                 })
             })
@@ -265,14 +266,20 @@ impl Runtime {
     }
 
     /// One harness's answer, on the topic: unless a later round already wrote its row.
-    async fn harness_settled(&self, round: u64, ord: u32, status: &AgentStatus) {
+    /// `checking`: its detect said its own check hasn't answered yet (`HarnessFound::checking`): the row stays so.
+    async fn harness_settled(&self, round: u64, ord: u32, status: &AgentStatus, checking: bool) {
         let mut wrote = self.harness_rounds.rows.lock().await;
         let w = wrote.get(&status.id).cloned().unwrap_or_default();
         if w.round > round {
             return;
         }
-        let row =
-            row_of(&HarnessRow { id: status.id.clone(), ord, state: check_of(status), agent: status.clone(), at: self.clock.now_ms() });
+        let row = row_of(&HarnessRow {
+            id: status.id.clone(),
+            ord,
+            state: if checking { HarnessCheck::Checking } else { check_of(status) },
+            agent: status.clone(),
+            at: self.clock.now_ms(),
+        });
         let stored = bare(&row);
         if w.stored.as_ref() == Some(&stored) {
             // the same answer the row already holds: only its `at` would change

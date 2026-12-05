@@ -286,3 +286,42 @@ async fn a_round_that_finds_what_the_rows_already_say_writes_nothing_and_a_reche
     assert_eq!(states, ["checking", "checking", "installed", "installed"], "a Re-check shows checking, then the answer: {wrote:?}");
     topic_is(&r.store, &[("a", "installed"), ("b", "installed")]).await;
 }
+
+/// A harness found but whose own check hasn't answered (an ACP agent before its first Test): `HarnessFound::checking`.
+struct Untested {
+    inner: Arc<dyn Harness>,
+    tested: Arc<std::sync::atomic::AtomicBool>,
+}
+
+impl Harness for Untested {
+    fn info(&self) -> &HarnessInfo {
+        self.inner.info()
+    }
+    fn detect<'a>(&'a self, _sys: &'a dyn HarnessSys) -> BoxFuture<'a, HarnessFound> {
+        let checking = !self.tested.load(std::sync::atomic::Ordering::SeqCst);
+        Box::pin(async move { HarnessFound { available: true, version: Some("u 1.0".into()), checking, ..HarnessFound::default() } })
+    }
+    fn launch(&self, run: &HarnessRun) -> wisp_kernel::Result<Launch> {
+        self.inner.launch(run)
+    }
+    fn driver(&self, run: &HarnessRun) -> Box<dyn RunDriver> {
+        self.inner.driver(run)
+    }
+}
+
+/// QA 2026-12-04: an ACP agent just added said Ready in Settings → Agents before its first Test answered (and Signed
+/// out a moment later). A harness whose detect says its own check hasn't answered keeps its row `checking` (still
+/// found for `runtime.agents`), and settles when a detection after its check lands.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_harness_whose_own_check_hasnt_answered_stays_checking_until_it_has() {
+    let tested = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let h = Arc::new(Untested { inner: Fake::named("u", "U", &[]), tested: tested.clone() }) as Arc<dyn Harness>;
+    let r = rig_on(Recorder::default(), vec![h]).await;
+    let list = r.rt.agents(&AgentsArgs { fresh: Some("u".into()) }).await;
+    assert!(list[0].available, "runtime.agents still finds it: {list:?}");
+    let rows = topic_is(&r.store, &[("u", "checking")]).await;
+    assert_eq!(rows[0].3.as_deref(), Some("u 1.0"), "the row has what its detect found, still checking");
+    tested.store(true, std::sync::atomic::Ordering::SeqCst);
+    r.rt.agents(&AgentsArgs { fresh: Some("u".into()) }).await;
+    topic_is(&r.store, &[("u", "installed")]).await;
+}

@@ -50,6 +50,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Signing an agent in from the phone takes one tap after you paste the code.** After Continue, Settings → Agents
+  showed "Checking the code…" and then the paste box again until the computer's next update arrived, which over the
+  grid on a phone was long enough to make you tap again. The same box under Settings → Sandboxes went back to an
+  emptied paste box with no spinner as soon as you pressed Done. Both now stay on "Checking" until the sign-in ends.
+- Other agents (ACP): Gemini CLI's *Vertex AI* asks for what it needs: an express-mode API key, or a Google Cloud
+  project and location. With a project and no Google Cloud sign-in on the computer, wisp runs Google's own login
+  (`gcloud auth application-default login`) in the same sign-in box. It used to say it signed in, then fail on the
+  first message (ADR-0167).
+- Other agents (ACP): an agent just added says *Checking…* in Settings → Agents and the picker until its first Test
+  answers, instead of *Ready* and then *Signed out* a moment later. An agent that was never Tested (wisp stopped
+  mid-Test, added from `wisp.yml`, its command changed) is Tested when wisp starts or when it's applied.
 - Ship it pressed the moment a task finishes no longer says *Still working*: ship asks the runtime instead of
   waiting for its own turn-ended handler to catch up.
 - **Check in now opens the check-in task.** Tapping *Check in now* on a crew member's page on Android, iPhone, web,

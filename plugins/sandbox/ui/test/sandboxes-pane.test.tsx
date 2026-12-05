@@ -50,13 +50,15 @@ function mount(run: Run) {
     'sandbox.launch': signal<unknown[]>([]),
     crew_member: signal<unknown[]>([]),
   };
+  // the Claude sign-in's row (host/src/launches.rs SIGNIN), as the host writes it
+  const signin = signal<unknown>(undefined);
   const calls: { id: string; args: Record<string, unknown> }[] = [];
   const client = {
     home: 'laptop',
     scope: createScope('test', timers),
     watch: () => undefined,
     navigate: () => undefined,
-    entities: { row: () => signal(undefined), list: (kind: keyof typeof lists) => lists[kind] ?? signal([]) },
+    entities: { row: (kind: string) => (kind === 'sandbox.signin' ? signin : signal(undefined)), list: (kind: keyof typeof lists) => lists[kind] ?? signal([]) },
     run: (cmd: { id: string }, args: Record<string, unknown>) => {
       calls.push({ id: cmd.id, args });
       return run(cmd.id, args);
@@ -84,7 +86,7 @@ function mount(run: Run) {
     el.dispatchEvent(new Event('input', { bubbles: true }));
   };
   const input = (label: string): string => host.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)?.value ?? '';
-  return { host, lists, calls, shell, timers, stop, rows, button, type, input };
+  return { host, lists, signin, calls, shell, timers, stop, rows, button, type, input };
 }
 
 const base: Info = { enabled: true, logins: ['claude'], env: [], sandboxes: [] };
@@ -271,5 +273,36 @@ test('sandbox_info_failing_says_why_and_try_again_brings_the_list', async () => 
   await until(() => p.rows().length === 1);
   expect(p.calls.filter((c) => c.id === 'sandbox.info').length).toBeGreaterThanOrEqual(2);
   expect(q('[data-part="sandbox.info.error"]')).toBeNull();
+  p.stop();
+});
+
+// Phone report (2026-12-04): after Done, the box went straight back to the paste step, emptied and with no spinner, so
+// the code was pasted and sent again. The row stays at `link` until the CLI prints the token; the pane followed its own
+// `saving` too and met that row. It follows the row's changes only.
+test('done_shows_saving_until_the_sign_in_ends_and_the_code_goes_once', async () => {
+  let answer: (v: unknown) => void = () => {};
+  const p = mount(async (id) => {
+    if (id === 'sandbox.info') return { ...base, logins: [] };
+    if (id === 'sandbox.claude.begin') return { state: 'link', link: 'https://claude.ai/oauth/x' };
+    if (id === 'sandbox.claude.code') return new Promise((r) => (answer = r));
+    return {};
+  });
+  await until(() => p.button('Sign in') !== undefined && !p.button('Sign in')!.disabled);
+  p.signin({ id: 'claude', state: 'link', link: 'https://claude.ai/oauth/x' });
+  p.button('Sign in')!.click();
+  await until(() => p.host.querySelector('input[aria-label="The code that page shows"]') !== null);
+  p.type('The code that page shows', 'abc#def');
+  p.button('Done')!.click();
+  // at once and for as long as Claude takes: the paste box is gone and Sign in shows it working
+  await until(() => p.calls.some((c) => c.id === 'sandbox.claude.code'));
+  expect(p.host.querySelector('input[aria-label="The code that page shows"]'), 'no paste box while the code is checked').toBeNull();
+  const signIn = [...p.host.querySelectorAll('button')].find((b) => b.textContent?.includes('Sign in'));
+  expect(signIn?.getAttribute('aria-busy'), 'Sign in shows it working').toBe('true');
+  p.signin({ id: 'claude', state: 'saving' });
+  expect(p.host.querySelector('input[aria-label="The code that page shows"]')).toBeNull();
+  p.signin({ id: 'claude', state: 'done' });
+  answer({ state: 'done' });
+  await until(() => p.host.querySelector('input[aria-label="The code that page shows"]') === null && p.calls.filter((c) => c.id === 'sandbox.info').length > 1);
+  expect(p.calls.filter((c) => c.id === 'sandbox.claude.code'), 'the code went once').toHaveLength(1);
   p.stop();
 });

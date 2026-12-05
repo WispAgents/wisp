@@ -125,6 +125,21 @@ pub struct AuthMethod {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[ts(as = "Option<bool>", optional)]
     pub in_authenticate: bool,
+    /// a key method whose boxes are each optional but one group of them must be filled (Vertex AI: its API key, or
+    /// its project and location; ADR-0167)
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<Vec<String>>>", optional)]
+    pub one_of: Vec<Vec<String>>,
+    /// a key method whose values go in the env and which is also chosen with `authenticate {methodId}` before every
+    /// session: the agent keeps one chosen method in its own settings (Gemini CLI), not this one (ADR-0167)
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub select: bool,
+    /// without its API key it reads Google Cloud's sign-in (application default credentials): wisp runs
+    /// `gcloud auth application-default login` when this computer has none (ADR-0167)
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub gcloud: bool,
 }
 
 /// What a failed Test's fix does (ADR-0164).

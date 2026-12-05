@@ -37,11 +37,13 @@ pub struct AgentSpec {
     pub auth: Option<SpecAuth>,
 }
 
-/// The method, and its key as `${secret:NAME}`.
+/// The method, and its key as `${secret:NAME}` (none when the method is only chosen).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SpecAuth {
     pub method: String,
+    /// none: the method is only chosen, its values are in the env (ADR-0167)
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub key: String,
 }
 

@@ -163,16 +163,16 @@ impl AcpClient {
                 }
                 match self.plan.auth.clone() {
                     Some(a) => {
-                        self.send(out, Pending::Auth(false), "authenticate", &crate::auth::authenticate_params(&a.method, Some(&a.key)));
+                        self.send(out, Pending::Auth(false), "authenticate", &a.params());
                     }
                     None => self.open_session(out),
                 }
             }
             (Pending::Auth(_), Ok(_)) => self.open_session(out),
             // not that shape: once more as `{apiKey}` (ADR-0166)
-            (Pending::Auth(false), Err(_)) if self.plan.auth.is_some() => {
-                let a = self.plan.auth.clone().unwrap_or_default();
-                self.send(out, Pending::Auth(true), "authenticate", &crate::auth::authenticate_params_object(&a.method, &a.key));
+            (Pending::Auth(false), Err(_)) if self.plan.auth.as_ref().and_then(crate::auth::KeyAuth::retry).is_some() => {
+                let again = self.plan.auth.as_ref().and_then(crate::auth::KeyAuth::retry).unwrap_or_default();
+                self.send(out, Pending::Auth(true), "authenticate", &again);
             }
             (Pending::Load, Ok(_)) => {
                 self.loading = false;
