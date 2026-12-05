@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createClient, memoryPersist, type PeerId, type SessionId } from '@wisp/client';
 import type { Platform } from '@wisp/shell/platform';
 import { flatRow, noticeFor, notifyOn, NOTIFY_KEY, startNotifier } from '../src/notify.ts';
+import { inFront } from '../src/index.ts';
 
 const t = (k: string, v?: Readonly<Record<string, string | number>>): string => `${k}${v ? JSON.stringify(v) : ''}`;
 const row = (state: string, summary: Record<string, unknown> = {}) => ({ id: 's1', title: 'Fix login', state, archived: false, summary: { preview: 'done it', question: '', approval: false, ...summary } });
@@ -83,8 +84,7 @@ describe('opening a task clears its note', () => {
 });
 
 describe('inFront', () => {
-  it('a_page_sent_to_the_background_with_focus_still_reported_is_not_in_front_android_webview', async () => {
-    const { inFront } = await import('../src/index.ts');
+  it('a_page_sent_to_the_background_with_focus_still_reported_is_not_in_front_android_webview', () => {
     expect(inFront({ visibilityState: 'visible', hasFocus: () => true })).toBe(true);
     expect(inFront({ visibilityState: 'hidden', hasFocus: () => true }), 'Home on Android: hidden, focus kept').toBe(false);
     expect(inFront({ visibilityState: 'visible', hasFocus: () => false }), 'another window in front').toBe(false);
