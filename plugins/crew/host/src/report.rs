@@ -90,7 +90,7 @@ pub(crate) fn outcome(s: &Session, turn: &Turn) -> Option<Outcome> {
         return None;
     }
     let data = crew_out_of(turn, is_capped_session(s));
-    let f = file_turn(job.job, turn.idx as usize + 1, data.as_ref()).keeping(scheduled(s));
+    let f = file_turn(&job, turn.idx as usize + 1, data.as_ref()).keeping(scheduled(s));
     Some(Outcome { quiet: f.quiet, filed: f.filed, later: f.later })
 }
 
@@ -115,7 +115,7 @@ pub(crate) async fn report(ctx: &Ctx, call: &Call, st: &State, m: &Member, job: 
     let mut p = last.and_then(|t| t.presentation.as_ref()).and_then(|p| calls::to_json(p).ok()).unwrap_or_default();
     let from_block = take_crew_block(&mut p);
     let data = if failed || capped { None } else { last.and_then(|t| crew_out_of(t, false)).or(from_block) };
-    let quiet = !failed && (data.as_ref().is_some_and(|d| d.quiet) || (archived && ext.job.nobody_waits())) && !for_later;
+    let quiet = !failed && (data.as_ref().is_some_and(|d| d.quiet) || (archived && ext.nobody_waits())) && !for_later;
     let at = jobs::now(ctx);
 
     // Apply memory (notebook/remember/wakeIn), kit offers, and job log in one member update.
@@ -141,7 +141,7 @@ pub(crate) async fn report(ctx: &Ctx, call: &Call, st: &State, m: &Member, job: 
             turn_status,
             prompt: last.map_or("", |t| t.prompt.as_str()),
             presentation: &p,
-            quiet: !failed && archived && ext.job.nobody_waits(),
+            quiet: !failed && archived && ext.nobody_waits(),
             for_later,
             at: last.and_then(|t| t.ended_at).unwrap_or(at),
         });

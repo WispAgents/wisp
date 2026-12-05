@@ -1,6 +1,6 @@
 //! Where a finished job goes and what it sends on (v1 crew.js `#turnDone`, `#sendFollowUps`, `#joinTeam`).
 //! Only check-ins and `event` jobs can end quiet or For later, and only on their first turn (nobody
-//! waits on them); For later beats quiet. A delegated job is always filed under Done (its lead reads it).
+//! waits on them; a check-in you started yourself is waited on); For later beats quiet. A delegated job is always filed under Done (its lead reads it).
 
 use wisp_crew_api::{CrewExt, FOLLOW_UPS_MAX, JobKind, Member, TeamRow};
 
@@ -19,11 +19,11 @@ pub struct Filing {
 
 /// How a job's turn is filed. `turns`: how many turns the job has now; `data`: its crew block
 /// (`None` for a capped job, whose block reaches nothing).
-pub fn file_turn(job: JobKind, turns: usize, data: Option<&CrewOut>) -> Filing {
+pub fn file_turn(job: &CrewExt, turns: usize, data: Option<&CrewOut>) -> Filing {
     let nobody_waits = job.nobody_waits() && turns == 1;
     let later = data.is_some_and(|d| d.for_later) && nobody_waits;
     let quiet = data.is_some_and(|d| d.quiet) && nobody_waits && !later;
-    Filing { quiet, filed: job == JobKind::Delegated, later }
+    Filing { quiet, filed: job.job == JobKind::Delegated, later }
 }
 
 impl Filing {
@@ -140,14 +140,29 @@ mod tests {
         CrewOut { quiet: true, ..CrewOut::default() }
     }
 
+    fn checkin() -> CrewExt {
+        CrewExt { id: "m1".into(), job: JobKind::Checkin, ..CrewExt::default() }
+    }
+
+    #[test]
+    fn a_check_in_you_started_lands_in_needs_you_never_quiet_or_for_later() {
+        let later = CrewOut { for_later: true, ..CrewOut::default() };
+        let scheduled = file_turn(&checkin(), 1, Some(&later));
+        assert!(scheduled.later, "the scheduler's check-in may file its digest For later");
+        assert!(file_turn(&checkin(), 1, Some(&quiet())).quiet, "and end quiet");
+        let mine = CrewExt { by_you: true, ..checkin() };
+        assert_eq!(file_turn(&mine, 1, Some(&later)), Filing::default(), "Check in now: you wait on it");
+        assert_eq!(file_turn(&mine, 1, Some(&quiet())), Filing::default());
+    }
+
     #[test]
     fn a_quiet_check_in_keeps_its_scheduled_follow_up() {
-        let f = file_turn(JobKind::Checkin, 1, Some(&quiet()));
+        let f = file_turn(&checkin(), 1, Some(&quiet()));
         assert!(f.quiet, "nothing scheduled: archived as before");
         assert_eq!(f.keeping(false), f);
         let kept = f.keeping(true);
         assert!(!kept.quiet && kept.filed && !kept.later, "filed under Done, not archived: {kept:?}");
-        let loud = file_turn(JobKind::Checkin, 1, None).keeping(true);
+        let loud = file_turn(&checkin(), 1, None).keeping(true);
         assert_eq!(loud, Filing::default(), "a report worth reading still lands in review");
     }
 

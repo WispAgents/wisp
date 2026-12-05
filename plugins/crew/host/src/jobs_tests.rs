@@ -289,7 +289,32 @@ async fn a_wake_up_refused_while_checking_in_fires_once_that_check_in_ends() {
     let made = rt.made();
     assert_eq!(made.len(), 1, "the wake-up's check-in");
     assert_eq!(made[0].ext[PLUGIN_ID]["job"], json!("checkin"));
+    assert_eq!(made[0].ext[PLUGIN_ID].get("byYou"), None, "the scheduler's: nobody waits on it");
     assert_eq!(st.member("ada1").unwrap().wake_at, None, "used up");
+}
+
+/// Check in now: a check-in you started lands in Needs you when it finishes, never quiet or For later (owner,
+/// 2026-12-04: it went For later and only showed on the Crew tab). Its task says so; one that waits in the queue too.
+#[tokio::test]
+async fn a_check_in_you_start_is_marked_yours_on_its_task_and_in_the_queue() {
+    let rt = Rt::default();
+    let (_k, ctx, st, _clock) = kernel(&rt).await;
+    let call = ctx.root_call();
+    idle_ada(&st);
+    checkin(&ctx, &call, &st, "ada1", false, true).await.unwrap();
+    let made = rt.made();
+    assert_eq!(made.len(), 1);
+    let ext: CrewExt = serde_json::from_value(made[0].ext[PLUGIN_ID].clone()).unwrap();
+    assert!(ext.by_you && !ext.nobody_waits(), "{ext:?}");
+    // Ada busy: the check-in waits, and keeps who asked for it
+    let rt = Rt::default();
+    let (_k, ctx, st, _clock) = kernel(&rt).await;
+    let call = ctx.root_call();
+    busy_ada(&st, &rt);
+    checkin(&ctx, &call, &st, "ada1", false, true).await.unwrap();
+    let waiting = st.member("ada1").unwrap().queue;
+    assert_eq!(waiting.len(), 1);
+    assert!(waiting[0].by_you && waiting[0].job == JobKind::Checkin);
 }
 
 /// `@ada @bob` with Ada's queue full: her refusal stopped the call, and Bob never woke. Bob gets his job.

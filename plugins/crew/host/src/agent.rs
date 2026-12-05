@@ -57,7 +57,7 @@ pub(crate) async fn agent_add(ctx: &Ctx, call: &Call, st: &Arc<State>, a: &c::Ag
     st.save().await;
     ctx.emit(call, &wisp_crew_api::events::Joined { crew_id: m.id.clone(), name: m.name.clone(), how: "create".into() });
     if a.checkin == Some(true) {
-        crate::calls::warn("the first check-in", checkin(ctx, call, st, &m.id, false).await.map(|_| ()));
+        crate::calls::warn("the first check-in", checkin(ctx, call, st, &m.id, false, true).await.map(|_| ()));
     }
     said(format!("Added {} to your crew (@{}).", m.name, handle_of(&m.name)))
 }

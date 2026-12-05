@@ -20,7 +20,12 @@ team?: Array<TeamRow>,
 /**
  * nobody asked for it just now: held while its account is past Automations stop at
  */
-unattended?: boolean, run?: RunPick, 
+unattended?: boolean, 
+/**
+ * you started it yourself (Check in now): its report is waited on, so it lands in Needs you, never quiet or For
+ * later. Additive (2026-12-05).
+ */
+byYou?: boolean, run?: RunPick, 
 /**
  * the channel thread it came from, which its answer goes back to
  */
