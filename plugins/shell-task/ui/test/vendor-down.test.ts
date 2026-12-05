@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
 import { hidden, moveTargets, outagesOf, type RowLike } from '../src/vendor-down/model.ts';
+import { anyDown } from '../src/vendor-down/gate.ts';
 
 const MIN = 60_000;
 const now = 100 * MIN;
@@ -56,4 +57,13 @@ test('the_targets_are_other_vendors_only_most_plan_left_first_never_a_spent_one_
   // claude's plan spent: it drops out
   const spent = { claude: [{ account: 'default', windows: [{ used: 1, resetsAt: now + 1 }] }] };
   expect(moveTargets({ from: 'codex', fromModel: '', agents, plans: spent, now }).map((x) => x.agent)).toEqual(['grok']);
+});
+
+test('the gate opens only on 3 stuck rows of one harness, never counting subtasks or archived ones', () => {
+  const three = [row('a', 'codex', 'capacity', 1), row('b', 'codex', 'server', 2), row('c', 'codex', 'auth', 3)];
+  expect(anyDown(three)).toBe(true);
+  expect(anyDown([...three.slice(0, 2), row('c', 'claude', 'capacity', 3)])).toBe(false);
+  expect(anyDown([...three.slice(0, 2), row('c', 'codex', 'capacity', 3, { archived: true })])).toBe(false);
+  expect(anyDown([...three.slice(0, 2), row('c', 'codex', 'capacity', 3, { parent_id: 'p' })])).toBe(false);
+  expect(anyDown([...three.slice(0, 2), row('c', 'codex', undefined, 3)])).toBe(false);
 });

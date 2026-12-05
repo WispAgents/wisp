@@ -4,7 +4,9 @@
 // (another vendor only, its model pinned) ranked like the limit card's (most plan left first, a spent one never).
 import { handoffTargets, headroom, type AgentLike, type PlanLike, type Target } from '../cards/vendors.ts';
 
-export const MIN_TASKS = 3;
+import { MIN_TASKS } from './gate.ts';
+
+export { MIN_TASKS };
 export const WINDOW_MS = 30 * 60_000;
 
 export type Stuck = 'capacity' | 'server' | 'auth';
