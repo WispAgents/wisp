@@ -16,17 +16,19 @@ fn tmp(name: &str) -> PathBuf {
     d
 }
 
-/// `docker run …` prints its env file's mode and a line, then waits; TERM writes `<dir>/stopped` and exits 0.
+/// `docker run …` prints its env file's mode and a line, then waits; TERM writes `<dir>/stopped` and exits 0. The trap
+/// is set before the line the tests wait on: they send TERM as soon as they read it, and a TERM before the trap killed
+/// the script (`exit: null`, no `stopped`), a flaky CI failure (2026-12-05).
 fn fake_docker(dir: &Path) -> String {
     let p = dir.join("docker");
     let script = format!(
         r#"#!/bin/sh
 case "$1" in
   run)
+    trap 'echo bye; touch {stopped}; exit 0' TERM
     for a in "$@"; do case "$prev" in --env-file) envf="$a";; esac; prev="$a"; done
     echo "env-mode $(stat -c %a "$envf" 2>/dev/null || stat -f %Lp "$envf")"
     echo "hello from the box"
-    trap 'echo bye; touch {stopped}; exit 0' TERM
     while :; do sleep 0.05; done ;;
   *) exit 0 ;;
 esac
