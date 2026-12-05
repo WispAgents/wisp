@@ -59,11 +59,17 @@ name: release
 # Secrets (all optional):
 #   HOMEBREW_TAP_TOKEN          optional: a token that can push to WispAgents/homebrew-tap. Without it this job skips,
 #                               and the tap's own bump.yml (every 20 min, its GITHUB_TOKEN) bumps it from npm's latest
+#   MACOS_CERTIFICATE           the Developer ID Application certificate with its key, a .p12 in base64, and
+#   MACOS_CERTIFICATE_PASSWORD  its password: the Mac app is signed with it instead of ad hoc
+#   APPLE_API_KEY               an App Store Connect API key (the .p8's text, role Developer), with
+#   APPLE_API_KEY_ID            its key ID and
+#   APPLE_API_ISSUER            the issuer ID: the app and the dmg are notarized and stapled (tauri-package.yml)
 # Extra dist-tags (`alpha`) go through the same trusted publisher: on npmjs.com, wisp-agents → Settings →
 # trusted publishing, "Allow npm dist-tag" must be on. Without it the release still ships (on `latest`) and
 # the npm job warns with the command to run.
-# The apps aren't signed: the Mac one is signed ad hoc (desktop/scripts/package.mjs, MAC_SIGN_IDENTITY
-# for a Developer ID) and macOS asks to confirm the first open; SmartScreen warns on Windows.
+# With the MACOS_* and APPLE_* secrets the Mac app is signed with the Developer ID, notarized and stapled, so it
+# opens without a warning; without them it's signed ad hoc and macOS asks to confirm the first open
+# (desktop/scripts/package.mjs). The Windows installer isn't signed: SmartScreen warns.
 
 on:
   push:
@@ -378,6 +384,12 @@ jobs:
     with:
       ref: ${{ needs.plan.outputs.sha }}
       version: ${{ needs.plan.outputs.channel == 'nightly' && needs.plan.outputs.version || '' }}
+    secrets:
+      MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
+      MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+      APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+      APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+      APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
 
   release:
     needs: [plan, binaries, desktop, packages]
