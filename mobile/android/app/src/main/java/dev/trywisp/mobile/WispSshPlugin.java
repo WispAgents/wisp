@@ -613,6 +613,12 @@ public class WispSshPlugin extends Plugin {
         return true;
     }
 
+    /** Whether the bundle (v2) takes Back: its gesture's progress goes to the page too (predictive Back). */
+    static boolean takesBack() {
+        WispSshPlugin p = self;
+        return p != null && p.hasListeners("back");
+    }
+
     /** A tapped notification (Notifications.schedule): kept until the bundle listens, on a cold start. */
     static void opened(String target) {
         WispSshPlugin p = self;

@@ -32,6 +32,19 @@ pub struct AgentSpec {
     /// off: declared, but not offered as a harness
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub enabled: Option<bool>,
+    /// a sign-in method that takes its key in `authenticate` (ADR-0166): sent before every session
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auth: Option<SpecAuth>,
+}
+
+/// The method, and its key as `${secret:NAME}` (none when the method is only chosen).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SpecAuth {
+    pub method: String,
+    /// none: the method is only chosen, its values are in the env (ADR-0167)
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub key: String,
 }
 
 impl AgentSpec {

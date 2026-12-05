@@ -56,7 +56,9 @@
 
   @media (min-width: 600px) {
     :root[data-platform='android'] [data-kit='frame'] {
-      grid-template-columns: var(--nav-rail-w) minmax(0, 1fr);
+      /* the rail's column holds the cutout's inset too (a phone in landscape): the rail is padded past the cutout, so a
+         column of only --nav-rail-w drew it over the top bar and the list, its labels cut to "Ta", "C" */
+      grid-template-columns: calc(var(--nav-rail-w) + var(--safe-left)) minmax(0, 1fr);
       grid-template-rows: auto minmax(0, 1fr);
       grid-template-areas: 'nav top' 'nav body';
       padding-left: 0;
@@ -149,6 +151,9 @@
     :root[data-platform='android'] [data-kit='nav-item'] { flex: none; padding: var(--space-0); }
     :root[data-platform='android'] [data-kit='nav-pill'] { width: var(--rail-pill-w); }
   }
+
+  /* the rail's FAB (NavigationBar `fab`): drawn only where the rail is the screen's chrome (a phone in landscape, below) */
+  :root[data-platform='android'] [data-kit='nav-fab'] { display: none; }
 
   /* Fab (step 3): the M3 extended FAB at the pane's bottom end, above the navigation bar; it shrinks to
      the 56 dp FAB on scroll down (the label folds, the icon stays put) and gives way (v1 fab.js). */
@@ -812,7 +817,9 @@
     :root[data-platform='android'] body[data-nav-bar] { --toast-bottom: var(--snack-margin); }
     :root[data-platform='android'] body[data-nav-bar][data-fab] { --toast-bottom: calc(var(--fab-ext-h) + var(--fab-margin) + var(--snack-margin)); }
   }
-  :root[data-platform='android'] [data-kit='toasts'] { width: min(var(--snack-max-w), calc(100vw - var(--snack-margin) * 2)); }
+  /* within the pane it's centred on (--toast-room, toast-dock-scope.ts): the window's width ran a long one off the screen's
+     edge beside the list (landscape QA 2026-12-04: its Dismiss was off screen) */
+  :root[data-platform='android'] [data-kit='toasts'] { width: min(var(--snack-max-w), calc(var(--toast-room, 100vw) - var(--snack-margin) * 2)); }
   :root[data-platform='android'] [data-kit='toast'] {
     border: 0;
     border-radius: var(--radius-xs);
@@ -1415,71 +1422,7 @@
   :root[data-platform='android'] [data-kit='sheet'] [data-kit='ml-name'] { display: inline; }
   :root[data-platform='android'] [data-kit='sheet'] [data-kit='it-meta'] { color: var(--on-surface-var); }
   :root[data-platform='android'] [data-kit='sheet'] [data-kit='it-actions']:empty { display: none; }
-  /* Search: the M3 search view, full screen from the bar's search icon: the field row (Back, the query) on the
-     container-high surface, a divider, the results as one-line list items; no keyboard hints */
-  /* the M3 scrim under a modal sheet or dialog: 32 % (the browser's 28 % left a dark list fully legible behind a sheet:
-     UI score rounds 2 and 3) */
   :root[data-platform='android'] [data-kit='backdrop'] { background: var(--scrim); }
-  :root[data-platform='android'] [data-kit='backdrop'][data-place='top'] { background: transparent; }
-  :root[data-platform='android'] [data-kit='dialog-positioner'][data-place='top'] { place-items: stretch; padding: var(--space-0); }
-  :root[data-platform='android'] [data-kit='dialog'][data-place='top'] {
-    width: 100%;
-    max-width: none;
-    height: 100dvh;
-    max-height: 100dvh;
-    margin: var(--space-0);
-    padding: var(--safe-top) var(--space-0) var(--space-0);
-    border: 0;
-    border-radius: var(--space-0);
-    background: var(--surface-c0);
-    box-shadow: none;
-    color: var(--on-surface);
-    font-family: var(--font-ui);
-    animation: k-android-search var(--dur-medium) var(--ease-emph-out);
-  }
-  @keyframes k-android-search { from { opacity: 0; clip-path: inset(var(--space-0) var(--space-0) 100% var(--space-0)); } }
-  :root[data-platform='android'] [data-kit='pal-input'] { height: var(--bar-h); gap: var(--space-2); padding: var(--space-0) var(--bar-pad); border-bottom: var(--hairline) solid var(--outline-var); background: var(--surface-c3); }
-  :root[data-platform='android'] [data-kit='pal-input'] > [data-kit='icon-button'] { width: var(--bar-icon-target); height: var(--bar-icon-target); border-radius: var(--radius-pill); color: var(--on-surface); }
-  :root[data-platform='android'] [data-kit='pal-input'] > [data-kit='icon'] { margin: var(--space-0) var(--space-4); color: var(--on-surface-var); }
-  :root[data-platform='android'] [data-kit='pal-input'] > input { font: var(--type-body-l); letter-spacing: var(--track-body-l); color: var(--on-surface); }
-  :root[data-platform='android'] [data-kit='pal-input'] > input::placeholder { color: var(--on-surface-var); }
-  :root[data-platform='android'] [data-kit='pal-list'] { padding: var(--space-2) var(--space-0); }
-  :root[data-platform='android'] [data-kit='pal-group'] { padding: var(--space-6) var(--inset) var(--space-2); font: var(--type-title-s); letter-spacing: var(--track-title-s); color: var(--primary); }
-  /* M3 list items (UI score round 2 #4, #5): the headline over its supporting text when it has one (two lines), a
-     24 dp leading slot, the + a 48 dp trailing icon button; one line cut both the title and its meta in half. A row
-     with no supporting text leaves the second grid row empty (0 tall), so it stays one line. */
-  :root[data-platform='android'] [data-kit='pal-row'] {
-    display: grid;
-    grid-template-columns: var(--nav-icon) minmax(0, 1fr) auto;
-    grid-template-rows: auto auto;
-    gap: var(--space-0) var(--row-lead-gap);
-    align-content: center;
-    height: auto;
-    min-height: var(--row-h-1);
-    padding-block: var(--space-4);
-  }
-  :root[data-platform='android'] [data-kit='pal-row'] > [data-kit='pal-lead'] { grid-column: 1; grid-row: 1 / span 2; }
-  :root[data-platform='android'] [data-kit='pal-row'] > [data-kit='pal-label'] { grid-column: 2; grid-row: 1; max-width: none; }
-  :root[data-platform='android'] [data-kit='pal-row'] > [data-kit='pal-sub'] { grid-column: 2; grid-row: 2; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  :root[data-platform='android'] [data-kit='pal-row'] > [data-kit='pal-add'] { grid-column: 3; grid-row: 1 / span 2; }
-  :root[data-platform='android'] [data-kit='pal-lead'] { width: var(--nav-icon); color: var(--on-surface-var); }
-  :root[data-platform='android'] [data-kit='pal-lead'] > [data-kit='icon'] { width: var(--nav-icon); height: var(--nav-icon); }
-  :root[data-platform='android'] [data-kit='pal-add'] { display: grid; place-items: center; width: var(--tap-min); height: var(--tap-min); margin-right: calc(var(--space-6) * -1); border: 0; border-radius: var(--radius-pill); background: transparent; color: var(--on-surface-var); opacity: 1; }
-  :root[data-platform='android'] [data-kit='pal-add'] > [data-kit='icon'] { width: var(--nav-icon); height: var(--nav-icon); }
-  /* a fuzzy hit marks scattered letters ("A ve*r*y long tit*le*"): on a phone the match reads by its row alone */
-  :root[data-platform='android'] [data-kit='pal-label'] > mark { color: inherit; font-weight: inherit; }
-  :root[data-platform='android'] [data-kit='pal-row'] {
-    padding-inline: var(--inset);
-    border-radius: var(--space-0);
-    color: var(--on-surface);
-    font: var(--type-body-l);
-    letter-spacing: var(--track-body-l);
-  }
-  :root[data-platform='android'] [data-kit='pal-row'][data-on] { background: transparent; }
-  :root[data-platform='android'] [data-kit='pal-row']:active { background: color-mix(in srgb, var(--on-surface) calc(var(--state-pressed) * 100%), transparent); }
-  :root[data-platform='android'] [data-kit='pal-sub'] { font: var(--type-body-m); color: var(--on-surface-var); }
-  :root[data-platform='android'] [data-kit='pal-kbd'],
-  :root[data-platform='android'] [data-kit='pal-foot'] { display: none; }
   @media (prefers-reduced-motion: reduce) {
     :root[data-platform='android'] [data-kit='frame'][data-behind][data-page='main'] [data-kit='frame-pane'][data-pane='main'],
     :root[data-platform='android'] [data-kit='dialog'][data-place='top'] { animation: none; }
@@ -1793,7 +1736,10 @@
   :root[data-platform='android'] [data-kit='frame'][data-behind] [data-kit='sh-launch'] { flex: 1 0 auto; display: flex; flex-direction: column; }
   :root[data-platform='android'] [data-kit='frame'][data-behind] [data-kit='launcher'],
   :root[data-platform='android'] [data-kit='frame'][data-behind] [data-kit='launcher']:focus-within { flex: 1 0 auto; display: flex; flex-direction: column; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
-  :root[data-platform='android'] [data-kit='frame'][data-behind] [data-kit='launcher'] > [data-kit='mn-wrap'] { flex: 1 0 auto; }
+  :root[data-platform='android'] [data-kit='frame'][data-behind] [data-kit='launcher'] > [data-kit='mn-wrap'] { flex: 1 0 auto; display: flex; flex-direction: column; }
+  /* the field itself fills the page, not only the box around it: with the keyboard down (a file picked, Back) the
+     page below its two lines was dead and a tap there didn't take the caret (owner, 2026-12-04) */
+  :root[data-platform='android'] [data-kit='frame'][data-behind] [data-kit='launcher'] > [data-kit='mn-wrap'] > [data-kit='prompt'] { flex: 1 0 auto; }
   :root[data-platform='android'] [data-kit='frame'][data-behind] [data-kit='launcher'] [data-kit='l-bar'] {
     position: sticky; bottom: var(--space-0); display: flex; align-items: center; gap: var(--space-1); overflow: visible;
     padding: var(--space-2) var(--space-0); background: var(--surface-c0);

@@ -1,8 +1,8 @@
 // Add an agent's registry rows and an agent's detail words (ADR-0158), pure.
 import { describe, expect, it } from 'vitest';
 import { mergeEnv } from '../src/commands.ts';
-import { ago, caps, entryState, envKeyOk, looksSecret, shownEntries, testSays } from '../src/lib.ts';
-import type { RegistryEntry, TestResult } from '../src/types.ts';
+import { ago, caps, entryState, envKeyOk, keyValues, looksSecret, shownEntries, signInMethods, testSays, wantsSignIn } from '../src/lib.ts';
+import type { AuthMethod, RegistryEntry, TestResult } from '../src/types.ts';
 
 const entry = (p: Partial<RegistryEntry>): RegistryEntry => ({
   id: 'x',
@@ -79,5 +79,51 @@ describe('env vars', () => {
     expect(mergeEnv(env, [{ key: 'REGION', value: '', secret: false }])).toEqual([env[0]]);
     expect(mergeEnv(env, [{ key: 'REGION', value: 'us', secret: false }])[1]).toEqual({ key: 'REGION', secret: false, value: 'us', set: true });
     expect(mergeEnv(env, [{ key: 'TOKEN', value: 's3cret', secret: true }])[2]).toEqual({ key: 'TOKEN', secret: true, value: '', set: true });
+  });
+});
+
+// ADR-0164: signing in from wisp
+describe('sign-in', () => {
+  const base: TestResult = { ok: true, at: 1, resume: false, mcp: false, images: false, signedOut: true };
+  const key: AuthMethod = { id: 'k', name: 'Key', kind: 'key', vars: [{ name: 'API_KEY', label: 'API key', secret: true, optional: false }, { name: 'REGION', secret: false, optional: true }] };
+  const page: AuthMethod = { id: 'oauth', name: 'Log in with Google', kind: 'agent' };
+
+  it('shows while signed out, a sign-in is going, or the last one failed', () => {
+    expect(wantsSignIn({ test: base })).toBe(true);
+    expect(wantsSignIn({ test: { ...base, signedOut: false } })).toBe(false);
+    expect(wantsSignIn({ test: { ...base, signedOut: false }, signing: null }), 'a cleared sign-in, as the table sends it').toBe(false);
+    expect(wantsSignIn({ test: { ...base, signedOut: false }, signing: { method: 'oauth', at: 1, input: false, live: false, error: 'closed' } })).toBe(true);
+  });
+
+  it('lists the ways wisp does by itself before keys', () => {
+    expect(signInMethods({ ...base, methods: [key, page] }).map((m) => m.id)).toEqual(['oauth', 'k']);
+    expect(signInMethods(undefined)).toEqual([]);
+  });
+
+  it('sends a key method only with its required values, trimmed', () => {
+    expect(keyValues(key, {})).toEqual({ values: [], missing: 'API key' });
+    expect(keyValues(key, { API_KEY: ' sk-1 ' })).toEqual({ values: [{ key: 'API_KEY', value: 'sk-1', secret: true }] });
+    expect(keyValues(key, { API_KEY: 'a', REGION: 'eu' }).values).toHaveLength(2);
+  });
+
+  it("sends a one-of method only when one of its groups is filled (Vertex AI, ADR-0167)", () => {
+    const vertex = {
+      id: 'vertex-ai',
+      name: 'Vertex AI',
+      kind: 'key' as const,
+      vars: [
+        { name: 'GOOGLE_API_KEY', label: 'API key (express mode)', secret: true, optional: true },
+        { name: 'GOOGLE_CLOUD_PROJECT', label: 'Project', secret: false, optional: true },
+        { name: 'GOOGLE_CLOUD_LOCATION', label: 'Location', secret: false, optional: true },
+      ],
+      oneOf: [['GOOGLE_API_KEY'], ['GOOGLE_CLOUD_PROJECT', 'GOOGLE_CLOUD_LOCATION']],
+    };
+    expect(keyValues(vertex, { GOOGLE_CLOUD_PROJECT: 'p' }).oneOf).toEqual([['API key (express mode)'], ['Project', 'Location']]);
+    expect(keyValues(vertex, { GOOGLE_API_KEY: 'k' })).toEqual({ values: [{ key: 'GOOGLE_API_KEY', value: 'k', secret: true }] });
+    expect(keyValues(vertex, { GOOGLE_CLOUD_PROJECT: 'p', GOOGLE_CLOUD_LOCATION: ' us-central1 ' }).oneOf).toBeUndefined();
+  });
+
+  it("a signed-out test's words no longer send you to a terminal", () => {
+    expect(testSays({ name: 'Gemini', testing: false, test: base })).toEqual({ kind: 'signedOut', who: 'Gemini', how: '' });
   });
 });

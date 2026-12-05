@@ -313,8 +313,9 @@ export interface PlatformSheetProblem {
   readonly message: string;
 }
 
-/** M3 window size classes (compact < 600 dp, expanded ≥ 840 dp) and the browser's split (900): the only px in a query. */
-export const PLATFORM_BREAKPOINTS: ReadonlySet<number> = new Set([600, 840, 900]);
+/** M3 window size classes (width: compact < 600 dp, expanded ≥ 840 dp; height: compact < 480 dp, a phone in landscape)
+ * and the browser's split (900): the only px in a query. */
+export const PLATFORM_BREAKPOINTS: ReadonlySet<number> = new Set([480, 600, 840, 900]);
 
 export interface PlatformRule {
   readonly selector: string;
@@ -360,6 +361,17 @@ export function platformRules(raw: string): PlatformRule[] {
   return out;
 }
 
+/** A phone sheet's selector reaches only its look: a descendant of `:root[data-platform='<look>']`, or (ADR-0165) one of
+ *  that root's own view-transition pseudo-elements (optionally under a transition type), or a descendant of the root
+ *  while a transition of a type runs. */
+function scopedTo(look: string, selector: string): boolean {
+  const root = `:root[data-platform='${look}']`;
+  if (selector.startsWith(`${root} `)) return true;
+  if (!selector.startsWith(root)) return false;
+  // its pseudo-elements, or a descendant while a transition of a type runs (naming a part for that transition only)
+  return /^(:active-view-transition-type\([\w\s,-]+\))?::view-transition-[\w-]+\([\w-]+\)$|^:active-view-transition-type\([\w\s,-]+\) /.test(selector.slice(root.length));
+}
+
 /** Every ban a phone sheet breaks. `look` is its file name without .css ('android', 'ios'). */
 export function platformSheetProblems(look: string, raw: string): PlatformSheetProblem[] {
   const css = stripComments(raw);
@@ -375,7 +387,7 @@ export function platformSheetProblems(look: string, raw: string): PlatformSheetP
       if (!(frames[1] ?? '').startsWith(`k-${look}-`)) add('platform-scope', r.index, `@keyframes ${frames[1] ?? ''} is not named k-${look}-…`);
       continue;
     }
-    for (const one of r.selector.split(',')) if (!one.trim().startsWith(`:root[data-platform='${look}'] `)) add('platform-scope', r.index, `${one.trim()} is not scoped to :root[data-platform='${look}']`);
+    for (const one of r.selector.split(',')) if (!scopedTo(look, one.trim())) add('platform-scope', r.index, `${one.trim()} is not scoped to :root[data-platform='${look}']`);
     // the bar title is one line (content.css: nowrap, ellipsis)
     if (/\[data-kit='app-bar-title'\]$/.test(r.selector) && /white-space:\s*(normal|pre-wrap)|line-clamp/.test(r.body)) add('title-wraps', r.index, `${r.selector}: the bar title never wraps`);
   }

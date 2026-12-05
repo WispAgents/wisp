@@ -1,7 +1,7 @@
 // What Add an agent and an ACP agent's detail say, pure so tests read it (ADR-0158 §4–5).
 
 import type { DeepReadonly } from '@wisp/client';
-import type { AgentRow, RegistryEntry, TestResult } from './types.ts';
+import type { AgentRow, AuthMethod, RegistryEntry, TestResult } from './types.ts';
 
 /** A registry row's state and its one action: Open (added), Add (it can run here), Get it (its program isn't here). */
 export type EntryState =
@@ -69,4 +69,45 @@ export function ago(at: number, now: number): { readonly n: number; readonly uni
   if (s < 3600) return { n: Math.floor(s / 60), unit: 'min' };
   if (s < 86_400) return { n: Math.floor(s / 3600), unit: 'h' };
   return { n: Math.floor(s / 86_400), unit: 'd' };
+}
+
+/** Whether its sign-in shows (ADR-0164): the last Test found it signed out, or a sign-in is going or just failed. */
+export function wantsSignIn(row: { readonly test?: DeepReadonly<TestResult> | undefined; readonly signing?: DeepReadonly<AgentRow['signing']> | null }): boolean {
+  // the table writes a cleared one as null
+  return row.test?.signedOut === true || row.signing != null;
+}
+
+/** The ways it signs in, the ones wisp does all by itself first (its own sign-in page, its login), keys last; the
+ *  server's order otherwise kept. */
+export function signInMethods(test: DeepReadonly<TestResult> | undefined): DeepReadonly<AuthMethod>[] {
+  const rank = (m: DeepReadonly<AuthMethod>): number => (m.kind === 'key' ? 1 : 0);
+  return [...(test?.methods ?? [])].sort((a, b) => rank(a) - rank(b));
+}
+
+/** A key method's values, ready to send: every required one filled. `missing`: the first required one left empty. */
+export function keyValues(
+  m: DeepReadonly<AuthMethod>,
+  typed: Readonly<Record<string, string>>,
+): { values: { key: string; value: string; secret: boolean }[]; missing?: string; oneOf?: string[][] } {
+  const values: { key: string; value: string; secret: boolean }[] = [];
+  for (const v of m.vars ?? []) {
+    const value = (typed[v.name] ?? '').trim();
+    if (value === '') {
+      if (!v.optional) return { values, missing: v.label || v.name };
+      continue;
+    }
+    values.push({ key: v.name, value, secret: v.secret });
+  }
+  // one group of its boxes filled (Vertex AI: the key, or the project and the location; ADR-0167): else the groups,
+  // as their boxes' labels
+  const groups = m.oneOf ?? [];
+  const filled = (g: readonly string[]): boolean => g.every((n) => values.some((v) => v.key === n));
+  if (groups.length > 0 && !groups.some(filled)) {
+    const label = (n: string): string => {
+      const v = (m.vars ?? []).find((x) => x.name === n);
+      return v?.label || n;
+    };
+    return { values, oneOf: groups.map((g) => g.map(label)) };
+  }
+  return { values };
 }

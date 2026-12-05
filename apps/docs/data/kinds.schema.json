@@ -26,6 +26,17 @@
           },
           "type": "array"
         },
+        "auth": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/acp.SpecAuth"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "a sign-in method that takes its key in `authenticate` (ADR-0166): sent before every session"
+        },
         "command": {
           "description": "the program, from PATH or a path",
           "type": "string"
@@ -61,6 +72,23 @@
         "command"
       ],
       "title": "AgentSpec",
+      "type": "object"
+    },
+    "acp.SpecAuth": {
+      "additionalProperties": false,
+      "description": "The method, and its key as `${secret:NAME}` (none when the method is only chosen).",
+      "properties": {
+        "key": {
+          "description": "none: the method is only chosen, its values are in the env (ADR-0167)",
+          "type": "string"
+        },
+        "method": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "method"
+      ],
       "type": "object"
     },
     "agent": {

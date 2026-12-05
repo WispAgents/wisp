@@ -1,7 +1,8 @@
 // The media viewer (v1 ui/viewer.js, blocks.js zoomInSet): a picture or video from an answer, full screen. Given the
 // answer's other pictures and videos, in order, the arrows, ← / → and the count go through them. A click on a
-// picture zooms in there and out again; Escape, × or a click beside it closes. Copy (also ⌘C / Ctrl+C) and
-// Download take a picture elsewhere; a video plays with its own controls and has no zoom or copy.
+// picture zooms in there and out again, a drag pans it and two fingers pinch it; Escape, × or a click beside it
+// closes. Copy (also ⌘C / Ctrl+C) and Download take a picture elsewhere; a video plays with its own controls and has
+// no zoom or copy.
 import { createSignal, onCleanup, onMount, Show, type JSX } from 'solid-js';
 import { Portal } from 'solid-js/web';
 import { Icon } from '../content/Icon.tsx';
@@ -15,10 +16,18 @@ export interface ViewItem {
   readonly video?: boolean;
 }
 
+const SET = "[data-kit='rb-media']:not([data-broken]) [data-kit='rb-image'], [data-kit='rb-media']:not([data-broken]) [data-kit='rb-video']";
+const setOf = (from: Element): Element[] => [...((from.closest("[data-kit='answer']") ?? from.parentElement)?.querySelectorAll(SET) ?? [])];
+
+/** The picture or video `at` in the set `from` belongs to (mediaSet's order), or `from` itself when it has no set. */
+export function mediaAt(from: Element, at: number): Element {
+  const all = setOf(from);
+  return all.includes(from) ? (all[at] ?? from) : from;
+}
+
 /** The answer's pictures and videos that loaded, in order, and where `from` is among them (v1 zoomInSet). */
 export function mediaSet(from: Element): { readonly list: readonly ViewItem[]; readonly at: number } {
-  const root = from.closest("[data-kit='answer']") ?? from.parentElement;
-  const all = [...(root?.querySelectorAll("[data-kit='rb-media']:not([data-broken]) [data-kit='rb-image'], [data-kit='rb-media']:not([data-broken]) [data-kit='rb-video']") ?? [])];
+  const all = setOf(from);
   const list = all.map((m) => ({ src: m.getAttribute('src') ?? '', alt: (m.tagName === 'VIDEO' ? m.getAttribute('aria-label') : m.getAttribute('alt')) ?? '', video: m.tagName === 'VIDEO' }));
   const at = all.indexOf(from);
   return at < 0 ? { list: [{ src: from.getAttribute('src') ?? '', alt: from.getAttribute('alt') ?? '', video: from.tagName === 'VIDEO' }], at: 0 } : { list, at };
@@ -29,7 +38,8 @@ const ZOOM = 2.5;
 const MAX = 8;
 const STEP = 1.6;
 
-export function MediaViewer(props: { readonly list: readonly ViewItem[]; readonly at: number; readonly onClose: () => void }): JSX.Element {
+/** `onClose` gets the one it shows as it closes (a picture closes back into its own thumbnail). */
+export function MediaViewer(props: { readonly list: readonly ViewItem[]; readonly at: number; readonly onClose: (at: number) => void }): JSX.Element {
   const t = useBlockT();
   const [at, setAt] = createSignal(Math.max(0, Math.min(props.list.length - 1, props.at)));
   const [zoom, setZoom] = createSignal<{ s: number; x: number; y: number } | undefined>();
@@ -61,7 +71,7 @@ export function MediaViewer(props: { readonly list: readonly ViewItem[]; readonl
       e.preventDefault();
       e.stopPropagation();
     };
-    if (e.key === 'Escape') return (own(), props.onClose());
+    if (e.key === 'Escape') return (own(), props.onClose(at()));
     const vid = item().video;
     if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !(vid && e.target instanceof HTMLVideoElement)) return (own(), go(e.key === 'ArrowLeft' ? -1 : 1));
     if (!vid && (e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'c') return (own(), copy());
@@ -73,8 +83,71 @@ export function MediaViewer(props: { readonly list: readonly ViewItem[]; readonl
     node?.focus();
   });
   onCleanup(() => removeEventListener('keydown', onKey, true));
+  // Drag pans a zoomed picture and two fingers pinch it (mouse, pen and touch alike). Zoom stays a scale about an
+  // origin, so the gesture moves the origin: the picture point first under the fingers stays under them, and the
+  // origin held inside the picture keeps its edges from coming into view.
+  const pts = new Map<number, { x: number; y: number }>();
+  let base: { s: number; ox: number; oy: number; px: number; py: number; cx: number; cy: number; d: number } | undefined;
+  let moved = false;
+  const [gesture, setGesture] = createSignal(false);
+  const centre = (): { cx: number; cy: number; d: number } => {
+    const [a, b] = [...pts.values()];
+    if (!a) return { cx: 0, cy: 0, d: 0 };
+    if (!b) return { cx: a.x, cy: a.y, d: 0 };
+    return { cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y) };
+  };
+  // where the picture's unscaled box sits (offset*, not getBoundingClientRect, which counts the scale)
+  const local = (cx: number, cy: number): { x: number; y: number } => ({ x: cx - (pic?.offsetLeft ?? 0), y: cy - (pic?.offsetTop ?? 0) });
+  const snap = (): void => {
+    const z = zoom() ?? { s: 1, x: 50, y: 50 };
+    const w = pic?.offsetWidth ?? 1;
+    const h = pic?.offsetHeight ?? 1;
+    const { cx, cy, d } = centre();
+    const c = local(cx, cy);
+    const ox = (z.x / 100) * w;
+    const oy = (z.y / 100) * h;
+    // the picture point now under the fingers
+    base = { s: z.s, ox, oy, px: ox + (c.x - ox) / z.s, py: oy + (c.y - oy) / z.s, cx, cy, d };
+  };
+  const onDown = (e: PointerEvent): void => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (pts.size === 0) moved = false;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+    snap();
+  };
+  const onMove = (e: PointerEvent): void => {
+    if (!pts.has(e.pointerId) || !base || !pic) return;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const { cx, cy, d } = centre();
+    if (!moved && Math.hypot(cx - base.cx, cy - base.cy) < 4 && (pts.size < 2 || Math.abs(d - base.d) < 4)) return;
+    // one finger on a picture that isn't zoomed has nothing to move
+    if (pts.size < 2 && base.s <= 1.01) return;
+    moved = true;
+    setGesture(true);
+    e.preventDefault();
+    const s = Math.min(Math.max(MAX, ratio()), Math.max(1, pts.size >= 2 && base.d > 0 ? (base.s * d) / base.d : base.s));
+    if (s <= 1.01) return void setZoom(undefined);
+    const w = Math.max(1, pic.offsetWidth);
+    const h = Math.max(1, pic.offsetHeight);
+    const c = local(cx, cy);
+    // o + s(p - o) = c  →  o = (c - s·p) / (1 - s)
+    const ox = Math.min(w, Math.max(0, (c.x - s * base.px) / (1 - s)));
+    const oy = Math.min(h, Math.max(0, (c.y - s * base.py) / (1 - s)));
+    setZoom({ s, x: (ox / w) * 100, y: (oy / h) * 100 });
+  };
+  const onUp = (e: PointerEvent): void => {
+    if (!pts.delete(e.pointerId)) return;
+    if (pts.size) snap();
+    else {
+      base = undefined;
+      setGesture(false);
+    }
+  };
   const onPic = (e: MouseEvent): void => {
     e.stopPropagation();
+    // the click that ends a drag or a pinch isn't a tap
+    if (moved) return void (moved = false);
     const box = (e.currentTarget as HTMLElement).getBoundingClientRect();
     setZoom(zoom() ? undefined : { s: Math.min(4, Math.max(ZOOM, ratio())), x: ((e.clientX - box.left) / Math.max(1, box.width)) * 100, y: ((e.clientY - box.top) / Math.max(1, box.height)) * 100 });
   };
@@ -91,7 +164,8 @@ export function MediaViewer(props: { readonly list: readonly ViewItem[]; readonl
         data-set={many() ? '' : undefined}
         data-video={item().video ? '' : undefined}
         data-zoomed={zoom() ? '' : undefined}
-        onClick={() => props.onClose()}
+        data-gesture={gesture() ? '' : undefined}
+        onClick={() => props.onClose(at())}
       >
         <Show
           when={item().video}
@@ -104,6 +178,10 @@ export function MediaViewer(props: { readonly list: readonly ViewItem[]; readonl
               ref={(el) => (pic = el)}
               style={zoom() ? { '--vw-zoom': String(zoom()?.s ?? ZOOM), '--vw-x': `${zoom()?.x ?? 50}%`, '--vw-y': `${zoom()?.y ?? 50}%` } : {}}
               onClick={onPic}
+              onPointerDown={onDown}
+              onPointerMove={onMove}
+              onPointerUp={onUp}
+              onPointerCancel={onUp}
               // the wheel zooms at the pointer, as in v1
               onWheel={(e) => {
                 e.preventDefault();
@@ -185,7 +263,7 @@ export function MediaViewer(props: { readonly list: readonly ViewItem[]; readonl
           <a data-kit="viewer-btn" data-part="block.viewer.open" href={item().src} target="_blank" rel="noopener" aria-label={t('block.viewer.original')} title={t('block.viewer.original')}>
             <Icon name="external" />
           </a>
-          <button type="button" data-kit="viewer-btn" data-part="block.viewer.close" aria-label={t('block.viewer.close')} title={t('block.viewer.close')} onClick={() => props.onClose()}>
+          <button type="button" data-kit="viewer-btn" data-part="block.viewer.close" aria-label={t('block.viewer.close')} title={t('block.viewer.close')} onClick={() => props.onClose(at())}>
             <Icon name="x" />
           </button>
         </div>

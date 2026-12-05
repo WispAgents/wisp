@@ -144,6 +144,11 @@
   [data-kit='settings-master-group']:first-child {
     padding-top: 2px;
   }
+  /* a phone's push: the chevron on each row, and what goes under the list (Settings → Agents' shared settings) */
+  [data-kit='settings-master-chev'],
+  [data-kit='settings-master-foot'] {
+    display: none;
+  }
   /* stack's Back: only when the detail is pushed over the list (narrow) */
   [data-kit='settings-master-back'] {
     display: none;
@@ -209,6 +214,12 @@
     }
     [data-kit='settings-master'][data-stack][data-open] [data-kit='settings-master-back'] {
       display: inline-flex;
+    }
+    [data-kit='settings-master'][data-stack] [data-kit='settings-master-foot'] {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      margin-top: 12px;
     }
   }
 }

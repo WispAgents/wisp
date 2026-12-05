@@ -59,6 +59,16 @@ export function pageSwipeRelease(dx: number, speed: number): PageSwipeRelease {
   return flick ? 'commit' : 'cancel';
 }
 
+/** The iPhone's edge swipe (UINavigationController's interactive pop): let go past half the width, or flicked toward
+ *  the trailing edge, it goes Back; else it settles where it was. */
+export function edgeBackRelease(dx: number, width: number, speed: number): PageSwipeRelease {
+  if (width > 0 && dx >= width / 2) return 'commit';
+  return speed >= SWIPE_FLICK.speed && dx >= SWIPE_SLOP * 2 ? 'commit' : 'cancel';
+}
+
+/** How far an edge swipe has come: 0–1 of the width. */
+export const edgeBackProgress = (dx: number, width: number): number => (width <= 0 ? 0 : Math.min(1, Math.max(0, dx / width)));
+
 /** How far a pull has come: 0 at rest, 1 on the line (it may pass 1); an upward drag is no pull. */
 export const pullProgress = (dy: number): number => (dy <= 0 ? 0 : (dy * PULL_RESIST) / PULL_LINE);
 

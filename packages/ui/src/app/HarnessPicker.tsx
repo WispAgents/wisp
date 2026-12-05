@@ -19,7 +19,7 @@ import { ThinkingSlider, type ThinkingSliderProps } from '../controls/ThinkingSl
 import '../css/app-picker.css';
 import '../css/platform/android-picker.css';
 import { usePlatform } from '../platform/PlatformLook.tsx';
-import { Sheet } from '../controls/Dialog.tsx';
+import { HarnessSheet } from './HarnessSheet.tsx';
 
 export interface HarnessPickerRow {
   readonly id: string;
@@ -37,6 +37,8 @@ export interface HarnessPickerRow {
   /** dimmed: not set up or signed out (still focusable: its pane says how to get it) */
   readonly off?: boolean;
   readonly title?: string;
+  /** a phone's tap opens its list rather than using it (Recent & favourites). Additive (2026-12-04). */
+  readonly opens?: boolean;
 }
 
 export interface HarnessPickerOption {
@@ -125,6 +127,9 @@ export interface HarnessPickerProps {
   /** one search across every harness and model, over both panes and focused on open; while it holds text the caller
    *  gives the results as `pane`'s groups. Additive (2026-11-25). */
   readonly find?: { readonly placeholder: string; readonly value: string; readonly onInput: (v: string) => void } | undefined;
+  /** the phone sheet's words (HarnessSheet): its first page's title, the heading over the in-use harness's choices
+   *  ("For this task") and Back. Additive (2026-12-04). */
+  readonly phone?: { readonly title: string; readonly section: string; readonly back: string } | undefined;
 }
 
 const EDGE = 12;
@@ -553,14 +558,12 @@ export function HarnessPicker(props: HarnessPickerProps): JSX.Element {
       </div>
   );
   return (
-    // the phone apps: the composer's bottom sheet, as Delegate's panel opens (its handle, its title and ✕; owner
-    // 2026-11-21), the card filling it
+    // the phone apps: one bottom sheet that steps in (HarnessSheet, owner 2026-12-04: the harnesses as a list, each
+    // choice a row that opens its page), not the two panes
     <Show
       when={look() === 'web'}
       fallback={
-        <Sheet title={props.label} open onOpenChange={(open) => !open && close()} part="runner.picker.sheet" detents={['large']}>
-          {card()}
-        </Sheet>
+        <HarnessSheet {...props} close={close} />
       }
     >
       {/* inside the modal dialog it opens from, if any (its focus trap keeps the keys inside it), else on the page: a

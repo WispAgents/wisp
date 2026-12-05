@@ -1,7 +1,7 @@
 // A signed-out harness's sign-in where you picked it (v1 runner-picker.js paintSignIn, F-comp-41): in the harness ·
 // model picker, "<Harness> is signed out", Sign in with a link and a code (no terminal), then Signed in. The same
 // login Settings → Agents runs (`accounts.login.*`); the login landing re-checks the harness (wisp.accounts).
-import { Match, onCleanup, Switch as Pick, type JSX } from 'solid-js';
+import { Match, onCleanup, Show, Switch as Pick, type JSX } from 'solid-js';
 import type { ExtensionProps } from '@wisp/shell/contract';
 import { Button, Inline, Pill, Stack, Text, useSignal } from '@wisp/ui';
 import { loginCancel, loginStart } from '../commands.ts';
@@ -29,8 +29,10 @@ export default function SignInHere(props: ExtensionProps): JSX.Element {
   const ctl = (): ReturnType<typeof loginControl> => loginControl(login(), { account: false, out: true });
   const args = (): { peer: typeof peer; agent: string; account: string } => ({ peer, agent: agent(), account: '' });
   const name = (): string => h()?.name ?? agent();
+  // a harness this plugin can't sign in (no CLI login: an ACP agent) is signed in by the plugin that can (ADR-0164)
   return (
-    <Stack gap="2" part="runner.signin">
+    <Show when={h()?.signIn !== 'none'}>
+      <Stack gap="2" part="runner.signin">
       <Text weight="semibold">{t('accounts.runner.signedOut', { name: name() })}</Text>
       <Text size="sm" tone="muted">
         {t('accounts.runner.how', { name: name() })}
@@ -55,6 +57,7 @@ export default function SignInHere(props: ExtensionProps): JSX.Element {
         </Pick>
       </Inline>
       <Steps c={c} agent={agent()} account="" login={login()} />
-    </Stack>
+      </Stack>
+    </Show>
   );
 }

@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 
 use wisp_acp_api::TestResult;
+use wisp_acp_core::auth::KeyAuth;
 use wisp_acp_core::client::File;
 use wisp_acp_core::{AcpClient, AgentSpec, Plan};
 use wisp_kernel::{BoxFuture, Result};
@@ -22,6 +23,8 @@ pub struct AcpHarness {
     /// the env with its `${secret:…}` read (never on argv: ADR-0116)
     env: BTreeMap<String, String>,
     test: Option<TestResult>,
+    /// a key it takes in `authenticate`, sent before each run's session (ADR-0166)
+    auth: Option<KeyAuth>,
 }
 
 impl AcpHarness {
@@ -40,7 +43,13 @@ impl AcpHarness {
             system_prompt_flag: false,
             ..HarnessInfo::default()
         };
-        Self { info, spec, env, test }
+        Self { info, spec, env, test, auth: None }
+    }
+
+    #[must_use]
+    pub fn with_auth(mut self, auth: Option<KeyAuth>) -> Self {
+        self.auth = auth;
+        self
     }
 
     pub fn spec(&self) -> &AgentSpec {
@@ -63,6 +72,7 @@ pub fn plan_of(run: &HarnessRun) -> Plan {
         mode: run.mode,
         mcp_servers: run.mcp_servers.clone(),
         grants: run.grants.clone(),
+        auth: None,
     }
 }
 
@@ -87,6 +97,8 @@ impl Harness for AcpHarness {
                 error: t.filter(|t| !t.ok).and_then(|t| t.error.clone()),
                 signed_in: t.filter(|t| t.signed_out).map(|_| false),
                 bin: Some(bin),
+                // not Tested yet: Checking, not Ready, until its first Test lands (it asks for detection then)
+                checking: t.is_none(),
                 ..HarnessFound::default()
             }
         })
@@ -105,7 +117,7 @@ impl Harness for AcpHarness {
     }
 
     fn driver(&self, run: &HarnessRun) -> Box<dyn RunDriver> {
-        pure(AcpClient::new(plan_of(run)))
+        pure(AcpClient::new(Plan { auth: self.auth.clone(), ..plan_of(run) }))
     }
 
     fn program(&self) -> Option<String> {
@@ -149,6 +161,50 @@ mod tests {
         assert_eq!(l.cwd, "/r/app");
         let Stdin::Stream(first) = l.stdin else { panic!("a stream") };
         assert!(String::from_utf8_lossy(&first).contains("\"initialize\""));
+    }
+
+    /// Only `which` answers: on PATH or not.
+    struct Path(bool);
+
+    impl HarnessSys for Path {
+        fn exec(&self, _: wisp_runtime_api::harness::ExecReq) -> BoxFuture<'_, Result<wisp_runtime_api::harness::ExecOut>> {
+            Box::pin(async { Ok(wisp_runtime_api::harness::ExecOut::default()) })
+        }
+        fn which(&self, p: &str) -> BoxFuture<'_, Option<String>> {
+            let b = self.0.then(|| format!("/bin/{p}"));
+            Box::pin(async move { b })
+        }
+        fn read_file(&self, _: &str) -> BoxFuture<'_, Option<String>> {
+            Box::pin(async { None })
+        }
+        fn write_file(&self, _: &str, _: String) -> BoxFuture<'_, Result<()>> {
+            Box::pin(async { Ok(()) })
+        }
+        fn list_dir(&self, _: &str) -> BoxFuture<'_, Vec<String>> {
+            Box::pin(async { Vec::new() })
+        }
+        fn env(&self, _: &str) -> Option<String> {
+            None
+        }
+        fn home(&self) -> String {
+            "/home/t".into()
+        }
+        fn platform(&self) -> String {
+            "darwin".into()
+        }
+    }
+
+    /// QA 2026-12-04: Settings → Agents said Ready before an agent's first Test answered. Untested, it's found but
+    /// still checking; tested, it's what the Test said; not on PATH, it's missing whatever was tested.
+    #[tokio::test]
+    async fn an_agent_is_checking_until_its_first_test_answers() {
+        let found = AcpHarness::new("gemini", spec(), BTreeMap::new(), None).detect(&Path(true)).await;
+        assert!(found.available && found.checking && found.signed_in.is_none(), "{found:?}");
+        let out = TestResult { ok: true, signed_out: true, ..TestResult::default() };
+        let found = AcpHarness::new("gemini", spec(), BTreeMap::new(), Some(out)).detect(&Path(true)).await;
+        assert!(found.available && !found.checking && found.signed_in == Some(false), "{found:?}");
+        let found = AcpHarness::new("gemini", spec(), BTreeMap::new(), None).detect(&Path(false)).await;
+        assert!(!found.available && !found.checking && found.error.is_some(), "{found:?}");
     }
 
     #[test]

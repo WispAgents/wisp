@@ -9,6 +9,10 @@
       "value": "64px",
       "spec": "M3 Top app bar › Specs: small top app bar container height 64 dp"
     },
+    "bar-h-land": {
+      "value": "48px",
+      "spec": "Material Components: ?attr/actionBarSize is 48 dp on a phone in landscape (abc_action_bar_default_height_material, values-land); the top app bar in the compact height class"
+    },
     "bar-h-large": {
       "value": "112px",
       "spec": "M3 Top app bar › Specs: medium top app bar container height 112 dp"
@@ -300,6 +304,10 @@
     "swipe-line": {
       "value": "0.33",
       "spec": "v1's swipe threshold: a third of the row (design/mobile.md §A.4)"
+    },
+    "page-shift": {
+      "value": "30px",
+      "spec": "M3 Motion › Transition patterns › Shared axis X: the pages slide 30 dp (design/mobile-motion.md)"
     },
     "grabber-w": {
       "value": "32px",

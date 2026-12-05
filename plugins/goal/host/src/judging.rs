@@ -257,6 +257,8 @@ pub(crate) async fn judge_turn(ctx: &Ctx, defaults: &kinds::Defaults, live: &Inf
     let answer = last.and_then(|t| t.text.clone()).unwrap_or_default();
     // checking: the band says so and each judge's run opens while it goes (v1 goalView `running`)
     let ids: Vec<String> = g.judges.iter().map(|_| wisp_kernel::ids::uuid7()).collect();
+    // marked before it's written: a startup `recover` reading this `judging` knows it's live, not a restart's
+    live.begin(id);
     "judging".clone_into(&mut st.state);
     st.running = g.judges.iter().zip(&ids).map(|(j, run)| json!({ "run": run, "name": j, "at": now(ctx) })).collect();
     // the goal moved while this read the turns (set, paused, dropped, another round started): theirs stands
@@ -471,6 +473,11 @@ pub(crate) async fn recover(ctx: &Ctx, defaults: &kinds::Defaults, live: &Inflig
         let Ok(task) = task_of(ctx, &call, &id).await else { continue };
         let was = raw_of(&task);
         let Some(mut st) = state_of(&task).filter(|s| s.state == "judging") else { continue };
+        // a round this process began (its turn ended as wisp started): live, not cut. Asked after the read above, so a
+        // round that writes `judging` later fails the write below instead.
+        if live.began(&id) {
+            continue;
+        }
         st.state.clear();
         st.running.clear();
         if put_if(ctx, &call, &id, &st, &was).await.is_err() {
@@ -490,7 +497,7 @@ pub(crate) async fn recover(ctx: &Ctx, defaults: &kinds::Defaults, live: &Inflig
     let rows = ctx.run::<rt::List>(&call, rt::ListArgs { archived: Some(false), limit: None }).await.unwrap_or_default();
     for row in rows.iter().filter(|r| r.state == wisp_runtime_api::model::SessionState::Running) {
         let id = row.id.as_str();
-        if done.iter().any(|d| d == id) {
+        if done.iter().any(|d| d == id) || live.began(id) {
             continue;
         }
         let Ok(task) = task_of(ctx, &call, id).await else { continue };
@@ -507,4 +514,5 @@ pub(crate) async fn recover(ctx: &Ctx, defaults: &kinds::Defaults, live: &Inflig
             None => {}
         }
     }
+    live.booted();
 }

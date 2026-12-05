@@ -240,6 +240,52 @@ fn signed_out_shows_the_sign_in_card() {
 }
 
 #[test]
+fn a_saved_authenticate_key_is_sent_before_every_session() {
+    // ADR-0166: Gemini CLI keeps a key given in `authenticate` only while it runs, so each run sends it again
+    let auth = Some(wisp_acp_core::auth::KeyAuth { method: "gemini-api-key".into(), key: "k1".into() });
+    let mut c = AcpClient::new(Plan { auth: auth.clone(), ..plan(Mode::Auto) });
+    let w = writes(&line(&mut c, &init_ok(json!({}))));
+    assert_eq!(w[0]["method"], "authenticate");
+    assert_eq!(w[0]["params"], json!({ "methodId": "gemini-api-key", "_meta": { "api-key": "k1" } }));
+    let w = writes(&line(&mut c, &json!({ "jsonrpc": "2.0", "id": w[0]["id"], "result": {} })));
+    assert_eq!(w[0]["method"], "session/new");
+    // Codex's adapter reads `{apiKey}`: the string refused, the object goes once, and the session opens
+    let mut c = AcpClient::new(Plan { auth: auth.clone(), ..plan(Mode::Auto) });
+    let w = writes(&line(&mut c, &init_ok(json!({}))));
+    let refused =
+        json!({ "jsonrpc": "2.0", "id": w[0]["id"], "error": { "code": -32603, "message": "CODEX_API_KEY or OPENAI_API_KEY is not set" } });
+    let w = writes(&line(&mut c, &refused));
+    assert_eq!(w[0]["params"], json!({ "methodId": "gemini-api-key", "_meta": { "api-key": { "apiKey": "k1" } } }));
+    let w = writes(&line(&mut c, &json!({ "jsonrpc": "2.0", "id": w[0]["id"], "result": {} })));
+    assert_eq!(w[0]["method"], "session/new");
+    // turned down both ways: the signed-out card, with the agent's reason
+    let mut c = AcpClient::new(Plan { auth, ..plan(Mode::Auto) });
+    let w = writes(&line(&mut c, &init_ok(json!({}))));
+    let w =
+        writes(&line(&mut c, &json!({ "jsonrpc": "2.0", "id": w[0]["id"], "error": { "code": -32000, "message": "API key not valid" } })));
+    let out = line(&mut c, &json!({ "jsonrpc": "2.0", "id": w[0]["id"], "error": { "code": -32000, "message": "API key not valid" } }));
+    assert!(
+        matches!(&out.events[0], HarnessEvent::Result { is_error: true, auth_failed: true, text, .. } if text.contains("API key not valid"))
+    );
+}
+
+#[test]
+fn a_chosen_method_is_picked_before_every_session_without_a_key() {
+    // ADR-0167: Vertex AI reads its env; Gemini keeps one chosen method in its settings, so each run picks it
+    let auth = Some(wisp_acp_core::auth::KeyAuth { method: "vertex-ai".into(), key: String::new() });
+    let mut c = AcpClient::new(Plan { auth: auth.clone(), ..plan(Mode::Auto) });
+    let w = writes(&line(&mut c, &init_ok(json!({}))));
+    assert_eq!(w[0]["params"], json!({ "methodId": "vertex-ai" }));
+    let w = writes(&line(&mut c, &json!({ "jsonrpc": "2.0", "id": w[0]["id"], "result": {} })));
+    assert_eq!(w[0]["method"], "session/new");
+    // refused: no key to send another way, so signed out at once
+    let mut c = AcpClient::new(Plan { auth, ..plan(Mode::Auto) });
+    let w = writes(&line(&mut c, &init_ok(json!({}))));
+    let out = line(&mut c, &json!({ "jsonrpc": "2.0", "id": w[0]["id"], "error": { "code": -32000, "message": "no" } }));
+    assert!(matches!(&out.events[0], HarnessEvent::Result { is_error: true, auth_failed: true, .. }), "{:?}", out.events);
+}
+
+#[test]
 fn stop_cancels_the_session_and_ends_the_turn_once() {
     let mut c = opened(Mode::Auto);
     let _ = line(&mut c, &update(json!({ "sessionUpdate": "agent_message_chunk", "content": { "type": "text", "text": "half" } })));

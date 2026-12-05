@@ -13,6 +13,7 @@
   },
   "permissions": [
     "runtime:agents",
+    "runtime:signInDone",
     "secrets:read",
     "secrets:write",
     "net:fetch{host:cdn.agentclientprotocol.com}",
@@ -32,7 +33,10 @@
       { "id": "acp.add", "title": "Add an ACP agent as a harness, from the registry or by its command line (its secrets go to the secrets file)" },
       { "id": "acp.update", "title": "Change an ACP agent's name, command or env, or switch it on or off" },
       { "id": "acp.remove", "title": "Remove an ACP agent and its secrets" },
-      { "id": "acp.test", "title": "Start an ACP agent and open a session (no prompt, nothing spent): what it can do" }
+      { "id": "acp.test", "title": "Start an ACP agent and open a session (no prompt, nothing spent): what it can do" },
+      { "id": "acp.signIn", "title": "Sign an ACP agent in without leaving wisp, with one of its own sign-in methods (a key, its browser sign-in, its login command)" },
+      { "id": "acp.signInInput", "title": "Type a code back to an ACP agent's login under way" },
+      { "id": "acp.signInCancel", "title": "Stop an ACP agent's sign-in under way" }
     ],
     "topics": [
       "plugin:wisp.acp:agents",

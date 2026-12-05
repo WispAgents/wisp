@@ -19,6 +19,7 @@ import { stuffState } from './state.ts';
 import { PaneCards, pinsOf } from './pins.tsx';
 import { useEntries, useTaskTitle, type Entry } from './items.ts';
 import { kindOf } from './kinds.ts';
+import { srcOf } from './media.ts';
 import { canCopy, canDownload, fmtSize, groupItems, kindChips, pastedName, shownItems, type KindFilter } from './model.ts';
 import { TOPIC } from './types.ts';
 import { EditDetails, Windows } from './Windows.tsx';
@@ -201,7 +202,7 @@ function BrowserPage(props: { readonly client: PluginClient }): JSX.Element {
         icon={look().icon}
         title={it.title || it.name}
         label={look().label}
-        thumb={thumbOf(it)}
+        thumb={thumbOf(it, srcOf(c, e.key))}
         facts={look().facts}
         time={look().time}
         version={look().version}

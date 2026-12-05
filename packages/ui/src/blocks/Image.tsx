@@ -4,13 +4,13 @@
 // Copy, Download, Save to My Stuff and Show in folder; one that can't load says so in one calm line.
 import { createSignal, Show, type JSX } from 'solid-js';
 import { IconButton } from '../controls/Button.tsx';
-import { Icon } from '../content/Icon.tsx';
 import { Skeleton } from '../content/Skeleton.tsx';
 import { createTimer } from './content-scope.ts';
 import { KeepButton } from './keep-button.tsx';
 import { mediaKeep } from './keep.ts';
-import { copyImage, fileName } from './media-copy.ts';
-import { MediaViewer, mediaSet, type ViewItem } from './Viewer.tsx';
+import { copyImage, fileName, saveFile } from './media-copy.ts';
+import { MediaViewer, mediaAt, mediaSet, type ViewItem } from './Viewer.tsx';
+import { zoomClose, zoomOpen } from '../motion/zoom.ts';
 import { useBlocks, useBlockT } from './context.tsx';
 import { opt } from './read.ts';
 import { CantShow, InlineMd } from './rich-ui.tsx';
@@ -74,16 +74,13 @@ export function MediaTools(props: {
           part={`${props.part}.copy`}
         />
       </Show>
-      <a
-        data-kit="rb-media-btn"
-        data-part={`${props.part}.download`}
-        href={props.src}
-        download={fileName(props.src, props.alt)}
-        title={t('block.image.download')}
-        aria-label={t('block.image.download')}
-      >
-        <Icon name="download" />
-      </a>
+      <IconButton
+        icon="download"
+        size="sm"
+        label={t('block.image.download')}
+        onClick={() => saveFile(props.src, fileName(props.src, props.alt))}
+        part={`${props.part}.download`}
+      />
       <KeepButton keep={props.block && mediaKeep(props.block, props.video ? 'video' : 'image')} size="sm" part={`${props.part}.keep`} />
       <Show when={folder()}>
         <IconButton icon="folder" size="sm" label={t('block.doc.reveal')} onClick={() => ctx.revealFile?.(props.name)} part={`${props.part}.folder`} />
@@ -118,7 +115,8 @@ export function ImageBlock(props: BlockProps): JSX.Element {
   const bytes = useArrived();
   let img: HTMLImageElement | undefined;
   const open = (): void => {
-    if (img) setView(mediaSet(img));
+    const from = img;
+    if (from) zoomOpen(from, () => setView(mediaSet(from)));
   };
   return (
     <figure data-kit="rb-media" data-card="" data-part="block.image" data-broken={broken() || media.url() === undefined ? '' : undefined}>
@@ -150,7 +148,7 @@ export function ImageBlock(props: BlockProps): JSX.Element {
         </Show>
       </Show>
       <Caption text={caption()} part="block.image.caption" />
-      <Show when={view()}>{(v) => <MediaViewer list={v().list} at={v().at} onClose={() => setView(undefined)} />}</Show>
+      <Show when={view()}>{(v) => <MediaViewer list={v().list} at={v().at} onClose={(at) => zoomClose(() => (img ? mediaAt(img, at) : undefined), () => setView(undefined))} />}</Show>
     </figure>
   );
 }

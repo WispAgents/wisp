@@ -16,6 +16,25 @@ const LOADERS: Record<Exclude<Look, 'web'>, () => Promise<unknown>> = {
   ios: () => import('./ios-styles.ts'),
 };
 
+/** each look's landscape sheet (css/platform/<look>-landscape.css): a phone that starts in portrait gets it after the
+ *  first screen, so the portrait first screen doesn't carry it (ADR-0138) and a turn to landscape already has it */
+const LANDSCAPE: Record<Exclude<Look, 'web'>, () => Promise<unknown>> = {
+  android: () => import('./android-landscape-styles.ts'),
+  ios: () => import('./ios-landscape-styles.ts'),
+};
+
+/** the compact height (a phone in landscape), as the sheets' media queries say it */
+export const LANDSCAPE_QUERY = '(not (min-height: 480px))';
+
+/** Loads the look's landscape sheet now when the screen is in landscape (with the look, before the frame draws), else
+ *  once the first screen is drawn. */
+export function loadLandscape(look: Exclude<Look, 'web'>, matches: (q: string) => boolean): Promise<void> {
+  const load = (): Promise<void> => LANDSCAPE[look]().then(() => undefined);
+  if (matches(LANDSCAPE_QUERY)) return load();
+  afterFirstScreen(() => void load().catch(() => undefined));
+  return Promise.resolve();
+}
+
 /** what the page's look loads, once it's asked for (the browser's: nothing) */
 const ready: { look: Promise<void> } = { look: Promise.resolve() };
 
@@ -35,5 +54,8 @@ export function loadPlatformStyles(look: Look): Promise<void> {
   const rows = Promise.all([binders.load(), swipePart.load()]).then(() => undefined);
   // the list waits only for its rows' code (Swipe, the binders), never the stylesheet's fetch
   ready.look = rows.catch(() => undefined);
-  return Promise.all([LOADERS[look](), loadPhoneStage(), rows]).then(() => undefined);
+  const matches = (q: string): boolean => globalThis.matchMedia?.(q).matches === true;
+  // the landscape sheet after the look's own, whose rules it overrides at the same specificity (source order decides)
+  const sheets = LOADERS[look]().then(() => loadLandscape(look, matches));
+  return Promise.all([sheets, loadPhoneStage(), rows]).then(() => undefined);
 }

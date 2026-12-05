@@ -250,7 +250,19 @@ function FeedRow(props: ListRowProps & { readonly partName: PartName }): JSX.Ele
   // was watched only from its label's first change, a minute later)
   const [drawn, setDrawn] = createSignal(false);
   onMount(() => setDrawn(true));
+  // the time cell can be swapped for another element (a task scheduled while on screen: its "2m" Time becomes a
+  // "10:02 PM" Text) while c.time() stays the same: the row kept watching the detached one, which reads 0 px, so the
+  // title ran under the time. The cells' list is re-read when the row's or the pills' children change.
+  const [cellsV, setCellsV] = createSignal(0);
+  onMount(() => {
+    if (!row || !pills || typeof MutationObserver !== 'function') return;
+    const mo = new MutationObserver(() => setCellsV((v) => v + 1));
+    mo.observe(row, { childList: true });
+    mo.observe(pills, { childList: true });
+    onCleanup(() => mo.disconnect());
+  });
   const timeEl = createMemo(() => {
+    cellsV();
     if (!drawn() || c.time() === undefined || !pills) return undefined;
     if (phone()) return pills.nextElementSibling ?? undefined;
     return props.quick ? (pills.lastElementChild ?? undefined) : undefined;

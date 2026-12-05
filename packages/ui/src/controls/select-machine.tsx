@@ -8,6 +8,7 @@ import { sub, type PartName } from '../core/props.ts';
 import { Icon } from '../content/Icon.tsx';
 import type { SelectOption, SelectProps } from './Select.tsx';
 import { bound, type Replay } from './lazy-part.ts';
+import { leavesOnClose } from '../motion/leave.ts';
 
 export type SelectApi = select.Api;
 
@@ -55,7 +56,7 @@ export function SelectMachine(props: SelectMachineProps): JSX.Element {
   return (
     <Portal>
       <div {...api().getPositionerProps()} data-kit="positioner">
-        <ul {...api().getContentProps()} data-kit="listbox" data-part={sub(part(), 'list')}>
+        <ul {...api().getContentProps()} ref={(el) => leavesOnClose(() => api().open, () => el, 'listbox')} data-kit="listbox" data-part={sub(part(), 'list')}>
           <For each={items()}>
             {(item, i) => (
               <>

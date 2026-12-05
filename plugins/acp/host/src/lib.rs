@@ -7,19 +7,23 @@
 //!   to detect it again, so the picker and Settings → Agents show it at once.
 //! - Settings → Agents' commands (`acp.*`): the registry, add (then a test), change, remove, test; and the rows it reads
 //!   on `plugin:wisp.acp:agents`.
+//! - Signing an agent in from wisp (`signin.rs`, ADR-0164): its own `authMethods`, without a terminal.
 
 mod harness;
 mod ops;
+mod signin;
 mod store;
 mod test;
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use wisp_acp_api::{Add, List, PLUGIN, RESOURCE, Registry, Remove, SETTING, Test, Update};
+use wisp_acp_api::{Add, List, PLUGIN, RESOURCE, Registry, Remove, SETTING, SignIn, SignInCancel, SignInInput, Test, Update};
 use wisp_acp_core::AgentSpec;
 use wisp_kernel::{BoxFuture, Call, Ctx, Manifest, Plugin, Result, Setup, WireError};
 use wisp_resources_api::{KindInfo, Op, RESOURCE_KIND, Resource, ResourceKind, StoredKind, schema_of};
+use wisp_runtime_api::events::TurnEnded;
+use wisp_runtime_api::model::TurnStatus;
 use wisp_runtime_api::{HARNESS_SOURCE, Harness, HarnessSource};
 
 pub use harness::AcpHarness;
@@ -34,6 +38,8 @@ pub(crate) struct State {
     pub(crate) testing: Mutex<std::collections::BTreeSet<String>>,
     /// the registry's last copy and when it was read
     pub(crate) registry: Mutex<Option<(i64, serde_json::Value)>>,
+    /// sign-ins under way, or the last one that failed, by agent (ADR-0164)
+    pub(crate) signing: Mutex<BTreeMap<String, signin::Flow>>,
 }
 
 impl State {
@@ -74,11 +80,12 @@ impl State {
                 continue;
             }
             let env = ops::reveal(&self.ctx, &id, &spec.env).await;
+            let auth = ops::reveal_auth(&self.ctx, &id, &spec).await;
             let test = match &store {
                 Some(s) => store::test_of(s, &id).await,
                 None => None,
             };
-            list.push(Arc::new(AcpHarness::new(&id, spec, env, test)));
+            list.push(Arc::new(AcpHarness::new(&id, spec, env, test).with_auth(auth)));
         }
         *self.harnesses.lock().unwrap_or_else(PoisonError::into_inner) = list;
     }
@@ -124,6 +131,7 @@ impl ResourceKind for AgentKind {
             }
             self.0.kind.apply(call, op).await?;
             self.0.rebuild().await;
+            ops::test_untested(&self.0).await;
             ops::publish(&self.0).await;
             self.0.redetect(Some(&op.name));
             Ok(())
@@ -147,7 +155,14 @@ impl Plugin for AcpPlugin {
                 .secret_field("env"),
             s.ctx(),
         ));
-        let st = Arc::new(State { ctx: s.ctx(), kind, harnesses: Mutex::default(), testing: Mutex::default(), registry: Mutex::default() });
+        let st = Arc::new(State {
+            ctx: s.ctx(),
+            kind,
+            harnesses: Mutex::default(),
+            testing: Mutex::default(),
+            registry: Mutex::default(),
+            signing: Mutex::default(),
+        });
         s.contribute(&RESOURCE_KIND, Arc::new(AgentKind(st.clone())) as Arc<dyn ResourceKind>);
         s.contribute(&HARNESS_SOURCE, Arc::new(Source(st.clone())) as Arc<dyn HarnessSource>);
 
@@ -182,18 +197,58 @@ impl Plugin for AcpPlugin {
             async move { ops::test(&st, &a.id).await }
         });
 
+        let c = st.clone();
+        s.command::<SignIn, _, _>(move |_ctx, _call, a| {
+            let st = c.clone();
+            async move { signin::start(&st, a).await }
+        });
+        let c = st.clone();
+        s.command::<SignInInput, _, _>(move |_ctx, _call, a| {
+            let st = c.clone();
+            async move { signin::input(&st, &a.id, &a.text).await }
+        });
+        let c = st.clone();
+        s.command::<SignInCancel, _, _>(move |_ctx, _call, a| {
+            let st = c.clone();
+            async move { signin::cancel(&st, &a.id).await }
+        });
+
+        // a turn of one of its agents that failed (signed out since its last Test, or it wouldn't start): Test it again,
+        // so its detail shows Sign in, or the fix, where the turn's card sends you (ADR-0164)
+        let c = st.clone();
+        s.on::<TurnEnded, _, _>(move |_ctx, e| {
+            let st = c.clone();
+            async move {
+                if !retest_after(&e) || !st.on() {
+                    return;
+                }
+                let ours = st.specs().await.iter().any(|(id, _)| *id == e.agent);
+                if !ours || st.testing.lock().unwrap_or_else(PoisonError::into_inner).contains(&e.agent) {
+                    return;
+                }
+                let st2 = st.clone();
+                st.ctx.spawn(async move {
+                    if let Err(err) = ops::test(&st2, &e.agent).await {
+                        tracing::debug!(agent = %e.agent, error = %err.message, "acp: the test after a failed turn");
+                    }
+                });
+            }
+        });
+
         let start = st;
         s.on_start(move |ctx| async move {
             let store = ctx.service::<wisp_store::Store>()?.as_ref().clone();
             store::install(&store).map_err(WireError::from)?;
             start.kind.ensure()?;
             start.rebuild().await;
+            ops::test_untested(&start).await;
             ops::publish(&start).await;
             // the switch: its harnesses come and go with it
             let w = start.clone();
             ctx.watch_setting(SETTING, move |_| {
                 let st = w.clone();
                 w.ctx.spawn(async move {
+                    ops::test_untested(&st).await;
                     ops::publish(&st).await;
                     st.redetect(None);
                 });
@@ -202,6 +257,11 @@ impl Plugin for AcpPlugin {
         });
         Ok(())
     }
+}
+
+/// A turn that ended in an error of its own (not stopped, not wisp's inner round) is worth a Test.
+fn retest_after(e: &TurnEnded) -> bool {
+    e.status == TurnStatus::Error && !e.interrupted && !e.inner
 }
 
 /// `${secret:…}` names an agent may read: its own (`acp:<id>:…`) or a formula's (`wisp secret set` names).
@@ -220,6 +280,19 @@ mod tests {
     fn manifest_is_valid() {
         let m = AcpPlugin.manifest();
         assert_eq!(m.id, "wisp.acp", "{:?}", m.description);
+    }
+
+    #[test]
+    fn only_a_turn_that_failed_by_itself_is_tested_again() {
+        let ended = |status: &str, interrupted: bool, inner: bool| -> TurnEnded {
+            serde_json::from_value(serde_json::json!({ "sessionId": "s", "turnId": "t", "status": status, "interrupted": interrupted,
+                "inner": inner, "agent": "fakeacp", "model": "" }))
+            .unwrap_or_else(|e| panic!("{e}"))
+        };
+        assert!(retest_after(&ended("error", false, false)));
+        assert!(!retest_after(&ended("done", false, false)));
+        assert!(!retest_after(&ended("error", true, false)), "stopped by the user");
+        assert!(!retest_after(&ended("error", false, true)), "wisp's own inner round");
     }
 
     #[test]

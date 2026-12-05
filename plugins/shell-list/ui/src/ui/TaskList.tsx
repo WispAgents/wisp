@@ -91,9 +91,10 @@ function ListBody(): JSX.Element {
   const crew = hasExtensions('shell.list:crew');
   const crewInList = (): boolean => crew() && !env.shell.platform.phone;
   // a member's jobs for other tasks sit under the member, not in the sections (v1 crew.js): in the browser's Crew
-  // section, or side by side in the face's card beside the rail
+  // section, or side by side in the face's card beside the rail. The phone apps draw neither, at any width: a phone in
+  // landscape (900 px and wider) lays out split but has no rail, so nesting there lost a crew member's jobs (2026-12-04)
   const railCard = hasExtensions('shell.rail:card');
-  createEffect(() => env.model.setNest(env.split() ? railCard() : crewInList()));
+  createEffect(() => env.model.setNest(env.shell.platform.phone ? false : env.split() ? railCard() : crewInList()));
   // several projects picked: each section's rows grouped by project (none while a crew member is picked)
   const projects = useSignal(env.model.projects);
   const byProject = createMemo(() => {

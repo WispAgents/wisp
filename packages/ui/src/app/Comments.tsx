@@ -16,8 +16,12 @@ export interface CommentCardProps extends KitProps {
   readonly onInput: (v: string) => void;
   readonly onSave: () => void;
   readonly onCancel: () => void;
-  readonly labels: { readonly save: string; readonly cancel: string; readonly hint: string };
+  /** `touchHint`: the hint on a touch screen, which has no ⌘↵ (v1 dropped its keys there). Additive (2026-12-04). */
+  readonly labels: { readonly save: string; readonly cancel: string; readonly hint: string; readonly touchHint?: string };
 }
+
+// a finger has no ⌘↵ (a phone, a tablet): read once per card, as the selection bubble reads its pointer
+const touch = (): boolean => typeof matchMedia === 'function' && matchMedia('(hover: none)').matches;
 
 export function CommentCard(props: CommentCardProps): JSX.Element {
   let box: HTMLTextAreaElement | undefined;
@@ -48,7 +52,7 @@ export function CommentCard(props: CommentCardProps): JSX.Element {
         }}
       />
       <div data-kit="cmt-foot">
-        <span data-kit="cmt-hint">{props.labels.hint}</span>
+        <span data-kit="cmt-hint">{(touch() && props.labels.touchHint) || props.labels.hint}</span>
         <button type="button" data-kit="button" data-variant="ghost" data-size="sm" onClick={() => props.onCancel()}>
           <span data-kit="button-content">
             <span data-kit="button-label">{props.labels.cancel}</span>

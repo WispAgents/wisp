@@ -55,6 +55,159 @@ pub struct TestResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub error: Option<String>,
+    /// the ways it signs in (`authMethods`), each with what wisp does for it: added 2026-12-04 (ADR-0164)
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<AuthMethod>>", optional)]
+    pub methods: Vec<AuthMethod>,
+    /// a failed test's one fix, when wisp can tell what's wrong (ADR-0164)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub fix: Option<Fix>,
+}
+
+/// How wisp signs an agent in with one of its `authMethods` (ADR-0164).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "lowercase")]
+#[ts(export, export_to = "acp/")]
+pub enum AuthKind {
+    /// the agent signs in itself when asked (`authenticate`): often a browser page it opens
+    #[default]
+    Agent,
+    /// keys in env vars (`type: env_var`): the pane asks for them and keeps them as secrets
+    Key,
+    /// a login command (`type: terminal`, or `_meta.terminal-auth`): wisp runs it and shows its link and code box
+    Terminal,
+}
+
+/// One env var a key method needs.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "acp/")]
+pub struct AuthVar {
+    pub name: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[ts(as = "Option<String>", optional)]
+    pub label: String,
+    pub secret: bool,
+    pub optional: bool,
+}
+
+/// One way an agent signs in, from its `initialize` answer.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "acp/")]
+pub struct AuthMethod {
+    pub id: String,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[ts(as = "Option<String>", optional)]
+    pub description: String,
+    pub kind: AuthKind,
+    /// a key method's env vars
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<AuthVar>>", optional)]
+    pub vars: Vec<AuthVar>,
+    /// where to get the key
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[ts(as = "Option<String>", optional)]
+    pub link: String,
+    /// a terminal method's program (empty: the agent's own command) and its arguments
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[ts(as = "Option<String>", optional)]
+    pub command: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<String>>", optional)]
+    pub args: Vec<String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    #[ts(as = "Option<BTreeMap<String, String>>", optional)]
+    pub env: BTreeMap<String, String>,
+    /// a key method whose one key goes in `authenticate`'s `_meta["api-key"]`, not in the env (ADR-0166)
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub in_authenticate: bool,
+    /// a key method whose boxes are each optional but one group of them must be filled (Vertex AI: its API key, or
+    /// its project and location; ADR-0167)
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<Vec<String>>>", optional)]
+    pub one_of: Vec<Vec<String>>,
+    /// a key method whose values go in the env and which is also chosen with `authenticate {methodId}` before every
+    /// session: the agent keeps one chosen method in its own settings (Gemini CLI), not this one (ADR-0167)
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub select: bool,
+    /// without its API key it reads Google Cloud's sign-in (application default credentials): wisp runs
+    /// `gcloud auth application-default login` when this computer has none (ADR-0167)
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub gcloud: bool,
+}
+
+/// What a failed Test's fix does (ADR-0164).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "acp/")]
+pub enum FixKind {
+    /// a program it needs isn't here (Node.js for npx, uv for uvx, the agent itself): `url` and maybe `command`
+    Install,
+    /// it didn't speak ACP: start it with `args` instead (its ACP mode)
+    Args,
+    /// it needs a key in an env var: `env` names it
+    Key,
+    /// the network (a first npx/uvx start downloads it): try again
+    #[default]
+    Retry,
+}
+
+/// A failed Test's one fix: what's wrong in a line and the button that fixes it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "acp/")]
+pub struct Fix {
+    pub kind: FixKind,
+    /// the program to install (`Node.js`, `uv`, the agent's name)
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[ts(as = "Option<String>", optional)]
+    pub what: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[ts(as = "Option<String>", optional)]
+    pub url: String,
+    /// a command that installs it, to copy
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[ts(as = "Option<String>", optional)]
+    pub command: String,
+    /// `args`: the command line to start it with instead
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[ts(as = "Option<String>", optional)]
+    pub line: String,
+    /// `key`: the env var it asked for
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[ts(as = "Option<String>", optional)]
+    pub env: String,
+}
+
+/// A sign-in under way (ADR-0164): which method, the link it gave, whether it waits for a code pasted back.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "acp/")]
+pub struct Signing {
+    pub method: String,
+    #[ts(type = "number")]
+    pub at: i64,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[ts(as = "Option<String>", optional)]
+    pub link: String,
+    /// a one-time code it printed, for the page it links to
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[ts(as = "Option<String>", optional)]
+    pub code: String,
+    /// a terminal login: it reads a code typed back
+    pub input: bool,
+    /// the last sign-in failed: why (the row keeps it until the next one)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub error: Option<String>,
+    /// false once it ended (failed or cancelled; a success clears it)
+    pub live: bool,
 }
 
 /// One env var of an agent: its value when it isn't secret, whether it's set when it is.
@@ -90,6 +243,10 @@ pub struct AgentRow {
     #[ts(optional)]
     pub test: Option<TestResult>,
     pub testing: bool,
+    /// a sign-in under way, or the last one that failed (ADR-0164)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub signing: Option<Signing>,
 }
 
 /// How a registry agent starts on this computer.
@@ -216,6 +373,26 @@ pub struct IdArgs {
 #[ts(export, export_to = "acp/")]
 pub struct ListArgs {}
 
+/// `acp.signIn`: sign agent `id` in with its method `method`; a key method's `values` (by env var name).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "acp/")]
+pub struct SignInArgs {
+    pub id: String,
+    pub method: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<EnvSet>>", optional)]
+    pub values: Vec<EnvSet>,
+}
+
+/// `acp.signInInput`: a code typed back to a terminal login.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "acp/")]
+pub struct SignInInputArgs {
+    pub id: String,
+    pub text: String,
+}
+
 /// The declared agents and the switch.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -271,6 +448,20 @@ command!(
     /// `acp.test`: start the agent, open an ACP session in a temporary folder (no prompt, nothing spent) and say what it
     /// can do.
     Test = "acp.test": IdArgs => TestResult
+);
+command!(
+    /// `acp.signIn`: sign an ACP agent in without leaving wisp (ADR-0164): an `agent` method is asked to (`authenticate`,
+    /// often a browser page), a `key` method's keys are kept as secrets, a `terminal` method's login is run here with
+    /// its link and code shown. Answers once the sign-in has started (a key: once tested); the row follows it.
+    SignIn = "acp.signIn": SignInArgs => AgentRow
+);
+command!(
+    /// `acp.signInInput`: type a code back to the terminal login under way.
+    SignInInput = "acp.signInInput": SignInInputArgs => AgentRow
+);
+command!(
+    /// `acp.signInCancel`: stop the sign-in under way.
+    SignInCancel = "acp.signInCancel": IdArgs => AgentRow
 );
 
 /// What [`env_plan`] answers: (the spec's env, secrets to set, secrets to delete).

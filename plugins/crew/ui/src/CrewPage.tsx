@@ -3,7 +3,7 @@
 // jobs, newest first, quiet check-ins folded; Kit; Notebook; How they work), and the box that gives it a job, with
 // your earlier prompts above it. Every write shows at once (crew.update, crew.assign) and rolls back with the shell's
 // toast when refused.
-import { createMemo, createSignal, For, lazy, Show, type JSX } from 'solid-js';
+import { createMemo, createSignal, For, lazy, onCleanup, Show, type JSX } from 'solid-js';
 import { uuidv7 } from '@wisp/client';
 import { useHere, useShell, type ExtensionProps } from '@wisp/shell';
 import {
@@ -29,6 +29,7 @@ import {
   useSignal,
 } from '@wisp/ui';
 import { assignJob, checkIn, removeMember, updateMember, type MemberPatch } from './commands.ts';
+import { checkInOutcome } from './checkin.ts';
 import { crewData, emptyState } from './data.ts';
 import { t } from './i18n.ts';
 import { cadenceLabel, cadenceText, JOB_ICON, originLabel, statusLine } from './model.ts';
@@ -72,6 +73,9 @@ function CrewPage(props: ExtensionProps): JSX.Element {
   const [removing, setRemoving] = createSignal(false);
   const [editing, setEditing] = createSignal<'notebook' | 'brief' | undefined>(undefined);
   const [text, setText] = createSignal('');
+  const [checkingId, setCheckingId] = createSignal<string | undefined>();
+  let alive = true;
+  onCleanup(() => (alive = false));
   const say = t as (k: string, v?: Readonly<Record<string, string | number>>) => string;
   const now = (): number => c.scope.timers.now();
   const ago = (at: number): string => timeLabel(at, now(), englishT);
@@ -104,7 +108,23 @@ function CrewPage(props: ExtensionProps): JSX.Element {
         };
         // Edit… (v1 crewEditor): the editor dialog over the page
         const editMember = (): void => c.navigate({ t: 'openOverlay', overlay: { kind: 'dialog', id: VIEW.editor as never, params: { id: m().id } } });
-        const checkin = (): void => void c.run(checkIn, { key: m().key, crewId: m().id }).catch(() => undefined);
+        const checking = (): boolean => checkingId() === m().id;
+        const checkin = (): void => {
+          const cur = m();
+          if (checkingId() === cur.id) return;
+          setCheckingId(cur.id);
+          c.run(checkIn, { key: cur.key, crewId: cur.id })
+            .then((out) => {
+              if (!alive || member()?.id !== cur.id) return;
+              const next = checkInOutcome(cur.key, out, data.sessionKey, c.peers.list()());
+              if (next.kind === 'open') shell.navigate({ t: 'openTask', id: next.key as never });
+              else if (next.kind === 'queued') shell.toast.show(say('wisp.crew.page.checkin.queued', { name: cur.name }));
+            })
+            .catch(() => undefined)
+            .finally(() => {
+              if (checkingId() === cur.id) setCheckingId(undefined);
+            });
+        };
         const remove = (): void => {
           setRemoving(false);
           close();
@@ -273,7 +293,7 @@ function CrewPage(props: ExtensionProps): JSX.Element {
                       <CrewFacts items={facts(m(), { t: say as never, harness, place: (id) => id, ...(here.hub() && { here: here.name() }), onTeam: () => c.navigate({ t: 'openView', id: VIEW.org as never, params: null }) })} />
                       <CrewSideActions
                         items={[
-                          { icon: 'clock', label: t('wisp.crew.page.checkin'), act: { onClick: checkin } },
+                          { icon: 'clock', label: t('wisp.crew.page.checkin'), act: { onClick: checkin, pending: checking() } },
                           { icon: 'pen', label: t('wisp.crew.page.editMember'), act: { onClick: editMember } },
                           { icon: 'trash', label: t('wisp.crew.page.remove'), danger: true, act: { onClick: () => setRemoving(true) } },
                         ]}
@@ -293,7 +313,7 @@ function CrewPage(props: ExtensionProps): JSX.Element {
                 onInput: setDraft,
                 onSend: send,
                 send: t('wisp.crew.page.send'),
-                checkIn: { label: t('wisp.crew.page.checkin'), title: t('wisp.crew.page.checkin.title'), act: { onClick: checkin } },
+                checkIn: { label: t('wisp.crew.page.checkin'), title: t('wisp.crew.page.checkin.title'), act: { onClick: checkin, pending: checking() } },
                 inputRef: (el) => (box = el),
               }}
             />

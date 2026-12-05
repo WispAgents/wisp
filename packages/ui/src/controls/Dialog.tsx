@@ -23,6 +23,7 @@ import { useGestureHost } from '../gestures/host.tsx';
 import { phoneOverlays } from './phone-part.ts';
 import { SurfaceTitle } from './surface-title.ts';
 import type { Detent } from './phone-math.ts';
+import { leavesOnCleanup } from '../motion/leave.ts';
 
 /** v1: v1's .modal (640 wide, 18px 20px 20px, its 600 18px title): the crew editor */
 /** window: v1's reader and app window (.dr, .ap), 18px in from the window's edges, the whole screen on a phone */
@@ -56,6 +57,9 @@ export interface DialogProps extends KitProps, WithChildren, WithVars {
   readonly t?: Translate;
   /** iOS sheets only: the heights it rests at, opening at the first (default medium and large) */
   readonly detents?: readonly Detent[];
+  /** a Back before the title (a phone sheet that steps into a page of its own: the agent picker's Model, Thinking).
+   *  Additive (2026-12-04). */
+  readonly back?: { readonly label: string; readonly onClick: () => void } | undefined;
 }
 
 type Kind = 'dialog' | 'sheet';
@@ -115,13 +119,15 @@ function Surface(props: DialogProps & { readonly kind: Kind; readonly parts: Par
   };
   return (
     <Portal>
-      <div {...props.parts.backdrop()} data-kit="backdrop" data-sheet={props.kind === 'sheet' ? '' : undefined} data-place={props.place} />
+      <div {...props.parts.backdrop()} ref={(el) => leavesOnCleanup(el, 'backdrop')} data-kit="backdrop" data-sheet={props.kind === 'sheet' ? '' : undefined} data-place={props.place} />
       <div {...props.parts.positioner()} data-kit="dialog-positioner" data-sheet={props.kind === 'sheet' ? '' : undefined} data-size={props.size ?? 'md'} data-place={props.place}>
         <div
           {...props.parts.content()}
           // shown before its machine: focus goes in (the machine traps it once it lands), so Escape and typing reach it
           ref={(el) => {
             props.onContent?.(el);
+            // the phone apps with motion on: it slides or fades away as it goes (ADR-0165)
+            leavesOnCleanup(el, props.kind);
             if (props.parts.plain()) queueMicrotask(() => (props.initialFocus?.() ?? el).focus());
             bind(el);
           }}
@@ -140,6 +146,13 @@ function Surface(props: DialogProps & { readonly kind: Kind; readonly parts: Par
             </Show>
           </Show>
           <header data-kit="dialog-head" data-part={sub(props.part, 'head')}>
+            <Show when={props.back}>
+              {(b) => (
+                <button type="button" data-kit="icon-button" data-variant="ghost" data-size="sm" data-back="" data-part={sub(props.part, 'back')} aria-label={b().label} title={b().label} onClick={() => b().onClick()}>
+                  <Icon name="back" size="md" />
+                </button>
+              )}
+            </Show>
             <h2 {...props.parts.title()} data-kit="dialog-title" data-part={sub(props.part, 'title')}>
               {props.title}
             </h2>

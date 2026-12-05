@@ -1,0 +1,172 @@
+<!doctype html>
+<!-- Phone landscape, three directions (owner 2026-12-04: "rethink the ui in landscape so it's usable").
+     Android look, dark, 935 × 420 dp (the owner's phone on its side), a 32 dp cutout on the left.
+     ?o=A|B|C picks the direction, &k=1 shows the keyboard up (Gboard in landscape takes ~200 dp). -->
+<html>
+<head>
+<meta charset="utf-8" />
+<style>
+  :root {
+    --bg: #121316; --c1: #1a1b20; --c2: #22242b; --c3: #2a2d36; --line: #2f323b;
+    --ink: #e6e7ec; --ink2: #b9bcc6; --mute: #8b8f9a; --pri: #8fa8ff; --pric: #2c3556; --onpric: #dbe2ff;
+    --good: #5fd38d; --bad: #ff6b6b; --warn: #f2b55c; --claude: #e07a52;
+    font-family: Roboto, 'Google Sans', system-ui, sans-serif; color: var(--ink);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #000; width: 935px; height: 420px; overflow: hidden; }
+  .phone { position: relative; width: 935px; height: 420px; }
+  .phone.k { height: 224px; }
+  .phone { background: var(--bg); display: flex; flex-direction: column; overflow: hidden; }
+  .status { height: 24px; flex: none; display: flex; align-items: center; justify-content: space-between; padding: 0 20px 0 44px; font-size: 12.5px; color: var(--ink2); }
+  .status .r { display: flex; gap: 6px; align-items: center; }
+  .cut { position: absolute; left: 0; top: 0; bottom: 0; width: 32px; background: #000; z-index: 9; }
+  .cut::after { content: ''; position: absolute; left: 10px; top: 196px; width: 12px; height: 12px; border-radius: 50%; background: #111; box-shadow: 0 0 0 2px #1b1b1b; }
+  .body { flex: 1; min-height: 0; display: flex; padding-left: 32px; }
+  svg { width: 22px; height: 22px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .sm svg, svg.sm { width: 17px; height: 17px; }
+  /* rail */
+  .rail { width: 76px; flex: none; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 6px 0 10px; }
+  .fab { width: 52px; height: 52px; border-radius: 16px; background: var(--pric); color: var(--onpric); display: grid; place-items: center; margin-bottom: 8px; }
+  .dest { display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 11.5px; font-weight: 500; color: var(--ink2); }
+  .pill { width: 52px; height: 30px; border-radius: 15px; display: grid; place-items: center; }
+  .dest.on { color: var(--ink); } .dest.on .pill { background: var(--pric); color: var(--onpric); }
+  .grow { flex: 1; }
+  .ib { width: 40px; height: 40px; border-radius: 20px; display: grid; place-items: center; color: var(--ink2); }
+  .ib.on { background: var(--c3); color: var(--ink); }
+  /* list */
+  .list { width: 300px; flex: none; display: flex; flex-direction: column; border-right: 1px solid var(--line); }
+  .lhead { height: 44px; flex: none; display: flex; align-items: center; gap: 4px; padding: 0 4px 0 14px; font-size: 17px; }
+  .lhead b { font-weight: 400; } .lhead .grow { flex: 1; }
+  .sec { font-size: 13px; color: var(--pri); padding: 6px 14px; display: flex; gap: 6px; align-items: center; }
+  .row { display: grid; grid-template-columns: 18px 1fr auto; column-gap: 8px; padding: 8px 12px 8px 14px; }
+  .row.sel { background: var(--c2); border-radius: 0 28px 28px 0; margin-right: 8px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #8f7cf0; margin-top: 6px; }
+  .dot.run { background: var(--good); box-shadow: 0 0 0 3px #5fd38d33; }
+  .row .t { font-size: 14.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row .s { grid-column: 2; font-size: 12.5px; color: var(--mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; gap: 5px; align-items: center; }
+  .row .tm { font-size: 11.5px; color: var(--mute); }
+  .bot { width: 14px; height: 9px; border-radius: 2px; background: var(--claude); display: inline-block; flex: none; }
+  /* task */
+  .task { flex: 1; min-width: 0; display: flex; flex-direction: column; position: relative; }
+  .thead { height: 44px; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 6px 0 14px; border-bottom: 1px solid var(--line); }
+  .ttl { font-size: 15px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1; }
+  .chip { height: 30px; flex: none; display: inline-flex; align-items: center; gap: 5px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--line); font-size: 13px; color: var(--ink2); white-space: nowrap; }
+  .chip.f { border: 0; background: var(--c2); }
+  .chip.ok { color: var(--good); border-color: transparent; }
+  .plus { color: var(--good); } .minus { color: var(--bad); }
+  .scroll { flex: 1; min-height: 0; overflow: hidden; padding: 6px 20px 0; display: flex; flex-direction: column; justify-content: flex-end; gap: 9px; font-size: 14px; line-height: 1.45; color: var(--ink); }
+  .scroll p { color: var(--ink); }
+  .tool { display: flex; gap: 6px; align-items: center; color: var(--ink2); font-size: 13px; }
+  .tool.err { color: var(--bad); }
+  .code { font-family: 'JetBrains Mono', Menlo, monospace; font-size: 12px; color: var(--ink2); background: var(--c1); border-radius: 8px; padding: 6px 10px; }
+  .me { align-self: flex-end; background: var(--c2); border-radius: 14px 14px 4px 14px; padding: 6px 12px; max-width: 70%; font-size: 13.5px; }
+  .working { display: flex; gap: 8px; align-items: center; color: var(--mute); font-size: 13px; }
+  .spin { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--pri); border-right-color: transparent; }
+  /* composer */
+  .comp { flex: none; margin: 6px 12px 8px; height: 48px; border-radius: 24px; background: var(--c2); display: flex; align-items: center; gap: 2px; padding: 0 4px 0 16px; }
+  .comp .ph { flex: 1; font-size: 14.5px; color: var(--mute); white-space: nowrap; overflow: hidden; }
+  .comp .typed { flex: 1; font-size: 14.5px; color: var(--ink); white-space: nowrap; overflow: hidden; }
+  .caret { display: inline-block; width: 2px; height: 17px; background: var(--pri); vertical-align: -3px; }
+  .mode { height: 36px; display: inline-flex; align-items: center; gap: 5px; padding: 0 8px 0 10px; border-radius: 18px; background: var(--c3); font-size: 13px; }
+  .send { width: 40px; height: 40px; border-radius: 20px; background: var(--pri); color: #0b1020; display: grid; place-items: center; margin-left: 4px; }
+  /* details column (B) */
+  .side { width: 238px; flex: none; border-left: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; padding: 8px 12px 10px; font-size: 13px; color: var(--ink2); overflow: hidden; }
+  .side h2 { font-size: 15.5px; font-weight: 500; color: var(--ink); line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .kv { display: flex; gap: 6px; align-items: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .btns { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .btn { height: 36px; border-radius: 18px; display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 13.5px; font-weight: 500; border: 1px solid var(--line); color: var(--ink); }
+  .btn.p { background: var(--pri); color: #0b1020; border: 0; }
+  .btn.w { grid-column: 1 / -1; justify-content: space-between; padding: 0 12px; }
+  .note { border-radius: 10px; background: var(--c1); padding: 7px 10px; display: flex; gap: 6px; align-items: flex-start; font-size: 12.5px; line-height: 1.35; }
+  .back { width: 40px; height: 40px; display: grid; place-items: center; color: var(--ink); }
+  /* C */
+  .float { position: absolute; z-index: 3; }
+  .scrim-top { left: 0; right: 0; top: 0; height: 44px; background: linear-gradient(var(--bg) 60%, transparent); }
+  .hint { position: absolute; left: 50%; top: 8px; transform: translateX(-50%); font-size: 11px; color: var(--mute); background: var(--c1); padding: 3px 10px; border-radius: 10px; }
+  .replyfab { right: 16px; bottom: 14px; height: 48px; border-radius: 16px; background: var(--pric); color: var(--onpric); display: flex; align-items: center; gap: 8px; padding: 0 16px; font-size: 14px; font-weight: 500; box-shadow: 0 4px 14px #0008; }
+  /* keyboard */
+  .kb { height: 196px; flex: none; background: #202124; padding: 8px 40px 6px; display: grid; grid-template-rows: 26px repeat(4, 1fr); gap: 5px; }
+  .kb .sugg { display: flex; justify-content: space-around; color: #c4c7c5; font-size: 13px; align-items: center; }
+  .kb .kr { display: flex; gap: 5px; justify-content: center; }
+  .kb .k { flex: 1; max-width: 76px; background: #3c3d40; border-radius: 6px; display: grid; place-items: center; color: #e3e3e3; font-size: 15px; }
+  .kb .k.w { max-width: 380px; flex: 6; }
+  .kb .k.d { background: #2c2d30; }
+  .kb .k.e { background: #a8c7fa; color: #062e6f; }
+  .label { position: absolute; z-index: 30; left: 4px; top: 30px; font: 600 11px/1 system-ui; letter-spacing: .04em; color: #0b1020; background: #ffd166; padding: 4px 7px; border-radius: 6px; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+  const q = new URLSearchParams(location.search);
+  const O = q.get('o') || 'A', K = q.get('k') === '1';
+  const P = {
+    plus: '<path d="M12 5v14M5 12h14"/>', tasks: '<rect x="4" y="5" width="16" height="6" rx="2"/><rect x="4" y="13" width="16" height="6" rx="2"/>',
+    crew: '<circle cx="12" cy="8" r="3"/><path d="M6 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="5" cy="10" r="2"/><circle cx="19" cy="10" r="2"/>',
+    stuff: '<path d="M4 18h16l-2-7H6z"/><path d="M8 11l3-5 3 3 2-2"/>', search: '<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/>',
+    me: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/>', more: '<circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/>',
+    back: '<path d="M15 5l-7 7 7 7"/>', attach: '<path d="M20 11l-8 8a5 5 0 01-7-7l9-9a3.5 3.5 0 015 5l-9 9a2 2 0 01-3-3l8-8"/>',
+    mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/>', send: '<path d="M12 19V5M6 11l6-6 6 6"/>',
+    branch: '<circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="9" r="2"/><path d="M6 7v10M18 11c0 4-6 3-12 6"/>',
+    file: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/>', check: '<circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/>',
+    up: '<path d="M12 19V5M6 11l6-6 6 6"/>', chev: '<path d="M6 9l6 6 6-6"/>', right: '<path d="M9 6l6 6-6 6"/>', laptop: '<rect x="5" y="5" width="14" height="10" rx="1"/><path d="M3 19h18"/>',
+    spark: '<path d="M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/>', panel: '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M14 4v16"/>', expand: '<path d="M4 9V4h5M20 15v5h-5M4 4l6 6M20 20l-6-6"/>',
+  };
+  const i = (n, c = '') => `<svg class="${c}" viewBox="0 0 24 24">${P[n]}</svg>`;
+  const status = `<div class="status"><span>8:03</span><span class="r">${i('up','sm')} 5G ▮▮▮ 72%</span></div>`;
+  const rail = (extra = '') => `<nav class="rail"><div class="fab">${i('plus')}</div>
+    <div class="dest on"><div class="pill">${i('tasks')}</div>Tasks</div><div class="dest"><div class="pill">${i('crew')}</div>Crew</div><div class="dest"><div class="pill">${i('stuff')}</div>Stuff</div>
+    <div class="grow"></div>${extra}</nav>`;
+  const rows = [
+    ['When i open an image in m…', 'Using claude-in-chrome · java…', '4m', 'run', true],
+    ['Check comments and follo…', 'Running a Python script, the…', '23m', 'run'],
+    ['can we me acp easier to use…', 'Waiting for your answer', '1h'],
+    ['Landscape mode sucks in…', 'Opened PR #1318', '2h'],
+    ['Make the tests pass', 'No question asked.', '27d'],
+  ];
+  const list = (head = true) => `<section class="list">${head ? `<div class="lhead"><b>All projects</b>${i('chev','sm')}<span class="grow"></span><span class="ib">${i('search')}</span></div>` : ''}
+    <div class="sec">${i('chev','sm')} Working 2</div>
+    ${rows.map(([t, s, tm, st, sel]) => `<div class="row${sel ? ' sel' : ''}"><span class="dot${st ? ' ' + st : ''}"></span><span class="t">${t}</span><span class="tm">${tm}</span><span class="s"><span class="bot"></span>${s}</span></div>`).join('')}</section>`;
+  const turns = (short) => `<div class="scroll">
+    ${short ? '' : `<div class="me">When i open an image in my stuff it opens tiny, make it fill the screen</div>
+    <div class="tool">${i('right','sm')} Read 4 files · searched 2 patterns</div>`}
+    <p>Found it: the media viewer sizes the image to its natural width, so a phone photo shows at 1/3 of the screen. ${short ? '' : 'I made the viewer fit the image to the pane and let you pinch to zoom.'}</p>
+    <div class="tool">${i('right','sm')} Edited <span class="code">packages/ui/src/blocks/media.tsx</span> <span class="plus">+42</span> <span class="minus">−8</span></div>
+    ${short ? '' : `<div class="tool err">${i('right','sm')} Fix comment: read the media test python3 &lt;&lt;'EOF' p='packages/ui/src/blocks…</div>`}
+    <div class="working"><span class="spin"></span>Checking it in Chrome · 4m</div></div>`;
+  const comp = (typing) => `<div class="comp">${typing ? `<span class="typed">also make the close button bigger<span class="caret"></span></span>` : '<span class="ph">Follow up with Claude Code…</span>'}
+    <span class="ib">${i('attach','sm')}</span>${typing ? '' : `<span class="ib">${i('mic','sm')}</span>`}<span class="mode">${i('spark','sm')} Full auto <span class="bot"></span>${i('chev','sm')}</span><span class="send">${i('send')}</span></div>`;
+  const kb = () => `<div class="kb"><div class="sugg"><span>bigger</span><span>|</span><span>biggest</span><span>|</span><span>big</span></div>
+    ${['qwertyuiop', 'asdfghjkl', 'zxcvbnm'].map((r, n) => `<div class="kr">${n === 2 ? '<span class="k d">⇧</span>' : ''}${[...r].map((c) => `<span class="k">${c}</span>`).join('')}${n === 2 ? '<span class="k d">⌫</span>' : ''}</div>`).join('')}
+    <div class="kr"><span class="k d">?123</span><span class="k d">,</span><span class="k w"></span><span class="k d">.</span><span class="k e">↵</span></div></div>`;
+  let html = '';
+  if (O === 'A') {
+    // A: split kept, the rail carries the chrome (no top app bar), one-row task head, one-row reply
+    const head = `<div class="thead"><span class="dot run" style="margin:0 2px 0 0"></span><span class="ttl">When i open an image in my stuff…</span>
+      <span class="chip">${i('file','sm')} <span class="plus">+128</span> <span class="minus">−635</span></span><span class="chip">${i('up','sm')} Ship</span><span class="chip ok">${i('check','sm')} Done</span><span class="ib">${i('more')}</span></div>`;
+    html = K
+      ? `${status}<div class="body">${rail()}<main class="task">${head}${turns(true)}${comp(true)}</main></div>`
+      : `${status}<div class="body">${rail(`<span class="ib">${i('me')}</span><span class="ib">${i('more')}</span>`)}${list()}<main class="task">${head}${turns()}${comp()}</main></div>`;
+  } else if (O === 'B') {
+    // B: the task takes the screen; its title, state and actions move to a column on the right
+    const side = `<aside class="side"><h2>When i open an image in my stuff it opens tiny</h2>
+      <div class="kv"><span class="dot run" style="margin:0"></span> Working · 4m · $0.41</div>
+      <div class="kv">${i('laptop','sm')} Mokhless-MacBook-Pro</div><div class="kv">${i('branch','sm')} wisp/task-2df2f8</div>
+      <div class="btns"><span class="btn w">${i('file','sm')} Changes <span><span class="plus">+128</span> <span class="minus">−635</span></span></span><span class="btn p">${i('up','sm')} Ship</span><span class="btn">${i('check','sm')} Done</span></div>
+      <div class="note">${i('branch','sm')}<span>Overlaps with “Write docs for the API” · merges cleanly · <span style="color:var(--pri)">Open</span></span></div></aside>`;
+    html = K
+      ? `${status}<div class="body"><main class="task"><div style="display:flex;align-items:center;height:36px;padding-left:4px"><span class="back">${i('back')}</span><span class="ttl" style="font-size:14px">When i open an image in my stuff…</span></div>${turns(true)}${comp(true)}</main></div>`
+      : `${status}<div class="body">${rail()}<main class="task" style="flex-direction:row"><div style="flex:1;min-width:0;display:flex;flex-direction:column"><div style="display:flex;align-items:center;height:40px;padding:0 4px;gap:2px"><span class="back">${i('back')}</span><span style="font-size:13px;color:var(--mute)">Tasks</span><span class="grow"></span><span class="ib">${i('more')}</span></div>${turns()}${comp()}</div>${side}</main></div>`;
+  } else {
+    // C: immersive: the system bars and the app's bars hide while you read; one tap or scroll up brings them back
+    html = K
+      ? `<div class="body"><main class="task">${turns(true)}${comp(true)}</main></div>`
+      : `<div class="body">${list(false).replace('<section class="list">', '<section class="list" style="padding-top:8px">')}<main class="task">${turns()}<div style="height:62px"></div>
+        <div class="float scrim-top"></div>
+        <div class="float" style="left:14px;top:6px;display:flex;align-items:center;gap:8px;font-size:15px;font-weight:500"><span class="dot run" style="margin:0"></span>When i open an image in my stuff…</div>
+        <div class="float replyfab">${i('send','sm')} Reply</div></main></div>`;
+  }
+  document.getElementById('app').innerHTML = `<div class="phone${K ? ' k' : ''}"><div class="cut"></div>${html}<span class="label">${O}${K ? ' · keyboard' : ''}</span></div>${K ? kb() : ''}`;
+</script>
+</body>
+</html>

@@ -1,11 +1,12 @@
 //! Settings → Agents' commands (ADR-0158 §5): the registry, add, change, remove, test, and the rows it reads.
 
 use std::collections::BTreeMap;
-use std::sync::PoisonError;
+use std::sync::{Arc, PoisonError};
 
 use serde_json::Value;
 use wisp_acp_api::{AcpView, AddArgs, AgentRow, EnvVar, RegistryEntry, RegistryView, TestResult, UpdateArgs, env_plan};
 use wisp_acp_core::AgentSpec;
+use wisp_acp_core::auth::KeyAuth;
 #[cfg(test)]
 use wisp_acp_core::registry::Via;
 use wisp_acp_core::registry::{self, Entry};
@@ -41,6 +42,18 @@ pub(crate) async fn reveal(ctx: &Ctx, id: &str, env: &BTreeMap<String, String>) 
         }
     }
     out
+}
+
+/// The key a method takes in `authenticate`, read from secrets.json (ADR-0166); none when it isn't set.
+pub(crate) async fn reveal_auth(ctx: &Ctx, id: &str, spec: &AgentSpec) -> Option<KeyAuth> {
+    let a = spec.auth.as_ref()?;
+    // only chosen: `authenticate {methodId}`, its values are in the env (ADR-0167)
+    if a.key.is_empty() {
+        return Some(KeyAuth { method: a.method.clone(), key: String::new() });
+    }
+    let got = reveal(ctx, id, &BTreeMap::from([(String::new(), a.key.clone())])).await;
+    let key = got.into_values().next().filter(|k| !k.is_empty() && !k.starts_with(SECRET_REF))?;
+    Some(KeyAuth { method: a.method.clone(), key })
 }
 
 fn line_of(spec: &AgentSpec) -> String {
@@ -79,7 +92,18 @@ async fn row(st: &State, id: &str, spec: &AgentSpec, test: Option<TestResult>) -
         enabled: spec.on(),
         test,
         testing: st.testing.lock().unwrap_or_else(PoisonError::into_inner).contains(id),
+        signing: crate::signin::view_of(st, id),
     }
+}
+
+/// Agent `id`'s row as it is now.
+pub(crate) async fn row_now(st: &State, id: &str) -> Result<AgentRow> {
+    let spec = st.spec(id).await?;
+    let test = match st.store() {
+        Ok(s) => store::test_of(&s, id).await,
+        Err(_) => None,
+    };
+    Ok(row(st, id, &spec, test).await)
 }
 
 async fn rows(st: &State) -> Vec<AgentRow> {
@@ -107,7 +131,7 @@ pub(crate) async fn publish(st: &State) {
     }
 }
 
-async fn apply(st: &State, op: OpKind, id: &str, spec: &AgentSpec, before: Option<&AgentSpec>) -> Result<()> {
+pub(crate) async fn apply(st: &State, op: OpKind, id: &str, spec: &AgentSpec, before: Option<&AgentSpec>) -> Result<()> {
     let spec = serde_json::to_value(spec).map_err(|e| WireError::internal(e.to_string()))?;
     let before = before.map(|b| serde_json::to_value(b).unwrap_or(Value::Null));
     let op = Op { op, kind: wisp_acp_api::RESOURCE.into(), name: id.to_owned(), spec, id: None, changes: Vec::new(), before };
@@ -117,7 +141,7 @@ async fn apply(st: &State, op: OpKind, id: &str, spec: &AgentSpec, before: Optio
     kind.apply(&st.ctx.root_call(), &op).await
 }
 
-async fn write_secrets(ctx: &Ctx, put: &[(String, String)], drop: &[String]) -> Result<()> {
+pub(crate) async fn write_secrets(ctx: &Ctx, put: &[(String, String)], drop: &[String]) -> Result<()> {
     let s = secrets(ctx)?;
     for (k, v) in put {
         s.set(k, v).await?;
@@ -259,8 +283,8 @@ pub(crate) async fn add(st: &State, a: AddArgs) -> Result<AgentRow> {
     let (env, put, drop) = env_plan(&id, &a.env, &spec.env);
     spec.env = env;
     write_secrets(&st.ctx, &put, &drop).await?;
+    // the kind's apply Tests it, as it does every agent with no Test yet
     apply(st, OpKind::Create, &id, &spec, None).await?;
-    test_later(st, &id);
     Ok(row(st, &id, &spec, None).await)
 }
 
@@ -289,14 +313,13 @@ pub(crate) async fn update(st: &State, a: UpdateArgs) -> Result<AgentRow> {
     let (env, put, drop) = env_plan(&a.id, &a.env, &prev.env);
     spec.env = env;
     write_secrets(&st.ctx, &put, &drop).await?;
-    apply(st, OpKind::Update, &a.id, &spec, Some(&prev)).await?;
-    let changed_launch = spec.command != prev.command || spec.args != prev.args || spec.env != prev.env;
-    if changed_launch {
-        if let Ok(s) = st.store() {
-            let _ = store::del_memo(&s, &store::test_key(&a.id)).await;
-        }
-        test_later(st, &a.id);
+    // a new launch drops the last Test first, so the apply shows it Checking and Tests it again
+    if (spec.command != prev.command || spec.args != prev.args || spec.env != prev.env)
+        && let Ok(s) = st.store()
+    {
+        let _ = store::del_memo(&s, &store::test_key(&a.id)).await;
     }
+    apply(st, OpKind::Update, &a.id, &spec, Some(&prev)).await?;
     let test = match st.store() {
         Ok(s) => store::test_of(&s, &a.id).await,
         Err(_) => None,
@@ -306,6 +329,7 @@ pub(crate) async fn update(st: &State, a: UpdateArgs) -> Result<AgentRow> {
 
 pub(crate) async fn remove(st: &State, id: &str) -> Result<AcpView> {
     let prev = st.spec(id).await?;
+    crate::signin::drop_flow(st, id).await;
     apply(st, OpKind::Delete, id, &prev, None).await?;
     if let Ok(s) = secrets(&st.ctx) {
         for k in s.keys(&format!("acp:{id}:")).await.unwrap_or_default() {
@@ -318,13 +342,30 @@ pub(crate) async fn remove(st: &State, id: &str) -> Result<AcpView> {
     Ok(view(st).await)
 }
 
-fn test_later(st: &State, id: &str) {
-    let (ctx, id) = (st.ctx.clone(), id.to_owned());
-    st.ctx.spawn(async move {
-        if let Err(e) = ctx.run::<wisp_acp_api::Test>(&ctx.root_call(), wisp_acp_api::IdArgs { id: id.clone() }).await {
-            tracing::warn!(agent = %id, error = %e.message, "acp: the test after a change");
+/// Every agent that's on and has no Test yet (just added, its launch changed, wisp stopped mid-Test, the switch turned
+/// on) is Tested: its row says Checking until then, never Ready.
+pub(crate) async fn test_untested(st: &Arc<State>) {
+    if !st.on() {
+        return;
+    }
+    let Ok(store) = st.store() else { return };
+    for (id, spec) in st.specs().await {
+        if !spec.on() || store::test_of(&store, &id).await.is_some() {
+            continue;
         }
-    });
+        // marked at once, so a second apply in the meantime doesn't start another
+        if !st.testing.lock().unwrap_or_else(PoisonError::into_inner).insert(id.clone()) {
+            continue;
+        }
+        let st2 = st.clone();
+        st.ctx.spawn(async move {
+            if let Err(e) = test(&st2, &id).await {
+                // it never started (removed meanwhile): don't leave it marked
+                st2.testing.lock().unwrap_or_else(PoisonError::into_inner).remove(&id);
+                tracing::warn!(agent = %id, error = %e.message, "acp: the first test");
+            }
+        });
+    }
 }
 
 /// `acp.test`: the handshake; its outcome kept, the harness rebuilt with it (version, signed out), detection asked.
@@ -333,7 +374,8 @@ pub(crate) async fn test(st: &State, id: &str) -> Result<TestResult> {
     st.testing.lock().unwrap_or_else(PoisonError::into_inner).insert(id.to_owned());
     publish(st).await;
     let env = reveal(&st.ctx, id, &spec.env).await;
-    let r = crate::test::run(&st.ctx, &spec, &env, now(st)).await;
+    let auth = reveal_auth(&st.ctx, id, &spec).await;
+    let r = crate::test::run(&st.ctx, &spec, &env, auth, now(st)).await;
     st.testing.lock().unwrap_or_else(PoisonError::into_inner).remove(id);
     if let Ok(s) = st.store() {
         let _ = store::put_memo(&s, &store::test_key(id), serde_json::to_value(&r).unwrap_or(Value::Null)).await;

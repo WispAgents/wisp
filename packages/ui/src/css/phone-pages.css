@@ -17,6 +17,9 @@
      frame's body, which already starts under it (platform/<look>.css: frame-body's --safe-top), so padding it again
      put a status bar's height of blank above My Stuff's bar that Tasks and Crew don't have */
   [data-kit='dialog'] [data-kit='phone-page'] { padding-top: env(safe-area-inset-top, 0px); }
+  /* in landscape clear of the cutout / sensor housing at either side; the page's colour runs under it (QA 2026-12-04:
+     Settings' back button and rows sat under the Dynamic Island) */
+  [data-kit='dialog'] [data-kit='phone-page'] { padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px); }
   [data-kit='phone-page-body'] {
     flex: 1 1 auto; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior-y: contain;
     padding-bottom: calc(var(--space-7) + env(safe-area-inset-bottom, 0px));

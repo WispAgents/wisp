@@ -7,7 +7,7 @@
 import { render } from 'solid-js/web';
 import type { JSX } from 'solid-js';
 import { computed, effect, signal, untracked, type Client, type PeerId, type PluginClient, type Readable } from '@wisp/client';
-import { afterFirstScreen as afterFirstScreenKit, firstScreenDrawn, GestureHostProvider, KitProvider, KIT_STRINGS, loadPlatformStyles, type KitString, type Toaster } from '@wisp/ui';
+import { afterFirstScreen as afterFirstScreenKit, firstScreenDrawn, GestureHostProvider, KitProvider, KIT_STRINGS, loadPlatformStyles, pageTransition, setMotion, type KitString, type Toaster } from '@wisp/ui';
 import type { ComputerGroup, PluginUiDef, PromptBox, SendHold, SendHoldAsk, SettingsPaneDef, ShellApi, ShellContext } from './contract.ts';
 import { namespaceOf } from './define.ts';
 import { SHELL_STRINGS } from './i18n/en.ts';
@@ -28,6 +28,10 @@ import { watchCoreTopics } from './watch.ts';
 import { pluginStyles } from './theme-styles/mount.ts';
 import { answeredInPlace, errorWords, wireNotices } from './toasts.ts';
 import { defaultModelName } from './frame/default-models.ts';
+import { navMotion } from './frame/nav-motion.ts';
+import type { BackGesture } from './frame/back-gesture.ts';
+import { HARNESS_ROW, HARNESSES_TOPIC, type HarnessTopicRow } from './frame/runner.ts';
+import { withRuntimeNames } from './frame/harness.ts';
 
 /** The part of `window` the shell uses; tests pass happy-dom's. */
 /** the latest the first screen counts as drawn after the render, whatever the home list does (ADR-0105) */
@@ -98,6 +102,16 @@ export function createShell(o: ShellOptions): Shell {
   const registry = createRegistry(warn);
   const clients = new Map<string, PluginClient>([['shell', self]]);
   // each plugin's tabs beside a task, with the client its tabs and body run as
+  // the harnesses as the screens name them: what the plugins register, then each agent the runtime offers that no plugin
+  // describes (an ACP agent, ADR-0158) by the name on the harnesses topic, so a task on it isn't named by its id
+  const harnesses = computed(() =>
+    withRuntimeNames(
+      registry.harnesses(),
+      client.entities
+        .keys(HARNESS_ROW)()
+        .flatMap((k) => client.entities.row<HarnessTopicRow>(HARNESS_ROW, k)() ?? []),
+    ),
+  );
   const sideTabs = computed(() =>
     registry.sideTabs().flatMap((d) => {
       const pc = clients.get(d.plugin);
@@ -161,6 +175,23 @@ export function createShell(o: ShellOptions): Shell {
   const pickOn = computed(() => picking().on);
   const pickKeys = computed(() => picking().keys);
   const recent = signal<readonly string[]>([]);
+  // the phone apps' motion (ADR-0165), behind Settings → Animations (off by default, D-0023): each write of what's open
+  // runs inside a view transition of its kind, and overlays leave as they came; the look's sheet loads once it's on
+  if (look) {
+    const motion = settings.get('shell.motion.pages');
+    self.scope.add(effect(() => void setMotion(motion() === true).catch((e: unknown) => warn('motion', e))));
+    // Back by gesture (ADR-0165 §4): the platform's Back events drive the Back transition; its own navigations apply
+    // at once, inside the transition it holds. Loaded with the phone look only (frame/back-gesture-wire.ts)
+    const back: { gesture?: BackGesture } = {};
+    void import('./frame/back-gesture-wire.ts')
+      .then((m) => {
+        if (!self.scope.alive) return;
+        back.gesture = m.wireBackGesture({ nav: client.nav, platform, look, motion, order: listOrder, win: o.window.document.defaultView, add: (stop) => self.scope.add(stop) });
+      })
+      .catch((e: unknown) => warn('back gesture', e));
+    client.nav.setTransition?.((from, to, apply) => (untracked(motion) === true && back.gesture?.direct() !== true ? pageTransition(navMotion(from, to, untracked(listOrder)), apply) : apply()));
+    self.scope.add(() => client.nav.setTransition?.(undefined));
+  }
   const nav = client.nav.nav;
   const openTask = computed(() => {
     const m = nav().main;
@@ -288,7 +319,7 @@ export function createShell(o: ShellOptions): Shell {
     afterFirstScreen: (run) => afterFirstScreen(run),
     extensions: (input) => registry.input(input),
     settingsPanes: () => registry.settingsPanes,
-    harnesses: () => registry.harnesses,
+    harnesses: () => harnesses,
     promptSources: () => registry.prompt,
     launchTargets: () => registry.launchTargets,
     laterReady: () => {
@@ -409,6 +440,16 @@ export function createShell(o: ShellOptions): Shell {
 
   register(shellUi(context));
   watchCoreTopics(client, client.home, self.scope);
+  // passive: names for the harnesses above, never waking a sleeping box; again for a new home
+  let namesScope: ReturnType<typeof self.scope.child> | undefined;
+  self.scope.add(
+    effect(() => {
+      const home = client.home();
+      namesScope?.dispose();
+      namesScope = self.scope.child('harness-names');
+      client.peers.watch(home, HARNESSES_TOPIC, namesScope, { passive: true });
+    }),
+  );
   wireNotices(context, self.scope);
   // ADR-0007: trusted themes' contributes.partStyles, in @layer plugins, while the shell lives
   pluginStyles(client, self, o.home, o.window.document, self.scope.child('plugin-styles'));

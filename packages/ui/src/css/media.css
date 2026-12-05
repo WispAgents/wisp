@@ -68,22 +68,6 @@
     transform: none;
     pointer-events: auto;
   }
-  [data-kit='rb-media-btn'] {
-    display: grid;
-    place-items: center;
-    width: 28px;
-    height: 28px;
-    border-radius: 7px;
-    color: var(--muted);
-  }
-  [data-kit='rb-media-btn']:hover {
-    background: var(--surface-2);
-    color: var(--ink);
-  }
-  [data-kit='rb-media-btn'] > [data-kit='icon'] {
-    width: 15px;
-    height: 15px;
-  }
   @media (hover: none) {
     [data-kit='rb-media-tools'] {
       opacity: 1;
@@ -121,6 +105,15 @@
   }
   [data-kit='viewer'][data-zoomed] [data-kit='viewer-img'] {
     cursor: zoom-out;
+  }
+  /* the viewer's own drag and pinch, not the page's scroll or zoom; a video keeps its controls' gestures */
+  [data-kit='viewer']:not([data-video]) {
+    touch-action: none;
+  }
+  /* a drag or pinch follows the fingers, no easing behind them */
+  [data-kit='viewer'][data-gesture] [data-kit='viewer-img'] {
+    cursor: grabbing;
+    transition: none;
   }
   [data-kit='viewer-vid'] {
     background: var(--term-bg);

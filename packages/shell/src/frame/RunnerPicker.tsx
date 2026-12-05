@@ -11,7 +11,7 @@
 import { Show, createEffect, createMemo, createResource, createSignal, onCleanup, type JSX } from 'solid-js';
 import { defineCommand, entityKey, type PeerId, type SettingRow } from '@wisp/client';
 import { OPEN_MS, holdHarnesses, pickerDataOf } from './picker-data.ts';
-import { HarnessPicker, Text, untilLabel, useSignal, type HarnessPickerPane, type HarnessPickerRow } from '@wisp/ui';
+import { Button, HarnessPicker, Text, untilLabel, useSignal, type HarnessPickerPane, type HarnessPickerRow } from '@wisp/ui';
 import { setSetting } from './commands.ts';
 import { useShell } from '../context.tsx';
 import { Slot } from '../slot.tsx';
@@ -199,6 +199,8 @@ function PickerOpen(props: RunnerPickerProps): JSX.Element {
         return t('shell.runner.signedOutShort');
       case 'missing':
         return t('shell.runner.notInstalled');
+      case 'failing':
+        return t('shell.runner.failing');
       case 'used': {
         const head = s.full ? t('shell.runner.atLimit', { label: s.label }) : t('shell.runner.used', { label: s.label, pct: s.pct });
         return s.resetsIn ? t('shell.runner.usedResets', { head, in: untilLabel(s.resetsIn) }) : head;
@@ -254,6 +256,7 @@ function PickerOpen(props: RunnerPickerProps): JSX.Element {
   };
   const signedOut = (): boolean => offer() !== undefined && offerState(offer() as AgentOffer) === 'signedOut';
   const missing = (): boolean => offer() !== undefined && offerState(offer() as AgentOffer) === 'missing';
+  const failing = (): boolean => offer() !== undefined && offerState(offer() as AgentOffer) === 'failing';
   // the focused harness's accounts (v1 accountsAt): two or more show
   // a string, not an object: a harness elsewhere settling (a new agents() array) doesn't ask the accounts again
   const wantsAccounts = (): false | string => (props.accounts === true && focused() !== AUTO && offer()?.available === true && !signedOut() ? focused() : false);
@@ -346,6 +349,30 @@ function PickerOpen(props: RunnerPickerProps): JSX.Element {
       starLabel: t('shell.runner.star'),
     };
     if (signedOut()) return { ...base, groups: [], body: <Slot input="shell.runner:signin" id={id} layout="stack" /> };
+    // found, but it can't start (an ACP agent's failing Test): why, and its Settings page, where its fix is
+    if (failing())
+      return {
+        ...base,
+        groups: [],
+        body: (
+          <>
+            <Text size="sm" weight="semibold">
+              {t('shell.runner.failingHead', { name })}
+            </Text>
+            <Text size="sm" tone="muted">
+              {a?.error ?? ''}
+            </Text>
+            <Button
+              size="sm"
+              variant="secondary"
+              part="shell.runner.fixIt"
+              onClick={() => (close(), shell.navigate({ t: 'openOverlay', overlay: { kind: 'viewer', id: 'shell-settings.sheet' as never, params: { pane: 'agents', filter: id } } }))}
+            >
+              {t('shell.runner.fixIt')}
+            </Button>
+          </>
+        ),
+      };
     if (missing())
       return {
         ...base,
@@ -435,7 +462,7 @@ function PickerOpen(props: RunnerPickerProps): JSX.Element {
   };
   const viewRows = createMemo((): HarnessPickerRow[] => [
     // Recent & favourites first, when there's a pick in either
-    ...(saved() > 0 ? [{ id: QUICK, name: t('shell.runner.quick'), icon: 'star' as const, sub: t('shell.runner.quickSub', { count: saved() }) }] : []),
+    ...(saved() > 0 ? [{ id: QUICK, name: t('shell.runner.quick'), icon: 'star' as const, sub: t('shell.runner.quickSub', { count: saved() }), opens: true }] : []),
     ...rows().map((r) => ({
       id: r.id,
       name: r.name,
@@ -465,6 +492,7 @@ function PickerOpen(props: RunnerPickerProps): JSX.Element {
         change(id === FACTORY ? useFactory(props.value) : useHarness(props.value, id, agents()));
       }}
       find={{ placeholder: t('shell.runner.find'), value: find(), onInput: setFind }}
+      phone={{ title: t('shell.runner.phoneTitle'), section: t('shell.runner.forTask'), back: t('shell.runner.back') }}
       pane={pane()}
       onClose={close}
       // the harnesses that can run are listed; another is set up in Settings → Agents (UX 2026-11-18 #9)

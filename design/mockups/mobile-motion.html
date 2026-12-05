@@ -1,0 +1,466 @@
+<!doctype html>
+<html lang="en" class="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>wisp · phone navigation motion</title>
+<style>
+/* Mock only (not wisp UI). Values come from design/mobile-motion.md; every curve and duration below is cited there. */
+:root {
+  --bg: #fbfbfa; --surf: #f1f2f6; --surf-2: #e6e8ef; --surf-3: #dcdfe8;
+  --ink: #171717; --ink-2: #3d3d3d; --muted: #6e6e6e; --faint: #9a9a9a; --line: #e2e3e8;
+  --accent: #2f5bea; --on-accent: #fff; --accent-soft: rgba(47,91,234,.14); --good: #18794e; --run: #2f5bea;
+  --sans: 'Roboto', system-ui, sans-serif; --ios: -apple-system, 'SF Pro Text', system-ui, sans-serif;
+  /* M3 motion tokens */
+  --m3-emph: cubic-bezier(.2,0,0,1); --m3-decel: cubic-bezier(.05,.7,.1,1); --m3-accel: cubic-bezier(.3,0,.8,.15);
+  /* UIKit navigation push/pop (the curve Ionic measured from UIKit's spring) */
+  --ios-nav: cubic-bezier(.32,.72,0,1);
+}
+html.dark {
+  --bg: #111111; --surf: #1b1f29; --surf-2: #232836; --surf-3: #2c3242;
+  --ink: #ededed; --ink-2: #c7c7c7; --muted: #9a9ca3; --faint: #6e7079; --line: #2a2f3c;
+  --accent: #6d8dff; --on-accent: #0b1640; --accent-soft: rgba(109,141,255,.18); --good: #4cc38a; --run: #6d8dff;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: #0a0a0a; color: #ddd; font: 14px/1.45 system-ui; -webkit-font-smoothing: antialiased; }
+html:not(.dark) body { background: #d6d6d6; color: #222; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+svg.i { width: 24px; height: 24px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+/* the page around the phones */
+header.top { max-width: 1200px; margin: 0 auto; padding: 24px 28px 0; }
+header.top h1 { font-size: 20px; margin: 0 0 6px; color: inherit; }
+header.top p { margin: 0 0 12px; max-width: 900px; opacity: .8; }
+.ctl { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.ctl label { display: inline-flex; gap: 6px; align-items: center; background: #1d1d1d; padding: 6px 10px; border-radius: 8px; cursor: pointer; }
+html:not(.dark) .ctl label { background: #fff; }
+.ctl select { font: inherit; }
+.stage { display: flex; gap: 40px; padding: 20px 28px 40px; justify-content: center; flex-wrap: wrap; }
+.col { width: 380px; }
+.col h2 { font-size: 16px; margin: 0 0 4px; }
+.col .how { font-size: 12.5px; opacity: .75; min-height: 54px; margin-bottom: 10px; }
+.log { margin-top: 10px; font: 12px/1.4 ui-monospace, monospace; background: #161616; color: #b9f; padding: 8px 10px; border-radius: 8px; min-height: 52px; white-space: pre-wrap; }
+html:not(.dark) .log { background: #fff; color: #536; }
+.legend { max-width: 1200px; margin: 0 auto; padding: 0 28px 40px; }
+.legend table { border-collapse: collapse; width: 100%; font-size: 13px; }
+.legend th, .legend td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #333; vertical-align: top; }
+html:not(.dark) .legend th, html:not(.dark) .legend td { border-color: #bbb; }
+
+/* phone */
+.phone { width: 380px; height: 800px; border-radius: 30px; overflow: hidden; position: relative; background: var(--bg); color: var(--ink); box-shadow: 0 0 0 1px #333; font-family: var(--sans); touch-action: none; user-select: none; }
+.phone.ios { font-family: var(--ios); }
+.status { position: absolute; top: 0; left: 0; right: 0; height: 36px; display: flex; align-items: center; justify-content: space-between; padding: 0 24px; font-size: 13px; font-weight: 600; z-index: 50; pointer-events: none; }
+.screen { position: absolute; top: 36px; left: 0; right: 0; bottom: 0; overflow: hidden; }
+.pages { position: absolute; inset: 0 0 var(--nav, 80px) 0; overflow: hidden; }
+.phone.ios .pages { --nav: 83px; }
+.phone .pages.full { bottom: 0; }
+.page { position: absolute; inset: 0; background: var(--bg); display: flex; flex-direction: column; will-change: transform, opacity; }
+.dim { position: absolute; inset: 0; background: #000; opacity: 0; pointer-events: none; }
+.edge-shadow { position: absolute; top: 0; bottom: 0; left: -14px; width: 14px; background: linear-gradient(90deg, transparent, rgba(0,0,0,.25)); pointer-events: none; opacity: 0; }
+
+/* Android pieces */
+.appbar { height: 64px; flex: none; display: flex; align-items: center; gap: 4px; padding: 0 8px 0 4px; }
+.appbar h1 { font-size: 22px; font-weight: 400; margin: 0 0 0 12px; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.appbar.sub h1 { margin-left: 4px; }
+.iconbtn { width: 48px; height: 48px; display: grid; place-items: center; border-radius: 50%; color: var(--ink-2); flex: none; }
+.list { flex: 1; overflow: hidden; padding: 0 0 12px; }
+.row { display: flex; gap: 14px; align-items: center; padding: 0 16px; min-height: 72px; position: relative; }
+.row:active { background: var(--surf); }
+.row .av { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--surf-2); color: var(--ink-2); font-weight: 600; flex: none; }
+.row .tx { flex: 1; min-width: 0; }
+.row .tx b { display: block; font-weight: 500; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row .tx span { color: var(--muted); font-size: 14px; white-space: nowrap; }
+.row .st { width: 10px; height: 10px; border-radius: 50%; background: var(--good); flex: none; }
+.row .st.run { background: var(--run); }
+.fab { position: absolute; right: 16px; bottom: 16px; height: 56px; border-radius: 16px; background: var(--accent-soft); color: var(--accent); display: inline-flex; align-items: center; gap: 10px; padding: 0 20px 0 16px; font-weight: 500; font-size: 15px; box-shadow: 0 3px 8px rgba(0,0,0,.25); }
+html.dark .fab { background: #2b3760; color: #dbe2ff; }
+.navbar { position: absolute; left: 0; right: 0; bottom: 0; height: 80px; background: var(--surf); display: flex; z-index: 20; }
+.navbar button { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 12px; font-weight: 500; color: var(--muted); }
+.navbar .pill { width: 64px; height: 32px; border-radius: 16px; display: grid; place-items: center; transition: background-color 200ms var(--m3-emph); }
+.navbar button.on { color: var(--ink); }
+.navbar button.on .pill { background: var(--accent-soft); color: var(--accent); }
+.turn { margin: 8px 16px; padding: 12px 14px; border-radius: 16px; background: var(--surf); font-size: 15px; }
+.turn.me { margin-left: 64px; background: var(--accent-soft); }
+.chips { display: flex; gap: 8px; padding: 4px 16px 8px; flex-wrap: wrap; }
+.chip { height: 32px; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line); color: var(--ink-2); font-size: 14px; font-weight: 500; white-space: nowrap; }
+.composer { flex: none; margin: 8px; height: 56px; border-radius: 28px; background: var(--surf); display: flex; align-items: center; padding: 0 16px; color: var(--faint); }
+.diffline { font: 12.5px/1.6 ui-monospace, monospace; padding: 0 16px; white-space: pre; color: var(--ink-2); }
+.diffline.add { background: rgba(76,195,138,.14); } .diffline.del { background: rgba(240,90,90,.14); }
+.scrim { position: absolute; inset: 0; background: rgba(0,0,0,.4); z-index: 30; }
+.sheet { position: absolute; left: 0; right: 0; bottom: 0; background: var(--surf); border-radius: 28px 28px 0 0; padding: 6px 0 24px; z-index: 31; }
+.grab { width: 32px; height: 4px; border-radius: 2px; background: var(--faint); margin: 8px auto 16px; }
+.sheet h3 { margin: 0 24px 6px; font-size: 16px; font-weight: 500; }
+.sr { display: flex; align-items: center; gap: 16px; padding: 0 24px; min-height: 56px; }
+.compose-page .prompt { flex: 1; padding: 12px 20px; font-size: 18px; color: var(--faint); }
+.caret { display: inline-block; width: 2px; height: 22px; background: var(--accent); vertical-align: -4px; }
+.morph { position: absolute; z-index: 40; overflow: hidden; background: var(--bg); }
+
+/* iOS pieces */
+.phone.ios .appbar { height: 44px; padding: 0 8px; }
+.phone.ios .appbar h1 { font-size: 17px; font-weight: 600; text-align: center; margin: 0; }
+.phone.ios .large { font-size: 34px; font-weight: 700; padding: 2px 16px 8px; letter-spacing: .2px; }
+.phone.ios .backbtn { color: var(--accent); display: inline-flex; align-items: center; font-size: 17px; height: 44px; padding-right: 8px; min-width: 70px; }
+.phone.ios .trail { min-width: 70px; display: flex; justify-content: flex-end; color: var(--accent); }
+.phone.ios .row { min-height: 60px; padding-left: 16px; }
+.phone.ios .row::after { content: ''; position: absolute; left: 70px; right: 0; bottom: 0; height: .5px; background: var(--line); }
+.phone.ios .row .av { width: 38px; height: 38px; }
+.phone.ios .row .tx b { font-weight: 600; font-size: 17px; }
+.phone.ios .row .tx span { font-size: 15px; }
+.phone.ios .tabbar { position: absolute; left: 0; right: 0; bottom: 0; height: 83px; padding-bottom: 30px; background: color-mix(in srgb, var(--surf) 88%, transparent); border-top: .5px solid var(--line); display: flex; z-index: 20; backdrop-filter: blur(20px); }
+.phone.ios .tabbar button { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 10px; font-weight: 500; color: var(--faint); }
+.phone.ios .tabbar button.on { color: var(--accent); }
+.phone.ios .sheet { border-radius: 10px 10px 0 0; top: 46px; background: var(--bg); }
+.phone.ios .sheet .grab { width: 36px; height: 5px; border-radius: 3px; }
+.phone.ios .composer { border-radius: 18px; height: 38px; margin: 8px 12px 10px; }
+.phone.ios .turn { border-radius: 18px; }
+.phone.ios .scrim { background: rgba(0,0,0,.25); }
+.hint { position: absolute; left: 0; top: 0; bottom: 0; width: 20px; z-index: 45; cursor: ew-resize; }
+.hint::after { content: ''; position: absolute; left: 3px; top: 45%; width: 4px; height: 56px; border-radius: 2px; background: #ffd84a; opacity: .7; }
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>Phone navigation motion: every navigation, both platforms</h1>
+  <p>Tap rows, tabs, the FAB / compose button, chips and ‹ › in the task. Drag the yellow edge handle for the
+    interactive Back (Android predictive Back, iOS edge swipe): let go past half to go back, before it to cancel.
+    Spec and sources: <code>design/mobile-motion.md</code>.</p>
+  <div class="ctl">
+    <label><input type="checkbox" id="slow"> Slow motion ×5</label>
+    <label><input type="checkbox" id="reduce"> Reduced motion</label>
+    <label><input type="checkbox" id="light"> Light</label>
+    <label>Android list → task:
+      <select id="aopen"><option value="axis">A · shared axis X</option><option value="morph">B · container transform</option></select></label>
+  </div>
+</header>
+
+<div class="stage">
+  <div class="col">
+    <h2>Android · Material 3</h2>
+    <div class="how" id="how-a">Pages: shared axis X 300 ms emphasized. Tabs: fade through 90 + 210 ms. Sheets: 400 ms in (emphasized decelerate), 200 ms out (accelerate).</div>
+    <div class="phone android" id="pa"><div class="status"><span>9:41</span><span>▴ ◼</span></div><div class="screen"></div></div>
+    <div class="log" id="log-a">—</div>
+  </div>
+  <div class="col">
+    <h2>iOS · HIG</h2>
+    <div class="how">Push/pop: 540 ms UIKit curve, new page from the right edge, the old one 33 % behind and dimmed. Tabs: no animation (UITabBarController). Sheets: spring, the page behind shrinks.</div>
+    <div class="phone ios" id="pi"><div class="status"><span>9:41</span><span>▴ ◼</span></div><div class="screen"></div></div>
+    <div class="log" id="log-i">—</div>
+  </div>
+</div>
+
+<section class="legend">
+  <table>
+    <tr><th>Navigation</th><th>Android (M3)</th><th>iOS (HIG)</th></tr>
+    <tr><td>Tab / destination</td><td>Fade through: out 90 ms accel, in 210 ms decel, scale .92→1</td><td>Instant swap; tab icon only</td></tr>
+    <tr><td>List → task</td><td>A: shared axis X (30 dp, 300 ms) · B: container transform from the row (450 ms)</td><td>Push 540 ms</td></tr>
+    <tr><td>Back (button / commit)</td><td>Shared axis X reversed (B: shrinks back into its row)</td><td>Pop 540 ms</td></tr>
+    <tr><td>Back gesture</td><td>Predictive: page scales 1→.9, shifts (w/20 − 8) dp, corners round; commit fades it out</td><td>Edge swipe 1:1 with the finger, the page under it from −33 %, release finishes the spring</td></tr>
+    <tr><td>Task → Changes / Terminal / PR / file</td><td>Shared axis X forward</td><td>Push</td></tr>
+    <tr><td>Next / previous task</td><td>Shared axis X in the step's direction (replace, no history)</td><td>Both pages slide together a full width (pager), 400 ms</td></tr>
+    <tr><td>New task</td><td>Container transform: the FAB grows into the page (450 ms)</td><td>Sheet, large detent; the page behind scales to .92</td></tr>
+    <tr><td>Sheets / pickers</td><td>Slide up 400 ms decel, out 200 ms accel, scrim fades</td><td>Spring up, page behind scales, out spring</td></tr>
+    <tr><td>Deep link, notification, cold start, restore</td><td colspan="2">No transition: draws the page at once (nothing to come from)</td></tr>
+    <tr><td>Reduced motion</td><td colspan="2">Every page change becomes a 150 ms cross-fade; no slide, no scale</td></tr>
+  </table>
+</section>
+
+<script>
+const $ = (s, r = document) => r.querySelector(s);
+const ico = {
+  back: '<path d="M20 12H5M11 18l-6-6 6-6"/>', iback: '<path d="M15 5l-7 7 7 7"/>', more: '<circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/>',
+  tasks: '<path d="M4 6h16M4 12h16M4 18h10"/>', crew: '<circle cx="9" cy="8" r="3"/><path d="M3 20c0-3 3-5 6-5s6 2 6 5M16 11a3 3 0 1 0 0-6M21 20c0-2-1.5-4-4-4.6"/>',
+  stuff: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M4 10h16"/>', comp: '<rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8M12 17v4"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>', edit: '<path d="M4 20h4l11-11-4-4L4 16zM14 6l4 4"/>', prev: '<path d="M15 6l-6 6 6 6"/>', next: '<path d="M9 6l6 6-6 6"/>',
+  close: '<path d="M6 6l12 12M18 6L6 18"/>', send: '<path d="M12 19V5M6 11l6-6 6 6"/>',
+};
+const svg = (n) => `<svg class="i" viewBox="0 0 24 24">${ico[n]}</svg>`;
+const TASKS = [
+  ['Rate limit on /login', 'Claude Code · 2 min', 'run'], ['Fix flaky sync test', 'Codex · 14 min', ''], ['Phone navigation motion', 'Claude Code · 1 h', 'run'],
+  ['Dark mode for Stuff', 'opencode · 3 h', ''], ['Bump to 2.4.0', 'Claude Code · yesterday', ''], ['Grid deploy script', 'Codex · yesterday', ''],
+  ['Crew page skeleton', 'Claude Code · Mon', ''], ['Search in transcript', 'Cursor · Mon', ''],
+];
+const TABS = [['tasks', 'Tasks'], ['crew', 'Crew'], ['stuff', 'Stuff'], ['comp', 'Computers']];
+const ROOT = { tasks: TASKS, crew: [['Ada', 'reviewer · 3 jobs', ''], ['Turing', 'tester · idle', ''], ['Hopper', 'release · 1 job', 'run']],
+  stuff: [['login-flow.png', 'picture · today', ''], ['Motion spec', 'doc · today', ''], ['Budget app', 'app · Mon', '']],
+  comp: [['Studio', 'this Mac · 4 running', 'run'], ['grid.trywisp.dev', 'cloud · 2 running', 'run'], ['Pi 5', 'SSH · idle', '']] };
+
+const slow = () => ($('#slow').checked ? 5 : 1);
+const reduced = () => $('#reduce').checked || matchMedia('(prefers-reduced-motion: reduce)').matches;
+$('#light').onchange = (e) => document.documentElement.classList.toggle('dark', !e.target.checked);
+
+function Phone(el, os) {
+  const screen = $('.screen', el);
+  const A = os === 'android';
+  const log = $(A ? '#log-a' : '#log-i');
+  screen.innerHTML = `<div class="pages"></div>${A ? '<nav class="navbar"></nav>' : '<nav class="tabbar"></nav>'}<div class="hint" title="drag: Back gesture"></div>`;
+  const pagesEl = $('.pages', screen), bar = $('nav', screen), hint = $('.hint', screen);
+  let tab = 'tasks', stack = [], busy = null;
+  const say = (t) => { log.textContent = t; };
+
+  bar.innerHTML = TABS.map(([id, l]) => A
+    ? `<button data-tab="${id}"><span class="pill">${svg(id)}</span>${l}</button>`
+    : `<button data-tab="${id}">${svg(id)}${l}</button>`).join('');
+  const paintBar = () => bar.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
+  bar.onclick = (e) => { const b = e.target.closest('button'); if (b) goTab(b.dataset.tab); };
+
+  // ---------- pages ----------
+  function rootPage(id) {
+    const title = TABS.find((t) => t[0] === id)[1];
+    const p = document.createElement('div'); p.className = 'page';
+    const rows = ROOT[id].map(([t, s, st], i) => `<div class="row" data-i="${i}"><div class="av">${t[0]}</div><div class="tx"><b>${t}</b><span>${s}</span></div>${st !== undefined && id === 'tasks' ? `<span class="st ${st}"></span>` : ''}</div>`).join('');
+    p.innerHTML = A
+      ? `<div class="appbar"><h1>${title}</h1><button class="iconbtn">${svg('more')}</button></div><div class="list">${rows}</div>${id === 'tasks' ? `<button class="fab">${svg('edit')}New task</button>` : ''}`
+      : `<div class="appbar"><span style="min-width:70px"></span><h1></h1><span class="trail">${id === 'tasks' ? `<button class="compose">${svg('edit')}</button>` : ''}</span></div><div class="large">${title}</div><div class="list">${rows}</div>`;
+    p.onclick = (e) => {
+      const r = e.target.closest('.row'); if (r && id === 'tasks') return openTask(+r.dataset.i, r);
+      if (r) return say(`${title} row: the same push as a task (not wired in the mock)`);
+      if (e.target.closest('.fab')) return newTaskAndroid(e.target.closest('.fab'));
+      if (e.target.closest('.compose')) return openSheet('New task', true);
+    };
+    p.dataset.kind = 'root'; return p;
+  }
+  function taskPage(i) {
+    const [t, s] = TASKS[i];
+    const p = document.createElement('div'); p.className = 'page'; p.dataset.kind = 'task'; p.dataset.i = i;
+    p.innerHTML = (A
+      ? `<div class="appbar sub"><button class="iconbtn back">${svg('back')}</button><h1>${t}</h1><button class="iconbtn prev">${svg('prev')}</button><button class="iconbtn nxt">${svg('next')}</button></div>`
+      : `<div class="appbar"><button class="backbtn back">${svg('iback')}Tasks</button><h1>${t}</h1><span class="trail"><button class="prev">${svg('prev')}</button><button class="nxt">${svg('next')}</button></span></div>`)
+      + `<div class="chips"><button class="chip ch">Changes · 3</button><button class="chip sh">PR #1312</button><button class="chip">${s.split(' · ')[0]}</button></div>
+         <div class="list"><div class="turn me">${t}. Keep the API as it is.</div><div class="turn">Done. Added the limiter in <b>auth/login.ts</b>, 5 attempts per minute per IP, with a test.</div><div class="turn me">Make it configurable.</div><div class="turn">On it…</div></div>
+         <div class="composer">Reply…</div>`;
+    p.onclick = (e) => {
+      if (e.target.closest('.back')) return back();
+      if (e.target.closest('.prev')) return step(i, -1);
+      if (e.target.closest('.nxt')) return step(i, 1);
+      if (e.target.closest('.ch')) return push(changesPage(i), 'Task → Changes');
+      if (e.target.closest('.sh')) return openSheet('PR #1312', false);
+    };
+    return p;
+  }
+  function changesPage(i) {
+    const p = document.createElement('div'); p.className = 'page'; p.dataset.kind = 'changes';
+    const lines = [['', '  export function login(req) {'], ['del', '-   return auth(req);'], ['add', '+   if (!limit.take(req.ip)) return tooMany();'], ['add', '+   return auth(req);'], ['', '  }']];
+    p.innerHTML = (A ? `<div class="appbar sub"><button class="iconbtn back">${svg('back')}</button><h1>Changes</h1></div>`
+      : `<div class="appbar"><button class="backbtn back">${svg('iback')}Back</button><h1>Changes</h1><span class="trail"></span></div>`)
+      + `<div class="list"><div class="row"><div class="tx"><b>auth/login.ts</b><span>+2 −1</span></div></div>${lines.map(([k, l]) => `<div class="diffline ${k}">${l}</div>`).join('')}</div>`;
+    p.onclick = (e) => { if (e.target.closest('.back')) back(); };
+    return p;
+  }
+  const top = () => stack[stack.length - 1];
+  const under = () => stack[stack.length - 2];
+
+  // ---------- animation helpers ----------
+  const dur = (ms) => ms * slow();
+  const anim = (el, kf, ms, easing, extra = {}) => el.animate(kf, { duration: dur(ms), easing, fill: 'both', ...extra });
+  const done = (as) => Promise.all(as.map((a) => a.finished.catch(() => {})));
+  function finishBusy() { if (busy) { busy.forEach((a) => a.finish()); busy = null; } } // a new tap ends the running one at its end state
+  const dimOf = (p) => p.querySelector(':scope > .dim') || p.appendChild(Object.assign(document.createElement('div'), { className: 'dim' }));
+  const shadowOf = (p) => p.querySelector(':scope > .edge-shadow') || p.appendChild(Object.assign(document.createElement('div'), { className: 'edge-shadow' }));
+  function crossfade(oldP, newP) {
+    return [anim(oldP, [{ opacity: 1 }, { opacity: 0 }], 150, 'linear'), anim(newP, [{ opacity: 0 }, { opacity: 1 }], 150, 'linear')];
+  }
+  function clean(...ps) { ps.forEach((p) => p && p.getAnimations({ subtree: true }).forEach((a) => a.cancel())); }
+
+  // the transitions, by kind
+  function forward(oldP, newP) {
+    if (reduced()) return crossfade(oldP, newP);
+    if (A) return [ // M3 shared axis X: 30 dp, outgoing fades in the first 35 %, incoming fades in after it
+      anim(oldP, [{ transform: 'translateX(0)', opacity: 1 }, { transform: 'translateX(-30px)', opacity: 0, offset: .35 }, { transform: 'translateX(-30px)', opacity: 0 }], 300, 'cubic-bezier(.2,0,0,1)'),
+      anim(newP, [{ transform: 'translateX(30px)', opacity: 0 }, { opacity: 0, offset: .3 }, { transform: 'translateX(0)', opacity: 1 }], 300, 'cubic-bezier(.2,0,0,1)'),
+    ];
+    return [ // UIKit push
+      anim(oldP, [{ transform: 'translateX(0)' }, { transform: 'translateX(-33%)' }], 540, 'cubic-bezier(.32,.72,0,1)'),
+      anim(dimOf(oldP), [{ opacity: 0 }, { opacity: .1 }], 540, 'cubic-bezier(.32,.72,0,1)'),
+      anim(newP, [{ transform: 'translateX(100%)' }, { transform: 'translateX(0)' }], 540, 'cubic-bezier(.32,.72,0,1)'),
+      anim(shadowOf(newP), [{ opacity: 1 }, { opacity: 0 }], 540, 'linear'),
+    ];
+  }
+  function backward(oldP, newP) {
+    if (reduced()) return crossfade(oldP, newP);
+    if (A) return [
+      anim(oldP, [{ transform: 'translateX(0)', opacity: 1 }, { transform: 'translateX(30px)', opacity: 0, offset: .35 }, { transform: 'translateX(30px)', opacity: 0 }], 300, 'cubic-bezier(.2,0,0,1)'),
+      anim(newP, [{ transform: 'translateX(-30px)', opacity: 0 }, { opacity: 0, offset: .3 }, { transform: 'translateX(0)', opacity: 1 }], 300, 'cubic-bezier(.2,0,0,1)'),
+    ];
+    return [
+      anim(oldP, [{ transform: 'translateX(0)' }, { transform: 'translateX(100%)' }], 540, 'cubic-bezier(.32,.72,0,1)'),
+      anim(shadowOf(oldP), [{ opacity: 0 }, { opacity: 1 }], 540, 'linear'),
+      anim(newP, [{ transform: 'translateX(-33%)' }, { transform: 'translateX(0)' }], 540, 'cubic-bezier(.32,.72,0,1)'),
+      anim(dimOf(newP), [{ opacity: .1 }, { opacity: 0 }], 540, 'cubic-bezier(.32,.72,0,1)'),
+    ];
+  }
+
+  // ---------- navigations ----------
+  async function push(newP, what) {
+    finishBusy(); const oldP = top();
+    pagesEl.appendChild(newP); stack.push(newP);
+    say(`${what}: ${reduced() ? 'cross-fade 150 ms' : A ? 'shared axis X, 300 ms emphasized' : 'push, 540 ms'}`);
+    busy = forward(oldP, newP); await done(busy); busy = null;
+    oldP.style.visibility = 'hidden'; clean(oldP, newP);
+  }
+  async function openTask(i, row) {
+    if (A && $('#aopen').value === 'morph' && !reduced()) return morphOpen(taskPage(i), row, 'List → task: container transform, 450 ms emphasized', 'row');
+    return push(taskPage(i), 'List → task');
+  }
+  async function back() {
+    finishBusy();
+    if (closeTopSheet()) return;
+    if (stack.length < 2) return say('Back on a root: leaves the app (system)');
+    const oldP = top(), newP = under();
+    newP.style.visibility = '';
+    if (A && oldP.dataset.from && !reduced()) return morphClose(oldP, newP);
+    say(`Back: ${reduced() ? 'cross-fade 150 ms' : A ? 'shared axis X reversed' : 'pop, 540 ms'}`);
+    busy = backward(oldP, newP); await done(busy); busy = null;
+    stack.pop(); oldP.remove(); clean(newP);
+  }
+  async function step(i, d) { // replace the open task: no history entry
+    finishBusy();
+    const j = (i + d + TASKS.length) % TASKS.length, oldP = top(), newP = taskPage(j);
+    pagesEl.appendChild(newP); stack[stack.length - 1] = newP;
+    say(`${d > 0 ? 'Next' : 'Previous'} task: ${reduced() ? 'cross-fade' : A ? 'shared axis X in the step\'s direction' : 'pager slide, 400 ms'} (replaces, Back skips it)`);
+    if (reduced()) busy = crossfade(oldP, newP);
+    else if (A) busy = d > 0 ? forward(oldP, newP) : backward(oldP, newP);
+    else busy = [
+      anim(oldP, [{ transform: 'translateX(0)' }, { transform: `translateX(${-d * 100}%)` }], 400, 'cubic-bezier(.32,.72,0,1)'),
+      anim(newP, [{ transform: `translateX(${d * 100}%)` }, { transform: 'translateX(0)' }], 400, 'cubic-bezier(.32,.72,0,1)'),
+    ];
+    await done(busy); busy = null; oldP.remove(); clean(newP);
+  }
+  async function goTab(id) {
+    if (id === tab && stack.length > 1) { // reselect pops to the root (both platforms)
+      say('Tab reselected: back to its root'); while (stack.length > 2) { stack.splice(-2, 1)[0].remove(); } return back();
+    }
+    if (id === tab) return;
+    finishBusy(); tab = id; paintBar();
+    const oldPs = stack.slice(), newP = rootPage(id);
+    pagesEl.appendChild(newP); stack = [newP];
+    if (!A || reduced()) { // iOS tab bars switch at once; reduced motion: a quick fade on Android
+      say(A ? 'Tab: cross-fade 150 ms (reduced)' : 'Tab: instant (UITabBarController has no transition)');
+      if (A) { busy = crossfade(oldPs[oldPs.length - 1], newP); await done(busy); busy = null; }
+      oldPs.forEach((p) => p.remove()); clean(newP); return;
+    }
+    say('Tab: fade through, out 90 ms accelerate, in 210 ms decelerate + scale .92→1');
+    const o = oldPs[oldPs.length - 1];
+    busy = [anim(o, [{ opacity: 1 }, { opacity: 0 }], 90, 'cubic-bezier(.3,0,.8,.15)'),
+      anim(newP, [{ opacity: 0, transform: 'scale(.92)' }, { opacity: 1, transform: 'scale(1)' }], 210, 'cubic-bezier(.05,.7,.1,1)', { delay: dur(90) })];
+    await done(busy); busy = null; oldPs.forEach((p) => p.remove()); clean(newP);
+  }
+
+  // container transform (Android): the page grows out of the tapped element's box and shrinks back into it
+  function rectIn(el) { const a = el.getBoundingClientRect(), b = pagesEl.getBoundingClientRect(); return { t: a.top - b.top, l: a.left - b.left, r: b.right - a.right, bt: b.bottom - a.bottom }; }
+  async function morphOpen(newP, from, what, kind) {
+    finishBusy(); const oldP = top(), r = rectIn(from), rad = kind === 'fab' ? 16 : 12;
+    newP.dataset.from = kind; newP._from = from; pagesEl.appendChild(newP); stack.push(newP);
+    say(what);
+    const clip = (x) => `inset(${r.t * x}px ${r.r * x}px ${r.bt * x}px ${r.l * x}px round ${rad * x}px)`;
+    busy = [
+      anim(newP, [{ clipPath: clip(1) }, { clipPath: clip(0) }], 450, 'cubic-bezier(.2,0,0,1)'),
+      anim(newP, [{ opacity: 0 }, { opacity: 0, offset: .15 }, { opacity: 1, offset: .5 }, { opacity: 1 }], 450, 'linear'),
+      anim(oldP, [{ opacity: 1 }, { opacity: 1, offset: .2 }, { opacity: 0 }], 450, 'linear'),
+    ];
+    if (kind === 'fab') busy.push(anim(from, [{ opacity: 1 }, { opacity: 0, offset: .2 }, { opacity: 0 }], 450, 'linear'));
+    await done(busy); busy = null; oldP.style.visibility = 'hidden'; clean(oldP, newP);
+  }
+  async function morphClose(oldP, newP) {
+    const r = rectIn(oldP._from), rad = oldP.dataset.from === 'fab' ? 16 : 12;
+    const clip = (x) => `inset(${r.t * x}px ${r.r * x}px ${r.bt * x}px ${r.l * x}px round ${rad * x}px)`;
+    say('Back: container transform reversed, 400 ms, into where it came from');
+    busy = [
+      anim(oldP, [{ clipPath: clip(0), opacity: 1 }, { opacity: 1, offset: .5 }, { clipPath: clip(1), opacity: 0 }], 400, 'cubic-bezier(.2,0,0,1)'),
+      anim(newP, [{ opacity: 0 }, { opacity: 1, offset: .6 }, { opacity: 1 }], 400, 'linear'),
+    ];
+    if (oldP.dataset.from === 'fab') busy.push(anim(oldP._from, [{ opacity: 0 }, { opacity: 0, offset: .6 }, { opacity: 1 }], 400, 'linear'));
+    await done(busy); busy = null; stack.pop(); oldP.remove(); clean(newP);
+  }
+  function newTaskAndroid(fab) {
+    const p = document.createElement('div'); p.className = 'page compose-page';
+    p.innerHTML = `<div class="appbar sub"><button class="iconbtn back">${svg('close')}</button><h1>Claude Code</h1></div><div class="prompt"><span class="caret"></span> What should the agent do?</div><div class="composer" style="justify-content:space-between"><span>＋ 🎙 Edits</span><span class="iconbtn" style="background:var(--accent);color:var(--on-accent)">${svg('send')}</span></div>`;
+    p.onclick = (e) => { if (e.target.closest('.back')) back(); };
+    if (reduced()) return push(p, 'New task');
+    return morphOpen(p, fab, 'New task: container transform, the FAB grows into the page (450 ms)', 'fab');
+  }
+
+  // sheets
+  let sheet = null;
+  async function openSheet(title, big) {
+    finishBusy(); if (sheet) return;
+    const scrim = document.createElement('div'); scrim.className = 'scrim';
+    const s = document.createElement('div'); s.className = 'sheet';
+    s.innerHTML = `<div class="grab"></div><h3>${title}</h3>${(big ? ['Project · wisp', 'Agent · Claude Code', 'Runs on · Studio'] : ['Checks · 12 passed', 'Review · approved', 'Merge']).map((x) => `<div class="sr">${x}</div>`).join('')}`;
+    if (!A && big) s.style.top = '46px'; else if (!A) s.style.top = 'auto';
+    screen.append(scrim, s); sheet = { scrim, s, big };
+    scrim.onclick = closeTopSheet;
+    say(`${title}: ${reduced() ? 'fade 150 ms' : A ? 'sheet up 400 ms emphasized decelerate, scrim fades' : 'sheet on a spring; the page behind scales to .92'}`);
+    if (reduced()) { busy = [anim(s, [{ opacity: 0 }, { opacity: 1 }], 150, 'linear'), anim(scrim, [{ opacity: 0 }, { opacity: 1 }], 150, 'linear')]; return; }
+    busy = [anim(s, [{ transform: 'translateY(100%)' }, { transform: 'translateY(0)' }], A ? 400 : 500, A ? 'cubic-bezier(.05,.7,.1,1)' : 'cubic-bezier(.32,.72,0,1)'),
+      anim(scrim, [{ opacity: 0 }, { opacity: 1 }], A ? 400 : 500, 'linear')];
+    if (!A && big) busy.push(anim(pagesEl, [{ transform: 'scale(1)', borderRadius: '0' }, { transform: 'scale(.92) translateY(6px)', borderRadius: '10px' }], 500, 'cubic-bezier(.32,.72,0,1)'));
+  }
+  function closeTopSheet() {
+    if (!sheet) return false;
+    const { scrim, s, big } = sheet; sheet = null; finishBusy();
+    const ms = A ? 200 : 450, ease = A ? 'cubic-bezier(.3,0,.8,.15)' : 'cubic-bezier(.32,.72,0,1)';
+    say(`Sheet closed: ${A ? 'down 200 ms emphasized accelerate' : 'spring down, the page behind grows back'}`);
+    const as = reduced() ? [anim(s, [{ opacity: 1 }, { opacity: 0 }], 150, 'linear'), anim(scrim, [{ opacity: 1 }, { opacity: 0 }], 150, 'linear')]
+      : [anim(s, [{ transform: 'translateY(0)' }, { transform: 'translateY(100%)' }], ms, ease), anim(scrim, [{ opacity: 1 }, { opacity: 0 }], ms, 'linear')];
+    if (!A && big && !reduced()) { pagesEl.getAnimations().forEach((a) => a.cancel()); as.push(anim(pagesEl, [{ transform: 'scale(.92) translateY(6px)', borderRadius: '10px' }, { transform: 'scale(1)', borderRadius: '0' }], ms, ease)); }
+    done(as).then(() => { scrim.remove(); s.remove(); pagesEl.getAnimations().forEach((a) => a.cancel()); });
+    return true;
+  }
+
+  // ---------- the interactive Back: predictive Back (Android) / edge swipe (iOS) ----------
+  // The same discrete back animation, paused and scrubbed by the finger; release plays it on or reverses it.
+  let drag = null;
+  hint.onpointerdown = (e) => {
+    if (stack.length < 2 || sheet) return say('Nothing to go back to here');
+    finishBusy(); hint.setPointerCapture(e.pointerId);
+    const oldP = top(), newP = under(); newP.style.visibility = '';
+    const w = pagesEl.clientWidth;
+    let as;
+    if (A && !reduced()) { // M3 predictive Back: scale 1 → .9, shift up to (w/20 − 8), corners to 28; the page under is the destination
+      as = [anim(oldP, [{ transform: 'translateX(0) scale(1)', borderRadius: '0px' }, { transform: `translateX(${w / 20 - 8}px) scale(.9)`, borderRadius: '28px' }], 1000, 'linear'),
+        anim(newP, [{ opacity: .6 }, { opacity: 1 }], 1000, 'linear')];
+    } else as = backward(oldP, newP);
+    as.forEach((a) => a.pause());
+    drag = { x0: e.clientX, w, as, oldP, newP, last: e.clientX, t: performance.now(), v: 0 };
+    say(A ? 'Predictive Back: the page shrinks and follows the gesture' : 'Edge swipe: the page follows the finger');
+  };
+  hint.onpointermove = (e) => {
+    if (!drag) return;
+    const p = Math.max(0, Math.min(1, (e.clientX - drag.x0) / (drag.w * (A ? .9 : 1))));
+    const now = performance.now(); drag.v = (e.clientX - drag.last) / Math.max(1, now - drag.t); drag.last = e.clientX; drag.t = now; drag.p = p;
+    drag.as.forEach((a) => { a.currentTime = p * a.effect.getComputedTiming().duration; });
+  };
+  hint.onpointerup = hint.onpointercancel = async () => {
+    if (!drag) return;
+    const { as, oldP, newP, v } = drag, p = drag.p || 0; drag = null;
+    const commit = p > .5 || v > .5; // past half, or a flick
+    if (A && !reduced()) {
+      as.forEach((a) => a.cancel());
+      const base = `translateX(${(pagesEl.clientWidth / 20 - 8) * p}px) scale(${1 - .1 * p})`;
+      if (commit) {
+        say('Predictive Back committed: the page fades out as it shrinks (200 ms)');
+        const fin = [anim(oldP, [{ transform: base, opacity: 1, borderRadius: `${28 * p}px` }, { transform: `translateX(${pagesEl.clientWidth / 20 - 8}px) scale(.88)`, opacity: 0, borderRadius: '28px' }], 200, 'cubic-bezier(.3,0,.8,.15)')];
+        await done(fin); stack.pop(); oldP.remove(); clean(newP);
+      } else {
+        say('Predictive Back cancelled: springs back');
+        const fin = [anim(oldP, [{ transform: base, borderRadius: `${28 * p}px` }, { transform: 'none', borderRadius: '0' }], 250, 'cubic-bezier(.05,.7,.1,1)')];
+        await done(fin); newP.style.visibility = 'hidden'; clean(oldP);
+      }
+      return;
+    }
+    as.forEach((a) => { a.playbackRate = commit ? 1 : -1; a.play(); });
+    say(commit ? 'Swipe committed: the pop finishes from where the finger left it' : 'Swipe cancelled: the page slides back');
+    await done(as);
+    if (commit) { stack.pop(); oldP.remove(); clean(newP); } else { newP.style.visibility = 'hidden'; clean(oldP, newP); }
+  };
+
+  // ---------- start ----------
+  paintBar(); const r = rootPage('tasks'); pagesEl.appendChild(r); stack = [r];
+  return { back };
+}
+Phone($('#pa'), 'android');
+Phone($('#pi'), 'ios');
+</script>
+</body>
+</html>

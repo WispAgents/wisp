@@ -7,7 +7,8 @@ import { useShell, type ExtensionProps } from '@wisp/shell';
 import { Button, CopyCommand, Dialog, Field, Inline, Input, Pill, SettingsGroup, SettingsNote, SettingsRow, Stack, Switch, Text, useSignal, Wrap } from '@wisp/ui';
 import { removeAgent, testAgent, updateAgent } from '../commands.ts';
 import { ago, caps, envKeyOk, looksSecret, testSays } from '../lib.ts';
-import { AGENT, TOPIC, type AgentRow, type EnvVar } from '../types.ts';
+import { SignInSteps } from './SignIn.tsx';
+import { AGENT, TOPIC, type AgentRow, type EnvVar, type Fix } from '../types.ts';
 import { t } from '../i18n.ts';
 import '../i18n/lazy.ts';
 
@@ -66,10 +67,18 @@ function Setup(props: { readonly c: ExtensionProps['client']; readonly row: Deep
                 const s = said();
                 if (s.kind === 'testing') return t('acp.test.running');
                 if (s.kind === 'never') return t('acp.test.never');
-                if (s.kind === 'signedOut') return t('acp.test.signedOut', { who: s.who, how: s.how || t('acp.test.itsOwn') });
+                if (s.kind === 'signedOut') return t('acp.test.signedOut', { who: s.who });
                 if (s.kind === 'ok') return t('acp.test.ok', { who: s.who });
                 return '';
               })()}
+            </Show>
+            {/* signed out with a reason: a saved key it turned down (ADR-0166) */}
+            <Show when={said().kind === 'signedOut' && r().test?.error}>
+              {(e) => (
+                <Text size="sm" tone="bad">
+                  {e()}
+                </Text>
+              )}
             </Show>
             {/* what it can do, from the last good Test */}
             <Show when={caps(r().test).length > 0}>
@@ -91,6 +100,20 @@ function Setup(props: { readonly c: ExtensionProps['client']; readonly row: Deep
             </Button>
           }
         />
+        {/* a failed Test's one fix (ADR-0164): install what's missing, start it in its ACP mode, add the key it asked for */}
+        <Show when={!r().testing && r().test?.ok === false && r().test?.fix}>
+          {(f) => (
+            <FixRow
+              fix={f()}
+              onLine={(l) => quiet(c.run(updateAgent, { peer, id: r().id, command: l }))}
+              onKey={(key) => setEnvOf({ key, secret: true, value: '', set: false })}
+              onRetry={() => quiet(c.run(testAgent, { peer, id: r().id }))}
+              onCopy={copy}
+            />
+          )}
+        </Show>
+        {/* signed out: its own ways to sign in, here (ADR-0164) */}
+        <SignInSteps c={c} row={r()} />
         <SettingsRow
           part="acp.command"
           title={t('acp.command.title')}
@@ -311,5 +334,71 @@ function EnvBox(props: {
       </Show>
       </Stack>
     </Dialog>
+  );
+}
+
+/** A failed Test's fix: what's wrong in a line, and the button that fixes it. */
+function FixRow(props: {
+  readonly fix: DeepReadonly<Fix>;
+  readonly onLine: (line: string) => void;
+  readonly onKey: (key: string) => void;
+  readonly onRetry: () => void;
+  readonly onCopy: (cmd: string) => void;
+}): JSX.Element {
+  const shell = useShell();
+  const f = (): DeepReadonly<Fix> => props.fix;
+  const words = (): string => {
+    switch (f().kind) {
+      case 'install':
+        return t('acp.fix.install', { what: f().what ?? '' });
+      case 'args':
+        return t('acp.fix.args', { line: f().line ?? '' });
+      case 'key':
+        return t('acp.fix.key', { env: f().env ?? '' });
+      default:
+        return t('acp.fix.retry');
+    }
+  };
+  return (
+    <SettingsRow
+      part="acp.fix"
+      title={t('acp.fix.title')}
+      description={
+        <Stack gap="2">
+          <Text size="sm">{words()}</Text>
+          <Show when={f().kind === 'install' && f().command}>{(cmd) => <CopyCommand command={cmd()} label={t('acp.command.copy')} onCopy={props.onCopy} />}</Show>
+        </Stack>
+      }
+      control={
+        <Inline gap="2">
+          <Show when={f().kind === 'install' && f().url}>
+            {(url) => (
+              <Button size="sm" variant="primary" icon="external" part="acp.fix.get" onClick={() => shell.platform.openExternal(url())}>
+                {t('acp.fix.get', { what: f().what ?? '' })}
+              </Button>
+            )}
+          </Show>
+          <Show when={f().kind === 'args' && f().line}>
+            {(line) => (
+              <Button size="sm" variant="primary" part="acp.fix.args" onClick={() => props.onLine(line())}>
+                {t('acp.fix.useArgs')}
+              </Button>
+            )}
+          </Show>
+          <Show when={f().kind === 'key' && f().env}>
+            {(env) => (
+              <Button size="sm" variant="primary" part="acp.fix.key" onClick={() => props.onKey(env())}>
+                {t('acp.fix.addKey')}
+              </Button>
+            )}
+          </Show>
+          <Show when={f().kind === 'retry'}>
+            <Button size="sm" variant="primary" part="acp.fix.retry" onClick={props.onRetry}>
+              {t('acp.test.run')}
+            </Button>
+          </Show>
+        </Inline>
+      }
+    />
   );
 }
