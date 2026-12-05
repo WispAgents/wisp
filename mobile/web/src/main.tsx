@@ -9,7 +9,7 @@ import type { Shell } from '@wisp/shell';
 import type { Platform } from '@wisp/shell/platform';
 import { loadPlatformStyles, type Toaster } from '@wisp/ui';
 import { shellSettingsUi } from '@wisp-plugin/shell-settings-ui';
-import { startNotifier } from '@wisp-plugin/shell-home-ui';
+import { inFront, startNotifier } from '@wisp-plugin/shell-home-ui';
 import { onPhone, type PhoneWindow } from './boot.ts';
 import { startPhoneApp } from './app.tsx';
 import type { NativeBridge } from './bridge.ts';
@@ -31,7 +31,7 @@ function extend(shell: Shell, toaster: Toaster, platform: Platform): () => void 
   // the phone apps' Settings: the platform's pages, without the keyboard-only pane (frame.tsx offeredPanes)
   shell.register(shellSettingsUi({ panes: paneEntries, t: (key, vars) => shell.client.i18n.t(key, vars), phone: platform.phone }));
   const home = shell.pluginClient('wisp.shell-home');
-  const stopNotify = home ? startNotifier({ client: home, platform, toast: toaster, nav: shell.nav, focused: () => document.hasFocus() }) : undefined;
+  const stopNotify = home ? startNotifier({ client: home, platform, toast: toaster, nav: shell.nav, focused: () => inFront(document) }) : undefined;
   return () => {
     stopPanes();
     stopNotify?.();

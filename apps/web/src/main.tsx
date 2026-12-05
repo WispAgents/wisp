@@ -9,7 +9,7 @@ import { browserHistory, computed, createClient, defineCommand, effect, httpTran
 import { browserPlatform, commandErrorToast, createShell, loadPlatform, platformKind, remoteUiDefs, type Platform, type RemoteUi } from '@wisp/shell';
 import { createToaster, preloadControls } from '@wisp/ui';
 import { shellSettingsUi } from '@wisp-plugin/shell-settings-ui';
-import { startNotifier } from '@wisp-plugin/shell-home-ui';
+import { inFront, startNotifier } from '@wisp-plugin/shell-home-ui';
 import { pluginUis } from './plugins.ts';
 import { registerWorker } from './worker.ts';
 import { quietObserverLoop } from './observer-loop.ts';
@@ -84,7 +84,7 @@ function start(platform: Platform): void {
   // A task finishing or asking: a toast, and a system notification when wisp isn't in front (v1 notify.js)
   const homeClient = shell.pluginClient('wisp.shell-home');
   // after the first screen (ADR-0105): it watches tasks change state, nothing the first screen draws waits for it
-  if (homeClient) shell.afterFirstScreen(() => void startNotifier({ client: homeClient, platform, toast: toaster, nav: shell.nav, focused: () => document.hasFocus() }));
+  if (homeClient) shell.afterFirstScreen(() => void startNotifier({ client: homeClient, platform, toast: toaster, nav: shell.nav, focused: () => inFront(document) }));
 
   // the installed app's share sheet (manifest share_target → sw.ts → `/?shared=<id>`): its reader is its own module,
   // fetched after the first screen and only by a page opened with a share

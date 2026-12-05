@@ -81,3 +81,12 @@ describe('opening a task clears its note', () => {
     expect(cleared).toHaveLength(2);
   });
 });
+
+describe('inFront', () => {
+  it('a_page_sent_to_the_background_with_focus_still_reported_is_not_in_front_android_webview', async () => {
+    const { inFront } = await import('../src/index.ts');
+    expect(inFront({ visibilityState: 'visible', hasFocus: () => true })).toBe(true);
+    expect(inFront({ visibilityState: 'hidden', hasFocus: () => true }), 'Home on Android: hidden, focus kept').toBe(false);
+    expect(inFront({ visibilityState: 'visible', hasFocus: () => false }), 'another window in front').toBe(false);
+  });
+});
