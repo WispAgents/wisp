@@ -67,11 +67,13 @@ export function draftOf(task: { readonly title?: string; readonly mode?: string;
 export const fieldsOf = (r: { readonly prompt: string; readonly steps?: readonly string[] }): string[] => [...new Set([r.prompt, ...(r.steps ?? [])].flatMap(recipeParams))];
 
 /** The run dialog's params: the recipe's name, and the launcher's project (its folder, '' for none). */
-export const parseRun = (p: unknown): { name: string; project: string; values?: Record<string, string> } => {
+export const parseRun = (p: unknown): { name: string; project: string; parent?: string; values?: Record<string, string> } => {
   const o = (p ?? {}) as Record<string, unknown>;
   // `values`: what `/name …` in New task's box already gave its fields (slash.ts), filled in for the rest
   const given = o['values'] && typeof o['values'] === 'object' ? Object.entries(o['values'] as Record<string, unknown>).filter((e): e is [string, string] => typeof e[1] === 'string') : [];
-  return { name: typeof o['name'] === 'string' ? o['name'] : '', project: typeof o['project'] === 'string' ? o['project'] : '', ...(given.length > 0 && { values: Object.fromEntries(given) }) };
+  // `parent`: the task whose reply box sent `/name …`; it runs under that task (slash.ts recipeUnder)
+  const parent = typeof o['parent'] === 'string' && o['parent'] ? { parent: o['parent'] } : {};
+  return { name: typeof o['name'] === 'string' ? o['name'] : '', project: typeof o['project'] === 'string' ? o['project'] : '', ...parent, ...(given.length > 0 && { values: Object.fromEntries(given) }) };
 };
 
 /** What Create recipe / Save sends (`automations.task.set`, which replaces the whole task): the editor's fields, over

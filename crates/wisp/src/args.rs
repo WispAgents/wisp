@@ -27,6 +27,7 @@ pub const HELP: &str = "usage:
   wisp merge <id>               squash-merge its PR and sync your local base branch   (--admin: bypass the base branch's
                                 rules, required checks and reviews, with your admin rights)
   wisp run <recipe> [values…]   run a saved recipe; values fill its {params} in order, or key=value
+                                (--parent <task>: as a subtask of that task, in its folder)
   wisp recipes                  list recipes
   wisp plugin                   list plugins
   wisp plugin new <name>        start a plugin of your own in ~/.wisp/plugins/<name>
