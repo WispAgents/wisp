@@ -354,3 +354,32 @@ describe('notifications in the Android app', () => {
     expect(removed).toEqual([{ notifications: [{ id: 'task-1' }] }]);
   });
 });
+
+describe('notification permission in the phone apps', () => {
+  it('the_phone_apps_permission_is_its_local_notifications_plugins_not_the_webviews', async () => {
+    let display = 'prompt';
+    const w = fakeWindow({
+      cap: native('android', {
+        LocalNotifications: {
+          checkPermissions: async () => ({ display }),
+          requestPermissions: async () => {
+            display = 'granted';
+            return { display };
+          },
+        },
+      }),
+    });
+    const p = detectPlatform(w);
+    // the WebView has no Notification API: the browser's answer was 'unsupported', so Settings' switch stayed disabled
+    expect(await p.notifyPermission()).toBe('prompt');
+    expect(await p.requestNotify()).toBe('granted');
+    expect(await p.notifyPermission()).toBe('granted');
+  });
+
+  it('prompt_with_rationale_still_asks_and_a_build_without_the_plugin_is_unsupported', async () => {
+    const ios = detectPlatform(fakeWindow({ cap: native('ios', { LocalNotifications: { checkPermissions: async () => ({ display: 'prompt-with-rationale' }) } }) }));
+    expect(await ios.notifyPermission()).toBe('prompt');
+    const bare = detectPlatform(fakeWindow({ cap: native('android', {}) }));
+    expect(await bare.notifyPermission()).toBe('unsupported');
+  });
+});

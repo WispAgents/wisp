@@ -21,6 +21,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   parallel instead of one piece after another, and what it remembers from the last run (tasks, drafts, settings,
   where you were) is read from the phone in 3 rounds instead of 10. First paint on a throttled phone profile:
   480 → 412 ms on a fresh install, 384 → 324 ms on a relaunch (`qa/phone-first-paint.mjs`).
+- **The Android app's notifications switch works.** Settings → Notifications on the phone now asks the phone for
+  permission and shows *Notifications on this phone*. Before, it always said notifications were unsupported, because it
+  asked the app's web view, not the phone. If you refuse, the hint says to allow wisp in the phone's Settings, and the
+  switch updates when you come back to the app.
 
 ## [1.0.0-alpha.28] - 2026-12-05
 

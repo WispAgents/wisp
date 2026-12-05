@@ -75,6 +75,8 @@
   "shell-settings.notify.on": "On",
   "shell-settings.notify.off": "Off",
   "shell-settings.notify.blocked": "Blocked — allow notifications for this site in your browser",
+  "shell-settings.notify.blockedPhone": "Blocked — allow notifications for wisp in your phone's Settings",
+  "shell-settings.notify.phone": "Notifications on this phone",
   "shell-settings.notify.unsupported": "Not supported here",
   "shell-settings.phone": "Phone",
   "shell-settings.phone.hint": "ntfy, Telegram, GitHub, Slack or Discord: reach wisp from your phone",

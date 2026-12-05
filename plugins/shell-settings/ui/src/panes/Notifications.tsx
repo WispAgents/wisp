@@ -1,10 +1,10 @@
 // Settings → Notifications (v1 'notifications'). The switch is wisp's own on/off preference; the
-// browser's permission can only be granted from here, never revoked, so when it blocks the switch
-// it shows as the row's hint (v1 notify.js). Turning it on asks for the permission first.
+// permission (the browser's, the desktop app's, the phone app's) can only be granted from here, never revoked, so when
+// it blocks the switch it shows as the row's hint (v1 notify.js). Turning it on asks for the permission first.
 
-import { createMemo, createSignal, type JSX } from 'solid-js';
+import { createMemo, createSignal, onCleanup, type JSX } from 'solid-js';
 import type { PluginClient } from '@wisp/client';
-import { projectList } from '@wisp/shell';
+import { projectList, useShell, type Permission } from '@wisp/shell';
 import { Button, Code, SelectSetting, SettingsGroup, SettingsRow, Switch, SwitchSetting, useSignal } from '@wisp/ui';
 import { lastUsed, projectItems } from '../channel-project.ts';
 import { t } from '../i18n.ts';
@@ -12,29 +12,34 @@ import { fromRow, onOff, text } from '../source.ts';
 import { KEYS, VIEW_ID } from '../types.ts';
 import '../i18n/lazy.ts';
 
-export type Permission = 'granted' | 'denied' | 'default' | 'unsupported';
-
-/** The page's notification permission, without touching the API when there is none. */
-export function permission(g: { Notification?: { permission: string } } = globalThis as never): Permission {
-  const p = g.Notification?.permission;
-  return p === 'granted' || p === 'denied' || p === 'default' ? p : 'unsupported';
-}
-
-/** v1 paint(): the hint under the switch. */
-export function notifyHint(perm: Permission, on: boolean): string {
-  if (perm === 'denied') return t('shell-settings.notify.blocked');
+/** v1 paint(): the hint under the switch. A phone's block is undone in its Settings, not a browser's site settings. */
+export function notifyHint(perm: Permission, on: boolean, phone = false): string {
+  if (perm === 'denied') return t(phone ? 'shell-settings.notify.blockedPhone' : 'shell-settings.notify.blocked');
   if (perm === 'unsupported') return t('shell-settings.notify.unsupported');
   return t(on ? 'shell-settings.notify.on' : 'shell-settings.notify.off');
 }
 
+/** The permission is the platform's (`notifyPermission`/`requestNotify`): the browser's Notification API, the desktop
+ * app's (its init.js backs it), or the phone app's LocalNotifications plugin. The phone's WebView has no Notification
+ * API, so reading `globalThis.Notification` here kept its switch disabled at *Not supported here*. */
 function Desktop(props: { readonly client: PluginClient }): JSX.Element {
+  const platform = useShell().platform;
   const src = onOff(fromRow(props.client, KEYS.notify), false);
   const on = useSignal(src.value);
-  const [perm, setPerm] = createSignal(permission());
+  // 'prompt' until the platform answers (a phone asks its native side): the switch shows, off, never a flash of blocked
+  const [perm, setPerm] = createSignal<Permission>('prompt');
+  const read = (): void => void platform.notifyPermission().then(setPerm, () => setPerm('unsupported'));
+  read();
+  // allowed (or blocked) in the phone's or browser's settings meanwhile: read again on the way back
+  const back = (): void => {
+    if (document.visibilityState === 'visible') read();
+  };
+  document.addEventListener('visibilitychange', back);
+  onCleanup(() => document.removeEventListener('visibilitychange', back));
   const toggle = async (want: boolean): Promise<void> => {
     if (want && perm() !== 'granted') {
-      const asked = await globalThis.Notification?.requestPermission?.().catch(() => 'denied' as const);
-      setPerm(permission());
+      const asked = await platform.requestNotify().catch(() => 'denied' as const);
+      setPerm(asked);
       if (asked !== 'granted') return;
     }
     src.set(want);
@@ -43,9 +48,9 @@ function Desktop(props: { readonly client: PluginClient }): JSX.Element {
     <SettingsRow
       part="settings.notify"
       settingKey={KEYS.notify}
-      title={t('shell-settings.notify')}
-      description={notifyHint(perm(), on() && perm() === 'granted')}
-      control={<Switch checked={on() && perm() === 'granted'} disabled={perm() === 'denied' || perm() === 'unsupported'} onChange={(v) => void toggle(v)} aria-label={t('shell-settings.notify')} />}
+      title={t(platform.phone ? 'shell-settings.notify.phone' : 'shell-settings.notify')}
+      description={notifyHint(perm(), on() && perm() === 'granted', platform.phone)}
+      control={<Switch checked={on() && perm() === 'granted'} disabled={perm() === 'denied' || perm() === 'unsupported'} onChange={(v) => void toggle(v)} aria-label={t(platform.phone ? 'shell-settings.notify.phone' : 'shell-settings.notify')} />}
     />
   );
 }
