@@ -1,10 +1,14 @@
 // A subtask's head names the tasks above it (root › lead › title), each crumb opening its task; a page under a task
 // (a workflow's board) still gets its one `parent` crumb, after the trail.
-import { expect, test, vi } from 'vitest';
+import { beforeAll, expect, test, vi } from 'vitest';
 import { TaskHead } from '../src/index.ts';
 import { mount } from './helpers.tsx';
 
-// the crumbs come lazily (HeadCrumbs.tsx): wait for them to land
+// the crumbs come lazily (HeadCrumbs.tsx). Load their chunk first: in CI's one vitest run over every package, the
+// first mount paid its cold transform inside `landed`'s 1 s wait and timed out (nightly 47497006708)
+beforeAll(() => import('../src/app/HeadCrumbs.tsx'));
+
+// wait for them to land
 const landed = (host: Element) => vi.waitFor(() => expect(host.querySelector('[data-kit="sh-crumbs"]')).not.toBeNull());
 
 const head = { title: 'Check key TTLs', color: 'blue', renameLabel: 'Rename', panelLabel: 'Panel', closeLabel: 'Close' } as const;
