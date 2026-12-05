@@ -155,10 +155,10 @@ export function createClient(o: ClientOptions): Client {
     i18n,
     devtools,
     async start(list) {
-      const saved = await loadFirstPaint(persist);
+      // every read the first paint needs at once (they're independent), applied in the order they were before: the rows,
+      // then the place they make sense of (nothing renders until start returns)
+      const [saved, , last] = await Promise.all([loadFirstPaint(persist), Promise.all([drafts.load(), settings.load()]), persist.get('nav', 'last')]);
       restoreFirstPaint(writer, saved);
-      await Promise.all([drafts.load(), settings.load()]);
-      const last = await persist.get('nav', 'last');
       // plugins registered their views by now, so the URL may name one; when it says nothing
       // (`/`), the app goes back where it was
       const url = o.history?.read() ?? '/';

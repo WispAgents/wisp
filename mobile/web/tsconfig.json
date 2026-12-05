@@ -12,6 +12,8 @@
     "test/**/*.ts",
     "dev/**/*.ts",
     "dev/**/*.tsx",
-    "vite.config.ts"
+    "vite.config.ts",
+    "first-screen-preload.ts",
+    "vite.perf.config.ts"
   ]
 }

@@ -54,9 +54,15 @@ async function main(): Promise<void> {
     const { previewGrid } = await import('../dev/preview-grid.ts');
     cloud = previewGrid(location.search, localStorage);
   }
-  // the look's stylesheet and the phone frame before the first render, so nothing pops in (the shell asks for them too)
-  await loadPlatformStyles(w.Capacitor?.getPlatform?.() === 'ios' ? 'ios' : 'android').catch(() => undefined);
-  const app = await startPhoneApp({ build: __WISP_BUILD__, root, plugins, extend, dev: import.meta.env.DEV, ...(bridge && { bridge }), ...(cloud && { cloud }) });
+  // the look's stylesheet and the phone frame before the first render, so nothing pops in (the shell asks for them too);
+  // they load while the native side lists the computers and IndexedDB reads the last run, not before
+  const beforeRender = loadPlatformStyles(w.Capacitor?.getPlatform?.() === 'ios' ? 'ios' : 'android').catch(() => undefined);
+  const app = await startPhoneApp({ build: __WISP_BUILD__, root, plugins, extend, dev: import.meta.env.DEV, beforeRender, ...(bridge && { bridge }), ...(cloud && { cloud }) });
+  // Android keeps its launch screen over the app until the first screen is drawn (MainActivity.painted): two frames
+  // after the render, the bars' lazy parts in. Not wisp:first-screen, which waits on the home computer's list from the
+  // network: the screen is drawn from what's on the phone well before that.
+  const painted = (window as { wispAndroid?: { painted?: () => void } }).wispAndroid?.painted;
+  if (painted) requestAnimationFrame(() => requestAnimationFrame(() => painted.call((window as { wispAndroid?: object }).wispAndroid)));
   // bootPhone writes what's waiting when the app is hidden
   if (import.meta.env.DEV) (window as unknown as { __wispPhone?: unknown }).__wispPhone = app;
 }

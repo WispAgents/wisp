@@ -8,12 +8,13 @@ import { defineConfig } from 'vite';
 import solid from 'vite-plugin-solid';
 import { mockPeer } from '../../apps/web/dev/vite-mock.ts';
 import { moduleSideEffects } from '../../apps/web/vite.config.ts';
+import { firstScreenPreload } from './first-screen-preload.ts';
 
 process.env['MOCK_COMPUTERS'] ??= '1';
 
 export default defineConfig(({ command }) => ({
   root: fileURLToPath(new URL('.', import.meta.url)),
-  plugins: [solid(), ...(command === 'serve' ? [mockPeer()] : [])],
+  plugins: [solid(), firstScreenPreload(fileURLToPath(new URL('../..', import.meta.url)).replace(/\/$/, '')), ...(command === 'serve' ? [mockPeer()] : [])],
   define: { __WISP_BUILD__: JSON.stringify(process.env['WISP_BUILD'] ?? `phone-${Date.now().toString(36)}`) },
   server: { port: Number(process.env['PORT'] ?? 5190), strictPort: false, host: '127.0.0.1' },
   build: {

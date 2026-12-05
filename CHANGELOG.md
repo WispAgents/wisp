@@ -13,6 +13,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   asks for fields you left out opens its Run dialog first. Any other `/word` still goes to the task's agent. From the
   CLI: `wisp run <recipe> --parent <task>`.
 
+### Fixed
+
+- **The Android app opens straight onto your computers.** The launch logo now stays until wisp's first screen is
+  drawn and fades into it: no blank screen between the logo and the app, and no *No computers yet* flashing for a
+  moment before your saved computers replace it. The app also starts sooner: the first screen's code loads in
+  parallel instead of one piece after another, and what it remembers from the last run (tasks, drafts, settings,
+  where you were) is read from the phone in 3 rounds instead of 10. First paint on a throttled phone profile:
+  480 → 412 ms on a fresh install, 384 → 324 ms on a relaunch (`qa/phone-first-paint.mjs`).
+
 ## [1.0.0-alpha.28] - 2026-12-05
 
 ### Added
