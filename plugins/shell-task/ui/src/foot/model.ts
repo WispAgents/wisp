@@ -61,3 +61,21 @@ export function queueOf(row: unknown): Queued[] {
   const q = r?.body?.queue ?? r?.queue ?? [];
   return q.map((x) => ({ id: str((x as { id?: unknown }).id), text: str((x as { text?: unknown }).text) })).filter((x) => x.id && x.text);
 }
+
+/** The id of a task's last turn among the `turn` rows (bare ids, highest `idx`), or none before its first: the live
+ *  question goes under it, in the feed (a long one scrolls with the turns; pinned over the reply box it couldn't). */
+export function lastTurnOf(rows: readonly unknown[], session: string): string | undefined {
+  const bareId = (s: string): string => s.slice(s.indexOf(':') + 1);
+  const target = bareId(session);
+  let best: { id: string; idx: number } | undefined;
+  for (const row of rows) {
+    if (!row || typeof row !== 'object') continue;
+    const r = row as { id?: unknown; idx?: unknown; sessionId?: unknown; body?: { id?: unknown; idx?: unknown; sessionId?: unknown; session_id?: unknown } };
+    const sid = str(r.body?.sessionId) || str(r.body?.session_id) || str(r.sessionId);
+    if (!sid || bareId(sid) !== target) continue;
+    const idx = typeof r.body?.idx === 'number' ? r.body.idx : typeof r.idx === 'number' ? r.idx : 0;
+    const id = bareId(str(r.body?.id) || str(r.id));
+    if (id && (!best || idx > best.idx)) best = { id, idx };
+  }
+  return best?.id;
+}

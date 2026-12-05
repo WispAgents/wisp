@@ -13,6 +13,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   asks for fields you left out opens its Run dialog first. Any other `/word` still goes to the task's agent. From the
   CLI: `wisp run <recipe> --parent <task>`.
 
+### Fixed
+
+- **A long question from the agent scrolls.** Its question (or a tool's approval) now sits in the task's feed under
+  the last turn instead of pinned over the reply box, so on a phone a long one no longer fills the screen with
+  choices you can't scroll to.
+
 ## [1.0.0-alpha.28] - 2026-12-05
 
 ### Added
