@@ -99,8 +99,8 @@ impl AttachedRun {
     }
 }
 
-/// `wisp_run`'s arguments, plus the caller's `session`. One of `run` (a run's link, or its id with `repo`) or
-/// `workflow` (its newest run, on `branch` when given).
+/// Attach a GitHub Actions run to the task, or detach it, as its agent does: one of `run` (a run's link, or its id with
+/// `repo`) or `workflow` (its newest run, on `branch` when given).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ::ts_rs::TS)]
 pub struct AgentRunArgs {
     pub session: String,
