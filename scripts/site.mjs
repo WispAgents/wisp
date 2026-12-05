@@ -327,7 +327,7 @@ const PAGE_JS = `<script>
   }
   d.addEventListener('click', function (ev) {
     var c = ev.target.closest('[data-copy]');
-    if (c) { navigator.clipboard && navigator.clipboard.writeText(c.getAttribute('data-copy')).then(function () { c.setAttribute('data-done', ''); c.setAttribute('aria-label', 'Copied'); setTimeout(function () { c.removeAttribute('data-done'); c.setAttribute('aria-label', 'Copy command'); }, 1600); }); track('site copy', { what: c.getAttribute('data-copy'), where: where(c) }); return; }
+    if (c) { navigator.clipboard && navigator.clipboard.writeText(c.getAttribute('data-copy')).then(function () { var was = c.getAttribute('aria-label'); c.setAttribute('data-done', ''); c.setAttribute('aria-label', 'Copied'); setTimeout(function () { c.removeAttribute('data-done'); c.setAttribute('aria-label', was); }, 1600); }); track('site copy', { what: c.getAttribute('data-copy'), where: where(c) }); return; }
     var sb = ev.target.closest('[data-send]');
     if (sb) { send(sb); return; }
     var cta = ev.target.closest('a[data-cta]');
@@ -911,54 +911,132 @@ function waitlistForm(where) {
 
 // ---------- Get the app ----------
 
+/** Platform icons for the Get the app dock: single-colour, drawn in currentColor so they follow the theme. */
+const OS_ICON = {
+  mac: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12.15 6.9c-.95 0-2.42-1.08-3.96-1.04-2.04.03-3.91 1.18-4.96 3.01-2.12 3.68-.55 9.1 1.52 12.09 1.01 1.45 2.2 3.09 3.79 3.04 1.52-.07 2.09-.99 3.94-.99 1.83 0 2.35.99 3.96.95 1.64-.03 2.68-1.48 3.68-2.95 1.16-1.69 1.64-3.33 1.66-3.42-.04-.01-3.18-1.22-3.22-4.86-.03-3.04 2.48-4.49 2.6-4.56-1.43-2.09-3.62-2.32-4.39-2.38-2-.16-3.68 1.09-4.62 1.09zm3.38-3.07c.84-1.01 1.4-2.43 1.25-3.83-1.21.05-2.66.8-3.53 1.82-.78.9-1.45 2.34-1.27 3.71 1.34.1 2.71-.69 3.55-1.7"/></svg>',
+  windows: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 5.5 10.5 4.5v7H3zM11.5 4.4 21 3v8.5h-9.5zM3 12.5h7.5v7L3 18.5zM11.5 12.5H21V21l-9.5-1.4z"/></svg>',
+  linux: '<svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="13.5" rx="6.5" ry="8" fill="currentColor"/><ellipse cx="12" cy="15.5" rx="4" ry="5.2" fill="var(--card)"/><circle cx="10" cy="8.5" r="1.1" fill="var(--card)"/><circle cx="14" cy="8.5" r="1.1" fill="var(--card)"/><path d="M10.4 10.5h3.2L12 12.3z" fill="#f1b52b"/><ellipse cx="8.5" cy="21.5" rx="2.6" ry="1.1" fill="#f1b52b"/><ellipse cx="15.5" cy="21.5" rx="2.6" ry="1.1" fill="#f1b52b"/></svg>',
+  android: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M5 10.5a7 7 0 0 1 14 0z"/><path stroke="currentColor" stroke-width="1.4" stroke-linecap="round" d="M7.3 4.2l1.4 2.3M16.7 4.2l-1.4 2.3"/><circle cx="9.3" cy="8.2" r=".9" fill="var(--card)"/><circle cx="14.7" cy="8.2" r=".9" fill="var(--card)"/><rect x="5" y="11.5" width="14" height="8" rx="1.6" fill="currentColor"/><rect x="8" y="18" width="2.4" height="4" rx="1.2" fill="currentColor"/><rect x="13.6" y="18" width="2.4" height="4" rx="1.2" fill="currentColor"/></svg>',
+  iphone: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="6.5" y="2.5" width="11" height="19" rx="2.8"/><path d="M10.5 5h3"/></svg>',
+  terminal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="4" width="19" height="16" rx="2.5"/><path d="m7 10 3 2.5L7 15M12.5 15H17"/></svg>',
+};
+/** The dock's platforms, in its order on a computer (a phone puts Android and iPhone first, in CSS). Each key is also
+ * the page's hash for it: trywisp.dev/app.html#linux opens Linux. */
+const PLATFORMS = [['mac', 'macOS', 'desk'], ['windows', 'Windows', 'desk'], ['linux', 'Linux', 'desk'], ['android', 'Android', 'phone'], ['iphone', 'iPhone', 'phone'], ['terminal', 'Terminal', 'term']];
+/** Other names a shared link may use for a platform. */
+const OS_ALIAS = { macos: 'mac', osx: 'mac', win: 'windows', ios: 'iphone', cli: 'terminal', tui: 'terminal' };
+/** Before paint: which platform the reader is on (or the hash names), so the dock and its panel draw already picked.
+ * #desktop and #phone (older links, the home page's) pick the reader's own computer or phone. */
+const OS_HEAD = `<script>try{var r=document.documentElement,n=navigator,u=n.userAgent,p=(n.userAgentData&&n.userAgentData.platform)||n.platform||'',K=${JSON.stringify(PLATFORMS.map(([k]) => k))},A=${JSON.stringify(OS_ALIAS)},h=location.hash.slice(1).toLowerCase(),h=A[h]||h,o=/iPhone|iPad|iPod/.test(u)||(/Mac/.test(p)&&n.maxTouchPoints>1)?'iphone':/Android/.test(u)?'android':/Win/.test(p)?'windows':/Linux|CrOS|X11/.test(p)?'linux':'mac',ph=o==='android'||o==='iphone';r.dataset.os=K.indexOf(h)>=0?h:h==='phone'?(ph?o:'android'):h==='desktop'?(ph?'mac':o):o}catch(e){}</script>`;
+/** The dock: a tab per platform; picking one shows its panel, keeps the hash, ticks the phone form's platform. */
+const DOCK_JS = `<script>
+(function () {
+  var d = document, r = d.documentElement, K = ${JSON.stringify(PLATFORMS.map(([k]) => k))}, A = ${JSON.stringify(OS_ALIAS)};
+  var tabs = [].slice.call(d.querySelectorAll('[data-os-pick]'));
+  function track(e, p) { try { window.posthog && posthog.capture && posthog.capture(e, p); } catch (x) {} }
+  function form(os) {
+    var i = (os === 'android' || os === 'iphone') && d.querySelector('#pane-phone input[name=platform][value=' + (os === 'iphone' ? 'ios' : 'android') + ']');
+    if (i) { i.checked = true; i.dispatchEvent(new Event('change')); }
+  }
+  function pick(os, how) {
+    r.dataset.os = os;
+    tabs.forEach(function (t) { var on = t.getAttribute('data-os-pick') === os; t.setAttribute('aria-selected', on); t.tabIndex = on ? 0 : -1; });
+    // the phone panel's form asks for the phone just picked: iPhone's waitlist, Android's early access
+    form(os);
+    if (how) { try { history.replaceState(null, '', '#' + os); } catch (x) {} track('site platform', { os: os, how: how }); }
+  }
+  // arrows move in the order the dock shows (a phone shows its own first)
+  function shown() { return tabs.slice().sort(function (a, b) { return (+getComputedStyle(a).order) - (+getComputedStyle(b).order); }); }
+  tabs.forEach(function (t) {
+    t.addEventListener('click', function () { pick(t.getAttribute('data-os-pick'), 'click'); });
+    t.addEventListener('keydown', function (ev) {
+      var all = shown(), i = all.indexOf(t), n = ev.key === 'ArrowRight' ? 1 : ev.key === 'ArrowLeft' ? -1 : 0;
+      if (!n) return; var next = all[(i + n + all.length) % all.length]; pick(next.getAttribute('data-os-pick'), 'key'); next.focus(); ev.preventDefault();
+    });
+  });
+  addEventListener('hashchange', function () { var h = location.hash.slice(1).toLowerCase(); h = A[h] || h; if (K.indexOf(h) >= 0) pick(h); });
+  pick(r.dataset.os || 'mac');
+  // the form's own script (end of the page) relabels its button on change: tick again once it listens
+  d.addEventListener('DOMContentLoaded', function () { form(r.dataset.os); });
+})();
+</script>`;
+
 function appPage() {
   waysN = 0;
-  const row = (os, items) => `<tr><th scope="row">${os}</th><td>${items.map(([t, f]) => `<a href="${DL}/${f}" data-dl="${f}">${t}</a>`).join(' · ')}</td></tr>`;
-  const body = `
-<div class="wrap">
-  <header class="doc-head">
-    <p class="eyebrow">Get the app</p>
-    <h1>Wisp Agents on your desk and in your pocket</h1>
-    <p class="lede">The desktop app for macOS, Windows and Linux is ready today. The Android app is in early access on Google Play; the iPhone app is next, with a waitlist.</p>
-  </header>
-  <div class="apps">
-    <div class="app-card desk" id="desktop">
-      <h2 style="font-size:1.5rem;margin:0">Desktop app</h2>
-      <p class="muted">A native window (Tauri, not Electron). Every task, your shortcuts, notifications when an agent needs you, and updates that install themselves.</p>
-      <div class="scroll-x"><table class="table">
-        ${row('macOS', [['Apple silicon (.dmg)', 'wisp-mac-arm64.dmg'], ['Intel (.dmg)', 'wisp-mac-x64.dmg']])}
-        ${row('Windows', [['x64 installer', 'wisp-windows-x64-setup.exe'], ['Arm installer', 'wisp-windows-arm64-setup.exe']])}
-        ${row('Linux', [['.deb x64', 'wisp-linux-x64.deb'], ['.deb Arm', 'wisp-linux-arm64.deb'], ['AppImage x64', 'wisp-linux-x64.AppImage'], ['AppImage Arm', 'wisp-linux-arm64.AppImage']])}
-      </table></div>
-      <p class="small muted">Or with Homebrew: <code>brew install --cask wispagents/tap/wisp</code>. Checksums are in <code>SHA256SUMS.txt</code> on the <a href="https://github.com/WispAgents/wisp/releases/latest">latest release</a>. The builds aren’t signed yet: on macOS, after the first open, System Settings → Privacy &amp; Security → <b>Open Anyway</b>; on Windows, SmartScreen → <b>More info</b> → <b>Run anyway</b>.</p>
-      <div class="app-shots">${deskShot('desktop-task', 'The Wisp Agents desktop app with a finished task and its report', { sizes: '(max-width: 880px) 92vw, 540px' })}</div>
+  const dl = (f, text, cls = 'ghost') => `<a class="btn ${cls}" href="${DL}/${f}" data-dl="${f}">${cls === 'primary big' ? DL_ICON : ''}${text}</a>`;
+  const dock = PLATFORMS.map(([k, label, kind]) => `<button type="button" role="tab" id="tab-${k}" class="tile t-${kind}" data-os-pick="${k}" aria-controls="pane-${kind === 'desk' ? k : kind}" aria-selected="false" tabindex="-1">${OS_ICON[k]}<span>${label}</span></button>`).join('');
+  // each platform has its own address to share: trywisp.dev/app.html#android opens Android
+  const share = (k, name, cls = '') => `<button type="button" class="sharel${cls}" data-copy="${SITE}/app.html#${k}" aria-label="Copy the link to ${name}">${COPY_ICON}<span>Copy link to ${name}</span></button>`;
+  const desk = (k, name, h2, buttons, note) => `<div class="pane" id="pane-${k}" role="tabpanel" aria-labelledby="tab-${k}">
+    <div class="pane-text">
+      <p class="eyebrow">Desktop app · ${name}</p>
+      <h2>${h2}</h2>
+      <p class="muted">A native window (Tauri, not Electron). Every task, its diff and report, notifications when an agent needs you, and updates that install themselves.</p>
+      <div class="pane-cta">${buttons}</div>
+      <p class="small muted">${note}</p>
+      ${share(k, name)}
     </div>
-    <div class="app-card" id="phone">
-      <h2 style="font-size:1.5rem;margin:0">Phone apps <span class="tag">Android early access</span></h2>
+    <div class="pane-shot">${deskShot('desktop-task', 'The Wisp Agents desktop app with a finished task and its report', { sizes: '(max-width: 880px) 92vw, 620px' })}</div>
+  </div>`;
+  const body = `
+<div class="wrap get">
+  <header class="get-head" data-where="hero">
+    <p class="eyebrow">Get the app</p>
+    <h1>Pick your screen</h1>
+    <p class="lede">One Wisp Agents, everywhere you work: your computer, your phone, your terminal. We picked the one you’re on.</p>
+  </header>
+  <div class="dock" role="tablist" aria-label="Platform">${dock}</div>
+  <div class="panes">
+  ${desk('mac', 'macOS', 'Wisp Agents for Mac', `${dl('wisp-mac-arm64.dmg', 'Download for Mac', 'primary big')}${dl('wisp-mac-x64.dmg', 'Intel Mac')}`, `Apple silicon .dmg; Homebrew below. Not signed yet: after the first open, System Settings → Privacy &amp; Security → <b>Open Anyway</b>.`)}
+  ${desk('windows', 'Windows', 'Wisp Agents for Windows', `${dl('wisp-windows-x64-setup.exe', 'Download for Windows', 'primary big')}${dl('wisp-windows-arm64-setup.exe', 'Arm')}`, 'x64 installer. Not signed yet: SmartScreen → <b>More info</b> → <b>Run anyway</b>.')}
+  ${desk('linux', 'Linux', 'Wisp Agents for Linux', `${dl('wisp-linux-x64.AppImage', 'Download AppImage', 'primary big')}${dl('wisp-linux-x64.deb', '.deb')}${dl('wisp-linux-arm64.AppImage', 'Arm AppImage')}${dl('wisp-linux-arm64.deb', 'Arm .deb')}`, 'x64 unless it says Arm. Checksums are in <code>SHA256SUMS.txt</code> on the latest release.')}
+  <div class="pane" id="pane-phone" role="tabpanel" aria-labelledby="tab-android tab-iphone">
+    <div class="pane-text">
+      <p class="eyebrow">Phone app · <span class="for-android">Android early access</span><span class="for-iphone">iPhone waitlist</span></p>
+      <h2>Your agents, in your pocket</h2>
       <p class="muted">Built for each phone: Material on Android, Apple’s look on iPhone. Your tasks and crew, the answers and their diffs, a reply box, notifications, and your computers over SSH or Wisp Agents Cloud.</p>
       ${waitlistForm('app')}
       <p class="small muted">Can’t wait? Open your Wisp Agents Cloud instance, or a computer you put on the Grid, in your phone’s browser and choose <b>Add to Home Screen</b>: it runs full screen. <a href="/docs/guides/apps/phone-app/">How</a>.</p>
-      <div class="app-shots">
-        ${phoneShot('ios-list', 'The task list in the Wisp Agents iPhone app', { sizes: '210px' })}
-        ${phoneShot('android-task', 'A finished task’s report in the Wisp Agents Android app', { sizes: '210px' })}
-      </div>
+      ${share('android', 'Android', ' for-android')}${share('iphone', 'iPhone', ' for-iphone')}
+    </div>
+    <div class="pane-shot is-phone">
+      <div class="for-android">${phoneShot('android-task', 'A finished task’s report in the Wisp Agents Android app', { sizes: '240px' })}</div>
+      <div class="for-iphone">${phoneShot('ios-list', 'The task list in the Wisp Agents iPhone app', { sizes: '240px' })}</div>
     </div>
   </div>
-  <section aria-labelledby="cli-h" style="padding-top:56px">
-    <h2 id="cli-h">Prefer the terminal?</h2>
-    <p class="muted">The <code>wisp</code> command runs everything the app does, and <code>wisp tui</code> is a full terminal UI. It needs Node.js 18 or later.</p>
-    <p class="muted">A command just failed? Type <code>wisp "check the error above"</code>: the agent gets the command, its exit code, its output and your folder, with secrets masked. <a href="/docs/guides/run/terminal-context/">How it works</a>.</p>
-    <div class="cta" style="justify-content:flex-start">${install('npm install -g wisp-agents')}</div>
-    ${ALPHA_NOTE}
-    <p class="small muted" style="margin-top:12px">Also: <code>curl -fsSL https://trywisp.dev/install.sh | bash</code> · <code>brew install wispagents/tap/wisp-agents</code> · try it with <code>npx wisp-agents</code>. <a href="/docs/start/install/">Install guide</a>.</p>
-  </section>
-</div>`;
+  <div class="pane" id="pane-term" role="tabpanel" aria-labelledby="tab-terminal">
+    <div class="pane-text">
+      <p class="eyebrow">Terminal</p>
+      <h2 id="cli-h">No window needed</h2>
+      <p class="muted">The <code>wisp</code> command runs everything the app does, and <code>wisp tui</code> is a full terminal UI. It needs Node.js 18 or later.</p>
+      <div class="pane-cta">${install('npm install -g wisp-agents')}</div>
+      <p class="small muted">Also: <code>curl -fsSL https://trywisp.dev/install.sh | bash</code> · <code>brew install wispagents/tap/wisp-agents</code> · try it with <code>npx wisp-agents</code>. <a href="/docs/start/install/">Install guide</a>.</p>
+      ${share('terminal', 'Terminal')}
+    </div>
+    <div class="pane-shot"><pre class="term" aria-label="A task run from the terminal"><span class="c">$</span> wisp "check the error above"
+<span class="s">●</span> claude · reading the failed command, its exit code and output
+<span class="k">→</span> the test imports a file that moved
+<span class="s">✓</span> fixed · 1 file · tests pass</pre>
+    <p class="small muted">A command just failed? The agent gets the command, its exit code, its output and your folder, with secrets masked. <a href="/docs/guides/run/terminal-context/">How it works</a>.</p></div>
+  </div>
+  </div>
+  <details class="alldl" id="all">
+    <summary>Every download: macOS, Windows, Linux, Homebrew, checksums</summary>
+    <div class="scroll-x"><table class="table">
+      ${[['macOS', [['Apple silicon (.dmg)', 'wisp-mac-arm64.dmg'], ['Intel (.dmg)', 'wisp-mac-x64.dmg']]], ['Windows', [['x64 installer', 'wisp-windows-x64-setup.exe'], ['Arm installer', 'wisp-windows-arm64-setup.exe']]], ['Linux', [['.deb x64', 'wisp-linux-x64.deb'], ['.deb Arm', 'wisp-linux-arm64.deb'], ['AppImage x64', 'wisp-linux-x64.AppImage'], ['AppImage Arm', 'wisp-linux-arm64.AppImage']]]].map(([os, items]) => `<tr><th scope="row">${os}</th><td>${items.map(([t, f]) => `<a href="${DL}/${f}" data-dl="${f}">${t}</a>`).join(' · ')}</td></tr>`).join('\n      ')}
+    </table></div>
+    <p class="small muted">Homebrew: <code>brew install --cask wispagents/tap/wisp</code>. Checksums are in <code>SHA256SUMS.txt</code> on the <a href="${REPO}/releases/latest">latest release</a>.</p>
+  </details>
+  ${ALPHA_NOTE}
+</div>
+${DOCK_JS}`;
   return page({
     path: '/app.html',
     title: 'Download Wisp Agents — macOS, Windows, Linux & Phone',
     description: 'Download the Wisp Agents desktop app for macOS, Windows and Linux, request Android early access, or join the iPhone waitlist. Run and follow coding agents from anywhere.',
     crumbs: [['Get the app', '/app.html']],
     body,
+    head: OS_HEAD,
     schema: [{ ...SOFTWARE, '@id': `${SITE}/app.html#app` }],
   });
 }
