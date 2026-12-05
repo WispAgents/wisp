@@ -7,6 +7,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **Vendor down: move every stuck task to another vendor** (off by default: Settings → *Vendor down*; server side
+  only for now, the banner comes next). When one harness fails the same way on 3 or more tasks within 30 minutes (its
+  model at capacity, its servers erroring, the account suspended or signed out) while your plan still has room, wisp
+  sees it's the vendor, not the task: your phone and chat channels hear once ("Codex isn't answering on 4 tasks"), and
+  `runtime_vendorDown` / `runtime_moveStuck` let you (or your agent) hand every stuck task to a harness on another
+  vendor in one go, each with its latest turn, as Continue on… does. Never by itself, never to the same company's
+  models or another account of it (ADR-0168, TRY-39).
 - **Animations in the phone apps** (off by default: Settings → General → *Animations*). On Android, opening a
   task, going back and stepping to the next or previous task slide and fade the Material way, and the Tasks, Crew and
   Stuff tabs fade through with the bar held still. On the iPhone, pages push in from the right over the dimmed list and

@@ -290,6 +290,13 @@ pub fn script(prompt: &str) -> Vec<Value> {
             json!({"type":"result","text":"Not logged in · Please run /login","isError":true,"authFailed":true}),
         ];
     }
+    // the vendor's model is full (ADR-0168's outage): not a usage limit, the plan has room
+    if prompt.starts_with("capacity") {
+        return vec![
+            json!({"type":"session","id":"conv-1"}),
+            json!({"type":"result","text":"ERROR: Selected model is at capacity. Please try a different model.","isError":true}),
+        ];
+    }
     if prompt.starts_with("limit") {
         return vec![
             json!({"type":"session","id":"conv-1"}),
