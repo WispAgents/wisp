@@ -83,6 +83,8 @@ mod preview;
 mod push_route;
 #[path = "edge_reach.rs"]
 mod reach;
+#[path = "edge_reviewer.rs"]
+mod reviewer;
 #[path = "edge_route.rs"]
 mod route;
 #[path = "edge_sandboxes.rs"]

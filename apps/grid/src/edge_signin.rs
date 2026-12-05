@@ -156,6 +156,7 @@ impl Grid {
             last: cookies(h).get(LAST_WAY).filter(|v| self.page_providers().iter().any(|p| &p.id == *v)).cloned().unwrap_or_default(),
             focus,
             team_sso: self.teams.sso(),
+            password: a.reviewer.is_some(),
         };
         html(status, pages::sign_in_page(&self.page, &p), &[])
     }

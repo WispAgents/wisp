@@ -7,6 +7,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **Password sign-in for app store reviewers (grid).** A grid can set `auth.reviewer` in grid.json (a username and a
+  password hash from `wisp-grid hash-password`) so Google Play's and Apple's reviewers sign in to one account at
+  `/signin/password`; off unless set, 5 tries a minute per address (ADR-0169).
 - **Get the phone app from inside wisp.** Settings → General → *Phone app* → **Get it** opens one dialog: **Request
   early access** for Android and **Join the waitlist** for iPhone, one tap when wisp knows your address (the one
   you're signed in to wisp Cloud with). For Android, wisp Cloud adds you to the app's testers on Google Play and

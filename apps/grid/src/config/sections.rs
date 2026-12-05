@@ -62,6 +62,25 @@ pub struct AuthConfig {
     /// teams may set up their own sign-in (OIDC) and SCIM (ADR-0152); off unless the operator turns it on
     #[serde(default)]
     pub team_sso: bool,
+    /// one username and password that sign in to one account, for app store reviewers (ADR-0169); off unless set
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reviewer: Option<ReviewerConfig>,
+}
+
+/// grid.json's `auth.reviewer` (ADR-0169): Google Play's and Apple's reviewers can't use their own accounts or make
+/// one, so this is the one way in by password. It signs in to one account (`password:<username>`), like any other
+/// sign-in: `signup` and `allow` still decide whether that account may be made.
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ReviewerConfig {
+    pub username: String,
+    /// `wisp-grid hash-password` (scrypt `<salt hex>:<hash hex>`); never the password itself
+    pub password_hash: String,
+    /// the account's email (e.g. reviewer@<domain>), so `allow` can name it; "" for none
+    #[serde(default)]
+    pub email: String,
+    #[serde(default)]
+    pub name: String,
 }
 
 /// The container driver's settings (the defaults are boxd's `CONTAINER`).
