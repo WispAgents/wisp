@@ -16,6 +16,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   box. When the run ends wisp sends the task one follow-up naming the failed jobs with the end of their logs. A pasted
   run link attaches its run too (without waking). CLI: `wisp ship run-attach <task> <link>` and `run-detach`,
   `run-wake`, `run-rerun`, `run-cancel` (ADR-0174).
+- **wisp on iPhone (TestFlight).** The phone app now has an iPhone build: sign in to wisp Cloud and open your cloud
+  computer and the computers you added to it, as on Android. Each build from main goes to TestFlight for the team;
+  computers over SSH aren't in the iPhone app yet (ADR-0173).
 - **Sign in with Apple (grid).** A grid can list `apple` in grid.json's `auth.providers` (the Services ID, team, key
   id, and the `.p8` from an env var or file); its sign-in page then shows *Continue with Apple*, first on an iPhone,
   iPad or Mac. Accounts are keyed by Apple's user id, never the (possibly hidden) email; the name Apple sends the
