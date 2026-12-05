@@ -38,7 +38,7 @@ test('a_send_hold_check_that_answers_still_holds', async () => {
   done();
 });
 
-// ADR-0173: Send answers within one frame. A check measured at 2–5.5 s on a cloud box held New task open with only a
+// ADR-0174: Send answers within one frame. A check measured at 2–5.5 s on a cloud box held New task open with only a
 // spinner; the last answer (no hold) is now used at once and asked again behind it.
 test('a_send_hold_check_answered_before_answers_the_next_send_at_once', async () => {
   vi.useFakeTimers();

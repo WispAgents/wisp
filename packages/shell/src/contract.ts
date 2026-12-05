@@ -172,7 +172,7 @@ export interface SendHolds {
   provide(reason: string, check: (a: SendHoldAsk) => Promise<SendHold | undefined>): () => void;
   /** every check, in turn: the first hold, or undefined (a failing check counts as no hold: the server asks again) */
   check(a: SendHoldAsk): Promise<SendHold | undefined>;
-  /** added 2026-12-05 (ADR-0173): ask the checks now, without waiting, so the next `check` answers at once */
+  /** added 2026-12-05 (ADR-0174): ask the checks now, without waiting, so the next `check` answers at once */
   warm?(a: SendHoldAsk): void;
   /** the check for one refusal reason, after the server gave it */
   answers(reason: string | undefined): ((a: SendHoldAsk) => Promise<SendHold | undefined>) | undefined;

@@ -1,4 +1,4 @@
-# ADR-0173: Send answers from the last usage check; the box asks ahead
+# ADR-0174: Send answers from the last usage check; the box asks ahead
 
 - Status: accepted
 - Date: 2026-12-05

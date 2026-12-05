@@ -169,7 +169,7 @@ export function createShell(o: ShellOptions): Shell {
   const holdCheckFor = (reason: string): ((a: SendHoldAsk) => Promise<SendHold | undefined>) | undefined =>
     holdDefs().find((d) => d.reason === reason)?.check ?? holdChecks.get(reason);
   answeredInPlace((reason) => holdCheckFor(reason) !== undefined);
-  // each send hold's last answer, by computer, harness, account and new task or follow-up (ADR-0173)
+  // each send hold's last answer, by computer, harness, account and new task or follow-up (ADR-0174)
   const holdAnswers = new Map<string, { readonly hold: SendHold | undefined }>();
   const holdAsking = new Map<string, Promise<SendHold | undefined>>();
   const holdKey = (a: SendHoldAsk): string => [a.peer, a.agent, a.account ?? '', a.session === undefined ? 'new' : 'follow'].join('\u0000');
@@ -320,7 +320,7 @@ export function createShell(o: ShellOptions): Shell {
         };
       },
       check(a) {
-        // ADR-0173: Send answers within one frame. The last answer for this computer, harness and account is used at
+        // ADR-0174: Send answers within one frame. The last answer for this computer, harness and account is used at
         // once when it was no hold, and asked again behind it; a hold, or nothing known yet, is asked now (the box
         // warms it as it opens, so that wait is rare). The server's own guard (`budget_hold`) is the backstop.
         const key = holdKey(a);
