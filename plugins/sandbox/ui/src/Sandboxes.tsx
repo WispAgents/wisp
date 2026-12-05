@@ -5,7 +5,7 @@
 // user's, how many of the most it keeps, with whose it is, Open its task, Sign in to Codex there (its own device
 // login, followed on its row), and Delete. The list is live: a sandbox's machine row landing or going, and its link's
 // state, show as they happen; a refusal shows where it happened, never only in a toast.
-import { For, Match, Show, Switch, createEffect, createMemo, createResource, createSignal, on, onCleanup, type JSX } from 'solid-js';
+import { For, Match, Show, Switch, createEffect, createMemo, createResource, createSignal, on, onCleanup, untrack, type JSX } from 'solid-js';
 import { entityKey, type PeerId, type PluginClient } from '@wisp/client';
 import { useShell } from '@wisp/shell';
 import { Button, Callout, ForKeyed, IconButton, Inline, Input, Meter, SettingsGroup, SettingsRow, Skeleton, Stack, Text, useSignal } from '@wisp/ui';
@@ -81,14 +81,16 @@ export default function Sandboxes(props: { readonly client: PluginClient }): JSX
   c.watch(peer, LAUNCHES_TOPIC, scope);
   c.watch(peer, MACHINES_TOPIC, scope);
   const live = useSignal(c.entities.row<SigninRow>(SIGNIN, entityKey(peer, 'claude')));
-  createEffect(() => {
-    const s = live() as SigninRow | undefined;
-    if (!s || !flow()) return;
+  // on the row's changes only: following `flow()` too, Done's own `saving` met the row still at `link` (it stays there
+  // until the CLI prints the token) and put the paste box back, emptied, with no spinner, so the code went in twice
+  createEffect(on(live, (row) => {
+    const s = row as SigninRow | undefined;
+    if (!s || !untrack(flow)) return;
     if (s.state === 'done') {
       setFlow(undefined);
       void refetch();
     } else if (s.state === 'link' || s.state === 'failed') setFlow(s);
-  });
+  }));
 
   // the list, live: this computer's sandbox machines as their rows say now, the grid's others from `sandbox.info`;
   // `sandbox.info` is asked again (once for a burst) when one lands or goes, a launch ends, or the window comes back

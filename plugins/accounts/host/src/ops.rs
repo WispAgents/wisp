@@ -72,8 +72,12 @@ macro_rules! on {
             async move {
                 let $st = state(&slot)?;
                 let out = { $body };
-                // Settings → Agents reads rows: a change is written there too
+                // Settings → Agents reads rows: a change is written there too, before the answer. The ack carries the
+                // store's seq as the handler returns and the client drops its optimistic patch once it has caught up
+                // to it; rows written after (only in `soon`) left a gap where the old row came back (the paste box
+                // after Continue, on a phone over the grid long enough to tap it again). `soon` then asks the CLIs.
                 if !<$C as wisp_kernel::Command>::READ_ONLY {
+                    crate::view::publish_quick(&$ctx, &$st).await;
                     crate::view::soon(&$ctx, &$st);
                 }
                 out

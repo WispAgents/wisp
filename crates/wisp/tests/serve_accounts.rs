@@ -619,3 +619,58 @@ async fn accounts_removed_at_once_all_go() {
     assert_eq!(ids, ["default"], "a remove put back an account another had removed: {left}");
     drop(serve);
 }
+
+/// The seq of the first `patch` frame that left `accounts.login` row `id` in `state`.
+fn seq_of_login_state(frames: &str, id: &str, state: &str) -> Option<u64> {
+    fn patches<'a>(v: &'a Value, out: &mut Vec<&'a Value>) {
+        match v {
+            Value::Object(m) if m.get("t").and_then(Value::as_str) == Some("patch") => out.push(v),
+            Value::Object(m) => m.values().for_each(|x| patches(x, out)),
+            Value::Array(a) => a.iter().for_each(|x| patches(x, out)),
+            _ => {}
+        }
+    }
+    for line in frames.lines() {
+        let Ok(v) = serde_json::from_str::<Value>(line.trim_start_matches("data:").trim()) else { continue };
+        let mut seen = Vec::new();
+        patches(&v, &mut seen);
+        for p in seen {
+            for op in p["ops"].as_array().into_iter().flatten().filter(|op| op["e"] == "accounts.login" && op["id"] == id) {
+                let whole = op.get("v").is_some_and(|row| row["state"] == state);
+                let field = op["ops"].as_array().into_iter().flatten().any(|f| f["path"] == "/state" && f["value"] == state);
+                if whole || field {
+                    return p["seq"].as_u64();
+                }
+            }
+        }
+    }
+    None
+}
+
+/// Phone report (2026-12-04): after Continue the paste box came back and asked for another tap. The client keeps a
+/// command's optimistic patch until it has caught up to the ack's seq; Settings → Agents' rows were written only after
+/// the answer (`view::soon`), so the ack came before them and the old row showed again until they landed. A write's ack
+/// now covers the rows it changed.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_sign_in_commands_ack_covers_the_row_it_changed() {
+    let dir = temp("serve-accounts-ack");
+    std::fs::create_dir_all(dir.join("codex-home")).unwrap();
+    let (serve, port) = start_with(&dir, &[("FAKE_LOGIN_MS", "20000")]);
+    let api = Arc::new(Api { http: reqwest::Client::new(), port, n: 0.into() });
+    let cancelled = |f: &str| seq_of_login_state(f, "codex@w1", "cancelled").is_some();
+    let watch = tokio::spawn(stream(port, "c-ack", "plugin:wisp.accounts:harnesses", cancelled));
+    tokio::time::sleep(Duration::from_millis(600)).await;
+    api.cmd("accounts.add", json!({ "agent": "codex", "id": "w1", "label": "Work", "kind": "work" })).await;
+    until("the sign-in waits for its code", async || {
+        let v = api.cmd("accounts.login", json!({ "agent": "codex", "account": "w1" })).await;
+        (v["state"] == "waiting").then_some(v)
+    })
+    .await;
+    let ack = api.try_cmd("accounts.login.cancel", json!({ "agent": "codex", "account": "w1" })).await;
+    assert_eq!(ack["ok"], true, "{ack}");
+    let acked = ack["seq"].as_u64().unwrap();
+    let frames = watch.await.unwrap();
+    let row = seq_of_login_state(&frames, "codex@w1", "cancelled").expect("the cancelled row reached the topic");
+    assert!(row <= acked, "the row ({row}) was written after the ack ({acked}): the client shows the old row until it lands");
+    drop(serve);
+}

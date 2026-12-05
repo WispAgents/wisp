@@ -45,6 +45,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Signing an agent in from the phone takes one tap after you paste the code.** After Continue, Settings → Agents
+  showed "Checking the code…" and then the paste box again until the computer's next update arrived, which over the
+  grid on a phone was long enough to make you tap again. The same box under Settings → Sandboxes went back to an
+  emptied paste box with no spinner as soon as you pressed Done. Both now stay on "Checking" until the sign-in ends.
 - Other agents (ACP): Gemini CLI's *Vertex AI* asks for what it needs: an express-mode API key, or a Google Cloud
   project and location. With a project and no Google Cloud sign-in on the computer, wisp runs Google's own login
   (`gcloud auth application-default login`) in the same sign-in box. It used to say it signed in, then fail on the
