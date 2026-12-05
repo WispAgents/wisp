@@ -9,7 +9,9 @@
 // (ADR-0013) with the web build beside it, nothing else: the shell runs `wisp serve` (src-tauri/src/server.rs).
 // WISP_BIN and WISP_WEB_DIR take a binary and a web build made elsewhere instead of building them here.
 // TAURI_CLI picks the CLI ("cargo tauri" here if you have it), MAC_SIGN_IDENTITY a
-// Developer ID (ad hoc otherwise, as in release.yml: Apple silicon runs nothing unsigned). Mac only:
+// Developer ID (ad hoc otherwise: Apple silicon runs nothing unsigned). With a Developer ID, the app and the dmg
+// are also notarized and stapled, so a browser download opens without macOS's "can't verify" warning: that needs
+// an App Store Connect API key, APPLE_API_KEY_PATH (the .p8), APPLE_API_KEY_ID and APPLE_API_ISSUER. Mac only:
 // dmg and zip. Windows only: the installer. Linux only: the AppImage and the .deb, each built on its
 // own arch (Tauri doesn't cross-compile WebKitGTK).
 
@@ -100,8 +102,36 @@ const run = (cmd, ...args) => execFileSync(cmd, args, { stdio: 'inherit' });
 
 // The server binary first, then the bundle around it: a signature seals what's inside. Tauri signs only its own
 // binary, so the hardened runtime and the app's entitlements wouldn't reach `wisp` otherwise.
+// Notarization refuses a signature without Apple's secure timestamp; an ad hoc one can't have it.
 export function signArgs(file, identity = '-', entitlements = ENTITLEMENTS) {
-  return ['--force', '--options', 'runtime', '--timestamp=none', '--entitlements', entitlements, '--sign', identity, file];
+  const timestamp = identity === '-' ? '--timestamp=none' : '--timestamp';
+  return ['--force', '--options', 'runtime', timestamp, '--entitlements', entitlements, '--sign', identity, file];
+}
+
+// The App Store Connect API key notarytool signs in with, or null when the build is ad hoc. A Developer ID
+// without the key is a mistake (a signed app that still warns), so it stops the build.
+export function notaryKey(env = process.env) {
+  const identity = env.MAC_SIGN_IDENTITY || '-';
+  if (identity === '-') return null;
+  const key = { path: env.APPLE_API_KEY_PATH, id: env.APPLE_API_KEY_ID, issuer: env.APPLE_API_ISSUER };
+  const missing = Object.entries({ APPLE_API_KEY_PATH: key.path, APPLE_API_KEY_ID: key.id, APPLE_API_ISSUER: key.issuer })
+    .filter(([, v]) => !v)
+    .map(([k]) => k);
+  if (missing.length) throw new Error(`MAC_SIGN_IDENTITY is a Developer ID but ${missing.join(', ')} isn't set: notarization needs them`);
+  return key;
+}
+
+// notarytool exits 0 on a rejected submission too, so the verdict is read from its JSON; a rejection prints
+// Apple's log (which file, which rule) before failing.
+export function notarize(file, key, { exec = execFileSync } = {}) {
+  const auth = ['--key', key.path, '--key-id', key.id, '--issuer', key.issuer];
+  const out = exec('xcrun', ['notarytool', 'submit', file, ...auth, '--wait', '--timeout', '45m', '--output-format', 'json'], { encoding: 'utf8' });
+  const result = JSON.parse(out);
+  if (result.status !== 'Accepted') {
+    if (result.id) exec('xcrun', ['notarytool', 'log', result.id, ...auth], { stdio: 'inherit' });
+    throw new Error(`notarization of ${path.basename(file)} ended ${result.status}: ${result.message ?? ''}`);
+  }
+  console.log(`notarized ${path.basename(file)} (${result.id})`);
 }
 
 export function dirBytes(dir) {
@@ -143,10 +173,21 @@ function packMac(triple, out) {
   run('codesign', ...signArgs(path.join(app, 'Contents/Resources/app/wisp'), identity));
   run('codesign', ...signArgs(app, identity));
   run('codesign', '--verify', '--strict', '--verbose=1', app);
+  const key = notaryKey();
   const [dmg, zip] = artefacts(triple).map((f) => path.join(out, f));
   // ditto: keeps wisp's executable bit, and wisp.app at the top of the zip.
-  fs.rmSync(zip, { force: true });
-  run('ditto', '-c', '-k', '--sequesterRsrc', '--keepParent', app, zip);
+  const zipApp = () => {
+    fs.rmSync(zip, { force: true });
+    run('ditto', '-c', '-k', '--sequesterRsrc', '--keepParent', app, zip);
+  };
+  zipApp();
+  if (key) {
+    // Apple takes the zip, and the ticket is stapled to the app itself, so it opens offline too; the zip is
+    // made again around the stapled app (the zip is what install.sh, Homebrew and the updater fetch).
+    notarize(zip, key);
+    run('xcrun', 'stapler', 'staple', app);
+    zipApp();
+  }
   const room = fs.mkdtempSync(path.join(os.tmpdir(), 'wisp-dmg-'));
   try {
     run('ditto', app, path.join(room, 'wisp.app'));
@@ -154,6 +195,14 @@ function packMac(triple, out) {
     createDmg(room, dmg);
   } finally {
     fs.rmSync(room, { recursive: true, force: true });
+  }
+  if (key) {
+    // The dmg is what a browser downloads (and quarantines): signed, notarized and stapled in its own right.
+    run('codesign', '--force', '--timestamp', '--sign', process.env.MAC_SIGN_IDENTITY, dmg);
+    notarize(dmg, key);
+    run('xcrun', 'stapler', 'staple', dmg);
+    run('spctl', '--assess', '--type', 'open', '--context', 'context:primary-signature', '--verbose=2', dmg);
+    run('spctl', '--assess', '--type', 'execute', '--verbose=2', app);
   }
 }
 
