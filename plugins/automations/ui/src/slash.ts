@@ -3,9 +3,11 @@
 // `/Release 2.4.0 main` runs it (`automations.task.run`, the same command as `wisp run Release 2.4.0 main`, with the
 // words filling its fields in order and the last field taking the rest) in New task's project when it has none of its
 // own, and opens the task it started. A field left out opens the Run dialog with what was typed filled in, so nothing
-// starts half-filled. Only New task's box: a reply's `/word` is the task's own (its agent's commands, /goal, /btw).
+// starts half-filled. In a task's reply box (owner 2026-12-05: the user makes their own /merge, /review…) the same
+// `/name …` runs the recipe as a task under the open one (`recipeUnder`), in its folder; any other `/word` is still
+// the task's own (its agent's commands), and wisp's reply commands (/btw, /goal…) are read first.
 import { createSignal, untrack } from 'solid-js';
-import { defineCommand, type Json, type PeerId, type PluginClient } from '@wisp/client';
+import { defineCommand, ownerOf, type Json, type PeerId, type PluginClient } from '@wisp/client';
 import type { LaunchPick, PromptItem, PromptSourceDef } from '@wisp/shell';
 import { t } from './i18n.ts';
 import { fieldsOf } from './recipe.ts';
@@ -20,13 +22,23 @@ export interface SlashRecipe {
 
 // quiet: a peer without automations has no recipes, never an error toast
 const tasks = defineCommand<{ peer: PeerId }, SlashRecipe[]>({ id: 'automations.tasks', owner: (a) => a.peer, wire: () => ({}), optimistic: 'none', pending: 'the recipes', quiet: true });
-const start = defineCommand<{ peer: PeerId; name: string; words: string[]; project: string }, { id?: string } | null>({
+const start = defineCommand<{ peer: PeerId; name: string; words: string[]; project: string; parent?: string }, { id?: string } | null>({
   id: 'automations.task.run',
   owner: (a) => a.peer,
-  wire: (a) => ({ name: a.name, words: a.words, ...(a.project && { over: { project: a.project } }) }),
+  wire: (a) => ({ name: a.name, words: a.words, ...runOver(a.project, a.parent) }),
   optimistic: 'none',
   pending: 'Run',
 });
+
+/**
+ * What a run lays over the recipe (`RunTask.over`): the project it runs in, or, run from a task's reply box, that task
+ * as its parent and no folder of its own (`project: null`), so it starts in the task's folder (its worktree) with the
+ * task's agent unless the recipe names one, as a task started under another does (runtime's `side_of_main`).
+ */
+export function runOver(project: string, parent: string | undefined): { over?: Record<string, Json> } {
+  if (parent) return { over: { parentId: parent, project: null } };
+  return project ? { over: { project } } : {};
+}
 
 /** The recipes as last read: the menu reads them again when it opens (at most every few seconds), so a recipe made a
  *  moment ago is there the next time `/` is typed. */
@@ -144,6 +156,32 @@ function send(text: string, ctx: { client: PluginClient; launch?: LaunchPick; sa
   return true;
 }
 
+/**
+ * `/name …` sent from a task's reply box: the recipe runs as a task under that one (`parentId`) and its page opens. Only
+ * a task on this wisp (the recipes are this wisp's); a reply with a time picked (Send later) is left to Send later. A
+ * field left out opens the Run dialog for this task, filled in with what was typed. Refused: the text comes back.
+ */
+export function recipeUnder(text: string, ctx: { client: PluginClient; task: string; launch?: LaunchPick; restore?: (text: string) => void }): boolean {
+  if (ctx.launch?.at !== undefined) return false;
+  const hit = slashRecipe(text, known());
+  const c = ctx.client;
+  const peer = ctx.task.includes(':') ? ownerOf(ctx.task) : c.home;
+  if (!hit || peer !== c.home) return false;
+  const name = hit.recipe.name;
+  const parent = ctx.task.slice(ctx.task.indexOf(':') + 1);
+  if (hit.missing.length > 0) {
+    c.navigate({ t: 'openOverlay', overlay: { kind: 'dialog', id: 'automations.run' as never, params: { name, project: '', parent, values: hit.values } as Json } });
+    return true;
+  }
+  c.run(start, { peer, name, words: hit.words, project: '', parent }).then(
+    (made) => {
+      if (made?.id) c.navigate({ t: 'openTask', id: (made.id.includes(':') ? made.id : `${peer}:${made.id}`) as never });
+    },
+    () => ctx.restore?.(text),
+  );
+  return true;
+}
+
 export const recipeSource: PromptSourceDef = {
   id: 'automations.slash',
   trigger: '/',
@@ -155,4 +193,19 @@ export const recipeSource: PromptSourceDef = {
     return recipeItems(known(), query);
   },
   send,
+};
+
+/** The same recipes in a task's reply box, after wisp's own reply commands; sent, one runs under the task. */
+export const replyRecipeSource: PromptSourceDef = {
+  id: 'automations.slash.reply',
+  trigger: '/',
+  where: ['reply'],
+  order: 90,
+  items: (query, ctx) => {
+    // a task on another computer: its recipes aren't this wisp's
+    if (ctx.peer && ctx.peer !== ctx.client.home) return [];
+    read(ctx.client);
+    return recipeItems(known(), query);
+  },
+  send: recipeUnder,
 };
