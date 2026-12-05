@@ -110,8 +110,15 @@ export const detachMember = defineCommand<{ key: EntityKey; id: string }, Member
   optimistic: (_base, a) => [{ e: KIND.member, id: a.key, op: 'patch', ops: [{ op: 'remove', path: '/spell' }] }],
 });
 
-/** Check in now. Nothing to show before the peer answers: the job arrives as a task. */
-export const checkIn = defineCommand<{ key: EntityKey; crewId: string }, { session?: SessionRow; queued?: boolean; already?: boolean }>({
+/** `crew.checkin`'s answer (`plugins/crew/api` `Started`): the task that started, or where it waits in the queue. */
+export interface CheckInResult {
+  readonly session?: Pick<SessionRow, 'id'>;
+  readonly queued?: string;
+  readonly position?: number;
+}
+
+/** Check in now. Pending on the pressed control until the peer answers with the started task or queue slot. */
+export const checkIn = defineCommand<{ key: EntityKey; crewId: string }, CheckInResult>({
   id: 'crew.checkin',
   owner: (a) => a.key,
   wire: (a) => ({ id: a.crewId }),

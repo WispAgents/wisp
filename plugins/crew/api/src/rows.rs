@@ -319,6 +319,7 @@ pub struct RunPick {
 }
 
 /// A job waiting in a member's queue (v1 crew.js:613).
+#[allow(clippy::struct_excessive_bools)] // independent wire flags (wake, kit, unattended, by you), not a state machine
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, export_to = "crew/")]
@@ -356,6 +357,11 @@ pub struct WaitingJob {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[ts(as = "Option<bool>", optional)]
     pub unattended: bool,
+    /// you started it yourself (Check in now): its report is waited on, so it lands in Needs you, never quiet or For
+    /// later. Additive (2026-12-05).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub by_you: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub run: Option<RunPick>,
@@ -539,6 +545,18 @@ pub struct CrewExt {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub note: Option<String>,
+    /// you started it yourself (Check in now), so someone waits on it (`WaitingJob::by_you`). Additive (2026-12-05).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub by_you: bool,
+}
+
+impl CrewExt {
+    /// Nobody waits on this job's report, so it may end quiet or For later: a check-in or an `event` job the scheduler
+    /// started. One you started yourself (Check in now) is waited on and lands in Needs you.
+    pub fn nobody_waits(&self) -> bool {
+        self.job.nobody_waits() && !self.by_you
+    }
 }
 
 /// One job of a member as the scheduler sees it: which member, what kind, whether it is live.

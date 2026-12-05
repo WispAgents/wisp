@@ -4,7 +4,8 @@
 import { createSignal, Show, type JSX } from 'solid-js';
 import { useBlockT } from './context.tsx';
 import { Caption, MediaTools, useArrived, useMedia } from './Image.tsx';
-import { MediaViewer, mediaSet, type ViewItem } from './Viewer.tsx';
+import { MediaViewer, mediaAt, mediaSet, type ViewItem } from './Viewer.tsx';
+import { zoomClose, zoomOpen } from '../motion/zoom.ts';
 import { opt } from './read.ts';
 import { CantShow } from './rich-ui.tsx';
 import { Skeleton } from '../content/Skeleton.tsx';
@@ -24,7 +25,8 @@ export function VideoBlock(props: BlockProps): JSX.Element {
   const open = (): void => {
     if (!video) return;
     video.pause();
-    setView(mediaSet(video));
+    const from = video;
+    zoomOpen(from, () => setView(mediaSet(from)));
   };
   const handOver = (): void => {
     if (document.fullscreenElement !== video) return;
@@ -61,7 +63,7 @@ export function VideoBlock(props: BlockProps): JSX.Element {
       </Show>
       </Show>
       <Caption text={caption()} part="block.video.caption" />
-      <Show when={view()}>{(v) => <MediaViewer list={v().list} at={v().at} onClose={() => setView(undefined)} />}</Show>
+      <Show when={view()}>{(v) => <MediaViewer list={v().list} at={v().at} onClose={(at) => zoomClose(() => (video ? mediaAt(video, at) : undefined), () => setView(undefined))} />}</Show>
     </figure>
   );
 }

@@ -95,7 +95,7 @@ fn log_lines(m: &Member, zone: &dyn Zone) -> String {
 }
 
 fn reporting(m: &Member, job: &CrewExt) -> String {
-    let quiet_job = job.job.nobody_waits();
+    let quiet_job = job.nobody_waits();
     let noun = if job.job == JobKind::Event { "job" } else { "check-in" };
     let quiet = if quiet_job {
         format!(

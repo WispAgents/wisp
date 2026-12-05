@@ -77,6 +77,55 @@
   @keyframes k-android-pb-under { from { opacity: 1; } }
   @keyframes k-android-fade-through { from { opacity: 0; transform: scale(0.92); } }
 
+  /* New task grows out of the FAB (M3 container transform, ADR-0165): the page is clipped to the FAB's box and colour
+     (motion/origin.ts keeps it) and opens to the screen, its content showing from 30 %; closing shrinks it back in */
+  :root[data-platform='android'] body[data-grow-from] [data-kit='frame'][data-behind][data-page='main'] [data-kit='frame-pane'][data-pane='main'] { animation: k-android-grow var(--dur-long) var(--ease-emph) both; }
+  :root[data-platform='android'] body[data-grow-from] [data-kit='frame'][data-behind][data-page='main'] [data-kit='frame-pane'][data-pane='main'] > * { animation: k-android-grow-content var(--dur-long) linear both; }
+  :root[data-platform='android'] [data-leaving='new-task'][data-leave-wrap] { position: fixed !important; inset: 0 !important; z-index: var(--z-overlay) !important; background: transparent !important; } /* !important: the frame's copy only holds the leaving page where it was */
+  :root[data-platform='android'] [data-leaving='new-task'] [data-kit='frame-pane'][data-pane='main'] { animation: k-android-fade-out var(--dur-short) var(--ease-emph-in) both !important; } /* !important: over the page's own entrance */
+  :root[data-platform='android'] body[data-grow-from] [data-leaving='new-task'] [data-kit='frame-pane'][data-pane='main'] { animation: k-android-shrink var(--dur-medium) var(--ease-emph) both !important; } /* !important: over the page's own entrance */
+  :root[data-platform='android'] body[data-grow-from] [data-leaving='new-task'] [data-kit='frame-pane'][data-pane='main'] > * { animation: k-android-shrink-content var(--dur-medium) linear both !important; } /* !important: over the page's own entrance */
+  /* the list stays under it while it grows (the stack shows one page): Frame leaves a copy of it as it was, under the
+     frame, whose own boxes let it show through until the page covers the screen */
+  :root[data-platform='android'] body[data-grow-from] > [data-leaving='under'] { z-index: -1 !important; animation: k-android-under var(--dur-long) linear both !important; } /* !important: under the page, over the generic copy's z-index */
+  :root[data-platform='android'] body[data-grow-from] [data-kit='frame'][data-behind][data-page='main'],
+  :root[data-platform='android'] body[data-grow-from] [data-kit='frame'][data-behind][data-page='main'] > [data-kit='frame-body'] { background: transparent; }
+  @keyframes k-android-under { to { opacity: 1; } }
+  @keyframes k-android-grow {
+    from { clip-path: inset(var(--k-from-t) var(--k-from-r) var(--k-from-b) var(--k-from-l) round var(--radius-lg)); background-color: var(--primary-container); }
+    to { clip-path: inset(var(--space-0) round var(--space-0)); }
+  }
+  @keyframes k-android-grow-content { from { opacity: 0; } 30% { opacity: 0; } }
+  @keyframes k-android-shrink {
+    from { clip-path: inset(var(--space-0) round var(--space-0)); }
+    to { clip-path: inset(var(--k-from-t) var(--k-from-r) var(--k-from-b) var(--k-from-l) round var(--radius-lg)); background-color: var(--primary-container); }
+  }
+  @keyframes k-android-shrink-content { 30% { opacity: 0; } to { opacity: 0; } }
+
+  /* the navigation bar's indicator grows out from its centre when a destination is picked (M3 navigation bar) */
+  :root[data-platform='android'] [data-kit='nav-item'][data-selected] [data-kit='nav-pill'] { isolation: isolate; background: transparent; }
+  :root[data-platform='android'] [data-kit='nav-item'][data-selected] [data-kit='nav-pill']::before {
+    content: '';
+    position: absolute;
+    inset: var(--space-0);
+    z-index: -1;
+    border-radius: inherit;
+    background: var(--primary-container);
+    animation: k-android-pill-in var(--dur-medium) var(--ease-emph-out);
+  }
+  :root[data-platform='android'] [data-leaving] [data-kit='nav-pill']::before { animation: none; } /* a copy shows the bar as it was */
+  @keyframes k-android-pill-in { from { clip-path: inset(var(--space-0) 30% round var(--radius-pill)); opacity: 0.6; } to { clip-path: inset(var(--space-0) round var(--radius-pill)); } }
+
+  /* a picture opens out of its thumbnail and closes back into it (motion/zoom.ts): one shared element, the page
+     cross-fading under it */
+  :root[data-platform='android']:active-view-transition-type(zoom-in) [data-zooming],
+  :root[data-platform='android']:active-view-transition-type(zoom-in) [data-kit='viewer-img'] { view-transition-name: media-zoom; }
+  :root[data-platform='android']:active-view-transition-type(zoom-out) [data-zooming],
+  :root[data-platform='android']:active-view-transition-type(zoom-out) [data-kit='viewer-img'] { view-transition-name: media-zoom; }
+  :root[data-platform='android']::view-transition-group(media-zoom) { animation-duration: var(--dur-medium); animation-timing-function: var(--ease-emph); }
+  :root[data-platform='android']::view-transition-old(media-zoom),
+  :root[data-platform='android']::view-transition-new(media-zoom) { animation-duration: var(--dur-short); height: 100%; object-fit: contain; }
+
   /* Menus, lists and popovers open the M3 way, from where they're anchored (Zag's --transform-origin), not the
      browser's small pop */
   :root[data-platform='android'] [data-kit='menu'][data-state='open'],
@@ -103,6 +152,12 @@
   @media (prefers-reduced-motion: reduce) {
     :root[data-platform='android'] [data-leaving],
     :root[data-platform='android'] [data-leaving] > [data-kit] { animation: none !important; }
+    :root[data-platform='android'] [data-leaving] [data-kit='frame-pane'],
+    :root[data-platform='android'] [data-leaving] [data-kit='frame-pane'] > *,
+    :root[data-platform='android'] body[data-grow-from] [data-kit='frame-pane'],
+    :root[data-platform='android'] body[data-grow-from] [data-kit='frame-pane'] > *,
+    :root[data-platform='android'] [data-kit='nav-pill']::before { animation: none !important; }
+    :root[data-platform='android']::view-transition-group(media-zoom) { animation: none; }
   }
   @keyframes k-android-sheet-out { to { transform: translateY(100%); } }
   @keyframes k-android-pop-in { from { opacity: 0; transform: scaleY(0.8); } }

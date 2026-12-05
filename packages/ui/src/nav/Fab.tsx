@@ -9,6 +9,7 @@
 // so any scroller inside (a VirtualList) drives it with no prop. One read of scrollTop per event, no write
 // but the one attribute when the state flips.
 import { createSignal, Match, onCleanup, onMount, Show, Switch, type JSX } from 'solid-js';
+import { rememberOrigin } from '../motion/origin.ts';
 import { flag, type KitProps, type PartName } from '../core/props.ts';
 import { Icon } from '../content/Icon.tsx';
 import type { IconName } from '../content/icons.ts';
@@ -73,7 +74,11 @@ function AndroidFab(props: FabProps): JSX.Element {
       aria-label={props.label}
       aria-hidden={away() ? 'true' : undefined}
       tabIndex={away() ? -1 : undefined}
-      onClick={() => props.onClick()}
+      onClick={() => {
+        // New task grows out of this box (ADR-0165)
+        rememberOrigin(el);
+        props.onClick();
+      }}
     >
       <Icon name={props.icon} />
       <Show when={!props.small}>
