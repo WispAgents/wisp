@@ -177,6 +177,8 @@ pub fn opts(argv: &[String]) -> Opts {
                 let name = inline.clone().or_else(|| it.next_if(|v| crate::args::factory_name(v)).cloned()).unwrap_or_default();
                 o.over.insert("factory".to_owned(), json!(name));
             }
+            // `wisp run <recipe> --parent <task>`: the recipe runs as a task under that one, in its folder (owner 2026-12-05)
+            "--parent" => _ = o.over.insert("parentId".to_owned(), json!(said(&k, val(&mut it), &mut o.bad))),
             "--agent" | "-a" | "--model" | "--effort" | "--mode" | "-m" => {
                 let key = match k.as_str() {
                     "--agent" | "-a" => "agent",
@@ -926,6 +928,14 @@ mod export_ask_tests {
     fn timeout_is_an_option_not_words() {
         let o = opts(&["01abc".to_owned(), "--wait".to_owned(), "--timeout".to_owned(), "4s".to_owned()]);
         assert_eq!((o.words, o.wait, o.timeout.as_deref()), (vec!["01abc".to_owned()], true, Some("4s")));
+    }
+
+    /// `wisp run merge --parent <task>` (owner 2026-12-05): the recipe runs under that task; the value is required.
+    #[test]
+    fn parent_puts_a_recipe_run_under_a_task() {
+        let o = opts(&["merge".to_owned(), "--parent".to_owned(), "t1".to_owned()]);
+        assert_eq!((o.words, o.over.get("parentId")), (vec!["merge".to_owned()], Some(&json!("t1"))));
+        assert!(opts(&["merge".to_owned(), "--parent".to_owned()]).bad.iter().any(|b| b.contains("--parent needs a value")));
     }
 
     /// Audit C5: `wisp export --format xml` wrote YAML and exited 0. A format wisp can't write is named, with the ones

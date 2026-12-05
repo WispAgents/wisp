@@ -1,13 +1,15 @@
 // A recipe from the launcher (v1 automations.js runRecipe, F-comp-37): a dialog with its prompt, a field for each
 // `{field}` it asks for, the project when it isn't tied to one (the launcher's pick first), and Run. Always waits for
 // Run, even with nothing to fill in, so a click on a recipe never launches it outright. Run starts it
-// (`automations.task.run`) and the dialog closes; a refusal keeps it open with why.
+// (`automations.task.run`) and the dialog closes; a refusal keeps it open with why. Opened from a task's reply box
+// (`parent`): it runs under that task, in its folder (no project to pick), and the task it made opens.
 import { createMemo, createResource, createSignal, For, Show, type JSX } from 'solid-js';
 import { defineCommand, homeSetting, type PeerId, type PluginClient } from '@wisp/client';
 import { PROJECT_ORDER, projectList, useRunWords, useShell } from '@wisp/shell';
 import { Button, Dialog, Field, Inline, Input, Select, Stack, Text, useSignal } from '@wisp/ui';
 import { t } from './i18n.ts';
 import { fieldsOf, runProject } from './recipe.ts';
+import { runOver } from './slash.ts';
 import './i18n/lazy.ts';
 
 export const RUN_VIEW = 'automations.run';
@@ -25,15 +27,15 @@ interface Declared {
 }
 
 const tasks = defineCommand<{ peer: PeerId }, Declared[]>({ id: 'automations.tasks', owner: (a) => a.peer, wire: () => ({}), optimistic: 'none', pending: 'the recipe' });
-const start = defineCommand<{ peer: PeerId; name: string; params: Record<string, string>; project: string }, unknown>({
+const start = defineCommand<{ peer: PeerId; name: string; params: Record<string, string>; project: string; parent?: string }, { id?: string } | null>({
   id: 'automations.task.run',
   owner: (a) => a.peer,
-  wire: (a) => ({ name: a.name, params: a.params, ...(a.project && { over: { project: a.project } }) }),
+  wire: (a) => ({ name: a.name, params: a.params, ...runOver(a.project, a.parent) }),
   optimistic: 'none',
   pending: 'Run',
 });
 
-export default function RecipeRun(props: { readonly client: PluginClient; readonly params: { name: string; project: string; values?: Record<string, string> } }): JSX.Element {
+export default function RecipeRun(props: { readonly client: PluginClient; readonly params: { name: string; project: string; parent?: string; values?: Record<string, string> } }): JSX.Element {
   // the run in the picker's words, never its ids (QA r15 #3)
   const shell = useShell();
   const runWords = useRunWords(shell);
@@ -62,8 +64,12 @@ export default function RecipeRun(props: { readonly client: PluginClient; readon
     if (busy() || missing()) return;
     setBusy(true);
     setError('');
-    const where = recipe()?.project ? '' : project();
-    c.run(start, { peer: c.home, name: props.params.name, params: values(), project: where }).then(close, (e: unknown) => {
+    const parent = props.params.parent;
+    const where = parent || recipe()?.project ? '' : project();
+    c.run(start, { peer: c.home, name: props.params.name, params: values(), project: where, ...(parent && { parent }) }).then((made) => {
+      close();
+      if (parent && made?.id) c.navigate({ t: 'openTask', id: (made.id.includes(':') ? made.id : `${c.home}:${made.id}`) as never });
+    }, (e: unknown) => {
       setBusy(false);
       setError(e instanceof Error ? e.message : String(e));
     });
@@ -96,7 +102,7 @@ export default function RecipeRun(props: { readonly client: PluginClient; readon
             </Field>
           )}
         </For>
-        <Show when={recipe() && !recipe()?.project}>
+        <Show when={recipe() && !recipe()?.project && !props.params.parent}>
           <Field label={say('automations.recipe.project')}>
             <Select
               aria-label={say('automations.recipe.project')}
