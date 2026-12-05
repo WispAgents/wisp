@@ -24,7 +24,9 @@ export default definePluginUi({
     defineExtension({ id: 'shell-task.turn', attachTo: { id: 'shell.turn:foot' }, component: lazy(() => import('./cards/TurnFoot.tsx')) }),
     // in each turn's trail, after its token count: the receipt's cache and plan share (ADR-0095)
     defineExtension({ id: 'shell-task.receipt', attachTo: { id: 'shell.turn:trail' }, component: lazy(() => import('./cards/TrailReceipt.tsx')) }),
-    // over the reply box: the agent's question (or a tool's approval) and the queued follow-ups
+    // under the last turn, in the feed: the agent's question (or a tool's approval); a long one scrolls with the turns
+    defineExtension({ id: 'shell-task.ask', attachTo: { id: 'shell.turn:foot' }, component: lazy(() => import('./cards/TurnAsk.tsx')), order: 50 }),
+    // over the reply box: the question only while the task has no turn yet
     defineExtension({ id: 'shell-task.foot', attachTo: { id: 'shell.task:foot' }, component: lazy(() => import('./foot/TaskFoot.tsx')) }),
     // over the reply box: the comments on lines waiting for the next follow-up (v1 comments.js tray)
     defineExtension({ id: 'shell-task.comments', attachTo: { id: 'shell.task:foot' }, component: lazy(() => import('./foot/CommentTray.tsx')) }),
