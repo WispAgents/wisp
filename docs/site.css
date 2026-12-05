@@ -216,6 +216,62 @@ html[data-way='cli'] [data-way-pick='cli'] { color: var(--fg); background: var(-
   .app-card.desk .window img { width: 100%; height: 100%; object-fit: cover; object-position: left top; }
 }
 
+/* Get the app: the dock picks a platform, its panel shows below (scripts/site.mjs appPage). One spacing scale:
+   head → dock 32px, dock → panel and panel → every download clamp(40px, 6vw, 64px). */
+.get-head { text-align: center; margin: 0 auto 32px; }
+.get-head h1 { margin: 0 auto 14px; }
+.get-head .lede { margin: 0 auto; }
+.dock { display: flex; width: fit-content; max-width: 100%; margin: 0 auto; gap: 4px; padding: 8px; border-radius: 22px; background: var(--card); border: 1px solid var(--line); box-shadow: var(--shadow); }
+.tile { position: relative; display: grid; justify-items: center; gap: 6px; min-width: 76px; padding: 12px 10px 10px; border: 0; border-radius: 14px; background: none; color: var(--muted); font: 600 0.8rem/1.2 var(--sans); white-space: nowrap; cursor: pointer; }
+.tile svg { width: 28px; height: 28px; color: var(--fg); }
+.tile:hover { color: var(--fg); background: color-mix(in srgb, var(--bg2) 60%, transparent); }
+.tile[aria-selected='true'] { color: var(--fg); background: var(--bg2); }
+.tile[aria-selected='true']::after { content: ''; position: absolute; bottom: 3px; width: 4px; height: 4px; border-radius: 50%; background: var(--accent); }
+/* a hairline between the computers, the phones and the terminal */
+#tab-android, #tab-terminal { margin-left: 9px; }
+#tab-android::before, #tab-terminal::before { content: ''; position: absolute; left: -7px; top: 14px; bottom: 14px; width: 1px; background: var(--line); }
+@media (prefers-reduced-motion: no-preference) { .tile { transition: transform 0.18s cubic-bezier(0.3, 1.5, 0.5, 1), background 0.15s, color 0.15s; } .tile:hover { transform: translateY(-3px); } }
+/* a phone shows its own first; a narrow screen gets two rows of three, never a scrolling dock */
+[data-device='phone'] .tile.t-phone { order: -1; }
+@media (max-width: 34em) {
+  .dock { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; }
+  .tile { min-width: 0; }
+  #tab-android, #tab-terminal { margin-left: 0; }
+  #tab-android::before, #tab-terminal::before { content: none; }
+}
+.panes { margin-top: clamp(40px, 6vw, 64px); }
+.pane { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(28px, 4vw, 56px); align-items: center; }
+.pane + .pane { margin-top: clamp(56px, 9vw, 104px); }
+html[data-os] .pane { display: none; margin-top: 0; }
+html[data-os='mac'] #pane-mac, html[data-os='windows'] #pane-windows, html[data-os='linux'] #pane-linux, html[data-os='android'] #pane-phone, html[data-os='iphone'] #pane-phone, html[data-os='terminal'] #pane-term { display: grid; }
+html[data-os='iphone'] .for-android, html:not([data-os='iphone']) .for-iphone { display: none; }
+.pane h2 { font-size: clamp(1.6rem, 3.2vw, 2.2rem); margin: 0 0 12px; }
+.pane-text > p.muted:not(.small) { margin: 0; }
+.pane-text > .small { margin: 0; }
+.pane-text .wl { margin: 22px 0 16px; }
+.pane-text .wl .msg:empty { min-height: 0; margin-top: -10px; }
+.pane-cta { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 24px 0 14px; }
+.btn.big { padding: 14px 24px; font-size: 1.08rem; }
+.btn.big svg { width: 20px; height: 20px; }
+.pane-shot { min-width: 0; }
+.pane-shot.is-phone { display: flex; justify-content: center; }
+.pane-shot .phone { width: min(62vw, 240px); }
+.pane-shot .term { font-size: 0.86rem; line-height: 1.7; margin: 0 0 12px; }
+.pane-shot > .small { margin: 0; }
+@media (max-width: 880px) { .pane { grid-template-columns: 1fr; } }
+@media (max-width: 34em) { .btn.big { padding: 13px 20px; font-size: 1rem; } .pane-cta { margin: 20px 0 12px; } }
+.sharel { display: inline-flex; align-items: center; gap: 6px; margin-top: 16px; padding: 0; border: 0; background: none; color: var(--muted); font: 500 0.88rem var(--sans); cursor: pointer; white-space: nowrap; }
+.sharel svg { width: 15px; height: 15px; }
+.sharel:hover { color: var(--fg); }
+.sharel[data-done] { color: var(--ok); }
+.sharel[data-done] span { display: none; }
+.sharel[data-done]::after { content: 'Copied'; }
+.alldl { margin-top: clamp(40px, 6vw, 64px); border: 1px solid var(--line); border-radius: var(--r); background: var(--card); padding: 0 20px; }
+.alldl summary { cursor: pointer; font-weight: 600; padding: 14px 0; }
+.alldl .table { margin-bottom: 12px; }
+.alldl > p { margin: 0 0 16px; }
+.get .alpha-note { text-align: center; margin-top: 20px; }
+
 /* the waitlist form */
 .wl { display: grid; gap: 10px; }
 .wl-row { display: flex; gap: 8px; flex-wrap: wrap; }

@@ -16,6 +16,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   emails you the link, which also shows in the dialog as a button and a QR code to scan. A *Get wisp on your phone*
   card on Home is there too, off by default (*Suggest it on Home* in that row). The site's form says the same
   (ADR-0169).
+- **A new Get the app page (trywisp.dev/app.html).** A dock of platforms (macOS, Windows, Linux, Android, iPhone,
+  Terminal) opens with the one you're on already picked, and a phone puts the phone apps first. Each platform shows one
+  main download (or the early access / waitlist form) with its screenshot; every build is still one click away under
+  *Every download*. Each platform has its own link to share, e.g. `trywisp.dev/app.html#android` (also `#iphone`,
+  `#mac`, `#windows`, `#linux`, `#terminal`), with **Copy link** in each panel.
 - **Recipes in a task's follow-up box.** Type `/` in a task's reply box and your recipes are listed after wisp's own
   commands. Sending `/name …` runs the recipe as a subtask of that task, in its folder (its worktree), with its agent
   unless the recipe names one, and opens it. So you can make your own `/merge`, `/review` or `/deploy`. A recipe that
