@@ -52,6 +52,14 @@ export interface AuthMethod {
   command?: string;
   args?: string[];
   env?: Record<string, string>;
+  /** a key method whose values are sent in `authenticate` (ADR-0166) */
+  inAuthenticate?: boolean;
+  /** one group of the boxes must be filled: Vertex AI's key, or its project and location (ADR-0167) */
+  oneOf?: string[][];
+  /** chosen with `authenticate {methodId}` before every session; its values are in the env (ADR-0167) */
+  select?: boolean;
+  /** without its key it reads Google Cloud's sign-in: wisp runs `gcloud auth application-default login` (ADR-0167) */
+  gcloud?: boolean;
 }
 
 export type FixKind = 'install' | 'args' | 'key' | 'retry';

@@ -85,7 +85,10 @@ export function signInMethods(test: DeepReadonly<TestResult> | undefined): DeepR
 }
 
 /** A key method's values, ready to send: every required one filled. `missing`: the first required one left empty. */
-export function keyValues(m: DeepReadonly<AuthMethod>, typed: Readonly<Record<string, string>>): { values: { key: string; value: string; secret: boolean }[]; missing?: string } {
+export function keyValues(
+  m: DeepReadonly<AuthMethod>,
+  typed: Readonly<Record<string, string>>,
+): { values: { key: string; value: string; secret: boolean }[]; missing?: string; oneOf?: string[][] } {
   const values: { key: string; value: string; secret: boolean }[] = [];
   for (const v of m.vars ?? []) {
     const value = (typed[v.name] ?? '').trim();
@@ -94,6 +97,17 @@ export function keyValues(m: DeepReadonly<AuthMethod>, typed: Readonly<Record<st
       continue;
     }
     values.push({ key: v.name, value, secret: v.secret });
+  }
+  // one group of its boxes filled (Vertex AI: the key, or the project and the location; ADR-0167): else the groups,
+  // as their boxes' labels
+  const groups = m.oneOf ?? [];
+  const filled = (g: readonly string[]): boolean => g.every((n) => values.some((v) => v.key === n));
+  if (groups.length > 0 && !groups.some(filled)) {
+    const label = (n: string): string => {
+      const v = (m.vars ?? []).find((x) => x.name === n);
+      return v?.label || n;
+    };
+    return { values, oneOf: groups.map((g) => g.map(label)) };
   }
   return { values };
 }

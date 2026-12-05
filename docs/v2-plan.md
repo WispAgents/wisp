@@ -513,7 +513,7 @@ turn. When a screen or feature contradicts one, that's a bug: fix it toward the 
   Tried with real registry agents (2026-12-04): Claude Agent ran a task; Gemini CLI's and Codex ACP's key-in-`authenticate`
   methods fixed, gateway methods hidden (ADR-0166); ACP agents named on the task screens; an agent says Checking…, not
   Ready, until its first Test answers (`HarnessFound.checking`, every untested agent Tested at start and on apply).
-  **To do:** Gemini's *Vertex AI* method.
+  Gemini's *Vertex AI* signs in with its env (ADR-0167).
   **To do:** map wisp's mode to the agent's ACP session modes (opencode runs shell without asking in Edits); binary archives
 
 ### 4.10 After v2 is 100 %

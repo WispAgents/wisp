@@ -45,6 +45,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- Other agents (ACP): Gemini CLI's *Vertex AI* asks for what it needs: an express-mode API key, or a Google Cloud
+  project and location. With a project and no Google Cloud sign-in on the computer, wisp runs Google's own login
+  (`gcloud auth application-default login`) in the same sign-in box. It used to say it signed in, then fail on the
+  first message (ADR-0167).
 - Other agents (ACP): an agent just added says *Checking…* in Settings → Agents and the picker until its first Test
   answers, instead of *Ready* and then *Signed out* a moment later. An agent that was never Tested (wisp stopped
   mid-Test, added from `wisp.yml`, its command changed) is Tested when wisp starts or when it's applied.

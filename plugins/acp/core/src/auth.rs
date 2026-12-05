@@ -22,7 +22,20 @@ use crate::rpc::{self, AUTH_REQUIRED, Incoming, METHOD_NOT_FOUND};
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct KeyAuth {
     pub method: String,
+    /// empty: the method is only chosen (`authenticate {methodId}`), its values are in the env (ADR-0167)
     pub key: String,
+}
+
+impl KeyAuth {
+    /// The first `authenticate`: the key as a string in `_meta`, or the method alone.
+    pub fn params(&self) -> Value {
+        authenticate_params(&self.method, Some(self.key.as_str()).filter(|k| !k.is_empty()))
+    }
+
+    /// The second try after a refusal: the key as `{apiKey}`; none without a key.
+    pub fn retry(&self) -> Option<Value> {
+        (!self.key.is_empty()).then(|| authenticate_params_object(&self.method, &self.key))
+    }
 }
 
 /// `authenticate`'s params: the method, and the key in `_meta` when there is one. ACP has no shape for it: Gemini CLI
@@ -128,9 +141,46 @@ fn method(m: &Value) -> Option<AuthMethod> {
             out.args = strings(&meta["args"]);
             out.env = env_of(&meta["env"]);
         }
+        _ if out.id == VERTEX_AI => vertex_ai(&mut out),
         _ => out.kind = AuthKind::Agent,
     }
     Some(out)
+}
+
+/// Gemini CLI's Vertex AI method id: an `agent` method by its shape, that reads only its env.
+pub const VERTEX_AI: &str = "vertex-ai";
+
+/// Gemini CLI's *Vertex AI* (ADR-0167): its `authenticate` takes no key and always says yes, and the first prompt fails
+/// unless its env has an express-mode key (`GOOGLE_API_KEY`), or a project and a location with Google Cloud's sign-in
+/// on the computer. Asked for like an env key method; `authenticate {vertex-ai}` before every session picks it.
+fn vertex_ai(out: &mut AuthMethod) {
+    let var = |name: &str, label: &str, secret: bool| AuthVar { name: name.to_owned(), label: label.to_owned(), secret, optional: true };
+    out.kind = AuthKind::Key;
+    out.vars = vec![
+        var("GOOGLE_API_KEY", "API key (express mode)", true),
+        var("GOOGLE_CLOUD_PROJECT", "Project", false),
+        var("GOOGLE_CLOUD_LOCATION", "Location (like us-central1)", false),
+    ];
+    out.one_of = vec![vec!["GOOGLE_API_KEY".to_owned()], vec!["GOOGLE_CLOUD_PROJECT".to_owned(), "GOOGLE_CLOUD_LOCATION".to_owned()]];
+    out.select = true;
+    out.gcloud = true;
+    "https://cloud.google.com/vertex-ai/generative-ai/docs/start/express-mode/overview".clone_into(&mut out.link);
+}
+
+/// A method's `one_of` (ADR-0167): the groups as their boxes' labels ("API key, or Project and Location") when no
+/// group is filled in `given` (the names with a value), else none.
+pub fn unfilled(m: &AuthMethod, given: &[&str]) -> Option<String> {
+    if m.one_of.is_empty() || m.one_of.iter().any(|g| g.iter().all(|n| given.contains(&n.as_str()))) {
+        return None;
+    }
+    let label = |n: &String| {
+        m.vars
+            .iter()
+            .find(|v| &v.name == n)
+            .map_or_else(|| n.clone(), |v| if v.label.is_empty() { v.name.clone() } else { v.label.clone() })
+    };
+    let groups: Vec<String> = m.one_of.iter().map(|g| g.iter().map(label).collect::<Vec<_>>().join(" and ")).collect();
+    Some(groups.join(", or "))
 }
 
 /// How an `agent` sign-in ended.
@@ -369,6 +419,36 @@ mod tests {
         assert_eq!(sent["method"], "session/new");
         let step = s.on_line(&json_line(&json!({ "jsonrpc": "2.0", "id": 2, "result": { "sessionId": "s" } })));
         assert_eq!(step.done, Some(Outcome::SignedIn));
+    }
+
+    /// Gemini CLI 0.72.0's "Vertex AI" says nothing of what it needs: its `authenticate` and `session/new` say yes with
+    /// no env, and the first prompt fails. Read as a key method: the express-mode key, or the project and location.
+    #[test]
+    fn vertex_ai_asks_for_its_key_or_its_project_and_location() {
+        let init = json!({ "authMethods": [{ "id": "vertex-ai", "name": "Vertex AI",
+            "description": "Use an API key with Vertex AI GenAI API" }] });
+        let m = &methods(&init)[0];
+        assert_eq!((m.kind, m.select, m.gcloud, m.in_authenticate), (AuthKind::Key, true, true, false));
+        assert_eq!(
+            m.vars.iter().map(|v| (v.name.as_str(), v.secret, v.optional)).collect::<Vec<_>>(),
+            [("GOOGLE_API_KEY", true, true), ("GOOGLE_CLOUD_PROJECT", false, true), ("GOOGLE_CLOUD_LOCATION", false, true)]
+        );
+        assert_eq!(unfilled(m, &["GOOGLE_API_KEY"]), None);
+        assert_eq!(unfilled(m, &["GOOGLE_CLOUD_PROJECT", "GOOGLE_CLOUD_LOCATION"]), None);
+        assert_eq!(
+            unfilled(m, &["GOOGLE_CLOUD_PROJECT"]).as_deref(),
+            Some("API key (express mode), or Project and Location (like us-central1)")
+        );
+        assert_eq!(unfilled(&AuthMethod::default(), &[]), None, "a method with no groups is never short of one");
+        // another agent's method that happens to have no type stays an agent method
+        let other = json!({ "authMethods": [{ "id": "vertex", "name": "Vertex" }] });
+        assert_eq!(methods(&other)[0].kind, AuthKind::Agent);
+        // chosen before every session, with no key and no second try
+        let chosen = KeyAuth { method: VERTEX_AI.into(), key: String::new() };
+        assert_eq!(chosen.params(), json!({ "methodId": "vertex-ai" }));
+        assert_eq!(chosen.retry(), None);
+        let keyed = KeyAuth { method: "m".into(), key: "k".into() };
+        assert_eq!(keyed.retry(), Some(json!({ "methodId": "m", "_meta": { "api-key": { "apiKey": "k" } } })));
     }
 
     #[test]

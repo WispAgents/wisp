@@ -21,4 +21,19 @@ command?: string, args?: Array<string>, env?: { [key in string]: string },
 /**
  * a key method whose one key goes in `authenticate`'s `_meta["api-key"]`, not in the env (ADR-0166)
  */
-inAuthenticate?: boolean, };
+inAuthenticate?: boolean, 
+/**
+ * a key method whose boxes are each optional but one group of them must be filled (Vertex AI: its API key, or
+ * its project and location; ADR-0167)
+ */
+oneOf?: Array<Array<string>>, 
+/**
+ * a key method whose values go in the env and which is also chosen with `authenticate {methodId}` before every
+ * session: the agent keeps one chosen method in its own settings (Gemini CLI), not this one (ADR-0167)
+ */
+select?: boolean, 
+/**
+ * without its API key it reads Google Cloud's sign-in (application default credentials): wisp runs
+ * `gcloud auth application-default login` when this computer has none (ADR-0167)
+ */
+gcloud?: boolean, };

@@ -68,14 +68,14 @@ impl Probe {
                 self.result.methods = crate::auth::methods(&v);
                 self.result.auth = self.result.methods.iter().map(|m| m.name.clone()).collect();
                 match &self.auth {
-                    Some(a) => step.send.push(rpc::request(2, "authenticate", &crate::auth::authenticate_params(&a.method, Some(&a.key)))),
+                    Some(a) => step.send.push(rpc::request(2, "authenticate", &a.params())),
                     None => self.open(&mut step),
                 }
             }
-            Some(Incoming::Response { id: 2, result: Err(_) }) if self.auth.is_some() => {
+            Some(Incoming::Response { id: 2, result: Err(_) }) if self.auth.as_ref().and_then(crate::auth::KeyAuth::retry).is_some() => {
                 // not that shape: once more as `{apiKey}` (ADR-0166)
-                let a = self.auth.clone().unwrap_or_default();
-                step.send.push(rpc::request(3, "authenticate", &crate::auth::authenticate_params_object(&a.method, &a.key)));
+                let again = self.auth.as_ref().and_then(crate::auth::KeyAuth::retry).unwrap_or_default();
+                step.send.push(rpc::request(3, "authenticate", &again));
             }
             Some(Incoming::Response { id: 2 | 3, result }) if self.auth.is_some() => match result {
                 Ok(_) => self.open(&mut step),

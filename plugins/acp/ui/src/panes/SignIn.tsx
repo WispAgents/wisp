@@ -101,7 +101,8 @@ export function SignInSteps(props: { readonly c: PluginClient; readonly row: Dee
             paste={s().live && s().input}
             error={s().live ? undefined : s().error}
             labels={{
-              starting: m.kind === 'terminal' ? t('acp.signIn.startingLogin') : t('acp.signIn.startingAgent', { name: r().name }),
+              // a key method's login (Vertex AI's Google Cloud sign-in, ADR-0167) runs as a terminal one does
+              starting: m.kind === 'agent' ? t('acp.signIn.startingAgent', { name: r().name }) : t('acp.signIn.startingLogin'),
               openStep: t('acp.signIn.openStep'),
               open: t('acp.signIn.open'),
               codeStep: t('acp.signIn.codeStep'),
@@ -168,10 +169,15 @@ function KeyBoxes(props: { readonly c: PluginClient; readonly row: DeepReadonly<
   const shell = useShell();
   const [typed, setTyped] = createSignal<Record<string, string>>({});
   const [missing, setMissing] = createSignal<string | undefined>();
+  const [oneOf, setOneOf] = createSignal<string | undefined>();
   const save = (): void => {
     const k = keyValues(props.method, typed());
     if (k.missing) {
       setMissing(k.missing);
+      return;
+    }
+    if (k.oneOf) {
+      setOneOf(t('acp.signIn.oneOf', { groups: k.oneOf.map((g) => g.join(t('acp.signIn.and'))).join(t('acp.signIn.or')) }));
       return;
     }
     props.onDone();
@@ -191,7 +197,8 @@ function KeyBoxes(props: { readonly c: PluginClient; readonly row: DeepReadonly<
               // the boxes open on a click, after the page loaded: the autofocus attribute alone does nothing then
               ref={(el) => i() === 0 && queueMicrotask(() => el.focus({ preventScroll: true }))}
               type={v.secret ? 'password' : 'text'}
-              placeholder={v.optional ? t('acp.signIn.optional') : v.name}
+              // boxes of a "one of" method aren't optional one by one: each shows its name
+              placeholder={v.optional && !props.method.oneOf?.length ? t('acp.signIn.optional') : v.name}
               value={typed()[v.name] ?? ''}
               onInput={(x) => setTyped({ ...typed(), [v.name]: x })}
               onKeyDown={(e) => e.key === 'Enter' && save()}
@@ -199,6 +206,13 @@ function KeyBoxes(props: { readonly c: PluginClient; readonly row: DeepReadonly<
           </Field>
         )}
       </For>
+      <Show when={oneOf()}>
+        {(why) => (
+          <Text size="sm" tone="bad" part="acp.signIn.oneOf">
+            {why()}
+          </Text>
+        )}
+      </Show>
       <Inline gap="3" justify="end">
         <Show when={props.method.link}>
           {(link) => (
