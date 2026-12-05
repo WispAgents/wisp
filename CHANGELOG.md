@@ -7,6 +7,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **wisp on iPhone (TestFlight).** The phone app now has an iPhone build: sign in to wisp Cloud and open your cloud
+  computer and the computers you added to it, as on Android. Each build from main goes to TestFlight for the team;
+  computers over SSH aren't in the iPhone app yet (ADR-0173).
 - **Password sign-in for app store reviewers (grid).** A grid can set `auth.reviewer` in grid.json (a username and a
   password hash from `wisp-grid hash-password`) so Google Play's and Apple's reviewers sign in to one account at
   `/signin/password`; off unless set, 5 tries a minute per address (ADR-0170).

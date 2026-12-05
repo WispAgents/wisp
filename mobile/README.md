@@ -1,4 +1,4 @@
-# wisp for Android (prototype)
+# wisp for Android and iPhone
 
 wisp on your phone, for your own computers. Sign in to wisp Cloud once and every computer you
 added to it (from Machines on that computer) is listed; or add one over SSH (its address and your
@@ -26,6 +26,14 @@ android/app/src/main/java/dev/trywisp/mobile/
   TunnelService.java keeps the app running while connected (foreground service)
   MainActivity.java  window.wispAndroid: notifications for wisp's page; Alerts.java posts them
 ```
+
+## iPhone
+
+`ios/` is the same page in a Capacitor iPhone app (ADR-0173): `npm run sync:ios` builds `web/` into `www/` and copies
+it in. Its native side is `ios/App/App/WispSshPlugin.swift`: wisp Cloud computers (device tokens in the Keychain),
+Safari for sign-in and the share sheet. SSH computers aren't in the iPhone app yet. There's no Xcode needed here:
+`.github/workflows/ios.yml` builds it on macOS, archives it signed on this repo's PRs, and uploads every main build to
+TestFlight (`gh workflow run ios` by hand). With Xcode, `npm run open:ios` opens the project.
 
 ## wisp Cloud
 

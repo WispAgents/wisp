@@ -249,6 +249,25 @@ describe('the phone apps’ native seams (ADR-0065 step 8)', () => {
 
 // Android's Share had no way out (no Share plugin in the build, no navigator.share in the System WebView): every Share
 // was a silent copy. The app's own chooser (WispSsh.share) comes first; an app without it falls back as before
+describe('links out of the iPhone app', () => {
+  it('the_iphone_app_opens_a_link_in_safari_through_its_plugin_and_a_tab_without_it', async () => {
+    const asked: unknown[] = [];
+    const w = fakeWindow({ cap: native('ios', { WispSsh: { openExternal: async (a) => void asked.push(a) } }) });
+    detectPlatform(w).openExternal('https://grid.trywisp.dev/auth/github/start');
+    expect(asked).toEqual([{ url: 'https://grid.trywisp.dev/auth/github/start' }]);
+    expect(w.opened).toEqual([]);
+    // a refusal (or an app without the plugin) still opens it
+    const refused = fakeWindow({ cap: native('ios', { WispSsh: { openExternal: () => Promise.reject(new Error('Not a web address.')) } }) });
+    detectPlatform(refused).openExternal('https://example.com/a');
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(refused.opened).toEqual(['https://example.com/a']);
+    const old = fakeWindow({ cap: native('ios') });
+    detectPlatform(old).openExternal('https://example.com/b');
+    expect(old.opened).toEqual(['https://example.com/b']);
+  });
+});
+
 describe('share in the Android app', () => {
   it('the_app_s_own_share_sheet_takes_a_share', async () => {
     const asked: unknown[] = [];
