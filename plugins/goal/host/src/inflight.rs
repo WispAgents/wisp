@@ -16,10 +16,17 @@ struct Run {
     machine: Option<String>,
 }
 
-/// Each task's judges' runs under way, and the tasks whose round was halted (you stopped the task it held in Working:
-/// its votes, cut short, decide nothing).
+/// Each task's judges' runs under way, the tasks whose round was halted (you stopped the task it held in Working:
+/// its votes, cut short, decide nothing), and the rounds begun while `recover` still runs.
 #[derive(Debug, Clone, Default)]
-pub struct Inflight(Arc<Mutex<HashMap<String, Vec<Run>>>>, Arc<Mutex<std::collections::HashSet<String>>>);
+pub struct Inflight(Arc<Mutex<HashMap<String, Vec<Run>>>>, Arc<Mutex<std::collections::HashSet<String>>>, Arc<Mutex<Booting>>);
+
+/// Until `recover` is done: the tasks whose round this process began. Their `judging` is live, not a restart's leftover.
+#[derive(Debug, Default)]
+struct Booting {
+    done: bool,
+    began: std::collections::HashSet<String>,
+}
 
 /// A run's place in [`Inflight`], gone with the judge however it ends.
 pub(crate) struct Held {
@@ -57,6 +64,26 @@ impl Inflight {
     /// Whether `task`'s round was halted, the mark cleared (a new round starts unhalted).
     pub(crate) fn take_halt(&self, task: &str) -> bool {
         self.1.lock().unwrap_or_else(PoisonError::into_inner).remove(task)
+    }
+
+    /// `task`'s round begins here (before it writes `judging`): `recover`, still running, leaves it alone.
+    pub(crate) fn begin(&self, task: &str) {
+        let mut b = self.2.lock().unwrap_or_else(PoisonError::into_inner);
+        if !b.done {
+            b.began.insert(task.to_owned());
+        }
+    }
+
+    /// Whether this process began a round of `task` since it started (only asked while `recover` runs).
+    pub(crate) fn began(&self, task: &str) -> bool {
+        self.2.lock().unwrap_or_else(PoisonError::into_inner).began.contains(task)
+    }
+
+    /// `recover` is done: rounds begun from now on aren't tracked.
+    pub(crate) fn booted(&self) {
+        let mut b = self.2.lock().unwrap_or_else(PoisonError::into_inner);
+        b.done = true;
+        b.began.clear();
     }
 
     /// `run` (on `machine`) is about to judge `task`'s goal: a stop from here on reaches it.
