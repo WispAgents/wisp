@@ -1,7 +1,8 @@
 // `/<recipe>` in New task's box (owner 2026-12-04: the New recipe dialog names a recipe `/Release`, so typing it must run
 // it): which recipe the text names, the values its words give the fields, and the / menu's rows.
 import { expect, test } from 'vitest';
-import { recipeItems, slashRecipe, words } from '../src/slash.ts';
+import type { PluginClient } from '@wisp/client';
+import { forgetRecipes, recipeItems, recipeUnder, replyRecipeSource, runOver, slashRecipe, words } from '../src/slash.ts';
 import { parseRun } from '../src/recipe.ts';
 
 const RECIPES = [
@@ -44,4 +45,60 @@ test('the / menu lists the recipes that match, the name’s start first, with th
   expect(recipeItems(RECIPES, 'fix')[0]).not.toHaveProperty('detail');
   // a word after the name: the menu steps aside so Enter sends what was typed
   expect(recipeItems(RECIPES, 'Release 2.4.0')).toEqual([]);
+});
+
+test('run from a task’s reply box: under that task, in its folder; else the project picked, else nothing laid over', () => {
+  expect(runOver('/w', 'task-1')).toEqual({ over: { parentId: 'task-1', project: null } });
+  expect(runOver('/w', undefined)).toEqual({ over: { project: '/w' } });
+  expect(runOver('', undefined)).toEqual({});
+  expect(parseRun({ name: 'Merge', project: '', parent: 'task-1' })).toEqual({ name: 'Merge', project: '', parent: 'task-1' });
+  expect(parseRun({ name: 'Merge', project: '', parent: '' })).toEqual({ name: 'Merge', project: '' });
+});
+
+/** A plugin client that answers `automations.tasks` with `recipes` and records the rest. */
+function fakeClient(recipes: readonly { name: string; prompt: string }[], made: { id?: string } | Error = { id: 'sub-1' }) {
+  const runs: { id: string; args: Record<string, unknown> }[] = [];
+  const went: unknown[] = [];
+  const client = {
+    home: 'laptop',
+    navigate: (i: unknown) => void went.push(i),
+    run: (cmd: { id: string }, args: Record<string, unknown>) => {
+      runs.push({ id: cmd.id, args });
+      if (cmd.id === 'automations.tasks') return Promise.resolve(recipes);
+      return made instanceof Error ? Promise.reject(made) : Promise.resolve(made);
+    },
+  };
+  return { client: client as unknown as PluginClient, runs, went };
+}
+
+const tick = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
+
+test('/name in a reply box runs the recipe under the open task and opens it; other /words are the agent’s', async () => {
+  const f = fakeClient([{ name: 'merge', prompt: 'Merge this task’s PR.' }, { name: 'review', prompt: 'Review {what}.' }]);
+  // the menu reads the recipes once (every few seconds at most)
+  replyRecipeSource.items('', { client: f.client, task: 'laptop:task-1', peer: 'laptop' });
+  await tick();
+  expect(recipeUnder('/compact', { client: f.client, task: 'laptop:task-1' })).toBe(false);
+  expect(recipeUnder('/merge', { client: f.client, task: 'laptop:task-1' })).toBe(true);
+  await tick();
+  expect(f.runs.at(-1)).toMatchObject({ id: 'automations.task.run', args: { peer: 'laptop', name: 'merge', words: [], parent: 'task-1' } });
+  expect(f.went.at(-1)).toEqual({ t: 'openTask', id: 'laptop:sub-1' });
+  // a field left out: the Run dialog, for this task, with what was typed
+  expect(recipeUnder('/review', { client: f.client, task: 'laptop:task-1' })).toBe(true);
+  expect(f.went.at(-1)).toMatchObject({ t: 'openOverlay', overlay: { id: 'automations.run', params: { name: 'review', parent: 'task-1' } } });
+  // a time picked: Send later keeps it; a task on another computer: not this wisp's recipes
+  expect(recipeUnder('/merge', { client: f.client, task: 'laptop:task-1', launch: { at: 1 } })).toBe(false);
+  expect(recipeUnder('/merge', { client: f.client, task: 'desk:task-9' })).toBe(false);
+  expect(replyRecipeSource.items('', { client: f.client, task: 'desk:task-9', peer: 'desk' })).toEqual([]);
+});
+
+test('a refused reply-box run puts the text back', async () => {
+  const f = fakeClient([{ name: 'merge', prompt: 'Merge it.' }], new Error('no'));
+  forgetRecipes();
+  replyRecipeSource.items('', { client: f.client, task: 'laptop:task-1', peer: 'laptop' });
+  await tick();
+  let back = '';
+  expect(recipeUnder('/merge now', { client: f.client, task: 'laptop:task-1', restore: (t) => void (back = t) })).toBe(true);
+  await tick();
+  expect(back).toBe('/merge now');
 });

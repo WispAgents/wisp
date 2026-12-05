@@ -19,7 +19,12 @@ A recipe is a saved prompt. A `{word}` in it becomes a field you fill in when yo
 <Tabs syncKey="way">
 <TabItem label="Desktop app">
 On a task, **⋯** at its top right → **Task options › Save as recipe…**. Or **⌘K** → **Settings** → Agents →
-**Automations** → Recipes → **Manage** → **New recipe**. Run one from **+** → **Recipes** in New task's footer.
+**Automations** → Recipes → **Manage** → **New recipe**. Run one from **+** → **Recipes** in New task's footer, or
+type `/` and its name in New task's box (`/release 2.1.0`).
+
+In a task's reply box, `/name` runs the recipe as a **subtask of that task**, in its folder, and opens it. Make your
+own `/merge` ("Merge this task's PR once its checks pass") or `/review` ("Review the changes in this folder against
+main"), and send them as a follow-up on any task. A `/word` that names no recipe goes to the task's agent as before.
 
 In the browser (`wisp --browser`, or your cloud wisp) it's the same window, menus and keys.
 
@@ -27,7 +32,7 @@ In the browser (`wisp --browser`, or your cloud wisp) it's the same window, menu
 </TabItem>
 <TabItem label="Phone app">
 On a task, **⋯** (iPhone) or **⋮** (Android) in its top bar → **Keep and copy › Save as recipe…**. Run one from New
-task: **⋯** (More options) → **Recipes**.
+task: **⋯** (More options) → **Recipes**. In a task's reply box, `/name` runs one as a subtask of that task.
 </TabItem>
 <TabItem label="TUI">
 **Ctrl-K** and type the recipe's name, or send `/automations task run --name release`.
@@ -36,6 +41,7 @@ task: **⋯** (More options) → **Recipes**.
 ```sh
 wisp recipes                  # list them
 wisp run release 2.1.0        # values fill its {params} in order, or key=value
+wisp run merge --parent <task>  # as a subtask of that task, in its folder
 ```
 </TabItem>
 </Tabs>
