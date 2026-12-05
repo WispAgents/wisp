@@ -94,6 +94,11 @@ pub struct HarnessFound {
     /// the program it found (harness watch pins it; the launch uses it)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bin: Option<String>,
+    /// found, but its own check hasn't answered yet (an ACP agent before its first Test): its row on the `harnesses`
+    /// topic stays `checking`, never Ready, and the harness asks for a detection again once it knows. Additive
+    /// (2026-12-05).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub checking: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]

@@ -45,6 +45,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- Other agents (ACP): an agent just added says *Checking…* in Settings → Agents and the picker until its first Test
+  answers, instead of *Ready* and then *Signed out* a moment later. An agent that was never Tested (wisp stopped
+  mid-Test, added from `wisp.yml`, its command changed) is Tested when wisp starts or when it's applied.
 - Ship it pressed the moment a task finishes no longer says *Still working*: ship asks the runtime instead of
   waiting for its own turn-ended handler to catch up.
 - **Check in now opens the check-in task.** Tapping *Check in now* on a crew member's page on Android, iPhone, web,

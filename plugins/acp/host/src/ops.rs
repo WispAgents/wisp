@@ -1,7 +1,7 @@
 //! Settings → Agents' commands (ADR-0158 §5): the registry, add, change, remove, test, and the rows it reads.
 
 use std::collections::BTreeMap;
-use std::sync::PoisonError;
+use std::sync::{Arc, PoisonError};
 
 use serde_json::Value;
 use wisp_acp_api::{AcpView, AddArgs, AgentRow, EnvVar, RegistryEntry, RegistryView, TestResult, UpdateArgs, env_plan};
@@ -279,8 +279,8 @@ pub(crate) async fn add(st: &State, a: AddArgs) -> Result<AgentRow> {
     let (env, put, drop) = env_plan(&id, &a.env, &spec.env);
     spec.env = env;
     write_secrets(&st.ctx, &put, &drop).await?;
+    // the kind's apply Tests it, as it does every agent with no Test yet
     apply(st, OpKind::Create, &id, &spec, None).await?;
-    test_later(st, &id);
     Ok(row(st, &id, &spec, None).await)
 }
 
@@ -309,14 +309,13 @@ pub(crate) async fn update(st: &State, a: UpdateArgs) -> Result<AgentRow> {
     let (env, put, drop) = env_plan(&a.id, &a.env, &prev.env);
     spec.env = env;
     write_secrets(&st.ctx, &put, &drop).await?;
-    apply(st, OpKind::Update, &a.id, &spec, Some(&prev)).await?;
-    let changed_launch = spec.command != prev.command || spec.args != prev.args || spec.env != prev.env;
-    if changed_launch {
-        if let Ok(s) = st.store() {
-            let _ = store::del_memo(&s, &store::test_key(&a.id)).await;
-        }
-        test_later(st, &a.id);
+    // a new launch drops the last Test first, so the apply shows it Checking and Tests it again
+    if (spec.command != prev.command || spec.args != prev.args || spec.env != prev.env)
+        && let Ok(s) = st.store()
+    {
+        let _ = store::del_memo(&s, &store::test_key(&a.id)).await;
     }
+    apply(st, OpKind::Update, &a.id, &spec, Some(&prev)).await?;
     let test = match st.store() {
         Ok(s) => store::test_of(&s, &a.id).await,
         Err(_) => None,
@@ -339,13 +338,30 @@ pub(crate) async fn remove(st: &State, id: &str) -> Result<AcpView> {
     Ok(view(st).await)
 }
 
-fn test_later(st: &State, id: &str) {
-    let (ctx, id) = (st.ctx.clone(), id.to_owned());
-    st.ctx.spawn(async move {
-        if let Err(e) = ctx.run::<wisp_acp_api::Test>(&ctx.root_call(), wisp_acp_api::IdArgs { id: id.clone() }).await {
-            tracing::warn!(agent = %id, error = %e.message, "acp: the test after a change");
+/// Every agent that's on and has no Test yet (just added, its launch changed, wisp stopped mid-Test, the switch turned
+/// on) is Tested: its row says Checking until then, never Ready.
+pub(crate) async fn test_untested(st: &Arc<State>) {
+    if !st.on() {
+        return;
+    }
+    let Ok(store) = st.store() else { return };
+    for (id, spec) in st.specs().await {
+        if !spec.on() || store::test_of(&store, &id).await.is_some() {
+            continue;
         }
-    });
+        // marked at once, so a second apply in the meantime doesn't start another
+        if !st.testing.lock().unwrap_or_else(PoisonError::into_inner).insert(id.clone()) {
+            continue;
+        }
+        let st2 = st.clone();
+        st.ctx.spawn(async move {
+            if let Err(e) = test(&st2, &id).await {
+                // it never started (removed meanwhile): don't leave it marked
+                st2.testing.lock().unwrap_or_else(PoisonError::into_inner).remove(&id);
+                tracing::warn!(agent = %id, error = %e.message, "acp: the first test");
+            }
+        });
+    }
 }
 
 /// `acp.test`: the handshake; its outcome kept, the harness rebuilt with it (version, signed out), detection asked.
