@@ -1,4 +1,4 @@
-// Get wisp on your phone (ADR-0168; the owner's pick C, 2026-12-05): one row per phone, one button each. iPhone joins
+// Get wisp on your phone (ADR-0169; the owner's pick C, 2026-12-05): one row per phone, one button each. iPhone joins
 // its waitlist; Android asks for early access, and wisp's grid adds the address to the Play testers and emails the
 // link, which shows here too, as a button and a QR code. The address is shown, not asked, when wisp knows it (the one
 // last used, else the signed-in grid account's); Change turns it into a field. Opened from Home's card and Settings →

@@ -1,4 +1,4 @@
-//! The phone apps from inside wisp (ADR-0168): Home's set-up card and Settings → General's Phone app row open one
+//! The phone apps from inside wisp (ADR-0169): Home's set-up card and Settings → General's Phone app row open one
 //! dialog that joins the iPhone app's waitlist or asks for the Android app's early access, without the site. Both go
 //! to wisp's own grid's `POST /api/waitlist` (the list trywisp.dev's form fills), whatever grid this wisp is signed
 //! in to, or none: the phone apps are wisp's, not a team grid's. For Android the grid adds the address to the Play testers

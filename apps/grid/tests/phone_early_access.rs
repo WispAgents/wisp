@@ -1,4 +1,4 @@
-//! The Android app's early access, end to end (ADR-0168): a post to `/api/waitlist` for Android puts the address in
+//! The Android app's early access, end to end (ADR-0169): a post to `/api/waitlist` for Android puts the address in
 //! the Play testers group (Cloud Identity) and emails it the opt-in link (Resend), and answers `added` with the link;
 //! iPhone stays a list. A stand-in plays Google and Resend.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]

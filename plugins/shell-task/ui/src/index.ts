@@ -7,6 +7,7 @@ import { defineExtension, definePluginUi, defineView } from './define.ts';
 import { TAB_VIEW, TERM_VIEW, WATCH_VIEW, isTui } from './open-task.ts';
 import { CATALOGUE } from './i18n/index.ts';
 import { CONTINUE_VIEW, viewParams } from './continue/view.ts';
+import { mayShow } from './vendor-down/gate.ts';
 
 export { CATALOGUE };
 export type * from './types.ts';
@@ -23,13 +24,18 @@ export default definePluginUi({
     defineExtension({ id: 'shell-task.turn', attachTo: { id: 'shell.turn:foot' }, component: lazy(() => import('./cards/TurnFoot.tsx')) }),
     // in each turn's trail, after its token count: the receipt's cache and plan share (ADR-0095)
     defineExtension({ id: 'shell-task.receipt', attachTo: { id: 'shell.turn:trail' }, component: lazy(() => import('./cards/TrailReceipt.tsx')) }),
-    // over the reply box: the agent's question (or a tool's approval) and the queued follow-ups
+    // under the last turn, in the feed: the agent's question (or a tool's approval); a long one scrolls with the turns
+    defineExtension({ id: 'shell-task.ask', attachTo: { id: 'shell.turn:foot' }, component: lazy(() => import('./cards/TurnAsk.tsx')), order: 50 }),
+    // over the reply box: the question only while the task has no turn yet
     defineExtension({ id: 'shell-task.foot', attachTo: { id: 'shell.task:foot' }, component: lazy(() => import('./foot/TaskFoot.tsx')) }),
     // over the reply box: the comments on lines waiting for the next follow-up (v1 comments.js tray)
     defineExtension({ id: 'shell-task.comments', attachTo: { id: 'shell.task:foot' }, component: lazy(() => import('./foot/CommentTray.tsx')) }),
     // the agent opened a watch while you look at its task: the Watch tab opens beside it (v1 panel.js)
     defineExtension({ id: 'shell-task.watch-open', attachTo: { id: 'shell.task:foot' }, component: lazy(() => import('./foot/WatchOpen.tsx')) }),
     // a terminal task's CLI is its body, edge to edge under its head (v1 .tui-term)
+    // a vendor not answering (ADR-0168): the card at the head of Home's Needs you, and on a phone at the top of Tasks
+    defineExtension({ id: 'shell-task.vendor-down', attachTo: { id: 'shell.home:needs' }, if: (p) => mayShow(p.client), component: lazy(() => import('./vendor-down/VendorDown.tsx')) }),
+    defineExtension({ id: 'shell-task.vendor-down-list', attachTo: { id: 'shell.list:top' }, if: (p) => mayShow(p.client), component: lazy(() => import('./vendor-down/ListVendorDown.tsx')) }),
     defineExtension({ id: 'shell-task.term-screen', attachTo: { id: 'shell.task:screen' }, if: (p) => isTui(p.session?.()), component: lazy(() => import('./foot/TermScreen.tsx')) }),
   ],
   // Run app and Watch in a task's row menu, the comments' prompt source and Open file…: loaded as the first screen

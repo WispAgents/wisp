@@ -938,7 +938,12 @@ async fn run_recipe(
     // as the prompt "nosuchrecipe" (audit A #16). Several plain words are a prompt (`wisp run the tests`).
     // One quoted argument with spaces (`wisp run "the tests"`) is a prompt too, never a recipe name.
     let named = (rest.is_empty() && !name.contains(char::is_whitespace)) || !kv.is_empty();
-    match c.cmd("automations.task.run", json!({ "name": name, "params": kv, "words": rest, "over": o.over })).await {
+    // under a task (`--parent`): its folder, never the recipe's project (as `/name` in the task's reply box)
+    let mut over = o.over.clone();
+    if over.contains_key("parentId") {
+        over.entry("project").or_insert(Value::Null);
+    }
+    match c.cmd("automations.task.run", json!({ "name": name, "params": kv, "words": rest, "over": over })).await {
         Ok(v) => {
             let id = s(&v, "id").to_owned();
             started(

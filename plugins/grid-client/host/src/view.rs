@@ -23,7 +23,7 @@ const MIGRATIONS: &[Migration] = &[
     Migration::sql(3, "ALTER TABLE grid_client_cloud ADD COLUMN preview TEXT NOT NULL DEFAULT '';"),
     // docs/ux/2026-11-18-grid.md #9: in a grid box, the grid's own address
     Migration::sql(4, "ALTER TABLE grid_client_cloud ADD COLUMN home TEXT NOT NULL DEFAULT '';"),
-    // ADR-0168: where this wisp's person stands with the phone apps (Home's card leaves, Settings' row says it)
+    // ADR-0169: where this wisp's person stands with the phone apps (Home's card leaves, Settings' row says it)
     Migration::sql(5, "ALTER TABLE grid_client_cloud ADD COLUMN phone TEXT;"),
 ];
 

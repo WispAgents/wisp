@@ -10,7 +10,7 @@
 //!   `hostd.container.boxd`: boxd's socket) or as processes here (`"process"`). Runs until SIGTERM or Ctrl-C.
 //!
 //! - `wisp-grid hash-password`: reads a password on stdin and prints its hash for grid.json's
-//!   `auth.reviewer.passwordHash` (ADR-0169).
+//!   `auth.reviewer.passwordHash` (ADR-0170).
 //!
 //! - `wisp-grid waitlist [--data DIR]`: who's waiting for a seat or for the phone apps, and who wants more machines (Add a cloud machine).
 //!

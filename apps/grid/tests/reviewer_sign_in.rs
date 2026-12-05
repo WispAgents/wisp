@@ -1,4 +1,4 @@
-//! The reviewer's sign-in (ADR-0169): grid.json's `auth.reviewer` signs one username and password in to one account,
+//! The reviewer's sign-in (ADR-0170): grid.json's `auth.reviewer` signs one username and password in to one account,
 //! for app store reviewers who can't use their own. Off: no link, 404. On: a link on /signin, a wrong password is
 //! refused, the right one signs in to the same account each time, and guesses are counted per address.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]

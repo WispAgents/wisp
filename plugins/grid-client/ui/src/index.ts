@@ -17,10 +17,10 @@ const ui: PluginUiDef = {
     defineExtension({ id: 'grid-client.machines', attachTo: { id: 'shell.settings:machines' }, component: lazy(() => import('./panes/Reach.tsx')) }),
     // Machines → Add to your phone's first way (ADR-0161): sign in first, then the QR that signs the phone in
     defineExtension({ id: 'grid-client.phone', attachTo: { id: 'shell.settings:phone' }, component: lazy(() => import('./panes/PhoneGrid.tsx')) }),
-    // Settings → General's Phone app row (ADR-0168): where you stand with the phone apps, Get it, and Home's switch
+    // Settings → General's Phone app row (ADR-0169): where you stand with the phone apps, Get it, and Home's switch
     defineExtension({ id: 'grid-client.phoneApp', attachTo: { id: 'shell.settings:general' }, component: lazy(() => import('./panes/PhoneRow.tsx')) }),
   ],
-  // Get wisp on your phone (ADR-0168): the iPhone waitlist and Android's early access, from Home's card or Settings
+  // Get wisp on your phone (ADR-0169): the iPhone waitlist and Android's early access, from Home's card or Settings
   views: [defineView({ kind: VIEW_PHONE, slot: 'overlay', overlay: 'dialog', parse: () => null, title: () => t('grid-client.phoneApp.title'), component: lazy(() => import('./panes/PhoneApp.tsx')) })],
   // a box's localhost in an answer's preview block, at the grid's preview address (ADR-0064)
   previewAddresses: [{ id: 'grid-client.box', map: previewAddress }],
@@ -37,7 +37,7 @@ const ui: PluginUiDef = {
       offered: (c) => offerReach(cloudRow(c)()),
       open: ({ settings }) => settings('cloud'),
     },
-    // the phone apps (ADR-0168), while Settings → General's switch is on, until you've asked; never in the phone apps
+    // the phone apps (ADR-0169), while Settings → General's switch is on, until you've asked; never in the phone apps
     {
       id: 'grid-client.phoneApp',
       icon: 'phone',

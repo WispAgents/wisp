@@ -164,7 +164,7 @@ pub struct Grid {
     pub mail: Option<Arc<crate::mail::service::MailService>>,
     /// the phone relay: a handle → FCM/APNs token, ciphertext through (`push.rs`, ADR-0065 §3)
     pub push: crate::push::Relay,
-    /// the Android app's early access: the Play testers group and the email with its link (`early_access.rs`, ADR-0168)
+    /// the Android app's early access: the Play testers group and the email with its link (`early_access.rs`, ADR-0169)
     pub early: Option<Arc<crate::early_access::EarlyAccess>>,
     /// the GitHub App teams connect to their hubs, when grid.json names one (`github_app.rs`, ADR-0148 §8e)
     pub github: Option<Arc<crate::github_app::GitHubApp>>,

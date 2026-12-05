@@ -1,4 +1,4 @@
-// Settings → General's Phone app row (ADR-0168), in `shell.settings:general`: where you stand with the phone apps and
+// Settings → General's Phone app row (ADR-0169), in `shell.settings:general`: where you stand with the phone apps and
 // Get it (the same dialog as Home's card), then the switch that suggests them on Home (`grid-client.phoneApp`,
 // declared by wisp.grid-client, off by default). Read from Settings → Cloud's row and the home wisp's `setting` row:
 // the switch flips at once and a refusal rolls back with the client's toast.

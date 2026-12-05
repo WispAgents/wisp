@@ -107,7 +107,7 @@ impl Grid {
                 _ => None,
             })),
             ("GET", ["signin"]) => Ok(self.signin_route(h, q)),
-            // app store reviewers' one way in by password (edge_reviewer.rs, ADR-0169); 404 unless grid.json sets it
+            // app store reviewers' one way in by password (edge_reviewer.rs, ADR-0170); 404 unless grid.json sets it
             ("GET", ["signin", "password"]) => self.reviewer_form(q, "", 200),
             ("POST", ["signin", "password"]) => self.reviewer_sign_in(h, peer, bytes).await,
             // a provider's id is written into its callback URL encoded (`oidc%3Acorp`, `sso%3Aacme`)

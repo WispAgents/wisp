@@ -269,7 +269,7 @@ pub const MIGRATIONS: &[&str] = &[
      code_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
      from_device TEXT NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, consumed_at INTEGER);
    CREATE INDEX device_pairings_user ON device_pairings(user_id);",
-    // ADR-0168: the Android app's early access. One row per address that asked: pending until it's in the Play testers
+    // ADR-0169: the Android app's early access. One row per address that asked: pending until it's in the Play testers
     // group, added once it is, sent once the email with the link went out (never twice). attempts and last_error are
     // the retries' (`early_access.rs` sweep).
     r"CREATE TABLE app_access (

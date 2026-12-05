@@ -1,4 +1,4 @@
-//! The reviewer's sign-in (ADR-0169): `GET /signin/password` is a username and password form, `POST` checks them
+//! The reviewer's sign-in (ADR-0170): `GET /signin/password` is a username and password form, `POST` checks them
 //! against grid.json's `auth.reviewer` and signs in to its one account. App store reviewers can't use their own
 //! accounts or make one, and every other way in here is a provider. With no `auth.reviewer` both answer 404, and
 //! `/signin` shows no link to them.

@@ -2,7 +2,7 @@
 //! "get the next seat" form and an in-app browser's "email me the link" (`source: "in-app"`). With
 //! `kind: "phone-app"` (and `platform: ios|android|both`) it's trywisp.dev's *Get the app* instead: the phone apps' list. Other origins post it,
 //! so it answers with v1's CORS headers (and its preflight); at most 10 a minute from one address. Android's answer
-//! also says its early access (`access: added|requested`, and the Play opt-in `link` once added; ADR-0168).
+//! also says its early access (`access: added|requested`, and the Play opt-in `link` once added; ADR-0169).
 use http::HeaderMap;
 use serde_json::{Value, json};
 
@@ -43,7 +43,7 @@ impl Grid {
             let w = self.accounts.wait_for_app(field("email"), field("kind"), field("platform"), field("source"))?;
             // the same answer whether or not the address was already there: the list can't be probed for an address
             let mut out = json!({ "ok": true, "kind": w.kind, "platform": w.platform });
-            // Android: early access, when this grid gives it (ADR-0168): into the testers group, then the link by email
+            // Android: early access, when this grid gives it (ADR-0169): into the testers group, then the link by email
             if matches!(w.platform.as_str(), "android" | "both")
                 && let Some(ea) = &self.early
             {

@@ -298,7 +298,7 @@ fn mail_threads(inbox: &crate::inbox::Inbox, m: Arc<crate::mail::service::MailSe
     }));
 }
 
-/// The Android app's early access (ADR-0168), when grid.json has `earlyAccess.android`: one that can't work says why
+/// The Android app's early access (ADR-0169), when grid.json has `earlyAccess.android`: one that can't work says why
 /// and the waitlist only keeps addresses, as before.
 fn early_of(cfg: &GridConfig, db: &Arc<Db>, clock: &SharedClock) -> Option<Arc<crate::early_access::EarlyAccess>> {
     match crate::early_access::EarlyAccess::from_config(

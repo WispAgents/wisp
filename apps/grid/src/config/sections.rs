@@ -62,12 +62,12 @@ pub struct AuthConfig {
     /// teams may set up their own sign-in (OIDC) and SCIM (ADR-0152); off unless the operator turns it on
     #[serde(default)]
     pub team_sso: bool,
-    /// one username and password that sign in to one account, for app store reviewers (ADR-0169); off unless set
+    /// one username and password that sign in to one account, for app store reviewers (ADR-0170); off unless set
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reviewer: Option<ReviewerConfig>,
 }
 
-/// grid.json's `auth.reviewer` (ADR-0169): Google Play's and Apple's reviewers can't use their own accounts or make
+/// grid.json's `auth.reviewer` (ADR-0170): Google Play's and Apple's reviewers can't use their own accounts or make
 /// one, so this is the one way in by password. It signs in to one account (`password:<username>`), like any other
 /// sign-in: `signup` and `allow` still decide whether that account may be made.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq)]
@@ -340,7 +340,7 @@ pub struct AuditConfig {
     pub keep_days: Option<i64>,
 }
 
-/// grid.json's `earlyAccess` (ADR-0168): who asks for the Android app is added to the Google Group that is the Play
+/// grid.json's `earlyAccess` (ADR-0169): who asks for the Android app is added to the Google Group that is the Play
 /// closed testing track's testers list, and emailed its opt-in link. The secrets are files or env vars, never grid.json:
 /// the service account (`GRID_EARLY_ACCESS_SERVICE_ACCOUNT`) and the mail provider's key (`GRID_EARLY_ACCESS_MAIL_KEY`),
 /// each also `*_FILE`.

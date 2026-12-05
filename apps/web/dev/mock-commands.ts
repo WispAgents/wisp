@@ -780,6 +780,38 @@ export const COMMANDS: Record<string, CommandFn> = {
   // the harnesses the picker offers (runtime.agents' AgentOffer): three set up, the rest registered but not on this
   // machine, so the trigger form's runner picker and New task's show and can be measured
   'runtime.agents': () => ({ ops: [], result: agentsNow() }),
+  // Vendor down's Move (ADR-0168): each stuck task on `agent` turns running on the target, its `stuck` gone, as the
+  // runtime's one Continue on… follow-up per task does; one not stuck there is skipped with why
+  'runtime.moveStuck': (a, ctx) => {
+    const x = obj(a);
+    const from = str(x, 'agent');
+    const to = obj(x['to']);
+    const agent = str(to, 'agent');
+    const ids = Array.isArray(x['ids']) ? (x['ids'] as unknown[]).map(String) : [];
+    const ops: EntityOp[] = [];
+    const moved: string[] = [];
+    const skipped: { id: string; why: string }[] = [];
+    for (const raw of ids) {
+      const id = taskKey(ctx, raw);
+      const row = obj(ctx.row('list', 'session', id));
+      if (row['agent'] !== from || !obj(row['summary'])['stuck']) {
+        skipped.push({ id: raw, why: `not stuck on ${from}` });
+        continue;
+      }
+      ops.push(
+        ...sessionPatch(ctx, id, [
+          touch(ctx),
+          { op: 'replace', path: '/agent', value: agent },
+          { op: 'replace', path: '/state', value: 'running' },
+          { op: 'replace', path: '/summary/status', value: 'running' },
+          { op: 'remove', path: '/summary/stuck' },
+        ]),
+      );
+      ctx.stream(id, { prompt: 'Codex stopped answering (its model is at capacity), so this task moved here. Carry on from where it stopped.' });
+      moved.push(raw);
+    }
+    return { ops, result: { moved, skipped } };
+  },
   // what a harness's Default runs in a folder (runtime.defaultModel, owner's delegate 2026-11-18): the two-computer seed's
   // project here (/Users/me/code/wisp) pins Sonnet for Claude Code in its .claude/settings.json; elsewhere nothing, so
   // this computer's answer (the harnesses topic) stands
@@ -935,7 +967,11 @@ export const COMMANDS: Record<string, CommandFn> = {
       },
     };
   },
-  'budget.view': (a) =>
+  'budget.view': (a, ctx) =>
+    // ?seed=vendordown: Claude Code with 62% of its 5-hour window left, the target the card picks
+    obj(ctx.row('config', 'setting', 'runtime.vendorDown'))['value'] === true && str(obj(a), 'agent') === 'claude'
+      ? { ops: [], result: [{ account: 'default', at: null, windows: [{ id: 'five_hour', label: '5h', used: 0.38, resetsAt: Date.now() + 3 * H }, { id: 'seven_day', label: 'Weekly', used: 0.2, resetsAt: Date.now() + 90 * H }] }] }
+      :
     // no plan windows reported yet (MOCK_COMPOSER: Claude's; MOCK_HOLD: Claude's weekly at 91%, the harness chip's ring)
     ({ ops: [], result: BURN && str(obj(a), 'agent') === 'antigravity' ? [BURN_VIEW] : HOLD && str(obj(a), 'agent') === 'claude' ? [{ account: 'default', at: null, windows: [{ id: 'five_hour', label: '5h', used: 0.3 }, { id: 'seven_day', label: 'Weekly', used: 0.91 }] }] : COMPOSER && str(obj(a), 'agent') === 'claude' ? [{ account: 'default', at: null, windows: [{ id: 'five_hour', label: '5h', used: 0.42 }, { id: 'seven_day', label: 'Week', used: 0.18 }] }] : [] }),
   // Ask near the limit (budget.ask, ADR-0091): the mock's windows are far from any line, so every send goes; with

@@ -3,7 +3,7 @@ import { lazy } from 'solid-js';
 import { defineExtension, definePalette, type PluginUiDef } from '@wisp/shell';
 import { parseDraft, parseRun, recipeName } from './recipe.ts';
 import { catalogue } from './i18n.ts';
-import { recipeSource } from './slash.ts';
+import { recipeSource, replyRecipeSource } from './slash.ts';
 
 const parsePage = (p: unknown): { tab: 'recipes' | 'triggers' } => ({ tab: (p as { tab?: unknown } | null)?.tab === 'recipes' ? 'recipes' : 'triggers' });
 
@@ -79,7 +79,7 @@ const ui: PluginUiDef = {
     }),
   ],
   // `/Release 2.4.0` in New task's box runs the recipe (owner 2026-12-04: the editor names it `/Release`)
-  prompt: [recipeSource],
+  prompt: [recipeSource, replyRecipeSource],
   catalogue,
 };
 export default ui;

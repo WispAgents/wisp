@@ -397,7 +397,7 @@ pub struct NewHook {
     pub url: String,
 }
 
-/// `grid-client.phoneAppJoin`: ask for the phone app (ADR-0168): iPhone's waitlist, or Android's early access.
+/// `grid-client.phoneAppJoin`: ask for the phone app (ADR-0169): iPhone's waitlist, or Android's early access.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "grid-client/")]
 pub struct PhoneAppArgs {

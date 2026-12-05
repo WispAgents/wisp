@@ -887,7 +887,7 @@ const SOFTWARE = {
   author: { '@id': `${SITE}/#org` },
 };
 
-/** The phone apps: iPhone's waitlist and Android's early access (ADR-0168). Posts to wisp Cloud's list (apps/grid
+/** The phone apps: iPhone's waitlist and Android's early access (ADR-0169). Posts to wisp Cloud's list (apps/grid
  * edge_waitlist.rs, kind phone-app); for Android the grid adds the address to the Play testers and emails the link.
  * The button says what the picked phone gets. Without JavaScript the form still posts there. */
 function waitlistForm(where) {

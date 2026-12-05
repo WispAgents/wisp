@@ -55,7 +55,7 @@ fn on_topic(_: &Row) -> Vec<String> {
     vec![TOPIC.into()]
 }
 
-/// the phone apps' doc's id (ADR-0168)
+/// the phone apps' doc's id (ADR-0169)
 const PHONE_APP: &str = "phone-app";
 
 pub const DOC: EntityDef = EntityDef {
@@ -422,7 +422,7 @@ impl St {
             .map_err(|e| WireError::internal(e.to_string()))
     }
 
-    /// The phone apps' doc (ADR-0168): where this wisp's person stands with them; the default before they ask.
+    /// The phone apps' doc (ADR-0169): where this wisp's person stands with them; the default before they ask.
     pub async fn phone_app(&self) -> Result<wisp_grid_client_api::PhoneApp> {
         let docs = self.store.read_async(|r| r.query(DOC.kind, &Query::new())).await.map_err(|e| WireError::internal(e.to_string()))?;
         Ok(docs

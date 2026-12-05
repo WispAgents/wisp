@@ -1,4 +1,4 @@
-// The phone apps from inside wisp (ADR-0168): what Home's card, Settings → General's row and the dialog read of
+// The phone apps from inside wisp (ADR-0169): what Home's card, Settings → General's row and the dialog read of
 // where this wisp's person stands (Settings → Cloud's row carries it), and the address rule the grid applies. DOM-free.
 
 /** grid-client's PhoneApp (plugins/grid-client/api/bindings/grid-client/PhoneApp.ts), as the row carries it. */

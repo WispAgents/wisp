@@ -1,8 +1,8 @@
-# ADR-0169: A reviewer signs in to the grid with a password
+# ADR-0170: A reviewer signs in to the grid with a password
 
 - Status: proposed
 - Date: 2026-12-05
-- Source: Google Play's *Sign in details* for the Android app's closed track (ADR-0168). Play's reviewers "can't
+- Source: Google Play's *Sign in details* for the Android app's closed track (ADR-0169). Play's reviewers "can't
   create new accounts, use personal accounts" and need a login they're handed. The owner picked a grid password
   sign-in for them over a shared Google account or an SSH demo computer (2026-12-05).
 

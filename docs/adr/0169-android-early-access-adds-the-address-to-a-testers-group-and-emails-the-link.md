@@ -1,4 +1,4 @@
-# ADR-0168: Android early access adds the address to a Play testers group and emails the link
+# ADR-0169: Android early access adds the address to a Play testers group and emails the link
 
 - Status: proposed
 - Date: 2026-12-05

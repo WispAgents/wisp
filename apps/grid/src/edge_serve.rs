@@ -42,7 +42,7 @@ fn inbox_loop(grid: &Arc<Grid>, stop: CancellationToken) {
     });
 }
 
-/// Early access's retries (ADR-0168): every ten minutes, the addresses the testers group refused and the emails that
+/// Early access's retries (ADR-0169): every ten minutes, the addresses the testers group refused and the emails that
 /// didn't go (or waited for the hour's cap) are taken one step on.
 fn early_access_loop(grid: &Arc<Grid>, stop: CancellationToken) {
     let Some(ea) = grid.early.clone() else { return };

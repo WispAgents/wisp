@@ -6,7 +6,7 @@
 //   PLAY_SERVICE_ACCOUNT_JSON='{…}' [PLAY_TESTERS_TRACK=alpha] node scripts/play.mjs upload <aab> <versionCode> <versionName> [promoteTrack]
 // upload puts the bundle on internal testing (the team) and on the testers track (closed testing, `alpha` unless
 // PLAY_TESTERS_TRACK says otherwise, `none` for none): early access, whose Google Group the grid adds people to
-// (ADR-0168). Prereleases go there too. A refused testers release (the track's first review) warns, never fails. With promoteTrack (a version bump, not a prerelease) it also puts the
+// (ADR-0169). Prereleases go there too. A refused testers release (the track's first review) warns, never fails. With promoteTrack (a version bump, not a prerelease) it also puts the
 // same build on that track, in a second edit so a refused promotion (a personal account's
 // production gate) still leaves the internal release out.
 

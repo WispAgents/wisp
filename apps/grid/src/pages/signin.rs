@@ -53,7 +53,7 @@ pub struct SignInPage {
     pub focus: bool,
     /// Teams may sign in with their own SSO here (ADR-0152): the page asks for the team.
     pub team_sso: bool,
-    /// The grid has a reviewer's password sign-in (ADR-0169): a quiet link to it under the ways in.
+    /// The grid has a reviewer's password sign-in (ADR-0170): a quiet link to it under the ways in.
     pub password: bool,
 }
 

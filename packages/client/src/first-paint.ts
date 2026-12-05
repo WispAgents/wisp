@@ -22,15 +22,18 @@ const rowsNs = (peer: string): string => `rows:${peer}`;
 const rowId = (kind: string, key: EntityKey): string => `${kind}\u0000${key}`;
 
 export async function loadFirstPaint(persist: Persist): Promise<Map<PeerId, SavedPeer>> {
+  // two rounds, however many computers: the links and the row namespaces together, then every computer's rows together
+  // (one after another, each computer added a round trip to the phone's first paint)
+  const [linkEntries, nss] = await Promise.all([persist.entries(LINK_NS), persist.namespaces('rows:')]);
+  const links = new Map(linkEntries as [PeerId, LinkSaved][]);
+  const peers = [...new Set<PeerId>([...links.keys(), ...nss.map((n) => n.slice('rows:'.length) as PeerId)])];
+  const rows = await Promise.all(peers.map(async (peer) => (await persist.entries(rowsNs(peer))).map(([, v]) => v as StoredRow)));
   const out = new Map<PeerId, SavedPeer>();
-  const links = new Map((await persist.entries(LINK_NS)) as [PeerId, LinkSaved][]);
-  const nss = await persist.namespaces('rows:');
-  const peers = new Set<PeerId>([...links.keys(), ...nss.map((n) => n.slice('rows:'.length) as PeerId)]);
-  for (const peer of peers) {
-    const rows = (await persist.entries(rowsNs(peer))).map(([, v]) => v as StoredRow);
+  peers.forEach((peer, i) => {
     const link = links.get(peer);
-    out.set(peer, link ? { link, rows } : { rows });
-  }
+    const r = rows[i] ?? [];
+    out.set(peer, link ? { link, rows: r } : { rows: r });
+  });
   return out;
 }
 

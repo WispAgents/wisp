@@ -43,6 +43,9 @@ export interface ComputersDeps {
   readonly narrow?: (peer: string) => void;
   /** opened from New task's Add a computer…: the Add sheet comes up at once */
   readonly adding?: boolean;
+  /** the phone's computers as the app last listed them (kept current on every change), so the screen is drawn with
+   *  them at once instead of empty until its own list answers; none yet: nothing is drawn until it does */
+  readonly known?: () => readonly Computer[] | undefined;
 }
 
 type T = (k: string, vars?: Record<string, string>) => string;
@@ -280,9 +283,17 @@ function AddSheet(props: {
 
 export function Computers(props: { readonly client: PluginClient } & ComputersDeps): JSX.Element {
   const t: T = (k, vars) => props.client.t(k, vars);
-  const [list, setList] = createSignal<readonly Computer[]>([]);
+  const seen = props.known?.();
+  const [list, setList] = createSignal<readonly Computer[]>(seen ?? []);
+  // whether a list has answered (or the app's last one was there): until then *No computers yet* would be a guess, and
+  // it flashed on every launch before the saved computers replaced it
+  const [listed, setListed] = createSignal(seen !== undefined);
   const [adding, setAdding] = createSignal(props.adding === true);
-  const load = (): Promise<void> => props.bridge.list().then((l) => void setList(l), () => undefined);
+  const load = (): Promise<void> =>
+    props.bridge.list().then(
+      (l) => void (setList(l), setListed(true)),
+      () => void setListed(true),
+    );
   const ready = load();
   onCleanup(props.bridge.onComputers(() => void load()));
   // wisp Cloud's accounts: the cards, the sign-in; it saves and forgets the accounts' computers through the bridge
@@ -363,24 +374,26 @@ export function Computers(props: { readonly client: PluginClient } & ComputersDe
         <Show
           when={mine().length > 0 || accounts()}
           fallback={
-            <EmptyState
-              icon="laptop"
-              title={t('phone.computers.empty')}
-              action={
-                <Stack gap="4" align="center" part="phone.computers.empty.acts">
-                  <Button variant="primary" icon="plus" part="phone.computers.add" onClick={() => setAdding(true)}>
-                    {t('phone.add.title')}
-                  </Button>
-                  <Show when={cloud}>
-                    <Button variant="link" part="phone.computers.cloud" onClick={() => setCloudAdding(true)}>
-                      {t('phone.cloud.sheetTitle')}
+            <Show when={listed()}>
+              <EmptyState
+                icon="laptop"
+                title={t('phone.computers.empty')}
+                action={
+                  <Stack gap="4" align="center" part="phone.computers.empty.acts">
+                    <Button variant="primary" icon="plus" part="phone.computers.add" onClick={() => setAdding(true)}>
+                      {t('phone.add.title')}
                     </Button>
-                  </Show>
-                </Stack>
-              }
-            >
-              {t('phone.computers.emptyHow')}
-            </EmptyState>
+                    <Show when={cloud}>
+                      <Button variant="link" part="phone.computers.cloud" onClick={() => setCloudAdding(true)}>
+                        {t('phone.cloud.sheetTitle')}
+                      </Button>
+                    </Show>
+                  </Stack>
+                }
+              >
+                {t('phone.computers.emptyHow')}
+              </EmptyState>
+            </Show>
           }
         >
           {/* the rest: the computers this phone saved itself (SSH; v1's own when signed out), the cloud tile last */}

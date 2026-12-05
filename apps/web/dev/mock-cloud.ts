@@ -67,7 +67,7 @@ export const CLOUD_COMMANDS: Record<string, (args: unknown, ctx: CommandCtx) => 
     const left = list.filter((x) => x.key !== key);
     return rewrite(ctx, gone.current ? left.map((x, i) => ({ ...x, current: i === 0 })) : left);
   },
-  // Get wisp on your phone (ADR-0168): answered as wisp.grid-client's phone.rs does (PhoneApp.ts). Signed in, the
+  // Get wisp on your phone (ADR-0169): answered as wisp.grid-client's phone.rs does (PhoneApp.ts). Signed in, the
   // account's address is offered; iPhone joins its list, Android is added at once with a link and its QR code.
   'grid-client.phoneApp': (_a, ctx) => {
     const { row } = current(ctx);

@@ -6,7 +6,7 @@ name: android
 # (Capacitor's webDir), which `cap sync` copies to the bundle's base/assets/public/. On main (a push that
 # touches the app or what it's built from, or by hand: `gh workflow run android`) it then publishes it,
 # as npm releases do: every build goes to Play's internal testing and to the PLAY_TESTERS_TRACK variable's
-# closed track (alpha by default: early access, ADR-0168), and a build that bumps
+# closed track (alpha by default: early access, ADR-0169), and a build that bumps
 # mobile/package.json's version also goes to the PLAY_PROMOTE_TRACK variable's track (production by
 # default). A prerelease version (one with a `-`, e.g. 1.0.0-alpha.1) is never promoted: it stays on
 # the testing tracks whatever PLAY_PROMOTE_TRACK says. Notes: scripts/play.mjs.

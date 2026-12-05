@@ -42,7 +42,7 @@ export interface CloudRow {
   readonly preview?: string;
   /** in a grid box, the grid's own address (its Home); "" or missing elsewhere (docs/ux/2026-11-18-grid.md #9) */
   readonly home?: string;
-  /** the phone apps (ADR-0168): on the iPhone waitlist, Android's early access; missing on an older server */
+  /** the phone apps (ADR-0169): on the iPhone waitlist, Android's early access; missing on an older server */
   readonly phone?: PhoneApp | null;
 }
 
@@ -113,7 +113,7 @@ export const setComputer = defineCommand<{ peer: PeerId; on: boolean }>({
   optimistic: (base, a) => change(base, a.peer, (r) => ({ computer: r.computer ? { ...r.computer, on: a.on, state: a.on ? 'connecting' : 'off' } : null })),
 });
 
-/** What's kept of the phone apps, and the signed-in account's address to offer (ADR-0168). */
+/** What's kept of the phone apps, and the signed-in account's address to offer (ADR-0169). */
 export const phoneApp = defineCommand<{ peer: PeerId }, PhoneApp>({ id: 'grid-client.phoneApp', owner: (a) => a.peer, wire: () => ({}), optimistic: 'none', pending: 'the address line (a skeleton)' });
 
 /** The iPhone waitlist, or Android's early access: the row's button shows Sending until wisp's grid answers. */
