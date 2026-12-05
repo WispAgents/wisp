@@ -995,7 +995,7 @@ Source: `docs/v1-features.md` (each row's evidence and test). `[x]` built, `[ ]`
 ### Phone app and phone web (`PHONE`)
 
 - [ ] F-phone-1: the Android app, when I add a computer over SSH, then wisp opens on it — **missing**: no v2 Android frontend (ADR-0031: v2 bundles only; queue item 8)
-- [ ] F-phone-2: the app in the background, when a task finishes or asks, then an Android notification shows; tapping opens the task — **missing**: as above
+- [ ] F-phone-2: the app in the background, when a task finishes or asks, then an Android notification shows; tapping opens the task — **missing**: as above. 2026-12-05: Settings → Notifications' switch now asks the app's `LocalNotifications` plugin for permission instead of the WebView's `Notification`, which is always unsupported there
 - [x] F-phone-3: the app's list, when I swipe right/left, then mark done / save for later
 - [ ] F-phone-4: a task page, when I swipe left, then the side panel comes in — **partial**: kit `task.body-swipe` gesture built and tested (twin: the side-panel button); no phone task page mounts it until step 8 (round 225)
 - [ ] F-phone-5: wisp Cloud, when I sign in from the app (GitHub/Google), then my cloud wisp and computers are listed — **missing**: 

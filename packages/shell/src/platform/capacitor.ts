@@ -3,13 +3,21 @@
 // `wisp-back` events, and the browser's answer for anything a build lacks. Each app's module adds what only it has.
 
 import { browserPlatform } from './browser.ts';
-import type { BackEvent, CapacitorGlobal, Haptic, Platform, PlatformWindow } from './types.ts';
+import type { BackEvent, CapacitorGlobal, Haptic, Permission, Platform, PlatformWindow } from './types.ts';
 import { backEventOf } from './web.ts';
 
 type PluginFn = (args?: unknown) => Promise<unknown>;
 
 export function pluginFn(cap: CapacitorGlobal | undefined, plugin: string, method: string): PluginFn | undefined {
   return cap?.Plugins?.[plugin]?.[method];
+}
+
+/** LocalNotifications' `{display}` (the stock plugin's and the Android app's Notifications.java) as the platform's
+ * Permission: 'prompt-with-rationale' still asks; anything else is a build that can't say. */
+export function displayPermission(r: unknown): Permission {
+  const d = r && typeof r === 'object' ? (r as { display?: unknown }).display : undefined;
+  if (d === 'granted' || d === 'denied') return d;
+  return d === 'prompt' || d === 'prompt-with-rationale' ? 'prompt' : 'unsupported';
 }
 
 const IMPACT: Record<Haptic, string> = { tap: 'LIGHT', select: 'LIGHT', success: 'MEDIUM', warning: 'MEDIUM', error: 'HEAVY' };
@@ -42,6 +50,18 @@ export function capacitorPlatform(w: PlatformWindow, kind: 'android' | 'ios', op
     mobile: true,
     phone: true,
     standalone: true,
+    // the WebView has no Notification API, so the browser's answer was always 'unsupported' and Settings' switch stayed
+    // off: the permission is the native plugin's (Android 13+ asks; before that, the app's notification switch)
+    async notifyPermission() {
+      const fn = pluginFn(cap, 'LocalNotifications', 'checkPermissions');
+      if (!fn) return base.notifyPermission();
+      return fn().then(displayPermission, () => 'unsupported' as const);
+    },
+    async requestNotify() {
+      const fn = pluginFn(cap, 'LocalNotifications', 'requestPermissions');
+      if (!fn) return base.requestNotify();
+      return fn().then(displayPermission, () => 'denied' as const);
+    },
     async notify(n) {
       const fn = pluginFn(cap, 'LocalNotifications', 'schedule');
       if (!fn) return base.notify(n);

@@ -5,6 +5,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+
+- **The Android app's notifications switch works.** Settings → Notifications on the phone now asks the phone for
+  permission and shows *Notifications on this phone*. Before, it always said notifications were unsupported, because it
+  asked the app's web view, not the phone. If you refuse, the hint says to allow wisp in the phone's Settings, and the
+  switch updates when you come back to the app.
+
 ## [1.0.0-alpha.28] - 2026-12-05
 
 ### Added
