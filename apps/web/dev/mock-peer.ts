@@ -55,6 +55,8 @@ export interface MockPeerOptions {
   env?: boolean;
   /** a lead with its usage, subagents' in, and its context fill (POST /__mock/reset?seed=usage, v1 #785) */
   usage?: boolean;
+  /** Codex at capacity on 4 tasks in the last 20 minutes, Settings → Vendor down on: Home's card (POST /__mock/reset?seed=vendordown, ADR-0168) */
+  vendorDown?: boolean;
   /** a Try it two ways pair, run B with Skills off (POST /__mock/reset?seed=trial, F-comp-31) */
   trial?: boolean;
   /** signed in to wisp Cloud: Settings → Cloud's account and API keys (MOCK_CLOUD=1, or POST /__mock/reset?seed=cloud) */
@@ -114,7 +116,7 @@ export function createMockPeer(o: MockPeerOptions = {}): MockPeer {
   const epoch = o.epoch ?? `mock-${timers.now().toString(36)}`;
   const data: Seeded = o.v1
     ? fromV1(o.v1, peer)
-    : seed({ peer, now: timers.now(), extra: o.sessions ?? 0, ...(o.harnesses && { harnesses: true }), ...(o.firstRun && { firstRun: true }), ...(o.computers && { computers: true }), ...(o.media && { media: true }), ...(o.ask && { ask: true }), ...(o.risk && { risk: true }), ...(o.prlink && { prlink: true }), ...(o.env && { env: true }), ...(o.usage && { usage: true }), ...(o.trial && { trial: true }), ...(o.cloud && { cloud: true }), ...(o.crew && { crew: true }), ...(o.setup && { setup: true }), ...(o.team && { team: true, computers: true }), ...(o.farJob && { farJob: true }), ...(o.factory && { factory: true }), ...(o.sandbox && { sandbox: true }), ...(o.machines && { machines: true }) });
+    : seed({ peer, now: timers.now(), extra: o.sessions ?? 0, ...(o.harnesses && { harnesses: true }), ...(o.firstRun && { firstRun: true }), ...(o.computers && { computers: true }), ...(o.media && { media: true }), ...(o.ask && { ask: true }), ...(o.risk && { risk: true }), ...(o.prlink && { prlink: true }), ...(o.env && { env: true }), ...(o.usage && { usage: true }), ...(o.vendorDown && { vendorDown: true }), ...(o.trial && { trial: true }), ...(o.cloud && { cloud: true }), ...(o.crew && { crew: true }), ...(o.setup && { setup: true }), ...(o.team && { team: true, computers: true }), ...(o.farJob && { farJob: true }), ...(o.factory && { factory: true }), ...(o.sandbox && { sandbox: true }), ...(o.machines && { machines: true }) });
   const store = new Map<Topic, Map<string, Row>>();
   const conns = new Map<string, Conn>();
   const handlers = new Map<string, CommandFn>(Object.entries(COMMANDS));

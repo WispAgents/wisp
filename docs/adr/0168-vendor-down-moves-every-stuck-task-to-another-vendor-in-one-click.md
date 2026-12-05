@@ -43,11 +43,14 @@ What's missing is seeing that it's the vendor, not the task, and doing it for ev
    once more.
 7. **Off by default** behind Settings → `runtime.vendorDown` (D-0023): nothing is listed and no one is told while
    it's off. `runtime.moveStuck` works either way: it is a hand-off the user asks for.
-8. **The UI waits for the owner's pick** of the mocks in `design/mockups/vendor-down.html` (A: the banner over Needs
-   you in the list, B: a card on Home with the tasks and the targets laid out, C: a thin bar over every page). Every
-   option ranks the targets with the limit card's `limitTargets` over `handoffTargets` (other vendors, signed in,
-   most plan left first, a spent one never), reaches the phone app (the same rows), and Needs you (the stuck tasks are
-   there already; the banner leads it in A and B).
+8. **The UI is mock B** of `design/mockups/vendor-down.html` (the owner's pick, 2026-12-05): a card that leads Needs
+   you on Home, in the new `shell.home:needs` slot (Home's `NextList` takes a `lead`). It says who isn't answering and
+   why, shows the stuck tasks as chips (untick one to leave it where it is; the kit's `ToggleChips`) and the harnesses
+   on other vendors as tiles with what their plan has left (the kit's `ChoiceTiles`; `handoffTargets`, signed in,
+   most plan left first and picked, a spent one never), and one Move button that says how many. Not now hides it
+   until a task fails on that harness again. On the phone the same card leads the Tasks list (`shell.list:top`), as
+   Home isn't there. The UI derives the outage from the list rows' `stuck` with the server's rule (3 in 30 min), so
+   it needs no read of its own and appears with the rows.
 
 ## Consequences
 

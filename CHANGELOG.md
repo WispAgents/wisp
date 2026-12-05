@@ -7,13 +7,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
-- **Vendor down: move every stuck task to another vendor** (off by default: Settings → *Vendor down*; server side
-  only for now, the banner comes next). When one harness fails the same way on 3 or more tasks within 30 minutes (its
-  model at capacity, its servers erroring, the account suspended or signed out) while your plan still has room, wisp
-  sees it's the vendor, not the task: your phone and chat channels hear once ("Codex isn't answering on 4 tasks"), and
-  `runtime_vendorDown` / `runtime_moveStuck` let you (or your agent) hand every stuck task to a harness on another
-  vendor in one go, each with its latest turn, as Continue on… does. Never by itself, never to the same company's
-  models or another account of it (ADR-0168, TRY-39).
+- **Vendor down: move every stuck task to another vendor** (off by default: Settings → Usage → *Vendor down*). When
+  one harness fails the same way on 3 or more tasks within 30 minutes (its model at capacity, its servers erroring,
+  the account suspended or signed out) while your plan still has room, wisp sees it's the vendor, not the task: a card
+  leads Needs you on Home (on the phone, the Tasks list) with the stuck tasks to tick and the harnesses on other
+  vendors with what their plan has left, and one Move button; your phone and chat channels hear once ("Codex isn't
+  answering on 4 tasks"); and `runtime_vendorDown` / `runtime_moveStuck` let you (or your agent) hand every stuck task
+  to a harness on another vendor in one go, each with its latest turn, as Continue on… does. Never by itself, never to
+  the same company's models or another account of it (ADR-0168, TRY-39).
 - **Animations in the phone apps** (off by default: Settings → General → *Animations*). On Android, opening a
   task, going back and stepping to the next or previous task slide and fade the Material way, and the Tasks, Crew and
   Stuff tabs fade through with the bar held still. On the iPhone, pages push in from the right over the dimmed list and
@@ -52,6 +53,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A card with a title over its text on the phone** (a usage limit's, Vendor down's) put its icon in the middle of
+  the card's height on iOS and Android; it sits on the title's line, as on the computer.
+- **A plugin's widget at the top of the phone's Tasks list** got the list's own plugin client, so one that kept its own
+  settings (a store) failed and showed nothing; each widget gets its own plugin's client.
 - **Signing an agent in from the phone takes one tap after you paste the code.** After Continue, Settings → Agents
   showed "Checking the code…" and then the paste box again until the computer's next update arrived, which over the
   grid on a phone was long enough to make you tap again. The same box under Settings → Sandboxes went back to an

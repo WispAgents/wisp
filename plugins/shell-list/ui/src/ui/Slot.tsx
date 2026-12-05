@@ -4,6 +4,8 @@
 
 import { createMemo, Show, type JSX } from 'solid-js';
 import { ExtensionSlot, useSignal, type ExtensionOutput } from '@wisp/ui';
+import type { PluginClient } from '@wisp/client';
+import { usePluginClient } from '@wisp/shell';
 import type { ExtensionProps, InputId } from '@wisp/shell/contract';
 import { useEnv } from './env.ts';
 
@@ -14,11 +16,19 @@ export function Slot(props: { readonly input: InputId; readonly session?: Sessio
   // through useSignal (round 324): the registry is alien signals, so an extension attached after the list painted (a
   // plugin's later part, one switched on) shows on the rows already there, and one switched off goes
   const resolved = useSignal(env.shell.extensions(props.input));
+  // each extension gets its own plugin's client, as the shell's Slot gives it (ADR-0168: shell-task's card defines
+  // a store, which a plugin may only do under its own name); the list's client where no shell provides them (its tests)
+  const clientOf = (plugin: string): PluginClient => {
+    try {
+      return usePluginClient(plugin);
+    } catch {
+      return env.client;
+    }
+  };
   const outputs = createMemo<readonly ExtensionOutput[]>(() =>
     resolved()
       .map((ext) => {
-        // the extension reads its own plugin's client in the shell; here, the list's (see report)
-        const p: ExtensionProps = { client: env.client, config: ext.config, ...(props.session ? { session: props.session } : {}) };
+        const p: ExtensionProps = { client: clientOf(ext.plugin), config: ext.config, ...(props.session ? { session: props.session } : {}) };
         return { ext, p };
       })
       .filter(({ ext, p }) => ext.def.if?.(p) ?? true)
