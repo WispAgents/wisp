@@ -70,7 +70,7 @@
     <div class="card"><h3>Your sign-ins</h3><p>Sign in to Claude Code, Codex and the others on your cloud instance, with your own plans. Secrets are encrypted.</p></div>
     <div class="card"><h3>Share</h3><p>Share a task, a setup or a crew member with a link, with the access you choose.</p></div>
     <div class="card"><h3>Run your own Grid</h3><p>The same service on your own server for your team: <code>wisp grid serve</code>, with sign-in through GitHub or Google. <a href="/docs/guides/run/machines/">How</a>.</p></div>
-    <div class="card"><h3>From your phone</h3><p>Open your grid address on your phone and add it to your Home Screen. The Android app is <a href="/app.html#phone">in early access</a>; the iPhone app has a waitlist.</p></div>
+    <div class="card"><h3>From your phone</h3><p>Open your grid address on your phone and add it to your Home Screen. The iPhone and Android apps are <a href="/app.html#phone">in early access</a>.</p></div>
   </div>
   <section aria-labelledby="how-h" style="padding-top:56px">
     <h2 id="how-h">Get started</h2>
@@ -207,8 +207,8 @@ wisp &quot;nightly dependency check&quot; --on cloud</code></pre></div>
   d.querySelectorAll('form[data-waitlist]').forEach(function (f) {
     var input = f.querySelector('input[type=email]'), msg = f.querySelector('.msg'), btn = f.querySelector('button');
     function say(t, err) { msg.textContent = t; msg.classList.toggle('err', !!err); }
-    // the button says what the picked phone gets: iPhone's waitlist, Android's early access
-    var cta = f.querySelector('[data-cta]'), CTA = { ios: 'Join the waitlist', android: 'Request early access', both: 'Get both' };
+    // the button says what the picked phone gets: early access on TestFlight (iPhone) or Google Play (Android)
+    var cta = f.querySelector('[data-cta]'), CTA = { ios: 'Request early access', android: 'Request early access', both: 'Get both' };
     f.querySelectorAll('input[name=platform]').forEach(function (r) { r.addEventListener('change', function () { if (r.checked) cta.textContent = CTA[r.value]; }); });
     input.addEventListener('input', function () { input.removeAttribute('aria-invalid'); say(''); });
     f.addEventListener('submit', function (ev) {
@@ -224,17 +224,19 @@ wisp &quot;nightly dependency check&quot; --on cloud</code></pre></div>
         btn.disabled = false;
         if (r.ok) {
           var t = d.createElement('div'); t.className = 'thanks ph-no-capture'; t.setAttribute('role', 'status'); t.tabIndex = -1;
-          var parts = [];
-          if (platform !== 'android') parts.push('<b>You’re on the iPhone waitlist.</b> One email to <span data-to></span> when it’s out.');
-          if (platform !== 'ios') {
-            var link = r.j && typeof r.j.link === 'string' && (r.j.link.indexOf('https://play.google.com/') === 0 || r.j.link.indexOf('https://groups.google.com/') === 0) ? r.j.link : '';
-            var open = link ? ' On your Android phone: <a data-play rel="noopener" target="_blank">start here</a>.' : '';
-            parts.push(r.j && r.j.access === 'added'
-              ? '<b>You’re in Android early access.</b> We emailed the steps to <span data-to></span>.' + open
-              : '<b>Android early access requested.</b> We’ll email <span data-to></span> the link once you’re on the testers list, usually within a day.');
-            t.innerHTML = parts.join('<br>');
-            var a = t.querySelector('[data-play]'); if (a) a.href = link;
-          } else t.innerHTML = parts.join('<br>');
+          var parts = [], links = [];
+          // each phone: in (the grid answered added, with its store's link) or requested (the link comes by email)
+          function phone(j, name, store, verb, later) {
+            var added = j && j.access === 'added', link = added && typeof j.link === 'string' && j.link.indexOf(store) === 0 ? j.link : '';
+            if (link) links.push(link);
+            parts.push(added
+              ? '<b>You’re in ' + name + ' early access.</b> We emailed the link to <span data-to></span>.' + (link ? ' On your phone: <a data-go rel="noopener" target="_blank">' + verb + '</a>.' : '')
+              : '<b>' + name + ' early access requested.</b> ' + later);
+          }
+          if (platform !== 'android') phone(r.j && r.j.ios, 'iPhone', 'https://testflight.apple.com/', 'open it in TestFlight', 'We’ll email <span data-to></span> the TestFlight link as soon as it’s ready.');
+          if (platform !== 'ios') phone(r.j, 'Android', 'https://play.google.com/', 'open it in Google Play', 'We’ll add <span data-to></span> and email the link, usually within the hour.');
+          t.innerHTML = parts.join('<br>');
+          t.querySelectorAll('[data-go]').forEach(function (a, i) { a.href = links[i]; });
           t.querySelectorAll('[data-to]').forEach(function (s) { s.textContent = email; });
           f.replaceWith(t); t.focus();
           track('site waitlist', { platform: platform, where: where(f) });

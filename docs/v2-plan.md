@@ -218,6 +218,9 @@ turn. When a screen or feature contradicts one, that's a bug: fix it toward the 
 - **Get them from inside wisp** (2026-12-05, ADR-0169): iPhone "Join the waitlist", Android "Request early access";
   Android is automated (testers Google Group + one email with the Play link). Dialog C, Settings → General, Home card
   off by default.
+- **iPhone early access like Android** (owner, 2026-12-06: "match what we did for Android", ADR-0174): "Request early
+  access" for both; the grid emails the TestFlight public link (`earlyAccess.ios.testflightUrl`) and sweeps the
+  iPhone waitlist in. Done in code; the link goes live once Apple's beta review passes.
 - **Native design, not v1's look**: Material 3 on Android, Apple HIG on iPhone, built from our kit and tokens
   (11-13 20:34, 20:37). Every v1 feature kept.
 - **Gestures where they fit better than taps**, be creative (11-13 21:40); each gesture also has a visible control.

@@ -1,5 +1,6 @@
-//! The Android app's early access, end to end (ADR-0169): a post to `/api/waitlist` for Android puts the address in
-//! the Play testers group (Cloud Identity) and emails it the opt-in link (Resend), and answers `added` with the link;
+//! The phone apps' early access, end to end (ADR-0169, ADR-0174): a post to `/api/waitlist` for Android puts the address
+//! in the Play testers group (Cloud Identity) and emails it the opt-in link (Resend), and answers `added` with the link;
+//! for the iPhone, with `earlyAccess.ios`, it emails the `TestFlight` public link and answers it as `ios`; without it the
 //! iPhone stays a list. A stand-in plays Google and Resend.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -11,6 +12,7 @@ use tokio::net::TcpListener;
 use tokio_util::sync::CancellationToken;
 
 const LINK: &str = "https://play.google.com/apps/testing/dev.trywisp.mobile";
+const TESTFLIGHT: &str = "https://testflight.apple.com/join/AbC123xy";
 
 type Seen = Arc<Mutex<Vec<(String, String)>>>;
 
@@ -86,6 +88,10 @@ async fn rig(name: &str, google: &str) -> Rig {
 }
 
 async fn rig_with(name: &str, google: &str, provider: &str) -> Rig {
+    rig_full(name, google, provider, false).await
+}
+
+async fn rig_full(name: &str, google: &str, provider: &str, ios: bool) -> Rig {
     use rsa::pkcs8::EncodePrivateKey as _;
     let dir = std::env::temp_dir().join(format!("wisp-grid-early-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -97,13 +103,16 @@ async fn rig_with(name: &str, google: &str, provider: &str) -> Rig {
     std::fs::write(dir.join("resend"), "re_key").unwrap();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
-    let file = json!({
+    let mut file = json!({
         "domain": "wisp.localhost", "listen": { "host": "127.0.0.1", "port": port }, "auth": { "dev": true },
         "earlyAccess": {
             "android": { "optInUrl": LINK, "group": "android@trywisp.dev", "serviceAccountFile": dir.join("sa.json"), "api": google },
             "mail": { "provider": provider, "from": "wisp <hello@trywisp.dev>", "apiKeyFile": dir.join("resend"), "api": google }
         }
     });
+    if ios {
+        file["earlyAccess"]["ios"] = json!({ "testflightUrl": TESTFLIGHT });
+    }
     let cfg = wisp_grid::config::for_test(&dir, file).unwrap();
     let clock = wisp_grid::clock::system();
     let db = Arc::new(wisp_grid::db::Db::open(&dir, clock.now_ms()).unwrap());
@@ -203,5 +212,40 @@ async fn mailgun_sends_the_link_as_a_form_on_the_from_address_domain() {
     assert_eq!(field("to"), "dee@x.dev");
     assert_eq!(field("from"), "wisp <hello@trywisp.dev>");
     assert!(field("text").contains(LINK));
+    g.done();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn asking_for_the_iphone_emails_the_testflight_link_once_and_both_phones_get_their_own_steps() {
+    let (google, seen) = stand_in(Arc::new(Mutex::new(false))).await;
+    let g = rig_full("ios", &google, "resend", true).await;
+    let mails = |seen: &Seen| -> Vec<Value> {
+        seen.lock().unwrap().iter().filter(|(l, _)| l.starts_with("POST /emails")).map(|(_, b)| serde_json::from_str(b).unwrap()).collect()
+    };
+    let a = g.wait(&json!({ "email": "Eve@X.dev", "kind": "phone-app", "platform": "ios", "source": "in-app" })).await;
+    assert_eq!(a, json!({ "ok": true, "kind": "phone-app", "platform": "ios", "ios": { "access": "added", "link": TESTFLIGHT } }));
+    let m = mails(&seen);
+    assert_eq!(m.len(), 1);
+    assert_eq!(m[0]["to"], json!(["eve@x.dev"]));
+    assert_eq!(m[0]["subject"], "Your early access to wisp for iPhone");
+    assert!(m[0]["text"].as_str().unwrap().contains(TESTFLIGHT));
+    // nobody is added anywhere for the iPhone: no Google call
+    assert!(!seen.lock().unwrap().iter().any(|(l, _)| l.contains("/v1/groups")));
+    // again: the same answer, no second email
+    let again = g.wait(&json!({ "email": "eve@x.dev", "kind": "phone-app", "platform": "ios" })).await;
+    assert_eq!(again["ios"]["link"], TESTFLIGHT);
+    assert_eq!(mails(&seen).len(), 1);
+    // the same address for Android too: Android's own steps, once
+    let both = g.wait(&json!({ "email": "eve@x.dev", "kind": "phone-app", "platform": "both" })).await;
+    assert_eq!(
+        (both["access"].as_str(), both["link"].as_str(), both["ios"]["access"].as_str()),
+        (Some("added"), Some(LINK), Some("added"))
+    );
+    let m = mails(&seen);
+    assert_eq!(m.len(), 2);
+    assert_eq!(m[1]["subject"], "Your early access to wisp for Android");
+    // Android's list is its own
+    assert_eq!(g.grid.early.as_ref().unwrap().rows().unwrap().len(), 1);
+    assert_eq!(g.grid.early_ios.as_ref().unwrap().rows().unwrap(), [("eve@x.dev".to_owned(), "sent".to_owned(), 0, None)]);
     g.done();
 }

@@ -9,9 +9,22 @@ export type PhoneApp = {
  */
 email: string, 
 /**
- * on the iPhone waitlist
+ * asked for the iPhone app
  */
 ios: boolean, 
+/**
+ * the iPhone's early access (ADR-0174): "" not asked, `added` (the `TestFlight` link works now), `requested` (on the
+ * list: the grid gives no link yet, and emails one when it does)
+ */
+iosAccess: string, 
+/**
+ * the `TestFlight` public link, once added
+ */
+iosLink: string, 
+/**
+ * that link as a QR code's rows, for an iPhone to scan off the screen
+ */
+iosQr: Array<string>, 
 /**
  * Android's early access: "" not asked, `added` (the link works now), `requested` (it's added later)
  */

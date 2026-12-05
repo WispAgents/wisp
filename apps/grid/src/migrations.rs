@@ -277,6 +277,13 @@ pub const MIGRATIONS: &[&str] = &[
      created_at INTEGER NOT NULL, added_at INTEGER, sent_at INTEGER);
    CREATE INDEX app_access_state ON app_access(state);
    CREATE INDEX app_access_sent ON app_access(sent_at);",
+    // ADR-0174: the iPhone app's early access, the same rows as Android's, apart: an address that asked for one phone is
+    // still emailed the other's steps when it asks for that.
+    r"CREATE TABLE ios_access (
+     email TEXT PRIMARY KEY, state TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, last_error TEXT,
+     created_at INTEGER NOT NULL, added_at INTEGER, sent_at INTEGER);
+   CREATE INDEX ios_access_state ON ios_access(state);
+   CREATE INDEX ios_access_sent ON ios_access(sent_at);",
 ];
 
 /// Every table the migrations make (and `meta`), for tests and `wisp grid backup` checks.

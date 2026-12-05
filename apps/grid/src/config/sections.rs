@@ -349,6 +349,9 @@ pub struct AuditConfig {
 pub struct EarlyAccessConfig {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub android: Option<AndroidAccessConfig>,
+    /// the iPhone's: a `TestFlight` public link, emailed to whoever asks (ADR-0174)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ios: Option<IosAccessConfig>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mail: Option<AccessMailConfig>,
     /// emails sent an hour, all addresses together (30 unless set): a stranger's address typed in costs one email, once
@@ -380,6 +383,15 @@ pub struct AndroidAccessConfig {
     /// email, no link) until `wisp-grid early-access added <email>` says it's on the list, which emails the link then
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub by_hand: Option<bool>,
+}
+
+/// The iPhone app's early access (ADR-0174): `TestFlight`'s public link for the external testing group, which anyone can
+/// open to install the app (Apple reviews the group's first build before the link works).
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IosAccessConfig {
+    /// `https://testflight.apple.com/join/<code>`
+    pub testflight_url: String,
 }
 
 /// How early access's email leaves: Resend or Mailgun (an API key) or SES (the same keys as `mail.outbound`).
