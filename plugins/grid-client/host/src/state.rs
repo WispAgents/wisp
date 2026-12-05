@@ -55,6 +55,9 @@ fn on_topic(_: &Row) -> Vec<String> {
     vec![TOPIC.into()]
 }
 
+/// the phone apps' doc's id (ADR-0168)
+const PHONE_APP: &str = "phone-app";
+
 pub const DOC: EntityDef = EntityDef {
     kind: "grid_client_doc",
     table: "grid_client_doc",
@@ -417,6 +420,21 @@ impl St {
             .write(move |w| w.upsert(DOC.kind, doc(&format!("import:{}", i.id), &i)?).map(|_| ()))
             .await
             .map_err(|e| WireError::internal(e.to_string()))
+    }
+
+    /// The phone apps' doc (ADR-0168): where this wisp's person stands with them; the default before they ask.
+    pub async fn phone_app(&self) -> Result<wisp_grid_client_api::PhoneApp> {
+        let docs = self.store.read_async(|r| r.query(DOC.kind, &Query::new())).await.map_err(|e| WireError::internal(e.to_string()))?;
+        Ok(docs
+            .iter()
+            .find(|d| d.get("id").and_then(Value::as_str) == Some(PHONE_APP))
+            .and_then(|d| d.get("body").cloned())
+            .and_then(|b| serde_json::from_value(b).ok())
+            .unwrap_or_default())
+    }
+
+    pub async fn save_phone_app(&self, p: wisp_grid_client_api::PhoneApp) -> Result<()> {
+        self.store.write(move |w| w.upsert(DOC.kind, doc(PHONE_APP, &p)?).map(|_| ())).await.map_err(|e| WireError::internal(e.to_string()))
     }
 
     pub fn new_flow_id() -> String {

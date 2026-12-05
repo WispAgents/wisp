@@ -3,6 +3,7 @@
 // `this`) shows each at once.
 import { defineCommand, entityKey, type EntityOps, type EntityReader, type PeerId } from '@wisp/client';
 import { removed, switched, type Account } from './accounts.ts';
+import type { PhoneApp } from './phone.ts';
 
 export const KIND = 'grid-client.cloud';
 export const TOPIC = 'plugin:wisp.grid-client:cloud';
@@ -41,6 +42,8 @@ export interface CloudRow {
   readonly preview?: string;
   /** in a grid box, the grid's own address (its Home); "" or missing elsewhere (docs/ux/2026-11-18-grid.md #9) */
   readonly home?: string;
+  /** the phone apps (ADR-0168): on the iPhone waitlist, Android's early access; missing on an older server */
+  readonly phone?: PhoneApp | null;
 }
 
 const change = (base: EntityReader, peer: PeerId, fn: (r: CloudRow) => Partial<CloudRow>): EntityOps => {
@@ -108,4 +111,16 @@ export const setComputer = defineCommand<{ peer: PeerId; on: boolean }>({
   owner: (a) => a.peer,
   wire: (a) => ({ on: a.on }),
   optimistic: (base, a) => change(base, a.peer, (r) => ({ computer: r.computer ? { ...r.computer, on: a.on, state: a.on ? 'connecting' : 'off' } : null })),
+});
+
+/** What's kept of the phone apps, and the signed-in account's address to offer (ADR-0168). */
+export const phoneApp = defineCommand<{ peer: PeerId }, PhoneApp>({ id: 'grid-client.phoneApp', owner: (a) => a.peer, wire: () => ({}), optimistic: 'none', pending: 'the address line (a skeleton)' });
+
+/** The iPhone waitlist, or Android's early access: the row's button shows Sending until wisp's grid answers. */
+export const joinPhoneApp = defineCommand<{ peer: PeerId; email: string; platform: 'ios' | 'android' }, PhoneApp>({
+  id: 'grid-client.phoneAppJoin',
+  owner: (a) => a.peer,
+  wire: (a) => ({ email: a.email.trim(), platform: a.platform }),
+  optimistic: 'none',
+  pending: 'the row’s button (Sending)',
 });

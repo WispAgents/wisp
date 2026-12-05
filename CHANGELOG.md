@@ -5,6 +5,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- **Get the phone app from inside wisp.** Settings → General → *Phone app* → **Get it** opens one dialog: **Request
+  early access** for Android and **Join the waitlist** for iPhone, one tap when wisp knows your address (the one
+  you're signed in to wisp Cloud with). For Android, wisp Cloud adds you to the app's testers on Google Play and
+  emails you the link, which also shows in the dialog as a button and a QR code to scan. A *Get wisp on your phone*
+  card on Home is there too, off by default (*Suggest it on Home* in that row). The site's form says the same
+  (ADR-0168).
+
 ## [1.0.0-alpha.28] - 2026-12-05
 
 ### Added

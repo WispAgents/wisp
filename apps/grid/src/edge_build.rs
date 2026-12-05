@@ -81,6 +81,7 @@ impl Grid {
         let hooks = crate::hooks::Hooks { db: db.clone(), clock: clock.clone() };
         let held = Arc::new(crate::hook_held::HookHeld::new(db.clone(), clock.clone(), secrets.clone(), tunnels.clone()));
         let push = push_of(&cfg, &db, &clock);
+        let early = early_of(&cfg, &db, &clock);
         let sso = crate::team_sso::Sso { teams: teams.clone(), secrets: secrets.clone() };
         let scim = crate::scim::Scim { teams: teams.clone() };
         Arc::new(Self {
@@ -112,6 +113,7 @@ impl Grid {
             routes,
             mail,
             push,
+            early,
             github,
             notes: tokio::sync::broadcast::channel(64).0,
             media,
@@ -294,6 +296,23 @@ fn mail_threads(inbox: &crate::inbox::Inbox, m: Arc<crate::mail::service::MailSe
             tracing::warn!("grid: mail: a thread wasn’t kept: {e}");
         }
     }));
+}
+
+/// The Android app's early access (ADR-0168), when grid.json has `earlyAccess.android`: one that can't work says why
+/// and the waitlist only keeps addresses, as before.
+fn early_of(cfg: &GridConfig, db: &Arc<Db>, clock: &SharedClock) -> Option<Arc<crate::early_access::EarlyAccess>> {
+    match crate::early_access::EarlyAccess::from_config(
+        cfg.file_cfg.early_access.as_ref(),
+        &crate::config::process_env(),
+        db.clone(),
+        clock.clone(),
+    ) {
+        Ok(e) => e.map(Arc::new),
+        Err(e) => {
+            tracing::error!("grid: early access is off: {e}");
+            None
+        }
+    }
 }
 
 /// The phone relay, with its providers when grid.json names them.

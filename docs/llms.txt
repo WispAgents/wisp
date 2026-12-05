@@ -16,7 +16,7 @@ Install: `npm install -g wisp-agents` (Node.js 18+), `brew install --cask wispag
 ## Pages
 
 - [Home](https://trywisp.dev/): what Wisp Agents is, Declare · Run · Track
-- [Get the app](https://trywisp.dev/app.html): desktop downloads, phone app waitlist
+- [Get the app](https://trywisp.dev/app.html): desktop downloads, Android early access, iPhone waitlist
 - [Wisp Agents Cloud](https://trywisp.dev/cloud.html): your own instance on a server; self-hosted Grids
 - [Agents](https://trywisp.dev/agents/): how Wisp Agents runs each coding agent
 - [Claude Code](https://trywisp.dev/agents/claude-code.html): flags, modes, models

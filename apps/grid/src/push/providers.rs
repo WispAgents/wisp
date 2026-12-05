@@ -5,102 +5,38 @@
 use std::sync::Mutex;
 
 use async_trait::async_trait;
-use serde_json::{Value, json};
+use serde_json::json;
 
 use super::{Delivered, Outgoing, Platform, PushSender, Target, apns_payload, fcm_message};
 use crate::config::{ApnsConfig, Env, FcmConfig, PushConfig, read_secret};
 use crate::error::{GridError, Result};
-use crate::secrets::b64u;
+use crate::google_sa::{ServiceAccount, jwt};
 
 const FCM_SCOPE: &str = "https://www.googleapis.com/auth/firebase.messaging";
-const JWT_BEARER: &str = "urn:ietf:params:oauth:grant-type:jwt-bearer";
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-fn jwt(header: &Value, claims: &Value, sign: impl FnOnce(&[u8]) -> Vec<u8>) -> String {
-    let input = format!("{}.{}", b64u(header.to_string()), b64u(claims.to_string()));
-    let sig = sign(input.as_bytes());
-    format!("{input}.{}", b64u(sig))
-}
-
 struct Fcm {
-    project: String,
-    email: String,
-    token_uri: String,
-    key: rsa::RsaPrivateKey,
+    sa: ServiceAccount,
     api: String,
-    /// (access token, expires at ms)
-    cached: Mutex<Option<(String, i64)>>,
 }
 
 impl Fcm {
     fn from(c: &FcmConfig, env: &Env) -> Result<Self> {
-        use rsa::pkcs8::DecodePrivateKey as _;
         let file = c.service_account_file.as_deref().map(std::path::Path::new);
         let text = read_secret(None, file, Some(c.service_account_env.as_deref().unwrap_or("GRID_FCM_SERVICE_ACCOUNT")), env)?;
-        if text.is_empty() {
-            return Err(GridError::Config("push.fcm: no service account".into()));
-        }
-        let sa: Value =
-            serde_json::from_str(&text).map_err(|e| GridError::Config(format!("push.fcm: the service account isn't JSON: {e}")))?;
-        let s = |k: &str| sa.get(k).and_then(Value::as_str).unwrap_or_default().to_owned();
-        if s("project_id").is_empty() || s("client_email").is_empty() {
-            return Err(GridError::Config("push.fcm: the service account names no project_id or client_email".into()));
-        }
-        let key =
-            rsa::RsaPrivateKey::from_pkcs8_pem(&s("private_key")).map_err(|e| GridError::Config(format!("push.fcm: private_key: {e}")))?;
-        let token_uri = Some(s("token_uri")).filter(|u| !u.is_empty()).unwrap_or_else(|| "https://oauth2.googleapis.com/token".into());
-        Ok(Self {
-            project: s("project_id"),
-            email: s("client_email"),
-            token_uri,
-            key,
-            api: c.api.clone().unwrap_or_else(|| "https://fcm.googleapis.com".into()),
-            cached: Mutex::new(None),
-        })
-    }
-
-    async fn access(&self, http: &reqwest::Client, now_ms: i64) -> std::result::Result<String, String> {
-        use rsa::signature::{SignatureEncoding as _, Signer as _};
-        if let Some((t, until)) = lock(&self.cached).clone()
-            && until > now_ms + 300_000
-        {
-            return Ok(t);
-        }
-        let iat = now_ms / 1000;
-        let claims = json!({ "iss": self.email, "scope": FCM_SCOPE, "aud": self.token_uri, "iat": iat, "exp": iat + 3600 });
-        let signer = rsa::pkcs1v15::SigningKey::<sha2::Sha256>::new(self.key.clone());
-        let assertion = jwt(&json!({ "alg": "RS256", "typ": "JWT" }), &claims, |m| signer.sign(m).to_vec());
-        let form = url::form_urlencoded::Serializer::new(String::new())
-            .append_pair("grant_type", JWT_BEARER)
-            .append_pair("assertion", &assertion)
-            .finish();
-        let r = http
-            .post(&self.token_uri)
-            .header("content-type", "application/x-www-form-urlencoded")
-            .body(form)
-            .timeout(std::time::Duration::from_secs(10))
-            .send()
-            .await
-            .map_err(|e| e.without_url().to_string())?;
-        let status = r.status().as_u16();
-        let v: Value = r.json().await.map_err(|e| e.without_url().to_string())?;
-        let Some(t) = v.get("access_token").and_then(Value::as_str).filter(|_| status == 200) else {
-            return Err(format!("Google's token endpoint answered {status}"));
-        };
-        let ttl = v.get("expires_in").and_then(Value::as_i64).unwrap_or(3600);
-        *lock(&self.cached) = Some((t.to_owned(), now_ms + ttl * 1000));
-        Ok(t.to_owned())
+        let sa = ServiceAccount::from_json(&text, FCM_SCOPE, "push.fcm")?;
+        Ok(Self { sa, api: c.api.clone().unwrap_or_else(|| "https://fcm.googleapis.com".into()) })
     }
 
     async fn send(&self, http: &reqwest::Client, to: &Target, msg: &Outgoing, now_ms: i64) -> Delivered {
-        let tok = match self.access(http, now_ms).await {
+        let tok = match self.sa.access(http, now_ms).await {
             Ok(t) => t,
             Err(e) => return Delivered::Failed(e),
         };
-        let url = format!("{}/v1/projects/{}/messages:send", self.api, self.project);
+        let url = format!("{}/v1/projects/{}/messages:send", self.api, self.sa.project);
         let r = http.post(url).bearer_auth(tok).json(&fcm_message(to, msg)).timeout(std::time::Duration::from_secs(10)).send().await;
         match r {
             Ok(r) if r.status().is_success() => Delivered::Sent,

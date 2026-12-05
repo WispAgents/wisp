@@ -133,6 +133,15 @@ pub fn report(a: &Accounts) -> Result<String> {
             let _ = writeln!(out, "{email:<36} {kind:<10} {platform:<8} {source:<7} {}", day(Some(*at)));
         }
     }
+    // Android's early access (ADR-0168): where each address is, and why one is stuck
+    let access = crate::early_access::rows(&a.db)?;
+    if !access.is_empty() {
+        out.push_str("\n  Android early access:\n");
+        for (email, state, attempts, err) in &access {
+            let why = err.as_deref().map(|e| format!("  ({attempts} tries: {e})")).unwrap_or_default();
+            let _ = writeln!(out, "{email:<36} {state:<8}{why}");
+        }
+    }
     let more = a.machine_wishes()?;
     if !more.is_empty() {
         out.push_str("\n  wanting more machines:\n");

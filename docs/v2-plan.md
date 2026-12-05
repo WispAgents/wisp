@@ -215,6 +215,9 @@ turn. When a screen or feature contradicts one, that's a bug: fix it toward the 
 
 ### Phone apps
 
+- **Get them from inside wisp** (2026-12-05, ADR-0168): iPhone "Join the waitlist", Android "Request early access";
+  Android is automated (testers Google Group + one email with the Play link). Dialog C, Settings → General, Home card
+  off by default.
 - **Native design, not v1's look**: Material 3 on Android, Apple HIG on iPhone, built from our kit and tokens
   (11-13 20:34, 20:37). Every v1 feature kept.
 - **Gestures where they fit better than taps**, be creative (11-13 21:40); each gesture also has a visible control.

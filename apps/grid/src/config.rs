@@ -74,6 +74,9 @@ pub struct GridFile {
     /// the audit log: how long it's kept (ADR-0153)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub audit: Option<AuditConfig>,
+    /// the phone apps' early access: Android's Play testers group and the email with its link (ADR-0168)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub early_access: Option<EarlyAccessConfig>,
 }
 
 /// The settings in force: grid.json, the environment and the command line, checked.

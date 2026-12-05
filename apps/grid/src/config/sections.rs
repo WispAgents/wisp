@@ -320,3 +320,60 @@ pub struct AuditConfig {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub keep_days: Option<i64>,
 }
+
+/// grid.json's `earlyAccess` (ADR-0168): who asks for the Android app is added to the Google Group that is the Play
+/// internal track's testers list, and emailed its opt-in link. The secrets are files or env vars, never grid.json:
+/// the service account (`GRID_EARLY_ACCESS_SERVICE_ACCOUNT`) and the mail provider's key (`GRID_EARLY_ACCESS_MAIL_KEY`),
+/// each also `*_FILE`.
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct EarlyAccessConfig {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub android: Option<AndroidAccessConfig>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mail: Option<AccessMailConfig>,
+    /// emails sent an hour, all addresses together (30 unless set): a stranger's address typed in costs one email, once
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub send_per_hour: Option<i64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AndroidAccessConfig {
+    /// the internal track's "Join on the web" link (`https://play.google.com/apps/internaltest/…`)
+    pub opt_in_url: String,
+    /// the testers Google Group's address (a Cloud Identity or Workspace group that takes outside members)
+    pub group: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub service_account_file: Option<String>,
+    /// default `GRID_EARLY_ACCESS_SERVICE_ACCOUNT`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub service_account_env: Option<String>,
+    /// tests and proxies: default `https://cloudidentity.googleapis.com`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub api: Option<String>,
+}
+
+/// How early access's email leaves: Resend (an API key) or SES (the same keys as `mail.outbound`).
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AccessMailConfig {
+    /// `resend` or `ses`
+    pub provider: String,
+    /// `wisp <hello@trywisp.dev>`: an address the provider lets this grid send from
+    pub from: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub api_key_file: Option<String>,
+    /// default `GRID_EARLY_ACCESS_MAIL_KEY`; for SES, the secret access key
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub api_key_env: Option<String>,
+    /// SES only
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub region: Option<String>,
+    /// SES only
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub access_key_id: Option<String>,
+    /// tests and proxies: default `https://api.resend.com`, or SES's own endpoint
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub api: Option<String>,
+}

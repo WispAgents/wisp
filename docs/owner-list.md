@@ -125,3 +125,11 @@ Push, CI green on every OS, merge PR #756, release through release.yml, install 
 | # | Point | Status |
 |---|---|---|
 | 1 | Refine and redo the agent pickers and settings in the phone app; easier to navigate and pick | done: mocks in `docs/ux/2026-12-04-phone-agents.md`, the owner picked **A** + S1–S3. The picker is one sheet that steps in (`packages/ui/src/app/HarnessSheet.tsx`; the sheet head's Back, `Dialog` `back`); Task setup closes as it opens (HomeView). Settings → Agents is a list, then each agent's page as a navigation (`SettingsMasterDetail` `phone`, the frame's `upTitle`); choice settings are value rows opening a radio sheet (`PickRow`). Tests `packages/ui/test/harness-sheet.test.tsx` |
+
+## Phone app from inside wisp, 2026-12-05
+
+| # | Point | Status |
+|---|---|---|
+| 1 | A tip, Home and Settings way to get the phone apps without the site; mocks of the dialog first | done: mocks A/B/C in `design/mockups/phone-waitlist.html` (+ PNGs), the owner said pick the easiest: **C** (rows, one tap when wisp knows the address). `plugins/grid-client/ui/src/panes/PhoneApp.tsx`, Settings → General's row (`PhoneRow.tsx`), Home card off by default |
+| 2 | Android says "Request early access", iPhone "Join the waitlist", on the site and in the dialogs | done: `scripts/site.mjs` (button follows the phone), the dialog, the guide and privacy |
+| 3 | Automate Android: user adds email, we add them, we send the link | done in code (ADR-0168): the grid adds the address to the Play testers Google Group and emails the opt-in link once; accounts (Google group, service account, Resend) being set up |
