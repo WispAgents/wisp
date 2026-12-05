@@ -10,7 +10,7 @@ use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::net::TcpListener;
 use tokio_util::sync::CancellationToken;
 
-const LINK: &str = "https://play.google.com/apps/internaltest/4700000000000000000";
+const LINK: &str = "https://play.google.com/apps/testing/dev.trywisp.mobile";
 
 type Seen = Arc<Mutex<Vec<(String, String)>>>;
 

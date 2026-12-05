@@ -322,7 +322,7 @@ pub struct AuditConfig {
 }
 
 /// grid.json's `earlyAccess` (ADR-0168): who asks for the Android app is added to the Google Group that is the Play
-/// internal track's testers list, and emailed its opt-in link. The secrets are files or env vars, never grid.json:
+/// closed testing track's testers list, and emailed its opt-in link. The secrets are files or env vars, never grid.json:
 /// the service account (`GRID_EARLY_ACCESS_SERVICE_ACCOUNT`) and the mail provider's key (`GRID_EARLY_ACCESS_MAIL_KEY`),
 /// each also `*_FILE`.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq)]
@@ -340,7 +340,7 @@ pub struct EarlyAccessConfig {
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AndroidAccessConfig {
-    /// the internal track's "Join on the web" link (`https://play.google.com/apps/internaltest/…`)
+    /// the closed track's "Join on the web" link (`https://play.google.com/apps/testing/dev.trywisp.mobile`)
     pub opt_in_url: String,
     /// the testers Google Group's address (a Cloud Identity or Workspace group that takes outside members)
     pub group: String,

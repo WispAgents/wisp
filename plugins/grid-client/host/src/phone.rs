@@ -121,7 +121,7 @@ mod tests {
         let p = merged(none.clone(), "ada@x.dev", "ios", &json!({ "ok": true }));
         assert_eq!((p.ios, p.android.as_str(), p.email.as_str()), (true, "", "ada@x.dev"));
         // then Android, added with its link; iPhone kept
-        let link = "https://play.google.com/apps/internaltest/47";
+        let link = "https://play.google.com/apps/testing/dev.trywisp.mobile";
         let p = merged(p, "ada@x.dev", "android", &json!({ "access": "added", "link": link }));
         assert_eq!((p.ios, p.android.as_str(), p.link.as_str()), (true, "added", link));
         assert!(!p.qr.is_empty(), "the link as a QR code");

@@ -42,7 +42,7 @@ impl Mailer for FakeMail {
     }
 }
 
-const LINK: &str = "https://play.google.com/apps/internaltest/4700000000000000000";
+const LINK: &str = "https://play.google.com/apps/testing/dev.trywisp.mobile";
 
 fn access(per_hour: i64, mail: bool) -> (EarlyAccess, Arc<FakeGroup>, Arc<FakeMail>, Arc<ManualClock>) {
     let clock = ManualClock::new(1_000);

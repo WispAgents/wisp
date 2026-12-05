@@ -1,4 +1,4 @@
-//! The Android app's early access (ADR-0168). Google Play's internal track takes its testers from a Google Group, and
+//! The Android app's early access (ADR-0168). Google Play's closed testing track takes its testers from a Google Group, and
 //! Play's API can't add one address to a track, so whoever asks (`POST /api/waitlist {kind: phone-app, platform:
 //! android|both}`, from trywisp.dev or wisp's own Get the app) is added to that group through the Cloud Identity
 //! Groups API, then emailed the track's opt-in link. The answer says `added` (with the link) or `requested` (the
@@ -52,7 +52,7 @@ pub trait Mailer: Send + Sync {
 pub struct EarlyAccess {
     db: Arc<Db>,
     clock: SharedClock,
-    /// the internal track's opt-in link
+    /// the closed track's opt-in link
     pub link: String,
     testers: Arc<dyn Testers>,
     mailer: Option<Arc<dyn Mailer>>,
