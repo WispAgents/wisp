@@ -6,7 +6,7 @@ import { signal, untracked, type Client, type FetchLike, type Readable, type Sco
 import { commandErrorToast, createShell, type ComputerGroup, type PluginUiDef, type Shell } from '@wisp/shell';
 import type { Platform, SecureStore } from '@wisp/shell/platform';
 import { createToaster, type Toaster } from '@wisp/ui';
-import type { NativeBridge } from './bridge.ts';
+import type { Computer, NativeBridge } from './bridge.ts';
 import { bootPhone, type PhoneWindow } from './boot.ts';
 import { createLauncher, tasksReady, type Launcher } from './launch.ts';
 import { phoneUi } from './ui/index.tsx';
@@ -32,6 +32,9 @@ export interface PhoneAppOptions {
   /** what the entry adds to each shell it runs (Settings' frame, the notifier); returns how to stop it */
   extend?: (shell: Shell, toaster: Toaster, platform: Platform) => (() => void) | void;
   dev?: boolean;
+  /** what the first render waits for (the look's stylesheet and frame), loading meanwhile with the native side's and
+   *  IndexedDB's answers rather than before them */
+  beforeRender?: Promise<unknown>;
   /** wisp Cloud's network and sealed store; default: the WebView's fetch and the platform's SecureStore (the preview
    *  passes a mock grid and an in-memory store) */
   cloud?: { readonly fetch?: FetchLike; readonly secure?: SecureStore };
@@ -73,6 +76,7 @@ export async function startPhoneApp(o: PhoneAppOptions): Promise<PhoneApp> {
   let stay: StayConnected | undefined;
   let readyScope: Scope | undefined; // the shell's Tasks gate (tasksReady), made again with it
   let ready: Readable<boolean> | undefined;
+  let known: readonly Computer[] | undefined; // the native side's last list (Computers draws with it at once)
 
   const make = (client: Client, platform: Platform, bridge: NativeBridge): Shell => {
     readyScope?.dispose();
@@ -83,7 +87,10 @@ export async function startPhoneApp(o: PhoneAppOptions): Promise<PhoneApp> {
     const groups = signal<readonly ComputerGroup[]>([]);
     const regroup = (): void =>
       void bridge.list().then(
-        (l) => groups(computerGroups(l, loadAccounts(cloud.storage), peerMap(l), (k) => client.i18n.t(k))),
+        (l) => {
+          known = l;
+          groups(computerGroups(l, loadAccounts(cloud.storage), peerMap(l), (k) => client.i18n.t(k)));
+        },
         () => undefined,
       );
     regroup();
@@ -109,7 +116,7 @@ export async function startPhoneApp(o: PhoneAppOptions): Promise<PhoneApp> {
       const scan = platform.scanCode?.bind(platform);
       // opening a computer narrows the Tasks list to it (a device setting, so the shell run again on it reads it)
       const narrow = (peer: string): void => s.context.computerFilter?.set(peer);
-      s.register(phoneUi({ bridge, launcher, toast: toaster, newId: () => crypto.randomUUID(), cloud, narrow, ...(scan && { scan }), ...(stay && { stay }) }));
+      s.register(phoneUi({ bridge, launcher, toast: toaster, newId: () => crypto.randomUUID(), cloud, narrow, known: () => known, ...(scan && { scan }), ...(stay && { stay }) }));
     }
     stopExtend = o.extend?.(s, toaster, platform);
     // what Android's share sheet sent: New task on this shell's computer, once it can take tasks
@@ -159,6 +166,7 @@ export async function startPhoneApp(o: PhoneAppOptions): Promise<PhoneApp> {
     },
   });
   if (!shell || !launcher) throw new Error('the phone app’s shell was not made');
+  await o.beforeRender;
   stopRender = shell.render(o.root);
   const current = (): Shell => {
     if (!shell) throw new Error('no shell');

@@ -76,9 +76,10 @@ export function createDrafts(o: DraftsOptions): Drafts {
     clear: (entity, field) => drafts.set(entity, field, undefined),
     async load() {
       if (!o.persist) return;
-      for (const ns of await o.persist.namespaces('drafts:')) {
-        for (const [id, v] of await o.persist.entries(ns)) if (!dirty.has(id)) cell(id)(v as Json);
-      }
+      const p = o.persist;
+      // every computer's drafts in one round, not one after another
+      const all = await Promise.all((await p.namespaces('drafts:')).map((ns) => p.entries(ns)));
+      for (const entries of all) for (const [id, v] of entries) if (!dirty.has(id)) cell(id)(v as Json);
     },
     flush,
   };

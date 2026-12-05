@@ -7,6 +7,7 @@ import { defineExtension, definePluginUi, defineView } from './define.ts';
 import { TAB_VIEW, TERM_VIEW, WATCH_VIEW, isTui } from './open-task.ts';
 import { CATALOGUE } from './i18n/index.ts';
 import { CONTINUE_VIEW, viewParams } from './continue/view.ts';
+import { mayShow } from './vendor-down/gate.ts';
 
 export { CATALOGUE };
 export type * from './types.ts';
@@ -32,6 +33,9 @@ export default definePluginUi({
     // the agent opened a watch while you look at its task: the Watch tab opens beside it (v1 panel.js)
     defineExtension({ id: 'shell-task.watch-open', attachTo: { id: 'shell.task:foot' }, component: lazy(() => import('./foot/WatchOpen.tsx')) }),
     // a terminal task's CLI is its body, edge to edge under its head (v1 .tui-term)
+    // a vendor not answering (ADR-0168): the card at the head of Home's Needs you, and on a phone at the top of Tasks
+    defineExtension({ id: 'shell-task.vendor-down', attachTo: { id: 'shell.home:needs' }, if: (p) => mayShow(p.client), component: lazy(() => import('./vendor-down/VendorDown.tsx')) }),
+    defineExtension({ id: 'shell-task.vendor-down-list', attachTo: { id: 'shell.list:top' }, if: (p) => mayShow(p.client), component: lazy(() => import('./vendor-down/ListVendorDown.tsx')) }),
     defineExtension({ id: 'shell-task.term-screen', attachTo: { id: 'shell.task:screen' }, if: (p) => isTui(p.session?.()), component: lazy(() => import('./foot/TermScreen.tsx')) }),
   ],
   // Run app and Watch in a task's row menu, the comments' prompt source and Open file…: loaded as the first screen
