@@ -3,7 +3,7 @@
 
 use std::collections::BTreeSet;
 
-use wisp_harness_kit::protocol::OWN_MCP_SERVERS;
+use wisp_harness_kit::protocol::{ASK_TIMEOUT_MS, OWN_MCP_SERVERS};
 use wisp_runtime_api::harness::browser::Browser;
 use wisp_runtime_api::harness::{HarnessRun, Launch, LaunchFile, MCP_CONFIG_FILE, Stdin};
 use wisp_runtime_api::model::{Attachment, Mode};
@@ -262,6 +262,9 @@ pub fn launch(run: &HarnessRun, bin: &str) -> Launch {
     }
     args.push("--verbose".into()); // ends the variadic flags above
     let mut env = std::collections::BTreeMap::new();
+    // Claude Code gives up on an HTTP MCP call after 60 s ("The operation timed out."): `ask_user`, `delegate` and a
+    // waiting `wisp_launch` wait far longer, and an answer sent after that reached no one (v1 claude.js set it too)
+    env.insert("MCP_TOOL_TIMEOUT".to_owned(), ASK_TIMEOUT_MS.to_string());
     if SUBAGENT_MODELS.contains(&run.subagent_model.as_str()) {
         env.insert("CLAUDE_CODE_SUBAGENT_MODEL".to_owned(), run.subagent_model.clone());
         env.insert("CLAUDE_CODE_WORKFLOW_SUBAGENT_MODEL".to_owned(), run.subagent_model.clone());
@@ -602,6 +605,13 @@ mod tests {
             "https://mcp.linear.app/mcp",
             "it still gets the server"
         );
+    }
+
+    /// An agent's `ask_user` waits for the user: Claude Code's 60 s HTTP MCP timeout ended it before the answer came,
+    /// and the answer reached no one.
+    #[test]
+    fn wisps_mcp_calls_wait_as_long_as_a_question_does() {
+        assert_eq!(launch(&run(), "claude").env.get("MCP_TOOL_TIMEOUT").map(String::as_str), Some("604800000"));
     }
 
     /// v1 lean.js `LEAN_ENV`: a quiet run goes without Claude Code's nonessential traffic.
