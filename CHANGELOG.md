@@ -41,6 +41,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- Other agents (ACP): an agent just added says *Checking…* in Settings → Agents and the picker until its first Test
+  answers, instead of *Ready* and then *Signed out* a moment later. An agent that was never Tested (wisp stopped
+  mid-Test, added from `wisp.yml`, its command changed) is Tested when wisp starts or when it's applied.
 - Other agents (ACP): Gemini CLI's *Gemini API key* and Codex's *Use OpenAI API key* ask for the key and sign in with it, instead of a *Sign in*
   that failed; wisp sends the key again on every run, since Gemini keeps it only while it runs. A key an agent turns down
   says so under its Test. Gemini's *AI API Gateway*, which wisp can't fill in, is no longer offered (ADR-0166).
