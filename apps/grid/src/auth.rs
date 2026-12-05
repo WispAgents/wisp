@@ -4,6 +4,9 @@
 //! - `google`: `OpenID` Connect at accounts.google.com (a preset of `oidc`);
 //! - `github`: OAuth 2 + the REST API (GitHub has no OIDC for users); the subject is the numeric id, never the
 //!   login, which can change;
+//! - `apple`: Sign in with Apple (ADR-0172), `OpenID` Connect with Apple's differences: the client secret is an ES256
+//!   JWT signed per exchange with the team's key, and the answer comes as a POST (`form_post`), with the name only the first
+//!   time (the edge turns the POST into the GET callback and keeps the name on the flow);
 //! - `oidc:<name>`: any `OpenID` Connect issuer (GitLab, Microsoft, Keycloak, your company's);
 //! - `sso:<team>`: a team's own `OpenID` Connect issuer (ADR-0152, `team_sso.rs`), made per sign-in from its row.
 //!
@@ -112,6 +115,8 @@ pub struct Flow {
     pub at: i64,
     /// a team's setup testing its sign-in (`team_sso_draft.rs`): who comes back is shown, nobody is signed in
     pub test: bool,
+    /// Apple: the name its first answer carried (it never sends it again, nor in the ID token)
+    pub name: String,
 }
 
 /// The flows on their way, by state: each used once, none older than [`FLOW_TTL_MS`].
@@ -129,6 +134,7 @@ impl Flows {
             link_to,
             at: now,
             test: false,
+            name: String::new(),
         };
         let mut m = self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         m.retain(|_, x| now - x.at <= FLOW_TTL_MS);
@@ -155,6 +161,15 @@ impl Flows {
     pub fn peek(&self, provider: &str, state: &str, now: i64) -> Option<Flow> {
         let m = self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         m.get(state).filter(|f| f.provider == provider && now - f.at <= FLOW_TTL_MS).cloned()
+    }
+
+    /// Apple's answer carried the person's name (its first time only): kept on `provider`'s flow under `state` for the
+    /// callback; a flow that has one keeps it.
+    pub fn note_name(&self, provider: &str, state: &str, name: &str, now: i64) {
+        let mut m = self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(f) = m.get_mut(state).filter(|f| f.provider == provider && now - f.at <= FLOW_TTL_MS && f.name.is_empty()) {
+            name.trim().chars().take(100).collect::<String>().clone_into(&mut f.name);
+        }
     }
 
     /// The flow a callback finishes: its state from the query must be the one this browser's cookie holds, for the
@@ -186,6 +201,12 @@ pub enum Kind {
     },
     /// a team's SAML sign-in (ADR-0154): started and finished by the edge (`edge_team_saml.rs`), never here
     Saml,
+    /// Sign in with Apple (ADR-0172): `client_secret` holds the key (`.p8`), each exchange's secret signed with it
+    Apple {
+        issuer: String,
+        team_id: String,
+        key_id: String,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -218,6 +239,18 @@ fn provider(id: &str, p: &ProviderConfig, want_orgs: bool) -> Result<Provider> {
             "Google".to_owned(),
             Kind::Oidc { issuer: trim(p.issuer.as_deref().unwrap_or("https://accounts.google.com")), scope: "openid email profile".into() },
         ),
+        "apple" => {
+            let field = |k: &str| p.extra.get(k).and_then(Value::as_str).map(str::trim).filter(|v| !v.is_empty()).map(str::to_owned);
+            let missing = |k: &str| crate::GridError::Config(format!("auth.providers.apple: {k} is missing."));
+            let (team_id, key_id) = (field("teamId").ok_or_else(|| missing("teamId"))?, field("keyId").ok_or_else(|| missing("keyId"))?);
+            if p.client_id.is_empty() {
+                return Err(missing("clientId (the Services ID)"));
+            }
+            apple_key(p.client_secret.as_deref().unwrap_or_default()).map_err(|e| {
+                crate::GridError::Config(format!("auth.providers.apple: the key (clientSecretEnv or clientSecretFile, the .p8): {e}"))
+            })?;
+            ("Apple".to_owned(), Kind::Apple { issuer: trim(p.issuer.as_deref().unwrap_or(APPLE_ISSUER)), team_id, key_id })
+        }
         o if o.starts_with("oidc:") => {
             let issuer = p
                 .issuer
@@ -227,7 +260,11 @@ fn provider(id: &str, p: &ProviderConfig, want_orgs: bool) -> Result<Provider> {
             let scope = p.extra.get("scope").and_then(Value::as_str).unwrap_or("openid email profile").to_owned();
             (p.label.clone().unwrap_or_else(|| o["oidc:".len()..].to_owned()), Kind::Oidc { issuer: trim(issuer), scope })
         }
-        _ => return Err(crate::GridError::Config(format!("auth.providers.{id}: unknown provider (github, google, or oidc:<name>)."))),
+        _ => {
+            return Err(crate::GridError::Config(format!(
+                "auth.providers.{id}: unknown provider (github, google, apple, or oidc:<name>)."
+            )));
+        }
     };
     Ok(Provider {
         id: id.to_owned(),
@@ -245,7 +282,7 @@ fn with_query(base: &str, q: &[(&str, &str)]) -> String {
 
 impl Provider {
     async fn discovery(&self, http: &dyn AuthHttp) -> Result<Value> {
-        let Kind::Oidc { issuer, .. } = &self.kind else { return Ok(Value::Null) };
+        let (Kind::Oidc { issuer, .. } | Kind::Apple { issuer, .. }) = &self.kind else { return Ok(Value::Null) };
         get_json(http, "GET", &format!("{issuer}/.well-known/openid-configuration"), Vec::new(), None).await
     }
 
@@ -290,6 +327,26 @@ impl Provider {
                     ],
                 ))
             }
+            // no PKCE (Apple doesn't document it) and no prompt; the nonce in its ID token ties the code to this flow
+            Kind::Apple { .. } => {
+                let d = self.discovery(http).await?;
+                let at = d
+                    .get("authorization_endpoint")
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| bad("Apple has no authorization endpoint.", 502))?;
+                Ok(with_query(
+                    at,
+                    &[
+                        ("response_type", "code"),
+                        ("response_mode", "form_post"),
+                        ("client_id", &self.client_id),
+                        ("redirect_uri", redirect_uri),
+                        ("scope", "name email"),
+                        ("state", &f.state),
+                        ("nonce", &f.nonce),
+                    ],
+                ))
+            }
             Kind::Saml => Err(bad("A SAML sign-in is started by the grid's edge.", 500)),
         }
     }
@@ -303,7 +360,15 @@ impl Provider {
             Kind::Github { auth_base, api_base, want_orgs } => {
                 self.github(http, code, redirect_uri, f, (auth_base, api_base, *want_orgs)).await
             }
-            Kind::Oidc { issuer, .. } => self.oidc(http, code, redirect_uri, f, (issuer, now)).await,
+            Kind::Oidc { issuer, .. } => self.oidc(http, code, redirect_uri, f, (issuer, now), (&self.client_secret, true)).await,
+            Kind::Apple { issuer, team_id, key_id } => {
+                let secret = apple_client_secret(&self.client_secret, team_id, key_id, &self.client_id, issuer, now)?;
+                let mut idn = self.oidc(http, code, redirect_uri, f, (issuer, now), (&secret, false)).await?;
+                if idn.name.is_empty() {
+                    idn.name.clone_from(&f.name);
+                }
+                Ok(idn)
+            }
             Kind::Saml => Err(bad("A SAML sign-in is finished by the grid's edge.", 500)),
         }
     }
@@ -337,21 +402,34 @@ impl Provider {
     }
 
     /// An OIDC issuer: the code for an `id_token`, checked against the issuer's keys, its audience and the flow's nonce.
-    async fn oidc(&self, http: &dyn AuthHttp, code: &str, redirect_uri: &str, f: &Flow, at: (&str, i64)) -> Result<Identity> {
+    async fn oidc(
+        &self,
+        http: &dyn AuthHttp,
+        code: &str,
+        redirect_uri: &str,
+        f: &Flow,
+        at: (&str, i64),
+        secret: (&str, bool),
+    ) -> Result<Identity> {
         let (issuer, now) = at;
+        let (client_secret, pkce) = secret;
         let d = self.discovery(http).await?;
         let token_at =
             d.get("token_endpoint").and_then(Value::as_str).ok_or_else(|| bad(format!("{} has no token endpoint.", self.label), 502))?;
-        let form = url::form_urlencoded::Serializer::new(String::new())
-            .extend_pairs([
+        let form = {
+            let mut form = url::form_urlencoded::Serializer::new(String::new());
+            form.extend_pairs([
                 ("grant_type", "authorization_code"),
                 ("code", code),
                 ("redirect_uri", redirect_uri),
                 ("client_id", &self.client_id),
-                ("client_secret", &self.client_secret),
-                ("code_verifier", &f.verifier),
-            ])
-            .finish();
+                ("client_secret", client_secret),
+            ]);
+            if pkce {
+                form.append_pair("code_verifier", &f.verifier);
+            }
+            form.finish()
+        };
         let t = get_json(http, "POST", token_at, Vec::new(), Some(("application/x-www-form-urlencoded".into(), form.into_bytes()))).await?;
         let id_token =
             t.get("id_token").and_then(Value::as_str).ok_or_else(|| bad(format!("{} didn't send an ID token.", self.label), 502))?;
@@ -361,6 +439,41 @@ impl Provider {
         let claims = verify_id_token(id_token, &jwks, &issuers, &self.client_id, &f.nonce, now)?;
         Ok(oidc_identity(&self.id, &claims))
     }
+}
+
+/// Apple's issuer, and the audience of the client secrets the grid signs for it.
+pub const APPLE_ISSUER: &str = "https://appleid.apple.com";
+
+/// The Sign in with Apple key (the `.p8`, PKCS#8 PEM).
+fn apple_key(pem: &str) -> std::result::Result<p256::ecdsa::SigningKey, String> {
+    use p256::pkcs8::DecodePrivateKey as _;
+    if pem.trim().is_empty() {
+        return Err("it isn't set".into());
+    }
+    p256::ecdsa::SigningKey::from_pkcs8_pem(pem.trim()).map_err(|e| e.to_string())
+}
+
+/// Apple's client secret: an ES256 JWT from the team, for the Services ID, signed with the key; made per exchange and
+/// good for five minutes, so there's nothing to rotate.
+pub fn apple_client_secret(pem: &str, team_id: &str, key_id: &str, client_id: &str, audience: &str, now_ms: i64) -> Result<String> {
+    use p256::ecdsa::signature::Signer as _;
+    let key = apple_key(pem).map_err(|e| bad(format!("The Sign in with Apple key: {e}."), 500))?;
+    let iat = now_ms / 1000;
+    Ok(crate::google_sa::jwt(
+        &json!({ "alg": "ES256", "kid": key_id }),
+        &json!({ "iss": team_id, "iat": iat, "exp": iat + 300, "aud": audience, "sub": client_id }),
+        |m| {
+            let s: p256::ecdsa::Signature = key.sign(m);
+            s.to_bytes().to_vec()
+        },
+    ))
+}
+
+/// The name in Apple's first answer (`user`: `{"name":{"firstName","lastName"},"email"}`), "" when none.
+pub fn apple_user_name(user: &str) -> String {
+    let v: Value = serde_json::from_str(user).unwrap_or_default();
+    let part = |k: &str| v.pointer(&format!("/name/{k}")).and_then(Value::as_str).unwrap_or_default().trim().to_owned();
+    [part("firstName"), part("lastName")].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ")
 }
 
 /// GitHub's user (and verified emails, and orgs) as an identity: the subject is the numeric id.

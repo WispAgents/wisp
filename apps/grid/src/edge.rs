@@ -2,7 +2,7 @@
 //! one port.
 //!
 //! - `<domain>`: the device API (RFC 8628 sign-in, computers and their tunnels), the shares API and their
-//!   pages (`/s/<id>`), the gallery, teams, sign-in with GitHub, Google or OIDC (`edge_signin.rs`), and the dev
+//!   pages (`/s/<id>`), the gallery, teams, sign-in with GitHub, Google, Apple or OIDC (`edge_signin.rs`), and the dev
 //!   sign-in when `auth.dev` is on.
 //! - `<handle>.<domain>`: that user's wisp in its box, started by hostd on a real request; a passive one
 //!   (`x-wisp-passive: 1`, or v1's `x-wisp-relay: 1`) to a stopped box answers 503 asleep and wakes
