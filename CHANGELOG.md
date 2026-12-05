@@ -7,6 +7,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **Agents attach the GitHub Actions runs they wait on, and the task wakes when one ends.** With Settings → General →
+  *Follow GitHub Actions runs* on (off by default), an agent calls `wisp_run` with a run's link, its id, or a workflow
+  (its newest run, right after `gh workflow run`) and ends its turn instead of sitting in `gh run watch` or guessing a
+  `resume_later`. The task shows a **Runs card** under the PR card: each run's jobs with their times, what failed and
+  at which step, *Wake the agent when it ends*, Re-run failed, Cancel. The row gets a chip while a run runs or has
+  failed, a run link in the turns reads as a live chip with a hover card, and on a phone the run rides on the reply
+  box. When the run ends wisp sends the task one follow-up naming the failed jobs with the end of their logs. A pasted
+  run link attaches its run too (without waking). CLI: `wisp ship run-attach <task> <link>` and `run-detach`,
+  `run-wake`, `run-rerun`, `run-cancel` (ADR-0172).
 - **Android early access without anyone adding you (grid).** `earlyAccess.android.joinUrl` points at a testers group
   anyone can join (a `@googlegroups.com` group, which Play takes where a custom-domain Workspace group is refused): the
   email and the app's button send you there first (one tap, *Join group*), then to Google Play's *Become a tester*. No

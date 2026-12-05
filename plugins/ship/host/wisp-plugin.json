@@ -4,7 +4,7 @@
   "name": "Ship it",
   "version": "1.0.0-alpha.28",
   "api": "1",
-  "description": "Ship it: commit what a worktree task left, push its branch, open or update its PR; follow its checks and reviews, fix conflicts with a follow-up, squash-merge the reviewed head and fast-forward the user's checkout.",
+  "description": "Ship it: commit what a worktree task left, push its branch, open or update its PR; follow its checks and reviews, fix conflicts with a follow-up, squash-merge the reviewed head and fast-forward the user's checkout. Follows the GitHub Actions runs a task waits on and wakes it when one ends.",
   "kind": "plugin",
   "server": {
     "builtin": "wisp-ship"
@@ -48,6 +48,7 @@
   "contributes": {
     "settings": [
       { "key": "ship.attachPasted", "type": "bool", "default": true, "title": "Follow PRs I link: a GitHub PR link in a prompt or follow-up attaches that PR to the task, with its checks and reviews" },
+      { "key": "ship.runs", "type": "bool", "default": false, "title": "Follow GitHub Actions runs: an agent attaches the runs it waits on (wisp_run) and pasted run links attach theirs; the task shows each run's jobs and wakes when one it waits on ends" },
       { "key": "ship.fixConflicts", "type": "bool", "default": false, "title": "Fix merge conflicts by itself: when a task's PR has conflicts, its agent is asked to fix them without waiting for you" },
       { "key": "ship.steward", "type": "enum", "values": ["off", "fix", "review"], "default": "off", "title": "Keep PRs green (Steward), ticked in Ship it by default: the task fixes its PR's failing checks and new review comments, wisp pushes; review also has another vendor's model review each push. Never merges" }
     ],
@@ -62,6 +63,7 @@
         "durable": true
       },
       "ship.follow_up",
+      "ship.run_changed",
       "ship.step",
       "ship.to_ship"
     ],
@@ -87,6 +89,30 @@
       {
         "id": "ship.agent.pr",
         "title": "Attach a PR to a task, or detach one, as its agent (wisp_pr)"
+      },
+      {
+        "id": "ship.agent.run",
+        "title": "Attach a GitHub Actions run to a task, or detach one, as its agent (wisp_run): the task wakes when it ends"
+      },
+      {
+        "id": "ship.run_attach",
+        "title": "Attach a GitHub Actions run to a task (its link): followed until it ends, the task woken then unless wake is false"
+      },
+      {
+        "id": "ship.run_detach",
+        "title": "Stop following one of a task's GitHub Actions runs"
+      },
+      {
+        "id": "ship.run_wake",
+        "title": "Wake a task when one of its GitHub Actions runs ends, or not (wake)"
+      },
+      {
+        "id": "ship.run_rerun",
+        "title": "Re-run one of a task's GitHub Actions runs (failed: only its failed jobs, the default)"
+      },
+      {
+        "id": "ship.run_cancel",
+        "title": "Cancel one of a task's GitHub Actions runs"
       },
       {
         "id": "ship.track",

@@ -69,7 +69,7 @@ pub fn with_protocol(prompt: &str, system_prompt: &str, resume_id: Option<&str>)
     }
 }
 
-/// wisp's own tools that say what they touch (opencode, Copilot): `wisp_tag`, `wisp_pr`, `wisp_save`,
+/// wisp's own tools that say what they touch (opencode, Copilot): `wisp_tag`, `wisp_pr`, `wisp_run`, `wisp_save`,
 /// `wisp_stuff`, `wisp_blocks`, `wisp_stats`, `wisp_sessions`, `wisp_session`, by bare tool name.
 pub fn wisp_tool_label(tool: &str, i: &Value) -> Option<Tool> {
     let t = |label: String| Some(Tool::new(ToolKind::Tool, label));
@@ -85,6 +85,16 @@ pub fn wisp_tool_label(tool: &str, i: &Value) -> Option<Tool> {
             }
             let pr = if js::truthy(&i["pr"]) { js::string(&i["pr"]) } else { String::new() };
             t(format!("Attaching PR {}", clip(pr.strip_prefix("https://github.com/").unwrap_or(&pr), 60)))
+        }
+        "wisp_run" => {
+            if js::truthy(&i["remove"]) {
+                return t("Detaching a run".into());
+            }
+            if js::truthy(&i["workflow"]) {
+                return t(format!("Attaching the newest {} run", clip(&js::string(&i["workflow"]), 40)));
+            }
+            let run = if js::truthy(&i["run"]) { js::string(&i["run"]) } else { String::new() };
+            t(format!("Attaching run {}", clip(run.strip_prefix("https://github.com/").unwrap_or(&run), 60)))
         }
         "wisp_save" => {
             let id = js::truthy(&i["id"]);
@@ -169,6 +179,14 @@ mod tests {
     fn protocol_only_on_the_first_turn() {
         assert_eq!(with_protocol("p", " sys \n", None), "sys\n\n---\n\n# Task\n\np");
         assert_eq!(with_protocol("p", "sys", Some("r1")), "p");
+    }
+
+    #[test]
+    fn wisp_run_labels() {
+        let l = |i: serde_json::Value| wisp_tool_label("wisp_run", &i).map(|t| t.label);
+        assert_eq!(l(json!({"run": "https://github.com/o/r/actions/runs/7"})), Some("Attaching run o/r/actions/runs/7".into()));
+        assert_eq!(l(json!({"workflow": "release.yml"})), Some("Attaching the newest release.yml run".into()));
+        assert_eq!(l(json!({"run": "7", "remove": true})), Some("Detaching a run".into()));
     }
 
     #[test]

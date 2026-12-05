@@ -100,6 +100,39 @@
   }
  },
  {
+  "name": "wisp_run",
+  "description": "Attach a GitHub Actions run to this task, so the user sees it on the task (its jobs, kept current) and wisp resumes you when it ends, with the failed jobs' logs. Use it when you wait on a run: a release or deploy after a merge, `gh workflow run`, a re-run. Then end your turn: don't sleep, poll or `gh run watch` it. Give run (its link or id), or workflow for that workflow's newest run. remove=true detaches one.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "run": {
+     "type": "string",
+     "description": "The run's link (https://github.com/owner/repo/actions/runs/123) or its id."
+    },
+    "repo": {
+     "type": "string",
+     "description": "owner/repo, for an id or a workflow in another repo than this task's."
+    },
+    "workflow": {
+     "type": "string",
+     "description": "A workflow file or name (release.yml): attach its newest run (right after gh workflow run)."
+    },
+    "branch": {
+     "type": "string",
+     "description": "With workflow: the newest run on this branch."
+    },
+    "wake": {
+     "type": "boolean",
+     "description": "Resume this task when the run ends (default true)."
+    },
+    "remove": {
+     "type": "boolean",
+     "description": "Detach this run from the task instead."
+    }
+   }
+  }
+ },
+ {
   "name": "wisp_watch",
   "description": "Let the user watch your work while you do it, instead of waiting for your answer: put up a page beside this task in wisp and keep it current as you go. Worth it for long or many-step work the user would like to follow (a migration across many files, a test or benchmark run, a crawl, a data job, a design taking shape); not for quick tasks or plain questions. You decide what the page shows and how: a progress bar and a checklist, a table filling in, a chart, a diagram growing. Two ways: a page you write that draws your progress, or the real thing running (the app you are building, on its dev server). action \"open\": html (one self-contained page: inline CSS and JS; scripts, styles and fonts from https CDNs are fine; no fetch, no relative files), path (an .html file you wrote, read again on \"reload\"), or url (a running app, e.g. http://localhost:5173: start its dev server first, in the background), a title, and optionally run: { command, cwd, note }, how the user runs or checks the thing themselves (shown under the page). The page uses wisp's theme as CSS variables (var(--ink), var(--muted), var(--line), var(--accent), var(--good), var(--bad), var(--surface), var(--sans), var(--mono)) and gets your data with wisp.on('state', (s) => draw(s)) (called with the last state at once, then on every update; wisp.state is the last one). action \"state\": state (JSON, up to 64 KB: what the page draws now; merge: true merges it into the last one), caption optional. Send it after each meaningful step, not on every keystroke. action \"caption\": one line on what you are doing now. With a url: action \"navigate\" with path (\"/settings\") or url shows the page you just changed; \"reload\" when hot reload missed it; \"state\" is for your own page only. action \"reload\": after you edited the page. action \"close\": when the work is done (the page stays, with its last state; a url keeps showing while its server runs).",
   "inputSchema": {

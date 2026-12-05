@@ -554,6 +554,59 @@ function withRisk(topics: Map<Topic, Row[]>, list: Row[], now: number): void {
   }
 }
 
+/** `runs` (ADR-0172): `ask`'s task follows three GitHub Actions runs: the release it waits on, running (its jobs part done,
+ *  waking on), a deploy that failed at `npm publish`, and a docs build that passed (folded); its answer links the release:
+ *  the Runs card under the PR card, the row's chip, the link's live chip, the phone's dock. */
+function withRuns(topics: Map<Topic, Row[]>, list: Row[], now: number): void {
+  withAsk(topics, list);
+  const iso = (ago: number): string => new Date(now - ago).toISOString();
+  const repo = 'WispAgents/wisp';
+  const url = (id: number): string => `https://github.com/${repo}/actions/runs/${id}`;
+  const job = (id: number, name: string, status: string, conclusion: string, from: number, to?: number, failedStep?: string) => ({
+    id, name, status, conclusion, startedAt: from ? iso(from) : '', completedAt: to !== undefined ? iso(to) : '', url: `${url(4821000)}/job/${id}`, ...(failedStep && { failedStep }),
+  });
+  const base = { repo, attempt: 1, event: 'push', branch: 'main', sha: 'a1b2c3d4e5f6', woke: 0, checkedAt: now };
+  const release = {
+    ...base, id: 4821000, number: 4821, workflow: 'Release', title: 'chore: release 2.4.0 (#1360)', url: url(4821000), status: 'in_progress', conclusion: '',
+    createdAt: iso(253_000), startedAt: iso(252_000), updatedAt: iso(5_000), wake: true, attachedAt: now - 250_000,
+    jobs: [
+      job(1, 'build', 'completed', 'success', 252_000, 190_000),
+      job(2, 'test (22)', 'completed', 'success', 190_000, 30_000),
+      job(3, 'test (24)', 'completed', 'success', 190_000, 32_000),
+      job(4, 'publish-npm', 'in_progress', '', 31_000),
+      job(5, 'github-release', 'queued', '', 0),
+      job(6, 'tap', 'queued', '', 0),
+    ],
+  };
+  const deploy = {
+    ...base, id: 4819000, number: 4819, workflow: 'Deploy site', title: 'docs: the Runs card', url: url(4819000), status: 'completed', conclusion: 'failure',
+    createdAt: iso(900_000), startedAt: iso(898_000), updatedAt: iso(500_000), wake: true, woke: 1, attachedAt: now - 900_000,
+    jobs: [job(11, 'build', 'completed', 'success', 898_000, 700_000), job(12, 'upload', 'completed', 'failure', 700_000, 500_000, 'wrangler deploy')],
+  };
+  const docs = {
+    ...base, id: 4818000, number: 4818, workflow: 'Docs', title: 'docs: the Runs card', url: url(4818000), status: 'completed', conclusion: 'success',
+    createdAt: iso(1_000_000), startedAt: iso(999_000), updatedAt: iso(889_000), wake: false, attachedAt: now - 1_000_000,
+    jobs: [job(21, 'build', 'completed', 'success', 999_000, 889_000)],
+  };
+  for (const [topic, rows] of topics) {
+    const id = topic.slice(topic.indexOf(':') + 1);
+    const own = [...rows.filter((x) => x.e === 'session'), ...list.filter((x) => x.e === 'session' && x.id.endsWith(`:${id}`))];
+    if (!own.some((r) => (r.v as { summary?: Record<string, unknown> }).summary?.['pr'])) continue;
+    for (const r of own) {
+      const sv = r.v as { summary?: Record<string, unknown> };
+      sv.summary = { ...sv.summary, runs: [release, deploy, docs] };
+    }
+    const turn = rows.filter((r) => r.e === 'turn').at(-1);
+    const v = turn?.v as { body?: Record<string, unknown> } | undefined;
+    const pres = v?.body?.['presentation'] as { blocks?: unknown[] } | undefined;
+    if (v?.body && pres?.blocks) {
+      const md = { type: 'markdown', text: `Merged #812. The release is running: ${url(4821000)}. I'll pick it up when it ends.` };
+      v.body = { ...v.body, presentation: { ...pres, blocks: [pres.blocks[0], md, ...pres.blocks.slice(1)] } };
+    }
+    return;
+  }
+}
+
 /** `prlink` (ADR-0145): `risk`'s task without the risk row, whose latest prompt pasted its two PRs' links (and one the
  *  task doesn't have), and whose answer names them: the prompt's and the answer's PR links read as live chips. */
 function withPrLink(topics: Map<Topic, Row[]>, list: Row[], now: number): void {
@@ -791,7 +844,7 @@ function sandboxLaunches(now: number): Row[] {
   ];
 }
 
-export function seed(o: { peer: string; now: number; extra: number; harnesses?: boolean; firstRun?: boolean; computers?: boolean; media?: boolean; ask?: boolean; risk?: boolean; prlink?: boolean; env?: boolean; usage?: boolean; vendorDown?: boolean; trial?: boolean; cloud?: boolean; crew?: boolean; setup?: boolean; team?: boolean; farJob?: boolean; factory?: boolean; sandbox?: boolean; machines?: boolean }): Seeded {
+export function seed(o: { peer: string; now: number; extra: number; harnesses?: boolean; firstRun?: boolean; computers?: boolean; media?: boolean; ask?: boolean; risk?: boolean; prlink?: boolean; runs?: boolean; env?: boolean; usage?: boolean; vendorDown?: boolean; trial?: boolean; cloud?: boolean; crew?: boolean; setup?: boolean; team?: boolean; farJob?: boolean; factory?: boolean; sandbox?: boolean; machines?: boolean }): Seeded {
   const topics = new Map<Topic, Row[]>();
   const list: Row[] = [];
   (o.firstRun ? [] : TASKS).forEach((t, i) => {
@@ -826,6 +879,7 @@ export function seed(o: { peer: string; now: number; extra: number; harnesses?: 
   if (o.ask) withAsk(topics, list);
   if (o.risk) withRisk(topics, list, o.now);
   if (o.prlink) withPrLink(topics, list, o.now);
+  if (o.runs) withRuns(topics, list, o.now);
   if (o.env) withEnv(topics);
   if (o.usage) withUsage(list);
   if (o.vendorDown) withVendorDown(o.peer, o.now, list, topics, TASKS.length + o.extra + 20);

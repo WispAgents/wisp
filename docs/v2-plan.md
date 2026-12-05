@@ -852,6 +852,7 @@ Source: `docs/v1-features.md` (each row's evidence and test). `[x]` built, `[ ]`
 - [x] F-ship-8: *Review by another harness* on, when a PR is open, then another harness reviews before Merge (sees what I ruled out, says if partial)
 - [x] F-ship-9: a PR conflict, when I see the PR row, then Fix conflicts is last, in the same place
 - [x] F-ship-10: a PR link pasted in a prompt or follow-up, when the turn starts, then the PR attaches to the task, and a PR's link in the turns reads as its live chip with a card on hover (ADR-0145)
+- [x] F-ship-11: agents attach the GitHub Actions runs they wait on (`wisp_run`, a pasted run link), then a Runs card under the PR card shows each run's jobs, the row and the run's link read as live chips, and the task wakes with the failed jobs' log tails when a run ends; off by default, `ship.runs` (ADR-0172, owner's pick B, 2026-12-05)
 
 ### My Stuff, apps and panes (`STUFF`)
 

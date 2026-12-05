@@ -50,7 +50,7 @@ pub(crate) fn ensure_followed(ship: &Ship, t: &Session) {
     ship.tasks.put(kept.unwrap_or_else(|| api::ShipTask { session: id.clone(), cwd: t.cwd.clone(), child, ..api::ShipTask::default() }));
 }
 
-/// On `turn.started`: read the turn's prompt and attach each new PR it links. A link gh can't read is left as text.
+/// On `turn.started`: read the turn's prompt and attach each new PR (and GitHub Actions run, ADR-0172) it links. A link gh can't read is left as text.
 pub(crate) async fn turn_started(ctx: &Ctx, ship: &Arc<Ship>, e: &TurnStarted) {
     if !attach_pasted(ctx.setting(ATTACH_PASTED).as_ref()) {
         return;
@@ -63,13 +63,22 @@ pub(crate) async fn turn_started(ctx: &Ctx, ship: &Arc<Ship>, e: &TurnStarted) {
     if by_wisp(turn.by.as_deref()) {
         return;
     }
-    if new_links(ship.tasks.get(id).as_ref(), pr_links(&turn.prompt)).is_empty() {
+    let prs = !new_links(ship.tasks.get(id).as_ref(), pr_links(&turn.prompt)).is_empty();
+    // a run link too (ADR-0172), while following runs is on
+    let runs = ship.runs_on() && !crate::run_wire::runs_in(&turn.prompt).is_empty();
+    if !prs && !runs {
         return;
     }
     let Ok(session) = ctx.run::<rt::Get>(&call, rt::IdArgs { id: id.into() }).await else { return };
     ensure_followed(ship, &session);
-    let attached = attach_links(ship, &call, id, &turn.prompt).await;
-    track(ctx, "pr_pasted", serde_json::json!({ "attached": attached }));
+    if prs {
+        let attached = attach_links(ship, &call, id, &turn.prompt).await;
+        track(ctx, "pr_pasted", serde_json::json!({ "attached": attached }));
+    }
+    if runs {
+        let attached = crate::run_wire::attach_links(ship, id, &turn.prompt).await;
+        track(ctx, "run_pasted", serde_json::json!({ "attached": attached }));
+    }
 }
 
 /// Attaches each new PR `text` links to a followed task, one gh read each; how many attached.

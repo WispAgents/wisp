@@ -336,6 +336,10 @@ pub struct ShipTask {
     pub repos: Vec<ShipRepo>,
     #[serde(default)]
     pub prs: Vec<AttachedPr>,
+    /// the GitHub Actions runs it follows (ADR-0172). Additive (2026-12-05).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(optional, as = "Option<Vec<crate::AttachedRun>>")]
+    pub runs: Vec<crate::AttachedRun>,
     #[serde(default)]
     pub to_ship: Option<ToShip>,
     /// the first repo's worktree against its base, counted (`Changed`). Additive (2026-12-04).

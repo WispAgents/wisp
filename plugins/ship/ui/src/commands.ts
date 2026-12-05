@@ -5,7 +5,7 @@
 import { defineCommand, type EntityKey, type EntityReader, type LocalOp } from '@wisp/client';
 import type { PatchOp } from '@wisp/protocol';
 import { shipRow } from './row.ts';
-import { SESSION, type MergeResult, type PrSummary, type Review, type ShipInfo, type ShipResult, type ShipSession, type ShipStep } from './types.ts';
+import { SESSION, type AttachedRun, type MergeResult, type PrSummary, type Review, type ShipInfo, type ShipResult, type ShipSession, type ShipStep } from './types.ts';
 
 interface Task {
   readonly key: EntityKey;
@@ -109,4 +109,37 @@ export const merge = defineCommand<Task & { readonly admin: boolean }, MergeResu
 /** GET /sessions/:id/check-log: the end of a failing check's log, for Ask to fix. Reads only. */
 export const checkLog = defineCommand<Task & { readonly url: string }, { log: string }>({ id: 'ship.check_log', owner, wire, optimistic: 'none', pending: 'the ship.checkLog control' });
 
-export const COMMANDS = [prepare, ship, refresh, fixConflicts, review, merge, checkLog] as const;
+export interface RunCmd extends Task {
+  /** `owner/repo#id` (model/runs.ts runRef) */
+  readonly run: string;
+}
+const sameRun = (r: AttachedRun, ref: string): boolean => `${r.repo}#${r.id}` === ref;
+/** The task's runs with `ref`'s changed (or dropped, `undefined`): the patch a Runs card write shows at once. */
+const runsPatch = (base: EntityReader, a: RunCmd, change: (r: AttachedRun) => AttachedRun | undefined): LocalOp[] => {
+  const s = row(base, a.key);
+  if (!s?.runs?.some((r) => sameRun(r, a.run))) return [];
+  const next = s.runs.flatMap((r) => (sameRun(r, a.run) ? [change(r)].filter((x): x is AttachedRun => x !== undefined) : [r]));
+  return [set(base, a.key, '/runs', next)];
+};
+
+/** Wake the task when the run ends, or not (ADR-0172): the Runs card's switch flips at once. */
+export const runWake = defineCommand<RunCmd & { readonly wake: boolean }, AttachedRun>({
+  id: 'ship.run_wake',
+  owner, wire,
+  optimistic: (base, a) => runsPatch(base, a, (r) => ({ ...r, wake: a.wake })),
+});
+
+/** Stop following a run: it leaves the card at once. */
+export const runDetach = defineCommand<RunCmd>({
+  id: 'ship.run_detach',
+  owner, wire,
+  optimistic: (base, a) => runsPatch(base, a, () => undefined),
+});
+
+/** Re-run a run on GitHub (`failed`: its failed jobs only); the card says queued once GitHub has it. */
+export const runRerun = defineCommand<RunCmd & { readonly failed: boolean }, AttachedRun>({ id: 'ship.run_rerun', owner, wire, optimistic: 'none', pending: 'the ship.runs.rerun control' });
+
+/** Cancel a running run on GitHub. */
+export const runCancel = defineCommand<RunCmd, AttachedRun>({ id: 'ship.run_cancel', owner, wire, optimistic: 'none', pending: 'the ship.runs.cancel control' });
+
+export const COMMANDS = [prepare, ship, refresh, fixConflicts, review, merge, checkLog, runWake, runDetach, runRerun, runCancel] as const;

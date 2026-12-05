@@ -1,7 +1,7 @@
 // What every Ship it component reads the same way: the task row, the reviewer's name, the flows,
 // "3m ago", and the ways to open the PR pane and the Ship it dialog.
 
-import { createMemo, type Accessor } from 'solid-js';
+import { createMemo, createSignal, onCleanup, type Accessor } from 'solid-js';
 import { type EntityKey, type Json, type PluginClient, type SessionId } from '@wisp/client';
 import { englishT, timeLabel, useSignal } from '@wisp/ui';
 import { flowsFor, type TaskFlows } from './flows.ts';
@@ -67,4 +67,13 @@ export function openShip(client: PluginClient, shell: ShipShell, key: EntityKey,
   }
   const params = { key, guess: guessShip(s) } as unknown as Json;
   client.navigate({ t: 'openOverlay', overlay: { kind: 'dialog', id: SHIP_VIEW as never, params } });
+}
+
+/** A ticking "now" for a run's running time, on the plugin's scope: cleared when the component unmounts. */
+export function useNow(client: PluginClient, everyMs: number): Accessor<number> {
+  const scope = client.scope.child('now');
+  const [now, setNow] = createSignal(scope.timers.now());
+  scope.interval(everyMs, () => setNow(scope.timers.now()));
+  onCleanup(() => scope.dispose());
+  return now;
 }

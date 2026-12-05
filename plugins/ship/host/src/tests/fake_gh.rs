@@ -29,6 +29,8 @@ pub struct GhState {
     /// the head each branch has on the remote (pushes move it)
     pub heads: BTreeMap<String, String>,
     pub env_seen: Vec<(String, String)>,
+    /// GitHub Actions runs by id (`run view --json`, `run list`, `rerun`, `cancel`; ADR-0172)
+    pub runs: BTreeMap<u64, Value>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -69,6 +71,17 @@ impl FakeGh {
         self.lock().calls.iter().filter(|(a, _)| a.get(1).is_some_and(|s| s == sub)).map(|(a, _)| a.clone()).collect()
     }
 
+    pub fn add_run(&self, run: Value) {
+        let id = run["databaseId"].as_u64().unwrap_or(0);
+        self.lock().runs.insert(id, run);
+    }
+
+    pub fn set_run(&self, id: u64, f: impl FnOnce(&mut Value)) {
+        if let Some(r) = self.lock().runs.get_mut(&id) {
+            f(r);
+        }
+    }
+
     pub fn add_pr(&self, pr: Value) {
         let n = pr["number"].as_u64().unwrap_or(0);
         self.lock().prs.insert(n, pr);
@@ -79,6 +92,40 @@ impl FakeGh {
             .values()
             .find(|p| p["number"].as_u64().is_some_and(|n| n.to_string() == r) || p["url"] == r || p["headRefName"] == r)
             .and_then(|p| p["number"].as_u64())
+    }
+
+    /// `gh run view|list|rerun|cancel` over the fake's runs (ADR-0172).
+    fn runs(st: &mut GhState, args: &[String]) -> ExecResult {
+        let a = |i: usize| args.get(i).map_or("", String::as_str);
+        match (a(0), a(1)) {
+            ("run", "view") if args.iter().any(|x| x == "--json") => {
+                a(2).parse::<u64>().ok().and_then(|id| st.runs.get(&id)).map_or_else(|| fail("HTTP 404: Not Found"), |r| ok(&r.to_string()))
+            }
+            ("run", "view") => st.run_log.clone().map_or_else(|| fail("no log"), |l| ok(&l)),
+            ("run", "list") => {
+                let wf = flag(args, "--workflow").unwrap_or_default();
+                let newest =
+                    st.runs.values().filter(|r| r["path"] == wf || r["workflowName"] == wf).max_by_key(|r| r["databaseId"].as_u64());
+                ok(&newest
+                    .map_or_else(|| json!([]), |r| json!([{ "databaseId": r["databaseId"], "createdAt": r["createdAt"] }]))
+                    .to_string())
+            }
+            ("run", act @ ("rerun" | "cancel")) => match a(2).parse::<u64>().ok().and_then(|id| st.runs.get_mut(&id)) {
+                Some(r) => {
+                    if act == "rerun" {
+                        r["attempt"] = json!(r["attempt"].as_u64().unwrap_or(1) + 1);
+                        r["status"] = json!("queued");
+                        r["conclusion"] = json!("");
+                    } else {
+                        r["status"] = json!("completed");
+                        r["conclusion"] = json!("cancelled");
+                    }
+                    ok("")
+                }
+                None => fail("not found"),
+            },
+            _ => fail("unknown gh run command"),
+        }
     }
 
     fn handle(&self, args: &[String]) -> ExecResult {
@@ -157,7 +204,7 @@ impl FakeGh {
             ("api", "graphql") => ok(&st.threads.to_string()),
             ("api", route) if route.contains("/check-runs") => ok(&st.base_runs.to_string()),
             ("api", route) if route.contains("/pulls/") => ok(&st.review_comments.to_string()),
-            ("run", "view") => st.run_log.clone().map_or_else(|| fail("no log"), |l| ok(&l)),
+            ("run", _) => Self::runs(&mut st, args),
             _ => fail(&format!("fake gh: unsupported: {}", args.join(" "))),
         }
     }

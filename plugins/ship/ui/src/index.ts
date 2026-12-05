@@ -7,6 +7,7 @@ import { parseShipParams } from './params.ts';
 import { SHIP_VIEW } from './view-id.ts';
 import { prOf } from './model/prs.ts';
 import { prOfLink } from './model/link.ts';
+import { runOfLink, runsOf, worstRun } from './model/runs.ts';
 import { dialogTitle } from './model/title.ts';
 import { t } from './i18n.ts';
 import type { ShipSession } from './types.ts';
@@ -33,6 +34,13 @@ export default definePluginUi({
         return !!s?.shipping || prOf(s) !== undefined;
       },
     }),
+    // `● Release #4821` on a task's row while a run it follows runs or failed (ADR-0172)
+    defineExtension({
+      id: 'wisp.ship.runPill',
+      attachTo: { id: 'shell.row:head' },
+      component: lazy(() => import('./RunPill.tsx')),
+      if: (p) => worstRun(runsOf(sess(p))) !== undefined,
+    }),
     // the PR card in the open task's details column (over the turns on a phone), in sight while they scroll: its line
     // and what to do next (Merge, Fix conflicts)
     // a PR's link in the open task's turns (a pasted prompt, the agent's answer) as its live chip, card on hover
@@ -43,11 +51,23 @@ export default definePluginUi({
       component: lazy(() => import('./PrLink.tsx')),
       if: (p) => prOfLink(sess(p), p.href) !== undefined,
     }),
+    // a run's link in the turns as its live chip (ADR-0172)
+    defineExtension({
+      id: 'wisp.ship.runLink',
+      attachTo: { id: 'shell.task:link' },
+      component: lazy(() => import('./RunLink.tsx')),
+      if: (p) => runOfLink(sess(p), p.href) !== undefined,
+    }),
     // Settings → General → tasks: Follow PRs I link (`ship.attachPasted`, ADR-0145)
     defineExtension({ id: 'wisp.ship.attachPasted', attachTo: { id: 'shell.settings:tasks' }, component: lazy(() => import('./PastedRow.tsx')) }),
     defineExtension({ id: 'wisp.ship.strip', attachTo: { id: 'shell.task:details' }, component: lazy(() => import('./PrStrip.tsx')) }),
     // a phone's PR line on the reply box (PrDock); the strip above draws nothing there
     defineExtension({ id: 'wisp.ship.dock', attachTo: { id: 'shell.task:foot' }, component: lazy(() => import('./PrDock.tsx')) }),
+    // the Runs card under the PR card (ADR-0172, pick B), and its line on a phone's reply box; only on a task with runs
+    defineExtension({ id: 'wisp.ship.runs', attachTo: { id: 'shell.task:details' }, component: lazy(() => import('./RunsCard.tsx')), if: (p) => runsOf(sess(p)).length > 0 }),
+    defineExtension({ id: 'wisp.ship.runDock', attachTo: { id: 'shell.task:foot' }, component: lazy(() => import('./RunDock.tsx')), if: (p) => runsOf(sess(p)).length > 0 }),
+    // Settings → General → tasks: Follow GitHub Actions runs (`ship.runs`, off by default)
+    defineExtension({ id: 'wisp.ship.runsSetting', attachTo: { id: 'shell.settings:tasks' }, component: lazy(() => import('./RunsRow.tsx')) }),
   ],
   // its title from the click's guess ("Ship it", "Push to PR #412"), never the shell's fallback
   views: [defineView({ kind: SHIP_VIEW, slot: 'overlay', overlay: 'dialog', parse: parseShipParams, title: (p) => dialogTitle(t, p.guess), component: lazy(() => import('./ShipDialog.tsx')) })],
