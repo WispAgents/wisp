@@ -59,6 +59,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Download works in the Android app again.** Download on a picture or video in an answer, in the full-screen viewer,
+  on a My Stuff file and on a crew file opened the file itself in place of wisp (or did nothing), because the app's
+  WebView ignores a page's download links. The app saves it again, as wisp 1 did: pictures to Pictures/wisp, videos to
+  Movies/wisp, other files to Download/wisp, with a "Saved to …" note (or why it couldn't).
+
 - **Signing an agent in from the phone takes one tap after you paste the code.** After Continue, Settings → Agents
   showed "Checking the code…" and then the paste box again until the computer's next update arrived, which over the
   grid on a phone was long enough to make you tap again. The same box under Settings → Sandboxes went back to an

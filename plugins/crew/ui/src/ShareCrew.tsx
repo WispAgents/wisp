@@ -6,7 +6,7 @@
 import { createEffect, createSignal, For, on, onCleanup, Show, type JSX } from 'solid-js';
 import { defineCommand, entityKey, type PeerId, type PluginClient } from '@wisp/client';
 import { useShell } from '@wisp/shell';
-import { Button, Checkbox, Face, Icon, Inline, Input, Stack, Text, useSignal } from '@wisp/ui';
+import { Button, Checkbox, Face, Icon, Inline, Input, saveFile, savesNatively, Stack, Text, useSignal } from '@wisp/ui';
 import { crewData, type CrewMember } from './data.ts';
 import { t } from './i18n.ts';
 import { cadenceText } from './model.ts';
@@ -56,10 +56,14 @@ const openCloud = (c: PluginClient): void =>
 /** The crew file's text: the host's YAML, or (an older wisp, no YAML) its bundle as JSON. */
 const fileText = (r: Exported): string => r.text || bundleText(r.bundle);
 
-/** A file saved from the page: the browser's download (the link freed a second later, through the plugin's scope). */
+/** A file saved from the page: the browser's download (the link freed a second later, through the plugin's scope). In
+ * the Android app the platform saves it (its WebView ignores `<a download>`) from a `data:` address, since it can't
+ * read the page's `blob:` one; a crew file is a few KB. */
 function download(c: PluginClient, name: string, text: string): void {
+  const type = name.endsWith('.json') ? 'application/json' : 'application/yaml';
+  if (savesNatively()) return saveFile(`data:${type};charset=utf-8,${encodeURIComponent(text)}`, name);
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([text], { type: name.endsWith('.json') ? 'application/json' : 'application/yaml' }));
+  a.href = URL.createObjectURL(new Blob([text], { type }));
   a.download = name;
   a.click();
   c.scope.timeout(1000, () => URL.revokeObjectURL(a.href));
