@@ -31,8 +31,8 @@ wisp in your pocket.
   own key from then on.
 • wisp Cloud. No computer to leave on? Get a cloud computer with wisp ready to go.
 
-Private by design: your prompts, code and the agents' replies stay on your computers. The app has
-no ads and no analytics of its own.
+Private by design: your prompts, code and the agents' replies stay on your computers. No ads.
+Anonymous usage stats help improve wisp; turn them off in Settings → Privacy.
 
 wisp is free and open source: github.com/WispAgents/wisp
 You need a coding agent account (Claude Code, Codex, …) to run tasks.
