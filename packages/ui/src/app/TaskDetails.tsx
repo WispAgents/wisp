@@ -120,6 +120,10 @@ function BranchChip(props: NonNullable<TaskDetailsProps['branch']>): JSX.Element
 export function TaskDetails(props: TaskDetailsProps): JSX.Element {
   return (
     <div data-kit="it-bar" data-part="split.details">
+      {/* the wide column's scroller (app-task.css): the bar has no height of its own there, so what's pinned under the
+          details (the PR card, the Runs card) scrolled out of reach past the window's bottom. Elsewhere it's
+          display: contents and the bar lays its parts out as before */}
+      <div data-kit="it-col" data-part="split.details.col">
       <div data-kit="it-props">
         <Show when={props.when}>
           {(w) => (
@@ -246,6 +250,7 @@ export function TaskDetails(props: TaskDetailsProps): JSX.Element {
         </ForKeyed>
       </div>
       </Show>
+      </div>
     </div>
   );
 }

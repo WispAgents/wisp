@@ -115,6 +115,9 @@ deploy, `workflow_dispatch` (`gh workflow run`), a nightly job, a re-run on `mai
   most 40 jobs), so the card, the chip and the phone's dock read the row like the PR card does: no new read.
 - Agents stop holding a harness slot in `gh run watch`, and spend no `resume_later` calls on CI.
 - The wake follow-up is a plain wisp-written turn (`by: wisp`): no new turn kind.
+- The wide details column scrolls on its own (kit: `it-col`, capped at the task body's height, which `TaskBody` measures
+  into `--it-body-h`). It was v1's zero-height sticky bar, so a PR card and a few runs ran past the window's bottom
+  out of reach. The narrow and phone layouts are unchanged.
 - A pasted run link attaches only while both switches are on: ADR-0145's *Follow PRs I link* (`ship.attachPasted`,
   unchanged) and *Follow GitHub Actions runs*.
 - Edge cases, each with a test: a run link with each tail is the same run; `/actions/runs/0`, `/actions/workflows/…`,
