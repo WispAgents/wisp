@@ -7,7 +7,7 @@ import { createSignal, onCleanup, onMount, Show, type JSX } from 'solid-js';
 import { Portal } from 'solid-js/web';
 import { Icon } from '../content/Icon.tsx';
 import { useBlockT } from './context.tsx';
-import { copyImage, fileName } from './media-copy.ts';
+import { copyImage, fileName, saveFile } from './media-copy.ts';
 import '../css/media.css';
 
 export interface ViewItem {
@@ -257,6 +257,11 @@ export function MediaViewer(props: { readonly list: readonly ViewItem[]; readonl
             download={fileName(item().src, item().alt)}
             aria-label={t('block.image.download')}
             title={t('block.image.download')}
+            onClick={(e) => {
+              // the phone app's WebView would open the file in place of the app: saveFile hands it to the platform
+              e.preventDefault();
+              saveFile(item().src, fileName(item().src, item().alt));
+            }}
           >
             <Icon name="download" />
           </a>

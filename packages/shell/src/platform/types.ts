@@ -146,6 +146,10 @@ export interface Platform {
   readonly camera?: boolean;
   /** added 2026-11-13 (additive): a mic beside the prompt types what you say (the Android app). Absent: no mic. */
   readonly dictation?: Dictation;
+  /** added 2026-12-05 (additive): saves a file at `url` to the device, where the page's `<a download>` can't (the
+   * Android app's WebView opens the file in place of the app). Resolves with where it went ("Pictures/wisp"; empty
+   * when the system's share sheet took it), rejects with why not. Absent: the page's own download. */
+  saveFile?(url: string, name: string): Promise<string>;
   copy(text: string): Promise<boolean>;
   openExternal(url: string): void;
   /** the app came back to the foreground (a phone unlocking, a window focused) */
@@ -204,6 +208,8 @@ export interface AndroidBridge {
   dictation?(): boolean;
   dictate?(): void;
   dictateStop?(): void;
+  /** Saves.java: answers with a `wisp-saved` event `{ id, where, error }` */
+  save?(id: string, url: string, name: string): void;
 }
 
 /** The part of Capacitor's global the phone implementations use (no @capacitor dependency). */

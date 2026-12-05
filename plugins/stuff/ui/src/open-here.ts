@@ -4,7 +4,7 @@
 // windows.
 import { ownerOf, type PluginClient } from '@wisp/client';
 import type { ShellContext } from '@wisp/shell';
-import { copyImage } from '@wisp/ui';
+import { copyImage, saveFile } from '@wisp/ui';
 import { launchApp } from './commands.ts';
 import { fileUrl as itemFile } from './card.ts';
 import { srcNow } from './media.ts';
@@ -42,12 +42,8 @@ export function openers(d: OpenDeps) {
   // a file's URL as this page loads it (media.ts: the phone app's is signed, another computer's goes through this wisp)
   const src = (e: Entry, download = false): Promise<string> => srcNow(c, e.key, itemFile(e.it.id, e.it.rev, download));
   const download = (e: Entry): void => {
-    src(e, true).then((href) => {
-      const a = document.createElement('a');
-      a.href = href;
-      a.download = e.it.name;
-      a.click();
-    }, fail);
+    // the kit's saveFile: in the Android app the platform saves it (its WebView would open the file in place of wisp)
+    src(e, true).then((href) => saveFile(href, e.it.name), fail);
   };
   // the item's own computer runs it: a mapping keyed by the item is asked about that computer (ownerOf)
   const maps = (e: Entry): ((url: string) => string | undefined)[] => (shell.previewAddresses?.()() ?? []).map((p) => p.map({ client: p.client, task: e.key }));

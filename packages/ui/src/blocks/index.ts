@@ -7,7 +7,7 @@ export { AskOptions, AskPanel, type AskOption } from './AskOptions.tsx';
 export { splitQuestion } from './ask-split.ts';
 export { UnknownBlock } from './Unknown.tsx';
 export { MediaViewer, type ViewItem } from './Viewer.tsx';
-export { copyImage } from './media-copy.ts';
+export { copyImage, fileName, fileSaver, saveFile, savesNatively } from './media-copy.ts';
 export { docStats } from './rich-doc.ts';
 /** Untrusted-field readers for a plugin's own block renderer: `blockRead.str(b.title)`. */
 export * as blockRead from './read.ts';

@@ -38,6 +38,31 @@ export function androidDictation(w: PlatformWindow): Dictation | undefined {
   };
 }
 
+/** Download in the app (Saves.java, v1 #507): its WebView ignores `<a download>` and would open the file in place of
+ * wisp, so the address goes to `wispAndroid.save`, which fetches it with the WebView's cookies into Pictures, Movies
+ * or Download/wisp and answers with a `wisp-saved` event carrying the id it was given. An older app: none. */
+export function androidSave(w: PlatformWindow): ((url: string, name: string) => Promise<string>) | undefined {
+  const app = w.wispAndroid;
+  const save = app?.save;
+  if (!app || typeof save !== 'function') return undefined;
+  const waiting = new Map<string, { ok: (where: string) => void; no: (e: Error) => void }>();
+  let n = 0;
+  w.addEventListener('wisp-saved', (e) => {
+    const d = (e as CustomEvent<{ id?: string; where?: string | null; error?: string | null } | null>).detail ?? {};
+    const p = d.id === undefined ? undefined : waiting.get(d.id);
+    if (!p || d.id === undefined) return;
+    waiting.delete(d.id);
+    if (d.error) p.no(new Error(d.error));
+    else p.ok(d.where ?? '');
+  });
+  return (url, name) =>
+    new Promise((ok, no) => {
+      const id = `s${++n}`;
+      waiting.set(id, { ok, no });
+      save.call(app, id, url, name);
+    });
+}
+
 export function androidPlatform(w: PlatformWindow): Platform {
   const base = browserPlatform(w);
   const open = pluginFn(w.Capacitor, 'WispSsh', 'openExternal');
@@ -46,10 +71,12 @@ export function androidPlatform(w: PlatformWindow): Platform {
     else base.openExternal(url);
   };
   const dictation = androidDictation(w);
+  const saveFile = androidSave(w);
   return {
     ...capacitorPlatform(w, 'android', openExternal),
     // an older app has no camera handler: its attach button stays the file picker
     camera: w.wispAndroid?.camera?.() === true,
     ...(dictation && { dictation }),
+    ...(saveFile && { saveFile }),
   };
 }
