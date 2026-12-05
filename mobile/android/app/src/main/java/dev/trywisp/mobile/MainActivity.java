@@ -18,6 +18,8 @@ import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.core.app.NotificationManagerCompat;
 import androidx.core.content.ContextCompat;
+import androidx.core.splashscreen.SplashScreen;
+import androidx.core.splashscreen.SplashScreenViewProvider;
 import com.getcapacitor.BridgeActivity;
 import org.json.JSONObject;
 
@@ -30,11 +32,25 @@ public class MainActivity extends BridgeActivity {
     private String openTask; // a tapped notification's task, opened once wisp's page has loaded
     private volatile Shared shared; // what the share sheet sent, until wisp's page takes it
     private volatile Shared taking; // …and while it reads the files
+    // The launch screen stays over the app until the page has drawn its first screen (wispAndroid.painted()) and the
+    // WebView has that frame, so a launch goes from the logo straight to wisp: before, the logo went at the first native
+    // frame and the WebView sat blank until the page's script had run. It stays as a view on top (the exit listener),
+    // not by holding the window's draws, which would stop the WebView drawing under it. Capped, so a page that never
+    // says so can't keep the app hidden. UI thread only.
+    private static final long SPLASH_CAP_MS = 2500;
+    private SplashScreenViewProvider splash;
+    private boolean painted;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(WispSshPlugin.class);
         registerPlugin(Notifications.class);
+        // before super.onCreate (the splash library's rule)
+        SplashScreen.installSplashScreen(this).setOnExitAnimationListener((provider) -> {
+            splash = provider;
+            if (painted) dropSplash();
+            else provider.getView().postDelayed(this::dropSplash, SPLASH_CAP_MS);
+        });
         super.onCreate(savedInstanceState);
         Alerts.channels(this);
         askPermission = registerForActivityResult(new ActivityResultContracts.RequestPermission(), (granted) -> {
@@ -307,7 +323,28 @@ public class MainActivity extends BridgeActivity {
     }
 
     /** window.wispAndroid. Called on a WebView thread, so nothing here touches views directly. */
+    /** fades the launch screen out over the drawn page (once; a later call does nothing) */
+    private void dropSplash() {
+        SplashScreenViewProvider p = splash;
+        if (p == null) return;
+        splash = null;
+        p.getView().animate().alpha(0f).setDuration(150).withEndAction(p::remove).start();
+    }
+
     private final class Notify {
+        /** wisp's page has drawn its first screen: the launch screen goes once the WebView has that frame ready to show
+         *  (its visual state callback), so the logo gives way to the screen, never to a blank WebView */
+        @JavascriptInterface
+        public void painted() {
+            runOnUiThread(() -> getBridge().getWebView().postVisualStateCallback(0, new WebView.VisualStateCallback() {
+                @Override
+                public void onComplete(long requestId) {
+                    painted = true;
+                    dropSplash();
+                }
+            }));
+        }
+
         @JavascriptInterface
         public String permission() {
             return MainActivity.this.permission();
