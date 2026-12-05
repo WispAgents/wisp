@@ -71,6 +71,42 @@ async fn an_address_is_added_and_emailed_the_link_once_however_often_it_asks() {
 }
 
 #[tokio::test]
+async fn by_hand_a_request_waits_with_no_email_until_the_operator_adds_it() {
+    let (ea, g, m, _) = access(30, true);
+    let ea = ea.by_hand(true);
+    // asked: kept, no group, no email, no link (it wouldn't open for them yet)
+    assert_eq!(ea.request("ada@x.dev").await, Access::Requested);
+    assert_eq!(ea.sweep().await, 0);
+    assert_eq!(state(&ea, "ada@x.dev"), ("pending".into(), 0));
+    assert!(g.added.lock().unwrap().is_empty() && m.sent.lock().unwrap().is_empty());
+    // the operator put it on the Play list: the link goes out now, once
+    assert_eq!(ea.mark_added("Ada@X.dev ").await.unwrap(), "sent");
+    assert_eq!(ea.mark_added("ada@x.dev").await.unwrap(), "sent");
+    assert_eq!(m.sent.lock().unwrap().len(), 1);
+    assert!(g.added.lock().unwrap().is_empty());
+    // asking again after that answers added: the link works for them now
+    assert_eq!(ea.request("ada@x.dev").await, Access::Added);
+    // someone added by hand who never asked here is emailed too; a non-address is refused
+    assert_eq!(ea.mark_added("bob@x.dev").await.unwrap(), "sent");
+    assert!(ea.mark_added("not an address").await.is_err());
+    assert_eq!(m.sent.lock().unwrap().len(), 2);
+}
+
+#[tokio::test]
+async fn by_hand_past_the_hours_cap_the_sweep_sends_the_added_ones_later() {
+    let (ea, _, m, clock) = access(1, true);
+    let ea = ea.by_hand(true);
+    ea.request("a@x.dev").await;
+    ea.request("b@x.dev").await;
+    assert_eq!(ea.mark_added("a@x.dev").await.unwrap(), "sent");
+    assert_eq!(ea.mark_added("b@x.dev").await.unwrap(), "added");
+    clock.advance(HOUR_MS);
+    assert_eq!(ea.sweep().await, 1);
+    assert_eq!(state(&ea, "b@x.dev"), ("sent".into(), 0));
+    assert_eq!(m.sent.lock().unwrap().len(), 2);
+}
+
+#[tokio::test]
 async fn a_group_that_refuses_leaves_it_requested_and_the_sweep_finishes_it() {
     let (ea, g, m, _) = access(30, true);
     g.down.store(true, Ordering::SeqCst);

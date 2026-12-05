@@ -371,6 +371,10 @@ pub struct AndroidAccessConfig {
     /// tests and proxies: default `https://cloudidentity.googleapis.com`
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub api: Option<String>,
+    /// the track's testers are an email list the operator fills in Play Console, not `group`: a request waits (no
+    /// email, no link) until `wisp-grid early-access added <email>` says it's on the list, which emails the link then
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by_hand: Option<bool>,
 }
 
 /// How early access's email leaves: Resend or Mailgun (an API key) or SES (the same keys as `mail.outbound`).

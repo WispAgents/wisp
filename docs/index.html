@@ -546,7 +546,7 @@ wisp ls --on &quot;Acme hub&quot;</code></pre></div>
             var open = link ? ' On your phone: <a data-play rel="noopener" target="_blank">open it in Google Play</a>.' : '';
             parts.push(r.j && r.j.access === 'added'
               ? '<b>You’re in Android early access.</b> We emailed the link to <span data-to></span>.' + open
-              : '<b>Android early access requested.</b> We’ll add <span data-to></span> and email the link, usually within the hour.');
+              : '<b>Android early access requested.</b> We’ll email <span data-to></span> the link once you’re on the testers list, usually within a day.');
             t.innerHTML = parts.join('<br>');
             var a = t.querySelector('[data-play]'); if (a) a.href = link;
           } else t.innerHTML = parts.join('<br>');
