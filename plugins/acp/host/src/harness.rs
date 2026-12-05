@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 
 use wisp_acp_api::TestResult;
+use wisp_acp_core::auth::KeyAuth;
 use wisp_acp_core::client::File;
 use wisp_acp_core::{AcpClient, AgentSpec, Plan};
 use wisp_kernel::{BoxFuture, Result};
@@ -22,6 +23,8 @@ pub struct AcpHarness {
     /// the env with its `${secret:…}` read (never on argv: ADR-0116)
     env: BTreeMap<String, String>,
     test: Option<TestResult>,
+    /// a key it takes in `authenticate`, sent before each run's session (ADR-0166)
+    auth: Option<KeyAuth>,
 }
 
 impl AcpHarness {
@@ -40,7 +43,13 @@ impl AcpHarness {
             system_prompt_flag: false,
             ..HarnessInfo::default()
         };
-        Self { info, spec, env, test }
+        Self { info, spec, env, test, auth: None }
+    }
+
+    #[must_use]
+    pub fn with_auth(mut self, auth: Option<KeyAuth>) -> Self {
+        self.auth = auth;
+        self
     }
 
     pub fn spec(&self) -> &AgentSpec {
@@ -63,6 +72,7 @@ pub fn plan_of(run: &HarnessRun) -> Plan {
         mode: run.mode,
         mcp_servers: run.mcp_servers.clone(),
         grants: run.grants.clone(),
+        auth: None,
     }
 }
 
@@ -105,7 +115,7 @@ impl Harness for AcpHarness {
     }
 
     fn driver(&self, run: &HarnessRun) -> Box<dyn RunDriver> {
-        pure(AcpClient::new(plan_of(run)))
+        pure(AcpClient::new(Plan { auth: self.auth.clone(), ..plan_of(run) }))
     }
 
     fn program(&self) -> Option<String> {
