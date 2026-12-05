@@ -116,7 +116,7 @@
   "grid-client.phoneApp.androidOpen": "Early access on Google Play",
   "grid-client.phoneApp.androidJoin": "Request early access",
   "grid-client.phoneApp.androidIn": "In early access",
-  "grid-client.phoneApp.androidInBody": "We emailed the link to {email}. Open it on your Android phone, or scan it:",
+  "grid-client.phoneApp.androidInBody": "We emailed the steps to {email}. Start here on your Android phone, or scan it:",
   "grid-client.phoneApp.androidRequested": "Requested",
   "grid-client.phoneApp.androidRequestedBody": "We'll email {email} the link once you're on the testers list, usually within a day",
   "grid-client.phoneApp.qr": "The Google Play early access link as a QR code",

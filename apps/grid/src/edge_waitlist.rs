@@ -50,7 +50,7 @@ impl Grid {
                 let access = ea.request(&w.email).await;
                 out["access"] = json!(access);
                 if access == crate::early_access::Access::Added {
-                    out["link"] = json!(ea.link);
+                    out["link"] = json!(ea.first_link());
                 }
             }
             return Ok(out);
