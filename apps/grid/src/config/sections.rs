@@ -354,11 +354,11 @@ pub struct AndroidAccessConfig {
     pub api: Option<String>,
 }
 
-/// How early access's email leaves: Resend (an API key) or SES (the same keys as `mail.outbound`).
+/// How early access's email leaves: Resend or Mailgun (an API key) or SES (the same keys as `mail.outbound`).
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AccessMailConfig {
-    /// `resend` or `ses`
+    /// `resend`, `mailgun` or `ses`
     pub provider: String,
     /// `wisp <hello@trywisp.dev>`: an address the provider lets this grid send from
     pub from: String,
@@ -373,7 +373,7 @@ pub struct AccessMailConfig {
     /// SES only
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub access_key_id: Option<String>,
-    /// tests and proxies: default `https://api.resend.com`, or SES's own endpoint
+    /// tests, proxies and Mailgun's EU region: default `https://api.resend.com` / `https://api.mailgun.net`, or SES's own endpoint
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub api: Option<String>,
 }

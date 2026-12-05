@@ -130,7 +130,7 @@ app), your email address (and the phone you picked: iPhone, Android or both) goe
 - **iPhone:** we use it for one thing, to email you when the app is out.
 - **Android (early access):** wisp Cloud adds the address to the app's testers group (a Google Group, through
   Google's Cloud Identity API), because that's how Google Play lets testers in, and sends you one email with the
-  opt-in link through our mail provider (Resend). Google and Resend get the address for that and nothing else.
+  opt-in link through our mail provider (Mailgun). Google and Mailgun get the address for that and nothing else.
 
 Not to PostHog, never sold or shared. To be taken off the list or the testers group, email
 **[hello@trywisp.dev](mailto:hello@trywisp.dev)** from that address.

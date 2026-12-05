@@ -21,12 +21,12 @@ The grid had no email sender (sign-in codes go through `mail`, which is SES-only
 
 1. **The grid owns early access** (`apps/grid/src/early_access.rs`), configured by `grid.json`'s `earlyAccess`:
    `android {optInUrl, group, serviceAccountFile | GRID_EARLY_ACCESS_SERVICE_ACCOUNT, api}` and
-   `mail {provider: resend | ses, from, apiKeyFile | GRID_EARLY_ACCESS_MAIL_KEY, region, accessKeyId, api}`,
+   `mail {provider: resend | mailgun | ses, from, apiKeyFile | GRID_EARLY_ACCESS_MAIL_KEY, region, accessKeyId, api}`,
    `sendPerHour` (30). With no `earlyAccess`, nothing changes: the address is on the list and the operator adds it.
 2. **A request for Android** (`POST /api/waitlist`, `platform: android | both`) is kept in `app_access` (pending →
    added → sent), then: the service account's token (`google_sa.rs`, the JWT flow FCM push already used, now shared),
    `groups:lookup` of the group, `memberships` create with the address as a MEMBER (409, already in, counts as added),
-   then one email with the opt-in link (Resend `POST /emails`, or SES's raw message). The answer adds
+   then one email with the opt-in link (Resend `POST /emails`, Mailgun `POST /v3/<domain>/messages`, or SES's raw message). The answer adds
    `access: added | requested` and, when added, `link`. iPhone stays a list: no access, no link, no email.
 3. **Abuse limits**, because anyone can type a stranger's address: each address is emailed at most once; at most
    `sendPerHour` emails an hour, the rest wait for the sweep; the answer is the same for a new and a known address.
@@ -43,7 +43,7 @@ The grid had no email sender (sign-in codes go through `mail`, which is SES-only
 
 - Reaches: the dialog in every wisp frontend (desktop, web, phone), both commands over MCP and the CLI, the site's
   form (trywisp.dev/app.html#phone), and the grid operator's `wisp-grid waitlist` report.
-- New external services on the grid: Google Cloud Identity and Resend (or SES), each only for the address asked for
+- New external services on the grid: Google Cloud Identity and Mailgun (or Resend or SES), each only for the address asked for
   (docs/privacy.md). No new Rust dependency: `rsa` and `reqwest` were already in the grid.
 - The address must be a Google account for Play to match it; the guide and the email say to open the link with it.
 - Internal testing takes 100 testers. Past that, the same group goes on a closed track; the grid doesn't change.

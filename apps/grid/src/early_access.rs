@@ -314,7 +314,16 @@ fn mailer_of(m: &AccessMailConfig, env: &Env, http: reqwest::Client) -> Result<A
             };
             Ok(Arc::new(Ses { from: m.from.clone(), region, key_id, secret: key, endpoint: m.api.clone(), http }))
         }
-        p => Err(GridError::Config(format!("earlyAccess.mail: no provider called {p} (resend or ses)"))),
+        "mailgun" => {
+            // the sending domain is the from address's (`wisp <hello@trywisp.dev>` → trywisp.dev)
+            let domain = m.from.rsplit_once('@').map(|(_, d)| d.trim_end_matches('>').trim().to_owned()).unwrap_or_default();
+            if domain.is_empty() {
+                return Err(GridError::Config("earlyAccess.mail: mailgun needs from with an address on its domain".into()));
+            }
+            let api = m.api.clone().unwrap_or_else(|| "https://api.mailgun.net".into()).trim_end_matches('/').to_owned();
+            Ok(Arc::new(Mailgun { from: m.from.clone(), key, url: format!("{api}/v3/{domain}/messages"), http }))
+        }
+        p => Err(GridError::Config(format!("earlyAccess.mail: no provider called {p} (resend, mailgun or ses)"))),
     }
 }
 
@@ -339,6 +348,35 @@ impl Mailer for Resend {
             .await
             .map_err(|e| e.without_url().to_string())?;
         if r.status().is_success() { Ok(()) } else { Err(format!("Resend answered {}", r.status().as_u16())) }
+    }
+}
+
+/// Mailgun's messages API (`api.mailgun.net`, or `api.eu.mailgun.net` in `api` for an EU domain): a form, basic auth
+/// `api:<key>`.
+struct Mailgun {
+    from: String,
+    key: String,
+    url: String,
+    http: reqwest::Client,
+}
+
+#[async_trait]
+impl Mailer for Mailgun {
+    async fn send(&self, to: &str, subject: &str, text: &str, _now_ms: i64) -> std::result::Result<(), String> {
+        let form = url::form_urlencoded::Serializer::new(String::new())
+            .extend_pairs([("from", self.from.as_str()), ("to", to), ("subject", subject), ("text", text)])
+            .finish();
+        let r = self
+            .http
+            .post(&self.url)
+            .basic_auth("api", Some(&self.key))
+            .header("content-type", "application/x-www-form-urlencoded")
+            .body(form)
+            .timeout(std::time::Duration::from_secs(15))
+            .send()
+            .await
+            .map_err(|e| e.without_url().to_string())?;
+        if r.status().is_success() { Ok(()) } else { Err(format!("Mailgun answered {}", r.status().as_u16())) }
     }
 }
 

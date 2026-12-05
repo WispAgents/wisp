@@ -56,7 +56,7 @@ async fn stand_in(group_down: Arc<Mutex<bool>>) -> (String, Seen) {
                     (503, json!({ "error": { "message": "The service is currently unavailable." } }))
                 } else if path == "/v1/groups/03abc/memberships" {
                     (200, json!({ "done": true }))
-                } else if path == "/emails" {
+                } else if path == "/emails" || path == "/v3/trywisp.dev/messages" {
                     (200, json!({ "id": "m1" }))
                 } else {
                     (404, json!({}))
@@ -82,6 +82,10 @@ struct Rig {
 }
 
 async fn rig(name: &str, google: &str) -> Rig {
+    rig_with(name, google, "resend").await
+}
+
+async fn rig_with(name: &str, google: &str, provider: &str) -> Rig {
     use rsa::pkcs8::EncodePrivateKey as _;
     let dir = std::env::temp_dir().join(format!("wisp-grid-early-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -97,7 +101,7 @@ async fn rig(name: &str, google: &str) -> Rig {
         "domain": "wisp.localhost", "listen": { "host": "127.0.0.1", "port": port }, "auth": { "dev": true },
         "earlyAccess": {
             "android": { "optInUrl": LINK, "group": "android@trywisp.dev", "serviceAccountFile": dir.join("sa.json"), "api": google },
-            "mail": { "provider": "resend", "from": "wisp <hello@trywisp.dev>", "apiKeyFile": dir.join("resend"), "api": google }
+            "mail": { "provider": provider, "from": "wisp <hello@trywisp.dev>", "apiKeyFile": dir.join("resend"), "api": google }
         }
     });
     let cfg = wisp_grid::config::for_test(&dir, file).unwrap();
@@ -182,5 +186,22 @@ async fn a_group_that_is_down_answers_requested_with_no_link_and_the_sweep_adds_
     assert_eq!(ea.sweep().await, 1);
     assert_eq!(ea.rows().unwrap()[0].1, "sent");
     assert_eq!(seen.lock().unwrap().iter().filter(|(l, _)| l.starts_with("POST /emails")).count(), 1);
+    g.done();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn mailgun_sends_the_link_as_a_form_on_the_from_address_domain() {
+    let (google, seen) = stand_in(Arc::new(Mutex::new(false))).await;
+    let g = rig_with("mailgun", &google, "mailgun").await;
+    let a = g.wait(&json!({ "email": "dee@x.dev", "kind": "phone-app", "platform": "android" })).await;
+    assert_eq!(a["access"], "added");
+    let seen = seen.lock().unwrap().clone();
+    let mails: Vec<&String> = seen.iter().filter(|(l, _)| l.starts_with("POST /v3/trywisp.dev/messages")).map(|(_, b)| b).collect();
+    assert_eq!(mails.len(), 1);
+    let form: Vec<(String, String)> = url::form_urlencoded::parse(mails[0].as_bytes()).into_owned().collect();
+    let field = |k: &str| form.iter().find(|(n, _)| n == k).map(|(_, v)| v.clone()).unwrap_or_default();
+    assert_eq!(field("to"), "dee@x.dev");
+    assert_eq!(field("from"), "wisp <hello@trywisp.dev>");
+    assert!(field("text").contains(LINK));
     g.done();
 }
