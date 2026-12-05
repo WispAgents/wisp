@@ -43,6 +43,9 @@ export const INPUTS = {
   // added 2026-11-12 (additive): notes on Home under what needs you (wisp.budget's Spare allowance and window
   // changes, v1 .sh-spare); its extensions get `pickAgent`
   'shell.home:cards': 'home.cards',
+  // added 2026-12-05 (additive, ADR-0168): at the head of Home's Needs you, before its rows (wisp.shell-task's Vendor
+  // down card)
+  'shell.home:needs': 'home.needs',
   // added 2026-11-14 (additive): under Home's prompt box, usage at a glance (wisp.budget's plan windows, v1 #790 .sh-usage)
   'shell.home:usage': 'home.usage',
   // added 2026-11-16 (additive): at the end of New task's Done when line, who judges the goal (wisp.goal's Judges,

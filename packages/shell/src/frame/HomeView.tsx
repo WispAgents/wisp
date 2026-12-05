@@ -1389,6 +1389,8 @@ export function HomeView(props: { readonly onBack?: () => void }): JSX.Element {
       </Show>
       <Show when={!sheet() && rest()}>
         <NextList
+          // a vendor not answering on several tasks (ADR-0168): wisp.shell-task's card leads what needs you
+          lead={<Slot input="shell.home:needs" layout="contents" />}
           heading={t('shell.section.needs')}
           count={needs().length}
           countLabel={needs().length > 5 ? t('shell.home.needsOf', { shown: 5, all: needs().length }) : undefined}

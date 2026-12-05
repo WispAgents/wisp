@@ -17,6 +17,7 @@ pub mod import;
 pub mod land;
 pub mod limit;
 pub mod media;
+pub mod outage;
 pub mod owed;
 pub mod plan;
 pub mod prices;

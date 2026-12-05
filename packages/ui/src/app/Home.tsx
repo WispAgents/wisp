@@ -624,6 +624,8 @@ export function NextList(props: {
   readonly countLabel?: string | undefined;
   readonly rows: readonly NextRow[];
   readonly onOpen: (id: string) => void;
+  /** what leads the rows, under the heading (a vendor not answering, ADR-0168). Additive (2026-12-05). */
+  readonly lead?: JSX.Element;
 }): JSX.Element {
   // nothing needs you: no section at all (v1 paintHome: .sh-next hidden when it has no rows)
   return (
@@ -633,6 +635,8 @@ export function NextList(props: {
           {props.heading}
           <span data-kit="sec-n">{props.countLabel ?? props.count}</span>
         </h4>
+        {/* made once: reading `lead` again would make its slot again */}
+        <div data-kit="sh-lead">{props.lead}</div>
         {/* by task, each row made once (the flicker gate: they were made again on every change) */}
         <ForKeyed each={props.rows}>
           {(r) => (

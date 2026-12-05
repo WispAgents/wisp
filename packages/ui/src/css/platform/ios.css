@@ -523,6 +523,9 @@
     font: var(--type-subhead);
   }
   :root[data-platform='ios'] [data-kit='banner'] [data-kit='notice-icon'] { color: var(--k-tone); }
+  /* a title over a body starts at the top, its icon on the title's line, as the kit's does (centred, it sat in the
+     middle of a tall card: Vendor down's, a usage limit's) */
+  :root[data-platform='ios'] [data-kit='banner'][data-stacked] { align-items: flex-start; }
   :root[data-platform='ios'] [data-kit='banner'] [data-kit='notice-title'] { font: var(--type-headline); }
   :root[data-platform='ios'] [data-kit='banner'] [data-kit='notice-action'] [data-kit='button'] {
     min-height: var(--tap-min);

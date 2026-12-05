@@ -287,6 +287,8 @@ export default function Usage(props: { readonly client: PluginClient }): JSX.Ele
           items={(['off', '80', '90', '95'] as const).map((v) => ({ value: v, label: v === 'off' ? t('budget.usage.stop.off') : `${v}%` }))}
         />
         <SwitchSetting part="settings.limitWait" title={t('budget.usage.wait.title')} description={t('budget.usage.wait.description')} source={onOff('runtime.limitWait', false)} />
+        {/* a vendor not answering on several tasks: offer to move them all to another vendor (ADR-0168, off by default) */}
+        <SwitchSetting part="settings.vendorDown" title={t('budget.usage.vendorDown.title')} description={t('budget.usage.vendorDown.description')} source={onOff('runtime.vendorDown', false)} />
         <ChoiceSetting
           part="settings.burnWatch"
           title={t('budget.burn.title')}
