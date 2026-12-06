@@ -990,7 +990,7 @@ function appPage() {
   </header>
   <div class="dock" role="tablist" aria-label="Platform">${dock}</div>
   <div class="panes">
-  ${desk('mac', 'macOS', 'Wisp Agents for Mac', `${dl('wisp-mac-arm64.dmg', 'Download for Mac', 'primary big')}${dl('wisp-mac-x64.dmg', 'Intel Mac')}`, `Apple silicon .dmg; Homebrew below. Not signed yet: after the first open, System Settings → Privacy &amp; Security → <b>Open Anyway</b>.`)}
+  ${desk('mac', 'macOS', 'Wisp Agents for Mac', `${dl('wisp-mac-arm64.dmg', 'Download for Mac', 'primary big')}${dl('wisp-mac-x64.dmg', 'Intel Mac')}`, `Apple silicon .dmg; Homebrew below. Signed and notarized by Apple: it opens without a warning.`)}
   ${desk('windows', 'Windows', 'Wisp Agents for Windows', `${dl('wisp-windows-x64-setup.exe', 'Download for Windows', 'primary big')}${dl('wisp-windows-arm64-setup.exe', 'Arm')}`, 'x64 installer. Not signed yet: SmartScreen → <b>More info</b> → <b>Run anyway</b>.')}
   ${desk('linux', 'Linux', 'Wisp Agents for Linux', `${dl('wisp-linux-x64.AppImage', 'Download AppImage', 'primary big')}${dl('wisp-linux-x64.deb', '.deb')}${dl('wisp-linux-arm64.AppImage', 'Arm AppImage')}${dl('wisp-linux-arm64.deb', 'Arm .deb')}`, 'x64 unless it says Arm. Checksums are in <code>SHA256SUMS.txt</code> on the latest release.')}
   <div class="pane" id="pane-phone" role="tabpanel" aria-labelledby="tab-android tab-iphone">
