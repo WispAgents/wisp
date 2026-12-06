@@ -1,3 +1,5 @@
+//! size-ok: one feature end to end (its five commands, the three doors, the stream, the sweep), each a few lines.
+//!
 //! Live guest links (ADR-0181): one task, watched live by a guest with no account, through the computer's grid address.
 //!
 //! - `share.guest {session}` makes the link at the grid (`grid-client.guestsCreate`), ends the task's old one, and keeps
@@ -35,7 +37,7 @@ use crate::calls;
 pub const SETTING: &str = "share.guestLinks";
 /// Where a link's URL is kept, by its token's hash.
 const SECRET: &str = "share/guest/";
-const OFF: &str = "Live guest links are off. Turn them on in Settings → Sharing → Live guest links.";
+const OFF: &str = "Live guest links are off. Turn them on in Settings → General → Live guest links.";
 
 /// What the plugin keeps in memory: the live links' tasks by token hash, who is listening to which task, and each
 /// link's recent sends (the minute's count).

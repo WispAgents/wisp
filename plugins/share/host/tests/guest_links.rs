@@ -252,9 +252,9 @@ async fn sharing_needs_the_switch_and_the_grid() {
     let w = W::default();
     let k = kernel(&w, &Arc::default()).await;
     let e = k.call(Caller::user(), "share.guest", json!({ "session": TASK })).await.unwrap_err();
-    assert!(e.message.contains("Settings → Sharing"), "{}", e.message);
+    assert!(e.message.contains("Settings → General"), "{}", e.message);
     let of = k.call(Caller::user(), "share.guestOf", json!({ "session": TASK })).await.unwrap();
-    assert!(of["needs"].as_str().unwrap().contains("Settings → Sharing"));
+    assert!(of["needs"].as_str().unwrap().contains("Settings → General"));
     k.set_setting("share.guestLinks", Some(json!(true))).unwrap();
     let of = k.call(Caller::user(), "share.guestOf", json!({ "session": TASK })).await.unwrap();
     assert!(of["needs"].as_str().unwrap().contains("Sign in to wisp Grid"), "{of}");

@@ -127,7 +127,7 @@ Requests (who decided, when) and a `guest_link` telemetry event (`made`) with no
 
 ### 9. Off by default; where it reaches (ADR-0040)
 
-`share.guestLinks` (Settings → Sharing, off). Off: no action shows, the commands are refused with how to turn it on,
+`share.guestLinks` (Settings → General, in the tasks group; off). Off: no action shows, the commands are refused with how to turn it on,
 the routes 404.
 
 | Place | How |
