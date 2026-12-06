@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.0.0-alpha.29] - 2026-12-06
+
 ### Added
 
 - **Agents attach the GitHub Actions runs they wait on, and the task wakes when one ends.** With Settings → General →
