@@ -47,9 +47,6 @@ export interface ButtonProps extends ButtonBase, WithChildren {
   readonly kbd?: string;
   /** Fill the width of its container. */
   readonly fill?: boolean;
-  /** `start`: the label from the left edge, as a list's row (a picker's column); the end icon at the right. Additive
-   *  (2026-12-06, ADR-0182). */
-  readonly align?: 'start';
 }
 
 export function Button(props: ButtonProps): JSX.Element {
@@ -82,7 +79,6 @@ export function Button(props: ButtonProps): JSX.Element {
       data-tone={props.tone}
       data-loading={flag(props.loading)}
       data-fill={flag(props.fill)}
-      data-align={props.align}
     >
       <span data-kit="button-content">
         <Show when={props.icon}>{(name) => <Icon name={name()} size={props.size === 'xs' ? 'sm' : props.variant === 'primary' || props.variant === 'ghost' ? 'base' : 'md'} />}</Show>

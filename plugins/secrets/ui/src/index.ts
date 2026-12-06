@@ -20,6 +20,8 @@ export default definePluginUi({
       kind: VIEW.answer,
       slot: 'overlay',
       overlay: 'dialog',
+      // the dialog draws its own head (the NAME and Type it | 1Password on one line, mock B)
+      bare: true,
       size: 'md',
       parse: answerParams,
       component: lazy(() => import('./Answer.tsx')) as never,
