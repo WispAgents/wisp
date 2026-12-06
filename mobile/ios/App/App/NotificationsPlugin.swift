@@ -21,11 +21,16 @@ public class NotificationsPlugin: CAPPlugin, CAPBridgedPlugin, NotificationHandl
         CAPPluginMethod(name: "requestPermissions", returnType: CAPPluginReturnPromise),
     ]
 
-    static let targetKey = "wisp.target"
+    static let targetKey = PushSeal.targetKey
+    /// the router holds its handlers weakly
+    private let pushed = PushNotes()
 
     override public func load() {
-        // Capacitor's router is UNUserNotificationCenter's delegate; it hands local notes to this handler
+        // Capacitor's router is UNUserNotificationCenter's delegate; it hands local notes to this handler and pushed
+        // ones (APNs, ADR-0180) to PushNotes
         bridge?.notificationRouter.localNotificationHandler = self
+        pushed.bridge = bridge
+        bridge?.notificationRouter.pushNotificationHandler = pushed
     }
 
     /// {notifications: [{id, title, body, extra}]}: posted now; `id` (a string or a number) is the note's identifier.
@@ -34,7 +39,9 @@ public class NotificationsPlugin: CAPPlugin, CAPBridgedPlugin, NotificationHandl
         let center = UNUserNotificationCenter.current()
         var ids: [JSObject] = []
         for (i, n) in list.enumerated() {
-            let tag = Self.tag(n["id"]) ?? String(i)
+            // the task's bare id, as the relay's apns-collapse-id: this note and a pushed one for the task replace
+            // each other, never show twice (ADR-0180)
+            let tag = PushSeal.noteId(Self.tag(n["id"]) ?? String(i))
             let content = UNMutableNotificationContent()
             content.title = (n["title"] as? String) ?? "wisp"
             content.body = (n["body"] as? String) ?? ""
@@ -51,7 +58,7 @@ public class NotificationsPlugin: CAPPlugin, CAPBridgedPlugin, NotificationHandl
     /// {notifications: [{id}]}: those notes leave Notification Center (their task was opened in the app).
     @objc func removeDelivered(_ call: CAPPluginCall) {
         let list = call.getArray("notifications", JSObject.self) ?? []
-        let tags = list.compactMap { Self.tag($0["id"]) }
+        let tags = list.compactMap { Self.tag($0["id"]) }.map(PushSeal.noteId)
         if !tags.isEmpty { UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: tags) }
         call.resolve()
     }
