@@ -33,8 +33,12 @@ android/app/src/main/java/dev/trywisp/mobile/
 it in. Its native side is `ios/App/App/WispSshPlugin.swift`: wisp Cloud computers (device tokens in the Keychain),
 sign-in in Safari's view over the app (`openInApp`, closed by the page once allowed), the share sheet, and the page's
 notifications (`NotificationsPlugin.swift`, the same `LocalNotifications` shapes as Android's `Notifications.java`; a tapped one opens its task). The
-keyboard resizes the page (`ViewController`), as Android's WebView does. SSH computers aren't in the iPhone app yet: its
-plugin lists no `trustHostKey`, so the page offers neither SSH nor *Stay connected* (`NativeBridge.ssh`).
+keyboard resizes the page (`ViewController`), as Android's WebView does. SSH computers on the iPhone (ADR-0179) go
+through `WispTunnel` (`ios/WispTunnel`, a Swift package on Apple's swift-nio-ssh: `Tunnel`, `Reach`, `HostTrust`,
+`SshKey`, `Bootstrap`; `swift test` there runs it against a throwaway sshd of this Mac's), driven by `SshComputers.swift`
+in the app. They are off until Computers → *SSH computers on this phone* is on (the plugin lists `setSshEnabled`, so the
+page shows the switch); no *Stay connected* (no `setStayConnected`: iOS has no foreground service). An Xcode build phase
+bundles `plugins/machines/core/bootstrap.sh` with the version filled in, as Android's gradle does.
 
 **Notifications on iPhone** come only while wisp is open: iOS has no foreground service, and WebKit suspends the web
 view's page about 3 s after Home whatever background time the app asks for. Push (APNs) isn't in this build (the grid's

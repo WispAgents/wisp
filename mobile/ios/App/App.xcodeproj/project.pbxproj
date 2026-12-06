@@ -18,6 +18,8 @@
 		9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9582B6822FE993A50072D4E8 /* SceneDelegate.swift */; };
 		A1C0DE0000000000000000A2 /* WispSshPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0DE0000000000000000A1 /* WispSshPlugin.swift */; };
 		A1C0DE0000000000000000C2 /* NotificationsPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0DE0000000000000000C1 /* NotificationsPlugin.swift */; };
+		55C0DE0000000000000000D2 /* SshComputers.swift in Sources */ = {isa = PBXBuildFile; fileRef = 55C0DE0000000000000000D1 /* SshComputers.swift */; };
+		55C0DE0000000000000000D5 /* WispTunnel in Frameworks */ = {isa = PBXBuildFile; productRef = 55C0DE0000000000000000D4 /* WispTunnel */; };
 		A1C0DE0000000000000000B2 /* ViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0DE0000000000000000B1 /* ViewController.swift */; };
 /* End PBXBuildFile section */
 
@@ -35,6 +37,7 @@
 		958DCC722DB07C7200EA8C5F /* debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = debug.xcconfig; path = ../debug.xcconfig; sourceTree = SOURCE_ROOT; };
 		A1C0DE0000000000000000A1 /* WispSshPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WispSshPlugin.swift; sourceTree = "<group>"; };
 		A1C0DE0000000000000000C1 /* NotificationsPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationsPlugin.swift; sourceTree = "<group>"; };
+		55C0DE0000000000000000D1 /* SshComputers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SshComputers.swift; sourceTree = "<group>"; };
 		A1C0DE0000000000000000B1 /* ViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ViewController.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -44,6 +47,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				4D22ABE92AF431CB00220026 /* CapApp-SPM in Frameworks */,
+				55C0DE0000000000000000D5 /* WispTunnel in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -76,6 +80,7 @@
 				A1C0DE0000000000000000B1 /* ViewController.swift */,
 				A1C0DE0000000000000000A1 /* WispSshPlugin.swift */,
 				A1C0DE0000000000000000C1 /* NotificationsPlugin.swift */,
+				55C0DE0000000000000000D1 /* SshComputers.swift */,
 				504EC30B1FED79650016851F /* Main.storyboard */,
 				504EC30E1FED79650016851F /* Assets.xcassets */,
 				504EC3101FED79650016851F /* LaunchScreen.storyboard */,
@@ -96,6 +101,7 @@
 				504EC3001FED79650016851F /* Sources */,
 				504EC3011FED79650016851F /* Frameworks */,
 				504EC3021FED79650016851F /* Resources */,
+				55C0DE0000000000000000D6 /* wisp bootstrap */,
 			);
 			buildRules = (
 			);
@@ -104,6 +110,7 @@
 			name = App;
 			packageProductDependencies = (
 				4D22ABE82AF431CB00220026 /* CapApp-SPM */,
+				55C0DE0000000000000000D4 /* WispTunnel */,
 			);
 			productName = App;
 			productReference = 504EC3041FED79650016851F /* App.app */;
@@ -136,6 +143,7 @@
 			mainGroup = 504EC2FB1FED79650016851F;
 			packageReferences = (
 				D4C12C0A2AAA248700AAC8A2 /* XCLocalSwiftPackageReference "CapApp-SPM" */,
+				55C0DE0000000000000000D3 /* XCLocalSwiftPackageReference "../WispTunnel" */,
 			);
 			productRefGroup = 504EC3051FED79650016851F /* Products */;
 			projectDirPath = "";
@@ -162,6 +170,30 @@
 		};
 /* End PBXResourcesBuildPhase section */
 
+/* Begin PBXShellScriptBuildPhase section */
+		55C0DE0000000000000000D6 /* wisp bootstrap */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"$(SRCROOT)/../../../plugins/machines/core/bootstrap.sh",
+				"$(SRCROOT)/../../../Cargo.toml",
+			);
+			name = "wisp bootstrap";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/bootstrap.sh",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "# wisp's remote bootstrap (plugins/machines/core/bootstrap.sh) with the version and download place filled in, as\n# Android's gradle wispBootstrap does; SshComputers fills the rest per computer.\nset -eu\nroot=\"$SRCROOT/../../..\"\nv=$(awk '/^\\[workspace\\.package\\]/{p=1;next} /^\\[/{p=0} p && /^version *=/{gsub(/.*= *\"|\".*/,\"\"); print; exit}' \"$root/Cargo.toml\")\nout=\"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/bootstrap.sh\"\nmkdir -p \"$(dirname \"$out\")\"\nsed -e \"s|__VERSION__|'${v:-0.0.0}'|g\" -e \"s|__DIST__|'https://github.com/WispAgents/wisp/releases/download/v${v:-0.0.0}'|g\" \"$root/plugins/machines/core/bootstrap.sh\" > \"$out\"\n";
+		};
+/* End PBXShellScriptBuildPhase section */
+
 /* Begin PBXSourcesBuildPhase section */
 		504EC3001FED79650016851F /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
@@ -172,6 +204,7 @@
 				A1C0DE0000000000000000B2 /* ViewController.swift in Sources */,
 				A1C0DE0000000000000000A2 /* WispSshPlugin.swift in Sources */,
 				A1C0DE0000000000000000C2 /* NotificationsPlugin.swift in Sources */,
+				55C0DE0000000000000000D2 /* SshComputers.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -381,6 +414,10 @@
 			isa = XCLocalSwiftPackageReference;
 			relativePath = "CapApp-SPM";
 		};
+		55C0DE0000000000000000D3 /* XCLocalSwiftPackageReference "../WispTunnel" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../WispTunnel;
+		};
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -388,6 +425,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = D4C12C0A2AAA248700AAC8A2 /* XCLocalSwiftPackageReference "CapApp-SPM" */;
 			productName = "CapApp-SPM";
+		};
+		55C0DE0000000000000000D4 /* WispTunnel */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 55C0DE0000000000000000D3 /* XCLocalSwiftPackageReference "../WispTunnel" */;
+			productName = WispTunnel;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};
