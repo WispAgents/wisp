@@ -1880,10 +1880,32 @@
   /* a long press opens a row's menu, or does nothing on a heading or a bar: it never selects the words under the finger
      with the callout over them, as no iOS app's chrome does (IOS-18). Answers and the transcript stay selectable, and a
      field in a bar or a menu still takes text (WebKit stops typing in a field under user-select: none) */
-  :root[data-platform='ios'] :is([data-kit='feed-item'], [data-kit='fold-head'], [data-kit='context-menu'], [role='menu'], [data-kit='frame-top'], [data-kit='frame-nav']) {
+  :root[data-platform='ios'] [data-kit='feed-item'],
+  :root[data-platform='ios'] [data-kit='fold-head'],
+  :root[data-platform='ios'] [data-kit='context-menu'],
+  :root[data-platform='ios'] [role='menu'],
+  :root[data-platform='ios'] [data-kit='frame-top'],
+  :root[data-platform='ios'] [data-kit='frame-nav'] {
     -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
   }
-  :root[data-platform='ios'] :is([data-kit='feed-item'], [data-kit='fold-head'], [data-kit='context-menu'], [role='menu'], [data-kit='frame-top'], [data-kit='frame-nav']) :is(input, textarea, [contenteditable]) {
+  :root[data-platform='ios'] [data-kit='feed-item'] input,
+  :root[data-platform='ios'] [data-kit='feed-item'] textarea,
+  :root[data-platform='ios'] [data-kit='feed-item'] [contenteditable],
+  :root[data-platform='ios'] [data-kit='fold-head'] input,
+  :root[data-platform='ios'] [data-kit='fold-head'] textarea,
+  :root[data-platform='ios'] [data-kit='fold-head'] [contenteditable],
+  :root[data-platform='ios'] [data-kit='context-menu'] input,
+  :root[data-platform='ios'] [data-kit='context-menu'] textarea,
+  :root[data-platform='ios'] [data-kit='context-menu'] [contenteditable],
+  :root[data-platform='ios'] [role='menu'] input,
+  :root[data-platform='ios'] [role='menu'] textarea,
+  :root[data-platform='ios'] [role='menu'] [contenteditable],
+  :root[data-platform='ios'] [data-kit='frame-top'] input,
+  :root[data-platform='ios'] [data-kit='frame-top'] textarea,
+  :root[data-platform='ios'] [data-kit='frame-top'] [contenteditable],
+  :root[data-platform='ios'] [data-kit='frame-nav'] input,
+  :root[data-platform='ios'] [data-kit='frame-nav'] textarea,
+  :root[data-platform='ios'] [data-kit='frame-nav'] [contenteditable] {
     -webkit-user-select: text; user-select: text;
   }
 }

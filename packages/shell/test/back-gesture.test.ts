@@ -124,6 +124,7 @@ test('a_back_gesture_with_an_overlay_open_leaves_the_page_where_it_is', () => {
 // IOS-13: the iPhone's edge swipe is Back on every page whatever Settings → Animations says; off, its commit is a plain
 // Back (nothing scrubbed), on, the page follows the finger
 test('the_iphone_edge_swipe_goes_back_with_animations_off_too', async () => {
+  // check:allow dynamic-import-in-test the wiring pulls in the kit's components; only this test needs it, the rest stay plain
   const { wireBackGesture } = await import('../src/frame/back-gesture-wire.ts');
   const touch = (type: string, x: number): Event => {
     const e = new Event(type, { cancelable: true, bubbles: true });
