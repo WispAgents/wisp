@@ -48,6 +48,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   opens, it says *Signing in…* at once, a wrong password is reported in about 4 seconds instead of 34, and the bottom
   bar no longer rides above the keyboard.
 
+### Changed
+
+- **The Mac app opens without a warning.** From 1.0.0-alpha.29 it's signed with a Developer ID and notarized by
+  Apple, so the README and the Get the app page no longer tell you to use *Open Anyway*.
+
 ## [1.0.0-alpha.29] - 2026-12-06
 
 ### Added
