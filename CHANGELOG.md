@@ -22,6 +22,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Desktop app: a file attached to a follow-up shows up.** In a task, `+` → Attach files and a pick could leave no chip
+  under the box, and Attach greyed out until a reload: the picker's hidden file field wasn't in the page, and the app's
+  webview could drop it while the dialog was open. It now stays in the page until the pick, and a dialog closed with
+  no pick always frees Attach again.
+
 - **Crew: an edit's *Also starts when* chips save.** Picking A task finishes, I mark a task done or CI fails on a member
   and pressing Save changed nothing: the editor sent the chips beside the member's hand-offs, and the computer keeps
   only the hand-offs when both come; the chips also never showed as on, so a saved one looked lost. They now go as the

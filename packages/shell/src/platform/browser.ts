@@ -135,14 +135,40 @@ export function browserPlatform(w: PlatformWindow): Platform {
     },
     pickFiles(o = {}) {
       return new Promise((resolve) => {
-        const input = w.document.createElement('input');
+        const doc = w.document;
+        const input = doc.createElement('input');
         input.type = 'file';
         if (o.accept) input.accept = o.accept;
         input.multiple = o.multiple === true;
         if (o.capture) input.setAttribute('capture', 'environment');
-        input.addEventListener('change', () => resolve([...(input.files ?? [])]), { once: true });
-        input.addEventListener('cancel', () => resolve([]), { once: true });
+        // in the page while the picker is up: WebKit (the desktop app's WKWebView, Safari) may collect a detached
+        // input whose only references are its own listeners, and then `change` never comes (a busy task page, its
+        // stream allocating, collected it: no chip, and Attach stayed greyed out for good)
+        input.hidden = true;
+        input.tabIndex = -1;
+        input.setAttribute('aria-hidden', 'true');
+        let done = false;
+        let late: ReturnType<typeof setTimeout> | undefined;
+        const finish = (files: readonly File[]): void => {
+          if (done) return;
+          done = true;
+          if (late !== undefined) clearTimeout(late);
+          w.removeEventListener('focus', back);
+          input.remove();
+          resolve(files);
+        };
+        // a webview with no `cancel` event: the window has its focus back and no `change` came after a moment (a
+        // change, when there is one, is queued before), so the picker was closed without a pick
+        const back = (): void => {
+          if (late !== undefined) clearTimeout(late);
+          late = setTimeout(() => finish([...(input.files ?? [])]), 1000);
+        };
+        input.addEventListener('change', () => finish([...(input.files ?? [])]), { once: true });
+        input.addEventListener('cancel', () => finish([]), { once: true });
+        doc.body.append(input);
+        // after the click, so the focus the press itself moves is not taken for the picker closing
         input.click();
+        w.addEventListener('focus', back);
       });
     },
     haptic(kind) {
