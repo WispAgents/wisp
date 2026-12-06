@@ -5,6 +5,7 @@ import { t } from './i18n.ts';
 import { aheadLabel, laterLine, planTitle } from './format.ts';
 import type { LaterView, Plan, SessionRow } from './types.ts';
 import type { IconName } from '@wisp/ui';
+import { reportNeedsYou } from '@wisp/shell/pure';
 import './i18n/lazy.ts';
 
 type Row = Readonly<SessionRow>;
@@ -14,15 +15,15 @@ export const isForLater = (s: Row | undefined): boolean => !!s?.forLater && !s.a
 
 /**
  * Waiting on follow-ups: in Scheduled, out of Needs you. A done task with any follow-up or a run
- * held for the reset, or a finished one whose agent scheduled a check-in. Never one asking you, a
- * due reminder, a held run to decide on, an open terminal, or one with only your reminders ahead.
+ * held for the reset, or a finished one whose agent scheduled a check-in. Never one asking you (a live
+ * ask, or a report that asks, is blocked or stopped short: `reportNeedsYou`), a due reminder, a held run to decide on, an open terminal, or one with only your reminders ahead.
  */
 export const isScheduled = (s: Row | undefined): boolean =>
   !!s &&
   !s.archived &&
   !s.forLater &&
   ((s.state === 'done' && (!!s.later?.length || !!s.held?.waiting)) ||
-    (s.state === 'review' && !s.reminder && !s.held && !s.pending && !(s.tui && s.term) && !!s.later?.some((l) => !l.remind)));
+    (s.state === 'review' && !s.reminder && !s.held && !s.pending && !(s.tui && s.term) && !!s.later?.some((l) => !l.remind) && !reportNeedsYou(s)));
 
 /** What the tab title, the crew's dots and home count. */
 export const needsYou = (s: Row): boolean => !isForLater(s) && !s.archived && !isScheduled(s) && (s.state === 'waiting' || (s.state === 'review' && !!s.unread));

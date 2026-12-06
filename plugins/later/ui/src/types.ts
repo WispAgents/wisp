@@ -95,6 +95,10 @@ export interface SessionRow {
   origin?: { kind: string; id: string; name?: string } | null;
   crew?: { id: string; job: string };
   machine?: { name?: string } | string;
+  /** the report asks you, says blocked or stopped short (runtime's list fields): never Scheduled then */
+  asks?: boolean;
+  status?: string;
+  halt?: string;
 }
 
 /** A launch body (runtime StartArgs) a task plan keeps. */

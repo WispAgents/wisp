@@ -40,7 +40,7 @@ Never send builds to someone's own phone as part of QA.
   the list's last tile, **Add a cloud computer**, which also has **Use your own wisp Grid**.
 - **Expected:** the first screen leads with wisp Cloud (R1-18): *Run coding agents from your phone*, one line on what
   wisp Cloud is, then **Continue with GitHub** (filled) and **Continue with Google** (outlined), both full width (up to
-  a sheet's), and under them the quieter **Add a computer you already run wisp on**. No desktop-only words (*Machines*
+  a sheet's); on iOS **Continue with Apple** (filled, Apple logo) comes first and GitHub, Google follow, and under them the quieter **Add a computer you already run wisp on**. No desktop-only words (*Machines*
   only as *Settings → Machines → Add to your phone*, in the Add computer sheet). On Android the launch logo gives way
   to this screen with no grey circle left over it. GitHub opens the sign-in over the app (a Custom Tab on Android) at
   `grid.trywisp.dev/auth/github/start` (return `/activate?code=…&app=android`), and the sheet shows the code large, on
