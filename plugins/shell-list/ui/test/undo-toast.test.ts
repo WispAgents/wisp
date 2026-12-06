@@ -49,3 +49,21 @@ for (const [name, act, back] of [
     expect(back(row)).toBe(true);
   });
 }
+
+// IOS-26: offline, Undo of Mark done left `done` in the outbox and it went on reconnect. When the write hasn't gone,
+// Undo takes it back (the client drops it) and sends nothing; once it went, the inverse goes as before.
+for (const [name, act, cmd] of [
+  ['mark done', toggleDone, 'runtime.setState'],
+  ['archive', toggleArchived, 'runtime.archive'],
+] as const) {
+  test(`undo_of_${name.replace(/ /g, '_')}_not_yet_sent_takes_it_back_and_sends_nothing_more`, () => {
+    const { c, toasts, sent } = ctx(finished);
+    const taken: { cmd: string; args: unknown }[] = [];
+    (c.client as unknown as { takeBack: (d: { id: string }, a: unknown) => boolean }).takeBack = (d, a) => (taken.push({ cmd: d.id, args: a }), true);
+    act(c, key);
+    expect(sent).toHaveLength(1);
+    toasts[0]?.undo?.();
+    expect(taken).toEqual([{ cmd, args: sent[0]?.args }]);
+    expect(sent, 'no inverse sent').toHaveLength(1);
+  });
+}

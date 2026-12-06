@@ -48,6 +48,8 @@ export function toggleDone(c: ActionCtx, key: EntityKey): void {
   // marking done takes it out of For later; Undo puts it back where it was, saved time and all (design/for-later.md)
   const saved = isForLater(s) ? s.forLater?.at : undefined;
   const undo = (): void => {
+    // not sent yet (its computer is away): Undo takes it back, the row as it was, For later and all (IOS-26)
+    if (c.client.takeBack?.(setState, { id: key, state: 'done' })) return;
     if (saved === undefined) return toggleDone(c, key);
     // reopening clears the mark on the server, so the save goes once the reopen has landed
     quiet(c.client.run(setState, { id: key, state: 'review' }).then(() => c.client.run(forLater, { id: key, forLater: true, at: saved })));
@@ -88,7 +90,7 @@ export function toggleArchived(c: ActionCtx, key: EntityKey): void {
     c.client.navigate({ t: 'archive', id: sid(key) });
   }
   quiet(c.client.run(archive, { id: key, archived }));
-  if (archived) c.toast.show(c.t('shell-list.toast.archived'), { action: { label: c.t('shell-list.toast.undo'), onClick: () => toggleArchived(c, key) } });
+  if (archived) c.toast.show(c.t('shell-list.toast.archived'), { action: { label: c.t('shell-list.toast.undo'), onClick: () => void (c.client.takeBack?.(archive, { id: key, archived: true }) || toggleArchived(c, key)) } });
 }
 
 /** After the confirm (or a swipe's Undo window): the row goes, and the open task goes Home. */

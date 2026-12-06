@@ -3,7 +3,7 @@
 // and the task page's Save for later: optimistic, a refusal rolls back with the client's toast). A task that can't
 // take an action (still working, archived, already done) is left as it is; an action none of the picked tasks can take
 // is disabled. Which tasks take which action is pure (`bulkTargets`); `runBulk` sends them.
-import type { Client } from '@wisp/client';
+import type { Client, CommandDef } from '@wisp/client';
 import type { Toaster } from '@wisp/ui';
 import { SESSION, type SessionRow } from '../rows.ts';
 import { archive, forLater, isSaved, remove, setState } from './commands.ts';
@@ -48,6 +48,8 @@ export function runBulk(c: BulkCtx, action: BulkAction, keys: readonly string[])
   const targets = bulkTargets(action, keys, row);
   if (!targets.length) return 0;
   const run = c.client.commands.run;
+  // an Undo of a write its computer hasn't had yet takes it back; else the inverse goes (IOS-26)
+  const back = <A, R>(def: CommandDef<A, R>, args: A): boolean => c.client.commands.takeBack?.(def, args) ?? false;
   const n = targets.length;
   if (action === 'done') {
     const was = new Map(targets.map((k) => [k, undoneState(row(k))]));
@@ -55,13 +57,13 @@ export function runBulk(c: BulkCtx, action: BulkAction, keys: readonly string[])
       quiet(run(setState, { id, state: 'done' }));
       c.client.nav.navigate({ t: 'markDone', id: id as never });
     }
-    c.toast.success(c.t('shell.select.toast.done', { count: n }), { action: { label: c.t('shell.select.undo'), onClick: () => targets.forEach((id) => quiet(run(setState, { id, state: (was.get(id) ?? 'review') as never }))) } });
+    c.toast.success(c.t('shell.select.toast.done', { count: n }), { action: { label: c.t('shell.select.undo'), onClick: () => targets.forEach((id) => void (back(setState, { id, state: 'done' }) || quiet(run(setState, { id, state: (was.get(id) ?? 'review') as never })))) } });
   } else if (action === 'archive') {
     for (const id of targets) {
       quiet(run(archive, { id, archived: true }));
       c.client.nav.navigate({ t: 'archive', id: id as never });
     }
-    c.toast.show(c.t('shell.select.toast.archived', { count: n }), { action: { label: c.t('shell.select.undo'), onClick: () => targets.forEach((id) => quiet(run(archive, { id, archived: false }))) } });
+    c.toast.show(c.t('shell.select.toast.archived', { count: n }), { action: { label: c.t('shell.select.undo'), onClick: () => targets.forEach((id) => void (back(archive, { id, archived: true }) || quiet(run(archive, { id, archived: false })))) } });
   } else if (action === 'later') {
     for (const id of targets) quiet(run(forLater, { id, forLater: true }));
     c.toast.show(c.t('shell.select.toast.later', { count: n }), { action: { label: c.t('shell.select.undo'), onClick: () => targets.forEach((id) => quiet(run(forLater, { id, forLater: false }))) } });

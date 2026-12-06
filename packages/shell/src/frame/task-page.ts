@@ -295,7 +295,9 @@ export function useTaskPage(props: { readonly id: string; readonly onBack?: () =
     next();
     // with Undo, as the row's Done (audit A #13)
     const back = undoneState(was);
-    shell.toast.success(t('shell.toast.done'), { action: { label: t('shell.toast.undo'), onClick: () => void run(setState, { id: key, state: back }).catch(() => undefined) } });
+    // not sent yet (its computer is away): Undo takes it back, else it reopens (IOS-26)
+    const undo = (): void => void (shell.client.commands.takeBack?.(setState, { id: key, state: 'done' }) || run(setState, { id: key, state: back }).catch(() => undefined));
+    shell.toast.success(t('shell.toast.done'), { action: { label: t('shell.toast.undo'), onClick: undo } });
   };
   // "Open in Claude Code" (v1's Take over; owner, 2026-11-10)
   const harnessName = (): string => harnessView(row()?.agent ?? '').name;

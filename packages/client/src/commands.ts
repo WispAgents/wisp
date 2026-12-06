@@ -93,6 +93,10 @@ export interface Commands {
   /** loads commands persisted by an earlier run and hands them to their peers again, same mids */
   restore(): Promise<void>;
   pending(): Readable<readonly PendingView[]>;
+  /** An Undo of a command its peer hasn't had yet (it's away: offline, asleep): the command is dropped, its patch
+   *  comes off the screen and nothing is sent, so true. False once it went (or there's none): the caller sends the
+   *  inverse instead. Its run's promise rejects quietly (`withdrawn`, no toast). Additive (IOS-26). */
+  takeBack<A, R>(def: CommandDef<A, R>, args: A): boolean;
 }
 
 export interface CommandsOptions {
@@ -281,6 +285,21 @@ export function createCommands(o: CommandsOptions): Commands {
       refresh();
     },
     pending: () => () => view(),
+    takeBack(def, args) {
+      const key = def.dedupe ? `${def.id}\u0000${def.dedupe(args)}` : `${def.id}\u0000${stableJson(args)}`;
+      const mid = byKey.get(key);
+      if (mid === undefined || sent.has(mid)) return false;
+      const r = finish(mid);
+      if (!r) return false;
+      o.peers.unmutate?.(r.peer, mid);
+      o.writer.dropPending(mid);
+      const w = waiters.get(mid);
+      waiters.delete(mid);
+      agains.delete(mid);
+      quiet.delete(mid);
+      fail(r.cmd, new CommandError({ code: 'withdrawn', message: `${r.cmd} was taken back before it was sent` }), w, undefined, true);
+      return true;
+    },
   };
   return api;
 }

@@ -223,11 +223,12 @@ function rowAct(ctx: ShellContext, act: 'done' | 'archive' | 'delete'): boolean 
     void run(setState, { id, state: 'done' }).catch(() => undefined);
     ctx.navigate({ t: 'markDone', id: id as never });
     const back = undoneState(was);
-    undo('shell.toast.done', () => void run(setState, { id, state: back }).catch(() => undefined));
+    // not sent yet (its computer is away): Undo takes it back, else it reopens (IOS-26)
+    undo('shell.toast.done', () => void (ctx.client.commands.takeBack?.(setState, { id, state: 'done' }) || run(setState, { id, state: back }).catch(() => undefined)));
   } else {
     void run(archive, { id, archived: true }).catch(() => undefined);
     ctx.navigate({ t: 'archive', id: id as never });
-    undo('shell.toast.archived', () => void run(archive, { id, archived: false }).catch(() => undefined));
+    undo('shell.toast.archived', () => void (ctx.client.commands.takeBack?.(archive, { id, archived: true }) || run(archive, { id, archived: false }).catch(() => undefined)));
   }
   return true;
 }
