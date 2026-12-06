@@ -14,7 +14,9 @@ name: ios
 # Secrets (without the first three the archive is skipped; without the API key nothing is uploaded):
 #   IOS_DIST_CERTIFICATE           the Apple Distribution certificate with its key and Apple's WWDR G3, .p12, base64
 #   IOS_DIST_CERTIFICATE_PASSWORD  its password
-#   IOS_PROVISIONING_PROFILE       the "wisp iOS App Store" profile (App Store, dev.trywisp.mobile), base64
+#   IOS_PROVISIONING_PROFILE       the "wisp iOS App Store" profile (App Store, dev.trywisp.mobile, with Push Notifications), base64
+#   IOS_NOTES_PROVISIONING_PROFILE the "wisp iOS Notes App Store" profile (App Store, dev.trywisp.mobile.notes: the
+#                                  Notification Service Extension that opens a pushed note, ADR-0180), base64
 #   APPLE_API_KEY, APPLE_API_KEY_ID, APPLE_API_ISSUER  the App Store Connect API key the Mac app notarizes with
 #                                  (.p8 text; Developer role or above can upload builds)
 
@@ -96,11 +98,14 @@ jobs:
           CERT: ${{ secrets.IOS_DIST_CERTIFICATE }}
           CERT_PASSWORD: ${{ secrets.IOS_DIST_CERTIFICATE_PASSWORD }}
           PROFILE: ${{ secrets.IOS_PROVISIONING_PROFILE }}
+          NOTES_PROFILE: ${{ secrets.IOS_NOTES_PROVISIONING_PROFILE }}
           API_KEY: ${{ secrets.APPLE_API_KEY }}
           API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
           API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
         run: |
           if [ -z "$CERT" ] || [ -z "$PROFILE" ]; then echo "::notice::No IOS_DIST_CERTIFICATE / IOS_PROVISIONING_PROFILE secret: not archived."; exit 0; fi
+          # the extension is signed with its own profile: without it the archive can't be signed, so say what's missing
+          if [ -z "$NOTES_PROFILE" ]; then echo "::error::No IOS_NOTES_PROVISIONING_PROFILE secret: the \"wisp iOS Notes App Store\" profile (dev.trywisp.mobile.notes) signs the notification extension (ADR-0180)."; exit 1; fi
           echo "$CERT" | base64 -d > "$RUNNER_TEMP/dist.p12"
           keychain="$RUNNER_TEMP/wisp-ios.keychain-db"
           pass=$(uuidgen)
@@ -115,6 +120,7 @@ jobs:
           for d in "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles" "$HOME/Library/MobileDevice/Provisioning Profiles"; do
             mkdir -p "$d"
             echo "$PROFILE" | base64 -d > "$d/wisp-ios.mobileprovision"
+            if [ -n "$NOTES_PROFILE" ]; then echo "$NOTES_PROFILE" | base64 -d > "$d/wisp-ios-notes.mobileprovision"; fi
           done
           echo "SIGNED=1" >> "$GITHUB_ENV"
           if [ -n "$API_KEY" ]; then
@@ -144,7 +150,7 @@ jobs:
             <key>teamID</key><string>GZ599R4FTF</string>
             <key>signingStyle</key><string>manual</string>
             <key>signingCertificate</key><string>Apple Distribution</string>
-            <key>provisioningProfiles</key><dict><key>dev.trywisp.mobile</key><string>wisp iOS App Store</string></dict>
+            <key>provisioningProfiles</key><dict><key>dev.trywisp.mobile</key><string>wisp iOS App Store</string><key>dev.trywisp.mobile.notes</key><string>wisp iOS Notes App Store</string></dict>
             <key>uploadSymbols</key><true/>
           </dict></plist>
           PLIST

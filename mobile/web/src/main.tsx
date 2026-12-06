@@ -25,6 +25,8 @@ const PHONE_NOTIFY = 'shell.notify.phone';
 
 type WatchFn = (a: { title: string; text: string }) => Promise<unknown>;
 let watching: PhoneWatch | undefined;
+/** the app's push (app.tsx startPush): registered and paired as soon as notifications are first allowed */
+let pushNow: (() => void) | undefined;
 
 
 /** Settings (an overlay view, with every plugin's panes) and the notifier, on each shell the app runs. */
@@ -67,7 +69,7 @@ function extend(shell: Shell, toaster: Toaster, platform: Platform): () => void 
     home && platform.phone
       ? askNotifyOnce({
           permission: () => platform.notifyPermission(),
-          request: () => platform.requestNotify(),
+          request: () => platform.requestNotify().then((p) => (p === 'granted' && pushNow?.(), p)),
           why: () => toaster.show(t('phone.notify.why')),
           setting: () => untracked(phoneNotify),
           turnOn: () => void shell.client.settings.set(PHONE_NOTIFY, true).catch(() => undefined),
@@ -106,6 +108,7 @@ async function main(): Promise<void> {
   // they load while the native side lists the computers and IndexedDB reads the last run, not before
   const beforeRender = loadPlatformStyles(w.Capacitor?.getPlatform?.() === 'ios' ? 'ios' : 'android').catch(() => undefined);
   const app = await startPhoneApp({ build: __WISP_BUILD__, root, plugins, extend, dev: import.meta.env.DEV, beforeRender, ...(bridge && { bridge }), ...(cloud && { cloud }) });
+  pushNow = app.pushNow;
   // Android keeps its launch screen over the app until the first screen is drawn (MainActivity.painted): two frames
   // after the render, the bars' lazy parts in. Not wisp:first-screen, which waits on the home computer's list from the
   // network: the screen is drawn from what's on the phone well before that.
