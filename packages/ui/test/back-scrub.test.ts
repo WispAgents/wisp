@@ -1,7 +1,7 @@
 // ADR-0165 §4: Back by gesture drives the Back transition. The kit pauses it, follows the gesture's progress, plays the
 // rest on commit, and on cancel plays it back, then puts the page back under the old picture before it lifts.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { catchUp, scrubBack, scrubTime } from '../src/motion/back-scrub.ts';
+import { catchUp, scrubBack, scrubEdgeBack, scrubTime } from '../src/motion/back-scrub.ts';
 import { setMotion } from '../src/motion/page-motion.ts';
 import { edgeBackProgress, edgeBackRelease } from '../src/gestures/gesture-math.ts';
 import { bindEdgeBack, type EdgeBackEvent } from '../src/gestures/bind-edge.ts';
@@ -157,6 +157,49 @@ test('an_end_before_the_animations_are_ready_waits_for_them', async () => {
   await tick();
   expect(s.hold.state).toBe('idle');
   expect(s.old.state).toBe('running');
+});
+
+// IOS-32 (owner 2026-12-06): the iPhone's edge swipe is direct manipulation. With Animations off (or Reduce Motion)
+// the page still follows the finger; only the end lands at once instead of playing out
+for (const [name, motion, reduced] of [
+  ['animations_off', false, false],
+  ['reduce_motion', true, true],
+] as const)
+  test(`the_iphone_edge_swipe_follows_the_finger_with_${name}_and_its_end_lands_at_once`, async () => {
+    await setMotion(motion);
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: reduced && q.includes('reduce') }));
+    expect(scrubBack('left', vi.fn(), setup('ios').doc), 'the scrub Android uses stays behind Animations').toEqual(motion ? expect.anything() : undefined);
+    const s = setup('ios');
+    const update = vi.fn();
+    const scrub = scrubEdgeBack('left', update, s.doc)!;
+    expect(scrub).toBeDefined();
+    expect(s.types()).toEqual(['back-from-left']);
+    await tick();
+    expect(update).toHaveBeenCalledTimes(1);
+    scrub.progress(0.5);
+    expect([s.old.state, s.neu.state]).toEqual(['paused', 'paused']);
+    expect(s.old.currentTime).toBeCloseTo(150); // the pop at the finger: half of it
+    scrub.commit();
+    // the 150 ms left are played in about a millisecond, not the 250 ms of a release with motion on
+    expect(s.old.playbackRate).toBeCloseTo(150);
+    expect(s.old.state).toBe('running');
+    // and a cancel goes back at once
+    const c = setup('ios');
+    const back = scrubEdgeBack('left', vi.fn(), c.doc)!;
+    await tick();
+    back.progress(0.3);
+    back.cancel(() => c.log.push('restore'));
+    expect(c.old.playbackRate).toBeCloseTo(-90);
+  });
+
+test('the_iphone_edge_swipe_with_animations_on_ends_at_the_usual_pace', async () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: false }));
+  const s = setup('ios');
+  const scrub = scrubEdgeBack('left', vi.fn(), s.doc)!;
+  await tick();
+  scrub.progress(0.5);
+  scrub.commit();
+  expect(s.old.playbackRate).toBe(1); // 150 ms left fits in UIKit's 250: its own pace
 });
 
 test('the_iphone_edge_swipe_commits_past_half_or_on_a_flick', () => {

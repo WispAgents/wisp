@@ -37,18 +37,17 @@
   :root[data-platform='ios']:active-view-transition-type(tab)::view-transition-old(root),
   :root[data-platform='ios']:active-view-transition-type(tab)::view-transition-new(root) { animation: none; }
 
-  /* reduced motion: a 150 ms cross-fade, no slide */
+  /* reduced motion: a 150 ms cross-fade, no slide. Not the edge swipe: it is direct manipulation and follows the
+     finger as iOS's own back swipe does under Reduce Motion (IOS-32); its release lands at once (back-scrub.ts) */
   @media (prefers-reduced-motion: reduce) {
     :root[data-platform='ios']:active-view-transition-type(forward)::view-transition-old(root),
     :root[data-platform='ios']:active-view-transition-type(back)::view-transition-old(root),
     :root[data-platform='ios']:active-view-transition-type(step-next)::view-transition-old(root),
-    :root[data-platform='ios']:active-view-transition-type(step-prev)::view-transition-old(root),
-    :root[data-platform='ios']:active-view-transition-type(back-from-left)::view-transition-old(root) { animation: k-ios-fade-out 150ms linear both; box-shadow: none; }
+    :root[data-platform='ios']:active-view-transition-type(step-prev)::view-transition-old(root) { animation: k-ios-fade-out 150ms linear both; box-shadow: none; }
     :root[data-platform='ios']:active-view-transition-type(forward)::view-transition-new(root),
     :root[data-platform='ios']:active-view-transition-type(back)::view-transition-new(root),
     :root[data-platform='ios']:active-view-transition-type(step-next)::view-transition-new(root),
-    :root[data-platform='ios']:active-view-transition-type(step-prev)::view-transition-new(root),
-    :root[data-platform='ios']:active-view-transition-type(back-from-left)::view-transition-new(root) { animation: k-ios-fade-in 150ms linear both; box-shadow: none; }
+    :root[data-platform='ios']:active-view-transition-type(step-prev)::view-transition-new(root) { animation: k-ios-fade-in 150ms linear both; box-shadow: none; }
   }
 
   @keyframes k-ios-push-in { from { transform: translateX(100%); } }

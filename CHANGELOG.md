@@ -11,6 +11,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **iPhone app: the edge swipe back follows your finger, Animations on or off.** With Settings → General →
+  *Animations* off (or iOS's Reduce Motion on), swiping from the left edge still went back but the page stayed put
+  until you let go. The page now tracks your finger as iOS's own back swipe does; let go before halfway to stay, past
+  it to go back. With animations off the release lands at once instead of sliding. Android's predictive back is
+  unchanged.
 - **Android app: notifications now arrive when a task finishes, asks a question or waits on an approval**, whoever
   started it (the Mac, an agent, a channel or the phone). The phone used to post only when the computer's own
   *desktop* notifications switch was on, which is off by default. Settings → Notifications → *Notifications on this
