@@ -419,9 +419,14 @@ export function HomeView(props: { readonly onBack?: () => void }): JSX.Element {
     // the phone sheet opens to write in: the caret is in the prompt (the keyboard comes up), whatever was pressed
     if (sheet() || !at || at === document.body) input?.focus();
   };
-  // the phone sheet focuses in the tap itself: a keyboard comes up only for a focus inside the tap's gesture
-  if (typeof requestAnimationFrame === 'function' && !sheet()) onCleanup(afterNextPaint(caret));
-  else queueMicrotask(caret);
+  // the phone sheet focuses in the tap itself: a keyboard comes up only for a focus inside the tap's gesture. The phone
+  // apps' Home in a landscape split (a rotation mounts it) never takes the caret: the keyboard would cover the screen
+  // on every turn of the phone (IOS-22); a tap in the box focuses it
+  if (sheet()) queueMicrotask(caret);
+  else if (!phone) {
+    if (typeof requestAnimationFrame === 'function') onCleanup(afterNextPaint(caret));
+    else queueMicrotask(caret);
+  }
   // what's under the prompt box (usage, Needs you, the cards, tips, keys) is built in the frame after Home's first, as the
   // task page's body is (task-paint.ts): New task pressed on an open task built all of Home in the press (perf r2 #7,
   // 149 ms at 4×). Their rooms are held (Reserved), so nothing under them moves as they come in
@@ -1270,7 +1275,7 @@ export function HomeView(props: { readonly onBack?: () => void }): JSX.Element {
         // a bar too narrow for Goal, Worktree and Start later folds the last of them into More (QA desktop r2 #4); the
         // phone's bar has its own More, the first run its More options
         {...(!phone && !firstRun() && { tailMore: { label: t('shell.home.moreOptions'), title: t('shell.home.moreTail') } })}
-        sendLabel={when() ? t('shell.when.send', { at: aheadLabel(whenAt(when() ?? 'hour', now()), now()) }) : t('shell.home.send')}
+        sendLabel={when() ? t('shell.when.send', { at: aheadLabel(whenAt(when() ?? 'hour', now()), now()) }) : t(phone ? 'shell.home.sendPhone' : 'shell.home.send')}
         {...(checking() && { sendAct: { pending: true } })}
         // the phone sheet: the round Send says what the header's says (one state: nothing to send yet, QA r2 #12)
         {...(sheet() && text().trim() === '' && files().length === 0 && { sendOff: true })}

@@ -16,6 +16,18 @@
     :root[data-platform='ios'] [data-kit='frame'] > [data-kit='frame-top'] { padding-inline: var(--safe-left) var(--safe-right); }
     :root[data-platform='ios'] [data-kit='frame'][data-layout='stack'] [data-kit='frame-pane'] { padding-inline: var(--safe-left) var(--safe-right); }
     :root[data-platform='ios'] [data-kit='sheet'] { padding-inline: var(--safe-left) var(--safe-right); }
+    /* a grey bar (a page's, a scrolled root's, the task page's status pills) fills the side insets beside it too, not
+       the white page (IOS-21): its material copied once into each inset, under nothing (a shadow paints outside its box) */
+    :root[data-platform='ios'] [data-kit='app-bar'][data-collapsed],
+    :root[data-platform='ios'] [data-kit='app-bar'][data-kind='page'],
+    :root[data-platform='ios'] [data-kit='page-status'] {
+      box-shadow: calc(-1 * var(--safe-left)) 0 0 var(--chrome), var(--safe-right) 0 0 var(--chrome);
+    }
+    /* a task's column (its turns and reply box) is the page colour, the frame beside it the system background: in dark
+       #111 between two black bands. The column fills the side insets too, as the bars do (IOS-24) */
+    :root[data-platform='ios'] [data-kit='frame'][data-layout='stack'] [data-kit='it-body'] {
+      box-shadow: calc(-1 * var(--safe-left)) 0 0 var(--bg), var(--safe-right) 0 0 var(--bg);
+    }
     :root[data-platform='ios'] [data-kit='app-bar'][data-large] [data-kit='app-bar-large'] { height: 0; padding-bottom: 0; opacity: 0; }
     :root[data-platform='ios'] [data-kit='app-bar'][data-large] [data-kit='app-bar-search'] { max-height: 0; padding-bottom: 0; opacity: 0; }
     :root[data-platform='ios'] [data-kit='app-bar'][data-large] [data-kit='app-bar-title'] { opacity: 1; pointer-events: auto; }

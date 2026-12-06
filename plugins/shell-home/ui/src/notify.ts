@@ -140,6 +140,10 @@ export interface NotifierDeps {
   readonly nav?: () => Nav;
   /** wisp is in front (the window has focus, the app is in the foreground) */
   readonly focused: () => boolean;
+  /** added 2026-12-06 (IOS-15): wisp is on screen, focused or not. The phone app passes it: the iPhone's web view says
+   *  it has no focus for a while after it comes back, and a task that finished behind it, heard then, got a note posted
+   *  over that very task. The task you're looking at is judged by this when given, else by `focused`. */
+  readonly onScreen?: () => boolean;
   /** how many of the open computer's tasks are still to be heard from (`watched`), each time that changes: the phone app keeps itself alive in
    *  the background while there are any, so this notifier is still here when they end or ask (ADR-0178) */
   readonly onWatching?: (n: number) => void;
@@ -200,7 +204,7 @@ export function startNotifier(d: NotifierDeps): () => void {
   };
   const viewing = (key: EntityKey, row: TaskRow): boolean => {
     const main = d.nav?.().main;
-    if (!d.focused()) return false;
+    if (!(d.onScreen ?? d.focused)()) return false;
     // the task itself is open, or (a member's job) their thread is (v1: not while it's in view)
     return (main?.kind === 'task' && main.id === (key as string)) || (!!row.crew?.id && main?.kind === 'crew' && bareId(String(main.id)) === row.crew.id);
   };

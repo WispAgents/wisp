@@ -8,17 +8,40 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Added
 
 - **Secrets from 1Password, and secret requests from agents** (Settings → Secrets, off by default). Store `op://vault/item/field` references instead of keys; wisp reads them through 1Password's `op` (the desktop app, or a service-account token on a headless box) only when it starts a process. An agent can ask for a secret with the `secret_request` tool: the task shows *Asks for NAME*, you type it or pick a 1Password item, and the agent gets it as a private file and in its environment. The value never lands in the task's history, logs or shares: whatever the agent prints of it shows as `[secret NAME]`. Also `wisp secret ls|status|provide|decline` and `wisp secret set NAME op://…`.
+- **iPhone app in early access on TestFlight.** Ask from trywisp.dev/app.html#phone or Settings → General → Phone app
+  and the TestFlight link is emailed at once (and shown on the page); everyone already on the iPhone waitlist gets it
+  too. Each new build reaches early access without anything done by hand.
 - **iPhone app: Continue with Apple.** wisp Cloud's sign-in on the iPhone offers Apple first, then GitHub and Google.
+- **iPhone app: SSH computers** (off by default: Computers → *SSH computers on this phone*). Add a computer you
+  reach over SSH and the iPhone opens its wisp through its own tunnel, as the Android app does: the phone's key first,
+  your password once (then the phone's key is added there), host keys checked, wisp started there if it isn't. The
+  tunnel stays up while wisp is open and for the short time iOS gives it in the background, then reconnects when you
+  come back. *Copy this phone's key* in a computer's ⋮ is for one that takes no password.
 
 ### Fixed
 
+- **iPhone app: the edge swipe back follows your finger, Animations on or off.** With Settings → General →
+  *Animations* off (or iOS's Reduce Motion on), swiping from the left edge still went back but the page stayed put
+  until you let go. The page now tracks your finger as iOS's own back swipe does; let go before halfway to stay, past
+  it to go back. With animations off the release lands at once instead of sliding. Android's predictive back is
+  unchanged.
+- **Mark done no longer turns the page blank** when the list shows tasks from all computers. wisp then opens the next
+  task that needs you, and when that task was on another computer it was looked up on the wrong one: an empty page
+  with no way back. It now opens on its own computer. The same fix applies to Mark unread, on the Android app, the
+  iPhone app, the web app and the desktop app.
+- **A task that can't be found shows where to go, not a blank page.** Opening a task wisp can't find (deleted, on a
+  computer that's gone, or a stale link) shows its short id, says it may be on another computer or deleted, and offers
+  Back (To tasks on the desktop). While a task is still loading you see its placeholder, as before. On the Android
+  app, the iPhone app, the web app and the desktop app.
 - **Android app: notifications now arrive when a task finishes, asks a question or waits on an approval**, whoever
   started it (the Mac, an agent, a channel or the phone). The phone used to post only when the computer's own
   *desktop* notifications switch was on, which is off by default. Settings → Notifications → *Notifications on this
   phone* is now this phone's own switch, on by default; Android's notification permission still decides.
-- **iPhone app: notifications.** It had none: a task that finishes or asks now posts a notification while the app is
-  behind (about 30 seconds of background time iOS allows after you leave it), and tapping it opens the task. It asks
-  for the permission the first time you start a task from the phone, or from Settings → Notifications.
+- **iPhone app: notifications.** It had none: a task that finishes or asks now posts a notification while wisp is
+  open, and tapping it opens the task; coming back to a task that finished meanwhile posts no note over it. It asks
+  for the permission the first time you start a task from the phone, or from Settings → Notifications. Once wisp is
+  behind, iOS pauses its page within seconds, so notes wait until you open it again: the iPhone app has no push yet,
+  and Settings → Notifications says so.
 - **Zen mode no longer blanks a running task.** It hid every message until the answer came, so a running task (or a
   stopped one with no answer) showed only your prompt. Zen now keeps the agent's latest message there; a finished turn
   still shows its answer alone.
@@ -29,6 +52,43 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   with its check-in time on its row, in the list, Home, the crew rail and on the phone. One that finished and only
   waits on its check-in still goes to Scheduled. Agents are told to end with a question for what you must do meanwhile.
 - The iPhone app no longer opens on a blank white screen: its own native plugin (computers, links, sharing) was never registered.
+- **iPhone app: tapping a text field no longer zooms the whole app** (and leaves it zoomed with Send half off screen).
+- **iPhone app: the keyboard makes the page shorter instead of pushing it up**: the header and the transcript stay,
+  and the reply box sits right on the keyboard.
+- **iPhone app: no more SSH computers that can never connect, and no Stay connected switch that did nothing.** The
+  iPhone app reaches your computers through wisp Cloud; + opens the wisp Cloud sign-in.
+- **iPhone app: sign-in opens over the app and closes itself once you allow it**, instead of leaving for Safari.
+- **iPhone app: wisp's own launch screen**, light or dark, instead of a black screen (the stock splash was too big
+  for iOS, which then showed nothing).
+- **iPhone app: polish.** Crew's buttons sit in the bar above its title like the other tabs; no white strip above
+  Computers; the Stop alert's Stop is red text beside Cancel; the Changes tabs keep a margin on both sides; the
+  All projects count sits centred in its pill.
+- **iPhone app: opens about three times faster** (about 0.6 s to the first page instead of 2 to 5 s): the sign-in
+  sheet's framework now loads the first time you sign in, not on every launch.
+- **iPhone app: swiping from the left edge goes Back on every page**, with Animations on or off.
+- **Phone apps: a task sent while its computer is offline says so.** The task page says "Waiting to send: <computer>
+  isn't connected" instead of a working timer and Stop, the Tasks list shows that the computer is offline with
+  Retry, and the task starts on its own once the computer is back.
+- **iPhone app: dragging a sheet by its grabber moves it** (and closes it when dragged down far enough).
+- **iPhone app: a long press on a task row opens its menu without selecting the words under your finger.**
+- **Phone apps: the tap that closes a menu only closes it**, instead of also opening the row under it.
+- **iPhone app: no white strips** over a task's bar, beside the bars in landscape, or between New task and the
+  keyboard (that band now takes the screen's own colour, light or dark), and no black bands beside a task in dark
+  landscape.
+- **Phone apps: picking an agent in the Agent picker closes it**, as iOS and Android pickers do. Model, Thinking and
+  Account are still under the agents when you open it again.
+- **Phone apps: turning a big phone to landscape no longer brings the keyboard up** over the screen, nor does opening
+  a task beside the list. A tap in the box does.
+- **Phone apps: Send on a computer that is offline opens the task at once** with "Waiting to send", instead of a
+  spinner for 3 seconds.
+- **Phone apps: Undo after Mark done or Archive while the computer is offline really undoes it.** The change was
+  still sent once the computer came back.
+- **Phone apps: typing on a hardware keyboard with nothing focused no longer marks tasks done, archives or opens
+  them.** The one-letter list keys are off in the phone apps; the desktop and the browser keep them.
+- **iPhone app: wisp's mark stays on screen until the first page is drawn**, instead of a blank white second on the
+  first launch.
+- **Phone apps: computers say Connecting, not Offline, right after you sign in.**
+- **Phone apps: Send's spoken label is just "Send"**, without keyboard hints a phone doesn't have.
 - **Long tasks open fast in Chat mode.** Opening a task drew every turn it ever had, with every prompt in full (wisp's
   "your subagents finished" messages run to 25 KB each). As in v1, Chat mode now opens on the latest 8 turns with
   "Show N earlier turns" above them, and a prompt over 4,000 characters shows its opening until Show all. On a

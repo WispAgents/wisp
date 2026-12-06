@@ -375,3 +375,34 @@ test('a_command_for_a_peer_that_never_syncs_is_refused_not_kept', async () => {
   assert.deepEqual(untracked(commands.pending()), []);
   assert.equal(errors[0]?.code, 'no_computer', 'the toast says why');
 });
+
+// IOS-26: offline, Mark done then Undo left `done` in the outbox and it went on reconnect. An Undo of a command its peer
+// hasn't had takes it back: the patch comes off, nothing is sent, and its run rejects quietly (no toast).
+test('take_back_drops_a_command_not_yet_sent_and_nothing_goes_on_reconnect', async () => {
+  const { commands, mutates, conn, reader, writer, errors } = await setup(memoryPersist(), { connect: false });
+  writer.applyServer(A, [{ topic: 'list', e: 'session', id: 's1', op: 'upsert', v: { title: 'old' } }]);
+  const run = commands.run(rename, { id: S1, title: 'done' });
+  const refused = run.then(
+    () => 'acked',
+    (e: CommandError) => e.code,
+  );
+  assert.equal(reader.peek<{ title: string }>('session', S1)?.title, 'done');
+  assert.equal(commands.takeBack(rename, { id: S1, title: 'done' }), true);
+  assert.equal(reader.peek<{ title: string }>('session', S1)?.title, 'old', 'the patch is off at once');
+  assert.equal(commands.pending()().length, 0, 'out of the outbox');
+  assert.equal(await refused, 'withdrawn');
+  assert.equal(errors.length, 0, 'no toast');
+  conn().push(welcome());
+  await settle();
+  assert.equal(mutates().length, 0, 'nothing sent on reconnect');
+});
+
+test('take_back_of_a_command_already_sent_says_no_so_the_caller_sends_the_inverse', async () => {
+  const { commands, mutates } = await setup();
+  void commands.run(rename, { id: S1, title: 'new' }).catch(() => undefined);
+  await settle();
+  assert.equal(mutates().length, 1);
+  assert.equal(commands.takeBack(rename, { id: S1, title: 'new' }), false);
+  assert.equal(commands.takeBack(rename, { id: S1, title: 'never ran' }), false);
+  assert.equal(commands.pending()().length, 1, 'still waiting for its answer');
+});
