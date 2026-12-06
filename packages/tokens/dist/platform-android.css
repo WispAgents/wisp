@@ -70,6 +70,7 @@
     --elev-2: 0 1px 2px rgba(0, 0, 0, 0.3), 0 2px 6px 2px rgba(0, 0, 0, 0.15); /* M3 Elevation level 2 shadow */
     --elev-3: 0 1px 3px rgba(0, 0, 0, 0.3), 0 4px 8px 3px rgba(0, 0, 0, 0.15); /* M3 Elevation level 3 shadow */
     --scrim: rgba(0, 0, 0, 0.32); /* M3 Scrim: the scrim colour (black) at 32% under modal sheets and dialogs */
+    --scrim-ink: #000000; /* M3 Scrim's colour, opaque: the page's canvas mixes it at the scrim's 32% while one is up (android-scrim.css, R5-01) */
     --glass-blur: 16px; /* The task's docked reply box: the turns behind it blurred (owner, 2026-12-03: as the desktop's glass) */
     --ease-standard: cubic-bezier(0.2, 0, 0, 1); /* M3 Motion › Easing: standard */
     --ease-emph: cubic-bezier(0.2, 0, 0, 1); /* M3 Motion › Easing: emphasized (the CSS fallback for its path) */

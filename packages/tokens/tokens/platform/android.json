@@ -269,6 +269,10 @@
       "value": "rgba(0, 0, 0, 0.32)",
       "spec": "M3 Scrim: the scrim colour (black) at 32% under modal sheets and dialogs"
     },
+    "scrim-ink": {
+      "value": "#000000",
+      "spec": "M3 Scrim's colour, opaque: the page's canvas mixes it at the scrim's 32% while one is up (android-scrim.css, R5-01)"
+    },
     "glass-blur": {
       "value": "16px",
       "spec": "The task's docked reply box: the turns behind it blurred (owner, 2026-12-03: as the desktop's glass)"

@@ -29,13 +29,12 @@ test('an_android_dialog_marks_the_body_while_it_is_up_and_the_bar_hides_under_it
   await until(() => document.body.hasAttribute('data-dialog'));
   expect(document.body.hasAttribute('data-dialog')).toBe(true);
   expect(document.body.hasAttribute('data-scrim'), 'R2-19: the bars dim with the scrim').toBe(true);
-  // R5-01: the canvas too, so the strip a closing keyboard leaves isn't page-white under a grey scrim
-  expect(document.documentElement.hasAttribute('data-scrim')).toBe(true);
-  expect(SCRIM_CSS).toContain(":root[data-platform='android'][data-scrim] { background-color: color-mix(in srgb, var(--bg), rgb(0 0 0) 32%); }");
+  // R5-01: and the page's canvas dims with it, so the strip a closing keyboard leaves isn't page-white under a grey scrim
+  expect(SCRIM_CSS).toContain(":root[data-platform='android'] body[data-scrim] { background-color: color-mix(in srgb, var(--bg), var(--scrim-ink) 32%); }");
   (document.querySelector("[data-part='t.pw'] [data-kit='dialog-head'] [data-kit='icon-button']") as HTMLElement | null)?.click();
   await tick(20);
   expect(document.body.hasAttribute('data-dialog')).toBe(false);
-  expect(document.documentElement.hasAttribute('data-scrim'), 'the canvas is the page again').toBe(false);
+  expect(document.body.hasAttribute('data-scrim'), 'the canvas is the page again').toBe(false);
   // only with the keyboard up (the app's keyboard.ts marks it): without it the bar stays where it is, under the scrim
   expect(CSS).toContain("body[data-dialog][data-keyboard] [data-kit='nav-bar'] { visibility: hidden; }");
   expect(CSS).not.toContain("body[data-dialog] [data-kit='nav-bar']");
