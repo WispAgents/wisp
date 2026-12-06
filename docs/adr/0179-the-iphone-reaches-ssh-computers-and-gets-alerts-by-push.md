@@ -3,7 +3,8 @@
 - Status: proposed
 - Date: 2026-12-06
 - Source: owner, 2026-12-06 ("Plan the real iPhone SSH client and push notifications: write the ADR first"), after
-  the simulator check of TestFlight build 3 showed the iPhone app's SSH computers and *Stay connected* do nothing.
+  the simulator check of TestFlight build 3 showed the iPhone app's SSH computers and *Stay connected* do nothing
+  (hidden meanwhile by #1375, IOS-04).
   Extends ADR-0065 (§2 SSH, §3 notifications, §4 background) and ADR-0173 (the iPhone app); supersedes ADR-0065's
   choice of Citadel for the iOS SSH client. ADR-0178 (the phone stays up while a task is watched) stays Android's.
 
@@ -61,10 +62,12 @@
    (`beginBackgroundTask`) so a write in flight lands, then closes them; the page already closes its streams and
    resumes from its cursors (ADR-0065 §4). Back in the foreground every saved SSH computer reconnects at once.
 
-### 2. *Stay connected* is a capability, not a platform check
+### 2. What the phone can do is read from its plugin, never from the platform
 
-`getStayConnected` answers `{on, supported}` (additive). iOS answers `supported: false`, and the page hides the
-switch and the *SSH computers stay connected* row when it's false. The page never reads `platform.kind` for it
+#1375 (IOS-04) hides SSH and *Stay connected* on the iPhone by capability: `NativeBridge.ssh` is true when the native
+plugin lists `trustHostKey`, and *Stay connected* shows only when the plugin has `setStayConnected`. This ADR keeps
+that: the iOS plugin lists `trustHostKey` (and the other SSH methods) once `Tunnel.swift` lands, and never lists
+`set/getStayConnected`, because iOS has no foreground service. The page never reads `platform.kind` for either
 (`tools/check` refuses that outside the kit). Alerts from a closed iPhone app come from push only.
 
 ### 3. Push on the iPhone
@@ -95,8 +98,8 @@ switch and the *SSH computers stay connected* row when it's false. The page neve
 ### 4. Off by default until it has been through a TestFlight round
 
 SSH computers on the iPhone sit behind Settings → Phone → *SSH computers on this iPhone* (`phone.ssh`, off by
-default, D-0023): off, the iPhone's Add computer offers only wisp Cloud and the desktop's wisp Cloud code (ADR-0161),
-as now. Push needs no switch: the system's own permission is the switch.
+default, D-0023), shown only where `NativeBridge.ssh` is true: the page offers SSH when both hold. Off, the iPhone's
+Add computer offers wisp Cloud and the desktop's wisp Cloud code (ADR-0161), as #1375 leaves it. Push needs no switch: the system's own permission is the switch.
 
 ## Consequences
 
@@ -123,7 +126,7 @@ as now. Push needs no switch: the system's own permission is the switch.
 | A server with keyboard-interactive only | refused with the copy-the-key reason | `TunnelTests` `testKeyboardInteractiveOnlyIsRefusedWithTheFix` |
 | The forward | reaches wisp on the computer's loopback with its token | `TunnelTests` `testTheForwardReachesWispsLoopback` (sshd in a test container on CI's macOS runner) |
 | App to the background | tunnels closed after the grace, reopened on return | `TunnelTests` `testTunnelsCloseInTheBackgroundAndReopen` |
-| *Stay connected* on iOS | hidden: `supported: false` | `mobile/web/test/stay.test.ts` `an_unsupported_stay_hides_the_switch` |
+| *Stay connected* on iOS | hidden: the plugin has no `setStayConnected` | `mobile/web/test/bridge.test.ts` (#1375's capability test) |
 | A note sealed by `wisp-push-core` | opens in the extension to the same title, body, target | golden `test/goldens/push/note-v1.json`; `NotifyTests` `testAGoldenNoteOpens`; `plugins/push/host/tests/push.rs` writes it |
 | A note for another key or info | not opened; the fallback shows | `NotifyTests` `testANoteForAnotherKeyShowsTheFallback` |
 | A live computer and a handle | `push.pair` once; Forget → `push.unpair` | `mobile/web/test/push.test.ts` `pairs_once_per_computer`, `forget_unpairs` |
