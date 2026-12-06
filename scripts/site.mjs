@@ -997,7 +997,7 @@ function appPage() {
     <div class="pane-text">
       <p class="eyebrow">Phone app · <span class="for-android">Android early access</span><span class="for-iphone">iPhone early access</span></p>
       <h2>Your agents, in your pocket</h2>
-      <p class="muted">Built for each phone: Material on Android, Apple’s look on iPhone. Your tasks and crew, the answers and their diffs, a reply box, notifications, and your computers over SSH or Wisp Agents Cloud.</p>
+      <p class="muted">Built for each phone: Material on Android, Apple’s look on iPhone. Your tasks and crew, the answers and their diffs, a reply box, notifications, and Wisp Agents Cloud<span class="for-android">, or your own computers over SSH</span>.</p>
       ${waitlistForm('app')}
       <p class="small muted">Can’t wait? Open your Wisp Agents Cloud instance, or a computer you put on the Grid, in your phone’s browser and choose <b>Add to Home Screen</b>: it runs full screen. <a href="/docs/guides/apps/phone-app/">How</a>.</p>
       ${share('android', 'Android', ' for-android')}${share('iphone', 'iPhone', ' for-iphone')}
