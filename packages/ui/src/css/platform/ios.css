@@ -402,8 +402,12 @@
   /* a pointer (an iPad's trackpad): the quick actions show on the hovered and the open row, so the title ends before them
      too, as the kit's feed row does (the line above took the kit's room away: Save for later sat over the title) */
   @media (hover: hover) {
-    :root[data-platform='ios'] [data-kit='list-row'][data-layout='feed'][data-quick='1']:is(:hover, [data-current], [data-selected]) > [data-kit='list-row-title'] { padding-right: calc(var(--k-time-w) + var(--space-4) + var(--tap-min)); }
-    :root[data-platform='ios'] [data-kit='list-row'][data-layout='feed'][data-quick='2']:is(:hover, [data-current], [data-selected]) > [data-kit='list-row-title'] { padding-right: calc(var(--k-time-w) + var(--space-4) + var(--tap-min) * 1.75); }
+    :root[data-platform='ios'] [data-kit='list-row'][data-layout='feed'][data-quick='1']:hover > [data-kit='list-row-title'],
+    :root[data-platform='ios'] [data-kit='list-row'][data-layout='feed'][data-quick='1'][data-current] > [data-kit='list-row-title'],
+    :root[data-platform='ios'] [data-kit='list-row'][data-layout='feed'][data-quick='1'][data-selected] > [data-kit='list-row-title'] { padding-right: calc(var(--k-time-w) + var(--space-4) + var(--tap-min)); }
+    :root[data-platform='ios'] [data-kit='list-row'][data-layout='feed'][data-quick='2']:hover > [data-kit='list-row-title'],
+    :root[data-platform='ios'] [data-kit='list-row'][data-layout='feed'][data-quick='2'][data-current] > [data-kit='list-row-title'],
+    :root[data-platform='ios'] [data-kit='list-row'][data-layout='feed'][data-quick='2'][data-selected] > [data-kit='list-row-title'] { padding-right: calc(var(--k-time-w) + var(--space-4) + var(--tap-min) * 1.75); }
   }
   /* the feed row's leading column is one fixed width, the crew face's (20): the dot, a reminder's or origin's icon and
      a crew member's face sit centred in it, so every title starts at one x (r291; the browser's 10-pixel column let the
