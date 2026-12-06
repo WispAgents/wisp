@@ -142,6 +142,9 @@ export class SyncClient {
         if (this.#state === 'live') this.#send(m);
         break;
       }
+      case 'unmutate':
+        this.#pending.delete(input.mid);
+        break;
       case 'window':
         if (this.#state === 'live') this.#send({ t: 'window', req: input.req, topic: input.topic, before_seq: input.beforeSeq, limit: input.limit });
         break;

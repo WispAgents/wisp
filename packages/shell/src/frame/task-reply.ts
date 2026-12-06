@@ -87,7 +87,9 @@ const focusReply = (): void => {
 createEffect(
   on(built, (ready) => {
     if (!ready) return;
-    if (stepped || untrack(() => shell.nav().layout) !== 'split') return unwatch();
+    // the phone apps' landscape split never raises the keyboard over the screen for a task opened there (IOS-22): a tap
+    // in the reply box does
+    if (stepped || shell.platform.phone || untrack(() => shell.nav().layout) !== 'split') return unwatch();
     if (typeof requestAnimationFrame !== 'function') return focusReply(); // nothing paints: no frame to wait for
     const id = requestAnimationFrame(focusReply);
     onCleanup(() => cancelAnimationFrame(id));

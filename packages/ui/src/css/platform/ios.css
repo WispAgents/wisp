@@ -267,9 +267,14 @@
   :root[data-platform='ios'] [data-kit='p-select'][data-where='bar'][data-compact] > [data-kit='icon']:last-child { display: inline-block; }
   /* a root bar under its large title has no Back and an empty inline title: its actions may use the whole row (the
      selector's name needs the room); once the title folds into the bar, the selector keeps its dot and chevron */
-  :root[data-platform='ios'] [data-kit='app-bar'][data-large]:not([data-collapsed]) [data-kit='app-bar-actions'] { grid-column: 1 / 4; }
+  /* …in the bar's own row (IOS-10): a title with a line under it (Crew's computer) held row 1, so the actions dropped to a
+     row of their own beside the large title, where Tasks and Computers have them in the bar above it */
+  :root[data-platform='ios'] [data-kit='app-bar'][data-large]:not([data-collapsed]) [data-kit='app-bar-actions'] { grid-column: 1 / 4; grid-row: 1; }
   :root[data-platform='ios'] [data-kit='app-bar'][data-collapsed] [data-kit='p-select'][data-where='bar'] > [data-kit='p-name'],
   :root[data-platform='ios'] [data-kit='app-bar'][data-collapsed] [data-kit='p-select'][data-where='bar'] > [data-kit='p-need'] { display: none; }
+  /* the need count's pill (All projects 18): the bar's 22 pt line in a 16 pt pill set its digits low (IOS-12); one line
+     the font's own height, centred in the pill */
+  :root[data-platform='ios'] [data-kit='p-select'][data-where='bar'] > [data-kit='p-need'] { line-height: 1; }
 
   /* ListRow (step 4): an iOS table cell. 44 pt min; the title in body (headline when it wants you), the
      sub line in subheadline secondary, the time trailing in footnote; inset separators from the text's
@@ -312,6 +317,14 @@
      secondary grouped cells (black and #1c1c1e in dark); it was a white page with grey cells, the other way round */
   :root[data-platform='ios'] [data-part~='phone.computers.bar'],
   :root[data-platform='ios'] [data-part='phone.computers'] { background: var(--surface-grouped-0); }
+  /* the status bar's strip above a grouped screen's bar (TopAppBar `grouped`, IOS-10): the page's grey, not a white band */
+  :root[data-platform='ios'] body[data-grouped] [data-kit='frame'] { background: var(--surface-grouped-0); }
+  /* and the page's canvas: WebKit gives it to the app as the colour under the page, which the app paints behind the
+     keyboard's floating accessory bar (IOS-21: a white band between New task's grey and the keyboard) */
+  :root[data-platform='ios'] body[data-grouped] { background: var(--surface-grouped-0); }
+  /* a pushed page (a task, a member): the status bar's strip is its bar's material, as a UINavigationBar's runs up
+     under the status bar (IOS-21: a white strip over the grey task bar) */
+  :root[data-platform='ios'] [data-kit='frame'][data-pushed] > [data-kit='frame-body'] { background: linear-gradient(var(--chrome), var(--chrome)) top / 100% var(--safe-top) no-repeat; }
   :root[data-platform='ios'] [data-part='phone.computers'] > [data-kit='settings-group'] > [data-kit='settings-group-body'],
   :root[data-platform='ios'] [data-part='phone.computers'] > [data-kit='section'] > [data-kit='section-body'] { background: var(--surface-grouped-1); }
   :root[data-platform='ios'] [data-kit='section'][data-segmented] [data-kit='list-row'][data-lead] > [data-kit='list-row-lead'] {
@@ -729,7 +742,11 @@
   :root[data-platform='ios'] [data-kit='dialog'][data-alert] > [data-kit='dialog-body'] { margin: var(--space-0); padding: var(--space-0) var(--alert-pad); font: var(--type-footnote); color: var(--on-surface); }
   :root[data-platform='ios'] [data-kit='dialog'][data-alert] > [data-kit='dialog-body']:empty { display: none; }
   :root[data-platform='ios'] [data-kit='dialog'][data-alert] > [data-kit='dialog-foot'] { gap: var(--space-0); margin: var(--alert-pad-top) var(--space-0) var(--space-0); border-top: var(--hairline) solid var(--outline); }
-  :root[data-platform='ios'] [data-kit='dialog'][data-alert] > [data-kit='dialog-foot'] > [data-kit='button'] {
+  /* a footer that wraps its actions in an Inline (the Stop and Restore asks, IOS-11): the row is the foot's own, so the
+     actions split the alert in two text buttons with a hairline between, the destructive one red text, as every alert */
+  :root[data-platform='ios'] [data-kit='dialog'][data-alert] > [data-kit='dialog-foot'] > [data-kit='inline'] { flex: 1 1 auto; gap: var(--space-0); }
+  :root[data-platform='ios'] [data-kit='dialog'][data-alert] > [data-kit='dialog-foot'] > [data-kit='button'],
+  :root[data-platform='ios'] [data-kit='dialog'][data-alert] > [data-kit='dialog-foot'] > [data-kit='inline'] > [data-kit='button'] {
     flex: 1 1 0;
     min-width: 0;
     height: var(--alert-button-h);
@@ -741,11 +758,16 @@
     box-shadow: none;
     font: var(--type-body);
   }
-  :root[data-platform='ios'] [data-kit='dialog'][data-alert] > [data-kit='dialog-foot'] > [data-kit='button'] + [data-kit='button'] { border-left: var(--hairline) solid var(--outline); }
+  :root[data-platform='ios'] [data-kit='dialog'][data-alert] > [data-kit='dialog-foot'] > [data-kit='button'] + [data-kit='button'],
+  :root[data-platform='ios'] [data-kit='dialog'][data-alert] > [data-kit='dialog-foot'] > [data-kit='inline'] > [data-kit='button'] + [data-kit='button'] { border-left: var(--hairline) solid var(--outline); }
   :root[data-platform='ios'] [data-kit='dialog'][data-alert] > [data-kit='dialog-foot'] > [data-kit='button'][data-variant='secondary'],
-  :root[data-platform='ios'] [data-kit='dialog'][data-alert] > [data-kit='dialog-foot'] > [data-kit='button'][data-variant='ghost'] { font-weight: var(--fw-semibold); }
-  :root[data-platform='ios'] [data-kit='dialog'][data-alert] > [data-kit='dialog-foot'] > [data-kit='button'][data-variant='danger'] { color: var(--error); }
-  :root[data-platform='ios'] [data-kit='dialog'][data-alert] > [data-kit='dialog-foot'] > [data-kit='button']:active { background: var(--fill); }
+  :root[data-platform='ios'] [data-kit='dialog'][data-alert] > [data-kit='dialog-foot'] > [data-kit='inline'] > [data-kit='button'][data-variant='secondary'],
+  :root[data-platform='ios'] [data-kit='dialog'][data-alert] > [data-kit='dialog-foot'] > [data-kit='button'][data-variant='ghost'],
+  :root[data-platform='ios'] [data-kit='dialog'][data-alert] > [data-kit='dialog-foot'] > [data-kit='inline'] > [data-kit='button'][data-variant='ghost'] { font-weight: var(--fw-semibold); }
+  :root[data-platform='ios'] [data-kit='dialog'][data-alert] > [data-kit='dialog-foot'] > [data-kit='button'][data-variant='danger'],
+  :root[data-platform='ios'] [data-kit='dialog'][data-alert] > [data-kit='dialog-foot'] > [data-kit='inline'] > [data-kit='button'][data-variant='danger'] { color: var(--error); }
+  :root[data-platform='ios'] [data-kit='dialog'][data-alert] > [data-kit='dialog-foot'] > [data-kit='button']:active,
+  :root[data-platform='ios'] [data-kit='dialog'][data-alert] > [data-kit='dialog-foot'] > [data-kit='inline'] > [data-kit='button']:active { background: var(--fill); }
   @keyframes k-ios-alert { from { opacity: 0; transform: scale(1.1); } }
 
   /* Sheet (and every dialog that isn't a confirm): the iOS sheet. Medium (half the screen) or large (10 pt under the
@@ -1016,7 +1038,8 @@
   :root[data-platform='ios'] [data-kit='button']:active,
   :root[data-platform='ios'] [data-kit='icon-button']:active { transform: none; opacity: calc(1 - var(--state-pressed) * 2); transition: none; }
   /* an alert's actions show their press as the fill (step 5), not dimmed as well */
-  :root[data-platform='ios'] [data-kit='dialog'][data-alert] > [data-kit='dialog-foot'] > [data-kit='button']:active { opacity: 1; }
+  :root[data-platform='ios'] [data-kit='dialog'][data-alert] > [data-kit='dialog-foot'] > [data-kit='button']:active,
+  :root[data-platform='ios'] [data-kit='dialog'][data-alert] > [data-kit='dialog-foot'] > [data-kit='inline'] > [data-kit='button']:active { opacity: 1; }
   :root[data-platform='ios'] [data-kit='button']:focus-visible,
   :root[data-platform='ios'] [data-kit='icon-button']:focus-visible { outline: var(--size-ring) solid var(--primary); outline-offset: var(--space-1); }
   :root[data-platform='ios'] [data-kit='button']:disabled,
@@ -1810,7 +1833,8 @@
   :root[data-platform='ios'] [data-part~='phone.side.sheet'] [data-kit='tabs'][data-part='panel.tabs'] { flex: 1 1 auto; min-width: 0; margin-left: var(--space-0); padding: calc((var(--tap-min) - var(--seg-h)) / 2) var(--space-0); border-width: 0; background: none; overflow-x: auto; scrollbar-width: none; }
   :root[data-platform='ios'] [data-part~='phone.side.sheet'] [data-kit='tabs'][data-part='panel.tabs'] > [data-kit='tab-list'] { flex: none; width: max-content; min-width: 100%; }
   :root[data-platform='ios'] [data-part~='phone.side.sheet'] [data-kit='tabs'][data-part='panel.tabs'] [data-kit='tab'] { flex: 1 0 auto; width: auto; min-width: var(--tap-min); padding: var(--space-0) var(--space-2); }
-  :root[data-platform='ios'] [data-part~='phone.side.sheet'] [data-part~='side.head'] { padding-left: var(--space-2); padding-right: var(--space-0); }
+  /* the strip within the sheet's margins, the same inset both sides (IOS-12: 4 pt on the left, none on the right) */
+  :root[data-platform='ios'] [data-part~='phone.side.sheet'] [data-part~='side.head'] { padding-left: var(--inset); padding-right: var(--inset); }
   :root[data-platform='ios'] [data-part~='phone.side.sheet'] [data-kit='tabs'][data-part='panel.tabs'] [data-kit='tab'] > [data-kit='icon'] { display: none; }
   /* a plugin's long pane name ("Token budget dashboard") ends in … within its segment, as UISegmentedControl's titles do,
      so the five built-in ones and it fit the bar instead of scrolling it sideways with the name cut at the edge (R1-24) */
@@ -1853,4 +1877,35 @@
   /* a computer's state at the head of its second line (R1-25): the line's own type and colour, the dot keeps its tone */
   :root[data-platform='ios'] [data-kit='section'][data-segmented] [data-kit='list-row-sub'] > [data-kit='pill'] { height: auto; padding: var(--space-0); gap: var(--space-2); color: inherit; font: inherit; letter-spacing: inherit; vertical-align: top; }
   :root[data-platform='ios'] [data-kit='section'][data-segmented] [data-kit='list-row-sub'] > [data-kit='pill'] [data-kit='pill-label'] { color: inherit; }
+  /* a long press opens a row's menu, or does nothing on a heading or a bar: it never selects the words under the finger
+     with the callout over them, as no iOS app's chrome does (IOS-18). Answers and the transcript stay selectable, and a
+     field in a bar or a menu still takes text (WebKit stops typing in a field under user-select: none) */
+  :root[data-platform='ios'] [data-kit='feed-item'],
+  :root[data-platform='ios'] [data-kit='fold-head'],
+  :root[data-platform='ios'] [data-kit='context-menu'],
+  :root[data-platform='ios'] [role='menu'],
+  :root[data-platform='ios'] [data-kit='frame-top'],
+  :root[data-platform='ios'] [data-kit='frame-nav'] {
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+  }
+  :root[data-platform='ios'] [data-kit='feed-item'] input,
+  :root[data-platform='ios'] [data-kit='feed-item'] textarea,
+  :root[data-platform='ios'] [data-kit='feed-item'] [contenteditable],
+  :root[data-platform='ios'] [data-kit='fold-head'] input,
+  :root[data-platform='ios'] [data-kit='fold-head'] textarea,
+  :root[data-platform='ios'] [data-kit='fold-head'] [contenteditable],
+  :root[data-platform='ios'] [data-kit='context-menu'] input,
+  :root[data-platform='ios'] [data-kit='context-menu'] textarea,
+  :root[data-platform='ios'] [data-kit='context-menu'] [contenteditable],
+  :root[data-platform='ios'] [role='menu'] input,
+  :root[data-platform='ios'] [role='menu'] textarea,
+  :root[data-platform='ios'] [role='menu'] [contenteditable],
+  :root[data-platform='ios'] [data-kit='frame-top'] input,
+  :root[data-platform='ios'] [data-kit='frame-top'] textarea,
+  :root[data-platform='ios'] [data-kit='frame-top'] [contenteditable],
+  :root[data-platform='ios'] [data-kit='frame-nav'] input,
+  :root[data-platform='ios'] [data-kit='frame-nav'] textarea,
+  :root[data-platform='ios'] [data-kit='frame-nav'] [contenteditable] {
+    -webkit-user-select: text; user-select: text;
+  }
 }

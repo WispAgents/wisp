@@ -68,6 +68,7 @@
   "shell.home.worktreeTitle": "Worktree: runs on its own branch in a separate checkout, so parallel agents never collide. Click to work in the project folder instead (kept for every New task; the CLI keeps its own default).",
   "shell.home.later": "Start later",
   "shell.home.send": "Launch (Enter · Shift+Enter for newline)",
+  "shell.home.sendPhone": "Send",
   "shell.hold.start": "Start anyway",
   "shell.hold.startTitle": "Start anyway (Enter)",
   "shell.hold.wait": "Wait until {at}",

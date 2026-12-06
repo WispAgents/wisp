@@ -75,7 +75,7 @@ function extend(shell: Shell, toaster: Toaster, platform: Platform): () => void 
         })
       : undefined;
   const stopAsk = askOnce ? onNewTask(shell.client.commands.pending(), () => void askOnce()) : undefined;
-  const stopNotify = home ? startNotifier({ client: home, platform, toast: toaster, nav: shell.nav, focused: () => inFront(document), enabled: () => untracked(phoneNotify) === true, ...(onWatching && { onWatching: onWatching.set }) }) : undefined;
+  const stopNotify = home ? startNotifier({ client: home, platform, toast: toaster, nav: shell.nav, focused: () => inFront(document), onScreen: () => document.visibilityState === 'visible', enabled: () => untracked(phoneNotify) === true, ...(onWatching && { onWatching: onWatching.set }) }) : undefined;
   // the computer's peer added or renamed after the count came: its name in the words (they read its id at first)
   const stopWords = onWatching ? effect(() => (shell.client.peers.list()(), untracked(() => onWatching.refresh()))) : undefined;
   return () => {
@@ -111,6 +111,9 @@ async function main(): Promise<void> {
   // network: the screen is drawn from what's on the phone well before that.
   const painted = (window as { wispAndroid?: { painted?: () => void } }).wispAndroid?.painted;
   if (painted) requestAnimationFrame(() => requestAnimationFrame(() => painted.call((window as { wispAndroid?: object }).wispAndroid)));
+  // the iPhone app: the same, through WebKit's message handler (ViewController's launch cover, IOS-28)
+  const iosPainted = (window as { webkit?: { messageHandlers?: { wispPainted?: { postMessage: (v: unknown) => void } } } }).webkit?.messageHandlers?.wispPainted;
+  if (iosPainted) requestAnimationFrame(() => requestAnimationFrame(() => iosPainted.postMessage(true)));
   // the system bars and the window behind the page follow wisp's theme (R1-17); exposePlugins listed it where the app has it
   const bars = (w.Capacitor as { Plugins?: Record<string, Record<string, ((a: object) => Promise<unknown>) | undefined> | undefined> } | undefined)?.Plugins?.['WispSsh']?.['systemBars'];
   if (bars) followBars(window, (b) => void bars(b).catch(() => undefined));
