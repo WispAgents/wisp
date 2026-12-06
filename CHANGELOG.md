@@ -11,6 +11,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   started it (the Mac, an agent, a channel or the phone). The phone used to post only when the computer's own
   *desktop* notifications switch was on, which is off by default. Settings → Notifications → *Notifications on this
   phone* is now this phone's own switch, on by default; Android's notification permission still decides.
+- The iPhone app no longer opens on a blank white screen: its own native plugin (computers, links, sharing) was never registered.
 
 ## [1.0.0-alpha.30] - 2026-12-06
 
