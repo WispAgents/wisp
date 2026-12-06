@@ -135,11 +135,14 @@ async fn read(ctx: &Ctx, streams: &Streams, key: &str, s: &Subscription, st: wis
                     set(cursor);
                 }
                 push::Frame::Event { occurrence, cursor } => {
+                    // the cursor moves before the push: a poll that lands while the event is on its way to the
+                    // triggers hands the trigger's row this cursor, not the one before it (it gave the old one,
+                    // CI on #1369), so a restart doesn't start from before an event the triggers already have
+                    set(cursor);
                     let now = ctx.clock().map_or(0, |c| c.now_ms());
                     if let Err(e) = ctx.run::<TriggerPush>(&ctx.root_call(), trigger_event(occurrence, now)).await {
                         tracing::warn!(connector = %s.connector, "an event didn't reach the triggers: {}", e.message);
                     }
-                    set(cursor);
                 }
                 push::Frame::Heartbeat { cursor } => set(cursor),
                 push::Frame::Error(why) => tracing::warn!(connector = %s.connector, event = %s.event, "{why}"),

@@ -11,6 +11,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **An MCP event trigger fed by a stream never hands back a cursor from before an event it already ran.** The
+  stream's cursor moves before the event reaches the triggers, so a poll at that moment carries the new one.
 - **A task that scheduled a check-in but still needs you sits in Needs you, not Scheduled.** When its report asks
   you something, says it is blocked, or stopped short (a usage limit, a refusal, signed out), it stays in Needs you
   with its check-in time on its row, in the list, Home, the crew rail and on the phone. One that finished and only
