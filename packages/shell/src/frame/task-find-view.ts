@@ -22,7 +22,9 @@ export interface TaskFindCtx {
   readonly chat: ReturnType<typeof useChatSettings>;
   readonly turns: () => readonly TurnRow[];
   readonly stepsOf: (turnId: string) => readonly EventRow[];
-  readonly fold: () => { readonly shown: readonly { readonly id: string }[] };
+  readonly fold: () => { readonly shown: readonly { readonly id: string }[]; readonly earlier: number };
+  /** Chat mode's Show N earlier turns: every turn laid out */
+  readonly showEarlier: () => void;
   readonly openTurn: Accessor<string | undefined>;
   readonly openLedgerTurn: (id: string | undefined) => void;
   readonly opener: ReturnType<typeof turnOpener>;
@@ -33,7 +35,7 @@ export interface TaskFindCtx {
 }
 
 export function useTaskFind(c: TaskFindCtx) {
-  const { shell, t, chat, turns, stepsOf, fold, openTurn, openLedgerTurn, opener, showStream, setTaskTranscript, bodyEl, scrollCtrl } = c;
+  const { shell, t, chat, turns, stepsOf, fold, showEarlier, openTurn, openLedgerTurn, opener, showStream, setTaskTranscript, bodyEl, scrollCtrl } = c;
 // each turn's open steps and clusters (step-open.ts), made once per turn for the page's life: its live and finished
 // transcripts share it, and Find opens a hit's step through it before the turn is drawn
 const opens = new Map<string, StepOpen>();
@@ -81,6 +83,8 @@ const closeFind = (): void => {
 // step opened, then scrolled to once drawn (a few frames at most: the ledger's turn mounts, the cluster opens)
 const goFind = (hit: FindHit): Promise<Element | undefined> => {
   if (!showStream()) setTaskTranscript(true);
+  // Chat mode's: a hit behind Show earlier shows every turn first (none go to its ledger)
+  if (fold().earlier > 0 && !fold().shown.some((x) => x.id === hit.turnId)) showEarlier();
   if (!fold().shown.some((x) => x.id === hit.turnId) && openTurn() !== hit.turnId) openLedgerTurn(hit.turnId);
   else if (turns().some((x) => x.id === hit.turnId && isStub(x.body))) opener.open(hit.turnId);
   const id = hit.stepId;

@@ -18,6 +18,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   with its check-in time on its row, in the list, Home, the crew rail and on the phone. One that finished and only
   waits on its check-in still goes to Scheduled. Agents are told to end with a question for what you must do meanwhile.
 - The iPhone app no longer opens on a blank white screen: its own native plugin (computers, links, sharing) was never registered.
+- **Long tasks open fast in Chat mode.** Opening a task drew every turn it ever had, with every prompt in full (wisp's
+  "your subagents finished" messages run to 25 KB each). As in v1, Chat mode now opens on the latest 8 turns with
+  "Show N earlier turns" above them, and a prompt over 4,000 characters shows its opening until Show all. On a
+  45-turn task, the switch went from ~135 ms with a ~113 ms main-thread block to ~62 ms with none.
 
 ## [1.0.0-alpha.30] - 2026-12-06
 
