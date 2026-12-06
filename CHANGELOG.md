@@ -7,6 +7,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **Design mode (off by default: Settings → General → Design mode).** Design in a task's head opens the task's app
+  beside a narrowed chat, with the task list hidden, or in a window of its own (Undock, Dock). Pin, Area, Draw and
+  Shot put numbered notes on the page. Each note carries a screenshot, its markup and styles, and all of them go to
+  the agent as one round. A pin is red while it's a draft, accent once sent and green once the agent has answered.
+  The preview has a URL bar, back, forward, reload, Open in browser, sizes (desktop, laptop, tablet, phone, custom,
+  rotate) and a console with errors and failed requests. Agents drive the same preview with `wisp_preview` (suggest
+  opening it, go to a page, reload, set the size, read the logs, run, stop, attach a server). Apps in My Stuff open
+  in Design mode from their card in a chat or from their menu (*Edit in Design mode*). ADR-0180.
 - **iPhone app: Continue with Apple.** wisp Cloud's sign-in on the iPhone offers Apple first, then GitHub and Google.
 
 ### Fixed

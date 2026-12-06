@@ -90,6 +90,12 @@ fn wisp_store_tool(name: &str, input: &Value) -> Option<Tool> {
             let run = if truthy(&input["run"]) { string(&input["run"]) } else { String::new() };
             format!("Attaching run {}", clip(&GITHUB.replace(&run, ""), 60))
         }),
+        "mcp__wisp__wisp_preview" => t(wisp_harness_kit::protocol::preview_label(
+            &string(&input["action"]),
+            &string(&input["path"]),
+            &string(&input["size"]),
+            &input["port"],
+        )),
         "mcp__wisp__wisp_save" => {
             let named = or(&input["title"], &input["name"]);
             let what = if truthy(named) {

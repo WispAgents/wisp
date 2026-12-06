@@ -219,6 +219,7 @@ pub fn describe_mcp(item: &Value) -> Tool {
             "wisp_tag" => Some((ToolKind::Tool, "Tagging the task")),
             "wisp_pr" => Some((ToolKind::Tool, "Attaching a PR")),
             "wisp_run" => Some((ToolKind::Tool, "Attaching a GitHub run")),
+            "wisp_preview" => Some((ToolKind::Tool, "Driving the preview")),
             "wisp_save" => Some((ToolKind::Tool, "Saving to My Stuff")),
             "wisp_stuff" => Some((ToolKind::Tool, "Looking in My Stuff")),
             "wisp_blocks" => Some((ToolKind::Tool, "Reading block formats")),

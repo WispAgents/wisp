@@ -1,5 +1,6 @@
 // The app's frame and its pieces as v1 draws them (design/foundation.md): the stage, the crew rail,
 // the sidebar's head, New task, the list's sections and rows, Home and the open task.
+export { SoloPane } from './SoloPane.tsx';
 export {
   CrewRail,
   Feed,
@@ -45,6 +46,7 @@ export {
   TaskScreen,
   TaskDetails,
   TaskHead,
+  HeadButton,
   TurnView,
   type OverlapNoteProps,
   type ReplyBoxProps,
@@ -87,3 +89,4 @@ export { TaskUsage, type TaskUsageProps, type TaskUsageRow, type TaskUsageSectio
 export { Ledger, type LedgerProps, type LedgerString } from './Ledger.tsx';
 export { loadPhoneStage } from './phone-stage-load.ts';
 export { StuffPhone, StuffPhoneApp, type StuffPhoneProps, type StuffPhoneAppProps, type StuffPhoneItem, type StuffPhoneGroup, type StuffPhoneKind } from './StuffPhone.tsx';
+export { DesignStage, DesignStart, fitScale, type DesignStartLabels, type DesignStartProps, type DesignConsoleLine, type DesignNote, type DesignPinState, type DesignSize, type DesignStageLabels, type DesignStageProps, type DesignTool } from './DesignStage.tsx';

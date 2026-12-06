@@ -75,11 +75,12 @@ pub fn takes_picker(method: &str, content_type: Option<&str>, length: Option<u64
         && length.unwrap_or(0) <= HTML_MAX
 }
 
-/// The picker's script tag, as early in the page as it can go: right after `<head …>`, else `<html …>`, else first.
+/// The picker's script tags (its own and Design mode's), as early in the page as it can go: right after `<head …>`, else `<html …>`, else first.
 /// A page that has it already is left alone.
 #[must_use]
 pub fn with_picker(html: &str) -> String {
-    let tag = format!("<script src=\"{PICK_PATH}\"></script>");
+    // Design mode's script goes beside it (ADR-0180): it does nothing until the panel asks, but reports the console
+    let tag = format!("<script src=\"{PICK_PATH}\"></script><script src=\"{}\"></script>", crate::preview::DESIGN_PATH);
     if html.contains(PICK_PATH) {
         return html.to_owned();
     }
@@ -248,7 +249,7 @@ mod tests {
             "nothing left: no CSP"
         );
 
-        let tag = "<script src=\"/__wisp/pick.js\"></script>";
+        let tag = "<script src=\"/__wisp/pick.js\"></script><script src=\"/__wisp/design.js\"></script>";
         assert_eq!(
             with_picker("<!doctype html><html lang=en><head><title>x</title></head></html>"),
             format!("<!doctype html><html lang=en><head>{tag}<title>x</title></head></html>")
