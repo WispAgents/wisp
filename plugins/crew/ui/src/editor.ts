@@ -17,7 +17,8 @@ export interface Draft {
   readonly avatar: string;
   /** the disc's colour: a spirit's glow follows its code (v1 setFace), an emoji keeps the one picked */
   readonly color: string;
-  /** what else starts their jobs (v1 EVENTS: finished, done, ci) */
+  /** what else starts their jobs (v1 EVENTS: finished, done, ci): the form's chips over their event wakes (`EVENT_WAKE`);
+   *  never sent as `on` (wakesOut) */
   readonly on: readonly string[];
   /** the task panel's tint: '' their glow, 'none', or a crew colour */
   readonly bg: string;
@@ -73,6 +74,35 @@ const wakesOf = (m: Partial<Member> & { wakes?: unknown }): Wake[] =>
 /** What else can start their jobs, in v1's order (automations.syncMember kinds). */
 export const EVENTS: readonly string[] = ['finished', 'done', 'ci'];
 
+/** The wake each event chip stands for: the peer keeps them only as wakes (automations v1 `on_of`) and its rows say
+ * the trigger (`ci.failed`), never v1's word (`ci`). */
+export const EVENT_WAKE: Readonly<Record<string, string>> = { finished: 'task.finished', done: 'task.done', ci: 'ci.failed' };
+
+/** A plain event wake (no `match`): the one a chip turns on and off. One with a match was set elsewhere and stays. */
+const eventOf = (w: Wake): string | undefined => (w.match && Object.keys(w.match).length > 0 ? undefined : EVENTS.find((k) => EVENT_WAKE[k] === w.on));
+
+/** The chips that are on: their event wakes, or v1's words on a draft brought back as typed (`again`). */
+const eventsOf = (m: Partial<Member> & { wakes?: unknown }): string[] => {
+  const fromWakes = wakesOf(m).map(eventOf);
+  const words = Array.isArray(m.on) ? m.on.map((k) => (EVENTS.includes(k) ? k : EVENTS.find((e) => EVENT_WAKE[e] === k))) : [];
+  return EVENTS.filter((k) => fromWakes.includes(k) || words.includes(k));
+};
+
+/**
+ * The wakes Save sends: the draft's own, with the event chips as wakes (on: the trigger). R5 (owner, 2026-12-06): Save
+ * sent the chips as `on` beside `wakes`, and the peer reads `on` only without `wakes` (crew core `normalize`), so a
+ * chip picked on an edit (or a new member) was dropped; and the rows say `ci.failed`, so the chips never showed on.
+ */
+export function wakesOut(d: Draft): Wake[] {
+  return [...d.wakes.filter((w) => eventOf(w) === undefined), ...EVENTS.filter((k) => d.on.includes(k)).map((k) => ({ on: EVENT_WAKE[k] ?? k }))];
+}
+
+/** What crew.create / crew.adopt take for a new member: the draft, trimmed, its chips as wakes and no `on`. */
+export function memberOut(d: Draft): Omit<Draft, 'on'> {
+  const { on: _on, ...rest } = d;
+  return { ...rest, name: d.name.trim(), role: d.role.trim(), brief: d.brief.trim(), wakes: wakesOut(d) };
+}
+
 /** The form's start: the member as it is, or a new one (on call, two jobs at once as v1, Full auto). */
 export function draftOf(m: (Partial<Member> & { wakes?: unknown }) | undefined): Draft {
   return {
@@ -81,7 +111,7 @@ export function draftOf(m: (Partial<Member> & { wakes?: unknown }) | undefined):
     avatar: m?.avatar ?? '',
     color: m?.color ?? '',
     bg: m?.bg ?? '',
-    on: Array.isArray(m?.on) ? m.on.filter((k) => EVENTS.includes(k)) : [],
+    on: m ? eventsOf(m) : [],
     brief: m?.brief ?? '',
     cron: m?.cron ?? '',
     parallel: Math.min(5, Math.max(1, m?.parallel || 2)),
@@ -109,10 +139,13 @@ const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.str
 /** Save on an existing member: only the fields that changed (crew.update merges). */
 export function patchOf(d: Draft, before: Draft): MemberPatch & { wakes?: readonly Wake[] } {
   const out: Record<string, unknown> = {};
-  for (const k of ['name', 'role', 'avatar', 'color', 'bg', 'on', 'brief', 'cron', 'parallel', 'agent', 'mode', 'cwd', 'dirs', 'fallbacks', 'wakes', 'team'] as const) {
+  for (const k of ['name', 'role', 'avatar', 'color', 'bg', 'brief', 'cron', 'parallel', 'agent', 'mode', 'cwd', 'dirs', 'fallbacks', 'team'] as const) {
     const v = typeof d[k] === 'string' ? (d[k] as string).trim() : d[k];
     if (!same(v, before[k])) out[k] = v;
   }
+  // the chips and the hand-offs go as one list of wakes (wakesOut), never as `on`
+  const wakes = wakesOut(d);
+  if (!same(wakes, wakesOut(before))) out['wakes'] = wakes;
   return out as MemberPatch & { wakes?: readonly Wake[] };
 }
 
