@@ -19,5 +19,5 @@ export function iosPlatform(w: PlatformWindow): Platform {
   // (IOS-07: it was the Safari app, and the person came back by hand); an app without it opens Safari
   const inApp = pluginFn(w.Capacitor, 'WispSsh', 'openInApp');
   const cap = capacitorPlatform(w, 'ios', openExternal);
-  return { ...cap, openInApp: (url) => (inApp ? void inApp({ url }).catch(() => cap.openInApp(url)) : cap.openInApp(url)), apple: true, notifyOnlyOpen: true };
+  return { ...cap, openInApp: (url) => (inApp ? void inApp({ url }).catch(() => cap.openInApp(url)) : cap.openInApp(url)), apple: true };
 }

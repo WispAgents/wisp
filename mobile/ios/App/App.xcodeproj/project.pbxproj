@@ -18,8 +18,39 @@
 		9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9582B6822FE993A50072D4E8 /* SceneDelegate.swift */; };
 		A1C0DE0000000000000000A2 /* WispSshPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0DE0000000000000000A1 /* WispSshPlugin.swift */; };
 		A1C0DE0000000000000000C2 /* NotificationsPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0DE0000000000000000C1 /* NotificationsPlugin.swift */; };
+		55C0DE0000000000000000D2 /* SshComputers.swift in Sources */ = {isa = PBXBuildFile; fileRef = 55C0DE0000000000000000D1 /* SshComputers.swift */; };
+		55C0DE0000000000000000D5 /* WispTunnel in Frameworks */ = {isa = PBXBuildFile; productRef = 55C0DE0000000000000000D4 /* WispTunnel */; };
 		A1C0DE0000000000000000B2 /* ViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0DE0000000000000000B1 /* ViewController.swift */; };
+		A1C0DE0000000000000000D2 /* PushSeal.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0DE0000000000000000D1 /* PushSeal.swift */; };
+		A1C0DE0000000000000000D3 /* PushSeal.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0DE0000000000000000D1 /* PushSeal.swift */; };
+		A1C0DE0000000000000000E2 /* Push.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0DE0000000000000000E1 /* Push.swift */; };
+		A1C0DE0000000000000001A2 /* NotificationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0DE0000000000000001A1 /* NotificationService.swift */; };
+		A1C0DE0000000000000001C1 /* Notes.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A1C0DE0000000000000001A5 /* Notes.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		A1C0DE0000000000000001C2 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 504EC2FC1FED79650016851F /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A1C0DE0000000000000001B0;
+			remoteInfo = Notes;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		A1C0DE0000000000000001C0 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				A1C0DE0000000000000001C1 /* Notes.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		2FAD9762203C412B000D30F8 /* config.xml */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = config.xml; sourceTree = "<group>"; };
@@ -35,7 +66,16 @@
 		958DCC722DB07C7200EA8C5F /* debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = debug.xcconfig; path = ../debug.xcconfig; sourceTree = SOURCE_ROOT; };
 		A1C0DE0000000000000000A1 /* WispSshPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WispSshPlugin.swift; sourceTree = "<group>"; };
 		A1C0DE0000000000000000C1 /* NotificationsPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationsPlugin.swift; sourceTree = "<group>"; };
+		55C0DE0000000000000000D1 /* SshComputers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SshComputers.swift; sourceTree = "<group>"; };
 		A1C0DE0000000000000000B1 /* ViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ViewController.swift; sourceTree = "<group>"; };
+		A1C0DE0000000000000000D1 /* PushSeal.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushSeal.swift; sourceTree = "<group>"; };
+		A1C0DE0000000000000000E1 /* Push.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Push.swift; sourceTree = "<group>"; };
+		A1C0DE0000000000000000F1 /* App.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = App.entitlements; sourceTree = "<group>"; };
+		A1C0DE0000000000000000F2 /* AppDebug.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = AppDebug.entitlements; sourceTree = "<group>"; };
+		A1C0DE0000000000000001A1 /* NotificationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationService.swift; sourceTree = "<group>"; };
+		A1C0DE0000000000000001A3 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		A1C0DE0000000000000001A4 /* Notes.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Notes.entitlements; sourceTree = "<group>"; };
+		A1C0DE0000000000000001A5 /* Notes.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = Notes.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -44,6 +84,14 @@
 			buildActionMask = 2147483647;
 			files = (
 				4D22ABE92AF431CB00220026 /* CapApp-SPM in Frameworks */,
+				55C0DE0000000000000000D5 /* WispTunnel in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A1C0DE0000000000000001B2 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -55,6 +103,7 @@
 			children = (
 				958DCC722DB07C7200EA8C5F /* debug.xcconfig */,
 				504EC3061FED79650016851F /* App */,
+				A1C0DE0000000000000001A0 /* Notes */,
 				504EC3051FED79650016851F /* Products */,
 			);
 			sourceTree = "<group>";
@@ -63,6 +112,7 @@
 			isa = PBXGroup;
 			children = (
 				504EC3041FED79650016851F /* App.app */,
+				A1C0DE0000000000000001A5 /* Notes.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -76,6 +126,11 @@
 				A1C0DE0000000000000000B1 /* ViewController.swift */,
 				A1C0DE0000000000000000A1 /* WispSshPlugin.swift */,
 				A1C0DE0000000000000000C1 /* NotificationsPlugin.swift */,
+				A1C0DE0000000000000000D1 /* PushSeal.swift */,
+				A1C0DE0000000000000000E1 /* Push.swift */,
+				A1C0DE0000000000000000F1 /* App.entitlements */,
+				A1C0DE0000000000000000F2 /* AppDebug.entitlements */,
+				55C0DE0000000000000000D1 /* SshComputers.swift */,
 				504EC30B1FED79650016851F /* Main.storyboard */,
 				504EC30E1FED79650016851F /* Assets.xcassets */,
 				504EC3101FED79650016851F /* LaunchScreen.storyboard */,
@@ -84,6 +139,16 @@
 				50B271D01FEDC1A000F3C39B /* public */,
 			);
 			path = App;
+			sourceTree = "<group>";
+		};
+		A1C0DE0000000000000001A0 /* Notes */ = {
+			isa = PBXGroup;
+			children = (
+				A1C0DE0000000000000001A1 /* NotificationService.swift */,
+				A1C0DE0000000000000001A3 /* Info.plist */,
+				A1C0DE0000000000000001A4 /* Notes.entitlements */,
+			);
+			path = Notes;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -96,18 +161,38 @@
 				504EC3001FED79650016851F /* Sources */,
 				504EC3011FED79650016851F /* Frameworks */,
 				504EC3021FED79650016851F /* Resources */,
+				A1C0DE0000000000000001C0 /* Embed Foundation Extensions */,
+				55C0DE0000000000000000D6 /* wisp bootstrap */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				A1C0DE0000000000000001C3 /* PBXTargetDependency */,
+			);
+			name = App;
+			packageProductDependencies = (
+				4D22ABE82AF431CB00220026 /* CapApp-SPM */,
+				55C0DE0000000000000000D4 /* WispTunnel */,
+			);
+			productName = App;
+			productReference = 504EC3041FED79650016851F /* App.app */;
+			productType = "com.apple.product-type.application";
+		};
+		A1C0DE0000000000000001B0 /* Notes */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A1C0DE0000000000000001B4 /* Build configuration list for PBXNativeTarget "Notes" */;
+			buildPhases = (
+				A1C0DE0000000000000001B1 /* Sources */,
+				A1C0DE0000000000000001B2 /* Frameworks */,
 			);
 			buildRules = (
 			);
 			dependencies = (
 			);
-			name = App;
-			packageProductDependencies = (
-				4D22ABE82AF431CB00220026 /* CapApp-SPM */,
-			);
-			productName = App;
-			productReference = 504EC3041FED79650016851F /* App.app */;
-			productType = "com.apple.product-type.application";
+			name = Notes;
+			productName = Notes;
+			productReference = A1C0DE0000000000000001A5 /* Notes.appex */;
+			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
 
@@ -123,6 +208,9 @@
 						LastSwiftMigration = 1100;
 						ProvisioningStyle = Automatic;
 					};
+					A1C0DE0000000000000001B0 = {
+						CreatedOnToolsVersion = 27.2;
+					};
 				};
 			};
 			buildConfigurationList = 504EC2FF1FED79650016851F /* Build configuration list for PBXProject "App" */;
@@ -136,12 +224,14 @@
 			mainGroup = 504EC2FB1FED79650016851F;
 			packageReferences = (
 				D4C12C0A2AAA248700AAC8A2 /* XCLocalSwiftPackageReference "CapApp-SPM" */,
+				55C0DE0000000000000000D3 /* XCLocalSwiftPackageReference "../WispTunnel" */,
 			);
 			productRefGroup = 504EC3051FED79650016851F /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
 				504EC3031FED79650016851F /* App */,
+				A1C0DE0000000000000001B0 /* Notes */,
 			);
 		};
 /* End PBXProject section */
@@ -162,6 +252,30 @@
 		};
 /* End PBXResourcesBuildPhase section */
 
+/* Begin PBXShellScriptBuildPhase section */
+		55C0DE0000000000000000D6 /* wisp bootstrap */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"$(SRCROOT)/../../../plugins/machines/core/bootstrap.sh",
+				"$(SRCROOT)/../../../Cargo.toml",
+			);
+			name = "wisp bootstrap";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/bootstrap.sh",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "# wisp's remote bootstrap (plugins/machines/core/bootstrap.sh) with the version and download place filled in, as\n# Android's gradle wispBootstrap does; SshComputers fills the rest per computer.\nset -eu\nroot=\"$SRCROOT/../../..\"\nv=$(awk '/^\\[workspace\\.package\\]/{p=1;next} /^\\[/{p=0} p && /^version *=/{gsub(/.*= *\"|\".*/,\"\"); print; exit}' \"$root/Cargo.toml\")\nout=\"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/bootstrap.sh\"\nmkdir -p \"$(dirname \"$out\")\"\nsed -e \"s|__VERSION__|'${v:-0.0.0}'|g\" -e \"s|__DIST__|'https://github.com/WispAgents/wisp/releases/download/v${v:-0.0.0}'|g\" \"$root/plugins/machines/core/bootstrap.sh\" > \"$out\"\n";
+		};
+/* End PBXShellScriptBuildPhase section */
+
 /* Begin PBXSourcesBuildPhase section */
 		504EC3001FED79650016851F /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
@@ -172,10 +286,30 @@
 				A1C0DE0000000000000000B2 /* ViewController.swift in Sources */,
 				A1C0DE0000000000000000A2 /* WispSshPlugin.swift in Sources */,
 				A1C0DE0000000000000000C2 /* NotificationsPlugin.swift in Sources */,
+				A1C0DE0000000000000000D2 /* PushSeal.swift in Sources */,
+				A1C0DE0000000000000000E2 /* Push.swift in Sources */,
+				55C0DE0000000000000000D2 /* SshComputers.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A1C0DE0000000000000001B1 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A1C0DE0000000000000001A2 /* NotificationService.swift in Sources */,
+				A1C0DE0000000000000000D3 /* PushSeal.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		A1C0DE0000000000000001C3 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A1C0DE0000000000000001B0 /* Notes */;
+			targetProxy = A1C0DE0000000000000001C2 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin PBXVariantGroup section */
 		504EC30B1FED79650016851F /* Main.storyboard */ = {
@@ -311,6 +445,7 @@
 			baseConfigurationReference = 958DCC722DB07C7200EA8C5F /* debug.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = App/AppDebug.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				INFOPLIST_FILE = App/Info.plist;
@@ -333,6 +468,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = App/App.entitlements;
 				"CODE_SIGN_IDENTITY[sdk=iphoneos*]" = "Apple Distribution";
 				CODE_SIGN_STYLE = Manual;
 				DEVELOPMENT_TEAM = GZ599R4FTF;
@@ -350,6 +486,55 @@
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "";
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		A1C0DE0000000000000001B5 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CODE_SIGN_ENTITLEMENTS = Notes/Notes.entitlements;
+				CURRENT_PROJECT_VERSION = 1;
+				INFOPLIST_FILE = Notes/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.trywisp.mobile.notes;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+			};
+			name = Debug;
+		};
+		A1C0DE0000000000000001B6 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				"CODE_SIGN_IDENTITY[sdk=iphoneos*]" = "Apple Distribution";
+				CODE_SIGN_STYLE = Manual;
+				DEVELOPMENT_TEAM = GZ599R4FTF;
+				"PROVISIONING_PROFILE_SPECIFIER[sdk=iphoneos*]" = "wisp iOS Notes App Store";
+				CODE_SIGN_ENTITLEMENTS = Notes/Notes.entitlements;
+				CURRENT_PROJECT_VERSION = 1;
+				INFOPLIST_FILE = Notes/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.trywisp.mobile.notes;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "";
 			};
 			name = Release;
 		};
@@ -374,12 +559,25 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
+		A1C0DE0000000000000001B4 /* Build configuration list for PBXNativeTarget "Notes" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A1C0DE0000000000000001B5 /* Debug */,
+				A1C0DE0000000000000001B6 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
 		D4C12C0A2AAA248700AAC8A2 /* XCLocalSwiftPackageReference "CapApp-SPM" */ = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = "CapApp-SPM";
+		};
+		55C0DE0000000000000000D3 /* XCLocalSwiftPackageReference "../WispTunnel" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../WispTunnel;
 		};
 /* End XCLocalSwiftPackageReference section */
 
@@ -388,6 +586,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = D4C12C0A2AAA248700AAC8A2 /* XCLocalSwiftPackageReference "CapApp-SPM" */;
 			productName = "CapApp-SPM";
+		};
+		55C0DE0000000000000000D4 /* WispTunnel */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 55C0DE0000000000000000D3 /* XCLocalSwiftPackageReference "../WispTunnel" */;
+			productName = WispTunnel;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

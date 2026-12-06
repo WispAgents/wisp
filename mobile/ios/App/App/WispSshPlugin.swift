@@ -2,6 +2,7 @@ import Capacitor
 import Foundation
 import Security
 import UIKit
+import WispTunnel
 
 /// The iPhone app's native side of the bundle's bridge (mobile/web/src/bridge.ts), as
 /// mobile/android/.../WispSshPlugin.java is Android's (ADR-0173). The first iPhone app reaches wisp
@@ -9,8 +10,11 @@ import UIKit
 /// push?}`, and a grid computer's device token goes to the Keychain (`token/<id>`), never into the list
 /// (ADR-0065 §2). Only connect's answer (Reached) hands the token to the page, per connect.
 ///
-/// SSH computers (an sshj tunnel on Android) aren't in this build: connect refuses them with a reason
-/// the page shows, and the list keeps them untouched for a later build.
+/// SSH computers (ADR-0179) go through SshComputers: the phone's key in the Keychain, a tunnel per computer on
+/// Apple's swift-nio-ssh (WispTunnel), and the same calls and `tunnel` events as Android's. They sit behind
+/// *SSH computers on this phone* (getSshEnabled/setSshEnabled, off by default): off, connect refuses an SSH computer
+/// and the page offers none. No setStayConnected: iOS has no foreground service, so tunnels live while the app is in
+/// front and for the background time iOS gives, then close and reconnect on return.
 ///
 /// The page's SecureStore (secureGet/secureSet/secureRemove) is the Keychain too, this device only,
 /// never in a backup.
@@ -24,6 +28,10 @@ public class WispSshPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "forgetComputer", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "connect", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "disconnect", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "trustHostKey", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "getSshEnabled", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "setSshEnabled", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "publicKey", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "leave", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "watchTasks", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "secureGet", returnType: CAPPluginReturnPromise),
@@ -33,10 +41,12 @@ public class WispSshPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "openInApp", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "closeInApp", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "share", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "pushToken", returnType: CAPPluginReturnPromise),
     ]
 
     private static let listKey = "wisp.computers"
     private static let tokenPrefix = "token/"
+    private static let sshKey = "wisp.ssh"
     private static let neverKept = ["token", "password"]
     private let lock = NSLock()
 
@@ -117,8 +127,15 @@ public class WispSshPlugin: CAPPlugin, CAPBridgedPlugin {
             return
         }
         lock.unlock()
+        SshComputers.shared.reach.disconnect(id)
         notifyListeners("computers", data: [:])
         call.resolve()
+    }
+
+    private func saved(_ id: String) -> [String: Any]? {
+        lock.lock()
+        defer { lock.unlock() }
+        return readList().first { ($0["id"] as? String) == id }
     }
 
     @objc func connect(_ call: CAPPluginCall) {
@@ -131,8 +148,21 @@ public class WispSshPlugin: CAPPlugin, CAPBridgedPlugin {
             return
         }
         let name = (c["name"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? id
+        if (c["kind"] as? String) == "ssh" {
+            guard Self.sshEnabled else {
+                call.reject("Turn on SSH computers on this phone (Computers) to open \(name).")
+                return
+            }
+            SshComputers.shared.connect(id: id, name: name, computer: c, password: call.getString("password")) { r in
+                switch r {
+                case .success(let reached): call.resolve(reached.dictionary)
+                case .failure(let f): call.reject(f.message)
+                }
+            }
+            return
+        }
         guard (c["kind"] as? String) == "grid" else {
-            call.reject("The iPhone app reaches computers through wisp Cloud for now: open \(name) from the desktop app, or add it to wisp Cloud.")
+            call.reject("This app can’t open \(name): update it.")
             return
         }
         // the device token leaves the Keychain only here
@@ -142,15 +172,72 @@ public class WispSshPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     @objc func disconnect(_ call: CAPPluginCall) {
-        call.resolve() // a grid computer holds nothing open here
+        SshComputers.shared.reach.disconnect(call.getString("id") ?? "") // a grid computer holds nothing open here
+        call.resolve()
     }
 
-    // No trustHostKey, setStayConnected or getStayConnected: this app has no SSH computers, so the page (which reads
-    // the methods listed above) offers neither SSH nor Stay connected (IOS-04).
+    /// *Trust the new key*, after the page's confirmation: only the fingerprint the last refused connect showed; a pin
+    /// from the QR code is replaced by it.
+    @objc func trustHostKey(_ call: CAPPluginCall) {
+        let id = call.getString("id") ?? ""
+        let fp = call.getString("fingerprint") ?? ""
+        guard let c = saved(id), (c["kind"] as? String) == "ssh" else {
+            call.reject("No saved computer \(id).")
+            return
+        }
+        guard SshComputers.shared.trust(id: id, computer: c, fingerprint: fp) else {
+            call.reject("That isn’t the key this computer showed. Connect again to see it.")
+            return
+        }
+        if !((c["fingerprint"] as? String) ?? "").isEmpty {
+            lock.lock()
+            var all = readList()
+            if let i = all.firstIndex(where: { ($0["id"] as? String) == id }) {
+                all[i]["fingerprint"] = fp
+                try? writeList(all)
+            }
+            lock.unlock()
+        }
+        call.resolve()
+    }
+
+    // *SSH computers on this phone* (ADR-0179 §3): off until the person turns it on, while the iPhone's SSH is new.
+    private static var sshEnabled: Bool { UserDefaults.standard.bool(forKey: sshKey) }
+
+    @objc func getSshEnabled(_ call: CAPPluginCall) {
+        call.resolve(["on": Self.sshEnabled])
+    }
+
+    @objc func setSshEnabled(_ call: CAPPluginCall) {
+        let on = call.getBool("on") ?? false
+        UserDefaults.standard.set(on, forKey: Self.sshKey)
+        if !on { SshComputers.shared.reach.stopAll() }
+        call.resolve(["on": Self.sshEnabled])
+    }
+
+    /// *Copy this phone's key*: `ssh-ed25519 AAAA… wisp-phone` (one key per phone, whichever computer `id` is).
+    @objc func publicKey(_ call: CAPPluginCall) {
+        do {
+            let k = try SshComputers.shared.publicKey()
+            call.resolve(["publicKey": k.line, "fingerprint": k.fingerprint])
+        } catch {
+            call.reject("Couldn’t make this phone’s key: \(error.localizedDescription)")
+        }
+    }
+
+    // No setStayConnected or getStayConnected: iOS has no foreground service, so the page shows no Stay connected.
 
     // Android's Back with nothing left to close sends the app behind; an iPhone app never leaves itself.
     @objc func leave(_ call: CAPPluginCall) {
         call.resolve()
+    }
+
+    // MARK: SSH tunnels' state for the page (ADR-0179)
+
+    override public func load() {
+        SshComputers.shared.onTunnel = { [weak self] id, state, line in
+            self?.notifyListeners("tunnel", data: ["id": id, "state": state, "line": line])
+        }
     }
 
     // MARK: tasks still to be heard from (ADR-0178)
