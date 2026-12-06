@@ -133,6 +133,10 @@ pub fn control(udid: &str, action: &str, value: &str, app: &str, service: &str) 
             }
             Ok((s(&["openurl", udid, value]), None))
         }
+        "launch" => {
+            let app = bundle(app).ok_or("Which app? Its bundle id (com.acme.shop).")?;
+            Ok((s(&["launch", udid, app]), None))
+        }
         _ => Err(format!("No control named \"{action}\".")),
     }
 }

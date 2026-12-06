@@ -604,7 +604,13 @@ turn. When a screen or feature contradicts one, that's a bug: fix it toward the 
   route, WebSocket input, simctl controls, ax tree), Design's target menu, device bar, screen and control dialogs
   (`plugins/design/ui/src/DeviceStage.tsx`), kit `DeviceScreen`. Checked in the real app on a booted iPhone 17: list,
   open, tap, type (fast, every letter), Home, rotate, light/dark, a test push, Pin and Area notes with their element.
-- [ ] Devices, Android (ADR-0181): scrcpy-server over adb (emulator and phone), H.264 through WebCodecs, the same bar.
+- [x] Devices, Android (12-06, ADR-0181): scrcpy-server 5.0.1 over adb (emulator and phone; fetched once, SHA-256
+  checked), one stream fanned out to every viewer, H.264 through WebCodecs on a canvas (`plugins/design/ui/src/h264.ts`),
+  adb controls, uiautomator's tree in iOS's shape. Checked on an Android 16 emulator: list, open, tap, Back, rotate,
+  dark mode, apps, Pin.
+- [x] Devices for agents (12-06, ADR-0181): `devices.agent` = MCP `wisp_device` (list, boot, show on the task's stage,
+  screenshot, ui, tap by words, swipe, type, key, button, every control, apps, logs), `devices.show`, the
+  `wisp-design` skill installed beside `wisp`. Checked through the CLI on the emulator and a simulator.
 - [x] Design mode (12-06, ADR-0180): `plugins/design/ui` (the stage, pins, notes, tray, head button, Edit in Design
   mode), wisp.terminal's preview state, `design.js` and `wisp_preview`, the shell's `ViewDef.focus`, `popOut` and
   `?window=side`, kit `DesignStage`/`SoloPane`/`HeadButton`/`StuffBlockAct`. Checked in the real app with a real Claude

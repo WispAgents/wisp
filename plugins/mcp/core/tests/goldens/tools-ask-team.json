@@ -185,6 +185,78 @@
   }
  },
  {
+  "name": "wisp_device",
+  "description": "Use a phone the user can see: an iOS Simulator, an Android emulator or an Android phone on this computer, live in wisp's Design mode beside your chat (the user taps on it too, and their pins on it come back as their next message with the element and a screenshot). Use it to try the mobile app you're working on: show puts the device on this task's stage, screenshot saves a PNG of the screen (open the file to see it), ui lists the screen's elements (words, ids, places), tap presses a place or an element by its words, swipe drags, type types into the focused field, key presses Enter, Backspace, arrows…, button presses home, back (Android), lock, volumeUp…; rotate, appearance (light or dark), location (lat,lng), push (a test push: its JSON), permission (grant, revoke or reset a service for an app), url (open a link or deep link), launch (an app) and apps change or read the device; logs reads its recent errors, or an app's log. Places are in the units ui gives (points on iOS, pixels on Android). Without device: this task's device, or the only one on. Devices is off unless the user switched it on (Settings).",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "action": {
+     "type": "string",
+     "enum": [
+      "list",
+      "boot",
+      "show",
+      "screenshot",
+      "ui",
+      "tap",
+      "swipe",
+      "type",
+      "key",
+      "button",
+      "rotate",
+      "appearance",
+      "location",
+      "push",
+      "permission",
+      "url",
+      "launch",
+      "apps",
+      "logs"
+     ],
+     "description": "What to do (default list)."
+    },
+    "device": {
+     "type": "string",
+     "description": "The device's id from list (ios:<udid>, android:<serial>, avd:<name>)."
+    },
+    "x": {
+     "type": "number",
+     "description": "tap, swipe: where, in ui units."
+    },
+    "y": {
+     "type": "number"
+    },
+    "x2": {
+     "type": "number",
+     "description": "swipe: where it ends."
+    },
+    "y2": {
+     "type": "number"
+    },
+    "label": {
+     "type": "string",
+     "description": "tap: an element's words or id (as ui lists it) instead of x,y."
+    },
+    "value": {
+     "type": "string",
+     "description": "type: the text. key: Enter, Backspace, Tab, Escape, ArrowUp… button: home, back, lock, volumeUp, volumeDown. appearance: light or dark. location: lat,lng (empty clears it on iOS). push: its JSON ({\"aps\":{\"alert\":{\"title\":\"Hi\",\"body\":\"…\"}}}). permission: grant, revoke or reset. url: the link."
+    },
+    "app": {
+     "type": "string",
+     "description": "push, permission, launch, logs: the app's bundle id or package name (apps lists them)."
+    },
+    "service": {
+     "type": "string",
+     "description": "permission: camera, microphone, location, contacts, photos, calendar, notifications, motion, …"
+    },
+    "ms": {
+     "type": "number",
+     "description": "tap: hold this long (a long press). swipe: how long it takes (default 300)."
+    }
+   }
+  }
+ },
+ {
   "name": "wisp_save",
   "description": "Save something to the user's My Stuff in wisp: their shelf of things kept from tasks (pictures, videos, documents, code, any file, links), where they browse and search them later. wisp keeps a copy, so it stays when the task or its folder goes. Call it when the user asks you to save or keep something for them (\"save that to my stuff\", \"keep the logo\"), not on your own for everything you make. One item per call; give exactly one of path, text, url or app. For a bigger thing (slides, a demo, a small tool), build it as a static web app (index.html with its JS, CSS and assets; no server, no install step; bundle dependencies in or load them from a CDN) and save its folder as app: wisp serves and launches it for the user. With id, it updates an item they already have (a mentioned one, or from wisp_stuff) instead of adding one; the version before is kept. Show what you saved in your answer as a \"stuff\" block with its id.",
   "inputSchema": {

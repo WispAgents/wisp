@@ -31,7 +31,7 @@ adb. A live, interactive stream is what neither ships as a library:
 
 ## Decision
 
-What was built first (the iOS Simulator), and where it differs from the proposal below it:
+What was built (the iOS Simulator, then Android), and where it differs from the proposal below it:
 
 1. **`wisp.devices` is a backend plugin** (`plugins/devices/{api,core,host}`), off by default (`devices.on`, D-0023).
    Its face is Design mode's: the stage's target menu (the app, or a simulator) and the device's bar and screen are in
@@ -63,7 +63,150 @@ What was built first (the iOS Simulator), and where it differs from the proposal
    its element at once: `StaticText "Find …"`, its frame and its accessibility id as the selector. The note is the
    same message the page's script sends (`model.ts pinOf`), with the device (`iPhone 17 · iOS 27.2 simulator`) as its
    app and a PNG of the screen with the mark drawn on it.
-7. **Agents** get every `devices.*` command as an MCP tool (the catalogue), `devices:*` on `agent:session`.
+7. **Android: scrcpy-server 5.0.1** (Apache-2.0, Genymobile), its URL and SHA-256 pinned in `core::scrcpy`,
+   fetched once into `<wisp home>/tools/scrcpy-server-5.0.1` (refused if the hash differs) and pushed to the device
+   (`/data/local/tmp/wisp-scrcpy-server-5.0.1.jar`, again only when its size differs). Per device shown: an
+   `adb forward tcp:<port> localabstract:scrcpy_<scid>` and `adb shell … app_process / com.genymobile.scrcpy.Server`
+   (a child in the plugin's scope; H.264, 1280 px on the long side, 60 fps, no audio, control on). The host reads the
+   video socket once and fans packets out to every page (a broadcast channel): a page joining gets the session and
+   codec config, then packets from the next key frame (it asks the encoder for one with `RESET_VIDEO`); a page that
+   falls behind skips to the next key frame. The route passes scrcpy's own framing (a 12-byte session packet with
+   the size, 12-byte media headers), and the page decodes with WebCodecs into a canvas (`h264.ts`; no wasm, nothing
+   bundled). Input goes down the control socket (`core::scrcpy`: touch as a finger in the streamed size's pixels,
+   scroll, keycodes, text in ≤ 300-byte messages, rotate). Controls are `adb`: `cmd uimode night`, `emu geo fix`
+   (an emulator only; a phone says it can't), `cmd notification post` (a visible test notification: Android has no
+   local push), `pm grant/revoke` per service's Android permissions, `am start -d` for links, `monkey -p` to launch;
+   every value the user typed is quoted for the device's shell (`core::adb::quote`). `devices.ui` is `uiautomator
+   dump` turned into the same tree shape as iOS's (`core::uia`). AVDs that aren't running are listed (`emulator
+   -list-avds`) and booted with the SDK's emulator, detached so it outlives wisp the way Android Studio's does. adb
+   and the emulator are found on PATH or in Android Studio's SDK (`ANDROID_HOME`, the usual folder per system).
+8. **Agents: `wisp_device`** (MCP, every harness, labelled in the transcript), owned by `devices.agent` on
+   `agent:session` (with the read commands `devices.list`, `.ui`, `.apps`, `.screenshot`; the user-side writes stay
+   the user's). It does everything the user can: list, boot, show (switches the task's Design stage to the device
+   through `ext["wisp.devices"]` = `{id, seq}`), screenshot (a PNG under `<home>/devices/shots`, newest 50; the agent
+   opens the file), ui (one line per named element: kind, words, id, place), tap (a place, or an element by its words
+   or id; `ms` for a long press), swipe, type, key, button, rotate, appearance, location, push, permission, url,
+   launch, apps, and logs (`simctl spawn … log show`, `adb logcat`; the app's alone when named). Places are in `ui`'s
+   units (points on iOS, pixels on Android). Off, it says Devices is off. The skill (`.claude/skills/wisp-devices`)
+   says when to reach for it.
+9. **The agent's writes, exactly** (this block supersedes ADR-0180's; `serve_mcp_tools` reads the newest one):
+
+```agent-writes
+connectors.call
+crew.agent.kit
+crew.ask
+crew.assign
+crew.checkin
+crew.export
+crew.reply
+crew.wake
+crew.wakeMentions
+devices.agent
+git.checkout
+git.clone
+git.commit
+git.restoreTurn
+git.revert
+git.stage
+goal.check
+goal.drop
+goal.pause
+goal.resume
+goal.set
+history.resumeRequest
+later.add
+later.agent.schedule
+later.cancel
+later.cancelPlan
+later.done
+later.edit
+later.editPlan
+later.park
+later.plan
+later.tick
+machines.bring
+machines.carry
+machines.dropCopies
+machines.route
+machines.send
+machines.uncarry
+mcp.rpc
+runtime.agent.tag
+runtime.agent.task
+runtime.agent.watch
+runtime.answer
+runtime.appState
+runtime.approval
+runtime.archive
+runtime.ask
+runtime.btw
+runtime.btw.drop
+runtime.card
+runtime.compact
+runtime.create
+runtime.delegate
+runtime.followUp
+runtime.forLater
+runtime.fork
+runtime.held
+runtime.markRead
+runtime.moveStuck
+runtime.note
+runtime.pin
+runtime.probe
+runtime.projectRun
+runtime.queue.cancel
+runtime.queue.edit
+runtime.queue.merge
+runtime.queue.order
+runtime.queue.sendNow
+runtime.queue.text
+runtime.quick
+runtime.quickCancel
+runtime.release
+runtime.rename
+runtime.rerun
+runtime.restoreSession
+runtime.reveal
+runtime.setAgent
+runtime.setLean
+runtime.setMode
+runtime.setState
+runtime.settle
+runtime.setup.ask
+runtime.stop
+runtime.terminal
+runtime.unask
+sandbox.bring
+sandbox.dismiss
+sandbox.drop
+sandbox.launch
+sandbox.own
+sandbox.place
+sandbox.retry
+sandbox.seed
+sandbox.start
+ship.agent.pr
+ship.agent.run
+stuff.addStarter
+stuff.agent.save
+stuff.launch
+stuff.receive
+stuff.remove
+stuff.removeUpload
+stuff.resetData
+stuff.restore
+stuff.reveal
+stuff.save
+stuff.stop
+stuff.update
+terminal.agent.preview
+threads.fresh
+threads.notesUpdate
+workflows.edit
+workflows.run
+workflows.stop
+```
 
 The proposal as written before the pick, kept for Android and what's next:
 

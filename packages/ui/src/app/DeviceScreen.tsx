@@ -1,4 +1,5 @@
-// A device's live screen in the Design stage (ADR-0181): its MJPEG stream as an image, turned to how the device is held
+// A device's live screen in the Design stage (ADR-0181): its MJPEG stream as an image (iOS) or a canvas its owner
+// paints decoded video on (Android), turned to how the device is held
 // and shrunk to fit, taking touches (press, drag, release), the wheel, keys and pasted text. With Pin or Area picked
 // it makes a mark instead of touching: a point, or a box dragged out. Every place it reports is a fraction (0..1) of
 // the screen as the user sees it; the host maps it onto the device.
@@ -18,8 +19,11 @@ export interface DeviceMark {
 }
 
 export interface DeviceScreenProps extends KitProps {
-  /** the screen's stream (`multipart/x-mixed-replace` JPEG frames) */
+  /** the screen's stream (`multipart/x-mixed-replace` JPEG frames); unused for `canvas` */
   readonly src: string;
+  /** `image` (the default) shows `src`; `canvas` hands its canvas to `onCanvas` to paint on */
+  readonly surface?: "image" | "canvas" | undefined;
+  readonly onCanvas?: (el: HTMLCanvasElement) => void;
   /** the frame's size in pixels, upright (portrait), once known; 0 until then */
   readonly width: number;
   readonly height: number;
@@ -226,6 +230,12 @@ export function DeviceScreen(props: DeviceScreenProps): JSX.Element {
         onPaste={onPaste}
         onContextMenu={(e) => e.preventDefault()}
       >
+        <Show
+          when={props.surface !== "canvas"}
+          fallback={
+            <canvas data-kit="dv-frame" ref={(el) => props.onCanvas?.(el)} />
+          }
+        >
         <img
           data-kit="dv-frame"
           src={props.src}
@@ -245,6 +255,7 @@ export function DeviceScreen(props: DeviceScreenProps): JSX.Element {
             }
           }}
         />
+        </Show>
         <Show when={box_()}>
           {(b) => (
             <div

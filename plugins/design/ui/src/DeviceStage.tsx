@@ -3,7 +3,7 @@
 // device's bar (Home, Rotate, More: appearance, location, a test push, a permission, a link), its live screen
 // (touches, keys, the wheel), and Pin, Area and Shot on it as notes like the page's. Devices is off by default
 // (Settings → Devices): off, the target menu isn't there and the stage is the app's alone.
-import { createEffect, createMemo, createSignal, Show, untrack, type JSX } from 'solid-js';
+import { createEffect, createMemo, createSignal, onCleanup, Show, untrack, type JSX } from 'solid-js';
 import { computed, entityKey, type EntityKey, type PluginClient, type SettingRow } from '@wisp/client';
 import { useShell } from '@wisp/shell';
 import { Button, DeviceScreen, Dialog, EmptyState, Field, IconButton, Input, Menu, Select, TextArea, useSignal, type DeviceMark, type MenuEntry } from '@wisp/ui';
@@ -14,6 +14,7 @@ import {
   deviceInput,
   deviceList,
   deviceOpen,
+  deviceShow,
   deviceUi,
   type AxNode,
   type DeviceApp,
@@ -24,13 +25,18 @@ import {
   type DeviceOpened,
 } from './commands.ts';
 import { axScreen, deviceNote, deviceWhere } from './device.ts';
+import { canDecode, play, type Player } from './h264.ts';
 import { t } from './i18n.ts';
+import './i18n/lazy.ts';
+import { bare } from './row.ts';
 
 export const DEVICES_SETTING = 'devices.on';
 /** The stage's own app, in the target menu. */
 export const APP_TARGET = 'app';
 
 const SERVICES = ['photos', 'location', 'camera', 'microphone', 'contacts', 'calendar', 'reminders', 'media-library', 'motion', 'all'] as const;
+/** what the Permissions dialog offers on Android (wisp.devices maps each to its Android permissions) */
+const ANDROID_SERVICES = ['camera', 'microphone', 'location', 'contacts', 'photos', 'calendar', 'notifications', 'motion'] as const;
 const PUSH_SAMPLE = '{\n  "aps": {\n    "alert": { "title": "Hello", "body": "A test push from wisp" },\n    "sound": "default"\n  }\n}';
 
 /** Devices is on (unset: off, its declared default). */
@@ -58,6 +64,8 @@ export interface DeviceStageOpts {
   /** the stage is on this computer (the devices are its) */
   readonly here: boolean;
   readonly tool: () => 'pin' | 'area' | 'draw' | undefined;
+  /** the device the task's row says its stage shows (picked in any window, or by its agent), and the count of picks */
+  readonly shown: () => { readonly id: string; readonly seq: number } | undefined;
   /** a note's message for the stage to add, with where it was made */
   readonly onNote: (msg: Record<string, unknown>, app: string) => void;
 }
@@ -69,13 +77,23 @@ export function useDeviceStage(o: DeviceStageOpts): DeviceStageApi {
   const on = useSignal(devicesOn(c));
   const [list, setList] = createSignal<DeviceList | undefined>();
   const [loading, setLoading] = createSignal(false);
-  const [target, setTarget] = createSignal(targets.get(String(key)) ?? APP_TARGET);
+  const [target, setTarget] = createSignal(o.shown()?.id || targets.get(String(key)) || APP_TARGET);
   const [opened, setOpened] = createSignal<DeviceOpened | undefined>();
   const [phase, setPhase] = createSignal<'idle' | 'booting' | 'opening' | 'live' | 'failed'>('idle');
   const [why, setWhy] = createSignal<string | undefined>();
   const [turn, setTurn] = createSignal(0);
   const [dialog, setDialog] = createSignal<'location' | 'push' | 'permission' | 'url' | undefined>();
-  let img: HTMLImageElement | undefined;
+  // what the screen is drawn on: the stream's image (iOS) or the canvas the decoder paints (Android)
+  let img: HTMLImageElement | HTMLCanvasElement | undefined;
+  let player: Player | undefined;
+  const stopPlayer = (): void => {
+    player?.stop();
+    player = undefined;
+  };
+  onCleanup(stopPlayer);
+  /** the frame's pixels as it is now (0 until the first frame) */
+  const frame = (): { w: number; h: number } =>
+    img instanceof HTMLImageElement ? { w: img.naturalWidth, h: img.naturalHeight } : { w: img?.width ?? 0, h: img?.height ?? 0 };
 
   const device = createMemo((): DeviceInfo | undefined => list()?.devices.find((d) => d.id === target()));
   const active = (): boolean => o.here && on() && target() !== APP_TARGET;
@@ -90,6 +108,7 @@ export function useDeviceStage(o: DeviceStageOpts): DeviceStageApi {
     );
   };
   const open = async (id: string): Promise<void> => {
+    stopPlayer();
     setOpened(undefined);
     setWhy(undefined);
     const l = list() ?? (await load());
@@ -103,6 +122,7 @@ export function useDeviceStage(o: DeviceStageOpts): DeviceStageApi {
       setPhase('opening');
       const r = await c.run(deviceOpen, { key, id });
       if (target() !== id) return;
+      if (r.codec === 'h264' && !canDecode()) throw new Error(t('design.device.noDecoder'));
       setOpened(r);
       setTurn(Number.isFinite(r.turn) ? r.turn : 0);
       setPhase('live');
@@ -112,11 +132,27 @@ export function useDeviceStage(o: DeviceStageOpts): DeviceStageApi {
       setPhase('failed');
     }
   };
-  const pick = (id: string): void => {
+  const show = (id: string): void => {
+    if (id === target()) return;
+    if (id === APP_TARGET) stopPlayer();
     targets.set(String(key), id);
     setTarget(id);
     if (id !== APP_TARGET) void open(id);
   };
+  // a pick here goes on the task's row too: another window, a reload and the agent see it
+  const pick = (id: string): void => {
+    show(id);
+    void c.run(deviceShow, { key, session: bare(String(key)), id: id === APP_TARGET ? '' : id }).catch(() => undefined);
+  };
+  // a pick made elsewhere (another window, the agent's `wisp_device show`): followed once per new pick
+  let seen = `${o.shown()?.id ?? ''}#${o.shown()?.seq ?? 0}`;
+  createEffect(() => {
+    const s = o.shown();
+    const k = `${s?.id ?? ''}#${s?.seq ?? 0}`;
+    if (!s || k === seen) return;
+    seen = k;
+    untrack(() => show(s.id || APP_TARGET));
+  });
   // the list is there before the menu opens (Devices on, this computer's stage); the menu reads it again each time
   createEffect(() => o.here && on() && untrack(() => list() === undefined && !loading()) && void load());
   // a device picked before (this task, this run of wisp): shown again
@@ -164,7 +200,10 @@ export function useDeviceStage(o: DeviceStageOpts): DeviceStageApi {
       () => true,
       (e: unknown) => (fail(e), false),
     );
+  const android = (): boolean => device()?.platform === 'android' || opened()?.codec === 'h264';
   const rotate = (): void => {
+    // Android turns itself and streams the turned screen: nothing to turn here
+    if (android()) return void control({ action: 'rotate' });
     // the frame turns as soon as it's asked; the device follows a moment later
     const next: Record<number, [string, number]> = { 0: ['landscape_left', 90], 90: ['portrait_upside_down', 180], 180: ['landscape_right', -90], [-90]: ['portrait', 0] };
     const [orientation, deg] = next[turn()] ?? ['portrait', 0];
@@ -176,9 +215,8 @@ export function useDeviceStage(o: DeviceStageOpts): DeviceStageApi {
   const tree = (): Promise<readonly AxNode[] | undefined> => c.run(deviceUi, { key, id: id() }).catch(() => undefined);
   /** what's on screen now, as seen, with the mark drawn on it: a PNG data URL (≤ 1000 px), or nothing */
   const capture = (mark?: DeviceMark): string | undefined => {
-    if (!img || img.naturalWidth === 0) return undefined;
-    const w = img.naturalWidth;
-    const h = img.naturalHeight;
+    const { w, h } = frame();
+    if (!img || w === 0) return undefined;
     const side = Math.abs(turn()) === 90;
     const sw = side ? h : w;
     const sh = side ? w : h;
@@ -223,11 +261,12 @@ export function useDeviceStage(o: DeviceStageOpts): DeviceStageApi {
     if (!active() || phase() !== 'live' || (tl !== 'pin' && tl !== 'area')) return;
     void tree().then((x) => o.tool() === tl && setAxTree(x));
   });
-  /** the screen's size in points as seen when there's no tree: the frame's pixels at 3× */
+  /** the screen's size as seen when there's no tree: iOS's frame pixels at 3× (points), Android's pixels */
   const seenPoints = (): { width: number; height: number } => {
-    const w = img?.naturalWidth || opened()?.width || 1170;
-    const h = img?.naturalHeight || opened()?.height || 2532;
-    return Math.abs(turn()) === 90 ? { width: h / 3, height: w / 3 } : { width: w / 3, height: h / 3 };
+    const w = frame().w || opened()?.width || 1170;
+    const h = frame().h || opened()?.height || 2532;
+    const k = android() ? 1 : 3;
+    return Math.abs(turn()) === 90 ? { width: h / k, height: w / k } : { width: w / k, height: h / k };
   };
   const note = async (kind: 'pin' | 'area' | 'shot', mark: DeviceMark | undefined): Promise<void> => {
     const d = device();
@@ -280,6 +319,9 @@ export function useDeviceStage(o: DeviceStageOpts): DeviceStageApi {
   const bar = (): JSX.Element | undefined =>
     active() ? (
       <>
+        <Show when={android()}>
+          <IconButton icon="back" size="sm" label={t('design.device.back')} disabled={phase() !== 'live'} onClick={() => void control({ action: 'back' })} />
+        </Show>
         <IconButton icon="grid" size="sm" label={t('design.device.home')} disabled={phase() !== 'live'} onClick={() => void control({ action: 'home' })} />
         <IconButton icon="rotate" size="sm" label={t('design.device.rotate')} disabled={phase() !== 'live'} onClick={rotate} />
         <Menu
@@ -293,7 +335,7 @@ export function useDeviceStage(o: DeviceStageOpts): DeviceStageApi {
           }}
           placement="bottom-end"
         />
-        <Dialogs which={dialog()} onClose={() => setDialog(undefined)} client={c} task={key} id={id()} control={control} />
+        <Dialogs which={dialog()} onClose={() => setDialog(undefined)} client={c} task={key} id={id()} android={android()} control={control} />
       </>
     ) : undefined;
 
@@ -316,6 +358,17 @@ export function useDeviceStage(o: DeviceStageOpts): DeviceStageApi {
         {(live) => (
           <DeviceScreen
             src={live().stream}
+            surface={live().codec === 'h264' ? 'canvas' : 'image'}
+            onCanvas={(cv) => {
+              img = cv;
+              stopPlayer();
+              player = play(
+                live().stream,
+                cv,
+                (w, h) => setOpened((cur) => (cur && (cur.width !== w || cur.height !== h) ? { ...cur, width: w, height: h } : cur)),
+                (why) => (setWhy(why), setPhase('failed')),
+              );
+            }}
             width={live().width}
             height={live().height}
             turn={turn()}
@@ -343,6 +396,7 @@ function Dialogs(p: {
   readonly client: PluginClient;
   readonly task: EntityKey;
   readonly id: string;
+  readonly android: boolean;
   readonly control: (a: Omit<DeviceControlArgs, 'id'>) => Promise<boolean>;
 }): JSX.Element {
   const [place, setPlace] = createSignal('46.5197, 6.6323');
@@ -352,7 +406,8 @@ function Dialogs(p: {
   const [service, setService] = createSignal<string>('photos');
   const [apps, setApps] = createSignal<readonly DeviceApp[] | undefined>();
   const [busy, setBusy] = createSignal(false);
-  const needsApps = (): boolean => p.which === 'push' || p.which === 'permission';
+  // an Android test notification comes from the system, so only a permission needs an app there
+  const needsApps = (): boolean => (p.which === 'push' && !p.android) || p.which === 'permission';
   // the device's apps, once a dialog needs one picked
   const loadApps = (): void => {
     if (apps() !== undefined) return;
@@ -410,18 +465,18 @@ function Dialogs(p: {
         </Field>
       </Show>
       <Show when={p.which === 'location'}>
-        <Field label={t('design.device.place')} hint={t('design.device.place.hint')}>
+        <Field label={t('design.device.place')} hint={t(p.android ? 'design.device.place.android' : 'design.device.place.hint')}>
           <Input value={place()} onInput={setPlace} spellcheck={false} />
         </Field>
       </Show>
       <Show when={p.which === 'push'}>
-        <Field label={t('design.device.payload')} hint={t('design.device.payload.hint')}>
+        <Field label={t('design.device.payload')} hint={t(p.android ? 'design.device.payload.android' : 'design.device.payload.hint')}>
           <TextArea value={push()} onInput={setPush} minRows={8} spellcheck={false} />
         </Field>
       </Show>
       <Show when={p.which === 'permission'}>
         <Field label={t('design.device.service')}>
-          <Select items={SERVICES.map((s) => ({ value: s, label: t(`design.device.service.${s}`) }))} value={service()} onChange={setService} />
+          <Select items={(p.android ? ANDROID_SERVICES : SERVICES).map((s) => ({ value: s, label: t(`design.device.service.${s}`) }))} value={service()} onChange={setService} />
         </Field>
       </Show>
       <Show when={p.which === 'url'}>

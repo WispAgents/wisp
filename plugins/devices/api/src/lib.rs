@@ -1,5 +1,5 @@
-//! wisp-devices-api: the contract of `wisp.devices` (ADR-0181), a live iOS Simulator (and next, an Android emulator or
-//! phone) in Design mode's stage, beside a task's chat. Tap, drag and type on it, rotate it, go home, send a test push,
+//! wisp-devices-api: the contract of `wisp.devices` (ADR-0181), a live iOS Simulator, Android emulator or Android
+//! phone in Design mode's stage, beside a task's chat. Tap, drag and type on it, rotate it, go home, send a test push,
 //! set its location, grant or revoke an app's permissions and switch it to dark mode.
 //!
 //! wisp doesn't capture a simulator's screen itself: `serve-sim` (Apache-2.0, Expo's Evan Bacon) does, a Node CLI with
@@ -7,6 +7,10 @@
 //! on first use. The host runs one per simulator shown, reads its MJPEG stream into [`STREAM_PATH`] (so the page, a
 //! phone or another computer sees it through wisp), and forwards touches and keys over its WebSocket. Everything
 //! else (boot, appearance, location, push, privacy, open a link) is `xcrun simctl`.
+//!
+//! Android is the same through `scrcpy-server` (Apache-2.0, Genymobile), pinned and checked by its SHA-256: pushed to
+//! the device, reached through `adb forward`; its H.264 packets go to the page as they come (`WebCodecs` decodes them),
+//! its control socket takes the touches and keys, and the rest is `adb` (`cmd uimode`, `pm`, `am`, `emu geo`).
 
 use serde::{Deserialize, Serialize};
 use wisp_kernel::Command;
@@ -29,6 +33,8 @@ pub mod permissions {
     pub const READ: &str = "devices:read";
     /// touch, type, rotate, boot, and the controls
     pub const USE: &str = "devices:use";
+    /// an agent's `wisp_device` on its own task
+    pub const AGENT: &str = "devices:agent";
 }
 
 /// What a device is.
@@ -55,7 +61,8 @@ pub enum Power {
     Shutdown,
 }
 
-/// One device wisp can show. `id` is `ios:<udid>` (later `android:<serial>`).
+/// One device wisp can show. `id` is `ios:<udid>`, `android:<serial>`, or `avd:<name>` for an emulator that
+/// isn't running.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct Device {
@@ -101,10 +108,20 @@ pub struct Opened {
     pub orientation: String,
     /// that turn in degrees clockwise (90 for `landscape_left`)
     pub turn: i32,
+    /// what the stream is: `mjpeg` (an `<img>` shows it; iOS) or `h264` (scrcpy's packets: a session packet per
+    /// screen size, then 12-byte-headed H.264 packets; Android)
+    pub codec: String,
+}
+
+/// `devices.screenshot`'s answer: a PNG of the screen now, saved under wisp's home (an agent reads the file).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+pub struct Shot {
+    pub path: String,
 }
 
 /// One input: a touch (`phase` begin, move or end, at `x`,`y` as fractions of the screen as the user sees it, turned), a button (`home`, `lock`,
-/// `siri`, `volumeUp`, `volumeDown`), text to type, a key (`Enter`, `Backspace`, `Tab`, `Escape`, arrows), or a
+/// `siri`, `volumeUp`, `volumeDown`; Android also `back`, `apps`), text to type, a key (`Enter`, `Backspace`, `Tab`, `Escape`, arrows), or a
 /// scroll (`dx`,`dy` fractions of the screen at `x`,`y`).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
@@ -252,6 +269,122 @@ impl Command for Apps {
     type Args = DeviceArgs;
     args_ts!(DeviceArgs);
     type Out = Vec<App>;
+}
+
+#[derive(Debug)]
+pub struct Screenshot;
+impl Command for Screenshot {
+    const ID: &'static str = "devices.screenshot";
+    const PERMISSION: Option<&'static str> = Some(permissions::READ);
+    const READ_ONLY: bool = true;
+    type Args = DeviceArgs;
+    args_ts!(DeviceArgs);
+    type Out = Shot;
+}
+
+/// What an agent asks of a device (`wisp_device`). Which device: `device` (an id from `list`), or the one this task
+/// shows, or the only one booted.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentDeviceArgs {
+    /// the task asking
+    pub session: String,
+    /// `list` (default), `boot`, `show`, `screenshot`, `ui`, `tap`, `swipe`, `type`, `key`, `button`, `rotate`,
+    /// `appearance`, `location`, `push`, `permission`, `url`, `launch`, `apps` or `logs`
+    #[serde(default)]
+    #[ts(as = "Option<String>", optional)]
+    pub action: String,
+    #[serde(default)]
+    #[ts(as = "Option<String>", optional)]
+    pub device: String,
+    /// `tap`, `swipe`: a place on the screen in the units `ui` gives (points on iOS, pixels on Android)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub x: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub y: Option<f64>,
+    /// `swipe`: where it ends
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub x2: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub y2: Option<f64>,
+    /// `tap`: the element's words or id instead of a place (as `ui` lists them)
+    #[serde(default)]
+    #[ts(as = "Option<String>", optional)]
+    pub label: String,
+    /// `type`: the text; `key`: `Enter`, `Backspace`, `Tab`, `Escape`, arrows; `button`: `home`, `back`, `lock`, …;
+    /// `appearance`: light or dark; `location`: `lat,lng`; `push`: its JSON; `permission`: grant, revoke or reset;
+    /// `url`: the link
+    #[serde(default)]
+    #[ts(as = "Option<String>", optional)]
+    pub value: String,
+    /// `push`, `permission`, `launch`, `logs`: the app's bundle id or package name
+    #[serde(default)]
+    #[ts(as = "Option<String>", optional)]
+    pub app: String,
+    /// `permission`: camera, microphone, location, contacts, photos, calendar, notifications, motion, …
+    #[serde(default)]
+    #[ts(as = "Option<String>", optional)]
+    pub service: String,
+    /// `tap`: hold this long (a long press); `swipe`: its duration
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub ms: Option<u64>,
+}
+
+/// An agent tool's answer: words for the agent, or why not.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+pub struct AgentText {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub text: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub error: Option<String>,
+}
+
+/// What this plugin keeps on a task's row (`ext["wisp.devices"]`): the device an agent put on its Design stage.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+pub struct Shown {
+    /// the device's id
+    pub id: String,
+    /// bumps with each `show`: the stage switches when it sees a new one
+    pub seq: u64,
+}
+
+/// `devices.show`: what a task's Design stage shows, kept on its row so another window, a reload and its agent see
+/// the same (`id` empty: the task's own app).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+pub struct ShowArgs {
+    /// the task
+    pub session: String,
+    /// the device to show; empty hides it
+    #[serde(default)]
+    #[ts(as = "Option<String>", optional)]
+    pub id: String,
+}
+
+#[derive(Debug)]
+pub struct Show;
+impl Command for Show {
+    const ID: &'static str = "devices.show";
+    const PERMISSION: Option<&'static str> = Some(permissions::USE);
+    type Args = ShowArgs;
+    args_ts!(ShowArgs);
+    type Out = Done;
+}
+
+#[derive(Debug)]
+pub struct Agent;
+impl Command for Agent {
+    const ID: &'static str = "devices.agent";
+    const PERMISSION: Option<&'static str> = Some(permissions::AGENT);
+    type Args = AgentDeviceArgs;
+    args_ts!(AgentDeviceArgs);
+    type Out = AgentText;
 }
 
 #[cfg(test)]

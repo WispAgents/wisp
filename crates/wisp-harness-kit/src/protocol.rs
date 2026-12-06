@@ -86,7 +86,33 @@ pub fn preview_label(action: &str, path: &str, size: &str, port: &Value) -> Stri
     }
 }
 
-/// wisp's own tools that say what they touch (opencode, Copilot): `wisp_tag`, `wisp_pr`, `wisp_run`, `wisp_preview`, `wisp_save`,
+/// `wisp_device`'s words in the transcript (ADR-0181), whichever harness called it.
+#[must_use]
+pub fn device_label(action: &str, label: &str, value: &str) -> String {
+    match action {
+        "boot" => "Starting a device".into(),
+        "show" => "Showing you a device in Design mode".into(),
+        "screenshot" => "Looking at the device's screen".into(),
+        "ui" => "Reading the device's screen".into(),
+        "tap" if !label.is_empty() => format!("Tapping {} on the device", clip(label, 40)),
+        "tap" => "Tapping the device".into(),
+        "swipe" => "Swiping on the device".into(),
+        "type" => "Typing on the device".into(),
+        "key" | "button" => format!("Pressing {} on the device", if value.is_empty() { "a key".to_owned() } else { clip(value, 20) }),
+        "rotate" => "Rotating the device".into(),
+        "appearance" => format!("Switching the device to {} mode", if value == "dark" { "dark" } else { "light" }),
+        "location" => "Setting the device's location".into(),
+        "push" => "Sending the device a test push".into(),
+        "permission" => "Changing an app's permission".into(),
+        "url" => "Opening a link on the device".into(),
+        "launch" => "Launching an app on the device".into(),
+        "apps" => "Listing the device's apps".into(),
+        "logs" => "Reading the device's logs".into(),
+        _ => "Listing devices".into(),
+    }
+}
+
+/// wisp's own tools that say what they touch (opencode, Copilot): `wisp_tag`, `wisp_pr`, `wisp_run`, `wisp_preview`, `wisp_device`, `wisp_save`,
 /// `wisp_stuff`, `wisp_blocks`, `wisp_stats`, `wisp_sessions`, `wisp_session`, by bare tool name.
 pub fn wisp_tool_label(tool: &str, i: &Value) -> Option<Tool> {
     let t = |label: String| Some(Tool::new(ToolKind::Tool, label));
@@ -114,6 +140,7 @@ pub fn wisp_tool_label(tool: &str, i: &Value) -> Option<Tool> {
             t(format!("Attaching run {}", clip(run.strip_prefix("https://github.com/").unwrap_or(&run), 60)))
         }
         "wisp_preview" => t(preview_label(&js::string(&i["action"]), &js::string(&i["path"]), &js::string(&i["size"]), &i["port"])),
+        "wisp_device" => t(device_label(&js::string(&i["action"]), &js::string(&i["label"]), &js::string(&i["value"]))),
         "wisp_save" => {
             let id = js::truthy(&i["id"]);
             let named = js::or(&i["title"], &i["name"]);
@@ -197,6 +224,14 @@ mod tests {
     fn protocol_only_on_the_first_turn() {
         assert_eq!(with_protocol("p", " sys \n", None), "sys\n\n---\n\n# Task\n\np");
         assert_eq!(with_protocol("p", "sys", Some("r1")), "p");
+    }
+
+    #[test]
+    fn wisp_device_labels() {
+        let l = |i: serde_json::Value| wisp_tool_label("wisp_device", &i).map(|t| t.label);
+        assert_eq!(l(json!({})), Some("Listing devices".into()));
+        assert_eq!(l(json!({"action": "tap", "label": "Sign in"})), Some("Tapping Sign in on the device".into()));
+        assert_eq!(l(json!({"action": "appearance", "value": "dark"})), Some("Switching the device to dark mode".into()));
     }
 
     #[test]

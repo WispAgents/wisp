@@ -30,33 +30,51 @@ export function axScreen(tree: readonly AxNode[] | undefined): { width: number; 
 }
 
 const area = (n: AxNode): number => (n.frame ? n.frame.width * n.frame.height : Infinity);
-const isRoot = (n: AxNode): boolean => n.type === 'Application' || n.type === 'Window';
+// the app, or a layout that fills the whole screen (Android's root FrameLayout): never what a mark means
+const isRoot = (n: AxNode, screen?: { width: number; height: number }): boolean =>
+  n.type === 'Application' || n.type === 'Window' || (!!screen && !!n.frame && n.frame.x <= 0 && n.frame.y <= 0 && n.frame.width >= screen.width && n.frame.height >= screen.height);
 
 /** The element under a point (points): the smallest one holding it, the application itself never. */
 export function axAt(tree: readonly AxNode[] | undefined, x: number, y: number): AxNode | undefined {
   let best: AxNode | undefined;
+  const screen = axScreen(tree);
   for (const n of axFlat(tree)) {
     const f = n.frame;
-    if (!f || isRoot(n) || f.width <= 0 || f.height <= 0) continue;
+    if (!f || isRoot(n, screen) || f.width <= 0 || f.height <= 0) continue;
     if (x < f.x || y < f.y || x > f.x + f.width || y > f.y + f.height) continue;
     if (!best || area(n) < area(best)) best = n;
   }
   return best;
 }
 
+/**
+ * An element's words: its label or value, else its first labelled child's (Android's Compose keeps a button's text in
+ * a child node).
+ */
+export function axText(n: AxNode, depth = 0): string {
+  const own = (n.AXLabel || n.AXValue || '').trim();
+  if (own || depth > 3) return own;
+  for (const c of n.children ?? []) {
+    const t = axText(c, depth + 1);
+    if (t) return t;
+  }
+  return '';
+}
+
 /** What an element is called in a note: `Button "Back"`, `StaticText "Simple pricing"`, or its type alone. */
 export function axName(n: AxNode): string {
-  const what = (n.AXLabel || n.AXValue || '').replace(/\s+/g, ' ').trim();
+  const what = axText(n).replace(/\s+/g, ' ').trim();
   const kind = n.type || n.role_description || 'element';
   return what ? `${kind} "${what.length > 60 ? `${what.slice(0, 59)}…` : what}"` : kind;
 }
 
 /** The elements wholly inside a box (points), the smallest first, a few. */
 export function axInside(tree: readonly AxNode[] | undefined, r: { x: number; y: number; w: number; h: number }): string[] {
+  const screen = axScreen(tree);
   return axFlat(tree)
     .filter((n) => {
       const f = n.frame;
-      return !!f && !isRoot(n) && f.width > 0 && f.x >= r.x && f.y >= r.y && f.x + f.width <= r.x + r.w && f.y + f.height <= r.y + r.h && !!(n.AXLabel || n.AXValue);
+      return !!f && !isRoot(n, screen) && f.width > 0 && f.x >= r.x && f.y >= r.y && f.x + f.width <= r.x + r.w && f.y + f.height <= r.y + r.h && !!axText(n);
     })
     .sort((a, b) => area(a) - area(b))
     .slice(0, 6)
@@ -89,7 +107,7 @@ export function deviceNote(
   if (kind === 'area') return { ...base, kind: 'area', rect: pt, inside: axInside(tree, pt) };
   const hit = axAt(tree, pt.x, pt.y);
   const f = hit?.frame;
-  const label = (hit?.AXLabel || hit?.AXValue || '').trim();
+  const label = hit ? axText(hit) : '';
   return {
     ...base,
     kind: 'element',

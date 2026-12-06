@@ -33,6 +33,8 @@ describe('a device screen as its accessibility tree', () => {
     expect(axName({ type: 'Button', AXLabel: 'Back' })).toBe('Button "Back"');
     expect(axName({ type: 'TextField', AXValue: '  hi\n there ' })).toBe('TextField "hi there"');
     expect(axName({ type: 'Image' })).toBe('Image');
+    // Android's Compose: the clickable node has no words, its child does
+    expect(axName({ type: 'View', children: [{ type: 'TextView', AXLabel: 'Add files' }] })).toBe('View "Add files"');
   });
   test('an area holds the labelled elements wholly inside it', () => {
     expect(axInside(TREE, { x: 50, y: 0, w: 600, h: 60 })).toEqual(['Button "Reload Page"', 'Button "Back"', 'Button "Address"']);

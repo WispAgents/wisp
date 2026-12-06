@@ -4744,14 +4744,18 @@ dependencies = [
 name = "wisp-devices"
 version = "1.0.0-alpha.30"
 dependencies = [
+ "futures",
+ "reqwest",
  "serde",
  "serde_json",
+ "sha2",
  "tokio",
  "tracing",
  "wisp-devices-api",
  "wisp-devices-core",
  "wisp-kernel",
  "wisp-proc",
+ "wisp-runtime-api",
 ]
 
 [[package]]
@@ -4768,6 +4772,7 @@ dependencies = [
 name = "wisp-devices-core"
 version = "1.0.0-alpha.30"
 dependencies = [
+ "quick-xml",
  "serde",
  "serde_json",
  "wisp-devices-api",

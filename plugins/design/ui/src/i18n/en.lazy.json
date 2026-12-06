@@ -92,6 +92,7 @@
   "design.device.none": "No simulators",
   "design.device.loading": "Loading…",
   "design.device.home": "Home",
+  "design.device.back": "Back",
   "design.device.rotate": "Rotate",
   "design.device.more": "Device controls",
   "design.device.light": "Light appearance",
@@ -115,8 +116,10 @@
   "design.device.app.none": "No app picked",
   "design.device.place": "Latitude, longitude",
   "design.device.place.hint": "Decimal degrees, as in 46.5197, 6.6323 (Lausanne)",
+  "design.device.place.android": "Decimal degrees, as in 46.5197, 6.6323 (Lausanne); an emulator only",
   "design.device.payload": "Payload (APNs JSON)",
   "design.device.payload.hint": "Needs an \"aps\" object; at most 4 KB",
+  "design.device.payload.android": "Android shows it as a notification with this title and body (no app's push service involved)",
   "design.device.service": "Permission",
   "design.device.service.photos": "Photos",
   "design.device.service.location": "Location",
@@ -127,11 +130,13 @@
   "design.device.service.reminders": "Reminders",
   "design.device.service.media-library": "Media library",
   "design.device.service.motion": "Motion",
+  "design.device.service.notifications": "Notifications",
   "design.device.service.all": "All of them",
   "design.device.link": "Link",
   "design.device.link.hint": "A web page, or your app's own scheme (myapp://…)",
   "design.device.title.location": "Set the location",
   "design.device.title.push": "Send a test push",
   "design.device.title.permission": "Grant or revoke a permission",
-  "design.device.title.url": "Open a link on the device"
+  "design.device.title.url": "Open a link on the device",
+  "design.device.noDecoder": "This browser can't decode the Android screen (it needs WebCodecs: Chrome, Edge, Safari 16.4 or newer)."
 }

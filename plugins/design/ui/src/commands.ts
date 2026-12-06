@@ -84,6 +84,8 @@ export interface DeviceOpened {
   readonly height: number;
   readonly orientation: string;
   readonly turn: number;
+  /** `mjpeg` (iOS: an image shows it) or `h264` (Android: scrcpy's packets, decoded in the page) */
+  readonly codec: string;
 }
 export interface DeviceApp {
   readonly id: string;
@@ -101,7 +103,7 @@ export interface DeviceInputArgs {
 }
 export interface DeviceControlArgs {
   readonly id: string;
-  readonly action: 'home' | 'rotate' | 'appearance' | 'location' | 'push' | 'permission' | 'url';
+  readonly action: 'home' | 'back' | 'apps' | 'rotate' | 'appearance' | 'location' | 'push' | 'permission' | 'url' | 'launch';
   readonly value?: string;
   readonly app?: string;
   readonly service?: string;
@@ -165,6 +167,13 @@ export const deviceUi = defineCommand<On<{ id: string }>, readonly AxNode[]>({
   wire: strip,
   optimistic: 'none',
   pending: 'the note appears at once; its element follows',
+});
+export const deviceShow = defineCommand<On<{ session: string; id: string }>, { ok: boolean }>({
+  id: 'devices.show',
+  owner: (a) => a.key,
+  wire: strip,
+  optimistic: 'none',
+  pending: 'the stage has already switched; this keeps the pick on the task for its other windows and its agent',
 });
 export const deviceApps = defineCommand<On<{ id: string }>, readonly DeviceApp[]>({
   id: 'devices.apps',

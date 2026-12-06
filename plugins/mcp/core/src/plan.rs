@@ -84,6 +84,16 @@ pub fn agent_action(name: &str, a: Args, session: &str, info: &SessionInfo) -> R
                 "port": a.get("port").and_then(Value::as_u64).filter(|p| *p > 0 && *p <= 65535),
             }),
         ),
+        "wisp_device" => owner(
+            owners::DEVICE,
+            json!({
+                "session": s, "action": text(a.get("action")), "device": text(a.get("device")), "label": text(a.get("label")),
+                "value": text(a.get("value")), "app": text(a.get("app")), "service": text(a.get("service")),
+                "x": a.get("x").and_then(Value::as_f64), "y": a.get("y").and_then(Value::as_f64),
+                "x2": a.get("x2").and_then(Value::as_f64), "y2": a.get("y2").and_then(Value::as_f64),
+                "ms": a.get("ms").and_then(Value::as_u64),
+            }),
+        ),
         "wisp_watch" => owner(owners::WATCH, with_session(a, s)),
         "wisp_save" => owner(owners::STUFF_SAVE, with_session(a, s)),
         "wisp_stuff" => owner(owners::STUFF_LIST, query(&a, &["id", "query", "kind", "limit"], s)),

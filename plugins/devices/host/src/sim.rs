@@ -20,6 +20,7 @@ pub fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 /// simulator can take a while to hand over its screen.
 const READY: Duration = Duration::from_secs(45);
 const HTTP: Duration = Duration::from_secs(10);
+const AX: Duration = Duration::from_secs(30);
 
 /// The screen as serve-sim last said: size in points and orientation.
 #[derive(Debug, Clone, Default)]
@@ -229,9 +230,11 @@ impl Sim {
 
     /// A plain GET to serve-sim (HTTP/1.0: the body runs to the close, never chunked): its body when 200.
     pub async fn get(&self, path: &str) -> Result<Vec<u8>> {
+        // the accessibility tree walks every element through the simulator: seconds on a busy Mac (15 s seen)
+        let wait = if path.ends_with("/ax") { AX } else { HTTP };
         let port = self.port;
         let path = path.to_owned();
-        tokio::time::timeout(HTTP, async move {
+        tokio::time::timeout(wait, async move {
             let mut tcp = TcpStream::connect(("127.0.0.1", port)).await.map_err(io)?;
             tcp.write_all(format!("GET {path} HTTP/1.0\r\nHost: 127.0.0.1:{port}\r\n\r\n").as_bytes()).await.map_err(io)?;
             let mut all = Vec::new();
