@@ -19,8 +19,7 @@ const ui: PluginUiDef = {
   views: [
     defineView({ kind: DESIGN_VIEW, slot: 'side', focus: true, parse: () => null, component: lazy(() => import('./later.ts').then((m) => ({ default: m.Stage }))) as never }),
     // Edit in Design mode on a My Stuff app (its card in an answer, its menu on My Stuff): opened by id with the item's key
-    defineView({ kind: EDIT_ID, slot: 'overlay', overlay: 'dialog', parse: (p) => p, // its words come with the later part (every way to this dialog loads it first; a page reloaded on it: none yet)
-      title: () => (catalogue as Record<string, string | undefined>)['design.toggle'] ?? '', component: lazy(() => import('./later.ts').then((m) => ({ default: m.EditStuff }))) as never }),
+    defineView({ kind: EDIT_ID, slot: 'overlay', overlay: 'dialog', parse: (p) => p, title: () => catalogue['design.toggle'], component: lazy(() => import('./later.ts').then((m) => ({ default: m.EditStuff }))) as never }),
   ],
   later: () => import('./later.ts'),
 };

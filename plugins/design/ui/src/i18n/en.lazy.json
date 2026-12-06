@@ -84,6 +84,5 @@
   "design.where.area": "area {size}",
   "design.where.near": "drawing near {what}",
   "design.where.drawing": "drawing",
-  "design.where.page": "the page {path}",
-  "design.toggle": "Design mode"
+  "design.where.page": "the page {path}"
 }
