@@ -366,7 +366,7 @@ describe('notifications in the browser', () => {
 
 // The Android app posted every note under a random id, so a task's later note sat beside its earlier one, and none
 // went when you opened the task: the tag is the id now, and the app's plugin takes a note away by it. The iPhone app
-// (IOS-06) has its own plugin under the same name, taking the same string tags.
+// had no plugin at all; its own (NotificationsPlugin.swift) takes the same tags.
 describe('notifications in the phone apps', () => {
   it.each(['android', 'ios'] as const)('a_notes_tag_is_its_id_and_a_note_without_one_gets_a_string_id (%s)', async (kind) => {
     const scheduled: { id: unknown }[] = [];

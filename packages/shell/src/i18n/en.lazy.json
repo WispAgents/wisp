@@ -592,6 +592,8 @@
   "shell.task.tokensTitle": "{n} tokens read and written",
   "shell.task.files.one": "{count} file",
   "shell.task.files.other": "{count} files",
+  "shell.task.earlier.one": "Show 1 earlier turn",
+  "shell.task.earlier.other": "Show {n} earlier turns",
   "shell.task.openTurn": "Show this turn",
   "shell.task.openTurnFailed": "This turn didn't load. Try again.",
   "shell.task.notes": "Agent notes",

@@ -6,6 +6,7 @@ import UIKit
 class ViewController: CAPBridgeViewController {
     override open func capacitorDidLoad() {
         bridge?.registerPluginInstance(WispSshPlugin())
+        // LocalNotifications: the page's notes (NotificationsPlugin.swift)
         bridge?.registerPluginInstance(NotificationsPlugin())
         // IOS-08: the system's page colour under the first frames, light or dark, so the launch never goes black or
         // white between the launch screen and the page's first paint

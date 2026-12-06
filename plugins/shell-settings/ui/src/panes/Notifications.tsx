@@ -3,9 +3,9 @@
 // it blocks the switch it shows as the row's hint (v1 notify.js). Turning it on asks for the permission first.
 
 import { createMemo, createSignal, onCleanup, type JSX } from 'solid-js';
-import type { PluginClient } from '@wisp/client';
+import { computed, type PluginClient, type Settings } from '@wisp/client';
 import { projectList, useShell, type Permission } from '@wisp/shell';
-import { Button, Code, SelectSetting, SettingsGroup, SettingsRow, Switch, SwitchSetting, useSignal } from '@wisp/ui';
+import { Button, Code, SelectSetting, SettingsGroup, SettingsRow, Switch, SwitchSetting, useSignal, type SettingSource } from '@wisp/ui';
 import { lastUsed, projectItems } from '../channel-project.ts';
 import { t } from '../i18n.ts';
 import { fromRow, onOff, text } from '../source.ts';
@@ -23,12 +23,23 @@ export function notifyHint(perm: Permission, on: boolean, phone = false, onlyOpe
   return onlyOpen ? `${state} · ${t('shell-settings.notify.iphone')}` : state;
 }
 
+/** The phone apps' own notifications switch (packages/shell settings-decls `shell.notify.phone`, a device key). */
+export const PHONE_NOTIFY = 'shell.notify.phone';
+
+export function phoneSwitch(settings: Pick<Settings, 'get' | 'set'>): SettingSource<boolean> {
+  const v = settings.get(PHONE_NOTIFY);
+  return { value: computed(() => v() !== false), set: (on) => void settings.set(PHONE_NOTIFY, on).catch(() => undefined) };
+}
+
 /** The permission is the platform's (`notifyPermission`/`requestNotify`): the browser's Notification API, the desktop
  * app's (its init.js backs it), or the phone app's LocalNotifications plugin. The phone's WebView has no Notification
  * API, so reading `globalThis.Notification` here kept its switch disabled at *Not supported here*. */
 function Desktop(props: { readonly client: PluginClient }): JSX.Element {
-  const platform = useShell().platform;
-  const src = onOff(fromRow(props.client, KEYS.notify), false);
+  const shell = useShell();
+  const platform = shell.platform;
+  // a phone's switch is its own (a device setting, on by default): the computer's is its desktop's, off until turned
+  // on there, and the phone notifier used to read it, so no phone ever posted a note
+  const src = platform.phone ? phoneSwitch(shell.client.settings) : onOff(fromRow(props.client, KEYS.notify), false);
   const on = useSignal(src.value);
   // 'prompt' until the platform answers (a phone asks its native side): the switch shows, off, never a flash of blocked
   const [perm, setPerm] = createSignal<Permission>('prompt');

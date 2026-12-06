@@ -1,6 +1,7 @@
 // The phone app's Settings → Notifications switch read `globalThis.Notification`, which the Android WebView doesn't
-// have: it sat disabled at *Not supported here*, `settings.notify` stayed off and the phone never posted a note. The
-// pane asks the platform (the phone's LocalNotifications plugin), and turning it on asks the phone first.
+// have: it sat disabled at *Not supported here*. The pane asks the platform (the phone's LocalNotifications plugin), and
+// turning it on asks the phone first. The switch is the phone's own (`shell.notify.phone`, a device key, on by default):
+// it was the computer's `settings.notify`, its desktop's switch, off by default, so no phone posted a note.
 import { afterEach, expect, test } from 'vitest';
 import { render } from 'solid-js/web';
 import { signal, type Json } from '@wisp/client';
@@ -14,8 +15,17 @@ afterEach(() => {
 
 const tick = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
 
-function mount(o: { now: Permission; asked: Permission; onlyOpen?: boolean }) {
+function mount(o: { now: Permission; asked: Permission; phoneOn?: boolean; onlyOpen?: boolean }) {
   const wrote: { key: string; value: Json }[] = [];
+  const device: { key: string; value: Json }[] = [];
+  const phoneNotify = signal<Json | undefined>(o.phoneOn);
+  const settings = {
+    get: (key: string) => (key === 'shell.notify.phone' ? phoneNotify : () => undefined),
+    set: async (key: string, value: Json) => {
+      device.push({ key, value });
+      if (key === 'shell.notify.phone') phoneNotify(value);
+    },
+  };
   const asks: string[] = [];
   const rows = new Map<string, ReturnType<typeof signal<{ value: Json } | undefined>>>();
   const row = (_kind: string, key: string) => rows.get(key) ?? rows.set(key, signal<{ value: Json } | undefined>(undefined)).get(key)!;
@@ -43,7 +53,7 @@ function mount(o: { now: Permission; asked: Permission; onlyOpen?: boolean }) {
   render(
     () => (
       <KitProvider t={(k) => k}>
-        <ShellProvider value={{ platform } as never}>
+        <ShellProvider value={{ platform, client: { settings } } as never}>
           <Notifications client={client as never} />
         </ShellProvider>
       </KitProvider>
@@ -51,10 +61,10 @@ function mount(o: { now: Permission; asked: Permission; onlyOpen?: boolean }) {
     host,
   );
   const sw = (): HTMLInputElement | HTMLElement | null => host.querySelector('[data-part="settings.notify"] [role="switch"], [data-part="settings.notify"] input');
-  return { host, wrote, asks, sw };
+  return { host, wrote, device, asks, sw };
 }
 
-test('the_phones_notifications_switch_asks_the_phone_and_turns_settings_notify_on', async () => {
+test('the_phones_notifications_switch_asks_the_phone_and_turns_its_own_setting_on', async () => {
   const m = mount({ now: 'prompt', asked: 'granted' });
   await tick();
   const sw = m.sw();
@@ -65,7 +75,18 @@ test('the_phones_notifications_switch_asks_the_phone_and_turns_settings_notify_o
   sw?.click();
   await tick();
   expect(m.asks).toEqual(['asked']);
-  expect(m.wrote).toEqual([{ key: 'settings.notify', value: 'on' }]);
+  expect(m.device).toEqual([{ key: 'shell.notify.phone', value: true }]);
+  expect(m.wrote).toEqual([]); // the computer's desktop switch is left alone
+});
+
+test('a_phone_with_the_permission_shows_the_switch_on_without_anyone_turning_it_on', async () => {
+  const m = mount({ now: 'granted', asked: 'granted' });
+  await tick();
+  expect(m.sw()?.getAttribute('aria-checked') ?? String((m.sw() as HTMLInputElement | null)?.checked)).toBe('true');
+  m.sw()?.click();
+  await tick();
+  expect(m.device).toEqual([{ key: 'shell.notify.phone', value: false }]);
+  expect(m.wrote).toEqual([]);
 });
 
 test('a_phone_that_refused_says_where_to_allow_it_and_writes_nothing', async () => {
@@ -74,6 +95,7 @@ test('a_phone_that_refused_says_where_to_allow_it_and_writes_nothing', async () 
   m.sw()?.click();
   await tick();
   expect(m.wrote).toEqual([]);
+  expect(m.device).toEqual([]);
   expect(m.host.textContent).toContain("in your phone's Settings");
 });
 

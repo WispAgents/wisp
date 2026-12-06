@@ -38,6 +38,10 @@ export const SHELL_SETTINGS = [
   { key: 'shell.computerFilter', type: 'string', default: 'all', scope: 'device' },
   /** the phone apps' motion: page transitions and overlays' exits (ADR-0165, design/mobile-motion.md); off until the owner turns it on (D-0023) */
   { key: 'shell.motion.pages', type: 'bool', default: false, scope: 'device' },
+  /** the phone apps' notifications (a task finished, asks, waits on an approval), this phone's own: on until you turn it
+   *  off in Settings → Notifications; the phone's permission still decides. The computer's `settings.notify` is its
+   *  desktop's: gating the phone on it (off by default) kept every phone silent. */
+  { key: 'shell.notify.phone', type: 'bool', default: true, scope: 'device' },
   /** other wisps this device connects to: [{ peer, name, base }] */
   { key: 'shell.peers', type: 'json', default: [] as Json[], scope: 'device' },
 ] as const;

@@ -65,8 +65,8 @@ export function capacitorPlatform(w: PlatformWindow, kind: 'android' | 'ios', op
     async notify(n) {
       const fn = pluginFn(cap, 'LocalNotifications', 'schedule');
       if (!fn) return base.notify(n);
-      // the tag is the note's id, so a task's later note replaces its earlier one: both apps' own plugins (Android's
-      // Notifications.java, the iPhone's NotificationsPlugin in WispSshPlugin.swift) post under a string tag
+      // the tag is the note's id, so a task's later note replaces its earlier one: both apps' own plugins
+      // (Notifications.java, NotificationsPlugin.swift) post under a string tag
       const id = n.tag ?? String(Math.floor(Math.random() * 2 ** 31));
       await fn({ notifications: [{ id, title: n.title, body: n.body ?? '', extra: n.target ?? null }] });
       return 'shown';

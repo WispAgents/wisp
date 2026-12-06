@@ -11,6 +11,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Android app: notifications now arrive when a task finishes, asks a question or waits on an approval**, whoever
+  started it (the Mac, an agent, a channel or the phone). The phone used to post only when the computer's own
+  *desktop* notifications switch was on, which is off by default. Settings → Notifications → *Notifications on this
+  phone* is now this phone's own switch, on by default; Android's notification permission still decides.
+- **iPhone app: notifications.** It had none: a task that finishes or asks now posts a notification while wisp is
+  open, and tapping it opens the task; coming back to a task that finished meanwhile posts no note over it. It asks
+  for the permission the first time you start a task from the phone, or from Settings → Notifications. Once wisp is
+  behind, iOS pauses its page within seconds, so notes wait until you open it again: the iPhone app has no push yet,
+  and Settings → Notifications says so.
+- **Zen mode no longer blanks a running task.** It hid every message until the answer came, so a running task (or a
+  stopped one with no answer) showed only your prompt. Zen now keeps the agent's latest message there; a finished turn
+  still shows its answer alone.
 - **An MCP event trigger fed by a stream never hands back a cursor from before an event it already ran.** The
   stream's cursor moves before the event reaches the triggers, so a poll at that moment carries the new one.
 - **A task that scheduled a check-in but still needs you sits in Needs you, not Scheduled.** When its report asks
@@ -23,9 +35,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   and the reply box sits right on the keyboard.
 - **iPhone app: no more SSH computers that can never connect, and no Stay connected switch that did nothing.** The
   iPhone app reaches your computers through wisp Cloud; + opens the wisp Cloud sign-in.
-- **iPhone app: notifications** when a task you started finishes or asks you something, while wisp is open (the
-  iPhone app has no push yet; Settings → Notifications says so). Tapping one opens the task, and coming back to a
-  task that finished meanwhile posts no note over it.
 - **iPhone app: sign-in opens over the app and closes itself once you allow it**, instead of leaving for Safari.
 - **iPhone app: wisp's own launch screen**, light or dark, instead of a black screen (the stock splash was too big
   for iOS, which then showed nothing).
@@ -43,6 +52,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Phone apps: the tap that closes a menu only closes it**, instead of also opening the row under it.
 - **iPhone app: no white strips** over a task's bar, beside the bars in landscape, or between New task and the
   keyboard.
+- **Long tasks open fast in Chat mode.** Opening a task drew every turn it ever had, with every prompt in full (wisp's
+  "your subagents finished" messages run to 25 KB each). As in v1, Chat mode now opens on the latest 8 turns with
+  "Show N earlier turns" above them, and a prompt over 4,000 characters shows its opening until Show all. On a
+  45-turn task, the switch went from ~135 ms with a ~113 ms main-thread block to ~62 ms with none.
+- **wisp Cloud: Copilot no longer fills your cloud computer's disk.** It downloaded every update (about 300 MB each)
+  into your home and kept them all; the cloud image brings the newest Copilot every day instead.
 
 ## [1.0.0-alpha.30] - 2026-12-06
 
