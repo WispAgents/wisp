@@ -1,0 +1,49 @@
+/* A message another task sent (ADR-0184, the owner's pick B): its card and its "Message from <task>" header. Off the
+   first screen: loads with AskFrom.tsx, which TurnView imports only for such a turn. */
+@layer kit {
+  /* a message another task sent (ADR-0184, pick B): not the user's words, so a quiet card on the left with an accent
+     edge, headed "Message from <task>" (the task's name opens it) */
+  [data-kit='ask'][data-from] {
+    background: var(--surface);
+    border: 1px solid var(--line-2);
+    border-left: 3px solid var(--accent);
+    padding: var(--space-4) 14px var(--space-5);
+  }
+  [data-kit='turn'][data-chat] [data-kit='ask'][data-from] {
+    margin: 0 auto var(--space-5) 0;
+  }
+  [data-kit='ask-from'] {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
+    margin-bottom: var(--space-2);
+    color: var(--muted);
+    font-size: 12px;
+    white-space: nowrap;
+  }
+  [data-kit='ask-from'] > svg {
+    width: 13px;
+    height: 13px;
+    flex: none;
+  }
+  [data-kit='ask-from-task'] {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--accent);
+    font: inherit;
+    font-weight: 500;
+    cursor: pointer;
+  }
+  [data-kit='ask-from-task']:disabled {
+    color: var(--muted);
+    cursor: default;
+  }
+  [data-kit='ask-from-task']:not(:disabled):hover {
+    text-decoration: underline;
+  }
+}

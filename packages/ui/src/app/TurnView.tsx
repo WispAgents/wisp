@@ -13,6 +13,8 @@ import { zoomClose, zoomOpen } from '../motion/zoom.ts';
 import type { IconName } from '../content/icons.ts';
 
 // the full-screen picture viewer, loaded on the first click on a sent picture (it is the answers' viewer too)
+// a message from another task is rare: its header and card CSS load only when one shows (the first-screen CSS budget)
+const AskFrom = lazy(() => import('./AskFrom.tsx').then((m) => ({ default: m.AskFrom })));
 const MediaViewer = lazy(() => import('../blocks/Viewer.tsx').then((m) => ({ default: m.MediaViewer })));
 export interface TrailItem {
   readonly icon?: IconName;
@@ -165,17 +167,7 @@ export function TurnView(props: TurnViewProps): JSX.Element {
   return (
     <article ref={menu.bind} data-kit="turn" data-turn={props.id} data-live={flag(props.live !== undefined || props.working !== undefined)} data-latest={flag(props.latest)} data-chat={flag(props.chat)}>
       <div data-kit="ask" data-from={flag(props.from !== undefined)}>
-        <Show when={props.from}>
-          {(f) => (
-            <div data-kit="ask-from" data-part="turn.from">
-              <Icon name="discuss" />
-              <span data-kit="ask-from-label">{f().label}</span>
-              <button type="button" data-kit="ask-from-task" title={f().title ?? f().name} disabled={!f().onOpen} onClick={() => f().onOpen?.()}>
-                {f().name}
-              </button>
-            </div>
-          )}
-        </Show>
+        <Show when={props.from}>{(f) => <AskFrom {...f()} />}</Show>
         <Show when={(props.askNotes ?? []).length > 0}>
           <ol data-kit="ask-notes" data-part="turn.notes">
             <For each={props.askNotes}>
