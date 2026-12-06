@@ -4,7 +4,7 @@
 import '../i18n/lazy.ts';
 import { Show, createMemo, lazy, type JSX } from 'solid-js';
 import { entityKey, ownerOf } from '@wisp/client';
-import { BtwList, ForKeyed, Ledger, Skeleton, Stack } from '@wisp/ui';
+import { BtwList, Button, ForKeyed, Ledger, Skeleton, Stack } from '@wisp/ui';
 import { Slot, TaskLinks } from '../slot.tsx';
 import { dismiss } from './overlap-dismiss.ts';
 import { btwDrop, btwOf, proposalApply, proposalDiscard, proposalsOf } from './commands.ts';
@@ -41,12 +41,26 @@ function TurnsSkeleton(): JSX.Element {
 /** The turns, from the ledger to the latest; `renderTurn` draws one whole (TaskTurn.tsx). */
 export function TaskTurns(props: { readonly p: TaskPage; readonly s: () => SessionRow; readonly renderTurn: (tr: () => TurnRow) => JSX.Element }): JSX.Element {
   const {
-    bodyEl, shell, t, ledgerT, key, built, row, turns, run, now, clock, phoneBar, fold, openTurn, openLedgerTurn,
+    bodyEl, shell, t, ledgerT, key, built, row, turns, run, now, clock, phoneBar, fold, showEarlier, openTurn, openLedgerTurn,
     finding, findTurns, closeFind, goFind, ledger, harnessView, side,
   } = props.p;
   const { input, when } = props.p.r;
   const s = props.s;
   const renderTurn = props.renderTurn;
+  // the turns above land where the reader is: the turn read stays under their eye (at the top there's nothing for the
+  // browser's scroll anchoring to hold, so the view went to the first turn)
+  const revealEarlier = (): void => {
+    const el = bodyEl();
+    const first = fold().shown[0]?.id;
+    const at = first === undefined ? null : (el?.querySelector(`[data-kit="turn"][data-turn="${CSS.escape(first)}"]`) ?? null);
+    const before = at?.getBoundingClientRect().top;
+    showEarlier();
+    if (!el || !at || before === undefined) return;
+    const top = el.scrollTop + at.getBoundingClientRect().top - before;
+    const sc = props.p.scrollCtrl();
+    if (sc) sc.place(top, false);
+    else el.scrollTop = top;
+  };
   return (
     <Show
       when={built()}
@@ -68,6 +82,12 @@ export function TaskTurns(props: { readonly p: TaskPage; readonly s: () => Sessi
       {/* the earlier turns as a ledger (ADR-0068): outcome rows, day cards, notice folds, search, the scrubber;
           the latest turn whole after them, as it always was (design/ux.md) */}
       {/* its links ask `shell.task:link` first (ADR-0145): a PR's link reads as its live chip */}
+      {/* Chat mode's older turns (v1 turns.js .earlier): laid out only when asked, so a long task opens on its latest */}
+      <Show when={fold().earlier > 0}>
+        <Button variant="link" size="sm" part="task.earlier" onClick={revealEarlier}>
+          {t(fold().earlier === 1 ? 'shell.task.earlier.one' : 'shell.task.earlier.other', { n: fold().earlier })}
+        </Button>
+      </Show>
       <TaskLinks id={key} session={() => s() as never}>
       <Ledger
         turns={ledger()}

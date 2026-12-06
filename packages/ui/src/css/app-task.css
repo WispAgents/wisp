@@ -663,6 +663,23 @@
   [data-kit='ask-more'] {
     display: none;
   }
+  /* but a prompt laid out only to v1's PROMPT_CUT has v1's Show all: the link under it (turns.js .more-btn) */
+  [data-kit='ask-more'][data-cut] {
+    display: inline;
+    margin-top: var(--space-2);
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--accent-ink);
+    font: inherit;
+    font-size: 12px;
+    font-weight: var(--fw-medium);
+    cursor: pointer;
+  }
+  [data-kit='ask-more'][data-cut]:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
   /* a turn's activity in words with a › is the phone apps' chip (their platform look): the browser keeps icon + count */
   [data-kit='tb-w'],
   [data-kit='tb-chev'] {
