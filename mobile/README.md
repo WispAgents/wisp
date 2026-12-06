@@ -31,7 +31,14 @@ android/app/src/main/java/dev/trywisp/mobile/
 
 `ios/` is the same page in a Capacitor iPhone app (ADR-0173): `npm run sync:ios` builds `web/` into `www/` and copies
 it in. Its native side is `ios/App/App/WispSshPlugin.swift`: wisp Cloud computers (device tokens in the Keychain),
-Safari for sign-in and the share sheet. SSH computers aren't in the iPhone app yet. There's no Xcode needed here:
+sign-in in Safari's view over the app (`openInApp`, closed by the page once allowed), the share sheet, and the page's
+notifications (`NotificationsPlugin`, the same `LocalNotifications` shapes as Android's `Notifications.java`). The
+keyboard resizes the page (`ViewController`), as Android's WebView does. SSH computers aren't in the iPhone app yet: its
+plugin lists no `trustHostKey`, so the page offers neither SSH nor *Stay connected* (`NativeBridge.ssh`).
+
+**Notifications on iPhone** come only while wisp is open or just left: iOS has no foreground service, so while a task
+is watched the app asks for the ~30 s an app may finish work in, then iOS suspends it. Push (APNs) isn't in this build;
+Settings → Notifications says so. There's no Xcode needed here:
 `.github/workflows/ios.yml` builds it on macOS, archives it signed on this repo's PRs, and uploads every main build to
 TestFlight (`gh workflow run ios` by hand). With Xcode, `npm run open:ios` opens the project.
 

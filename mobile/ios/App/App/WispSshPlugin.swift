@@ -1,7 +1,9 @@
 import Capacitor
 import Foundation
+import SafariServices
 import Security
 import UIKit
+import UserNotifications
 
 /// The iPhone app's native side of the bundle's bridge (mobile/web/src/bridge.ts), as
 /// mobile/android/.../WispSshPlugin.java is Android's (ADR-0173). The first iPhone app reaches wisp
@@ -24,19 +26,18 @@ public class WispSshPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "forgetComputer", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "connect", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "disconnect", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "trustHostKey", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "setStayConnected", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "getStayConnected", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "leave", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "watchTasks", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "secureGet", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "secureSet", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "secureRemove", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "openExternal", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "openInApp", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "closeInApp", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "share", returnType: CAPPluginReturnPromise),
     ]
 
     private static let listKey = "wisp.computers"
-    private static let stayKey = "wisp.stay"
     private static let tokenPrefix = "token/"
     private static let neverKept = ["token", "password"]
     private let lock = NSLock()
@@ -146,23 +147,65 @@ public class WispSshPlugin: CAPPlugin, CAPBridgedPlugin {
         call.resolve() // a grid computer holds nothing open here
     }
 
-    @objc func trustHostKey(_ call: CAPPluginCall) {
-        call.reject("The iPhone app has no SSH computers yet.")
-    }
-
-    // Settings → Phone → Stay connected: kept for the page; iOS has no foreground service to start.
-    @objc func setStayConnected(_ call: CAPPluginCall) {
-        UserDefaults.standard.set(call.getBool("on") ?? false, forKey: Self.stayKey)
-        call.resolve(["on": UserDefaults.standard.bool(forKey: Self.stayKey)])
-    }
-
-    @objc func getStayConnected(_ call: CAPPluginCall) {
-        call.resolve(["on": UserDefaults.standard.bool(forKey: Self.stayKey)])
-    }
+    // No trustHostKey, setStayConnected or getStayConnected: this app has no SSH computers, so the page (which reads
+    // the methods listed above) offers neither SSH nor Stay connected (IOS-04).
 
     // Android's Back with nothing left to close sends the app behind; an iPhone app never leaves itself.
     @objc func leave(_ call: CAPPluginCall) {
         call.resolve()
+    }
+
+    // MARK: watched tasks and tapped notifications (IOS-06, ADR-0178's iPhone side)
+
+    /// The one the bridge loaded: a tapped notification (NotificationsPlugin) reaches the page through it.
+    static weak var shared: WispSshPlugin?
+
+    override public func load() {
+        Self.shared = self
+        let nc = NotificationCenter.default
+        nc.addObserver(self, selector: #selector(wentBehind), name: UIApplication.didEnterBackgroundNotification, object: nil)
+        nc.addObserver(self, selector: #selector(cameBack), name: UIApplication.willEnterForegroundNotification, object: nil)
+    }
+
+    /// A tapped notification's target (a navigation Target, JSON): kept until the page listens, on a cold start.
+    static func opened(_ target: String) {
+        shared?.notifyListeners("open", data: ["target": target], retainUntilConsumed: true)
+    }
+
+    // iOS has no foreground service (Android's TunnelService). While the page watches tasks (running, asking, waiting
+    // on an approval) and the app goes behind, it asks iOS for the little time an app may finish work in (about 30 s),
+    // so a task that ends just after you leave still notifies; after that iOS suspends the app and nothing more comes
+    // until it's opened again. Push (APNs) is what reaches a suspended app; it isn't in this build.
+    private var watching = false
+    private var behind: UIBackgroundTaskIdentifier = .invalid
+
+    @objc func watchTasks(_ call: CAPPluginCall) {
+        let on = !(call.getString("title") ?? "").isEmpty
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.watching = on
+            if !on { self.endBehind() } else if UIApplication.shared.applicationState == .background { self.beginBehind() }
+        }
+        call.resolve()
+    }
+
+    @objc private func wentBehind() {
+        if watching { beginBehind() }
+    }
+
+    @objc private func cameBack() {
+        endBehind()
+    }
+
+    private func beginBehind() {
+        guard behind == .invalid else { return }
+        behind = UIApplication.shared.beginBackgroundTask(withName: "wisp.watch") { [weak self] in self?.endBehind() }
+    }
+
+    private func endBehind() {
+        guard behind != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(behind)
+        behind = .invalid
     }
 
     // MARK: the page's SecureStore
@@ -197,6 +240,46 @@ public class WispSshPlugin: CAPPlugin, CAPBridgedPlugin {
         }
         DispatchQueue.main.async {
             UIApplication.shared.open(url)
+            call.resolve()
+        }
+    }
+
+    /// The sign-in page over the app (IOS-07): Safari's own view controller, as Android's Custom Tab. It shares
+    /// nothing with the app's WKWebView and Google accepts it (it refuses embedded web views). The page closes it with
+    /// closeInApp once the code is allowed, so the person lands back in the app without switching apps.
+    private var inApp: SFSafariViewController?
+
+    @objc func openInApp(_ call: CAPPluginCall) {
+        guard let s = call.getString("url"), s.hasPrefix("https://") || s.hasPrefix("http://"), let url = URL(string: s) else {
+            call.reject("Not a web address.")
+            return
+        }
+        DispatchQueue.main.async { [weak self] in
+            guard let self, let vc = self.bridge?.viewController else {
+                call.reject("No screen to open it from.")
+                return
+            }
+            let show = {
+                let safari = SFSafariViewController(url: url)
+                safari.dismissButtonStyle = .cancel
+                safari.modalPresentationStyle = .pageSheet
+                self.inApp = safari
+                vc.present(safari, animated: true)
+                call.resolve()
+            }
+            // a second sign-in replaces the first page
+            if let old = self.inApp, old.presentingViewController != nil { old.dismiss(animated: false, completion: show) } else { show() }
+        }
+    }
+
+    @objc func closeInApp(_ call: CAPPluginCall) {
+        DispatchQueue.main.async { [weak self] in
+            guard let safari = self?.inApp else {
+                call.resolve()
+                return
+            }
+            self?.inApp = nil
+            if safari.presentingViewController != nil { safari.dismiss(animated: true) }
             call.resolve()
         }
     }
@@ -261,5 +344,92 @@ enum Keychain {
 
     static func remove(_ key: String) {
         SecItemDelete(query(key) as CFDictionary)
+    }
+}
+
+/// The page's notifications, as Android's Notifications.java: the same name and shapes as @capacitor/local-notifications
+/// (`schedule {notifications: [{id, title, body, extra}]}`, `removeDelivered`, `checkPermissions`/`requestPermissions`
+/// answering `{display}`), so @wisp/shell's capacitorPlatform needs nothing iPhone-specific, without the npm plugin
+/// (it would be Android's too, where this name is already taken). `id` is the note's tag (a task's id): a later note
+/// under it replaces the earlier one. `extra` is where a tap goes; the tap reaches the page as WispSsh's `open` (IOS-06).
+@objc(NotificationsPlugin)
+public class NotificationsPlugin: CAPPlugin, CAPBridgedPlugin, NotificationHandlerProtocol {
+    public let identifier = "NotificationsPlugin"
+    public let jsName = "LocalNotifications"
+    public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "schedule", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "removeDelivered", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "checkPermissions", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "requestPermissions", returnType: CAPPluginReturnPromise),
+    ]
+
+    override public func load() {
+        bridge?.notificationRouter.localNotificationHandler = self
+    }
+
+    private static func tag(_ v: Any?, _ i: Int) -> String {
+        if let s = v as? String, !s.isEmpty { return s }
+        if let n = v as? NSNumber { return n.stringValue }
+        return "wisp-\(i)"
+    }
+
+    @objc func schedule(_ call: CAPPluginCall) {
+        let list = call.getArray("notifications") ?? []
+        var ids: [[String: Any]] = []
+        for (i, item) in list.enumerated() {
+            guard let n = item as? [String: Any] else { continue }
+            let tag = Self.tag(n["id"], i)
+            let content = UNMutableNotificationContent()
+            content.title = (n["title"] as? String) ?? "wisp"
+            content.body = (n["body"] as? String) ?? ""
+            content.sound = .default
+            content.threadIdentifier = tag
+            if let extra = n["extra"], !(extra is NSNull), JSONSerialization.isValidJSONObject(extra),
+               let data = try? JSONSerialization.data(withJSONObject: extra), let target = String(data: data, encoding: .utf8) {
+                content.userInfo = ["target": target]
+            }
+            UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: tag, content: content, trigger: nil))
+            ids.append(["id": tag])
+        }
+        call.resolve(["notifications": ids])
+    }
+
+    @objc func removeDelivered(_ call: CAPPluginCall) {
+        let tags = (call.getArray("notifications") ?? []).enumerated().compactMap { i, n in (n as? [String: Any]).map { Self.tag($0["id"], i) } }
+        UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: tags)
+        call.resolve()
+    }
+
+    private func display(_ call: CAPPluginCall) {
+        UNUserNotificationCenter.current().getNotificationSettings { s in
+            let d: String
+            switch s.authorizationStatus {
+            case .authorized, .provisional, .ephemeral: d = "granted"
+            case .denied: d = "denied"
+            default: d = "prompt"
+            }
+            call.resolve(["display": d])
+        }
+    }
+
+    @objc override public func checkPermissions(_ call: CAPPluginCall) {
+        display(call)
+    }
+
+    @objc override public func requestPermissions(_ call: CAPPluginCall) {
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { [weak self] _, _ in
+            self?.display(call)
+        }
+    }
+
+    // In front: the banner shows too (the page posts only for a task you aren't looking at).
+    public func willPresent(notification: UNNotification) -> UNNotificationPresentationOptions {
+        [.banner, .list, .sound]
+    }
+
+    public func didReceive(response: UNNotificationResponse) {
+        if let target = response.notification.request.content.userInfo["target"] as? String {
+            WispSshPlugin.opened(target)
+        }
     }
 }

@@ -151,6 +151,21 @@ describe('the new platform calls', () => {
     expect(old.opened).toEqual(['https://example.com/c']);
   });
 
+  // IOS-07: the iPhone app's sign-in left for the Safari app; its own plugin's openInApp (SFSafariViewController over
+  // the app, closed by the page once allowed) comes first, as Android's Custom Tab does
+  it('the_iphone_app_opens_sign_in_over_the_app_through_its_own_plugin', () => {
+    const own: unknown[] = [];
+    const browser: unknown[] = [];
+    const app = fakeWindow({ cap: native('ios', { WispSsh: { openInApp: async (a) => void own.push(a) }, Browser: { open: async (a) => void browser.push(a) } }) });
+    detectPlatform(app).openInApp('https://grid.trywisp.dev/auth/apple/start');
+    expect(own).toEqual([{ url: 'https://grid.trywisp.dev/auth/apple/start' }]);
+    expect(browser).toEqual([]);
+    expect(app.opened).toEqual([]);
+    // IOS-06: its notes come only while it runs (no push yet): Settings says so; Android's and the browser's don't
+    expect(detectPlatform(app).notifyOnlyOpen).toBe(true);
+    expect(detectPlatform(fakeWindow({ cap: native('android') })).notifyOnlyOpen).toBeUndefined();
+  });
+
   // the owner (2026-11-19): links from the desktop app didn't reach the browser. The shell sends a window.open out
   // (desktop/src-tauri main.rs on_new_window); the page's opener IPC is refused (capability.json), and a window.open
   // made only after that refusal comes after the click, where a webview may hold it as an unasked popup.
@@ -350,13 +365,14 @@ describe('notifications in the browser', () => {
 });
 
 // The Android app posted every note under a random id, so a task's later note sat beside its earlier one, and none
-// went when you opened the task: the tag is the id now, and the app's plugin takes a note away by it
-describe('notifications in the Android app', () => {
-  it('a_notes_tag_is_its_id_and_a_note_without_one_gets_a_string_id', async () => {
+// went when you opened the task: the tag is the id now, and the app's plugin takes a note away by it. The iPhone app
+// (IOS-06) has its own plugin under the same name, taking the same string tags.
+describe('notifications in the phone apps', () => {
+  it.each(['android', 'ios'] as const)('a_notes_tag_is_its_id_and_a_note_without_one_gets_a_string_id (%s)', async (kind) => {
     const scheduled: { id: unknown }[] = [];
     const removed: unknown[] = [];
     const w = fakeWindow({
-      cap: native('android', {
+      cap: native(kind, {
         LocalNotifications: {
           schedule: async (a) => void scheduled.push(...(a as { notifications: { id: unknown }[] }).notifications),
           removeDelivered: async (a) => void removed.push(a),

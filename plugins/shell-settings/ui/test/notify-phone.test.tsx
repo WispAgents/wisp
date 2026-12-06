@@ -14,7 +14,7 @@ afterEach(() => {
 
 const tick = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
 
-function mount(o: { now: Permission; asked: Permission }) {
+function mount(o: { now: Permission; asked: Permission; onlyOpen?: boolean }) {
   const wrote: { key: string; value: Json }[] = [];
   const asks: string[] = [];
   const rows = new Map<string, ReturnType<typeof signal<{ value: Json } | undefined>>>();
@@ -31,6 +31,7 @@ function mount(o: { now: Permission; asked: Permission }) {
   };
   const platform = {
     phone: true,
+    ...(o.onlyOpen && { notifyOnlyOpen: true }),
     notifyPermission: async () => o.now,
     requestNotify: async () => {
       asks.push('asked');
@@ -74,4 +75,15 @@ test('a_phone_that_refused_says_where_to_allow_it_and_writes_nothing', async () 
   await tick();
   expect(m.wrote).toEqual([]);
   expect(m.host.textContent).toContain("in your phone's Settings");
+});
+
+// IOS-06: the iPhone app notifies only while wisp is open or just left (no push yet): its hint says so, Android's doesn't
+test('the_iphone_says_when_its_notifications_come_and_android_says_nothing_more', async () => {
+  const ios = mount({ now: 'granted', asked: 'granted', onlyOpen: true });
+  await tick();
+  expect(ios.host.textContent).toContain('while wisp is open or just closed');
+  document.body.innerHTML = '';
+  const android = mount({ now: 'granted', asked: 'granted' });
+  await tick();
+  expect(android.host.textContent).not.toContain('while wisp is open');
 });
