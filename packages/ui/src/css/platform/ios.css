@@ -189,6 +189,10 @@
     min-width: 0;
   }
   :root[data-platform='ios'] [data-kit='app-bar-actions'] > [data-kit='toolbar'] { height: var(--bar-h); }
+  /* every action pinned (TopAppBar's data-pins: a task page's head), so none folds into ⋯: they keep their width and the
+     title shrinks to its ellipsis rather than run under them */
+  :root[data-platform='ios'] [data-kit='app-bar-row'][data-pins] { grid-template-columns: minmax(auto, 1fr) minmax(0, max-content) minmax(max-content, 1fr); }
+  :root[data-platform='ios'] [data-kit='app-bar-row'][data-pins] > [data-kit='app-bar-actions'] { min-width: max-content; }
   /* bar buttons: plain, in the tint, 44 pt targets, dimmed while pressed (no background) */
   :root[data-platform='ios'] [data-kit='app-bar-row'] [data-kit='icon-button'],
   :root[data-platform='ios'] [data-kit='app-bar-row'] [data-kit='button'],
