@@ -793,7 +793,12 @@ mod tests {
 
     #[test]
     fn an_id_names_a_simulator_or_nothing() {
-        assert_eq!(udid_of("ios:AB-12").ok().as_deref(), Some("AB-12"));
+        // off a Mac a simulator's id is still read as one, and says it needs a Mac
+        if cfg!(target_os = "macos") {
+            assert_eq!(udid_of("ios:AB-12").ok().as_deref(), Some("AB-12"));
+        } else {
+            assert!(udid_of("ios:AB-12").is_err_and(|e| e.message == NO_MAC));
+        }
         assert!(udid_of("android:emulator-5554").is_err());
         assert!(is_android("android:emulator-5554") && is_android("avd:Pixel_9") && !is_android("ios:AB"));
         assert!(udid_of("ios:../x").is_err());

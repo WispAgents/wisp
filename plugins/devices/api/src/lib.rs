@@ -282,7 +282,7 @@ impl Command for Screenshot {
     type Out = Shot;
 }
 
-/// What an agent asks of a device (`wisp_device`). Which device: `device` (an id from `list`), or the one this task
+/// What an agent asks of a device. Which device: `device` (an id from `list`), or the one this task
 /// shows, or the only one booted.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
