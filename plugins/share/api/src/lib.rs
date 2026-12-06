@@ -193,6 +193,8 @@ macro_rules! command {
     };
 }
 
+pub mod guest;
+
 command!(PreviewCmd = "share.preview" ["share:make"] read yes : ShareArgs => Preview; typed);
 command!(Make = "share.bundle" ["share:make"] : ShareArgs => Bundle; typed);
 command!(Open = "share.open" ["share:open"] read yes : OpenArgs => Opened; typed);

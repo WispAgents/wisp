@@ -13,6 +13,8 @@ ed25519-dalek.workspace = true
 rand.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+# a guest link's token is kept as its SHA-256 (ADR-0181), as the grid keeps it
+sha2.workspace = true
 # the scrub and the signing run on the blocking pool (perf audit 2026-11-19 #8)
 tokio.workspace = true
 tracing.workspace = true

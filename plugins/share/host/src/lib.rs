@@ -31,6 +31,8 @@ use wisp_share_core::{Scrub, canonical, counts, scrub, secret_env};
 pub use wisp_share_api::PLUGIN_ID;
 
 mod calls;
+mod guest;
+mod guest_page;
 mod link;
 
 /// The secret this wisp signs shares with (`share/key`: a 32-byte ed25519 seed, base64).
@@ -346,6 +348,7 @@ impl Plugin for SharePlugin {
         s.command::<SendCmd, _, _>(|ctx, call, a| async move { send(&ctx, &call, a).await });
         s.command::<Destinations, _, _>(|ctx, _call, _a| async move { Ok(destinations(&ctx).await) });
         link::register(s);
+        guest::register(s);
         Ok(())
     }
 }
