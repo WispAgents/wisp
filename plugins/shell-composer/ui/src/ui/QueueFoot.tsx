@@ -52,6 +52,13 @@ export default function QueueFoot(props: ExtensionProps): JSX.Element {
     // the item that started it: its words, queued before it started (never a follow-up typed since)
     return live ? q.filter((x) => !(x.text === live.prompt && (x.at ?? 0) <= (live.started_at ?? 0))) : q;
   });
+  // a message's sending task (ADR-0183): its title on this task's computer, read as the row draws
+  const taskName = (id: string): string | undefined => {
+    const k = key();
+    if (!k) return undefined;
+    const t = c.entities.peek<{ title?: string }>(KIND.session, `${k.slice(0, k.indexOf(':'))}:${id}` as EntityKey)?.title?.trim();
+    return t === '' ? undefined : t;
+  };
   // the harness as it calls itself (v1: "after Claude Code finishes"), from the harness plugins' registrations
   const harnesses = useSignal(useShellContext().harnesses());
   const harnessName = (id: string): string => harnesses().find((h) => h.id === id)?.name ?? id;
@@ -102,6 +109,7 @@ export default function QueueFoot(props: ExtensionProps): JSX.Element {
         name={harnessName(row()()?.agent ?? body().agent ?? '')}
         confirm={confirm}
         refocus={() => undefined}
+        taskName={taskName}
         actions={{
           now: (id) => run((k) => c.run(queueNow, { session: k, item: id })),
           edit: (id, text) => run((k) => c.run(queueEdit, { session: k, item: id, text })),

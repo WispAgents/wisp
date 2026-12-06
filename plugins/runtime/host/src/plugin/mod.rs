@@ -41,6 +41,7 @@ macro_rules! cmd {
     }};
 }
 
+mod agent_message;
 mod agent_task;
 mod agent_tools;
 mod create;
@@ -80,6 +81,7 @@ fn commands(s: &mut Setup, slot: &Slot) -> Arc<wisp_resources_api::StoredKind> {
     let brief: Arc<dyn wisp_runtime_api::points::PromptPart> = Arc::new(crate::kinds::Brief);
     s.contribute(&wisp_runtime_api::points::PROMPT, brief);
     agent_task::setup(s, slot, made_kinds.project.clone(), made_kinds.team.clone());
+    agent_message::setup(s, slot);
     create::create_and_follow_up(s, slot, made_kinds);
     trial::trial(s, slot);
     specs::specs(s, slot);

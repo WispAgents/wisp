@@ -4,7 +4,7 @@
 import '../i18n/lazy.ts';
 import { Show, createMemo, getOwner, on, onCleanup, runWithOwner, untrack, type JSX, type Accessor } from 'solid-js';
 import { entityKey, type EntityKey, type PeerId } from '@wisp/client';
-import { Answer, Button, RateButtons, TurnView, WhyForm, WorkingPanel, type EnvReveal } from '@wisp/ui';
+import { Answer, Button, RateButtons, TurnView, WhyForm, WorkingPanel, useSignal, type EnvReveal } from '@wisp/ui';
 import { Slot } from '../slot.tsx';
 import { changeFigures, duration, ticking, trailActs } from './rows-view.ts';
 import { readComments } from './comment-text.ts';
@@ -23,7 +23,8 @@ import type { useShell } from '../context.tsx';
 import type { useChatSettings } from './chat-settings.ts';
 import type { Runner } from './runner.ts';
 import type { StepOpen } from './step-open.ts';
-import type { SessionRow } from '../rows.ts';
+import { SESSION, type SessionRow } from '../rows.ts';
+import { senderName, taskSender } from './task-message.ts';
 import { ACT_ICON, through, type EventRow, type TurnBody, type TurnRow } from './task-rows.ts';
 import { actionCount } from './transcript-group.ts';
 
@@ -112,6 +113,19 @@ export function renderTaskTurn(c: TurnCtx, tr: () => TurnRow): JSX.Element {
   const tokens = () => (b.stats?.inputTokens ?? 0) + (b.stats?.outputTokens ?? 0);
   // a follow-up with comments on lines: the cards over the words typed with them (v1 sentComments)
   const sent = readComments(turn.prompt);
+  // a message another task sent (ADR-0183): the sender's live title, from this computer's tasks (a turn's `by` never changes)
+  const fromId = taskSender(untrack(() => b.by));
+  const fromRow = fromId === undefined ? undefined : useSignal(shell.client.entities.row<SessionRow>(SESSION, entityKey(peer, fromId)));
+  const from = (): { label: string; name: string; title: string; onOpen?: () => void } | undefined => {
+    if (fromId === undefined) return undefined;
+    const r = fromRow?.();
+    return {
+      label: t('shell.task.messageFrom'),
+      name: senderName(fromId, r?.title),
+      title: fromId,
+      ...(r && { onOpen: () => shell.navigate({ t: 'openTask', id: entityKey(peer, fromId) as never }) }),
+    };
+  };
   // comments on this answer (v1 comments.js): words or a whole block, for the next follow-up
   const comment = answerComments({ shell, client: (pl) => clients.client(pl), task: key, turn: turn.id, of: () => (turn.id === turns().at(-1)?.id ? undefined : sent.rest) });
   // what a step printed of a .env file: masked, revealed per task (env-reveal.ts)
@@ -269,6 +283,7 @@ export function renderTaskTurn(c: TurnCtx, tr: () => TurnRow): JSX.Element {
             />
           ),
         })}
+        {...((f) => (f ? { from: f } : {}))(from())}
         prompt={sent.rest}
         {...((b.attachments ?? []).length > 0 && {
           attachments: (b.attachments ?? []).map((a) => ({

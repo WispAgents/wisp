@@ -91,6 +91,9 @@ export interface TurnViewProps {
   /** the turn's id (`data-turn`): a task's kept place is held by the turn at the top (v1 split.js). Additive (2026-11-12). */
   readonly id?: string;
   readonly prompt: string;
+  /** a message another task sent (ADR-0183, the owner's pick B): the ask is a card on the left, headed "Message from"
+   *  and the task's name, which opens it. Additive (2026-12-06). */
+  readonly from?: { readonly label: string; readonly name: string; readonly title?: string; readonly onOpen?: () => void };
   /** the comments the prompt went out with, as cards over its words (v1 comments.js sentComments). Additive (2026-11-12). */
   readonly askNotes?: readonly { readonly n: number; readonly on: string; readonly removed?: boolean; readonly removedLabel?: string; readonly say: string }[];
   /** the files the prompt went out with (v1 turns.js .ask-atts): a picture as a thumbnail that opens full screen, any
@@ -161,7 +164,18 @@ export function TurnView(props: TurnViewProps): JSX.Element {
   const cut = (): boolean => (props.prompt ?? '').length > PROMPT_CUT && !wholeAsk();
   return (
     <article ref={menu.bind} data-kit="turn" data-turn={props.id} data-live={flag(props.live !== undefined || props.working !== undefined)} data-latest={flag(props.latest)} data-chat={flag(props.chat)}>
-      <div data-kit="ask">
+      <div data-kit="ask" data-from={flag(props.from !== undefined)}>
+        <Show when={props.from}>
+          {(f) => (
+            <div data-kit="ask-from" data-part="turn.from">
+              <Icon name="discuss" />
+              <span data-kit="ask-from-label">{f().label}</span>
+              <button type="button" data-kit="ask-from-task" title={f().title ?? f().name} disabled={!f().onOpen} onClick={() => f().onOpen?.()}>
+                {f().name}
+              </button>
+            </div>
+          )}
+        </Show>
         <Show when={(props.askNotes ?? []).length > 0}>
           <ol data-kit="ask-notes" data-part="turn.notes">
             <For each={props.askNotes}>

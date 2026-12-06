@@ -28,6 +28,7 @@ pub mod setup;
 pub mod step_find;
 pub mod summary;
 pub mod tags;
+pub mod task_message;
 pub mod task_usage;
 pub mod team;
 pub mod tool_stats;

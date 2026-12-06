@@ -39,6 +39,8 @@ export interface QueuedRowProps extends KitProps {
   /** what it waits for: Next · after Claude Code finishes / Held after Stop / Queued #2 */
   readonly tag: string;
   readonly text: string;
+  /** who sent it, when another task did (ADR-0183, pick B): a chip with that task's name after the tag. Additive. */
+  readonly chip?: { readonly text: string; readonly title?: string };
   /** held after a Stop: the tag reads quieter */
   readonly held?: boolean;
   /** two or more: the grip that moves it (a drag of a row's height per step, or ↑/↓) */
@@ -157,6 +159,13 @@ export function QueuedRow(props: QueuedRowProps): JSX.Element {
       <span data-kit="cq-tag" data-part={sub(part(), 'tag')}>
         {props.tag}
       </span>
+      <Show when={props.chip}>
+        {(c) => (
+          <span data-kit="cq-chip" data-part={sub(part(), 'chip')} title={c().title ?? c().text}>
+            {c().text}
+          </span>
+        )}
+      </Show>
       <Show
         when={props.edit}
         fallback={

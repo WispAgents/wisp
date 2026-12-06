@@ -9,6 +9,7 @@ import { ContextMenu, QueuedAction, QueuedList, QueuedRow, TextArea, reordered, 
 import type { Env } from '../env.ts';
 import { canCombineNext, combinableAll, editable, moved, quote, tagOf } from '../model/queue.ts';
 import { plain } from '../text/mentions.ts';
+import { taskSender } from '../model/task-message.ts';
 import type { QueueItem, Row } from '../types.ts';
 import '../i18n/lazy.ts';
 
@@ -34,6 +35,8 @@ export interface QueueListProps {
   readonly confirm: (text: string) => Promise<boolean>;
   /** Escape in an edit puts focus back in the reply box */
   readonly refocus: () => void;
+  /** a task's name by its id (a message another task sent, ADR-0183); none: it is gone */
+  readonly taskName?: (id: string) => string | undefined;
 }
 
 function EditBox(p: { readonly env: Env; readonly text: string; readonly onDone: (text: string | undefined) => void }): JSX.Element {
@@ -137,6 +140,7 @@ export function QueueList(p: QueueListProps): JSX.Element {
                 part="composer.queue.row"
                 tag={tag()}
                 text={plain(q().text)}
+                {...((id) => (id === undefined ? {} : { chip: { text: p.taskName?.(id) ?? id.slice(0, 8), title: id } }))(taskSender(q().by))}
                 held={p.held}
                 edit={edit()}
                 onMenu={() => setTarget(q().id)}

@@ -578,6 +578,10 @@ pub fn transcript(app: &App, t: &Transcript, w: u16) -> (Vec<Line<'static>>, Vec
         if !out.is_empty() {
             out.push((Line::from(""), None));
         }
+        if let Some(m) = message_from(app, s(turn, "by")) {
+            // a message another task sent (ADR-0183): who sent it, over its words
+            out.push((Line::from(Span::styled(format!(" {}", cut(&m, wu.saturating_sub(1))), Style::default().fg(th.accent_ink))), None));
+        }
         if !prompt.is_empty() {
             // the prompt as a band: `›` and the text on bg-2, the full width, wrapped inside the band
             let inner = wu.saturating_sub(3);
@@ -1154,15 +1158,27 @@ fn view(f: &mut Frame<'_>, app: &App, id: &str, r: Rect) {
     f.render_widget(Paragraph::new(lines), inner);
 }
 
+/// A message another task sent (ADR-0183, `by: "task:<id>"`): "Message from <its title>", or its short id once it's gone.
+fn message_from(app: &App, by: &str) -> Option<String> {
+    let id = by.strip_prefix("task:").filter(|i| !i.is_empty())?;
+    let title = app.tasks.rows.get(id).map(|t| s(t, "title").trim().to_owned()).filter(|t| !t.is_empty());
+    Some(format!("Message from {}", title.unwrap_or_else(|| id.chars().take(8).collect())))
+}
+
 fn queue_lines(app: &App, w: usize) -> Vec<Line<'static>> {
     let th = &app.th;
     let mut out: Vec<Line<'static>> = Vec::new();
     let queued = app.open.as_ref().map(Transcript::queue).unwrap_or_default();
-    for (i, (_, text)) in queued.iter().enumerate() {
-        out.push(Line::from(vec![
-            Span::styled(format!("{} queued  ", i + 1), th.dim()),
-            Span::styled(cut(text.lines().next().unwrap_or_default(), w.saturating_sub(12)), th.text()),
-        ]));
+    for (i, (_, text, by)) in queued.iter().enumerate() {
+        let mut spans = vec![Span::styled(format!("{} queued  ", i + 1), th.dim())];
+        // a message another task sent (ADR-0183): its sender first, as the GUI's chip
+        let from = message_from(app, by).map(|m| format!("{}  ", cut(&m, w / 2)));
+        let left = w.saturating_sub(12 + from.as_deref().map_or(0, |f| f.chars().count()));
+        if let Some(f) = from {
+            spans.push(Span::styled(f, Style::default().fg(th.accent_ink)));
+        }
+        spans.push(Span::styled(cut(text.lines().next().unwrap_or_default(), left), th.text()));
+        out.push(Line::from(spans));
     }
     for (_, text) in &app.sending {
         out.push(Line::from(vec![

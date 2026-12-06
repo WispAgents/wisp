@@ -44,6 +44,8 @@ pub const CAPPED_OFF: &[&str] = &[
     "wisp_connectors",
     "wisp_connector_add",
     "wisp_connector_signin",
+    // a channel's capped task speaks only to its own task (capabilities.json refuses `runtime:agent.message` too)
+    "wisp_message",
 ];
 /// The tools for writing a plugin (v1's spell tools): only a Cast task's agent has them (v1 `info.spells`), so
 /// they don't add to every other agent's list.
@@ -258,6 +260,15 @@ mod tests {
     fn names(info: &SessionInfo) -> Vec<String> {
         let list: Vec<serde_json::Value> = serde_json::from_str(&format!("[{}]", agent_list(table().unwrap(), info))).unwrap();
         list.iter().filter_map(|x| x["name"].as_str().map(str::to_owned)).collect()
+    }
+
+    /// ADR-0183: every task's agent has `wisp_message`, except a channel's capped task and a read-only side discussion.
+    #[test]
+    fn wisp_message_is_offered_to_a_tasks_agent_but_not_a_capped_or_read_only_one_adr_0183() {
+        assert!(names(&SessionInfo::default()).contains(&"wisp_message".to_owned()));
+        assert!(!names(&SessionInfo { capped: true, ..SessionInfo::default() }).contains(&"wisp_message".to_owned()));
+        assert!(!names(&SessionInfo { read_only: true, ..SessionInfo::default() }).contains(&"wisp_message".to_owned()));
+        assert_eq!(not_offered("wisp_message", &SessionInfo { capped: true, ..SessionInfo::default() }, None), Some(Refusal::Capped));
     }
 
     #[test]

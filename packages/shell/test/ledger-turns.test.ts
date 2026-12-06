@@ -2,7 +2,7 @@
 // its status and hero, wisp's notices told apart from the user's prompts, and the paths and Shipped read the same from
 // a whole turn and from the window's stub of it.
 import { describe, expect, it } from 'vitest';
-import { clause, isNotice, ledgerTurn, outcomeOf, shippedOf, type TurnLike } from '@wisp/shell/pure';
+import { clause, isNotice, ledgerTurn, outcomeOf, senderName, shippedOf, taskSender, type TurnLike } from '@wisp/shell/pure';
 
 const row = (o: Partial<TurnLike> = {}, body: TurnLike['body'] = {}): TurnLike => ({ id: 't1', idx: 4, prompt: 'fix it\nplease', started_at: 1000, status: 'done', body, ...o });
 const kind = (by: string): string => `<${by}>`;
@@ -20,6 +20,14 @@ describe('ledger turns', () => {
     expect(ledgerTurn(row({}, { by: 'later' }), kind).notice).toBe('<later>');
     expect(ledgerTurn(row({ prompt: '' }, { by: 'wisp' }), kind).notice).toBe('<wisp>');
     expect('notice' in ledgerTurn(row({}, { by: 'step' }), kind)).toBe(false);
+  });
+
+  // ADR-0183: a message another task sent is `by: "task:<id>"`, a notice whose sender reads as its title or short id
+  it('a_message_from_another_task_is_a_notice_named_by_its_sender_adr_0183', () => {
+    expect(isNotice('task:01a2480a27d4')).toBe(true);
+    expect([taskSender('task:01a2480a27d4'), taskSender('task:'), taskSender('lead'), taskSender(undefined)]).toEqual(['01a2480a27d4', undefined, undefined, undefined]);
+    expect([senderName('01a2480a27d4', 'iPhone TestFlight'), senderName('01a2480a27d4', ' '), senderName('01a2480a27d4', undefined)]).toEqual(['iPhone TestFlight', '01a2480a', '01a2480a']);
+    expect(ledgerTurn(row({}, { by: 'task:01a2' }), kind).notice).toBe('<task:01a2>');
   });
 
   it('a_notices_kind_is_its_first_clause_cut_at_48', () => {

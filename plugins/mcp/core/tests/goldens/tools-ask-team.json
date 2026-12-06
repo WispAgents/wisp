@@ -917,6 +917,31 @@
   }
  },
  {
+  "name": "wisp_message",
+  "description": "Leave a message for another of the user's wisp tasks (find them with wisp_sessions): a note, a hand-off, a question for that task's agent. It waits in that task's queue and runs when the task is free (now: true interrupts it), marked as from this task, and the user sees it there. That task's agent answers with wisp_message to this task. For acting on a task as the user would (stop, done, archive, a follow-up in the user's name), use wisp_task.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "task": {
+     "type": "string",
+     "description": "The task id."
+    },
+    "text": {
+     "type": "string",
+     "description": "The message."
+    },
+    "now": {
+     "type": "boolean",
+     "description": "Interrupt the task's run instead of waiting for it. Default false."
+    }
+   },
+   "required": [
+    "task",
+    "text"
+   ]
+  }
+ },
+ {
   "name": "delegate",
   "description": "Hand tasks to your subagents (separate coding agents the user picked, each on its own harness and model). Tasks in one call run in parallel in your working folder. By default the call waits until every task finishes and returns each report plus the files it changed; wait=false returns delegation ids at once. Delegating to a subagent again continues its conversation. Use this instead of any built-in subagent or task tool. A task can name a subagent of the team, or create one on the fly: agent (a harness), with model, effort and machine (to run it on one of the user's machines; wisp_available lists harnesses and machines) and a name; pass that name again to continue it. Create them when the user asks for subagents (\"have codex review it\", \"run the tests on my devbox\") or when parallel work on other harnesses pays off. A subagent on another machine gets a copy of your folder (wisp carries it: no commit or push needed): name files by their path in the folder, not absolute paths, and paste in what stays behind (git-ignored files, files outside the folder).\n\nThe team:\n- reviewer: codex · gpt-5 · high thinking — use for: code review\n- x ×2 (parallel copies x#1, x#2): claude · default model · on devbox",
   "inputSchema": {

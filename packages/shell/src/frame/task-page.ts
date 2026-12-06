@@ -31,6 +31,7 @@ import { harnessOf } from './harness.ts';
 import { placeIn, taskSteps, type TaskSteps } from './task-step.ts';
 import { isStub, turnOpener } from './turn-window.ts';
 import { NOTICE_KINDS, ledgerTurn } from './ledger-turns.ts';
+import { taskSender } from './task-message.ts';
 import type { LedgerTurn } from '@wisp/ui/pure';
 import { TELEMETRY_TOPIC, feedbackOn } from './feedback-on.ts';
 import type { EventRow, TurnBody, TurnRow } from './task-rows.ts';
@@ -200,7 +201,10 @@ export function useTaskPage(props: { readonly id: string; readonly onBack?: () =
   const { openOf, findEnvs, drawnRows, finding, copyTurn, findTurns, openFind, closeFind, goFind, chatStepsOf } = useTaskFind({
     shell, t, chat, turns, stepsOf, fold, showEarlier, openTurn, openLedgerTurn, opener, showStream, setTaskTranscript, bodyEl: () => bodyEl, scrollCtrl: () => scrollCtrl,
   });
-  const noticeKind = (by: string): string => t((NOTICE_KINDS as readonly string[]).includes(by) || by === 'wisp' ? `shell.ledger.by.${by}` : 'shell.ledger.by.other', { by });
+  const noticeKind = (by: string): string =>
+    taskSender(by) !== undefined
+      ? t('shell.ledger.by.task')
+      : t((NOTICE_KINDS as readonly string[]).includes(by) || by === 'wisp' ? `shell.ledger.by.${by}` : 'shell.ledger.by.other', { by });
   // each row read once per row object: a patch to one turn re-reads that one (no full-list work per event, ADR-0011)
   const seen = new WeakMap<TurnRow, LedgerTurn>();
   const ledger = createMemo(

@@ -363,6 +363,10 @@
         "title": "An agent acts on another task (wisp_task)"
       },
       {
+        "id": "runtime.agent.message",
+        "title": "An agent leaves a message for another task (wisp_message)"
+      },
+      {
         "id": "runtime.profiles",
         "title": "Agent profiles",
         "readOnly": true
@@ -485,6 +489,7 @@
       { "key": "runtime.teams", "type": "json", "default": [], "title": "Delegate's saved teams (presets): [{ id, name, members: [{ name, agent, model?, effort?, use?, count?, machine? }] }]; Presets picks one, Save as preset keeps one (v1 config.teams)" },
       { "key": "runtime.limitWait", "type": "bool", "default": false, "title": "Wait for the reset: a task at its usage limit carries on by itself after the reset, in the same conversation" },
       { "key": "runtime.vendorDown", "type": "bool", "default": false, "title": "Vendor down: when one harness fails the same way on 3 or more tasks (model at capacity, server errors, account turned away), offer to move them all to another vendor in one click, and tell your phone" },
+      { "key": "runtime.taskMessages", "type": "bool", "default": false, "title": "Messages between tasks: an agent may leave a message for another of your tasks (wisp_message); it waits in that task's queue, marked as from the task that sent it" },
       { "key": "runtime.followUp", "type": "enum", "values": ["interrupt", "queue"], "default": "interrupt", "title": "A follow-up while a task works: interrupt it, or queue after it" },
       { "key": "runtime.setupAnswerSets", "type": "json", "default": [], "title": "The API keys' capability sets (custom:<name>) you let answer an agent's setup cards (ADR-0113): none unless you list them" }
     ]

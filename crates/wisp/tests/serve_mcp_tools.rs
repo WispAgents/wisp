@@ -512,6 +512,65 @@ async fn wisp_task_refuses_this_task_itself() {
     a.serve.stop();
 }
 
+/// ADR-0183: `wisp_message` is off until the user turns it on; on, a message to a free task runs there at once as a
+/// follow-up `by: "task:<sender>"`, its harness told who sent it; that task's agent answers the same way and, the
+/// sender being busy, the answer waits in its queue. Itself, a missing task and an archived one are refused.
+#[tokio::test(flavor = "multi_thread")]
+async fn wisp_message_goes_to_another_task_and_comes_back_adr_0183() {
+    let a = Agent::start("mcp-message").await;
+    let made = a.api.cmd("runtime.create", json!({ "prompt": "the other half", "cwd": a.dir.join("proj"), "agent": "claude" })).await;
+    let b = made["id"].as_str().unwrap().to_owned();
+    a.api.until(&b, "its turn running", |t| t.len() == 1 && t[0]["status"] == "running").await;
+    a.api.cmd("runtime.stop", json!({ "id": b })).await;
+    a.api.until(&b, "its turn over", |t| t.len() == 1 && ended(&t[0])).await;
+    let (t, err) = a.call("wisp_message", json!({ "task": b, "text": "build 214 is up" })).await;
+    assert!(err && t.contains("Messages between tasks are off. The user turns them on in Settings"), "{t}");
+    assert_eq!(a.api.turns(&b).await.len(), 1, "nothing was sent while off");
+    a.api.cmd("settings.set", json!({ "key": "runtime.taskMessages", "value": true })).await;
+    let (t, err) = a.call("wisp_message", json!({ "task": "nope", "text": "hi" })).await;
+    assert!(err && t.contains("No task `nope` on this computer."), "{t}");
+    let (t, err) = a.call("wisp_message", json!({ "task": a.id, "text": "hi" })).await;
+    assert!(err && t.contains("That is this task."), "{t}");
+    // B is free: it runs now, as a message from A
+    let (t, err) = a.call("wisp_message", json!({ "task": format!("wisp:{b}"), "text": "  build 214 is up\n" })).await;
+    assert!(!err && t.contains(&format!("(`{b}`): it runs now.")) && t.contains(&format!("wisp_message to `{}`", a.id)), "{t}");
+    let turns = a.api.until(&b, "the message's turn", |t| t.len() == 2).await;
+    assert_eq!((turns[1]["prompt"].as_str(), turns[1]["by"].as_str()), (Some("build 214 is up"), Some(format!("task:{}", a.id).as_str())));
+    let rec = a.dir.join("rec").join("claude.jsonl");
+    let runs = until_records(&rec, "B's second run", |r| r.len() >= 3).await;
+    let heard = runs.last().unwrap().to_string();
+    assert!(
+        heard.contains("A message from another wisp task") && heard.contains(&format!("call wisp_message with task `{}`", a.id)),
+        "{heard}"
+    );
+    // B answers A, which is still working: it waits in A's queue
+    let b_token = common::wisp_token(runs.last().unwrap());
+    let r = a
+        .api
+        .http
+        .post(format!("http://127.0.0.1:{}/api/mcp", a.port))
+        .header("content-type", "application/json")
+        .header("x-wisp-token", &b_token)
+        .header("x-wisp-session", &b)
+        .body(json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "wisp_message", "arguments": { "task": a.id, "text": "on it" } } }).to_string())
+        .send()
+        .await
+        .unwrap();
+    let back: Value = serde_json::from_slice(&r.bytes().await.unwrap()).unwrap();
+    let said = back["result"]["content"][0]["text"].as_str().unwrap_or_default().to_owned();
+    assert!(said.contains("it is queued and runs when that task is free"), "{back}");
+    let me = a.api.cmd("runtime.get", json!({ "id": a.id })).await;
+    let queue = me["queue"].as_array().cloned().unwrap_or_default();
+    assert!(queue.iter().any(|q| q["text"] == "on it" && q["by"] == format!("task:{b}")), "{me}");
+    // an archived task
+    a.api.cmd("runtime.stop", json!({ "id": b })).await;
+    a.api.until(&b, "its turn over", |t| ended(&t[t.len() - 1])).await;
+    a.api.cmd("runtime.archive", json!({ "id": b, "archived": true })).await;
+    let (t, err) = a.call("wisp_message", json!({ "task": b, "text": "still there?" })).await;
+    assert!(err && t.contains("is archived. The user unarchives it"), "{t}");
+    a.serve.stop();
+}
+
 // ---- writing an untrusted plugin (ADR-0048): v1's spell tools in their v2 form ----
 
 const PLUGIN_TOOLS: [&str; 4] = ["wisp_plugins", "wisp_plugin_schema", "wisp_plugin_data", "wisp_plugin_check"];
@@ -1065,6 +1124,7 @@ async fn an_agents_capability_set_writes_only_its_own_work() {
         "machines.send",
         "machines.uncarry",
         "mcp.rpc",
+        "runtime.agent.message",
         "runtime.agent.tag",
         "runtime.agent.task",
         "runtime.agent.watch",

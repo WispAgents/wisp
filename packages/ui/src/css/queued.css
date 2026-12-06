@@ -38,6 +38,22 @@
     font-weight: 600;
     color: var(--accent-ink);
   }
+  /* a message from another task (ADR-0183, pick B): the sending task's name as a chip after the tag */
+  [data-kit='cq-chip'] {
+    flex: none;
+    align-self: center;
+    max-width: 200px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    padding: 0 var(--space-3);
+    border: 1px solid var(--accent-soft);
+    border-radius: var(--radius-pill);
+    background: var(--accent-soft);
+    color: var(--accent-ink);
+    font-size: var(--fs-xs);
+    line-height: 18px;
+  }
   [data-kit='cq-row'][data-held] [data-kit='cq-tag'] {
     color: var(--ink-2);
   }
