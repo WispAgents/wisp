@@ -199,7 +199,9 @@ const onMore = (v: string): void => {
     shell.navigate({ t: 'archive', id: key as never });
     next();
     // with Undo, as the row's Archive (audit A #13)
-    shell.toast.success(t('shell.toast.archived'), { action: { label: t('shell.toast.undo'), onClick: () => void run(archive, { id: key, archived: false }).catch(() => undefined) } });
+    // not sent yet (its computer is away): Undo takes it back, else it unarchives (IOS-26)
+    const undo = (): void => void (shell.client.commands.takeBack?.(archive, { id: key, archived: true }) || run(archive, { id: key, archived: false }).catch(() => undefined));
+    shell.toast.success(t('shell.toast.archived'), { action: { label: t('shell.toast.undo'), onClick: undo } });
   } else if (v === 'delete')
     // asked first, as the row's Delete (audit A #4): the shell's one Delete task dialog
     shell.navigate({ t: 'openOverlay', overlay: { kind: 'dialog', id: 'shell.delete' as never, params: { id: key } } }); else if (v === 'rename') startRename();

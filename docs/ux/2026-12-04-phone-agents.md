@@ -24,3 +24,7 @@ Phones only (Android M3 / iOS HIG through the kit's platform variants). Browser 
 `built-picker-android.png`, `built-model-android-dark.png`, `built-settings-list-android.png`,
 `built-settings-agent-android.png`, from mobile/web's preview. One difference from the mock: picking a model commits
 and closes the sheet, as the desktop picker does. Thinking, Account and Browser go back to the first page.
+
+Owner 2026-12-06 (IOS-20): picking an agent closes the sheet too, as iOS and M3 pickers return on selection. Its
+*For this task* rows stay where they were: open the sheet again (the New-task title → Agent) and they sit under the
+agents. The desktop's two-pane picker is a different control and keeps its behaviour.

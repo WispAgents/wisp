@@ -70,6 +70,10 @@ export interface TunnelEvent {
 }
 
 export interface NativeBridge {
+  /** whether this app reaches computers over SSH (the Android app's sshj tunnels). false: it has none (the iPhone app,
+   *  whose native side lists no `trustHostKey`), so the page offers no SSH computer and no *Stay connected* (IOS-04).
+   *  Absent (a fake, the preview): yes. */
+  readonly ssh?: boolean;
   /** the saved computers, never with a token */
   list(): Promise<readonly Computer[]>;
   /** adds one, or merges the fields given into the saved one (a learnt peer id, a renewed token) */
@@ -167,8 +171,14 @@ function reachedOf(v: unknown): Reached {
 
 /** The bridge over Capacitor's injected global (window.Capacitor). */
 export function capacitorBridge(cap: CapacitorLike | undefined): NativeBridge {
+  // what the native side lists (Capacitor's PluginHeaders); none (a preview): every method
+  const header = cap?.PluginHeaders?.find((h) => h.name === PLUGIN);
+  const has = (method: string): boolean => !cap?.PluginHeaders || (header?.methods ?? []).some((m) => m.name === method);
   const call = async (method: string, args: object = {}): Promise<unknown> => {
     if (!cap?.nativePromise) throw new Error(`${PLUGIN}.${method}: not in the Android app`);
+    // a method this app's native side doesn't have: Capacitor iOS never answers such a call, so it's refused here
+    // rather than left pending for good (the iPhone app's Stay connected, IOS-04)
+    if (!has(method)) throw new Error(`${PLUGIN}.${method}: not in this app`);
     return cap.nativePromise(PLUGIN, method, args);
   };
   const on = (event: string, fn: (data: unknown) => void): (() => void) => {
@@ -176,6 +186,7 @@ export function capacitorBridge(cap: CapacitorLike | undefined): NativeBridge {
     return () => void Promise.resolve(h).then((x) => x?.remove());
   };
   return {
+    ssh: has('trustHostKey'),
     list: async () => {
       const raw = record(await call('list'))['computers'];
       return (Array.isArray(raw) ? raw : []).map(computerOf).filter((c): c is Computer => c !== undefined);

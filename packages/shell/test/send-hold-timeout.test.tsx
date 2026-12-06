@@ -2,7 +2,7 @@
 // connected waits for its next welcome, so Send spun for good; it now goes after a few seconds, and the server's own
 // guard (the `budget_hold` refusal) still asks.
 import { afterEach, expect, test, vi } from 'vitest';
-import { createClient, peerId } from '@wisp/client';
+import { createClient, peerId, type Transport } from '@wisp/client';
 import { createToaster } from '@wisp/ui';
 import { createShell, type ShellWindow } from '../src/shell.tsx';
 import { nullPlatform } from '../src/platform/index.ts';
@@ -85,4 +85,34 @@ test('a_check_that_timed_out_is_not_kept_as_no_hold', async () => {
   await vi.advanceTimersByTimeAsync(0);
   expect(got).toBe('waiting');
   done();
+});
+
+// IOS-25: New task's Send while its computer is known to be offline spun 3 s on the check (HOLD_CHECK_MS) before the
+// task page opened. A computer that's away can't answer: the send goes at once (the outbox keeps it), and the server's
+// guard asks once it arrives.
+test('a_send_hold_check_for_a_computer_that_is_away_answers_at_once_without_asking', async () => {
+  const home = peerId('local');
+  const client = createClient({ clientId: 'c1', build: 't', home, width: 1280 });
+  // the computer's link is down
+  const down: Transport = {
+    kind: 'http',
+    // eslint-disable-next-line require-yield
+    connect: async function* () {
+      throw new Error('Load failed');
+    },
+    post: () => Promise.reject(new Error('Load failed')),
+  };
+  await client.start([{ peer: home, name: 'box', transport: down }]);
+  await vi.waitFor(() => expect(client.peers.status(home)().kind).toBe('unreachable'));
+  const shell = createShell({ client, toaster: createToaster(), platform: nullPlatform(), home, window: window as unknown as ShellWindow });
+  let calls = 0;
+  shell.context.sendHolds?.provide('never', () => (calls++, new Promise(() => {})));
+  let got: unknown = 'waiting';
+  void shell.context.sendHolds?.check({ peer: 'local', agent: 'claude' }).then((h) => (got = h));
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(got).toBeUndefined();
+  expect(calls).toBe(0);
+  shell.dispose();
+  client.dispose();
 });

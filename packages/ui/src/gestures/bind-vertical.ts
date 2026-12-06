@@ -94,6 +94,8 @@ export interface SheetDragOptions {
   readonly canLift?: () => boolean;
 }
 
+const isGrabber = (t: EventTarget | null): boolean => t instanceof Element && t.closest("[data-kit='sheet-handle']") !== null;
+
 export function bindSheetDrag(sheet: HTMLElement, o: SheetDragOptions): () => void {
   let tr: { x: number; y: number; h: number; mode: 'pending' | 'drag' | 'lift'; armed: boolean; samples: { x: number; t: number }[] } | undefined;
   const end = (): void => {
@@ -107,7 +109,9 @@ export function bindSheetDrag(sheet: HTMLElement, o: SheetDragOptions): () => vo
       (e) => {
         tr = undefined;
         const at = pointOf(e);
-        if (!at || e.touches.length > 1 || owns(e.target) || (o.content?.()?.scrollTop ?? 0) > 0) return;
+        // controls keep their touches, but the grabber is what a finger drags a sheet by (a button only for its tap and a
+        // screen reader's Close: IOS-17)
+        if (!at || e.touches.length > 1 || (owns(e.target) && !isGrabber(e.target)) || (o.content?.()?.scrollTop ?? 0) > 0) return;
         tr = { ...at, h: sheet.getBoundingClientRect().height, mode: 'pending', armed: false, samples: [{ x: at.y, t: e.timeStamp }] };
       },
       { passive: true },

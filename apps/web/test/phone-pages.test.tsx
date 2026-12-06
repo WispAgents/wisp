@@ -18,11 +18,12 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-/** `computers`: the seed with a project on this computer (a git repo), so New task starts in a folder */
-async function start(platform: Platform, o: { computers?: boolean } = {}) {
+/** `computers`: the seed with a project on this computer (a git repo), so New task starts in a folder; `width`: the
+ *  window's (900 px and wider lays out split, as a big phone in landscape does) */
+async function start(platform: Platform, o: { computers?: boolean; width?: number } = {}) {
   const mock = createMockPeer({ epoch: 'e1', ...(o.computers && { computers: true }) });
   const home = peerId('local');
-  const client = createClient({ clientId: 'c1', build: 't', home, width: 390 });
+  const client = createClient({ clientId: 'c1', build: 't', home, width: o.width ?? 390 });
   const shell = createShell({ client, toaster: createToaster(), platform, home, window: window as unknown as ShellWindow });
   await client.start([{ peer: home, name: 'mock', transport: memTransport(mock) }]);
   const root = document.createElement('div');
@@ -283,6 +284,30 @@ for (const kind of ['android', 'ios'] as const) {
     expect(home?.querySelector('[data-part~="launcher.issue"]'), 'Start from an issue').not.toBeNull();
     // the caret is in the prompt, as the sheet opens (the keyboard with it)
     expect(document.activeElement).toBe(root.querySelector('[data-part~="launcher.input"]'));
+    // Send says Send to VoiceOver and TalkBack: no Enter / Shift+Enter hint for keys a phone hasn't got (IOS-30)
+    expect(home?.querySelector('[data-part="launcher.send"]')?.getAttribute('aria-label')).toBe('Send');
+  });
+}
+
+// IOS-22: an iPhone Pro Max turned to landscape lays out split, Home beside the list; its prompt took the caret, so the
+// keyboard came up over the screen on every rotation. In the phone apps only a tap in the box focuses it
+for (const kind of ['android', 'ios'] as const) {
+  test(`a_${kind}_phone_in_landscape_split_never_puts_the_caret_in_home_s_prompt`, async () => {
+    const { root } = await start(phone(kind), { width: 932 });
+    await until(() => root.querySelector('[data-part="split.home"] [data-part~="launcher.input"]') !== null);
+    // the desktop's caret goes in the frame after Home's first paint: give it a few frames
+    for (let i = 0; i < 4; i++) await new Promise((ok) => requestAnimationFrame(() => ok(undefined)));
+    await new Promise((ok) => setTimeout(ok, 50));
+    expect(document.activeElement).not.toBe(root.querySelector('[data-part~="launcher.input"]'));
+  });
+
+  // …nor in the reply box of a task opened there (the desktop's split puts it there: the keyboard came up over the list)
+  test(`a_${kind}_phone_in_landscape_split_opens_a_task_without_the_caret_in_its_reply_box`, async () => {
+    const { client, root } = await start(phone(kind), { width: 932 });
+    await openTask(client, root, 'textarea[data-part~="reply.input"], [data-kit="reply-box"] textarea');
+    for (let i = 0; i < 4; i++) await new Promise((ok) => requestAnimationFrame(() => ok(undefined)));
+    await new Promise((ok) => setTimeout(ok, 50));
+    expect(document.activeElement?.tagName ?? '').not.toBe('TEXTAREA');
   });
 }
 

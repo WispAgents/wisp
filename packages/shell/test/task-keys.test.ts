@@ -98,3 +98,15 @@ test('a_pending_key_is_good_once_and_briefly_and_a_title_being_renamed_is_typing
   document.body.append(h);
   expect(isTyping(h)).toBe(true);
 });
+
+// IOS-27: a hardware keyboard on a phone typed into the Tasks list with nothing focused: `e` marked a task done, `a`
+// archived it, `o` opened it. The phone apps register no one-letter keys; the desktop and the browser keep them all.
+test('the_phone_apps_have_no_one_letter_keys_the_desktop_keeps_them', () => {
+  const desk = fake({ kind: 'home' });
+  expect(desk.keys.map((k) => k.keys)).toEqual(expect.arrayContaining(['e', 'a', 'o', 'j', 'n', '1']));
+  const phone = fake({ kind: 'home' });
+  (phone.ctx as { platform?: unknown }).platform = { phone: true };
+  const keys = (shellLater(phone.ctx).shortcuts ?? []) as ShortcutDef[];
+  expect(keys.filter((k) => [...k.keys].length === 1).map((k) => k.keys)).toEqual([]);
+  expect(keys.map((k) => k.keys)).toEqual(expect.arrayContaining(['escape', 'enter', 'mod+f', 'shift+r']));
+});
