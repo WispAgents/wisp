@@ -4,6 +4,7 @@
 // same rules. A job run for another task (delegated, an @mention, a check on it) lives under its
 // member until it needs you; then it is in Needs you with your own tasks, and only there. The rest
 // (check-ins, jobs you sent, triggers) are tasks in the list like any other.
+import { reportNeedsYou } from '@wisp/shell/pure';
 import type { JobLike } from './jobs.ts';
 import { byUrgency, jobMark, standing } from './jobs.ts';
 import { crewMentions, mentionOf } from './mentions.ts';
@@ -22,6 +23,10 @@ export interface FeedRow extends JobLike {
   projectId?: string;
   also?: readonly { projectId?: string }[];
   parentId?: string;
+  /** the report asks you, says blocked or stopped short (runtime's list fields): never Scheduled then */
+  asks?: boolean;
+  status?: string;
+  halt?: string;
 }
 
 /** The jobs that are for another task: they sit under their member. */
@@ -32,7 +37,7 @@ export const isForLater = (s: FeedRow | undefined): boolean => !!s?.forLater && 
 export const isScheduled = (s: FeedRow | undefined): boolean =>
   !!s && !s.archived && !s.forLater &&
   ((s.state === 'done' && (!!s.later?.length || !!s.held?.waiting)) ||
-    (s.state === 'review' && !s.reminder && !s.held && !s.pending && !(s.tui && s.term) && !!s.later?.some((l) => !l.remind)));
+    (s.state === 'review' && !s.reminder && !s.held && !s.pending && !(s.tui && s.term) && !!s.later?.some((l) => !l.remind) && !reportNeedsYou(s)));
 /** Asking you, or a report you haven't read (the tab title, the crew's dots and home count it). */
 export const needsYou = (s: FeedRow): boolean => !isForLater(s) && !s.archived && !isScheduled(s) && (s.state === 'waiting' || (s.state === 'review' && !!s.unread));
 /** In the project the list shows; several picked are their ids joined by commas (shell's project-pick.ts). */

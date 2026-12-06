@@ -21,6 +21,9 @@ test('needs_you_reads_the_lists_rules', () => {
   expect(needsYou(row({ parent_id: 'lead' }))).toBe(false);
   // waiting on a follow-up: Scheduled
   expect(needsYou(row({ ext: { 'wisp.later': { later: [{ at: 5 }] } } }))).toBe(false);
+  // …unless its report still wants you (asks, blocked, stopped short): Needs you, with its check-in ahead (owner, 2026-12-06)
+  for (const sum of [{ asks: true }, { status: 'blocked' }, { halt: 'limit' }]) expect(needsYou(row({ sum, ext: { 'wisp.later': { later: [{ at: 5 }] } } }))).toBe(true);
+  expect(needsYou(row({ sum: { asks: false, status: 'partial' }, ext: { 'wisp.later': { later: [{ at: 5 }] } } }))).toBe(false);
   // a reminder that came due does need you
   expect(needsYou(row({ sum: { reminder: true }, ext: { 'wisp.later': { later: [{ at: 5, remind: true }] } } }))).toBe(true);
   // a terminal task with its terminal open is being worked on
