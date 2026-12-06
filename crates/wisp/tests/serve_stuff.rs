@@ -183,3 +183,23 @@ async fn a_make_a_pane_task_is_told_how_a_wisp_pane_is_made() {
     assert!(runs.iter().map(said).any(|s| s.contains("say hi") && !s.contains("Making a pane")));
     drop(serve);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_running_app_saved_again_serves_its_new_files_on_the_same_port_and_restore_takes_it_back() {
+    // Design mode edits a My Stuff app while its preview shows it: the agent saves it again, the preview reloads
+    let dir = temp("serve-stuff-relaunch");
+    let (serve, port) = start(&dir);
+    let api = Api { http: reqwest::Client::new(), port, n: 0.into() };
+    let app = api.cmd("stuff.save", json!({ "app": board_app(&dir, "v1", "<h1>one</h1>") })).await["id"].as_str().unwrap().to_owned();
+    let url = api.cmd("stuff.launch", json!({ "id": app })).await["url"].as_str().unwrap().to_owned();
+    let page = || async { reqwest::get(&url).await.unwrap().text().await.unwrap() };
+    assert!(page().await.contains("<h1>one</h1>"));
+
+    api.cmd("stuff.save", json!({ "app": board_app(&dir, "v2", "<h1>two</h1>"), "replace": app })).await;
+    assert!(page().await.contains("<h1>two</h1>"), "the new files, without launching it again");
+    assert_eq!(api.cmd("stuff.launch", json!({ "id": app })).await["url"].as_str(), Some(url.as_str()), "and the same port");
+
+    api.cmd("stuff.restore", json!({ "id": app })).await;
+    assert!(page().await.contains("<h1>one</h1>"), "restored: the old files again");
+    drop(serve);
+}

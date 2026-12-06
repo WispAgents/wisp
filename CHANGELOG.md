@@ -19,6 +19,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- A My Stuff app that's running shows its new version as soon as it's saved again (reload it), on the same address.
+  It kept serving the version it was launched with until it was stopped.
 - An image sent with a message shows whole in the chat. A wide, short one (a design note's shot of a heading) was
   cut to its middle, which was often blank page.
 - **Android app: notifications now arrive when a task finishes, asks a question or waits on an approval**, whoever
