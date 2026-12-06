@@ -30,7 +30,7 @@ test('a_new_task_sent_while_its_computer_is_away_waits_to_send_and_starts_once_i
       if (!up) throw new Error('Load failed');
       return mem.connect(params, signal);
     },
-    post: (m) => (up ? mem.post(m) : Promise.reject(new Error('Load failed'))),
+    post: (m, signal) => (up ? mem.post(m, signal) : Promise.reject(new Error('Load failed'))),
   };
   const home = peerId('local');
   const client = createClient({ clientId: 'c1', build: 't', home, width: 390 });
