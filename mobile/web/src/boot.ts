@@ -17,7 +17,7 @@
 // wisp, while every saved computer stays connected as its own peer. The app opens on the Computers
 // destination (ADR-0065 open question 3's default: v1's), never inside a task; Tasks is one tap away.
 
-import { browserHistory, createClient, indexedDBPersist, sameNav, untracked, uuidv7, type Client, type ClientOptions, type IdbFactory, type IdbKeyRangeStatic, type Target, type WindowLike } from '@wisp/client';
+import { browserHistory, createClient, indexedDBPersist, phoneSplitAt, sameNav, untracked, uuidv7, type Client, type ClientOptions, type IdbFactory, type IdbKeyRangeStatic, type Target, type WindowLike } from '@wisp/client';
 import { androidPlatform, iosPlatform, nativeSeams, type Platform, type PlatformWindow } from '@wisp/shell/platform';
 import { COMPUTERS_VIEW, intentOf } from '@wisp/shell/pure';
 import { closeMenus, closeTopLayer } from '@wisp/ui/pure';
@@ -97,7 +97,7 @@ export async function bootPhone(o: PhoneOptions): Promise<Phone> {
   const home = startHome(computers, w.localStorage);
   // only the Current computer's rows load and sync (R1-05/R1-06); `phone` (no computer yet) never syncs, so a command
   // for it is refused rather than kept in the outbox for good (R1-04)
-  const client = createClient({ history: browserHistory(w), ...persist, width: w.innerWidth, ...o.client, clientId: clientIdOf(w.localStorage), build: o.build, home, rows: 'home', localOnly: [PHONE] });
+  const client = createClient({ history: browserHistory(w), ...persist, width: w.innerWidth, splitAt: phoneSplitAt(w.innerHeight ?? 0), ...o.client, clientId: clientIdOf(w.localStorage), build: o.build, home, rows: 'home', localOnly: [PHONE] });
   await o.createShell?.(client, platform, bridge);
   await client.start(await phonePeers(bridge, computers));
   followComputers(client, bridge, client.scope, computers);

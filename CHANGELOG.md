@@ -14,6 +14,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Phone apps on tablets and foldables: the list and the task side by side from 840 dp.** An unfolded foldable
+  (841 dp wide) or a mid-size tablet showed one page at a time up to 900; it now opens the task beside the list, as a
+  big tablet did. A foldable held half open puts the list on one screen and the task on the other, never across the
+  hinge. Phones in landscape keep their layout.
 - **Mark done no longer turns the page blank** when the list shows tasks from all computers. wisp then opens the next
   task that needs you, and when that task was on another computer it was looked up on the wrong one: an empty page
   with no way back. It now opens on its own computer. The same fix applies to Mark unread, on the Android app, the

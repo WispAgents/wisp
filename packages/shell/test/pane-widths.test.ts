@@ -1,7 +1,7 @@
 // Owner's desktop test 2026-11-17 #18: the task list and the side panel couldn't be resized. Their widths, as v1
 // clamped them (split.js clampW, panel.js paintWidth).
 import { expect, test } from 'vitest';
-import { besideTask, listDrag, listShown, listWidth, panelWidth } from '../src/frame/pane-widths.ts';
+import { besideTask, foldBeside, listDrag, listShown, listWidth, panelWidth } from '../src/frame/pane-widths.ts';
 
 test('the list is 220 to 720 wide, and leaves the task 420 beside it (never under 260)', () => {
   expect(listWidth(100, 1600, 64)).toBe(220);
@@ -51,4 +51,21 @@ test('with the panel open the task keeps 480, and dragging the list never squeez
   expect(listDrag({ win: 1180, rail: 64, want: 100, panel: 416 })).toBe(220);
   // the panel closed: the list as before (220–720, the task 420 beside it)
   expect(besideTask({ win: 1440, rail: 64, list: 720, panel: 480, sideOpen: false }).list).toBe(720);
+});
+
+// design/mobile.md §A.3: a foldable's hinge is never under a pane's edge
+test('a foldable held open: the list ends at its vertical hinge and the task starts past it', () => {
+  // 884 x 700, the hinge 20 px wide at 442, the rail 80 wide: the list fills the first screen past the rail
+  expect(foldBeside({ hinge: { x: 442, y: 0, width: 20, height: 700 }, left: 80, win: 884 })).toEqual({ list: 362, gap: 20 });
+  // a seamless fold (no gap): the edge is still the fold
+  expect(foldBeside({ hinge: { x: 420, y: 0, width: 0, height: 840 }, left: 80, win: 840 })).toEqual({ list: 340, gap: 0 });
+});
+
+test('no fold layout on a flat screen, a stacked (tabletop) hinge, or a screen too narrow for its pane', () => {
+  expect(foldBeside({ hinge: undefined, left: 80, win: 884 })).toBeUndefined();
+  expect(foldBeside({ hinge: { x: 0, y: 350, width: 884, height: 20 }, left: 80, win: 884 })).toBeUndefined();
+  // the list's screen past the rail is under 220
+  expect(foldBeside({ hinge: { x: 280, y: 0, width: 0, height: 700 }, left: 80, win: 884 })).toBeUndefined();
+  // the task's screen is under 320
+  expect(foldBeside({ hinge: { x: 600, y: 0, width: 0, height: 700 }, left: 80, win: 884 })).toBeUndefined();
 });

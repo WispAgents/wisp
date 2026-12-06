@@ -47,6 +47,10 @@ export interface FrameProps extends KitProps, WithVars {
    *  looks hide the destinations under it (HIG hidesBottomBarWhenPushed, an M3 detail screen) and its own bottom bar
    *  sits on the safe area. Additive (2026-11-18, docs/ux/2026-11-18-phone.md #2). */
   readonly pushed?: boolean;
+  /** split, the phone apps: a foldable's vertical hinge (design/mobile.md §A.3: never under a pane's edge). The list's
+   *  column is `list` px wide, so its edge is the hinge, and the task starts `gap` px past it (the hinge's own width).
+   *  Additive (2026-12-06). */
+  readonly fold?: { readonly list: number; readonly gap: number } | undefined;
 }
 
 /** The compose button at the top bar's end, on iOS, while no root TopAppBar draws it and the pane it came from is on
@@ -124,7 +128,8 @@ function FrameBody(props: FrameProps): JSX.Element {
       data-behind={flag(props.behind)}
       data-pushed={flag(props.layout === 'stack' && props.pushed === true && props.page !== 'list')}
       data-contained={flag(props.contained)}
-      style={styleOf({}, props.vars)}
+      data-fold={flag(props.layout === 'split' && props.fold !== undefined)}
+      style={styleOf({}, props.layout === 'split' && props.fold ? { ...props.vars, '--sb-w': `${props.fold.list}px`, '--fold-gap': `${props.fold.gap}px` } : props.vars)}
     >
       <header data-kit="frame-top" data-part="shell.topbar">
         {/* the top is the list's head (the phone's Tasks bar): its pane's compose, not a pushed page's */}

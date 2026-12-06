@@ -56,7 +56,9 @@ export type Intent =
   /** All on the rail, or a task that isn't the picked member's: the pick goes; their page goes Home, an open task stays.
    *  Additive (2026-12-02). */
   | { t: 'unpick' }
-  | { t: 'resize'; width: number }
+  /** `splitAt`: the width from which this window splits (the phone apps' `phoneSplitAt`); v1's 900 when absent.
+   *  Additive (2026-12-06). */
+  | { t: 'resize'; width: number; splitAt?: number }
   /** the URL changed under us (Back button, a shared link, a notification) */
   | { t: 'restore'; to: Omit<Nav, 'layout'> };
 
@@ -66,12 +68,24 @@ export const SPLIT_MIN_WIDTH = 900;
 export const HOME: Main = { kind: 'home' };
 export const NO_SIDE: Side = { kind: 'none' };
 
-export function layoutFor(width: number): Layout {
-  return width >= SPLIT_MIN_WIDTH ? 'split' : 'stack';
+/** The phone apps' split (design/mobile.md §A.3): M3's expanded width class, where list-detail starts, so a tablet or an
+ *  unfolded foldable (841 dp wide) has the list and the task side by side. */
+export const PHONE_SPLIT_MIN_WIDTH = 840;
+/** Under it the window is a phone in landscape (the compact height class, owner 2026-12-04). */
+const PHONE_REGULAR_HEIGHT = 480;
+
+/** Where the phone apps split: 840 on a tablet or a foldable, v1's 900 on a phone in landscape, whose side by side
+ *  (option A, ios-landscape.css / android-landscape.css) is laid out from 900. */
+export function phoneSplitAt(height: number): number {
+  return height >= PHONE_REGULAR_HEIGHT ? PHONE_SPLIT_MIN_WIDTH : SPLIT_MIN_WIDTH;
 }
 
-export function initialNav(width: number): Nav {
-  return { layout: layoutFor(width), main: HOME, side: NO_SIDE, overlays: [] };
+export function layoutFor(width: number, splitAt: number = SPLIT_MIN_WIDTH): Layout {
+  return width >= splitAt ? 'split' : 'stack';
+}
+
+export function initialNav(width: number, splitAt?: number): Nav {
+  return { layout: layoutFor(width, splitAt), main: HOME, side: NO_SIDE, overlays: [] };
 }
 
 const sideTask = (s: Side): SessionId | undefined => (s.kind === 'changes' || s.kind === 'shell' || s.kind === 'pr' || s.kind === 'preview' ? s.id : undefined);
@@ -200,7 +214,7 @@ function step(nav: Nav, intent: Intent): Nav {
     case 'unpick':
       return nav.main.kind === 'crew' ? toMain(nav, HOME) : nav;
     case 'resize': {
-      const layout = layoutFor(intent.width);
+      const layout = layoutFor(intent.width, intent.splitAt);
       return layout === nav.layout ? nav : { ...nav, layout };
     }
     case 'restore': {
