@@ -14,6 +14,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A task you mention in a prompt is a link again.** A sent prompt showed `@[Title](wisp:<id>)` as raw text; it now
+  shows `@Title` as a chip that opens that task (a crew member's opens them, My Stuff's opens My Stuff), as v1 did.
+  The terminal UI shows `@Title`.
 - **Mark done no longer turns the page blank** when the list shows tasks from all computers. wisp then opens the next
   task that needs you, and when that task was on another computer it was looked up on the wrong one: an empty page
   with no way back. It now opens on its own computer. The same fix applies to Mark unread, on the Android app, the

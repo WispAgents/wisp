@@ -270,6 +270,17 @@ export function renderTaskTurn(c: TurnCtx, tr: () => TurnRow): JSX.Element {
           ),
         })}
         prompt={sent.rest}
+        // a mention in the prompt opens what it names (v1 a.mn), on the computer this task runs on: its runtime read it
+        onMention={(m) =>
+          shell.navigate(
+            m.kind === 'task'
+              ? { t: 'openTask', id: entityKey(peer, m.id) as never }
+              : m.kind === 'crew'
+                ? { t: 'openCrew', id: entityKey(peer, m.id) as never }
+                : { t: 'openView', id: 'stuff.page' as never, params: null },
+          )
+        }
+        mentionTip={(m) => t(`shell.task.mention.${m.kind}`, { name: m.title })}
         {...((b.attachments ?? []).length > 0 && {
           attachments: (b.attachments ?? []).map((a) => ({
             name: a.name ?? a.id ?? '',

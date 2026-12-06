@@ -659,6 +659,24 @@
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
+  /* composer.css :is(a, span).mn: a mention in a sent prompt, a chip that opens the task (crew member) it names */
+  [data-kit='mention'] {
+    padding: 0 5px;
+    border: 0;
+    border-radius: 5px;
+    font: inherit;
+    font-weight: 500;
+    color: var(--accent-ink);
+    background: color-mix(in srgb, var(--accent) 12%, transparent);
+    box-decoration-break: clone;
+    -webkit-box-decoration-break: clone;
+  }
+  button[data-kit='mention'] {
+    cursor: pointer;
+  }
+  button[data-kit='mention']:hover {
+    background: color-mix(in srgb, var(--accent) 20%, transparent);
+  }
   /* a long ask's Show all is the phone apps' (their platform look cuts the ask at six lines): none in the browser, but
      for a prompt cut at v1's PROMPT_CUT (`data-cut`), which is v1's link (controls.css) */
   [data-kit='ask-more'] {

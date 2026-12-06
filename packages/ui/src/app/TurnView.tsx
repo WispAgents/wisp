@@ -7,7 +7,7 @@ import { useT } from '../core/i18n.tsx';
 import { Menu } from '../controls/Menu.tsx';
 import { useTurnMenu, type TurnPhoneMenu, type TurnTool } from './turn-menu.ts';
 import { Icon } from '../content/Icon.tsx';
-import { LinkedText } from '../content/markdown/links.tsx';
+import { LinkedText, type MentionRef } from '../content/markdown/links.tsx';
 import { Wrap } from '../layout/Stack.tsx';
 import { zoomClose, zoomOpen } from '../motion/zoom.ts';
 import type { IconName } from '../content/icons.ts';
@@ -91,6 +91,10 @@ export interface TurnViewProps {
   /** the turn's id (`data-turn`): a task's kept place is held by the turn at the top (v1 split.js). Additive (2026-11-12). */
   readonly id?: string;
   readonly prompt: string;
+  /** a mention in the prompt (`@[Title](wisp:<id>)`) clicked: open what it names (v1 a.mn). None: inert chips. Additive. */
+  readonly onMention?: (m: MentionRef) => void;
+  /** a mention chip's tooltip ("Open this task") */
+  readonly mentionTip?: (m: MentionRef) => string;
   /** the comments the prompt went out with, as cards over its words (v1 comments.js sentComments). Additive (2026-11-12). */
   readonly askNotes?: readonly { readonly n: number; readonly on: string; readonly removed?: boolean; readonly removedLabel?: string; readonly say: string }[];
   /** the files the prompt went out with (v1 turns.js .ask-atts): a picture as a thumbnail that opens full screen, any
@@ -186,7 +190,7 @@ export function TurnView(props: TurnViewProps): JSX.Element {
           </ol>
         </Show>
         <Show when={props.prompt}>
-          <div data-kit="ask-text" data-clamp={flag(longAsk() && !wholeAsk())}><LinkedText text={cut() ? (props.prompt ?? '').slice(0, PROMPT_CUT) : (props.prompt ?? '')} /></div>
+          <div data-kit="ask-text" data-clamp={flag(longAsk() && !wholeAsk())}><LinkedText text={cut() ? (props.prompt ?? '').slice(0, PROMPT_CUT) : (props.prompt ?? '')} {...(props.onMention && { onMention: props.onMention })} {...(props.mentionTip && { mentionTip: props.mentionTip })} /></div>
           {/* a long ask (a pasted spec) fills a phone's screen: the platform look cuts it at six lines with Show all here;
               the browser's has no line cut and shows the button only for a prompt cut at PROMPT_CUT (`data-cut`) */}
           <Show when={longAsk()}>

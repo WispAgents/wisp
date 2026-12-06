@@ -42,9 +42,41 @@ export function textRuns(s: string): readonly { readonly url?: true; readonly v:
   return out;
 }
 
-/** Plain text (a prompt) whose bare URLs a renderer may draw; with none it is the text as it was, nothing else. */
-export function LinkedText(props: { readonly text: string }): JSX.Element {
+/** A mention in a sent prompt (v1 mention-text.js): `@[Title](wisp:<id>)` a task, `crew:` a crew member, `stuff:` My Stuff. */
+export interface MentionRef {
+  readonly kind: 'task' | 'crew' | 'stuff';
+  readonly id: string;
+  readonly title: string;
+}
+
+const MENTION_RE = /@\[([^\]\n]{1,200})\]\((wisp|crew|stuff):([a-z0-9]{6,40})\)/g;
+
+/** A prompt in runs: its mentions (drawn as `@Title`), and the rest as text and bare URLs (textRuns). Pure. */
+export function promptRuns(s: string): readonly { readonly url?: true; readonly mention?: MentionRef; readonly v: string }[] {
+  const out: { url?: true; mention?: MentionRef; v: string }[] = [];
+  let at = 0;
+  for (const m of s.matchAll(MENTION_RE)) {
+    const [, title = '', scheme = '', id = ''] = m;
+    if (m.index > at) out.push(...textRuns(s.slice(at, m.index)));
+    out.push({ mention: { kind: scheme === 'wisp' ? 'task' : (scheme as 'crew' | 'stuff'), id, title }, v: `@${title}` });
+    at = m.index + m[0].length;
+  }
+  if (at < s.length) out.push(...textRuns(s.slice(at)));
+  return out;
+}
+
+/** Plain text (a prompt) whose bare URLs a renderer may draw; with none it is the text as it was. Its mentions are
+ *  v1's chips (`a.mn`): `@Title`, a button that opens what it names when `onMention` is given, else plain chip text. */
+export function LinkedText(props: { readonly text: string; readonly onMention?: (m: MentionRef) => void; readonly mentionTip?: (m: MentionRef) => string }): JSX.Element {
   const render = useLinkRenderer();
-  if (!render) return <>{props.text}</>;
-  return <>{() => textRuns(props.text).map((r) => (r.url ? render(r.v, () => r.v) : r.v))}</>;
+  const chip = (m: MentionRef, v: string): JSX.Element => {
+    const open = props.onMention;
+    if (!open) return <span data-kit="mention" data-mention={m.kind}>{v}</span>;
+    return (
+      <button type="button" data-kit="mention" data-mention={m.kind} title={props.mentionTip?.(m)} onClick={() => open(m)}>
+        {v}
+      </button>
+    );
+  };
+  return <>{() => promptRuns(props.text).map((r) => (r.mention ? chip(r.mention, r.v) : r.url && render ? render(r.v, () => r.v) : r.v))}</>;
 }

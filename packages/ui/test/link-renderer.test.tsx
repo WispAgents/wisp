@@ -3,7 +3,7 @@
 import { afterEach, expect, test } from 'vitest';
 import { render } from 'solid-js/web';
 import type { JSX } from 'solid-js';
-import { LinkedText, LinkRenderer, Markdown, textRuns, type RenderLink } from '../src/content/rich.ts';
+import { LinkedText, LinkRenderer, Markdown, promptRuns, textRuns, type MentionRef, type RenderLink } from '../src/content/rich.ts';
 
 let dispose: (() => void) | undefined;
 afterEach(() => {
@@ -69,4 +69,38 @@ test("a prompt's PR link becomes the chip, its other text and links stay text", 
   expect(p?.querySelector('[data-chip]')?.getAttribute('data-chip')).toBe(PR);
   expect(p?.textContent).toBe('fix chip like https://x.dev/a says');
   expect(p?.querySelector('a')).toBeNull();
+});
+
+test("a prompt's mentions are runs of their own: @Title, kind and id, the text and URLs around them as before", () => {
+  expect(promptRuns(`ask @[Mobile QA](wisp:01a2481a4eda) and @[Ana](crew:c0ffee12) see ${PR}`)).toEqual([
+    { v: 'ask ' },
+    { mention: { kind: 'task', id: '01a2481a4eda', title: 'Mobile QA' }, v: '@Mobile QA' },
+    { v: ' and ' },
+    { mention: { kind: 'crew', id: 'c0ffee12', title: 'Ana' }, v: '@Ana' },
+    { v: ' see ' },
+    { url: true, v: PR },
+  ]);
+  expect(promptRuns('no mentions')).toEqual([{ v: 'no mentions' }]);
+});
+
+test('a sent mention is a chip that opens the task it names; with no handler it is inert chip text', () => {
+  const opened: MentionRef[] = [];
+  const host = mount(() => (
+    <>
+      <p data-a>
+        <LinkedText text="can @[Mobile app release QA](wisp:01a2481a4eda7c988b2defa0e7c64ab9) use it?" onMention={(m) => opened.push(m)} mentionTip={() => 'Open this task'} />
+      </p>
+      <p data-b>
+        <LinkedText text="@[Notes](stuff:abc123)" />
+      </p>
+    </>
+  ));
+  const chip = host.querySelector<HTMLButtonElement>('[data-a] button[data-kit="mention"]');
+  expect(chip?.textContent).toBe('@Mobile app release QA');
+  expect(chip?.title).toBe('Open this task');
+  expect(host.querySelector('[data-a]')?.textContent).toBe('can @Mobile app release QA use it?');
+  chip?.click();
+  expect(opened).toEqual([{ kind: 'task', id: '01a2481a4eda7c988b2defa0e7c64ab9', title: 'Mobile app release QA' }]);
+  expect(host.querySelector('[data-b] button')).toBeNull();
+  expect(host.querySelector('[data-b] span[data-kit="mention"]')?.textContent).toBe('@Notes');
 });
