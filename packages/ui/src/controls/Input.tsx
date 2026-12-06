@@ -6,6 +6,7 @@ import { fitTextarea } from '../core/autosize.ts';
 import { Icon } from '../content/Icon.tsx';
 import type { IconName } from '../content/icons.ts';
 import { useField, useFieldText } from './Field.tsx';
+import { usePlatform } from '../platform/PlatformLook.tsx';
 
 export type FieldSize = 'sm' | 'md' | 'lg';
 
@@ -81,6 +82,7 @@ function useControlAria(props: TextControlProps): {
 
 export function Input(props: InputProps): JSX.Element {
   const aria = useControlAria(props);
+  const look = usePlatform();
   const boxed = (): boolean => props.icon !== undefined || props.prefix !== undefined;
   const input = (bare: boolean): JSX.Element => (
     <input
@@ -93,9 +95,10 @@ export function Input(props: InputProps): JSX.Element {
       placeholder={props.placeholder}
       disabled={props.disabled}
       readOnly={props.readOnly}
-      // aria-required, never the native attribute: the browser's own "Please fill out this field." bubble isn't the kit's
-      // (R1-21); the Field says what's missing inline
-      aria-required={aria.required() ? 'true' : undefined}
+      // in the phone apps aria-required, not the native attribute: the WebView's own "Please fill out this field."
+      // bubble isn't the kit's (R1-21) and the Field says what's missing inline; the web keeps v1's native `required`
+      required={aria.required() && look() === 'web'}
+      aria-required={aria.required() && look() !== 'web' ? 'true' : undefined}
       autofocus={props.autofocus}
       maxLength={props.maxLength}
       autocomplete={props.autocomplete}
@@ -148,6 +151,7 @@ export interface TextAreaProps extends TextControlProps {
 
 export function TextArea(props: TextAreaProps): JSX.Element {
   const aria = useControlAria(props);
+  const look = usePlatform();
   let el: HTMLTextAreaElement | undefined;
   const fit = (): void => {
     if (el && props.autosize !== false) fitTextarea(el, props.minRows ?? 3, props.maxRows ?? 12);
@@ -167,9 +171,10 @@ export function TextArea(props: TextAreaProps): JSX.Element {
       placeholder={props.placeholder}
       disabled={props.disabled}
       readOnly={props.readOnly}
-      // aria-required, never the native attribute: the browser's own "Please fill out this field." bubble isn't the kit's
-      // (R1-21); the Field says what's missing inline
-      aria-required={aria.required() ? 'true' : undefined}
+      // in the phone apps aria-required, not the native attribute: the WebView's own "Please fill out this field."
+      // bubble isn't the kit's (R1-21) and the Field says what's missing inline; the web keeps v1's native `required`
+      required={aria.required() && look() === 'web'}
+      aria-required={aria.required() && look() !== 'web' ? 'true' : undefined}
       autofocus={props.autofocus}
       maxLength={props.maxLength}
       spellcheck={props.spellcheck}
