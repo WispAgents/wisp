@@ -51,7 +51,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **iPhone app: a long press on a task row opens its menu without selecting the words under your finger.**
 - **Phone apps: the tap that closes a menu only closes it**, instead of also opening the row under it.
 - **iPhone app: no white strips** over a task's bar, beside the bars in landscape, or between New task and the
-  keyboard.
+  keyboard (that band now takes the screen's own colour, light or dark), and no black bands beside a task in dark
+  landscape.
+- **Phone apps: picking an agent in the Agent picker closes it**, as iOS and Android pickers do. Model, Thinking and
+  Account are still under the agents when you open it again.
+- **Phone apps: turning a big phone to landscape no longer brings the keyboard up** over the screen, nor does opening
+  a task beside the list. A tap in the box does.
+- **Phone apps: Send on a computer that is offline opens the task at once** with "Waiting to send", instead of a
+  spinner for 3 seconds.
+- **Phone apps: Undo after Mark done or Archive while the computer is offline really undoes it.** The change was
+  still sent once the computer came back.
+- **Phone apps: typing on a hardware keyboard with nothing focused no longer marks tasks done, archives or opens
+  them.** The one-letter list keys are off in the phone apps; the desktop and the browser keep them.
+- **iPhone app: wisp's mark stays on screen until the first page is drawn**, instead of a blank white second on the
+  first launch.
+- **Phone apps: computers say Connecting, not Offline, right after you sign in.**
+- **Phone apps: Send's spoken label is just "Send"**, without keyboard hints a phone doesn't have.
 - **Long tasks open fast in Chat mode.** Opening a task drew every turn it ever had, with every prompt in full (wisp's
   "your subagents finished" messages run to 25 KB each). As in v1, Chat mode now opens on the latest 8 turns with
   "Show N earlier turns" above them, and a prompt over 4,000 characters shows its opening until Show all. On a
