@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { TEMPLATES, addWake, draftOf, fromTemplate, patchOf, problemOf, toggleOn, wakeLabel, type Template, type TemplateText } from '../src/editor.ts';
+import { TEMPLATES, addWake, draftOf, fromTemplate, memberOut, patchOf, problemOf, toggleOn, wakeLabel, type Template, type TemplateText } from '../src/editor.ts';
 import type { Member } from '../src/types.ts';
 import { settled } from '../src/commands.ts';
 import { memberOf } from '../src/data.ts';
@@ -51,7 +51,39 @@ test('a_template_fills_the_editor_as_v1s_does_and_the_event_chips_and_face_save_
   expect(draftOf({ on: ['done', 'nope'] } as unknown as Member).on).toEqual(['done']);
   // Save sends the face and the events with whatever else changed
   const before = draftOf({ name: 'Ada', avatar: 'blob.teal', on: [] } as unknown as Member);
-  expect(patchOf({ ...before, avatar: 'ghost.sky', on: ['ci'] }, before)).toEqual({ avatar: 'ghost.sky', on: ['ci'] });
+  expect(patchOf({ ...before, avatar: 'ghost.sky', on: ['ci'] }, before)).toEqual({ avatar: 'ghost.sky', wakes: [{ on: 'ci.failed' }] });
+});
+
+// Owner, 2026-12-06 (phone): "save on edit does not work". Scout's When step: a chip picked, Save, reopen: not there.
+// The peer keeps every chip as a wake and its row says the trigger (`on: ['ci.failed', …]`), so the chips read nothing;
+// and Save sent the chips as `on` beside `wakes`, which the peer ignores whenever `wakes` is given (crew core normalize).
+test('an_edited_members_event_chips_save_as_wakes_beside_its_hand_offs_and_read_back_on', () => {
+  // the row as the peer sends it (crew host MemberView: `on` lists the wakes' triggers, each wake aimed at the member)
+  const row = {
+    name: 'Scout',
+    avatar: 'ghost.sky',
+    on: ['task.finished', 'crew.reported'],
+    wakes: [
+      { on: 'task.finished', crew: 'Scout' },
+      { on: 'crew.reported', crew: 'Scout', match: { member: 'Bob' } },
+    ],
+  } as unknown as Member;
+  const before = draftOf(row);
+  expect(before.on, 'the chip saved last time reads back on').toEqual(['finished']);
+  // CI fails picked too, nothing else: one list of wakes, the hand-off kept, and no `on` (the peer would drop it)
+  const patch = patchOf({ ...before, on: toggleOn(before.on, 'ci') }, before);
+  expect(patch).toEqual({ wakes: [{ on: 'crew.reported', match: { member: 'Bob' } }, { on: 'task.finished' }, { on: 'ci.failed' }] });
+  expect(patch).not.toHaveProperty('on');
+  // what the peer keeps reads back as both chips and the hand-off
+  const saved = draftOf({ ...row, wakes: patch.wakes } as unknown as Member);
+  expect(saved.on).toEqual(['finished', 'ci']);
+  expect(saved.wakes).toContainEqual({ on: 'crew.reported', match: { member: 'Bob' } });
+  // nothing touched: nothing sent, whatever order the peer keeps them in
+  expect(patchOf(draftOf({ ...row, wakes: [...(row as unknown as { wakes: unknown[] }).wakes].reverse() } as unknown as Member), before)).toEqual({});
+  // a new member: the chips go as wakes too, never as `on`
+  const made = memberOut({ ...draftOf(undefined), name: ' Ada ', on: ['ci'] });
+  expect(made).not.toHaveProperty('on');
+  expect(made).toMatchObject({ name: 'Ada', wakes: [{ on: 'ci.failed' }] });
 });
 
 test('settling_an_offer_shows_at_once_as_the_peer_will_keep_it', async () => {
