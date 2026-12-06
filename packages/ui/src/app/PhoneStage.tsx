@@ -42,6 +42,7 @@ export function PhoneStage(props: StageProps): JSX.Element {
       mainLabel={props.mainLabel}
       sideLabel={props.sideLabel}
       fold={props.fold}
+      onBehindDismiss={props.onBehindDismiss}
     />
   );
 }

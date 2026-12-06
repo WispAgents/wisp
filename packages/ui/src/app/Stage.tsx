@@ -70,6 +70,9 @@ export interface StageProps {
    *  column is `list` px wide, so its edge is the hinge, and the task starts `gap` px past it (the hinge's own width).
    *  Additive (2026-12-06). */
   readonly fold?: { readonly list: number; readonly gap: number } | undefined;
+  /** stack, `behind`: the scrim round New task was tapped (a tablet draws it as a dialog over the list): close it, its
+   *  draft kept, as its × does. Additive (2026-12-06). */
+  readonly onBehindDismiss?: (() => void) | undefined;
 }
 
 /** v1 #stage: the rail, the sidebar's head and body, the main pane, the grip. In the phone apps: the kit's Frame. */

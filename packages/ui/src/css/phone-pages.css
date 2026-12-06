@@ -52,6 +52,10 @@
     display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-5);
     margin: 0; padding: 0 var(--space-7); list-style: none;
   }
+  /* a tablet or an unfolded foldable: as many tiles as fit, each at least 10rem (Files' grid on an iPad); a phone keeps two */
+  @media (min-width: 600px) {
+    [data-kit='stuff-phone-grid'] { grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); }
+  }
   /* a tile: the thumbnail (the kind's glyph when there is none), the name under it, its ⋯ at the corner */
   [data-kit='stuff-tile'] { position: relative; display: flex; flex-direction: column; min-width: 0; }
   [data-kit='stuff-tile-open'] {

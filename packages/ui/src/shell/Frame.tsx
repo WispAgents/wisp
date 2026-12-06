@@ -51,6 +51,9 @@ export interface FrameProps extends KitProps, WithVars {
    *  column is `list` px wide, so its edge is the hinge, and the task starts `gap` px past it (the hinge's own width).
    *  Additive (2026-12-06). */
   readonly fold?: { readonly list: number; readonly gap: number } | undefined;
+  /** stack, `behind`: the scrim round New task was tapped (a tablet draws it as a dialog over the list): close it, its
+   *  draft kept, as its × does. Additive (2026-12-06). */
+  readonly onBehindDismiss?: (() => void) | undefined;
 }
 
 /** The compose button at the top bar's end, on iOS, while no root TopAppBar draws it and the pane it came from is on
@@ -129,6 +132,10 @@ function FrameBody(props: FrameProps): JSX.Element {
       data-pushed={flag(props.layout === 'stack' && props.pushed === true && props.page !== 'list')}
       data-contained={flag(props.contained)}
       data-fold={flag(props.layout === 'split' && props.fold !== undefined)}
+      // a tablet's New task is a dialog over the list: a tap on its scrim (the frame's own ::before) closes it
+      onClick={(e) => {
+        if (e.target === frame && props.behind === true && props.page === 'main') props.onBehindDismiss?.();
+      }}
       style={styleOf({}, props.layout === 'split' && props.fold ? { ...props.vars, '--sb-w': `${props.fold.list}px`, '--fold-gap': `${props.fold.gap}px` } : props.vars)}
     >
       <header data-kit="frame-top" data-part="shell.topbar">

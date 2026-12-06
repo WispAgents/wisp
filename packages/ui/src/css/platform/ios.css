@@ -824,6 +824,22 @@
   }
   :root[data-platform='ios'] [data-kit='sheet'][data-detent='medium'] { height: var(--sheet-medium); }
   :root[data-platform='ios'] [data-kit='sheet'][data-dragging] { transition: none; }
+  /* an iPad (regular width and height): a sheet is a form sheet, centred over the dimmed page with its four corners
+     rounded and no grabber (UIModalPresentationStyle.formSheet: regular width has no detents), not a 1180 pt slab from the
+     bottom edge. A medium sheet stays shorter. */
+  @media (min-width: 600px) and (min-height: 480px) {
+    :root[data-platform='ios'] [data-kit='dialog-positioner'][data-sheet] { place-items: center; padding: var(--space-9); }
+    :root[data-platform='ios'] [data-kit='sheet'] {
+      width: min(var(--size-dialog-md), 100%);
+      height: min(var(--size-dialog-xl-h), calc(100dvh - var(--space-9) * 2));
+      padding-bottom: var(--space-0);
+      border-radius: var(--radius-dialog);
+      box-shadow: var(--elev-2);
+      animation: k-ios-tablet-dialog var(--spring-smooth-dur) var(--spring-smooth);
+    }
+    :root[data-platform='ios'] [data-kit='sheet'][data-detent='medium'] { height: min(var(--sheet-medium), calc(100dvh - var(--space-9) * 2)); }
+    :root[data-platform='ios'] [data-kit='dialog-positioner'] [data-kit='sheet'] > [data-kit='sheet-handle'] { display: none; }
+  }
   :root[data-platform='ios'] [data-kit='sheet'] > [data-kit='sheet-handle'] {
     display: block;
     flex: none;
@@ -1398,6 +1414,40 @@
     animation: k-ios-sheet var(--spring-smooth-dur) var(--spring-smooth);
   }
   :root[data-platform='ios'] [data-kit='frame'][data-behind] [data-kit='split-home'] { padding: var(--space-4) var(--space-4) var(--space-9); }
+  /* an iPad in a regular-height window under the sidebar's 900 (an iPad mini, Split View): New task is a form sheet centred
+     over the dimmed list (UIModalPresentationStyle.formSheet), its four corners rounded, not a phone's sheet from the bottom.
+     A tap outside closes it, the draft kept (Frame onBehindDismiss) */
+  @media (min-width: 600px) and (min-height: 480px) {
+    :root[data-platform='ios'] [data-kit='frame'][data-layout='stack'][data-behind][data-page='main'] { background: var(--surface-c0); }
+    :root[data-platform='ios'] [data-kit='frame'][data-layout='stack'][data-behind][data-page='main'] > [data-kit='frame-top'] { display: flex; }
+    :root[data-platform='ios'] [data-kit='frame'][data-layout='stack'][data-behind][data-page='main'] > [data-kit='frame-nav'] { display: block; }
+    :root[data-platform='ios'] [data-kit='frame'][data-layout='stack'][data-behind][data-page='main'] > [data-kit='frame-body'] { padding-top: var(--space-0); }
+    :root[data-platform='ios'] [data-kit='frame'][data-layout='stack'][data-behind][data-page='main'] [data-kit='frame-pane'][data-pane='list'] { display: flex; }
+    :root[data-platform='ios'] [data-kit='frame'][data-layout='stack'][data-behind][data-page='main']::before {
+      content: '';
+      position: fixed;
+      inset: var(--space-0);
+      z-index: var(--z-overlay);
+      background: var(--shadow-scrim);
+      animation: k-ios-tablet-scrim var(--dur-medium) var(--ease-standard);
+    }
+    :root[data-platform='ios'] [data-kit='frame'][data-layout='stack'][data-behind][data-page='main'] [data-kit='frame-pane'][data-pane='main'] {
+      position: fixed;
+      inset: var(--space-0);
+      z-index: var(--z-overlay);
+      width: min(var(--size-dialog-md), calc(100% - var(--space-9) * 2));
+      height: min(var(--size-dialog-xl-h), calc(100% - var(--space-9) * 2));
+      margin: auto;
+      border-radius: var(--radius-dialog);
+      /* its bars (the compose bar, the docked tools) paint the page's surface: here that's the dialog's */
+      --surface-c0: var(--surface-c1);
+      background: var(--surface-c1);
+      box-shadow: var(--elev-2);
+      animation: k-ios-tablet-dialog var(--spring-smooth-dur) var(--spring-smooth);
+    }
+  }
+  @keyframes k-ios-tablet-scrim { from { opacity: 0; } }
+  @keyframes k-ios-tablet-dialog { from { opacity: 0; transform: scale(0.96); } }
   /* the composer on a phone (owner, 2026-11-17): the New task sheet's field runs the screen's width, inset only as far
      as the sheet's Cancel (8), and its prompt and tool bar scroll with no bar drawn (reset.css styles WebKit's scrollbars,
      which would draw a classic one inside the field; scrollbar-width alone doesn't hide that one) */

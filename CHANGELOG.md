@@ -22,6 +22,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   490 pt in landscape (384 on a 13-inch iPad in portrait); it's now an 80 pt column of icons with their names, the
   selected one in a rounded capsule. The open task's row in the list is a rounded cell, and with a trackpad Save for
   later no longer covers the task's title.
+- **Tablets: New task, sheets and My Stuff fit the screen.** On a tablet or an unfolded foldable New task opens as a
+  dialog over the list instead of a mostly empty full-screen page; tapping outside closes it and keeps the draft. On an
+  iPad, pickers and options open as centred sheets with rounded corners instead of stretching across the bottom of the
+  screen. My Stuff shows as many tiles per row as fit instead of two big ones.
 - **Mark done no longer turns the page blank** when the list shows tasks from all computers. wisp then opens the next
   task that needs you, and when that task was on another computer it was looked up on the wrong one: an empty page
   with no way back. It now opens on its own computer. The same fix applies to Mark unread, on the Android app, the
