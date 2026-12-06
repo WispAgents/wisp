@@ -30,9 +30,17 @@ test('a resize with the phone\'s splitAt lays out 840 to 899 side by side', () =
   assert.equal(navigate(nav, { t: 'resize', width: 860 }).layout, 'stack', 'no splitAt: v1\'s 900');
 });
 
-test('the first layout follows the client\'s splitAt', () => {
+test('the first layout and each resize follow the client\'s splitAt', () => {
   const scope = createScope('t');
-  const phone = createNavigation({ scope, width: 860, splitAt: 840, history: memoryHistory('/') });
+  let height = 700;
+  const phone = createNavigation({ scope, width: 860, splitAt: () => phoneSplitAt(height), history: memoryHistory('/') });
+  assert.equal(phone.nav().layout, 'split');
+  // turned to landscape on a phone-sized height: v1's 900 again
+  height = 402;
+  phone.navigate({ t: 'resize', width: 874 });
+  assert.equal(phone.nav().layout, 'stack');
+  height = 701;
+  phone.navigate({ t: 'resize', width: 841 });
   assert.equal(phone.nav().layout, 'split');
   const web = createNavigation({ scope, width: 860, history: memoryHistory('/') });
   assert.equal(web.nav().layout, 'stack');

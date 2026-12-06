@@ -233,9 +233,9 @@ function withoutShare(url: string): string {
 export interface NavigationOptions {
   scope: Scope;
   width: number;
-  /** the width from which the first layout is split (`phoneSplitAt` in the phone apps); v1's 900 when absent. Additive
-   *  (2026-12-06). */
-  splitAt?: number;
+  /** the width from which the window splits, asked at the start and at each resize (the phone apps: `phoneSplitAt` of the
+   *  window's height); v1's 900 when absent. Additive (2026-12-06). */
+  splitAt?: () => number;
   history?: HistoryAdapter;
   views?: ViewRegistry;
   warn?: Warn;
@@ -275,7 +275,7 @@ export function createNavigation(o: NavigationOptions): Navigation {
   const raw0 = decodeNav(url0);
   const decoded = knownViews(homed(raw0, home()), o.views);
   const start = decoded.main.kind === 'home' && decoded.side.kind !== 'none' ? { ...decoded, side: NO_SIDE } : decoded;
-  const state = signal<Nav>({ ...initialNav(o.width, o.splitAt), ...start, ...(start.main.kind === 'crew' && { pick: start.main.id }) });
+  const state = signal<Nav>({ ...initialNav(o.width, o.splitAt?.()), ...start, ...(start.main.kind === 'crew' && { pick: start.main.id }) });
   // a share link to carry into New task: taken once, and gone from the URL (a reload or a Back doesn't bring it again)
   let share = shareLinkOf(url0);
   let shared = sharedIdOf(url0);
@@ -356,7 +356,7 @@ export function createNavigation(o: NavigationOptions): Navigation {
     navigate(intent) {
       if (intent.t === 'back' && takeBack()) return;
       const cur = current();
-      const next = homed(navigate(cur, intent), home(), o.taskKey) as Nav;
+      const next = homed(navigate(cur, intent.t === 'resize' && o.splitAt ? { ...intent, splitAt: o.splitAt() } : intent), home(), o.taskKey) as Nav;
       const checked = { ...next, ...knownViews(next, o.views) };
       if (!sameNav(checked, next)) warn(`navigation to an unregistered view`, intent);
       commit(sameNav(checked, cur) ? cur : checked, pushes(intent));

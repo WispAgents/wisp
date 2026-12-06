@@ -97,7 +97,7 @@ export async function bootPhone(o: PhoneOptions): Promise<Phone> {
   const home = startHome(computers, w.localStorage);
   // only the Current computer's rows load and sync (R1-05/R1-06); `phone` (no computer yet) never syncs, so a command
   // for it is refused rather than kept in the outbox for good (R1-04)
-  const client = createClient({ history: browserHistory(w), ...persist, width: w.innerWidth, splitAt: phoneSplitAt(w.innerHeight ?? 0), ...o.client, clientId: clientIdOf(w.localStorage), build: o.build, home, rows: 'home', localOnly: [PHONE] });
+  const client = createClient({ history: browserHistory(w), ...persist, width: w.innerWidth, splitAt: () => phoneSplitAt(w.innerHeight ?? 0), ...o.client, clientId: clientIdOf(w.localStorage), build: o.build, home, rows: 'home', localOnly: [PHONE] });
   await o.createShell?.(client, platform, bridge);
   await client.start(await phonePeers(bridge, computers));
   followComputers(client, bridge, client.scope, computers);

@@ -1388,42 +1388,6 @@
   }
   @keyframes k-android-full { from { opacity: 0; transform: translateY(var(--space-9)); } }
   :root[data-platform='android'] [data-kit='frame'][data-behind] [data-kit='split-home'] { padding: var(--space-4) var(--space-4) var(--space-9); }
-  /* a tablet or an unfolded foldable (600 dp and up, regular height): New task is an M3 dialog over the list, not a full-screen
-     one (M3: full-screen dialogs are for compact windows); 28 dp corners, surface container high, the scrim over the list,
-     the rail and the bar. A tap on the scrim closes it, the draft kept (Frame onBehindDismiss) */
-  @media (min-width: 600px) and (min-height: 480px) {
-    :root[data-platform='android'] [data-kit='frame'][data-layout='stack'][data-behind][data-page='main'] { background: var(--surface-c0); }
-    :root[data-platform='android'] [data-kit='frame'][data-layout='stack'][data-behind][data-page='main'] > [data-kit='frame-top'] { display: flex; }
-    :root[data-platform='android'] [data-kit='frame'][data-layout='stack'][data-behind][data-page='main'] > [data-kit='frame-nav'] { display: block; }
-    :root[data-platform='android'] [data-kit='frame'][data-layout='stack'][data-behind][data-page='main'] > [data-kit='frame-body'] { padding-top: var(--space-0); }
-    :root[data-platform='android'] [data-kit='frame'][data-layout='stack'][data-behind][data-page='main'] [data-kit='frame-pane'][data-pane='list'] { display: flex; }
-    /* the FAB became the dialog (M3 container transform): it isn't left behind under the scrim */
-    :root[data-platform='android'] [data-kit='frame'][data-layout='stack'][data-behind][data-page='main'] [data-kit='fab'] { visibility: hidden; }
-    :root[data-platform='android'] [data-kit='frame'][data-layout='stack'][data-behind][data-page='main']::before {
-      content: '';
-      position: fixed;
-      inset: var(--space-0);
-      z-index: var(--z-overlay);
-      background: var(--scrim);
-      animation: k-android-tablet-scrim var(--dur-medium) var(--ease-standard);
-    }
-    :root[data-platform='android'] [data-kit='frame'][data-layout='stack'][data-behind][data-page='main'] [data-kit='frame-pane'][data-pane='main'] {
-      position: fixed;
-      inset: var(--space-0);
-      z-index: var(--z-overlay);
-      width: min(var(--size-dialog-md), calc(100% - var(--space-9) * 2));
-      height: min(var(--size-dialog-xl-h), calc(100% - var(--space-9) * 2));
-      margin: auto;
-      border-radius: var(--radius-dialog);
-      /* its bars (the compose bar, the docked tools) paint the page's surface: here that's the dialog's */
-      --surface-c0: var(--surface-c3);
-      background: var(--surface-c3);
-      box-shadow: var(--elev-3);
-      animation: k-android-tablet-dialog var(--dur-medium) var(--ease-emph-out);
-    }
-  }
-  @keyframes k-android-tablet-scrim { from { opacity: 0; } }
-  @keyframes k-android-tablet-dialog { from { opacity: 0; transform: scale(0.96); } }
   /* the composer on a phone (owner, 2026-11-17): the New task sheet's field runs the screen's width, inset only as far
      as the sheet's Cancel (8), and its prompt and tool bar scroll with no bar drawn (reset.css styles WebKit's scrollbars,
      which would draw a classic one inside the field; scrollbar-width alone doesn't hide that one) */

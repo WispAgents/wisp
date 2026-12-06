@@ -10,12 +10,13 @@
 // beside them as a rail from 600 dp on Android. The frame is the ComposeHost: on iOS a Fab's action is
 // drawn as the compose button at the top bar's end unless a root TopAppBar draws it. The browser draws
 // none of it, `nav` included: its DOM is the same as before (test/goldens/platform-browser.json).
-import { children, createComputed, on, Show, type JSX } from 'solid-js';
+import { children, createComputed, createEffect, createSignal, on, onCleanup, onMount, Show, type JSX } from 'solid-js';
 import { leave } from '../motion/leave.ts';
 import { flag, styleOf, type KitProps, type WithVars } from '../core/props.ts';
 import { useT, type Translate } from '../core/i18n.tsx';
 import { usePlatform } from '../platform/PlatformLook.tsx';
 import { ComposeButton, ComposeHost, ComposeScope, useComposeHost } from '../nav/compose.tsx';
+import { foldBeside, hingeOf, type Rect } from './fold.ts';
 
 export type FramePage = 'list' | 'main' | 'side';
 
@@ -47,10 +48,6 @@ export interface FrameProps extends KitProps, WithVars {
    *  looks hide the destinations under it (HIG hidesBottomBarWhenPushed, an M3 detail screen) and its own bottom bar
    *  sits on the safe area. Additive (2026-11-18, docs/ux/2026-11-18-phone.md #2). */
   readonly pushed?: boolean;
-  /** split, the phone apps: a foldable's vertical hinge (design/mobile.md §A.3: never under a pane's edge). The list's
-   *  column is `list` px wide, so its edge is the hinge, and the task starts `gap` px past it (the hinge's own width).
-   *  Additive (2026-12-06). */
-  readonly fold?: { readonly list: number; readonly gap: number } | undefined;
   /** stack, `behind`: the scrim round New task was tapped (a tablet draws it as a dialog over the list): close it, its
    *  draft kept, as its × does. Additive (2026-12-06). */
   readonly onBehindDismiss?: (() => void) | undefined;
@@ -118,6 +115,30 @@ function FrameBody(props: FrameProps): JSX.Element {
       { defer: true },
     ),
   );
+  // a foldable held open (design/mobile.md §A.3): the list's column ends at a vertical hinge, the task starts past it.
+  // Measured as the window or the posture changes and when the panes go side by side, never per frame
+  const [fold, setFold] = createSignal<{ list: number; gap: number }>();
+  const measureFold = (): void => {
+    const segments = (globalThis as { viewport?: { segments?: readonly Rect[] | null } }).viewport?.segments;
+    const hinge = props.layout === 'split' && props.listOpen !== false ? hingeOf(segments) : undefined;
+    const pane = hinge ? frame?.querySelector('[data-kit="frame-pane"][data-pane="list"]') : null;
+    const next = hinge && pane ? foldBeside({ hinge, left: pane.getBoundingClientRect().left, win: globalThis.innerWidth }) : undefined;
+    const was = fold();
+    if (next?.list !== was?.list || next?.gap !== was?.gap) setFold(next);
+  };
+  onMount(() => {
+    if (typeof globalThis.addEventListener !== 'function') return;
+    globalThis.addEventListener('resize', measureFold);
+    // folding or unfolding to a posture changes the segments without always resizing the window
+    const postures = typeof globalThis.matchMedia === 'function' ? globalThis.matchMedia('(horizontal-viewport-segments: 2)') : undefined;
+    postures?.addEventListener('change', measureFold);
+    onCleanup(() => {
+      globalThis.removeEventListener('resize', measureFold);
+      postures?.removeEventListener('change', measureFold);
+    });
+  });
+  createEffect(on(() => [props.layout, props.listOpen] as const, () => void requestAnimationFrame(measureFold)));
+  const folded = (): { list: number; gap: number } | undefined => (props.layout === 'split' && props.listOpen !== false ? fold() : undefined);
   return (
     <div
       ref={frame}
@@ -131,12 +152,12 @@ function FrameBody(props: FrameProps): JSX.Element {
       data-behind={flag(props.behind)}
       data-pushed={flag(props.layout === 'stack' && props.pushed === true && props.page !== 'list')}
       data-contained={flag(props.contained)}
-      data-fold={flag(props.layout === 'split' && props.fold !== undefined)}
+      data-fold={flag(folded() !== undefined)}
       // a tablet's New task is a dialog over the list: a tap on its scrim (the frame's own ::before) closes it
       onClick={(e) => {
         if (e.target === frame && props.behind === true && props.page === 'main') props.onBehindDismiss?.();
       }}
-      style={styleOf({}, props.layout === 'split' && props.fold ? { ...props.vars, '--sb-w': `${props.fold.list}px`, '--fold-gap': `${props.fold.gap}px` } : props.vars)}
+      style={styleOf({}, folded() ? { ...props.vars, '--sb-w': `${folded()?.list ?? 0}px`, '--fold-gap': `${folded()?.gap ?? 0}px` } : props.vars)}
     >
       <header data-kit="frame-top" data-part="shell.topbar">
         {/* the top is the list's head (the phone's Tasks bar): its pane's compose, not a pushed page's */}

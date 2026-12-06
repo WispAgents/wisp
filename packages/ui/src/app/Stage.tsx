@@ -66,10 +66,6 @@ export interface StageProps {
   readonly listLabel?: string;
   readonly mainLabel?: string;
   readonly sideLabel?: string;
-  /** split, the phone apps: a foldable's vertical hinge (design/mobile.md §A.3: never under a pane's edge). The list's
-   *  column is `list` px wide, so its edge is the hinge, and the task starts `gap` px past it (the hinge's own width).
-   *  Additive (2026-12-06). */
-  readonly fold?: { readonly list: number; readonly gap: number } | undefined;
   /** stack, `behind`: the scrim round New task was tapped (a tablet draws it as a dialog over the list): close it, its
    *  draft kept, as its × does. Additive (2026-12-06). */
   readonly onBehindDismiss?: (() => void) | undefined;

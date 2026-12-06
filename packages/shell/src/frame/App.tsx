@@ -17,7 +17,7 @@ import { pickHolds } from './crew-pick.ts';
 import { SESSION, type SessionRow } from '../rows.ts';
 import { flatRow } from './rows-view.ts';
 import { escLeavesLauncher, stackView } from './stack-page.ts';
-import { besideTask, foldBeside, listDrag, listShown, listWidth, panelWidth } from './pane-widths.ts';
+import { besideTask, listDrag, listShown, listWidth, panelWidth } from './pane-widths.ts';
 import { PANEL_W, SIDE_W } from '../settings-decls.ts';
 
 const Switcher = lazy(() => import('../switcher/Switcher.tsx'));
@@ -134,29 +134,10 @@ export function App(props: { readonly clients: Clients; readonly recent: Readabl
   // the list and the side panel: shown or hidden, and as wide as you dragged them (v1 wisp.sideHidden, wisp.sideW,
   // the panel's pref.w), kept on this device. A drag shows at once and is saved as it's let go.
   const [win, setWin] = createSignal(window.innerWidth);
-  // the phone apps on a foldable: where its hinge is (the Viewport Segments API, read through the platform module) and
-  // where the list's column starts past the rail, measured as the window or the fold changes, never per frame
-  const [fold, setFold] = createSignal<{ list: number; gap: number }>();
-  const measureFold = (): void => {
-    if (!phone) return;
-    const hinge = shell.platform.windowLayout().hinge;
-    const pane = hinge ? document.querySelector('[data-kit="frame-pane"][data-pane="list"]') : null;
-    const next = pane ? foldBeside({ hinge, left: pane.getBoundingClientRect().left, win: window.innerWidth }) : undefined;
-    const was = fold();
-    if (next?.list !== was?.list || next?.gap !== was?.gap) setFold(next);
-  };
   onMount(() => {
-    const onResize = (): void => {
-      setWin(window.innerWidth);
-      measureFold();
-    };
+    const onResize = (): void => void setWin(window.innerWidth);
     window.addEventListener('resize', onResize);
     onCleanup(() => window.removeEventListener('resize', onResize));
-    // folding or unfolding to a posture changes the segments without always resizing the window
-    const postures = phone && typeof window.matchMedia === 'function' ? window.matchMedia('(horizontal-viewport-segments: 2)') : undefined;
-    postures?.addEventListener('change', onResize);
-    onCleanup(() => postures?.removeEventListener('change', onResize));
-    requestAnimationFrame(measureFold);
   });
   // the list as you left it, unless the side panel has its place (a window under 1180, v1 panelSqueeze)
   const hasSide = (): boolean => nav().main.kind !== 'home' && nav().side.kind !== 'none';
@@ -222,8 +203,6 @@ export function App(props: { readonly clients: Clients; readonly recent: Readabl
         panelGripLabel={shell.t('shell.panel.grip')}
         listWidth={listPx()}
         listHidden={!listOpen()}
-        // a foldable held open (design/mobile.md §A.3): the list on one screen, the task on the other
-        fold={phone && nav().layout === 'split' && listOpen() ? fold() : undefined}
         onListResize={onListResize}
         onGripReset={() => shell.sidebar.setWidth(SIDE_W)}
         panelWidth={panelPx()}

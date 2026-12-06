@@ -14,8 +14,6 @@
     --k-sb-w: var(--sb-w, var(--size-popover));
     --k-side-w: var(--side-w, 42%);
   }
-  /* a foldable's hinge (Frame `fold`): the list's edge is the hinge, the task starts past the hinge's own width */
-  [data-kit='frame'][data-fold] [data-kit='frame-pane'][data-pane='main'] { padding-left: var(--fold-gap); }
   [data-kit='frame'][data-contained] { position: relative; inset: auto; height: var(--size-dialog-sm); border: var(--size-hairline) solid var(--line); }
   [data-kit='frame-top'] {
     flex: none;

@@ -46,19 +46,3 @@ export function besideTask(o: { readonly win: number; readonly rail: number; rea
 export function listDrag(o: { readonly win: number; readonly rail: number; readonly want: number; readonly panel: number }): number {
   return Math.round(Math.max(SIDE_MIN, Math.min(listWidth(o.want, o.win, o.rail), o.win - o.rail - o.panel - TASK_MIN)));
 }
-
-/** v1 clampW's room for the task, and M3's: on a foldable the task's screen is never narrower than this */
-const FOLD_TASK_MIN = 320;
-
-/** A foldable's hinge beside the open task (design/mobile.md §A.3: never under a pane's edge): the list's column ends at
- *  a vertical hinge and the task starts past it, list on one screen and task on the other. `left` is where the list's
- *  column starts (past the rail). None for a stacked hinge (tabletop: one pane per screen isn't side by side), or when
- *  either screen would be too narrow for its pane: then the list keeps its own width. */
-export function foldBeside(o: { readonly hinge: { readonly x: number; readonly y: number; readonly width: number; readonly height: number } | undefined; readonly left: number; readonly win: number }): { list: number; gap: number } | undefined {
-  const h = o.hinge;
-  if (!h || h.height < h.width) return undefined;
-  const list = Math.round(h.x - o.left);
-  const gap = Math.max(0, Math.round(h.width));
-  if (list < SIDE_MIN || o.win - (h.x + gap) < FOLD_TASK_MIN) return undefined;
-  return { list, gap };
-}

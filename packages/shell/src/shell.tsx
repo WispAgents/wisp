@@ -6,7 +6,7 @@
 
 import { render } from 'solid-js/web';
 import type { JSX } from 'solid-js';
-import { computed, effect, phoneSplitAt, signal, untracked, type Client, type PeerId, type PluginClient, type Readable } from '@wisp/client';
+import { computed, effect, signal, untracked, type Client, type PeerId, type PluginClient, type Readable } from '@wisp/client';
 import { afterFirstScreen as afterFirstScreenKit, fileSaver, firstScreenDrawn, GestureHostProvider, KitProvider, KIT_STRINGS, loadPlatformStyles, pageTransition, setMotion, type KitString, type Toaster } from '@wisp/ui';
 import type { ComputerGroup, PluginUiDef, PromptBox, SendHold, SendHoldAsk, SettingsPaneDef, ShellApi, ShellContext } from './contract.ts';
 import { namespaceOf } from './define.ts';
@@ -42,8 +42,6 @@ const HOLD_CHECK_MS = 3_000;
 
 export interface ShellWindow {
   readonly innerWidth: number;
-  /** the phone apps split by height too (`phoneSplitAt`); additive (2026-12-06) */
-  readonly innerHeight?: number;
   readonly document: Document;
   readonly localStorage?: Storage;
   /** how the page was loaded (a reload, a link) and its URL's search: what the first frame keeps open (overlays-on-load) */
@@ -546,9 +544,7 @@ export function createShell(o: ShellOptions): Shell {
       const scope = self.scope.child('render');
       scope.add(trackRecent());
       scope.add(installKeys(o.window, context, registry, (id) => clients.get(id) ?? self));
-      // the phone apps split from 840 on a tablet or an unfolded foldable (design/mobile.md §A.3), the browser at v1's 900
-      const onResize = (): void =>
-        client.nav.navigate({ t: 'resize', width: o.window.innerWidth, ...(platform.phone && { splitAt: phoneSplitAt(o.window.innerHeight ?? 0) }) });
+      const onResize = (): void => client.nav.navigate({ t: 'resize', width: o.window.innerWidth });
       o.window.addEventListener('resize', onResize);
       scope.add(() => o.window.removeEventListener('resize', onResize));
       // the phone apps: the kit's gestures buzz and reach the native accessibility tree through the platform module
