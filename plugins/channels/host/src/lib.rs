@@ -212,6 +212,8 @@ async fn notify(ctx: &Ctx, live: &Arc<Live>, event: &str, session: &str, text: &
     let view = hub::session_view(&task);
     let cwd = view.cwd.clone().unwrap_or_default();
     let title = match event {
+        // its agent checks back later: not done, so no ✓
+        "finished" if wisp_channels_core::report::checks_back(&task) => format!("⏰ {}", view.title),
         "finished" => format!("✓ {}", view.title),
         "failed" => format!("✗ {}", view.title),
         _ => format!("? {}", view.title),

@@ -28,6 +28,23 @@ describe('notify', () => {
     expect(noticeFor(done, done!, { siblings: [], t })).toBeNull();
   });
 
+  // a run that ended with a follow-up scheduled (resume_later) sits in Scheduled, yet its toast said "… is ready"
+  it('a_run_that_ends_with_a_follow_up_scheduled_says_when_it_checks_back_not_that_it_is_ready', () => {
+    const at = new Date(2026, 11, 7, 14, 5).getTime();
+    const now = new Date(2026, 11, 7, 13, 0).getTime();
+    const later = (items: unknown[], summary: Record<string, unknown> = {}) => flatRow({ ...row('review', summary), body: { ext: { 'wisp.later': { later: items } } } })!;
+    const running = flatRow(row('running'));
+    const n = noticeFor(running, later([{ at, text: 'check CI' }]), { siblings: [], t, now });
+    expect(n?.head).toBe('shell-home.notify.scheduled{"title":"Fix login","at":"14:05"}');
+    expect(n?.body).toBe('done it');
+    // the soonest of several
+    expect(noticeFor(running, later([{ at: at + 3_600_000 }, { at }]), { siblings: [], t, now })?.head).toContain('"at":"14:05"');
+    // a reminder isn't the agent checking back; a report that asks or is blocked still wants you
+    expect(noticeFor(running, later([{ at, remind: true }]), { siblings: [], t, now })?.head).toContain('shell-home.notify.ready');
+    expect(noticeFor(running, later([{ at }], { status: 'blocked' }), { siblings: [], t, now })?.head).toContain('shell-home.notify.ready');
+    expect(noticeFor(running, later([{ at }], { asks: true }), { siblings: [], t, now })?.head).toContain('shell-home.notify.ready');
+  });
+
   it('a_crew_members_finished_job_says_who_reported_read_from_the_rows_crew_note', () => {
     const job = (state: string) => ({ ...row(state), body: { ext: { 'wisp.crew': { id: 'm1', job: 'task' } } } });
     const running = flatRow(job('running'));

@@ -22,6 +22,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A scheduled task no longer toasts "… is ready".** When a run ended with a follow-up its agent scheduled, the toast
+  read as if the job was done while the list showed it in Scheduled: it now says when it checks back ("Fix login checks
+  back at 14:05"), and the phone push and chat-channel notice show ⏰ instead of ✓.
 - **Crew: an edit's *Also starts when* chips save.** Picking A task finishes, I mark a task done or CI fails on a member
   and pressing Save changed nothing: the editor sent the chips beside the member's hand-offs, and the computer keeps
   only the hand-offs when both come; the chips also never showed as on, so a saved one looked lost. They now go as the

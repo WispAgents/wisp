@@ -5,7 +5,7 @@
 
 import { createScope, effect, entityKey, untracked, type EntityKey, type Nav, type PluginClient, type SessionId, type SettingRow, type Target } from '@wisp/client';
 import type { Platform } from '@wisp/shell/platform';
-import { projectList, projectOfRow } from '@wisp/shell/pure';
+import { projectList, projectOfRow, reportNeedsYou } from '@wisp/shell/pure';
 import type { Toaster } from '@wisp/ui';
 import { asking } from './needs.ts';
 import { SESSION, type TaskRow } from './types.ts';
@@ -33,6 +33,25 @@ function goalVerb(r: TaskRow, t: T): string | undefined {
   return t(`shell-home.notify.${g.status}`, { title: r.title });
 }
 
+/** When a finished task's agent checks back (a follow-up it scheduled, `resume_later`; not a reminder), by the list's
+ *  rule for Scheduled (shell-list isScheduled): undefined when its report still wants you or nothing is scheduled. */
+export function followUpAt(r: TaskRow): number | undefined {
+  if (r.state !== 'review' || r.reminder || reportNeedsYou(r)) return undefined;
+  const items = (r.ext?.['wisp.later'] as { readonly later?: unknown } | undefined)?.later;
+  if (!Array.isArray(items)) return undefined;
+  const at = (items as readonly { readonly at?: unknown; readonly remind?: unknown }[])
+    .filter((l) => !l.remind && typeof l.at === 'number')
+    .map((l) => l.at as number);
+  return at.length ? Math.min(...at) : undefined;
+}
+
+/** 20:00 today, Tue 8:00 another day (the machine plugin's clock) */
+function clockAt(at: number, now: number): string {
+  const d = new Date(at);
+  const hm = `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`;
+  return new Date(now).toDateString() === d.toDateString() ? hm : `${d.toLocaleDateString(undefined, { weekday: 'short' })} ${hm}`;
+}
+
 /**
  * The notice a change deserves, or null. It fires on the edge: a run that ended (running → not)
  * or a question that appeared. A task run in several places says so once, when its last run ends.
@@ -40,7 +59,7 @@ function goalVerb(r: TaskRow, t: T): string | undefined {
 export function noticeFor(
   prev: TaskRow | undefined,
   next: TaskRow,
-  o: { siblings: readonly TaskRow[]; t: T; member?: (id: string) => string | undefined; project?: (r: TaskRow) => string | undefined },
+  o: { siblings: readonly TaskRow[]; t: T; member?: (id: string) => string | undefined; project?: (r: TaskRow) => string | undefined; now?: number },
 ): Notice | null {
   const titleOf = (r: TaskRow): string => titled(r, o.project?.(r));
   const { t } = o;
@@ -68,6 +87,10 @@ export function noticeFor(
   if (runs.length > 1 && runs.some((x) => x.id !== next.id && x.state === 'running')) return null; // the last run says it
   if (stopped) return { tag: next.id, head: t('shell-home.notify.stopped', { title: next.title }), title: titleOf(next), body: next.preview ?? '', asks };
   const goal = goalVerb(next, t);
+  // its agent scheduled a check-in and the list shows it in Scheduled: "… is ready" read as if the job was done
+  const back = goal ? undefined : followUpAt(next);
+  if (back !== undefined)
+    return { tag: next.id, head: t('shell-home.notify.scheduled', { title: next.title, at: clockAt(back, o.now ?? Date.now()) }), title: titleOf(next), body: next.preview || t('shell-home.notify.bodyScheduled'), asks };
   const head = goal ?? (runs.length > 1 ? t('shell-home.notify.runs', { title: next.title, n: runs.length }) : t('shell-home.notify.ready', { title: next.title }));
   const body = goal ? (next.goal?.last?.why ?? '') : next.preview || t('shell-home.notify.bodyReady');
   return { tag: next.id, head, title: titleOf(next), body, asks };
@@ -182,7 +205,17 @@ export function startNotifier(d: NotifierDeps): () => void {
   };
   const hold = (key: EntityKey, n: Notice, row: TaskRow): void => {
     unhold(key);
-    waiting.set(key, { n, cancel: waits.timeout(PREVIEW_WAIT_MS, () => (waiting.delete(key), untracked(() => tell(key, withAnswer(key, n), row)))) });
+    waiting.set(key, {
+      n,
+      cancel: waits.timeout(PREVIEW_WAIT_MS, () => {
+        waiting.delete(key);
+        untracked(() => {
+          // the row as it stands now: a follow-up its agent set as the run ended changes the words
+          const now = flatRow(client.entities.peek<unknown>(SESSION, key)) ?? row;
+          tell(key, withAnswer(key, again(now) ?? n), now);
+        });
+      }),
+    });
   };
   // no preview on the row: its latest turn's words, when the phone holds them (R4-05)
   const turnRows = client.entities.list<unknown>('turn');
@@ -218,6 +251,8 @@ export function startNotifier(d: NotifierDeps): () => void {
   };
   // read without tracking: a row's effect must not wake for every other row
   const siblings = (): TaskRow[] => untracked(() => (client.entities.list<unknown>(SESSION)() as unknown[]).map(flatRow).filter((r): r is TaskRow => r !== undefined));
+  // the notice for a finished row as it stands now (a held one is said later: a follow-up set as it ended changes its words)
+  const again = (r: TaskRow): Notice | null => noticeFor({ ...r, state: 'running' }, r, { siblings: r.groupId ? siblings() : [], t, member, project });
   const follow = (key: EntityKey): void => {
     const cell = { prev: flatRow(client.entities.peek<unknown>(SESSION, key)), stop: () => {} };
     cell.stop = effect(() => {
@@ -233,7 +268,7 @@ export function startNotifier(d: NotifierDeps): () => void {
         if (next.state === 'running' || asking(next)) unhold(key);
         else if (next.preview) {
           unhold(key);
-          untracked(() => tell(key, { ...held.n, body: next.preview ?? '' }, next));
+          untracked(() => tell(key, { ...(again(next) ?? held.n), body: next.preview ?? '' }, next));
         }
       }
       const n = noticeFor(prev, next, { siblings: next.groupId ? siblings() : [], t, member, project });
