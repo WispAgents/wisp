@@ -52,9 +52,28 @@ const timeOf = (a: Animation): number => Number(a.currentTime ?? 0);
  * goes Back the usual way.
  */
 export function scrubBack(edge: BackEdge, update: () => void, doc: WithTransitions | undefined = globalThis.document as WithTransitions | undefined): BackScrub | undefined {
+  return motionOn() ? scrub(edge, update, doc, false) : undefined;
+}
+
+/**
+ * The iPhone's edge swipe (IOS-32, owner 2026-12-06): direct manipulation, so the page follows the finger whether
+ * Settings → Animations is on or off and under Reduce Motion too, as iOS's own back swipe does. Only what follows the
+ * release changes: with motion off or reduced the rest (or the way back) lands at once instead of playing out. Its
+ * look's sheet must be loaded (loadPageMotion: the shell's wiring asks for it). Undefined in the browser or without
+ * View Transition types.
+ */
+export function scrubEdgeBack(edge: BackEdge, update: () => void, doc: WithTransitions | undefined = globalThis.document as WithTransitions | undefined): BackScrub | undefined {
+  const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  return scrub(edge, update, doc, !motionOn() || reduced);
+}
+
+/** The longest the end of a scrub takes when it lands at once: a frame's worth, so the transition still ends cleanly. */
+const AT_ONCE_MS = 1;
+
+function scrub(edge: BackEdge, update: () => void, doc: WithTransitions | undefined, atOnce: boolean): BackScrub | undefined {
   const typed = typeof ViewTransition !== 'undefined' && 'types' in ViewTransition.prototype;
   const look = doc ? documentLook(doc) : 'web';
-  if (!doc || look === 'web' || !motionOn() || typeof doc.startViewTransition !== 'function' || !typed) return undefined;
+  if (!doc || look === 'web' || typeof doc.startViewTransition !== 'function' || !typed) return undefined;
   let ran = false;
   const once = (): void => {
     if (ran) return;
@@ -85,14 +104,14 @@ export function scrubBack(edge: BackEdge, update: () => void, doc: WithTransitio
   const commit = (): void => {
     hold?.cancel();
     for (const a of anims ?? []) {
-      a.playbackRate = catchUp(endOf(a) - timeOf(a), SCRUB_COMMIT_MS[look]);
+      a.playbackRate = catchUp(endOf(a) - timeOf(a), atOnce ? AT_ONCE_MS : SCRUB_COMMIT_MS[look]);
       a.play();
     }
   };
   const cancel = (restore: () => void): void => {
     const back = anims ?? [];
     for (const a of back) {
-      a.playbackRate = -catchUp(timeOf(a), SCRUB_CANCEL_MS);
+      a.playbackRate = -catchUp(timeOf(a), atOnce ? AT_ONCE_MS : SCRUB_CANCEL_MS);
       a.play();
     }
     void Promise.all(back.map((a) => a.finished.catch(() => undefined))).then(() => {
