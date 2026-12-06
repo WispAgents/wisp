@@ -107,7 +107,11 @@ impl Apps {
         let last = Arc::new(AtomicI64::new(self.shelf.now()));
         let served = Arc::new(Served {
             id: id.to_owned(),
-            now: std::sync::RwLock::new(Arc::new(Current { hash: tree, files, entry: it.entry.clone().unwrap_or_else(|| "index.html".into()) })),
+            now: std::sync::RwLock::new(Arc::new(Current {
+                hash: tree,
+                files,
+                entry: it.entry.clone().unwrap_or_else(|| "index.html".into()),
+            })),
             uses_wisp: it.uses.as_ref().is_some_and(|u| !u.is_empty()),
             db: it.db.as_ref().map(|_| (self.shelf.data_file(id), seed)),
             shelf: self.shelf.clone(),
