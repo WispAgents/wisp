@@ -526,7 +526,7 @@ export function Computers(props: { readonly client: PluginClient } & ComputersDe
                       <Stack gap="4" align="stretch" part="phone.computers.empty.acts">
                         <For each={providersFor(props.cloud?.look ?? 'android')}>
                           {(p, i) => (
-                            <Button variant={i() === 0 ? 'primary' : 'outline'} fill {...(p === 'github' && { icon: 'github' as const })} part={`phone.computers.${p}`} onClick={() => void c().begin(DEFAULT_GRID, p)}>
+                            <Button variant={i() === 0 ? 'primary' : 'outline'} fill {...(p !== 'google' && { icon: p })} part={`phone.computers.${p}`} onClick={() => void c().begin(DEFAULT_GRID, p)}>
                               {t('phone.cloud.continue', { provider: LABEL[p] })}
                             </Button>
                           )}
