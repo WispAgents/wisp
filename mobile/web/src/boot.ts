@@ -17,7 +17,7 @@
 // wisp, while every saved computer stays connected as its own peer. The app opens on the Computers
 // destination (ADR-0065 open question 3's default: v1's), never inside a task; Tasks is one tap away.
 
-import { browserHistory, createClient, indexedDBPersist, sameNav, untracked, uuidv7, type Client, type ClientOptions, type IdbFactory, type IdbKeyRangeStatic, type Target, type WindowLike } from '@wisp/client';
+import { browserHistory, createClient, indexedDBPersist, keyOfId, sameNav, untracked, uuidv7, type Client, type ClientOptions, type IdbFactory, type IdbKeyRangeStatic, type SessionId, type Target, type WindowLike } from '@wisp/client';
 import { androidPlatform, iosPlatform, nativeSeams, type Platform, type PlatformWindow } from '@wisp/shell/platform';
 import { COMPUTERS_VIEW, intentOf } from '@wisp/shell/pure';
 import { closeMenus, closeTopLayer } from '@wisp/ui/pure';
@@ -47,6 +47,8 @@ export interface PhoneOptions {
   client?: Partial<Omit<ClientOptions, 'clientId' | 'build' | 'home'>>;
   /** whether Tasks can open yet (launch.ts tasksReady): Back from Computers leaves the app until it can */
   tasksReady?: () => boolean;
+  /** what the app adds to its platform (app.tsx: whether push carries the notes, for Settings → Notifications) */
+  platform?: Pick<Platform, 'pushReady'>;
 }
 
 export interface Phone {
@@ -77,17 +79,34 @@ const isTarget = (v: unknown): v is Target => {
 /** The app's platform (Capacitor says which: the iPhone app or the Android one), with its native seams (secure
  *  storage, the code scanner, push registration) and a tapped notification coming from the native side through the
  *  bridge. Its kind is the look the shell sets on <html> (`data-platform`). */
-export function phonePlatform(w: PlatformWindow, bridge: NativeBridge): Platform {
+export function phonePlatform(w: PlatformWindow, bridge: NativeBridge, taskKey: (id: string) => string = (id) => id): Platform {
   const kind = w.Capacitor?.getPlatform?.() === 'ios' ? 'ios' : 'android';
   const base = kind === 'ios' ? iosPlatform(w) : androidPlatform(w);
-  return { ...base, ...nativeSeams(w.Capacitor, kind), onOpen: (fn) => bridge.onOpen((t) => isTarget(t) && fn(t)) };
+  return {
+    ...base,
+    ...nativeSeams(w.Capacitor, kind),
+    onOpen: (fn) =>
+      bridge.onOpen((t) => {
+        const to = isTarget(t) ? t : pushedTarget(t, taskKey);
+        if (to) fn(to);
+      }),
+  };
+}
+
+/** A tapped push note's target (plugins/push Note: `{task: <id>}`, the task's bare id on the computer that sent it): that
+ *  task, by its key here (`taskKey`). Anything else opens nothing. */
+export function pushedTarget(t: unknown, taskKey: (id: string) => string): Target | undefined {
+  const task = t && typeof t === 'object' ? (t as { task?: unknown }).task : undefined;
+  if (typeof task !== 'string' || !task) return undefined;
+  return { to: 'main', main: { kind: 'task', id: taskKey(task) as SessionId } };
 }
 
 export async function bootPhone(o: PhoneOptions): Promise<Phone> {
   const w = o.window ?? (globalThis as unknown as PhoneWindow);
   exposePlugins(w.Capacitor); // androidPlatform reads Capacitor.Plugins.{WispSsh,LocalNotifications}
   const bridge = o.bridge ?? capacitorBridge(w.Capacitor);
-  const platform = phonePlatform(w, bridge);
+  let taskKey = (id: string): string => id;
+  const platform = { ...phonePlatform(w, bridge, (id) => taskKey(id)), ...o.platform };
   const persist = w.indexedDB && w.IDBKeyRange ? { persist: indexedDBPersist(w.indexedDB, w.IDBKeyRange) } : {};
   // opens the database now, while the native side answers (v1's list, the computers): the first paint's reads find it open
   void persist.persist?.get('nav', 'last').catch(() => undefined);
@@ -98,6 +117,9 @@ export async function bootPhone(o: PhoneOptions): Promise<Phone> {
   // only the Current computer's rows load and sync (R1-05/R1-06); `phone` (no computer yet) never syncs, so a command
   // for it is refused rather than kept in the outbox for good (R1-04)
   const client = createClient({ history: browserHistory(w), ...persist, width: w.innerWidth, ...o.client, clientId: clientIdOf(w.localStorage), build: o.build, home, rows: 'home', localOnly: [PHONE] });
+  // a pushed note names its task by its bare id: the key of the row that has it, else the open computer's (R1-05: only
+  // its rows are loaded)
+  taskKey = (id) => (id.includes(':') ? id : (keyOfId(untracked(client.entities.keys('session')), id) ?? `${untracked(client.home)}:${id}`));
   await o.createShell?.(client, platform, bridge);
   await client.start(await phonePeers(bridge, computers));
   followComputers(client, bridge, client.scope, computers);

@@ -178,6 +178,10 @@ export interface Platform {
   scanCode?(): Promise<Scanned>;
   /** asks the system for notifications and the relay for a handle, for `push.pair` (step 13; ADR-0065 §3) */
   registerPush?(): Promise<PushRegistration>;
+  /** added 2026-12-06 (additive, ADR-0180): this phone's notes reach it with the app closed (APNs registered with the
+   * relay and a computer paired), so Settings → Notifications says so; false: only while the app is open. Absent: a
+   * browser, the desktop app, or a phone app without push. */
+  pushReady?(): boolean;
 }
 
 /** The slice of `window` the implementations read; tests pass a fake. */
