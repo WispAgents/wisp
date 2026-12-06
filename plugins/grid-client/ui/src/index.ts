@@ -20,7 +20,7 @@ const ui: PluginUiDef = {
     // Settings → General's Phone app row (ADR-0169): where you stand with the phone apps, Get it, and Home's switch
     defineExtension({ id: 'grid-client.phoneApp', attachTo: { id: 'shell.settings:general' }, component: lazy(() => import('./panes/PhoneRow.tsx')) }),
   ],
-  // Get wisp on your phone (ADR-0169): the iPhone waitlist and Android's early access, from Home's card or Settings
+  // Get wisp on your phone (ADR-0169): the iPhone's and Android's early access, from Home's card or Settings
   views: [defineView({ kind: VIEW_PHONE, slot: 'overlay', overlay: 'dialog', parse: () => null, title: () => t('grid-client.phoneApp.title'), component: lazy(() => import('./panes/PhoneApp.tsx')) })],
   // a box's localhost in an answer's preview block, at the grid's preview address (ADR-0064)
   previewAddresses: [{ id: 'grid-client.box', map: previewAddress }],

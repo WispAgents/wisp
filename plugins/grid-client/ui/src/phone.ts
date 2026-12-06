@@ -5,6 +5,10 @@
 export interface PhoneApp {
   readonly email: string;
   readonly ios: boolean;
+  /** '' not asked · added (the TestFlight link works now) · requested (on the list, emailed once there's a link) */
+  readonly iosAccess: string;
+  readonly iosLink: string;
+  readonly iosQr: readonly string[];
   /** '' not asked · added (the link works now) · requested (added later, then emailed) */
   readonly android: string;
   readonly link: string;
@@ -14,7 +18,7 @@ export interface PhoneApp {
 
 export type Platform = 'ios' | 'android';
 
-export const NO_PHONE: PhoneApp = { email: '', ios: false, android: '', link: '', qr: [], suggested: '' };
+export const NO_PHONE: PhoneApp = { email: '', ios: false, iosAccess: '', iosLink: '', iosQr: [], android: '', link: '', qr: [], suggested: '' };
 
 /** The switch for Home's card (declared by wisp.grid-client, off until the owner turns it on: D-0023). */
 export const PHONE_ON_HOME = 'grid-client.phoneApp';
@@ -23,6 +27,9 @@ export const PHONE_ON_HOME = 'grid-client.phoneApp';
 export const VIEW_PHONE = 'grid-client.phone-app';
 
 export const phoneOf = (row: { readonly phone?: PhoneApp | null } | undefined): PhoneApp => ({ ...NO_PHONE, ...(row?.phone ?? {}) });
+
+/** Where the iPhone's early access stands: a wisp that joined the old waitlist (asked, no access yet) is requested. */
+export const iosState = (p: PhoneApp): string => p.iosAccess || (p.ios ? 'requested' : '');
 
 /** Asked for either: Home's card has done its job. */
 export const asked = (p: PhoneApp): boolean => p.ios || p.android !== '';

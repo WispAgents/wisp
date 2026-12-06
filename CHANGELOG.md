@@ -7,6 +7,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **iPhone early access, like Android.** *Request early access* for the iPhone (Settings → General → Phone app,
+  Home's card, or the site) now emails the TestFlight link and shows it in wisp as *Open in TestFlight* with a QR
+  code. Everyone already on the iPhone waitlist gets the link too once it's on (ADR-0174).
 - **wisp on iPhone (TestFlight).** The phone app now has an iPhone build: sign in to wisp Cloud and open your cloud
   computer and the computers you added to it, as on Android. Each build from main goes to TestFlight for the team;
   computers over SSH aren't in the iPhone app yet (ADR-0173).
