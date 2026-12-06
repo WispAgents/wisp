@@ -358,7 +358,7 @@ fn command_slip(words: &[String], literal: Literal, plugins: &[String]) -> Optio
     // `update` …) refused `wisp issue with login`, `wisp goals for Q3`, `wisp alter the table` (QA 2026-11-30, round 21)
     let verbs: &[&str] = match c {
         "workspace" => &["list", "show", "select", "new"],
-        "secret" | "secrets" => &["ls", "list", "rm", "set", "get"],
+        "secret" | "secrets" => &["ls", "list", "rm", "set", "get", "status", "requests", "provide", "decline"],
         "task" | "tasks" => &["spec", "export", "formula", "setup", "history"],
         "history" => &["export"],
         _ => &[],

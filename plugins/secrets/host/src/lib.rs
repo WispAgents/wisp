@@ -1,4 +1,6 @@
 //! wisp.secrets host (ADR-0181), behind `secrets.enabled` (off by default):
+//! resources: data-only (its one table holds agents' requests, a task's own state; a reference is configured as the
+//! `${secret:NAME}` wisp.yml already has, set to `op://…`)
 //!
 //! - **1Password** (`op.rs`) as `secrets.provider@1`, through its CLI `op` (the desktop app, or a service-account token).
 //! - **References**: a secret in secrets.json that is `op://…` is read when a process starts (`kernel.secrets.resolve@1`
