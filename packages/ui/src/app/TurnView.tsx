@@ -7,7 +7,8 @@ import { useT } from '../core/i18n.tsx';
 import { Menu } from '../controls/Menu.tsx';
 import { useTurnMenu, type TurnPhoneMenu, type TurnTool } from './turn-menu.ts';
 import { Icon } from '../content/Icon.tsx';
-import { LinkedText, type MentionRef } from '../content/markdown/links.tsx';
+import { LinkedText } from '../content/markdown/links.tsx';
+import type { MentionRef } from '../content/markdown/mention-types.ts';
 import { Wrap } from '../layout/Stack.tsx';
 import { zoomClose, zoomOpen } from '../motion/zoom.ts';
 import type { IconName } from '../content/icons.ts';
@@ -190,7 +191,7 @@ export function TurnView(props: TurnViewProps): JSX.Element {
           </ol>
         </Show>
         <Show when={props.prompt}>
-          <div data-kit="ask-text" data-clamp={flag(longAsk() && !wholeAsk())}><LinkedText text={cut() ? (props.prompt ?? '').slice(0, PROMPT_CUT) : (props.prompt ?? '')} {...(props.onMention && { onMention: props.onMention })} {...(props.mentionTip && { mentionTip: props.mentionTip })} /></div>
+          <div data-kit="ask-text" data-clamp={flag(longAsk() && !wholeAsk())}><LinkedText text={cut() ? (props.prompt ?? '').slice(0, PROMPT_CUT) : (props.prompt ?? '')} onMention={props.onMention} mentionTip={props.mentionTip} /></div>
           {/* a long ask (a pasted spec) fills a phone's screen: the platform look cuts it at six lines with Show all here;
               the browser's has no line cut and shows the button only for a prompt cut at PROMPT_CUT (`data-cut`) */}
           <Show when={longAsk()}>

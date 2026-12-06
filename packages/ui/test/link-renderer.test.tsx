@@ -1,9 +1,10 @@
 // ADR-0145: a screen's LinkRenderer draws the links it knows (a PR's live chip) in a Markdown answer and in a
 // prompt's plain text; the ones it doesn't, and every link with no renderer around, stay exactly as they were.
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'solid-js/web';
 import type { JSX } from 'solid-js';
-import { LinkedText, LinkRenderer, Markdown, promptRuns, textRuns, type MentionRef, type RenderLink } from '../src/content/rich.ts';
+import { LinkedText, LinkRenderer, Markdown, textRuns, type MentionRef, type RenderLink } from '../src/content/rich.ts';
+import { promptRuns } from '../src/content/markdown/mention-text.tsx';
 
 let dispose: (() => void) | undefined;
 afterEach(() => {
@@ -83,7 +84,7 @@ test("a prompt's mentions are runs of their own: @Title, kind and id, the text a
   expect(promptRuns('no mentions')).toEqual([{ v: 'no mentions' }]);
 });
 
-test('a sent mention is a chip that opens the task it names; with no handler it is inert chip text', () => {
+test('a sent mention is a chip that opens the task it names; with no handler it is inert chip text', async () => {
   const opened: MentionRef[] = [];
   const host = mount(() => (
     <>
@@ -95,6 +96,8 @@ test('a sent mention is a chip that opens the task it names; with no handler it 
       </p>
     </>
   ));
+  // the chips' code loads with the first prompt that has a mention; until then the text is as it was
+  await vi.waitFor(() => expect(host.querySelector('[data-kit="mention"]')).not.toBeNull());
   const chip = host.querySelector<HTMLButtonElement>('[data-a] button[data-kit="mention"]');
   expect(chip?.textContent).toBe('@Mobile app release QA');
   expect(chip?.title).toBe('Open this task');
