@@ -1677,8 +1677,8 @@
      (QA r10 #5; turn-menu.ts marks the page while it is open) */
   :root[data-platform='android'] [data-answer-menu] [data-kit='cmt-bubble'],
   :root[data-platform='android'] [data-answer-menu] [data-kit='cmt-add']:not([data-on]) { visibility: hidden; }
-  /* an older answer's icons fold into its ⋯, which ends the row (QA r10 #6) */
-  :root[data-platform='android'] [data-kit='turn']:not([data-latest]) [data-kit='trail-bar'] > [data-kit='tb-tools'] > [data-kit='tb-btn'],
+  /* an answer's tool icons fold into its ⋯, which ends the row (QA r10 #6); the latest keeps Good / Bad beside it (R2-16) */
+  :root[data-platform='android'] [data-kit='trail-bar'] > [data-kit='tb-tools'] > [data-kit='tb-btn'],
   :root[data-platform='android'] [data-kit='turn']:not([data-latest]) [data-kit='trail-bar'] > [data-kit='tb-tools'] > [data-kit='rate'] { display: none; }
   :root[data-platform='android'] [data-kit='tb-more'] { display: inline-flex; }
   :root[data-platform='android'] [data-kit='tb-more'] button { min-width: var(--tap-min); min-height: var(--tap-min); color: var(--on-surface-var); }
