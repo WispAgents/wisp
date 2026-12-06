@@ -69,7 +69,8 @@ export function CommentCard(props: CommentCardProps): JSX.Element {
 }
 
 export interface CommentTrayProps extends KitProps {
-  readonly items: readonly { readonly key: string; readonly say: string; readonly where: string; readonly onRemove: () => void; readonly onOpen?: () => void }[];
+  /** `n`: the number it goes by elsewhere (a Design pin's), else its place in the tray */
+  readonly items: readonly { readonly key: string; readonly n?: number; readonly say: string; readonly where: string; readonly onRemove: () => void; readonly onOpen?: () => void }[];
   /** "2 comments go with your next follow-up" */
   readonly line: string;
   readonly send: { readonly label: string; readonly onClick: () => void; readonly hidden?: boolean };
@@ -94,7 +95,7 @@ export function CommentTray(props: CommentTrayProps): JSX.Element {
             {(c, i) => (
               <li data-kit="cmt-row">
                 <button type="button" data-kit="cmt-body" onClick={() => c.onOpen?.()}>
-                  <span data-kit="cmt-n">{i() + 1}</span>
+                  <span data-kit="cmt-n">{c.n ?? i() + 1}</span>
                   <span data-kit="cmt-say">{c.say}</span>
                   <span data-kit="cmt-on">{c.where}</span>
                 </button>

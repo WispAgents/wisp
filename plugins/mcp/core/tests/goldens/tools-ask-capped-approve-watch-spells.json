@@ -133,6 +133,58 @@
   }
  },
  {
+  "name": "wisp_preview",
+  "description": "Show the user the app you're working on, live, in wisp's Design mode (the app beside your chat; they pin what to change on the page and their notes, with screenshots, come back as their next message), and drive that preview. action open puts a card on this task the user clicks to open it at path (with a note saying what to look at): use it after a UI change worth seeing. go shows another page, reload reloads it (after a change your dev server doesn't hot-reload), size sets the page size, logs reads the page's console errors and failed requests, status says what runs. The preview runs the folder's app (run starts it; it gets PORT) or shows a server you started (attach, or go with its http://localhost:<port> address). Only servers on this computer.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "action": {
+     "type": "string",
+     "enum": [
+      "status",
+      "open",
+      "go",
+      "reload",
+      "size",
+      "logs",
+      "run",
+      "stop",
+      "attach"
+     ],
+     "description": "What to do (default status)."
+    },
+    "path": {
+     "type": "string",
+     "description": "open, go, attach: the page (/pricing), or a local address (http://localhost:5173/pricing)."
+    },
+    "note": {
+     "type": "string",
+     "description": "open: one line on what to look at."
+    },
+    "size": {
+     "type": "string",
+     "description": "size, open: desktop, laptop, tablet, phone, full, or <width>x<height> (390x844)."
+    },
+    "command": {
+     "type": "string",
+     "description": "run: the command (default: the folder's dev command)."
+    },
+    "port": {
+     "type": "number",
+     "description": "attach: the port of a server running on this computer."
+    },
+    "level": {
+     "type": "string",
+     "enum": [
+      "error",
+      "all"
+     ],
+     "description": "logs: errors and failed requests only (default), or every console line."
+    }
+   }
+  }
+ },
+ {
   "name": "wisp_watch",
   "description": "Let the user watch your work while you do it, instead of waiting for your answer: put up a page beside this task in wisp and keep it current as you go. Worth it for long or many-step work the user would like to follow (a migration across many files, a test or benchmark run, a crawl, a data job, a design taking shape); not for quick tasks or plain questions. You decide what the page shows and how: a progress bar and a checklist, a table filling in, a chart, a diagram growing. Two ways: a page you write that draws your progress, or the real thing running (the app you are building, on its dev server). action \"open\": html (one self-contained page: inline CSS and JS; scripts, styles and fonts from https CDNs are fine; no fetch, no relative files), path (an .html file you wrote, read again on \"reload\"), or url (a running app, e.g. http://localhost:5173: start its dev server first, in the background), a title, and optionally run: { command, cwd, note }, how the user runs or checks the thing themselves (shown under the page). The page uses wisp's theme as CSS variables (var(--ink), var(--muted), var(--line), var(--accent), var(--good), var(--bad), var(--surface), var(--sans), var(--mono)) and gets your data with wisp.on('state', (s) => draw(s)) (called with the last state at once, then on every update; wisp.state is the last one). action \"state\": state (JSON, up to 64 KB: what the page draws now; merge: true merges it into the last one), caption optional. Send it after each meaningful step, not on every keystroke. action \"caption\": one line on what you are doing now. With a url: action \"navigate\" with path (\"/settings\") or url shows the page you just changed; \"reload\" when hot reload missed it; \"state\" is for your own page only. action \"reload\": after you edited the page. action \"close\": when the work is done (the page stays, with its last state; a url keeps showing while its server runs).",
   "inputSchema": {

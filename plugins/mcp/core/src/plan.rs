@@ -76,6 +76,14 @@ pub fn agent_action(name: &str, a: Args, session: &str, info: &SessionInfo) -> R
                 "branch": text(a.get("branch")), "wake": a.get("wake").map(truthy), "remove": a.get("remove").is_some_and(truthy),
             }),
         ),
+        "wisp_preview" => owner(
+            owners::PREVIEW,
+            json!({
+                "session": s, "action": text(a.get("action")), "path": text(a.get("path")), "note": text(a.get("note")),
+                "size": text(a.get("size")), "command": text(a.get("command")), "level": text(a.get("level")),
+                "port": a.get("port").and_then(Value::as_u64).filter(|p| *p > 0 && *p <= 65535),
+            }),
+        ),
         "wisp_watch" => owner(owners::WATCH, with_session(a, s)),
         "wisp_save" => owner(owners::STUFF_SAVE, with_session(a, s)),
         "wisp_stuff" => owner(owners::STUFF_LIST, query(&a, &["id", "query", "kind", "limit"], s)),

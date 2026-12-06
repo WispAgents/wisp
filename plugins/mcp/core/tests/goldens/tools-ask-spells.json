@@ -133,6 +133,58 @@
   }
  },
  {
+  "name": "wisp_preview",
+  "description": "Show the user the app you're working on, live, in wisp's Design mode (the app beside your chat; they pin what to change on the page and their notes, with screenshots, come back as their next message), and drive that preview. action open puts a card on this task the user clicks to open it at path (with a note saying what to look at): use it after a UI change worth seeing. go shows another page, reload reloads it (after a change your dev server doesn't hot-reload), size sets the page size, logs reads the page's console errors and failed requests, status says what runs. The preview runs the folder's app (run starts it; it gets PORT) or shows a server you started (attach, or go with its http://localhost:<port> address). Only servers on this computer.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "action": {
+     "type": "string",
+     "enum": [
+      "status",
+      "open",
+      "go",
+      "reload",
+      "size",
+      "logs",
+      "run",
+      "stop",
+      "attach"
+     ],
+     "description": "What to do (default status)."
+    },
+    "path": {
+     "type": "string",
+     "description": "open, go, attach: the page (/pricing), or a local address (http://localhost:5173/pricing)."
+    },
+    "note": {
+     "type": "string",
+     "description": "open: one line on what to look at."
+    },
+    "size": {
+     "type": "string",
+     "description": "size, open: desktop, laptop, tablet, phone, full, or <width>x<height> (390x844)."
+    },
+    "command": {
+     "type": "string",
+     "description": "run: the command (default: the folder's dev command)."
+    },
+    "port": {
+     "type": "number",
+     "description": "attach: the port of a server running on this computer."
+    },
+    "level": {
+     "type": "string",
+     "enum": [
+      "error",
+      "all"
+     ],
+     "description": "logs: errors and failed requests only (default), or every console line."
+    }
+   }
+  }
+ },
+ {
   "name": "wisp_save",
   "description": "Save something to the user's My Stuff in wisp: their shelf of things kept from tasks (pictures, videos, documents, code, any file, links), where they browse and search them later. wisp keeps a copy, so it stays when the task or its folder goes. Call it when the user asks you to save or keep something for them (\"save that to my stuff\", \"keep the logo\"), not on your own for everything you make. One item per call; give exactly one of path, text, url or app. For a bigger thing (slides, a demo, a small tool), build it as a static web app (index.html with its JS, CSS and assets; no server, no install step; bundle dependencies in or load them from a CDN) and save its folder as app: wisp serves and launches it for the user. With id, it updates an item they already have (a mentioned one, or from wisp_stuff) instead of adding one; the version before is kept. Show what you saved in your answer as a \"stuff\" block with its id.",
   "inputSchema": {

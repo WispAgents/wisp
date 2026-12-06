@@ -10,6 +10,7 @@
 pub mod commands;
 pub mod model;
 pub mod points;
+pub mod preview;
 pub mod service;
 
 pub use commands::{
@@ -20,6 +21,10 @@ pub use model::{
     Changed, InputOrder, RunInfo, RunStarted, ShellInfo, ShellStarted, TaskFolder, TermInfo, TermKind, TermState, TerminalApp, TerminalApps,
 };
 pub use points::{FOLDER, FolderSource};
+pub use preview::{
+    AgentPreview, AgentPreviewArgs, AgentText, DESIGN_SETTING, PreviewAttach, PreviewAttachArgs, PreviewAttached, PreviewState,
+    PreviewSuggest, Viewport,
+};
 pub use service::{PERMISSIONS, TerminalService, TerminalServiceV1, permission};
 
 /// The plugin id (manifest `id`).
