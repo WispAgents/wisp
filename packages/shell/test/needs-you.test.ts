@@ -89,7 +89,7 @@ test('leaving_a_task_skips_shipping_saved_and_scheduled_ones', () => {
     row({ id: 'local:sched', updated_at: 30, ext: { 'wisp.later': { later: [{ at: 5 }] } } }),
     row({ id: 'local:left', updated_at: 60 }),
   ];
-  expect(nextNeedsYou(rows, 'local:left')).toBe('local:real');
+  expect(nextNeedsYou(rows, 'local:left', [])).toBe('local:real');
 });
 
 test('a_quiet_shipped_row_sits_in_shipping_and_a_loud_one_in_needs_you', () => {
@@ -97,4 +97,15 @@ test('a_quiet_shipped_row_sits_in_shipping_and_a_loud_one_in_needs_you', () => {
   expect(sectionOf(row({ sum: { pr: { state: 'OPEN', checks: { pass: 2, fail: 1 } } } }))).toBe('needs');
   expect(sectionOf(row())).toBe('needs');
   expect(sectionOf(row({ state: 'error' }))).toBe('needs');
+});
+
+// Owner, 2026-12-06 (Android, 1.0.0-alpha.30): Mark done turned the page blank. With All computers on, the rows come
+// with bare ids from every computer; the next task that needs you was on the Mac while the one marked done was on the
+// cloud box, and the page paired the Mac task's id with the cloud box: a key no row has, so a blank page.
+test('the_next_task_after_mark_done_opens_on_its_own_computer_not_the_one_just_left', () => {
+  const rows = [row({ id: 'left', updated_at: 60 }), row({ id: 'onmac', updated_at: 50 }), row({ id: 'oncloud', updated_at: 10 })];
+  const keys = ['cloud:left', 'mac:onmac', 'cloud:oncloud'];
+  expect(nextNeedsYou(rows, 'cloud:left', keys)).toBe('mac:onmac');
+  // a row whose key already left memory: nothing to open (New task), never a key made up from the left task's computer
+  expect(nextNeedsYou(rows, 'cloud:left', ['cloud:left', 'cloud:oncloud'])).toBeUndefined();
 });

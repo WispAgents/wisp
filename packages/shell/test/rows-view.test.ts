@@ -49,10 +49,10 @@ test('leaving_a_task_opens_the_next_that_needs_you_else_new_task', () => {
     row('local:e', 'waiting', 20, { parent_id: 'local:b' }),
     row('local:f', 'done', 60),
   ];
-  expect(nextNeedsYou(rows, 'local:b')).toBe('local:a'); // the newest left in Needs you, not the one just done
-  expect(nextNeedsYou(rows, 'b')).toBe('local:a'); // a bare id is the same task
-  expect(nextNeedsYou(rows, 'local:x')).toBe('local:b');
-  expect(nextNeedsYou([row('local:a', 'review', 1)], 'local:a')).toBeUndefined(); // nothing else: New task
+  expect(nextNeedsYou(rows, 'local:b', [])).toBe('local:a'); // the newest left in Needs you, not the one just done
+  expect(nextNeedsYou(rows, 'b', [])).toBe('local:a'); // a bare id is the same task
+  expect(nextNeedsYou(rows, 'local:x', [])).toBe('local:b');
+  expect(nextNeedsYou([row('local:a', 'review', 1)], 'local:a', [])).toBeUndefined(); // nothing else: New task
 });
 
 test("a finished turn's trail shows only the kinds it did; none when it never ran (B9: it showed 0 · 0 · 0)", () => {

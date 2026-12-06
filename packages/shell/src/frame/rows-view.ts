@@ -369,13 +369,19 @@ export function movedOrder(current: readonly ProjectView[], id: string, to: stri
 
 /** v1 #… (feed.js next): after Mark done, archive or delete, the task that needs you next (the newest that needsYou:
  *  not shipping quietly, saved for later or scheduled, not archived, not a subagent's, not the one just left), else
- *  none (New task). */
-export function nextNeedsYou(rows: readonly SessionRow[], leaving: string): string | undefined {
+ *  none (New task). Its entity key, from `keys` (`entities.keys(SESSION)`): the rows carry bare ids, and with every
+ *  computer's tasks loaded the next one may live on another computer than the one just left. Pairing its id with the
+ *  left task's computer opened a key no row has: a blank page after Mark done on the phone's All computers. */
+export function nextNeedsYou(rows: readonly SessionRow[], leaving: string, keys: readonly string[]): string | undefined {
   const bare = (id: string): string => id.slice(id.indexOf(':') + 1);
   const left = bare(leaving);
-  return rows
+  const next = rows
     .filter((s) => bare(s.id) !== left && !s.archived && !s.parent_id && needsYou(s))
     .reduce<SessionRow | undefined>((best, s) => (!best || s.updated_at > best.updated_at ? s : best), undefined)?.id;
+  if (next === undefined) return undefined;
+  const key = sessionKey(keys, next);
+  // a row with no key in this list has left memory meanwhile: nothing to open, so New task, never a blank page
+  return key.includes(':') ? key : undefined;
 }
 
 /** A finished turn's activity counts for its trail bar (v1 renderTrail): only the kinds it did; steps of other kinds
