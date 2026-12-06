@@ -45,8 +45,8 @@ export function textRuns(s: string): readonly { readonly url?: true; readonly v:
   return out;
 }
 
-// a sent prompt's mentions are drawn by mention-text.tsx, loaded only for a prompt that has one (ADR-0011: the first
-// screen's JS and CSS are at their budgets); until it's there the text shows as it was
+// a sent prompt's mentions are drawn by mention-text.tsx, which preloadControls() fetches once the first screen is up
+// (ADR-0011: the first screen's JS and CSS are at their budgets); until it's there the text shows as it was
 const mentionText = lazyPart(() => import('./mention-text.tsx'));
 
 /** Plain text (a prompt) whose bare URLs a renderer may draw; with none it is the text as it was. Its mentions are
@@ -56,7 +56,7 @@ export function LinkedText(props: LinkedTextProps): JSX.Element {
   return (
     <>
       {() => {
-        const m = props.text.includes('@[') && (mentionText.load().catch(() => undefined), mentionText.ready());
+        const m = mentionText.ready();
         return m ? createComponent(m.MentionText, props) : render ? textRuns(props.text).map((r) => (r.url ? render(r.v, () => r.v) : r.v)) : props.text;
       }}
     </>

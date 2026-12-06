@@ -11,6 +11,4 @@ export interface LinkedTextProps {
   readonly text: string;
   /** a mention clicked: open what it names. None: inert chips */
   readonly onMention?: ((m: MentionRef) => void) | undefined;
-  /** a chip's tooltip */
-  readonly mentionTip?: ((m: MentionRef) => string) | undefined;
 }

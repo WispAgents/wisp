@@ -5,6 +5,7 @@ import { render } from 'solid-js/web';
 import type { JSX } from 'solid-js';
 import { LinkedText, LinkRenderer, Markdown, textRuns, type MentionRef, type RenderLink } from '../src/content/rich.ts';
 import { promptRuns } from '../src/content/markdown/mention-text.tsx';
+import { preloadControls } from '../src/controls/lazy-part.ts';
 
 let dispose: (() => void) | undefined;
 afterEach(() => {
@@ -89,18 +90,18 @@ test('a sent mention is a chip that opens the task it names; with no handler it 
   const host = mount(() => (
     <>
       <p data-a>
-        <LinkedText text="can @[Mobile app release QA](wisp:01a2481a4eda7c988b2defa0e7c64ab9) use it?" onMention={(m) => opened.push(m)} mentionTip={() => 'Open this task'} />
+        <LinkedText text="can @[Mobile app release QA](wisp:01a2481a4eda7c988b2defa0e7c64ab9) use it?" onMention={(m) => opened.push(m)} />
       </p>
       <p data-b>
         <LinkedText text="@[Notes](stuff:abc123)" />
       </p>
     </>
   ));
-  // the chips' code loads with the first prompt that has a mention; until then the text is as it was
+  // the chips' code comes with the controls' preload once the first screen is up; until then the text is as it was
+  void preloadControls();
   await vi.waitFor(() => expect(host.querySelector('[data-kit="mention"]')).not.toBeNull());
   const chip = host.querySelector<HTMLButtonElement>('[data-a] button[data-kit="mention"]');
   expect(chip?.textContent).toBe('@Mobile app release QA');
-  expect(chip?.title).toBe('Open this task');
   expect(host.querySelector('[data-a]')?.textContent).toBe('can @Mobile app release QA use it?');
   chip?.click();
   expect(opened).toEqual([{ kind: 'task', id: '01a2481a4eda7c988b2defa0e7c64ab9', title: 'Mobile app release QA' }]);

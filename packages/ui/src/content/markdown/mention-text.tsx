@@ -28,7 +28,7 @@ export function MentionText(props: LinkedTextProps): JSX.Element {
     const open = props.onMention;
     if (!open) return <span data-kit="mention" data-mention={m.kind}>{v}</span>;
     return (
-      <button type="button" data-kit="mention" data-mention={m.kind} title={props.mentionTip?.(m)} onClick={() => open(m)}>
+      <button type="button" data-kit="mention" data-mention={m.kind} onClick={() => open(m)}>
         {v}
       </button>
     );

@@ -274,7 +274,6 @@ export function renderTaskTurn(c: TurnCtx, tr: () => TurnRow): JSX.Element {
         onMention={(m) =>
           shell.navigate((m.kind === 'stuff' ? { t: 'openView', id: 'stuff.page', params: null } : { t: m.kind === 'task' ? 'openTask' : 'openCrew', id: entityKey(peer, m.id) }) as never)
         }
-        mentionTip={(m) => t(`shell.task.mention.${m.kind}`, { name: m.title })}
         {...((b.attachments ?? []).length > 0 && {
           attachments: (b.attachments ?? []).map((a) => ({
             name: a.name ?? a.id ?? '',
