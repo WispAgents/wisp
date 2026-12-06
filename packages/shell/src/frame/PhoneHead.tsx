@@ -6,11 +6,11 @@
 // same ⌘P list (tap = only, + adds). Under it, New task as the FAB (Android) / the bar's compose button (iOS: the kit hands a Fab's action to the root bar). Its
 // own chunk: only the phone apps load it, so the
 // browser's first download is unchanged.
-import { createMemo, createSignal, For, onCleanup, onMount, Show, type JSX } from 'solid-js';
+import { createMemo, createSignal, For, lazy, onCleanup, onMount, Show, type JSX } from 'solid-js';
 import { Button, Dialog, Fab, Inline, Input, Menu, PageStatus, ProjectSelect, RadioGroup, SelectionBar, Sheet, TopAppBar, useSignal, type PageStatusItem, type MenuEntry, type SelectionAction, type TaskSwipe, type ToolbarItem, type TopAppBarSelection } from '@wisp/ui';
 import { useShell } from '../context.tsx';
 import '../i18n/phone.ts';
-import { Slot } from '../slot.tsx';
+import { Slot, usePluginClient } from '../slot.tsx';
 import { computerSections, computerTitle, hasComputerFilter, knownComputer, pickDoes } from './computer-filter.ts';
 import { openSwitcher } from './project-switch.ts';
 import { useAccount, useHeadChips } from './Sidebar.tsx';
@@ -18,6 +18,33 @@ import { computed } from '@wisp/client';
 import { SESSION, type SessionRow } from '../rows.ts';
 import { allSelected } from './list-select.ts';
 import { BULK_ACTIONS, bulkTargets, runBulk, type BulkAction } from './bulk.ts';
+// the offline bar's module (Banner, the lazy strings) loads only once there is something to say: it kept 9 KB br on the
+// phone's first screen while every start is online (budgets, PR #1375)
+const HomePeerBanner = lazy(() => import('./PeerBanner.tsx').then((m) => ({ default: m.HomePeerBanner })));
+
+/** IOS-16's bar over Tasks, mounted once the first screen is drawn and only while the Current computer is offline,
+ *  asleep, waking or too old (not online, not the moment of connecting that every start and resume has). */
+function HomePeerGate(): JSX.Element {
+  const shell = useShell();
+  const home = useSignal(usePluginClient('shell').homeNow);
+  const peers = useSignal(shell.client.peers.list());
+  // after the list has painted: the bar is news about the list, never part of drawing it (and the budget gate's run,
+  // which has no computer to reach, never counts it)
+  const [ready, setReady] = createSignal(!shell.afterFirstScreen);
+  shell.afterFirstScreen?.(() => setReady(true));
+  return (
+    <Show when={ready() && peers().includes(home()) ? home() : undefined} keyed>
+      {(p) => {
+        const status = useSignal(shell.client.peers.status(p));
+        return (
+          <Show when={status().kind !== 'online' && status().kind !== 'connecting'}>
+            <HomePeerBanner />
+          </Show>
+        );
+      }}
+    </Show>
+  );
+}
 
 /** The computer filter, from the client's peers (every saved computer) and the device setting. */
 function useComputers() {
@@ -333,6 +360,7 @@ export function PhoneListTop(props: { readonly onNew: () => void }): JSX.Element
   const selecting = useSignal(shell.listSelect?.on ?? (() => false));
   return (
     <>
+      <HomePeerGate />
       {/* selection mode: the bar's actions take over, so New task steps aside (M3's contextual bar; iOS's edit mode) */}
       <Show when={!selecting()}>
         <Fab label={shell.t('shell.side.new')} icon="plus" onClick={props.onNew} part="phone.tasks.new" />
@@ -360,6 +388,8 @@ export function PhoneCompose(props: {
     <TopAppBar
       kind="compose"
       part="phone.new.bar"
+      // a grouped screen on iOS: its grey runs under the status bar and behind the keyboard's accessory bar (IOS-21)
+      grouped
       // the agent in the title, as a chat app's model picker (owner 2026-12-03, design/mobile.md §New task, option D);
       // Send is the round button by the thumb, under the prompt
       title={props.agent}

@@ -54,6 +54,8 @@ export interface TurnCtx {
   readonly stepsShown: () => boolean;
   readonly toggleTranscript: () => void;
   readonly delegating: () => boolean;
+  /** the task's last Send hasn't reached its computer (task-page.ts) */
+  readonly unsent: () => boolean;
   readonly harnessName: () => string;
   readonly harnessView: (id: string) => { name: string; logo?: string };
   readonly replyRun: () => Runner | undefined;
@@ -80,7 +82,7 @@ export interface TurnCtx {
 /** One turn, made once for its id (B35). */
 export function renderTaskTurn(c: TurnCtx, tr: () => TurnRow): JSX.Element {
   const { shell, t, key, peer, s, row, turns, stepsOf, chatStepsOf, drawnRows, findEnvs, openOf, opener, chat, clients, clock, now, tick } = c;
-  const { showStream, stepsShown, toggleTranscript, delegating, harnessName, harnessView, replyRun, attachmentUrl, rates, rate, whyFor, setWhyFor } = c;
+  const { unsent, showStream, stepsShown, toggleTranscript, delegating, harnessName, harnessView, replyRun, attachmentUrl, rates, rate, whyFor, setWhyFor } = c;
   const { notesOpen, setNotesOpen, restoring, setRestoreAsk, stopping, askStop, openFork, copyTurn, side, reply, draft } = c;
   const turn = through(tr);
   const b = through(() => tr().body);
@@ -129,7 +131,10 @@ export function renderTaskTurn(c: TurnCtx, tr: () => TurnRow): JSX.Element {
   // the working panel, made once for this turn and only while it runs, under the turn's own owner: made inside
   // the props' spread it was made again on every change of the task's row (its live line, ~3 a second while it
   // streams), so the panel and its Stop were taken down and put back each time (B31). Its words update in place.
-  const live = createMemo(() => turn.status === 'running' && turn.id === turns().at(-1)?.id && (s().state === 'running' || s().state === 'waiting'));
+  const latest = (): boolean => turn.id === turns().at(-1)?.id;
+  // not sent yet (its computer is away): nothing runs, so no working panel, timer or Stop (IOS-16)
+  const held = (): boolean => latest() && unsent();
+  const live = createMemo(() => turn.status === 'running' && latest() && !unsent() && (s().state === 'running' || s().state === 'waiting'));
   const owner = getOwner();
   let made: JSX.Element | undefined;
   // v1 transcript.js renderLiveTranscript: with Transcript on, a running turn shows its timeline so far above the
@@ -297,6 +302,7 @@ export function renderTaskTurn(c: TurnCtx, tr: () => TurnRow): JSX.Element {
         {...(answerView() && { answer: answerView() })}
         {...(turn.status === 'running' && { live: s().summary.live || t('shell.task.starting') })}
         {...(turn.status === 'starting' && { live: t('shell.task.waitingToStart') })}
+        {...(held() && { live: t('shell.task.unsent', { name: shell.client.peers.name(peer) }) })}
         {...(turn.status === 'held' && { untold: true })}
         {...(live() && { working: [liveTx(), working()] })}
         actsTitle={t('shell.task.activity')}

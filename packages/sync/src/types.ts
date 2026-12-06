@@ -143,6 +143,8 @@ export type ClientInput =
   | { kind: 'subscribe'; topic: Topic; passive?: boolean }
   | { kind: 'unsubscribe'; topic: Topic; passive?: boolean }
   | { kind: 'mutate'; mid: string; cmd: string; args: unknown; base_seq?: number }
+  /** a mutation taken back before it went (an Undo while the peer is away): it is never sent. Additive (IOS-26). */
+  | { kind: 'unmutate'; mid: string }
   | { kind: 'window'; req: string; topic: Topic; beforeSeq: number; limit: number }
   /** the client store couldn't apply an op on this topic: start it over */
   | { kind: 'drifted'; topic: Topic }
