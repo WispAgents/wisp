@@ -16,11 +16,10 @@ export const DEFAULT_GRID = 'https://grid.trywisp.dev';
 
 export type Provider = 'github' | 'google' | 'apple';
 
-/** The one-tap ways in: GitHub and Google. Apple joins on iOS once the grid has an Apple sign-in (ADR-0065 open
- *  question 1: before the iOS app ships); today the grid's providers are github, google and oidc (apps/grid auth.rs), so
- *  an Apple button would open "That way of signing in isn't set up". */
-export function providersFor(_look: 'android' | 'ios'): readonly Provider[] {
-  return ['github', 'google'];
+/** The one-tap ways in. On an iPhone Apple comes first, as on the grid's own sign-in page on an Apple device
+ *  (ADR-0172), and App Review asks for it next to Google (guideline 4.8); Android keeps GitHub and Google. */
+export function providersFor(look: 'android' | 'ios'): readonly Provider[] {
+  return look === 'ios' ? ['apple', 'github', 'google'] : ['github', 'google'];
 }
 
 const LOCAL = /(^|\.)localhost$|^127\.0\.0\.1$/i;

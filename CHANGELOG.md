@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- **iPhone app: Continue with Apple.** wisp Cloud's sign-in on the iPhone offers Apple first, then GitHub and Google.
+
 ### Fixed
 
 - The iPhone app no longer opens on a blank white screen: its own native plugin (computers, links, sharing) was never registered.
