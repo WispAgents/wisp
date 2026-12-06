@@ -37,6 +37,23 @@ test('chat mode toolCallVisibility filters tool calls while keeping errors', () 
   expect(zen.map((s) => s.kind)).toEqual(['error']);
 });
 
+test('zen keeps the latest message while a turn runs or when it ended with no answer, so the page never goes blank', () => {
+  // running: no answer yet, so the agent's newest message shows (the older one and every tool stay hidden)
+  const live = buildChatSteps(EVENTS.slice(0, 5), [], { chatMode: true, toolCalls: 'zen', showThinking: true, running: true });
+  expect(live.map((s) => [s.kind, s.label])).toEqual([['text', 'Found the timeout issue, patching now.']]);
+  const liveLater = buildChatSteps(EVENTS, [], { chatMode: true, toolCalls: 'zen', showThinking: true, running: true });
+  expect(liveLater.map((s) => [s.kind, s.label])).toEqual([['error', '1 test failed'], ['text', 'Fixed the timeout in auth.ts.']]);
+  // stopped before any answer: its last message is all there is to read
+  const stopped = buildChatSteps(EVENTS.slice(0, 5), [], { chatMode: true, toolCalls: 'zen', showThinking: true, running: false, finalText: [undefined, ''] });
+  expect(stopped.map((s) => s.label)).toEqual(['Found the timeout issue, patching now.']);
+  // the same from a turn's activity (no events)
+  const fallback = buildChatSteps([], [{ kind: 'text', label: 'one' }, { kind: 'run', label: 'npm test' }, { kind: 'text', label: 'two' }], { chatMode: true, toolCalls: 'zen', showThinking: false, running: true });
+  expect(fallback.map((s) => s.label)).toEqual(['two']);
+  // finished with an answer: the answer alone, as before
+  const done = buildChatSteps(EVENTS.slice(0, 5), [], { chatMode: true, toolCalls: 'zen', showThinking: true, running: false, finalText: 'Fixed the timeout in auth.ts.' });
+  expect(done).toEqual([]);
+});
+
 test('turnClock respects 12-hour and 24-hour timeFormat settings', () => {
   const afternoon = new Date(2026, 10, 22, 15, 7).getTime();
   expect(turnClock(afternoon, 'en-US', '12-hour')).toMatch(/3:07\s*PM/i);

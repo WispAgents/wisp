@@ -11,6 +11,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Zen mode no longer blanks a running task.** It hid every message until the answer came, so a running task (or a
+  stopped one with no answer) showed only your prompt. Zen now keeps the agent's latest message there; a finished turn
+  still shows its answer alone.
 - **An MCP event trigger fed by a stream never hands back a cursor from before an event it already ran.** The
   stream's cursor moves before the event reaches the triggers, so a poll at that moment carries the new one.
 - **A task that scheduled a check-in but still needs you sits in Needs you, not Scheduled.** When its report asks
