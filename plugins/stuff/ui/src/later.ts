@@ -42,7 +42,7 @@ const later: PluginUiLater = {
       order: 41,
       if: (p) => shareable(p.session?.() as ShareRow | undefined) && p.client.entities.row<{ value?: unknown }>('setting', entityKey(p.client.home, SWITCH))()?.value === true,
       bar: {
-        icon: 'eye',
+        icon: 'web',
         label: 'stuff.guest.menu',
         priority: 41,
         section: 'task',

@@ -53,10 +53,10 @@ mod device;
 mod events;
 #[path = "edge_forms.rs"]
 mod forms;
-#[path = "edge_handoff.rs"]
-mod handoff;
 #[path = "edge_guest.rs"]
 mod guest;
+#[path = "edge_handoff.rs"]
+mod handoff;
 #[path = "edge_hook.rs"]
 mod hook;
 #[path = "edge_hub.rs"]

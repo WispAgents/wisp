@@ -38,6 +38,7 @@ fake_cmd!(Status, "grid-client.status");
 const TASK: &str = "01a1bc12ab34cdef0123456789abcdef";
 
 #[derive(Default)]
+#[allow(clippy::struct_excessive_bools)] // the fake runtime's switches, each on its own
 struct World {
     ext: BTreeMap<String, Value>,
     running: bool,

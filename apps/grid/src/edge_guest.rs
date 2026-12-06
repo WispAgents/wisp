@@ -33,8 +33,11 @@ pub fn is_guest_path(path: &str) -> bool {
 impl Grid {
     fn guest_page(&self, status: u16, title: &str, text: &str, extra: &[(&'static str, String)]) -> Resp {
         let m = MessagePage { title: title.into(), text: text.into(), link: None, tone: Tone::Plain, user: None };
-        let mut h: Vec<(&'static str, String)> =
-            vec![("cache-control", "no-store".to_owned()), ("referrer-policy", "no-referrer".to_owned()), ("x-robots-tag", "noindex".to_owned())];
+        let mut h: Vec<(&'static str, String)> = vec![
+            ("cache-control", "no-store".to_owned()),
+            ("referrer-policy", "no-referrer".to_owned()),
+            ("x-robots-tag", "noindex".to_owned()),
+        ];
         h.extend_from_slice(extra);
         html(status, pages::message_page(&self.page, &m), &h)
     }

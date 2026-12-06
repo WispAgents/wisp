@@ -81,7 +81,7 @@ export function GuestPanel(props: { readonly client: PluginClient; readonly sess
             <Show when={needs()}>{(n) => <Callout tone="info">{n()}</Callout>}</Show>
             <Show when={failed()}>{(f) => <Callout tone="bad">{f()}</Callout>}</Show>
             <Inline part="guest.foot" justify="end" gap="2">
-              <Button part="guest.make" variant="primary" size="sm" icon="eye" loading={busy() === 'make'} disabled={!read() || !!needs()} onClick={make}>
+              <Button part="guest.make" variant="primary" size="sm" icon="web" loading={busy() === 'make'} disabled={!read() || !!needs()} onClick={make}>
                 {t('stuff.guest.make')}
               </Button>
             </Inline>

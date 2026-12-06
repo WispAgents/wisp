@@ -71,7 +71,9 @@ no mark and no credential (like a hook call: as no one), and drops any `set-cook
 path, `runtime.setExt` with compare-and-set): `link` (`id` = the grid's id, `hash` = the token's SHA-256, `madeAt`,
 `expiresAt`, `openedAt`, `endedAt`, `ended`: `stopped | replaced | archived | deleted | expired`) and the guest's
 `requests` (§6). No new table: the slot syncs to every client with the task row, so the owner's header and Requests
-dock update live without a topic of their own, and it goes away with the task. Its three routes are
+dock update live without a topic of their own, and it goes away with the task. The slot is `wisp.share`'s own sub-slot: `runtime.setExt` now lets a plugin write
+`<its id>.<name>` as well as `<its id>` (additive; no plugin id is a dotted prefix of another), since the guest's doors
+write on the plugin's own call and `ext["wisp.share"]` is Share…'s link, which it replaces and clears whole. Its three routes are
 `OPEN` and `raw` (`/_guest/:token`, `/_guest/:token/events`, `/_guest/:token/send`); each hashes the token and answers
 only a link that is live **here**: known, not ended, not expired, its task not archived or deleted, and
 `share.guestLinks` on. Anything else is the same 404 *This link has ended*. So a link revoked on wisp while the grid

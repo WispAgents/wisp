@@ -30,6 +30,25 @@ fn s<'a>(v: &'a Value, k: &str) -> &'a str {
     v.get(k).and_then(Value::as_str).unwrap_or("")
 }
 
+/// An answer's words without its ```` ```wisp ```` blocks (the app draws them as cards; the guest's page would show
+/// their raw JSON).
+pub fn without_blocks(text: &str) -> String {
+    let mut out = String::new();
+    let mut inside = false;
+    for line in text.lines() {
+        let t = line.trim_start();
+        if !inside && t.starts_with("```wisp") {
+            inside = true;
+        } else if inside {
+            inside = !t.starts_with("```");
+        } else {
+            out.push_str(line);
+            out.push('\n');
+        }
+    }
+    out.trim().to_owned()
+}
+
 /// One line for a step a guest sees: a tool's label (its short target), never its input or output.
 fn step_line(item: &Value) -> Option<String> {
     if s(item, "kind") != "tool" {
@@ -57,7 +76,7 @@ pub fn turn_view(turn: &Value, steps: &Value, sc: &Scrub) -> Value {
         "from": from,
         "prompt": clean(prompt),
         "status": s(turn, "status"),
-        "text": clean(s(turn, "text")),
+        "text": clean(&without_blocks(s(turn, "text"))),
         "steps": lines[skip..].iter().map(|l| clean(l)).collect::<Vec<_>>(),
         "more": skip,
     })
@@ -164,6 +183,15 @@ mod tests {
         assert!(!all.contains("sk-ant") && !all.contains("/Users/ada"), "{all}");
         assert!(!all.contains("SECRET OUTPUT") && !all.contains("more output") && !all.contains("thinking aloud"), "{all}");
         assert_eq!(v["steps"], json!(["Read <project>/src/a.ts"]));
+    }
+
+    #[test]
+    fn a_guest_sees_an_answer_without_its_wisp_blocks() {
+        let turn = json!({ "id": "t1", "prompt": "fix it", "status": "done",
+            "text": "Fixed it.\n\n```wisp\n{\"blocks\":[\n  {\"type\":\"diff\",\"file\":\"math.js\"}\n]}\n```\n\nDone.\n```js\nkeep()\n```" });
+        let v = turn_view(&turn, &Value::Null, &Scrub::default());
+        assert_eq!(v["text"], "Fixed it.\n\n\nDone.\n```js\nkeep()\n```");
+        assert_eq!(without_blocks("```wisp\n{}"), "", "an unclosed block hides the rest, as the app does");
     }
 
     #[test]

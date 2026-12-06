@@ -170,8 +170,10 @@ async fn a_guest_link_opens_one_task_in_one_browser_through_the_tunnel() {
     assert!(ended.text().await.unwrap().contains("This link has ended"));
 
     // a new link for the task replaces the old one at once
-    let a: Value = client.post(api("/api/guests")).bearer_auth(&token).json(&json!({ "task": "t" })).send().await.unwrap().json().await.unwrap();
-    let b: Value = client.post(api("/api/guests")).bearer_auth(&token).json(&json!({ "task": "t" })).send().await.unwrap().json().await.unwrap();
+    let a: Value =
+        client.post(api("/api/guests")).bearer_auth(&token).json(&json!({ "task": "t" })).send().await.unwrap().json().await.unwrap();
+    let b: Value =
+        client.post(api("/api/guests")).bearer_auth(&token).json(&json!({ "task": "t" })).send().await.unwrap().json().await.unwrap();
     assert_eq!(client.get(a["url"].as_str().unwrap()).send().await.unwrap().status(), 404, "replaced");
     assert_eq!(client.get(b["url"].as_str().unwrap()).send().await.unwrap().status(), 200);
 

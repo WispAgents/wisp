@@ -1,5 +1,5 @@
 // `wisp.stuff.guestHead` (ADR-0181, the owner's pick B): while a task has a live guest link, a boxed *Guest · live*
-// button in its head, its own icon (an eye: someone is watching) and its words beside it, that pops the link's panel
+// button in its head, its own icon (a globe: a link anyone may open) and its words beside it, that pops the link's panel
 // (a sheet on a phone). Nothing while there's no live link.
 import type { EntityKey } from '@wisp/client';
 import type { ExtensionProps } from '@wisp/shell/contract';
@@ -20,7 +20,7 @@ export default function GuestHead(props: ExtensionProps): JSX.Element {
       {(k) => (
         <Popover
           part="guest.head"
-          trigger={{ label: c.t('stuff.guest.live'), icon: 'eye', variant: 'outline', size: 'sm' }}
+          trigger={{ label: c.t('stuff.guest.live'), icon: 'web', variant: 'outline', size: 'sm' }}
           title={c.t('stuff.guest.title')}
           placement="bottom-end"
           open={open()}

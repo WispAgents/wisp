@@ -22,6 +22,7 @@ const builtIns = (): TaskMenuEntry[] => [
   it('x:shell.row.fork', { section: 'task', order: 20 }),
   it('x:shell.row.side', { section: 'task', order: 30 }),
   it('x:wisp.stuff.rowShare', { section: 'task', order: 40 }),
+  it('x:wisp.stuff.rowGuest', { section: 'task', order: 41 }),
   it('x:wisp.threads.menu', { section: 'look', order: 40 }),
   lean,
   it('x:wisp.ship.rowShip', { section: 'waiting', order: 50 }),
@@ -63,10 +64,11 @@ test('one_order_the_heads_own_then_four_groups_with_submenus_and_archive_and_del
     'read',
     'later',
     '|',
-    // 3: its options (one submenu), its copies, Share, Save to repo
+    // 3: its options (one submenu), its copies, Share, Share with guest (ADR-0181), Save to repo
     'shell.menu.options[x:wisp.goal.set,x:shell.row.side,x:wisp.crew.rowCrew,x:wisp.automations.rowRecipe,x:wisp.threads.menu,x:wisp.ship.rowShip,x:wisp.ship.rowMerge,group,group,group]',
     'shell.menu.copy[copy-id,x:shell.row.copyResume]',
     'x:wisp.stuff.rowShare',
+    'x:wisp.stuff.rowGuest',
     'x:wisp.history.rowSave',
     '|',
     // 4: always last

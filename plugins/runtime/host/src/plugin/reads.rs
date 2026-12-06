@@ -71,11 +71,17 @@ fn exec(s: &mut Setup, slot: &Slot) {
     });
 }
 
-/// A plugin writes its own ext slot only; the user and the kernel may write any.
+/// A plugin writes its own ext slot only (its id, or `<its id>.<name>`: one feature's own state beside the plugin's,
+/// as wisp.share's `wisp.share.guest`, ADR-0181); the user and the kernel may write any.
 fn own_slot(call: &wisp_kernel::Call, plugin: &str) -> crate::error::Result<()> {
     let caller = call.caller();
-    let ok = matches!(caller.set.as_str(), "user:full" | "kernel") || caller.plugin.as_deref() == Some(plugin);
+    let ok = matches!(caller.set.as_str(), "user:full" | "kernel") || caller.plugin.as_deref().is_some_and(|p| owns(p, plugin));
     if ok { Ok(()) } else { Err(WireError::forbidden(format!("{} may not write {plugin}'s slot", caller.set)).into()) }
+}
+
+/// `slot` is plugin `p`'s: its id, or a name under it after a dot (`wisp.share.guest`, never `wisp.shared`).
+fn owns(p: &str, slot: &str) -> bool {
+    slot == p || slot.strip_prefix(p).is_some_and(|rest| rest.len() > 1 && rest.starts_with('.'))
 }
 
 /// What agents read of the user's tasks (`wisp_sessions`, `wisp_session`), with their usage events.
@@ -109,4 +115,18 @@ pub(super) fn for_agents(s: &mut Setup, slot: &Slot) {
             Ok(out)
         }
     });
+}
+
+#[cfg(test)]
+mod slot_owner_tests {
+    use super::owns;
+
+    #[test]
+    fn a_plugin_writes_its_own_slot_and_its_dotted_ones_only() {
+        assert!(owns("wisp.share", "wisp.share"));
+        assert!(owns("wisp.share", "wisp.share.guest"));
+        for other in ["wisp.shared", "wisp.shar", "wisp.share.", "wisp.crew", "wisp", ""] {
+            assert!(!owns("wisp.share", other), "{other}");
+        }
+    }
 }

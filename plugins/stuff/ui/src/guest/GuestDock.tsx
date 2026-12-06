@@ -4,7 +4,7 @@
 // toast. On a phone the same rows sit in one card.
 import type { EntityKey } from '@wisp/client';
 import type { ExtensionProps } from '@wisp/shell/contract';
-import { Button, Card, Inline, ListRow, Pill, Stack } from '@wisp/ui';
+import { Button, Card, Inline, Pill, Stack, Text } from '@wisp/ui';
 import { createSignal, For, Show, type JSX } from 'solid-js';
 import { requestDismiss, requestSend } from './commands.ts';
 import { slotOf, waiting, type GuestRequest } from './model.ts';
@@ -31,26 +31,23 @@ export default function GuestDock(props: ExtensionProps): JSX.Element {
         <Stack gap="1">
           <For each={rows()}>
             {(r) => (
-              <ListRow
-                part="guest.request"
-                title={r.text}
-                subTitle={r.text}
-                lead={
-                  <Pill tone="accent" size="sm">
-                    {c.t('stuff.guest.pill')}
-                  </Pill>
-                }
-                actions={
-                  <Inline gap="2">
-                    <Button part="guest.send" variant="primary" size="sm" icon="send" onClick={() => decide(r, true)}>
-                      {c.t('stuff.guest.send')}
-                    </Button>
-                    <Button part="guest.dismiss" size="sm" onClick={() => decide(r, false)}>
-                      {c.t('stuff.guest.dismiss')}
-                    </Button>
-                  </Inline>
-                }
-              />
+              // Send and Dismiss always show (a touch screen has no hover; a row's own actions only show on one)
+              <Inline part="guest.request" gap="2">
+                <Pill tone="accent" size="sm">
+                  {c.t('stuff.guest.pill')}
+                </Pill>
+                <Inline grow>
+                  <Text truncate title={r.text}>
+                    {r.text}
+                  </Text>
+                </Inline>
+                <Button part="guest.send" variant="primary" size="sm" icon="send" onClick={() => decide(r, true)}>
+                  {c.t('stuff.guest.send')}
+                </Button>
+                <Button part="guest.dismiss" size="sm" onClick={() => decide(r, false)}>
+                  {c.t('stuff.guest.dismiss')}
+                </Button>
+              </Inline>
             )}
           </For>
         </Stack>

@@ -1,10 +1,10 @@
 // ADR-0181: what the owner's UI reads of a task's live guest link (its `wisp.share.guest` slot on the synced row).
 import { describe, expect, it } from 'vitest';
-import { hoursLeft, liveLink, slotOf, waiting } from '../src/guest/model.ts';
+import { hoursLeft, liveLink, slotOf, waiting, type GuestRequest } from '../src/guest/model.ts';
 
 const H = 3_600_000;
 const link = { id: 'g1', hash: 'h', madeAt: 0, expiresAt: 24 * H };
-const req = (id: string, at: number, state = 'waiting') => ({ id, link: 'g1', text: `t${id}`, at, state });
+const req = (id: string, at: number, state: GuestRequest['state'] = 'waiting'): GuestRequest => ({ id, link: 'g1', text: `t${id}`, at, state });
 
 describe('guest links on a task row', () => {
   it('reads the slot from body.ext, or ext on a flat row, and nothing from a row without one', () => {
