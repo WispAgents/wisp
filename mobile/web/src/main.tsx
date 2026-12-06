@@ -6,7 +6,7 @@ import '@wisp/ui/styles';
 // the Computers and sign-in screens' kit parts (segmented rows, the first screen's choices, the device code): only here
 import '@wisp/ui/styles/computers';
 import { createSignal } from 'solid-js';
-import { effect, entityKey, setSetting, untracked, type SettingRow } from '@wisp/client';
+import { effect, untracked } from '@wisp/client';
 import type { Shell } from '@wisp/shell';
 import type { Platform } from '@wisp/shell/platform';
 import { loadPlatformStyles, type Toaster } from '@wisp/ui';
@@ -19,6 +19,9 @@ import { followFocus, followKeyboard } from './keyboard.ts';
 import type { NativeBridge } from './bridge.ts';
 import { pluginUis as plugins } from './plugins.ts';
 import { askNotifyOnce, onNewTask, phoneWatch, type PhoneWatch } from './watch.ts';
+
+/** packages/shell's settings-decls.ts: the phone's notifications, on by default */
+const PHONE_NOTIFY = 'shell.notify.phone';
 
 type WatchFn = (a: { title: string; text: string }) => Promise<unknown>;
 let watching: PhoneWatch | undefined;
@@ -57,19 +60,22 @@ function extend(shell: Shell, toaster: Toaster, platform: Platform): () => void 
         timeout: (ms, fn) => shell.client.scope.timeout(ms, fn),
       }))
     : undefined;
+  // this phone's own switch (Settings → Notifications), not the computer's desktop one: that is off until someone turns
+  // it on there, so the phone never posted a note for a task started anywhere but here
+  const phoneNotify = shell.client.settings.get(PHONE_NOTIFY);
   const askOnce =
     home && platform.phone
       ? askNotifyOnce({
           permission: () => platform.notifyPermission(),
           request: () => platform.requestNotify(),
           why: () => toaster.show(t('phone.notify.why')),
-          setting: () => home.entities.peek<SettingRow>('setting', entityKey(home.home, 'settings.notify'))?.value,
-          turnOn: () => void home.run(setSetting, { peer: home.home, key: 'settings.notify', value: 'on' }).catch(() => undefined),
+          setting: () => untracked(phoneNotify),
+          turnOn: () => void shell.client.settings.set(PHONE_NOTIFY, true).catch(() => undefined),
           storage: globalThis.localStorage,
         })
       : undefined;
   const stopAsk = askOnce ? onNewTask(shell.client.commands.pending(), () => void askOnce()) : undefined;
-  const stopNotify = home ? startNotifier({ client: home, platform, toast: toaster, nav: shell.nav, focused: () => inFront(document), ...(onWatching && { onWatching: onWatching.set }) }) : undefined;
+  const stopNotify = home ? startNotifier({ client: home, platform, toast: toaster, nav: shell.nav, focused: () => inFront(document), enabled: () => untracked(phoneNotify) === true, ...(onWatching && { onWatching: onWatching.set }) }) : undefined;
   // the computer's peer added or renamed after the count came: its name in the words (they read its id at first)
   const stopWords = onWatching ? effect(() => (shell.client.peers.list()(), untracked(() => onWatching.refresh()))) : undefined;
   return () => {

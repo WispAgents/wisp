@@ -5,6 +5,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+
+- **Android app: notifications now arrive when a task finishes, asks a question or waits on an approval**, whoever
+  started it (the Mac, an agent, a channel or the phone). The phone used to post only when the computer's own
+  *desktop* notifications switch was on, which is off by default. Settings → Notifications → *Notifications on this
+  phone* is now this phone's own switch, on by default; Android's notification permission still decides.
+
 ## [1.0.0-alpha.30] - 2026-12-06
 
 ### Fixed
