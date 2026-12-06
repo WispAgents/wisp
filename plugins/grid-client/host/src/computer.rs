@@ -36,7 +36,7 @@ pub const SIGN_IN: &str = "sign_in";
 
 pub const BOX_REFUSAL: &str = "A box never gets a laptop token: a grid box can't be one of your computers.";
 
-fn on_a_box() -> bool {
+pub(crate) fn on_a_box() -> bool {
     std::env::var("WISP_BOX").is_ok_and(|v| !v.is_empty() && v != "0")
 }
 
@@ -303,6 +303,10 @@ async fn serve(st: &St, local: &Client<HttpConnector, Body>, port: u16, req: htt
     // a webhook trigger's call the grid let in by its URL's token (ADR-0147): to that trigger only, as no one
     if parts.headers.get("x-wisp-route").and_then(|v| v.to_str().ok()) == Some("hook") {
         return crate::hooks::forward(local, port, &parts, &from, body).await;
+    }
+    // a guest watching one task by its link (ADR-0181): its three doors only, as no one
+    if parts.headers.get("x-wisp-route").and_then(|v| v.to_str().ok()) == Some("guest") {
+        return crate::hooks::forward_guest(local, port, &parts, &from, body).await;
     }
     let preview = parts.headers.get("x-wisp-preview").map(|v| preview_port(v.to_str().ok()));
     let target = match preview {

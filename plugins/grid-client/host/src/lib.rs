@@ -174,6 +174,9 @@ impl Plugin for GridClientPlugin {
         on!(s, slot, api::HookList, |st, a| async move { hooks::list(&st, &a.trigger).await });
         on!(s, slot, api::HookCreate, |st, a| async move { hooks::create(&st, &a.trigger).await });
         on!(s, slot, api::HookRevoke, |st, a| async move { hooks::revoke(&st, &a.id).await });
+        on!(s, slot, api::GuestList, |st, _a| async move { hooks::guests(&st).await });
+        on!(s, slot, api::GuestCreate, |st, a| async move { hooks::guest_create(&st, &a.task).await });
+        on!(s, slot, api::GuestRevoke, |st, a| async move { hooks::guest_revoke(&st, &a.id).await });
         on!(s, slot, api::PhoneAppGet, |st, _a| async move { phone::get(&st).await });
         on!(s, slot, api::PhoneAppJoin, |st, a| async move { phone::join(&st, &a).await });
         on!(s, slot, api::Reply, |st, a| async move { Ok::<_, WireError>(computer::reply(&st, &a).await) });

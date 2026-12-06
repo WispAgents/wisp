@@ -81,6 +81,32 @@ pub fn hook_headers(from: &[(String, String)], port: u16) -> Vec<(String, String
     out
 }
 
+/// A guest's request the grid marked `x-wisp-route: guest` (ADR-0181): `GET /_guest/<token>`, `GET …/events` or
+/// `POST …/send`, the token one segment, is the only thing it may reach here.
+pub fn is_guest_call(method: &str, path: &str) -> bool {
+    let Some(rest) = path.strip_prefix("/_guest/") else { return false };
+    let (token, what) = rest.split_once('/').unwrap_or((rest, ""));
+    let token_ok = !token.is_empty() && token.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
+    token_ok
+        && match what {
+            "" | "events" => method.eq_ignore_ascii_case("GET"),
+            "send" => method.eq_ignore_ascii_case("POST"),
+            _ => false,
+        }
+}
+
+/// A guest's request as wisp here takes it: from no one. Only what a page and its stream need (`accept`,
+/// `content-type`, `last-event-id`, `accept-language`), this computer's own Host, never the tunnel's mark.
+pub fn guest_headers(from: &[(String, String)], port: u16) -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = from
+        .iter()
+        .filter(|(k, _)| matches!(k.to_ascii_lowercase().as_str(), "accept" | "content-type" | "last-event-id" | "accept-language"))
+        .cloned()
+        .collect();
+    out.push(("host".into(), format!("127.0.0.1:{port}")));
+    out
+}
+
 /// Whether `got` is the mark, compared in constant time.
 pub fn is_mark(got: &[u8], mark: &[u8]) -> bool {
     if got.len() != mark.len() {
@@ -210,6 +236,31 @@ mod tests {
         let names: Vec<&str> = out.iter().map(|(k, _)| k.as_str()).collect();
         assert_eq!(names, ["content-type", "x-wisp-secret", "x-wisp-delivery", "host"]);
         assert!(!names.contains(&MARK_HEADER), "never the tunnel's mark: the call is no one, not this computer's person");
+    }
+
+    #[test]
+    fn a_guest_reaches_its_three_doors_only_and_as_no_one() {
+        for (m, p) in [("GET", "/_guest/wgg_a-b_C"), ("GET", "/_guest/wgg_x/events"), ("POST", "/_guest/wgg_x/send")] {
+            assert!(is_guest_call(m, p), "{m} {p}");
+        }
+        for (m, p) in [
+            ("POST", "/_guest/wgg_x"),
+            ("GET", "/_guest/wgg_x/send"),
+            ("GET", "/_guest/"),
+            ("GET", "/_guest/wgg_x/../api/cmd"),
+            ("GET", "/_guest/wgg%2Fx"),
+            ("GET", "/api/sessions"),
+            ("POST", "/api/triggers/x"),
+        ] {
+            assert!(!is_guest_call(m, p), "{m} {p}");
+        }
+        let from: Vec<(String, String)> =
+            [("accept", "text/event-stream"), ("x-wisp-tunnel", "forged"), ("x-wisp-token", "t"), ("cookie", "c"), ("last-event-id", "4")]
+                .iter()
+                .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+                .collect();
+        let names: Vec<String> = guest_headers(&from, 4477).into_iter().map(|(k, _)| k).collect();
+        assert_eq!(names, ["accept", "last-event-id", "host"]);
     }
 
     #[test]
