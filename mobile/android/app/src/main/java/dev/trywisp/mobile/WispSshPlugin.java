@@ -288,6 +288,25 @@ public class WispSshPlugin extends Plugin {
         return r;
     }
 
+    // *Copy this phone's key* (ADR-0179 §1.2): the OpenSSH line of the key computer `id` signs in with (its keyId, else
+    // the phone's first key, as sshTunnel picks it), for a computer that takes no password.
+    @PluginMethod
+    public void publicKey(PluginCall call) {
+        try {
+            org.json.JSONObject c = computers().get(call.getString("id", ""));
+            String keyId = c != null ? c.optString("keyId", "") : "";
+            for (Keys.Info k : crypto().listOrCreate()) {
+                if (keyId.isEmpty() || k.id.equals(keyId)) {
+                    call.resolve(new JSObject().put("publicKey", Keys.authorizedKey(k.pub)).put("fingerprint", Keys.fingerprint(k.pub)));
+                    return;
+                }
+            }
+            call.reject("This phone no longer has the key that computer used. Pick another under Keys on this phone.");
+        } catch (Exception e) {
+            call.reject("Couldn’t read this phone’s keys: " + e.getMessage(), e);
+        }
+    }
+
     @PluginMethod
     public void listKeys(PluginCall call) {
         try {

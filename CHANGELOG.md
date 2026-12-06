@@ -11,6 +11,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   and the TestFlight link is emailed at once (and shown on the page); everyone already on the iPhone waitlist gets it
   too. Each new build reaches early access without anything done by hand.
 - **iPhone app: Continue with Apple.** wisp Cloud's sign-in on the iPhone offers Apple first, then GitHub and Google.
+- **iPhone app: SSH computers** (off by default: Computers → *SSH computers on this phone*). Add a computer you
+  reach over SSH and the iPhone opens its wisp through its own tunnel, as the Android app does: the phone's key first,
+  your password once (then the phone's key is added there), host keys checked, wisp started there if it isn't. The
+  tunnel stays up while wisp is open and for the short time iOS gives it in the background, then reconnects when you
+  come back. *Copy this phone's key* in a computer's ⋮ is for one that takes no password.
 
 ### Fixed
 
@@ -22,6 +27,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   beside the name, the step tabs fit, and Back and Next at the bottom never scroll sideways (Save was cut off at the
   edge). Editing a member no longer opens the keyboard; adding one still starts in Name. In landscape the header shrinks
   so the form keeps its room.
+- **iPhone app: the edge swipe back follows your finger, Animations on or off.** With Settings → General →
+  *Animations* off (or iOS's Reduce Motion on), swiping from the left edge still went back but the page stayed put
+  until you let go. The page now tracks your finger as iOS's own back swipe does; let go before halfway to stay, past
+  it to go back. With animations off the release lands at once instead of sliding. Android's predictive back is
+  unchanged.
 - **Mark done no longer turns the page blank** when the list shows tasks from all computers. wisp then opens the next
   task that needs you, and when that task was on another computer it was looked up on the wrong one: an empty page
   with no way back. It now opens on its own computer. The same fix applies to Mark unread, on the Android app, the
