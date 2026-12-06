@@ -110,6 +110,7 @@ fn plain(out: &str) -> String {
     };
     for (from, to) in [
         ("end with a \"question\" block instead", "end by asking it"),
+        ("end with a \"question\" block for it", "end by asking for it"),
         ("end with a \"question\" block (2–4 options)", "end by asking it, with 2–4 options"),
         ("\n  Show each task you name in the answer as a \"task\" block so the user can open it.", ""),
         (" and show its \"stuff\" block", ""),

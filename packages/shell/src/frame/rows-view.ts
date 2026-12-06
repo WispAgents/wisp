@@ -25,6 +25,16 @@ export function shipNeedsYou(pr: unknown, unread: boolean): boolean {
   return (typeof fail === 'number' && fail > 0) || p?.['conflict'] === true || p?.['review'] === 'CHANGES_REQUESTED';
 }
 
+/** A finished task's report still wants something from you: it asks (a question block, a live ask), says it is
+ *  blocked, or stopped short (a usage limit, a refusal, a failure, signed out). Then a follow-up its agent scheduled
+ *  (`resume_later`) doesn't move it to Scheduled: it sits in Needs you until you act (owner, 2026-12-06). One that
+ *  finished and only waits on its check-in stays in Scheduled. `r` is the list row's summary (runtime's `asks`,
+ *  `status`, `halt`). The one rule: the shell's needsYou here, shell-list's, Later's and the crew's isScheduled. */
+export function reportNeedsYou(r: { readonly asks?: unknown; readonly status?: unknown; readonly halt?: unknown } | undefined): boolean {
+  if (!r) return false;
+  return r.asks === true || r.status === 'blocked' || (typeof r.halt === 'string' && r.halt !== '');
+}
+
 /** Shipped (the list's isShipping): wisp.ship is shipping it, or its PR is still open. */
 const shipped = (s: SessionRow): boolean => {
   const sum = s.summary as Record<string, unknown>;
@@ -49,7 +59,7 @@ export function needsYou(s: SessionRow): boolean {
   if (isShippingRow(s)) return false;
   const later = obj(obj(obj(s.body?.['ext'])?.['wisp.later']))?.['later'];
   const followUp = Array.isArray(later) && later.some((l) => !obj(l)?.['remind']);
-  const scheduled = s.state === 'review' && followUp && !sum['reminder'] && !sum['held'] && !sum['pending'];
+  const scheduled = s.state === 'review' && followUp && !sum['reminder'] && !sum['held'] && !sum['pending'] && !reportNeedsYou(sum);
   return !scheduled;
 }
 
