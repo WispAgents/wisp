@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.0.0-alpha.29] - 2026-12-06
+
 ### Added
 
 - **iPhone early access, like Android.** *Request early access* for the iPhone (Settings → General → Phone app,
