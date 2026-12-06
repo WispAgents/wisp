@@ -60,6 +60,8 @@ export interface PluginClient {
   settings<const D extends readonly SettingDecl[]>(decls: D): TypedSettings<D>;
   machine<S extends string, E extends string, C>(def: MachineDef<S, E, C>, ctx: C, owner?: Scope): Machine<S, E>;
   run<A, R>(cmd: CommandDef<A, R>, args: A): Promise<R>;
+  /** Commands.takeBack: an Undo of a command not sent yet drops it; false once it went. Additive (IOS-26). */
+  takeBack?<A, R>(cmd: CommandDef<A, R>, args: A): boolean;
   navigate(intent: Intent): void;
   /** a task's events, tail first, paged backwards; owned by `owner` (the task view) */
   transcript<T = unknown>(peer: PeerId, sessionId: string, owner?: Scope): Transcript<T>;
@@ -87,7 +89,8 @@ export interface Client {
   readonly peers: Omit<Peers, 'add' | 'remove'>;
   readonly nav: Navigation;
   readonly views: ViewRegistry;
-  readonly commands: Pick<Commands, 'run' | 'pending'>;
+  /** takeBack: additive (IOS-26), optional so a test's client needn't have it */
+  readonly commands: Pick<Commands, 'run' | 'pending'> & Partial<Pick<Commands, 'takeBack'>>;
   readonly drafts: Drafts;
   readonly transcripts: Transcripts;
   readonly settings: Settings;
@@ -275,6 +278,7 @@ export function createClient(o: ClientOptions): Client {
         return m;
       },
       run: (cmd, args) => commands.run(cmd, args),
+      takeBack: (cmd, args) => commands.takeBack(cmd, args),
       navigate: (intent) => nav.navigate(intent),
       transcript: (peer, sessionId, owner = ps) => transcripts.open(peer, sessionId, owner),
       t: (key, vars) => i18n.t(key, vars),

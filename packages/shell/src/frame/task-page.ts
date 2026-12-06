@@ -3,7 +3,7 @@
 // its own component (TaskDock.tsx, TaskSide.tsx, TaskTop.tsx, TaskTurns.tsx).
 import '../i18n/lazy.ts';
 import '../i18n/home.ts';
-import { entityKey, ownerOf, type EntityKey, type Json } from '@wisp/client';
+import { entityKey, ownerOf, waitingToSend, type EntityKey, type Json } from '@wisp/client';
 import { createMemo, createResource, createSignal, onCleanup, untrack } from 'solid-js';
 import { changedOf } from './change-where.ts';
 import { useSignal, type LedgerString, type TaskPlaceChip, type TaskScroll } from '@wisp/ui';
@@ -126,6 +126,12 @@ export function useTaskPage(props: { readonly id: string; readonly onBack?: () =
   };
   const peer = ownerOf(key);
   const run = shell.client.commands.run;
+  // a Send its computer hasn't had yet (offline, asleep, waking): the outbox keeps it and sends it once the computer is
+  // back (ADR-0065 §4). Until then the turn says so, not a working panel with a timer for a run that never began (IOS-16)
+  const pending = useSignal(shell.client.entities.pending());
+  const peerStatus = useSignal(shell.client.peers.status(peer));
+  // only this task's computer gets its commands, so only its link decides
+  const unsent = createMemo(() => waitingToSend(pending(), (p) => p !== peer || peerStatus().kind === 'online').has(key as EntityKey));
   // the cold-cache line and Compact now (v1 cold-cache.js): asked again whenever the task settles or changes
   const now = useNow(shell.client);
   // the running turn's elapsed time counts each second (v1); the rest of the page reads `now` (every 30 s) (B21)
@@ -262,8 +268,8 @@ export function useTaskPage(props: { readonly id: string; readonly onBack?: () =
   const ship = (): void => shell.navigate({ t: 'openOverlay', overlay: { kind: 'dialog', id: 'ship.dialog' as never, params: { key } } });
   // v1: leaving a task (done, archived, deleted) opens the next that needs you, else New task
   const next = (): void => {
-    const id = nextNeedsYou(untrack(sessions), key);
-    if (id) shell.navigate({ t: 'openTask', id: (id.includes(':') ? id : entityKey(peer, id)) as never });
+    const id = nextNeedsYou(untrack(sessions), key, untrack(shell.client.entities.keys(SESSION)));
+    if (id) shell.navigate({ t: 'openTask', id: id as never });
   };
   // a phone's page (ADR-0065 step 13): the next / previous task in the list's order, the order the list shows now (a
   // filter changing it moves the neighbours with it); a task that left the list meanwhile keeps its last place
@@ -289,7 +295,9 @@ export function useTaskPage(props: { readonly id: string; readonly onBack?: () =
     next();
     // with Undo, as the row's Done (audit A #13)
     const back = undoneState(was);
-    shell.toast.success(t('shell.toast.done'), { action: { label: t('shell.toast.undo'), onClick: () => void run(setState, { id: key, state: back }).catch(() => undefined) } });
+    // not sent yet (its computer is away): Undo takes it back, else it reopens (IOS-26)
+    const undo = (): void => void (shell.client.commands.takeBack?.(setState, { id: key, state: 'done' }) || run(setState, { id: key, state: back }).catch(() => undefined));
+    shell.toast.success(t('shell.toast.done'), { action: { label: t('shell.toast.undo'), onClick: undo } });
   };
   // "Open in Claude Code" (v1's Take over; owner, 2026-11-10)
   const harnessName = (): string => harnessView(row()?.agent ?? '').name;
@@ -355,6 +363,6 @@ export function useTaskPage(props: { readonly id: string; readonly onBack?: () =
     openLedgerTurn, openOf, findEnvs, drawnRows, finding, copyTurn, findTurns, closeFind, goFind, chatStepsOf,
     ledger, nav, harnessView, clients, shellHome, attachmentUrl, projects, placeChips, side, sideNewest, openFork,
     steps, stepTo, harnessName, setPaneWide, lastTurn, toggleTranscript, hasPr, diff, askStop, setStopAsk, stopping,
-    setRestoreAsk, restoring, asks, more, onMore, headBar,
+    setRestoreAsk, restoring, asks, more, onMore, headBar, unsent,
   };
 }

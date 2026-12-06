@@ -26,7 +26,9 @@ export function wireBackGesture(o: BackGestureWiring): BackGesture {
   const gesture = createBackGesture({ nav: o.nav, on: () => ios || o.motion() === true, order: o.order, scrub: ios ? scrubEdgeBack : scrubBack });
   o.add(o.platform.onBack((e) => gesture.handle(e)));
   // the iPhone's web view has no edge swipe of its own: the kit's stands in, sent on as the platform's Back events
-  // (`wisp-back`, what a native one sends), so the shell and the app's Back hear it the same way
+  // (`wisp-back`, what a native one sends), so the shell and the app's Back hear it the same way. Always on (IOS-13): an
+  // iPhone user goes Back from the left edge on every page, and the page follows the finger with Animations on or off
+  // (IOS-32, above).
   const win = o.win;
   if (ios && win) {
     // the pop it drives is drawn by the look's motion sheet, which Animations off never loads: load it now (this module
