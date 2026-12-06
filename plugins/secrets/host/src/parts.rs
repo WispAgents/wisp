@@ -72,6 +72,9 @@ impl Provider for Op {
 struct Resolver(Slot);
 
 impl SecretResolver for Resolver {
+    fn claims(&self, raw: &str) -> bool {
+        core::reference_scheme(raw).is_some()
+    }
     fn resolve(&self, raw: &str) -> Option<BoxFuture<'static, Result<String>>> {
         core::reference_scheme(raw)?;
         let st = state(&self.0).ok()?;

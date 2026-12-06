@@ -251,3 +251,235 @@ async fn a_given_secret_reaches_the_process_and_nothing_wisp_keeps_or_logs() {
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
 }
+
+/// A spawned `secret_request` call as task `id`'s agent; its answer's text.
+fn ask_later(api: &Api, me: (&str, &str), name: &str, n: u32) -> tokio::task::JoinHandle<String> {
+    let (api2, id, tok, name) =
+        (Api { http: api.http.clone(), port: api.port, n: n.into() }, me.0.to_owned(), me.1.to_owned(), name.to_owned());
+    tokio::spawn(async move {
+        text(
+            &mcp(
+                &api2,
+                (&id, &tok),
+                "tools/call",
+                json!({ "name": "secret_request", "arguments": { "name": name, "reason": "To ship." } }),
+            )
+            .await,
+        )
+    })
+}
+
+/// The fake `op`'s calls so far: each one's argv joined, and whether a service-account token was set.
+fn op_calls(file: &Path) -> Vec<(String, bool)> {
+    std::fs::read_to_string(file)
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|l| serde_json::from_str::<Value>(l).ok())
+        .map(|v| (v["argv"].as_array().into_iter().flatten().filter_map(Value::as_str).collect::<Vec<_>>().join(" "), v["token"] == true))
+        .collect()
+}
+
+/// A task that runs until `go` opens, and its agent's MCP token.
+async fn waiting_task(api: &Api, dir: &Path, rec: &Path) -> (String, String) {
+    let id = api.cmd("runtime.create", json!({ "prompt": "gate go ship it", "cwd": dir.join("proj"), "agent": "claude" })).await["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let token = token_of(rec, &id).await;
+    (id, token)
+}
+
+/// QA gap 1: a connector's `${secret:NAME}` stored as a 1Password reference is read by `op` when a run starts, while
+/// the switch is on; off, the reference is never sent as if it were the value (the connector is left out), and nothing
+/// asks `op` at wisp's start. The value never goes on `op`'s argv, nor in the store or the log.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_vault_reference_in_a_connector_is_read_at_launch_and_only_while_on() {
+    let dir = temp("serve-secrets-connector");
+    let rec = dir.join("rec");
+    std::fs::create_dir_all(&rec).unwrap();
+    let op = install_fake_op(&dir.join("opbin"));
+    let calls = dir.join("op.jsonl");
+    let env = [("FAKE_RECORD", rec.to_str().unwrap()), ("WISP_OP_BIN", op.to_str().unwrap()), ("FAKE_OP_RECORD", calls.to_str().unwrap())];
+    let (mut serve, port) = start_with(&dir, &env);
+    let api = Api { http: reqwest::Client::new(), port, n: 0.into() };
+    api.cmd("secrets.setRef", json!({ "name": "LINEAR_API_KEY", "reference": "op://Work/Linear/credential" })).await;
+    api.cmd(
+        "connectors.add",
+        json!({ "name": "linear", "command": "linear-mcp", "env": { "LINEAR_API_KEY": "${secret:LINEAR_API_KEY}" } }),
+    )
+    .await;
+    let run = |agent: &'static str| {
+        let (api, dir) = (&api, &dir);
+        async move {
+            let id = api.cmd("runtime.create", json!({ "prompt": "hi", "cwd": dir.join("proj"), "agent": agent, "worktree": false })).await
+                ["id"]
+                .as_str()
+                .unwrap()
+                .to_owned();
+            api.until(&id, "the turn ends", |t| t.last().is_some_and(ended)).await;
+        }
+    };
+    let last_cfg = || mcp_config(records(&rec.join("claude.jsonl")).last().unwrap());
+
+    // off: the reference isn't read, and isn't passed on as the key either
+    run("claude").await;
+    let cfg = last_cfg();
+    assert!(cfg["mcpServers"].get("linear").is_none(), "off: a connector whose key can't be read is left out: {cfg}");
+    assert!(!cfg.to_string().contains("op://"), "{cfg}");
+    assert!(op_calls(&calls).iter().all(|(a, _)| !a.starts_with("read")), "off: op never reads: {:?}", op_calls(&calls));
+
+    // on: read when the run starts
+    api.cmd("settings.set", json!({ "key": "secrets.enabled", "value": true })).await;
+    run("claude").await;
+    let cfg = last_cfg();
+    assert_eq!(cfg["mcpServers"]["linear"]["env"]["LINEAR_API_KEY"], FROM_OP, "on: read at launch: {cfg}");
+    let read = op_calls(&calls);
+    assert!(read.iter().any(|(a, _)| a == "read --no-newline op://Work/Linear/credential"), "{read:?}");
+    assert!(read.iter().all(|(a, _)| !a.contains(FROM_OP)), "never on op's argv");
+    let listed = api.cmd("connectors.list", json!({})).await.to_string();
+    assert!(!listed.contains(FROM_OP), "the page never holds it: {listed}");
+
+    assert!(!std::fs::read_to_string(dir.join("serve.log")).unwrap_or_default().contains(FROM_OP), "never logged");
+
+    // a restart asks op nothing until a run starts
+    serve.keep = true;
+    drop(serve);
+    std::fs::remove_file(&calls).unwrap();
+    let (_serve, port) = restart_with(&dir, &env);
+    let api = Api { http: reqwest::Client::new(), port, n: 0.into() };
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    assert!(op_calls(&calls).iter().all(|(a, _)| !a.starts_with("read")), "nothing read at start: {:?}", op_calls(&calls));
+
+    // off again: left out once more
+    api.cmd("settings.set", json!({ "key": "secrets.enabled", "value": false })).await;
+    let id =
+        api.cmd("runtime.create", json!({ "prompt": "hi", "cwd": dir.join("proj"), "agent": "claude", "worktree": false })).await["id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+    api.until(&id, "the turn ends", |t| t.last().is_some_and(ended)).await;
+    assert!(last_cfg()["mcpServers"].get("linear").is_none(), "switched off: left out");
+    assert!(!std::fs::read_to_string(dir.join("serve.log")).unwrap_or_default().contains(FROM_OP), "never logged");
+}
+
+/// QA gap 2: a service-account token for a box with no 1Password app: a revoked one shows as failing, a good one
+/// signs in as the service account and reaches `op` only through its environment, Disconnect goes back to the app.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_service_account_token_signs_op_in_through_its_environment_only() {
+    const TOKEN: &str = "ops_eyJfake_service_token_0123";
+    let dir = temp("serve-secrets-token");
+    let op = install_fake_op(&dir.join("opbin"));
+    let calls = dir.join("op.jsonl");
+    let (_serve, port) = start_with(
+        &dir,
+        &[("WISP_OP_BIN", op.to_str().unwrap()), ("FAKE_OP_RECORD", calls.to_str().unwrap()), ("FAKE_OP_STATE", "locked")],
+    );
+    let api = Api { http: reqwest::Client::new(), port, n: 0.into() };
+    api.cmd("settings.set", json!({ "key": "secrets.enabled", "value": true })).await;
+    let p = &api.cmd("secrets.status", json!({})).await["providers"][0];
+    assert_eq!((p["state"].as_str(), p["how"].as_str(), p["hasToken"].as_bool()), (Some("locked"), Some("desktop"), Some(false)), "{p}");
+
+    let bad = api.cmd("secrets.token", json!({ "token": "ops_bad" })).await;
+    assert_eq!(bad["state"], "failing", "a revoked token: {bad}");
+    assert!(bad["message"].as_str().unwrap().contains("invalid or has been revoked"), "{bad}");
+
+    let good = api.cmd("secrets.token", json!({ "token": TOKEN })).await;
+    assert_eq!(
+        (good["state"].as_str(), good["how"].as_str(), good["hasToken"].as_bool()),
+        (Some("ok"), Some("service"), Some(true)),
+        "{good}"
+    );
+    let fields = api.cmd("secrets.fields", json!({ "vault": "Work", "item": "Linear" })).await;
+    assert_eq!(fields[0]["reference"], "op://Work/Linear/credential");
+    let seen = op_calls(&calls);
+    assert!(seen.iter().any(|(a, t)| a.starts_with("item get") && *t), "op got the token through its environment: {seen:?}");
+    assert!(seen.iter().all(|(a, _)| !a.contains(TOKEN) && !a.contains("ops_bad")), "never on its argv: {seen:?}");
+    assert!(!api.cmd("secrets.status", json!({})).await.to_string().contains(TOKEN), "status never carries it");
+    assert!(!api.cmd("secrets.list", json!({})).await.to_string().contains(TOKEN), "nor the list");
+
+    let off = api.cmd("secrets.token", json!({})).await;
+    assert_eq!(
+        (off["state"].as_str(), off["how"].as_str(), off["hasToken"].as_bool()),
+        (Some("locked"), Some("desktop"), Some(false)),
+        "disconnected: {off}"
+    );
+    assert!(!std::fs::read_to_string(dir.join("home/secrets.json")).unwrap().contains(TOKEN), "Disconnect forgets it");
+    assert!(!std::fs::read_to_string(dir.join("serve.log")).unwrap_or_default().contains(TOKEN), "never logged");
+}
+
+/// QA gap 3: where 1Password stands, as Settings shows it: `op` not installed, signed out, and waiting on the app.
+#[tokio::test(flavor = "multi_thread")]
+async fn settings_says_when_op_is_missing_locked_or_waiting() {
+    let dir = temp("serve-secrets-states");
+    let op = install_fake_op(&dir.join("opbin"));
+    let missing = dir.join("nowhere/op");
+    for (bin, st, want) in [(missing.as_path(), "ok", "missing"), (op.as_path(), "locked", "locked"), (op.as_path(), "wait", "waiting")] {
+        let d = dir.join(want);
+        let (_serve, port) = start_with(&d, &[("WISP_OP_BIN", bin.to_str().unwrap()), ("FAKE_OP_STATE", st)]);
+        let api = Api { http: reqwest::Client::new(), port, n: 0.into() };
+        assert_eq!(api.cmd("secrets.status", json!({})).await["providers"][0]["state"], "off", "off until switched on");
+        api.cmd("settings.set", json!({ "key": "secrets.enabled", "value": true })).await;
+        let at = Instant::now();
+        let p = api.cmd("secrets.status", json!({})).await["providers"][0].clone();
+        assert_eq!(p["state"], want, "{p}");
+        assert!(!p["message"].as_str().unwrap_or_default().is_empty(), "says why: {p}");
+        assert!(at.elapsed() < Duration::from_secs(15), "answers even when op hangs");
+        if want == "missing" {
+            assert!(p["installUrl"].as_str().unwrap().starts_with("https://"), "{p}");
+        }
+    }
+}
+
+/// QA gaps 4 and 5: two requests at once, each answered on its own; then a card nobody can answer ends: switched off
+/// (declined), the task stopped (gone), wisp restarted (gone). A late answer is refused.
+#[tokio::test(flavor = "multi_thread")]
+async fn unanswered_requests_end_when_nobody_can_answer_them() {
+    let dir = temp("serve-secrets-ends");
+    let (rec, gates) = (dir.join("rec"), gates(&dir));
+    std::fs::create_dir_all(&rec).unwrap();
+    let env = [("FAKE_RECORD", rec.to_str().unwrap()), ("FAKE_GATE", gates.to_str().unwrap())];
+    let (mut serve, port) = start_with(&dir, &env);
+    let api = Api { http: reqwest::Client::new(), port, n: 0.into() };
+    api.cmd("settings.set", json!({ "key": "secrets.enabled", "value": true })).await;
+    let (id, token) = waiting_task(&api, &dir, &rec).await;
+    let me = (id.as_str(), token.as_str());
+
+    // two at once, answered in the other order
+    let (a, b) = (ask_later(&api, me, "FIRST_TOKEN", 1000), ask_later(&api, me, "SECOND_TOKEN", 2000));
+    let (ra, rb) = (request(&api, &id, "FIRST_TOKEN", "waiting").await, request(&api, &id, "SECOND_TOKEN", "waiting").await);
+    api.cmd("secrets.provide", json!({ "id": rb["id"], "value": "second-value-0002" })).await;
+    assert!(b.await.unwrap().starts_with("Provided."));
+    assert!(!a.is_finished(), "the other still waits");
+    api.cmd("secrets.provide", json!({ "id": ra["id"], "value": "first-value-00001" })).await;
+    assert!(a.await.unwrap().starts_with("Provided."));
+    let folder = dir.join("home/secrets/requests").join(&id);
+    assert_eq!(std::fs::read_to_string(folder.join("FIRST_TOKEN")).unwrap(), "first-value-00001");
+    assert_eq!(std::fs::read_to_string(folder.join("SECOND_TOKEN")).unwrap(), "second-value-0002");
+
+    // switched off while one waits: declined, and the agent hears so
+    let c = ask_later(&api, me, "OFF_TOKEN", 3000);
+    let rc = request(&api, &id, "OFF_TOKEN", "waiting").await;
+    api.cmd("settings.set", json!({ "key": "secrets.enabled", "value": false })).await;
+    assert!(c.await.unwrap().contains("declined"));
+    request(&api, &id, "OFF_TOKEN", "declined").await;
+    let late = api.try_cmd("secrets.provide", json!({ "id": rc["id"], "value": "late-value-000001" })).await;
+    assert_eq!(late["ok"], false, "{late}");
+
+    // the task stopped while one waits: gone
+    api.cmd("settings.set", json!({ "key": "secrets.enabled", "value": true })).await;
+    let d = ask_later(&api, me, "STOP_TOKEN", 4000);
+    request(&api, &id, "STOP_TOKEN", "waiting").await;
+    api.cmd("runtime.stop", json!({ "id": id })).await;
+    request(&api, &id, "STOP_TOKEN", "gone").await;
+    let _ = d.await;
+
+    // wisp restarted while one waits: gone
+    let (id2, token2) = waiting_task(&api, &dir, &rec).await;
+    let _e = ask_later(&api, (&id2, &token2), "RESTART_TOKEN", 5000);
+    request(&api, &id2, "RESTART_TOKEN", "waiting").await;
+    serve.keep = true;
+    drop(serve);
+    let (_serve, port) = restart_with(&dir, &env);
+    let api = Api { http: reqwest::Client::new(), port, n: 9000.into() };
+    request(&api, &id2, "RESTART_TOKEN", "gone").await;
+}

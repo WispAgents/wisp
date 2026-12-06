@@ -198,6 +198,15 @@ pub async fn refresh(st: &Arc<State>, task: &str) {
 }
 
 /// Everything task `task` was given goes (it was deleted).
+/// Task `task`'s waiting requests end as `gone`: its turn is over, so no call waits on them.
+pub async fn gone_with(st: &Arc<State>, task: &str, now: i64) {
+    for r in store::of_task(&st.store, task).await.unwrap_or_default() {
+        if r.state == state::WAITING {
+            let _ = settle(st, &r.id, state::GONE, now).await;
+        }
+    }
+}
+
 pub async fn forget(st: &Arc<State>, task: &str) {
     st.take(task);
     if let Ok(secrets) = wisp_kernel::services::secrets(&st.ctx)

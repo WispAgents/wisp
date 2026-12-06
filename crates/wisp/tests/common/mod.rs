@@ -271,8 +271,13 @@ pub fn start_with(dir: &Path, env: &[(&str, &str)]) -> (Serve, u16) {
 /// was already running to detect its harness, which Windows refuses (Access is denied). The last server's address
 /// goes with it, so the new one's is the one read. `serve` (kept, `keep: true`) must be dropped first.
 pub fn restart(dir: &Path) -> (Serve, u16) {
+    restart_with(dir, &[])
+}
+
+/// [`restart`] with the same extra environment the first server had (its fakes' records, a fake tool's path).
+pub fn restart_with(dir: &Path, env: &[(&str, &str)]) -> (Serve, u16) {
     let _ = std::fs::remove_file(dir.join("home").join("server.json"));
-    spawn(dir, &[])
+    spawn(dir, env)
 }
 
 fn spawn(dir: &Path, env: &[(&str, &str)]) -> (Serve, u16) {

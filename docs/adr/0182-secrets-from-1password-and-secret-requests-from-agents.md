@@ -64,8 +64,14 @@ launches a process or calls out (`plugins/acp/host/src/ops.rs` `env_for`, `plugi
   start a process or send a value (`acp` `env_for`, `connectors` `expand`/`expand_lookup`, `automations` `secret_of`,
   `events` sinks, `resources` capability) call `reveal`; screens that show what is stored keep
   `get`, so Settings shows `op://Work/Linear/credential`, never the value.
-- With the plugin off (or no resolver), `reveal` is `get`: an `op://` value goes out as written (a reference is not a
-  secret, and the server it's sent to refuses it), and Settings says why.
+- A resolver also says which values it **claims** (`claims(raw)`, `services::is_reference`). With the switch off, or a
+  read that fails, `reveal` of a claimed reference is **none**: the reader treats the name as unset (a connector whose
+  key can't be read is left out of the run, an ACP variable stays unset, a sink or webhook has no secret, a capability
+  set takes no key) and never sends `op://…` as if it were the value. With the plugin itself uninstalled nothing claims
+  it, and `reveal` is `get`.
+- **Read at launch, never at start**: connectors keep a name stored as a reference unexpanded in their cached list and
+  read it in `runtime.run`'s `ready` before each run; a capability set's key is read in the background after start, so
+  a locked 1Password never holds up `wisp serve`.
 - **A resolved value is held in memory only**, in a per-reference cache for **5 minutes** (one approval in 1Password
   covers a burst of launches, as `op`'s own session does), cleared when the setting goes off, the provider is signed
   out, or wisp stops. It is never written to the store, secrets.json, a log or a launch file other than the one the
@@ -131,7 +137,7 @@ launches a process or calls out (`plugins/acp/host/src/ops.rs` `env_for`, `plugi
 | a reference to a missing item/field | that one name unset, the reason in the task's notice and Settings |
 | the setting turned off mid-task | the cache is dropped, waiting requests answer *declined* ("secrets are off"), provided values stay in secrets.json until removed |
 | wisp restarts while a request waits | the request is `gone`; the agent's call ended with the server; the card says *Ask again* |
-| the task is stopped while waiting | the request is `gone`, the tool answers that it was taken back |
+| the task is stopped while waiting | the request is `gone` (the turn's end settles its waiting requests, and the dropped call does too), the tool answers that it was taken back |
 | two requests for one name | the newer replaces the older's value; each card shows its own state |
 | a value printed transformed (base64, reversed, split across two output lines) | not caught: redaction is by exact value; the agent is told never to print it |
 

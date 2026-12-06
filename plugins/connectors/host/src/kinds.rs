@@ -118,19 +118,52 @@ pub(crate) fn expand(id: &str, text: &str, lookup: &dyn Fn(&str) -> Option<Strin
     out
 }
 
-/// Connector `id`'s `${secret:NAME}` references in `text` read from secrets (`expand`).
+/// Connector `id`'s `${secret:NAME}` references in `text` read from secrets (`expand`). A NAME whose stored value is a
+/// vault reference (`op://…`) stays as written: it is read when a run starts (`Runs::ready`, ADR-0182), never when the
+/// list is cached (that asked 1Password's app at wisp's start, kept the value for good and missed a rotated key).
 pub(crate) async fn reveal(ctx: &Ctx, id: &str, text: &str) -> String {
-    if wisp_kernel::services::secrets(ctx).is_err() {
-        return text.to_owned();
-    }
+    let Ok(secrets) = wisp_kernel::services::secrets(ctx) else { return text.to_owned() };
     let mut got = std::collections::HashMap::new();
     for name in refs(id, text) {
-        // a stored vault reference (op://…) is read from its vault here (ADR-0182); unread, it stays as written
-        if let Ok(Some(v)) = wisp_kernel::services::reveal(ctx, &name).await {
+        if let Ok(Some(v)) = secrets.get(&name).await
+            && !wisp_kernel::services::is_reference(ctx, &v)
+        {
             got.insert(name, v);
         }
     }
     expand(id, text, &|n| got.get(n).cloned())
+}
+
+/// The names connector `id` still names in its env and headers that are stored as vault references: read at launch.
+async fn vault_names(ctx: &Ctx, id: &str, c: &ConnectorSpec) -> Vec<String> {
+    let Ok(secrets) = wisp_kernel::services::secrets(ctx) else { return Vec::new() };
+    let mut out = Vec::new();
+    for v in c.env.values().chain(c.headers.values()) {
+        for name in refs(id, v) {
+            if !out.contains(&name)
+                && let Ok(Some(raw)) = secrets.get(&name).await
+                && wisp_kernel::services::is_reference(ctx, &raw)
+            {
+                out.push(name);
+            }
+        }
+    }
+    out
+}
+
+/// Whether a `${secret:NAME}` is left in `c` that isn't one of `later` (read at launch): a secret that isn't set.
+fn unset_but(c: &ConnectorSpec, later: &[String]) -> bool {
+    c.env.values().chain(c.headers.values()).any(|v| {
+        let mut rest = v.as_str();
+        while let Some(a) = rest.find(SECRET_REF) {
+            let Some(b) = rest[a..].find('}') else { return true };
+            if !later.iter().any(|n| *n == rest[a + SECRET_REF.len()..a + b]) {
+                return true;
+            }
+            rest = &rest[a + b + 1..];
+        }
+        false
+    })
 }
 
 /// A URL's origin (scheme, host and port, in lower case, the scheme's own port left out): what a sign-in is for.
@@ -179,8 +212,8 @@ async fn refresh(inner: &StoredKind, cache: &Cache) {
             *x = reveal(&inner.ctx, &name, x).await;
         }
         // a declared secret that isn't set: the agents don't get it (checked before a sign-in's token goes in, which
-        // is a value whatever it reads like)
-        if unset(&c) {
+        // is a value whatever it reads like); one stored as a vault reference is read at launch
+        if unset_but(&c, &vault_names(&inner.ctx, &name, &c).await) {
             continue;
         }
         // signed in (Settings → Connectors): the token goes as a bearer header
@@ -249,6 +282,10 @@ pub(crate) fn reserved(name: &str) -> bool {
 struct Runs {
     cache: Cache,
     revealed: Revealed,
+    /// vault references the connectors name, read before the turn that uses them (`ready`), by secret name
+    vault: Arc<Mutex<std::collections::HashMap<String, String>>>,
+    /// None in unit tests (no host): nothing to read
+    ctx: Option<Ctx>,
     own: Own,
     /// the harnesses an SSE connector is skipped for
     no_sse: Vec<String>,
@@ -291,12 +328,58 @@ impl RunPart for Runs {
             .unwrap_or_else(|| overlay_of(session.ext.get("wisp.runtime")));
         let own = self.own.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
         let wanted = |n: &String, c: &ConnectorSpec| gets(n, c, profile, &mode, &named) && self.reaches(&own, &q.harness, n, c);
-        let mut out: BTreeMap<String, Value> =
-            only.iter().filter(|(n, c)| wanted(n, c) && !unset(c)).map(|(n, c)| (n.clone(), server_of(c))).collect();
-        for (n, c) in self.cache.lock().unwrap_or_else(std::sync::PoisonError::into_inner).iter().filter(|(n, c)| wanted(n, c)) {
-            out.entry(n.clone()).or_insert_with(|| server_of(c));
+        // the vault references read for this turn (`ready`) go in now; one that couldn't be read leaves its connector out
+        let vault = self.vault.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
+        let filled = |n: &str, c: &ConnectorSpec| {
+            let mut c = c.clone();
+            for x in c.env.values_mut().chain(c.headers.values_mut()) {
+                *x = expand(n, x, &|k| vault.get(k).cloned());
+            }
+            c
+        };
+        let mut out: BTreeMap<String, Value> = BTreeMap::new();
+        let cached = self.cache.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
+        for (n, c) in only.iter().chain(cached.iter()).filter(|(n, c)| wanted(n, c)) {
+            let c = filled(n, c);
+            if !unset(&c) && !out.contains_key(n) {
+                out.insert(n.clone(), server_of(&c));
+            }
         }
         out
+    }
+
+    /// Before each turn: the vault references its connectors name, read now (1Password may ask for approval: at most
+    /// `READY_MS`), so a rotated key is the one sent and nothing is read at wisp's start. Unread, the connector is left out.
+    fn ready(
+        &self,
+        session: &Session,
+        _turn: Option<&wisp_runtime_api::TurnId>,
+    ) -> wisp_kernel::BoxFuture<'static, std::result::Result<(), String>> {
+        let Some(ctx) = self.ctx.clone() else { return Box::pin(async { Ok(()) }) };
+        let only =
+            self.revealed.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(session.id.as_str()).cloned().unwrap_or_default();
+        let all: Vec<(String, ConnectorSpec)> =
+            only.into_iter().chain(self.cache.lock().unwrap_or_else(std::sync::PoisonError::into_inner).iter().cloned()).collect();
+        let vault = self.vault.clone();
+        Box::pin(async move {
+            let mut names = Vec::new();
+            for (n, c) in &all {
+                for k in vault_names(&ctx, n, c).await {
+                    if !names.contains(&k) {
+                        names.push(k);
+                    }
+                }
+            }
+            for k in names {
+                let read = wisp_kernel::services::reveal(&ctx, &k).await.ok().flatten();
+                let mut map = vault.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+                match read {
+                    Some(v) => map.insert(k, v),
+                    None => map.remove(&k),
+                };
+            }
+            Ok(())
+        })
     }
 }
 
@@ -376,8 +459,14 @@ pub(crate) fn register(s: &mut Setup) -> (Arc<StoredKind>, Arc<dyn ResourceKind>
     let own: Own = Arc::default();
     let out = (inner.clone(), k, RunCache { inner: inner.clone(), cache: cache.clone(), own: own.clone() });
     let revealed: Revealed = Arc::default();
-    let runs: Arc<dyn RunPart> =
-        Arc::new(Runs { cache: cache.clone(), revealed: revealed.clone(), own, no_sse: wisp_connectors_core::harness::without_sse() });
+    let runs: Arc<dyn RunPart> = Arc::new(Runs {
+        cache: cache.clone(),
+        revealed: revealed.clone(),
+        vault: Arc::default(),
+        ctx: Some(s.ctx()),
+        own,
+        no_sse: wisp_connectors_core::harness::without_sse(),
+    });
     s.contribute(&RUN, runs);
     s.intercept::<wisp_runtime_api::hooks::BeforeRun, _, _>(
         wisp_kernel::InterceptOpts { priority: 60, failure: wisp_kernel::Failure::Open, timeout_ms: 2000 },
@@ -436,6 +525,8 @@ mod tests {
         Runs {
             cache: Arc::new(Mutex::new(list)),
             revealed: Arc::default(),
+            vault: Arc::default(),
+            ctx: None,
             own: Arc::new(Mutex::new(own)),
             no_sse: wisp_connectors_core::harness::without_sse(),
         }

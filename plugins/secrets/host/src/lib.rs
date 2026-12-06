@@ -20,7 +20,7 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError, RwLock};
 
 use tokio::sync::Notify;
 use wisp_kernel::{Ctx, Manifest, Plugin, Result, Setup, WireError};
-use wisp_runtime_api::events::SessionDeleted;
+use wisp_runtime_api::events::{SessionDeleted, TurnEnded};
 use wisp_secrets_api::{self as api, Entry, NS, PROVIDER, Provider, Status, state};
 use wisp_secrets_core as core;
 use wisp_store::Store;
@@ -292,6 +292,16 @@ impl Plugin for SecretsPlugin {
             async move {
                 if let Ok(st) = state(&sl) {
                     requests::forget(&st, e.id.as_str()).await;
+                }
+            }
+        });
+        let sl = slot.clone();
+        s.on::<TurnEnded, _, _>(move |ctx, e| {
+            let sl = sl.clone();
+            async move {
+                // the turn ended (stopped, failed) while its agent waited on a card: nobody reads that answer now
+                if let Ok(st) = state(&sl) {
+                    requests::gone_with(&st, e.session_id.as_str(), now(&ctx)).await;
                 }
             }
         });
