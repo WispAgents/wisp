@@ -148,7 +148,9 @@ pub(crate) const ASK_TOOL: &str = r#"- If a decision would change the rest of th
   longer than a few minutes use `resume_later`, not your harness's own wake-ups or crons (they stop with your
   turn): a background command still running when you answer keeps your turn open until it ends, at most a set
   time, after which wisp stops it. Start what should stay up for the user (a dev server) detached from your
-  shell instead (setsid, nohup), never as a background command.
+  shell instead (setsid, nohup), never as a background command. If the user must also do something meanwhile
+  (a click you can't make, a sign-in, a decision), end with a "question" block for it: the task then waits in
+  Needs you, not Scheduled.
 - Once you know what this task is about, call `wisp_tag` ({wisp_tag}) with 3–8 short topic words
   the user would search for it by (area, feature, tech, kind of work). Once per task, again only if the topic changes.
 - If you open a GitHub pull request (gh pr create) or work on an existing one, attach it to this task with `wisp_pr`

@@ -3,7 +3,7 @@
 // are rows of their own (plans.ts). Compare runs (one launch on several harnesses, one groupId) are
 // one task while two or more sit on the same side of archived.
 
-import { parsePick, shipNeedsYou } from '@wisp/shell/pure';
+import { parsePick, reportNeedsYou, shipNeedsYou } from '@wisp/shell/pure';
 import type { EntityKey, Plan, Row, Session, SessionRow } from '../types.ts';
 
 export type SectionId = 'pinned' | 'needs' | 'shipping' | 'working' | 'scheduled' | 'drafts' | 'forLater' | 'done' | 'archived';
@@ -58,11 +58,12 @@ export const entryProjects = (e: Entry): readonly string[] => {
 /** Saved for later: out of Needs you, Scheduled and Done meanwhile (core/state.js isForLater). */
 export const isForLater = (s: SessionRow): boolean => !!s.forLater && !s.archived && !s.reminder && !s.pending && (s.state === 'review' || s.state === 'done');
 
-/** Waiting on follow-ups (design/later.md): in Scheduled, out of Needs you. */
+/** Waiting on follow-ups (design/later.md): in Scheduled, out of Needs you. A finished one whose report still wants you
+ *  (it asks, is blocked or stopped short: `reportNeedsYou`) stays in Needs you though its agent scheduled a check-in. */
 export function isScheduled(s: SessionRow): boolean {
   if (s.archived || s.forLater) return false;
   if (s.state === 'done') return !!s.later?.length || !!s.held?.waiting;
-  return s.state === 'review' && !s.reminder && !s.held && !s.pending && !(s.tui && s.term) && !!s.later?.some((l) => !l.remind);
+  return s.state === 'review' && !s.reminder && !s.held && !s.pending && !(s.tui && s.term) && !!s.later?.some((l) => !l.remind) && !reportNeedsYou(s);
 }
 
 /** Shipped: wisp.ship is committing, pushing or opening its PR, or the PR it opened is still open (on its way to land).

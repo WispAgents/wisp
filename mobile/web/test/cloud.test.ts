@@ -75,9 +75,9 @@ const A: CloudAccount = {
   name: 'Ada',
 };
 
-test('one_tap_providers: GitHub and Google; the iPhone leads with Sign in with Apple (IOS-05, guideline 4.8)', () => {
-  assert.deepEqual(providersFor('android'), ['github', 'google']);
+test('one_tap_providers: Apple first on an iPhone, then GitHub and Google; Android keeps GitHub and Google', () => {
   assert.deepEqual(providersFor('ios'), ['apple', 'github', 'google']);
+  assert.deepEqual(providersFor('android'), ['github', 'google']);
 });
 
 test('your_own_grid_address: https by default, plain http only on loopback, nonsense refused', () => {

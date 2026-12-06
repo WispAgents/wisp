@@ -5,15 +5,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- **iPhone app: Continue with Apple.** wisp Cloud's sign-in on the iPhone offers Apple first, then GitHub and Google.
+
 ### Fixed
 
+- **A task that scheduled a check-in but still needs you sits in Needs you, not Scheduled.** When its report asks
+  you something, says it is blocked, or stopped short (a usage limit, a refusal, signed out), it stays in Needs you
+  with its check-in time on its row, in the list, Home, the crew rail and on the phone. One that finished and only
+  waits on its check-in still goes to Scheduled. Agents are told to end with a question for what you must do meanwhile.
 - The iPhone app no longer opens on a blank white screen: its own native plugin (computers, links, sharing) was never registered.
 - **iPhone app: tapping a text field no longer zooms the whole app** (and leaves it zoomed with Send half off screen).
 - **iPhone app: the keyboard makes the page shorter instead of pushing it up**: the header and the transcript stay,
   and the reply box sits right on the keyboard.
 - **iPhone app: no more SSH computers that can never connect, and no Stay connected switch that did nothing.** The
   iPhone app reaches your computers through wisp Cloud; + opens the wisp Cloud sign-in.
-- **iPhone app: Sign in with Apple**, first, beside GitHub and Google.
 - **iPhone app: notifications** when a task you started finishes or asks you something, while wisp is open or just
   closed (the iPhone app has no push yet; Settings → Notifications says so). Tapping one opens the task.
 - **iPhone app: sign-in opens over the app and closes itself once you allow it**, instead of leaving for Safari.
