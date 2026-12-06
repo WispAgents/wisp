@@ -3,7 +3,10 @@
 // job, When (Checks in, Also starts when, First check-in now) and Where & how (the bar: where, project, harness,
 // delegates, mode, how many at once), and a foot that stays in view (Back, Cancel, Next, the action). Every tab can be
 // skipped: the action works from any of them once there's a name. The caller owns the draft; this draws it.
-import { createSignal, createUniqueId, For, Show, useContext, type JSX } from 'solid-js';
+// On a phone (owner, 2026-12-06: "the crew modal ui is so bad in mobile") it is the platform's full-screen dialog: the
+// compose bar on top (Android's × · title · Save, iOS's Cancel · title · Save), a compact hero, the tabs as a row that
+// scrolls, the pane, and a foot with Back and Next only (css/crew-editor-page.css).
+import { createEffect, createSignal, createUniqueId, For, on, Show, useContext, type JSX } from 'solid-js';
 import { flag, type PartName } from '../core/props.ts';
 import { Icon } from '../content/Icon.tsx';
 import type { IconName } from '../content/icons.ts';
@@ -13,7 +16,12 @@ import { Spirit } from './Spirit.tsx';
 import { SpiritMaker, type SpiritMakerProps } from './Maker.tsx';
 import { SurfaceTitle } from '../controls/surface-title.ts';
 import { focusWhenSettled } from '../core/focus-settled.ts';
+import { usePlatform } from '../platform/PlatformLook.tsx';
+import { TopAppBar } from '../nav/TopAppBar.tsx';
 import '../css/crew-editor.css';
+import '../css/crew-editor-page.css';
+// the full-screen dialog's frame on a phone (Dialog size `full`); its rules only match that size
+import '../css/phone-pages.css';
 
 export interface CrewEditorTemplate {
   readonly key: string;
@@ -96,28 +104,51 @@ export function CrewEditorForm(props: CrewEditorFormProps): JSX.Element {
   const handleId = `ce-handle-${createUniqueId()}`;
   const at = (): number => STEPS.indexOf(step());
   const title = useContext(SurfaceTitle);
-  const submit = (e: SubmitEvent): void => {
-    e.preventDefault();
+  const look = usePlatform();
+  const phone = (): boolean => look() !== 'web';
+  const send = (): void => {
     props.submit.onClick();
     // a missing name is said under it: its tab comes forward, so the words are on screen
     if (props.name.value.trim() === '') setStep('who');
+  };
+  const submit = (e: SubmitEvent): void => {
+    e.preventDefault();
+    send();
   };
   // a tab is ticked once it says something: a name, a job, a cadence or an event other than the first (only when asked)
   const done = (s: Step): boolean =>
     s === 'who' ? props.name.value.trim() !== '' : s === 'job' ? props.job.value.trim() !== '' : s === 'when' ? props.events.on.length > 0 || (props.cadence.value !== '' && props.cadence.value !== props.cadence.chips[0]?.value) : false;
   const label = (s: Step): string => props.steps[s];
+  // a phone's tab row scrolls when it can't fit: the open tab comes into view (Next, or a missing name's Who)
+  let tabs: HTMLElement | undefined;
+  createEffect(
+    on(step, () => phone() && tabs?.querySelector<HTMLElement>('[data-on]')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }), { defer: true }),
+  );
   const go = (by: number): void => {
     const next = STEPS[at() + by];
     if (next) setStep(next);
   };
   return (
-    <div data-kit="ce" data-part={props.part ?? 'crew.editor'}>
+    // an edit opens on the editor itself, not in Name (the shell's overlay focuses `data-autofocus` first): on a phone a
+    // focused field brings the keyboard up over half of it (owner, 2026-12-06); a new member's Name still takes the caret
+    <div data-kit="ce" data-part={props.part ?? 'crew.editor'} data-autofocus={props.name.focus ? undefined : ''} tabIndex={props.name.focus ? undefined : -1}>
+      <Show when={phone()}>
+        <TopAppBar
+          kind="compose"
+          part="crew.editor.bar"
+          title={title?.() ?? props.submit.label}
+          back={{ label: props.steps.close, onBack: () => props.cancel.onClick(), close: props.cancel.label }}
+          confirm={{ label: props.submit.label, onSelect: send }}
+        />
+      </Show>
       <form data-kit="ce-form" noValidate onSubmit={submit}>
         <header data-kit="ce-hero" data-color={faceColor(props.face.avatar, props.face.name, props.face.color)} data-part="crew.editor.hero">
-          <Show when={title?.()}>{(tt) => <span data-kit="ce-eyebrow">{tt()}</span>}</Show>
-          <button type="button" data-kit="icon-button" data-variant="ghost" data-size="sm" data-a="close" aria-label={props.steps.close} title={props.steps.close} onClick={() => props.cancel.onClick()}>
-            <Icon name="x" size="md" />
-          </button>
+          <Show when={!phone()}>
+            <Show when={title?.()}>{(tt) => <span data-kit="ce-eyebrow">{tt()}</span>}</Show>
+            <button type="button" data-kit="icon-button" data-variant="ghost" data-size="sm" data-a="close" aria-label={props.steps.close} title={props.steps.close} onClick={() => props.cancel.onClick()}>
+              <Icon name="x" size="md" />
+            </button>
+          </Show>
           <button
             type="button"
             data-kit="ce-face"
@@ -161,7 +192,7 @@ export function CrewEditorForm(props: CrewEditorFormProps): JSX.Element {
             </span>
           </p>
         </header>
-        <nav data-kit="ce-tabs" role="tablist" data-part="crew.editor.tabs">
+        <nav ref={(el) => (tabs = el)} data-kit="ce-tabs" role="tablist" data-part="crew.editor.tabs">
           <For each={STEPS}>
             {(s, i) => (
               <button type="button" role="tab" data-kit="ce-tab" data-a={s} aria-selected={step() === s} data-on={flag(step() === s)} data-done={flag(done(s) && step() !== s)} onClick={() => setStep(s)}>
@@ -318,19 +349,24 @@ export function CrewEditorForm(props: CrewEditorFormProps): JSX.Element {
             </button>
           </Show>
           <span data-kit="ce-grow" />
-          <button type="button" data-kit="button" data-variant="ghost" data-size="sm" data-a="cancel" onClick={() => props.cancel.onClick()}>
-            {props.cancel.label}
-          </button>
+          <Show when={!phone()}>
+            <button type="button" data-kit="button" data-variant="ghost" data-size="sm" data-a="cancel" onClick={() => props.cancel.onClick()}>
+              {props.cancel.label}
+            </button>
+          </Show>
           <Show when={at() < STEPS.length - 1}>
             <button type="button" data-kit="button" data-variant="secondary" data-size="sm" data-a="next" aria-label={props.steps.next(label(STEPS[at() + 1] ?? 'where'))} onClick={() => go(1)}>
               <span>{props.steps.next(label(STEPS[at() + 1] ?? 'where'))}</span>
               <Icon name="arrow" size="sm" />
             </button>
           </Show>
-          <button type="submit" data-kit="button" data-variant="primary" data-size="sm">
-            <Icon name="check" size="sm" />
-            {props.submit.label}
-          </button>
+          {/* on a phone Save is the bar's (the platform's full-screen dialog); Enter in a field still submits the form */}
+          <Show when={!phone()} fallback={<button type="submit" hidden aria-hidden="true" tabIndex={-1} />}>
+            <button type="submit" data-kit="button" data-variant="primary" data-size="sm">
+              <Icon name="check" size="sm" />
+              {props.submit.label}
+            </button>
+          </Show>
         </footer>
       </form>
     </div>

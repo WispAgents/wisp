@@ -37,8 +37,9 @@ function OverlayView(props: { readonly overlay: Overlay }): JSX.Element {
   // v1's modals stay cards on a phone (a 20px inset, scrolled inside); a viewer (Settings) takes the phone's whole
   // screen as before, and what's opened as a sheet comes up from the bottom; never a view placed at the top (⌘K)
   // the phone apps (ADR-0065 step 14): a viewer that brings its own head (Settings) is a pushed page over the whole
-  // screen, the platform's bars inside it
-  const page = (): boolean => shell.platform.phone && props.overlay.kind === 'viewer' && def?.bare === true && def.place !== 'top';
+  // screen, the platform's bars inside it; a dialog that does (the crew editor) is the platform's full-screen dialog
+  // (M3; an iOS page sheet's content): a card with its own hero squeezed the form under the keyboard (owner, 2026-12-06)
+  const page = (): boolean => shell.platform.phone && (props.overlay.kind === 'viewer' || props.overlay.kind === 'dialog') && def?.bare === true && def.place !== 'top';
   const sheet = (): boolean => !page() && def?.place !== 'top' && (props.overlay.kind === 'sheet' || (props.overlay.kind === 'viewer' && nav().layout === 'stack'));
   return (
     <Show
