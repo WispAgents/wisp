@@ -22,6 +22,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Crew: an edit's *Also starts when* chips save.** Picking A task finishes, I mark a task done or CI fails on a member
+  and pressing Save changed nothing: the editor sent the chips beside the member's hand-offs, and the computer keeps
+  only the hand-offs when both come; the chips also never showed as on, so a saved one looked lost. They now go as the
+  member's wakes, on every frontend, and a new member's chips are kept too.
+- **Phone apps: the crew editor is a full-screen dialog.** Close, its title and Save sit in the top bar, the face sits
+  beside the name, the step tabs fit, and Back and Next at the bottom never scroll sideways (Save was cut off at the
+  edge). Editing a member no longer opens the keyboard; adding one still starts in Name. In landscape the header shrinks
+  so the form keeps its room.
 - **iPhone app: the edge swipe back follows your finger, Animations on or off.** With Settings → General →
   *Animations* off (or iOS's Reduce Motion on), swiping from the left edge still went back but the page stayed put
   until you let go. The page now tracks your finger as iOS's own back swipe does; let go before halfway to stay, past
