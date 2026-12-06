@@ -116,10 +116,16 @@ pub enum Reach {
     /// <computer>--<handle>/_hook/<token>: a webhook trigger's call, through that computer's tunnel (ADR-0147)
     #[serde(rename = "trigger")]
     Trigger,
+    /// /api/guests: make, list and revoke a computer's live guest links (ADR-0181), from wisp on that computer
+    #[serde(rename = "grid:guests")]
+    GridGuests,
+    /// <computer>--<handle>/_guest/<token>: a guest watching one task, by the link's token alone (ADR-0181)
+    #[serde(rename = "guest")]
+    Guest,
 }
 
 impl Reach {
-    pub const ALL: [Self; 19] = [
+    pub const ALL: [Self; 21] = [
         Self::GridPages,
         Self::GridRoutePage,
         Self::GridDevice,
@@ -139,6 +145,8 @@ impl Reach {
         Self::Route,
         Self::GridHooks,
         Self::Trigger,
+        Self::GridGuests,
+        Self::Guest,
     ];
 
     pub fn name(self) -> &'static str {
@@ -162,6 +170,8 @@ impl Reach {
             Self::Route => "route",
             Self::GridHooks => "grid:hooks",
             Self::Trigger => "trigger",
+            Self::GridGuests => "grid:guests",
+            Self::Guest => "guest",
         }
     }
 }
@@ -213,6 +223,7 @@ pub const CAPABILITIES: [CapabilitySet; 11] = [
             R::GridDevice,
             R::GridKeys,
             R::GridHooks,
+            R::GridGuests,
             R::GridReport,
             R::GridPublish,
             R::GridTeams,
@@ -240,6 +251,7 @@ pub const CAPABILITIES: [CapabilitySet; 11] = [
             deny(R::GridPublish, KEY_OWN),
             deny(R::GridTeams, KEY_OWN),
             deny(R::GridHooks, "a key opens its user’s own wisp, never a computer’s trigger"),
+            deny(R::GridGuests, "a key opens its user’s own wisp, never a link into a computer"),
         ],
     },
     CapabilitySet {
@@ -272,6 +284,7 @@ pub const CAPABILITIES: [CapabilitySet; 11] = [
             deny(R::GridPublish, MCP_OWN),
             deny(R::GridTeams, MCP_OWN),
             deny(R::GridHooks, MCP_OWN),
+            deny(R::GridGuests, MCP_OWN),
         ],
     },
     CapabilitySet {
@@ -287,6 +300,7 @@ pub const CAPABILITIES: [CapabilitySet; 11] = [
             deny(R::GridKeys, "anything on a box can read its Box secret: a cloud wisp’s person makes keys at its edge (/_grid/keys)"),
             deny(R::GridDevice, "anything on a box can read its Box secret: no sign-in links, no computers"),
             deny(R::GridHooks, "anything on a box can read its Box secret, so it never makes a URL that starts work on a laptop"),
+            deny(R::GridGuests, "anything on a box can read its Box secret, so it never makes a link into a laptop"),
             deny(R::GridRoutePage, "the bot for `on laptop` is given on the grid’s own origin, out of a box page’s reach"),
             deny(
                 R::GridTeams,
@@ -306,7 +320,7 @@ pub const CAPABILITIES: [CapabilitySet; 11] = [
     CapabilitySet { credential: Credential::Hook, allow: &[R::Box], deny: &[] },
     CapabilitySet {
         credential: Credential::Webhook,
-        allow: &[R::Inbox, R::Route, R::Trigger],
+        allow: &[R::Inbox, R::Route, R::Trigger, R::Guest],
         deny: &[deny(R::Box, "a channel’s message is held by the grid and delivered; it never signs in to the box")],
     },
 ];
@@ -390,5 +404,16 @@ mod tests {
         assert_eq!(called, [Credential::Webhook]);
         assert!(matches!(may(Credential::Box, Reach::GridHooks), Verdict::No(w) if w.contains("Box secret")));
         assert!(Reach::ALL.contains(&Reach::GridHooks) && Reach::ALL.contains(&Reach::Trigger));
+    }
+
+    /// ADR-0181: a guest link is made by wisp on its computer (its device token) only, and a guest reaches the task by
+    /// the link's token alone: never with a box's secret, a key, an MCP token or a sign-in.
+    #[test]
+    fn guest_links_are_made_by_a_device_and_opened_by_their_token_only() {
+        let made: Vec<Credential> = Credential::ALL.iter().copied().filter(|c| may(*c, Reach::GridGuests).ok()).collect();
+        assert_eq!(made, [Credential::Device]);
+        let opened: Vec<Credential> = Credential::ALL.iter().copied().filter(|c| may(*c, Reach::Guest).ok()).collect();
+        assert_eq!(opened, [Credential::Webhook]);
+        assert!(matches!(may(Credential::Box, Reach::GridGuests), Verdict::No(w) if w.contains("Box secret")));
     }
 }

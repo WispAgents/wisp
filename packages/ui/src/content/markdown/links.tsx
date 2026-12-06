@@ -1,7 +1,10 @@
 // Links drawn by whoever knows them (ADR-0145): a screen wraps text in <LinkRenderer> and every link inside (a
 // Markdown answer's, a prompt's bare URL) asks it first. It returns its own element (wisp.ship's live PR chip), or
 // the kit's own one (`fallback`), so with no renderer, or one that doesn't know the link, nothing changes.
-import { createContext, useContext, type JSX } from 'solid-js';
+import { createComponent, createContext, useContext, type JSX } from 'solid-js';
+import { lazyPart } from '../../controls/lazy-part.ts';
+import type { LinkedTextProps } from './mention-types.ts';
+
 
 /** Draws one link: its own element, or `fallback()` (the anchor, or a prompt's plain text). */
 export type RenderLink = (href: string, fallback: () => JSX.Element) => JSX.Element;
@@ -42,9 +45,20 @@ export function textRuns(s: string): readonly { readonly url?: true; readonly v:
   return out;
 }
 
-/** Plain text (a prompt) whose bare URLs a renderer may draw; with none it is the text as it was, nothing else. */
-export function LinkedText(props: { readonly text: string }): JSX.Element {
+// a sent prompt's mentions are drawn by mention-text.tsx, which preloadControls() fetches once the first screen is up
+// (ADR-0011: the first screen's JS and CSS are at their budgets); until it's there the text shows as it was
+const mentionText = lazyPart(() => import('./mention-text.tsx'));
+
+/** Plain text (a prompt) whose bare URLs a renderer may draw; with none it is the text as it was. Its mentions are
+ *  v1's chips (`a.mn`): `@Title`, a button that opens what it names when `onMention` is given (mention-text.tsx). */
+export function LinkedText(props: LinkedTextProps): JSX.Element {
   const render = useLinkRenderer();
-  if (!render) return <>{props.text}</>;
-  return <>{() => textRuns(props.text).map((r) => (r.url ? render(r.v, () => r.v) : r.v))}</>;
+  return (
+    <>
+      {() => {
+        const m = mentionText.ready();
+        return m ? createComponent(m.MentionText, props) : render ? textRuns(props.text).map((r) => (r.url ? render(r.v, () => r.v) : r.v)) : props.text;
+      }}
+    </>
+  );
 }
