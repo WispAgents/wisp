@@ -7,7 +7,7 @@ import { parseShipParams } from './params.ts';
 import { SHIP_VIEW } from './view-id.ts';
 import { prOf } from './model/prs.ts';
 import { prOfLink } from './model/link.ts';
-import { runOfLink, runsOf, worstRun } from './model/runs.ts';
+import { runOfLink, runsOf, worstRun } from './model/run-match.ts';
 import { dialogTitle } from './model/title.ts';
 import { t } from './i18n.ts';
 import type { ShipSession } from './types.ts';
