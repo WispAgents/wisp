@@ -145,26 +145,19 @@ export function browserPlatform(w: PlatformWindow): Platform {
         // input whose only references are its own listeners, and then `change` never comes (a busy task page, its
         // stream allocating, collected it: no chip, and Attach stayed greyed out for good)
         input.hidden = true;
-        input.tabIndex = -1;
-        input.setAttribute('aria-hidden', 'true');
+        // a change, a cancel, or (a webview with no `cancel` event) a moment after the window has its focus back
+        // with neither: what the field holds then, nothing for a closed picker. Once; a later one does nothing
         let done = false;
-        let late: ReturnType<typeof setTimeout> | undefined;
-        const finish = (files: readonly File[]): void => {
+        const take = (): void => {
           if (done) return;
           done = true;
-          if (late !== undefined) clearTimeout(late);
           w.removeEventListener('focus', back);
           input.remove();
-          resolve(files);
+          resolve([...(input.files ?? [])]);
         };
-        // a webview with no `cancel` event: the window has its focus back and no `change` came after a moment (a
-        // change, when there is one, is queued before), so the picker was closed without a pick
-        const back = (): void => {
-          if (late !== undefined) clearTimeout(late);
-          late = setTimeout(() => finish([...(input.files ?? [])]), 1000);
-        };
-        input.addEventListener('change', () => finish([...(input.files ?? [])]), { once: true });
-        input.addEventListener('cancel', () => finish([]), { once: true });
+        const back = (): void => void setTimeout(take, 1000);
+        input.addEventListener('change', take);
+        input.addEventListener('cancel', take);
         doc.body.append(input);
         // after the click, so the focus the press itself moves is not taken for the picker closing
         input.click();
