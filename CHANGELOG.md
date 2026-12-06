@@ -11,6 +11,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   and the TestFlight link is emailed at once (and shown on the page); everyone already on the iPhone waitlist gets it
   too. Each new build reaches early access without anything done by hand.
 - **iPhone app: Continue with Apple.** wisp Cloud's sign-in on the iPhone offers Apple first, then GitHub and Google.
+- **iPhone app: SSH computers** (off by default: Computers → *SSH computers on this phone*). Add a computer you
+  reach over SSH and the iPhone opens its wisp through its own tunnel, as the Android app does: the phone's key first,
+  your password once (then the phone's key is added there), host keys checked, wisp started there if it isn't. The
+  tunnel stays up while wisp is open and for the short time iOS gives it in the background, then reconnects when you
+  come back. *Copy this phone's key* in a computer's ⋮ is for one that takes no password.
 
 ### Fixed
 

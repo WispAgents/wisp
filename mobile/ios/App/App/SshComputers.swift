@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import UIKit
 import WispTunnel
 
 /// The iPhone's SSH computers (ADR-0179), as Android's Reach.java + Keys.java + HostTrust's store: one Ed25519 key per
@@ -9,15 +10,48 @@ import WispTunnel
 final class SshComputers {
     static let shared = SshComputers()
 
-    /// `tunnel` events for the page: {id, state, line}.
-    var onTunnel: ((_ id: String, _ state: String, _ line: String) -> Void)?
-    private(set) lazy var reach = Reach { [weak self] id, state, line in self?.onTunnel?(id, state, line) }
+    /// `tunnel` events for the page: {id, state, line} (set by the plugin's load, read on tunnel threads).
+    var onTunnel: ((_ id: String, _ state: String, _ line: String) -> Void)? {
+        get { events.fn }
+        set { events.fn = newValue }
+    }
+    private let events = TunnelEvents()
+    let reach: Reach
     let known: KnownHosts = DefaultsKnownHosts()
     private let lock = NSLock()
     private var cachedKey: Curve25519.Signing.PrivateKey?
     private var cachedTemplate: String?
 
     private static let keyName = "sshkey/default"
+
+    // iOS has no foreground service (ADR-0179 §1.7): an open tunnel asks for the background time iOS gives an app
+    // going behind, closes (held, no retries) when it runs out, and reconnects at once when the app is back in front.
+    private var held: UIBackgroundTaskIdentifier = .invalid
+
+    private init() {
+        let events = self.events
+        reach = Reach { id, state, line in events.fn?(id, state, line) }
+        let nc = NotificationCenter.default
+        nc.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in self?.behind() }
+        nc.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.release()
+            self?.reach.nudgeAll()
+        }
+    }
+
+    private func behind() {
+        guard held == .invalid, !reach.states.isEmpty else { return }
+        held = UIApplication.shared.beginBackgroundTask(withName: "wisp.ssh") { [weak self] in
+            self?.reach.holdAll()
+            self?.release()
+        }
+    }
+
+    private func release() {
+        guard held != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(held)
+        held = .invalid
+    }
 
     /// The phone's key, made on first use (never leaves the Keychain but as its public line).
     func key() throws -> Curve25519.Signing.PrivateKey {
@@ -93,6 +127,15 @@ final class SshComputers {
     func trust(id: String, computer c: [String: Any], fingerprint: String) -> Bool {
         let t = Self.target(c)
         return HostTrust.trustNew(known, hostPort: HostTrust.hostPort(t.host, t.sshPort), fingerprint: fingerprint, shown: reach.refusedKey(id))
+    }
+}
+
+final class TunnelEvents: @unchecked Sendable {
+    private let lock = NSLock()
+    private var _fn: ((String, String, String) -> Void)?
+    var fn: ((String, String, String) -> Void)? {
+        get { lock.lock(); defer { lock.unlock() }; return _fn }
+        set { lock.lock(); _fn = newValue; lock.unlock() }
     }
 }
 
