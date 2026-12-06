@@ -19,6 +19,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A turn's rollback is kept on a busy machine or a big repo.** wisp keeps a checkpoint of the folder just before
+  each turn so you can go back to it, but gave that only 3 seconds. On a slow disk, a large repo or a loaded machine
+  the turn ran without one, and going back said *"This turn ran before checkpoints were kept"*. It now waits up to
+  30 seconds, and when one still can't be kept the server log says why.
 - **iPhone app: the edge swipe back follows your finger, Animations on or off.** With Settings → General →
   *Animations* off (or iOS's Reduce Motion on), swiping from the left edge still went back but the page stayed put
   until you let go. The page now tracks your finger as iOS's own back swipe does; let go before halfway to stay, past
