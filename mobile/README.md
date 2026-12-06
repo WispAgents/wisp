@@ -31,7 +31,8 @@ android/app/src/main/java/dev/trywisp/mobile/
 
 `ios/` is the same page in a Capacitor iPhone app (ADR-0173): `npm run sync:ios` builds `web/` into `www/` and copies
 it in. Its native side is `ios/App/App/WispSshPlugin.swift`: wisp Cloud computers (device tokens in the Keychain),
-Safari for sign-in and the share sheet. SSH computers aren't in the iPhone app yet. There's no Xcode needed here:
+Safari for sign-in and the share sheet; `NotificationsPlugin.swift` posts the page's notifications (a task finished or
+asks) and hands a tapped one back to the page. SSH computers aren't in the iPhone app yet. There's no Xcode needed here:
 `.github/workflows/ios.yml` builds it on macOS, archives it signed on this repo's PRs, and uploads every main build to
 TestFlight (`gh workflow run ios` by hand). With Xcode, `npm run open:ios` opens the project.
 
@@ -195,6 +196,9 @@ changed host key both fail with a clear message.
 - **Closed app, deep sleep.** Notifications come from wisp's page, so they stop when the app is
   swiped away (that also disconnects) or Android kills it, and deep Doze can delay them. Use
   wisp's Phone settings (ntfy / Telegram) for alerts that don't depend on the app.
+- **iPhone in the background.** iOS has no foreground service: with a task still running, going behind holds about
+  30 seconds of background time (`TaskWatch`), then iOS suspends the app. A task that ends or asks within that time
+  notifies; a later one shows when you come back. Alerts with the app suspended need push (APNs), not built yet.
 - **Bonjour/mDNS** addresses (ADR-0065 §2.2) aren't offered yet: type the address or scan the QR.
 
 ## Keys, tokens and host keys (v2, ADR-0065 §2)

@@ -189,7 +189,7 @@ describe('watched tasks', () => {
 // review" where the answer's first words belong: a run's end can come before its preview. It names the project, and
 // waits a moment for the answer.
 describe('a finished task\'s notification', () => {
-  function fake(projects: unknown[]) {
+  function fake(projects: unknown[], desktopSwitch: string | undefined = 'on') {
     const r = signal<unknown>({ id: 's1', title: 'Fix login', state: 'running', archived: false, summary: { cwd: '/home/me/wisp-2', project: 'wisp-2', question: '', approval: false } });
     const client = {
       t,
@@ -197,7 +197,7 @@ describe('a finished task\'s notification', () => {
       entities: {
         keys: () => () => ['p:s1'],
         row: () => r,
-        peek: (_e: string) => (_e === 'setting' ? { value: 'on' } : untracked(r)),
+        peek: (_e: string) => (_e === 'setting' ? (desktopSwitch === undefined ? undefined : { value: desktopSwitch }) : untracked(r)),
         list: (kind: string) => () => (kind === 'project' ? projects : [untracked(r)]),
       },
       navigate: () => {},
@@ -229,6 +229,27 @@ describe('a finished task\'s notification', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+  // the phone posted only when the computer's desktop switch (`settings.notify`, off by default) was on: the phone app
+  // passes its own switch as `enabled`, so a task started anywhere notifies the phone, and that switch alone mutes it
+  it('a_phone_notifies_by_its_own_switch_whatever_the_computers_desktop_switch_says', () => {
+    const f = fake([], undefined);
+    let phoneOn = true;
+    const stop = startNotifier({ client: f.client, platform: f.platform, focused: () => false, enabled: () => phoneOn });
+    f.set({ preview: 'Done.' });
+    expect(f.notes.map((n) => n.body)).toEqual(['Done.']);
+    phoneOn = false;
+    f.set({ question: 'Which branch?' }, 'waiting');
+    expect(f.notes).toHaveLength(1);
+    stop();
+  });
+
+  it('without_its_own_switch_the_desktop_switch_still_decides', () => {
+    const f = fake([], 'off');
+    const stop = startNotifier({ client: f.client, platform: f.platform, focused: () => false });
+    f.set({ preview: 'Done.' });
+    expect(f.notes).toEqual([]);
+    stop();
   });
 });
 

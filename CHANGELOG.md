@@ -11,6 +11,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Android app: notifications now arrive when a task finishes, asks a question or waits on an approval**, whoever
+  started it (the Mac, an agent, a channel or the phone). The phone used to post only when the computer's own
+  *desktop* notifications switch was on, which is off by default. Settings → Notifications → *Notifications on this
+  phone* is now this phone's own switch, on by default; Android's notification permission still decides.
+- **iPhone app: notifications.** It had none: a task that finishes or asks now posts a notification while the app is
+  behind (about 30 seconds of background time iOS allows after you leave it), and tapping it opens the task. It asks
+  for the permission the first time you start a task from the phone, or from Settings → Notifications.
 - **Zen mode no longer blanks a running task.** It hid every message until the answer came, so a running task (or a
   stopped one with no answer) showed only your prompt. Zen now keeps the agent's latest message there; a finished turn
   still shows its answer alone.

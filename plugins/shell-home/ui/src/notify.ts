@@ -143,6 +143,9 @@ export interface NotifierDeps {
   /** how many of the open computer's tasks are still to be heard from (`watched`), each time that changes: the phone app keeps itself alive in
    *  the background while there are any, so this notifier is still here when they end or ask (ADR-0178) */
   readonly onWatching?: (n: number) => void;
+  /** whether to post system notifications, when this device decides it (the phone apps: their own switch); without
+   *  it, the computer's `settings.notify` (the desktop's switch) */
+  readonly enabled?: () => boolean;
 }
 
 /** A task wisp should still tell you about: running, or asking or waiting on an approval (an answer sends it on). Not
@@ -205,7 +208,7 @@ export function startNotifier(d: NotifierDeps): () => void {
     if (viewing(key, row)) return;
     const id = d.toast?.show(n.head, { action: { label: t('shell-home.notify.open'), onClick: () => client.navigate({ t: 'openFromToast', target: target(key) }) } });
     if (id !== undefined) toasts.set(String(key), id);
-    const on = notifyOn(client.entities.peek<SettingRow>('setting', entityKey(client.home, NOTIFY_KEY))?.value);
+    const on = d.enabled ? d.enabled() : notifyOn(client.entities.peek<SettingRow>('setting', entityKey(client.home, NOTIFY_KEY))?.value);
     // tagged with the task's key (the id the nav opens it by), so opening it takes the note away (below)
     if (on && !d.focused()) void d.platform.notify({ title: n.title, body: n.body, tag: String(key), target: target(key) });
   };
