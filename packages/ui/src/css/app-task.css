@@ -180,6 +180,10 @@
     margin: 0 -8px;
     background: var(--bg);
   }
+  /* the wide column's scroller (TaskDetails): only there; elsewhere its parts are the bar's own grid items */
+  [data-kit='it-col'] {
+    display: contents;
+  }
   /* what plugins pin to the details (the PR card): a full row under the narrow pane's bar, last in the wide column */
   [data-kit='it-extra'] {
     grid-column: 1 / -1;
@@ -431,7 +435,25 @@
       display: flex;
       flex-direction: column;
       align-items: stretch;
+    }
+    /* the column scrolls on its own once its cards are taller than the body (18px clear above and below), so a PR card
+       and a few runs never run past the window's bottom out of reach. --it-body-h is the body's height (TaskBody
+       measures it: the head above isn't a fixed height, and the body can't be a size container without changing what
+       the turns' own container queries read); unset, the column isn't capped */
+    [data-kit='it-col'] {
+      /* its own height (up to the cap): the bar it sits in is 0 tall, and a scroller would shrink to nothing there */
+      flex: none;
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
       gap: 14px;
+      max-height: calc(var(--it-body-h) - 36px);
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      scrollbar-width: thin;
+      /* room for a card's focus ring and border at the scroller's edge */
+      padding: 2px;
+      margin: -2px;
     }
     [data-kit='it-props'] {
       flex-direction: column;

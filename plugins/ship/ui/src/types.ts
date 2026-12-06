@@ -141,6 +141,44 @@ export interface ShipSession {
   readonly risk?: readonly RiskVerdict[];
   /** other open tasks changing the same files (overlaps.js), in words */
   readonly overlap?: string;
+  /** GitHub Actions runs it follows (ADR-0176: `wisp_run`, a pasted run link) */
+  readonly runs?: readonly AttachedRun[];
+}
+
+/** One job of a run (plugins/ship/api/bindings/ship/RunJob.ts). */
+export interface RunJob {
+  readonly id: number;
+  readonly name: string;
+  readonly status: string;
+  readonly conclusion: string;
+  readonly startedAt: string;
+  readonly completedAt: string;
+  readonly url: string;
+  readonly failedStep?: string;
+}
+
+/** A GitHub Actions run a task follows (ADR-0176; plugins/ship/api/bindings/ship/AttachedRun.ts). */
+export interface AttachedRun {
+  readonly repo: string;
+  readonly id: number;
+  readonly number: number;
+  readonly attempt: number;
+  readonly workflow: string;
+  readonly title: string;
+  readonly event: string;
+  readonly branch: string;
+  readonly sha: string;
+  readonly url: string;
+  readonly status: string;
+  readonly conclusion: string;
+  readonly createdAt: string;
+  readonly startedAt: string;
+  readonly updatedAt: string;
+  readonly jobs: readonly RunJob[];
+  readonly wake: boolean;
+  readonly woke: number;
+  readonly checkedAt: number;
+  readonly attachedAt: number;
 }
 
 export type RiskLevel = 'low' | 'medium' | 'high';

@@ -1,6 +1,6 @@
 //! wisp.ship's slot on a task (`ext["wisp.ship"]`): what it ships and follows, kept on the session so a
 //! restart picks it up again, the fields it adds to the task's list row (`pr`, `also`, `prs`, `toShip`, `changed`,
-//! `shipping`, `conflictFix`, `steward`: the shapes Ship it's UI reads), and how a session's facts (its worktree,
+//! `shipping`, `conflictFix`, `steward`, `runs`: the shapes Ship it's UI reads), and how a session's facts (its worktree,
 //! archived, a subagent's) start or update the task it tracks. Pure.
 
 use std::collections::BTreeMap;
@@ -88,7 +88,7 @@ pub fn restore(session: &str, slot: &Value) -> Option<ShipTask> {
 }
 
 /// The task ship follows after a session's facts, given what it had (`was`, else the slot's). None:
-/// nothing to follow (no worktree and no PR attached). A worktree that changed (moved, brought back on
+/// nothing to follow (no worktree, no PR or run attached). A worktree that changed (moved, brought back on
 /// a new branch) replaces the first repo's and keeps its PR only on the same branch.
 pub fn sync(was: Option<ShipTask>, f: &Facts) -> Option<ShipTask> {
     let mut t = match was {
@@ -115,7 +115,7 @@ pub fn sync(was: Option<ShipTask>, f: &Facts) -> Option<ShipTask> {
             None => t.repos.push(ShipRepo { name: repo_name(w), worktree: w.clone(), pr: own_on(None, prs, &w.branch) }),
         }
     }
-    (!t.repos.is_empty() || !t.prs.is_empty()).then_some(t)
+    (!t.repos.is_empty() || !t.prs.is_empty() || !t.runs.is_empty()).then_some(t)
 }
 
 /// The worktree's PR once it's on `branch`: the one it had if it's that branch's, else the attached PR of that
@@ -155,6 +155,10 @@ pub fn row_fields(slot: &Value, out: &mut BTreeMap<String, Value>) {
     }
     if !t.prs.is_empty() {
         out.insert("prs".into(), json!(t.prs));
+    }
+    // the Runs card and the row's run chip read them here (ADR-0176)
+    if !t.runs.is_empty() {
+        out.insert("runs".into(), json!(t.runs));
     }
     if let Some(ts) = t.to_ship {
         out.insert("toShip".into(), json!(ts));

@@ -173,6 +173,20 @@ const str = (a: Args, k: string): string => {
 };
 
 /** The session's rows live on `list` and on its own topic: a change to it goes to both. */
+/** A task's runs with one changed (`undefined`: dropped), named by `owner/repo#id` (ship.run_*). */
+function runsWrite(a: unknown, ctx: CommandCtx, change: (r: Record<string, unknown>, x: Record<string, unknown>) => Record<string, unknown> | undefined): { ops: EntityOp[]; result: unknown } {
+  const x = obj(a);
+  const id = str(x, 'session');
+  const key = id.includes(':') ? id : `${ctx.peer}:${id}`;
+  const row = obj(ctx.row('list', 'session', key));
+  const runs = (obj(row['summary'])['runs'] as Record<string, unknown>[] | undefined) ?? [];
+  const ref = str(x, 'run');
+  const hit = runs.find((r) => `${String(r['repo'])}#${String(r['id'])}` === ref);
+  if (!hit) return refuse('not_found', `This task doesn't follow run ${ref}.`);
+  const next = runs.flatMap((r) => (r === hit ? [change(r, x)].filter((v): v is Record<string, unknown> => v !== undefined) : [r]));
+  return { ops: sessionPatch(ctx, key, [{ op: 'add', path: '/summary/runs', value: next }]), result: next.find((r) => r['id'] === hit['id']) ?? null };
+}
+
 function sessionPatch(ctx: CommandCtx, id: string, ops: PatchOp[]): EntityOp[] {
   if (ctx.row('list', 'session', id) === undefined) refuse('not_found', `no task ${id}`);
   const out: EntityOp[] = [{ topic: 'list', e: 'session', id, op: 'patch', ops }];
@@ -1397,6 +1411,9 @@ export const COMMANDS: Record<string, CommandFn> = {
     const value = mode === 'off' ? null : { mode, step: 'watching', why: '' };
     return { ops: sessionPatch(ctx, key, [{ op: 'add', path: '/summary/steward', value }]), result: value };
   },
+  // the Runs card's Wake switch and stop following (ADR-0176): the row's `runs` as wisp.ship writes them
+  'ship.run_wake': (a, ctx) => runsWrite(a, ctx, (r, x) => ({ ...r, wake: x['wake'] !== false })),
+  'ship.run_detach': (a, ctx) => runsWrite(a, ctx, () => undefined),
   // wisp.terminal's list for this computer, as a Mac answers it (v1's reference: In wisp first)
   'terminal.apps': () => ({
     ops: [],

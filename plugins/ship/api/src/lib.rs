@@ -4,11 +4,13 @@
 //! kernel's proc service. Commands are its whole surface: the v1 routes are thin adapters over them.
 
 pub mod model;
+pub mod runs;
 
 use serde::{Deserialize, Serialize};
 use wisp_kernel::{Command, Event};
 
 pub use model::*;
+pub use runs::*;
 
 /// The plugin id.
 pub const PLUGIN: &str = "wisp.ship";

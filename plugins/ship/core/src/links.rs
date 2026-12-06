@@ -1,5 +1,6 @@
-//! PR links in what someone wrote: a prompt, a follow-up, a channel message. Pasting one is how a person says
-//! "this task is about that PR" (ADR-0145), so wisp attaches it as `wisp_pr` would, without being asked twice.
+//! PR and Actions run links in what someone wrote: a prompt, a follow-up, a channel message. Pasting one is how a
+//! person says "this task is about that PR" (ADR-0145) or "that run" (ADR-0176), so wisp attaches it as `wisp_pr` or
+//! `wisp_run` would, without being asked twice.
 
 /// At most this many links from one message: a pasted changelog of PRs is not a request to follow them all.
 pub const MAX_PER_MESSAGE: usize = 5;
@@ -9,6 +10,18 @@ pub const MAX_PER_MESSAGE: usize = 5;
 /// same PR. Anything that isn't github.com (an enterprise host, a look-alike) is left alone.
 #[must_use]
 pub fn pr_links(text: &str) -> Vec<String> {
+    links(text, parse)
+}
+
+/// The GitHub Actions run links in `text`, as `https://github.com/<owner>/<repo>/actions/runs/<id>`, each once, at
+/// most [`MAX_PER_MESSAGE`]. A tail (`/job/<j>`, `/attempts/<n>`, `?pr=`, `#step:4:12`) is the same run; a workflow's
+/// page (`/actions/workflows/…`) is no run.
+#[must_use]
+pub fn run_links(text: &str) -> Vec<String> {
+    links(text, parse_run)
+}
+
+fn links(text: &str, parse: fn(&str) -> Option<String>) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     let mut rest = text;
     while let Some(at) = rest.find("github.com/") {
@@ -54,8 +67,26 @@ fn parse(tail: &str) -> Option<String> {
     Some(format!("https://github.com/{owner}/{repo}/pull/{n}"))
 }
 
+/// `owner/repo/actions/runs/123…` → the canonical URL.
+fn parse_run(tail: &str) -> Option<String> {
+    let mut parts = tail.splitn(5, '/');
+    let owner = parts.next().filter(|s| name(s))?;
+    let repo = parts.next().filter(|s| name(s))?;
+    if parts.next() != Some("actions") || parts.next() != Some("runs") {
+        return None;
+    }
+    let n = number(parts.next()?)?;
+    Some(format!("https://github.com/{owner}/{repo}/actions/runs/{n}"))
+}
+
+/// The digits a path part starts with, when they make a number GitHub could give (no leading 0, at most 12 long).
+fn number(part: &str) -> Option<String> {
+    let n: String = part.chars().take_while(char::is_ascii_digit).collect();
+    (!n.is_empty() && !n.starts_with('0') && n.len() <= 12).then_some(n)
+}
+
 /// A GitHub owner or repo name: letters, digits, `-`, `_`, `.`; never `.` or `..` alone.
-fn name(s: &str) -> bool {
+pub(crate) fn name(s: &str) -> bool {
     !s.is_empty() && s != "." && s != ".." && s.len() <= 100 && s.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c))
 }
 
@@ -101,9 +132,41 @@ mod tests {
     }
 
     #[test]
+    fn a_pasted_run_link_with_any_tail_is_the_same_run() {
+        let t = "why did https://github.com/WispAgents/wisp/actions/runs/4821/job/99 fail? \
+                 also github.com/WispAgents/wisp/actions/runs/4821/attempts/2 and \
+                 <https://www.github.com/a/b/actions/runs/7?pr=3#step:4:12>";
+        assert_eq!(run_links(t), vec!["https://github.com/WispAgents/wisp/actions/runs/4821", "https://github.com/a/b/actions/runs/7"]);
+        assert!(pr_links(t).is_empty(), "a run is no PR");
+    }
+
+    #[test]
+    fn workflow_pages_bad_ids_and_lookalikes_are_no_runs() {
+        for t in [
+            "https://github.com/a/b/actions/workflows/release.yml",
+            "https://github.com/a/b/actions/runs/0",
+            "https://github.com/a/b/actions/runs/",
+            "https://github.com/a/b/actions",
+            "https://github.com/a/b/actions/runs/1234567890123",
+            "https://evilgithub.com/a/b/actions/runs/5",
+            "https://github.com/a/b/pull/5",
+        ] {
+            assert!(run_links(t).is_empty(), "{t}");
+        }
+        let many = (1..=8).map(|n| format!("https://github.com/a/b/actions/runs/{n}")).collect::<Vec<_>>().join(" ");
+        assert_eq!(run_links(&many).len(), MAX_PER_MESSAGE);
+    }
+
+    #[test]
     fn any_text_is_safe_and_every_find_is_canonical() {
         // a cheap fuzz over awkward slices (multi-byte chars around the needle): no panic, every hit canonical
-        let seeds = ["é github.com/", "github.com/ä/b/pull/1", "😀github.com/a/b/pull/12😀", "github.com/a/b/pull/9999999999999"];
+        let seeds = [
+            "é github.com/",
+            "github.com/ä/b/pull/1",
+            "😀github.com/a/b/pull/12😀",
+            "github.com/a/b/pull/9999999999999",
+            "😀github.com/a/b/actions/runs/12😀",
+        ];
         for s in seeds {
             for cut in 0..=s.len() {
                 if !s.is_char_boundary(cut) {
@@ -111,6 +174,9 @@ mod tests {
                 }
                 for u in pr_links(&s[..cut]) {
                     assert!(u.starts_with("https://github.com/") && u.contains("/pull/"), "{u}");
+                }
+                for u in run_links(&s[..cut]) {
+                    assert!(u.starts_with("https://github.com/") && u.contains("/actions/runs/"), "{u}");
                 }
             }
         }

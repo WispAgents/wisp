@@ -7,6 +7,7 @@ mod fake_gh;
 mod fake_git;
 mod flows;
 mod follows;
+mod runs;
 mod steward;
 mod wire;
 
@@ -170,8 +171,9 @@ fn the_manifest_is_valid_and_names_every_command() {
     assert!(m.requires.contains_key("git.service"));
     let cmds = m.contributes.get("commands").and_then(|v| v.as_array()).map_or(0, Vec::len);
     assert_eq!(
-        cmds, 14,
-        "ship.agent.pr (wisp_pr) is the 11th, ship.write (TRY-13) the 12th, ship.steward (ADR-0132) the 13th, ship.pr_diff (ADR-0143) the 14th"
+        cmds, 20,
+        "ship.agent.pr (wisp_pr) is the 11th, ship.write (TRY-13) the 12th, ship.steward (ADR-0132) the 13th, ship.pr_diff (ADR-0143) the 14th, \
+         ship.agent.run and the five ship.run_* (ADR-0176) the 15th to 20th"
     );
     let ids: Vec<&str> =
         m.contributes["commands"].as_array().into_iter().flatten().filter_map(|c| c.get("id").and_then(|v| v.as_str())).collect();

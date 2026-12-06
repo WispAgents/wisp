@@ -100,6 +100,39 @@
   }
  },
  {
+  "name": "wisp_run",
+  "description": "Attach a GitHub Actions run to this task, so the user sees it on the task (its jobs, kept current) and wisp resumes you when it ends, with the failed jobs' logs. Use it when you wait on a run: a release or deploy after a merge, `gh workflow run`, a re-run. Then end your turn: don't sleep, poll or `gh run watch` it. Give run (its link or id), or workflow for that workflow's newest run. remove=true detaches one.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "run": {
+     "type": "string",
+     "description": "The run's link (https://github.com/owner/repo/actions/runs/123) or its id."
+    },
+    "repo": {
+     "type": "string",
+     "description": "owner/repo, for an id or a workflow in another repo than this task's."
+    },
+    "workflow": {
+     "type": "string",
+     "description": "A workflow file or name (release.yml): attach its newest run (right after gh workflow run)."
+    },
+    "branch": {
+     "type": "string",
+     "description": "With workflow: the newest run on this branch."
+    },
+    "wake": {
+     "type": "boolean",
+     "description": "Resume this task when the run ends (default true)."
+    },
+    "remove": {
+     "type": "boolean",
+     "description": "Detach this run from the task instead."
+    }
+   }
+  }
+ },
+ {
   "name": "wisp_save",
   "description": "Save something to the user's My Stuff in wisp: their shelf of things kept from tasks (pictures, videos, documents, code, any file, links), where they browse and search them later. wisp keeps a copy, so it stays when the task or its folder goes. Call it when the user asks you to save or keep something for them (\"save that to my stuff\", \"keep the logo\"), not on your own for everything you make. One item per call; give exactly one of path, text, url or app. For a bigger thing (slides, a demo, a small tool), build it as a static web app (index.html with its JS, CSS and assets; no server, no install step; bundle dependencies in or load them from a CDN) and save its folder as app: wisp serves and launches it for the user. With id, it updates an item they already have (a mentioned one, or from wisp_stuff) instead of adding one; the version before is kept. Show what you saved in your answer as a \"stuff\" block with its id.",
   "inputSchema": {

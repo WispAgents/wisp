@@ -1,6 +1,6 @@
 //! The running Ship it: the shipper (git.service + gh), the tracked tasks, and the sink every
 //! announcement goes through (the plugin turns each into its event; tests collect them). The flows are
-//! in `flow.rs` (ship, merge, attach, panel) and `follow.rs` (PR polling, conflict fixes, rechecks).
+//! in `flow.rs` (ship, merge, attach, panel) and `follow.rs` (PR polling, conflict fixes, rechecks), `runs.rs` (GitHub Actions runs, ADR-0176).
 
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -48,6 +48,16 @@ pub enum Out {
         session: String,
         fix: ConflictFix,
     },
+    /// one of the task's GitHub Actions runs changed (ADR-0176)
+    RunChanged {
+        session: String,
+        run: wisp_ship_api::AttachedRun,
+    },
+    /// runs the task waited on ended: wake it with this follow-up, unless it's Done or archived by now
+    Wake {
+        session: String,
+        prompt: String,
+    },
 }
 
 pub type Sink = Arc<dyn Fn(Out) + Send + Sync>;
@@ -64,6 +74,10 @@ pub struct Ship {
     pub(crate) watch: Arc<Mutex<crate::count::Watch>>,
     /// the PR tick doesn't overlap itself
     pub(crate) polling: AtomicBool,
+    /// nor does the runs tick (ADR-0176)
+    pub(crate) run_polling: AtomicBool,
+    /// Settings → Follow GitHub Actions runs (`ship.runs`), read each tick
+    runs_on: AtomicBool,
     /// tasks whose conflict fix is being decided (asking git about the base)
     starting: Mutex<HashSet<String>>,
     /// v1 `defaults.fixConflicts: 'on'`: conflicts are fixed without the user asking
@@ -88,6 +102,8 @@ impl Ship {
             counting: Mutex::default(),
             watch: Arc::default(),
             polling: AtomicBool::new(false),
+            run_polling: AtomicBool::new(false),
+            runs_on: AtomicBool::new(false),
             starting: Mutex::default(),
             auto_fix: AtomicBool::new(false),
             review: Mutex::new(None),
@@ -104,6 +120,15 @@ impl Ship {
 
     pub fn set_auto_fix(&self, on: bool) {
         self.auto_fix.store(on, Ordering::SeqCst);
+    }
+
+    pub fn set_runs_on(&self, on: bool) {
+        self.runs_on.store(on, Ordering::SeqCst);
+    }
+
+    /// Following GitHub Actions runs is on (ADR-0176; off by default).
+    pub fn runs_on(&self) -> bool {
+        self.runs_on.load(Ordering::SeqCst)
     }
 
     pub(crate) fn auto_fix(&self) -> bool {
