@@ -40,6 +40,32 @@ const ROW_EVERY: Duration = Duration::from_secs(1);
 pub(crate) struct Driven {
     pub sid: String,
     pub tid: String,
+    /// the harness it runs on (`Turn::agent`) and what it was handed: a parked process is asked again with them
+    pub agent: String,
+    pub run: wisp_runtime_api::harness::HarnessRun,
+}
+
+/// The CLI a drive reads, for as long as it lives (one turn, or several with `runtime.keepRunning`: ADR-0183).
+pub(crate) struct Process {
+    pub handle: ChildHandle,
+    pub rx: mpsc::Receiver<Output>,
+    pub pid: u32,
+    /// closed when the drive lets go of it
+    pub ended: tokio::sync::watch::Receiver<()>,
+}
+
+/// How long a CLI may stay after its result: none when it is parked for the next turn (ADR-0183), it keeps running.
+fn linger_for(keep: bool, d: &Drive) -> Duration {
+    if keep && d.parkable { Duration::ZERO } else { LINGER }
+}
+
+/// Why one turn's drive loop ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Ended {
+    /// the process's output ended (it exited)
+    Exited,
+    /// its result is in and it was let go (or lingered long enough)
+    LetGo,
 }
 
 pub(crate) struct Drive {
@@ -60,6 +86,8 @@ pub(crate) struct Drive {
     row_at: Instant,
     /// how many of the turn's changed files `Live::changes` has
     changes_told: usize,
+    /// its turn landed cleanly and its process may take the task's next turn (ADR-0183: `finish.rs` decides)
+    pub parkable: bool,
 }
 
 fn take_lines(buf: &mut Vec<u8>, data: &[u8], last: bool) -> Vec<String> {
@@ -83,23 +111,58 @@ fn take_lines(buf: &mut Vec<u8>, data: &[u8], last: bool) -> Vec<String> {
 impl Runtime {
     pub(crate) async fn drive(
         self: Arc<Self>,
-        run: Driven,
-        mut driver: Box<dyn RunDriver>,
-        handle: ChildHandle,
-        mut rx: mpsc::Receiver<Output>,
-        mut ctl: mpsc::UnboundedReceiver<Ctl>,
+        first: Driven,
+        driver: Box<dyn RunDriver>,
+        mut p: Process,
+        ctl: mpsc::UnboundedReceiver<Ctl>,
     ) {
-        let Driven { sid, tid } = run;
         let sys = ProcSys::new(self.proc.clone());
-        let seq = self.repo.next_seq(&sid).await.unwrap_or(1);
+        let mut turn = Some((first, driver, ctl));
+        while let Some((run, mut driver, mut ctl)) = turn.take() {
+            let mut d = self.new_drive(&run.sid, &run.tid).await;
+            let ended = self.drive_turn(&mut d, &mut *driver, &p.handle, &mut p.rx, &mut ctl, &sys, run.run.keep_running).await;
+            if ended == Ended::LetGo
+                && d.parkable
+                && run.run.keep_running
+                && self.keep_running()
+                && p.handle.running()
+                && self.warm.may_park(&d.sid)
+            {
+                self.publish(&mut d, true);
+                d.coal.flush().await;
+                self.env_remember(&d.sid, &d.head.env_values);
+                drop(driver);
+                turn = self.park(run, &mut p).await.map(|r| {
+                    if let Err(err) = p.handle.write(r.bytes) {
+                        tracing::warn!(task = %r.run.sid, %err, "runtime: the prompt didn't reach the parked CLI");
+                    }
+                    (r.run, r.driver, r.ctl)
+                });
+                if turn.is_none() {
+                    // let go while parked (or it exited): stdin closed first, so a CLI that ends on EOF ends cleanly
+                    p.handle.close_stdin();
+                    if p.handle.running() {
+                        let _ = p.handle.kill().await;
+                    }
+                    let _ = p.handle.exited().await;
+                }
+                continue;
+            }
+            self.wind_down(d, &mut *driver, &p.handle, &sys).await;
+        }
+    }
+
+    /// A turn's drive state, its activity seq and the .env values its task's earlier turns read.
+    async fn new_drive(&self, sid: &str, tid: &str) -> Drive {
+        let seq = self.repo.next_seq(sid).await.unwrap_or(1);
         // the .env values the task's earlier turns read (ADR-0050); a store that can't say is read again next turn
-        let known = self.env_known(&sid).await.unwrap_or_else(|e| {
+        let known = self.env_known(sid).await.unwrap_or_else(|e| {
             tracing::warn!(task = %sid, error = %e, "runtime: the task's earlier .env reads are unknown to this turn");
             wisp_runtime_core::activity::EnvValues::default()
         });
-        let mut d = Drive {
-            sid,
-            tid,
+        Drive {
+            sid: sid.to_owned(),
+            tid: tid.to_owned(),
             // a turn's steps name their clipped outputs' whole text, kept in the store's blobs (`keep_full`)
             head: Head { keep_full: true, ..Head::seeded(known) },
             seq,
@@ -113,7 +176,43 @@ impl Runtime {
             row_label: None,
             row_at: Instant::now(),
             changes_told: 0,
-        };
+            parkable: false,
+        }
+    }
+
+    /// ADR-0183: the turn landed and its process waits for the task's next turn. Its run is released (which may start a
+    /// queued follow-up, handed to it at once). The next turn, or None when it was let go or exited meanwhile.
+    async fn park(self: &Arc<Self>, run: Driven, p: &mut Process) -> Option<crate::warm::Resume> {
+        let (tx, mut next) = mpsc::channel(1);
+        let Driven { sid, agent, run, .. } = run;
+        self.warm.put(&sid, crate::warm::Parked::new(agent, run, p.pid, p.ended.clone(), tx), self.keep_running_max());
+        tracing::debug!(task = %sid, pid = p.pid, "runtime: its process waits for the next turn");
+        self.release_run(&sid).await;
+        loop {
+            tokio::select! {
+                o = p.rx.recv() => if o.is_none() {
+                    // it exited while parked: nothing to finish, its entry goes
+                    self.warm.drop_if(&sid, p.pid);
+                    return None;
+                },
+                r = next.recv() => return r,
+            }
+        }
+    }
+
+    /// One turn's lines through its driver, until its process exits or, its result in, it is let go: at once when it
+    /// stays for the next turn (`keep`), else after `LINGER`.
+    #[allow(clippy::too_many_arguments)]
+    async fn drive_turn(
+        self: &Arc<Self>,
+        d: &mut Drive,
+        driver: &mut dyn RunDriver,
+        handle: &ChildHandle,
+        rx: &mut mpsc::Receiver<Output>,
+        ctl: &mut mpsc::UnboundedReceiver<Ctl>,
+        sys: &ProcSys,
+        keep: bool,
+    ) -> Ended {
         let mut linger: Option<Instant> = None;
         // when a turn that waits only on the background commands it left running gives up on them (the kernel's clock,
         // `runtime.backgroundWait` after the answer that left it waiting, however quiet the CLI is meanwhile): wisp
@@ -131,48 +230,47 @@ impl Runtime {
                                 d.stderr.push_str(&line);
                                 d.stderr.push('\n');
                             }
-                            let out = self.feed(&mut *driver, input, &sys).await;
-                            if self.apply(&mut d, out, &handle).await && linger.is_none() {
-                                linger = Some(Instant::now() + LINGER);
+                            let out = self.feed(driver, input, sys).await;
+                            if self.apply(d, out, handle).await && linger.is_none() {
+                                linger = Some(Instant::now() + linger_for(keep, d));
                             }
                         }
                         // armed once, when it starts waiting: a watcher's silence, or its CLI's chatter, moves nothing
                         wait_until = (!d.finished && d.head.waits_on_shell()).then(|| wait_until.unwrap_or_else(|| self.now() + self.background_wait_ms()));
                     }
-                    None => break,
+                    None => return Ended::Exited,
                 },
                 () = self.clock.sleep(wait_ms), if wait_until.is_some() => {
                     wait_until = None;
                     if !d.finished && d.head.waits_on_shell() {
                         tracing::info!(task = %d.sid, "runtime: its background commands ran past runtime.backgroundWait: wisp stops them and the turn ends with its answer");
                         let effect = activity::exit_without_result(&mut d.head);
-                        self.publish(&mut d, true);
-                        self.finish(&mut d, effect).await;
-                        linger.get_or_insert_with(|| Instant::now() + LINGER);
+                        self.publish(d, true);
+                        self.finish(d, effect).await;
+                        linger.get_or_insert_with(|| Instant::now() + linger_for(keep, d));
                     }
                 }
                 c = ctl.recv() => match c {
                     Some(Ctl::Stop | Ctl::Interrupt) => {
-                        let out = self.feed(&mut *driver, ParserInput::Stop, &sys).await;
+                        let out = self.feed(driver, ParserInput::Stop, sys).await;
                         let asked = out.stop.is_some();
-                        self.apply(&mut d, out, &handle).await;
+                        self.apply(d, out, handle).await;
                         if !asked {
                             let _ = handle.kill().await;
                         }
                     }
-                    Some(Ctl::Release) if d.finished => break,
+                    Some(Ctl::Release) if d.finished => return Ended::LetGo,
                     Some(Ctl::Release) | None => {}
                 },
-                () = tokio::time::sleep_until(linger.unwrap_or_else(Instant::now)), if linger.is_some() => break,
-                () = tokio::time::sleep_until(d.published + PUBLISH_EVERY), if !d.pending.is_empty() => self.publish(&mut d, true),
-                () = tokio::time::sleep_until(d.row_at + ROW_EVERY), if !d.finished && self.row_stale(&d) => self.refresh_row(&mut d),
+                () = tokio::time::sleep_until(linger.unwrap_or_else(Instant::now)), if linger.is_some() => return Ended::LetGo,
+                () = tokio::time::sleep_until(d.published + PUBLISH_EVERY), if !d.pending.is_empty() => self.publish(d, true),
+                () = tokio::time::sleep_until(d.row_at + ROW_EVERY), if !d.finished && self.row_stale(d) => self.refresh_row(d),
             }
             // the first step shows at once: until then the row says Working
-            if d.row_label.is_none() && !d.finished && self.row_stale(&d) {
-                self.refresh_row(&mut d);
+            if d.row_label.is_none() && !d.finished && self.row_stale(d) {
+                self.refresh_row(d);
             }
         }
-        self.wind_down(d, &mut *driver, &handle, &sys).await;
     }
 
     /// The process is gone or let go: its last words, then the turn ends (if it hasn't) and the run is

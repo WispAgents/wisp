@@ -88,6 +88,8 @@ pub struct Runtime {
     /// every running turn's activity buffer: one commit for all of them per window (`drive.rs`, ADR-0083), made on
     /// the first turn's drive so its timer has the server's tokio runtime
     pub(crate) coal: std::sync::OnceLock<wisp_store::Coalescer>,
+    /// each task's harness process kept between its turns (`warm.rs`, ADR-0183)
+    pub(crate) warm: crate::warm::Warm,
 }
 
 impl std::fmt::Debug for Runtime {
@@ -128,6 +130,7 @@ impl Runtime {
             creating: crate::creating::Creating::default(),
             probes: Arc::new(crate::probes::Probes::new(clock.clone())),
             harness_rounds: crate::more::Rounds::default(),
+            warm: crate::warm::Warm::default(),
             far_watch: Mutex::default(),
             coal: std::sync::OnceLock::new(),
             clock,
@@ -299,6 +302,21 @@ impl Runtime {
             .map_or(wisp_runtime_core::activity::BACKGROUND_WAIT_MS, |m| m.saturating_mul(60_000))
     }
 
+    /// `runtime.keepRunning` (ADR-0183): a task's harness process stays up for its next turn. Off by default.
+    pub(crate) fn keep_running(&self) -> bool {
+        self.host.setting(crate::warm::KEEP_RUNNING).and_then(|v| v.as_bool()).unwrap_or(false)
+    }
+
+    /// `runtime.keepRunningMax`: how many processes may wait for their task's next turn at once.
+    pub(crate) fn keep_running_max(&self) -> usize {
+        self.host
+            .setting(crate::warm::KEEP_RUNNING_MAX)
+            .and_then(|v| v.as_u64())
+            .and_then(|n| usize::try_from(n).ok())
+            .filter(|n| *n >= 1)
+            .unwrap_or(crate::warm::DEFAULT_MAX)
+    }
+
     /// A setting's text value ('' when unset).
     pub(crate) fn text_setting(&self, key: &str) -> String {
         self.host.setting(key).and_then(|v| v.as_str().map(str::to_owned)).unwrap_or_default()
@@ -376,6 +394,10 @@ impl Runtime {
         extra: impl FnOnce(&mut wisp_store::Writer<'_>) -> wisp_store::Result<()> + Send + 'static,
         also: impl FnOnce(&Summary) -> Vec<Emitted> + Send,
     ) -> Result<Arc<Summary>> {
+        // ADR-0183 §4: a task marked Done or archived lets its parked process go
+        if s.state == SessionState::Done || s.archived {
+            self.warm.cool(s.id.as_str());
+        }
         if s.state != SessionState::Running
             && let Some(c) = self.coal.get().filter(|c| !c.is_empty())
         {

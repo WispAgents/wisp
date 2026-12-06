@@ -1,0 +1,253 @@
+//! ADR-0183: a task's harness process kept between its turns (`runtime.keepRunning`). A CLI that reads one prompt per
+//! stdin line and answers each with a result stays up after its turn, and the task's next turn is written to it
+//! instead of spawning a new one; Done, delete, a scheduled wake, an error and a run it can't take let it go.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+mod common;
+
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+use common::until;
+use serde_json::{Value, json};
+use wisp_kernel::BoxFuture;
+use wisp_proc::Exit;
+use wisp_proc::sim::{SimIo, SimProc};
+use wisp_runtime::{Recorder, Runtime, repo::Repo, schema};
+use wisp_runtime_api::commands::{FollowUpArgs, RunPick, StartArgs};
+use wisp_runtime_api::harness::{
+    HarnessFound, HarnessInfo, HarnessModel, HarnessParser, HarnessRun, HarnessSys, Launch, ParserInput, ParserOutput, RunDriver, Stdin,
+    pure, same_process,
+};
+use wisp_runtime_api::model::{SessionState, TurnStatus};
+use wisp_runtime_api::{Harness, HarnessEvent};
+use wisp_store::{Location, Store, SystemClock};
+
+/// A harness whose CLI (`warm`) reads a prompt per stdin line when it is kept running, else one and exits.
+struct Warmish {
+    info: HarnessInfo,
+}
+
+impl Warmish {
+    fn harness() -> Arc<dyn Harness> {
+        Arc::new(Self {
+            info: HarnessInfo {
+                id: "warm".into(),
+                name: "Warm CLI".into(),
+                models: ["m1", "m2"]
+                    .iter()
+                    .map(|m| HarnessModel { id: (*m).into(), label: (*m).into(), hint: None, efforts: None, resolves: None })
+                    .collect(),
+                system_prompt_flag: true,
+                ..HarnessInfo::default()
+            },
+        })
+    }
+}
+
+fn line(prompt: &str) -> Vec<u8> {
+    format!("{}\n", prompt.replace('\n', " ")).into_bytes()
+}
+
+struct Lines(bool);
+
+impl HarnessParser for Lines {
+    fn on(&mut self, input: ParserInput<'_>, _now: i64, out: &mut ParserOutput) {
+        if let ParserInput::Stdout(l) = input
+            && let Ok(e) = serde_json::from_str::<Value>(l).map_err(|_| ()).and_then(|v| HarnessEvent::from_v1(v).map_err(|_| ()))
+        {
+            self.0 |= e.is_result();
+            out.emit(e);
+        }
+    }
+}
+
+impl Harness for Warmish {
+    fn info(&self) -> &HarnessInfo {
+        &self.info
+    }
+    fn detect<'a>(&'a self, _sys: &'a dyn HarnessSys) -> BoxFuture<'a, HarnessFound> {
+        Box::pin(async { HarnessFound { available: true, ..HarnessFound::default() } })
+    }
+    fn launch(&self, run: &HarnessRun) -> wisp_kernel::Result<Launch> {
+        let mut args = vec![format!("--model={}", run.model)];
+        let stdin = if run.keep_running {
+            args.push("--stay".into());
+            Stdin::Stream(line(&run.prompt))
+        } else {
+            Stdin::Bytes(line(&run.prompt))
+        };
+        Ok(Launch { program: "warm".into(), args, stdin, ..Launch::default() })
+    }
+    fn driver(&self, _run: &HarnessRun) -> Box<dyn RunDriver> {
+        pure(Lines(false))
+    }
+    fn next_turn(&self, live: &HarnessRun, next: &HarnessRun) -> Option<Vec<u8>> {
+        same_process(live, next).then(|| line(&next.prompt))
+    }
+}
+
+/// Each line on stdin is a turn: `fail…` errors, anything else is answered. Without `--stay` it ends after one.
+async fn warm_cli(mut io: SimIo) -> Exit {
+    let stay = io.args.iter().any(|a| a == "--stay");
+    let mut buf = Vec::new();
+    loop {
+        tokio::select! {
+            b = io.stdin.recv() => match b {
+                Some(b) => buf.extend(b),
+                None => return Exit { code: Some(0), signal: None },
+            },
+            () = io.killed.cancelled() => return Exit { code: None, signal: Some("SIGTERM".into()) },
+        }
+        while let Some(i) = buf.iter().position(|b| *b == b'\n') {
+            let prompt = String::from_utf8_lossy(&buf[..i]).into_owned();
+            buf.drain(..=i);
+            let failed = prompt.starts_with("fail");
+            let result = json!({ "type": "result", "text": format!("did: {prompt}"), "isError": failed });
+            io.print(format!("{}\n{result}\n", json!({ "type": "session", "id": "conv-1" })).as_bytes()).await;
+            if !stay {
+                return Exit { code: Some(0), signal: None };
+            }
+        }
+    }
+}
+
+struct Rig {
+    rt: Arc<Runtime>,
+    sim: SimProc,
+}
+
+async fn rig(keep: bool) -> Rig {
+    let store = Store::open(Location::Memory, Arc::new(SystemClock)).unwrap();
+    schema::install(&store).unwrap();
+    let sim = SimProc::new().program("warm", warm_cli);
+    let settings = BTreeMap::from([("runtime.keepRunning".to_owned(), json!(keep)), ("runtime.keepRunningMax".to_owned(), json!(2))]);
+    let host = Arc::new(Recorder { harnesses: vec![Warmish::harness()], settings, ..Recorder::default() });
+    let rt = Runtime::new(Repo::new(store), host, Arc::new(sim.clone()), Arc::new(SystemClock));
+    rt.start().await.unwrap();
+    Rig { rt, sim }
+}
+
+impl Rig {
+    async fn task(&self, prompt: &str) -> String {
+        let start = StartArgs { prompt: prompt.into(), agent: Some("warm".into()), cwd: Some(common::tmp()), ..StartArgs::default() };
+        let id = self.rt.create(start).await.unwrap().id.0;
+        self.turns_ended(&id, 1).await;
+        id
+    }
+
+    async fn turns_ended(&self, id: &str, n: usize) {
+        until(&format!("{n} turns ended"), || {
+            let (rt, id) = (self.rt.clone(), id.to_owned());
+            async move {
+                let turns = rt.turns(&id, None, None).await.unwrap();
+                turns.iter().filter(|t| !t.status.is_live()).count() == n && rt.get(&id).await.unwrap().state != SessionState::Running
+            }
+        })
+        .await;
+    }
+
+    async fn follow(&self, id: &str, text: &str, run: Option<RunPick>) {
+        let n = self.rt.turns(id, None, None).await.unwrap().len();
+        self.rt.follow_up(FollowUpArgs { id: id.into(), text: text.into(), run, ..FollowUpArgs::default() }).await.unwrap();
+        self.turns_ended(id, n + 1).await;
+    }
+
+    fn parked(&self, id: &str) -> bool {
+        self.rt.live_pids().iter().any(|(t, _)| t == id)
+    }
+
+    async fn parked_soon(&self, id: &str) {
+        until("its process parked", || std::future::ready(self.parked(id))).await;
+    }
+
+    async fn gone_soon(&self, id: &str) {
+        until("its process gone", || std::future::ready(!self.parked(id))).await;
+    }
+
+    async fn last_text(&self, id: &str) -> String {
+        let t = self.rt.turns(id, None, Some(1)).await.unwrap().pop().unwrap();
+        assert_eq!(t.status, TurnStatus::Done, "{t:?}");
+        t.text.unwrap_or_default()
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_follow_up_reuses_the_parked_process() {
+    let r = rig(true).await;
+    let id = r.task("fix the login").await;
+    r.parked_soon(&id).await;
+    r.follow(&id, "now the tests", None).await;
+    r.follow(&id, "and the docs", None).await;
+    assert_eq!(r.sim.spawned().len(), 1, "one process for three turns");
+    assert_eq!(r.last_text(&id).await, "did: and the docs", "the third turn's own answer");
+    r.parked_soon(&id).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn off_by_default_every_turn_spawns() {
+    let r = rig(false).await;
+    let id = r.task("fix the login").await;
+    r.follow(&id, "now the tests", None).await;
+    assert_eq!(r.sim.spawned().len(), 2);
+    assert!(!r.sim.spawned()[0].args.iter().any(|a| a == "--stay"));
+    assert!(!r.parked(&id));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_changed_run_lets_the_parked_process_go() {
+    let r = rig(true).await;
+    let id = r.task("fix the login").await;
+    r.parked_soon(&id).await;
+    let other = RunPick { model: Some("m2".into()), ..RunPick::default() };
+    r.follow(&id, "on the other model", Some(other)).await;
+    let spawned = r.sim.spawned();
+    assert_eq!(spawned.len(), 2, "a new process for the new model");
+    assert!(spawned[1].args.iter().any(|a| a == "--model=m2"), "{:?}", spawned[1].args);
+    assert_eq!(r.last_text(&id).await, "did: on the other model");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn done_delete_and_a_scheduled_wake_let_it_go() {
+    let r = rig(true).await;
+    let done = r.task("one").await;
+    r.parked_soon(&done).await;
+    r.rt.set_state(&done, SessionState::Done).await.unwrap();
+    r.gone_soon(&done).await;
+
+    let deleted = r.task("two").await;
+    r.parked_soon(&deleted).await;
+    r.rt.delete(&deleted).await.unwrap();
+    assert!(!r.parked(&deleted), "a delete waits for it to go");
+
+    let woken = r.task("three").await;
+    r.parked_soon(&woken).await;
+    r.rt.scheduled(&woken);
+    r.gone_soon(&woken).await;
+    // its next turn (the wake) starts a new process
+    r.follow(&woken, "woke up", None).await;
+    assert_eq!(r.sim.spawned().len(), 4);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_error_or_stop_is_not_parked() {
+    let r = rig(true).await;
+    let id = r.task("fail at once").await;
+    // the failed turn's process isn't kept: the next turn is a new one
+    r.follow(&id, "try again", None).await;
+    assert_eq!(r.sim.spawned().len(), 2);
+    r.parked_soon(&id).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_idlest_goes_past_the_cap() {
+    let r = rig(true).await;
+    let a = r.task("a").await;
+    r.parked_soon(&a).await;
+    let b = r.task("b").await;
+    r.parked_soon(&b).await;
+    let c = r.task("c").await;
+    r.parked_soon(&c).await;
+    r.gone_soon(&a).await;
+    assert!(r.parked(&b) && r.parked(&c), "keepRunningMax 2: the oldest went");
+}

@@ -175,6 +175,13 @@ pub trait Harness: Send + Sync + 'static {
     /// A fresh driver for this run (`pure(parser)` for a parser with no disk steps).
     fn driver(&self, run: &HarnessRun) -> Box<dyn RunDriver>;
 
+    /// ADR-0183: the bytes that start `next` on the process `live` launched (with `keep_running`) and that is still up
+    /// after its last turn, or None when it can't run it there (a new process spawns, as without). Start from
+    /// [`same_process`]. Default None: the harness's process ends with its turn. Additive (2026-12-06).
+    fn next_turn(&self, _live: &HarnessRun, _next: &HarnessRun) -> Option<Vec<u8>> {
+        None
+    }
+
     /// The program a run starts (what detect found, else the CLI's name): what wisp.accounts' harness
     /// watch pins. None: the harness has no program of its own. Additive (2026-11-08).
     fn program(&self) -> Option<String> {

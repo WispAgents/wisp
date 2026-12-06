@@ -312,6 +312,10 @@ impl Harness for ClaudeHarness {
         driver::KitDriver::boxed(parser, paths, false)
     }
 
+    fn next_turn(&self, live: &HarnessRun, next: &HarnessRun) -> Option<Vec<u8>> {
+        launch::next_turn(live, next)
+    }
+
     /// A live approval in words (v1 claude.js `permission`): `detail` is the exact command or file,
     /// so "Always allow in this task" covers only the same action (v1 runner.js `sameAction`).
     fn permission(&self, tool: &str, input: &serde_json::Value, cwd: &str) -> Option<PermissionAsk> {
