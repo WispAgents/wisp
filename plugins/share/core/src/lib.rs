@@ -19,6 +19,7 @@ use std::sync::OnceLock;
 use regex::Regex;
 
 mod assign;
+pub mod guest;
 mod prepared;
 pub use assign::{mask_inline, secret_name};
 use serde_json::{Map, Value};

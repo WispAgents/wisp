@@ -32,5 +32,6 @@
   "stuff.pane.card.state.waiting": "Asking",
   "stuff.pane.card.state.review": "Review",
   "stuff.pane.card.state.done": "Done",
-  "stuff.share.title": "Share task"
+  "stuff.share.title": "Share task",
+  "stuff.guest.title": "Live guest link"
 }

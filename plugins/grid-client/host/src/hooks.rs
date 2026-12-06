@@ -120,6 +120,67 @@ pub async fn revoke(st: &Arc<St>, id: &str) -> Result<Value> {
     revoke_at(&st.http, &grid, &token, id).await
 }
 
+/// One call to `<grid>/api/guests…` (ADR-0181). A 404 on a list or a make is a grid from before guest links.
+async fn ask_guests(http: &reqwest::Client, grid: &str, token: &str, method: &str, path: &str, body: Option<&Value>) -> Result<Value> {
+    let (status, v) = net::call(http, method, &format!("{grid}/api/guests{path}"), Some(token), body, &[]).await?;
+    if status == 404 && method != "DELETE" {
+        return Err(WireError::unavailable(format!("{} doesn’t make guest links yet (its wisp Grid is older).", net::host_of(grid))));
+    }
+    if status >= 400 {
+        return Err(net::refused(status, &v));
+    }
+    Ok(v)
+}
+
+/// A guest link reaches this computer through the grid: signed in, and this computer on it. Never from a box: a link
+/// into a box's tasks isn't covered (ADR-0181).
+async fn guest_grid(st: &Arc<St>) -> Result<(String, String)> {
+    if crate::computer::on_a_box() {
+        return Err(WireError::invalid("Live guest links work from a computer on wisp Grid, not from a cloud computer yet."));
+    }
+    let (a, token) = st
+        .signed_in()
+        .await
+        .map_err(|_| WireError::invalid("Sign in to wisp Grid first (Settings → Cloud): a guest reaches this task through it."))?;
+    if !a.computer_on {
+        return Err(WireError::invalid(
+            "Put this computer on wisp Grid first (Settings → Cloud, or wisp computer on): a guest reaches this task through it.",
+        ));
+    }
+    Ok((a.grid, token))
+}
+
+pub async fn guests(st: &Arc<St>) -> Result<Vec<api::GuestLink>> {
+    #[derive(serde::Deserialize)]
+    struct Answer {
+        guests: Vec<api::GuestLink>,
+    }
+    let (grid, token) = guest_grid(st).await?;
+    let v = ask_guests(&st.http, &grid, &token, "GET", "", None).await?;
+    let a: Answer = serde_json::from_value(v).map_err(|_| WireError::internal("the grid's guest links didn't read"))?;
+    Ok(a.guests)
+}
+
+pub async fn guest_create(st: &Arc<St>, task: &str) -> Result<api::NewGuest> {
+    let task = task.trim();
+    if task.is_empty() {
+        return Err(WireError::invalid("task: name the task the link shows"));
+    }
+    let (grid, token) = guest_grid(st).await?;
+    let v = ask_guests(&st.http, &grid, &token, "POST", "", Some(&json!({ "task": task }))).await?;
+    let made: api::NewGuest = serde_json::from_value(v).map_err(|_| WireError::internal("the grid made a link but didn't say it"))?;
+    if !made.url.contains("/_guest/wgg_") || made.id.is_empty() {
+        return Err(WireError::internal("the grid made a link but didn't say it"));
+    }
+    Ok(made)
+}
+
+pub async fn guest_revoke(st: &Arc<St>, id: &str) -> Result<Value> {
+    let id = hook_id(id)?;
+    let (grid, token) = st.signed_in().await.map_err(WireError::unavailable)?;
+    ask_guests(&st.http, &grid.grid, &token, "DELETE", &format!("/{id}"), None).await
+}
+
 /// A webhook trigger's call through the tunnel, marked `x-wisp-route: hook` by the grid alone (its edge drops the mark
 /// from everything else): `POST /api/triggers/<name>` here and nothing else, as no one. Without the tunnel's mark, wisp
 /// here takes an open route with no token as `public`, and the trigger checks its own secret or signature.
@@ -136,6 +197,37 @@ pub async fn forward(
     let pq = parts.uri.path_and_query().map_or("/", |p| p.as_str());
     let mut b = http::Request::builder().method(http::Method::POST).uri(format!("http://127.0.0.1:{port}{pq}"));
     for (k, v) in wisp_grid_client_core::hook_headers(from, port) {
+        b = b.header(k, v);
+    }
+    let Ok(out) = b.body(body.map_err(std::io::Error::other).boxed()) else { return answer(400, &json!({ "error": "bad request" })) };
+    match local.request(out).await {
+        Ok(r) => {
+            let (mut p, b) = r.into_parts();
+            for h in wisp_grid_client_core::HOP {
+                p.headers.remove(*h);
+            }
+            p.headers.remove("set-cookie");
+            http::Response::from_parts(p, b.map_err(std::io::Error::other).boxed())
+        }
+        Err(e) => answer(502, &json!({ "error": format!("wisp here didn’t answer: {e}") })),
+    }
+}
+
+/// A guest's request through the tunnel, marked `x-wisp-route: guest` by the grid alone (ADR-0181): one of
+/// `/_guest/<token>`'s three doors here and nothing else, as no one. wisp.share checks the token itself; any cookie the
+/// answer sets is dropped (the grid binds the browser).
+pub async fn forward_guest(
+    local: &Client<HttpConnector, Body>,
+    port: u16,
+    parts: &http::request::Parts,
+    from: &[(String, String)],
+    body: Incoming,
+) -> http::Response<Body> {
+    if !wisp_grid_client_core::is_guest_call(parts.method.as_str(), parts.uri.path()) {
+        return answer(404, &json!({ "error": "not found" }));
+    }
+    let mut b = http::Request::builder().method(parts.method.clone()).uri(format!("http://127.0.0.1:{port}{}", parts.uri.path()));
+    for (k, v) in wisp_grid_client_core::guest_headers(from, port) {
         b = b.header(k, v);
     }
     let Ok(out) = b.body(body.map_err(std::io::Error::other).boxed()) else { return answer(400, &json!({ "error": "bad request" })) };
