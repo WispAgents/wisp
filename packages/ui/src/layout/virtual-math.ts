@@ -75,6 +75,12 @@ export function leadWindow(scrollTop: number, viewport: number, step: number): {
   return step < 0 ? { top: scrollTop - ahead, view: viewport + ahead } : { top: scrollTop, view: viewport + ahead };
 }
 
+/** What a row not measured yet is taken to be: the mean of the rows measured (whole px, so a new measurement that
+ *  moves it by a fraction doesn't re-plan every row), else the list's estimate (R3-04). */
+export function rowEstimate(mean: number | undefined, estimate: number): number {
+  return mean === undefined || !Number.isFinite(mean) || mean <= 0 ? estimate : Math.round(mean);
+}
+
 /** Whether a scroller is at its tail: within TAIL_SLACK px of the end. */
 export function atTail(scrollTop: number, viewport: number, scrollHeight: number, slack: number = TAIL_SLACK): boolean {
   return scrollHeight - (scrollTop + viewport) <= slack;

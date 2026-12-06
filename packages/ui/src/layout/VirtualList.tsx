@@ -4,11 +4,11 @@
 // row above it changes height or new rows arrive; in `anchor="bottom"` (a transcript) it starts
 // at the end and follows new rows while you are at the tail.
 import { Key } from '@zag-js/solid';
-import { batch, createEffect, createMemo, createSignal, on, onCleanup, onMount, type Accessor, type JSX, For } from 'solid-js';
+import { batch, createEffect, createMemo, createSignal, on, onCleanup, onMount, untrack, type Accessor, type JSX, For } from 'solid-js';
 import type { Size } from '@wisp/tokens';
 import { sizeVar } from '@wisp/tokens';
 import { flag, styleOf, sub, type KitProps, type Labelled, type PartName, type WithVars } from '../core/props.ts';
-import { anchorAt, anchors, atTail, computeRange, leadWindow, offsets, restoreAnchor, type Anchor } from './virtual-math.ts';
+import { anchorAt, anchors, atTail, computeRange, leadWindow, offsets, restoreAnchor, rowEstimate, type Anchor } from './virtual-math.ts';
 import { PullRefresh } from './PullRefresh.tsx';
 import { inObserverPass, markObserverPass, observeSoon } from '../core/observer-scope.ts';
 import { bindLater } from '../gestures/binders-part.ts';
@@ -55,10 +55,19 @@ interface Measured {
   /** Bumped when any height changes, so the offsets recompute. */
   readonly version: Accessor<number>;
   readonly get: (key: string) => number | undefined;
+  /** The mean of the heights measured so far (undefined before the first): what a row not yet drawn is taken to be. */
+  readonly mean: () => number | undefined;
   readonly observe: (el: HTMLElement, key: string) => void;
   readonly unobserve: (el: HTMLElement) => void;
   /** The list's own box: while it isn't rendered, what its rows report is ignored. */
   readonly observeBox: (el: HTMLElement) => void;
+}
+
+/** Whether scrollbars take no room (a phone's, which overlay the page): a row's width never changes with them. */
+let overlay: boolean | undefined;
+function overlayScrollbars(): boolean {
+  overlay ??= typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches;
+  return overlay;
 }
 
 /** Row heights by key, fed by one ResizeObserver per list. The same observer watches the list's box: a list taken
@@ -67,13 +76,17 @@ interface Measured {
  *  rendered the heights stay what they were; rows that changed meanwhile report again when it shows. */
 function useMeasured(beforeChange: () => void, onBox: (el: HTMLElement) => void = () => {}): Measured {
   const heights = new Map<string, number>();
+  let sum = 0;
   const keys = new WeakMap<Element, string>();
   const box: { el: Element | undefined; hidden: boolean } = { el: undefined, hidden: false };
   const [version, setVersion] = createSignal(0);
   const record = (el: Element, h: number): boolean => {
     const key = keys.get(el);
-    if (key === undefined || heights.get(key) === h) return false;
+    if (key === undefined) return false;
+    const was = heights.get(key);
+    if (was === h) return false;
     heights.set(key, h);
+    sum += h - (was ?? 0);
     return true;
   };
   // the rows observed now (to set aside while a re-plan's scrollbar change goes by, below)
@@ -102,30 +115,37 @@ function useMeasured(beforeChange: () => void, onBox: (el: HTMLElement) => void 
   // Diagnostics event list growing as it was measured). The re-plan itself is in this pass, before paint.
   let inPass = false;
   let fresh: Element[] = [];
+  // R3-04: the whole pass is one batch: the list's new height (boxed) and the new heights re-plan once, after the
+  // reads (the scroll position, the rows' width) are made on the layout this pass follows. Unbatched, the height re-
+  // planned and drew rows first, and each read after it forced a layout of the rows just drawn (380 ms of a 2 s fling
+  // on the emulator, while the compositor scrolled on into rows not drawn yet).
   const measure = (entries: readonly ResizeObserverEntry[]): void => {
-    for (const e of entries) {
-      if (e.target !== box.el) continue;
-      // the list's own height, from the layout this pass follows (no forced layout: perf r1 #4)
-      onBox(e.target as HTMLElement);
-      const b = e.borderBoxSize[0];
-      box.hidden = (b?.inlineSize ?? e.contentRect.width) === 0 && (b?.blockSize ?? e.contentRect.height) === 0;
-    }
-    if (box.hidden) return;
-    beforeChange();
     let changed = false;
-    for (const e of entries) if (e.target !== box.el) changed = record(e.target, e.borderBoxSize[0]?.blockSize ?? e.contentRect.height) || changed;
-    if (!changed) return;
-    // the re-plan is made here, before paint (a frame later, the rows above the reader and a streaming tail jumped)
-    const wide = rowWidth();
-    setVersion((v) => v + 1);
+    let wide: number | undefined;
+    batch(() => {
+      for (const e of entries) {
+        if (e.target !== box.el) continue;
+        // the list's own height, from the layout this pass follows (no forced layout: perf r1 #4)
+        onBox(e.target as HTMLElement);
+        const b = e.borderBoxSize[0];
+        box.hidden = (b?.inlineSize ?? e.contentRect.width) === 0 && (b?.blockSize ?? e.contentRect.height) === 0;
+      }
+      if (box.hidden) return;
+      beforeChange();
+      for (const e of entries) if (e.target !== box.el) changed = record(e.target, e.borderBoxSize[0]?.blockSize ?? e.contentRect.height) || changed;
+      if (!changed) return;
+      // the re-plan is made here, before paint (a frame later, the rows above the reader and a streaming tail jumped)
+      wide = overlayScrollbars() ? undefined : rowWidth();
+      setVersion((v) => v + 1);
+    });
     // ...but the heights it set can take the list's scrollbar away (or bring it): with a scrollbar that takes room
-    // (a desktop's classic one; a phone's overlays never do) every row is then a little wider, in this same pass,
-    // and the browser skips those changes at the rows' depth: WebKit's "ResizeObserver loop completed with
-    // undelivered notifications" (QA round 1 #16, round 2 #15). The rows step out of the observer until the next
-    // frame, which measures them again; what shows is right meanwhile (they're in the flow), only the spacers
+    // (a desktop's classic one; a phone's overlays never do, so a phone never reads it) every row is then a little
+    // wider, in this same pass, and the browser skips those changes at the rows' depth: WebKit's "ResizeObserver loop
+    // completed with undelivered notifications" (QA round 1 #16, round 2 #15). The rows step out of the observer until
+    // the next frame, which measures them again; what shows is right meanwhile (they're in the flow), only the spacers
     // wait that frame for a width-only change.
     // (the rows' own width: the scrollbar may be the list's, or a scroller's it sits in, as in the sidebar)
-    if (wide === undefined || rowWidth() === wide) return;
+    if (!changed || wide === undefined || rowWidth() === wide) return;
     if (!back.length)
       requestAnimationFrame(() => {
         const now = back;
@@ -144,6 +164,7 @@ function useMeasured(beforeChange: () => void, onBox: (el: HTMLElement) => void 
   return {
     version,
     get: (key) => heights.get(key),
+    mean: () => (heights.size > 0 ? sum / heights.size : undefined),
     observe: (el, key) => {
       keys.set(el, key);
       rows.add(el);
@@ -269,16 +290,28 @@ export function VirtualList<T>(props: VirtualListProps<T>): JSX.Element {
   const part = (): PartName => props.part ?? 'ui.virtual-list';
   // The observer calls back only after mount, by which time `scroller` exists.
   const measured = useMeasured(
-    () => scroller.remember(),
+    // a list from the top: the scroll position the last scroll event read (R3-04): read from the list here, in the
+    // observer's pass, it forced a style and layout of the rows the pass before drew (355 ms of a 2 s fling on the
+    // emulator). A transcript reads its own (a programmatic scroll in this frame has no scroll event yet; it pins the
+    // reader's place to the pixel).
+    () => scroller.remember(props.anchor === 'bottom' ? undefined : untrack(scroller.scrollTop)),
     (el) => scroller.boxed(el),
   );
   // the rows' keys and where each sits, once per change of items: a measurement pass (every scroll frame that brings
   // rows in) then reads heights by key without calling `key` 5,000 times (perf audit 2026-11-18 #14)
   const keys = createMemo(() => props.items.map((item) => props.key(item)));
   const indexes = createMemo(() => new Map(keys().map((k, i) => [k, i] as const)));
+  const rowH = createMemo(() => {
+    measured.version();
+    return rowEstimate(measured.mean(), props.estimate ?? 36);
+  });
   const offs = createMemo(() => {
     measured.version();
-    const est = props.estimate ?? 36;
+    // R3-04: a row not drawn yet counts as the rows drawn so far (the given estimate until one is): taken as the fixed
+    // estimate (58 px for 76 px task rows on a phone), a fling's landing was planned 25 % off, every row it drew then
+    // moved the rest and put the reader back (a scrollTop write mid-fling), re-planning over and over in one frame
+    // while the compositor scrolled on into nothing: the list was blank for 1.5 s
+    const est = rowH();
     return offsets(keys().map((k) => measured.get(k) ?? est));
   });
   const scroller = useScroller(props, offs, (key) => indexes().get(key) ?? -1);
@@ -335,7 +368,9 @@ export function VirtualList<T>(props: VirtualListProps<T>): JSX.Element {
       data-anchor={props.anchor ?? 'top'}
       data-grow={flag(props.grow)}
       onScroll={() => scroller.onScroll()}
-      style={styleOf({ '--k-vl-h': props.height === undefined ? undefined : sizeVar(props.height) }, props.vars)}
+      // --k-vl-row: a row's height as planned, so a phone's spacers can draw rows-to-come where a fling outruns the
+      // rows drawn (R3-04; platform/android.css, ios.css)
+      style={styleOf({ '--k-vl-h': props.height === undefined ? undefined : sizeVar(props.height), '--k-vl-row': `${rowH()}px` }, props.vars)}
     >
       {pullView() ? <PullRefresh progress={pullView()?.progress ?? 0} refreshing={pullView()?.refreshing === true} label={pullView()?.label ?? ''} part={sub(part(), 'pull')} /> : null}
       <div data-kit="virtual-spacer" aria-hidden="true" style={{ height: `${range().padTop}px` }} />

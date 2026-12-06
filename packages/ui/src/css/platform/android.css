@@ -395,6 +395,17 @@
      width too, and "Bump the retry li…" stopped at half the row over a short "8h". The time's width is the row's
      --k-time-w (composites/time-width.ts), 2.25rem until it is measured */
   :root[data-platform='android'] [data-kit='list-row'][data-layout='feed'][data-time] { --k-time-w: 2.25rem; }
+  /* R3-04: where a fling outruns the rows drawn, the list's spacers show rows to come (a title and a line under it,
+     at the planned row height, --k-vl-row) instead of an empty page; drawn by the compositor, no script */
+  /* R3-02: a live dot (a Working row's, a PR chip's) pulses in five steps a way, not every frame: a smooth pulse had the
+     phone composite the page 60 times a second while a task ran (~540 CPU ticks per 10 s on the emulator, ~120 stepped,
+     ~85 still). Off screen and in the background nothing is drawn anyway; reduced motion stills it (motion.css). */
+  :root[data-platform='android'] [data-live]:is([data-kit='dot'], [data-kit='tone-chip-dot'], [data-kit='pill-dot']) { animation-timing-function: steps(5, jump-none); }
+  :root[data-platform='android'] [data-kit='virtual-list'][data-part~='feed'] > [data-kit='virtual-spacer'] {
+    background:
+      linear-gradient(var(--surface-c2) 0 0.75rem, transparent 0) 2.875rem 1.25rem / 55% var(--k-vl-row) repeat-y,
+      linear-gradient(var(--surface-c2) 0 0.625rem, transparent 0) 2.875rem 2.875rem / 35% var(--k-vl-row) repeat-y;
+  }
   /* the time's own width (the desktop's 64 px column took the title's room; the times still align at the end) */
   :root[data-platform='android'] [data-kit='list-row'][data-layout='feed'] > [data-kit='time'][data-column] { min-width: var(--space-0); }
   :root[data-platform='android'] [data-kit='list-row'][data-layout='feed'] > [data-kit='list-row-title'] { grid-column: 2 / 4; grid-row: 1; }

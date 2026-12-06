@@ -99,7 +99,8 @@ export function useDialog(props: DialogProps, open0: boolean, returnTo: () => HT
       const t = e.target;
       if (t instanceof HTMLInputElement && t.type === 'search' && t.value !== '') e.preventDefault();
       // a field that answers Escape itself (an inline edit's Cancel, Input's `onEscape`): the field's, not the dialog's
-      if (t instanceof HTMLElement && t.hasAttribute('data-escape')) e.preventDefault();
+      // (or a page in the surface that steps back itself: a phone's Settings pane, whose Back is the list: R3-01)
+      if (t instanceof HTMLElement && t.closest('[data-escape]') !== null) e.preventDefault();
     },
     ...(props.initialFocus ? { initialFocusEl: props.initialFocus } : {}),
     finalFocusEl: returnTo,

@@ -33,8 +33,11 @@ export function closeTopLayer(doc: Document | undefined = globalThis.document): 
   // from what has the focus in it, as a key would be: a submenu steps back out, a field that answers Escape answers it
   // (the overlays listen on the document's capture; Solid's handlers on its bubbling, so it bubbles on). Handled at the
   // overlay's edge: the page's own Escape (Back, leave selection) skips a handled key, so it never also goes back.
+  // A phone page inside it that steps back itself (data-escape: a Settings pane, whose Back is the list) answers it when
+  // the focus is nowhere in particular (R3-01: Back from Settings → Notifications closed Settings).
   const focus = doc?.activeElement;
-  const from = focus instanceof (el.ownerDocument.defaultView?.HTMLElement ?? HTMLElement) && el.contains(focus) ? focus : el;
+  const page = el.querySelector<HTMLElement>("[data-kit='phone-page'][data-escape]");
+  const from = focus instanceof (el.ownerDocument.defaultView?.HTMLElement ?? HTMLElement) && el.contains(focus) ? focus : (page ?? el);
   const edge = (e: Event): void => e.preventDefault();
   el.addEventListener('keydown', edge);
   const Key = el.ownerDocument.defaultView?.KeyboardEvent ?? KeyboardEvent;

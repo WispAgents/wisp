@@ -115,3 +115,53 @@ test('back_in_a_field_that_answers_escape_goes_to_the_field_and_the_dialog_stays
   expect(part('task.rename')).not.toBeNull();
   expect(pageEscape).not.toHaveBeenCalled();
 });
+
+// R3-01: Back from a phone's Settings sub-page (Settings → Notifications) closed Settings (its sheet took the Escape
+// Back sends), landing on Tasks, and the next Back left the app. A pane's Back is the list; the list's closes Settings.
+test('back_on_a_phone_settings_pane_goes_up_to_the_list_and_back_on_the_list_closes_settings', async () => {
+  const { settingsPhone } = await import('../src/settings/settings-phone-load.ts');
+  const { PlatformLookProvider } = await import('../src/platform/PlatformLook.tsx');
+  const { SettingsFrame } = await import('../src/settings/SettingsFrame.tsx');
+  const { createSignal } = await import('solid-js');
+  await settingsPhone.load();
+  const [view, setView] = createSignal<'list' | 'pane'>('pane');
+  let open = true;
+  const ups: string[] = [];
+  mount(() => (
+    <PlatformLookProvider look={() => 'android'}>
+      <Sheet title="Settings" open size="full" part="phone.settings" onOpenChange={(o) => (open = o)}>
+        <SettingsFrame
+          title="Settings"
+          groups={[{ id: 'general', items: [{ id: 'notifications', label: 'Notifications', icon: 'bell' }] }]}
+          current="notifications"
+          onPick={() => setView('pane')}
+          paneTitle="Notifications"
+          view={view()}
+          onUp={() => {
+            ups.push('up');
+            setView('list');
+          }}
+          upLabel="Back"
+          onClose={() => (open = false)}
+          onKeyDown={(e) => void (e.key === 'Escape' && !e.defaultPrevented && (open = false))}
+          closeLabel="Close"
+        >
+          <p>the pane</p>
+        </SettingsFrame>
+      </Sheet>
+    </PlatformLookProvider>
+  ));
+  await tick(30);
+  await frame();
+  await until(() => document.querySelector('[data-kit="phone-page"][data-view="pane"]') !== null, 2000);
+  (document.activeElement as HTMLElement | null)?.blur();
+  expect(closeTopLayer(), 'Back is taken').toBe(true);
+  await tick(30);
+  expect(ups, 'up to the list').toEqual(['up']);
+  expect(open, 'Settings stays open').toBe(true);
+  expect(document.querySelector('[data-kit="phone-page"]')?.getAttribute('data-view')).toBe('list');
+  // on the list, Back closes Settings
+  expect(closeTopLayer()).toBe(true);
+  await until(() => !open, 2000);
+  expect(ups).toEqual(['up']);
+});

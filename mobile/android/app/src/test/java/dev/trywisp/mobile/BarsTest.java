@@ -37,4 +37,18 @@ public class BarsTest {
         // no flip
         assertTrue(Bars.stillHolds(false, false, false));
     }
+
+    @Test
+    public void aScrimOnlyTintsBehindTheBarsAndTheColoursComingBackDoToo() {
+        // R3-03: repainting the window, the WebView and the icons for a scrim re-dispatched the insets, and every sheet
+        // opened with a one-frame jump: a scrim's colours (not kept) only tint
+        assertTrue(Bars.tintOnly(false, 0xFFFFFFFF, false, 0xFFADADAD, false));
+        assertTrue(Bars.tintOnly(false, null, false, 0xFFADADAD, false));
+        // the page's own colours back, as last painted: tint again
+        assertTrue(Bars.tintOnly(true, 0xFFFFFFFF, false, 0xFFFFFFFF, false));
+        // a new theme, or nothing painted yet: a full paint
+        assertFalse(Bars.tintOnly(true, 0xFFFFFFFF, false, 0xFF111111, true));
+        assertFalse(Bars.tintOnly(true, null, false, 0xFFFFFFFF, false));
+        assertFalse(Bars.tintOnly(true, 0xFFFFFFFF, false, 0xFFFFFFFF, true));
+    }
 }

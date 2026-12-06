@@ -22,9 +22,32 @@ final class Bars {
 
     /** The page's background (0xAARRGGBB) and whether its theme is dark, on the window, the WebView and the bars' icons. */
     static void apply(Activity a, int color, boolean dark, boolean keep) {
-        // a scrim's dimmed colours (R2-19) are painted, never kept: the next start paints the page's own
-        if (keep) a.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt("color", color).putBoolean("dark", dark).putBoolean("night", night(a)).apply();
+        // R3-03: a scrim's dimmed colour (R2-19) only tints what shows behind the bars (the decor view's background): the
+        // window background, the WebView's and the bars' icon appearance all re-dispatch the window insets, and the
+        // WebView (inset by SystemBars) lost its margins for a frame, so every sheet opened with a jump. Never kept: the
+        // next start paints the page's own. Coming back from a scrim to the colours already painted tints again.
+        if (tintOnly(keep, paintedColor, paintedDark, color, dark)) {
+            tint(a, color);
+            return;
+        }
+        a.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt("color", color).putBoolean("dark", dark).putBoolean("night", night(a)).apply();
         paint(a, color, dark);
+    }
+
+    /** The last colours {@link #paint} put up (the window's, the WebView's and the icons'). */
+    private static Integer paintedColor;
+    private static boolean paintedDark;
+
+    /**
+     * Whether only the tint behind the bars changes: a scrim's colours (not kept), or the page's own colours coming back
+     * after one, already what {@link #paint} last put up ({@code paintedColor}, null before the first paint).
+     */
+    static boolean tintOnly(boolean keep, Integer paintedColor, boolean paintedDark, int color, boolean dark) {
+        return !keep || (paintedColor != null && paintedColor == color && paintedDark == dark);
+    }
+
+    private static void tint(Activity a, int color) {
+        a.getWindow().getDecorView().setBackgroundColor(color);
     }
 
     private static boolean night(Activity a) {
@@ -53,6 +76,8 @@ final class Bars {
     }
 
     private static void paint(Activity a, int color, boolean dark) {
+        paintedColor = color;
+        paintedDark = dark;
         Window w = a.getWindow();
         w.getDecorView().setBackgroundColor(color);
         w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(color));

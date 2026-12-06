@@ -6,7 +6,7 @@
 // whose SettingsGroup / rows / switches / selects already draw the platform's. Loaded apart (settings-phone-load.ts)
 // with the look: the browser never fetches it.
 import { For, Show, createEffect, on, type JSX } from 'solid-js';
-import { sub, type PartName } from '../core/props.ts';
+import { flag, sub, type PartName } from '../core/props.ts';
 import { Icon } from '../content/Icon.tsx';
 import { ListRow } from '../composites/ListRow.tsx';
 import { TopAppBar } from '../nav/TopAppBar.tsx';
@@ -30,7 +30,24 @@ export function SettingsPhone(props: SettingsFrameProps): JSX.Element {
   );
   const close = (): void => props.onClose?.();
   return (
-    <div id={props.id} data-kit="phone-page" data-page="settings" data-part={props.rootPart ?? part()} data-view={props.view} onKeyDown={(e) => props.onKeyDown?.(e)}>
+    <div
+      id={props.id}
+      data-kit="phone-page"
+      data-page="settings"
+      data-part={props.rootPart ?? part()}
+      data-view={props.view}
+      // a pane's Escape (the phone's Back, layers.ts) is its Back: up to the list, never Settings closing (R3-01); the
+      // sheet it is in leaves Escape to it (data-escape)
+      data-escape={flag(props.view === 'pane')}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape' && props.view === 'pane') {
+          e.preventDefault();
+          props.onUp();
+          return;
+        }
+        props.onKeyDown?.(e);
+      }}
+    >
       <Show
         when={props.view === 'pane'}
         fallback={

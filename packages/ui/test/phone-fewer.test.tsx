@@ -393,3 +393,11 @@ test('a_touch_long_press_on_an_answer_opens_its_menu', async () => {
   await until(() => hits.includes('fork'));
   expect(hits).toEqual(['fork']);
 });
+
+// R3-02: a Working row's live dot and a PR chip's pulsed every frame: the emulator composited the page 60 times a second
+// (~540 CPU ticks per 10 s against ~85 still). On a phone they pulse in steps (~120).
+for (const look of ['android', 'ios'] as const) {
+  test(`on_${look}_live_dots_pulse_in_steps_not_every_frame`, () => {
+    expect(sheet(look)).toMatch(/\[data-live\]:is\(\[data-kit='dot'\], \[data-kit='tone-chip-dot'\], \[data-kit='pill-dot'\]\) \{ animation-timing-function: steps\(5, jump-none\); \}/);
+  });
+}
