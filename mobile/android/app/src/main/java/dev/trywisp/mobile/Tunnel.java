@@ -220,7 +220,7 @@ public final class Tunnel {
         rejectedKey = null;
         refusal = null;
         emit("@@wisp step ssh run " + (everUp ? "Reconnecting…" : user + "@" + host));
-        Bc.ready(); // before sshj's config looks for a "BC" provider
+        Bc.ready(); // before sshj makes its algorithms (from Bc.NAME)
         DefaultConfig config = new DefaultConfig();
         config.setKeepAliveProvider(KeepAliveProvider.KEEP_ALIVE); // notice a dead network, not just a closed socket
         SSHClient c = new SSHClient(config);

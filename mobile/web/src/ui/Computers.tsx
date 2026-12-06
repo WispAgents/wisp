@@ -106,9 +106,9 @@ function Row(props: {
   const [renaming, setRenaming] = createSignal(false);
   const [removing, setRemoving] = createSignal(false);
   const open = (): void => {
-    // the filter first: the shell run again on a switch reads it, so its list paints narrowed, never All then one
-    props.deps.narrow?.(props.several ? props.row.peer : 'all');
-    props.deps.launcher.launch(props.row);
+    // the filter as it switches, never before (R2-04: a computer that never connected took Tasks and Crew with it): the
+    // shell run again on the switch reads it, so its list paints narrowed, never All then one
+    props.deps.launcher.launch(props.row, () => props.deps.narrow?.(props.several ? props.row.peer : 'all'));
   };
   const menu = (): MenuEntry[] => [
     { value: 'open', label: props.t(props.row.current ? 'phone.computer.showTasks' : 'phone.open'), icon: 'feed' },
@@ -402,7 +402,7 @@ export function Computers(props: { readonly client: PluginClient } & ComputersDe
         // the first sign-in on a phone that never opened a computer opens the cloud one: sign in, and it works (R1-03)
         onSignedIn: (c) => {
           const peer = peerMap(list()).get(c.id);
-          if (peer && props.launcher.first({ id: c.id, peer })) props.narrow?.(list().length > 1 ? peer : 'all');
+          if (peer) props.launcher.first({ id: c.id, peer }, () => props.narrow?.(list().length > 1 ? peer : 'all'));
         },
       })
     : undefined;

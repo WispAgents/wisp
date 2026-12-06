@@ -2,7 +2,7 @@
 // look, every plugin's UI and the app's own Computers destination. Launching another computer runs the shell again on
 // it (what's mounted read the old home); the client, and with it every peer's connection, rows and pending commands,
 // stays. No app CSS: the shell sets `data-platform` and the kit draws Material 3 or HIG.
-import { signal, untracked, type Client, type FetchLike, type Readable, type Scope } from '@wisp/client';
+import { signal, untracked, type Client, type FetchLike, type PeerId, type Readable, type Scope } from '@wisp/client';
 import { commandErrorToast, createShell, type ComputerGroup, type PluginUiDef, type Shell } from '@wisp/shell';
 import type { Platform, SecureStore } from '@wisp/shell/platform';
 import { createToaster, type Toaster } from '@wisp/ui';
@@ -106,6 +106,15 @@ export async function startPhoneApp(o: PhoneAppOptions): Promise<PhoneApp> {
       ...(ready && { tasksReady: ready }),
       computerGroups: groups,
       watchOnlyHome: true,
+      // *Show tasks from* a computer opens it, as its row in Computers does: Current (and the list with it) moves once it
+      // connects, the bar says it's opening meanwhile (R2-05)
+      ...(launcher && {
+        openComputer: (peer: string) => {
+          const c = known && [...peerMap(known)].find(([, p]) => p === peer);
+          if (c) launcher?.launch({ id: c[0], peer: peer as PeerId }, () => s.context.computerFilter?.set(peer));
+        },
+        computerOpening: launcher.pending,
+      }),
     });
     for (const { path, def } of o.plugins()) {
       if (!def) continue;

@@ -10,17 +10,14 @@ import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
-import java.security.Security;
 import java.util.List;
-import org.bouncycastle.jce.provider.BouncyCastleProvider;
 import org.junit.BeforeClass;
 import org.junit.Test;
 
 public class KeysTest {
     @BeforeClass
     public static void bc() {
-        Security.removeProvider("BC");
-        Security.insertProviderAt(new BouncyCastleProvider(), 1);
+        Bc.ready(); // the app's own path: the full BouncyCastle beside the platform's, never swapped
     }
 
     private static Keys fresh() throws Exception {
@@ -130,7 +127,7 @@ public class KeysTest {
         String[] names = { "This phone", "Laptop" };
         java.security.KeyPair[] pairs = new java.security.KeyPair[2];
         for (int i = 0; i < 2; i++) {
-            pairs[i] = java.security.KeyPairGenerator.getInstance("Ed25519", "BC").generateKeyPair();
+            pairs[i] = java.security.KeyPairGenerator.getInstance("Ed25519", Bc.NAME).generateKeyPair();
             Files.write(new File(dir, ids[i] + ".key").toPath(), pairs[i].getPrivate().getEncoded());
             Files.write(new File(dir, ids[i] + ".pub").toPath(), pairs[i].getPublic().getEncoded());
             Files.write(new File(dir, ids[i] + ".properties").toPath(), ("name=" + names[i] + "\nalg=Ed25519\nsource=" + (i == 0 ? "phone" : "imported") + "\n").getBytes(StandardCharsets.UTF_8));
@@ -176,7 +173,7 @@ public class KeysTest {
     @Test
     public void aFolderInV1sKeysDoesNotBlockTheMove() throws Exception {
         File dir = Files.createTempDirectory("wisp-v1-keys").toFile();
-        java.security.KeyPair kp = java.security.KeyPairGenerator.getInstance("Ed25519", "BC").generateKeyPair();
+        java.security.KeyPair kp = java.security.KeyPairGenerator.getInstance("Ed25519", Bc.NAME).generateKeyPair();
         Files.write(new File(dir, "abc123.key").toPath(), kp.getPrivate().getEncoded());
         Files.write(new File(dir, "abc123.pub").toPath(), kp.getPublic().getEncoded());
         Files.write(new File(dir, "abc123.properties").toPath(), "name=Phone\nalg=Ed25519\n".getBytes(StandardCharsets.UTF_8));

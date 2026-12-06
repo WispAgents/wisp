@@ -24,14 +24,6 @@
   [data-kit='text'][data-break] { overflow-wrap: anywhere; }
   [data-kit='text'][data-align='center'] { text-align: center; }
   [data-kit='text'][data-align='end'] { text-align: end; }
-  /* a code matched on another screen (OneTimeCode.tsx): its own full-width line, large and spaced */
-  [data-kit='one-time-code'] {
-    flex: 1 0 100%; align-self: stretch; padding: var(--space-4) var(--space-5); border-radius: var(--radius-lg); background: var(--bg-2);
-    font: var(--fw-semibold) var(--fs-title) / 1.2 var(--mono); letter-spacing: 0.12em; text-align: center; color: var(--ink);
-    white-space: nowrap; user-select: all; font-variant-numeric: tabular-nums;
-  }
-  [data-kit='one-time-code'][data-pending] { color: var(--muted); }
-
   /* Ink and tone colours for text and icons. Every tone sets --k-tone; pills and banners mix their
      soft fill and their ink from it. */
   [data-tone='ink'] { --k-tone: var(--ink); }

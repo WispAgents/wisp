@@ -1,7 +1,8 @@
 // A spirit as SVG (v1 web/js/spirit.js spiritSvg, drawn the same). How it moves lives in
 // css/crew.css, keyed on data-mood: idle breathes and blinks, live floats and glances, asks hops,
 // sleep closes its eyes. Its glow is its colour's gradient, made per spirit (a unique id).
-import { createUniqueId, Match, Show, Switch, type JSX } from 'solid-js';
+import { createEffect, createUniqueId, Match, on, onCleanup, onMount, Show, Switch, type JSX } from 'solid-js';
+import { animateOnScreen, refreshOnScreen } from '../core/on-screen.ts';
 import { parseSpirit, spiritHash, type SpiritMood, type SpiritParts } from './spirit-code.ts';
 
 /** Where each body's head starts (its top), so extras sit on it. */
@@ -100,10 +101,25 @@ export interface SpiritProps {
 export function Spirit(props: SpiritProps): JSX.Element {
   const p = (): SpiritParts => parseSpirit(props.code, props.seed ?? '');
   const grad = createUniqueId();
+  // its breathing and blinking run only while it's on screen and the page is shown (R2-06: a long list of avatars)
+  let svg: SVGSVGElement | undefined;
+  onMount(() => {
+    if (svg) onCleanup(animateOnScreen(svg));
+  });
+  createEffect(
+    on(
+      () => props.mood,
+      () => {
+        if (svg) refreshOnScreen(svg);
+      },
+      { defer: true },
+    ),
+  );
   const behind = (): boolean => BEHIND.has(p().extra);
   const blink = (): string => `${(spiritHash(props.code || (props.seed ?? '')) % 50) / 10}s`; // they don't all blink together
   return (
     <svg
+      ref={(el) => (svg = el)}
       data-kit="spirit"
       data-color={p().color}
       data-shape={p().shape}

@@ -251,22 +251,27 @@ test('tapping_an_unreachable_computer_keeps_current_until_it_connects (R1-09)', 
   const launcher = createLauncher({ client, storage, scope });
   client.nav.navigate({ t: 'openView', id: COMPUTERS_VIEW as never, params: null });
 
-  assert.equal(launcher.launch({ id: 'b', peer: laptop }), true);
+  // R2-04: the Tasks and Crew filter follows only a switch that happens, never the tap
+  const narrowed: string[] = [];
+  assert.equal(launcher.launch({ id: 'b', peer: laptop }, () => narrowed.push(laptop)), true);
   assert.equal(client.home(), 'studio', 'Current stays on the computer that works');
+  assert.equal(narrowed.length, 0, 'nothing narrowed while it connects');
   assert.equal(launcher.pending(), laptop, 'the tapped row pends');
   await settle(clock);
   assert.equal(client.peers.status(laptop)().kind, 'unreachable');
   assert.equal(client.home(), 'studio', 'the connect failed: nothing switched');
   assert.equal(launcher.pending(), undefined, 'the row stops pending and says why');
   assert.equal(storage.getItem(LAUNCHED), null);
+  assert.equal(narrowed.length, 0, 'the failed connect left Tasks and Crew on Current (R2-04)');
 
   laptopUp = true;
-  launcher.launch({ id: 'b', peer: laptop });
+  launcher.launch({ id: 'b', peer: laptop }, () => narrowed.push(`${laptop} then ${client.home()}`));
   await settle(clock);
   srv.streams.slice(-1).forEach((st) => st.frame(null, welcome('laptop')));
   await settle(clock);
   assert.equal(client.peers.status(laptop)().kind, 'online');
   assert.equal(client.home(), 'laptop', 'Current once it connects');
+  assert.deepEqual(narrowed, [`${laptop} then studio`], 'narrowed once, as it switched, before the shell runs again');
   assert.equal(storage.getItem(LAUNCHED), 'b');
   assert.deepEqual(client.nav.nav().main, { kind: 'home' }, 'and its tasks open');
   client.dispose();

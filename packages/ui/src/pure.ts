@@ -28,3 +28,5 @@ export { foldTail, tailFold, type FoldExtras, type FoldInput, type LauncherTool 
 export { afterFirstScreen } from './controls/lazy-part.ts';
 // the one reset duration ("2h 10m"): the runner picker and Usage both say it
 export { untilLabel } from './content/until-label.ts';
+// a phone's Back closes the open overlay first (mobile/web boot.ts, the shell's back gesture): DOM only, no component
+export { closeMenus, closeTopLayer, topLayer } from './core/layers.ts';

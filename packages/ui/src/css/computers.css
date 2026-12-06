@@ -1,0 +1,36 @@
+/* The phone app's Computers and sign-in screens (mobile/web): a segmented list's second line, a wide empty-state
+   action (the first screen) and a one-time code (a device sign-in). Imported only by mobile/web
+   (`@wisp/ui/styles/computers`), never by the browser's or the shell's first screen (ADR-0011). */
+@layer kit {
+  /* a segmented list's rows (the phone's computers) say their state and why on the second line: up to two lines, so a
+     reason ("Needs your password to sign in…") is read, not cut at one; a pill in it sits in the line */
+  [data-kit='section'][data-segmented] [data-kit='list-row-sub'] {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    /* a description, not control text: it wraps (pre-line, as the ask cards' words) */
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+  }
+  [data-kit='section'][data-segmented] [data-kit='list-row-sub'] > [data-kit='pill'] {
+    display: inline-flex;
+    vertical-align: baseline;
+  }
+  /* wide: several choices one under the other (the phone's first screen: wisp Cloud's providers, then your own
+     computer), each button its own variant; the platforms' one-step look stays on the narrow action */
+  [data-kit='empty-state-action'][data-wide] {
+    align-self: stretch;
+    width: 100%;
+    max-width: var(--size-dialog-sm);
+    margin-inline: auto;
+  }
+
+  /* a code matched on another screen (OneTimeCode.tsx): its own full-width line, large and spaced */
+  [data-kit='one-time-code'] {
+    flex: 1 0 100%; align-self: stretch; padding: var(--space-4) var(--space-5); border-radius: var(--radius-lg); background: var(--bg-2);
+    font: var(--fw-semibold) var(--fs-title) / 1.2 var(--mono); letter-spacing: 0.12em; text-align: center; color: var(--ink);
+    white-space: nowrap; user-select: all; font-variant-numeric: tabular-nums;
+  }
+  [data-kit='one-time-code'][data-pending] { color: var(--muted); }
+}

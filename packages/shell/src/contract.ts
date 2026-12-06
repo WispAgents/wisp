@@ -664,7 +664,15 @@ export interface ShellContext {
   /** added 2026-11-15 (additive, ADR-0065 step 13): the phone apps' computer filter, the Tasks bar's title ('all', or a
    * peer id: frame/computer-filter.ts); a list in `shell.sidebar:list` shows only that computer's rows. The browser
    * leaves it at 'all' (no control sets it there) */
-  readonly computerFilter?: { readonly value: Readable<string>; set(peer: string): void };
+  readonly computerFilter?: {
+    readonly value: Readable<string>;
+    set(peer: string): void;
+    /** added 2026-12-06 (additive, R2-05): the phone app: picking a computer opens it, as tapping it in Computers does;
+     * Current moves (and the filter with it) once it connects. Absent: `set` */
+    open?(peer: string): void;
+    /** added 2026-12-06 (additive): the computer an `open` waits on to connect (its pending state) */
+    readonly opening?: Readable<string | undefined>;
+  };
   /** added 2026-12-03 (additive): the phone app's computers as its Computers screen groups them (a wisp Cloud account's
    * name, Over SSH), in order; *Show tasks from* draws one section per group and lists no peer outside them (v1's copies
    * of an account's computers stay out). Absent: one flat list of every peer */

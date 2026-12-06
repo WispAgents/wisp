@@ -8,10 +8,8 @@ import static org.junit.Assume.assumeTrue;
 
 import java.nio.file.Files;
 import java.nio.file.Paths;
-import java.security.Security;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
-import org.bouncycastle.jce.provider.BouncyCastleProvider;
 import org.junit.BeforeClass;
 import org.junit.Test;
 
@@ -24,8 +22,9 @@ import org.junit.Test;
 public class TunnelTest {
     @BeforeClass
     public static void bc() {
-        Security.removeProvider("BC");
-        Security.insertProviderAt(new BouncyCastleProvider(), 1);
+        // FakeSshd (MINA: the computer's side, not the phone's) finds its algorithms in a JVM-wide BouncyCastle
+        java.security.Security.addProvider(new org.bouncycastle.jce.provider.BouncyCastleProvider());
+        Bc.ready(); // the phone's own path: the full BouncyCastle beside the platform's, never swapped
     }
 
     private static Tunnel tunnel(String keyFile, List<String> lines, Tunnel.HostKeys hk) throws Exception {

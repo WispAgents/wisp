@@ -3,6 +3,8 @@
 // shell the launched computer runs. Outside the apps (`npm run dev` here) a stand-in native side and the dev
 // server's mock peers stand in for the computers.
 import '@wisp/ui/styles';
+// the Computers and sign-in screens' kit parts (segmented rows, the first screen's choices, the device code): only here
+import '@wisp/ui/styles/computers';
 import { createSignal } from 'solid-js';
 import { effect } from '@wisp/client';
 import type { Shell } from '@wisp/shell';

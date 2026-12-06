@@ -20,6 +20,7 @@ import { ShellProvider } from './context.tsx';
 import { App } from './frame/App.tsx';
 import { NONE as NO_SELECTION, pruneSelect, selectAll, startSelect, toggleSelect, type ListSelection } from './frame/list-select.ts';
 import { shellUi } from './builtins.tsx';
+import { phoneShown } from './frame/computer-filter.ts';
 import { SHELL_SETTINGS, SIDE_MAX, SIDE_MIN } from './settings-decls.ts';
 import { listShown } from './frame/pane-widths.ts';
 import { keepsOverlaysOnLoad } from './frame/overlays-on-load.ts';
@@ -67,6 +68,10 @@ export interface ShellOptions {
   watchOnlyHome?: boolean;
   /** the phone app: its computers grouped by account (ShellContext.computerGroups) */
   computerGroups?: Readable<readonly ComputerGroup[]>;
+  /** the phone app: *Show tasks from* a computer opens it (ShellContext.computerFilter.open) */
+  openComputer?: (peer: string) => void;
+  /** the phone app: the computer an open waits on to connect (ShellContext.computerFilter.opening) */
+  computerOpening?: Readable<string | undefined>;
 }
 
 export interface Shell extends ShellApi {
@@ -198,6 +203,14 @@ export function createShell(o: ShellOptions): Shell {
     void p.finally(() => holdAsking.delete(key));
     return p;
   };
+  // the list's computer: on the phone app (only the Current computer syncs) it's All or the Current one; a pick left on
+  // another computer reads as the Current one, whose rows are here (R2-05: "No tasks on <Mac> yet" for good)
+  const pickedComputer = settings.get('shell.computerFilter') as Readable<string>;
+  const computerShown: Readable<string> = o.watchOnlyHome
+    ? computed(() => phoneShown(pickedComputer(), client.home()))
+    : pickedComputer;
+  // All shown on the phone app: the other online computers' lists are watched while it is (watch.ts)
+  const allComputers = computed(() => computerShown() === 'all');
   errorWords((code) => (ERROR_CODES.has(code) ? t(`shell.err.${code}`) : undefined), t('shell.pane.retry'));
   // Download where the page can't save (the Android app): the platform saves it and the toast says where (v1 #507)
   const save = platform.saveFile?.bind(platform);
@@ -270,8 +283,10 @@ export function createShell(o: ShellOptions): Shell {
       set: (id) => void settings.set('shell.projectFilter', id || 'all'),
     },
     computerFilter: {
-      value: settings.get('shell.computerFilter') as Readable<string>,
+      value: computerShown,
       set: (peer) => void settings.set('shell.computerFilter', peer || 'all'),
+      ...(o.openComputer && { open: o.openComputer }),
+      ...(o.computerOpening && { opening: o.computerOpening }),
     },
     listOrder: {
       keys: listOrder,
@@ -482,7 +497,7 @@ export function createShell(o: ShellOptions): Shell {
   }
 
   register(shellUi(context));
-  watchCoreTopics(client, client.home, self.scope, o.watchOnlyHome === true);
+  watchCoreTopics(client, client.home, self.scope, o.watchOnlyHome === true, allComputers);
   // passive: names for the harnesses above, never waking a sleeping box; again for a new home
   let namesScope: ReturnType<typeof self.scope.child> | undefined;
   self.scope.add(

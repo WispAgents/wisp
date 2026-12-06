@@ -346,11 +346,13 @@ export function HomeView(props: { readonly onBack?: () => void }): JSX.Element {
   // a goal another peer declared is no goal here: a new place forgets the pick (Done when keeps its words)
   createEffect(on(target, () => (setPicked(undefined), goals.reset(), goals.warm()), { defer: true }));
   // Ask near the limit (ADR-0177): the checks asked as New task opens and its harness or computer changes, so Send
-  // answers from what's known in its first frame
+  // answers from what's known in its first frame. Warmed after the first screen: the checks' code (the budget plugin's
+  // hold and plan parts) isn't the first screen's, and a Send before then asks them itself
   createEffect(() => {
     const a = agent() === 'auto' ? '' : agent();
     const ask = { peer: target(), agent: a, ...(account()?.id && { account: account()?.id ?? '' }) };
-    if (a) untrack(() => shell.sendHolds?.warm?.(ask));
+    const warm = (): void => shell.sendHolds?.warm?.(ask);
+    if (a) untrack(() => (shell.afterFirstScreen ? shell.afterFirstScreen(warm) : warm()));
   });
   const setGoal = (v: string | undefined): void => {
     if (v === undefined) setGoalOn(false);

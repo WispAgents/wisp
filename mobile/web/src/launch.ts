@@ -36,15 +36,16 @@ export function startHome(list: readonly Computer[], storage: StorageLike | unde
 
 export interface Launcher {
   /** runs the shell on that computer and shows its tasks, at once when it's online, else once it connects (Current
-   *  stays where it was meanwhile); false while its peer isn't there yet (a re-key landing) */
-  launch(c: { readonly id: string; readonly peer: PeerId }): boolean;
+   *  stays where it was meanwhile); false while its peer isn't there yet (a re-key landing). `switched` runs right
+   *  before the switch, only if it happens (R2-04: Tasks and Crew narrowed to a computer that never connected) */
+  launch(c: { readonly id: string; readonly peer: PeerId }, switched?: () => void): boolean;
   /** the computer you launched in this run (none before the first press) */
   readonly picked: Readable<PeerId | undefined>;
   /** the computer a launch waits on to connect: its row's pending state */
   readonly pending: Readable<PeerId | undefined>;
   /** after a wisp Cloud sign-in: launches `c` if this phone never opened a computer, once its peer is added; whether
    *  it will */
-  first(c: { readonly id: string; readonly peer: PeerId }): boolean;
+  first(c: { readonly id: string; readonly peer: PeerId }, switched?: () => void): boolean;
 }
 
 export interface LauncherOptions {
@@ -71,19 +72,21 @@ export function createLauncher(o: LauncherOptions): Launcher {
     const main = untracked(o.client.nav.nav).main;
     return main.kind === 'view' && String(main.id) === COMPUTERS_VIEW;
   };
-  const switchTo = (c: { readonly id: string; readonly peer: PeerId }): void => {
+  const switchTo = (c: { readonly id: string; readonly peer: PeerId }, switched?: () => void): void => {
+    // first (the Tasks list's computer filter): the shell run again on the switch reads it
+    switched?.();
     o.storage?.setItem(LAUNCHED, c.id);
     picked(c.peer);
     o.client.setHome(c.peer); // the same one: nothing changes, nothing runs again
   };
-  const launch = (c: { readonly id: string; readonly peer: PeerId }): boolean => {
+  const launch = (c: { readonly id: string; readonly peer: PeerId }, switched?: () => void): boolean => {
     stopWaiting();
     if (!untracked(o.client.peers.list()).includes(c.peer)) return false;
     const status = o.client.peers.status(c.peer);
     const now = untracked(status).kind;
     // online (or too old to sync, which only its own shell explains): it's Current now, its tasks in the press's frame
     if (now === 'online' || now === 'incompatible') {
-      switchTo(c);
+      switchTo(c, switched);
       if (now === 'online') o.client.nav.navigate({ t: 'home' });
       return true;
     }
@@ -99,7 +102,7 @@ export function createLauncher(o: LauncherOptions): Launcher {
       if (s.kind === 'online') {
         done = true;
         queueMicrotask(stopWaiting);
-        switchTo(c);
+        switchTo(c, switched);
         if (onComputers()) o.client.nav.navigate({ t: 'home' });
       } else if (s.kind === 'connecting' || s.kind === 'waking') tried = true;
       else if (tried) {
@@ -117,9 +120,9 @@ export function createLauncher(o: LauncherOptions): Launcher {
     picked,
     pending,
     launch,
-    first(c) {
+    first(c, switched) {
       if (o.storage?.getItem(LAUNCHED) || untracked(picked) !== undefined) return false; // you opened one before: yours stays
-      if (launch(c)) return true;
+      if (launch(c, switched)) return true;
       // just saved: its peer is added once the native side's list says so (followComputers)
       stopWaiting();
       let done = false;
@@ -127,7 +130,7 @@ export function createLauncher(o: LauncherOptions): Launcher {
         if (done || !peers.includes(c.peer)) return;
         done = true;
         // out of the list's own update; unless another launch came first (it stopped this one)
-        queueMicrotask(() => void (waiting === stopAdded && launch(c)));
+        queueMicrotask(() => void (waiting === stopAdded && launch(c, switched)));
       });
       const stopAdded = (): void => stop();
       waiting = stopAdded;

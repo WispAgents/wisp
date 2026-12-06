@@ -722,6 +722,11 @@
     animation: k-android-sheet var(--dur-medium) var(--ease-emph-out);
   }
   :root[data-platform='android'] [data-kit='sheet'][data-dragging] { transition: none; }
+  /* a bare sheet (its view brings its own head and fills it: the crew editor, ADR-0141) is the sheet's full height, its
+     body a column that never scrolls itself, edge to edge: the view's own pane scrolls and its actions stay above the
+     keyboard as the window shrinks (R2-07, R2-10: the body scrolled too, under the keyboard, and lost its paint) */
+  :root[data-platform='android'] [data-kit='sheet'][data-bare] { height: calc(100dvh - var(--sheet-top-gap)); }
+  :root[data-platform='android'] [data-kit='sheet'][data-bare] > [data-kit='dialog-body'] { display: flex; flex-direction: column; padding: var(--space-0); overflow: hidden; }
   :root[data-platform='android'] [data-kit='sheet'] > [data-kit='sheet-handle'] {
     display: block;
     flex: none;

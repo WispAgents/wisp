@@ -347,6 +347,7 @@ export const SHELL_STRINGS = {
   'shell.dest.computers': 'Computers',
   'shell.phone.allComputers': 'All computers',
   'shell.phone.pickComputer': 'Show tasks from',
+  'shell.phone.opening': 'Opening {name}…',
   'shell.phone.pickProject': 'Project',
   'shell.phone.projectsMore': 'Search, pick several or add',
   'shell.phone.search': 'Search',

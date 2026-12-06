@@ -5,6 +5,23 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+
+- **Phone app: Back closes only the menu, sheet or dialog that's open.** It also went back a page, and from the Tasks
+  ⋮ menu it left the app. A menu left open no longer stays open after you go Home and come back.
+- **Phone app: crew faces stop animating when you can't see them.** A long list of tasks with crew avatars kept the
+  phone busy (about 130% CPU while idle); now only the faces on screen breathe and blink, and none while the app is in
+  the background.
+- **Android app: the Add crew member sheet keeps its shape with the keyboard.** It opened scrolled to its bottom, its
+  buttons sat under the keyboard while you typed a name, and after the keyboard closed half of it went blank.
+- **Phone app: Tasks and Crew stay on your Current computer when another one can't connect.** Tapping an unreachable
+  computer switched them to it, with no tasks.
+- **Phone app: *Show tasks from* another computer opens it.** It said that computer had no tasks; now it switches to
+  it once it connects (the title says it's opening meanwhile), and *All computers* loads every online computer's tasks,
+  showing a loading state instead of "No tasks yet" while they come.
+- **Android app: SSH no longer briefly swaps out Android's own crypto provider**, which could break the app's secure
+  connections if a page loaded at that moment.
+
 ## [1.0.0-alpha.29] - 2026-12-06
 
 ### Added

@@ -78,3 +78,11 @@ export function computerSections(
   if (picked) out.push({ options: [picked] });
   return [...head, ...out];
 }
+
+/** The phone app's list computer (only the Current one syncs, R2-05): All, or the Current one; a pick left on another
+ *  computer (its rows never come) reads as the Current one. */
+export const phoneShown = (picked: string, home: string): string => (picked === ALL_COMPUTERS || picked === home ? picked : home);
+
+/** What picking `id` in *Show tasks from* does: All and the Current one filter; another computer opens, where the app
+ *  can open one (the phone app, R2-05), else filters. */
+export const pickDoes = (id: string, home: string, canOpen: boolean): 'open' | 'filter' => (canOpen && id !== ALL_COMPUTERS && id !== home ? 'open' : 'filter');

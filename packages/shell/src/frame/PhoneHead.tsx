@@ -11,7 +11,7 @@ import { Button, Dialog, Fab, Inline, Input, Menu, PageStatus, ProjectSelect, Ra
 import { useShell } from '../context.tsx';
 import { Slot } from '../slot.tsx';
 import { displayCombo } from '../keys.ts';
-import { computerSections, computerTitle, hasComputerFilter, knownComputer } from './computer-filter.ts';
+import { computerSections, computerTitle, hasComputerFilter, knownComputer, pickDoes } from './computer-filter.ts';
 import { openSwitcher } from './project-switch.ts';
 import { useAccount, useHeadChips } from './Sidebar.tsx';
 import { computed } from '@wisp/client';
@@ -28,9 +28,14 @@ function useComputers() {
   const all = (): string => shell.t('shell.phone.allComputers');
   // the phone app's groups (a wisp Cloud account's computers, Over SSH): one section each, as its Computers screen
   const groups = useSignal(shell.computerGroups ?? (() => undefined));
+  const opening = useSignal(shell.computerFilter?.opening ?? (() => undefined));
   const sections = () => computerSections(pick(), peers(), name, all(), groups());
   return {
-    title: (): string => computerTitle(pick(), peers(), name, all()),
+    // a computer being opened from here: its name, said as opening, until it connects (Current moves) or doesn't
+    title: (): string => {
+      const going = opening();
+      return going ? shell.t('shell.phone.opening', { name: name(going) || going }) : computerTitle(pick(), peers(), name, all());
+    },
     sections,
     /** iOS's pull-down: the same choices, the one shown checked, a line between groups */
     menu: (): MenuEntry[] => {
@@ -43,7 +48,13 @@ function useComputers() {
     on: (): string => knownComputer(pick(), peers()),
     /** more than one computer: the title is the filter */
     filters: (): boolean => hasComputerFilter(peers()),
-    set: (id: string): void => shell.computerFilter?.set(id),
+    // another computer opens it (R2-05: only the Current computer syncs, so filtering to one showed none of its tasks);
+    // All, or the Current one, is a filter
+    set: (id: string): void => {
+      const f = shell.computerFilter;
+      if (f?.open && pickDoes(id, shell.client.home(), true) === 'open') f.open(id);
+      else f?.set(id);
+    },
   };
 }
 

@@ -171,3 +171,24 @@ test('an_ssh_failure_reads_as_its_reason: the key refused asks for the password,
   assert.equal(sshFailure('This computer’s key changed: it is now SHA256:abc.'), 'keyChanged');
   assert.equal(sshFailure('wisp didn’t start: exit 127'), 'other');
 });
+
+// R2-01: with a menu, sheet or dialog open, Back closed it AND went back a page (from the Tasks ⋮ menu, out of the app)
+test('Back with a menu, sheet or dialog open closes only that: no page back, never out of the app', () => {
+  const bridge = fakeBridge();
+  const client = createClient({ clientId: 'p', build: 'test', home: PHONE, width: 390 });
+  client.nav.navigate({ t: 'openTask', id: 'ssh-a:s1' as SessionId });
+  let layers = 2; // a Stop dialog over the task's ⋮ sheet
+  const closeTop = (): boolean => layers > 0 && (layers--, true);
+  back(client, bridge, undefined, closeTop);
+  back(client, bridge, undefined, closeTop);
+  assert.equal(layers, 0, 'each Back closed one overlay');
+  assert.equal(client.nav.nav().main.kind, 'task', 'and the task stayed open under them');
+  back(client, bridge, undefined, closeTop);
+  assert.equal(client.nav.nav().main.kind, 'home', 'nothing open: Back closes the task');
+  layers = 1; // the Tasks ⋮ menu on the list
+  back(client, bridge, undefined, closeTop);
+  assert.equal(bridge.leaves, 0, 'the menu closed and the app stayed');
+  back(client, bridge, undefined, closeTop);
+  assert.equal(bridge.leaves, 1);
+  client.dispose();
+});

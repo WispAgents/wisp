@@ -62,3 +62,35 @@ test('the_phone_watches_only_the_current_computers_shared_topics', () => {
   owner.dispose();
   expect(watched()).toEqual([]);
 });
+
+// R2-05: since only the Current computer syncs, *All computers* showed only its tasks. While All is shown the phone also
+// watches each other online computer's task list (passive), and lets them go at once when it isn't.
+test('all_computers_watches_the_other_online_computers_lists_while_shown_r2_05', () => {
+  const list = signal<readonly PeerId[]>(['cloud', 'mac', 'laptop'] as PeerId[]);
+  const home = signal<PeerId>('cloud' as PeerId);
+  const all = signal(false);
+  const status = new Map([['cloud', signal({ kind: 'online' })], ['mac', signal({ kind: 'online' })], ['laptop', signal({ kind: 'asleep' })]]);
+  const live = new Map<string, number>();
+  const passive: string[] = [];
+  const released: string[] = [];
+  const watch = (peer: PeerId, topic: string, scope: Scope, opts?: { passive?: boolean }): void => {
+    const k = `${peer}/${topic}`;
+    if (opts?.passive) passive.push(k);
+    live.set(k, (live.get(k) ?? 0) + 1);
+    scope.add(() => live.set(k, (live.get(k) ?? 1) - 1));
+  };
+  const client = { peers: { list: () => list, watch, status: (p: PeerId) => status.get(p), release: (p: PeerId) => released.push(p) } } as unknown as Client;
+  const owner = createScope('test');
+  watchCoreTopics(client, home, owner, true, all);
+  const watched = (): string[] => [...live].filter(([, n]) => n > 0).map(([k]) => k).filter((k) => !k.startsWith('cloud/'));
+  expect(watched()).toEqual([]);
+  all(true);
+  expect(watched()).toEqual(['mac/list']);
+  expect(passive).toContain('mac/list');
+  status.get('laptop')?.({ kind: 'online' }); // it woke: joins
+  expect(new Set(watched())).toEqual(new Set(['mac/list', 'laptop/list']));
+  all(false);
+  expect(watched()).toEqual([]);
+  expect(new Set(released)).toEqual(new Set(['mac', 'laptop']));
+  owner.dispose();
+});

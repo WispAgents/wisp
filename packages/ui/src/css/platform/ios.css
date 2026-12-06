@@ -753,6 +753,8 @@
   :root[data-platform='ios'] [data-kit='sheet'] [data-kit='dialog-title'] { font: var(--type-headline); letter-spacing: normal; color: var(--on-surface); }
   :root[data-platform='ios'] [data-kit='sheet'] > [data-kit='dialog-description'] { margin: var(--space-0); padding: var(--space-0) var(--inset) var(--space-4); font: var(--type-subhead); color: var(--on-surface-var); }
   :root[data-platform='ios'] [data-kit='sheet'] > [data-kit='dialog-body'] { padding: var(--space-0) var(--inset); font: var(--type-body); color: var(--on-surface); }
+  /* a bare sheet (its view fills it: the crew editor): its body a column that never scrolls itself, edge to edge (R2-07) */
+  :root[data-platform='ios'] [data-kit='sheet'][data-bare] > [data-kit='dialog-body'] { display: flex; flex-direction: column; padding: var(--space-0); overflow: hidden; }
   :root[data-platform='ios'] [data-kit='sheet'] > [data-kit='dialog-foot'] { margin: var(--space-0); padding: var(--space-4) var(--inset); gap: var(--bar-button-gap); }
   :root[data-platform='ios'] [data-kit='sheet'] > [data-kit='dialog-foot'] > [data-kit='button'] { flex: 1 1 0; }
   :root[data-platform='ios'] [data-kit='dialog-positioner'][data-sheet][data-size='xl'] { padding: var(--space-0); }
