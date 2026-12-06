@@ -7,6 +7,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **An MCP event trigger fed by a stream never hands back a cursor from before an event it already ran.** The
+  stream's cursor moves before the event reaches the triggers, so a poll at that moment carries the new one.
 - The iPhone app no longer opens on a blank white screen: its own native plugin (computers, links, sharing) was never registered.
 
 ## [1.0.0-alpha.30] - 2026-12-06
