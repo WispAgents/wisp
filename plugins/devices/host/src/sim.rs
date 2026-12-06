@@ -10,7 +10,7 @@ use tokio::net::TcpStream;
 use tokio::net::tcp::OwnedWriteHalf;
 use wisp_devices_core::{hid, ws};
 use wisp_kernel::{Ctx, Result, WireError};
-use wisp_proc::{ChildHandle, Proc, SpawnOpts, Stream};
+use wisp_proc::{ChildHandle, Env, Proc, SpawnOpts, Stream};
 
 pub fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
@@ -48,10 +48,10 @@ impl std::fmt::Debug for Sim {
 
 impl Sim {
     /// Starts serve-sim for `udid` (`node <script>`), waits for its ready line, and opens its input channel.
-    pub async fn start(ctx: &Ctx, proc: &Proc, node: &str, script: &str, udid: &str) -> Result<Arc<Self>> {
+    pub async fn start(ctx: &Ctx, proc: &Proc, env: Env, node: &str, script: &str, udid: &str) -> Result<Arc<Self>> {
         let port = free_port().await?;
         let args: Vec<String> = [script, "--no-preview", "-q", "-p", &port.to_string(), udid].iter().map(|s| (*s).to_owned()).collect();
-        let opts = SpawnOpts { no_stdin: true, scope: Some(ctx.scope().clone()), ..SpawnOpts::default() };
+        let opts = SpawnOpts { env, no_stdin: true, scope: Some(ctx.scope().clone()), ..SpawnOpts::default() };
         let child = proc.spawn(node, &args, opts).map_err(|e| WireError::unavailable(format!("serve-sim didn't start: {e}")))?;
         let (handle, mut rx) = child.split();
         let ready = tokio::time::timeout(READY, async {
@@ -111,6 +111,13 @@ impl Sim {
             v.get("orientation").and_then(serde_json::Value::as_str).unwrap_or("portrait").clone_into(&mut s.orientation);
         }
         sim.connect(ctx).await?;
+        // serve-sim knows only the orientations it set: a device left turned (by an earlier serve-sim, by the
+        // Simulator's own menu) would show turned while it says portrait, and touches would land wrong. It's put the way
+        // serve-sim believes, so the frame, the touches and the device agree from the start.
+        let o = lock(&sim.screen).orientation.clone();
+        if let Some(m) = hid::rotate(if o.is_empty() { "portrait" } else { &o }) {
+            let _ = sim.send(ctx, &[m]).await;
+        }
         Ok(sim)
     }
 
@@ -124,7 +131,8 @@ impl Sim {
 
     /// Opens the input channel; a reader keeps the screen's size current and answers pings.
     async fn connect(&self, ctx: &Ctx) -> Result<()> {
-        let mut tcp = TcpStream::connect(("127.0.0.1", self.port)).await.map_err(|e| WireError::unavailable(format!("serve-sim's input: {e}")))?;
+        let mut tcp =
+            TcpStream::connect(("127.0.0.1", self.port)).await.map_err(|e| WireError::unavailable(format!("serve-sim's input: {e}")))?;
         let host = format!("127.0.0.1:{}", self.port);
         tcp.write_all(ws::handshake(&host, &format!("/helper/{}/ws", self.udid)).as_bytes()).await.map_err(io)?;
         let mut buf = Vec::new();
@@ -186,6 +194,12 @@ impl Sim {
 
     /// Sends input messages in order; a dropped channel is opened again once.
     pub async fn send(&self, ctx: &Ctx, msgs: &[Vec<u8>]) -> Result<()> {
+        self.send_paced(ctx, msgs, Duration::ZERO).await
+    }
+
+    /// The same, `gap` apart: the Simulator drops key events that come back to back (serve-sim's own `type` waits
+    /// 4 ms between them).
+    pub async fn send_paced(&self, ctx: &Ctx, msgs: &[Vec<u8>], gap: Duration) -> Result<()> {
         for attempt in 0..2 {
             if self.conn.lock().await.is_none() {
                 self.connect(ctx).await?;
@@ -193,7 +207,10 @@ impl Sim {
             let mut g = self.conn.lock().await;
             let Some(w) = g.as_mut() else { continue };
             let mut ok = true;
-            for m in msgs {
+            for (i, m) in msgs.iter().enumerate() {
+                if !gap.is_zero() && i > 0 {
+                    tokio::time::sleep(gap).await;
+                }
                 if w.write_all(&ws::frame(m, mask())).await.is_err() {
                     ok = false;
                     break;

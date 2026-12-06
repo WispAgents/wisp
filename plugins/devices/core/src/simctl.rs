@@ -36,7 +36,14 @@ pub fn devices(list: &Value) -> Vec<Device> {
                 Some("Booting") => Power::Booting,
                 _ => Power::Shutdown,
             };
-            out.push(Device { id: format!("ios:{udid}"), platform: Platform::Ios, kind: Kind::Simulator, name: name.to_owned(), os: os.clone(), power });
+            out.push(Device {
+                id: format!("ios:{udid}"),
+                platform: Platform::Ios,
+                kind: Kind::Simulator,
+                name: name.to_owned(),
+                os: os.clone(),
+                power,
+            });
         }
     }
     let rank = |p: Power| match p {
@@ -56,8 +63,11 @@ pub fn udid(id: &str) -> Option<&str> {
 
 /// A bundle id as `simctl` takes one: letters, digits, dots, dashes and underscores.
 pub fn bundle(app: &str) -> Option<&str> {
-    (!app.is_empty() && app.len() <= 200 && !app.starts_with('-') && app.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_')))
-        .then_some(app)
+    (!app.is_empty()
+        && app.len() <= 200
+        && !app.starts_with('-')
+        && app.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_')))
+    .then_some(app)
 }
 
 /// The privacy services `simctl privacy` knows.
@@ -115,7 +125,9 @@ pub fn control(udid: &str, action: &str, value: &str, app: &str, service: &str) 
             Ok((s(&["privacy", udid, value, service, app]), None))
         }
         "url" => {
-            let ok = value.split_once(':').is_some_and(|(scheme, _)| !scheme.is_empty() && scheme.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.')));
+            let ok = value.split_once(':').is_some_and(|(scheme, _)| {
+                !scheme.is_empty() && scheme.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'))
+            });
             if !ok || value.starts_with('-') {
                 return Err("A link has a scheme (https://…, myapp://…).".into());
             }

@@ -19,6 +19,27 @@ pub fn touch(phase: &str, x: f64, y: f64) -> Option<Vec<u8>> {
     Some(msg(0x03, &json!({ "type": phase, "x": x.clamp(0.0, 1.0), "y": y.clamp(0.0, 1.0) })))
 }
 
+/// A point as the user sees the screen (turned to `orientation`) → the same point on the device's portrait frame,
+/// which is what serve-sim's touches are in (its CLI maps the same way).
+pub fn upright(orientation: &str, x: f64, y: f64) -> (f64, f64) {
+    match orientation {
+        "landscape_left" => (y, 1.0 - x),
+        "landscape_right" => (1.0 - y, x),
+        "portrait_upside_down" => (1.0 - x, 1.0 - y),
+        _ => (x, y),
+    }
+}
+
+/// How far a page turns the portrait frame to show it as the user sees it, in degrees clockwise.
+pub fn turn(orientation: &str) -> i32 {
+    match orientation {
+        "landscape_left" => 90,
+        "landscape_right" => -90,
+        "portrait_upside_down" => 180,
+        _ => 0,
+    }
+}
+
 /// The buttons serve-sim presses by name.
 pub const BUTTONS: &[&str] = &["home", "lock", "siri", "volumeUp", "volumeDown", "app_switcher"];
 
@@ -83,6 +104,17 @@ mod tests {
         assert_eq!(rotate("landscape_left").map(|m| m[0]), Some(0x07));
         assert!(rotate("sideways").is_none());
         assert_eq!(scroll(0.0, -0.2, 0.5, 0.5).map(|m| m[0]), Some(0x0b));
+    }
+
+    #[test]
+    fn a_point_seen_turned_lands_on_the_portrait_frame() {
+        // the top-left corner as seen, in each orientation
+        assert_eq!(upright("portrait", 0.0, 0.0), (0.0, 0.0));
+        assert_eq!(upright("landscape_left", 0.0, 0.0), (0.0, 1.0));
+        assert_eq!(upright("landscape_right", 0.0, 0.0), (1.0, 0.0));
+        assert_eq!(upright("portrait_upside_down", 0.0, 0.0), (1.0, 1.0));
+        assert_eq!(upright("landscape_left", 0.5, 0.5), (0.5, 0.5), "the middle stays");
+        assert_eq!((turn("landscape_left"), turn("portrait")), (90, 0));
     }
 
     #[test]

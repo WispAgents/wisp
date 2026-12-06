@@ -24,7 +24,7 @@ use wisp_devices_core::{apps, hid, keys, mjpeg, simctl};
 use wisp_kernel::http::{Request, Response, Route};
 use wisp_kernel::services::Paths;
 use wisp_kernel::{Ctx, Manifest, Plugin, Result, Setup, WireError};
-use wisp_proc::{ExecOpts, ExecResult, Proc};
+use wisp_proc::{Env, ExecOpts, ExecResult, Proc};
 
 use crate::sim::{Sim, lock};
 
@@ -34,11 +34,15 @@ type Slot = Arc<OnceLock<Arc<State>>>;
 const IDLE: Duration = Duration::from_secs(120);
 const SIMCTL: Duration = Duration::from_secs(60);
 const INSTALL: Duration = Duration::from_secs(300);
+/// Between key events (serve-sim's own `type` waits as long): back to back, the Simulator drops some.
+const KEY_GAP: Duration = Duration::from_millis(4);
 
 struct State {
     ctx: Ctx,
     proc: Proc,
     home: PathBuf,
+    /// what simctl (and serve-sim, which runs it) needs: see [`developer_env`]
+    env: Env,
     sims: tokio::sync::Mutex<HashMap<String, Arc<Sim>>>,
     /// one install at a time
     install: tokio::sync::Mutex<()>,
@@ -54,6 +58,15 @@ fn on(ctx: &Ctx) -> bool {
 
 const OFF: &str = "Devices is off: switch it on in Settings (devices.on).";
 const NO_MAC: &str = "The iOS Simulator needs a Mac with Xcode.";
+
+/// `xcrun simctl` is Xcode's, not the Command Line Tools': when `xcode-select` points at the tools (a common
+/// setup: Homebrew installs them) and `DEVELOPER_DIR` isn't set, wisp points it at Xcode itself.
+fn developer_env(set: Option<&str>, selected: Option<&str>, xcode_exists: bool) -> Env {
+    let tools = selected.is_none_or(|p| p.trim_end().ends_with("CommandLineTools"));
+    if set.is_none() && tools && xcode_exists { Env::default().with("DEVELOPER_DIR", XCODE) } else { Env::default() }
+}
+
+const XCODE: &str = "/Applications/Xcode.app/Contents/Developer";
 
 fn udid_of(id: &str) -> Result<String> {
     simctl::udid(id).map(str::to_owned).ok_or_else(|| WireError::invalid(format!("No device \"{id}\" (ios:<udid>).")))
@@ -71,7 +84,8 @@ impl State {
     }
 
     async fn run(&self, bin: &str, args: &[String], input: Option<Vec<u8>>, wait: Duration) -> Result<ExecResult> {
-        let opts = ExecOpts { input, timeout: Some(wait), scope: Some(self.ctx.scope().clone()), ..ExecOpts::default() };
+        let opts =
+            ExecOpts { env: self.env.clone(), input, timeout: Some(wait), scope: Some(self.ctx.scope().clone()), ..ExecOpts::default() };
         self.proc.exec(bin, args, opts).await.map_err(|e| WireError::unavailable(format!("{bin}: {e}")))
     }
 
@@ -99,7 +113,9 @@ impl State {
                 Ok(v) => out.devices = simctl::devices(&v),
                 Err(_) => out.hints.push("simctl's list didn't read as JSON.".to_owned()),
             },
-            _ => out.hints.push("Install Xcode (App Store), open it once, then add a simulator in Xcode → Settings → Components.".to_owned()),
+            _ => {
+                out.hints.push("Install Xcode (App Store), open it once, then add a simulator in Xcode → Settings → Components.".to_owned())
+            }
         }
         if out.devices.is_empty() && out.hints.is_empty() {
             out.hints.push("No iOS simulators: add one in Xcode → Settings → Components.".to_owned());
@@ -118,12 +134,20 @@ impl State {
 
     /// serve-sim's script, installed into `<home>/tools/serve-sim-<version>` the first time.
     async fn serve_sim(&self) -> Result<(String, String)> {
-        let node = self.proc.which("node", None).await.ok_or_else(|| WireError::unavailable("Devices needs Node 20 or newer (nodejs.org) for serve-sim."))?;
+        let node = self
+            .proc
+            .which("node", None)
+            .await
+            .ok_or_else(|| WireError::unavailable("Devices needs Node 20 or newer (nodejs.org) for serve-sim."))?;
         let dir = self.home.join("tools").join(format!("serve-sim-{}", api::SERVE_SIM_VERSION));
         let script = dir.join("node_modules/serve-sim/dist/serve-sim.js");
         let _g = self.install.lock().await;
         if !tokio::fs::try_exists(&script).await.unwrap_or(false) {
-            let npm = self.proc.which("npm", None).await.ok_or_else(|| WireError::unavailable("Devices needs npm (it comes with Node) to install serve-sim."))?;
+            let npm = self
+                .proc
+                .which("npm", None)
+                .await
+                .ok_or_else(|| WireError::unavailable("Devices needs npm (it comes with Node) to install serve-sim."))?;
             tracing::info!(target: "wisp.devices", version = api::SERVE_SIM_VERSION, "installing serve-sim");
             tokio::fs::create_dir_all(&dir).await.map_err(|e| WireError::internal(format!("{}: {e}", dir.display())))?;
             let args = vec![
@@ -137,7 +161,8 @@ impl State {
             ];
             let r = self.run(&npm.display().to_string(), &args, None, INSTALL).await?;
             if !r.exit.success() || !tokio::fs::try_exists(&script).await.unwrap_or(false) {
-                let why: String = String::from_utf8_lossy(&r.stderr).trim().chars().rev().take(400).collect::<Vec<_>>().into_iter().rev().collect();
+                let why: String =
+                    String::from_utf8_lossy(&r.stderr).trim().chars().rev().take(400).collect::<Vec<_>>().into_iter().rev().collect();
                 return Err(WireError::unavailable(format!("serve-sim didn't install: {why}")));
             }
         }
@@ -152,7 +177,7 @@ impl State {
             return Ok(s.clone());
         }
         let (node, script) = self.serve_sim().await?;
-        let s = Sim::start(&self.ctx, &self.proc, &node, &script, udid).await?;
+        let s = Sim::start(&self.ctx, &self.proc, self.env.clone(), &node, &script, udid).await?;
         tracing::info!(target: "wisp.devices", udid, port = s.port, "simulator on show");
         sims.insert(udid.to_owned(), s.clone());
         Ok(s)
@@ -169,10 +194,22 @@ impl State {
     async fn input(&self, a: api::InputArgs) -> Result<()> {
         let udid = udid_of(&a.id)?;
         let value = a.value.unwrap_or_default();
+        let sim = self.shown(&udid).await?;
+        let orientation = lock(&sim.screen).orientation.clone();
+        let (x, y) = hid::upright(&orientation, a.x.unwrap_or(0.5), a.y.unwrap_or(0.5));
+        let (dx, dy) = match hid::turn(&orientation) {
+            90 => (a.dy.unwrap_or(0.0), -a.dx.unwrap_or(0.0)),
+            -90 => (-a.dy.unwrap_or(0.0), a.dx.unwrap_or(0.0)),
+            180 => (-a.dx.unwrap_or(0.0), -a.dy.unwrap_or(0.0)),
+            _ => (a.dx.unwrap_or(0.0), a.dy.unwrap_or(0.0)),
+        };
         let msgs: Vec<Vec<u8>> = match a.kind.as_str() {
-            "touch" => vec![hid::touch(a.phase.as_deref().unwrap_or_default(), a.x, a.y).ok_or_else(|| WireError::invalid("A touch is begin, move or end, at x,y in 0..1."))?],
+            "touch" => vec![
+                hid::touch(a.phase.as_deref().unwrap_or_default(), x, y)
+                    .ok_or_else(|| WireError::invalid("A touch is begin, move or end, at x,y in 0..1."))?,
+            ],
             "button" => vec![hid::button(&value).ok_or_else(|| WireError::invalid(format!("No button \"{value}\".")))?],
-            "scroll" => vec![hid::scroll(a.dx, a.dy, a.x, a.y).ok_or_else(|| WireError::invalid("A scroll is dx,dy at x,y."))?],
+            "scroll" => vec![hid::scroll(dx, dy, x, y).ok_or_else(|| WireError::invalid("A scroll is dx,dy at x,y."))?],
             "key" => {
                 let usage = keys::named(&value).ok_or_else(|| WireError::invalid(format!("No key \"{value}\".")))?;
                 [true, false].map(|down| hid::key(keys::Key { down, usage })).to_vec()
@@ -189,8 +226,8 @@ impl State {
             }
             other => return Err(WireError::invalid(format!("No input \"{other}\" (touch, button, text, key, scroll)."))),
         };
-        let s = self.shown(&udid).await?;
-        s.send(&self.ctx, &msgs).await
+        let gap = if matches!(a.kind.as_str(), "text" | "key") { KEY_GAP } else { Duration::ZERO };
+        sim.send_paced(&self.ctx, &msgs, gap).await
     }
 
     async fn control(&self, a: api::ControlArgs) -> Result<()> {
@@ -210,8 +247,9 @@ impl State {
                 Ok(())
             }
             action => {
-                let (args, input) = simctl::control(&udid, action, &value, a.app.as_deref().unwrap_or_default(), a.service.as_deref().unwrap_or_default())
-                    .map_err(WireError::invalid)?;
+                let (args, input) =
+                    simctl::control(&udid, action, &value, a.app.as_deref().unwrap_or_default(), a.service.as_deref().unwrap_or_default())
+                        .map_err(WireError::invalid)?;
                 let r = self.simctl(args, input).await?;
                 if r.exit.success() {
                     Ok(())
@@ -351,7 +389,14 @@ impl Plugin for DevicesPlugin {
                 st.live()?;
                 let s = st.open(&udid_of(&a.id)?).await?;
                 let sc = lock(&s.screen).clone();
-                Ok(Opened { stream: format!("/api/devices/{}/stream", a.id), width: sc.width, height: sc.height })
+                let turn = hid::turn(&sc.orientation);
+                Ok(Opened {
+                    stream: format!("/api/devices/{}/stream", a.id),
+                    width: sc.width,
+                    height: sc.height,
+                    orientation: sc.orientation,
+                    turn,
+                })
             }
         });
         let sl = slot.clone();
@@ -398,7 +443,25 @@ impl Plugin for DevicesPlugin {
         s.on_start(move |ctx| async move {
             let proc = ctx.service::<Proc>()?.as_ref().clone();
             let home = ctx.service::<Paths>()?.home().to_owned();
-            let st = Arc::new(State { ctx: ctx.clone(), proc, home, sims: tokio::sync::Mutex::default(), install: tokio::sync::Mutex::default() });
+            let env = if cfg!(target_os = "macos") {
+                let selected = proc
+                    .exec("xcode-select", &["-p".to_owned()], ExecOpts { timeout: Some(Duration::from_secs(5)), ..ExecOpts::default() })
+                    .await
+                    .ok();
+                let selected = selected.filter(|r| r.exit.success()).map(|r| r.stdout_text());
+                let set = std::env::var("DEVELOPER_DIR").ok();
+                developer_env(set.as_deref(), selected.as_deref(), tokio::fs::try_exists(XCODE).await.unwrap_or(false))
+            } else {
+                Env::default()
+            };
+            let st = Arc::new(State {
+                ctx: ctx.clone(),
+                proc,
+                home,
+                env,
+                sims: tokio::sync::Mutex::default(),
+                install: tokio::sync::Mutex::default(),
+            });
             let _ = slot.set(st.clone());
             ctx.spawn(async move {
                 let mut tick = tokio::time::interval(Duration::from_secs(30));
@@ -424,6 +487,15 @@ mod tests {
         assert_eq!(m.id, api::PLUGIN_ID);
         let on = m.settings().into_iter().find(|s| s.key == api::SETTING_ON);
         assert_eq!(on.and_then(|s| s.default), Some(json!(false)), "off by default (D-0023)");
+    }
+
+    #[test]
+    fn simctl_runs_from_xcode_when_the_command_line_tools_are_selected() {
+        let dev = |e: Env| e.set.into_iter().find(|(k, _)| k == "DEVELOPER_DIR").map(|(_, v)| v);
+        assert_eq!(dev(developer_env(None, Some("/Library/Developer/CommandLineTools\n"), true)).as_deref(), Some(XCODE));
+        assert_eq!(dev(developer_env(None, Some("/Applications/Xcode-beta.app/Contents/Developer"), true)), None, "the user's pick stands");
+        assert_eq!(dev(developer_env(Some("/x"), Some("/Library/Developer/CommandLineTools"), true)), None, "their DEVELOPER_DIR too");
+        assert_eq!(dev(developer_env(None, Some("/Library/Developer/CommandLineTools"), false)), None, "no Xcode: list says so");
     }
 
     #[test]

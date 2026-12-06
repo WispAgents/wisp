@@ -15,6 +15,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   rotate) and a console with errors and failed requests. Agents drive the same preview with `wisp_preview` (suggest
   opening it, go to a page, reload, set the size, read the logs, run, stop, attach a server). Apps in My Stuff open
   in Design mode from their card in a chat or from their menu (*Edit in Design mode*). ADR-0180.
+- **Devices in Design mode (off by default: Settings → All settings → `devices.on`; needs a Mac with Xcode and
+  Node).** The stage's menu shows the app or any iOS Simulator, live, booting it if it's off. Click to tap, drag to
+  swipe, scroll, and type or paste on it. The bar has Home, Rotate, and controls for light or dark appearance, a
+  mocked location, a test push to any installed app, granting or revoking a permission, and opening a link. Pin,
+  Area and Shot work on the device and name the element under the mark. Agents get the same as `devices.*` tools.
+  wisp installs serve-sim (pinned) the first time a simulator is shown. Android comes next. ADR-0181.
 - **iPhone app: Continue with Apple.** wisp Cloud's sign-in on the iPhone offers Apple first, then GitHub and Google.
 
 ### Fixed

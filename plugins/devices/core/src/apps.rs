@@ -9,7 +9,8 @@ pub fn apps(list: &Value) -> Vec<App> {
         .iter()
         .filter(|(_, v)| v.get("IsHidden").and_then(Value::as_i64) != Some(1) && v.get("IsHidden").and_then(Value::as_bool) != Some(true))
         .map(|(id, v)| {
-            let name = ["CFBundleDisplayName", "CFBundleName"].iter().find_map(|k| v.get(*k).and_then(Value::as_str)).unwrap_or(id).to_owned();
+            let name =
+                ["CFBundleDisplayName", "CFBundleName"].iter().find_map(|k| v.get(*k).and_then(Value::as_str)).unwrap_or(id).to_owned();
             let user = v.get("ApplicationType").and_then(Value::as_str) == Some("User");
             (user, App { id: id.clone(), name })
         })

@@ -216,6 +216,9 @@ turn. When a screen or feature contradicts one, that's a bug: fix it toward the 
   task's head gives the task full screen: no task list, the chat narrow on the left, the app on the right. Undock
   and Dock move the preview between its own window and the main one. Pin, Area, Draw and Shot make notes that go to
   the agent as one round. The agent has full control of the preview (`wisp_preview`), and My Stuff apps open in it.
+- **Devices is option A, inside Design mode, on pinned open-source helpers** (owner, 2026-12-06; ADR-0181): serve-sim
+  for the iOS Simulator, scrcpy-server for an Android emulator or phone. The stage's target menu picks the app or a
+  device; the device's controls join the bar; pins work on it.
   The head's Design is a pen nib, not the Preview's monitor, with the word Design beside it while there is room,
   boxed like Ship. Off by default.
 
@@ -597,6 +600,11 @@ turn. When a screen or feature contradicts one, that's a bug: fix it toward the 
     and version; jump ≥ `budget.burnWatch`, both ≥ 2M tokens), Settings → Usage rates + card (mock `MOCK_BURN=1`).
   - [x] TRY-38 Pin (11-30, ADR-0151): `accounts.upgrade {agent, version}` installs that version the way it was
     installed (self-updating/Homebrew: the command to run), the burn card's Pin + confirm; versions recorded as numbers
+- [x] Devices, iOS Simulator (12-06, ADR-0181): `plugins/devices/{api,core,host}` (serve-sim per simulator, MJPEG
+  route, WebSocket input, simctl controls, ax tree), Design's target menu, device bar, screen and control dialogs
+  (`plugins/design/ui/src/DeviceStage.tsx`), kit `DeviceScreen`. Checked in the real app on a booted iPhone 17: list,
+  open, tap, type (fast, every letter), Home, rotate, light/dark, a test push, Pin and Area notes with their element.
+- [ ] Devices, Android (ADR-0181): scrcpy-server over adb (emulator and phone), H.264 through WebCodecs, the same bar.
 - [x] Design mode (12-06, ADR-0180): `plugins/design/ui` (the stage, pins, notes, tray, head button, Edit in Design
   mode), wisp.terminal's preview state, `design.js` and `wisp_preview`, the shell's `ViewDef.focus`, `popOut` and
   `?window=side`, kit `DesignStage`/`SoloPane`/`HeadButton`/`StuffBlockAct`. Checked in the real app with a real Claude

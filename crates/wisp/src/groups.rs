@@ -19,7 +19,7 @@ pub struct Where {
     pub user_home: PathBuf,
 }
 
-pub const DEFAULT: [&str; 55] = [
+pub const DEFAULT: [&str; 56] = [
     "cli",
     "events",
     "threads",

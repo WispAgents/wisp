@@ -1,6 +1,8 @@
 # ADR-0181: Devices: a live simulator, emulator or phone beside the chat
 
-- Status: proposed (waiting for the owner's pick of `design/mockups/devices.html`, A, B or C, and of the engine)
+- Status: accepted (the owner, 2026-12-06: "Build Devices as option A (inside Design mode), using pinned open-source
+  helpers: serve-sim for iOS and scrcpy-server for Android"). The iOS Simulator is built; Android (scrcpy-server) is
+  next, on the same contract.
 - Date: 2026-12-06
 - Source: the owner, 2026-12-06: "have the same for emulators simulators similar to t3code ("Devices"): it streams a
   live iOS Simulator, Android emulator or real Android phone into the right panel. You can tap, drag and type on it,
@@ -27,7 +29,43 @@ adb. A live, interactive stream is what neither ships as a library:
   the same for an emulator or a real phone. The browser decodes H.264 with WebCodecs (Chrome, Safari 17+, WebKitGTK
   with gst; wisp's desktop app is WebKit on macOS).
 
-## Decision (proposed; the layout waits on the owner's pick)
+## Decision
+
+What was built first (the iOS Simulator), and where it differs from the proposal below it:
+
+1. **`wisp.devices` is a backend plugin** (`plugins/devices/{api,core,host}`), off by default (`devices.on`, D-0023).
+   Its face is Design mode's: the stage's target menu (the app, or a simulator) and the device's bar and screen are in
+   `plugins/design/ui` (DeviceStage.tsx), calling `devices.*` commands the way the stage already calls `terminal.*`.
+   No new extension point: the commands are the contract, and any plugin (or agent) can call them. A
+   `design.target` point comes when a second kind of target needs its own face.
+2. **iOS engine: serve-sim 0.1.49** (npm, Apache-2.0, Evan Bacon), pinned in `wisp-devices-api::SERVE_SIM_VERSION`
+   and installed on first use with npm into `<wisp home>/tools/serve-sim-<version>` (never linked into wisp; it needs
+   Node 20+, which every harness CLI already brings). The host runs one per simulator shown (`node serve-sim.js
+   --no-preview -q -p <port> <udid>`, a child in the plugin's scope), stops it after 2 min with no page watching, and
+   points `DEVELOPER_DIR` at Xcode.app when `xcode-select` names the Command Line Tools (whose `xcrun` has no simctl).
+3. **The stream** is serve-sim's MJPEG passed through `GET /api/devices/:id/stream` (an `<img>` shows it; the same
+   origin, so the user's own session reads it). Frames never touch the store. The route drops what a slow page would
+   only fall behind on (two frames in flight at most). Instead of a WebSocket topic: MJPEG is what serve-sim gives,
+   an image element decodes it off the main thread, and nothing new crosses the wire protocol.
+4. **Input** (`devices.input`: touch begin/move/end, button, text, key, scroll) goes down serve-sim's WebSocket, which
+   wisp opens itself (`core::ws`: the client side of RFC 6455, masked binary frames; no new crate). Places are
+   fractions of the screen as the user sees it; the host maps them onto the upright frame for the orientation
+   (`core::hid::upright`, as serve-sim's own CLI does). Keys go 4 ms apart (back to back, the Simulator drops some);
+   the page queues inputs in order, gathers typing made while a call is out into one, and keeps only a drag's newest
+   unsent move.
+5. **Controls** (`devices.control`): home and rotate through serve-sim; appearance, location, push (`aps` required,
+   ≤ 4 KB, the payload on stdin), permission (grant, revoke, reset per service and bundle id) and open-a-link through
+   `xcrun simctl`, each argument checked in `core::simctl` (a udid is hex and dashes, a bundle id never starts with
+   `-`). On start the device is put in the orientation serve-sim believes, so a device left turned can't show
+   sideways with touches landing wrong.
+6. **Pins on a device**: Pin, Area and Shot (no Draw). `devices.ui` is the screen's accessibility tree (serve-sim's
+   `ax`, frames in points as seen); it's read when Pin or Area is picked (the screen holds still then), so a mark names
+   its element at once: `StaticText "Find …"`, its frame and its accessibility id as the selector. The note is the
+   same message the page's script sends (`model.ts pinOf`), with the device (`iPhone 17 · iOS 27.2 simulator`) as its
+   app and a PNG of the screen with the mark drawn on it.
+7. **Agents** get every `devices.*` command as an MCP tool (the catalogue), `devices:*` on `agent:session`.
+
+The proposal as written before the pick, kept for Android and what's next:
 
 1. **A plugin pair, `wisp.devices`**: `plugins/devices/{api,core,host,ui}`. `core` is sans-IO: the device list model,
    the scrcpy control-message encoder, simctl/adb argument builders, the push payload check. `host` runs the tools

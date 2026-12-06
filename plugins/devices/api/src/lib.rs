@@ -94,12 +94,16 @@ pub struct DeviceArgs {
 pub struct Opened {
     /// `/api/devices/<id>/stream`
     pub stream: String,
-    /// the screen's size in points, once known (0 until its first frame)
+    /// the screen's frame in pixels, portrait, once known (0 until its first frame)
     pub width: f64,
     pub height: f64,
+    /// how the device is held (`portrait`, `landscape_left`, …); the frame stays portrait, so a page turns it
+    pub orientation: String,
+    /// that turn in degrees clockwise (90 for `landscape_left`)
+    pub turn: i32,
 }
 
-/// One input: a touch (`phase` begin, move or end, at `x`,`y` as fractions of the screen), a button (`home`, `lock`,
+/// One input: a touch (`phase` begin, move or end, at `x`,`y` as fractions of the screen as the user sees it, turned), a button (`home`, `lock`,
 /// `siri`, `volumeUp`, `volumeDown`), text to type, a key (`Enter`, `Backspace`, `Tab`, `Escape`, arrows), or a
 /// scroll (`dx`,`dy` fractions of the screen at `x`,`y`).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, ts_rs::TS)]
@@ -111,14 +115,18 @@ pub struct InputArgs {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub phase: Option<String>,
-    #[serde(default)]
-    pub x: f64,
-    #[serde(default)]
-    pub y: f64,
-    #[serde(default)]
-    pub dx: f64,
-    #[serde(default)]
-    pub dy: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub x: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub y: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub dx: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub dy: Option<f64>,
     /// the button's or key's name, or the text
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
@@ -252,11 +260,20 @@ mod tests {
 
     #[test]
     fn a_device_is_camel_case_with_lowercase_kinds() {
-        let d = Device { id: "ios:A".into(), platform: Platform::Ios, kind: Kind::Simulator, name: "iPhone 17".into(), os: "iOS 27.2".into(), power: Power::Booted };
+        let d = Device {
+            id: "ios:A".into(),
+            platform: Platform::Ios,
+            kind: Kind::Simulator,
+            name: "iPhone 17".into(),
+            os: "iOS 27.2".into(),
+            power: Power::Booted,
+        };
         let v = serde_json::to_value(&d).ok();
         assert_eq!(
             v,
-            Some(serde_json::json!({ "id": "ios:A", "platform": "ios", "kind": "simulator", "name": "iPhone 17", "os": "iOS 27.2", "power": "booted" }))
+            Some(
+                serde_json::json!({ "id": "ios:A", "platform": "ios", "kind": "simulator", "name": "iPhone 17", "os": "iOS 27.2", "power": "booted" })
+            )
         );
     }
 }
