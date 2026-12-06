@@ -78,6 +78,7 @@
   "shell-settings.notify.blockedPhone": "Blocked — allow notifications for wisp in your phone's Settings",
   "shell-settings.notify.phone": "Notifications on this phone",
   "shell-settings.notify.unsupported": "Not supported here",
+  "shell-settings.notify.iphone": "only while wisp is open; the iPhone app has no push yet",
   "shell-settings.phone": "Chat apps",
   "shell-settings.phone.hint": "ntfy, Telegram, GitHub, Slack or Discord: reach wisp from wherever you are",
   "shell-settings.phone.setup": "Set up",

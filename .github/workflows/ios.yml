@@ -39,6 +39,11 @@ on:
       - package-lock.json
       - .github/workflows/ios.yml
   workflow_dispatch:
+    inputs:
+      whats_new:
+        description: TestFlight's What to Test for this build (Early access testers read it)
+        required: false
+        default: ''
 
 concurrency:
   group: ios-${{ github.ref }}
@@ -50,7 +55,7 @@ permissions:
 jobs:
   app:
     runs-on: macos-15
-    timeout-minutes: 45
+    timeout-minutes: 90 # Apple's processing before the build goes to Early access takes 5 to 15 min, sometimes more
     defaults:
       run:
         working-directory: mobile
@@ -161,6 +166,19 @@ jobs:
           fi
           xcrun altool --upload-app --type ios --file "wisp-ios-$VERSION-$BUILD.ipa" --apiKey "$API_KEY_ID" --apiIssuer "$API_ISSUER"
           echo "Uploaded to App Store Connect: TestFlight shows it once Apple has processed it." >> "$GITHUB_STEP_SUMMARY"
+          echo "UPLOADED=1" >> "$GITHUB_ENV"
+      - name: Early access on TestFlight
+        # the build reaches the external Early access group (whose public link the grid emails, ADR-0174) and goes to
+        # Apple's beta review, so a release needs nothing done by hand in App Store Connect
+        if: env.UPLOADED == '1'
+        timeout-minutes: 45
+        env:
+          API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          WHATS_NEW: ${{ inputs.whats_new }}
+        run: |
+          node store/testflight.mjs
+          echo "Build $VERSION ($BUILD) added to Early access and sent to beta review." >> "$GITHUB_STEP_SUMMARY"
       - name: Remove the signing keychain
         if: always()
         run: |

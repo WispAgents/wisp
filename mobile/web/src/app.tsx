@@ -158,8 +158,9 @@ export async function startPhoneApp(o: PhoneAppOptions): Promise<PhoneApp> {
     client: { onError: commandErrorToast(toaster), ...(o.dev !== undefined && { dev: o.dev }) },
     tasksReady: () => (ready ? untracked(ready) : true),
     createShell: (client, platform, bridge) => {
-      // Stay connected follows the saved computers (ON for SSH without push) for as long as the client lives
-      stay = followStayConnected(bridge, w.localStorage, client.scope);
+      // Stay connected follows the saved computers (ON for SSH without push) for as long as the client lives; an app
+      // with no SSH (the iPhone's) has nothing to keep connected, so no switch (IOS-04)
+      if (bridge.ssh !== false) stay = followStayConnected(bridge, w.localStorage, client.scope);
       launcher = createLauncher({
         client,
         storage: w.localStorage,

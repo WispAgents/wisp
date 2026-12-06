@@ -27,6 +27,10 @@ export function stateOf(s: PeerStatus | undefined): ComputerState {
     case 'connecting':
     case 'waking':
       return 'connecting';
+    // not tried yet (just signed in, the app just opened): Connecting until a first try fails (IOS-29: both computers
+    // read Offline for a moment right after sign-in)
+    case 'unreachable':
+      return UNTRIED.has(s.reason) ? 'connecting' : 'offline';
     case 'asleep':
       return 'asleep';
     case 'incompatible':
@@ -47,6 +51,9 @@ export function computerRows(list: readonly Computer[], peers: ReadonlyMap<strin
   }
   return out;
 }
+
+/** the client's words for a peer it hasn't tried yet (peers.ts: not added to the client, or added and not tried) */
+const UNTRIED: ReadonlySet<string> = new Set(['not added', 'not connected']);
 
 // the client's own words for a peer it hasn't tried yet or that just dropped: not a reason to show
 const PLACEHOLDER = new Set(['not added', 'not connected', 'connection closed', 'aborted']);

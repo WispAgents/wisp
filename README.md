@@ -76,7 +76,9 @@ app is signed with a Developer ID and notarized by Apple, so it opens without a 
 *More info* → *Run anyway*.
 
 **Phone apps** for iPhone and Android are in early access. [Request it](https://trywisp.dev/app.html#phone) (or Settings
-→ General → Phone app) and we email you the link: TestFlight on the iPhone, Google Play on Android. Or open your cloud
+→ General → Phone app) and we email you the link: TestFlight on the iPhone (at once), Google Play on Android (once
+you're on the testers list, usually within the hour). The iPhone app reaches wisp Cloud; SSH to your own computers is
+on Android for now. Or open your cloud
 wisp, or a computer you put on the Grid, in your phone's browser and add it to your Home Screen.
 
 **Release channels:** stable (`wisp-agents`), beta (`wisp-agents@next`) and nightly (`wisp-agents@nightly`, a build of

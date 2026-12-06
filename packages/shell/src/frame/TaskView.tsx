@@ -5,7 +5,9 @@
 // Mark done, a follow-up, Rerun and Fork show their result before the peer answers; Ship it and a
 // restore show their control working; the panes and menus open in the same frame.
 import { Show, onCleanup, type JSX } from 'solid-js';
-import { TaskBody, TaskScreen } from '@wisp/ui';
+import { Button, EmptyState, Skeleton, Stack, TaskBody, TaskScreen, Text } from '@wisp/ui';
+import type { EntityKey } from '@wisp/client';
+import { useShell } from '../context.tsx';
 import { Slot, useAnyShown } from '../slot.tsx';
 import { renderTaskTurn, type TurnCtx } from './TaskTurn.tsx';
 import type { TurnRow } from './task-rows.ts';
@@ -14,6 +16,7 @@ import { TaskSide } from './TaskSide.tsx';
 import { TaskTurns } from './TaskTurns.tsx';
 import { TaskDock } from './TaskDock.tsx';
 import { TaskTop } from './TaskTop.tsx';
+import { shortTaskId, useTaskPageState } from './task-gone.ts';
 import '../i18n/lazy.ts';
 import '../i18n/home.ts';
 
@@ -21,8 +24,9 @@ import '../i18n/home.ts';
 export default function TaskView(props: { readonly id: string; readonly onBack?: () => void }): JSX.Element {
   const p = useTaskPage(props);
   const { t, key, chat, built, phoneBar, setPaneWide, onBodyScroll, setBodyEl, setScrollCtrl, asks } = p;
+  const state = useTaskPageState(key, () => !!p.row());
   return (
-    <Show when={p.row()}>
+    <Show when={p.row()} fallback={<TaskMissing id={props.id} gone={state() === 'gone'} {...(props.onBack && { onBack: props.onBack })} />}>
       {(s) => {
         // what takes the body's place (a terminal task's CLI): its extensions' `if` read the task's row
         const screen = useAnyShown('shell.task:screen', { id: key, session: () => s() as never });
@@ -80,6 +84,40 @@ export default function TaskView(props: { readonly id: string; readonly onBack?:
           </>
         );
       }}
+    </Show>
+  );
+}
+
+/** No row for the task: the skeleton while it's on its way, and once it's known not to be here (task-gone.ts), its
+ *  short id, why, and the way back: never a blank page with no Back (a made-up or stale id, a computer that's gone). */
+function TaskMissing(props: { readonly id: string; readonly gone: boolean; readonly onBack?: () => void }): JSX.Element {
+  const shell = useShell();
+  const t = shell.t;
+  const back = (): void => (props.onBack ? props.onBack() : shell.navigate({ t: 'home' }));
+  return (
+    <Show
+      when={props.gone}
+      fallback={
+        <Stack gap="3" pad="7" part="shell.task.loading">
+          <Skeleton shape="line" width="2/3" />
+          <Skeleton shape="block" height="bar" />
+        </Stack>
+      }
+    >
+      <EmptyState
+        icon="info"
+        title={t('shell.task.gone.title', { id: shortTaskId(props.id as EntityKey) })}
+        part="shell.task.gone"
+        action={
+          <Button size="sm" onClick={back}>
+            {t(props.onBack ? 'shell.back' : 'shell.task.gone.toTasks')}
+          </Button>
+        }
+      >
+        <Text tone="muted" size="sm">
+          {t('shell.task.gone.why')}
+        </Text>
+      </EmptyState>
     </Show>
   );
 }

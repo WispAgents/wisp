@@ -63,6 +63,9 @@ export interface Peers {
   resume(peer?: PeerId): void;
   /** hands a command to the peer's link: sent now if live, else after the next welcome */
   mutate(peer: PeerId, m: { mid: string; cmd: string; args: unknown }): boolean;
+  /** takes back a command handed to `mutate` that hasn't gone yet: it is never sent (an Undo while the peer is away).
+   *  Additive (IOS-26). */
+  unmutate?(peer: PeerId, mid: string): void;
   /** asks for older rows of `topic` (a transcript page); false when the peer isn't online */
   window(peer: PeerId, w: { req: string; topic: Topic; beforeSeq: number; limit: number }): boolean;
   save(peer: PeerId): LinkSaved | undefined;
@@ -494,6 +497,12 @@ export function createPeers(o: PeersOptions): Peers {
       feed(p, { kind: 'mutate', mid: m.mid, cmd: m.cmd, args: m.args });
       if (p.asleep) void manager.wake(peer); // sending it a command wakes a box
       return true;
+    },
+    unmutate(peer, mid) {
+      const list = waitingMutates.get(peer);
+      if (list) waitingMutates.set(peer, list.filter((x) => x.mid !== mid));
+      const p = peers.get(peer);
+      if (p) feed(p, { kind: 'unmutate', mid });
     },
     window(peer, w) {
       const p = peers.get(peer);
