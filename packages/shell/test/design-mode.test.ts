@@ -1,4 +1,4 @@
-// Design mode's shell parts (ADR-0180): every prompt source's notes in one follow-up, a side pane in a window of its
+// Design mode's shell parts (ADR-0182): every prompt source's notes in one follow-up, a side pane in a window of its
 // own (Undock), and the room a focus view takes beside the task.
 import { describe, expect, test, vi } from 'vitest';
 import { decodeNav } from '@wisp/client';

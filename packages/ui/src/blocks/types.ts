@@ -121,7 +121,7 @@ export interface BlockContext {
   readonly openTask?: (id: string) => void;
   readonly openStuff?: (id: string) => void;
   /** what plugins put under a `stuff` block (the shell's `shell.block:stuff` slot, the item's id as its id): Design
-   *  mode's Edit in Design mode on an app. Additive (2026-12-06, ADR-0180). */
+   *  mode's Edit in Design mode on an app. Additive (2026-12-06, ADR-0182). */
   readonly stuffActs?: (id: string) => JSX.Element;
   /** Save to My Stuff on pictures, videos, docs and code (absent: no button, e.g. a share page or the tour) */
   readonly keep?: KeepHost;

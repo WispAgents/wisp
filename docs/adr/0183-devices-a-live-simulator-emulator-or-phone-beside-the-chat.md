@@ -1,4 +1,4 @@
-# ADR-0181: Devices: a live simulator, emulator or phone beside the chat
+# ADR-0183: Devices: a live simulator, emulator or phone beside the chat
 
 - Status: accepted (the owner, 2026-12-06: "Build Devices as option A (inside Design mode), using pinned open-source
   helpers: serve-sim for iOS and scrcpy-server for Android"). The iOS Simulator is built; Android (scrcpy-server) is
@@ -7,11 +7,11 @@
 - Source: the owner, 2026-12-06: "have the same for emulators simulators similar to t3code ("Devices"): it streams a
   live iOS Simulator, Android emulator or real Android phone into the right panel. You can tap, drag and type on it,
   rotate it, and send test push notifications. You can mock the location, change permissions and turn on dark mode."
-  Builds on ADR-0180 (Design mode).
+  Builds on ADR-0182 (Design mode).
 
 ## Context
 
-Design mode (ADR-0180) shows a task's web app beside its chat, with review pins and an agent that drives the preview.
+Design mode (ADR-0182) shows a task's web app beside its chat, with review pins and an agent that drives the preview.
 Agents also build iOS and Android apps, and there the loop is worse: the user switches to the Simulator window, the
 agent can't see the screen, and nothing ties "this button" to a note. T3 Code ships a Devices panel for this; we want the same reach, in wisp's shape: a plugin, off by default, every
 action also an agent tool.
@@ -89,7 +89,7 @@ What was built (the iOS Simulator, then Android), and where it differs from the 
    launch, apps, and logs (`simctl spawn … log show`, `adb logcat`; the app's alone when named). Places are in `ui`'s
    units (points on iOS, pixels on Android). Off, it says Devices is off. The skill (`.claude/skills/wisp-devices`)
    says when to reach for it.
-9. **The agent's writes, exactly** (this block supersedes ADR-0180's; `serve_mcp_tools` reads the newest one):
+9. **The agent's writes, exactly** (this block supersedes ADR-0182's; `serve_mcp_tools` reads the newest one):
 
 ```agent-writes
 connectors.call
@@ -235,7 +235,7 @@ The proposal as written before the pick, kept for Android and what's next:
    of 3, and `ui` (the screen's accessibility tree: XCUI via the helper on iOS, `uiautomator dump` on Android) so the
    agent acts on elements, not pixels.
 6. **Review pins on a device** (A and C): Pin hit-tests the accessibility tree at the point and names the element
-   (`Button "Notifications"`, its frame and id); Area, Draw and Shot work on the frame. Notes go as in ADR-0180.
+   (`Button "Notifications"`, its frame and id); Area, Draw and Shot work on the frame. Notes go as in ADR-0182.
 7. **Off by default** (D-0023): Settings → General → Devices (`devices.on`, a server setting); the MCP tool refuses
    while off. Not on the phone apps (no room, and the phone is the device).
 8. **Grid / remote computers**: a device on another of your computers streams through that computer's wisp (the

@@ -1,4 +1,4 @@
-// Design mode's stage (ADR-0180, design/design-mode.md, the owner's pick B "Review pins"): the task's app beside its
+// Design mode's stage (ADR-0182, design/design-mode.md, the owner's pick B "Review pins"): the task's app beside its
 // chat, with the review tools over it. One line of bar (it never wraps: the tools fold to their icons, then the address
 // narrows), the page at the size picked (scaled down to fit when it's bigger than the stage, never up), the notes
 // floating top-right (each pin's number, its words and where it is, folded to a count), and under it all the console
@@ -148,14 +148,14 @@ export interface DesignStageProps extends KitProps {
   readonly labels: DesignStageLabels;
   /** what shows in the frame's place until there's a page */
   readonly children?: JSX.Element;
-  /** a device's screen (DeviceScreen) in the page's place: it wins over `src` and `children`. Additive (ADR-0181). */
+  /** a device's screen (DeviceScreen) in the page's place: it wins over `src` and `children`. Additive (ADR-0183). */
   readonly screen?: JSX.Element | undefined;
   /** what the bar shows in place of the page's back, forward, reload, address and size (a device's Home, Rotate and
-   *  controls). Additive (ADR-0181). */
+   *  controls). Additive (ADR-0183). */
   readonly bar?: JSX.Element | undefined;
-  /** before the page's controls: what the stage shows (the app, or a device). Additive (ADR-0181). */
+  /** before the page's controls: what the stage shows (the app, or a device). Additive (ADR-0183). */
   readonly target?: JSX.Element | undefined;
-  /** the tools offered (default all four; a device has no Draw). Additive (ADR-0181). */
+  /** the tools offered (default all four; a device has no Draw). Additive (ADR-0183). */
   readonly tools?: readonly DesignTool[] | undefined;
 }
 

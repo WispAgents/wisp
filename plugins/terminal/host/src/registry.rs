@@ -62,7 +62,7 @@ pub struct Registry {
     apps: Arc<Mutex<HashMap<String, u16>>>,
     /// Preview's proxies (ADR-0049), under the plugin's scope: switched off, they stop; a run that ends stops its own
     pub proxies: Arc<crate::proxy::Proxies>,
-    /// Design mode's preview per task (ADR-0180), written on its row with `run`
+    /// Design mode's preview per task (ADR-0182), written on its row with `run`
     pub previews: Arc<crate::preview::Previews>,
     pub scope: wisp_kernel::CancellationToken,
 }
@@ -377,7 +377,7 @@ async fn ended_by_itself(
         let ours = {
             let m = lock(map);
             let ours = m.get(&key).is_some_and(|t| t.nth == nth);
-            // a server attached in its place (ADR-0180) keeps the proxy: it points there, not at this run
+            // a server attached in its place (ADR-0182) keeps the proxy: it points there, not at this run
             if ours && previews.get(&key.1).attached.is_none() {
                 proxies.stop(&key.1);
             }

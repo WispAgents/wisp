@@ -1,4 +1,4 @@
-// One action under a `stuff` block, from a plugin (`shell.block:stuff`, ADR-0180: Design mode's Edit in Design mode):
+// One action under a `stuff` block, from a plugin (`shell.block:stuff`, ADR-0182: Design mode's Edit in Design mode):
 // a quiet button on its own line. Its own file and sheet, so they load with the plugin part that uses them.
 import type { JSX } from 'solid-js';
 import { Button } from '../controls/Button.tsx';

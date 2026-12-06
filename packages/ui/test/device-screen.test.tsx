@@ -1,4 +1,4 @@
-// A device's screen in the Design stage (ADR-0181): places reported as fractions of the screen as seen, touches as
+// A device's screen in the Design stage (ADR-0183): places reported as fractions of the screen as seen, touches as
 // press/drag/release, Pin and Area as marks instead of touches, keys and text from the keyboard.
 import { describe, expect, it } from 'vitest';
 import { DeviceScreen, seenSize, type DeviceMark, type DevicePhase } from '../src/app/DeviceScreen.tsx';

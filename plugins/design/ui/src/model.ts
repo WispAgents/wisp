@@ -1,4 +1,4 @@
-// Design mode's notes (ADR-0180), DOM-free: a note the page's script sent (design.js) checked and cut into a pin, the
+// Design mode's notes (ADR-0182), DOM-free: a note the page's script sent (design.js) checked and cut into a pin, the
 // words that say where it is, the follow-up they go out in, and what state each is in. The page is the app's, so
 // everything it sends is read defensively and cut: one note stays a few KB of text whatever the page says.
 //

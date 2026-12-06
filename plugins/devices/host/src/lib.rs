@@ -1,4 +1,4 @@
-//! wisp.devices (ADR-0181): a live iOS Simulator, Android emulator or Android phone in Design mode's stage, beside a
+//! wisp.devices (ADR-0183): a live iOS Simulator, Android emulator or Android phone in Design mode's stage, beside a
 //! task's chat. iOS is below; Android (adb and scrcpy-server) is in `android.rs` and `droid.rs`.
 //!
 //! - `devices.list` reads `xcrun simctl list`; `devices.boot` boots one

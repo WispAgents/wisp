@@ -1,4 +1,4 @@
-//! Design mode's preview (ADR-0180): what an agent may do to the task's preview (`wisp_preview`), the page's address
+//! Design mode's preview (ADR-0182): what an agent may do to the task's preview (`wisp_preview`), the page's address
 //! a task's preview shows when the app isn't one wisp runs (`terminal.preview.attach`: a server the agent started, a
 //! My Stuff app), and what the task's row carries so every open page follows (`ext["wisp.terminal"].preview`).
 
@@ -139,7 +139,7 @@ pub struct PreviewAttached {
     pub proxy: Option<u16>,
 }
 
-/// `terminal.agent.preview`: the `wisp_preview` tool (ADR-0180). Answers in the agent's words.
+/// `terminal.agent.preview`: the `wisp_preview` tool (ADR-0182). Answers in the agent's words.
 #[derive(Debug)]
 pub struct AgentPreview;
 impl Command for AgentPreview {

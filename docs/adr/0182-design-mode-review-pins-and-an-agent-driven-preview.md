@@ -1,4 +1,4 @@
-# ADR-0180: Design mode: the app beside the chat, review pins, and an agent that drives the preview
+# ADR-0182: Design mode: the app beside the chat, review pins, and an agent that drives the preview
 
 - Status: accepted (the owner picked B "Review pins" of `design/mockups/design-mode.html`, 2026-12-06)
 - Date: 2026-12-06

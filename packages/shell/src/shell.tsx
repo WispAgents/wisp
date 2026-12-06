@@ -262,7 +262,7 @@ export function createShell(o: ShellOptions): Shell {
     t,
     toast: toaster,
     platform,
-    // ADR-0180: a side pane in a window of its own (Design mode undocked): the same page, drawing that pane alone
+    // ADR-0182: a side pane in a window of its own (Design mode undocked): the same page, drawing that pane alone
     solo: soloWindow(),
     ...(o.tasksReady && { tasksReady: o.tasksReady }),
     ...(o.computerGroups && { computerGroups: o.computerGroups }),

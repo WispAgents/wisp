@@ -193,7 +193,7 @@ const reason = (why: string, ids: readonly string[]): [string, string][] => ids.
 /** Commands the UI defines that the mock refuses on purpose, each with why. Add a command to COMMANDS or here. */
 export const NOT_MOCKED: Readonly<Record<string, string>> = Object.fromEntries([
   ...reason('a Codex sign-in followed on a sandbox\'s own wisp (sandbox audit r5): it polls that box\'s accounts, which the mock has none of', ['accounts.login']),
-  ...reason('a live simulator (ADR-0181): needs Xcode and serve-sim on a real Mac, and Devices is off in the mock, so the stage never asks', [
+  ...reason('a live simulator (ADR-0183): needs Xcode and serve-sim on a real Mac, and Devices is off in the mock, so the stage never asks', [
     'devices.apps', 'devices.boot', 'devices.control', 'devices.input', 'devices.list', 'devices.open', 'devices.show', 'devices.ui',
   ]),
   ...reason('This computer\'s snapshot (ADR-0144): read from the real machine (memory, disk, processes); the pane shows its skeleton', ['machine.read']),

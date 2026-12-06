@@ -1,6 +1,6 @@
 [package]
 name = "wisp-devices-api"
-description = "the contract of wisp.devices: a live iOS Simulator, Android emulator or phone in Design mode's stage (ADR-0181)"
+description = "the contract of wisp.devices: a live iOS Simulator, Android emulator or phone in Design mode's stage (ADR-0183)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

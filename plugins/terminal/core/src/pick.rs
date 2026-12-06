@@ -79,7 +79,7 @@ pub fn takes_picker(method: &str, content_type: Option<&str>, length: Option<u64
 /// right after `<head …>`, else `<html …>`, else first. A page that has it already is left alone.
 #[must_use]
 pub fn with_picker(html: &str, design: bool) -> String {
-    // Design mode's script (ADR-0180) does nothing until the stage asks, but reports the console: only while it's on
+    // Design mode's script (ADR-0182) does nothing until the stage asks, but reports the console: only while it's on
     let tag = if design {
         format!("<script src=\"{PICK_PATH}\"></script><script src=\"{}\"></script>", crate::preview::DESIGN_PATH)
     } else {

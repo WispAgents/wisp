@@ -1,4 +1,4 @@
-// Docked or undocked (ADR-0180): the stage beside the chat, or in a window of its own (the shell's popOut, a second
+// Docked or undocked (ADR-0182): the stage beside the chat, or in a window of its own (the shell's popOut, a second
 // desktop window or a browser popup). The windows tell each other over a BroadcastChannel: the undocked one says
 // it's up (the head's Design shows Undocked), and Dock in it, or closing it, puts the stage back beside its task.
 import { signal, type Readable, type Scope } from '@wisp/client';

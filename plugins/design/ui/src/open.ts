@@ -1,5 +1,5 @@
 // Design on and off for a task (the head's Design, ⇧D, ⌘K, the agent's suggestion card): the stage opens beside the
-// task (the list hides, the chat narrows: the view is `focus`, ADR-0180); again, it closes. Undocked, it brings that
+// task (the list hides, the chat narrows: the view is `focus`, ADR-0182); again, it closes. Undocked, it brings that
 // window forward instead.
 import type { Intent, Nav, SessionId } from '@wisp/client';
 import { popOut } from '@wisp/shell';

@@ -2,7 +2,7 @@
 
 The owner picked **B, "Review pins"** of `design/mockups/design-mode.html` (2026-12-06). The other options in the
 mock (`design-mode-{a,b,c,u,entry}-{light,dark}.png`) are kept for reference. The decision and its edge cases are in
-ADR-0180; this page is what it looks like and why.
+ADR-0182; this page is what it looks like and why.
 
 ## Entry
 

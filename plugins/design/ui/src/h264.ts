@@ -1,4 +1,4 @@
-// An Android screen in the page (ADR-0181): wisp.devices passes scrcpy-server's packets through as they come (a
+// An Android screen in the page (ADR-0183): wisp.devices passes scrcpy-server's packets through as they come (a
 // 12-byte session packet with the screen's size, then H.264 packets each behind a 12-byte header), and the browser's
 // own decoder (WebCodecs) paints them on a canvas. Nothing is buffered: a frame is drawn the moment it decodes.
 

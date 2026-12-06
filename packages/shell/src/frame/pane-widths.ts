@@ -47,7 +47,7 @@ export function listDrag(o: { readonly win: number; readonly rail: number; reado
   return Math.round(Math.max(SIDE_MIN, Math.min(listWidth(o.want, o.win, o.rail), o.win - o.rail - o.panel - TASK_MIN)));
 }
 
-/** ADR-0180: the task's chat column beside a side view that wants the room (ViewDef.focus, Design mode) */
+/** ADR-0182: the task's chat column beside a side view that wants the room (ViewDef.focus, Design mode) */
 export const FOCUS_TASK = 400;
 /** …and the least the task keeps there however it's dragged */
 const FOCUS_TASK_MIN = 320;

@@ -14,18 +14,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   The preview has a URL bar, back, forward, reload, Open in browser, sizes (desktop, laptop, tablet, phone, custom,
   rotate) and a console with errors and failed requests. Agents drive the same preview with `wisp_preview` (suggest
   opening it, go to a page, reload, set the size, read the logs, run, stop, attach a server). Apps in My Stuff open
-  in Design mode from their card in a chat or from their menu (*Edit in Design mode*). ADR-0180.
+  in Design mode from their card in a chat or from their menu (*Edit in Design mode*). ADR-0182.
 - **Devices in Design mode (off by default: Settings → All settings → `devices.on`).** The stage's menu shows the app,
   any iOS Simulator (a Mac with Xcode and Node), and any Android emulator or USB phone (adb from Android Studio), live,
   booting it if it's off. Click to tap, drag to swipe, scroll, and type or paste on it. The bar has Home, Back
   (Android), Rotate, and controls for light or dark appearance, a mocked location, a test push (a notification on
   Android), granting or revoking a permission, and opening a link. Pin, Area and Shot work on the device and name the
-  element under the mark. wisp fetches serve-sim and scrcpy-server (pinned, checksummed) the first time. ADR-0181.
+  element under the mark. wisp fetches serve-sim and scrcpy-server (pinned, checksummed) the first time. ADR-0183.
 - **Agents drive devices too: `wisp_device`.** An agent lists and boots devices, puts one on the task's Design stage
   for the user to watch, reads the screen as a screenshot and as its elements, taps an element by its words, swipes,
   types, presses keys and buttons, sets dark mode, location, pushes and permissions, opens links, launches apps and
   reads the device's logs. The new `wisp-design` skill tells agents how to check their UI work on a device or in the
-  web preview. ADR-0181.
+  web preview. ADR-0183.
 - **iPhone app in early access on TestFlight.** Ask from trywisp.dev/app.html#phone or Settings → General → Phone app
   and the TestFlight link is emailed at once (and shown on the page); everyone already on the iPhone waitlist gets it
   too. Each new build reaches early access without anything done by hand.

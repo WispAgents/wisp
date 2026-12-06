@@ -1,4 +1,4 @@
-/* a side pane alone in its own window (ADR-0180: Design mode undocked; app/SoloPane.tsx, loads with it) */
+/* a side pane alone in its own window (ADR-0182: Design mode undocked; app/SoloPane.tsx, loads with it) */
 @layer kit {
   [data-kit='solo-pane'] {
     position: fixed;

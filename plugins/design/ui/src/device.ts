@@ -1,4 +1,4 @@
-// A note on a device (ADR-0181), DOM-free: a Pin, Area or Shot made on a simulator's screen becomes the same note
+// A note on a device (ADR-0183), DOM-free: a Pin, Area or Shot made on a simulator's screen becomes the same note
 // message the page's script sends for a web app (model.ts pinOf reads both), with the device's accessibility element
 // in place of the DOM's: its type, label and id. Places come in as fractions of the screen as seen; the note keeps
 // them in points, like the accessibility tree.

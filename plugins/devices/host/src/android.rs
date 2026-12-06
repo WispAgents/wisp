@@ -1,4 +1,4 @@
-//! The Android half of wisp.devices (ADR-0181): emulators and phones over `adb`, their screens through
+//! The Android half of wisp.devices (ADR-0183): emulators and phones over `adb`, their screens through
 //! scrcpy-server (pinned, fetched once into `<home>/tools` and checked against its SHA-256), AVDs that aren't
 //! running booted with the SDK's `emulator`.
 

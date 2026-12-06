@@ -1,4 +1,4 @@
-// Edit in Design mode (ADR-0180), for an app an agent made and kept in My Stuff: from its card in an answer
+// Edit in Design mode (ADR-0182), for an app an agent made and kept in My Stuff: from its card in an answer
 // (`shell.block:stuff`) or its menu on My Stuff (`design.edit`, opened by id: wisp.stuff names no Design code).
 // The app runs (stuff.launch), the task that made it shows it in its stage (terminal.preview.attach, with the app's id
 // so the notes tell the agent to save it with wisp_save), and the stage opens beside that task. The task gone, a new one

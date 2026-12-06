@@ -1,5 +1,5 @@
 // Settings → General, in the tasks group (`shell.settings:tasks`): Design mode, the switch for `terminal.design`
-// (ADR-0180; off by default, D-0023).
+// (ADR-0182; off by default, D-0023).
 import { computed, setSetting } from '@wisp/client';
 import type { JSX } from 'solid-js';
 import type { ExtensionProps } from '@wisp/shell/contract';

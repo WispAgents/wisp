@@ -69,7 +69,7 @@ pub fn with_protocol(prompt: &str, system_prompt: &str, resume_id: Option<&str>)
     }
 }
 
-/// `wisp_preview`'s words in the transcript (ADR-0180), whichever harness called it.
+/// `wisp_preview`'s words in the transcript (ADR-0182), whichever harness called it.
 #[must_use]
 pub fn preview_label(action: &str, path: &str, size: &str, port: &Value) -> String {
     let at = |p: &str| if p.is_empty() { String::new() } else { format!(" at {}", clip(p, 50)) };
@@ -86,7 +86,7 @@ pub fn preview_label(action: &str, path: &str, size: &str, port: &Value) -> Stri
     }
 }
 
-/// `wisp_device`'s words in the transcript (ADR-0181), whichever harness called it.
+/// `wisp_device`'s words in the transcript (ADR-0183), whichever harness called it.
 #[must_use]
 pub fn device_label(action: &str, label: &str, value: &str) -> String {
     match action {
