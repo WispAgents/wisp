@@ -7,6 +7,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **iPhone app in early access on TestFlight.** Ask from trywisp.dev/app.html#phone or Settings → General → Phone app
+  and the TestFlight link is emailed at once (and shown on the page); everyone already on the iPhone waitlist gets it
+  too. Each new build reaches early access without anything done by hand.
 - **iPhone app: Continue with Apple.** wisp Cloud's sign-in on the iPhone offers Apple first, then GitHub and Google.
 
 ### Fixed
