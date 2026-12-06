@@ -368,6 +368,30 @@ describe('a sheet dragged down', () => {
     te(sheet, 'touchend', 200, 700, 2400);
     expect(onClose).toHaveBeenCalledTimes(1);
   });
+
+  // IOS-17: the grabber is a button (its tap steps the detents, a screen reader's click closes), yet it's the first
+  // place a finger drags the sheet by; another control in the sheet keeps its touch
+  it('a_drag_from_the_grabber_moves_the_sheet_and_one_from_a_button_does_not', () => {
+    const sheet = box('<button data-kit="sheet-handle"></button><button id="b">Go</button>');
+    sheet.getBoundingClientRect = () => ({ height: 400, width: 412, top: 400, left: 0, right: 412, bottom: 800, x: 0, y: 400, toJSON: () => ({}) });
+    const onClose = vi.fn();
+    const drags: number[] = [];
+    bindSheetDrag(sheet, { host: host(), onClose, onDrag: (dy) => void drags.push(dy) });
+    const grab = sheet.querySelector('[data-kit="sheet-handle"]') ?? sheet;
+    te(grab, 'touchstart', 200, 404, 0);
+    te(grab, 'touchmove', 200, 480, 200);
+    te(grab, 'touchmove', 200, 560, 400);
+    te(grab, 'touchend', 200, 560, 600);
+    expect(drags.some((d) => d > 0), 'the sheet followed the finger').toBe(true);
+    expect(onClose).toHaveBeenCalledTimes(1);
+    drags.length = 0;
+    const b = sheet.querySelector('#b') ?? sheet;
+    te(b, 'touchstart', 200, 500, 1000);
+    te(b, 'touchmove', 200, 700, 1200);
+    te(b, 'touchend', 200, 700, 1400);
+    expect(drags).toEqual([]);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('drag to reorder the queue', () => {
