@@ -1,6 +1,5 @@
 import Capacitor
 import Foundation
-import SafariServices
 import Security
 import UIKit
 import UserNotifications
@@ -247,7 +246,25 @@ public class WispSshPlugin: CAPPlugin, CAPBridgedPlugin {
     /// The sign-in page over the app (IOS-07): Safari's own view controller, as Android's Custom Tab. It shares
     /// nothing with the app's WKWebView and Google accepts it (it refuses embedded web views). The page closes it with
     /// closeInApp once the code is allowed, so the person lands back in the app without switching apps.
-    private var inApp: SFSafariViewController?
+    private var inApp: UIViewController?
+
+    /// Safari's view controller for `url`, with SafariServices loaded now. The app doesn't link SafariServices: on the
+    /// iOS 27 simulator that framework held every cold start ~1.3 s before the app's first line (IOS-14: launch → the web
+    /// view's first request 0.6 s without it, 1.9–2.8 s with it). Only a sign-in needs it, so it loads on the first one.
+    private static func safariView(_ url: URL) -> UIViewController? {
+        guard dlopen("/System/Library/Frameworks/SafariServices.framework/SafariServices", RTLD_LAZY) != nil,
+              let cls = NSClassFromString("SFSafariViewController"), let meta = object_getClass(cls) else { return nil }
+        typealias Alloc = @convention(c) (AnyClass, Selector) -> UnsafeMutableRawPointer?
+        typealias Make = @convention(c) (UnsafeMutableRawPointer, Selector, NSURL) -> Unmanaged<UIViewController>?
+        let allocSel = NSSelectorFromString("alloc")
+        let initSel = NSSelectorFromString("initWithURL:")
+        guard let allocImp = class_getMethodImplementation(meta, allocSel), let initImp = class_getMethodImplementation(cls, initSel),
+              let raw = unsafeBitCast(allocImp, to: Alloc.self)(cls, allocSel) else { return nil }
+        // alloc's +1 goes to init (it consumes self), and init's result is ours (+1)
+        let safari = unsafeBitCast(initImp, to: Make.self)(raw, initSel, url as NSURL)?.takeRetainedValue()
+        safari?.setValue(2, forKey: "dismissButtonStyle") // SFSafariViewControllerDismissButtonStyleCancel
+        return safari
+    }
 
     @objc func openInApp(_ call: CAPPluginCall) {
         guard let s = call.getString("url"), s.hasPrefix("https://") || s.hasPrefix("http://"), let url = URL(string: s) else {
@@ -260,8 +277,12 @@ public class WispSshPlugin: CAPPlugin, CAPBridgedPlugin {
                 return
             }
             let show = {
-                let safari = SFSafariViewController(url: url)
-                safari.dismissButtonStyle = .cancel
+                guard let safari = Self.safariView(url) else {
+                    // no Safari view (it can't load): the page goes to Safari itself, as openUrl does
+                    UIApplication.shared.open(url)
+                    call.resolve()
+                    return
+                }
                 safari.modalPresentationStyle = .pageSheet
                 self.inApp = safari
                 vc.present(safari, animated: true)
