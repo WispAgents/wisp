@@ -263,6 +263,9 @@ function rowKey(ctx: ShellContext, act: TaskKey): boolean {
   return true;
 }
 
+/** a key with no modifier that types a character: `e`, `/`, `1`, `?` (not `escape`, `enter`, `mod+f`, `shift+r`) */
+export const oneKey = (keys: string): boolean => [...keys].length === 1;
+
 function shortcuts(ctx: ShellContext): ShortcutDef[] {
   const k = (id: string, keys: string, label: string, act: TaskKey, group: ShortcutDef['group'] = 'task'): ShortcutDef => ({
     id: `shell.task.${id}`,
@@ -336,6 +339,9 @@ export function shellLater(ctx: ShellContext): PluginUiLater {
       // the switcher's last rows (Add project…, Manage projects…, Repo history): nothing in ⌘K, which has its own
       { id: PROJECT_TAIL, order: 202, items: (pc) => projectTail(ctx, pc) },
     ],
-    shortcuts: shortcuts(ctx),
+    // the phone apps: no one-letter keys. A hardware keyboard (an iPad's, a Bluetooth one, an emulator's) typed into the
+    // list with nothing focused marked tasks done, archived and opened them, with no field in sight (IOS-27). The keys
+    // with a modifier, Escape, Enter and Delete (which asks first) stay; the desktop and the browser keep every key
+    shortcuts: ctx.platform?.phone === true ? shortcuts(ctx).filter((s) => !oneKey(s.keys)) : shortcuts(ctx),
   };
 }
