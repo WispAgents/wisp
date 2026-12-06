@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { avcCodec, PacketReader } from '../src/h264.ts';
+import { avcCodec, MAX_PACKET, PacketReader } from '../src/h264.ts';
 
 // scrcpy's packets as wisp.devices passes them on: a session packet, then 12-byte-headed media packets
 const session = (w: number, h: number): number[] => [0x80, 0, 0, 0, ...be32(w), ...be32(h)];
@@ -24,6 +24,11 @@ describe('an Android screen stream', () => {
         `k${2 ** 33 + 5}:5000`,
       ]);
     }
+  });
+
+  test('a corrupt length stops the stream instead of growing without end', () => {
+    const bad = new Uint8Array([0, 0, 0, 0, 0, 0, 0, 0, ...be32(MAX_PACKET + 1)]);
+    expect(() => new PacketReader().feed(bad)).toThrow(/corrupt/);
   });
 
   test('the codec string comes from the SPS', () => {

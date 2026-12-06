@@ -73,6 +73,12 @@ impl State {
                 let tree = self.ui_tree(&id).await?;
                 let (w, h) = ax::screen(&tree).unwrap_or((0.0, 0.0));
                 let els = ax::elements(&tree);
+                if els.is_empty() {
+                    return Ok(format!(
+                        "Screen {w:.0}×{h:.0}: nothing on it is named (it may still be loading, or drawn without accessibility: a \
+                         game, a canvas, a web page on iOS). Take a screenshot and tap by x,y in these units."
+                    ));
+                }
                 let mut out = format!(
                     "Screen {w:.0}×{h:.0} ({}). {} elements, as x,y w×h:\n",
                     if is_android(&id) { "pixels" } else { "points" },
@@ -81,6 +87,9 @@ impl State {
                 for e in els.iter().take(300) {
                     let _ = writeln!(out, "{}", e.line());
                 }
+                if els.len() > 300 {
+                    let _ = writeln!(out, "…and {} more below: swipe to bring them up.", els.len() - 300);
+                }
                 Ok(out)
             }
             "tap" => {
@@ -88,7 +97,7 @@ impl State {
                 let (w, h) = self.screen_size(&id).await?;
                 self.input_any(api::InputArgs { phase: Some("begin".into()), x: Some(x / w), y: Some(y / h), ..input("touch") }).await?;
                 tokio::time::sleep(Duration::from_millis(a.ms.unwrap_or(40).min(5000))).await;
-                self.input_any(api::InputArgs { phase: Some("end".into()), x: Some(x / w), y: Some(y / h), ..input("touch") }).await?;
+                self.lift(input("touch"), x / w, y / h).await?;
                 Ok(format!("Tapped {what} at {x:.0},{y:.0}."))
             }
             "swipe" => {
@@ -107,9 +116,15 @@ impl State {
                 for i in 1..=steps {
                     tokio::time::sleep(STEP).await;
                     let (fx, fy) = at(i);
-                    self.input_any(api::InputArgs { phase: Some("move".into()), x: Some(fx), y: Some(fy), ..input("touch") }).await?;
+                    if let Err(e) =
+                        self.input_any(api::InputArgs { phase: Some("move".into()), x: Some(fx), y: Some(fy), ..input("touch") }).await
+                    {
+                        // the finger comes up whatever happened, or the next tap lands as a drag
+                        let _ = self.lift(input("touch"), fx, fy).await;
+                        return Err(e);
+                    }
                 }
-                self.input_any(api::InputArgs { phase: Some("end".into()), x: Some(x2 / w), y: Some(y2 / h), ..input("touch") }).await?;
+                self.lift(input("touch"), x2 / w, y2 / h).await?;
                 Ok(format!("Swiped from {x:.0},{y:.0} to {x2:.0},{y2:.0} in {ms} ms."))
             }
             "type" => {
@@ -181,6 +196,7 @@ impl State {
             seq
         };
         let value = serde_json::to_value(api::Shown { id: id.to_owned(), seq }).unwrap_or(Value::Null);
+        // set-ext: whole one writer: only wisp.devices writes its slot, and `seq` comes from its own map, so a later show always wins
         let set = rt::SetExtArgs { id: SessionId(session.to_owned()), plugin: api::PLUGIN_ID.into(), value, expect: None };
         self.ctx.run::<rt::SetExt>(&self.ctx.root_call(), set).await.map(|_| ())
     }
@@ -262,6 +278,11 @@ impl State {
         serde_json::from_slice(&body).map_err(|e| WireError::internal(format!("serve-sim's ax: {e}")))
     }
 
+    /// The finger up at x,y (0..1).
+    async fn lift(&self, touch: api::InputArgs, x: f64, y: f64) -> Result<()> {
+        self.input_any(api::InputArgs { phase: Some("end".into()), x: Some(x), y: Some(y), ..touch }).await
+    }
+
     /// The screen's size in `ui` units, as seen.
     async fn screen_size(&self, id: &str) -> Result<(f64, f64)> {
         if let Some((w, h, at)) = self.sizes.lock().await.get(id).copied()
@@ -269,9 +290,14 @@ impl State {
         {
             return Ok((w, h));
         }
-        let tree = self.ui_tree(id).await?;
-        let (w, h) =
-            ax::screen(&tree).ok_or_else(|| WireError::unavailable("The screen's size isn't known yet: try again in a moment."))?;
+        // Android: from the device, not uiautomator, which fails on a screen that never settles (a blinking caret)
+        let (w, h) = if is_android(id) {
+            self.droid_screen(id).await?
+        } else {
+            // in points, as `ui` gives places (serve-sim's own size is in pixels: taps landed at a third of the way)
+            ax::screen(&self.ui_tree(id).await?)
+                .ok_or_else(|| WireError::unavailable("The screen's size isn't known yet: try again in a moment."))?
+        };
         self.sizes.lock().await.insert(id.to_owned(), (w, h, std::time::Instant::now()));
         Ok((w, h))
     }
@@ -314,18 +340,8 @@ impl State {
             self.adb(Some(&serial), &args).await?.stdout_text()
         } else {
             let udid = udid_of(id)?;
-            let mut args = vec![
-                "spawn".to_owned(),
-                udid.clone(),
-                "log".into(),
-                "show".into(),
-                "--last".into(),
-                "2m".into(),
-                "--style".into(),
-                "compact".into(),
-            ];
-            if app.is_empty() {
-                args.extend(["--predicate".into(), "messageType == error OR messageType == fault".into()]);
+            let exe = if app.is_empty() {
+                String::new()
             } else {
                 let b = wisp_devices_core::simctl::bundle(app).ok_or_else(|| WireError::invalid("app is a bundle id (com.acme.shop)."))?;
                 let r = self.simctl(vec!["get_app_container".into(), udid.clone(), b.to_owned()], None).await?;
@@ -334,9 +350,25 @@ impl State {
                 if exe.is_empty() {
                     return Err(WireError::unavailable(format!("{b} isn't installed on this simulator.")));
                 }
-                args.extend(["--predicate".into(), format!("process == \"{}\"", exe.replace('"', ""))]);
+                exe
+            };
+            let sim = self.shown(&udid).await?;
+            let log = crate::sim::lock(&sim.log).clone();
+            if log.is_empty() {
+                return Ok(
+                    "Nothing logged yet: wisp keeps the simulator's log from when it was shown. Do what you want to see, then ask again."
+                        .to_owned(),
+                );
             }
-            self.simctl(args, None).await?.stdout_text()
+            let picked = ax::ios_log(log.iter().map(String::as_str), &exe);
+            if picked.is_empty() {
+                return Ok(if exe.is_empty() {
+                    "No errors logged since the simulator was shown.".to_owned()
+                } else {
+                    format!("{exe} logged nothing since the simulator was shown (is it running?).")
+                });
+            }
+            picked.join("\n")
         };
         Ok(ax::tail(&text, 150, 12_000))
     }

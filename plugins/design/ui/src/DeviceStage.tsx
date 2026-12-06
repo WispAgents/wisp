@@ -98,7 +98,15 @@ export function useDeviceStage(o: DeviceStageOpts): DeviceStageApi {
   const device = createMemo((): DeviceInfo | undefined => list()?.devices.find((d) => d.id === target()));
   const active = (): boolean => o.here && on() && target() !== APP_TARGET;
   const err = (e: unknown): string => (e instanceof Error ? e.message : String(e));
-  const fail = (e: unknown): void => void shell.toast.error(err(e));
+  // one toast for a run of failures: dragging on a device that went away failed every move, each with its own toast
+  let lastFail = { text: '', at: 0 };
+  const fail = (e: unknown): void => {
+    const text = err(e);
+    const now = Date.now();
+    if (text === lastFail.text && now - lastFail.at < 4000) return;
+    lastFail = { text, at: now };
+    void shell.toast.error(text);
+  };
 
   const load = (): Promise<DeviceList | undefined> => {
     setLoading(true);
@@ -281,16 +289,22 @@ export function useDeviceStage(o: DeviceStageOpts): DeviceStageApi {
     if (!o.here || !on()) return undefined;
     const l = list();
     const d = device();
+    const entry = (x: DeviceInfo): MenuEntry => ({
+      value: x.id,
+      label: x.name,
+      hint: x.power === 'booted' ? x.os : `${x.os} · ${t('design.device.off')}`,
+      icon: x.platform === 'ios' ? 'apple' : 'android',
+      checked: x.id === target(),
+    });
+    // the ones that are on first (an emulator that's running was last, under every simulator that's off)
+    const on_ = (l?.devices ?? []).filter((x) => x.power !== 'shutdown');
+    const off = (l?.devices ?? []).filter((x) => x.power === 'shutdown');
     const items: MenuEntry[] = [
       { value: APP_TARGET, label: t('design.device.app'), icon: 'web', checked: target() === APP_TARGET },
       { kind: 'separator' },
-      ...(l?.devices ?? []).map((x) => ({
-        value: x.id,
-        label: x.name,
-        hint: x.power === 'booted' ? x.os : `${x.os} · ${t('design.device.off')}`,
-        icon: (x.platform === 'ios' ? 'apple' : 'android') as 'apple' | 'android',
-        checked: x.id === target(),
-      })),
+      ...on_.map(entry),
+      ...(on_.length > 0 && off.length > 0 ? [{ kind: 'separator' as const }] : []),
+      ...off.map(entry),
       ...(l && l.devices.length === 0 ? [{ value: '-hint', label: l.hints[0] ?? t('design.device.none'), icon: 'warn' as const, disabled: true }] : []),
       ...(!l ? [{ value: '-loading', label: t('design.device.loading'), icon: 'clock' as const, disabled: true }] : []),
     ];
@@ -375,6 +389,7 @@ export function useDeviceStage(o: DeviceStageOpts): DeviceStageApi {
             tool={o.tool() === 'pin' || o.tool() === 'area' ? (o.tool() as 'pin' | 'area') : undefined}
             label={t('design.device.screen', { name: d?.name ?? '' })}
             onImage={(el) => (img = el)}
+            onError={() => (setWhy(t('design.device.noStream')), setPhase('failed'))}
             onTouch={(phase, x, y) => input({ id: id(), kind: 'touch', phase, x, y })}
             onScroll={(dx, dy, x, y) => input({ id: id(), kind: 'scroll', dx, dy, x, y })}
             onKey={(k) => input({ id: id(), kind: 'key', value: k })}

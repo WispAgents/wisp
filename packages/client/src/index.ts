@@ -7,6 +7,7 @@ export { batch, computed, effect, effectScope, readonly, signal, subscribe, untr
 export type { Readable, WritableSignal } from './signals.ts';
 export { createScope } from './scope.ts';
 export type { Scope } from './scope.ts';
+export { openByteStream } from './byte-stream.ts';
 export { realTimers } from './clock.ts';
 export type { TimerHandle, Timers } from './clock.ts';
 export { entityKey, keyOfId, newRowId, ownerOf, peerId, uuidv7 } from './ids.ts';

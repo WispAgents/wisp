@@ -46,12 +46,12 @@ struct State {
     ctx: Ctx,
     proc: Proc,
     home: PathBuf,
-    /// what simctl (and serve-sim, which runs it) needs: see [`developer_env`]
-    env: Env,
+    /// what simctl (and serve-sim, which runs it) needs: see [`developer_env`]; found on first use, so a wisp with
+    /// Devices off runs nothing for it (every plugin's start holds up boot)
+    env: tokio::sync::OnceCell<Env>,
     sims: tokio::sync::Mutex<HashMap<String, Arc<Sim>>>,
-    /// `adb` and the SDK's `emulator`, when found
-    adb: Option<String>,
-    emulator: Option<String>,
+    /// `adb` and the SDK's `emulator`: looked for on first use, and again while adb isn't there (installed later)
+    android: tokio::sync::Mutex<(Option<String>, Option<String>)>,
     /// Android devices on show, by serial
     droids: tokio::sync::Mutex<HashMap<String, Arc<Droid>>>,
     /// a running AVD's serial, by its name
@@ -62,6 +62,11 @@ struct State {
     sizes: tokio::sync::Mutex<HashMap<String, (f64, f64, Instant)>>,
     /// one install at a time
     install: tokio::sync::Mutex<()>,
+    /// one start at a time per device (and per emulator booting), never one for all: a phone slow to start held up
+    /// every other device's touches behind the map's lock
+    starting: tokio::sync::Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
+    /// whether the forwards an earlier run left (it ended without removing them) have been taken down
+    swept: std::sync::atomic::AtomicBool,
 }
 
 fn state(slot: &Slot) -> Result<Arc<State>> {
@@ -84,11 +89,35 @@ fn developer_env(set: Option<&str>, selected: Option<&str>, xcode_exists: bool) 
 
 const XCODE: &str = "/Applications/Xcode.app/Contents/Developer";
 
+/// The shortest press a device takes as a tap: iOS dropped a click whose up came within ~20 ms of its down (a
+/// trackpad's tap-to-click, an automated click), so an end that early waits out the rest.
+const MIN_PRESS: Duration = Duration::from_millis(60);
+
+/// Notes when a touch began, and holds its end until it has lasted `MIN_PRESS`.
+pub(crate) async fn held(touched: &std::sync::Mutex<Option<Instant>>, phase: Option<&str>) {
+    match phase {
+        Some("begin") => *lock(touched) = Some(Instant::now()),
+        Some("end") => {
+            let since = lock(touched).take().map(|t| t.elapsed());
+            if let Some(left) = since.and_then(|e| MIN_PRESS.checked_sub(e)) {
+                tokio::time::sleep(left).await;
+            }
+        }
+        _ => {}
+    }
+}
+
 fn udid_of(id: &str) -> Result<String> {
+    // an id that's none of the three (a bare serial, an emulator's name) says the forms, not "needs a Mac"
+    if !id.starts_with("ios:") {
+        return Err(WireError::invalid(format!(
+            "No device \"{id}\": an id is ios:<udid>, android:<serial> or avd:<name>, as `list` gives them."
+        )));
+    }
     if !cfg!(target_os = "macos") {
         return Err(WireError::unavailable(NO_MAC));
     }
-    simctl::udid(id).map(str::to_owned).ok_or_else(|| WireError::invalid(format!("No device \"{id}\" (ios:<udid>).")))
+    simctl::udid(id).map(str::to_owned).ok_or_else(|| WireError::invalid(format!("No device \"{id}\": `list` gives the ids.")))
 }
 
 /// An Android device's id (`android:<serial>`, `avd:<name>`); everything else is a simulator's.
@@ -97,6 +126,44 @@ fn is_android(id: &str) -> bool {
 }
 
 impl State {
+    /// simctl's environment: Xcode's developer folder when the Command Line Tools are selected.
+    pub(crate) async fn env(&self) -> Env {
+        self.env
+            .get_or_init(|| async {
+                if !cfg!(target_os = "macos") {
+                    return Env::default();
+                }
+                let selected = self
+                    .proc
+                    .exec("xcode-select", &["-p".to_owned()], ExecOpts { timeout: Some(Duration::from_secs(5)), ..ExecOpts::default() })
+                    .await
+                    .ok()
+                    .filter(|r| r.exit.success())
+                    .map(|r| r.stdout_text());
+                let set = std::env::var("DEVELOPER_DIR").ok();
+                developer_env(set.as_deref(), selected.as_deref(), tokio::fs::try_exists(XCODE).await.unwrap_or(false))
+            })
+            .await
+            .clone()
+    }
+
+    /// `adb` and `emulator` as found now (kept once adb is).
+    pub(crate) async fn android_tools(&self) -> (Option<String>, Option<String>) {
+        let found = {
+            let mut t = self.android.lock().await;
+            if t.0.is_none() {
+                *t = android::tools(&self.proc).await;
+            }
+            t.clone()
+        };
+        if let Some(adb) = found.0.as_deref()
+            && !self.swept.swap(true, Ordering::Relaxed)
+        {
+            self.sweep_forwards(adb).await;
+        }
+        found
+    }
+
     fn live(&self) -> Result<()> {
         if !on(&self.ctx) {
             return Err(WireError::unavailable(OFF));
@@ -106,7 +173,7 @@ impl State {
 
     async fn run(&self, bin: &str, args: &[String], input: Option<Vec<u8>>, wait: Duration) -> Result<ExecResult> {
         let opts =
-            ExecOpts { env: self.env.clone(), input, timeout: Some(wait), scope: Some(self.ctx.scope().clone()), ..ExecOpts::default() };
+            ExecOpts { env: self.env().await, input, timeout: Some(wait), scope: Some(self.ctx.scope().clone()), ..ExecOpts::default() };
         self.proc.exec(bin, args, opts).await.map_err(|e| WireError::unavailable(format!("{bin}: {e}")))
     }
 
@@ -190,6 +257,9 @@ impl State {
                 "--no-audit".to_owned(),
                 "--no-fund".to_owned(),
                 "--omit=dev".to_owned(),
+                // nothing it pulls in runs code at install (none of its packages needs to), and it stays the version asked
+                "--ignore-scripts".to_owned(),
+                "--save-exact".to_owned(),
                 format!("serve-sim@{}", api::SERVE_SIM_VERSION),
             ];
             let r = self.run(&npm.display().to_string(), &args, None, INSTALL).await?;
@@ -202,17 +272,29 @@ impl State {
         Ok((node.display().to_string(), script.display().to_string()))
     }
 
+    /// The lock that lets one start of `key` (a device, an emulator's boot) run at a time.
+    pub(crate) async fn start_lock(&self, key: &str) -> tokio::sync::OwnedMutexGuard<()> {
+        let m = self.starting.lock().await.entry(key.to_owned()).or_default().clone();
+        m.lock_owned().await
+    }
+
     async fn open(&self, udid: &str) -> Result<Arc<Sim>> {
-        let mut sims = self.sims.lock().await;
-        if let Some(s) = sims.get(udid)
-            && s.running()
-        {
-            return Ok(s.clone());
+        let live = |sims: &HashMap<String, Arc<Sim>>| sims.get(udid).filter(|s| s.running()).cloned();
+        if let Some(s) = live(&*self.sims.lock().await) {
+            return Ok(s);
         }
         let (node, script) = self.serve_sim().await?;
-        let s = Sim::start(&self.ctx, &self.proc, self.env.clone(), &node, &script, udid).await?;
+        let _g = self.start_lock(udid).await;
+        if let Some(s) = live(&*self.sims.lock().await) {
+            return Ok(s);
+        }
+        let old = self.sims.lock().await.remove(udid);
+        if let Some(old) = old {
+            old.stop().await;
+        }
+        let s = Sim::start(&self.ctx, &self.proc, self.env().await, &node, &script, udid).await?;
         tracing::info!(target: "wisp.devices", udid, port = s.port, "simulator on show");
-        sims.insert(udid.to_owned(), s.clone());
+        self.sims.lock().await.insert(udid.to_owned(), s.clone());
         Ok(s)
     }
 
@@ -228,6 +310,8 @@ impl State {
         let udid = udid_of(&a.id)?;
         let value = a.value.unwrap_or_default();
         let sim = self.shown(&udid).await?;
+        // an agent driving it with no page open is using it: the reaper leaves it be
+        *lock(&sim.idle_since) = Instant::now();
         let orientation = lock(&sim.screen).orientation.clone();
         let (x, y) = hid::upright(&orientation, a.x.unwrap_or(0.5), a.y.unwrap_or(0.5));
         let (dx, dy) = match hid::turn(&orientation) {
@@ -236,6 +320,9 @@ impl State {
             180 => (-a.dx.unwrap_or(0.0), -a.dy.unwrap_or(0.0)),
             _ => (a.dx.unwrap_or(0.0), a.dy.unwrap_or(0.0)),
         };
+        if a.kind == "touch" {
+            held(&sim.touched, a.phase.as_deref()).await;
+        }
         let msgs: Vec<Vec<u8>> = match a.kind.as_str() {
             "touch" => vec![
                 hid::touch(a.phase.as_deref().unwrap_or_default(), x, y)
@@ -305,31 +392,30 @@ impl State {
     }
 
     /// Stops each serve-sim nobody has watched for [`IDLE`], and forgets the ones that ended.
+    /// Stops what nobody watches or uses any more, and what died. Taken out of the maps first and stopped after, so
+    /// a slow stop (adb's forward removal) never holds up other devices.
     async fn reap(&self) {
-        let mut sims = self.sims.lock().await;
-        let mut gone = Vec::new();
-        for (u, s) in sims.iter() {
-            let idle = s.viewers.load(Ordering::Relaxed) == 0 && lock(&s.idle_since).elapsed() > IDLE;
-            if !s.running() || idle {
-                gone.push(u.clone());
-            }
+        let idle = |viewers: &std::sync::atomic::AtomicUsize, since: &std::sync::Mutex<Instant>| {
+            viewers.load(Ordering::Relaxed) == 0 && lock(since).elapsed() > IDLE
+        };
+        let sims: Vec<Arc<Sim>> = {
+            let mut sims = self.sims.lock().await;
+            let gone: Vec<String> =
+                sims.iter().filter(|(_, s)| !s.running() || idle(&s.viewers, &s.idle_since)).map(|(k, _)| k.clone()).collect();
+            gone.iter().filter_map(|k| sims.remove(k)).collect()
+        };
+        for s in sims {
+            s.stop().await;
         }
-        for u in gone {
-            if let Some(s) = sims.remove(&u) {
-                s.stop().await;
-            }
-        }
-        drop(sims);
-        let mut droids = self.droids.lock().await;
-        let gone: Vec<String> = droids
-            .iter()
-            .filter(|(_, d)| !d.running() || (d.viewers.load(Ordering::Relaxed) == 0 && lock(&d.idle_since).elapsed() > IDLE))
-            .map(|(k, _)| k.clone())
-            .collect();
-        for k in gone {
-            if let Some(d) = droids.remove(&k) {
-                d.stop(&self.proc).await;
-            }
+        let droids: Vec<Arc<Droid>> = {
+            let mut droids = self.droids.lock().await;
+            let gone: Vec<String> =
+                droids.iter().filter(|(_, d)| !d.running() || idle(&d.viewers, &d.idle_since)).map(|(k, _)| k.clone()).collect();
+            gone.iter().filter_map(|k| droids.remove(k)).collect()
+        };
+        for d in droids {
+            d.stop(&self.proc).await;
+            self.note_forward(&d.serial, d.port, false).await;
         }
     }
 
@@ -414,8 +500,10 @@ fn android_stream(st: &State, d: Arc<Droid>) -> Response {
     let mut rx = d.packets.subscribe();
     let head = d.head();
     let watching = Watching::new(d.clone());
+    let ended = d.ended();
     st.ctx.spawn(async move {
         let _w = watching;
+        tokio::pin!(ended);
         for p in head {
             if tx.send(p.bytes()).await.is_err() {
                 return;
@@ -427,6 +515,8 @@ fn android_stream(st: &State, d: Arc<Droid>) -> Response {
             let p = tokio::select! {
                 p = rx.recv() => p,
                 () = tx.closed() => return,
+                // the device went: the page's player starts again (on a fresh server, or says it can't)
+                () = &mut ended => return,
             };
             let p = match p {
                 Ok(p) => p,
@@ -650,31 +740,20 @@ impl Plugin for DevicesPlugin {
         s.on_start(move |ctx| async move {
             let proc = ctx.service::<Proc>()?.as_ref().clone();
             let home = ctx.service::<Paths>()?.home().to_owned();
-            let env = if cfg!(target_os = "macos") {
-                let selected = proc
-                    .exec("xcode-select", &["-p".to_owned()], ExecOpts { timeout: Some(Duration::from_secs(5)), ..ExecOpts::default() })
-                    .await
-                    .ok();
-                let selected = selected.filter(|r| r.exit.success()).map(|r| r.stdout_text());
-                let set = std::env::var("DEVELOPER_DIR").ok();
-                developer_env(set.as_deref(), selected.as_deref(), tokio::fs::try_exists(XCODE).await.unwrap_or(false))
-            } else {
-                Env::default()
-            };
-            let (adb, emulator) = android::tools(&proc).await;
             let st = Arc::new(State {
                 ctx: ctx.clone(),
                 proc,
                 home,
-                env,
+                env: tokio::sync::OnceCell::new(),
                 sims: tokio::sync::Mutex::default(),
-                adb,
-                emulator,
+                android: tokio::sync::Mutex::default(),
                 droids: tokio::sync::Mutex::default(),
                 avds: tokio::sync::Mutex::default(),
                 shown: tokio::sync::Mutex::default(),
                 sizes: tokio::sync::Mutex::default(),
                 install: tokio::sync::Mutex::default(),
+                starting: tokio::sync::Mutex::default(),
+                swept: std::sync::atomic::AtomicBool::new(false),
             });
             let _ = slot.set(st.clone());
             ctx.spawn(async move {

@@ -38,6 +38,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- The CLI printed only the first six lines of a long answer, with no sign that it had cut the rest: `wisp devices agent … ui`
+  showed 5 of a screen's 17 elements. An answer in words now prints whole, and a long field says how many lines it hid.
 - A My Stuff app that's running shows its new version as soon as it's saved again (reload it), on the same address.
   It kept serving the version it was launched with until it was stopped.
 - An image sent with a message shows whole in the chat. A wide, short one (a design note's shot of a heading) was

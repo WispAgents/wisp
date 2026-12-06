@@ -162,6 +162,18 @@ pub fn tail(text: &str, lines: usize, bytes: usize) -> String {
     if out.is_empty() { "The log is empty.".to_owned() } else { out.join("\n") }
 }
 
+/// From a simulator's `log stream --style compact` lines (`2026-12-06 22:08:47.293 E  Shop[991:3e9] (UIKit) …`): one
+/// app's (its process named `exe`), or every process's errors and faults when `exe` is empty.
+pub fn ios_log<'a>(lines: impl Iterator<Item = &'a str>, exe: &str) -> Vec<&'a str> {
+    lines
+        .filter(|l| {
+            let mut w = l.split_whitespace().skip(2);
+            let (Some(kind), Some(process)) = (w.next(), w.next()) else { return false };
+            if exe.is_empty() { matches!(kind, "E" | "F") } else { process.split('[').next() == Some(exe) }
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -195,6 +207,19 @@ mod tests {
         let row = Element { kind: "View".into(), label: "word ".repeat(40), id: String::new(), x: 0.0, y: 0.0, w: 1.0, h: 1.0 };
         assert_eq!(row.name(), format!("View \"{}…\"", "word ".repeat(16).trim_end()));
         assert!(find(std::slice::from_ref(&row), "word word").is_some());
+    }
+
+    #[test]
+    fn an_ios_log_keeps_one_app_or_every_error() {
+        let log = "Timestamp               Ty Process[PID:TID]\n\
+                   2026-12-06 22:08:47.293 Df Shop[991:3e9] (UIKit) tapped\n\
+                   2026-12-06 22:08:47.300 E  SpringBoard[12:1] lost\n\
+                   2026-12-06 22:08:47.301 F  Shop[991:3e9] crashed\n\
+                   2026-12-06 22:08:47.302 Df ShopKit[5:1] other";
+        assert_eq!(ios_log(log.lines(), "Shop").len(), 2);
+        let errors = ios_log(log.lines(), "");
+        assert_eq!(errors.len(), 2);
+        assert!(errors[0].contains("SpringBoard"));
     }
 
     #[test]

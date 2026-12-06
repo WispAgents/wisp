@@ -6,6 +6,7 @@
 import { createSignal, onCleanup, onMount, Show, type JSX } from "solid-js";
 import type { KitProps, PartName } from "../core/props.ts";
 import { fitScale } from "./DesignStage.tsx";
+import { pressTimers } from "../gestures/press-scope.ts";
 
 export type DevicePhase = "begin" | "move" | "end";
 
@@ -44,7 +45,12 @@ export interface DeviceScreenProps extends KitProps {
   readonly onImage?: (el: HTMLImageElement) => void;
   /** the frame's real size, once the first frame is in (when `width` wasn't known) */
   readonly onSize?: (w: number, h: number) => void;
+  /** the stream failed and its retries ran out */
+  readonly onError?: () => void;
 }
+
+/** Tries of a stream that fails to open (a helper slow to start on a busy machine), a moment apart, growing. */
+const RETRIES = 6;
 
 const NAMED: ReadonlySet<string> = new Set([
   "Enter",
@@ -78,6 +84,16 @@ export function DeviceScreen(props: DeviceScreenProps): JSX.Element {
   const part = (): PartName => props.part ?? "design.device";
   const [box, setBox] = createSignal({ w: 0, h: 0 });
   const [natural, setNatural] = createSignal({ w: 0, h: 0 });
+  // the stream again after a failure: the same address with a try count, so the browser asks anew
+  const [attempt, setAttempt] = createSignal(0);
+  // the stream's retries, cleared when the screen goes
+  const timers = pressTimers();
+  let retry = (): void => {};
+  onCleanup(timers.dispose);
+  const src = (): string => {
+    const n = attempt();
+    return n === 0 ? props.src : `${props.src}${props.src.includes("?") ? "&" : "?"}try=${n}`;
+  };
   const [drag, setDrag] = createSignal<
     { x0: number; y0: number; x1: number; y1: number } | undefined
   >();
@@ -238,11 +254,20 @@ export function DeviceScreen(props: DeviceScreenProps): JSX.Element {
         >
         <img
           data-kit="dv-frame"
-          src={props.src}
+          src={src()}
           alt=""
           draggable={false}
           crossOrigin="anonymous"
           ref={(el) => props.onImage?.(el)}
+          onError={() => {
+            const n = attempt();
+            if (n >= RETRIES) {
+              props.onError?.();
+              return;
+            }
+            retry();
+            retry = timers.schedule(() => setAttempt(n + 1), 400 * 2 ** n);
+          }}
           onLoad={(e) => {
             const i = e.currentTarget;
             if (

@@ -39,7 +39,15 @@ pub struct Sim {
     /// pages watching its stream now, and when the last one left (the reaper stops a sim nobody watches)
     pub viewers: AtomicUsize,
     pub idle_since: Mutex<Instant>,
+    /// when the touch down now began (a tap's up waits until it has lasted long enough to count)
+    pub touched: Mutex<Option<Instant>>,
+    /// the simulator's log since it was shown (`log stream`, its last `LOG_LINES` lines): `log show` over the
+    /// simulator's store took over a minute on a busy Mac
+    pub log: Arc<Mutex<std::collections::VecDeque<String>>>,
+    log_child: Mutex<Option<ChildHandle>>,
 }
+
+const LOG_LINES: usize = 4000;
 
 impl std::fmt::Debug for Sim {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -52,7 +60,7 @@ impl Sim {
     pub async fn start(ctx: &Ctx, proc: &Proc, env: Env, node: &str, script: &str, udid: &str) -> Result<Arc<Self>> {
         let port = free_port().await?;
         let args: Vec<String> = [script, "--no-preview", "-q", "-p", &port.to_string(), udid].iter().map(|s| (*s).to_owned()).collect();
-        let opts = SpawnOpts { env, no_stdin: true, scope: Some(ctx.scope().clone()), ..SpawnOpts::default() };
+        let opts = SpawnOpts { env: env.clone(), no_stdin: true, scope: Some(ctx.scope().clone()), ..SpawnOpts::default() };
         let child = proc.spawn(node, &args, opts).map_err(|e| WireError::unavailable(format!("serve-sim didn't start: {e}")))?;
         let (handle, mut rx) = child.split();
         let ready = tokio::time::timeout(READY, async {
@@ -79,6 +87,7 @@ impl Sim {
         match ready {
             Ok(Ok(())) => {}
             Ok(Err(said)) => {
+                let _ = handle.kill().await;
                 let said = said.trim();
                 let why = if said.is_empty() { "it stopped".to_owned() } else { said.chars().take(400).collect() };
                 return Err(WireError::unavailable(format!("serve-sim couldn't show the simulator: {why}")));
@@ -102,7 +111,11 @@ impl Sim {
             screen: Arc::default(),
             viewers: AtomicUsize::new(0),
             idle_since: Mutex::new(Instant::now()),
+            touched: Mutex::new(None),
+            log: Arc::default(),
+            log_child: Mutex::new(None),
         });
+        sim.stream_log(ctx, proc, env);
         if let Ok(c) = sim.get(&format!("/helper/{udid}/config")).await
             && let Ok(v) = serde_json::from_slice::<serde_json::Value>(&c)
         {
@@ -111,7 +124,11 @@ impl Sim {
             s.height = v.get("height").and_then(serde_json::Value::as_f64).unwrap_or(0.0);
             v.get("orientation").and_then(serde_json::Value::as_str).unwrap_or("portrait").clone_into(&mut s.orientation);
         }
-        sim.connect(ctx).await?;
+        if let Err(e) = sim.connect(ctx).await {
+            // nothing left behind: serve-sim and the log stream go with the failed start
+            sim.stop().await;
+            return Err(e);
+        }
         // serve-sim knows only the orientations it set: a device left turned (by an earlier serve-sim, by the
         // Simulator's own menu) would show turned while it says portrait, and touches would land wrong. It's put the way
         // serve-sim believes, so the frame, the touches and the device agree from the start.
@@ -128,6 +145,41 @@ impl Sim {
 
     pub async fn stop(&self) {
         let _ = self.child.kill().await;
+        let log = lock(&self.log_child).take();
+        if let Some(c) = log {
+            let _ = c.kill().await;
+        }
+    }
+
+    /// Keeps the simulator's log from now on (best effort: without it `logs` says so), in the plugin's scope.
+    fn stream_log(&self, ctx: &Ctx, proc: &Proc, env: Env) {
+        let args: Vec<String> = ["simctl", "spawn", &self.udid, "log", "stream", "--style", "compact", "--level", "default"]
+            .iter()
+            .map(|s| (*s).to_owned())
+            .collect();
+        let opts = SpawnOpts { env, no_stdin: true, scope: Some(ctx.scope().clone()), ..SpawnOpts::default() };
+        let Ok(child) = proc.spawn("xcrun", &args, opts) else { return };
+        let (handle, mut rx) = child.split();
+        *lock(&self.log_child) = Some(handle);
+        let log = self.log.clone();
+        ctx.spawn(async move {
+            let mut part = String::new();
+            while let Some(o) = rx.recv().await {
+                if o.stream == Stream::Stderr {
+                    continue;
+                }
+                part.push_str(&String::from_utf8_lossy(&o.data));
+                let Some(end) = part.rfind('\n') else { continue };
+                let done: String = part.drain(..=end).collect();
+                let mut l = lock(&log);
+                for line in done.lines().filter(|x| !x.trim().is_empty()) {
+                    l.push_back(line.chars().take(600).collect());
+                }
+                while l.len() > LOG_LINES {
+                    l.pop_front();
+                }
+            }
+        });
     }
 
     /// Opens the input channel; a reader keeps the screen's size current and answers pings.

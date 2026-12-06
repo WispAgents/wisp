@@ -2,21 +2,25 @@
 // 12-byte session packet with the screen's size, then H.264 packets each behind a 12-byte header), and the browser's
 // own decoder (WebCodecs) paints them on a canvas. Nothing is buffered: a frame is drawn the moment it decodes.
 
+import { createScope, openByteStream } from '@wisp/client';
+
 export type Packet =
   | { readonly kind: 'session'; readonly width: number; readonly height: number }
   | { readonly kind: 'media'; readonly config: boolean; readonly key: boolean; readonly pts: number; readonly data: Uint8Array };
+
+/** The largest packet taken (the host's own cap): a corrupt length can't grow the buffer without bound. */
+export const MAX_PACKET = 16 * 1024 * 1024;
 
 /** Splits the stream into packets as bytes come in, in any split. */
 export class PacketReader {
   private buf = new Uint8Array(0);
 
   feed(chunk: Uint8Array): Packet[] {
-    const all = new Uint8Array(this.buf.length + chunk.length);
-    all.set(this.buf);
-    all.set(chunk, this.buf.length);
+    // only what's left of a packet is copied with the new bytes; a whole chunk that starts clean is read in place
+    const all = this.buf.length === 0 ? chunk : concat(this.buf, chunk);
     const out: Packet[] = [];
     let at = 0;
-    const view = new DataView(all.buffer);
+    const view = new DataView(all.buffer, all.byteOffset, all.byteLength);
     while (all.length - at >= 12) {
       const b0 = all[at] ?? 0;
       if (b0 & 0x80) {
@@ -25,6 +29,7 @@ export class PacketReader {
         continue;
       }
       const len = view.getUint32(at + 8);
+      if (len > MAX_PACKET) throw new Error(`a ${len}-byte packet: the stream is corrupt`);
       if (all.length - at < 12 + len) break;
       const hi = view.getUint32(at) & 0x1fffffff;
       const lo = view.getUint32(at + 4);
@@ -34,6 +39,13 @@ export class PacketReader {
     this.buf = all.slice(at);
     return out;
   }
+}
+
+function concat(a: Uint8Array, b: Uint8Array): Uint8Array {
+  const all = new Uint8Array(a.length + b.length);
+  all.set(a);
+  all.set(b, a.length);
+  return all;
 }
 
 /** The codec string (`avc1.64002a`) from the SPS in a config packet (Annex B), or a safe default. */
@@ -50,6 +62,9 @@ export function avcCodec(config: Uint8Array): string {
   return 'avc1.42e01f';
 }
 
+/** Frames waiting to decode before the player starts over. */
+const MAX_QUEUE = 30;
+
 export interface Player {
   stop(): void;
 }
@@ -64,6 +79,8 @@ export const canDecode = (): boolean => typeof VideoDecoder !== 'undefined';
 export function play(url: string, canvas: HTMLCanvasElement, onSize: (w: number, h: number) => void, onError: (why: string) => void): Player {
   let stopped = false;
   let ctl = new AbortController();
+  // the restarts' timers, cleared by stop
+  const scope = createScope('h264');
   const g = canvas.getContext('2d', { alpha: false });
   let tries = 0;
 
@@ -73,6 +90,7 @@ export function play(url: string, canvas: HTMLCanvasElement, onSize: (w: number,
     let config: Uint8Array | undefined;
     let waitKey = true;
     let broken = false;
+    let behind = false;
     const fresh = (codec: string): VideoDecoder => {
       decoder?.state !== 'closed' && decoder?.close();
       const d = new VideoDecoder({
@@ -93,9 +111,7 @@ export function play(url: string, canvas: HTMLCanvasElement, onSize: (w: number,
       return d;
     };
     try {
-      const r = await fetch(url, { signal: abort.signal, cache: 'no-store' });
-      if (!r.ok || !r.body) throw new Error(`${r.status} ${await r.text().catch(() => '')}`.trim());
-      const reader = r.body.getReader();
+      const reader = await openByteStream(url, abort.signal);
       const packets = new PacketReader();
       for (;;) {
         const { value, done } = await reader.read();
@@ -124,11 +140,22 @@ export function play(url: string, canvas: HTMLCanvasElement, onSize: (w: number,
             data.set(config);
             data.set(p.data, config.length);
           }
+          // behind (a slow machine, a hidden tab): start again from a fresh key frame instead of queueing more
+          if (decoder.decodeQueueSize > MAX_QUEUE) {
+            behind = true;
+            abort.abort();
+            break;
+          }
           waitKey = false;
           decoder.decode(new EncodedVideoChunk({ type: p.key ? 'key' : 'delta', timestamp: p.pts, data }));
         }
       }
     } catch (e) {
+      if (behind && !stopped) {
+        ctl = new AbortController();
+        scope.timeout(0, () => void run());
+        return;
+      }
       if (!broken && (stopped || abort.signal.aborted)) return;
       if (!broken) {
         onError(e instanceof Error ? e.message : String(e));
@@ -140,7 +167,7 @@ export function play(url: string, canvas: HTMLCanvasElement, onSize: (w: number,
     // the stream ended or the decoder broke: again, a few times, unless stopped
     if (!stopped && tries++ < 5) {
       ctl = new AbortController();
-      setTimeout(() => void run(), 300 * tries);
+      scope.timeout(300 * tries, () => void run());
     } else if (!stopped) onError('The screen stopped.');
   };
   void run();
@@ -148,6 +175,7 @@ export function play(url: string, canvas: HTMLCanvasElement, onSize: (w: number,
     stop() {
       stopped = true;
       ctl.abort();
+      scope.dispose();
     },
   };
 }

@@ -138,5 +138,6 @@
   "design.device.title.push": "Send a test push",
   "design.device.title.permission": "Grant or revoke a permission",
   "design.device.title.url": "Open a link on the device",
-  "design.device.noDecoder": "This browser can't decode the Android screen (it needs WebCodecs: Chrome, Edge, Safari 16.4 or newer)."
+  "design.device.noDecoder": "This browser can't decode the Android screen (it needs WebCodecs: Chrome, Edge, Safari 16.4 or newer).",
+  "design.device.noStream": "The screen didn't come through. Pick the device again to retry."
 }
