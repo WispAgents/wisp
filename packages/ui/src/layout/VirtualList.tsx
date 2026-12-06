@@ -64,10 +64,10 @@ interface Measured {
 }
 
 /** Whether scrollbars take no room (a phone's, which overlay the page): a row's width never changes with them. */
-let overlay: boolean | undefined;
+const overlay: { known?: boolean } = {}; // the device's pointers don't change: asked once
 function overlayScrollbars(): boolean {
-  overlay ??= typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches;
-  return overlay;
+  overlay.known ??= typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches;
+  return overlay.known;
 }
 
 /** Row heights by key, fed by one ResizeObserver per list. The same observer watches the list's box: a list taken

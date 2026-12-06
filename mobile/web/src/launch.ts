@@ -57,6 +57,8 @@ export interface LauncherOptions {
   onSwitch?: (peer: PeerId) => void;
   /** owns the watch on the home */
   scope: Scope;
+  /** a computer opened from here couldn't be reached (R3-07: the bar said "Opening …" and went back without a word) */
+  failed?: (peer: PeerId) => void;
 }
 
 export function createLauncher(o: LauncherOptions): Launcher {
@@ -112,6 +114,7 @@ export function createLauncher(o: LauncherOptions): Launcher {
       else if (tried) {
         done = true; // it failed (its row says why) or fell asleep: nothing switches
         queueMicrotask(stopWaiting);
+        if (s.kind === 'unreachable') o.failed?.(c.peer);
       }
     });
     waiting = () => {

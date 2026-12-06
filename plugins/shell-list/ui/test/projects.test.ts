@@ -5,7 +5,7 @@ import { projectList } from '@wisp/shell/pure';
 import type { SessionRow } from '../src/types.ts';
 import { flatSession } from '../src/model/wire.ts';
 import { sections } from '../src/model/sections.ts';
-import { inProjectOf, machinesByPeer, onMachine } from '../src/state.ts';
+import { inProjectOf, machinesByPeer, onMachine, withPeers } from '../src/state.ts';
 import { runOf } from '../src/model/row.ts';
 
 const row = (id: string, cwd: string): SessionRow =>
@@ -58,4 +58,19 @@ test('a_row_from_a_sandbox_says_sandbox_in_the_machines_slot_and_one_from_this_w
   expect(runOf(boxed, ctx)).toMatchObject({ where: 'Sandbox', sandbox: true, remote: true });
   expect(runOf(onMachine(r, ms.get('m2')), ctx)).toMatchObject({ where: 'Studio', remote: true });
   expect(runOf(r, ctx)).toMatchObject({ where: 'This Mac', remote: false });
+});
+
+// R3-10: the phone's All computers showed the Mac's rows beside the cloud's with nothing saying which was which: every
+// other computer the client reaches is a machine by its name, so its rows say where they run
+test('a_row_from_another_computer_the_phone_reaches_says_where_it_runs', () => {
+  const ms = withPeers(machinesByPeer([]), ['cloud', 'mac'], 'cloud', (p) => (p === 'mac' ? 'Mokhless-MacBook-Pro' : ''));
+  expect([...ms.keys()]).toEqual(['mac']);
+  expect(ms.get('mac')?.name).toBe('Mokhless-MacBook-Pro');
+  const s = onMachine(flatSession({ id: 's1', title: 'x', state: 'review', agent: 'claude' } as never), ms.get('mac'));
+  const run = runOf(s, { here: 'Your cloud wisp', agents: new Map(), named: () => undefined } as never);
+  expect(run?.where).toBe('Mokhless-MacBook-Pro');
+  expect(run?.remote).toBe(true);
+  // a machine the open wisp already knows keeps its own name
+  const known = withPeers(new Map([['mac', { id: 'mac', name: 'Studio' }]]), ['mac'], 'cloud', () => 'other');
+  expect(known.get('mac')?.name).toBe('Studio');
 });

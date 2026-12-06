@@ -151,7 +151,8 @@ function Row(props: {
         title={props.row.name}
         lead={<Icon name={VIA_ICON[props.row.via]} />}
         // the state leads the line under the name, so the name takes the row's width (R1-25: "Mokhless-MacBoo…" beside
-        // a pill and the ⋮); the line wraps to two for why it's offline
+        // a pill and the ⋮); one line (R3-10, design/layout.md), the reason cut short last and whole on a long-press
+        subTitle={why() && !signingIn() ? props.t(`phone.why.${why()?.kind}`, { reason: why()?.reason ?? '' }) : undefined}
         sub={
           <>
             <Pill tone={changed() ? 'warn' : TONE[state()]} dot live={state() === 'connecting'} variant="plain" part="phone.computer.state">

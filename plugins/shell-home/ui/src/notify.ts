@@ -3,8 +3,9 @@
 // pure (`noticeFor`): a row's previous and next value in, the words out. The wiring follows each
 // row with its own effect, so a change to one task costs one comparison, never a pass over the list.
 
-import { effect, entityKey, untracked, type EntityKey, type Nav, type PluginClient, type SessionId, type SettingRow, type Target } from '@wisp/client';
+import { createScope, effect, entityKey, untracked, type EntityKey, type Nav, type PluginClient, type SessionId, type SettingRow, type Target } from '@wisp/client';
 import type { Platform } from '@wisp/shell/platform';
+import { projectList, projectOfRow } from '@wisp/shell/pure';
 import type { Toaster } from '@wisp/ui';
 import { asking } from './needs.ts';
 import { SESSION, type TaskRow } from './types.ts';
@@ -36,7 +37,12 @@ function goalVerb(r: TaskRow, t: T): string | undefined {
  * The notice a change deserves, or null. It fires on the edge: a run that ended (running → not)
  * or a question that appeared. A task run in several places says so once, when its last run ends.
  */
-export function noticeFor(prev: TaskRow | undefined, next: TaskRow, o: { siblings: readonly TaskRow[]; t: T; member?: (id: string) => string | undefined }): Notice | null {
+export function noticeFor(
+  prev: TaskRow | undefined,
+  next: TaskRow,
+  o: { siblings: readonly TaskRow[]; t: T; member?: (id: string) => string | undefined; project?: (r: TaskRow) => string | undefined },
+): Notice | null {
+  const titleOf = (r: TaskRow): string => titled(r, o.project?.(r));
   const { t } = o;
   if (next.archived) return null;
   const asks = asking(next) && !(prev && asking(prev));
@@ -72,7 +78,12 @@ export function notifyOn(v: unknown): boolean {
 /** A key's id: `<peer>:<id>` → `<id>` (an id alone stays). */
 const bareId = (k: string): string => k.slice(k.indexOf(':') + 1);
 
-const titleOf = (r: TaskRow): string => (r.project ? `${r.project}: ${r.title}` : r.title);
+/** A notice's title: the project's name (as New task and the list say it, R3-10: not its folder, "wisp-2"), else the
+ *  folder the summary names, then the task's. */
+const titled = (r: TaskRow, project: string | undefined): string => {
+  const p = project ?? r.project;
+  return p ? `${p}: ${r.title}` : r.title;
+};
 
 /** A session row as the store keeps it (`body` and `summary` json columns) read flat, as the list reads it:
  * the summary's `question`, `approval`, `preview`, `goal` at the top. A flat row is its own. */
@@ -90,6 +101,9 @@ export function flatRow(raw: unknown): TaskRow | undefined {
   if (out['approval'] === false) delete out['approval'];
   return out as unknown as TaskRow;
 }
+
+/** How long a run's end waits for its answer's preview before it is said without (ms). */
+export const PREVIEW_WAIT_MS = 3_000;
 
 export interface NotifierDeps {
   readonly client: PluginClient;
@@ -124,6 +138,22 @@ export function startNotifier(d: NotifierDeps): () => void {
     else live.delete(key);
     if (live.size !== told && d.onWatching) untracked(() => d.onWatching?.((told = live.size)));
   };
+  // a run's end waiting for its answer's preview (PREVIEW_WAIT_MS at most)
+  const waits = createScope('notify-waits');
+  const waiting = new Map<EntityKey, { n: Notice; cancel: () => void }>();
+  const unhold = (key: EntityKey): void => {
+    waiting.get(key)?.cancel();
+    waiting.delete(key);
+  };
+  const hold = (key: EntityKey, n: Notice, row: TaskRow): void => {
+    unhold(key);
+    waiting.set(key, { n, cancel: waits.timeout(PREVIEW_WAIT_MS, () => (waiting.delete(key), untracked(() => tell(key, n, row)))) });
+  };
+  // the project a task is in, by name (as New task and the list say it), from the open computer's projects
+  const projectRows = client.entities.list<unknown>('project');
+  const project = (r: TaskRow): string | undefined => untracked(() => projectOfRow({ summary: r, body: r }, projectList(projectRows(), undefined))?.name);
+  // the toast said for each task (its id), so opening the task takes it away
+  const toasts = new Map<string, string>();
   let first = true; // the first pass: say 0 once when there are no rows at all
   const target = (key: EntityKey): Target => ({ to: 'main', main: { kind: 'task', id: key as string as SessionId } });
   // a crew member's name, from the crew's rows (`{id, name, body}`)
@@ -139,7 +169,8 @@ export function startNotifier(d: NotifierDeps): () => void {
   };
   const tell = (key: EntityKey, n: Notice, row: TaskRow): void => {
     if (viewing(key, row)) return;
-    d.toast?.show(n.head, { action: { label: t('shell-home.notify.open'), onClick: () => client.navigate({ t: 'openFromToast', target: target(key) }) } });
+    const id = d.toast?.show(n.head, { action: { label: t('shell-home.notify.open'), onClick: () => client.navigate({ t: 'openFromToast', target: target(key) }) } });
+    if (id !== undefined) toasts.set(String(key), id);
     const on = notifyOn(client.entities.peek<SettingRow>('setting', entityKey(client.home, NOTIFY_KEY))?.value);
     // tagged with the task's key (the id the nav opens it by), so opening it takes the note away (below)
     if (on && !d.focused()) void d.platform.notify({ title: n.title, body: n.body, tag: String(key), target: target(key) });
@@ -155,8 +186,21 @@ export function startNotifier(d: NotifierDeps): () => void {
       const prev = cell.prev;
       cell.prev = next;
       if (!next || prev === next) return;
-      const n = noticeFor(prev, next, { siblings: next.groupId ? siblings() : [], t, member });
-      if (n) untracked(() => tell(key, n, next)); // what is open is read, not followed
+      const held = waiting.get(key);
+      if (held && next) {
+        // the answer came: said with it (MOB-09); running or asking again: that says it instead
+        if (next.state === 'running' || asking(next)) unhold(key);
+        else if (next.preview) {
+          unhold(key);
+          untracked(() => tell(key, { ...held.n, body: next.preview ?? '' }, next));
+        }
+      }
+      const n = noticeFor(prev, next, { siblings: next.groupId ? siblings() : [], t, member, project });
+      if (!n) return;
+      // R3-10: a run's end can come before its answer's preview (the notification said "Ready for review"): it waits a
+      // moment for the answer, then says it without
+      if (!n.asks && !next.preview && !next.goal) return void hold(key, n, next);
+      untracked(() => tell(key, n, next)); // what is open is read, not followed
     });
     rows.set(key, cell);
   };
@@ -174,7 +218,12 @@ export function startNotifier(d: NotifierDeps): () => void {
   // a task you open (or come back to, open) has been seen: its note in the system tray goes too
   const nav = d.nav;
   const clearOpen = (main: Nav['main'] | undefined): void => {
-    if (main?.kind === 'task') void d.platform.clearNote?.(String(main.id))?.catch(() => {});
+    if (main?.kind !== 'task') return;
+    void d.platform.clearNote?.(String(main.id))?.catch(() => {});
+    // and its toast, said while wisp was behind (R3-06: its notification opened it, and "… is ready · Open" sat under it)
+    const id = toasts.get(String(main.id));
+    toasts.delete(String(main.id));
+    if (id !== undefined) d.toast?.dismiss(id);
   };
   let shown: string | undefined; // the task open now: a side or an overlay opening over it clears nothing again
   const stopClear = nav
@@ -194,6 +243,8 @@ export function startNotifier(d: NotifierDeps): () => void {
     offResume();
     for (const c of rows.values()) c.stop();
     rows.clear();
+    waits.dispose();
+    waiting.clear();
     if (live.size > 0) d.onWatching?.(0); // this computer's notifier is gone: nothing is watched for it now
     live.clear();
   };

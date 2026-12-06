@@ -327,8 +327,9 @@ export interface PluginUiDef {
 /** One link in the account menu, from a plugin: opened as a link (`href`, read with the plugin's own client). */
 export interface AccountLinkDef {
   id: string;
-  /** the plugin's own words for it (its `t`) */
-  label(): string;
+  /** the plugin's own words for it (its `t`); `phone`: the phone apps, whose words differ (they say wisp Cloud for the
+   *  grid, R3-10). Additive (2026-12-06). */
+  label(o?: { readonly phone: boolean }): string;
   hint?(): string;
   icon: IconName;
   /** where it goes now (may read signals); undefined: not offered */
@@ -528,8 +529,9 @@ export interface RunFor {
 /** A place New task can run a prompt besides your computers (Run on), from a plugin. Additive (2026-11-17, TRY-19). */
 export interface LaunchTargetDef {
   id: string;
-  /** the plugin's own words for it (its `t`) */
-  label(): string;
+  /** the plugin's own words for it (its `t`); `phone`: the phone apps, whose words differ (they say wisp Cloud for the
+   *  grid, R3-10). Additive (2026-12-06). */
+  label(o?: { readonly phone: boolean }): string;
   icon: IconName;
   /** among targets, lower first */
   order?: number;

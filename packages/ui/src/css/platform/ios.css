@@ -362,7 +362,11 @@
   /* R3-02: a live dot (a Working row's, a PR chip's) pulses in five steps a way, not every frame: a smooth pulse had the
      phone composite the page 60 times a second while a task ran (~540 CPU ticks per 10 s on the emulator, ~120 stepped,
      ~85 still). Off screen and in the background nothing is drawn anyway; reduced motion stills it (motion.css). */
-  :root[data-platform='ios'] [data-live]:is([data-kit='dot'], [data-kit='tone-chip-dot'], [data-kit='pill-dot']) { animation-timing-function: steps(5, jump-none); }
+  :root[data-platform='ios'] [data-kit='dot'][data-live],
+  :root[data-platform='ios'] [data-kit='tone-chip-dot'][data-live],
+  :root[data-platform='ios'] [data-kit='pill-dot'][data-live] { animation-timing-function: steps(5, jump-none); }
+  /* R3-10: a computer's line under its name is one line (design/layout.md): its state first, the reason cut short */
+  :root[data-platform='ios'] [data-kit='list-row'][data-part~='phone.computer'] > [data-kit='list-row-sub'] { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   :root[data-platform='ios'] [data-kit='virtual-list'][data-part~='feed'] > [data-kit='virtual-spacer'] {
     background:
       linear-gradient(var(--surface-c2) 0 0.75rem, transparent 0) 2.875rem 1.25rem / 55% var(--k-vl-row) repeat-y,

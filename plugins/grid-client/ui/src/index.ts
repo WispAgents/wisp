@@ -25,7 +25,7 @@ const ui: PluginUiDef = {
   // a box's localhost in an answer's preview block, at the grid's preview address (ADR-0064)
   previewAddresses: [{ id: 'grid-client.box', map: previewAddress }],
   // a cloud wisp's way back to its grid's Home (docs/ux/2026-11-18-grid.md #9), in the account menu
-  accountLinks: [{ id: 'grid-client.home', label: () => t('grid-client.back.grid'), hint: () => t('grid-client.back.gridHint'), icon: 'cloud', href: (c) => gridHome(cloudRow(c)()) }],
+  accountLinks: [{ id: 'grid-client.home', label: (o) => t(o?.phone ? 'grid-client.back.cloud' : 'grid-client.back.grid'), hint: () => t('grid-client.back.gridHint'), icon: 'cloud', href: (c) => gridHome(cloudRow(c)()) }],
   // putting this computer on a grid, among Home's set-up tips: never on a grid box, which is on one already
   homeTips: [
     {

@@ -164,6 +164,8 @@ export async function startPhoneApp(o: PhoneAppOptions): Promise<PhoneApp> {
         client,
         storage: w.localStorage,
         scope: client.scope,
+        // it couldn't be reached: said, as its row says it (R3-07)
+        failed: (peer) => void toaster.error(client.i18n.t('phone.computer.unreachable', { name: client.peers.name(peer) })),
         // after the press that launched it has finished: the old shell isn't torn down under its own handler
         onSwitch: () =>
           queueMicrotask(() => {

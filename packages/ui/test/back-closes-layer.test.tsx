@@ -9,6 +9,10 @@ import { Button } from '../src/controls/Button.tsx';
 import { Input } from '../src/controls/Input.tsx';
 import { preloadControls } from '../src/controls/lazy-part.ts';
 import { closeMenus, closeTopLayer, topLayer } from '../src/core/layers.ts';
+import { settingsPhone } from '../src/settings/settings-phone-load.ts';
+import { PlatformLookProvider } from '../src/platform/PlatformLook.tsx';
+import { SettingsFrame } from '../src/settings/SettingsFrame.tsx';
+import { createSignal } from 'solid-js';
 
 beforeAll(() => preloadControls());
 
@@ -119,10 +123,6 @@ test('back_in_a_field_that_answers_escape_goes_to_the_field_and_the_dialog_stays
 // R3-01: Back from a phone's Settings sub-page (Settings → Notifications) closed Settings (its sheet took the Escape
 // Back sends), landing on Tasks, and the next Back left the app. A pane's Back is the list; the list's closes Settings.
 test('back_on_a_phone_settings_pane_goes_up_to_the_list_and_back_on_the_list_closes_settings', async () => {
-  const { settingsPhone } = await import('../src/settings/settings-phone-load.ts');
-  const { PlatformLookProvider } = await import('../src/platform/PlatformLook.tsx');
-  const { SettingsFrame } = await import('../src/settings/SettingsFrame.tsx');
-  const { createSignal } = await import('solid-js');
   await settingsPhone.load();
   const [view, setView] = createSignal<'list' | 'pane'>('pane');
   let open = true;

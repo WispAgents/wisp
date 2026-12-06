@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createClient, memoryPersist, signal, untracked, type PeerId, type PluginClient, type SessionId } from '@wisp/client';
 import type { Platform } from '@wisp/shell/platform';
-import { flatRow, noticeFor, notifyOn, NOTIFY_KEY, startNotifier, watched } from '../src/notify.ts';
+import { flatRow, noticeFor, notifyOn, NOTIFY_KEY, PREVIEW_WAIT_MS, startNotifier, watched } from '../src/notify.ts';
 import { inFront } from '../src/index.ts';
 
 const t = (k: string, v?: Readonly<Record<string, string | number>>): string => `${k}${v ? JSON.stringify(v) : ''}`;
@@ -120,6 +120,26 @@ describe('watched tasks', () => {
   }
   const platform = { onOpen: () => () => {}, onResume: () => () => {}, notify: async () => 'shown' as const } as unknown as Platform;
 
+  // R3-06: a task that finished while wisp was behind got its notification and its toast; the notification opened it,
+  // and "… is ready · Open" sat under the task it named. Opening the task takes its toast away.
+  it('opening_a_task_takes_away_the_toast_said_for_it', () => {
+    const { client, set } = fake({ 'p:a': row('running'), 'p:b': row('running') });
+    const nav = signal<{ main: { kind: string; id?: string } }>({ main: { kind: 'home' } });
+    const shown: string[] = [];
+    const dismissed: string[] = [];
+    const toast = { show: (m: string) => (shown.push(m), `toast:${shown.length}`), dismiss: (id: string) => void dismissed.push(id) };
+    const stop = startNotifier({ client, platform, focused: () => false, toast: toast as never, nav: nav as never });
+    set('p:a', row('review'));
+    set('p:b', row('review'));
+    expect(shown).toHaveLength(2);
+    nav({ main: { kind: 'task', id: 'p:a' } });
+    expect(dismissed, 'the opened task\'s toast only').toEqual(['toast:1']);
+    nav({ main: { kind: 'home' } });
+    nav({ main: { kind: 'task', id: 'p:a' } });
+    expect(dismissed, 'once').toEqual(['toast:1']);
+    stop();
+  });
+
   it('the_count_of_running_or_asking_tasks_follows_every_row_and_ends_at_zero', () => {
     const { client, set } = fake({ 'p:a': row('running'), 'p:b': row('review') });
     const counts: number[] = [];
@@ -148,5 +168,52 @@ describe('watched tasks', () => {
     const stop = startNotifier({ client: busy.client, platform, focused: () => true, onWatching: (n) => c2.push(n) });
     stop();
     expect(c2).toEqual([1, 0]);
+  });
+});
+
+// R3-10 (MOB-09): the notification said "wisp-2: …" (the folder) where New task says the project "wisp", and "Ready for
+// review" where the answer's first words belong: a run's end can come before its preview. It names the project, and
+// waits a moment for the answer.
+describe('a finished task\'s notification', () => {
+  function fake(projects: unknown[]) {
+    const r = signal<unknown>({ id: 's1', title: 'Fix login', state: 'running', archived: false, summary: { cwd: '/home/me/wisp-2', project: 'wisp-2', question: '', approval: false } });
+    const client = {
+      t,
+      home: 'p',
+      entities: {
+        keys: () => () => ['p:s1'],
+        row: () => r,
+        peek: (_e: string) => (_e === 'setting' ? { value: 'on' } : untracked(r)),
+        list: (kind: string) => () => (kind === 'project' ? projects : [untracked(r)]),
+      },
+      navigate: () => {},
+    } as unknown as PluginClient;
+    const notes: { title: string; body: string }[] = [];
+    const platform = { onOpen: () => () => {}, onResume: () => () => {}, notify: async (n: { title: string; body: string }) => (notes.push(n), 'shown' as const) } as unknown as Platform;
+    return { client, platform, notes, set: (summary: Record<string, unknown>, state = 'review') => r({ id: 's1', title: 'Fix login', state, archived: false, summary: { cwd: '/home/me/wisp-2', project: 'wisp-2', question: '', approval: false, ...summary } }) };
+  }
+
+  it('names_the_project_and_says_the_answer_that_comes_after_the_runs_end', () => {
+    const f = fake([{ id: 'wisp', name: 'wisp', path: '/home/me/wisp-2' }]);
+    const stop = startNotifier({ client: f.client, platform: f.platform, focused: () => false });
+    f.set({});
+    expect(f.notes, 'waits for the answer').toEqual([]);
+    f.set({ preview: 'Fixed: the cookie is set before the redirect.' });
+    expect(f.notes).toEqual([{ title: 'wisp: Fix login', body: 'Fixed: the cookie is set before the redirect.', tag: 'p:s1', target: expect.anything() }]);
+    stop();
+  });
+
+  it('says_it_without_the_answer_when_none_comes', () => {
+    vi.useFakeTimers();
+    try {
+      const f = fake([]);
+      const stop = startNotifier({ client: f.client, platform: f.platform, focused: () => false });
+      f.set({});
+      vi.advanceTimersByTime(PREVIEW_WAIT_MS);
+      expect(f.notes.map((n) => [n.title, n.body])).toEqual([['wisp-2: Fix login', 'shell-home.notify.bodyReady']]);
+      stop();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

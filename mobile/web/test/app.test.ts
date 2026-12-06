@@ -248,7 +248,9 @@ test('tapping_an_unreachable_computer_keeps_current_until_it_connects (R1-09)', 
   await settle(clock);
   const laptop = peerId('laptop');
   assert.equal(client.peers.status(laptop)().kind, 'unreachable');
-  const launcher = createLauncher({ client, storage, scope });
+  // R3-07: a failed open is said (the bar's "Opening …" went back without a word)
+  const failed: string[] = [];
+  const launcher = createLauncher({ client, storage, scope, failed: (p) => failed.push(p) });
   client.nav.navigate({ t: 'openView', id: COMPUTERS_VIEW as never, params: null });
 
   // R2-04: the Tasks and Crew filter follows only a switch that happens, never the tap
@@ -263,6 +265,7 @@ test('tapping_an_unreachable_computer_keeps_current_until_it_connects (R1-09)', 
   assert.equal(launcher.pending(), undefined, 'the row stops pending and says why');
   assert.equal(storage.getItem(LAUNCHED), null);
   assert.equal(narrowed.length, 0, 'the failed connect left Tasks and Crew on Current (R2-04)');
+  assert.deepEqual(failed, [laptop], 'the failure is said, once');
 
   laptopUp = true;
   launcher.launch({ id: 'b', peer: laptop }, () => narrowed.push(`${laptop} then ${client.home()}`));
@@ -274,6 +277,7 @@ test('tapping_an_unreachable_computer_keeps_current_until_it_connects (R1-09)', 
   assert.deepEqual(narrowed, [`${laptop} then studio`], 'narrowed once, as it switched, before the shell runs again');
   assert.equal(storage.getItem(LAUNCHED), 'b');
   assert.deepEqual(client.nav.nav().main, { kind: 'home' }, 'and its tasks open');
+  assert.deepEqual(failed, [laptop], 'nothing said when it opens');
   client.dispose();
   scope.dispose();
 });

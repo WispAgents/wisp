@@ -45,6 +45,14 @@ function useComputers() {
       ]);
     },
     on: (): string => knownComputer(pick(), peers()),
+    /** R3-07: a computer that isn't online says so in the picker (Offline, Connecting), as its Computers row does */
+    state: (id: string): { hint?: string } => {
+      const peer = peers().find((x) => x === id);
+      if (peer === undefined) return {};
+      const k = shell.client.peers.status(peer)().kind;
+      if (k === 'online' || k === 'incompatible' || k === 'asleep') return {};
+      return { hint: shell.t(k === 'connecting' || k === 'waking' ? 'shell.phone.computerConnecting' : 'shell.phone.computerOffline') };
+    },
     /** more than one computer: the title is the filter */
     filters: (): boolean => hasComputerFilter(peers()),
     // another computer opens it (R2-05: only the Current computer syncs, so filtering to one showed none of its tasks);
@@ -128,7 +136,7 @@ export function PhoneHead(props: { readonly filter: () => string }): JSX.Element
   // as Files and Photos keep it, not a word of its own in the bar (UX 2026-11-18 phone #11). Named More, as the system
   // names its ⋯ / ⋮ (it was "Tasks", the bar's own name: QA round 6 phone #12)
   const barMenu = createMemo(() =>
-    shell.listSelect ? { label: shell.t('shell.phone.tasksMore'), items: [{ value: 'select', label: shell.t('shell.phone.select'), icon: 'check' as const }], onSelect: (v: string) => v === 'select' && shell.listSelect?.start() } : undefined,
+    shell.listSelect ? { label: shell.t('shell.phone.tasksMore'), items: [{ value: 'select', label: shell.t('shell.phone.select'), icon: 'select' as const }], onSelect: (v: string) => v === 'select' && shell.listSelect?.start() } : undefined,
   );
   // selection mode: the bar takes `selection` and the selection bar comes in; the kit picks what shows (iOS's edit mode
   // keeps this bar, its large title and its folded state; Android's contextual bar takes its place at its height)
@@ -166,7 +174,7 @@ export function PhoneHead(props: { readonly filter: () => string }): JSX.Element
               label={sec.title ?? shell.t('shell.phone.pickComputer')}
               hideLabel={!sec.title}
               name="computer-filter"
-              options={sec.options.map((o) => ({ value: o.id, label: o.label }))}
+              options={sec.options.map((o) => ({ value: o.id, label: o.label, ...computers.state(o.id) }))}
               value={computers.on()}
               onChange={(id) => {
                 computers.set(id);

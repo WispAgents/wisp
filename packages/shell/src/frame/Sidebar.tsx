@@ -151,7 +151,7 @@ export function useAccount() {
     computed(() =>
       (shell.accountLinks?.()() ?? []).flatMap((l) => {
         const href = l.href(l.client);
-        return href ? [{ id: l.id, href, label: l.label(), icon: l.icon, ...(l.hint && { hint: l.hint() }) }] : [];
+        return href ? [{ id: l.id, href, label: l.label({ phone: shell.platform.phone === true }), icon: l.icon, ...(l.hint && { hint: l.hint() }) }] : [];
       }),
     ),
   );
@@ -161,7 +161,7 @@ export function useAccount() {
   const meRow = (): MenuEntry[] =>
     me().state === 'out' && links().length > 0
       ? []
-      : [{ value: 'me', label: me().who || shell.t('shell.me.grid'), hint: me().state === 'out' ? shell.t('shell.me.out') : me().sub, icon: 'user', part: 'topbar.me' }];
+      : [{ value: 'me', label: me().who || shell.t(shell.platform.phone ? 'shell.me.cloud' : 'shell.me.grid'), hint: me().state === 'out' ? shell.t('shell.me.out') : me().sub, icon: 'user', part: 'topbar.me' }];
   const items = (): MenuEntry[] => [
     ...meRow(),
     ...links().map((l): MenuEntry => ({ value: `link:${l.id}`, label: l.label, icon: l.icon, ...(l.hint !== undefined && { hint: l.hint }) })),
@@ -177,7 +177,12 @@ export function useAccount() {
     { value: 'theme', label: shell.t(theme() === 'dark' ? 'shell.cmd.theme.light' : 'shell.cmd.theme.dark'), icon: theme() === 'dark' ? 'sun' : 'moon' },
   ];
   // v1 meBtn's title: "<you> · Machines, Automations and Settings"
-  const label = (): string => (me().who ? shell.t('shell.me.title', { who: me().who }) : shell.t('shell.side.account'));
+  // the phone apps have no Machines here (their Computers tab is), and say wisp Cloud for the grid (R3-10)
+  const label = (): string => {
+    const phone = shell.platform.phone === true;
+    if (me().who) return shell.t(phone ? 'shell.me.titlePhone' : 'shell.me.title', { who: me().who });
+    return shell.t(phone ? 'shell.side.accountPhone' : 'shell.side.account');
+  };
   const onSelect = (v: string): void => {
     const href = me().href;
     // signed in: the grid's account page; signed out (or never): Settings → Cloud, to sign in
