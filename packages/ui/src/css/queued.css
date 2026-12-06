@@ -40,8 +40,10 @@
   }
   /* a message from another task (ADR-0183, pick B): the sending task's name as a chip after the tag */
   [data-kit='cq-chip'] {
-    flex: none;
+    /* shrinks (to an ellipsis) beside a long tag on a phone rather than pushing into the row's × */
+    flex: 0 1 auto;
     align-self: center;
+    min-width: 4em;
     max-width: 200px;
     overflow: hidden;
     text-overflow: ellipsis;
