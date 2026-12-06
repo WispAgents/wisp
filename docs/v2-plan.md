@@ -110,6 +110,13 @@ turn. When a screen or feature contradicts one, that's a bug: fix it toward the 
 - **Silent runs** (TRY-23, decided by the owner's delegate 2026-11-17): a run with no output for 30 minutes while its
   plan still moves is told to the phone once per silent stretch, with Stop; *Stop a run silent for* (Settings → Usage,
   off by default) stops one silent that long. It never adds a hold or an ask card, in Full auto or anywhere.
+- **Live guest links** (owner, 2026-12-06; the idea from t3code's Guest links, ADR-0181): the owner shares one task
+  through a link on their computer's grid address: no account, one browser, 24 hours, a live redacted view. A guest's
+  message waits as a Request over the reply box (Send runs it as the owner's follow-up in the task's mode, Dismiss
+  drops it); Stop sharing, a new link, archiving or deleting the task end it at once. Off by default (Settings →
+  General → *Live guest links*). The owner picked mock **B** (`design/mockups/guest-links.html`): *Share with
+  guest…* in ⋯ under Share…, a boxed *Guest · live* in the head (the globe alone in a phone's top bar, a sheet there),
+  Requests over the reply box.
 
 ### Architecture and code
 
@@ -883,6 +890,7 @@ Source: `docs/v1-features.md` (each row's evidence and test). `[x]` built, `[ ]`
 - [x] F-share-1: a task, when I pick Share…, then it's on my wisp Grid at a link anyone can open
 - [x] F-share-2: a share link, when I import it, then the task is in my list
 - [x] F-share-3: a share, when I stop it, then the link stops working
+- [x] F-share-5 (new in v2, ADR-0181): a task, when I pick Share with guest…, then one browser watches it live for a day and its messages wait for my Send
 - [ ] F-share-4: a phone share sheet (Android), when I share a link or PDF to wisp, then New task opens with it attached — **missing**: no Android frontend
 
 ### Machines, cloud and the grid (`MACH`)
