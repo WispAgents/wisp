@@ -98,6 +98,13 @@ export function CrewPhoneRoot(props: { readonly client: PluginClient }): JSX.Ele
   const shell = useShell();
   const filter = useSignal(shell.computerFilter?.value ?? ((): string => 'all'));
   const peers = useSignal(c.peers.list());
+  // R2-18: which computer's crew this is, under the title, as the Tasks bar names the computer it shows (several only)
+  const where = (): string | undefined => {
+    const ps = peers();
+    if (ps.length < 2) return undefined;
+    const f = filter();
+    return f && f !== 'all' && ps.includes(f as never) ? shell.client.peers.name(f as never) || f : shell.t('shell.phone.allComputers');
+  };
   const onComputer = (m: CrewMember): boolean => {
     const f = filter();
     return !f || f === 'all' || !peers().includes(f as never) || m.peer === f;
@@ -122,6 +129,7 @@ export function CrewPhoneRoot(props: { readonly client: PluginClient }): JSX.Ele
       <TopAppBar
         kind="root"
         title={t('wisp.crew.phone.title')}
+        subtitle={where()}
         part="crew.phone.bar"
         actions={[bar('org', t('wisp.crew.org.title'), 'org', 'crew.phone.org', () => toOrg(c, true)), bar('add', t('wisp.crew.phone.add'), 'plus', 'crew.phone.add', add)]}
         menu={{

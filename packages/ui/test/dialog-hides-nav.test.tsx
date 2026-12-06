@@ -27,10 +27,13 @@ test('an_android_dialog_marks_the_body_while_it_is_up_and_the_bar_hides_under_it
   expect(part('t.pw')).not.toBeNull();
   await until(() => document.body.hasAttribute('data-dialog'));
   expect(document.body.hasAttribute('data-dialog')).toBe(true);
+  expect(document.body.hasAttribute('data-scrim'), 'R2-19: the bars dim with the scrim').toBe(true);
   (document.querySelector("[data-part='t.pw'] [data-kit='dialog-head'] [data-kit='icon-button']") as HTMLElement | null)?.click();
   await tick(20);
   expect(document.body.hasAttribute('data-dialog')).toBe(false);
-  expect(CSS).toContain("body[data-dialog] [data-kit='nav-bar'] { visibility: hidden; }");
+  // only with the keyboard up (the app's keyboard.ts marks it): without it the bar stays where it is, under the scrim
+  expect(CSS).toContain("body[data-dialog][data-keyboard] [data-kit='nav-bar'] { visibility: hidden; }");
+  expect(CSS).not.toContain("body[data-dialog] [data-kit='nav-bar']");
 });
 
 test('a_small_android_dialog_an_alert_marks_the_body_too', async () => {
@@ -52,4 +55,22 @@ test('a_small_android_dialog_an_alert_marks_the_body_too', async () => {
   setOpen(false);
   await until(() => !document.body.hasAttribute('data-dialog'));
   expect(document.body.hasAttribute('data-dialog')).toBe(false);
+});
+
+test('a_full_screen_android_sheet_dims_no_bars', async () => {
+  // R2-19's mark is for a scrim the page shows through; Settings (size full) covers the page: the bars keep its colour
+  await preloadControls();
+  const [open, setOpen] = createSignal(true);
+  mount(() => (
+    <PlatformLookProvider look={() => 'android'}>
+      <Dialog title="Settings" size="full" open={open()} onOpenChange={setOpen} part="t.full">
+        body
+      </Dialog>
+    </PlatformLookProvider>
+  ));
+  await tick(20);
+  await frame();
+  expect(part('t.full')).not.toBeNull();
+  expect(document.body.hasAttribute('data-scrim')).toBe(false);
+  setOpen(false);
 });

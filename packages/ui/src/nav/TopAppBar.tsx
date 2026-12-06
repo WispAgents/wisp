@@ -142,7 +142,26 @@ function Title(props: {
     <Show
       when={props.menu}
       fallback={
-        <Show when={props.onTitle} fallback={<h1 data-kit="app-bar-title" data-part={props.part} data-text="control">{props.title}</h1>}>
+        <Show
+          when={props.onTitle}
+          fallback={
+            <Show when={props.subtitle} fallback={<h1 data-kit="app-bar-title" data-part={props.part} data-text="control">{props.title}</h1>}>
+              {/* a title with a line under it and nothing to open (Crew's computer, R2-18): the button's layout, no button */}
+              {(s) => (
+                <h1 data-kit="app-bar-title" data-part={props.part} data-sub="">
+                  <span data-kit="app-bar-title-button">
+                    <span data-kit="app-bar-title-main">
+                      <span data-text="control">{props.title}</span>
+                    </span>
+                    <span data-kit="app-bar-sub" data-text="control" data-part={sub(props.part, 'sub')}>
+                      {s()}
+                    </span>
+                  </span>
+                </h1>
+              )}
+            </Show>
+          }
+        >
           {(go) => (
             <h1 data-kit="app-bar-title" data-part={props.part} data-sub={flag(props.subtitle !== undefined)}>
               <button type="button" data-kit="app-bar-title-button" aria-haspopup={props.subtitle === undefined ? undefined : 'dialog'} onClick={() => go()()}>

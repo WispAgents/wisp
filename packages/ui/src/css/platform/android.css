@@ -77,8 +77,9 @@
     padding-bottom: var(--safe-bottom);
     background: var(--surface-c2);
   }
-  /* R2-12: under a dialog the bar would ride the keyboard (the page shrinks over it): hidden, its space kept */
-  :root[data-platform='android'] body[data-dialog] [data-kit='nav-bar'] { visibility: hidden; }
+  /* R2-12: under a dialog the bar would ride the keyboard (the page shrinks over it): hidden, its space kept, while the
+     keyboard is up only (body[data-keyboard], the app's keyboard.ts); without it the bar stays under the scrim */
+  :root[data-platform='android'] body[data-dialog][data-keyboard] [data-kit='nav-bar'] { visibility: hidden; }
   :root[data-platform='android'] [data-kit='nav-item'] {
     flex: 1 1 0;
     min-width: 0;
@@ -922,6 +923,8 @@
   :root[data-platform='android'] :where([data-size='lg'])[data-kit='button'] { height: var(--button-h-lg); font: var(--type-title-m); letter-spacing: var(--track-title-m); }
   :root[data-platform='android'] :where([data-variant='primary'])[data-kit='button'] { background: var(--primary); color: var(--on-primary); }
   :root[data-platform='android'] :where([data-variant='danger'])[data-kit='button'] { background: var(--error); color: var(--on-primary); }
+  /* outline: M3's outlined button (MOB-03: the first screen's second sign-in), a 1 dp outline, the label in primary */
+  :root[data-platform='android'] :where([data-outline])[data-kit='button'] { border: var(--hairline) solid var(--outline); background: transparent; color: var(--primary); }
   :root[data-platform='android'] :where([data-variant='ghost'])[data-kit='button'] { padding: var(--space-0) var(--button-pad-sm); background: transparent; color: var(--primary); }
   :root[data-platform='android'] :where([data-variant='ghost'][data-tone='good'])[data-kit='button'] { color: var(--good); }
   :root[data-platform='android'] :where([data-variant='ghost'][data-tone='bad'])[data-kit='button'] { color: var(--error); }
@@ -1500,6 +1503,10 @@
   :root[data-platform='android'] [data-part~='side.pr.check'],
   :root[data-platform='android'] [data-part~='pr.strip.check'] { min-width: var(--tap-min); min-height: var(--tap-min); }
   :root[data-platform='android'] [data-kit='cmt-add'] { width: var(--tap-min); height: var(--tap-min); top: calc(var(--tap-min) / -2); right: calc(var(--space-4) * -1); }
+  /* R2-14: a block's round Comment button floated over the words and a card's corner: on a phone a block is commented
+     from the answer's menu (a long-press on it: Comment…) or words from the selection's bubble; the button shows only
+     while its comment is being written */
+  :root[data-platform='android'] [data-kit='cmt-add']:not([data-on]) { display: none; }
   /* QA phone r3 #3: the goal line says what it's for, as a native form names its field (v1's narrow box gave the label's
      room to the condition; the hint now gives way with "…") */
   :root[data-platform='android'] [data-kit='lg-k'] > [data-text='control'] { display: inline; }
@@ -1805,6 +1812,16 @@
   /* audit E #3: a phone's changed file (v1 panel.css .side-panel.stacked): the name alone on its line, whole, and
      (two rows of one column, nothing wrapping) Stage · Viewed · ⋯ with the counts last on the line under it, from under the name. On one line the actions took 285
      of 328 px and the name read "ex." under the +1. */
+  /* R2-13: the side panel's Changes on a phone: the sheet's own surface (no white card inside it), no Stage / Viewed (a
+     desktop review flow: Commit takes every change), the base said in the PR tab (Open file… fit on one line), and
+     Commit the platform's filled button */
+  :root[data-platform='android'] [data-part~='phone.side.sheet'] [data-part~='side.panel'],
+  :root[data-platform='android'] [data-part~='phone.side.sheet'] [data-kit='cx-head'] { background: var(--surface-c1); }
+  :root[data-platform='android'] [data-part~='phone.side.sheet'] [data-kit='cx-acts'] > [data-kit='cx-stage'],
+  :root[data-platform='android'] [data-part~='phone.side.sheet'] [data-kit='cx-acts'] > [data-kit='cx-viewed'],
+  :root[data-platform='android'] [data-part~='phone.side.sheet'] [data-kit='cx-sum'] > [data-kit='cx-vs'] { display: none; }
+  :root[data-platform='android'] [data-part~='phone.side.sheet'] [data-kit='cx-cm-field'] { height: var(--button-h); border-radius: var(--radius-pill); }
+  :root[data-platform='android'] [data-part~='phone.side.sheet'] [data-kit='cx-cm-go'] { height: var(--button-h); padding: var(--space-0) var(--space-6); border: 0; border-radius: var(--radius-pill); background: var(--primary); color: var(--on-primary); }
   :root[data-platform='android'] [data-part~='phone.side.sheet'] [data-kit='cx-head'] { display: grid; grid-template-columns: minmax(0, 1fr); }
   :root[data-platform='android'] [data-part~='phone.side.sheet'] [data-kit='cx-acts'] { min-height: var(--space-0); padding-left: calc(var(--space-8) + var(--space-2)); margin-left: var(--space-0); }
   :root[data-platform='android'] [data-part~='phone.side.sheet'] [data-kit='cx-acts'] > [data-kit='cx-stage'][data-none] { width: var(--space-0); }

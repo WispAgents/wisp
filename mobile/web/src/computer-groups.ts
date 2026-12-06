@@ -16,8 +16,10 @@ export function computerGroups(list: readonly Computer[], accounts: readonly Clo
   const out: ComputerGroup[] = [];
   for (const a of accounts) {
     if (!known.has(a.key)) continue;
-    const ps = accountComputers(a, list).flatMap(peerOf);
-    if (ps.length) out.push({ title: a.name || `@${a.handle}`, peers: ps });
+    const cs = accountComputers(a, list);
+    const ps = cs.flatMap(peerOf);
+    // a box (no computer of the person's behind it) is a cloud computer, as computerRows' `via` says it
+    if (ps.length) out.push({ title: a.name || `@${a.handle}`, peers: ps, cloud: cs.filter((c) => c.kind === 'grid' && !c.computer).flatMap(peerOf) });
   }
   const twice = shadowed(list, known);
   const rest = list.filter((c) => !(c.kind === 'grid' && c.account && known.has(c.account)) && !twice.has(c.id));

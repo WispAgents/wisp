@@ -254,9 +254,13 @@ export const SHELL_STRINGS = {
   'shell.task.more': 'More',
   'shell.task.defaultModel': 'Default model',
   'shell.task.activityLabel': 'Activity',
-  'shell.task.read': '{n} read',
-  'shell.task.edited': '{n} edited',
-  'shell.task.ran': '{n} ran',
+  // R2-18: said as the turn's steps say it ("Ran 1 command"), not "1 ran"
+  'shell.task.read.one': 'Read 1 file',
+  'shell.task.read.other': 'Read {count} files',
+  'shell.task.edited.one': 'Edited 1 file',
+  'shell.task.edited.other': 'Edited {count} files',
+  'shell.task.ran.one': 'Ran 1 command',
+  'shell.task.ran.other': 'Ran {count} commands',
   // a turn's foot: "1 file" / "2 files" (audit F orchestration F4 read "2 file")
   'shell.task.reply': 'Follow up with {name}…',
   'shell.task.replyAnswer': 'Answer {name}…',
@@ -343,7 +347,7 @@ export const SHELL_STRINGS = {
   'shell.dest.crewWait': 'Open a computer first: its crew shows here once it connects.',
   'shell.dest.stuffWait': 'Open a computer first: its stuff shows here once it connects.',
   'shell.dest.crew': 'Crew',
-  'shell.dest.stuff': 'Stuff',
+  'shell.dest.stuff': 'My Stuff', // R2-18: as its page's title says it
   'shell.dest.computers': 'Computers',
   'shell.phone.allComputers': 'All computers',
   'shell.phone.pickComputer': 'Show tasks from',

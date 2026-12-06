@@ -21,8 +21,9 @@ final class Bars {
     private Bars() {}
 
     /** The page's background (0xAARRGGBB) and whether its theme is dark, on the window, the WebView and the bars' icons. */
-    static void apply(Activity a, int color, boolean dark) {
-        a.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt("color", color).putBoolean("dark", dark).putBoolean("night", night(a)).apply();
+    static void apply(Activity a, int color, boolean dark, boolean keep) {
+        // a scrim's dimmed colours (R2-19) are painted, never kept: the next start paints the page's own
+        if (keep) a.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt("color", color).putBoolean("dark", dark).putBoolean("night", night(a)).apply();
         paint(a, color, dark);
     }
 

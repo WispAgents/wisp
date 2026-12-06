@@ -8,7 +8,7 @@ import { Area, Specimen, State } from '../frame.tsx';
 const DESTINATIONS: readonly NavigationItem[] = [
   { id: 'tasks', label: 'Tasks', icon: 'feed', iconSelected: 'feed-fill', badge: 3 },
   { id: 'crew', label: 'Crew', icon: 'crew', iconSelected: 'crew-fill' },
-  { id: 'stuff', label: 'Stuff', icon: 'stuff', iconSelected: 'stuff-fill' },
+  { id: 'stuff', label: 'My Stuff', icon: 'stuff', iconSelected: 'stuff-fill' },
   { id: 'computers', label: 'Computers', icon: 'laptop', iconSelected: 'laptop-fill' },
 ];
 

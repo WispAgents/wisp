@@ -10,7 +10,6 @@ import { createMemo, createSignal, For, onCleanup, onMount, Show, type JSX } fro
 import { Button, Dialog, Fab, Inline, Input, Menu, PageStatus, ProjectSelect, RadioGroup, SelectionBar, Sheet, TopAppBar, useSignal, type PageStatusItem, type MenuEntry, type SelectionAction, type TaskSwipe, type ToolbarItem, type TopAppBarSelection } from '@wisp/ui';
 import { useShell } from '../context.tsx';
 import { Slot } from '../slot.tsx';
-import { displayCombo } from '../keys.ts';
 import { computerSections, computerTitle, hasComputerFilter, knownComputer, pickDoes } from './computer-filter.ts';
 import { openSwitcher } from './project-switch.ts';
 import { useAccount, useHeadChips } from './Sidebar.tsx';
@@ -62,7 +61,8 @@ function useComputers() {
 function useBarProject(filter: () => string) {
   const shell = useShell();
   const head = useHeadChips(filter);
-  const switchLabel = (): string => `${shell.t('shell.projects.switch')} (${displayCombo('mod+p', shell.platform.apple).join('')})`;
+  // a phone's bar: no keyboard to press ⌘P on (R2-18), so its name alone
+  const switchLabel = (): string => shell.t('shell.projects.switch');
   const view = () => {
     const pk = head.pick();
     const cur = head.chips().find((c) => c.id === head.on()) ?? head.chips()[0];

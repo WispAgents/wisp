@@ -6,6 +6,7 @@
 import type { ClientMessage } from '@wisp/protocol';
 import { httpTransport, PeerDown, type FetchLike, type Frame, type Transport } from '@wisp/client';
 import { sshFailure, type Computer, type NativeBridge, type Reached } from './bridge.ts';
+import type { StorageLike } from './migrate.ts';
 
 export interface BridgeTransportOptions {
   /** the WebView's fetch by default */
@@ -55,10 +56,54 @@ interface Hold {
 const holds = new Map<string, Hold>(); // by saved computer id: outlives a transport made again for it
 const reached = new Set<string>(); // the ids that have answered since the app started
 
+/** Where the holds are kept across starts (the WebView's localStorage), and how many at most (one per saved computer;
+ *  the newest are kept). An app started again tried each held computer again: a computer that needs a password was a
+ *  new SSH connect on every start. */
+export const HOLDS_KEY = 'wisp.phone.holds';
+const HOLDS_MAX = 32;
+let kept: Pick<StorageLike, 'getItem' | 'setItem'> | undefined;
+
+/** Reads the holds kept by the last run and keeps them from now on. A hold for good is written as `until: null`. */
+export function keepHolds(store: Pick<StorageLike, 'getItem' | 'setItem'> | undefined): void {
+  kept = store;
+  let raw: unknown;
+  try {
+    raw = JSON.parse(store?.getItem(HOLDS_KEY) ?? '[]');
+  } catch {
+    raw = [];
+  }
+  if (!Array.isArray(raw)) return;
+  for (const e of raw.slice(-HOLDS_MAX) as unknown[]) {
+    if (!Array.isArray(e) || typeof e[0] !== 'string') continue;
+    const h = e[1] as { until?: unknown; reason?: unknown; fails?: unknown } | null;
+    if (!h || typeof h.reason !== 'string' || typeof h.fails !== 'number') continue;
+    const until = h.until === null ? Number.POSITIVE_INFINITY : typeof h.until === 'number' ? h.until : 0;
+    if (until > 0) holds.set(e[0], { until, reason: h.reason, fails: h.fails });
+  }
+}
+
+function saveHolds(): void {
+  if (!kept) return;
+  const live = [...holds].filter(([, h]) => h.until > 0).slice(-HOLDS_MAX);
+  try {
+    kept.setItem(HOLDS_KEY, JSON.stringify(live.map(([id, h]) => [id, { until: Number.isFinite(h.until) ? h.until : null, reason: h.reason, fails: h.fails }])));
+  } catch {
+    // a full or refused store: the holds stay in memory for this run
+  }
+}
+
+function setHold(id: string, h: Hold | undefined): void {
+  if (h) {
+    holds.delete(id); // to the end: the newest are the ones kept
+    holds.set(id, h);
+  } else if (!holds.delete(id)) return;
+  saveHolds();
+}
+
 /** The person acted on `id` (opened it, signed in, trusted its key) or its tunnel came up: try it now. */
 export function releaseHold(id: string): void {
   const h = holds.get(id);
-  if (h) holds.set(id, { until: 0, reason: h.reason, fails: h.fails });
+  if (h) setHold(id, { until: 0, reason: h.reason, fails: h.fails });
 }
 
 /** What a failed SSH connect holds, or undefined when the usual backoff is right. */
@@ -79,14 +124,12 @@ export function bridgeTransport(bridge: NativeBridge, computer: Pick<Computer, '
     try {
       const r = await bridge.connect(computer.id);
       reached.add(computer.id);
-      holds.delete(computer.id);
+      setHold(computer.id, undefined);
       return r;
     } catch (err) {
       const reason = message(err);
       if (computer.kind === 'ssh') {
-        const h = holdFor(reason, reached.has(computer.id), (held?.fails ?? 0) + 1, now);
-        if (h) holds.set(computer.id, h);
-        else holds.delete(computer.id);
+        setHold(computer.id, holdFor(reason, reached.has(computer.id), (held?.fails ?? 0) + 1, now));
       }
       throw new PeerDown('unreachable', reason);
     }

@@ -32,17 +32,25 @@ public class BcTest {
     @Test
     public void ready_leaves_the_platforms_bc_where_it_is_and_adds_its_own_once() throws Exception {
         Provider platform = Security.getProvider("BC");
-        if (platform == null) {
+        boolean stub = platform == null;
+        if (stub) {
             platform = new PlatformBc();
             Security.insertProviderAt(platform, 1);
         }
-        int at = java.util.Arrays.asList(Security.getProviders()).indexOf(platform);
-        Bc.ready();
-        Bc.ready(); // a second caller changes nothing
-        assertSame("the platform's BC is never taken out", platform, Security.getProvider("BC"));
-        assertEquals("nor moved", at, java.util.Arrays.asList(Security.getProviders()).indexOf(platform));
-        assertEquals(1, java.util.Arrays.stream(Security.getProviders()).filter((p) -> p.getName().equals(Bc.NAME)).count());
-        assertEquals("sshj asks the full one by name", Bc.NAME, SecurityUtils.getSecurityProvider());
+        try {
+            int at = java.util.Arrays.asList(Security.getProviders()).indexOf(platform);
+            Bc.ready();
+            Bc.ready(); // a second caller changes nothing
+            assertSame("the platform's BC is never taken out", platform, Security.getProvider("BC"));
+            assertEquals("nor moved", at, java.util.Arrays.asList(Security.getProviders()).indexOf(platform));
+            assertEquals(1, java.util.Arrays.stream(Security.getProviders()).filter((p) -> p.getName().equals(Bc.NAME)).count());
+            assertEquals("sshj asks the full one by name", Bc.NAME, SecurityUtils.getSecurityProvider());
+        } finally {
+            // The stub is this test's alone: the classes share one JVM, and MINA (FakeSshd, the computer's side) takes
+            // any provider named "BC" for the real one and finds no key exchange in it. CI's class order ran BcTest
+            // first: KeysTest and TunnelTest failed with "KeyExchangeFactories not set".
+            if (stub) Security.removeProvider("BC");
+        }
     }
 
     @Test

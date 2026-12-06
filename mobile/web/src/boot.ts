@@ -23,6 +23,7 @@ import { COMPUTERS_VIEW, intentOf } from '@wisp/shell/pure';
 import { closeMenus, closeTopLayer } from '@wisp/ui/pure';
 import { capacitorBridge, exposePlugins, type CapacitorLike, type NativeBridge } from './bridge.ts';
 import { migrateV1, type StorageLike } from './migrate.ts';
+import { keepHolds } from './transport.ts';
 import { startHome } from './launch.ts';
 import { followComputers, phonePeers, PHONE } from './peers.ts';
 
@@ -92,6 +93,7 @@ export async function bootPhone(o: PhoneOptions): Promise<Phone> {
   void persist.persist?.get('nav', 'last').catch(() => undefined);
   await migrateV1(w.localStorage, bridge).catch((err: unknown) => o.client?.warn?.('v1 computers not copied', String(err)));
   const computers = await bridge.list();
+  keepHolds(w.localStorage); // R2-08's holds from the last run: a computer that needs a password isn't tried at start
   const home = startHome(computers, w.localStorage);
   // only the Current computer's rows load and sync (R1-05/R1-06); `phone` (no computer yet) never syncs, so a command
   // for it is refused rather than kept in the outbox for good (R1-04)

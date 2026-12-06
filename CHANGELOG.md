@@ -7,6 +7,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Phone app: the Changes panel fits the phone.** No desktop-only buttons, a full-width commit field and button,
+  and the comment button shows only on the line you tap instead of floating over the code.
+- **Phone app: the status bar dims with the screen under a sheet or dialog,** and the bottom bar hides under a dialog
+  only while the keyboard is up.
+- **Phone app: plainer words.** "Using ToolSearch" reads "Finding tools", step counts say "Read 1 file", the running
+  timer counts whole seconds, Settings shows a cloud for a wisp Cloud computer, Crew shows which computer it's on,
+  and the latest answer's ⋮ menu no longer repeats the buttons beside it.
+- **Phone app: Add a wisp Cloud account sits under wisp Cloud,** Continue with Google is an outlined button, and
+  closing Settings no longer leaves a focus ring on your avatar.
+- **Phone app: a computer whose SSH keeps failing stays on hold after the app restarts,** instead of retrying at once.
+- **Phone app: fast scrolling no longer shows blank rows** in long lists.
 - **Phone app: Back closes only the menu, sheet or dialog that's open.** It also went back a page, and from the Tasks
   ⋮ menu it left the app. A menu left open no longer stays open after you go Home and come back.
 - **Phone app: crew faces stop animating when you can't see them.** A long list of tasks with crew avatars kept the

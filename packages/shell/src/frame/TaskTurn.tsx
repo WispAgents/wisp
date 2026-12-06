@@ -6,7 +6,7 @@ import { Show, createMemo, getOwner, on, onCleanup, runWithOwner, untrack, type 
 import { entityKey, type EntityKey, type PeerId } from '@wisp/client';
 import { Answer, Button, RateButtons, TurnView, WhyForm, WorkingPanel, type EnvReveal } from '@wisp/ui';
 import { Slot } from '../slot.tsx';
-import { changeFigures, duration, trailActs } from './rows-view.ts';
+import { changeFigures, duration, ticking, trailActs } from './rows-view.ts';
 import { readComments } from './comment-text.ts';
 import { turnLongTime } from './turn-clock.ts';
 import { turnSteps } from './chat-steps.ts';
@@ -185,7 +185,7 @@ export function renderTaskTurn(c: TurnCtx, tr: () => TurnRow): JSX.Element {
               : t(s().state === 'waiting' ? 'shell.work.waiting' : 'shell.work.working', { name: harnessName() })
         }
         // a first turn counts from the send: its worktree and setup are part of the wait
-        elapsed={duration(Math.max(0, tick() - (turn.idx === 0 ? Math.min(turn.started_at, s().created_at || turn.started_at) : turn.started_at)))}
+        elapsed={ticking(Math.max(0, tick() - (turn.idx === 0 ? Math.min(turn.started_at, s().created_at || turn.started_at) : turn.started_at)))}
         count={t('shell.work.actions', { count: steps().filter((a) => a.kind !== 'text').length })}
         note={noOutputLine(
           {
@@ -337,7 +337,7 @@ export function renderTaskTurn(c: TurnCtx, tr: () => TurnRow): JSX.Element {
           },
           { id: 'fork', icon: 'fork', label: t('shell.task.fork'), part: 'turn.fork', act: { onClick: () => openFork(turn.id) } },
           // on the trail on a computer, in the answer's menu on a phone (R4-6)
-          { id: 'copy-md', icon: 'copy', label: t('shell.task.copyMarkdown'), part: 'turn.copy-md', act: { onClick: () => copyTurn(turn, b, sent.rest, streamSteps(), env, here) } },
+          { id: 'copy-md', icon: 'transcript', label: t('shell.task.copyMarkdown'), part: 'turn.copy-md', act: { onClick: () => copyTurn(turn, b, sent.rest, streamSteps(), env, here) } },
         ]}
         // a phone's answer menu (its ⋯ and a long-press, UX 2026-11-18 phone #8, QA r9 #2): Copy, Comment… on the
         // block held, the tools above, and Good / Bad result (their buttons are on the trail already)

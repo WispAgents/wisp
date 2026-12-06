@@ -487,6 +487,13 @@ export function Computers(props: { readonly client: PluginClient } & ComputersDe
       <Scroll grow part="phone.computers" aria-label={t('phone.computers.title')}>
         {/* wisp Cloud's accounts first, each its own section (owner's pick B, 2026-12-03); it also holds the sign-in sheet, so the empty screen's link opens it */}
         <Show when={props.cloud && cloud}>{(deps) => <Cloud t={t} deps={props.cloud as CloudDeps} cloud={deps() as CloudAccounts} list={list} row={rowOf} adding={cloudAdding} setAdding={setCloudAdding} />}</Show>
+        {/* R2-15: the cloud tile is wisp Cloud's own section, right under its accounts, whatever else is saved (it sat
+            last in Over SSH once an SSH computer was) */}
+        <Show when={cloud && (accounts() || mine().length > 0)}>
+          <Section segmented title={t('phone.cloud.title')} part="phone.cloud.add">
+            {cloudTile()}
+          </Section>
+        </Show>
         <Show
           when={mine().length > 0 || accounts()}
           fallback={
@@ -518,7 +525,7 @@ export function Computers(props: { readonly client: PluginClient } & ComputersDe
                       <Stack gap="4" align="stretch" part="phone.computers.empty.acts">
                         <For each={providersFor(props.cloud?.look ?? 'android')}>
                           {(p, i) => (
-                            <Button variant={i() === 0 ? 'primary' : 'secondary'} fill {...(p === 'github' && { icon: 'github' as const })} part={`phone.computers.${p}`} onClick={() => void c().begin(DEFAULT_GRID, p)}>
+                            <Button variant={i() === 0 ? 'primary' : 'outline'} fill {...(p === 'github' && { icon: 'github' as const })} part={`phone.computers.${p}`} onClick={() => void c().begin(DEFAULT_GRID, p)}>
                               {t('phone.cloud.continue', { provider: LABEL[p] })}
                             </Button>
                           )}
@@ -536,11 +543,10 @@ export function Computers(props: { readonly client: PluginClient } & ComputersDe
             </Show>
           }
         >
-          {/* the rest: the computers this phone saved itself (SSH; v1's own when signed out), the cloud tile last */}
-          <Show when={mine().length > 0 || cloud}>
-            <Section segmented title={t(mine().length === 0 ? 'phone.cloud.title' : mine().every((r) => r.via === 'ssh') ? 'phone.computers.ssh' : accounts() ? 'phone.computers.saved' : 'phone.computers.onPhone')} part="phone.computers.own">
+          {/* the rest: the computers this phone saved itself (SSH; v1's own when signed out) */}
+          <Show when={mine().length > 0}>
+            <Section segmented title={t(mine().every((r) => r.via === 'ssh') ? 'phone.computers.ssh' : accounts() ? 'phone.computers.saved' : 'phone.computers.onPhone')} part="phone.computers.own">
               <For each={mine()}>{(row) => <Row client={props.client} row={row} deps={props} t={t} several={several()} own />}</For>
-              <Show when={cloud}>{cloudTile()}</Show>
             </Section>
           </Show>
         </Show>

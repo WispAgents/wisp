@@ -15,7 +15,7 @@ import { inFront, startNotifier } from '@wisp-plugin/shell-home-ui';
 import { onPhone, type PhoneWindow } from './boot.ts';
 import { startPhoneApp } from './app.tsx';
 import { followBars } from './bars.ts';
-import { followFocus } from './keyboard.ts';
+import { followFocus, followKeyboard } from './keyboard.ts';
 import type { NativeBridge } from './bridge.ts';
 import { pluginUis as plugins } from './plugins.ts';
 import { askNotifyOnce, onNewTask, phoneWatch, type PhoneWatch } from './watch.ts';
@@ -111,6 +111,8 @@ async function main(): Promise<void> {
   // a field focused for you (New task's prompt) brings the keyboard up (R1-15)
   const android = (window as { wispAndroid?: { keyboard?: () => void } }).wispAndroid;
   if (android?.keyboard) followFocus(document, () => android.keyboard?.call(android));
+  // the keyboard's up: a dialog hides the bottom bar only then (android.css)
+  if (android) followKeyboard(window, (up) => document.body.toggleAttribute('data-keyboard', up));
   // bootPhone writes what's waiting when the app is hidden
   if (import.meta.env.DEV) (window as unknown as { __wispPhone?: unknown }).__wispPhone = app;
 }

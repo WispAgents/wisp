@@ -213,8 +213,10 @@ public class WispSshPlugin extends Plugin {
             return;
         }
         boolean dark = Boolean.TRUE.equals(call.getBoolean("dark", false));
+        // keep: false while a sheet's scrim dims them (R2-19): painted, not kept for the next start
+        boolean keep = !Boolean.FALSE.equals(call.getBoolean("keep", true));
         getActivity().runOnUiThread(() -> {
-            Bars.apply(getActivity(), color, dark);
+            Bars.apply(getActivity(), color, dark, keep);
             call.resolve();
         });
     }

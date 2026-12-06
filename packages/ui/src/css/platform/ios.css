@@ -1466,6 +1466,10 @@
   :root[data-platform='ios'] [data-part~='side.pr.check'],
   :root[data-platform='ios'] [data-part~='pr.strip.check'] { min-width: var(--tap-min); min-height: var(--tap-min); }
   :root[data-platform='ios'] [data-kit='cmt-add'] { width: var(--tap-min); height: var(--tap-min); top: calc(var(--tap-min) / -2); right: calc(var(--space-4) * -1); }
+  /* R2-14: a block's round Comment button floated over the words and a card's corner: on a phone a block is commented
+     from the answer's menu (a long-press on it: Comment…) or words from the selection's bubble; the button shows only
+     while its comment is being written */
+  :root[data-platform='ios'] [data-kit='cmt-add']:not([data-on]) { display: none; }
   /* QA phone r3 #3: the goal line says what it's for, as a native form names its field (v1's narrow box gave the label's
      room to the condition; the hint now gives way with "…") */
   :root[data-platform='ios'] [data-kit='lg-k'] > [data-text='control'] { display: inline; }
@@ -1811,6 +1815,16 @@
   /* audit E #3: a phone's changed file (v1 panel.css .side-panel.stacked): the name alone on its line, whole, and
      (two rows of one column, nothing wrapping) Stage · Viewed · ⋯ with the counts last on the line under it, from under the name. On one line the actions took 285
      of 328 px and the name read "ex." under the +1. */
+  /* R2-13: the side panel's Changes on a phone: the sheet's own surface (no white card inside it), no Stage / Viewed (a
+     desktop review flow: Commit takes every change), the base said in the PR tab (Open file… fit on one line), and
+     Commit the platform's filled button */
+  :root[data-platform='ios'] [data-part~='phone.side.sheet'] [data-part~='side.panel'],
+  :root[data-platform='ios'] [data-part~='phone.side.sheet'] [data-kit='cx-head'] { background: var(--surface-grouped-1); }
+  :root[data-platform='ios'] [data-part~='phone.side.sheet'] [data-kit='cx-acts'] > [data-kit='cx-stage'],
+  :root[data-platform='ios'] [data-part~='phone.side.sheet'] [data-kit='cx-acts'] > [data-kit='cx-viewed'],
+  :root[data-platform='ios'] [data-part~='phone.side.sheet'] [data-kit='cx-sum'] > [data-kit='cx-vs'] { display: none; }
+  :root[data-platform='ios'] [data-part~='phone.side.sheet'] [data-kit='cx-cm-field'] { height: var(--button-h); border-radius: var(--radius-pill); }
+  :root[data-platform='ios'] [data-part~='phone.side.sheet'] [data-kit='cx-cm-go'] { height: var(--button-h); padding: var(--space-0) var(--space-6); border: 0; border-radius: var(--radius-pill); background: var(--primary); color: var(--on-primary); }
   :root[data-platform='ios'] [data-part~='phone.side.sheet'] [data-kit='cx-head'] { display: grid; grid-template-columns: minmax(0, 1fr); }
   :root[data-platform='ios'] [data-part~='phone.side.sheet'] [data-kit='cx-acts'] { min-height: var(--space-0); padding-left: calc(var(--space-8) + var(--space-2)); margin-left: var(--space-0); }
   :root[data-platform='ios'] [data-part~='phone.side.sheet'] [data-kit='cx-acts'] > [data-kit='cx-stage'][data-none] { width: var(--space-0); }

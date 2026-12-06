@@ -37,7 +37,7 @@ export interface TurnPhoneMenu {
 const COPY = 'turn:copy';
 const COMMENT = 'turn:comment';
 
-export function useTurnMenu(props: { readonly tools: readonly TurnTool[]; readonly phoneMenu?: TurnPhoneMenu | undefined }) {
+export function useTurnMenu(props: { readonly tools: readonly TurnTool[]; readonly phoneMenu?: TurnPhoneMenu | undefined; readonly latest?: boolean | undefined }) {
   const look = usePlatform();
   const kitT = useT();
   const [open, setOpen] = createSignal(false);
@@ -53,8 +53,9 @@ export function useTurnMenu(props: { readonly tools: readonly TurnTool[]; readon
     return [
       ...(m?.copy ? [{ value: COPY, label: m.copy.label, icon: 'copy' as const }] : []),
       ...(m?.comment && block() ? [{ value: COMMENT, label: m.comment, icon: 'comment' as const }] : []),
-      ...props.tools.map(row),
-      ...(m?.more ?? []).map(row),
+      // R2-16: the latest answer shows its tools and Good / Bad as icons beside the ⋯ (the platform sheets): its menu
+      // doesn't list them again; an older answer's icons wait behind its ⋯, so its menu has them
+      ...(props.latest ? [] : [...props.tools.map(row), ...(m?.more ?? []).map(row)]),
     ];
   };
   const pick = (id: string): void => {

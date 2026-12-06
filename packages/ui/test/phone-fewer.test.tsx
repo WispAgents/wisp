@@ -284,6 +284,22 @@ test('an_answers_actions_are_a_menu_on_a_phone_the_latest_keeping_its_icons_and_
   expect(turn('web', false).querySelector('[data-part="turn.more.trigger"]'), 'the browser draws every icon').toBeNull();
 });
 
+// R2-16: the latest answer's ⋯ listed again the icons beside it (Agent notes, Restore, Fork, …): it holds only what has
+// no icon there (Copy, Comment…); an older answer's ⋯ keeps every tool, its icons being folded
+test('the_latest_answers_menu_lists_only_what_its_icons_dont_show', async () => {
+  const tools = [{ id: 'fork', icon: 'fork' as const, label: 'Fork from this turn', act: { onClick: () => undefined } }];
+  const el = mount(() => (
+    <PlatformLookProvider look={() => 'android'}>
+      <TurnView id="t9" prompt="Hey" harness="Codex" time="22:31" timeTitle="22:31" acts={[]} actsTitle="" latest stats={[]} tools={tools} phoneMenu={{ copy: { label: 'Copy', onCopy: () => undefined } }} />
+    </PlatformLookProvider>
+  ));
+  (el.querySelector('[data-part="turn.more.trigger"]') as HTMLElement).click();
+  await until(() => [...document.querySelectorAll('[data-kit="menu-item"]')].some((e) => e.textContent?.includes('Copy')));
+  const labels = [...document.querySelectorAll('[data-kit="menu-item"]')].map((e) => e.textContent?.trim());
+  expect(labels).toContain('Copy');
+  expect(labels.some((l) => l?.includes('Fork from this turn')), 'Fork is an icon beside the ⋯ already').toBe(false);
+});
+
 
 // #9: the agent's page is pushed from the reply's options: Agent closes the sheet and opens the picker; the picker is a
 // sheet of its own on a phone (owner 2026-11-21, as Delegate's), its ✕ closes it, and the options come back

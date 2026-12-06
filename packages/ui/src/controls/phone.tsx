@@ -545,13 +545,21 @@ export function phoneSurface(el: HTMLElement, o: PhoneSurface): () => void {
   // keyboard under the scrim: it hides while an Android dialog (an alert too: the SSH password one) is up
   // (body[data-dialog], android.css)
   const hideNav = o.kind === 'dialog' && o.look === 'android' && !o.bare && o.place !== 'top';
+  // R2-19: an Android dialog's or sheet's scrim stopped under the status bar (the WebView doesn't draw there): while one
+  // is up the body says so (data-scrim) and the app dims the bars' colour with it (mobile/web/src/bars.ts)
+  // a bare sheet (the side panel) has its scrim too; a full-screen one (Settings) covers the page, nothing shows through
+  const scrim = o.look === 'android' && o.place !== 'top' && o.size !== 'full' && o.size !== 'xl' ? markRoot('data-scrim') : (): void => undefined;
+  const both = (stop: () => void): (() => void) => () => {
+    stop();
+    scrim();
+  };
   if (isAlert(o)) {
     el.setAttribute('data-alert', '');
-    return hideNav ? markRoot('data-dialog') : () => undefined;
+    return both(hideNav ? markRoot('data-dialog') : () => undefined);
   }
   if (o.kind === 'dialog') {
-    if (hideNav) return markRoot('data-dialog');
-    if (o.look === 'android' || o.bare || o.place === 'top') return () => undefined;
+    if (hideNav) return both(markRoot('data-dialog'));
+    if (o.look === 'android' || o.bare || o.place === 'top') return scrim;
     el.setAttribute('data-kit', 'sheet');
     el.parentElement?.setAttribute('data-sheet', '');
     el.parentElement?.previousElementSibling?.setAttribute('data-sheet', '');
@@ -580,6 +588,7 @@ export function phoneSurface(el: HTMLElement, o: PhoneSurface): () => void {
   return () => {
     stop();
     unbind?.();
+    scrim();
   };
 }
 

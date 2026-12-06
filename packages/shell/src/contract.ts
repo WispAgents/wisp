@@ -639,6 +639,9 @@ export interface PromptBox {
 export interface ComputerGroup {
   readonly title: string;
   readonly peers: readonly string[];
+  /** added 2026-12-06 (additive, R2-18): which of `peers` are wisp Cloud computers (not a computer of yours reached
+   *  through the grid), drawn with the cloud icon as the Computers screen draws them */
+  readonly cloud?: readonly string[];
 }
 
 export interface ShellContext {

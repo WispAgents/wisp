@@ -8,7 +8,7 @@ import { batch, createEffect, createMemo, createSignal, on, onCleanup, onMount, 
 import type { Size } from '@wisp/tokens';
 import { sizeVar } from '@wisp/tokens';
 import { flag, styleOf, sub, type KitProps, type Labelled, type PartName, type WithVars } from '../core/props.ts';
-import { anchorAt, anchors, atTail, computeRange, offsets, restoreAnchor, type Anchor } from './virtual-math.ts';
+import { anchorAt, anchors, atTail, computeRange, leadWindow, offsets, restoreAnchor, type Anchor } from './virtual-math.ts';
 import { PullRefresh } from './PullRefresh.tsx';
 import { inObserverPass, markObserverPass, observeSoon } from '../core/observer-scope.ts';
 import { bindLater } from '../gestures/binders-part.ts';
@@ -174,6 +174,8 @@ function useMeasured(beforeChange: () => void, onBox: (el: HTMLElement) => void 
 interface Scroller {
   readonly attach: (el: HTMLDivElement) => void;
   readonly scrollTop: Accessor<number>;
+  /** the last scroll's step, px (+ down) */
+  readonly step: Accessor<number>;
   readonly viewportH: Accessor<number>;
   readonly onScroll: () => void;
   /** Note the row under the viewport's top before something changes heights (`top`: a scrollTop already read). */
@@ -187,6 +189,8 @@ function useScroller<T>(props: VirtualListProps<T>, offs: Accessor<readonly numb
   const box: { el: HTMLDivElement | undefined } = { el: undefined };
   const bottom = (): boolean => props.anchor === 'bottom';
   const [scrollTop, setScrollTop] = createSignal(0);
+  // the last scroll's step (px, + down): a moving list draws ahead of where it goes (leadWindow, R2-17)
+  const [step, setStep] = createSignal(0);
   const [viewportH, setViewportH] = createSignal(props.viewport ?? 600);
   const [following, setFollowing] = createSignal(bottom());
   // What the reader is looking at, by key: survives inserts above it as well as height changes.
@@ -213,6 +217,7 @@ function useScroller<T>(props: VirtualListProps<T>, offs: Accessor<readonly numb
     const view = el.clientHeight;
     const tail = bottom() ? atTail(top, view || viewportH(), el.scrollHeight) : undefined;
     batch(() => {
+      setStep(top - scrollTop());
       setScrollTop(top);
       if (view > 0) setViewportH(view);
       if (tail === undefined || tail === following()) return;
@@ -257,7 +262,7 @@ function useScroller<T>(props: VirtualListProps<T>, offs: Accessor<readonly numb
   const boxed = (el: HTMLElement): void => {
     if (el.clientHeight > 0 && el.clientHeight !== viewportH()) setViewportH(el.clientHeight);
   };
-  return { attach: (el) => (box.el = el), scrollTop, viewportH, onScroll, remember, boxed };
+  return { attach: (el) => (box.el = el), scrollTop, step, viewportH, onScroll, remember, boxed };
 }
 
 export function VirtualList<T>(props: VirtualListProps<T>): JSX.Element {
@@ -277,7 +282,15 @@ export function VirtualList<T>(props: VirtualListProps<T>): JSX.Element {
     return offsets(keys().map((k) => measured.get(k) ?? est));
   });
   const scroller = useScroller(props, offs, (key) => indexes().get(key) ?? -1);
-  const range = createMemo(() => computeRange(offs(), scroller.scrollTop(), scroller.viewportH(), props.overscan ?? 6));
+  const range = createMemo(
+    () => {
+      const w = leadWindow(scroller.scrollTop(), scroller.viewportH(), scroller.step());
+      return computeRange(offs(), w.top, w.view, props.overscan ?? 6);
+    },
+    undefined,
+    // a step that changes no row leaves the rows as they are
+    { equals: (a, b) => a.start === b.start && a.end === b.end && a.padTop === b.padTop && a.padBottom === b.padBottom && a.total === b.total },
+  );
   const visible = createMemo(() => props.items.slice(range().start, range().end));
   const [pulled, setPulled] = createSignal(0);
   const t = useT();

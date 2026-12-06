@@ -61,6 +61,20 @@ export function computeRange(offs: readonly number[], scrollTop: number, viewpor
   return { start, end, padTop: offs[start] ?? 0, padBottom: total - (offs[end] ?? total), total };
 }
 
+/** How many scroll steps ahead a moving list draws (R2-17), and at most how many viewports. */
+export const LEAD_STEPS = 4;
+export const LEAD_MAX_VIEWPORTS = 2;
+
+/**
+ * The window a list draws while it moves: the viewport, stretched in the direction it moves by a few of its last steps
+ * (at most two viewports). R2-17: after a fling on a phone the lower half was blank for a moment: the fling outran the
+ * fixed overscan in rows between two renders. At rest (no step) it is the viewport itself.
+ */
+export function leadWindow(scrollTop: number, viewport: number, step: number): { readonly top: number; readonly view: number } {
+  const ahead = Math.min(Math.abs(step) * LEAD_STEPS, Math.max(0, viewport) * LEAD_MAX_VIEWPORTS);
+  return step < 0 ? { top: scrollTop - ahead, view: viewport + ahead } : { top: scrollTop, view: viewport + ahead };
+}
+
 /** Whether a scroller is at its tail: within TAIL_SLACK px of the end. */
 export function atTail(scrollTop: number, viewport: number, scrollHeight: number, slack: number = TAIL_SLACK): boolean {
   return scrollHeight - (scrollTop + viewport) <= slack;

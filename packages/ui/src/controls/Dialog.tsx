@@ -193,6 +193,23 @@ function Surface(props: DialogProps & { readonly kind: Kind; readonly parts: Par
  * itself, in the same task the surface goes: Zag's focus trap remembers what was focused when it starts (a frame after
  * opening; one opened before its machine has moved focus in by then) and gives it back on a timer, so focus sat on
  * <body> for a while, or for good (dialog-focus-return.test.tsx). */
+/** Whether the last input was a key (a keyboard, a remote): focus given back then shows its ring; after a tap it doesn't.
+ *  R2-21: back from Settings, the phone's avatar kept a ring nobody's keyboard asked for. Listened for once, at the
+ *  first surface's focus return, in the capture phase so nothing stops it. */
+const input = { byKey: false, listening: false };
+function followInput(): void {
+  if (input.listening || typeof document === 'undefined') return;
+  input.listening = true;
+  document.addEventListener('keydown', () => (input.byKey = true), true);
+  document.addEventListener('pointerdown', () => (input.byKey = false), true);
+}
+
+/** Focus given back to an opener: its ring only when keys moved it (FocusOptions.focusVisible: Chrome 122, Safari 18.4;
+ *  TypeScript's DOM types don't have it yet). */
+function focusBack(el: HTMLElement): void {
+  el.focus({ preventScroll: true, focusVisible: input.byKey } as FocusOptions);
+}
+
 function focusReturn(open: Accessor<boolean>): { readonly to: () => HTMLElement | null; readonly trigger: (el: HTMLElement) => void } {
   let triggerEl: HTMLElement | undefined;
   let opener: HTMLElement | undefined;
@@ -201,11 +218,14 @@ function focusReturn(open: Accessor<boolean>): { readonly to: () => HTMLElement 
   createEffect(() => {
     const now = open();
     const a = document.activeElement;
-    if (now && !was) opener = a instanceof HTMLElement && a !== document.body ? a : undefined;
+    if (now && !was) {
+      followInput();
+      opener = a instanceof HTMLElement && a !== document.body ? a : undefined;
+    }
     else if (!now && was) {
       // focus was in the surface (now gone) or nowhere; one the user moved elsewhere (a click on a field outside) stays
       const el = to();
-      if (el && (!a || a === document.body || !a.isConnected)) el.focus({ preventScroll: true });
+      if (el && (!a || a === document.body || !a.isConnected)) focusBack(el);
     }
     was = now;
   });
