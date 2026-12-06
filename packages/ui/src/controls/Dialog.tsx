@@ -21,6 +21,11 @@ import { TriggerButton } from './trigger.tsx';
 import { usePlatform } from '../platform/PlatformLook.tsx';
 import { useGestureHost } from '../gestures/host.tsx';
 import { phoneOverlays } from './phone-part.ts';
+
+/** A surface's first focus: on a phone sheet, a field waits for the sheet to slide in (R4-02, the phone chunk's
+ *  sheetFirstFocus); elsewhere what was asked. */
+const first = (target: HTMLElement | null | undefined, surface: HTMLElement | undefined): HTMLElement | null | undefined =>
+  phoneOverlays.ready()?.sheetFirstFocus(target, surface) ?? target;
 import { SurfaceTitle } from './surface-title.ts';
 import type { Detent } from './phone-math.ts';
 import { leavesOnCleanup } from '../motion/leave.ts';
@@ -128,7 +133,7 @@ function Surface(props: DialogProps & { readonly kind: Kind; readonly parts: Par
             props.onContent?.(el);
             // the phone apps with motion on: it slides or fades away as it goes (ADR-0165)
             leavesOnCleanup(el, props.kind);
-            if (props.parts.plain()) queueMicrotask(() => (props.initialFocus?.() ?? el).focus());
+            if (props.parts.plain()) queueMicrotask(() => (first(props.initialFocus?.(), el) ?? el).focus());
             bind(el);
           }}
           data-kit={props.kind}
@@ -276,7 +281,7 @@ function Shell(props: DialogProps & { readonly kind: Kind }): JSX.Element {
           // Once the surface is gone, `false` (focus nothing, as Zag's trap takes it): closing moves focus back to the trigger
           // while the trap is still armed, and a trap that never saw a focus (a dialog opened before its machine landed) then
           // asked for a first focus, found no surface and threw "needs at least one focusable element" (CI, 2026-11-18)
-          const own = mergeProps(props, { initialFocus: () => props.initialFocus?.() ?? (content?.isConnected ? content : (false as unknown as null)) });
+          const own = mergeProps(props, { initialFocus: () => first(props.initialFocus?.(), content) ?? (content?.isConnected ? content : (false as unknown as null)) });
           setApi(() => m().useDialog(own, untrack(selfOpen), focus.to));
           return null;
         }}

@@ -234,7 +234,8 @@
   :root[data-platform='android'] [data-kit='app-bar'][data-collapsed] { background: var(--surface-c2); }
   /* the row under the bar (TopAppBar `below`): the Tasks list's project chip, its name in full, on the page's margin */
   :root[data-platform='android'] [data-kit='app-bar-below'] { display: flex; min-width: 0; padding: var(--space-0) var(--space-7) var(--space-4); }
-  :root[data-platform='android'] [data-kit='app-bar-below'] > [data-kit='p-select'] { max-width: 100%; }
+  /* R4-07: the chip alone in its row takes the row (the bar's 40vw cap, equal in weight and later, cut it to "All proj… 12") */
+  :root[data-platform='android'] [data-kit='app-bar-below'] > [data-kit='p-select'][data-where] { max-width: 100%; }
   :root[data-platform='android'] [data-kit='app-bar-row'] {
     display: flex;
     align-items: center;
@@ -248,7 +249,8 @@
     flex: 1 1 auto;
     min-width: 0;
     margin: var(--space-0);
-    padding-left: calc(var(--inset) - var(--bar-pad));
+    /* R4-07 (R1-25): its own gap before the actions, so a long title's … never touches the ⋮ */
+    padding: var(--space-0) var(--space-2) var(--space-0) calc(var(--inset) - var(--bar-pad));
     font: var(--type-title-l);
     overflow: hidden;
     white-space: nowrap;

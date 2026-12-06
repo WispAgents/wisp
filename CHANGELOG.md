@@ -7,6 +7,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Phone app: a fast fling down a long task list no longer blanks it for a second.** The list draws the rows in
+  view first and the rows ahead once the fling slows, never reads the page's layout mid-fling, and shows placeholder
+  rows on every phone (one with a stylus or a mouse too).
+- **Phone app: Add member slides its sheet up first,** then brings the keyboard up into its Name field, instead of the
+  keyboard over the bare page and the sheet seen half scrolled.
+- **Phone app: closing the keyboard leaves no white band;** the strip it leaves shows the page's (or the sheet's scrim's)
+  colour until the page has redrawn.
+- **Phone and browser: a turn's step counts agree.** The harness's "Waiting on a background task" lines show but no
+  longer count as tools or actions.
+- **Phone app: a finished task's notification says its answer** when the computer sends no preview, instead of "Ready
+  for review".
+- **Phone app: small things.** *All projects* no longer truncates with room to spare, a long task title keeps a gap
+  before its ⋮, and Select's icon is a list to pick from rather than a ticked box.
 - **Phone app: sheets and dialogs open without a jump,** Back from a Settings page goes back to Settings, and a long
   list flung fast shows placeholder rows instead of going blank.
 - **Phone app: an answer's long-press lists every action again,** an older answer's ⋮ ends its line instead of

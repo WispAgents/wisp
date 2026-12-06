@@ -102,6 +102,29 @@ export function flatRow(raw: unknown): TaskRow | undefined {
   return out as unknown as TaskRow;
 }
 
+/** A turn row as the store keeps it, what a notice reads of it. */
+interface TurnSaid {
+  readonly session_id?: string;
+  readonly idx?: number;
+  readonly body?: { readonly text?: string; readonly presentation?: { readonly blocks?: readonly { readonly type?: string; readonly text?: string; readonly summary?: string }[] } };
+}
+
+/** The answer a finished task's notice says when its row has no preview (R4-05: the server sent `preview: ""` for an
+ *  answer that was markdown only, and the notice said "Ready for review"): the first line of its latest turn's words
+ *  (the hero's summary, its markdown, or its text), from the turns the phone holds (the task open, or opened before). */
+export function answerOf(turns: readonly unknown[], id: string): string | undefined {
+  let last: TurnSaid | undefined;
+  for (const x of turns as readonly TurnSaid[]) if (x?.session_id === id && (last === undefined || (x.idx ?? 0) >= (last.idx ?? 0))) last = x;
+  const blocks = last?.body?.presentation?.blocks ?? [];
+  const words = blocks.find((b) => b.type === 'hero')?.summary ?? blocks.find((b) => b.type === 'markdown')?.text ?? last?.body?.text ?? '';
+  const line = words
+    .split('\n')
+    .map((l) => l.replace(/^[#>*\-\s]+/, '').trim())
+    .find((l) => l.length > 0);
+  if (!line) return undefined;
+  return line.length > 140 ? `${line.slice(0, 139)}…` : line;
+}
+
 /** How long a run's end waits for its answer's preview before it is said without (ms). */
 export const PREVIEW_WAIT_MS = 3_000;
 
@@ -147,7 +170,13 @@ export function startNotifier(d: NotifierDeps): () => void {
   };
   const hold = (key: EntityKey, n: Notice, row: TaskRow): void => {
     unhold(key);
-    waiting.set(key, { n, cancel: waits.timeout(PREVIEW_WAIT_MS, () => (waiting.delete(key), untracked(() => tell(key, n, row)))) });
+    waiting.set(key, { n, cancel: waits.timeout(PREVIEW_WAIT_MS, () => (waiting.delete(key), untracked(() => tell(key, withAnswer(key, n), row)))) });
+  };
+  // no preview on the row: its latest turn's words, when the phone holds them (R4-05)
+  const turnRows = client.entities.list<unknown>('turn');
+  const withAnswer = (key: EntityKey, n: Notice): Notice => {
+    const said = untracked(() => answerOf(turnRows() as readonly unknown[], bareId(String(key))));
+    return said ? { ...n, body: said } : n;
   };
   // the project a task is in, by name (as New task and the list say it), from the open computer's projects
   const projectRows = client.entities.list<unknown>('project');

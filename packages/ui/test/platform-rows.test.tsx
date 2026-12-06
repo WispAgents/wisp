@@ -429,12 +429,14 @@ describe('PullRefresh', () => {
     expect(pullAmount(0.2, true)).toBe('1');
   });
 
-  it('a_phone_virtual_list_draws_its_pull_over_the_rows_without_moving_them', () => {
+  it('a_phone_virtual_list_draws_its_pull_over_the_rows_without_moving_them', async () => {
     as('android', () => (
       <VirtualList aria-label="Tasks" items={['a', 'b']} key={(s) => s} viewport={400} pull={{ progress: 1, refreshing: false, label: 'Reconnecting' }}>
         {(s) => <Text>{s()}</Text>}
       </VirtualList>
     ));
+    // the indicator comes with the list's phone half (layout/virtual-phone.ts, R4-01: out of the browser's first screen)
+    await vi.waitFor(() => expect(q('[data-kit="pull-refresh"]')).not.toBeNull());
     const kids = [...(q('[data-kit="virtual-list"]')?.children ?? [])].map((c) => c.getAttribute('data-kit'));
     expect(kids).toEqual(['pull-refresh', 'virtual-spacer', 'virtual-row', 'virtual-row', 'virtual-spacer']);
     expect(q('[data-kit="pull-refresh"]')?.dataset['part']).toBe('ui.virtual-list.pull');

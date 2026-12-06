@@ -2,6 +2,7 @@
 // goes, a few of its last steps (at most two viewports); at rest, the viewport alone.
 import { expect, test } from 'vitest';
 import { computeRange, leadWindow, LEAD_MAX_VIEWPORTS, LEAD_STEPS, offsets, rowEstimate } from '../src/layout/virtual-math.ts';
+import { freshRows } from '../src/layout/virtual-fling.ts';
 
 test('a_moving_list_draws_ahead_in_the_direction_it_moves_and_at_rest_only_the_viewport', () => {
   expect(leadWindow(1000, 800, 0)).toEqual({ top: 1000, view: 800 });
@@ -32,4 +33,14 @@ test('a_row_not_drawn_yet_counts_as_the_mean_of_the_rows_drawn_else_the_estimate
   const at = (offs: readonly number[]) => computeRange(offs, 5757, 650, 0).start;
   expect(at(drawn(rowEstimate(76, 58)))).toBe(Math.floor(5757 / 76));
   expect(at(drawn(58))).toBeGreaterThan(Math.floor(5757 / 76) + 10);
+});
+
+// R4-01: a phone's fling frame drew three viewports of new rows at once (300–500 ms long tasks on the emulator): a frame
+// that would build more rows than are in view draws those in view first. freshRows counts what a frame would build.
+test('fresh_rows_counts_the_rows_a_new_window_draws_that_the_shown_one_does_not', () => {
+  expect(freshRows({ start: 0, end: 20 }, { start: 0, end: 20 }), 'the same window').toBe(0);
+  expect(freshRows({ start: 0, end: 20 }, { start: 5, end: 25 }), 'a step down').toBe(5);
+  expect(freshRows({ start: 10, end: 30 }, { start: 5, end: 25 }), 'a step up').toBe(5);
+  expect(freshRows({ start: 0, end: 20 }, { start: 100, end: 160 }), 'a fling past what is drawn').toBe(60);
+  expect(freshRows({ start: 0, end: 20 }, { start: 2, end: 10 }), 'a smaller window builds nothing').toBe(0);
 });

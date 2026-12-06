@@ -51,4 +51,11 @@ public class BarsTest {
         assertFalse(Bars.tintOnly(true, null, false, 0xFFFFFFFF, false));
         assertFalse(Bars.tintOnly(true, 0xFFFFFFFF, false, 0xFFFFFFFF, true));
     }
+
+    @Test
+    public void theWebViewIsSeeThroughSoAClosingKeyboardLeavesTheDecorColourNotWhite() {
+        // R4-04: the strip a closing keyboard leaves showed the WebView's own background (the page's white) for 100–400
+        // ms, under a sheet's scrim too; see-through, it shows the decor view's colour (the page's, or the scrim's tint)
+        assertEquals(0, Bars.webViewBackground() >>> 24);
+    }
 }

@@ -12,6 +12,7 @@ import { Face, faceColor } from './Face.tsx';
 import { Spirit } from './Spirit.tsx';
 import { SpiritMaker, type SpiritMakerProps } from './Maker.tsx';
 import { SurfaceTitle } from '../controls/surface-title.ts';
+import { focusWhenSettled } from '../core/focus-settled.ts';
 import '../css/crew-editor.css';
 
 export interface CrewEditorTemplate {
@@ -137,7 +138,7 @@ export function CrewEditorForm(props: CrewEditorFormProps): JSX.Element {
             data-part="crew.editor.name"
             name="name"
             aria-label={props.name.label}
-            ref={(el) => props.name.focus && queueMicrotask(() => el.focus({ preventScroll: true }))}
+            ref={(el) => props.name.focus && queueMicrotask(() => focusWhenSettled(el))}
             maxlength="24"
             value={props.name.value}
             placeholder={props.name.placeholder}

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createClient, memoryPersist, signal, untracked, type PeerId, type PluginClient, type SessionId } from '@wisp/client';
 import type { Platform } from '@wisp/shell/platform';
-import { flatRow, noticeFor, notifyOn, NOTIFY_KEY, PREVIEW_WAIT_MS, startNotifier, watched } from '../src/notify.ts';
+import { answerOf, flatRow, noticeFor, notifyOn, NOTIFY_KEY, PREVIEW_WAIT_MS, startNotifier, watched } from '../src/notify.ts';
 import { inFront } from '../src/index.ts';
 
 const t = (k: string, v?: Readonly<Record<string, string | number>>): string => `${k}${v ? JSON.stringify(v) : ''}`;
@@ -215,5 +215,26 @@ describe('a finished task\'s notification', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+// R4-05: the cloud's turn ended with `preview: ""` (a markdown-only answer, alpha.28) and the notice said "Ready for
+// review"; the phone held the turn (the task had been open), whose words say the answer.
+describe('answerOf', () => {
+  const turn = (session_id: string, idx: number, body: unknown): unknown => ({ session_id, idx, body });
+  it('says_the_first_line_of_the_latest_turns_answer_of_that_task', () => {
+    const turns = [
+      turn('t1', 0, { text: 'first answer' }),
+      turn('t1', 1, { presentation: { blocks: [{ type: 'markdown', text: '\n## done\n\nThe harness wouldn’t let `sleep 40` run…' }] } }),
+      turn('t2', 5, { text: 'another task' }),
+    ];
+    expect(answerOf(turns, 't1')).toBe('done');
+    expect(answerOf(turns, 't2')).toBe('another task');
+  });
+  it('prefers_the_heros_summary_and_says_nothing_without_words', () => {
+    expect(answerOf([turn('t', 0, { presentation: { blocks: [{ type: 'hero', summary: 'Stopped. Follow up to pick it back up.' }, { type: 'markdown', text: 'x' }] } })], 't')).toBe('Stopped. Follow up to pick it back up.');
+    expect(answerOf([turn('t', 0, { text: '   \n ' })], 't')).toBeUndefined();
+    expect(answerOf([], 't')).toBeUndefined();
+    expect(answerOf([turn('t', 0, { text: 'a'.repeat(300) })], 't')).toHaveLength(140);
   });
 });

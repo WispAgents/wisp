@@ -1,6 +1,6 @@
 // Pure tests for signal-only folding of finished turn transcripts (frame/transcript-group.ts).
 import { expect, test } from 'vitest';
-import { chatClusterLabel, clusterLabel, groupFinishedSteps, MIN_CLUSTER } from '../src/frame/transcript-group.ts';
+import { actionCount, chatClusterLabel, clusterLabel, groupFinishedSteps, groupLine, MIN_CLUSTER } from '../src/frame/transcript-group.ts';
 import type { TranscriptStepRow } from '../src/frame/TurnTranscript.tsx';
 
 const T_STRINGS: Record<string, string> = {
@@ -201,4 +201,28 @@ test('chat mode says a cluster as what the agent did: one sentence, a capital fi
   expect(chatClusterLabel({ reads: 0, searches: 3, commands: 2, thoughts: 0, other: 0 }, 5, t)).toBe('Searched 3 times, ran 2 commands');
   expect(chatClusterLabel({ edits: 1, reads: 12, searches: 1, commands: 0, thoughts: 0, other: 0 }, 14, t)).toBe('Edited 1 file, read 12 files, searched once');
   expect(chatClusterLabel({ reads: 0, searches: 0, commands: 0, thoughts: 0, other: 0 }, 4, t)).toBe('Took 4 actions');
+});
+
+// R3-09: Claude Code's wait lines ("Waiting on 2 background tasks", tool `background`) counted as tools and actions: a
+// turn that ran one command after its text read "Ran 1 command, used 3 tools" and "3 actions". The steps of that turn
+// (task 01a249f9…, turn 0, after its second message): three wait lines, then the command that wrote the file.
+test('a_harness_wait_line_is_shown_but_counted_neither_as_a_tool_nor_an_action', () => {
+  const steps: TranscriptStepRow[] = [
+    { kind: 'text', label: 'I’ll write the file once the 40-second sleep finishes.' },
+    { kind: 'background', label: 'Waiting on 2 background tasks' },
+    { kind: 'background', label: 'Waiting on background task: 40s sleep finished' },
+    { kind: 'background', label: 'Background work finished, wrapping up' },
+    { kind: 'run', label: 'Write R4QA.txt containing hello', out: 'hello' },
+  ];
+  expect(actionCount(steps), 'the working panel counts the command only').toBe(1);
+  const groups = groupFinishedSteps(steps, false, (s) => s, true).filter((e) => e.kind === 'group');
+  expect(groups).toHaveLength(1);
+  const g = groups[0] as Extract<(typeof groups)[number], { kind: 'group' }>;
+  expect(groupLine(g, true, t), 'the same count as the working panel').toBe('Ran 1 command');
+  expect(g.items, 'the wait lines are still there to open').toHaveLength(4);
+  // while only the wait line has come, the cluster says it as the harness did, not "used 1 tool"
+  const waiting = groupFinishedSteps(steps.slice(0, 2), true, (s) => s, true).filter((e) => e.kind === 'group');
+  const w = waiting[0] as Extract<(typeof waiting)[number], { kind: 'group' }>;
+  expect(groupLine(w, true, t)).toBe('Waiting on 2 background tasks');
+  expect(actionCount(steps.slice(0, 2))).toBe(0);
 });

@@ -25,6 +25,7 @@ import type { Runner } from './runner.ts';
 import type { StepOpen } from './step-open.ts';
 import type { SessionRow } from '../rows.ts';
 import { ACT_ICON, through, type EventRow, type TurnBody, type TurnRow } from './task-rows.ts';
+import { actionCount } from './transcript-group.ts';
 
 type Shell = ReturnType<typeof useShell>;
 
@@ -186,7 +187,7 @@ export function renderTaskTurn(c: TurnCtx, tr: () => TurnRow): JSX.Element {
         }
         // a first turn counts from the send: its worktree and setup are part of the wait
         elapsed={ticking(Math.max(0, tick() - (turn.idx === 0 ? Math.min(turn.started_at, s().created_at || turn.started_at) : turn.started_at)))}
-        count={t('shell.work.actions', { count: steps().filter((a) => a.kind !== 'text').length })}
+        count={t('shell.work.actions', { count: actionCount(steps()) })}
         note={noOutputLine(
           {
             running: turn.status === 'running',

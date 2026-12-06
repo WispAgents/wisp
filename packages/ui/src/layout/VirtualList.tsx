@@ -4,12 +4,18 @@
 // row above it changes height or new rows arrive; in `anchor="bottom"` (a transcript) it starts
 // at the end and follows new rows while you are at the tail.
 import { Key } from '@zag-js/solid';
-import { batch, createEffect, createMemo, createSignal, on, onCleanup, onMount, untrack, type Accessor, type JSX, For } from 'solid-js';
+import { batch, createComponent, createEffect, createMemo, createSignal, on, onCleanup, onMount, untrack, type Accessor, type JSX, For } from 'solid-js';
 import type { Size } from '@wisp/tokens';
 import { sizeVar } from '@wisp/tokens';
 import { flag, styleOf, sub, type KitProps, type Labelled, type PartName, type WithVars } from '../core/props.ts';
 import { anchorAt, anchors, atTail, computeRange, leadWindow, offsets, restoreAnchor, rowEstimate, type Anchor } from './virtual-math.ts';
-import { PullRefresh } from './PullRefresh.tsx';
+import type { Fling } from './virtual-fling.ts';
+import { lazyPart } from '../controls/lazy-part.ts';
+
+// a phone's half of the list (R4-01: a fling draws the rows in view first), fetched by the first list a phone draws;
+// the browser never fetches it
+const phonePart = lazyPart(() => import('./virtual-phone.ts'), { preload: false });
+const phone = phonePart.ready;
 import { inObserverPass, markObserverPass, observeSoon } from '../core/observer-scope.ts';
 import { bindLater } from '../gestures/binders-part.ts';
 import { useGesture } from '../gestures/use.ts';
@@ -63,11 +69,16 @@ interface Measured {
   readonly observeBox: (el: HTMLElement) => void;
 }
 
-/** Whether scrollbars take no room (a phone's, which overlay the page): a row's width never changes with them. */
-const overlay: { known?: boolean } = {}; // the device's pointers don't change: asked once
-function overlayScrollbars(): boolean {
-  overlay.known ??= typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches;
-  return overlay.known;
+/** Whether scrollbars take no room (a phone's, which overlay the page): a row's width never changes with them. The
+ *  phone apps' WebViews always overlay theirs, whatever pointers they have (R4-01: an emulator, a stylus or a mouse
+ *  adds a fine pointer, and the list then read every row's width in each observer pass: 270–370 ms of a fling, and
+ *  no rows-to-come under the spacers); elsewhere, a touch-only screen. */
+const overlay: { known?: boolean; touch?: boolean } = {}; // the device's pointers don't change: asked once
+export function overlayScrollbars(): boolean {
+  // (the look's not kept while false: it may be set after a first list)
+  return (overlay.known ||=
+    /^(android|ios)$/.test(document.documentElement.dataset['platform'] ?? '') ||
+    (overlay.touch ??= typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches));
 }
 
 /** Row heights by key, fed by one ResizeObserver per list. The same observer watches the list's box: a list taken
@@ -203,6 +214,8 @@ interface Scroller {
   readonly remember: (top?: number) => void;
   /** the list's box as its ResizeObserver reported it: the viewport's height from that pass */
   readonly boxed: (el: HTMLElement) => void;
+  /** a phone's fling state (virtual-phone.ts) */
+  readonly fling: Fling;
 }
 
 /** Scroll position, the tail rule and the anchor row, for one list. */
@@ -215,7 +228,9 @@ function useScroller<T>(props: VirtualListProps<T>, offs: Accessor<readonly numb
   const [viewportH, setViewportH] = createSignal(props.viewport ?? 600);
   const [following, setFollowing] = createSignal(bottom());
   // What the reader is looking at, by key: survives inserts above it as well as height changes.
-  const anchor: { at: { key: string; delta: number } | undefined } = { at: undefined };
+  // (`top`: where its row sat then, so a list from the top moves by what that row moved, not to a position read when)
+  const anchor: { at: { key: string; delta: number; top: number } | undefined } = { at: undefined };
+  const fling: Fling = {};
 
   const remember = (top?: number): void => {
     if (!box.el) return;
@@ -223,7 +238,7 @@ function useScroller<T>(props: VirtualListProps<T>, offs: Accessor<readonly numb
     if (!anchors(at, bottom() ? 'bottom' : 'top')) return void (anchor.at = undefined);
     const a: Anchor = anchorAt(offs(), at);
     const item = props.items[a.index];
-    anchor.at = item === undefined ? undefined : { key: props.key(item), delta: a.delta };
+    anchor.at = item === undefined ? undefined : { key: props.key(item), delta: a.delta, top: offs()[a.index] ?? 0 };
   };
   const scrollTo = (el: HTMLDivElement, y: number): void => {
     el.scrollTop = y;
@@ -234,7 +249,9 @@ function useScroller<T>(props: VirtualListProps<T>, offs: Accessor<readonly numb
   const onScroll = (): void => {
     const el = box.el;
     if (!el) return;
-    const top = el.scrollTop;
+    // a phone: the anchor's correction a fling put off is applied here (virtual-phone.ts)
+    const p = phone();
+    const top = p ? p.scrolled(fling, el, (shift) => scrollTo(el, el.scrollTop + shift)) : el.scrollTop;
     const view = el.clientHeight;
     const tail = bottom() ? atTail(top, view || viewportH(), el.scrollHeight) : undefined;
     batch(() => {
@@ -261,6 +278,17 @@ function useScroller<T>(props: VirtualListProps<T>, offs: Accessor<readonly numb
         // frame, where a findIndex over 5,000 rows was the list's own top cost (perf audit 2026-11-18 #14)
         const index = a ? indexOf(a.key) : -1;
         if (!a || index < 0) return;
+        if (!bottom()) {
+          // a list from the top moves only by what its anchor row moved (R4-01): a row drawn below the reader moves
+          // nothing, so nothing is read; the scrollTop it read before (its scroll event, a frame or a long task ago
+          // while a fling goes on in the compositor) put the reader back there, against the fling, after a forced layout
+          const moved = (o[index] ?? 0) - a.top;
+          if (Math.abs(moved) <= 0.5) return;
+          anchor.at = { ...a, top: o[index] ?? 0 };
+          // a phone's fling: the next scroll event takes it (virtual-phone.ts)
+          if (phone()?.defer(fling, moved)) return;
+          return scrollTo(el, el.scrollTop + moved);
+        }
         const want = restoreAnchor(o, { index, delta: a.delta });
         if (Math.abs(el.scrollTop - want) > 0.5) scrollTo(el, want);
       },
@@ -269,6 +297,7 @@ function useScroller<T>(props: VirtualListProps<T>, offs: Accessor<readonly numb
   );
 
   onMount(() => {
+    if (overlayScrollbars() || props.refresh || props.pull) void phonePart.load().catch(() => undefined);
     const el = box.el;
     if (!el) return;
     // a list from the top takes its height from the first layout (the list's ResizeObserver pass, before paint: `boxed`):
@@ -283,7 +312,7 @@ function useScroller<T>(props: VirtualListProps<T>, offs: Accessor<readonly numb
   const boxed = (el: HTMLElement): void => {
     if (el.clientHeight > 0 && el.clientHeight !== viewportH()) setViewportH(el.clientHeight);
   };
-  return { attach: (el) => (box.el = el), scrollTop, step, viewportH, onScroll, remember, boxed };
+  return { attach: (el) => (box.el = el), scrollTop, step, viewportH, onScroll, remember, boxed, fling };
 }
 
 export function VirtualList<T>(props: VirtualListProps<T>): JSX.Element {
@@ -315,10 +344,15 @@ export function VirtualList<T>(props: VirtualListProps<T>): JSX.Element {
     return offsets(keys().map((k) => measured.get(k) ?? est));
   });
   const scroller = useScroller(props, offs, (key) => indexes().get(key) ?? -1);
+  // R4-01: a phone's fling draws the rows in view first (virtual-phone.ts); the browser's list draws as before
+  const [eased, setEased] = createSignal(0);
   const range = createMemo(
     () => {
+      eased();
       const w = leadWindow(scroller.scrollTop(), scroller.viewportH(), scroller.step());
-      return computeRange(offs(), w.top, w.view, props.overscan ?? 6);
+      const full = computeRange(offs(), w.top, w.view, props.overscan ?? 6);
+      const p = phone();
+      return p ? p.plan(scroller.fling, full, () => computeRange(offs(), scroller.scrollTop(), scroller.viewportH(), 0), () => setEased((v) => v + 1)) : full;
     },
     undefined,
     // a step that changes no row leaves the rows as they are
@@ -372,7 +406,8 @@ export function VirtualList<T>(props: VirtualListProps<T>): JSX.Element {
       // rows drawn (R3-04; platform/android.css, ios.css); a touch screen's only, so the browser's list is as it was
       style={styleOf({ '--k-vl-h': props.height === undefined ? undefined : sizeVar(props.height), '--k-vl-row': overlayScrollbars() ? `${rowH()}px` : undefined }, props.vars)}
     >
-      {pullView() ? <PullRefresh progress={pullView()?.progress ?? 0} refreshing={pullView()?.refreshing === true} label={pullView()?.label ?? ''} part={sub(part(), 'pull')} /> : null}
+      {/* the pull's indicator is the phone half's (the browser draws none): it shows from the pull's first move */}
+      {((p, v) => (p && v ? createComponent(p.PullRefresh, { progress: v.progress, refreshing: v.refreshing, label: v.label, part: sub(part(), 'pull') }) : null))(phone(), pullView())}
       <div data-kit="virtual-spacer" aria-hidden="true" style={{ height: `${range().padTop}px` }} />
       <Key each={visible()} by={(item: T) => props.key(item)}>
         {row}

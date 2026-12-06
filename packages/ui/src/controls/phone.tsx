@@ -37,6 +37,7 @@ import { markGesture } from '../gestures/use.ts';
 import { pressTimers, type Schedule } from '../gestures/press-scope.ts';
 import '../css/menu-sheet.css';
 import { leave, leavesOnCleanup } from '../motion/leave.ts';
+export { sheetFirstFocus } from '../core/focus-settled.ts';
 
 // the iOS tokens the context menu's place needs before it draws (ios.json: ctx-row-h, ctx-w, ctx-gap)
 const IOS_ROW = 44;

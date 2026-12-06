@@ -84,7 +84,15 @@ final class Bars {
         WindowInsetsControllerCompat c = WindowCompat.getInsetsController(w, w.getDecorView());
         c.setAppearanceLightStatusBars(!dark);
         c.setAppearanceLightNavigationBars(!dark);
-        if (a instanceof MainActivity m && m.getBridge() != null && m.getBridge().getWebView() != null) m.getBridge().getWebView().setBackgroundColor(color);
+        // R4-04: the WebView itself is see-through, so what shows where it has no frame yet (the strip a closing keyboard
+        // leaves until the page has laid out at the new height) is the decor view's colour: the page's, or a scrim's tint
+        // while a sheet or dialog is up (tint), never a white band. Set once here: changing it re-dispatches the insets.
+        if (a instanceof MainActivity m && m.getBridge() != null && m.getBridge().getWebView() != null) m.getBridge().getWebView().setBackgroundColor(webViewBackground());
+    }
+
+    /** The WebView's own background: none, the decor view's colour shows through it (R4-04). */
+    static int webViewBackground() {
+        return 0x00000000;
     }
 
     /** `#rrggbb` or `rgb(r, g, b)` (getComputedStyle's), opaque; null when it's neither. */

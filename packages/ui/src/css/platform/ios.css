@@ -1298,7 +1298,8 @@
      once it has (and is the only search on a page without the field) */
   /* the row under the bar (TopAppBar `below`): the Tasks list's project chip, under the search field */
   :root[data-platform='ios'] [data-kit='app-bar-below'] { display: flex; min-width: 0; padding: var(--space-0) var(--inset) var(--space-4); }
-  :root[data-platform='ios'] [data-kit='app-bar-below'] > [data-kit='p-select'] { max-width: 100%; }
+  /* R4-07: the chip alone in its row takes the row (the bar's 40vw cap, equal in weight and later, cut it to "All proj… 12") */
+  :root[data-platform='ios'] [data-kit='app-bar-below'] > [data-kit='p-select'][data-where] { max-width: 100%; }
   :root[data-platform='ios'] [data-kit='app-bar-search'] {
     padding: var(--space-0) var(--inset) var(--space-4);
     overflow: hidden;
