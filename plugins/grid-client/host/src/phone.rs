@@ -35,8 +35,8 @@ pub fn is_email(s: &str) -> bool {
         && tld.chars().all(ok)
 }
 
-/// What the grid answered, on top of what was kept: iPhone joins its list; Android takes the grid's access (none
-/// from a grid without early access: requested, the operator adds it) and its link.
+/// What the grid answered, on top of what was kept: each phone takes the grid's access and its link (Android's at the
+/// top, the iPhone's under `ios`, ADR-0174); none from a grid without that phone's early access: requested, on the list.
 pub fn merged(mut kept: api::PhoneApp, email: &str, platform: &str, answer: &Value) -> api::PhoneApp {
     if kept.email != email {
         // another address: what was asked for the old one isn't this one's
@@ -44,6 +44,15 @@ pub fn merged(mut kept: api::PhoneApp, email: &str, platform: &str, answer: &Val
     }
     if platform == "ios" {
         kept.ios = true;
+        let ios = answer.get("ios").unwrap_or(&Value::Null);
+        // added stays added, as Android's
+        if kept.ios_access != "added" {
+            kept.ios_access = if ios.get("access").and_then(Value::as_str) == Some("added") { "added".into() } else { "requested".into() };
+        }
+        if let Some(l) = ios.get("link").and_then(Value::as_str).filter(|l| l.starts_with("https://testflight.apple.com/")) {
+            l.clone_into(&mut kept.ios_link);
+            kept.ios_qr = wisp_grid_client_core::qr(l);
+        }
     } else {
         let access = answer.get("access").and_then(Value::as_str).unwrap_or("requested");
         // added stays added: a later `requested` (the grid down for a moment) never takes a working link away
@@ -71,7 +80,7 @@ pub async fn get(st: &St) -> Result<api::PhoneApp> {
     Ok(p)
 }
 
-/// `grid-client.phoneAppJoin`: the address on the iPhone waitlist, or in Android's early access.
+/// `grid-client.phoneAppJoin`: the address in the iPhone's or Android's early access.
 pub async fn join(st: &std::sync::Arc<St>, a: &api::PhoneAppArgs) -> Result<api::PhoneApp> {
     let email = a.email.trim().to_lowercase();
     if !is_email(&email) {
@@ -134,5 +143,24 @@ mod tests {
         // another address starts over; a link that isn't https is never kept
         let p = merged(p, "cyd@x.dev", "android", &json!({ "access": "added", "link": "javascript:alert(1)" }));
         assert_eq!((p.email.as_str(), p.android.as_str(), p.link.as_str(), p.ios), ("cyd@x.dev", "added", "", false));
+    }
+
+    #[test]
+    fn the_iphones_testflight_link_lands_with_its_qr_and_a_grid_without_it_keeps_the_list() {
+        let none = api::PhoneApp::default();
+        let tf = "https://testflight.apple.com/join/AbC123xy";
+        // a grid without iPhone early access: on the list, no link
+        let p = merged(none.clone(), "ada@x.dev", "ios", &json!({ "ok": true }));
+        assert_eq!((p.ios, p.ios_access.as_str(), p.ios_link.as_str()), (true, "requested", ""));
+        // with it: added, the TestFlight link and its QR code; Android untouched
+        let p = merged(p, "ada@x.dev", "ios", &json!({ "ios": { "access": "added", "link": tf } }));
+        assert_eq!((p.ios_access.as_str(), p.ios_link.as_str(), p.android.as_str()), ("added", tf, ""));
+        assert!(!p.ios_qr.is_empty(), "the TestFlight link as a QR code");
+        // a later answer without it never takes the link away
+        let p = merged(p, "ada@x.dev", "ios", &json!({ "ok": true }));
+        assert_eq!((p.ios_access.as_str(), p.ios_link.as_str()), ("added", tf));
+        // only TestFlight's links are kept
+        let p = merged(none, "bob@x.dev", "ios", &json!({ "ios": { "access": "added", "link": "https://evil.example/x" } }));
+        assert_eq!((p.ios_access.as_str(), p.ios_link.as_str()), ("added", ""));
     }
 }

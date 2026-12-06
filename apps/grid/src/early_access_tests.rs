@@ -332,3 +332,58 @@ fn the_ses_message_is_plain_text_and_says_it_was_sent_by_a_machine() {
     assert!(raw.contains("Auto-Submitted: auto-generated\r\n"));
     assert!(raw.ends_with("\r\n\r\naGk="));
 }
+
+#[test]
+fn the_iphone_takes_only_a_testflight_public_link_and_its_email_says_testflight_then_the_link() {
+    let db = || Arc::new(Db::memory().unwrap());
+    let with = |url: &str| -> EarlyAccessConfig { serde_json::from_value(json!({ "ios": { "testflightUrl": url } })).unwrap() };
+    let ok =
+        EarlyAccess::ios_from_config(Some(&with("https://testflight.apple.com/join/AbC123xy")), &Env::new(), db(), ManualClock::new(1))
+            .unwrap()
+            .unwrap();
+    assert_eq!((ok.phone, ok.first_link()), (Phone::Ios, "https://testflight.apple.com/join/AbC123xy"));
+    for bad in [
+        "http://testflight.apple.com/join/AbC1",
+        "https://testflight.apple.com/join/",
+        "https://evil.example/join/AbC1",
+        "https://testflight.apple.com/join/a b",
+    ] {
+        assert!(EarlyAccess::ios_from_config(Some(&with(bad)), &Env::new(), db(), ManualClock::new(1)).is_err(), "{bad}");
+    }
+    // no ios: none, Android's alone stays as it was
+    assert!(EarlyAccess::ios_from_config(Some(&EarlyAccessConfig::default()), &Env::new(), db(), ManualClock::new(1)).unwrap().is_none());
+    let (subject, text) = ios_email_text("https://testflight.apple.com/join/AbC123xy");
+    assert_eq!(subject, "Your early access to wisp for iPhone");
+    let (tf, link) = (text.find("TestFlight app").unwrap(), text.find("https://testflight.apple.com/join/AbC123xy").unwrap());
+    assert!(tf < link, "TestFlight comes first");
+}
+
+#[tokio::test]
+async fn the_iphone_sweep_takes_in_the_waitlist_and_emails_each_the_testflight_link_within_the_hours_cap() {
+    let tf = "https://testflight.apple.com/join/AbC123xy";
+    let clock = ManualClock::new(1_000);
+    let db = Arc::new(Db::memory().unwrap());
+    db.with(|c| {
+        c.execute_batch(
+            "INSERT INTO app_waitlist VALUES ('ada@x.dev', 'phone-app', 'ios', 'site', 1);
+             INSERT INTO app_waitlist VALUES ('bob@x.dev', 'phone-app', 'both', 'in-app', 2);
+             INSERT INTO app_waitlist VALUES ('cyd@x.dev', 'phone-app', 'android', 'site', 3);",
+        )
+    })
+    .unwrap();
+    let m = Arc::new(FakeMail::default());
+    let ea =
+        EarlyAccess::new(db, clock.clone(), tf.into(), Arc::new(SelfJoin), Some(m.clone() as Arc<dyn Mailer>), 1).for_phone(Phone::Ios);
+    // one an hour: Ada now, Bob in the next hour; Cyd asked for Android only
+    assert_eq!(ea.sweep().await, 2);
+    assert_eq!(m.sent.lock().unwrap().iter().map(|s| s.0.as_str()).collect::<Vec<_>>(), ["ada@x.dev"]);
+    clock.advance(3_600_001);
+    ea.sweep().await;
+    let sent = m.sent.lock().unwrap().clone();
+    assert_eq!(sent.iter().map(|s| s.0.as_str()).collect::<Vec<_>>(), ["ada@x.dev", "bob@x.dev"]);
+    assert!(sent.iter().all(|s| s.1 == "Your early access to wisp for iPhone" && s.2.contains(tf)));
+    // never twice
+    clock.advance(3_600_001);
+    assert_eq!(ea.sweep().await, 0);
+    assert_eq!(m.sent.lock().unwrap().len(), 2);
+}

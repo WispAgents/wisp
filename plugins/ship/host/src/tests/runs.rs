@@ -1,4 +1,4 @@
-//! ADR-0174: GitHub Actions runs on a task, on the fake gh. A run is attached (by link, id or newest of a workflow),
+//! ADR-0176: GitHub Actions runs on a task, on the fake gh. A run is attached (by link, id or newest of a workflow),
 //! read while it runs, and wakes the task once per attempt when it ends, with the failed jobs' log tails.
 
 use serde_json::{Value, json};

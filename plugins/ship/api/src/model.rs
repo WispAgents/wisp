@@ -336,7 +336,7 @@ pub struct ShipTask {
     pub repos: Vec<ShipRepo>,
     #[serde(default)]
     pub prs: Vec<AttachedPr>,
-    /// the GitHub Actions runs it follows (ADR-0174). Additive (2026-12-05).
+    /// the GitHub Actions runs it follows (ADR-0176). Additive (2026-12-05).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[ts(optional, as = "Option<Vec<crate::AttachedRun>>")]
     pub runs: Vec<crate::AttachedRun>,

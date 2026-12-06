@@ -1,4 +1,4 @@
-//! GitHub Actions runs on a task (ADR-0174): a run the agent attached with `wisp_run`, or a person pasted, followed
+//! GitHub Actions runs on a task (ADR-0176): a run the agent attached with `wisp_run`, or a person pasted, followed
 //! until it ends; the task wakes when one with `wake` does. The shapes the slot keeps, the row carries and the Runs
 //! card reads, and the commands that change them.
 
@@ -35,7 +35,7 @@ pub struct RunJob {
     pub failed_step: String,
 }
 
-/// A GitHub Actions run a task follows (ADR-0174).
+/// A GitHub Actions run a task follows (ADR-0176).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, export_to = "ship/")]

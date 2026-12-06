@@ -1,4 +1,4 @@
-// ADR-0174: a task's GitHub Actions runs as the Runs card, the row's chip and a run link's chip read them.
+// ADR-0176: a task's GitHub Actions runs as the Runs card, the row's chip and a run link's chip read them.
 import { expect, test } from 'vitest';
 import { t } from '../src/i18n.ts';
 import '../src/i18n/lazy.ts';

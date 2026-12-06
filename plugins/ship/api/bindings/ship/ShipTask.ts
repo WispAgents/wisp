@@ -17,7 +17,7 @@ export type ShipTask = { session: string,
  */
 cwd: string, repos: Array<ShipRepo>, prs: Array<AttachedPr>, 
 /**
- * the GitHub Actions runs it follows (ADR-0174). Additive (2026-12-05).
+ * the GitHub Actions runs it follows (ADR-0176). Additive (2026-12-05).
  */
 runs?: Array<AttachedRun>, toShip: ToShip | null, 
 /**

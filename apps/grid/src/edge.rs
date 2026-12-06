@@ -166,6 +166,8 @@ pub struct Grid {
     pub push: crate::push::Relay,
     /// the Android app's early access: the Play testers group and the email with its link (`early_access.rs`, ADR-0169)
     pub early: Option<Arc<crate::early_access::EarlyAccess>>,
+    /// the iPhone app's early access: the `TestFlight` public link by email (ADR-0174)
+    pub early_ios: Option<Arc<crate::early_access::EarlyAccess>>,
     /// the GitHub App teams connect to their hubs, when grid.json names one (`github_app.rs`, ADR-0148 §8e)
     pub github: Option<Arc<crate::github_app::GitHubApp>>,
     /// whose pages changed, for their open `/events` streams (`edge_events.rs`)

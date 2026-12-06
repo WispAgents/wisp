@@ -1,6 +1,6 @@
 //! The running Ship it: the shipper (git.service + gh), the tracked tasks, and the sink every
 //! announcement goes through (the plugin turns each into its event; tests collect them). The flows are
-//! in `flow.rs` (ship, merge, attach, panel) and `follow.rs` (PR polling, conflict fixes, rechecks), `runs.rs` (GitHub Actions runs, ADR-0174).
+//! in `flow.rs` (ship, merge, attach, panel) and `follow.rs` (PR polling, conflict fixes, rechecks), `runs.rs` (GitHub Actions runs, ADR-0176).
 
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -48,7 +48,7 @@ pub enum Out {
         session: String,
         fix: ConflictFix,
     },
-    /// one of the task's GitHub Actions runs changed (ADR-0174)
+    /// one of the task's GitHub Actions runs changed (ADR-0176)
     RunChanged {
         session: String,
         run: wisp_ship_api::AttachedRun,
@@ -74,7 +74,7 @@ pub struct Ship {
     pub(crate) watch: Arc<Mutex<crate::count::Watch>>,
     /// the PR tick doesn't overlap itself
     pub(crate) polling: AtomicBool,
-    /// nor does the runs tick (ADR-0174)
+    /// nor does the runs tick (ADR-0176)
     pub(crate) run_polling: AtomicBool,
     /// Settings → Follow GitHub Actions runs (`ship.runs`), read each tick
     runs_on: AtomicBool,
@@ -126,7 +126,7 @@ impl Ship {
         self.runs_on.store(on, Ordering::SeqCst);
     }
 
-    /// Following GitHub Actions runs is on (ADR-0174; off by default).
+    /// Following GitHub Actions runs is on (ADR-0176; off by default).
     pub fn runs_on(&self) -> bool {
         self.runs_on.load(Ordering::SeqCst)
     }

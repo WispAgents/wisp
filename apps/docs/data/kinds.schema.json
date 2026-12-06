@@ -1488,7 +1488,7 @@
           "type": "boolean"
         },
         "grid-client.phoneApp": {
-          "description": "Suggest the wisp phone apps on Home (iPhone waitlist, Android early access) until you've asked",
+          "description": "Suggest the wisp phone apps on Home (iPhone and Android early access) until you've asked",
           "type": "boolean"
         },
         "grid-client.previews": {

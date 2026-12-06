@@ -1,4 +1,4 @@
-# ADR-0174: an agent attaches GitHub Actions runs to its task, and the task wakes when one ends
+# ADR-0176: an agent attaches GitHub Actions runs to its task, and the task wakes when one ends
 
 - Status: accepted (the owner picked B of `design/mockups/gh-runs.html`, 2026-12-05: a Runs card under the PR card)
 - Date: 2026-12-05

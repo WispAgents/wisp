@@ -1,4 +1,4 @@
-// The light half of a task's runs (ADR-0174): what the extensions' `if` matchers in index.ts read on every row and
+// The light half of a task's runs (ADR-0176): what the extensions' `if` matchers in index.ts read on every row and
 // every link, so it loads with the first screen. No words here: those are model/runs.ts's, with the lazy strings.
 import type { AttachedRun, ShipSession } from '../types.ts';
 

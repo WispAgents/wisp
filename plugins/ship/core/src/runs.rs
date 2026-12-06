@@ -1,4 +1,4 @@
-//! GitHub Actions runs on a task (ADR-0174), pure: a run's reference as the agent or a person gives it, gh's JSON to
+//! GitHub Actions runs on a task (ADR-0176), pure: a run's reference as the agent or a person gives it, gh's JSON to
 //! the row, when to ask GitHub again, when the task wakes, and the words the agent and the card read.
 
 use std::fmt::Write as _;

@@ -29,7 +29,7 @@ pub struct GhState {
     /// the head each branch has on the remote (pushes move it)
     pub heads: BTreeMap<String, String>,
     pub env_seen: Vec<(String, String)>,
-    /// GitHub Actions runs by id (`run view --json`, `run list`, `rerun`, `cancel`; ADR-0174)
+    /// GitHub Actions runs by id (`run view --json`, `run list`, `rerun`, `cancel`; ADR-0176)
     pub runs: BTreeMap<u64, Value>,
 }
 
@@ -94,7 +94,7 @@ impl FakeGh {
             .and_then(|p| p["number"].as_u64())
     }
 
-    /// `gh run view|list|rerun|cancel` over the fake's runs (ADR-0174).
+    /// `gh run view|list|rerun|cancel` over the fake's runs (ADR-0176).
     fn runs(st: &mut GhState, args: &[String]) -> ExecResult {
         let a = |i: usize| args.get(i).map_or("", String::as_str);
         match (a(0), a(1)) {

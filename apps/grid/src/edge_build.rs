@@ -82,6 +82,7 @@ impl Grid {
         let held = Arc::new(crate::hook_held::HookHeld::new(db.clone(), clock.clone(), secrets.clone(), tunnels.clone()));
         let push = push_of(&cfg, &db, &clock);
         let early = early_of(&cfg, &db, &clock);
+        let early_ios = early_ios_of(&cfg, &db, &clock);
         let sso = crate::team_sso::Sso { teams: teams.clone(), secrets: secrets.clone() };
         let scim = crate::scim::Scim { teams: teams.clone() };
         Arc::new(Self {
@@ -114,6 +115,7 @@ impl Grid {
             mail,
             push,
             early,
+            early_ios,
             github,
             notes: tokio::sync::broadcast::channel(64).0,
             media,
@@ -310,6 +312,23 @@ fn early_of(cfg: &GridConfig, db: &Arc<Db>, clock: &SharedClock) -> Option<Arc<c
         Ok(e) => e.map(Arc::new),
         Err(e) => {
             tracing::error!("grid: early access is off: {e}");
+            None
+        }
+    }
+}
+
+/// The iPhone app's early access (ADR-0174), when grid.json has `earlyAccess.ios`; a link that isn't `TestFlight`'s says
+/// why and iPhone requests only join the list, as before.
+fn early_ios_of(cfg: &GridConfig, db: &Arc<Db>, clock: &SharedClock) -> Option<Arc<crate::early_access::EarlyAccess>> {
+    match crate::early_access::EarlyAccess::ios_from_config(
+        cfg.file_cfg.early_access.as_ref(),
+        &crate::config::process_env(),
+        db.clone(),
+        clock.clone(),
+    ) {
+        Ok(e) => e.map(Arc::new),
+        Err(e) => {
+            tracing::error!("grid: iPhone early access is off: {e}");
             None
         }
     }

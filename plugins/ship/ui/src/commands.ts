@@ -122,7 +122,7 @@ const runsPatch = (base: EntityReader, a: RunCmd, change: (r: AttachedRun) => At
   return [set(base, a.key, '/runs', next)];
 };
 
-/** Wake the task when the run ends, or not (ADR-0174): the Runs card's switch flips at once. */
+/** Wake the task when the run ends, or not (ADR-0176): the Runs card's switch flips at once. */
 export const runWake = defineCommand<RunCmd & { readonly wake: boolean }, AttachedRun>({
   id: 'ship.run_wake',
   owner, wire,

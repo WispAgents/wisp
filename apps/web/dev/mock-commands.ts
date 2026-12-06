@@ -1411,7 +1411,7 @@ export const COMMANDS: Record<string, CommandFn> = {
     const value = mode === 'off' ? null : { mode, step: 'watching', why: '' };
     return { ops: sessionPatch(ctx, key, [{ op: 'add', path: '/summary/steward', value }]), result: value };
   },
-  // the Runs card's Wake switch and stop following (ADR-0174): the row's `runs` as wisp.ship writes them
+  // the Runs card's Wake switch and stop following (ADR-0176): the row's `runs` as wisp.ship writes them
   'ship.run_wake': (a, ctx) => runsWrite(a, ctx, (r, x) => ({ ...r, wake: x['wake'] !== false })),
   'ship.run_detach': (a, ctx) => runsWrite(a, ctx, () => undefined),
   // wisp.terminal's list for this computer, as a Mac answers it (v1's reference: In wisp first)

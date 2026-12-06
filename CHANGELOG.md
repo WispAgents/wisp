@@ -15,7 +15,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   failed, a run link in the turns reads as a live chip with a hover card, and on a phone the run rides on the reply
   box. When the run ends wisp sends the task one follow-up naming the failed jobs with the end of their logs. A pasted
   run link attaches its run too (without waking). CLI: `wisp ship run-attach <task> <link>` and `run-detach`,
-  `run-wake`, `run-rerun`, `run-cancel` (ADR-0174).
+  `run-wake`, `run-rerun`, `run-cancel` (ADR-0176).
+- **iPhone early access, like Android.** *Request early access* for the iPhone (Settings → General → Phone app,
+  Home's card, or the site) now emails the TestFlight link and shows it in wisp as *Open in TestFlight* with a QR
+  code. Everyone already on the iPhone waitlist gets the link too once it's on (ADR-0174).
 - **wisp on iPhone (TestFlight).** The phone app now has an iPhone build: sign in to wisp Cloud and open your cloud
   computer and the computers you added to it, as on Android. Each build from main goes to TestFlight for the team;
   computers over SSH aren't in the iPhone app yet (ADR-0173).

@@ -397,7 +397,7 @@ pub struct NewHook {
     pub url: String,
 }
 
-/// `grid-client.phoneAppJoin`: ask for the phone app (ADR-0169): iPhone's waitlist, or Android's early access.
+/// `grid-client.phoneAppJoin`: ask for the phone app (ADR-0169, ADR-0174): iPhone's or Android's early access.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "grid-client/")]
 pub struct PhoneAppArgs {
@@ -415,9 +415,19 @@ pub struct PhoneApp {
     /// the address last used for it; "" before any
     #[serde(default)]
     pub email: String,
-    /// on the iPhone waitlist
+    /// asked for the iPhone app
     #[serde(default)]
     pub ios: bool,
+    /// the iPhone's early access (ADR-0174): "" not asked, `added` (the `TestFlight` link works now), `requested` (on the
+    /// list: the grid gives no link yet, and emails one when it does)
+    #[serde(default)]
+    pub ios_access: String,
+    /// the `TestFlight` public link, once added
+    #[serde(default)]
+    pub ios_link: String,
+    /// that link as a QR code's rows, for an iPhone to scan off the screen
+    #[serde(default)]
+    pub ios_qr: Vec<String>,
     /// Android's early access: "" not asked, `added` (the link works now), `requested` (it's added later)
     #[serde(default)]
     pub android: String,

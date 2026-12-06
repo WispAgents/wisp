@@ -218,6 +218,9 @@ turn. When a screen or feature contradicts one, that's a bug: fix it toward the 
 - **Get them from inside wisp** (2026-12-05, ADR-0169): iPhone "Join the waitlist", Android "Request early access";
   Android is automated (testers Google Group + one email with the Play link). Dialog C, Settings → General, Home card
   off by default.
+- **iPhone early access like Android** (owner, 2026-12-06: "match what we did for Android", ADR-0174): "Request early
+  access" for both; the grid emails the TestFlight public link (`earlyAccess.ios.testflightUrl`) and sweeps the
+  iPhone waitlist in. Done in code; the link goes live once Apple's beta review passes.
 - **Native design, not v1's look**: Material 3 on Android, Apple HIG on iPhone, built from our kit and tokens
   (11-13 20:34, 20:37). Every v1 feature kept.
 - **Gestures where they fit better than taps**, be creative (11-13 21:40); each gesture also has a visible control.
@@ -854,7 +857,7 @@ Source: `docs/v1-features.md` (each row's evidence and test). `[x]` built, `[ ]`
 - [x] F-ship-8: *Review by another harness* on, when a PR is open, then another harness reviews before Merge (sees what I ruled out, says if partial)
 - [x] F-ship-9: a PR conflict, when I see the PR row, then Fix conflicts is last, in the same place
 - [x] F-ship-10: a PR link pasted in a prompt or follow-up, when the turn starts, then the PR attaches to the task, and a PR's link in the turns reads as its live chip with a card on hover (ADR-0145)
-- [x] F-ship-11: agents attach the GitHub Actions runs they wait on (`wisp_run`, a pasted run link), then a Runs card under the PR card shows each run's jobs, the row and the run's link read as live chips, and the task wakes with the failed jobs' log tails when a run ends; off by default, `ship.runs` (ADR-0174, owner's pick B, 2026-12-05)
+- [x] F-ship-11: agents attach the GitHub Actions runs they wait on (`wisp_run`, a pasted run link), then a Runs card under the PR card shows each run's jobs, the row and the run's link read as live chips, and the task wakes with the failed jobs' log tails when a run ends; off by default, `ship.runs` (ADR-0176, owner's pick B, 2026-12-05)
 
 ### My Stuff, apps and panes (`STUFF`)
 

@@ -1,4 +1,4 @@
-// A task's GitHub Actions runs as the Runs card, the row's chip and a run link's chip read them (ADR-0174). Pure: the
+// A task's GitHub Actions runs as the Runs card, the row's chip and a run link's chip read them (ADR-0176). Pure: the
 // words come through `t`, the clock through `now`, so the tests give both.
 import type { Key, T } from '../i18n.ts';
 import '../i18n/lazy.ts';
