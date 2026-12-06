@@ -98,10 +98,6 @@
     display: flex;
     width: 100%;
   }
-  /* a list's row as a button (the secret picker's columns): the label from the left, an end icon at the right */
-  [data-kit='button'][data-align='start'] { justify-content: flex-start; text-align: start; }
-  [data-kit='button'][data-align='start'] > [data-kit='button-content'] { flex: 1 1 auto; min-width: 0; justify-content: flex-start; }
-  [data-kit='button'][data-align='start'] [data-kit='button-label'] { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   /* v1 button.link: an action in running text, the accent's ink, underlined on hover */
   [data-kit='button'][data-variant='link'],
   [data-kit='button'][data-variant='link'][data-size],

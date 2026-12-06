@@ -5,7 +5,7 @@
 
 import { For, Show, createResource, createSignal, onMount, type JSX } from 'solid-js';
 import type { PluginClient } from '@wisp/client';
-import { Box, Button, Grid, Inline, Input, Skeleton, Stack, Tabs, Text } from '@wisp/ui';
+import { Box, Button, Grid, Inline, Input, PickRow, Skeleton, Stack, Tabs, Text } from '@wisp/ui';
 import { listFields, listItems, listVaults, provide } from './commands.ts';
 import { t } from './i18n.ts';
 import type { Field, Item, Vault } from './types.ts';
@@ -33,9 +33,9 @@ function Column<T>(props: {
         {(items) => (
           <For each={items()} fallback={<Text size="sm" tone="muted">{props.empty}</Text>}>
             {(x) => (
-              <Button variant="ghost" size="sm" fill align="start" pressed={props.picked(x)} {...(narrow() && { iconEnd: 'chevron' as const })} {...(props.hint && { title: props.hint(x) })} onClick={() => props.pick(x)}>
+              <PickRow size="sm" pressed={props.picked(x)} {...(narrow() && { iconEnd: 'chevron' as const })} {...(props.hint && { title: props.hint(x) })} onClick={() => props.pick(x)}>
                 {props.label(x)}
-              </Button>
+              </PickRow>
             )}
           </For>
         )}

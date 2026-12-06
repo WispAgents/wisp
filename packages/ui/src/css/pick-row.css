@@ -1,0 +1,9 @@
+/* PickRow: a list's row as a button (the secret picker's columns), the label from the left, an end icon at the right.
+   Its own file, loaded with the component, so the first screen's CSS doesn't carry it. */
+@layer kit {
+  [data-align='start'] > [data-kit='button-content'],
+  [data-align='start'] > * > [data-kit='button-label'] {
+    flex: auto;
+    text-align: start;
+  }
+}
