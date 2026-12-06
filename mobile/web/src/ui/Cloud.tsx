@@ -101,7 +101,7 @@ export function Cloud(props: CloudProps): JSX.Element {
           <Button
             variant={i() === 0 ? 'primary' : 'secondary'}
             fill
-            {...(p === 'github' && { icon: 'github' as const })}
+            {...((p === 'github' || p === 'apple') && { icon: p })}
             part={`phone.cloud.${p}`}
             onClick={() => begin(DEFAULT_GRID, p)}
           >

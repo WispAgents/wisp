@@ -71,6 +71,22 @@ test('outside the app the bridge says so instead of hanging', async () => {
   await assert.rejects(capacitorBridge(undefined).list(), /not in the Android app/);
 });
 
+// IOS-04: the iPhone app offered SSH computers that never connect, and a Stay connected switch that did nothing. Its
+// native side lists no trustHostKey/setStayConnected, so the bridge says it has no SSH, and a call to a method it
+// doesn't list is refused at once (Capacitor iOS never answers one: it would hang).
+test('the_iphone_app_has_no_ssh_and_an_unlisted_method_is_refused_not_left_pending', async () => {
+  const f = fakeCapacitor({ list: { computers: [] } });
+  const ios: CapacitorLike = { ...f.cap, PluginHeaders: [{ name: 'WispSsh', methods: [{ name: 'list' }, { name: 'connect' }, { name: 'openInApp' }] }] };
+  const b = capacitorBridge(ios);
+  assert.equal(b.ssh, false);
+  assert.deepEqual(await b.list(), []);
+  await assert.rejects(b.setStayConnected(true), /not in this app/);
+  assert.deepEqual(f.calls.map((c) => c[1]), ['list'], 'setStayConnected never reached the native side');
+  const android: CapacitorLike = { ...f.cap, PluginHeaders: [{ name: 'WispSsh', methods: [{ name: 'list' }, { name: 'trustHostKey' }, { name: 'setStayConnected' }] }] };
+  assert.equal(capacitorBridge(android).ssh, true);
+  assert.equal(capacitorBridge(f.cap).ssh, true, 'no headers (a preview): everything');
+});
+
 test('exposePlugins fills Capacitor.Plugins for the shell’s androidPlatform, leaving real ones alone', async () => {
   const f = fakeCapacitor({ openExternal: undefined, schedule: { notifications: [] } });
   const own = { share: async () => 'mine' };
