@@ -369,8 +369,8 @@ export function VirtualList<T>(props: VirtualListProps<T>): JSX.Element {
       data-grow={flag(props.grow)}
       onScroll={() => scroller.onScroll()}
       // --k-vl-row: a row's height as planned, so a phone's spacers can draw rows-to-come where a fling outruns the
-      // rows drawn (R3-04; platform/android.css, ios.css)
-      style={styleOf({ '--k-vl-h': props.height === undefined ? undefined : sizeVar(props.height), '--k-vl-row': `${rowH()}px` }, props.vars)}
+      // rows drawn (R3-04; platform/android.css, ios.css); a touch screen's only, so the browser's list is as it was
+      style={styleOf({ '--k-vl-h': props.height === undefined ? undefined : sizeVar(props.height), '--k-vl-row': overlayScrollbars() ? `${rowH()}px` : undefined }, props.vars)}
     >
       {pullView() ? <PullRefresh progress={pullView()?.progress ?? 0} refreshing={pullView()?.refreshing === true} label={pullView()?.label ?? ''} part={sub(part(), 'pull')} /> : null}
       <div data-kit="virtual-spacer" aria-hidden="true" style={{ height: `${range().padTop}px` }} />
