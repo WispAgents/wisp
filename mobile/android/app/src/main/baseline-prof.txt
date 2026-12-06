@@ -1,0 +1,12 @@
+# The app's start, compiled ahead of time on install (Play, and adb installs once profileinstaller has run): wisp's own
+# classes, Capacitor's bridge (it loads the page and answers every asset request) and the launch screen. Without it a
+# release start runs them interpreted until the JIT warms up (R1-06). androidx.profileinstaller is already in the APK
+# (through androidx); AGP merges this file into assets/dexopt/baseline.prof. Wildcards: ** = any classes/members.
+HSPLdev/trywisp/mobile/**->**(**)**
+Ldev/trywisp/mobile/**;
+HSPLcom/getcapacitor/**->**(**)**
+Lcom/getcapacitor/**;
+HSPLandroidx/core/splashscreen/**->**(**)**
+Landroidx/core/splashscreen/**;
+HSPLandroidx/webkit/**->**(**)**
+Landroidx/webkit/**;

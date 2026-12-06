@@ -9,8 +9,6 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import java.security.KeyPair;
-import java.security.Security;
-import org.bouncycastle.jce.provider.BouncyCastleProvider;
 import org.json.JSONObject;
 
 /**
@@ -48,7 +46,7 @@ public class WispSshPlugin extends Plugin {
         ev.put("state", state);
         ev.put("line", line);
         p.notifyListeners("tunnel", ev);
-        if ("failed".equals(state)) p.restay(); // a tunnel that gave up holds nothing
+        p.restay(); // a tunnel that gave up holds nothing; one that came up turns Connecting into Connected (R2-08)
     });
     private static volatile boolean serving; // TunnelService started for v2's computers
     private String template; // assets/wisp/bootstrap.sh
@@ -57,11 +55,9 @@ public class WispSshPlugin extends Plugin {
 
     @Override
     public void load() {
-        // Android ships a cut-down "BC" provider without Ed25519: put the full one first.
-        Security.removeProvider("BC");
-        Security.insertProviderAt(new BouncyCastleProvider(), 1);
         self = this;
-        // The first v2 start moves v1's key files and any kept token into the vault, before anything asks.
+        // The first v2 start moves v1's key files and any kept token into the vault, before anything asks. Not the full
+        // BouncyCastle provider (Bc): it held up the page's load by up to 2 s here, and a cloud-only phone never needs it.
         Thread t = new Thread(() -> {
             try {
                 keys();
@@ -90,6 +86,12 @@ public class WispSshPlugin extends Plugin {
             keys = new Keys(vault);
         }
         return keys;
+    }
+
+    /** {@link #keys()} for making, reading or using a key: the full BouncyCastle provider first (Bc). */
+    private Keys crypto() throws java.security.GeneralSecurityException, java.io.IOException {
+        Bc.ready();
+        return keys();
     }
 
     private Computers computers() throws java.security.GeneralSecurityException, java.io.IOException {
@@ -156,6 +158,67 @@ public class WispSshPlugin extends Plugin {
         i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
         getContext().startActivity(i);
         call.resolve();
+    }
+
+    // A sign-in page over the app (R1-14): a Custom Tab, so it sits in the app's task, says whose page it is, and goes
+    // when the app comes back (closeInApp, or the grid's dev.trywisp.mobile:// link: MainActivity is singleTask, which
+    // finishes what's above it). It was a full Chrome tab that stayed in Chrome after. The Custom Tabs protocol is the
+    // intent's extras (androidx.browser only builds them), so no library: a browser without Custom Tabs opens it as a
+    // plain page, still in the app's task.
+    @PluginMethod
+    public void openInApp(PluginCall call) {
+        String url = call.getString("url", "");
+        if (!url.startsWith("https://") && !url.startsWith("http://")) {
+            call.reject("Not a web address.");
+            return;
+        }
+        android.content.Intent i = new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url));
+        android.os.Bundle session = new android.os.Bundle();
+        session.putBinder("android.support.customtabs.extra.SESSION", null); // marks it a Custom Tab
+        i.putExtras(session);
+        i.putExtra("android.support.customtabs.extra.TITLE_VISIBILITY", 1); // the page's title over its address
+        i.putExtra("androidx.browser.customtabs.extra.SHARE_STATE", 2); // no Share in a sign-in
+        getActivity().runOnUiThread(() -> {
+            try {
+                getActivity().startActivity(i);
+                call.resolve();
+            } catch (android.content.ActivityNotFoundException e) {
+                call.reject("No browser on this phone.", e);
+            }
+        });
+    }
+
+    // The sign-in finished: the app comes back over its Custom Tab, which finishes (MainActivity is singleTask). Only
+    // while the app's task is in front (its tab is): Android refuses the start otherwise, and nothing happens.
+    @PluginMethod
+    public void closeInApp(PluginCall call) {
+        android.app.Activity a = getActivity();
+        a.runOnUiThread(() -> {
+            try {
+                a.startActivity(new android.content.Intent(a, MainActivity.class).addFlags(android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP | android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP));
+            } catch (RuntimeException ignored) {
+                // refused from the background: the user comes back by hand, as before
+            }
+            call.resolve();
+        });
+    }
+
+    // The page's theme on the system bars and the window behind it (Bars.java, R1-17): {color: its background as CSS
+    // gives it, dark}.
+    @PluginMethod
+    public void systemBars(PluginCall call) {
+        Integer color = Bars.parse(call.getString("color", ""));
+        if (color == null) {
+            call.reject("Not a colour.");
+            return;
+        }
+        boolean dark = Boolean.TRUE.equals(call.getBoolean("dark", false));
+        // keep: false while a sheet's scrim dims them (R2-19): painted, not kept for the next start
+        boolean keep = !Boolean.FALSE.equals(call.getBoolean("keep", true));
+        getActivity().runOnUiThread(() -> {
+            Bars.apply(getActivity(), color, dark, keep);
+            call.resolve();
+        });
     }
 
     // Share: Android's own chooser. The System WebView has no navigator.share and the app carries no
@@ -230,7 +293,7 @@ public class WispSshPlugin extends Plugin {
         try {
             JSArray list = new JSArray();
             java.util.List<String> unreadable = new java.util.ArrayList<>();
-            for (Keys.Info k : keys().listOrCreate(unreadable)) list.put(json(k));
+            for (Keys.Info k : crypto().listOrCreate(unreadable)) list.put(json(k));
             JSObject r = new JSObject();
             r.put("keys", list);
             r.put("unreadable", new JSArray(unreadable));
@@ -243,7 +306,7 @@ public class WispSshPlugin extends Plugin {
     @PluginMethod
     public void createKey(PluginCall call) {
         try {
-            call.resolve(json(keys().create(call.getString("name", "Key"))));
+            call.resolve(json(crypto().create(call.getString("name", "Key"))));
         } catch (Exception e) {
             call.reject("Couldn’t make a key: " + e.getMessage(), e);
         }
@@ -252,7 +315,7 @@ public class WispSshPlugin extends Plugin {
     @PluginMethod
     public void importKey(PluginCall call) {
         try {
-            call.resolve(json(keys().importKey(call.getString("name", "Imported key"), call.getString("privateKey", ""), call.getString("passphrase"))));
+            call.resolve(json(crypto().importKey(call.getString("name", "Imported key"), call.getString("privateKey", ""), call.getString("passphrase"))));
         } catch (Exception e) {
             call.reject(e.getMessage() != null ? e.getMessage() : "Couldn’t read that key.", e);
         }
@@ -285,7 +348,7 @@ public class WispSshPlugin extends Plugin {
         }
         KeyPair kp;
         try {
-            kp = keys().load(call.getString("keyId"));
+            kp = crypto().load(call.getString("keyId"));
         } catch (Exception e) {
             call.reject("This machine’s key is gone: pick another one.", e);
             return;
@@ -384,7 +447,8 @@ public class WispSshPlugin extends Plugin {
         }
         reach.stopAll();
         serving = false;
-        stayFor = "";
+        stayFor = null;
+        watchTitle = ""; // swiped away: the page that watched is gone
     }
 
     // ---- v2: the bundle reaches every computer at once ----
@@ -550,8 +614,8 @@ public class WispSshPlugin extends Plugin {
         if (t.user.isEmpty() || t.host.isEmpty()) throw new Exception("Add your user name: you@its-name");
         int port = c.optInt("port", 4477);
         String keyId = c.optString("keyId", "");
-        if (keyId.isEmpty()) keyId = keys().listOrCreate().get(0).id; // as v1's keyOf
-        KeyPair kp = keys().load(keyId);
+        if (keyId.isEmpty()) keyId = crypto().listOrCreate().get(0).id; // as v1's keyOf
+        KeyPair kp = crypto().load(keyId);
         String script = Bootstrap.fill(template(), port, c.optString("command", ""));
         Tunnel[] box = new Tunnel[1];
         HostTrust trust = new HostTrust(known(), c.optString("fingerprint", ""));
@@ -568,38 +632,45 @@ public class WispSshPlugin extends Plugin {
         return template;
     }
 
-    // The foreground service, as Stay says: an SSH computer without push connected, and the user's
-    // Stay connected switch on (v1 ran it whenever a computer was connected). Its notification names
-    // the computer when there is one, else says how many.
-    private static volatile String stayFor = "";
+    // The foreground service, as Stay says: while the page watches tasks on the computer it has open (watchTasks), or
+    // an SSH computer without push is held with the user's Stay connected switch on (v1 ran it whenever a computer was
+    // connected). Its notification says which, in true words: Connecting until a tunnel is up (R2-08).
+    private static volatile Stay.Notice stayFor;
+    private static volatile String watchTitle = "";
+    private static volatile String watchText = "";
+
+    // The page's tasks on the computer it has open: running, asking, waiting on an approval (ADR-0178). Its words
+    // ('' when none is left): *Watching 1 task on Your cloud wisp*. Called while the app is in front when a task starts
+    // (a foreground service can't start from behind); ending one from behind is fine.
+    @PluginMethod
+    public void watchTasks(PluginCall call) {
+        watchTitle = call.getString("title", "");
+        watchText = call.getString("text", "");
+        restay();
+        call.resolve();
+    }
 
     private void restay() {
-        java.util.List<org.json.JSONObject> held = new java.util.ArrayList<>();
+        java.util.Map<org.json.JSONObject, String> held = new java.util.LinkedHashMap<>();
         try {
             Computers cs = computers();
-            for (String id : reach.ids()) held.add(cs.get(id));
+            for (java.util.Map.Entry<String, String> e : reach.states().entrySet()) {
+                org.json.JSONObject c = cs.get(e.getKey());
+                if (c != null) held.put(c, e.getValue());
+            }
         } catch (Exception ignored) {
             // nothing readable: nothing to hold
         }
-        boolean need = Stay.needed(stayConnected(), held);
-        String name = "";
-        if (need) {
-            int n = 0;
-            for (org.json.JSONObject c : held) if (c != null && "ssh".equals(c.optString("kind")) && !c.optBoolean("push", false)) {
-                n++;
-                name = c.optString("name", "");
-            }
-            if (n > 1) name = n + " computers";
-        }
+        Stay.Notice want = Stay.decide(stayConnected(), watchTitle, watchText, held);
         synchronized (WispSshPlugin.class) {
             // TunnelService.isRunning: a start refused in the background is tried again here (on resume)
-            if (need && (!serving || !TunnelService.isRunning() || !name.equals(stayFor))) {
+            if (want != null && (!serving || !TunnelService.isRunning() || !want.equals(stayFor))) {
                 serving = true;
-                stayFor = name;
-                TunnelService.start(getContext(), name);
-            } else if (!need && serving) {
+                stayFor = want;
+                TunnelService.start(getContext(), want.title, want.text);
+            } else if (want == null && serving) {
                 serving = false;
-                stayFor = "";
+                stayFor = null;
                 if (tunnel == null && cloudOrigin == null) TunnelService.stop(getContext()); // v1's page holds its own
             }
         }

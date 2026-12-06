@@ -172,6 +172,8 @@ export interface SendHolds {
   provide(reason: string, check: (a: SendHoldAsk) => Promise<SendHold | undefined>): () => void;
   /** every check, in turn: the first hold, or undefined (a failing check counts as no hold: the server asks again) */
   check(a: SendHoldAsk): Promise<SendHold | undefined>;
+  /** added 2026-12-05 (ADR-0177): ask the checks now, without waiting, so the next `check` answers at once */
+  warm?(a: SendHoldAsk): void;
   /** the check for one refusal reason, after the server gave it */
   answers(reason: string | undefined): ((a: SendHoldAsk) => Promise<SendHold | undefined>) | undefined;
 }
@@ -325,8 +327,9 @@ export interface PluginUiDef {
 /** One link in the account menu, from a plugin: opened as a link (`href`, read with the plugin's own client). */
 export interface AccountLinkDef {
   id: string;
-  /** the plugin's own words for it (its `t`) */
-  label(): string;
+  /** the plugin's own words for it (its `t`); `phone`: the phone apps, whose words differ (they say wisp Cloud for the
+   *  grid, R3-10). Additive (2026-12-06). */
+  label(o?: { readonly phone: boolean }): string;
   hint?(): string;
   icon: IconName;
   /** where it goes now (may read signals); undefined: not offered */
@@ -526,8 +529,9 @@ export interface RunFor {
 /** A place New task can run a prompt besides your computers (Run on), from a plugin. Additive (2026-11-17, TRY-19). */
 export interface LaunchTargetDef {
   id: string;
-  /** the plugin's own words for it (its `t`) */
-  label(): string;
+  /** the plugin's own words for it (its `t`); `phone`: the phone apps, whose words differ (they say wisp Cloud for the
+   *  grid, R3-10). Additive (2026-12-06). */
+  label(o?: { readonly phone: boolean }): string;
   icon: IconName;
   /** among targets, lower first */
   order?: number;
@@ -637,6 +641,9 @@ export interface PromptBox {
 export interface ComputerGroup {
   readonly title: string;
   readonly peers: readonly string[];
+  /** added 2026-12-06 (additive, R2-18): which of `peers` are wisp Cloud computers (not a computer of yours reached
+   *  through the grid), drawn with the cloud icon as the Computers screen draws them */
+  readonly cloud?: readonly string[];
 }
 
 export interface ShellContext {
@@ -662,7 +669,15 @@ export interface ShellContext {
   /** added 2026-11-15 (additive, ADR-0065 step 13): the phone apps' computer filter, the Tasks bar's title ('all', or a
    * peer id: frame/computer-filter.ts); a list in `shell.sidebar:list` shows only that computer's rows. The browser
    * leaves it at 'all' (no control sets it there) */
-  readonly computerFilter?: { readonly value: Readable<string>; set(peer: string): void };
+  readonly computerFilter?: {
+    readonly value: Readable<string>;
+    set(peer: string): void;
+    /** added 2026-12-06 (additive, R2-05): the phone app: picking a computer opens it, as tapping it in Computers does;
+     * Current moves (and the filter with it) once it connects. Absent: `set` */
+    open?(peer: string): void;
+    /** added 2026-12-06 (additive): the computer an `open` waits on to connect (its pending state) */
+    readonly opening?: Readable<string | undefined>;
+  };
   /** added 2026-12-03 (additive): the phone app's computers as its Computers screen groups them (a wisp Cloud account's
    * name, Over SSH), in order; *Show tasks from* draws one section per group and lists no peer outside them (v1's copies
    * of an account's computers stay out). Absent: one flat list of every peer */

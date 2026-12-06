@@ -99,7 +99,13 @@ export function App(props: { readonly clients: Clients; readonly recent: Readabl
     onCleanup(() => (gone = true));
     const idle = window.requestIdleCallback?.bind(window);
     const go = (): void => void (!gone && (idle ? idle(() => !gone && warm(), { timeout: 4000 }) : warm()));
-    if (shell.afterFirstScreen) shell.afterFirstScreen(go);
+    // the phone apps: at the first touch, not at start (R1-06). The chunks are in the app (no network to wait on) and
+    // their ~70 files, read and compiled at start, competed with the first screen's own work; a task is at least one
+    // tap away (Computers, then the list), so they're in by the time it's opened
+    if (phone) {
+      document.addEventListener('pointerdown', go, { once: true, capture: true, passive: true });
+      onCleanup(() => document.removeEventListener('pointerdown', go, { capture: true }));
+    } else if (shell.afterFirstScreen) shell.afterFirstScreen(go);
     else go();
   });
   // a crew member picked on the rail tints the list beside it (v1 #768); Settings → General → Crew tint turns it off

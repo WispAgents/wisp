@@ -43,6 +43,16 @@ export function roomFor(w: number, main: Pick<DOMRect, 'left' | 'right' | 'width
   return onScreen(w, main) ? `${Math.round(main.width)}px` : '100vw';
 }
 
+/** A box's bar of controls (New task's agent / Send row). */
+export const FEET = "[data-kit='l-bar']";
+
+/** The part of a dock the stack clears: the box itself, or only its bar of controls when the box takes most of the
+ *  window (New task's box on a phone fills the page: clearing all of it put the toast over the page's header, R1-10;
+ *  M3's snackbar sits just over the bottom bar instead). */
+export function clearOf<R extends Rect>(h: number, box: R, foot: R | null | undefined): R {
+  return foot && foot.width && box.bottom - box.top > h / 2 ? foot : box;
+}
+
 /** The stack's `--toast-bottom` (px) for a window `h` tall and `w` wide and the boxes' rects; '' when none is in the way.
  *  `cx` is the stack's centre (centreX), the window's middle by default. */
 export function dockBottom(h: number, w: number, boxes: readonly Rect[], cx = w / 2): string {
@@ -57,7 +67,7 @@ export function dockToasts(group: HTMLElement): () => void {
     const w = window.innerWidth;
     const main = document.querySelector<HTMLElement>(MAIN)?.getBoundingClientRect();
     const cx = promptX(w, main, [...document.querySelectorAll<HTMLElement>(PROMPTS)].map((c) => c.getBoundingClientRect()));
-    const boxes = [...document.querySelectorAll<HTMLElement>(DOCKS)].map((c) => c.getBoundingClientRect());
+    const boxes = [...document.querySelectorAll<HTMLElement>(DOCKS)].map((c) => clearOf(window.innerHeight, c.getBoundingClientRect(), c.querySelector<HTMLElement>(FEET)?.getBoundingClientRect()));
     group.style.setProperty('--toast-bottom', dockBottom(window.innerHeight, w, boxes, cx));
     group.style.setProperty('--toast-x', `${Math.round(cx)}px`);
     group.style.setProperty('--toast-room', roomFor(w, main));

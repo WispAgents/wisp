@@ -31,6 +31,10 @@ export interface TaskRow {
   readonly reminder?: boolean;
   /** the last thing it said */
   readonly preview?: string;
+  /** a subagent's lead task: the list shows it under its lead, so it isn't counted on its own */
+  readonly parentId?: string;
+  /** its last run was stopped (the runtime's row, R5-04): it isn't "ready" */
+  readonly stopped?: boolean;
   /** the runs of one task started in several places share a group */
   readonly groupId?: string;
   readonly crew?: { readonly id?: string; readonly name?: string };

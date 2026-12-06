@@ -41,6 +41,13 @@ final class Reach {
         return out;
     }
 
+    /** {@link #ids} with each tunnel's state (connecting, ready): the service says Connecting until one is up (R2-08). */
+    synchronized Map<String, String> states() {
+        Map<String, String> out = new java.util.LinkedHashMap<>();
+        for (Map.Entry<String, Tunnel> e : tunnels.entrySet()) if (!"failed".equals(e.getValue().state())) out.put(e.getKey(), e.getValue().state());
+        return out;
+    }
+
     /** The host key `id`'s last connect refused (for Trust the new key), or null. */
     synchronized String refusedKey(String id) {
         Tunnel t = tunnels.get(id);
@@ -54,6 +61,12 @@ final class Reach {
             t = tunnels.get(id);
             if (t != null && "failed".equals(t.state())) {
                 t.stop(); // it gave up (auth, host key, the script): a new connect tries again
+                t = null;
+            }
+            if (t != null && fresh.hasPassword() && !"ready".equals(t.state())) {
+                // the password the page just asked for: an attempt still connecting without it (the sync's own retry)
+                // would refuse the key again and take this call with it; the new one settles every call waiting
+                t.stop();
                 t = null;
             }
             if (t != null && "ready".equals(t.state())) {

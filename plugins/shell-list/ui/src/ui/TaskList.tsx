@@ -5,7 +5,7 @@
 
 import { createEffect, createMemo, createSignal, For, Match, on, onCleanup, Show, Switch, type JSX } from 'solid-js';
 import { Button, ContextMenu, EmptyState, ProjectHead, Skeleton, Stack, VirtualList, feedDoneColumn, useDerived, useSignal, type MenuEntry } from '@wisp/ui';
-import { listFace } from '../model/list-face.ts';
+import { listFace, shownLoaded } from '../model/list-face.ts';
 import type { ProjectColor } from '@wisp/tokens';
 import type { EntityKey } from '@wisp/client';
 import type { ExtensionProps, ResolvedExtension } from '@wisp/shell/contract';
@@ -116,8 +116,17 @@ function ListBody(): JSX.Element {
   const doneColumn = createMemo(() => !env.swipes && anyShowsDone(shownRows(items()), (k) => env.rowCtx(k as EntityKey)));
   const plugins = useSignal(env.shell.extensions('shell.row:menu'));
   const menu = useDerived<MenuEntry[]>(() => menuFor(env, plugins()));
-  // the peer's list topic landed (this run, or saved whole at the last): an empty list is then really empty
-  const loaded = useSignal(env.client.entities.loaded(env.client.home, 'list' as never));
+  // the shown computers' list topics landed (this run, or saved whole at the last): an empty list is then really empty;
+  // All waits for each online computer too, which the phone starts watching only then (R2-05)
+  const landed = new Map<string, () => boolean>();
+  const loadedOf = (p: string): boolean => {
+    let r = landed.get(p);
+    if (!r) landed.set(p, (r = env.client.entities.loaded(p as never, 'list' as never)));
+    return r();
+  };
+  const loaded = useDerived(() =>
+    shownLoaded({ computer: computerOn(), home: env.client.home, peers: peers(), online: (p) => env.client.peers.status(p as never)().kind === 'online', loaded: loadedOf }),
+  );
   const refresh = pullRefresh(env, t);
   const box: { el?: HTMLElement } = {};
   // the keyboard's task (j / k, the palette) scrolls its row into view

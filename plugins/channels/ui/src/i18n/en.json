@@ -1,5 +1,5 @@
 {
-  "channels.pane": "Phone",
-  "channels.pane.keywords": "ntfy telegram slack discord email github push phone notifications channels",
+  "channels.pane": "Chat apps",
+  "channels.pane.keywords": "ntfy telegram slack discord email github push phone notifications channels chat",
   "channels.test": "Test"
 }

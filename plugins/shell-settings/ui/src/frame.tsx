@@ -163,13 +163,17 @@ export function SettingsView(props: { readonly client: PluginClient; readonly pa
   // read on a phone only: a computer's Settings never show it, so they keep no watch on the peers (nor need a client
   // that has them)
   const peers = deps.phone ? useSignal(props.client.peers.list()) : (): readonly unknown[] => [];
+  // the phone app's wisp Cloud computers (its groups, as its Computers screen draws them): the row's icon (R2-18)
+  const computerGroups = deps.phone ? useSignal(useShell().computerGroups ?? (() => undefined)) : (): undefined => undefined;
+  const cloudHome = (): boolean => (computerGroups() ?? []).some((g) => g.cloud?.includes(props.client.home) === true);
   const subject = (): JSX.Element | undefined => {
     if (!deps.phone || peers().length < 2) return undefined;
     const name = props.client.peers.name(props.client.home);
     return (
       <ListRow
         part="shell-settings.subject"
-        lead={<Icon name="laptop" />}
+        // R2-18: a wisp Cloud computer with the cloud icon, as the Computers screen draws it
+        lead={<Icon name={cloudHome() ? 'cloud' : 'laptop'} />}
         title={name}
         sub={own('shell-settings.subject')}
         actions={

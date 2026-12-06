@@ -49,3 +49,17 @@ export function destinationOf(main: Main): DestinationId {
 export function intentOf(d: Pick<Destination, 'view'>): Intent {
   return d.view === undefined ? { t: 'home' } : { t: 'openView', id: d.view as ExtensionId, params: null as Json };
 }
+
+/** What a destination says instead of opening while no computer is usable (the phone app before one connects): Tasks,
+ *  Crew and Stuff are a computer's (R1-04: Crew and Stuff showed cached rows of another computer, and their Add made
+ *  what no computer ever got); Computers always opens. An i18n key, or undefined: it opens. */
+export function waitsFor(id: DestinationId, ready: boolean): string | undefined {
+  if (ready || id === 'computers') return undefined;
+  return `shell.dest.${id}Wait`;
+}
+
+/** Whether the landscape rail shows New task's FAB on this tab: not where the tab's own bar has a + of its own (Crew's
+ *  Add member, Computers' Add a computer), which read as two + doing different things (R3-10). */
+export function railNew(d: DestinationId): boolean {
+  return d !== 'crew' && d !== 'computers';
+}

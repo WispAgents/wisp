@@ -29,6 +29,7 @@ import net.schmizz.sshj.connection.channel.direct.DirectConnection;
 import net.schmizz.sshj.connection.channel.direct.LocalPortForwarder;
 import net.schmizz.sshj.connection.channel.direct.Parameters;
 import net.schmizz.sshj.connection.channel.direct.Session;
+import net.schmizz.sshj.transport.TransportException;
 import net.schmizz.sshj.transport.verification.HostKeyVerifier;
 import net.schmizz.sshj.userauth.UserAuthException;
 import net.schmizz.sshj.userauth.keyprovider.KeyPairWrapper;
@@ -219,6 +220,7 @@ public final class Tunnel {
         rejectedKey = null;
         refusal = null;
         emit("@@wisp step ssh run " + (everUp ? "Reconnecting…" : user + "@" + host));
+        Bc.ready(); // before sshj makes its algorithms (from Bc.NAME)
         DefaultConfig config = new DefaultConfig();
         config.setKeepAliveProvider(KeepAliveProvider.KEEP_ALIVE); // notice a dead network, not just a closed socket
         SSHClient c = new SSHClient(config);
@@ -249,12 +251,23 @@ public final class Tunnel {
             // A regular sshd refuses it and the key is next.
             methods.add(new AuthNone());
             methods.add(new AuthPublickey(new KeyPairWrapper(key)));
-            if (password != null && !password.isEmpty()) {
-                methods.add(new AuthPassword(new OnePassword(password)));
-                // Some servers only ask for it through keyboard-interactive (PAM).
-                methods.add(new AuthKeyboardInteractive(new PasswordResponseProvider(new OnePassword(password))));
+            boolean hasPassword = password != null && !password.isEmpty();
+            if (hasPassword) methods.add(new AuthPassword(new OnePassword(password)));
+            try {
+                try {
+                    c.auth(user, methods);
+                } catch (UserAuthException refused) {
+                    // Some servers only ask for it through keyboard-interactive (PAM). Only those: sshj doesn't read
+                    // the methods the server still offers, and sent a refused password again that way, which macOS
+                    // sshd never answers (a wrong password took sshj's 30 s timeout to say so, R2-12)
+                    if (!keyboardInteractiveNext(hasPassword, c.getUserAuth().getAllowedMethods())) throw refused;
+                    c.auth(user, new AuthKeyboardInteractive(new PasswordResponseProvider(new OnePassword(password))));
+                }
+            } catch (TransportException e) {
+                // a server that hangs up on a refused login (macOS sshd after a wrong password through PAM) reads as
+                // "Socket closed": it's still the login it refused, said as such (wrong password, or the key alone)
+                throw new UserAuthException("the server closed the connection during login", e);
             }
-            c.auth(user, methods);
             if (password != null && !password.isEmpty()) letIn(c);
 
             Session session = c.startSession();
@@ -280,6 +293,12 @@ public final class Tunnel {
         } finally {
             close();
         }
+    }
+
+    /** After the none, key and password tries were refused: ask through keyboard-interactive only when the server offers
+     * it and not "password" (offered and refused, the password was wrong: sending it again only waits). */
+    static boolean keyboardInteractiveNext(boolean hasPassword, java.util.Collection<String> allowed) {
+        return hasPassword && allowed.contains("keyboard-interactive") && !allowed.contains("password");
     }
 
     // Signed in with the password: add this phone's key there once (the same command as desktop's

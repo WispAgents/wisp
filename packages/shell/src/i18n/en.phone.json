@@ -1,0 +1,15 @@
+{
+  "shell.phone.close": "Close",
+  "shell.phone.computerConnecting": "Connecting",
+  "shell.phone.computerOffline": "Offline",
+  "shell.phone.opening": "Opening {name}…",
+  "shell.phone.pickComputer": "Show tasks from",
+  "shell.phone.pickProject": "Project",
+  "shell.phone.projectsMore": "Search, pick several or add",
+  "shell.phone.search": "Search",
+  "shell.phone.select": "Select",
+  "shell.phone.taskHead": "Task actions",
+  "shell.phone.taskStatus": "What this task holds",
+  "shell.phone.tasksActions": "Tasks",
+  "shell.phone.tasksMore": "More"
+}

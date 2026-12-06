@@ -70,10 +70,15 @@ export function androidPlatform(w: PlatformWindow): Platform {
     if (open) void open({ url }).catch(() => base.openExternal(url));
     else base.openExternal(url);
   };
+  // a sign-in page over the app: the app's own Custom Tab (WispSshPlugin.openInApp; R1-14: it was a full Chrome tab
+  // that stayed open after), else @capacitor/browser's, else the browser
+  const inApp = pluginFn(w.Capacitor, 'WispSsh', 'openInApp');
   const dictation = androidDictation(w);
   const saveFile = androidSave(w);
+  const cap = capacitorPlatform(w, 'android', openExternal);
   return {
-    ...capacitorPlatform(w, 'android', openExternal),
+    ...cap,
+    openInApp: (url) => (inApp ? void inApp({ url }).catch(() => cap.openInApp(url)) : cap.openInApp(url)),
     // an older app has no camera handler: its attach button stays the file picker
     camera: w.wispAndroid?.camera?.() === true,
     ...(dictation && { dictation }),

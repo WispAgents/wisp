@@ -38,7 +38,7 @@ export const reply = defineCommand<{ key: EntityKey; text: string; by?: string }
   id: 'runtime.followUp',
   wire: (a) => ({ id: bare(a.key), text: a.text, ...(a.by !== undefined && { by: a.by }) }),
   owner,
-  optimistic: (base, a) => (has(base, a.key) ? [patch(a.key, [{ path: '/state', value: 'running' }, { path: '/live', value: 'Starting up' }])] : []),
+  optimistic: (base, a) => (has(base, a.key) ? [patch(a.key, [{ path: '/state', value: 'running' }, { path: '/live', value: 'Working' }])] : []),
 });
 
 /** Answers the agent's live question (ask_user) or approval (Allow / Deny). */

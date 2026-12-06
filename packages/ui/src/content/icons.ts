@@ -6,6 +6,9 @@ import { FIRST_ICONS } from './icons-first.ts';
 
 export const ICONS = {
   ...FIRST_ICONS,
+  // Select (enter a list's selection): rows, each with an empty box to pick it; nothing ticked (a ✓ or a ticked box
+  // read as "picked": R3-10, R4-07)
+  select: ['0 0 24 24', '<rect x="3.5" y="5" width="5" height="5" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="3.5" y="14" width="5" height="5" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12 7.5h8.5M12 16.5h8.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>'],
   skip: ['0 0 24 24', '<path d="M7 12h10" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>'],
   'arrow-down': ['0 0 24 24', '<path d="M12 5v14m-5-5l5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>'],
   'arrow-up': ['0 0 24 24', '<path d="M12 19V5m-5 5l5-5 5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>'],

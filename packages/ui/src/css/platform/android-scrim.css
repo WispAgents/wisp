@@ -1,0 +1,12 @@
+/* R5-01: an Android sheet's or dialog's scrim over the page's canvas. When the keyboard closes, the WebView grows at once
+   but the page lays out at the new height a few frames later; until then the strip it gained is filled with the
+   canvas's colour (the body's: white in light) under the grey scrim, for about half a second. While a scrim is up
+   (body[data-scrim], controls/phone.tsx) the body, and so the canvas, is the page seen through it: the strip matches,
+   and so does what shows behind the system bars (the bars' tint, mobile/web/src/bars.ts). A solid colour: the strip
+   takes the root's background-color alone, and a transparent one leaves it white. Loaded with the overlays' phone
+   halves (phone.tsx), never by the browser nor the phone's first screen (ADR-0138). */
+@layer reset, tokens, kit, plugins;
+
+@layer kit {
+  :root[data-platform='android'] body[data-scrim] { background-color: color-mix(in srgb, var(--bg), var(--scrim-ink) 32%); }
+}

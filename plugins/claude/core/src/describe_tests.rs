@@ -27,6 +27,17 @@ fn labels() {
     assert_eq!(d("TodoWrite", json!({"todos": [{"status": "in_progress", "content": "Fix it"}]})), "Fix it");
 }
 
+// R2-18: a list row read "Using ToolSearch"; Claude Code's built-ins are words, and one not known yet is split into them
+#[test]
+fn built_in_tools_read_as_words_never_as_their_names() {
+    let d = |n: &str| describe_tool(n, &json!({}), &p()).label;
+    assert_eq!(d("ToolSearch"), "Finding tools");
+    assert_eq!(d("BashOutput"), "Reading a command's output");
+    assert_eq!(d("ExitPlanMode"), "Finishing the plan");
+    assert_eq!(d("SomeNewTool"), "Using some new tool");
+    assert_eq!(d("lower_case"), "Using lower case");
+}
+
 #[test]
 fn edge_7_both_spellings_of_the_folder() {
     assert_eq!(describe_tool("Read", &json!({"file_path": "/private/w/a.js"}), &p()).file.as_deref(), Some("a.js"));

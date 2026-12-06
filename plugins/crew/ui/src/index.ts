@@ -2,6 +2,7 @@
 // import() on first show, so the plugin costs nothing until it's on screen.
 
 import { lazy } from 'solid-js';
+import { CrewEditorView } from './editor-load.ts';
 import { defineExtension, defineView } from '@wisp/shell';
 import { parseEditor } from './editor-intent.ts';
 import { t } from './i18n.ts';
@@ -52,7 +53,7 @@ export default definePluginUi({
       bare: true,
       parse: parseEditor,
       title: (p) => t(p.id ? 'wisp.crew.editor.edit' : p.task ? 'wisp.crew.editor.addTask' : 'wisp.crew.editor.add'),
-      component: lazy(() => import('./CrewEditor.tsx')),
+      component: CrewEditorView,
     }),
   ],
   commands: [],

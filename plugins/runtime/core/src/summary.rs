@@ -47,6 +47,9 @@ fn status(f: &RowFacts<'_>, waiting: &str) -> String {
     if last == Some(TurnStatus::Error) { "blocked".into() } else { "info".into() }
 }
 
+/// A running turn's live line before its first step: the task's page says the agent is working from the start.
+pub const WORKING: &str = "Working";
+
 fn live(f: &RowFacts<'_>, waiting: &str) -> String {
     if let Some((q, _, _)) = f.ask {
         return format!("Asks: {q}");
@@ -58,7 +61,9 @@ fn live(f: &RowFacts<'_>, waiting: &str) -> String {
         if let Some(step) = f.live_step.filter(|s| !s.is_empty()) {
             return step.to_owned();
         }
-        return if t.by.as_deref() == Some("compact") { "Compacting" } else { "Starting up" }.into();
+        // "Working" until its first step, as the task's page says "<agent> is working" from the start: a row saying
+        // Starting up for a whole turn that runs no tool contradicted it (R1-11)
+        return if t.by.as_deref() == Some("compact") { "Compacting" } else { WORKING }.into();
     }
     if !waiting.is_empty() {
         return waiting.to_owned();
@@ -144,6 +149,11 @@ pub fn summarize(s: &Session, f: &RowFacts<'_>, mut fields: BTreeMap<String, Val
     // a vendor not answering (ADR-0168): why the last turn stuck, which the banner groups by harness
     if let Some(c) = f.last.and_then(crate::outage::stuck_turn) {
         out.insert("stuck".into(), json!(c.id()));
+    }
+    // the last run was stopped (R5-04): its hero says "partial", which an answer that finished part of the job says too,
+    // and a phone's notice said "… is ready" for a job you had just stopped
+    if f.last.is_some_and(|t| t.status == TurnStatus::Stopped) {
+        out.insert("stopped".into(), json!(true));
     }
     if let Some(h) = f.last.filter(|t| t.status == TurnStatus::Held).and_then(|t| t.held.as_ref()) {
         out.insert("held".into(), json!({ "kind": h.kind, "by": h.by, "until": h.until, "data": h.data, "turnId": t_id(f.last) }));

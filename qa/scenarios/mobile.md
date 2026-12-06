@@ -35,16 +35,17 @@ Never send builds to someone's own phone as part of QA.
 ### MOB-03 Computers screen on first start
 - **Run:** `qa/mobile.mjs` (390×844 and 412×915), Emulator
 - **Preconditions:** nothing saved (fresh install / empty localStorage).
-- **Steps:** open the app (or `npm run preview`); tap **Sign in to wisp Cloud** under *Add computer*; tap
-  **Continue with GitHub**; close the sheet; open it again and tap **Use your own wisp Grid**. With a computer saved,
-  the same sheet opens from the list's last tile, **Add a cloud computer**.
-- **Expected:** three sample tasks (working, asking, shipped), *Your agents, in your pocket*; no wisp Cloud section
-  on the screen; the sheet *Sign in to wisp Cloud* holds one line on what it is, then **Continue with GitHub** and
-  **Continue with Google** at the sheet's width; no address field; *Connect over SSH
-  instead* is folded at the bottom. GitHub opens the browser at
-  `grid.trywisp.dev/auth/github/start` (return `/activate?code=…&app=android`), and the sheet shows
-  the code and waits; after signing in, the browser asks to Allow that code. *Use your own wisp
-  Grid* shows an empty address field in the sheet. No sideways scroll; no page errors.
+- **Steps:** open the app (or `npm run preview`); look at the first screen; tap **Continue with GitHub**; close the
+  sheet; tap **Add a computer you already run wisp on**, close it. With a computer saved, the sign-in sheet opens from
+  the list's last tile, **Add a cloud computer**, which also has **Use your own wisp Grid**.
+- **Expected:** the first screen leads with wisp Cloud (R1-18): *Run coding agents from your phone*, one line on what
+  wisp Cloud is, then **Continue with GitHub** (filled) and **Continue with Google** (outlined), both full width (up to
+  a sheet's), and under them the quieter **Add a computer you already run wisp on**. No desktop-only words (*Machines*
+  only as *Settings → Machines → Add to your phone*, in the Add computer sheet). On Android the launch logo gives way
+  to this screen with no grey circle left over it. GitHub opens the sign-in over the app (a Custom Tab on Android) at
+  `grid.trywisp.dev/auth/github/start` (return `/activate?code=…&app=android`), and the sheet shows the code large, on
+  its own line, and waits; after signing in, the browser asks to Allow that code and the app comes back to the front
+  with the tab closed. No sideways scroll; no page errors.
 
 ### MOB-03b Tips under your computers
 - **Run:** `npm run preview` (390×844 and 360 wide, light and dark), Emulator

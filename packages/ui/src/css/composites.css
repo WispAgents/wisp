@@ -743,7 +743,6 @@
   [data-kit='empty-state-action'] {
     margin-top: var(--space-2);
   }
-
   /* Banner and Callout: the tone tints the fill and the whole hairline border, never one side. */
   [data-kit='banner'],
   [data-kit='callout'] {

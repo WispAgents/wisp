@@ -20,7 +20,7 @@ test('find_and_the_markdown_copy_load_when_used_not_with_the_task_page', () => {
 });
 
 test('a_turns_tools_copy_it_as_markdown_and_the_task_menu_finds_in_it', () => {
-  expect(task).toMatch(/\{ id: 'copy-md', icon: 'copy', label: t\('shell\.task\.copyMarkdown'\)/);
+  expect(task).toMatch(/\{ id: 'copy-md', icon: 'transcript', label: t\('shell\.task\.copyMarkdown'\)/);
   expect(task).toMatch(/value: 'find', label: t\('shell\.find\.menu'\)/);
   expect(task).toMatch(/else if \(v === 'find'\) openFind\(\);/);
   expect(task).toMatch(/else if \(act === 'find'\) openFind\(\);/);

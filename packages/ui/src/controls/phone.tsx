@@ -27,6 +27,7 @@ import type { ContextMenuProps } from './Menu.tsx';
 import type { SelectOption } from './Select.tsx';
 import { bound } from './lazy-part.ts';
 import { usePlatform } from '../platform/PlatformLook.tsx';
+import { markRoot } from '../platform/root-mark.ts';
 import { contextPlace, detentAfter, detentsOf, phoneRows, rowsHeight, SELECT_VALUE, tipPlace, TIP_MS, type Detent, type PhoneRow } from './phone-math.ts';
 import { bindSheetDrag } from '../gestures/bind-vertical.ts';
 import { all, listen } from '../gestures/bind.ts';
@@ -35,7 +36,9 @@ import type { GestureHost } from '../gestures/host.tsx';
 import { markGesture } from '../gestures/use.ts';
 import { pressTimers, type Schedule } from '../gestures/press-scope.ts';
 import '../css/menu-sheet.css';
+import '../css/platform/android-scrim.css';
 import { leave, leavesOnCleanup } from '../motion/leave.ts';
+export { sheetFirstFocus } from '../core/focus-settled.ts';
 
 // the iOS tokens the context menu's place needs before it draws (ios.json: ctx-row-h, ctx-w, ctx-gap)
 const IOS_ROW = 44;
@@ -540,12 +543,27 @@ export const isAlert = (o: Pick<PhoneSurface, 'kind' | 'role' | 'size'>): boolea
  * dialog's); a sheet gets the twin's name the gesture registry reads (`ui.sheet.close`) on its × whatever its part,
  * the iOS detents (`data-detent`, opening at the first; a tap on the grabber steps them) and the drag. Returns the stop. */
 export function phoneSurface(el: HTMLElement, o: PhoneSurface): () => void {
+  // R2-12: a dialog's field brings the keyboard up, the page shrinks over it, and the navigation bar rode on the
+  // keyboard under the scrim: it hides while an Android dialog (an alert too: the SSH password one) is up
+  // (body[data-dialog], android.css)
+  const hideNav = o.kind === 'dialog' && o.look === 'android' && !o.bare && o.place !== 'top';
+  // R2-19: an Android dialog's or sheet's scrim stopped under the status bar (the WebView doesn't draw there): while one
+  // is up the body says so (data-scrim) and the app dims the bars' colour with it (mobile/web/src/bars.ts)
+  // a bare sheet (the side panel) has its scrim too; a full-screen one (Settings) covers the page, nothing shows through
+  // R5-01: and the page's canvas is dimmed with it (android-scrim.css): the strip a closing keyboard leaves is painted
+  // with the canvas colour until the page lays out at the new height, white under a grey scrim
+  const scrim = o.look === 'android' && o.place !== 'top' && o.size !== 'full' && o.size !== 'xl' ? markRoot('data-scrim') : (): void => undefined;
+  const both = (stop: () => void): (() => void) => () => {
+    stop();
+    scrim();
+  };
   if (isAlert(o)) {
     el.setAttribute('data-alert', '');
-    return () => undefined;
+    return both(hideNav ? markRoot('data-dialog') : () => undefined);
   }
   if (o.kind === 'dialog') {
-    if (o.look === 'android' || o.bare || o.place === 'top') return () => undefined;
+    if (hideNav) return both(markRoot('data-dialog'));
+    if (o.look === 'android' || o.bare || o.place === 'top') return scrim;
     el.setAttribute('data-kit', 'sheet');
     el.parentElement?.setAttribute('data-sheet', '');
     el.parentElement?.previousElementSibling?.setAttribute('data-sheet', '');
@@ -574,6 +592,7 @@ export function phoneSurface(el: HTMLElement, o: PhoneSurface): () => void {
   return () => {
     stop();
     unbind?.();
+    scrim();
   };
 }
 

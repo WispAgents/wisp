@@ -52,8 +52,11 @@ export function Field(props: FieldProps): JSX.Element {
   const markText = (): void => {
     setText(true);
   };
+  // on a phone the error takes the hint's line (M3 supporting text, iOS's footer), so the field never grows when it
+  // shows (R1-20: the Add computer sheet jumped 20 px) and the two never stack (R1-23); the web keeps both, as v1
+  const hint = (): string | undefined => (props.error && look() !== 'web' ? undefined : props.hint);
   const state = (): FieldState => {
-    const ids = [props.error ? errorId : undefined, props.hint ? hintId : undefined].filter((x): x is string => x !== undefined);
+    const ids = [props.error ? errorId : undefined, hint() ? hintId : undefined].filter((x): x is string => x !== undefined);
     return { id, describedBy: ids.length ? ids.join(' ') : undefined, invalid: Boolean(props.error), required: Boolean(props.required) };
   };
   return (
@@ -74,10 +77,10 @@ export function Field(props: FieldProps): JSX.Element {
           </span>
         )}
       </Show>
-      <Show when={props.hint}>
-        {(hint) => (
+      <Show when={hint()}>
+        {(h) => (
           <span id={hintId} data-kit="field-hint" data-part={sub(part(), 'hint')}>
-            {hint()}
+            {h()}
           </span>
         )}
       </Show>

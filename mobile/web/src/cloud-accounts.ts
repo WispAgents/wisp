@@ -60,6 +60,9 @@ export interface CloudAccountsDeps {
   readonly reload: () => void;
   readonly toast?: { error(m: string): unknown; success(m: string): unknown } | undefined;
   readonly t: (k: string, vars?: Record<string, string>) => string;
+  /** signed in and its computers saved: the account's cloud computer (else its first one), for the screen to open
+   *  when this phone never opened one (launch.ts first) */
+  readonly onSignedIn?: ((c: Computer) => void) | undefined;
 }
 
 export interface CloudAccounts {
@@ -191,6 +194,10 @@ export function createCloudAccounts(o: CloudAccountsDeps): CloudAccounts {
     o.toast?.success(t('phone.cloud.signedIn', { handle: g.handle }));
     const box = g.instance.url ? { url: g.instance.url, name: g.instance.name === 'Cloud' ? t('phone.cloud.box') : g.instance.name } : undefined;
     await sync(a, g.token, box ? { box } : {});
+    if (!alive || !has(a.key)) return;
+    const mine = accountComputers(a, o.list());
+    const open = mine.find((c) => c.kind === 'grid' && !c.computer) ?? mine[0];
+    if (open) o.onSignedIn?.(open);
   };
 
   /** The desktop's wisp Grid QR (ADR-0161): its one-time code signs this phone in, no browser; the sheet shows it
@@ -223,6 +230,7 @@ export function createCloudAccounts(o: CloudAccountsDeps): CloudAccounts {
       signIn({ grid, via, flow });
       d.openInApp(signInUrl(flow, via, d.look)); // the tap was the choice: no second one
       const g = await pollFlow(flow, { fetch: d.fetch, sleep: d.sleep, now: d.now }, ctl.signal, (wake) => d.onResume(wake));
+      d.closeInApp?.(); // allowed: the provider's page over the app goes, the app comes back (R1-14)
       await finish(grid, via, g, ctl);
     } catch (err) {
       if (ctl.signal.aborted || (err instanceof CloudError && err.code === 'cancelled')) return;

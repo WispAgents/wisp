@@ -56,6 +56,35 @@ export function isQuietSignalStep(s: TranscriptStepRow): boolean {
   return s.kind === 'text' || s.kind === 'thinking' || s.kind === 'agent' || isExchange(s) || s.kind === 'error' || s.bad === true;
 }
 
+/** A harness's status line between tool calls (Claude Code's "Waiting on 2 background tasks"): a step to show, not an
+ *  action taken. R3-09: counted as tools, a turn that ran one command read "used 3 tools" and "3 actions". */
+export function isWaitStep(s: Pick<TranscriptStepRow, 'kind'>): boolean {
+  return s.kind === 'background';
+}
+
+/** The steps a turn shows: on a stopped turn, without the wait lines after its last step. The stop ended that wait, so
+ *  they said what never happened (R5-03: "Background work finished, wrapping up", the line the harness sends once its
+ *  tasks are gone, though the stop killed them); the turn's own Stopped says it. A prefix, so step indexes still hold. */
+export function shownSteps<S extends Pick<TranscriptStepRow, 'kind'>>(steps: readonly S[], status: string): readonly S[] {
+  if (status !== 'stopped') return steps;
+  let end = steps.length;
+  while (end > 0 && isWaitStep(steps[end - 1]!)) end--;
+  return end === steps.length ? steps : steps.slice(0, end);
+}
+
+/** The actions a turn's steps count: what the agent did (its words and the harness's wait lines aside). The working
+ *  panel's "N actions" and the clusters' "used N tools" count the same way (R3-09). */
+export function actionCount(steps: readonly Pick<TranscriptStepRow, 'kind'>[]): number {
+  return steps.filter((x) => x.kind !== 'text' && !isWaitStep(x)).length;
+}
+
+/** A cluster's line: what it counts, or (only wait lines in it) the latest of them as the harness said it. */
+export function groupLine(g: Pick<StepCluster, 'counts' | 'items'>, chat: boolean, t: ShellContext['t']): string {
+  const counted = actionCount(g.items.map((it) => it.step));
+  if (counted === 0 && g.items.length > 0) return g.items.at(-1)?.step.label || (chat ? chatClusterLabel : clusterLabel)(g.counts, g.items.length, t);
+  return (chat ? chatClusterLabel : clusterLabel)(g.counts, counted, t);
+}
+
 function classify(s: TranscriptStepRow): keyof ClusterCounts {
   const label = (s.label ?? '').trim();
   if (s.kind === 'edit') return 'edits';
@@ -125,13 +154,14 @@ function buildCluster(items: readonly IndexedStep[], here: (s: string) => string
   const rawRest: IndexedStep[] = [];
 
   for (const it of items) {
-    const bucket = classify(it.step);
+    // a harness's wait line (Waiting on a background task) is no tool the agent used: shown, never counted (R3-09)
+    const bucket = isWaitStep(it.step) ? undefined : classify(it.step);
     if (bucket === 'reads') reads++;
     else if (bucket === 'edits') edits++;
     else if (bucket === 'searches') searches++;
     else if (bucket === 'commands') commands++;
     else if (bucket === 'thoughts') thoughts++;
-    else other++;
+    else if (bucket === 'other') other++;
 
     const path = it.step.out === undefined ? readPathOf(it.step, here) : undefined;
     if (path) {

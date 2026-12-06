@@ -211,9 +211,11 @@
   [data-kit='timeline'][data-chat] [data-kit='timeline-list'] > [data-kit='timeline-step']:not([data-group]) > div[data-kit='timeline-row'] { padding-left: calc(var(--size-icon-sm) + var(--space-2)); }
   [data-kit='timeline'][data-chat] [data-kit='timeline-list'] > [data-kit='timeline-step']:not([data-group]) > button[data-kit='timeline-row']:hover { background: none; color: var(--muted); }
   [data-kit='timeline'][data-chat] [data-kit='timeline-list'] > [data-kit='timeline-step']:not([data-group]) > [data-kit='timeline-row'] > [data-kit='timeline-icon'] { display: none; }
-  /* the step's title reads whole before its command does: the command gives way first, the title only past 70% */
+  /* the step's title reads whole before its command does: the command gives way first, the title only past 70% of the
+     list's width (R3-09: 70% of its own fit-content row cut a lone title to about half: "Waiting for your …") */
+  [data-kit='timeline'][data-chat] [data-kit='timeline-list'] { container-type: inline-size; }
   [data-kit='timeline'][data-chat] [data-kit='timeline-list'] > [data-kit='timeline-step']:not([data-group]) > [data-kit='timeline-row'] > [data-kit='timeline-label'],
-  [data-kit='timeline'][data-chat] [data-kit='timeline-sublist'] [data-kit='timeline-row'] > [data-kit='timeline-label'] { flex-shrink: 0; max-width: 70%; }
+  [data-kit='timeline'][data-chat] [data-kit='timeline-sublist'] [data-kit='timeline-row'] > [data-kit='timeline-label'] { flex-shrink: 0; max-width: 70cqi; }
   [data-kit='timeline'][data-chat] [data-kit='timeline-list'] > [data-kit='timeline-step']:not([data-group]) > [data-kit='timeline-row'] > [data-kit='timeline-trail'] { display: contents; }
   [data-kit='timeline'][data-chat] [data-kit='timeline-list'] > [data-kit='timeline-step']:not([data-group]) [data-kit='timeline-chev'] { order: -1; color: inherit; }
   [data-kit='timeline'][data-chat] [data-kit='timeline-list'] > [data-kit='timeline-step']:not([data-group])[data-open] {

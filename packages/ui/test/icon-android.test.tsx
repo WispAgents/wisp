@@ -19,10 +19,12 @@ describe('Icon on Android', () => {
     expect(drawn('android', 'enter')).toBe('send');
     expect(drawn('android', 'x')).toBe('x');
   });
-  it('ios_and_the_browser_keep_their_glyphs', () => {
-    for (const look of ['ios', 'web'] as const) {
-      expect(drawn(look, 'dots')).toBe('dots');
-      expect(drawn(look, 'enter')).toBe('enter');
-    }
+  it('ios_keeps_its_overflow_and_sends_with_the_arrow_up_r1_24', () => {
+    expect(drawn('ios', 'dots')).toBe('dots');
+    expect(drawn('ios', 'enter')).toBe('send');
+  });
+  it('the_browser_keeps_its_glyphs', () => {
+    expect(drawn('web', 'dots')).toBe('dots');
+    expect(drawn('web', 'enter')).toBe('enter');
   });
 });

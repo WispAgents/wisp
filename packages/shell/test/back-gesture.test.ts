@@ -6,13 +6,14 @@ import { createNavigation, createScope, memoryHistory, type Navigation } from '@
 import type { BackScrub } from '@wisp/ui';
 import { createBackGesture } from '../src/frame/back-gesture.ts';
 
-const setup = (on = true) => {
+const setup = (on = true, layerOpen: () => boolean = () => false) => {
   const history = memoryHistory('/');
   const nav = createNavigation({ scope: createScope('t'), width: 390, history });
   const scrubs: { edge: string; update: () => void; scrub: BackScrub & { calls: string[]; restore?: () => void } }[] = [];
   const gesture = createBackGesture({
     nav,
     on: () => on,
+    layerOpen,
     order: () => [],
     scrub: (edge, update) => {
       const calls: string[] = [];
@@ -103,4 +104,19 @@ test('nothing_is_scrubbed_with_animations_off_or_when_back_is_not_a_pages', () =
   gesture.handle({ phase: 'progress', edge: 'left', progress: 0.5 });
   gesture.handle({ phase: 'cancel' });
   expect(scrubs).toHaveLength(0);
+});
+
+// R2-01: a menu, sheet or dialog open over the task: the gesture is the overlay's Back, so the page isn't scrubbed (it
+// went back under the overlay, and the release closed both)
+test('a_back_gesture_with_an_overlay_open_leaves_the_page_where_it_is', () => {
+  let open = true;
+  const { nav, gesture, scrubs } = setup(true, () => open);
+  nav.navigate({ t: 'openTask', id: 'p:a' as never });
+  gesture.handle({ phase: 'start', edge: 'left' });
+  gesture.handle({ phase: 'progress', edge: 'left', progress: 0.5 });
+  expect(scrubs).toHaveLength(0);
+  expect(nav.nav().main.kind).toBe('task');
+  open = false; // the release closed the overlay (closeTopLayer); the next gesture is the page's
+  gesture.handle({ phase: 'start', edge: 'left' });
+  expect(scrubs).toHaveLength(1);
 });

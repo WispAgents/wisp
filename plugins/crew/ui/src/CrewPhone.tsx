@@ -9,7 +9,7 @@
 // - Org (the chart, F-crew-14) pushed from the root with Back.
 // Every write is the browser page's own command (crew.update, crew.assign, crew.checkIn, crew.remove): it shows at once
 // and rolls back with the shell's toast when refused. Its own chunk: only the phone apps load it.
-import { createMemo, createSignal, For, onCleanup, Show, type JSX } from 'solid-js';
+import { createMemo, createSignal, For, onCleanup, onMount, Show, type JSX } from 'solid-js';
 import { uuidv7, type PluginClient } from '@wisp/client';
 import { useHere, useShell } from '@wisp/shell';
 import {
@@ -50,15 +50,18 @@ import type { SessionRow } from './types.ts';
 import { VIEW } from './views.ts';
 import { useHarnessLabel } from './harness.ts';
 import { useReadOnVisit } from './read-on-visit.ts';
+import { preloadEditor } from './editor-load.ts';
 import './i18n/lazy.ts';
 
 type Say = (k: string, v?: Readonly<Record<string, string | number>>) => string;
 const say = t as Say;
 
+// the editor comes up as the phone's sheet, as every other phone form does (R1-21: a centred desktop modal, its step
+// tabs cut off); the rest stay dialogs
 const overlay = (c: PluginClient, id: string, params: unknown): void =>
   c.navigate({
     t: 'openOverlay',
-    overlay: { kind: 'dialog', id: id as never, params: params as never },
+    overlay: { kind: id === VIEW.editor ? 'sheet' : 'dialog', id: id as never, params: params as never },
   });
 const toOrg = (c: PluginClient, chart: boolean): void =>
   c.navigate({
@@ -93,9 +96,17 @@ export function CrewPhoneRoot(props: { readonly client: PluginClient }): JSX.Ele
   const stateOf = (m: CrewMember): State => states().get(m.id) ?? emptyState(!!m.paused);
   // the computer the Tasks bar shows ("Show tasks from"): its crew only, as Tasks shows its tasks only. With every
   // computer, each computer's crew is listed (a member is a computer's: two computers can each have an Ada).
+  onMount(preloadEditor); // Add member opens drawn (R3-08)
   const shell = useShell();
   const filter = useSignal(shell.computerFilter?.value ?? ((): string => 'all'));
   const peers = useSignal(c.peers.list());
+  // R2-18: which computer's crew this is, under the title, as the Tasks bar names the computer it shows (several only)
+  const where = (): string | undefined => {
+    const ps = peers();
+    if (ps.length < 2) return undefined;
+    const f = filter();
+    return f && f !== 'all' && ps.includes(f as never) ? shell.client.peers.name(f as never) || f : shell.t('shell.phone.allComputers');
+  };
   const onComputer = (m: CrewMember): boolean => {
     const f = filter();
     return !f || f === 'all' || !peers().includes(f as never) || m.peer === f;
@@ -120,6 +131,7 @@ export function CrewPhoneRoot(props: { readonly client: PluginClient }): JSX.Ele
       <TopAppBar
         kind="root"
         title={t('wisp.crew.phone.title')}
+        subtitle={where()}
         part="crew.phone.bar"
         actions={[bar('org', t('wisp.crew.org.title'), 'org', 'crew.phone.org', () => toOrg(c, true)), bar('add', t('wisp.crew.phone.add'), 'plus', 'crew.phone.add', add)]}
         menu={{

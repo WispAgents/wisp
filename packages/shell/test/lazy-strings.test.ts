@@ -6,6 +6,7 @@ import { expect, test } from 'vitest';
 import app from '../src/frame/App.tsx?raw';
 import lazy from '../src/i18n/en.lazy.json' with { type: 'json' };
 import { SHELL_STRINGS } from '../src/i18n/en.ts';
+import phone from '../src/i18n/en.phone.json' with { type: 'json' };
 
 test('the_frame_never_pulls_in_the_lazy_catalogue_and_its_strings_are_eager', () => {
   expect(app).not.toMatch(/import\s+'\.\.\/i18n\/lazy\.ts'/);
@@ -29,8 +30,10 @@ test('the_first_screens_lazy_chunks_use_only_eager_strings', () => {
     expect(src, file).not.toMatch(/import\s+'(\.\.\/|\.\/)i18n\/lazy\.ts'/);
     const keys = [...src.matchAll(/['"`](shell\.[\w.]+)['"`]/g)].map((m) => m[1] as string);
     for (const k of file.endsWith('task-menu.ts') ? [...keys, ...built] : keys) {
-      const eager = Object.hasOwn(SHELL_STRINGS, k) || Object.hasOwn(SHELL_STRINGS, `${k}.one`);
-      expect(eager, `${file}: ${k} in en.ts`).toBe(true);
+      // the phone bars' own strings (en.phone.json) load with PhoneHead's chunk, which imports them: not the desktop's page 1
+      const own = Object.hasOwn(phone, k) && /import\s+'\.\.\/i18n\/phone\.ts'/.test(src);
+      const eager = own || Object.hasOwn(SHELL_STRINGS, k) || Object.hasOwn(SHELL_STRINGS, `${k}.one`);
+      expect(eager, `${file}: ${k} in en.ts (or en.phone.json, imported)`).toBe(true);
       expect(Object.hasOwn(lazy, k), `${file}: ${k} not in en.lazy.json`).toBe(false);
     }
   }

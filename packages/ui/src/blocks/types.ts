@@ -124,6 +124,10 @@ export interface BlockContext {
   readonly keep?: KeepHost;
   /** a file of the task (files/tree/diff/code): opens it in the side panel's editor or diff */
   readonly openFile?: (path: string, line?: number) => void;
+  /** a phone (MOB-06): no desktop-only editor actions. A `files` row opens its diff on a tap (folded open, or through
+   *  `openFile` when it has none captured) and shows no *Open in editor*; a `diff` foot has none either. Additive
+   *  (2026-12-06, R2-09). */
+  readonly phone?: boolean;
   /** opens a link outside wisp (map, preview, image full size) */
   readonly openUrl?: (url: string) => void;
   /** Allow & retry on a `blocked` block (one item, or all of them when `item` is undefined); a rejection puts

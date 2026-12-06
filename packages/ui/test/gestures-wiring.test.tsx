@@ -8,6 +8,7 @@ import { createSignal, type JSX } from 'solid-js';
 import rowsGoldenRaw from './goldens/platform-browser-rows.json?raw';
 import { mount } from './helpers.tsx';
 import { binders } from '../src/gestures/binders-part.ts';
+import { virtualPhone } from '../src/layout/virtual-phone-part.ts';
 import { rowScenes } from './platform-scenes-rows.tsx';
 import {
   GestureHostProvider,
@@ -72,8 +73,9 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-// the phone apps load the touch binders with their look (platform/styles.ts) before the first screen draws
-beforeAll(() => binders.load().then(() => undefined));
+// the phone apps load the touch binders and the list's phone half (the pull's indicator) with their look
+// (platform/styles.ts) before the first list draws
+beforeAll(() => Promise.all([binders.load(), virtualPhone.load()]).then(() => undefined));
 
 describe('the browser gets no gestures', () => {
   it('a_browser_render_with_every_gesture_prop_is_byte_identical_to_before', () => {

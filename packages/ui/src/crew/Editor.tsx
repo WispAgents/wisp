@@ -3,7 +3,7 @@
 // job, When (Checks in, Also starts when, First check-in now) and Where & how (the bar: where, project, harness,
 // delegates, mode, how many at once), and a foot that stays in view (Back, Cancel, Next, the action). Every tab can be
 // skipped: the action works from any of them once there's a name. The caller owns the draft; this draws it.
-import { createSignal, For, Show, useContext, type JSX } from 'solid-js';
+import { createSignal, createUniqueId, For, Show, useContext, type JSX } from 'solid-js';
 import { flag, type PartName } from '../core/props.ts';
 import { Icon } from '../content/Icon.tsx';
 import type { IconName } from '../content/icons.ts';
@@ -12,6 +12,7 @@ import { Face, faceColor } from './Face.tsx';
 import { Spirit } from './Spirit.tsx';
 import { SpiritMaker, type SpiritMakerProps } from './Maker.tsx';
 import { SurfaceTitle } from '../controls/surface-title.ts';
+import { focusWhenSettled } from '../core/focus-settled.ts';
 import '../css/crew-editor.css';
 
 export interface CrewEditorTemplate {
@@ -92,11 +93,14 @@ const STEPS: readonly Step[] = ['who', 'job', 'when', 'where'];
 // size-ok: one form, its hero, four tabs and the foot
 export function CrewEditorForm(props: CrewEditorFormProps): JSX.Element {
   const [step, setStep] = createSignal<Step>('who');
+  const handleId = `ce-handle-${createUniqueId()}`;
   const at = (): number => STEPS.indexOf(step());
   const title = useContext(SurfaceTitle);
   const submit = (e: SubmitEvent): void => {
     e.preventDefault();
     props.submit.onClick();
+    // a missing name is said under it: its tab comes forward, so the words are on screen
+    if (props.name.value.trim() === '') setStep('who');
   };
   // a tab is ticked once it says something: a name, a job, a cadence or an event other than the first (only when asked)
   const done = (s: Step): boolean =>
@@ -108,7 +112,7 @@ export function CrewEditorForm(props: CrewEditorFormProps): JSX.Element {
   };
   return (
     <div data-kit="ce" data-part={props.part ?? 'crew.editor'}>
-      <form data-kit="ce-form" onSubmit={submit}>
+      <form data-kit="ce-form" noValidate onSubmit={submit}>
         <header data-kit="ce-hero" data-color={faceColor(props.face.avatar, props.face.name, props.face.color)} data-part="crew.editor.hero">
           <Show when={title?.()}>{(tt) => <span data-kit="ce-eyebrow">{tt()}</span>}</Show>
           <button type="button" data-kit="icon-button" data-variant="ghost" data-size="sm" data-a="close" aria-label={props.steps.close} title={props.steps.close} onClick={() => props.cancel.onClick()}>
@@ -134,17 +138,21 @@ export function CrewEditorForm(props: CrewEditorFormProps): JSX.Element {
             data-part="crew.editor.name"
             name="name"
             aria-label={props.name.label}
-            ref={(el) => props.name.focus && queueMicrotask(() => el.focus({ preventScroll: true }))}
+            ref={(el) => props.name.focus && queueMicrotask(() => focusWhenSettled(el))}
             maxlength="24"
             value={props.name.value}
             placeholder={props.name.placeholder}
             spellcheck={false}
             autocomplete="off"
-            required
+            // no native `required`: its "Please fill out this field." bubble (R1-21); Add says what's missing on the
+            // handle line under the name, inline
+            aria-required="true"
+            aria-invalid={props.handle.bad ? 'true' : undefined}
+            aria-describedby={handleId}
             onInput={(e) => props.name.onInput(e.currentTarget.value)}
           />
           <input data-kit="ce-role" data-part="crew.editor.role" name="role" aria-label={props.role.label} maxlength="60" value={props.role.value} placeholder={props.role.placeholder} spellcheck={false} autocomplete="off" onInput={(e) => props.role.onInput(e.currentTarget.value)} />
-          <p data-kit="ce-handle" data-bad={flag(props.handle.bad === true)} aria-live="polite">
+          <p id={handleId} data-kit="ce-handle" data-bad={flag(props.handle.bad === true)} aria-live="polite">
             <Icon name={props.handle.bad ? 'warn' : 'user'} size="sm" />
             <span>
               {props.handle.text}

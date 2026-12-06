@@ -80,5 +80,3 @@ export const BODY: Readonly<Record<SpiritParts['shape'], string>> = {
 /** Extras that grow out of the head go behind the body; the rest sit on it. */
 export const BEHIND: ReadonlySet<string> = new Set(['antenna', 'leaf', 'horns']);
 
-/** A stagger so a crew doesn't blink together. */
-export const blinkDelay = (seed: string): number => (hash(seed) % 50) / 10;

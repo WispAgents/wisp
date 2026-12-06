@@ -9,7 +9,7 @@ import { loadFirstPaint } from '../src/first-paint.ts';
 import { peerId } from '../src/ids.ts';
 import { memoryHistory } from '../src/nav-url.ts';
 import { memoryPersist, type Persist } from '../src/persist.ts';
-import { fakeTimers } from './helpers.ts';
+import { fakeTimers, fakeTransport } from './helpers.ts';
 
 /** `inner` behind reads that each take a macrotask, counting the rounds they stand in */
 function rounded(inner: Persist): Persist & { rounds(): number } {
@@ -71,5 +71,51 @@ test('client_start_reads_rows_drafts_settings_and_place_together', async () => {
   // rows (2) ‖ drafts (2) ‖ settings (1) ‖ the last place (1), then the pending commands: 3 rounds before the first
   // paint; one after another they were 8
   assert.ok(p.rounds() <= 3, `the first paint stood behind ${p.rounds()} storage rounds`);
+  client.dispose();
+});
+
+// R1-05/R1-06 (phone release QA): a signed-in cold start read and synced every saved computer's rows (740 tasks of one
+// never opened), and Crew showed another computer's crew. With rows: 'home' only the Current computer's are read; another
+// computer's come the first time something watches it, and the one that stops being Current shows nothing once
+// nothing watches it.
+test('rows_home_reads_only_the_current_computer_then_another_when_it_is_watched', async () => {
+  const p = await earlierRun();
+  const studio = peerId('studio');
+  const laptop = peerId('laptop');
+  const client = createClient({ clientId: 'c1', build: 'test', home: studio, width: 390, persist: p, timers: fakeTimers(1_700_000_000_000), history: memoryHistory('/'), rows: 'home' });
+  await client.start(['studio', 'laptop', 'mini'].map((n) => ({ peer: peerId(n), name: n, transport: fakeTransport() })));
+  assert.deepEqual(client.entities.keys('session')(), ['studio:s1'], 'only the Current computer at start');
+  const shell = client.scope.child('studio-shell');
+  client.peers.watch(studio, 'list', shell);
+  const laptopShell = client.scope.child('laptop-shell');
+  client.peers.watch(laptop, 'list', laptopShell);
+  for (const until = Date.now() + 2_000; client.entities.keys('session')().length < 2 && Date.now() < until; ) await new Promise((r) => setTimeout(r, 1));
+  assert.deepEqual([...client.entities.keys('session')()].sort(), ['laptop:s1', 'studio:s1'], 'read once something watches it');
+  client.setHome(laptop);
+  assert.ok(client.entities.keys('session')().includes('studio:s1' as never), 'kept while its screen still watches it');
+  shell.dispose();
+  assert.deepEqual(client.entities.keys('session')(), ['laptop:s1'], 'the computer that stopped being Current shows nothing once unwatched');
+  client.dispose();
+});
+
+// R1-06 follow-up: releasing the computer that stopped being Current deleted its saved rows too, so switching back
+// painted nothing until the network answered. Only memory is freed: the saved rows stay, and the next watch reads them.
+test('rows_home_keeps_the_released_computers_saved_rows_and_reads_them_when_watched_again', async () => {
+  const p = await earlierRun();
+  const studio = peerId('studio');
+  const laptop = peerId('laptop');
+  const client = createClient({ clientId: 'c1', build: 'test', home: studio, width: 390, persist: p, timers: fakeTimers(1_700_000_000_000), history: memoryHistory('/'), rows: 'home' });
+  await client.start(['studio', 'laptop'].map((n) => ({ peer: peerId(n), name: n, transport: fakeTransport() })));
+  const shell = client.scope.child('studio-shell');
+  client.peers.watch(studio, 'list', shell);
+  client.setHome(laptop);
+  shell.dispose();
+  assert.deepEqual(client.entities.keys('session')(), [], 'out of memory');
+  await client.flush();
+  assert.equal((await p.entries('rows:studio')).length, 1, 'still saved');
+  client.setHome(studio);
+  client.peers.watch(studio, 'list', client.scope.child('studio-again'));
+  for (const until = Date.now() + 2_000; client.entities.keys('session')().length < 1 && Date.now() < until; ) await new Promise((r) => setTimeout(r, 1));
+  assert.deepEqual(client.entities.keys('session')(), ['studio:s1'], 'painted from the saved rows on the way back');
   client.dispose();
 });

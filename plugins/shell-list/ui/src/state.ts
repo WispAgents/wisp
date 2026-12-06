@@ -96,6 +96,14 @@ export function machinesByPeer(rows: readonly { id: string; body?: { peer?: stri
   return out;
 }
 
+/** And every other computer this client reaches, by its name (R3-10: the phone's All computers showed a Mac's rows with
+ *  nothing saying they were the Mac's): a row from a wisp that isn't the open one says where it runs. Pure. */
+export function withPeers(ms: ReadonlyMap<string, MachineRef>, peers: readonly string[], home: string, name: (peer: string) => string): Map<string, MachineRef> {
+  const out = new Map(ms);
+  for (const p of peers) if (p !== home && !out.has(p)) out.set(p, { id: p, name: name(p) || p });
+  return out;
+}
+
 const onMachines = new WeakMap<SessionRow, { m: MachineRef | undefined; out: SessionRow }>();
 /** The row with the machine it runs on (rows from this wisp: none), the same object while that doesn't change. */
 export function onMachine(s: SessionRow, m: MachineRef | undefined): SessionRow {
@@ -156,7 +164,8 @@ function createModel(client: PluginClient): ListModel {
   const projects = computed(() => projectList(projectRows(), homeOrder()));
   // a row from another wisp: which machine it is (a sandbox shows as Sandbox), from wisp.machines' rows
   const machineRows = client.entities.list<{ id: string; body?: { peer?: string | null; name?: string; data?: Record<string, unknown> } }>('machines_peer');
-  const machines = computed(() => machinesByPeer(machineRows()));
+  const peerList = client.peers.list();
+  const machines = computed(() => withPeers(machinesByPeer(machineRows()), peerList(), (client.homeNow ?? ((): PeerId => client.home))(), (p) => client.peers.name(p as PeerId)));
   const make = rowMaker();
   const rows = computed(() => make(raw(), keys(), projects(), machines()));
   // Scheduled and Drafts: wisp.later's plans, on its own topic, from this wisp: watched under a scope per home, so a

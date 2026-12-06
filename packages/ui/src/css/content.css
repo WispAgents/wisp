@@ -24,7 +24,6 @@
   [data-kit='text'][data-break] { overflow-wrap: anywhere; }
   [data-kit='text'][data-align='center'] { text-align: center; }
   [data-kit='text'][data-align='end'] { text-align: end; }
-
   /* Ink and tone colours for text and icons. Every tone sets --k-tone; pills and banners mix their
      soft fill and their ink from it. */
   [data-tone='ink'] { --k-tone: var(--ink); }

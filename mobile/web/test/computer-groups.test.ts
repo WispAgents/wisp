@@ -18,7 +18,7 @@ test('groups_by_account: each account (box first), then Over SSH; the v1 copy is
   const peers = new Map<string, PeerId>(list.map((c) => [c.id, peerId(`p-${c.id}`)]));
   const g = computerGroups(list, [a], peers, (k) => k);
   assert.deepEqual(g, [
-    { title: 'Ada', peers: ['p-box', 'p-mac'] },
+    { title: 'Ada', peers: ['p-box', 'p-mac'], cloud: ['p-box'] }, // R2-18: the box is drawn with the cloud icon, the Mac not
     { title: 'phone.computers.ssh', peers: ['p-studio'] },
   ]);
 });

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { PeerDown, type Frame } from '@wisp/client';
-import { bridgeTransport, gridAsleep } from '../src/transport.ts';
+import { bridgeTransport, gridAsleep, HOLD_MS, HOLDS_KEY, keepHolds, releaseHold } from '../src/transport.ts';
 import { fakeBridge, fakeServer, welcome } from './helpers.ts';
 
 const params = { client_id: 'c1', proto_min: '2', proto_max: '2' };
@@ -40,7 +40,10 @@ test('the token goes as a Bearer header on the stream and on every post, with th
   const srv = fakeServer();
   const t = bridgeTransport(bridge, { id: 'studio', kind: 'ssh' }, { fetch: srv.fetch });
   const ctl = new AbortController();
-  const frame = first(t.connect(params, ctl.signal));
+  // the stream stays open while posting: posts go where an open stream went (first() would end it, and a post after
+  // the stream ended is refused, not sent down a closed connection)
+  const stream = t.connect(params, ctl.signal)[Symbol.asyncIterator]();
+  const frame = stream.next();
   await new Promise((r) => setImmediate(r));
   srv.streams[0]?.frame(null, welcome());
   await frame;
@@ -54,6 +57,8 @@ test('the token goes as a Bearer header on the stream and on every post, with th
   assert.equal(post?.headers['x-wisp-client'], 'c1');
   assert.deepEqual(JSON.parse(post?.body ?? ''), { t: 'sub', topic: 'list' });
   ctl.abort();
+  await stream.return?.(undefined);
+  await assert.rejects(t.post({ t: 'sub', topic: 'list' }, ctl.signal), PeerDown, 'a stream that ended takes no more posts');
 });
 
 test('a wisp with no token (older, or none written yet) gets no authorization header', async () => {
@@ -177,4 +182,97 @@ test('mediaUrl: a tunnel gives its local address; the grid signs every path aske
 
   srv.reply = (r) => (r.url.endsWith('/_grid/media') ? { status: 401, body: '{}' } : undefined);
   await assert.rejects(gt.mediaUrl?.('/api/uploads/u1', signal) ?? Promise.resolve(), /HTTP 401/);
+});
+
+// R2-08: an SSH computer that refused the phone was asked again every 15–60 s, and one never reached the same, each a
+// new SSH connect in the background. Held now: the sync's retries fail at once with the same reason until you act.
+async function down(t: ReturnType<typeof bridgeTransport>): Promise<string> {
+  try {
+    await first(t.connect(params, new AbortController().signal));
+  } catch (err) {
+    return err instanceof PeerDown ? err.message : String(err);
+  }
+  return 'connected';
+}
+
+test('a_computer_that_wants_a_password_is_not_asked_again_until_you_act', async () => {
+  const bridge = fakeBridge();
+  const refused = 'Authentication failed: the machine refused this phone’s key and the password.';
+  bridge.answers = [new Error(refused)];
+  let now = 1_000;
+  const t = bridgeTransport(bridge, { id: 'held-pw', kind: 'ssh' }, { now: () => now });
+  assert.equal(await down(t), refused);
+  now += 24 * 3600_000;
+  assert.equal(await down(t), refused, 'the same reason, so the row still asks for the password');
+  assert.equal(bridge.connects.length, 1, 'never asked the native side again');
+  releaseHold('held-pw'); // you signed in, opened it, or trusted its key
+  assert.equal(await down(t), refused);
+  assert.equal(bridge.connects.length, 2);
+});
+
+test('a_computer_never_reached_waits_longer_each_time_and_one_that_answered_keeps_the_usual_backoff', async () => {
+  const bridge = fakeBridge();
+  bridge.answers = [new Error('Timed out reaching 10.255.255.1:22.')];
+  let now = 1_000;
+  const t = bridgeTransport(bridge, { id: 'held-far', kind: 'ssh' }, { now: () => now });
+  await down(t);
+  now += (HOLD_MS[0] ?? 0) - 1;
+  await down(t);
+  assert.equal(bridge.connects.length, 1, 'held for the first minute');
+  now += 1;
+  await down(t);
+  assert.equal(bridge.connects.length, 2);
+  now += (HOLD_MS[1] ?? 0) - 1;
+  await down(t);
+  assert.equal(bridge.connects.length, 2, 'then five minutes');
+
+  const srv = fakeServer();
+  const b2 = fakeBridge();
+  b2.answers = [{ kind: 'ssh', port: 5003, token: 't', name: 'Mac' }, new Error('Timed out reaching mac:22.')];
+  const t2 = bridgeTransport(b2, { id: 'answered-once', kind: 'ssh' }, { fetch: srv.fetch, now: () => now });
+  const ctl = new AbortController();
+  const f = first(t2.connect(params, ctl.signal));
+  await new Promise((r) => setImmediate(r));
+  srv.streams.at(-1)?.frame(null, welcome());
+  await f;
+  ctl.abort();
+  await down(t2);
+  await down(t2);
+  assert.equal(b2.connects.length, 3, 'away for now, not held: every retry asks');
+});
+
+test('a_grid_computer_is_never_held', async () => {
+  const bridge = fakeBridge();
+  bridge.answers = [new Error('Signed out of wisp Cloud: sign in to the grid again')];
+  const t = bridgeTransport(bridge, { id: 'held-grid', kind: 'grid' }, { now: () => 5 });
+  await down(t);
+  await down(t);
+  assert.equal(bridge.connects.length, 2);
+});
+
+// Leftover of R2-08: the holds lived in memory, so an app started again tried each held computer again (a computer that
+// needs a password: a new SSH connect on every start). They are kept, bounded, and read back at the next start.
+test('a_hold_outlives_the_app_and_a_release_or_an_answer_drops_it_from_the_store', async () => {
+  const store = new Map<string, string>();
+  const storage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) };
+  keepHolds(storage);
+  const refused = 'Authentication failed: the machine refused this phone’s key and the password.';
+  const bridge = fakeBridge();
+  bridge.answers = [new Error(refused)];
+  await down(bridgeTransport(bridge, { id: 'kept-pw', kind: 'ssh' }, { now: () => 1_000 }));
+  const keptOf = (): unknown => (JSON.parse(store.get(HOLDS_KEY) ?? '[]') as [string, unknown][]).find(([id]) => id === 'kept-pw')?.[1];
+  assert.deepEqual(keptOf(), { until: null, reason: refused, fails: 1 }, 'for good: until null');
+  // the next start: a fresh copy of the module (its own empty holds) reads them back and asks nothing
+  const next = (await import(`../src/transport.ts?run=${Date.now()}`)) as typeof import('../src/transport.ts');
+  next.keepHolds(storage);
+  const again = fakeBridge();
+  const t = next.bridgeTransport(again, { id: 'kept-pw', kind: 'ssh' }, { now: () => 2_000 });
+  assert.equal(await down(t), refused);
+  assert.equal(again.connects.length, 0, 'held from the start: the native side was never asked');
+  next.releaseHold('kept-pw'); // you signed in
+  assert.equal(keptOf(), undefined, 'released: not kept');
+  // a broken store is no hold
+  store.set(HOLDS_KEY, '{nope');
+  assert.doesNotThrow(() => keepHolds(storage));
+  keepHolds(undefined);
 });

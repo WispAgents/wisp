@@ -8,10 +8,8 @@ import static org.junit.Assume.assumeTrue;
 
 import java.nio.file.Files;
 import java.nio.file.Paths;
-import java.security.Security;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
-import org.bouncycastle.jce.provider.BouncyCastleProvider;
 import org.junit.BeforeClass;
 import org.junit.Test;
 
@@ -24,8 +22,9 @@ import org.junit.Test;
 public class TunnelTest {
     @BeforeClass
     public static void bc() {
-        Security.removeProvider("BC");
-        Security.insertProviderAt(new BouncyCastleProvider(), 1);
+        // FakeSshd (MINA: the computer's side, not the phone's) finds its algorithms in a JVM-wide BouncyCastle
+        java.security.Security.addProvider(new org.bouncycastle.jce.provider.BouncyCastleProvider());
+        Bc.ready(); // the phone's own path: the full BouncyCastle beside the platform's, never swapped
     }
 
     private static Tunnel tunnel(String keyFile, List<String> lines, Tunnel.HostKeys hk) throws Exception {
@@ -82,6 +81,32 @@ public class TunnelTest {
             assertEquals(String.join("\n", ok), "ready", tn2.state());
             assertEquals(sshd.fingerprint(), known.get("127.0.0.1:" + sshd.port()));
             tn2.stop();
+        }
+    }
+
+    // R2-12: a wrong password took 33 s to say so. sshj sent it again through keyboard-interactive after the server
+    // refused it, and macOS sshd never answers that second ask: sshj waited out its 30 s timeout. The password goes
+    // once; keyboard-interactive only for a server that offers no "password" method.
+    @Test
+    public void aWrongPasswordIsSentOnceAndKeyboardInteractiveOnlyWhenThereIsNoPasswordMethod() throws Exception {
+        try (FakeSshd sshd = new FakeSshd("hunter2", FakeSshd.ec()).keyboardInteractive()) {
+            List<String> lines = new CopyOnWriteArrayList<>();
+            Tunnel tn = Reach.tunnel("127.0.0.1", sshd.port(), "me", "wrong", sshd.wispPort, "#!/bin/sh", FakeSshd.ec(), new HostTrust(new HostTrust.MapKnown(), sshd.fingerprint()), lines::add);
+            tn.start();
+            waitFor(lines, "@@wisp fail");
+            assertEquals("failed", tn.state());
+            assertTrue(String.join("\n", lines), lines.stream().anyMatch(l -> l.startsWith("@@wisp fail ssh Authentication failed")));
+            assertEquals("the password went once", 1, sshd.passwordTries.get());
+            tn.stop();
+        }
+        try (FakeSshd sshd = new FakeSshd("hunter2", FakeSshd.ec()).keyboardInteractiveOnly()) {
+            List<String> ok = new CopyOnWriteArrayList<>();
+            Tunnel tn = Reach.tunnel("127.0.0.1", sshd.port(), "me", "hunter2", sshd.wispPort, "#!/bin/sh", FakeSshd.ec(), new HostTrust(new HostTrust.MapKnown(), sshd.fingerprint()), ok::add);
+            tn.start();
+            waitFor(ok, "@@wisp open", 1);
+            assertEquals(String.join("\n", ok), "ready", tn.state());
+            assertEquals("asked through keyboard-interactive", 1, sshd.passwordTries.get());
+            tn.stop();
         }
     }
 

@@ -2,9 +2,10 @@
 // idle, floats and glances around while a job runs, hops while asking, and closes its eyes while
 // paused (css/home.css, by `data-state`; reduced motion stills it). Colours are tokens: the body
 // glows in its member's colour (--pc-*), the face in --spirit-*.
-import { Match, Show, Switch, createUniqueId, type JSX } from 'solid-js';
+import { Match, Show, Switch, createEffect, createUniqueId, on, onCleanup, onMount, type JSX } from 'solid-js';
+import { animateOnScreen, refreshOnScreen } from '../core/on-screen.ts';
 import type { KitProps } from '../core/props.ts';
-import { BEHIND, BODY, TOP, blinkDelay, parseSpirit, type SpiritParts } from './spirit-shape.ts';
+import { BEHIND, BODY, TOP, parseSpirit, type SpiritParts } from './spirit-shape.ts';
 
 export type SpiritState = 'idle' | 'live' | 'asks' | 'sleep';
 
@@ -100,17 +101,31 @@ function Extra(p: { readonly kind: SpiritParts['extra']; readonly top: number })
 export function Spirit(props: SpiritProps): JSX.Element {
   const p = (): SpiritParts => parseSpirit(props.code, props.seed ?? '');
   const grad = createUniqueId();
+  // its breathing and blinking run only while it's on screen and the page is shown (R2-06: a long list of avatars)
+  let svg: SVGSVGElement | undefined;
+  onMount(() => {
+    if (svg) onCleanup(animateOnScreen(svg));
+  });
+  createEffect(
+    on(
+      () => props.state,
+      () => {
+        if (svg) refreshOnScreen(svg);
+      },
+      { defer: true },
+    ),
+  );
   const top = (): number => TOP[p().shape];
   const behind = (): boolean => !props.small && BEHIND.has(p().extra);
   return (
     <svg
+      ref={(el) => (svg = el)}
       id={props.id}
       viewBox="0 0 64 64"
       data-kit="spirit"
       data-part={props.part ?? 'ui.spirit'}
       data-state={props.state ?? 'idle'}
       data-color={p().color}
-      style={{ '--k-blink': `${blinkDelay(props.code ?? props.seed ?? '')}s` }}
       role={props.label ? 'img' : undefined}
       aria-label={props.label}
       aria-hidden={props.label ? undefined : 'true'}

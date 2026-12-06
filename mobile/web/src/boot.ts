@@ -20,10 +20,12 @@
 import { browserHistory, createClient, indexedDBPersist, sameNav, untracked, uuidv7, type Client, type ClientOptions, type IdbFactory, type IdbKeyRangeStatic, type Target, type WindowLike } from '@wisp/client';
 import { androidPlatform, iosPlatform, nativeSeams, type Platform, type PlatformWindow } from '@wisp/shell/platform';
 import { COMPUTERS_VIEW, intentOf } from '@wisp/shell/pure';
+import { closeMenus, closeTopLayer } from '@wisp/ui/pure';
 import { capacitorBridge, exposePlugins, type CapacitorLike, type NativeBridge } from './bridge.ts';
 import { migrateV1, type StorageLike } from './migrate.ts';
+import { keepHolds } from './transport.ts';
 import { startHome } from './launch.ts';
-import { followComputers, phonePeers } from './peers.ts';
+import { followComputers, phonePeers, PHONE } from './peers.ts';
 
 export type PhoneWindow = PlatformWindow &
   WindowLike & {
@@ -91,8 +93,11 @@ export async function bootPhone(o: PhoneOptions): Promise<Phone> {
   void persist.persist?.get('nav', 'last').catch(() => undefined);
   await migrateV1(w.localStorage, bridge).catch((err: unknown) => o.client?.warn?.('v1 computers not copied', String(err)));
   const computers = await bridge.list();
+  keepHolds(w.localStorage); // R2-08's holds from the last run: a computer that needs a password isn't tried at start
   const home = startHome(computers, w.localStorage);
-  const client = createClient({ history: browserHistory(w), ...persist, width: w.innerWidth, ...o.client, clientId: clientIdOf(w.localStorage), build: o.build, home });
+  // only the Current computer's rows load and sync (R1-05/R1-06); `phone` (no computer yet) never syncs, so a command
+  // for it is refused rather than kept in the outbox for good (R1-04)
+  const client = createClient({ history: browserHistory(w), ...persist, width: w.innerWidth, ...o.client, clientId: clientIdOf(w.localStorage), build: o.build, home, rows: 'home', localOnly: [PHONE] });
   await o.createShell?.(client, platform, bridge);
   await client.start(await phonePeers(bridge, computers));
   followComputers(client, bridge, client.scope, computers);
@@ -101,8 +106,11 @@ export async function bootPhone(o: PhoneOptions): Promise<Phone> {
   // a Back gesture's commit that no native Back follows (the iPhone's edge swipe): the same Back as Android's (ADR-0165)
   client.scope.add(platform.onBack((e) => void (e.phase === 'commit' && back(client, bridge, o.tasksReady))));
   const hidden = (): void => {
-    if (w.document.visibilityState === 'hidden') void client.flush();
-    else client.peers.resume();
+    if (w.document.visibilityState === 'hidden') {
+      // Home with a menu open: it doesn't outlive the app going behind (R2-01)
+      closeMenus(w.document);
+      void client.flush();
+    } else client.peers.resume();
   };
   w.document.addEventListener('visibilitychange', hidden);
   client.scope.add(() => w.document.removeEventListener('visibilitychange', hidden));
@@ -120,7 +128,9 @@ export function openOnComputers(client: Pick<Client, 'nav' | 'views'>): void {
 
 /** Back closes what's open (a held page such as New task, an overlay, the side, a task); with nothing left the app goes behind. On Computers while
  *  Tasks can't open yet (no computer opened and connected) it goes behind too: Back never lands on Tasks early. */
-export function back(client: Pick<Client, 'nav'>, bridge: Pick<NativeBridge, 'leave'>, tasksReady?: () => boolean): void {
+export function back(client: Pick<Client, 'nav'>, bridge: Pick<NativeBridge, 'leave'>, tasksReady?: () => boolean, closeTop: () => boolean = () => closeTopLayer()): void {
+  // an open menu, sheet or dialog takes it first: Back closes only that, never also the page or the app (R2-01)
+  if (closeTop()) return;
   // a page that isn't a navigation of its own (New task over the list) takes it first: Back closes it, never the app
   if (client.nav.takeBack?.()) return;
   const before = untracked(client.nav.nav);

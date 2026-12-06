@@ -1,0 +1,25 @@
+/* The side panel's Changes in a phone's sheet on Android (audit E #3, R2-13, R3-05): loaded with Changes' chunk, every
+   rule under :root[data-platform='android'], so the browser's panel is unchanged and the phone's first screen doesn't carry it. */
+@layer reset, tokens, kit, plugins;
+
+@layer kit {
+  /* audit E #3: a phone's changed file (v1 panel.css .side-panel.stacked): the name alone on its line, whole, and
+     (two rows of one column, nothing wrapping) Stage · Viewed · ⋯ with the counts last on the line under it, from under the name. On one line the actions took 285
+     of 328 px and the name read "ex." under the +1. */
+  /* R2-13: the side panel's Changes on a phone: the sheet's own surface (no white card inside it), no Stage / Viewed (a
+     desktop review flow: Commit takes every change), the base said in the PR tab (Open file… fit on one line), and
+     Commit the platform's filled button */
+  :root[data-platform='android'] [data-part~='phone.side.sheet'] [data-part~='side.panel'],
+  :root[data-platform='android'] [data-part~='phone.side.sheet'] [data-kit='cx-head'] { background: var(--surface-c1); }
+  :root[data-platform='android'] [data-part~='phone.side.sheet'] [data-kit='cx-acts'] > [data-kit='cx-stage'],
+  :root[data-platform='android'] [data-part~='phone.side.sheet'] [data-kit='cx-acts'] > [data-kit='cx-viewed'],
+  :root[data-platform='android'] [data-part~='phone.side.sheet'] [data-kit='cx-sum'] > [data-kit='cx-vs'] { display: none; }
+  :root[data-platform='android'] [data-part~='phone.side.sheet'] [data-kit='cx-cm-field'] { height: var(--button-h); border-radius: var(--radius-pill); }
+  :root[data-platform='android'] [data-part~='phone.side.sheet'] [data-kit='cx-cm-go'] { height: var(--button-h); padding: var(--space-0) var(--space-6); border: 0; border-radius: var(--radius-pill); background: var(--primary); color: var(--on-primary); }
+  /* R3-05: with Stage and Viewed gone a file's head is one line again: the name (cut short), then ✎ ⋮ and its count; on
+     two rows the second held only those, under an empty half */
+  :root[data-platform='android'] [data-part~='phone.side.sheet'] [data-kit='cx-acts'] { min-height: var(--space-0); padding-left: var(--space-1); }
+  :root[data-platform='android'] [data-part~='phone.side.sheet'] [data-kit='cx-acts'] > [data-kit='cx-stage'][data-none] { width: var(--space-0); }
+  :root[data-platform='android'] [data-part~='phone.side.sheet'] [data-kit='cx-acts'] > [data-kit='cx-n'] { order: 1; }
+  :root[data-platform='android'] [data-part~='phone.side.sheet'] [data-kit='cx-acts'] > [data-kit='cx-n']:first-child { margin-left: auto; }
+}

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createClient, type SessionId } from '@wisp/client';
-import { capacitorBridge, exposePlugins, type CapacitorLike } from '../src/bridge.ts';
+import { capacitorBridge, exposePlugins, sshFailure, type CapacitorLike } from '../src/bridge.ts';
 import { back } from '../src/boot.ts';
 import { fromV1, migrateV1 } from '../src/migrate.ts';
 import { PHONE } from '../src/peers.ts';
@@ -156,5 +156,39 @@ test('a held page lets an overlay over it close first, and an in-app Back asks t
   client.nav.navigate({ t: 'back' });
   assert.equal(open, false, 'a back intent (keys, a button) closes New task as the swipe does');
   stop?.();
+  client.dispose();
+});
+
+test('an_ssh_failure_reads_as_its_reason: the key refused asks for the password, the rest in plain words (R1-02)', () => {
+  // Tunnel.java's messages, as the connect's rejection (and the peer's status) carries them
+  assert.equal(sshFailure('Authentication failed: the machine refused this phone’s key.'), 'password');
+  assert.equal(sshFailure('Authentication failed: the machine refused this phone’s key and the password.'), 'wrongPassword');
+  assert.equal(sshFailure('@@wisp fail ssh Authentication failed: the machine refused this phone’s key.'), 'password');
+  assert.equal(sshFailure('Couldn’t resolve studio.local.'), 'noHost');
+  assert.equal(sshFailure('Connection refused by 10.0.2.2:22.'), 'refused');
+  assert.equal(sshFailure('Timed out reaching 10.255.255.1:22.'), 'unreachable');
+  assert.equal(sshFailure('10.255.255.1 is unreachable from this phone.'), 'unreachable');
+  assert.equal(sshFailure('This computer’s key changed: it is now SHA256:abc.'), 'keyChanged');
+  assert.equal(sshFailure('wisp didn’t start: exit 127'), 'other');
+});
+
+// R2-01: with a menu, sheet or dialog open, Back closed it AND went back a page (from the Tasks ⋮ menu, out of the app)
+test('Back with a menu, sheet or dialog open closes only that: no page back, never out of the app', () => {
+  const bridge = fakeBridge();
+  const client = createClient({ clientId: 'p', build: 'test', home: PHONE, width: 390 });
+  client.nav.navigate({ t: 'openTask', id: 'ssh-a:s1' as SessionId });
+  let layers = 2; // a Stop dialog over the task's ⋮ sheet
+  const closeTop = (): boolean => layers > 0 && (layers--, true);
+  back(client, bridge, undefined, closeTop);
+  back(client, bridge, undefined, closeTop);
+  assert.equal(layers, 0, 'each Back closed one overlay');
+  assert.equal(client.nav.nav().main.kind, 'task', 'and the task stayed open under them');
+  back(client, bridge, undefined, closeTop);
+  assert.equal(client.nav.nav().main.kind, 'home', 'nothing open: Back closes the task');
+  layers = 1; // the Tasks ⋮ menu on the list
+  back(client, bridge, undefined, closeTop);
+  assert.equal(bridge.leaves, 0, 'the menu closed and the app stayed');
+  back(client, bridge, undefined, closeTop);
+  assert.equal(bridge.leaves, 1);
   client.dispose();
 });

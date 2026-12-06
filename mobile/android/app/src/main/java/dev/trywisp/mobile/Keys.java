@@ -154,7 +154,7 @@ public final class Keys {
     }
 
     public synchronized Info create(String name) throws GeneralSecurityException, IOException {
-        KeyPair kp = KeyPairGenerator.getInstance("Ed25519", "BC").generateKeyPair();
+        KeyPair kp = KeyPairGenerator.getInstance("Ed25519", Bc.NAME).generateKeyPair();
         return save(name, "phone", kp);
     }
 
@@ -183,7 +183,7 @@ public final class Keys {
         byte[] pub = vault.get(PREFIX + id + "/pub");
         byte[] priv = vault.get(PREFIX + id + "/priv");
         if (pub == null || priv == null) throw new IOException("That key is damaged.");
-        KeyFactory kf = KeyFactory.getInstance(p.getProperty("alg", "Ed25519"), "BC");
+        KeyFactory kf = KeyFactory.getInstance(p.getProperty("alg", "Ed25519"), Bc.NAME);
         return new KeyPair(kf.generatePublic(new X509EncodedKeySpec(pub)), kf.generatePrivate(new PKCS8EncodedKeySpec(priv)));
     }
 

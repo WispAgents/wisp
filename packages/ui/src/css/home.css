@@ -66,7 +66,9 @@
   [data-kit='spirit'][data-color='orange'] { --k-pc: var(--pc-orange); }
   [data-kit='spirit'][data-color='indigo'] { --k-pc: var(--pc-indigo); }
   [data-kit='spirit-float'], [data-kit='spirit-eyes'], [data-kit='spirit-pupil'], [data-kit='spirit-scan'], [data-kit='spirit-beacon'], [data-kit='spirit-halo'], [data-kit='spirit-bolt'] { transform-box: fill-box; transform-origin: center; }
-  [data-kit='spirit'][data-state='idle'] [data-kit='spirit-float'] { animation: kit-sp-breathe 4.8s var(--ease) infinite; transform-origin: 50% 90%; }
+  /* R2-06: idle and asleep, the whole spirit breathes (a transform on the svg itself: the compositor's, no repaint), and
+     it blinks for a moment when Spirit's timer sets data-blink (core/on-screen.ts), not through an endless keyframe */
+  [data-kit='spirit'][data-state='idle'] { animation: kit-sp-breathe 4.8s var(--ease) infinite; transform-origin: 50% 90%; }
   [data-kit='spirit'][data-state='live'] { filter: drop-shadow(0 0 var(--space-3) color-mix(in srgb, var(--k-sp-b) 55%, transparent)); }
   [data-kit='spirit'][data-state='live'] [data-kit='spirit-float'] { animation: kit-sp-float 2.4s ease-in-out infinite; }
   [data-kit='spirit'][data-state='live'] [data-kit='spirit-pupil'] { animation: kit-sp-glance 3.2s ease-in-out infinite; }
@@ -74,18 +76,18 @@
   [data-kit='spirit'][data-state='live'] [data-kit='spirit-beacon'], [data-kit='spirit'][data-state='live'] [data-kit='spirit-bolt'] { animation: kit-sp-beacon 1.2s ease-in-out infinite; }
   [data-kit='spirit'][data-state='asks'] [data-kit='spirit-float'] { animation: kit-sp-hop 1.6s var(--ease) infinite; transform-origin: 50% 100%; }
   [data-kit='spirit'][data-state='sleep'] { opacity: 0.8; }
-  [data-kit='spirit'][data-state='sleep'] [data-kit='spirit-float'] { animation: kit-sp-breathe 7s ease-in-out infinite; transform-origin: 50% 90%; }
-  [data-kit='spirit']:not([data-state='sleep']) [data-kit='spirit-eyes'] { animation: kit-sp-blink 5.5s infinite; animation-delay: var(--k-blink, 0s); }
-  [data-kit='spirit-halo'] { animation: kit-sp-halo 3.6s ease-in-out infinite; }
+  [data-kit='spirit'][data-state='sleep'] { animation: kit-sp-breathe 7s ease-in-out infinite; transform-origin: 50% 90%; }
+  [data-kit='spirit'][data-state][data-blink]:not([data-state='sleep']) [data-kit='spirit-eyes'] { animation: kit-sp-blink 0.24s; }
+  [data-kit='spirit'][data-state='live'] [data-kit='spirit-halo'], [data-kit='spirit'][data-state='asks'] [data-kit='spirit-halo'] { animation: kit-sp-halo 3.6s ease-in-out infinite; }
   @keyframes kit-sp-breathe { 0%, 100% { transform: scale(1, 1); } 50% { transform: scale(1.03, 0.97); } }
   @keyframes kit-sp-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6%); } }
   @keyframes kit-sp-glance { 0%, 40%, 100% { transform: translateX(0); } 50%, 70% { transform: translateX(8%); } 80%, 90% { transform: translateX(-8%); } }
   @keyframes kit-sp-scan { from { transform: translateX(0); } to { transform: translateX(260%); } }
   @keyframes kit-sp-beacon { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
   @keyframes kit-sp-hop { 0%, 60%, 100% { transform: translateY(0); } 30% { transform: translateY(-12%); } }
-  @keyframes kit-sp-blink { 0%, 94%, 100% { transform: scaleY(1); } 97% { transform: scaleY(0.1); } }
+  @keyframes kit-sp-blink { 0%, 100% { transform: scaleY(1); } 50% { transform: scaleY(0.1); } }
   @keyframes kit-sp-halo { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4%); } }
   @media (prefers-reduced-motion: reduce) {
-    [data-kit='spirit'] [data-kit='spirit-float'], [data-kit='spirit'] [data-kit='spirit-eyes'], [data-kit='spirit'] [data-kit='spirit-pupil'], [data-kit='spirit'] [data-kit='spirit-scan'], [data-kit='spirit'] [data-kit='spirit-beacon'], [data-kit='spirit'] [data-kit='spirit-bolt'], [data-kit='spirit'] [data-kit='spirit-halo'] { animation: none; }
+    [data-kit='spirit'], [data-kit='spirit'] [data-kit='spirit-float'], [data-kit='spirit'] [data-kit='spirit-eyes'], [data-kit='spirit'] [data-kit='spirit-pupil'], [data-kit='spirit'] [data-kit='spirit-scan'], [data-kit='spirit'] [data-kit='spirit-beacon'], [data-kit='spirit'] [data-kit='spirit-bolt'], [data-kit='spirit'] [data-kit='spirit-halo'] { animation: none; }
   }
 }

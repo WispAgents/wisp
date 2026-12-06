@@ -5,6 +5,83 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+
+- **Phone app: closing the keyboard over a sheet no longer flashes a white strip under the scrim** (light theme, Crew →
+  Add member). While a sheet or dialog dims the page, the page's own background is dimmed with it.
+- **Phone app: the first pull to refresh after opening the app draws its indicator.** The list's phone code now loads
+  with the phone look, before the first list draws.
+- **Phone app: a turn whose only step was a tool with no count says "Activity" in its footer chip**, not a bare ›.
+- **A stopped turn no longer ends on "Background work finished, wrapping up"**: the wait lines after its last step are
+  dropped, since the stop ended that work.
+- **Phone app: no "X joined your crew · Open" toast while X's page is already open**, and it goes when you open them.
+  A stopped run's notice says "… stopped" instead of "… is ready" (the task's row now says its last run was stopped).
+
+- **Phone app: a fast fling down a long task list no longer blanks it for a second.** The list draws the rows in
+  view first and the rows ahead once the fling slows, never reads the page's layout mid-fling, and shows placeholder
+  rows on every phone (one with a stylus or a mouse too).
+- **Phone app: Add member slides its sheet up first,** then brings the keyboard up into its Name field, instead of the
+  keyboard over the bare page and the sheet seen half scrolled.
+- **Phone app: closing the keyboard leaves no white band;** the strip it leaves shows the page's (or the sheet's scrim's)
+  colour until the page has redrawn.
+- **Phone and browser: a turn's step counts agree.** The harness's "Waiting on a background task" lines show but no
+  longer count as tools or actions.
+- **Phone app: a finished task's notification says its answer** when the computer sends no preview, instead of "Ready
+  for review".
+- **Phone app: small things.** *All projects* no longer truncates with room to spare, a long task title keeps a gap
+  before its ⋮, and Select's icon is a list to pick from rather than a ticked box.
+- **Phone app: sheets and dialogs open without a jump,** Back from a Settings page goes back to Settings, and a long
+  list flung fast shows placeholder rows instead of going blank.
+- **Phone app: an answer's long-press lists every action again,** an older answer's ⋮ ends its line instead of
+  sitting alone on one, and the Changes sheet's tabs, Open file… and file header fit the screen.
+- **Phone app: an unreachable computer says so.** It turns Offline in about 15 s, opening it says "Couldn't reach
+  it", and Show tasks from marks offline computers.
+- **Phone app: notifications name the project and say the answer,** and no toast shows for the task already open.
+- **Phone app: clearer words and headers.** wisp Cloud everywhere, a Select icon that isn't a ✓, computer rows on one
+  line, All computers says where each task runs, Crew's title matches the other tabs, no second + on the landscape
+  rail, and Add member opens already drawn, without desktop words.
+- **Phone app: live dots pulse in steps,** using far less CPU while a task runs.
+- **Phone app: the Changes panel fits the phone.** No desktop-only buttons, a full-width commit field and button,
+  and the comment button shows only on the line you tap instead of floating over the code.
+- **Phone app: the status bar dims with the screen under a sheet or dialog,** and the bottom bar hides under a dialog
+  only while the keyboard is up.
+- **Phone app: plainer words.** "Using ToolSearch" reads "Finding tools", step counts say "Read 1 file", the running
+  timer counts whole seconds, Settings shows a cloud for a wisp Cloud computer, Crew shows which computer it's on,
+  and the latest answer's ⋮ menu no longer repeats the buttons beside it.
+- **Phone app: Add a wisp Cloud account sits under wisp Cloud,** Continue with Google is an outlined button, and
+  closing Settings no longer leaves a focus ring on your avatar.
+- **Phone app: a computer whose SSH keeps failing stays on hold after the app restarts,** instead of retrying at once.
+- **Phone app: fast scrolling no longer shows blank rows** in long lists.
+- **Phone app: Back closes only the menu, sheet or dialog that's open.** It also went back a page, and from the Tasks
+  ⋮ menu it left the app. A menu left open no longer stays open after you go Home and come back.
+- **Phone app: crew faces stop animating when you can't see them.** A long list of tasks with crew avatars kept the
+  phone busy (about 130% CPU while idle); now only the faces on screen breathe and blink, and none while the app is in
+  the background.
+- **Android app: the Add crew member sheet keeps its shape with the keyboard.** It opened scrolled to its bottom, its
+  buttons sat under the keyboard while you typed a name, and after the keyboard closed half of it went blank.
+- **Phone app: Tasks and Crew stay on your Current computer when another one can't connect.** Tapping an unreachable
+  computer switched them to it, with no tasks.
+- **Phone app: *Show tasks from* another computer opens it.** It said that computer had no tasks; now it switches to
+  it once it connects (the title says it's opening meanwhile), and *All computers* loads every online computer's tasks,
+  showing a loading state instead of "No tasks yet" while they come.
+- **Android app: SSH no longer briefly swaps out Android's own crypto provider**, which could break the app's secure
+  connections if a page loaded at that moment.
+- **Android app: you hear when a cloud task finishes, even with wisp in the background.** While a task on the opened
+  cloud computer is running or waiting for you, wisp stays up with a "Watching 1 task on Your cloud wisp" notice, and
+  taps on its notifications open the task. It asks for notification permission the first time you send a task, and
+  goes away once nothing is left to watch.
+- **Phone app: idle crew faces cost almost nothing.** Faces in lists and cards now only blink now and then; three on
+  screen used about 1,140 CPU ticks per 10 s on the emulator, now about 180.
+- **Phone app: a computer that can't be reached or wants a password stops being retried in a loop.** One that wants
+  your password (or refused it) waits until you act; one that never answered waits 1, then 5, then 15 minutes. The
+  background notice says *Connecting* only while it really is connecting.
+- **Phone app: tapping a changed file in an answer opens its diff**, and the *Open in editor* links that did nothing on
+  a phone are gone (iPhone look too).
+- **iPhone app: the Add computer sheet fits on small screens**, with the Add button in view and iOS-style form rows.
+- **Phone app: signing in to an SSH computer is quicker to follow.** The password field is focused when the dialog
+  opens, it says *Signing in…* at once, a wrong password is reported in about 4 seconds instead of 34, and the bottom
+  bar no longer rides above the keyboard.
+
 ### Changed
 
 - **The Mac app opens without a warning.** From 1.0.0-alpha.29 it's signed with a Developer ID and notarized by
@@ -59,6 +136,52 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Android app: opens faster.** The SSH crypto library loads only when you use SSH, not at every start (it held
+  the page up by up to 2 s and doubled start-up CPU on a debug build), the app ships a start-up profile so Android compiles its start ahead of time,
+  and the task page's code loads at your first touch instead of right at start (81 files read at start instead
+  of 160).
+- **Phone app: the first screen leads with wisp Cloud.** *Continue with GitHub* and *Google*
+  are full-width, the first one filled, with *Add a computer you already run wisp on* under them. Sign-in opens in a
+  Custom Tab over the app on Android and closes by itself once you allow it, and the code to match is large, in mono,
+  on its own line. The launch screen no longer leaves a grey circle as it fades.
+- **Phone app: switching back to a computer paints at once.** The computer that stops being Current leaves memory but
+  keeps its saved rows, which are read again when you switch back to it.
+- **Phone app: one word for a task that is running.** The list said *Starting up* while the task page said *working*;
+  both now say *Working* until the first step shows.
+- **Phone app (Android): bars and window follow the theme.** Status and navigation bars, and the window behind the
+  page, take wisp's light or dark (also in landscape and on resume, with no dark-on-dark icons after the phone's own
+  mode flips). New task's prompt brings the keyboard up.
+- **Phone app: sheets and forms.** A sheet no longer scrolls sideways (a grey bar above the gesture bar), an error
+  replaces the field's hint instead of pushing the sheet up, Add crew member is a bottom sheet with an inline *Give
+  them a name* instead of the browser's bubble, and the tap highlight is gone.
+- **Phone app: Computers.** Each computer's state sits under its name, so long names no longer cut off, and the SSH
+  line can take two lines; the ⋮ menu's divider shows instead of an empty gap; the Remove dialog mentions the saved
+  key only for a computer that connected; a toast no longer covers New task's header.
+- **iPhone look.** Computers is an inset grouped screen (grey behind, white cells, HIG gaps), Send is the filled
+  arrow-up circle, the side panel's segments share the bar instead of scrolling sideways, and alerts are opaque.
+
+- **Send doesn't wait on the usage check.** New task and the reply box ask *Ask near the limit* ahead, as they open
+  or as you type, so Send goes in its first frame instead of spinning 2–5 s on a cloud computer; near your line you
+  still get the row asking first (ADR-0177).
+- **Phone app: Crew and Stuff need a computer, like Tasks.** With none open they say *Open a computer first* instead
+  of showing another computer's crew, and a crew member or file added with no computer no longer sits unsent forever.
+- **Phone app: every screen shows the Current computer only.** Crew no longer lists another saved computer's crew, and
+  the app no longer loads and syncs every saved computer in the background at start: only the Current one, the others
+  when you open them.
+- **iPhone app: the Add computer sheet follows iOS.** The fields sit in an inset group with room between them, the
+  explanation right under the group, and **Add** is a full-width button under it.
+- **Phone app: Send on New task answers at once.** With a project from another computer, New task closes and a toast
+  says it's being set up there for as long as the clone takes; the task opens when it starts only if you're still
+  there (otherwise the toast offers **Open**), and a failure says why and puts your words back.
+- **Phone app: Tasks opens the computer marked Current.** It said *Open a computer first* while the Computers list
+  showed it *Current · Online*. Your first wisp Cloud sign-in now opens the cloud computer, so it works from the first open.
+- **Phone app: Connect over SSH asks for your password.** When the computer refuses the phone's key, tapping it asks
+  for the password once (it adds the phone's key and isn't kept); a wrong password, an address that can't be found or
+  reached, or a refused connection now says so on the computer's row.
+- **Phone app: the SSH address is typed as is.** The keyboard no longer capitalises or corrects it (`you@host`
+  stayed `You@host`).
+- **Phone app: tapping a computer that can't be reached keeps Current where it was.** The row shows *Connecting*,
+  and the computer becomes Current only once it connects.
 - **Android early access no longer emails a link that doesn't open yet.** A grid whose Play testers are an email
   list it fills by hand sets `earlyAccess.android.byHand`: a request is kept with no email and no link (the app and
   site say the link comes once you're on the testers list), and `wisp-grid early-access added EMAIL…` emails each

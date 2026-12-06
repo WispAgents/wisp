@@ -77,6 +77,9 @@
     padding-bottom: var(--safe-bottom);
     background: var(--surface-c2);
   }
+  /* R2-12: under a dialog the bar would ride the keyboard (the page shrinks over it): hidden, its space kept, while the
+     keyboard is up only (body[data-keyboard], the app's keyboard.ts); without it the bar stays under the scrim */
+  :root[data-platform='android'] body[data-dialog][data-keyboard] [data-kit='nav-bar'] { visibility: hidden; }
   :root[data-platform='android'] [data-kit='nav-item'] {
     flex: 1 1 0;
     min-width: 0;
@@ -231,7 +234,8 @@
   :root[data-platform='android'] [data-kit='app-bar'][data-collapsed] { background: var(--surface-c2); }
   /* the row under the bar (TopAppBar `below`): the Tasks list's project chip, its name in full, on the page's margin */
   :root[data-platform='android'] [data-kit='app-bar-below'] { display: flex; min-width: 0; padding: var(--space-0) var(--space-7) var(--space-4); }
-  :root[data-platform='android'] [data-kit='app-bar-below'] > [data-kit='p-select'] { max-width: 100%; }
+  /* R4-07: the chip alone in its row takes the row (the bar's 40vw cap, equal in weight and later, cut it to "All proj… 12") */
+  :root[data-platform='android'] [data-kit='app-bar-below'] > [data-kit='p-select'][data-where] { max-width: 100%; }
   :root[data-platform='android'] [data-kit='app-bar-row'] {
     display: flex;
     align-items: center;
@@ -245,7 +249,8 @@
     flex: 1 1 auto;
     min-width: 0;
     margin: var(--space-0);
-    padding-left: calc(var(--inset) - var(--bar-pad));
+    /* R4-07 (R1-25): its own gap before the actions, so a long title's … never touches the ⋮ */
+    padding: var(--space-0) var(--space-2) var(--space-0) calc(var(--inset) - var(--bar-pad));
     font: var(--type-title-l);
     overflow: hidden;
     white-space: nowrap;
@@ -297,6 +302,8 @@
   :root[data-platform='android'] [data-kit='app-bar-title-main'] > [data-text='control'] { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   :root[data-platform='android'] [data-kit='app-bar-title-main'] > [data-kit='icon'] { flex: none; transform: rotate(90deg); }
   :root[data-platform='android'] [data-kit='app-bar-title-logo'] { flex: none; width: var(--size-icon); height: var(--size-icon); object-fit: contain; }
+  /* R3-10: a tab's title reads the same size on every tab: Crew's over its computer is Tasks' and My Stuff's size */
+  :root[data-platform='android'] [data-kit='app-bar'][data-kind='root'] [data-kit='app-bar-title'][data-sub] [data-kit='app-bar-title-main'] { font: var(--type-title-l); }
   :root[data-platform='android'] [data-kit='app-bar-sub'] { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: var(--type-body-m); color: var(--on-surface-var); }
 
   /* the project selector in the Tasks bar (owner, 2026-11-15): an M3 filter chip with its menu arrow, 32 dp, 8 dp corners */
@@ -351,6 +358,9 @@
      words at once read as noise: the owner, 2026-12-03, "the computers tab is not clean") */
   :root[data-platform='android'] [data-kit='section'][data-segmented] > [data-kit='section-body'] > [data-kit='list-row'] [data-kit='list-row-title'] { color: var(--on-surface); font-weight: inherit; }
   :root[data-platform='android'] [data-kit='section'][data-segmented] [data-kit='list-row-pills'] [data-kit='pill-label'] { color: var(--on-surface-var); }
+  /* a computer's state at the head of its second line (R1-25): the line's own type and colour, the dot keeps its tone */
+  :root[data-platform='android'] [data-kit='section'][data-segmented] [data-kit='list-row-sub'] > [data-kit='pill'] { height: auto; padding: var(--space-0); gap: var(--space-2); color: inherit; font: inherit; letter-spacing: inherit; vertical-align: top; }
+  :root[data-platform='android'] [data-kit='section'][data-segmented] [data-kit='list-row-sub'] > [data-kit='pill'] [data-kit='pill-label'] { color: inherit; }
   :root[data-platform='android'] [data-kit='section'][data-segmented] [data-kit='list-row'][data-lead] > [data-kit='list-row-lead'] { height: var(--row-lead); border-radius: var(--radius-pill); background: var(--surface-c3); color: var(--on-surface); }
   :root[data-platform='android'] [data-kit='section'][data-segmented] [data-kit='list-row'][data-current][data-lead] > [data-kit='list-row-lead'] { background: var(--primary); color: var(--on-primary); }
   /* the tile that adds one (Add a cloud computer): the primary colour on its icon circle, its title a row's like the
@@ -389,6 +399,17 @@
      width too, and "Bump the retry li…" stopped at half the row over a short "8h". The time's width is the row's
      --k-time-w (composites/time-width.ts), 2.25rem until it is measured */
   :root[data-platform='android'] [data-kit='list-row'][data-layout='feed'][data-time] { --k-time-w: 2.25rem; }
+  /* R3-04: where a fling outruns the rows drawn, the list's spacers show rows to come (a title and a line under it,
+     at the planned row height, --k-vl-row) instead of an empty page; drawn by the compositor, no script */
+  /* R3-02: a live dot (a Working row's, a PR chip's) pulses in five steps a way, not every frame: a smooth pulse had the
+     phone composite the page 60 times a second while a task ran (~540 CPU ticks per 10 s on the emulator, ~120 stepped,
+     ~85 still). Off screen and in the background nothing is drawn anyway; reduced motion stills it (motion.css). */
+  :root[data-platform='android'] [data-live][data-kit$='dot'] { animation-timing-function: steps(5, jump-none); }
+  :root[data-platform='android'] [data-kit='virtual-list'][data-part~='feed'] > [data-kit='virtual-spacer'] {
+    background:
+      linear-gradient(var(--surface-c2) 0 0.75rem, transparent 0) 2.875rem 1.25rem / 55% var(--k-vl-row) repeat-y,
+      linear-gradient(var(--surface-c2) 0 0.625rem, transparent 0) 2.875rem 2.875rem / 35% var(--k-vl-row) repeat-y;
+  }
   /* the time's own width (the desktop's 64 px column took the title's room; the times still align at the end) */
   :root[data-platform='android'] [data-kit='list-row'][data-layout='feed'] > [data-kit='time'][data-column] { min-width: var(--space-0); }
   :root[data-platform='android'] [data-kit='list-row'][data-layout='feed'] > [data-kit='list-row-title'] { grid-column: 2 / 4; grid-row: 1; }
@@ -584,7 +605,7 @@
   :root[data-platform='android'] [data-kit='empty-state-icon'] > [data-kit='icon'] { width: var(--empty-icon); height: var(--empty-icon); }
   :root[data-platform='android'] [data-kit='empty-state-title'] { font: var(--type-title-l); color: var(--on-surface); }
   :root[data-platform='android'] [data-kit='empty-state'][data-compact] [data-kit='empty-state-title'] { font: var(--type-title-m); }
-  :root[data-platform='android'] [data-kit='empty-state-action'] [data-kit='button'] {
+  :root[data-platform='android'] [data-kit='empty-state-action']:not([data-wide]) [data-kit='button'] {
     height: var(--button-h);
     padding: var(--space-0) var(--button-pad);
     border: 0;
@@ -679,6 +700,10 @@
   :root[data-platform='android'] [data-kit='dialog'] > [data-kit='dialog-description'],
   :root[data-platform='android'] [data-kit='dialog'] > [data-kit='dialog-body'] { margin: var(--space-0); font: var(--type-body-m); letter-spacing: var(--track-body-m); color: var(--on-surface-var); }
   :root[data-platform='android'] [data-kit='dialog'] > [data-kit='dialog-description'] + [data-kit='dialog-body'] { margin-top: var(--dialog-gap); }
+  /* a text field in a dialog (Rename, an SSH computer's password): its label's notch is the dialog's surface, and the
+     body (it scrolls) leaves the label's top half room, which it clipped */
+  :root[data-platform='android'] [data-kit='dialog'] { --field-notch: var(--surface-c3); }
+  :root[data-platform='android'] [data-kit='dialog'] > [data-kit='dialog-body'] > [data-kit='field'][data-float]:first-child { margin-top: var(--space-3); }
   :root[data-platform='android'] [data-kit='dialog'] > [data-kit='dialog-body']:empty { display: none; }
   :root[data-platform='android'] [data-kit='dialog'] > [data-kit='dialog-foot'] { justify-content: flex-end; gap: var(--dialog-actions-gap); margin-top: var(--dialog-pad); }
   :root[data-platform='android'] [data-kit='dialog'] > [data-kit='dialog-foot'] > [data-kit='button'] {
@@ -699,7 +724,12 @@
 
   /* Sheet: the M3 modal bottom sheet. Up to 640 dp wide, 72 dp under the top at most, 28 dp top corners, the 32 × 4
      drag handle 22 dp from the top; it follows a drag down (--k-sheet-dy, the phone chunk) and springs back. */
-  :root[data-platform='android'] [data-kit='dialog-positioner'][data-sheet] { place-items: end center; padding: var(--sheet-top-gap) var(--space-0) var(--space-0); }
+  :root[data-platform='android'] [data-kit='dialog-positioner'][data-sheet] {
+    /* R4-02: a sheet's positioner never scrolls: sliding in (translateY from 100%) the sheet overflowed it and its first
+       focus scrolled it, so Add member showed its lower half, then snapped to its top. clip, unlike hidden, refuses a
+       script's scroll. */
+    place-items: end center; padding: var(--sheet-top-gap) var(--space-0) var(--space-0); overflow: clip;
+  }
   :root[data-platform='android'] [data-kit='sheet'] {
     width: min(var(--sheet-max-w), 100%);
     max-height: calc(100dvh - var(--sheet-top-gap));
@@ -715,6 +745,11 @@
     animation: k-android-sheet var(--dur-medium) var(--ease-emph-out);
   }
   :root[data-platform='android'] [data-kit='sheet'][data-dragging] { transition: none; }
+  /* a bare sheet (its view brings its own head and fills it: the crew editor, ADR-0141) is the sheet's full height, its
+     body a column that never scrolls itself, edge to edge: the view's own pane scrolls and its actions stay above the
+     keyboard as the window shrinks (R2-07, R2-10: the body scrolled too, under the keyboard, and lost its paint) */
+  :root[data-platform='android'] [data-kit='sheet'][data-bare] { height: calc(100dvh - var(--sheet-top-gap)); }
+  :root[data-platform='android'] [data-kit='sheet'][data-bare] > [data-kit='dialog-body'] { display: flex; flex-direction: column; padding: var(--space-0); overflow: hidden; }
   :root[data-platform='android'] [data-kit='sheet'] > [data-kit='sheet-handle'] {
     display: block;
     flex: none;
@@ -804,7 +839,9 @@
   :root[data-platform='android'] [data-kit='menu-item'][data-danger] > [data-kit='icon'],
   :root[data-platform='android'] [data-kit='menu-item'][data-danger][data-highlighted] { color: var(--error); }
   :root[data-platform='android'] [data-kit='menu-item'][data-disabled] { opacity: var(--state-disabled); }
-  :root[data-platform='android'] [data-kit='menu-separator'] { height: var(--hairline); margin: var(--menu-pad-y) var(--space-0); background: var(--outline-var); }
+  /* outline-variant is wisp's line, which vanished on the menu's tonal surface: the divider read as an empty 17 dp gap
+     above Remove (R1-22); M3's outline-variant is a visible grey on surface-container, so it's mixed from on-surface */
+  :root[data-platform='android'] [data-kit='menu-separator'] { height: var(--hairline); margin: var(--menu-pad-y) var(--space-0); background: color-mix(in srgb, var(--on-surface) 16%, transparent); }
   :root[data-platform='android'] [data-kit='menu-group-label'] { padding: var(--menu-pad-y) var(--menu-item-pad); font: var(--type-title-s); color: var(--on-surface-var); }
 
   /* Toast: the M3 snackbar. Inverse surface, 4 dp corners, 48 dp, its action (Undo) a text button in inverse
@@ -906,6 +943,8 @@
   :root[data-platform='android'] :where([data-size='lg'])[data-kit='button'] { height: var(--button-h-lg); font: var(--type-title-m); letter-spacing: var(--track-title-m); }
   :root[data-platform='android'] :where([data-variant='primary'])[data-kit='button'] { background: var(--primary); color: var(--on-primary); }
   :root[data-platform='android'] :where([data-variant='danger'])[data-kit='button'] { background: var(--error); color: var(--on-primary); }
+  /* outline: M3's outlined button (MOB-03: the first screen's second sign-in), a 1 dp outline, the label in primary */
+  :root[data-platform='android'] :where([data-outline])[data-kit='button'] { border: var(--hairline) solid var(--outline); background: transparent; color: var(--primary); }
   :root[data-platform='android'] :where([data-variant='ghost'])[data-kit='button'] { padding: var(--space-0) var(--button-pad-sm); background: transparent; color: var(--primary); }
   :root[data-platform='android'] :where([data-variant='ghost'][data-tone='good'])[data-kit='button'] { color: var(--good); }
   :root[data-platform='android'] :where([data-variant='ghost'][data-tone='bad'])[data-kit='button'] { color: var(--error); }
@@ -1484,6 +1523,10 @@
   :root[data-platform='android'] [data-part~='side.pr.check'],
   :root[data-platform='android'] [data-part~='pr.strip.check'] { min-width: var(--tap-min); min-height: var(--tap-min); }
   :root[data-platform='android'] [data-kit='cmt-add'] { width: var(--tap-min); height: var(--tap-min); top: calc(var(--tap-min) / -2); right: calc(var(--space-4) * -1); }
+  /* R2-14: a block's round Comment button floated over the words and a card's corner: on a phone a block is commented
+     from the answer's menu (a long-press on it: Comment…) or words from the selection's bubble; the button shows only
+     while its comment is being written */
+  :root[data-platform='android'] [data-kit='cmt-add']:not([data-on]) { display: none; }
   /* QA phone r3 #3: the goal line says what it's for, as a native form names its field (v1's narrow box gave the label's
      room to the condition; the hint now gives way with "…") */
   :root[data-platform='android'] [data-kit='lg-k'] > [data-text='control'] { display: inline; }
@@ -1654,10 +1697,12 @@
      (QA r10 #5; turn-menu.ts marks the page while it is open) */
   :root[data-platform='android'] [data-answer-menu] [data-kit='cmt-bubble'],
   :root[data-platform='android'] [data-answer-menu] [data-kit='cmt-add']:not([data-on]) { visibility: hidden; }
-  /* an older answer's icons fold into its ⋯, which ends the row (QA r10 #6) */
-  :root[data-platform='android'] [data-kit='turn']:not([data-latest]) [data-kit='trail-bar'] > [data-kit='tb-tools'] > [data-kit='tb-btn'],
+  /* an answer's tool icons fold into its ⋯, which ends the row (QA r10 #6); the latest keeps Good / Bad beside it (R2-16) */
+  :root[data-platform='android'] [data-kit='trail-bar'] > [data-kit='tb-tools'] > [data-kit='tb-btn'],
   :root[data-platform='android'] [data-kit='turn']:not([data-latest]) [data-kit='trail-bar'] > [data-kit='tb-tools'] > [data-kit='rate'] { display: none; }
   :root[data-platform='android'] [data-kit='tb-more'] { display: inline-flex; }
+  /* R3-11: an older answer's row is its ⋯ alone, so it ends the line of what the turn took instead of a line of its own */
+  :root[data-platform='android'] [data-kit='turn']:not([data-latest]) [data-kit='trail-bar'] > [data-kit='tb-tools'] { grid-column: 5; grid-row: 1; align-self: center; }
   :root[data-platform='android'] [data-kit='tb-more'] button { min-width: var(--tap-min); min-height: var(--tap-min); color: var(--on-surface-var); }
 
   /* A report's next steps (Commit and open a PR · Send): each its own tonal card on the page, not an outlined item in
@@ -1768,7 +1813,8 @@
   :root[data-platform='android'] [data-part~='phone.side.sheet'] [data-kit='tabs'][data-part='panel.tabs'] [data-kit='tab-label'] { display: inline; font: var(--type-title-s); letter-spacing: var(--track-title-s); }
   :root[data-platform='android'] [data-part~='phone.side.sheet'] [data-kit='tabs'][data-part='panel.tabs'] > [data-kit='tab-list'] { flex: none; width: max-content; min-width: 100%; overflow: visible; gap: var(--space-0); }
   :root[data-platform='android'] [data-part~='phone.side.sheet'] [data-kit='tabs'][data-part='panel.tabs'] [data-kit='tab'] { flex: none; width: auto; min-height: var(--tap-min); min-width: var(--tap-min); padding: var(--space-0) var(--space-2); font: var(--type-title-s); letter-spacing: var(--track-title-s); }
-  :root[data-platform='android'] [data-part~='phone.side.sheet'] [data-part~='side.head'] { margin-left: calc(var(--space-5) * -1); padding-left: var(--space-0); padding-right: var(--space-0); }
+  /* R3-05: the strip starts at the sheet's edge, not 10 px before it (Changes lost its C) */
+  :root[data-platform='android'] [data-part~='phone.side.sheet'] [data-part~='side.head'] { margin-left: var(--space-0); padding-left: var(--space-2); padding-right: var(--space-0); }
   /* an M3 modal bottom sheet closes by its drag handle, the scrim and Back: no ✕ in its head (nor the spacer before
      it), so the five tabs fit a 360 px phone */
   :root[data-platform='android'] [data-part~='phone.side.sheet'] [data-part~='side.head'] > [data-kit='icon-button']:last-child,
@@ -1786,14 +1832,6 @@
   :root[data-platform='android'] [data-part~='phone.side.sheet'] [data-part~='side.head'] > [data-part='panel.place.more.trigger'] { position: absolute; top: var(--space-0); right: var(--space-2); }
   :root[data-platform='android'] [data-part~='phone.side.sheet'] [data-part~='side.head'] [data-kit='icon-button'],
   :root[data-platform='android'] [data-part~='phone.side.sheet'] [data-part~='side.head'] button[aria-haspopup] { min-width: var(--tap-min); min-height: var(--tap-min); }
-  /* audit E #3: a phone's changed file (v1 panel.css .side-panel.stacked): the name alone on its line, whole, and
-     (two rows of one column, nothing wrapping) Stage · Viewed · ⋯ with the counts last on the line under it, from under the name. On one line the actions took 285
-     of 328 px and the name read "ex." under the +1. */
-  :root[data-platform='android'] [data-part~='phone.side.sheet'] [data-kit='cx-head'] { display: grid; grid-template-columns: minmax(0, 1fr); }
-  :root[data-platform='android'] [data-part~='phone.side.sheet'] [data-kit='cx-acts'] { min-height: var(--space-0); padding-left: calc(var(--space-8) + var(--space-2)); margin-left: var(--space-0); }
-  :root[data-platform='android'] [data-part~='phone.side.sheet'] [data-kit='cx-acts'] > [data-kit='cx-stage'][data-none] { width: var(--space-0); }
-  :root[data-platform='android'] [data-part~='phone.side.sheet'] [data-kit='cx-acts'] > [data-kit='cx-n'] { order: 1; }
-  :root[data-platform='android'] [data-part~='phone.side.sheet'] [data-kit='cx-acts'] > [data-kit='cx-n']:first-child { margin-left: auto; }
   /* The task's PR card (PrStrip / ShipRun): single card padding, compact row with 48 dp touch height (no double 16 dp
      insets or 40 dp icon gutter), comfortable chip targets, and a 48 dp bar so tap-min buttons are never clipped. */
   :root[data-platform='android'] [data-part='pr.strip'] > [data-kit='card-body'] { padding: var(--space-4); }

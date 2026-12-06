@@ -21,6 +21,11 @@ import { TriggerButton } from './trigger.tsx';
 import { usePlatform } from '../platform/PlatformLook.tsx';
 import { useGestureHost } from '../gestures/host.tsx';
 import { phoneOverlays } from './phone-part.ts';
+
+/** A surface's first focus: on a phone sheet, a field waits for the sheet to slide in (R4-02, the phone chunk's
+ *  sheetFirstFocus); elsewhere what was asked. */
+const first = (target: HTMLElement | null | undefined, surface: HTMLElement | undefined): HTMLElement | null | undefined =>
+  phoneOverlays.ready()?.sheetFirstFocus(target, surface) ?? target;
 import { SurfaceTitle } from './surface-title.ts';
 import type { Detent } from './phone-math.ts';
 import { leavesOnCleanup } from '../motion/leave.ts';
@@ -128,7 +133,7 @@ function Surface(props: DialogProps & { readonly kind: Kind; readonly parts: Par
             props.onContent?.(el);
             // the phone apps with motion on: it slides or fades away as it goes (ADR-0165)
             leavesOnCleanup(el, props.kind);
-            if (props.parts.plain()) queueMicrotask(() => (props.initialFocus?.() ?? el).focus());
+            if (props.parts.plain()) queueMicrotask(() => (first(props.initialFocus?.(), el) ?? el).focus());
             bind(el);
           }}
           data-kit={props.kind}
@@ -193,6 +198,23 @@ function Surface(props: DialogProps & { readonly kind: Kind; readonly parts: Par
  * itself, in the same task the surface goes: Zag's focus trap remembers what was focused when it starts (a frame after
  * opening; one opened before its machine has moved focus in by then) and gives it back on a timer, so focus sat on
  * <body> for a while, or for good (dialog-focus-return.test.tsx). */
+/** Whether the last input was a key (a keyboard, a remote): focus given back then shows its ring; after a tap it doesn't.
+ *  R2-21: back from Settings, the phone's avatar kept a ring nobody's keyboard asked for. Listened for once, at the
+ *  first surface's focus return, in the capture phase so nothing stops it. */
+const input = { byKey: false, listening: false };
+function followInput(): void {
+  if (input.listening || typeof document === 'undefined') return;
+  input.listening = true;
+  document.addEventListener('keydown', () => (input.byKey = true), true);
+  document.addEventListener('pointerdown', () => (input.byKey = false), true);
+}
+
+/** Focus given back to an opener: its ring only when keys moved it (FocusOptions.focusVisible: Chrome 122, Safari 18.4;
+ *  TypeScript's DOM types don't have it yet). */
+function focusBack(el: HTMLElement): void {
+  el.focus({ preventScroll: true, focusVisible: input.byKey } as FocusOptions);
+}
+
 function focusReturn(open: Accessor<boolean>): { readonly to: () => HTMLElement | null; readonly trigger: (el: HTMLElement) => void } {
   let triggerEl: HTMLElement | undefined;
   let opener: HTMLElement | undefined;
@@ -201,11 +223,14 @@ function focusReturn(open: Accessor<boolean>): { readonly to: () => HTMLElement 
   createEffect(() => {
     const now = open();
     const a = document.activeElement;
-    if (now && !was) opener = a instanceof HTMLElement && a !== document.body ? a : undefined;
+    if (now && !was) {
+      followInput();
+      opener = a instanceof HTMLElement && a !== document.body ? a : undefined;
+    }
     else if (!now && was) {
       // focus was in the surface (now gone) or nowhere; one the user moved elsewhere (a click on a field outside) stays
       const el = to();
-      if (el && (!a || a === document.body || !a.isConnected)) el.focus({ preventScroll: true });
+      if (el && (!a || a === document.body || !a.isConnected)) focusBack(el);
     }
     was = now;
   });
@@ -256,7 +281,7 @@ function Shell(props: DialogProps & { readonly kind: Kind }): JSX.Element {
           // Once the surface is gone, `false` (focus nothing, as Zag's trap takes it): closing moves focus back to the trigger
           // while the trap is still armed, and a trap that never saw a focus (a dialog opened before its machine landed) then
           // asked for a first focus, found no surface and threw "needs at least one focusable element" (CI, 2026-11-18)
-          const own = mergeProps(props, { initialFocus: () => props.initialFocus?.() ?? (content?.isConnected ? content : (false as unknown as null)) });
+          const own = mergeProps(props, { initialFocus: () => first(props.initialFocus?.(), content) ?? (content?.isConnected ? content : (false as unknown as null)) });
           setApi(() => m().useDialog(own, untrack(selfOpen), focus.to));
           return null;
         }}

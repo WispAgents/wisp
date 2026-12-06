@@ -2,11 +2,11 @@
 // look, every plugin's UI and the app's own Computers destination. Launching another computer runs the shell again on
 // it (what's mounted read the old home); the client, and with it every peer's connection, rows and pending commands,
 // stays. No app CSS: the shell sets `data-platform` and the kit draws Material 3 or HIG.
-import { signal, untracked, type Client, type FetchLike, type Readable, type Scope } from '@wisp/client';
+import { signal, untracked, type Client, type FetchLike, type PeerId, type Readable, type Scope } from '@wisp/client';
 import { commandErrorToast, createShell, type ComputerGroup, type PluginUiDef, type Shell } from '@wisp/shell';
 import type { Platform, SecureStore } from '@wisp/shell/platform';
 import { createToaster, type Toaster } from '@wisp/ui';
-import type { Computer, NativeBridge } from './bridge.ts';
+import { PLUGIN, type CapacitorLike, type Computer, type NativeBridge } from './bridge.ts';
 import { bootPhone, type PhoneWindow } from './boot.ts';
 import { createLauncher, tasksReady, type Launcher } from './launch.ts';
 import { phoneUi } from './ui/index.tsx';
@@ -52,6 +52,8 @@ export function cloudDeps(client: Client, platform: Platform, storage: StorageLi
     sleep: sleepOn(client.scope.timers),
     now: () => client.scope.timers.now(),
     openInApp: (url) => platform.openInApp(url),
+    // the Android app's own (WispSshPlugin.closeInApp, listed only where the native side has it)
+    closeInApp: () => void (globalThis as { Capacitor?: CapacitorLike }).Capacitor?.Plugins?.[PLUGIN]?.['closeInApp']?.({})?.catch(() => undefined),
     openExternal: (url) => platform.openExternal(url),
     onResume: (fn) => platform.onResume(fn),
     copy: (text) => platform.copy(text),
@@ -81,7 +83,7 @@ export async function startPhoneApp(o: PhoneAppOptions): Promise<PhoneApp> {
   const make = (client: Client, platform: Platform, bridge: NativeBridge): Shell => {
     readyScope?.dispose();
     readyScope = client.scope.child('tasks-ready');
-    ready = launcher ? tasksReady({ client, launcher, storage: w.localStorage, list: () => bridge.list(), scope: readyScope }) : undefined;
+    ready = launcher ? tasksReady({ client }) : undefined;
     // *Show tasks from* in the Computers screen's groups (an account's computers, Over SSH), again on each change
     const cloud = cloudDeps(client, platform, w.localStorage, o.cloud);
     const groups = signal<readonly ComputerGroup[]>([]);
@@ -103,6 +105,16 @@ export async function startPhoneApp(o: PhoneAppOptions): Promise<PhoneApp> {
       window: w as unknown as Parameters<typeof createShell>[0]['window'],
       ...(ready && { tasksReady: ready }),
       computerGroups: groups,
+      watchOnlyHome: true,
+      // *Show tasks from* a computer opens it, as its row in Computers does: Current (and the list with it) moves once it
+      // connects, the bar says it's opening meanwhile (R2-05)
+      ...(launcher && {
+        openComputer: (peer: string) => {
+          const c = known && [...peerMap(known)].find(([, p]) => p === peer);
+          if (c) launcher?.launch({ id: c[0], peer: peer as PeerId }, () => s.context.computerFilter?.set(peer));
+        },
+        computerOpening: launcher.pending,
+      }),
     });
     for (const { path, def } of o.plugins()) {
       if (!def) continue;
@@ -152,6 +164,8 @@ export async function startPhoneApp(o: PhoneAppOptions): Promise<PhoneApp> {
         client,
         storage: w.localStorage,
         scope: client.scope,
+        // it couldn't be reached: said, as its row says it (R3-07)
+        failed: (peer) => void toaster.error(client.i18n.t('phone.computer.unreachable', { name: client.peers.name(peer) })),
         // after the press that launched it has finished: the old shell isn't torn down under its own handler
         onSwitch: () =>
           queueMicrotask(() => {

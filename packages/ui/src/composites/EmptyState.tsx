@@ -12,6 +12,8 @@ export interface EmptyStateProps extends KitProps, WithChildren {
   readonly action?: JSX.Element;
   /** Tight: for a pane or a menu, not a whole page. */
   readonly compact?: boolean;
+  /** The steps take the width (up to a sheet's): a first screen's full-width choices, one under the other. */
+  readonly wide?: boolean;
 }
 
 export function EmptyState(props: EmptyStateProps): JSX.Element {
@@ -30,7 +32,7 @@ export function EmptyState(props: EmptyStateProps): JSX.Element {
         <div data-kit="empty-state-body" data-part={sub(part(), 'body')}>{props.children}</div>
       </Show>
       <Show when={props.action}>
-        <div data-kit="empty-state-action" data-part={sub(part(), 'action')}>{props.action}</div>
+        <div data-kit="empty-state-action" data-part={sub(part(), 'action')} data-wide={props.wide ? '' : undefined}>{props.action}</div>
       </Show>
     </div>
   );

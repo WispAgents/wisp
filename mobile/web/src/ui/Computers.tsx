@@ -14,22 +14,23 @@ import type { Scanned } from '@wisp/shell/platform';
 import { Button, Dialog, IconButton, EmptyState, Field, Icon, Input, ListRow, Menu, Pill, Scroll, Section, SettingsGroup, SettingsRow, Sheet, Stack, Switch, Text, TopAppBar, useSignal, type IconName, type MenuEntry, type Toaster } from '@wisp/ui';
 import type { Tone } from '@wisp/tokens';
 import { addSheet, alreadySaved, keyChanged, manualComputer, needsStay, scanOutcome, type AddressError, type NewSsh } from '../add.ts';
-import type { Computer, NativeBridge } from '../bridge.ts';
-import { computerRows, stateOf, type ComputerRow, type ComputerState } from '../computers.ts';
+import { sshFailure, type Computer, type NativeBridge } from '../bridge.ts';
+import { releaseHold } from '../transport.ts';
+import { computerRows, rowWhy, stateOf, type ComputerRow, type ComputerState } from '../computers.ts';
 import type { Launcher } from '../launch.ts';
 import { peerMap } from '../peers.ts';
 import type { StayConnected } from '../stay.ts';
-import { Cloud, type CloudDeps } from './Cloud.tsx';
+import { Cloud, LABEL, type CloudDeps } from './Cloud.tsx';
 import { RenameDialog } from './RenameDialog.tsx';
 import { createCloudAccounts, type CloudAccounts } from '../cloud-accounts.ts';
-import { shadowed } from '../cloud.ts';
+import { DEFAULT_GRID, providersFor, shadowed } from '../cloud.ts';
 
 const TONE: Record<ComputerState, Tone> = { online: 'good', connecting: 'info', offline: 'neutral', asleep: 'neutral', update: 'warn' };
 /** how it's reached, at a glance before its name */
 const VIA_ICON: Record<ComputerRow['via'], IconName> = { ssh: 'terminal', cloud: 'cloud', grid: 'laptop' };
 
 export interface ComputersDeps {
-  readonly bridge: Pick<NativeBridge, 'list' | 'onComputers' | 'save' | 'trustHostKey' | 'forget'>;
+  readonly bridge: Pick<NativeBridge, 'list' | 'onComputers' | 'save' | 'trustHostKey' | 'forget' | 'connect'>;
   readonly launcher: Launcher;
   /** the native code scanner (platform.scanCode); none: the address is typed */
   readonly scan?: () => Promise<Scanned>;
@@ -65,15 +66,50 @@ function Row(props: {
   const peer = createMemo(() => props.row.peer);
   const watched = createMemo(() => useSignal(props.client.peers.status(peer())));
   const status = (): ReturnType<ReturnType<typeof watched>> => watched()();
-  const state = (): ComputerState => stateOf(status());
+  // a tap that waits on it to connect: the row pends (Current moves only once it's online, R1-09)
+  const pending = useSignal(props.deps.launcher.pending);
+  const waiting = (): boolean => pending() === peer();
+  const state = (): ComputerState => (waiting() ? 'connecting' : stateOf(status()));
   const changed = (): ReturnType<typeof keyChanged> => keyChanged(status());
+  // why it's Offline, in plain words; a refused key asks for the password once (R1-02)
+  const why = (): ReturnType<typeof rowWhy> => (waiting() ? undefined : rowWhy(props.row.via, status()));
+  const [password, setPassword] = createSignal('');
+  const [signingIn, setSigningIn] = createSignal(false);
+  const [asked, setAsked] = createSignal(false);
+  const [wrong, setWrong] = createSignal<string | undefined>();
+  const closePassword = (): void => {
+    setAsked(false);
+    setPassword(''); // never kept: not even in the closed sheet
+    setWrong(undefined);
+  };
+  const signIn = (): void => {
+    const pw = password();
+    if (!pw || signingIn()) return;
+    setSigningIn(true);
+    setWrong(undefined);
+    // the password signs in once and adds the phone's key there; the native side drops it, and so does this field
+    props.deps.bridge.connect(props.row.id, { password: pw }).then(
+      () => {
+        setSigningIn(false);
+        closePassword();
+        open(); // in now, with its own key: open it as the tap meant
+      },
+      (err: unknown) => {
+        setSigningIn(false);
+        setPassword('');
+        const m = err instanceof Error ? err.message : String(err);
+        const k = sshFailure(m);
+        setWrong(k === 'wrongPassword' || k === 'password' ? props.t('phone.password.wrong') : props.t(k === 'other' ? 'phone.why.other' : `phone.why.${k}`, { reason: m }));
+      },
+    );
+  };
   const [asking, setAsking] = createSignal(false);
   const [renaming, setRenaming] = createSignal(false);
   const [removing, setRemoving] = createSignal(false);
   const open = (): void => {
-    // the filter first: the shell run again on a switch reads it, so its list paints narrowed, never All then one
-    props.deps.narrow?.(props.several ? props.row.peer : 'all');
-    props.deps.launcher.launch(props.row);
+    // the filter as it switches, never before (R2-04: a computer that never connected took Tasks and Crew with it): the
+    // shell run again on the switch reads it, so its list paints narrowed, never All then one
+    props.deps.launcher.launch(props.row, () => props.deps.narrow?.(props.several ? props.row.peer : 'all'));
   };
   const menu = (): MenuEntry[] => [
     { value: 'open', label: props.t(props.row.current ? 'phone.computer.showTasks' : 'phone.open'), icon: 'feed' },
@@ -101,7 +137,10 @@ function Row(props: {
   const trust = (fp: string): void => {
     setAsking(false); // the dialog goes at once; the row shows Connecting as the peer tries again
     props.deps.bridge.trustHostKey(props.row.id, fp).then(
-      () => props.client.peers.reconnect(props.row.peer),
+      () => {
+        releaseHold(props.row.id); // the new key is trusted: try it now (R2-08 held it)
+        props.client.peers.reconnect(props.row.peer);
+      },
       () => props.deps.toast?.error(props.t('phone.key.failed')),
     );
   };
@@ -111,15 +150,29 @@ function Row(props: {
         part="phone.computer"
         title={props.row.name}
         lead={<Icon name={VIA_ICON[props.row.via]} />}
-        sub={changed() ? props.t('phone.key.changed') : props.row.current ? props.t('phone.computer.current', { via: props.t(`phone.via.${props.row.via}`) }) : props.t(`phone.via.${props.row.via}`)}
-        {...(changed() ? { subTone: 'warn' as const } : props.row.current ? { subTone: 'accent-ink' as const } : {})}
+        // the state leads the line under the name, so the name takes the row's width (R1-25: "Mokhless-MacBoo…" beside
+        // a pill and the ⋮); one line (R3-10, design/layout.md), the reason cut short last and whole on a long-press
+        subTitle={why() && !signingIn() ? props.t(`phone.why.${why()?.kind}`, { reason: why()?.reason ?? '' }) : undefined}
+        sub={
+          <>
+            <Pill tone={changed() ? 'warn' : TONE[state()]} dot live={state() === 'connecting'} variant="plain" part="phone.computer.state">
+              {props.t(changed() ? 'phone.state.keyChanged' : `phone.state.${state()}`)}
+            </Pill>
+            {' · '}
+            {changed()
+              ? props.t('phone.key.changed')
+              : signingIn()
+                ? props.t('phone.password.signingIn')
+                : why()
+                ? props.t(`phone.why.${why()?.kind}`, { reason: why()?.reason ?? '' })
+                : props.row.current
+                  ? props.t('phone.computer.current', { via: props.t(`phone.via.${props.row.via}`) })
+                  : props.t(`phone.via.${props.row.via}`)}
+          </>
+        }
+        {...(changed() || (why() && !signingIn()) ? { subTone: 'warn' as const } : props.row.current ? { subTone: 'accent-ink' as const } : {})}
         current={props.row.current}
         strong={props.row.current}
-        pills={
-          <Pill tone={changed() ? 'warn' : TONE[state()]} dot live={state() === 'connecting'} variant="plain" size="sm">
-            {props.t(changed() ? 'phone.state.keyChanged' : `phone.state.${state()}`)}
-          </Pill>
-        }
         actions={
           <Show
             when={changed()}
@@ -132,12 +185,51 @@ function Row(props: {
             </Button>
           </Show>
         }
-        onOpen={() => (changed() ? setAsking(true) : open())}
+        onOpen={() => (changed() ? setAsking(true) : why()?.kind === 'password' || why()?.kind === 'wrongPassword' ? setAsked(true) : open())}
         onContextMenu={(e) => {
           e.preventDefault();
           if (props.own) setRenaming(true);
         }}
       />
+      <Dialog
+        size="sm"
+        part="phone.computer.password"
+        title={props.t('phone.password.title', { name: props.row.name })}
+        // the tap's answer at once, while the computer is asked (R2-12)
+        description={props.t(signingIn() ? 'phone.password.signingIn' : 'phone.password.how')}
+        open={asked()}
+        // the field, so the keyboard comes up with it (followFocus asks the app): it opened on the dialog (R2-12)
+        initialFocus={() => document.querySelector<HTMLElement>("input[data-part='phone.computer.password-input'], [data-part='phone.computer.password-input'] input")}
+        onOpenChange={(o) => (o ? setAsked(true) : closePassword())}
+        footer={
+          <>
+            <Button variant="secondary" onClick={closePassword}>
+              {props.t('phone.cancel')}
+            </Button>
+            <Button variant="primary" loading={signingIn()} disabled={!password()} part="phone.computer.password-go" onClick={signIn}>
+              {props.t('phone.password.go')}
+            </Button>
+          </>
+        }
+      >
+        <Field label={props.t('phone.password.label')} {...(wrong() && { error: wrong() as string })}>
+          <Input
+            type="password"
+            value={password()}
+            autocomplete="current-password"
+            autocapitalize="off"
+            autocorrect={false}
+            spellcheck={false}
+            autofocus
+            onInput={(v) => {
+              setPassword(v);
+              setWrong(undefined);
+            }}
+            onKeyDown={(e) => e.key === 'Enter' && signIn()}
+            part="phone.computer.password-input"
+          />
+        </Field>
+      </Dialog>
       <Show when={props.own}>
         <RenameDialog open={renaming()} onOpenChange={setRenaming} name={props.row.name} t={props.t} onSave={(name) => void props.deps.bridge.save({ id: props.row.id, name }).catch(() => props.deps.toast?.error(props.t('phone.computer.renameFailed')))} />
         <Dialog
@@ -145,7 +237,8 @@ function Row(props: {
           size="sm"
           part="phone.computer.remove-dialog"
           title={props.t('phone.computer.removeTitle', { name: props.row.name })}
-          description={props.t('phone.computer.removeHow')}
+          // only a computer that has answered has tasks and a wisp running there to speak of (R1-23)
+          description={props.t(props.row.met ? 'phone.computer.removeHow' : 'phone.computer.removeHowNew')}
           open={removing()}
           onOpenChange={setRemoving}
           footer={
@@ -249,7 +342,8 @@ function AddSheet(props: {
     props.add(r.computer);
   };
   return (
-    <Sheet title={props.t('phone.add.title')} open={props.open} onOpenChange={(o) => (o ? props.onOpenChange(true) : close())} part="phone.add">
+    // a form: it opens large (as a dialog drawn as a sheet does), so Add is on screen on an iPhone SE too (R2-11)
+    <Sheet title={props.t('phone.add.title')} open={props.open} onOpenChange={(o) => (o ? props.onOpenChange(true) : close())} part="phone.add" detents={['large']}>
       <Show when={layout().scan}>
         <Section title={props.t('phone.add.scanTitle')} description={props.t('phone.add.scanHow')}>
           <Button variant="primary" icon="camera" loading={scanning()} part="phone.add.scan" onClick={scan}>
@@ -257,11 +351,23 @@ function AddSheet(props: {
           </Button>
         </Section>
       </Show>
-      <Section title={props.t(layout().scan ? 'phone.add.manualTitle' : 'phone.add.sshTitle')} description={note() ?? props.t('phone.add.manualHow')}>
+      <Section
+        title={props.t(layout().scan ? 'phone.add.manualTitle' : 'phone.add.sshTitle')}
+        description={note() ?? props.t('phone.add.manualHow')}
+        action={
+          <Button variant={layout().primary === 'address' ? 'primary' : 'secondary'} part="phone.add.save" onClick={save}>
+            {props.t('phone.add.save')}
+          </Button>
+        }
+      >
         <Field label={props.t('phone.add.address')} hint={props.t('phone.add.addressHint')} {...(error() && { error: props.t(`phone.add.error.${error()}`) })}>
           <Input
             value={address()}
             inputMode="url"
+            autocapitalize="off"
+            autocorrect={false}
+            spellcheck={false}
+            autocomplete="off"
             placeholder={props.t('phone.add.addressPlaceholder')}
             onInput={(v) => {
               setAddress(v);
@@ -273,9 +379,6 @@ function AddSheet(props: {
         <Field label={props.t('phone.add.name')} hint={props.t('phone.add.nameHint')}>
           <Input value={name()} onInput={setName} part="phone.add.name" />
         </Field>
-        <Button variant={layout().primary === 'address' ? 'primary' : 'secondary'} part="phone.add.save" onClick={save}>
-          {props.t('phone.add.save')}
-        </Button>
       </Section>
     </Sheet>
   );
@@ -298,7 +401,21 @@ export function Computers(props: { readonly client: PluginClient } & ComputersDe
   onCleanup(props.bridge.onComputers(() => void load()));
   // wisp Cloud's accounts: the cards, the sign-in; it saves and forgets the accounts' computers through the bridge
   const cloud = props.cloud
-    ? createCloudAccounts({ cloud: props.cloud, bridge: props.bridge, list, setList: (fn) => setList(fn(list())), ready, reload: () => void load(), toast: props.toast, t })
+    ? createCloudAccounts({
+        cloud: props.cloud,
+        bridge: props.bridge,
+        list,
+        setList: (fn) => setList(fn(list())),
+        ready,
+        reload: () => void load(),
+        toast: props.toast,
+        t,
+        // the first sign-in on a phone that never opened a computer opens the cloud one: sign in, and it works (R1-03)
+        onSignedIn: (c) => {
+          const peer = peerMap(list()).get(c.id);
+          if (peer) props.launcher.first({ id: c.id, peer }, () => props.narrow?.(list().length > 1 ? peer : 'all'));
+        },
+      })
     : undefined;
   if (cloud) {
     void cloud.refresh();
@@ -371,36 +488,66 @@ export function Computers(props: { readonly client: PluginClient } & ComputersDe
       <Scroll grow part="phone.computers" aria-label={t('phone.computers.title')}>
         {/* wisp Cloud's accounts first, each its own section (owner's pick B, 2026-12-03); it also holds the sign-in sheet, so the empty screen's link opens it */}
         <Show when={props.cloud && cloud}>{(deps) => <Cloud t={t} deps={props.cloud as CloudDeps} cloud={deps() as CloudAccounts} list={list} row={rowOf} adding={cloudAdding} setAdding={setCloudAdding} />}</Show>
+        {/* R2-15: the cloud tile is wisp Cloud's own section, right under its accounts, whatever else is saved (it sat
+            last in Over SSH once an SSH computer was) */}
+        <Show when={cloud && (accounts() || mine().length > 0)}>
+          <Section segmented title={t('phone.cloud.title')} part="phone.cloud.add">
+            {cloudTile()}
+          </Section>
+        </Show>
         <Show
           when={mine().length > 0 || accounts()}
           fallback={
             <Show when={listed()}>
-              <EmptyState
-                icon="laptop"
-                title={t('phone.computers.empty')}
-                action={
-                  <Stack gap="4" align="center" part="phone.computers.empty.acts">
-                    <Button variant="primary" icon="plus" part="phone.computers.add" onClick={() => setAdding(true)}>
-                      {t('phone.add.title')}
-                    </Button>
-                    <Show when={cloud}>
-                      <Button variant="link" part="phone.computers.cloud" onClick={() => setCloudAdding(true)}>
-                        {t('phone.cloud.sheetTitle')}
+              <Show
+                when={cloud}
+                fallback={
+                  <EmptyState
+                    icon="laptop"
+                    title={t('phone.computers.empty')}
+                    action={
+                      <Button variant="primary" icon="plus" part="phone.computers.add" onClick={() => setAdding(true)}>
+                        {t('phone.add.title')}
                       </Button>
-                    </Show>
-                  </Stack>
+                    }
+                  >
+                    {t('phone.computers.emptyHow')}
+                  </EmptyState>
                 }
               >
-                {t('phone.computers.emptyHow')}
-              </EmptyState>
+                {(c) => (
+                  // a new phone leads with wisp Cloud, the path that needs nothing else (R1-18): its providers full width,
+                  // a computer that already runs wisp second
+                  <EmptyState
+                    icon="cloud"
+                    title={t('phone.computers.start')}
+                    wide
+                    action={
+                      <Stack gap="4" align="stretch" part="phone.computers.empty.acts">
+                        <For each={providersFor(props.cloud?.look ?? 'android')}>
+                          {(p, i) => (
+                            <Button variant={i() === 0 ? 'primary' : 'outline'} fill {...(p === 'github' && { icon: 'github' as const })} part={`phone.computers.${p}`} onClick={() => void c().begin(DEFAULT_GRID, p)}>
+                              {t('phone.cloud.continue', { provider: LABEL[p] })}
+                            </Button>
+                          )}
+                        </For>
+                        <Button variant="link" part="phone.computers.add" onClick={() => setAdding(true)}>
+                          {t('phone.computers.addOwn')}
+                        </Button>
+                      </Stack>
+                    }
+                  >
+                    {t('phone.computers.startHow')}
+                  </EmptyState>
+                )}
+              </Show>
             </Show>
           }
         >
-          {/* the rest: the computers this phone saved itself (SSH; v1's own when signed out), the cloud tile last */}
-          <Show when={mine().length > 0 || cloud}>
-            <Section segmented title={t(mine().length === 0 ? 'phone.cloud.title' : mine().every((r) => r.via === 'ssh') ? 'phone.computers.ssh' : 'phone.computers.saved')} part="phone.computers.own">
+          {/* the rest: the computers this phone saved itself (SSH; v1's own when signed out) */}
+          <Show when={mine().length > 0}>
+            <Section segmented title={t(mine().every((r) => r.via === 'ssh') ? 'phone.computers.ssh' : accounts() ? 'phone.computers.saved' : 'phone.computers.onPhone')} part="phone.computers.own">
               <For each={mine()}>{(row) => <Row client={props.client} row={row} deps={props} t={t} several={several()} own />}</For>
-              <Show when={cloud}>{cloudTile()}</Show>
             </Section>
           </Show>
         </Show>

@@ -61,6 +61,26 @@ export function computeRange(offs: readonly number[], scrollTop: number, viewpor
   return { start, end, padTop: offs[start] ?? 0, padBottom: total - (offs[end] ?? total), total };
 }
 
+/** How many scroll steps ahead a moving list draws (R2-17), and at most how many viewports. */
+export const LEAD_STEPS = 4;
+export const LEAD_MAX_VIEWPORTS = 2;
+
+/**
+ * The window a list draws while it moves: the viewport, stretched in the direction it moves by a few of its last steps
+ * (at most two viewports). R2-17: after a fling on a phone the lower half was blank for a moment: the fling outran the
+ * fixed overscan in rows between two renders. At rest (no step) it is the viewport itself.
+ */
+export function leadWindow(scrollTop: number, viewport: number, step: number): { readonly top: number; readonly view: number } {
+  const ahead = Math.min(Math.abs(step) * LEAD_STEPS, Math.max(0, viewport) * LEAD_MAX_VIEWPORTS);
+  return step < 0 ? { top: scrollTop - ahead, view: viewport + ahead } : { top: scrollTop, view: viewport + ahead };
+}
+
+/** What a row not measured yet is taken to be: the mean of the rows measured (whole px, so a new measurement that
+ *  moves it by a fraction doesn't re-plan every row), else the list's estimate (R3-04). */
+export function rowEstimate(mean: number | undefined, estimate: number): number {
+  return mean === undefined || !Number.isFinite(mean) || mean <= 0 ? estimate : Math.round(mean);
+}
+
 /** Whether a scroller is at its tail: within TAIL_SLACK px of the end. */
 export function atTail(scrollTop: number, viewport: number, scrollHeight: number, slack: number = TAIL_SLACK): boolean {
   return scrollHeight - (scrollTop + viewport) <= slack;

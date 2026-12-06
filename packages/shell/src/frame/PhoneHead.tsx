@@ -9,9 +9,9 @@
 import { createMemo, createSignal, For, onCleanup, onMount, Show, type JSX } from 'solid-js';
 import { Button, Dialog, Fab, Inline, Input, Menu, PageStatus, ProjectSelect, RadioGroup, SelectionBar, Sheet, TopAppBar, useSignal, type PageStatusItem, type MenuEntry, type SelectionAction, type TaskSwipe, type ToolbarItem, type TopAppBarSelection } from '@wisp/ui';
 import { useShell } from '../context.tsx';
+import '../i18n/phone.ts';
 import { Slot } from '../slot.tsx';
-import { displayCombo } from '../keys.ts';
-import { computerSections, computerTitle, hasComputerFilter, knownComputer } from './computer-filter.ts';
+import { computerSections, computerTitle, hasComputerFilter, knownComputer, pickDoes } from './computer-filter.ts';
 import { openSwitcher } from './project-switch.ts';
 import { useAccount, useHeadChips } from './Sidebar.tsx';
 import { computed } from '@wisp/client';
@@ -28,9 +28,14 @@ function useComputers() {
   const all = (): string => shell.t('shell.phone.allComputers');
   // the phone app's groups (a wisp Cloud account's computers, Over SSH): one section each, as its Computers screen
   const groups = useSignal(shell.computerGroups ?? (() => undefined));
+  const opening = useSignal(shell.computerFilter?.opening ?? (() => undefined));
   const sections = () => computerSections(pick(), peers(), name, all(), groups());
   return {
-    title: (): string => computerTitle(pick(), peers(), name, all()),
+    // a computer being opened from here: its name, said as opening, until it connects (Current moves) or doesn't
+    title: (): string => {
+      const going = opening();
+      return going ? shell.t('shell.phone.opening', { name: name(going) || going }) : computerTitle(pick(), peers(), name, all());
+    },
     sections,
     /** iOS's pull-down: the same choices, the one shown checked, a line between groups */
     menu: (): MenuEntry[] => {
@@ -41,9 +46,23 @@ function useComputers() {
       ]);
     },
     on: (): string => knownComputer(pick(), peers()),
+    /** R3-07: a computer that isn't online says so in the picker (Offline, Connecting), as its Computers row does */
+    state: (id: string): { hint?: string } => {
+      const peer = peers().find((x) => x === id);
+      if (peer === undefined) return {};
+      const k = shell.client.peers.status(peer)().kind;
+      if (k === 'online' || k === 'incompatible' || k === 'asleep') return {};
+      return { hint: shell.t(k === 'connecting' || k === 'waking' ? 'shell.phone.computerConnecting' : 'shell.phone.computerOffline') };
+    },
     /** more than one computer: the title is the filter */
     filters: (): boolean => hasComputerFilter(peers()),
-    set: (id: string): void => shell.computerFilter?.set(id),
+    // another computer opens it (R2-05: only the Current computer syncs, so filtering to one showed none of its tasks);
+    // All, or the Current one, is a filter
+    set: (id: string): void => {
+      const f = shell.computerFilter;
+      if (f?.open && pickDoes(id, shell.client.home(), true) === 'open') f.open(id);
+      else f?.set(id);
+    },
   };
 }
 
@@ -51,7 +70,8 @@ function useComputers() {
 function useBarProject(filter: () => string) {
   const shell = useShell();
   const head = useHeadChips(filter);
-  const switchLabel = (): string => `${shell.t('shell.projects.switch')} (${displayCombo('mod+p', shell.platform.apple).join('')})`;
+  // a phone's bar: no keyboard to press ⌘P on (R2-18), so its name alone
+  const switchLabel = (): string => shell.t('shell.projects.switch');
   const view = () => {
     const pk = head.pick();
     const cur = head.chips().find((c) => c.id === head.on()) ?? head.chips()[0];
@@ -117,7 +137,7 @@ export function PhoneHead(props: { readonly filter: () => string }): JSX.Element
   // as Files and Photos keep it, not a word of its own in the bar (UX 2026-11-18 phone #11). Named More, as the system
   // names its ⋯ / ⋮ (it was "Tasks", the bar's own name: QA round 6 phone #12)
   const barMenu = createMemo(() =>
-    shell.listSelect ? { label: shell.t('shell.phone.tasksMore'), items: [{ value: 'select', label: shell.t('shell.phone.select'), icon: 'check' as const }], onSelect: (v: string) => v === 'select' && shell.listSelect?.start() } : undefined,
+    shell.listSelect ? { label: shell.t('shell.phone.tasksMore'), items: [{ value: 'select', label: shell.t('shell.phone.select'), icon: 'select' as const }], onSelect: (v: string) => v === 'select' && shell.listSelect?.start() } : undefined,
   );
   // selection mode: the bar takes `selection` and the selection bar comes in; the kit picks what shows (iOS's edit mode
   // keeps this bar, its large title and its folded state; Android's contextual bar takes its place at its height)
@@ -155,7 +175,7 @@ export function PhoneHead(props: { readonly filter: () => string }): JSX.Element
               label={sec.title ?? shell.t('shell.phone.pickComputer')}
               hideLabel={!sec.title}
               name="computer-filter"
-              options={sec.options.map((o) => ({ value: o.id, label: o.label }))}
+              options={sec.options.map((o) => ({ value: o.id, label: o.label, ...computers.state(o.id) }))}
               value={computers.on()}
               onChange={(id) => {
                 computers.set(id);

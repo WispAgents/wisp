@@ -138,6 +138,30 @@ describe('ListRow', () => {
 });
 
 describe('Section and SettingsGroup', () => {
+  // R1-07 (phone release QA): on iOS, Add computer's explanation sat under its Add button and Add was a small button
+  // inside the fields. A form section's action goes under the group and its footer on iOS, under the fields elsewhere.
+  it('a_form_sections_action_is_under_the_footer_on_ios_and_under_the_fields_elsewhere', () => {
+    for (const look of ['ios', 'android', 'browser'] as const) {
+      const host = as(look as Look, () => (
+        <Section title="Connect over SSH" description="Type how you reach it." action={<button data-kit="button">Add</button>}>
+          <Text>fields</Text>
+        </Section>
+      ));
+      const section = host.querySelector('[data-kit="section"]');
+      expect(section?.hasAttribute('data-action'), look).toBe(true);
+      const kids = [...(section?.children ?? [])].map((e) => e.getAttribute('data-kit'));
+      const body = host.querySelector('[data-kit="section-body"]');
+      if (look === 'ios') {
+        expect(kids, look).toEqual(['section-head', 'section-body', 'section-footer', 'section-action']);
+        expect(body?.querySelector('[data-kit="button"]'), 'not among the fields').toBeNull();
+      } else {
+        expect(kids, look).toEqual(['section-head', 'section-body']);
+        expect(body?.lastElementChild?.textContent, 'last under the fields').toBe('Add');
+      }
+      host.remove();
+    }
+  });
+
   it('ios_moves_the_help_text_under_the_box_as_the_footer', () => {
     as('ios', () => (
       <>
@@ -405,12 +429,14 @@ describe('PullRefresh', () => {
     expect(pullAmount(0.2, true)).toBe('1');
   });
 
-  it('a_phone_virtual_list_draws_its_pull_over_the_rows_without_moving_them', () => {
+  it('a_phone_virtual_list_draws_its_pull_over_the_rows_without_moving_them', async () => {
     as('android', () => (
       <VirtualList aria-label="Tasks" items={['a', 'b']} key={(s) => s} viewport={400} pull={{ progress: 1, refreshing: false, label: 'Reconnecting' }}>
         {(s) => <Text>{s()}</Text>}
       </VirtualList>
     ));
+    // the indicator comes with the list's phone half (layout/virtual-phone.ts, R4-01: out of the browser's first screen)
+    await vi.waitFor(() => expect(q('[data-kit="pull-refresh"]')).not.toBeNull());
     const kids = [...(q('[data-kit="virtual-list"]')?.children ?? [])].map((c) => c.getAttribute('data-kit'));
     expect(kids).toEqual(['pull-refresh', 'virtual-spacer', 'virtual-row', 'virtual-row', 'virtual-spacer']);
     expect(q('[data-kit="pull-refresh"]')?.dataset['part']).toBe('ui.virtual-list.pull');

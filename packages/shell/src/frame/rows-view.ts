@@ -184,6 +184,12 @@ export function duration(ms: number): string {
   return `${Math.floor(m / 60)}h ${m % 60}m`;
 }
 
+/** A running turn's ticking counter: whole seconds from the start (`0s`, `1s`, …, then as `duration`). R2-18: it read
+ *  `11ms`, `567ms` in its first second, a finished turn's precision on a clock that ticks once a second. */
+export function ticking(ms: number): string {
+  return ms < 1000 ? '0s' : duration(Math.floor(ms / 1000) * 1000);
+}
+
 /** A turn's files and lines: each edit counts its new text's lines added and its old text's lines removed. */
 export function changeFigures(changes: readonly { readonly file: string; readonly edits?: readonly unknown[] }[]): { files: number; plus: number; minus: number } {
   const lines = (s: unknown): number => (typeof s === 'string' && s !== '' ? s.replace(/\n$/, '').split('\n').length : 0);
@@ -367,9 +373,9 @@ export function nextNeedsYou(rows: readonly SessionRow[], leaving: string): stri
 export function trailActs(steps: number, n: { readonly read: number; readonly edit: number; readonly run: number }, t: ShellContext['t']): { icon?: 'read' | 'pen' | 'terminal'; text: string; title?: string }[] {
   if (!steps) return [];
   const acts = [
-    { icon: 'read' as const, text: String(n.read), title: t('shell.task.read', { n: n.read }), n: n.read },
-    { icon: 'pen' as const, text: String(n.edit), title: t('shell.task.edited', { n: n.edit }), n: n.edit },
-    { icon: 'terminal' as const, text: String(n.run), title: t('shell.task.ran', { n: n.run }), n: n.run },
+    { icon: 'read' as const, text: String(n.read), title: t('shell.task.read', { count: n.read }), n: n.read },
+    { icon: 'pen' as const, text: String(n.edit), title: t('shell.task.edited', { count: n.edit }), n: n.edit },
+    { icon: 'terminal' as const, text: String(n.run), title: t('shell.task.ran', { count: n.run }), n: n.run },
   ]
     .filter((a) => a.n > 0)
     .map(({ n: _n, ...a }) => a);

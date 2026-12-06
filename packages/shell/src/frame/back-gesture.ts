@@ -5,6 +5,7 @@
 // (an overlay, a held page such as New task, nothing to go back to) isn't scrubbed: its commit goes Back the usual way.
 import { navigate, untracked, type Nav, type Navigation } from '@wisp/client';
 import type { BackScrub } from '@wisp/ui';
+import { topLayer } from '@wisp/ui/pure';
 import { navMotion } from './nav-motion.ts';
 import type { BackEvent } from '../platform/types.ts';
 
@@ -16,6 +17,8 @@ export interface BackGestureOptions {
   readonly order: () => readonly string[];
   /** the kit's scrubBack */
   readonly scrub: (edge: 'left' | 'right', update: () => void) => BackScrub | undefined;
+  /** an overlay open over the page (the kit's topLayer) */
+  readonly layerOpen?: () => unknown;
 }
 
 export interface BackGesture {
@@ -41,7 +44,8 @@ export function createBackGesture(o: BackGestureOptions): BackGesture {
     session = undefined;
   };
   const start = (edge: 'left' | 'right'): void => {
-    if (session || !untracked(o.on)) return;
+    // a menu, sheet or dialog open: Back closes it (closeTopLayer, on the commit), the page stays put under it (R2-01)
+    if (session || !untracked(o.on) || (o.layerOpen ?? topLayer)()) return;
     const before = untracked(o.nav.nav);
     if (navMotion(before, navigate(before, { t: 'back' }), untracked(o.order)) !== 'back') return;
     const scrub = o.scrub(edge, () => direct(() => o.nav.navigate({ t: 'back' })));

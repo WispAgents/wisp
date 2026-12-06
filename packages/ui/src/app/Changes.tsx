@@ -7,6 +7,8 @@ import { Key } from '@zag-js/solid';
 import { For, Index, Show, createMemo, createSelector, createSignal, type Accessor, type JSX } from 'solid-js';
 import { flag, type PartName } from '../core/props.ts';
 import { Icon } from '../content/Icon.tsx';
+import '../css/platform/android-changes.css';
+import '../css/platform/ios-changes.css';
 import { EnvMask } from '../content/EnvMask.tsx';
 import { WithAct, type Act } from './act.tsx';
 import '../css/changes.css';

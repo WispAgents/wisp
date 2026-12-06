@@ -247,8 +247,24 @@ fn the_row_says_what_the_last_answer_said_and_what_runs_now() {
         none(),
     );
     assert_eq!((row.status.as_str(), row.live.as_str()), ("running", "Run tests"));
+    // before its first step the row says what the task's page says (it read Starting up for a whole text-only turn, R1-11)
+    let row = summarize(&s, &RowFacts { last: Some(&running), report: Some(&running), ..RowFacts::default() }, none());
+    assert_eq!((row.status.as_str(), row.live.as_str()), ("running", "Working"));
     let compact = Turn { status: TurnStatus::Running, by: Some("compact".into()), ..Turn::default() };
     assert_eq!(summarize(&s, &RowFacts { last: Some(&compact), ..RowFacts::default() }, none()).live, "Compacting");
+}
+
+/// R5-04: a stopped run's hero says "partial", like an answer that did part of the job; the row says it was stopped, so
+/// a phone's notice doesn't say "… is ready" for a job you had just stopped.
+#[test]
+fn the_row_says_its_last_run_was_stopped_r5_04() {
+    let s = session();
+    let partial = done_turn("Added half the limiter", "partial");
+    let row = summarize(&s, &RowFacts { last: Some(&partial), report: Some(&partial), ..RowFacts::default() }, BTreeMap::new());
+    assert!(!row.fields.contains_key("stopped"), "an answer that did part of it wasn't stopped: {:?}", row.fields);
+    let stopped = Turn { status: TurnStatus::Stopped, ..done_turn("You stopped this run. Follow up to pick it back up.", "partial") };
+    let row = summarize(&s, &RowFacts { last: Some(&stopped), report: Some(&stopped), ..RowFacts::default() }, BTreeMap::new());
+    assert_eq!((row.status.as_str(), &row.fields["stopped"]), ("partial", &json!(true)));
 }
 
 /// Audit G15: a factory run's own task has no turns of its own, so its row said "info" (Report) beside the band's Done.

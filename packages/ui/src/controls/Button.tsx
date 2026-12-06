@@ -10,7 +10,9 @@ import type { IconName } from '../content/icons.ts';
 /** chip: v1's .chip-tog, a small bordered choice (Settings → Connectors' examples). link: v1's `button.link`, an
  * action in running text (Settings → Plugins' Turn every plugin off). accent: v1's .update-btn, the accent's tint
  * that fills on hover, for the one thing in a bar that asks to be done (Update to …). Additive (2026-11-14). */
-export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'chip' | 'link' | 'accent';
+/** `outline` (added 2026-12-06, additive): M3's outlined button on Android (MOB-03: a first screen's second choice); the
+ *  browser and iOS draw it as `secondary` */
+export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'chip' | 'link' | 'accent' | 'outline';
 export type ButtonSize = 'xs' | 'sm' | 'md' | 'lg';
 
 interface ButtonBase extends KitProps, Labelled {
@@ -70,7 +72,9 @@ export function Button(props: ButtonProps): JSX.Element {
       }}
       data-kit="button"
       data-part={props.part ?? 'ui.button'}
-      data-variant={props.variant ?? 'secondary'}
+      // outline is secondary everywhere but Android, whose sheet draws it outlined (no web CSS for it)
+      data-variant={props.variant === 'outline' ? 'secondary' : (props.variant ?? 'secondary')}
+      data-outline={flag(props.variant === 'outline')}
       data-size={props.size ?? 'md'}
       data-tone={props.tone}
       data-loading={flag(props.loading)}

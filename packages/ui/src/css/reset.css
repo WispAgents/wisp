@@ -2,6 +2,9 @@
 @layer reset {
   *, *::before, *::after { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; }
+  /* no browser tap square (R1-19: a light-blue one behind the phone's round Send): every kit control draws its own
+     pressed state */
+  html { -webkit-tap-highlight-color: transparent; }
   body {
     background: var(--bg);
     color: var(--ink);

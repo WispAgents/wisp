@@ -19,6 +19,21 @@ fn string_or_empty(v: &Value) -> String {
     if v.is_null() { String::new() } else { string(v) }
 }
 
+/// A tool's CamelCase name as lower-case words ("NewThing" → "new thing"): a tool this file doesn't know yet still
+/// reads as words in the list, never as the harness's identifier.
+fn words(name: &str) -> String {
+    let mut out = String::with_capacity(name.len() + 4);
+    let mut prev_lower = false;
+    for ch in name.chars() {
+        if ch.is_uppercase() && prev_lower {
+            out.push(' ');
+        }
+        prev_lower = ch.is_lowercase() || ch.is_ascii_digit();
+        out.extend(ch.to_lowercase());
+    }
+    out.replace('_', " ")
+}
+
 fn mcp_name(name: &str) -> String {
     name.split("__").skip(1).collect::<Vec<_>>().join(" · ")
 }
@@ -135,6 +150,13 @@ pub fn describe_tool(name: &str, input: &Value, paths: &RunPaths) -> Tool {
             let active = js::arr(&input["todos"]).iter().find(|t| t["status"].as_str() == Some("in_progress"));
             Tool::new(ToolKind::Plan, active.map_or_else(|| "Planning".into(), |a| clip_value(or(&a["activeForm"], &a["content"]), 80)))
         }
+        // Claude Code's other built-ins, in words (R2-18: a list row read "Using ToolSearch")
+        "ToolSearch" => Tool::new(ToolKind::Tool, "Finding tools"),
+        "BashOutput" | "TaskOutput" => Tool::new(ToolKind::Run, "Reading a command's output"),
+        "KillShell" | "KillBash" | "TaskStop" => Tool::new(ToolKind::Run, "Stopping a command"),
+        "Monitor" => Tool::new(ToolKind::Run, "Watching a command"),
+        "ExitPlanMode" => Tool::new(ToolKind::Plan, "Finishing the plan"),
+        "ListMcpResourcesTool" | "ReadMcpResourceTool" => Tool::new(ToolKind::Tool, "Reading MCP resources"),
         // the name is how a shared task finds the skills it used
         "Skill" => Tool::new(
             ToolKind::Tool,
@@ -148,7 +170,7 @@ pub fn describe_tool(name: &str, input: &Value, paths: &RunPaths) -> Tool {
             || {
                 Tool::new(
                     ToolKind::Tool,
-                    if name.starts_with("mcp__") { format!("Using {}", mcp_name(name)) } else { format!("Using {name}") },
+                    if name.starts_with("mcp__") { format!("Using {}", mcp_name(name)) } else { format!("Using {}", words(name)) },
                 )
             },
         ),

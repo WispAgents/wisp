@@ -127,8 +127,9 @@ for (const look of ['android', 'ios'] as const) {
     expect(css).toMatch(/\[data-kit='l-setup'\] \{ display: flex; flex-direction: column;/);
     expect(css).toMatch(/\[data-kit='l-setup'\] > \[data-a='where'\]::after/);
     expect(css).toMatch(/\[data-kit='frame'\]\[data-behind\] \[data-kit='launcher'\] \[data-kit='l-bar'\] \{\s*position: sticky;/);
-    // an older answer's icons fold into its ⋯, which stays at the end of the row (QA r10 #6)
-    expect(css).toMatch(/\[data-kit='turn'\]:not\(\[data-latest\]\) \[data-kit='trail-bar'\] > \[data-kit='tb-tools'\] > \[data-kit='tb-btn'\],[^{]*> \[data-kit='rate'\] \{ display: none; \}/);
+    // an answer's tool icons fold into its ⋯, which stays at the end of the row (QA r10 #6); an older one's Good / Bad
+    // too, the latest keeping them beside its ⋯ (R2-16)
+    expect(css).toMatch(/\] \[data-kit='trail-bar'\] > \[data-kit='tb-tools'\] > \[data-kit='tb-btn'\],[^{]*\[data-kit='turn'\]:not\(\[data-latest\]\) \[data-kit='trail-bar'\] > \[data-kit='tb-tools'\] > \[data-kit='rate'\] \{ display: none; \}/);
   });
 }
 
@@ -284,6 +285,33 @@ test('an_answers_actions_are_a_menu_on_a_phone_the_latest_keeping_its_icons_and_
   expect(turn('web', false).querySelector('[data-part="turn.more.trigger"]'), 'the browser draws every icon').toBeNull();
 });
 
+// R2-16: the latest answer's ⋯ listed again the icons beside it. Its row now folds its tools into the ⋯ and keeps
+// Good / Bad beside it, so its ⋯ holds Copy and the tools but not Good / Bad; a long-press still lists every action
+test('the_latest_answers_dots_skip_good_bad_its_row_shows_and_a_hold_lists_everything', async () => {
+  const tools = [{ id: 'fork', icon: 'fork' as const, label: 'Fork from this turn', act: { onClick: () => undefined } }];
+  const host = { haptic: () => undefined, actions: () => () => undefined } as unknown as GestureHost;
+  const more = [{ id: 'good', icon: 'thumb-up' as const, label: 'Good result', act: { onClick: () => undefined } }];
+  const el = mount(() => (
+    <GestureHostProvider host={host}>
+      <PlatformLookProvider look={() => 'android'}>
+        <TurnView id="t9" prompt="Hey" harness="Codex" time="22:31" timeTitle="22:31" acts={[]} actsTitle="" latest stats={[]} tools={tools} phoneMenu={{ copy: { label: 'Copy', onCopy: () => undefined }, more }} />
+      </PlatformLookProvider>
+    </GestureHostProvider>
+  ));
+  const open = (): string[] => [...document.querySelectorAll('[data-kit="menu"][data-state="open"] [data-kit="menu-item"]')].map((e) => e.textContent?.trim() ?? '');
+  (el.querySelector('[data-part="turn.more.trigger"]') as HTMLElement).click();
+  await until(() => open().includes('Copy'));
+  expect(open()).toEqual(['Copy', 'Fork from this turn']);
+  (el.querySelector('[data-part="turn.more.trigger"]') as HTMLElement).click();
+  await until(() => open().length === 0);
+  const ask = el.querySelector('[data-kit="ask"]') as HTMLElement;
+  ask.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch', isPrimary: true, clientX: 120, clientY: 80 }));
+  await new Promise((r) => setTimeout(r, 900));
+  ask.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerType: 'touch', isPrimary: true }));
+  await until(() => open().includes('Good result'), 2000);
+  expect(open()).toEqual(['Copy', 'Fork from this turn', 'Good result']);
+});
+
 
 // #9: the agent's page is pushed from the reply's options: Agent closes the sheet and opens the picker; the picker is a
 // sheet of its own on a phone (owner 2026-11-21, as Delegate's), its ✕ closes it, and the options come back
@@ -365,3 +393,18 @@ test('a_touch_long_press_on_an_answer_opens_its_menu', async () => {
   await until(() => hits.includes('fork'));
   expect(hits).toEqual(['fork']);
 });
+
+// R3-02: a Working row's live dot and a PR chip's pulsed every frame: the emulator composited the page 60 times a second
+// (~540 CPU ticks per 10 s against ~85 still). On a phone they pulse in steps (~120).
+for (const look of ['android', 'ios'] as const) {
+  test(`on_${look}_live_dots_pulse_in_steps_not_every_frame`, () => {
+    expect(sheet(look)).toContain(`[data-live][data-kit$='dot'] { animation-timing-function: steps(5, jump-none); }`);
+  });
+}
+
+// R3-11: once a follow-up was sent, the older answer's row (its ⋯ alone, the icons folded in) sat on a line of its own.
+for (const look of ['android', 'ios'] as const) {
+  test(`on_${look}_an_older_answers_dots_end_the_line_of_what_it_took`, () => {
+    expect(sheet(look)).toContain(`[data-kit='turn']:not([data-latest]) [data-kit='trail-bar'] > [data-kit='tb-tools'] { grid-column: 5; grid-row: 1;`);
+  });
+}

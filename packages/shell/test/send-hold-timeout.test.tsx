@@ -37,3 +37,52 @@ test('a_send_hold_check_that_answers_still_holds', async () => {
   await expect(holds?.check({ peer: 'local', agent: 'claude' })).resolves.toEqual({ reason: 'budget_hold', say: 'near the limit' });
   done();
 });
+
+// ADR-0177: Send answers within one frame. A check measured at 2–5.5 s on a cloud box held New task open with only a
+// spinner; the last answer (no hold) is now used at once and asked again behind it.
+test('a_send_hold_check_answered_before_answers_the_next_send_at_once', async () => {
+  vi.useFakeTimers();
+  const { shell, done } = setup();
+  const holds = shell.context.sendHolds;
+  let calls = 0;
+  holds?.provide('slow', () => (calls++, new Promise((r) => setTimeout(() => r(undefined), 2_500))));
+  holds?.warm?.({ peer: 'local', agent: 'claude' });
+  await vi.advanceTimersByTimeAsync(2_600);
+  expect(calls).toBe(1);
+  let got: unknown = 'waiting';
+  void holds?.check({ peer: 'local', agent: 'claude' }).then((h) => (got = h));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(got).toBeUndefined();
+  expect(calls).toBe(2); // asked again behind it
+  // another harness knows nothing yet: it waits for its answer
+  let other: unknown = 'waiting';
+  void holds?.check({ peer: 'local', agent: 'codex' }).then((h) => (other = h));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(other).toBe('waiting');
+  done();
+});
+
+test('a_known_hold_is_asked_again_not_shown_from_memory', async () => {
+  const { shell, done } = setup();
+  const holds = shell.context.sendHolds;
+  let near = true;
+  holds?.provide('budget_hold', async () => (near ? { reason: 'budget_hold', say: 'near the limit' } : undefined));
+  await expect(holds?.check({ peer: 'local', agent: 'claude' })).resolves.toEqual({ reason: 'budget_hold', say: 'near the limit' });
+  near = false; // Start anyway moved the line up
+  await expect(holds?.check({ peer: 'local', agent: 'claude' })).resolves.toBeUndefined();
+  done();
+});
+
+test('a_check_that_timed_out_is_not_kept_as_no_hold', async () => {
+  vi.useFakeTimers();
+  const { shell, done } = setup();
+  const holds = shell.context.sendHolds;
+  holds?.provide('never', () => new Promise(() => {}));
+  void holds?.check({ peer: 'local', agent: 'claude' });
+  await vi.advanceTimersByTimeAsync(3_500);
+  let got: unknown = 'waiting';
+  void holds?.check({ peer: 'local', agent: 'claude' }).then((h) => (got = h));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(got).toBe('waiting');
+  done();
+});
