@@ -140,6 +140,9 @@ export interface TurnViewProps {
   readonly chat?: boolean;
 }
 
+/** v1 turns.js PROMPT_CUT: the characters of a prompt laid out before Show all. */
+export const PROMPT_CUT = 4000;
+
 /** v1 .turn: the ask, the answer's brief, and the trail under it. */
 export function TurnView(props: TurnViewProps): JSX.Element {
   // a phone (UX 2026-11-18 phone #8): an older answer's icons fold into one ⋯ menu (the latest keeps them out), which a
@@ -153,6 +156,9 @@ export function TurnView(props: TurnViewProps): JSX.Element {
     return p.split('\n').length > 6 || p.length > 270;
   };
   const [wholeAsk, setWholeAsk] = createSignal(false);
+  // v1 PROMPT_CUT: a prompt of tens of KB (a pasted spec, wisp's report of what subagents did) lays out its opening
+  // until Show all, on every look: laid out whole, a long task's prompts were most of its open's layout
+  const cut = (): boolean => (props.prompt ?? '').length > PROMPT_CUT && !wholeAsk();
   return (
     <article ref={menu.bind} data-kit="turn" data-turn={props.id} data-live={flag(props.live !== undefined || props.working !== undefined)} data-latest={flag(props.latest)} data-chat={flag(props.chat)}>
       <div data-kit="ask">
@@ -180,11 +186,11 @@ export function TurnView(props: TurnViewProps): JSX.Element {
           </ol>
         </Show>
         <Show when={props.prompt}>
-          <div data-kit="ask-text" data-clamp={flag(longAsk() && !wholeAsk())}><LinkedText text={props.prompt ?? ''} /></div>
+          <div data-kit="ask-text" data-clamp={flag(longAsk() && !wholeAsk())}><LinkedText text={cut() ? (props.prompt ?? '').slice(0, PROMPT_CUT) : (props.prompt ?? '')} /></div>
           {/* a long ask (a pasted spec) fills a phone's screen: the platform look cuts it at six lines with Show all here;
-              the browser's has no cut and hides the button */}
+              the browser's has no line cut and shows the button only for a prompt cut at PROMPT_CUT (`data-cut`) */}
           <Show when={longAsk()}>
-            <button type="button" data-kit="ask-more" aria-expanded={wholeAsk()} onClick={() => setWholeAsk((w) => !w)}>
+            <button type="button" data-kit="ask-more" data-cut={flag((props.prompt ?? '').length > PROMPT_CUT)} aria-expanded={wholeAsk()} onClick={() => setWholeAsk((w) => !w)}>
               {kitT(wholeAsk() ? 'show-less' : 'show-all')}
             </button>
           </Show>

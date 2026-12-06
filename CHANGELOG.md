@@ -11,6 +11,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Zen mode no longer blanks a running task.** It hid every message until the answer came, so a running task (or a
+  stopped one with no answer) showed only your prompt. Zen now keeps the agent's latest message there; a finished turn
+  still shows its answer alone.
 - **An MCP event trigger fed by a stream never hands back a cursor from before an event it already ran.** The
   stream's cursor moves before the event reaches the triggers, so a poll at that moment carries the new one.
 - **A task that scheduled a check-in but still needs you sits in Needs you, not Scheduled.** When its report asks
@@ -18,6 +21,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   with its check-in time on its row, in the list, Home, the crew rail and on the phone. One that finished and only
   waits on its check-in still goes to Scheduled. Agents are told to end with a question for what you must do meanwhile.
 - The iPhone app no longer opens on a blank white screen: its own native plugin (computers, links, sharing) was never registered.
+- **Long tasks open fast in Chat mode.** Opening a task drew every turn it ever had, with every prompt in full (wisp's
+  "your subagents finished" messages run to 25 KB each). As in v1, Chat mode now opens on the latest 8 turns with
+  "Show N earlier turns" above them, and a prompt over 4,000 characters shows its opening until Show all. On a
+  45-turn task, the switch went from ~135 ms with a ~113 ms main-thread block to ~62 ms with none.
 - **wisp Cloud: Copilot no longer fills your cloud computer's disk.** It downloaded every update (about 300 MB each)
   into your home and kept them all; the cloud image brings the newest Copilot every day instead.
 
