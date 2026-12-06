@@ -7,6 +7,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **Live guest links.** Share one task with someone who has no wisp account: ⋯ → *Share with guest…* makes a link on
+  your computer's grid address that opens the task live, redacted, in one browser for 24 hours. What the guest writes
+  waits above your reply box as a Request; *Send* runs it as your follow-up, *Dismiss* drops it. *Stop sharing*, a new
+  link, or archiving the task ends it at once. Off by default: Settings → General → *Live guest links* (needs a wisp
+  Grid sign-in). Also `wisp share guest`, `guest-of`, `guest-stop`, `request-send`, `request-dismiss`.
 - **iPhone app in early access on TestFlight.** Ask from trywisp.dev/app.html#phone or Settings → General → Phone app
   and the TestFlight link is emailed at once (and shown on the page); everyone already on the iPhone waitlist gets it
   too. Each new build reaches early access without anything done by hand.
@@ -26,6 +31,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   each turn so you can go back to it, but gave that only 3 seconds. On a slow disk, a large repo or a loaded machine
   the turn ran without one, and going back said *"This turn ran before checkpoints were kept"*. It now waits up to
   30 seconds, and when one still can't be kept the server log says why.
+- **A task you mention in a prompt is a link again.** A sent prompt showed `@[Title](wisp:<id>)` as raw text; it now
+  shows `@Title` as a chip that opens that task (a crew member's opens them, My Stuff's opens My Stuff), as v1 did.
+  The terminal UI shows `@Title`.
 - **Crew: an edit's *Also starts when* chips save.** Picking A task finishes, I mark a task done or CI fails on a member
   and pressing Save changed nothing: the editor sent the chips beside the member's hand-offs, and the computer keeps
   only the hand-offs when both come; the chips also never showed as on, so a saved one looked lost. They now go as the

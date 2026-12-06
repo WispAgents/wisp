@@ -41,7 +41,8 @@ export function rowSlots(id: string, session: Session): { top: JSX.Element; head
   };
 }
 
-/** shell.task:head for the open task. */
-export function TaskHeadSlot(props: { readonly id: string; readonly session: Session }): JSX.Element {
-  return <Slot input="shell.task:head" layout="contents" form="icon" id={props.id} {...(props.session && { session: props.session })} />;
+/** shell.task:head for the open task: icon and label in the browser's head, the icon alone in a phone's top bar (its
+ *  actions hold icons; a label ran under the title). */
+export function TaskHeadSlot(props: { readonly id: string; readonly session: Session; readonly form: 'full' | 'icon' }): JSX.Element {
+  return <Slot input="shell.task:head" layout="contents" form={props.form} id={props.id} {...(props.session && { session: props.session })} />;
 }

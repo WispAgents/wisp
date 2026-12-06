@@ -223,9 +223,10 @@ mod tests {
         // the 21st team_sso, team_scim_tokens, team_scim_users, team_scim_groups and team_scim_members (ADR-0152); the
         // 22nd team_sso's SAML columns (ADR-0154), no table; the 23rd team_sso_draft (the guided setup); the 24th
         // oauth_clients and mcp_grants (MCP over OAuth 2.1, ADR-0156); the 25th device_pairings (Add to your phone, ADR-0161); the 26th
-        // app_access (Android early access, ADR-0169); the 27th ios_access (iPhone early access, ADR-0174).
-        assert_eq!(want.len(), 49);
-        assert_eq!(MIGRATIONS.len(), 27);
+        // app_access (Android early access, ADR-0169); the 27th ios_access (iPhone early access, ADR-0174); the 28th
+        // guest_links (live guest links, ADR-0181).
+        assert_eq!(want.len(), 50);
+        assert_eq!(MIGRATIONS.len(), 28);
     }
 
     #[test]
