@@ -11,6 +11,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A task that scheduled a check-in but still needs you sits in Needs you, not Scheduled.** When its report asks
+  you something, says it is blocked, or stopped short (a usage limit, a refusal, signed out), it stays in Needs you
+  with its check-in time on its row, in the list, Home, the crew rail and on the phone. One that finished and only
+  waits on its check-in still goes to Scheduled. Agents are told to end with a question for what you must do meanwhile.
 - The iPhone app no longer opens on a blank white screen: its own native plugin (computers, links, sharing) was never registered.
 
 ## [1.0.0-alpha.30] - 2026-12-06
