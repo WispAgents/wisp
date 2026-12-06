@@ -8,6 +8,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Fixed
 
 - The iPhone app no longer opens on a blank white screen: its own native plugin (computers, links, sharing) was never registered.
+- **iPhone app: tapping a text field no longer zooms the whole app** (and leaves it zoomed with Send half off screen).
+- **iPhone app: the keyboard makes the page shorter instead of pushing it up**: the header and the transcript stay,
+  and the reply box sits right on the keyboard.
+- **iPhone app: no more SSH computers that can never connect, and no Stay connected switch that did nothing.** The
+  iPhone app reaches your computers through wisp Cloud; + opens the wisp Cloud sign-in.
+- **iPhone app: Sign in with Apple**, first, beside GitHub and Google.
+- **iPhone app: notifications** when a task you started finishes or asks you something, while wisp is open or just
+  closed (the iPhone app has no push yet; Settings → Notifications says so). Tapping one opens the task.
+- **iPhone app: sign-in opens over the app and closes itself once you allow it**, instead of leaving for Safari.
+- **iPhone app: wisp's own launch screen**, light or dark, instead of a black screen (the stock splash was too big
+  for iOS, which then showed nothing).
+- **iPhone app: polish.** Crew's buttons sit in the bar above its title like the other tabs; no white strip above
+  Computers; the Stop alert's Stop is red text beside Cancel; the Changes tabs keep a margin on both sides; the
+  All projects count sits centred in its pill.
 
 ## [1.0.0-alpha.30] - 2026-12-06
 
