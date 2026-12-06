@@ -50,6 +50,17 @@ const squash = (s: string): string => s.replace(/\s+/g, ' ').trim();
 /** Matches the server's activity.rs MAX_TEXT cap (20,000 UTF-16 code units). */
 const MAX_EVENT_TEXT = 20_000;
 
+const hasFinal = (opts: ChatStepOpts): boolean =>
+  (typeof opts.finalText === 'string' ? [opts.finalText] : (opts.finalText ?? [])).some((x) => !!x?.trim());
+
+/** Zen shows no in-between messages, only the answer; but a turn still running, or one that ended with no answer (stopped,
+ *  failed), has no answer to show, and the page went blank: there zen keeps the agent's latest message. */
+function zenMessages(out: TranscriptStepRow[], opts: ChatStepOpts): void {
+  if (!opts.chatMode || opts.toolCalls !== 'zen') return;
+  const keep = opts.running || !hasFinal(opts) ? out.findLast((r) => r.kind === 'text') : undefined;
+  for (let i = out.length - 1; i >= 0; i--) if (out[i]?.kind === 'text' && out[i] !== keep) out.splice(i, 1);
+}
+
 /** Drop a trailing text step if it duplicates the final rendered answer (whitespace aside, including MAX_TEXT-clipped events). */
 function dropTrailingFinal(out: TranscriptStepRow[], opts: ChatStepOpts, rawLen?: number): void {
   if (!opts.chatMode || opts.running || !opts.finalText) return;
@@ -173,7 +184,6 @@ export function buildChatSteps(
       const msg = raw.trim();
       if (!msg) continue;
       if (!opts.chatMode) continue;
-      if (opts.toolCalls === 'zen') continue;
       lastTextRawLen = raw.length;
       out.push({ kind: 'text', label: msg, seq: e.seq });
       continue;
@@ -188,6 +198,7 @@ export function buildChatSteps(
     out.push(toolRow(e, outputs, errors));
   }
 
+  zenMessages(out, opts);
   dropTrailingFinal(out, opts, lastTextRawLen);
   if (!opts.chatMode && opts.notes) {
     out.push({ kind: 'text', label: opts.notes });
@@ -219,13 +230,14 @@ function filterFallback(activity: readonly TranscriptStepRow[], opts: ChatStepOp
     } else if (a.kind === 'thinking') {
       if (opts.showThinking && (!opts.chatMode || opts.toolCalls !== 'zen')) out.push(a);
     } else if (a.kind === 'text') {
-      if (!opts.chatMode || opts.toolCalls !== 'zen') out.push(a);
+      out.push(a);
     } else if (a.kind === 'agent') {
       if (!opts.chatMode || opts.toolCalls !== 'zen') out.push(a);
     } else if (!opts.chatMode || opts.toolCalls === 'showAll') {
       out.push(a);
     }
   }
+  zenMessages(out, opts);
   dropTrailingFinal(out, opts);
   if (!opts.chatMode && opts.notes) out.push({ kind: 'text', label: opts.notes });
   return out;
