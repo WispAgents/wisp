@@ -74,6 +74,9 @@ COPY apps/grid/deploy/image/sandbox/wisp-sandbox-init /usr/local/sbin/
 COPY apps/grid/deploy/image/sandbox/rootd.mjs /usr/local/lib/wisp/
 COPY apps/grid/deploy/image/sandbox/wisp.html /usr/share/novnc/
 # What the agent installs without root lands in the home, which stays: npm -g, pip.
+# Copilot CLI updates itself into ~/.cache/copilot/pkg (~300 MB a version, never cleaned up): on the grid that filled
+# the disk (2026-12-06, 50 boxes). The image already brings the newest Copilot every day (refresh-harnesses.sh).
+ENV COPILOT_AUTO_UPDATE=false
 ENV NPM_CONFIG_PREFIX=/home/wisp/.local PIP_USER=1 PIP_BREAK_SYSTEM_PACKAGES=1 PATH=/home/wisp/.local/bin:$PATH
 
 # v2 wisp (the Rust binary, through the npm launcher), on PATH as `wisp`: boxd starts `wisp serve --port <port>` with
