@@ -55,8 +55,10 @@ Rules that hold on both:
 - **Navigation bar with large titles** on the root of each tab (*Tasks*, *Crew*, *Stuff*, *Computers*), collapsing to
   an inline title on scroll; the computer filter is the large title's menu (a chevron after it). Search is the
   bar's search field, revealed by pulling the list down a little.
-- **Tab bar:** **Tasks · Crew · Stuff · Computers**, the same four. On iPad (regular width) a sidebar and the list and
-  task side by side (split view).
+- **Tab bar:** **Tasks · Crew · Stuff · Computers**, the same four. On iPad (regular width) the sidebar in its icon
+  form (80 pt: each glyph in a 56 × 32 capsule over its title, the selected capsule a wash of the tint; owner
+  2026-12-06, option B: the 320 pt column left the task about 490 pt in landscape), and the list and task side by side
+  (split view); the open task's row is an inset rounded cell, as Mail's.
 - **New task** is the compose button (`square.and.pencil` metrics) at the navigation bar's trailing end, as Mail and
   Notes. It opens New task as a **sheet** (large detent, grabber), the prompt focused. Swiping the sheet down keeps
   the draft (v1: *the draft stays*); the sheet's *Cancel* does the same.

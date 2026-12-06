@@ -103,11 +103,13 @@
     text-align: center;
   }
 
-  /* iPad (regular width): the sidebar, 320 pt, icon and title on one row, the selected row filled. Not an iPhone in
-     landscape (a Pro Max is 932 pt wide but under 480 tall): the 320 pt sidebar left the task pane running off screen */
+  /* iPad (regular width): the sidebar in its icon form, 80 pt (owner 2026-12-06, option B: the 320 pt column left the task
+     about 490 pt in landscape). Each destination is its glyph in a 56 × 32 capsule over its title; the selected one's
+     capsule is filled with a wash of the tint, glyph and title in the tint (iPadOS 18's tab capsule). Not an iPhone in
+     landscape (a Pro Max is 932 pt wide but under 480 tall): it keeps the tab bar */
   @media (min-width: 900px) and (min-height: 480px) {
     :root[data-platform='ios'] [data-kit='frame'] {
-      grid-template-columns: var(--nav-rail-w) minmax(0, 1fr);
+      grid-template-columns: calc(var(--nav-rail-w) + var(--safe-left)) minmax(0, 1fr);
       grid-template-rows: auto minmax(0, 1fr);
       grid-template-areas: 'nav top' 'nav body';
       padding-left: 0;
@@ -115,27 +117,39 @@
     :root[data-platform='ios'] [data-kit='frame'] > [data-kit='frame-body'] { padding-bottom: var(--safe-bottom); }
     :root[data-platform='ios'] [data-kit='nav-bar'] {
       flex-direction: column;
-      gap: var(--space-1);
+      align-items: stretch;
+      justify-content: flex-start;
+      gap: var(--rail-gap);
       height: 100%;
-      padding: calc(var(--safe-top) + var(--bar-h)) var(--space-6) var(--safe-bottom) calc(var(--safe-left) + var(--space-6));
+      padding: calc(var(--safe-top) + var(--bar-h)) var(--space-0) var(--safe-bottom) var(--safe-left);
       border-top: 0;
       border-right: var(--hairline) solid var(--outline);
       background: var(--surface-c1);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
     }
     :root[data-platform='ios'] [data-kit='nav-item'] {
       flex: none;
-      flex-direction: row;
+      flex-direction: column;
+      align-items: center;
       justify-content: flex-start;
-      gap: var(--space-6);
-      height: var(--row-h-1);
-      padding: var(--space-0) var(--space-6);
-      border-radius: var(--radius-md);
-      color: var(--on-surface);
-      font: var(--type-body);
+      gap: var(--rail-label-gap);
+      height: auto;
+      padding: var(--space-0);
+      color: var(--tab-inactive);
+      font: var(--type-tab);
     }
-    :root[data-platform='ios'] [data-kit='nav-item'] [data-kit='nav-pill'] { color: var(--primary); }
-    :root[data-platform='ios'] [data-kit='nav-item'][data-selected] { background: var(--primary); color: var(--on-primary); }
-    :root[data-platform='ios'] [data-kit='nav-item'][data-selected] [data-kit='nav-pill'] { color: var(--on-primary); }
+    :root[data-platform='ios'] [data-kit='nav-pill'] {
+      width: var(--rail-pill-w);
+      height: var(--rail-pill-h);
+      border-radius: var(--radius-pill);
+      transition: background-color var(--dur-short) var(--ease-standard);
+    }
+    :root[data-platform='ios'] [data-kit='nav-item'][data-selected] { color: var(--primary); }
+    :root[data-platform='ios'] [data-kit='nav-item'][data-selected] [data-kit='nav-pill'] { background: color-mix(in srgb, var(--primary) 16%, transparent); }
+    :root[data-platform='ios'] [data-kit='nav-item']:focus-visible { outline: none; }
+    :root[data-platform='ios'] [data-kit='nav-item']:focus-visible [data-kit='nav-pill'] { outline: var(--size-ring) solid var(--primary); outline-offset: var(--space-1); }
+    :root[data-platform='ios'] [data-kit='nav-label'] { max-width: var(--nav-rail-w); padding: var(--space-0) var(--space-1); }
   }
 
   /* Fab (step 3): not drawn on iOS (Fab.tsx hands its action to the compose button); nothing to style */
@@ -385,6 +399,12 @@
   :root[data-platform='ios'] [data-kit='list-row'][data-layout='feed'] > [data-kit='time'][data-column] { min-width: var(--space-0); }
   :root[data-platform='ios'] [data-kit='list-row'][data-layout='feed'] > [data-kit='list-row-title'] { grid-column: 2 / 4; grid-row: 1; }
   :root[data-platform='ios'] [data-kit='list-row'][data-layout='feed'][data-time] > [data-kit='list-row-title'] { padding-right: calc(var(--k-time-w) + var(--space-4)); }
+  /* a pointer (an iPad's trackpad): the quick actions show on the hovered and the open row, so the title ends before them
+     too, as the kit's feed row does (the line above took the kit's room away: Save for later sat over the title) */
+  @media (hover: hover) {
+    :root[data-platform='ios'] [data-kit='list-row'][data-layout='feed'][data-quick='1']:is(:hover, [data-current], [data-selected]) > [data-kit='list-row-title'] { padding-right: calc(var(--k-time-w) + var(--space-4) + var(--tap-min)); }
+    :root[data-platform='ios'] [data-kit='list-row'][data-layout='feed'][data-quick='2']:is(:hover, [data-current], [data-selected]) > [data-kit='list-row-title'] { padding-right: calc(var(--k-time-w) + var(--space-4) + var(--tap-min) * 1.75); }
+  }
   /* the feed row's leading column is one fixed width, the crew face's (20): the dot, a reminder's or origin's icon and
      a crew member's face sit centred in it, so every title starts at one x (r291; the browser's 10-pixel column let the
      face run into the title); Mark done's touch column (composites.css) stays the fourth */
@@ -404,6 +424,10 @@
   :root[data-platform='ios'] [data-kit='list-row'][data-interactive]:not([data-selected]):not([data-picked]):active { background: var(--surface-c3); }
   :root[data-platform='ios'] [data-kit='list-row'][data-current] { background: var(--surface-c3); }
   :root[data-platform='ios'] [data-kit='list-row'][data-selected] { background: color-mix(in srgb, var(--primary) 15%, var(--surface-c0)); }
+  /* side by side (an iPad): the open task's row is an inset rounded cell, as Mail's list beside the message (owner
+     2026-12-06: the flat fill ran edge to edge under the kit's rounded item); the press and the selection round with it */
+  :root[data-platform='ios'] [data-kit='frame'][data-layout='split'] [data-pane='list'] [data-kit='feed-item'] { margin-inline: var(--space-4); background: transparent; }
+  :root[data-platform='ios'] [data-kit='frame'][data-layout='split'] [data-pane='list'] [data-kit='feed-item'] > [data-kit='list-row'] { border-radius: var(--radius-md); }
   :root[data-platform='ios'] [data-kit='list-row-actions'] { opacity: 1; pointer-events: auto; }
   :root[data-platform='ios'] [data-kit='list-row-actions'] > [data-kit='icon-button'] { width: var(--tap-min); height: var(--tap-min); margin: calc(var(--space-6) * -1) var(--space-0); }
   :root[data-platform='ios'] [data-kit='list-row-chevron'] {
