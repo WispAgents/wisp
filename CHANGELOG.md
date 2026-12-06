@@ -19,6 +19,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- An image sent with a message shows whole in the chat. A wide, short one (a design note's shot of a heading) was
+  cut to its middle, which was often blank page.
 - **Android app: notifications now arrive when a task finishes, asks a question or waits on an approval**, whoever
   started it (the Mac, an agent, a channel or the phone). The phone used to post only when the computer's own
   *desktop* notifications switch was on, which is off by default. Settings → Notifications → *Notifications on this
