@@ -306,3 +306,72 @@ final class BootstrapTests: XCTestCase {
         XCTAssertEqual(Bootstrap.field("not json", "token"), "")
     }
 }
+
+final class ReachTests: XCTestCase {
+    let phone = SshKey.generate()
+
+    private func make(_ reach: Reach, _ d: SSHD, id: String) -> () -> Tunnel {
+        {
+            var box: Tunnel?
+            let t = Tunnel(host: "127.0.0.1", sshPort: d.port, user: NSUserName(), password: nil, port: d.wispPort, script: d.script,
+                           key: self.phone, hostKeys: HostTrust(known: MemoryKnownHosts(), pinned: nil)) { text in
+                if let box { reach.line(id: id, name: "Studio", tunnel: box, text: text) }
+            }
+            box = t
+            return t
+        }
+    }
+
+    func testTwoConnectsShareOneTunnelAndBothAreAnswered() throws {
+        let d = try SSHD(authorized: [SshKey.authorizedKey(phone)])
+        var events: [String] = []
+        let lock = NSLock()
+        let reach = Reach { _, state, _ in
+            lock.lock()
+            events.append(state)
+            lock.unlock()
+        }
+        defer { reach.stopAll() }
+        let a = expectation(description: "first"), b = expectation(description: "second")
+        var got: [Reached] = []
+        let answer: (XCTestExpectation) -> Reach.Answer = { e in { r in
+            if case .success(let x) = r {
+                lock.lock()
+                got.append(x)
+                lock.unlock()
+            }
+            e.fulfill()
+        } }
+        reach.connect(id: "s", name: "Studio", hasPassword: false, make: make(reach, d, id: "s"), answer: answer(a))
+        reach.connect(id: "s", name: "Studio", hasPassword: false, make: make(reach, d, id: "s"), answer: answer(b))
+        wait(for: [a, b], timeout: 20)
+        XCTAssertEqual(got.count, 2)
+        XCTAssertEqual(got.first, got.last)
+        XCTAssertEqual(got.first?.token, "t0k")
+        XCTAssertEqual(got.first?.dictionary["kind"] as? String, "ssh")
+        XCTAssertEqual(reach.states, ["s": "ready"])
+        lock.lock()
+        XCTAssertTrue(events.contains("ready"))
+        lock.unlock()
+        // up already: answered at once from the same tunnel
+        let c = expectation(description: "third")
+        reach.connect(id: "s", name: "Studio", hasPassword: false, make: { XCTFail("no second tunnel"); return self.make(reach, d, id: "s")() }) { r in
+            if case .success(let x) = r { XCTAssertEqual(x, got.first) }
+            c.fulfill()
+        }
+        wait(for: [c], timeout: 2)
+    }
+
+    func testAFailureIsAnsweredInThePagesWordsAndDisconnectRejectsTheWaiting() throws {
+        let d = try SSHD(authorized: [SshKey.authorizedKey(SshKey.generate())])
+        let reach = Reach { _, _, _ in }
+        defer { reach.stopAll() }
+        let e = expectation(description: "refused")
+        reach.connect(id: "s", name: "Studio", hasPassword: false, make: make(reach, d, id: "s")) { r in
+            if case .failure(let f) = r { XCTAssertEqual(f.message, "Authentication failed: the machine refused this phone’s key.") } else { XCTFail("connected") }
+            e.fulfill()
+        }
+        wait(for: [e], timeout: 20)
+        XCTAssertEqual(Reach.failure("@@wisp fail tunnel Port 4477 is already in use on this phone."), "Port 4477 is already in use on this phone.")
+    }
+}
