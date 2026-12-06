@@ -361,7 +361,7 @@ export function CrewEditorForm(props: CrewEditorFormProps): JSX.Element {
             </button>
           </Show>
           {/* on a phone Save is the bar's (the platform's full-screen dialog); Enter in a field still submits the form */}
-          <Show when={!phone()} fallback={<button type="submit" hidden aria-hidden="true" tabIndex={-1} />}>
+          <Show when={!phone()} fallback={<button type="submit" hidden />}>
             <button type="submit" data-kit="button" data-variant="primary" data-size="sm">
               <Icon name="check" size="sm" />
               {props.submit.label}
