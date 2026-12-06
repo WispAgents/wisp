@@ -37,7 +37,7 @@ export interface NavigationBarProps extends KitProps {
   readonly badgeLabel?: (n: number) => string;
   /** The screen's main action as the M3 rail's FAB, over its destinations (Android only; the platform sheet shows it
    *  where the rail is the screen's only chrome: a phone in landscape). Additive. */
-  readonly fab?: { readonly label: string; readonly icon: IconName; readonly onClick: () => void; readonly part?: PartName };
+  readonly fab?: { readonly label: string; readonly icon: IconName; readonly onClick: () => void; readonly part?: PartName } | undefined;
 }
 
 export function NavigationBar(props: NavigationBarProps): JSX.Element {

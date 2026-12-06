@@ -362,11 +362,7 @@
   /* R3-02: a live dot (a Working row's, a PR chip's) pulses in five steps a way, not every frame: a smooth pulse had the
      phone composite the page 60 times a second while a task ran (~540 CPU ticks per 10 s on the emulator, ~120 stepped,
      ~85 still). Off screen and in the background nothing is drawn anyway; reduced motion stills it (motion.css). */
-  :root[data-platform='ios'] [data-kit='dot'][data-live],
-  :root[data-platform='ios'] [data-kit='tone-chip-dot'][data-live],
-  :root[data-platform='ios'] [data-kit='pill-dot'][data-live] { animation-timing-function: steps(5, jump-none); }
-  /* R3-10: a computer's line under its name is one line (design/layout.md): its state first, the reason cut short */
-  :root[data-platform='ios'] [data-kit='list-row'][data-part~='phone.computer'] > [data-kit='list-row-sub'] { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  :root[data-platform='ios'] [data-live][data-kit$='dot'] { animation-timing-function: steps(5, jump-none); }
   :root[data-platform='ios'] [data-kit='virtual-list'][data-part~='feed'] > [data-kit='virtual-spacer'] {
     background:
       linear-gradient(var(--surface-c2) 0 0.75rem, transparent 0) 2.875rem 1.25rem / 55% var(--k-vl-row) repeat-y,
@@ -1681,6 +1677,8 @@
   :root[data-platform='ios'] [data-kit='trail-bar'] > [data-kit='tb-tools'] > [data-kit='tb-btn'],
   :root[data-platform='ios'] [data-kit='turn']:not([data-latest]) [data-kit='trail-bar'] > [data-kit='tb-tools'] > [data-kit='rate'] { display: none; }
   :root[data-platform='ios'] [data-kit='tb-more'] { display: inline-flex; }
+  /* R3-11: an older answer's row is its ⋯ alone, so it ends the line of what the turn took instead of a line of its own */
+  :root[data-platform='ios'] [data-kit='turn']:not([data-latest]) [data-kit='trail-bar'] > [data-kit='tb-tools'] { grid-column: 5; grid-row: 1; align-self: center; }
   :root[data-platform='ios'] [data-kit='tb-more'] button { min-width: var(--tap-min); min-height: var(--tap-min); color: var(--on-surface-var); }
 
   /* UX 2026-11-18 phone #9: the thinking levels named under the track (each a tap target the width of its stop) */
@@ -1806,7 +1804,7 @@
   :root[data-platform='ios'] [data-part~='phone.side.sheet'] [data-kit='tabs'][data-part='panel.tabs'] { flex: 1 1 auto; min-width: 0; margin-left: var(--space-0); padding: calc((var(--tap-min) - var(--seg-h)) / 2) var(--space-0); border-width: 0; background: none; overflow-x: auto; scrollbar-width: none; }
   :root[data-platform='ios'] [data-part~='phone.side.sheet'] [data-kit='tabs'][data-part='panel.tabs'] > [data-kit='tab-list'] { flex: none; width: max-content; min-width: 100%; }
   :root[data-platform='ios'] [data-part~='phone.side.sheet'] [data-kit='tabs'][data-part='panel.tabs'] [data-kit='tab'] { flex: 1 0 auto; width: auto; min-width: var(--tap-min); padding: var(--space-0) var(--space-2); }
-  :root[data-platform='ios'] [data-part~='phone.side.sheet'] [data-part~='side.head'] { padding-left: var(--space-0); padding-right: var(--space-0); }
+  :root[data-platform='ios'] [data-part~='phone.side.sheet'] [data-part~='side.head'] { padding-left: var(--space-2); padding-right: var(--space-0); }
   :root[data-platform='ios'] [data-part~='phone.side.sheet'] [data-kit='tabs'][data-part='panel.tabs'] [data-kit='tab'] > [data-kit='icon'] { display: none; }
   /* a plugin's long pane name ("Token budget dashboard") ends in … within its segment, as UISegmentedControl's titles do,
      so the five built-in ones and it fit the bar instead of scrolling it sideways with the name cut at the edge (R1-24) */
@@ -1827,24 +1825,6 @@
   :root[data-platform='ios'] [data-kit='sheet'][data-part~='phone.side.sheet'] > [data-kit='sheet-handle'] { margin-bottom: calc(var(--tap-min) - var(--grabber-h) * 2); }
   :root[data-platform='ios'] [data-part~='phone.side.sheet'] [data-part~='side.head'] [data-kit='icon-button'],
   :root[data-platform='ios'] [data-part~='phone.side.sheet'] [data-part~='side.head'] button[aria-haspopup] { min-width: var(--tap-min); min-height: var(--tap-min); }
-  /* audit E #3: a phone's changed file (v1 panel.css .side-panel.stacked): the name alone on its line, whole, and
-     (two rows of one column, nothing wrapping) Stage · Viewed · ⋯ with the counts last on the line under it, from under the name. On one line the actions took 285
-     of 328 px and the name read "ex." under the +1. */
-  /* R2-13: the side panel's Changes on a phone: the sheet's own surface (no white card inside it), no Stage / Viewed (a
-     desktop review flow: Commit takes every change), the base said in the PR tab (Open file… fit on one line), and
-     Commit the platform's filled button */
-  :root[data-platform='ios'] [data-part~='phone.side.sheet'] [data-part~='side.panel'],
-  :root[data-platform='ios'] [data-part~='phone.side.sheet'] [data-kit='cx-head'] { background: var(--surface-grouped-1); }
-  :root[data-platform='ios'] [data-part~='phone.side.sheet'] [data-kit='cx-acts'] > [data-kit='cx-stage'],
-  :root[data-platform='ios'] [data-part~='phone.side.sheet'] [data-kit='cx-acts'] > [data-kit='cx-viewed'],
-  :root[data-platform='ios'] [data-part~='phone.side.sheet'] [data-kit='cx-sum'] > [data-kit='cx-vs'] { display: none; }
-  :root[data-platform='ios'] [data-part~='phone.side.sheet'] [data-kit='cx-cm-field'] { height: var(--button-h); border-radius: var(--radius-pill); }
-  :root[data-platform='ios'] [data-part~='phone.side.sheet'] [data-kit='cx-cm-go'] { height: var(--button-h); padding: var(--space-0) var(--space-6); border: 0; border-radius: var(--radius-pill); background: var(--primary); color: var(--on-primary); }
-  :root[data-platform='ios'] [data-part~='phone.side.sheet'] [data-kit='cx-head'] { display: grid; grid-template-columns: minmax(0, 1fr); }
-  :root[data-platform='ios'] [data-part~='phone.side.sheet'] [data-kit='cx-acts'] { min-height: var(--space-0); padding-left: calc(var(--space-8) + var(--space-2)); margin-left: var(--space-0); }
-  :root[data-platform='ios'] [data-part~='phone.side.sheet'] [data-kit='cx-acts'] > [data-kit='cx-stage'][data-none] { width: var(--space-0); }
-  :root[data-platform='ios'] [data-part~='phone.side.sheet'] [data-kit='cx-acts'] > [data-kit='cx-n'] { order: 1; }
-  :root[data-platform='ios'] [data-part~='phone.side.sheet'] [data-kit='cx-acts'] > [data-kit='cx-n']:first-child { margin-left: auto; }
   /* The task's PR card (PrStrip / ShipRun): single card padding, 44 pt touch row, chevron never stealing taps,
      comfortable chip targets, and a 44 pt bar so tap-min buttons are never clipped. */
   :root[data-platform='ios'] [data-part='pr.strip'] > [data-kit='card-body'] { padding: var(--space-4); }

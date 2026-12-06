@@ -2,16 +2,12 @@
    action (the first screen) and a one-time code (a device sign-in). Imported only by mobile/web
    (`@wisp/ui/styles/computers`), never by the browser's or the shell's first screen (ADR-0011). */
 @layer kit {
-  /* a segmented list's rows (the phone's computers) say their state and why on the second line: up to two lines, so a
-     reason ("Needs your password to sign in…") is read, not cut at one; a pill in it sits in the line */
+  /* a segmented list's rows (the phone's computers) say their state and why on the second line, one line (R3-10,
+     design/layout.md): the state first, the reason cut short with … (whole in the row's title) */
   [data-kit='section'][data-segmented] [data-kit='list-row-sub'] {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
-    /* a description, not control text: it wraps (pre-line, as the ask cards' words) */
-    white-space: pre-line;
-    overflow-wrap: anywhere;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   [data-kit='section'][data-segmented] [data-kit='list-row-sub'] > [data-kit='pill'] {
     display: inline-flex;

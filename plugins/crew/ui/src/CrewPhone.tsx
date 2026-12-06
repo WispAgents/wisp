@@ -9,7 +9,7 @@
 // - Org (the chart, F-crew-14) pushed from the root with Back.
 // Every write is the browser page's own command (crew.update, crew.assign, crew.checkIn, crew.remove): it shows at once
 // and rolls back with the shell's toast when refused. Its own chunk: only the phone apps load it.
-import { createMemo, createSignal, For, onCleanup, Show, type JSX } from 'solid-js';
+import { createMemo, createSignal, For, onCleanup, onMount, Show, type JSX } from 'solid-js';
 import { uuidv7, type PluginClient } from '@wisp/client';
 import { useHere, useShell } from '@wisp/shell';
 import {
@@ -50,6 +50,7 @@ import type { SessionRow } from './types.ts';
 import { VIEW } from './views.ts';
 import { useHarnessLabel } from './harness.ts';
 import { useReadOnVisit } from './read-on-visit.ts';
+import { preloadEditor } from './editor-load.ts';
 import './i18n/lazy.ts';
 
 type Say = (k: string, v?: Readonly<Record<string, string | number>>) => string;
@@ -95,6 +96,7 @@ export function CrewPhoneRoot(props: { readonly client: PluginClient }): JSX.Ele
   const stateOf = (m: CrewMember): State => states().get(m.id) ?? emptyState(!!m.paused);
   // the computer the Tasks bar shows ("Show tasks from"): its crew only, as Tasks shows its tasks only. With every
   // computer, each computer's crew is listed (a member is a computer's: two computers can each have an Ada).
+  onMount(preloadEditor); // Add member opens drawn (R3-08)
   const shell = useShell();
   const filter = useSignal(shell.computerFilter?.value ?? ((): string => 'all'));
   const peers = useSignal(c.peers.list());

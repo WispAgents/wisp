@@ -57,3 +57,9 @@ export function waitsFor(id: DestinationId, ready: boolean): string | undefined 
   if (ready || id === 'computers') return undefined;
   return `shell.dest.${id}Wait`;
 }
+
+/** Whether the landscape rail shows New task's FAB on this tab: not where the tab's own bar has a + of its own (Crew's
+ *  Add member, Computers' Add a computer), which read as two + doing different things (R3-10). */
+export function railNew(d: DestinationId): boolean {
+  return d !== 'crew' && d !== 'computers';
+}

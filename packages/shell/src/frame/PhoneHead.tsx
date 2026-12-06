@@ -9,6 +9,7 @@
 import { createMemo, createSignal, For, onCleanup, onMount, Show, type JSX } from 'solid-js';
 import { Button, Dialog, Fab, Inline, Input, Menu, PageStatus, ProjectSelect, RadioGroup, SelectionBar, Sheet, TopAppBar, useSignal, type PageStatusItem, type MenuEntry, type SelectionAction, type TaskSwipe, type ToolbarItem, type TopAppBarSelection } from '@wisp/ui';
 import { useShell } from '../context.tsx';
+import '../i18n/phone.ts';
 import { Slot } from '../slot.tsx';
 import { computerSections, computerTitle, hasComputerFilter, knownComputer, pickDoes } from './computer-filter.ts';
 import { openSwitcher } from './project-switch.ts';

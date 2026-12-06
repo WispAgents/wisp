@@ -1,7 +1,7 @@
 // ADR-0065 step 8: the phone apps' destinations and the routes under each (design/mobile.md §A.1).
 import { expect, test } from 'vitest';
 import type { ExtensionId, Json, Main, SessionId } from '@wisp/client';
-import { COMPUTERS_VIEW, DESTINATIONS, destinationOf, destinationsOf, intentOf, waitsFor } from '../src/frame/destinations.ts';
+import { COMPUTERS_VIEW, DESTINATIONS, destinationOf, destinationsOf, intentOf, railNew, waitsFor, type DestinationId } from '../src/frame/destinations.ts';
 import { createScope, signal, type Client, type PeerId, type Scope } from '@wisp/client';
 import { watchCoreTopics } from '../src/watch.ts';
 import { SHELL_STRINGS } from '../src/i18n/en.ts';
@@ -93,4 +93,9 @@ test('all_computers_watches_the_other_online_computers_lists_while_shown_r2_05',
   expect(watched()).toEqual([]);
   expect(new Set(released)).toEqual(new Set(['mac', 'laptop']));
   owner.dispose();
+});
+
+// R3-10: in landscape the rail's New task + sat beside Computers' own + (Add a computer): two + doing different things
+test('the_rails_new_task_shows_on_tasks_and_my_stuff_not_where_the_tab_has_its_own_plus', () => {
+  expect(['tasks', 'crew', 'stuff', 'computers'].filter((d) => railNew(d as DestinationId))).toEqual(['tasks', 'stuff']);
 });

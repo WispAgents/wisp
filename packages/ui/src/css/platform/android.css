@@ -300,6 +300,8 @@
   :root[data-platform='android'] [data-kit='app-bar-title-main'] > [data-text='control'] { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   :root[data-platform='android'] [data-kit='app-bar-title-main'] > [data-kit='icon'] { flex: none; transform: rotate(90deg); }
   :root[data-platform='android'] [data-kit='app-bar-title-logo'] { flex: none; width: var(--size-icon); height: var(--size-icon); object-fit: contain; }
+  /* R3-10: a tab's title reads the same size on every tab: Crew's over its computer is Tasks' and My Stuff's size */
+  :root[data-platform='android'] [data-kit='app-bar'][data-kind='root'] [data-kit='app-bar-title'][data-sub] [data-kit='app-bar-title-main'] { font: var(--type-title-l); }
   :root[data-platform='android'] [data-kit='app-bar-sub'] { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: var(--type-body-m); color: var(--on-surface-var); }
 
   /* the project selector in the Tasks bar (owner, 2026-11-15): an M3 filter chip with its menu arrow, 32 dp, 8 dp corners */
@@ -400,11 +402,7 @@
   /* R3-02: a live dot (a Working row's, a PR chip's) pulses in five steps a way, not every frame: a smooth pulse had the
      phone composite the page 60 times a second while a task ran (~540 CPU ticks per 10 s on the emulator, ~120 stepped,
      ~85 still). Off screen and in the background nothing is drawn anyway; reduced motion stills it (motion.css). */
-  :root[data-platform='android'] [data-kit='dot'][data-live],
-  :root[data-platform='android'] [data-kit='tone-chip-dot'][data-live],
-  :root[data-platform='android'] [data-kit='pill-dot'][data-live] { animation-timing-function: steps(5, jump-none); }
-  /* R3-10: a computer's line under its name is one line (design/layout.md): its state first, the reason cut short */
-  :root[data-platform='android'] [data-kit='list-row'][data-part~='phone.computer'] > [data-kit='list-row-sub'] { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  :root[data-platform='android'] [data-live][data-kit$='dot'] { animation-timing-function: steps(5, jump-none); }
   :root[data-platform='android'] [data-kit='virtual-list'][data-part~='feed'] > [data-kit='virtual-spacer'] {
     background:
       linear-gradient(var(--surface-c2) 0 0.75rem, transparent 0) 2.875rem 1.25rem / 55% var(--k-vl-row) repeat-y,
@@ -1696,6 +1694,8 @@
   :root[data-platform='android'] [data-kit='trail-bar'] > [data-kit='tb-tools'] > [data-kit='tb-btn'],
   :root[data-platform='android'] [data-kit='turn']:not([data-latest]) [data-kit='trail-bar'] > [data-kit='tb-tools'] > [data-kit='rate'] { display: none; }
   :root[data-platform='android'] [data-kit='tb-more'] { display: inline-flex; }
+  /* R3-11: an older answer's row is its ⋯ alone, so it ends the line of what the turn took instead of a line of its own */
+  :root[data-platform='android'] [data-kit='turn']:not([data-latest]) [data-kit='trail-bar'] > [data-kit='tb-tools'] { grid-column: 5; grid-row: 1; align-self: center; }
   :root[data-platform='android'] [data-kit='tb-more'] button { min-width: var(--tap-min); min-height: var(--tap-min); color: var(--on-surface-var); }
 
   /* A report's next steps (Commit and open a PR · Send): each its own tonal card on the page, not an outlined item in
@@ -1806,7 +1806,8 @@
   :root[data-platform='android'] [data-part~='phone.side.sheet'] [data-kit='tabs'][data-part='panel.tabs'] [data-kit='tab-label'] { display: inline; font: var(--type-title-s); letter-spacing: var(--track-title-s); }
   :root[data-platform='android'] [data-part~='phone.side.sheet'] [data-kit='tabs'][data-part='panel.tabs'] > [data-kit='tab-list'] { flex: none; width: max-content; min-width: 100%; overflow: visible; gap: var(--space-0); }
   :root[data-platform='android'] [data-part~='phone.side.sheet'] [data-kit='tabs'][data-part='panel.tabs'] [data-kit='tab'] { flex: none; width: auto; min-height: var(--tap-min); min-width: var(--tap-min); padding: var(--space-0) var(--space-2); font: var(--type-title-s); letter-spacing: var(--track-title-s); }
-  :root[data-platform='android'] [data-part~='phone.side.sheet'] [data-part~='side.head'] { margin-left: calc(var(--space-5) * -1); padding-left: var(--space-0); padding-right: var(--space-0); }
+  /* R3-05: the strip starts at the sheet's edge, not 10 px before it (Changes lost its C) */
+  :root[data-platform='android'] [data-part~='phone.side.sheet'] [data-part~='side.head'] { margin-left: var(--space-0); padding-left: var(--space-2); padding-right: var(--space-0); }
   /* an M3 modal bottom sheet closes by its drag handle, the scrim and Back: no ✕ in its head (nor the spacer before
      it), so the five tabs fit a 360 px phone */
   :root[data-platform='android'] [data-part~='phone.side.sheet'] [data-part~='side.head'] > [data-kit='icon-button']:last-child,
@@ -1824,24 +1825,6 @@
   :root[data-platform='android'] [data-part~='phone.side.sheet'] [data-part~='side.head'] > [data-part='panel.place.more.trigger'] { position: absolute; top: var(--space-0); right: var(--space-2); }
   :root[data-platform='android'] [data-part~='phone.side.sheet'] [data-part~='side.head'] [data-kit='icon-button'],
   :root[data-platform='android'] [data-part~='phone.side.sheet'] [data-part~='side.head'] button[aria-haspopup] { min-width: var(--tap-min); min-height: var(--tap-min); }
-  /* audit E #3: a phone's changed file (v1 panel.css .side-panel.stacked): the name alone on its line, whole, and
-     (two rows of one column, nothing wrapping) Stage · Viewed · ⋯ with the counts last on the line under it, from under the name. On one line the actions took 285
-     of 328 px and the name read "ex." under the +1. */
-  /* R2-13: the side panel's Changes on a phone: the sheet's own surface (no white card inside it), no Stage / Viewed (a
-     desktop review flow: Commit takes every change), the base said in the PR tab (Open file… fit on one line), and
-     Commit the platform's filled button */
-  :root[data-platform='android'] [data-part~='phone.side.sheet'] [data-part~='side.panel'],
-  :root[data-platform='android'] [data-part~='phone.side.sheet'] [data-kit='cx-head'] { background: var(--surface-c1); }
-  :root[data-platform='android'] [data-part~='phone.side.sheet'] [data-kit='cx-acts'] > [data-kit='cx-stage'],
-  :root[data-platform='android'] [data-part~='phone.side.sheet'] [data-kit='cx-acts'] > [data-kit='cx-viewed'],
-  :root[data-platform='android'] [data-part~='phone.side.sheet'] [data-kit='cx-sum'] > [data-kit='cx-vs'] { display: none; }
-  :root[data-platform='android'] [data-part~='phone.side.sheet'] [data-kit='cx-cm-field'] { height: var(--button-h); border-radius: var(--radius-pill); }
-  :root[data-platform='android'] [data-part~='phone.side.sheet'] [data-kit='cx-cm-go'] { height: var(--button-h); padding: var(--space-0) var(--space-6); border: 0; border-radius: var(--radius-pill); background: var(--primary); color: var(--on-primary); }
-  :root[data-platform='android'] [data-part~='phone.side.sheet'] [data-kit='cx-head'] { display: grid; grid-template-columns: minmax(0, 1fr); }
-  :root[data-platform='android'] [data-part~='phone.side.sheet'] [data-kit='cx-acts'] { min-height: var(--space-0); padding-left: calc(var(--space-8) + var(--space-2)); margin-left: var(--space-0); }
-  :root[data-platform='android'] [data-part~='phone.side.sheet'] [data-kit='cx-acts'] > [data-kit='cx-stage'][data-none] { width: var(--space-0); }
-  :root[data-platform='android'] [data-part~='phone.side.sheet'] [data-kit='cx-acts'] > [data-kit='cx-n'] { order: 1; }
-  :root[data-platform='android'] [data-part~='phone.side.sheet'] [data-kit='cx-acts'] > [data-kit='cx-n']:first-child { margin-left: auto; }
   /* The task's PR card (PrStrip / ShipRun): single card padding, compact row with 48 dp touch height (no double 16 dp
      insets or 40 dp icon gutter), comfortable chip targets, and a 48 dp bar so tap-min buttons are never clipped. */
   :root[data-platform='android'] [data-part='pr.strip'] > [data-kit='card-body'] { padding: var(--space-4); }

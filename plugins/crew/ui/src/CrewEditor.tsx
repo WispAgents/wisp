@@ -346,7 +346,7 @@ export default function CrewEditor(props: { readonly client: PluginClient; reado
       events={{ label: t('wisp.crew.editor.events'), hint: t('wisp.crew.editor.eventsHint'), chips: eventChips(), on: onNow(), onToggle: toggleEvent }}
       tint={{
         label: t('wisp.crew.editor.tint'),
-        hint: t('wisp.crew.editor.tintHint'),
+        hint: t(shell.platform.phone === true ? 'wisp.crew.editor.tintHintPhone' : 'wisp.crew.editor.tintHint'), // R3-08: a phone has no rail
         glow: { color: isSpirit(d().avatar) ? parseSpirit(d().avatar).color : 'violet', label: t('wisp.crew.editor.tintGlow') },
         none: t('wisp.crew.editor.tintNone'),
         colors: CREW_COLORS,

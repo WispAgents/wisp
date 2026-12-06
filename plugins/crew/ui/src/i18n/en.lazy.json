@@ -209,6 +209,7 @@
   "wisp.crew.import.addMany": "Add {count}",
   "wisp.crew.editor.tint": "Task panel",
   "wisp.crew.editor.tintHint": "the list’s very light tint while they’re picked on the rail",
+  "wisp.crew.editor.tintHintPhone": "the list’s very light tint while you’re on their page",
   "wisp.crew.editor.tintGlow": "Their glow (default)",
   "wisp.crew.editor.tintNone": "No tint",
   "wisp.crew.list.name": "Crew",

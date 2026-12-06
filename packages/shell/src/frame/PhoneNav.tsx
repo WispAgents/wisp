@@ -5,7 +5,7 @@
 import { createMemo, type JSX } from 'solid-js';
 import { NavigationBar, useSignal, type IconName, type NavigationItem } from '@wisp/ui';
 import { useShell } from '../context.tsx';
-import { destinationOf, destinationsOf, intentOf, waitsFor } from './destinations.ts';
+import { destinationOf, destinationsOf, intentOf, railNew, waitsFor } from './destinations.ts';
 
 /** `onNew`: New task, the rail's FAB where the rail is the screen's chrome (a phone in landscape, design/mobile.md §A.3). */
 export function PhoneNav(props: { readonly onNew?: () => void }): JSX.Element {
@@ -36,7 +36,9 @@ export function PhoneNav(props: { readonly onNew?: () => void }): JSX.Element {
     shell.platform.haptic('select');
     shell.navigate(intentOf(d));
   };
-  const fab = props.onNew ? { label: shell.t('shell.side.new'), icon: 'plus' as const, onClick: props.onNew, part: 'phone.rail.new' as const } : undefined;
-  return <NavigationBar aria-label={shell.t('shell.dest.label')} items={items()} selected={destinationOf(nav().main)} onSelect={select} {...(fab && { fab })} />;
+  const onNew = props.onNew;
+  const fab = (): { label: string; icon: 'plus'; onClick: () => void; part: 'phone.rail.new' } | undefined =>
+    onNew && railNew(destinationOf(nav().main)) ? { label: shell.t('shell.side.new'), icon: 'plus', onClick: onNew, part: 'phone.rail.new' } : undefined;
+  return <NavigationBar aria-label={shell.t('shell.dest.label')} items={items()} selected={destinationOf(nav().main)} onSelect={select} fab={fab()} />;
 }
 export default PhoneNav;

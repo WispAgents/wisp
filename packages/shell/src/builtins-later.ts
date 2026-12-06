@@ -2,6 +2,7 @@
 // palette's sources (tasks, crew, Actions, projects) and the keys the shell answers itself (v1 keys.js). The
 // first page doesn't carry their code (ADR-0011); builtins.tsx keeps the views and panes a link must find at start.
 import { batch } from 'solid-js';
+import './i18n/lazy.ts';
 import { ownerOf, type EntityKey, type ExtensionId, type Json } from '@wisp/client';
 import type { PaletteItem, PluginUiLater, ShellContext, ShortcutDef } from './contract.ts';
 import { SESSION, type SessionRow } from './rows.ts';

@@ -7,6 +7,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Phone app: sheets and dialogs open without a jump,** Back from a Settings page goes back to Settings, and a long
+  list flung fast shows placeholder rows instead of going blank.
+- **Phone app: an answer's long-press lists every action again,** an older answer's ⋮ ends its line instead of
+  sitting alone on one, and the Changes sheet's tabs, Open file… and file header fit the screen.
+- **Phone app: an unreachable computer says so.** It turns Offline in about 15 s, opening it says "Couldn't reach
+  it", and Show tasks from marks offline computers.
+- **Phone app: notifications name the project and say the answer,** and no toast shows for the task already open.
+- **Phone app: clearer words and headers.** wisp Cloud everywhere, a Select icon that isn't a ✓, computer rows on one
+  line, All computers says where each task runs, Crew's title matches the other tabs, no second + on the landscape
+  rail, and Add member opens already drawn, without desktop words.
+- **Phone app: live dots pulse in steps,** using far less CPU while a task runs.
 - **Phone app: the Changes panel fits the phone.** No desktop-only buttons, a full-width commit field and button,
   and the comment button shows only on the line you tap instead of floating over the code.
 - **Phone app: the status bar dims with the screen under a sheet or dialog,** and the bottom bar hides under a dialog

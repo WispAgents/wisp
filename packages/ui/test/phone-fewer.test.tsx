@@ -398,7 +398,13 @@ test('a_touch_long_press_on_an_answer_opens_its_menu', async () => {
 // (~540 CPU ticks per 10 s against ~85 still). On a phone they pulse in steps (~120).
 for (const look of ['android', 'ios'] as const) {
   test(`on_${look}_live_dots_pulse_in_steps_not_every_frame`, () => {
-    expect(sheet(look)).toMatch(/\[data-kit='pill-dot'\]\[data-live\] \{ animation-timing-function: steps\(5, jump-none\); \}/);
-    for (const k of ['dot', 'tone-chip-dot']) expect(sheet(look)).toContain(`[data-kit='${k}'][data-live],`);
+    expect(sheet(look)).toContain(`[data-live][data-kit$='dot'] { animation-timing-function: steps(5, jump-none); }`);
+  });
+}
+
+// R3-11: once a follow-up was sent, the older answer's row (its ⋯ alone, the icons folded in) sat on a line of its own.
+for (const look of ['android', 'ios'] as const) {
+  test(`on_${look}_an_older_answers_dots_end_the_line_of_what_it_took`, () => {
+    expect(sheet(look)).toContain(`[data-kit='turn']:not([data-latest]) [data-kit='trail-bar'] > [data-kit='tb-tools'] { grid-column: 5; grid-row: 1;`);
   });
 }
