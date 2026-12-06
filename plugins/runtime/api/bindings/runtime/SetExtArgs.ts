@@ -5,7 +5,7 @@ import type { ExtExpect } from "./ExtExpect";
 
 /**
  * A plugin writes its own ext slot only: the kernel's caller says which plugin speaks. Its own: its id, or `<its id>.<name>`
- * (one feature's state beside the plugin's, ADR-0181). Additive (2026-12-06).
+ * (one feature's state beside the plugin's). Additive (2026-12-06).
  */
 export type SetExtArgs = { id: SessionId, plugin: string, value: JsonValue, 
 /**

@@ -80,7 +80,7 @@
       },
       {
         "id": "share.guest",
-        "title": "Share a task live with a guest: a link that opens it in one browser for 24 hours, no account (ADR-0181)"
+        "title": "Share a task live with a guest: a link that opens it in one browser for 24 hours, no account"
       },
       {
         "id": "share.guestStop",
