@@ -8,7 +8,7 @@ mod common;
 use common::{Fake, rig_on, until};
 use serde_json::json;
 use wisp_runtime::Recorder;
-use wisp_runtime_api::commands::{HandoffContext, MoveStuckArgs, RunPick, StartArgs};
+use wisp_runtime_api::commands::{HandoffContext, ListArgs, MoveStuckArgs, RunPick, StartArgs};
 use wisp_runtime_api::model::TurnStatus;
 
 fn host(on: bool) -> Recorder {
@@ -34,6 +34,14 @@ async fn stuck_tasks(r: &common::Rig, n: usize) -> Vec<String> {
         until("the run at capacity", move || {
             let (rt, sid) = (rt.clone(), sid.clone());
             async move { rt.turns(&sid, None, None).await.unwrap().iter().any(|t| t.status == TurnStatus::Error) }
+        })
+        .await;
+        // the list row is marked stuck after the turn's error is recorded, and that mark is what vendor down reads: wait
+        // for it too, or the last task created can still look unstuck when the test moves them (flaked in CI, #1398)
+        let (rt, sid) = (r.rt.clone(), id.clone());
+        until("the row marked stuck", move || {
+            let (rt, sid) = (rt.clone(), sid.clone());
+            async move { rt.list(&ListArgs::default()).iter().any(|s| s.id.as_str() == sid && s.fields.get("stuck").is_some()) }
         })
         .await;
         ids.push(id);
