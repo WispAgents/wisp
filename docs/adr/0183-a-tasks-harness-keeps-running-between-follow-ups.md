@@ -23,6 +23,10 @@
   - *server*: a long-lived server holds the agent (its MCP connections, its loaded config) and a thin per-turn
     client prints the same JSON the native parser reads: `codex app-server` + `codex exec --remote`, `opencode serve`
     + `opencode run --attach`, `grok agent leader` + `grok --leader`.
+- **In wisp, end to end** (a scratch `wisp serve` with wisp's own MCP servers, Claude Code 2.1.334 on Haiku, one-word
+  answers): a follow-up turn took **10.1–10.2 s** cold and **0.9–2.3 s** on the parked process (the same pid for every
+  turn); a follow-up interrupting a turn mid-tool ran on the same process in 1.7 s. `codex exec --json` gave its first event after 5.1 s cold and 0.09 s with `--remote` to an `app-server` already
+  up, with the same events.
 - The model rereading the conversation (the prompt cache) is not part of this: it costs the same in a warm process.
 
 ## Decision
@@ -55,6 +59,11 @@
      and its process goes, as a timer may be days away;
    - the next turn can't use it (`next_turn` → `None`: a new mode, model, account, harness, folder, fork);
    - Stop, a crash or an error result during a turn (the process is not trusted for the next one);
+   - a follow-up that interrupts a running turn (the default `runtime.followUp`) on a harness that can't interrupt in
+     place. One that can (`Harness::interrupt`: Claude Code's stream-json `interrupt` control request) gets those bytes
+     instead of a signal: the turn ends with its result (Claude Code's is `error_during_execution` mid-tool, which is
+     the interrupt's own, not a failure) and the process takes the follow-up. No result within 10 s: it is stopped as
+     before;
    - `runtime.keepRunning` switched off (every parked process goes), wisp.runtime switched off or the server stops (the
      plugin's scope, as today);
    - **more than `runtime.keepRunningMax` (int, default 8) parked processes**: the one idle longest goes. Memory is
@@ -99,6 +108,7 @@
 | A turn the process can't run (`next_turn` → None) lets it go and spawns | same file, `a_changed_run_lets_the_parked_process_go` |
 | Done, delete and an agent's `resume_later` let it go | same file, `done_delete_and_a_scheduled_wake_let_it_go` |
 | An error or Stop isn't parked | same file, `an_error_or_stop_is_not_parked` |
+| An interrupting follow-up interrupts in place and the same process takes it (its error result included) | same file, `an_interrupting_follow_up_keeps_the_process` |
 | At most `keepRunningMax` parked, the oldest goes | same file, `the_idlest_goes_past_the_cap` |
 | `same_process` ignores the turn's own fields, not the launch's | `plugins/runtime/api/src/harness/run.rs` `same_process_*` |
 | Claude: stream-json input, the next turn's user line, a fresh parser per turn counts one turn | `plugins/claude/host/src/launch.rs` `keep_running_*` |

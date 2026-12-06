@@ -11,7 +11,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   answer and takes your next message at once, instead of starting again and reconnecting its MCP servers each time
   (1.7 s or more before Claude Code says anything, measured). It stops when you mark the task done, archive or delete
   it, when it waits on a scheduled follow-up, or when a follow-up changes its model, mode or account; at most 8 stay
-  up. Claude Code first; the other harnesses follow.
+  up. A follow-up that interrupts a running turn keeps it too. Claude Code first; the other harnesses follow.
 
 - **iPhone app in early access on TestFlight.** Ask from trywisp.dev/app.html#phone or Settings → General → Phone app
   and the TestFlight link is emailed at once (and shown on the page); everyone already on the iPhone waitlist gets it

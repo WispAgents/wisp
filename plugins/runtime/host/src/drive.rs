@@ -43,7 +43,24 @@ pub(crate) struct Driven {
     /// the harness it runs on (`Turn::agent`) and what it was handed: a parked process is asked again with them
     pub agent: String,
     pub run: wisp_runtime_api::harness::HarnessRun,
+    /// what interrupts its turn in place (`Harness::interrupt`), for a CLI kept running
+    pub interrupt: Option<Vec<u8>>,
 }
+
+impl Driven {
+    pub fn new(
+        s: &wisp_runtime_api::model::Session,
+        t: &wisp_runtime_api::model::Turn,
+        h: &dyn wisp_runtime_api::Harness,
+        run: &wisp_runtime_api::harness::HarnessRun,
+    ) -> Self {
+        let interrupt = if run.keep_running { h.interrupt(run) } else { None };
+        Self { sid: s.id.0.clone(), tid: t.id.0.clone(), agent: t.agent.clone(), run: run.clone(), interrupt }
+    }
+}
+
+/// How long a CLI interrupted in place has to end its turn before it is stopped as before.
+const IN_PLACE_WAIT: Duration = Duration::from_secs(10);
 
 /// The CLI a drive reads, for as long as it lives (one turn, or several with `runtime.keepRunning`: ADR-0183).
 pub(crate) struct Process {
@@ -120,7 +137,7 @@ impl Runtime {
         let mut turn = Some((first, driver, ctl));
         while let Some((run, mut driver, mut ctl)) = turn.take() {
             let mut d = self.new_drive(&run.sid, &run.tid).await;
-            let ended = self.drive_turn(&mut d, &mut *driver, &p.handle, &mut p.rx, &mut ctl, &sys, run.run.keep_running).await;
+            let ended = self.drive_turn(&mut d, &mut *driver, &p.handle, &mut p.rx, &mut ctl, &sys, &run).await;
             if ended == Ended::LetGo
                 && d.parkable
                 && run.run.keep_running
@@ -186,6 +203,10 @@ impl Runtime {
         let (tx, mut next) = mpsc::channel(1);
         let Driven { sid, agent, run, .. } = run;
         self.warm.put(&sid, crate::warm::Parked::new(agent, run, p.pid, p.ended.clone(), tx), self.keep_running_max());
+        // marked Done or archived while its turn ended: that write's let-go may have come before the park
+        if self.repo.session(&sid).await.is_ok_and(|s| s.state == wisp_runtime_api::model::SessionState::Done || s.archived) {
+            self.warm.drop_if(&sid, p.pid);
+        }
         tracing::debug!(task = %sid, pid = p.pid, "runtime: its process waits for the next turn");
         self.release_run(&sid).await;
         loop {
@@ -211,8 +232,11 @@ impl Runtime {
         rx: &mut mpsc::Receiver<Output>,
         ctl: &mut mpsc::UnboundedReceiver<Ctl>,
         sys: &ProcSys,
-        keep: bool,
+        run: &Driven,
     ) -> Ended {
+        let keep = run.run.keep_running;
+        // an interrupt written in place: past `IN_PLACE_WAIT` with no result, it is stopped as before
+        let mut in_place: Option<Instant> = None;
         let mut linger: Option<Instant> = None;
         // when a turn that waits only on the background commands it left running gives up on them (the kernel's clock,
         // `runtime.backgroundWait` after the answer that left it waiting, however quiet the CLI is meanwhile): wisp
@@ -250,7 +274,28 @@ impl Runtime {
                         linger.get_or_insert_with(|| Instant::now() + linger_for(keep, d));
                     }
                 }
+                () = tokio::time::sleep_until(in_place.unwrap_or_else(Instant::now)), if in_place.is_some() && !d.finished => {
+                    in_place = None;
+                    tracing::info!(task = %d.sid, "runtime: the CLI didn't end its turn on the interrupt: it is stopped");
+                    let out = self.feed(driver, ParserInput::Stop, sys).await;
+                    let asked = out.stop.is_some();
+                    self.apply(d, out, handle).await;
+                    if !asked {
+                        let _ = handle.kill().await;
+                    }
+                }
                 c = ctl.recv() => match c {
+                    Some(Ctl::Interrupt) if in_place.is_none() && !d.finished && run.interrupt.is_some() && handle.running() => {
+                        // ADR-0183: the CLI ends its turn and stays for the follow-up that interrupted it
+                        if let Some(b) = &run.interrupt
+                            && handle.write(b.clone()).is_ok()
+                        {
+                            if let Some(l) = self.live.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get_mut(&d.sid) {
+                                l.in_place = true;
+                            }
+                            in_place = Some(Instant::now() + IN_PLACE_WAIT);
+                        }
+                    }
                     Some(Ctl::Stop | Ctl::Interrupt) => {
                         let out = self.feed(driver, ParserInput::Stop, sys).await;
                         let asked = out.stop.is_some();

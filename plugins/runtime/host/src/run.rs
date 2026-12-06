@@ -42,6 +42,8 @@ pub(crate) struct Live {
     pub finished: bool,
     pub stopping: bool,
     pub interrupting: bool,
+    /// the interrupt was written to the CLI, which ends its turn and stays for the next one (ADR-0183)
+    pub in_place: bool,
     /// the running turn's last step that isn't text (the row's live line)
     pub label: Option<String>,
     /// the account the run is on (what `before:run` picked): its usage reports are that account's
@@ -725,7 +727,7 @@ impl Runtime {
         }
         let rt = self.clone();
         let driver = h.driver(run);
-        let first = crate::drive::Driven { sid: s.id.0.clone(), tid: t.id.0.clone(), agent: t.agent.clone(), run: run.clone() };
+        let first = crate::drive::Driven::new(s, t, h.as_ref(), run);
         // parked between turns, it waits on the same `ended` (a delete waits for the process itself to go)
         let process = crate::drive::Process { handle, rx, pid, ended: ended_tx.subscribe() };
         // on the plugin's scope: switching wisp.runtime off ends the drive (and its CLI, through the spawn's scope)
@@ -766,6 +768,7 @@ impl Runtime {
             finished: false,
             stopping,
             interrupting,
+            in_place: false,
             label: None,
             account: t.account.clone(),
             changes: Vec::new(),
@@ -799,7 +802,7 @@ impl Runtime {
             let mut all = self.live.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
             let ctl = self.insert_live(&mut all, s, t, parked.pid, parked.ended.clone());
             drop(all);
-            let run = crate::drive::Driven { sid: s.id.0.clone(), tid: t.id.0.clone(), agent: t.agent.clone(), run: run.clone() };
+            let run = crate::drive::Driven::new(s, t, h.as_ref(), run);
             permit.send(crate::warm::Resume { run, driver, ctl, bytes });
             tracing::debug!(task = %s.id, pid = parked.pid, "runtime: the parked process takes the next turn");
             true

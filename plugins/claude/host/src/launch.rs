@@ -304,6 +304,13 @@ fn user_line(prompt: &str) -> Vec<u8> {
     format!("{msg}\n").into_bytes()
 }
 
+/// ADR-0183: Claude Code's stream-json `interrupt` control request: the turn ends with its result (what it said so far)
+/// and the process reads the next user line.
+pub fn interrupt_line() -> Vec<u8> {
+    let msg = serde_json::json!({ "type": "control_request", "request_id": "wisp-interrupt", "request": { "subtype": "interrupt" } });
+    format!("{msg}\n").into_bytes()
+}
+
 /// ADR-0183: `next` as the next user line of the process `live` launched, when that process can run it: the same
 /// launch (`same_process`), its attachments' folders among those the process was given, and not a slash command
 /// (`/compact` changes the flags, and Claude Code reads a command on stdin as text).

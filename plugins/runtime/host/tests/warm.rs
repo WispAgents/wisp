@@ -85,9 +85,13 @@ impl Harness for Warmish {
     fn next_turn(&self, live: &HarnessRun, next: &HarnessRun) -> Option<Vec<u8>> {
         same_process(live, next).then(|| line(&next.prompt))
     }
+    fn interrupt(&self, live: &HarnessRun) -> Option<Vec<u8>> {
+        live.keep_running.then(|| line("!interrupt"))
+    }
 }
 
-/// Each line on stdin is a turn: `fail…` errors, anything else is answered. Without `--stay` it ends after one.
+/// Each line on stdin is a turn: `fail…` errors, `slow…` waits for `!interrupt` (then ends its turn with what it has),
+/// anything else is answered. Without `--stay` it ends after one.
 async fn warm_cli(mut io: SimIo) -> Exit {
     let stay = io.args.iter().any(|a| a == "--stay");
     let mut buf = Vec::new();
@@ -102,9 +106,18 @@ async fn warm_cli(mut io: SimIo) -> Exit {
         while let Some(i) = buf.iter().position(|b| *b == b'\n') {
             let prompt = String::from_utf8_lossy(&buf[..i]).into_owned();
             buf.drain(..=i);
+            if prompt == "!interrupt" {
+                // as Claude Code does mid-tool: the interrupted turn's result is an error, and the process goes on
+                io.print(format!("{}\n", json!({ "type": "result", "text": "cut short", "isError": true })).as_bytes()).await;
+                continue;
+            }
+            io.print(format!("{}\n", json!({ "type": "session", "id": "conv-1" })).as_bytes()).await;
+            if prompt.starts_with("slow") {
+                continue;
+            }
             let failed = prompt.starts_with("fail");
             let result = json!({ "type": "result", "text": format!("did: {prompt}"), "isError": failed });
-            io.print(format!("{}\n{result}\n", json!({ "type": "session", "id": "conv-1" })).as_bytes()).await;
+            io.print(format!("{result}\n").as_bytes()).await;
             if !stay {
                 return Exit { code: Some(0), signal: None };
             }
@@ -154,7 +167,7 @@ impl Rig {
     }
 
     fn parked(&self, id: &str) -> bool {
-        self.rt.live_pids().iter().any(|(t, _)| t == id)
+        self.rt.is_parked(id)
     }
 
     async fn parked_soon(&self, id: &str) {
@@ -250,4 +263,23 @@ async fn the_idlest_goes_past_the_cap() {
     r.parked_soon(&c).await;
     r.gone_soon(&a).await;
     assert!(r.parked(&b) && r.parked(&c), "keepRunningMax 2: the oldest went");
+}
+
+/// A follow-up that interrupts a running turn (the default) ends that turn in place: the same process takes it.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_interrupting_follow_up_keeps_the_process() {
+    let r = rig(true).await;
+    let start = StartArgs { prompt: "slow work".into(), agent: Some("warm".into()), cwd: Some(common::tmp()), ..StartArgs::default() };
+    let id = r.rt.create(start).await.unwrap().id.0;
+    until("the slow turn is under way and resumable", || {
+        let (rt, id) = (r.rt.clone(), id.clone());
+        async move { rt.get(&id).await.unwrap().resume_id.is_some() || rt.live_pids().iter().any(|(t, _)| *t == id) }
+    })
+    .await;
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    r.rt.follow_up(FollowUpArgs { id: id.clone().into(), text: "faster".into(), ..FollowUpArgs::default() }).await.unwrap();
+    r.turns_ended(&id, 2).await;
+    assert_eq!(r.sim.spawned().len(), 1, "the interrupted process took the follow-up");
+    assert_eq!(r.last_text(&id).await, "did: faster");
+    r.parked_soon(&id).await;
 }

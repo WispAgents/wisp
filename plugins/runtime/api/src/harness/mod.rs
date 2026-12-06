@@ -182,6 +182,13 @@ pub trait Harness: Send + Sync + 'static {
         None
     }
 
+    /// ADR-0183: the bytes that interrupt the running turn of a process launched with `keep_running` in place (it ends
+    /// the turn with a result and stays for the next one), or None: an interrupt stops the process, as without.
+    /// Additive (2026-12-06).
+    fn interrupt(&self, _live: &HarnessRun) -> Option<Vec<u8>> {
+        None
+    }
+
     /// The program a run starts (what detect found, else the CLI's name): what wisp.accounts' harness
     /// watch pins. None: the harness has no program of its own. Additive (2026-11-08).
     fn program(&self) -> Option<String> {

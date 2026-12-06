@@ -302,7 +302,8 @@ turn. When a screen or feature contradicts one, that's a bug: fix it toward the 
   - [x] Runtime: `runtime.keepRunning` / `keepRunningMax`, parked processes (`plugins/runtime/host/src/warm.rs`), the
     drive runs turns back to back on one process; Done, archive, delete, a scheduled wake, an error or Stop, a changed run
     and the cap let it go (`plugins/runtime/host/tests/warm.rs`); Settings → General switch
-  - [x] Claude Code: `--input-format stream-json`, a user line per turn (`plugins/claude/host/src/launch.rs`)
+  - [x] Claude Code: `--input-format stream-json`, a user line per turn, interrupts in place with the `interrupt`
+    control request (`plugins/claude/host/src/launch.rs`)
   - [ ] Antigravity (stream-json events, stdin kept open)
   - [ ] wisp.acp agents (`session/prompt` on the open session), Cursor (`cursor-agent acp`), Copilot (`copilot --acp`)
   - [ ] Server shape (`ServerLaunch`): Codex (`app-server` + `exec --remote`), opencode (`serve` + `run --attach`),

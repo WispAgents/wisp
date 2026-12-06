@@ -307,6 +307,11 @@ impl Runtime {
         self.host.setting(crate::warm::KEEP_RUNNING).and_then(|v| v.as_bool()).unwrap_or(false)
     }
 
+    /// ADR-0183: whether the task's process is parked for its next turn.
+    pub fn is_parked(&self, id: &str) -> bool {
+        self.warm.pids().iter().any(|(t, _)| t == id)
+    }
+
     /// `runtime.keepRunningMax`: how many processes may wait for their task's next turn at once.
     pub(crate) fn keep_running_max(&self) -> usize {
         self.host
@@ -394,10 +399,6 @@ impl Runtime {
         extra: impl FnOnce(&mut wisp_store::Writer<'_>) -> wisp_store::Result<()> + Send + 'static,
         also: impl FnOnce(&Summary) -> Vec<Emitted> + Send,
     ) -> Result<Arc<Summary>> {
-        // ADR-0183 §4: a task marked Done or archived lets its parked process go
-        if s.state == SessionState::Done || s.archived {
-            self.warm.cool(s.id.as_str());
-        }
         if s.state != SessionState::Running
             && let Some(c) = self.coal.get().filter(|c| !c.is_empty())
         {
@@ -468,6 +469,11 @@ impl Runtime {
             None => self.repo.store.write(job).await?,
         };
         let summary = Arc::new(written);
+        // ADR-0183 §4: a task marked Done or archived lets its parked process go, once that is stored (a turn parking
+        // meanwhile reads the task after it parked: one of the two lets it go)
+        if s.state == SessionState::Done || s.archived {
+            self.warm.cool(s.id.as_str());
+        }
         self.note_cap(s);
         let before = self.lock_list().insert(s.id.0.clone(), summary.clone());
         if !sent {
