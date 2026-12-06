@@ -40,6 +40,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Android app: opens faster.** The SSH crypto library loads in the background instead of holding up the page
+  (about 0.5 s off a debug start), the app ships a start-up profile so Android compiles its start ahead of time,
+  and the task page's code loads at your first touch instead of right at start (81 files read at start instead
+  of 160).
 - **Phone app: the first screen leads with wisp Cloud.** *Continue with GitHub* and *Google*
   are full-width, the first one filled, with *Add a computer you already run wisp on* under them. Sign-in opens in a
   Custom Tab over the app on Android and closes by itself once you allow it, and the code to match is large, in mono,

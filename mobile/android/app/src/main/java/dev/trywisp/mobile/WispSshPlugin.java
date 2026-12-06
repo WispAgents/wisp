@@ -9,8 +9,6 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import java.security.KeyPair;
-import java.security.Security;
-import org.bouncycastle.jce.provider.BouncyCastleProvider;
 import org.json.JSONObject;
 
 /**
@@ -57,13 +55,12 @@ public class WispSshPlugin extends Plugin {
 
     @Override
     public void load() {
-        // Android ships a cut-down "BC" provider without Ed25519: put the full one first.
-        Security.removeProvider("BC");
-        Security.insertProviderAt(new BouncyCastleProvider(), 1);
         self = this;
-        // The first v2 start moves v1's key files and any kept token into the vault, before anything asks.
+        // The first v2 start moves v1's key files and any kept token into the vault, before anything asks. The full
+        // BouncyCastle provider goes in here too, off the UI thread (Bc): it held up the page's load by up to 2 s.
         Thread t = new Thread(() -> {
             try {
+                Bc.ready();
                 keys();
                 computers().list();
             } catch (Exception ignored) {
@@ -85,6 +82,7 @@ public class WispSshPlugin extends Plugin {
 
     private synchronized Keys keys() throws java.security.GeneralSecurityException, java.io.IOException {
         if (keys == null) {
+            Bc.ready();
             SealedVault vault = KeystoreVault.of(getContext());
             Keys.moveV1(new java.io.File(getContext().getFilesDir(), "keys"), vault);
             keys = new Keys(vault);
