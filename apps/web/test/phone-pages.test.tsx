@@ -300,6 +300,15 @@ for (const kind of ['android', 'ios'] as const) {
     await new Promise((ok) => setTimeout(ok, 50));
     expect(document.activeElement).not.toBe(root.querySelector('[data-part~="launcher.input"]'));
   });
+
+  // …nor in the reply box of a task opened there (the desktop's split puts it there: the keyboard came up over the list)
+  test(`a_${kind}_phone_in_landscape_split_opens_a_task_without_the_caret_in_its_reply_box`, async () => {
+    const { client, root } = await start(phone(kind), { width: 932 });
+    await openTask(client, root, 'textarea[data-part~="reply.input"], [data-kit="reply-box"] textarea');
+    for (let i = 0; i < 4; i++) await new Promise((ok) => requestAnimationFrame(() => ok(undefined)));
+    await new Promise((ok) => setTimeout(ok, 50));
+    expect(document.activeElement?.tagName ?? '').not.toBe('TEXTAREA');
+  });
 }
 
 test('new_task_in_a_phones_browser_keeps_v1s_back_and_greeting_and_no_compose_bar', async () => {
