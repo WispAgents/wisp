@@ -284,6 +284,8 @@ struct Runs {
     revealed: Revealed,
     /// vault references the connectors name, read before the turn that uses them (`ready`), by secret name
     vault: Arc<Mutex<std::collections::HashMap<String, String>>>,
+    /// every name `ready` went to a vault for: one of them missing from `vault` couldn't be read
+    asked: Arc<Mutex<std::collections::HashSet<String>>>,
     /// None in unit tests (no host): nothing to read
     ctx: Option<Ctx>,
     own: Own,
@@ -330,6 +332,7 @@ impl RunPart for Runs {
         let wanted = |n: &String, c: &ConnectorSpec| gets(n, c, profile, &mode, &named) && self.reaches(&own, &q.harness, n, c);
         // the vault references read for this turn (`ready`) go in now; one that couldn't be read leaves its connector out
         let vault = self.vault.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
+        let asked = self.asked.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
         let filled = |n: &str, c: &ConnectorSpec| {
             let mut c = c.clone();
             for x in c.env.values_mut().chain(c.headers.values_mut()) {
@@ -337,12 +340,22 @@ impl RunPart for Runs {
             }
             c
         };
+        // a vault name it names that couldn't be read. Not `unset`: a sign-in's token is a value whatever it reads like
+        // (checked in `refresh` before it went in)
+        let unread = |n: &str, c: &ConnectorSpec| {
+            c.env.values().chain(c.headers.values()).any(|v| refs(n, v).iter().any(|k| asked.contains(k) && !vault.contains_key(k)))
+        };
         let mut out: BTreeMap<String, Value> = BTreeMap::new();
-        let cached = self.cache.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
-        for (n, c) in only.iter().chain(cached.iter()).filter(|(n, c)| wanted(n, c)) {
+        for (n, c) in only.iter().filter(|(n, c)| wanted(n, c)) {
             let c = filled(n, c);
-            if !unset(&c) && !out.contains_key(n) {
+            if !unset(&c) {
                 out.insert(n.clone(), server_of(&c));
+            }
+        }
+        let cached = self.cache.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
+        for (n, c) in cached.iter().filter(|(n, c)| wanted(n, c)) {
+            if !out.contains_key(n) && !unread(n, c) {
+                out.insert(n.clone(), server_of(&filled(n, c)));
             }
         }
         out
@@ -360,7 +373,7 @@ impl RunPart for Runs {
             self.revealed.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(session.id.as_str()).cloned().unwrap_or_default();
         let all: Vec<(String, ConnectorSpec)> =
             only.into_iter().chain(self.cache.lock().unwrap_or_else(std::sync::PoisonError::into_inner).iter().cloned()).collect();
-        let vault = self.vault.clone();
+        let (vault, asked) = (self.vault.clone(), self.asked.clone());
         Box::pin(async move {
             let mut names = Vec::new();
             for (n, c) in &all {
@@ -370,6 +383,7 @@ impl RunPart for Runs {
                     }
                 }
             }
+            asked.lock().unwrap_or_else(std::sync::PoisonError::into_inner).extend(names.iter().cloned());
             for k in names {
                 let read = wisp_kernel::services::reveal(&ctx, &k).await.ok().flatten();
                 let mut map = vault.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -463,6 +477,7 @@ pub(crate) fn register(s: &mut Setup) -> (Arc<StoredKind>, Arc<dyn ResourceKind>
         cache: cache.clone(),
         revealed: revealed.clone(),
         vault: Arc::default(),
+        asked: Arc::default(),
         ctx: Some(s.ctx()),
         own,
         no_sse: wisp_connectors_core::harness::without_sse(),
@@ -526,6 +541,7 @@ mod tests {
             cache: Arc::new(Mutex::new(list)),
             revealed: Arc::default(),
             vault: Arc::default(),
+            asked: Arc::default(),
             ctx: None,
             own: Arc::new(Mutex::new(own)),
             no_sse: wisp_connectors_core::harness::without_sse(),
