@@ -689,7 +689,6 @@
     border: 1px solid var(--line);
     /* The whole picture: a design note's shot is often a wide strip with its content at one end. */
     object-fit: contain;
-    background: var(--surface);
   }
   [data-kit='att-pill'] {
     display: inline-flex;
