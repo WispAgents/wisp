@@ -36,9 +36,9 @@ notifications (`NotificationsPlugin`, the same `LocalNotifications` shapes as An
 keyboard resizes the page (`ViewController`), as Android's WebView does. SSH computers aren't in the iPhone app yet: its
 plugin lists no `trustHostKey`, so the page offers neither SSH nor *Stay connected* (`NativeBridge.ssh`).
 
-**Notifications on iPhone** come only while wisp is open or just left: iOS has no foreground service, so while a task
-is watched the app asks for the ~30 s an app may finish work in, then iOS suspends it. Push (APNs) isn't in this build;
-Settings → Notifications says so. There's no Xcode needed here:
+**Notifications on iPhone** come only while wisp is open: iOS has no foreground service, and WebKit suspends the web
+view's page about 3 s after Home whatever background time the app asks for. Push (APNs) isn't in this build (the grid's
+relay can send it once its key is set); Settings → Notifications says so. There's no Xcode needed here:
 `.github/workflows/ios.yml` builds it on macOS, archives it signed on this repo's PRs, and uploads every main build to
 TestFlight (`gh workflow run ios` by hand). With Xcode, `npm run open:ios` opens the project.
 

@@ -172,9 +172,10 @@ public class WispSshPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     // iOS has no foreground service (Android's TunnelService). While the page watches tasks (running, asking, waiting
-    // on an approval) and the app goes behind, it asks iOS for the little time an app may finish work in (about 30 s),
-    // so a task that ends just after you leave still notifies; after that iOS suspends the app and nothing more comes
-    // until it's opened again. Push (APNs) is what reaches a suspended app; it isn't in this build.
+    // on an approval) and the app goes behind, it asks iOS for the little time an app may finish work in, so a note the
+    // page is posting as you leave still goes out. It doesn't keep the page running: WebKit suspends the web view's
+    // process about 3 s after Home whatever time the app holds (IOS-15), so Settings promises notes only while wisp is
+    // open. Push (APNs, which the grid's relay can send) is what reaches a suspended app; it isn't in this build.
     private var watching = false
     private var behind: UIBackgroundTaskIdentifier = .invalid
 

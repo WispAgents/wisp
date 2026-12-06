@@ -13,8 +13,9 @@ import { KEYS, VIEW_ID } from '../types.ts';
 import '../i18n/lazy.ts';
 
 /** v1 paint(): the hint under the switch. A phone's block is undone in its Settings, not a browser's site settings. The
- *  iPhone app says when its notes come (IOS-06): iOS suspends an app soon after it leaves the screen and it has no push
- *  yet, so only while wisp is open or just left; never more than it does. */
+ *  iPhone app says when its notes come (IOS-06): iOS suspends the app's page about 3 s after it leaves the screen,
+ *  whatever background time the app holds, and it has no push yet: so only while wisp is open (IOS-15); never more than
+ *  it does. */
 export function notifyHint(perm: Permission, on: boolean, phone = false, onlyOpen = false): string {
   if (perm === 'denied') return t(phone ? 'shell-settings.notify.blockedPhone' : 'shell-settings.notify.blocked');
   if (perm === 'unsupported') return t('shell-settings.notify.unsupported');

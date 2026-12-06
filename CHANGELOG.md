@@ -23,8 +23,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   and the reply box sits right on the keyboard.
 - **iPhone app: no more SSH computers that can never connect, and no Stay connected switch that did nothing.** The
   iPhone app reaches your computers through wisp Cloud; + opens the wisp Cloud sign-in.
-- **iPhone app: notifications** when a task you started finishes or asks you something, while wisp is open or just
-  closed (the iPhone app has no push yet; Settings → Notifications says so). Tapping one opens the task.
+- **iPhone app: notifications** when a task you started finishes or asks you something, while wisp is open (the
+  iPhone app has no push yet; Settings → Notifications says so). Tapping one opens the task, and coming back to a
+  task that finished meanwhile posts no note over it.
 - **iPhone app: sign-in opens over the app and closes itself once you allow it**, instead of leaving for Safari.
 - **iPhone app: wisp's own launch screen**, light or dark, instead of a black screen (the stock splash was too big
   for iOS, which then showed nothing).

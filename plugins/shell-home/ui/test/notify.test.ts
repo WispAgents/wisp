@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createClient, memoryPersist, signal, untracked, type PeerId, type PluginClient, type SessionId } from '@wisp/client';
+import { createClient, entityKey, memoryPersist, signal, untracked, type PeerId, type PluginClient, type SessionId } from '@wisp/client';
 import type { Platform } from '@wisp/shell/platform';
 import { answerOf, flatRow, noticeFor, notifyOn, NOTIFY_KEY, PREVIEW_WAIT_MS, startNotifier, watched } from '../src/notify.ts';
 import { inFront } from '../src/index.ts';
@@ -151,6 +151,25 @@ describe('watched tasks', () => {
     nav({ main: { kind: 'home' } });
     nav({ main: { kind: 'task', id: 'p:a' } });
     expect(dismissed, 'once').toEqual(['toast:1']);
+    stop();
+  });
+
+  // IOS-15: back in the iPhone app, its web view has no focus yet when the task on screen is heard to have finished
+  // behind it: that's the task you're looking at, so no note and no toast; another task still gets both
+  it('a_task_on_screen_gets_no_note_while_the_phone_web_view_has_no_focus_yet', () => {
+    const { client, set } = fake({ 'p:a': row('running'), 'p:b': row('running'), [entityKey('p' as PeerId, NOTIFY_KEY)]: { value: 'on' } });
+    const nav = signal<{ main: { kind: string; id?: string } }>({ main: { kind: 'task', id: 'p:a' } });
+    const shown: string[] = [];
+    const notes: string[] = [];
+    const toast = { show: (m: string) => (shown.push(m), `toast:${shown.length}`), dismiss: () => {} };
+    const plat = { ...platform, notify: async (n: { tag: string }) => (notes.push(n.tag), 'shown' as const) } as unknown as Platform;
+    const stop = startNotifier({ client, platform: plat, focused: () => false, onScreen: () => true, toast: toast as never, nav: nav as never });
+    set('p:a', row('review'));
+    expect(shown, 'the task on screen: no toast').toHaveLength(0);
+    expect(notes, 'and no note').toEqual([]);
+    set('p:b', row('review'));
+    expect(shown).toHaveLength(1);
+    expect(notes, 'another task: its note').toEqual(['p:b']);
     stop();
   });
 

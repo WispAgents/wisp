@@ -77,11 +77,11 @@ test('a_phone_that_refused_says_where_to_allow_it_and_writes_nothing', async () 
   expect(m.host.textContent).toContain("in your phone's Settings");
 });
 
-// IOS-06: the iPhone app notifies only while wisp is open or just left (no push yet): its hint says so, Android's doesn't
+// IOS-06, IOS-15: the iPhone app notifies only while wisp is open (no push yet): its hint says so, Android's doesn't
 test('the_iphone_says_when_its_notifications_come_and_android_says_nothing_more', async () => {
   const ios = mount({ now: 'granted', asked: 'granted', onlyOpen: true });
   await tick();
-  expect(ios.host.textContent).toContain('while wisp is open or just closed');
+  expect(ios.host.textContent).toContain('only while wisp is open; the iPhone app has no push yet');
   document.body.innerHTML = '';
   const android = mount({ now: 'granted', asked: 'granted' });
   await tick();
