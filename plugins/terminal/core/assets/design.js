@@ -12,7 +12,16 @@
 (() => {
   if (window.parent === window || window.__wispDesign) return;
   window.__wispDesign = true;
-  const say = (m) => window.parent.postMessage({ wisp: 'design', ...m }, '*');
+  // only wisp's page talks to it: a parent on this computer (the browser's localhost, the desktop app's window). The
+  // proxy lets any page frame the app, so another site could frame it too: it gets nothing (no console, no notes),
+  // and its messages are ignored. Until wisp's page says hello, the console's lines wait for it (the proxy has them).
+  const wispParent = (o) => /^(https?:\/\/(localhost|127\.\d+\.\d+\.\d+|\[::1\])(:\d+)?|tauri:\/\/localhost)$/.test(o);
+  let parentAt = '';
+  const early = [];
+  const say = (m) => {
+    if (parentAt) window.parent.postMessage({ wisp: 'design', ...m }, parentAt);
+    else if (m.type === 'console') early.push(...m.lines.slice(0, 300 - early.length));
+  };
   const Z = 2147483646;
   let tool = null;
   let color = '#2f5bea';
@@ -74,12 +83,20 @@
     });
   };
   const open = XMLHttpRequest.prototype.open;
+  // one listener per request object, however often it's opened again; it reports the last open's method and address
+  const asked = new WeakMap();
   XMLHttpRequest.prototype.open = function (m, u, ...rest) {
-    this.addEventListener('loadend', () => {
-      if (this.status === 0 || this.status >= 400) log('net', String(m).toUpperCase() + ' ' + u + (this.status ? ' → ' + this.status : ' failed'));
-    });
+    if (!asked.has(this)) {
+      this.addEventListener('loadend', () => {
+        const a = asked.get(this);
+        if (this.status === 0 || this.status >= 400) log('net', a.m + ' ' + a.u + (this.status ? ' → ' + this.status : ' failed'));
+      });
+    }
+    asked.set(this, { m: String(m).toUpperCase(), u });
     return open.call(this, m, u, ...rest);
   };
+  // a page loaded anew: the console the proxy keeps for the agent starts again here (old errors fixed since are gone)
+  log('load', 'Loaded ' + here());
   // each page shown, a single-page app's moves too
   let lastPage = '';
   const page = () => {
@@ -182,11 +199,15 @@
   // ---- pins: the parent's notes, drawn where they were made ----
   let pins = [];
   const tone = { draft: '#e5484d', sent: null, done: '#18794e' };
+  // reads every mark's place first, then writes once, and only when a place, a state or the colour changed: the page
+  // changing under the marks (a clock, a stream) costs a few reads a frame, not a layout per mark
+  let painted = '';
   function paintPins() {
     mount();
-    layer.textContent = '';
+    const at = here().split('#')[0];
+    const shown = [];
     for (const p of pins) {
-      if (p.page && p.page.split('#')[0] !== here().split('#')[0]) continue;
+      if (p.page && p.page.split('#')[0] !== at) continue;
       let r = p.rect;
       if (p.selector) {
         try {
@@ -194,18 +215,25 @@
           if (el) r = docRect(el.getBoundingClientRect());
         } catch (e) {}
       }
-      if (!r) continue;
+      if (r) shown.push([p, r]);
+    }
+    const sig = color + JSON.stringify(shown.map(([p, r]) => [p.n, p.state, p.kind, r.x, r.y, r.w, r.h]));
+    if (sig === painted && layer.isConnected) return;
+    painted = sig;
+    const out = document.createDocumentFragment();
+    for (const [p, r] of shown) {
       const c = tone[p.state] || color;
       if (p.kind !== 'shot' && r.w && r.h) {
         const box = document.createElement('div');
         css(box, { position: 'absolute', left: r.x + 'px', top: r.y + 'px', width: r.w + 'px', height: r.h + 'px', boxSizing: 'border-box', border: '1.5px ' + (p.kind === 'element' ? 'solid' : 'dashed') + ' ' + c, borderRadius: '4px', background: p.state === 'draft' ? c + '10' : 'transparent' });
-        layer.append(box);
+        out.append(box);
       }
       const m = document.createElement('div');
       m.textContent = p.state === 'done' ? '✓' : String(p.n);
       css(m, { position: 'absolute', left: (r.x + (r.w || 0) - 10) + 'px', top: (r.y - 12) + 'px', minWidth: '22px', height: '22px', padding: '0 4px', boxSizing: 'border-box', borderRadius: '11px 11px 11px 3px', background: c, color: '#fff', font: '600 12px/22px -apple-system,system-ui,sans-serif', textAlign: 'center', boxShadow: '0 2px 6px rgba(0,0,0,.25)', border: '2px solid #fff' });
-      layer.append(m);
+      out.append(m);
     }
+    layer.replaceChildren(out);
   }
   let raf = 0;
   const repaint = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; paintPins(); }); };
@@ -297,6 +325,19 @@
     }
   }
   const pad = (r, n) => ({ left: r.left - n, top: r.top - n, width: r.width + 2 * n, height: r.height + 2 * n });
+  const contentOf = (el, r) => {
+    try {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const c = range.getBoundingClientRect();
+      if (c.width < 4 || c.height < 4) return r;
+      const left = Math.max(r.left, c.left), top = Math.max(r.top, c.top);
+      const right = Math.min(r.right, c.right), bottom = Math.min(r.bottom, c.bottom);
+      return right - left < 4 || bottom - top < 4 ? r : { left, top, width: right - left, height: bottom - top };
+    } catch (e) {
+      return r;
+    }
+  };
   const note = async (n, r, strokes) => {
     say({ type: 'capturing' });
     const shot = await snap(r, strokes);
@@ -363,11 +404,20 @@
       drag = null;
       unhover();
       if (r.width < 8 || r.height < 8) return;
-      const inside = [...document.body.querySelectorAll('*')].filter((el) => {
-        if (ours(el)) return false;
-        const b = el.getBoundingClientRect();
-        return b.width > 0 && b.left >= r.left && b.top >= r.top && b.right <= r.left + r.width && b.bottom <= r.top + r.height;
-      }).filter((el, _i, all) => !all.some((o) => o !== el && o.contains(el))).slice(0, 6);
+      // the outermost elements wholly in the box, in page order: one walk down the tree, into an element only when
+      // it overlaps the box (a big page isn't measured element by element, nor each against all the others)
+      const inside = [];
+      const walk = (el) => {
+        for (const k of el.children) {
+          if (inside.length >= 6) return;
+          if (ours(k)) continue;
+          const b = k.getBoundingClientRect();
+          const within = b.width > 0 && b.left >= r.left && b.top >= r.top && b.right <= r.left + r.width && b.bottom <= r.top + r.height;
+          if (within) inside.push(k);
+          else if ((b.right > r.left && b.left < r.left + r.width && b.bottom > r.top && b.top < r.top + r.height) || b.width === 0) walk(k); // display: contents has no box of its own
+        }
+      };
+      walk(document.body);
       void note({ kind: 'area', rect: docRect(r), inside: inside.map((el) => selector(el) + (textOf(el) ? ' "' + cut(textOf(el), 40) + '"' : '')) }, pad(r, 12));
     } else if (tool === 'draw' && drag) {
       drag = null;
@@ -396,7 +446,9 @@
     if (!el || ours(el) || el === document.documentElement) return;
     unhover();
     const r = el.getBoundingClientRect();
-    void note({ kind: 'element', rect: docRect(r), ...about(el) }, pad(r, 16));
+    // the picture is of what's in it: a block as wide as the page with its words at the left would be a strip of
+    // white once shown small. Its contents' box (words, children), inside its own; none (an empty box, an image): it
+    void note({ kind: 'element', rect: docRect(r), ...about(el) }, pad(contentOf(el, r), 16));
   }, true);
   addEventListener('keydown', (e) => {
     if (tool && e.key === 'Escape') { block(e); setTool(null); say({ type: 'tool', tool: null }); }
@@ -405,7 +457,11 @@
 
   addEventListener('message', (e) => {
     const d = e.data;
-    if (e.source !== window.parent || !d || d.wisp !== 'design') return;
+    if (e.source !== window.parent || !d || d.wisp !== 'design' || !wispParent(e.origin)) return;
+    if (!parentAt) {
+      parentAt = e.origin;
+      if (early.length) say({ type: 'console', lines: early.splice(0, early.length) });
+    }
     if (/^#[0-9a-f]{6}$/i.test(d.color || '')) color = d.color;
     // the stage (again, as it may greet twice): where the page is, told without logging it again
     if (d.type === 'hello') { say({ type: 'ready', path: here(), title: document.title }); if (lastPage) say({ type: 'page', path: lastPage, title: document.title }); else page(); paintPins(); flush(); }

@@ -79,5 +79,11 @@
   "design.edit.prompt": "Update my My Stuff app \"{title}\" (id {id}). Read its files with wisp_stuff id={id} and tell me in one line what it is, then wait: my notes come from Design mode. After each change save it with wisp_save id={id} and reload the preview (wisp_preview action=reload).",
   "design.palette.group": "This task",
   "design.palette.keywords": "preview review pin comment screenshot browser app ui design",
-  "design.title": "Design"
+  "design.title": "Design",
+  "design.where.element": "element",
+  "design.where.area": "area {size}",
+  "design.where.near": "drawing near {what}",
+  "design.where.drawing": "drawing",
+  "design.where.page": "the page {path}",
+  "design.toggle": "Design mode"
 }

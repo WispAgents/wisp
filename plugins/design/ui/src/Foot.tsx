@@ -7,6 +7,7 @@ import type { ExtensionProps } from '@wisp/shell/contract';
 import { useShell } from '@wisp/shell';
 import { Button, Callout, CommentTray, useSignal } from '@wisp/ui';
 import { whereOf, type Pin } from './model.ts';
+import { whereWords } from './where.ts';
 import { designOpen, openDesign } from './open.ts';
 import { pinsOf, seenOf } from './pins.ts';
 import { keyOf, taskView } from './row.ts';
@@ -83,7 +84,7 @@ export default function Foot(props: ExtensionProps): JSX.Element {
         line={t('design.tray', { count: drafts().length })}
         send={{ label: t('design.tray.send'), onClick: send }}
         removeLabel={t('design.notes.remove')}
-        items={drafts().map((p) => ({ key: p.id, n: p.n, say: p.note || t('design.tray.noWords'), where: whereOf(p), onRemove: () => key() && pins.update(key() as string, (cur) => cur.filter((x) => x.id !== p.id)), onOpen: () => key() && openDesign(shell, nav(), key() as string, false) }))}
+        items={drafts().map((p) => ({ key: p.id, n: p.n, say: p.note || t('design.tray.noWords'), where: whereOf(p, whereWords()), onRemove: () => key() && pins.update(key() as string, (cur) => cur.filter((x) => x.id !== p.id)), onOpen: () => key() && openDesign(shell, nav(), key() as string, false) }))}
       />
     </Show>
   );

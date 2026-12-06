@@ -50,6 +50,11 @@ pub struct PreviewState {
     #[serde(default)]
     #[ts(type = "number")]
     pub reload: u64,
+    /// bumps when the pages should go to `path` (the agent's `go` and `open`, an attach): a change of size alone
+    /// (`seq`) leaves the page where the user took it
+    #[serde(default)]
+    #[ts(type = "number")]
+    pub go: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub suggest: Option<PreviewSuggest>,
@@ -66,7 +71,7 @@ pub struct PreviewState {
     pub stuff: String,
 }
 
-/// The `wisp_preview` tool's call on the agent's own task (`session` set by wisp.mcp over whatever it says).
+/// What the agent asks of its own task's preview in Design mode: status, open, go, reload, size, logs, run, stop or attach.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "terminal/")]
 pub struct AgentPreviewArgs {
@@ -181,9 +186,9 @@ mod tests {
             ..PreviewState::default()
         };
         let v = serde_json::to_value(&s).unwrap();
-        assert_eq!(v, json!({"seq": 2, "path": "/a", "viewport": {"width": 390, "height": 844}, "reload": 1}));
+        assert_eq!(v, json!({"seq": 2, "path": "/a", "viewport": {"width": 390, "height": 844}, "reload": 1, "go": 0}));
         assert_eq!(serde_json::from_value::<PreviewState>(v).unwrap(), s);
-        assert_eq!(serde_json::to_value(PreviewState::default()).unwrap(), json!({"seq": 0, "reload": 0}));
+        assert_eq!(serde_json::to_value(PreviewState::default()).unwrap(), json!({"seq": 0, "reload": 0, "go": 0}));
     }
 
     #[test]

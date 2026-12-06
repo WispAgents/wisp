@@ -227,11 +227,12 @@ export function useReplySend(c: ReplySendCtx): {
     // the team picked since the last follow-up goes with this one (none picked: the task keeps its own)
     const sentTeam = teamChanged() ? (picked() ?? []) : undefined;
     if (sentTeam !== undefined) setTeamChanged(false);
+    let lost = '';
     const go = (attachments: readonly Attachment[]): void => {
       toEnd();
       run(followUp, {
         id: key,
-        text: extra ? extra.text : v,
+        text: extra ? extra.text + lost : v,
         turnId,
         idx,
         at,
@@ -253,7 +254,13 @@ export function useReplySend(c: ReplySendCtx): {
     // a source's files (Design mode's screenshots) go up with the box's; ones that fail leave the follow-up without them
     const theirs = extra?.files ?? [];
     if (files().length === 0 && theirs.length === 0) return go([]);
-    const fail = (e: unknown): Attachment[] => (shell.toast.error(t('shell.attach.failed', { name: theirs.map((f) => f.name).join(', '), why: String(e) })), []);
+    // the text names them: say they didn't come, so the agent doesn't look for them
+    const fail = (e: unknown): Attachment[] => {
+      const name = theirs.map((f) => f.name).join(', ');
+      lost = `\n\n(${name}: not attached, the upload failed)`;
+      shell.toast.error(t('shell.attach.failed', { name, why: String(e) }));
+      return [];
+    };
     void Promise.all([files().length > 0 ? att.take() : [], theirs.length > 0 ? upload(shell, peer, theirs).catch(fail) : []]).then(([mine, up]) => go([...mine, ...up]));
   };
   const sendConfirmed = (): void => {

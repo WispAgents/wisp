@@ -85,9 +85,9 @@ export const ICONS = {
   'stuff-fill': ['0 0 24 24', '<path d="M3.8 13.2L6 7.5h12l2.2 5.7v4.8a1.5 1.5 0 01-1.5 1.5H5.3A1.5 1.5 0 013.8 18zh4.6l1.2 2.3h4.8l1.2-2.3h4.6" fill="currentColor" fill-rule="evenodd"/>'],
   'laptop-fill': ['0 0 24 24', '<rect x="4.5" y="5" width="15" height="10.5" rx="1.8" fill="currentColor"/><path d="M2.5 19h19" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>'],
   // Design mode (ADR-0180): the head's Design, the preview's Area and Draw tools, Undock and Dock
-  design: ['0 0 16 16', '<path d="M8 1.8l4.2 5.1-1.9 5.6H5.7L3.8 6.9z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path d="M8 1.8v5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><circle cx="8" cy="7.9" r="1.1" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M5.2 14.5h5.6" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>'],
-  area: ['0 0 16 16', '<path d="M2 5V2h3M11 2h3v3M14 11v3h-3M5 14H2v-3" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>'],
-  undock: ['0 0 16 16', '<path d="M9 2h5v5M14 2L8 8M12 10v3.5H2.5V4H6" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>'],
+  design: ['0 0 24 24', '<g transform="scale(1.5)"><path d="M8 1.8l4.2 5.1-1.9 5.6H5.7L3.8 6.9z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path d="M8 1.8v5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><circle cx="8" cy="7.9" r="1.1" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M5.2 14.5h5.6" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></g>'],
+  area: ['0 0 24 24', '<g transform="scale(1.5)"><path d="M2 5V2h3M11 2h3v3M14 11v3h-3M5 14H2v-3" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></g>'],
+  undock: ['0 0 24 24', '<g transform="scale(1.5)"><path d="M9 2h5v5M14 2L8 8M12 10v3.5H2.5V4H6" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></g>'],
 } as const satisfies Record<string, readonly [viewBox: string, markup: string]>;
 
 export type IconName = keyof typeof ICONS;

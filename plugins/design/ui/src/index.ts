@@ -11,13 +11,16 @@ import { DESIGN_VIEW, EDIT_ID } from './ids.ts';
 // the catalogue itself, not i18n.ts's t(): the entry only names its views (the lazy parts carry the lookup)
 import catalogue from './i18n/en.json' with { type: 'json' };
 
+// the views' code comes through later.ts (loaded just after the first screen anyway): what each one loads is listed
+// there, not in the first page's bundle (a lazy import's preload list goes where the import is written)
 const ui: PluginUiDef = {
   id: 'wisp.design',
   catalogue,
   views: [
-    defineView({ kind: DESIGN_VIEW, slot: 'side', focus: true, parse: () => null, component: lazy(() => import('./Stage.tsx')) as never }),
+    defineView({ kind: DESIGN_VIEW, slot: 'side', focus: true, parse: () => null, component: lazy(() => import('./later.ts').then((m) => ({ default: m.Stage }))) as never }),
     // Edit in Design mode on a My Stuff app (its card in an answer, its menu on My Stuff): opened by id with the item's key
-    defineView({ kind: EDIT_ID, slot: 'overlay', overlay: 'dialog', parse: (p) => (typeof (p as { key?: unknown } | null)?.key === 'string' ? { key: (p as { key: string }).key } : null), title: () => catalogue['design.toggle'], component: lazy(() => import('./EditStuff.tsx')) as never }),
+    defineView({ kind: EDIT_ID, slot: 'overlay', overlay: 'dialog', parse: (p) => p, // its words come with the later part (every way to this dialog loads it first; a page reloaded on it: none yet)
+      title: () => (catalogue as Record<string, string | undefined>)['design.toggle'] ?? '', component: lazy(() => import('./later.ts').then((m) => ({ default: m.EditStuff }))) as never }),
   ],
   later: () => import('./later.ts'),
 };

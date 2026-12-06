@@ -4,9 +4,10 @@
 // floating top-right (each pin's number, its words and where it is, folded to a count), and under it all the console
 // drawer (the page's console, its failed requests, the dev server's output). The caller owns every state: this draws
 // it and says what was pressed. Loads with the stage (a lazy view), so its sheet stays out of the first page.
-import { For, Show, createSignal, onCleanup, onMount, type JSX } from 'solid-js';
+import { For, Show, createEffect, createSignal, on, onCleanup, onMount, type JSX } from 'solid-js';
 import { flag, sub, type KitProps, type PartName } from '../core/props.ts';
 import { Icon } from '../content/Icon.tsx';
+import { ForKeyed } from '../core/keyed.tsx';
 import type { IconName } from '../content/icons.ts';
 import { Button, IconButton } from '../controls/Button.tsx';
 import { Menu } from '../controls/Menu.tsx';
@@ -27,7 +28,8 @@ export interface DesignNote {
   readonly where: string;
   /** a small picture of it (a data URL), when the page could be drawn */
   readonly thumb?: string | undefined;
-  readonly onNote: (v: string) => void;
+  /** the words as typed; `done`: the field was left (Enter, a click elsewhere), keep them now */
+  readonly onNote: (v: string, done?: boolean) => void;
   readonly onRemove: () => void;
   /** shows it on the page (scrolls there, flashes it) */
   readonly onShow: () => void;
@@ -187,6 +189,16 @@ export function DesignStage(props: DesignStageProps): JSX.Element {
   const drafts = (): number => props.notes.filter((n) => n.state === 'draft').length;
   const dones = (): number => props.notes.filter((n) => n.state === 'done').length;
   let log: HTMLDivElement | undefined;
+  // the console follows new lines while you're at its end; scrolled up to read, it stays where you are
+  let atEnd = true;
+  createEffect(
+    on(
+      () => shown().length,
+      () => {
+        if (log && atEnd) log.scrollTop = log.scrollHeight;
+      },
+    ),
+  );
   return (
     <section data-kit="ds" data-part={part()}>
       <div data-kit="ds-bar" data-part={sub(part(), 'bar')} role="toolbar" aria-label={l().frame}>
@@ -334,27 +346,28 @@ export function DesignStage(props: DesignStageProps): JSX.Element {
               </header>
               <Show when={props.notes.length > 0} fallback={<p data-kit="ds-notes-empty">{l().notesEmpty}</p>}>
                 <ol data-kit="ds-notes-list">
-                  <For each={props.notes}>
+                  <ForKeyed each={props.notes} by={(x) => x.key}>
                     {(n) => (
-                      <li data-kit="ds-note" data-state={n.state}>
-                        <button type="button" data-kit="ds-pin" data-state={n.state} title={l().state[n.state]} aria-label={`${n.n} · ${l().state[n.state]}`} onClick={() => n.onShow()}>
-                          {n.state === 'done' ? <Icon name="check" size="xs" /> : n.n}
+                      <li data-kit="ds-note" data-state={n().state}>
+                        <button type="button" data-kit="ds-pin" data-state={n().state} title={l().state[n().state]} aria-label={`${n().n} · ${l().state[n().state]}`} onClick={() => n().onShow()}>
+                          {n().state === 'done' ? <Icon name="check" size="xs" /> : n().n}
                         </button>
                         <div data-kit="ds-note-body">
                           <Show
-                            when={n.state === 'draft'}
-                            fallback={<p data-kit="ds-note-text">{n.note || '—'}</p>}
+                            when={n().state === 'draft'}
+                            fallback={<p data-kit="ds-note-text">{n().note || '—'}</p>}
                           >
                             <textarea
                               data-kit="ds-note-input"
                               rows={1}
                               placeholder={l().notePlaceholder}
-                              value={n.note}
+                              value={n().note}
                               ref={(el) => {
                                 // read once the row is in: the stage names the new note right after adding it
-                                queueMicrotask(() => props.focusNote === n.key && el.focus());
+                                queueMicrotask(() => props.focusNote === n().key && el.focus());
                               }}
-                              onInput={(e) => n.onNote(e.currentTarget.value)}
+                              onInput={(e) => n().onNote(e.currentTarget.value)}
+                              onChange={(e) => n().onNote(e.currentTarget.value, true)}
                               onKeyDown={(e) => {
                                 if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
                                   e.preventDefault();
@@ -363,13 +376,13 @@ export function DesignStage(props: DesignStageProps): JSX.Element {
                               }}
                             />
                           </Show>
-                          <code data-kit="ds-note-where">{n.where}</code>
+                          <code data-kit="ds-note-where">{n().where}</code>
                         </div>
-                        <Show when={n.thumb}>{(src) => <img data-kit="ds-thumb" src={src()} alt="" />}</Show>
-                        <IconButton icon="x" size="xs" label={l().remove} onClick={() => n.onRemove()} />
+                        <Show when={n().thumb}>{(src) => <img data-kit="ds-thumb" src={src()} alt="" />}</Show>
+                        <IconButton icon="x" size="xs" label={l().remove} onClick={() => n().onRemove()} />
                       </li>
                     )}
-                  </For>
+                  </ForKeyed>
                 </ol>
               </Show>
               <Show when={props.onSend || (dones() > 0 && props.onClearDone)}>
@@ -422,8 +435,10 @@ export function DesignStage(props: DesignStageProps): JSX.Element {
                 role="log"
                 ref={(el) => {
                   log = el;
+                  atEnd = true;
                   queueMicrotask(() => log && (log.scrollTop = log.scrollHeight));
                 }}
+                onScroll={(e) => (atEnd = e.currentTarget.scrollHeight - e.currentTarget.scrollTop - e.currentTarget.clientHeight < 24)}
               >
                 <Show when={shown().length > 0} fallback={<p data-kit="ds-quiet">{l().quiet}</p>}>
                   <For each={shown()}>

@@ -12,6 +12,10 @@ import { designOn } from './setting.ts';
 import { t } from './i18n.ts';
 import './i18n/lazy.ts';
 
+/** The views' code (index.ts names them; their imports are written here, see there). */
+export const Stage = lazy(() => import('./Stage.tsx'));
+export const EditStuff = lazy(() => import('./EditStuff.tsx'));
+
 const taskOf = (focused: string | undefined, nav: { main: { kind: string; id?: unknown } }): string | undefined => focused ?? (nav.main.kind === 'task' ? String(nav.main.id) : undefined);
 
 const later: PluginUiLater = {
@@ -29,8 +33,9 @@ const later: PluginUiLater = {
       where: ['reply'],
       order: 98,
       items: () => [],
-      waiting: (ctx) => pinsOf(ctx.client).of(ctx.task).filter((p) => p.state === 'draft').length,
-      pending: (text, ctx) => pendingNotes(text, ctx.client, ctx.task),
+      // switched off, the drafts stay where they are, hidden, and go with nothing (the tray is gone too)
+      waiting: (ctx) => (untracked(designOn(ctx.client)) ? pinsOf(ctx.client).of(ctx.task).filter((p) => p.state === 'draft').length : 0),
+      pending: (text, ctx) => (untracked(designOn(ctx.client)) ? pendingNotes(text, ctx.client, ctx.task) : undefined),
     },
   ],
   palette: [

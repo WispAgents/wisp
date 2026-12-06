@@ -86,6 +86,9 @@ pub(crate) async fn run_info(ctx: &Ctx, call: &wisp_kernel::Call, r: &Arc<Regist
     let (dir, _, slot) = task_of(ctx, call, id).await?;
     // wisp restarted since the preview was set: what the row kept comes back (the server it showed, its page and size)
     preview::restore(ctx, r, id, &slot).await;
+    // the pages it proxies carry Design mode's script while that's on, and not once it's off (read here: the stage and
+    // the Preview panel ask this whenever they open)
+    preview::on(ctx, r);
     let wt = read_in(&dir, ".wisp/worktree.json").await;
     let pkg = read_in(&dir, "package.json").await;
     let mut locks = Vec::new();
@@ -239,7 +242,10 @@ pub(crate) async fn hang_up(ctx: &Ctx, call: &wisp_kernel::Call, r: &Registry, k
     let port = r.app_port(id); // what the row keeps saying: close forgets it
     let ok = r.close(kind, id).await;
     if kind == TermKind::Run {
-        r.proxies.stop(id); // the app stopped: so does its proxy
+        // the app stopped: so does its proxy, unless a server attached in its place uses it (ADR-0180)
+        if r.previews.get(id).attached.is_none() {
+            r.proxies.stop(id);
+        }
         if mark {
             mark_run(ctx, r, id, false, port).await;
         }

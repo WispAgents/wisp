@@ -101,14 +101,8 @@
     outline: 2px solid var(--focus);
     outline-offset: 1px;
   }
-  [data-kit='head-act'][data-a='ship'],
-  [data-kit='head-act'][data-boxed] {
+  [data-kit='head-act'][data-a='ship'] {
     border: 1px solid var(--line-2);
-  }
-  /* a plugin's head button while what it opens is open (Design mode's Design) */
-  [data-kit='head-act'][data-boxed][aria-pressed='true'] {
-    background: var(--bg-2);
-    color: var(--ink);
   }
   [data-kit='head-act'][data-tone='good'] {
     color: var(--good);

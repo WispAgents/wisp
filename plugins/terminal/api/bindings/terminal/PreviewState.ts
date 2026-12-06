@@ -18,7 +18,12 @@ path?: string, viewport?: Viewport,
 /**
  * bumps with every reload asked for
  */
-reload: number, suggest?: PreviewSuggest, 
+reload: number, 
+/**
+ * bumps when the pages should go to `path` (the agent's `go` and `open`, an attach): a change of size alone
+ * (`seq`) leaves the page where the user took it
+ */
+go: number, suggest?: PreviewSuggest, 
 /**
  * the preview shows a server already running on this port (one the agent started, a My Stuff app), not an app
  * wisp runs for the task

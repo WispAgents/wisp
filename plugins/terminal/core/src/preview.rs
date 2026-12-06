@@ -90,8 +90,6 @@ impl Line {
 #[derive(Debug, Default)]
 pub struct Console {
     lines: VecDeque<Line>,
-    /// lines ever kept, so the agent can tell how many went
-    seen: u64,
 }
 
 fn cut(s: &str, n: usize) -> String {
@@ -114,11 +112,16 @@ impl Console {
             let Some(text) = v.get("text").and_then(Value::as_str).filter(|t| !t.trim().is_empty()) else { continue };
             let level = match v.get("level").and_then(Value::as_str) {
                 Some(l @ ("error" | "warn" | "info" | "log" | "net" | "page")) => l.to_owned(),
+                // a page loaded anew (the script's first line): what the last one said is gone, as the agent fixed
+                // and reloaded; the console starts again from this page, as a browser's does
+                Some("load") => {
+                    self.lines.clear();
+                    "page".to_owned()
+                }
                 _ => "log".to_owned(),
             };
             let page = cut(v.get("page").and_then(Value::as_str).unwrap_or(""), 200);
             self.lines.push_back(Line { level, text: cut(text, LINE_MAX), page });
-            self.seen += 1;
             n += 1;
             while self.lines.len() > CONSOLE_KEEP {
                 self.lines.pop_front();
@@ -218,5 +221,19 @@ mod tests {
         let mut c = Console::default();
         c.push_report(&json!([{"level": "page", "text": "Loaded /"}, {"level": "log", "text": "hi"}]));
         assert_eq!(c.render(false, 20), "", "only page loads: nothing to report");
+    }
+
+    #[test]
+    fn a_page_loaded_anew_forgets_the_errors_of_the_one_before() {
+        let mut c = Console::default();
+        c.push_report(&json!([{"level": "load", "text": "Loaded /"}, {"level": "error", "text": "TypeError: boom"}]));
+        assert_eq!(c.serious(), 1);
+        // the agent fixed it and reloaded: the error is gone, the console starts at the new load
+        c.push_report(&json!([{"level": "load", "text": "Loaded /", "page": "/"}, {"level": "log", "text": "fine"}]));
+        assert_eq!(c.serious(), 0);
+        assert_eq!(c.render(true, 20), "[page] Loaded / (/)\n[log] fine");
+        // a single-page app's move (a page line) keeps what came before
+        c.push_report(&json!([{"level": "error", "text": "late"}, {"level": "page", "text": "Showing /b"}]));
+        assert_eq!(c.serious(), 1);
     }
 }

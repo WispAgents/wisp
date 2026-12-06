@@ -78,6 +78,9 @@ pub async fn restore(ctx: &Ctx, r: &Arc<Registry>, id: &str, slot: &Value) {
         return;
     }
     let Some(kept) = slot.get("preview").and_then(|v| serde_json::from_value::<PreviewState>(v.clone()).ok()) else { return };
+    // known from here on: a second read meanwhile (the stage docked and undocked mounting at once) doesn't restart the
+    // proxy again while this one waits on the server
+    r.previews.update(id, |_| ());
     let had = kept.attached;
     let attached = match had {
         Some(p) if answers(p).await => point(r, id, Some(p)).await.map(|_| p),
@@ -103,8 +106,11 @@ async fn answers(port: u16) -> bool {
     matches!(tokio::time::timeout(std::time::Duration::from_millis(400), connect).await, Ok(Ok(_)))
 }
 
-fn on(ctx: &Ctx) -> bool {
-    ctx.setting(api::DESIGN_SETTING).and_then(|v| v.as_bool()).unwrap_or(false)
+/// Design mode is on; the proxies put its script in the pages only then (D-0023: off, nothing of it runs).
+pub fn on(ctx: &Ctx, r: &Registry) -> bool {
+    let on = ctx.setting(api::DESIGN_SETTING).and_then(|v| v.as_bool()).unwrap_or(false);
+    r.proxies.set_design(on);
+    on
 }
 
 const OFF: &str = "Design mode is off on this computer (Settings → General → Design mode). Ask the user to switch it on if they want to see the app with you here; meanwhile describe what to look at in words.";
@@ -114,6 +120,9 @@ const OFF: &str = "Design mode is off on this computer (Settings → General →
 /// # Errors
 /// The proxy couldn't start (no loopback listener at all).
 pub async fn attach(ctx: &Ctx, r: &Arc<Registry>, a: &api::PreviewAttachArgs) -> Result<api::PreviewAttached> {
+    if a.port > 0 && !on(ctx, r) {
+        return Err(WireError::unavailable("Design mode is off on this computer (Settings → General → Design mode)."));
+    }
     let proxy = point(r, &a.id, (a.port > 0).then_some(a.port)).await;
     if a.port > 0 && proxy.is_none() {
         return Err(WireError::unavailable("The preview couldn't open a port on this computer."));
@@ -126,6 +135,7 @@ pub async fn attach(ctx: &Ctx, r: &Arc<Registry>, a: &api::PreviewAttachArgs) ->
             s.path.clone_from(&a.path);
         }
         s.seq += 1;
+        s.go += 1;
     });
     remark(ctx, r, &a.id).await?;
     Ok(api::PreviewAttached { proxy })
@@ -200,8 +210,16 @@ fn status(r: &Registry, id: &str) -> String {
 async fn go(ctx: &Ctx, r: &Arc<Registry>, id: &str, t: &Target) -> std::result::Result<(), String> {
     if let Some(p) = t.port {
         let own = r.live(TermKind::Run, id) && r.local_port(TermKind::Run, id).or_else(|| r.app_port(id)) == Some(p);
-        let already = r.previews.get(id).attached == Some(p);
-        if !own && !already {
+        let attached = r.previews.get(id).attached;
+        if own && attached.is_some() {
+            // the task's own app: what was attached lets go, the proxy back on the app
+            point(r, id, None).await;
+            r.previews.update(id, |s| {
+                s.attached = None;
+                s.label.clear();
+                s.stuff.clear();
+            });
+        } else if !own && attached != Some(p) {
             point(r, id, Some(p)).await.ok_or("The preview couldn't open a port on this computer.")?;
             r.previews.update(id, |s| {
                 s.attached = Some(p);
@@ -215,13 +233,14 @@ async fn go(ctx: &Ctx, r: &Arc<Registry>, id: &str, t: &Target) -> std::result::
             s.path.clone_from(&t.path);
         }
         s.seq += 1;
+        s.go += 1;
     });
     remark(ctx, r, id).await.map_err(|e| e.message)
 }
 
 /// One `wisp_preview` call on the agent's own task.
 pub async fn agent(ctx: &Ctx, call: &wisp_kernel::Call, r: &Arc<Registry>, a: &api::AgentPreviewArgs) -> api::AgentText {
-    if !on(ctx) {
+    if !on(ctx, r) {
         return refused(OFF);
     }
     let id = a.session.as_str();
@@ -346,6 +365,7 @@ async fn run(ctx: &Ctx, call: &wisp_kernel::Call, r: &Arc<Registry>, id: &str, c
                     p.label.clear();
                     p.stuff.clear();
                     p.seq += 1;
+                    p.go += 1;
                 });
                 if let Err(e) = remark(ctx, r, id).await {
                     return refused(e.message);

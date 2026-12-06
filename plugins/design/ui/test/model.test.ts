@@ -57,6 +57,8 @@ describe('a sent note turns done once the agent has answered', () => {
     expect(stateOf(p, 4, false)).toBe('sent');
     expect(stateOf(p, 5, true)).toBe('sent');
     expect(stateOf(p, 5, false)).toBe('done');
+    // the next round runs (its notes went at 5): this one, answered in turn 5, stays done
+    expect(stateOf(p, 6, true)).toBe('done');
   });
   test("the page's marks carry that state", () => {
     expect(marksOf([pin({ state: 'sent', turns: 1 })], 2, false)).toEqual([{ n: 1, state: 'done', kind: 'element', rect: { x: 0, y: 0, w: 300, h: 110 }, page: '/pricing', selector: 'main > h4' }]);

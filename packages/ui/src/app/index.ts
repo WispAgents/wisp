@@ -46,7 +46,6 @@ export {
   TaskScreen,
   TaskDetails,
   TaskHead,
-  HeadButton,
   TurnView,
   type OverlapNoteProps,
   type ReplyBoxProps,
@@ -63,6 +62,7 @@ export {
   type TurnViewProps,
 } from './Task.tsx';
 export { WithAct, ActIcon, type Act } from './act.tsx';
+export { HeadButton } from './HeadButton.tsx';
 export { HomePanes, PaneCard, PaneOff, PaneRow, PaneRows, PaneView, type HomePanesProps, type PaneCardProps, type PaneRowProps, type PaneSeg, type PaneViewProps } from './Panes.tsx';
 export { ChangesList, firstLine, hunkKey, hunkRuns, rowKey, type ChangeFile, type ChangeRow, type ChangesLabels, type ChangesListProps, type StageState } from './Changes.tsx';
 export { PickStrip, type PickStripChip, type PickStripProps } from './PickStrip.tsx';

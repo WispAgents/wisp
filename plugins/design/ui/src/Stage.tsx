@@ -13,13 +13,15 @@ import { DesignStage, DesignStart, EmptyState, Screen, Terminal, useSignal, type
 import { previewAttach, runInfo, runInput, runStart, type RunInfo } from './commands.ts';
 import { addressOf, listening, marksOf, nextN, pinOf, sizeOf, stateOf, typedAddress, whereOf, type Pin } from './model.ts';
 import { pinsOf } from './pins.ts';
+import { whereWords } from './where.ts';
 import { keyOf, taskView } from './row.ts';
 import { sendNotes } from './send.ts';
 import { announceUndocked, dockSide, DESIGN_VIEW } from './dock.ts';
 import { t } from './i18n.ts';
 import './i18n/lazy.ts';
 
-const KEEP = 400;
+// the console's lines kept here: a plain list stays under the 200 rows that would need a VirtualList (AGENTS.md)
+const KEEP = 200;
 const SIZES: readonly DesignSize[] = [
   { id: 'full', label: t('design.size.full'), icon: 'expand', width: 0, height: 0 },
   { id: 'desktop', label: t('design.size.desktop'), icon: 'web', width: 1440, height: 900 },
@@ -49,7 +51,7 @@ function TaskStage(props: { readonly client: PluginClient; readonly task: Entity
   const key = props.task;
   const raw = useSignal(c.entities.row<unknown>('session', key));
   const view = createMemo(() => taskView(raw()));
-  const preview = createMemo(() => view()?.preview ?? { seq: 0, reload: 0 });
+  const preview = createMemo(() => view()?.preview ?? { seq: 0, reload: 0, go: 0 });
   // the proxy's localhost is this computer's: off it (a wisp Grid, another computer) there's no stage (ADR-0049)
   const here = /^(localhost|127\.\d+\.\d+\.\d+|\[::1\])$/.test(new URL(document.URL).hostname);
   // in a window of its own: the main window's Design says so, and gets the stage back when this one closes
@@ -187,7 +189,8 @@ function TaskStage(props: { readonly client: PluginClient; readonly task: Entity
   const [ready, setReady] = createSignal(false);
   const [tool, setTool] = createSignal<DesignTool | undefined>();
   const [capturing, setCapturing] = createSignal(false);
-  const post = (m: Record<string, unknown>): void => frame?.contentWindow?.postMessage({ wisp: 'design', ...m }, '*');
+  // to the app's page only (the proxy's origin): nothing goes to a page that navigated off it
+  const post = (m: Record<string, unknown>): void => frame?.contentWindow?.postMessage({ wisp: 'design', ...m }, `http://localhost:${info()?.proxy ?? 0}`);
   const accent = (): string => {
     const v = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim();
     return /^#[0-9a-f]{6}$/i.test(v) ? v : '#2f5bea';
@@ -197,14 +200,14 @@ function TaskStage(props: { readonly client: PluginClient; readonly task: Entity
     setBase(p);
     setPath(p);
   };
-  // the agent's `go` and `size` (a new seq), and its `reload`
+  // the agent's `go`, `open` and an attach (a new go): the page it named; its `size` (a new seq alone): only the size,
+  // the page stays where the user took it
+  createEffect(on(() => preview().go, () => preview().path && go(preview().path as string), { defer: true }));
   createEffect(
     on(
       () => preview().seq,
       () => {
-        const p = preview();
-        if (p.path) go(p.path);
-        const vp = p.viewport;
+        const vp = preview().viewport;
         if (vp && (vp.width !== width() || vp.height !== height())) applySize(vp.width, vp.height);
       },
       { defer: true },
@@ -239,8 +242,9 @@ function TaskStage(props: { readonly client: PluginClient; readonly task: Entity
   const [notesOpen, setNotesOpen] = createSignal(list().length > 0);
   const [focusNote, setFocusNote] = createSignal<string | undefined>();
   const [sending, setSending] = createSignal(false);
-  const turns = (): number => view()?.turns ?? 0;
-  const running = (): boolean => view()?.running ?? false;
+  // memos: the row changes on every streamed event, these only when a turn starts or ends
+  const turns = createMemo((): number => view()?.turns ?? 0);
+  const running = createMemo((): boolean => view()?.running ?? false);
   createEffect(() => {
     if (ready()) post({ type: 'pins', pins: marksOf(list(), turns(), running()) });
   });
@@ -278,7 +282,9 @@ function TaskStage(props: { readonly client: PluginClient; readonly task: Entity
             ...cur,
             ...(d['lines'] as unknown[]).flatMap((x): DesignConsoleLine[] => {
               const l = x as { level?: unknown; text?: unknown; page?: unknown };
-              return typeof l.text === 'string' ? [{ key: uuidv7(), level: typeof l.level === 'string' ? l.level : 'log', text: own(l.text.slice(0, 2000)), ...(typeof l.page === 'string' && { page: l.page }) }] : [];
+              // a page loaded anew: a page line here (this console keeps what came before, the agent's starts again)
+              const level = l.level === 'load' ? 'page' : typeof l.level === 'string' ? l.level : 'log';
+              return typeof l.text === 'string' ? [{ key: uuidv7(), level, text: own(l.text.slice(0, 2000)), ...(typeof l.page === 'string' && { page: l.page }) }] : [];
             }),
           ].slice(-KEEP));
         return;
@@ -325,15 +331,31 @@ function TaskStage(props: { readonly client: PluginClient; readonly task: Entity
     if (v) frame?.focus();
   };
 
+  // a note's words go to the store (saved, and to the other windows) a moment after typing stops, or at once when the
+  // field is left (Enter, a click elsewhere: Send's too): not a whole store written per key
+  const typing = new Map<string, { v: string; stop: () => void }>();
+  const keepNote = (id: string, v: string): void => pins.update(key, (cur) => cur.map((x) => (x.id === id ? { ...x, note: v.slice(0, 2000) } : x)));
+  const typed = (id: string, v: string, done: boolean): void => {
+    typing.get(id)?.stop();
+    typing.delete(id);
+    if (done) return keepNote(id, v);
+    typing.set(id, { v, stop: c.scope.timeout(300, () => (typing.delete(id), keepNote(id, v))) });
+  };
+  onCleanup(() => {
+    for (const [id, { v, stop }] of typing) {
+      stop();
+      keepNote(id, v);
+    }
+  });
   const notes = createMemo(() =>
     list().map((p) => ({
       key: p.id,
       n: p.n,
       state: stateOf(p, turns(), running()),
       note: p.note,
-      where: whereOf(p),
+      where: whereOf(p, whereWords()),
       thumb: p.shot,
-      onNote: (v: string) => pins.update(key, (cur) => cur.map((x) => (x.id === p.id ? { ...x, note: v.slice(0, 2000) } : x))),
+      onNote: (v: string, done?: boolean) => typed(p.id, v, done === true),
       onRemove: () => pins.update(key, (cur) => cur.filter((x) => x.id !== p.id)),
       onShow: () => post({ type: 'show', n: p.n }),
     })),
@@ -408,7 +430,11 @@ function TaskStage(props: { readonly client: PluginClient; readonly task: Entity
         const a = typedAddress(v);
         if (!a) return;
         if (a.port !== undefined && a.port !== shownPort()) {
-          c.run(previewAttach, { key, port: a.port, path: a.path }).then(() => void refresh().then(() => (setPhase('live'), go(a.path))), () => undefined);
+          // the row's new go takes the page there (the effect above); a refusal says why where you typed
+          c.run(previewAttach, { key, port: a.port, path: a.path }).then(
+            () => void refresh().then(() => setPhase('live')),
+            (e: unknown) => shell.toast.error(e instanceof Error ? e.message : String(e)),
+          );
         } else go(a.path);
       }}
       onBack={() => post({ type: 'back' })}
@@ -417,9 +443,10 @@ function TaskStage(props: { readonly client: PluginClient; readonly task: Entity
       src={src()}
       onFrame={(el) => (frame = el)}
       onFrameLoad={() => {
-        // a new page in the frame: its script says ready again
+        // a new page in the frame: its script says ready again; a capture the old page was making never ends
         setReady(false);
         setTool(undefined);
+        setCapturing(false);
         post({ type: 'hello', color: accent() });
       }}
       tool={tool()}

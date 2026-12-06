@@ -16,9 +16,9 @@ test('the synced row as it comes: fields under summary, the turn count as turnCo
     running: false,
     turns: 4,
     app: true,
-    preview: { seq: 2, reload: 1, path: '/pricing', viewport: { width: 390, height: 844 }, attached: 5173, label: 'xxx' },
+    preview: { seq: 2, reload: 1, go: 0, path: '/pricing', viewport: { width: 390, height: 844 }, attached: 5173, label: 'xxx' },
   });
   // a row with nothing of the terminal's: no app, no preview
-  expect(taskView({ title: 't', state: 'running' })).toEqual({ title: 't', running: true, turns: 0, app: false, preview: { seq: 0, reload: 0 } });
+  expect(taskView({ title: 't', state: 'running' })).toEqual({ title: 't', running: true, turns: 0, app: false, preview: { seq: 0, reload: 0, go: 0 } });
   expect(taskView(null)).toBeUndefined();
 });

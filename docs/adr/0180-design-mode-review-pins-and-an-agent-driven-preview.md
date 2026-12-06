@@ -249,6 +249,24 @@ workflows.stop
   row's preview state is the server's, the same everywhere.
 - **The task that made a My Stuff app is gone**: a new task starts on your defaults (Full auto when none are saved,
   as New task does), told which app to read.
+- **Another site frames the app** (the proxy lets any page frame it): `design.js` answers and reports only to a
+  parent on this computer (a loopback origin, or the desktop app's), and posts to that origin only; the proxy takes
+  console reports only as JSON from its own origin. Nothing another site sends reaches the agent as the page's errors.
+- **The agent fixes an error and reloads**: each full page load starts the agent's console again (the stage's keeps
+  its lines, as a browser's with Preserve log). A single-page app's moves keep it.
+- **The agent sets a size**: only the size changes. The page stays where the user took it; `go`, `open` and an
+  attach move it (`PreviewState.go`). `go` to the task's own app lets go of what was attached; stopping the app keeps
+  an attached server's proxy.
+- **Design mode switched off**: the proxies stop putting `design.js` in the pages (the setting as last read when the
+  stage, the Preview panel or the agent asks), `terminal.preview.attach` is refused, and drafts left behind stay
+  hidden and go with nothing.
+- **Two windows change notes at once**: each sends the pins it set and the ids it dropped, never its whole list, so
+  both changes stay. A Send while the notes upload (a double click, the tray and the stage) sends them once: they show
+  as sent at once, and go back to drafts if refused.
+- **The undocked window reloads**: the main window waits 1.5 s for it to say it's back before it docks the stage;
+  a main window that loads anew asks the undocked ones to say so.
+- **Notes pile up**: a note's words are saved 300 ms after typing stops (or when the field is left), not per key,
+  and a task's notes nobody touched for 30 days go.
 
 ## Where it reaches (ADR-0040)
 
@@ -272,6 +290,13 @@ workflows.stop
   - the kit's `DesignStage`, `DesignStart`, `HeadButton`, `SoloPane` and `StuffBlockAct`, and the icons design (a pen
     nib), area and undock (Draw uses pen, Dock uses panel)
 - The stage's code and stylesheet load on first use (a lazy view, `design-stage.css` imported by it). The plugin's
-  entry is its two views and one string. The head button, the tray, the Settings row, the stuff card's action, ⇧D
-  and ⌘K come with its later part, after the first screen (ADR-0011). The desktop first screen stays inside its
-  173.0 KB br budget.
+  entry is its two views, with no strings, and their code is imported from its later part, so their preload lists
+  aren't in the first page either. The head button (kit `HeadButton` and `head-button.css`), the tray, the Settings
+  row, the stuff card's action, ⇧D and ⌘K come with that later part, after the first screen (ADR-0011). Undock's
+  window code is an export (`popOut`) that only the stage loads.
+- **The desktop first screen's JS budget goes from 173.0 to 173.5 KB br** (`tools/budgets.ts`,
+  FIRST_SCREEN_BUDGETS). The first screen has to carry the two views (a link or the last place opens them at start;
+  the shell reads a view once, when it draws it), the focus layout in the frame, the undocked window's switch and one
+  shell input: about 0.35–0.4 KB br after the cuts above, with main 0.29 KB under its budget. The chunk hashes in
+  the first page's preload list move brotli's result by up to ±0.1 KB from build to build, so a few bytes under the
+  old budget would fail at random. The CSS budget is unchanged: the CSS Design mode adds loads with it.

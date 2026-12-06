@@ -22,8 +22,8 @@ export default function HeadButton(props: ExtensionProps): JSX.Element {
     return id ? keyOf(props.client, String(id)) : undefined;
   });
   const phone = shell.platform.phone || shell.platform.mobile;
-  // the stage came back from its own window: beside its task again
-  onCleanup(onDocked((k) => openDesign(shell, shell.nav(), k, false)));
+  // the stage came back from its own window: beside its task again, when that task is this head's (the one open)
+  onCleanup(onDocked(props.client.scope, (k) => k === task() && openDesign(shell, shell.nav(), k, false)));
   return (
     <Show when={on() && !phone && task()}>
       {(k) => {

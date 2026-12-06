@@ -38,10 +38,13 @@ export function defaultsOf(rows: unknown, firstHarness: string | undefined): Rec
   return out;
 }
 
-export default function EditStuff(props: { readonly client: PluginClient; readonly params: { readonly key?: string } | null }): JSX.Element {
+export default function EditStuff(props: { readonly client: PluginClient; readonly params: unknown }): JSX.Element {
   const shell = useShell();
   const c = props.client;
-  const key = (props.params?.key ?? '') as EntityKey;
+  // the item's key, as the link gave it (the view's parse lets anything through: the check is here, not in the entry);
+  // none, or not a string: the item is gone, as said below
+  const given = (props.params as { key?: unknown } | null | undefined)?.key;
+  const key = (typeof given === 'string' ? given : '') as EntityKey;
   const row = (): StuffRow | undefined => (key ? c.entities.row<StuffRow>('stuff.item', key)() : undefined);
   const [title, setTitle] = createSignal(row()?.title || row()?.name || '');
   const [error, setError] = createSignal<string | undefined>();

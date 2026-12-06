@@ -14,6 +14,8 @@ export interface PreviewState {
   readonly path?: string;
   readonly viewport?: Viewport;
   readonly reload: number;
+  /** bumps when the page should go to `path` (the agent's go and open, an attach); `seq` alone: a new size */
+  readonly go: number;
   readonly suggest?: { readonly seq: number; readonly path?: string; readonly note?: string };
   readonly attached?: number;
   readonly label?: string;
@@ -29,7 +31,7 @@ export interface TaskView {
   readonly preview: PreviewState;
 }
 
-const NONE: PreviewState = { seq: 0, reload: 0 };
+const NONE: PreviewState = { seq: 0, reload: 0, go: 0 };
 const obj = (v: unknown): Record<string, unknown> | undefined => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : undefined);
 const n = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
 const s = (v: unknown): string | undefined => (typeof v === 'string' && v ? v : undefined);
@@ -43,6 +45,7 @@ function previewOf(v: unknown): PreviewState {
   return {
     seq: n(p['seq']),
     reload: n(p['reload']),
+    go: n(p['go']),
     ...str('path'),
     ...(vp && n(vp['width']) > 0 && n(vp['height']) > 0 && { viewport: { width: n(vp['width']), height: n(vp['height']) } }),
     ...(sg && n(sg['seq']) > 0 && { suggest: { seq: n(sg['seq']), ...str('path', sg), ...str('note', sg) } }),

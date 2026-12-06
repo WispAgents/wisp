@@ -99,24 +99,37 @@ export function pinOf(d: unknown, n: number, id: string, at: number): Pin | unde
 /** The next number on a task's notes (1 when there are none). */
 export const nextN = (pins: readonly Pin[]): number => pins.reduce((n, p) => Math.max(n, p.n), 0) + 1;
 
+/** The words `whereOf` puts around a note's place: the user's language on screen, English for the agent. */
+export interface WhereWords {
+  readonly element: string;
+  readonly area: (size: string) => string;
+  readonly near: (what: string) => string;
+  readonly drawing: string;
+  readonly page: (path: string) => string;
+}
+const ENGLISH: WhereWords = { element: 'element', area: (s) => `area ${s}`, near: (w) => `drawing near ${w}`, drawing: 'drawing', page: (p) => `the page ${p}` };
+
 /** Where it is, in a few words: `h4 "Simple pricing"`, `area 300×110`, `drawing near .cta`, `the page /pricing`. */
-export function whereOf(p: Pin): string {
+export function whereOf(p: Pin, w: WhereWords = ENGLISH): string {
   switch (p.kind) {
     case 'element':
-      return p.text ? `${p.tag ?? 'element'} "${cut(p.text, 40)}"` : (p.selector ?? p.tag ?? 'element');
+      return p.text ? `${p.tag ?? w.element} "${cut(p.text, 40)}"` : (p.selector ?? p.tag ?? w.element);
     case 'area':
-      return `area ${p.rect.w}×${p.rect.h}`;
+      return w.area(`${p.rect.w}×${p.rect.h}`);
     case 'draw':
-      return p.near ? `drawing near ${cut(p.near, 60)}` : 'drawing';
+      return p.near ? w.near(cut(p.near, 60)) : w.drawing;
     case 'shot':
-      return `the page ${p.page}`;
+      return w.page(p.page);
   }
 }
 
-/** A sent note is done once the task has answered since (a later turn, and it's not running any more). */
+/** A sent note is done once the task has answered since: a turn after the one it went with has ended. `turns`
+ *  counts the running turn too, so while one runs the turns ended are one fewer (a note done in an earlier round
+ *  stays done while the agent works on the next). */
 export function stateOf(p: Pin, turns: number, running: boolean): PinState {
   if (p.state === 'draft') return 'draft';
-  return !running && p.turns !== undefined && turns > p.turns ? 'done' : 'sent';
+  const ended = running ? turns - 1 : turns;
+  return p.turns !== undefined && ended > p.turns ? 'done' : 'sent';
 }
 
 /** The screenshot's file name, as the note names it. */
