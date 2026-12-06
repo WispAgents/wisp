@@ -32,6 +32,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **iPhone app: polish.** Crew's buttons sit in the bar above its title like the other tabs; no white strip above
   Computers; the Stop alert's Stop is red text beside Cancel; the Changes tabs keep a margin on both sides; the
   All projects count sits centred in its pill.
+- **iPhone app: opens about three times faster** (about 0.6 s to the first page instead of 2 to 5 s): the sign-in
+  sheet's framework now loads the first time you sign in, not on every launch.
+- **iPhone app: swiping from the left edge goes Back on every page**, with Animations on or off.
+- **Phone apps: a task sent while its computer is offline says so.** The task page says "Waiting to send: <computer>
+  isn't connected" instead of a working timer and Stop, the Tasks list shows that the computer is offline with
+  Retry, and the task starts on its own once the computer is back.
+- **iPhone app: dragging a sheet by its grabber moves it** (and closes it when dragged down far enough).
+- **iPhone app: a long press on a task row opens its menu without selecting the words under your finger.**
+- **Phone apps: the tap that closes a menu only closes it**, instead of also opening the row under it.
+- **iPhone app: no white strips** over a task's bar, beside the bars in landscape, or between New task and the
+  keyboard.
 
 ## [1.0.0-alpha.30] - 2026-12-06
 
