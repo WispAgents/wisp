@@ -1871,4 +1871,13 @@
   /* a computer's state at the head of its second line (R1-25): the line's own type and colour, the dot keeps its tone */
   :root[data-platform='ios'] [data-kit='section'][data-segmented] [data-kit='list-row-sub'] > [data-kit='pill'] { height: auto; padding: var(--space-0); gap: var(--space-2); color: inherit; font: inherit; letter-spacing: inherit; vertical-align: top; }
   :root[data-platform='ios'] [data-kit='section'][data-segmented] [data-kit='list-row-sub'] > [data-kit='pill'] [data-kit='pill-label'] { color: inherit; }
+  /* a long press opens a row's menu, or does nothing on a heading or a bar: it never selects the words under the finger
+     with the callout over them, as no iOS app's chrome does (IOS-18). Answers and the transcript stay selectable, and a
+     field in a bar or a menu still takes text (WebKit stops typing in a field under user-select: none) */
+  :root[data-platform='ios'] :is([data-kit='feed-item'], [data-kit='fold-head'], [data-kit='context-menu'], [role='menu'], [data-kit='frame-top'], [data-kit='frame-nav']) {
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+  }
+  :root[data-platform='ios'] :is([data-kit='feed-item'], [data-kit='fold-head'], [data-kit='context-menu'], [role='menu'], [data-kit='frame-top'], [data-kit='frame-nav']) :is(input, textarea, [contenteditable]) {
+    -webkit-user-select: text; user-select: text;
+  }
 }
