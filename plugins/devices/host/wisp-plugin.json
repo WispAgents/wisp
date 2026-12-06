@@ -1,0 +1,37 @@
+{
+  "wispPlugin": 1,
+  "id": "wisp.devices",
+  "name": "Devices",
+  "version": "1.0.0-alpha.30",
+  "api": "^1",
+  "description": "A live iOS Simulator in Design mode, beside a task's chat: tap, drag and type on it, rotate it, go home, send a test push, set its location, grant or revoke an app's permissions and switch it to dark mode (serve-sim and xcrun simctl).",
+  "server": {
+    "builtin": "wisp-devices"
+  },
+  "permissions": [
+    "proc:spawn{bin:*}",
+    "proc:exec{bin:*}"
+  ],
+  "activation": [
+    "onStartup"
+  ],
+  "contributes": {
+    "commands": [
+      { "id": "devices.list", "title": "The simulators on this computer (booted first), or what's missing for them", "readOnly": true },
+      { "id": "devices.boot", "title": "Boot a simulator that's off" },
+      { "id": "devices.open", "title": "Start showing a booted simulator's screen (installs serve-sim the first time)" },
+      { "id": "devices.input", "title": "Touch, press a button, type text, press a key or scroll on a simulator" },
+      { "id": "devices.control", "title": "Go home, rotate, switch appearance, set the location, send a test push, grant or revoke a permission, or open a link on a simulator" },
+      { "id": "devices.ui", "title": "A simulator's screen as its accessibility tree (each element's type, label and frame)", "readOnly": true },
+      { "id": "devices.apps", "title": "The apps installed on a simulator, the user's first", "readOnly": true }
+    ],
+    "settings": [
+      {
+        "key": "devices.on",
+        "type": "bool",
+        "default": false,
+        "title": "Devices: show a live iOS Simulator in Design mode (needs Xcode and Node; installs serve-sim the first time)"
+      }
+    ]
+  }
+}
