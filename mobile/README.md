@@ -33,8 +33,11 @@ android/app/src/main/java/dev/trywisp/mobile/
 it in. Its native side is `ios/App/App/WispSshPlugin.swift`: wisp Cloud computers (device tokens in the Keychain),
 Safari for sign-in and the share sheet; `NotificationsPlugin.swift` posts the page's notifications (a task finished or
 asks) and hands a tapped one back to the page. SSH computers aren't in the iPhone app yet. There's no Xcode needed here:
-`.github/workflows/ios.yml` builds it on macOS, archives it signed on this repo's PRs, and uploads every main build to
-TestFlight (`gh workflow run ios` by hand). With Xcode, `npm run open:ios` opens the project.
+`.github/workflows/ios.yml` builds it on macOS and archives it signed on this repo's PRs. A version bump in
+`mobile/package.json` on main, or `gh workflow run ios` (optionally `-f whats_new=…`), uploads it to TestFlight; then
+`store/testflight.mjs` waits for Apple's processing, adds it to the external *Early access* group (whose public link the
+grid emails, ADR-0174) and submits it for beta review, so testers get it with nothing done by hand in App Store Connect.
+With Xcode, `npm run open:ios` opens the project.
 
 ## wisp Cloud
 
