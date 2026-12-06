@@ -39,8 +39,11 @@ plugin lists no `trustHostKey`, so the page offers neither SSH nor *Stay connect
 **Notifications on iPhone** come only while wisp is open: iOS has no foreground service, and WebKit suspends the web
 view's page about 3 s after Home whatever background time the app asks for. Push (APNs) isn't in this build (the grid's
 relay can send it once its key is set); Settings → Notifications says so. There's no Xcode needed here:
-`.github/workflows/ios.yml` builds it on macOS, archives it signed on this repo's PRs, and uploads every main build to
-TestFlight (`gh workflow run ios` by hand). With Xcode, `npm run open:ios` opens the project.
+`.github/workflows/ios.yml` builds it on macOS and archives it signed on this repo's PRs. A version bump in
+`mobile/package.json` on main, or `gh workflow run ios` (optionally `-f whats_new=…`), uploads it to TestFlight; then
+`store/testflight.mjs` waits for Apple's processing, adds it to the external *Early access* group (whose public link the
+grid emails, ADR-0174) and submits it for beta review, so testers get it with nothing done by hand in App Store Connect.
+With Xcode, `npm run open:ios` opens the project.
 
 ## wisp Cloud
 
