@@ -6,7 +6,7 @@ import { taskTabs } from './panes/grant.ts';
 import { PANES_KEY } from './pins.tsx';
 import { ITEM, type Item } from './types.ts';
 import { shareable, type ShareRow } from './share/params.ts';
-import { GUEST_VIEW, SWITCH } from './guest/model.ts';
+import { GUEST_VIEW, switchKey } from './guest/model.ts';
 import './i18n/lazy.ts';
 
 const later: PluginUiLater = {
@@ -40,7 +40,7 @@ const later: PluginUiLater = {
       attachTo: { id: 'shell.row:menu' },
       component: () => null,
       order: 41,
-      if: (p) => shareable(p.session?.() as ShareRow | undefined) && p.client.entities.row<{ value?: unknown }>('setting', entityKey(p.client.home, SWITCH))()?.value === true,
+      if: (p) => shareable(p.session?.() as ShareRow | undefined) && p.client.entities.row<{ value?: unknown }>('setting', switchKey(p.client.home, (p.session?.() as ShareRow | undefined)?.id))()?.value === true,
       bar: {
         icon: 'web',
         label: 'stuff.guest.menu',

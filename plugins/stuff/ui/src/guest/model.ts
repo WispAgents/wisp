@@ -1,11 +1,16 @@
 // Live guest links (ADR-0181) as the owner's UI reads them: the task's `ext["wisp.share.guest"]` slot (wisp.share
 // writes it; plugins/share/api/bindings/share/Slot.ts), from the synced task row. Pure: every reader goes through it.
-import type { ExtensionId } from '@wisp/client';
+import { entityKey, ownerOf, type EntityKey, type ExtensionId, type PeerId } from '@wisp/client';
 
 /** The task's slot for its guest link. */
 export const SLOT = 'wisp.share.guest';
 /** The switch (off by default, D-0023). */
 export const SWITCH = 'share.guestLinks';
+/** The switch's row on the computer that holds the task (`<peer>:<id>`): a phone or another computer showing the task
+ *  reads that computer's setting, not its own (`home`); a bare id is home's. */
+export function switchKey(home: PeerId, session: string | undefined): EntityKey {
+  return entityKey(session?.includes(':') ? ownerOf(session) : home, SWITCH);
+}
 /** The overlay with the link (from the task's ⋯ menu; a sheet on a phone). */
 export const GUEST_VIEW = 'stuff.guest' as ExtensionId;
 

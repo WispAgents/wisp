@@ -1,6 +1,7 @@
 // ADR-0181: what the owner's UI reads of a task's live guest link (its `wisp.share.guest` slot on the synced row).
 import { describe, expect, it } from 'vitest';
-import { hoursLeft, liveLink, slotOf, waiting, type GuestRequest } from '../src/guest/model.ts';
+import type { PeerId } from '@wisp/client';
+import { hoursLeft, liveLink, slotOf, switchKey, waiting, type GuestRequest } from '../src/guest/model.ts';
 
 const H = 3_600_000;
 const link = { id: 'g1', hash: 'h', madeAt: 0, expiresAt: 24 * H };
@@ -30,5 +31,12 @@ describe('guest links on a task row', () => {
     expect(hoursLeft(24 * H, 0)).toBe(24);
     expect(hoursLeft(24 * H, 1)).toBe(24);
     expect(hoursLeft(24 * H, 24 * H - 1)).toBe(1);
+  });
+
+  it("reads the switch on the computer that holds the task, not the phone's own home (a task from studio, seen on a phone)", () => {
+    expect(switchKey('phone' as PeerId, 'studio:01a24c')).toBe('studio:share.guestLinks');
+    expect(switchKey('studio' as PeerId, 'studio:01a24c')).toBe('studio:share.guestLinks');
+    expect(switchKey('phone' as PeerId, '01a24c')).toBe('phone:share.guestLinks');
+    expect(switchKey('phone' as PeerId, undefined)).toBe('phone:share.guestLinks');
   });
 });
