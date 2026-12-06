@@ -5,6 +5,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Changed
+
+- **The Mac app opens without a warning.** From 1.0.0-alpha.29 it's signed with a Developer ID and notarized by
+  Apple, so the README and the Get the app page no longer tell you to use *Open Anyway*.
+
 ## [1.0.0-alpha.29] - 2026-12-06
 
 ### Added

@@ -13,9 +13,8 @@
 #   curl -fsSL https://trywisp.dev/install.sh | bash -s -- --app
 #
 # It downloads wisp.app from the GitHub release, checks it against the release's SHA256SUMS.txt
-# and puts it in /Applications (~/Applications when that isn't writable). A download made by curl
-# isn't quarantined, so macOS opens it without the "can't verify" warning a browser download of
-# the not yet notarized app gets.
+# and puts it in /Applications (~/Applications when that isn't writable). The app is signed with a
+# Developer ID and notarized (1.0.0-alpha.29 on); a download made by curl isn't quarantined either.
 set -euo pipefail
 
 PACKAGE="wisp-agents"
