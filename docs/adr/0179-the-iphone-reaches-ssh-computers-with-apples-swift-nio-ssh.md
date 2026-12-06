@@ -1,6 +1,6 @@
 # ADR-0179: The iPhone reaches SSH computers with Apple's swift-nio-ssh
 
-- Status: proposed
+- Status: accepted (owner, 2026-12-06)
 - Date: 2026-12-06
 - Source: owner, 2026-12-06 ("Plan the real iPhone SSH client"), after the simulator check of TestFlight build 3
   showed the iPhone app's SSH computers and *Stay connected* do nothing (hidden meanwhile by #1375, IOS-04).
