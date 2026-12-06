@@ -268,8 +268,8 @@ export function useTaskPage(props: { readonly id: string; readonly onBack?: () =
   const ship = (): void => shell.navigate({ t: 'openOverlay', overlay: { kind: 'dialog', id: 'ship.dialog' as never, params: { key } } });
   // v1: leaving a task (done, archived, deleted) opens the next that needs you, else New task
   const next = (): void => {
-    const id = nextNeedsYou(untrack(sessions), key);
-    if (id) shell.navigate({ t: 'openTask', id: (id.includes(':') ? id : entityKey(peer, id)) as never });
+    const id = nextNeedsYou(untrack(sessions), key, untrack(shell.client.entities.keys(SESSION)));
+    if (id) shell.navigate({ t: 'openTask', id: id as never });
   };
   // a phone's page (ADR-0065 step 13): the next / previous task in the list's order, the order the list shows now (a
   // filter changing it moves the neighbours with it); a task that left the list meanwhile keeps its last place

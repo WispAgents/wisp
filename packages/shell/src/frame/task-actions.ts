@@ -14,7 +14,7 @@ import { unreadLeave } from './unread-leave.ts';
 import { laterToggle } from './later-toggle.ts';
 import type { EntityKey, PeerId } from '@wisp/client';
 import type { useShell } from '../context.tsx';
-import type { SessionRow } from '../rows.ts';
+import { SESSION, type SessionRow } from '../rows.ts';
 import type { compactItem } from './cold.ts';
 import type { TaskSteps } from './task-step.ts';
 import type { TurnBody } from './task-rows.ts';
@@ -217,7 +217,7 @@ const onMore = (v: string): void => {
     // Mark unread: it stays bold in the list, so the page leaves it (staying would read it again): the next task that
     // needs you, else home, saying so with Undo (audit B #5: a silent jump read as the task changing under you)
     void run(markRead, { id: key, unread: true }).catch(() => undefined);
-    const out = unreadLeave(untrack(sessions), key, row()?.title ?? '', peer);
+    const out = unreadLeave(untrack(sessions), key, row()?.title ?? '', untrack(shell.client.entities.keys(SESSION)));
     shell.navigate(out.to.t === 'openTask' ? { t: 'openTask', id: out.to.id as never } : { t: 'home' });
     shell.toast.success(t(out.toast.key, out.toast.vars), {
       action: {

@@ -14,6 +14,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Mark done no longer turns the page blank** when the list shows tasks from all computers. wisp then opens the next
+  task that needs you, and when that task was on another computer it was looked up on the wrong one: an empty page
+  with no way back. It now opens on its own computer. The same fix applies to Mark unread, on the Android app, the
+  iPhone app, the web app and the desktop app.
+- **A task that can't be found shows where to go, not a blank page.** Opening a task wisp can't find (deleted, on a
+  computer that's gone, or a stale link) shows its short id, says it may be on another computer or deleted, and offers
+  Back (To tasks on the desktop). While a task is still loading you see its placeholder, as before. On the Android
+  app, the iPhone app, the web app and the desktop app.
 - **Android app: notifications now arrive when a task finishes, asks a question or waits on an approval**, whoever
   started it (the Mac, an agent, a channel or the phone). The phone used to post only when the computer's own
   *desktop* notifications switch was on, which is off by default. Settings → Notifications → *Notifications on this

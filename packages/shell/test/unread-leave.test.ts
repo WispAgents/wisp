@@ -10,9 +10,15 @@ const row = (id: string, at: number, o: Partial<SessionRow> = {}): SessionRow =>
 
 test('mark_unread_leaves_for_the_next_task_that_needs_you_and_says_so_with_the_task_left', () => {
   const rows = [row('a', 1), row('b', 5), row('c', 3)];
-  const out = unreadLeave(rows, 'local:b', 'Done one', 'local');
+  const out = unreadLeave(rows, 'local:b', 'Done one', ['local:a', 'local:b', 'local:c']);
   expect(out.to).toEqual({ t: 'openTask', id: 'local:c' });
   expect(out.toast).toEqual({ key: 'shell.toast.unread', vars: { title: 'Done one' } });
   // nothing else needs you: home, still with the toast
-  expect(unreadLeave([row('b', 5)], 'local:b', 'Done one', 'local').to).toEqual({ t: 'home' });
+  expect(unreadLeave([row('b', 5)], 'local:b', 'Done one', ['local:b']).to).toEqual({ t: 'home' });
+});
+
+// the same blank page as Mark done's (owner, 2026-12-06): the next task lives on another computer, so its own key
+test('mark_unread_opens_the_next_task_on_its_own_computer', () => {
+  const out = unreadLeave([row('b', 5), row('m', 4)], 'cloud:b', 'Done one', ['cloud:b', 'mac:m']);
+  expect(out.to).toEqual({ t: 'openTask', id: 'mac:m' });
 });
