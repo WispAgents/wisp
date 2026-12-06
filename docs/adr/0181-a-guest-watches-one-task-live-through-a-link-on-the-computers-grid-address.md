@@ -135,7 +135,7 @@ the routes 404.
 | Place | How |
 |---|---|
 | Task page (desktop, browser) | *Share with guest…* in the task's ⋯ menu; while live, a boxed *Guest · live* header button (its own icon and label) opening a popover: the link, Copy link, New link, Stop sharing, opened or not and when it ends; Requests docked above the composer, one line each with Send / Dismiss |
-| Phone apps | the same from the task's menu; the link in a bottom sheet (native); Requests as card rows above the composer |
+| Phone apps | the same from the task's menu; *Guest · live* is the globe alone in the top bar (its `form="icon"`), the link in a bottom sheet (native); Requests as card rows above the composer |
 | CLI | `wisp share guest <task>` (prints the link), `wisp share guest <task> --stop`, `wisp share requests <task>`, `wisp share request send|dismiss <id>` (generated from the commands) |
 | MCP | `share_guest`, `share_guestStop`, `share_guestOf`, `share_requestSend`, `share_requestDismiss` |
 | TUI | none yet (the TUI has no Share); the CLI covers it |
