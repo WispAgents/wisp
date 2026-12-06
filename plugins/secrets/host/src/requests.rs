@@ -121,7 +121,8 @@ pub async fn decline(st: &Arc<State>, a: &IdArgs, now: i64) -> Result<Request> {
 
 /// The value a reference points to, through the provider of its scheme.
 pub async fn read_reference(st: &Arc<State>, reference: &str) -> Result<(String, String)> {
-    let scheme = core::reference_scheme(reference).ok_or_else(|| WireError::invalid(format!("{reference} isn't a vault reference (op://vault/item/field)")))?;
+    let scheme = core::reference_scheme(reference)
+        .ok_or_else(|| WireError::invalid(format!("{reference} isn't a vault reference (op://vault/item/field)")))?;
     let p = st
         .ctx
         .contributions(&PROVIDER)
@@ -136,7 +137,8 @@ pub async fn provide(st: &Arc<State>, a: ProvideArgs, now: i64) -> Result<Reques
     if !enabled(&st.ctx) {
         return Err(WireError::unavailable("Secrets are off (Settings → Secrets)"));
     }
-    let mut r = store::get(&st.store, &a.id).await.map_err(|e| db(&e))?.ok_or_else(|| WireError::not_found(format!("no request {}", a.id)))?;
+    let mut r =
+        store::get(&st.store, &a.id).await.map_err(|e| db(&e))?.ok_or_else(|| WireError::not_found(format!("no request {}", a.id)))?;
     if r.state != state::WAITING {
         return Err(WireError::conflict(format!("{} was already answered ({}): ask the agent to request it again", r.name, r.state)));
     }

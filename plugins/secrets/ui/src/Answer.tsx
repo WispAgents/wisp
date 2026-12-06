@@ -3,7 +3,7 @@
 // vault → item → field in three columns (on a phone, one list at a time with a way back), the picked field's
 // reference under them, Provide. The picker only ever holds labels and references: `op` reads the value on the server.
 
-import { For, Show, createResource, createSignal, type JSX } from 'solid-js';
+import { For, Show, createResource, createSignal, onMount, type JSX } from 'solid-js';
 import type { PluginClient } from '@wisp/client';
 import { Box, Button, Grid, Inline, Input, Skeleton, Stack, Tabs, Text } from '@wisp/ui';
 import { listFields, listItems, listVaults, provide } from './commands.ts';
@@ -33,7 +33,7 @@ function Column<T>(props: {
         {(items) => (
           <For each={items()} fallback={<Text size="sm" tone="muted">{props.empty}</Text>}>
             {(x) => (
-              <Button variant="ghost" size="sm" fill pressed={props.picked(x)} {...(narrow() && { iconEnd: 'chevron' as const })} {...(props.hint && { title: props.hint(x) })} onClick={() => props.pick(x)}>
+              <Button variant="ghost" size="sm" fill align="start" pressed={props.picked(x)} {...(narrow() && { iconEnd: 'chevron' as const })} {...(props.hint && { title: props.hint(x) })} onClick={() => props.pick(x)}>
                 {props.label(x)}
               </Button>
             )}
@@ -120,6 +120,10 @@ export default function Answer(props: { readonly client: PluginClient; readonly 
   const [value, setValue] = createSignal('');
   const [busy, setBusy] = createSignal(false);
   const close = (): void => c.navigate({ t: 'closeOverlay' });
+  // the dialog focuses its first control (the tabs) as it opens: the field is what a person types into, so it takes
+  // focus once that's done
+  let field: HTMLInputElement | undefined;
+  onMount(() => requestAnimationFrame(() => field?.focus()));
   const send = (a: { value?: string; reference?: string; item?: string }): void => {
     setBusy(true);
     void c
@@ -154,7 +158,7 @@ export default function Answer(props: { readonly client: PluginClient; readonly 
         <Input
           type="password"
           mono
-          autofocus
+          ref={(el) => (field = el)}
           autocomplete="off"
           spellcheck={false}
           aria-label={props.params.name}

@@ -83,7 +83,10 @@ pub async fn run(c: &Client, words: &[String]) -> Result<i32> {
         "set" if reference.is_some() => {
             // a reference names where the value is, never the value: it may be an argument
             c.cmd("secrets.setRef", json!({ "name": name, "reference": reference })).await?;
-            say(&format!("  ✓ {name} reads {} when a process starts: formulas reference it as ${{secret:{name}}}", reference.unwrap_or_default()));
+            say(&format!(
+                "  ✓ {name} reads {} when a process starts: formulas reference it as ${{secret:{name}}}",
+                reference.unwrap_or_default()
+            ));
         }
         "set" => {
             let v = value(name)?;
@@ -114,7 +117,12 @@ pub async fn run(c: &Client, words: &[String]) -> Result<i32> {
             for p in rows(&st["providers"]) {
                 let how = if p["hasToken"] == Value::Bool(true) { "service account" } else { "desktop app" };
                 let msg = s(p, "message");
-                say(&format!("  {:<12} {:<8} {how}{}", s(p, "label"), s(p, "state"), if msg.is_empty() { String::new() } else { format!(" · {msg}") }));
+                say(&format!(
+                    "  {:<12} {:<8} {how}{}",
+                    s(p, "label"),
+                    s(p, "state"),
+                    if msg.is_empty() { String::new() } else { format!(" · {msg}") }
+                ));
             }
         }
         "requests" => {

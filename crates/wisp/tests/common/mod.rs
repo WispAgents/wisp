@@ -103,7 +103,20 @@ fn build_unlocked() {
     let dir = bin_dir();
     let target = dir.parent().unwrap();
     let mut cmd = Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".into()));
-    cmd.args(["build", "--quiet", "-p", "wisp-testkit", "--bin", "wisp-fake-agent", "--bin", "wisp-fake-gh", "--bin", "wisp-fake-op", "--target-dir"]).arg(target);
+    cmd.args([
+        "build",
+        "--quiet",
+        "-p",
+        "wisp-testkit",
+        "--bin",
+        "wisp-fake-agent",
+        "--bin",
+        "wisp-fake-gh",
+        "--bin",
+        "wisp-fake-op",
+        "--target-dir",
+    ])
+    .arg(target);
     if dir.ends_with("release") {
         cmd.arg("--release");
     }

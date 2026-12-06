@@ -14,7 +14,7 @@ use common::*;
 use serde_json::{Value, json};
 
 const TYPED: &str = "vcp_live_7f3a9c2e5b1d4e8f";
-/// the fake `op`'s value of op://Work/Linear/credential
+/// the fake `op`'s value of `op://Work/Linear/credential`
 const FROM_OP: &str = "lin_api_fake_0123456789";
 
 /// A Claude run (replayed) that reads the secret's file and prints it, raw in a tool result and in its answer.
@@ -96,6 +96,8 @@ fn holding(root: &Path, needle: &str, allowed: &dyn Fn(&Path) -> bool, out: &mut
     }
 }
 
+// one story, end to end: each step needs the one before (the request, its answer, the run, the scan of what was kept)
+#[allow(clippy::too_many_lines)]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_given_secret_reaches_the_process_and_nothing_wisp_keeps_or_logs() {
     let dir = temp("serve-secrets");
@@ -114,7 +116,8 @@ async fn a_given_secret_reaches_the_process_and_nothing_wisp_keeps_or_logs() {
     ];
     let (mut serve, port) = start_with(&dir, &env);
     let api = Api { http: reqwest::Client::new(), port, n: 0.into() };
-    let id = api.cmd("runtime.create", json!({ "prompt": "gate go deploy the preview", "cwd": dir.join("proj"), "agent": "claude" })).await["id"]
+    let id = api.cmd("runtime.create", json!({ "prompt": "gate go deploy the preview", "cwd": dir.join("proj"), "agent": "claude" })).await
+        ["id"]
         .as_str()
         .unwrap()
         .to_owned();
@@ -136,8 +139,13 @@ async fn a_given_secret_reaches_the_process_and_nothing_wisp_keeps_or_logs() {
     let call = {
         let (api2, id2, tok) = (Api { http: api.http.clone(), port, n: 1000.into() }, id.clone(), token.clone());
         tokio::spawn(async move {
-            mcp(&api2, (&id2, &tok), "tools/call", json!({ "name": "secret_request", "arguments": { "name": "VERCEL_TOKEN", "reason": "To deploy the preview." } }))
-                .await
+            mcp(
+                &api2,
+                (&id2, &tok),
+                "tools/call",
+                json!({ "name": "secret_request", "arguments": { "name": "VERCEL_TOKEN", "reason": "To deploy the preview." } }),
+            )
+            .await
         })
     };
     let waiting = request(&api, &id, "VERCEL_TOKEN", "waiting").await;
@@ -163,8 +171,13 @@ async fn a_given_secret_reaches_the_process_and_nothing_wisp_keeps_or_logs() {
     let call = {
         let (api2, id2, tok) = (Api { http: api.http.clone(), port, n: 2000.into() }, id.clone(), token.clone());
         tokio::spawn(async move {
-            mcp(&api2, (&id2, &tok), "tools/call", json!({ "name": "secret_request", "arguments": { "name": "LINEAR_KEY", "reason": "To file the issue." } }))
-                .await
+            mcp(
+                &api2,
+                (&id2, &tok),
+                "tools/call",
+                json!({ "name": "secret_request", "arguments": { "name": "LINEAR_KEY", "reason": "To file the issue." } }),
+            )
+            .await
         })
     };
     let w = request(&api, &id, "LINEAR_KEY", "waiting").await;
@@ -179,7 +192,13 @@ async fn a_given_secret_reaches_the_process_and_nothing_wisp_keeps_or_logs() {
     let call = {
         let (api2, id2, tok) = (Api { http: api.http.clone(), port, n: 3000.into() }, id.clone(), token.clone());
         tokio::spawn(async move {
-            mcp(&api2, (&id2, &tok), "tools/call", json!({ "name": "secret_request", "arguments": { "name": "AWS_SECRET", "reason": "To upload." } })).await
+            mcp(
+                &api2,
+                (&id2, &tok),
+                "tools/call",
+                json!({ "name": "secret_request", "arguments": { "name": "AWS_SECRET", "reason": "To upload." } }),
+            )
+            .await
         })
     };
     let w = request(&api, &id, "AWS_SECRET", "waiting").await;

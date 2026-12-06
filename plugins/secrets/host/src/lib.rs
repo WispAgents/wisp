@@ -168,7 +168,13 @@ async fn list(st: &Arc<State>) -> Result<Vec<Entry>> {
         let raw = secrets.get(&key).await?.unwrap_or_default();
         out.push(match core::reference_scheme(&raw) {
             Some(scheme) => {
-                let provider = st.ctx.contributions(&PROVIDER).into_iter().find(|p| p.scheme() == scheme).map(|p| p.id().to_owned()).unwrap_or_default();
+                let provider = st
+                    .ctx
+                    .contributions(&PROVIDER)
+                    .into_iter()
+                    .find(|p| p.scheme() == scheme)
+                    .map(|p| p.id().to_owned())
+                    .unwrap_or_default();
                 Entry { name: key, kind: "reference".into(), reference: raw, provider, ..Entry::default() }
             }
             None => Entry { name: key, kind: "value".into(), ..Entry::default() },
@@ -218,7 +224,8 @@ fn commands(s: &mut Setup, slot: &Slot) {
             let reference = a.reference.trim().to_owned();
             let scheme = core::reference_scheme(&reference).ok_or_else(|| WireError::invalid("reference: op://vault/item/field"))?;
             wisp_kernel::services::secrets(&ctx)?.set(&name, &reference).await?;
-            let provider = st.ctx.contributions(&PROVIDER).into_iter().find(|p| p.scheme() == scheme).map(|p| p.id().to_owned()).unwrap_or_default();
+            let provider =
+                st.ctx.contributions(&PROVIDER).into_iter().find(|p| p.scheme() == scheme).map(|p| p.id().to_owned()).unwrap_or_default();
             Ok(Entry { name, kind: "reference".into(), reference, provider, ..Entry::default() })
         }
     });
@@ -246,7 +253,11 @@ fn commands(s: &mut Setup, slot: &Slot) {
                 None => secrets.delete(&key).await?,
             }
             st.op.forget();
-            Ok(if enabled(&ctx) { p.status().await } else { api::ProviderStatus { id: p.id().into(), state: "off".into(), ..Default::default() } })
+            Ok(if enabled(&ctx) {
+                p.status().await
+            } else {
+                api::ProviderStatus { id: p.id().into(), state: "off".into(), ..Default::default() }
+            })
         }
     });
     let sl = slot.clone();

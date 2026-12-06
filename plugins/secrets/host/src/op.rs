@@ -92,7 +92,10 @@ impl OnePassword {
             Err(e) => return Err(Fail::Said("failing", e.to_string())),
         };
         if out.timed_out {
-            return Err(Fail::Said("waiting", format!("1Password didn't answer within {} s (approve it in the 1Password app)", wait.as_secs())));
+            return Err(Fail::Said(
+                "waiting",
+                format!("1Password didn't answer within {} s (approve it in the 1Password app)", wait.as_secs()),
+            ));
         }
         if out.exit.success() {
             return Ok(out.stdout_text());
@@ -186,19 +189,27 @@ impl Provider for OpProvider {
     }
     fn vaults(&self) -> BoxFuture<'static, Result<Vec<Vault>>> {
         let me = self.0.clone();
-        Box::pin(async move { me.run(&["vault", "list", "--format", "json"], READ_WAIT).await.map(|t| core::vaults(&t)).map_err(|f| f.wire("vaults")) })
+        Box::pin(async move {
+            me.run(&["vault", "list", "--format", "json"], READ_WAIT).await.map(|t| core::vaults(&t)).map_err(|f| f.wire("vaults"))
+        })
     }
     fn items(&self, vault: &str) -> BoxFuture<'static, Result<Vec<Item>>> {
         let (me, v) = (self.0.clone(), vault.to_owned());
         Box::pin(async move {
-            me.run(&["item", "list", "--vault", &v, "--format", "json"], READ_WAIT).await.map(|t| core::items(&t)).map_err(|f| f.wire("items"))
+            me.run(&["item", "list", "--vault", &v, "--format", "json"], READ_WAIT)
+                .await
+                .map(|t| core::items(&t))
+                .map_err(|f| f.wire("items"))
         })
     }
     fn fields(&self, vault: &str, item: &str) -> BoxFuture<'static, Result<Vec<Field>>> {
         let (me, v, i) = (self.0.clone(), vault.to_owned(), item.to_owned());
         Box::pin(async move {
             // `op item get` answers with each field's value: read into labels and references at once, the text dropped
-            me.run(&["item", "get", &i, "--vault", &v, "--format", "json"], READ_WAIT).await.map(|t| core::fields(&t)).map_err(|f| f.wire("fields"))
+            me.run(&["item", "get", &i, "--vault", &v, "--format", "json"], READ_WAIT)
+                .await
+                .map(|t| core::fields(&t))
+                .map_err(|f| f.wire("fields"))
         })
     }
 }

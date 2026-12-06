@@ -48,7 +48,9 @@ impl Provider for Op {
     fn status(&self) -> BoxFuture<'static, ProviderStatus> {
         match self.get() {
             Ok(p) => p.status(),
-            Err(e) => Box::pin(async move { ProviderStatus { id: crate::op::ID.into(), state: "failing".into(), message: e.message, ..Default::default() } }),
+            Err(e) => Box::pin(async move {
+                ProviderStatus { id: crate::op::ID.into(), state: "failing".into(), message: e.message, ..Default::default() }
+            }),
         }
     }
     fn resolve(&self, reference: &str) -> BoxFuture<'static, Result<String>> {

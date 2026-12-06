@@ -16,8 +16,29 @@ pub fn mask(name: &str) -> String {
 
 /// Names a process is shaped by: an agent can't ask for them (they'd change how its process runs, not give it a key).
 const RESERVED: &[&str] = &[
-    "PATH", "HOME", "USER", "LOGNAME", "SHELL", "TMPDIR", "TMP", "TEMP", "LANG", "PWD", "TERM", "NODE_OPTIONS", "PYTHONPATH",
-    "PYTHONHOME", "RUBYOPT", "PERL5OPT", "BASH_ENV", "ENV", "IFS", "PROMPT_COMMAND", "SSH_AUTH_SOCK", "GIT_DIR", "EDITOR",
+    "PATH",
+    "HOME",
+    "USER",
+    "LOGNAME",
+    "SHELL",
+    "TMPDIR",
+    "TMP",
+    "TEMP",
+    "LANG",
+    "PWD",
+    "TERM",
+    "NODE_OPTIONS",
+    "PYTHONPATH",
+    "PYTHONHOME",
+    "RUBYOPT",
+    "PERL5OPT",
+    "BASH_ENV",
+    "ENV",
+    "IFS",
+    "PROMPT_COMMAND",
+    "SSH_AUTH_SOCK",
+    "GIT_DIR",
+    "EDITOR",
 ];
 const RESERVED_PREFIX: &[&str] = &["LD_", "DYLD_", "WISP_", "LC_", "GIT_CONFIG", "OP_", "CLAUDE_", "CODEX_", "MCP_"];
 
@@ -167,7 +188,11 @@ pub fn op_error(stderr: &str) -> (&'static str, String) {
     // `[ERROR] 2026/12/06 12:00:00 account is not signed in`
     let msg = line.strip_prefix("[ERROR]").map_or(line, |r| r.trim_start().splitn(3, ' ').nth(2).unwrap_or(r)).trim().to_owned();
     let low = msg.to_lowercase();
-    let state = if low.contains("not signed in") || low.contains("locked") || low.contains("session expired") || low.contains("authorization prompt dismissed") {
+    let state = if low.contains("not signed in")
+        || low.contains("locked")
+        || low.contains("session expired")
+        || low.contains("authorization prompt dismissed")
+    {
         "locked"
     } else {
         "failing"
@@ -197,8 +222,12 @@ pub fn tool_answer(state: &str, name: &str, file: &str) -> String {
         wisp_secrets_api::state::PROVIDED => format!(
             "Provided. {name} is in the file {file} (read it inside a command: export {name}=$(cat '{file}')) and, from your next turn, in your environment as ${name}. Never print it, echo it or write it into the repo."
         ),
-        wisp_secrets_api::state::DECLINED => format!("The user declined to give {name}. Go on without it, or say in your answer what it was needed for."),
-        _ => format!("The request for {name} ended before the user answered (the task stopped, or wisp restarted). Ask again if it's still needed."),
+        wisp_secrets_api::state::DECLINED => {
+            format!("The user declined to give {name}. Go on without it, or say in your answer what it was needed for.")
+        }
+        _ => format!(
+            "The request for {name} ended before the user answered (the task stopped, or wisp restarted). Ask again if it's still needed."
+        ),
     }
 }
 

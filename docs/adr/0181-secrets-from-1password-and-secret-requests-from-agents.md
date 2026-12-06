@@ -39,17 +39,20 @@ launches a process or calls out (`plugins/acp/host/src/ops.rs` `env_for`, `plugi
   - **Desktop app** (a person's computer): `op` asks the 1Password app, which may show its own approval (Touch ID). wisp
     waits for it (see §5) and says *Waiting for approval in 1Password* meanwhile.
   - **Service account** (a headless box, a grid box, CI): the user pastes a service-account token in Settings →
-    Secrets (or `wisp secret set 1password-token` piped in). It is kept in secrets.json (`secrets:1password:token`) and
+    Secrets (`secrets.token`, `uiOnly`). It is kept in secrets.json (`secrets/token:1password`) and
     reaches `op` only as `OP_SERVICE_ACCOUNT_TOKEN` in its environment (never argv, ADR-0116). A box's
     `OP_SERVICE_ACCOUNT_TOKEN` in wisp's own environment is used when none is saved.
   - **1Password Connect** (t3code's third mode) is not in this ADR: Connect needs a self-hosted server and an HTTP client
     of its own; it is a second provider later.
 - **A reference** is `op://vault/item/field` (1Password's own syntax, `[section/]field` allowed). Where a value is
   written in wisp, a reference may be written instead:
-  - **in secrets.json**: `wisp secret set LINEAR_API_KEY --ref op://Work/Linear/credential`, Settings → Secrets' *Add
-    a reference*, or a formula's `secrets:`: the stored value *is* the reference. Every `${secret:LINEAR_API_KEY}` then
-    resolves through 1Password: connectors' env and headers, ACP agents' env, channels' tokens, triggers' webhook
-    secrets, formulas.
+  - **in secrets.json**: `wisp secret set LINEAR_API_KEY op://Work/Linear/credential` (a reference is not a secret, so it
+    may be an argument), Settings → Secrets' *Add a 1Password reference*, or `secrets.setRef`: the stored value *is* the
+    reference. Every `${secret:LINEAR_API_KEY}` then
+    resolves through 1Password: connectors' env and headers, ACP agents' env, triggers' webhook secrets, events'
+    sinks, resources' capabilities. **Channels are not switched**: their Settings pane shows the stored token (to edit
+    it), so a channel token stays a value; a later change can split channels' read for sending from their read for
+    showing.
   - That is the only place: a task's prompt, a connector spec or a formula never hold an `op://` value of their own (they
     hold `${secret:NAME}`, as today), so the one secret store stays the one place a reader looks.
 
@@ -59,7 +62,7 @@ launches a process or calls out (`plugins/acp/host/src/ops.rs` `env_for`, `plugi
   `resolve(raw) -> Option<future>` (None: not a reference I know). `wisp.secrets` contributes one resolver, which picks
   the provider by scheme. **`services::reveal(ctx, key)`** is `Secrets::get` followed by that resolver: the readers that
   start a process or send a value (`acp` `env_for`, `connectors` `expand`/`expand_lookup`, `automations` `secret_of`,
-  `events` sinks, `resources` capability, `channels` tokens) call `reveal`; screens that show what is stored keep
+  `events` sinks, `resources` capability) call `reveal`; screens that show what is stored keep
   `get`, so Settings shows `op://Work/Linear/credential`, never the value.
 - With the plugin off (or no resolver), `reveal` is `get`: an `op://` value goes out as written (a reference is not a
   secret, and the server it's sent to refuses it), and Settings says why.
@@ -78,23 +81,26 @@ launches a process or calls out (`plugins/acp/host/src/ops.rs` `env_for`, `plugi
 - It writes one **request row** (`secrets_request`: id, task, name, reason, `as`, state `waiting | provided | declined |
   gone`, who answered, when) and **waits for the answer** like `ask_user` (up to 30 minutes; Claude Code's MCP timeout
   is already raised for that). The row never has a value field.
-- **The card**: the task shows a private card above its reply box (`shell.task:band`): the name, the agent's reason,
-  a masked input, *Pick from 1Password* (when a provider is connected) and *Decline*. Answered, the card shows only
-  **Provided** (with the 1Password item's title when picked) or **Declined**. The task's row says *Asking for a secret*
-  while it waits (the phone, channels and the list show that, never a form: the value is typed only in wisp's UI or
-  the CLI's hidden prompt).
+- **The band** (the owner's pick, mock B): one line per request over the task's turns (`shell.task:band`): the lock,
+  *Asks for NAME* (the reason on hover), *Decline* and *Answer…*. *Answer…* opens a dialog with two tabs: *Type it*
+  (the reason, a masked field that takes focus, *Provide*) and *1Password* (vault → item → field in three columns; on
+  a phone one list at a time with a way back). Answered, the line shows only **Provided** (with the picked item's
+  title on hover), **Declined** or **Ended**. When the agent asks, wisp sends a notice (the toast and the phone's
+  notification, ADR-0094), never a form: the value is typed only in wisp's UI or the CLI's hidden prompt.
 - **`secrets.provide { id, value | reference }`** and **`secrets.decline { id }`** answer it. `provide` is `uiOnly`
   ("the value is typed in wisp's card or the CLI's hidden prompt; an MCP call would put it in that harness's
   transcript"); the CLI is `wisp secret provide <request>` reading the value hidden or piped, never as an argument.
-  The client sends it with `optimistic: 'none'` and never queues it offline (the outbox would keep it).
-- **Where the value goes**: secrets.json as `request:<task>:<NAME>` (so a restart doesn't lose it and redaction keeps
+  The client sends it with `optimistic: 'none'` and a new, additive `secret: true` on `defineCommand`: its args are
+  never written to the outbox's storage (a reload drops it unsent rather than keep the value on disk) and never form
+  a dedupe key.
+- **Where the value goes**: secrets.json as `secrets/request:<task>:<NAME>` (so a restart doesn't lose it and redaction keeps
   working), a **0600 file** `<home>/secrets/requests/<task>/<NAME>` in a 0700 folder, and **the task's process
   environment as `NAME`** from its next turn on (`runtime.run@1`'s `env`). The tool answers the agent with the file's
   path and the variable's name, never the value: "Provided. It is in the file <path> and, from your next turn, in
   $NAME. Use it inside a command (`export NAME=$(cat <path>)`) and never print it." A picked 1Password item stores the
   reference instead, resolved when the file is written and at each launch (§3).
-- **Lifetime**: until the task is deleted (its folder and its `request:<task>:*` keys go), or the user removes it on
-  Settings → Secrets → *Given to tasks*. A task archived keeps it (a follow-up may need it).
+- **Lifetime**: until the task is deleted (its folder and its `secrets/request:<task>:*` keys go), or the user removes it
+  from Settings → Secrets' list (*given to “task”*) or `wisp secret rm`. A task archived keeps it (a follow-up may need it).
 
 ### 5. Redaction: the value never reaches the store
 
@@ -134,14 +140,17 @@ launches a process or calls out (`plugins/acp/host/src/ops.rs` `env_for`, `plugi
 - **UI**: Settings → Secrets (the switch, 1Password's status and how it is connected, references in secrets.json,
   values given to tasks), the in-task card, the 1Password item picker; desktop on v1's look (design/), phones native
   (ADR-0065).
-- **CLI**: `wisp secret set NAME --ref op://…`, `wisp secret provide <request>` (hidden input), `wisp secret ls`
-  (names and references, never values), `wisp secret status` (provider status).
-- **MCP**: `secret_request` for agents; `secrets.status`, `secrets.list` and `secrets.pick` (labels and references) are
-  commands, so the user's harness sees them as tools too. `secrets.provide` is `uiOnly`.
-- **wisp.yml**: a formula's `secrets:` entry may be `NAME: op://vault/item/field` (stored as the reference by
-  `wisp apply`).
-- **Channels and the phone**: a waiting request is a question the phone and channels *show* ("asking for a secret: open
-  wisp to answer"), never answer.
+- **CLI**: `wisp secret set NAME op://…`, `wisp secret provide <request> [op://…]` (the value typed hidden or piped,
+  never an argument), `wisp secret decline <request>`, `wisp secret requests <task>`, `wisp secret ls` (names and
+  references, never values), `wisp secret status` (provider status).
+- **MCP**: `secret_request` for agents; `secrets.status`, `secrets.list`, `secrets.vaults`, `secrets.items`, `secrets.fields`
+  (labels and references), `secrets.requests`, `secrets.setRef`, `secrets.remove` and `secrets.decline` are commands,
+  so the user's harness sees them as tools too. `secrets.provide`, `secrets.token` and `secrets.ask` are `uiOnly` (the
+  agent asks through `secret_request`, which waits for the answer).
+- **wisp.yml**: unchanged: a formula names `${secret:NAME}`, and NAME's stored value may be a reference. No new
+  resource kind: the plugin's one table is a task's requests (`//! resources: data-only`).
+- **The phone and desktop apps** draw the same plugin UI (the band and the dialog, phone layout under 640 px).
+  **Channels** (Telegram, Slack…) don't show requests yet: a later change can send the notice there, never a form.
 
 ## Consequences
 

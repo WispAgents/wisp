@@ -11,7 +11,20 @@ fn a_name_is_an_env_var_that_shapes_nothing() {
     for ok in ["VERCEL_TOKEN", "STRIPE_API_KEY", "_X", "A1"] {
         assert!(name_ok(ok).is_ok(), "{ok}");
     }
-    for bad in ["", "vercel", "1X", "A-B", "A B", "PATH", "HOME", "LD_PRELOAD", "DYLD_INSERT_LIBRARIES", "WISP_TOKEN", "NODE_OPTIONS", "OP_SERVICE_ACCOUNT_TOKEN"] {
+    for bad in [
+        "",
+        "vercel",
+        "1X",
+        "A-B",
+        "A B",
+        "PATH",
+        "HOME",
+        "LD_PRELOAD",
+        "DYLD_INSERT_LIBRARIES",
+        "WISP_TOKEN",
+        "NODE_OPTIONS",
+        "OP_SERVICE_ACCOUNT_TOKEN",
+    ] {
         assert!(name_ok(bad).is_err(), "{bad}");
     }
     assert!(name_ok(&"A".repeat(65)).is_err());
@@ -28,7 +41,16 @@ fn a_value_must_be_long_enough_to_hide() {
 fn a_reference_names_a_vault_an_item_and_a_field() {
     assert_eq!(reference_scheme("op://Work/Vercel/credential"), Some("op"));
     assert_eq!(reference_scheme("op://Work/Sentry CI/section/token"), Some("op"));
-    for not in ["sk-live-123", "https://example.com", "op://Work/Vercel", "op://Work//x", " op://a/b/c", "op://a/b/c\n", "OP://a/b/c", "op://a/b/c/d/e"] {
+    for not in [
+        "sk-live-123",
+        "https://example.com",
+        "op://Work/Vercel",
+        "op://Work//x",
+        " op://a/b/c",
+        "op://a/b/c\n",
+        "OP://a/b/c",
+        "op://a/b/c/d/e",
+    ] {
         assert_eq!(reference_scheme(not), None, "{not}");
     }
 }
@@ -82,7 +104,9 @@ fn ops_json_becomes_labels_and_references_and_its_values_are_dropped() {
     assert_eq!(f.len(), 2, "the empty field isn't offered");
     assert!(f[0].concealed && !f[1].concealed);
     assert!(!serde_json::to_string(&f).unwrap().contains("vcp_secret_9"), "no value is kept");
-    let i = items(r#"[{"id":"b","title":"beta","vault":{"name":"Work"}},{"id":"a","title":"Alpha","category":"LOGIN","vault":{"name":"Work"}}]"#);
+    let i = items(
+        r#"[{"id":"b","title":"beta","vault":{"name":"Work"}},{"id":"a","title":"Alpha","category":"LOGIN","vault":{"name":"Work"}}]"#,
+    );
     assert_eq!(i.iter().map(|x| x.title.as_str()).collect::<Vec<_>>(), ["Alpha", "beta"]);
     assert_eq!(vaults(r#"[{"id":"v","name":"Work"}]"#), vec![Vault { id: "v".into(), name: "Work".into() }]);
     assert_eq!(whoami(r#"{"url":"https://my.1password.com","user_type":"SERVICE_ACCOUNT"}"#), ("my.1password.com".into(), true));

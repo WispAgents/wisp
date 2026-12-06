@@ -6,7 +6,7 @@
 import { For, Show, createResource, createSignal, onCleanup, type JSX } from 'solid-js';
 import type { PluginClient } from '@wisp/client';
 import { Box, Button, Card, Grid, Icon, Inline, Input, Link, Menu, Pill, SettingsGroup, SettingsNote, SettingsRow, Skeleton, Stack, SwitchSetting, Tabs, Text, useSignal, type SettingSource } from '@wisp/ui';
-import { computed } from '@wisp/client';
+import { computed, entityKey, setSetting } from '@wisp/client';
 import { removeSecret, secretsList, secretsStatus, setRef, setToken } from '../commands.ts';
 import { t } from '../i18n.ts';
 import { fromRow } from '../source.ts';
@@ -15,10 +15,15 @@ import '../i18n/lazy.ts';
 
 const TONE = { ok: 'good', locked: 'warn', waiting: 'warn', missing: 'bad', failing: 'bad', off: 'neutral', '': 'neutral' } as const;
 
-/** `secrets.enabled` is a bool setting: anything but `true` is off. */
-function enabled(c: PluginClient): SettingSource<boolean> {
+/** `secrets.enabled` is a bool setting: anything but `true` is off. `done` runs once the server has it (the status read
+ *  before then still said "off": the switch shows at once, the cards follow the server). */
+function enabled(c: PluginClient, done: () => void): SettingSource<boolean> {
   const s = fromRow(c, ENABLED, false);
-  return { value: computed(() => (s.value as () => unknown)() === true), ...(s.lockedBy && { lockedBy: s.lockedBy }), set: (on) => s.set(on) };
+  return {
+    value: computed(() => (s.value as () => unknown)() === true),
+    ...(s.lockedBy && { lockedBy: s.lockedBy }),
+    set: (on) => void c.run(setSetting, { peer: c.home, key: ENABLED, value: on }).then(done, () => {}),
+  };
 }
 
 function OnePassword(props: { readonly client: PluginClient; readonly p: ProviderStatus; readonly refresh: () => void }): JSX.Element {
@@ -116,9 +121,15 @@ function OnePassword(props: { readonly client: PluginClient; readonly p: Provide
   );
 }
 
-function entryLine(e: Entry): string {
+/** What a secret is, in words: its reference, where it's kept, or the task it was given to (by its title when this
+ *  client has the task's row, else its id). */
+function entryLine(c: PluginClient, e: Entry): string {
   if (e.kind === 'reference') return e.reference ?? '';
-  if (e.kind === 'task') return t('secrets.list.task', { task: e.taskId ?? '' });
+  if (e.kind === 'task') {
+    const id = e.taskId ?? '';
+    const row = c.entities.row<{ title?: string; summary?: { title?: string } }>('session', entityKey(c.home, id))();
+    return t('secrets.list.task', { task: row?.title ?? row?.summary?.title ?? id });
+  }
   return t('secrets.list.stored');
 }
 
@@ -163,16 +174,10 @@ export default function Secrets(props: { readonly client: PluginClient }): JSX.E
   const c = props.client;
   const scope = c.scope.child('secrets-pane');
   onCleanup(() => scope.dispose());
-  const on = enabled(c);
+  const [status, { refetch }] = createResource(() => c.run(secretsStatus, { peer: c.home }).catch(() => undefined));
+  const [list, { refetch: reload }] = createResource(() => c.run(secretsList, { peer: c.home }).catch(() => [] as Entry[]));
+  const on = enabled(c, () => (void refetch(), void reload()));
   const isOn = useSignal(on.value as () => boolean);
-  const [status, { refetch }] = createResource(
-    () => isOn(),
-    () => c.run(secretsStatus, { peer: c.home }).catch(() => undefined),
-  );
-  const [list, { refetch: reload }] = createResource(
-    () => isOn(),
-    () => c.run(secretsList, { peer: c.home }).catch(() => [] as Entry[]),
-  );
   const forget = (e: Entry): void => void c.run(removeSecret, { peer: c.home, name: e.name, ...(e.taskId && { taskId: e.taskId }) }).then(() => void reload(), () => {});
   return (
     <>
@@ -205,7 +210,7 @@ export default function Secrets(props: { readonly client: PluginClient }): JSX.E
                 part="secrets.entry"
                 icon={e.kind === 'task' ? 'agent' : e.kind === 'reference' ? 'external' : 'lock'}
                 title={e.name}
-                description={<Text size="sm" mono={e.kind === 'reference'} tone="muted" truncate>{entryLine(e)}</Text>}
+                description={<Text size="sm" mono={e.kind === 'reference'} tone="muted" truncate>{entryLine(c, e)}</Text>}
                 control={<Menu trigger={{ icon: 'dots', 'aria-label': t('secrets.list.actions'), variant: 'ghost', size: 'xs' }} items={[{ value: 'remove', label: t('secrets.list.remove'), icon: 'trash' }]} onSelect={() => forget(e)} placement="bottom-end" />}
               />
             )}

@@ -78,7 +78,9 @@ fn main() {
     match words.as_slice() {
         ["whoami", ..] => {
             let kind = if token.is_some() { "SERVICE_ACCOUNT" } else { "HUMAN" };
-            out(&json!({ "url": "https://my.1password.com", "email": "test@example.com", "user_uuid": "U1", "account_uuid": "A1", "user_type": kind }));
+            out(
+                &json!({ "url": "https://my.1password.com", "email": "test@example.com", "user_uuid": "U1", "account_uuid": "A1", "user_type": kind }),
+            );
         }
         ["read", reference, ..] => {
             let f = all.iter().flat_map(|i| i["fields"].as_array().unwrap().iter()).find(|f| f["reference"] == *reference);
