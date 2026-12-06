@@ -72,6 +72,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   asked the app's web view, not the phone. If you refuse, the hint says to allow wisp in the phone's Settings, and the
   switch updates when you come back to the app.
 
+### Changed
+
+- **The iPhone app goes to TestFlight with each release**, not with every change merged: the release workflow
+  builds and uploads it once the release is out (ADR-0175).
+
 ## [1.0.0-alpha.28] - 2026-12-05
 
 ### Added

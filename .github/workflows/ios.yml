@@ -3,12 +3,15 @@ name: ios
 # Builds the iPhone app (mobile/ios, ADR-0173) and sends it to TestFlight. The page it ships is the phone app,
 # mobile/web (@wisp/mobile, ADR-0065), as on Android: `npm run sync:ios` builds it with vite into mobile/www and
 # `cap sync ios` copies it into the app. A PR from this repo archives it signed (never uploaded); a fork's PR has no
-# secrets and builds it for the simulator. On main (a push that touches the app or what it's built from, or by hand: `gh workflow run ios`) it archives it signed
-# with the Apple Distribution certificate and the "wisp iOS App Store" profile, and uploads it to App Store Connect:
-# TestFlight's internal testers get every build; nothing goes to App Review from here.
+# secrets and builds it for the simulator. A release uploads it (owner, 2026-12-06: "when we release a new version", not
+# every change): release.yml calls this with upload once the GitHub release is published, at the release's commit; it
+# archives it signed with the Apple Distribution certificate and the "wisp iOS App Store" profile and uploads it to App
+# Store Connect, where TestFlight's internal testers get it. By hand: `gh workflow run ios -f upload=true` (from main).
+# Nothing goes to App Review from here.
 #
 # CFBundleShortVersionString is mobile/package.json's version without its prerelease part (1.0.0-alpha.28 → 1.0.0:
-# Apple takes numbers only); CFBundleVersion is the run number, so each upload follows the last.
+# Apple takes numbers only); CFBundleVersion is the UTC time (yymmdd.HHMM), so each upload follows the last whichever
+# workflow ran it.
 #
 # Secrets (without the first three the archive is skipped; without the API key nothing is uploaded):
 #   IOS_DIST_CERTIFICATE           the Apple Distribution certificate with its key and Apple's WWDR G3, .p12, base64
@@ -18,16 +21,29 @@ name: ios
 #                                  (.p8 text; Developer role or above can upload builds)
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - mobile/**
-      - packages/**
-      - plugins/*/ui/**
-      - apps/web/**
-      - package.json
-      - package-lock.json
-      - .github/workflows/ios.yml
+  workflow_call:
+    inputs:
+      ref:
+        description: The commit to build (the release's)
+        type: string
+        required: true
+      upload:
+        description: Upload the signed build to App Store Connect (TestFlight)
+        type: boolean
+        default: false
+    secrets:
+      IOS_DIST_CERTIFICATE:
+        required: false
+      IOS_DIST_CERTIFICATE_PASSWORD:
+        required: false
+      IOS_PROVISIONING_PROFILE:
+        required: false
+      APPLE_API_KEY:
+        required: false
+      APPLE_API_KEY_ID:
+        required: false
+      APPLE_API_ISSUER:
+        required: false
   pull_request:
     paths:
       - mobile/**
@@ -38,10 +54,16 @@ on:
       - package-lock.json
       - .github/workflows/ios.yml
   workflow_dispatch:
+    inputs:
+      upload:
+        description: Upload the signed build to App Store Connect (TestFlight; from main only)
+        type: boolean
+        default: false
 
 concurrency:
-  group: ios-${{ github.ref }}
-  cancel-in-progress: true
+  # one build per commit: a newer push cancels a PR's older one; a release's upload is never cancelled
+  group: ios-${{ github.ref }}-${{ inputs.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -55,6 +77,8 @@ jobs:
         working-directory: mobile
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref || github.sha }}
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
@@ -74,8 +98,10 @@ jobs:
         run: |
           version=$(node -p "require('./package.json').version.split('-')[0]")
           echo "VERSION=$version" >> "$GITHUB_ENV"
-          echo "BUILD=$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
-          echo "wisp iOS $version ($GITHUB_RUN_NUMBER)" >> "$GITHUB_STEP_SUMMARY"
+          # yymmdd.HHMM (Apple compares each part as a number): past every run-numbered build (≤ 9), rising whoever runs it
+          build="$(date -u +%y%m%d).$((10#$(date -u +%H%M)))"
+          echo "BUILD=$build" >> "$GITHUB_ENV"
+          echo "wisp iOS $version ($build)" >> "$GITHUB_STEP_SUMMARY"
       - name: Signing
         # a fork's PR has no secrets; this repo's own PRs archive too (never upload) so signing is proven before main
         if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
@@ -144,7 +170,7 @@ jobs:
           path: mobile/wisp-ios-${{ env.VERSION }}-${{ env.BUILD }}.ipa
           if-no-files-found: error
       - name: Upload to TestFlight
-        if: env.UPLOAD == '1' && github.ref == 'refs/heads/main'
+        if: env.UPLOAD == '1' && inputs.upload && github.ref == 'refs/heads/main'
         env:
           API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
           API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}

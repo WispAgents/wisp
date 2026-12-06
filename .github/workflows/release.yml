@@ -34,7 +34,8 @@ name: release
 #      pins them all), then gives the launcher its extra dist-tags (an alpha's `alpha`)
 #   5. publishes the release, so the site's download links and the app's updater see it only once
 #      everything is up
-#   6. bumps the Homebrew tap (WispAgents/homebrew-tap): the wisp-agents formula to the new npm tarball and
+#   6. sends the iPhone app to TestFlight (ios.yml, stable and alpha only)
+#   7. bumps the Homebrew tap (WispAgents/homebrew-tap): the wisp-agents formula to the new npm tarball and
 #      the wisp cask to the release's Mac zips
 # A push only releases a version npm doesn't have yet. Run it by hand (Actions → release → Run
 # workflow) to finish one that stopped half way: every step skips what's already done (each npm
@@ -516,6 +517,23 @@ jobs:
   # The rolling `nightly` release: its downloads are replaced first, then its tag moves to the
   # commit and its title names the version, which is what the app's updater reads. Its download
   # links (releases/download/nightly/<name>) never change.
+  # The iPhone app follows releases (owner, 2026-12-06): once the release is published, its commit is built and sent to
+  # TestFlight (ios.yml). Stable and alpha only: a nightly or a dry run doesn't upload.
+  ios:
+    needs: [plan, publish]
+    if: ${{ !cancelled() && needs.publish.result == 'success' && needs.plan.outputs.channel == 'stable' && needs.plan.outputs.dry != 'true' }}
+    uses: ./.github/workflows/ios.yml
+    with:
+      ref: ${{ needs.plan.outputs.sha }}
+      upload: true
+    secrets:
+      IOS_DIST_CERTIFICATE: ${{ secrets.IOS_DIST_CERTIFICATE }}
+      IOS_DIST_CERTIFICATE_PASSWORD: ${{ secrets.IOS_DIST_CERTIFICATE_PASSWORD }}
+      IOS_PROVISIONING_PROFILE: ${{ secrets.IOS_PROVISIONING_PROFILE }}
+      APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+      APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+      APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+
   nightly:
     needs: [plan, binaries, desktop, npm]
     if: ${{ !cancelled() && needs.plan.outputs.channel == 'nightly' && needs.npm.result == 'success' }}
