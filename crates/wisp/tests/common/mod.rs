@@ -88,10 +88,32 @@ pub fn fake_bins_into(out: &Path) -> (PathBuf, PathBuf) {
 /// made meanwhile found no file (os error 2, 5 of 50 runs of `fake_build.rs`, 8 at once). `out/.lock` alone guards one
 /// folder's placement, and test processes place into different folders.
 fn built_lock() -> std::fs::File {
-    let lock = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(bin_dir().join(".wisp-fakes.lock")).unwrap();
-    lock.lock().unwrap();
-    lock
+    let path = bin_dir().join(".wisp-fakes.lock");
+    let lock = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(&path).unwrap();
+    let at = Instant::now();
+    loop {
+        match lock.try_lock() {
+            Ok(()) => return lock,
+            Err(std::fs::TryLockError::WouldBlock) => {}
+            Err(std::fs::TryLockError::Error(e)) => panic!("locking {}: {e}", path.display()),
+        }
+        assert!(
+            at.elapsed() < FAKE_BUILD_DEADLINE,
+            "waited {}s for {} (another test process building the fakes): build them first with `{FAKE_BUILD}`, then set {PREBUILT}=1",
+            FAKE_BUILD_DEADLINE.as_secs(),
+            path.display()
+        );
+        std::thread::sleep(Duration::from_millis(100));
+    }
 }
+
+/// The fakes' build in a test gives up before nextest's 300 s kill (`.config/nextest.toml`), so a stuck build fails
+/// as itself, with its reason, instead of as a silent timeout of whichever test was first to need it.
+const FAKE_BUILD_DEADLINE: Duration = Duration::from_secs(240);
+const FAKE_BUILD: &str = "cargo build -p wisp-testkit --bin wisp-fake-agent --bin wisp-fake-gh";
+/// Set when the fakes were built before the tests (CI's suite.yml): no test runs cargo then, it only checks they're
+/// there. A `cargo build` inside a test waits on cargo's lock of the whole target dir, held by any other build.
+const PREBUILT: &str = "WISP_FAKES_PREBUILT";
 
 /// `cargo build` of the fakes into the target dir, no placement (a race's parent builds once, its children place).
 pub fn build_fakes() {
@@ -101,13 +123,37 @@ pub fn build_fakes() {
 
 fn build_unlocked() {
     let dir = bin_dir();
+    if std::env::var_os(PREBUILT).is_some_and(|v| !v.is_empty() && v != "0") {
+        for n in ["wisp-fake-agent", "wisp-fake-gh"] {
+            let exe = dir.join(format!("{n}{}", std::env::consts::EXE_SUFFIX));
+            assert!(exe.is_file(), "{PREBUILT} is set but {} isn't built: run `{FAKE_BUILD}` first", exe.display());
+        }
+        return;
+    }
     let target = dir.parent().unwrap();
     let mut cmd = Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".into()));
     cmd.args(["build", "--quiet", "-p", "wisp-testkit", "--bin", "wisp-fake-agent", "--bin", "wisp-fake-gh", "--target-dir"]).arg(target);
     if dir.ends_with("release") {
         cmd.arg("--release");
     }
-    assert!(cmd.status().unwrap().success(), "building wisp-testkit's fakes into {}", target.display());
+    let mut child = cmd.spawn().unwrap_or_else(|e| panic!("starting `{FAKE_BUILD}`: {e}"));
+    let at = Instant::now();
+    let status = loop {
+        if let Some(s) = child.try_wait().unwrap() {
+            break s;
+        }
+        if at.elapsed() >= FAKE_BUILD_DEADLINE {
+            let _ = child.kill();
+            let _ = child.wait();
+            panic!(
+                "`{FAKE_BUILD}` into {} took over {}s (waiting on cargo's lock of the target dir, held by another build?): build them first, then set {PREBUILT}=1",
+                target.display(),
+                FAKE_BUILD_DEADLINE.as_secs()
+            );
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    };
+    assert!(status.success(), "building wisp-testkit's fakes into {}: {status}", target.display());
 }
 
 /// [`fake_bins_into`] without the build, for a process whose parent built them: the placement alone, the part that
