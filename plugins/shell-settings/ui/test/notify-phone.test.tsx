@@ -15,7 +15,7 @@ afterEach(() => {
 
 const tick = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
 
-function mount(o: { now: Permission; asked: Permission; phoneOn?: boolean }) {
+function mount(o: { now: Permission; asked: Permission; phoneOn?: boolean; push?: boolean }) {
   const wrote: { key: string; value: Json }[] = [];
   const device: { key: string; value: Json }[] = [];
   const phoneNotify = signal<Json | undefined>(o.phoneOn);
@@ -46,6 +46,7 @@ function mount(o: { now: Permission; asked: Permission; phoneOn?: boolean }) {
       asks.push('asked');
       return o.asked;
     },
+    ...(o.push !== undefined && { pushReady: () => o.push }),
   };
   const host = document.createElement('div');
   document.body.append(host);
@@ -96,4 +97,23 @@ test('a_phone_that_refused_says_where_to_allow_it_and_writes_nothing', async () 
   expect(m.wrote).toEqual([]);
   expect(m.device).toEqual([]);
   expect(m.host.textContent).toContain("in your phone's Settings");
+});
+
+test('the_iphone_says_whether_its_notes_arrive_with_wisp_closed_or_only_while_it_is_open', async () => {
+  const pushed = mount({ now: 'granted', asked: 'granted', push: true });
+  await tick();
+  expect(pushed.host.textContent).toContain('even with wisp closed');
+  document.body.innerHTML = '';
+  const open = mount({ now: 'granted', asked: 'granted', push: false });
+  await tick();
+  expect(open.host.textContent).toContain('only while wisp is open');
+  document.body.innerHTML = '';
+  const blocked = mount({ now: 'denied', asked: 'denied', push: false });
+  await tick();
+  expect(blocked.host.textContent).toContain("in your phone's Settings");
+  document.body.innerHTML = '';
+  const android = mount({ now: 'granted', asked: 'granted' });
+  await tick();
+  expect(android.host.textContent).not.toContain('wisp closed');
+  expect(android.host.textContent).not.toContain('while wisp is open');
 });

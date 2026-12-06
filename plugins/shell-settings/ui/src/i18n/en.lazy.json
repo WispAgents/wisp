@@ -74,6 +74,8 @@
   "shell-settings.notify": "Desktop notifications",
   "shell-settings.notify.on": "On",
   "shell-settings.notify.off": "Off",
+  "shell-settings.notify.onClosed": "On — they arrive even with wisp closed",
+  "shell-settings.notify.onOpen": "On — only while wisp is open",
   "shell-settings.notify.blocked": "Blocked — allow notifications for this site in your browser",
   "shell-settings.notify.blockedPhone": "Blocked — allow notifications for wisp in your phone's Settings",
   "shell-settings.notify.phone": "Notifications on this phone",
