@@ -33,6 +33,7 @@ public class WispSshPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "secureRemove", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "openExternal", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "share", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "watchTasks", returnType: CAPPluginReturnPromise),
     ]
 
     private static let listKey = "wisp.computers"
@@ -40,6 +41,15 @@ public class WispSshPlugin: CAPPlugin, CAPBridgedPlugin {
     private static let tokenPrefix = "token/"
     private static let neverKept = ["token", "password"]
     private let lock = NSLock()
+
+    // MARK: tasks still to be heard from (ADR-0178)
+
+    /// {title, text}: the page's words for the open computer's running / asking tasks ('' when none is left). Android
+    /// shows them in its foreground service; here they hold background time while the app is behind (TaskWatch).
+    @objc func watchTasks(_ call: CAPPluginCall) {
+        TaskWatch.shared.set(call.getString("title") ?? "")
+        call.resolve()
+    }
 
     // MARK: computers
 
