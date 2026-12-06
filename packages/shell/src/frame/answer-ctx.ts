@@ -147,7 +147,7 @@ export function answerContext(h: AnswerHost): BlockContext {
     },
     // My Stuff's page (wisp.stuff's view); its items are `stuff.item` rows on the `stuff` topic everyone watches
     openStuff: () => shell.navigate({ t: 'openView', id: 'stuff.page' as never, params: null }),
-    // under it, what plugins offer for the item (ADR-0180: Edit in Design mode on an app)
+    // under it, what plugins offer for the item (ADR-0182: Edit in Design mode on an app)
     stuffActs: (id) => createComponent(Slot, { input: 'shell.block:stuff', layout: 'contents', id }),
     // Save to My Stuff on its pictures, videos, docs and code (./keep.ts); the tour's answers keep nothing
     ...(!h.tour && { keep: keepHost(shell, home, key, h.turnId) }),

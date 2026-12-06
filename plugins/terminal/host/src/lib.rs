@@ -99,7 +99,7 @@ pub(crate) async fn run_info(ctx: &Ctx, call: &wisp_kernel::Call, r: &Arc<Regist
     }
     let guess = wisp_terminal_core::run::guess(wt.as_deref(), pkg.as_deref(), &|f| locks.contains(&f));
     let open = r.live(TermKind::Run, id);
-    // a server attached in its place (ADR-0180) is shown through the proxy too
+    // a server attached in its place (ADR-0182) is shown through the proxy too
     let proxy = r.proxies.port(id).filter(|_| open || r.previews.get(id).attached.is_some());
     // running: the port it was given (ADR-0086); not: the one it tries first
     let port = r.app_port(id).filter(|_| open).unwrap_or_else(|| wisp_terminal_core::run::port_for(id));
@@ -202,7 +202,7 @@ pub(crate) async fn start_run(
         r.close(TermKind::Run, &a.id).await;
         r.proxies.stop(&a.id);
     }
-    // a server shown attached (ADR-0180) gives way to the task's own app: its proxy points at the app from now on
+    // a server shown attached (ADR-0182) gives way to the task's own app: its proxy points at the app from now on
     if r.previews.get(&a.id).attached.is_some() {
         r.proxies.stop(&a.id);
         r.previews.update(&a.id, |p| {
@@ -242,7 +242,7 @@ pub(crate) async fn hang_up(ctx: &Ctx, call: &wisp_kernel::Call, r: &Registry, k
     let port = r.app_port(id); // what the row keeps saying: close forgets it
     let ok = r.close(kind, id).await;
     if kind == TermKind::Run {
-        // the app stopped: so does its proxy, unless a server attached in its place uses it (ADR-0180)
+        // the app stopped: so does its proxy, unless a server attached in its place uses it (ADR-0182)
         if r.previews.get(id).attached.is_none() {
             r.proxies.stop(id);
         }
@@ -432,7 +432,7 @@ impl Plugin for TerminalPlugin {
         s.command::<c::OpenApp, _, _>(|ctx, _call, a| async move { open_app(&ctx, &a).await });
         on!(s, slot, c::RunStart, |r, ctx, call, a| start_run(&ctx, &call, &r, &a).await);
         on!(s, slot, c::RunInfoOf, |r, ctx, call, a| run_info(&ctx, &call, &r, &a.id).await);
-        // Design mode (ADR-0180): the agent's hold on its task's preview, and a running server shown in it
+        // Design mode (ADR-0182): the agent's hold on its task's preview, and a running server shown in it
         on!(s, slot, wisp_terminal_api::AgentPreview, |r, ctx, call, a| Ok(preview::agent(&ctx, &call, &r, &a).await));
         on!(s, slot, wisp_terminal_api::PreviewAttach, |r, ctx, call, a| preview::attach(&ctx, &r, &a).await);
         s.command::<c::Apps, _, _>(|_ctx, _call, _a| async move { Ok(apps_here(std::env::consts::OS, &|k| std::env::var(k).ok())) });

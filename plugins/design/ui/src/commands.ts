@@ -1,5 +1,5 @@
 // What Design mode asks other plugins for, through their commands only (ADR-0003): wisp.terminal runs the task's app
-// and its preview (ADR-0049, ADR-0180), wisp.runtime takes the follow-up the notes go in.
+// and its preview (ADR-0049, ADR-0182), wisp.runtime takes the follow-up the notes go in.
 import { defineCommand, type EntityKey } from '@wisp/client';
 import { bare } from './row.ts';
 

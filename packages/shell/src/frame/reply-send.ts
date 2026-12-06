@@ -168,7 +168,7 @@ export function useReplySend(c: ReplySendCtx): {
       return;
     }
     // what plugins send with it, at its top (comments on lines, Design mode's notes): the reply goes even with nothing
-    // typed. Every source's goes, each on the text the one before left (only the first went, ADR-0180)
+    // typed. Every source's goes, each on the text the one before left (only the first went, ADR-0182)
     const extra = mergePending(
       shell
         .promptSources()()

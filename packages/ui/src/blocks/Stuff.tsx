@@ -1,7 +1,7 @@
 // The `stuff` block (v1 R.stuff, features/stuff.js stuffBlock): something the agent saved in My Stuff, as a card
 // with its kind, title and line; Launch for an app, Open for the rest (BlockContext.openStuff). Gone from My
 // Stuff: it says so, inert. Live through BlockContext.stuff. Under it, what plugins add for it (`stuffActs`: Design
-// mode's Edit in Design mode on an app, ADR-0180), each a StuffBlockAct.
+// mode's Edit in Design mode on an app, ADR-0182), each a StuffBlockAct.
 import { Show, type JSX } from 'solid-js';
 import { Icon } from '../content/Icon.tsx';
 import type { IconName } from '../content/icons.ts';

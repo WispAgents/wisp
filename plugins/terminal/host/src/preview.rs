@@ -1,4 +1,4 @@
-//! Design mode's preview (ADR-0180), the host side: each task's preview as its agent (or My Stuff) left it, written
+//! Design mode's preview (ADR-0182), the host side: each task's preview as its agent (or My Stuff) left it, written
 //! on the task's row beside `run` so every open page follows; `wisp_preview` (`terminal.agent.preview`), the agent's
 //! hold on it; and `terminal.preview.attach`, a server already running shown in the task's preview.
 

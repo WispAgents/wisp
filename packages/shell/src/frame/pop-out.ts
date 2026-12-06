@@ -1,4 +1,4 @@
-// A side pane in a window of its own (ADR-0180, Design mode's Undock): the same app at the pane's address with
+// A side pane in a window of its own (ADR-0182, Design mode's Undock): the same app at the pane's address with
 // `window=side`, which draws that pane alone (App.tsx). The desktop app makes it a second window (main.rs
 // on_new_window: a wisp page with the opener's features); a browser, a popup. A phone has no windows to open.
 import { encodeNav, type Main, type Nav, type Side } from '@wisp/client';

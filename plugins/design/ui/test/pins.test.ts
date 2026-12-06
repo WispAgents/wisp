@@ -1,4 +1,4 @@
-// Two windows on one task's notes (ADR-0180): each sends what it changed, so changes to different notes made at once
+// Two windows on one task's notes (ADR-0182): each sends what it changed, so changes to different notes made at once
 // both stay (a whole list sent back put the other window's older copy over it: a sent note turned draft again).
 import { expect, test } from 'vitest';
 import { apply, prune } from '../src/pins.ts';

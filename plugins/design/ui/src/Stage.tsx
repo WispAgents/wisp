@@ -1,4 +1,4 @@
-// Design mode's stage (ADR-0180, the owner's pick B "Review pins"): the open task's app beside its chat, or in a
+// Design mode's stage (ADR-0182, the owner's pick B "Review pins"): the open task's app beside its chat, or in a
 // window of its own (Undock). What it shows, in order of what's there:
 //   a server attached to the task's preview (a My Stuff app, one the agent started), through the preview's proxy
 //   the task's app, running (wisp.terminal's run), through the same proxy

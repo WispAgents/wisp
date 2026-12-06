@@ -1,4 +1,4 @@
-/* under a stuff card, what plugins add for it (blocks/StuffAct.tsx, ADR-0180; loads with it) */
+/* under a stuff card, what plugins add for it (blocks/StuffAct.tsx, ADR-0182; loads with it) */
 @layer kit {
   [data-kit='rb-stuff-act'] {
     display: flex;

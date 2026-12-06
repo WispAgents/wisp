@@ -43,7 +43,7 @@ test('F-page-10: what_shell_task_sends_reads_back_as_the_cards_over_the_prompt',
   ]);
 });
 
-// the envelope wisp.design's withNotes sends (plugins/design/ui/test/model.test.ts), ADR-0180
+// the envelope wisp.design's withNotes sends (plugins/design/ui/test/model.test.ts), ADR-0182
 const DESIGN =
   '<design-notes app="localhost:5173">\n1. On h4 "Simple pricing" at /pricing (selector: main > h4), page 390×844, screenshot design-1.png:\nBigger\nHTML: <h4>Simple pricing</h4>\nStyles: font-size: 24px\n\n2. On an area 300×110 at x 0, y 0 of the page at /pricing, holding .row "Unlimited":\n(no words: look at what is marked)\n</design-notes>\n\nAlso the CTA.';
 

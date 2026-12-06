@@ -1,4 +1,4 @@
-// A side pane alone in its own window (ADR-0180: `?window=side`, Design mode undocked): the pane, its dialogs and
+// A side pane alone in its own window (ADR-0182: `?window=side`, Design mode undocked): the pane, its dialogs and
 // toasts; no list, no task, no switcher. Loaded only by such a window (App.tsx).
 import type { JSX } from 'solid-js';
 import { SoloPane, Toasts } from '@wisp/ui';

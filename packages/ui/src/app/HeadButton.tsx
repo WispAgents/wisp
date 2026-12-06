@@ -7,7 +7,7 @@ import '../css/head-button.css';
 
 /** A plugin's button in the task's head (`shell.task:head`), as the head's actions look (Ship): an icon and its words
  *  (`text`) in a box, the words folding into the tooltip (`label`) when the pane is narrow; pressed while what it opens
- *  is open (Design mode's Design, ADR-0180). */
+ *  is open (Design mode's Design, ADR-0182). */
 export function HeadButton(props: {
   readonly icon: IconName;
   /** its words, shown while there's room */

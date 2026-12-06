@@ -36,7 +36,7 @@ export function readComments(prompt: string): { notes: SentNote[]; rest: string 
   }
 }
 
-// Design mode's notes (wisp.design's withNotes, ADR-0180): each note's place and what to change; its markup and look
+// Design mode's notes (wisp.design's withNotes, ADR-0182): each note's place and what to change; its markup and look
 // are for the agent, its screenshot goes as a file of the message.
 //
 //   <design-notes app="localhost:5173">

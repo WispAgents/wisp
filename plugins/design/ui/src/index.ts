@@ -1,4 +1,4 @@
-// wisp.design's UI (ADR-0180): Design mode, the owner's pick B "Review pins" (design/design-mode.md). A Design button
+// wisp.design's UI (ADR-0182): Design mode, the owner's pick B "Review pins" (design/design-mode.md). A Design button
 // in the task's head opens the stage beside the chat (the list hides, the chat narrows: a `focus` side view), or in a
 // window of its own (Undock). Pin, Area, Draw and Shot make numbered notes on the running app; they go to the agent
 // with the next message (or Send notes), each with its screenshot, selector, markup and styles, and turn green once

@@ -1001,7 +1001,7 @@ export const COMMANDS: Record<string, CommandFn> = {
   'terminal.run.info': () => ({ ops: [], result: { open: false, port: 41234, dir: '~/code/wisp-repo', guess: 'npm run dev' } }),
   'terminal.run.start': () => ({ ops: [], result: { ok: true, started: true, port: 41234, dir: '~/code/wisp-repo' } }),
   'terminal.close': () => ({ ops: [], result: { ok: true } }),
-  // Design mode (ADR-0180): a My Stuff app shown in the task's preview; the mock has no proxy, so no page loads
+  // Design mode (ADR-0182): a My Stuff app shown in the task's preview; the mock has no proxy, so no page loads
   'terminal.preview.attach': () => ({ ops: [], result: {} }),
   'terminal.app.open': () => ({ ops: [], result: { ok: true } }),
   'terminal.shell.info': () => ({ ops: [], result: { supported: true, open: false, app: true, name: 'zsh' } }),

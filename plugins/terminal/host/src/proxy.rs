@@ -3,7 +3,7 @@
 //! `wisp_terminal_core::pick`; this moves the bytes: a request from a loopback Host only, `/__wisp/pick.js` answered
 //! here, everything else passed to the app (the port its output printed, else its PORT), the answer framable, an HTML
 //! page (decompressed if the app compressed it anyway) with the script added, a websocket (live reload) piped both
-//! ways. One per running Preview; it stops with the run. Design mode (ADR-0180) adds `/__wisp/design.js` beside the
+//! ways. One per running Preview; it stops with the run. Design mode (ADR-0182) adds `/__wisp/design.js` beside the
 //! picker and `/__wisp/log`, where that script reports the page's console: kept per task for `wisp_preview logs`.
 
 use std::collections::HashMap;
@@ -421,7 +421,7 @@ mod tests {
         assert_eq!(page.matches("<script src=\"/__wisp/pick.js\"></script>").count(), 1, "{page}");
         assert!(
             page.contains("<head><script src=\"/__wisp/pick.js\"></script><script src=\"/__wisp/design.js\"></script><title>"),
-            "as early as it can go, Design mode's beside it (ADR-0180): {page}"
+            "as early as it can go, Design mode's beside it (ADR-0182): {page}"
         );
         assert!(page.contains("enc=none"), "the app is asked for plain bytes: {page}");
 
@@ -431,7 +431,7 @@ mod tests {
         let design = get(port, "/__wisp/design.js", &format!("localhost:{port}")).await;
         assert!(design.contains("text/javascript") && design.contains("wisp: 'design'"), "{design}");
 
-        // ADR-0180: the page reports its console; the task keeps it for its agent, a report too big is refused
+        // ADR-0182: the page reports its console; the task keeps it for its agent, a report too big is refused
         let said = post(port, "/__wisp/log", r#"[{"level":"error","text":"TypeError: boom","page":"/"}]"#).await;
         assert!(said.starts_with("HTTP/1.1 204"), "{said}");
         assert_eq!(proxies.console(&id).lock().unwrap().render(false, 10), "[error] TypeError: boom (/)");

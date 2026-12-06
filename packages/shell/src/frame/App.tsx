@@ -27,7 +27,7 @@ const PhoneNav = lazy(() => import('./PhoneNav.tsx'));
 const PhoneHead = lazy(() => import('./PhoneHead.tsx'));
 const PhoneListTop = lazy(() => import('./PhoneHead.tsx').then((m) => ({ default: m.PhoneListTop })));
 
-/** A side pane alone in its own window (ADR-0180: `?window=side`, Design mode undocked): its own chunk, as only such a
+/** A side pane alone in its own window (ADR-0182: `?window=side`, Design mode undocked): its own chunk, as only such a
  *  window draws it */
 const SoloApp = lazy(() => import('./SoloApp.tsx'));
 
@@ -147,7 +147,7 @@ export function App(props: { readonly clients: Clients; readonly recent: Readabl
   // the list as you left it, unless the side panel has its place (a window under 1180, v1 panelSqueeze)
   const hasSide = (): boolean => nav().main.kind !== 'home' && nav().side.kind !== 'none';
   const listSet = useSignal(() => shell.sidebar.open() !== false);
-  // a side view that wants the room (ViewDef.focus, Design mode, ADR-0180): the list steps aside while it's open
+  // a side view that wants the room (ViewDef.focus, Design mode, ADR-0182): the list steps aside while it's open
   const focus = (): boolean => {
     const s = nav().side;
     return nav().layout === 'split' && nav().main.kind === 'task' && s.kind === 'view' && shell.view(s.id)?.focus === true;

@@ -1,4 +1,4 @@
-// Design mode's script (ADR-0180), in the app's pages through Preview's proxy only, beside the picker (pick.js). It
+// Design mode's script (ADR-0182), in the app's pages through Preview's proxy only, beside the picker (pick.js). It
 // talks to the frame's parent only ({ wisp: 'design' }) and reports the page's console to the proxy (/__wisp/log) so
 // the task's agent can read it. What it does, each only when the parent asks:
 //   tool   pin (an element), area (a box dragged), draw (strokes), or none: a capture becomes a `note` for the parent

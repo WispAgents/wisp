@@ -49,7 +49,7 @@ function BrowserPage(props: { readonly client: PluginClient }): JSX.Element {
   const entries = useEntries(c);
   const pins = pinsOf(c);
   const st = stuffState(c);
-  // Design mode on (wisp.terminal's `terminal.design`, ADR-0180): apps offer Edit in Design mode
+  // Design mode on (wisp.terminal's `terminal.design`, ADR-0182): apps offer Edit in Design mode
   const designRow = useSignal(c.entities.row<SettingRow>('setting', entityKey(c.home, 'terminal.design')));
   const design = (): boolean => designRow()?.value === true;
   // where an app can be published: the grids this computer is on (none: no Publish)

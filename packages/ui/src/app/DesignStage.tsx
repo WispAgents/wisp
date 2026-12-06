@@ -1,4 +1,4 @@
-// Design mode's stage (ADR-0180, design/design-mode.md, the owner's pick B "Review pins"): the task's app beside its
+// Design mode's stage (ADR-0182, design/design-mode.md, the owner's pick B "Review pins"): the task's app beside its
 // chat, with the review tools over it. One line of bar (it never wraps: the tools fold to their icons, then the address
 // narrows), the page at the size picked (scaled down to fit when it's bigger than the stage, never up), the notes
 // floating top-right (each pin's number, its words and where it is, folded to a count), and under it all the console

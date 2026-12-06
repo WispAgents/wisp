@@ -1,4 +1,4 @@
-/* Design mode's stage (ADR-0180, app/DesignStage.tsx, the owner's mock B in design/mockups/design-mode.html). Loads
+/* Design mode's stage (ADR-0182, app/DesignStage.tsx, the owner's mock B in design/mockups/design-mode.html). Loads
    with the stage. One bar that never wraps: the tools fold to their icons, then the size to its icon, the address takes
    what's left. Pins: draft red, sent accent, done green. */
 @layer kit {

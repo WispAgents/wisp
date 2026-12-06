@@ -1,4 +1,4 @@
-// One pane alone, filling its window (ADR-0180): a side pane popped out into a window of its own (Design mode's
+// One pane alone, filling its window (ADR-0182): a side pane popped out into a window of its own (Design mode's
 // preview undocked). Its own file and sheet, so only a window that is one loads them.
 import type { JSX } from 'solid-js';
 import '../css/solo-pane.css';

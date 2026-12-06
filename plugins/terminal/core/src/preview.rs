@@ -1,4 +1,4 @@
-//! Design mode's preview (ADR-0180), the decisions: which page size a word names, where an address the agent gives
+//! Design mode's preview (ADR-0182), the decisions: which page size a word names, where an address the agent gives
 //! points (a path of the app, or another local server), and the console the page's script reports through the proxy
 //! (`/__wisp/log`), kept for the agent's `wisp_preview logs`. Pure: the host reads, writes and clocks.
 
