@@ -117,8 +117,9 @@ public class NotificationsPlugin: CAPPlugin, CAPBridgedPlugin, NotificationHandl
 }
 
 /// ADR-0178 on the iPhone: while a task on the open computer is still to be heard from (WispSsh.watchTasks), going
-/// behind asks iOS for background time, so the page is still there to post its note when the task ends or asks. iOS
-/// has no foreground service: it gives about 30 seconds, then suspends the app until it comes back.
+/// behind asks iOS for background time, so a note the page is posting as you leave still goes out. iOS has no
+/// foreground service, and the time doesn't keep the page running: WebKit suspends the web view's process about 3 s
+/// after Home whatever the app holds (IOS-15). A later note waits until the app comes back; push (APNs) would reach it.
 final class TaskWatch {
     static let shared = TaskWatch()
     private var watching = false

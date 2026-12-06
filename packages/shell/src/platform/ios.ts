@@ -15,5 +15,9 @@ export function iosPlatform(w: PlatformWindow): Platform {
     if (open) void open({ url }).catch(() => base.openExternal(url));
     else base.openExternal(url);
   };
-  return { ...capacitorPlatform(w, 'ios', openExternal), apple: true };
+  // a sign-in page over the app: Safari's view controller (WispSshPlugin.openInApp), closed by the page once allowed
+  // (IOS-07: it was the Safari app, and the person came back by hand); an app without it opens Safari
+  const inApp = pluginFn(w.Capacitor, 'WispSsh', 'openInApp');
+  const cap = capacitorPlatform(w, 'ios', openExternal);
+  return { ...cap, openInApp: (url) => (inApp ? void inApp({ url }).catch(() => cap.openInApp(url)) : cap.openInApp(url)), apple: true };
 }

@@ -223,11 +223,12 @@ function rowAct(ctx: ShellContext, act: 'done' | 'archive' | 'delete'): boolean 
     void run(setState, { id, state: 'done' }).catch(() => undefined);
     ctx.navigate({ t: 'markDone', id: id as never });
     const back = undoneState(was);
-    undo('shell.toast.done', () => void run(setState, { id, state: back }).catch(() => undefined));
+    // not sent yet (its computer is away): Undo takes it back, else it reopens (IOS-26)
+    undo('shell.toast.done', () => void (ctx.client.commands.takeBack?.(setState, { id, state: 'done' }) || run(setState, { id, state: back }).catch(() => undefined)));
   } else {
     void run(archive, { id, archived: true }).catch(() => undefined);
     ctx.navigate({ t: 'archive', id: id as never });
-    undo('shell.toast.archived', () => void run(archive, { id, archived: false }).catch(() => undefined));
+    undo('shell.toast.archived', () => void (ctx.client.commands.takeBack?.(archive, { id, archived: true }) || run(archive, { id, archived: false }).catch(() => undefined)));
   }
   return true;
 }
@@ -261,6 +262,9 @@ function rowKey(ctx: ShellContext, act: TaskKey): boolean {
   ctx.navigate({ t: 'openTask', id: id as never });
   return true;
 }
+
+/** a key with no modifier that types a character: `e`, `/`, `1`, `?` (not `escape`, `enter`, `mod+f`, `shift+r`) */
+export const oneKey = (keys: string): boolean => [...keys].length === 1;
 
 function shortcuts(ctx: ShellContext): ShortcutDef[] {
   const k = (id: string, keys: string, label: string, act: TaskKey, group: ShortcutDef['group'] = 'task'): ShortcutDef => ({
@@ -335,6 +339,9 @@ export function shellLater(ctx: ShellContext): PluginUiLater {
       // the switcher's last rows (Add project…, Manage projects…, Repo history): nothing in ⌘K, which has its own
       { id: PROJECT_TAIL, order: 202, items: (pc) => projectTail(ctx, pc) },
     ],
-    shortcuts: shortcuts(ctx),
+    // the phone apps: no one-letter keys. A hardware keyboard (an iPad's, a Bluetooth one, an emulator's) typed into the
+    // list with nothing focused marked tasks done, archived and opened them, with no field in sight (IOS-27). The keys
+    // with a modifier, Escape, Enter and Delete (which asks first) stay; the desktop and the browser keep every key
+    shortcuts: ctx.platform?.phone === true ? shortcuts(ctx).filter((s) => !oneKey(s.keys)) : shortcuts(ctx),
   };
 }

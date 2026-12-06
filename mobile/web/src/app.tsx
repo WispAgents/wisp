@@ -11,6 +11,7 @@ import { bootPhone, type PhoneWindow } from './boot.ts';
 import { createLauncher, tasksReady, type Launcher } from './launch.ts';
 import { phoneUi } from './ui/index.tsx';
 import { followStayConnected, type StayConnected } from './stay.ts';
+import { followSshSwitch, type SshSwitch } from './ssh-switch.ts';
 import { loadAccounts, sleepOn, tokenKey } from './cloud.ts';
 import { computerGroups } from './computer-groups.ts';
 import { peerMap } from './peers.ts';
@@ -79,6 +80,7 @@ export async function startPhoneApp(o: PhoneAppOptions): Promise<PhoneApp> {
   let stopExtend: (() => void) | void;
   let launcher: Launcher | undefined;
   let stay: StayConnected | undefined;
+  let sshSwitch: SshSwitch | undefined;
   let readyScope: Scope | undefined; // the shell's Tasks gate (tasksReady), made again with it
   let ready: Readable<boolean> | undefined;
   let known: readonly Computer[] | undefined; // the native side's last list (Computers draws with it at once)
@@ -131,7 +133,7 @@ export async function startPhoneApp(o: PhoneAppOptions): Promise<PhoneApp> {
       const scan = platform.scanCode?.bind(platform);
       // opening a computer narrows the Tasks list to it (a device setting, so the shell run again on it reads it)
       const narrow = (peer: string): void => s.context.computerFilter?.set(peer);
-      s.register(phoneUi({ bridge, launcher, toast: toaster, newId: () => crypto.randomUUID(), cloud, narrow, known: () => known, ...(scan && { scan }), ...(stay && { stay }) }));
+      s.register(phoneUi({ bridge, launcher, toast: toaster, newId: () => crypto.randomUUID(), cloud, narrow, known: () => known, ...(scan && { scan }), ...(stay && { stay }), ...(sshSwitch && { sshSwitch }), copy: (text) => platform.copy(text) }));
     }
     stopExtend = o.extend?.(s, toaster, platform);
     // what Android's share sheet sent: New task on this shell's computer, once it can take tasks
@@ -164,8 +166,11 @@ export async function startPhoneApp(o: PhoneAppOptions): Promise<PhoneApp> {
     client: { onError: commandErrorToast(toaster), ...(o.dev !== undefined && { dev: o.dev }) },
     tasksReady: () => (ready ? untracked(ready) : true),
     createShell: (client, platform, bridge) => {
-      // Stay connected follows the saved computers (ON for SSH without push) for as long as the client lives
-      stay = followStayConnected(bridge, w.localStorage, client.scope);
+      // Stay connected follows the saved computers (ON for SSH without push) for as long as the client lives; an app
+      // with no SSH (the iPhone's) has nothing to keep connected, so no switch (IOS-04)
+      if (bridge.ssh !== false) stay = followStayConnected(bridge, w.localStorage, client.scope);
+      // where SSH is opt-in (the iPhone app's, ADR-0179 §3): *SSH computers on this phone*, read from the native side
+      if (bridge.sshSwitch) sshSwitch = followSshSwitch(bridge, client.scope);
       launcher = createLauncher({
         client,
         storage: w.localStorage,

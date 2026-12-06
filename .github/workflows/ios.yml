@@ -79,6 +79,11 @@ jobs:
         run: |
           (cd .. && npm ci --no-audit --no-fund) # the workspaces mobile/web builds from (vite, solid, @wisp/*)
           npm ci --no-audit --no-fund
+      - name: WispTunnel tests
+        # the iPhone's SSH client (ADR-0179) against a throwaway sshd of the runner's own (its own port, host key and
+        # authorized_keys in a temp folder) and an in-process swift-nio-ssh server for the password sign-in
+        working-directory: mobile/ios/WispTunnel
+        run: swift test
       - run: npm run sync:ios # vite build of mobile/web → www, then cap sync ios
       - name: Version
         run: |

@@ -20,6 +20,7 @@ import { computerRows, rowWhy, stateOf, type ComputerRow, type ComputerState } f
 import type { Launcher } from '../launch.ts';
 import { peerMap } from '../peers.ts';
 import type { StayConnected } from '../stay.ts';
+import { sshOffered, type SshSwitch } from '../ssh-switch.ts';
 import { Cloud, LABEL, type CloudDeps } from './Cloud.tsx';
 import { RenameDialog } from './RenameDialog.tsx';
 import { createCloudAccounts, type CloudAccounts } from '../cloud-accounts.ts';
@@ -30,11 +31,15 @@ const TONE: Record<ComputerState, Tone> = { online: 'good', connecting: 'info', 
 const VIA_ICON: Record<ComputerRow['via'], IconName> = { ssh: 'terminal', cloud: 'cloud', grid: 'laptop' };
 
 export interface ComputersDeps {
-  readonly bridge: Pick<NativeBridge, 'list' | 'onComputers' | 'save' | 'trustHostKey' | 'forget' | 'connect'>;
+  readonly bridge: Pick<NativeBridge, 'ssh' | 'sshSwitch' | 'publicKey' | 'list' | 'onComputers' | 'save' | 'trustHostKey' | 'forget' | 'connect'>;
   readonly launcher: Launcher;
   /** the native code scanner (platform.scanCode); none: the address is typed */
   readonly scan?: () => Promise<Scanned>;
   readonly stay?: StayConnected;
+  /** *SSH computers on this phone*, where the native side makes SSH opt-in (`bridge.sshSwitch`, ADR-0179 §3) */
+  readonly sshSwitch?: SshSwitch;
+  /** the system clipboard (platform.copy): *Copy this phone's key* */
+  readonly copy?: (text: string) => Promise<boolean>;
   readonly toast?: Pick<Toaster, 'error' | 'success'>;
   /** a new saved id (crypto.randomUUID in the app) */
   readonly newId?: () => string;
@@ -116,6 +121,8 @@ function Row(props: {
     ...(props.own
       ? [
           { value: 'rename', label: props.t('phone.computer.rename'), icon: 'pen' } as MenuEntry,
+          // for a computer that takes no password: its line goes into ~/.ssh/authorized_keys there (ADR-0179 §1.2)
+          ...(props.row.via === 'ssh' && props.deps.bridge.publicKey && props.deps.copy ? [{ value: 'copyKey', label: props.t('phone.key.copy'), icon: 'copy' } as MenuEntry] : []),
           { kind: 'separator' } as MenuEntry,
           { value: 'remove', label: props.t('phone.computer.remove'), icon: 'trash', danger: true } as MenuEntry,
         ]
@@ -125,6 +132,18 @@ function Row(props: {
     if (v === 'open') open();
     else if (v === 'rename') setRenaming(true);
     else if (v === 'remove') setRemoving(true);
+    else if (v === 'copyKey') copyKey();
+  };
+  const copyKey = (): void => {
+    const { publicKey } = props.deps.bridge;
+    const { copy } = props.deps;
+    if (!publicKey || !copy) return;
+    publicKey(props.row.id)
+      .then((line) => copy(line))
+      .then(
+        (ok) => (ok ? props.deps.toast?.success(props.t('phone.key.copied')) : props.deps.toast?.error(props.t('phone.key.copyFailed'))),
+        () => props.deps.toast?.error(props.t('phone.key.copyFailed')),
+      );
   };
   const remove = (): void => {
     setRemoving(false);
@@ -391,7 +410,11 @@ export function Computers(props: { readonly client: PluginClient } & ComputersDe
   // whether a list has answered (or the app's last one was there): until then *No computers yet* would be a guess, and
   // it flashed on every launch before the saved computers replaced it
   const [listed, setListed] = createSignal(seen !== undefined);
-  const [adding, setAdding] = createSignal(props.adding === true);
+  // an app with no SSH (the iPhone's, IOS-04) offers no SSH computer: Add is wisp Cloud's sign-in there
+  // the native side has SSH and, where it's opt-in, *SSH computers on this phone* is on (ADR-0179 §3)
+  const sshOn = useSignal(props.sshSwitch?.on ?? (() => false));
+  const ssh = (): boolean => sshOffered(props.bridge, sshOn());
+  const [adding, setAdding] = createSignal(props.adding === true && ssh());
   const load = (): Promise<void> =>
     props.bridge.list().then(
       (l) => void (setList(l), setListed(true)),
@@ -437,7 +460,9 @@ export function Computers(props: { readonly client: PluginClient } & ComputersDe
   const rowOf = (c: Computer): JSX.Element => <Show when={rows().find((r) => r.id === c.id)}>{(r) => <Row client={props.client} row={r()} deps={props} t={t} several={several()} />}</Show>;
   const accounts = (): boolean => known().size > 0;
   // wisp Cloud's sign-in sheet: opened by the list's last tile (signed out) or the Cloud section's Add another account
-  const [cloudAdding, setCloudAdding] = createSignal(false);
+  const [cloudAdding, setCloudAdding] = createSignal(props.adding === true && !ssh() && props.cloud !== undefined);
+  // the bar's + (and New task's Add a computer…): the SSH sheet, or wisp Cloud's sign-in where there's no SSH
+  const addAny = (): void => void (ssh() ? setAdding(true) : setCloudAdding(true));
   const cloudTile = (): JSX.Element => (
     <ListRow
       part="phone.cloud.tile"
@@ -471,19 +496,24 @@ export function Computers(props: { readonly client: PluginClient } & ComputersDe
     <>
       <TopAppBar
         kind="root"
+        grouped
         title={t('phone.computers.title')}
         part="phone.computers.bar"
         // an icon in the bar (M3, HIG: `+`), its name for screen readers
-        actions={[
-          {
-            id: 'add',
-            label: t('phone.add.title'),
-            icon: 'plus',
-            priority: 'pin',
-            onSelect: () => setAdding(true),
-            render: () => <IconButton icon="plus" label={t('phone.add.title')} onClick={() => setAdding(true)} part="phone.computers.add-bar" />,
-          },
-        ]}
+        actions={
+          ssh() || props.cloud
+            ? [
+                {
+                  id: 'add',
+                  label: t('phone.add.title'),
+                  icon: 'plus',
+                  priority: 'pin',
+                  onSelect: addAny,
+                  render: () => <IconButton icon="plus" label={t('phone.add.title')} onClick={addAny} part="phone.computers.add-bar" />,
+                },
+              ]
+            : []
+        }
       />
       <Scroll grow part="phone.computers" aria-label={t('phone.computers.title')}>
         {/* wisp Cloud's accounts first, each its own section (owner's pick B, 2026-12-03); it also holds the sign-in sheet, so the empty screen's link opens it */}
@@ -505,11 +535,13 @@ export function Computers(props: { readonly client: PluginClient } & ComputersDe
                   <EmptyState
                     icon="laptop"
                     title={t('phone.computers.empty')}
-                    action={
-                      <Button variant="primary" icon="plus" part="phone.computers.add" onClick={() => setAdding(true)}>
-                        {t('phone.add.title')}
-                      </Button>
-                    }
+                    {...(ssh() && {
+                      action: (
+                        <Button variant="primary" icon="plus" part="phone.computers.add" onClick={() => setAdding(true)}>
+                          {t('phone.add.title')}
+                        </Button>
+                      ),
+                    })}
                   >
                     {t('phone.computers.emptyHow')}
                   </EmptyState>
@@ -531,9 +563,11 @@ export function Computers(props: { readonly client: PluginClient } & ComputersDe
                             </Button>
                           )}
                         </For>
-                        <Button variant="link" part="phone.computers.add" onClick={() => setAdding(true)}>
-                          {t('phone.computers.addOwn')}
-                        </Button>
+                        <Show when={ssh()}>
+                          <Button variant="link" part="phone.computers.add" onClick={() => setAdding(true)}>
+                            {t('phone.computers.addOwn')}
+                          </Button>
+                        </Show>
                       </Stack>
                     }
                   >
@@ -551,7 +585,19 @@ export function Computers(props: { readonly client: PluginClient } & ComputersDe
             </Section>
           </Show>
         </Show>
-        <Show when={props.stay && stayHere() && needsStay(list())}>
+        <Show when={props.bridge.sshSwitch && props.sshSwitch}>
+          {(sw) => (
+            <SettingsGroup title={t('phone.ssh.section')}>
+              <SettingsRow
+                part="phone.ssh"
+                title={t('phone.ssh.title')}
+                description={t('phone.ssh.help')}
+                control={<Switch aria-label={t('phone.ssh.title')} checked={sshOn()} onChange={(on) => sw().set(on)} part="phone.ssh.switch" />}
+              />
+            </SettingsGroup>
+          )}
+        </Show>
+        <Show when={ssh() && props.stay && stayHere() && needsStay(list())}>
           {/* a setting, drawn as one: its help wraps under the title (a list row's one-line sub cut it at "so you …") */}
           <SettingsGroup title={t('phone.stay.section')}>
             <SettingsRow
