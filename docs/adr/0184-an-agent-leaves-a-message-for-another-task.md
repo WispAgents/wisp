@@ -36,7 +36,7 @@ same harness on the same computer.
    who wrote and answers the same way: a two-way thread between the tasks, each side in its own transcript.
 3. **Every frontend shows the sender from `by`** (the owner's pick B). A `task:<id>` sender is looked up by id in the
    client's own task list (the live title, so a rename shows). The turn's prompt is drawn on the left as a quiet
-   card with an accent edge, headed "Message from <task>" (a link to it), so it can't be read as the user's own
+   bordered card (no accent edge: the owner found it curved badly round the radius), headed "Message from <task>" (a link to it), so it can't be read as the user's own
    words; its queue row carries a chip with the task's name. Web, desktop and the Android and iPhone apps are the
    same shell; the TUI prints "Message from <task>" over the prompt band and on the queue line. The ledger counts it
    as a notice ("From a task"). A sender that is gone reads as its short id.
