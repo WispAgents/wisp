@@ -628,6 +628,7 @@
   "shell.task.noNotes": "No notes from the agent on this turn.",
   "shell.task.starting": "Starting…",
   "shell.task.waitingToStart": "Waiting to start",
+  "shell.task.unsent": "Waiting to send: {name} isn't connected. It starts once it's back",
   "shell.reply.moreChips": "More: the goal, delegates, when it sends",
   "shell.home.goalNew": "New goal…",
   "shell.feedback.thanks": "Thanks! Sent to the wisp team.",

@@ -3,7 +3,7 @@
 // its own component (TaskDock.tsx, TaskSide.tsx, TaskTop.tsx, TaskTurns.tsx).
 import '../i18n/lazy.ts';
 import '../i18n/home.ts';
-import { entityKey, ownerOf, type EntityKey, type Json } from '@wisp/client';
+import { entityKey, ownerOf, waitingToSend, type EntityKey, type Json } from '@wisp/client';
 import { createMemo, createResource, createSignal, onCleanup, untrack } from 'solid-js';
 import { changedOf } from './change-where.ts';
 import { useSignal, type LedgerString, type TaskPlaceChip, type TaskScroll } from '@wisp/ui';
@@ -126,6 +126,12 @@ export function useTaskPage(props: { readonly id: string; readonly onBack?: () =
   };
   const peer = ownerOf(key);
   const run = shell.client.commands.run;
+  // a Send its computer hasn't had yet (offline, asleep, waking): the outbox keeps it and sends it once the computer is
+  // back (ADR-0065 §4). Until then the turn says so, not a working panel with a timer for a run that never began (IOS-16)
+  const pending = useSignal(shell.client.entities.pending());
+  const peerStatus = useSignal(shell.client.peers.status(peer));
+  // only this task's computer gets its commands, so only its link decides
+  const unsent = createMemo(() => waitingToSend(pending(), (p) => p !== peer || peerStatus().kind === 'online').has(key as EntityKey));
   // the cold-cache line and Compact now (v1 cold-cache.js): asked again whenever the task settles or changes
   const now = useNow(shell.client);
   // the running turn's elapsed time counts each second (v1); the rest of the page reads `now` (every 30 s) (B21)
@@ -355,6 +361,6 @@ export function useTaskPage(props: { readonly id: string; readonly onBack?: () =
     openLedgerTurn, openOf, findEnvs, drawnRows, finding, copyTurn, findTurns, closeFind, goFind, chatStepsOf,
     ledger, nav, harnessView, clients, shellHome, attachmentUrl, projects, placeChips, side, sideNewest, openFork,
     steps, stepTo, harnessName, setPaneWide, lastTurn, toggleTranscript, hasPr, diff, askStop, setStopAsk, stopping,
-    setRestoreAsk, restoring, asks, more, onMore, headBar,
+    setRestoreAsk, restoring, asks, more, onMore, headBar, unsent,
   };
 }

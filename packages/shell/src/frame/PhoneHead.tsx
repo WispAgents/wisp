@@ -18,6 +18,7 @@ import { computed } from '@wisp/client';
 import { SESSION, type SessionRow } from '../rows.ts';
 import { allSelected } from './list-select.ts';
 import { BULK_ACTIONS, bulkTargets, runBulk, type BulkAction } from './bulk.ts';
+import { HomePeerBanner } from './PeerBanner.tsx';
 
 /** The computer filter, from the client's peers (every saved computer) and the device setting. */
 function useComputers() {
@@ -333,6 +334,7 @@ export function PhoneListTop(props: { readonly onNew: () => void }): JSX.Element
   const selecting = useSignal(shell.listSelect?.on ?? (() => false));
   return (
     <>
+      <HomePeerBanner />
       {/* selection mode: the bar's actions take over, so New task steps aside (M3's contextual bar; iOS's edit mode) */}
       <Show when={!selecting()}>
         <Fab label={shell.t('shell.side.new')} icon="plus" onClick={props.onNew} part="phone.tasks.new" />
@@ -360,6 +362,8 @@ export function PhoneCompose(props: {
     <TopAppBar
       kind="compose"
       part="phone.new.bar"
+      // a grouped screen on iOS: its grey runs under the status bar and behind the keyboard's accessory bar (IOS-21)
+      grouped
       // the agent in the title, as a chat app's model picker (owner 2026-12-03, design/mobile.md §New task, option D);
       // Send is the round button by the thumb, under the prompt
       title={props.agent}

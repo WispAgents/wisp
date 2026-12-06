@@ -75,7 +75,7 @@ function extend(shell: Shell, toaster: Toaster, platform: Platform): () => void 
         })
       : undefined;
   const stopAsk = askOnce ? onNewTask(shell.client.commands.pending(), () => void askOnce()) : undefined;
-  const stopNotify = home ? startNotifier({ client: home, platform, toast: toaster, nav: shell.nav, focused: () => inFront(document), enabled: () => untracked(phoneNotify) === true, ...(onWatching && { onWatching: onWatching.set }) }) : undefined;
+  const stopNotify = home ? startNotifier({ client: home, platform, toast: toaster, nav: shell.nav, focused: () => inFront(document), onScreen: () => document.visibilityState === 'visible', enabled: () => untracked(phoneNotify) === true, ...(onWatching && { onWatching: onWatching.set }) }) : undefined;
   // the computer's peer added or renamed after the count came: its name in the words (they read its id at first)
   const stopWords = onWatching ? effect(() => (shell.client.peers.list()(), untracked(() => onWatching.refresh()))) : undefined;
   return () => {

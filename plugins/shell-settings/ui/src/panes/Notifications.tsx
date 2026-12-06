@@ -12,11 +12,15 @@ import { fromRow, onOff, text } from '../source.ts';
 import { KEYS, VIEW_ID } from '../types.ts';
 import '../i18n/lazy.ts';
 
-/** v1 paint(): the hint under the switch. A phone's block is undone in its Settings, not a browser's site settings. */
-export function notifyHint(perm: Permission, on: boolean, phone = false): string {
+/** v1 paint(): the hint under the switch. A phone's block is undone in its Settings, not a browser's site settings. The
+ *  iPhone app says when its notes come (IOS-06): iOS suspends the app's page about 3 s after it leaves the screen,
+ *  whatever background time the app holds, and it has no push yet: so only while wisp is open (IOS-15); never more than
+ *  it does. */
+export function notifyHint(perm: Permission, on: boolean, phone = false, onlyOpen = false): string {
   if (perm === 'denied') return t(phone ? 'shell-settings.notify.blockedPhone' : 'shell-settings.notify.blocked');
   if (perm === 'unsupported') return t('shell-settings.notify.unsupported');
-  return t(on ? 'shell-settings.notify.on' : 'shell-settings.notify.off');
+  const state = t(on ? 'shell-settings.notify.on' : 'shell-settings.notify.off');
+  return onlyOpen ? `${state} · ${t('shell-settings.notify.iphone')}` : state;
 }
 
 /** The phone apps' own notifications switch (packages/shell settings-decls `shell.notify.phone`, a device key). */
@@ -60,7 +64,7 @@ function Desktop(props: { readonly client: PluginClient }): JSX.Element {
       part="settings.notify"
       settingKey={KEYS.notify}
       title={t(platform.phone ? 'shell-settings.notify.phone' : 'shell-settings.notify')}
-      description={notifyHint(perm(), on() && perm() === 'granted', platform.phone)}
+      description={notifyHint(perm(), on() && perm() === 'granted', platform.phone, platform.notifyOnlyOpen === true)}
       control={<Switch checked={on() && perm() === 'granted'} disabled={perm() === 'denied' || perm() === 'unsupported'} onChange={(v) => void toggle(v)} aria-label={t(platform.phone ? 'shell-settings.notify.phone' : 'shell-settings.notify')} />}
     />
   );

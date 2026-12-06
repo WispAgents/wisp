@@ -15,9 +15,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   started it (the Mac, an agent, a channel or the phone). The phone used to post only when the computer's own
   *desktop* notifications switch was on, which is off by default. Settings → Notifications → *Notifications on this
   phone* is now this phone's own switch, on by default; Android's notification permission still decides.
-- **iPhone app: notifications.** It had none: a task that finishes or asks now posts a notification while the app is
-  behind (about 30 seconds of background time iOS allows after you leave it), and tapping it opens the task. It asks
-  for the permission the first time you start a task from the phone, or from Settings → Notifications.
+- **iPhone app: notifications.** It had none: a task that finishes or asks now posts a notification while wisp is
+  open, and tapping it opens the task; coming back to a task that finished meanwhile posts no note over it. It asks
+  for the permission the first time you start a task from the phone, or from Settings → Notifications. Once wisp is
+  behind, iOS pauses its page within seconds, so notes wait until you open it again: the iPhone app has no push yet,
+  and Settings → Notifications says so.
 - **Zen mode no longer blanks a running task.** It hid every message until the answer came, so a running task (or a
   stopped one with no answer) showed only your prompt. Zen now keeps the agent's latest message there; a finished turn
   still shows its answer alone.
@@ -28,6 +30,28 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   with its check-in time on its row, in the list, Home, the crew rail and on the phone. One that finished and only
   waits on its check-in still goes to Scheduled. Agents are told to end with a question for what you must do meanwhile.
 - The iPhone app no longer opens on a blank white screen: its own native plugin (computers, links, sharing) was never registered.
+- **iPhone app: tapping a text field no longer zooms the whole app** (and leaves it zoomed with Send half off screen).
+- **iPhone app: the keyboard makes the page shorter instead of pushing it up**: the header and the transcript stay,
+  and the reply box sits right on the keyboard.
+- **iPhone app: no more SSH computers that can never connect, and no Stay connected switch that did nothing.** The
+  iPhone app reaches your computers through wisp Cloud; + opens the wisp Cloud sign-in.
+- **iPhone app: sign-in opens over the app and closes itself once you allow it**, instead of leaving for Safari.
+- **iPhone app: wisp's own launch screen**, light or dark, instead of a black screen (the stock splash was too big
+  for iOS, which then showed nothing).
+- **iPhone app: polish.** Crew's buttons sit in the bar above its title like the other tabs; no white strip above
+  Computers; the Stop alert's Stop is red text beside Cancel; the Changes tabs keep a margin on both sides; the
+  All projects count sits centred in its pill.
+- **iPhone app: opens about three times faster** (about 0.6 s to the first page instead of 2 to 5 s): the sign-in
+  sheet's framework now loads the first time you sign in, not on every launch.
+- **iPhone app: swiping from the left edge goes Back on every page**, with Animations on or off.
+- **Phone apps: a task sent while its computer is offline says so.** The task page says "Waiting to send: <computer>
+  isn't connected" instead of a working timer and Stop, the Tasks list shows that the computer is offline with
+  Retry, and the task starts on its own once the computer is back.
+- **iPhone app: dragging a sheet by its grabber moves it** (and closes it when dragged down far enough).
+- **iPhone app: a long press on a task row opens its menu without selecting the words under your finger.**
+- **Phone apps: the tap that closes a menu only closes it**, instead of also opening the row under it.
+- **iPhone app: no white strips** over a task's bar, beside the bars in landscape, or between New task and the
+  keyboard.
 - **Long tasks open fast in Chat mode.** Opening a task drew every turn it ever had, with every prompt in full (wisp's
   "your subagents finished" messages run to 25 KB each). As in v1, Chat mode now opens on the latest 8 turns with
   "Show N earlier turns" above them, and a prompt over 4,000 characters shows its opening until Show all. On a

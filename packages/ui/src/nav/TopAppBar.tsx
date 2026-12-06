@@ -34,6 +34,7 @@ import { Text } from '../content/Text.tsx';
 import { Inline } from '../layout/Stack.tsx';
 import { Box } from '../layout/Box.tsx';
 import { Toolbar, type ToolbarItem } from '../composites/Toolbar.tsx';
+import { markRoot } from '../platform/root-mark.ts';
 import { Menu, MenuOn, type MenuEntry } from '../controls/Menu.tsx';
 import { phoneOverlays } from '../controls/phone-part.ts';
 import { usePlatform } from '../platform/PlatformLook.tsx';
@@ -111,6 +112,9 @@ export interface TopAppBarProps extends KitProps {
    *  on iOS under the search field. Additive (owner, 2026-12-03). */
   readonly below?: JSX.Element;
   readonly actions?: readonly ToolbarItem[];
+  /** An inset grouped screen (Computers): on iOS the status bar's strip above the bar takes the grouped background
+   *  too (`body[data-grouped]`; IOS-10: it was a white strip over the grey page). Additive. */
+  readonly grouped?: boolean;
   /** The actions toolbar's name (default: the title). */
   readonly actionsLabel?: string;
   readonly t?: Translate;
@@ -330,6 +334,7 @@ function PhoneBar(props: TopAppBarProps & { readonly part: PartName }): JSX.Elem
   const look = usePlatform();
   const kind = (): 'root' | 'page' | 'compose' => props.kind ?? 'page';
   const ios = (): boolean => look() === 'ios';
+  if (props.grouped && ios()) onCleanup(markRoot('data-grouped'));
   // the screen's selector is the title menu, not one more control among the actions: M3's title menu on Android, and
   // the large title's pull-down on iOS (Mail's mailboxes, Notes' folders; UX 2026-11-18 phone #11)
   const select = (): TopAppBarProps['titleSelect'] => (!props.onTitle ? props.titleSelect : undefined);

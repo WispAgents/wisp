@@ -151,6 +151,21 @@ describe('the new platform calls', () => {
     expect(old.opened).toEqual(['https://example.com/c']);
   });
 
+  // IOS-07: the iPhone app's sign-in left for the Safari app; its own plugin's openInApp (SFSafariViewController over
+  // the app, closed by the page once allowed) comes first, as Android's Custom Tab does
+  it('the_iphone_app_opens_sign_in_over_the_app_through_its_own_plugin', () => {
+    const own: unknown[] = [];
+    const browser: unknown[] = [];
+    const app = fakeWindow({ cap: native('ios', { WispSsh: { openInApp: async (a) => void own.push(a) }, Browser: { open: async (a) => void browser.push(a) } }) });
+    detectPlatform(app).openInApp('https://grid.trywisp.dev/auth/apple/start');
+    expect(own).toEqual([{ url: 'https://grid.trywisp.dev/auth/apple/start' }]);
+    expect(browser).toEqual([]);
+    expect(app.opened).toEqual([]);
+    // IOS-06: its notes come only while it runs (no push yet): Settings says so; Android's and the browser's don't
+    expect(detectPlatform(app).notifyOnlyOpen).toBe(true);
+    expect(detectPlatform(fakeWindow({ cap: native('android') })).notifyOnlyOpen).toBeUndefined();
+  });
+
   // the owner (2026-11-19): links from the desktop app didn't reach the browser. The shell sends a window.open out
   // (desktop/src-tauri main.rs on_new_window); the page's opener IPC is refused (capability.json), and a window.open
   // made only after that refusal comes after the click, where a webview may hold it as an unasked popup.

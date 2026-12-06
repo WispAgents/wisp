@@ -120,3 +120,40 @@ test('a_back_gesture_with_an_overlay_open_leaves_the_page_where_it_is', () => {
   gesture.handle({ phase: 'start', edge: 'left' });
   expect(scrubs).toHaveLength(1);
 });
+
+// IOS-13: the iPhone's edge swipe is Back on every page whatever Settings → Animations says; off, its commit is a plain
+// Back (nothing scrubbed), on, the page follows the finger
+test('the_iphone_edge_swipe_goes_back_with_animations_off_too', async () => {
+  // check:allow dynamic-import-in-test the wiring pulls in the kit's components; only this test needs it, the rest stay plain
+  const { wireBackGesture } = await import('../src/frame/back-gesture-wire.ts');
+  const touch = (type: string, x: number): Event => {
+    const e = new Event(type, { cancelable: true, bubbles: true });
+    Object.defineProperty(e, 'touches', { value: type === 'touchend' ? [] : [{ clientX: x, clientY: 300 }] });
+    return e;
+  };
+  const nav = createNavigation({ scope: createScope('t'), width: 390, history: memoryHistory('/') });
+  const win = Object.assign(new EventTarget(), { innerWidth: 400 });
+  const phases: string[] = [];
+  win.addEventListener('wisp-back', (e) => void phases.push((e as CustomEvent<{ phase: string }>).detail.phase));
+  const stops: (() => void)[] = [];
+  const platform = { onBack: () => () => {} };
+  wireBackGesture({ nav, platform, look: 'ios', motion: () => false, order: () => [], win, add: (stop) => void stops.push(stop) });
+  win.dispatchEvent(touch('touchstart', 6));
+  win.dispatchEvent(touch('touchmove', 40));
+  win.dispatchEvent(touch('touchmove', 330));
+  win.dispatchEvent(touch('touchend', 330));
+  expect(phases.filter((p) => p !== 'progress')).toEqual(['start', 'commit']);
+  // switching the app's shell off unbinds it
+  for (const stop of stops) stop();
+  phases.length = 0;
+  win.dispatchEvent(touch('touchstart', 6));
+  win.dispatchEvent(touch('touchmove', 330));
+  expect(phases).toEqual([]);
+  // Android has its own predictive Back: no edge swipe of the kit's
+  const android = Object.assign(new EventTarget(), { innerWidth: 400 });
+  android.addEventListener('wisp-back', (e) => void phases.push((e as CustomEvent<{ phase: string }>).detail.phase));
+  wireBackGesture({ nav, platform, look: 'android', motion: () => true, order: () => [], win: android, add: () => {} });
+  android.dispatchEvent(touch('touchstart', 6));
+  android.dispatchEvent(touch('touchmove', 330));
+  expect(phases).toEqual([]);
+});

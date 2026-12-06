@@ -9,6 +9,9 @@
     <link rel="icon" href="data:," />
     <!-- before any module: the last theme, so a dark phone never flashes white (@wisp/shell PREPAINT_THEME) -->
     <script>try{var t=localStorage.getItem('wisp.theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+    <!-- the iPhone app (IOS-02): WebKit zooms into any field under 16 px on focus and stays zoomed; an app never zooms.
+         Capacitor's bridge is injected before this runs. Android's WebView doesn't zoom on focus: its viewport is as it was. -->
+    <script>try{if(window.Capacitor&&Capacitor.getPlatform&&Capacitor.getPlatform()==='ios'){var v=document.querySelector('meta[name=viewport]');v.setAttribute('content',v.getAttribute('content')+', maximum-scale=1')}}catch(e){}</script>
     <script type="module" src="/src/main.tsx"></script>
   </head>
   <body>
