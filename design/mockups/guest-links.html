@@ -1,0 +1,181 @@
+<!doctype html><meta charset=utf-8><title>Live guest links: options</title>
+<!-- ADR-0181 mocks. Open with #A-owner-light, #B-shared-dark, #guest-A-phone… to show one frame (screenshots), or no
+     hash for all. Values are the kit's as on the real task page (Share dialog 304px, cards 8px radius, #e8e8e8 lines). -->
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font:13px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,sans-serif;background:#777;-webkit-font-smoothing:antialiased}
+.light{--app:#fff;--side:#fafafa;--bg:#fff;--card:#fff;--line:#e8e8e8;--line2:#dcdcdc;--tx:#171717;--mu:#666;--fa:#8f8f8f;--chip:#f4f4f4;--acc:#5b6cff;--acct:#3d4fe0;--accbg:#5b6cff12;--ok:#1a7f37;--okbg:#1a7f3714;--warn:#b25e09;--warnbg:#f5a6231f;--btn:#171717;--btnt:#fff;--scrim:#0004;--bub:#f4f4f4}
+.dark{--app:#111;--side:#141414;--bg:#171717;--card:#171717;--line:#262626;--line2:#333;--tx:#ededed;--mu:#a3a3a3;--fa:#737373;--chip:#1f1f1f;--acc:#8b98ff;--acct:#aab4ff;--accbg:#8b98ff18;--ok:#4ac26b;--okbg:#4ac26b1a;--warn:#f0a240;--warnbg:#f0a2401f;--btn:#ededed;--btnt:#111;--scrim:#000a;--bub:#222}
+.frame{width:1440px;height:900px;position:relative;background:var(--app);color:var(--tx);overflow:hidden;margin:0 auto 40px}
+.frame.ph{width:390px;height:844px}
+.lbl{color:#fff;font:600 15px system-ui;text-align:center;margin:20px 0 6px}
+/* task page ghost */
+.rail{position:absolute;left:0;top:0;bottom:0;width:42px;background:var(--side);border-right:1px solid var(--line)}
+.list{position:absolute;left:42px;top:0;bottom:0;width:258px;background:var(--side);border-right:1px solid var(--line);padding:56px 10px}
+.list i{display:block;height:9px;border-radius:4px;background:var(--line);margin:22px 8px 0}
+.list i:nth-child(2n){width:60%}
+.top{position:absolute;left:300px;right:0;top:0;height:44px;border-bottom:1px solid var(--line);display:flex;align-items:center;padding:0 20px 0 148px;gap:8px;background:var(--app)}
+.top .t{font-weight:600;flex:1;display:flex;align-items:center;gap:8px;white-space:nowrap}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--fa);display:inline-block}
+.dot.run{background:var(--acc);box-shadow:0 0 0 3px var(--accbg)}
+.hb{height:26px;display:inline-flex;align-items:center;gap:5px;padding:0 9px;border:1px solid var(--line2);border-radius:7px;font-size:12px;white-space:nowrap;color:var(--tx)}
+.hb.on{border-color:color-mix(in srgb,var(--ok) 45%,transparent);color:var(--ok);background:var(--okbg)}
+.ic{width:20px;text-align:center;color:var(--mu)}
+.col{position:absolute;left:449px;width:644px;top:60px;bottom:96px;overflow:hidden}
+.panel{position:absolute;left:1130px;right:20px;top:60px;font-size:12px;color:var(--mu)}
+.panel div{margin-bottom:8px}
+.comp{position:absolute;left:449px;width:644px;bottom:14px;border:1px solid var(--line2);border-radius:10px;background:var(--bg);padding:10px 12px;height:60px;color:var(--fa)}
+.comp .snd{position:absolute;right:10px;bottom:8px;width:22px;height:22px;border-radius:6px;background:var(--btn)}
+.card{border:1px solid var(--line);border-radius:8px;background:var(--card);padding:12px 14px;margin-bottom:14px}
+.ub{margin-left:auto;width:max-content;max-width:70%;background:var(--bub);border-radius:10px;padding:8px 12px;margin:10px 0 14px auto}
+.ub small{display:block;color:var(--fa);font-size:11px}
+.step{color:var(--mu);font-size:12px;margin:6px 0}
+.pill{display:inline-flex;align-items:center;gap:5px;height:20px;padding:0 8px;border-radius:999px;font-size:11.5px;white-space:nowrap}
+.pill.ok{background:var(--okbg);color:var(--ok)}.pill.acc{background:var(--accbg);color:var(--acct)}.pill.warn{background:var(--warnbg);color:var(--warn)}.pill.mu{background:var(--chip);color:var(--mu)}
+h3{font-size:22px;font-weight:600;margin:6px 0 4px}
+.mu{color:var(--mu)}.fa{color:var(--fa)}.sm{font-size:12px}
+.btn{height:28px;display:inline-flex;align-items:center;gap:6px;padding:0 11px;border-radius:7px;font-size:12.5px;border:1px solid var(--line2);background:var(--bg);color:var(--tx);white-space:nowrap}
+.btn.pri{background:var(--btn);color:var(--btnt);border-color:var(--btn)}
+.btn.bad{color:#d1242f}
+.row{display:flex;align-items:center;gap:8px}
+.grow{flex:1;min-width:0}
+.link{font:12px "SF Mono",Menlo,monospace;border:1px solid var(--line2);border-radius:7px;padding:5px 8px;background:var(--chip);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* dialog */
+.scrim{position:absolute;inset:0;background:var(--scrim)}
+.dlg{position:absolute;left:576px;top:150px;width:304px;background:var(--bg);border:1px solid var(--line);border-radius:12px;box-shadow:0 24px 60px -20px #000b;padding:16px 18px}
+.dlg h2{font-size:15px;font-weight:600;margin-bottom:10px;display:flex}
+.dlg h2 span{flex:1}
+.opt{display:flex;gap:8px;margin:7px 0}
+.rd{width:13px;height:13px;border-radius:50%;border:1.5px solid var(--line2);margin-top:3px;flex:none}
+.rd.on{border:4px solid var(--acc)}
+.sec{font-size:12px;font-weight:600;margin:12px 0 4px}
+.pop{position:absolute;background:var(--bg);border:1px solid var(--line);border-radius:10px;box-shadow:0 16px 40px -12px #0007;padding:12px 14px}
+.req{border:1px solid color-mix(in srgb,var(--acc) 35%,var(--line));background:var(--accbg);border-radius:10px;padding:10px 12px;margin:8px 0 14px}
+.req .who{font-size:11.5px;color:var(--acct);font-weight:600}
+/* guest page */
+.gtop{height:48px;border-bottom:1px solid var(--line);display:flex;align-items:center;padding:0 20px;gap:10px}
+.brand{font-weight:700;letter-spacing:-.2px}
+.gcol{width:680px;margin:0 auto;padding:22px 0}
+.gcomp{position:absolute;left:50%;transform:translateX(-50%);width:680px;bottom:16px;border:1px solid var(--line2);border-radius:10px;background:var(--bg);padding:10px 12px;color:var(--fa);height:76px}
+.gnote{font-size:11.5px;color:var(--fa);margin-top:6px}
+.mine{margin-left:auto;width:max-content;max-width:75%;border:1px dashed var(--line2);border-radius:10px;padding:8px 12px;margin:10px 0 14px auto}
+/* phone */
+.sb{height:47px;display:flex;align-items:end;justify-content:space-between;padding:0 26px 6px;font-weight:600;font-size:14px}
+.nav{height:44px;display:flex;align-items:center;padding:0 14px;gap:10px;border-bottom:1px solid var(--line)}
+.nav b{flex:1;text-align:center;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pb{padding:12px 16px}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:var(--bg);border-radius:14px 14px 0 0;padding:8px 16px 34px;box-shadow:0 -10px 40px -10px #0006}
+.grab{width:36px;height:5px;border-radius:3px;background:var(--line2);margin:0 auto 12px}
+.pcomp{position:absolute;left:12px;right:12px;bottom:30px;border:1px solid var(--line2);border-radius:20px;padding:10px 14px;color:var(--fa);background:var(--bg)}
+.home{position:absolute;bottom:8px;left:50%;width:134px;height:5px;border-radius:3px;background:var(--tx);transform:translateX(-50%)}
+</style>
+
+<!-- ===================== shared pieces ===================== -->
+<template id="ghost">
+  <div class="rail"></div><div class="list"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  <div class="panel"><div>✳ Claude Code · Opus 5.5</div><div>▢ in api</div><div>▭ on This computer</div><div>⑂ feat/login-limit</div></div>
+  <div class="comp">Follow up with Claude Code…<div class="snd"></div></div>
+</template>
+<template id="transcript">
+  <div class="ub">Add rate limiting to /login<small>Claude Code · 18:31</small></div>
+  <div class="step">› Read 4 files, ran 2 commands</div>
+  <span class="pill ok">● Finished</span>
+  <h3>Login now rate-limited</h3>
+  <p class="mu">A sliding-window limiter on /login: five attempts per minute per IP, then 429 with Retry-After.</p>
+  <div class="card" style="margin-top:12px"><b>Files</b> <span class="fa">2</span><div class="mu sm" style="margin-top:6px;font-family:SF Mono,Menlo,monospace">src/auth/limiter.ts · src/auth/login.ts</div></div>
+  <div class="ub">Also cover /reset-password<small>Claude Code · 18:40</small></div>
+  <div class="step">› Read 2 files · <span class="pill acc">● Working</span></div>
+</template>
+
+<div id="frames"></div>
+
+<script>
+const T = (id) => document.getElementById(id).innerHTML;
+const F = {};
+const frame = (key, label, cls, html) => (F[key] = { label, cls, html });
+const topBar = (right, live) => `<div class="top"><div class="t"><span class="dot run"></span>Add rate limiting to /login ${live || ''}</div>${right}<span class="hb">↑ Ship</span><span class="hb">✓ Done</span><span class="ic">⋯</span><span class="ic">▯</span><span class="ic">✕</span></div>`;
+const req = (extra = '') => `<div class="req"><div class="row"><span class="who">Request from guest · 18:42</span><span class="grow"></span><span class="fa sm">waiting</span></div>
+  <div style="margin:4px 0 8px">Can you also log the client IP when it trips? We need it for the incident review.</div>
+  <div class="row"><span class="btn pri">↑ Send</span><span class="btn">Dismiss</span><span class="fa sm">${extra || 'Sends it as your follow-up, after the running turn'}</span></div></div>`;
+
+/* ---------- A: in the Share dialog; Requests in the transcript ---------- */
+const dlgA = (shared) => `<div class="scrim"></div><div class="dlg"><h2><span>Share task</span><span class="fa">✕</span></h2>
+  <div class="mu sm" style="margin-bottom:8px">Add rate limiting to /login</div>
+  <div class="sec">Who can open it</div>
+  <div class="opt"><span class="rd"></span><div>Anyone with the link<div class="fa sm">A copy as it is now. People on your grid import it.</div></div></div>
+  <div class="opt"><span class="rd"></span><div>Only with a passkey<div class="fa sm">The same copy, behind a passkey.</div></div></div>
+  <div class="opt"><span class="rd on"></span><div>A guest, live <span class="pill mu">24 h</span><div class="fa sm">They watch it run in one browser, no account. What they send waits for you.</div></div></div>
+  ${shared ? `<div class="sec">Live link</div><div class="link">https://mac--ada.grid.trywisp.dev/_guest/wgg_…Q7xa</div>
+  <div class="row sm" style="margin:8px 0"><span class="pill ok">● Opened</span><span class="fa">in one browser · ends in 23 h</span></div>
+  <div class="row" style="justify-content:flex-end;margin-top:12px"><span class="btn bad">Stop sharing</span><span class="btn">New link</span><span class="btn pri">Copy link</span></div>`
+  : `<div class="sec">What the guest sees</div><div class="mu sm">The messages and one line per step, live. Secrets, your folder, diffs and files never go.</div>
+  <div class="row" style="justify-content:flex-end;margin-top:14px"><span class="btn pri">Share live link</span></div>`}</div>`;
+frame('A-owner-light', 'A · Share… dialog gets a third choice: "A guest, live"', 'light', T('ghost') + topBar('', '') + `<div class="col">${T('transcript')}</div>` + dlgA(false));
+frame('A-shared-light', 'A · Shared: a Live pill by the title; the Request sits in the transcript where it came in', 'light', T('ghost') + topBar('', '<span class="pill ok">● Live for a guest</span>') + `<div class="col">${T('transcript')}${req()}</div>`);
+frame('A-shared-dark', 'A · the same, dark, with the dialog reopened from the pill (link, Stop sharing)', 'dark', T('ghost') + topBar('', '<span class="pill ok">● Live for a guest</span>') + `<div class="col">${T('transcript')}${req()}</div>` + dlgA(true));
+
+/* ---------- B: its own header button; Requests above the composer ---------- */
+const popB = `<div class="pop" style="right:180px;top:40px;width:340px"><div class="row" style="margin-bottom:6px"><b class="grow">Live guest link</b><span class="pill ok">● Opened</span></div>
+  <div class="link">https://mac--ada.grid.trywisp.dev/_guest/wgg_…Q7xa</div>
+  <div class="fa sm" style="margin:6px 0 10px">One browser · ends in 23 h · they see messages and steps, redacted</div>
+  <div class="row"><span class="btn pri">Copy link</span><span class="btn">New link</span><span class="grow"></span><span class="btn bad">Stop sharing</span></div></div>`;
+const dockB = `<div style="position:absolute;left:449px;width:644px;bottom:84px;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:8px 12px">
+  <div class="row"><span class="pill acc">Guest</span><span class="grow" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Can you also log the client IP when it trips? We need it for the incident…</span><span class="btn pri">↑ Send</span><span class="btn">Dismiss</span></div>
+  <div class="row" style="margin-top:6px"><span class="pill acc">Guest</span><span class="grow mu">Is it per IP or per account?</span><span class="btn pri">↑ Send</span><span class="btn">Dismiss</span></div></div>`;
+frame('B-owner-light', 'B · "Share with guest" is its own item in the task\'s ⋯ menu, under Share…', 'light', T('ghost') + topBar('', '') + `<div class="col">${T('transcript')}</div>
+  <div class="pop" style="right:40px;top:40px;width:170px;padding:6px 0">${['Rename', 'Pin', 'Mark unread', 'Save for later', '—', 'Copy task ID', 'Share…', '<b>Share with guest…</b>', 'Save to repo', '—', 'Archive', 'Delete task'].map(x => x === '—' ? '<div style="height:1px;background:var(--line);margin:4px 0"></div>' : `<div style="padding:4px 14px">${x}</div>`).join('')}</div>`);
+frame('B-shared-light', 'B · Shared: a boxed "Guest" header button (own icon, label) opens link + Stop sharing; Requests dock above the composer', 'light', T('ghost') + topBar('<span class="hb on">◉ Guest · live</span>', '') + `<div class="col">${T('transcript')}</div>` + dockB + popB);
+frame('B-shared-dark', 'B · the same, dark', 'dark', T('ghost') + topBar('<span class="hb on">◉ Guest · live</span>', '') + `<div class="col">${T('transcript')}</div>` + dockB);
+
+/* ---------- C: a Guest section in the side panel ---------- */
+const panelC = (dark) => `<div class="pop" style="left:1120px;right:16px;top:150px;box-shadow:none">
+  <div class="row" style="margin-bottom:8px"><b class="grow">Guest</b><span class="pill ok">● Live</span></div>
+  <div class="link">…/_guest/wgg_…Q7xa</div>
+  <div class="fa sm" style="margin:6px 0 8px">Opened in one browser · 23 h left</div>
+  <div class="row" style="margin-bottom:12px"><span class="btn">Copy</span><span class="btn bad">Stop</span></div>
+  <div class="sec" style="margin-top:0">Requests <span class="fa">2</span></div>
+  <div class="req" style="margin:6px 0"><div style="margin-bottom:6px">Can you also log the client IP when it trips?</div><div class="row"><span class="btn pri">Send</span><span class="btn">Dismiss</span></div></div>
+  <div class="req" style="margin:6px 0"><div style="margin-bottom:6px">Is it per IP or per account?</div><div class="row"><span class="btn pri">Send</span><span class="btn">Dismiss</span></div></div></div>`;
+frame('C-shared-light', 'C · A "Guest" section in the side panel: the link, Stop, and the Requests with Send / Dismiss', 'light', T('ghost') + topBar('', '<span class="pill ok">● Live</span>') + `<div class="col">${T('transcript')}</div>` + panelC());
+frame('C-shared-dark', 'C · the same, dark', 'dark', T('ghost') + topBar('', '<span class="pill ok">● Live</span>') + `<div class="col">${T('transcript')}</div>` + panelC(true));
+
+/* ---------- the guest's page ---------- */
+const gTurns = `<div class="ub">Add rate limiting to /login<small>ada · 18:31</small></div>
+  <div class="step">✓ Read src/auth/login.ts</div><div class="step">✓ Ran npm test — 48 passed</div><div class="step">✓ Edited src/auth/limiter.ts</div>
+  <p style="margin:10px 0 16px">A sliding-window limiter on /login: five attempts per minute per IP, then 429 with Retry-After.</p>
+  <div class="ub">Also cover /reset-password<small>ada · 18:40</small></div>
+  <div class="step">✓ Read src/auth/reset.ts</div><div class="step"><span class="pill acc">● Working</span> Editing src/auth/reset.ts…</div>`;
+const gMine = `<div class="mine">Can you also log the client IP when it trips?<small class="fa sm" style="display:block">You · waiting for ada</small></div>`;
+const gTop = (pill) => `<div class="gtop"><span class="brand">wisp</span><span class="fa">/</span><b class="grow" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Add rate limiting to /login</b>${pill}</div>`;
+frame('guest-A-light', 'Guest page · G1: the task page\'s column, read-only, a message box that says it waits for the owner', 'light',
+  gTop('<span class="pill acc">● Working</span><span class="fa sm">shared by ada · live</span>') + `<div class="gcol">${gTurns}${gMine}</div>
+  <div class="gcomp">Message ada…<div class="gnote" style="position:absolute;bottom:8px">ada sees it as a request and chooses whether to send it to the agent.</div><span class="btn pri" style="position:absolute;right:10px;top:10px">Send</span></div>`);
+frame('guest-A-dark', 'Guest page · G1, dark', 'dark',
+  gTop('<span class="pill acc">● Working</span><span class="fa sm">shared by ada · live</span>') + `<div class="gcol">${gTurns}${gMine}</div>
+  <div class="gcomp">Message ada…<div class="gnote" style="position:absolute;bottom:8px">ada sees it as a request and chooses whether to send it to the agent.</div><span class="btn pri" style="position:absolute;right:10px;top:10px">Send</span></div>`);
+frame('guest-offline-light', 'Guest page · the owner\'s computer went offline (reconnects by itself)', 'light',
+  gTop('<span class="pill warn">● Reconnecting…</span>') + `<div class="gcol"><div class="card" style="background:var(--warnbg);border-color:transparent">ada's computer is offline. This page comes back by itself when it's on again.</div>${gTurns}</div>`);
+frame('guest-ended-light', 'Guest page · the link ended (stopped, expired, replaced, archived: the same words)', 'light',
+  gTop('') + `<div class="gcol" style="text-align:center;padding-top:200px"><h3>This link has ended</h3><p class="mu">Ask whoever shared it for a new one.</p></div>`);
+frame('guest-other-light', 'Guest page · a second browser opening the same link', 'light',
+  gTop('') + `<div class="gcol" style="text-align:center;padding-top:200px"><h3>This link is open in another browser</h3><p class="mu">A guest link works in one browser. Ask ada for a new one.</p></div>`);
+frame('guest-A-phone', 'Guest page · phone', 'light ph',
+  `<div class="sb"><span>9:41</span><span>●●● ▮</span></div><div class="gtop" style="padding:0 14px"><span class="brand">wisp</span><b class="grow" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Add rate limiting…</b><span class="pill acc">● Working</span></div>
+  <div class="pb">${gTurns}${gMine}</div><div class="pcomp">Message ada…</div><div class="home"></div>`);
+
+/* ---------- the owner on a phone (native: iOS sheet) ---------- */
+frame('owner-phone-ios', 'Owner on iPhone · the task\'s menu → Share with guest (a sheet); a Request row in the task', 'light ph',
+  `<div class="sb"><span>9:41</span><span>●●● ▮</span></div><div class="nav"><span style="color:var(--acc)">‹ Tasks</span><b>Add rate limiting…</b><span class="pill ok">● Live</span></div>
+  <div class="pb">${T('transcript').replace(/<h3>.*?<\/h3>/, '<h3 style="font-size:19px">Login now rate-limited</h3>')}${req('After the running turn')}</div>
+  <div class="sheet"><div class="grab"></div><b style="font-size:17px">Live guest link</b><div class="mu sm" style="margin:4px 0 10px">They watch this task in one browser for 24 h. What they send waits for you.</div>
+  <div class="link" style="margin-bottom:10px">…/_guest/wgg_…Q7xa</div>
+  <div class="row"><span class="btn pri grow" style="justify-content:center;height:40px">Copy link</span><span class="btn bad" style="height:40px">Stop sharing</span></div></div><div class="home"></div>`);
+frame('owner-phone-android', 'Owner on Android · the same in Material: Request card, a bottom sheet with filled/text buttons', 'dark ph',
+  `<div class="sb" style="font-weight:500"><span>9:41</span><span>▾ ▮</span></div><div class="nav"><span>←</span><b style="text-align:left">Add rate limiting…</b><span class="pill ok">● Live</span><span>⋮</span></div>
+  <div class="pb">${T('transcript').replace(/<h3>.*?<\/h3>/, '<h3 style="font-size:19px">Login now rate-limited</h3>')}${req('After the running turn')}</div><div class="pcomp" style="border-radius:28px">Follow up…</div><div class="home" style="background:var(--mu)"></div>`);
+
+const h = location.hash.slice(1);
+const keys = h ? [h] : Object.keys(F);
+document.getElementById('frames').innerHTML = keys.map(k => `${h ? '' : `<div class="lbl">${k} — ${F[k].label}</div>`}<div class="frame ${F[k].cls}">${F[k].html}</div>`).join('');
+if (h) { document.body.style.background = 'transparent'; document.querySelector('.frame').style.margin = 0; }
+</script>
