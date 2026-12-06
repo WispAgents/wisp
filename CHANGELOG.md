@@ -8,6 +8,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Added
 
 - **Secrets from 1Password, and secret requests from agents** (Settings → Secrets, off by default). Store `op://vault/item/field` references instead of keys; wisp reads them through 1Password's `op` (the desktop app, or a service-account token on a headless box) only when it starts a process. An agent can ask for a secret with the `secret_request` tool: the task shows *Asks for NAME*, you type it or pick a 1Password item, and the agent gets it as a private file and in its environment. The value never lands in the task's history, logs or shares: whatever the agent prints of it shows as `[secret NAME]`. Also `wisp secret ls|status|provide|decline` and `wisp secret set NAME op://…`.
+- **Live guest links.** Share one task with someone who has no wisp account: ⋯ → *Share with guest…* makes a link on
+  your computer's grid address that opens the task live, redacted, in one browser for 24 hours. What the guest writes
+  waits above your reply box as a Request; *Send* runs it as your follow-up, *Dismiss* drops it. *Stop sharing*, a new
+  link, or archiving the task ends it at once. Off by default: Settings → General → *Live guest links* (needs a wisp
+  Grid sign-in). Also `wisp share guest`, `guest-of`, `guest-stop`, `request-send`, `request-dismiss`.
 - **iPhone app in early access on TestFlight.** Ask from trywisp.dev/app.html#phone or Settings → General → Phone app
   and the TestFlight link is emailed at once (and shown on the page); everyone already on the iPhone waitlist gets it
   too. Each new build reaches early access without anything done by hand.

@@ -25,7 +25,7 @@ const FULL: MenuEntry[] = [
     kind: 'submenu',
     value: 'section:task',
     label: 'This task',
-    items: [item('rename', 'Rename'), item('x:wisp.threads.side', 'Side discussion'), item('x:wisp.share.task', 'Share…'), { kind: 'group', id: 'lean', label: 'Lean runs', items: [{ ...item('lean:follow', 'As in Settings'), checked: true }, { ...item('lean:on', 'On for this task'), checked: false }] }, item('x:wisp.ship.rowMerge', 'Merge PR')],
+    items: [item('rename', 'Rename'), item('x:wisp.threads.side', 'Side discussion'), item('x:wisp.share.task', 'Share…'), item('x:wisp.stuff.rowGuest', 'Share with guest…'), { kind: 'group', id: 'lean', label: 'Lean runs', items: [{ ...item('lean:follow', 'As in Settings'), checked: true }, { ...item('lean:on', 'On for this task'), checked: false }] }, item('x:wisp.ship.rowMerge', 'Merge PR')],
   },
   {
     kind: 'submenu',
@@ -56,7 +56,7 @@ test('each_entry_lands_in_the_submenu_its_section_says_the_goal_and_crew_with_th
   const menu = phoneTaskMenu(FULL, t);
   expect(flat(subOf(menu, 'section:task')?.items ?? [])).toEqual(['details', 'openIn', 'rename', 'x:wisp.threads.side', 'lean:follow', 'lean:on', 'x:wisp.ship.rowMerge', 'x:wisp.goal.set', 'x:wisp.crew.add']);
   expect(flat(subOf(menu, 'section:show')?.items ?? [])).toEqual(['transcript', 'changes', 'shell', 'x:wisp.threads.thread', 'x:wisp.ship.reviewPr', 'x:wisp.preview.run', 'next-task', 'previous-task']);
-  expect(flat(subOf(menu, 'section:keep')?.items ?? [])).toEqual(['fork', 'x:wisp.share.task', 'copy-id', 'x:wisp.shell.resume', 'x:wisp.worktrees.keep']);
+  expect(flat(subOf(menu, 'section:keep')?.items ?? [])).toEqual(['fork', 'x:wisp.share.task', 'x:wisp.stuff.rowGuest', 'copy-id', 'x:wisp.shell.resume', 'x:wisp.worktrees.keep']);
   // a choice of several keeps its name on each row (a phone's drill-in draws no group heading)
   const labels = (subOf(menu, 'section:task')?.items ?? []).flatMap((e) => (e.kind === undefined || e.kind === 'item' ? [e.label] : []));
   expect(labels).toContain('Lean runs · As in Settings');
