@@ -1275,7 +1275,7 @@ export function HomeView(props: { readonly onBack?: () => void }): JSX.Element {
         // a bar too narrow for Goal, Worktree and Start later folds the last of them into More (QA desktop r2 #4); the
         // phone's bar has its own More, the first run its More options
         {...(!phone && !firstRun() && { tailMore: { label: t('shell.home.moreOptions'), title: t('shell.home.moreTail') } })}
-        sendLabel={when() ? t('shell.when.send', { at: aheadLabel(whenAt(when() ?? 'hour', now()), now()) }) : t('shell.home.send')}
+        sendLabel={when() ? t('shell.when.send', { at: aheadLabel(whenAt(when() ?? 'hour', now()), now()) }) : t(phone ? 'shell.home.sendPhone' : 'shell.home.send')}
         {...(checking() && { sendAct: { pending: true } })}
         // the phone sheet: the round Send says what the header's says (one state: nothing to send yet, QA r2 #12)
         {...(sheet() && text().trim() === '' && files().length === 0 && { sendOff: true })}

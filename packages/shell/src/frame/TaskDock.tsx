@@ -200,7 +200,7 @@ export function TaskDock(props: { readonly p: TaskPage; readonly s: () => Sessio
         // the phone apps: the bar's options behind one chip and its sheet (UX 2026-11-18 phone #1)
         {...(phone && { phoneOptions: { options: t('shell.reply.options'), mode: t('shell.reply.permissions'), agent: t('shell.reply.agent'), goal: t('shell.reply.goalShort') } })}
         // a reply sends (v1 composer.js), and a scheduled one says when (QA r11 #1), as New task's Start does
-        send={when() ? t('shell.reply.sendAt', { at: aheadLabel(whenAt(when() ?? 'hour', now()), now()) }) : t('shell.reply.send')}
+        send={when() ? t('shell.reply.sendAt', { at: aheadLabel(whenAt(when() ?? 'hour', now()), now()) }) : t(phone ? 'shell.home.sendPhone' : 'shell.reply.send')}
         {...(checking() && { sendAct: { pending: true } })}
         hint={factoryHint() ?? hint()}
         extras={[

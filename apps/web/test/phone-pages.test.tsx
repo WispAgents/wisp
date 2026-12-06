@@ -284,6 +284,8 @@ for (const kind of ['android', 'ios'] as const) {
     expect(home?.querySelector('[data-part~="launcher.issue"]'), 'Start from an issue').not.toBeNull();
     // the caret is in the prompt, as the sheet opens (the keyboard with it)
     expect(document.activeElement).toBe(root.querySelector('[data-part~="launcher.input"]'));
+    // Send says Send to VoiceOver and TalkBack: no Enter / Shift+Enter hint for keys a phone hasn't got (IOS-30)
+    expect(home?.querySelector('[data-part="launcher.send"]')?.getAttribute('aria-label')).toBe('Send');
   });
 }
 
