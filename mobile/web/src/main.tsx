@@ -6,7 +6,7 @@ import '@wisp/ui/styles';
 // the Computers and sign-in screens' kit parts (segmented rows, the first screen's choices, the device code): only here
 import '@wisp/ui/styles/computers';
 import { createSignal } from 'solid-js';
-import { effect } from '@wisp/client';
+import { effect, entityKey, setSetting, untracked, type SettingRow } from '@wisp/client';
 import type { Shell } from '@wisp/shell';
 import type { Platform } from '@wisp/shell/platform';
 import { loadPlatformStyles, type Toaster } from '@wisp/ui';
@@ -18,6 +18,10 @@ import { followBars } from './bars.ts';
 import { followFocus } from './keyboard.ts';
 import type { NativeBridge } from './bridge.ts';
 import { pluginUis as plugins } from './plugins.ts';
+import { askNotifyOnce, onNewTask, phoneWatch, type PhoneWatch } from './watch.ts';
+
+type WatchFn = (a: { title: string; text: string }) => Promise<unknown>;
+let watching: PhoneWatch | undefined;
 
 
 /** Settings (an overlay view, with every plugin's panes) and the notifier, on each shell the app runs. */
@@ -35,10 +39,44 @@ function extend(shell: Shell, toaster: Toaster, platform: Platform): () => void 
   // the phone apps' Settings: the platform's pages, without the keyboard-only pane (frame.tsx offeredPanes)
   shell.register(shellSettingsUi({ panes: paneEntries, t: (key, vars) => shell.client.i18n.t(key, vars), phone: platform.phone }));
   const home = shell.pluginClient('wisp.shell-home');
-  const stopNotify = home ? startNotifier({ client: home, platform, toast: toaster, nav: shell.nav, focused: () => inFront(document) }) : undefined;
+  // the native side keeps the app alive while a task on this computer is still to be heard from, and the first task you
+  // start asks for notifications (R2-02, ADR-0178); listed by exposePlugins only where the Android app has it
+  const t = (key: string, vars?: Readonly<Record<string, string | number>>): string => shell.client.i18n.t(key, vars);
+  const watchFn = (window as { Capacitor?: { Plugins?: Record<string, Record<string, unknown> | undefined> } }).Capacitor?.Plugins?.['WispSsh']?.['watchTasks'] as WatchFn | undefined;
+  // one for the app, not one per shell: a switch stops the old computer's notifier (0) and starts the new one's, and the
+  // old one's delayed stop must not let go of what the new one holds
+  const onWatching = watchFn
+    ? (watching ??= phoneWatch({
+        watch: (title, text) => watchFn({ title, text }),
+        name: () => {
+          const home = untracked(shell.client.home);
+          const name = shell.client.peers.name(home);
+          return name === home ? '' : name; // peers.name falls back to the bare id
+        },
+        t,
+        timeout: (ms, fn) => shell.client.scope.timeout(ms, fn),
+      }))
+    : undefined;
+  const askOnce =
+    home && platform.phone
+      ? askNotifyOnce({
+          permission: () => platform.notifyPermission(),
+          request: () => platform.requestNotify(),
+          why: () => toaster.show(t('phone.notify.why')),
+          setting: () => home.entities.peek<SettingRow>('setting', entityKey(home.home, 'settings.notify'))?.value,
+          turnOn: () => void home.run(setSetting, { peer: home.home, key: 'settings.notify', value: 'on' }).catch(() => undefined),
+          storage: globalThis.localStorage,
+        })
+      : undefined;
+  const stopAsk = askOnce ? onNewTask(shell.client.commands.pending(), () => void askOnce()) : undefined;
+  const stopNotify = home ? startNotifier({ client: home, platform, toast: toaster, nav: shell.nav, focused: () => inFront(document), ...(onWatching && { onWatching: onWatching.set }) }) : undefined;
+  // the computer's peer added or renamed after the count came: its name in the words (they read its id at first)
+  const stopWords = onWatching ? effect(() => (shell.client.peers.list()(), untracked(() => onWatching.refresh()))) : undefined;
   return () => {
     stopPanes();
     stopNotify?.();
+    stopAsk?.();
+    stopWords?.();
   };
 }
 

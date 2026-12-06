@@ -9,7 +9,7 @@
 
 import { peerId, untracked, type Client, type FetchLike, type PeerConfig, type PeerId, type Scope } from '@wisp/client';
 import type { Computer, NativeBridge } from './bridge.ts';
-import { bridgeTransport } from './transport.ts';
+import { bridgeTransport, releaseHold } from './transport.ts';
 
 // @wisp/client's own rule for a peer id (ids.ts isPeerId, not exported)
 const isPeerId = (s: string): boolean => /^[A-Za-z0-9._-]+$/.test(s);
@@ -140,6 +140,7 @@ export function followComputers(client: Client_, bridge: NativeBridge, scope: Sc
     bridge.onTunnel((e) => {
       const entry = current.get(e.id);
       if (e.state !== 'ready' || !entry) return;
+      releaseHold(e.id); // signed in with the password, or back on its own: the sync may reach it again
       const kind = client.peers.status(entry.peer)().kind;
       if (kind !== 'asleep' && kind !== 'waking') client.peers.reconnect(entry.peer);
     }),

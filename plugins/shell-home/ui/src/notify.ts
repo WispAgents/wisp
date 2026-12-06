@@ -98,6 +98,15 @@ export interface NotifierDeps {
   readonly nav?: () => Nav;
   /** wisp is in front (the window has focus, the app is in the foreground) */
   readonly focused: () => boolean;
+  /** how many of the open computer's tasks are still to be heard from (`watched`), each time that changes: the phone app keeps itself alive in
+   *  the background while there are any, so this notifier is still here when they end or ask (ADR-0178) */
+  readonly onWatching?: (n: number) => void;
+}
+
+/** A task wisp should still tell you about: running, or asking or waiting on an approval (an answer sends it on). Not
+ *  a subagent: its lead is the task the list shows, and it runs while they do (the phone said 3 for 1 working). */
+export function watched(r: TaskRow | undefined): boolean {
+  return !!r && !r.archived && !r.parentId && (r.state === 'running' || asking(r));
 }
 
 /** Follows every task row; tells you when one finishes or asks, unless you're looking at it. */
@@ -105,6 +114,17 @@ export function startNotifier(d: NotifierDeps): () => void {
   const { client } = d;
   const t: T = (k, v) => client.t(k, v);
   const rows = new Map<EntityKey, { prev: TaskRow | undefined; stop: () => void }>();
+  const live = new Set<EntityKey>(); // the rows `watched` says are still to be heard from
+  let told = -1;
+  // only the computer this shell has open: the store keeps other computers' rows too (All computers, the last one open),
+  // and the phone's words say "on <this computer>" (a Mac's running task held the app on the cloud computer)
+  const mine = `${String(client.home)}:`;
+  const count = (key: EntityKey, row: TaskRow | undefined): void => {
+    if (watched(row) && String(key).startsWith(mine)) live.add(key);
+    else live.delete(key);
+    if (live.size !== told && d.onWatching) untracked(() => d.onWatching?.((told = live.size)));
+  };
+  let first = true; // the first pass: say 0 once when there are no rows at all
   const target = (key: EntityKey): Target => ({ to: 'main', main: { kind: 'task', id: key as string as SessionId } });
   // a crew member's name, from the crew's rows (`{id, name, body}`)
   const member = (id: string): string | undefined => {
@@ -130,6 +150,7 @@ export function startNotifier(d: NotifierDeps): () => void {
     const cell = { prev: flatRow(client.entities.peek<unknown>(SESSION, key)), stop: () => {} };
     cell.stop = effect(() => {
       const next = flatRow(client.entities.row<unknown>(SESSION, key)());
+      count(key, next);
       // the first run only records where the row is: a reload doesn't announce every task again
       const prev = cell.prev;
       cell.prev = next;
@@ -143,8 +164,10 @@ export function startNotifier(d: NotifierDeps): () => void {
     const keys = new Set(client.entities.keys(SESSION)());
     // untracked: a row's effect made here must not belong to this one (it would end on the next key change)
     untracked(() => {
-      for (const [k, c] of rows) if (!keys.has(k)) (c.stop(), rows.delete(k));
+      for (const [k, c] of rows) if (!keys.has(k)) (c.stop(), rows.delete(k), count(k, undefined));
       for (const k of keys) if (!rows.has(k)) follow(k);
+      if (first && told < 0) count('' as EntityKey, undefined);
+      first = false;
     });
   });
   const offOpen = d.platform.onOpen((to) => client.navigate({ t: 'openFromToast', target: to }));
@@ -171,6 +194,8 @@ export function startNotifier(d: NotifierDeps): () => void {
     offResume();
     for (const c of rows.values()) c.stop();
     rows.clear();
+    if (live.size > 0) d.onWatching?.(0); // this computer's notifier is gone: nothing is watched for it now
+    live.clear();
   };
 }
 

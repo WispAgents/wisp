@@ -3,7 +3,7 @@
 // sleep closes its eyes. Its glow is its colour's gradient, made per spirit (a unique id).
 import { createEffect, createUniqueId, Match, on, onCleanup, onMount, Show, Switch, type JSX } from 'solid-js';
 import { animateOnScreen, refreshOnScreen } from '../core/on-screen.ts';
-import { parseSpirit, spiritHash, type SpiritMood, type SpiritParts } from './spirit-code.ts';
+import { parseSpirit, type SpiritMood, type SpiritParts } from './spirit-code.ts';
 
 /** Where each body's head starts (its top), so extras sit on it. */
 const TOP: Readonly<Record<SpiritParts['shape'], number>> = { flame: 6, blob: 12, ghost: 13, drop: 8, star: 10, bean: 12 };
@@ -116,7 +116,6 @@ export function Spirit(props: SpiritProps): JSX.Element {
     ),
   );
   const behind = (): boolean => BEHIND.has(p().extra);
-  const blink = (): string => `${(spiritHash(props.code || (props.seed ?? '')) % 50) / 10}s`; // they don't all blink together
   return (
     <svg
       ref={(el) => (svg = el)}
@@ -125,7 +124,6 @@ export function Spirit(props: SpiritProps): JSX.Element {
       data-shape={p().shape}
       data-mood={props.mood ?? 'idle'}
       viewBox="0 0 64 64"
-      style={{ '--k-blink': blink() }}
       role={props.label ? 'img' : undefined}
       aria-label={props.label}
       aria-hidden={props.label ? undefined : 'true'}

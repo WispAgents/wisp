@@ -24,6 +24,7 @@ import { COMPUTERS_VIEW } from '@wisp/shell/pure';
 import type { Computer } from './bridge.ts';
 import type { StorageLike } from './migrate.ts';
 import { peerMap, PHONE } from './peers.ts';
+import { releaseHold } from './transport.ts';
 
 export const LAUNCHED = 'wisp.phone.launched';
 
@@ -91,7 +92,10 @@ export function createLauncher(o: LauncherOptions): Launcher {
       return true;
     }
     // not connected: its row pends, Current stays on the computer that works until this one does
-    if (now === 'unreachable') o.client.peers.reconnect(c.peer);
+    if (now === 'unreachable') {
+      releaseHold(c.id); // you asked for it: a computer held after failing (R2-08) is tried now
+      o.client.peers.reconnect(c.peer);
+    }
     if (now === 'asleep') o.client.peers.wake(c.peer).catch(() => {}); // its row says why if it doesn't wake
     pending(c.peer);
     // an unreachable one asked again is connecting by now; if it still reads its old failure, that isn't this attempt's

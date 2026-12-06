@@ -21,6 +21,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   showing a loading state instead of "No tasks yet" while they come.
 - **Android app: SSH no longer briefly swaps out Android's own crypto provider**, which could break the app's secure
   connections if a page loaded at that moment.
+- **Android app: you hear when a cloud task finishes, even with wisp in the background.** While a task on the opened
+  cloud computer is running or waiting for you, wisp stays up with a "Watching 1 task on Your cloud wisp" notice, and
+  taps on its notifications open the task. It asks for notification permission the first time you send a task, and
+  goes away once nothing is left to watch.
+- **Phone app: idle crew faces cost almost nothing.** Faces in lists and cards now only blink now and then; three on
+  screen used about 1,140 CPU ticks per 10 s on the emulator, now about 180.
+- **Phone app: a computer that can't be reached or wants a password stops being retried in a loop.** One that wants
+  your password (or refused it) waits until you act; one that never answered waits 1, then 5, then 15 minutes. The
+  background notice says *Connecting* only while it really is connecting.
+- **Phone app: tapping a changed file in an answer opens its diff**, and the *Open in editor* links that did nothing on
+  a phone are gone (iPhone look too).
+- **iPhone app: the Add computer sheet fits on small screens**, with the Add button in view and iOS-style form rows.
+- **Phone app: signing in to an SSH computer is quicker to follow.** The password field is focused when the dialog
+  opens, it says *Signing in…* at once, a wrong password is reported in about 4 seconds instead of 34, and the bottom
+  bar no longer rides above the keyboard.
 
 ## [1.0.0-alpha.29] - 2026-12-06
 

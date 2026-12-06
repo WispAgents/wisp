@@ -27,6 +27,7 @@ import type { ContextMenuProps } from './Menu.tsx';
 import type { SelectOption } from './Select.tsx';
 import { bound } from './lazy-part.ts';
 import { usePlatform } from '../platform/PlatformLook.tsx';
+import { markRoot } from '../platform/root-mark.ts';
 import { contextPlace, detentAfter, detentsOf, phoneRows, rowsHeight, SELECT_VALUE, tipPlace, TIP_MS, type Detent, type PhoneRow } from './phone-math.ts';
 import { bindSheetDrag } from '../gestures/bind-vertical.ts';
 import { all, listen } from '../gestures/bind.ts';
@@ -540,11 +541,16 @@ export const isAlert = (o: Pick<PhoneSurface, 'kind' | 'role' | 'size'>): boolea
  * dialog's); a sheet gets the twin's name the gesture registry reads (`ui.sheet.close`) on its × whatever its part,
  * the iOS detents (`data-detent`, opening at the first; a tap on the grabber steps them) and the drag. Returns the stop. */
 export function phoneSurface(el: HTMLElement, o: PhoneSurface): () => void {
+  // R2-12: a dialog's field brings the keyboard up, the page shrinks over it, and the navigation bar rode on the
+  // keyboard under the scrim: it hides while an Android dialog (an alert too: the SSH password one) is up
+  // (body[data-dialog], android.css)
+  const hideNav = o.kind === 'dialog' && o.look === 'android' && !o.bare && o.place !== 'top';
   if (isAlert(o)) {
     el.setAttribute('data-alert', '');
-    return () => undefined;
+    return hideNav ? markRoot('data-dialog') : () => undefined;
   }
   if (o.kind === 'dialog') {
+    if (hideNav) return markRoot('data-dialog');
     if (o.look === 'android' || o.bare || o.place === 'top') return () => undefined;
     el.setAttribute('data-kit', 'sheet');
     el.parentElement?.setAttribute('data-sheet', '');

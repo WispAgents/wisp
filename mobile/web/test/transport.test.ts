@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { PeerDown, type Frame } from '@wisp/client';
-import { bridgeTransport, gridAsleep } from '../src/transport.ts';
+import { bridgeTransport, gridAsleep, HOLD_MS, releaseHold } from '../src/transport.ts';
 import { fakeBridge, fakeServer, welcome } from './helpers.ts';
 
 const params = { client_id: 'c1', proto_min: '2', proto_max: '2' };
@@ -177,4 +177,70 @@ test('mediaUrl: a tunnel gives its local address; the grid signs every path aske
 
   srv.reply = (r) => (r.url.endsWith('/_grid/media') ? { status: 401, body: '{}' } : undefined);
   await assert.rejects(gt.mediaUrl?.('/api/uploads/u1', signal) ?? Promise.resolve(), /HTTP 401/);
+});
+
+// R2-08: an SSH computer that refused the phone was asked again every 15–60 s, and one never reached the same, each a
+// new SSH connect in the background. Held now: the sync's retries fail at once with the same reason until you act.
+async function down(t: ReturnType<typeof bridgeTransport>): Promise<string> {
+  try {
+    await first(t.connect(params, new AbortController().signal));
+  } catch (err) {
+    return err instanceof PeerDown ? err.message : String(err);
+  }
+  return 'connected';
+}
+
+test('a_computer_that_wants_a_password_is_not_asked_again_until_you_act', async () => {
+  const bridge = fakeBridge();
+  const refused = 'Authentication failed: the machine refused this phone’s key and the password.';
+  bridge.answers = [new Error(refused)];
+  let now = 1_000;
+  const t = bridgeTransport(bridge, { id: 'held-pw', kind: 'ssh' }, { now: () => now });
+  assert.equal(await down(t), refused);
+  now += 24 * 3600_000;
+  assert.equal(await down(t), refused, 'the same reason, so the row still asks for the password');
+  assert.equal(bridge.connects.length, 1, 'never asked the native side again');
+  releaseHold('held-pw'); // you signed in, opened it, or trusted its key
+  assert.equal(await down(t), refused);
+  assert.equal(bridge.connects.length, 2);
+});
+
+test('a_computer_never_reached_waits_longer_each_time_and_one_that_answered_keeps_the_usual_backoff', async () => {
+  const bridge = fakeBridge();
+  bridge.answers = [new Error('Timed out reaching 10.255.255.1:22.')];
+  let now = 1_000;
+  const t = bridgeTransport(bridge, { id: 'held-far', kind: 'ssh' }, { now: () => now });
+  await down(t);
+  now += (HOLD_MS[0] ?? 0) - 1;
+  await down(t);
+  assert.equal(bridge.connects.length, 1, 'held for the first minute');
+  now += 1;
+  await down(t);
+  assert.equal(bridge.connects.length, 2);
+  now += (HOLD_MS[1] ?? 0) - 1;
+  await down(t);
+  assert.equal(bridge.connects.length, 2, 'then five minutes');
+
+  const srv = fakeServer();
+  const b2 = fakeBridge();
+  b2.answers = [{ kind: 'ssh', port: 5003, token: 't', name: 'Mac' }, new Error('Timed out reaching mac:22.')];
+  const t2 = bridgeTransport(b2, { id: 'answered-once', kind: 'ssh' }, { fetch: srv.fetch, now: () => now });
+  const ctl = new AbortController();
+  const f = first(t2.connect(params, ctl.signal));
+  await new Promise((r) => setImmediate(r));
+  srv.streams.at(-1)?.frame(null, welcome());
+  await f;
+  ctl.abort();
+  await down(t2);
+  await down(t2);
+  assert.equal(b2.connects.length, 3, 'away for now, not held: every retry asks');
+});
+
+test('a_grid_computer_is_never_held', async () => {
+  const bridge = fakeBridge();
+  bridge.answers = [new Error('Signed out of wisp Cloud: sign in to the grid again')];
+  const t = bridgeTransport(bridge, { id: 'held-grid', kind: 'grid' }, { now: () => 5 });
+  await down(t);
+  await down(t);
+  assert.equal(bridge.connects.length, 2);
 });

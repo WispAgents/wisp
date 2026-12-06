@@ -41,6 +41,13 @@ final class Reach {
         return out;
     }
 
+    /** {@link #ids} with each tunnel's state (connecting, ready): the service says Connecting until one is up (R2-08). */
+    synchronized Map<String, String> states() {
+        Map<String, String> out = new java.util.LinkedHashMap<>();
+        for (Map.Entry<String, Tunnel> e : tunnels.entrySet()) if (!"failed".equals(e.getValue().state())) out.put(e.getKey(), e.getValue().state());
+        return out;
+    }
+
     /** The host key `id`'s last connect refused (for Trust the new key), or null. */
     synchronized String refusedKey(String id) {
         Tunnel t = tunnels.get(id);

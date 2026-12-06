@@ -58,6 +58,8 @@ export function answerContext(h: AnswerHost): BlockContext {
   return {
     // a task's answers show as they are: no rise, no count-up, every time the task opens (owner, 2026-11-21)
     reveal: false,
+    // a phone has no editor to open a file in (MOB-06): its rows open the diff, no Open in editor (R2-09)
+    ...(shell.platform.phone && { phone: true }),
     // a .env file's values in a code or diff block: masked, revealed per task for the tab's life (env-reveal.ts)
     ...(h.env && { env: h.env }),
     ...(h.changes && { changes: h.changes }),
@@ -97,7 +99,8 @@ export function answerContext(h: AnswerHost): BlockContext {
       const r = shell.client.entities.peek<{ body?: { cwd?: string; ext?: Record<string, { path?: string } | undefined> }; summary?: { cwd?: string } }>(SESSION, key);
       const dir = String(r?.body?.ext?.['wisp.worktrees']?.path ?? r?.body?.cwd ?? r?.summary?.cwd ?? '');
       const editor = String(shell.client.entities.peek<{ value?: unknown }>('setting', entityKey(peer, 'settings.editor'))?.value ?? '');
-      const url = peer === home ? fileUrl(editor, dir, path, line) : undefined;
+      // a phone has no editor: an editor link there failed silently (R2-09); its Changes pane shows the file
+      const url = peer === home && !shell.platform.phone ? fileUrl(editor, dir, path, line) : undefined;
       if (url) shell.platform.openExternal(url);
       else h.openChanges();
     },

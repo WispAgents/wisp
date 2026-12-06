@@ -65,9 +65,14 @@ function FileItem(props: { readonly f: FileRow; readonly i: number }): JSX.Eleme
   const toggle = (): void => {
     if (props.f.diff) setOpen(!open());
   };
+  // a phone's tap on the row is its diff: folded open when captured, else the task's changes (R2-09)
+  const tap = (): void => {
+    if (props.f.diff || !ctx.phone) toggle();
+    else ctx.openFile?.(props.f.path);
+  };
   return (
     <li data-kit="cb-file" data-part="block.files.item" data-open={flag(open())} data-has-diff={flag(props.f.diff !== undefined)} style={styleOf({ '--k': props.i })}>
-      <div data-kit="cb-file-row" data-part="block.files.row" onClick={toggle}>
+      <div data-kit="cb-file-row" data-part="block.files.row" onClick={tap}>
         <ChangeBadge part="block.files.change" mark={props.f.mark} kind={props.f.kind} />
         <PathText part="block.files.path" path={props.f.path} />
         <Counts part="block.files.counts" add={props.f.add} del={props.f.del} />
@@ -75,7 +80,7 @@ function FileItem(props: { readonly f: FileRow; readonly i: number }): JSX.Eleme
           <Show when={props.f.diff}>
             <IconButton size="xs" icon="chevron" label={open() ? t('block.files.hideDiff') : t('block.files.showDiff')} expanded={open()} onClick={(e) => (e.stopPropagation(), toggle())} part="block.files.toggle" />
           </Show>
-          <Show when={ctx.openFile}>
+          <Show when={ctx.phone ? undefined : ctx.openFile}>
             {(openFile) => <IconButton size="xs" icon="external" label={t('block.content.openFile')} onClick={(e) => (e.stopPropagation(), openFile()(props.f.path))} part="block.files.open" />}
           </Show>
         </span>

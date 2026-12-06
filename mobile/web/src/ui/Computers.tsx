@@ -15,6 +15,7 @@ import { Button, Dialog, IconButton, EmptyState, Field, Icon, Input, ListRow, Me
 import type { Tone } from '@wisp/tokens';
 import { addSheet, alreadySaved, keyChanged, manualComputer, needsStay, scanOutcome, type AddressError, type NewSsh } from '../add.ts';
 import { sshFailure, type Computer, type NativeBridge } from '../bridge.ts';
+import { releaseHold } from '../transport.ts';
 import { computerRows, rowWhy, stateOf, type ComputerRow, type ComputerState } from '../computers.ts';
 import type { Launcher } from '../launch.ts';
 import { peerMap } from '../peers.ts';
@@ -136,7 +137,10 @@ function Row(props: {
   const trust = (fp: string): void => {
     setAsking(false); // the dialog goes at once; the row shows Connecting as the peer tries again
     props.deps.bridge.trustHostKey(props.row.id, fp).then(
-      () => props.client.peers.reconnect(props.row.peer),
+      () => {
+        releaseHold(props.row.id); // the new key is trusted: try it now (R2-08 held it)
+        props.client.peers.reconnect(props.row.peer);
+      },
       () => props.deps.toast?.error(props.t('phone.key.failed')),
     );
   };
@@ -156,14 +160,16 @@ function Row(props: {
             {' · '}
             {changed()
               ? props.t('phone.key.changed')
-              : why()
+              : signingIn()
+                ? props.t('phone.password.signingIn')
+                : why()
                 ? props.t(`phone.why.${why()?.kind}`, { reason: why()?.reason ?? '' })
                 : props.row.current
                   ? props.t('phone.computer.current', { via: props.t(`phone.via.${props.row.via}`) })
                   : props.t(`phone.via.${props.row.via}`)}
           </>
         }
-        {...(changed() || why() ? { subTone: 'warn' as const } : props.row.current ? { subTone: 'accent-ink' as const } : {})}
+        {...(changed() || (why() && !signingIn()) ? { subTone: 'warn' as const } : props.row.current ? { subTone: 'accent-ink' as const } : {})}
         current={props.row.current}
         strong={props.row.current}
         actions={
@@ -188,8 +194,11 @@ function Row(props: {
         size="sm"
         part="phone.computer.password"
         title={props.t('phone.password.title', { name: props.row.name })}
-        description={props.t('phone.password.how')}
+        // the tap's answer at once, while the computer is asked (R2-12)
+        description={props.t(signingIn() ? 'phone.password.signingIn' : 'phone.password.how')}
         open={asked()}
+        // the field, so the keyboard comes up with it (followFocus asks the app): it opened on the dialog (R2-12)
+        initialFocus={() => document.querySelector<HTMLElement>("input[data-part='phone.computer.password-input'], [data-part='phone.computer.password-input'] input")}
         onOpenChange={(o) => (o ? setAsked(true) : closePassword())}
         footer={
           <>
@@ -332,7 +341,8 @@ function AddSheet(props: {
     props.add(r.computer);
   };
   return (
-    <Sheet title={props.t('phone.add.title')} open={props.open} onOpenChange={(o) => (o ? props.onOpenChange(true) : close())} part="phone.add">
+    // a form: it opens large (as a dialog drawn as a sheet does), so Add is on screen on an iPhone SE too (R2-11)
+    <Sheet title={props.t('phone.add.title')} open={props.open} onOpenChange={(o) => (o ? props.onOpenChange(true) : close())} part="phone.add" detents={['large']}>
       <Show when={layout().scan}>
         <Section title={props.t('phone.add.scanTitle')} description={props.t('phone.add.scanHow')}>
           <Button variant="primary" icon="camera" loading={scanning()} part="phone.add.scan" onClick={scan}>

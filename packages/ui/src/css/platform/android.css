@@ -77,6 +77,8 @@
     padding-bottom: var(--safe-bottom);
     background: var(--surface-c2);
   }
+  /* R2-12: under a dialog the bar would ride the keyboard (the page shrinks over it): hidden, its space kept */
+  :root[data-platform='android'] body[data-dialog] [data-kit='nav-bar'] { visibility: hidden; }
   :root[data-platform='android'] [data-kit='nav-item'] {
     flex: 1 1 0;
     min-width: 0;

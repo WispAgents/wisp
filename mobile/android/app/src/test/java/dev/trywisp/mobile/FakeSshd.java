@@ -54,7 +54,8 @@ final class FakeSshd implements AutoCloseable {
             passwordTries.incrementAndGet();
             return password != null && password.equals(pw);
         });
-        sshd.setKeyboardInteractiveAuthenticator(null);
+        sshd.setKeyboardInteractiveAuthenticator(null); // on with keyboardInteractive(): PAM's way of asking
+
         sshd.setPublickeyAuthenticator((user, key, session) -> {
             keyTries.incrementAndGet();
             return authorized.contains(line(key));
@@ -62,6 +63,21 @@ final class FakeSshd implements AutoCloseable {
         sshd.setForwardingFilter(AcceptAllForwardingFilter.INSTANCE);
         sshd.setCommandFactory((channel, command) -> new Cmd(command));
         sshd.start();
+    }
+
+    /** Also asks for the password through keyboard-interactive (macOS and PAM sshds), counted in passwordTries. */
+    FakeSshd keyboardInteractive() {
+        sshd.setKeyboardInteractiveAuthenticator(new org.apache.sshd.server.auth.keyboard.DefaultKeyboardInteractiveAuthenticator());
+        return this;
+    }
+
+    /** Only keyboard-interactive (and keys): a server that offers no "password" method. */
+    FakeSshd keyboardInteractiveOnly() {
+        keyboardInteractive();
+        sshd.setUserAuthFactories(java.util.List.of(
+            org.apache.sshd.server.auth.keyboard.UserAuthKeyboardInteractiveFactory.INSTANCE,
+            org.apache.sshd.server.auth.pubkey.UserAuthPublicKeyFactory.INSTANCE));
+        return this;
     }
 
     int port() {

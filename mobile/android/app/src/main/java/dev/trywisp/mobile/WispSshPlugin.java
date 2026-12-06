@@ -46,7 +46,7 @@ public class WispSshPlugin extends Plugin {
         ev.put("state", state);
         ev.put("line", line);
         p.notifyListeners("tunnel", ev);
-        if ("failed".equals(state)) p.restay(); // a tunnel that gave up holds nothing
+        p.restay(); // a tunnel that gave up holds nothing; one that came up turns Connecting into Connected (R2-08)
     });
     private static volatile boolean serving; // TunnelService started for v2's computers
     private String template; // assets/wisp/bootstrap.sh
@@ -445,7 +445,8 @@ public class WispSshPlugin extends Plugin {
         }
         reach.stopAll();
         serving = false;
-        stayFor = "";
+        stayFor = null;
+        watchTitle = ""; // swiped away: the page that watched is gone
     }
 
     // ---- v2: the bundle reaches every computer at once ----
@@ -629,38 +630,45 @@ public class WispSshPlugin extends Plugin {
         return template;
     }
 
-    // The foreground service, as Stay says: an SSH computer without push connected, and the user's
-    // Stay connected switch on (v1 ran it whenever a computer was connected). Its notification names
-    // the computer when there is one, else says how many.
-    private static volatile String stayFor = "";
+    // The foreground service, as Stay says: while the page watches tasks on the computer it has open (watchTasks), or
+    // an SSH computer without push is held with the user's Stay connected switch on (v1 ran it whenever a computer was
+    // connected). Its notification says which, in true words: Connecting until a tunnel is up (R2-08).
+    private static volatile Stay.Notice stayFor;
+    private static volatile String watchTitle = "";
+    private static volatile String watchText = "";
+
+    // The page's tasks on the computer it has open: running, asking, waiting on an approval (ADR-0178). Its words
+    // ('' when none is left): *Watching 1 task on Your cloud wisp*. Called while the app is in front when a task starts
+    // (a foreground service can't start from behind); ending one from behind is fine.
+    @PluginMethod
+    public void watchTasks(PluginCall call) {
+        watchTitle = call.getString("title", "");
+        watchText = call.getString("text", "");
+        restay();
+        call.resolve();
+    }
 
     private void restay() {
-        java.util.List<org.json.JSONObject> held = new java.util.ArrayList<>();
+        java.util.Map<org.json.JSONObject, String> held = new java.util.LinkedHashMap<>();
         try {
             Computers cs = computers();
-            for (String id : reach.ids()) held.add(cs.get(id));
+            for (java.util.Map.Entry<String, String> e : reach.states().entrySet()) {
+                org.json.JSONObject c = cs.get(e.getKey());
+                if (c != null) held.put(c, e.getValue());
+            }
         } catch (Exception ignored) {
             // nothing readable: nothing to hold
         }
-        boolean need = Stay.needed(stayConnected(), held);
-        String name = "";
-        if (need) {
-            int n = 0;
-            for (org.json.JSONObject c : held) if (c != null && "ssh".equals(c.optString("kind")) && !c.optBoolean("push", false)) {
-                n++;
-                name = c.optString("name", "");
-            }
-            if (n > 1) name = n + " computers";
-        }
+        Stay.Notice want = Stay.decide(stayConnected(), watchTitle, watchText, held);
         synchronized (WispSshPlugin.class) {
             // TunnelService.isRunning: a start refused in the background is tried again here (on resume)
-            if (need && (!serving || !TunnelService.isRunning() || !name.equals(stayFor))) {
+            if (want != null && (!serving || !TunnelService.isRunning() || !want.equals(stayFor))) {
                 serving = true;
-                stayFor = name;
-                TunnelService.start(getContext(), name);
-            } else if (!need && serving) {
+                stayFor = want;
+                TunnelService.start(getContext(), want.title, want.text);
+            } else if (want == null && serving) {
                 serving = false;
-                stayFor = "";
+                stayFor = null;
                 if (tunnel == null && cloudOrigin == null) TunnelService.stop(getContext()); // v1's page holds its own
             }
         }

@@ -485,6 +485,25 @@
   :root[data-platform='ios'] [data-kit='sheet'] > [data-kit='dialog-body'] [data-kit='section'][data-action] { margin-left: var(--space-0); margin-right: var(--space-0); }
   :root[data-platform='ios'] [data-kit='sheet'] [data-kit='section'][data-action] > [data-kit='section-body'] { background: var(--surface-grouped-2); }
   :root[data-platform='ios'] [data-kit='sheet'] [data-kit='section'][data-action] > [data-kit='section-body'] [data-kit='input'] { background: var(--surface-grouped-1); }
+  /* R2-11: in a sheet the form is iOS form rows, not filled fields in a grey cell: each field one 44 pt row, its label
+     leading and the field filling the rest with no fill of its own, inset separators between rows, a hint or error
+     under its row in the footnote. Shorter, so Add computer fits an iPhone SE. */
+  :root[data-platform='ios'] [data-kit='sheet'] [data-kit='section'][data-action] > [data-kit='section-body'] { gap: var(--space-0); padding: var(--space-0); }
+  :root[data-platform='ios'] [data-kit='sheet'] [data-kit='section'][data-action] [data-kit='field'] {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    column-gap: var(--space-6);
+    row-gap: var(--space-0);
+    padding: var(--space-0) var(--inset);
+  }
+  :root[data-platform='ios'] [data-kit='sheet'] [data-kit='section'][data-action] [data-kit='field'] + [data-kit='field'] { background: linear-gradient(var(--outline), var(--outline)) right top / calc(100% - var(--inset)) var(--hairline) no-repeat; }
+  :root[data-platform='ios'] [data-kit='sheet'] [data-kit='section'][data-action] [data-kit='field-label'] { padding: var(--space-0); font: var(--type-body); color: var(--on-surface); }
+  :root[data-platform='ios'] [data-kit='sheet'] [data-kit='section'][data-action] [data-kit='field'] > [data-kit='input'] { height: var(--row-h-1); padding: var(--space-0); background: transparent; text-align: start; }
+  :root[data-platform='ios'] [data-kit='sheet'] [data-kit='section'][data-action] [data-kit='field'] > [data-kit='input']:focus { background: transparent; box-shadow: none; }
+  :root[data-platform='ios'] [data-kit='sheet'] [data-kit='section'][data-action] [data-kit='field'] > [data-kit='input'][aria-invalid='true'] { box-shadow: none; }
+  :root[data-platform='ios'] [data-kit='sheet'] [data-kit='section'][data-action] [data-kit='field-hint'],
+  :root[data-platform='ios'] [data-kit='sheet'] [data-kit='section'][data-action] [data-kit='field-error'] { grid-column: 1 / -1; padding: var(--space-0) var(--space-0) var(--space-4); }
   :root[data-platform='ios'] [data-kit='section-action'] { display: flex; flex-direction: column; padding: var(--space-7) var(--space-0) var(--space-0); }
   :root[data-platform='ios'] [data-kit='section-action'] > [data-kit='button'] { width: 100%; }
   /* the separator starts at the text, as a table's inset separator */

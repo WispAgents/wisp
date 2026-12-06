@@ -66,4 +66,28 @@ describe('files block', () => {
     const nb = rule("[data-part='block.files.path'] > [data-kit='cb-dir'] + [data-kit='cb-base']");
     for (const decl of ['flex: none', 'max-width: calc(100% - 2ch)']) expect(nb).toContain(decl);
   });
+
+  // R2-09: on a phone a file row's tap only revealed an ↗ *Open in editor* that failed silently (no editor there). On
+  // a phone (ctx.phone) the tap opens its diff, folded open when captured, else through openFile (the Changes pane),
+  // and no Open in editor shows; the desktop keeps it.
+  test('on_a_phone_a_file_row_tap_opens_its_diff_and_there_is_no_open_in_editor', () => {
+    const opened: string[] = [];
+    const files = { type: 'files', items: [{ path: 'r2qa-name.txt', change: 'added' }] };
+    mount(() => <Answer blocks={[files]} ctx={{ phone: true, openFile: (p: string) => void opened.push(p) }} />);
+    expect(part('block.files.open'), 'no Open in editor on a phone').toBeNull();
+    part('block.files.row')?.click();
+    expect(opened).toEqual(['r2qa-name.txt']);
+  });
+
+  test('on_the_desktop_the_row_keeps_open_in_editor', () => {
+    const files = { type: 'files', items: [{ path: 'a.ts', change: 'added' }] };
+    mount(() => <Answer blocks={[files]} ctx={{ openFile: () => {} }} />);
+    expect(part('block.files.open')).not.toBeNull();
+  });
+
+  test('a_diff_block_on_a_phone_has_no_open_in_editor_foot', () => {
+    const diff = { type: 'diff', file: 'a.ts', before: 'x', after: 'y' };
+    mount(() => <Answer blocks={[diff]} ctx={{ phone: true, openFile: () => {} }} />);
+    expect(part('block.diff.open')).toBeNull();
+  });
 });

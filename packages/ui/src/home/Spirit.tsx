@@ -5,7 +5,7 @@
 import { Match, Show, Switch, createEffect, createUniqueId, on, onCleanup, onMount, type JSX } from 'solid-js';
 import { animateOnScreen, refreshOnScreen } from '../core/on-screen.ts';
 import type { KitProps } from '../core/props.ts';
-import { BEHIND, BODY, TOP, blinkDelay, parseSpirit, type SpiritParts } from './spirit-shape.ts';
+import { BEHIND, BODY, TOP, parseSpirit, type SpiritParts } from './spirit-shape.ts';
 
 export type SpiritState = 'idle' | 'live' | 'asks' | 'sleep';
 
@@ -126,7 +126,6 @@ export function Spirit(props: SpiritProps): JSX.Element {
       data-part={props.part ?? 'ui.spirit'}
       data-state={props.state ?? 'idle'}
       data-color={p().color}
-      style={{ '--k-blink': `${blinkDelay(props.code ?? props.seed ?? '')}s` }}
       role={props.label ? 'img' : undefined}
       aria-label={props.label}
       aria-hidden={props.label ? undefined : 'true'}

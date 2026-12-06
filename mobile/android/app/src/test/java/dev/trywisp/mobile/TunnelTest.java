@@ -84,6 +84,32 @@ public class TunnelTest {
         }
     }
 
+    // R2-12: a wrong password took 33 s to say so. sshj sent it again through keyboard-interactive after the server
+    // refused it, and macOS sshd never answers that second ask: sshj waited out its 30 s timeout. The password goes
+    // once; keyboard-interactive only for a server that offers no "password" method.
+    @Test
+    public void aWrongPasswordIsSentOnceAndKeyboardInteractiveOnlyWhenThereIsNoPasswordMethod() throws Exception {
+        try (FakeSshd sshd = new FakeSshd("hunter2", FakeSshd.ec()).keyboardInteractive()) {
+            List<String> lines = new CopyOnWriteArrayList<>();
+            Tunnel tn = Reach.tunnel("127.0.0.1", sshd.port(), "me", "wrong", sshd.wispPort, "#!/bin/sh", FakeSshd.ec(), new HostTrust(new HostTrust.MapKnown(), sshd.fingerprint()), lines::add);
+            tn.start();
+            waitFor(lines, "@@wisp fail");
+            assertEquals("failed", tn.state());
+            assertTrue(String.join("\n", lines), lines.stream().anyMatch(l -> l.startsWith("@@wisp fail ssh Authentication failed")));
+            assertEquals("the password went once", 1, sshd.passwordTries.get());
+            tn.stop();
+        }
+        try (FakeSshd sshd = new FakeSshd("hunter2", FakeSshd.ec()).keyboardInteractiveOnly()) {
+            List<String> ok = new CopyOnWriteArrayList<>();
+            Tunnel tn = Reach.tunnel("127.0.0.1", sshd.port(), "me", "hunter2", sshd.wispPort, "#!/bin/sh", FakeSshd.ec(), new HostTrust(new HostTrust.MapKnown(), sshd.fingerprint()), ok::add);
+            tn.start();
+            waitFor(ok, "@@wisp open", 1);
+            assertEquals(String.join("\n", ok), "ready", tn.state());
+            assertEquals("asked through keyboard-interactive", 1, sshd.passwordTries.get());
+            tn.stop();
+        }
+    }
+
     // A key kept from an earlier connect, and the computer now shows another: refused with
     // *This computer's key changed* and the new fingerprint, nothing sent. Trust the new key (after
     // the page's confirmation) keeps the new one and the next connect goes through.

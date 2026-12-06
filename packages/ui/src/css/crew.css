@@ -21,8 +21,15 @@
   [data-kit='spirit-scan'], [data-kit='spirit-beacon'] { fill: var(--k-sp-a); }
   [data-kit='spirit-horns'] { fill: var(--k-sp-b); }
   [data-kit='spirit'] [data-kit^='spirit-'] { transform-box: fill-box; transform-origin: center; }
-  [data-kit='spirit'][data-mood='idle'] [data-kit='spirit-float'] { animation: k-sp-breathe 4.8s var(--ease) infinite; transform-origin: 50% 90%; }
-  [data-kit='spirit']:not([data-mood='sleep']) [data-kit='spirit-eyes'] { animation: k-sp-blink 5.5s infinite; animation-delay: var(--k-blink, 0s); }
+  /* R2-06: idle and asleep, the whole spirit breathes (a transform on the svg itself: the compositor's, no repaint; part
+     animations repainted every face each frame, ~1.1k CPU ticks per 10 s for three avatars), and it blinks for a moment
+     when Spirit's timer sets data-blink (core/on-screen.ts), not through an endless keyframe */
+  [data-kit='spirit'][data-mood='idle'] { animation: k-sp-breathe 4.8s var(--ease) infinite; transform-origin: 50% 90%; }
+  [data-kit='spirit'][data-mood][data-blink]:not([data-mood='sleep']) [data-kit='spirit-eyes'] { animation: k-sp-blink 0.24s; }
+  /* a list's or a card's face (36 px and under): 3% of it is under a pixel, but a running animation still made the
+     WebView draw every frame (~900 ticks per 10 s for three on the emulator): it only blinks */
+  [data-kit='face'][data-size='xs'] > [data-kit='spirit'], [data-kit='face'][data-size='sm'] > [data-kit='spirit'],
+  [data-kit='face'][data-size='row'] > [data-kit='spirit'], [data-kit='face'][data-size='card'] > [data-kit='spirit'] { animation: none; }
   [data-kit='spirit'][data-mood='live'] { filter: drop-shadow(0 0 var(--space-3) color-mix(in srgb, var(--k-pc) 55%, transparent)); }
   [data-kit='spirit'][data-mood='live'] [data-kit='spirit-float'] { animation: k-sp-float 2.4s ease-in-out infinite; }
   [data-kit='spirit'][data-mood='live'] [data-kit='spirit-pupil'] { animation: k-sp-glance 3.2s ease-in-out infinite; }
@@ -30,10 +37,10 @@
   [data-kit='spirit'][data-mood='live'] [data-kit='spirit-beacon'], [data-kit='spirit'][data-mood='live'] [data-kit='spirit-bolt'] { animation: k-sp-beacon 1.2s ease-in-out infinite; }
   [data-kit='spirit'][data-mood='asks'] [data-kit='spirit-float'] { animation: k-sp-hop 1.6s var(--ease) infinite; transform-origin: 50% 100%; }
   [data-kit='spirit'][data-mood='sleep'] { opacity: 0.8; }
-  [data-kit='spirit'][data-mood='sleep'] [data-kit='spirit-float'] { animation: k-sp-breathe 7s ease-in-out infinite; transform-origin: 50% 90%; }
-  [data-kit='spirit-halo'] { animation: k-sp-halo 3.6s ease-in-out infinite; }
+  [data-kit='spirit'][data-mood='sleep'] { animation: k-sp-breathe 7s ease-in-out infinite; transform-origin: 50% 90%; }
+  [data-kit='spirit'][data-mood='live'] [data-kit='spirit-halo'], [data-kit='spirit'][data-mood='asks'] [data-kit='spirit-halo'] { animation: k-sp-halo 3.6s ease-in-out infinite; }
   @keyframes k-sp-breathe { 0%, 100% { transform: scale(1, 1); } 50% { transform: scale(1.03, 0.97); } }
-  @keyframes k-sp-blink { 0%, 93%, 100% { transform: scaleY(1); } 95% { transform: scaleY(0.1); } }
+  @keyframes k-sp-blink { 0%, 100% { transform: scaleY(1); } 50% { transform: scaleY(0.1); } }
   @keyframes k-sp-float { 0%, 100% { transform: translateY(1px) rotate(-2deg); } 50% { transform: translateY(-2px) rotate(2deg); } }
   @keyframes k-sp-glance { 0%, 20%, 100% { transform: translateX(0); } 35%, 50% { transform: translateX(2px); } 65%, 80% { transform: translateX(-2px); } }
   @keyframes k-sp-scan { from { transform: translateX(0); } to { transform: translateX(16px); } }
@@ -41,7 +48,7 @@
   @keyframes k-sp-hop { 0%, 60%, 100% { transform: translateY(0) scale(1, 1); } 70% { transform: translateY(0) scale(1.06, 0.9); } 82% { transform: translateY(-4px) scale(0.96, 1.05); } }
   @keyframes k-sp-halo { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-1px); } }
   @media (prefers-reduced-motion: reduce) {
-    [data-kit='spirit'] [data-kit^='spirit-'] { animation: none !important; }
+    [data-kit='spirit'], [data-kit='spirit'] [data-kit^='spirit-'] { animation: none !important; }
   }
 
   /* the face: a disc of the member's colour, the spirit a little larger than it */

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { createClient, memoryPersist, type PeerId, type SessionId } from '@wisp/client';
+import { createClient, memoryPersist, signal, untracked, type PeerId, type PluginClient, type SessionId } from '@wisp/client';
 import type { Platform } from '@wisp/shell/platform';
-import { flatRow, noticeFor, notifyOn, NOTIFY_KEY, startNotifier } from '../src/notify.ts';
+import { flatRow, noticeFor, notifyOn, NOTIFY_KEY, startNotifier, watched } from '../src/notify.ts';
 import { inFront } from '../src/index.ts';
 
 const t = (k: string, v?: Readonly<Record<string, string | number>>): string => `${k}${v ? JSON.stringify(v) : ''}`;
@@ -88,5 +88,65 @@ describe('inFront', () => {
     expect(inFront({ visibilityState: 'visible', hasFocus: () => true })).toBe(true);
     expect(inFront({ visibilityState: 'hidden', hasFocus: () => true }), 'Home on Android: hidden, focus kept').toBe(false);
     expect(inFront({ visibilityState: 'visible', hasFocus: () => false }), 'another window in front').toBe(false);
+  });
+});
+
+// R2-02 (ADR-0178): the phone keeps itself alive while a task is still to be heard from, and asks for notifications the
+// first time you start one. The notifier says how many are watched (running, asking, wanting an approval).
+describe('watched tasks', () => {
+  function fake(initial: Record<string, unknown>) {
+    const rows = new Map(Object.entries(initial).map(([k, v]) => [k, signal<unknown>(v)]));
+    const keys = signal<string[]>([...rows.keys()]);
+    const client = {
+      t,
+      home: 'p',
+      entities: {
+        keys: () => () => keys(),
+        row: (_e: string, k: string) => rows.get(k) ?? (() => undefined),
+        peek: (_e: string, k: string) => untracked(() => rows.get(k)?.()),
+        list: () => () => [...rows.values()].map((r) => r()),
+      },
+      navigate: () => {},
+    } as unknown as PluginClient;
+    const set = (k: string, v: unknown): void => {
+      const r = rows.get(k);
+      if (r) r(v);
+      else {
+        rows.set(k, signal<unknown>(v));
+        keys([...rows.keys()]);
+      }
+    };
+    return { client, set };
+  }
+  const platform = { onOpen: () => () => {}, onResume: () => () => {}, notify: async () => 'shown' as const } as unknown as Platform;
+
+  it('the_count_of_running_or_asking_tasks_follows_every_row_and_ends_at_zero', () => {
+    const { client, set } = fake({ 'p:a': row('running'), 'p:b': row('review') });
+    const counts: number[] = [];
+    const stop = startNotifier({ client, platform, focused: () => false, onWatching: (n) => counts.push(n) });
+    expect(counts).toEqual([1]);
+    set('p:b', row('review', { question: 'Which?' })); // asking counts
+    set('p:a', row('review'));
+    expect(counts).toEqual([1, 2, 1]);
+    set('p:b', { ...row('running'), archived: true }); // archived: not watched
+    expect(counts).toEqual([1, 2, 1, 0]);
+    set('mac:x', row('running')); // another computer's row in the store
+    expect(counts, 'only the open computer counts').toEqual([1, 2, 1, 0]);
+    expect(watched(flatRow(row('waiting')))).toBe(true);
+    expect(watched(flatRow(row('review', { approval: true })))).toBe(true);
+    expect(watched(flatRow({ ...row('running'), parent_id: 'lead' })), 'a subagent counts under its lead').toBe(false);
+    stop();
+  });
+
+  it('none_at_the_start_says_zero_once_and_stopping_while_some_run_says_zero', () => {
+    const empty = fake({});
+    const c1: number[] = [];
+    startNotifier({ client: empty.client, platform, focused: () => true, onWatching: (n) => c1.push(n) })();
+    expect(c1).toEqual([0]);
+    const busy = fake({ 'p:a': row('running') });
+    const c2: number[] = [];
+    const stop = startNotifier({ client: busy.client, platform, focused: () => true, onWatching: (n) => c2.push(n) });
+    stop();
+    expect(c2).toEqual([1, 0]);
   });
 });

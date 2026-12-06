@@ -24,7 +24,7 @@ export function DiffBlock(props: BlockProps): JSX.Element {
   const path = (): string => diff()?.path || file();
   const caption = (): string => str(props.block['caption']);
   return (
-    <div data-kit="cb-diff" data-part="block.diff" data-missing={diff() ? undefined : ''} data-foot={caption() || (ctx.openFile && path()) ? '' : undefined}>
+    <div data-kit="cb-diff" data-part="block.diff" data-missing={diff() ? undefined : ''} data-foot={caption() || (ctx.openFile && !ctx.phone && path()) ? '' : undefined}>
       <Show
         when={diff()}
         fallback={
@@ -44,14 +44,14 @@ export function DiffBlock(props: BlockProps): JSX.Element {
           </>
         )}
       </Show>
-      <Show when={caption() || (ctx.openFile && path())}>
+      <Show when={caption() || (ctx.openFile && !ctx.phone && path())}>
         <div data-kit="cb-diff-foot" data-part="block.diff.foot">
           <Show when={caption()}>
             <p data-kit="cb-caption" data-part="block.diff.caption">
               <InlineMd source={caption()} part="block.diff.caption" />
             </p>
           </Show>
-          <Show when={ctx.openFile && path() ? ctx.openFile : undefined}>
+          <Show when={ctx.openFile && !ctx.phone && path() ? ctx.openFile : undefined}>
             {(openFile) => (
               <Button variant="ghost" size="xs" icon="external" onClick={() => openFile()(path())} part="block.diff.open">
                 {t('block.content.openFile')}
