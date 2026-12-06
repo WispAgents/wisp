@@ -69,6 +69,13 @@ pub fn agent_action(name: &str, a: Args, session: &str, info: &SessionInfo) -> R
         "resume_later" => owner(owners::LATER_SCHEDULE, with_session(a, s)),
         "wisp_tag" => owner(owners::TAG, json!({ "session": s, "tags": a.get("tags") })),
         "wisp_pr" => owner(owners::PR, json!({ "session": s, "pr": a.get("pr"), "remove": a.get("remove").is_some_and(truthy) })),
+        "wisp_run" => owner(
+            owners::RUN,
+            json!({
+                "session": s, "run": a.get("run"), "repo": text(a.get("repo")), "workflow": text(a.get("workflow")),
+                "branch": text(a.get("branch")), "wake": a.get("wake").map(truthy), "remove": a.get("remove").is_some_and(truthy),
+            }),
+        ),
         "wisp_watch" => owner(owners::WATCH, with_session(a, s)),
         "wisp_save" => owner(owners::STUFF_SAVE, with_session(a, s)),
         "wisp_stuff" => owner(owners::STUFF_LIST, query(&a, &["id", "query", "kind", "limit"], s)),

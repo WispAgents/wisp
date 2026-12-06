@@ -68,7 +68,7 @@ export const CLOUD_COMMANDS: Record<string, (args: unknown, ctx: CommandCtx) => 
     return rewrite(ctx, gone.current ? left.map((x, i) => ({ ...x, current: i === 0 })) : left);
   },
   // Get wisp on your phone (ADR-0169): answered as wisp.grid-client's phone.rs does (PhoneApp.ts). Signed in, the
-  // account's address is offered; iPhone joins its list, Android is added at once with a link and its QR code.
+  // account's address is offered; each phone is added at once with its link (TestFlight, Play) and its QR code (ADR-0174).
   'grid-client.phoneApp': (_a, ctx) => {
     const { row } = current(ctx);
     const kept = { ...NO_PHONE, ...((row['phone'] as Partial<MockPhone> | null | undefined) ?? {}) };
@@ -81,7 +81,8 @@ export const CLOUD_COMMANDS: Record<string, (args: unknown, ctx: CommandCtx) => 
     const was = { ...NO_PHONE, ...((row['phone'] as Partial<MockPhone> | null | undefined) ?? {}) };
     const e = email.trim().toLowerCase();
     const base: MockPhone = was.email === e ? was : { ...NO_PHONE, email: e };
-    const phone: MockPhone = platform === 'ios' ? { ...base, ios: true } : { ...base, android: 'added', link: PLAY_LINK, qr: MOCK_QR };
+    const phone: MockPhone =
+      platform === 'ios' ? { ...base, ios: true, iosAccess: 'added', iosLink: TESTFLIGHT_LINK, iosQr: MOCK_QR } : { ...base, android: 'added', link: PLAY_LINK, qr: MOCK_QR };
     return { ops: [{ topic: CLOUD_TOPIC, e: 'grid-client.cloud', id, op: 'upsert', v: { ...row, phone } }], result: phone };
   },
 };
@@ -90,14 +91,18 @@ export const CLOUD_COMMANDS: Record<string, (args: unknown, ctx: CommandCtx) => 
 interface MockPhone {
   email: string;
   ios: boolean;
+  iosAccess: string;
+  iosLink: string;
+  iosQr: string[];
   android: string;
   link: string;
   qr: string[];
   suggested: string;
 }
 
-const NO_PHONE: MockPhone = { email: '', ios: false, android: '', link: '', qr: [], suggested: '' };
+const NO_PHONE: MockPhone = { email: '', ios: false, iosAccess: '', iosLink: '', iosQr: [], android: '', link: '', qr: [], suggested: '' };
 const PLAY_LINK = 'https://play.google.com/apps/internaltest/4700000000000000000';
+const TESTFLIGHT_LINK = 'https://testflight.apple.com/join/AbC123xy';
 /** a 21×21 pattern shaped like a QR code's (its three finders), enough for the dialog's look */
 const MOCK_QR: string[] = Array.from({ length: 21 }, (_, y) =>
   Array.from({ length: 21 }, (_, x) => {

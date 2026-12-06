@@ -67,6 +67,14 @@ fn wisp_store_tool(name: &str, input: &Value) -> Option<Tool> {
             let pr = if truthy(&input["pr"]) { string(&input["pr"]) } else { String::new() };
             format!("Attaching PR {}", clip(&GITHUB.replace(&pr, ""), 60))
         }),
+        "mcp__wisp__wisp_run" => t(if truthy(&input["remove"]) {
+            "Detaching a run".into()
+        } else if truthy(&input["workflow"]) {
+            format!("Attaching the newest {} run", clip(&string(&input["workflow"]), 40))
+        } else {
+            let run = if truthy(&input["run"]) { string(&input["run"]) } else { String::new() };
+            format!("Attaching run {}", clip(&GITHUB.replace(&run, ""), 60))
+        }),
         "mcp__wisp__wisp_save" => {
             let named = or(&input["title"], &input["name"]);
             let what = if truthy(named) {

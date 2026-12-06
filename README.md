@@ -75,9 +75,9 @@ builds aren't signed yet: on macOS, `curl -fsSL https://trywisp.dev/install.sh |
 without the warning; from a `.dmg`, use System Settings → Privacy & Security → *Open Anyway*. On Windows, SmartScreen →
 *More info* → *Run anyway*.
 
-**Phone apps** for iPhone and Android are next. [Join the waitlist](https://trywisp.dev/app.html#phone) and we email
-you once, when yours is out. Today, open your cloud wisp, or a computer you put on the Grid, in your phone's browser
-and add it to your Home Screen.
+**Phone apps** for iPhone and Android are in early access. [Request it](https://trywisp.dev/app.html#phone) (or Settings
+→ General → Phone app) and we email you the link: TestFlight on the iPhone, Google Play on Android. Or open your cloud
+wisp, or a computer you put on the Grid, in your phone's browser and add it to your Home Screen.
 
 **Release channels:** stable (`wisp-agents`), beta (`wisp-agents@next`) and nightly (`wisp-agents@nightly`, a build of
 `main` every night its full suite passes). Pick one in Settings → General → Updates.

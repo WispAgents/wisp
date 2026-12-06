@@ -2,7 +2,7 @@
   "wispPlugin": 1,
   "id": "wisp.grid-client",
   "name": "wisp Grid",
-  "version": "1.0.0-alpha.28",
+  "version": "1.0.0-alpha.29",
   "api": "^1",
   "description": "Sign in to a wisp Grid (RFC 8628), the grid and grid-tunnel transports, this computer's tunnel, and wisp Cloud as a share destination (ADR-0010, 0038, 0041)",
   "kind": "plugin",
@@ -57,13 +57,13 @@
       { "id": "grid-client.hooks", "title": "This computer's webhook trigger URLs on the grid (never the URLs themselves)", "readOnly": true },
       { "id": "grid-client.hooksCreate", "title": "Make a grid URL that starts one of this computer's webhook triggers, shown once", "uiOnly": "the URL is its own key, shown once to a person who copies it: through an agent it would sit in a transcript" },
       { "id": "grid-client.hooksRevoke", "title": "Revoke a webhook trigger URL: calls to it stop at once" },
-      { "id": "grid-client.phoneApp", "title": "Where you stand with the wisp phone apps: on the iPhone waitlist, in Android's early access (and its link)", "readOnly": true },
-      { "id": "grid-client.phoneAppJoin", "title": "Join the iPhone app's waitlist, or request early access to the Android app (its install link is emailed)" },
+      { "id": "grid-client.phoneApp", "title": "Where you stand with the wisp phone apps: in iPhone or Android early access (and each link)", "readOnly": true },
+      { "id": "grid-client.phoneAppJoin", "title": "Request early access to the iPhone app (TestFlight) or the Android app (Google Play); the install link is emailed" },
       { "id": "grid-client.reply", "title": "Report a routed task back to the chat it came from", "uiOnly": "wisp.channels reports a routed task's end through it; an agent has no thread to name" }
     ],
     "settings": [
       { "key": "grid-client.previews", "type": "bool", "default": false, "title": "Show local pages in previews" },
-      { "key": "grid-client.phoneApp", "type": "bool", "default": false, "title": "Suggest the wisp phone apps on Home (iPhone waitlist, Android early access) until you've asked" }
+      { "key": "grid-client.phoneApp", "type": "bool", "default": false, "title": "Suggest the wisp phone apps on Home (iPhone and Android early access) until you've asked" }
     ]
   }
 }

@@ -51,6 +51,10 @@ export function TaskBody(props: {
   let held: Held | undefined;
   let body!: HTMLDivElement;
   onCleanup(() => stop?.());
+  // the body's height as --it-body-h: the wide details column caps itself at it and scrolls (app-task.css it-col), so
+  // the cards pinned under the details never run past the window's bottom; only a size change writes it
+  const sized = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(() => body.style.setProperty('--it-body-h', `${body.clientHeight}px`));
+  onCleanup(() => sized?.disconnect());
   // away from the end (the view no longer follows) and whether more came in since: hold-view says when it changes
   const [away, setAway] = createSignal({ away: false, fresh: false });
   // shown 150 ms after the reader left the end (t3code), gone at once when they're back; updates to `fresh` during the
@@ -87,6 +91,7 @@ export function TaskBody(props: {
     <div
       ref={(el) => {
         body = el;
+        sized?.observe(el);
         props.bodyRef?.(el);
       }}
       data-kit="it-body"

@@ -1,6 +1,6 @@
-// Get wisp on your phone (ADR-0169; the owner's pick C, 2026-12-05): one row per phone, one button each. iPhone joins
-// its waitlist; Android asks for early access, and wisp's grid adds the address to the Play testers and emails the
-// link, which shows here too, as a button and a QR code. The address is shown, not asked, when wisp knows it (the one
+// Get wisp on your phone (ADR-0169; the owner's pick C, 2026-12-05): one row per phone, one button each. Both ask for
+// early access: for Android wisp's grid adds the address to the Play testers and emails the link; for the iPhone it
+// emails the TestFlight public link (ADR-0174). The link shows here too, as a button and a QR code. The address is shown, not asked, when wisp knows it (the one
 // last used, else the signed-in grid account's); Change turns it into a field. Opened from Home's card and Settings →
 // General's Phone app row. What was asked lands on Settings → Cloud's row, so each row says where you are.
 import { createResource, createSignal, For, Match, Show, Switch, type JSX } from 'solid-js';
@@ -8,7 +8,7 @@ import type { PluginClient } from '@wisp/client';
 import { Button, Field, Inline, Input, Link, Pill, QrCode, SettingsGroup, SettingsRow, Skeleton, Stack, Text } from '@wisp/ui';
 import { joinPhoneApp, phoneApp } from '../commands.ts';
 import { t } from '../i18n.ts';
-import { isEmail, onPhone, order, phoneOf, startEmail, type Platform } from '../phone.ts';
+import { iosState, isEmail, onPhone, order, phoneOf, startEmail, type Platform } from '../phone.ts';
 import { useCloud } from './state.ts';
 import '../i18n/lazy.ts';
 
@@ -50,22 +50,46 @@ export default function PhoneAppView(props: { readonly client: PluginClient; rea
       part="grid-client.phoneApp.ios"
       tile="apple"
       title={t('grid-client.phoneApp.ios')}
-      description={kept().ios ? t('grid-client.phoneApp.iosInBody', { email: shown() }) : t('grid-client.phoneApp.iosSoon')}
+      description={
+        <Switch fallback={t('grid-client.phoneApp.iosOpen')}>
+          <Match when={iosState(kept()) === 'added'}>{t('grid-client.phoneApp.iosInBody', { email: shown() })}</Match>
+          <Match when={iosState(kept()) === 'requested'}>{t('grid-client.phoneApp.iosRequestedBody', { email: shown() })}</Match>
+        </Switch>
+      }
       control={
-        <Show
-          when={!kept().ios}
+        <Switch
           fallback={
+            <Button size="sm" variant="primary" loading={busy() === 'ios'} disabled={busy() !== undefined} onClick={() => join('ios')}>
+              {t('grid-client.phoneApp.iosJoin')}
+            </Button>
+          }
+        >
+          <Match when={iosState(kept()) === 'added'}>
             <Pill tone="good" icon="check">
               {t('grid-client.phoneApp.iosIn')}
             </Pill>
-          }
-        >
-          <Button size="sm" loading={busy() === 'ios'} disabled={busy() !== undefined} onClick={() => join('ios')}>
-            {t('grid-client.phoneApp.iosJoin')}
-          </Button>
-        </Show>
+          </Match>
+          <Match when={iosState(kept()) === 'requested'}>
+            <Pill tone="accent">{t('grid-client.phoneApp.iosRequested')}</Pill>
+          </Match>
+        </Switch>
       }
       keepRight
+      below={
+        <Show when={iosState(kept()) === 'added' && kept().iosLink}>
+          <Stack gap="3" align="start" part="grid-client.phoneApp.iosLink">
+            <Show when={kept().iosQr.length > 0}>
+              <QrCode rows={kept().iosQr} label={t('grid-client.phoneApp.iosQr')} />
+            </Show>
+            <Button size="sm" variant="primary" icon="external" onClick={() => window.open(kept().iosLink, '_blank', 'noopener')}>
+              {t('grid-client.phoneApp.iosGo')}
+            </Button>
+            <Text size="xs" tone="faint">
+              {t('grid-client.phoneApp.iosWait')}
+            </Text>
+          </Stack>
+        </Show>
+      }
     />
   );
 

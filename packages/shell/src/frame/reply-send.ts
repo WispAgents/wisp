@@ -70,7 +70,7 @@ export function useReplySend(c: ReplySendCtx): {
 } {
   const { shell, t, key, bare, peer, shellHome, run, clients, row, turns, text, setText, input, menu, sent, att, files } = c;
   const { goal, setGoalText, pickedReplyGoal, setPickedReplyGoal, setReplyGoal, goalInput, when, setWhen, picked, teamChanged, setTeamChanged, runOf, queues, toEnd } = c;
-  // Ask near the limit (ADR-0174): the checks asked as you start typing a reply, so Send answers in its first frame
+  // Ask near the limit (ADR-0177): the checks asked as you start typing a reply, so Send answers in its first frame
   const typing = createMemo(() => text().trim() !== '');
   createEffect(
     on(typing, (on_) => {

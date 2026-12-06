@@ -130,10 +130,12 @@ themed icon). The store art is in `store/`: `icon.png` (512×512) and `feature-g
    `ANDROID_UPLOAD_KEYSTORE` (the `.jks`, base64) and `ANDROID_UPLOAD_KEY_PASSWORD` secrets;
    versionCode is 100 + the run number and versionName is `package.json`'s version.
    With a `PLAY_SERVICE_ACCOUNT_JSON` secret it then publishes (`scripts/play.mjs`), as npm
-   releases do: every build goes to *Internal testing*, and the build that bumps `package.json`'s
-   version also goes to *Production* (or the track in the `PLAY_PROMOTE_TRACK` repo variable, e.g.
+   releases do: only a release is published, the push that bumps `package.json`'s version (or a run
+   by hand); other pushes keep the bundle as the run's artifact, so a merge doesn't start a Play review.
+   A release goes to *Internal testing* and the *Alpha* closed track (`PLAY_TESTERS_TRACK`), and a
+   non-prerelease version also to *Production* (or the track in the `PLAY_PROMOTE_TRACK` repo variable, e.g.
    `alpha` for closed testing while production is locked). A prerelease version (`1.0.0-alpha.1`:
-   one with a `-`) is never promoted: it stays on *Internal testing*. *What's new* is `whatsnew.txt` when it
+   one with a `-`) is never promoted: it stays on the testing tracks. *What's new* is `whatsnew.txt` when it
    has text, else the CHANGELOG headlines about the phone app (`node scripts/play.mjs notes`).
    The key, once: in Google Cloud turn on the *Google Play Android Developer API*, make a service
    account and a JSON key for it, then in Play Console → *Users and permissions* invite its email

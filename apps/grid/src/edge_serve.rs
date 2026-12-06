@@ -45,14 +45,19 @@ fn inbox_loop(grid: &Arc<Grid>, stop: CancellationToken) {
 /// Early access's retries (ADR-0169): every ten minutes, the addresses the testers group refused and the emails that
 /// didn't go (or waited for the hour's cap) are taken one step on.
 fn early_access_loop(grid: &Arc<Grid>, stop: CancellationToken) {
-    let Some(ea) = grid.early.clone() else { return };
+    let phones: Vec<_> = [grid.early.clone(), grid.early_ios.clone()].into_iter().flatten().collect();
+    if phones.is_empty() {
+        return;
+    }
     tokio::spawn(async move {
         loop {
             tokio::select! {
                 () = stop.cancelled() => return,
                 () = tokio::time::sleep(std::time::Duration::from_secs(600)) => {}
             }
-            ea.sweep().await;
+            for ea in &phones {
+                ea.sweep().await;
+            }
         }
     });
 }

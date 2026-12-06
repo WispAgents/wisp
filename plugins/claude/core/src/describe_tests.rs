@@ -21,6 +21,9 @@ fn labels() {
     assert_eq!(d("mcp__wisp__delegate", json!({"tasks": [{"subagent": "a"}, {"subagent": "b"}, {"subagent": "a"}]})), "Delegating to a, b");
     assert_eq!(d("mcp__wisp__wisp_save", json!({"path": "/x/y/report.md"})), "Saving report.md to My Stuff");
     assert_eq!(d("mcp__wisp__wisp_pr", json!({"pr": "https://github.com/o/r/pull/1"})), "Attaching PR o/r/pull/1");
+    assert_eq!(d("mcp__wisp__wisp_run", json!({"run": "https://github.com/o/r/actions/runs/7"})), "Attaching run o/r/actions/runs/7");
+    assert_eq!(d("mcp__wisp__wisp_run", json!({"workflow": "release.yml"})), "Attaching the newest release.yml run");
+    assert_eq!(d("mcp__wisp__wisp_run", json!({"run": "7", "remove": true})), "Detaching a run");
     assert_eq!(d("TodoWrite", json!({"todos": [{"status": "in_progress", "content": "Fix it"}]})), "Fix it");
 }
 

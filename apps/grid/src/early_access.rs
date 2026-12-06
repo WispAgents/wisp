@@ -1,10 +1,15 @@
-//! The Android app's early access (ADR-0169). Google Play's closed testing track takes its testers from a Google Group, and
+//! The phone apps' early access (ADR-0169; the iPhone's, ADR-0174). Google Play's closed testing track takes its testers
+//! from a Google Group, and
 //! Play's API can't add one address to a track, so whoever asks (`POST /api/waitlist {kind: phone-app, platform:
 //! android|both}`, from trywisp.dev or wisp's own Get the app) is added to that group through the Cloud Identity
 //! Groups API, then emailed the track's opt-in link. The answer says `added` (with the link) or `requested` (the
 //! group refused or was down: the sweep tries again, and the email follows).
 //!
-//! One row per address in `app_access`: pending → added → sent. An address is emailed once, ever, and the grid sends
+//! The iPhone's is a `TestFlight` public link (`earlyAccess.ios.testflightUrl`): anyone with it can install, so there's no
+//! one to add, and whoever asks (`platform: ios|both`) is emailed it at once. Each phone has its own table (`app_access`,
+//! `ios_access`), so an address that asked for one is still emailed the other's steps when it asks for that.
+//!
+//! One row per address and phone: pending → added → sent. An address is emailed once, ever, and the grid sends
 //! at most `sendPerHour` of these mails an hour: anyone can type a stranger's address, and that must cost the stranger
 //! one email at most. The answer is the same for a new address and one already in, so the list can't be probed.
 
@@ -17,6 +22,27 @@ use serde_json::{Value, json};
 
 use crate::clock::SharedClock;
 use crate::config::{AccessMailConfig, AndroidAccessConfig, EarlyAccessConfig, Env, read_secret};
+
+/// Which phone's early access: its table and its email.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Phone {
+    Android,
+    Ios,
+}
+
+impl Phone {
+    const fn table(self) -> &'static str {
+        match self {
+            Self::Android => "app_access",
+            Self::Ios => "ios_access",
+        }
+    }
+}
+
+/// A `TestFlight` public link: `https://testflight.apple.com/join/<code>`.
+pub fn is_testflight_link(u: &str) -> bool {
+    u.strip_prefix("https://testflight.apple.com/join/").is_some_and(|c| !c.is_empty() && c.chars().all(|c| c.is_ascii_alphanumeric()))
+}
 use crate::db::Db;
 use crate::error::{GridError, Result};
 use crate::google_sa::ServiceAccount;
@@ -50,6 +76,8 @@ pub trait Mailer: Send + Sync {
 }
 
 pub struct EarlyAccess {
+    /// whose early access this is: its table and its email
+    pub phone: Phone,
     db: Arc<Db>,
     clock: SharedClock,
     /// the closed track's opt-in link
@@ -97,6 +125,22 @@ pub fn email_text(email: &str, link: &str, join: Option<&str>) -> (String, Strin
     )
 }
 
+/// The iPhone's email: `TestFlight`, then the public link. Any Apple Account works: the address only says where it goes.
+pub fn ios_email_text(link: &str) -> (String, String) {
+    (
+        "Your early access to wisp for iPhone".to_owned(),
+        format!(
+            "You asked for early access to the wisp app for iPhone, and you're in.\n\n\
+             1. On your iPhone or iPad, get Apple's TestFlight app from the App Store:\n   https://apps.apple.com/app/testflight/id899247664\n\
+             2. Then open this link there:\n   {link}\n\
+             3. Tap \"Accept\", then \"Install\".\n\n\
+             TestFlight tells you when a new build is out.\n\n\
+             If you didn't ask for this, ignore this email: you won't get another one.\n\n\
+             wisp · https://trywisp.dev\n"
+        ),
+    )
+}
+
 impl EarlyAccess {
     pub fn new(
         db: Arc<Db>,
@@ -106,7 +150,25 @@ impl EarlyAccess {
         mailer: Option<Arc<dyn Mailer>>,
         per_hour: i64,
     ) -> Self {
-        Self { db, clock, link, join: None, testers, mailer, per_hour: per_hour.max(1), by_hand: false, busy: tokio::sync::Mutex::new(()) }
+        Self {
+            phone: Phone::Android,
+            db,
+            clock,
+            link,
+            join: None,
+            testers,
+            mailer,
+            per_hour: per_hour.max(1),
+            by_hand: false,
+            busy: tokio::sync::Mutex::new(()),
+        }
+    }
+
+    /// This early access is `phone`'s (its own table and email).
+    #[must_use]
+    pub fn for_phone(mut self, phone: Phone) -> Self {
+        self.phone = phone;
+        self
     }
 
     /// People join the testers group themselves at `join` (`joinUrl`): nothing to add, the email sends them there.
@@ -152,11 +214,26 @@ impl EarlyAccess {
         ))
     }
 
-    /// `email` (already checked and lowercased by the waitlist) asked for the Android app.
+    /// grid.json's `earlyAccess.ios` (ADR-0174): a `TestFlight` public link, emailed to whoever asks with the same mail as
+    /// Android's. None without it; an error when the link isn't a `TestFlight` one.
+    pub fn ios_from_config(c: Option<&EarlyAccessConfig>, env: &Env, db: Arc<Db>, clock: SharedClock) -> Result<Option<Self>> {
+        let Some(c) = c else { return Ok(None) };
+        let Some(i) = c.ios.as_ref() else { return Ok(None) };
+        if !is_testflight_link(&i.testflight_url) {
+            return Err(GridError::Config("earlyAccess.ios.testflightUrl: needs https://testflight.apple.com/join/<code>".into()));
+        }
+        let http = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build().unwrap_or_default();
+        let mailer = c.mail.as_ref().map(|m| mailer_of(m, env, http)).transpose()?;
+        Ok(Some(
+            Self::new(db, clock, i.testflight_url.clone(), Arc::new(SelfJoin), mailer, c.send_per_hour.unwrap_or(30)).for_phone(Phone::Ios),
+        ))
+    }
+
+    /// `email` (already checked and lowercased by the waitlist) asked for this phone's app.
     pub async fn request(&self, email: &str) -> Access {
         let now = self.clock.now_ms();
         if let Err(e) = self.db.with(|c| {
-            c.execute("INSERT OR IGNORE INTO app_access (email, state, created_at) VALUES (?1, 'pending', ?2)", params![email, now])
+            c.execute(&self.sql("INSERT OR IGNORE INTO {t} (email, state, created_at) VALUES (?1, 'pending', ?2)"), params![email, now])
         }) {
             tracing::warn!("grid: early access: not kept: {e}");
             return Access::Requested;
@@ -167,8 +244,11 @@ impl EarlyAccess {
     /// Takes `email` as far as it goes now: into the group, then the email.
     async fn step(&self, email: &str) -> Access {
         let _one = self.busy.lock().await;
-        let state: Option<String> =
-            self.db.with(|c| c.query_row("SELECT state FROM app_access WHERE email = ?1", [email], |r| r.get(0)).optional()).ok().flatten();
+        let state: Option<String> = self
+            .db
+            .with(|c| c.query_row(&self.sql("SELECT state FROM {t} WHERE email = ?1"), [email], |r| r.get(0)).optional())
+            .ok()
+            .flatten();
         let Some(mut state) = state else { return Access::Requested };
         // by hand, only the operator moves an address on (`mark_added`): until then no email and no link
         if state == "pending" && self.by_hand {
@@ -178,7 +258,7 @@ impl EarlyAccess {
             let now = self.clock.now_ms();
             match self.testers.add(email, now).await {
                 Ok(()) => {
-                    self.set(email, "UPDATE app_access SET state = 'added', added_at = ?2, last_error = NULL WHERE email = ?1", now);
+                    self.set(email, "UPDATE {t} SET state = 'added', added_at = ?2, last_error = NULL WHERE email = ?1", now);
                     state = "added".into();
                 }
                 Err(e) => {
@@ -193,9 +273,12 @@ impl EarlyAccess {
             && self.sent_last_hour() < self.per_hour
         {
             let now = self.clock.now_ms();
-            let (subject, text) = email_text(email, &self.link, self.join.as_deref());
+            let (subject, text) = match self.phone {
+                Phone::Android => email_text(email, &self.link, self.join.as_deref()),
+                Phone::Ios => ios_email_text(&self.link),
+            };
             match m.send(email, &subject, &text, now).await {
-                Ok(()) => self.set(email, "UPDATE app_access SET state = 'sent', sent_at = ?2, last_error = NULL WHERE email = ?1", now),
+                Ok(()) => self.set(email, "UPDATE {t} SET state = 'sent', sent_at = ?2, last_error = NULL WHERE email = ?1", now),
                 Err(e) => {
                     tracing::warn!("grid: early access: the email didn't go: {e}");
                     self.failed(email, &e);
@@ -216,18 +299,20 @@ impl EarlyAccess {
         let now = self.clock.now_ms();
         self.db.with(|c| {
             c.execute(
-                "INSERT INTO app_access (email, state, created_at, added_at) VALUES (?1, 'added', ?2, ?2)
+                &self.sql(
+                    "INSERT INTO {t} (email, state, created_at, added_at) VALUES (?1, 'added', ?2, ?2)
                  ON CONFLICT(email) DO UPDATE SET state = 'added', added_at = ?2, attempts = 0, last_error = NULL
                  WHERE state = 'pending'",
+                ),
                 params![email, now],
             )
         })?;
         self.step(&email).await;
-        self.db.with(|c| c.query_row("SELECT state FROM app_access WHERE email = ?1", [&email], |r| r.get(0)))
+        self.db.with(|c| c.query_row(&self.sql("SELECT state FROM {t} WHERE email = ?1"), [&email], |r| r.get(0)))
     }
 
     fn set(&self, email: &str, sql: &str, now: i64) {
-        if let Err(e) = self.db.with(|c| c.execute(sql, params![email, now])) {
+        if let Err(e) = self.db.with(|c| c.execute(&self.sql(sql), params![email, now])) {
             tracing::warn!("grid: early access: {e}");
         }
     }
@@ -236,7 +321,7 @@ impl EarlyAccess {
         let why: String = why.chars().take(300).collect();
         if let Err(e) = self
             .db
-            .with(|c| c.execute("UPDATE app_access SET attempts = attempts + 1, last_error = ?2 WHERE email = ?1", params![email, why]))
+            .with(|c| c.execute(&self.sql("UPDATE {t} SET attempts = attempts + 1, last_error = ?2 WHERE email = ?1"), params![email, why]))
         {
             tracing::warn!("grid: early access: {e}");
         }
@@ -244,20 +329,33 @@ impl EarlyAccess {
 
     fn sent_last_hour(&self) -> i64 {
         let since = self.clock.now_ms() - HOUR_MS;
-        self.db.with(|c| c.query_row("SELECT COUNT(*) FROM app_access WHERE sent_at > ?1", [since], |r| r.get(0))).unwrap_or(i64::MAX)
+        self.db.with(|c| c.query_row(&self.sql("SELECT COUNT(*) FROM {t} WHERE sent_at > ?1"), [since], |r| r.get(0))).unwrap_or(i64::MAX)
     }
 
     /// Takes every address still on its way one step on (oldest first, a few at a time): those the group refused, and
-    /// the added ones whose email didn't go or waited for the hour's cap. Ones that failed `MAX_ATTEMPTS` times stay.
+    /// the added ones whose email didn't go or waited for the hour's cap. Ones that failed `MAX_ATTEMPTS` times stay. The
+    /// iPhone's first takes in the iPhone waitlist's addresses (ADR-0174), so they get the link too, within the cap.
     pub async fn sweep(&self) -> usize {
+        // the iPhone: whoever joined its list before this grid gave early access (or while it was off) is owed the link
+        if self.phone == Phone::Ios
+            && let Err(e) = self.db.with(|c| {
+                c.execute(
+                    "INSERT OR IGNORE INTO ios_access (email, state, created_at)
+                     SELECT email, 'pending', created_at FROM app_waitlist WHERE kind = 'phone-app' AND platform IN ('ios', 'both')",
+                    [],
+                )
+            })
+        {
+            tracing::warn!("grid: iPhone early access: the waitlist wasn't read: {e}");
+        }
         let mail = self.mailer.is_some();
         let due: Vec<String> = self
             .db
             .with(|c| {
-                let mut s = c.prepare(
-                    "SELECT email FROM app_access WHERE ((state = 'pending' AND NOT ?3) OR (state = 'added' AND ?1)) AND attempts < ?2
+                let mut s = c.prepare(&self.sql(
+                    "SELECT email FROM {t} WHERE ((state = 'pending' AND NOT ?3) OR (state = 'added' AND ?1)) AND attempts < ?2
                      ORDER BY created_at LIMIT 20",
-                )?;
+                ))?;
                 s.query_map(params![mail, MAX_ATTEMPTS, self.by_hand], |r| r.get(0))?.collect()
             })
             .unwrap_or_default();
@@ -269,17 +367,27 @@ impl EarlyAccess {
 
     /// The operator's view: (email, state, attempts, last error).
     pub fn rows(&self) -> Result<Vec<Row>> {
-        rows(&self.db)
+        rows_of(&self.db, self.phone)
+    }
+
+    /// `q` on this phone's table (`{t}`; a constant of ours, never input).
+    fn sql(&self, q: &str) -> String {
+        q.replace("{t}", self.phone.table())
     }
 }
 
 /// One `app_access` row: (email, state, attempts, last error).
 pub type Row = (String, String, i64, Option<String>);
 
-/// `app_access`'s rows, oldest first, for `wisp-grid waitlist`.
+/// `app_access`'s rows (Android's), oldest first, for `wisp-grid waitlist`.
 pub fn rows(db: &Db) -> Result<Vec<Row>> {
+    rows_of(db, Phone::Android)
+}
+
+/// `phone`'s rows, oldest first.
+pub fn rows_of(db: &Db, phone: Phone) -> Result<Vec<Row>> {
     db.with(|c| {
-        let mut s = c.prepare("SELECT email, state, attempts, last_error FROM app_access ORDER BY created_at")?;
+        let mut s = c.prepare(&format!("SELECT email, state, attempts, last_error FROM {} ORDER BY created_at", phone.table()))?;
         s.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?.collect()
     })
 }
