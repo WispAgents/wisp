@@ -1,0 +1,70 @@
+/* The crew editor on a phone (owner, 2026-12-06: "the crew modal ui is so bad in mobile"): the platform's full-screen
+   dialog (M3; iOS's page) the shell opens it as (Overlays: a bare dialog on a phone is size `full`, phone-pages.css).
+   Its compose bar (× / Cancel · title · Save) is the kit's TopAppBar; under it a compact hero (the face beside the name
+   and the role, the @handle line in full under them), the tabs, the pane that scrolls, and a foot with Back and Next
+   that never scrolls sideways. Imported by crew/Editor.tsx, so it loads with the editor's chunk and no first screen
+   carries it. Every rule is inside the full-screen dialog, which only a phone opens it as, so the browser's editor is
+   unchanged (v1's look); the platforms' colours come from their own sheets. */
+@layer kit {
+  [data-kit='dialog'][data-size='full'] [data-kit='ce'] {
+    flex: 1 1 auto; height: auto; min-height: 0; outline: 0; background: var(--bg);
+    padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px);
+  }
+  [data-kit='dialog'][data-size='full'] [data-kit='ce-form'] { min-width: 0; }
+
+  /* the hero: the face (56px, the dice on it) beside the name and the role, left-aligned; no glow, no dot grid */
+  [data-kit='dialog'][data-size='full'] [data-kit='ce-hero'] {
+    display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: var(--space-3); row-gap: 2px;
+    padding: var(--space-3) var(--space-4) var(--space-2); text-align: start; background: none;
+  }
+  [data-kit='dialog'][data-size='full'] [data-kit='ce-hero']::before { content: none; }
+  [data-kit='dialog'][data-size='full'] [data-kit='ce-face'] { grid-row: 1 / span 2; margin: 0; }
+  [data-kit='dialog'][data-size='full'] [data-kit='ce-face'] > [data-kit='face'] { --k-face: 56px; box-shadow: 0 0 0 1px var(--line); }
+  [data-kit='dialog'][data-size='full'] [data-kit='ce-dice'] { width: 22px; height: 22px; right: -4px; bottom: -2px; }
+  [data-kit='dialog'][data-size='full'] [data-kit='ce-name'], [data-kit='dialog'][data-size='full'] [data-kit='ce-role'] { width: 100%; min-width: 0; padding: 2px 8px; text-align: start; }
+  [data-kit='dialog'][data-size='full'] [data-kit='ce-name'] { font-size: 20px; }
+  /* 16px: iOS zooms the page into a smaller field it focuses */
+  [data-kit='dialog'][data-size='full'] [data-kit='ce-role'] { font-size: 16px; }
+  /* the @handle line in full: it wraps under the face rather than trailing off */
+  [data-kit='dialog'][data-size='full'] [data-kit='ce-handle'] {
+    grid-column: 1 / -1; justify-self: start; height: auto; min-height: 24px; margin: var(--space-2) 0 0; padding: 3px 10px;
+    border-radius: var(--radius-md); align-items: flex-start; line-height: 18px;
+    /* prose, not control text (design/layout.md §1): how to reach them, or what's wrong with the name, read in full */
+    white-space: pre-line;
+  }
+  [data-kit='dialog'][data-size='full'] [data-kit='ce-handle'] > [data-kit='icon'] { margin-top: 3px; }
+  [data-kit='dialog'][data-size='full'] [data-kit='ce-handle'] > span { overflow: visible; text-overflow: clip; }
+
+  /* the tabs: one row that scrolls sideways when it can't fit, centred when it can (auto margins: never clipped on the
+     left as `center` would) */
+  [data-kit='dialog'][data-size='full'] [data-kit='ce-tabs'] {
+    justify-content: flex-start; gap: var(--space-4); padding: 0 var(--space-4); overflow-x: auto; overflow-y: hidden;
+    overscroll-behavior-x: contain; scrollbar-width: none;
+  }
+  [data-kit='dialog'][data-size='full'] [data-kit='ce-tabs']::-webkit-scrollbar { display: none; }
+  [data-kit='dialog'][data-size='full'] [data-kit='ce-tabs'] > :first-child { margin-inline-start: auto; }
+  [data-kit='dialog'][data-size='full'] [data-kit='ce-tabs'] > :last-child { margin-inline-end: auto; }
+  [data-kit='dialog'][data-size='full'] [data-kit='ce-tab'] { flex: none; white-space: nowrap; min-height: 48px; }
+
+  /* the pane: the one thing that scrolls, never sideways */
+  [data-kit='dialog'][data-size='full'] [data-kit='ce-pane'] { padding: var(--space-4); overflow-x: hidden; }
+
+  /* the foot: Back and Next (Save is the bar's), always inside the width; Next's words give way before anything moves */
+  [data-kit='dialog'][data-size='full'] [data-kit='ce-foot'] {
+    gap: var(--space-2); padding: var(--space-2) var(--space-4) calc(var(--space-2) + env(safe-area-inset-bottom, 0px));
+    overflow: hidden; background: var(--bg);
+  }
+  [data-kit='dialog'][data-size='full'] [data-kit='ce-foot'] > [data-a='next'] { flex: 0 1 auto; min-width: 0; }
+  [data-kit='dialog'][data-size='full'] [data-kit='ce-foot'] > [data-a='next'] > span { display: inline; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  [data-kit='dialog'][data-size='full'] [data-kit='ce-foot'] > [data-a='next'] > [data-kit='icon'] { flex: none; }
+
+  /* a short screen (landscape, or the keyboard up): a smaller face, the role beside nothing else, and the @handle line
+     only while it says what's wrong with the name, so the pane keeps room */
+  @media (max-height: 520px) {
+    [data-kit='dialog'][data-size='full'] [data-kit='ce-hero'] { padding-block: var(--space-2) var(--space-1); }
+    [data-kit='dialog'][data-size='full'] [data-kit='ce-face'] > [data-kit='face'] { --k-face: 40px; }
+    [data-kit='dialog'][data-size='full'] [data-kit='ce-name'] { font-size: 18px; }
+    [data-kit='dialog'][data-size='full'] [data-kit='ce-handle']:not([data-bad]) { display: none; }
+    [data-kit='dialog'][data-size='full'] [data-kit='ce-tab'] { min-height: 40px; }
+  }
+}
