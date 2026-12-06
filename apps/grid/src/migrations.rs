@@ -284,6 +284,14 @@ pub const MIGRATIONS: &[&str] = &[
      created_at INTEGER NOT NULL, added_at INTEGER, sent_at INTEGER);
    CREATE INDEX ios_access_state ON ios_access(state);
    CREATE INDEX ios_access_sent ON ios_access(sent_at);",
+    // ADR-0181: a computer's live guest links (`<computer>--<handle>/_guest/<token>`), one task each, 24 hours. Only the
+    // token's hash is kept, and the hash of the one browser that opened it (`bound`).
+    r"CREATE TABLE guest_links (
+     id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+     computer_id TEXT NOT NULL REFERENCES computers(id) ON DELETE CASCADE, task TEXT NOT NULL,
+     token_hash TEXT UNIQUE NOT NULL, hint TEXT NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL,
+     bound TEXT, opened_at INTEGER, revoked_at INTEGER);
+   CREATE INDEX guest_links_computer ON guest_links(computer_id, task);",
 ];
 
 /// Every table the migrations make (and `meta`), for tests and `wisp grid backup` checks.

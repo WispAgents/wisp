@@ -79,6 +79,7 @@ impl Grid {
         let keys = crate::keys::ApiKeys { db: db.clone(), clock: clock.clone() };
         let mcp = crate::mcp_oauth::McpAuth::new(db.clone(), clock.clone());
         let hooks = crate::hooks::Hooks { db: db.clone(), clock: clock.clone() };
+        let guests = crate::guests::Guests { db: db.clone(), clock: clock.clone() };
         let held = Arc::new(crate::hook_held::HookHeld::new(db.clone(), clock.clone(), secrets.clone(), tunnels.clone()));
         let push = push_of(&cfg, &db, &clock);
         let early = early_of(&cfg, &db, &clock);
@@ -93,6 +94,7 @@ impl Grid {
             keys,
             mcp,
             hooks,
+            guests,
             held,
             limits: crate::http::Limiter::default(),
             scrypt: Arc::new(tokio::sync::Semaphore::new(SCRYPT_PERMITS)),
