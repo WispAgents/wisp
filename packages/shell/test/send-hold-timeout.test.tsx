@@ -95,6 +95,7 @@ test('a_send_hold_check_for_a_computer_that_is_away_answers_at_once_without_aski
   const client = createClient({ clientId: 'c1', build: 't', home, width: 1280 });
   // the computer's link is down
   const down: Transport = {
+    kind: 'http',
     // eslint-disable-next-line require-yield
     connect: async function* () {
       throw new Error('Load failed');
