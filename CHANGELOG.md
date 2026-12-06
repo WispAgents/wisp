@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.0.0-alpha.30] - 2026-12-06
+
 ### Fixed
 
 - **Phone app: closing the keyboard over a sheet no longer flashes a white strip under the scrim** (light theme, Crew →
