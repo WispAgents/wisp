@@ -95,6 +95,8 @@ pub(crate) struct Shared {
     pub next_id: AtomicU64,
     /// the event log's dedupe keys and append count (ADR-0044)
     pub log: crate::events::LogState,
+    /// the snapshot taken before this run's first upgrade, shared by every owner that upgrades after it (`migrate::Taken`)
+    pub taken: Arc<migrate::Taken>,
 }
 
 pub(crate) fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -173,7 +175,8 @@ impl Store {
             .home
             .clone()
             .or_else(|| path.as_ref().and_then(|p| std::path::absolute(p).ok()).and_then(|p| p.parent().map(Path::to_path_buf)));
-        migrate::run(&writer, home.as_deref(), opts.clock.now_ms(), KERNEL_OWNER, KERNEL_MIGRATIONS)?;
+        let taken = Arc::new(migrate::Taken::default());
+        migrate::run(&writer, home.as_deref(), opts.clock.now_ms(), KERNEL_OWNER, KERNEL_MIGRATIONS, &taken)?;
         let readers = match &path {
             Some(p) => (0..opts.readers.max(1)).map(|_| open_reader(p).map(Mutex::new)).collect::<Result<Vec<_>>>()?,
             None => Vec::new(),
@@ -194,6 +197,7 @@ impl Store {
             epoch_listeners: RwLock::new(Vec::new()),
             next_id: AtomicU64::new(1),
             log: crate::events::LogState::default(),
+            taken,
         });
         let thread = Arc::new(WriterThread::start(shared.clone())?);
         let store = Self { shared, thread };
@@ -235,7 +239,8 @@ impl Store {
     /// Runs an owner's forward-only migrations (startup and plugin setup; it blocks until done).
     pub fn migrate(&self, owner: &str, list: &[Migration]) -> Result<MigrateReport> {
         let (owner, home, now, list) = (owner.to_owned(), self.shared.home.clone(), self.shared.clock.now_ms(), list.to_vec());
-        self.thread.run_raw(move |db| migrate::run(db, home.as_deref(), now, &owner, &list))
+        let taken = self.shared.taken.clone();
+        self.thread.run_raw(move |db| migrate::run(db, home.as_deref(), now, &owner, &list, &taken))
     }
 
     pub fn schema_version(&self, owner: &str) -> Result<u32> {

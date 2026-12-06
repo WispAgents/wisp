@@ -22,6 +22,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A cloud computer no longer restarts for ever after an update.** Before upgrading its database, wisp copied the
+  whole database once for every part that had an upgrade, so an update touching several of them made several full
+  copies before wisp could answer. On a large cloud computer that outlasted the start window: wisp was stopped mid-copy
+  and started again, over and over, and each cut-short copy stayed on disk until it filled. wisp now makes one copy per
+  start, writes it under a temporary name until it's whole, and clears copies left by an interrupted start.
 - **Crew: an edit's *Also starts when* chips save.** Picking A task finishes, I mark a task done or CI fails on a member
   and pressing Save changed nothing: the editor sent the chips beside the member's hand-offs, and the computer keeps
   only the hand-offs when both come; the chips also never showed as on, so a saved one looked lost. They now go as the
