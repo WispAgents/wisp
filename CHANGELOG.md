@@ -25,6 +25,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **iPhone app: the edge swipe back follows your finger, Animations on or off.** With Settings → General →
+  *Animations* off (or iOS's Reduce Motion on), swiping from the left edge still went back but the page stayed put
+  until you let go. The page now tracks your finger as iOS's own back swipe does; let go before halfway to stay, past
+  it to go back. With animations off the release lands at once instead of sliding. Android's predictive back is
+  unchanged.
 - **Mark done no longer turns the page blank** when the list shows tasks from all computers. wisp then opens the next
   task that needs you, and when that task was on another computer it was looked up on the wrong one: an empty page
   with no way back. It now opens on its own computer. The same fix applies to Mark unread, on the Android app, the
