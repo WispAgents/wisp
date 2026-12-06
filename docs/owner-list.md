@@ -133,3 +133,10 @@ Push, CI green on every OS, merge PR #756, release through release.yml, install 
 | 1 | A tip, Home and Settings way to get the phone apps without the site; mocks of the dialog first | done: mocks A/B/C in `design/mockups/phone-waitlist.html` (+ PNGs), the owner said pick the easiest: **C** (rows, one tap when wisp knows the address). `plugins/grid-client/ui/src/panes/PhoneApp.tsx`, Settings → General's row (`PhoneRow.tsx`), Home card off by default |
 | 2 | Android says "Request early access", iPhone "Join the waitlist", on the site and in the dialogs | done: `scripts/site.mjs` (button follows the phone), the dialog, the guide and privacy |
 | 3 | Automate Android: user adds email, we add them, we send the link | done in code (ADR-0169): the grid adds the address to the Play testers Google Group and emails the opt-in link once; accounts (Google group, service account, Resend) being set up |
+
+## Live guest links, 2026-12-06
+
+| # | Point | Status |
+|---|---|---|
+| 1 | Share one task live with a guest through a link (t3code's idea, not its code): no account, live, their messages wait as Requests with Send/Dismiss, one browser, 24 h, Stop sharing / archive / a new link end it; through the grid; off by default | done: ADR-0181, mock **B** picked (`design/mockups/guest-links.html`); grid door + grid-client + wisp.share + the stuff UI; seen in the real app on a local grid with a real Claude turn (desktop light/dark, phone widths, iOS and Android looks, guest page) |
+| 2 | Found on the way: a guest's Send was refused (wisp.share couldn't write its `wisp.share.guest` slot); raw wisp blocks on the guest page; Send/Dismiss only on hover; a phone's task bar ran its head actions under the title | done: the runtime's sub-slot rule, `without_blocks`, always-shown dock buttons, TopAppBar `data-pins` |

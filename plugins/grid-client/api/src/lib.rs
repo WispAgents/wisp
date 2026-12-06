@@ -397,6 +397,49 @@ pub struct NewHook {
     pub url: String,
 }
 
+/// `grid-client.guestsCreate`: a live guest link to one of this computer's tasks (ADR-0181).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "grid-client/")]
+pub struct GuestArgs {
+    /// the task's id, as this wisp knows it
+    pub task: String,
+}
+
+/// A guest link just made: the only answer from the grid that carries its URL.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "grid-client/")]
+pub struct NewGuest {
+    pub id: String,
+    pub task: String,
+    /// the token's last four characters
+    pub hint: String,
+    #[ts(type = "number")]
+    pub created_at: i64,
+    #[ts(type = "number")]
+    pub expires_at: i64,
+    /// `https://<computer>--<handle>.<domain>/_guest/wgg_…`
+    pub url: String,
+}
+
+/// A live guest link as the grid lists it: never its URL.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "grid-client/")]
+pub struct GuestLink {
+    pub id: String,
+    pub task: String,
+    pub hint: String,
+    #[ts(type = "number")]
+    pub created_at: i64,
+    #[ts(type = "number")]
+    pub expires_at: i64,
+    /// when a browser first opened it
+    #[serde(default)]
+    #[ts(type = "number | null")]
+    pub opened_at: Option<i64>,
+}
+
 /// `grid-client.phoneAppJoin`: ask for the phone app (ADR-0169, ADR-0174): iPhone's or Android's early access.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "grid-client/")]
@@ -489,6 +532,9 @@ command!(KeyRevoke = "grid-client.keysRevoke" : IdArgs => Value);
 command!(HookList = "grid-client.hooks" read yes : HookArgs => Vec<TriggerHook>);
 command!(HookCreate = "grid-client.hooksCreate" : HookArgs => NewHook);
 command!(HookRevoke = "grid-client.hooksRevoke" : IdArgs => Value);
+command!(GuestList = "grid-client.guests" read yes : NoArgs => Vec<GuestLink>);
+command!(GuestCreate = "grid-client.guestsCreate" : GuestArgs => NewGuest);
+command!(GuestRevoke = "grid-client.guestsRevoke" : IdArgs => Value);
 command!(PhoneAppGet = "grid-client.phoneApp" read yes : NoArgs => PhoneApp);
 command!(PhoneAppJoin = "grid-client.phoneAppJoin" : PhoneAppArgs => PhoneApp);
 
