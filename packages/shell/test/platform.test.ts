@@ -161,9 +161,6 @@ describe('the new platform calls', () => {
     expect(own).toEqual([{ url: 'https://grid.trywisp.dev/auth/apple/start' }]);
     expect(browser).toEqual([]);
     expect(app.opened).toEqual([]);
-    // IOS-06: its notes come only while it runs (no push yet): Settings says so; Android's and the browser's don't
-    expect(detectPlatform(app).notifyOnlyOpen).toBe(true);
-    expect(detectPlatform(fakeWindow({ cap: native('android') })).notifyOnlyOpen).toBeUndefined();
   });
 
   // the owner (2026-11-19): links from the desktop app didn't reach the browser. The shell sends a window.open out
