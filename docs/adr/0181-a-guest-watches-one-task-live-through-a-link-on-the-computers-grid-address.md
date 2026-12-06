@@ -1,6 +1,7 @@
 # ADR-0181: A guest watches one task live through a link on the computer's grid address, and what they send waits as a Request
 
-- Status: proposed
+- Status: accepted (the owner picked B of `design/mockups/guest-links.html`, 2026-12-06: a boxed *Guest · live* header
+  button with its popover, and the Requests docked above the composer)
 - Date: 2026-12-06
 - Source: the owner: "Build live guest links in wisp v2" (the idea from t3code's *Guest links*: share one task with a
   teammate through a link; no account; a live view; what the guest sends waits for the owner; one browser; 24 hours;
@@ -66,14 +67,18 @@ no mark and no credential (like a hook call: as no one), and drops any `set-cook
 
 ### 4. wisp checks the link again, itself
 
-`wisp.share` keeps its own row per link, `share_guest_links` (`id` = the grid's id, `session`, `token_hash`, `made_at`,
-`expires_at`, `ended_at`, `ended_why`: `stopped | replaced | archived | deleted | expired`). Its three routes are
+`wisp.share` keeps the task's link on the task itself, in its ext slot `ext["wisp.share.guest"]` (ADR-0004's one write
+path, `runtime.setExt` with compare-and-set): `link` (`id` = the grid's id, `hash` = the token's SHA-256, `madeAt`,
+`expiresAt`, `openedAt`, `endedAt`, `ended`: `stopped | replaced | archived | deleted | expired`) and the guest's
+`requests` (§6). No new table: the slot syncs to every client with the task row, so the owner's header and Requests
+dock update live without a topic of their own, and it goes away with the task. Its three routes are
 `OPEN` and `raw` (`/_guest/:token`, `/_guest/:token/events`, `/_guest/:token/send`); each hashes the token and answers
 only a link that is live **here**: known, not ended, not expired, its task not archived or deleted, and
 `share.guestLinks` on. Anything else is the same 404 *This link has ended*. So a link revoked on wisp while the grid
 was unreachable is refused anyway, and a forged `x-wisp-route` on the LAN gains nothing without a live token.
 
-The URL (with its token) is a secret: it lives in `~/.wisp/secrets.json` under `share.guest.<id>`, so the owner can
+The URL (with its token) is a secret: it lives in `~/.wisp/secrets.json` under `share/guest/<token hash>` (with the task and the grid's id, so a
+restart finds every live link and the sweep can end it), so the owner can
 copy it again; never in the database, a topic, a log line or telemetry.
 
 ### 5. What the guest sees: redacted, live
@@ -82,10 +87,10 @@ copy it again; never in the database, a topic, a log line or telemetry.
   per-response nonce, `default-src 'none'`, `connect-src 'self'`, `frame-ancestors 'none'`, `Referrer-Policy:
   no-referrer`, `X-Robots-Tag: noindex`), styled from `@wisp/tokens`' values, light and dark by
   `prefers-color-scheme`.
-- `/events` is server-sent events: a `snapshot` (title, status, the turns) then `turn` updates as the task runs
-  (`turn.started`, the coalesced `turn.activity`, `turn.finished`, `session.changed`), and `request` updates for the
-  guest's own Requests; `ended` (with why) closes it. The stream re-checks the link on every push, so Stop sharing
-  closes an open stream at once.
+- `/events` is server-sent events: a `view` (title, running or not, the latest 50 turns, the guest's own Requests)
+  each time the task changes (`turn.started`, `turn.activity`, `turn.ended`, `session.changed`, a Request decided,
+  bursts merged over 150 ms, a finished turn's steps read once), a comment ping every 20 s, and `ended` when the link
+  is no longer live. The stream re-checks the link before every push, so Stop sharing closes an open stream at once.
 - **Redaction is the share's** (`wisp-share-core::scrub`, ADR-0032/0103, with `runtime.turns`/`runtime.activity`
   masked, ADR-0050): secrets by shape, the owner's secret-looking environment values, the project folder as
   `<project>`, home as `~`, other tasks' titles and crew names out.
@@ -97,8 +102,8 @@ copy it again; never in the database, a topic, a log line or telemetry.
 ### 6. A guest's message is a Request
 
 `POST /_guest/<token>/send {text}` (1–4 000 characters after trim, 10 a minute per link, at most 20 waiting per link)
-records a `share_guest_requests` row (`id`, `link`, `session`, `text`, `at`, `state`: `waiting | sent | dismissed`,
-`decided_at`) and runs **nothing**. The owner sees it in the task as a **Request** with **Send** and **Dismiss**:
+appends a Request to the task's slot (`id`, `link`, `text`, `at`, `state`: `waiting | sent | dismissed`, `decidedAt`)
+and runs **nothing**. The owner sees it in the task as a **Request** with **Send** and **Dismiss**:
 
 - **Send** runs it as the owner's own follow-up (`runtime.followUp` on the root call) in the task's current mode,
   agent and model, the prompt prefixed `Guest:` so the turn shows whose words they were. A turn already running means
@@ -118,7 +123,7 @@ the computer off it (every link `stopped`).
 
 The grid writes an `audit` row (ADR-0153) for `guest.made`, `guest.revoked`, `guest.bound` (first open) and
 `guest.refused` (a second browser), with the link's id and the client address, never the token. wisp keeps its
-Requests (who decided, when) and a `share.guestLink` telemetry event with no ids or text.
+Requests (who decided, when) and a `guest_link` telemetry event (`made`) with no ids, URL or text.
 
 ### 9. Off by default; where it reaches (ADR-0040)
 
@@ -127,16 +132,17 @@ the routes 404.
 
 | Place | How |
 |---|---|
-| Task page (desktop, browser) | *Share with guest* in the task's Share menu; the shared state; Requests with Send / Dismiss |
-| Phone apps | the same from the task's menu, a sheet; Requests as rows in the task |
+| Task page (desktop, browser) | *Share with guest…* in the task's ⋯ menu; while live, a boxed *Guest · live* header button (its own icon and label) opening a popover: the link, Copy link, New link, Stop sharing, opened or not and when it ends; Requests docked above the composer, one line each with Send / Dismiss |
+| Phone apps | the same from the task's menu; the link in a bottom sheet (native); Requests as card rows above the composer |
 | CLI | `wisp share guest <task>` (prints the link), `wisp share guest <task> --stop`, `wisp share requests <task>`, `wisp share request send|dismiss <id>` (generated from the commands) |
 | MCP | `share_guest`, `share_guestStop`, `share_guestOf`, `share_requestSend`, `share_requestDismiss` |
 | TUI | none yet (the TUI has no Share); the CLI covers it |
 
-Commands (`wisp.share`): `share.guest {session}` → `{id, url, expiresAt}` (needs the grid: signed in and this computer
+Commands (`wisp.share`, types in `wisp-share-api::guest`): `share.guest {session}` → `{id, url, madeAt, expiresAt}` (needs the grid: signed in and this computer
 on it, else refused saying which one is missing and where to fix it), `share.guestStop {session}`, `share.guestOf
-{session}` (read-only: the live link with its URL, opened or not, and the Requests), `share.requestSend {id}`,
-`share.requestDismiss {id}`.
+{session}` (read-only: the live link with its URL, opened or not, and the Requests), `share.requestSend {session, id}`,
+`share.requestDismiss {session, id}` (a Request is decided once: the slot is marked first, then the follow-up runs; a
+follow-up refused puts it back to waiting).
 
 ## Threat model
 
@@ -156,23 +162,23 @@ on it, else refused saying which one is missing and where to fix it), `share.gue
 
 | Case | What happens | Test |
 |---|---|---|
-| Expired link | grid 404 *This link has ended*; wisp 404 too | grid `guest_links_end_after_a_day`; share `an_expired_link_opens_nothing` |
-| Revoked (Stop sharing) with the page open | the stream gets `ended` and closes; reload 404 | share `stop_sharing_ends_an_open_stream` |
+| Expired link | grid 404 *This link has ended*; wisp 404 too | grid `guest_links_end_after_a_day`; share `an_expired_link_opens_nothing`, `a_link_past_its_day_opens_nothing` |
+| Revoked (Stop sharing) with the page open | the stream gets `ended` and closes; reload 404 | share `stop_sharing_and_a_new_link_end_the_old_one_at_once` |
 | Revoked on wisp, grid unreachable | wisp 404s; revoke retried | share `a_link_ended_here_is_refused_whatever_the_grid_says` |
-| A second browser | 403 *already open in another browser*, audit `guest.refused` | grid `a_link_opens_in_one_browser_only` |
+| A second browser | 403 *already open in another browser*, audit `guest.refused` | grid `a_link_opens_in_one_browser_only`, grid e2e `a_guest_link_opens_one_task_in_one_browser_through_the_tunnel` |
 | Two first opens at once | one binds, the other 403 | grid `two_first_opens_bind_one` |
-| The guest sends while a turn runs | a waiting Request; the turn is untouched; Send then queues it | share `a_guest_message_waits_while_a_turn_runs` |
-| The owner archives the task | link `archived`, stream `ended`; waiting Requests stay | share `archiving_ends_the_link` |
-| The task is deleted | link `deleted`, Requests go with it | share `deleting_ends_the_link` |
-| A new link | the old one `replaced` and revoked | share `a_new_link_replaces_the_old`; grid `one_live_link_per_task` |
-| The computer goes offline | the page/503 from the grid; the guest page says *Reconnecting…* and resumes | grid `an_offline_computer_says_so_to_a_guest` |
-| No grid sign-in / computer not on the grid | `share.guest` refused: *Sign in to wisp Grid…* / *Put this computer on the grid…* | share `sharing_needs_the_grid` |
-| The switch off | commands refused, routes 404, live links stopped | share `the_switch_off_ends_every_link` |
-| A token of another computer at this address | the same 404 | grid `a_link_opens_only_at_its_computer` |
-| A path other than the three | grid 404, wisp 404 | grid, share |
-| An empty or 4 001-char message, an 11th in a minute, a 21st waiting | 400 / 400 / 429 / 429 | share `guest_messages_are_bounded` |
-| Send on a Request already sent or dismissed | refused, nothing runs twice | share `a_request_is_decided_once` |
-| Secrets in the transcript | scrubbed as a share is | share `the_guest_sees_the_task_redacted` |
+| The guest sends while a turn runs | a waiting Request; the turn is untouched; Send then queues it | share `a_guest_message_waits_while_a_turn_runs`, `a_guest_watches_redacted_and_their_message_waits_while_a_turn_runs` |
+| The owner archives the task | link `archived`, stream `ended`; waiting Requests stay | share `archiving_ends_the_link_and_waiting_requests_stay` |
+| The task is deleted | link `deleted`, Requests go with it | share `deleting_the_task_ends_the_link_and_forgets_its_url` |
+| A new link | the old one `replaced` and revoked | share `stop_sharing_and_a_new_link_end_the_old_one_at_once`; grid `one_live_link_per_task_and_revoke_once` |
+| The computer goes offline | the page/503 from the grid; the guest page says *Reconnecting…* and resumes | grid e2e `a_guest_link_opens_one_task_in_one_browser_through_the_tunnel` (503 and still binds) |
+| No grid sign-in / computer not on the grid | `share.guest` refused: *Sign in to wisp Grid…* / *Put this computer on the grid…* | share `sharing_needs_the_switch_and_the_grid` |
+| The switch off | commands refused, routes 404, live links stopped | share `the_switch_off_closes_every_door` (the minute's sweep ends them) |
+| A token of another computer at this address | the same 404 | grid e2e `a_guest_link_opens_one_task_in_one_browser_through_the_tunnel` |
+| A path other than the three | grid 404, wisp 404 | grid e2e `a_guest_link_opens_one_task_in_one_browser_through_the_tunnel`; grid-client `a_guest_reaches_its_three_doors_only_and_as_no_one` |
+| An empty or 4 001-char message, an 11th in a minute, a 21st waiting | 400 / 400 / 429 / 429 | share `guest_messages_are_bounded`, `a_link_takes_ten_messages_a_minute` |
+| Send on a Request already sent or dismissed | refused, nothing runs twice | share `a_request_is_decided_once` and in `a_guest_watches_redacted_…` |
+| Secrets in the transcript | scrubbed as a share is | share `the_guest_sees_the_task_redacted`, `a_guest_watches_redacted_…` |
 
 ## Consequences
 

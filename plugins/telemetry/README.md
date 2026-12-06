@@ -12,7 +12,7 @@ Anonymous usage stats (v1 `server/telemetry.js`, `services/telemetry.js`), as AD
 - Sending never gets in the way: batches go every 15 s or at 50 events, each sink on its own with a 3 s
   budget, and a batch a sink doesn't take is dropped.
 - The catalogue (`api/src/catalogue.json`) is v1's 52 events with their property keys, plus v2's own
-  (`trigger_fired`, `mcp_tool`) and keys (`surface` on the turn events, ADR-0159); an event or a key it doesn't
+  (`trigger_fired`, `mcp_tool`, `guest_link`) and keys (`surface` on the turn events, ADR-0159); an event or a key it doesn't
   list is never sent.
 - `surface` says where a call came from (`ui`, `cli`, `tui`, `mcp`, `api`; the kernel's `Caller.surface`, set at the
   edge). `telemetry.track` adds the caller's own when the sender didn't; for stats only, never for access. The page may send only its own events and values.

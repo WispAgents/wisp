@@ -300,6 +300,12 @@
    ],
    "from": "plugins/share/host/src/lib.rs"
   },
+  "guest_link": {
+   "props": [
+    "made"
+   ],
+   "from": "plugins/share/host/src/guest.rs"
+  },
   "task_share": {
    "props": [
     "again",

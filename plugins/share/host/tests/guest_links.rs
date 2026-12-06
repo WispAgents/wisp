@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use wisp_kernel::http::{Request, Response};
 use wisp_kernel::services::Secrets;
 use wisp_kernel::{BoxFuture, Caller, Command, Kernel, Manifest, Plugin, Result, Setup, WireError};
-use wisp_runtime_api::events::SessionChanged;
+use wisp_runtime_api::events::{SessionChanged, SessionDeleted};
 use wisp_runtime_api::model::{Session, SessionState, TurnStatus};
 use wisp_testkit::{FakeClock, TestApp};
 
@@ -30,6 +30,7 @@ fake_cmd!(Activity, "runtime.activity");
 fake_cmd!(List, "runtime.list");
 fake_cmd!(FollowUp, "runtime.followUp");
 fake_cmd!(Archive, "runtime.archive");
+fake_cmd!(Delete, "runtime.delete");
 fake_cmd!(GuestsCreate, "grid-client.guestsCreate");
 fake_cmd!(GuestsRevoke, "grid-client.guestsRevoke");
 fake_cmd!(Status, "grid-client.status");
@@ -41,6 +42,7 @@ struct World {
     ext: BTreeMap<String, Value>,
     running: bool,
     archived: bool,
+    deleted: bool,
     follow_ups: Vec<Value>,
     made: u32,
     revoked: Vec<String>,
@@ -61,6 +63,7 @@ impl Plugin for Runtime {
         let w = self.0.clone();
         s.command::<Get, _, _>(move |_c, _call, _a| {
             let w = w.lock().unwrap();
+            let gone = w.deleted;
             let t = Session {
                 id: TASK.into(),
                 title: "Add rate limiting to /login".into(),
@@ -72,7 +75,7 @@ impl Plugin for Runtime {
                 ..Default::default()
             };
             let v = serde_json::to_value(t).unwrap();
-            async move { Ok(v) }
+            async move { if gone { Err(WireError::not_found("no such task")) } else { Ok(v) } }
         });
         let w = self.0.clone();
         s.command::<SetExt, _, _>(move |_c, _call, a| {
@@ -120,6 +123,12 @@ impl Plugin for Runtime {
         s.command::<Archive, _, _>(move |ctx, call, _a| {
             w.lock().unwrap().archived = true;
             ctx.emit(&call, &SessionChanged { id: TASK.into() });
+            async { Ok(json!({})) }
+        });
+        let w = self.0.clone();
+        s.command::<Delete, _, _>(move |ctx, call, _a| {
+            w.lock().unwrap().deleted = true;
+            ctx.emit(&call, &SessionDeleted { id: TASK.into() });
             async { Ok(json!({})) }
         });
         Ok(())
@@ -402,4 +411,24 @@ async fn a_link_past_its_day_opens_nothing() {
     assert_eq!(post(&k, &format!("{path}/send"), json!({ "text": "late" })).await.0, 404);
     let of = k.call(Caller::user(), "share.guestOf", json!({ "session": TASK })).await.unwrap();
     assert!(of["link"].is_null(), "{of}");
+}
+
+#[tokio::test]
+async fn deleting_the_task_ends_the_link_and_forgets_its_url() {
+    let w = W::default();
+    w.lock().unwrap().signed_in = true;
+    let secrets = Arc::new(MemSecrets::default());
+    let k = kernel(&w, &secrets).await;
+    k.set_setting("share.guestLinks", Some(json!(true))).unwrap();
+    let (_, path) = shared(&k).await;
+    k.call(Caller::user(), "runtime.delete", json!({ "id": TASK })).await.unwrap();
+    assert_eq!(status(&get(&k, &path).await), 404);
+    for _ in 0..100 {
+        if secrets.0.lock().unwrap().is_empty() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    assert_eq!(secrets.0.lock().unwrap().len(), 0, "the URL is forgotten");
+    assert!(w.lock().unwrap().revoked.contains(&"abc1".to_owned()), "revoked at the grid");
 }

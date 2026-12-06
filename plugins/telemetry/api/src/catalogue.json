@@ -347,6 +347,13 @@
   ]
  },
  {
+  "name": "guest_link",
+  "owner": "wisp.share",
+  "props": [
+   "made"
+  ]
+ },
+ {
   "name": "task_share",
   "owner": "wisp.runtime",
   "props": [

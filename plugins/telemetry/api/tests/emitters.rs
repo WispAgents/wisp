@@ -48,7 +48,7 @@ fn each_event_is_sent_by_the_file_named_or_says_why_not() {
             _ => panic!("{name}: either `from` (the file that sends it) or `notSent` (why), not both or neither"),
         }
     }
-    assert_eq!(sent, 49, "v1's 52 events, 5 with no v2 feature to send them, and v2's trigger_fired and mcp_tool");
+    assert_eq!(sent, 50, "v1's 52 events, 5 with no v2 feature to send them, and v2's trigger_fired, mcp_tool and guest_link");
 }
 
 #[test]
