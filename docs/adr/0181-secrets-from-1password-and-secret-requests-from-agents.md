@@ -1,0 +1,154 @@
+# ADR-0181: Secrets from 1Password, and secret requests from agents
+
+- Status: proposed
+- Date: 2026-12-06
+- Source: owner, 2026-12-06 ("Build secrets from 1Password, plus secret requests from agents"), after t3code's
+  *Secrets* (its user docs `secrets.md`, `secrets-1password-service-account.md`, `secrets-1password-connect.md`).
+  The idea is ported, not the code.
+
+## Context
+
+wisp keeps every secret in `~/.wisp/secrets.json` (0600, ADR-0004/0005), read through the kernel's `Secrets` service.
+Formulas, connectors, ACP agents, channels and triggers name one as `${secret:NAME}`, and each plugin reads it when it
+launches a process or calls out (`plugins/acp/host/src/ops.rs` `env_for`, `plugins/connectors/host/src/kinds.rs`
+`expand`, `automations` `secret_of`, `events` sinks, `resources` capability). Two gaps:
+
+1. **The value has to be pasted into wisp.** A team whose keys live in 1Password copies each one into secrets.json, by
+   hand, on every computer and every cloud box, and the copy goes stale when the key rotates.
+2. **An agent that needs a key mid-task has no private way to get it.** It asks in chat (`ask_user`), the user types the
+   key as the answer, and the key is now in the task's transcript, its row, the change table, the sync stream, every
+   client's cache, `.wisp-task` shares and `.wisp/tasks/` history. The only masking today is the terminal context's
+   (`termctx_cli.rs`) and `.env` values a task *read* (ADR-0050, view-time only: the stored rows keep them).
+
+## Decision
+
+### 1. A plugin, `wisp.secrets`, off by default
+
+`plugins/secrets/{api,core,host,ui}`. Everything below is behind the server setting **`secrets.enabled`** (default
+**off**, D-0023). Off, nothing changes: no tool is offered, no `op` runs, `${secret:NAME}` reads secrets.json as before.
+
+### 2. Providers are an extension point; 1Password is the first
+
+- **`secrets.provider@1`** (owned by `wisp.secrets`): `id`, `label`, `scheme` (`op`), `status()` (installed, signed in,
+  which account, how: desktop app or service account), `resolve(reference)`, and the picker's `vaults()`, `items(vault)`,
+  `fields(vault, item)` (labels and references only). Another vault (Bitwarden, Vault, Doppler, …) is one more
+  contribution; nothing else changes.
+- **1Password through its own CLI**, `op`, on the machine running wisp. **No new Rust dependency**: wisp shells out
+  through the kernel's `proc` service (`op --version`, `op whoami --format json`, `op read --no-newline <ref>`,
+  `op vault list`, `op item list --vault`, `op item get --vault … --format json`), argv only, never a shell.
+  - **Desktop app** (a person's computer): `op` asks the 1Password app, which may show its own approval (Touch ID). wisp
+    waits for it (see §5) and says *Waiting for approval in 1Password* meanwhile.
+  - **Service account** (a headless box, a grid box, CI): the user pastes a service-account token in Settings →
+    Secrets (or `wisp secret set 1password-token` piped in). It is kept in secrets.json (`secrets:1password:token`) and
+    reaches `op` only as `OP_SERVICE_ACCOUNT_TOKEN` in its environment (never argv, ADR-0116). A box's
+    `OP_SERVICE_ACCOUNT_TOKEN` in wisp's own environment is used when none is saved.
+  - **1Password Connect** (t3code's third mode) is not in this ADR: Connect needs a self-hosted server and an HTTP client
+    of its own; it is a second provider later.
+- **A reference** is `op://vault/item/field` (1Password's own syntax, `[section/]field` allowed). Where a value is
+  written in wisp, a reference may be written instead:
+  - **in secrets.json**: `wisp secret set LINEAR_API_KEY --ref op://Work/Linear/credential`, Settings → Secrets' *Add
+    a reference*, or a formula's `secrets:`: the stored value *is* the reference. Every `${secret:LINEAR_API_KEY}` then
+    resolves through 1Password: connectors' env and headers, ACP agents' env, channels' tokens, triggers' webhook
+    secrets, formulas.
+  - That is the only place: a task's prompt, a connector spec or a formula never hold an `op://` value of their own (they
+    hold `${secret:NAME}`, as today), so the one secret store stays the one place a reader looks.
+
+### 3. Resolving happens at launch, once, in memory
+
+- A kernel point **`kernel.secrets.resolve@1`** (`wisp_kernel::services::SECRET_RESOLVER`) with one function,
+  `resolve(raw) -> Option<future>` (None: not a reference I know). `wisp.secrets` contributes one resolver, which picks
+  the provider by scheme. **`services::reveal(ctx, key)`** is `Secrets::get` followed by that resolver: the readers that
+  start a process or send a value (`acp` `env_for`, `connectors` `expand`/`expand_lookup`, `automations` `secret_of`,
+  `events` sinks, `resources` capability, `channels` tokens) call `reveal`; screens that show what is stored keep
+  `get`, so Settings shows `op://Work/Linear/credential`, never the value.
+- With the plugin off (or no resolver), `reveal` is `get`: an `op://` value goes out as written (a reference is not a
+  secret, and the server it's sent to refuses it), and Settings says why.
+- **A resolved value is held in memory only**, in a per-reference cache for **5 minutes** (one approval in 1Password
+  covers a burst of launches, as `op`'s own session does), cleared when the setting goes off, the provider is signed
+  out, or wisp stops. It is never written to the store, secrets.json, a log or a launch file other than the one the
+  process reads (ADR-0116's rules apply unchanged).
+
+### 4. Secret requests from agents
+
+- **The MCP tool `secret_request`** (contributed through `mcp.tool@1`, audience agent, hidden from a side
+  discussion): `{ name, reason, as?: "env" | "file" }`. `name` is an environment-variable name (`^[A-Z_][A-Z0-9_]{0,63}$`),
+  not one a process is shaped by (`PATH`, `HOME`, `SHELL`, `LD_*`, `DYLD_*`, `NODE_OPTIONS`, `WISP_*`, …): those are
+  refused with the reason. Permission **`ask:secret`** (agent sets already allow `ask:*`; `secrets:*` stays denied, so an
+  agent can never *read* the user's stored secrets, only ask).
+- It writes one **request row** (`secrets_request`: id, task, name, reason, `as`, state `waiting | provided | declined |
+  gone`, who answered, when) and **waits for the answer** like `ask_user` (up to 30 minutes; Claude Code's MCP timeout
+  is already raised for that). The row never has a value field.
+- **The card**: the task shows a private card above its reply box (`shell.task:band`): the name, the agent's reason,
+  a masked input, *Pick from 1Password* (when a provider is connected) and *Decline*. Answered, the card shows only
+  **Provided** (with the 1Password item's title when picked) or **Declined**. The task's row says *Asking for a secret*
+  while it waits (the phone, channels and the list show that, never a form: the value is typed only in wisp's UI or
+  the CLI's hidden prompt).
+- **`secrets.provide { id, value | reference }`** and **`secrets.decline { id }`** answer it. `provide` is `uiOnly`
+  ("the value is typed in wisp's card or the CLI's hidden prompt; an MCP call would put it in that harness's
+  transcript"); the CLI is `wisp secret provide <request>` reading the value hidden or piped, never as an argument.
+  The client sends it with `optimistic: 'none'` and never queues it offline (the outbox would keep it).
+- **Where the value goes**: secrets.json as `request:<task>:<NAME>` (so a restart doesn't lose it and redaction keeps
+  working), a **0600 file** `<home>/secrets/requests/<task>/<NAME>` in a 0700 folder, and **the task's process
+  environment as `NAME`** from its next turn on (`runtime.run@1`'s `env`). The tool answers the agent with the file's
+  path and the variable's name, never the value: "Provided. It is in the file <path> and, from your next turn, in
+  $NAME. Use it inside a command (`export NAME=$(cat <path>)`) and never print it." A picked 1Password item stores the
+  reference instead, resolved when the file is written and at each launch (§3).
+- **Lifetime**: until the task is deleted (its folder and its `request:<task>:*` keys go), or the user removes it on
+  Settings → Secrets → *Given to tasks*. A task archived keeps it (a follow-up may need it).
+
+### 5. Redaction: the value never reaches the store
+
+- A runtime point **`runtime.redact@1`** (additive): `redact(session, line) -> Option<String>`. The runtime calls it on
+  **every line a harness writes, stdout and stderr, before the parser sees it** (`drive.rs`, the one place a run's
+  output enters wisp). `wisp.secrets` replaces each provided value of that task, and every resolved reference that task's
+  launch used, with `[secret NAME]`: the raw value and its JSON-escaped form (the stream formats escape `"`, `\` and
+  newlines). What the parser never sees is never in a step, an answer, a presentation, a row, the change table, the sync
+  stream, a share or `.wisp/tasks/` history.
+- Cost: one map read per line for a task with no secrets (none have them unless the plugin is on and the task asked or
+  used a reference); a task with secrets does one substring search per value per line.
+- A value under **8 characters** is refused at `provide` (too short to keep out of the transcript without hiding other
+  text); the card says so.
+
+### 6. Logs
+
+- No `tracing` field ever holds a value or `op`'s stdout. `op`'s stderr (its error, never a value) is logged at debug
+  through `wisp_envmask::mask_secrets`. A command's span carries only its id (the kernel's rule already).
+
+### 7. Failure modes (what the user sees)
+
+| Situation | What happens |
+|---|---|
+| `op` not installed | Settings → Secrets: *1Password CLI isn't installed* with the install link; `reveal` of an `op://` leaves that variable unset (the process sees it missing, never a reference sent as a key); the card has no *Pick from 1Password* |
+| signed out / app locked | status *Locked*: the next `op` call opens 1Password's own unlock; wisp waits |
+| desktop approval pending | `op` blocks; wisp waits up to **60 s** per call off the hot path (the run's start awaits its own references only, inside `runtime.run`'s existing wait; no other task, list or stream waits); the status line says *Waiting for approval in 1Password*; timed out, the variable is unset and the task's first line says which name wasn't resolved and why |
+| service-account token wrong or revoked | status *Failing* with `op`'s message (masked); nothing resolves |
+| a reference to a missing item/field | that one name unset, the reason in the task's notice and Settings |
+| the setting turned off mid-task | the cache is dropped, waiting requests answer *declined* ("secrets are off"), provided values stay in secrets.json until removed |
+| wisp restarts while a request waits | the request is `gone`; the agent's call ended with the server; the card says *Ask again* |
+| the task is stopped while waiting | the request is `gone`, the tool answers that it was taken back |
+| two requests for one name | the newer replaces the older's value; each card shows its own state |
+| a value printed transformed (base64, reversed, split across two output lines) | not caught: redaction is by exact value; the agent is told never to print it |
+
+### 8. Where it reaches (ADR-0040)
+
+- **UI**: Settings → Secrets (the switch, 1Password's status and how it is connected, references in secrets.json,
+  values given to tasks), the in-task card, the 1Password item picker; desktop on v1's look (design/), phones native
+  (ADR-0065).
+- **CLI**: `wisp secret set NAME --ref op://…`, `wisp secret provide <request>` (hidden input), `wisp secret ls`
+  (names and references, never values), `wisp secret status` (provider status).
+- **MCP**: `secret_request` for agents; `secrets.status`, `secrets.list` and `secrets.pick` (labels and references) are
+  commands, so the user's harness sees them as tools too. `secrets.provide` is `uiOnly`.
+- **wisp.yml**: a formula's `secrets:` entry may be `NAME: op://vault/item/field` (stored as the reference by
+  `wisp apply`).
+- **Channels and the phone**: a waiting request is a question the phone and channels *show* ("asking for a secret: open
+  wisp to answer"), never answer.
+
+## Consequences
+
+- Teams keep keys in 1Password; wisp keeps references. A rotated key is used on the next launch with no edit in wisp.
+- An agent can get a key without it entering wisp's records, and the user sees exactly which names a task was given.
+- What wisp can't keep private, it says: the harness's *own* session files (`~/.claude/projects`, codex's) are the
+  harness's, and hold whatever the agent printed there; the agent's commands may still leak a value it prints in a
+  transformed form; and `op` itself is 1Password's code, trusted as the user's own CLI.
+- Two additive contracts (`kernel.secrets.resolve@1`, `runtime.redact@1`) and one plugin point (`secrets.provider@1`).
+  No new dependency.

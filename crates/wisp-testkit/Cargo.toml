@@ -28,3 +28,9 @@ name = "wisp-fake-gh"
 path = "fixtures/fake_gh.rs"
 test = false
 doc = false
+
+[[bin]]
+name = "wisp-fake-op"
+path = "fixtures/fake_op.rs"
+test = false
+doc = false

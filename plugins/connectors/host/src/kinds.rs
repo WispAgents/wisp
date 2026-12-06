@@ -120,10 +120,13 @@ pub(crate) fn expand(id: &str, text: &str, lookup: &dyn Fn(&str) -> Option<Strin
 
 /// Connector `id`'s `${secret:NAME}` references in `text` read from secrets (`expand`).
 pub(crate) async fn reveal(ctx: &Ctx, id: &str, text: &str) -> String {
-    let Ok(secrets) = wisp_kernel::services::secrets(ctx) else { return text.to_owned() };
+    if wisp_kernel::services::secrets(ctx).is_err() {
+        return text.to_owned();
+    }
     let mut got = std::collections::HashMap::new();
     for name in refs(id, text) {
-        if let Ok(Some(v)) = secrets.get(&name).await {
+        // a stored vault reference (op://…) is read from its vault here (ADR-0181); unread, it stays as written
+        if let Ok(Some(v)) = wisp_kernel::services::reveal(ctx, &name).await {
             got.insert(name, v);
         }
     }

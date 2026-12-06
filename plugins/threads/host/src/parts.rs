@@ -57,6 +57,7 @@ fn tool(_slot: &Slot) -> ToolContribution {
         audience: Audience::Agent,
         read_only: false,
         capped_off: false,
+        shown: None,
         run: Arc::new(move |ctx, call, tc| {
             Box::pin(async move {
                 let Some(task) = tc.session.clone() else {

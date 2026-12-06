@@ -9,6 +9,9 @@
     "builtin": "wisp-mcp"
   },
   "permissions": [
+    "ask:secret",
+    "secrets:read",
+    "secrets:write",
     "automations:read",
     "automations:write",
     "automations:run",
