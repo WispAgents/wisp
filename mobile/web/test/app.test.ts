@@ -212,6 +212,10 @@ test('the Computers rows: how each is reached, its state as a word, the launched
   assert.equal(stateOf({ kind: 'waking' }), 'connecting');
   assert.equal(stateOf({ kind: 'incompatible', reason: 'old', update: 'peer' }), 'update');
   assert.equal(stateOf(undefined), 'offline');
+  // IOS-29: right after sign-in a computer not tried yet is Connecting, not Offline; a failed try is Offline
+  assert.equal(stateOf({ kind: 'unreachable', reason: 'not added' }), 'connecting');
+  assert.equal(stateOf({ kind: 'unreachable', reason: 'not connected' }), 'connecting');
+  assert.equal(stateOf({ kind: 'unreachable', reason: 'Load failed' }), 'offline');
 });
 
 test('tasks_opens_the_current_computer_when_it_is_online: no pick needed (R1-03, it read Current · Online and refused)', async () => {
