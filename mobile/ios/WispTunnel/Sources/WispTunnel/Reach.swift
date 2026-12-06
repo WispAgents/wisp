@@ -20,6 +20,9 @@ public final class Reach: @unchecked Sendable {
     public typealias Answer = (Result<Reached, Failure>) -> Void
     public struct Failure: Error, Equatable {
         public let message: String
+        public init(message: String) {
+            self.message = message
+        }
     }
 
     private let lock = NSLock()
