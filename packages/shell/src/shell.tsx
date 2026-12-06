@@ -88,6 +88,8 @@ export interface Shell extends ShellApi {
 const RECENT_MAX = 20;
 
 /** the wire's error codes (wisp-kernel `Code`) that have words of their own in `shell.err.*` */
+/** a peer's states in which it can't answer a send hold's check (it hears the send once it's back) */
+const AWAY: ReadonlySet<string> = new Set(['unreachable', 'asleep', 'waking']);
 const ERROR_CODES = new Set(['not_found', 'invalid', 'forbidden', 'conflict', 'unavailable', 'timeout', 'service_gone', 'vetoed', 'plugin_off', 'too_large', 'internal', 'unknown', 'no_computer']);
 
 // size-ok: the factory wires the shell's parts together; each part lives in its own module
@@ -338,6 +340,11 @@ export function createShell(o: ShellOptions): Shell {
         // ADR-0177: Send answers within one frame. The last answer for this computer, harness and account is used at
         // once when it was no hold, and asked again behind it; a hold, or nothing known yet, is asked now (the box
         // warms it as it opens, so that wait is rare). The server's own guard (`budget_hold`) is the backstop.
+        // a computer known to be away (offline, asleep, waking) can't answer: the send goes at once, kept by the outbox
+        // as Waiting to send, and the server's guard asks when it arrives (IOS-25: Send spun 3 s on New task offline)
+        const peer = a.peer as PeerId;
+        const away = untracked(client.peers.list()).includes(peer) && AWAY.has(untracked(client.peers.status(peer)).kind);
+        if (away) return Promise.resolve(undefined);
         const key = holdKey(a);
         const known = holdAnswers.get(key);
         const fresh = askHolds(a, key);
