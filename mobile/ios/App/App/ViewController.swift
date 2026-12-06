@@ -19,6 +19,24 @@ class ViewController: CAPBridgeViewController {
         nc.addObserver(self, selector: #selector(keyboardWillChange(_:)), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
         nc.addObserver(self, selector: #selector(keyboardWillChange(_:)), name: UIResponder.keyboardWillHideNotification, object: nil)
         nc.addObserver(self, selector: #selector(keyboardDidChange), name: UIResponder.keyboardDidShowNotification, object: nil)
+        // IOS-21: with the page ending at the keyboard, the window shows around the keyboard's floating accessory bar:
+        // it takes the page's own canvas colour (WebKit's colour under the page: New task's grey, a task's white, dark)
+        canvas = webView?.observe(\.underPageBackgroundColor, options: [.initial, .new]) { [weak self] wv, _ in
+            self?.paintCanvas(wv.underPageBackgroundColor)
+        }
+    }
+
+    private var canvas: NSKeyValueObservation?
+
+    private func paintCanvas(_ c: UIColor?) {
+        guard let c else { return }
+        view.window?.backgroundColor = c
+        view.superview?.backgroundColor = c
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        paintCanvas(webView?.underPageBackgroundColor)
     }
 
     /// How much of the window the keyboard covers now (0: none, or a floating / hardware keyboard).

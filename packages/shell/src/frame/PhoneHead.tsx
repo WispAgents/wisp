@@ -362,6 +362,8 @@ export function PhoneCompose(props: {
     <TopAppBar
       kind="compose"
       part="phone.new.bar"
+      // a grouped screen on iOS: its grey runs under the status bar and behind the keyboard's accessory bar (IOS-21)
+      grouped
       // the agent in the title, as a chat app's model picker (owner 2026-12-03, design/mobile.md §New task, option D);
       // Send is the round button by the thumb, under the prompt
       title={props.agent}

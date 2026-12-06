@@ -319,6 +319,12 @@
   :root[data-platform='ios'] [data-part='phone.computers'] { background: var(--surface-grouped-0); }
   /* the status bar's strip above a grouped screen's bar (TopAppBar `grouped`, IOS-10): the page's grey, not a white band */
   :root[data-platform='ios'] body[data-grouped] [data-kit='frame'] { background: var(--surface-grouped-0); }
+  /* and the page's canvas: WebKit gives it to the app as the colour under the page, which the app paints behind the
+     keyboard's floating accessory bar (IOS-21: a white band between New task's grey and the keyboard) */
+  :root[data-platform='ios'] body[data-grouped] { background: var(--surface-grouped-0); }
+  /* a pushed page (a task, a member): the status bar's strip is its bar's material, as a UINavigationBar's runs up
+     under the status bar (IOS-21: a white strip over the grey task bar) */
+  :root[data-platform='ios'] [data-kit='frame'][data-pushed] > [data-kit='frame-body'] { background: linear-gradient(var(--chrome), var(--chrome)) top / 100% var(--safe-top) no-repeat; }
   :root[data-platform='ios'] [data-part='phone.computers'] > [data-kit='settings-group'] > [data-kit='settings-group-body'],
   :root[data-platform='ios'] [data-part='phone.computers'] > [data-kit='section'] > [data-kit='section-body'] { background: var(--surface-grouped-1); }
   :root[data-platform='ios'] [data-kit='section'][data-segmented] [data-kit='list-row'][data-lead] > [data-kit='list-row-lead'] {
