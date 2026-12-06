@@ -2,7 +2,7 @@
 // look, every plugin's UI and the app's own Computers destination. Launching another computer runs the shell again on
 // it (what's mounted read the old home); the client, and with it every peer's connection, rows and pending commands,
 // stays. No app CSS: the shell sets `data-platform` and the kit draws Material 3 or HIG.
-import { signal, untracked, type Client, type FetchLike, type PeerId, type Readable, type Scope } from '@wisp/client';
+import { signal, untracked, type Client, type FetchLike, type PeerId, type Readable, type Scope, type WritableSignal } from '@wisp/client';
 import { commandErrorToast, createShell, type ComputerGroup, type PluginUiDef, type Shell } from '@wisp/shell';
 import type { Platform, SecureStore } from '@wisp/shell/platform';
 import { createToaster, type Toaster } from '@wisp/ui';
@@ -12,12 +12,13 @@ import { createLauncher, tasksReady, type Launcher } from './launch.ts';
 import { phoneUi } from './ui/index.tsx';
 import { followStayConnected, type StayConnected } from './stay.ts';
 import { followSshSwitch, type SshSwitch } from './ssh-switch.ts';
-import { loadAccounts, sleepOn } from './cloud.ts';
+import { loadAccounts, sleepOn, tokenKey } from './cloud.ts';
 import { computerGroups } from './computer-groups.ts';
 import { peerMap } from './peers.ts';
 import type { StorageLike } from './migrate.ts';
 import type { CloudDeps } from './ui/Cloud.tsx';
 import type { ShareWindow } from './share-in.ts';
+import { followPush, pairPush, phonePush, unpairPush, type PushState } from './push.ts';
 
 /** Android's share sheet into New task (share-in.ts): its own module, loaded only where the bridge has it. */
 const shareIn = (): Promise<typeof import('./share-in.ts')> => import('./share-in.ts');
@@ -68,6 +69,8 @@ export interface PhoneApp {
   readonly launcher: Launcher;
   /** the shell running now (another one after each switch) */
   shell(): Shell;
+  /** registers and pairs for push now (notifications were just allowed); nothing where the app has no push */
+  pushNow(): void;
 }
 
 export async function startPhoneApp(o: PhoneAppOptions): Promise<PhoneApp> {
@@ -153,7 +156,10 @@ export async function startPhoneApp(o: PhoneAppOptions): Promise<PhoneApp> {
   };
 
   let stopRender: (() => void) | undefined;
+  // whether push carries the notes (push.ts), read by Settings → Notifications through the platform
+  const pushState = signal<PushState>('none');
   const phone = await bootPhone({
+    platform: { pushReady: () => pushState() === 'on' },
     build: o.build,
     window: w,
     ...(o.bridge && { bridge: o.bridge }),
@@ -196,5 +202,32 @@ export async function startPhoneApp(o: PhoneAppOptions): Promise<PhoneApp> {
     stopRender?.();
     stopExtend?.();
   });
-  return { client: phone.client, platform: phone.platform, launcher, shell: current };
+  const pushNow = startPush(phone.client, phone.platform, w, o.cloud, pushState);
+  return { client: phone.client, platform: phone.platform, launcher, shell: current, pushNow };
+}
+
+/** The iPhone's push (push.ts, ADR-0180): WispSsh.pushToken where the native side has it, the first signed-in wisp
+ *  Cloud account's grid as the relay, `push.pair` / `push.unpair` on each computer. → registers now. */
+function startPush(client: Client, platform: Platform, w: PhoneWindow, o: PhoneAppOptions['cloud'], state: WritableSignal<PushState>): () => void {
+  const native = (w as { Capacitor?: CapacitorLike }).Capacitor?.Plugins?.[PLUGIN]?.['pushToken'];
+  const cloud = cloudDeps(client, platform, w.localStorage, o);
+  const push = phonePush({
+    ...(native && { native: () => native({}) }),
+    account: async () => {
+      for (const a of loadAccounts(cloud.storage)) {
+        if (a.signedOut) continue;
+        const token = await cloud.secure?.get(tokenKey(a.key)).catch(() => null);
+        if (token) return { grid: a.grid, token };
+      }
+      return undefined;
+    },
+    fetch: cloud.fetch,
+    storage: cloud.storage,
+    pair: (peer, a) => client.commands.run(pairPush, { peer, ...a }),
+    // gone there already (unpaired from Settings, or the relay said the token was gone): as good as unpaired
+    unpair: (peer, id) => client.commands.run(unpairPush, { peer, id }).catch((e: unknown) => ((e as { code?: string }).code === 'not_found' ? undefined : Promise.reject(e))),
+    device: 'iPhone',
+    state,
+  });
+  return native ? followPush(client, platform, push) : () => {};
 }

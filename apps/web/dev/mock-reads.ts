@@ -212,6 +212,7 @@ export const NOT_MOCKED: Readonly<Record<string, string>> = Object.fromEntries([
     'sandbox.claude.begin', 'sandbox.claude.code', 'sandbox.dismiss', 'sandbox.drop', 'sandbox.env', 'sandbox.launch',
     'sandbox.logout', 'sandbox.retry', 'sandbox.start',
     'share.create', 'share.import', 'share.peek', 'share.stop', 'stuff.publish', 'stuff.unpublish', 'crew.share',
+    'share.guest', 'share.guestStop', 'share.requestSend', 'share.requestDismiss',
   ]),
   ...reason('another computer: the mock has one peer (?seed=computers adds a read-only Studio)', [
     'machines.add', 'machines.connect', 'machines.disconnect', 'machines.letIn', 'machines.remove',

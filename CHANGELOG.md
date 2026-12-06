@@ -7,6 +7,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **Live guest links.** Share one task with someone who has no wisp account: ⋯ → *Share with guest…* makes a link on
+  your computer's grid address that opens the task live, redacted, in one browser for 24 hours. What the guest writes
+  waits above your reply box as a Request; *Send* runs it as your follow-up, *Dismiss* drops it. *Stop sharing*, a new
+  link, or archiving the task ends it at once. Off by default: Settings → General → *Live guest links* (needs a wisp
+  Grid sign-in). Also `wisp share guest`, `guest-of`, `guest-stop`, `request-send`, `request-dismiss`.
 - **Design mode (off by default: Settings → General → Design mode).** Design in a task's head opens the task's app
   beside a narrowed chat, with the task list hidden, or in a window of its own (Undock, Dock). Pin, Area, Draw and
   Shot put numbered notes on the page. Each note carries a screenshot, its markup and styles, and all of them go to
@@ -29,6 +34,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **iPhone app in early access on TestFlight.** Ask from trywisp.dev/app.html#phone or Settings → General → Phone app
   and the TestFlight link is emailed at once (and shown on the page); everyone already on the iPhone waitlist gets it
   too. Each new build reaches early access without anything done by hand.
+- **iPhone app: notifications arrive with wisp closed.** When a task finishes or asks you something, your iPhone
+  shows it even when the app is in the background or closed (iOS 17 or later, signed in to wisp Cloud). Settings →
+  Notifications says whether yours do. A note is never shown twice.
 - **iPhone app: Continue with Apple.** wisp Cloud's sign-in on the iPhone offers Apple first, then GitHub and Google.
 - **iPhone app: SSH computers** (off by default: Computers → *SSH computers on this phone*). Add a computer you
   reach over SSH and the iPhone opens its wisp through its own tunnel, as the Android app does: the phone's key first,
@@ -38,6 +46,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Crew: an edit's *Also starts when* chips save.** Picking A task finishes, I mark a task done or CI fails on a member
+  and pressing Save changed nothing: the editor sent the chips beside the member's hand-offs, and the computer keeps
+  only the hand-offs when both come; the chips also never showed as on, so a saved one looked lost. They now go as the
+  member's wakes, on every frontend, and a new member's chips are kept too.
+- **Phone apps: the crew editor is a full-screen dialog.** Close, its title and Save sit in the top bar, the face sits
+  beside the name, the step tabs fit, and Back and Next at the bottom never scroll sideways (Save was cut off at the
+  edge). Editing a member no longer opens the keyboard; adding one still starts in Name. In landscape the header shrinks
+  so the form keeps its room.
 - The CLI printed only the first six lines of a long answer, with no sign that it had cut the rest: `wisp devices agent … ui`
   showed 5 of a screen's 17 elements. An answer in words now prints whole, and a long field says how many lines it hid.
 - A My Stuff app that's running shows its new version as soon as it's saved again (reload it), on the same address.

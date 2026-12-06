@@ -1055,6 +1055,8 @@ export const COMMANDS: Record<string, CommandFn> = {
   }),
   'runtime.cold': () => ({ ops: [], result: { cache: null, compact: null } }), // a small task: no cache hint, no Compact now
   'stuff.targets': () => ({ ops: [], result: [] }), // no grid to publish to
+  // plugins/share/api/bindings/share/GuestOf.ts: no grid signed in here, so a live guest link says sign in first
+  'share.guestOf': () => ({ ops: [], result: { requests: [], needs: 'Sign in to wisp Grid first (Settings → Cloud): a guest reaches this task through it.' } }),
   // a read (QA round 13 #1), in the shape a real `wisp serve` answers (plugins/stuff/ui/test/goldens/share-preview.json):
   // no grid signed in here, so Share says sign in first
   'share.preview': () => ({

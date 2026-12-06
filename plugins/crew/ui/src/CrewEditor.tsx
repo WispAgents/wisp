@@ -21,7 +21,7 @@ const firstTurn = defineCommand<{ key: string; id: string }, readonly { prompt?:
   pending: 'the task’s first prompt',
 });
 import { crewData } from './data.ts';
-import { EVENTS, TEMPLATES, addWake, draftOf, faceOf, fromTemplate, patchOf, problemOf, toggleDir, toggleFallback, toggleOn, toggleTeam, type Draft } from './editor.ts';
+import { EVENTS, TEMPLATES, addWake, draftOf, faceOf, fromTemplate, memberOut, patchOf, problemOf, toggleDir, toggleFallback, toggleOn, toggleTeam, type Draft } from './editor.ts';
 import { t, type Key } from './i18n.ts';
 import { CADENCES } from './model.ts';
 import { cronWords, toCron } from './rules/schedule.ts';
@@ -109,7 +109,7 @@ export default function CrewEditor(props: { readonly client: PluginClient; reado
       const patch = patchOf(d(), before);
       if (Object.keys(patch).length > 0) void c.run(updateMember, { key: m.key as never, id: m.id, ...patch }).catch(() => undefined);
     } else {
-      const v = { ...d(), name: d().name.trim(), role: d().role.trim(), brief: d().brief.trim() };
+      const v = memberOut(d()); // the chips as wakes: the peer drops `on` beside `wakes`
       const draft = d();
       // joined: a toast with Open (v1), unless their page is open already (joined.ts); refused: the shell's toast says
       // why and the dialog comes back as you left it

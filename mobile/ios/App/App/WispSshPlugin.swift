@@ -41,6 +41,7 @@ public class WispSshPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "openInApp", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "closeInApp", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "share", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "pushToken", returnType: CAPPluginReturnPromise),
     ]
 
     private static let listKey = "wisp.computers"

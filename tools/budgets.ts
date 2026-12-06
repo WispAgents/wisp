@@ -36,7 +36,7 @@ export interface LookBudget {
  * (desktop JS 171.1, phone JS 164.9, desktop CSS 28.6, phone CSS 39.5 KB br). It only goes down: a cut that lands
  * lowers it to the new number plus 2 KB, toward BUDGETS; raising it needs a new ADR. */
 export const FIRST_SCREEN_BUDGETS: Readonly<Record<Look, LookBudget>> = {
-  desktop: { jsBr: 173.5 * 1024, cssBr: 30 * 1024 }, // ADR-0182
+  desktop: { jsBr: 174 * 1024, cssBr: 30 * 1024 }, // ADR-0185
   phone: { jsBr: 167 * 1024, cssBr: 41 * 1024 }, // ADR-0138
 };
 
