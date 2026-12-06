@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { addressOf, listening, marksOf, nextN, pinOf, shotName, shotsOf, sizeOf, stateOf, typedAddress, whereOf, withNotes, type Pin } from '../src/model.ts';
+import { addressOf, listening, marksOf, nextN, pinOf, shotName, shotOf, shotsOf, sizeOf, stateOf, typedAddress, whereOf, withNotes, type Pin } from '../src/model.ts';
 
 const PNG = 'data:image/png;base64,iVBORw0KGgo=';
 const note = (extra: Record<string, unknown> = {}): Record<string, unknown> => ({
@@ -32,6 +32,12 @@ describe('a note from the page', () => {
     expect(pinOf(note({ shot: 'data:text/html;base64,PGI+' }), 1, 'a', 0)?.shot).toBeUndefined();
     expect(pinOf(note({ shot: 'x'.repeat(10) }), 1, 'a', 0)?.shot).toBeUndefined();
     expect(pinOf(note({ rect: { x: 'a', w: -5 } }), 1, 'a', 0)?.rect).toEqual({ x: 0, y: 0, w: 0, h: 0 });
+  });
+  test('comes before its screenshot: a pin without one, and the screenshot checked when it follows', () => {
+    expect(pinOf(note({ ref: 1, shot: undefined }), 1, 'a', 0)).not.toHaveProperty('shot');
+    expect(shotOf(PNG)).toBe(PNG);
+    expect(shotOf(null)).toBeUndefined();
+    expect(shotOf('data:image/svg+xml;base64,PHN2Zz4=')).toBeUndefined();
   });
 });
 

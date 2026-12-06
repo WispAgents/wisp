@@ -338,10 +338,14 @@
       return r;
     }
   };
+  // the note at once (wisp opens its field, so what the user types next lands there), its screenshot once drawn: snap
+  // clones the page before its first await, so the pin wisp paints for this note isn't in it
+  let refs = 0;
   const note = async (n, r, strokes) => {
-    say({ type: 'capturing' });
+    const ref = ++refs;
+    say({ type: 'note', ref, page: here(), title: document.title, viewport: { width: innerWidth, height: innerHeight }, ...n });
     const shot = await snap(r, strokes);
-    say({ type: 'note', page: here(), title: document.title, viewport: { width: innerWidth, height: innerHeight }, shot, ...n });
+    say({ type: 'snapped', ref, shot });
   };
 
   // ---- the tools ----

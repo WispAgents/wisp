@@ -11,7 +11,7 @@ import { ownerOf, uuidv7, type EntityKey, type PluginClient } from '@wisp/client
 import { canPopOut, popOut, useShell } from '@wisp/shell';
 import { DesignStage, DesignStart, EmptyState, Screen, Terminal, useSignal, type DesignConsoleLine, type DesignSize, type DesignTool } from '@wisp/ui';
 import { previewAttach, runInfo, runInput, runStart, type RunInfo } from './commands.ts';
-import { addressOf, listening, marksOf, nextN, pinOf, sizeOf, stateOf, typedAddress, whereOf, type Pin } from './model.ts';
+import { addressOf, listening, marksOf, nextN, pinOf, shotOf, sizeOf, stateOf, typedAddress, whereOf, type Pin } from './model.ts';
 import { pinsOf } from './pins.ts';
 import { whereWords } from './where.ts';
 import { keyOf, taskView } from './row.ts';
@@ -189,6 +189,8 @@ function TaskStage(props: { readonly client: PluginClient; readonly task: Entity
   const [ready, setReady] = createSignal(false);
   const [tool, setTool] = createSignal<DesignTool | undefined>();
   const [capturing, setCapturing] = createSignal(false);
+  // the notes whose screenshot the page is still drawing, by the page's number for them
+  const shooting = new Map<number, string>();
   // to the app's page only (the proxy's origin): nothing goes to a page that navigated off it
   const post = (m: Record<string, unknown>): void => frame?.contentWindow?.postMessage({ wisp: 'design', ...m }, `http://localhost:${info()?.proxy ?? 0}`);
   const accent = (): string => {
@@ -292,19 +294,30 @@ function TaskStage(props: { readonly client: PluginClient; readonly task: Entity
       case 'tool':
         if (d['tool'] === null) setTool(undefined);
         return;
-      case 'capturing':
-        setCapturing(true);
-        return;
       case 'note': {
-        setCapturing(false);
+        // the note comes at once and its screenshot a moment later ('snapped'): its field takes the typing meanwhile
         setTool(undefined);
         post({ type: 'tool', tool: null });
         const pin = pinOf(d, nextN(list()), uuidv7(), Date.now());
         if (!pin) return;
         const port = shownPort();
+        if (typeof d['ref'] === 'number' && pin.shot === undefined) {
+          shooting.set(d['ref'], pin.id);
+          setCapturing(true);
+        }
         setFocusNote(pin.id);
         pins.update(key, (cur) => [...cur, { ...pin, ...(port && { app: `localhost:${port}` }) }]);
         setNotesOpen(true);
+        return;
+      }
+      case 'snapped': {
+        const id = typeof d['ref'] === 'number' ? shooting.get(d['ref']) : undefined;
+        if (id === undefined) return;
+        shooting.delete(d['ref'] as number);
+        setCapturing(shooting.size > 0);
+        const shot = shotOf(d['shot']);
+        // a page that can't be drawn: the note goes with its markup and styles alone
+        if (shot) pins.update(key, (cur) => cur.map((p) => (p.id === id ? { ...p, shot } : p)));
         return;
       }
       default:
@@ -446,6 +459,7 @@ function TaskStage(props: { readonly client: PluginClient; readonly task: Entity
         // a new page in the frame: its script says ready again; a capture the old page was making never ends
         setReady(false);
         setTool(undefined);
+        shooting.clear();
         setCapturing(false);
         post({ type: 'hello', color: accent() });
       }}

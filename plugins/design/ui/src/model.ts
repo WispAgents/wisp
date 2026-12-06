@@ -62,13 +62,17 @@ export const SHOT_MAX = 3_000_000;
 /** Notes kept per task. */
 export const PINS_MAX = 40;
 
+/** A screenshot the page sent: a PNG data URL no bigger than SHOT_MAX, else nothing. */
+export const shotOf = (v: unknown): string | undefined =>
+  typeof v === 'string' && v.startsWith('data:image/png;base64,') && v.length <= SHOT_MAX ? v : undefined;
+
 /** A note message from the page → a draft pin numbered `n`, or nothing when it isn't one. */
 export function pinOf(d: unknown, n: number, id: string, at: number): Pin | undefined {
   const m = d as Record<string, unknown> | null | undefined;
   if (!m || m['type'] !== 'note' || typeof m['kind'] !== 'string' || !KINDS.has(m['kind'])) return undefined;
   const r = (m['rect'] ?? {}) as Record<string, unknown>;
   const vp = (m['viewport'] ?? {}) as Record<string, unknown>;
-  const shot = typeof m['shot'] === 'string' && m['shot'].startsWith('data:image/png;base64,') && m['shot'].length <= SHOT_MAX ? m['shot'] : undefined;
+  const shot = shotOf(m['shot']);
   const opt = (k: string, max: number): Record<string, string> => {
     const v = cut(m[k], max);
     return v ? { [k]: v } : {};
