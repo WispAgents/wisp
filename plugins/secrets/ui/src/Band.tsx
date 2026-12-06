@@ -1,4 +1,4 @@
-// The request band over an open task's turns (ADR-0181, mock B): one line per request its agent made. Waiting: the
+// The request band over an open task's turns (ADR-0182, mock B): one line per request its agent made. Waiting: the
 // lock, "Asks for NAME" (the reason on hover), Decline and Answer…, which opens the dialog. Answered: the name and
 // Provided / Declined / Ended, one line each, so what the agent was given stays visible without any value.
 

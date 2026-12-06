@@ -1,4 +1,4 @@
-// Answering an agent's secret request (ADR-0181, mock B): two tabs. *Type it*: the reason in the agent's words, a
+// Answering an agent's secret request (ADR-0182, mock B): two tabs. *Type it*: the reason in the agent's words, a
 // hidden field, Provide (the value goes to wisp once, as a `secret` command: never kept by this client). *1Password*:
 // vault → item → field in three columns (on a phone, one list at a time with a way back), the picked field's
 // reference under them, Provide. The picker only ever holds labels and references: `op` reads the value on the server.

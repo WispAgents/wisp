@@ -125,7 +125,7 @@ pub(crate) async fn reveal(ctx: &Ctx, id: &str, text: &str) -> String {
     }
     let mut got = std::collections::HashMap::new();
     for name in refs(id, text) {
-        // a stored vault reference (op://…) is read from its vault here (ADR-0181); unread, it stays as written
+        // a stored vault reference (op://…) is read from its vault here (ADR-0182); unread, it stays as written
         if let Ok(Some(v)) = wisp_kernel::services::reveal(ctx, &name).await {
             got.insert(name, v);
         }

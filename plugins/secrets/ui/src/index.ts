@@ -1,4 +1,4 @@
-// wisp.secrets' UI (ADR-0181, mock B): Settings → Secrets (the switch, 1Password, every secret by name), the request
+// wisp.secrets' UI (ADR-0182, mock B): Settings → Secrets (the switch, 1Password, every secret by name), the request
 // band over an open task, and the dialog that answers one. Each part loads with import() on first show.
 
 import { lazy } from 'solid-js';

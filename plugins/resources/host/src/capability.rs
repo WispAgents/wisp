@@ -39,7 +39,7 @@ async fn load(ctx: &Ctx, name: &str, spec: &serde_json::Value) -> Result<()> {
     let c: CapabilitySpec = serde_json::from_value(spec.clone()).unwrap_or_default();
     ctx.define_capability(&CapabilitySet { id: set_id(name), allow: c.allow, deny: c.deny, ..CapabilitySet::default() })?;
     let key = match c.key.strip_prefix("${secret:").and_then(|r| r.strip_suffix('}')) {
-        // a vault reference (op://…) read from its vault (ADR-0181)
+        // a vault reference (op://…) read from its vault (ADR-0182)
         Some(n) => wisp_kernel::services::reveal(ctx, n).await?.unwrap_or_default(),
         None => c.key,
     };

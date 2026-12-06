@@ -143,7 +143,7 @@ turn. When a screen or feature contradicts one, that's a bug: fix it toward the 
   (exit 2, the close verb, `wisp -- "…"`), however many words follow; a word a prompt may start with (`wisp ship the
   docs`, `wisp run the tests`) and one quoted argument stay prompts. (Changes QA round 14/15's "two or more words are a
   prompt" for group words.)
-- **Secrets: 1Password and agents' secret requests look like mock B** (owner, 2026-12-06, ADR-0181,
+- **Secrets: 1Password and agents' secret requests look like mock B** (owner, 2026-12-06, ADR-0182,
   `design/mockups/secrets.html`): Settings → Secrets as provider cards (1Password with Desktop app / Service account)
   and one Secrets list; a request is a one-line band over the task (Decline, Answer…) whose dialog has *Type it* and
   *1Password* (vault → item → field columns; drill-in lists on a phone). Off by default.
@@ -395,7 +395,7 @@ turn. When a screen or feature contradicts one, that's a bug: fix it toward the 
   fallback); the trigger editor's MCP server event tile. Fixed on the way: an `mcp.event` trigger's project filtered
   its events away. **To do:** a stdio connector's events, schemars payload schemas, dual-signing on secret
   rotation
-- [x] Secrets from 1Password and secret requests from agents (ADR-0181, 2026-12-06): `plugins/secrets` (api, core,
+- [x] Secrets from 1Password and secret requests from agents (ADR-0182, 2026-12-06): `plugins/secrets` (api, core,
   host, ui) behind `secrets.enabled`; `secrets.provider@1` with 1Password through `op` (desktop app or service-account
   token); `op://` references read at launch (`kernel.secrets.resolve@1`, acp, connectors, automations, events,
   resources); the `secret_request` MCP tool, band and dialog, the value as a 0600 file and the task's env;

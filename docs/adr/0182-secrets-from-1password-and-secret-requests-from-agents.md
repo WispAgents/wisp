@@ -1,6 +1,6 @@
-# ADR-0181: Secrets from 1Password, and secret requests from agents
+# ADR-0182: Secrets from 1Password, and secret requests from agents
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-06
 - Source: owner, 2026-12-06 ("Build secrets from 1Password, plus secret requests from agents"), after t3code's
   *Secrets* (its user docs `secrets.md`, `secrets-1password-service-account.md`, `secrets-1password-connect.md`).

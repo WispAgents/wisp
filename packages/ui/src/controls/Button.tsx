@@ -48,7 +48,7 @@ export interface ButtonProps extends ButtonBase, WithChildren {
   /** Fill the width of its container. */
   readonly fill?: boolean;
   /** `start`: the label from the left edge, as a list's row (a picker's column); the end icon at the right. Additive
-   *  (2026-12-06, ADR-0181). */
+   *  (2026-12-06, ADR-0182). */
   readonly align?: 'start';
 }
 
