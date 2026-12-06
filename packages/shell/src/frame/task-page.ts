@@ -173,7 +173,7 @@ export function useTaskPage(props: { readonly id: string; readonly onBack?: () =
     void run(rateTurn, { id: key, turnKey: entityKey(peer, turnId), rating, at: Date.now(), ...(text && { text }) }).catch(() => undefined);
   };
   // the reader's place, Transcript on or off, the fold behind the ledger and the end (task-place.ts)
-  const { leave, stepsOpen, setTaskTranscript, showStream, stepsShown, fold, toEnd, onBodyScroll } = useTaskPlace({
+  const { leave, stepsOpen, setTaskTranscript, showStream, stepsShown, fold, showEarlier, toEnd, onBodyScroll } = useTaskPlace({
     shell, key, onBack: props.onBack, chat, built, turns, bodyEl: () => bodyEl, scrollCtrl: () => scrollCtrl,
   });
   // the older turns came as stubs (v1 #788): opening one asks for only that turn
@@ -192,7 +192,7 @@ export function useTaskPage(props: { readonly id: string; readonly onBack?: () =
   };
   // Find in task, Copy turn as Markdown, each turn's open steps and its chat steps (task-find-view.ts)
   const { openOf, findEnvs, drawnRows, finding, copyTurn, findTurns, openFind, closeFind, goFind, chatStepsOf } = useTaskFind({
-    shell, t, chat, turns, stepsOf, fold, openTurn, openLedgerTurn, opener, showStream, setTaskTranscript, bodyEl: () => bodyEl, scrollCtrl: () => scrollCtrl,
+    shell, t, chat, turns, stepsOf, fold, showEarlier, openTurn, openLedgerTurn, opener, showStream, setTaskTranscript, bodyEl: () => bodyEl, scrollCtrl: () => scrollCtrl,
   });
   const noticeKind = (by: string): string => t((NOTICE_KINDS as readonly string[]).includes(by) || by === 'wisp' ? `shell.ledger.by.${by}` : 'shell.ledger.by.other', { by });
   // each row read once per row object: a patch to one turn re-reads that one (no full-list work per event, ADR-0011)
@@ -351,7 +351,7 @@ export function useTaskPage(props: { readonly id: string; readonly onBack?: () =
     setScrollCtrl: (ctrl: TaskScroll): void => void (scrollCtrl = ctrl),
     shell, t, ledgerT, key, rates, built, row, stepsOf, sessions, turns, titleOf, closed, closedReady, closeNote,
     peer, run, now, tick, delegating, hint, chat, clock, phone, detailsOpen, setDetailsOpen, phoneBar, notesOpen,
-    setNotesOpen, whyFor, setWhyFor, rate, leave, showStream, stepsShown, fold, onBodyScroll, opener, openTurn,
+    setNotesOpen, whyFor, setWhyFor, rate, leave, showStream, stepsShown, fold, showEarlier, onBodyScroll, opener, openTurn,
     openLedgerTurn, openOf, findEnvs, drawnRows, finding, copyTurn, findTurns, closeFind, goFind, chatStepsOf,
     ledger, nav, harnessView, clients, shellHome, attachmentUrl, projects, placeChips, side, sideNewest, openFork,
     steps, stepTo, harnessName, setPaneWide, lastTurn, toggleTranscript, hasPr, diff, askStop, setStopAsk, stopping,

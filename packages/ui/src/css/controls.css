@@ -100,7 +100,8 @@
   }
   /* v1 button.link: an action in running text, the accent's ink, underlined on hover */
   [data-kit='button'][data-variant='link'],
-  [data-kit='button'][data-variant='link'][data-size] {
+  [data-kit='button'][data-variant='link'][data-size],
+  [data-kit='ask-more'][data-cut] {
     display: inline;
     height: auto;
     padding: 0;
@@ -115,7 +116,8 @@
   [data-kit='button'][data-variant='link'] > [data-kit='button-content'] {
     display: inline;
   }
-  [data-kit='button'][data-variant='link']:hover {
+  [data-kit='button'][data-variant='link']:hover,
+  [data-kit='ask-more'][data-cut]:hover {
     text-decoration: underline;
     text-underline-offset: 3px;
   }

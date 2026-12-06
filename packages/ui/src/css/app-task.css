@@ -659,7 +659,8 @@
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
-  /* a long ask's Show all is the phone apps' (their platform look cuts the ask at six lines): none in the browser */
+  /* a long ask's Show all is the phone apps' (their platform look cuts the ask at six lines): none in the browser, but
+     for a prompt cut at v1's PROMPT_CUT (`data-cut`), which is v1's link (controls.css) */
   [data-kit='ask-more'] {
     display: none;
   }

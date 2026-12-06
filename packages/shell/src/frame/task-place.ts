@@ -5,6 +5,7 @@
 import { createEffect, createMemo, createSignal, onCleanup, untrack, type Accessor } from 'solid-js';
 import type { Json, EntityKey } from '@wisp/client';
 import { foldedFrom } from './rows-view.ts';
+import { chatFold } from './chat-fold.ts';
 import { keep, placeOf, placesLoaded, placesStore, scrollFor, type Place } from './place.ts';
 import type { TaskScroll } from '@wisp/ui';
 import type { useShell } from '../context.tsx';
@@ -116,8 +117,11 @@ const stepsShown = (): boolean => stepsOpen();
 // the latest turn shows whole; the earlier ones are the ledger's (ADR-0068). Once the reader has left the end, the
 // first turn shown whole stays whole as turns land (F-page-44): what they read doesn't fold into a row under them
 const [keepFrom, setKeepFrom] = createSignal<string | undefined>(undefined);
-// In Chat mode every turn stays visible as a continuous conversation instead of folding behind the Ledger.
-const fold = createMemo(() => foldedFrom(turns(), chat.chatMode(), keepFrom(), 1));
+// Chat mode is one conversation, never folded behind the ledger: its latest turns, the older ones behind Show N
+// earlier turns (v1 VISIBLE_TURNS), so a long task lays out a few turns on opening, not every one it ever had
+const [earlierShown, setEarlierShown] = createSignal(false);
+const showEarlier = (): void => void setEarlierShown(true);
+const fold = createMemo(() => (chat.chatMode() ? chatFold(turns(), keepFrom(), earlierShown()) : { ...foldedFrom(turns(), false, keepFrom(), 1), earlier: 0 }));
 const keepShown = (el: HTMLElement): void => {
   if (keepFrom() === undefined && el.scrollHeight - el.scrollTop - el.clientHeight >= 2) setKeepFrom(fold().shown[0]?.id);
 };
@@ -148,6 +152,8 @@ createEffect(() => {
     const el = bodyEl();
     if (!el || !el.isConnected) return;
     const p = (places.value() as unknown as Readonly<Record<string, Place>> | undefined)?.[key];
+    // a place on a turn behind Show earlier (v1: the turn being read stays): every turn shown, then measured
+    if (p?.turn !== undefined && isChat && !fold().shown.some((x) => x.id === p.turn) && turns().some((x) => x.id === p.turn)) showEarlier();
     if (p) {
       if (p.end || (isChat && p.turn === undefined && p.top <= 1)) {
         if (scrollCtrl()) scrollCtrl()?.toEnd();
@@ -181,5 +187,5 @@ const onBodyScroll = (e: Event): void => {
   keepShown(el);
   notePlace(el, untrack(chat.chatMode));
 };
-  return { leave, stepsOpen, setTaskTranscript, showStream, stepsShown, fold, toEnd, onBodyScroll };
+  return { leave, stepsOpen, setTaskTranscript, showStream, stepsShown, fold, showEarlier, toEnd, onBodyScroll };
 }
