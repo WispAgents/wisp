@@ -654,7 +654,7 @@
     background: var(--bg-2);
     border-radius: var(--radius);
   }
-  /* a message another task sent (ADR-0183, pick B): not the user's words, so a quiet card on the left with an accent
+  /* a message another task sent (ADR-0184, pick B): not the user's words, so a quiet card on the left with an accent
      edge, headed "Message from <task>" (the task's name opens it) */
   [data-kit='ask'][data-from] {
     background: var(--surface);

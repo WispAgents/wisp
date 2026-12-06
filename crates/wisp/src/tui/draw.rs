@@ -579,7 +579,7 @@ pub fn transcript(app: &App, t: &Transcript, w: u16) -> (Vec<Line<'static>>, Vec
             out.push((Line::from(""), None));
         }
         if let Some(m) = message_from(app, s(turn, "by")) {
-            // a message another task sent (ADR-0183): who sent it, over its words
+            // a message another task sent (ADR-0184): who sent it, over its words
             out.push((Line::from(Span::styled(format!(" {}", cut(&m, wu.saturating_sub(1))), Style::default().fg(th.accent_ink))), None));
         }
         if !prompt.is_empty() {
@@ -1158,7 +1158,7 @@ fn view(f: &mut Frame<'_>, app: &App, id: &str, r: Rect) {
     f.render_widget(Paragraph::new(lines), inner);
 }
 
-/// A message another task sent (ADR-0183, `by: "task:<id>"`): "Message from <its title>", or its short id once it's gone.
+/// A message another task sent (ADR-0184, `by: "task:<id>"`): "Message from <its title>", or its short id once it's gone.
 fn message_from(app: &App, by: &str) -> Option<String> {
     let id = by.strip_prefix("task:").filter(|i| !i.is_empty())?;
     let title = app.tasks.rows.get(id).map(|t| s(t, "title").trim().to_owned()).filter(|t| !t.is_empty());
@@ -1171,7 +1171,7 @@ fn queue_lines(app: &App, w: usize) -> Vec<Line<'static>> {
     let queued = app.open.as_ref().map(Transcript::queue).unwrap_or_default();
     for (i, (_, text, by)) in queued.iter().enumerate() {
         let mut spans = vec![Span::styled(format!("{} queued  ", i + 1), th.dim())];
-        // a message another task sent (ADR-0183): its sender first, as the GUI's chip
+        // a message another task sent (ADR-0184): its sender first, as the GUI's chip
         let from = message_from(app, by).map(|m| format!("{}  ", cut(&m, w / 2)));
         let left = w.saturating_sub(12 + from.as_deref().map_or(0, |f| f.chars().count()));
         if let Some(f) = from {

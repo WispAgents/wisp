@@ -113,7 +113,7 @@ export function renderTaskTurn(c: TurnCtx, tr: () => TurnRow): JSX.Element {
   const tokens = () => (b.stats?.inputTokens ?? 0) + (b.stats?.outputTokens ?? 0);
   // a follow-up with comments on lines: the cards over the words typed with them (v1 sentComments)
   const sent = readComments(turn.prompt);
-  // a message another task sent (ADR-0183): the sender's live title, from this computer's tasks (a turn's `by` never changes)
+  // a message another task sent (ADR-0184): the sender's live title, from this computer's tasks (a turn's `by` never changes)
   const fromId = taskSender(untrack(() => b.by));
   const fromRow = fromId === undefined ? undefined : useSignal(shell.client.entities.row<SessionRow>(SESSION, entityKey(peer, fromId)));
   const from = (): { label: string; name: string; title: string; onOpen?: () => void } | undefined => {

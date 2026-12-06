@@ -4,7 +4,7 @@ import type { IconName } from '@wisp/ui';
 
 export interface TurnBody {
   readonly prompt?: string;
-  /** who sent it when not the user (`wisp`, `lead`, `task:<id>` for another task's message, ADR-0183) */
+  /** who sent it when not the user (`wisp`, `lead`, `task:<id>` for another task's message, ADR-0184) */
   readonly by?: string;
   /** the files sent with the prompt (runtime's Attachment: an upload's id, name and mime) */
   readonly attachments?: readonly { readonly id?: string; readonly name?: string; readonly mime?: string }[];

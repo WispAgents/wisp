@@ -39,7 +39,7 @@ export interface QueuedRowProps extends KitProps {
   /** what it waits for: Next · after Claude Code finishes / Held after Stop / Queued #2 */
   readonly tag: string;
   readonly text: string;
-  /** who sent it, when another task did (ADR-0183, pick B): a chip with that task's name after the tag. Additive. */
+  /** who sent it, when another task did (ADR-0184, pick B): a chip with that task's name after the tag. Additive. */
   readonly chip?: { readonly text: string; readonly title?: string };
   /** held after a Stop: the tag reads quieter */
   readonly held?: boolean;

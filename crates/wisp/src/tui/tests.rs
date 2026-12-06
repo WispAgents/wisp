@@ -1481,10 +1481,10 @@ fn a_long_output_says_it_is_cut_and_enter_shows_all_of_it() {
     assert!(!text(&a).contains("o-041"), "closed and opened again, it's cut again");
 }
 
-/// ADR-0183: a message another task sent reads "Message from <that task>" over its prompt and on its queue line; a
+/// ADR-0184: a message another task sent reads "Message from <that task>" over its prompt and on its queue line; a
 /// sender that is gone reads as its short id.
 #[test]
-fn a_message_from_another_task_names_its_sender_on_the_turn_and_the_queue_adr_0183() {
+fn a_message_from_another_task_names_its_sender_on_the_turn_and_the_queue_adr_0184() {
     let mut a = app();
     let _ = a.listed(&[]);
     let t = a.open.as_mut().unwrap();

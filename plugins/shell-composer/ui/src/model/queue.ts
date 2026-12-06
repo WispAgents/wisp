@@ -10,7 +10,7 @@ import { taskSender } from './task-message.ts';
 type Queue = readonly Row<QueueItem>[];
 
 /** wisp's own items (reports back, repairs) can't be edited, combined or reordered by hand. */
-// another task's message (ADR-0183) is that task's words: sent or cancelled, never edited or combined into the user's
+// another task's message (ADR-0184) is that task's words: sent or cancelled, never edited or combined into the user's
 export const editable = (q: Row<QueueItem>): boolean => q.id !== '' && q.by !== 'wisp' && taskSender(q.by) === undefined;
 
 /** The row's tag: Next · after X finishes / Held after Stop / Queued #n, as an i18n key and vars. */

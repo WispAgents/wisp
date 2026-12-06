@@ -91,7 +91,7 @@ export interface TurnViewProps {
   /** the turn's id (`data-turn`): a task's kept place is held by the turn at the top (v1 split.js). Additive (2026-11-12). */
   readonly id?: string;
   readonly prompt: string;
-  /** a message another task sent (ADR-0183, the owner's pick B): the ask is a card on the left, headed "Message from"
+  /** a message another task sent (ADR-0184, the owner's pick B): the ask is a card on the left, headed "Message from"
    *  and the task's name, which opens it. Additive (2026-12-06). */
   readonly from?: { readonly label: string; readonly name: string; readonly title?: string; readonly onOpen?: () => void };
   /** the comments the prompt went out with, as cards over its words (v1 comments.js sentComments). Additive (2026-11-12). */

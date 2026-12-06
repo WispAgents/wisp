@@ -512,11 +512,11 @@ async fn wisp_task_refuses_this_task_itself() {
     a.serve.stop();
 }
 
-/// ADR-0183: `wisp_message` is off until the user turns it on; on, a message to a free task runs there at once as a
+/// ADR-0184: `wisp_message` is off until the user turns it on; on, a message to a free task runs there at once as a
 /// follow-up `by: "task:<sender>"`, its harness told who sent it; that task's agent answers the same way and, the
 /// sender being busy, the answer waits in its queue. Itself, a missing task and an archived one are refused.
 #[tokio::test(flavor = "multi_thread")]
-async fn wisp_message_goes_to_another_task_and_comes_back_adr_0183() {
+async fn wisp_message_goes_to_another_task_and_comes_back_adr_0184() {
     let a = Agent::start("mcp-message").await;
     let made = a.api.cmd("runtime.create", json!({ "prompt": "the other half", "cwd": a.dir.join("proj"), "agent": "claude" })).await;
     let b = made["id"].as_str().unwrap().to_owned();

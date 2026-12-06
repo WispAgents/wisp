@@ -262,9 +262,9 @@ mod tests {
         list.iter().filter_map(|x| x["name"].as_str().map(str::to_owned)).collect()
     }
 
-    /// ADR-0183: every task's agent has `wisp_message`, except a channel's capped task and a read-only side discussion.
+    /// ADR-0184: every task's agent has `wisp_message`, except a channel's capped task and a read-only side discussion.
     #[test]
-    fn wisp_message_is_offered_to_a_tasks_agent_but_not_a_capped_or_read_only_one_adr_0183() {
+    fn wisp_message_is_offered_to_a_tasks_agent_but_not_a_capped_or_read_only_one_adr_0184() {
         assert!(names(&SessionInfo::default()).contains(&"wisp_message".to_owned()));
         assert!(!names(&SessionInfo { capped: true, ..SessionInfo::default() }).contains(&"wisp_message".to_owned()));
         assert!(!names(&SessionInfo { read_only: true, ..SessionInfo::default() }).contains(&"wisp_message".to_owned()));

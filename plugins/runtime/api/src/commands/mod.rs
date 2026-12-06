@@ -340,7 +340,7 @@ impl Command for AgentTask {
     type Out = AgentText;
 }
 
-/// `wisp_message` (ADR-0183): an agent leaves a message for another task of this wisp, queued there as a follow-up the
+/// `wisp_message` (ADR-0184): an agent leaves a message for another task of this wisp, queued there as a follow-up the
 /// user sees, marked as from this task. `task` names the other task: the guards (the switch, the limits) are
 /// wisp.runtime's, so it is not one of the task args the kernel scopes to the caller's own tree. Additive (2026-12-06).
 #[derive(Debug)]

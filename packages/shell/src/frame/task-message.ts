@@ -1,4 +1,4 @@
-// A message another task sent (ADR-0183): its turn and queue item are sent `by: "task:<sender id>"`. The sender is
+// A message another task sent (ADR-0184): its turn and queue item are sent `by: "task:<sender id>"`. The sender is
 // shown by its live title, looked up by id among this computer's tasks; one that is gone reads as its short id.
 
 const PREFIX = 'task:';

@@ -52,7 +52,7 @@ export default function QueueFoot(props: ExtensionProps): JSX.Element {
     // the item that started it: its words, queued before it started (never a follow-up typed since)
     return live ? q.filter((x) => !(x.text === live.prompt && (x.at ?? 0) <= (live.started_at ?? 0))) : q;
   });
-  // a message's sending task (ADR-0183): its title on this task's computer, read as the row draws
+  // a message's sending task (ADR-0184): its title on this task's computer, read as the row draws
   const taskName = (id: string): string | undefined => {
     const k = key();
     if (!k) return undefined;

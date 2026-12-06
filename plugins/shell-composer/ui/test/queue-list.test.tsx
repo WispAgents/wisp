@@ -68,9 +68,9 @@ test('each_queued_row_says_what_it_waits_for_and_what_it_says_with_its_cancel_an
   expect(one.rows()[0]?.querySelector('[data-kit="cq-grip"]')).toBeNull();
 });
 
-// ADR-0183 (pick B): a message another task sent carries a chip with that task's name after its tag; it is that task's
+// ADR-0184 (pick B): a message another task sent carries a chip with that task's name after its tag; it is that task's
 // words, so it can be sent now or cancelled but not edited or combined
-test('a_message_from_another_task_shows_its_sender_as_a_chip_and_is_not_editable_adr_0183', () => {
+test('a_message_from_another_task_shows_its_sender_as_a_chip_and_is_not_editable_adr_0184', () => {
   const queue: Row<QueueItem>[] = [{ id: 'm', text: 'build 214 is up', at: 0, by: 'task:01a2480a27d4' }, { id: 'b', text: 'say b', at: 1 }];
   const host = document.createElement('div');
   document.body.append(host);

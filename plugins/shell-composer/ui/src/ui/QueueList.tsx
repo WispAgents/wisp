@@ -35,7 +35,7 @@ export interface QueueListProps {
   readonly confirm: (text: string) => Promise<boolean>;
   /** Escape in an edit puts focus back in the reply box */
   readonly refocus: () => void;
-  /** a task's name by its id (a message another task sent, ADR-0183); none: it is gone */
+  /** a task's name by its id (a message another task sent, ADR-0184); none: it is gone */
   readonly taskName?: (id: string) => string | undefined;
 }
 

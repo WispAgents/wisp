@@ -35,7 +35,7 @@ pub const PLUGIN_DATA: &str = "plugins.agent.data"; // wisp_plugin_data
 pub const PLUGIN_CHECK: &str = "plugins.agent.check"; // wisp_plugin_check
 pub const AVAILABLE: &str = "runtime.agent.available"; // GET /internal/available/:id
 pub const TASK: &str = "runtime.agent.task"; // POST /internal/task/:id
-pub const MESSAGE: &str = "runtime.agent.message"; // wisp_message (ADR-0183): no v1 route
+pub const MESSAGE: &str = "runtime.agent.message"; // wisp_message (ADR-0184): no v1 route
 
 /// `a.b.c` → `a:b.c`: the kernel's default permission for a command id.
 pub fn permission(command: &str) -> String {

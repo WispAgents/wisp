@@ -1,4 +1,4 @@
-// ADR-0183 (the owner's pick B): a message another task sent is a card on the left headed "Message from" and the
+// ADR-0184 (the owner's pick B): a message another task sent is a card on the left headed "Message from" and the
 // task's name, which opens it; a prompt of the user's has no such head.
 import { expect, test } from 'vitest';
 import { mount } from './helpers.tsx';
@@ -20,7 +20,7 @@ const turn = (from?: TurnViewProps['from']): HTMLElement =>
     />
   ));
 
-test('a_message_from_another_task_is_headed_by_that_task_and_opens_it_adr_0183', () => {
+test('a_message_from_another_task_is_headed_by_that_task_and_opens_it_adr_0184', () => {
   let opened = 0;
   const host = turn({ label: 'Message from', name: 'iPhone TestFlight', title: '01a2480a', onOpen: () => opened++ });
   const ask = host.querySelector('[data-kit="ask"]');

@@ -1,4 +1,4 @@
-//! Task-to-task messages (ADR-0183, `wisp_message`): an agent in one task leaves a note for another task of the
+//! Task-to-task messages (ADR-0184, `wisp_message`): an agent in one task leaves a note for another task of the
 //! same wisp. The note is a follow-up on the other task, sent `by: "task:<sender id>"`, queued behind its run unless
 //! the sender asks to interrupt, and the other task's agent answers the same way. Pure: the host reads the tasks and
 //! their recent turns, these decide whether the message may go and say what the agents read.

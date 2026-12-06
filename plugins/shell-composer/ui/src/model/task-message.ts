@@ -1,4 +1,4 @@
-// A follow-up another task sent (ADR-0183) is queued `by: "task:<sender id>"`.
+// A follow-up another task sent (ADR-0184) is queued `by: "task:<sender id>"`.
 
 /** The sending task's id, when `by` is a task's message. */
 export function taskSender(by: unknown): string | undefined {

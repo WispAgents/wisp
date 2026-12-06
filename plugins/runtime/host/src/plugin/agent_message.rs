@@ -1,4 +1,4 @@
-//! `wisp_message` (ADR-0183): an agent leaves a message for another task of this wisp. It lands there as a follow-up
+//! `wisp_message` (ADR-0184): an agent leaves a message for another task of this wisp. It lands there as a follow-up
 //! through `runtime.followUp` (its hooks: budget, limits, a terminal task's CLI), sent `by: "task:<sender>"`, queued
 //! behind the other task's run unless the agent asks to interrupt. The guards and the words are
 //! `wisp_runtime_core::task_message`'s; this reads the two tasks and their recent turns for them.
