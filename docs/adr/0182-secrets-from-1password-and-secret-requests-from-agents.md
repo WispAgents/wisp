@@ -87,7 +87,9 @@ launches a process or calls out (`plugins/acp/host/src/ops.rs` `env_for`, `plugi
 - It writes one **request row** (`secrets_request`: id, task, name, reason, `as`, state `waiting | provided | declined |
   gone`, who answered, when) and **waits for the answer** like `ask_user` (up to 30 minutes; Claude Code's MCP timeout
   is already raised for that). The row never has a value field.
-- **The band** (the owner's pick, mock B): one line per request over the task's turns (`shell.task:band`): the lock,
+- **The band** (the owner's pick, mock B): one line per request. A **waiting** one sits in the task's reply box over
+  its text (`shell.task:composer-top`, before the queued follow-ups), so it is in view however long the task is (QA:
+  over the turns it scrolled away on a long task); answered ones stay over the turns (`shell.task:band`). The lock,
   *Asks for NAME* (the reason on hover), *Decline* and *Answer…*. *Answer…* opens a dialog with two tabs: *Type it*
   (the reason, a masked field that takes focus, *Provide*) and *1Password* (vault → item → field in three columns; on
   a phone one list at a time with a way back). Answered, the line shows only **Provided** (with the picked item's

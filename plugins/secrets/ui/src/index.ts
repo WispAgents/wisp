@@ -1,5 +1,5 @@
-// wisp.secrets' UI (ADR-0182, mock B): Settings → Secrets (the switch, 1Password, every secret by name), the request
-// band over an open task, and the dialog that answers one. Each part loads with import() on first show.
+// wisp.secrets' UI (ADR-0182, mock B): Settings → Secrets (the switch, 1Password, every secret by name), the requests on
+// an open task (waiting ones in its reply box), and the dialog that answers one. Each part loads with import() on first show.
 
 import { lazy } from 'solid-js';
 import { ALL } from './commands.ts';
@@ -10,7 +10,11 @@ import { VIEW, answerParams } from './views.ts';
 export default definePluginUi({
   id: 'wisp.secrets',
   settings: [{ id: 'secrets', group: 'agents', title: 'secrets.pane', icon: 'lock', order: 16, component: lazy(() => import('./panes/Secrets.tsx')) }],
-  extensions: [defineExtension({ id: 'wisp.secrets.band', attachTo: { id: 'shell.task:band' }, component: lazy(() => import('./Band.tsx')) })],
+  extensions: [
+    defineExtension({ id: 'wisp.secrets.band', attachTo: { id: 'shell.task:band' }, component: lazy(() => import('./Band.tsx')) }),
+    // waiting requests in the reply box, first (before the queued follow-ups): what the task waits on stays in view
+    defineExtension({ id: 'wisp.secrets.waiting', attachTo: { id: 'shell.task:composer-top' }, order: 5, component: lazy(() => import('./Band.tsx').then((m) => ({ default: m.Waiting }))) }),
+  ],
   views: [
     defineView({
       kind: VIEW.answer,

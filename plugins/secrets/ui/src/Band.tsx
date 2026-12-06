@@ -1,6 +1,8 @@
-// The request band over an open task's turns (ADR-0182, mock B): one line per request its agent made. Waiting: the
-// lock, "Asks for NAME" (the reason on hover), Decline and Answer…, which opens the dialog. Answered: the name and
-// Provided / Declined / Ended, one line each, so what the agent was given stays visible without any value.
+// A task's secret requests (ADR-0182, mock B), one line each. Waiting ones sit in the reply box over its text
+// (`shell.task:composer-top`, beside the queued follow-ups), where they stay in view however long the task is: the
+// lock, "Asks for NAME" (the reason on hover), Decline and Answer…, which opens the dialog. Answered ones are the band
+// over the turns (`shell.task:band`): the name and Provided / Declined / Ended, so what the agent was given stays
+// visible without any value.
 
 import { For, Show, type JSX } from 'solid-js';
 import type { ExtensionProps } from '@wisp/shell/contract';
@@ -13,16 +15,17 @@ import { VIEW } from './views.ts';
 
 const DONE_TONE = { provided: 'good', declined: 'neutral', gone: 'warn', waiting: 'accent' } as const;
 
-export default function Band(props: ExtensionProps): JSX.Element {
+function Requests(props: ExtensionProps & { readonly waiting: boolean }): JSX.Element {
   const c = props.client;
   const where = (): { peer: string; task: string } => splitTask(c.home, props.session?.()?.id ?? '');
-  const requests = useRequests(c, () => where().peer, () => where().task);
+  const all = useRequests(c, () => where().peer, () => where().task);
+  const requests = (): Request[] => all().filter((r) => (r.state === 'waiting') === props.waiting);
   const answer = (r: Request): void =>
     c.navigate({ t: 'openOverlay', overlay: { kind: 'dialog', id: VIEW.answer as never, params: { peer: where().peer, id: r.id, name: r.name, reason: r.reason } } });
   const no = (r: Request): void => void c.run(decline, { peer: where().peer as never, id: r.id }).catch(() => {});
   return (
     <Show when={requests().length > 0}>
-      <Box as="section" part="secrets.band" pad="2" radius="md" border="line" surface="surface" aria-label={t('secrets.band')}>
+      <Box as="section" part={props.waiting ? 'secrets.waiting' : 'secrets.band'} pad="2" radius="md" border="line" surface="surface" aria-label={t('secrets.band')}>
         <Stack gap="1">
           <For each={requests()}>
             {(r) => (
@@ -57,4 +60,14 @@ export default function Band(props: ExtensionProps): JSX.Element {
       </Box>
     </Show>
   );
+}
+
+/** Over the turns: the requests already answered. */
+export default function Band(props: ExtensionProps): JSX.Element {
+  return <Requests {...props} waiting={false} />;
+}
+
+/** In the reply box: the requests waiting on the user. */
+export function Waiting(props: ExtensionProps): JSX.Element {
+  return <Requests {...props} waiting />;
 }

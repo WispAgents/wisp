@@ -26,7 +26,7 @@ function enabled(c: PluginClient, done: () => void): SettingSource<boolean> {
   };
 }
 
-function OnePassword(props: { readonly client: PluginClient; readonly p: ProviderStatus; readonly refresh: () => void }): JSX.Element {
+function OnePassword(props: { readonly client: PluginClient; readonly p: ProviderStatus; readonly refresh: () => void; readonly testing: boolean }): JSX.Element {
   const c = props.client;
   const [how, setHow] = createSignal(props.p.how === 'service' ? 'service' : 'desktop');
   const [token, setTok] = createSignal('');
@@ -46,6 +46,9 @@ function OnePassword(props: { readonly client: PluginClient; readonly p: Provide
     const p = props.p;
     if (p.state === 'ok') return p.account ? t('secrets.op.signedIn', { account: p.account }) : t('secrets.op.ready');
     if (p.state === 'off') return t('secrets.op.off');
+    // what to do, in wisp's words; `op`'s own message (a service account's refusal, a missing field) otherwise
+    if (p.state === 'locked' && !p.hasToken) return t('secrets.op.locked');
+    if (p.state === 'waiting') return t('secrets.op.waiting');
     return p.message ?? '';
   };
   return (
@@ -73,7 +76,7 @@ function OnePassword(props: { readonly client: PluginClient; readonly p: Provide
             ]}
           />
         </Show>
-        <Text size="sm" tone={props.p.state === 'ok' || props.p.state === 'off' ? 'muted' : 'bad'}>
+        <Text size="sm" tone={props.p.state === 'missing' || props.p.state === 'failing' ? 'bad' : 'muted'}>
           {line()}
         </Text>
         <Show when={how() === 'service' && props.p.state !== 'missing'}>
@@ -97,18 +100,15 @@ function OnePassword(props: { readonly client: PluginClient; readonly p: Provide
             </Inline>
           </Show>
         </Show>
-        <Inline gap="2">
-          <Show
-            when={props.p.state !== 'missing'}
-            fallback={
-              <Link href={props.p.installUrl ?? 'https://developer.1password.com/docs/cli/get-started/'} external>
-                {t('secrets.op.install')}
-              </Link>
-            }
-          >
-            <Button part="secrets.provider.test" size="sm" variant="secondary" onClick={() => props.refresh()}>
-              {t('secrets.op.test')}
-            </Button>
+        <Inline gap="2" align="center">
+          <Button part="secrets.provider.test" size="sm" variant="secondary" loading={props.testing} onClick={() => props.refresh()}>
+            {t('secrets.op.test')}
+          </Button>
+          {/* installed it? Test checks again */}
+          <Show when={props.p.state === 'missing'}>
+            <Link href={props.p.installUrl ?? 'https://developer.1password.com/docs/cli/get-started/'} external>
+              {t('secrets.op.install')}
+            </Link>
           </Show>
           <Show when={props.p.hasToken}>
             <Button part="secrets.provider.disconnect" size="sm" variant="ghost" loading={busy()} onClick={() => save(undefined)}>
@@ -190,7 +190,7 @@ export default function Secrets(props: { readonly client: PluginClient }): JSX.E
       <Show when={isOn()}>
         <Grid min="picker-side" gap="4" align="stretch" part="secrets.providers">
           <Show when={status()} fallback={<Skeleton shape="block" label={t("secrets.loading")} />}>
-            {(s) => <For each={s().providers}>{(p) => <OnePassword client={c} p={p} refresh={() => void refetch()} />}</For>}
+            {(s) => <For each={s().providers}>{(p) => <OnePassword client={c} p={p} refresh={() => void refetch()} testing={status.loading} />}</For>}
           </Show>
           <Card part="secrets.more" pad="5">
             <Stack gap="2">
