@@ -11,6 +11,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **wisp Cloud: Copilot no longer fills your cloud computer's disk.** It downloaded every update (about 300 MB each)
+  into your home and kept them all; the cloud image brings the newest Copilot every day instead.
 - The iPhone app no longer opens on a blank white screen: its own native plugin (computers, links, sharing) was never registered.
 
 ## [1.0.0-alpha.30] - 2026-12-06
