@@ -89,15 +89,24 @@ for (const look of ['android', 'ios'] as const) {
   });
 }
 
-test('a_harness_tap_uses_it_at_once_and_the_sheet_stays_open', async () => {
+for (const look of ['android', 'ios'] as const) {
+  // owner 2026-12-06 (IOS-20): a pick returns, as iOS and M3 pickers do; it stayed open before
+  test(`on_${look}_a_harness_tap_uses_it_and_closes_the_sheet`, async () => {
+    const log: string[] = [];
+    const p = picker(look, log);
+    await until(() => title() === 'Agent');
+    rowNamed('Codex')?.click();
+    expect(log).toEqual(['use:codex', 'close']);
+    expect(p.inUse()).toBe('codex');
+  });
+}
+
+test('a_harness_that_can_t_run_opens_its_page_and_does_not_close', async () => {
   const log: string[] = [];
-  const p = picker('android', log);
+  picker('ios', log);
   await until(() => title() === 'Agent');
-  rowNamed('Codex')?.click();
-  expect(log).toEqual(['use:codex']);
-  expect(p.inUse()).toBe('codex');
-  expect(rowNamed('Codex')?.getAttribute('aria-checked')).toBe('true');
-  expect(title()).toBe('Agent');
+  rowNamed('opencode')?.click();
+  await until(() => title() === 'opencode');
   expect(log).not.toContain('close');
 });
 

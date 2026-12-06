@@ -1,7 +1,8 @@
 // The harness picker on a phone (owner 2026-12-04, docs/ux/2026-12-04-phone-agents.md option A): ONE sheet that
 // steps in, never a second sheet over it. Its first page lists every harness top to bottom (logo, name, its state; a
 // radio on the one in use) and ends with Set up another agent; under them, For this task, one row per choice of the
-// one in use (its Model or Goal, Thinking, Account, Browser, a compare's settings), each saying its value. A row opens
+// one in use (its Model or Goal, Thinking, Account, Browser, a compare's settings), each saying its value. Picking a
+// harness uses it and closes the sheet (owner 2026-12-06, IOS-20; it stayed open before). A row opens
 // that choice's page in the same sheet (Back in its head): a radio list, a line under each where there is one. A
 // harness that can't run opens its page (how to set it up or sign in). The find box searches every harness and model on
 // the first page. The props are HarnessPicker's: the same caller draws the desktop's two panes and this.
@@ -71,7 +72,10 @@ export function HarnessSheet(props: HarnessPickerProps & { readonly close: () =>
       setPage(r.off ? { k: 'body', id: r.id } : { k: 'list' });
       return;
     }
+    // a pick returns, as iOS and M3 pickers do (owner 2026-12-06, IOS-20: replaces option A's stay-open); its Model,
+    // Thinking and Account stay a tap away: the title opens this sheet again, For this task under the harnesses
     props.onUse(r.id);
+    props.close();
   };
   const choices = (): JSX.Element => {
     const at = page();
