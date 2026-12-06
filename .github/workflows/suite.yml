@@ -192,10 +192,17 @@ jobs:
         shell: bash
         env:
           CARGO_TARGET_DIR: ${{ github.workspace }}/target
+          # the fakes are built here, before each nextest run, so no test runs cargo: on Windows a run after the spikes'
+          # build waited on cargo's lock inside its first wave of `wisp serve` tests until nextest's 300 s kill
+          # (nightly 2026-12-04..06, run 2 of 3: 4 to 12 timed out)
+          WISP_FAKES_PREBUILT: '1'
         run: |
           failed=0
           for i in $(seq 1 ${{ inputs.repeat }}); do
             log="$RUNNER_TEMP/cargo-test-$i.log"
+            echo "::group::wisp-testkit's fakes, run $i of ${{ inputs.repeat }}"
+            cargo build --locked -p wisp-testkit --bin wisp-fake-agent --bin wisp-fake-gh || { failed=$((failed + 1)); echo "::error::building the fakes: run $i of ${{ inputs.repeat }} failed"; }
+            echo "::endgroup::"
             echo "::group::nextest, run $i of ${{ inputs.repeat }}"
             cargo nextest run --workspace --locked --profile ci --no-fail-fast 2>&1 | tee "$log" || { failed=$((failed + 1)); echo "::error::cargo nextest run: run $i of ${{ inputs.repeat }} failed"; }
             echo "::endgroup::"

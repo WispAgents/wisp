@@ -10,6 +10,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **iPhone app in early access on TestFlight.** Ask from trywisp.dev/app.html#phone or Settings → General → Phone app
   and the TestFlight link is emailed at once (and shown on the page); everyone already on the iPhone waitlist gets it
   too. Each new build reaches early access without anything done by hand.
+- **iPhone app: notifications arrive with wisp closed.** When a task finishes or asks you something, your iPhone
+  shows it even when the app is in the background or closed (iOS 17 or later, signed in to wisp Cloud). Settings →
+  Notifications says whether yours do. A note is never shown twice.
 - **iPhone app: Continue with Apple.** wisp Cloud's sign-in on the iPhone offers Apple first, then GitHub and Google.
 - **iPhone app: SSH computers** (off by default: Computers → *SSH computers on this phone*). Add a computer you
   reach over SSH and the iPhone opens its wisp through its own tunnel, as the Android app does: the phone's key first,
