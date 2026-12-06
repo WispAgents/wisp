@@ -9,6 +9,7 @@ import { phoneOverlays } from '../controls/phone-part.ts';
 import { afterFirstScreen } from '../controls/lazy-part.ts';
 import { binders } from '../gestures/binders-part.ts';
 import { swipePart } from '../shell-list/swipe-part.ts';
+import { virtualPhone } from '../layout/virtual-phone-part.ts';
 import { loadPhoneStage } from '../app/phone-stage-load.ts';
 
 const LOADERS: Record<Exclude<Look, 'web'>, () => Promise<unknown>> = {
@@ -50,9 +51,10 @@ export function loadPlatformStyles(look: Look): Promise<void> {
   // the overlays' phone halves: no overlay is open on the first screen (ADR-0105), so they come once it's drawn, or
   // with a control's first press (lazy-part.ts), whichever is first
   afterFirstScreen(() => void phoneOverlays.load().catch(() => undefined));
-  // the phone frame (app/PhoneStage.tsx), the touch binders (gestures/binders-part.ts) and the row's Swipe come with it
-  const rows = Promise.all([binders.load(), swipePart.load()]).then(() => undefined);
-  // the list waits only for its rows' code (Swipe, the binders), never the stylesheet's fetch
+  // the phone frame (app/PhoneStage.tsx), the touch binders (gestures/binders-part.ts), the row's Swipe and the list's
+  // phone half (a fling, the pull's indicator: layout/virtual-phone-part.ts) come with it
+  const rows = Promise.all([binders.load(), swipePart.load(), virtualPhone.load()]).then(() => undefined);
+  // the list waits only for its rows' code (Swipe, the binders, the list's phone half), never the stylesheet's fetch
   ready.look = rows.catch(() => undefined);
   const matches = (q: string): boolean => globalThis.matchMedia?.(q).matches === true;
   // the landscape sheet after the look's own, whose rules it overrides at the same specificity (source order decides)

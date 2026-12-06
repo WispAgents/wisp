@@ -7,6 +7,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Phone app: closing the keyboard over a sheet no longer flashes a white strip under the scrim** (light theme, Crew →
+  Add member). While a sheet or dialog dims the page, the page's own background is dimmed with it.
+- **Phone app: the first pull to refresh after opening the app draws its indicator.** The list's phone code now loads
+  with the phone look, before the first list draws.
+- **Phone app: a turn whose only step was a tool with no count says "Activity" in its footer chip**, not a bare ›.
+- **A stopped turn no longer ends on "Background work finished, wrapping up"**: the wait lines after its last step are
+  dropped, since the stop ended that work.
+- **Phone app: no "X joined your crew · Open" toast while X's page is already open**, and it goes when you open them.
+  A stopped run's notice says "… stopped" instead of "… is ready" (the task's row now says its last run was stopped).
+
 - **Phone app: a fast fling down a long task list no longer blanks it for a second.** The list draws the rows in
   view first and the rows ahead once the fling slows, never reads the page's layout mid-fling, and shows placeholder
   rows on every phone (one with a stylus or a mouse too).

@@ -27,6 +27,7 @@ import { CADENCES } from './model.ts';
 import { cronWords, toCron } from './rules/schedule.ts';
 import type { Member } from './types.ts';
 import { VIEW } from './views.ts';
+import { sayJoined } from './joined.ts';
 
 const MODES = [
   { id: 'plan', icon: 'plan', tone: 'accent' },
@@ -110,9 +111,15 @@ export default function CrewEditor(props: { readonly client: PluginClient; reado
     } else {
       const v = { ...d(), name: d().name.trim(), role: d().role.trim(), brief: d().brief.trim() };
       const draft = d();
-      // joined: a toast with Open (v1); refused: the shell's toast says why and the dialog comes back as you left it
+      // joined: a toast with Open (v1), unless their page is open already (joined.ts); refused: the shell's toast says
+      // why and the dialog comes back as you left it
       const done = (m: Member | undefined): void =>
-        void shell.toast.success(t('wisp.crew.editor.joined', { name: v.name }), { action: { label: t('wisp.crew.editor.open'), onClick: () => c.navigate({ t: 'openCrew', id: `${c.home}:${m?.id ?? ''}` as never }) } });
+        sayJoined({
+          id: m?.id ?? '',
+          nav: shell.nav,
+          show: () => shell.toast.success(t('wisp.crew.editor.joined', { name: v.name }), { action: { label: t('wisp.crew.editor.open'), onClick: () => c.navigate({ t: 'openCrew', id: `${c.home}:${m?.id ?? ''}` as never }) } }),
+          dismiss: (id) => shell.toast.dismiss(id),
+        });
       const back = (): void => {
         c.navigate({ t: 'openOverlay', overlay: { kind: 'dialog', id: VIEW.editor as never, params: { ...(task && { task }), again: draft } as never } });
       };

@@ -10,11 +10,10 @@ import { sizeVar } from '@wisp/tokens';
 import { flag, styleOf, sub, type KitProps, type Labelled, type PartName, type WithVars } from '../core/props.ts';
 import { anchorAt, anchors, atTail, computeRange, leadWindow, offsets, restoreAnchor, rowEstimate, type Anchor } from './virtual-math.ts';
 import type { Fling } from './virtual-fling.ts';
-import { lazyPart } from '../controls/lazy-part.ts';
+import { virtualPhone as phonePart } from './virtual-phone-part.ts';
 
-// a phone's half of the list (R4-01: a fling draws the rows in view first), fetched by the first list a phone draws;
-// the browser never fetches it
-const phonePart = lazyPart(() => import('./virtual-phone.ts'), { preload: false });
+// a phone's half of the list (R4-01: a fling draws the rows in view first; the pull's indicator), loaded with a phone
+// look's rows (virtual-phone-part.ts); the browser never fetches it
 const phone = phonePart.ready;
 import { inObserverPass, markObserverPass, observeSoon } from '../core/observer-scope.ts';
 import { bindLater } from '../gestures/binders-part.ts';

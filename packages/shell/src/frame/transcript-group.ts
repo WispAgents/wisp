@@ -62,6 +62,16 @@ export function isWaitStep(s: Pick<TranscriptStepRow, 'kind'>): boolean {
   return s.kind === 'background';
 }
 
+/** The steps a turn shows: on a stopped turn, without the wait lines after its last step. The stop ended that wait, so
+ *  they said what never happened (R5-03: "Background work finished, wrapping up", the line the harness sends once its
+ *  tasks are gone, though the stop killed them); the turn's own Stopped says it. A prefix, so step indexes still hold. */
+export function shownSteps<S extends Pick<TranscriptStepRow, 'kind'>>(steps: readonly S[], status: string): readonly S[] {
+  if (status !== 'stopped') return steps;
+  let end = steps.length;
+  while (end > 0 && isWaitStep(steps[end - 1]!)) end--;
+  return end === steps.length ? steps : steps.slice(0, end);
+}
+
 /** The actions a turn's steps count: what the agent did (its words and the harness's wait lines aside). The working
  *  panel's "N actions" and the clusters' "used N tools" count the same way (R3-09). */
 export function actionCount(steps: readonly Pick<TranscriptStepRow, 'kind'>[]): number {

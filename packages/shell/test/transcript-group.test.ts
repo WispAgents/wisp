@@ -1,6 +1,6 @@
 // Pure tests for signal-only folding of finished turn transcripts (frame/transcript-group.ts).
 import { expect, test } from 'vitest';
-import { actionCount, chatClusterLabel, clusterLabel, groupFinishedSteps, groupLine, MIN_CLUSTER } from '../src/frame/transcript-group.ts';
+import { actionCount, chatClusterLabel, clusterLabel, groupFinishedSteps, groupLine, MIN_CLUSTER, shownSteps } from '../src/frame/transcript-group.ts';
 import type { TranscriptStepRow } from '../src/frame/TurnTranscript.tsx';
 
 const T_STRINGS: Record<string, string> = {
@@ -225,4 +225,20 @@ test('a_harness_wait_line_is_shown_but_counted_neither_as_a_tool_nor_an_action',
   const w = waiting[0] as Extract<(typeof waiting)[number], { kind: 'group' }>;
   expect(groupLine(w, true, t)).toBe('Waiting on 2 background tasks');
   expect(actionCount(steps.slice(0, 2))).toBe(0);
+});
+
+// R5-03: a stopped turn's last step read "Background work finished, wrapping up" (the line Claude Code sends once its
+// background tasks are gone), though the stop had killed them. Its trailing wait lines are dropped; a finished turn keeps
+// them, and a wait line before the turn's last action stays.
+test('a_stopped_turn_drops_the_wait_lines_after_its_last_step', () => {
+  const steps: TranscriptStepRow[] = [
+    { kind: 'background', label: 'Waiting on background task: sleep 60' },
+    { kind: 'run', label: 'sleep 60 in the background' },
+    { kind: 'background', label: 'Waiting on background task: sleep 60' },
+    { kind: 'background', label: 'Background work finished, wrapping up' },
+  ];
+  expect(shownSteps(steps, 'stopped').map((s) => s.label)).toEqual(['Waiting on background task: sleep 60', 'sleep 60 in the background']);
+  expect(shownSteps(steps, 'done'), 'a turn that ended on its own keeps them').toBe(steps);
+  expect(shownSteps(steps, 'running')).toBe(steps);
+  expect(shownSteps(steps.slice(0, 2), 'stopped'), 'nothing to drop').toEqual(steps.slice(0, 2));
 });

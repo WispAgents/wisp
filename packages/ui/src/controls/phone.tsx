@@ -36,6 +36,7 @@ import type { GestureHost } from '../gestures/host.tsx';
 import { markGesture } from '../gestures/use.ts';
 import { pressTimers, type Schedule } from '../gestures/press-scope.ts';
 import '../css/menu-sheet.css';
+import '../css/platform/android-scrim.css';
 import { leave, leavesOnCleanup } from '../motion/leave.ts';
 export { sheetFirstFocus } from '../core/focus-settled.ts';
 
@@ -541,6 +542,16 @@ export const isAlert = (o: Pick<PhoneSurface, 'kind' | 'role' | 'size'>): boolea
  * is marked `data-alert`; on iOS any other dialog becomes a sheet (HIG: a modal task is a sheet; its part stays the
  * dialog's); a sheet gets the twin's name the gesture registry reads (`ui.sheet.close`) on its × whatever its part,
  * the iOS detents (`data-detent`, opening at the first; a tap on the grabber steps them) and the drag. Returns the stop. */
+/** body[data-scrim] (the bars' tint, mobile/web/src/bars.ts) and html[data-scrim] (the canvas, android-scrim.css) */
+function scrimMarks(): () => void {
+  const body = markRoot('data-scrim');
+  const html = markRoot('data-scrim', document.documentElement);
+  return () => {
+    body();
+    html();
+  };
+}
+
 export function phoneSurface(el: HTMLElement, o: PhoneSurface): () => void {
   // R2-12: a dialog's field brings the keyboard up, the page shrinks over it, and the navigation bar rode on the
   // keyboard under the scrim: it hides while an Android dialog (an alert too: the SSH password one) is up
@@ -549,7 +560,9 @@ export function phoneSurface(el: HTMLElement, o: PhoneSurface): () => void {
   // R2-19: an Android dialog's or sheet's scrim stopped under the status bar (the WebView doesn't draw there): while one
   // is up the body says so (data-scrim) and the app dims the bars' colour with it (mobile/web/src/bars.ts)
   // a bare sheet (the side panel) has its scrim too; a full-screen one (Settings) covers the page, nothing shows through
-  const scrim = o.look === 'android' && o.place !== 'top' && o.size !== 'full' && o.size !== 'xl' ? markRoot('data-scrim') : (): void => undefined;
+  // R5-01: and <html> (android-scrim.css): the strip a closing keyboard leaves is painted with the page's canvas colour
+  // until the page lays out at the new height, white under a grey scrim; dimmed with it, nothing shows
+  const scrim = o.look === 'android' && o.place !== 'top' && o.size !== 'full' && o.size !== 'xl' ? scrimMarks() : (): void => undefined;
   const both = (stop: () => void): (() => void) => () => {
     stop();
     scrim();

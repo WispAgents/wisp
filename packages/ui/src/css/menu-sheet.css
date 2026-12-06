@@ -3,10 +3,6 @@
    are the browser menu's (menu.css) at touch height; a submenu's items take the list's place under a back row. A long
    second line (a declared goal's description) wraps to two lines here rather than being cut at the screen's edge. */
 @layer kit {
-  /* R4-02: a phone sheet's positioner never scrolls. Sliding in (translateY from 100%), the sheet overflowed it, and its
-     first focus scrolled it to bring the sheet into view: Add member showed its lower half, then snapped to its top.
-     (With the phone look, whose sheets this chunk's phone halves bind; clip, unlike hidden, refuses a script's scroll.) */
-  :root[data-platform] [data-kit='dialog-positioner'][data-sheet] { overflow: clip; }
   [data-kit='dialog-positioner'][data-sheet][data-size='menu'] { place-items: end center; padding: 0; }
   [data-kit='sheet'][data-size='menu'] {
     width: min(100%, var(--size-dialog-sm)); max-height: 85dvh;

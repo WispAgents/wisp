@@ -751,7 +751,12 @@
   /* Sheet (and every dialog that isn't a confirm): the iOS sheet. Medium (half the screen) or large (10 pt under the
      safe area), the 36 × 5 grabber (a tap steps the detents), 10 pt top corners; it follows a drag (--k-sheet-dy) and
      springs between the detents. */
-  :root[data-platform='ios'] [data-kit='dialog-positioner'][data-sheet] { place-items: end stretch; padding: calc(var(--safe-top) + var(--sheet-top-gap)) var(--space-0) var(--space-0); }
+  :root[data-platform='ios'] [data-kit='dialog-positioner'][data-sheet] {
+    /* R4-02: a sheet's positioner never scrolls: sliding in (translateY from 100%) the sheet overflowed it and its first
+       focus scrolled it, so Add member showed its lower half, then snapped to its top. clip, unlike hidden, refuses a
+       script's scroll. */
+    place-items: end stretch; padding: calc(var(--safe-top) + var(--sheet-top-gap)) var(--space-0) var(--space-0); overflow: clip;
+  }
   :root[data-platform='ios'] [data-kit='sheet'] {
     width: 100%;
     height: calc(100dvh - var(--safe-top) - var(--sheet-top-gap));

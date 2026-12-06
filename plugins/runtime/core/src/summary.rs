@@ -150,6 +150,11 @@ pub fn summarize(s: &Session, f: &RowFacts<'_>, mut fields: BTreeMap<String, Val
     if let Some(c) = f.last.and_then(crate::outage::stuck_turn) {
         out.insert("stuck".into(), json!(c.id()));
     }
+    // the last run was stopped (R5-04): its hero says "partial", which an answer that finished part of the job says too,
+    // and a phone's notice said "… is ready" for a job you had just stopped
+    if f.last.is_some_and(|t| t.status == TurnStatus::Stopped) {
+        out.insert("stopped".into(), json!(true));
+    }
     if let Some(h) = f.last.filter(|t| t.status == TurnStatus::Held).and_then(|t| t.held.as_ref()) {
         out.insert("held".into(), json!({ "kind": h.kind, "by": h.by, "until": h.until, "data": h.data, "turnId": t_id(f.last) }));
     }

@@ -724,7 +724,12 @@
 
   /* Sheet: the M3 modal bottom sheet. Up to 640 dp wide, 72 dp under the top at most, 28 dp top corners, the 32 × 4
      drag handle 22 dp from the top; it follows a drag down (--k-sheet-dy, the phone chunk) and springs back. */
-  :root[data-platform='android'] [data-kit='dialog-positioner'][data-sheet] { place-items: end center; padding: var(--sheet-top-gap) var(--space-0) var(--space-0); }
+  :root[data-platform='android'] [data-kit='dialog-positioner'][data-sheet] {
+    /* R4-02: a sheet's positioner never scrolls: sliding in (translateY from 100%) the sheet overflowed it and its first
+       focus scrolled it, so Add member showed its lower half, then snapped to its top. clip, unlike hidden, refuses a
+       script's scroll. */
+    place-items: end center; padding: var(--sheet-top-gap) var(--space-0) var(--space-0); overflow: clip;
+  }
   :root[data-platform='android'] [data-kit='sheet'] {
     width: min(var(--sheet-max-w), 100%);
     max-height: calc(100dvh - var(--sheet-top-gap));

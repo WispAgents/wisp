@@ -52,8 +52,12 @@ export function noticeFor(
   if (finished && next.factoryStation) return null;
   // a member's job: their name says who's reporting (v1 notify.js); one that left reads as any task
   const name = next.crew ? (next.crew.name ?? (next.crew.id ? o.member?.(next.crew.id) : undefined)) : undefined;
+  // a stopped run says so: "… is ready" read as if the job was done (R5-04)
+  const stopped = finished && next.stopped === true;
   if (next.crew && name) {
-    const head = asks ? t('shell-home.notify.memberAsks', { name, title: next.title }) : t('shell-home.notify.member', { name, title: next.title });
+    const head = asks
+      ? t('shell-home.notify.memberAsks', { name, title: next.title })
+      : t(stopped ? 'shell-home.notify.memberStopped' : 'shell-home.notify.member', { name, title: next.title });
     return { tag: next.id, head, title: `${name}: ${next.title}`, body: (asks ? next.question : next.preview) ?? '', asks };
   }
   if (asks) {
@@ -62,6 +66,7 @@ export function noticeFor(
   }
   const runs = next.groupId ? o.siblings.filter((x) => x.groupId === next.groupId && !x.archived) : [];
   if (runs.length > 1 && runs.some((x) => x.id !== next.id && x.state === 'running')) return null; // the last run says it
+  if (stopped) return { tag: next.id, head: t('shell-home.notify.stopped', { title: next.title }), title: titleOf(next), body: next.preview ?? '', asks };
   const goal = goalVerb(next, t);
   const head = goal ?? (runs.length > 1 ? t('shell-home.notify.runs', { title: next.title, n: runs.length }) : t('shell-home.notify.ready', { title: next.title }));
   const body = goal ? (next.goal?.last?.why ?? '') : next.preview || t('shell-home.notify.bodyReady');

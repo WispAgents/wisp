@@ -3,6 +3,7 @@
 // hides the bar (its space kept, so nothing jumps when the dialog goes).
 /// <reference types="vite/client" />
 import CSS from '../src/css/platform/android.css?raw';
+import SCRIM_CSS from '../src/css/platform/android-scrim.css?raw';
 import { createSignal } from 'solid-js';
 import { expect, test } from 'vitest';
 import { frame, mount, part, tick, until } from './helpers.tsx';
@@ -28,9 +29,13 @@ test('an_android_dialog_marks_the_body_while_it_is_up_and_the_bar_hides_under_it
   await until(() => document.body.hasAttribute('data-dialog'));
   expect(document.body.hasAttribute('data-dialog')).toBe(true);
   expect(document.body.hasAttribute('data-scrim'), 'R2-19: the bars dim with the scrim').toBe(true);
+  // R5-01: the canvas too, so the strip a closing keyboard leaves isn't page-white under a grey scrim
+  expect(document.documentElement.hasAttribute('data-scrim')).toBe(true);
+  expect(SCRIM_CSS).toContain(":root[data-platform='android'][data-scrim] { background-color: color-mix(in srgb, var(--bg), rgb(0 0 0) 32%); }");
   (document.querySelector("[data-part='t.pw'] [data-kit='dialog-head'] [data-kit='icon-button']") as HTMLElement | null)?.click();
   await tick(20);
   expect(document.body.hasAttribute('data-dialog')).toBe(false);
+  expect(document.documentElement.hasAttribute('data-scrim'), 'the canvas is the page again').toBe(false);
   // only with the keyboard up (the app's keyboard.ts marks it): without it the bar stays where it is, under the scrim
   expect(CSS).toContain("body[data-dialog][data-keyboard] [data-kit='nav-bar'] { visibility: hidden; }");
   expect(CSS).not.toContain("body[data-dialog] [data-kit='nav-bar']");

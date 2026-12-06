@@ -42,6 +42,20 @@ describe('notify', () => {
 
   // ADR-0114 (the owner's delegate, 2026-11-20): a factory's stations post nothing of their own; the run tells you when it
   // waits on you or ends
+  // R5-04: stopping a member's check-in job toasted "… Check-in is ready · Open"
+  it('a_stopped_run_says_it_stopped_not_that_it_is_ready', () => {
+    const running = flatRow(row('running'));
+    // the runtime's row (summary.rs): `stopped` among the summary's fields; a partial answer has none
+    const top = flatRow(row('review', { preview: 'You stopped this run.', status: 'partial', stopped: true }))!;
+    const stopped = flatRow(row('review', { preview: 'Did half of it.', status: 'partial' }));
+    expect(noticeFor(running, top, { siblings: [], t })?.head).toBe('shell-home.notify.stopped{"title":"Fix login"}');
+    expect(noticeFor(running, top, { siblings: [], t })?.body).toBe('You stopped this run.');
+    const job = { ...top, crew: { id: 'm1' } };
+    expect(noticeFor(running, job, { siblings: [], t, member: () => 'Ada' })?.head).toBe('shell-home.notify.memberStopped{"name":"Ada","title":"Fix login"}');
+    // a partial answer that wasn't stopped is still ready
+    expect(noticeFor(running, stopped!, { siblings: [], t })?.head).toContain('shell-home.notify.ready');
+  });
+
   it('a_factory_station_never_notifies_only_its_run_does', () => {
     const station = (state: string) => flatRow(row(state, { factoryStation: { run: 'r1', station: 'build' } }));
     expect(noticeFor(station('running'), station('review')!, { siblings: [], t })).toBeNull();

@@ -9,7 +9,7 @@ import type { ShellContext } from '../contract.ts';
 import { parseInlineChatBlocks } from './chat-blocks.ts';
 import { changeFigures } from './rows-view.ts';
 import { stepIdOf, stepOpen, type StepOpen } from './step-open.ts';
-import { groupFinishedSteps, groupLine, type ClusterCounts } from './transcript-group.ts';
+import { groupFinishedSteps, groupLine, shownSteps, type ClusterCounts } from './transcript-group.ts';
 import '../i18n/lazy.ts';
 
 const ICON: Readonly<Record<string, IconName>> = { read: 'read', edit: 'pen', run: 'terminal', error: 'warn', text: 'text', thinking: 'spark', tool: 'tool', search: 'search', agent: 'agent', ask: 'ask' };
@@ -194,9 +194,11 @@ export function TurnTranscript(props: {
   const t = props.t;
   const open = props.open ?? stepOpen();
   const live = (): boolean => props.status === 'running' || props.status === 'starting';
-  const msgs = (): number => props.steps.filter((a) => a.kind === 'text').length;
-  const steps = (): number => props.steps.length - msgs();
-  const entries = createMemo(() => groupFinishedSteps(props.steps, live(), props.here, props.quiet === true));
+  // a stopped turn's trailing wait lines are gone (R5-03, shownSteps)
+  const shown = createMemo(() => shownSteps(props.steps, props.status));
+  const msgs = (): number => shown().filter((a) => a.kind === 'text').length;
+  const steps = (): number => shown().length - msgs();
+  const entries = createMemo(() => groupFinishedSteps(shown(), live(), props.here, props.quiet === true));
   // pre-index per-file +/− counts once per turn change update instead of scanning & splitting inside every edit Step
   const figuresByFile = createMemo((): FileFigures => {
     const out = new Map<string, { readonly plus: number; readonly minus: number }>();
