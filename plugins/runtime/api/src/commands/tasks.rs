@@ -589,7 +589,8 @@ pub struct ActivityPage {
     pub items: Vec<Step>,
 }
 
-/// A plugin writes its own ext slot only: the kernel's caller says which plugin speaks.
+/// A plugin writes its own ext slot only: the kernel's caller says which plugin speaks. Its own: its id, or `<its id>.<name>`
+/// (one feature's state beside the plugin's). Additive (2026-12-06).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "runtime/")]
 pub struct SetExtArgs {

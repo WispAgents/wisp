@@ -53,6 +53,8 @@ mod device;
 mod events;
 #[path = "edge_forms.rs"]
 mod forms;
+#[path = "edge_guest.rs"]
+mod guest;
 #[path = "edge_handoff.rs"]
 mod handoff;
 #[path = "edge_hook.rs"]
@@ -129,6 +131,8 @@ pub struct Grid {
     pub mcp: crate::mcp_oauth::McpAuth,
     /// a computer's webhook trigger URLs (`wgh_…`, `hooks.rs`, ADR-0147)
     pub hooks: crate::hooks::Hooks,
+    /// a computer's live guest links (`wgg_…`, `guests.rs`, ADR-0181)
+    pub guests: crate::guests::Guests,
     /// webhook calls held for an offline computer until its tunnel is back (`hook_held.rs`, ADR-0147)
     pub held: Arc<crate::hook_held::HookHeld>,
     /// per-user and per-address rate limits (a minute's window)
@@ -330,6 +334,12 @@ impl Grid {
                 Some(tok) => self.inbox_in(req, &handle, &tok).await,
                 None => self.edge(req, &handle).await,
             },
+            // a guest's door into one task (ADR-0181): before any sign-in, by the link's token alone
+            HostKind::Computer(c) if guest::is_guest_path(req.uri().path()) => {
+                let peer = req.extensions().get::<common::Peer>().map(|p| p.0);
+                let ip = crate::http::client_ip(peer, req.headers());
+                self.computer_guest(req, &c, &ip).await
+            }
             HostKind::Computer(c) => self.computer_reach(req, &c, None).await,
             HostKind::Preview(p) => match p.of {
                 PreviewOf::Computer(c) => self.computer_reach(req, &c, Some(p.port)).await,
@@ -413,6 +423,8 @@ impl Grid {
             (_, ["api", "keys", id]) => self.keys_route(&method, Some(id), &head.headers, &bytes, &who),
             (_, ["api", "hooks"]) => self.hooks_route(&method, None, &head.headers, &bytes, &who),
             (_, ["api", "hooks", id]) => self.hooks_route(&method, Some(id), &head.headers, &bytes, &who),
+            (_, ["api", "guests"]) => self.guests_route(&method, None, &head.headers, &bytes, &who),
+            (_, ["api", "guests", id]) => self.guests_route(&method, Some(id), &head.headers, &bytes, &who),
             (_, ["api", "sandboxes", ..]) => self.sandboxes_route(&method, &parts, &head.headers, &bytes, &who).await,
             (_, ["api", "teams", ..] | ["api", "join"]) => match self.hub_api(&method, &parts, &head.headers, &bytes, &who).await {
                 Some(r) => r,

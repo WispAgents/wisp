@@ -42,7 +42,7 @@ export function TaskTop(props: { readonly p: TaskPage; readonly s: () => Session
       fallback={
     <>
     <TaskHead
-      actions={<TaskHeadSlot id={key} session={() => s() as never} />}
+      actions={<TaskHeadSlot id={key} session={() => s() as never} form="full" />}
       title={s().title}
       color={color()}
       chatWidth={props.screen() ? 'full' : chat.chatWidth()}
@@ -65,7 +65,7 @@ export function TaskTop(props: { readonly p: TaskPage; readonly s: () => Session
         <PhoneTaskBar
           title={s().title}
           onBack={back()}
-          head={() => <TaskHeadSlot id={key} session={() => s() as never} />}
+          head={() => <TaskHeadSlot id={key} session={() => s() as never} form="icon" />}
           // UX 2026-11-18 phone #6: the same entries in three groups, the rest in This task ›
           menu={() => phoneTaskMenu(more(), t)}
           onSelect={onMore}
