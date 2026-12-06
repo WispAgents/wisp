@@ -23,6 +23,11 @@
     :root[data-platform='ios'] [data-kit='page-status'] {
       box-shadow: calc(-1 * var(--safe-left)) 0 0 var(--chrome), var(--safe-right) 0 0 var(--chrome);
     }
+    /* a task's column (its turns and reply box) is the page colour, the frame beside it the system background: in dark
+       #111 between two black bands. The column fills the side insets too, as the bars do (IOS-24) */
+    :root[data-platform='ios'] [data-kit='frame'][data-layout='stack'] [data-kit='it-body'] {
+      box-shadow: calc(-1 * var(--safe-left)) 0 0 var(--bg), var(--safe-right) 0 0 var(--bg);
+    }
     :root[data-platform='ios'] [data-kit='app-bar'][data-large] [data-kit='app-bar-large'] { height: 0; padding-bottom: 0; opacity: 0; }
     :root[data-platform='ios'] [data-kit='app-bar'][data-large] [data-kit='app-bar-search'] { max-height: 0; padding-bottom: 0; opacity: 0; }
     :root[data-platform='ios'] [data-kit='app-bar'][data-large] [data-kit='app-bar-title'] { opacity: 1; pointer-events: auto; }
