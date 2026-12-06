@@ -102,3 +102,45 @@ test('an_offline_ssh_row_says_why_and_a_refused_key_asks_for_the_password (R1-02
   assert.equal(rowWhy('ssh', { kind: 'connecting' }), undefined);
   assert.equal(rowWhy('grid', { kind: 'unreachable', reason: 'HTTP 502' }), undefined);
 });
+
+// ADR-0179 §3: where the native side makes SSH opt-in (the iPhone app lists setSshEnabled), *SSH computers on this
+// phone* starts off and Add computer offers wisp Cloud only; on, SSH as on Android. Android (no switch) always has it.
+test('ssh_off_offers_cloud_only', async () => {
+  const { sshOffered, followSshSwitch } = await import('../src/ssh-switch.ts');
+  const { createScope } = await import('@wisp/client');
+  assert.equal(sshOffered({ ssh: true, sshSwitch: true }, false), false, 'opt-in and off: no SSH');
+  assert.equal(sshOffered({ ssh: true, sshSwitch: true }, true), true);
+  assert.equal(sshOffered({ ssh: true }, false), true, 'Android: no switch, always SSH');
+  assert.equal(sshOffered({ ssh: false, sshSwitch: true }, true), false, 'no SSH at all: the switch adds none');
+  assert.equal(sshOffered({}, false), true, 'a fake or the preview: everything');
+
+  const scope = createScope();
+  let native = false;
+  const sent: boolean[] = [];
+  let refuse = false;
+  const sw = followSshSwitch(
+    {
+      sshEnabled: async () => native,
+      setSshEnabled: async (on) => {
+        sent.push(on);
+        if (refuse) throw new Error('no');
+        native = on;
+        return native;
+      },
+    },
+    scope,
+  );
+  assert.equal(sw.on(), false, 'off until the native side answers');
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(sw.on(), false, 'off by default');
+  sw.set(true);
+  assert.equal(sw.on(), true, 'the flip shows at once');
+  await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual(sent, [true]);
+  assert.equal(sw.on(), true);
+  refuse = true;
+  sw.set(false);
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(sw.on(), true, 'a refused flip goes back');
+  scope.dispose();
+});

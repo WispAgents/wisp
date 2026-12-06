@@ -87,6 +87,23 @@ test('the_iphone_app_has_no_ssh_and_an_unlisted_method_is_refused_not_left_pendi
   assert.equal(capacitorBridge(f.cap).ssh, true, 'no headers (a preview): everything');
 });
 
+// ADR-0179 §2-3: the iPhone app with SSH lists trustHostKey (SSH) and setSshEnabled (opt-in), never setStayConnected;
+// Android lists no setSshEnabled, so its SSH has no switch; a preview (no headers) has no switch either.
+test('the_iphone_apps_ssh_is_read_from_its_plugin_and_is_opt_in', async () => {
+  const f = fakeCapacitor({ getSshEnabled: { on: false }, setSshEnabled: { on: true }, publicKey: { publicKey: 'ssh-ed25519 AAAA wisp-phone' } });
+  const ios: CapacitorLike = { ...f.cap, PluginHeaders: [{ name: 'WispSsh', methods: ['list', 'connect', 'trustHostKey', 'getSshEnabled', 'setSshEnabled', 'publicKey'].map((name) => ({ name })) }] };
+  const b = capacitorBridge(ios);
+  assert.equal(b.ssh, true);
+  assert.equal(b.sshSwitch, true);
+  assert.equal(await b.sshEnabled?.(), false);
+  assert.equal(await b.setSshEnabled?.(true), true);
+  assert.equal(await b.publicKey?.('s1'), 'ssh-ed25519 AAAA wisp-phone');
+  await assert.rejects(b.setStayConnected(true), /not in this app/, 'no Stay connected: iOS has no foreground service');
+  const android: CapacitorLike = { ...f.cap, PluginHeaders: [{ name: 'WispSsh', methods: [{ name: 'trustHostKey' }, { name: 'setStayConnected' }] }] };
+  assert.equal(capacitorBridge(android).sshSwitch, false);
+  assert.equal(capacitorBridge(f.cap).sshSwitch, false, 'no headers (a preview): no switch');
+});
+
 test('exposePlugins fills Capacitor.Plugins for the shell’s androidPlatform, leaving real ones alone', async () => {
   const f = fakeCapacitor({ openExternal: undefined, schedule: { notifications: [] } });
   const own = { share: async () => 'mine' };

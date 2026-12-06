@@ -175,7 +175,7 @@ final class TunnelTests: XCTestCase {
         XCTAssertTrue(printed.contains(SshKey.fingerprint(openSSH: line)), printed)
     }
 
-    func testTheForwardReachesWispsLoopbackWithItsToken() throws {
+    func testTheForwardReachesWispsLoopback() throws {
         let d = try SSHD(authorized: [SshKey.authorizedKey(phone)])
         let seen = Seen()
         let t = tunnel(d, seen: seen)
@@ -240,7 +240,7 @@ final class TunnelTests: XCTestCase {
         XCTAssertFalse(fail.contains("Authentication failed:"), "the page would ask for the password again: \(fail)")
     }
 
-    func testTheConnectionIsHeldInTheBackgroundAndBackOnNudge() throws {
+    func testTunnelsCloseAfterBackgroundTimeAndReopen() throws {
         let d = try SSHD(authorized: [SshKey.authorizedKey(phone)])
         let seen = Seen()
         let t = tunnel(d, seen: seen)
@@ -373,5 +373,20 @@ final class ReachTests: XCTestCase {
         }
         wait(for: [e], timeout: 20)
         XCTAssertEqual(Reach.failure("@@wisp fail tunnel Port 4477 is already in use on this phone."), "Port 4477 is already in use on this phone.")
+
+        // still connecting (nothing answers at a non-routed address) when the page lets go: the call is answered
+        let gone = expectation(description: "disconnected")
+        let idle = expectation(description: "idle told")
+        let r2 = Reach { _, state, _ in if state == "idle" { idle.fulfill() } }
+        r2.connect(id: "far", name: "Far", hasPassword: false, make: {
+            Tunnel(host: "10.255.255.1", sshPort: 22, user: "me", password: nil, port: 4477, script: "", key: self.phone,
+                   hostKeys: HostTrust(known: MemoryKnownHosts(), pinned: nil)) { _ in }
+        }) { r in
+            if case .failure(let f) = r { XCTAssertEqual(f.message, "Disconnected.") } else { XCTFail("connected") }
+            gone.fulfill()
+        }
+        r2.disconnect("far")
+        wait(for: [gone, idle], timeout: 5)
+        XCTAssertEqual(r2.states, [:])
     }
 }

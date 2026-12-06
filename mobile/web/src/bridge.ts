@@ -74,6 +74,16 @@ export interface NativeBridge {
    *  whose native side lists no `trustHostKey`), so the page offers no SSH computer and no *Stay connected* (IOS-04).
    *  Absent (a fake, the preview): yes. */
   readonly ssh?: boolean;
+  /** added 2026-12-06 (additive, ADR-0179 §3): the native side lists `setSshEnabled`, so SSH there is opt-in
+   *  (*SSH computers on this phone*, off until turned on; the iPhone app while it's new). Absent: SSH is always on. */
+  readonly sshSwitch?: boolean;
+  /** that switch, where `sshSwitch` */
+  sshEnabled?(): Promise<boolean>;
+  /** turns it on or off; answers the switch */
+  setSshEnabled?(on: boolean): Promise<boolean>;
+  /** added 2026-12-06 (additive, ADR-0179 §1.2): the OpenSSH line of the key this phone signs in to `id` with
+   *  (`ssh-ed25519 AAAA… wisp-phone`), for *Copy this phone's key* into `~/.ssh/authorized_keys` there */
+  publicKey?(id: string): Promise<string>;
   /** the saved computers, never with a token */
   list(): Promise<readonly Computer[]>;
   /** adds one, or merges the fields given into the saved one (a learnt peer id, a renewed token) */
@@ -187,6 +197,14 @@ export function capacitorBridge(cap: CapacitorLike | undefined): NativeBridge {
   };
   return {
     ssh: has('trustHostKey'),
+    sshSwitch: has('setSshEnabled') && !!cap?.PluginHeaders,
+    sshEnabled: async () => record(await call('getSshEnabled'))['on'] === true,
+    setSshEnabled: async (on) => record(await call('setSshEnabled', { on }))['on'] === true,
+    publicKey: async (id) => {
+      const k = str(record(await call('publicKey', { id }))['publicKey']);
+      if (!k) throw new Error('no key');
+      return k;
+    },
     list: async () => {
       const raw = record(await call('list'))['computers'];
       return (Array.isArray(raw) ? raw : []).map(computerOf).filter((c): c is Computer => c !== undefined);

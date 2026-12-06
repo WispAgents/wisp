@@ -254,7 +254,12 @@ turn. When a screen or feature contradicts one, that's a bug: fix it toward the 
 - **iOS: ignore it for now** (owner, 2026-11-16): phone step 10 is dropped from the plan until the owner says otherwise;
   Android and the phone browser carry the phone work. **Lifted (owner, 2026-12-05: "we want the iOS app to be in
   TestFlight", "finish everything from Mac app to iOS TestFlight")**: the iPhone app ships to TestFlight from CI
-  (ADR-0173), wisp Cloud computers first, SSH later.
+  (ADR-0173), wisp Cloud computers first, SSH later. **SSH on the iPhone** (owner, 2026-12-06: "ADR-0179 accepted …
+  build the iPhone SSH client behind phone.ssh"): done in code. `mobile/ios/WispTunnel` (Apple's swift-nio-ssh 0.15.3)
+  plus `SshComputers.swift`, off by default behind Computers → *SSH computers on this phone*, *Copy this phone's key*;
+  checked in the simulator against this Mac's own sshd (key refused → copied → connected, tasks shown, held in the
+  background and reconnected). Left: `publicKey` on Android (ADR §1.2, additive), and turning the switch on by default
+  after a TestFlight round.
 
 ### How the work runs
 
