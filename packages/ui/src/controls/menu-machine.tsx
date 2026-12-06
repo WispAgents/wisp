@@ -6,7 +6,7 @@
 // take the menu's place under a Back row, at the same spot and width; → opens it, ← or Escape steps back.
 import * as menu from '@zag-js/menu';
 import { normalizeProps, useMachine } from '@zag-js/solid';
-import { createEffect, createMemo, createSignal, createUniqueId, For, Match, on, onMount, Show, Switch, type Accessor, type JSX } from 'solid-js';
+import { createEffect, createMemo, createSignal, createUniqueId, For, Match, on, onCleanup, onMount, Show, Switch, type Accessor, type JSX } from 'solid-js';
 import { Portal } from 'solid-js/web';
 import { flag, sub, type PartName } from '../core/props.ts';
 import { Icon } from '../content/Icon.tsx';
@@ -19,6 +19,7 @@ import { usePlatform } from '../platform/PlatformLook.tsx';
 import { fromPoint, underBox } from './menu-anchor.ts';
 import { Flyout, flyoutPointer, type FlyContext } from './menu-flyout.tsx';
 import { leavesOnClose } from '../motion/leave.ts';
+import { tapOutsideCloses } from './menu-outside.ts';
 
 const BACK = 'menu:back';
 
@@ -136,6 +137,7 @@ function useMenu(props: MenuBaseProps & MenuPlace, at?: 'pointer'): MenuState {
     positioning: positioningOf(at, props, look()),
   }));
   api = createMemo(() => menu.connect(service, normalizeProps));
+  onCleanup(tapOutsideCloses({ open: () => api().open, close: () => api().setOpen(false) }));
   const ctx = flyContext(service, (v) => props.onSelect(v), kids);
   const choose = (value: string): void => {
     api().setOpen(false);
