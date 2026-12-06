@@ -121,16 +121,19 @@ function OnePassword(props: { readonly client: PluginClient; readonly p: Provide
   );
 }
 
-/** What a secret is, in words: its reference, where it's kept, or the task it was given to (by its title when this
- *  client has the task's row, else its id). */
-function entryLine(c: PluginClient, e: Entry): string {
-  if (e.kind === 'reference') return e.reference ?? '';
-  if (e.kind === 'task') {
-    const id = e.taskId ?? '';
-    const row = c.entities.row<{ title?: string; summary?: { title?: string } }>('session', entityKey(c.home, id))();
-    return t('secrets.list.task', { task: row?.title ?? row?.summary?.title ?? id });
-  }
-  return t('secrets.list.stored');
+/** The task a secret was given to, by its title when this client has its row (else its id), followed live. */
+function GivenTo(props: { readonly client: PluginClient; readonly id: string }): JSX.Element {
+  const row = useSignal(props.client.entities.row<{ title?: string; summary?: { title?: string } }>('session', entityKey(props.client.home, props.id)));
+  return <>{t('secrets.list.task', { task: row()?.title ?? row()?.summary?.title ?? props.id })}</>;
+}
+
+/** What a secret is, in words: its reference, where it's kept, or the task it was given to. */
+function EntryLine(props: { readonly client: PluginClient; readonly e: Entry }): JSX.Element {
+  return (
+    <Show when={props.e.kind === 'task'} fallback={props.e.kind === 'reference' ? (props.e.reference ?? '') : t('secrets.list.stored')}>
+      <GivenTo client={props.client} id={props.e.taskId ?? ''} />
+    </Show>
+  );
 }
 
 function AddRef(props: { readonly client: PluginClient; readonly done: () => void }): JSX.Element {
@@ -210,7 +213,7 @@ export default function Secrets(props: { readonly client: PluginClient }): JSX.E
                 part="secrets.entry"
                 icon={e.kind === 'task' ? 'agent' : e.kind === 'reference' ? 'external' : 'lock'}
                 title={e.name}
-                description={<Text size="sm" mono={e.kind === 'reference'} tone="muted" truncate>{entryLine(c, e)}</Text>}
+                description={<Text size="sm" mono={e.kind === 'reference'} tone="muted" truncate><EntryLine client={c} e={e} /></Text>}
                 control={<Menu trigger={{ icon: 'dots', 'aria-label': t('secrets.list.actions'), variant: 'ghost', size: 'xs' }} items={[{ value: 'remove', label: t('secrets.list.remove'), icon: 'trash' }]} onSelect={() => forget(e)} placement="bottom-end" />}
               />
             )}
