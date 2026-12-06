@@ -6,6 +6,8 @@
   /* ADR-0141: the editor fills its bare dialog at a fixed height (switching tabs never moves the card): the hero, the
      tabs, the pane that scrolls, and the foot that stays in view */
   [data-kit='ce'] { display: flex; flex-direction: column; height: min(44rem, calc(86vh - 2px)); }
+  /* an edit opens with the editor itself focused (not Name): no ring on it */
+  [data-kit='ce']:focus { outline: 0; }
   [data-kit='ce-form'] { flex: 1; min-height: 0; display: flex; flex-direction: column; }
   /* in a phone's bare sheet the editor is the sheet's body, not 86vh of the window (which overflowed it: the body scrolled
      as well and the foot went under the keyboard, R2-07, R2-10); the pane is the one thing that scrolls */
