@@ -6,8 +6,8 @@ import org.bouncycastle.jce.provider.BouncyCastleProvider;
 /**
  * The full BouncyCastle provider, first: Android ships a cut-down "BC" without Ed25519, which sshj and
  * {@link Keys} need. Building the provider's tables takes 0.3 s (release) to 2 s (debug) of CPU, so it isn't
- * done on the UI thread at start (R1-06): {@link WispSshPlugin#load} starts it on its vault thread, and
- * everything that makes keys or SSH sessions calls {@link #ready()} first, which waits for it or does it.
+ * done at start (R1-06), where it held up the page's load; a phone that only uses wisp Cloud never needs it. What
+ * makes, reads or uses keys (WispSshPlugin.crypto) and every SSH session (Tunnel.once) calls {@link #ready()} first.
  */
 final class Bc {
     private static boolean done;

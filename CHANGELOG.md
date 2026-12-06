@@ -40,8 +40,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
-- **Android app: opens faster.** The SSH crypto library loads in the background instead of holding up the page
-  (about 0.5 s off a debug start), the app ships a start-up profile so Android compiles its start ahead of time,
+- **Android app: opens faster.** The SSH crypto library loads only when you use SSH, not at every start (it held
+  the page up by up to 2 s and doubled start-up CPU on a debug build), the app ships a start-up profile so Android compiles its start ahead of time,
   and the task page's code loads at your first touch instead of right at start (81 files read at start instead
   of 160).
 - **Phone app: the first screen leads with wisp Cloud.** *Continue with GitHub* and *Google*

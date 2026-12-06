@@ -56,11 +56,10 @@ public class WispSshPlugin extends Plugin {
     @Override
     public void load() {
         self = this;
-        // The first v2 start moves v1's key files and any kept token into the vault, before anything asks. The full
-        // BouncyCastle provider goes in here too, off the UI thread (Bc): it held up the page's load by up to 2 s.
+        // The first v2 start moves v1's key files and any kept token into the vault, before anything asks. Not the full
+        // BouncyCastle provider (Bc): it held up the page's load by up to 2 s here, and a cloud-only phone never needs it.
         Thread t = new Thread(() -> {
             try {
-                Bc.ready();
                 keys();
                 computers().list();
             } catch (Exception ignored) {
@@ -82,12 +81,17 @@ public class WispSshPlugin extends Plugin {
 
     private synchronized Keys keys() throws java.security.GeneralSecurityException, java.io.IOException {
         if (keys == null) {
-            Bc.ready();
             SealedVault vault = KeystoreVault.of(getContext());
             Keys.moveV1(new java.io.File(getContext().getFilesDir(), "keys"), vault);
             keys = new Keys(vault);
         }
         return keys;
+    }
+
+    /** {@link #keys()} for making, reading or using a key: the full BouncyCastle provider first (Bc). */
+    private Keys crypto() throws java.security.GeneralSecurityException, java.io.IOException {
+        Bc.ready();
+        return keys();
     }
 
     private Computers computers() throws java.security.GeneralSecurityException, java.io.IOException {
@@ -287,7 +291,7 @@ public class WispSshPlugin extends Plugin {
         try {
             JSArray list = new JSArray();
             java.util.List<String> unreadable = new java.util.ArrayList<>();
-            for (Keys.Info k : keys().listOrCreate(unreadable)) list.put(json(k));
+            for (Keys.Info k : crypto().listOrCreate(unreadable)) list.put(json(k));
             JSObject r = new JSObject();
             r.put("keys", list);
             r.put("unreadable", new JSArray(unreadable));
@@ -300,7 +304,7 @@ public class WispSshPlugin extends Plugin {
     @PluginMethod
     public void createKey(PluginCall call) {
         try {
-            call.resolve(json(keys().create(call.getString("name", "Key"))));
+            call.resolve(json(crypto().create(call.getString("name", "Key"))));
         } catch (Exception e) {
             call.reject("Couldn’t make a key: " + e.getMessage(), e);
         }
@@ -309,7 +313,7 @@ public class WispSshPlugin extends Plugin {
     @PluginMethod
     public void importKey(PluginCall call) {
         try {
-            call.resolve(json(keys().importKey(call.getString("name", "Imported key"), call.getString("privateKey", ""), call.getString("passphrase"))));
+            call.resolve(json(crypto().importKey(call.getString("name", "Imported key"), call.getString("privateKey", ""), call.getString("passphrase"))));
         } catch (Exception e) {
             call.reject(e.getMessage() != null ? e.getMessage() : "Couldn’t read that key.", e);
         }
@@ -342,7 +346,7 @@ public class WispSshPlugin extends Plugin {
         }
         KeyPair kp;
         try {
-            kp = keys().load(call.getString("keyId"));
+            kp = crypto().load(call.getString("keyId"));
         } catch (Exception e) {
             call.reject("This machine’s key is gone: pick another one.", e);
             return;
@@ -607,8 +611,8 @@ public class WispSshPlugin extends Plugin {
         if (t.user.isEmpty() || t.host.isEmpty()) throw new Exception("Add your user name: you@its-name");
         int port = c.optInt("port", 4477);
         String keyId = c.optString("keyId", "");
-        if (keyId.isEmpty()) keyId = keys().listOrCreate().get(0).id; // as v1's keyOf
-        KeyPair kp = keys().load(keyId);
+        if (keyId.isEmpty()) keyId = crypto().listOrCreate().get(0).id; // as v1's keyOf
+        KeyPair kp = crypto().load(keyId);
         String script = Bootstrap.fill(template(), port, c.optString("command", ""));
         Tunnel[] box = new Tunnel[1];
         HostTrust trust = new HostTrust(known(), c.optString("fingerprint", ""));
