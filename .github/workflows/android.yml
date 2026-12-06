@@ -4,12 +4,14 @@ name: android
 # wisp-android-<versionName>-<versionCode>.aab, kept as the run's artifact. The page it ships is the new
 # phone app, mobile/web (@wisp/mobile, ADR-0065): `npm run sync` builds it with vite into mobile/www
 # (Capacitor's webDir), which `cap sync` copies to the bundle's base/assets/public/. On main (a push that
-# touches the app or what it's built from, or by hand: `gh workflow run android`) it then publishes it,
-# as npm releases do: every build goes to Play's internal testing and to the PLAY_TESTERS_TRACK variable's
-# closed track (alpha by default: early access, ADR-0169), and a build that bumps
-# mobile/package.json's version also goes to the PLAY_PROMOTE_TRACK variable's track (production by
-# default). A prerelease version (one with a `-`, e.g. 1.0.0-alpha.1) is never promoted: it stays on
-# the testing tracks whatever PLAY_PROMOTE_TRACK says. Notes: scripts/play.mjs.
+# touches the app or what it's built from) it builds the bundle; only a release publishes it: the push
+# that bumps mobile/package.json's version (the release PR), or a run by hand (`gh workflow run android`).
+# Other pushes keep the bundle as the artifact and send nothing to Play, so each merge doesn't start a
+# Play review. A release goes to Play's internal testing and to the PLAY_TESTERS_TRACK variable's
+# closed track (alpha by default: early access, ADR-0169), and a version bump also goes to the
+# PLAY_PROMOTE_TRACK variable's track (production by default). A prerelease version (one with a `-`,
+# e.g. 1.0.0-alpha.1) is never promoted: it stays on the testing tracks whatever PLAY_PROMOTE_TRACK
+# says. Notes: scripts/play.mjs.
 #
 # versionCode is 100 + the run number, so each build can go to Play after the last (builds made by
 # hand went up to 20). versionName is mobile/package.json's version: bump it there for a release.
@@ -121,7 +123,13 @@ jobs:
           before=$(git show HEAD^:mobile/package.json 2>/dev/null | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{try{console.log(JSON.parse(s).version)}catch{}})")
           name="${{ steps.build.outputs.name }}"
           promote=""
-          if [ -n "$before" ] && [ "$before" != "$name" ]; then promote=$PROMOTE_TRACK; fi
+          bumped=""
+          if [ -n "$before" ] && [ "$before" != "$name" ]; then bumped=1; promote=$PROMOTE_TRACK; fi
+          # only a release reaches Play: a version bump, or a run by hand
+          if [ -z "$bumped" ] && [ "${{ github.event_name }}" != "workflow_dispatch" ]; then
+            echo "::notice::No version bump in mobile/package.json ($name): not a release, not published. The bundle is the run's artifact."
+            exit 0
+          fi
           # a prerelease (1.0.0-alpha.1) never leaves internal testing
           case "$name" in *-*) if [ -n "$promote" ]; then echo "::notice::$name is a prerelease: internal testing only, not promoted to $promote."; fi; promote="" ;; esac
           node ../scripts/play.mjs notes >> "$GITHUB_STEP_SUMMARY"
