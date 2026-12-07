@@ -48,6 +48,13 @@ impl Shelf {
         self.items.read().ok()?.get(id).cloned()
     }
 
+    /// An app's files (their tree's hash) and entry as they are now: what a running app serves, read per request.
+    pub fn app_files(&self, id: &str) -> Option<(String, Option<String>)> {
+        let m = self.items.read().ok()?;
+        let it = m.get(id)?;
+        Some((it.tree.clone()?, it.entry.clone()))
+    }
+
     /// Newest first.
     pub fn list(&self) -> Vec<StuffItem> {
         let mut v: Vec<StuffItem> = self.items.read().map(|m| m.values().cloned().collect()).unwrap_or_default();

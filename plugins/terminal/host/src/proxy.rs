@@ -3,11 +3,13 @@
 //! `wisp_terminal_core::pick`; this moves the bytes: a request from a loopback Host only, `/__wisp/pick.js` answered
 //! here, everything else passed to the app (the port its output printed, else its PORT), the answer framable, an HTML
 //! page (decompressed if the app compressed it anyway) with the script added, a websocket (live reload) piped both
-//! ways. One per running Preview; it stops with the run.
+//! ways. One per running Preview; it stops with the run. Design mode (ADR-0182) adds `/__wisp/design.js` beside the
+//! picker and `/__wisp/log`, where that script reports the page's console: kept per task for `wisp_preview logs`.
 
 use std::collections::HashMap;
 use std::convert::Infallible;
 use std::io::Read as _;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use bytes::Bytes;
@@ -21,6 +23,7 @@ use hyper_util::client::legacy::connect::HttpConnector;
 use hyper_util::rt::{TokioExecutor, TokioIo};
 use wisp_kernel::CancellationToken;
 use wisp_terminal_core::pick;
+use wisp_terminal_core::preview::{self, Console};
 
 type Body = BoxBody<Bytes, std::io::Error>;
 type Upstream = Client<HttpConnector, Incoming>;
@@ -48,6 +51,10 @@ pub type Target = Arc<dyn Fn() -> u16 + Send + Sync>;
 #[derive(Default)]
 pub struct Proxies {
     map: Mutex<HashMap<String, (CancellationToken, u16)>>,
+    /// each task's page console (Design mode), kept across its proxy's restarts until the task goes
+    consoles: Mutex<HashMap<String, Arc<Mutex<Console>>>>,
+    /// Design mode is on (the setting as last read): its script goes in the pages
+    design: Arc<AtomicBool>,
 }
 
 impl std::fmt::Debug for Proxies {
@@ -76,6 +83,8 @@ impl Proxies {
             }
             map.insert(id.to_owned(), (stop.clone(), port));
         }
+        let console = self.console(id);
+        let design = self.design.clone();
         let mut c = HttpConnector::new();
         c.set_nodelay(true);
         let upstream: Upstream = Client::builder(TokioExecutor::new()).build(c);
@@ -86,12 +95,13 @@ impl Proxies {
                     c = listener.accept() => c,
                 };
                 let Ok((stream, _)) = conn else { continue };
-                let (upstream, target) = (upstream.clone(), target.clone());
+                let (upstream, target, console, design) = (upstream.clone(), target.clone(), console.clone(), design.clone());
                 let stop = stop.clone();
                 tokio::spawn(async move {
                     let svc = service_fn(move |req| {
-                        let (upstream, target) = (upstream.clone(), target.clone());
-                        async move { Ok::<_, Infallible>(handle(&upstream, req, target()).await) }
+                        let (upstream, target, console) = (upstream.clone(), target.clone(), console.clone());
+                        let design = design.load(Ordering::Relaxed);
+                        async move { Ok::<_, Infallible>(handle(&upstream, req, target(), &console, design).await) }
                     });
                     let conn = hyper::server::conn::http1::Builder::new().serve_connection(TokioIo::new(stream), svc).with_upgrades();
                     tokio::select! {
@@ -104,11 +114,27 @@ impl Proxies {
         Some(port)
     }
 
+    /// Whether Design mode's script goes in the pages from now on (the setting, read where it's at hand).
+    pub fn set_design(&self, on: bool) {
+        self.design.store(on, Ordering::Relaxed);
+    }
+
     /// Stops task `id`'s proxy (its run stopped).
     pub fn stop(&self, id: &str) {
         if let Some((t, _)) = self.map.lock().unwrap_or_else(PoisonError::into_inner).remove(id) {
             t.cancel();
         }
+    }
+
+    /// Task `id`'s page console (Design mode): the one its proxy reports to, made on first ask.
+    pub fn console(&self, id: &str) -> Arc<Mutex<Console>> {
+        self.consoles.lock().unwrap_or_else(PoisonError::into_inner).entry(id.to_owned()).or_default().clone()
+    }
+
+    /// Forgets task `id`'s console (the task went).
+    pub fn forget(&self, id: &str) {
+        self.stop(id);
+        self.consoles.lock().unwrap_or_else(PoisonError::into_inner).remove(id);
     }
 
     /// The port task `id`'s proxy answers on, while it runs: what the panel frames (never recomputed from the id, which
@@ -161,8 +187,28 @@ fn decoded(bytes: &[u8], encoding: Option<&str>) -> Option<String> {
     String::from_utf8(out).ok()
 }
 
+/// The page's console report (`/__wisp/log`), at most [`preview::LOG_MAX`] bytes, into the task's console. Only the
+/// app's own pages report: JSON (a form or a `no-cors` post from another site can't send that type without a preflight
+/// the proxy never answers), and from the proxy's own origin when the browser says one. Lines another site wrote would
+/// reach the agent as the page's errors.
+async fn take_report(req: Request<Incoming>, console: &Mutex<Console>, host: &str) -> Response<Body> {
+    let header = |k: http::header::HeaderName| req.headers().get(k).and_then(|v| v.to_str().ok()).unwrap_or("").to_owned();
+    let json = header(http::header::CONTENT_TYPE).to_ascii_lowercase().starts_with("application/json");
+    let origin = header(http::header::ORIGIN);
+    if !json || !(origin.is_empty() || origin == format!("http://{host}")) {
+        return plain(403, "text/plain; charset=utf-8", "Only the app's own pages report here.");
+    }
+    let Ok(body) = http_body_util::Limited::new(req.into_body(), preview::LOG_MAX).collect().await else {
+        return plain(413, "text/plain; charset=utf-8", "Too big.");
+    };
+    if let Ok(v) = serde_json::from_slice::<serde_json::Value>(&body.to_bytes()) {
+        console.lock().unwrap_or_else(PoisonError::into_inner).push_report(&v);
+    }
+    plain(204, "text/plain; charset=utf-8", "")
+}
+
 /// One request to the proxy.
-async fn handle(upstream: &Upstream, mut req: Request<Incoming>, port: u16) -> Response<Body> {
+async fn handle(upstream: &Upstream, mut req: Request<Incoming>, port: u16, console: &Mutex<Console>, design: bool) -> Response<Body> {
     let host = req.headers().get(http::header::HOST).and_then(|v| v.to_str().ok()).unwrap_or("");
     if !pick::loopback_host(host) {
         return plain(403, "text/plain; charset=utf-8", "Only this computer's own page may open it.");
@@ -170,6 +216,13 @@ async fn handle(upstream: &Upstream, mut req: Request<Incoming>, port: u16) -> R
     let path = req.uri().path_and_query().map_or("/", http::uri::PathAndQuery::as_str).to_owned();
     if req.uri().path() == pick::PICK_PATH {
         return plain(200, "text/javascript; charset=utf-8", pick::PICK_JS);
+    }
+    if req.uri().path() == preview::DESIGN_PATH {
+        return plain(200, "text/javascript; charset=utf-8", preview::DESIGN_JS);
+    }
+    if req.uri().path() == preview::LOG_PATH && req.method() == http::Method::POST {
+        let host = host.to_owned();
+        return take_report(req, console, &host).await;
     }
     let method = req.method().as_str().to_owned();
     let upgrade = req.headers().contains_key(http::header::UPGRADE);
@@ -229,7 +282,9 @@ async fn handle(upstream: &Upstream, mut req: Request<Incoming>, port: u16) -> R
         let bytes = collected.to_bytes();
         // a page it can't read as text goes through as it came (without the picker)
         let (body, rewritten) = match decoded(&bytes, encoding.as_deref()) {
-            Some(text) if u64::try_from(bytes.len()).unwrap_or(u64::MAX) <= pick::HTML_MAX => (Bytes::from(pick::with_picker(&text)), true),
+            Some(text) if u64::try_from(bytes.len()).unwrap_or(u64::MAX) <= pick::HTML_MAX => {
+                (Bytes::from(pick::with_picker(&text, design)), true)
+            }
             _ => (bytes, false),
         };
         if rewritten {
@@ -294,6 +349,36 @@ mod tests {
         String::from_utf8_lossy(&out).into_owned()
     }
 
+    /// One raw POST over loopback, as the page's script reports its console.
+    async fn raw_post(port: u16, kind: &str, origin: &str, body: &str) -> String {
+        use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+        let mut s = tokio::net::TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+        let origin = if origin.is_empty() { String::new() } else { format!("Origin: {origin}\r\n") };
+        let head = format!(
+            "POST /__wisp/log HTTP/1.1\r\nHost: localhost:{port}\r\nContent-Type: {kind}\r\n{origin}Content-Length: {}\r\nConnection: close\r\n\r\n",
+            body.len()
+        );
+        s.write_all(head.as_bytes()).await.unwrap();
+        s.write_all(body.as_bytes()).await.unwrap();
+        let mut out = Vec::new();
+        let _ = s.read_to_end(&mut out).await;
+        String::from_utf8_lossy(&out).into_owned()
+    }
+
+    async fn post(port: u16, path: &str, body: &str) -> String {
+        use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+        let mut s = tokio::net::TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+        let head = format!(
+            "POST {path} HTTP/1.1\r\nHost: localhost:{port}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+            body.len()
+        );
+        s.write_all(head.as_bytes()).await.unwrap();
+        let _ = s.write_all(body.as_bytes()).await; // a refused report may close before it's all sent
+        let mut out = Vec::new();
+        let _ = s.read_to_end(&mut out).await;
+        String::from_utf8_lossy(&out).into_owned()
+    }
+
     /// ADR-0049 / v1 runs.js: through the proxy the app is framable (X-Frame-Options and frame-ancestors gone, its
     /// other rules kept), its HTML page carries the picker once, `/__wisp/pick.js` is the script, a request whose Host
     /// isn't this computer's loopback is refused, the app never sees Accept-Encoding, and stopping it frees the port.
@@ -322,6 +407,7 @@ mod tests {
             }
         });
         let proxies = Proxies::default();
+        proxies.set_design(true);
         let scope = CancellationToken::new();
         let id = format!("proxy-test-{}", wisp_kernel::ids::uuid7());
         let port = proxies.start(&id, Arc::new(move || app_port), &scope).await.expect("the proxy's port");
@@ -333,11 +419,32 @@ mod tests {
         assert!(!lower.contains("x-frame-options"), "{page}");
         assert!(lower.contains("content-security-policy: default-src 'self'") && !lower.contains("frame-ancestors"), "{page}");
         assert_eq!(page.matches("<script src=\"/__wisp/pick.js\"></script>").count(), 1, "{page}");
-        assert!(page.contains("<head><script src=\"/__wisp/pick.js\"></script><title>"), "as early as it can go: {page}");
+        assert!(
+            page.contains("<head><script src=\"/__wisp/pick.js\"></script><script src=\"/__wisp/design.js\"></script><title>"),
+            "as early as it can go, Design mode's beside it (ADR-0182): {page}"
+        );
         assert!(page.contains("enc=none"), "the app is asked for plain bytes: {page}");
 
         let js = get(port, "/__wisp/pick.js", &format!("127.0.0.1:{port}")).await;
         assert!(js.contains("text/javascript") && js.contains("wisp: 'pick'"), "{js}");
+
+        let design = get(port, "/__wisp/design.js", &format!("localhost:{port}")).await;
+        assert!(design.contains("text/javascript") && design.contains("wisp: 'design'"), "{design}");
+
+        // ADR-0182: the page reports its console; the task keeps it for its agent, a report too big is refused
+        let said = post(port, "/__wisp/log", r#"[{"level":"error","text":"TypeError: boom","page":"/"}]"#).await;
+        assert!(said.starts_with("HTTP/1.1 204"), "{said}");
+        assert_eq!(proxies.console(&id).lock().unwrap().render(false, 10), "[error] TypeError: boom (/)");
+        let big = post(port, "/__wisp/log", &"x".repeat(preview::LOG_MAX + 10)).await;
+        assert!(big.starts_with("HTTP/1.1 413"), "{big}");
+        // another site's page (a no-cors post, or one that says its origin) writes nothing the agent reads
+        let plain_post = raw_post(port, "text/plain", "", r#"[{"level":"error","text":"forged"}]"#).await;
+        assert!(plain_post.starts_with("HTTP/1.1 403"), "{plain_post}");
+        let other = raw_post(port, "application/json", "https://evil.example", r#"[{"level":"error","text":"forged"}]"#).await;
+        assert!(other.starts_with("HTTP/1.1 403"), "{other}");
+        let mine = raw_post(port, "application/json", &format!("http://localhost:{port}"), r#"[{"level":"warn","text":"ok"}]"#).await;
+        assert!(mine.starts_with("HTTP/1.1 204"), "{mine}");
+        assert!(!proxies.console(&id).lock().unwrap().render(true, 10).contains("forged"));
 
         let foreign = get(port, "/", &format!("evil.example:{port}")).await;
         assert!(foreign.starts_with("HTTP/1.1 403"), "{foreign}");

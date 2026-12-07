@@ -1,12 +1,12 @@
 // What an answer's blocks may ask of the open task (BlockContext, packages/ui/src/blocks/types.ts): send a reply,
 // put text in the reply box, run a command in the task's folder (and show what it did), open another task or a
 // link, allow or deny a blocked turn, read another task's title and state. Live only on the latest answer.
-import { createSignal, getOwner, onCleanup } from 'solid-js';
+import { createComponent, createSignal, getOwner, onCleanup } from 'solid-js';
 import type { EntityKey } from '@wisp/client';
 import { entityKey, ownerOf, untracked } from '@wisp/client';
 import { useSignal, type BlockContext, type CapturedChange, type DocText, type EnvReveal, type StuffRef, type TaskRef } from '@wisp/ui';
 import type { ShellContext } from '../contract.ts';
-import { usePluginClient } from '../slot.tsx';
+import { Slot, usePluginClient } from '../slot.tsx';
 import { SESSION, type SessionRow } from '../rows.ts';
 import { appState, approveBlocked, docSource, exec, reveal } from './commands.ts';
 import { docRelativePath, isLink, mediaUrl, sessionFilePath } from './answer-of.ts';
@@ -147,6 +147,8 @@ export function answerContext(h: AnswerHost): BlockContext {
     },
     // My Stuff's page (wisp.stuff's view); its items are `stuff.item` rows on the `stuff` topic everyone watches
     openStuff: () => shell.navigate({ t: 'openView', id: 'stuff.page' as never, params: null }),
+    // under it, what plugins offer for the item (ADR-0182: Edit in Design mode on an app)
+    stuffActs: (id) => createComponent(Slot, { input: 'shell.block:stuff', layout: 'contents', id }),
     // Save to My Stuff on its pictures, videos, docs and code (./keep.ts); the tour's answers keep nothing
     ...(!h.tour && { keep: keepHost(shell, home, key, h.turnId) }),
     stuff: (id) => {

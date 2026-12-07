@@ -23,14 +23,54 @@ export interface SentNote {
 
 const HEAD = /^(\d+)\. On "([^"\n]*)"(.*):$/;
 
+/** A sent prompt's notes, every envelope at its top (diff comments, Design mode's notes, in whatever order the
+ *  reply box's sources stacked them), then the words typed with them. */
 export function readComments(prompt: string): { notes: SentNote[]; rest: string } {
+  const notes: SentNote[] = [];
+  let rest = prompt;
+  for (;;) {
+    const got = readDiffComments(rest) ?? readDesignNotes(rest);
+    if (!got) return { notes, rest };
+    notes.push(...got.notes);
+    rest = got.rest;
+  }
+}
+
+// Design mode's notes (wisp.design's withNotes, ADR-0182): each note's place and what to change; its markup and look
+// are for the agent, its screenshot goes as a file of the message.
+//
+//   <design-notes app="localhost:5173">
+//   1. On h4 "Simple pricing" at /pricing (selector: main > h4), page 390×844, screenshot design-1.png:
+//   Bigger
+//   HTML: <h4>Simple pricing</h4>
+//   Styles: font-size: 24px
+//   </design-notes>
+const DESIGN_HEAD = /^(\d+)\. On (.+?)(?:, page \d+×\d+)?(?:, screenshot [^\s:]+)?:$/;
+const NO_WORDS = '(no words: look at what is marked)';
+
+function readDesignNotes(prompt: string): { notes: SentNote[]; rest: string } | undefined {
+  const m = /^<design-notes(?: [^>\n]*)?>\n([\s\S]*?)\n<\/design-notes>(?:\n+|$)/.exec(prompt);
+  if (!m) return undefined;
+  const notes: SentNote[] = [];
+  for (const chunk of (m[1] ?? '').split(/\n\n(?=\d+\. On )/)) {
+    const [head = '', ...lines] = chunk.split('\n');
+    const h = DESIGN_HEAD.exec(head);
+    if (!h) continue; // the lead line a My Stuff app's notes start with
+    const said = lines.filter((l) => !l.startsWith('HTML: ') && !l.startsWith('Styles: ')).join('\n').trim();
+    const label = (h[2] ?? '').replace(/ \(selector: [^)]*\)/, '').replace(/, holding .*$/, '');
+    notes.push({ n: Number(h[1]), label: label.length > 72 ? `${label.slice(0, 71)}…` : label, kind: 'block', removed: false, quote: '', note: said === NO_WORDS ? '' : said });
+  }
+  return notes.length ? { notes, rest: prompt.slice(m[0].length) } : undefined;
+}
+
+function readDiffComments(prompt: string): { notes: SentNote[]; rest: string } | undefined {
   const m = /^<comments>\n([\s\S]*?)\n<\/comments>(?:\n+|$)/.exec(prompt);
-  if (!m) return { notes: [], rest: prompt };
+  if (!m) return undefined;
   const notes: SentNote[] = [];
   for (const chunk of (m[1] ?? '').split(/\n\n(?=\d+\. On ")/)) {
     const [head = '', ...lines] = chunk.split('\n');
     const h = HEAD.exec(head);
-    if (!h) return { notes: [], rest: prompt }; // not ours after all: show it as it was typed
+    if (!h) return undefined; // not ours after all: show it as it was typed
     let i = 0;
     const quote: string[] = [];
     // a blank line of code is a bare '>' once its trailing space is trimmed on the way

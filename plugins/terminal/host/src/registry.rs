@@ -62,6 +62,8 @@ pub struct Registry {
     apps: Arc<Mutex<HashMap<String, u16>>>,
     /// Preview's proxies (ADR-0049), under the plugin's scope: switched off, they stop; a run that ends stops its own
     pub proxies: Arc<crate::proxy::Proxies>,
+    /// Design mode's preview per task (ADR-0182), written on its row with `run`
+    pub previews: Arc<crate::preview::Previews>,
     pub scope: wisp_kernel::CancellationToken,
 }
 
@@ -87,7 +89,14 @@ fn broadcast(t: &mut Term, frame: &[u8]) {
 
 impl Registry {
     pub fn new(proc: Proc, scope: wisp_kernel::CancellationToken) -> Self {
-        Self { proc, map: Arc::new(Mutex::new(HashMap::new())), apps: Arc::new(Mutex::new(HashMap::new())), proxies: Arc::default(), scope }
+        Self {
+            proc,
+            map: Arc::new(Mutex::new(HashMap::new())),
+            apps: Arc::new(Mutex::new(HashMap::new())),
+            proxies: Arc::default(),
+            previews: Arc::default(),
+            scope,
+        }
     }
 
     /// The port task `id`'s app was last given (`PORT`), if it was started since wisp started.
@@ -210,7 +219,7 @@ impl Registry {
         let t = Term::new(info.clone(), Some(handle.clone()), replay);
         let nth = t.nth;
         lock(&self.map).insert(key.clone(), t);
-        let (map, apps, proxies) = (self.map.clone(), self.apps.clone(), self.proxies.clone());
+        let (map, apps, proxies, previews) = (self.map.clone(), self.apps.clone(), self.proxies.clone(), self.previews.clone());
         // a slow start says so (#440)
         if let Ok(clock) = ctx.clock() {
             let (map, key) = (map.clone(), key.clone());
@@ -257,7 +266,7 @@ impl Registry {
                 })
             };
             if let Some(state) = ended {
-                ended_by_itself(&ectx, &map, &apps, &proxies, key, nth, (state, code)).await;
+                ended_by_itself(&ectx, &map, &apps, (&proxies, &previews), key, nth, (state, code)).await;
             }
         });
         info
@@ -356,7 +365,7 @@ async fn ended_by_itself(
     ctx: &Ctx,
     map: &Map,
     apps: &Arc<Mutex<HashMap<String, u16>>>,
-    proxies: &crate::proxy::Proxies,
+    (proxies, previews): (&crate::proxy::Proxies, &crate::preview::Previews),
     key: Key,
     nth: u64,
     (state, code): (TermState, i32),
@@ -368,13 +377,14 @@ async fn ended_by_itself(
         let ours = {
             let m = lock(map);
             let ours = m.get(&key).is_some_and(|t| t.nth == nth);
-            if ours {
+            // a server attached in its place (ADR-0182) keeps the proxy: it points there, not at this run
+            if ours && previews.get(&key.1).attached.is_none() {
                 proxies.stop(&key.1);
             }
             ours
         };
         if ours {
-            crate::mark_run(ctx, &ctx.root_call(), &key.1, false, given(apps, &key.1)).await;
+            let _ = crate::preview::mark(ctx, previews, &key.1, false, given(apps, &key.1)).await;
         }
     }
     forget_later(ctx, map, apps, key, nth);
