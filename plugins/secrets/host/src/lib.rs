@@ -1,4 +1,4 @@
-//! wisp.secrets host (ADR-0182), behind `secrets.enabled` (off by default):
+//! wisp.secrets host (ADR-0187), behind `secrets.enabled` (off by default):
 //! resources: data-only (its one table holds agents' requests, a task's own state; a reference is configured as the
 //! `${secret:NAME}` wisp.yml already has, set to `op://…`)
 //!

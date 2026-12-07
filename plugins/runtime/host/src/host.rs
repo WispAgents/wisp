@@ -106,7 +106,7 @@ pub trait Host: Send + Sync + 'static {
     fn outcomes(&self) -> Vec<Arc<dyn TurnOutcome>> {
         Vec::new()
     }
-    /// What hides a task's secrets in its harness's output (`runtime.redact@1`, ADR-0182).
+    /// What hides a task's secrets in its harness's output (`runtime.redact@1`, ADR-0187).
     fn redactors(&self) -> Vec<Arc<dyn Redact>> {
         Vec::new()
     }

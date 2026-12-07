@@ -1001,6 +1001,8 @@ export const COMMANDS: Record<string, CommandFn> = {
   'terminal.run.info': () => ({ ops: [], result: { open: false, port: 41234, dir: '~/code/wisp-repo', guess: 'npm run dev' } }),
   'terminal.run.start': () => ({ ops: [], result: { ok: true, started: true, port: 41234, dir: '~/code/wisp-repo' } }),
   'terminal.close': () => ({ ops: [], result: { ok: true } }),
+  // Design mode (ADR-0182): a My Stuff app shown in the task's preview; the mock has no proxy, so no page loads
+  'terminal.preview.attach': () => ({ ops: [], result: {} }),
   'terminal.app.open': () => ({ ops: [], result: { ok: true } }),
   'terminal.shell.info': () => ({ ops: [], result: { supported: true, open: false, app: true, name: 'zsh' } }),
   // the side panel's Shell: a login shell starts (its stream is vite-mock.ts shellStream)
@@ -1295,7 +1297,7 @@ export const COMMANDS: Record<string, CommandFn> = {
   'automations.trigger.remove': () => ({ ops: [], result: { ok: true } }),
   // Compare runs' Keep this: the other runs' folders (none on the mock)
   'worktrees.clean': () => ({ ops: [], result: { queued: 0 } }),
-  // Settings → Secrets (wisp.secrets, ADR-0182): 1Password through its desktop app, two vaults, and a request's
+  // Settings → Secrets (wisp.secrets, ADR-0187): 1Password through its desktop app, two vaults, and a request's
   // answer; the mock never holds a value (a provide is answered with the request's state alone)
   'secrets.status': () => ({ ops: [], result: { enabled: true, providers: [{ id: '1password', label: '1Password', state: 'ok', how: 'desktop', hasToken: false, account: 'my.1password.com', version: '2.31.0', installUrl: 'https://developer.1password.com/docs/cli/get-started/' }] } }),
   'secrets.list': () => ({

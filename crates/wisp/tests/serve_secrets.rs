@@ -1,4 +1,4 @@
-//! Secret requests and 1Password (ADR-0182) through the real binary: the switch hides the agent's `secret_request`
+//! Secret requests and 1Password (ADR-0187) through the real binary: the switch hides the agent's `secret_request`
 //! until it's on; the agent's call waits on the card and reads back a file path, never the value; a typed value, a
 //! 1Password reference (the fake `op`) and a decline; the run whose output prints the value keeps `[secret NAME]`
 //! instead; the next turn's process has it in its environment. Then every byte wisp wrote (the store with its change

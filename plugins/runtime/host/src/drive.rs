@@ -60,12 +60,12 @@ pub(crate) struct Drive {
     row_at: Instant,
     /// how many of the turn's changed files `Live::changes` has
     changes_told: usize,
-    /// what hides the task's secrets in each line before anything reads it (`runtime.redact@1`, ADR-0182)
+    /// what hides the task's secrets in each line before anything reads it (`runtime.redact@1`, ADR-0187)
     redact: Vec<Arc<dyn wisp_runtime_api::points::Redact>>,
 }
 
 /// `lines` with the task's secrets hidden: the one place a run's output enters wisp, so a value it was given never
-/// reaches the parser, a step, a row, the stream or a log (ADR-0182).
+/// reaches the parser, a step, a row, the stream or a log (ADR-0187).
 fn hidden(redact: &[Arc<dyn wisp_runtime_api::points::Redact>], sid: &str, mut lines: Vec<String>) -> Vec<String> {
     for r in redact {
         for line in &mut lines {

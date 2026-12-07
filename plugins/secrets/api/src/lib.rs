@@ -1,4 +1,4 @@
-//! wisp-secrets-api: the contract of `wisp.secrets` (ADR-0182), behind `secrets.enabled` (off by default).
+//! wisp-secrets-api: the contract of `wisp.secrets` (ADR-0187), behind `secrets.enabled` (off by default).
 //!
 //! - **Providers** (`secrets.provider@1`): a vault wisp reads references from. 1Password, through its own CLI `op`,
 //!   is the first; another vault is one more contribution.

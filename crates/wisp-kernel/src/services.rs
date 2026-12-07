@@ -170,7 +170,7 @@ pub fn paths(ctx: &Ctx) -> Result<Arc<Paths>> {
 pub fn secrets(ctx: &Ctx) -> Result<SecretsService> {
     ctx.service::<SecretsService>().map(|s| (*s).clone())
 }
-/// `kernel.secrets.resolve@1` (ADR-0182): reads a stored secret that is a reference to a vault (`op://vault/item/field`)
+/// `kernel.secrets.resolve@1` (ADR-0187): reads a stored secret that is a reference to a vault (`op://vault/item/field`)
 /// instead of a value. wisp.secrets contributes one, behind its switch; with none, a value is what's stored.
 pub trait SecretResolver: Send + Sync + 'static {
     /// The value `raw` refers to, read now (at most the provider's own wait), or None when `raw` isn't a reference this
@@ -206,7 +206,7 @@ pub async fn reveal_value(ctx: &Ctx, raw: String) -> Result<Option<String>> {
 }
 
 /// `secrets.get(key)` with a vault reference read ([`reveal_value`]): what a launch or an outgoing call uses. Additive
-/// (2026-12-06, ADR-0182).
+/// (2026-12-06, ADR-0187).
 pub async fn reveal(ctx: &Ctx, key: &str) -> Result<Option<String>> {
     match secrets(ctx)?.get(key).await? {
         Some(raw) => reveal_value(ctx, raw).await,

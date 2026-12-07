@@ -40,6 +40,7 @@
     "ship:*",
     "stuff:*",
     "telemetry:track",
+    "terminal:agent.preview",
     "threads:read",
     "threads:write",
     "watch:*",

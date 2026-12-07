@@ -1,4 +1,4 @@
-/* PickPanel and PickColumns (controls/PickPanel.tsx, ADR-0182 mock B): loaded with the component that draws them. */
+/* PickPanel and PickColumns (controls/PickPanel.tsx, ADR-0187 mock B): loaded with the component that draws them. */
 @layer kit {
   [data-kit='pick-panel'] { display: flex; flex-direction: column; min-height: 0; }
   [data-kit='pick-panel-head'] {

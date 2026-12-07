@@ -1,4 +1,4 @@
-// Answering an agent's secret request (ADR-0182, mock B): a bare dialog, its head the secret's NAME and the switch
+// Answering an agent's secret request (ADR-0187, mock B): a bare dialog, its head the secret's NAME and the switch
 // between *Type it* and *1Password*. *Type it*: the reason in the agent's words, a hidden field, Provide (the value goes
 // to wisp once, as a `secret` command: never kept by this client). *1Password*: vault → item → field in three columns
 // edge to edge (on a phone, one list at a time with a way back), the picked field's reference in the foot bar beside

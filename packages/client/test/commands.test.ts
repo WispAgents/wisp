@@ -178,7 +178,7 @@ test('pending commands survive a reload: the overlay is back on first paint and 
   assert.deepEqual(await persist.entries('pending'), [], 'the answer clears it from disk');
 });
 
-test('a secret command is sent but never written to disk, and its value is in no dedupe key (ADR-0182)', async () => {
+test('a secret command is sent but never written to disk, and its value is in no dedupe key (ADR-0187)', async () => {
   const persist = memoryPersist();
   const first = await setup(persist, { connect: false });
   const provide = defineCommand<{ peer: string; value: string }>({ id: 'secrets.provide', owner: (a) => a.peer, wire: (a) => ({ value: a.value }), optimistic: 'none', pending: 'the Provide button', secret: true });

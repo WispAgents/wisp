@@ -1,4 +1,4 @@
-//! 1Password as a provider (ADR-0182 §2), through its own CLI, `op`, run by the kernel's proc service: argv only, the
+//! 1Password as a provider (ADR-0187 §2), through its own CLI, `op`, run by the kernel's proc service: argv only, the
 //! service-account token in `op`'s environment (never its argv, ADR-0116), a timeout on every call. `op read`'s stdout
 //! is the value: it goes back to the caller and nowhere else (no log, no error message carries it).
 

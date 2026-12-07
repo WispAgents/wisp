@@ -1120,7 +1120,7 @@ async fn an_agents_capability_set_writes_only_its_own_work() {
         "sandbox.retry",
         "sandbox.seed",
         "sandbox.start",
-        "secrets.ask", // secret_request: files the request the user answers on the card (ADR-0182)
+        "secrets.ask", // secret_request: files the request the user answers on the card (ADR-0187)
         "ship.agent.pr",
         "ship.agent.run", // wisp_run: a GitHub Actions run on its own task (or its lead's), ADR-0176
         "stuff.addStarter",
@@ -1135,6 +1135,7 @@ async fn an_agents_capability_set_writes_only_its_own_work() {
         "stuff.save",
         "stuff.stop",
         "stuff.update",
+        "terminal.agent.preview", // wisp_preview: its own task's preview in Design mode, off unless switched on (ADR-0182)
         "threads.fresh",
         "threads.notesUpdate",
         // its own task's workflow runs: steps under its task, in its folder, at its mode or lower (ADR-0119)

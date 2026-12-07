@@ -257,7 +257,7 @@ fn threads_sources() -> Vec<wisp_api::v2_store::TopicSource> {
     }
 }
 
-/// wisp.secrets' requests on their task's topic (ADR-0182): a first look at a task has its secret cards (waiting,
+/// wisp.secrets' requests on their task's topic (ADR-0187): a first look at a task has its secret cards (waiting,
 /// provided, declined), and a later answer's patch has its row to land on.
 fn secrets_sources() -> Vec<wisp_api::v2_store::TopicSource> {
     #[cfg(feature = "secrets")]

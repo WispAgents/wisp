@@ -1,4 +1,4 @@
-# ADR-0182: Secrets from 1Password, and secret requests from agents
+# ADR-0187: Secrets from 1Password, and secret requests from agents
 
 - Status: accepted
 - Date: 2026-12-06
@@ -259,6 +259,7 @@ stuff.reveal
 stuff.save
 stuff.stop
 stuff.update
+terminal.agent.preview
 threads.fresh
 threads.notesUpdate
 workflows.edit

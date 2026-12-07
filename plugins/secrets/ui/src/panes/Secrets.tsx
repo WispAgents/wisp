@@ -1,4 +1,4 @@
-// Settings → Secrets (ADR-0182, mock B): the switch (off by default), each vault as a card with how it connects
+// Settings → Secrets (ADR-0187, mock B): the switch (off by default), each vault as a card with how it connects
 // (1Password: its desktop app, or a service-account token for a box with no app) and where it stands, then every
 // secret wisp knows by name: stored here, a vault reference read when a process starts, or given to a task that
 // asked. Nothing here ever shows a value: the list has names and references only.

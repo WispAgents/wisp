@@ -7,6 +7,7 @@
 //! keys from a page go in in order.
 
 mod ports;
+mod preview;
 mod proxy;
 mod registry;
 
@@ -43,12 +44,18 @@ async fn track(ctx: &Ctx, event: &str, props: serde_json::Value) {
 
 /// A task's shell: in its worktree when it has one, else its folder (v1 `shellDir`).
 async fn task_dir(ctx: &Ctx, call: &wisp_kernel::Call, id: &str) -> Result<(String, String)> {
+    task_of(ctx, call, id).await.map(|(dir, agent, _)| (dir, agent))
+}
+
+/// The task's folder, its agent, and its row's `ext["wisp.terminal"]` (the run and preview this plugin left on it).
+async fn task_of(ctx: &Ctx, call: &wisp_kernel::Call, id: &str) -> Result<(String, String, serde_json::Value)> {
     let s = ctx.run::<rt::Get>(call, rt::IdArgs { id: SessionId(id.to_owned()) }).await?;
+    let slot = s.ext_of("wisp.terminal").clone();
     let wt = s.ext_of("wisp.worktrees").get("path").and_then(|v| v.as_str()).unwrap_or("").to_owned();
     let cwd = s.cwd.clone();
     let home = std::env::var("HOME").unwrap_or_default();
     let dir = shell_dir(&wt, &cwd, &home).map_err(|e| WireError::invalid(format!("task {id} has no folder to open a shell in ({e})")))?;
-    Ok((dir, s.agent))
+    Ok((dir, s.agent, slot))
 }
 
 /// The worktree, else the folder, else home; none of them (no folder and no `$HOME`) is no folder, never the
@@ -75,8 +82,13 @@ async fn read_in(dir: &str, name: &str) -> Option<String> {
 }
 
 /// The side panel's Preview before it runs: whether it runs, its port, its folder, a command to start from.
-async fn run_info(ctx: &Ctx, call: &wisp_kernel::Call, r: &Registry, id: &str) -> Result<wisp_terminal_api::RunInfo> {
-    let (dir, _) = task_dir(ctx, call, id).await?;
+pub(crate) async fn run_info(ctx: &Ctx, call: &wisp_kernel::Call, r: &Arc<Registry>, id: &str) -> Result<wisp_terminal_api::RunInfo> {
+    let (dir, _, slot) = task_of(ctx, call, id).await?;
+    // wisp restarted since the preview was set: what the row kept comes back (the server it showed, its page and size)
+    preview::restore(ctx, r, id, &slot).await;
+    // the pages it proxies carry Design mode's script while that's on, and not once it's off (read here: the stage and
+    // the Preview panel ask this whenever they open)
+    preview::on(ctx, r);
     let wt = read_in(&dir, ".wisp/worktree.json").await;
     let pkg = read_in(&dir, "package.json").await;
     let mut locks = Vec::new();
@@ -87,7 +99,8 @@ async fn run_info(ctx: &Ctx, call: &wisp_kernel::Call, r: &Registry, id: &str) -
     }
     let guess = wisp_terminal_core::run::guess(wt.as_deref(), pkg.as_deref(), &|f| locks.contains(&f));
     let open = r.live(TermKind::Run, id);
-    let proxy = r.proxies.port(id).filter(|_| open);
+    // a server attached in its place (ADR-0182) is shown through the proxy too
+    let proxy = r.proxies.port(id).filter(|_| open || r.previews.get(id).attached.is_some());
     // running: the port it was given (ADR-0086); not: the one it tries first
     let port = r.app_port(id).filter(|_| open).unwrap_or_else(|| wisp_terminal_core::run::port_for(id));
     Ok(wisp_terminal_api::RunInfo { open, port, dir, guess, proxy })
@@ -152,20 +165,19 @@ fn plan_here(
 }
 
 /// Runs the task's app in its folder on a PTY, `PORT` set (v1 POST /sessions/:id/run).
-/// Whether the task's app is running, on its row (`ext["wisp.terminal"].run`): the row menu's Run app / Stop app (v1
-/// panel.js runLabel) reads it, with the port the app was given (`None`: never started since wisp started, its first
-/// try). Best effort: a task that's gone has no row to mark.
-pub(crate) async fn mark_run(ctx: &Ctx, call: &wisp_kernel::Call, id: &str, running: bool, port: Option<u16>) {
-    let port = port.unwrap_or_else(|| wisp_terminal_core::run::port_for(id));
-    let value = json!({ "run": { "running": running, "port": port } });
-    // set-ext: whole the slot holds only `run`, set from the app's state now, never read back and merged
-    let a = rt::SetExtArgs { id: SessionId(id.to_owned()), plugin: "wisp.terminal".into(), value, expect: None };
-    if let Err(err) = ctx.run::<rt::SetExt>(call, a).await {
-        tracing::warn!(error = %err.message, task = id, "terminal: runtime.setExt");
-    }
+/// Whether the task's app is running, on its row (`ext["wisp.terminal"].run`), with its preview beside it
+/// (`preview::mark`): the row menu's Run app / Stop app and Design mode read it.
+/// The run itself already started or stopped: a row that couldn't be written is logged (in `mark`), not a failed run.
+pub(crate) async fn mark_run(ctx: &Ctx, r: &Registry, id: &str, running: bool, port: Option<u16>) {
+    let _ = preview::mark(ctx, &r.previews, id, running, port).await;
 }
 
-async fn start_run(ctx: &Ctx, call: &wisp_kernel::Call, r: &Arc<Registry>, a: &c::RunStartArgs) -> Result<wisp_terminal_api::RunStarted> {
+pub(crate) async fn start_run(
+    ctx: &Ctx,
+    call: &wisp_kernel::Call,
+    r: &Arc<Registry>,
+    a: &c::RunStartArgs,
+) -> Result<wisp_terminal_api::RunStarted> {
     if a.command.trim().is_empty() {
         return Err(WireError::invalid("Say what runs the app (npm run dev, …)."));
     }
@@ -190,6 +202,16 @@ async fn start_run(ctx: &Ctx, call: &wisp_kernel::Call, r: &Arc<Registry>, a: &c
         r.close(TermKind::Run, &a.id).await;
         r.proxies.stop(&a.id);
     }
+    // a server shown attached (ADR-0182) gives way to the task's own app: its proxy points at the app from now on
+    if r.previews.get(&a.id).attached.is_some() {
+        r.proxies.stop(&a.id);
+        r.previews.update(&a.id, |p| {
+            p.attached = None;
+            p.label.clear();
+            p.stuff.clear();
+            p.seq += 1;
+        });
+    }
     let (dir, _) = task_dir(ctx, call, &a.id).await?;
     // its own port when free, else the next free one (ADR-0086); the app gets it as PORT and every caller reads it back
     let port = r.claim_app_port(&a.id).await;
@@ -200,7 +222,7 @@ async fn start_run(ctx: &Ctx, call: &wisp_kernel::Call, r: &Arc<Registry>, a: &c
     argv.truncate(1);
     argv.extend(["-lc".to_owned(), wisp_terminal_core::run::script(&a.command, port)]);
     // marked before it starts: an app that exits at once clears it after, never before (no stale "running")
-    mark_run(ctx, call, &a.id, true, Some(port)).await;
+    mark_run(ctx, r, &a.id, true, Some(port)).await;
     r.open(ctx, &c::OpenArgs { kind: TermKind::Run, id: a.id.clone(), argv, cwd: dir.clone(), cols: a.cols, rows: a.rows, tui: false });
     let proxy = r.proxies.start(&a.id, run_target(r, &a.id, port), &r.scope).await;
     Ok(wisp_terminal_api::RunStarted { ok: true, started: true, port, dir, proxy })
@@ -208,7 +230,7 @@ async fn start_run(ctx: &Ctx, call: &wisp_kernel::Call, r: &Arc<Registry>, a: &c
 
 /// Preview's proxy's target (ADR-0049): the port the app prints, else the PORT it was given now (a restart's, never
 /// one captured when the proxy started), else `port`; weak, so the registry isn't kept by it.
-fn run_target(r: &Arc<Registry>, id: &str, port: u16) -> proxy::Target {
+pub(crate) fn run_target(r: &Arc<Registry>, id: &str, port: u16) -> proxy::Target {
     let (weak, id) = (Arc::downgrade(r), id.to_owned());
     Arc::new(move || weak.upgrade().and_then(|r| r.local_port(TermKind::Run, &id).or_else(|| r.app_port(&id))).unwrap_or(port))
 }
@@ -216,13 +238,16 @@ fn run_target(r: &Arc<Registry>, id: &str, port: u16) -> proxy::Target {
 /// Hangs task `id`'s `kind` terminal up, whoever asks (`terminal.close`, its DELETE route, the task deleted): for a run
 /// its proxy stops too and, with `mark`, its row says Run app again (not for a deleted task: its row is gone); whoever
 /// owns the task hears it's gone.
-async fn hang_up(ctx: &Ctx, call: &wisp_kernel::Call, r: &Registry, kind: TermKind, id: &str, mark: bool) -> bool {
+pub(crate) async fn hang_up(ctx: &Ctx, call: &wisp_kernel::Call, r: &Registry, kind: TermKind, id: &str, mark: bool) -> bool {
     let port = r.app_port(id); // what the row keeps saying: close forgets it
     let ok = r.close(kind, id).await;
     if kind == TermKind::Run {
-        r.proxies.stop(id); // the app stopped: so does its proxy
+        // the app stopped: so does its proxy, unless a server attached in its place uses it (ADR-0182)
+        if r.previews.get(id).attached.is_none() {
+            r.proxies.stop(id);
+        }
         if mark {
-            mark_run(ctx, call, id, false, port).await;
+            mark_run(ctx, r, id, false, port).await;
         }
     }
     if ok {
@@ -239,6 +264,8 @@ async fn forget_task(ctx: &Ctx, r: &Registry, id: &str) {
     for kind in [TermKind::Shell, TermKind::Takeover, TermKind::Run] {
         hang_up(ctx, &ctx.root_call(), r, kind, id, false).await;
     }
+    r.proxies.forget(id);
+    r.previews.forget(id);
 }
 
 fn routes(s: &mut Setup, slot: &Slot) {
@@ -405,6 +432,9 @@ impl Plugin for TerminalPlugin {
         s.command::<c::OpenApp, _, _>(|ctx, _call, a| async move { open_app(&ctx, &a).await });
         on!(s, slot, c::RunStart, |r, ctx, call, a| start_run(&ctx, &call, &r, &a).await);
         on!(s, slot, c::RunInfoOf, |r, ctx, call, a| run_info(&ctx, &call, &r, &a.id).await);
+        // Design mode (ADR-0182): the agent's hold on its task's preview, and a running server shown in it
+        on!(s, slot, wisp_terminal_api::AgentPreview, |r, ctx, call, a| Ok(preview::agent(&ctx, &call, &r, &a).await));
+        on!(s, slot, wisp_terminal_api::PreviewAttach, |r, ctx, call, a| preview::attach(&ctx, &r, &a).await);
         s.command::<c::Apps, _, _>(|_ctx, _call, _a| async move { Ok(apps_here(std::env::consts::OS, &|k| std::env::var(k).ok())) });
         routes(s, &slot);
         let gone = slot.clone();

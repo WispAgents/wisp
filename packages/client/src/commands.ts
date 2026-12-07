@@ -32,7 +32,7 @@ interface CommandBase<A, R> {
   /** a read whose caller handles a refusal (a startup read: an older peer without it is "none", not an error): it
    *  rejects to the caller and never reaches `onError`, so no toast (QA r2 phone #1). Additive. */
   readonly quiet?: boolean;
-  /** its args hold a secret (a typed value, ADR-0182): never written to the outbox's storage, so a reload drops it unsent
+  /** its args hold a secret (a typed value, ADR-0187): never written to the outbox's storage, so a reload drops it unsent
    *  instead of keeping the value on disk, and never part of the default dedupe key (only the id is). Additive. */
   readonly secret?: boolean;
   /** phantom: the result type, for inference only */

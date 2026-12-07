@@ -11,7 +11,7 @@
 //!   `FAKE_LIMIT_ONCE`  a file: the first run with a prompt hits a usage limit (stderr, exit 1); later runs work
 //!   `FAKE_DELAY` / `FAKE_LINGER`  ms to wait before answering / after the result
 //!   `FAKE_ENV_NAME`    a variable's name: each record has its value in this run's environment as `envSeen` (a
-//!                      secret a task was given reaches its process: ADR-0182)
+//!                      secret a task was given reaches its process: ADR-0187)
 //!   `FAKE_GATE`        directory; a run whose prompt is `gate <name> …` (or has a `\n\ngate <name>` paragraph) waits
 //!                      until the file `<dir>/<name>` exists: the test holds the turn running until it creates it
 //!   `FAKE_GATE_ALL`    a gate name: every run (no prompt prefix needed, e.g. one a Slack message started) waits on it
