@@ -1,17 +1,17 @@
  wisp                     3 tasks │ Add dark mode   running
-                                  │ api · wisp/dark · codex gpt-5  ○ goal: judging · round 1
- RUNNING  1                       │ ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-▌Add dark mode                 2m │
-▌⠋ codex · web                    │
-                                  │  › Make sessions last longer
- DONE  2                          │
+ All projects · this computer     │ api · wisp/dark · codex gpt-5  ○ goal: judging · round 1
+                                  │ ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ NEEDS YOU  1                     │
  Fix the login                12m │
- ● claude · api                   │   ✓ Edit src/auth.ts  +1 −1  ⋯
- Old one                       3d │
- ✓ claude · api                   │ ▌ ✓ Sessions last an hour
-                                  │ ▌ ttl 60 → 3600
+ ● claude · api                   │  › Make sessions last longer
                                   │
-                                  │ The session cookie now lives for an hour instead of a minute, and the refresh path reads the same constant, so the two
+ WORKING  1                       │
+▌Add dark mode                 2m │   ✓ Edit src/auth.ts  +1 −1  ⋯
+▌⠋ codex · web                    │
+                                  │ ▌ ✓ Sessions last an hour
+ ▸ DONE  1                        │ ▌ ttl 60 → 3600
+                                  │
+ ▸ ARCHIVED  1                    │ The session cookie now lives for an hour instead of a minute, and the refresh path reads the same constant, so the two
                                   │ can't drift again.
                                   │
                                   │

@@ -96,6 +96,8 @@ wisp-termctx-api = { path = "plugins/termctx/api" }
 wisp-tui-api = { path = "plugins/tui/api" }
 wisp-termctx-core = { path = "plugins/termctx/core" }
 wisp-learn-api = { path = "plugins/learn/api" }
+wisp-browser-api = { path = "plugins/browser/api" }
+wisp-browser-core = { path = "plugins/browser/core" }
 wisp-learn-core = { path = "plugins/learn/core" }
 # git, worktrees, ship, issues, review (owned by the git agent)
 wisp-git-api = { path = "plugins/git/api" }

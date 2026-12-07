@@ -1,9 +1,9 @@
 # Privacy policy
 
-Last updated: 2026-12-02
+Last updated: 2026-12-07
 
 This policy covers Wisp Agents: the `wisp-agents` app you run on your own computers, the Wisp Agents phone apps
-(Android `dev.trywisp.mobile`, and iPhone), Wisp Agents Cloud (`grid.trywisp.dev`) and this site (`trywisp.dev`).
+(Android `dev.trywisp.mobile`, and iPhone), the wisp for Chrome extension, Wisp Agents Cloud (`grid.trywisp.dev`) and this site (`trywisp.dev`).
 Wisp Agents is open source ([github.com/WispAgents/wisp](https://github.com/WispAgents/wisp)), so everything
 below can be checked in the code. Questions or requests: **[hello@trywisp.dev](mailto:hello@trywisp.dev)**.
 
@@ -56,6 +56,23 @@ linked to your usage stats. Run wisp with `WISP_FEEDBACK=0` to turn feedback off
   and sends the usage stats above unless you turn them off there.
 - **Permissions:** notifications (a task finished, asked something or needs approval) and a
   foreground service that keeps the connection to your computer open while you're connected.
+
+## wisp for Chrome
+
+The extension talks only to your own wisp (its address, `http://127.0.0.1:4477` unless you change it). It sends
+nothing to us or anyone else, and contains no analytics or ads.
+
+- **What it reads, and when:** only the tab you point from, and only after you press its button, its shortcut or
+  its right-click item (Chrome's `activeTab`). Of the part you pick it reads the address and title of the page, the
+  element's tag, a selector, its text, its HTML (scripts, event handlers and the values typed in form fields left
+  out) and some of its styles, plus a screenshot of what you picked. Text you select and right-click is read the same
+  way. All of it goes to your wisp, with what you write, to start the task, and stays there.
+- **What it keeps in Chrome:** your wisp's address, the key wisp gave this browser when you allowed it, and the
+  draft of the task you're writing until you start it. Disconnect (or removing the extension) deletes the key, and
+  wisp stops accepting it at once.
+- **Permissions:** `activeTab` and `scripting` (draw the picker on the tab you point from), `storage` (the above),
+  `contextMenus` (the right-click item), and access to `127.0.0.1` and `localhost` (your wisp). If your wisp runs on
+  another computer, Chrome asks you before the extension may reach that address.
 
 ## wisp Cloud
 

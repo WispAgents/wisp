@@ -1,19 +1,21 @@
- wisp                     ╭ Keys · any key closes ───────────────────────────────────────────────────────────────────────────────────╮
-                          │ EVERYWHERE                                                                                               │
- RUNNING  1               │   Ctrl-K  :               command palette: tasks, views, commands, settings                              │─────────────────────────
-▌Add dark mode            │   ?                       this help (j k scroll it on a small screen)                                    │
-▌⠋ codex · web            │   Tab  Shift-Tab          next zone · in the composer: cycle mode plan → edits → auto                    │
+ wisp                     ╭ Keys · j k scroll · any other key closes ────────────────────────────────────────────────────────────────╮
+ All projects · this compu│ EVERYWHERE                                                                                               │
+                          │   Ctrl-K  :               command palette: tasks, views, commands, settings                              │─────────────────────────
+ NEEDS YOU  1             │   Ctrl-K /                /task /machine /project: Tab completes, then type to pick (switch computer, sh │
+ Fix the login            │   ?                       this help (j k scroll it on a small screen)                                    │
+ ● claude · api           │   Tab  Shift-Tab          next zone · in the composer: cycle mode plan → edits → auto                    │
                           │   g then c a m s , b h t  Crew, Automations, Machines, My Stuff, Settings, Blame, Repo history, tasks    │
- DONE  2                  │   [  ]                    narrow or widen the focused zone (or drag its border)                          │
- Fix the login            │   Ctrl-C  q               quit (q outside the composer)                                                  │
- ● claude · api           │                                                                                                          │
- Old one                  │ TASKS                                                                                                    │
- ✓ claude · api           │   j k  ↑ ↓                move                                                                           │
-                          │   Enter  l  →             open the task                                                                  │
-                          │   n                       new task                                                                       │
-                          │   i                       reply to the selected task (none: start one)                                   │constant, so the two
+ WORKING  1               │   [  ]                    narrow or widen the focused zone (or drag its border)                          │
+▌Add dark mode            │   Ctrl-C  q               quit (q outside the composer)                                                  │
+▌⠋ codex · web            │                                                                                                          │
+                          │ TASKS                                                                                                    │
+ ▸ DONE  1                │   j k  ↑ ↓                move                                                                           │
+                          │   Enter  l  →             open the task · on a Done or Archived heading: fold it open or shut            │
+ ▸ ARCHIVED  1            │   n                       new task                                                                       │constant, so the two
+                          │   i                       reply to the selected task (none: start one)                                   │
                           │   /                       search: ↑ ↓ between the matches, Enter opens one                               │
                           │   s                       stop the running task (asks first)                                             │
+                          │   e                       mark the task done · a done one: reopen it                                     │
                           │                                                                                                          │
                           │ THE TASK                                                                                                 │
                           │   i  Enter                write (the composer)                                                           │
@@ -26,6 +28,7 @@
                           │   t                       the Thread pane: the task's Notes and how worn it is · again: close it         │
                           │   p                       the side pane's next tab (changes, files, terminal, setup, thread)             │
                           │   s                       stop the running task (asks first)                                             │
+                          │   e                       mark the task done · a done one: reopen it                                     │
                           │   /                       search the transcript: matches are marked, ↓ ↑ Enter jump between them         │
                           │   PgUp PgDn  G End Home   scroll · to the end (and follow) · the focused side pane: j k g g too          │
                           │                                                                                                          │
@@ -39,10 +42,7 @@
                           │   Alt-↑  Alt-↓  Ctrl-S    reorder the queued follow-up · send it now                                     │
                           │   Esc                     leave the composer (never stops the task: s does, and asks first)              │
                           │                                                                                                          │
-                          │ VIEWS                                                                                                    │
-                          │   j k                     move                                                                           │
-                          │   a letter                the row's action (shown in the view's footer)                                  │
-                          │   r                       reload                                                                         │────────────────────────╮
-                          ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────╯                        │
+                          │ VIEWS                                                                                                    │────────────────────────╮
+                          ╰──────────────────────────────────────────────────────────────────────────────────────────────── ↓ 3 more ╯                        │
                                   │ ╰─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
   auto   codex · gpt-5                                                                                                           ● live   ? keys  ^K go  q quit
