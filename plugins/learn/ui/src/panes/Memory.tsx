@@ -6,6 +6,7 @@ import { createResource, createSignal, For, Show, type JSX } from 'solid-js';
 import { defineCommand, type PeerId, type PluginClient } from '@wisp/client';
 import { Button, englishT, IconButton, Inline, Input, SettingsGroup, SettingsRow, Stack, SwitchSetting, Text, timeLabel, type SettingSource } from '@wisp/ui';
 import { t } from '../i18n.ts';
+import '../i18n/lazy.ts';
 import { rememberedLine, scopes, withItem, without, type Kind, type Lists, type View } from '../model.ts';
 import { fromRow } from '../source.ts';
 
