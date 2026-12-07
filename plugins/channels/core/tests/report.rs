@@ -4,7 +4,7 @@
 use serde_json::json;
 use wisp_channels_api::policy::Seen;
 use wisp_channels_api::views::{ActionKind, AskView, Permission, SessionView, TurnView};
-use wisp_channels_core::report::{Report, message, report_kind, up_of};
+use wisp_channels_core::report::{Report, checks_back, message, report_kind, up_of};
 
 fn task() -> SessionView {
     SessionView { id: "s1".into(), title: "Fix login".into(), ..SessionView::default() }
@@ -103,4 +103,12 @@ fn a_channel_task_that_stalls_on_an_approval_says_so_once_where_it_cant_be_appro
     assert_eq!(report_kind("telegram", &next, &mut Seen::default(), false), Report::Full, "Telegram's buttons approve");
     let question = SessionView { ask: Some(AskView { id: "a3".into(), question: Some("Which?".into()), ..AskView::default() }), ..task() };
     assert_eq!(report_kind("slack", &question, &mut Seen::default(), false), Report::Full, "a question is answered in the thread");
+}
+
+#[test]
+fn a_finished_task_with_a_follow_up_scheduled_checks_back_a_reminder_does_not() {
+    assert!(checks_back(&json!({ "ext": { "wisp.later": { "later": [{ "at": 1, "text": "check CI" }] } } })));
+    assert!(!checks_back(&json!({ "ext": { "wisp.later": { "later": [{ "at": 1, "remind": true }] } } })));
+    assert!(!checks_back(&json!({ "ext": { "wisp.later": { "later": [] } } })));
+    assert!(!checks_back(&json!({ "id": "s1" })));
 }

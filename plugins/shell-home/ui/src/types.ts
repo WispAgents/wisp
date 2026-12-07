@@ -42,4 +42,9 @@ export interface TaskRow {
   readonly factoryStation?: { readonly run?: string; readonly station?: string };
   readonly goal?: { readonly status: string; readonly round?: number; readonly last?: { readonly why?: string } };
   readonly overlaps?: readonly Overlap[];
+  /** plugins' notes on the task (`wisp.later`'s follow-ups: `{ later: [{ at, remind? }] }`) */
+  readonly ext?: Readonly<Record<string, unknown>>;
+  /** the report's status (`blocked`), whether it asks, why it stopped short: a report that still wants you */
+  readonly asks?: boolean;
+  readonly halt?: string;
 }

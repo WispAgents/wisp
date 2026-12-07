@@ -148,6 +148,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   45-turn task, the switch went from ~135 ms with a ~113 ms main-thread block to ~62 ms with none.
 - **wisp Cloud: Copilot no longer fills your cloud computer's disk.** It downloaded every update (about 300 MB each)
   into your home and kept them all; the cloud image brings the newest Copilot every day instead.
+- **A scheduled task no longer toasts "… is ready".** When a run ended with a follow-up its agent scheduled, the toast
+  read as if the job was done while the list showed it in Scheduled: it now says when it checks back ("Fix login checks
+  back at 14:05"), and the phone push and chat-channel notice show ⏰ instead of ✓.
 
 ## [1.0.0-alpha.30] - 2026-12-06
 
