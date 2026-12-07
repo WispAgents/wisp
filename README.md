@@ -81,6 +81,12 @@ you're on the testers list, usually within the hour). The iPhone app reaches wis
 on Android for now. Or open your cloud
 wisp, or a computer you put on the Grid, in your phone's browser and add it to your Home Screen.
 
+**wisp for Chrome** starts a task from any web page: press its icon or <kbd>⌥⇧W</kbd>, point at a button, an area or
+the whole page, and write what you want in wisp's own New task box beside it. The agent gets the element's HTML,
+styles and a screenshot, and a card in the page's corner follows the task. Turn it on in Settings → Chrome; until
+it's on the Chrome Web Store, load `apps/chrome/dist` unpacked. See [Start a task from any web
+page](https://trywisp.dev/docs/guides/run/wisp-for-chrome/).
+
 **Release channels:** stable (`wisp-agents`), beta (`wisp-agents@next`) and nightly (`wisp-agents@nightly`, a build of
 `main` every night its full suite passes). Pick one in Settings → General → Updates.
 

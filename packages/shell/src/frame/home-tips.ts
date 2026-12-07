@@ -35,6 +35,7 @@ export const HOME_TIPS: readonly HomeTip[] = [
   { id: 'crew', href: G('run/crew-and-check-ins', 'add-a-member') },
   { id: 'machines', href: G('run/machines', 'add-a-computer-over-ssh') },
   { id: 'mcp', href: G('run/mcp-from-your-harness', 'add-wisp-to-your-harness') },
+  { id: 'chrome', href: G('run/wisp-for-chrome', 'point-at-anything') },
 ];
 
 /** How many rows Home's tips show at once (a setup card counts as one). */
