@@ -1,4 +1,4 @@
-//! Pairing a browser (ADR-0189 §2). The extension asks (`POST /api/browser/pair`, an open route that checks its own
+//! Pairing a browser (ADR-0191 §2). The extension asks (`POST /api/browser/pair`, an open route that checks its own
 //! caller: an extension's Origin), wisp shows the request with its code, the person at wisp allows it, and the
 //! extension collects its key once (`GET /api/browser/pair/:id` with the request's own secret). The key lives in
 //! `secrets.json`; the browser speaks with `custom:browser-<id>`, which opens only what `BROWSER_ALLOW` lists.

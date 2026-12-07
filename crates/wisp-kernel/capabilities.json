@@ -237,6 +237,7 @@
     { "permission": "runtime:start{project:other}", "what": "start a task in another project" },
     { "permission": "session:read{project:other}", "what": "read a task of another project" },
     { "permission": "session:act{started:other}", "what": "act on a task it didn’t start" },
+    { "permission": "runtime:agent.message", "what": "message another task" },
     { "permission": "session:mode{task:other}", "what": "change another task’s mode" },
     { "permission": "connectors:*", "what": "read or change the user's connectors" },
     { "permission": "stuff:publish", "what": "put anything on a public link, or take one down" },

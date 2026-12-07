@@ -1,4 +1,4 @@
-// The toolbar popup (ADR-0189 §1), the owner's pick B (design/mockups/chrome-popup-b-*.png): the wisp mark and
+// The toolbar popup (ADR-0191 §1), the owner's pick B (design/mockups/chrome-popup-b-*.png): the wisp mark and
 // whether this browser is connected; then one big Point, Area and Whole page under it, and the shortcut; at the
 // foot, wisp's address with Open wisp and Disconnect. Before it's connected: Connect (or the code wisp shows while
 // it asks) and the address to change. Built from the kit, like the composer.

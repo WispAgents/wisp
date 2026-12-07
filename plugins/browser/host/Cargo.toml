@@ -1,6 +1,6 @@
 [package]
 name = "wisp-browser"
-description = "wisp.browser host: pairing a browser, its capability set and key, and the commands wisp for Chrome calls (ADR-0189)"
+description = "wisp.browser host: pairing a browser, its capability set and key, and the commands wisp for Chrome calls (ADR-0191)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

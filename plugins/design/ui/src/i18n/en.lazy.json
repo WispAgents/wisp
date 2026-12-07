@@ -69,6 +69,8 @@
   "design.setting": "Design mode",
   "design.setting.hint": "A Design button on each task: the app beside the chat, with pins, areas, drawings and screenshots that go to the agent as one round. Agents can open, steer and read the preview (wisp_preview).",
   "design.setting.locked": "Set by {by}",
+  "design.devices.setting": "Devices",
+  "design.devices.setting.hint": "An iOS Simulator, Android emulator or Android phone live in Design mode's stage, to tap, type and pin like the app. Needs Xcode and Node (iOS) or adb (Android); wisp fetches its helpers the first time. Agents drive them too (wisp_device).",
   "design.term.input": "Type to the app",
   "design.term.keys": "Keys",
   "design.term.paste": "Paste",

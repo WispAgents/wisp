@@ -1,4 +1,4 @@
-//! A browser extension with an API key (ADR-0189, wisp for Chrome). The extension's pages and service worker have
+//! A browser extension with an API key (ADR-0191, wisp for Chrome). The extension's pages and service worker have
 //! their own origin (`chrome-extension://<id>`), so its writes would fail the Origin check every web page must keep
 //! failing. A valid `x-wisp-key` stands in for Host and Origin there, as the phone's loopback token does (ADR-0171):
 //! what those checks defend against (DNS rebinding, cross-site writes) can't send a key it can't read. Only for an

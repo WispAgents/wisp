@@ -1,4 +1,4 @@
-// The part of Chrome's extension API wisp for Chrome uses, typed by hand (no @types/chrome dependency: ADR-0189).
+// The part of Chrome's extension API wisp for Chrome uses, typed by hand (no @types/chrome dependency: ADR-0191).
 // Every context reads it from here, so a missing API is one place to look.
 
 export interface Tab {

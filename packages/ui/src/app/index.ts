@@ -90,4 +90,4 @@ export { Ledger, type LedgerProps, type LedgerString } from './Ledger.tsx';
 export { loadPhoneStage } from './phone-stage-load.ts';
 export { StuffPhone, StuffPhoneApp, type StuffPhoneProps, type StuffPhoneAppProps, type StuffPhoneItem, type StuffPhoneGroup, type StuffPhoneKind } from './StuffPhone.tsx';
 export { DesignStage, DesignStart, fitScale, type DesignStartLabels, type DesignStartProps, type DesignConsoleLine, type DesignNote, type DesignPinState, type DesignSize, type DesignStageLabels, type DesignStageProps, type DesignTool } from './DesignStage.tsx';
-export { DeviceScreen, seenSize, type DeviceMark, type DevicePhase, type DeviceScreenProps } from './DeviceScreen.tsx';
+export { DeviceScreen, seenSize, type DeviceMark, type DevicePhase, type DeviceScreenProps, type DeviceShownMark } from './DeviceScreen.tsx';

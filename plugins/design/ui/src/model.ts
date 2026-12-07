@@ -44,6 +44,10 @@ export interface Pin {
   readonly app?: string;
   /** the page's viewport when it was made */
   readonly viewport?: { readonly width: number; readonly height: number };
+  /** a device's turn when it was made (0, 90, -90 or 180): its mark is drawn only when the device is held that way */
+  readonly turn?: number;
+  /** how far the screen as seen was turned from the accessibility tree `rect` is in (iPhone's home screen) */
+  readonly screenTurn?: number;
   /** a PNG data URL, when the page could be drawn */
   readonly shot?: string;
   readonly at: number;
@@ -95,6 +99,8 @@ export function pinOf(d: unknown, n: number, id: string, at: number): Pin | unde
     ...opt('near', 300),
     ...(inside.length > 0 && { inside }),
     ...(num(vp['width']) > 0 && num(vp['height']) > 0 && { viewport: { width: num(vp['width']), height: num(vp['height']) } }),
+    ...([90, -90, 180].includes(num(m['turn'])) && { turn: num(m['turn']) }),
+    ...([90, -90, 180].includes(num(m['screenTurn'])) && { screenTurn: num(m['screenTurn']) }),
     ...(shot !== undefined && { shot }),
   };
   return pin;

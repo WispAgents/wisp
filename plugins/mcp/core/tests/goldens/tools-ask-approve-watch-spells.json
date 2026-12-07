@@ -1109,6 +1109,31 @@
   }
  },
  {
+  "name": "wisp_message",
+  "description": "Leave a message for another of the user's wisp tasks (find them with wisp_sessions): a note, a hand-off, a question for that task's agent. It waits in that task's queue and runs when the task is free (now: true interrupts it), marked as from this task, and the user sees it there. That task's agent answers with wisp_message to this task. For acting on a task as the user would (stop, done, archive, a follow-up in the user's name), use wisp_task.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "task": {
+     "type": "string",
+     "description": "The task id."
+    },
+    "text": {
+     "type": "string",
+     "description": "The message."
+    },
+    "now": {
+     "type": "boolean",
+     "description": "Interrupt the task's run instead of waiting for it. Default false."
+    }
+   },
+   "required": [
+    "task",
+    "text"
+   ]
+  }
+ },
+ {
   "name": "approve",
   "description": "Internal: wisp asks the user to approve a tool call your permissions do not allow on their own. Never call this yourself.",
   "inputSchema": {

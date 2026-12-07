@@ -18,8 +18,24 @@
       "spec": "UIKit UITabBar: 49 pt above the home indicator (safe-bottom)"
     },
     "nav-rail-w": {
-      "value": "320px",
-      "spec": "UISplitViewController: primary column 320 pt (the iPad sidebar)"
+      "value": "80px",
+      "spec": "iPad: the sidebar's icon form, glyphs over their titles (owner 2026-12-06, option B: UISplitViewController's 320 pt column left the task about 490 pt in landscape); iPadOS 18's sidebar collapsed to its tabs"
+    },
+    "rail-pill-w": {
+      "value": "56px",
+      "spec": "iPad icon sidebar: the selected destination's capsule, 56 pt wide (iPadOS 18 tab bar: a capsule behind the selected tab)"
+    },
+    "rail-pill-h": {
+      "value": "32px",
+      "spec": "iPad icon sidebar: the capsule 32 pt tall around the 25 pt glyph"
+    },
+    "rail-gap": {
+      "value": "12px",
+      "spec": "iPad icon sidebar: 12 pt between destinations"
+    },
+    "rail-label-gap": {
+      "value": "4px",
+      "spec": "iPad icon sidebar: 4 pt between the capsule and its title"
     },
     "row-h-1": {
       "value": "44px",

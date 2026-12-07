@@ -14,6 +14,8 @@ import { zoomClose, zoomOpen } from '../motion/zoom.ts';
 import type { IconName } from '../content/icons.ts';
 
 // the full-screen picture viewer, loaded on the first click on a sent picture (it is the answers' viewer too)
+// a message from another task is rare: its header and card CSS load only when one shows (the first-screen CSS budget)
+const AskFrom = lazy(() => import('./AskFrom.tsx').then((m) => ({ default: m.AskFrom })));
 const MediaViewer = lazy(() => import('../blocks/Viewer.tsx').then((m) => ({ default: m.MediaViewer })));
 export interface TrailItem {
   readonly icon?: IconName;
@@ -92,6 +94,9 @@ export interface TurnViewProps {
   /** the turn's id (`data-turn`): a task's kept place is held by the turn at the top (v1 split.js). Additive (2026-11-12). */
   readonly id?: string;
   readonly prompt: string;
+  /** a message another task sent (ADR-0184, the owner's pick B): the ask is a card on the left, headed "Message from"
+   *  and the task's name, which opens it. Additive (2026-12-06). */
+  readonly from?: { readonly label: string; readonly name: string; readonly title?: string; readonly onOpen?: () => void };
   /** a mention in the prompt (`@[Title](wisp:<id>)`) clicked: open what it names (v1 a.mn). None: inert chips. Additive. */
   readonly onMention?: (m: MentionRef) => void;
   /** the comments the prompt went out with, as cards over its words (v1 comments.js sentComments). Additive (2026-11-12). */
@@ -164,7 +169,8 @@ export function TurnView(props: TurnViewProps): JSX.Element {
   const cut = (): boolean => (props.prompt ?? '').length > PROMPT_CUT && !wholeAsk();
   return (
     <article ref={menu.bind} data-kit="turn" data-turn={props.id} data-live={flag(props.live !== undefined || props.working !== undefined)} data-latest={flag(props.latest)} data-chat={flag(props.chat)}>
-      <div data-kit="ask">
+      <div data-kit="ask" data-from={flag(props.from !== undefined)}>
+        <Show when={props.from}>{(f) => <AskFrom {...f()} />}</Show>
         <Show when={(props.askNotes ?? []).length > 0}>
           <ol data-kit="ask-notes" data-part="turn.notes">
             <For each={props.askNotes}>

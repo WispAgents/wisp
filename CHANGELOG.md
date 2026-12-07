@@ -12,6 +12,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   agent gets the element's selector, HTML, styles and a screenshot. A card in the corner follows the task, opens it in
   wisp, and can reload the page when it's done. Turn it on in Settings → Chrome, load `apps/chrome/dist` in Chrome,
   and allow the browser once in wisp when it shows the same code.
+
+## [1.0.0-alpha.31] - 2026-12-07
+
+### Added
+
+- **Secrets from 1Password, and secret requests from agents** (Settings → Secrets, off by default). Store `op://vault/item/field` references instead of keys; wisp reads them through 1Password's `op` (the desktop app, or a service-account token on a headless box) only when it starts a process. An agent can ask for a secret with the `secret_request` tool: the task shows *Asks for NAME*, you type it or pick a 1Password item, and the agent gets it as a private file and in its environment. The value never lands in the task's history, logs or shares: whatever the agent prints of it shows as `[secret NAME]`. Also `wisp secret ls|status|provide|decline` and `wisp secret set NAME op://…`.
 - **Keep agents running between follow-ups** (Settings → General, off by default). A task's agent stays up after its
   answer and takes your next message at once, instead of starting again and reconnecting its MCP servers each time
   (1.7 s or more before Claude Code says anything, measured). It stops when you mark the task done, archive or delete
@@ -30,7 +36,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   rotate) and a console with errors and failed requests. Agents drive the same preview with `wisp_preview` (suggest
   opening it, go to a page, reload, set the size, read the logs, run, stop, attach a server). Apps in My Stuff open
   in Design mode from their card in a chat or from their menu (*Edit in Design mode*). ADR-0182.
-- **Devices in Design mode (off by default: Settings → All settings → `devices.on`).** The stage's menu shows the app,
+- **Devices in Design mode (off by default: Settings → General → Devices).** The stage's menu shows the app,
   any iOS Simulator (a Mac with Xcode and Node), and any Android emulator or USB phone (adb from Android Studio), live,
   booting it if it's off. Click to tap, drag to swipe, scroll, and type or paste on it. The bar has Home, Back
   (Android), Rotate, and controls for light or dark appearance, a mocked location, a test push (a notification on
@@ -54,8 +60,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   tunnel stays up while wisp is open and for the short time iOS gives it in the background, then reconnects when you
   come back. *Copy this phone's key* in a computer's ⋮ is for one that takes no password.
 
+- **Messages between tasks** (off by default: Settings → *Messages between tasks*). An agent in one task can leave a
+  note for another of your tasks with `wisp_message` (any harness: Claude Code, Codex, opencode, …). It waits in that
+  task's queue and runs when the task is free, marked as from the task that sent it, with a link back; that task's
+  agent answers the same way. Two agents can't keep answering each other: at most 10 messages an hour between two
+  tasks, and a task stops sending after 3 turns in a row driven only by messages, until you say something.
+
 ### Fixed
 
+- **iPhone: a wisp Grid on your Mac signs in.** *Use your own wisp Grid* took `http://….localhost` (a grid run with
+  `wisp grid dev`), but iOS refused plain http to a subdomain of localhost, so sign-in said it couldn't reach the grid.
+  The app now allows it, as the Android app already did; every other address stays https.
 - **Desktop app: a file attached to a follow-up shows up.** In a task, `+` → Attach files and a pick could leave no chip
   under the box, and Attach greyed out until a reload: the picker's hidden file field wasn't in the page, and the app's
   webview could drop it while the dialog was open. It now stays in the page until the pick, and a dialog closed with
@@ -166,9 +181,26 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   45-turn task, the switch went from ~135 ms with a ~113 ms main-thread block to ~62 ms with none.
 - **wisp Cloud: Copilot no longer fills your cloud computer's disk.** It downloaded every update (about 300 MB each)
   into your home and kept them all; the cloud image brings the newest Copilot every day instead.
+- **Phone apps on tablets and foldables: the list and the task side by side from 840 dp.** An unfolded foldable
+  (841 dp wide) or a mid-size tablet showed one page at a time up to 900; it now opens the task beside the list, as a
+  big tablet did. A foldable held half open puts the list on one screen and the task on the other, never across the
+  hinge. Phones in landscape keep their layout.
+- **iPad: a slim icon sidebar gives the task room.** The 320 pt sidebar with four destinations left an open task about
+  490 pt in landscape (384 on a 13-inch iPad in portrait); it's now an 80 pt column of icons with their names, the
+  selected one in a rounded capsule. The open task's row in the list is a rounded cell, and with a trackpad Save for
+  later no longer covers the task's title.
+- **Tablets: New task, sheets and My Stuff fit the screen.** On a tablet or an unfolded foldable New task opens as a
+  dialog over the list instead of a mostly empty full-screen page; tapping outside closes it and keeps the draft. On an
+  iPad, pickers and options open as centred sheets with rounded corners instead of stretching across the bottom of the
+  screen. My Stuff shows as many tiles per row as fit instead of two big ones.
 - **A scheduled task no longer toasts "… is ready".** When a run ended with a follow-up its agent scheduled, the toast
   read as if the job was done while the list showed it in Scheduled: it now says when it checks back ("Fix login checks
   back at 14:05"), and the phone push and chat-channel notice show ⏰ instead of ✓.
+- **Devices: your notes show on the device, and Devices has its own switch.** A Pin or Area made on a simulator,
+  emulator or phone is drawn over its screen with its number, like on a web page, when the device is held the way it
+  was made. Pins on a turned iPhone (the home screen, which doesn't turn) now name the element under them, not
+  another one, and a pin made after Rotate never names the old screen's. Devices is switched on and off in
+  Settings → General → Devices, under Design mode.
 
 ## [1.0.0-alpha.30] - 2026-12-06
 

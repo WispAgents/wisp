@@ -340,6 +340,25 @@ impl Command for AgentTask {
     type Out = AgentText;
 }
 
+/// `wisp_message` (ADR-0184): an agent leaves a message for another task of this wisp, queued there as a follow-up the
+/// user sees, marked as from this task. `task` names the other task: the guards (the switch, the limits) are
+/// wisp.runtime's, so it is not one of the task args the kernel scopes to the caller's own tree. Additive (2026-12-06).
+#[derive(Debug)]
+pub struct AgentMessage;
+impl Command for AgentMessage {
+    const ID: &'static str = "runtime.agent.message";
+    const TASK_ARGS: &'static [&'static str] = &["session"];
+    type Args = AgentMessageArgs;
+    fn args_ts() -> Option<String> {
+        Some(format!(
+            "{}{}",
+            <AgentMessageArgs as ::ts_rs::TS>::docs().unwrap_or_default(),
+            <AgentMessageArgs as ::ts_rs::TS>::inline(&::ts_rs::Config::default())
+        ))
+    }
+    type Out = AgentText;
+}
+
 /// `wisp_session`: one task in words, readable like `AgentSessions`.
 #[derive(Debug)]
 pub struct AgentSession;

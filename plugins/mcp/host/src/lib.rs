@@ -46,7 +46,8 @@ impl Sessions {
 
 /// Contributed tools as the dispatcher sees them, in the order plugins added them.
 pub(crate) fn extras(ctx: &Ctx) -> (Vec<Extra>, Vec<Arc<wisp_mcp_api::ToolContribution>>) {
-    let list = ctx.contributions(&TOOL_POINT);
+    // a tool behind its plugin's switch is offered only while it is on (ADR-0190)
+    let list: Vec<_> = ctx.contributions(&TOOL_POINT).into_iter().filter(|c| c.shown.as_ref().is_none_or(|s| s(ctx))).collect();
     let ex = list
         .iter()
         .map(|c| Extra {
@@ -169,6 +170,7 @@ pub(crate) fn extras_for(ctx: &Ctx, call: &Call) -> (Vec<Extra>, Vec<Arc<wisp_mc
             read_only,
             capped_off: false,
             run,
+            shown: None,
         }));
     }
     (ex, list)

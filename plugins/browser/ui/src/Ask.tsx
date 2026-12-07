@@ -1,4 +1,4 @@
-// A browser asks to start tasks (ADR-0189 §2): a card at the top of the task list with the code Chrome shows, Allow
+// A browser asks to start tasks (ADR-0191 §2): a card at the top of the task list with the code Chrome shows, Allow
 // and Deny, until it's answered or its 10 minutes are up. Nothing while none asks.
 import { createSignal, For, onCleanup, type JSX } from 'solid-js';
 import type { ExtensionProps } from '@wisp/shell';

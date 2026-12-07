@@ -688,6 +688,22 @@ pub struct AgentTaskArgs {
     pub title: Option<String>,
 }
 
+/// A message to another task, from the task the asking agent runs in: queued there behind its run, unless `now`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ::ts_rs::TS)]
+pub struct AgentMessageArgs {
+    /// the sending task (the agent's own)
+    pub session: String,
+    /// the task it goes to
+    #[serde(default)]
+    pub task: String,
+    #[serde(default)]
+    pub text: String,
+    /// interrupt the other task's run instead of waiting for it
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub now: bool,
+}
+
 /// What an agent tool reads back: `text`, or `error`.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "runtime/")]

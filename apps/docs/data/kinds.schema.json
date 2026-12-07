@@ -1669,6 +1669,10 @@
         "runtime.subagents": {
           "description": "The team new tasks start with: [{ name, agent, model?, effort?, use? }] (New task pre-fills it; a task's own team wins)"
         },
+        "runtime.taskMessages": {
+          "description": "Messages between tasks: an agent may leave a message for another of your tasks (wisp_message); it waits in that task's queue, marked as from the task that sent it",
+          "type": "boolean"
+        },
         "runtime.teams": {
           "description": "Delegate's saved teams (presets): [{ id, name, members: [{ name, agent, model?, effort?, use?, count?, machine? }] }]; Presets picks one, Save as preset keeps one (v1 config.teams)"
         },
@@ -1678,6 +1682,10 @@
         },
         "runtime.watch": {
           "description": "Watch agents work: agents may open what they built in wisp's browser to check it",
+          "type": "boolean"
+        },
+        "secrets.enabled": {
+          "description": "Secrets from a vault and secret requests: agents may ask for a secret on a private card, and op:// references are read from 1Password when a process starts",
           "type": "boolean"
         },
         "settings.chatThinking": {

@@ -21,7 +21,7 @@ export type { EntityOps, LocalOp } from './ops.ts';
 export { byKeys, count, family, filterBy, groupBy, mapTo, some, sortBy } from './selectors.ts';
 export type { Family } from './selectors.ts';
 // kind 3: navigation
-export { HOME, NO_SIDE, SPLIT_MIN_WIDTH, initialNav, layoutFor, navigate, pushes, sameNav } from './nav.ts';
+export { HOME, NO_SIDE, PHONE_SPLIT_MIN_WIDTH, SPLIT_MIN_WIDTH, initialNav, layoutFor, navigate, phoneSplitAt, pushes, sameNav } from './nav.ts';
 export type { Intent, Layout, Main, Nav, Overlay, Side, Target } from './nav.ts';
 export { browserHistory, createNavigation, decodeNav, encodeNav, memoryHistory } from './nav-url.ts';
 export type { HistoryAdapter, NavTransition, Navigation, NavigationOptions, WindowLike } from './nav-url.ts';

@@ -1480,3 +1480,19 @@ fn a_long_output_says_it_is_cut_and_enter_shows_all_of_it() {
     a.key(ch(' '));
     assert!(!text(&a).contains("o-041"), "closed and opened again, it's cut again");
 }
+
+/// ADR-0184: a message another task sent reads "Message from <that task>" over its prompt and on its queue line; a
+/// sender that is gone reads as its short id.
+#[test]
+fn a_message_from_another_task_names_its_sender_on_the_turn_and_the_queue_adr_0184() {
+    let mut a = app();
+    let _ = a.listed(&[]);
+    let t = a.open.as_mut().unwrap();
+    t.snapshot(vec![
+        row("session", "t2", json!({ "id": "t2", "title": "Add dark mode", "state": "running", "cwd": "/w/api", "agent": "codex", "body": { "queue": [{ "id": "u1", "text": "and the toggle", "at": 1, "by": "task:01gone99zz" }] } })),
+        row("turn", "T1", json!({ "id": "T1", "idx": 0, "body": { "status": "running", "prompt": "build 214 is up", "by": "task:t1" } })),
+    ]);
+    let s = screen(&a, 120, 30);
+    assert!(s.contains("Message from Fix the login"), "{s}");
+    assert!(s.contains("1 queued  Message from 01gone99  and the toggle"), "{s}");
+}

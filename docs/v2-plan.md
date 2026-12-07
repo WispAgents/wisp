@@ -154,6 +154,10 @@ turn. When a screen or feature contradicts one, that's a bug: fix it toward the 
   (exit 2, the close verb, `wisp -- "…"`), however many words follow; a word a prompt may start with (`wisp ship the
   docs`, `wisp run the tests`) and one quoted argument stay prompts. (Changes QA round 14/15's "two or more words are a
   prompt" for group words.)
+- **Secrets: 1Password and agents' secret requests look like mock B** (owner, 2026-12-06, ADR-0190,
+  `design/mockups/secrets.html`): Settings → Secrets as provider cards (1Password with Desktop app / Service account)
+  and one Secrets list; a request is a one-line band over the task (Decline, Answer…) whose dialog has *Type it* and
+  *1Password* (vault → item → field columns; drill-in lists on a phone). Off by default.
 
 ### UI (browser and desktop)
 
@@ -427,6 +431,15 @@ turn. When a screen or feature contradicts one, that's a bug: fix it toward the 
   fallback); the trigger editor's MCP server event tile. Fixed on the way: an `mcp.event` trigger's project filtered
   its events away. **To do:** a stdio connector's events, schemars payload schemas, dual-signing on secret
   rotation
+- [x] Secrets from 1Password and secret requests from agents (ADR-0190, 2026-12-06): `plugins/secrets` (api, core,
+  host, ui) behind `secrets.enabled`; `secrets.provider@1` with 1Password through `op` (desktop app or service-account
+  token); `op://` references read at launch (`kernel.secrets.resolve@1`, acp, connectors, automations, events,
+  resources); the `secret_request` MCP tool, band and dialog, the value as a 0600 file and the task's env;
+  `runtime.redact@1` redacts every harness line before parsing; `wisp secret ls|status|requests|provide|decline`, `set
+  NAME op://…`; client `secret: true` commands never kept in the outbox. Tests `plugins/secrets/core/src/tests.rs`
+  (golden `tests/goldens/tool.json`), `crates/wisp/tests/serve_secrets.rs` (no value in the store, change table, WAL,
+  log or share), `packages/client/test/commands.test.ts`, `plugins/secrets/ui/test`. **To do:** channels' tokens as
+  references (their pane shows the value), the request notice on chat channels, the TUI's band, 1Password Connect.
 
 ### 4.2 GUI (browser and desktop), v1 parity
 
@@ -638,6 +651,10 @@ turn. When a screen or feature contradicts one, that's a bug: fix it toward the 
 - [x] Devices for agents (12-06, ADR-0188): `devices.agent` = MCP `wisp_device` (list, boot, show on the task's stage,
   screenshot, ui, tap by words, swipe, type, key, button, every control, apps, logs), `devices.show`, the
   `wisp-design` skill installed beside `wisp`. Checked through the CLI on the emulator and a simulator.
+- [x] Devices gaps (12-07, ADR-0188): notes drawn over the device screen (kit `DeviceScreen` `marks`, matched by device,
+  turn and shape), Settings → General → Devices row (`DevicesSettingRow.tsx`), pins on a turned iPhone mapped into the
+  upright accessibility tree (`screenTurnOf`, `spin`), the picked device kept across reloads (already: the task row's
+  `wisp.devices`). Checked on iPhone 17: upright, upside down (Safari's Address) and sideways (home screen's Fitness).
 - [x] Design mode (12-06, ADR-0182): `plugins/design/ui` (the stage, pins, notes, tray, head button, Edit in Design
   mode), wisp.terminal's preview state, `design.js` and `wisp_preview`, the shell's `ViewDef.focus`, `popOut` and
   `?window=side`, kit `DesignStage`/`SoloPane`/`HeadButton`/`StuffBlockAct`. Checked in the real app with a real Claude
@@ -910,6 +927,7 @@ Source: `docs/v1-features.md` (each row's evidence and test). `[x]` built, `[ ]`
 - [x] F-ship-9: a PR conflict, when I see the PR row, then Fix conflicts is last, in the same place
 - [x] F-ship-10: a PR link pasted in a prompt or follow-up, when the turn starts, then the PR attaches to the task, and a PR's link in the turns reads as its live chip with a card on hover (ADR-0145)
 - [x] F-ship-11: agents attach the GitHub Actions runs they wait on (`wisp_run`, a pasted run link), then a Runs card under the PR card shows each run's jobs, the row and the run's link read as live chips, and the task wakes with the failed jobs' log tails when a run ends; off by default, `ship.runs` (ADR-0176, owner's pick B, 2026-12-05)
+- [x] F-runtime-msg: messages between tasks: `wisp_message` (`runtime.agent.message`) leaves a follow-up `by: task:<id>` queued on another task of this wisp, the receiving harness told who sent it and how to answer; per-pair (10/h) and loop (3 message-driven turns) limits; refused for itself, archived, subagents, capped tasks, another wisp's tasks; off by default, `runtime.taskMessages` (ADR-0184; UI: the owner picked B of `design/mockups/task-messages.html`, 2026-12-06: a message card on the left, a chip on the queue row; QA'd live 2026-12-06 with real Claude Code agents, desktop + phone, light + dark)
 
 ### My Stuff, apps and panes (`STUFF`)
 
@@ -1308,13 +1326,13 @@ Source: `docs/v1-features.md` (each row's evidence and test). `[x]` built, `[ ]`
 - 0127: computer use for every harness is Cua Driver behind wisp's own computer MCP server
 - 0143: merge risk, another harness judges each open PR (plugin wisp.risk, off by default)
 - 0145: a PR link in a prompt attaches the PR, and a PR's link reads as its live chip (`shell.task:link`, kit `LinkRenderer` + `PrPeek`, `ship.attachPasted` on)
-- 0189: wisp for Chrome, point at any page and start a task (plugin wisp.browser, `apps/chrome`, off by default `browser.enabled`)
+- 0191: wisp for Chrome, point at any page and start a task (plugin wisp.browser, `apps/chrome`, off by default `browser.enabled`)
 
 ## 11. Work log (recent rounds)
 
 | Round | What | State |
 |---|---|---|
-| chrome | wisp for Chrome (ADR-0189, owner picked mock A, composer = wisp's own `Launcher`): `apps/chrome` (MV3: picker overlay, composer frame, corner card, popup), plugin wisp.browser (pairing with Allow + code, `browser.compose/start/task/revoke`, own capability set and key), kit `Float` + `data-surface='clear'`, Settings → Chrome; checked end to end in Chrome on a scratch wisp (real Haiku task) | in PR |
+| chrome | wisp for Chrome (ADR-0191, owner picked mock A, composer = wisp's own `Launcher`): `apps/chrome` (MV3: picker overlay, composer frame, corner card, popup), plugin wisp.browser (pairing with Allow + code, `browser.compose/start/task/revoke`, own capability set and key), kit `Float` + `data-surface='clear'`, Settings → Chrome; checked end to end in Chrome on a scratch wisp (real Haiku task) | in PR |
 | prlink | PR links (ADR-0145): `ship.attachPasted` (on) attaches PRs pasted in prompts on `turn.started` (`ship_core::links`, `pasted.rs`); new input `shell.task:link` + `ExtensionProps.href`, kit `LinkRenderer`/`LinkedText`/`PrPeek`, Tooltip `card`; wisp.ship's `PrLink` chip + Settings row; tests core/host/ui. Left: real-app screenshots in the PR | built, PR |
 | risk | Merge risk (ADR-0143): plugin wisp.risk (api/core/host, `risk.harness` off by default), `ship.pr_diff`, ship asks on any open PR's new head; PR card row under the Steward, chip words, PR pane section, Merge confirm, Settings row, mock `?seed=risk`; tests core/host/ship slot + UI. Left: the row opens the pane on the riskiest PR | built, PR |
 | cu | Computer use for every harness (ADR-0127): plugin wisp.computer (Cua Driver 0.62.1 behind `POST /api/computer/mcp`, policy, off by default), grid image (driver pinned, window manager, AT-SPI; the browser server stays ADR-0128's); tests core/host + serve_computer.rs. Left: per-action approvals locally, recordings into the task, own Settings pane | built, PR |

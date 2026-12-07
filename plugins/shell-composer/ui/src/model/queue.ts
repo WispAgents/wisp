@@ -5,11 +5,13 @@
 import type { EntityKey, LocalOp } from '@wisp/client';
 import { KIND, type QueueItem, type Row } from '../types.ts';
 import '../i18n/lazy.ts';
+import { taskSender } from './task-message.ts';
 
 type Queue = readonly Row<QueueItem>[];
 
 /** wisp's own items (reports back, repairs) can't be edited, combined or reordered by hand. */
-export const editable = (q: Row<QueueItem>): boolean => q.id !== '' && q.by !== 'wisp';
+// another task's message (ADR-0184) is that task's words: sent or cancelled, never edited or combined into the user's
+export const editable = (q: Row<QueueItem>): boolean => q.id !== '' && q.by !== 'wisp' && taskSender(q.by) === undefined;
 
 /** The row's tag: Next · after X finishes / Held after Stop / Queued #n, as an i18n key and vars. */
 export function tagOf(index: number, held: boolean, name: string): { key: string; vars: Record<string, string | number> } {

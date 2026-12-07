@@ -23,6 +23,8 @@ const later: PluginUiLater = {
     defineExtension({ id: 'design.head', attachTo: { id: 'shell.task:head' }, component: lazy(() => import('./HeadButton.tsx')) }),
     defineExtension({ id: 'design.foot', attachTo: { id: 'shell.task:foot' }, component: lazy(() => import('./Foot.tsx')) }),
     defineExtension({ id: 'design.setting', attachTo: { id: 'shell.settings:tasks' }, component: lazy(() => import('./SettingRow.tsx')) }),
+    // under it, Devices (a live simulator, emulator or phone in the stage)
+    defineExtension({ id: 'design.devices.setting', attachTo: { id: 'shell.settings:tasks' }, component: lazy(() => import('./DevicesSettingRow.tsx')) }),
     // under an app's card in an answer: Edit in Design mode
     defineExtension({ id: 'design.stuff', attachTo: { id: 'shell.block:stuff' }, component: lazy(() => import('./StuffAct.tsx')) }),
   ],

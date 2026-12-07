@@ -32,6 +32,9 @@ interface CommandBase<A, R> {
   /** a read whose caller handles a refusal (a startup read: an older peer without it is "none", not an error): it
    *  rejects to the caller and never reaches `onError`, so no toast (QA r2 phone #1). Additive. */
   readonly quiet?: boolean;
+  /** its args hold a secret (a typed value, ADR-0190): never written to the outbox's storage, so a reload drops it unsent
+   *  instead of keeping the value on disk, and never part of the default dedupe key (only the id is). Additive. */
+  readonly secret?: boolean;
   /** phantom: the result type, for inference only */
   readonly __result?: R;
 }
@@ -227,7 +230,7 @@ export function createCommands(o: CommandsOptions): Commands {
 
   const api: Commands = {
     run<A, R>(def: CommandDef<A, R>, args: A): Promise<R> {
-      const key = def.dedupe ? `${def.id}\u0000${def.dedupe(args)}` : `${def.id}\u0000${stableJson(args)}`;
+      const key = def.dedupe ? `${def.id}\u0000${def.dedupe(args)}` : def.secret ? `${def.id}\u0000${uuidv7(now())}` : `${def.id}\u0000${stableJson(args)}`;
       const running = byKey.get(key);
       const again = running === undefined ? undefined : waiters.get(running);
       if (again) return again.promise as Promise<R>;
@@ -262,7 +265,7 @@ export function createCommands(o: CommandsOptions): Commands {
       byKey.set(key, mid);
       o.devtools?.record({ kind: 'command', mid, cmd: def.id, peer });
       o.writer.addPending(mid, peer, ops);
-      save(r, r);
+      if (!def.secret) save(r, r);
       refresh();
       send(r);
       return w.promise as Promise<R>;

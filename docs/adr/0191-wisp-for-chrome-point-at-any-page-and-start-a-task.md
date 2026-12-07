@@ -1,4 +1,4 @@
-# ADR-0189: wisp for Chrome: point at any page and start a task
+# ADR-0191: wisp for Chrome: point at any page and start a task
 
 - Status: proposed
 - Date: 2026-12-07
@@ -98,10 +98,9 @@ preflight for an extension with host permissions, so no CORS headers are added.
 - Agents (MCP): `browser.pairs`, `browser.compose` (which project a URL belongs to), `browser.start` (an agent can
   start a task from a page someone sent it, with its picks) and `browser.task`, in `agent:session`'s set. Never
   `browser.allow`, `browser.deny` (ui-only) or `browser.revoke`: letting browsers in or out is the person's.
-- **The agent's writes, exactly** (this block supersedes ADR-0188's and adds `browser.start`, which runs as the agent's own task does: its mode or lower; `serve_mcp_tools` reads the newest one):
+- **The agent's writes, exactly** (this block supersedes ADR-0190's and adds `browser.start`, which runs as the agent's own task does: its mode or lower; `serve_mcp_tools` reads the newest one):
 
 ```agent-writes
-browser.start
 connectors.call
 crew.agent.kit
 crew.ask
@@ -141,6 +140,7 @@ machines.route
 machines.send
 machines.uncarry
 mcp.rpc
+runtime.agent.message
 runtime.agent.tag
 runtime.agent.task
 runtime.agent.watch
@@ -196,6 +196,7 @@ sandbox.place
 sandbox.retry
 sandbox.seed
 sandbox.start
+secrets.ask
 ship.agent.pr
 ship.agent.run
 stuff.addStarter
@@ -216,6 +217,7 @@ threads.notesUpdate
 workflows.edit
 workflows.run
 workflows.stop
+browser.start
 ```
 
 - The extension itself is the new place: Chrome. Firefox (`moz-extension://`) later from the same code.

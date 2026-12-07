@@ -5,7 +5,7 @@ use std::sync::Arc;
 use wisp_kernel::{BoxFuture, Ctx, Result as WireResult, WireError};
 use wisp_runtime_api::Harness;
 use wisp_runtime_api::hooks::{BeforeRun, BeforeRunCtx};
-use wisp_runtime_api::points::{AFTER, BLOCK, OUTCOME, PROMPT, RUN, SUMMARY};
+use wisp_runtime_api::points::{AFTER, BLOCK, OUTCOME, PROMPT, REDACT, RUN, SUMMARY};
 
 use super::{Slot, rt};
 use crate::host::{Emitted, Host};
@@ -79,6 +79,9 @@ impl Host for CtxHost {
     }
     fn outcomes(&self) -> Vec<Arc<dyn wisp_runtime_api::points::TurnOutcome>> {
         self.ctx.contributions(&OUTCOME)
+    }
+    fn redactors(&self) -> Vec<Arc<dyn wisp_runtime_api::points::Redact>> {
+        self.ctx.contributions(&REDACT)
     }
     fn router(&self) -> Option<(Arc<dyn wisp_router_api::service::RouterApi>, wisp_kernel::Call)> {
         self.ctx.use_service::<wisp_router_api::service::RouterService>().ok().map(|r| (r, self.ctx.root_call()))

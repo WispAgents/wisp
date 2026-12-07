@@ -105,6 +105,21 @@ pub(crate) struct Drive {
     changes_told: usize,
     /// its turn landed cleanly and its process may take the task's next turn (ADR-0183: `finish.rs` decides)
     pub parkable: bool,
+    /// what hides the task's secrets in each line before anything reads it (`runtime.redact@1`, ADR-0190)
+    redact: Vec<Arc<dyn wisp_runtime_api::points::Redact>>,
+}
+
+/// `lines` with the task's secrets hidden: the one place a run's output enters wisp, so a value it was given never
+/// reaches the parser, a step, a row, the stream or a log (ADR-0190).
+fn hidden(redact: &[Arc<dyn wisp_runtime_api::points::Redact>], sid: &str, mut lines: Vec<String>) -> Vec<String> {
+    for r in redact {
+        for line in &mut lines {
+            if let Some(h) = r.redact(sid, line) {
+                *line = h;
+            }
+        }
+    }
+    lines
 }
 
 fn take_lines(buf: &mut Vec<u8>, data: &[u8], last: bool) -> Vec<String> {
@@ -193,6 +208,7 @@ impl Runtime {
             row_label: None,
             row_at: Instant::now(),
             changes_told: 0,
+            redact: self.host.redactors(),
             parkable: false,
         }
     }
@@ -248,7 +264,7 @@ impl Runtime {
                 o = rx.recv() => match o {
                     Some(o) => {
                         let (buf, stderr) = if o.stream == Stream::Stderr { (&mut d.err, true) } else { (&mut d.out, false) };
-                        for line in take_lines(buf, &o.data, false) {
+                        for line in hidden(&d.redact, d.sid.as_str(), take_lines(buf, &o.data, false)) {
                             let input = if stderr { ParserInput::Stderr(&line) } else { ParserInput::Stdout(&line) };
                             if stderr {
                                 d.stderr.push_str(&line);
@@ -321,12 +337,12 @@ impl Runtime {
     /// The process is gone or let go: its last words, then the turn ends (if it hasn't) and the run is
     /// released, which starts the next queued follow-up.
     async fn wind_down(self: &Arc<Self>, mut d: Drive, driver: &mut dyn RunDriver, handle: &ChildHandle, sys: &ProcSys) {
-        for line in take_lines(&mut d.out, &[], true) {
+        for line in hidden(&d.redact, d.sid.as_str(), take_lines(&mut d.out, &[], true)) {
             let out = self.feed(driver, ParserInput::Stdout(&line), sys).await;
             self.apply(&mut d, out, handle).await;
         }
         // stderr's last line too, when the CLI left it without a newline: its refusal or its error is often just that
-        for line in take_lines(&mut d.err, &[], true) {
+        for line in hidden(&d.redact, d.sid.as_str(), take_lines(&mut d.err, &[], true)) {
             d.stderr.push_str(&line);
             d.stderr.push('\n');
             let out = self.feed(driver, ParserInput::Stderr(&line), sys).await;

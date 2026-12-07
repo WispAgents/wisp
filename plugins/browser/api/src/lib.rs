@@ -1,4 +1,4 @@
-//! wisp.browser contract (ADR-0189): wisp for Chrome. A browser extension points at something on any page and
+//! wisp.browser contract (ADR-0191): wisp for Chrome. A browser extension points at something on any page and
 //! starts a task from it. A browser is paired once (the person at wisp says yes) and then speaks with its own
 //! capability set, `custom:browser-<id>`, which opens only `browser:compose`, `browser:start`, `browser:task` and
 //! the screenshot's upload. Off with the `browser.enabled` setting (off by default).
@@ -21,7 +21,7 @@ pub const PERM_PAIRS: &str = "browser:pairs";
 pub const PERM_ALLOW: &str = "browser:allow";
 pub const PERM_REVOKE: &str = "browser:revoke";
 
-/// What a paired browser may do, and nothing else (ADR-0189 §2): the composer's one read, Start, its task's card,
+/// What a paired browser may do, and nothing else (ADR-0191 §2): the composer's one read, Start, its task's card,
 /// and the screenshot's upload (wisp.stuff's `POST /uploads`).
 /// A browser may also remove itself (Disconnect in Chrome): `browser.revoke` refuses any other id from a browser's set.
 pub const BROWSER_ALLOW: [&str; 5] = [PERM_COMPOSE, PERM_START, PERM_TASK, PERM_REVOKE, "stuff:save"];

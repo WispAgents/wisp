@@ -1,4 +1,4 @@
-// Settings → Chrome (ADR-0189): the switch (`browser.enabled`, off by default), how to add the extension, the requests
+// Settings → Chrome (ADR-0191): the switch (`browser.enabled`, off by default), how to add the extension, the requests
 // waiting (Allow / Deny, as the task list's card), and each paired browser with its last use and Remove.
 import { createSignal, For, onCleanup, Show, type JSX } from 'solid-js';
 import type { PluginClient } from '@wisp/client';

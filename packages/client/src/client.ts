@@ -33,6 +33,9 @@ export interface ClientOptions {
   /** this client's own wisp: where server-scoped settings live */
   home: PeerId;
   width: number;
+  /** the width from which the window splits, asked at each resize (the phone apps: `phoneSplitAt` of its height).
+   *  Additive (2026-12-06). */
+  splitAt?: () => number;
   persist?: Persist;
   timers?: Timers;
   history?: HistoryAdapter;
@@ -185,7 +188,7 @@ export function createClient(o: ClientOptions): Client {
   };
   // a task opened by the bare id its list row carries resolves to its entity key (whichever peer has it)
   const taskKey = (id: string): string | undefined => keyOfId(untracked(reader.keys('session')), id);
-  const nav = createNavigation({ scope, width: o.width, views, warn, onChange: saveNav, home: homeNow, taskKey, ...(o.history && { history: o.history }) });
+  const nav = createNavigation({ scope, width: o.width, ...(o.splitAt && { splitAt: o.splitAt }), views, warn, onChange: saveNav, home: homeNow, taskKey, ...(o.history && { history: o.history }) });
   const readPeers: PluginClient['peers'] = { list: peers.list, status: peers.status, info: peers.info, name: peers.name, hasFeature: peers.hasFeature, reconnect: peers.reconnect };
   const rows = persistEntities({ writer, persist, scope, warn, linkOf: (p) => peers.save(p) });
 

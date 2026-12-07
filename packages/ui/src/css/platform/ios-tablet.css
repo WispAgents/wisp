@@ -1,0 +1,130 @@
+/* The iPhone app on a tablet or an unfolded foldable (600 and up wide, 480 and up tall; owner 2026-12-06). Its own
+   sheet, so a phone's first screen doesn't carry it (ADR-0138's phone CSS budget): platform/styles.ts loads it with the
+   look when the window is that big, else right after the first screen, so unfolding or a larger window already has it.
+   Every rule sits in a media query at least that wide and tall, under :root[data-platform='ios']. */
+@layer reset, tokens, kit, plugins;
+
+@layer kit {
+  /* iPad (regular width): the sidebar in its icon form, 80 pt (owner 2026-12-06, option B: the 320 pt column left the task
+     about 490 pt in landscape). Each destination is its glyph in a 56 × 32 capsule over its title; the selected one's
+     capsule is filled with a wash of the tint, glyph and title in the tint (iPadOS 18's tab capsule). Not an iPhone in
+     landscape (a Pro Max is 932 pt wide but under 480 tall): it keeps the tab bar */
+  @media (min-width: 900px) and (min-height: 480px) {
+    :root[data-platform='ios'] [data-kit='frame'] {
+      grid-template-columns: calc(var(--nav-rail-w) + var(--safe-left)) minmax(0, 1fr);
+      grid-template-rows: auto minmax(0, 1fr);
+      grid-template-areas: 'nav top' 'nav body';
+      padding-left: 0;
+    }
+    :root[data-platform='ios'] [data-kit='frame'] > [data-kit='frame-body'] { padding-bottom: var(--safe-bottom); }
+    :root[data-platform='ios'] [data-kit='nav-bar'] {
+      flex-direction: column;
+      align-items: stretch;
+      justify-content: flex-start;
+      gap: var(--rail-gap);
+      height: 100%;
+      padding: calc(var(--safe-top) + var(--bar-h)) var(--space-0) var(--safe-bottom) var(--safe-left);
+      border-top: 0;
+      border-right: var(--hairline) solid var(--outline);
+      background: var(--surface-c1);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+    :root[data-platform='ios'] [data-kit='nav-item'] {
+      flex: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      gap: var(--rail-label-gap);
+      height: auto;
+      padding: var(--space-0);
+      color: var(--tab-inactive);
+      font: var(--type-tab);
+    }
+    :root[data-platform='ios'] [data-kit='nav-pill'] {
+      width: var(--rail-pill-w);
+      height: var(--rail-pill-h);
+      border-radius: var(--radius-pill);
+      transition: background-color var(--dur-short) var(--ease-standard);
+    }
+    :root[data-platform='ios'] [data-kit='nav-item'][data-selected] { color: var(--primary); }
+    :root[data-platform='ios'] [data-kit='nav-item'][data-selected] [data-kit='nav-pill'] { background: color-mix(in srgb, var(--primary) 16%, transparent); }
+    :root[data-platform='ios'] [data-kit='nav-item']:focus-visible { outline: none; }
+    :root[data-platform='ios'] [data-kit='nav-item']:focus-visible [data-kit='nav-pill'] { outline: var(--size-ring) solid var(--primary); outline-offset: var(--space-1); }
+    :root[data-platform='ios'] [data-kit='nav-label'] { max-width: var(--nav-rail-w); padding: var(--space-0) var(--space-1); }
+  }
+
+  @media (min-width: 600px) and (min-height: 480px) {
+    /* side by side (an iPad): the open task's row is an inset rounded cell, as Mail's list beside the message (owner
+       2026-12-06: the flat fill ran edge to edge under the kit's rounded item); the press and the selection round with it */
+    :root[data-platform='ios'] [data-kit='frame'][data-layout='split'] [data-pane='list'] [data-kit='feed-item'] { margin-inline: var(--space-4); background: transparent; }
+    :root[data-platform='ios'] [data-kit='frame'][data-layout='split'] [data-pane='list'] [data-kit='feed-item'] > [data-kit='list-row'] { border-radius: var(--radius-md); }
+  }
+  /* a pointer (an iPad's trackpad): the quick actions show on the hovered and the open row, so the title ends before them
+     too, as the kit's feed row does (the line above took the kit's room away: Save for later sat over the title) */
+  @media (min-width: 600px) and (min-height: 480px) and (hover: hover) {
+    :root[data-platform='ios'] [data-kit='list-row'][data-layout='feed'][data-quick='1']:hover > [data-kit='list-row-title'],
+    :root[data-platform='ios'] [data-kit='list-row'][data-layout='feed'][data-quick='1'][data-current] > [data-kit='list-row-title'],
+    :root[data-platform='ios'] [data-kit='list-row'][data-layout='feed'][data-quick='1'][data-selected] > [data-kit='list-row-title'] { padding-right: calc(var(--k-time-w) + var(--space-4) + var(--tap-min)); }
+    :root[data-platform='ios'] [data-kit='list-row'][data-layout='feed'][data-quick='2']:hover > [data-kit='list-row-title'],
+    :root[data-platform='ios'] [data-kit='list-row'][data-layout='feed'][data-quick='2'][data-current] > [data-kit='list-row-title'],
+    :root[data-platform='ios'] [data-kit='list-row'][data-layout='feed'][data-quick='2'][data-selected] > [data-kit='list-row-title'] { padding-right: calc(var(--k-time-w) + var(--space-4) + var(--tap-min) * 1.75); }
+  }
+  /* an iPad (regular width and height): a sheet is a form sheet, centred over the dimmed page with its four corners
+     rounded and no grabber (UIModalPresentationStyle.formSheet: regular width has no detents), not a 1180 pt slab from the
+     bottom edge. A medium sheet stays shorter. */
+  @media (min-width: 600px) and (min-height: 480px) {
+    :root[data-platform='ios'] [data-kit='dialog-positioner'][data-sheet] { place-items: center; padding: var(--space-9); }
+    :root[data-platform='ios'] [data-kit='sheet'] {
+      width: min(var(--size-dialog-md), 100%);
+      height: min(var(--size-dialog-xl-h), calc(100dvh - var(--space-9) * 2));
+      padding-bottom: var(--space-0);
+      border-radius: var(--radius-dialog);
+      box-shadow: var(--elev-2);
+      animation: k-ios-tablet-dialog var(--spring-smooth-dur) var(--spring-smooth);
+    }
+    :root[data-platform='ios'] [data-kit='sheet'][data-detent='medium'] { height: min(var(--sheet-medium), calc(100dvh - var(--space-9) * 2)); }
+    :root[data-platform='ios'] [data-kit='dialog-positioner'] [data-kit='sheet'] > [data-kit='sheet-handle'] { display: none; }
+  }
+  /* an iPad in a regular-height window under the sidebar's 900 (an iPad mini, Split View): New task is a form sheet centred
+     over the dimmed list (UIModalPresentationStyle.formSheet), its four corners rounded, not a phone's sheet from the bottom.
+     A tap outside closes it, the draft kept (Frame onBehindDismiss) */
+  @media (min-width: 600px) and (min-height: 480px) {
+    :root[data-platform='ios'] [data-kit='frame'][data-layout='stack'][data-behind][data-page='main'] { background: var(--surface-c0); }
+    :root[data-platform='ios'] [data-kit='frame'][data-layout='stack'][data-behind][data-page='main'] > [data-kit='frame-top'] { display: flex; }
+    :root[data-platform='ios'] [data-kit='frame'][data-layout='stack'][data-behind][data-page='main'] > [data-kit='frame-nav'] { display: block; }
+    :root[data-platform='ios'] [data-kit='frame'][data-layout='stack'][data-behind][data-page='main'] > [data-kit='frame-body'] { padding-top: var(--space-0); }
+    :root[data-platform='ios'] [data-kit='frame'][data-layout='stack'][data-behind][data-page='main'] [data-kit='frame-pane'][data-pane='list'] { display: flex; }
+    :root[data-platform='ios'] [data-kit='frame'][data-layout='stack'][data-behind][data-page='main']::before {
+      content: '';
+      position: fixed;
+      inset: var(--space-0);
+      z-index: var(--z-overlay);
+      background: var(--shadow-scrim);
+      animation: k-ios-tablet-scrim var(--dur-medium) var(--ease-standard);
+    }
+    :root[data-platform='ios'] [data-kit='frame'][data-layout='stack'][data-behind][data-page='main'] [data-kit='frame-pane'][data-pane='main'] {
+      position: fixed;
+      inset: var(--space-0);
+      z-index: var(--z-overlay);
+      width: min(var(--size-dialog-md), calc(100% - var(--space-9) * 2));
+      height: min(var(--size-dialog-xl-h), calc(100% - var(--space-9) * 2));
+      margin: auto;
+      border-radius: var(--radius-dialog);
+      /* its bars (the compose bar, the docked tools) paint the page's surface: here that's the dialog's */
+      --surface-c0: var(--surface-c1);
+      background: var(--surface-c1);
+      box-shadow: var(--elev-2);
+      animation: k-ios-tablet-dialog var(--spring-smooth-dur) var(--spring-smooth);
+    }
+  }
+  @keyframes k-ios-tablet-scrim { from { opacity: 0; } }
+  @keyframes k-ios-tablet-dialog { from { opacity: 0; transform: scale(0.96); } }
+  /* My Stuff on a tablet or an unfolded foldable: as many tiles as fit, each at least 10rem (Files' grid on an iPad); a
+     phone keeps two (phone-pages.css) */
+  @media (min-width: 600px) and (min-height: 480px) {
+    :root[data-platform='ios'] [data-kit='stuff-phone-grid'] { grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); }
+    /* a foldable's hinge (Frame, side by side): the list's edge is the hinge, the task starts past the hinge's own width */
+    :root[data-platform='ios'] [data-kit='frame'][data-fold] [data-kit='frame-pane'][data-pane='main'] { padding-left: var(--fold-gap); }
+  }
+}

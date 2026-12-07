@@ -1,4 +1,4 @@
-// What the agent reads about a picked element (ADR-0189 §1): its short name, a selector that finds it again, its words,
+// What the agent reads about a picked element (ADR-0191 §1): its short name, a selector that finds it again, its words,
 // its HTML (cut, form values and scripts left out) and the styles that shape how it looks. Tested in test/pick.test.ts.
 
 const MAX_HTML = 2000;

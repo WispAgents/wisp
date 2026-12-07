@@ -1,4 +1,4 @@
-//! wisp.browser (ADR-0189): wisp for Chrome. A browser extension points at something on any web page and starts a
+//! wisp.browser (ADR-0191): wisp for Chrome. A browser extension points at something on any web page and starts a
 //! task from it. Behind `browser.enabled` (off by default, D-0023).
 //!
 //! - Pairing (`pair.rs`): the open routes the extension asks and collects its key with; Allow / Deny at wisp's screen;
