@@ -35,6 +35,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A cloud computer no longer restarts for ever after an update.** Before upgrading its database, wisp copied the
+  whole database once for every part that had an upgrade, so an update touching several of them made several full
+  copies before wisp could answer. On a large cloud computer that outlasted the start window: wisp was stopped mid-copy
+  and started again, over and over, and each cut-short copy stayed on disk until it filled. wisp now makes one copy per
+  start, writes it under a temporary name until it's whole, and clears copies left by an interrupted start.
 - **Home's Needs you matches the sidebar.** It counted every project while the list showed the one you picked, plus
   pinned tasks and each run of a compare task, so Home could say *5 of 19* over a much shorter sidebar section.
 - **Phones: *Use your own wisp Grid* when signed out.** The signed-out Computers screen offered wisp Cloud's
