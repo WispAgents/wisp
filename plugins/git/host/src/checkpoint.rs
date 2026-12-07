@@ -43,9 +43,24 @@ impl RunPart for Keep {
         let (ctx, svc, cwd) = (self.ctx.clone(), self.svc.clone(), session.cwd.clone());
         Box::pin(async move {
             let call = ctx.root_call();
+            // not a repo: nothing to keep, and nothing to say
             let repo = svc.repo(&call, ctx.scope(), &cwd).await.ok()?;
-            let head = repo.rev_parse(&call, "HEAD").await.ok().flatten()?;
-            let to = repo.snapshot(&call).await.ok().flatten().unwrap_or_else(|| head.clone());
+            // a repo with no commit yet: the same
+            let head = match repo.rev_parse(&call, "HEAD").await {
+                Ok(head) => head?,
+                Err(err) => {
+                    tracing::warn!(error = %err.message, cwd = %cwd, "git: no checkpoint for this turn (HEAD)");
+                    return None;
+                }
+            };
+            let to = match repo.snapshot(&call).await {
+                Ok(snap) => snap.unwrap_or_else(|| head.clone()),
+                // as before: HEAD alone (the branch comes back; the uncommitted work isn't in it)
+                Err(err) => {
+                    tracing::warn!(error = %err.message, cwd = %cwd, "git: the turn's checkpoint is HEAD alone (snapshot failed)");
+                    head.clone()
+                }
+            };
             Some((EXT.to_owned(), json!({ "checkpoint": Checkpoint { to, head } })))
         })
     }
