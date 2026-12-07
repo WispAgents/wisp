@@ -13,6 +13,7 @@ pub mod commands;
 pub mod composer;
 pub mod draw;
 pub mod keys;
+pub mod mention;
 pub mod model;
 pub mod palette;
 pub mod thread;
