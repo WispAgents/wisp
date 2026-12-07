@@ -80,8 +80,15 @@ async fn feed_line(
     sys: &ProcSys,
     handle: &wisp_proc::ChildHandle,
     acc: (&mut SideOut, &mut Head, &mut bool),
+    hide: (&[std::sync::Arc<dyn wisp_runtime_api::points::Redact>], &str),
 ) {
-    let line = String::from_utf8_lossy(line).trim_end_matches('\r').to_owned();
+    let mut line = String::from_utf8_lossy(line).trim_end_matches('\r').to_owned();
+    // a side run resumes the task's conversation: the task's secrets are hidden here too (ADR-0190)
+    for r in hide.0 {
+        if let Some(h) = r.redact(hide.1, &line) {
+            line = h;
+        }
+    }
     let mut out = ParserOutput::default();
     driver.on(ParserInput::Stdout(&line), now, sys, &mut out).await;
     for w in std::mem::take(&mut out.writes) {
@@ -197,6 +204,7 @@ impl Runtime {
             EnvValues::default()
         });
         let (mut side, mut head, mut done) = (SideOut::default(), Head::seeded(known), false);
+        let redact = self.host.redactors();
         let (mut buf, mut stderr) = (Vec::<u8>::new(), String::new());
         // the deadline on the kernel's clock (a test's FakeClock drives it)
         let deadline = self.clock.sleep(u64::try_from(timeout.as_millis()).unwrap_or(u64::MAX));
@@ -211,7 +219,7 @@ impl Runtime {
                         buf.extend_from_slice(&o.data);
                         while let Some(i) = buf.iter().position(|&b| b == b'\n') {
                             let line: Vec<u8> = buf.drain(..=i).collect();
-                            feed_line(&mut *driver, &line[..line.len() - 1], self.now(), &sys, &handle, (&mut side, &mut head, &mut done)).await;
+                            feed_line(&mut *driver, &line[..line.len() - 1], self.now(), &sys, &handle, (&mut side, &mut head, &mut done), (&redact, run.session_id.as_str())).await;
                         }
                         if done {
                             break;
@@ -221,7 +229,7 @@ impl Runtime {
                         // its last line, when the CLI ended without a newline after it (often its result)
                         if !buf.is_empty() && !done {
                             let line = std::mem::take(&mut buf);
-                            feed_line(&mut *driver, &line, self.now(), &sys, &handle, (&mut side, &mut head, &mut done)).await;
+                            feed_line(&mut *driver, &line, self.now(), &sys, &handle, (&mut side, &mut head, &mut done), (&redact, run.session_id.as_str())).await;
                         }
                         break;
                     }
@@ -244,6 +252,11 @@ impl Runtime {
             return Err(RuntimeError::Cancelled(wisp_runtime_api::commands::QUICK_CANCELLED.into()));
         }
         if !done && !side.timed_out {
+            for r in &redact {
+                if let Some(h) = r.redact(&run.session_id, &stderr) {
+                    stderr = h;
+                }
+            }
             let x = Exit { code: exit.code, signal: exit.signal, stderr: stderr.trim().to_owned(), stopped: false, stop_requested: false };
             let mut out = ParserOutput::default();
             driver.on(ParserInput::Exit(&x), self.now(), &sys, &mut out).await;

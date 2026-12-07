@@ -36,8 +36,9 @@ export interface LookBudget {
  * (desktop JS 171.1, phone JS 164.9, desktop CSS 28.6, phone CSS 39.5 KB br). It only goes down: a cut that lands
  * lowers it to the new number plus 2 KB, toward BUDGETS; raising it needs a new ADR. */
 export const FIRST_SCREEN_BUDGETS: Readonly<Record<Look, LookBudget>> = {
-  desktop: { jsBr: 174 * 1024, cssBr: 30 * 1024 }, // ADR-0185
-  phone: { jsBr: 167 * 1024, cssBr: 41 * 1024 }, // ADR-0138
+  // ADR-0185 §2: the row menu off the first screen (desktop JS 171.7, phone JS 161.6 KB br on 2026-12-07)
+  desktop: { jsBr: 173 * 1024, cssBr: 30 * 1024 },
+  phone: { jsBr: 164 * 1024, cssBr: 41 * 1024 }, // CSS: ADR-0138
 };
 
 /** A lazy chunk with its own ceiling: `pattern` names its file in assets/; `neverFirst` fails the build when any look's

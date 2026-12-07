@@ -2,7 +2,7 @@
 //! the run's inputs (system prompt, env, resume id), the harness's `Launch`, spawned through the proc
 //! service. The process is then driven by `drive.rs`.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
 use serde_json::Value;
@@ -42,6 +42,8 @@ pub(crate) struct Live {
     pub finished: bool,
     pub stopping: bool,
     pub interrupting: bool,
+    /// the interrupt was written to the CLI, which ends its turn and stays for the next one (ADR-0183)
+    pub in_place: bool,
     /// the running turn's last step that isn't text (the row's live line)
     pub label: Option<String>,
     /// the account the run is on (what `before:run` picked): its usage reports are that account's
@@ -259,6 +261,9 @@ impl Runtime {
         // Plan that runs commands (v1 #794 `planRuns`): yours or a side discussion's, not one from a channel or trigger
         let outside = run.mode == Mode::Plan && self.started_outside(&s).await;
         run.plan_commands = wisp_runtime_core::plan::runs_commands(run.mode, is_side(&s), outside);
+        // ADR-0183: a task's own turn may leave its process up for the next one (never a side discussion's, a lean run
+        // or a fork, whose process is a copy for this run alone)
+        run.keep_running = self.keep_running() && !is_side(&s) && !run.lean && !run.fork;
         if turn.idx == 0 && !claim.cancelled() {
             self.record_setup(&s, &run);
         }
@@ -668,6 +673,20 @@ impl Runtime {
 
     /// `Ok(false)`: its claim was cancelled (the task deleted) before the spawn: nothing spawned.
     async fn spawn_run(self: &Arc<Self>, s: &Session, t: &Turn, h: &Arc<dyn Harness>, run: &HarnessRun, claim: &Claim) -> Result<bool> {
+        // ADR-0183: the task's process still up from its last turn takes this one when its harness says it can
+        if let Some(parked) = self.warm.take(s.id.as_str()) {
+            let bytes = (parked.agent == t.agent).then(|| h.next_turn(&parked.run, run)).flatten();
+            if let Some(bytes) = bytes {
+                match self.resume_parked(s, t, h, run, claim, (parked, bytes)) {
+                    Some(true) => return Ok(true),
+                    None => return Ok(false),
+                    // it ended meanwhile: a new one spawns
+                    Some(false) => {}
+                }
+            } else {
+                tracing::debug!(task = %s.id, "runtime: the parked process can't run this turn: a new one spawns");
+            }
+        }
         let launch = h.launch(run)?;
         let tmp = write_files(&format!("wisp-run-{}", t.id), &launch).await?;
         // its launch files (an MCP config with the run's token and a connector's secrets, ADR-0116) go on every way out:
@@ -692,44 +711,16 @@ impl Runtime {
             let child = self.proc.spawn(&launch.program, &args, opts)?;
             let pid = child.pid();
             let (handle, rx) = child.split();
-            let (ctl, ctl_rx) = mpsc::unbounded_channel();
             let (ended_tx, ended) = tokio::sync::watch::channel(());
             let mut all = self.live.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-            // a Stop that came while it started: it stops now
-            let stopping = self.stops.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(s.id.as_str());
-            let resumable = s.resume_id.is_some();
-            let interrupting = !stopping
-                && resumable
-                && self.pending_interrupt.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(s.id.as_str());
-            if stopping {
-                self.pending_interrupt.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(s.id.as_str());
-                let _ = ctl.send(Ctl::Stop);
-            } else if interrupting {
-                let _ = ctl.send(Ctl::Interrupt);
-            }
-            let live = Live {
-                pid,
-                resumable,
-                finished: false,
-                stopping,
-                interrupting,
-                label: None,
-                account: t.account.clone(),
-                changes: Vec::new(),
-                ctl,
-                ended,
-            };
-            all.insert(s.id.0.clone(), live);
+            let ctl_rx = self.insert_live(&mut all, s, t, pid, ended);
             drop(all);
-            // `live` has it now: no longer starting (cleared here, not when the start returns, so a run that ends at
-            // once never reads as starting after its end: B37)
-            self.starting.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(s.id.as_str());
-            Ok((handle, rx, ctl_rx, ended_tx))
+            Ok((handle, rx, ctl_rx, ended_tx, pid))
         });
         let Some(spawned) = spawned else {
             return Ok(false);
         };
-        let (handle, rx, ctl_rx, ended_tx) = spawned?;
+        let (handle, rx, ctl_rx, ended_tx, pid) = spawned?;
         if let Stdin::Bytes(b) | Stdin::Stream(b) = &launch.stdin {
             // a CLI that exited before reading its prompt is driven all the same: `Live` is in, and only its drive
             // takes it out (a turn whose write failed here read as running forever, its follow-ups queued unstarted);
@@ -744,14 +735,86 @@ impl Runtime {
         }
         let rt = self.clone();
         let driver = h.driver(run);
-        let (sid, tid) = (s.id.0.clone(), t.id.0.clone());
+        let first = crate::drive::Driven::new(s, t, h.as_ref(), run);
+        // parked between turns, it waits on the same `ended` (a delete waits for the process itself to go)
+        let process = crate::drive::Process { handle, rx, pid, ended: ended_tx.subscribe() };
         // on the plugin's scope: switching wisp.runtime off ends the drive (and its CLI, through the spawn's scope)
         self.host.spawn(Box::pin(async move {
-            rt.drive(crate::drive::Driven { sid, tid }, driver, handle, rx, ctl_rx).await;
+            rt.drive(first, driver, process, ctl_rx).await;
             drop(files);
             drop(ended_tx);
         }));
         Ok(true)
+    }
+
+    /// The task's `Live` entry for a turn on process `pid` (a new one, or a parked one taking its next turn), under
+    /// `live`'s lock: a Stop or an interrupt that came while it started reaches it now.
+    fn insert_live(
+        &self,
+        all: &mut HashMap<String, Live>,
+        s: &Session,
+        t: &Turn,
+        pid: u32,
+        ended: tokio::sync::watch::Receiver<()>,
+    ) -> mpsc::UnboundedReceiver<Ctl> {
+        let (ctl, ctl_rx) = mpsc::unbounded_channel();
+        // a Stop that came while it started: it stops now
+        let stopping = self.stops.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(s.id.as_str());
+        let resumable = s.resume_id.is_some();
+        let interrupting = !stopping
+            && resumable
+            && self.pending_interrupt.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(s.id.as_str());
+        if stopping {
+            self.pending_interrupt.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(s.id.as_str());
+            let _ = ctl.send(Ctl::Stop);
+        } else if interrupting {
+            let _ = ctl.send(Ctl::Interrupt);
+        }
+        let live = Live {
+            pid,
+            resumable,
+            finished: false,
+            stopping,
+            interrupting,
+            in_place: false,
+            label: None,
+            account: t.account.clone(),
+            changes: Vec::new(),
+            ctl,
+            ended,
+        };
+        all.insert(s.id.0.clone(), live);
+        // `live` has it now: no longer starting (cleared here, not when the start returns, so a run that ends at
+        // once never reads as starting after its end: B37)
+        self.starting.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(s.id.as_str());
+        ctl_rx
+    }
+
+    /// ADR-0183: the turn handed to the task's parked process, as one step against a delete's cancel (as a spawn is).
+    /// `None`: cancelled (the parked process goes); `Some(false)`: it ended before it could take the turn.
+    fn resume_parked(
+        &self,
+        s: &Session,
+        t: &Turn,
+        h: &Arc<dyn Harness>,
+        run: &HarnessRun,
+        claim: &Claim,
+        (parked, bytes): (crate::warm::Parked, Vec<u8>),
+    ) -> Option<bool> {
+        let driver = h.driver(run);
+        claim.unless_cancelled(move || {
+            // a drive still waiting holds its receiver: no room means it ended meanwhile
+            let Ok(permit) = parked.tx.try_reserve() else {
+                return false;
+            };
+            let mut all = self.live.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            let ctl = self.insert_live(&mut all, s, t, parked.pid, parked.ended.clone());
+            drop(all);
+            let run = crate::drive::Driven::new(s, t, h.as_ref(), run);
+            permit.send(crate::warm::Resume { run, driver, ctl, bytes });
+            tracing::debug!(task = %s.id, pid = parked.pid, "runtime: the parked process takes the next turn");
+            true
+        })
     }
 
     /// Each run going now (finishing ones too: their CLI is still alive) as `(task, pid of the CLI wisp spawned)`.
@@ -763,9 +826,23 @@ impl Runtime {
         u32::try_from(both).unwrap_or(u32::MAX)
     }
 
+    /// Each CLI wisp keeps for a task, running a turn or parked for its next one (ADR-0183).
     pub fn live_pids(&self) -> Vec<(String, u32)> {
-        let live = self.live.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        live.iter().map(|(id, l)| (id.clone(), l.pid)).collect()
+        let mut all: Vec<(String, u32)> = {
+            let live = self.live.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            live.iter().map(|(id, l)| (id.clone(), l.pid)).collect()
+        };
+        let parked: Vec<(String, u32)> = self.warm.pids().into_iter().filter(|(id, _)| !all.iter().any(|(a, _)| a == id)).collect();
+        all.extend(parked);
+        all
+    }
+
+    /// ADR-0183 §4: a wake-up was scheduled on the task (`later.added`): it may be days away, so its parked process
+    /// goes, and a turn running now isn't parked when it ends.
+    pub fn scheduled(&self, id: &str) {
+        let running = self.live.lock().unwrap_or_else(std::sync::PoisonError::into_inner).contains_key(id)
+            || self.starting.lock().unwrap_or_else(std::sync::PoisonError::into_inner).contains_key(id);
+        self.warm.scheduled(id, running);
     }
 
     pub(crate) fn send(&self, id: &str, c: Ctl) -> bool {
@@ -805,6 +882,8 @@ impl Runtime {
     /// first, then `Live` is read: a start that spawned before the cancel has its entry in by then (`claims.rs`).
     pub(crate) async fn stop_and_wait(&self, id: &str) {
         let mut waits = self.claims.cancel(id);
+        // its process parked for the next turn goes too, and is waited on (it may hold the folder a delete removes)
+        waits.extend(self.warm.cool(id));
         waits.extend(self.live.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(id).map(|l| l.ended.clone()));
         self.stop_run(id);
         let all = async {

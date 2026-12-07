@@ -39,7 +39,9 @@ async fn load(ctx: &Ctx, name: &str, spec: &serde_json::Value) -> Result<()> {
     let c: CapabilitySpec = serde_json::from_value(spec.clone()).unwrap_or_default();
     ctx.define_capability(&CapabilitySet { id: set_id(name), allow: c.allow, deny: c.deny, ..CapabilitySet::default() })?;
     let key = match c.key.strip_prefix("${secret:").and_then(|r| r.strip_suffix('}')) {
-        Some(n) => wisp_kernel::services::secrets(ctx)?.get(n).await?.unwrap_or_default(),
+        // a vault reference (op://…) read from its vault (ADR-0190); one nothing can read gives the set no key (an
+        // empty key matches nothing), never the reference itself as the key
+        Some(n) => wisp_kernel::services::reveal(ctx, n).await.ok().flatten().unwrap_or_default(),
         None => c.key,
     };
     ctx.define_capability_key(&set_id(name), &key)
@@ -86,11 +88,17 @@ pub fn register(s: &mut Setup) {
     let k: Arc<dyn ResourceKind> = Arc::new(CapabilityKind(inner.clone()));
     s.contribute(&RESOURCE_KIND, k);
     s.on_start(move |ctx| async move {
-        for (name, spec) in inner.specs().await.unwrap_or_default() {
-            if let Err(e) = load(&ctx, &name, &spec).await {
-                tracing::warn!(set = %name, "capability set not loaded: {}", e.message);
+        // in the background: a key kept in a vault is read through `op`, which may wait on a locked desktop app;
+        // start never waits on it (ADR-0190), and the set takes no key until it's read
+        let specs = inner.specs().await.unwrap_or_default();
+        let c = ctx.clone();
+        ctx.spawn(async move {
+            for (name, spec) in specs {
+                if let Err(e) = load(&c, &name, &spec).await {
+                    tracing::warn!(set = %name, "capability set not loaded: {}", e.message);
+                }
             }
-        }
+        });
         Ok(())
     });
 }

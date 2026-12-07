@@ -28,25 +28,27 @@ impl Runtime {
             l.finished = true;
         }
         let n_events = u32::try_from(d.seq).unwrap_or(u32::MAX);
-        if let Err(err) = self.end_turn(&d.sid, &d.tid, &d.head, e, n_events).await {
-            tracing::warn!(task = %d.sid, %err, "a turn's end was not recorded");
+        match self.end_turn(&d.sid, &d.tid, &d.head, e, n_events).await {
+            Ok(parkable) => d.parkable = parkable,
+            Err(err) => tracing::warn!(task = %d.sid, %err, "a turn's end was not recorded"),
         }
     }
 
-    async fn end_turn(self: &Arc<Self>, sid: &str, tid: &str, head: &Head, e: Effect, n_events: u32) -> Result<()> {
+    /// The turn's end, written. true: it ended cleanly and its process may take the task's next turn (ADR-0183: a
+    /// turn that failed, was stopped, ran on a harness the task left, waits for a limit or a fallback, or left its task
+    /// Done or archived never is).
+    async fn end_turn(self: &Arc<Self>, sid: &str, tid: &str, head: &Head, e: Effect, n_events: u32) -> Result<bool> {
         let Effect::Finish { text, is_error, stopped, stats, auth_failed, stop_reason } = e else {
-            return Ok(());
+            return Ok(false);
         };
         // a lead's delegates elsewhere are asked (left to right) before its lock: never a machine's link under it
         let (far, _guard) = (self.far_ahead(sid).await, self.task_lock(sid).await);
         let mut s = self.repo.session(sid).await?;
         let mut turn = self.repo.turn(tid).await?;
-        let (stopping, interrupted) = self
-            .live
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .get(sid)
-            .map_or((false, false), |l| (l.stopping || l.interrupting, l.interrupting));
+        let (stopping, interrupted, in_place) =
+            self.live.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(sid).map_or((false, false, false), |l| {
+                (l.stopping || l.interrupting, l.interrupting, l.interrupting && l.in_place && !l.stopping)
+            });
         let h = self.harness(&turn.agent).ok();
         let harness = h.as_ref().map(|h| h.info().name.clone()).unwrap_or_default();
         let auth_failed = auth_failed || said_signed_out(h.as_deref(), is_error && !stopping, &text);
@@ -118,9 +120,7 @@ impl Runtime {
         if let Some(lead) = crate::more::lead_of(&s) {
             self.spawn_check_lead(&lead);
         }
-        if let Some(next) = fallback {
-            self.spawn_fallback(&s.id, next);
-        }
+        let falls_back = fallback.map(|next| self.spawn_fallback(&s.id, next)).is_some();
         self.spawn_outage_check(&s, &turn); // stuck on its vendor: an outage the phone hears of once (ADR-0168)
         if let (true, Some(l)) = (waits, turn.limit.as_ref()) {
             let (rt, sid, agent, until) = (self.clone(), s.id.0.clone(), turn.agent.clone(), l.until);
@@ -143,7 +143,10 @@ impl Runtime {
         if landing.handing {
             self.release_linger(sid);
         }
-        Ok(())
+        // interrupted in place (ADR-0183), the process ended its turn itself and stays
+        // a follow-up waiting to run next (`landing.handing`) is the one it takes: never a reason to let it go
+        // an error result is the interrupt's own when it came in place (Claude Code: `error_during_execution` mid-tool)
+        Ok(keeps_process(&s, &turn, stopped || ((is_error || stopping) && !in_place), in_place) && !falls_back && !waits)
     }
 
     /// Strips plugin-internal blocks (`TurnOutcome::prepare`), applies turn-1 auto-titling from `topic`,
@@ -278,7 +281,7 @@ impl Runtime {
             auth_failed: false,
             stop_reason: String::new(),
         };
-        self.end_turn(sid, tid, &Head::default(), e, 0).await
+        self.end_turn(sid, tid, &Head::default(), e, 0).await.map(drop)
     }
 
     /// A task's last turn failed in its harness's signed-out words but was saved before wisp read them on a failed end
@@ -509,6 +512,16 @@ fn keep_facts(turn: &mut Turn, head: &Head, auth_failed: bool) {
             [("changes", json!(head.changes)), ("blocked", json!(blocked)), ("authFailed", json!(auth_failed)), ("cli", json!(head.cli))],
         );
     }
+}
+
+/// ADR-0183: a turn that ended done (or interrupted in place: `in_place`), without an error or a stop, on the task's own
+/// harness, leaving the task neither Done nor archived: its process may take the task's next turn.
+fn keeps_process(s: &Session, turn: &Turn, failed: bool, in_place: bool) -> bool {
+    (turn.status == TurnStatus::Done || (in_place && turn.status == TurnStatus::Stopped))
+        && !failed
+        && s.agent == turn.agent
+        && s.state != wisp_runtime_api::model::SessionState::Done
+        && !s.archived
 }
 
 #[cfg(test)]

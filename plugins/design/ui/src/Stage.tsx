@@ -16,6 +16,7 @@ import { pinsOf } from './pins.ts';
 import { whereWords } from './where.ts';
 import { keyOf, taskView } from './row.ts';
 import { sendNotes } from './send.ts';
+import { useDeviceStage } from './DeviceStage.tsx';
 import { announceUndocked, dockSide, DESIGN_VIEW } from './dock.ts';
 import { t } from './i18n.ts';
 import './i18n/lazy.ts';
@@ -29,6 +30,9 @@ const SIZES: readonly DesignSize[] = [
   { id: 'tablet', label: t('design.size.tablet'), icon: 'tablet', width: 768, height: 1024 },
   { id: 'phone', label: t('design.size.phone'), icon: 'phone', width: 390, height: 844 },
 ];
+
+// a device's screen takes Pin, Area and Shot (no Draw: there's no page to draw over)
+const DEVICE_TOOLS: readonly DesignTool[] = ['pin', 'area'];
 
 export default function Stage(props: { readonly client: PluginClient }): JSX.Element {
   const shell = useShell();
@@ -340,9 +344,30 @@ function TaskStage(props: { readonly client: PluginClient; readonly task: Entity
   });
   const pickTool = (v: DesignTool | undefined): void => {
     setTool(v);
+    if (dev.active()) return;
     post({ type: 'tool', tool: v ?? null, color: accent() });
     if (v) frame?.focus();
   };
+
+  // ---- a device in the app's place (wisp.devices, ADR-0188): its notes go in like the page's ----
+  const dev = useDeviceStage({
+    client: c,
+    task: key,
+    here,
+    shown: () => view()?.device,
+    tool: () => {
+      const v = tool();
+      return v === 'pin' || v === 'area' || v === 'draw' ? v : undefined;
+    },
+    onNote: (msg, app) => {
+      setTool(undefined);
+      const pin = pinOf(msg, nextN(list()), uuidv7(), Date.now());
+      if (!pin) return;
+      setFocusNote(pin.id);
+      pins.update(key, (cur) => [...cur, { ...pin, ...(app && { app }) }]);
+      setNotesOpen(true);
+    },
+  });
 
   // a note's words go to the store (saved, and to the other windows) a moment after typing stops, or at once when the
   // field is left (Enter, a click elsewhere: Send's too): not a whole store written per key
@@ -464,10 +489,14 @@ function TaskStage(props: { readonly client: PluginClient; readonly task: Entity
         post({ type: 'hello', color: accent() });
       }}
       tool={tool()}
-      ready={ready()}
+      ready={dev.active() || ready()}
       capturing={capturing()}
       onTool={pickTool}
-      onShot={() => post({ type: 'shot' })}
+      onShot={() => (dev.active() ? dev.shot() : post({ type: 'shot' }))}
+      target={dev.target()}
+      bar={dev.bar()}
+      screen={dev.screen()}
+      tools={dev.active() ? DEVICE_TOOLS : undefined}
       sizes={SIZES}
       size={size()}
       width={width()}

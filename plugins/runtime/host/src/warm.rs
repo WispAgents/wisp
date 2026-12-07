@@ -1,0 +1,176 @@
+//! A task's harness process kept between its turns (ADR-0183, `runtime.keepRunning`): once a turn landed cleanly, its
+//! drive parks the CLI here instead of letting it go, and the task's next turn is written to it (`Harness::next_turn`)
+//! instead of spawning a new one. Done, archive, delete, a scheduled wake, a run it can't take, and more than
+//! `runtime.keepRunningMax` parked processes let one go: its entry leaves the map, which ends its drive's wait, and the
+//! drive ends the process.
+
+use std::collections::{HashMap, HashSet};
+use std::sync::{Mutex, PoisonError};
+
+use tokio::sync::{mpsc, watch};
+use tokio::time::Instant;
+use wisp_runtime_api::RunDriver;
+use wisp_runtime_api::harness::HarnessRun;
+
+use crate::drive::Driven;
+use crate::run::Ctl;
+
+/// The switch (off by default, D-0023).
+pub const KEEP_RUNNING: &str = "runtime.keepRunning";
+/// How many processes may be parked at once (each holds a CLI's memory: Claude Code takes 200–400 MB).
+pub const KEEP_RUNNING_MAX: &str = "runtime.keepRunningMax";
+pub const DEFAULT_MAX: usize = 8;
+
+/// The next turn handed to a parked process's drive.
+pub(crate) struct Resume {
+    pub run: Driven,
+    pub driver: Box<dyn RunDriver>,
+    pub ctl: mpsc::UnboundedReceiver<Ctl>,
+    /// what starts it, written to the process's stdin
+    pub bytes: Vec<u8>,
+}
+
+/// A process waiting for its task's next turn.
+pub(crate) struct Parked {
+    /// the harness it runs (`Turn::agent`)
+    pub agent: String,
+    /// what it was launched with, for `Harness::next_turn`
+    pub run: HarnessRun,
+    pub pid: u32,
+    /// closed when its drive let go (the process is gone): a delete waits on it
+    pub ended: watch::Receiver<()>,
+    pub tx: mpsc::Sender<Resume>,
+    since: Instant,
+}
+
+impl Parked {
+    pub fn new(agent: String, run: HarnessRun, pid: u32, ended: watch::Receiver<()>, tx: mpsc::Sender<Resume>) -> Self {
+        Self { agent, run, pid, ended, tx, since: Instant::now() }
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct Warm {
+    parked: Mutex<HashMap<String, Parked>>,
+    /// tasks whose running turn must not be parked: a wake-up was scheduled on them meanwhile
+    no_park: Mutex<HashSet<String>>,
+}
+
+impl std::fmt::Debug for Warm {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Warm").field("parked", &self.len()).finish_non_exhaustive()
+    }
+}
+
+impl Warm {
+    fn map(&self) -> std::sync::MutexGuard<'_, HashMap<String, Parked>> {
+        self.parked.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub fn len(&self) -> usize {
+        self.map().len()
+    }
+
+    /// Parks `p` for `task`; past `max`, the one idle longest goes (its drive ends it).
+    pub fn put(&self, task: &str, p: Parked, max: usize) {
+        let mut m = self.map();
+        m.insert(task.to_owned(), p);
+        while m.len() > max.max(1) {
+            let Some(oldest) = m.iter().filter(|(k, _)| k.as_str() != task).min_by_key(|(_, p)| p.since).map(|(k, _)| k.clone()) else {
+                break;
+            };
+            tracing::info!(task = %oldest, "runtime: more parked processes than runtime.keepRunningMax: the idlest goes");
+            m.remove(&oldest);
+        }
+    }
+
+    /// The task's parked process, taken out (dropped, it goes).
+    pub fn take(&self, task: &str) -> Option<Parked> {
+        self.map().remove(task)
+    }
+
+    /// Lets the task's parked process go; what to wait on until it's gone.
+    pub fn cool(&self, task: &str) -> Option<watch::Receiver<()>> {
+        self.take(task).map(|p| p.ended)
+    }
+
+    /// Lets every parked process go (the switch turned off).
+    pub fn cool_all(&self) {
+        self.map().clear();
+    }
+
+    /// The parked entry of `task` is still the process `pid` (it exited while parked: its entry goes).
+    pub fn drop_if(&self, task: &str, pid: u32) {
+        let mut m = self.map();
+        if m.get(task).is_some_and(|p| p.pid == pid) {
+            m.remove(task);
+        }
+    }
+
+    /// A wake-up was scheduled on the task (ADR-0183 §4): its parked process goes, and its running turn isn't parked.
+    pub fn scheduled(&self, task: &str, running: bool) {
+        self.take(task);
+        if running {
+            self.no_park.lock().unwrap_or_else(PoisonError::into_inner).insert(task.to_owned());
+        }
+    }
+
+    /// Whether the task's turn may be parked now (consumes a `scheduled` mark).
+    pub fn may_park(&self, task: &str) -> bool {
+        !self.no_park.lock().unwrap_or_else(PoisonError::into_inner).remove(task)
+    }
+
+    /// The (task, pid) of each parked process (This computer lists them as idle).
+    pub fn pids(&self) -> Vec<(String, u32)> {
+        self.map().iter().map(|(k, p)| (k.clone(), p.pid)).collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parked(pid: u32) -> (Parked, mpsc::Receiver<Resume>, watch::Sender<()>) {
+        let (tx, rx) = mpsc::channel(1);
+        let (etx, erx) = watch::channel(());
+        (Parked::new("claude".into(), HarnessRun::default(), pid, erx, tx), rx, etx)
+    }
+
+    /// ADR-0183 §4: past `keepRunningMax`, the process idle longest goes (its drive hears its channel close).
+    #[tokio::test]
+    async fn the_idlest_goes_past_the_cap() {
+        let w = Warm::default();
+        let (a, mut ra, _ea) = parked(1);
+        w.put("a", a, 2);
+        tokio::time::sleep(std::time::Duration::from_millis(2)).await;
+        let (b, _rb, _eb) = parked(2);
+        w.put("b", b, 2);
+        tokio::time::sleep(std::time::Duration::from_millis(2)).await;
+        let (c, _rc, _ec) = parked(3);
+        w.put("c", c, 2);
+        assert_eq!(w.len(), 2);
+        assert!(w.take("a").is_none(), "the oldest went");
+        assert!(ra.recv().await.is_none(), "its drive hears it go");
+    }
+
+    /// A process that exited while parked leaves only its own entry: a newer one parked under the task stays.
+    #[test]
+    fn an_exit_drops_only_its_own_entry() {
+        let w = Warm::default();
+        let (a, _ra, _ea) = parked(7);
+        w.put("t", a, 8);
+        w.drop_if("t", 6);
+        assert_eq!(w.len(), 1);
+        w.drop_if("t", 7);
+        assert_eq!(w.len(), 0);
+    }
+
+    /// A wake-up scheduled mid-turn: that turn isn't parked, and the next one may be again.
+    #[test]
+    fn a_scheduled_wake_skips_parking_once() {
+        let w = Warm::default();
+        w.scheduled("t", true);
+        assert!(!w.may_park("t"));
+        assert!(w.may_park("t"));
+    }
+}

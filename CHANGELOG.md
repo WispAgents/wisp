@@ -7,6 +7,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **Secrets from 1Password, and secret requests from agents** (Settings → Secrets, off by default). Store `op://vault/item/field` references instead of keys; wisp reads them through 1Password's `op` (the desktop app, or a service-account token on a headless box) only when it starts a process. An agent can ask for a secret with the `secret_request` tool: the task shows *Asks for NAME*, you type it or pick a 1Password item, and the agent gets it as a private file and in its environment. The value never lands in the task's history, logs or shares: whatever the agent prints of it shows as `[secret NAME]`. Also `wisp secret ls|status|provide|decline` and `wisp secret set NAME op://…`.
+- **Keep agents running between follow-ups** (Settings → General, off by default). A task's agent stays up after its
+  answer and takes your next message at once, instead of starting again and reconnecting its MCP servers each time
+  (1.7 s or more before Claude Code says anything, measured). It stops when you mark the task done, archive or delete
+  it, when it waits on a scheduled follow-up, or when a follow-up changes its model, mode or account; at most 8 stay
+  up. A follow-up that interrupts a running turn keeps it too. Claude Code first; the other harnesses follow.
 - **Live guest links.** Share one task with someone who has no wisp account: ⋯ → *Share with guest…* makes a link on
   your computer's grid address that opens the task live, redacted, in one browser for 24 hours. What the guest writes
   waits above your reply box as a Request; *Send* runs it as your follow-up, *Dismiss* drops it. *Stop sharing*, a new
@@ -20,6 +26,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   rotate) and a console with errors and failed requests. Agents drive the same preview with `wisp_preview` (suggest
   opening it, go to a page, reload, set the size, read the logs, run, stop, attach a server). Apps in My Stuff open
   in Design mode from their card in a chat or from their menu (*Edit in Design mode*). ADR-0182.
+- **Devices in Design mode (off by default: Settings → All settings → `devices.on`).** The stage's menu shows the app,
+  any iOS Simulator (a Mac with Xcode and Node), and any Android emulator or USB phone (adb from Android Studio), live,
+  booting it if it's off. Click to tap, drag to swipe, scroll, and type or paste on it. The bar has Home, Back
+  (Android), Rotate, and controls for light or dark appearance, a mocked location, a test push (a notification on
+  Android), granting or revoking a permission, and opening a link. Pin, Area and Shot work on the device and name the
+  element under the mark. wisp fetches serve-sim and scrcpy-server (pinned, checksummed) the first time. ADR-0188.
+- **Agents drive devices too: `wisp_device`.** An agent lists and boots devices, puts one on the task's Design stage
+  for the user to watch, reads the screen as a screenshot and as its elements, taps an element by its words, swipes,
+  types, presses keys and buttons, sets dark mode, location, pushes and permissions, opens links, launches apps and
+  reads the device's logs. The new `wisp-design` skill tells agents how to check their UI work on a device or in the
+  web preview. ADR-0188.
 - **iPhone app in early access on TestFlight.** Ask from trywisp.dev/app.html#phone or Settings → General → Phone app
   and the TestFlight link is emailed at once (and shown on the page); everyone already on the iPhone waitlist gets it
   too. Each new build reaches early access without anything done by hand.
@@ -35,6 +52,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **iPhone: a wisp Grid on your Mac signs in.** *Use your own wisp Grid* took `http://….localhost` (a grid run with
+  `wisp grid dev`), but iOS refused plain http to a subdomain of localhost, so sign-in said it couldn't reach the grid.
+  The app now allows it, as the Android app already did; every other address stays https.
+- **Desktop app: a file attached to a follow-up shows up.** In a task, `+` → Attach files and a pick could leave no chip
+  under the box, and Attach greyed out until a reload: the picker's hidden file field wasn't in the page, and the app's
+  webview could drop it while the dialog was open. It now stays in the page until the pick, and a dialog closed with
+  no pick always frees Attach again.
+- **A cloud computer no longer restarts for ever after an update.** Before upgrading its database, wisp copied the
+  whole database once for every part that had an upgrade, so an update touching several of them made several full
+  copies before wisp could answer. On a large cloud computer that outlasted the start window: wisp was stopped mid-copy
+  and started again, over and over, and each cut-short copy stayed on disk until it filled. wisp now makes one copy per
+  start, writes it under a temporary name until it's whole, and clears copies left by an interrupted start.
+- **Home's Needs you matches the sidebar.** It counted every project while the list showed the one you picked, plus
+  pinned tasks and each run of a compare task, so Home could say *5 of 19* over a much shorter sidebar section.
 - **Phones: *Use your own wisp Grid* when signed out.** The signed-out Computers screen offered wisp Cloud's
   providers and SSH, but no grid of your own: that link was only in the sign-in sheet, which the bar's + no longer
   opens once SSH is on. The screen now has the link, and it opens the sheet at the grid's address.
@@ -53,6 +84,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   beside the name, the step tabs fit, and Back and Next at the bottom never scroll sideways (Save was cut off at the
   edge). Editing a member no longer opens the keyboard; adding one still starts in Name. In landscape the header shrinks
   so the form keeps its room.
+- The CLI printed only the first six lines of a long answer, with no sign that it had cut the rest: `wisp devices agent … ui`
+  showed 5 of a screen's 17 elements. An answer in words now prints whole, and a long field says how many lines it hid.
 - A My Stuff app that's running shows its new version as soon as it's saved again (reload it), on the same address.
   It kept serving the version it was launched with until it was stopped.
 - An image sent with a message shows whole in the chat. A wide, short one (a design note's shot of a heading) was
@@ -144,6 +177,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   dialog over the list instead of a mostly empty full-screen page; tapping outside closes it and keeps the draft. On an
   iPad, pickers and options open as centred sheets with rounded corners instead of stretching across the bottom of the
   screen. My Stuff shows as many tiles per row as fit instead of two big ones.
+- **A scheduled task no longer toasts "… is ready".** When a run ended with a follow-up its agent scheduled, the toast
+  read as if the job was done while the list showed it in Scheduled: it now says when it checks back ("Fix login checks
+  back at 14:05"), and the phone push and chat-channel notice show ⏰ instead of ✓.
 
 ## [1.0.0-alpha.30] - 2026-12-06
 

@@ -274,16 +274,53 @@ pub fn launch(run: &HarnessRun, bin: &str) -> Launch {
         env.insert("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC".to_owned(), "1".to_owned());
     }
     let prompt = format!("{}{}", run.prompt, attachment_note(&run.attachments));
+    let stdin = turn_input(run, &mut args, prompt);
     Launch {
         program: bin.to_owned(),
         args,
         env,
         env_remove: ENV_REMOVE.iter().map(|s| (*s).to_owned()).collect(),
         cwd: run.cwd.clone(),
-        stdin: Stdin::Bytes(prompt.into_bytes()),
+        stdin,
         files,
         ..Launch::default()
     }
+}
+
+/// ADR-0183: a process that stays for the next turn reads its turns as stream-json user lines on an open stdin;
+/// otherwise the prompt is written once and stdin closed.
+fn turn_input(run: &HarnessRun, args: &mut Vec<String>, prompt: String) -> Stdin {
+    if run.keep_running {
+        args.splice(1..1, ["--input-format".to_owned(), "stream-json".to_owned()]);
+        Stdin::Stream(user_line(&prompt))
+    } else {
+        Stdin::Bytes(prompt.into_bytes())
+    }
+}
+
+/// One turn's prompt as Claude Code's stream-json input reads it: a `user` message on its own line.
+fn user_line(prompt: &str) -> Vec<u8> {
+    let msg = serde_json::json!({ "type": "user", "message": { "role": "user", "content": [{ "type": "text", "text": prompt }] } });
+    format!("{msg}\n").into_bytes()
+}
+
+/// ADR-0183: Claude Code's stream-json `interrupt` control request: the turn ends with its result (what it said so far)
+/// and the process reads the next user line.
+pub fn interrupt_line() -> Vec<u8> {
+    let msg = serde_json::json!({ "type": "control_request", "request_id": "wisp-interrupt", "request": { "subtype": "interrupt" } });
+    format!("{msg}\n").into_bytes()
+}
+
+/// ADR-0183: `next` as the next user line of the process `live` launched, when that process can run it: the same
+/// launch (`same_process`), its attachments' folders among those the process was given, and not a slash command
+/// (`/compact` changes the flags, and Claude Code reads a command on stdin as text).
+pub fn next_turn(live: &HarnessRun, next: &HarnessRun) -> Option<Vec<u8>> {
+    let had = add_dirs(live);
+    let fits = wisp_runtime_api::harness::same_process(live, next)
+        && !next.lean
+        && !next.prompt.trim_start().starts_with('/')
+        && add_dirs(next).iter().all(|d| had.contains(d));
+    fits.then(|| user_line(&format!("{}{}", next.prompt, attachment_note(&next.attachments))))
 }
 
 #[cfg(test)]
@@ -642,5 +679,33 @@ mod tests {
         assert_eq!(cfg["mcpServers"]["wisp"]["headers"]["x-wisp-token"], "tok-SECRET-1");
         assert_eq!(cfg["mcpServers"]["docs"]["env"]["DOCS_TOKEN"], "env-SECRET-2");
         assert!(l.env.values().all(|v| !v.contains("SECRET")));
+    }
+
+    /// ADR-0183: kept running, the CLI reads its turns as stream-json user lines on an open stdin.
+    #[test]
+    fn keep_running_reads_turns_as_stream_json_lines() {
+        let kept = launch(&HarnessRun { keep_running: true, ..run() }, "claude");
+        assert_eq!(kept.args[..5], ["-p", "--input-format", "stream-json", "--output-format", "stream-json"]);
+        let Stdin::Stream(first) = &kept.stdin else { panic!("an open stdin: {:?}", kept.stdin) };
+        let msg: serde_json::Value = serde_json::from_slice(first).unwrap();
+        assert_eq!(msg["type"], "user");
+        assert_eq!(msg["message"]["content"][0]["text"], "fix the login");
+        assert!(first.ends_with(b"\n"), "one line");
+        assert!(!launch(&run(), "claude").args.iter().any(|a| a == "--input-format"), "not kept: as before");
+    }
+
+    /// The next turn is a user line when the process can run it; a new launch, a slash command or an attachment in a
+    /// folder the process wasn't given is a new process.
+    #[test]
+    fn keep_running_next_turn_only_on_the_same_process() {
+        let live = HarnessRun { keep_running: true, session_id: "t".into(), ..run() };
+        let next = HarnessRun { prompt: "now the tests".into(), resume_id: Some("c1".into()), ..live.clone() };
+        let line = next_turn(&live, &next).expect("the same process");
+        let msg: serde_json::Value = serde_json::from_slice(&line).unwrap();
+        assert_eq!(msg["message"]["content"][0]["text"], "now the tests");
+        assert!(next_turn(&live, &HarnessRun { model: "sonnet".into(), ..next.clone() }).is_none(), "another model");
+        assert!(next_turn(&live, &HarnessRun { prompt: "/compact".into(), ..next.clone() }).is_none(), "a slash command");
+        let far = Attachment { path: Some("/elsewhere/a.png".into()), ..Attachment::default() };
+        assert!(next_turn(&live, &HarnessRun { attachments: vec![far], ..next.clone() }).is_none(), "a folder it can't read");
     }
 }

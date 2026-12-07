@@ -105,6 +105,8 @@ fn lead(o: &serde_json::Map<String, Value>) -> Option<String> {
 
 /// The rows of a list under a field shown at most (audit D4: `history` had 27): the rest are counted.
 const NESTED_ROWS: usize = 10;
+/// The lines one field shows before it's cut.
+const FIELD_LINES: usize = 6;
 
 /// What names a nested row in one line (one with an `id`: a task, a member): its lead fields that are set
 /// (`0190… · Ada · Job · running`). Anything else shows its fields (audit C4).
@@ -189,6 +191,14 @@ pub fn render(v: &Value, s: &Style, now: Option<i64>) -> Vec<String> {
         }
         Value::Array(list) => list.iter().map(|x| term::truncate(&short(x), s.width)).collect(),
         Value::Object(o) if o.is_empty() => vec![paint(s, DIM, "✓ done")],
+        // an answer in words (an agent tool's `{text}`, `wisp devices agent … ui`): all of it, never cut to a field's lines
+        Value::Object(o) if o.len() == 1 && o.get("text").is_some_and(Value::is_string) => o
+            .get("text")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .lines()
+            .flat_map(|l| if l.is_empty() { vec![String::new()] } else { term::wrap(l, s.width) })
+            .collect(),
         Value::Object(o) => fields(o, s, now, 0),
         other => term::wrap(&scalar(other).unwrap_or_default(), s.width),
     }
@@ -247,10 +257,14 @@ fn fields(o: &serde_json::Map<String, Value>, s: &Style, now: Option<i64>, depth
                 }
                 other => scalar(other).unwrap_or_else(|| short(other)),
             };
-            term::hang(&format!("{indent}{}  ", paint(s, BOLD, &term::pad(&words(k), kw))), &val, width + indent.len())
-                .into_iter()
-                .take(6)
-                .collect()
+            let mut lines = term::hang(&format!("{indent}{}  ", paint(s, BOLD, &term::pad(&words(k), kw))), &val, width + indent.len());
+            // a long field is cut, and says so (it was cut at six lines without a word)
+            if lines.len() > FIELD_LINES {
+                let more = lines.len() - FIELD_LINES + 1;
+                lines.truncate(FIELD_LINES - 1);
+                lines.push(paint(s, DIM, &format!("{indent}  … {more} more lines (--json for all)")));
+            }
+            lines
         })
         .collect()
 }
@@ -260,6 +274,19 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    /// A `{text}` answer (wisp devices agent … ui, 17 elements) printed 5 of them and cut the 6th mid-line; it's whole
+    /// now, and a long field elsewhere says how much it hid.
+    #[test]
+    fn a_text_answer_prints_whole_and_a_cut_field_says_so() {
+        let s = Style::plain(100);
+        let body: Vec<String> = (1..=17).map(|i| format!("Button \"b{i}\" at {i},0 10×10")).collect();
+        let got = render(&json!({ "text": body.join("\n") }), &s, None);
+        assert_eq!(got.len(), 17, "{got:?}");
+        assert_eq!(got[16], "Button \"b17\" at 17,0 10×10");
+        let cut = render(&json!({ "text": body.join("\n"), "ok": true }), &s, None).join("\n");
+        assert!(cut.contains("more lines (--json for all)"), "{cut}");
+    }
 
     /// Audit D8: `wisp crew create|get|update` printed every field, the empty ones too; they're left out, a lead field
     /// that's empty stays, and a member's team shows its rows.

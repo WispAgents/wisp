@@ -1297,6 +1297,28 @@ export const COMMANDS: Record<string, CommandFn> = {
   'automations.trigger.remove': () => ({ ops: [], result: { ok: true } }),
   // Compare runs' Keep this: the other runs' folders (none on the mock)
   'worktrees.clean': () => ({ ops: [], result: { queued: 0 } }),
+  // Settings → Secrets (wisp.secrets, ADR-0190): 1Password through its desktop app, two vaults, and a request's
+  // answer; the mock never holds a value (a provide is answered with the request's state alone)
+  'secrets.status': () => ({ ops: [], result: { enabled: true, providers: [{ id: '1password', label: '1Password', state: 'ok', how: 'desktop', hasToken: false, account: 'my.1password.com', version: '2.31.0', installUrl: 'https://developer.1password.com/docs/cli/get-started/' }] } }),
+  'secrets.list': () => ({
+    ops: [],
+    result: [
+      { name: 'LINEAR_API_KEY', kind: 'reference', reference: 'op://Work/Linear/credential', provider: '1password' },
+      { name: 'SLACK_BOT_TOKEN', kind: 'value' },
+    ],
+  }),
+  'secrets.vaults': () => ({ ops: [], result: [{ id: 'v1', name: 'Work' }, { id: 'v2', name: 'Private' }] }),
+  'secrets.items': (a) => ({ ops: [], result: (a as { vault?: string }).vault === 'Work' ? [{ id: 'i1', title: 'Vercel' }, { id: 'i2', title: 'Linear' }] : [{ id: 'i3', title: 'Router' }] }),
+  'secrets.fields': (a) => {
+    const { vault = '', item = '' } = a as { vault?: string; item?: string };
+    const title = item === 'i1' ? 'Vercel' : item === 'i2' ? 'Linear' : 'Router';
+    return { ops: [], result: [{ id: 'credential', label: 'credential', reference: `op://${vault}/${title}/credential`, concealed: true }, { id: 'username', label: 'username', reference: `op://${vault}/${title}/username`, concealed: false }] };
+  },
+  'secrets.setRef': (a) => ({ ops: [], result: { name: (a as { name: string }).name, kind: 'reference', reference: (a as { reference: string }).reference, provider: '1password' } }),
+  'secrets.remove': () => ({ ops: [], result: {} }),
+  'secrets.token': (a) => ({ ops: [], result: { id: '1password', label: '1Password', state: 'ok', how: (a as { token?: string }).token ? 'service' : 'desktop', hasToken: Boolean((a as { token?: string }).token) } }),
+  'secrets.provide': (a) => ({ ops: [], result: { id: (a as { id: string }).id, state: 'provided', source: (a as { reference?: string }).reference ? '1password' : 'typed' } }),
+  'secrets.decline': (a) => ({ ops: [], result: { id: (a as { id: string }).id, state: 'declined' } }),
   'channels.status': () => ({ ops: [], result: { cloud: false, channels: mockPhone.value } }),
   'channels.setup': (a, ctx) => {
     const c = setupPhone(obj(a));

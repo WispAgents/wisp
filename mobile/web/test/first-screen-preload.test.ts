@@ -27,3 +27,13 @@ test('a_named_modules_chunk_comes_with_everything_it_imports_but_the_entrys', ()
 test('a_name_no_chunk_heads_fails_the_build', () => {
   assert.throws(() => preloadsOf(bundle, ['packages/shell/src/frame/PhoneNav.tsx', 'packages/ui/src/app/Gone.tsx'], ROOT), /Gone\.tsx/);
 });
+
+test('a_dynamic_entry_with_no_facade_counts_for_the_module_it_holds_a_plain_shared_chunk_does_not', () => {
+  // the task list's chunk once its row menu loads later: it lends sections/wire to the menu's chunk, so it has no facade
+  const shared = (fileName: string, ids: string[], isDynamicEntry: boolean, imports: string[] = []) => ({ ...chunk(fileName, null, imports), isDynamicEntry, moduleIds: ids.map((i) => `${ROOT}/${i}`) });
+  const list = 'plugins/shell-list/ui/src/ui/TaskList.tsx';
+  const b = { ...bundle, 'assets/TaskList.js': shared('assets/TaskList.js', ['plugins/shell-list/ui/src/model/wire.ts', list], true, ['assets/dot.js']) };
+  assert.deepEqual(preloadsOf(b, [list], ROOT).sort(), ['assets/TaskList.js', 'assets/dot.js']);
+  const merged = { ...bundle, 'assets/TaskList.js': shared('assets/common.js', [list], false) };
+  assert.throws(() => preloadsOf(merged, [list], ROOT), /TaskList\.tsx/);
+});

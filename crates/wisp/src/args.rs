@@ -57,6 +57,8 @@ pub const HELP: &str = "usage:
   wisp fresh [<task>] [--print] [-f brief.md]   a new conversation on the same task, from a brief (--print shows it)
   wisp hook install|uninstall|status   a git hook that adds Wisp-Task: <id> to commits a task's agent makes
   wisp secret set|rm NAME       a secret your formulas reference as ${secret:NAME}: piped in or typed hidden, never an argument
+  wisp secret ls|status         secrets here and 1Password's state; set NAME op://… reads a vault when a process starts
+  wisp secret provide REQUEST   answer an agent's secret request (typed hidden or piped; or an op:// reference)
   wisp import [home]            bring another wisp home (~/.wisp) in: its plan first, then on yes   (--dry-run  --yes)
   wisp apply -f wisp.yml        your setup as code: plan, diff, confirm   (--dry-run  --yes  --prune[-all]  --trust  --profile P)
   wisp diff|validate -f F       what apply would change; schema and checks

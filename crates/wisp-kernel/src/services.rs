@@ -170,6 +170,50 @@ pub fn paths(ctx: &Ctx) -> Result<Arc<Paths>> {
 pub fn secrets(ctx: &Ctx) -> Result<SecretsService> {
     ctx.service::<SecretsService>().map(|s| (*s).clone())
 }
+/// `kernel.secrets.resolve@1` (ADR-0190): reads a stored secret that is a reference to a vault (`op://vault/item/field`)
+/// instead of a value. wisp.secrets contributes one, behind its switch; with none, a value is what's stored.
+pub trait SecretResolver: Send + Sync + 'static {
+    /// The value `raw` refers to, read now (at most the provider's own wait), or None when `raw` isn't a reference this
+    /// resolver reads (it is the value itself). Never cached or logged by the caller.
+    fn resolve(&self, raw: &str) -> Option<BoxFuture<'static, Result<String>>>;
+    /// Whether `raw` is written as a reference this resolver knows (`op://…`), whether or not it would read it now
+    /// (its switch off): a caller that caches what's stored leaves such a value to be read at each launch instead.
+    fn claims(&self, _raw: &str) -> bool {
+        false
+    }
+}
+
+/// Whether a stored value is a vault reference (`kernel.secrets.resolve@1`'s `claims`), read or not.
+pub fn is_reference(ctx: &Ctx, raw: &str) -> bool {
+    ctx.contributions(&SECRET_RESOLVER).iter().any(|r| r.claims(raw))
+}
+
+pub const SECRET_RESOLVER: crate::Point<dyn SecretResolver> = crate::Point::new("kernel.secrets.resolve", 1);
+
+/// What a stored value stands for: the value a vault reference points to, read through `kernel.secrets.resolve@1`,
+/// or `raw` itself. `None` for a reference nothing reads right now (vaults switched off): a launch or an outgoing call
+/// treats it as unset, never sends the reference itself as if it were the value. For the moment a process starts or a
+/// value is sent; a screen that shows what's stored uses `get`.
+pub async fn reveal_value(ctx: &Ctx, raw: String) -> Result<Option<String>> {
+    let mut claimed = false;
+    for r in ctx.contributions(&SECRET_RESOLVER) {
+        if let Some(read) = r.resolve(&raw) {
+            return read.await.map(Some);
+        }
+        claimed |= r.claims(&raw);
+    }
+    Ok((!claimed).then_some(raw))
+}
+
+/// `secrets.get(key)` with a vault reference read ([`reveal_value`]): what a launch or an outgoing call uses. Additive
+/// (2026-12-06, ADR-0190).
+pub async fn reveal(ctx: &Ctx, key: &str) -> Result<Option<String>> {
+    match secrets(ctx)?.get(key).await? {
+        Some(raw) => reveal_value(ctx, raw).await,
+        None => Ok(None),
+    }
+}
+
 pub fn net(ctx: &Ctx) -> Result<NetService> {
     ctx.service::<NetService>().map(|s| (*s).clone())
 }

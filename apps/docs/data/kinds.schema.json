@@ -1472,6 +1472,10 @@
           "description": "Crew tint: with the crew rail, the task list takes a very light tint of the colour of the member you pick.",
           "type": "boolean"
         },
+        "devices.on": {
+          "description": "Devices: show a live iOS Simulator (Xcode and Node), Android emulator or Android phone (adb) in Design mode; installs serve-sim or scrcpy-server the first time",
+          "type": "boolean"
+        },
         "events.sinks": {
           "description": "Event sinks"
         },
@@ -1610,6 +1614,15 @@
           ],
           "type": "string"
         },
+        "runtime.keepRunning": {
+          "description": "Keep agents running between follow-ups: a task's harness stays up after its turn and takes the next one at once, until the task is done, archived or waits on a schedule (ADR-0183)",
+          "type": "boolean"
+        },
+        "runtime.keepRunningMax": {
+          "description": "How many agents may stay running between follow-ups at once; past it, the one idle longest stops",
+          "minimum": 1.0,
+          "type": "integer"
+        },
         "runtime.launch": {
           "description": "New task's last pick: { agent, models: { <harness>: model }, labels: { <harness>: name }, efforts: { <harness>: level } } (v1 defaults.agent / models / efforts); a task that names no harness runs on its agent"
         },
@@ -1661,6 +1674,10 @@
         },
         "runtime.watch": {
           "description": "Watch agents work: agents may open what they built in wisp's browser to check it",
+          "type": "boolean"
+        },
+        "secrets.enabled": {
+          "description": "Secrets from a vault and secret requests: agents may ask for a secret on a private card, and op:// references are read from 1Password when a process starts",
           "type": "boolean"
         },
         "settings.chatThinking": {

@@ -28,6 +28,19 @@
 	<dict>
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
+		<!-- a wisp Grid on this Mac while developing (`wisp grid dev`): its computers answer
+		     over plain http on subdomains of localhost, which local networking doesn't cover (only
+		     localhost itself and IP addresses); Android's network_security_config allows the same -->
+		<key>NSExceptionDomains</key>
+		<dict>
+			<key>localhost</key>
+			<dict>
+				<key>NSIncludesSubdomains</key>
+				<true/>
+				<key>NSExceptionAllowsInsecureHTTPLoads</key>
+				<true/>
+			</dict>
+		</dict>
 	</dict>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>wisp connects to your computers on this network over SSH.</string>

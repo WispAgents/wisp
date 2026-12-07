@@ -98,4 +98,13 @@
   [data-kit='ds-start-row'] > [data-kit='input'] { flex: 1; min-width: 0; }
   [data-kit='ds-start-row'] > [data-kit='button'] { flex: none; }
   [data-kit='ds-start-said'] { margin: 0; color: var(--faint); font-size: 12.5px; line-height: 1.5; }
+  [data-kit='ds-target'] { flex: none; display: flex; align-items: center; }
+  [data-kit='ds-devbar'] { flex: 1; min-width: 0; display: flex; align-items: center; gap: 2px; overflow: hidden; }
+  /* a device's screen (app/DeviceScreen.tsx, ADR-0188): the stream turned to how it's held, a phone's rounded corners */
+  [data-kit='dv'] { flex: 1; min-width: 0; min-height: 0; display: flex; align-items: center; justify-content: center; }
+  [data-kit='dv-screen'] { position: relative; flex: none; width: var(--dv-w); height: var(--dv-h); overflow: hidden; border-radius: 28px; background: var(--term-bg); box-shadow: var(--shadow-3); touch-action: none; user-select: none; cursor: default; }
+  [data-kit='dv-screen']:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  [data-kit='dv-screen'][data-tool] { cursor: crosshair; }
+  [data-kit='dv-frame'] { position: absolute; left: 50%; top: 50%; width: var(--dv-fw); height: var(--dv-fh); transform: translate(-50%, -50%) rotate(var(--dv-turn)); pointer-events: none; }
+  [data-kit='dv-area'] { position: absolute; left: var(--dv-l); top: var(--dv-t); width: var(--dv-aw); height: var(--dv-ah); border: 2px solid var(--accent); border-radius: 4px; background: color-mix(in srgb, var(--accent) 14%, transparent); pointer-events: none; }
 }

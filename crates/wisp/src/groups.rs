@@ -19,10 +19,11 @@ pub struct Where {
     pub user_home: PathBuf,
 }
 
-pub const DEFAULT: [&str; 55] = [
+pub const DEFAULT: [&str; 57] = [
     "cli",
     "events",
     "threads",
+    "secrets",
     "resources",
     "workflows",
     "factory",
@@ -75,13 +76,14 @@ pub const DEFAULT: [&str; 55] = [
     "termctx",
     "sandbox",
     "computer",
+    "devices",
 ];
 /// A grid box serves the web frontend only (ADR-0024).
 pub const BOX_OFF: [&str; 3] = ["machines", "update", "cli"];
 /// A team's hub box (ADR-0148 §8): a box that keeps machines, so its sandboxes are peers it reaches. People there still
 /// can't (every box and hub set denies `machines:*`); only plugins, on their own grants.
 pub const HUB_OFF: [&str; 2] = ["update", "cli"];
-pub const HEADLESS: [&str; 17] = [
+pub const HEADLESS: [&str; 18] = [
     "cli",
     "resources",
     "workflows",
@@ -99,6 +101,7 @@ pub const HEADLESS: [&str; 17] = [
     "git",
     "worktrees",
     "mcp",
+    "secrets",
 ];
 pub const MINIMAL: [&str; 5] = ["cli", "resources", "settings", "runtime", "claude"];
 
@@ -198,6 +201,8 @@ fn add(g: PluginGroup, name: &str, at: &Where) -> PluginGroup {
         "events" => g.add(wisp_events::EventsPlugin),
         #[cfg(feature = "threads")]
         "threads" => g.add(wisp_threads::ThreadsPlugin),
+        #[cfg(feature = "secrets")]
+        "secrets" => g.add(wisp_secrets::SecretsPlugin),
         #[cfg(feature = "termctx")]
         "termctx" => g.add(wisp_termctx::TermctxPlugin),
         #[cfg(feature = "grid-client")]
@@ -212,6 +217,8 @@ fn add(g: PluginGroup, name: &str, at: &Where) -> PluginGroup {
         "sandbox" => g.add(wisp_sandbox::SandboxPlugin::default()),
         #[cfg(feature = "computer")]
         "computer" => g.add(wisp_computer::ComputerPlugin),
+        #[cfg(feature = "devices")]
+        "devices" => g.add(wisp_devices::DevicesPlugin),
         #[cfg(feature = "later")]
         "later" => g.add(wisp_later::LaterPlugin),
         #[cfg(feature = "budget")]
@@ -302,6 +309,7 @@ pub fn in_build(name: &str) -> bool {
         "machines" => cfg!(feature = "machines"),
         "events" => cfg!(feature = "events"),
         "threads" => cfg!(feature = "threads"),
+        "secrets" => cfg!(feature = "secrets"),
         "termctx" => cfg!(feature = "termctx"),
         "grid-client" => cfg!(feature = "grid-client"),
         "crew" => cfg!(feature = "crew"),
@@ -309,6 +317,7 @@ pub fn in_build(name: &str) -> bool {
         "history" => cfg!(feature = "history"),
         "sandbox" => cfg!(feature = "sandbox"),
         "computer" => cfg!(feature = "computer"),
+        "devices" => cfg!(feature = "devices"),
         "later" => cfg!(feature = "later"),
         "budget" => cfg!(feature = "budget"),
         "router" => cfg!(feature = "router"),

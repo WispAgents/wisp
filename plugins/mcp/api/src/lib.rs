@@ -195,7 +195,12 @@ pub struct ToolContribution {
     /// hidden from a capped task (a courtesy: the capability set refuses anyway)
     pub capped_off: bool,
     pub run: ToolFn,
+    /// Offered only while this says so (a tool behind its plugin's switch, ADR-0190); None: always. Read each time a
+    /// tool list is made, so it must be cheap (a setting read). Additive (2026-12-06).
+    pub shown: Option<Shown>,
 }
+
+pub type Shown = Arc<dyn Fn(&Ctx) -> bool + Send + Sync>;
 
 impl std::fmt::Debug for ToolContribution {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
