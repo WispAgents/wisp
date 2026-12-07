@@ -502,3 +502,36 @@ What the code does where this ADR left a choice open:
   sign in, its pin read from its log after a first empty read, listed as this computer's, deleted (twice: no error),
   and a foreign id refused; a group that fails to pull deleted and said; teardown keeping a group that holds something
   else and deleting an empty one; the CLI's profile found. No Azure account was used.
+
+### How wave 3's Vercel provider is built
+
+- **`wisp.sandbox-vercel`** (`plugins/sandbox-vercel/{core,host}`) calls Vercel's REST API (`api.vercel.com`) itself,
+  the same routes `@vercel/sandbox` 5.2 calls (read from its published client), through the kernel's `Net`: no SDK,
+  no CLI. `onStartup`, like the others.
+- **Credentials:** one access token (`token`, a secret field), sent only as the bearer. An optional `team` (its
+  `team_…` id, sent as `teamId`, or its slug, sent as `slug`); the token's own account when empty. `detect` offers
+  nothing: the Vercel CLI's sign-in is itself a secret, so the token is always pasted.
+- **Setup**, idempotent: who the token is and the plan (`/v2/user`, or the team), and the project (`wisp-sandboxes`
+  unless named: read by name, made with `POST /v11/projects` when missing). `bootstrap_state` keeps the team, project,
+  its id and the plan; another team or project must be set up again. The project stays at teardown (it costs nothing
+  and may hold more than wisp's).
+- **A sandbox** is `POST /v3/sandboxes` named `wisp-sb-<id>`: only port 4477, `persistent: false`, vCPUs for the spec
+  (1/2/4/8, 2 GB each, 2 unless it says), `env` = `CreateSpec::env()` only, tags `wisp-managed`/`wisp-host`/
+  `wisp-sandbox`/`wisp-name` (Vercel takes 5 at most), and a `timeout` that ends it at its deadline (at least 5 min,
+  at most the plan's cap: 45 min on Hobby, 5 h otherwise; an unknown plan gets 5 h and Vercel's refusal, said). Once
+  its session runs, one detached command (`POST /v2/sandboxes/sessions/<s>/cmd`, no `wait`) runs `sh -c`: `wisp` from
+  the image when it has one, else this host's exact `wisp-agents` version from npm into `$HOME/.wisp-agents` (no
+  sudo; the version is filtered to `[A-Za-z0-9.+-]`), then `exec wisp serve --port 4477`. The endpoint is the route's
+  `https://<sub>.vercel.run` (only that suffix is taken: an answer can't point the host elsewhere); Vercel's edge
+  serves its TLS, so there is no pin. wisp.sandbox's health wait covers the install. A session that fails or ends as
+  it starts says Vercel's status and reason, and the sandbox is deleted.
+- **Choices against §6.3:** no image copied into Vercel's registry: the default is Vercel's own
+  `vercel/sandbox/universal` (Node 24) and wisp is installed at start (about 20 s more per sandbox; a VCR image with
+  `wisp` in it skips that, `image` takes one). No sleep/wake with Drive snapshots yet (`caps.sleep_wake` false). The
+  plan guard is the timeout cap and the status line, not a refusal.
+- **Only wisp's own sandboxes are touched:** `remove`/`probe` take only `wisp-sb-<lowercase alnum>`, the list asks for
+  `namePrefix=wisp-sb-` and keeps only those tagged `wisp-managed`; a list cursor with odd characters isn't sent.
+- **Tested** against a fake Vercel: setup reading the plan and making the project once; a sandbox made with nothing
+  secret (the token never in a body), wisp started only once its session runs with this version, reached at its
+  `vercel.run` route, listed, torn down and probed gone, a foreign name refused; a failed start deleted and said;
+  Hobby's 45-minute cap; no setup or a moved team said. No Vercel account was used.

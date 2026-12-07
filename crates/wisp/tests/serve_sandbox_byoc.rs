@@ -145,6 +145,15 @@ async fn a_sandbox_provider_creates_claims_seeds_runs_and_drops_without_a_grid_a
         .unwrap_or_else(|| panic!("azure is a provider: {providers}"));
     assert_eq!(azure["selfTls"], true, "{azure}");
     assert!(azure["fields"].as_array().unwrap().iter().any(|f| f["key"] == "client_secret" && f["secret"] == true), "{azure}");
+    // and Vercel Sandbox, whose edge serves HTTPS: no pin, its token a secret field (ADR-0192 §6.3)
+    let vercel = providers["providers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["id"] == "vercel")
+        .unwrap_or_else(|| panic!("vercel is a provider: {providers}"));
+    assert!(vercel.get("selfTls").is_none(), "{vercel}");
+    assert!(vercel["fields"].as_array().unwrap().iter().any(|f| f["key"] == "token" && f["secret"] == true), "{vercel}");
     api.cmd("sandbox.dest.add", json!({ "name": "local", "provider": "docker" })).await;
     let setup = api.cmd("sandbox.dest.setup", json!({ "name": "local" })).await;
     let steps = setup["steps"].as_array().unwrap();

@@ -4145,6 +4145,7 @@ dependencies = [
  "wisp-sandbox-azure",
  "wisp-sandbox-docker",
  "wisp-sandbox-gcp",
+ "wisp-sandbox-vercel",
  "wisp-secrets",
  "wisp-secrets-api",
  "wisp-settings",
@@ -6105,6 +6106,26 @@ dependencies = [
  "serde_json",
  "url",
  "wisp-cloudsign",
+ "wisp-sandbox-api",
+]
+
+[[package]]
+name = "wisp-sandbox-vercel"
+version = "1.0.0-alpha.31"
+dependencies = [
+ "serde_json",
+ "tokio",
+ "tracing",
+ "wisp-kernel",
+ "wisp-sandbox-api",
+ "wisp-sandbox-vercel-core",
+]
+
+[[package]]
+name = "wisp-sandbox-vercel-core"
+version = "1.0.0-alpha.31"
+dependencies = [
+ "serde_json",
  "wisp-sandbox-api",
 ]
 
