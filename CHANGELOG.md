@@ -19,6 +19,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   checked when they arrive. A sandbox can serve its own TLS, and wisp then trusts only that sandbox's certificate.
   A sandbox's wisp keeps other processes in the box out of its memory, and refuses to start without its claim
   (ADR-0192).
+- **Sandboxes on your own Cloudflare account (off by default).** With `sandbox.byoc` on, add a Cloudflare destination
+  with an API token, set it up once (it uploads a small router Worker), and `/sandbox` runs the task in a Cloudflare
+  container in your account, ended at its deadline even with your computer off (ADR-0192).
 - **Sandboxes on your own Vercel team (off by default).** With `sandbox.byoc` on, add a Vercel destination with an
   access token, set it up once, and `/sandbox` runs the task in a Vercel Sandbox microVM in your team, ended by Vercel
   at its deadline (ADR-0192).

@@ -535,3 +535,48 @@ What the code does where this ADR left a choice open:
   secret (the token never in a body), wisp started only once its session runs with this version, reached at its
   `vercel.run` route, listed, torn down and probed gone, a foreign name refused; a failed start deleted and said;
   Hobby's 45-minute cap; no setup or a moved team said. No Vercel account was used.
+
+### How wave 3's Cloudflare provider is built
+
+- **`wisp.sandbox-cloudflare`** (`plugins/sandbox-cloudflare/{core,host}`) calls Cloudflare's v4 API itself, in the
+  shapes wrangler 4.171 sends (read from its published bundle), through the kernel's `Net`: no wrangler run.
+  `onStartup`, like the others. Its manifest reaches only `api.cloudflare.com` and `wisp-sandbox-router.*.workers.dev`.
+- **Credentials:** one API token (`api_token`, a secret field). The account is the token's only one, or the named
+  `account_id` when it reaches several. `detect` offers nothing (wrangler's sign-in is itself a secret).
+- **The router's control secret** (`WISP_ROUTER_SECRET`) is HMAC-SHA256 of the account under the token, made again
+  whenever needed and never kept: no secret sits in `bootstrap_state`, and a new token means setting up again (the
+  router answers 401, which says so).
+- **Setup**, idempotent and in §6.2's order: the account; its `workers.dev` subdomain (none registered yet is said
+  with where to pick one); the router Worker uploaded as wrangler does (multipart, `main_module`, two
+  `durable_object_namespace` bindings, the secret as a `secret_text` binding, `containers: [{class_name: WispBox}]`,
+  and the `new_sqlite_classes` migration `wisp-v1` only while the script doesn't carry that tag) and its
+  `workers.dev` route on; the router's `WispBox` namespace; then the container application `wisp-sandbox`
+  (`instances: 0`, `max_instances: 20`, the image and instance type, `durable_objects.namespace_id`), changed when the
+  destination's image differs. `bootstrap_state` keeps the account, router address, namespace, application and image;
+  a router address not of the form `https://wisp-sandbox-router.<sub>.workers.dev` is refused.
+- **The router Worker** (`core/src/router.js`, embedded): each sandbox is a `WispBox` Durable Object named by its id,
+  holding one container started with `ctx.container.start({env, enableInternet: true})` and a 6-hour inactivity
+  timeout; an alarm every 5 minutes ends it at its deadline (with this computer off too). A `WispList` object keeps
+  which sandboxes exist (Durable Objects can't be listed). `/sb/<id>/…` goes to that object's `fetch`, which passes it
+  to the container's port 4477 minus the prefix; `/_wisp/{create,remove,list,state/<id>}` needs the control secret
+  (compared in constant time) and reaches the objects by RPC only, so a sandbox's own traffic can't call them.
+- **A sandbox:** `POST <router>/_wisp/create` with its id, host, name, deadline and `CreateSpec::env()` only; the host
+  polls `state` until the router says its container runs (60 s), and the endpoint is `<router>/sb/<id>` (Cloudflare's
+  TLS: no pin; wisp.sandbox's health wait covers the image pull). A container that stops as it starts is ended and
+  said. **wisp.sandbox's transport keeps an endpoint's path** for this (`http::target`; `endpoint_refusal` takes only
+  plain path segments: no query, fragment, `%`, `.` or `..`).
+- **Choices against §6.2:** the application uses the `default` scheduling policy, which pulls a public Docker Hub image
+  as §6.2 says; wrangler now calls it legacy and moves Durable Object containers to the `durable_object` policy, which
+  only takes a digest-pinned image in Cloudflare's own registry. Moving there means copying the image into
+  `registry.cloudflare.com` at setup (a follow-up, with `refresh_image`). The container size is the application's
+  (`instance_type`, `standard-3` unless named), not per sandbox. No sleep/wake (disk is gone when a container stops).
+  The default image waits on the Docker Hub push (`DOCKERHUB_USERNAME`/`DOCKERHUB_TOKEN`).
+- **Only wisp's own sandboxes are touched:** ids are lowercase alphanumerics both in the host and in the router.
+  Teardown ends this computer's sandboxes, then, when no other computer's are left, deletes the application and the
+  router (its Durable Objects with it).
+- **Tested** against a fake Cloudflare that is also the router: setup in order (router before namespace before
+  application), once (no second application, the migration sent once), the router's secret made from the token and
+  never kept; a sandbox started through the router only, with the token never in a body, listed, refused for a foreign
+  id, removed and probed gone; a container that stops as it starts ended and said; a changed token and a forged router
+  address said; teardown keeping the application while another computer's sandbox is left. `router.js` passes
+  `node --check`; it hasn't run on Cloudflare yet. No Cloudflare account was used.

@@ -108,6 +108,11 @@ pub fn endpoint_refusal(endpoint: &str, local: bool, host_port: u16) -> Option<S
         return Some(format!("{endpoint} isn't an http(s) address."));
     };
     let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    // a path is kept (a router's `/sb/<id>`, ADR-0192 §6.2): plain segments only, no query, no fragment
+    let path = &rest[authority.len()..];
+    if path.contains(['?', '#', '%', '\\']) || path.split('/').any(|seg| seg == "." || seg == "..") {
+        return Some(format!("{endpoint} has a path wisp won't follow (only plain segments, no query)."));
+    }
     if authority.is_empty() || authority.contains('@') {
         return Some(format!("{endpoint} has no host (or carries a user)."));
     }
@@ -227,6 +232,10 @@ mod tests {
         assert!(endpoint_refusal("http://sb.example.com", false, 4477).is_some(), "plain http off this computer");
         assert!(endpoint_refusal("https://sb.example.com", true, 4477).is_some(), "a local one is loopback only");
         assert_eq!(endpoint_refusal("https://wisp-sb-1.a.run.app", false, 4477), None);
+        assert_eq!(endpoint_refusal("https://wisp-sandbox-router.acme.workers.dev/sb/0123abcd", false, 4477), None, "a router's path");
+        assert!(endpoint_refusal("https://r.acme.workers.dev/sb/../admin", false, 4477).is_some());
+        assert!(endpoint_refusal("https://r.acme.workers.dev/sb/x?y=1", false, 4477).is_some());
+        assert!(endpoint_refusal("https://r.acme.workers.dev/sb/%2e%2e", false, 4477).is_some());
         assert_eq!(endpoint_refusal("https://203.0.113.9:4477", false, 4477), None);
         assert!(endpoint_refusal("https://user@sb.example.com", false, 4477).is_some());
         assert!(endpoint_refusal("ftp://sb.example.com", false, 4477).is_some());

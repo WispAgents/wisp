@@ -154,6 +154,15 @@ async fn a_sandbox_provider_creates_claims_seeds_runs_and_drops_without_a_grid_a
         .unwrap_or_else(|| panic!("vercel is a provider: {providers}"));
     assert!(vercel.get("selfTls").is_none(), "{vercel}");
     assert!(vercel["fields"].as_array().unwrap().iter().any(|f| f["key"] == "token" && f["secret"] == true), "{vercel}");
+    // and Cloudflare Containers behind its router Worker: no pin, its API token a secret field (ADR-0192 §6.2)
+    let cf = providers["providers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["id"] == "cloudflare")
+        .unwrap_or_else(|| panic!("cloudflare is a provider: {providers}"));
+    assert!(cf.get("selfTls").is_none(), "{cf}");
+    assert!(cf["fields"].as_array().unwrap().iter().any(|f| f["key"] == "api_token" && f["secret"] == true), "{cf}");
     api.cmd("sandbox.dest.add", json!({ "name": "local", "provider": "docker" })).await;
     let setup = api.cmd("sandbox.dest.setup", json!({ "name": "local" })).await;
     let steps = setup["steps"].as_array().unwrap();
