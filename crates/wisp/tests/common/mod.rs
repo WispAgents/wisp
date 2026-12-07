@@ -132,7 +132,20 @@ fn build_unlocked() {
     }
     let target = dir.parent().unwrap();
     let mut cmd = Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".into()));
-    cmd.args(["build", "--quiet", "-p", "wisp-testkit", "--bin", "wisp-fake-agent", "--bin", "wisp-fake-gh", "--target-dir"]).arg(target);
+    cmd.args([
+        "build",
+        "--quiet",
+        "-p",
+        "wisp-testkit",
+        "--bin",
+        "wisp-fake-agent",
+        "--bin",
+        "wisp-fake-gh",
+        "--bin",
+        "wisp-fake-op",
+        "--target-dir",
+    ])
+    .arg(target);
     if dir.ends_with("release") {
         cmd.arg("--release");
     }
@@ -203,6 +216,18 @@ fn place_fakes(out: &Path, build: bool) -> (PathBuf, PathBuf) {
     lock.unlock().unwrap();
     assert!(agent.is_file() && gh.is_file(), "{} and {} after the build", agent.display(), gh.display());
     (agent, gh)
+}
+
+/// The fake 1Password CLI (`wisp-fake-op`, ADR-0190) copied to `dir/op`, built with the other fakes; its path.
+#[allow(dead_code)]
+pub fn install_fake_op(dir: &Path) -> PathBuf {
+    let _ = fake_bins();
+    let x = std::env::consts::EXE_SUFFIX;
+    std::fs::create_dir_all(dir).unwrap();
+    let dst = dir.join(format!("op{x}"));
+    let _built = built_lock();
+    std::fs::copy(bin_dir().join(format!("wisp-fake-op{x}")), &dst).unwrap();
+    dst
 }
 
 /// Puts the fakes in `dir` under the CLIs' names (`claude`, `gh`, …).
@@ -292,8 +317,13 @@ pub fn start_with(dir: &Path, env: &[(&str, &str)]) -> (Serve, u16) {
 /// was already running to detect its harness, which Windows refuses (Access is denied). The last server's address
 /// goes with it, so the new one's is the one read. `serve` (kept, `keep: true`) must be dropped first.
 pub fn restart(dir: &Path) -> (Serve, u16) {
+    restart_with(dir, &[])
+}
+
+/// [`restart`] with the same extra environment the first server had (its fakes' records, a fake tool's path).
+pub fn restart_with(dir: &Path, env: &[(&str, &str)]) -> (Serve, u16) {
     let _ = std::fs::remove_file(dir.join("home").join("server.json"));
-    spawn(dir, &[])
+    spawn(dir, env)
 }
 
 fn spawn(dir: &Path, env: &[(&str, &str)]) -> (Serve, u16) {

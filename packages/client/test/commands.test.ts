@@ -178,6 +178,21 @@ test('pending commands survive a reload: the overlay is back on first paint and 
   assert.deepEqual(await persist.entries('pending'), [], 'the answer clears it from disk');
 });
 
+test('a secret command is sent but never written to disk, and its value is in no dedupe key (ADR-0190)', async () => {
+  const persist = memoryPersist();
+  const first = await setup(persist, { connect: false });
+  const provide = defineCommand<{ peer: string; value: string }>({ id: 'secrets.provide', owner: (a) => a.peer, wire: (a) => ({ value: a.value }), optimistic: 'none', pending: 'the Provide button', secret: true });
+  void first.commands.run(provide, { peer: A, value: 'vcp_typed_value_42' });
+  void first.commands.run(provide, { peer: A, value: 'vcp_typed_value_42' });
+  await settle();
+  assert.deepEqual(await persist.entries('pending'), [], 'nothing kept for a reload');
+  first.conn().push(welcome());
+  await settle();
+  const sent = first.mutates();
+  assert.equal(sent.length, 2, 'each press is its own run: no key made of the value joins them');
+  assert.deepEqual(sent[0]?.args, { value: 'vcp_typed_value_42' }, 'the peer still gets it');
+});
+
 test('a peer without the feature refuses the command at once, with the reason, and sends nothing', async () => {
   const { commands, mutates, errors } = await setup();
   const crew = defineCommand<{ peer: string }>({ id: 'crew.hire', owner: (a) => a.peer, optimistic: 'none', pending: 'the crew.hire control', feature: { plugin: 'wisp.crew', label: 'Crew' } });

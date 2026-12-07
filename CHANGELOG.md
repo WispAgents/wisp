@@ -7,6 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **Secrets from 1Password, and secret requests from agents** (Settings → Secrets, off by default). Store `op://vault/item/field` references instead of keys; wisp reads them through 1Password's `op` (the desktop app, or a service-account token on a headless box) only when it starts a process. An agent can ask for a secret with the `secret_request` tool: the task shows *Asks for NAME*, you type it or pick a 1Password item, and the agent gets it as a private file and in its environment. The value never lands in the task's history, logs or shares: whatever the agent prints of it shows as `[secret NAME]`. Also `wisp secret ls|status|provide|decline` and `wisp secret set NAME op://…`.
 - **Keep agents running between follow-ups** (Settings → General, off by default). A task's agent stays up after its
   answer and takes your next message at once, instead of starting again and reconnecting its MCP servers each time
   (1.7 s or more before Claude Code says anything, measured). It stops when you mark the task done, archive or delete

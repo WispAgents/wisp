@@ -4139,6 +4139,8 @@ dependencies = [
  "wisp-runtime",
  "wisp-runtime-api",
  "wisp-sandbox",
+ "wisp-secrets",
+ "wisp-secrets-api",
  "wisp-settings",
  "wisp-share",
  "wisp-share-api",
@@ -5940,6 +5942,43 @@ version = "1.0.0-alpha.30"
 dependencies = [
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "wisp-secrets"
+version = "1.0.0-alpha.30"
+dependencies = [
+ "serde_json",
+ "tokio",
+ "tracing",
+ "wisp-envmask",
+ "wisp-kernel",
+ "wisp-mcp-api",
+ "wisp-proc",
+ "wisp-runtime-api",
+ "wisp-secrets-api",
+ "wisp-secrets-core",
+ "wisp-store",
+ "wisp-testkit",
+]
+
+[[package]]
+name = "wisp-secrets-api"
+version = "1.0.0-alpha.30"
+dependencies = [
+ "serde",
+ "serde_json",
+ "ts-rs",
+ "wisp-kernel",
+]
+
+[[package]]
+name = "wisp-secrets-core"
+version = "1.0.0-alpha.30"
+dependencies = [
+ "serde_json",
+ "wisp-secrets-api",
+ "wisp-testkit",
 ]
 
 [[package]]

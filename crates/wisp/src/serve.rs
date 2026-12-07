@@ -152,6 +152,7 @@ fn snapshot_sources() -> Vec<wisp_api::v2_store::TopicSource> {
         }))
         .chain(goal_sources())
         .chain(threads_sources())
+        .chain(secrets_sources())
         .collect()
 }
 
@@ -251,6 +252,24 @@ fn threads_sources() -> Vec<wisp_api::v2_store::TopicSource> {
         ]
     }
     #[cfg(not(feature = "threads"))]
+    {
+        Vec::new()
+    }
+}
+
+/// wisp.secrets' requests on their task's topic (ADR-0190): a first look at a task has its secret cards (waiting,
+/// provided, declined), and a later answer's patch has its row to land on.
+fn secrets_sources() -> Vec<wisp_api::v2_store::TopicSource> {
+    #[cfg(feature = "secrets")]
+    {
+        vec![wisp_api::v2_store::TopicSource {
+            kind: wisp_secrets_api::REQUEST_KIND,
+            key: "id",
+            matches: |t| t.starts_with("session:"),
+            query: |t| wisp_store::Query::new().eq("task_id", t.trim_start_matches("session:")).asc("at"),
+        }]
+    }
+    #[cfg(not(feature = "secrets"))]
     {
         Vec::new()
     }

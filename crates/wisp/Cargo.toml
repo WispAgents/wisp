@@ -17,7 +17,7 @@ path = "src/main.rs"
 # scripts that name it.
 default = ["proc", "all-plugins"]
 full = ["default"]
-all-plugins = ["cli", "events", "threads", "resources", "workflows", "factory", "share", "history", "settings", "runtime", "claude", "codex", "cursor", "opencode", "copilot", "grok", "antigravity", "acp", "accounts", "git", "worktrees", "ship", "review", "risk", "issues", "terminal", "lsp", "machine", "machines", "grid-client", "crew", "goal", "later", "budget", "router", "automations", "learn", "channels", "telegram", "slack", "discord", "github", "email", "ntfy", "push", "mcp", "connectors", "stuff", "plugins", "telemetry", "posthog", "update", "termctx", "sandbox", "computer", "devices"]
+all-plugins = ["cli", "events", "threads", "secrets", "resources", "workflows", "factory", "share", "history", "settings", "runtime", "claude", "codex", "cursor", "opencode", "copilot", "grok", "antigravity", "acp", "accounts", "git", "worktrees", "ship", "review", "risk", "issues", "terminal", "lsp", "machine", "machines", "grid-client", "crew", "goal", "later", "budget", "router", "automations", "learn", "channels", "telegram", "slack", "discord", "github", "email", "ntfy", "push", "mcp", "connectors", "stuff", "plugins", "telemetry", "posthog", "update", "termctx", "sandbox", "computer", "devices"]
 proc = ["dep:wisp-proc"]
 cli = ["dep:wisp-cli"]
 resources = ["dep:wisp-resources"]
@@ -51,6 +51,7 @@ machine = ["dep:wisp-machine"]
 machines = ["dep:wisp-machines"]
 events = ["dep:wisp-events"]
 threads = ["dep:wisp-threads"]
+secrets = ["dep:wisp-secrets"]
 termctx = ["dep:wisp-termctx"]
 grid-client = ["dep:wisp-grid-client"]
 crew = ["dep:wisp-crew"]
@@ -131,6 +132,8 @@ wisp-machine = { path = "../../plugins/machine/host", optional = true }
 wisp-machines = { path = "../../plugins/machines/host", optional = true }
 wisp-events = { path = "../../plugins/events/host", optional = true }
 wisp-threads = { path = "../../plugins/threads/host", optional = true }
+wisp-secrets = { path = "../../plugins/secrets/host", optional = true }
+wisp-secrets-api.workspace = true
 wisp-threads-core.workspace = true
 wisp-termctx = { path = "../../plugins/termctx/host", optional = true }
 wisp-termctx-core.workspace = true

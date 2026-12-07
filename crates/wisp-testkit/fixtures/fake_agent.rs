@@ -10,6 +10,8 @@
 //!   `FAKE_FAIL=1`      exit 1 with an error on stderr, no result
 //!   `FAKE_LIMIT_ONCE`  a file: the first run with a prompt hits a usage limit (stderr, exit 1); later runs work
 //!   `FAKE_DELAY` / `FAKE_LINGER`  ms to wait before answering / after the result
+//!   `FAKE_ENV_NAME`    a variable's name: each record has its value in this run's environment as `envSeen` (a
+//!                      secret a task was given reaches its process: ADR-0190)
 //!   `FAKE_GATE`        directory; a run whose prompt is `gate <name> …` (or has a `\n\ngate <name>` paragraph) waits
 //!                      until the file `<dir>/<name>` exists: the test holds the turn running until it creates it
 //!   `FAKE_GATE_ALL`    a gate name: every run (no prompt prefix needed, e.g. one a Slack message started) waits on it
@@ -248,7 +250,7 @@ fn record(name: &str, argv: &[String], prompt: &str) {
     let live = Path::new(&dir).join("live").join(format!("{name}.{}.{nanos}", std::process::id()));
     // taken before the record is written: a test that reads the record finds the lock held while this runs
     hold_live(&live);
-    let line = json!({ "argv": argv, "stdin": prompt, "cwd": std::env::current_dir().ok(), "pid": std::process::id(), "live": live, "codexHome": env("CODEX_HOME"), "subagentModel": env("CLAUDE_CODE_SUBAGENT_MODEL"), "mcpConfig": mcp_config(argv), "mcpEnv": mcp_env(argv) });
+    let line = json!({ "argv": argv, "stdin": prompt, "cwd": std::env::current_dir().ok(), "pid": std::process::id(), "live": live, "codexHome": env("CODEX_HOME"), "subagentModel": env("CLAUDE_CODE_SUBAGENT_MODEL"), "mcpConfig": mcp_config(argv), "mcpEnv": mcp_env(argv), "envSeen": env("FAKE_ENV_NAME").and_then(|n| env(&n)) });
     if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(Path::new(&dir).join(format!("{name}.jsonl"))) {
         // one write per line: `writeln!` may split a long argv line, and a reader would see half of it
         let _ = f.write_all(format!("{line}\n").as_bytes());

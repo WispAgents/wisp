@@ -35,8 +35,9 @@ pub(crate) async fn reveal(ctx: &Ctx, id: &str, env: &BTreeMap<String, String>) 
         if !may_read(id, name) {
             continue;
         }
-        if let Some(s) = &s
-            && let Ok(Some(val)) = s.get(name).await
+        // a stored vault reference (op://…) is read now, at launch (ADR-0190); one that can't be read leaves it unset
+        if s.is_some()
+            && let Ok(Some(val)) = wisp_kernel::services::reveal(ctx, name).await
         {
             out.insert(k.clone(), val);
         }

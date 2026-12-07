@@ -10,7 +10,7 @@ use wisp_runtime_api::events::{
     SessionChanged, SessionCreated, SessionDeleted, TurnActivity, TurnEnded, TurnFinished, TurnHeld, TurnLimits, TurnStarted,
 };
 use wisp_runtime_api::hooks::BeforeRunCtx;
-use wisp_runtime_api::points::{AfterTurn, BlockType, PromptPart, RunPart, SummaryField, TurnOutcome};
+use wisp_runtime_api::points::{AfterTurn, BlockType, PromptPart, Redact, RunPart, SummaryField, TurnOutcome};
 
 /// An event, published by the kernel after the write that caused it committed.
 #[derive(Debug, Clone, PartialEq)]
@@ -104,6 +104,10 @@ pub trait Host: Send + Sync + 'static {
         Vec::new()
     }
     fn outcomes(&self) -> Vec<Arc<dyn TurnOutcome>> {
+        Vec::new()
+    }
+    /// What hides a task's secrets in its harness's output (`runtime.redact@1`, ADR-0190).
+    fn redactors(&self) -> Vec<Arc<dyn Redact>> {
         Vec::new()
     }
     /// Another plugin's command, through its id (a My Stuff mention's `stuff.describe`). Unavailable in tests.

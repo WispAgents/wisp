@@ -256,6 +256,7 @@ fn mcp_tool() -> wisp_mcp_api::ToolContribution {
         audience: wisp_mcp_api::Audience::Both,
         read_only: true,
         capped_off: false,
+        shown: None,
         run: Arc::new(|ctx, call, tc| {
             Box::pin(async move {
                 Ok(match ctx.run_json(&call, "events.tail", tc.args).await {
