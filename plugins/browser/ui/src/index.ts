@@ -3,7 +3,7 @@
 import { lazy } from 'solid-js';
 import { defineExtension, type PluginUiDef } from '@wisp/shell';
 import { anyAsking } from './gate.ts';
-import { catalogue } from './i18n.ts';
+import { catalogue } from './i18n/catalogue.ts';
 
 const ui: PluginUiDef = {
   id: 'wisp.browser',
