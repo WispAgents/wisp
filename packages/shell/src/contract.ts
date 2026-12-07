@@ -4,7 +4,7 @@
 // use exactly this API (no private API for first-party code, plan §6.0.3).
 
 import type { Component, JSX } from 'solid-js';
-import type { Client, PluginClient, Nav, Intent, Readable } from '@wisp/client';
+import type { Client, PluginClient, Nav, Intent, Readable, Side } from '@wisp/client';
 import type { IconName, MenuEntry, Toaster } from '@wisp/ui';
 import type { Platform } from './platform/types.ts';
 
@@ -101,6 +101,9 @@ export const INPUTS = {
   // added 2026-11-27 (additive, ADR-0145): a link in the open task's turns (its prompts, its answers), drawn by the
   // first extension whose `if` holds for its `href` (wisp.ship: a GitHub PR as a live chip); none: the link as it was
   'shell.task:link': 'task.link',
+  // added 2026-12-06 (additive, ADR-0182): under a `stuff` block in an answer (the item's id as the id), what plugins
+  // offer for it (wisp.design: Edit in Design mode on an app)
+  'shell.block:stuff': 'block.stuff.acts',
   // added 2026-11-10 (additive): under each turn (its key as the id), what plugins say of it (why it stopped, held, the receipt)
   'shell.turn:foot': 'turn.foot',
   // added 2026-11-25 (additive, ADR-0125): over each turn (its key as the id), a line before it (shell-task's harness
@@ -254,6 +257,9 @@ export interface ViewDef<P = unknown> {
   part?: string;
   /** added 2026-11-12 (additive): the dialog's size ('v1': v1's .modal, 640 wide) */
   size?: 'sm' | 'md' | 'lg' | 'v1';
+  /** added 2026-12-06 (additive, ADR-0182): a side view that wants the room. While it's open beside a task in split
+   *  view the list steps aside and the panel takes all but the task's chat column (Design mode); it closes as usual */
+  focus?: boolean;
 }
 
 /** A Settings pane. */
@@ -571,7 +577,7 @@ export interface PromptSourceDef {
    * follow-up as it will be sent, and `taken()` once it went (the tray empties), `back()` if it was refused.
    * A reply with nothing typed still goes when something waits. Additive (2026-11-12).
    */
-  pending?(text: string, ctx: { client: PluginClient; task: string }): { readonly text: string; taken(): void; back(): void } | undefined;
+  pending?(text: string, ctx: { client: PluginClient; task: string }): PendingPrompt | undefined;
   /**
    * How many things wait to go with the task's next follow-up (comments not sent yet): Ship and Merge say so before
    * they go (v1 #F-page-11). Read when asked, not watched. Additive (2026-11-12).
@@ -586,6 +592,19 @@ export interface PromptSourceDef {
     add(c: AnswerNote, ctx: { client: PluginClient; task: string }): void;
     marks(turn: string, ctx: { client: PluginClient; task: string }): readonly { n: number; i: number; quote?: string; note: string }[];
   };
+}
+
+/** What a prompt source sends with the task's next follow-up (`PromptSourceDef.pending`). Every source's goes, each
+ *  getting the text as the one before left it. */
+export interface PendingPrompt {
+  /** the follow-up as it will be sent */
+  readonly text: string;
+  /** added 2026-12-06 (additive, ADR-0182): files that go up with it as its attachments (Design mode's screenshots) */
+  readonly files?: readonly File[];
+  /** it went: the source lets go of what it sent */
+  taken(): void;
+  /** it was refused: the source keeps it for the next try */
+  back(): void;
 }
 
 /** A comment on an answer: its turn, the block (by index) and what it is ("Diff · server/auth.js"), the words picked. */
@@ -657,6 +676,9 @@ export interface ShellContext {
   readonly theme: { pref(): ThemePref; resolved(): 'light' | 'dark'; set(pref: ThemePref): Promise<void> };
   /** the task the keyboard is on (j/k, a row's focus): UI state the list and the keys share */
   readonly selection: { get(): string | undefined; set(key: string | undefined): void };
+  /** added 2026-12-06 (additive, ADR-0182): this window shows one side pane alone (a pane popped out with
+   *  `popOut(shell, side)` from @wisp/shell) */
+  readonly solo?: boolean;
   /** the list beside the task (split view): `[` folds it */
   readonly sidebar: { open(): boolean; toggle(): void; width(): number; setWidth(px: number): void };
   /** added 2026-11-11 (additive): the project the list shows, set by the top bar's chips ('all', or a project's id);
