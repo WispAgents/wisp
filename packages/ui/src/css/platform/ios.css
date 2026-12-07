@@ -103,41 +103,6 @@
     text-align: center;
   }
 
-  /* iPad (regular width): the sidebar, 320 pt, icon and title on one row, the selected row filled. Not an iPhone in
-     landscape (a Pro Max is 932 pt wide but under 480 tall): the 320 pt sidebar left the task pane running off screen */
-  @media (min-width: 900px) and (min-height: 480px) {
-    :root[data-platform='ios'] [data-kit='frame'] {
-      grid-template-columns: var(--nav-rail-w) minmax(0, 1fr);
-      grid-template-rows: auto minmax(0, 1fr);
-      grid-template-areas: 'nav top' 'nav body';
-      padding-left: 0;
-    }
-    :root[data-platform='ios'] [data-kit='frame'] > [data-kit='frame-body'] { padding-bottom: var(--safe-bottom); }
-    :root[data-platform='ios'] [data-kit='nav-bar'] {
-      flex-direction: column;
-      gap: var(--space-1);
-      height: 100%;
-      padding: calc(var(--safe-top) + var(--bar-h)) var(--space-6) var(--safe-bottom) calc(var(--safe-left) + var(--space-6));
-      border-top: 0;
-      border-right: var(--hairline) solid var(--outline);
-      background: var(--surface-c1);
-    }
-    :root[data-platform='ios'] [data-kit='nav-item'] {
-      flex: none;
-      flex-direction: row;
-      justify-content: flex-start;
-      gap: var(--space-6);
-      height: var(--row-h-1);
-      padding: var(--space-0) var(--space-6);
-      border-radius: var(--radius-md);
-      color: var(--on-surface);
-      font: var(--type-body);
-    }
-    :root[data-platform='ios'] [data-kit='nav-item'] [data-kit='nav-pill'] { color: var(--primary); }
-    :root[data-platform='ios'] [data-kit='nav-item'][data-selected] { background: var(--primary); color: var(--on-primary); }
-    :root[data-platform='ios'] [data-kit='nav-item'][data-selected] [data-kit='nav-pill'] { color: var(--on-primary); }
-  }
-
   /* Fab (step 3): not drawn on iOS (Fab.tsx hands its action to the compose button); nothing to style */
 
   /* TopAppBar (step 3): the navigation bar, 44 pt. A destination's root has the large title (34/41) under
