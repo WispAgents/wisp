@@ -35,6 +35,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Desktop app: a file attached to a follow-up shows up.** In a task, `+` → Attach files and a pick could leave no chip
+  under the box, and Attach greyed out until a reload: the picker's hidden file field wasn't in the page, and the app's
+  webview could drop it while the dialog was open. It now stays in the page until the pick, and a dialog closed with
+  no pick always frees Attach again.
 - **A cloud computer no longer restarts for ever after an update.** Before upgrading its database, wisp copied the
   whole database once for every part that had an upgrade, so an update touching several of them made several full
   copies before wisp could answer. On a large cloud computer that outlasted the start window: wisp was stopped mid-copy
