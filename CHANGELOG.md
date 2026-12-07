@@ -30,6 +30,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **A scheduled task no longer toasts "… is ready".** When a run ended with a follow-up its agent scheduled, the toast
   read as if the job was done while the list showed it in Scheduled: it now says when it checks back ("Fix login checks
   back at 14:05"), and the phone push and chat-channel notice show ⏰ instead of ✓.
+- **A turn's rollback is kept on a busy machine or a big repo.** wisp keeps a checkpoint of the folder just before
+  each turn so you can go back to it, but gave that only 3 seconds. On a slow disk, a large repo or a loaded machine
+  the turn ran without one, and going back said *"This turn ran before checkpoints were kept"*. It now waits up to
+  30 seconds, and when one still can't be kept the server log says why.
 - **A task you mention in a prompt is a link again.** A sent prompt showed `@[Title](wisp:<id>)` as raw text; it now
   shows `@Title` as a chip that opens that task (a crew member's opens them, My Stuff's opens My Stuff), as v1 did.
   The terminal UI shows `@Title`.

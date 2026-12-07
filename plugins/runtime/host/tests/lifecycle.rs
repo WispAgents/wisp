@@ -423,6 +423,38 @@ async fn a_turn_keeps_what_run_parts_give_it_before_it_runs() {
     r.rt.stop(id.as_str(), true).await.unwrap();
 }
 
+/// A slow `before_turn` (git's checkpoint is about seven git processes: 4 s on a busy Windows runner) is still kept.
+/// At 3 s the runtime dropped it and the turn had no rollback ("This turn ran before checkpoints were kept", nightly
+/// 2026-12-06, `serve_worktree_safety` restore).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_slow_run_parts_slot_is_still_kept_on_the_turn() {
+    struct Slow;
+    impl wisp_runtime_api::points::RunPart for Slow {
+        fn id(&self) -> &'static str {
+            "wisp.git"
+        }
+        fn before_turn(
+            &self,
+            _s: &wisp_runtime_api::model::Session,
+        ) -> wisp_kernel::BoxFuture<'static, Option<(String, serde_json::Value)>> {
+            Box::pin(async move {
+                tokio::time::sleep(std::time::Duration::from_secs(4)).await;
+                Some(("wisp.git".to_owned(), serde_json::json!({ "checkpoint": { "to": "snap", "head": "head" } })))
+            })
+        }
+    }
+    let r = rig_with(Recorder { parts: vec![std::sync::Arc::new(Slow)], ..Recorder::default() }).await;
+    let id = r.rt.create(start("slow work")).await.unwrap().id;
+    let at = std::time::Instant::now();
+    while r.sim.spawned().is_empty() {
+        assert!(at.elapsed() < std::time::Duration::from_secs(30), "the run to start");
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    let turns = r.rt.turns(id.as_str(), None, None).await.unwrap();
+    assert_eq!(turns[0].ext["wisp.git"]["checkpoint"]["to"], "snap", "{:?}", turns[0].ext);
+    r.rt.stop(id.as_str(), true).await.unwrap();
+}
+
 /// An `app` block's state lands on its own turn, next to other blocks'; a turn of another task is refused.
 /// `runtime.exec` refuses an empty command before running anything.
 #[tokio::test(flavor = "multi_thread")]
