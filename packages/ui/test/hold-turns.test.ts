@@ -72,6 +72,8 @@ test('what_the_reader_opened_themselves_never_moves_the_view_plain_clicks_never_
   const p = page({ scrollHeight: 1000, clientHeight: 500, scrollTop: 500 });
   const t1 = p.add('t1', 0);
   const foldBtn = document.createElement('button');
+  foldBtn.setAttribute('aria-expanded', 'false');
+  foldBtn.addEventListener('click', () => foldBtn.setAttribute('aria-expanded', 'true')); // a fold says it opened
   const plainText = document.createElement('p');
   t1.append(foldBtn, plainText);
   const f = turnFollower(p.body, p.turns, false);

@@ -42,6 +42,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   writes your agy config.
 - **Design mode: the stage bar lines up with the task head.** The bar over the page or device was 44px tall beside the
   task's 60px head, so their bottom lines were 16px apart; both are 60px now.
+- A follow-up that interrupts a running task no longer removes the agent's last message from Chat mode: the turn
+  shows *Interrupted* under that message instead of in its place. A failed turn keeps its last message too.
+- A task's conversation no longer jumps while the agent writes (the desktop app and Safari): the answer streaming in
+  pulled the page up by its paragraph several times a second, and a whole screen as the turn finished. *Show all N
+  lines* on a step's output keeps that output in view when it arrives instead of jumping to the end, and clicking Copy
+  or another button that opens nothing keeps following the end.
+- Reloading a task puts you back where you were reading, instead of at the end, when the page's own scroll while it
+  laid out was taken for yours.
 
 ## [1.0.0-alpha.31] - 2026-12-07
 

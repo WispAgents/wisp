@@ -2,7 +2,7 @@
 // anything (`<script>`, `<img onerror>`) and it shows as text. Blocks that didn't change keep
 // their DOM nodes while the source grows (a streaming answer), so nothing flickers or replays.
 import { Dynamic } from 'solid-js/web';
-import { createMemo, Index, Show, type Accessor, type JSX } from 'solid-js';
+import { createMemo, createRenderEffect, Index, Show, type Accessor, type JSX } from 'solid-js';
 import { sub, type KitProps, type PartName } from '../../core/props.ts';
 import { Code } from '../Code.tsx';
 import { Mermaid } from '../Mermaid.tsx';
@@ -225,6 +225,28 @@ export function sameBlock(a: Block, b: Block): boolean {
   }
 }
 
+/** A run of text that keeps its node while it grows: its words are written into it, never a new node put in its place. */
+function liveText(words: Accessor<string>): Text {
+  const node = document.createTextNode('');
+  createRenderEffect(() => {
+    node.data = words();
+  });
+  return node;
+}
+
+/** An inline at its place in a streaming paragraph: a run of text keeps its node; anything else draws again. */
+function InlineAt(props: { readonly node: Accessor<Inline>; readonly ctx: Ctx }): JSX.Element {
+  const text = createMemo(() => {
+    const n = props.node();
+    return n.t === 'text' ? n.v : undefined;
+  });
+  return (
+    <Show when={text() !== undefined} fallback={<>{inlines([props.node()], props.ctx)}</>}>
+      {liveText(() => text() ?? '')}
+    </Show>
+  );
+}
+
 function TopBlock(props: { readonly block: Accessor<Block>; readonly ctx: Ctx }): JSX.Element {
   const stable = createMemo(() => props.block(), undefined, { equals: sameBlock });
   // A diagram keeps its component while its source changes (an edited or re-streamed fence), so it shows the last
@@ -233,8 +255,26 @@ function TopBlock(props: { readonly block: Accessor<Block>; readonly ctx: Ctx })
     const b = stable();
     return b.t === 'code' && isDiagram(b) ? b.v : undefined;
   });
+  // A paragraph keeps its <p> while its words change (the answer streaming in): a fresh one per token was put in place
+  // of the old, and WebKit clamped the page to its height without it, so a following view jumped up by the paragraph
+  // several times a second
+  // and its runs of text keep their nodes too (a text node put in place of the last one did the same)
+  const paragraph = createMemo(() => stable().t === 'paragraph');
+  const runs = (): readonly Inline[] => {
+    const b = stable();
+    return b.t === 'paragraph' ? b.c : [];
+  };
   return (
-    <Show when={diagram() !== undefined} fallback={<>{block(stable(), props.ctx, false)}</>}>
+    <Show
+      when={diagram() !== undefined}
+      fallback={
+        <Show when={paragraph()} fallback={<>{block(stable(), props.ctx, false)}</>}>
+          <p data-kit="md-p">
+            <Index each={runs()}>{(n) => <InlineAt node={n} ctx={props.ctx} />}</Index>
+          </p>
+        </Show>
+      }
+    >
       <Mermaid source={diagram() ?? ''} part={sub(props.ctx.part, 'mermaid')} />
     </Show>
   );
