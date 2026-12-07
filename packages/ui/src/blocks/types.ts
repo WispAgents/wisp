@@ -3,7 +3,7 @@
 // it through ./read.ts and never assume a shape. Blocks do no IO: whatever needs the outside world
 // (open a task, send a reply, load a doc's text, a media URL) goes through the BlockContext the host
 // gives, so the same blocks render in the task view, a share page or the gallery.
-import type { Accessor, Component } from 'solid-js';
+import type { Accessor, Component, JSX } from 'solid-js';
 import type { BlockString } from './strings.ts';
 
 /** One answer block as the agent wrote it: `type` plus anything. */
@@ -120,6 +120,9 @@ export interface BlockContext {
   readonly draft?: (text: string) => void;
   readonly openTask?: (id: string) => void;
   readonly openStuff?: (id: string) => void;
+  /** what plugins put under a `stuff` block (the shell's `shell.block:stuff` slot, the item's id as its id): Design
+   *  mode's Edit in Design mode on an app. Additive (2026-12-06, ADR-0182). */
+  readonly stuffActs?: (id: string) => JSX.Element;
   /** Save to My Stuff on pictures, videos, docs and code (absent: no button, e.g. a share page or the tour) */
   readonly keep?: KeepHost;
   /** a file of the task (files/tree/diff/code): opens it in the side panel's editor or diff */

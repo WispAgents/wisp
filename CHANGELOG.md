@@ -12,6 +12,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   waits above your reply box as a Request; *Send* runs it as your follow-up, *Dismiss* drops it. *Stop sharing*, a new
   link, or archiving the task ends it at once. Off by default: Settings → General → *Live guest links* (needs a wisp
   Grid sign-in). Also `wisp share guest`, `guest-of`, `guest-stop`, `request-send`, `request-dismiss`.
+- **Design mode (off by default: Settings → General → Design mode).** Design in a task's head opens the task's app
+  beside a narrowed chat, with the task list hidden, or in a window of its own (Undock, Dock). Pin, Area, Draw and
+  Shot put numbered notes on the page. Each note carries a screenshot, its markup and styles, and all of them go to
+  the agent as one round. A pin is red while it's a draft, accent once sent and green once the agent has answered.
+  The preview has a URL bar, back, forward, reload, Open in browser, sizes (desktop, laptop, tablet, phone, custom,
+  rotate) and a console with errors and failed requests. Agents drive the same preview with `wisp_preview` (suggest
+  opening it, go to a page, reload, set the size, read the logs, run, stop, attach a server). Apps in My Stuff open
+  in Design mode from their card in a chat or from their menu (*Edit in Design mode*). ADR-0182.
 - **iPhone app in early access on TestFlight.** Ask from trywisp.dev/app.html#phone or Settings → General → Phone app
   and the TestFlight link is emailed at once (and shown on the page); everyone already on the iPhone waitlist gets it
   too. Each new build reaches early access without anything done by hand.
@@ -27,18 +35,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
-- **Phone apps on tablets and foldables: the list and the task side by side from 840 dp.** An unfolded foldable
-  (841 dp wide) or a mid-size tablet showed one page at a time up to 900; it now opens the task beside the list, as a
-  big tablet did. A foldable held half open puts the list on one screen and the task on the other, never across the
-  hinge. Phones in landscape keep their layout.
-- **iPad: a slim icon sidebar gives the task room.** The 320 pt sidebar with four destinations left an open task about
-  490 pt in landscape (384 on a 13-inch iPad in portrait); it's now an 80 pt column of icons with their names, the
-  selected one in a rounded capsule. The open task's row in the list is a rounded cell, and with a trackpad Save for
-  later no longer covers the task's title.
-- **Tablets: New task, sheets and My Stuff fit the screen.** On a tablet or an unfolded foldable New task opens as a
-  dialog over the list instead of a mostly empty full-screen page; tapping outside closes it and keeps the draft. On an
-  iPad, pickers and options open as centred sheets with rounded corners instead of stretching across the bottom of the
-  screen. My Stuff shows as many tiles per row as fit instead of two big ones.
+- **Phones: *Use your own wisp Grid* when signed out.** The signed-out Computers screen offered wisp Cloud's
+  providers and SSH, but no grid of your own: that link was only in the sign-in sheet, which the bar's + no longer
+  opens once SSH is on. The screen now has the link, and it opens the sheet at the grid's address.
 - **A turn's rollback is kept on a busy machine or a big repo.** wisp keeps a checkpoint of the folder just before
   each turn so you can go back to it, but gave that only 3 seconds. On a slow disk, a large repo or a loaded machine
   the turn ran without one, and going back said *"This turn ran before checkpoints were kept"*. It now waits up to
@@ -54,6 +53,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   beside the name, the step tabs fit, and Back and Next at the bottom never scroll sideways (Save was cut off at the
   edge). Editing a member no longer opens the keyboard; adding one still starts in Name. In landscape the header shrinks
   so the form keeps its room.
+- A My Stuff app that's running shows its new version as soon as it's saved again (reload it), on the same address.
+  It kept serving the version it was launched with until it was stopped.
+- An image sent with a message shows whole in the chat. A wide, short one (a design note's shot of a heading) was
+  cut to its middle, which was often blank page.
 - **iPhone app: the edge swipe back follows your finger, Animations on or off.** With Settings → General →
   *Animations* off (or iOS's Reduce Motion on), swiping from the left edge still went back but the page stayed put
   until you let go. The page now tracks your finger as iOS's own back swipe does; let go before halfway to stay, past
@@ -129,6 +132,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   45-turn task, the switch went from ~135 ms with a ~113 ms main-thread block to ~62 ms with none.
 - **wisp Cloud: Copilot no longer fills your cloud computer's disk.** It downloaded every update (about 300 MB each)
   into your home and kept them all; the cloud image brings the newest Copilot every day instead.
+- **Phone apps on tablets and foldables: the list and the task side by side from 840 dp.** An unfolded foldable
+  (841 dp wide) or a mid-size tablet showed one page at a time up to 900; it now opens the task beside the list, as a
+  big tablet did. A foldable held half open puts the list on one screen and the task on the other, never across the
+  hinge. Phones in landscape keep their layout.
+- **iPad: a slim icon sidebar gives the task room.** The 320 pt sidebar with four destinations left an open task about
+  490 pt in landscape (384 on a 13-inch iPad in portrait); it's now an 80 pt column of icons with their names, the
+  selected one in a rounded capsule. The open task's row in the list is a rounded cell, and with a trackpad Save for
+  later no longer covers the task's title.
+- **Tablets: New task, sheets and My Stuff fit the screen.** On a tablet or an unfolded foldable New task opens as a
+  dialog over the list instead of a mostly empty full-screen page; tapping outside closes it and keeps the draft. On an
+  iPad, pickers and options open as centred sheets with rounded corners instead of stretching across the bottom of the
+  screen. My Stuff shows as many tiles per row as fit instead of two big ones.
 
 ## [1.0.0-alpha.30] - 2026-12-06
 
