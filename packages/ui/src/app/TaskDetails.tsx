@@ -147,6 +147,8 @@ export function TaskDetails(props: TaskDetailsProps): JSX.Element {
         </span>
         {/* in its project: one line in the wide column ("📁 in wisp", the folder in the project's colour), the chips as they
             were in the narrow bar */}
+        {/* a task in no folder (none picked in the composer) has no project line: no lone "📁 in" with nothing after it */}
+        <Show when={props.places ? props.places.length > 0 : props.project !== ''}>
         <span data-kit="it-in" data-part="split.details.project" data-color={props.places?.[0]?.color ?? props.color}>
           <Show when={props.leads}>
             <Icon name="folder" />
@@ -183,6 +185,7 @@ export function TaskDetails(props: TaskDetailsProps): JSX.Element {
             )}
           </Show>
         </span>
+        </Show>
       </div>
       <Show when={props.branch || props.machine}>
         <div data-kit="it-meta">

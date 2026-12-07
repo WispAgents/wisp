@@ -13,6 +13,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   wisp, and can reload the page when it's done. Turn it on in Settings → Chrome, load `apps/chrome/dist` in Chrome,
   and allow the browser once in wisp when it shows the same code.
 
+### Fixed
+
+- A task started with no folder picked no longer shows a lone "📁 in" with nothing after it in its details column.
+
 ## [1.0.0-alpha.31] - 2026-12-07
 
 ### Added
