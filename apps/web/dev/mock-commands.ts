@@ -357,12 +357,28 @@ function settle(transport: string): MockChannel | undefined {
   return next;
 }
 
+const LAUNCHES = 'plugin:wisp.sandbox:launches' as Topic;
+/** A `/sandbox` launch's row by its id (bare or keyed by its peer). */
+function launchRow(ctx: CommandCtx, id: string): { e: string; id: string; v: unknown } {
+  const r = ctx.rows(LAUNCHES).find((x) => x.e === 'sandbox.launch' && (x.id === id || x.id.endsWith(`:${id}`)));
+  return r ?? refuse('not_found', 'That launch is gone.');
+}
+
 export const COMMANDS: Record<string, CommandFn> = {
   ...READS,
   ...THREAD_COMMANDS,
   ...KEY_COMMANDS,
   ...HOOK_COMMANDS,
   ...CLOUD_COMMANDS,
+  // a `/sandbox` launch (?seed=sandbox): Dismiss a failed one or Cancel one coming up, its row goes; Try again prepares it
+  'sandbox.dismiss': (a, ctx) => {
+    const r = launchRow(ctx, str(obj(a), 'id'));
+    return { ops: [{ topic: LAUNCHES, e: 'sandbox.launch', id: r.id, op: 'del' }] };
+  },
+  'sandbox.retry': (a, ctx) => {
+    const r = launchRow(ctx, str(obj(a), 'id'));
+    return { ops: [{ topic: LAUNCHES, e: 'sandbox.launch', id: r.id, op: 'upsert', v: { ...obj(r.v), state: 'preparing', step: 'make', error: null } }] };
+  },
   'runtime.rename': (a, ctx) => {
     const x = obj(a);
     const title = str(x, 'title').trim();

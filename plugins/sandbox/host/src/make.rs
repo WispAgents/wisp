@@ -268,7 +268,7 @@ pub(crate) async fn of_task(ctx: &Ctx, call: &Call, task: &str) -> api::TaskSand
 
 /// `sandbox.launch`: `/sandbox <prompt>` in New task. Refused up front when the harness can't start there.
 pub(crate) async fn launch(ctx: &Ctx, call: &Call, a: &api::LaunchArgs) -> Result<api::Launched> {
-    launch_with(ctx, call, a, &|_| Box::pin(async {})).await
+    launch_with(ctx, call, a, &|_| Box::pin(async {}), &|_, _| true).await
 }
 
 /// Where a launch is, for its row (`sandbox.start`).
@@ -287,8 +287,12 @@ pub(crate) enum Step {
 /// Says a [`Step`] (writes the launch's row) before the launch goes on.
 pub(crate) type StepFn = dyn Fn(Step) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>> + Send + Sync;
 
-/// [`launch`], saying each [`Step`] as it gets there.
-pub(crate) async fn launch_with(ctx: &Ctx, call: &Call, a: &api::LaunchArgs, step: &StepFn) -> Result<api::Launched> {
+/// Told the sandbox the grid just made (its machine, its id) before anything else waits; `false`: the launch was
+/// cancelled meanwhile, so the box is deleted at once and the launch ends.
+pub(crate) type MadeFn = dyn Fn(&str, &str) -> bool + Send + Sync;
+
+/// [`launch`], saying each [`Step`] as it gets there, and the box once it's made.
+pub(crate) async fn launch_with(ctx: &Ctx, call: &Call, a: &api::LaunchArgs, step: &StepFn, made_fn: &MadeFn) -> Result<api::Launched> {
     let agent = a.agent.clone().unwrap_or_default();
     core::may_start(&agent, &logins(ctx, call).await?).map_err(WireError::invalid)?;
     let mode = match &a.mode {
@@ -309,6 +313,10 @@ pub(crate) async fn launch_with(ctx: &Ctx, call: &Call, a: &api::LaunchArgs, ste
     let (machine, sandbox) = (made.machine, made.id);
     if machine.is_empty() {
         return Err(WireError::internal("the sandbox was made but no machine here keeps it"));
+    }
+    if !made_fn(&machine, &sandbox) {
+        drop_one(ctx, call, &machine, &sandbox).await;
+        return Err(WireError::conflict("The launch was cancelled."));
     }
     if let Err(e) = set_owner(ctx, call, &machine, &pending).await {
         // no owner, nothing would ever drop it

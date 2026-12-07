@@ -7,6 +7,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::{Map, Value};
 use wisp_protocol::{Change, EntityOp, Row};
 
+pub use super::sections::{Project, Projects, Section, list_row};
+use super::sections::{later, project_of_row, truthy};
+
 pub fn s<'a>(v: &'a Value, k: &str) -> &'a str {
     v.get(k).and_then(Value::as_str).unwrap_or_default()
 }
@@ -33,65 +36,73 @@ pub fn merged(v: &Value) -> Value {
     Value::Object(out)
 }
 
-/// The sidebar's sections, as the GUI's list has them.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Section {
-    NeedsYou,
-    Running,
-    /// saved for later (design/for-later.md): the GUI's "For later"
-    Later,
-    Done,
-}
-
-impl Section {
-    pub fn title(self) -> &'static str {
-        match self {
-            Self::NeedsYou => "Needs you",
-            Self::Running => "Running",
-            Self::Later => "For later",
-            Self::Done => "Done",
-        }
-    }
-    pub fn of(t: &Value) -> Self {
-        match s(t, "state") {
-            "waiting" | "asking" => Self::NeedsYou,
-            "review" if t.get("unread").and_then(Value::as_bool) == Some(true) => Self::NeedsYou,
-            "running" | "starting" | "queued" => Self::Running,
-            _ if t.get("forLater").is_some_and(|l| !l.is_null() && l != &Value::Bool(false)) => Self::Later,
-            _ => Self::Done,
-        }
-    }
-}
-
-/// The task list: each row as the server sent it (patches apply to it) and flat, as it's drawn ([`merged`]).
+/// The task list: each row as the server sent it (patches apply to it) and flat, as it's drawn ([`list_row`]); and the
+/// projects (the `config` topic's `project` rows), which the sidebar files tasks under and filters by.
 #[derive(Debug, Default)]
 pub struct Tasks {
     pub rows: BTreeMap<String, Value>,
     raw: BTreeMap<String, Value>,
+    pub projects: Projects,
+    /// the machine a task's row came from (All computers): its id; absent, this computer
+    pub on: BTreeMap<String, String>,
+}
+
+/// Where a section's tasks sort (sections.ts): Needs you asking first then the latest, Working in launch order (the
+/// list doesn't reshuffle on every tool call), Scheduled soonest first, For later latest saved first, the rest latest.
+fn sort_key(sec: Section, t: &Value) -> (i64, i64) {
+    match sec {
+        Section::NeedsYou => (i64::from(s(t, "state") != "waiting"), -updated(t)),
+        Section::Working => (0, -created(t)),
+        Section::Scheduled => (later(t).iter().filter_map(|l| l.get("at").and_then(Value::as_i64)).min().unwrap_or(i64::MAX), 0),
+        Section::Later => (0, -t.pointer("/forLater/at").and_then(Value::as_i64).unwrap_or(0)),
+        _ => (0, -updated(t)),
+    }
 }
 
 impl Tasks {
-    /// The tasks in their sections, newest first in each; archived ones left out.
-    pub fn ordered(&self) -> Vec<(Section, &String, &Value)> {
+    /// The tasks in their sections, in the GUI's order: subagents left out (they sit under their lead), and with
+    /// `project` only that project's (None: every project).
+    pub fn ordered(&self, project: Option<&str>) -> Vec<(Section, &String, &Value)> {
         let mut v: Vec<(Section, &String, &Value)> = self
             .rows
             .iter()
-            .filter(|(_, t)| t.get("archived").and_then(Value::as_bool) != Some(true))
+            .filter(|(_, t)| !truthy(t, "parentId") && !truthy(t, "parent_id"))
+            .filter(|(_, t)| project.is_none_or(|p| project_of_row(t, &self.projects.list).is_some_and(|x| x.id == p)))
             .map(|(id, t)| (Section::of(t), id, t))
             .collect();
-        v.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| updated(b.2).cmp(&updated(a.2))));
+        v.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| sort_key(a.0, a.2).cmp(&sort_key(b.0, b.2))).then_with(|| a.1.cmp(b.1)));
         v
     }
 
+    /// The project a task is in (None: none of them).
+    pub fn project_of(&self, t: &Value) -> Option<&Project> {
+        project_of_row(t, &self.projects.list)
+    }
+
     pub fn fold(&mut self, rows: Option<Vec<Row>>, ops: Vec<EntityOp>) -> Vec<String> {
+        self.fold_on(None, rows, ops)
+    }
+
+    /// The list topic of machine `on` (None: this computer): a snapshot replaces that machine's tasks alone, so All
+    /// computers holds every machine's list at once. Task ids are ULIDs, the same nowhere else.
+    pub fn fold_on(&mut self, on: Option<&str>, rows: Option<Vec<Row>>, ops: Vec<EntityOp>) -> Vec<String> {
         let mut changed = Vec::new();
         if let Some(rows) = rows {
-            self.raw.clear();
+            let theirs: Vec<String> = self.raw.keys().filter(|id| self.on.get(*id).map(String::as_str) == on).cloned().collect();
+            for id in theirs {
+                self.raw.remove(&id);
+                self.rows.remove(&id);
+                self.on.remove(&id);
+                changed.push(id);
+            }
             for r in rows.into_iter().filter(|r| r.e == "session") {
                 changed.push(r.id.clone());
+                if let Some(m) = on {
+                    self.on.insert(r.id.clone(), m.to_owned());
+                }
+                self.rows.insert(r.id.clone(), list_row(&r.v));
                 self.raw.insert(r.id, r.v);
             }
-            self.rows = self.raw.iter().map(|(k, v)| (k.clone(), merged(v))).collect();
         }
         for op in ops.into_iter().filter(|o| o.e == "session") {
             changed.push(op.id.clone());
@@ -109,14 +120,15 @@ impl Tasks {
                 }
                 Change::Append { .. } => {}
             }
-            match self.raw.get(&op.id) {
-                Some(v) => {
-                    self.rows.insert(op.id, merged(v));
-                }
-                None => {
-                    self.rows.remove(&op.id);
-                }
+            let Some(v) = self.raw.get(&op.id) else {
+                self.on.remove(&op.id);
+                self.rows.remove(&op.id);
+                continue;
+            };
+            if let Some(m) = on {
+                self.on.insert(op.id.clone(), m.to_owned());
             }
+            self.rows.insert(op.id, list_row(v));
         }
         changed
     }
@@ -124,6 +136,10 @@ impl Tasks {
 
 pub fn updated(t: &Value) -> i64 {
     t.get("updated_at").or_else(|| t.get("updatedAt")).and_then(Value::as_i64).unwrap_or(0)
+}
+
+pub fn created(t: &Value) -> i64 {
+    t.get("created_at").or_else(|| t.get("createdAt")).and_then(Value::as_i64).unwrap_or(0)
 }
 
 /// A question waiting for an answer (an ask, or a tool approval with its allow / always / deny).
@@ -355,33 +371,7 @@ impl Transcript {
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
-    use serde_json::json;
-    use wisp_protocol::{PatchOp, Topic};
-
     use super::*;
-
-    /// The list topic's rows as the server sends them: hot columns at the top, `cwd` in `body`, the list's own
-    /// fields in `summary`. The sidebar reads all three, and a patch to the summary moves a task between sections.
-    #[test]
-    fn a_list_row_reads_its_body_and_summary() {
-        let mut t = Tasks::default();
-        let raw = json!({ "id": "s1", "title": "Fix", "state": "review", "updated_at": 5, "body": { "cwd": "/w/api", "state": "ignored" }, "summary": { "status": "blocked", "forLater": { "at": 9 } } });
-        t.fold(Some(vec![Row { e: "session".into(), id: "s1".into(), v: raw }]), Vec::new());
-        let row = &t.rows["s1"];
-        assert_eq!((s(row, "cwd"), s(row, "status"), s(row, "state")), ("/w/api", "blocked", "review"), "the top wins over the body");
-        assert_eq!(Section::of(row), Section::Later);
-        let op = EntityOp {
-            topic: Topic::parse("list").unwrap(),
-            e: "session".into(),
-            id: "s1".into(),
-            change: Change::Patch { ops: vec![PatchOp::Replace { path: "/summary/forLater".into(), value: Value::Null }] },
-        };
-        assert_eq!(t.fold(None, vec![op]), vec!["s1".to_owned()]);
-        assert_eq!(Section::of(&t.rows["s1"]), Section::Done, "unsaved: back with the rest");
-        let del = EntityOp { topic: Topic::parse("list").unwrap(), e: "session".into(), id: "s1".into(), change: Change::Del };
-        t.fold(None, vec![del]);
-        assert!(t.rows.is_empty());
-    }
 
     /// y a n answered every ask: a question's options aren't allow / always / deny, so only an approval takes them.
     #[test]

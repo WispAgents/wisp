@@ -1,0 +1,324 @@
+//! The sidebar's sections and projects, by the GUI's rules (shell-list `model/sections.ts`, shell `rows-view.ts`): a list
+//! row flattened as the GUI reads it, the section it sits in, and the project it belongs to.
+
+use std::collections::BTreeMap;
+
+use serde_json::{Map, Value};
+use wisp_protocol::{Change, EntityOp, Row};
+
+use super::model::s;
+
+/// A list row as the GUI's list reads it (shell-list `flatSession`): the body, the summary over it, then the row's own
+/// columns (camelCase) over both, so a column patched since (`/state`, `/unread`) is never hidden by a stale summary;
+/// and what wisp.later has scheduled on it (`ext."wisp.later".later`, soonest first) as `later`, which Scheduled reads.
+pub fn list_row(v: &Value) -> Value {
+    let mut out = Map::new();
+    for part in ["body", "summary"] {
+        if let Some(b) = v.get(part).and_then(Value::as_object) {
+            out.extend(b.iter().map(|(k, x)| (k.clone(), x.clone())));
+        }
+    }
+    if let Some(o) = v.as_object() {
+        for (k, x) in o.iter().filter(|(k, x)| *k != "body" && *k != "summary" && !x.is_null()) {
+            out.insert(camel(k), x.clone());
+        }
+    }
+    if !out.contains_key("later")
+        && let Some(items) = out.get("ext").and_then(|e| e.pointer("/wisp.later/later")).and_then(Value::as_array).filter(|l| !l.is_empty())
+    {
+        let mut items = items.clone();
+        items.sort_by_key(|l| l.get("at").and_then(Value::as_i64).unwrap_or(0));
+        out.insert("later".into(), Value::Array(items));
+    }
+    Value::Object(out)
+}
+
+fn camel(k: &str) -> String {
+    let mut out = String::with_capacity(k.len());
+    let mut up = false;
+    for c in k.chars() {
+        if c == '_' {
+            up = true;
+        } else if up {
+            out.extend(c.to_uppercase());
+            up = false;
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
+/// JS truthiness for a row field (`!!s.forLater`): there, and not null, false, 0 or "".
+pub fn truthy(t: &Value, k: &str) -> bool {
+    match t.get(k) {
+        None | Some(Value::Null | Value::Bool(false)) => false,
+        Some(Value::String(x)) => !x.is_empty(),
+        Some(Value::Number(n)) => n.as_f64() != Some(0.0),
+        Some(_) => true,
+    }
+}
+
+pub fn later(t: &Value) -> &[Value] {
+    t.get("later").and_then(Value::as_array).map_or(&[], Vec::as_slice)
+}
+
+/// The sidebar's sections, in the GUI's order and by its rules (shell-list `model/sections.ts`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Section {
+    Pinned,
+    NeedsYou,
+    /// its PR is on its way to land (wisp.ship is shipping it, or its PR is open) and nothing about it wants you
+    Shipping,
+    Working,
+    /// waiting on a follow-up or a check-in its agent scheduled
+    Scheduled,
+    /// saved for later (design/for-later.md)
+    Later,
+    Done,
+    Archived,
+}
+
+impl Section {
+    pub const ALL: [Self; 8] =
+        [Self::Pinned, Self::NeedsYou, Self::Shipping, Self::Working, Self::Scheduled, Self::Later, Self::Done, Self::Archived];
+
+    pub fn title(self) -> &'static str {
+        match self {
+            Self::Pinned => "Pinned",
+            Self::NeedsYou => "Needs you",
+            Self::Shipping => "Shipping",
+            Self::Working => "Working",
+            Self::Scheduled => "Scheduled",
+            Self::Later => "For later",
+            Self::Done => "Done",
+            Self::Archived => "Archived",
+        }
+    }
+
+    /// A short name for the section's heading row in the list (`§done`).
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Pinned => "§pinned",
+            Self::NeedsYou => "§needs",
+            Self::Shipping => "§shipping",
+            Self::Working => "§working",
+            Self::Scheduled => "§scheduled",
+            Self::Later => "§later",
+            Self::Done => "§done",
+            Self::Archived => "§archived",
+        }
+    }
+
+    pub fn of_key(k: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|x| x.key() == k)
+    }
+
+    /// Folded until opened, as the GUI starts them.
+    pub fn folded_at_first(self) -> bool {
+        matches!(self, Self::Done | Self::Archived)
+    }
+
+    /// Where a task sits (a flat row, [`list_row`]). An archived one is in Archived; a pinned one leads; then For
+    /// later, Scheduled, Working, Shipping, Needs you (asking, failed, or finished and not yet marked done) and Done.
+    pub fn of(t: &Value) -> Self {
+        let state = s(t, "state");
+        if truthy(t, "archived") {
+            return Self::Archived;
+        }
+        if truthy(t, "pinned") {
+            return Self::Pinned;
+        }
+        if for_later(t) {
+            return Self::Later;
+        }
+        if scheduled(t) {
+            return Self::Scheduled;
+        }
+        let in_term = truthy(t, "tui") && truthy(t, "term") && state == "review";
+        if matches!(state, "running" | "starting" | "queued") || in_term {
+            return Self::Working;
+        }
+        if shipped(t) && !ship_needs_you(t) {
+            return Self::Shipping;
+        }
+        match state {
+            "review" | "waiting" | "asking" | "error" => Self::NeedsYou,
+            _ => Self::Done,
+        }
+    }
+}
+
+/// Saved for later: out of Needs you, Scheduled and Done meanwhile (sections.ts `isForLater`).
+fn for_later(t: &Value) -> bool {
+    truthy(t, "forLater")
+        && !truthy(t, "archived")
+        && !truthy(t, "reminder")
+        && !truthy(t, "pending")
+        && matches!(s(t, "state"), "review" | "done")
+}
+
+/// Waiting on follow-ups (sections.ts `isScheduled`): a finished one whose report still wants you stays in Needs you.
+fn scheduled(t: &Value) -> bool {
+    if truthy(t, "archived") || truthy(t, "forLater") {
+        return false;
+    }
+    let held = t.get("held").filter(|h| !h.is_null());
+    match s(t, "state") {
+        "done" => !later(t).is_empty() || held.is_some_and(|h| truthy(h, "waiting")),
+        "review" => {
+            !truthy(t, "reminder")
+                && held.is_none()
+                && !truthy(t, "pending")
+                && (!truthy(t, "tui") || !truthy(t, "term"))
+                && later(t).iter().any(|l| !truthy(l, "remind"))
+                && !report_needs_you(t)
+        }
+        _ => false,
+    }
+}
+
+/// The report asks, says it is blocked, or stopped short (rows-view.ts `reportNeedsYou`).
+fn report_needs_you(t: &Value) -> bool {
+    t.get("asks") == Some(&Value::Bool(true)) || s(t, "status") == "blocked" || !s(t, "halt").is_empty()
+}
+
+fn shipped(t: &Value) -> bool {
+    s(t, "state") == "review" && (truthy(t, "shipping") || t.pointer("/pr/state").and_then(Value::as_str) == Some("OPEN"))
+}
+
+/// A shipped task whose PR wants you (a failing check, a conflict, changes asked) or whose report is unread
+/// (rows-view.ts `shipNeedsYou`): back in Needs you.
+fn ship_needs_you(t: &Value) -> bool {
+    shipped(t)
+        && (truthy(t, "unread")
+            || t.pointer("/pr/checks/fail").and_then(Value::as_i64).is_some_and(|n| n > 0)
+            || t.pointer("/pr/conflict") == Some(&Value::Bool(true))
+            || t.pointer("/pr/review").and_then(Value::as_str) == Some("CHANGES_REQUESTED"))
+}
+
+/// A project: its name (the id), its folder.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Project {
+    pub id: String,
+    pub path: String,
+    /// the machine it's on, as the list follows it: "" the TUI's own (this computer, or the one `/machine` picked),
+    /// else a machine All computers follows
+    pub on: String,
+}
+
+impl Project {
+    /// A `project` row of the `config` topic (`{id: <name>, body: {path, …}}`), its folder tidied as the GUI's
+    /// `projectList` does (`/repo/.` and a trailing `/` held none of its tasks).
+    pub fn of(id: &str, v: &Value) -> Self {
+        let mut path = v.pointer("/body/path").or_else(|| v.get("path")).and_then(Value::as_str).unwrap_or_default().to_owned();
+        while path.ends_with("/.") {
+            path.truncate(path.len() - 2);
+        }
+        while path.len() > 1 && path.ends_with('/') {
+            path.pop();
+        }
+        Self { id: id.to_owned(), path, on: String::new() }
+    }
+}
+
+/// The projects the list files tasks under, from each followed machine's `config` topic.
+#[derive(Debug, Default)]
+pub struct Projects {
+    pub list: Vec<Project>,
+    /// by (machine id, "" for the TUI's own; name)
+    raw: BTreeMap<(String, String), Value>,
+}
+
+impl Projects {
+    /// The `config` topic of machine `on` (None: the TUI's own): its `project` rows, kept as the GUI's project list reads
+    /// them (by name). A snapshot replaces that machine's projects alone; each keeps its own folder, which its tasks'
+    /// folders are in.
+    pub fn fold_on(&mut self, on: Option<&str>, rows: Option<Vec<Row>>, ops: Vec<EntityOp>) {
+        let m = on.unwrap_or_default().to_owned();
+        if let Some(rows) = rows {
+            self.raw.retain(|(x, _), _| *x != m);
+            self.raw.extend(rows.into_iter().filter(|r| r.e == "project").map(|r| ((m.clone(), r.id), r.v)));
+        }
+        for op in ops.into_iter().filter(|o| o.e == "project") {
+            let key = (m.clone(), op.id);
+            match op.change {
+                Change::Upsert { v } => {
+                    self.raw.insert(key, v);
+                }
+                Change::Del => {
+                    self.raw.remove(&key);
+                }
+                Change::Patch { ops } => {
+                    if let Some(v) = self.raw.get_mut(&key) {
+                        let _ = wisp_protocol::apply_patch(v, &ops);
+                    }
+                }
+                Change::Append { .. } => {}
+            }
+        }
+        self.list = self.raw.iter().map(|((on, id), v)| Project { on: on.clone(), ..Project::of(id, v) }).collect();
+    }
+
+    /// The projects by name, each once (two machines may both have a `wisp`).
+    pub fn names(&self) -> Vec<String> {
+        let mut v: Vec<String> = self.list.iter().map(|p| p.id.clone()).collect();
+        v.dedup();
+        v.sort();
+        v.dedup();
+        v
+    }
+}
+
+/// The project a folder is in: the one whose folder holds it, the deepest when they nest (rows-view.ts `projectOf`).
+fn project_of<'a>(cwd: &str, projects: &'a [Project]) -> Option<&'a Project> {
+    if cwd.is_empty() {
+        return None;
+    }
+    projects
+        .iter()
+        .filter(|p| !p.path.is_empty() && (cwd == p.path || cwd.strip_prefix(p.path.as_str()).is_some_and(|r| r.starts_with('/'))))
+        .max_by_key(|p| p.path.len())
+}
+
+/// The project a task belongs to (rows-view.ts `projectOfRow`): a worktree run's is the repo its worktree came from,
+/// else the one its folder is in, else the one its summary names.
+pub fn project_of_row<'a>(t: &Value, projects: &'a [Project]) -> Option<&'a Project> {
+    let root = t.pointer("/ext/wisp.worktrees/root").and_then(Value::as_str).unwrap_or_default();
+    project_of(root, projects)
+        .or_else(|| project_of(s(t, "cwd"), projects))
+        .or_else(|| Some(s(t, "project")).filter(|n| !n.is_empty()).and_then(|n| projects.iter().find(|p| p.id == n)))
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use serde_json::json;
+    use wisp_protocol::{Change, EntityOp, PatchOp, Row, Topic};
+
+    use super::*;
+    use crate::tui::model::Tasks;
+
+    /// The list topic's rows as the server sends them: hot columns at the top, `cwd` in `body`, the list's own
+    /// fields in `summary`. The sidebar reads all three, and a patch to the summary moves a task between sections.
+    #[test]
+    fn a_list_row_reads_its_body_and_summary() {
+        let mut t = Tasks::default();
+        let raw = json!({ "id": "s1", "title": "Fix", "state": "review", "updated_at": 5, "body": { "cwd": "/w/api", "state": "ignored" }, "summary": { "status": "blocked", "forLater": { "at": 9 } } });
+        t.fold(Some(vec![Row { e: "session".into(), id: "s1".into(), v: raw }]), Vec::new());
+        let row = &t.rows["s1"];
+        assert_eq!((s(row, "cwd"), s(row, "status"), s(row, "state")), ("/w/api", "blocked", "review"), "the top wins over the body");
+        assert_eq!(Section::of(row), Section::Later);
+        let op = EntityOp {
+            topic: Topic::parse("list").unwrap(),
+            e: "session".into(),
+            id: "s1".into(),
+            change: Change::Patch { ops: vec![PatchOp::Replace { path: "/summary/forLater".into(), value: Value::Null }] },
+        };
+        assert_eq!(t.fold(None, vec![op]), vec!["s1".to_owned()]);
+        assert_eq!(Section::of(&t.rows["s1"]), Section::NeedsYou, "unsaved: back in Needs you, its report says blocked");
+        let del = EntityOp { topic: Topic::parse("list").unwrap(), e: "session".into(), id: "s1".into(), change: Change::Del };
+        t.fold(None, vec![del]);
+        assert!(t.rows.is_empty());
+    }
+}

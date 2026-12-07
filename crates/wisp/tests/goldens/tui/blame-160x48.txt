@@ -1,17 +1,17 @@
  wisp                     3 tasks │ Blame  src/auth.ts                                                                               A file  r reload  Esc back
-                                  │ ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
- RUNNING  1                       │
-▌Add dark mode                 2m │  WHY                         #      LINE
-▌⠋ codex · web                    │ ▌Fix the login               1      import { session } from './session';
-                                  │  │                           2      export const ttl = 3600;
- DONE  2                          │  by hand                     3      // tuned by hand
- Fix the login                12m │  Add dark mode               4      export function login() {}
- ● claude · api                   │
- Old one                       3d │
- ✓ claude · api                   │
+ All projects · this computer     │ ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
                                   │
+ NEEDS YOU  1                     │  WHY                         #      LINE
+ Fix the login                12m │ ▌Fix the login               1      import { session } from './session';
+ ● claude · api                   │  │                           2      export const ttl = 3600;
+                                  │  by hand                     3      // tuned by hand
+ WORKING  1                       │  Add dark mode               4      export function login() {}
+▌Add dark mode                 2m │
+▌⠋ codex · web                    │
                                   │
+ ▸ DONE  1                        │
                                   │
+ ▸ ARCHIVED  1                    │
                                   │
                                   │
                                   │

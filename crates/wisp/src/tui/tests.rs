@@ -49,7 +49,8 @@ fn app() -> App {
 /// `app()` with t2 open: a finished turn with an answer, and a running one with an edit, streaming text and an ask.
 fn opened() -> App {
     let mut a = app();
-    let fx = a.listed(&[]);
+    assert_eq!(a.listed(&[]), vec![Effect::Watch(Some("t1".into()))], "Needs you leads, as in the GUI");
+    let fx = a.key(ch('j'));
     assert_eq!(fx, vec![Effect::Watch(Some("t2".into()))]);
     let long = "The session cookie now lives for an hour instead of a minute, and the refresh path reads the same constant, so the two can't drift again.";
     let t = a.open.as_mut().unwrap();
@@ -118,11 +119,12 @@ fn the_list_starts_on_the_newest_task_in_its_sections() {
     // round-6 nit: the selection started on whichever task the snapshot gave first (the oldest)
     let mut a = app();
     a.listed(&[]);
-    assert_eq!(a.sel.as_deref(), Some("t2"), "running and newest: the top row");
-    assert_eq!(a.order(), vec!["t2", "t1", "t0"], "Running, then Done newest first; archived left out");
+    assert_eq!(a.sel.as_deref(), Some("t1"), "the top row: Needs you leads, as in the GUI");
+    assert_eq!(a.order(), vec!["t1", "t2", "§done", "§archived"], "Needs you, Working, then Done and Archived folded to their heading");
     let s = screen(&a, 160, 48);
-    assert!(s.contains("RUNNING") && s.contains("DONE"), "the sections:\n{s}");
-    assert!(s.find("Add dark mode").unwrap() < s.find("Fix the login").unwrap());
+    assert!(s.contains("NEEDS YOU") && s.contains("WORKING") && s.contains("▸ DONE") && s.contains("▸ ARCHIVED"), "the sections:\n{s}");
+    assert!(s.find("Fix the login").unwrap() < s.find("Add dark mode").unwrap());
+    assert!(!s.contains("Old one"), "Done is folded:\n{s}");
 }
 
 #[test]
@@ -322,12 +324,65 @@ fn s_asks_before_it_stops_a_running_task_and_only_a_running_one() {
     assert_eq!(a.key(key(KeyCode::Enter)), vec![stop("t2")], "Enter: yes");
     // an idle task (review) and a finished one (done): nothing to stop, nothing asked
     a.focus = Zone::List;
-    for id in ["t1", "t0"] {
-        a.key(ch('j'));
-        assert_eq!(a.sel.as_deref(), Some(id));
-        assert_eq!(a.key(ch('s')), vec![]);
-        assert_eq!(a.overlay, None, "{id}: no stop to ask about");
+    a.key(ch('k'));
+    assert_eq!(a.sel.as_deref(), Some("t1"));
+    assert_eq!(a.key(ch('s')), vec![]);
+    assert_eq!(a.overlay, None, "t1: no stop to ask about");
+    // Done, folded: its heading, Enter opens it, and its task is next
+    a.key(ch('j'));
+    a.key(ch('j'));
+    assert_eq!((a.sel.as_deref(), a.head), (None, Some(super::model::Section::Done)));
+    assert_eq!(a.key(ch('s')), vec![], "a heading: nothing to stop");
+    a.key(key(KeyCode::Enter));
+    a.key(ch('j'));
+    assert_eq!(a.sel.as_deref(), Some("t0"));
+    assert_eq!(a.key(ch('s')), vec![]);
+    assert_eq!(a.overlay, None, "t0: no stop to ask about");
+}
+
+fn set_state(id: &str, state: &str, before: Value) -> Effect {
+    Effect::Cmd { id: "runtime.setState".into(), args: json!({ "id": id, "state": state }), then: Then::StateSet(id.into(), before) }
+}
+
+/// `e` marks the selected task done (the GUI's `E`), from the list or the open task: the row moves to Done at once,
+/// out of For later, and `e` again reopens it. A running task is refused with a word, nothing sent.
+#[test]
+fn e_marks_the_task_done_and_again_reopens_it() {
+    let mut a = opened();
+    a.tasks.rows.get_mut("t1").unwrap()["forLater"] = json!({ "at": NOW });
+    let before = a.tasks.rows["t1"].clone();
+    a.sel = Some("t1".into());
+    for zone in [Zone::List, Zone::Task] {
+        a.focus = zone;
+        a.tasks.rows.insert("t1".into(), before.clone());
+        assert_eq!(a.key(ch('e')), vec![set_state("t1", "done", before.clone())], "{zone:?}");
+        assert_eq!(a.tasks.rows["t1"]["state"], "done", "at once");
+        assert!(a.tasks.rows["t1"].get("forLater").is_none(), "out of For later");
+        let done = a.tasks.rows["t1"].clone();
+        assert_eq!(a.key(ch('e')), vec![set_state("t1", "review", done)], "again: reopen");
+        assert_eq!(a.tasks.rows["t1"]["state"], "review");
     }
+    a.sel = Some("t2".into());
+    a.toasts.clear();
+    assert_eq!(a.key(ch('e')), vec![], "a running task can't be marked done");
+    assert_eq!(a.tasks.rows["t2"]["state"], "running");
+    assert!(a.toasts.iter().any(|t| t.bad && t.text.contains("Still working")), "{:?}", a.toasts);
+}
+
+/// The server refused the mark: the row goes back as it was (For later included) and the toast says so.
+#[test]
+fn a_refused_mark_done_puts_the_row_back() {
+    let mut a = opened();
+    a.tasks.rows.get_mut("t1").unwrap()["forLater"] = json!({ "at": NOW });
+    let before = a.tasks.rows["t1"].clone();
+    a.sel = Some("t1".into());
+    a.focus = Zone::List;
+    let fx = a.key(ch('e'));
+    let Some(Effect::Cmd { then, .. }) = fx.first().cloned() else { panic!("{fx:?}") };
+    a.toasts.clear();
+    a.done(then, Err("offline".into()));
+    assert_eq!(a.tasks.rows["t1"], before);
+    assert!(a.toasts.iter().any(|t| t.bad && t.text == "Not marked done: offline"), "{:?}", a.toasts);
 }
 
 /// `text` in the composer (a `/` line, past the picker that typing it opens), then Enter.
@@ -1094,8 +1149,10 @@ fn a_reply_keeps_the_open_tasks_mode_unless_the_user_picks_one() {
     let mut a = app();
     a.tasks.rows.insert(
         "tp".into(),
-        json!({ "id": "tp", "title": "From Slack", "state": "running", "mode": "plan", "capped": "plan", "updated_at": NOW }),
+        json!({ "id": "tp", "title": "From Slack", "state": "running", "mode": "plan", "capped": "plan", "updated_at": NOW, "created_at": NOW }),
     );
+    // Working's newest launch leads it, and nothing needs you
+    a.tasks.rows.remove("t1");
     a.listed(&[]);
     assert_eq!((a.sel.as_deref(), a.mode), (Some("tp"), Mode::Plan), "the bar shows the selected task's mode");
     assert!(screen(&a, 160, 48).contains(" plan ") && screen(&a, 160, 48).contains("capped at plan"));
@@ -1158,21 +1215,21 @@ fn list_search_moves_between_matches_and_enter_with_none_does_nothing() {
     a.listed(&[]);
     a.key(ch('/'));
     a.key(ch('o'));
-    assert_eq!(a.order(), vec!["t2", "t1", "t0"], "three match");
+    assert_eq!(a.order(), vec!["t1", "t2", "t0"], "three match, Done opened to show its match, no headings to stop on");
     a.key(key(KeyCode::Down));
     a.key(key(KeyCode::Enter));
-    assert_eq!((a.sel.as_deref(), a.focus, a.search.as_ref()), (Some("t1"), Zone::Task, None), "the second match");
+    assert_eq!((a.sel.as_deref(), a.focus, a.search.as_ref()), (Some("t2"), Zone::Task, None), "the second match");
     let mut b = app();
     b.listed(&[]);
     b.key(ch('/'));
     b.key(KeyEvent::new(KeyCode::Char('n'), KeyModifiers::CONTROL));
     b.key(KeyEvent::new(KeyCode::Char('n'), KeyModifiers::CONTROL));
     b.key(KeyEvent::new(KeyCode::Char('p'), KeyModifiers::CONTROL));
-    assert_eq!(b.sel.as_deref(), Some("t1"), "Ctrl-N Ctrl-N Ctrl-P");
+    assert_eq!(b.sel.as_deref(), Some("t2"), "Ctrl-N Ctrl-N Ctrl-P");
     b.key(ch('z'));
     b.key(ch('z'));
     assert_eq!(b.key(key(KeyCode::Enter)), Vec::new());
-    assert_eq!((b.sel.as_deref(), b.focus), (Some("t1"), Zone::List), "nothing matched: nothing changed");
+    assert_eq!((b.sel.as_deref(), b.focus), (Some("t2"), Zone::List), "nothing matched: nothing changed");
     let s = screen(&b, 160, 48);
     assert!(s.contains("No task matches \"zz\"") && !s.contains("No tasks yet"), "{s}");
 }
@@ -1487,6 +1544,7 @@ fn a_long_output_says_it_is_cut_and_enter_shows_all_of_it() {
 fn a_message_from_another_task_names_its_sender_on_the_turn_and_the_queue_adr_0184() {
     let mut a = app();
     let _ = a.listed(&[]);
+    let _ = a.key(ch('j'));
     let t = a.open.as_mut().unwrap();
     t.snapshot(vec![
         row("session", "t2", json!({ "id": "t2", "title": "Add dark mode", "state": "running", "cwd": "/w/api", "agent": "codex", "body": { "queue": [{ "id": "u1", "text": "and the toggle", "at": 1, "by": "task:01gone99zz" }] } })),
@@ -1495,4 +1553,164 @@ fn a_message_from_another_task_names_its_sender_on_the_turn_and_the_queue_adr_01
     let s = screen(&a, 120, 30);
     assert!(s.contains("Message from Fix the login"), "{s}");
     assert!(s.contains("1 queued  Message from 01gone99  and the toggle"), "{s}");
+}
+
+/// The sidebar is the GUI's (shell-list sections.ts): subagents sit under their lead, Needs you puts a waiting task
+/// first, Working keeps launch order, and Done opens from its heading.
+#[test]
+fn the_sidebar_has_the_guis_sections_and_order() {
+    let mut a = app();
+    a.tasks.rows.insert("sub".into(), json!({ "id": "sub", "title": "A subagent", "state": "running", "parentId": "t2" }));
+    a.tasks.rows.insert("tw".into(), json!({ "id": "tw", "title": "Waiting on you", "state": "waiting", "updated_at": NOW - 60 * MIN }));
+    a.tasks
+        .rows
+        .insert("told".into(), json!({ "id": "told", "title": "Launched first", "state": "running", "created_at": 1, "updated_at": NOW }));
+    a.tasks.rows.insert("tpin".into(), json!({ "id": "tpin", "title": "Pinned one", "state": "done", "pinned": true }));
+    // t2 launched after `told`, which changed last: Working keeps launch order, newest launch first
+    a.tasks.rows.get_mut("t2").unwrap()["created_at"] = json!(100);
+    a.listed(&[]);
+    assert_eq!(
+        a.order(),
+        vec!["tpin", "tw", "t1", "t2", "told", "§done", "§archived"],
+        "a waiting one leads Needs you, the newest launch Working"
+    );
+    assert_eq!(a.sel.as_deref(), Some("tpin"));
+    let s = screen(&a, 120, 40);
+    assert!(s.contains("PINNED") && !s.contains("A subagent"), "{s}");
+    // Done's heading: Enter folds it open, its task shows and j reaches it; Enter again shuts it
+    while a.head.is_none() {
+        a.key(ch('j'));
+    }
+    assert!(screen(&a, 120, 40).contains("Enter opens"));
+    a.key(key(KeyCode::Enter));
+    assert!(screen(&a, 120, 40).contains("Old one") && screen(&a, 120, 40).contains("▾ DONE"));
+    assert_eq!(a.order(), vec!["tpin", "tw", "t1", "t2", "told", "§done", "t0", "§archived"]);
+    a.key(key(KeyCode::Enter));
+    assert!(!screen(&a, 120, 40).contains("Old one"));
+}
+
+fn palette_query(a: &mut App, q: &str) {
+    a.key(KeyEvent::new(KeyCode::Char('k'), KeyModifiers::CONTROL));
+    for c in q.chars() {
+        a.key(ch(c));
+    }
+}
+
+fn palette_shown(a: &App) -> Vec<String> {
+    match &a.overlay {
+        Some(super::app::Overlay::Palette(p, _)) => p.shown().iter().map(|i| i.label.clone()).collect(),
+        o => panic!("no palette: {o:?}"),
+    }
+}
+
+/// One shortcut switches project (owner, 2026-12-07): Ctrl-K, `/project`, pick one, and the sidebar shows its tasks
+/// alone, a worktree run's under the repo it came from; a new task starts in its folder.
+#[test]
+fn ctrl_k_slash_project_shows_one_project() {
+    let mut a = app();
+    a.tasks.projects.fold_on(
+        None,
+        Some(vec![
+            Row { e: "project".into(), id: "api".into(), v: json!({ "id": "api", "body": { "path": "/w/api/" } }) },
+            Row { e: "project".into(), id: "web".into(), v: json!({ "id": "web", "body": { "path": "/w/web" } }) },
+        ]),
+        Vec::new(),
+    );
+    a.tasks.rows.insert(
+        "wt".into(),
+        json!({ "id": "wt", "title": "In a worktree", "state": "review", "cwd": "/h/.wisp/worktrees/api-0123456789ab", "updated_at": NOW, "ext": { "wisp.worktrees": { "root": "/w/api" } } }),
+    );
+    a.listed(&[]);
+    palette_query(&mut a, "/");
+    assert_eq!(palette_shown(&a), ["/task", "/machine", "/project"], "the scopes");
+    a.key(ch('p'));
+    a.key(key(KeyCode::Tab));
+    assert_eq!(palette_shown(&a), ["All projects", "api", "web"], "Tab completes /project");
+    a.key(ch('a'));
+    a.key(ch('p'));
+    assert!(a.key(key(KeyCode::Enter)).iter().all(|e| matches!(e, Effect::Watch(_))));
+    assert_eq!((a.project.as_deref(), a.overlay.is_none()), (Some("api"), true));
+    assert_eq!(a.task_order(), vec!["wt", "t1"], "api's tasks alone (t0 in Done, folded), the worktree run with them");
+    let s = screen(&a, 120, 40);
+    assert!(s.contains("api · this computer") && !s.contains("Add dark mode"), "{s}");
+    assert_eq!(a.launch_cwd(), "/w/api", "a new task starts in the project's folder");
+    // and back to every project
+    palette_query(&mut a, "/project all");
+    a.key(key(KeyCode::Enter));
+    assert_eq!((a.project.as_deref(), a.task_order().len()), (None, 3));
+    assert_eq!(a.launch_cwd(), "/w/api", "no project shown: the folder the TUI started in");
+}
+
+/// One shortcut switches computer: Ctrl-K, `/machine`, pick one; the list empties until that machine's comes, and
+/// the run loop moves the TUI there. A new task there starts in its own default folder, not this one.
+#[test]
+fn ctrl_k_slash_machine_moves_the_tui() {
+    let mut a = app();
+    a.listed(&[]);
+    // the machines load the first time the palette opens
+    let fx = {
+        let mut b = app();
+        b.key(KeyEvent::new(KeyCode::Char('k'), KeyModifiers::CONTROL))
+    };
+    assert_eq!(fx, vec![Effect::Cmd { id: "machines.list".into(), args: json!({}), then: Then::Machines }]);
+    palette_query(&mut a, "/machine ");
+    a.done(Then::Machines, Ok(json!([{ "id": "m-box", "name": "box", "state": "online" }])));
+    assert_eq!(palette_shown(&a), ["All computers", "This computer", "box"], "the open palette gets them");
+    a.key(ch('b'));
+    let fx = a.key(key(KeyCode::Enter));
+    assert!(fx.contains(&Effect::Machine(Some("m-box".into()))), "{fx:?}");
+    assert_eq!(a.machine, Some(("m-box".into(), "box".into())));
+    assert!(a.tasks.rows.is_empty() && a.sel.is_none(), "this computer's list is gone");
+    assert!(screen(&a, 120, 40).contains("All projects · box"));
+    assert_eq!(a.launch_cwd(), "", "this folder means nothing on box");
+    palette_query(&mut a, "/machine this");
+    assert!(a.key(key(KeyCode::Enter)).contains(&Effect::Machine(None)));
+    assert_eq!(a.machine, None);
+}
+
+fn session(id: &str, title: &str, state: &str) -> Row {
+    row("session", id, json!({ "id": id, "title": title, "state": state, "agent": "claude", "updated_at": NOW }))
+}
+
+/// All computers (the app's): this computer's list and every linked machine's in one. Each machine's snapshot replaces
+/// its own rows alone, a row on another machine says which, and a command on it goes there.
+#[test]
+fn all_computers_shows_every_linked_machine_and_routes_to_each() {
+    let mut a = app();
+    a.listed(&[]);
+    a.done(
+        Then::Machines,
+        Ok(json!([
+            { "id": "m-box", "name": "box", "state": "online", "peer": "p-box" },
+            { "id": "m-old", "name": "old laptop", "state": "asleep", "peer": null },
+        ])),
+    );
+    palette_query(&mut a, "/machine all");
+    let fx = a.key(key(KeyCode::Enter));
+    assert!(fx.contains(&Effect::Machine(None)), "the TUI's own list is this computer's: {fx:?}");
+    assert!(fx.contains(&Effect::Follow(vec!["m-box".into()])), "linked machines only: {fx:?}");
+    assert!(a.all && a.machine.is_none() && a.tasks.rows.is_empty());
+    // this computer's list, then box's: each its own
+    a.tasks.fold_on(None, Some(vec![session("h1", "Here", "review")]), Vec::new());
+    a.tasks.fold_on(Some("m-box"), Some(vec![session("b1", "On box", "review"), session("b2", "Also box", "done")]), Vec::new());
+    a.tasks.fold_on(None, Some(vec![session("h1", "Here", "review"), session("h2", "Here too", "running")]), Vec::new());
+    a.listed(&[]);
+    assert_eq!(a.tasks.rows.len(), 4, "a snapshot from here left box's rows alone");
+    a.tasks.fold_on(Some("m-box"), Some(vec![session("b1", "On box", "review")]), Vec::new());
+    assert!(!a.tasks.rows.contains_key("b2") && a.tasks.rows.contains_key("h2"), "box's snapshot replaced box's rows alone");
+    assert_eq!((a.machine_of("b1").as_deref(), a.machine_of("h1")), (Some("m-box"), None), "where a command on each goes");
+    let s = screen(&a, 120, 40);
+    assert!(s.contains("All projects · All computers") && s.contains("box · claude"), "box's row says box first: {s}");
+    assert!(!s.contains("· claude · box"), "{s}");
+    assert_eq!(a.launch_cwd(), "/w/api", "a new task starts here");
+    // a machine linked since: followed too
+    let fx = a.done(
+        Then::Machines,
+        Ok(json!([{ "id": "m-box", "name": "box", "peer": "p-box" }, { "id": "m-old", "name": "old laptop", "peer": "p-old" }])),
+    );
+    assert_eq!(fx, vec![Effect::Follow(vec!["m-box".into(), "m-old".into()])]);
+    // and back to one computer: no more following, box's rows gone
+    palette_query(&mut a, "/machine this");
+    assert!(a.key(key(KeyCode::Enter)).contains(&Effect::Machine(None)));
+    assert!(!a.all && a.tasks.rows.is_empty() && a.machine_of("b1").is_none());
 }

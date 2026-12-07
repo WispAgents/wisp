@@ -16,7 +16,9 @@ It talks to the wisp server like the app and the CLI do, and starts it if it isn
 
 ## The screen
 
-- **Tasks**, on the left, in the same sections as the app.
+- **Tasks**, on the left, in the same sections and order as the app: Pinned, Needs you, Shipping, Working,
+  Scheduled, For later, then Done and Archived folded to their heading (**Enter** on one opens it). Subagents sit
+  under their lead. The second line says which project and which computer the list shows.
 - **The open task:** its live transcript, step by step, with its state in the header.
 - **A side pane:** the changes (**d**) or the Thread pane with the task's Notes (**t**).
 - **The composer** at the bottom, and a status bar under it.
@@ -35,10 +37,11 @@ too. Press **?** for the keys at any time.
 | Everywhere | **[** **]** | Narrow or widen the focused zone |
 | Everywhere | **Ctrl-C**, **q** | Quit (**q** outside the composer) |
 | Tasks | **j** **k**, **↑** **↓** | Move |
-| Tasks | **Enter**, **l** | Open the task |
+| Tasks | **Enter**, **l** | Open the task. On the Done or Archived heading: fold it open or shut |
 | Tasks | **n** | New task |
 | Tasks | **i** | Reply to the selected task |
 | Tasks | **/** | Search |
+| Tasks, the task | **e** | Mark done; on a done task, reopen it |
 | The task | **i**, **Enter** | Write (the composer) |
 | The task | **j** **k** | Move between steps |
 | The task | **Space** | Open or close the step (a tool call, a diff) |
@@ -66,6 +69,14 @@ too. Press **?** for the keys at any time.
 
 **Ctrl-K** (or **:**) finds anything by name: a task, a view, a setting, or any wisp command. Commands show by
 their title with the words you'd type in the CLI at the right, for example *Add a computer · machines add*.
+
+Start with **/** to narrow it to one kind. **Tab** (or **Enter**) completes the word, then type to pick:
+
+| Type | Picks |
+| --- | --- |
+| `/task` | A task, by its title |
+| `/machine` | The computer the TUI runs on: this one, or one of your machines. The list, the open task and new tasks are that machine's. *All computers* shows every linked machine's tasks in one list, each on another machine named first; what you do to a task goes to its machine, and a new task starts here |
+| `/project` | The project the list shows, with how many of its tasks need you; *All projects* shows every one. New tasks start in its folder |
 
 ## Commands with `/`
 

@@ -1,13 +1,15 @@
 //! A `/sandbox` launch as a row of its own from the first frame (`sandbox.start`): the task list shows it at once,
 //! glowing while the sandbox comes up, step by step (made, started, the project in, the task starting), then the task
-//! itself; or why it couldn't, kept until it's tried again or dismissed. A launch that needs Claude's sign-in for
+//! itself; or why it couldn't, kept until it's tried again or dismissed. Dismissing one still under way cancels it:
+//! its run stops and the sandbox it made (if the grid made it yet) is deleted. A launch that needs Claude's sign-in for
 //! sandboxes waits for it and goes on by itself once the sign-in is done. Rows are `sandbox.launch` on
 //! [`api::LAUNCHES_TOPIC`]; they live as long as the launch needs them (a started one goes after a minute, when its
 //! task's own row has long arrived).
 
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
+use futures::future::{AbortHandle, Abortable};
 use serde_json::{Value, json};
 use wisp_kernel::{Ctx, Result, WireError};
 use wisp_sandbox_api as api;
@@ -73,13 +75,22 @@ const STARTED_KEEP_MS: u64 = 60_000;
 
 pub struct Launches {
     store: Store,
-    /// the ids whose launch is running now: one run per id
-    running: Mutex<HashSet<String>>,
+    /// the launches running now, by id: one run per id
+    running: Mutex<HashMap<String, Run>>,
+}
+
+/// A launch under way: how to stop it, and the sandbox it made once the grid made it.
+struct Run {
+    abort: AbortHandle,
+    /// (machine, sandbox id) once made: what a cancel deletes
+    made: Option<(String, String)>,
+    /// cancelled before the grid answered: the box is deleted as soon as it's made
+    cancelled: bool,
 }
 
 pub type Shared = Arc<Launches>;
 
-fn running(l: &Launches) -> std::sync::MutexGuard<'_, HashSet<String>> {
+fn running(l: &Launches) -> std::sync::MutexGuard<'_, HashMap<String, Run>> {
     l.running.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
@@ -201,7 +212,7 @@ pub async fn start(ctx: &Ctx, l: &Shared, a: api::StartArgs) -> Result<api::Empt
 /// `sandbox.retry`: a launch that failed or waited for a sign-in, again from the start.
 pub async fn retry(ctx: &Ctx, l: &Shared, id: &str) -> Result<api::Empty> {
     let row = get(l, id).await?.ok_or_else(|| WireError::not_found("That launch is gone."))?;
-    if running(l).contains(id) {
+    if running(l).contains_key(id) {
         return Ok(api::Empty {});
     }
     let a: api::LaunchArgs = serde_json::from_value(row.get("args").cloned().unwrap_or(Value::Null))
@@ -211,14 +222,35 @@ pub async fn retry(ctx: &Ctx, l: &Shared, id: &str) -> Result<api::Empty> {
     Ok(api::Empty {})
 }
 
-/// `sandbox.dismiss`: a failed launch (or one waiting for a sign-in) forgotten. One under way is left alone.
-pub async fn dismiss(l: &Shared, id: &str) -> Result<api::Empty> {
-    if running(l).contains(id) {
-        return Err(WireError::conflict("That sandbox is still being made."));
+/// `sandbox.dismiss`: a launch forgotten. One still under way is cancelled: its run stops, and the sandbox it made is
+/// deleted (now when it's made, else as soon as the grid answers).
+pub async fn dismiss(ctx: &Ctx, l: &Shared, id: &str) -> Result<api::Empty> {
+    let made = cancel(l, id);
+    let key = id.to_owned();
+    l.store.write(move |w| w.del(LAUNCH.kind, key).map(|_| ())).await.map_err(store_err)?;
+    if let Some((machine, sandbox)) = made {
+        let c = ctx.clone();
+        ctx.spawn(async move {
+            make::drop_one(&c, &c.root_call(), &machine, &sandbox).await;
+        });
     }
-    let id = id.to_owned();
-    l.store.write(move |w| w.del(LAUNCH.kind, id).map(|_| ())).await.map_err(store_err)?;
     Ok(api::Empty {})
+}
+
+/// Stops a running launch: aborted at once once its box is made (that box returned, for the caller to delete), else
+/// marked so the box is deleted the moment the grid answers.
+fn cancel(l: &Launches, id: &str) -> Option<(String, String)> {
+    let mut all = running(l);
+    let run = all.get_mut(id)?;
+    run.cancelled = true;
+    let made = run.made.take()?;
+    run.abort.abort();
+    all.remove(id);
+    Some(made)
+}
+
+fn cancelled(l: &Launches, id: &str) -> bool {
+    running(l).get(id).is_some_and(|r| r.cancelled)
 }
 
 /// Claude's sign-in for sandboxes is done: every launch that waited for it goes on.
@@ -235,13 +267,20 @@ pub async fn signed_in(ctx: &Ctx, l: &Shared) {
 }
 
 fn spawn_run(ctx: &Ctx, l: &Shared, id: String, a: api::LaunchArgs) {
-    if !running(l).insert(id.clone()) {
-        return;
+    let (abort, reg) = AbortHandle::new_pair();
+    {
+        let mut all = running(l);
+        if all.contains_key(&id) {
+            return;
+        }
+        all.insert(id.clone(), Run { abort, made: None, cancelled: false });
     }
     let (c, l) = (ctx.clone(), l.clone());
     ctx.spawn(async move {
-        run(&c, &l, &id, &a).await;
-        running(&l).remove(&id);
+        // aborted: `cancel` already took it out of `running` (a new run under the same id may be there by now)
+        if Abortable::new(run(&c, &l, &id, &a), reg).await.is_ok() {
+            running(&l).remove(&id);
+        }
     });
 }
 
@@ -260,14 +299,32 @@ async fn run(ctx: &Ctx, l: &Shared, id: &str, a: &api::LaunchArgs) {
             return;
         }
     }
+    if cancelled(l, id) {
+        return;
+    }
     let ls = l.clone();
     let lid = id.to_owned();
     let step = move |s: Step| -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>> {
         let (l, id) = (ls.clone(), lid.clone());
         Box::pin(async move { update(&l, &id, json!({ "step": step_name(s) })).await })
     };
-    match make::launch_with(ctx, &call, a, &step).await {
+    let (lm, mid) = (l.clone(), id.to_owned());
+    // the box, kept where a cancel finds it; a launch cancelled while the grid made it says stop
+    let made = move |machine: &str, sandbox: &str| -> bool {
+        let mut all = running(&lm);
+        let Some(run) = all.get_mut(&mid) else { return false };
+        if run.cancelled {
+            return false;
+        }
+        run.made = Some((machine.to_owned(), sandbox.to_owned()));
+        true
+    };
+    match make::launch_with(ctx, &call, a, &step, &made).await {
         Ok(done) => {
+            // started: a cancel from here on only forgets the row, the task keeps its sandbox
+            if let Some(r) = running(l).get_mut(id) {
+                r.made = None;
+            }
             update(l, id, json!({ "state": "started", "peer": done.peer, "task": done.task, "error": null, "setup": done.setup })).await;
             let (c, l, id) = (ctx.clone(), l.clone(), id.to_owned());
             ctx.spawn(async move {

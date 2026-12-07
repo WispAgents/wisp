@@ -1,0 +1,39 @@
+{
+  "wispPlugin": 1,
+  "id": "wisp.browser",
+  "name": "wisp for Chrome",
+  "version": "1.0.0-alpha.31",
+  "api": "^1",
+  "description": "wisp for Chrome (ADR-0191): point at anything on a web page and start a task from it; a browser pairs once (you say yes in wisp) and gets a key that can only start tasks; off by default",
+  "kind": "plugin",
+  "server": { "builtin": "wisp_browser" },
+  "requires": {
+    "wisp.runtime": "^1.0.0-0"
+  },
+  "permissions": [
+    "runtime:create",
+    "runtime:get",
+    "runtime:agents",
+    "settings:read",
+    "secrets:read",
+    "secrets:write",
+    "kernel:caps",
+    "store:write{owner:browser}"
+  ],
+  "activation": ["onStartup"],
+  "contributes": {
+    "commands": [
+      { "id": "browser.compose", "title": "What wisp for Chrome's composer shows for a page: the projects, the harnesses, New task's own pick, and which project the page belongs to", "readOnly": true },
+      { "id": "browser.start", "title": "Start a task from a web page: the prompt, then what was picked on the page (element, area or the page; its HTML, styles and screenshot)" },
+      { "id": "browser.task", "title": "A task started from a page, as its card in the page shows it; with after, when that changes (25 s at most)", "readOnly": true },
+      { "id": "browser.pairs", "title": "The browsers paired with wisp for Chrome, and those asking to be", "readOnly": true },
+      { "id": "browser.allow", "title": "Let a browser that asks start tasks", "uiOnly": "only the person at wisp's screen lets a browser in, never an agent" },
+      { "id": "browser.deny", "title": "Refuse a browser that asks to start tasks", "uiOnly": "only the person at wisp's screen answers a browser's request" },
+      { "id": "browser.revoke", "title": "Remove a paired browser: its key stops working at once" }
+    ],
+    "settings": [
+      { "key": "browser.enabled", "type": "bool", "default": false, "title": "wisp for Chrome: point at anything on a web page and start a task from it (pair the extension once from Chrome)" }
+    ],
+    "topics": ["plugin:wisp.browser:pairs", "plugin:wisp.browser:sites"]
+  }
+}

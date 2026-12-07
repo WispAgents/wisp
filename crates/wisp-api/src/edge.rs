@@ -199,7 +199,10 @@ impl Edge {
         let found = self.find(&method, &path).await;
         let perm = found.as_ref().map(|(e, _)| e.permission.as_str());
         let open = matches!(perm, Some(OPEN | OPEN_QUIET));
-        let token = crate::phone::token_ok(&parts.headers, &self.cfg.master, via);
+        // the phone's loopback token (ADR-0171), or an extension's API key (ADR-0191): each stands in for Host and Origin
+        let backend = self.backend.clone();
+        let token = crate::phone::token_ok(&parts.headers, &self.cfg.master, via)
+            || crate::extension::key_ok(&parts.headers, via, |k| backend.key_set(k).is_some());
         guard::check(&method, &parts.headers, self.port(), &self.cfg.proxy, via, open, token)?;
         if guard::is_share(&method, &path) {
             return Ok(respond::redirect(303, guard::SHARE_LANDING));

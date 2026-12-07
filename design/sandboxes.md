@@ -35,6 +35,10 @@ without touching the user's computer or their cloud computer. Three ways in:
   missing), `failed` (`error`, kept until **Try again** `sandbox.retry` or **Dismiss** `sandbox.dismiss`), or `started`
   (`peer`, `task`: the page opens the task; the row goes a minute later). A wisp that stopped mid-launch marks its
   `preparing` rows failed at the next start.
+- **Cancel** (2026-12-07, the owner's report): a launch still `preparing` or waiting on `signin` is cancelled with
+  `sandbox.dismiss` too, from **Cancel** on its page or a right-click (long-press) on its row (menu: Cancel; Try again
+  and Dismiss once it failed). The run stops; a box the grid already made is deleted at once, one it was still making
+  is deleted the moment the grid answers, and nothing is asked of the grid once cancelled.
 - The task list shows the launches on top (`shell.list:top`, only while there is one): a task row whose mark is the
   same box at icon size (kit `BuildBoxMark`: building, amber waiting on you, cracked once it failed), *Preparing the sandbox…*, or why it didn't start.
 - The launch's page: the title and the Sandbox pill, a `BuildBox` (kit; it replaced the glowing grid on

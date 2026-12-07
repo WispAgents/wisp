@@ -80,7 +80,7 @@ export const retry = defineCommand<{ peer: PeerId; id: string }, Record<string, 
     return patchRow(key, base.peek<LaunchRow>(LAUNCH, key) as LaunchRow | undefined, { state: 'preparing', step: 'make', error: null });
   },
 });
-/** Dismiss a launch that failed: its row goes at once. */
+/** Dismiss a launch that failed, or Cancel one still under way (the server stops it and deletes its sandbox): its row goes at once. */
 export const dismiss = defineCommand<{ peer: PeerId; id: string }, Record<string, never>>({
   id: 'sandbox.dismiss',
   owner: (a) => a.peer,

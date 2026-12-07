@@ -1,6 +1,9 @@
 // Settings → Memory (v1 settings.js learn, memory modal), DOM-free: the line under "Remembered", the scopes in
 // order (every project first, then each project by its folder's name), and an edit to one list.
 
+// its lines name lazily loaded strings (en.lazy.json): load them with this module
+import './i18n/lazy.ts';
+
 export type Kind = 'preferences' | 'lessons';
 export interface Lists {
   readonly preferences: readonly string[];

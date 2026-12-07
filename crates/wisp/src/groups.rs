@@ -19,7 +19,7 @@ pub struct Where {
     pub user_home: PathBuf,
 }
 
-pub const DEFAULT: [&str; 57] = [
+pub const DEFAULT: [&str; 58] = [
     "cli",
     "events",
     "threads",
@@ -58,6 +58,7 @@ pub const DEFAULT: [&str; 57] = [
     "router",
     "automations",
     "learn",
+    "browser",
     "channels",
     "telegram",
     "slack",
@@ -229,6 +230,8 @@ fn add(g: PluginGroup, name: &str, at: &Where) -> PluginGroup {
         "automations" => g.add(wisp_automations::AutomationsPlugin),
         #[cfg(feature = "learn")]
         "learn" => g.add(wisp_learn::LearnPlugin),
+        #[cfg(feature = "browser")]
+        "browser" => g.add(wisp_browser::BrowserPlugin),
         #[cfg(feature = "channels")]
         "channels" => g.add(wisp_channels::ChannelsPlugin),
         #[cfg(feature = "telegram")]
@@ -323,6 +326,7 @@ pub fn in_build(name: &str) -> bool {
         "router" => cfg!(feature = "router"),
         "automations" => cfg!(feature = "automations"),
         "learn" => cfg!(feature = "learn"),
+        "browser" => cfg!(feature = "browser"),
         "channels" => cfg!(feature = "channels"),
         "telegram" => cfg!(feature = "telegram"),
         "slack" => cfg!(feature = "slack"),
