@@ -55,6 +55,9 @@ export const entryProjects = (e: Entry): readonly string[] => {
   return s ? projectsOf(s) : [];
 };
 
+/** Can it be saved for later: finished, and not archived (actions.js canSaveForLater). */
+export const canSaveForLater = (s: SessionRow): boolean => !s.pending && !s.archived && (s.state === 'review' || s.state === 'done');
+
 /** Saved for later: out of Needs you, Scheduled and Done meanwhile (core/state.js isForLater). */
 export const isForLater = (s: SessionRow): boolean => !!s.forLater && !s.archived && !s.reminder && !s.pending && (s.state === 'review' || s.state === 'done');
 

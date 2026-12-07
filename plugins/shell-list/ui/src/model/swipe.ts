@@ -4,7 +4,7 @@
 
 import type { SessionRow } from '../types.ts';
 import { busy } from './row.ts';
-import { canSaveForLater } from './menu.ts';
+import { canSaveForLater } from './sections.ts';
 import { isForLater } from './sections.ts';
 import '../i18n/lazy.ts';
 
