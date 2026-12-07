@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+
+- A task started with no folder picked no longer shows a lone "📁 in" with nothing after it in its details column.
+
 ## [1.0.0-alpha.31] - 2026-12-07
 
 ### Added
