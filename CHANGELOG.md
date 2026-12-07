@@ -34,6 +34,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   The launch stops and the sandbox it made is deleted, so it no longer holds one of your sandboxes. Before, a launch
   could only be dismissed once it had failed.
 - A task started with no folder picked no longer shows a lone "📁 in" with nothing after it in its details column.
+- **Antigravity tasks get wisp's tools.** An Antigravity (`agy`) task can now delegate to subagents, ask you a
+  question, save to My Stuff, tag itself and use your connectors, like Claude Code and Codex tasks. Before, its agent
+  was told about `delegate` and `ask_user` but never had them. wisp hands them to `agy` for that run only and never
+  writes your agy config.
 - **Design mode: the stage bar lines up with the task head.** The bar over the page or device was 44px tall beside the
   task's 60px head, so their bottom lines were 16px apart; both are 60px now.
 
