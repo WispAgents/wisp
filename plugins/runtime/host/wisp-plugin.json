@@ -462,6 +462,19 @@
         "title": "Days a finished task stays in the list before it's archived (0: always)"
       },
       {
+        "key": "runtime.keepRunning",
+        "type": "bool",
+        "default": false,
+        "title": "Keep agents running between follow-ups: a task's harness stays up after its turn and takes the next one at once, until the task is done, archived or waits on a schedule (ADR-0183)"
+      },
+      {
+        "key": "runtime.keepRunningMax",
+        "type": "int",
+        "default": 8,
+        "min": 1,
+        "title": "How many agents may stay running between follow-ups at once; past it, the one idle longest stops"
+      },
+      {
         "key": "runtime.backgroundWait",
         "type": "int",
         "default": 120,

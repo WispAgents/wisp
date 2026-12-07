@@ -113,6 +113,14 @@ impl Plugin for RuntimePlugin {
         s.contribute(&wisp_machine_api::this_mac::RUNS, Arc::new(Runs(slot.clone())) as Arc<dyn wisp_machine_api::this_mac::LiveRuns>);
         // the turns running here keep a cloud box up (`GET /api/status`'s `live`, which the grid reads)
         s.contribute(&wisp_kernel::http::STATUS, Arc::new(ctx_host::Busy(slot.clone())) as Arc<dyn wisp_kernel::http::StatusPart>);
+        // ADR-0183 §4: a wake-up scheduled on a task (the agent's `resume_later`, Send later) lets its process go
+        let sl = slot.clone();
+        s.on::<wisp_later_api::events::Added, _, _>(move |_ctx, e| {
+            if let Some(rt) = sl.get() {
+                rt.scheduled(&e.session_id);
+            }
+            async {}
+        });
         s.on_start(move |ctx| async move {
             let store = ctx.service::<Store>()?;
             let proc = ctx.service::<Proc>()?;
@@ -122,6 +130,13 @@ impl Plugin for RuntimePlugin {
             let runtime = Runtime::new(Repo::new((*store).clone()), host, (*proc).clone(), clock);
             runtime.start().await.map_err(WireError::from)?;
             let _ = slot.set(runtime.clone());
+            // ADR-0183: switched off, every process parked for its task's next turn goes
+            let rt = runtime.clone();
+            ctx.watch_setting(crate::warm::KEEP_RUNNING, move |v| {
+                if v.and_then(|v| v.as_bool()) != Some(true) {
+                    rt.warm.cool_all();
+                }
+            });
             retention::retention(&ctx, &slot);
             // the `harnesses` topic filled before anyone asks (ADR-0066): every harness `checking` at once, each as
             // its detect lands; off the start's way (a hung CLI takes 15 s)

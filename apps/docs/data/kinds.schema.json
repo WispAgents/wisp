@@ -1610,6 +1610,15 @@
           ],
           "type": "string"
         },
+        "runtime.keepRunning": {
+          "description": "Keep agents running between follow-ups: a task's harness stays up after its turn and takes the next one at once, until the task is done, archived or waits on a schedule (ADR-0183)",
+          "type": "boolean"
+        },
+        "runtime.keepRunningMax": {
+          "description": "How many agents may stay running between follow-ups at once; past it, the one idle longest stops",
+          "minimum": 1.0,
+          "type": "integer"
+        },
         "runtime.launch": {
           "description": "New task's last pick: { agent, models: { <harness>: model }, labels: { <harness>: name }, efforts: { <harness>: level } } (v1 defaults.agent / models / efforts); a task that names no harness runs on its agent"
         },

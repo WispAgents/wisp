@@ -82,10 +82,36 @@ export function asking(s: SessionRow): boolean {
   return s.state === 'waiting' || !!sum['question'] || sum['approval'] === true;
 }
 
-/** Home's Needs you, as the sidebar sorts it (v1 split.js paintHome reads feed.js `groups().needs`): asking first,
- *  then newest. */
-export function homeNeeds(rows: readonly SessionRow[]): SessionRow[] {
-  return rows.filter(needsYou).sort((a, b) => Number(asking(b)) - Number(asking(a)) || b.updated_at - a.updated_at);
+/** The list's project pick, for Home's Needs you: the picked ids ([] for All) and the projects to place rows in. */
+export interface NeedsPick {
+  readonly ids: readonly string[];
+  readonly projects: readonly ProjectView[];
+}
+
+/** In the picked projects, as the list's `inProject`: its own project (projectOfRow) or one it also works in. */
+function inPick(s: SessionRow, pick: NeedsPick | undefined): boolean {
+  if (!pick || pick.ids.length === 0) return true;
+  const own = projectOfRow(s, pick.projects)?.id;
+  if (own !== undefined && pick.ids.includes(own)) return true;
+  const also = s.summary['also'];
+  return Array.isArray(also) && also.some((a) => typeof obj(a)?.['projectId'] === 'string' && pick.ids.includes(obj(a)?.['projectId'] as string));
+}
+
+/** Home's Needs you, the sidebar's section as v1 split.js paintHome read it (feed.js `groups().needs`): the list's
+ *  project pick, pinned ones left in Pinned, a compare task's runs as one row (its newest), asking first, then newest.
+ *  It counted every project, pinned tasks and each compare run, so Home said "5 of 19" over a sidebar of 6. */
+export function homeNeeds(rows: readonly SessionRow[], pick?: NeedsPick): SessionRow[] {
+  const sorted = rows
+    .filter((s) => needsYou(s) && s.summary['pinned'] !== true && inPick(s, pick))
+    .sort((a, b) => Number(asking(b)) - Number(asking(a)) || b.updated_at - a.updated_at);
+  const groups = new Set<string>();
+  return sorted.filter((s) => {
+    const g = s.summary['groupId'];
+    if (typeof g !== 'string' || !g) return true;
+    if (groups.has(g)) return false;
+    groups.add(g);
+    return true;
+  });
 }
 
 export function sectionOf(s: SessionRow): SectionId {

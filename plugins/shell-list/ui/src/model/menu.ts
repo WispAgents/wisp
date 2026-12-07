@@ -8,13 +8,10 @@ import type { MenuEntry, MenuItem } from '@wisp/ui/pure';
 import type { SessionRow } from '../types.ts';
 import { busy } from './row.ts';
 import { flatSession } from './wire.ts';
-import { isForLater } from './sections.ts';
+import { canSaveForLater, isForLater } from './sections.ts';
 import '../i18n/lazy.ts';
 
 export type RowAction = 'open' | 'rename' | 'copy-id' | 'later' | 'pin' | 'read' | 'done' | 'archive' | 'delete';
-
-/** Can it be saved for later: finished, and not archived (actions.js canSaveForLater). */
-export const canSaveForLater = (s: SessionRow): boolean => !s.pending && !s.archived && (s.state === 'review' || s.state === 'done');
 
 export interface MenuInput {
   readonly s: SessionRow;

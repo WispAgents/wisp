@@ -31,6 +31,7 @@ export const KEYS = {
   fixConflicts: 'ship.fixConflicts', // off unless 'on'
   readTimes: 'settings.readTimes', // on unless 'off'
   watch: 'runtime.watch', // on unless 'off'
+  keepRunning: 'runtime.keepRunning', // bool, off by default (ADR-0183)
   taskMessages: 'runtime.taskMessages', // bool, off by default (ADR-0184)
   apps: 'runtime.apps', // on unless 'off'
   transcript: 'settings.transcript', // Chat mode: on unless 'off' (declared by wisp.settings)

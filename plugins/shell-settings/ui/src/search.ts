@@ -88,7 +88,7 @@ type OwnKey = keyof typeof KEYS;
 const DRAWN: Record<string, readonly OwnKey[]> = {
   // not terminal / terminalCommand: General draws them only with more than one terminal app, and the command only
   // for Custom (SOMETIMES below)
-  general: ['editor', 'tui', 'blocks', 'worktree', 'review', 'fixConflicts', 'readTimes', 'watch', 'apps', 'crewTint'],
+  general: ['editor', 'tui', 'blocks', 'worktree', 'review', 'fixConflicts', 'readTimes', 'watch', 'keepRunning', 'apps', 'crewTint'],
   chat: ['transcript', 'chatToolCalls', 'chatThinking', 'followUp', 'sendShortcut', 'chatWidth', 'timeFormat'],
   notifications: ['notify', 'acceptChannels', 'channelProject'],
 };

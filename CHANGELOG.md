@@ -7,6 +7,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **Keep agents running between follow-ups** (Settings → General, off by default). A task's agent stays up after its
+  answer and takes your next message at once, instead of starting again and reconnecting its MCP servers each time
+  (1.7 s or more before Claude Code says anything, measured). It stops when you mark the task done, archive or delete
+  it, when it waits on a scheduled follow-up, or when a follow-up changes its model, mode or account; at most 8 stay
+  up. A follow-up that interrupts a running turn keeps it too. Claude Code first; the other harnesses follow.
 - **Live guest links.** Share one task with someone who has no wisp account: ⋯ → *Share with guest…* makes a link on
   your computer's grid address that opens the task live, redacted, in one browser for 24 hours. What the guest writes
   waits above your reply box as a Request; *Send* runs it as your follow-up, *Dismiss* drops it. *Stop sharing*, a new
@@ -41,6 +46,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Desktop app: a file attached to a follow-up shows up.** In a task, `+` → Attach files and a pick could leave no chip
+  under the box, and Attach greyed out until a reload: the picker's hidden file field wasn't in the page, and the app's
+  webview could drop it while the dialog was open. It now stays in the page until the pick, and a dialog closed with
+  no pick always frees Attach again.
+- **A cloud computer no longer restarts for ever after an update.** Before upgrading its database, wisp copied the
+  whole database once for every part that had an upgrade, so an update touching several of them made several full
+  copies before wisp could answer. On a large cloud computer that outlasted the start window: wisp was stopped mid-copy
+  and started again, over and over, and each cut-short copy stayed on disk until it filled. wisp now makes one copy per
+  start, writes it under a temporary name until it's whole, and clears copies left by an interrupted start.
+- **Home's Needs you matches the sidebar.** It counted every project while the list showed the one you picked, plus
+  pinned tasks and each run of a compare task, so Home could say *5 of 19* over a much shorter sidebar section.
+- **Phones: *Use your own wisp Grid* when signed out.** The signed-out Computers screen offered wisp Cloud's
+  providers and SSH, but no grid of your own: that link was only in the sign-in sheet, which the bar's + no longer
+  opens once SSH is on. The screen now has the link, and it opens the sheet at the grid's address.
 - **A turn's rollback is kept on a busy machine or a big repo.** wisp keeps a checkpoint of the folder just before
   each turn so you can go back to it, but gave that only 3 seconds. On a slow disk, a large repo or a loaded machine
   the turn ran without one, and going back said *"This turn ran before checkpoints were kept"*. It now waits up to

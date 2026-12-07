@@ -181,3 +181,53 @@ fn kernel_v4_gives_a_feed_retention_emptied_a_fresh_epoch() {
     assert_ne!(store.epoch(), epoch, "cursors up to 12 must not resume into seqs 1, 2, … of the new feed");
     assert_eq!(store.head_seq().unwrap(), 0);
 }
+
+/// The owner's cloud box (2026-12-06): a release upgrading several owners copied the whole database once per owner, the
+/// copies outlasted the grid's start window and every start was stopped mid-copy. One start now takes one copy.
+#[test]
+fn owners_upgrading_in_one_start_share_one_snapshot() {
+    let home = tmp_home();
+    let store = at(&home, 5000);
+    store.migrate("crew", V1).unwrap();
+    store.migrate("docs", &[Migration::sql(1, "CREATE TABLE docs_page (id TEXT PRIMARY KEY) STRICT")]).unwrap();
+    store.close();
+    let store = at(&home, 7000);
+    let crew = store.migrate("crew", V3).unwrap().snapshot.unwrap();
+    let docs = store
+        .migrate(
+            "docs",
+            &[
+                Migration::sql(1, "CREATE TABLE docs_page (id TEXT PRIMARY KEY) STRICT"),
+                Migration::sql(2, "ALTER TABLE docs_page ADD COLUMN t TEXT"),
+            ],
+        )
+        .unwrap()
+        .snapshot
+        .unwrap();
+    assert_eq!(crew, docs, "the second owner's upgrade reuses the copy taken before the first");
+    let files: Vec<_> =
+        std::fs::read_dir(home.join("backups")).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+    assert_eq!(files, vec!["crew-v1-7000.db"]);
+    let old = Store::open(Location::Path(crew), Arc::new(ManualClock::new(0))).unwrap();
+    assert_eq!((old.schema_version("crew").unwrap(), old.schema_version("docs").unwrap()), (1, 1), "the copy is from before both");
+}
+
+/// Copies cut short (the process stopped while VACUUM INTO wrote them) piled up, one full-size file per start: the next
+/// snapshot removes them, and a whole backup stays.
+#[test]
+fn copies_cut_short_are_removed_and_whole_backups_kept() {
+    let home = tmp_home();
+    let store = at(&home, 5000);
+    store.migrate("crew", V1).unwrap();
+    store.close();
+    let dir = home.join("backups");
+    std::fs::create_dir_all(&dir).unwrap();
+    for f in ["crew-v1-1000.db", "crew-v1-2000.db", "crew-v1-2000.db-journal", "crew-v1-3000.db.part", "acp-v1-4000.db.part-journal"] {
+        std::fs::write(dir.join(f), b"x").unwrap();
+    }
+    let store = at(&home, 7000);
+    store.migrate("crew", V3).unwrap();
+    let mut files: Vec<_> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+    files.sort();
+    assert_eq!(files, vec!["crew-v1-1000.db", "crew-v1-7000.db"]);
+}

@@ -28,6 +28,8 @@
   "shell-settings.read-times.hint": "A prompt that starts with a time (“in 5 min …”, “tomorrow at 9 …”) or says “remind me … in 1 hour” is scheduled for then. A chip under the box shows the time before you send",
   "shell-settings.watch": "Watch agents work",
   "shell-settings.watch.hint": "On long tasks, agents may put a page beside the task that shows their progress as they go, and keep it current. It opens in the side panel",
+  "shell-settings.keep-running": "Keep agents running between follow-ups",
+  "shell-settings.keep-running.hint": "A task's agent stays up after its answer, so your next message starts at once. It stops when you mark the task done, archive it, or it waits on a scheduled follow-up; at most 8 stay up",
   "shell-settings.task-messages": "Messages between tasks",
   "shell-settings.task-messages.hint": "An agent may leave a message for another of your tasks. It waits in that task's queue, marked as from the task that sent it, and that task's agent can answer the same way",
   "shell-settings.apps": "Interactive answers",
