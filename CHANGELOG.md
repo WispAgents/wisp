@@ -5,6 +5,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+
+- **Design mode: the stage bar lines up with the task head.** The bar over the page or device was 44px tall beside the
+  task's 60px head, so their bottom lines were 16px apart; both are 60px now.
+
 ## [1.0.0-alpha.31] - 2026-12-07
 
 ### Added
