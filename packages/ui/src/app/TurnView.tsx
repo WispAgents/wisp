@@ -8,6 +8,7 @@ import { Menu } from '../controls/Menu.tsx';
 import { useTurnMenu, type TurnPhoneMenu, type TurnTool } from './turn-menu.ts';
 import { Icon } from '../content/Icon.tsx';
 import { LinkedText } from '../content/markdown/links.tsx';
+import type { MentionRef } from '../content/markdown/mention-types.ts';
 import { Wrap } from '../layout/Stack.tsx';
 import { zoomClose, zoomOpen } from '../motion/zoom.ts';
 import type { IconName } from '../content/icons.ts';
@@ -96,6 +97,8 @@ export interface TurnViewProps {
   /** a message another task sent (ADR-0184, the owner's pick B): the ask is a card on the left, headed "Message from"
    *  and the task's name, which opens it. Additive (2026-12-06). */
   readonly from?: { readonly label: string; readonly name: string; readonly title?: string; readonly onOpen?: () => void };
+  /** a mention in the prompt (`@[Title](wisp:<id>)`) clicked: open what it names (v1 a.mn). None: inert chips. Additive. */
+  readonly onMention?: (m: MentionRef) => void;
   /** the comments the prompt went out with, as cards over its words (v1 comments.js sentComments). Additive (2026-11-12). */
   readonly askNotes?: readonly { readonly n: number; readonly on: string; readonly removed?: boolean; readonly removedLabel?: string; readonly say: string }[];
   /** the files the prompt went out with (v1 turns.js .ask-atts): a picture as a thumbnail that opens full screen, any
@@ -192,7 +195,7 @@ export function TurnView(props: TurnViewProps): JSX.Element {
           </ol>
         </Show>
         <Show when={props.prompt}>
-          <div data-kit="ask-text" data-clamp={flag(longAsk() && !wholeAsk())}><LinkedText text={cut() ? (props.prompt ?? '').slice(0, PROMPT_CUT) : (props.prompt ?? '')} /></div>
+          <div data-kit="ask-text" data-clamp={flag(longAsk() && !wholeAsk())}><LinkedText text={cut() ? (props.prompt ?? '').slice(0, PROMPT_CUT) : (props.prompt ?? '')} onMention={props.onMention} /></div>
           {/* a long ask (a pasted spec) fills a phone's screen: the platform look cuts it at six lines with Show all here;
               the browser's has no line cut and shows the button only for a prompt cut at PROMPT_CUT (`data-cut`) */}
           <Show when={longAsk()}>

@@ -285,6 +285,10 @@ export function renderTaskTurn(c: TurnCtx, tr: () => TurnRow): JSX.Element {
         })}
         {...((f) => (f ? { from: f } : {}))(from())}
         prompt={sent.rest}
+        // a mention in the prompt opens what it names (v1 a.mn), on the computer this task runs on: its runtime read it
+        onMention={(m) =>
+          shell.navigate((m.kind === 'stuff' ? { t: 'openView', id: 'stuff.page', params: null } : { t: m.kind === 'task' ? 'openTask' : 'openCrew', id: entityKey(peer, m.id) }) as never)
+        }
         {...((b.attachments ?? []).length > 0 && {
           attachments: (b.attachments ?? []).map((a) => ({
             name: a.name ?? a.id ?? '',
