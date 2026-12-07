@@ -1,7 +1,9 @@
 //! Launched apps (v1 services/apps.js): each served on a port of its own on 127.0.0.1, its own origin
 //! (its scripts, storage and fetches work like any site's, and wisp's API stays out of its reach).
 //! The port comes from the item's id, so the app keeps its storage between launches. Files come
-//! straight from the CAS by the app's tree. At most 8 run; one idle for 30 minutes stops.
+//! straight from the CAS by the app's tree, the one the item has now: an app saved again while it runs serves its new
+//! files at the next request, on the same port (Design mode's preview reloads onto them). At most 8 run; one idle for
+//! 30 minutes stops.
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicI64, Ordering};
@@ -31,15 +33,23 @@ pub fn pane_css() -> String {
 
 struct Run {
     port: u16,
-    tree: String,
     last: Arc<AtomicI64>,
     stop: CancellationToken,
 }
 
+type Files = Arc<HashMap<String, (String, u64)>>;
+
+/// The files a running app serves: its tree's hash, the files in it and its entry.
+struct Current {
+    hash: String,
+    files: Files,
+    entry: String,
+}
+
 /// What one app's server knows.
 struct Served {
-    tree: Arc<HashMap<String, (String, u64)>>,
-    entry: String,
+    id: String,
+    now: std::sync::RwLock<Arc<Current>>,
     uses_wisp: bool,
     db: Option<(std::path::PathBuf, String)>,
     shelf: Arc<Shelf>,
@@ -69,20 +79,15 @@ impl Apps {
         self.running.lock().ok()?.get(id).map(|r| r.port)
     }
 
-    /// Start it (or keep it going): its port. An app updated since serves its new files.
+    /// Start it (or keep it going): its port. One running serves whatever the item holds now (`Served::current`).
     pub async fn launch(self: &Arc<Self>, id: &str) -> Result<u16> {
         let it = self.shelf.get(id).filter(|x| x.kind == StuffKind::App).ok_or_else(|| bad(404, "That’s not an app in My Stuff."))?;
         let tree = it.tree.clone().ok_or_else(|| bad(409, "That app’s files aren’t in My Stuff yet."))?;
         {
             let mut running = self.running.lock().map_err(|_| crate::error::Error::Poisoned)?;
             if let Some(r) = running.get(id) {
-                if r.tree == tree {
-                    r.last.store(self.shelf.now(), Ordering::Relaxed);
-                    return Ok(r.port);
-                }
-                if let Some(old) = running.remove(id) {
-                    old.stop.cancel();
-                }
+                r.last.store(self.shelf.now(), Ordering::Relaxed);
+                return Ok(r.port);
             }
             if running.len() >= MAX_RUNNING
                 && let Some(oldest) = running.iter().min_by_key(|(_, r)| r.last.load(Ordering::Relaxed)).map(|(k, _)| k.clone())
@@ -101,8 +106,12 @@ impl Apps {
         };
         let last = Arc::new(AtomicI64::new(self.shelf.now()));
         let served = Arc::new(Served {
-            tree: files,
-            entry: it.entry.clone().unwrap_or_else(|| "index.html".into()),
+            id: id.to_owned(),
+            now: std::sync::RwLock::new(Arc::new(Current {
+                hash: tree,
+                files,
+                entry: it.entry.clone().unwrap_or_else(|| "index.html".into()),
+            })),
             uses_wisp: it.uses.as_ref().is_some_and(|u| !u.is_empty()),
             db: it.db.as_ref().map(|_| (self.shelf.data_file(id), seed)),
             shelf: self.shelf.clone(),
@@ -121,7 +130,7 @@ impl Apps {
         });
         self.watch_idle(id.to_owned(), stop.clone(), last.clone());
         let mut running = self.running.lock().map_err(|_| crate::error::Error::Poisoned)?;
-        running.insert(id.to_owned(), Run { port, tree, last, stop });
+        running.insert(id.to_owned(), Run { port, last, stop });
         Ok(port)
     }
 
@@ -188,13 +197,39 @@ fn header<'a>(req: &'a Request<Body>, name: &str) -> Option<&'a str> {
     req.headers().get(name).and_then(|v| v.to_str().ok())
 }
 
+impl Served {
+    /// The files to serve: the ones the item has now, loaded again when it was saved since (a cheap compare per request).
+    async fn current(&self) -> Arc<Current> {
+        let held = self.now.read().map(|g| g.clone()).ok();
+        let want = self.shelf.app_files(&self.id);
+        match (held, want) {
+            (Some(h), Some((hash, _))) if h.hash == hash => h,
+            (held, Some((hash, entry))) => match crate::appfiles::tree(self.shelf.blobs.as_ref(), &hash).await {
+                Ok(files) => {
+                    let c = Arc::new(Current { hash, files, entry: entry.unwrap_or_else(|| "index.html".into()) });
+                    if let Ok(mut g) = self.now.write() {
+                        *g = c.clone();
+                    }
+                    c
+                }
+                // the new tree can't be read: keep serving the last one rather than nothing
+                Err(_) => held.unwrap_or_else(|| Arc::new(Current { hash, files: Arc::default(), entry: String::new() })),
+            },
+            // removed from My Stuff while running: what it served until now
+            (Some(h), None) => h,
+            (None, None) => Arc::new(Current { hash: String::new(), files: Arc::default(), entry: String::new() }),
+        }
+    }
+}
+
 async fn serve(s: &Served, req: Request<Body>) -> Response<Body> {
     s.last.store(s.shelf.now(), Ordering::Relaxed);
+    let now = s.current().await;
     let method = req.method().as_str().to_owned();
     let head = method == "HEAD";
     let host = header(&req, "host").unwrap_or_default().to_owned();
     let path = req.uri().path().to_owned();
-    let route = route_app(&method, &host, &path, &s.entry, s.db.is_some(), |rel| s.tree.contains_key(rel));
+    let route = route_app(&method, &host, &path, &now.entry, s.db.is_some(), |rel| now.files.contains_key(rel));
     let body = |b: &'static str| if head { Body::empty() } else { Body::from(b) };
     match route {
         AppRoute::Forbidden => reply(403, &[("content-type", "text/plain")], "forbidden host"),
@@ -218,12 +253,12 @@ async fn serve(s: &Served, req: Request<Body>) -> Response<Body> {
         AppRoute::Db { js: false } => db_query(s, req).await,
         AppRoute::MethodNotAllowed => reply(405, &[("allow", "GET, HEAD")], Body::empty()),
         AppRoute::NotFound => reply(404, &[("content-type", "text/plain; charset=utf-8")], "Not found in this app."),
-        AppRoute::File(rel) => file(s, &rel, head).await,
+        AppRoute::File(rel) => file(s, &now.files, &rel, head).await,
     }
 }
 
-async fn file(s: &Served, rel: &str, head: bool) -> Response<Body> {
-    let Some((hash, size)) = s.tree.get(rel) else { return reply(404, &[], "Not found in this app.") };
+async fn file(s: &Served, files: &Files, rel: &str, head: bool) -> Response<Body> {
+    let Some((hash, size)) = files.get(rel) else { return reply(404, &[], "Not found in this app.") };
     let Ok(Some(bytes)) = s.shelf.blobs.get(hash).await else { return reply(404, &[], "Not found in this app.") };
     let hs = app_file_headers(wisp_stuff_core::kind::type_of(rel), s.uses_wisp);
     let mut r = reply(200, &[], if head { Body::empty() } else { Body::from(bytes.as_ref().clone()) });

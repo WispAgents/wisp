@@ -460,7 +460,7 @@ export function Computers(props: { readonly client: PluginClient } & ComputersDe
   const rowOf = (c: Computer): JSX.Element => <Show when={rows().find((r) => r.id === c.id)}>{(r) => <Row client={props.client} row={r()} deps={props} t={t} several={several()} />}</Show>;
   const accounts = (): boolean => known().size > 0;
   // wisp Cloud's sign-in sheet: opened by the list's last tile (signed out) or the Cloud section's Add another account
-  const [cloudAdding, setCloudAdding] = createSignal(props.adding === true && !ssh() && props.cloud !== undefined);
+  const [cloudAdding, setCloudAdding] = createSignal<boolean | 'own'>(props.adding === true && !ssh() && props.cloud !== undefined);
   // the bar's + (and New task's Add a computer…): the SSH sheet, or wisp Cloud's sign-in where there's no SSH
   const addAny = (): void => void (ssh() ? setAdding(true) : setCloudAdding(true));
   const cloudTile = (): JSX.Element => (
@@ -563,6 +563,11 @@ export function Computers(props: { readonly client: PluginClient } & ComputersDe
                             </Button>
                           )}
                         </For>
+                        {/* your own Grid, as the sign-in sheet offers it: with SSH on, the bar's + opens the SSH sheet, so
+                            this was the only way to a grid of your own while signed out */}
+                        <Button variant="link" part="phone.computers.own" onClick={() => setCloudAdding('own')}>
+                          {t('phone.cloud.own')}
+                        </Button>
                         <Show when={ssh()}>
                           <Button variant="link" part="phone.computers.add" onClick={() => setAdding(true)}>
                             {t('phone.computers.addOwn')}

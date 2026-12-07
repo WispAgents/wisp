@@ -8,7 +8,7 @@ mod common;
 use common::{Fake, rig_on, until};
 use serde_json::json;
 use wisp_runtime::Recorder;
-use wisp_runtime_api::commands::{HandoffContext, MoveStuckArgs, RunPick, StartArgs};
+use wisp_runtime_api::commands::{HandoffContext, ListArgs, MoveStuckArgs, RunPick, StartArgs};
 use wisp_runtime_api::model::TurnStatus;
 
 fn host(on: bool) -> Recorder {
@@ -31,9 +31,18 @@ async fn stuck_tasks(r: &common::Rig, n: usize) -> Vec<String> {
         };
         let id = r.rt.create(start).await.unwrap().id.0;
         let (rt, sid) = (r.rt.clone(), id.clone());
+        // stuck means the row says so: move_stuck and the outage read the listed row's `stuck` field, which the row
+        // gets when it's rebuilt after the turn's end is written, so a turn already in Error isn't enough (CI flake:
+        // move_all_hands moved 2 of 3, the last row not rebuilt yet)
         until("the run at capacity", move || {
             let (rt, sid) = (rt.clone(), sid.clone());
-            async move { rt.turns(&sid, None, None).await.unwrap().iter().any(|t| t.status == TurnStatus::Error) }
+            async move {
+                rt.turns(&sid, None, None).await.unwrap().iter().any(|t| t.status == TurnStatus::Error)
+                    && rt
+                        .list(&ListArgs { archived: None, limit: None })
+                        .iter()
+                        .any(|s| s.id.as_str() == sid && s.fields.contains_key("stuck"))
+            }
         })
         .await;
         ids.push(id);

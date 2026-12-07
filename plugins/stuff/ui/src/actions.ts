@@ -10,7 +10,7 @@ import './i18n/lazy.ts';
 export type ActionId =
   | 'open' | 'share' | 'stop' | 'publish' | 'pubcopy' | 'pubopen' | 'update' | 'unpublish' | 'resetdata'
   | 'pin-task' | 'unpin-task' | 'pin-home' | 'unpin-home' | 'revoke' | 'mention' | 'copy' | 'download'
-  | 'star' | 'edit' | 'restore' | 'task' | 'folder' | 'remove';
+  | 'star' | 'edit' | 'restore' | 'task' | 'folder' | 'remove' | 'design';
 
 export interface Action {
   readonly id: ActionId;
@@ -31,12 +31,16 @@ export interface ActionContext {
   readonly mobile: boolean;
   /** a date of the version before, as words */
   readonly prevWhen?: string;
+  /** Design mode is on here (ADR-0182): an app offers Edit in Design mode */
+  readonly design?: boolean;
 }
 
 const a = (id: ActionId, icon: IconName, label: string, more: Partial<Action> = {}): Action => ({ id, icon, label, ...more });
 
 function appActions(it: Item, c: ActionContext): Action[] {
   const out: Action[] = [];
+  // Edit in Design mode (ADR-0182): the app beside the task that made it, to change it with pins and notes
+  if (c.design && !c.mobile) out.push(a('design', 'design', 'stuff.act.design'));
   if (it.running) out.push(a('stop', 'stop', 'stuff.act.stop'));
   if (!it.published && c.publishTo) out.push(a('publish', 'web', 'stuff.act.publish', { vars: { host: c.publishTo } }));
   if (it.published) out.push(a('pubcopy', 'copy', 'stuff.act.pubcopy'), a('pubopen', 'external', 'stuff.act.pubopen'));

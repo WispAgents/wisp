@@ -5,7 +5,7 @@
 // app in its window. Add files, a drop or a paste keeps files here. The rows are the peer's `stuff.item` view rows on
 // the `stuff` topic; every write shows at once.
 import { createMemo, createSignal, For, lazy, onCleanup, onMount, Show, type JSX } from 'solid-js';
-import type { EntityKey, PluginClient } from '@wisp/client';
+import { entityKey, type EntityKey, type PluginClient, type SettingRow } from '@wisp/client';
 import { useShell } from '@wisp/shell';
 import { ContextMenu, StuffCard, StuffFrame, StuffGroup, StuffKind, StuffNone } from '@wisp/ui';
 import { useSignal } from '@wisp/ui/pure';
@@ -49,6 +49,9 @@ function BrowserPage(props: { readonly client: PluginClient }): JSX.Element {
   const entries = useEntries(c);
   const pins = pinsOf(c);
   const st = stuffState(c);
+  // Design mode on (wisp.terminal's `terminal.design`, ADR-0182): apps offer Edit in Design mode
+  const designRow = useSignal(c.entities.row<SettingRow>('setting', entityKey(c.home, 'terminal.design')));
+  const design = (): boolean => designRow()?.value === true;
   // where an app can be published: the grids this computer is on (none: no Publish)
   c.run(publishTargets, { peer: c.home }).then(
     (ts) => st.setPublishTo(ts.map((x) => x.host).filter(Boolean)),
@@ -104,7 +107,7 @@ function BrowserPage(props: { readonly client: PluginClient }): JSX.Element {
     const e = menuFor();
     if (!e) return [];
     const all = items();
-    return itemActions(e.it, { ...(st.publishTo()[0] && { publishTo: st.publishTo()[0] }), pinnedTask: pins.pinned(e.it, 'task', all), pinnedHome: pins.pinned(e.it, 'home', all), task: !!(e.it.from?.session && taskTitle(e.it.from.session) !== undefined), mobile: false, prevWhen: e.it.prev ? new Date(e.it.prev.at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '' }).map((a) => ({
+    return itemActions(e.it, { ...(st.publishTo()[0] && { publishTo: st.publishTo()[0] }), pinnedTask: pins.pinned(e.it, 'task', all), pinnedHome: pins.pinned(e.it, 'home', all), task: !!(e.it.from?.session && taskTitle(e.it.from.session) !== undefined), mobile: false, design: design(), prevWhen: e.it.prev ? new Date(e.it.prev.at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '' }).map((a) => ({
       value: a.id,
       label: t(a.label, a.vars),
       icon: a.icon,

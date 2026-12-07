@@ -75,11 +75,16 @@ pub fn takes_picker(method: &str, content_type: Option<&str>, length: Option<u64
         && length.unwrap_or(0) <= HTML_MAX
 }
 
-/// The picker's script tag, as early in the page as it can go: right after `<head …>`, else `<html …>`, else first.
-/// A page that has it already is left alone.
+/// The picker's script tag, and Design mode's beside it when that's on (`design`), as early in the page as it can go:
+/// right after `<head …>`, else `<html …>`, else first. A page that has it already is left alone.
 #[must_use]
-pub fn with_picker(html: &str) -> String {
-    let tag = format!("<script src=\"{PICK_PATH}\"></script>");
+pub fn with_picker(html: &str, design: bool) -> String {
+    // Design mode's script (ADR-0182) does nothing until the stage asks, but reports the console: only while it's on
+    let tag = if design {
+        format!("<script src=\"{PICK_PATH}\"></script><script src=\"{}\"></script>", crate::preview::DESIGN_PATH)
+    } else {
+        format!("<script src=\"{PICK_PATH}\"></script>")
+    };
     if html.contains(PICK_PATH) {
         return html.to_owned();
     }
@@ -248,14 +253,19 @@ mod tests {
             "nothing left: no CSP"
         );
 
-        let tag = "<script src=\"/__wisp/pick.js\"></script>";
+        let tag = "<script src=\"/__wisp/pick.js\"></script><script src=\"/__wisp/design.js\"></script>";
         assert_eq!(
-            with_picker("<!doctype html><html lang=en><head><title>x</title></head></html>"),
+            with_picker("<!doctype html><html lang=en><head><title>x</title></head></html>", true),
             format!("<!doctype html><html lang=en><head>{tag}<title>x</title></head></html>")
         );
-        assert_eq!(with_picker("<HTML><body>hi</body></HTML>"), format!("<HTML>{tag}<body>hi</body></HTML>"));
-        assert_eq!(with_picker("<header>not the head</header><p>x</p>"), format!("{tag}<header>not the head</header><p>x</p>"));
-        assert_eq!(with_picker(&format!("<head>{tag}</head>")), format!("<head>{tag}</head>"), "already there: once");
+        assert_eq!(with_picker("<HTML><body>hi</body></HTML>", true), format!("<HTML>{tag}<body>hi</body></HTML>"));
+        assert_eq!(with_picker("<header>not the head</header><p>x</p>", true), format!("{tag}<header>not the head</header><p>x</p>"));
+        assert_eq!(with_picker(&format!("<head>{tag}</head>"), true), format!("<head>{tag}</head>"), "already there: once");
+        assert_eq!(
+            with_picker("<head></head>", false),
+            "<head><script src=\"/__wisp/pick.js\"></script></head>",
+            "Design mode off: its script stays out of the page"
+        );
 
         assert!(takes_picker("GET", Some("text/html; charset=utf-8"), Some(1200)));
         assert!(takes_picker("get", Some("text/html"), None));
