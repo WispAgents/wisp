@@ -1665,6 +1665,10 @@
         "runtime.subagents": {
           "description": "The team new tasks start with: [{ name, agent, model?, effort?, use? }] (New task pre-fills it; a task's own team wins)"
         },
+        "runtime.taskMessages": {
+          "description": "Messages between tasks: an agent may leave a message for another of your tasks (wisp_message); it waits in that task's queue, marked as from the task that sent it",
+          "type": "boolean"
+        },
         "runtime.teams": {
           "description": "Delegate's saved teams (presets): [{ id, name, members: [{ name, agent, model?, effort?, use?, count?, machine? }] }]; Presets picks one, Save as preset keeps one (v1 config.teams)"
         },

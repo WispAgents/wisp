@@ -117,6 +117,7 @@ pub fn agent_action(name: &str, a: Args, session: &str, info: &SessionInfo) -> R
             AgentAction::TaskWait { task: text(a.get("task")), wait_ms: words::task_wait_ms(a.get("timeout_seconds")) }
         }
         "wisp_task" => owner(owners::TASK, with_session(a, s)),
+        "wisp_message" => owner(owners::MESSAGE, with_session(a, s)),
         "approve" if info.approve => approve(&a, s),
         // v1's default parameter: only a missing `wait` waits by default; a falsy one doesn't.
         "delegate" => {

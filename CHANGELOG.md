@@ -50,6 +50,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   tunnel stays up while wisp is open and for the short time iOS gives it in the background, then reconnects when you
   come back. *Copy this phone's key* in a computer's ⋮ is for one that takes no password.
 
+- **Messages between tasks** (off by default: Settings → *Messages between tasks*). An agent in one task can leave a
+  note for another of your tasks with `wisp_message` (any harness: Claude Code, Codex, opencode, …). It waits in that
+  task's queue and runs when the task is free, marked as from the task that sent it, with a link back; that task's
+  agent answers the same way. Two agents can't keep answering each other: at most 10 messages an hour between two
+  tasks, and a task stops sending after 3 turns in a row driven only by messages, until you say something.
+
 ### Fixed
 
 - **iPhone: a wisp Grid on your Mac signs in.** *Use your own wisp Grid* took `http://….localhost` (a grid run with

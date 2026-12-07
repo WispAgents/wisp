@@ -68,6 +68,26 @@ test('each_queued_row_says_what_it_waits_for_and_what_it_says_with_its_cancel_an
   expect(one.rows()[0]?.querySelector('[data-kit="cq-grip"]')).toBeNull();
 });
 
+// ADR-0184 (pick B): a message another task sent carries a chip with that task's name after its tag; it is that task's
+// words, so it can be sent now or cancelled but not edited or combined
+test('a_message_from_another_task_shows_its_sender_as_a_chip_and_is_not_editable_adr_0184', () => {
+  const queue: Row<QueueItem>[] = [{ id: 'm', text: 'build 214 is up', at: 0, by: 'task:01a2480a27d4' }, { id: 'b', text: 'say b', at: 1 }];
+  const host = document.createElement('div');
+  document.body.append(host);
+  const actions: QueueActions = { now: () => {}, edit: () => {}, merge: () => {}, order: () => {}, cancel: () => {} };
+  dispose = render(
+    () => <QueueList env={env} queue={queue} held={false} running name="Claude Code" actions={actions} confirm={async () => true} refocus={() => undefined} taskName={(id) => (id === '01a2480a27d4' ? 'iPhone TestFlight' : undefined)} />,
+    host,
+  );
+  const [m, b] = [...host.querySelectorAll<HTMLElement>('[data-kit="cq-row"]')];
+  const chip = m?.querySelector<HTMLElement>('[data-kit="cq-chip"]');
+  expect([chip?.textContent, chip?.title, chip?.dataset['part']]).toEqual(['iPhone TestFlight', '01a2480a27d4', 'composer.queue.row.chip']);
+  expect(m?.querySelector('[data-part="composer.queue.pen"]')).toBeNull();
+  expect(m?.querySelector('[data-part="composer.queue.merge"]')).toBeNull();
+  expect(m?.querySelector('[data-part="composer.queue.now"]')).not.toBeNull();
+  expect(b?.querySelector('[data-kit="cq-chip"]')).toBeNull();
+});
+
 test('send_now_combine_and_cancel_on_a_row_act_on_that_follow_up_v1_cq_acts', async () => {
   const { rows, calls } = mount(() => items('a', 'b'));
   const a = rows()[0];

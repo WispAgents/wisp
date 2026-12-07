@@ -241,6 +241,10 @@ impl Runtime {
         // what plugins put right before the user's words (a long thread's Notes, ADR-0079)
         self.turn_notes(&s, &turn, harness.info(), &mut asked.prompt).await;
         crate::more::still_working(&s, &turn, &taken, &mut asked.prompt);
+        // a message from another task (ADR-0184): its agent hears who sent it and how to answer
+        if let Some(h) = self.message_header(turn.by.as_deref()).await {
+            asked.prompt.insert_str(0, &h);
+        }
         for note in [&applied, &stopped_bg].into_iter().flatten() {
             asked.prompt.insert_str(0, note);
         }

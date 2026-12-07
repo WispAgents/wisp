@@ -305,13 +305,13 @@ impl Transcript {
     }
 
     /// Follow-ups waiting while a turn runs: `(item id, text)`.
-    pub fn queue(&self) -> Vec<(String, String)> {
+    pub fn queue(&self) -> Vec<(String, String, String)> {
         self.session()
             .get("queue")
             .and_then(Value::as_array)
             .into_iter()
             .flatten()
-            .map(|q| (s(q, "id").to_owned(), s(q, "text").to_owned()))
+            .map(|q| (s(q, "id").to_owned(), s(q, "text").to_owned(), s(q, "by").to_owned()))
             .collect()
     }
 
