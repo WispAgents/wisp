@@ -17,7 +17,7 @@ import { pickHolds } from './crew-pick.ts';
 import { SESSION, type SessionRow } from '../rows.ts';
 import { flatRow } from './rows-view.ts';
 import { escLeavesLauncher, stackView } from './stack-page.ts';
-import { besideTask, listDrag, listShown, listWidth, panelWidth } from './pane-widths.ts';
+import { FOCUS_TASK, besideTask, focusPanel, listDrag, listShown, listWidth, panelWidth } from './pane-widths.ts';
 import { PANEL_W, SIDE_W } from '../settings-decls.ts';
 
 const Switcher = lazy(() => import('../switcher/Switcher.tsx'));
@@ -27,7 +27,12 @@ const PhoneNav = lazy(() => import('./PhoneNav.tsx'));
 const PhoneHead = lazy(() => import('./PhoneHead.tsx'));
 const PhoneListTop = lazy(() => import('./PhoneHead.tsx').then((m) => ({ default: m.PhoneListTop })));
 
+/** A side pane alone in its own window (ADR-0182: `?window=side`, Design mode undocked): its own chunk, as only such a
+ *  window draws it */
+const SoloApp = lazy(() => import('./SoloApp.tsx'));
+
 export function App(props: { readonly clients: Clients; readonly recent: Readable<readonly string[]> }): JSX.Element {
+  if (useShell().solo) return <SoloApp clients={props.clients} />;
   const shell = useShell();
   const nav = useSignal(shell.nav);
   // stack only: Home's prompt box as its own page (v1 body.stack-page), opened from New task
@@ -142,7 +147,12 @@ export function App(props: { readonly clients: Clients; readonly recent: Readabl
   // the list as you left it, unless the side panel has its place (a window under 1180, v1 panelSqueeze)
   const hasSide = (): boolean => nav().main.kind !== 'home' && nav().side.kind !== 'none';
   const listSet = useSignal(() => shell.sidebar.open() !== false);
-  const listOpen = (): boolean => listShown(listSet(), nav().layout === 'split' && hasSide(), win());
+  // a side view that wants the room (ViewDef.focus, Design mode, ADR-0182): the list steps aside while it's open
+  const focus = (): boolean => {
+    const s = nav().side;
+    return nav().layout === 'split' && nav().main.kind === 'task' && s.kind === 'view' && shell.view(s.id)?.focus === true;
+  };
+  const listOpen = (): boolean => !focus() && listShown(listSet(), nav().layout === 'split' && hasSide(), win());
   const savedList = useSignal(() => shell.sidebar.width());
   const savedPanel = useSignal(() => shell.client.settings.get('shell.panel.width')());
   const [dragList, setDragList] = createSignal<number>();
@@ -159,7 +169,9 @@ export function App(props: { readonly clients: Clients; readonly recent: Readabl
   const widths = (list: number, panel: number): { list: number; panel: number } =>
     listOpen() ? besideTask({ win: win(), rail: railPx(), list, panel, sideOpen: sideOpen() }) : { list: listWidth(list, win(), railPx()), panel: panelWidth(panel, win(), 0) };
   const listPx = createMemo(() => widths(wantList(), wantPanel()).list);
-  const panelPx = createMemo(() => widths(wantList(), wantPanel()).panel);
+  // the chat column beside a focus view: as dragged this time (the grip moves the panel's inner edge), else 400
+  const [focusChat, setFocusChat] = createSignal(FOCUS_TASK);
+  const panelPx = createMemo(() => (focus() ? focusPanel(win(), railPx(), focusChat()) : widths(wantList(), wantPanel()).panel));
   const onListResize = (px: number, done: boolean): void => {
     // the panel open: the list stops where the panel (as it is) and the task's 480 begin
     const w = listOpen() && sideOpen() ? listDrag({ win: win(), rail: railPx(), want: px, panel: panelPx() }) : widths(px, wantPanel()).list;
@@ -168,6 +180,8 @@ export function App(props: { readonly clients: Clients; readonly recent: Readabl
     setDragList(undefined);
   };
   const onPanelResize = (px: number, done: boolean): void => {
+    // beside a focus view the drag sets the chat's width, kept while it's open; the panel's saved width stays as it was
+    if (focus()) return void setFocusChat(win() - railPx() - px);
     const w = widths(wantList(), px).panel;
     if (!done) return void setDragPanel(w);
     void shell.client.settings.set('shell.panel.width', w).catch(() => undefined);

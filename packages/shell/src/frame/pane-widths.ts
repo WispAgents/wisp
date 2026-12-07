@@ -46,3 +46,15 @@ export function besideTask(o: { readonly win: number; readonly rail: number; rea
 export function listDrag(o: { readonly win: number; readonly rail: number; readonly want: number; readonly panel: number }): number {
   return Math.round(Math.max(SIDE_MIN, Math.min(listWidth(o.want, o.win, o.rail), o.win - o.rail - o.panel - TASK_MIN)));
 }
+
+/** ADR-0182: the task's chat column beside a side view that wants the room (ViewDef.focus, Design mode) */
+export const FOCUS_TASK = 400;
+/** …and the least the task keeps there however it's dragged */
+const FOCUS_TASK_MIN = 320;
+
+/** The panel's width beside the task when a side view wants the room: all but the chat column (`want`: as dragged, the
+ *  chat's width), the list hidden. Never under the panel's minimum, the chat never under 320. */
+export function focusPanel(win: number, rail: number, chat = FOCUS_TASK): number {
+  const room = win - rail;
+  return Math.round(Math.max(PANEL_MIN, room - Math.min(Math.max(chat, FOCUS_TASK_MIN), room - PANEL_MIN)));
+}
