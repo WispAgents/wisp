@@ -7,6 +7,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **wisp for Chrome.** Point at anything on a web page (an element, an area or the whole page; the wisp button,
+  ⌥⇧W or right-click) and start a task about it from wisp's own New task box, right beside what you picked: the
+  agent gets the element's selector, HTML, styles and a screenshot. A card in the corner follows the task, opens it in
+  wisp, and can reload the page when it's done. Turn it on in Settings → Chrome, load `apps/chrome/dist` in Chrome,
+  and allow the browser once in wisp when it shows the same code.
+
 - **iPhone app in early access on TestFlight.** Ask from trywisp.dev/app.html#phone or Settings → General → Phone app
   and the TestFlight link is emailed at once (and shown on the page); everyone already on the iPhone waitlist gets it
   too. Each new build reaches early access without anything done by hand.

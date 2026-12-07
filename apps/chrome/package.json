@@ -1,0 +1,23 @@
+{
+  "name": "@wisp/chrome",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "wisp for Chrome (ADR-0186): point at anything on a page and start a task in wisp. A Manifest V3 extension; `npm run build` writes dist/, which Chrome loads unpacked.",
+  "dependencies": {
+    "@wisp/tokens": "*",
+    "@wisp/ui": "*",
+    "solid-js": "^1.9.18"
+  },
+  "devDependencies": {
+    "happy-dom": "^21.0.4",
+    "vite": "^7.0.2",
+    "vite-plugin-solid": "^2.11.0",
+    "vitest": "^4.1.0"
+  },
+  "scripts": {
+    "build": "vite build && node build-scripts.ts",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json"
+  }
+}

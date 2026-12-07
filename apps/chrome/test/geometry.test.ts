@@ -1,0 +1,31 @@
+import { describe, expect, it } from 'vitest';
+import { around, composerAt, cropBox, dragBox, sizeLabel } from '../src/geometry.ts';
+
+describe('the picker geometry', () => {
+  it('crops a CSS box at the screen scale, inside the capture', () => {
+    expect(cropBox([10, 20, 100, 50], 2, 2560, 1600)).toEqual([20, 40, 200, 100]);
+    // past the right and bottom edges: cut to what was captured, never 0 wide
+    expect(cropBox([1270, 790, 100, 100], 2, 2560, 1600)).toEqual([2540, 1580, 20, 20]);
+    expect(cropBox([-5, -5, 0, 0], 0, 100, 100)).toEqual([0, 0, 1, 1]);
+  });
+
+  it('boxes several picks and a drag either way', () => {
+    expect(around([])).toBeUndefined();
+    expect(around([[10, 10, 10, 10], [50, 0, 10, 40]])).toEqual([10, 0, 50, 40]);
+    expect(dragBox(100, 80, 20, 10)).toEqual([20, 10, 80, 70]);
+    expect(sizeLabel(362.4, 219.6)).toBe('362×220');
+  });
+
+  it('puts the composer under the picks, else above, else at the bottom, always on screen', () => {
+    // room below
+    expect(composerAt([100, 100, 200, 100], 560, 200, 1280, 800)).toEqual([100, 212]);
+    // no room below: above
+    expect(composerAt([100, 500, 200, 250], 560, 200, 1280, 800)).toEqual([100, 288]);
+    // a pick that fills the screen: at the bottom, over it
+    expect(composerAt([0, 0, 1280, 800], 560, 200, 1280, 800)).toEqual([12, 588]);
+    // near the right edge: pulled in
+    expect(composerAt([1200, 100, 40, 40], 560, 200, 1280, 800)[0]).toBe(1280 - 560 - 12);
+    // the whole page: the bottom centre
+    expect(composerAt(undefined, 560, 200, 1280, 800)).toEqual([360, 552]);
+  });
+});

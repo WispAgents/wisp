@@ -1,0 +1,58 @@
+import { describe, expect, it } from 'vitest';
+import { WispError, client, wispAddress } from '../src/api.ts';
+
+type Seen = { url: string; init: RequestInit };
+function fake(answer: (s: Seen) => Response): { seen: Seen[]; f: (url: string, init: RequestInit) => Promise<Response> } {
+  const seen: Seen[] = [];
+  return { seen, f: async (url, init) => (seen.push({ url, init }), answer({ url, init })) };
+}
+
+describe('talking to wisp', () => {
+  it('reads an address however it was typed', () => {
+    expect(wispAddress('127.0.0.1:4477/')).toBe('http://127.0.0.1:4477');
+    expect(wispAddress('https://box.example.dev')).toBe('https://box.example.dev');
+    expect(wispAddress('http://x/some/path')).toBeUndefined();
+    expect(wispAddress('  ')).toBeUndefined();
+  });
+
+  it('calls a command with its key and a fresh idempotency key each time', async () => {
+    const { seen, f } = fake(() => new Response(JSON.stringify({ ok: true, result: { id: 't1', path: '/task/t1' } })));
+    const c = client({ wisp: 'http://127.0.0.1:4477', key: 'k1' }, f);
+    await c.start({ url: 'u', title: '', prompt: 'p', picks: [], attachments: [] });
+    await c.start({ url: 'u', title: '', prompt: 'p', picks: [], attachments: [] });
+    expect(seen[0]?.url).toBe('http://127.0.0.1:4477/api/cmd');
+    const h = seen.map((s) => s.init.headers as Record<string, string>);
+    expect(h[0]?.['x-wisp-key']).toBe('k1');
+    expect(h[0]?.['idempotency-key']).not.toBe(h[1]?.['idempotency-key']);
+    expect(JSON.parse(String(seen[0]?.init.body))).toEqual({ cmd: 'browser.start', args: { url: 'u', title: '', prompt: 'p', picks: [], attachments: [] } });
+  });
+
+  it('says wisp’s own refusal, and when wisp is down', async () => {
+    const off = client({ wisp: 'http://w', key: 'k' }, fake(() => new Response(JSON.stringify({ ok: false, error: { message: 'wisp for Chrome is off' } }), { status: 403 })).f);
+    await expect(off.compose('u')).rejects.toThrow('wisp for Chrome is off');
+    const down = client({ wisp: 'http://w' }, () => Promise.reject(new TypeError('Failed to fetch')));
+    await expect(down.compose('u')).rejects.toBeInstanceOf(WispError);
+    await expect(down.compose('u')).rejects.toThrow("Can't reach wisp at http://w");
+  });
+
+  it('pairs with no key and collects it with the request’s secret', async () => {
+    const { seen, f } = fake((s) =>
+      s.url.endsWith('/api/browser/pair') ? new Response(JSON.stringify({ id: 'p1', code: '0042', secret: 's' })) : new Response(JSON.stringify({ state: 'paired', key: 'K' })),
+    );
+    const c = client({ wisp: 'http://w' }, f);
+    expect(await c.ask('Chrome')).toEqual({ id: 'p1', code: '0042', secret: 's' });
+    expect(await c.claim('p1', 's')).toEqual({ state: 'paired', key: 'K' });
+    expect(seen[1]?.url).toBe('http://w/api/browser/pair/p1?wait=1');
+    expect((seen[1]?.init.headers as Record<string, string>)['x-wisp-pair-secret']).toBe('s');
+    expect((seen[0]?.init.headers as Record<string, string>)['x-wisp-key']).toBeUndefined();
+  });
+});
+
+describe('disconnecting', () => {
+  it('asks wisp to forget this browser with its own key', async () => {
+    const { seen, f } = fake(() => new Response(JSON.stringify({ ok: true, result: {} })));
+    await client({ wisp: 'http://w', key: 'k', pairId: 'p1' }, f).forget('p1');
+    expect(JSON.parse(String(seen[0]?.init.body))).toEqual({ cmd: 'browser.revoke', args: { id: 'p1' } });
+    expect((seen[0]?.init.headers as Record<string, string>)['x-wisp-key']).toBe('k');
+  });
+});

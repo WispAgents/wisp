@@ -1,0 +1,49 @@
+// Pure geometry the picker, the screenshots and the composer's frame share (tested in test/geometry.test.ts).
+
+export type Rect = readonly [number, number, number, number];
+
+/** A CSS-px box on the viewport → the capture's device-px crop, inside the image and at least 1×1. */
+export function cropBox(r: Rect, dpr: number, imgW: number, imgH: number): [number, number, number, number] {
+  const s = dpr > 0 ? dpr : 1;
+  const x = Math.min(Math.max(0, Math.round(r[0] * s)), Math.max(0, imgW - 1));
+  const y = Math.min(Math.max(0, Math.round(r[1] * s)), Math.max(0, imgH - 1));
+  const w = Math.max(1, Math.min(Math.round(r[2] * s), imgW - x));
+  const h = Math.max(1, Math.min(Math.round(r[3] * s), imgH - y));
+  return [x, y, w, h];
+}
+
+/** The box around several (the composer sits beside all the picks). */
+export function around(rs: readonly Rect[]): Rect | undefined {
+  if (rs.length === 0) return undefined;
+  let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const [x, y, w, h] of rs) {
+    x0 = Math.min(x0, x);
+    y0 = Math.min(y0, y);
+    x1 = Math.max(x1, x + w);
+    y1 = Math.max(y1, y + h);
+  }
+  return [x0, y0, x1 - x0, y1 - y0];
+}
+
+/** Two corners of a drag → its box. */
+export function dragBox(ax: number, ay: number, bx: number, by: number): Rect {
+  return [Math.min(ax, bx), Math.min(ay, by), Math.abs(bx - ax), Math.abs(by - ay)];
+}
+
+/** Where the composer goes (its top-left, viewport px): under the picks if it fits, else above, else over them at the
+ *  bottom of the screen; always inside the viewport with a margin. No picks: the bottom centre. */
+export function composerAt(near: Rect | undefined, w: number, h: number, vw: number, vh: number, gap = 12): [number, number] {
+  const m = 12;
+  const clampX = (x: number): number => Math.max(m, Math.min(x, vw - w - m));
+  const clampY = (y: number): number => Math.max(m, Math.min(y, vh - h - m));
+  if (!near) return [clampX((vw - w) / 2), clampY(vh - h - 48)];
+  const [x, y, , rh] = near;
+  const below = y + rh + gap;
+  if (below + h <= vh - m) return [clampX(x), below];
+  const above = y - gap - h;
+  if (above >= m) return [clampX(x), above];
+  return [clampX(x), clampY(vh - h - m)];
+}
+
+/** A size like the inspector's: `362×220`. */
+export const sizeLabel = (w: number, h: number): string => `${Math.round(w)}×${Math.round(h)}`;

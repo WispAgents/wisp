@@ -1,0 +1,17 @@
+[package]
+name = "wisp-browser-api"
+description = "wisp.browser contract: commands and row types (wisp for Chrome: point at any page, start a task)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+ts-rs.workspace = true
+wisp-kernel.workspace = true
+
+[lints]
+workspace = true

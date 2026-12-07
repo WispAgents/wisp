@@ -1405,6 +1405,10 @@
           "description": "Webhook triggers: other services may start this computer's webhook triggers (POST /api/triggers/<name> with its secret)",
           "type": "boolean"
         },
+        "browser.enabled": {
+          "description": "wisp for Chrome: point at anything on a web page and start a task from it (pair the extension once from Chrome)",
+          "type": "boolean"
+        },
         "budget.burnWatch": {
           "description": "Burn-rate watch: warn when a harness update takes this many times the plan per token",
           "enum": [

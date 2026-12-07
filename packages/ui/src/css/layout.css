@@ -49,4 +49,10 @@
   /* Reserved (layout/Reserved.tsx): the room its content took last time, held while that content loads */
   [data-kit='reserved'] { min-height: var(--reserve-h, 0px); }
   [data-kit='reserved-body'] { display: flex; flex-direction: column; }
+  /* Float (layout/Float.tsx): a box at a point of the window, over everything */
+  /* a page drawn over another one (wisp for Chrome's frame on a web page): see-through, and in the page's own colour
+     scheme, or Chrome paints the frame opaque whenever the two schemes differ */
+  :root[data-surface='clear'] { color-scheme: normal; }
+  :root[data-surface='clear'] body { background: transparent; }
+  [data-kit='float'] { position: fixed; left: var(--k-x); top: var(--k-y); width: var(--k-w, auto); max-width: calc(100vw - var(--k-x)); }
 }
