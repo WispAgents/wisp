@@ -120,6 +120,10 @@ turn. When a screen or feature contradicts one, that's a bug: fix it toward the 
 
 ### Architecture and code
 
+- **Keep a task's harness running between follow-ups** (owner, 2026-12-06: "keep them running until task is mark as done
+  or waiting for schedule, make sure work for all harnesses not only claude"): ADR-0183, `runtime.keepRunning` (off by
+  default). Runtime + Claude Code done; the other harnesses follow (see §4.1).
+
 - **Rust for everything but the UI**: backend, local runners and every plugin's backend; Solid + TypeScript only for
   UI (11-07 22:54). Everything is a plugin and swappable (11-08 18:49, 11-09 01:30).
 - **The phone app is a separate UI**, not a remote webview (11-07 22:58).
@@ -310,6 +314,17 @@ turn. When a screen or feature contradicts one, that's a bug: fix it toward the 
 ## 4. The plan
 
 ### 4.1 Backend and integrations
+
+- [ ] **Harness kept running between follow-ups (ADR-0183)**
+  - [x] Runtime: `runtime.keepRunning` / `keepRunningMax`, parked processes (`plugins/runtime/host/src/warm.rs`), the
+    drive runs turns back to back on one process; Done, archive, delete, a scheduled wake, an error or Stop, a changed run
+    and the cap let it go (`plugins/runtime/host/tests/warm.rs`); Settings → General switch
+  - [x] Claude Code: `--input-format stream-json`, a user line per turn, interrupts in place with the `interrupt`
+    control request (`plugins/claude/host/src/launch.rs`)
+  - [ ] Antigravity (stream-json events, stdin kept open)
+  - [ ] wisp.acp agents (`session/prompt` on the open session), Cursor (`cursor-agent acp`), Copilot (`copilot --acp`)
+  - [ ] Server shape (`ServerLaunch`): Codex (`app-server` + `exec --remote`), opencode (`serve` + `run --attach`),
+    Grok (`agent leader` + `--leader`)
 
 - [x] Events + triggers (ADR-0043, 0044)
 - [x] Grid leftovers: GitHub/Google sign-in, boxd container driver, sandboxes as peers, `wisp ssh`, teams in the CLI

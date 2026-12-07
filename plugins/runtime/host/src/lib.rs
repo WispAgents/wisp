@@ -49,6 +49,7 @@ pub mod trial;
 pub mod turn_window;
 mod usage_row;
 mod vendor_down;
+mod warm;
 mod watch;
 
 pub use drive::ACTIVITY_WINDOW_MS;

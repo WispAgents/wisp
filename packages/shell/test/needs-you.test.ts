@@ -109,3 +109,24 @@ test('the_next_task_after_mark_done_opens_on_its_own_computer_not_the_one_just_l
   // a row whose key already left memory: nothing to open (New task), never a key made up from the left task's computer
   expect(nextNeedsYou(rows, 'cloud:left', ['cloud:left', 'cloud:oncloud'])).toBeUndefined();
 });
+
+// Home said "Needs you 5 of 19" over a sidebar with far fewer: it counted every project while the list showed the
+// picked one, pinned tasks (the list's Pinned) and each compare run (the list's one row). It reads the list's section now.
+test('home_needs_you_counts_what_the_sidebars_needs_you_shows', () => {
+  const ps: ProjectView[] = [
+    { id: 'a', name: 'a', path: '/w/a', color: 'slate' } as ProjectView,
+    { id: 'b', name: 'b', path: '/w/b', color: 'slate' } as ProjectView,
+  ];
+  const rows = [
+    row({ id: 'inA', updated_at: 5, sum: { cwd: '/w/a' } }),
+    row({ id: 'inB', updated_at: 4, sum: { cwd: '/w/b' } }),
+    row({ id: 'alsoA', updated_at: 3, sum: { cwd: '/w/b', also: [{ projectId: 'a' }] } }),
+    row({ id: 'pinned', updated_at: 9, sum: { cwd: '/w/a', pinned: true } }),
+    row({ id: 'run1', updated_at: 7, sum: { cwd: '/w/a', groupId: 'g' } }),
+    row({ id: 'run2', updated_at: 6, sum: { cwd: '/w/a', groupId: 'g' } }),
+  ];
+  expect(homeNeeds(rows).map((s) => s.id)).toEqual(['run1', 'inA', 'inB', 'alsoA']);
+  expect(homeNeeds(rows, { ids: [], projects: ps }).map((s) => s.id)).toEqual(['run1', 'inA', 'inB', 'alsoA']);
+  expect(homeNeeds(rows, { ids: ['a'], projects: ps }).map((s) => s.id)).toEqual(['run1', 'inA', 'alsoA']);
+  expect(homeNeeds(rows, { ids: ['b'], projects: ps }).map((s) => s.id)).toEqual(['inB', 'alsoA']);
+});

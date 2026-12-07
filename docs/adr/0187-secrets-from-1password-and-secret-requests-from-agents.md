@@ -141,6 +141,7 @@ launches a process or calls out (`plugins/acp/host/src/ops.rs` `env_for`, `plugi
 | the setting turned off mid-task | the cache is dropped, waiting requests answer *declined* ("secrets are off"), provided values stay in secrets.json until removed |
 | wisp restarts while a request waits | the request is `gone`; the agent's call ended with the server; the card says *Ask again* |
 | the task is stopped while waiting | the request is `gone` (the turn's end settles its waiting requests, and the dropped call does too), the tool answers that it was taken back |
+| the task's harness kept running between follow-ups (ADR-0183) | a value provided since its launch changes the run's env, which `same_process` compares, so the next turn starts a new process that has it; until then the parked one never sees it |
 | two requests for one name | the newer replaces the older's value; each card shows its own state |
 | a value printed transformed (base64, reversed, split across two output lines) | not caught: redaction is by exact value; the agent is told never to print it |
 
