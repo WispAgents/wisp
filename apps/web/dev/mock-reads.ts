@@ -209,6 +209,7 @@ export const NOT_MOCKED: Readonly<Record<string, string>> = Object.fromEntries([
     'sandbox.claude.begin', 'sandbox.claude.code', 'sandbox.dismiss', 'sandbox.drop', 'sandbox.env', 'sandbox.launch',
     'sandbox.logout', 'sandbox.retry', 'sandbox.start',
     'share.create', 'share.import', 'share.peek', 'share.stop', 'stuff.publish', 'stuff.unpublish', 'crew.share',
+    'share.guest', 'share.guestStop', 'share.requestSend', 'share.requestDismiss',
   ]),
   ...reason('wisp for Chrome (ADR-0186): Allow, Deny and Remove act on a browser that asked to pair; the mock has no browser asking, so they come only from a click', ['browser.allow', 'browser.deny', 'browser.revoke']),
   ...reason('another computer: the mock has one peer (?seed=computers adds a read-only Studio)', [

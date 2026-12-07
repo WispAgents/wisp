@@ -384,7 +384,9 @@ function PhoneBar(props: TopAppBarProps & { readonly part: PartName }): JSX.Elem
       id={props.id}
       data-kit="app-bar" data-part={props.part} data-kind={kind()} data-large={flag(large())} data-collapsed={flag(large() && collapsed())} data-selecting={flag(editing() !== undefined)}>
       <Show when={editing()} fallback={
-      <div data-kit="app-bar-row">
+      // every action pinned (a task page's head: what plugins put there): none folds, so the actions keep their width and
+      // the title takes its ellipsis (a pinned head item ran under a long title)
+      <div data-kit="app-bar-row" data-pins={flag(actions().length > 0 && actions().every((a) => a.priority === 'pin'))}>
         <Show when={props.back}>{(b) => <BackControl back={b()} ios={ios()} part={sub(props.part, 'back')} t={t} />}</Show>
         <Title title={title()} onTitle={onTitle()} menu={ios() ? props.titleMenu : undefined} part={sub(props.part, 'title')} subtitle={props.subtitle} logo={props.titleLogo} />
         <div data-kit="app-bar-actions">

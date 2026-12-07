@@ -45,7 +45,7 @@ const PLACE: readonly (readonly [string, Slot])[] = [
   ['x:shell.row.side', 'options'], ['x:wisp.crew.rowCrew', 'options'], ['x:wisp.automations.rowRecipe', 'options'], ['x:wisp.threads.menu', 'options'],
   ['compact', 'options'], ['x:wisp.ship.rowShip', 'options'], ['x:wisp.ship.rowMerge', 'options'], ['lean', 'options'],
   ['copy-id', 'copy'], ['x:shell.row.copyResume', 'copy'],
-  ['x:wisp.stuff.rowShare', 'share'], ['x:wisp.history.rowSave', 'share'],
+  ['x:wisp.stuff.rowShare', 'share'], ['x:wisp.stuff.rowGuest', 'share'], ['x:wisp.history.rowSave', 'share'],
   ['rollback', 'files'], ['x:wisp.worktrees.rowKeep', 'files'],
   ['archive', 'end'], ['unarchive', 'end'],
 ];

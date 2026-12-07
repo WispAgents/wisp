@@ -24,7 +24,11 @@
     "share:make",
     "share:open",
     "grid-client:revoke",
-    "grid-client:fetch"
+    "grid-client:fetch",
+    "runtime:followUp",
+    "grid-client:guestsCreate",
+    "grid-client:guestsRevoke",
+    "grid-client:status"
   ],
   "requires": {},
   "provides": {
@@ -73,6 +77,35 @@
         "id": "share.peek",
         "title": "What a pasted share link is, before it's taken in",
         "readOnly": true
+      },
+      {
+        "id": "share.guest",
+        "title": "Share a task live with a guest: a link that opens it in one browser for 24 hours, no account"
+      },
+      {
+        "id": "share.guestStop",
+        "title": "Stop sharing a task with a guest: their page ends at once"
+      },
+      {
+        "id": "share.guestOf",
+        "title": "A task's live guest link (with its URL) and the guest's Requests",
+        "readOnly": true
+      },
+      {
+        "id": "share.requestSend",
+        "title": "Send a guest's Request to the agent as your follow-up, in the task's current mode"
+      },
+      {
+        "id": "share.requestDismiss",
+        "title": "Dismiss a guest's Request: nothing runs"
+      }
+    ],
+    "settings": [
+      {
+        "key": "share.guestLinks",
+        "type": "bool",
+        "default": false,
+        "title": "Live guest links: share one task with someone, no account; what they send waits for you (needs wisp Grid)"
       }
     ]
   }

@@ -18,9 +18,12 @@ const V2_ADDED: &[(&str, &[&str])] =
 /// trigger started, queued, held or failed to start a run; `on` is its source's family (`issue`, `chat`, `webhook`…),
 /// `target` what it runs (task, crew, workflow), `hub` whether it fired on a team's hub. `mcp_tool` (ADR-0159): one wisp
 /// MCP tool called, by an agent or the user's editor: its name, whether it worked and how long it took, never its
-/// arguments or answer.
-const V2_EVENTS: &[(&str, &[&str])] =
-    &[("trigger_fired", &["hub", "on", "result", "target"]), ("mcp_tool", &["agent", "by", "contributed", "ms", "ok", "surface", "tool"])];
+/// arguments or answer. `guest_link` (ADR-0181): a live guest link made, with no ids, URL or text.
+const V2_EVENTS: &[(&str, &[&str])] = &[
+    ("trigger_fired", &["hub", "on", "result", "target"]),
+    ("mcp_tool", &["agent", "by", "contributed", "ms", "ok", "surface", "tool"]),
+    ("guest_link", &["made"]),
+];
 
 #[test]
 fn the_catalogue_is_v1s_52_events_with_their_properties() {

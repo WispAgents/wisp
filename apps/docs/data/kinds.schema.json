@@ -1740,6 +1740,10 @@
           ],
           "type": "string"
         },
+        "share.guestLinks": {
+          "description": "Live guest links: share one task with someone, no account; what they send waits for you (needs wisp Grid)",
+          "type": "boolean"
+        },
         "ship.attachPasted": {
           "description": "Follow PRs I link: a GitHub PR link in a prompt or follow-up attaches that PR to the task, with its checks and reviews",
           "type": "boolean"

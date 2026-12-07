@@ -262,6 +262,8 @@
   :root[data-platform='android'] [data-kit='app-bar'][data-large][data-collapsed] [data-kit='app-bar-title'] { opacity: 1; pointer-events: auto; }
   :root[data-platform='android'] [data-kit='app-bar-actions'] { flex: 0 1 auto; display: flex; align-items: center; justify-content: flex-end; min-width: 0; }
   :root[data-platform='android'] [data-kit='app-bar-actions'] > [data-kit='toolbar'] { height: var(--bar-h); }
+  /* every action pinned (TopAppBar's data-pins: a task page's head): they keep their width, the title takes its … */
+  :root[data-platform='android'] [data-kit='app-bar-row'][data-pins] > [data-kit='app-bar-actions'] { flex: none; }
   :root[data-platform='android'] [data-kit='app-bar-large'] {
     display: flex;
     align-items: flex-end;
