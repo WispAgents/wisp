@@ -23,9 +23,16 @@ http.workspace = true
 http-body-util.workspace = true
 hyper.workspace = true
 hyper-util = { workspace = true, features = ["server-graceful"] }
+# a BYOC sandbox's self-signed TLS (ADR-0192 §3.3.3)
+p256.workspace = true
+rand.workspace = true
+rustls.workspace = true
+tokio-rustls.workspace = true
+x509-cert.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-sha2.workspace = true
+# oid: the certificate builder names its signature algorithm (selftls)
+sha2 = { workspace = true, features = ["oid"] }
 subtle.workspace = true
 thiserror.workspace = true
 tokio.workspace = true

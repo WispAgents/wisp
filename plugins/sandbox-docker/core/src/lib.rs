@@ -261,6 +261,7 @@ mod tests {
                 ("wisp-host".into(), "h0011".into()),
                 ("wisp-sandbox".into(), "0123abcd".into()),
             ]),
+            self_tls: false,
         }
     }
 

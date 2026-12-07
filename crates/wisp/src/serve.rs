@@ -477,6 +477,16 @@ pub async fn boot(home: &Path, port: u16, host: Option<&str>) -> Result<Running>
         let gate = Arc::new(gate);
         watch_sandbox(gate.clone(), *deadline, ending.clone());
         cfg.sandbox = Some(gate);
+        if env("WISP_SANDBOX_SELF_TLS").as_deref() == Some("1") {
+            // §3.3.3: the key stays in this process; the pin goes to stdout once, for the provider's logs
+            let tls = wisp_api::selftls::generate().map_err(|e| CliError::usage(format!("WISP_SANDBOX_SELF_TLS: {e}")))?;
+            {
+                use std::io::Write as _;
+                let mut out = std::io::stdout().lock();
+                let _ = writeln!(out, "{}{}", wisp_api::selftls::PIN_LINE, tls.pin).and_then(|()| out.flush());
+            }
+            cfg.tls = Some(tls);
+        }
     }
     if cfg.web_dir.is_none() {
         tracing::warn!("no web build found (WISP_WEB_DIR, or npm run build): serving the API only");

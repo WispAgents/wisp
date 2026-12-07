@@ -12,6 +12,9 @@ base64.workspace = true
 futures.workspace = true
 rand.workspace = true
 reqwest.workspace = true
+# a self-TLS sandbox trusted by its certificate's pin (ADR-0192 §3.3.3)
+rustls.workspace = true
+subtle.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true

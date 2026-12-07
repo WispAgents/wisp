@@ -39,13 +39,14 @@ pub struct Target {
 }
 
 /// The guard every endpoint passes (ADR-0192 §3.3). `local`: the destination's provider is on this computer;
-/// `private`: the destination allows a private network; `pin`: a self-signed certificate's hash (a later wave).
+/// `private`: the destination allows a private network; `pin`: the sandbox's self-signed certificate's
+/// `sha256:` hash, the only certificate then trusted (§3.3.3).
 pub async fn target(endpoint: &str, local: bool, private: bool, host_port: u16, pin: Option<&str>) -> std::result::Result<Target, String> {
     if let Some(why) = cd::endpoint_refusal(endpoint, local, host_port) {
         return Err(why);
     }
-    if pin.is_some() {
-        return Err("This sandbox answers with a pinned certificate, which needs a newer wisp.".into());
+    if pin.is_some() && local {
+        return Err("A sandbox on this computer is reached over plain HTTP on loopback, never by a pinned certificate.".into());
     }
     let url = reqwest::Url::parse(endpoint).map_err(|e| format!("{endpoint}: {e}"))?;
     let host = url.host_str().ok_or_else(|| format!("{endpoint} names no host"))?.to_owned();
@@ -78,6 +79,10 @@ pub async fn target(endpoint: &str, local: bool, private: bool, host_port: u16, 
         if bare.parse::<std::net::IpAddr>().is_err() {
             b = b.resolve(&bare, addr);
         }
+    }
+    if let Some(p) = pin {
+        // its own self-signed certificate, and only that one (no CA, no name, no dates: §3.3.3)
+        b = b.tls_backend_preconfigured(crate::pin::config(p)?);
     }
     let client = b.build().map_err(|e| e.to_string())?;
     Ok(Target { origin, client })

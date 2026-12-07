@@ -24,6 +24,8 @@ pub struct EdgeConfig {
     pub client_addr: Option<std::sync::Arc<wisp_kernel::services::ClientAddr>>,
     /// a BYOC sandbox's wisp (ADR-0192): its claim and bearer; None everywhere else
     pub sandbox: Option<std::sync::Arc<crate::sandbox::SandboxGate>>,
+    /// a BYOC sandbox's own TLS (`WISP_SANDBOX_SELF_TLS=1`): every connection is TLS 1.3 with its self-signed certificate
+    pub tls: Option<crate::selftls::SelfTls>,
 }
 
 impl EdgeConfig {
@@ -39,6 +41,7 @@ impl EdgeConfig {
             keep_alive: Duration::from_secs(65),
             client_addr: None,
             sandbox: None,
+            tls: None,
         }
     }
 }

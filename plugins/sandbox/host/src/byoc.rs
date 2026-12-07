@@ -39,6 +39,7 @@ pub fn spec(r: &dest::Resolved, sandbox: &str, name: &str, nonce: &[u8; 32], now
             ("wisp-host".to_owned(), r.cfg.host.clone()),
             ("wisp-sandbox".to_owned(), sandbox.to_owned()),
         ]),
+        self_tls: r.meta.self_tls,
     }
 }
 
@@ -64,6 +65,10 @@ pub async fn make(ctx: &Ctx, call: &Call, dest_name: &str, name: &str) -> Result
     let bearer = format!("wsb_{sandbox}_{}", hex(&rand::random::<[u8; 32]>()));
     let created = r.provider.create(&r.cfg, spec(&r, &sandbox, name, &nonce, crate::make::now(ctx))).await?;
     let up = async {
+        if r.meta.self_tls && created.tls_pin.is_none() {
+            // never trusted on first use: without the pin from its control plane, nothing proves who answers
+            return Err(WireError::unavailable(format!("{} made a sandbox but gave no certificate pin for it.", r.meta.label)));
+        }
         let t = http::target(&created.endpoint, r.meta.local, private(&r), http::host_port(ctx), created.tls_pin.as_deref())
             .await
             .map_err(WireError::invalid)?;
@@ -79,6 +84,11 @@ pub async fn make(ctx: &Ctx, call: &Call, dest_name: &str, name: &str) -> Result
             ("local".to_owned(), json!(r.meta.local)),
             ("private".to_owned(), json!(private(&r))),
         ]);
+        let mut data = data;
+        if let Some(p) = &created.tls_pin {
+            // not a secret: what the box's certificate hashes to, as its provider's authenticated logs said
+            data.insert("tlsPin".to_owned(), json!(p));
+        }
         let add = m::AddArgs {
             name: Some(name.chars().take(60).collect()),
             transport: Some(SANDBOX_HTTP.to_owned()),
