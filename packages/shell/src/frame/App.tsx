@@ -223,6 +223,8 @@ export function App(props: { readonly clients: Clients; readonly recent: Readabl
         onPanelResize={onPanelResize}
         onPanelReset={() => void shell.client.settings.set('shell.panel.width', PANEL_W).catch(() => undefined)}
         listBehind={view().listBehind}
+        // a tablet's New task dialog: a tap outside it closes it, the draft kept (as its ×)
+        onBehindDismiss={() => setLauncher(false)}
         // the phone apps: a task, a crew member's page and the side pane are pushed pages, the destinations give way
         // (UX 2026-11-18 phone #2; a member's page kept the bar under its job box: UI score round 3 #3)
         pushed={phone && (nav().main.kind === 'task' || nav().main.kind === 'crew' || hasSide())}

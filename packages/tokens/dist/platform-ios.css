@@ -7,7 +7,11 @@
     --bar-h: 44px; /* UIKit UINavigationBar: standard height 44 pt */
     --bar-h-large: 96px; /* UIKit UINavigationBar with prefersLargeTitles: 44 pt bar + 52 pt large title */
     --nav-h: 49px; /* UIKit UITabBar: 49 pt above the home indicator (safe-bottom) */
-    --nav-rail-w: 320px; /* UISplitViewController: primary column 320 pt (the iPad sidebar) */
+    --nav-rail-w: 80px; /* iPad: the sidebar's icon form, glyphs over their titles (owner 2026-12-06, option B: UISplitViewController's 320 pt column left the task about 490 pt in landscape); iPadOS 18's sidebar collapsed to its tabs */
+    --rail-pill-w: 56px; /* iPad icon sidebar: the selected destination's capsule, 56 pt wide (iPadOS 18 tab bar: a capsule behind the selected tab) */
+    --rail-pill-h: 32px; /* iPad icon sidebar: the capsule 32 pt tall around the 25 pt glyph */
+    --rail-gap: 12px; /* iPad icon sidebar: 12 pt between destinations */
+    --rail-label-gap: 4px; /* iPad icon sidebar: 4 pt between the capsule and its title */
     --row-h-1: 44px; /* HIG Lists and tables / UITableView: default row 44 pt */
     --row-h-2: 60px; /* UIListContentConfiguration.subtitleCell: about 60 pt with body + footnote */
     --row-h-3: 76px; /* a three-line cell (body + two footnote lines) at the large text size */

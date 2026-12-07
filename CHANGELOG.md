@@ -171,6 +171,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   45-turn task, the switch went from ~135 ms with a ~113 ms main-thread block to ~62 ms with none.
 - **wisp Cloud: Copilot no longer fills your cloud computer's disk.** It downloaded every update (about 300 MB each)
   into your home and kept them all; the cloud image brings the newest Copilot every day instead.
+- **Phone apps on tablets and foldables: the list and the task side by side from 840 dp.** An unfolded foldable
+  (841 dp wide) or a mid-size tablet showed one page at a time up to 900; it now opens the task beside the list, as a
+  big tablet did. A foldable held half open puts the list on one screen and the task on the other, never across the
+  hinge. Phones in landscape keep their layout.
+- **iPad: a slim icon sidebar gives the task room.** The 320 pt sidebar with four destinations left an open task about
+  490 pt in landscape (384 on a 13-inch iPad in portrait); it's now an 80 pt column of icons with their names, the
+  selected one in a rounded capsule. The open task's row in the list is a rounded cell, and with a trackpad Save for
+  later no longer covers the task's title.
+- **Tablets: New task, sheets and My Stuff fit the screen.** On a tablet or an unfolded foldable New task opens as a
+  dialog over the list instead of a mostly empty full-screen page; tapping outside closes it and keeps the draft. On an
+  iPad, pickers and options open as centred sheets with rounded corners instead of stretching across the bottom of the
+  screen. My Stuff shows as many tiles per row as fit instead of two big ones.
 - **A scheduled task no longer toasts "… is ready".** When a run ended with a follow-up its agent scheduled, the toast
   read as if the job was done while the list showed it in Scheduled: it now says when it checks back ("Fix login checks
   back at 14:05"), and the phone push and chat-channel notice show ⏰ instead of ✓.

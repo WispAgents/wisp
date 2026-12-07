@@ -6,7 +6,7 @@ import ANDROID from '../src/css/platform/android.css?raw';
 import IOS from '../src/css/platform/ios.css?raw';
 import ANDROID_LAND from '../src/css/platform/android-landscape.css?raw';
 import IOS_LAND from '../src/css/platform/ios-landscape.css?raw';
-import { LANDSCAPE_QUERY, loadLandscape } from '../src/platform/styles.ts';
+import { LANDSCAPE_QUERY, loadLandscape } from '../src/platform/phone-sheets.ts';
 
 const compact = /@media\s*\(not \(min-height: 480px\)\)/g;
 

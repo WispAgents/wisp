@@ -55,8 +55,10 @@ Rules that hold on both:
 - **Navigation bar with large titles** on the root of each tab (*Tasks*, *Crew*, *Stuff*, *Computers*), collapsing to
   an inline title on scroll; the computer filter is the large title's menu (a chevron after it). Search is the
   bar's search field, revealed by pulling the list down a little.
-- **Tab bar:** **Tasks · Crew · Stuff · Computers**, the same four. On iPad (regular width) a sidebar and the list and
-  task side by side (split view).
+- **Tab bar:** **Tasks · Crew · Stuff · Computers**, the same four. On iPad (regular width) the sidebar in its icon
+  form (80 pt: each glyph in a 56 × 32 capsule over its title, the selected capsule a wash of the tint; owner
+  2026-12-06, option B: the 320 pt column left the task about 490 pt in landscape), and the list and task side by side
+  (split view); the open task's row is an inset rounded cell, as Mail's.
 - **New task** is the compose button (`square.and.pencil` metrics) at the navigation bar's trailing end, as Mail and
   Notes. It opens New task as a **sheet** (large detent, grabber), the prompt focused. Swiping the sheet down keeps
   the draft (v1: *the draft stays*); the sheet's *Cancel* does the same.
@@ -153,6 +155,9 @@ Each screen lists what it holds (v1's features, Part B and docs/v1-features.md) 
 - **Android:** a full-screen page from the FAB (container transform from the FAB), Close (×) leading. Choosers are
   M3 modal bottom sheets.
 - **iOS:** a sheet (large detent) with *Cancel* leading and the agent as its centred title; choosers are sheets too.
+- **Tablets and unfolded foldables** (600 dp / pt and up at regular height, one pane): New task is a dialog centred over
+  the dimmed list instead (Android: the M3 dialog, 28 dp corners, surface container high, the FAB gone into it; iPad: a
+  form sheet, four rounded corners). A tap outside closes it and keeps the draft, as its × / *Cancel* (owner 2026-12-06).
 - Sending goes back to the list where the new task shows at once (*Starting*); Back/Cancel keeps the draft.
 
 ### Settings
@@ -172,6 +177,7 @@ Each screen lists what it holds (v1's features, Part B and docs/v1-features.md) 
   item's menu.
 - **Android:** filter chips (M3 filter chips) for kinds; a grid of M3 filled cards (two columns on phones) with the
   thumbnail; *Upload* in the top bar.
+- **Tablets:** the grid takes as many tiles as fit, each at least 10rem; a phone keeps two columns.
 - **iOS:** a segmented control for *All · Docs · Media · Apps*, a grid like Files with names under thumbnails;
   *Upload* in the bar's ⋯ menu.
 
@@ -241,6 +247,8 @@ Each screen lists what it holds (v1's features, Part B and docs/v1-features.md) 
   the chrome. There's no full-width top bar: the Tasks bar (projects, search, account, ⋮) is the list column's own head,
   the open task runs the full height beside it with its one-row head (Changes as its icon and figures, Ship, Done), and
   on Android New task is the rail's FAB over the destinations (M3 rail with FAB; the list's own FAB steps aside).
+- On an iPad (regular width and height) every sheet is a form sheet: centred over the dimmed page, four rounded corners,
+  no grabber (regular width has no detents); a medium one stays shorter. Android's bottom sheets keep M3's 640 dp cap.
 - Edge to edge at the sides (HIG safe area, M3 display cutouts): the frame itself is never inset. The bars, panes,
   sheets, full-screen pages and the search page run under the cutout / sensor housing and the side navigation bar,
   and pad their content by `--safe-left` / `--safe-right` (the list's column and the last column hold the insets in
