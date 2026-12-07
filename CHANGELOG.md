@@ -11,6 +11,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   the launch page has **Cancel**, and right-clicking its row in the task list (long-press on a phone) offers Cancel.
   The launch stops and the sandbox it made is deleted, so it no longer holds one of your sandboxes. Before, a launch
   could only be dismissed once it had failed.
+- A task started with no folder picked no longer shows a lone "📁 in" with nothing after it in its details column.
 
 ## [1.0.0-alpha.31] - 2026-12-07
 
