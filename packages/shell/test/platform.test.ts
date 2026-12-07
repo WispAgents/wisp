@@ -1,7 +1,7 @@
 // The platform module's look plumbing (ADR-0065 §5): the shell sets data-platform from platform.kind for the
 // phone apps only; the browser never does, at any width. And the new calls (safeArea, windowLayout, openInApp,
 // onBack) answer on every platform.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { applyPlatformLook, platformLook } from '../src/platform/look.ts';
 import { detectPlatform, nativeSeams, nullPlatform } from '../src/platform/index.ts';
 import { loadPlatform } from '../src/platform/load.ts';
@@ -176,6 +176,53 @@ describe('the new platform calls', () => {
     p.openInApp('https://example.com/preview');
     expect(w.opened).toEqual(['https://github.com/WispAgents/wisp/pull/1', 'https://example.com/preview']);
     expect(asked.filter((c) => c.startsWith('plugin:opener'))).toEqual([]);
+  });
+
+  // the desktop app's WKWebView may collect a detached file input while its panel is up (a busy task page), and then
+  // `change` never came: no chip under the follow-up, and Attach stayed greyed out
+  it('the_file_picker_keeps_its_input_in_the_page_until_a_pick_and_then_takes_it_out', async () => {
+    const w = fakeWindow({ ua: 'MacIntel' });
+    const p = detectPlatform({ ...w, __TAURI_INTERNALS__: { invoke: () => Promise.resolve(null) } });
+    let shown: HTMLInputElement | undefined;
+    const click = HTMLInputElement.prototype.click;
+    HTMLInputElement.prototype.click = function (this: HTMLInputElement) {
+      shown = this;
+    };
+    try {
+      const picked = p.pickFiles({ multiple: true });
+      const input = shown as HTMLInputElement;
+      expect(input.isConnected).toBe(true);
+      expect(input.hidden).toBe(true);
+      const file = new File(['hi'], 'a.txt', { type: 'text/plain' });
+      Object.defineProperty(input, 'files', { value: [file] });
+      input.dispatchEvent(new Event('change'));
+      expect(await picked).toEqual([file]);
+      expect(input.isConnected).toBe(false);
+    } finally {
+      HTMLInputElement.prototype.click = click;
+    }
+  });
+
+  it('the_file_picker_closed_without_a_pick_answers_none_even_with_no_cancel_event', async () => {
+    vi.useFakeTimers();
+    const w = fakeWindow({ ua: 'MacIntel' });
+    const p = detectPlatform({ ...w, __TAURI_INTERNALS__: { invoke: () => Promise.resolve(null) } });
+    let shown: HTMLInputElement | undefined;
+    const click = HTMLInputElement.prototype.click;
+    HTMLInputElement.prototype.click = function (this: HTMLInputElement) {
+      shown = this;
+    };
+    try {
+      const picked = p.pickFiles();
+      // the panel closed: the window has its focus back, and no change or cancel comes
+      w.fire('focus');
+      vi.advanceTimersByTime(1000);
+      expect(await picked).toEqual([]);
+      expect(shown?.isConnected).toBe(false);
+    } finally {
+      HTMLInputElement.prototype.click = click;
+      vi.useRealTimers();
+    }
   });
 
   it('onBack passes the native gesture through in the apps and never fires in a browser', () => {
