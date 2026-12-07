@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.0.0-alpha.31] - 2026-12-07
+
 ### Added
 
 - **Secrets from 1Password, and secret requests from agents** (Settings → Secrets, off by default). Store `op://vault/item/field` references instead of keys; wisp reads them through 1Password's `op` (the desktop app, or a service-account token on a headless box) only when it starts a process. An agent can ask for a secret with the `secret_request` tool: the task shows *Asks for NAME*, you type it or pick a 1Password item, and the agent gets it as a private file and in its environment. The value never lands in the task's history, logs or shares: whatever the agent prints of it shows as `[secret NAME]`. Also `wisp secret ls|status|provide|decline` and `wisp secret set NAME op://…`.
