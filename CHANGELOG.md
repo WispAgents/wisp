@@ -51,6 +51,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **iPhone: a wisp Grid on your Mac signs in.** *Use your own wisp Grid* took `http://….localhost` (a grid run with
+  `wisp grid dev`), but iOS refused plain http to a subdomain of localhost, so sign-in said it couldn't reach the grid.
+  The app now allows it, as the Android app already did; every other address stays https.
 - **Desktop app: a file attached to a follow-up shows up.** In a task, `+` → Attach files and a pick could leave no chip
   under the box, and Attach greyed out until a reload: the picker's hidden file field wasn't in the page, and the app's
   webview could drop it while the dialog was open. It now stays in the page until the pick, and a dialog closed with
