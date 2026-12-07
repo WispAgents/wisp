@@ -521,6 +521,10 @@ async fn wisp_message_goes_to_another_task_and_comes_back_adr_0184() {
     let made = a.api.cmd("runtime.create", json!({ "prompt": "the other half", "cwd": a.dir.join("proj"), "agent": "claude" })).await;
     let b = made["id"].as_str().unwrap().to_owned();
     a.api.until(&b, "its turn running", |t| t.len() == 1 && t[0]["status"] == "running").await;
+    // stop B only once its fake has recorded the run: a turn is `running` from spawn, and a stop that lands before the
+    // fake writes its record (slow Windows starts) leaves one record fewer than `B's second run` waits for
+    let rec = a.dir.join("rec").join("claude.jsonl");
+    until_records(&rec, "B's first run", |r| r.len() >= 2).await;
     a.api.cmd("runtime.stop", json!({ "id": b })).await;
     a.api.until(&b, "its turn over", |t| t.len() == 1 && ended(&t[0])).await;
     let (t, err) = a.call("wisp_message", json!({ "task": b, "text": "build 214 is up" })).await;
@@ -536,7 +540,6 @@ async fn wisp_message_goes_to_another_task_and_comes_back_adr_0184() {
     assert!(!err && t.contains(&format!("(`{b}`): it runs now.")) && t.contains(&format!("wisp_message to `{}`", a.id)), "{t}");
     let turns = a.api.until(&b, "the message's turn", |t| t.len() == 2).await;
     assert_eq!((turns[1]["prompt"].as_str(), turns[1]["by"].as_str()), (Some("build 214 is up"), Some(format!("task:{}", a.id).as_str())));
-    let rec = a.dir.join("rec").join("claude.jsonl");
     let runs = until_records(&rec, "B's second run", |r| r.len() >= 3).await;
     let heard = runs.last().unwrap().to_string();
     assert!(
