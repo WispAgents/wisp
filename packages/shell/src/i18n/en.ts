@@ -195,6 +195,9 @@ export const SHELL_STRINGS = {
   'shell.tips.mcp': 'Run ',
   'shell.tips.mcpb': 'wisp skill install',
   'shell.tips.mcpa': ' so Claude Code or Codex can start and follow wisp tasks itself',
+  'shell.tips.chrome': 'Add ',
+  'shell.tips.chromeb': 'wisp for Chrome',
+  'shell.tips.chromea': ': point at anything on a web page and start a task about it',
   // a step's output of a .env file, masked (v1 env-mask.js maskBar)
   'shell.task.transcriptTitle': 'Full transcript: every message and step (V)',
   'shell.task.rerun': 'Rerun…',

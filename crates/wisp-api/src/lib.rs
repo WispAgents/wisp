@@ -17,6 +17,7 @@ pub mod config;
 pub mod edge;
 pub mod egress;
 pub mod error;
+pub mod extension;
 pub mod guard;
 pub mod idem;
 pub mod openapi;

@@ -4086,6 +4086,7 @@ dependencies = [
  "wisp-api",
  "wisp-automations",
  "wisp-automations-api",
+ "wisp-browser",
  "wisp-budget",
  "wisp-channels",
  "wisp-claude",
@@ -4363,6 +4364,43 @@ dependencies = [
  "thiserror 2.0.21",
  "wisp-automations-api",
  "wisp-workflows-api",
+]
+
+[[package]]
+name = "wisp-browser"
+version = "1.0.0-alpha.31"
+dependencies = [
+ "rand 0.9.5",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+ "wisp-browser-api",
+ "wisp-browser-core",
+ "wisp-kernel",
+ "wisp-proc",
+ "wisp-resources-api",
+ "wisp-runtime-api",
+ "wisp-store",
+]
+
+[[package]]
+name = "wisp-browser-api"
+version = "1.0.0-alpha.31"
+dependencies = [
+ "serde",
+ "serde_json",
+ "ts-rs",
+ "wisp-kernel",
+]
+
+[[package]]
+name = "wisp-browser-core"
+version = "1.0.0-alpha.31"
+dependencies = [
+ "serde",
+ "serde_json",
+ "wisp-browser-api",
 ]
 
 [[package]]

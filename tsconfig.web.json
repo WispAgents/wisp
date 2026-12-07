@@ -22,7 +22,9 @@
     "plugins/*/ui/src/**/*",
     "plugins/*/ui/test/**/*",
     "plugins/*/ui/dev/**/*",
-    "apps/web/src/**/*"
+    "apps/web/src/**/*",
+    "apps/chrome/src/**/*",
+    "apps/chrome/test/**/*"
   ],
   "exclude": [
     "**/node_modules",
