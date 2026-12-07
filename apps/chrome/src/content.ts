@@ -13,7 +13,7 @@ import type { Draft, FrameMsg, PagePick, PickMode, ToPage, ToWorker } from './wi
 
 interface Picker {
   start(mode: PickMode): void;
-  open(k: string): void;
+  open(k: string, picked?: readonly Rect[]): void;
   frame(m: FrameMsg): void;
 }
 
@@ -29,6 +29,7 @@ const SHEET = `
 @media (prefers-color-scheme: dark) { .layer { --accent: #6d8dff; --soft: rgba(109, 141, 255, .14); --surface: #1c1c21; --ink: #ececf1; --muted: #9a9aa6; --line: rgba(255, 255, 255, .12); } }
 .catch { position: absolute; inset: 0; pointer-events: auto; cursor: crosshair; }
 .box { position: absolute; border: 2px solid var(--accent); background: var(--soft); border-radius: 4px; transition: all 60ms ease-out; }
+.box.drag { transition: none; }
 .box.kept { border-style: solid; background: transparent; box-shadow: 0 0 0 2px var(--surface) inset; }
 .tag { position: absolute; background: var(--accent); color: #fff; font: 600 11px/1 ui-monospace, "SF Mono", Menlo, monospace; padding: 4px 6px; border-radius: 4px; white-space: nowrap; }
 .bar { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 2px; padding: 4px; background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 28px rgba(0, 0, 0, .18); pointer-events: auto; }
@@ -96,6 +97,8 @@ function makePicker(): Picker {
 
   let layer: HTMLDivElement | undefined;
   let frame: HTMLIFrameElement | undefined;
+  /** what was picked, outlined under the composer while you write (mock A), gone when it closes or becomes the card */
+  let marks: HTMLDivElement | undefined;
   let mode: PickMode = 'point';
   let hover: Element | undefined;
   let kept: { el?: Element; rect: Rect; kind: 'element' | 'area' | 'page' }[] = [];
@@ -123,7 +126,7 @@ function makePicker(): Picker {
 
   function draw(): void {
     if (!layer) return;
-    for (const x of [...layer.querySelectorAll('.box, .tag')]) x.remove();
+    for (const x of [...layer.querySelectorAll('.box:not(.drag), .tag')]) x.remove();
     for (const k of kept) place(make('div', 'box kept', layer), k.el ? rectOf(k.el) : k.rect);
     if (hover && mode === 'point') {
       const r = rectOf(hover);
@@ -168,7 +171,7 @@ function makePicker(): Picker {
     if (m === 'area') {
       const c = make('div', 'catch', layer);
       let from: [number, number] | undefined;
-      const box = make('div', 'box', layer);
+      const box = make('div', 'box drag', layer);
       box.hidden = true;
       c.addEventListener('pointerdown', (e) => {
         from = [e.clientX, e.clientY];
@@ -272,18 +275,28 @@ function makePicker(): Picker {
     const near = chosen[0]?.kind === 'page' ? undefined : around(chosen.map((p) => visible(p.rect)));
     const draft: Draft = { url: location.href, title: document.title, picks: out, ...(near && { near }) };
     const k = await send<string>({ t: 'compose', draft });
-    open(k);
+    open(k, chosen.filter((p) => p.kind !== 'page').map((p) => visible(p.rect)));
+  }
+
+  function unmark(): void {
+    marks?.remove();
+    marks = undefined;
   }
 
   function closeFrame(): void {
     frame?.remove();
     frame = undefined;
+    unmark();
   }
 
-  function open(k: string): void {
+  function open(k: string, picked: readonly Rect[] = []): void {
     stop();
     closeFrame();
     mount();
+    if (picked.length) {
+      marks = make('div', 'layer', root);
+      for (const r of picked) place(make('div', 'box kept', marks), r);
+    }
     frame = document.createElement('iframe');
     frame.className = 'frame full';
     frame.setAttribute('allowtransparency', 'true');
@@ -296,7 +309,10 @@ function makePicker(): Picker {
     open,
     frame(m) {
       if (m.t === 'close') closeFrame();
-      else if (m.t === 'card' && frame) frame.className = 'frame card';
+      else if (m.t === 'card' && frame) {
+        frame.className = 'frame card';
+        unmark();
+      }
       else if (m.t === 'reload') location.reload();
     },
   };
