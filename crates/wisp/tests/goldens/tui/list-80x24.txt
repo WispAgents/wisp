@@ -1,17 +1,17 @@
  wisp                                                                   3 tasks
+ All projects · this computer
 
- RUNNING  1
+ NEEDS YOU  1
+ Fix the login                                                              12m
+ ● claude · api
+
+ WORKING  1
 ▌Add dark mode                                                               2m
 ▌⠋ codex · web
 
- DONE  2
- Fix the login                                                              12m
- ● claude · api
- Old one                                                                     3d
- ✓ claude · api
+ ▸ DONE  1
 
-
-
+ ▸ ARCHIVED  1
 
 
 

@@ -11,6 +11,13 @@ pub enum Pick {
     /// an `@` mention or a path, put in the composer
     Insert(String),
     Setting(String),
+    /// a scope of the Go to palette (`/task`, `/machine`, `/project`): choosing it completes the word, and what's typed
+    /// after it searches that scope alone
+    Scope(String),
+    /// run the TUI on this machine (its id; None: this computer)
+    Machine(Option<String>),
+    /// show this project's tasks in the sidebar (its name; None: every project)
+    Project(Option<String>),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -75,20 +82,69 @@ pub fn filter<'a>(items: &'a [Item], query: &str, max: usize) -> Vec<&'a Item> {
     v.into_iter().take(max).map(|x| x.2).collect()
 }
 
+/// A scope of the Go to palette: the word typed after `/`, what it's for, and its items.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Scope {
+    pub word: String,
+    pub hint: String,
+    pub items: Vec<Item>,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Palette {
     pub title: String,
     pub query: String,
     pub items: Vec<Item>,
     pub sel: usize,
+    /// what a query starting with `/` searches: `/` lists them, `/machine box` searches the machines for "box"
+    pub scopes: Vec<Scope>,
+    /// the scope items `/` lists, made once
+    heads: Vec<Item>,
 }
 
 impl Palette {
     pub fn new(title: &str, items: Vec<Item>) -> Self {
         Self { title: title.into(), items, ..Self::default() }
     }
+
+    /// With scopes: `/task`, `/machine`, `/project`… narrow the palette to one kind.
+    #[must_use]
+    pub fn scoped(mut self, scopes: Vec<Scope>) -> Self {
+        self.heads = scopes
+            .iter()
+            .map(|s| Item { label: format!("/{}", s.word), kind: s.hint.clone(), pick: Pick::Scope(s.word.clone()) })
+            .collect();
+        self.scopes = scopes;
+        self
+    }
+
+    /// The scope the query is in and what's typed after it: `/machine bo` → (machine, "bo"); None: no scope (not
+    /// `/`-led, or the word isn't finished with a space yet).
+    pub fn scope(&self) -> Option<(&Scope, &str)> {
+        let rest = self.query.strip_prefix('/')?;
+        let (word, q) = rest.split_once(' ')?;
+        self.scopes.iter().find(|s| s.word == word).map(|s| (s, q.trim_start()))
+    }
+
     pub fn shown(&self) -> Vec<&Item> {
-        filter(&self.items, &self.query, 50)
+        if let Some((sc, q)) = self.scope() {
+            return filter(&sc.items, q, 50);
+        }
+        match self.query.strip_prefix('/') {
+            // `/` and the start of a word: the scopes it could be
+            Some(w) if !self.scopes.is_empty() && !w.contains(' ') => {
+                self.heads.iter().filter(|h| h.label[1..].starts_with(w) || score(w, &h.label).is_some()).collect()
+            }
+            _ => filter(&self.items, &self.query, 50),
+        }
+    }
+
+    /// Tab or Enter on a scope: its word finished, the palette now searches it. False: the highlighted item isn't one.
+    pub fn complete(&mut self) -> bool {
+        let Some(Item { pick: Pick::Scope(w), .. }) = self.chosen() else { return false };
+        self.query = format!("/{w} ");
+        self.sel = 0;
+        true
     }
     pub fn chosen(&self) -> Option<Item> {
         self.shown().get(self.sel).map(|i| (*i).clone())
@@ -123,5 +179,32 @@ mod tests {
         assert_eq!(filter(&items, "", 5).len(), 3);
         let p = Palette { query: "ship".into(), ..Palette::new("x", items) };
         assert_eq!(p.chosen().unwrap().label, "ship it");
+    }
+
+    /// One shortcut for everything (owner, 2026-12-07): `/` lists the scopes, Tab finishes the word, and what's typed
+    /// after it searches that scope alone.
+    #[test]
+    fn a_slash_scope_narrows_the_palette() {
+        let m = |id: &str| Item { label: id.into(), kind: "machine".into(), pick: Pick::Machine(Some(id.into())) };
+        let scopes = vec![
+            Scope { word: "task".into(), hint: "go to a task".into(), items: vec![it("Fix the box")] },
+            Scope { word: "machine".into(), hint: "switch computer".into(), items: vec![m("box"), m("laptop")] },
+            Scope { word: "project".into(), hint: "show one project".into(), items: Vec::new() },
+        ];
+        let mut p = Palette::new("Go to", vec![it("box view")]).scoped(scopes);
+        let labels = |p: &Palette| p.shown().iter().map(|i| i.label.clone()).collect::<Vec<_>>();
+        assert_eq!(labels(&p), ["box view"], "no slash: everything");
+        p.query = "/".into();
+        assert_eq!(labels(&p), ["/task", "/machine", "/project"]);
+        p.query = "/ma".into();
+        assert_eq!(labels(&p), ["/machine"]);
+        assert!(p.complete());
+        assert_eq!(p.query, "/machine ");
+        assert_eq!(labels(&p), ["box", "laptop"], "the machines alone");
+        p.query.push_str("lap");
+        assert_eq!(p.chosen().unwrap().pick, Pick::Machine(Some("laptop".into())));
+        assert!(!p.complete(), "a machine isn't a scope");
+        p.query = "/nope x".into();
+        assert!(p.scope().is_none() && labels(&p).is_empty(), "an unknown scope finds nothing");
     }
 }

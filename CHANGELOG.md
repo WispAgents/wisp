@@ -5,6 +5,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- **Mark done from the TUI with `e`.** In the task list or an open task, `e` marks the selected task done, as `E`
+  does in the app; `e` again reopens it. A task still working says so and is left alone.
+- **Switch computer or project from the TUI with one shortcut.** In Ctrl-K, type `/machine` or `/project` (Tab
+  completes it) and pick one: the TUI moves to that computer, or its list shows that project alone. `/task` finds a
+  task. The list's second line says which project and computer it shows.
+
+### Changed
+
+- **The TUI's task list matches the app's.** The same sections in the same order (Pinned, Needs you, Shipping,
+  Working, Scheduled, For later, Done, Archived), with Done and Archived folded until opened, subagents under their
+  lead, and each task's project and PR number on its second line.
+
 ## [1.0.0-alpha.31] - 2026-12-07
 
 ### Added
