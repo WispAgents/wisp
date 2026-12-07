@@ -1,6 +1,6 @@
 ---
 title: Security overview
-description: Where wisp keeps your code and data, how the Grid isolates people and encrypts secrets, sign-in with SSO and SCIM, the audit log, offboarding, backups and monitoring. For a security review.
+description: Where wisp keeps your code and data, how the Grid isolates people and encrypts secrets, SSO and SCIM, the audit log, backups. For a security review.
 sidebar:
   order: 10
 ---

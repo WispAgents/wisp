@@ -1036,7 +1036,7 @@ ${DOCK_JS}`;
   return page({
     path: '/app.html',
     title: 'Download Wisp Agents — macOS, Windows, Linux & Phone',
-    description: 'Download the Wisp Agents desktop app for macOS, Windows and Linux, or request early access to the iPhone and Android apps. Run and follow coding agents from anywhere.',
+    description: 'Download the Wisp Agents desktop app for macOS, Windows and Linux, or get early access to the iPhone and Android apps. Follow your agents anywhere.',
     crumbs: [['Get the app', '/app.html']],
     body,
     head: OS_HEAD,
