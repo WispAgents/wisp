@@ -349,7 +349,7 @@ function TaskStage(props: { readonly client: PluginClient; readonly task: Entity
     if (v) frame?.focus();
   };
 
-  // ---- a device in the app's place (wisp.devices, ADR-0183): its notes go in like the page's ----
+  // ---- a device in the app's place (wisp.devices, ADR-0188): its notes go in like the page's ----
   const dev = useDeviceStage({
     client: c,
     task: key,

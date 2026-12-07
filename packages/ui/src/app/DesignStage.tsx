@@ -148,14 +148,14 @@ export interface DesignStageProps extends KitProps {
   readonly labels: DesignStageLabels;
   /** what shows in the frame's place until there's a page */
   readonly children?: JSX.Element;
-  /** a device's screen (DeviceScreen) in the page's place: it wins over `src` and `children`. Additive (ADR-0183). */
+  /** a device's screen (DeviceScreen) in the page's place: it wins over `src` and `children`. Additive (ADR-0188). */
   readonly screen?: JSX.Element | undefined;
   /** what the bar shows in place of the page's back, forward, reload, address and size (a device's Home, Rotate and
-   *  controls). Additive (ADR-0183). */
+   *  controls). Additive (ADR-0188). */
   readonly bar?: JSX.Element | undefined;
-  /** before the page's controls: what the stage shows (the app, or a device). Additive (ADR-0183). */
+  /** before the page's controls: what the stage shows (the app, or a device). Additive (ADR-0188). */
   readonly target?: JSX.Element | undefined;
-  /** the tools offered (default all four; a device has no Draw). Additive (ADR-0183). */
+  /** the tools offered (default all four; a device has no Draw). Additive (ADR-0188). */
   readonly tools?: readonly DesignTool[] | undefined;
 }
 

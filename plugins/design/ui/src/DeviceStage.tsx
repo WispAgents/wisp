@@ -1,4 +1,4 @@
-// A device in the Design stage (ADR-0183): what the stage shows when the target menu picks a simulator instead of the
+// A device in the Design stage (ADR-0188): what the stage shows when the target menu picks a simulator instead of the
 // task's app. wisp.devices does the work through its commands (devices.*); this is its face: the target menu, the
 // device's bar (Home, Rotate, More: appearance, location, a test push, a permission, a link), its live screen
 // (touches, keys, the wheel), and Pin, Area and Shot on it as notes like the page's. Devices is off by default

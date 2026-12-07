@@ -1,4 +1,4 @@
-//! scrcpy-server's wire (v5, ADR-0183): the control messages wisp sends (touch, scroll, keys, text, rotate, a new
+//! scrcpy-server's wire (v5, ADR-0188): the control messages wisp sends (touch, scroll, keys, text, rotate, a new
 //! key frame) and the video packets it reads (a session packet per screen size, then H.264 packets with a 12-byte
 //! header). Big-endian throughout, as the server's `DataInputStream` reads it.
 

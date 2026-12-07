@@ -1,4 +1,4 @@
-//! wisp-devices-api: the contract of `wisp.devices` (ADR-0183), a live iOS Simulator, Android emulator or Android
+//! wisp-devices-api: the contract of `wisp.devices` (ADR-0188), a live iOS Simulator, Android emulator or Android
 //! phone in Design mode's stage, beside a task's chat. Tap, drag and type on it, rotate it, go home, send a test push,
 //! set its location, grant or revoke an app's permissions and switch it to dark mode.
 //!

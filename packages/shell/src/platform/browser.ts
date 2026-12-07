@@ -135,14 +135,33 @@ export function browserPlatform(w: PlatformWindow): Platform {
     },
     pickFiles(o = {}) {
       return new Promise((resolve) => {
-        const input = w.document.createElement('input');
+        const doc = w.document;
+        const input = doc.createElement('input');
         input.type = 'file';
         if (o.accept) input.accept = o.accept;
         input.multiple = o.multiple === true;
         if (o.capture) input.setAttribute('capture', 'environment');
-        input.addEventListener('change', () => resolve([...(input.files ?? [])]), { once: true });
-        input.addEventListener('cancel', () => resolve([]), { once: true });
+        // in the page while the picker is up: WebKit (the desktop app's WKWebView, Safari) may collect a detached
+        // input whose only references are its own listeners, and then `change` never comes (a busy task page, its
+        // stream allocating, collected it: no chip, and Attach stayed greyed out for good)
+        input.hidden = true;
+        // a change, a cancel, or (a webview with no `cancel` event) a moment after the window has its focus back
+        // with neither: what the field holds then, nothing for a closed picker. Once; a later one does nothing
+        let done = false;
+        const take = (): void => {
+          if (done) return;
+          done = true;
+          w.removeEventListener('focus', back);
+          input.remove();
+          resolve([...(input.files ?? [])]);
+        };
+        const back = (): void => void setTimeout(take, 1000);
+        input.addEventListener('change', take);
+        input.addEventListener('cancel', take);
+        doc.body.append(input);
+        // after the click, so the focus the press itself moves is not taken for the picker closing
         input.click();
+        w.addEventListener('focus', back);
       });
     },
     haptic(kind) {

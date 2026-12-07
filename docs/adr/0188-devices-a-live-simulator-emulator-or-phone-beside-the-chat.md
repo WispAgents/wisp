@@ -1,4 +1,4 @@
-# ADR-0183: Devices: a live simulator, emulator or phone beside the chat
+# ADR-0188: Devices: a live simulator, emulator or phone beside the chat
 
 - Status: accepted (the owner, 2026-12-06: "Build Devices as option A (inside Design mode), using pinned open-source
   helpers: serve-sim for iOS and scrcpy-server for Android"). The iOS Simulator is built; Android (scrcpy-server) is

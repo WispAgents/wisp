@@ -63,7 +63,12 @@ pub(crate) fn schema_version(db: &Connection, owner: &str) -> Result<u32> {
     v.map_or(Ok(0), |s| s.parse().map_err(|_| StoreError::Internal(format!("meta schema:{owner} is not a number: {s}"))))
 }
 
-pub(crate) fn run(db: &Connection, home: Option<&Path>, now: i64, owner: &str, list: &[Migration]) -> Result<MigrateReport> {
+/// The snapshot this store took before its first upgrade since it opened: one full copy per start, whoever migrates first.
+/// A release that upgrades several owners copied the whole database once per owner, and a large one outlasted the grid's
+/// start window, so the box was stopped mid-copy and started over, for ever (owner's cloud box, 2026-12-06).
+pub(crate) type Taken = std::sync::Mutex<Option<PathBuf>>;
+
+pub(crate) fn run(db: &Connection, home: Option<&Path>, now: i64, owner: &str, list: &[Migration], taken: &Taken) -> Result<MigrateReport> {
     if !valid_owner(owner) {
         return Err(invalid(format!("bad migration owner: {owner}")));
     }
@@ -88,7 +93,16 @@ pub(crate) fn run(db: &Connection, home: Option<&Path>, now: i64, owner: &str, l
     }
     // A fresh owner (v0) has no data of its own to lose, so it gets no snapshot.
     let snapshot = match home {
-        Some(h) if from > 0 => Some(snapshot(db, h, owner, from, now)?),
+        Some(h) if from > 0 => {
+            let mut taken = taken.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            if let Some(file) = taken.as_ref() {
+                Some(file.clone())
+            } else {
+                let file = snapshot(db, h, owner, from, now)?;
+                *taken = Some(file.clone());
+                Some(file)
+            }
+        }
         _ => None,
     };
     for m in &list[from as usize..] {
@@ -144,14 +158,41 @@ fn step(db: &Connection, owner: &str, m: &Migration) -> Result<()> {
 fn snapshot(db: &Connection, home: &Path, owner: &str, version: u32, now: i64) -> Result<PathBuf> {
     let dir = home.join("backups");
     fs::create_dir_all(&dir)?;
+    sweep_interrupted(&dir)?;
     let file = dir.join(format!("{owner}-v{version}-{now}.db"));
-    if file.exists() {
-        fs::remove_file(&file)?; // VACUUM INTO refuses an existing file
+    // written under a `.part` name and renamed once whole: a copy cut short (the process stopped mid-way) is never
+    // mistaken for a backup, and the next start removes it (sweep_interrupted)
+    let part = dir.join(format!("{owner}-v{version}-{now}.db.part"));
+    for f in [&file, &part] {
+        if f.exists() {
+            fs::remove_file(f)?; // VACUUM INTO refuses an existing file
+        }
     }
-    let target = file.to_str().ok_or_else(|| invalid("the backups path is not UTF-8"))?;
+    let target = part.to_str().ok_or_else(|| invalid("the backups path is not UTF-8"))?;
     db.execute("VACUUM INTO ?", [target])?;
+    fs::rename(&part, &file)?;
     prune_snapshots(&dir, owner)?;
     Ok(file)
+}
+
+/// Removes what interrupted copies left in `backups/`: a `.part` (and its journal), and, from before copies were written
+/// under `.part`, a `.db` whose `-journal` is still beside it (VACUUM INTO was cut short while writing it). Each was a
+/// full-size file that piled up at every interrupted start (98 of them filled a cloud box's disk, 2026-12-06).
+fn sweep_interrupted(dir: &Path) -> Result<()> {
+    for entry in fs::read_dir(dir)? {
+        let path = entry?.path();
+        let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        if name.ends_with(".db.part") || name.ends_with(".db.part-journal") {
+            fs::remove_file(&path)?;
+        } else if let Some(db) = name.strip_suffix(".db-journal") {
+            let half = dir.join(format!("{db}.db"));
+            if half.exists() {
+                fs::remove_file(&half)?;
+            }
+            fs::remove_file(&path)?;
+        }
+    }
+    Ok(())
 }
 
 fn prune_snapshots(dir: &Path, owner: &str) -> Result<()> {

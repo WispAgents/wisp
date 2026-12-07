@@ -1,4 +1,4 @@
-//! `wisp_device` (ADR-0183): everything the user does with a device, an agent does too. It lists, boots and shows
+//! `wisp_device` (ADR-0188): everything the user does with a device, an agent does too. It lists, boots and shows
 //! devices (the task's Design stage switches to the one shown), reads the screen as a picture (a PNG path) and as its
 //! elements (words, ids, places), taps (a place or an element by its words), swipes, types, presses keys and buttons,
 //! and runs every control (rotate, appearance, location, push, permission, link, launch), plus the device's logs.

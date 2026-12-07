@@ -86,7 +86,7 @@ pub fn preview_label(action: &str, path: &str, size: &str, port: &Value) -> Stri
     }
 }
 
-/// `wisp_device`'s words in the transcript (ADR-0183), whichever harness called it.
+/// `wisp_device`'s words in the transcript (ADR-0188), whichever harness called it.
 #[must_use]
 pub fn device_label(action: &str, label: &str, value: &str) -> String {
     match action {

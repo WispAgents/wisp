@@ -1,4 +1,4 @@
-// A device's live screen in the Design stage (ADR-0183): its MJPEG stream as an image (iOS) or a canvas its owner
+// A device's live screen in the Design stage (ADR-0188): its MJPEG stream as an image (iOS) or a canvas its owner
 // paints decoded video on (Android), turned to how the device is held
 // and shrunk to fit, taking touches (press, drag, release), the wheel, keys and pasted text. With Pin or Area picked
 // it makes a mark instead of touching: a point, or a box dragged out. Every place it reports is a fraction (0..1) of

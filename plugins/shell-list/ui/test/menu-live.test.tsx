@@ -6,7 +6,7 @@ import { expect, test } from 'vitest';
 import { createRoot } from 'solid-js';
 import { signal, untracked, type EntityKey } from '@wisp/client';
 import { useDerived, type MenuEntry } from '@wisp/ui';
-import { menuFor } from '../src/ui/TaskList.tsx';
+import { menuFor } from '../src/ui/row-menu.ts';
 
 const key = 'local:s1' as EntityKey;
 const raw = (summary: Record<string, unknown>, more: Record<string, unknown> = {}) => ({ id: 's1', title: 'T', agent: 'claude', state: 'review', created_at: 0, updated_at: 0, body: {}, summary, ...more });

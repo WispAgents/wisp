@@ -1036,7 +1036,7 @@ async fn an_agents_capability_set_writes_only_its_own_work() {
         "crew.reply",
         "crew.wake",
         "crew.wakeMentions",
-        "devices.agent", // wisp_device: a simulator, emulator or phone on this computer, off unless switched on (ADR-0183)
+        "devices.agent", // wisp_device: a simulator, emulator or phone on this computer, off unless switched on (ADR-0188)
         "git.checkout",
         "git.clone",
         "git.commit",

@@ -52,9 +52,10 @@ export interface CloudProps {
   readonly list: () => readonly Computer[];
   /** a saved computer's row, as the screen draws every one */
   readonly row: (c: Computer) => JSX.Element;
-  /** the sign-in sheet is open: the screen's *Add a cloud computer* tile and *Add another account* open it */
-  readonly adding: () => boolean;
-  readonly setAdding: (open: boolean) => void;
+  /** the sign-in sheet is open: the screen's *Add a cloud computer* tile and *Add another account* open it; `'own'`
+   *  opens it at the grid's address (the signed-out screen's *Use your own wisp Grid*) */
+  readonly adding: () => boolean | 'own';
+  readonly setAdding: (open: boolean | 'own') => void;
 }
 
 // size-ok: the cards, the sign-in choices and the sign-in sheet, one screen's section
@@ -110,7 +111,7 @@ export function Cloud(props: CloudProps): JSX.Element {
         )}
       </For>
       <Show
-        when={own()}
+        when={own() || props.adding() === 'own'}
         fallback={
           <Button variant="link" part="phone.cloud.own" onClick={() => setOwn(true)}>
             {t('phone.cloud.own')}
@@ -186,7 +187,7 @@ export function Cloud(props: CloudProps): JSX.Element {
       </For>
       <Sheet
         title={t(accounts().length ? 'phone.cloud.addAccount' : 'phone.cloud.sheetTitle')}
-        open={props.adding()}
+        open={props.adding() !== false}
         onOpenChange={(o) => {
           setAdding(o);
           if (!o) setOwn(false);

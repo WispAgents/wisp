@@ -63,7 +63,7 @@ export const followUp = defineCommand<{ id: EntityKey; text: string; turnId: Ent
   ],
 });
 
-// ---- wisp.devices (ADR-0183): a simulator in the stage's place, through its commands ----
+// ---- wisp.devices (ADR-0188): a simulator in the stage's place, through its commands ----
 
 export interface DeviceInfo {
   readonly id: string;

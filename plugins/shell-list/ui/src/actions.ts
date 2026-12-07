@@ -6,7 +6,7 @@
 import type { EntityKey, PluginClient, SessionId } from '@wisp/client';
 import type { Toaster } from '@wisp/ui';
 import { archive, forLater, markRead, pin, remove, setState } from './commands.ts';
-import { canSaveForLater } from './model/menu.ts';
+import { canSaveForLater } from './model/sections.ts';
 import { busy } from './model/row.ts';
 import { isForLater } from './model/sections.ts';
 import { flatSession } from './model/wire.ts';

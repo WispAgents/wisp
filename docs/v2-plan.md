@@ -120,6 +120,10 @@ turn. When a screen or feature contradicts one, that's a bug: fix it toward the 
 
 ### Architecture and code
 
+- **Keep a task's harness running between follow-ups** (owner, 2026-12-06: "keep them running until task is mark as done
+  or waiting for schedule, make sure work for all harnesses not only claude"): ADR-0183, `runtime.keepRunning` (off by
+  default). Runtime + Claude Code done; the other harnesses follow (see §4.1).
+
 - **Rust for everything but the UI**: backend, local runners and every plugin's backend; Solid + TypeScript only for
   UI (11-07 22:54). Everything is a plugin and swappable (11-08 18:49, 11-09 01:30).
 - **The phone app is a separate UI**, not a remote webview (11-07 22:58).
@@ -223,7 +227,7 @@ turn. When a screen or feature contradicts one, that's a bug: fix it toward the 
   task's head gives the task full screen: no task list, the chat narrow on the left, the app on the right. Undock
   and Dock move the preview between its own window and the main one. Pin, Area, Draw and Shot make notes that go to
   the agent as one round. The agent has full control of the preview (`wisp_preview`), and My Stuff apps open in it.
-- **Devices is option A, inside Design mode, on pinned open-source helpers** (owner, 2026-12-06; ADR-0183): serve-sim
+- **Devices is option A, inside Design mode, on pinned open-source helpers** (owner, 2026-12-06; ADR-0188): serve-sim
   for the iOS Simulator, scrcpy-server for an Android emulator or phone. The stage's target menu picks the app or a
   device; the device's controls join the bar; pins work on it.
   The head's Design is a pen nib, not the Preview's monitor, with the word Design beside it while there is room,
@@ -309,6 +313,17 @@ turn. When a screen or feature contradicts one, that's a bug: fix it toward the 
 ## 4. The plan
 
 ### 4.1 Backend and integrations
+
+- [ ] **Harness kept running between follow-ups (ADR-0183)**
+  - [x] Runtime: `runtime.keepRunning` / `keepRunningMax`, parked processes (`plugins/runtime/host/src/warm.rs`), the
+    drive runs turns back to back on one process; Done, archive, delete, a scheduled wake, an error or Stop, a changed run
+    and the cap let it go (`plugins/runtime/host/tests/warm.rs`); Settings → General switch
+  - [x] Claude Code: `--input-format stream-json`, a user line per turn, interrupts in place with the `interrupt`
+    control request (`plugins/claude/host/src/launch.rs`)
+  - [ ] Antigravity (stream-json events, stdin kept open)
+  - [ ] wisp.acp agents (`session/prompt` on the open session), Cursor (`cursor-agent acp`), Copilot (`copilot --acp`)
+  - [ ] Server shape (`ServerLaunch`): Codex (`app-server` + `exec --remote`), opencode (`serve` + `run --attach`),
+    Grok (`agent leader` + `--leader`)
 
 - [x] Events + triggers (ADR-0043, 0044)
 - [x] Grid leftovers: GitHub/Google sign-in, boxd container driver, sandboxes as peers, `wisp ssh`, teams in the CLI
@@ -612,15 +627,15 @@ turn. When a screen or feature contradicts one, that's a bug: fix it toward the 
     and version; jump ≥ `budget.burnWatch`, both ≥ 2M tokens), Settings → Usage rates + card (mock `MOCK_BURN=1`).
   - [x] TRY-38 Pin (11-30, ADR-0151): `accounts.upgrade {agent, version}` installs that version the way it was
     installed (self-updating/Homebrew: the command to run), the burn card's Pin + confirm; versions recorded as numbers
-- [x] Devices, iOS Simulator (12-06, ADR-0183): `plugins/devices/{api,core,host}` (serve-sim per simulator, MJPEG
+- [x] Devices, iOS Simulator (12-06, ADR-0188): `plugins/devices/{api,core,host}` (serve-sim per simulator, MJPEG
   route, WebSocket input, simctl controls, ax tree), Design's target menu, device bar, screen and control dialogs
   (`plugins/design/ui/src/DeviceStage.tsx`), kit `DeviceScreen`. Checked in the real app on a booted iPhone 17: list,
   open, tap, type (fast, every letter), Home, rotate, light/dark, a test push, Pin and Area notes with their element.
-- [x] Devices, Android (12-06, ADR-0183): scrcpy-server 5.0.1 over adb (emulator and phone; fetched once, SHA-256
+- [x] Devices, Android (12-06, ADR-0188): scrcpy-server 5.0.1 over adb (emulator and phone; fetched once, SHA-256
   checked), one stream fanned out to every viewer, H.264 through WebCodecs on a canvas (`plugins/design/ui/src/h264.ts`),
   adb controls, uiautomator's tree in iOS's shape. Checked on an Android 16 emulator: list, open, tap, Back, rotate,
   dark mode, apps, Pin.
-- [x] Devices for agents (12-06, ADR-0183): `devices.agent` = MCP `wisp_device` (list, boot, show on the task's stage,
+- [x] Devices for agents (12-06, ADR-0188): `devices.agent` = MCP `wisp_device` (list, boot, show on the task's stage,
   screenshot, ui, tap by words, swipe, type, key, button, every control, apps, logs), `devices.show`, the
   `wisp-design` skill installed beside `wisp`. Checked through the CLI on the emulator and a simulator.
 - [x] Design mode (12-06, ADR-0182): `plugins/design/ui` (the stage, pins, notes, tray, head button, Edit in Design

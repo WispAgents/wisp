@@ -88,7 +88,9 @@ test('a_setting_opens_the_pane_that_draws_its_row_whoever_declares_it', () => {
   // General draws Terminal only with more than one app and its command only for Custom: All settings always does
   expect(settingTarget({ key: 'terminal.terminal', owner: 'wisp.terminal' }, panes)).toEqual({ pane: 'all', filter: 'terminal.terminal' });
   expect(settingTarget({ key: 'terminal.command', owner: 'wisp.terminal' }, panes)).toEqual({ pane: 'all', filter: 'terminal.command' });
-  expect(PANE_OF_KEY.size).toBe(20);
+  // runtime.keepRunning (ADR-0183) is drawn by General, beside Watch agents work
+  expect(settingTarget({ key: 'runtime.keepRunning', owner: 'wisp.runtime' }, panes)).toEqual({ pane: 'general' });
+  expect(PANE_OF_KEY.size).toBe(21);
 });
 
 // doc924a review: a hit that lands on Agents lights its row too: a harness detail row by the key Agents puts on it

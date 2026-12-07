@@ -117,7 +117,7 @@ wisp-lsp-core = { path = "plugins/lsp/core" }
 # computer use for every harness (ADR-0127)
 wisp-computer-api = { path = "plugins/computer/api" }
 wisp-computer-core = { path = "plugins/computer/core" }
-# a live simulator in Design mode (ADR-0183)
+# a live simulator in Design mode (ADR-0188)
 wisp-devices-api = { path = "plugins/devices/api" }
 wisp-devices-core = { path = "plugins/devices/core" }
 wisp-machine-api = { path = "plugins/machine/api" }
