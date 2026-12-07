@@ -1,4 +1,4 @@
-//! An agent's secret requests (ADR-0187 §4): asked (a row and a card), answered (the value in secrets.json, a 0600
+//! An agent's secret requests (ADR-0190 §4): asked (a row and a card), answered (the value in secrets.json, a 0600
 //! file and the task's next environment; the row says only provided or declined), waited on by the agent's tool.
 
 use std::collections::BTreeMap;

@@ -23,7 +23,7 @@ pub const DELEGATE: Point<dyn DelegateTarget> = Point::new("runtime.delegate", 1
 pub const ACCOUNTS: Point<dyn AccountsProvider> = Point::new("runtime.accounts", 1);
 pub const REDACT: Point<dyn Redact> = Point::new("runtime.redact", 1);
 
-/// `runtime.redact@1` (ADR-0187): a line a task's harness wrote (stdout or stderr), before anything in wisp reads it.
+/// `runtime.redact@1` (ADR-0190): a line a task's harness wrote (stdout or stderr), before anything in wisp reads it.
 /// Returns the line with what must never be kept (a secret the task was given) replaced, or None when it has none.
 /// Called for every line of every run: a task with nothing to hide answers None after one map read. Additive
 /// (2026-12-06).

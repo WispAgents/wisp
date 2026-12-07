@@ -105,12 +105,12 @@ pub(crate) struct Drive {
     changes_told: usize,
     /// its turn landed cleanly and its process may take the task's next turn (ADR-0183: `finish.rs` decides)
     pub parkable: bool,
-    /// what hides the task's secrets in each line before anything reads it (`runtime.redact@1`, ADR-0187)
+    /// what hides the task's secrets in each line before anything reads it (`runtime.redact@1`, ADR-0190)
     redact: Vec<Arc<dyn wisp_runtime_api::points::Redact>>,
 }
 
 /// `lines` with the task's secrets hidden: the one place a run's output enters wisp, so a value it was given never
-/// reaches the parser, a step, a row, the stream or a log (ADR-0187).
+/// reaches the parser, a step, a row, the stream or a log (ADR-0190).
 fn hidden(redact: &[Arc<dyn wisp_runtime_api::points::Redact>], sid: &str, mut lines: Vec<String>) -> Vec<String> {
     for r in redact {
         for line in &mut lines {

@@ -245,7 +245,7 @@ pub fn fake_gh_bin() -> PathBuf {
     sibling("wisp-fake-gh")
 }
 
-/// The fake 1Password CLI binary (ADR-0187): link or copy it as `op`.
+/// The fake 1Password CLI binary (ADR-0190): link or copy it as `op`.
 pub fn fake_op_bin() -> PathBuf {
     sibling("wisp-fake-op")
 }

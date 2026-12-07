@@ -1,4 +1,4 @@
-//! wisp.secrets' pure logic (ADR-0187): which names a request may use, what a value must be to be kept out of the
+//! wisp.secrets' pure logic (ADR-0190): which names a request may use, what a value must be to be kept out of the
 //! transcript, `op`'s JSON read into labels and references (its values dropped as they're read), `op`'s errors in
 //! words, redaction of a task's values in a line, and the agent tool's definition and answers.
 

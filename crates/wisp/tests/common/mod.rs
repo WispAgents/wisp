@@ -218,7 +218,7 @@ fn place_fakes(out: &Path, build: bool) -> (PathBuf, PathBuf) {
     (agent, gh)
 }
 
-/// The fake 1Password CLI (`wisp-fake-op`, ADR-0187) copied to `dir/op`, built with the other fakes; its path.
+/// The fake 1Password CLI (`wisp-fake-op`, ADR-0190) copied to `dir/op`, built with the other fakes; its path.
 #[allow(dead_code)]
 pub fn install_fake_op(dir: &Path) -> PathBuf {
     let _ = fake_bins();

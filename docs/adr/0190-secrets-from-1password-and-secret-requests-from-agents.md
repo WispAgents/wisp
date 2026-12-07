@@ -1,4 +1,4 @@
-# ADR-0187: Secrets from 1Password, and secret requests from agents
+# ADR-0190: Secrets from 1Password, and secret requests from agents
 
 - Status: accepted
 - Date: 2026-12-06
@@ -161,6 +161,7 @@ crew.export
 crew.reply
 crew.wake
 crew.wakeMentions
+devices.agent
 git.checkout
 git.clone
 git.commit

@@ -119,7 +119,7 @@ pub(crate) fn expand(id: &str, text: &str, lookup: &dyn Fn(&str) -> Option<Strin
 }
 
 /// Connector `id`'s `${secret:NAME}` references in `text` read from secrets (`expand`). A NAME whose stored value is a
-/// vault reference (`op://…`) stays as written: it is read when a run starts (`Runs::ready`, ADR-0187), never when the
+/// vault reference (`op://…`) stays as written: it is read when a run starts (`Runs::ready`, ADR-0190), never when the
 /// list is cached (that asked 1Password's app at wisp's start, kept the value for good and missed a rotated key).
 pub(crate) async fn reveal(ctx: &Ctx, id: &str, text: &str) -> String {
     let Ok(secrets) = wisp_kernel::services::secrets(ctx) else { return text.to_owned() };

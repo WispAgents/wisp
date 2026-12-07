@@ -161,7 +161,7 @@ async fn project_named(ctx: &Ctx, call: &Call, spec: &Value) -> Result<()> {
 async fn secret_of(ctx: &Ctx, v: &str) -> Option<String> {
     let name = v.strip_prefix("${secret:").and_then(|r| r.strip_suffix('}'));
     match name {
-        // a vault reference (op://…) read from its vault (ADR-0187)
+        // a vault reference (op://…) read from its vault (ADR-0190)
         Some(n) => wisp_kernel::services::reveal(ctx, n).await.ok().flatten(),
         None => Some(v.to_owned()).filter(|v| !v.is_empty()),
     }

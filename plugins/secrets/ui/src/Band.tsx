@@ -1,4 +1,4 @@
-// A task's secret requests (ADR-0187, mock B), one line each. Waiting ones sit in the reply box over its text
+// A task's secret requests (ADR-0190, mock B), one line each. Waiting ones sit in the reply box over its text
 // (`shell.task:composer-top`, beside the queued follow-ups), where they stay in view however long the task is: the
 // lock, "Asks for NAME" (the reason on hover), Decline and Answer…, which opens the dialog. Answered ones are the band
 // over the turns (`shell.task:band`): the name and Provided / Declined / Ended, so what the agent was given stays

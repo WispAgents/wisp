@@ -1,0 +1,42 @@
+{
+  "wispPlugin": 1,
+  "id": "wisp.devices",
+  "name": "Devices",
+  "version": "1.0.0-alpha.30",
+  "api": "^1",
+  "description": "A live iOS Simulator, Android emulator or Android phone in Design mode, beside a task's chat: tap, drag and type on it, rotate it, go home, send a test push, set its location, grant or revoke an app's permissions and switch it to dark mode (serve-sim and xcrun simctl for iOS; scrcpy-server and adb for Android).",
+  "server": {
+    "builtin": "wisp-devices"
+  },
+  "permissions": [
+    "proc:spawn{bin:*}",
+    "proc:exec{bin:*}",
+    "runtime:get",
+    "runtime:setExt"
+  ],
+  "activation": [
+    "onStartup"
+  ],
+  "contributes": {
+    "commands": [
+      { "id": "devices.list", "title": "The iOS simulators, Android emulators (running or not) and Android phones on this computer, or what's missing for them", "readOnly": true },
+      { "id": "devices.boot", "title": "Boot a simulator or an Android emulator that's off, and wait until it's up" },
+      { "id": "devices.open", "title": "Start showing a booted device's screen (installs serve-sim or scrcpy-server the first time)" },
+      { "id": "devices.input", "title": "Touch, press a button, type text, press a key or scroll on a device" },
+      { "id": "devices.control", "title": "Go home or back, rotate, switch appearance, set the location, send a test push, grant or revoke a permission, open a link or launch an app on a device" },
+      { "id": "devices.ui", "title": "A device's screen as its accessibility tree (each element's type, label and frame)", "readOnly": true },
+      { "id": "devices.apps", "title": "The apps installed on a device, the user's first", "readOnly": true },
+      { "id": "devices.show", "title": "Show a device (or the app) on a task's Design stage, for every window and its agent" },
+      { "id": "devices.agent", "title": "An agent's wisp_device: list, boot and show devices, read the screen (picture and elements), tap, swipe, type, press keys and buttons, and every control" },
+      { "id": "devices.screenshot", "title": "A PNG of a device's screen now, saved under wisp's home (its path)", "readOnly": true }
+    ],
+    "settings": [
+      {
+        "key": "devices.on",
+        "type": "bool",
+        "default": false,
+        "title": "Devices: show a live iOS Simulator (Xcode and Node), Android emulator or Android phone (adb) in Design mode; installs serve-sim or scrcpy-server the first time"
+      }
+    ]
+  }
+}

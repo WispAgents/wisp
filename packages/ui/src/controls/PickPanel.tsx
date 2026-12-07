@@ -1,4 +1,4 @@
-// PickPanel and PickColumns (ADR-0187, mock B's answer dialog): a bare dialog's whole surface. The head is one line,
+// PickPanel and PickColumns (ADR-0190, mock B's answer dialog): a bare dialog's whole surface. The head is one line,
 // a name on the left and its tools on the right (Type it | 1Password), over a line; the body; a foot bar under a line
 // (the picked reference and Provide). PickColumns is a finder: each column a titled list (vaults, items, fields), a
 // line between columns, rows edge to edge, the picked one lit, a chevron where picking goes one level deeper. Its CSS

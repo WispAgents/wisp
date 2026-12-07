@@ -82,6 +82,8 @@
   "shell-home.notify.memberAsks": "{name} has a question: {title}",
   "shell-home.notify.reminder": "Reminder",
   "shell-home.notify.bodyReady": "Ready for review",
+  "shell-home.notify.scheduled": "{title} checks back at {at}",
+  "shell-home.notify.bodyScheduled": "Scheduled a follow-up",
   "shell-home.notify.open": "Open",
   "shell-home.overlap.n": "×{n}",
   "shell-home.overlap.moreClash": "+{n} more, with clashes",

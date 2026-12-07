@@ -1,4 +1,4 @@
-// wisp.secrets' shapes, as plugins/secrets/api/src/lib.rs serializes them (ADR-0187). None carries a value: a request,
+// wisp.secrets' shapes, as plugins/secrets/api/src/lib.rs serializes them (ADR-0190). None carries a value: a request,
 // an entry and a field say a name, a reference or a state, never what the secret is.
 
 export const KIND = { request: 'secrets_request' } as const;

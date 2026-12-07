@@ -126,7 +126,7 @@ async fn forward(ctx: &Ctx, e: &EventEnvelope) -> Result<()> {
             continue;
         };
         let secret = match &cfg.secret {
-            // a vault reference (op://…) read from its vault (ADR-0187)
+            // a vault reference (op://…) read from its vault (ADR-0190)
             Some(n) => wisp_kernel::services::reveal(ctx, n).await?,
             None => None,
         };

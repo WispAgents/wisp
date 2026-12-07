@@ -1,4 +1,4 @@
-//! wisp.secrets' table (ADR-0004, ADR-0187), forward-only: `secrets_request`, one row per request an agent made, on its
+//! wisp.secrets' table (ADR-0004, ADR-0190), forward-only: `secrets_request`, one row per request an agent made, on its
 //! task's topic. A row holds the name, the reason and how it was answered, never a value (values are in secrets.json).
 
 use serde_json::{Value, json};

@@ -1,4 +1,4 @@
-//! What wisp.secrets gives other plugins through their points (ADR-0187): 1Password as `secrets.provider@1`, the
+//! What wisp.secrets gives other plugins through their points (ADR-0190): 1Password as `secrets.provider@1`, the
 //! reader of vault references (`kernel.secrets.resolve@1`), the agent's `secret_request` tool (`mcp.tool@1`), a task's
 //! given values in its run's environment (`runtime.run@1`), and those values hidden in its output (`runtime.redact@1`).
 

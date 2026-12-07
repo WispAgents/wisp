@@ -1,4 +1,4 @@
-//! A stand-in for 1Password's CLI, `op` (ADR-0187): the commands wisp.secrets runs, over one built-in account with a
+//! A stand-in for 1Password's CLI, `op` (ADR-0190): the commands wisp.secrets runs, over one built-in account with a
 //! `Work` and a `Private` vault. Link or copy it as `op`.
 //!
 //!   `FAKE_OP_SECRET`   the value of `op://Work/Vercel/credential` (default `vcp_fake_value_0123456789`)

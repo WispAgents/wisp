@@ -83,7 +83,7 @@ async fn feed_line(
     hide: (&[std::sync::Arc<dyn wisp_runtime_api::points::Redact>], &str),
 ) {
     let mut line = String::from_utf8_lossy(line).trim_end_matches('\r').to_owned();
-    // a side run resumes the task's conversation: the task's secrets are hidden here too (ADR-0187)
+    // a side run resumes the task's conversation: the task's secrets are hidden here too (ADR-0190)
     for r in hide.0 {
         if let Some(h) = r.redact(hide.1, &line) {
             line = h;

@@ -1,6 +1,6 @@
 // wisp.secrets' commands (plugins/secrets/api/src/lib.rs). Reads answer the pane and the picker; a request's rows come
 // on the task's topic. Provide and the service-account token carry a value: `secret: true` keeps them out of the
-// outbox's storage and out of any dedupe key (ADR-0187), and each press is its own run.
+// outbox's storage and out of any dedupe key (ADR-0190), and each press is its own run.
 
 import { defineCommand, type PeerId } from '@wisp/client';
 import type { Entry, Field, Item, ProviderStatus, Request, Status, Vault } from './types.ts';

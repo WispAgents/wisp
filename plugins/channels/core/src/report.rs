@@ -105,6 +105,14 @@ pub fn message(s: &SessionView, project: Option<&str>, preview: Option<&str>) ->
     Msg { title: format!("{icon} {place}"), text, actions }
 }
 
+/// A finished task whose agent scheduled a check-in (`resume_later`: a `wisp.later` follow-up that isn't a reminder):
+/// it isn't done, so its notice doesn't say ✓ (the app's toast and list say Scheduled too). `task` is `runtime.get`'s.
+pub fn checks_back(task: &Value) -> bool {
+    task.pointer("/ext/wisp.later/later")
+        .and_then(Value::as_array)
+        .is_some_and(|l| l.iter().any(|x| x.get("remind").and_then(Value::as_bool) != Some(true)))
+}
+
 /// The task one up from `s`, for an ask with no thread of its own: a subagent's parent, a side discussion's
 /// task, a delegated crew job's asker.
 pub fn up_of(s: &SessionView) -> Option<String> {

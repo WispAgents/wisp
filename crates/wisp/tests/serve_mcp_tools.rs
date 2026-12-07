@@ -1036,6 +1036,7 @@ async fn an_agents_capability_set_writes_only_its_own_work() {
         "crew.reply",
         "crew.wake",
         "crew.wakeMentions",
+        "devices.agent", // wisp_device: a simulator, emulator or phone on this computer, off unless switched on (ADR-0188)
         "git.checkout",
         "git.clone",
         "git.commit",
@@ -1120,7 +1121,7 @@ async fn an_agents_capability_set_writes_only_its_own_work() {
         "sandbox.retry",
         "sandbox.seed",
         "sandbox.start",
-        "secrets.ask", // secret_request: files the request the user answers on the card (ADR-0187)
+        "secrets.ask", // secret_request: files the request the user answers on the card (ADR-0190)
         "ship.agent.pr",
         "ship.agent.run", // wisp_run: a GitHub Actions run on its own task (or its lead's), ADR-0176
         "stuff.addStarter",
