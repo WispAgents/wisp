@@ -69,7 +69,24 @@ pub fn with_protocol(prompt: &str, system_prompt: &str, resume_id: Option<&str>)
     }
 }
 
-/// wisp's own tools that say what they touch (opencode, Copilot): `wisp_tag`, `wisp_pr`, `wisp_run`, `wisp_save`,
+/// `wisp_preview`'s words in the transcript (ADR-0182), whichever harness called it.
+#[must_use]
+pub fn preview_label(action: &str, path: &str, size: &str, port: &Value) -> String {
+    let at = |p: &str| if p.is_empty() { String::new() } else { format!(" at {}", clip(p, 50)) };
+    match action {
+        "open" => format!("Showing you the app in Design mode{}", at(path)),
+        "go" => format!("Opening {} in the preview", if path.is_empty() { "a page".to_owned() } else { clip(path, 50) }),
+        "reload" => "Reloading the preview".into(),
+        "size" | "viewport" => format!("Sizing the preview to {}", if size.is_empty() { "full" } else { size }),
+        "logs" => "Reading the preview's console".into(),
+        "run" => "Starting the app".into(),
+        "stop" => "Stopping the app".into(),
+        "attach" => port.as_u64().map_or_else(|| "Showing a server in the preview".into(), |p| format!("Showing port {p} in the preview")),
+        _ => "Checking the preview".into(),
+    }
+}
+
+/// wisp's own tools that say what they touch (opencode, Copilot): `wisp_tag`, `wisp_pr`, `wisp_run`, `wisp_preview`, `wisp_save`,
 /// `wisp_stuff`, `wisp_blocks`, `wisp_stats`, `wisp_sessions`, `wisp_session`, by bare tool name.
 pub fn wisp_tool_label(tool: &str, i: &Value) -> Option<Tool> {
     let t = |label: String| Some(Tool::new(ToolKind::Tool, label));
@@ -96,6 +113,7 @@ pub fn wisp_tool_label(tool: &str, i: &Value) -> Option<Tool> {
             let run = if js::truthy(&i["run"]) { js::string(&i["run"]) } else { String::new() };
             t(format!("Attaching run {}", clip(run.strip_prefix("https://github.com/").unwrap_or(&run), 60)))
         }
+        "wisp_preview" => t(preview_label(&js::string(&i["action"]), &js::string(&i["path"]), &js::string(&i["size"]), &i["port"])),
         "wisp_save" => {
             let id = js::truthy(&i["id"]);
             let named = js::or(&i["title"], &i["name"]);
@@ -179,6 +197,15 @@ mod tests {
     fn protocol_only_on_the_first_turn() {
         assert_eq!(with_protocol("p", " sys \n", None), "sys\n\n---\n\n# Task\n\np");
         assert_eq!(with_protocol("p", "sys", Some("r1")), "p");
+    }
+
+    #[test]
+    fn wisp_preview_labels() {
+        let l = |i: serde_json::Value| wisp_tool_label("wisp_preview", &i).map(|t| t.label);
+        assert_eq!(l(json!({"action": "open", "path": "/pricing"})), Some("Showing you the app in Design mode at /pricing".into()));
+        assert_eq!(l(json!({"action": "size", "size": "phone"})), Some("Sizing the preview to phone".into()));
+        assert_eq!(l(json!({"action": "attach", "port": 5173})), Some("Showing port 5173 in the preview".into()));
+        assert_eq!(l(json!({})), Some("Checking the preview".into()));
     }
 
     #[test]
