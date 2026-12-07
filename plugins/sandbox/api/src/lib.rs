@@ -71,7 +71,8 @@ pub struct StartArgs {
     pub launch: LaunchArgs,
 }
 
-/// One launch by its id: `sandbox.retry` (start it again), `sandbox.dismiss` (forget a failed one).
+/// One launch by its id: `sandbox.retry` (start it again), `sandbox.dismiss` (forget it; one still under way is
+/// cancelled and the sandbox it made deleted).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 pub struct LaunchId {
     pub id: String,
