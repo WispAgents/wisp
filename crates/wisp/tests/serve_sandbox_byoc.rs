@@ -136,6 +136,15 @@ async fn a_sandbox_provider_creates_claims_seeds_runs_and_drops_without_a_grid_a
         .find(|p| p["id"] == "gcp")
         .unwrap_or_else(|| panic!("gcp is a provider: {providers}"));
     assert!(gcp.get("selfTls").is_none() && gcp["fields"].to_string().contains("service_account_json"), "{gcp}");
+    // and Azure Container Instances, self-TLS like AWS, its client secret a secret field (ADR-0192 §6.5)
+    let azure = providers["providers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["id"] == "azure")
+        .unwrap_or_else(|| panic!("azure is a provider: {providers}"));
+    assert_eq!(azure["selfTls"], true, "{azure}");
+    assert!(azure["fields"].as_array().unwrap().iter().any(|f| f["key"] == "client_secret" && f["secret"] == true), "{azure}");
     api.cmd("sandbox.dest.add", json!({ "name": "local", "provider": "docker" })).await;
     let setup = api.cmd("sandbox.dest.setup", json!({ "name": "local" })).await;
     let steps = setup["steps"].as_array().unwrap();

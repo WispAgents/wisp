@@ -461,3 +461,44 @@ What the code does where this ADR left a choice open:
   account once; a sandbox made with nothing secret and the key never sent, reached at its `run.app` URI, listed as
   this computer's, deleted (twice: no error), and a foreign service refused; a failed deploy deleted and said; a missing
   `actAs` said with the role; gcloud's sign-in found and billing the project. No Google account was used.
+
+### How wave 3's Azure provider is built
+
+- **`wisp.sandbox-azure`** (`plugins/sandbox-azure/{core,host}`) is §6.5's **Container Instances fallback**, built
+  first and alone: `Microsoft.App/sandboxGroups`' data plane (its URL and token audience) is still an open question
+  above, so ACI, which ARM documents fully, is what ships now. When the sandbox groups' data plane is documented, it
+  comes as a second mode of this plugin (suspend/resume, Azure's own HTTPS), not instead of it.
+- **Credentials:** a service principal (`tenant`, `client_id`, `client_secret`, a secret field) traded at Entra ID
+  (`login.microsoftonline.com/<tenant>/oauth2/v2.0/token`, client credentials, scope
+  `https://management.azure.com/.default`); the token is kept in memory until a minute before it expires, keyed by a
+  hash of the secret so a pasted new secret never gets the old one's token. `detect` reads the Azure CLI's
+  `azureProfile.json` (`AZURE_CONFIG_DIR` first; it starts with a BOM) and offers its default subscription and tenant;
+  the client secret is still pasted. Device-code sign-in (§6.5) and the CLI's own sign-in are left for wave 4. Only
+  the public cloud (`management.azure.com`): sovereign clouds are refused by `detect` and not offered.
+- **Setup**, idempotent: the subscription read (refused unless `Enabled` or `Warned`), `Microsoft.ContainerInstance`
+  registered when it isn't (polled up to 5 minutes), and the resource group (`wisp-sandboxes` unless named) made with a
+  `wisp-managed` tag when it isn't there. `bootstrap_state` keeps the subscription, group and region; a destination
+  moved to another subscription or group must be set up again (the region may change freely: a group's location is
+  its own).
+- **A sandbox** is container group `wisp-sb-<id>`: Linux, `restartPolicy: Never`, one container `wisp` with only
+  `CreateSpec::env()` (plain `value`s, never `secureValue`: nothing secret is there to hide), 2 CPU / 4 GB unless the
+  spec says (rounded up to tenths, 1–4 CPU, 1–16 GB), a public IP with only port 4477, **no `identity`**, tags
+  `wisp-managed`/`wisp-host`/`wisp-sandbox`/`wisp-name`. The host polls it every 3 s until it's provisioned and running
+  with an IP, then reads the container's log through ARM (`…/containers/wisp/logs`) until the first
+  `WISP_SANDBOX_TLS_PIN=` line: the endpoint is `https://<ip>:4477` with that pin. A group that fails (ACI's last
+  warning event, like an image that doesn't pull) or stops says why with its log's last lines; it and a timeout
+  (300 s) delete the group. Past its deadline the box's wisp exits, the group stops (`Never`) and so does its billing.
+- **Choices against §6.5's fallback:** the wisp port is open to the whole internet, not to this computer's `/32` as on
+  AWS: a public ACI group has no network security group (only VNet-injected ones do, and they get no public IP). The
+  lock is the same as everywhere: the box serves only the pinned certificate's TLS and only to its claimed bearer.
+  The default image is `public.ecr.aws/wispagents/sandbox:slim` (ACI's anonymous Docker Hub pulls are throttled).
+- **Only wisp's own groups are touched:** `remove` and `probe` take only an id under the destination's own
+  `/subscriptions/<s>/resourceGroups/<g>/providers/Microsoft.ContainerInstance/containerGroups/wisp-sb-` (compared
+  case-insensitively, as ARM ids are); a list's `nextLink` is followed only when it is ARM's own URL. Teardown deletes
+  this computer's groups, then the resource group only when no other computer's sandboxes are left, wisp made it (its
+  tag) and it holds nothing but wisp's groups.
+- **Tested** against a fake Azure (a `Net` answering as Entra ID and ARM do): setup registering Container Instances
+  and making the group once, the token kept; a sandbox made with nothing secret and the client secret sent only to
+  sign in, its pin read from its log after a first empty read, listed as this computer's, deleted (twice: no error),
+  and a foreign id refused; a group that fails to pull deleted and said; teardown keeping a group that holds something
+  else and deleting an empty one; the CLI's profile found. No Azure account was used.

@@ -19,6 +19,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   checked when they arrive. A sandbox can serve its own TLS, and wisp then trusts only that sandbox's certificate.
   A sandbox's wisp keeps other processes in the box out of its memory, and refuses to start without its claim
   (ADR-0192).
+- **Sandboxes on your own Azure subscription (off by default).** With `sandbox.byoc` on, add an Azure destination
+  with a service principal, set it up once, and `/sandbox` runs the task on Azure Container Instances in your
+  subscription, with no managed identity, reached only through the certificate it makes (ADR-0192).
 - **Sandboxes on your own Google Cloud project (off by default).** With `sandbox.byoc` on, add a Google Cloud
   destination with a service account key, or this computer's gcloud sign-in, set it up once, and `/sandbox` runs the
   task on Cloud Run in your project. Each sandbox runs as an account with no access to your project (ADR-0192).

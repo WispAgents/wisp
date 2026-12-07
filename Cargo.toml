@@ -71,6 +71,7 @@ wisp-sandbox-core = { path = "plugins/sandbox/core" }
 wisp-sandbox-docker-core = { path = "plugins/sandbox-docker/core" }
 wisp-sandbox-aws-core = { path = "plugins/sandbox-aws/core" }
 wisp-sandbox-gcp-core = { path = "plugins/sandbox-gcp/core" }
+wisp-sandbox-azure-core = { path = "plugins/sandbox-azure/core" }
 wisp-goal-core = { path = "plugins/goal/core" }
 wisp-later-api = { path = "plugins/later/api" }
 wisp-later-core = { path = "plugins/later/core" }
