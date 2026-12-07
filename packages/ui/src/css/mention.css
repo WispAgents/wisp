@@ -1,0 +1,21 @@
+/* A mention in a sent prompt (v1 composer.css :is(a, span).mn): a chip that opens the task (crew member) it names.
+   Loaded with mention-text.tsx, off the first screen. */
+@layer kit {
+  [data-kit='mention'] {
+    padding: 0 5px;
+    border: 0;
+    border-radius: 5px;
+    font: inherit;
+    font-weight: 500;
+    color: var(--accent-ink);
+    background: color-mix(in srgb, var(--accent) 12%, transparent);
+    box-decoration-break: clone;
+    -webkit-box-decoration-break: clone;
+  }
+  button[data-kit='mention'] {
+    cursor: pointer;
+  }
+  button[data-kit='mention']:hover {
+    background: color-mix(in srgb, var(--accent) 20%, transparent);
+  }
+}

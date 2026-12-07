@@ -22,6 +22,17 @@ const ui: PluginUiDef = {
       size: 'sm',
       part: 'share.dialog',
     },
+    // Share with guest… (ADR-0181): a task's live guest link, from its ⋯ menu (a sheet on a phone)
+    {
+      kind: 'stuff.guest',
+      slot: 'overlay',
+      overlay: 'dialog',
+      parse: parseShareParams,
+      component: lazy(() => import('./guest/GuestDialog.tsx')) as never,
+      title: () => (catalogue as Record<string, string>)['stuff.guest.title'] ?? '',
+      size: 'sm',
+      part: 'guest.dialog',
+    },
     // Make a pane (v1 pane-make.js): the head's Make a pane, ⌘K
     {
       kind: 'stuff.make',

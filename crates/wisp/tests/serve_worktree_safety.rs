@@ -295,15 +295,18 @@ async fn fix_conflicts_spends_no_turn_when_git_sees_no_conflict() {
 
 /// Audit E6: with about 50 wisp worktrees, a new stray worktree wasn't offered in 40 s (well over a minute), though with
 /// few it was in under a second: Bring in's look must not wait on anything that grows with wisp's own worktrees.
+///
+/// The look goes over every folder in wisp's worktrees folder, a task's or a leftover no task owns (both are looked at
+/// and sized), so 5 come from tasks and 45 are plain `git worktree add`s there. 50 tasks' creates and first turns took
+/// 60 s on an idle Windows runner and ran out nextest's 300 s on a busy one (nightly 2026-12-06), before the 8 s this
+/// checks.
 #[tokio::test(flavor = "multi_thread")]
 async fn bring_in_offers_a_new_stray_worktree_in_seconds_with_fifty_worktrees_audit_e6() {
     let f = fixture("wt-safe-many");
     let project = f.api.cmd("runtime.projectAdd", json!({ "path": f.repo })).await["name"].as_str().unwrap().to_owned();
-    // 50 wisp worktrees, the audit's: each made by its task's create (one at a time, so no two `git worktree add`s race
-    // on the repo), their first turns running meanwhile, all ended before the look. One by one, each create waited for
-    // its turn: ~60 s on Windows
+    // 5 tasks' worktrees, each made by its create (one at a time, so no two `git worktree add`s race on the repo)
     let mut ids = Vec::new();
-    for i in 0..50 {
+    for i in 0..5 {
         let made =
             f.api.cmd("runtime.create", json!({ "prompt": format!("many {i}"), "cwd": f.repo, "agent": "claude", "worktree": true })).await;
         ids.push(made["id"].as_str().unwrap().to_owned());
@@ -313,6 +316,14 @@ async fn bring_in_offers_a_new_stray_worktree_in_seconds_with_fifty_worktrees_au
         let wt = f.api.cmd("runtime.get", json!({ "id": id })).await["ext"]["wisp.worktrees"].clone();
         assert!(wt["path"].is_string(), "it ran in a worktree: {wt}");
     }
+    // and 45 leftovers in wisp's worktrees folder: 50 for the look
+    let home_trees = f.repo.parent().unwrap().join("home").join("worktrees");
+    for i in 0..45 {
+        let at = home_trees.join(format!("left-{i}"));
+        git(&f.repo, &["worktree", "add", "-q", at.to_str().unwrap(), "-b", &format!("left-{i}")]);
+    }
+    let folders = std::fs::read_dir(&home_trees).unwrap().flatten().filter(|e| e.path().is_dir()).count();
+    assert!(folders >= 50, "50 folders for the look: {folders}");
     f.api.cmd("worktrees.view", json!({})).await; // the cleanup's look over the 50 starts
     let stray = f.repo.parent().unwrap().join("stray-many");
     git(&f.repo, &["worktree", "add", "-q", stray.to_str().unwrap(), "-b", "stray-many"]);
