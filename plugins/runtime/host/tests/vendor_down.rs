@@ -45,6 +45,14 @@ async fn stuck_tasks(r: &common::Rig, n: usize) -> Vec<String> {
             }
         })
         .await;
+        // the list row is marked stuck after the turn's error is recorded, and that mark is what vendor down reads: wait
+        // for it too, or the last task created can still look unstuck when the test moves them (flaked in CI, #1398)
+        let (rt, sid) = (r.rt.clone(), id.clone());
+        until("the row marked stuck", move || {
+            let (rt, sid) = (rt.clone(), sid.clone());
+            async move { rt.list(&ListArgs::default()).iter().any(|s| s.id.as_str() == sid && s.fields.contains_key("stuck")) }
+        })
+        .await;
         ids.push(id);
     }
     ids
