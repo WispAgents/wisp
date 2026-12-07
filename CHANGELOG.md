@@ -30,6 +30,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Phones: *Use your own wisp Grid* when signed out.** The signed-out Computers screen offered wisp Cloud's
   providers and SSH, but no grid of your own: that link was only in the sign-in sheet, which the bar's + no longer
   opens once SSH is on. The screen now has the link, and it opens the sheet at the grid's address.
+- **A turn's rollback is kept on a busy machine or a big repo.** wisp keeps a checkpoint of the folder just before
+  each turn so you can go back to it, but gave that only 3 seconds. On a slow disk, a large repo or a loaded machine
+  the turn ran without one, and going back said *"This turn ran before checkpoints were kept"*. It now waits up to
+  30 seconds, and when one still can't be kept the server log says why.
+- **A task you mention in a prompt is a link again.** A sent prompt showed `@[Title](wisp:<id>)` as raw text; it now
+  shows `@Title` as a chip that opens that task (a crew member's opens them, My Stuff's opens My Stuff), as v1 did.
+  The terminal UI shows `@Title`.
 - **Crew: an edit's *Also starts when* chips save.** Picking A task finishes, I mark a task done or CI fails on a member
   and pressing Save changed nothing: the editor sent the chips beside the member's hand-offs, and the computer keeps
   only the hand-offs when both come; the chips also never showed as on, so a saved one looked lost. They now go as the
