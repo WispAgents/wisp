@@ -374,7 +374,7 @@ impl State {
     }
 }
 
-const OFF_AGENT: &str = "Devices is off: the user switches it on in Settings (Devices). Say so, and what you'd do with it.";
+const OFF_AGENT: &str = "Devices is off: the user switches it on in Settings → General → Devices. Say so, and what you'd do with it.";
 
 /// `devices.agent` for the plugin's setup.
 pub(crate) async fn run(st: &State, a: AgentDeviceArgs) -> AgentText {

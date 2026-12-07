@@ -3,7 +3,7 @@
 // and shrunk to fit, taking touches (press, drag, release), the wheel, keys and pasted text. With Pin or Area picked
 // it makes a mark instead of touching: a point, or a box dragged out. Every place it reports is a fraction (0..1) of
 // the screen as the user sees it; the host maps it onto the device.
-import { createSignal, onCleanup, onMount, Show, type JSX } from "solid-js";
+import { createSignal, For, onCleanup, onMount, Show, type JSX } from "solid-js";
 import type { KitProps, PartName } from "../core/props.ts";
 import { fitScale } from "./DesignStage.tsx";
 import { pressTimers } from "../gestures/press-scope.ts";
@@ -13,6 +13,20 @@ export type DevicePhase = "begin" | "move" | "end";
 export interface DeviceMark {
   readonly kind: "pin" | "area";
   /** fractions of the screen as seen; a pin's w and h are 0 */
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
+}
+
+/** A note made on the screen, drawn where it was made, as a page's are: its box (an element or an area) and its number. */
+export interface DeviceShownMark {
+  readonly n: number;
+  /** draft (red), sent (the accent), done (green, a check for its number) */
+  readonly state: "draft" | "sent" | "done";
+  /** an element's or area's box is drawn (solid for an element, dashed for an area); a shot has only its number */
+  readonly box: "element" | "area" | undefined;
+  /** fractions of the screen as seen */
   readonly x: number;
   readonly y: number;
   readonly w: number;
@@ -47,6 +61,8 @@ export interface DeviceScreenProps extends KitProps {
   readonly onSize?: (w: number, h: number) => void;
   /** the stream failed and its retries ran out */
   readonly onError?: () => void;
+  /** the notes made on this screen, drawn over it; touches go through them */
+  readonly marks?: readonly DeviceShownMark[] | undefined;
 }
 
 /** Tries of a stream that fails to open (a helper slow to start on a busy machine), a moment apart, growing. */
@@ -281,6 +297,26 @@ export function DeviceScreen(props: DeviceScreenProps): JSX.Element {
           }}
         />
         </Show>
+        <For each={props.marks ?? []}>
+          {(m) => {
+            const pct = (v: number): string => `${(Math.min(Math.max(v, 0), 1) * 100).toFixed(2)}%`;
+            return (
+              <>
+                <Show when={m.box !== undefined && m.w > 0 && m.h > 0}>
+                  <div
+                    data-kit="dv-mark"
+                    data-kind={m.box}
+                    data-state={m.state}
+                    style={{ "--dv-l": pct(m.x), "--dv-t": pct(m.y), "--dv-aw": pct(m.w), "--dv-ah": pct(m.h) }}
+                  />
+                </Show>
+                <div data-kit="dv-mark-n" data-state={m.state} style={{ "--dv-l": pct(m.x + m.w), "--dv-t": pct(m.y) }}>
+                  {m.state === "done" ? "✓" : String(m.n)}
+                </div>
+              </>
+            );
+          }}
+        </For>
         <Show when={box_()}>
           {(b) => (
             <div

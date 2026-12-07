@@ -26,7 +26,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   rotate) and a console with errors and failed requests. Agents drive the same preview with `wisp_preview` (suggest
   opening it, go to a page, reload, set the size, read the logs, run, stop, attach a server). Apps in My Stuff open
   in Design mode from their card in a chat or from their menu (*Edit in Design mode*). ADR-0182.
-- **Devices in Design mode (off by default: Settings → All settings → `devices.on`).** The stage's menu shows the app,
+- **Devices in Design mode (off by default: Settings → General → Devices).** The stage's menu shows the app,
   any iOS Simulator (a Mac with Xcode and Node), and any Android emulator or USB phone (adb from Android Studio), live,
   booting it if it's off. Click to tap, drag to swipe, scroll, and type or paste on it. The bar has Home, Back
   (Android), Rotate, and controls for light or dark appearance, a mocked location, a test push (a notification on
@@ -186,6 +186,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **A scheduled task no longer toasts "… is ready".** When a run ended with a follow-up its agent scheduled, the toast
   read as if the job was done while the list showed it in Scheduled: it now says when it checks back ("Fix login checks
   back at 14:05"), and the phone push and chat-channel notice show ⏰ instead of ✓.
+- **Devices: your notes show on the device, and Devices has its own switch.** A Pin or Area made on a simulator,
+  emulator or phone is drawn over its screen with its number, like on a web page, when the device is held the way it
+  was made. Pins on a turned iPhone (the home screen, which doesn't turn) now name the element under them, not
+  another one, and a pin made after Rotate never names the old screen's. Devices is switched on and off in
+  Settings → General → Devices, under Design mode.
 
 ## [1.0.0-alpha.30] - 2026-12-06
 

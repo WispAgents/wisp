@@ -77,7 +77,7 @@ fn on(ctx: &Ctx) -> bool {
     ctx.setting(api::SETTING_ON).and_then(|v| v.as_bool()) == Some(true)
 }
 
-const OFF: &str = "Devices is off: switch it on in Settings (devices.on).";
+const OFF: &str = "Devices is off: switch it on in Settings → General → Devices.";
 const NO_MAC: &str = "The iOS Simulator needs a Mac with Xcode.";
 
 /// `xcrun simctl` is Xcode's, not the Command Line Tools': when `xcode-select` points at the tools (a common
