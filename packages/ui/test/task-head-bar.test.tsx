@@ -57,6 +57,17 @@ test('the_details_read_harness_in_project_on_computer_then_branch_then_usage', (
   expect(host.querySelector('[data-kit="m-where"]')?.textContent).toBe('onThis computer');
 });
 
+// a task started with no folder picked: no "📁 in" with nothing after it, the computer still reads "on This computer"
+test('the_details_of_a_task_in_no_folder_show_no_project_line', () => {
+  const host = mount(() => (
+    <TaskDetails harness="Claude Code · Opus" project="" color="slate" places={[]} machine={{ name: 'This computer', icon: 'laptop' }} leads={{ project: 'in', machine: 'on' }} actions={[]} />
+  ));
+  expect(host.querySelector('[data-kit="it-in"]')).toBeNull();
+  expect(host.querySelector('[data-kit="m-where"]')?.textContent).toBe('onThis computer');
+  const bare = mount(() => <TaskDetails harness="Claude Code · Opus" project="" color="slate" leads={{ project: 'in', machine: 'on' }} actions={[]} />);
+  expect(bare.querySelector('[data-kit="it-in"]')).toBeNull();
+});
+
 test('the_details_without_leads_add_no_words_or_folder_icon', () => {
   const host = mount(() => <TaskDetails harness="Claude Code · Opus" project="wisp" color="blue" machine={{ name: 'This computer', icon: 'laptop' }} actions={[]} />);
   expect(host.querySelector('[data-kit="it-lead"]')).toBeNull();

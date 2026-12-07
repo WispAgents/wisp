@@ -209,11 +209,12 @@ export const NOT_MOCKED: Readonly<Record<string, string>> = Object.fromEntries([
   ]),
   ...reason('wisp Grid / cloud: needs a signed-in grid (the mock has none)', [
     'grid-client.computer', 'grid-client.revoke', 'grid-client.signin', 'grid-client.signinCancel', 'grid-client.signout',
-    'sandbox.claude.begin', 'sandbox.claude.code', 'sandbox.dismiss', 'sandbox.drop', 'sandbox.env', 'sandbox.launch',
-    'sandbox.logout', 'sandbox.retry', 'sandbox.start',
+    'sandbox.claude.begin', 'sandbox.claude.code', 'sandbox.drop', 'sandbox.env', 'sandbox.launch',
+    'sandbox.logout', 'sandbox.start',
     'share.create', 'share.import', 'share.peek', 'share.stop', 'stuff.publish', 'stuff.unpublish', 'crew.share',
     'share.guest', 'share.guestStop', 'share.requestSend', 'share.requestDismiss',
   ]),
+  ...reason('wisp for Chrome (ADR-0191): Allow, Deny and Remove act on a browser that asked to pair; the mock has no browser asking, so they come only from a click', ['browser.allow', 'browser.deny', 'browser.revoke']),
   ...reason('another computer: the mock has one peer (?seed=computers adds a read-only Studio)', [
     'machines.add', 'machines.connect', 'machines.disconnect', 'machines.letIn', 'machines.remove',
     'machines.stop', 'machines.update',

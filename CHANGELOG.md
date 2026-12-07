@@ -5,8 +5,32 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- **Mark done from the TUI with `e`.** In the task list or an open task, `e` marks the selected task done, as `E`
+  does in the app; `e` again reopens it. A task still working says so and is left alone.
+- **Switch computer or project from the TUI with one shortcut.** In Ctrl-K, type `/machine` or `/project` (Tab
+  completes it) and pick one: the TUI moves to that computer, or its list shows that project alone. `/task` finds a
+  task. The list's second line says which project and computer it shows.
+- **wisp for Chrome.** Point at anything on a web page (an element, an area or the whole page; the wisp button,
+  ⌥⇧W or right-click) and start a task about it from wisp's own New task box, right beside what you picked: the
+  agent gets the element's selector, HTML, styles and a screenshot. A card in the corner follows the task, opens it in
+  wisp, and can reload the page when it's done. Turn it on in Settings → Chrome, load `apps/chrome/dist` in Chrome,
+  and allow the browser once in wisp when it shows the same code.
+
+### Changed
+
+- **The TUI's task list matches the app's.** The same sections in the same order (Pinned, Needs you, Shipping,
+  Working, Scheduled, For later, Done, Archived), with Done and Archived folded until opened, subagents under their
+  lead, and each task's project and PR number on its second line.
+
 ### Fixed
 
+- **Cancel a task that's still starting in a sandbox.** While its sandbox comes up (or waits for Claude's sign-in),
+  the launch page has **Cancel**, and right-clicking its row in the task list (long-press on a phone) offers Cancel.
+  The launch stops and the sandbox it made is deleted, so it no longer holds one of your sandboxes. Before, a launch
+  could only be dismissed once it had failed.
+- A task started with no folder picked no longer shows a lone "📁 in" with nothing after it in its details column.
 - **Design mode: the stage bar lines up with the task head.** The bar over the page or device was 44px tall beside the
   task's 60px head, so their bottom lines were 16px apart; both are 60px now.
 

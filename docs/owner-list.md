@@ -140,3 +140,10 @@ Push, CI green on every OS, merge PR #756, release through release.yml, install 
 |---|---|---|
 | 1 | Share one task live with a guest through a link (t3code's idea, not its code): no account, live, their messages wait as Requests with Send/Dismiss, one browser, 24 h, Stop sharing / archive / a new link end it; through the grid; off by default | done: ADR-0181, mock **B** picked (`design/mockups/guest-links.html`); grid door + grid-client + wisp.share + the stuff UI; seen in the real app on a local grid with a real Claude turn (desktop light/dark, phone widths, iOS and Android looks, guest page) |
 | 2 | Found on the way: a guest's Send was refused (wisp.share couldn't write its `wisp.share.guest` slot); raw wisp blocks on the guest page; Send/Dismiss only on hover; a phone's task bar ran its head actions under the title | done: the runtime's sub-slot rule, `without_blocks`, always-shown dock buttons, TopAppBar `data-pins` |
+
+## wisp for Chrome, 2026-12-07
+
+| # | Point | Status |
+|---|---|---|
+| 1 | A Chrome extension like Wisp Design: point at something on a page, select it, start a wisp task from there | done (ADR-0191): mocks A/B/C in `design/mockups/chrome-extension.html` (+ PNGs); `apps/chrome` + plugin wisp.browser, off by default (Settings → Chrome) |
+| 2 | Pick A (Point & ask), the composer looks the same as wisp's | done: the composer is the kit's `Launcher`, `HarnessPicker` and project palette with wisp's CSS and tokens, in a clear frame beside the pick |

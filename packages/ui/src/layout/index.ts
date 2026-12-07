@@ -4,3 +4,4 @@ export { Grid, type GridColumns, type GridProps } from './Grid.tsx';
 export { Scroll, type ScrollProps } from './Scroll.tsx';
 export { PageShell, type PageShellBack, type PageShellProps } from './PageShell.tsx';
 export { Reserved, type ReservedProps } from './Reserved.tsx';
+export { Float, type FloatProps } from './Float.tsx';

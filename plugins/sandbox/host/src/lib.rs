@@ -333,9 +333,9 @@ impl Plugin for SandboxPlugin {
             async move { launches::retry(&ctx, &launches_of(&l)?, &a.id).await }
         });
         let l = slot.clone();
-        s.command::<api::Dismiss, _, _>(move |_ctx, _call, a| {
+        s.command::<api::Dismiss, _, _>(move |ctx, _call, a| {
             let l = l.clone();
-            async move { launches::dismiss(&launches_of(&l)?, &a.id).await }
+            async move { launches::dismiss(&ctx, &launches_of(&l)?, &a.id).await }
         });
         let flow: claude::Shared = Arc::new(Mutex::new(claude::Flow::default()));
         let (f, l) = (flow.clone(), slot.clone());
