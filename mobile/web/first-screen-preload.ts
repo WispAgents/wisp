@@ -5,7 +5,9 @@
 // that run them later find them ready. Nothing changes what runs or when: a preload only loads.
 //
 // The list names source modules, not chunk files (their names change every build). A module that is no longer the
-// head of a chunk of its own fails the build, so the list can't quietly go stale.
+// head of a chunk of its own fails the build, so the list can't quietly go stale. A dynamic entry's chunk that also
+// lends modules to a chunk it imports later (the task list's to its row menu) has no facade; it is still the one its
+// import() loads, so it counts as headed by the module when it holds it.
 import type { Plugin } from 'vite';
 
 /** each module the first screen imports lazily, from the repo's root; the chunks they import statically come too */
@@ -27,6 +29,8 @@ interface ChunkLike {
   readonly facadeModuleId: string | null;
   readonly imports: readonly string[];
   readonly isEntry: boolean;
+  readonly isDynamicEntry?: boolean;
+  readonly moduleIds?: readonly string[];
 }
 type BundleLike = Record<string, ChunkLike | { readonly type: 'asset' }>;
 
@@ -45,7 +49,8 @@ export function preloadsOf(bundle: BundleLike, modules: readonly string[], root:
   const out = new Set<string>();
   const missing: string[] = [];
   for (const m of modules) {
-    const head = chunks.find((c) => c.facadeModuleId === `${root}/${m}`);
+    const id = `${root}/${m}`;
+    const head = chunks.find((c) => c.facadeModuleId === id) ?? chunks.find((c) => c.facadeModuleId === null && c.isDynamicEntry === true && c.moduleIds?.includes(id));
     if (head) walk(head.fileName, out);
     else missing.push(m);
   }

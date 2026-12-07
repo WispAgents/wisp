@@ -148,7 +148,7 @@ test('budgets: spikes/server-budgets gates on SERVER_BUDGETS, the one list of th
 // down toward ADR-0011's 120 / 30; index.html's own files stay gated at 120 / 30 as before
 test('budgets: the ratchet is pinned here (lowering it is a deliberate edit, raising it needs an ADR) and never under the target', () => {
   const KB = 1024;
-  assert.deepEqual(FIRST_SCREEN_BUDGETS, { desktop: { jsBr: 174 * KB, cssBr: 30 * KB }, phone: { jsBr: 167 * KB, cssBr: 41 * KB } });
+  assert.deepEqual(FIRST_SCREEN_BUDGETS, { desktop: { jsBr: 173 * KB, cssBr: 30 * KB }, phone: { jsBr: 164 * KB, cssBr: 41 * KB } });
   for (const b of Object.values(FIRST_SCREEN_BUDGETS)) {
     assert.ok(b.jsBr >= BUDGETS.initialJsBr && b.cssBr >= BUDGETS.initialCssBr, 'a ratchet below the target is the target: lower BUDGETS instead');
   }
@@ -208,12 +208,13 @@ test('budgets: a miss says its overage in bytes (0.1 KB hid it); a budget met wi
   const budget = FIRST_SCREEN_BUDGETS.phone.jsBr;
   // 212 B over: the bytes say by how much (at 0.1 KB a miss under 52 B read "167.0 KB br > 167.0 KB")
   const over = at(budget + 212);
-  assert.deepEqual(overBudget(over), ['first screen JS (phone) 167.2 KB br > 167.0 KB (+212 B)']);
+  const kb = (n: number): string => (n / KB).toFixed(1);
+  assert.deepEqual(overBudget(over), [`first screen JS (phone) ${kb(budget + 212)} KB br > ${kb(budget)} KB (+212 B)`]);
   assert.match(summary(over), /\| first screen JS \(phone\) \|.*❌ over by 0\.2 KB \(\+212 B\) \|/);
   // 100 B under: no miss, a warning naming what's left
   const near = at(budget - 100);
   assert.deepEqual(overBudget(near), []);
-  assert.deepEqual(nearBudget(near), ['first screen JS (phone) 166.9 KB br is 100 B under its 167.0 KB budget']);
+  assert.deepEqual(nearBudget(near), [`first screen JS (phone) ${kb(budget - 100)} KB br is 100 B under its ${kb(budget)} KB budget`]);
   assert.match(summary(near), /\| first screen JS \(phone\) \|.*⚠️ 100 B under \|/);
   // well under: neither
   assert.deepEqual(nearBudget(at(budget - 4 * KB)), []);
