@@ -1,7 +1,10 @@
 //! The sidebar's sections and projects, by the GUI's rules (shell-list `model/sections.ts`, shell `rows-view.ts`): a list
 //! row flattened as the GUI reads it, the section it sits in, and the project it belongs to.
 
+use std::collections::BTreeMap;
+
 use serde_json::{Map, Value};
+use wisp_protocol::{Change, EntityOp, Row};
 
 use super::model::s;
 
@@ -199,6 +202,9 @@ fn ship_needs_you(t: &Value) -> bool {
 pub struct Project {
     pub id: String,
     pub path: String,
+    /// the machine it's on, as the list follows it: "" the TUI's own (this computer, or the one `/machine` picked),
+    /// else a machine All computers follows
+    pub on: String,
 }
 
 impl Project {
@@ -212,7 +218,55 @@ impl Project {
         while path.len() > 1 && path.ends_with('/') {
             path.pop();
         }
-        Self { id: id.to_owned(), path }
+        Self { id: id.to_owned(), path, on: String::new() }
+    }
+}
+
+/// The projects the list files tasks under, from each followed machine's `config` topic.
+#[derive(Debug, Default)]
+pub struct Projects {
+    pub list: Vec<Project>,
+    /// by (machine id, "" for the TUI's own; name)
+    raw: BTreeMap<(String, String), Value>,
+}
+
+impl Projects {
+    /// The `config` topic of machine `on` (None: the TUI's own): its `project` rows, kept as the GUI's project list reads
+    /// them (by name). A snapshot replaces that machine's projects alone; each keeps its own folder, which its tasks'
+    /// folders are in.
+    pub fn fold_on(&mut self, on: Option<&str>, rows: Option<Vec<Row>>, ops: Vec<EntityOp>) {
+        let m = on.unwrap_or_default().to_owned();
+        if let Some(rows) = rows {
+            self.raw.retain(|(x, _), _| *x != m);
+            self.raw.extend(rows.into_iter().filter(|r| r.e == "project").map(|r| ((m.clone(), r.id), r.v)));
+        }
+        for op in ops.into_iter().filter(|o| o.e == "project") {
+            let key = (m.clone(), op.id);
+            match op.change {
+                Change::Upsert { v } => {
+                    self.raw.insert(key, v);
+                }
+                Change::Del => {
+                    self.raw.remove(&key);
+                }
+                Change::Patch { ops } => {
+                    if let Some(v) = self.raw.get_mut(&key) {
+                        let _ = wisp_protocol::apply_patch(v, &ops);
+                    }
+                }
+                Change::Append { .. } => {}
+            }
+        }
+        self.list = self.raw.iter().map(|((on, id), v)| Project { on: on.clone(), ..Project::of(id, v) }).collect();
+    }
+
+    /// The projects by name, each once (two machines may both have a `wisp`).
+    pub fn names(&self) -> Vec<String> {
+        let mut v: Vec<String> = self.list.iter().map(|p| p.id.clone()).collect();
+        v.dedup();
+        v.sort();
+        v.dedup();
+        v
     }
 }
 

@@ -379,7 +379,7 @@ fn sidebar(f: &mut Frame<'_>, app: &App, r: Rect) -> BTreeMap<u16, String> {
     let wh = format!(
         "{} · {}",
         app.project.as_deref().unwrap_or("All projects"),
-        app.machine.as_ref().map_or("this computer", |m| m.1.as_str())
+        if app.all { "All computers" } else { app.machine.as_ref().map_or("this computer", |m| m.1.as_str()) }
     );
     let mut top = vec![
         Line::from(split(head, vec![Span::styled(count, th.dim())], w)),
@@ -476,7 +476,9 @@ fn task_row(app: &App, id: &String, w: usize, full: usize, focused: bool) -> Vec
     } else {
         app.tasks.project_of(t).map_or_else(|| project_label(s(t, "cwd")), |p| p.id.clone())
     };
-    let meta = [s(t, "agent").to_owned(), project].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" · ");
+    // All computers: a task on another machine says which, first (the app's row)
+    let machine = if app.all { app.tasks.on.get(id).map(|m| app.machine_name(m)).unwrap_or_default() } else { String::new() };
+    let meta = [machine, s(t, "agent").to_owned(), project].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" · ");
     let pr = t.pointer("/pr/number").and_then(Value::as_i64).map(|n| format!("#{n}")).unwrap_or_default();
     let line2 = split(
         vec![

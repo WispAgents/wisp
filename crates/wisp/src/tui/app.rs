@@ -130,6 +130,16 @@ pub struct Rows {
     pub error: String,
 }
 
+/// Another machine, as `machines.list` gives it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Machine {
+    pub id: String,
+    pub name: String,
+    pub state: String,
+    /// this wisp has a live link to it (its `peer`): All computers follows it
+    pub linked: bool,
+}
+
 /// What the run loop does after a command answers.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Then {
@@ -189,8 +199,12 @@ pub enum Effect {
     OpenIn(String),
     /// the project's files for the `@` picker (`git ls-files`), back as `Then::Mentions("file")`
     Files,
-    /// the TUI now runs on this machine (its id; None: this computer): the list is watched there, commands go there
+    /// the TUI now runs on this machine (its id; None: this computer): the list is watched there, commands go there.
+    /// Stops following the others (All computers).
     Machine(Option<String>),
+    /// All computers: follow these machines' lists too (their ids), each task's commands going to its own; what was
+    /// followed before and isn't named stops
+    Follow(Vec<String>),
 }
 
 /// A toast: its text, whether it's an error, and the frame it goes at.
@@ -240,8 +254,10 @@ pub struct App {
     pub project: Option<String>,
     /// the machine the TUI runs on: (id, name); None: this computer. `/machine` in the palette, or `--on`
     pub machine: Option<(String, String)>,
-    /// the other machines (id, name, state), for `/machine`; None until `machines.list` answers
-    pub machines: Option<Vec<(String, String, String)>>,
+    /// the other machines, for `/machine` and All computers; None until `machines.list` answers
+    pub machines: Option<Vec<Machine>>,
+    /// All computers: this computer's list and every linked machine's in one (`machine` is None then)
+    pub all: bool,
     pub open: Option<Transcript>,
     pub composer: Composer,
     /// the composer starts a new task (n), not a follow-up
@@ -344,6 +360,7 @@ impl App {
             project: None,
             machine: None,
             machines: None,
+            all: false,
             open: None,
             composer: Composer::default(),
             new_task: false,
@@ -1252,26 +1269,39 @@ impl App {
         Vec::new()
     }
 
-    /// `/machine`'s rows: this computer, then the others, the one the TUI is on marked.
+    /// `/machine`'s rows: All computers, this computer, then the others, the one the TUI is on marked.
     fn machine_items(&self) -> Vec<Item> {
         let on = self.machine.as_ref().map(|m| m.0.as_str());
-        let here = Item {
-            label: "This computer".into(),
-            kind: if on.is_none() { "● here now".into() } else { "machine".into() },
-            pick: Pick::Machine(None),
+        let now = |here: bool, other: String| if here { "● here now".to_owned() } else { other };
+        let linked = self.linked().len();
+        let all = Item {
+            label: "All computers".into(),
+            kind: now(self.all, format!("{} computer{}", linked + 1, if linked == 0 { "" } else { "s" })),
+            pick: Pick::AllComputers,
         };
-        let others = self.machines.iter().flatten().map(|(id, name, state)| Item {
-            label: name.clone(),
-            kind: if on == Some(id.as_str()) {
-                "● here now".into()
-            } else if state.is_empty() {
-                "machine".into()
-            } else {
-                state.clone()
-            },
-            pick: Pick::Machine(Some(id.clone())),
+        let here =
+            Item { label: "This computer".into(), kind: now(!self.all && on.is_none(), "machine".into()), pick: Pick::Machine(None) };
+        let others = self.machines.iter().flatten().map(|m| Item {
+            label: m.name.clone(),
+            kind: now(!self.all && on == Some(m.id.as_str()), if m.state.is_empty() { "machine".into() } else { m.state.clone() }),
+            pick: Pick::Machine(Some(m.id.clone())),
         });
-        std::iter::once(here).chain(others).collect()
+        [all, here].into_iter().chain(others).collect()
+    }
+
+    /// The machines this wisp has a live link to: what All computers follows, as the app does (`followMachines`).
+    pub fn linked(&self) -> Vec<String> {
+        self.machines.iter().flatten().filter(|m| m.linked).map(|m| m.id.clone()).collect()
+    }
+
+    /// A machine's name, from its id (as typed until `machines.list` says).
+    pub fn machine_name(&self, id: &str) -> String {
+        self.machines.iter().flatten().find(|m| m.id == id).map_or_else(|| id.to_owned(), |m| m.name.clone())
+    }
+
+    /// The machine task `id` runs on (None: this computer): All computers' row says, else the one the TUI is on.
+    pub fn machine_of(&self, id: &str) -> Option<String> {
+        if self.all { self.tasks.on.get(id).cloned() } else { self.machine.as_ref().map(|m| m.0.clone()) }
     }
 
     /// `/project`'s rows: All projects, then each, with how many of its tasks need you.
@@ -1289,31 +1319,48 @@ impl App {
             }
         };
         let all = Item { label: "All projects".into(), kind: kind(None), pick: Pick::Project(None) };
-        let each = self.tasks.projects.iter().map(|p| Item {
-            label: p.id.clone(),
-            kind: kind(Some(&p.id)),
-            pick: Pick::Project(Some(p.id.clone())),
-        });
+        let each =
+            self.tasks.projects.names().into_iter().map(|p| Item { label: p.clone(), kind: kind(Some(&p)), pick: Pick::Project(Some(p)) });
         std::iter::once(all).chain(each).collect()
     }
 
-    /// A machine picked: the TUI moves there (the list empties until that machine's comes).
-    fn move_to_machine(&mut self, id: Option<String>) -> Vec<Effect> {
-        let now = self.machine.as_ref().map(|m| m.0.clone());
-        if id == now {
-            return Vec::new();
-        }
-        let name = id.as_ref().map(|id| self.machines.iter().flatten().find(|m| m.0 == *id).map_or_else(|| id.clone(), |m| m.1.clone()));
-        self.machine = id.clone().zip(name.clone());
-        // its projects are that machine's: one picked here may not be there
+    /// The list empties for another one: its rows, project and cursor are the old list's.
+    fn new_list(&mut self) -> Vec<Effect> {
         self.project = None;
         self.tasks = Tasks::default();
         self.head = None;
         self.screen = None;
         self.focus = Zone::List;
+        self.select(None)
+    }
+
+    /// A machine picked: the TUI moves there (the list empties until that machine's comes).
+    fn move_to_machine(&mut self, id: Option<String>) -> Vec<Effect> {
+        let now = self.machine.as_ref().map(|m| m.0.clone());
+        if id == now && !self.all {
+            return Vec::new();
+        }
+        let name = id.as_deref().map(|id| self.machine_name(id));
+        self.machine = id.clone().zip(name.clone());
+        self.all = false;
         self.toast(format!("On {}", name.as_deref().unwrap_or("this computer")), false);
-        let mut fx = self.select(None);
+        let mut fx = self.new_list();
         fx.push(Effect::Machine(id));
+        fx
+    }
+
+    /// All computers: this computer's list and every linked machine's, in one (the app's All computers). Commands on a
+    /// task go to the machine it runs on; a new task starts here.
+    fn move_to_all(&mut self) -> Vec<Effect> {
+        if self.all {
+            return Vec::new();
+        }
+        self.all = true;
+        self.machine = None;
+        self.toast("On all computers", false);
+        let mut fx = self.new_list();
+        fx.push(Effect::Machine(None));
+        fx.push(Effect::Follow(self.linked()));
         fx
     }
 
@@ -1334,26 +1381,29 @@ impl App {
         self.go_row(first)
     }
 
-    /// The machines came: kept for `/machine`, and an open palette shows them.
-    fn machines_came(&mut self, v: &Value) {
-        let list: Vec<(String, String, String)> = v
+    /// The machines came: kept for `/machine`, and an open palette shows them. On All computers, the linked ones are
+    /// followed (again: one linked or unlinked since).
+    fn machines_came(&mut self, v: &Value) -> Vec<Effect> {
+        let was = self.linked();
+        let list: Vec<Machine> = v
             .as_array()
             .into_iter()
             .flatten()
             .map(|m| {
                 let id = s(m, "id").to_owned();
                 let name = if s(m, "name").is_empty() { id.clone() } else { s(m, "name").to_owned() };
-                (id, name, s(m, "state").to_owned())
+                Machine { id, name, state: s(m, "state").to_owned(), linked: !s(m, "peer").is_empty() }
             })
             .collect();
         self.machines = Some(list);
-        if let Some(name) = self
+        // `--on box` named it as typed: its id and name now
+        if let Some(m) = self
             .machine
             .as_ref()
-            .and_then(|(id, _)| self.machines.iter().flatten().find(|m| m.0 == *id || m.1 == *id))
-            .map(|m| (m.0.clone(), m.1.clone()))
+            .and_then(|(id, _)| self.machines.iter().flatten().find(|m| m.id == *id || m.name == *id))
+            .map(|m| (m.id.clone(), m.name.clone()))
         {
-            self.machine = Some(name);
+            self.machine = Some(m);
         }
         let items = self.machine_items();
         if let Some(Overlay::Palette(p, For::Everything)) = &mut self.overlay
@@ -1361,12 +1411,15 @@ impl App {
         {
             sc.items = items;
         }
+        let now = self.linked();
+        if self.all && now != was { vec![Effect::Follow(now)] } else { Vec::new() }
     }
 
     /// Where a new task runs: the shown project's folder, else (on another machine, where this folder means nothing)
-    /// that machine's default, else the folder the TUI was started in.
+    /// that machine's default, else the folder the TUI was started in. A new task starts on the TUI's own machine (on
+    /// All computers: this one), so only that machine's folder for the project counts.
     pub fn launch_cwd(&self) -> String {
-        let project = self.project.as_ref().and_then(|p| self.tasks.projects.iter().find(|x| x.id == *p));
+        let project = self.project.as_ref().and_then(|p| self.tasks.projects.list.iter().find(|x| x.id == *p && x.on.is_empty()));
         match (project, &self.machine) {
             (Some(p), _) if !p.path.is_empty() => p.path.clone(),
             (_, Some(_)) => String::new(),
@@ -1533,6 +1586,7 @@ impl App {
             Pick::View(v) => self.open_view(&v),
             Pick::Setting(_) => self.open_view("settings"),
             Pick::Machine(id) => self.move_to_machine(id),
+            Pick::AllComputers => self.move_to_all(),
             Pick::Project(id) => self.show_project(id),
             // completed in the palette, never picked
             Pick::Scope(_) => Vec::new(),
@@ -1784,7 +1838,7 @@ impl App {
             (Then::Btw(task), got) => self.btw_came(&task, got),
             (Then::View(v), got) => return self.view_done(&v, got),
             (Then::Agents, Ok(v)) => self.agents_came(&v),
-            (Then::Machines, Ok(v)) => self.machines_came(&v),
+            (Then::Machines, Ok(v)) => return self.machines_came(&v),
             // no machines list: `/machine` offers this computer alone
             (Then::Machines, Err(_)) => self.machines = Some(Vec::new()),
             (Then::Catalogue, Ok(v)) => self.catalogue_came(v),

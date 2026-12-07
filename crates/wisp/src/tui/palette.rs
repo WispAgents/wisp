@@ -16,6 +16,8 @@ pub enum Pick {
     Scope(String),
     /// run the TUI on this machine (its id; None: this computer)
     Machine(Option<String>),
+    /// every computer's tasks in one list (the app's All computers)
+    AllComputers,
     /// show this project's tasks in the sidebar (its name; None: every project)
     Project(Option<String>),
 }

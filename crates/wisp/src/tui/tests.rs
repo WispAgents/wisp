@@ -1608,7 +1608,8 @@ fn palette_shown(a: &App) -> Vec<String> {
 #[test]
 fn ctrl_k_slash_project_shows_one_project() {
     let mut a = app();
-    a.tasks.fold_projects(
+    a.tasks.projects.fold_on(
+        None,
         Some(vec![
             Row { e: "project".into(), id: "api".into(), v: json!({ "id": "api", "body": { "path": "/w/api/" } }) },
             Row { e: "project".into(), id: "web".into(), v: json!({ "id": "web", "body": { "path": "/w/web" } }) },
@@ -1654,7 +1655,7 @@ fn ctrl_k_slash_machine_moves_the_tui() {
     assert_eq!(fx, vec![Effect::Cmd { id: "machines.list".into(), args: json!({}), then: Then::Machines }]);
     palette_query(&mut a, "/machine ");
     a.done(Then::Machines, Ok(json!([{ "id": "m-box", "name": "box", "state": "online" }])));
-    assert_eq!(palette_shown(&a), ["This computer", "box"], "the open palette gets them");
+    assert_eq!(palette_shown(&a), ["All computers", "This computer", "box"], "the open palette gets them");
     a.key(ch('b'));
     let fx = a.key(key(KeyCode::Enter));
     assert!(fx.contains(&Effect::Machine(Some("m-box".into()))), "{fx:?}");
@@ -1665,4 +1666,51 @@ fn ctrl_k_slash_machine_moves_the_tui() {
     palette_query(&mut a, "/machine this");
     assert!(a.key(key(KeyCode::Enter)).contains(&Effect::Machine(None)));
     assert_eq!(a.machine, None);
+}
+
+fn session(id: &str, title: &str, state: &str) -> Row {
+    row("session", id, json!({ "id": id, "title": title, "state": state, "agent": "claude", "updated_at": NOW }))
+}
+
+/// All computers (the app's): this computer's list and every linked machine's in one. Each machine's snapshot replaces
+/// its own rows alone, a row on another machine says which, and a command on it goes there.
+#[test]
+fn all_computers_shows_every_linked_machine_and_routes_to_each() {
+    let mut a = app();
+    a.listed(&[]);
+    a.done(
+        Then::Machines,
+        Ok(json!([
+            { "id": "m-box", "name": "box", "state": "online", "peer": "p-box" },
+            { "id": "m-old", "name": "old laptop", "state": "asleep", "peer": null },
+        ])),
+    );
+    palette_query(&mut a, "/machine all");
+    let fx = a.key(key(KeyCode::Enter));
+    assert!(fx.contains(&Effect::Machine(None)), "the TUI's own list is this computer's: {fx:?}");
+    assert!(fx.contains(&Effect::Follow(vec!["m-box".into()])), "linked machines only: {fx:?}");
+    assert!(a.all && a.machine.is_none() && a.tasks.rows.is_empty());
+    // this computer's list, then box's: each its own
+    a.tasks.fold_on(None, Some(vec![session("h1", "Here", "review")]), Vec::new());
+    a.tasks.fold_on(Some("m-box"), Some(vec![session("b1", "On box", "review"), session("b2", "Also box", "done")]), Vec::new());
+    a.tasks.fold_on(None, Some(vec![session("h1", "Here", "review"), session("h2", "Here too", "running")]), Vec::new());
+    a.listed(&[]);
+    assert_eq!(a.tasks.rows.len(), 4, "a snapshot from here left box's rows alone");
+    a.tasks.fold_on(Some("m-box"), Some(vec![session("b1", "On box", "review")]), Vec::new());
+    assert!(!a.tasks.rows.contains_key("b2") && a.tasks.rows.contains_key("h2"), "box's snapshot replaced box's rows alone");
+    assert_eq!((a.machine_of("b1").as_deref(), a.machine_of("h1")), (Some("m-box"), None), "where a command on each goes");
+    let s = screen(&a, 120, 40);
+    assert!(s.contains("All projects · All computers") && s.contains("box · claude"), "box's row says box first: {s}");
+    assert!(!s.contains("· claude · box"), "{s}");
+    assert_eq!(a.launch_cwd(), "/w/api", "a new task starts here");
+    // a machine linked since: followed too
+    let fx = a.done(
+        Then::Machines,
+        Ok(json!([{ "id": "m-box", "name": "box", "peer": "p-box" }, { "id": "m-old", "name": "old laptop", "peer": "p-old" }])),
+    );
+    assert_eq!(fx, vec![Effect::Follow(vec!["m-box".into(), "m-old".into()])]);
+    // and back to one computer: no more following, box's rows gone
+    palette_query(&mut a, "/machine this");
+    assert!(a.key(key(KeyCode::Enter)).contains(&Effect::Machine(None)));
+    assert!(!a.all && a.tasks.rows.is_empty() && a.machine_of("b1").is_none());
 }
