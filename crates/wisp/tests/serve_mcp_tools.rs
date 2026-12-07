@@ -952,6 +952,22 @@ async fn an_agent_never_raises_a_tasks_mode() {
     a.serve.stop();
 }
 
+/// wisp for Chrome (ADR-0186): an agent's `browser.start` makes its task as the agent, not as wisp, so a Plan task's
+/// agent can't start a Full auto one through it (the browser's own call is the only one made as wisp's).
+#[tokio::test(flavor = "multi_thread")]
+async fn an_agents_browser_start_is_held_to_its_mode() {
+    let a = Agent::start_spec("browser-start-mode", |_| Vec::new(), json!({ "mode": "plan" })).await;
+    a.api.cmd("settings.set", json!({ "key": "browser.enabled", "value": true })).await;
+    let page = |mode: &str| json!({ "url": "https://acme.dev/pricing", "title": "Pricing", "picks": [], "prompt": "make it pop", "agent": "claude", "mode": mode });
+    let r = raw_cmd(&a, "browser.start", page("auto")).await;
+    assert!(r["ok"] == false && r.to_string().contains("above this task's"), "{r}");
+    let r = raw_cmd(&a, "browser.start", page("plan")).await;
+    assert_eq!(r["ok"], true, "{r}");
+    let id = r["result"]["id"].as_str().unwrap();
+    assert_eq!(a.api.cmd("runtime.get", json!({ "id": id })).await["mode"], "plan");
+    a.serve.stop();
+}
+
 /// Review r194 round 3 #2: an agent never adds, changes, tests or enables a connector or MCP server (a command it wrote
 /// would run on the host for every task): from its token or its MCP tool, refused, nothing stored.
 #[tokio::test(flavor = "multi_thread")]
@@ -1027,6 +1043,7 @@ async fn an_agents_capability_set_writes_only_its_own_work() {
     }
     // every write an agent may run, exactly: a new one is a decision (ADR-0111's agent capability set)
     let want: Vec<String> = [
+        "browser.start", // a task from a page someone sent it, made as the agent: its mode or lower (ADR-0186)
         "connectors.call",
         "crew.agent.kit",
         "crew.ask",

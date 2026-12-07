@@ -143,7 +143,7 @@ impl Plugin for BrowserPlugin {
             async move {
                 must_be_on(&st)?;
                 touch(&st, &call).await;
-                compose::start(ctx, st, pair_of(&call), a).await
+                compose::start(ctx, st, &call, pair_of(&call), a).await
             }
         });
         let x = st.clone();

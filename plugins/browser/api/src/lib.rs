@@ -228,7 +228,7 @@ pub struct Started {
 #[ts(export, export_to = "browser/")]
 pub struct TaskArgs {
     pub id: String,
-    /// answer when the card's words change from these (`TaskCard::key`), or after 25 s; none: at once
+    /// answer when the card's words change from these (the `key` of the card it last got), or after 25 s; none: at once
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub after: Option<String>,

@@ -95,7 +95,10 @@ pub(crate) async fn compose(ctx: Ctx, st: Arc<State>, url: String) -> Result<Com
     Ok(Compose { projects: all.into_iter().map(|k| k.project).collect(), matched, harnesses, pick })
 }
 
-pub(crate) async fn start(ctx: Ctx, st: Arc<State>, pair: Option<String>, a: StartArgs) -> Result<Started> {
+/// `call`: who asked. A paired browser's set has no `runtime:create`, so its task is made as wisp's own (its project,
+/// checked above); anyone else (an agent's MCP, wisp's UI) makes it as themselves, so runtime's own limits hold: an
+/// agent's task at its mode or lower (ADR-0115), never Full auto from a Plan task.
+pub(crate) async fn start(ctx: Ctx, st: Arc<State>, call: &wisp_kernel::Call, pair: Option<String>, a: StartArgs) -> Result<Started> {
     if !core::can_start(&a) {
         return Err(WireError::invalid("Say what to do, or pick something on the page."));
     }
@@ -136,10 +139,16 @@ pub(crate) async fn start(ctx: Ctx, st: Arc<State>, pair: Option<String>, a: Sta
                 path: None,
             })
             .collect(),
-        ext: [(wisp_browser_api::PLUGIN_ID.to_owned(), json!({ "url": core::clean_url(&a.url), "pair": pair }))].into_iter().collect(),
+        // which page and browser it came from: a browser's own task only (runtime refuses an agent's task an ext)
+        ext: pair
+            .as_ref()
+            .map(|p| (wisp_browser_api::PLUGIN_ID.to_owned(), json!({ "url": core::clean_url(&a.url), "pair": p })))
+            .into_iter()
+            .collect(),
         ..rt::StartArgs::default()
     };
-    let made = ctx.run::<rt::Create>(&ctx.root_call(), args).await?;
+    let made =
+        if pair.is_some() { ctx.run::<rt::Create>(&ctx.root_call(), args).await? } else { ctx.run::<rt::Create>(call, args).await? };
     let id = made.id.as_str().to_owned();
     lock(&st.started).insert(id.clone());
     if let (Some(site), Some(c)) = (core::site_of(&a.url), &cwd) {

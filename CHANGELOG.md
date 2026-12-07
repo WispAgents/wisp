@@ -12,7 +12,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   agent gets the element's selector, HTML, styles and a screenshot. A card in the corner follows the task, opens it in
   wisp, and can reload the page when it's done. Turn it on in Settings → Chrome, load `apps/chrome/dist` in Chrome,
   and allow the browser once in wisp when it shows the same code.
-
 - **Keep agents running between follow-ups** (Settings → General, off by default). A task's agent stays up after its
   answer and takes your next message at once, instead of starting again and reconnecting its MCP servers each time
   (1.7 s or more before Claude Code says anything, measured). It stops when you mark the task done, archive or delete

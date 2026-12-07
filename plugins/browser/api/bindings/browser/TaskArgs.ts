@@ -2,6 +2,6 @@
 
 export type TaskArgs = { id: string, 
 /**
- * answer when the card's words change from these (`TaskCard::key`), or after 25 s; none: at once
+ * answer when the card's words change from these (the `key` of the card it last got), or after 25 s; none: at once
  */
 after?: string, };
