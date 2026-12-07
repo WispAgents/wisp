@@ -35,6 +35,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Home's Needs you matches the sidebar.** It counted every project while the list showed the one you picked, plus
+  pinned tasks and each run of a compare task, so Home could say *5 of 19* over a much shorter sidebar section.
 - **Phones: *Use your own wisp Grid* when signed out.** The signed-out Computers screen offered wisp Cloud's
   providers and SSH, but no grid of your own: that link was only in the sign-in sheet, which the bar's + no longer
   opens once SSH is on. The screen now has the link, and it opens the sheet at the grid's address.
