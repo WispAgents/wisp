@@ -139,23 +139,8 @@ pub fn endpoint_refusal(endpoint: &str, local: bool, host_port: u16) -> Option<S
     None
 }
 
-/// A variable a sandbox may be given (Settings → Sandboxes → env): a plain name, never one wisp or the box needs
-/// (ADR-0192 §1: `DYLD_*`, `PORT`, `K_*`, `AWS_CONTAINER_*` too, beside the grid's own list).
-pub fn env_key_ok(k: &str) -> Result<(), String> {
-    let mut b = k.bytes();
-    let shaped = k.len() <= 64
-        && b.next().is_some_and(|c| c.is_ascii_alphabetic() || c == b'_')
-        && b.all(|c| c.is_ascii_alphanumeric() || c == b'_');
-    if !shaped {
-        return Err("A name like DATABASE_URL: letters, digits and _, not starting with a digit.".into());
-    }
-    let reserved = ["WISP_", "LD_", "DYLD_", "K_", "AWS_CONTAINER_"].iter().any(|p| k.starts_with(p))
-        || ["CLAUDE_CODE_OAUTH_TOKEN", "PATH", "HOME", "USER", "SHELL", "NODE_OPTIONS", "HOSTNAME", "PORT"].contains(&k);
-    if reserved {
-        return Err(format!("{k} is wisp's own: pick another name."));
-    }
-    Ok(())
-}
+/// The names a user may give a sandbox: one rule for the grid and every destination (`wisp-cloudsign`).
+pub use wisp_cloudsign::env::env_key_ok;
 
 /// The sign-ins a sandbox can start with: the agent and the variable that carries its token.
 pub const LOGINS: [(&str, &str); 1] = [("claude", "CLAUDE_CODE_OAUTH_TOKEN")];

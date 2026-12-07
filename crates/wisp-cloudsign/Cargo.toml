@@ -1,0 +1,20 @@
+[package]
+name = "wisp-cloudsign"
+description = "Cloud request signing, sans-IO (ADR-0192 §1): AWS SigV4, Google service-account JWTs (RFC 7523), and the env-var names a sandbox may be given. Shared by the grid and the sandbox providers; no clock, no network: the caller passes both"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+base64.workspace = true
+hmac.workspace = true
+rsa.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+url.workspace = true
+
+[lints]
+workspace = true

@@ -4,9 +4,8 @@
 //! shared secret. Sending: SES's v2 API, raw, signed by hand (`SigV4`), no SDK.
 
 use base64::Engine as _;
-use hmac::{Hmac, Mac as _};
 use serde_json::{Value, json};
-use sha2::{Digest as _, Sha256};
+use sha2::Sha256;
 
 /// SNS's own retries are over in seconds.
 pub const SIGNED_MAX_AGE_MS: i64 = 15 * 60_000;
@@ -133,20 +132,6 @@ pub fn read(j: &Value, region: &str) -> Option<Inbound> {
     })
 }
 
-fn hex(b: &[u8]) -> String {
-    b.iter().fold(String::new(), |mut s, x| {
-        use std::fmt::Write as _;
-        let _ = write!(s, "{x:02x}");
-        s
-    })
-}
-
-fn hmac(key: &[u8], s: &str) -> Vec<u8> {
-    let Ok(mut m) = Hmac::<Sha256>::new_from_slice(key) else { return Vec::new() };
-    m.update(s.as_bytes());
-    m.finalize().into_bytes().to_vec()
-}
-
 /// Who signs for SES.
 #[derive(Debug, Clone, Copy)]
 pub struct Creds<'a> {
@@ -160,36 +145,16 @@ pub struct Creds<'a> {
 pub fn send_request(c: Creds<'_>, from: &str, to: &str, raw: &str, stamp: &str) -> (String, String, Vec<(String, String)>) {
     let Creds { region, key_id, secret, endpoint } = c;
     let base = endpoint.map_or_else(|| format!("https://email.{region}.amazonaws.com"), |e| e.trim_end_matches('/').to_owned());
-    let host = url::Url::parse(&base)
-        .ok()
-        .and_then(|u| u.host_str().map(|h| u.port().map_or_else(|| h.to_owned(), |p| format!("{h}:{p}"))))
-        .unwrap_or_default();
     let path = "/v2/email/outbound-emails";
     let body = json!({ "FromEmailAddress": from, "Destination": { "ToAddresses": [to] }, "Content": { "Raw": { "Data": base64::engine::general_purpose::STANDARD.encode(raw) } } }).to_string();
-    let day = &stamp[..8.min(stamp.len())];
-    let scope = format!("{day}/{region}/ses/aws4_request");
-    let signed = "content-type;host;x-amz-date";
-    let canon = [
-        "POST",
-        path,
-        "",
-        "content-type:application/json",
-        &format!("host:{host}"),
-        &format!("x-amz-date:{stamp}"),
-        "",
-        signed,
-        &hex(&Sha256::digest(body.as_bytes())),
-    ]
-    .join("\n");
-    let key = [day, region, "ses", "aws4_request"].iter().fold(format!("AWS4{secret}").into_bytes(), |k, s| hmac(&k, s));
-    let to_sign = ["AWS4-HMAC-SHA256", stamp, &scope, &hex(&Sha256::digest(canon.as_bytes()))].join("\n");
-    let signature = hex(&hmac(&key, &to_sign));
-    let auth = format!("AWS4-HMAC-SHA256 Credential={key_id}/{scope}, SignedHeaders={signed}, Signature={signature}");
-    (
-        format!("{base}{path}"),
-        body,
-        vec![("content-type".into(), "application/json".into()), ("x-amz-date".into(), stamp.to_owned()), ("authorization".into(), auth)],
-    )
+    let creds = wisp_cloudsign::sigv4::Creds { key_id, secret, session_token: None };
+    let scope = wisp_cloudsign::sigv4::Scope { region, service: "ses" };
+    let url = format!("{base}{path}");
+    let r = wisp_cloudsign::sigv4::Request { method: "POST", url: &url, headers: &[("content-type", "application/json")], body: body.as_bytes() };
+    let mut headers = vec![("content-type".to_owned(), "application/json".to_owned())];
+    // a stamp that isn't one, or an endpoint that isn't a URL, is sent unsigned and refused by AWS, said there
+    headers.extend(wisp_cloudsign::sigv4::sign(creds, scope, r, stamp).unwrap_or_default());
+    (url, body, headers)
 }
 
 #[cfg(test)]

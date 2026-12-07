@@ -39,22 +39,7 @@ pub fn is_label(s: &str) -> bool {
         .is_some_and(|(id, h)| is_hex8(id) && !h.is_empty() && h.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-'))
 }
 
-fn env_key_ok(k: &str) -> std::result::Result<(), String> {
-    let mut b = k.bytes();
-    let shaped = k.len() <= 64
-        && b.next().is_some_and(|c| c.is_ascii_alphabetic() || c == b'_')
-        && b.all(|c| c.is_ascii_alphanumeric() || c == b'_');
-    if !shaped {
-        return Err("A name like DATABASE_URL: letters, digits and _, not starting with a digit.".into());
-    }
-    let reserved = k.starts_with("WISP_")
-        || k.starts_with("LD_")
-        || ["CLAUDE_CODE_OAUTH_TOKEN", "PATH", "HOME", "USER", "SHELL", "NODE_OPTIONS", "HOSTNAME"].contains(&k);
-    if reserved {
-        return Err(format!("{k} is wisp's own: pick another name."));
-    }
-    Ok(())
-}
+use wisp_cloudsign::env::env_key_ok;
 
 #[derive(Debug, Clone)]
 pub struct Sandboxes {

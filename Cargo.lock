@@ -4570,6 +4570,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "wisp-cloudsign"
+version = "1.0.0-alpha.31"
+dependencies = [
+ "base64 0.22.1",
+ "hmac",
+ "rsa",
+ "serde_json",
+ "sha2",
+ "thiserror 2.0.21",
+ "url",
+]
+
+[[package]]
 name = "wisp-codex"
 version = "1.0.0-alpha.31"
 dependencies = [
@@ -5106,6 +5119,7 @@ dependencies = [
  "url",
  "wisp-channels-api",
  "wisp-channels-core",
+ "wisp-cloudsign",
  "wisp-kernel",
  "wisp-push-api",
  "wisp-push-core",
@@ -5985,6 +5999,7 @@ version = "1.0.0-alpha.31"
 dependencies = [
  "serde",
  "serde_json",
+ "wisp-cloudsign",
 ]
 
 [[package]]

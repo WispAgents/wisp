@@ -30,6 +30,7 @@ wisp-store = { path = "crates/wisp-store" }
 wisp-sync = { path = "crates/wisp-sync" }
 wisp-protocol = { path = "crates/wisp-protocol" }
 wisp-proc = { path = "crates/wisp-proc" }
+wisp-cloudsign = { path = "crates/wisp-cloudsign" }
 wisp-api = { path = "crates/wisp-api" }
 wisp-testkit = { path = "crates/wisp-testkit" }
 wisp-harness-kit = { path = "crates/wisp-harness-kit" }
