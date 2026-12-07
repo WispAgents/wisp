@@ -26,6 +26,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **The `/` and `@` menu opens at the caret.** Right under the line you're typing in New task, right over it in a
+  reply. On a phone it stays on screen: it flips to the side with room and shrinks above the keyboard.
 - **Cancel a task that's still starting in a sandbox.** While its sandbox comes up (or waits for Claude's sign-in),
   the launch page has **Cancel**, and right-clicking its row in the task list (long-press on a phone) offers Cancel.
   The launch stops and the sandbox it made is deleted, so it no longer holds one of your sandboxes. Before, a launch
