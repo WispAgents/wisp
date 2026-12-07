@@ -72,4 +72,34 @@ describe('DeviceScreen', () => {
     expect(s.texts).toEqual(['a']);
     expect(s.keys).toEqual(['Enter', 'Backspace']);
   });
+
+  it("draws the notes made on it over the screen, each with its box and number", () => {
+    const host = mount(() => (
+      <DeviceScreen
+        src="/api/devices/ios:A/stream"
+        width={1206}
+        height={2622}
+        turn={0}
+        label="iPhone screen"
+        marks={[
+          { n: 1, state: 'draft', box: 'element', x: 0.1, y: 0.2, w: 0.5, h: 0.05 },
+          { n: 2, state: 'done', box: undefined, x: 0, y: 0, w: 1, h: 1 },
+        ]}
+        onTouch={() => {}}
+        onScroll={() => {}}
+        onKey={() => {}}
+        onText={() => {}}
+        onMark={() => {}}
+      />
+    ));
+    const boxes = host.querySelectorAll<HTMLElement>('[data-kit="dv-mark"]');
+    const nums = [...host.querySelectorAll<HTMLElement>('[data-kit="dv-mark-n"]')];
+    expect(boxes.length).toBe(1);
+    expect(boxes[0]!.dataset['kind']).toBe('element');
+    expect(boxes[0]!.style.getPropertyValue('--dv-l')).toBe('10.00%');
+    expect(boxes[0]!.style.getPropertyValue('--dv-aw')).toBe('50.00%');
+    expect(nums.map((n) => [n.textContent, n.dataset['state']])).toEqual([['1', 'draft'], ['✓', 'done']]);
+    // its number sits at the box's top right
+    expect(nums[0]!.style.getPropertyValue('--dv-l')).toBe('60.00%');
+  });
 });

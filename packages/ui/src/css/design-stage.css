@@ -107,4 +107,12 @@
   [data-kit='dv-screen'][data-tool] { cursor: crosshair; }
   [data-kit='dv-frame'] { position: absolute; left: 50%; top: 50%; width: var(--dv-fw); height: var(--dv-fh); transform: translate(-50%, -50%) rotate(var(--dv-turn)); pointer-events: none; }
   [data-kit='dv-area'] { position: absolute; left: var(--dv-l); top: var(--dv-t); width: var(--dv-aw); height: var(--dv-ah); border: 2px solid var(--accent); border-radius: 4px; background: color-mix(in srgb, var(--accent) 14%, transparent); pointer-events: none; }
+  /* a note made on the device, drawn as a page's are (design.js): its box, and its number on a teardrop at the top right */
+  [data-kit='dv-mark'] { position: absolute; left: var(--dv-l); top: var(--dv-t); width: var(--dv-aw); height: var(--dv-ah); border: 1.5px solid var(--bad); border-radius: 4px; background: color-mix(in srgb, var(--bad) 6%, transparent); pointer-events: none; }
+  [data-kit='dv-mark'][data-kind='area'] { border-style: dashed; }
+  [data-kit='dv-mark'][data-state='sent'] { border-color: var(--accent); background: none; }
+  [data-kit='dv-mark'][data-state='done'] { border-color: var(--good); background: none; }
+  [data-kit='dv-mark-n'] { position: absolute; left: min(calc(var(--dv-l) - 10px), calc(100% - 24px)); top: max(calc(var(--dv-t) - 12px), 2px); min-width: 22px; height: 22px; padding: 0 4px; box-sizing: border-box; border: 2px solid var(--on-accent); border-radius: 11px 11px 11px 3px; background: var(--bad); color: var(--on-accent); font: 600 12px/18px var(--font-ui, system-ui); text-align: center; box-shadow: var(--shadow-2); pointer-events: none; }
+  [data-kit='dv-mark-n'][data-state='sent'] { background: var(--accent); }
+  [data-kit='dv-mark-n'][data-state='done'] { background: var(--good); }
 }

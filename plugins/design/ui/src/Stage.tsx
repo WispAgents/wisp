@@ -355,6 +355,7 @@ function TaskStage(props: { readonly client: PluginClient; readonly task: Entity
     task: key,
     here,
     shown: () => view()?.device,
+    notes: () => list().map((p) => ({ ...p, state: stateOf(p, turns(), running()) })),
     tool: () => {
       const v = tool();
       return v === 'pin' || v === 'area' || v === 'draw' ? v : undefined;

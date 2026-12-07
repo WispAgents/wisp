@@ -2,7 +2,9 @@
 // message the page's script sends for a web app (model.ts pinOf reads both), with the device's accessibility element
 // in place of the DOM's: its type, label and id. Places come in as fractions of the screen as seen; the note keeps
 // them in points, like the accessibility tree.
+import type { DeviceShownMark } from '@wisp/ui';
 import type { AxNode, DeviceInfo } from './commands.ts';
+import type { PinKind, PinState, Rect } from './model.ts';
 
 export interface Frac {
   readonly x: number;
@@ -95,12 +97,19 @@ export function deviceNote(
   tree: readonly AxNode[] | undefined,
   device: Pick<DeviceInfo, 'name' | 'os'>,
   shot?: string,
+  turn = 0,
+  screenTurn = 0,
 ): Record<string, unknown> {
-  const pt = { x: mark.x * screen.width, y: mark.y * screen.height, w: mark.w * screen.width, h: mark.h * screen.height };
+  // the tree upright under a turned screen (iPhone's home screen): find the element where the mark is in the tree
+  const up = turnOf(screenTurn);
+  const m = up === 0 ? mark : spin(mark, up);
+  const pt = { x: m.x * screen.width, y: m.y * screen.height, w: m.w * screen.width, h: m.h * screen.height };
   const base = {
     type: 'note',
     page: deviceWhere(device),
     viewport: { width: Math.round(screen.width), height: Math.round(screen.height) },
+    ...(turnOf(turn) !== 0 && { turn: turnOf(turn) }),
+    ...(up !== 0 && { screenTurn: up }),
     ...(shot !== undefined && { shot }),
   };
   if (kind === 'shot') return { ...base, kind: 'shot', rect: { x: 0, y: 0, w: screen.width, h: screen.height } };
@@ -116,4 +125,80 @@ export function deviceNote(
     ...(label && { text: label }),
     ...(hit?.AXUniqueId && { selector: hit.AXUniqueId }),
   };
+}
+
+/** A note as the stage keeps it, with its state now: enough to draw it back on the device it was made on. */
+export interface DeviceNoteSeen {
+  readonly n: number;
+  readonly state: PinState;
+  readonly kind: PinKind;
+  readonly rect: Rect;
+  /** where it was made (`deviceWhere`) */
+  readonly page: string;
+  /** the screen in points as seen then */
+  readonly viewport?: { readonly width: number; readonly height: number } | undefined;
+  /** how the device was turned then (unset: upright) */
+  readonly turn?: number | undefined;
+  /** how far the screen as seen was turned from the accessibility tree the rect is in (unset: the same way) */
+  readonly screenTurn?: number | undefined;
+}
+
+/** A turn as one of 0, 90, -90, 180 (270 is -90). */
+const turnOf = (t: number): number => {
+  const d = (((Math.round(t / 90) * 90) % 360) + 360) % 360;
+  return d === 270 ? -90 : d;
+};
+
+/**
+ * A box in fractions of a screen, as it is in the same screen turned `t` back (90: a screen seen turned a quarter
+ * clockwise, to the list it was read from, upright): each corner moves, then the box is the two again.
+ */
+export function spin(f: Frac, t: number): Frac {
+  const at = (x: number, y: number): [number, number] => {
+    const q = turnOf(t);
+    return q === 90 ? [y, 1 - x] : q === -90 ? [1 - y, x] : q === 180 ? [1 - x, 1 - y] : [x, y];
+  };
+  const [ax, ay] = at(f.x, f.y);
+  const [bx, by] = at(f.x + f.w, f.y + f.h);
+  return { x: Math.min(ax, bx), y: Math.min(ay, by), w: Math.abs(bx - ax), h: Math.abs(by - ay) };
+}
+
+/**
+ * How far the screen as seen is turned from the accessibility tree read off it. Android turns itself, tree and all
+ * (0). An iPhone screen that doesn't turn with the device (the home screen) keeps an upright tree: sideways the tree
+ * is the other shape; upside down it's the same shape, and only iPads turn their screen that way.
+ */
+export function screenTurnOf(
+  device: Pick<DeviceInfo, 'platform' | 'name'>,
+  turn: number,
+  tree: { width: number; height: number } | undefined,
+  seen: { width: number; height: number },
+): number {
+  const t = turnOf(turn);
+  if (device.platform !== 'ios' || t === 0 || !tree) return 0;
+  if (t === 180) return /ipad/i.test(device.name) ? 0 : 180;
+  return tree.width > tree.height !== seen.width > seen.height ? t : 0;
+}
+
+/**
+ * The notes to draw over a device's screen: the ones made on `where` (this device) with it turned as it is now
+ * (`turn`: a note made upright isn't drawn sideways or upside down, where it would point at the wrong place) and the
+ * screen the same shape (`seen`, its size as seen now), each as fractions of the screen.
+ */
+export function deviceMarks(notes: readonly DeviceNoteSeen[], where: string, turn: number, seen: { width: number; height: number }): DeviceShownMark[] {
+  const now = turnOf(turn);
+  const wide = seen.width > seen.height;
+  const out: DeviceShownMark[] = [];
+  for (const p of notes) {
+    const v = p.viewport;
+    if (!v) continue;
+    const up = turnOf(p.screenTurn ?? 0);
+    // the tree's shape, as seen: a quarter turn swaps it
+    const vWide = Math.abs(up) === 90 ? v.height > v.width : v.width > v.height;
+    if (p.page !== where || v.width <= 0 || v.height <= 0 || turnOf(p.turn ?? 0) !== now || vWide !== wide) continue;
+    const box = p.kind === 'element' || p.kind === 'area' ? p.kind : undefined;
+    const f = spin({ x: p.rect.x / v.width, y: p.rect.y / v.height, w: p.rect.w / v.width, h: p.rect.h / v.height }, -up);
+    out.push({ n: p.n, state: p.state, box, ...f });
+  }
+  return out;
 }

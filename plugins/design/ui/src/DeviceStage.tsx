@@ -2,7 +2,7 @@
 // task's app. wisp.devices does the work through its commands (devices.*); this is its face: the target menu, the
 // device's bar (Home, Rotate, More: appearance, location, a test push, a permission, a link), its live screen
 // (touches, keys, the wheel), and Pin, Area and Shot on it as notes like the page's. Devices is off by default
-// (Settings → Devices): off, the target menu isn't there and the stage is the app's alone.
+// (Settings → General → Devices): off, the target menu isn't there and the stage is the app's alone.
 import { createEffect, createMemo, createSignal, onCleanup, Show, untrack, type JSX } from 'solid-js';
 import { computed, entityKey, type EntityKey, type PluginClient, type SettingRow } from '@wisp/client';
 import { useShell } from '@wisp/shell';
@@ -24,13 +24,14 @@ import {
   type DeviceList,
   type DeviceOpened,
 } from './commands.ts';
-import { axScreen, deviceNote, deviceWhere } from './device.ts';
+import { axScreen, deviceMarks, deviceNote, deviceWhere, screenTurnOf, type DeviceNoteSeen } from './device.ts';
 import { canDecode, play, type Player } from './h264.ts';
 import { t } from './i18n.ts';
 import './i18n/lazy.ts';
 import { bare } from './row.ts';
+import { DEVICES_SETTING } from './device-setting.ts';
 
-export const DEVICES_SETTING = 'devices.on';
+export { DEVICES_SETTING };
 /** The stage's own app, in the target menu. */
 export const APP_TARGET = 'app';
 
@@ -68,6 +69,8 @@ export interface DeviceStageOpts {
   readonly shown: () => { readonly id: string; readonly seq: number } | undefined;
   /** a note's message for the stage to add, with where it was made */
   readonly onNote: (msg: Record<string, unknown>, app: string) => void;
+  /** the task's notes with their state now: the ones made on the device on screen are drawn over it */
+  readonly notes: () => readonly DeviceNoteSeen[];
 }
 
 export function useDeviceStage(o: DeviceStageOpts): DeviceStageApi {
@@ -262,12 +265,18 @@ export function useDeviceStage(o: DeviceStageOpts): DeviceStageApi {
     return d ? `${deviceWhere(d)} ${d.kind}` : '';
   };
   // the screen holds still while Pin or Area is on (touches don't go): its tree, read once then, names what's marked at
-  // once, so the note is in the moment the mark is made
+  // once, so the note is in the moment the mark is made. It's dropped whenever the screen may have changed (the tool
+  // off and on again, a turn): a mark made before the new one is in reads the tree then, never an old screen's (a pin
+  // made just after a Rotate named the element the upright screen had there)
   const [axTree, setAxTree] = createSignal<readonly AxNode[] | undefined>();
+  let reads = 0;
   createEffect(() => {
     const tl = o.tool();
+    turn();
+    setAxTree(undefined);
+    const mine = ++reads;
     if (!active() || phase() !== 'live' || (tl !== 'pin' && tl !== 'area')) return;
-    void tree().then((x) => o.tool() === tl && setAxTree(x));
+    void tree().then((x) => mine === reads && setAxTree(x));
   });
   /** the screen's size as seen when there's no tree: iOS's frame pixels at 3× (points), Android's pixels */
   const seenPoints = (): { width: number; height: number } => {
@@ -276,13 +285,20 @@ export function useDeviceStage(o: DeviceStageOpts): DeviceStageApi {
     const k = android() ? 1 : 3;
     return Math.abs(turn()) === 90 ? { width: h / k, height: w / k } : { width: w / k, height: h / k };
   };
+  // the notes made on this device, held as it is now, drawn where they were made
+  const marks = createMemo(() => {
+    const d = device();
+    return d && phase() === 'live' ? deviceMarks(o.notes(), deviceWhere(d), turn(), seenPoints()) : [];
+  });
   const note = async (kind: 'pin' | 'area' | 'shot', mark: DeviceMark | undefined): Promise<void> => {
     const d = device();
     if (!d) return;
     const shot = capture(mark);
     const ax = kind === 'shot' ? undefined : (axTree() ?? (await tree()));
     const m = mark ?? { kind: 'area' as const, x: 0, y: 0, w: 1, h: 1 };
-    o.onNote(deviceNote(kind, m, axScreen(ax) ?? seenPoints(), ax, d, shot), app());
+    const seen = seenPoints();
+    const screen = axScreen(ax);
+    o.onNote(deviceNote(kind, m, screen ?? seen, ax, d, shot, turn(), kind === 'shot' ? 0 : screenTurnOf(d, turn(), screen, seen)), app());
   };
 
   const targetMenu = (): JSX.Element | undefined => {
@@ -386,6 +402,7 @@ export function useDeviceStage(o: DeviceStageOpts): DeviceStageApi {
             width={live().width}
             height={live().height}
             turn={turn()}
+            marks={marks()}
             tool={o.tool() === 'pin' || o.tool() === 'area' ? (o.tool() as 'pin' | 'area') : undefined}
             label={t('design.device.screen', { name: d?.name ?? '' })}
             onImage={(el) => (img = el)}

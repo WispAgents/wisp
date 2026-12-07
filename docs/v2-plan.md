@@ -651,6 +651,10 @@ turn. When a screen or feature contradicts one, that's a bug: fix it toward the 
 - [x] Devices for agents (12-06, ADR-0188): `devices.agent` = MCP `wisp_device` (list, boot, show on the task's stage,
   screenshot, ui, tap by words, swipe, type, key, button, every control, apps, logs), `devices.show`, the
   `wisp-design` skill installed beside `wisp`. Checked through the CLI on the emulator and a simulator.
+- [x] Devices gaps (12-07, ADR-0188): notes drawn over the device screen (kit `DeviceScreen` `marks`, matched by device,
+  turn and shape), Settings → General → Devices row (`DevicesSettingRow.tsx`), pins on a turned iPhone mapped into the
+  upright accessibility tree (`screenTurnOf`, `spin`), the picked device kept across reloads (already: the task row's
+  `wisp.devices`). Checked on iPhone 17: upright, upside down (Safari's Address) and sideways (home screen's Fitness).
 - [x] Design mode (12-06, ADR-0182): `plugins/design/ui` (the stage, pins, notes, tray, head button, Edit in Design
   mode), wisp.terminal's preview state, `design.js` and `wisp_preview`, the shell's `ViewDef.focus`, `popOut` and
   `?window=side`, kit `DesignStage`/`SoloPane`/`HeadButton`/`StuffBlockAct`. Checked in the real app with a real Claude
