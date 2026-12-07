@@ -145,7 +145,7 @@ pub trait RunPart: Send + Sync + 'static {
         BTreeMap::new()
     }
     /// Just before a turn runs (not a held one): an ext slot to keep on the turn, `(plugin id, value)`.
-    /// git's checkpoint (what the folder was, for the turn's rollback). Awaited, at most 3 s. Additive.
+    /// git's checkpoint (what the folder was, for the turn's rollback). Awaited, at most [`BEFORE_TURN_MS`]. Additive.
     fn before_turn(&self, _session: &Session) -> BoxFuture<'static, Option<(String, Value)>> {
         Box::pin(async { None })
     }
@@ -162,6 +162,11 @@ pub trait RunPart: Send + Sync + 'static {
 
 /// How long the runtime waits for one [`RunPart::ready`] (a `git worktree add` plus the ignored files' copy).
 pub const READY_MS: u64 = 120_000;
+
+/// How long the runtime waits for one [`RunPart::before_turn`] before the turn runs without its slot. git's checkpoint
+/// is about seven git processes (a snapshot through a temporary index); 3 s dropped it on a busy Windows runner, and a
+/// turn without one can't be rolled back. Only a slow folder waits this long.
+pub const BEFORE_TURN_MS: u64 = 30_000;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Outcome {

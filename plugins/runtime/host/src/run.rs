@@ -382,11 +382,19 @@ impl Runtime {
         Ok(turn.id)
     }
 
-    /// What `runtime.run@1` contributors keep on a turn just before it runs (at most 3 s each).
+    /// What `runtime.run@1` contributors keep on a turn just before it runs (at most [`BEFORE_TURN_MS`] each). One that
+    /// runs out of time is said in the log: git's is the turn's rollback, and the turn runs without it.
+    ///
+    /// [`BEFORE_TURN_MS`]: wisp_runtime_api::points::BEFORE_TURN_MS
     async fn kept_before(&self, s: &Session, turn: &mut Turn) {
+        let wait = std::time::Duration::from_millis(wisp_runtime_api::points::BEFORE_TURN_MS);
         for part in self.host.run_parts() {
-            if let Ok(Some((k, v))) = tokio::time::timeout(std::time::Duration::from_secs(3), part.before_turn(s)).await {
-                turn.ext.insert(k, v);
+            match tokio::time::timeout(wait, part.before_turn(s)).await {
+                Ok(Some((k, v))) => {
+                    turn.ext.insert(k, v);
+                }
+                Ok(None) => {}
+                Err(_) => tracing::warn!(task = %s.id, part = part.id(), "runtime: kept nothing on the turn: {} s ran out", wait.as_secs()),
             }
         }
     }

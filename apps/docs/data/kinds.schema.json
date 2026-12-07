@@ -1782,6 +1782,10 @@
           "description": "Take over with a custom command ({cmd} is the agent's resume command)",
           "type": "string"
         },
+        "terminal.design": {
+          "description": "Design mode: the task's app beside its chat, full window, with tools to pin what to change (notes with screenshots go with your next message); its agent can open and drive the preview (wisp_preview)",
+          "type": "boolean"
+        },
         "terminal.terminal": {
           "description": "Open tasks in: wisp, one of this computer's terminal apps (its id) or custom",
           "type": "string"

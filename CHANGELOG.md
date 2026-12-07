@@ -17,6 +17,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   waits above your reply box as a Request; *Send* runs it as your follow-up, *Dismiss* drops it. *Stop sharing*, a new
   link, or archiving the task ends it at once. Off by default: Settings → General → *Live guest links* (needs a wisp
   Grid sign-in). Also `wisp share guest`, `guest-of`, `guest-stop`, `request-send`, `request-dismiss`.
+- **Design mode (off by default: Settings → General → Design mode).** Design in a task's head opens the task's app
+  beside a narrowed chat, with the task list hidden, or in a window of its own (Undock, Dock). Pin, Area, Draw and
+  Shot put numbered notes on the page. Each note carries a screenshot, its markup and styles, and all of them go to
+  the agent as one round. A pin is red while it's a draft, accent once sent and green once the agent has answered.
+  The preview has a URL bar, back, forward, reload, Open in browser, sizes (desktop, laptop, tablet, phone, custom,
+  rotate) and a console with errors and failed requests. Agents drive the same preview with `wisp_preview` (suggest
+  opening it, go to a page, reload, set the size, read the logs, run, stop, attach a server). Apps in My Stuff open
+  in Design mode from their card in a chat or from their menu (*Edit in Design mode*). ADR-0182.
 - **iPhone app in early access on TestFlight.** Ask from trywisp.dev/app.html#phone or Settings → General → Phone app
   and the TestFlight link is emailed at once (and shown on the page); everyone already on the iPhone waitlist gets it
   too. Each new build reaches early access without anything done by hand.
@@ -32,6 +40,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A turn's rollback is kept on a busy machine or a big repo.** wisp keeps a checkpoint of the folder just before
+  each turn so you can go back to it, but gave that only 3 seconds. On a slow disk, a large repo or a loaded machine
+  the turn ran without one, and going back said *"This turn ran before checkpoints were kept"*. It now waits up to
+  30 seconds, and when one still can't be kept the server log says why.
+- **A task you mention in a prompt is a link again.** A sent prompt showed `@[Title](wisp:<id>)` as raw text; it now
+  shows `@Title` as a chip that opens that task (a crew member's opens them, My Stuff's opens My Stuff), as v1 did.
+  The terminal UI shows `@Title`.
 - **Crew: an edit's *Also starts when* chips save.** Picking A task finishes, I mark a task done or CI fails on a member
   and pressing Save changed nothing: the editor sent the chips beside the member's hand-offs, and the computer keeps
   only the hand-offs when both come; the chips also never showed as on, so a saved one looked lost. They now go as the
@@ -40,6 +55,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   beside the name, the step tabs fit, and Back and Next at the bottom never scroll sideways (Save was cut off at the
   edge). Editing a member no longer opens the keyboard; adding one still starts in Name. In landscape the header shrinks
   so the form keeps its room.
+- A My Stuff app that's running shows its new version as soon as it's saved again (reload it), on the same address.
+  It kept serving the version it was launched with until it was stopped.
+- An image sent with a message shows whole in the chat. A wide, short one (a design note's shot of a heading) was
+  cut to its middle, which was often blank page.
 - **iPhone app: the edge swipe back follows your finger, Animations on or off.** With Settings → General →
   *Animations* off (or iOS's Reduce Motion on), swiping from the left edge still went back but the page stayed put
   until you let go. The page now tracks your finger as iOS's own back swipe does; let go before halfway to stay, past

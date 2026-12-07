@@ -1,0 +1,7 @@
+/* under a stuff card, what plugins add for it (blocks/StuffAct.tsx, ADR-0182; loads with it) */
+@layer kit {
+  [data-kit='rb-stuff-act'] {
+    display: flex;
+    margin-top: 6px;
+  }
+}
