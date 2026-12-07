@@ -687,7 +687,8 @@
     max-width: 100%;
     border-radius: 10px;
     border: 1px solid var(--line);
-    object-fit: cover;
+    /* The whole picture: a design note's shot is often a wide strip with its content at one end. */
+    object-fit: contain;
   }
   [data-kit='att-pill'] {
     display: inline-flex;

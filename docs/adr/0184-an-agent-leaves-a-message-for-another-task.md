@@ -60,6 +60,9 @@ same harness on the same computer.
    listed and answers "Messages between tasks are off. The user turns them on in Settings…", so the agent says so in
    its report instead of going around wisp.
 
+The writes a task's agent reaches, as of this ADR (ADR-0115's list, kept by the last ADR that changes it): ADR-0176's,
+plus `runtime.agent.message` and ADR-0182's `terminal.agent.preview` (merged first).
+
 ```agent-writes
 connectors.call
 crew.agent.kit
@@ -169,6 +172,7 @@ stuff.reveal
 stuff.save
 stuff.stop
 stuff.update
+terminal.agent.preview
 threads.fresh
 threads.notesUpdate
 workflows.edit

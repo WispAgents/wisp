@@ -8,6 +8,7 @@
 //! - `size`, `env`, `folder`: sizes, the environment and the folder a terminal starts with
 //! - `apps`, `plan`, `quote`: terminal apps per platform and the steps that open one
 //! - `route`: what a v1 route body asks for
+//! - `pick`, `preview`: Preview's proxy, its picker and Design mode (sizes, addresses, the page's console)
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing))]
 
 pub mod apps;
@@ -18,6 +19,7 @@ pub mod folder;
 pub mod order;
 pub mod pick;
 pub mod plan;
+pub mod preview;
 pub mod quote;
 pub mod replay;
 pub mod route;
