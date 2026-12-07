@@ -88,6 +88,40 @@ pub struct HarnessRun {
     /// sandbox's comes as the `browser` MCP server, Claude in Chrome by flag (ADR-0128). Additive (2026-11-26).
     #[serde(default)]
     pub browser: super::browser::Browser,
+    /// the task's process may stay up after this turn and take its next one (`runtime.keepRunning`, ADR-0183): a
+    /// harness that can launches so (Claude Code: stream-json input); one that can't launches as before. Additive
+    /// (2026-12-06).
+    #[serde(default)]
+    pub keep_running: bool,
+}
+
+/// ADR-0183: whether the process `live` launched can run `next` as its next turn, as far as the launch goes: every
+/// field that reaches the argv, env or launch files is the same, and the turn's own (its prompt, attachments, prior
+/// counters, probe, ids, resume point) are not compared. A fork, a fresh conversation, a run not meant to stay, or
+/// grants the process wasn't started with are never the same process. A harness's `next_turn` starts from this and
+/// adds what only it knows (the attachments it can carry on stdin).
+#[must_use]
+pub fn same_process(live: &HarnessRun, next: &HarnessRun) -> bool {
+    let turn_own = |r: &HarnessRun| HarnessRun {
+        session_id: String::new(),
+        turn_id: String::new(),
+        prompt: String::new(),
+        attachments: Vec::new(),
+        resume_id: None,
+        resume_at: None,
+        prior: None,
+        unknown_prior: false,
+        probe: false,
+        grants: Vec::new(),
+        ..r.clone()
+    };
+    live.keep_running
+        && next.keep_running
+        && live.session_id == next.session_id
+        && !next.fork
+        && next.resume_id.is_some()
+        && next.grants.iter().all(|g| live.grants.contains(g))
+        && turn_own(live) == turn_own(next)
 }
 
 impl HarnessRun {
@@ -228,5 +262,62 @@ impl<P: HarnessParser> RunDriver for Pure<P> {
     fn on<'a>(&'a mut self, input: ParserInput<'a>, now_ms: i64, _sys: &'a dyn HarnessSys, out: &'a mut ParserOutput) -> BoxFuture<'a, ()> {
         self.0.on(input, now_ms, out);
         Box::pin(std::future::ready(()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn live() -> HarnessRun {
+        HarnessRun {
+            session_id: "t1".into(),
+            turn_id: "u1".into(),
+            prompt: "first".into(),
+            cwd: "/p".into(),
+            model: "opus".into(),
+            keep_running: true,
+            ..HarnessRun::default()
+        }
+    }
+
+    fn next() -> HarnessRun {
+        HarnessRun {
+            turn_id: "u2".into(),
+            prompt: "second".into(),
+            resume_id: Some("c1".into()),
+            prior: Some(serde_json::json!({ "costUsd": 1 })),
+            probe: true,
+            ..live()
+        }
+    }
+
+    /// ADR-0183: the next turn's own fields (prompt, ids, prior counters, probe) never start a new process.
+    #[test]
+    fn same_process_ignores_the_turns_own_fields() {
+        assert!(same_process(&live(), &next()));
+        let with_grant = HarnessRun { grants: vec!["Bash(npm test)".into()], ..live() };
+        assert!(same_process(&with_grant, &next()), "fewer grants than the process has is fine");
+    }
+
+    /// Anything that reaches the argv, env or files, a fork, a fresh conversation or a new grant is a new process.
+    #[test]
+    fn same_process_refuses_what_the_launch_reads() {
+        let l = live();
+        for (why, n) in [
+            ("model", HarnessRun { model: "sonnet".into(), ..next() }),
+            ("mode", HarnessRun { mode: Mode::Plan, ..next() }),
+            ("folder", HarnessRun { cwd: "/q".into(), ..next() }),
+            ("system prompt", HarnessRun { system_prompt: "new".into(), ..next() }),
+            ("account", HarnessRun { account_env: BTreeMap::from([("CLAUDE_CONFIG_DIR".into(), "/a".into())]), ..next() }),
+            ("fork", HarnessRun { fork: true, ..next() }),
+            ("fresh thread", HarnessRun { resume_id: None, ..next() }),
+            ("new grant", HarnessRun { grants: vec!["Bash(rm x)".into()], ..next() }),
+            ("not kept", HarnessRun { keep_running: false, ..next() }),
+            ("other task", HarnessRun { session_id: "t2".into(), ..next() }),
+        ] {
+            assert!(!same_process(&l, &n), "{why}");
+        }
+        assert!(!same_process(&HarnessRun { keep_running: false, ..live() }, &next()), "a process not launched to stay");
     }
 }

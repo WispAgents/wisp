@@ -7,6 +7,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **Keep agents running between follow-ups** (Settings → General, off by default). A task's agent stays up after its
+  answer and takes your next message at once, instead of starting again and reconnecting its MCP servers each time
+  (1.7 s or more before Claude Code says anything, measured). It stops when you mark the task done, archive or delete
+  it, when it waits on a scheduled follow-up, or when a follow-up changes its model, mode or account; at most 8 stay
+  up. A follow-up that interrupts a running turn keeps it too. Claude Code first; the other harnesses follow.
 - **Live guest links.** Share one task with someone who has no wisp account: ⋯ → *Share with guest…* makes a link on
   your computer's grid address that opens the task live, redacted, in one browser for 24 hours. What the guest writes
   waits above your reply box as a Request; *Send* runs it as your follow-up, *Dismiss* drops it. *Stop sharing*, a new
