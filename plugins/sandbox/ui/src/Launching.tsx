@@ -69,6 +69,7 @@ export default function Launching(props: { readonly client: PluginClient; readon
   const inBrowser = (): boolean => signin()?.state === 'link' || signin()?.state === 'waiting' || signin()?.state === 'saving';
   const [whole, setWhole] = createSignal(false);
   const again = (): void => void c.run(retry, { peer, id: props.params.id });
+  // Dismiss a failed launch, or Cancel one still under way (the server stops it and deletes the box it made)
   const drop = (): void => {
     void c.run(dismiss, { peer, id: props.params.id });
     c.navigate({ t: 'home' });
@@ -182,6 +183,14 @@ export default function Launching(props: { readonly client: PluginClient; readon
         </Show>
         <Show when={state() === 'preparing' || state() === 'started' || state() === 'failed'}>
           <Steps items={stepsOf(launch())} part="sandbox.launching.steps" />
+        </Show>
+        <Show when={state() === 'preparing' || state() === 'signin'}>
+          {/* changed your mind while it comes up (the owner's 2026-12-07 report): stop it, its sandbox goes too */}
+          <span>
+            <Button size="sm" variant="secondary" icon="x" onClick={drop} part="sandbox.launching.cancel">
+              {t('sandbox.cancel')}
+            </Button>
+          </span>
         </Show>
         <Show when={state() === 'failed'}>
           {/* why, in three lines at most (a git error once filled the screen); the rest a click away */}
