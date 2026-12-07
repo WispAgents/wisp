@@ -7,6 +7,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **All computers in the TUI.** In Ctrl-K, `/machine` → *All computers* shows this computer's tasks and every linked
+  machine's in one list, as the app does; a task on another machine says which first. Replying, stopping or marking
+  one done goes to the machine it runs on; a new task starts on this computer.
 - **Mark done from the TUI with `e`.** In the task list or an open task, `e` marks the selected task done, as `E`
   does in the app; `e` again reopens it. A task still working says so and is left alone.
 - **Switch computer or project from the TUI with one shortcut.** In Ctrl-K, type `/machine` or `/project` (Tab
