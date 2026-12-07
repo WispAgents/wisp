@@ -14,7 +14,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use serde_json::{Map, Value, json};
 pub use usage::usage_limits;
 use wisp_harness_kit::js::{self, truthy};
-use wisp_harness_kit::protocol::{crew_tool_label, exit_text, wisp_tool_label};
+use wisp_harness_kit::protocol::{ASK_TIMEOUT_MS, crew_tool_label, exit_text, wisp_tool_label};
 use wisp_harness_kit::{
     Exit, HarnessEvent, IoStep, LineParser, Out, Re, RunPaths, Stats, Tool, ToolKind, TurnResult, clip, clip_value, json_line, rel_value,
 };
@@ -68,12 +68,21 @@ pub fn plugin_json() -> String {
     json!({ "name": "wisp", "version": "1.0.0", "description": "wisp's tools for this run" }).to_string()
 }
 
+/// How long agy waits on one MCP call: `ask_user` waits on the human. agy's own default ends it after 3 minutes
+/// ("context deadline exceeded": the agent carried on with no answer, agy 1.5.25).
+const CALL_TIMEOUT_S: u64 = ASK_TIMEOUT_MS / 1000;
+
 /// One MCP server as agy's `mcp_config.json` has it: a URL is `serverUrl` (+ headers), a command stdio.
 fn server(srv: &Value) -> Value {
     if let Some(url) = srv["url"].as_str() {
-        return json!({ "serverUrl": url, "headers": srv.get("headers").filter(|h| h.is_object()).cloned().unwrap_or_else(|| json!({})) });
+        return json!({
+            "serverUrl": url,
+            "headers": srv.get("headers").filter(|h| h.is_object()).cloned().unwrap_or_else(|| json!({})),
+            "timeoutSeconds": CALL_TIMEOUT_S,
+        });
     }
     let mut o = Map::new();
+    o.insert("timeoutSeconds".into(), json!(CALL_TIMEOUT_S));
     o.insert("command".into(), srv["command"].clone());
     o.insert("args".into(), srv.get("args").filter(|a| a.is_array()).cloned().unwrap_or_else(|| json!([])));
     if let Some(env) = srv.get("env").filter(|e| e.as_object().is_some_and(|o| !o.is_empty())) {
@@ -410,10 +419,13 @@ mod tests {
         let c: Value = serde_json::from_str(&mcp_config(&m)).unwrap();
         assert_eq!(
             c["mcpServers"]["wisp"],
-            json!({ "serverUrl": "http://127.0.0.1:1/api/mcp", "headers": { "x-wisp-token": "t", "x-wisp-session": "s1" } })
+            json!({ "serverUrl": "http://127.0.0.1:1/api/mcp", "headers": { "x-wisp-token": "t", "x-wisp-session": "s1" }, "timeoutSeconds": 604_800 })
         );
-        assert_eq!(c["mcpServers"]["docs"], json!({ "command": "docs-mcp", "args": ["--x"], "env": { "K": "v" } }));
-        assert_eq!(c["mcpServers"]["bare"], json!({ "command": "bare-mcp", "args": [] }));
+        assert_eq!(
+            c["mcpServers"]["docs"],
+            json!({ "command": "docs-mcp", "args": ["--x"], "env": { "K": "v" }, "timeoutSeconds": 604_800 })
+        );
+        assert_eq!(c["mcpServers"]["bare"], json!({ "command": "bare-mcp", "args": [], "timeoutSeconds": 604_800 }));
         let p: Value = serde_json::from_str(&plugin_json()).unwrap();
         assert_eq!(p["name"], "wisp", "the folder's name: agy calls its servers wisp_<server>");
     }
