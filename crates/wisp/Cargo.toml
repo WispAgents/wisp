@@ -17,7 +17,7 @@ path = "src/main.rs"
 # scripts that name it.
 default = ["proc", "all-plugins"]
 full = ["default"]
-all-plugins = ["cli", "events", "threads", "secrets", "resources", "workflows", "factory", "share", "history", "settings", "runtime", "claude", "codex", "cursor", "opencode", "copilot", "grok", "antigravity", "acp", "accounts", "git", "worktrees", "ship", "review", "risk", "issues", "terminal", "lsp", "machine", "machines", "grid-client", "crew", "goal", "later", "budget", "router", "automations", "learn", "channels", "telegram", "slack", "discord", "github", "email", "ntfy", "push", "mcp", "connectors", "stuff", "plugins", "telemetry", "posthog", "update", "termctx", "sandbox", "sandbox-docker", "sandbox-aws", "computer", "devices", "browser"]
+all-plugins = ["cli", "events", "threads", "secrets", "resources", "workflows", "factory", "share", "history", "settings", "runtime", "claude", "codex", "cursor", "opencode", "copilot", "grok", "antigravity", "acp", "accounts", "git", "worktrees", "ship", "review", "risk", "issues", "terminal", "lsp", "machine", "machines", "grid-client", "crew", "goal", "later", "budget", "router", "automations", "learn", "channels", "telegram", "slack", "discord", "github", "email", "ntfy", "push", "mcp", "connectors", "stuff", "plugins", "telemetry", "posthog", "update", "termctx", "sandbox", "sandbox-docker", "sandbox-aws", "sandbox-gcp", "computer", "devices", "browser"]
 proc = ["dep:wisp-proc"]
 cli = ["dep:wisp-cli"]
 resources = ["dep:wisp-resources"]
@@ -28,6 +28,7 @@ history = ["dep:wisp-history"]
 sandbox = ["dep:wisp-sandbox"]
 sandbox-docker = ["dep:wisp-sandbox-docker"]
 sandbox-aws = ["dep:wisp-sandbox-aws"]
+sandbox-gcp = ["dep:wisp-sandbox-gcp"]
 settings = ["dep:wisp-settings"]
 runtime = ["dep:wisp-runtime", "proc"]
 claude = ["dep:wisp-claude"]
@@ -96,6 +97,7 @@ wisp-history = { path = "../../plugins/history/host", optional = true }
 wisp-sandbox = { path = "../../plugins/sandbox/host", optional = true }
 wisp-sandbox-docker = { path = "../../plugins/sandbox-docker/host", optional = true }
 wisp-sandbox-aws = { path = "../../plugins/sandbox-aws/host", optional = true }
+wisp-sandbox-gcp = { path = "../../plugins/sandbox-gcp/host", optional = true }
 wisp-history-core.workspace = true
 base64.workspace = true
 wisp-history-api.workspace = true

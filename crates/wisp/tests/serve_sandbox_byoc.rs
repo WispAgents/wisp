@@ -128,6 +128,14 @@ async fn a_sandbox_provider_creates_claims_seeds_runs_and_drops_without_a_grid_a
     assert_eq!(aws["selfTls"], true, "{aws}");
     let secret = |k: &str| aws["fields"].as_array().unwrap().iter().any(|f| f["key"] == k && f["secret"] == true);
     assert!(secret("access_key_id") && secret("secret_access_key"), "{aws}");
+    // and Google Cloud, whose edge serves HTTPS itself: no pin (ADR-0192 §6.6)
+    let gcp = providers["providers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["id"] == "gcp")
+        .unwrap_or_else(|| panic!("gcp is a provider: {providers}"));
+    assert!(gcp.get("selfTls").is_none() && gcp["fields"].to_string().contains("service_account_json"), "{gcp}");
     api.cmd("sandbox.dest.add", json!({ "name": "local", "provider": "docker" })).await;
     let setup = api.cmd("sandbox.dest.setup", json!({ "name": "local" })).await;
     let steps = setup["steps"].as_array().unwrap();

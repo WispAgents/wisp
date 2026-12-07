@@ -1327,12 +1327,13 @@ Source: `docs/v1-features.md` (each row's evidence and test). `[x]` built, `[ ]`
 - 0143: merge risk, another harness judges each open PR (plugin wisp.risk, off by default)
 - 0145: a PR link in a prompt attaches the PR, and a PR's link reads as its live chip (`shell.task:link`, kit `LinkRenderer` + `PrPeek`, `ship.attachPasted` on)
 - 0191: wisp for Chrome, point at any page and start a task (plugin wisp.browser, `apps/chrome`, off by default `browser.enabled`)
-- 0192: sandboxes on pluggable BYOC providers (`sandbox.provider@1`, plugins wisp.sandbox-docker and wisp.sandbox-aws, off by default `sandbox.byoc`); waves 1–2 of 4, wave 3 AWS
+- 0192: sandboxes on pluggable BYOC providers (`sandbox.provider@1`, plugins wisp.sandbox-docker, wisp.sandbox-aws and wisp.sandbox-gcp, off by default `sandbox.byoc`); waves 1–2 of 4, wave 3 AWS and Google Cloud
 
 ## 11. Work log (recent rounds)
 
 | Round | What | State |
 |---|---|---|
+| byoc-w3-gcp | BYOC sandboxes wave 3, Google Cloud (ADR-0192 §6.6): plugin wisp.sandbox-gcp (Cloud Run v2; service account key or gcloud ADC), idempotent setup (APIs on, role-less `wisp-sandbox-runtime`, actAs checked), one always-on service per sandbox at its run.app URI (no pin), list/probe/remove/teardown limited to `wisp-sb-*`; tests on a fake Google. No emptyDir disk, no org-policy pre-check; no real-GCP run yet | in PR |
 | byoc-w3-aws | BYOC sandboxes wave 3, AWS (ADR-0192 §6.4): plugin wisp.sandbox-aws (ECS Fargate; SigV4 via `wisp-cloudsign`; keys pasted or `~/.aws` profile/SSO), idempotent pure-API setup (cluster, exec role, logs, IGW-checked subnets, security group, task definition; no task role), create (port opened to this computer's /32, RunTask with no secret, IP from the ENI, pin from CloudWatch Logs), list/probe/remove/teardown; tests on a fake AWS. CloudFormation link deferred; no real-AWS run yet | in PR |
 | byoc-w2 | BYOC sandboxes wave 2 (ADR-0192): `crates/wisp-cloudsign` (SigV4 + Google SA JWT + env names; grid uses it), self-TLS + pin (`wisp_api::selftls`, `wisp_sandbox::pin`), chunked seed (`machines.send chunkBytes`, `/sandbox/seed/:key/:part/:index`, hash-checked), `PR_SET_DUMPABLE`, no-claim refusal, `packaging/sandbox` image + `wisp-sandbox-entry` fence + `sandbox-image.yml`. Tests: SigV4 vectors, `serve_sandbox_selftls.rs`, 20 MB chunked seed in `serve_sandbox_byoc.rs`. Waves 3–4 to do | in PR |
 | byoc-w1 | BYOC sandboxes wave 1 (ADR-0192): `sandbox.byoc` (off), `sandbox.provider@1`, destinations (`sandbox_v_destination`, secrets, `sandbox.providers`/`dest.*`/`default`), make/drop through a provider, claim handoff (`wisp-api` `SandboxGate`, `wisp_proc::set_env`), `sandbox-http` (SSRF/localhost rules), plugin wisp.sandbox-docker, capability denies; e2e `serve_sandbox_byoc.rs` (fake engine, real box wisp). Waves 2–4 to do | in PR |

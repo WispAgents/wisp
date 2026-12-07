@@ -429,3 +429,35 @@ What the code does where this ADR left a choice open:
   by its logged pin, the port opened to this computer only and its old address closed; a task that stops; refusals
   (`AccessDenied` is `forbidden`, in AWS's words); `~/.aws` keys and SSO. No AWS account was used: a real run needs
   the owner's keys.
+
+### How wave 3's Google Cloud provider is built
+
+- **`wisp.sandbox-gcp`** (`plugins/sandbox-gcp/{core,host}`) calls Cloud Run v2, IAM, Service Usage and Google's
+  OAuth token endpoint itself, through the kernel's `Net`: no SDK, no `gcloud` run. `onStartup`, like the others.
+- **Credentials:** a pasted service account key (`service_account_json`, a secret field), traded for an hour's access
+  token with `wisp-cloudsign`'s RS256 assertion; or, when the destination says `adc`, gcloud's
+  `application_default_credentials.json` (`GOOGLE_APPLICATION_CREDENTIALS` first): a person's refresh token, whose
+  calls carry `x-goog-user-project`. Tokens are kept in memory until a minute before they expire. `detect` offers the
+  gcloud sign-in with the active configuration's project and region (`[run] region`, else `[compute] region`).
+  Other credential types (workload identity federation, impersonation) are refused with words.
+- **Setup**, idempotent: Cloud Run and IAM turned on when off (Service Usage's operation polled, up to 5 minutes);
+  `wisp-sandbox-runtime` made with no role at all; then `testIamPermissions` checks the caller may act as it (Cloud Run
+  refuses to deploy otherwise), saying which role to grant to whom when not. The APIs stay on at teardown.
+- **A sandbox** is service `wisp-sb-<id>`: one instance always on (`minInstanceCount` = `maxInstanceCount` = 1,
+  `cpuIdle: false`, startup CPU boost), gen2, `timeout: 3600s`, 80 concurrent requests, 2 CPU / 4 GiB unless the
+  spec says (rounded to Cloud Run's 1/2/4/6/8 CPUs and their least memory), `invokerIamDisabled` (the box's bearer is
+  the lock), as the runtime account, with only `CreateSpec::env()`; `PORT` is Cloud Run's own. Labels carry
+  `wisp-managed`/`wisp-host`/`wisp-sandbox` (label-safe); annotations keep the host and the name as written. The host
+  polls the service every 3 s until its terminal condition succeeds with a `uri`, which is the endpoint (`*.run.app`,
+  the web's CAs: no pin). A failed deploy says Cloud Run's message; it and a timeout (240 s) delete the service.
+- **Choices against §6.6:** no `emptyDir` disk volume (Cloud Run's in-container volumes are memory-backed, so it'd
+  only move RAM around; the 4 GiB default is the disk). Org-policy checks in `status()` are not done: a policy that
+  forbids public ingress or `invokerIamDisabled` fails the create with Google's own words. Past its deadline the box's
+  wisp exits and Cloud Run restarts it, which exits again: it stops working but keeps billing a little until wisp
+  deletes it (said in the destination's note).
+- **Only wisp's own services are touched:** `remove` and `probe` take only a name under
+  `projects/<p>/locations/<r>/services/wisp-sb-` of the destination's own project and region.
+- **Tested** against a fake Google (a `Net` answering as each API does): setup turning Cloud Run on and making the
+  account once; a sandbox made with nothing secret and the key never sent, reached at its `run.app` URI, listed as
+  this computer's, deleted (twice: no error), and a foreign service refused; a failed deploy deleted and said; a missing
+  `actAs` said with the role; gcloud's sign-in found and billing the project. No Google account was used.

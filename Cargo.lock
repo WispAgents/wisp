@@ -4143,6 +4143,7 @@ dependencies = [
  "wisp-sandbox",
  "wisp-sandbox-aws",
  "wisp-sandbox-docker",
+ "wisp-sandbox-gcp",
  "wisp-secrets",
  "wisp-secrets-api",
  "wisp-settings",
@@ -6055,6 +6056,32 @@ name = "wisp-sandbox-docker-core"
 version = "1.0.0-alpha.31"
 dependencies = [
  "serde_json",
+ "wisp-sandbox-api",
+]
+
+[[package]]
+name = "wisp-sandbox-gcp"
+version = "1.0.0-alpha.31"
+dependencies = [
+ "rsa",
+ "serde_json",
+ "tokio",
+ "tracing",
+ "url",
+ "wisp-kernel",
+ "wisp-proc",
+ "wisp-sandbox-api",
+ "wisp-sandbox-gcp-core",
+]
+
+[[package]]
+name = "wisp-sandbox-gcp-core"
+version = "1.0.0-alpha.31"
+dependencies = [
+ "rsa",
+ "serde_json",
+ "url",
+ "wisp-cloudsign",
  "wisp-sandbox-api",
 ]
 
