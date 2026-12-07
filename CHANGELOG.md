@@ -39,6 +39,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   dialog over the list instead of a mostly empty full-screen page; tapping outside closes it and keeps the draft. On an
   iPad, pickers and options open as centred sheets with rounded corners instead of stretching across the bottom of the
   screen. My Stuff shows as many tiles per row as fit instead of two big ones.
+- **A turn's rollback is kept on a busy machine or a big repo.** wisp keeps a checkpoint of the folder just before
+  each turn so you can go back to it, but gave that only 3 seconds. On a slow disk, a large repo or a loaded machine
+  the turn ran without one, and going back said *"This turn ran before checkpoints were kept"*. It now waits up to
+  30 seconds, and when one still can't be kept the server log says why.
 - **A task you mention in a prompt is a link again.** A sent prompt showed `@[Title](wisp:<id>)` as raw text; it now
   shows `@Title` as a chip that opens that task (a crew member's opens them, My Stuff's opens My Stuff), as v1 did.
   The terminal UI shows `@Title`.
