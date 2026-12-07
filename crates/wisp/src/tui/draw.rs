@@ -574,7 +574,8 @@ pub fn transcript(app: &App, t: &Transcript, w: u16) -> (Vec<Line<'static>>, Vec
         let id = s(turn, "id");
         let status = s(turn, "status");
         let live = !matches!(status, "done" | "error" | "stopped");
-        let prompt = s(turn, "prompt");
+        // a mention reads `@Title`, as the GUI's chip (a terminal can't open it)
+        let prompt = super::mention::plain(s(turn, "prompt"));
         if !out.is_empty() {
             out.push((Line::from(""), None));
         }
