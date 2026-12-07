@@ -19,6 +19,16 @@ pub const GRID: &str = "grid";
 /// The transport a BYOC sandbox's machine uses (`machines.transport@1`, registered by wisp.sandbox).
 pub const SANDBOX_HTTP: &str = "sandbox-http";
 
+/// The line a self-TLS box prints once at start (`wisp_api::selftls`): its certificate's pin follows.
+pub const TLS_PIN_LINE: &str = "WISP_SANDBOX_TLS_PIN=";
+
+/// The pin on a [`TLS_PIN_LINE`] line, when it is one and the pin is well formed (`sha256:` and 64 lowercase hex).
+pub fn pin_from_line(line: &str) -> Option<String> {
+    let pin = line.trim().strip_prefix(TLS_PIN_LINE)?.trim();
+    let hex = pin.strip_prefix("sha256:")?;
+    (hex.len() == 64 && hex.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))).then(|| pin.to_owned())
+}
+
 /// One field a destination is set up with: a region, a project, an API token.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]

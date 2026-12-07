@@ -19,6 +19,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   checked when they arrive. A sandbox can serve its own TLS, and wisp then trusts only that sandbox's certificate.
   A sandbox's wisp keeps other processes in the box out of its memory, and refuses to start without its claim
   (ADR-0192).
+- **Sandboxes on your own AWS account (off by default).** With `sandbox.byoc` on, add an AWS destination with an
+  access key, or a profile from `~/.aws` (SSO included), set it up once, and `/sandbox` runs the task on ECS Fargate
+  in your account. wisp talks to AWS directly with your keys; each sandbox opens its port to this computer only, has
+  no AWS identity inside, and is trusted by its own certificate (ADR-0192).
 - **Mark done from the TUI with `e`.** In the task list or an open task, `e` marks the selected task done, as `E`
   does in the app; `e` again reopens it. A task still working says so and is left alone.
 - **Switch computer or project from the TUI with one shortcut.** In Ctrl-K, type `/machine` or `/project` (Tab

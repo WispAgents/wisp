@@ -118,6 +118,16 @@ async fn a_sandbox_provider_creates_claims_seeds_runs_and_drops_without_a_grid_a
     api.cmd("settings.set", json!({ "key": "sandbox.byoc", "value": true })).await;
     let providers = api.cmd("sandbox.providers", json!({})).await;
     assert!(providers.to_string().contains("\"docker\""), "{providers}");
+    // AWS is offered beside it, as a self-TLS provider whose keys are secret fields (ADR-0192 §6.4)
+    let aws = providers["providers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["id"] == "aws")
+        .unwrap_or_else(|| panic!("aws is a provider: {providers}"));
+    assert_eq!(aws["selfTls"], true, "{aws}");
+    let secret = |k: &str| aws["fields"].as_array().unwrap().iter().any(|f| f["key"] == k && f["secret"] == true);
+    assert!(secret("access_key_id") && secret("secret_access_key"), "{aws}");
     api.cmd("sandbox.dest.add", json!({ "name": "local", "provider": "docker" })).await;
     let setup = api.cmd("sandbox.dest.setup", json!({ "name": "local" })).await;
     let steps = setup["steps"].as_array().unwrap();

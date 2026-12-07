@@ -391,3 +391,41 @@ What the code does where this ADR left a choice open:
   `SETPCAP`; an unfenced one as uid 1000. `.github/workflows/sandbox-image.yml` smoke-tests the slim image on each PR
   that changes it and publishes both, multi-arch, after each release and daily: to ghcr.io always, to docker.io and
   public.ecr.aws once their credentials (`DOCKERHUB_TOKEN`, `AWS_ECR_PUBLIC_ROLE_ARN`) are set.
+
+### How wave 3's AWS provider is built
+
+- **`wisp.sandbox-aws`** (`plugins/sandbox-aws/{core,host}`) talks to ECS, EC2, IAM, CloudWatch Logs and STS itself,
+  SigV4-signed by `wisp-cloudsign`, through the kernel's `Net`: no AWS CLI, no SDK. `core` builds and reads every
+  request (EC2's, IAM's and STS's XML with the workspace's `quick-xml`; no new dependency). `onStartup`, like Docker:
+  nothing is sent until an AWS destination is used.
+- **Keys:** pasted (`access_key_id`, `secret_access_key`, optional `session_token`: secret fields, in
+  `~/.wisp/secrets.json`), or a `profile` from `~/.aws`: static keys, or IAM Identity Center (SSO), whose role keys
+  are fetched from the SSO portal with the AWS CLI's cached token and kept in memory until a minute before they expire
+  (an expired sign-in says to run `aws sso login`). `detect` offers the first usable profile (or `AWS_PROFILE`) and
+  its region. Profiles that assume a role or run a credential process are refused with words, for now. Commercial
+  regions only (China, GovCloud and ISO have other endpoints and ARNs).
+- **Setup is the pure-API path only**, each step idempotent (a second run, or another computer's, finds what's there):
+  the account (`GetCallerIdentity`), cluster `wisp-sandboxes`, execution role `wisp-sandbox-exec-role` (trusted by
+  `ecs-tasks.amazonaws.com` only, AWS's `AmazonECSTaskExecutionRolePolicy`), log group `/wisp/sandboxes` (7 days),
+  the network, security group `wisp-sandbox-sg` (no ingress) and task definition `wisp-sandbox` (2 vCPU / 4 GB,
+  `x86_64` or `arm64`, disk 20–200 GiB, no task role). The network is the destination's `subnets`, else the default
+  VPC's default subnets, keeping only those whose route table (their own, else the VPC's main one) sends `0.0.0.0/0`
+  to an internet gateway; none left fails setup with the subnets it refused. A region with no default VPC asks for
+  `subnets`; wisp doesn't make a VPC. **The CloudFormation Quick-Create link is deferred**: AWS takes a template only
+  from S3, which needs a hosted bucket; the same names make a later template and this setup interchangeable.
+- **A sandbox:** `checkip.amazonaws.com` gives this computer's public address; the security group opens 4477 to that
+  `/32` only, described `wisp-host=<host>`, and revokes this computer's rules for any other address (its address
+  moved). `RunTask` (`clientToken` from the sandbox id and its claim hash, so a retry makes no second task) carries
+  only `CreateSpec::env()` and the `wisp-*` tags. The host then watches `DescribeTasks` every 2 s until `RUNNING`,
+  reads the public IP from `DescribeNetworkInterfaces`, and reads the first `WISP_SANDBOX_TLS_PIN=` line from the
+  task's stream (`sb/wisp/<task id>`) with `GetLogEvents`. A task that stops says its `stoppedReason` and last log
+  lines; one not up in 240 s is stopped; both stop the task. Its endpoint is `https://<ip>:4477`, its pin the logged one.
+- **List, probe, remove:** `ListTasks` (`startedBy=wisp`, running) and `DescribeTasks` with tags; `StopTask` (a task
+  already gone is no error). **Teardown** stops this computer's tasks and, when no other computer's run there,
+  deregisters the task definitions and deletes the cluster, security group, log group and role (best effort, said in
+  the log). The status note says a running sandbox bills by the second until deleted or its deadline.
+- **Tested** against a fake AWS (a `Net` answering as each service does): setup made once and found again; a sandbox
+  run with nothing secret in any request (the secret key is only ever the signature's key), reached at its public IP
+  by its logged pin, the port opened to this computer only and its old address closed; a task that stops; refusals
+  (`AccessDenied` is `forbidden`, in AWS's words); `~/.aws` keys and SSO. No AWS account was used: a real run needs
+  the owner's keys.

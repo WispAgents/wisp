@@ -19,7 +19,7 @@ pub struct Where {
     pub user_home: PathBuf,
 }
 
-pub const DEFAULT: [&str; 59] = [
+pub const DEFAULT: [&str; 60] = [
     "cli",
     "events",
     "threads",
@@ -77,6 +77,7 @@ pub const DEFAULT: [&str; 59] = [
     "termctx",
     "sandbox",
     "sandbox-docker",
+    "sandbox-aws",
     "computer",
     "devices",
 ];
@@ -219,6 +220,8 @@ fn add(g: PluginGroup, name: &str, at: &Where) -> PluginGroup {
         "sandbox" => g.add(wisp_sandbox::SandboxPlugin::default()),
         #[cfg(feature = "sandbox-docker")]
         "sandbox-docker" => g.add(wisp_sandbox_docker::DockerPlugin),
+        #[cfg(feature = "sandbox-aws")]
+        "sandbox-aws" => g.add(wisp_sandbox_aws::AwsPlugin),
         #[cfg(feature = "computer")]
         "computer" => g.add(wisp_computer::ComputerPlugin),
         #[cfg(feature = "devices")]
@@ -323,6 +326,7 @@ pub fn in_build(name: &str) -> bool {
         "history" => cfg!(feature = "history"),
         "sandbox" => cfg!(feature = "sandbox"),
         "sandbox-docker" => cfg!(feature = "sandbox-docker"),
+        "sandbox-aws" => cfg!(feature = "sandbox-aws"),
         "computer" => cfg!(feature = "computer"),
         "devices" => cfg!(feature = "devices"),
         "later" => cfg!(feature = "later"),
