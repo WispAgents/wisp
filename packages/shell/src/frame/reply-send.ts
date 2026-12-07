@@ -17,7 +17,8 @@ import { teamToSend, type Delegate } from './team.ts';
 import type { useShell } from '../context.tsx';
 import type { usePluginClient } from '../slot.tsx';
 import type { SessionRow } from '../rows.ts';
-import type { useAttachments } from './attach.ts';
+import { upload, type useAttachments } from './attach.ts';
+import { mergePending } from './pending.ts';
 import type { usePromptMenu } from './prompt-menu.ts';
 import type { TurnRow } from './task-rows.ts';
 
@@ -166,12 +167,15 @@ export function useReplySend(c: ReplySendCtx): {
         );
       return;
     }
-    // what plugins send with it, at its top (comments on lines): the reply goes even with nothing typed
-    const extra = shell
-      .promptSources()()
-      .filter((p) => (p.where ?? ['reply']).includes('reply') && p.pending)
-      .map((p) => p.pending?.(v, { client: clients.client((p as { plugin?: string }).plugin ?? 'shell'), task: key }))
-      .find((x) => x !== undefined);
+    // what plugins send with it, at its top (comments on lines, Design mode's notes): the reply goes even with nothing
+    // typed. Every source's goes, each on the text the one before left (only the first went, ADR-0182)
+    const extra = mergePending(
+      shell
+        .promptSources()()
+        .filter((p) => (p.where ?? ['reply']).includes('reply') && p.pending)
+        .map((p) => (text: string) => p.pending?.(text, { client: clients.client((p as { plugin?: string }).plugin ?? 'shell'), task: key })),
+      v,
+    );
     // a time picked: only Send later's source keeps it, and its follow-up carries no files or comments yet, so with
     // them it's refused with the box, its files, its comments and the clock as they were; sending now would ignore it
     if (sendAt !== undefined && (extra || files().length > 0)) {
@@ -223,11 +227,12 @@ export function useReplySend(c: ReplySendCtx): {
     // the team picked since the last follow-up goes with this one (none picked: the task keeps its own)
     const sentTeam = teamChanged() ? (picked() ?? []) : undefined;
     if (sentTeam !== undefined) setTeamChanged(false);
+    let lost = '';
     const go = (attachments: readonly Attachment[]): void => {
       toEnd();
       run(followUp, {
         id: key,
-        text: extra ? extra.text : v,
+        text: extra ? extra.text + lost : v,
         turnId,
         idx,
         at,
@@ -246,8 +251,17 @@ export function useReplySend(c: ReplySendCtx): {
         if (answer) void answer({ peer, agent, session: bare }).then((h) => setHold(h ?? { reason: reason ?? '', say: (err as Error).message }));
       });
     };
-    if (files().length === 0) go([]);
-    else void att.take().then(go);
+    // a source's files (Design mode's screenshots) go up with the box's; ones that fail leave the follow-up without them
+    const theirs = extra?.files ?? [];
+    if (files().length === 0 && theirs.length === 0) return go([]);
+    // the text names them: say they didn't come, so the agent doesn't look for them
+    const fail = (e: unknown): Attachment[] => {
+      const name = theirs.map((f) => f.name).join(', ');
+      lost = `\n\n(${name}: not attached, the upload failed)`;
+      shell.toast.error(t('shell.attach.failed', { name, why: String(e) }));
+      return [];
+    };
+    void Promise.all([files().length > 0 ? att.take() : [], theirs.length > 0 ? upload(shell, peer, theirs).catch(fail) : []]).then(([mine, up]) => go([...mine, ...up]));
   };
   const sendConfirmed = (): void => {
     pass = 'confirmed';

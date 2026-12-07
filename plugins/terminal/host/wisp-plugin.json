@@ -64,6 +64,15 @@
         "uiOnly": "the side panel's Preview"
       },
       {
+        "id": "terminal.agent.preview",
+        "title": "Show the user the task's app in Design mode and drive its preview, as its agent (wisp_preview): open, go, reload, size, logs, run, stop, attach"
+      },
+      {
+        "id": "terminal.preview.attach",
+        "title": "Show a server already running on this computer (a My Stuff app, a dev server started elsewhere) in a task's preview",
+        "uiOnly": "My Stuff's Edit in Design mode; an agent attaches through wisp_preview"
+      },
+      {
         "id": "terminal.apps",
         "title": "This computer's terminal apps",
         "readOnly": true,
@@ -71,6 +80,12 @@
       }
     ],
     "settings": [
+      {
+        "key": "terminal.design",
+        "type": "bool",
+        "default": false,
+        "title": "Design mode: the task's app beside its chat, full window, with tools to pin what to change (notes with screenshots go with your next message); its agent can open and drive the preview (wisp_preview)"
+      },
       {
         "key": "terminal.terminal",
         "type": "string",

@@ -42,3 +42,25 @@ test('F-page-10: what_shell_task_sends_reads_back_as_the_cards_over_the_prompt',
     ['block', 'Diff · a.js', '', 'Why?'],
   ]);
 });
+
+// the envelope wisp.design's withNotes sends (plugins/design/ui/test/model.test.ts), ADR-0182
+const DESIGN =
+  '<design-notes app="localhost:5173">\n1. On h4 "Simple pricing" at /pricing (selector: main > h4), page 390×844, screenshot design-1.png:\nBigger\nHTML: <h4>Simple pricing</h4>\nStyles: font-size: 24px\n\n2. On an area 300×110 at x 0, y 0 of the page at /pricing, holding .row "Unlimited":\n(no words: look at what is marked)\n</design-notes>\n\nAlso the CTA.';
+
+test('design_notes_read_back_as_cards_without_their_markup_and_stack_with_diff_comments', () => {
+  const { notes, rest } = readComments(DESIGN);
+  expect(rest).toBe('Also the CTA.');
+  expect(notes).toEqual([
+    { n: 1, label: 'h4 "Simple pricing" at /pricing', kind: 'block', removed: false, quote: '', note: 'Bigger' },
+    { n: 2, label: 'an area 300×110 at x 0, y 0 of the page at /pricing', kind: 'block', removed: false, quote: '', note: '' },
+  ]);
+  // a My Stuff app's lead line is for the agent only
+  const stuff = '<design-notes>\nThese are on the My Stuff app "Board" (id b): read its files.\n\n1. On the whole page:\nTidy\n</design-notes>';
+  expect(readComments(stuff)).toEqual({ notes: [{ n: 1, label: 'the whole page', kind: 'block', removed: false, quote: '', note: 'Tidy' }], rest: '' });
+  // both kinds in one follow-up, in either order
+  const both = readComments(`${DESIGN.split('\n\nAlso')[0]}\n\n${SENT}`);
+  expect(both.notes.map((n) => n.kind)).toEqual(['block', 'block', 'line', 'line']);
+  expect(both.rest).toBe('Also run the tests.');
+  // only looks like it: as typed
+  expect(readComments('<design-notes>\nnot ours\n</design-notes>\nhi').rest).toBe('<design-notes>\nnot ours\n</design-notes>\nhi');
+});

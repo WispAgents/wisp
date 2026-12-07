@@ -95,6 +95,9 @@ export function pageRun(d: PageRunDeps): { run: (e: Entry, id: ActionId) => void
         return here.download(e);
       case 'star':
         return quiet(c.run(updateItem, { ...args, starred: !e.it.starred }));
+      // wisp.design's dialog, by its view id: it runs the app, shows it beside its task and opens Design mode there
+      case 'design':
+        return c.navigate({ t: 'openOverlay', overlay: { kind: 'dialog', id: 'design.edit' as never, params: { key: e.key } } });
       case 'task':
         if (e.it.from?.session) c.navigate({ t: 'openTask', id: entityKey(ownerOf(e.key), e.it.from.session) as unknown as SessionId });
         return;

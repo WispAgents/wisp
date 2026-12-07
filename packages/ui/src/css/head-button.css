@@ -1,0 +1,11 @@
+/* A plugin's button in the task's head (app/HeadButton.tsx, ADR-0182; loads with it): boxed like Ship, and pressed
+   while what it opens is open (Design mode's Design) */
+@layer kit {
+  [data-kit='head-act'][data-boxed] {
+    border: 1px solid var(--line-2);
+  }
+  [data-kit='head-act'][data-boxed][aria-pressed='true'] {
+    background: var(--bg-2);
+    color: var(--ink);
+  }
+}
