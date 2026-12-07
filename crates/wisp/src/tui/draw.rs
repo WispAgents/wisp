@@ -21,7 +21,7 @@ use wisp_tui_api::{InputCx, Slot, Theme, cell};
 
 use super::app::{App, Hit, Mode, Overlay, Side, Zone};
 use super::keys::{KEYS, Where};
-use super::model::{OUTPUT_LINES, Section, Transcript, s};
+use super::model::{OUTPUT_LINES, Transcript, s};
 
 /// Narrower than this, one zone shows at a time.
 pub const ONE_ZONE: u16 = 100;
@@ -356,7 +356,8 @@ fn task_column(f: &mut Frame<'_>, app: &App, r: Rect) -> (Rect, Rect) {
     (parts[0], comp)
 }
 
-/// The sidebar: "wisp" and the count, then the tasks in their sections, two lines each. → screen row → task.
+/// The sidebar: "wisp" and the count, the project and machine shown, then the tasks in the GUI's sections, two lines
+/// each (Done and Archived fold to their heading). → screen row → task (or a heading's `§key`).
 fn sidebar(f: &mut Frame<'_>, app: &App, r: Rect) -> BTreeMap<u16, String> {
     let th = &app.th;
     let gl = g(app);
@@ -364,82 +365,71 @@ fn sidebar(f: &mut Frame<'_>, app: &App, r: Rect) -> BTreeMap<u16, String> {
     let inner = padded(r);
     let w = usize::from(inner.width);
     let full = usize::from(r.width);
-    let order = app.order();
+    let sections = app.sections();
+    let order: Vec<&String> = sections.iter().flat_map(|x| &x.1).collect();
+    let cur = app.cur();
     let mut head = vec![Span::styled("wisp", Style::default().fg(th.accent_ink).add_modifier(Modifier::BOLD))];
     if let Some(q) = app.search.as_ref().filter(|_| app.focus == Zone::List) {
         head = vec![Span::styled("/", th.accent()), Span::styled(q.clone(), th.text()), Span::styled("▏", th.accent())];
     }
-    let count = format!("{} task{}", order.len(), if order.len() == 1 { "" } else { "s" });
-    let mut top = vec![Line::from(split(head, vec![Span::styled(count, th.dim())], w)), Line::from("")];
-    // the rows: (line, the task it belongs to, whether it's the selected one)
-    let mut body: Vec<(Line<'static>, Option<String>)> = Vec::new();
-    let mut last: Option<Section> = None;
-    for id in &order {
-        let t = &app.tasks.rows[id];
-        let sec = Section::of(t);
-        if last != Some(sec) {
-            if last.is_some() {
-                body.push((Line::from(""), None));
-            }
-            let n = order.iter().filter(|x| Section::of(&app.tasks.rows[*x]) == sec).count();
-            body.push((
-                Line::from(vec![
-                    Span::styled(format!(" {}", sec.title().to_uppercase()), th.dim().add_modifier(Modifier::BOLD)),
-                    Span::styled(format!("  {n}"), th.dim()),
-                ]),
-                None,
-            ));
-            last = Some(sec);
+    // archived ones aren't counted, as before the sections came
+    let n = sections.iter().filter(|x| x.0 != super::model::Section::Archived).map(|x| x.1.len()).sum::<usize>();
+    let count = format!("{n} task{}", if n == 1 { "" } else { "s" });
+    // where the list is: the project shown and the machine (Ctrl-K, /project or /machine, changes them)
+    let wh = format!(
+        "{} · {}",
+        app.project.as_deref().unwrap_or("All projects"),
+        app.machine.as_ref().map_or("this computer", |m| m.1.as_str())
+    );
+    let mut top = vec![
+        Line::from(split(head, vec![Span::styled(count, th.dim())], w)),
+        Line::from(split(vec![Span::styled(wh, th.dim())], Vec::new(), w)),
+    ];
+    // the rows: (line, the row it belongs to: a task's id or a heading's key)
+    let mut body: Vec<(Line<'static>, Option<String>)> = vec![(Line::from(""), None)];
+    let bar = |sel: bool| Span::styled(if sel { gl.bar() } else { " " }, Style::default().fg(if focused { th.accent } else { th.muted }));
+    for (i, (sec, ids, folded)) in sections.iter().enumerate() {
+        if i > 0 {
+            body.push((Line::from(""), None));
         }
-        let state = s(t, "state");
-        let selected = Some(id) == app.sel.as_ref();
-        let unread = t.get("unread").and_then(Value::as_bool) == Some(true);
-        let title_st = if unread || selected { th.strong() } else { th.text() };
-        let mut title = s(t, "title").to_owned();
-        if title.is_empty() {
-            title = "Untitled task".into();
-        }
-        if app.stopping.contains(id) {
-            title = format!("{title} (stopping)");
-        }
-        let time = ago(app.now, super::model::updated(t));
-        let line1 = split(vec![Span::styled(title, title_st)], vec![Span::styled(time, th.dim())], w);
-        let dot = if matches!(state, "running" | "starting") {
-            gl.spin(app.tick)
-        } else if gl.ascii {
-            gl.dot()
-        } else {
-            glyph(state)
+        let key = sec.key().to_owned();
+        let selected = cur.as_deref() == Some(key.as_str());
+        let arrow = match (sec.folded_at_first(), folded, gl.ascii) {
+            (false, ..) => "",
+            (true, true, false) => "▸ ",
+            (true, false, false) => "▾ ",
+            (true, true, true) => "> ",
+            (true, false, true) => "v ",
         };
-        let project = project_label(s(t, "cwd"));
-        let meta = [s(t, "agent").to_owned(), project].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" · ");
-        let line2 = split(
-            vec![
-                Span::styled(format!("{dot} "), Style::default().fg(tone(th, state))),
-                Span::styled(if meta.is_empty() { state.to_owned() } else { meta }, th.dim()),
-            ],
-            Vec::new(),
-            w,
-        );
-        for spans in [line1, line2] {
-            // a column of bar (the selected row's accent), the padding, the text, filled to the pane's width
-            let mut row =
-                vec![Span::styled(if selected { gl.bar() } else { " " }, Style::default().fg(if focused { th.accent } else { th.muted }))];
-            row.extend(spans);
-            body.push((if selected { band(row, full, th.bg2) } else { Line::from(row) }, Some(id.clone())));
+        let mut row = vec![
+            bar(selected),
+            Span::styled(format!("{arrow}{}", sec.title().to_uppercase()), th.dim().add_modifier(Modifier::BOLD)),
+            Span::styled(format!("  {}", ids.len()), th.dim()),
+        ];
+        if *folded && selected {
+            row.push(Span::styled("  Enter opens", th.dim()));
+        }
+        let mapped = sec.folded_at_first().then(|| key.clone());
+        body.push((if selected { band(row, full, th.bg2) } else { Line::from(row) }, mapped));
+        if *folded {
+            continue;
+        }
+        for id in ids {
+            body.extend(task_row(app, id, w, full, focused).into_iter().map(|l| (l, Some(id.clone()))));
         }
     }
     if order.is_empty() {
         // a search that matches nothing says so, not that there are no tasks
         let empty = match app.search.as_ref().filter(|q| !q.is_empty() && app.focus == Zone::List) {
             Some(q) => format!(" No task matches \"{q}\""),
+            None if app.project.is_some() => " No tasks in this project. n starts one.".to_owned(),
             None => " No tasks yet. n starts one.".to_owned(),
         };
         body.push((Line::from(Span::styled(empty, th.dim())), None));
     }
     // the selected row stays in sight
     let h = usize::from(r.height).saturating_sub(top.len());
-    let sel_end = body.iter().rposition(|(_, id)| id.is_some() && id.as_ref() == app.sel.as_ref()).map_or(0, |i| i + 1);
+    let sel_end = body.iter().rposition(|(_, id)| id.is_some() && *id == cur).map_or(0, |i| i + 1);
     let skip = sel_end.saturating_sub(h);
     let mut map = BTreeMap::new();
     for (i, (line, id)) in body.into_iter().skip(skip).take(h).enumerate() {
@@ -453,6 +443,59 @@ fn sidebar(f: &mut Frame<'_>, app: &App, r: Rect) -> BTreeMap<u16, String> {
     f.render_widget(Paragraph::new(header), Rect { height: 2.min(r.height), ..inner });
     f.render_widget(Paragraph::new(top), Rect { y: r.y + 2, height: r.height.saturating_sub(2), ..r });
     map
+}
+
+/// A task's two lines in the sidebar: its title and age; its state's dot, the agent, its project (when every project
+/// shows) and its PR's number.
+fn task_row(app: &App, id: &String, w: usize, full: usize, focused: bool) -> Vec<Line<'static>> {
+    let th = &app.th;
+    let gl = g(app);
+    let t = &app.tasks.rows[id];
+    let state = s(t, "state");
+    let selected = Some(id) == app.sel.as_ref();
+    let unread = t.get("unread").and_then(Value::as_bool) == Some(true);
+    let title_st = if unread || selected { th.strong() } else { th.text() };
+    let mut title = s(t, "title").to_owned();
+    if title.is_empty() {
+        title = "Untitled task".into();
+    }
+    if app.stopping.contains(id) {
+        title = format!("{title} (stopping)");
+    }
+    let time = ago(app.now, super::model::updated(t));
+    let line1 = split(vec![Span::styled(title, title_st)], vec![Span::styled(time, th.dim())], w);
+    let dot = if matches!(state, "running" | "starting") {
+        gl.spin(app.tick)
+    } else if gl.ascii {
+        gl.dot()
+    } else {
+        glyph(state)
+    };
+    let project = if app.project.is_some() {
+        String::new()
+    } else {
+        app.tasks.project_of(t).map_or_else(|| project_label(s(t, "cwd")), |p| p.id.clone())
+    };
+    let meta = [s(t, "agent").to_owned(), project].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" · ");
+    let pr = t.pointer("/pr/number").and_then(Value::as_i64).map(|n| format!("#{n}")).unwrap_or_default();
+    let line2 = split(
+        vec![
+            Span::styled(format!("{dot} "), Style::default().fg(tone(th, state))),
+            Span::styled(if meta.is_empty() { state.to_owned() } else { meta }, th.dim()),
+        ],
+        vec![Span::styled(pr, th.dim())],
+        w,
+    );
+    [line1, line2]
+        .into_iter()
+        .map(|spans| {
+            // a column of bar (the selected row's accent), the padding, the text, filled to the pane's width
+            let mut row =
+                vec![Span::styled(if selected { gl.bar() } else { " " }, Style::default().fg(if focused { th.accent } else { th.muted }))];
+            row.extend(spans);
+            if selected { band(row, full, th.bg2) } else { Line::from(row) }
+        })
+        .collect()
 }
 
 fn inputs(app: &App, slot: Slot, cx: &InputCx) -> Vec<Span<'static>> {

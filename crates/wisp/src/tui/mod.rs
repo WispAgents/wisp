@@ -16,6 +16,7 @@ pub mod keys;
 pub mod mention;
 pub mod model;
 pub mod palette;
+pub mod sections;
 pub mod thread;
 pub mod views;
 
@@ -101,11 +102,16 @@ fn send_cmd(
 ) -> (String, Value, Then) {
     let att: Vec<Value> = attachments.iter().map(|a| attachment(a)).collect();
     let (id, mut args, then) = match task {
-        None => (
-            "runtime.create".to_owned(),
-            json!({ "prompt": text, "cwd": cwd, "attachments": att }),
-            Then::Created(local, text.to_owned(), attachments.to_vec()),
-        ),
+        None => {
+            let mut a = json!({ "prompt": text, "cwd": cwd, "attachments": att });
+            // on another machine with no project shown, this folder means nothing there: its own default
+            if cwd.is_empty()
+                && let Some(o) = a.as_object_mut()
+            {
+                o.remove("cwd");
+            }
+            ("runtime.create".to_owned(), a, Then::Created(local, text.to_owned(), attachments.to_vec()))
+        }
         Some(id) => {
             ("runtime.followUp".to_owned(), json!({ "id": id, "text": text, "queue": queue, "attachments": att }), Then::Sent(local))
         }
@@ -214,18 +220,67 @@ fn list_files(dir: String, tx: mpsc::Sender<(Then, std::result::Result<Value, St
     });
 }
 
+/// The list's two streams on `c`'s machine: the tasks (the list topic) and the projects (the `config` topic's
+/// `project` rows), which the sidebar files tasks under.
+fn streams(c: &Client) -> (Conn, Conn) {
+    (Conn::new(c, &[wisp_runtime_api::TOPIC_LIST.to_owned()]), Conn::new(c, &["config".to_owned()]))
+}
+
+fn fold_config(app: &mut App, got: Vec<Got>) {
+    for g in got {
+        match g {
+            Got::Snapshot(rows) => app.tasks.fold_projects(Some(rows), Vec::new()),
+            Got::Ops(ops) => app.tasks.fold_projects(None, ops),
+        }
+    }
+}
+
+/// The TUI moved to another machine: its list and projects, from the streams just made there. A machine that
+/// doesn't answer says so; the stream retries.
+/// At startup (`start_list` false) the list has started already, and its failure ended the TUI.
+async fn moved_to(app: &mut App, list: &mut Conn, config: &mut Conn, start_list: bool) -> Vec<Effect> {
+    let mut changed = Vec::new();
+    if start_list {
+        match list.start().await {
+            Ok(got) => changed = fold_list(app, got),
+            Err(e) => app.toast(e.to_string(), true),
+        }
+    }
+    let fx = app.listed(&changed);
+    // no projects (an older wisp, a refusal): the list shows without them
+    if let Ok(got) = config.start().await {
+        fold_config(app, got);
+    }
+    fx
+}
+
+/// A command, in its own task: its answer comes back on `tx`, so no key waits on the network.
+fn spawn_cmd(c: &Client, id: String, mut args: Value, then: Then, tx: mpsc::Sender<(Then, std::result::Result<Value, String>)>) {
+    let c = c.clone();
+    tokio::spawn(async move {
+        // in the command's own task: reading the projects never holds up a key
+        if launches(&id) {
+            crate::scripted::in_project(&c, &mut args).await;
+        }
+        let r = c.cmd(&id, args).await.map_err(|e| refused(&then, &e));
+        let _ = tx.send((then, r)).await;
+    });
+}
+
 /// `wisp tui`.
 pub async fn run(c: &Client, cwd: &str) -> Result<i32> {
     let th = wisp_tui_api::theme::from_env(&|k| std::env::var(k).ok());
     let mut app = App::new(views::registry(), th, cwd);
-    let mut list = Conn::new(c, &[wisp_runtime_api::TOPIC_LIST.to_owned()]);
-    let first = list.start().await?;
-    fold_list(&mut app, first);
+    // `--on box`: the TUI starts there (named as typed until `machines.list` says its name)
+    app.machine = c.on().map(|m| (m.to_owned(), m.to_owned()));
+    // the machine the TUI is on: `/machine` in the palette moves it (commands, the list, the open task go there)
+    let mut c = c.clone();
+    let (mut list, mut config) = streams(&c);
+    fold_list(&mut app, list.start().await?);
+    let mut pending = moved_to(&mut app, &mut list, &mut config, false).await;
     let mut task: Option<Conn> = None;
     let (done_tx, mut done) = mpsc::channel::<(Then, std::result::Result<Value, String>)>(64);
-    let fx = app.listed(&[]);
     // the catalogue for the palette and the `/` menu, the settings for the palette
-    let mut pending = fx;
     pending.push(Effect::Cmd { id: "cli.catalogue".into(), args: json!({}), then: Then::Catalogue });
     pending.push(Effect::Cmd { id: "runtime.agents".into(), args: json!({}), then: Then::Agents });
     let (tx, mut inputs) = mpsc::channel::<Input>(64);
@@ -239,20 +294,16 @@ pub async fn run(c: &Client, cwd: &str) -> Result<i32> {
         for e in std::mem::take(&mut pending) {
             match e {
                 Effect::Quit => break 'run Ok(0),
-                Effect::Watch(id) => task = watch(c, &mut app, id).await,
-                Effect::Cmd { id, mut args, then } => {
-                    let (c, tx) = (c.clone(), done_tx.clone());
-                    tokio::spawn(async move {
-                        // in the command's own task: reading the projects never holds up a key
-                        if launches(&id) {
-                            crate::scripted::in_project(&c, &mut args).await;
-                        }
-                        let r = c.cmd(&id, args).await.map_err(|e| refused(&then, &e));
-                        let _ = tx.send((then, r)).await;
-                    });
+                Effect::Watch(id) => task = watch(&c, &mut app, id).await,
+                Effect::Machine(on) => {
+                    c = c.with_on(on.as_deref());
+                    task = None;
+                    (list, config) = streams(&c);
+                    pending.extend(moved_to(&mut app, &mut list, &mut config, true).await);
                 }
+                Effect::Cmd { id, args, then } => spawn_cmd(&c, id, args, then, done_tx.clone()),
                 Effect::Send { task: t, text, attachments, mode, queue, local, agent } => {
-                    let (id, mut args, then) = send_cmd(t, &text, &attachments, mode, queue, local, cwd);
+                    let (id, mut args, then) = send_cmd(t, &text, &attachments, mode, queue, local, &app.launch_cwd());
                     if let Some(a) = agent {
                         args["agent"] = json!(a);
                     }
@@ -260,7 +311,7 @@ pub async fn run(c: &Client, cwd: &str) -> Result<i32> {
                 }
                 Effect::Files => list_files(cwd.to_owned(), done_tx.clone()),
                 Effect::OpenIn(id) => {
-                    let got = open_in(&id, c, &paused);
+                    let got = open_in(&id, &c, &paused);
                     app.opened_in(&id, got);
                     let _ = term.clear();
                 }
@@ -286,6 +337,10 @@ pub async fn run(c: &Client, cwd: &str) -> Result<i32> {
                 };
                 dirty = true;
             }
+            got = config.next() => {
+                // the projects are extra: a dropped stream reconnects, a refusal leaves the list without them
+                if let Ok(got) = got { fold_config(&mut app, got); dirty = true; }
+            },
             got = list.next() => match got {
                 Ok(got) => {
                     let changed = fold_list(&mut app, got);
