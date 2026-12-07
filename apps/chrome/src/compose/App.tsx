@@ -1,4 +1,4 @@
-// The composer (ADR-0186 §1): wisp's own New task box (`Launcher`, the kit's CSS and tokens) beside what was picked,
+// The composer (ADR-0189 §1): wisp's own New task box (`Launcher`, the kit's CSS and tokens) beside what was picked,
 // with its project selector (the palette's list), its harness pill (the harness picker) and its mode, then the corner
 // card that follows the task. A frame of the extension's own over the page; its page is the whole window, transparent,
 // so the box sits where the picks are and the pickers open as they do in wisp.

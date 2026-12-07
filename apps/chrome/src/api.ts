@@ -1,4 +1,4 @@
-// Talking to wisp (ADR-0186 §2–4): pairing through its two open routes, then every call with this browser's own key
+// Talking to wisp (ADR-0189 §2–4): pairing through its two open routes, then every call with this browser's own key
 // (`x-wisp-key`), which opens only browser.* and stuff.save. Used by the service worker (pairing) and the composer.
 
 import type { Attachment, Compose, StartArgs, Started, TaskCard } from './wire.ts';

@@ -952,7 +952,7 @@ async fn an_agent_never_raises_a_tasks_mode() {
     a.serve.stop();
 }
 
-/// wisp for Chrome (ADR-0186): an agent's `browser.start` makes its task as the agent, not as wisp, so a Plan task's
+/// wisp for Chrome (ADR-0189): an agent's `browser.start` makes its task as the agent, not as wisp, so a Plan task's
 /// agent can't start a Full auto one through it (the browser's own call is the only one made as wisp's).
 #[tokio::test(flavor = "multi_thread")]
 async fn an_agents_browser_start_is_held_to_its_mode() {
@@ -1043,7 +1043,7 @@ async fn an_agents_capability_set_writes_only_its_own_work() {
     }
     // every write an agent may run, exactly: a new one is a decision (ADR-0111's agent capability set)
     let want: Vec<String> = [
-        "browser.start", // a task from a page someone sent it, made as the agent: its mode or lower (ADR-0186)
+        "browser.start", // a task from a page someone sent it, made as the agent: its mode or lower (ADR-0189)
         "connectors.call",
         "crew.agent.kit",
         "crew.ask",
@@ -1053,6 +1053,7 @@ async fn an_agents_capability_set_writes_only_its_own_work() {
         "crew.reply",
         "crew.wake",
         "crew.wakeMentions",
+        "devices.agent", // wisp_device: a simulator, emulator or phone on this computer, off unless switched on (ADR-0188)
         "git.checkout",
         "git.clone",
         "git.commit",

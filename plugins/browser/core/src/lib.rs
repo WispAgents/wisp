@@ -1,4 +1,4 @@
-//! wisp.browser's pure rules (ADR-0186): who may ask to pair, the words a pick becomes in the prompt, and which
+//! wisp.browser's pure rules (ADR-0189): who may ask to pair, the words a pick becomes in the prompt, and which
 //! project a page belongs to. No IO: the host reads the projects, remotes and clock and hands them in.
 
 use std::collections::BTreeMap;
@@ -200,7 +200,7 @@ pub struct ProjectRepos {
     pub repos: Vec<String>,
 }
 
-/// The project a page belongs to (ADR-0186 §4): its GitHub repo's project, else the one you used on this site last,
+/// The project a page belongs to (ADR-0189 §4): its GitHub repo's project, else the one you used on this site last,
 /// else the only project. `sites`: site → folder, from earlier starts.
 pub fn match_project(url: &str, projects: &[ProjectRepos], sites: &BTreeMap<String, String>) -> Option<Matched> {
     if let Some(repo) = github_repo(url)

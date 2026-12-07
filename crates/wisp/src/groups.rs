@@ -76,6 +76,7 @@ pub const DEFAULT: [&str; 56] = [
     "termctx",
     "sandbox",
     "computer",
+    "devices",
 ];
 /// A grid box serves the web frontend only (ADR-0024).
 pub const BOX_OFF: [&str; 3] = ["machines", "update", "cli"];
@@ -213,6 +214,8 @@ fn add(g: PluginGroup, name: &str, at: &Where) -> PluginGroup {
         "sandbox" => g.add(wisp_sandbox::SandboxPlugin::default()),
         #[cfg(feature = "computer")]
         "computer" => g.add(wisp_computer::ComputerPlugin),
+        #[cfg(feature = "devices")]
+        "devices" => g.add(wisp_devices::DevicesPlugin),
         #[cfg(feature = "later")]
         "later" => g.add(wisp_later::LaterPlugin),
         #[cfg(feature = "budget")]
@@ -312,6 +315,7 @@ pub fn in_build(name: &str) -> bool {
         "history" => cfg!(feature = "history"),
         "sandbox" => cfg!(feature = "sandbox"),
         "computer" => cfg!(feature = "computer"),
+        "devices" => cfg!(feature = "devices"),
         "later" => cfg!(feature = "later"),
         "budget" => cfg!(feature = "budget"),
         "router" => cfg!(feature = "router"),

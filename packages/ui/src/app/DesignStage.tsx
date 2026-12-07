@@ -148,6 +148,15 @@ export interface DesignStageProps extends KitProps {
   readonly labels: DesignStageLabels;
   /** what shows in the frame's place until there's a page */
   readonly children?: JSX.Element;
+  /** a device's screen (DeviceScreen) in the page's place: it wins over `src` and `children`. Additive (ADR-0188). */
+  readonly screen?: JSX.Element | undefined;
+  /** what the bar shows in place of the page's back, forward, reload, address and size (a device's Home, Rotate and
+   *  controls). Additive (ADR-0188). */
+  readonly bar?: JSX.Element | undefined;
+  /** before the page's controls: what the stage shows (the app, or a device). Additive (ADR-0188). */
+  readonly target?: JSX.Element | undefined;
+  /** the tools offered (default all four; a device has no Draw). Additive (ADR-0188). */
+  readonly tools?: readonly DesignTool[] | undefined;
 }
 
 const TOOLS: readonly { readonly id: DesignTool; readonly icon: IconName; readonly label: (l: DesignStageLabels) => string }[] = [
@@ -203,7 +212,7 @@ export function DesignStage(props: DesignStageProps): JSX.Element {
     <section data-kit="ds" data-part={part()}>
       <div data-kit="ds-bar" data-part={sub(part(), 'bar')} role="toolbar" aria-label={l().frame}>
         <span data-kit="ds-tools">
-          <For each={TOOLS}>
+          <For each={TOOLS.filter((x) => !props.tools || props.tools.includes(x.id))}>
             {(tool) => (
               <button
                 type="button"
@@ -234,6 +243,8 @@ export function DesignStage(props: DesignStageProps): JSX.Element {
             <span>{l().shot}</span>
           </button>
         </span>
+        <Show when={props.target}>{(tg) => <span data-kit="ds-target">{tg()}</span>}</Show>
+        <Show when={!props.bar} fallback={<span data-kit="ds-devbar">{props.bar}</span>}>
         <span data-kit="ds-nav">
           <IconButton icon="back" size="sm" label={l().back} onClick={() => props.onBack()} disabled={!props.src} />
           <IconButton icon="arrow" size="sm" label={l().forward} onClick={() => props.onForward()} disabled={!props.src} />
@@ -291,6 +302,7 @@ export function DesignStage(props: DesignStageProps): JSX.Element {
             <IconButton icon="rotate" size="sm" label={l().rotate} onClick={() => props.onRotate()} />
           </Show>
         </span>
+        </Show>
         <span data-kit="ds-acts">
           <button type="button" data-kit="ds-act" data-part={sub(part(), 'console')} aria-pressed={props.consoleOpen} title={l().console} aria-label={l().console} onClick={() => props.onConsoleOpen(!props.consoleOpen)}>
             <Icon name="terminal" size="sm" />
@@ -321,6 +333,7 @@ export function DesignStage(props: DesignStageProps): JSX.Element {
       </div>
       <div data-kit="ds-body">
         <div data-kit="ds-stage" data-sized={flag(sized())} ref={(el) => (stage = el)}>
+          <Show when={!props.screen} fallback={props.screen}>
           <Show when={props.src} fallback={<div data-kit="ds-empty">{props.children}</div>}>
             {(src) => (
               <div
@@ -333,6 +346,7 @@ export function DesignStage(props: DesignStageProps): JSX.Element {
                 <iframe data-kit="ds-frame" src={src()} title={l().frame} ref={(el) => props.onFrame?.(el)} onLoad={() => props.onFrameLoad?.()} />
               </div>
             )}
+          </Show>
           </Show>
           <Show when={props.notesOpen}>
             <aside data-kit="ds-notes" data-part={sub(part(), 'notes.panel')} aria-label={l().notes}>

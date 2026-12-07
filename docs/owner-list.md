@@ -145,5 +145,5 @@ Push, CI green on every OS, merge PR #756, release through release.yml, install 
 
 | # | Point | Status |
 |---|---|---|
-| 1 | A Chrome extension like Wisp Design: point at something on a page, select it, start a wisp task from there | done (ADR-0186): mocks A/B/C in `design/mockups/chrome-extension.html` (+ PNGs); `apps/chrome` + plugin wisp.browser, off by default (Settings → Chrome) |
+| 1 | A Chrome extension like Wisp Design: point at something on a page, select it, start a wisp task from there | done (ADR-0189): mocks A/B/C in `design/mockups/chrome-extension.html` (+ PNGs); `apps/chrome` + plugin wisp.browser, off by default (Settings → Chrome) |
 | 2 | Pick A (Point & ask), the composer looks the same as wisp's | done: the composer is the kit's `Launcher`, `HarnessPicker` and project palette with wisp's CSS and tokens, in a clear frame beside the pick |

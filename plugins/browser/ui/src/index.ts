@@ -1,4 +1,4 @@
-// wisp.browser's UI (ADR-0186, wisp for Chrome): Settings → Chrome (the switch, how to add it, the browsers paired),
+// wisp.browser's UI (ADR-0189, wisp for Chrome): Settings → Chrome (the switch, how to add it, the browsers paired),
 // and the card a browser's request shows at the top of the task list until you Allow or Deny it.
 import { lazy } from 'solid-js';
 import { defineExtension, type PluginUiDef } from '@wisp/shell';

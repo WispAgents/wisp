@@ -107,10 +107,13 @@ async fn a_second_ask_is_answered_from_the_cache_and_a_changed_cli_is_probed_aga
     assert_eq!(settled(&rec, Duration::from_millis(500)).await, once, "the second ask ran a probe");
 
     // agy updated: another file at the same path (written anew: a fresh mtime, and off Windows a fresh inode). Its
-    // bytes are read first: on Windows the fake is a copy, not a link to one, so removing it removed the only source
+    // bytes are read first: on Windows the fake is a copy, not a link to one, so removing it removed the only source.
+    // The old one is moved aside, not removed: a probe of it may still be running (wisp.accounts reads `agy models` for
+    // its sign-in status too), and Windows refuses to remove a running program but lets it be renamed ("Access is
+    // denied", nightly 2026-12-07, run 2 of 3), as an updater does
     let agy = dir.join("bin").join(format!("agy{}", std::env::consts::EXE_SUFFIX));
     let bytes = std::fs::read(&agy).unwrap();
-    std::fs::remove_file(&agy).unwrap();
+    std::fs::rename(&agy, dir.join("agy.old")).unwrap();
     std::fs::write(&agy, bytes).unwrap();
     #[cfg(unix)]
     std::fs::set_permissions(&agy, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();

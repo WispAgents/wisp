@@ -1,4 +1,4 @@
-//! What the extension calls once paired (ADR-0186 §4): the composer's one read, Start, and the card that follows the
+//! What the extension calls once paired (ADR-0189 §4): the composer's one read, Start, and the card that follows the
 //! task. Each runs as the plugin (`ctx.root_call()`), so a browser's own set never needs `runtime:*`.
 
 use std::sync::Arc;

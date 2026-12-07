@@ -96,6 +96,9 @@ fn wisp_store_tool(name: &str, input: &Value) -> Option<Tool> {
             &string(&input["size"]),
             &input["port"],
         )),
+        "mcp__wisp__wisp_device" => {
+            t(wisp_harness_kit::protocol::device_label(&string(&input["action"]), &string(&input["label"]), &string(&input["value"])))
+        }
         "mcp__wisp__wisp_save" => {
             let named = or(&input["title"], &input["name"]);
             let what = if truthy(named) {

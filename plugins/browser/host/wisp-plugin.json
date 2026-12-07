@@ -4,7 +4,7 @@
   "name": "wisp for Chrome",
   "version": "1.0.0-alpha.30",
   "api": "^1",
-  "description": "wisp for Chrome (ADR-0186): point at anything on a web page and start a task from it; a browser pairs once (you say yes in wisp) and gets a key that can only start tasks; off by default",
+  "description": "wisp for Chrome (ADR-0189): point at anything on a web page and start a task from it; a browser pairs once (you say yes in wisp) and gets a key that can only start tasks; off by default",
   "kind": "plugin",
   "server": { "builtin": "wisp_browser" },
   "requires": {

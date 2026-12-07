@@ -1,4 +1,4 @@
-// The picker, on the page (ADR-0186 §1): injected on demand into the tab you pointed from (activeTab), drawn in a closed
+// The picker, on the page (ADR-0189 §1): injected on demand into the tab you pointed from (activeTab), drawn in a closed
 // shadow root so the page's CSS can't reach it and its CSS can't reach the page. Point (Shift adds more), Area, Page;
 // Esc leaves. Then the composer opens beside the picks: wisp's own New task box, in a frame of the extension's own
 // (compose.html), which becomes the corner card once the task starts.

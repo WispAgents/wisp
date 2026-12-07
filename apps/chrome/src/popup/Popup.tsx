@@ -1,4 +1,4 @@
-// The toolbar popup (ADR-0186 §1): Point, Area, Page on this tab; whether this browser is connected to wisp (and the
+// The toolbar popup (ADR-0189 §1): Point, Area, Page on this tab; whether this browser is connected to wisp (and the
 // code wisp shows while it asks); wisp's address. Built from the kit, like the composer.
 
 import { Show, createResource, createSignal, onCleanup, onMount, type JSX } from 'solid-js';

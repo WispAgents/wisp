@@ -1,5 +1,5 @@
 // Float: a box placed at a point of the window, over everything (wisp for Chrome's composer beside what was picked on
-// the page, its corner card; ADR-0186). The caller works out where (pure geometry) and hands in the numbers; the box
+// the page, its corner card; ADR-0189). The caller works out where (pure geometry) and hands in the numbers; the box
 // keeps them as private custom properties. Its rule is in `@wisp/ui/styles/float` (import it where Float is used: never
 // on the shell's first screen).
 import type { JSX } from 'solid-js';

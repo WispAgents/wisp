@@ -1,4 +1,4 @@
-// wisp.browser's rows and commands as the UI reads them (ADR-0186): one row per browser paired or asking, on TOPIC from
+// wisp.browser's rows and commands as the UI reads them (ADR-0189): one row per browser paired or asking, on TOPIC from
 // the home peer (never a key).
 import { defineCommand, type PeerId } from '@wisp/client';
 import type { Topic } from '@wisp/protocol';

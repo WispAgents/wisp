@@ -1,5 +1,5 @@
 /* A box over another page (layout/Float.tsx), and a page drawn over another one: wisp for Chrome's frame on a web page
-   (ADR-0186). Imported only there (`@wisp/ui/styles/float`), never by the shell's first screen (ADR-0011). */
+   (ADR-0189). Imported only there (`@wisp/ui/styles/float`), never by the shell's first screen (ADR-0011). */
 @layer kit {
   /* see-through, and in the page's own colour scheme, or Chrome paints the frame opaque whenever the two differ */
   :root[data-surface='clear'] { color-scheme: normal; }

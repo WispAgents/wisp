@@ -227,6 +227,9 @@ turn. When a screen or feature contradicts one, that's a bug: fix it toward the 
   task's head gives the task full screen: no task list, the chat narrow on the left, the app on the right. Undock
   and Dock move the preview between its own window and the main one. Pin, Area, Draw and Shot make notes that go to
   the agent as one round. The agent has full control of the preview (`wisp_preview`), and My Stuff apps open in it.
+- **Devices is option A, inside Design mode, on pinned open-source helpers** (owner, 2026-12-06; ADR-0188): serve-sim
+  for the iOS Simulator, scrcpy-server for an Android emulator or phone. The stage's target menu picks the app or a
+  device; the device's controls join the bar; pins work on it.
   The head's Design is a pen nib, not the Preview's monitor, with the word Design beside it while there is room,
   boxed like Ship. Off by default.
 
@@ -624,6 +627,17 @@ turn. When a screen or feature contradicts one, that's a bug: fix it toward the 
     and version; jump ≥ `budget.burnWatch`, both ≥ 2M tokens), Settings → Usage rates + card (mock `MOCK_BURN=1`).
   - [x] TRY-38 Pin (11-30, ADR-0151): `accounts.upgrade {agent, version}` installs that version the way it was
     installed (self-updating/Homebrew: the command to run), the burn card's Pin + confirm; versions recorded as numbers
+- [x] Devices, iOS Simulator (12-06, ADR-0188): `plugins/devices/{api,core,host}` (serve-sim per simulator, MJPEG
+  route, WebSocket input, simctl controls, ax tree), Design's target menu, device bar, screen and control dialogs
+  (`plugins/design/ui/src/DeviceStage.tsx`), kit `DeviceScreen`. Checked in the real app on a booted iPhone 17: list,
+  open, tap, type (fast, every letter), Home, rotate, light/dark, a test push, Pin and Area notes with their element.
+- [x] Devices, Android (12-06, ADR-0188): scrcpy-server 5.0.1 over adb (emulator and phone; fetched once, SHA-256
+  checked), one stream fanned out to every viewer, H.264 through WebCodecs on a canvas (`plugins/design/ui/src/h264.ts`),
+  adb controls, uiautomator's tree in iOS's shape. Checked on an Android 16 emulator: list, open, tap, Back, rotate,
+  dark mode, apps, Pin.
+- [x] Devices for agents (12-06, ADR-0188): `devices.agent` = MCP `wisp_device` (list, boot, show on the task's stage,
+  screenshot, ui, tap by words, swipe, type, key, button, every control, apps, logs), `devices.show`, the
+  `wisp-design` skill installed beside `wisp`. Checked through the CLI on the emulator and a simulator.
 - [x] Design mode (12-06, ADR-0182): `plugins/design/ui` (the stage, pins, notes, tray, head button, Edit in Design
   mode), wisp.terminal's preview state, `design.js` and `wisp_preview`, the shell's `ViewDef.focus`, `popOut` and
   `?window=side`, kit `DesignStage`/`SoloPane`/`HeadButton`/`StuffBlockAct`. Checked in the real app with a real Claude
@@ -1294,13 +1308,13 @@ Source: `docs/v1-features.md` (each row's evidence and test). `[x]` built, `[ ]`
 - 0127: computer use for every harness is Cua Driver behind wisp's own computer MCP server
 - 0143: merge risk, another harness judges each open PR (plugin wisp.risk, off by default)
 - 0145: a PR link in a prompt attaches the PR, and a PR's link reads as its live chip (`shell.task:link`, kit `LinkRenderer` + `PrPeek`, `ship.attachPasted` on)
-- 0186: wisp for Chrome, point at any page and start a task (plugin wisp.browser, `apps/chrome`, off by default `browser.enabled`)
+- 0189: wisp for Chrome, point at any page and start a task (plugin wisp.browser, `apps/chrome`, off by default `browser.enabled`)
 
 ## 11. Work log (recent rounds)
 
 | Round | What | State |
 |---|---|---|
-| chrome | wisp for Chrome (ADR-0186, owner picked mock A, composer = wisp's own `Launcher`): `apps/chrome` (MV3: picker overlay, composer frame, corner card, popup), plugin wisp.browser (pairing with Allow + code, `browser.compose/start/task/revoke`, own capability set and key), kit `Float` + `data-surface='clear'`, Settings → Chrome; checked end to end in Chrome on a scratch wisp (real Haiku task) | in PR |
+| chrome | wisp for Chrome (ADR-0189, owner picked mock A, composer = wisp's own `Launcher`): `apps/chrome` (MV3: picker overlay, composer frame, corner card, popup), plugin wisp.browser (pairing with Allow + code, `browser.compose/start/task/revoke`, own capability set and key), kit `Float` + `data-surface='clear'`, Settings → Chrome; checked end to end in Chrome on a scratch wisp (real Haiku task) | in PR |
 | prlink | PR links (ADR-0145): `ship.attachPasted` (on) attaches PRs pasted in prompts on `turn.started` (`ship_core::links`, `pasted.rs`); new input `shell.task:link` + `ExtensionProps.href`, kit `LinkRenderer`/`LinkedText`/`PrPeek`, Tooltip `card`; wisp.ship's `PrLink` chip + Settings row; tests core/host/ui. Left: real-app screenshots in the PR | built, PR |
 | risk | Merge risk (ADR-0143): plugin wisp.risk (api/core/host, `risk.harness` off by default), `ship.pr_diff`, ship asks on any open PR's new head; PR card row under the Steward, chip words, PR pane section, Merge confirm, Settings row, mock `?seed=risk`; tests core/host/ship slot + UI. Left: the row opens the pane on the riskiest PR | built, PR |
 | cu | Computer use for every harness (ADR-0127): plugin wisp.computer (Cua Driver 0.62.1 behind `POST /api/computer/mcp`, policy, off by default), grid image (driver pinned, window manager, AT-SPI; the browser server stays ADR-0128's); tests core/host + serve_computer.rs. Left: per-action approvals locally, recordings into the task, own Settings pane | built, PR |

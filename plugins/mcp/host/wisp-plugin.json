@@ -38,6 +38,7 @@
     "stuff:*",
     "telemetry:track",
     "terminal:agent.preview",
+    "devices:agent",
     "threads:read",
     "threads:write",
     "watch:*",

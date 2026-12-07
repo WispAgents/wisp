@@ -3,7 +3,7 @@
   "version": "2.0.0",
   "private": true,
   "type": "module",
-  "description": "wisp for Chrome (ADR-0186): point at anything on a page and start a task in wisp. A Manifest V3 extension; `npm run build` writes dist/, which Chrome loads unpacked.",
+  "description": "wisp for Chrome (ADR-0189): point at anything on a page and start a task in wisp. A Manifest V3 extension; `npm run build` writes dist/, which Chrome loads unpacked.",
   "dependencies": {
     "@wisp/tokens": "*",
     "@wisp/ui": "*",

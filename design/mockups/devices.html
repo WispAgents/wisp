@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Devices: a live simulator, emulator or phone beside the chat (mock options)</title>
+<style>
+:root {
+  --bg: #ffffff; --bg-2: #f6f6f5; --surface: #ffffff; --side: #fafaf9;
+  --ink: #171717; --ink-2: #3d3d3d; --muted: #6e6e6e; --faint: #959595; --line: #ebebea; --line-2: #dcdcda;
+  --accent: #2f5bea; --accent-ink: #2447c4; --accent-soft: rgba(47, 91, 234, 0.08); --accent-line: rgba(47, 91, 234, 0.45);
+  --good: #18794e; --bad: #cd2b31; --pin: #e5484d;
+  --shadow-1: 0 1px 2px rgba(0,0,0,.06), 0 1px 1px rgba(0,0,0,.04);
+  --shadow-2: 0 8px 28px rgba(0,0,0,.14), 0 2px 6px rgba(0,0,0,.06);
+  --sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', system-ui, sans-serif;
+  --mono: 'SF Mono', ui-monospace, Menlo, monospace;
+}
+[data-theme='dark'] {
+  --bg: #111111; --bg-2: #1a1a1a; --surface: #171717; --side: #141414;
+  --ink: #ededed; --ink-2: #c7c7c7; --muted: #8f8f8f; --faint: #6e6e6e; --line: #262626; --line-2: #333333;
+  --accent: #6d8dff; --accent-ink: #9db1ff; --accent-soft: rgba(109,141,255,.12); --accent-line: rgba(109,141,255,.55);
+  --good: #4cc38a; --bad: #ff6369; --pin: #ff6369;
+  --shadow-2: 0 8px 28px rgba(0,0,0,.5), 0 2px 6px rgba(0,0,0,.3);
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg-2); color: var(--ink); font: 13px/1.45 var(--sans); }
+svg { width: 16px; height: 16px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+section.opt { padding: 22px 24px 30px; border-bottom: 1px solid var(--line); }
+.opt > h2 { margin: 0 0 4px; font-size: 16px; font-weight: 600; } .opt > h2 span { color: var(--faint); font-weight: 500; margin-right: 6px; }
+.opt > p { margin: 0 0 14px; color: var(--muted); max-width: 1000px; }
+.win { width: 1280px; height: 760px; border: 1px solid var(--line-2); border-radius: 12px; background: var(--bg); display: flex; flex-direction: column; overflow: hidden; position: relative; box-shadow: var(--shadow-1); }
+.thead { height: 46px; display: flex; align-items: center; gap: 8px; padding: 0 14px; border-bottom: 1px solid var(--line); flex: none; }
+.thead .title { font-weight: 600; white-space: nowrap; }
+.sp { flex: 1; }
+.btn { font: inherit; font-size: 12px; border-radius: 7px; height: 28px; padding: 0 10px; border: 1px solid var(--line-2); background: var(--surface); color: var(--ink); white-space: nowrap; display: inline-flex; gap: 6px; align-items: center; }
+.btn.ic { width: 28px; padding: 0; justify-content: center; }
+.btn.on { background: var(--accent-soft); color: var(--accent-ink); border-color: var(--accent-line); }
+.btn.ghost { border-color: transparent; background: transparent; color: var(--muted); }
+.btn.ghost.ic:hover, .btn.ghost.on { color: var(--accent-ink); }
+.body { flex: 1; display: flex; min-height: 0; }
+.chat { width: 380px; flex: none; border-right: 1px solid var(--line); display: flex; flex-direction: column; background: var(--bg); }
+.msgs { flex: 1; padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; overflow: hidden; }
+.you { align-self: flex-end; background: var(--bg-2); border-radius: 12px; padding: 8px 11px; max-width: 290px; }
+.agent { color: var(--ink-2); }
+.step { display: flex; gap: 7px; align-items: center; color: var(--muted); font-size: 12px; white-space: nowrap; }
+.step .ok { color: var(--good); }
+.composer { margin: 0 12px 12px; border: 1px solid var(--line-2); border-radius: 12px; background: var(--surface); padding: 8px 10px; display: flex; flex-direction: column; gap: 8px; }
+.composer .ph { color: var(--faint); min-height: 34px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line-2); border-radius: 8px; padding: 3px 6px 3px 3px; background: var(--bg-2); font-size: 12px; white-space: nowrap; }
+.chip .n { width: 18px; height: 18px; border-radius: 50%; background: var(--pin); color: #fff; font-size: 11px; font-weight: 600; display: grid; place-items: center; margin-left: 3px; }
+.chip code { font: 11px var(--mono); color: var(--muted); }
+.pv { flex: 1; display: flex; flex-direction: column; min-width: 0; background: var(--bg-2); position: relative; }
+.pvbar { height: 42px; display: flex; align-items: center; gap: 4px; padding: 0 10px; border-bottom: 1px solid var(--line); background: var(--bg); flex: none; }
+.sep { width: 1px; height: 18px; background: var(--line); margin: 0 4px; }
+.pick { height: 28px; border: 1px solid var(--line); border-radius: 7px; background: var(--bg-2); display: inline-flex; align-items: center; gap: 7px; padding: 0 9px; font-size: 12px; white-space: nowrap; }
+.pick .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--good); }
+.pick small { color: var(--muted); }
+.seg { display: inline-flex; height: 28px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg-2); padding: 2px; gap: 2px; }
+.seg i { padding: 0 9px; display: flex; align-items: center; gap: 5px; border-radius: 6px; color: var(--muted); font-style: normal; font-size: 12px; white-space: nowrap; }
+.seg i.on { background: var(--surface); color: var(--accent-ink); box-shadow: var(--shadow-1); }
+.stage { flex: 1; display: flex; align-items: center; justify-content: center; gap: 22px; padding: 18px; min-height: 0; position: relative; }
+/* a phone and its screen */
+.dev { width: 300px; height: 620px; border-radius: 46px; background: #0b0b0c; padding: 11px; box-shadow: var(--shadow-2), inset 0 0 0 2px #2a2a2d; position: relative; flex: none; }
+.dev.land { width: 620px; height: 300px; }
+.dev.droid { border-radius: 30px; }
+.scr { width: 100%; height: 100%; border-radius: 36px; overflow: hidden; background: #fff; color: #111; position: relative; font: 12px/1.35 var(--sans); }
+.dev.droid .scr { border-radius: 22px; }
+.dev.dark-app .scr { background: #000; color: #f2f2f2; }
+.isl { position: absolute; top: 9px; left: 50%; transform: translateX(-50%); width: 92px; height: 26px; border-radius: 14px; background: #000; z-index: 3; }
+.dev.droid .isl { width: 12px; height: 12px; top: 10px; }
+.sbar { height: 46px; display: flex; align-items: flex-end; justify-content: space-between; padding: 0 26px 6px; font-weight: 600; font-size: 12px; }
+.app-h { padding: 6px 18px 10px; font-size: 26px; font-weight: 700; letter-spacing: -.02em; }
+.row { margin: 0 14px 8px; padding: 12px; border-radius: 14px; background: #f2f2f7; display: flex; gap: 10px; align-items: center; position: relative; }
+.dev.dark-app .row { background: #1c1c1e; }
+.row i { width: 34px; height: 34px; border-radius: 9px; background: linear-gradient(135deg,#5b8cff,#8a5bff); flex: none; display: block; }
+.row b { display: block; font-size: 13px; } .row small { color: #8e8e93; }
+.tabbar { position: absolute; bottom: 0; left: 0; right: 0; height: 64px; border-top: 1px solid rgba(0,0,0,.08); display: flex; justify-content: space-around; padding-top: 10px; color: #8e8e93; font-size: 10px; }
+.dev.dark-app .tabbar { border-color: rgba(255,255,255,.1); }
+.tabbar span.on { color: #0a7cff; }
+.toast { position: absolute; top: 52px; left: 10px; right: 10px; background: rgba(245,245,245,.96); border-radius: 18px; padding: 10px 12px; box-shadow: 0 6px 18px rgba(0,0,0,.18); display: flex; gap: 9px; z-index: 4; color: #111; }
+.toast i { width: 30px; height: 30px; border-radius: 8px; background: linear-gradient(135deg,#5b8cff,#8a5bff); flex: none; display: block; }
+.toast b { display: block; font-size: 12px; } .toast small { color: #555; font-size: 11px; }
+.touch { position: absolute; width: 34px; height: 34px; border-radius: 50%; background: rgba(47,91,234,.25); border: 2px solid rgba(47,91,234,.7); z-index: 5; }
+.pin { position: absolute; width: 22px; height: 22px; border-radius: 50%; background: var(--pin); color: #fff; font-size: 11px; font-weight: 700; display: grid; place-items: center; box-shadow: 0 0 0 3px rgba(229,72,77,.25); z-index: 5; }
+.box { position: absolute; border: 2px solid var(--pin); border-radius: 6px; z-index: 4; }
+/* panels */
+.panel { position: absolute; background: var(--bg); border: 1px solid var(--line-2); border-radius: 12px; box-shadow: var(--shadow-2); z-index: 10; }
+.panel h5 { margin: 0; padding: 10px 12px; font-size: 12px; font-weight: 600; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 6px; }
+.mrow { display: flex; align-items: center; gap: 9px; padding: 7px 12px; font-size: 12px; white-space: nowrap; }
+.mrow small { color: var(--muted); margin-left: auto; }
+.mrow.hd { color: var(--faint); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; padding-bottom: 3px; }
+.mrow.sel { background: var(--accent-soft); color: var(--accent-ink); }
+.st { width: 7px; height: 7px; border-radius: 50%; background: var(--good); flex: none; } .st.off { background: var(--line-2); }
+.field { margin: 8px 12px; border: 1px solid var(--line-2); border-radius: 7px; padding: 6px 8px; font: 12px var(--mono); color: var(--ink-2); background: var(--bg-2); }
+.tog { width: 28px; height: 16px; border-radius: 8px; background: var(--line-2); position: relative; flex: none; margin-left: auto; }
+.tog::after { content: ''; position: absolute; left: 2px; top: 2px; width: 12px; height: 12px; border-radius: 50%; background: #fff; }
+.tog.on { background: var(--accent); } .tog.on::after { left: 14px; }
+.pf { display: flex; gap: 8px; padding: 8px 12px 12px; justify-content: flex-end; }
+/* rail (option B) */
+.rail { width: 52px; flex: none; border-left: 1px solid var(--line); background: var(--bg); display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 0; }
+.rail .btn { width: 34px; height: 34px; padding: 0; justify-content: center; }
+.rail .lbl { font-size: 9px; color: var(--faint); margin-top: -4px; }
+.list { width: 220px; flex: none; border-right: 1px solid var(--line); background: var(--bg); padding: 8px 0; }
+.cap { position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); font-size: 11px; color: var(--muted); white-space: nowrap; }
+.web { width: 520px; height: 620px; border-radius: 8px; background: #fff; box-shadow: var(--shadow-1); overflow: hidden; color: #111; }
+.web .n { height: 40px; border-bottom: 1px solid #eee; display: flex; align-items: center; padding: 0 16px; gap: 14px; font-weight: 700; } .web .n span { font-weight: 400; color: #666; font-size: 12px; }
+.web h4 { margin: 26px 20px 6px; font-size: 22px; } .web p { margin: 0 20px; color: #666; }
+.lab { position: absolute; top: 10px; font-size: 11px; color: var(--muted); }
+</style>
+</head>
+<body>
+<svg style="display:none" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="i-pin" viewBox="0 0 16 16"><path d="M8 14.5s4.5-4.2 4.5-7.5a4.5 4.5 0 0 0-9 0c0 3.3 4.5 7.5 4.5 7.5z"/><circle cx="8" cy="7" r="1.6"/></symbol>
+  <symbol id="i-area" viewBox="0 0 16 16"><path d="M2 5V2h3M11 2h3v3M14 11v3h-3M5 14H2v-3"/></symbol>
+  <symbol id="i-draw" viewBox="0 0 16 16"><path d="M2.5 13.5c2-.3 3-1.6 3.4-3.1L11.7 4.6a1.5 1.5 0 0 0-2.1-2.1L3.8 8.3C2.3 9.8 3 12 2.5 13.5z"/></symbol>
+  <symbol id="i-cam" viewBox="0 0 16 16"><path d="M2 5.5h2.5L6 3.5h4l1.5 2H14v7H2z"/><circle cx="8" cy="9" r="2.2"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 16 16"><rect x="4.5" y="1.5" width="7" height="13" rx="1.5"/><path d="M7 12.5h2"/></symbol>
+  <symbol id="i-home" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/></symbol>
+  <symbol id="i-rot" viewBox="0 0 16 16"><path d="M3 9a5 5 0 0 0 9 2M13 7a5 5 0 0 0-9-2M3 2.5v2.8h2.8M13 13.5v-2.8h-2.8"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 16 16"><path d="M4 11V7a4 4 0 0 1 8 0v4l1.5 1.5h-11zM6.5 14h3"/></symbol>
+  <symbol id="i-loc" viewBox="0 0 16 16"><path d="M14 2L2 7.5l5 1.5 1.5 5z"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 16 16"><rect x="3" y="7" width="10" height="7" rx="1.3"/><path d="M5 7V5a3 3 0 0 1 6 0v2"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 16 16"><path d="M13 9.5A5.5 5.5 0 0 1 6.5 3a5.5 5.5 0 1 0 6.5 6.5z"/></symbol>
+  <symbol id="i-kbd" viewBox="0 0 16 16"><rect x="1.5" y="4" width="13" height="8" rx="1.3"/><path d="M4 7h.5M7 7h.5M10 7h.5M5 9.5h6"/></symbol>
+  <symbol id="i-term" viewBox="0 0 16 16"><path d="M3 4l3.5 3.5L3 11M8 12h5"/></symbol>
+  <symbol id="i-undock" viewBox="0 0 16 16"><path d="M9 2h5v5M14 2L8 8M12 10v3.5H2.5V4H6"/></symbol>
+  <symbol id="i-x" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></symbol>
+  <symbol id="i-down" viewBox="0 0 16 16"><path d="M4 6l4 4 4-4"/></symbol>
+  <symbol id="i-check" viewBox="0 0 16 16"><path d="M3 8.5l3 3 7-7"/></symbol>
+  <symbol id="i-design" viewBox="0 0 24 24"><path d="M12 3l6 6-6 12-6-12z M12 3v8 M12 13.5a1.5 1.5 0 1 0 0-.01"/></symbol>
+  <symbol id="i-dev" viewBox="0 0 16 16"><rect x="1.5" y="3" width="8" height="10" rx="1.2"/><rect x="10.5" y="5" width="4" height="8" rx="1"/></symbol>
+  <symbol id="i-more" viewBox="0 0 16 16"><circle cx="3.5" cy="8" r=".6"/><circle cx="8" cy="8" r=".6"/><circle cx="12.5" cy="8" r=".6"/></symbol>
+</svg>
+
+<!-- the shared parts: chat column -->
+<template id="chat">
+  <div class="chat">
+    <div class="msgs">
+      <div class="you">The settings screen looks cramped on small phones. Fix the spacing and check it on iPhone and Android.</div>
+      <div class="step"><svg class="ok"><use href="#i-check"/></svg> Edited 2 files</div>
+      <div class="step"><svg class="ok"><use href="#i-check"/></svg> device: opened iPhone 17 Pro, tapped Settings</div>
+      <div class="agent">Spacing is 16 → 12 pt on compact widths, and the rows no longer clip. I opened it on the iPhone 17 Pro beside the chat; Android is next.</div>
+    </div>
+    <div class="composer">
+      <span class="chip"><span class="n">1</span>Bigger tap target <code>Button "Notifications"</code></span>
+      <div class="ph">Follow up…</div>
+    </div>
+  </div>
+</template>
+<template id="phone">
+  <div class="isl"></div>
+  <div class="sbar"><span>9:41</span><span>●●● 100%</span></div>
+  <div class="app-h">Settings</div>
+  <div class="row"><i></i><div><b>Account</b><small>Mo · Pro plan</small></div></div>
+  <div class="row"><i></i><div><b>Notifications</b><small>On, 3 kinds</small></div></div>
+  <div class="row"><i></i><div><b>Appearance</b><small>Automatic</small></div></div>
+  <div class="row"><i></i><div><b>Privacy</b><small>Location while using</small></div></div>
+  <div class="tabbar"><span>Home</span><span>Search</span><span class="on">Settings</span></div>
+</template>
+
+<section class="opt">
+  <h2><span>A</span>Devices inside Design mode (recommended)</h2>
+  <p>One stage. Its target menu lists the web app and every simulator, emulator and phone; pick one and the same stage shows it live. Pin, Area, Draw and Shot work on it too (a pin names the element from the accessibility tree), so notes reach the agent the same way. The device's own controls sit in the bar: Home, Rotate, Push, Location, Permissions, Appearance.</p>
+  <div class="win" data-shot="a">
+    <div class="thead"><span class="title">Fix the settings spacing</span><span class="sp"></span>
+      <span class="btn on"><svg><use href="#i-design"/></svg>Design</span><span class="btn">Changes</span><span class="btn">Ship</span><span class="btn ghost ic"><svg><use href="#i-more"/></svg></span></div>
+    <div class="body">
+      <div data-chat></div>
+      <div class="pv">
+        <div class="pvbar">
+          <span class="btn ghost"><svg><use href="#i-pin"/></svg>Pin</span><span class="btn ghost"><svg><use href="#i-area"/></svg>Area</span><span class="btn ghost"><svg><use href="#i-draw"/></svg>Draw</span><span class="btn ghost"><svg><use href="#i-cam"/></svg>Shot</span>
+          <span class="sep"></span>
+          <span class="pick"><span class="dot"></span><svg><use href="#i-phone"/></svg>iPhone 17 Pro <small>iOS 27.2 · Simulator</small><svg><use href="#i-down"/></svg></span>
+          <span class="sp"></span>
+          <span class="btn ghost ic" title="Home"><svg><use href="#i-home"/></svg></span>
+          <span class="btn ghost ic" title="Rotate"><svg><use href="#i-rot"/></svg></span>
+          <span class="btn ghost ic on" title="Push"><svg><use href="#i-bell"/></svg></span>
+          <span class="btn ghost ic" title="Location"><svg><use href="#i-loc"/></svg></span>
+          <span class="btn ghost ic" title="Permissions"><svg><use href="#i-lock"/></svg></span>
+          <span class="btn ghost ic" title="Appearance"><svg><use href="#i-moon"/></svg></span>
+          <span class="sep"></span>
+          <span class="btn ghost ic"><svg><use href="#i-term"/></svg></span><span class="btn"><svg><use href="#i-undock"/></svg>Undock</span>
+        </div>
+        <div class="stage">
+          <div class="dev" data-phone>
+            <div class="scr"></div>
+          </div>
+          <div class="panel" style="left:12px;top:10px;width:250px">
+            <h5>Show</h5>
+            <div class="mrow hd">Web</div>
+            <div class="mrow"><span class="st"></span>localhost:5173 <small>npm run dev</small></div>
+            <div class="mrow hd">iOS Simulator</div>
+            <div class="mrow sel"><span class="st"></span>iPhone 17 Pro <small>27.2</small></div>
+            <div class="mrow"><span class="st"></span>iPhone 17e <small>27.2</small></div>
+            <div class="mrow"><span class="st off"></span>iPad Air 13″ <small>Boot</small></div>
+            <div class="mrow hd">Android</div>
+            <div class="mrow"><span class="st off"></span>Pixel 9 · emulator <small>Start</small></div>
+            <div class="mrow"><span class="st"></span>Galaxy S25 · USB <small>phone</small></div>
+          </div>
+          <div class="panel" style="right:12px;top:10px;width:270px">
+            <h5><svg><use href="#i-bell"/></svg>Send a test push</h5>
+            <div class="field">{ "aps": { "alert": { "title": "Order shipped", "body": "Arrives Tuesday" }, "badge": 1 } }</div>
+            <div class="mrow">App <small>com.acme.shop</small></div>
+            <div class="pf"><span class="btn">Cancel</span><span class="btn on">Send</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="opt">
+  <h2><span>B</span>A Devices panel of its own</h2>
+  <p>Devices is its own head button and side panel, apart from Design mode: a list of devices on the left, the device live in the middle, and its controls on a rail on the right with their labels. Notes stay a Design-mode thing; here Shot sends a screenshot to the reply box.</p>
+  <div class="win" data-shot="b">
+    <div class="thead"><span class="title">Fix the settings spacing</span><span class="sp"></span>
+      <span class="btn"><svg><use href="#i-design"/></svg>Design</span><span class="btn on"><svg><use href="#i-dev"/></svg>Devices</span><span class="btn">Changes</span><span class="btn">Ship</span></div>
+    <div class="body">
+      <div data-chat></div>
+      <div class="list">
+        <div class="mrow hd">iOS Simulator</div>
+        <div class="mrow sel"><span class="st"></span>iPhone 17 Pro <small>27.2</small></div>
+        <div class="mrow"><span class="st"></span>iPhone 17e <small>27.2</small></div>
+        <div class="mrow"><span class="st off"></span>iPad Air 13″ <small>Boot</small></div>
+        <div class="mrow hd">Android</div>
+        <div class="mrow"><span class="st off"></span>Pixel 9 <small>Start</small></div>
+        <div class="mrow"><span class="st"></span>Galaxy S25 <small>USB</small></div>
+      </div>
+      <div class="pv">
+        <div class="stage">
+          <div class="dev dark-app" data-phone><div class="scr"></div></div>
+          <div class="panel" style="right:14px;top:120px;width:250px">
+            <h5><svg><use href="#i-lock"/></svg>Permissions · com.acme.shop</h5>
+            <div class="mrow">Location <small>While using</small></div>
+            <div class="mrow">Notifications <span class="tog on"></span></div>
+            <div class="mrow">Camera <span class="tog"></span></div>
+            <div class="mrow">Photos <small>Limited</small></div>
+            <div class="mrow">Contacts <span class="tog"></span></div>
+          </div>
+          <div class="cap">Click to tap · drag to swipe · type to type · ⌘R rotate</div>
+        </div>
+      </div>
+      <div class="rail">
+        <span class="btn"><svg><use href="#i-home"/></svg></span><span class="lbl">Home</span>
+        <span class="btn"><svg><use href="#i-rot"/></svg></span><span class="lbl">Rotate</span>
+        <span class="btn"><svg><use href="#i-cam"/></svg></span><span class="lbl">Shot</span>
+        <span class="btn"><svg><use href="#i-bell"/></svg></span><span class="lbl">Push</span>
+        <span class="btn"><svg><use href="#i-loc"/></svg></span><span class="lbl">Place</span>
+        <span class="btn on"><svg><use href="#i-lock"/></svg></span><span class="lbl">Allow</span>
+        <span class="btn on"><svg><use href="#i-moon"/></svg></span><span class="lbl">Dark</span>
+        <span class="btn"><svg><use href="#i-kbd"/></svg></span><span class="lbl">Keys</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="opt">
+  <h2><span>C</span>Side by side in Design mode</h2>
+  <p>As A, but the stage can show two targets at once: the web app and a device, or iPhone and Android, each with its own bar. For checking one change on two platforms in one look; one target fills the stage when you pick only one.</p>
+  <div class="win" data-shot="c">
+    <div class="thead"><span class="title">Fix the settings spacing</span><span class="sp"></span>
+      <span class="btn on"><svg><use href="#i-design"/></svg>Design</span><span class="btn">Changes</span><span class="btn">Ship</span></div>
+    <div class="body">
+      <div data-chat></div>
+      <div class="pv">
+        <div class="pvbar">
+          <span class="btn ghost"><svg><use href="#i-pin"/></svg>Pin</span><span class="btn ghost"><svg><use href="#i-area"/></svg>Area</span><span class="btn ghost"><svg><use href="#i-draw"/></svg>Draw</span><span class="btn ghost"><svg><use href="#i-cam"/></svg>Shot</span>
+          <span class="sep"></span>
+          <span class="seg"><i>Web</i><i class="on"><svg><use href="#i-phone"/></svg>iPhone 17 Pro</i><i class="on"><svg><use href="#i-phone"/></svg>Pixel 9</i><i>+</i></span>
+          <span class="sp"></span>
+          <span class="btn ghost ic"><svg><use href="#i-rot"/></svg></span><span class="btn ghost ic"><svg><use href="#i-bell"/></svg></span><span class="btn ghost ic"><svg><use href="#i-loc"/></svg></span><span class="btn ghost ic"><svg><use href="#i-lock"/></svg></span><span class="btn ghost ic on"><svg><use href="#i-moon"/></svg></span>
+          <span class="btn"><svg><use href="#i-undock"/></svg>Undock</span>
+        </div>
+        <div class="stage">
+          <div class="dev dark-app" data-phone style="transform:scale(.92)"><div class="scr"></div></div>
+          <div class="dev droid dark-app" data-phone style="transform:scale(.92)"><div class="scr"></div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script>
+  const q = new URLSearchParams(location.search);
+  if (q.get('theme') === 'dark') document.documentElement.dataset.theme = 'dark';
+  const chat = document.getElementById('chat').innerHTML, phone = document.getElementById('phone').innerHTML;
+  document.querySelectorAll('[data-chat]').forEach((n) => (n.outerHTML = chat));
+  document.querySelectorAll('[data-phone] .scr').forEach((s) => (s.innerHTML = phone));
+  // option A: a push arriving and a pin on a row; option B: a touch
+  const a = document.querySelector('[data-shot="a"] .scr');
+  a.insertAdjacentHTML('beforeend', '<div class="toast"><i></i><div><b>Order shipped</b><small>Arrives Tuesday</small></div></div><div class="box" style="left:12px;top:160px;width:254px;height:60px"></div><div class="pin" style="left:252px;top:150px">1</div>');
+  document.querySelector('[data-shot="b"] .scr').insertAdjacentHTML('beforeend', '<div class="touch" style="left:120px;top:250px"></div>');
+  if (q.get('only')) {
+    document.querySelectorAll('section.opt').forEach((s) => { if (!s.querySelector('[data-shot="' + q.get('only') + '"]')) s.remove(); });
+    document.querySelectorAll('.opt > h2, .opt > p').forEach((n) => n.remove());
+    document.querySelector('section.opt').style.padding = '0';
+    document.body.style.margin = '0';
+  }
+</script>
+</body>
+</html>

@@ -4099,6 +4099,7 @@ dependencies = [
  "wisp-copilot",
  "wisp-crew",
  "wisp-cursor",
+ "wisp-devices",
  "wisp-discord",
  "wisp-email",
  "wisp-events",
@@ -4775,6 +4776,44 @@ dependencies = [
  "serde",
  "serde_json",
  "wisp-harness-kit",
+]
+
+[[package]]
+name = "wisp-devices"
+version = "1.0.0-alpha.30"
+dependencies = [
+ "futures",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tokio",
+ "tracing",
+ "wisp-devices-api",
+ "wisp-devices-core",
+ "wisp-kernel",
+ "wisp-proc",
+ "wisp-runtime-api",
+]
+
+[[package]]
+name = "wisp-devices-api"
+version = "1.0.0-alpha.30"
+dependencies = [
+ "serde",
+ "serde_json",
+ "ts-rs",
+ "wisp-kernel",
+]
+
+[[package]]
+name = "wisp-devices-core"
+version = "1.0.0-alpha.30"
+dependencies = [
+ "quick-xml",
+ "serde",
+ "serde_json",
+ "wisp-devices-api",
 ]
 
 [[package]]

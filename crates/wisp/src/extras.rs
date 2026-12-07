@@ -1,5 +1,6 @@
 //! The commands that belong to other parts of wisp, each loaded only when asked:
-//! - `wisp skill [install]`: the agent skill (skills/wisp/SKILL.md, compiled in);
+//! - `wisp skill [install]`: the agent skills (skills/*/SKILL.md, compiled in): `wisp` (hand tasks to agents) and
+//!   `wisp-design` (see and drive the app: Design mode's preview and devices);
 //! - `wisp grid …`: wisp Grid's own binary (apps/grid, `wisp-grid`), beside this one or on PATH;
 //! - `wisp mcp`: the MCP server on stdio, from the mcp plugin;
 //! - `wisp import`: a v1 home into this wisp, through the import command the store's importers serve;
@@ -11,6 +12,8 @@ use crate::client::{CliError, Result};
 use crate::scripted::say;
 
 pub const SKILL: &str = include_str!("../../../skills/wisp/SKILL.md");
+/// Every skill `wisp skill install` writes, by folder name.
+pub const SKILLS: &[(&str, &str)] = &[("wisp", SKILL), ("wisp-design", include_str!("../../../skills/wisp-design/SKILL.md"))];
 pub const GRID_MISSING: &str = "wisp grid is not in this build: it comes with wisp Grid (the wisp-grid binary, apps/grid)";
 
 /// Where each harness looks for skills.
@@ -41,10 +44,12 @@ pub fn skill(sub: Option<&str>, f: &Flags, user_home: &Path, cwd: &Path) -> Resu
         let Some((_, dir)) = targets.iter().find(|(n, _)| *n == a) else {
             return Err(CliError::said(format!("no skill location for {a} (try claude, codex, opencode or all)")));
         };
-        let dir = dir.join("wisp");
-        std::fs::create_dir_all(&dir)?;
-        std::fs::write(dir.join("SKILL.md"), SKILL)?;
-        say(&format!("  ✓ {a}: {}", dir.join("SKILL.md").display()));
+        for (name, text) in SKILLS {
+            let dir = dir.join(name);
+            std::fs::create_dir_all(&dir)?;
+            std::fs::write(dir.join("SKILL.md"), text)?;
+            say(&format!("  ✓ {a}: {}", dir.join("SKILL.md").display()));
+        }
     }
     Ok(())
 }
@@ -88,6 +93,7 @@ mod tests {
     #[test]
     fn skill_is_compiled_in_and_targets_follow_env() {
         assert!(SKILL.contains("wisp"));
+        assert!(SKILLS.iter().all(|(name, text)| text.starts_with(&format!("---\nname: {name}\n"))), "each skill names its folder");
         let none = |_: &str| None;
         let t = skill_targets(Path::new("/u"), None, &none);
         assert_eq!(t[1].1, PathBuf::from("/u/.codex/skills"));

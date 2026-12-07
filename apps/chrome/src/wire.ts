@@ -1,4 +1,4 @@
-// What wisp.browser answers and takes (ADR-0186), field for field as plugins/browser/api/bindings/browser/*.ts
+// What wisp.browser answers and takes (ADR-0189), field for field as plugins/browser/api/bindings/browser/*.ts
 // (camelCase), plus the messages between the extension's own parts (all through chrome.runtime, never postMessage).
 
 export interface ProjectChoice {
