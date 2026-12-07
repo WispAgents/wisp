@@ -1472,6 +1472,10 @@
           "description": "Crew tint: with the crew rail, the task list takes a very light tint of the colour of the member you pick.",
           "type": "boolean"
         },
+        "devices.on": {
+          "description": "Devices: show a live iOS Simulator (Xcode and Node), Android emulator or Android phone (adb) in Design mode; installs serve-sim or scrcpy-server the first time",
+          "type": "boolean"
+        },
         "events.sinks": {
           "description": "Event sinks"
         },

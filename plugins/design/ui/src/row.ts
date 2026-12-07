@@ -29,6 +29,8 @@ export interface TaskView {
   /** its app runs (wisp.terminal's `run` mark) */
   readonly app: boolean;
   readonly preview: PreviewState;
+  /** what wisp.devices keeps on the row (`ext["wisp.devices"]`): the device the stage shows, and the count of shows */
+  readonly device?: { readonly id: string; readonly seq: number };
 }
 
 const NONE: PreviewState = { seq: 0, reload: 0, go: 0 };
@@ -63,6 +65,7 @@ export function taskView(raw: unknown): TaskView | undefined {
   const r = { ...(obj(top['summary']) ?? {}), ...(obj(top['body']) ?? {}), ...top };
   const ext = obj(r['ext']) ?? obj(obj(top['summary'])?.['ext']);
   const term = obj(ext?.['wisp.terminal']);
+  const dev = obj(ext?.['wisp.devices']);
   return {
     title: s(r['title']) ?? '',
     running: r['state'] === 'running',
@@ -70,6 +73,7 @@ export function taskView(raw: unknown): TaskView | undefined {
     turns: n(r['turnCount'] ?? r['turns']),
     app: obj(term?.['run'])?.['running'] === true,
     preview: previewOf(term?.['preview']),
+    ...(dev && n(dev['seq']) > 0 && { device: { id: s(dev['id']) ?? '', seq: n(dev['seq']) } }),
   };
 }
 

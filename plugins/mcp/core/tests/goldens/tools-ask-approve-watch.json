@@ -185,6 +185,78 @@
   }
  },
  {
+  "name": "wisp_device",
+  "description": "Use a phone the user can see: an iOS Simulator, an Android emulator or an Android phone on this computer, live in wisp's Design mode beside your chat (the user taps on it too, and their pins on it come back as their next message with the element and a screenshot). Use it to try the mobile app you're working on: show puts the device on this task's stage, screenshot saves a PNG of the screen (open the file to see it), ui lists the screen's elements (words, ids, places), tap presses a place or an element by its words, swipe drags, type types into the focused field, key presses Enter, Backspace, arrows…, button presses home, back (Android), lock, volumeUp…; rotate, appearance (light or dark), location (lat,lng), push (a test push: its JSON), permission (grant, revoke or reset a service for an app), url (open a link or deep link), launch (an app) and apps change or read the device; logs reads its recent errors, or an app's log. Places are in the units ui gives (points on iOS, pixels on Android). Without device: this task's device, or the only one on. Devices is off unless the user switched it on (Settings).",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "action": {
+     "type": "string",
+     "enum": [
+      "list",
+      "boot",
+      "show",
+      "screenshot",
+      "ui",
+      "tap",
+      "swipe",
+      "type",
+      "key",
+      "button",
+      "rotate",
+      "appearance",
+      "location",
+      "push",
+      "permission",
+      "url",
+      "launch",
+      "apps",
+      "logs"
+     ],
+     "description": "What to do (default list)."
+    },
+    "device": {
+     "type": "string",
+     "description": "The device's id from list (ios:<udid>, android:<serial>, avd:<name>)."
+    },
+    "x": {
+     "type": "number",
+     "description": "tap, swipe: where, in ui units."
+    },
+    "y": {
+     "type": "number"
+    },
+    "x2": {
+     "type": "number",
+     "description": "swipe: where it ends."
+    },
+    "y2": {
+     "type": "number"
+    },
+    "label": {
+     "type": "string",
+     "description": "tap: an element's words or id (as ui lists it) instead of x,y."
+    },
+    "value": {
+     "type": "string",
+     "description": "type: the text. key: Enter, Backspace, Tab, Escape, ArrowUp… button: home, back, lock, volumeUp, volumeDown. appearance: light or dark. location: lat,lng (empty clears it on iOS). push: its JSON ({\"aps\":{\"alert\":{\"title\":\"Hi\",\"body\":\"…\"}}}). permission: grant, revoke or reset. url: the link."
+    },
+    "app": {
+     "type": "string",
+     "description": "push, permission, launch, logs: the app's bundle id or package name (apps lists them)."
+    },
+    "service": {
+     "type": "string",
+     "description": "permission: camera, microphone, location, contacts, photos, calendar, notifications, motion, …"
+    },
+    "ms": {
+     "type": "number",
+     "description": "tap: hold this long (a long press). swipe: how long it takes (default 300)."
+    }
+   }
+  }
+ },
+ {
   "name": "wisp_watch",
   "description": "Let the user watch your work while you do it, instead of waiting for your answer: put up a page beside this task in wisp and keep it current as you go. Worth it for long or many-step work the user would like to follow (a migration across many files, a test or benchmark run, a crawl, a data job, a design taking shape); not for quick tasks or plain questions. You decide what the page shows and how: a progress bar and a checklist, a table filling in, a chart, a diagram growing. Two ways: a page you write that draws your progress, or the real thing running (the app you are building, on its dev server). action \"open\": html (one self-contained page: inline CSS and JS; scripts, styles and fonts from https CDNs are fine; no fetch, no relative files), path (an .html file you wrote, read again on \"reload\"), or url (a running app, e.g. http://localhost:5173: start its dev server first, in the background), a title, and optionally run: { command, cwd, note }, how the user runs or checks the thing themselves (shown under the page). The page uses wisp's theme as CSS variables (var(--ink), var(--muted), var(--line), var(--accent), var(--good), var(--bad), var(--surface), var(--sans), var(--mono)) and gets your data with wisp.on('state', (s) => draw(s)) (called with the last state at once, then on every update; wisp.state is the last one). action \"state\": state (JSON, up to 64 KB: what the page draws now; merge: true merges it into the last one), caption optional. Send it after each meaningful step, not on every keystroke. action \"caption\": one line on what you are doing now. With a url: action \"navigate\" with path (\"/settings\") or url shows the page you just changed; \"reload\" when hot reload missed it; \"state\" is for your own page only. action \"reload\": after you edited the page. action \"close\": when the work is done (the page stays, with its last state; a url keeps showing while its server runs).",
   "inputSchema": {
