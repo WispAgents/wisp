@@ -149,7 +149,7 @@ launches a process or calls out (`plugins/acp/host/src/ops.rs` `env_for`, `plugi
 
 An agent's capability set reaches one new write, `secrets.ask` (permission `ask:secret`, under the `ask:*` agents
 already have): it files the request the user answers on the card, and gives the agent nothing by itself. The list as it
-stands after this ADR:
+stands after this ADR (with ADR-0184's `runtime.agent.message`, which merged first):
 
 ```agent-writes
 connectors.call
@@ -191,6 +191,7 @@ machines.route
 machines.send
 machines.uncarry
 mcp.rpc
+runtime.agent.message
 runtime.agent.tag
 runtime.agent.task
 runtime.agent.watch
