@@ -4,6 +4,7 @@ import { createSignal, For, onCleanup, Show, type JSX } from 'solid-js';
 import type { PluginClient } from '@wisp/client';
 import { Button, englishT, Inline, SettingsGroup, SettingsRow, SwitchSetting, timeLabel, useSignal, type SettingSource } from '@wisp/ui';
 import { t } from '../i18n.ts';
+import '../i18n/lazy.ts';
 import { fromRow, onOff } from '../source.ts';
 import { allow, asking, deny, KIND, paired, revoke, SETTING, TOPIC, type PairRow } from '../types.ts';
 

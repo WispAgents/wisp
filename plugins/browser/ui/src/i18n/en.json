@@ -1,19 +1,3 @@
 {
-  "browser.pane": "Chrome",
-  "browser.on.title": "wisp for Chrome",
-  "browser.on.description": "Point at anything on a web page and start a task from it",
-  "browser.install.title": "Add it to Chrome",
-  "browser.install.description": "Load apps/chrome/dist in chrome://extensions (Developer mode → Load unpacked), then press its icon or ⌥⇧W on any page",
-  "browser.install.open": "Open extensions",
-  "browser.paired": "Paired browsers",
-  "browser.paired.none": "None yet: press the wisp icon in Chrome to pair it",
-  "browser.paired.used": "Last used {when}",
-  "browser.paired.never": "Paired, not used yet",
-  "browser.remove": "Remove",
-  "browser.removeTitle": "Remove {name}: it can no longer start tasks",
-  "browser.ask.title": "{name} wants to start tasks",
-  "browser.ask.body": "Code {code}. Allow it only if Chrome shows the same code.",
-  "browser.ask.allow": "Allow",
-  "browser.ask.deny": "Deny",
-  "browser.ask.waiting": "Waiting for Chrome to connect…"
+  "browser.pane": "Chrome"
 }

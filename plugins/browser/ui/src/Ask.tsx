@@ -4,6 +4,7 @@ import { createSignal, For, onCleanup, type JSX } from 'solid-js';
 import type { ExtensionProps } from '@wisp/shell';
 import { Button, Callout, Inline, useSignal } from '@wisp/ui';
 import { t } from './i18n.ts';
+import './i18n/lazy.ts';
 import { allow, asking, deny, KIND, TOPIC, type PairRow } from './types.ts';
 
 export default function Ask(props: ExtensionProps): JSX.Element {
