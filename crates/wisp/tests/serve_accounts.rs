@@ -250,7 +250,10 @@ async fn recheck_finds_harnesses_again_on_every_online_machine() {
     })
     .await;
     // grok goes from b; a's Re-check finds that over there, not only here
-    std::fs::remove_file(db.join("bin").join(format!("grok{}", std::env::consts::EXE_SUFFIX))).unwrap();
+    // renamed aside, not deleted: on Windows b's probe of grok.exe can still be exiting, and a running program can't
+    // be deleted (os error 5) but can be renamed (as change_codex does, #1082)
+    let grok_bin = db.join("bin").join(format!("grok{}", std::env::consts::EXE_SUFFIX));
+    std::fs::rename(&grok_bin, grok_bin.with_extension("gone")).unwrap();
     let here = a.cmd("accounts.recheck", Value::Null).await;
     assert!(
         here.as_array().is_some_and(|l| l.iter().any(|h| h["id"] == "grok" && h["available"] == true)),
