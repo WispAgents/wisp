@@ -1,52 +1,35 @@
 // The @ and / menus of a prompt box (v1 composer.js mention and slash menus): what the host offers for what's typed
 // after the trigger, at the caret's line: over it (the reply box) or under it (New task), flipped to stay on screen, ↑/↓ to move, ↵ or Tab to pick, Esc to close.
 // The host owns the list and what a pick does; the kit draws it and routes the keys.
-import { createEffect, onCleanup, Show, type JSX } from 'solid-js';
+import { createEffect, onCleanup, onMount, Show, type JSX } from 'solid-js';
 import { SuggestList } from './SuggestList.tsx';
 import type { PromptSuggest } from './suggest-keys.ts';
-import { caretBox, placeSuggest, seenBox } from './suggest-place.ts';
 
 export function PromptSuggestList(props: { readonly suggest: PromptSuggest | undefined; readonly place: 'above' | 'below' }): JSX.Element {
   return (
     <Show when={props.suggest && props.suggest.items.length > 0 && props.suggest}>
       {(s) => {
         let el!: HTMLDivElement;
-        // at the caret's line, inside what's seen (suggest-place.ts: the screen less the keyboard and what clips the box): again on each keystroke (a new suggest), a scroll
-        // of the box, and a resize of the window or the visual viewport (a phone's keyboard coming up)
-        const place = (): void => {
-          const parent = el.offsetParent;
-          const box = parent?.querySelector('textarea');
-          if (!parent || !box) return;
-          const p = placeSuggest({
-            caret: caretBox(box, box.selectionEnd),
-            parent: parent.getBoundingClientRect(),
-            view: seenBox(el),
-            width: el.offsetWidth,
-            want: props.place,
-          });
-          el.style.setProperty('--ps-x', `${p.x}px`);
-          el.style.setProperty('--ps-y', `${p.y}px`);
-          el.style.setProperty('--ps-max', `${p.max}px`);
-          el.dataset['dir'] = p.dir;
-        };
-        createEffect(() => {
-          s();
-          place();
-        });
-        const on = (): void => place();
+        // at the caret's line, inside what's seen (suggest-place.ts, loaded with the first menu, off the first screen;
+        // hidden until placed): again on each keystroke (a new suggest), a scroll of the box, and a resize of the window
+        // or the visual viewport (a phone's keyboard coming up)
         const box = (): HTMLTextAreaElement | null | undefined => el.offsetParent?.querySelector('textarea');
-        queueMicrotask(() => box()?.addEventListener('scroll', on));
-        window.addEventListener('resize', on);
-        window.visualViewport?.addEventListener('resize', on);
-        window.visualViewport?.addEventListener('scroll', on);
-        onCleanup(() => {
-          box()?.removeEventListener('scroll', on);
-          window.removeEventListener('resize', on);
-          window.visualViewport?.removeEventListener('resize', on);
-          window.visualViewport?.removeEventListener('scroll', on);
+        const place = (): void =>
+          void import('./suggest-place.ts').then(({ caretBox, placeSuggest, seenBox }) => {
+            const t = box();
+            if (!t) return;
+            const p = placeSuggest({ caret: caretBox(t, t.selectionEnd), parent: el.offsetParent!.getBoundingClientRect(), view: seenBox(el), width: el.offsetWidth, want: props.place });
+            el.style.cssText = `left:${p.x}px;top:${p.y}px;--ps-max:${p.max}px${p.dir === 'up' ? ';translate:0 -100%' : ''}`;
+          });
+        createEffect(() => (s(), place()));
+        onMount(() => {
+          const v = window.visualViewport;
+          const on = [box(), window, v, v];
+          on.forEach((t, i) => t?.addEventListener(i % 3 ? 'resize' : 'scroll', place));
+          onCleanup(() => on.forEach((t, i) => t?.removeEventListener(i % 3 ? 'resize' : 'scroll', place)));
         });
         return (
-          <div data-kit="prompt-suggest" data-place={props.place} ref={el}>
+          <div data-kit="prompt-suggest" ref={el} style={{ visibility: 'hidden' }}>
             <SuggestList id={s().id} aria-label={s().label} items={s().items} active={s().active} onPick={s().onPick} onActive={s().onActive} part="composer.suggest" />
           </div>
         );

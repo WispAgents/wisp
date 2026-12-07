@@ -49,57 +49,44 @@ export function placeSuggest(o: {
   return { x: Math.round(left - parent.left), y: Math.round(line - parent.top), dir, max: Math.max(0, dir === 'down' ? below : above) };
 }
 
-/** The text box's CSS that decides where its text wraps, copied onto the measuring copy. */
-const MIRRORED = [
-  'boxSizing', 'width', 'borderTopWidth', 'borderRightWidth', 'borderBottomWidth', 'borderLeftWidth',
-  'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'fontFamily', 'fontSize', 'fontWeight', 'fontStyle',
-  'fontVariant', 'fontStretch', 'letterSpacing', 'wordSpacing', 'lineHeight', 'textTransform', 'textIndent', 'tabSize',
-  'whiteSpace', 'wordBreak', 'overflowWrap',
-] as const;
-
-/** Where the caret of a text box is: an invisible copy of the box with the text up to the caret, then a mark. Read only
- * while a menu is open (one layout per keystroke there, none elsewhere). */
+/** Where the caret of a text box is: an invisible copy of the box (all its computed style) with the text up to the caret,
+ * then a mark. Read only while a menu is open (one layout per keystroke there, none elsewhere). */
 export function caretBox(box: HTMLTextAreaElement, at: number): CaretBox {
   const css = getComputedStyle(box);
   const copy = document.createElement('div');
-  for (const k of MIRRORED) copy.style[k] = css[k];
-  copy.style.position = 'absolute';
-  copy.style.visibility = 'hidden';
-  copy.style.top = '0';
-  copy.style.left = '-9999px';
-  copy.style.overflow = 'hidden';
-  copy.style.whiteSpace = 'pre-wrap';
-  copy.textContent = box.value.slice(0, at);
+  for (const k of css) copy.style.setProperty(k, css.getPropertyValue(k));
+  copy.style.cssText += ';position:absolute;visibility:hidden;top:0;left:-9999px;height:auto;white-space:pre-wrap';
   const mark = document.createElement('span');
   mark.textContent = '\u200b';
-  copy.append(mark);
+  copy.append(box.value.slice(0, at), mark);
   document.body.append(copy);
   const r = box.getBoundingClientRect();
-  // offsets count from inside the copy's border; the box's rect from outside its own
+  // offsets count from inside the copy's border, the box's rect from outside its own; a caret scrolled out of the box
+  // stays at its edge
   const x = r.left + box.clientLeft + mark.offsetLeft - box.scrollLeft;
+  const y = (v: number): number => Math.max(r.top, Math.min(v, r.bottom));
   const top = r.top + box.clientTop + mark.offsetTop - box.scrollTop;
-  const lh = mark.offsetHeight || Number.parseFloat(css.lineHeight) || Number.parseFloat(css.fontSize) * 1.4;
+  const lh = mark.offsetHeight;
   copy.remove();
-  // a caret scrolled out of the box stays at the box's edge
-  const clampY = (y: number): number => Math.max(r.top, Math.min(y, r.bottom));
-  return { x: Math.min(x, r.right), top: clampY(top), bottom: clampY(top + lh) };
+  return { x: Math.min(x, r.right), top: y(top), bottom: y(top + lh) };
 }
 
 /** What the user can see of a menu inside `from`: the visual viewport (a phone's keyboard and pinch zoom shrink it),
  * cut by every ancestor that clips (a scrolling task body clips the reply box's menu at its top), in page coordinates. */
 export function seenBox(from: Element): ViewBox {
   const v = window.visualViewport;
-  let box: ViewBox = v ? { left: v.offsetLeft, top: v.offsetTop, right: v.offsetLeft + v.width, bottom: v.offsetTop + v.height } : { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
-  for (let n = from.parentElement; n && n !== document.body; n = n.parentElement) {
-    const css = getComputedStyle(n);
-    if (css.overflowX === 'visible' && css.overflowY === 'visible') continue;
+  let box: ViewBox = v ? { left: v.offsetLeft, top: v.offsetTop, right: v.offsetLeft + v.width, bottom: v.offsetTop + v.height } : { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
+  for (let n = from.parentElement; n; n = n.parentElement) {
+    if (getComputedStyle(n).overflow === 'visible') continue;
     const r = n.getBoundingClientRect();
-    box = clip(box, { left: r.left + n.clientLeft, top: r.top + n.clientTop, right: r.left + n.clientLeft + n.clientWidth, bottom: r.top + n.clientTop + n.clientHeight });
+    const left = r.left + n.clientLeft;
+    const top = r.top + n.clientTop;
+    box = clip(box, { left, top, right: left + n.clientWidth, bottom: top + n.clientHeight });
   }
   return box;
 }
 
-/** Two boxes' overlap (an empty one stays where `a` is, zero-sized). */
+/** Two boxes' overlap (none: zero-sized where `a` is). */
 export function clip(a: ViewBox, b: ViewBox): ViewBox {
   const left = Math.max(a.left, b.left);
   const top = Math.max(a.top, b.top);

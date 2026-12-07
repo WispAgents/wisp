@@ -39,15 +39,9 @@
   [data-kit='file-chip'][data-status='failed'] { border-color: color-mix(in srgb, var(--bad) 55%, var(--line)); color: var(--bad); }
   /* the @ and / menus of a prompt box: over the reply box, under New task's (v1 .mention-menu) */
   [data-kit='mn-wrap'], [data-kit='prompt-wrap'] { position: relative; }
-  /* at the caret's line (PromptSuggest.tsx sets --ps-x/-y/-max from suggest-place.ts), never past the seen screen */
-  [data-kit='prompt-suggest'] {
-    position: absolute; left: var(--ps-x, 0); top: var(--ps-y, 0); z-index: var(--z-menu);
-    width: min(var(--size-menu-max), calc(100vw - var(--space-7)));
-  }
-  [data-kit='prompt-suggest'][data-dir='up'] { translate: 0 -100%; }
-  [data-kit='prompt-suggest'] > [data-kit='menu'] {
-    position: static; width: 100%; max-width: none; max-height: min(var(--size-sheet-max), var(--ps-max, var(--size-sheet-max))); overflow-y: auto;
-  }
+  /* at the caret's line, never past the seen screen: PromptSuggest.tsx places it */
+  [data-kit='prompt-suggest'] { position: absolute; z-index: var(--z-menu); width: max-content; }
+  [data-kit='prompt-suggest'] > [data-kit='menu'] { position: static; max-height: min(var(--size-sheet-max), var(--ps-max)); overflow-y: auto; }
   /* files over a prompt box: it says it takes them (v1 .composer.drop) */
   [data-kit='reply-box'][data-drop], [data-kit='launcher'][data-drop] { outline: var(--size-ring) dashed var(--accent); outline-offset: var(--size-ring); background: color-mix(in srgb, var(--accent) 5%, var(--surface)); }
 
