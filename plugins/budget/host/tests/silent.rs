@@ -103,6 +103,15 @@ async fn settle() {
     tokio::time::sleep(std::time::Duration::from_millis(40)).await;
 }
 
+/// The watch's look runs on its own task: wait (real time) until it has acted, not a fixed settle.
+async fn until(what: &str, ok: impl Fn() -> bool) {
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while !ok() {
+        assert!(std::time::Instant::now() < end, "never: {what}");
+        settle().await;
+    }
+}
+
 /// Minute by minute: the watch looks once a minute.
 async fn minutes(clock: &FakeClock, n: u64) {
     for _ in 0..n {
@@ -155,9 +164,8 @@ async fn with_stop_after_an_hour_a_silent_run_is_stopped_and_the_phone_hears_why
     weekly(&k, 0.10).await;
     start(&k).await;
     minutes(&clock, 61).await;
-    assert_eq!(*seen.stopped.lock().unwrap(), ["t1"]);
-    let notes = seen.notes.lock().unwrap().clone();
-    assert!(notes.iter().any(|n| n.1 == "Stopped after 1 h silent"), "{notes:?}");
+    until("the phone hears why", || seen.notes.lock().unwrap().iter().any(|n| n.1 == "Stopped after 1 h silent")).await;
+    assert_eq!(seen.stopped.lock().unwrap().clone(), ["t1"]);
     minutes(&clock, 5).await;
     assert_eq!(seen.stopped.lock().unwrap().len(), 1, "stopped once");
 }
