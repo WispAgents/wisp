@@ -464,7 +464,8 @@ export function HomeView(props: { readonly onBack?: () => void }): JSX.Element {
   const cardsSaved = useSignal(() => Number(shell.client.settings.get('shell.home.cardsHeight')() ?? 0));
   const cardsH = (): number => (cardsExt().length ? cardsSaved() : 0);
   // the list's own rules (saved for later, Scheduled, a subagent's run: not here), asking first, so Home agrees with it
-  const needs = createMemo(() => homeNeeds(sessions()));
+  // and the list's project pick, so Home's count is the sidebar's
+  const needs = createMemo(() => homeNeeds(sessions(), { ids: parsePick(listFilter()), projects: projects() }));
   // the @ and / menus (plugins' prompt sources), New task's own
   // @ offers the Run on computer's tasks (its own mentions are the ones it reads: new1); the mentions are kept beside
   // the draft, so a reload still sends them (doc25a)

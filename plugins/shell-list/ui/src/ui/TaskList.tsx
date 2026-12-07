@@ -13,9 +13,7 @@ import { copyId, setUnread, toggleArchived, toggleDone, toggleForLater, togglePi
 import { flatOpen, flatten, foldedKeys, itemKey, sectionGroups, taskKeys, type Item } from '../model/flat.ts';
 import { pickOf } from '../model/sections.ts';
 import { createPull } from '../model/pull.ts';
-import { rowMenu } from '../model/menu.ts';
 import { anyShowsDone } from '../model/row.ts';
-import { menuEntryOf } from '@wisp/shell';
 import { flatSession } from '../model/wire.ts';
 import { useShell } from '../shell.ts';
 import { KIND, type Session, type SessionRow } from '../types.ts';
@@ -115,7 +113,16 @@ function ListBody(): JSX.Element {
   // on touch, Mark done keeps a column of its own only while some row on the list shows it (v1 feed.js has-quick)
   const doneColumn = createMemo(() => !env.swipes && anyShowsDone(shownRows(items()), (k) => env.rowCtx(k as EntityKey)));
   const plugins = useSignal(env.shell.extensions('shell.row:menu'));
-  const menu = useDerived<MenuEntry[]>(() => menuFor(env, plugins()));
+  // the row menu's code (its sections, words and what plugins attach) loads after the first screen draws, or as a row
+  // is pressed before that (with the kit's menu machine, which loads then too): the list draws without it (ADR-0185 §2)
+  const [rowMenu, setRowMenu] = createSignal<typeof import('./row-menu.ts')>();
+  const loadMenu = (): void => void import('./row-menu.ts').then(setRowMenu);
+  if (env.shell.afterFirstScreen) env.shell.afterFirstScreen(loadMenu);
+  else loadMenu();
+  createEffect(() => {
+    if (env.menuFor() !== undefined && !rowMenu()) loadMenu();
+  });
+  const menu = useDerived<MenuEntry[]>(() => rowMenu()?.menuFor(env, plugins()) ?? []);
   // the shown computers' list topics landed (this run, or saved whole at the last): an empty list is then really empty;
   // All waits for each online computer too, which the phone starts watching only then (R2-05)
   const landed = new Map<string, () => boolean>();
@@ -170,6 +177,7 @@ function ListBody(): JSX.Element {
         <ContextMenu
           items={menu()}
           onSelect={(v) => pick(env, v, plugins())}
+          onWarm={loadMenu}
           // the phone apps: Select first in a row's long-press menu enters the list's selection mode with that row
           {...(env.swipes && env.shell.listSelect && { onSelectMode: () => env.shell.listSelect?.start(env.menuFor()) })}
           part="list.menu"
@@ -274,18 +282,6 @@ function ProjectGroupHead(props: { readonly id: string }): JSX.Element {
 }
 
 const sessionOf = (env: ListEnv, key: EntityKey): Session | undefined => env.client.entities.peek<Session>(KIND.session, key) as Session | undefined;
-
-/** The open row's menu: the list's actions, and what plugins attached to shell.row:menu. It reads the row tracked
- *  (built in a useDerived): after Save for later or Archive it says Unsave / Unarchive at once (QA round 1 #7). */
-export function menuFor(env: ListEnv, plugins: readonly ResolvedExtension[]): MenuEntry[] {
-  const key = env.menuFor();
-  const s = key === undefined ? undefined : (env.client.entities.row<Session>(KIND.session, key)() as Session | undefined);
-  if (!key || !s) return [];
-  // as the list reads it: summary and body flat (branch, toShip, pr…), its key in `id`
-  const session = (): { id: string; agent: string } => ({ ...flatSession(s), id: key });
-  const shown = plugins.filter((x) => x.def.bar && (x.def.if?.({ client: env.client, config: x.config, session }) ?? true));
-  return rowMenu({ s, t: env.shell.t, plugins: shown.map((x) => menuEntryOf(x, { client: env.client, config: x.config, session }, env.shell.t, env.keys)), keys: env.keys });
-}
 
 /** A choice in the row menu. */
 function pick(env: ListEnv, value: string, plugins: readonly ResolvedExtension[]): void {
