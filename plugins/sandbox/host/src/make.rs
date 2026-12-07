@@ -209,7 +209,9 @@ async fn seed(ctx: &Ctx, call: &Call, machine: &str, cwd: Option<&str>, apart: b
         // (2 MB at most): only the seed's own args go through `machines.route`
         Some(c) => {
             let key = format!("seed-{}", wisp_kernel::ids::uuid7());
-            let sent = calls::send(ctx, call, machine, c, &key).await?;
+            // a grid box takes each part whole, as it always did; a BYOC one in chunks (ADR-0192 §3.4)
+            let chunked = held(ctx, call).await.iter().any(|h| h.machine == machine && !h.destination.is_empty());
+            let sent = calls::send(ctx, call, machine, c, &key, chunked).await?;
             api::SeedArgs {
                 name: if apart { core::seed_folder(c, &key) } else { core::name_of(c) },
                 key: sent.key,
@@ -217,6 +219,10 @@ async fn seed(ctx: &Ctx, call: &Call, machine: &str, cwd: Option<&str>, apart: b
                 origin: sent.origin,
                 author_name: sent.author_name,
                 author_email: sent.author_email,
+                bundle_parts: sent.bundle_parts,
+                bundle_sha256: sent.bundle_sha256,
+                patch_parts: sent.patch_parts,
+                patch_sha256: sent.patch_sha256,
                 ..api::SeedArgs::default()
             }
         }

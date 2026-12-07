@@ -12,6 +12,13 @@ use ts_rs::TS;
 /// The biggest bundle sent (v1 relay `MAX_PATCH`); a far side's upload route takes a little more.
 pub const MAX_CARRY: usize = 256 * 1024 * 1024;
 
+/// The biggest chunk a chunked upload sends, and the smallest (ADR-0192 §3.4): a proxy in front of the far side
+/// (Cloudflare 100 MB, Cloud Run 32 MiB) refuses one big body, and too many tiny ones would be slow.
+pub const MAX_CHUNK: usize = 64 * 1024 * 1024;
+pub const MIN_CHUNK: usize = 1024 * 1024;
+/// What a sandbox-http machine is sent in (ADR-0192 §3.4).
+pub const SANDBOX_CHUNK: usize = 16 * 1024 * 1024;
+
 /// `machines.send` (ADR-0060): the folder `cwd` here packed (as `machines.carry` packs it) and uploaded raw to
 /// `/api<to>/<key>/bundle` and `/api<to>/<key>/patch` on machine `id`; nothing is taken in there.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -26,6 +33,11 @@ pub struct SendArgs {
     /// every ref in the bundle (a sandbox's project), not only HEAD and its branch
     #[serde(default)]
     pub all: bool,
+    /// send each part as numbered chunks of at most this many bytes (`/api<to>/<key>/<part>/<index>`), clamped to
+    /// [`MIN_CHUNK`]..[`MAX_CHUNK`]; none: each part in one request (ADR-0192 §3.4)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional, type = "number")]
+    pub chunk_bytes: Option<usize>,
 }
 
 /// What the far side needs to take the upload in.
@@ -42,6 +54,24 @@ pub struct Sent {
     pub origin: String,
     pub author_name: String,
     pub author_email: String,
+    /// a chunked send: how many chunks each part went in, and each part's SHA-256 (hex) for the far side to check
+    #[serde(default, skip_serializing_if = "is_zero")]
+    #[ts(as = "Option<u32>", optional)]
+    pub bundle_parts: u32,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[ts(as = "Option<String>", optional)]
+    pub bundle_sha256: String,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    #[ts(as = "Option<u32>", optional)]
+    pub patch_parts: u32,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[ts(as = "Option<String>", optional)]
+    pub patch_sha256: String,
+}
+
+#[allow(clippy::trivially_copy_pass_by_ref)] // serde's skip_serializing_if hands a reference
+fn is_zero(n: &u32) -> bool {
+    *n == 0
 }
 
 /// A delegate's work on another machine, taken back from here: lead `lead`'s delegate on machine `id` goes, its task

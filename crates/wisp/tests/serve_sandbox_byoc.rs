@@ -79,6 +79,17 @@ async fn until(what: &str, secs: u64, mut f: impl AsyncFnMut() -> Option<Value>)
 async fn a_sandbox_provider_creates_claims_seeds_runs_and_drops_without_a_grid_account() {
     let dir = temp("serve-byoc");
     let proj = dir.join("proj");
+    // 20 MB that doesn't compress, committed: the bundle goes up in two 16 MiB chunks (ADR-0192 §3.4)
+    let mut x = 0x2545_f491_4f6c_dd1d_u64;
+    let big: Vec<u8> = (0..20 << 20)
+        .map(|_| {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            x.to_le_bytes()[0]
+        })
+        .collect();
+    std::fs::write(proj.join("assets.bin"), &big).unwrap();
     git(&proj, &["init", "-q", "-b", "main"]);
     git(&proj, &["add", "."]);
     git(&proj, &["-c", "user.name=T", "-c", "user.email=t@e", "commit", "-qm", "first"]);
@@ -151,6 +162,11 @@ async fn a_sandbox_provider_creates_claims_seeds_runs_and_drops_without_a_grid_a
     assert!(cwd.starts_with(&engine_dir), "it ran in the box's own home: {cwd}");
     let patch = via("sandbox.patch", json!({ "cwd": cwd })).await;
     assert_eq!(patch["ok"], true, "the project came in through a seed: {patch}");
+    assert_eq!(std::fs::read(Path::new(&cwd).join("assets.bin")).unwrap(), big, "the chunked file came whole");
+    let seeds = std::fs::read_to_string(engine.join("argv.log")).unwrap_or_default();
+    let incoming: Vec<_> =
+        std::fs::read_dir(Path::new(&cwd).parent().unwrap().parent().unwrap().join(".sandbox/incoming")).map(|d| d.flatten().count()).into_iter().collect();
+    assert!(!seeds.is_empty() && incoming.iter().all(|n| *n <= 2), "chunks joined and gone: {incoming:?}");
 
     // listed with its destination; the engine was never handed a secret
     let info = api.cmd("sandbox.info", json!({})).await;

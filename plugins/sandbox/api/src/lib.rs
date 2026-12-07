@@ -155,6 +155,20 @@ pub struct SeedArgs {
     #[serde(default)]
     #[ts(as = "Option<String>", optional)]
     pub author_email: String,
+    /// with `key`, a chunked upload (ADR-0192 §3.4): how many chunks each part came in, and each part's SHA-256 (hex),
+    /// checked once they're joined; 0: the part came whole (`/<key>/<part>`)
+    #[serde(default, skip_serializing_if = "is_zero")]
+    #[ts(as = "Option<u32>", optional)]
+    pub bundle_parts: u32,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[ts(as = "Option<String>", optional)]
+    pub bundle_sha256: String,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    #[ts(as = "Option<u32>", optional)]
+    pub patch_parts: u32,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[ts(as = "Option<String>", optional)]
+    pub patch_sha256: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

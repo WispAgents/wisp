@@ -333,6 +333,17 @@ pub fn upload_name(key: &str, part: &str) -> Option<String> {
     matches!(part, "bundle" | "patch").then(|| format!("{k}.{part}"))
 }
 
+/// The most chunks one part may come in: 256 MB in 1 MB chunks, with room (ADR-0192 §3.4).
+pub const MAX_PARTS: u32 = 1024;
+
+/// One chunk of a chunked upload (`POST /api/sandbox/seed/<key>/<part>/<index>`): its file in `~/.sandbox/incoming`.
+pub fn chunk_name(key: &str, part: &str, index: &str) -> Option<String> {
+    let i: u32 = index.parse().ok().filter(|i| *i < MAX_PARTS)?;
+    // `007` and `7` would be one chunk written twice: only the plain number
+    (i.to_string() == index).then_some(())?;
+    upload_name(key, part).map(|n| format!("{n}.{i}"))
+}
+
 /// The git commands that unpack it in the sandbox, in `home/code`: clone the bundle, check out the branch it was on,
 /// keep its origin and author. The uncommitted patch is applied after (`git apply`), when there is one. The copy keeps
 /// `core.autocrlf=false` in its config, so its files are byte for byte what was committed whatever the box's git says.
@@ -467,6 +478,16 @@ fn token_read(out: &str) -> Option<(String, bool)> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn a_chunk_is_named_by_its_upload_and_a_plain_index() {
+        assert_eq!(chunk_name("seed-1", "bundle", "0").as_deref(), Some("seed-1.bundle.0"));
+        assert_eq!(chunk_name("seed-1", "patch", "1023").as_deref(), Some("seed-1.patch.1023"));
+        for (part, i) in [("bundle", "1024"), ("bundle", "07"), ("bundle", "-1"), ("bundle", "x"), ("bundle", ""), ("etc", "0")] {
+            assert_eq!(chunk_name("k", part, i), None, "{part}/{i}");
+        }
+        assert_eq!(chunk_name("../../x", "bundle", "0").as_deref(), Some("------x.bundle.0"), "no path out of incoming");
+    }
 
     fn m(id: &str, data: Value) -> Value {
         json!({ "id": id, "data": data })
