@@ -5,6 +5,8 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+pub mod dest;
+
 /// A launch that never got its task goes after this long (v1).
 pub const PENDING_MS: i64 = 30 * 60_000;
 /// How often the sweep runs.
@@ -58,6 +60,10 @@ pub struct Held {
     /// when its machine was added here (ms): an owner never written, or a job's never named, goes [`PENDING_MS`]
     /// after this
     pub added: i64,
+    /// the destination it runs on (`data.destination`, ADR-0192); empty: the grid
+    pub destination: String,
+    /// the provider's own handle for it (`data.remote`: a container id); empty on the grid
+    pub remote: String,
 }
 
 /// The sandboxes among `machines.list`'s rows (the ones with `data.sandbox`).
@@ -78,6 +84,8 @@ pub fn held(machines: &[Value]) -> Vec<Held> {
                 kept: data.get("kept").and_then(Value::as_bool).unwrap_or(false),
                 state: m.get("state").and_then(Value::as_str).unwrap_or_default().to_owned(),
                 added: m.get("addedAt").and_then(Value::as_i64).unwrap_or_default(),
+                destination: data.get("destination").and_then(Value::as_str).unwrap_or_default().to_owned(),
+                remote: data.get("remote").and_then(Value::as_str).unwrap_or_default().to_owned(),
             })
         })
         .collect()
@@ -94,6 +102,9 @@ pub struct Listed {
     pub owner: Value,
     pub state: String,
     pub elsewhere: bool,
+    /// the destination that holds it (ADR-0192), and its provider; empty: the grid
+    pub destination: String,
+    pub provider: String,
 }
 
 /// The list Settings shows: every sandbox a machine here keeps (its owner and state as they are here), then each one
@@ -112,12 +123,14 @@ pub fn listed(machines: &[Value], grid: Option<&[Value]>) -> Vec<Listed> {
                 owner: data.get("owner").cloned().unwrap_or(Value::Null),
                 state: s("state"),
                 elsewhere: false,
+                destination: data.get("destination").and_then(Value::as_str).unwrap_or_default().to_owned(),
+                provider: data.get("provider").and_then(Value::as_str).unwrap_or_default().to_owned(),
             })
         })
         .collect();
     for g in grid.unwrap_or_default() {
         let Some(id) = g.get("id").and_then(Value::as_str).filter(|id| !id.is_empty()) else { continue };
-        if out.iter().any(|l| l.sandbox == id) {
+        if out.iter().any(|l| l.sandbox == id && l.destination.is_empty()) {
             continue;
         }
         let name = g.get("name").and_then(Value::as_str).filter(|n| !n.is_empty()).unwrap_or(id).to_owned();
@@ -128,6 +141,8 @@ pub fn listed(machines: &[Value], grid: Option<&[Value]>) -> Vec<Listed> {
             owner: Value::Null,
             state: String::new(),
             elsewhere: true,
+            destination: String::new(),
+            provider: String::new(),
         });
     }
     out

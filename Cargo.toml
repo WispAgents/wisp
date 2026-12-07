@@ -67,6 +67,7 @@ wisp-goal-tui = { path = "plugins/goal/tui" }
 wisp-history-core = { path = "plugins/history/core" }
 wisp-sandbox-api = { path = "plugins/sandbox/api" }
 wisp-sandbox-core = { path = "plugins/sandbox/core" }
+wisp-sandbox-docker-core = { path = "plugins/sandbox-docker/core" }
 wisp-goal-core = { path = "plugins/goal/core" }
 wisp-later-api = { path = "plugins/later/api" }
 wisp-later-core = { path = "plugins/later/core" }

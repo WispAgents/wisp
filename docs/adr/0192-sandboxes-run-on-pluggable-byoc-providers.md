@@ -1,0 +1,365 @@
+# ADR-0192: Sandboxes run on pluggable BYOC providers (`sandbox.provider@1`) using the user's own accounts and API keys
+
+- Status: accepted (owner, 2026-12-07); implemented in waves (see Waves)
+- Date: 2026-12-07
+- Source: owner, 2026-12-07 ("sandboxed type of task flexible for users to use other destinations than the grid … easy setup especially with AWS, Azure, Google, Vercel, Cloudflare … user sets them up using their own account, wisp just runs using their API keys"); reviewed by two delegated passes (`01a2519429d572f69f62c725d0338358` security/architecture, `01a2519a839b7763a2298514de34e064` cloud/BYOC feasibility); extends ADR-0047 (sandboxes), ADR-0060 (raw seed upload), ADR-0010 (peers & transports), ADR-0115 (agent writes), ADR-0162 (Mark done), ADR-0171 (bearer auth), ADR-0190 (secrets resolution).
+
+## Context
+
+Today, `wisp.sandbox` (ADR-0047) is hardcoded to wisp Grid through six calls in `plugins/sandbox/host/src/calls.rs` (`grid_info`, `grid_new`, `grid_remove`, `grid_login`, `grid_logout`, `grid_env`), plus direct grid calls in `make::logins`, `make::make`, `info`, `drop_cmd`, and `launches::run`. Yet everything *after* a sandbox exists is already provider-agnostic:
+
+1. `machines.send` packs the repo (`git bundle --all` + uncommitted diff) and uploads it raw to `POST /api/sandbox/seed/<key>/<part>` (ADR-0060).
+2. `sandbox.seed` unpacks into `~/code/<name>` and runs `.wisp/sandbox.sh` inside a normal `wisp serve` started with `WISP_SANDBOX=1`.
+3. `runtime.create`, live SSE sync, `sandbox.patch`, `sandbox.bring`, and `sandbox.ofTask` (ADR-0162) all run over `machines.transport@1`.
+
+Users want sandboxed tasks (`/sandbox`, delegates, crew jobs, goal judges) to run on **their own accounts and billing** — locally in Docker/Podman or in their own Cloudflare, Vercel, AWS, Azure, or Google Cloud accounts — with **zero wisp middleman** and **no manual cloud-console wiring**: paste an API key (or reuse local CLI credentials), let `wisp` talk straight to the provider's REST API in Rust, and run `/sandbox`.
+
+Unlike stateless code-interpreter sandboxes, a wisp sandbox has six runtime requirements:
+
+1. Boots an OCI image containing `wisp`, git, `gh`, and coding harnesses (`claude`, `codex`, `copilot`, `opencode`, `cursor-agent`, `grok`, `agy`), optionally with Chromium/Xvfb/noVNC/Cua Driver for Browser & Computer use.
+2. Runs a long-lived `wisp serve` process (`WISP_SANDBOX=1`) listening on HTTP(S) for minutes to hours.
+3. Supports **HTTP + long-lived SSE streaming** (`GET /api/events`, 15 s heartbeat in `wisp-sync`) and raw uploads up to `MAX_CARRY` (256 MB) on `POST /api/sandbox/seed/...`.
+4. Preserves filesystem state across turns for the lifetime of its owner (providers with ephemeral disks must not sleep/reset mid-task).
+5. Has outbound network access (for LLM APIs, package managers, `git push`, or private VPC resources) while having **zero access** to the user's cloud account credentials or the user's local host `wisp`.
+6. Enforces a server-side deadline even when the user's laptop is closed, and deletes cleanly on `sandbox.drop`, `session.deleted`, `crew.left`, and the 10-minute orphan sweep.
+
+## Decision
+
+### 1. Feature switch and plugin layout
+
+- Everything in this ADR is gated behind the server setting **`sandbox.byoc`** (default **off**, D-0023 — named apart from the `sandbox.providers` read command). While off, `wisp.sandbox` keeps its exact ADR-0047 Grid-only behavior with no UI or wire changes.
+- `wisp.sandbox` owns `sandbox.provider@1`, the destination registry, local sandbox secrets, launch routing, and the `sandbox-http` transport (`machines.transport@1`), keeping `wisp.machines` unaware of sandboxes.
+- `wisp.grid-client` registers the built-in **`grid`** provider (`wisp-grid-client` → `wisp-sandbox-api` and `wisp-sandbox` → `wisp-grid-client-api` has no crate cycle; both depend only on each other's `api` crate).
+- Shared pure-Rust cloud signing and validation moves out of `apps/grid` (plugins cannot depend on apps) into a new sans-IO crate **`crates/wisp-cloudsign`**:
+  - AWS SigV4 request signing (generalized from `apps/grid/src/mail/ses.rs`).
+  - Google RFC 7523 Service Account RS256 JWT signing (generalized from `apps/grid/src/google_sa.rs`).
+  - Shared `env_key_ok` (extending `apps/grid/src/sandboxes.rs` to also reserve `DYLD_*`, `PORT`, `K_*`, and `AWS_CONTAINER_*`).
+- Each BYOC provider is a lazily activated (`onCommand`, zero cold-start cost under ADR-0011) plugin crate (`plugins/sandbox-<name>/{core,host}`, sans-IO request builders/parsers in `core/`, kernel `Net`/`Proc` adapters in `host/`) contributing to `sandbox.provider@1`:
+  - `wisp.sandbox-docker` (Local Docker / Podman)
+  - `wisp.sandbox-cloudflare` (Cloudflare Containers + Workers/Durable Objects)
+  - `wisp.sandbox-vercel` (Vercel Sandbox)
+  - `wisp.sandbox-aws` (AWS ECS Fargate)
+  - `wisp.sandbox-azure` (Azure Container Apps Sandboxes, ACI fallback)
+  - `wisp.sandbox-gcp` (Google Cloud Run)
+- Third-party plugins (ADR-0046) can contribute to `sandbox.provider@1` (Fly.io, Daytona, E2B, Modal, Kubernetes, GKE Agent Sandbox, SSH+Docker) with no private API.
+
+### 2. The `sandbox.provider@1` contract
+
+Defined in `wisp-sandbox-api` using `BoxFuture` (matching `machines.transport@1` and `Secrets`):
+
+```rust
+pub const PROVIDER: Point<dyn SandboxProvider> = Point::new("sandbox.provider", 1);
+
+pub struct ProviderMeta {
+    pub id: String,                // "grid", "docker", "cloudflare", "vercel", "aws", "azure", "gcp"
+    pub label: String,             // "AWS (ECS Fargate)"
+    pub local: bool,               // true ONLY for built-in wisp.sandbox-docker
+    pub boot_timeout_ms: u64,      // e.g. 90_000 (grid/docker/cf/vercel), 240_000 (aws/azure/gcp)
+    pub token_url: Option<String>, // direct link to create an API key/credential
+    pub scopes: Vec<String>,       // minimal permissions shown in Setup
+    pub fields: Vec<FieldSpec>,    // typed config, registry & secret inputs (secret: bool, optional, default)
+    pub caps: ProviderCaps,        // sleep_wake, persistent_disk, browser, custom_image, private_network
+}
+
+pub struct CreateSpec {
+    pub sandbox_id: String,        // 8-hex id, globally qualified as (destination, sandbox_id)
+    pub name: String,              // sanitized label (≤ 60 chars)
+    pub claim_hash: String,        // "sha256:<64 hex>" of a 32-byte host nonce (non-secret!)
+    pub deadline_ms: Option<i64>,  // UTC unix ms; passed as WISP_SANDBOX_DEADLINE so box self-exits
+    pub cpu_millis: Option<u32>,
+    pub memory_mb: Option<u32>,
+    pub labels: BTreeMap<String, String>, // wisp-managed=true, wisp-host=<peer>, wisp-sandbox=<id>
+}
+// NOTE: CreateSpec carries NO secrets (no bearer, no TLS key, no Claude token, no user env vars).
+// Secrets travel ONLY in the single-use encrypted claim handoff (§3.2).
+
+pub struct CreatedSandbox {
+    pub id: String,                // provider-native handle (container id, task ARN, service name, …)
+    pub endpoint: String,          // "http://127.0.0.1:<port>" (local only) or "https://<host>"
+    pub tls_pin: Option<String>,   // "sha256:<64 hex>" read from authenticated control plane when self-signed
+    pub transport: String,         // "sandbox-http" (or "grid" for the grid provider)
+    pub transport_data: BTreeMap<String, Value>,
+}
+
+pub trait SandboxProvider: Send + Sync + 'static {
+    fn meta(&self) -> ProviderMeta;
+    fn detect(&self, ctx: &Ctx) -> BoxFuture<'_, Result<Option<DetectedConfig>>>;
+    fn status(&self, ctx: &Ctx, dest: &DestConfig) -> BoxFuture<'_, Result<ProviderStatus>>;
+    fn bootstrap(&self, ctx: &Ctx, dest: &DestConfig, io: &dyn SetupIo) -> BoxFuture<'_, Result<BootstrapOut>>;
+    /// Refresh pre-registered provider images/snapshots (Cloudflare app, Vercel VCR, Azure disk image).
+    fn refresh_image(&self, ctx: &Ctx, dest: &DestConfig, io: &dyn SetupIo) -> BoxFuture<'_, Result<BootstrapOut>>;
+    fn teardown(&self, ctx: &Ctx, dest: &DestConfig) -> BoxFuture<'_, Result<()>>;
+    fn create(&self, ctx: &Ctx, dest: &DestConfig, spec: CreateSpec) -> BoxFuture<'_, Result<CreatedSandbox>>;
+    fn list(&self, ctx: &Ctx, dest: &DestConfig) -> BoxFuture<'_, Result<Vec<RemoteSandbox>>>;
+    fn remove(&self, ctx: &Ctx, dest: &DestConfig, remote_id: &str) -> BoxFuture<'_, Result<()>>;
+    /// Control-plane status ONLY — must never send an HTTP request that wakes a sleeping sandbox.
+    fn probe(&self, ctx: &Ctx, dest: &DestConfig, remote_id: &str) -> BoxFuture<'_, Result<RemoteState>>;
+    fn wake(&self, ctx: &Ctx, dest: &DestConfig, remote_id: &str) -> BoxFuture<'_, Result<Option<String>>>;
+    fn sleep(&self, ctx: &Ctx, dest: &DestConfig, remote_id: &str) -> BoxFuture<'_, Result<()>>;
+}
+```
+
+#### Named destinations, identity, and caps
+
+- A user may configure **multiple named destinations** (e.g. `docker`, `cf`, `aws-work`, `gcp-dev`), stored in `wisp.sandbox`'s store table `sandbox_destination` (`name`, `provider`, `config` JSON — non-secret fields like region, project, account_id, custom image ref, cpu, memory, caps, `agents` policy — `bootstrapped_at`, `bootstrap_state` JSON holding provider-managed image/app/snapshot handles).
+- **No secret ever sits in `sandbox_destination` or `bootstrap_state`.** Provider API keys and optional private-registry credentials live in `~/.wisp/secrets.json` (0600) under `sandbox/dest:<name>:<field>` (or as `${secret:<NAME>}` / `op://…` resolved at call time via ADR-0190's `services::reveal`).
+- **Compound sandbox key:** every sandbox is identified by `(destination, sandbox_id)` across `core::listed`, `drop_cmd` (`DropArgs` gains optional `destination`), and `SandboxView`. `elsewhere` listing only offers Delete for remote sandboxes whose `wisp-host` label matches this host (unless the user explicitly clicks *Show other hosts*), preventing two computers sharing one cloud account from deleting each other's sandboxes.
+- **Routing all existing `wisp.sandbox` paths through the destination:** `make::make`, `make::logins`, `launches::run`, `info`, `drop_cmd`, and `owners_gone` all resolve the target destination instead of calling `wisp.grid-client` directly. `core::may_start` allows `claude` / `auto` when **either** a Claude setup-token login **or** `ANTHROPIC_API_KEY` is present in Sandbox env vars.
+- **Selection precedence:** explicit `destination` (`LaunchArgs.destination`, `PlaceArgs.destination`, `/sandbox @<name> …`, `--destination`, `wisp.yml`) → `sandbox.defaultDestination` → `grid` (if signed in to a sandbox-enabled grid) → `docker` (if configured & ready) → actionable refusal naming Settings → Computers → Sandboxes.
+- **Agent policy per destination:** each destination sets `agents: "allow" | "default-only" | "deny"` (default `"default-only"` for paid cloud destinations) so an agent cannot unilaterally spin up expensive cloud sandboxes on a non-default destination.
+- **Cost & lifetime guardrails (enforced on BOTH host and sandbox):**
+  - Configurable `maxSandboxes` per destination (default **5**; hitting it returns `CAP_CODE` `sandbox_cap` so launches fail immediately and crew jobs wait/retry, ADR-0047 §7).
+  - Consistent default **`maxLifetimeHours: 8`** across all cloud destinations, plus an optional monthly sandbox-hour budget (`monthlyHoursCap`) and an hourly cost estimate shown in Setup.
+  - Because the host's sweep only runs while the user's computer is awake, **every cloud sandbox enforces its own deadline**: `WISP_SANDBOX_DEADLINE=<unix_ms>` causes `wisp serve` to exit cleanly at the deadline (terminating Fargate essential tasks and Docker containers automatically); Vercel enforces `timeout`; Cloudflare sets `sleepAfter` = `maxLifetime`; Cloud Run uses a Cloud Run Job or self-terminating lifecycle noted in §6.6.
+- **Manifest permissions & kernel `Net`:** `plugins/sandbox/host/wisp-plugin.json` gains `secrets:read`, `secrets:write`, `machines:add`, `machines:remove`, and `settings:write`. Each cloud provider plugin declares `net:connect{host:<api-host>}` and `secrets:read` and performs all HTTP calls through the kernel's `Net` service (never raw `reqwest` bypassing capability checks); `wisp.sandbox-docker` declares `proc:exec{bin:docker}` and `proc:exec{bin:podman}`.
+
+### 3. Direct auth, zero-secret claim handoff, pinned TLS, and host isolation
+
+#### 3.1 `WISP_SANDBOX=1` capability set and honest in-sandbox threat model
+
+- Setting `WISP_SANDBOX=1` alone puts `wisp serve` into **`user_set = sets::BOX`** (currently `crates/wisp/src/serve.rs` only selects `box` when `WISP_BOX` is set, which also turns on grid-specific code in `grid-client`, `accounts`, and `computer`). Every `WISP_BOX` branch is audited so BYOC sandboxes get `sets::BOX` isolation without Grid assumptions.
+- **Why not reuse `WISP_TRUSTED_PROXY_SECRET`?** Proxy mode (`crates/wisp-api/src/trust.rs`) also trusts `x-wisp-proxy-via`, `x-wisp-proxy-client-ip`, and `x-wisp-preview` headers from a trusted edge. Direct sandbox bearer mode must **ignore and strip all `x-wisp-proxy-*` headers**.
+- **Direct bearer auth (`Authorization: Bearer <token>`):**
+  - Active only when `WISP_SANDBOX=1` and a bearer token has been installed via §3.2's claim handoff (never active outside `WISP_SANDBOX=1`).
+  - Constant-time compared via `subtle::ConstantTimeEq`, authenticates strictly into **`sets::BOX`** (never `user:full`), and bypasses loopback `Host`/`Origin` checks (necessary both for remote HTTPS URLs and for local Docker where `Host` is `127.0.0.1:<hostport>` while `wisp serve` listens on `4477`).
+  - Unauthenticated requests receive `401`, except:
+    - `GET /api/health` (in sandbox mode only): answers `{"ok":true}` with no version/name metadata when unauthenticated (for cloud health probes), and the full `{"name":"wisp",...}` body when authenticated with the bearer (so `machines` manager's `name == "wisp"` check succeeds). `/openapi.json` stays behind auth.
+    - `POST /api/sandbox/claim` (§3.2): open only until claimed once (or until the 5-minute boot claim window expires), then returns `404`/`410`.
+  - Internal `x-wisp-token` agent requests require the listener to pass peer `SocketAddr` into `Edge::handle` and verify loopback origin.
+- **Honest in-sandbox threat model (no `unsafe`):**
+  - We do **not** call `std::env::remove_var` (which is `unsafe` in Rust edition 2024 and forbidden outside `wisp-proc`'s `sys` module, and wouldn't clear `/proc/<pid>/environ` anyway).
+  - Instead, because the bearer, logins, and env arrive via §3.2's in-memory claim handoff (never in `wisp serve`'s own process environment), they never exist in `/proc/<pid>/environ`, `docker inspect`, or cloud control planes; `wisp-proc`'s existing `env_remove` keeps internal vars off child processes; and on Linux `wisp-proc`'s reviewed `sys` module sets `prctl(PR_SET_DUMPABLE, 0)` on `wisp serve` when `WISP_SANDBOX=1`.
+  - Still, any sandbox where the agent has same-UID or `sudo`/`rootd` access could inspect local processes or call loopback as `box`. Therefore the security boundary is the **VM/container + `sets::BOX` + zero cloud identity + host isolation (cloud and Linux engines; §3.5)**: the bearer only grants `box` rights inside that one ephemeral sandbox and dies with it.
+
+#### 3.2 Single-use Claim Handoff (`POST /api/sandbox/claim`) — zero secrets in cloud control planes
+
+Passing secrets (`WISP_SANDBOX_TOKEN`, TLS private keys, `CLAUDE_CODE_OAUTH_TOKEN`, user env vars) via container env overrides leaks them in AWS `DescribeTasks`/CloudTrail (and hits AWS's 8192-char `containerOverrides` cap), Cloud Run `services.get`, Azure ARM Reader, and `docker inspect`. Therefore **every BYOC provider uses one unified claim handoff**:
+
+1. Before calling `Provider::create`, the host generates a random 32-byte `nonce` and a random `bearer` (`wsb_<id>_<32B>`), computes `claim_hash = sha256(nonce)`, and passes **only non-secret env** in `CreateSpec`: `WISP_SANDBOX=1`, `WISP_SANDBOX_CLAIM=sha256:<hex>`, `WISP_SANDBOX_DEADLINE=<unix_ms>`, and (when the provider needs direct TLS) `WISP_SANDBOX_SELF_TLS=1`.
+2. When `WISP_SANDBOX_SELF_TLS=1`, `wisp serve` generates an ephemeral ECDSA P-256 keypair and self-signed X.509 certificate **entirely in memory** (using `p256` + `x509-cert` already in `Cargo.toml`), starts TLS 1.3 via `tokio-rustls`, and prints one line to stdout: `WISP_SANDBOX_TLS_PIN=sha256:<64 hex>`. The TLS private key never leaves the sandbox's RAM.
+3. On providers using direct TLS (AWS Fargate, ACI fallback), the host reads `WISP_SANDBOX_TLS_PIN` from the provider's authenticated log API (e.g. SigV4-signed `logs:GetLogEvents`) and saves it as `data.tlsPin` on the machine row. On providers whose edge terminates TLS (Cloudflare, Vercel, Azure ACA, Cloud Run), standard WebPKI CA verification authenticates the endpoint.
+4. Once `/api/health` answers, the host calls **`POST /api/sandbox/claim`** once over the authenticated/pinned channel with `{ nonce, bearer, logins, env }`.
+5. `wisp serve` verifies `sha256(nonce) == WISP_SANDBOX_CLAIM` (constant time), installs `bearer` in memory, holds `logins`/`env` in memory for spawned harness runs (`runtime.run@1` env), and permanently closes `/api/sandbox/claim` (a second call is always refused; if unclaimed after 5 minutes, `wisp serve` exits).
+6. For providers that support suspend/resume with memory snapshots (Azure ACA Sandboxes, Docker pause/unpause), memory survives sleep. For Docker container restart without memory snapshot, the host re-claims with a fresh nonce or passes a `0600` unlinked claim file on restart.
+
+#### 3.3 The `sandbox-http` transport (`machines.transport@1`) and SSRF/pinning rules
+
+- Registered by **`wisp.sandbox`**, capturing the plugin's activation `Ctx` so `probe()`, `direct()`, and `wake()` look up the destination and its `SandboxProvider` from `peer.data` without changing `machines.transport@1`'s trait signature. `calls::wake` invokes `provider.wake` before sending `/health`.
+- **Transport security invariants:**
+  1. **Localhost guard (anti-self-targeting):** plain `http://` and loopback (`127.0.0.1` / `[::1]`) endpoints are accepted **only** when `ProviderMeta.local == true` (restricted to built-in `wisp.sandbox-docker`), and the host's own `wisp` listen port is always refused.
+  2. **SSRF & DNS rebinding guard:** every non-local endpoint MUST be `https://`, disables HTTP redirects (`redirect::Policy::none()`), and resolves through `Net::fetch_untrusted(..., allow_private = false)` (pinning the resolved IP against DNS rebinding) unless the destination explicitly sets `private_network: true`.
+  3. **Pinned TLS:** when `data.tlsPin` is present, `reqwest`/`rustls` uses a custom `ServerCertVerifier` that verifies TLS 1.2/1.3 handshake signatures and requires constant-time equality of `SHA256(end_entity_der)` against `data.tlsPin` (ignoring `notAfter` so long-lived tasks never expire mid-run, and requiring no SAN IP match since cloud IPs are assigned after launch).
+  4. **Passive watch hygiene:** `probe()` calls **only** `SandboxProvider::probe` (control-plane API), never `GET /health` against the sandbox URL, so passive watches never wake sleeping cloud sandboxes or keep idle timers alive.
+  5. **60-minute proxy cuts:** SSE reconnects cleanly from its last cursor without flagging an outage (required for Cloud Run's 3600 s max request duration; wisp's 15 s heartbeat already clears Cloudflare's 100 s and Azure Envoy's 240 s idle timeouts).
+
+#### 3.4 Chunked raw seed upload (amends ADR-0060 for proxy body limits)
+
+Cloudflare Workers (100 MB) and Cloud Run HTTP/1 (32 MiB) reject single-request uploads below `MAX_CARRY` (256 MB), and proxies often strip `Content-Range` on `POST`. Rather than splitting requests inside a transport:
+
+- `machines.send` gains an optional `chunk_bytes: Option<usize>` (default `16 << 20` = 16 MiB for `sandbox-http` destinations).
+- `carry.rs::upload` streams each part (`bundle`, `patch`) as numbered chunks `POST /api/sandbox/seed/:key/:part/:index` (`index` = `0, 1, …`), each ≤ `chunk_bytes`.
+- `seed::receive` writes each chunk to `~/.sandbox/incoming/<key>.<part>.<index>`, and `sandbox.seed` gains optional `bundle_parts`, `bundle_sha256`, `patch_parts`, `patch_sha256` to concatenate and verify integrity before `git clone`/`git apply` (keeping single-part `/sandbox/seed/:key/:part` intact for older Grid boxes; a `404` on `/:index` surfaces a clear "update sandbox image" error).
+
+#### 3.5 Local Docker on Docker Desktop / OrbStack is a clean environment, not isolation from this computer
+
+On Docker Desktop and OrbStack (macOS and Windows), a container reaches services bound to the host's `127.0.0.1` through `host.docker.internal` (and the gateway address behind it), and the packets arrive from `127.0.0.1`. The host's guard (`crates/wisp-api/src/guard.rs`) trusts a tokenless request with a local `Host` (and, for a write, no or a local `Origin`) as `user:full`, and a program in the container can send any `Host` it likes. A session cookie set on the page does **not** close this (the review's first proposal): the container can `GET` the page with the same forged `Host` and receive the cookie too.
+
+Decision (owner, 2026-12-07):
+
+- **The host's guard is unchanged in this ADR.** A local Docker sandbox on Docker Desktop / OrbStack is offered as **a clean, separate environment** (its own filesystem and toolchain, parallel copies of the repo, removed with its owner), **not as isolation from this computer**: an agent in it that is told to can reach this computer's wisp, as a task run here without a sandbox already can.
+- **Said where the user picks it:** the destination's status (`ProviderStatus.note`, shown on its card and in Setup) says *"A clean environment, not isolation from this computer. For code you don't trust, use a cloud destination."* whenever the engine is Docker Desktop, OrbStack, Colima-on-macOS or `podman machine` (a VM that forwards the host's loopback). On a Linux engine the host's wisp binds `127.0.0.1`, which a bridge container cannot reach, so no such note.
+- **Best-effort block in the container:** `wisp-sandbox-entry` (the image's entrypoint, §5), while still root, rejects outbound traffic to the address `host.docker.internal` resolves to (and Docker Desktop's `192.168.65.254`) when `WISP_SANDBOX_BLOCK_HOST=1` (the Docker provider sets it, adding `NET_ADMIN` only for that root step), then drops every capability and runs `wisp serve` as `node` (uid 1000), which cannot undo the rule. It stops casual reach, not a determined escape (gVisor runs keep `sudo`), which is why the note above stays.
+- **Strict local auth** (every `/api` call carries a token; the page gets an HttpOnly cookie only by trading a one-time code that `wisp open` or the desktop app puts in its URL) is the real fix. It is its own later ADR and PR, with its own off-by-default switch; once it is on, the note above goes.
+
+### 4. Local sandbox secrets, harness sign-ins, and env vars
+
+- **Source of truth:** `~/.wisp/secrets.json` (0600):
+  - Harness logins: `sandbox/login:<agent>` (`CLAUDE_CODE_OAUTH_TOKEN`).
+  - Sandbox env vars: `sandbox/env:<KEY>` (names indexed in `wisp.sandbox`'s `sandbox_env_keys` table so `sandbox.info` returns names only).
+  - Values may be plain secrets or `op://…` references (ADR-0190), resolved in memory via `services::reveal` right before the claim handoff (§3.2).
+- **Grid dual-sync:** while signed in to a Grid, `sandbox.claude.code`, `sandbox.logout`, and `sandbox.env` update both local secrets and the Grid, so switching between Grid and BYOC requires no re-login.
+- **Delivery:** for every BYOC provider, logins and env vars are delivered **exclusively inside `POST /api/sandbox/claim`** (§3.2) — never in provider `create` requests, container argv (ADR-0116), cloud control-plane env vars, logs (`wisp_envmask`), or store rows.
+- **Other harnesses:** Codex, Copilot, opencode, Cursor, Grok, and Antigravity support in-sandbox device login (`accounts.login.start` routed over `sandbox-http`) and API keys in Sandbox env vars (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, etc.).
+
+### 5. Official published sandbox OCI images
+
+`apps/grid/deploy/image/Dockerfile` currently has no `ENTRYPOINT`/`CMD` (grid's `boxd` passes the command) and pins a stale default `WISP_VERSION`. For BYOC:
+
+- Add a dedicated image entrypoint script (`wisp-sandbox-entry`) that starts `wisp serve --port "${PORT:-4477}"` with `WISP_HOST=0.0.0.0` and `WISP_SANDBOX=1` (honouring provider-assigned `$PORT` on Cloud Run, Vercel, and Azure).
+- Build in CI on every release (passing `--build-arg WISP_VERSION=<release>`) and daily harness refresh, publishing multi-arch (`linux/amd64`, `linux/arm64`) to **three public registries** (each needed by specific clouds):
+  - **`docker.io/wispagents/sandbox:{latest,slim,<version>}`** — required by Cloudflare Containers and directly pullable by Google Cloud Run without needing `artifactregistry.admin`.
+  - **`ghcr.io/wispagents/sandbox:{latest,slim,<version>}`** — primary GitHub-hosted registry (Docker, Azure, custom mirrors).
+  - **`public.ecr.aws/wispagents/sandbox:{latest,slim,<version>}`** — fast intra-AWS pulls for ECS Fargate (with a SOCI lazy-loading index where supported; verified in CI).
+- **Image variants:** `:latest` (full: harnesses + Chromium/Xvfb/noVNC/Cua Driver, ~2.5–3.5 GB unpacked) and `:slim` (harnesses + git + `gh` + Node/Python, no browser/X11, ~1.2–1.8 GB unpacked — ~2× smaller; exact measured sizes recorded in CI release output).
+- **Image lifecycle across providers:** Cloudflare, Vercel, and Azure pre-register images as provider artifacts (Container Application, VCR copy, SandboxGroup disk image) stored in `bootstrap_state` and updated via `Provider::refresh_image`.
+- **Custom image safety:** destinations may override `image` (plus optional private registry credentials in `secrets.json`), but `Info`/`SandboxView` never exposes registry credentials, and changing `image` in `wisp.yml` requires explicit user confirmation in `wisp plan`/`wisp apply` (a repo's agent must never silently swap the sandbox image that receives the user's Claude token).
+
+### 6. Provider specifications
+
+All cloud providers speak **pure REST through the kernel's `Net` service** — zero cloud CLIs required. Local CLI credentials are detected optionally as a setup shortcut. Every cloud sandbox runs with **zero cloud IAM identity inside the container**.
+
+#### 6.1 Local Docker / Podman (`wisp.sandbox-docker`)
+
+- **Purpose:** Free, zero-account, offline-capable sandboxes (~1–2 s start).
+- **Credentials:** None. Auto-detects `docker` (Docker Desktop / OrbStack / Colima / Linux engine) or `podman` (Linux / `podman machine` on macOS). *(Apple's `container` CLI has incompatible flags and is deferred to a separate adapter.)*
+- **One-time bootstrap:** Pulls `ghcr.io/wispagents/sandbox:slim` (or full if `runsc` is present) and creates bridge network `wisp-sandboxes` (`enable_icc=false`).
+- **Per-sandbox lifecycle (matching `apps/grid/boxd/src/run.rs` `container_run`):**
+  - Uses a named home volume `wisp-sb-<id>` and **no `--rm`** (so stop/start preserves `~/code`), deleted explicitly on `remove`.
+  - **Runtime split:**
+    - If gVisor (`runsc`) is available: runs `--runtime=runsc` with `wisp-sandbox-init`, `--shm-size=512m`, `--pids-limit=512`, dropping only `NET_RAW`, `MKNOD`, `AUDIT_WRITE` (allowing `sudo`/`apt` and Chromium `--no-sandbox` safely under gVisor).
+    - Plain `runc` (default Docker Desktop / Podman): runs unprivileged as `node` (uid 1000) with `--cap-drop=ALL`, `--security-opt=no-new-privileges`, `--pids-limit=512`; sets `caps.browser = false` (never runs Chromium `--no-sandbox` without gVisor) and documents that `sudo apt` is unavailable without `runsc`.
+  - Publishes `-p 127.0.0.1:<ephemeral>:4477`, labels `wisp-managed=true`, `wisp-host=<peer>`, `wisp-sandbox=<id>`.
+  - On Docker Desktop / OrbStack its status carries §3.5's note, and it sets `WISP_SANDBOX_BLOCK_HOST=1` for the entrypoint's best-effort block.
+
+#### 6.2 Cloudflare Containers (`wisp.sandbox-cloudflare`)
+
+- **Purpose:** One-token global edge sandboxes with native HTTP + SSE streaming (requires Cloudflare Workers Paid plan).
+- **Credentials:** 1 Cloudflare API Token (*Workers Scripts: Edit*, *Workers Containers: Edit*, *Account Settings: Read*). `account_id` and `workers.dev` subdomain auto-discovered via REST.
+- **One-time bootstrap (strict order, pure REST, no `wrangler`):**
+  1. Uploads Worker + Durable Object router script (`PUT /client/v4/accounts/{id}/workers/scripts/wisp-sandbox-router` with `SandboxDO` binding and `new_sqlite_classes` migration) and sets `WISP_ROUTER_SECRET` via Workers Secrets API.
+  2. Creates the Container Application (`POST /client/v4/accounts/{id}/containers/applications`) referencing that Durable Object's `namespace_id` and pulling `docker.io/wispagents/sandbox:slim` (Docker Hub — Cloudflare does not pull `ghcr.io` or `public.ecr.aws`).
+  - Because these endpoints track Wrangler's container API, their wire shapes are pinned with golden tests.
+- **Per-sandbox lifecycle:**
+  - `create`: `POST /_wisp/create` (authed by `WISP_ROUTER_SECRET`) → starts DO container `<id>` with non-secret `WISP_SANDBOX_CLAIM` + `sleepAfter = maxLifetime` → returns `https://wisp-sandbox-router.<subdomain>.workers.dev/sb/<id>` → host completes §3.2 claim handoff.
+  - **Ephemeral disk rule:** Cloudflare Containers wipe container disk on sleep/restart. Therefore **`caps.sleep_wake = false`, `caps.persistent_disk = false`**, `sleepAfter` equals `maxLifetimeHours`, and `probe` calls `/_wisp/state/<id>` without waking the container. *(R2 backup/restore before sleep can be added later.)*
+  - `refresh_image`: updates the Container Application's image digest via `PATCH /containers/applications/{app_id}`.
+
+#### 6.3 Vercel Sandbox (`wisp.sandbox-vercel`)
+
+- **Purpose:** One-token Firecracker microVM sandboxes with persistent Drive snapshots.
+- **Credentials:** 1 `VERCEL_TOKEN`; `team_id` and `project_id` auto-listed (or dedicated `wisp-sandboxes` project created).
+- **One-time bootstrap & image refresh:**
+  - Vercel custom images must live in **Vercel's own container registry (VCR)** (external `ghcr.io`/`docker.io` refs are rejected). Bootstrap copies our slim image layers into VCR via OCI distribution REST API using `VERCEL_TOKEN` (stored in `bootstrap_state`, refreshed on `refresh_image`), or builds a base Snapshot.
+- **Per-sandbox lifecycle (REST against `api.vercel.com`):**
+  - `create`: spawns a Firecracker microVM exposing Vercel's allowed HTTP port (bound via `$PORT`, not hardcoded `4477`), sets `timeout` from `maxLifetimeHours`, passes non-secret `WISP_SANDBOX_CLAIM` → receives public HTTPS URL → host immediately completes §3.2 claim handoff (bearer is the sole auth gate on the public port).
+  - `sleep` / `wake`: uses Vercel's persistent Drive snapshot stop/resume (`caps.sleep_wake = true`, `caps.persistent_disk = true`).
+  - **Plan guard:** Hobby plan caps runs at ~45 minutes; `status()` detects plan limits and warns or blocks long crew/goal runs that exceed the plan cap.
+
+#### 6.4 AWS ECS Fargate (`wisp.sandbox-aws`)
+
+- **Purpose:** Isolated containers inside the user's own AWS account and VPC with zero ALB infrastructure. *(Note: Fargate has no pause/resume, so a running task bills per-second until stopped or `WISP_SANDBOX_DEADLINE` exits it — there is $0 idle cost only when no sandboxes are running.)*
+- **Credentials:** `access_key_id` + `secret_access_key` (optional `session_token`) + `region`, or one-click local `~/.aws` / SSO profile detection. Signed in pure Rust via `wisp-cloudsign` SigV4.
+- **One-time bootstrap (two equivalent paths):**
+  - **Recommended 1-click:** pre-filled **CloudFormation Quick-Create URL** (creates Cluster `wisp-sandboxes`, IAM execution role `wisp-sandbox-exec-role`, Log Group `/wisp/sandboxes`, VPC/public-subnet/IGW if no default VPC exists, Security Group `wisp-sandbox-sg`, and Task Definition `wisp-sandbox` — teardown is a single stack delete).
+  - **Pure-API bootstrap** (when user grants IAM rights): runs the same steps via SigV4 (`ecs:CreateCluster`, `iam:CreateRole`/`AttachRolePolicy` for `wisp-sandbox-exec-role`, `ec2:DescribeVpcs`/`DescribeSubnets`/`DescribeRouteTables`/`CreateSecurityGroup`, `logs:CreateLogGroup`/`PutRetentionPolicy`, `ecs:RegisterTaskDefinition`). Verifies the chosen subnet's route table has an Internet Gateway route before accepting `assignPublicIp=ENABLED`.
+  - **Zero cloud identity inside container:** `taskRoleArn` is **never set** (only `executionRoleArn`).
+  - Minimal runtime IAM (when using CloudFormation bootstrap): `ecs:RunTask` (on task definition ARN), `ecs:StopTask`, `ecs:ListTasks`, `ecs:DescribeTasks`, `ec2:DescribeNetworkInterfaces`, `ec2:AuthorizeSecurityGroupIngress`/`RevokeSecurityGroupIngress` (on `wisp-sandbox-sg`), `logs:GetLogEvents` (on `/wisp/sandboxes`).
+- **Per-sandbox lifecycle:**
+  - `create`: ensures `wisp-sandbox-sg` allows TCP `4477` from the host's current egress `/32` IP (updated on connect if laptop IP changes); calls `ecs:RunTask` (`public.ecr.aws/wispagents/sandbox:slim`, 2 vCPU / 4 GB RAM, 20 GB default ephemeral storage configurable up to 200 GB) with **only non-secret env** (`WISP_SANDBOX=1`, `WISP_SANDBOX_CLAIM`, `WISP_SANDBOX_SELF_TLS=1`, `WISP_SANDBOX_DEADLINE`) and tags `wisp-managed=true`, `wisp-host=<peer>`, `wisp-sandbox=<id>`.
+  - Polls `ecs:DescribeTasks` (up to `boot_timeout_ms = 240_000`) → reads public IP via `ec2:DescribeNetworkInterfaces` and reads `WISP_SANDBOX_TLS_PIN` from CloudWatch `logs:GetLogEvents` → completes §3.2 claim handoff over pinned TLS (`https://<ip>:4477`).
+  - `remove`: `ecs:StopTask`.
+  - *(Phase 2 private-VPC option: `assignPublicIp=DISABLED`, zero open ports, connecting via SigV4 SSM Session Manager port-forward WebSocket.)*
+
+#### 6.5 Azure Container Apps Sandboxes (`wisp.sandbox-azure`)
+
+- **Purpose:** Hyper-V microVM isolation, built-in HTTPS ingress, and native suspend/resume snapshots.
+- **Credentials:** Service Principal (`tenant_id`, `client_id`, `client_secret`, `subscription_id`, `location`) or Microsoft Entra device-code login (RFC 8628).
+- **Required RBAC:** *Contributor* on the `wisp-sandboxes` Resource Group (for ARM bootstrap) **plus** **Container Apps SandboxGroup Data Owner** (required for data-plane sandbox create/list/delete; Setup shows the exact one-line `az role assignment create …` command).
+- **One-time bootstrap & image refresh (ARM `Microsoft.App/sandboxGroups`, API version pinned e.g. `2026-02-01-preview`):**
+  - Creates Resource Group `wisp-sandboxes` and SandboxGroup `wisp-sandboxes` with **no managed identity**, building a SandboxGroup **disk image** from `ghcr.io/wispagents/sandbox:slim` (streamed as a multi-minute bootstrap step; refreshed on `refresh_image`).
+- **Per-sandbox lifecycle (data-plane REST API, not ARM):**
+  - `create`: creates a sandbox instance with public port `4477` (`$PORT`), passes non-secret `WISP_SANDBOX_CLAIM` + `WISP_SANDBOX_DEADLINE` → receives HTTPS URL → host completes §3.2 claim handoff.
+  - `sleep` / `wake`: native suspend/resume (`caps.sleep_wake = true`, `caps.persistent_disk = true`; note open SSE counts as ingress activity, so idle sleep applies only after SSE detaches or `sleep()` is called).
+- **Fallback:** Azure Container Apps Dynamic Sessions *does* support custom containers, but routes every call through an Entra-authenticated pool proxy (poor fit for a direct `wisp serve` peer). Where `Microsoft.App/sandboxGroups` is unavailable in a region/subscription, fall back to **Azure Container Instances** (one container group per sandbox using the exact AWS pinned-TLS + claim handoff path).
+
+#### 6.6 Google Cloud Run (`wisp.sandbox-gcp`)
+
+- **Purpose:** Zero-cluster gVisor sandboxes with built-in HTTPS.
+- **Credentials:** Service Account JSON key (exchanged via `wisp-cloudsign` RFC 7523 JWT, zero GCP SDK) + `region`, or one-click local `gcloud` ADC detection.
+- **Minimal IAM:** `roles/run.admin`, `roles/iam.serviceAccountAdmin` (one-time bootstrap only), `roles/iam.serviceAccountUser` scoped **strictly** to `wisp-sandbox-runtime` (and `roles/artifactregistry.admin` only if pulling from a private registry or `ghcr.io` — pulling `docker.io/wispagents/sandbox:slim` directly needs no Artifact Registry repo).
+- **One-time bootstrap:**
+  1. Verifies `run.googleapis.com` is enabled (streaming the `serviceusage` long-running operation if enabling).
+  2. Creates a dedicated **zero-role runtime service account** `wisp-sandbox-runtime@<project>.iam.gserviceaccount.com` so an agent inside the sandbox can **never** call `metadata.google.internal` to acquire Compute Engine default Editor credentials.
+  3. Checks org policies in `status()` (detecting `run.allowedIngress=internal` or `invokerIamDisabled` restrictions; notes that ID-token fallback works with SA keys via `target_audience`, not user ADC).
+- **Per-sandbox lifecycle (REST against `run.googleapis.com/v2`):**
+  - `create`: creates Cloud Run Service `wisp-sb-<id>` running `docker.io/wispagents/sandbox:slim` as `wisp-sandbox-runtime`, with `minInstanceCount: 1`, `maxInstanceCount: 1`, `cpuIdle: false`, `maxInstanceRequestConcurrency: 80` (for concurrent SSE + POSTs), `timeout: 3600s`, an **`emptyDir` disk volume** mounted at `/home/wisp` (so repos and builds do not exhaust the RAM-backed root filesystem), `invokerIamDisabled: true` (auth enforced by `WISP_SANDBOX_TOKEN`; or IAM ID token when required), non-secret `WISP_SANDBOX_CLAIM` + `WISP_SANDBOX_DEADLINE`, and labels `wisp-managed=true`, `wisp-host=<peer>`, `wisp-sandbox=<id>`.
+  - Returns `https://wisp-sb-<id>-<hash>.a.run.app` → host completes §3.2 claim handoff.
+  - **Ephemeral disk & deadline:** because Cloud Run instances can restart and wipe local volumes, **`caps.sleep_wake = false`, `caps.persistent_disk = false`**. Because a Cloud Run Service restarts an exiting container, `sandbox.drop` / host sweep deletes the service (`DELETE /v2/.../services/wisp-sb-<id>`), and `wisp serve` refuses new work past `WISP_SANDBOX_DEADLINE`; a future Cloud Run Jobs or self-delete webhook option can enforce unattended teardown if the laptop is off past deadline.
+  - `sandbox-http` seamlessly reconnects SSE from cursor when Cloud Run cuts a stream at 60 minutes.
+
+### 7. Commands, capability sets, UI, CLI, TUI, `wisp.yml`, and MCP
+
+- **New commands on `wisp.sandbox`:**
+  - `sandbox.providers` (`readOnly`) — registered providers, metadata, capabilities, local credential detection.
+  - `sandbox.dest.list` (`readOnly`) — configured destinations, status, active count, cap, monthly hours used.
+  - `sandbox.dest.add` (`uiOnly`, client `secret: true`) — save named destination + secret fields in `~/.wisp/secrets.json`.
+  - `sandbox.dest.setup` (`uiOnly`) — run idempotent `Provider::bootstrap` (streaming live progress steps, ADR-0017).
+  - `sandbox.dest.refresh` (`uiOnly`) — run `Provider::refresh_image`.
+  - `sandbox.dest.test` (`readOnly`) — run `Provider::status`.
+  - `sandbox.dest.remove` (`uiOnly`) — remove destination (refuses while sandboxes exist unless `force: true`; optional `teardown: true`).
+  - `sandbox.default` — set `sandbox.defaultDestination`.
+- **Additive fields on existing commands:** `LaunchArgs.destination`, `PlaceArgs.destination`, `DropArgs.destination`, `SandboxView.{destination, provider}`, `Info.{destinations, default_destination}`.
+- **Capability sets (ADR-0008, ADR-0112, ADR-0115):**
+  - `agent:session` allows `sandbox:*` by wildcard, so `capabilities.json` MUST explicitly deny `sandbox:dest.add`, `sandbox:dest.setup`, `sandbox:dest.refresh`, `sandbox:dest.remove`, and `sandbox:default` in **`agent:session`** AND in **`hub:member` and lower hub sets** (`hub:viewer`, `hub:deploy`, `hub:plan`). (`agent:capped` already denies all of `sandbox:*`.)
+  - Any new agent-callable write (`sandbox.claim` is inside-only and unauthenticated-until-claimed; `sandbox.launch`/`place` remain existing writes) must keep ADR-0115 §3's fenced list (`every_write_an_agent_reaches_is_one_adr_0115_lists`) exact.
+  - `sandbox.dest.add` is `uiOnly` + `secret: true` (never in client outbox, never reachable via MCP).
+- **Frontends (ADR-0022, ADR-0024, ADR-0026, ADR-0040):**
+  - **GUI (desktop, web, phone):** Settings → Computers → Sandboxes adds a *Destinations* group (default picker, destination cards with quota + cost estimate + Setup/Refresh/Test/Remove, and *Add destination…* wizard). New task shows active destination beside the Sandbox pill and supports `/sandbox @<dest> …`.
+  - **TUI:** `/sandbox @<dest> …` and destination selector in the palette/picker.
+  - **CLI:** `wisp sandbox dest ls|add|setup|refresh|test|rm|default` (`add` prompts hidden / reads stdin, never secret argv flags); `wisp sandbox launch --destination <name> …`.
+  - **`wisp.yml` (`resource.kind@1`):** `sandbox_destinations:` resource kind declaring non-secret config + `${secret:NAME}` references (refuses literal secrets; changing `image` requires explicit confirmation in plan/apply).
+
+## Consequences
+
+- **Dependencies (ADR-0015, D-0055):**
+  - Pinned in root `Cargo.toml`: **`rustls`** (already in `Cargo.lock`, promoted to a direct dep with explicit crypto provider matching `reqwest`, `ring`) for the custom `ServerCertVerifier` in `sandbox-http`, and **`tokio-rustls`** for server-side TLS in `wisp-api` when `WISP_SANDBOX_SELF_TLS=1`.
+  - Ephemeral self-signed P-256 X.509 cert generation uses **`p256` + `x509-cert`** already pinned in root `Cargo.toml` — no `rcgen` crate added.
+  - All cloud signing uses `hmac`, `sha2`, `rsa`, `subtle`, `base64`, `reqwest` already pinned in root `Cargo.toml` (via `crates/wisp-cloudsign`).
+- **Zero secret exposure in cloud control planes:** the single-use claim handoff keeps bearer tokens, TLS private keys, Claude tokens, and user env vars out of AWS `DescribeTasks`/CloudTrail, GCP `services.get`, Azure ARM Reader, Cloudflare DO storage, and `docker inspect`, and avoids AWS's 8192-char `containerOverrides` cap.
+- **Zero Grid lock-in & honest security:** BYOC works with no Grid account; sandboxes have zero cloud IAM identity inside; local Docker sandboxes on Linux engines cannot reach the host's `wisp`; on Docker Desktop / OrbStack they are a clean environment, said so where the user picks them (§3.5), until strict local auth lands.
+- **Open items to verify during implementation of each provider wave:**
+  - Cloudflare Containers' exact max instance disk/RAM tiers on current Workers Paid plans.
+  - Vercel Sandbox's exact allowed exposed port numbers beyond `8080`.
+  - Whether AWS Fargate SOCI lazy loading works on `public.ecr.aws` images or only private ECR.
+  - Azure `Microsoft.App/sandboxGroups` exact data-plane endpoint URL and Entra token audience.
+- **Not in this ADR:** non-Grid Browser/noVNC preview proxying, AWS SSM private-VPC WebSocket transport (Phase 2 of `wisp.sandbox-aws`), GKE Agent Sandbox, Apple `container` CLI adapter, Cloudflare R2 sleep/restore, and Fly.io/Daytona/E2B/Modal plugins (all plug into `sandbox.provider@1` later with no core change).
+
+## Edge cases
+
+Each one becomes a named test when implemented:
+
+- `a_sandbox_provider_creates_claims_seeds_runs_and_drops_without_a_grid_account` (`wisp.sandbox` + fake provider)
+- `secrets_never_appear_in_provider_create_request` (golden test on every provider's sans-IO `core` request builder)
+- `claim_is_single_use_requires_nonce_and_closes_after_window` (`wisp-api` + `wisp.sandbox`)
+- `wisp_sandbox_sets_box_capability_without_wisp_box_and_ignores_proxy_headers` (`wisp-api` auth)
+- `a_docker_destination_on_a_desktop_engine_says_it_is_not_isolation` (`wisp.sandbox-docker` core)
+- `sandbox_has_no_cloud_identity_inside` (sans-IO golden verifying GCP dedicated zero-role SA, AWS no `taskRoleArn`, Azure no managed identity)
+- `sandbox_http_refuses_loopback_from_non_local_provider_and_refuses_host_port` (`sandbox-http` SSRF guard)
+- `sandbox_http_pinned_tls_accepts_matching_cert_ignoring_not_after_and_refuses_mismatch` (`sandbox-http`)
+- `chunked_seed_upload_reassembles_and_verifies_sha256_under_proxy_body_caps` (`machines.send` + `seed.rs`)
+- `sandbox_logins_and_env_live_in_local_secrets_and_resolve_op_references_at_claim` (`wisp.sandbox` + ADR-0190)
+- `agent_and_hub_member_sets_cannot_add_setup_or_remove_sandbox_destinations` (`wisp-kernel` capabilities + ADR-0115)
+- `a_cloud_sandbox_stops_at_its_deadline_with_the_host_offline` (`WISP_SANDBOX_DEADLINE`)
+- `elsewhere_sandboxes_from_another_host_are_not_offered_for_deletion_by_default` (`wisp.sandbox` compound key)
+- `sse_resumes_after_cloud_run_60min_cut` (`sandbox-http`)
+- `aws_bootstrap_refuses_subnet_without_igw_route` (`wisp.sandbox-aws` core)
+- `wisp_apply_requires_confirmation_when_a_destinations_image_changes` (`wisp.resources` + `wisp.sandbox`)
+
+## Waves
+
+Implemented in this order, one PR each, everything behind `sandbox.byoc`:
+
+1. **Foundation:** this ADR; the switch; `sandbox.provider@1`; destinations (store table, secrets, `sandbox.providers` / `sandbox.dest.*` / `sandbox.default`); `make`, `drop` and the sweep routed through a destination; the in-sandbox claim handoff (bearer, `box` set, `/api/health` and `/api/sandbox/claim` open, deadline); the `sandbox-http` transport with §3.3's localhost and SSRF rules; `wisp.sandbox-docker`; capability denies; a fake provider's end-to-end test.
+2. Chunked seed (§3.4), `crates/wisp-cloudsign`, self-TLS and pinning (§3.3.3), the published images and their entrypoint (§5).
+3. One PR per cloud provider (§6.2–§6.6).
+4. Destinations in Settings, New task (`/sandbox @<dest>`), the TUI, the CLI and `wisp.yml` (§7).
+
+### How wave 1 is built
+
+What the code does where this ADR left a choice open:
+
+- **The claim body** is `{nonce, bearer, env}` (`deny_unknown_fields`): the nonce as 64 hex characters, the bearer
+  (`wsb_<sandbox>_<64 hex>`, at least 32 printable characters), and the variables every harness run in the box starts
+  with (sign-ins as their own variables: `CLAUDE_CODE_OAUTH_TOKEN`). The box hands them to its children through
+  `wisp_proc::set_env`, never its own process environment. Only a successful claim closes the window; a wrong nonce
+  leaves it open.
+- **A provider holds its own `Ctx`** (set when it starts, as `wisp.secrets` does), so the contract's methods take only
+  the destination: `wisp.sandbox` resolves its secret fields and passes them in `DestConfig.secrets`.
+- **`sandbox-http` uses its own HTTP client**, not the kernel's `Net`: the seed streams uploads, which `Net` can't, and
+  the client resolves a non-local endpoint once, checks the address (§3.3's SSRF rules) and pins it, with no redirects.
+- **`wisp.sandbox-docker` starts with wisp** (`onStartup`) and does nothing until a Docker destination is used. Its box
+  publishes 127.0.0.1 only, on an anonymous volume that `rm -v` deletes with it; it runs hardened under runc
+  (`--cap-drop=ALL`, `no-new-privileges`, `--pids-limit=512`, uid 1000) or under runsc when the engine has gVisor. On
+  macOS and Windows the box starts with `WISP_SANDBOX_BLOCK_HOST=1`; the image entrypoint that acts on it is wave 2.
+- **The grid as a provider** (`grid` in the destination list) is deferred: with the switch on, `grid` still goes down
+  the grid's own path.

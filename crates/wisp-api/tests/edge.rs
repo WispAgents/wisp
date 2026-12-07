@@ -287,3 +287,50 @@ async fn health_and_every_route_documented() {
     assert!(paths.contains_key("/api/sessions/{id}") && !paths.contains_key("/api/hidden"));
     s.shutdown().await;
 }
+
+/// ADR-0192 §3.2: a BYOC box (`WISP_SANDBOX=1`, no `WISP_BOX`) speaks as `box` to whoever holds the bearer its claim
+/// installed, and to nobody else from outside; a proxy's headers prove nothing there (no grid stands in front of it).
+#[tokio::test]
+async fn wisp_sandbox_sets_box_capability_without_wisp_box_and_ignores_proxy_headers() {
+    use std::sync::Arc;
+    let nonce = [9u8; 32];
+    let got = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let g = got.clone();
+    let on_claim: wisp_api::sandbox::OnClaim = Arc::new(move |env| g.lock().unwrap().extend(env.keys().cloned()));
+    let gate = wisp_api::sandbox::SandboxGate::new(&wisp_api::sandbox::claim_hash(&nonce), wisp_api::edge::now_ms(), on_claim).unwrap();
+    let mut cfg = config();
+    cfg.user_set = "box".into();
+    // a proxy secret configured or not: a sandbox never takes one
+    cfg.proxy = TrustedProxy::new(Some(SECRET), Some("https://ada.grid.example"));
+    cfg.sandbox = Some(Arc::new(gate));
+    let (s, _) = start(cfg).await;
+    let p = s.addr.port();
+    // before the claim: its open health only
+    assert_eq!(send(p, "GET", "/api/health", &[], b"").await.status, 200);
+    assert_eq!(send(p, "GET", "/api/settings", &[], b"").await.status, 401);
+    let via = [("host", "ada.grid.example"), ("x-wisp-proxy-secret", SECRET), ("x-wisp-proxy-via", "key")];
+    assert_eq!(send(p, "GET", "/api/settings", &via, b"").await.status, 401, "proxy headers aren't a way in");
+    // a wrong nonce leaves the claim open; the right one closes it
+    let hexed = |b: &[u8]| {
+        use std::fmt::Write as _;
+        b.iter().fold(String::new(), |mut s, x| {
+            let _ = write!(s, "{x:02x}");
+            s
+        })
+    };
+    let bearer = format!("wsb_0123abcd_{}", "f".repeat(64));
+    let claim =
+        |n: &[u8]| json!({ "nonce": hexed(n), "bearer": bearer, "env": { "CLAUDE_CODE_OAUTH_TOKEN": "sk-ant-oat01-x" } }).to_string();
+    let bad = send(p, "POST", "/api/sandbox/claim", &[json_h()], claim(&[8u8; 32]).as_bytes()).await;
+    assert_ne!(bad.status, 200, "{bad:?}");
+    assert_eq!(send(p, "POST", "/api/sandbox/claim", &[json_h()], claim(&nonce).as_bytes()).await.status, 200);
+    assert_eq!(*got.lock().unwrap(), ["CLAUDE_CODE_OAUTH_TOKEN"], "the env goes to the runs, once");
+    assert_eq!(send(p, "POST", "/api/sandbox/claim", &[json_h()], claim(&nonce).as_bytes()).await.status, 404, "single use");
+    // the bearer speaks as `box`; proxy headers beside it change nothing
+    let auth = format!("Bearer {bearer}");
+    assert_eq!(send(p, "GET", "/api/settings", &[("authorization", &auth)], b"").await.json()["set"], "box");
+    let both = [("authorization", auth.as_str()), ("x-wisp-proxy-secret", SECRET), ("x-wisp-proxy-via", "key")];
+    assert_eq!(send(p, "GET", "/api/settings", &both, b"").await.json()["set"], "box", "not apikey: the proxy is ignored");
+    assert_eq!(send(p, "GET", "/api/settings", &[("authorization", "Bearer wsb_0123abcd_wrong")], b"").await.status, 401);
+    s.shutdown().await;
+}

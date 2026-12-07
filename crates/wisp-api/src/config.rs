@@ -22,6 +22,8 @@ pub struct EdgeConfig {
     pub keep_alive: Duration,
     /// where the proxied user's address goes (usage stats read it as `$ip`); None: not kept
     pub client_addr: Option<std::sync::Arc<wisp_kernel::services::ClientAddr>>,
+    /// a BYOC sandbox's wisp (ADR-0192): its claim and bearer; None everywhere else
+    pub sandbox: Option<std::sync::Arc<crate::sandbox::SandboxGate>>,
 }
 
 impl EdgeConfig {
@@ -36,6 +38,7 @@ impl EdgeConfig {
             version: version.into(),
             keep_alive: Duration::from_secs(65),
             client_addr: None,
+            sandbox: None,
         }
     }
 }

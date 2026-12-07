@@ -2,6 +2,8 @@
 //! 127.0.0.1:<port> (`WISP_HOST` in a grid container), until Ctrl-C or SIGTERM. Env read once here:
 //!   `WISP_HOME`, `WISP_PORT`, `WISP_HOST`, `WISP_WEB_DIR`, `WISP_EXIT_WITH_STDIN` (the desktop app's child),
 //!   `WISP_BOX` (a grid box: the `box` set, `BoxPlugins`),
+//!   `WISP_SANDBOX` + `WISP_SANDBOX_CLAIM` (a BYOC sandbox, ADR-0192: the `box` set and plugins, its claim and bearer
+//!   gate, gone unclaimed after 5 minutes) and `WISP_SANDBOX_DEADLINE` (unix ms: it exits then, the host asleep or not),
 //!   `WISP_TRUSTED_PROXY_SECRET`, `WISP_PUBLIC_URL`, `WISP_PREVIEW_URL`, `WISP_BROWSER` (the program a page opens with).
 use std::net::IpAddr;
 use std::path::{Path, PathBuf};
@@ -97,6 +99,42 @@ pub struct Running {
     pub upkeep: tokio::task::JoinHandle<()>,
     /// this home's one server ([`lock_home`]): held until the server is gone
     _home_lock: HomeLock,
+    /// told when this wisp should stop by itself: a BYOC sandbox unclaimed past its window, or at its deadline
+    pub ending: Arc<tokio::sync::Notify>,
+}
+
+/// A BYOC sandbox's wisp (ADR-0192 §3.1): `WISP_SANDBOX=1` with a claim hash, and not a grid box (whose edge is the
+/// grid's proxy). `Err`: a claim hash that isn't one (said at start, never served without its gate).
+fn byoc(box_mode: bool) -> Result<Option<(String, Option<i64>)>> {
+    let claim = env("WISP_SANDBOX_CLAIM").filter(|_| !box_mode && env("WISP_SANDBOX").as_deref() == Some("1"));
+    let Some(claim) = claim else { return Ok(None) };
+    let deadline = match env("WISP_SANDBOX_DEADLINE") {
+        Some(d) => {
+            Some(d.trim().parse::<i64>().map_err(|_| CliError::usage(format!("WISP_SANDBOX_DEADLINE {d} is not unix milliseconds")))?)
+        }
+        None => None,
+    };
+    Ok(Some((claim, deadline)))
+}
+
+/// Ends a BYOC sandbox's wisp by itself: unclaimed past its window (nothing will ever claim it), or at its deadline
+/// (the box bills until it stops, and the computer that made it may be asleep). A cloud's container ends with it.
+fn watch_sandbox(gate: Arc<wisp_api::sandbox::SandboxGate>, deadline: Option<i64>, ending: Arc<tokio::sync::Notify>) {
+    tokio::spawn(async move {
+        loop {
+            let now = wisp_api::edge::now_ms();
+            if gate.expired(now) {
+                tracing::warn!("nothing claimed this sandbox in 5 minutes: stopping");
+                break;
+            }
+            if deadline.is_some_and(|d| now >= d) {
+                tracing::info!("this sandbox reached its deadline: stopping");
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+        }
+        ending.notify_one();
+    });
 }
 
 /// `<home>/server.lock`, locked by the one server running on that home. Two servers on one home (a `wisp serve` and the
@@ -370,12 +408,14 @@ pub async fn boot(home: &Path, port: u16, host: Option<&str>) -> Result<Running>
         tracing::warn!(error = %e, "no nursery job: a child started just as wisp is killed may outlive it");
     }
     let box_mode = env("WISP_BOX").is_some_and(|v| v != "0");
+    let byoc = byoc(box_mode)?;
     // asked of the OS while the kernel starts, not after it (cold start budget)
     let name = tokio::spawn(crate::self_name::of_this_wisp(box_mode));
     let hub = Hub::new();
     let notify: NotifyService = hub.clone();
     let at = Where { home: home.to_owned(), user_home: crate::services::user_home().unwrap_or_else(|| home.to_owned()) };
-    let fallback = match (box_mode, env("WISP_HUB").is_some_and(|v| v == "1")) {
+    // a BYOC sandbox runs a box's plugins, as a grid sandbox does
+    let fallback = match (box_mode || byoc.is_some(), env("WISP_HUB").is_some_and(|v| v == "1")) {
         (true, true) => Group::Hub,
         (true, false) => Group::Box,
         _ => Group::Default,
@@ -420,8 +460,23 @@ pub async fn boot(home: &Path, port: u16, host: Option<&str>) -> Result<Running>
     cfg.client_addr = Some(client_addr);
     cfg.web_dir = web_dir();
     cfg.home = Some(home.to_owned());
-    if box_mode {
+    if box_mode || byoc.is_some() {
         "box".clone_into(&mut cfg.user_set);
+    }
+    let ending = Arc::new(tokio::sync::Notify::new());
+    if let Some((claim, deadline)) = &byoc {
+        // the claimed variables (sign-ins, the user's env) are handed to every child, never this process's own env
+        let on_claim: wisp_api::sandbox::OnClaim = Arc::new(|env: &std::collections::BTreeMap<String, String>| {
+            #[cfg(feature = "proc")]
+            wisp_proc::set_env(env.iter().map(|(k, v)| (k.clone(), v.clone())).collect());
+            #[cfg(not(feature = "proc"))]
+            let _ = env;
+        });
+        let gate = wisp_api::sandbox::SandboxGate::new(claim, wisp_api::edge::now_ms(), on_claim)
+            .ok_or_else(|| CliError::usage("WISP_SANDBOX_CLAIM is not sha256:<64 hex>"))?;
+        let gate = Arc::new(gate);
+        watch_sandbox(gate.clone(), *deadline, ending.clone());
+        cfg.sandbox = Some(gate);
     }
     if cfg.web_dir.is_none() {
         tracing::warn!("no web build found (WISP_WEB_DIR, or npm run build): serving the API only");
@@ -444,7 +499,7 @@ pub async fn boot(home: &Path, port: u16, host: Option<&str>) -> Result<Running>
 
     let server = wisp_api::serve(edge, listener).await?;
     let upkeep = upkeep(store.clone());
-    Ok(Running { server, kernel, started, store, feed, trimmer, upkeep, _home_lock: home_lock })
+    Ok(Running { server, kernel, started, store, feed, trimmer, upkeep, _home_lock: home_lock, ending })
 }
 
 /// What the desktop app may tell its server on the stdin pipe, one line each. Nothing else is read there, and nothing
@@ -508,12 +563,14 @@ pub async fn until_signal(r: Running) {
             _ = tokio::signal::ctrl_c() => {}
             () = async { match term.as_mut() { Some(t) => { t.recv().await; } None => std::future::pending().await } } => {}
             () = stdin_closed() => {}
+            () = r.ending.notified() => {}
         }
     }
     #[cfg(not(unix))]
     tokio::select! {
         _ = tokio::signal::ctrl_c() => {}
         () = stdin_closed() => {}
+        () = r.ending.notified() => {}
     }
     r.server.shutdown().await;
     if let Some(t) = &r.trimmer {

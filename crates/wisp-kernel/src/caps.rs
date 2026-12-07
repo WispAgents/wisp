@@ -463,6 +463,23 @@ mod tests {
         assert!(e.starts_with("Refused: a pane can only propose a prompt."), "{e}");
     }
 
+    /// ADR-0192: where sandboxes run (a cloud account, its keys) is the user's: an agent or a hub's member, viewer,
+    /// deploy or plan key may list destinations and start sandboxes on them, never add, set up or remove one.
+    #[test]
+    fn agent_and_hub_member_sets_cannot_add_setup_or_remove_sandbox_destinations() {
+        let writes = ["sandbox:dest.add", "sandbox:dest.setup", "sandbox:dest.refresh", "sandbox:dest.remove", "sandbox:default"];
+        let mut callers = vec![Caller::agent("s1", false)];
+        callers.extend(["hub:member", "hub:viewer", "hub:deploy", "hub:plan"].map(Caller::set));
+        for c in &callers {
+            for p in writes {
+                assert!(!allowed(c, p), "{c:?} {p}");
+            }
+        }
+        let a = Caller::agent("s1", false);
+        assert!(allowed(&a, "sandbox:dest.list") && allowed(&a, "sandbox:launch"), "reading and using them stays the agent's");
+        assert!(allowed(&Caller::user(), "sandbox:dest.add"));
+    }
+
     #[test]
     fn owners() {
         assert_eq!(owner_prefix("wisp.shell.task"), "shell.task");

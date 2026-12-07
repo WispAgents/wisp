@@ -27,6 +27,14 @@ const MIGRATIONS: &[Migration] = &[
     ),
     // SBX-7: how the project's `.wisp/sandbox.sh` went (`{ok, tail}`), so a failed one is shown
     Migration::sql(2, "ALTER TABLE sandbox_v_launch ADD COLUMN setup TEXT;"),
+    // ADR-0192: the user's own destinations (no secret: those are in secrets.json), and this computer's id for its
+    // sandboxes' `wisp-host` label
+    Migration::sql(
+        3,
+        "CREATE TABLE sandbox_v_destination (name TEXT PRIMARY KEY, provider TEXT NOT NULL, config TEXT NOT NULL,
+           bootstrappedAt INTEGER, bootstrapState TEXT, at INTEGER NOT NULL) STRICT;
+         CREATE TABLE sandbox_v_meta (k TEXT PRIMARY KEY, v TEXT NOT NULL) STRICT;",
+    ),
 ];
 
 fn topics(_: &Row) -> Vec<String> {
@@ -103,6 +111,7 @@ pub fn install(store: &Store) -> Result<Shared> {
     store.migrate("sandbox_view", MIGRATIONS).map_err(store_err)?;
     store.define_entity(LAUNCH).map_err(store_err)?;
     store.define_entity(SIGNIN).map_err(store_err)?;
+    crate::dest::install(store).map_err(store_err)?;
     Ok(Arc::new(Launches { store: store.clone(), running: Mutex::default() }))
 }
 
@@ -287,7 +296,11 @@ fn spawn_run(ctx: &Ctx, l: &Shared, id: String, a: api::LaunchArgs) {
 async fn run(ctx: &Ctx, l: &Shared, id: &str, a: &api::LaunchArgs) {
     let call = ctx.root_call();
     // Claude's sign-in for sandboxes first: the row says so and offers it, then goes on by itself
-    match make::logins(ctx, &call).await {
+    let logins = async {
+        let at = make::pick(ctx, &call, a.destination.as_deref()).await?;
+        make::logins(ctx, &call, &at).await
+    };
+    match logins.await {
         Ok(logins) => {
             if let Err(why) = core::may_start(a.agent.as_deref().unwrap_or_default(), &logins) {
                 update(l, id, json!({ "state": "signin", "step": "", "error": why })).await;

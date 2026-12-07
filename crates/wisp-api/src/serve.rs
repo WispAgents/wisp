@@ -87,7 +87,7 @@ async fn accept_loop(edge: Arc<Edge>, listener: TcpListener) {
     let graceful = GracefulShutdown::new();
     let stop = edge.stop.clone();
     loop {
-        let (stream, _) = tokio::select! {
+        let (stream, peer) = tokio::select! {
             () = stop.cancelled() => break,
             r = listener.accept() => match r {
                 Ok(s) => s,
@@ -101,8 +101,10 @@ async fn accept_loop(edge: Arc<Edge>, listener: TcpListener) {
         };
         let _ = stream.set_nodelay(true);
         let e = edge.clone();
-        let svc = service_fn(move |req| {
+        let svc = service_fn(move |mut req: http::Request<hyper::body::Incoming>| {
             let e = e.clone();
+            // who connected, for a sandbox's gate (a wisp token counts there only from its own loopback)
+            req.extensions_mut().insert(crate::sandbox::PeerAddr(peer));
             async move { Ok::<_, std::convert::Infallible>(e.handle(req).await) }
         });
         let conn = builder.serve_connection_with_upgrades(TokioIo::new(stream), svc).into_owned();

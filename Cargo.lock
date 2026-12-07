@@ -4140,6 +4140,7 @@ dependencies = [
  "wisp-runtime",
  "wisp-runtime-api",
  "wisp-sandbox",
+ "wisp-sandbox-docker",
  "wisp-secrets",
  "wisp-secrets-api",
  "wisp-settings",
@@ -5948,10 +5949,14 @@ version = "1.0.0-alpha.31"
 dependencies = [
  "base64 0.22.1",
  "futures",
+ "rand 0.9.5",
+ "reqwest",
  "serde",
  "serde_json",
+ "sha2",
  "tokio",
  "tracing",
+ "url",
  "wisp-crew-api",
  "wisp-grid-client-api",
  "wisp-kernel",
@@ -5980,6 +5985,27 @@ version = "1.0.0-alpha.31"
 dependencies = [
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "wisp-sandbox-docker"
+version = "1.0.0-alpha.31"
+dependencies = [
+ "serde_json",
+ "tokio",
+ "tracing",
+ "wisp-kernel",
+ "wisp-proc",
+ "wisp-sandbox-api",
+ "wisp-sandbox-docker-core",
+]
+
+[[package]]
+name = "wisp-sandbox-docker-core"
+version = "1.0.0-alpha.31"
+dependencies = [
+ "serde_json",
+ "wisp-sandbox-api",
 ]
 
 [[package]]

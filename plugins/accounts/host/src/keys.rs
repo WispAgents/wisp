@@ -25,7 +25,7 @@ pub async fn view(agent: &str, k: &HarnessKeys) -> Result<KeysView, WireError> {
     Ok(KeysView {
         agent: agent.into(),
         url: k.url.clone(),
-        env: if std::env::var(&k.env).is_ok_and(|v| !v.is_empty()) { k.env.clone() } else { String::new() },
+        env: if wisp_proc::var(&k.env).is_some_and(|v| !v.is_empty()) { k.env.clone() } else { String::new() },
         providers: k
             .providers
             .iter()

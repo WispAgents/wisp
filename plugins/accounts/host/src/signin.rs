@@ -342,7 +342,7 @@ pub async fn logout(ctx: &Ctx, st: &State, h: &dyn Harness, acc: &str) -> Result
     if lock(&st.flows.0).get(&id).is_some_and(|f| f.view.state.live()) {
         cancel(ctx, st, &h.info().id, acc).await;
     }
-    if let Some(k) = l.keys.iter().find(|k| std::env::var(k).is_ok_and(|v| !v.is_empty())) {
+    if let Some(k) = l.keys.iter().find(|k| wisp_proc::var(k).is_some_and(|v| !v.is_empty())) {
         return Err(WireError::invalid(format!("{} is signed in with {k}: remove it from wisp's environment to sign out.", l.bin)));
     }
     if l.logout.is_empty() {

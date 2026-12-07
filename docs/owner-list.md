@@ -147,3 +147,10 @@ Push, CI green on every OS, merge PR #756, release through release.yml, install 
 |---|---|---|
 | 1 | A Chrome extension like Wisp Design: point at something on a page, select it, start a wisp task from there | done (ADR-0191): mocks A/B/C in `design/mockups/chrome-extension.html` (+ PNGs); `apps/chrome` + plugin wisp.browser, off by default (Settings → Chrome) |
 | 2 | Pick A (Point & ask), the composer looks the same as wisp's | done: the composer is the kit's `Launcher`, `HarnessPicker` and project palette with wisp's CSS and tokens, in a clear frame beside the pick |
+
+## Sandboxes on your own accounts (BYOC), 2026-12-07
+
+| # | Point | Status |
+|---|---|---|
+| 1 | Implement ADR-0192 (revised): sandboxes on pluggable providers on the user's own accounts (Docker, then AWS, GCP, Azure, Fly, Modal), off by default | wave 1 in PR: the switch `sandbox.byoc`, `sandbox.provider@1`, destinations and their commands, make/drop routed through a provider, the zero-secret claim, `sandbox-http`, `wisp.sandbox-docker`, capability denies, e2e `serve_sandbox_byoc.rs`. Waves 2–4 (seed/TLS/images, one PR per cloud, Settings/CLI/TUI/`wisp.yml`) to do |
+| 2 | Docker in wave 1; on Mac/Windows labelled "clean environment, not isolation"; keep the host's guard as it is; a best-effort firewall in the box's entrypoint; strict local auth later in its own PR | done in wave 1 (the label is the destination's status note; boxes start with `WISP_SANDBOX_BLOCK_HOST=1`, its entrypoint is wave 2); strict local auth: to do, own PR |

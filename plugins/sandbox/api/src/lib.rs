@@ -1,11 +1,19 @@
 //! wisp.sandbox's contract (ADR-0047): a sandbox on the user's wisp Grid for one owner (a task, a delegate, a crew
 //! job or member, a goal's judges), made and seeded with the project, deleted with its owner.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use wisp_kernel::Command;
 
+pub mod provider;
+
 pub const PLUGIN_ID: &str = "wisp.sandbox";
+/// Sandboxes on the user's own accounts (ADR-0192): destinations, providers, the claim. Off: the grid only, as before.
+pub const BYOC_SETTING: &str = "sandbox.byoc";
+/// The destination a sandbox goes to when none is named.
+pub const DEFAULT_SETTING: &str = "sandbox.defaultDestination";
 
 /// `/sandbox <prompt>` in New task: the task runs in a sandbox of its own.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, ts_rs::TS)]
@@ -35,6 +43,10 @@ pub struct LaunchArgs {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub goal: Option<Value>,
+    /// where it runs (a destination's name, ADR-0192); none: the default one. Additive (2026-12-07).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub destination: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -91,6 +103,10 @@ pub struct PlaceArgs {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub cwd: Option<String>,
+    /// where a new one runs (a destination's name, ADR-0192); none: the default one. Additive (2026-12-07).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub destination: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -173,6 +189,10 @@ pub struct DropArgs {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub sandbox: Option<String>,
+    /// with `sandbox`: the destination that holds it (none: the grid). Additive (2026-12-07, ADR-0192).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub destination: Option<String>,
 }
 
 /// A sandbox's owner, once it's known (a crew job's sandbox, owned by the job's task once it exists).
@@ -307,6 +327,11 @@ pub struct SandboxView {
     /// still counts against the user's sandboxes, and Delete removes it on the grid by its id. Additive (2026-11-26).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub elsewhere: bool,
+    /// the destination it runs on, and its provider (none: the grid). Additive (2026-12-07, ADR-0192).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub destination: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provider: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -328,6 +353,156 @@ pub struct Info {
     pub used: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub limit: Option<u32>,
+    /// the user's own destinations, by name (`sandbox.byoc` on). Additive (2026-12-07, ADR-0192).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub destinations: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub default_destination: Option<String>,
+}
+
+/// A provider sandboxes can run on, and what it found here already.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+pub struct ProviderView {
+    #[serde(flatten)]
+    #[ts(flatten)]
+    pub meta: provider::ProviderMeta,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub detected: Option<provider::DetectedConfig>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, ts_rs::TS)]
+pub struct Providers {
+    pub providers: Vec<ProviderView>,
+}
+
+/// What an agent may do with a destination (ADR-0192 §2): any sandbox there, only when it's the default, or none.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "kebab-case")]
+pub enum AgentPolicy {
+    Allow,
+    #[default]
+    DefaultOnly,
+    Deny,
+}
+
+/// One of the user's destinations, as Settings → Computers → Sandboxes shows it. Never a secret's value: only which
+/// secret fields are set.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+pub struct DestView {
+    pub name: String,
+    pub provider: String,
+    /// the provider's label ("Docker"); its id when it isn't on now
+    pub label: String,
+    #[ts(type = "Record<string, unknown>")]
+    pub config: BTreeMap<String, Value>,
+    /// the secret fields that are set (never their values)
+    pub secrets: Vec<String>,
+    /// when its setup last ran to the end
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional, type = "number")]
+    pub bootstrapped_at: Option<i64>,
+    pub agents: AgentPolicy,
+    /// its sandboxes now, and the most it keeps
+    pub active: u32,
+    pub max_sandboxes: u32,
+    pub max_lifetime_hours: u32,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub default: bool,
+    /// its provider isn't on now (its plugin off or gone)
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub missing: bool,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+pub struct DestList {
+    /// `sandbox.byoc` is on
+    pub on: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub default: Option<String>,
+    pub destinations: Vec<DestView>,
+}
+
+/// `sandbox.dest.add`: a destination by name, its non-secret config and its secret fields (kept in secrets.json).
+#[derive(Clone, Default, PartialEq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+pub struct DestAddArgs {
+    /// 1–32 of `[a-z0-9-]`, starting with a letter: `docker`, `aws-work`
+    pub name: String,
+    pub provider: String,
+    #[serde(default)]
+    #[ts(type = "Record<string, unknown> | undefined", optional)]
+    pub config: BTreeMap<String, Value>,
+    /// its secret fields; one left out keeps what's saved, an empty one takes it out
+    #[serde(default)]
+    #[ts(type = "Record<string, string> | undefined", optional)]
+    pub secrets: BTreeMap<String, String>,
+}
+
+impl std::fmt::Debug for DestAddArgs {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DestAddArgs")
+            .field("name", &self.name)
+            .field("provider", &self.provider)
+            .field("config", &self.config)
+            .field("secrets", &self.secrets.keys().collect::<Vec<_>>())
+            .finish()
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+pub struct DestName {
+    pub name: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+pub struct DestRemoveArgs {
+    pub name: String,
+    /// remove it though sandboxes still run there (they're deleted first)
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub force: bool,
+    /// take away what its setup made there too
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub teardown: bool,
+}
+
+/// A setup's steps as they went (`sandbox.dest.setup`, `sandbox.dest.refresh`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+pub struct SetupStep {
+    pub id: String,
+    pub label: String,
+    pub state: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub detail: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, ts_rs::TS)]
+pub struct DestSetup {
+    pub destination: DestView,
+    pub steps: Vec<SetupStep>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, ts_rs::TS)]
+pub struct DestTest {
+    pub destination: DestView,
+    pub status: provider::ProviderStatus,
+}
+
+/// `sandbox.default`: the destination sandboxes go to when none is named (empty: none, the grid's or Docker's).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+pub struct DefaultArgs {
+    #[serde(default)]
+    #[ts(as = "Option<String>", optional)]
+    pub name: String,
 }
 
 /// `claude setup-token` on a pty here: its link first, then the code pasted back, then the token goes to the grid.
@@ -398,6 +573,15 @@ command!(ClaudeCode = "sandbox.claude.code" : CodeArgs => ClaudeSignIn; typed);
 command!(ClaudeState = "sandbox.claude.state" : Empty => ClaudeSignIn, ro; typed);
 command!(Logout = "sandbox.logout" : AgentArgs => Info; typed);
 command!(Env = "sandbox.env" : EnvArgs => Info; typed);
+// ADR-0192: the user's own destinations
+command!(ProvidersCmd = "sandbox.providers" : Empty => Providers, ro; typed);
+command!(DestListCmd = "sandbox.dest.list" : Empty => DestList, ro; typed);
+command!(DestAdd = "sandbox.dest.add" : DestAddArgs => DestView; typed);
+command!(DestSetupCmd = "sandbox.dest.setup" : DestName => DestSetup; typed);
+command!(DestRefresh = "sandbox.dest.refresh" : DestName => DestSetup; typed);
+command!(DestTestCmd = "sandbox.dest.test" : DestName => DestTest, ro; typed);
+command!(DestRemove = "sandbox.dest.remove" : DestRemoveArgs => DestList; typed);
+command!(DefaultCmd = "sandbox.default" : DefaultArgs => DestList; typed);
 
 #[cfg(test)]
 mod tests {

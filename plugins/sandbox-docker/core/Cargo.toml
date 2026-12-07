@@ -1,0 +1,15 @@
+[package]
+name = "wisp-sandbox-docker-core"
+description = "wisp.sandbox-docker pure logic, sans-IO: the docker run argv (nothing secret in it), docker ps and info parsed, whether the engine isolates the host (ADR-0192 §6.1)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde_json.workspace = true
+wisp-sandbox-api.workspace = true
+
+[lints]
+workspace = true

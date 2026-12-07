@@ -163,7 +163,19 @@ async fn save(ctx: &Ctx, call: &Call, f: &Shared, token: &str, launches: &Slot) 
     if let Some(c) = child {
         let _ = c.kill().await;
     }
-    match crate::calls::grid_login(ctx, call, "claude", token).await {
+    // ADR-0192 §4: kept here for the user's own destinations too, so switching between the grid and them asks no
+    // second sign-in; with them on, a grid that isn't there (or refuses) doesn't fail the sign-in
+    let local = if crate::dest::on(ctx) { Some(crate::dest::set_login(ctx, "claude", token).await) } else { None };
+    let to_grid = crate::calls::grid_login(ctx, call, "claude", token).await;
+    let saved = match (local, to_grid) {
+        (Some(Ok(())), Err(e)) => {
+            tracing::info!(error = %e.message, "sandbox: the Claude token kept here; the grid didn't take it");
+            Ok(())
+        }
+        (Some(Err(e)), _) | (None, Err(e)) => Err(e),
+        (_, Ok(())) => Ok(()),
+    };
+    match saved {
         Ok(()) => {
             set(f, launches, ClaudeSignIn { state: "done".into(), link: None, error: None }).await;
             if let Some(l) = launches.get() {

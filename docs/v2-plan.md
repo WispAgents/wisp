@@ -1327,11 +1327,13 @@ Source: `docs/v1-features.md` (each row's evidence and test). `[x]` built, `[ ]`
 - 0143: merge risk, another harness judges each open PR (plugin wisp.risk, off by default)
 - 0145: a PR link in a prompt attaches the PR, and a PR's link reads as its live chip (`shell.task:link`, kit `LinkRenderer` + `PrPeek`, `ship.attachPasted` on)
 - 0191: wisp for Chrome, point at any page and start a task (plugin wisp.browser, `apps/chrome`, off by default `browser.enabled`)
+- 0192: sandboxes on pluggable BYOC providers (`sandbox.provider@1`, plugin wisp.sandbox-docker, off by default `sandbox.byoc`); wave 1 of 4
 
 ## 11. Work log (recent rounds)
 
 | Round | What | State |
 |---|---|---|
+| byoc-w1 | BYOC sandboxes wave 1 (ADR-0192): `sandbox.byoc` (off), `sandbox.provider@1`, destinations (`sandbox_v_destination`, secrets, `sandbox.providers`/`dest.*`/`default`), make/drop through a provider, claim handoff (`wisp-api` `SandboxGate`, `wisp_proc::set_env`), `sandbox-http` (SSRF/localhost rules), plugin wisp.sandbox-docker, capability denies; e2e `serve_sandbox_byoc.rs` (fake engine, real box wisp). Waves 2–4 to do | in PR |
 | chrome | wisp for Chrome (ADR-0191, owner picked mock A, composer = wisp's own `Launcher`): `apps/chrome` (MV3: picker overlay, composer frame, corner card, popup), plugin wisp.browser (pairing with Allow + code, `browser.compose/start/task/revoke`, own capability set and key), kit `Float` + `data-surface='clear'`, Settings → Chrome; checked end to end in Chrome on a scratch wisp (real Haiku task) | in PR |
 | prlink | PR links (ADR-0145): `ship.attachPasted` (on) attaches PRs pasted in prompts on `turn.started` (`ship_core::links`, `pasted.rs`); new input `shell.task:link` + `ExtensionProps.href`, kit `LinkRenderer`/`LinkedText`/`PrPeek`, Tooltip `card`; wisp.ship's `PrLink` chip + Settings row; tests core/host/ui. Left: real-app screenshots in the PR | built, PR |
 | risk | Merge risk (ADR-0143): plugin wisp.risk (api/core/host, `risk.harness` off by default), `ship.pr_diff`, ship asks on any open PR's new head; PR card row under the Steward, chip words, PR pane section, Merge confirm, Settings row, mock `?seed=risk`; tests core/host/ship slot + UI. Left: the row opens the pane on the riskiest PR | built, PR |

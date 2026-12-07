@@ -17,7 +17,7 @@ path = "src/main.rs"
 # scripts that name it.
 default = ["proc", "all-plugins"]
 full = ["default"]
-all-plugins = ["cli", "events", "threads", "secrets", "resources", "workflows", "factory", "share", "history", "settings", "runtime", "claude", "codex", "cursor", "opencode", "copilot", "grok", "antigravity", "acp", "accounts", "git", "worktrees", "ship", "review", "risk", "issues", "terminal", "lsp", "machine", "machines", "grid-client", "crew", "goal", "later", "budget", "router", "automations", "learn", "channels", "telegram", "slack", "discord", "github", "email", "ntfy", "push", "mcp", "connectors", "stuff", "plugins", "telemetry", "posthog", "update", "termctx", "sandbox", "computer", "devices", "browser"]
+all-plugins = ["cli", "events", "threads", "secrets", "resources", "workflows", "factory", "share", "history", "settings", "runtime", "claude", "codex", "cursor", "opencode", "copilot", "grok", "antigravity", "acp", "accounts", "git", "worktrees", "ship", "review", "risk", "issues", "terminal", "lsp", "machine", "machines", "grid-client", "crew", "goal", "later", "budget", "router", "automations", "learn", "channels", "telegram", "slack", "discord", "github", "email", "ntfy", "push", "mcp", "connectors", "stuff", "plugins", "telemetry", "posthog", "update", "termctx", "sandbox", "sandbox-docker", "computer", "devices", "browser"]
 proc = ["dep:wisp-proc"]
 cli = ["dep:wisp-cli"]
 resources = ["dep:wisp-resources"]
@@ -26,6 +26,7 @@ factory = ["dep:wisp-factory"]
 share = ["dep:wisp-share"]
 history = ["dep:wisp-history"]
 sandbox = ["dep:wisp-sandbox"]
+sandbox-docker = ["dep:wisp-sandbox-docker"]
 settings = ["dep:wisp-settings"]
 runtime = ["dep:wisp-runtime", "proc"]
 claude = ["dep:wisp-claude"]
@@ -92,6 +93,7 @@ wisp-factory = { path = "../../plugins/factory/host", optional = true }
 wisp-share = { path = "../../plugins/share/host", optional = true }
 wisp-history = { path = "../../plugins/history/host", optional = true }
 wisp-sandbox = { path = "../../plugins/sandbox/host", optional = true }
+wisp-sandbox-docker = { path = "../../plugins/sandbox-docker/host", optional = true }
 wisp-history-core.workspace = true
 base64.workspace = true
 wisp-history-api.workspace = true

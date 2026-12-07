@@ -51,7 +51,7 @@ pub type BoxFuture<'a, T> = std::pin::Pin<Box<dyn std::future::Future<Output = T
 pub use error::{ProcError, Result};
 pub use heap::{HEAP_ARENAS, HEAP_MMAP_AT, tune_heap};
 pub use index::{copy_index, copy_index_blocking};
-pub use local::{LocalProc, search_path, set_path, terminal_command, vars};
+pub use local::{LocalProc, search_path, set_env, set_path, terminal_command, var, vars};
 pub use outlive::{CREATE_BREAKAWAY_FROM_JOB, Jobs, PARENT_JOB_ENV, jobs, outliving_flags};
 pub use remove::{remove_tree, remove_tree_blocking};
 

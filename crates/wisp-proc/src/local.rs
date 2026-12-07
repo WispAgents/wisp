@@ -56,6 +56,29 @@ pub fn set_path(path: &str) {
     *HANDED_PATH.write().unwrap_or_else(PoisonError::into_inner) = Some(path.to_owned());
 }
 
+/// Variables every child gets beside this process's own (a BYOC sandbox's sign-ins and env, handed over in its claim,
+/// ADR-0192 §3.2): kept in memory only, so they are never in this process's own environment (`/proc/<pid>/environ`,
+/// `docker inspect`, a cloud's control plane), yet every program started from now on has them.
+static HANDED_ENV: RwLock<Vec<(String, String)>> = RwLock::new(Vec::new());
+
+/// Hands `vars` to every child started from now on (replacing any handed before). A child that sets or removes one
+/// itself keeps its own word; one started with a cleared environment gets none.
+pub fn set_env(vars: Vec<(String, String)>) {
+    *HANDED_ENV.write().unwrap_or_else(PoisonError::into_inner) = vars;
+}
+
+/// One variable as a child sees it: a handed one (see [`set_env`]), else this process's own. For code that asks
+/// whether a key signs a harness in.
+#[must_use]
+pub fn var(name: &str) -> Option<String> {
+    let handed = HANDED_ENV.read().unwrap_or_else(PoisonError::into_inner).iter().find(|(k, _)| k == name).map(|(_, v)| v.clone());
+    handed.or_else(|| std::env::var(name).ok())
+}
+
+fn handed_env() -> Vec<(String, String)> {
+    HANDED_ENV.read().unwrap_or_else(PoisonError::into_inner).clone()
+}
+
 fn handed_path() -> Option<String> {
     HANDED_PATH.read().unwrap_or_else(PoisonError::into_inner).clone()
 }
@@ -81,14 +104,23 @@ fn parent_env() -> Vec<(String, String)> {
         vars.retain(|(k, _)| k != "PATH");
         vars.push(("PATH".to_owned(), path));
     }
+    for (k, v) in handed_env() {
+        vars.retain(|(x, _)| *x != k);
+        vars.push((k, v));
+    }
     vars
 }
 
 /// A child inherits this process's PATH unless told: the handed-over one goes in, where the caller didn't say.
 fn with_handed_path(mut env: crate::Env) -> crate::Env {
-    let says = env.clear || env.set.iter().any(|(k, _)| k == "PATH") || env.remove.iter().any(|k| k == "PATH");
-    if let Some(path) = handed_path().filter(|_| !says) {
+    let says = |env: &crate::Env, key: &str| env.clear || env.set.iter().any(|(k, _)| k == key) || env.remove.iter().any(|k| k == key);
+    if let Some(path) = handed_path().filter(|_| !says(&env, "PATH")) {
         env.set.insert(0, ("PATH".to_owned(), path));
+    }
+    // the handed variables (a sandbox's claim) go in where the caller said nothing about them
+    let handed: Vec<_> = handed_env().into_iter().filter(|(k, _)| !says(&env, k)).collect();
+    for (i, kv) in handed.into_iter().enumerate() {
+        env.set.insert(i, kv);
     }
     env
 }

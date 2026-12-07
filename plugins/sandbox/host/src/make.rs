@@ -13,9 +13,10 @@ use wisp_machines_api::PeerState;
 use wisp_proc::{ExecOpts, Proc};
 use wisp_runtime_api::commands as rt;
 use wisp_sandbox_api as api;
+use wisp_sandbox_core::dest::Pick;
 use wisp_sandbox_core::{self as core, Held, Owner};
 
-use crate::calls;
+use crate::{calls, dest};
 
 /// How long a new sandbox has to come up (a cold start is ~25 s on a real grid).
 const UP_MS: u64 = 90_000;
@@ -36,21 +37,87 @@ pub(crate) async fn set_owner(ctx: &Ctx, call: &Call, machine: &str, owner: &Own
 }
 
 /// The sign-ins every sandbox starts with (`claude` when the user signed in for sandboxes). A grid that can't be
-/// asked says why, rather than passing for "not signed in" (which sent a signed-in user to Settings).
-pub(crate) async fn logins(ctx: &Ctx, call: &Call) -> Result<Vec<String>> {
-    let v = calls::grid_info(ctx, call).await?;
-    Ok(core::logins_of(v.get("logins")))
+/// asked says why, rather than passing for "not signed in" (which sent a signed-in user to Settings). On one of the
+/// user's own destinations, the ones kept here; an `ANTHROPIC_API_KEY` among the sandboxes' env vars signs Claude in
+/// too (ADR-0192 §2).
+pub(crate) async fn logins(ctx: &Ctx, call: &Call, at: &Pick) -> Result<Vec<String>> {
+    match at {
+        Pick::Grid => {
+            let v = calls::grid_info(ctx, call).await?;
+            Ok(core::logins_of(v.get("logins")))
+        }
+        Pick::Dest(_) => {
+            let mut l = dest::local_logins(ctx).await;
+            if !l.iter().any(|x| x == "claude") && dest::local_env_names(ctx).await.iter().any(|k| k == "ANTHROPIC_API_KEY") {
+                l.push("claude".into());
+            }
+            Ok(l)
+        }
+    }
+}
+
+/// Where a new sandbox goes (ADR-0192 §2): with `sandbox.byoc` off, the grid, as always. Else the one named, the
+/// default, the grid when signed in to one, a ready Docker destination. An agent starts one on a destination only as
+/// its policy says (a costly cloud one: only when it's the default).
+pub(crate) async fn pick(ctx: &Ctx, call: &Call, explicit: Option<&str>) -> Result<Pick> {
+    if !dest::on(ctx) {
+        if explicit.is_some_and(|d| !d.trim().is_empty() && d.trim().trim_start_matches('@') != core::dest::GRID) {
+            return Err(dest::must_be_on(ctx).err().unwrap_or_else(|| WireError::invalid("sandbox.byoc is off")));
+        }
+        return Ok(Pick::Grid);
+    }
+    let rows = dest::rows(ctx).await?;
+    let name_of = |r: &wisp_store::Row| r.get("name").and_then(Value::as_str).unwrap_or_default().to_owned();
+    let names: Vec<String> = rows.iter().map(name_of).collect();
+    let docker = rows
+        .iter()
+        .find(|r| r.get("provider").and_then(Value::as_str) == Some("docker") && r.get("bootstrappedAt").is_some_and(|v| !v.is_null()))
+        .map(name_of);
+    let default = dest::default_name(ctx);
+    let explicit = explicit.map(str::trim).filter(|e| !e.is_empty());
+    // the grid is asked only when it could be the answer
+    let grid_ready = if explicit.is_none() && default.is_none() || explicit.or(default.as_deref()) == Some(core::dest::GRID) {
+        calls::grid_info(ctx, call).await.is_ok_and(|v| v.get("enabled").and_then(Value::as_bool).unwrap_or(false))
+    } else {
+        false
+    };
+    let choice = core::dest::Choice { explicit, default: default.as_deref(), names: &names, grid_ready, docker: docker.as_deref() };
+    let at = core::dest::pick(&choice).map_err(WireError::invalid)?;
+    if let Pick::Dest(n) = &at
+        && wisp_kernel::scope::agent_task(call.caller()).is_some()
+    {
+        let row = rows.iter().find(|r| name_of(r) == *n);
+        let policy = row.and_then(|r| r.get("config")).and_then(|c| c.get("agents")).and_then(Value::as_str).unwrap_or("default-only");
+        let is_default = explicit.is_none_or(|e| default.as_deref() == Some(e.trim_start_matches('@')));
+        if !core::dest::agent_may(policy, is_default) {
+            return Err(WireError::forbidden(format!(
+                "An agent may not start a sandbox on {n}: its agents policy is {policy}. Ask the user, or use the default destination."
+            )));
+        }
+    }
+    Ok(at)
+}
+
+/// A new sandbox where `at` says: `(machine here, sandbox id)`.
+async fn new_box(ctx: &Ctx, call: &Call, at: &Pick, name: &str) -> Result<(String, String)> {
+    match at {
+        Pick::Grid => {
+            let made = calls::grid_new(ctx, call, name).await?;
+            if made.machine.is_empty() {
+                return Err(WireError::internal("the sandbox was made but no machine here keeps it"));
+            }
+            Ok((made.machine, made.id))
+        }
+        Pick::Dest(d) => crate::byoc::make(ctx, call, d, name).await,
+    }
 }
 
 /// A sandbox for `owner`, up and answering: `(machine, peer, sandbox id)`. A full grid fails at once. Once the grid
 /// made it, a failure after (its owner's write, its wait) drops it: left behind, it held one of the user's few
 /// sandboxes for good, with no owner to go with.
-pub(crate) async fn make(ctx: &Ctx, call: &Call, owner: &Owner, name: &str) -> Result<(String, String, String)> {
-    let made = calls::grid_new(ctx, call, name).await?;
-    let (machine, sandbox) = (made.machine, made.id);
-    if machine.is_empty() {
-        return Err(WireError::internal("the sandbox was made but no machine here keeps it"));
-    }
+pub(crate) async fn make(ctx: &Ctx, call: &Call, owner: &Owner, name: &str, destination: Option<&str>) -> Result<(String, String, String)> {
+    let at = pick(ctx, call, destination).await?;
+    let (machine, sandbox) = new_box(ctx, call, &at, name).await?;
     let up = async {
         set_owner(ctx, call, &machine, owner).await?;
         wait_up(ctx, call, &machine).await
@@ -177,7 +244,7 @@ pub(crate) async fn place(ctx: &Ctx, call: &Call, a: &api::PlaceArgs) -> Result<
         return Ok(api::Placed { machine: h.machine.clone(), peer, sandbox: h.sandbox.clone(), cwd, made: false, setup });
     }
     let name = a.cwd.as_deref().map_or_else(|| "work".to_owned(), core::name_of);
-    let (machine, peer, sandbox) = make(ctx, call, &owner, &name).await?;
+    let (machine, peer, sandbox) = make(ctx, call, &owner, &name, a.destination.as_deref()).await?;
     match seed(ctx, call, &machine, a.cwd.as_deref(), apart).await {
         Ok((cwd, setup)) => {
             note_cwd(ctx, call, &machine, &cwd).await;
@@ -294,7 +361,8 @@ pub(crate) type MadeFn = dyn Fn(&str, &str) -> bool + Send + Sync;
 /// [`launch`], saying each [`Step`] as it gets there, and the box once it's made.
 pub(crate) async fn launch_with(ctx: &Ctx, call: &Call, a: &api::LaunchArgs, step: &StepFn, made_fn: &MadeFn) -> Result<api::Launched> {
     let agent = a.agent.clone().unwrap_or_default();
-    core::may_start(&agent, &logins(ctx, call).await?).map_err(WireError::invalid)?;
+    let at = pick(ctx, call, a.destination.as_deref()).await?;
+    core::may_start(&agent, &logins(ctx, call, &at).await?).map_err(WireError::invalid)?;
     let mode = match &a.mode {
         Some(m) => Some(
             serde_json::from_value::<wisp_runtime_api::model::Mode>(Value::String(m.clone()))
@@ -309,11 +377,7 @@ pub(crate) async fn launch_with(ctx: &Ctx, call: &Call, a: &api::LaunchArgs, ste
         .unwrap_or_else(|| a.prompt.lines().next().unwrap_or("task").chars().take(40).collect());
     let pending = Owner::Pending { pending: now(ctx) };
     step(Step::Make).await;
-    let made = calls::grid_new(ctx, call, &name).await?;
-    let (machine, sandbox) = (made.machine, made.id);
-    if machine.is_empty() {
-        return Err(WireError::internal("the sandbox was made but no machine here keeps it"));
-    }
+    let (machine, sandbox) = new_box(ctx, call, &at, &name).await?;
     if !made_fn(&machine, &sandbox) {
         drop_one(ctx, call, &machine, &sandbox).await;
         return Err(WireError::conflict("The launch was cancelled."));
@@ -366,8 +430,22 @@ pub(crate) async fn launch_with(ctx: &Ctx, call: &Call, a: &api::LaunchArgs, ste
     Ok(api::Launched { machine, peer, task, sandbox, setup })
 }
 
-/// Deletes one on the grid, then its machine here. A grid that can't be reached marks it `dropping` for the sweep.
+/// Deletes one on the grid (or its own destination: ADR-0192), then its machine here. One that can't be deleted is
+/// marked `dropping` for the sweep.
 pub(crate) async fn drop_one(ctx: &Ctx, call: &Call, machine: &str, sandbox: &str) -> bool {
+    // with sandbox.byoc off every sandbox is the grid's: no look at the machines, exactly as before
+    if dest::on(ctx)
+        && let Some(h) = held(ctx, call).await.into_iter().find(|h| h.machine == machine && !h.destination.is_empty())
+    {
+        if crate::byoc::drop_one(ctx, call, &h).await {
+            return true;
+        }
+        calls::warn(
+            "marking a sandbox dropping",
+            calls::set_data(ctx, call, machine, BTreeMap::from([("dropping".to_owned(), Value::Bool(true))])).await,
+        );
+        return false;
+    }
     match calls::grid_remove(ctx, call, sandbox).await {
         Ok(()) => true,
         Err(e) => {

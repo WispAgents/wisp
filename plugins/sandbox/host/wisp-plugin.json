@@ -16,6 +16,8 @@
     "grid-client:sandboxLogout",
     "grid-client:sandboxEnv",
     "machines:list",
+    "machines:add",
+    "machines:remove",
     "machines:get",
     "machines:update",
     "machines:route",
@@ -25,7 +27,10 @@
     "proc:exec{bin:git}",
     "proc:exec{bin:sh}",
     "proc:exec{bin:claude}",
-    "store:write{owner:sandbox_view}"
+    "store:write{owner:sandbox_view}",
+    "secrets:read",
+    "secrets:write",
+    "settings:write"
   ],
   "activation": ["onStartup"],
   "contributes": {
@@ -47,7 +52,19 @@
       { "id": "sandbox.claude.code", "title": "The code Claude's sign-in page showed" },
       { "id": "sandbox.claude.state", "title": "How the Claude sign-in for sandboxes is going", "readOnly": true },
       { "id": "sandbox.logout", "title": "Take a sandbox sign-in off the grid" },
-      { "id": "sandbox.env", "title": "An env var every sandbox gets (empty: taken out)" }
+      { "id": "sandbox.env", "title": "An env var every sandbox gets (empty: taken out)" },
+      { "id": "sandbox.providers", "title": "Where sandboxes can run on your own accounts (Docker, your cloud), and what each found here already", "readOnly": true },
+      { "id": "sandbox.dest.list", "title": "Your own sandbox destinations: each with its sandboxes now, its cap and whether it's the default", "readOnly": true },
+      { "id": "sandbox.dest.add", "title": "Save a sandbox destination of your own (its keys go to secrets.json)", "uiOnly": "a destination's API keys are typed by the user at wisp's screen or CLI; an agent never adds or changes where sandboxes run or bill" },
+      { "id": "sandbox.dest.setup", "title": "Set a sandbox destination up once (pull its image, make what it needs in your account)", "uiOnly": "setting a destination up makes things in the user's own cloud account, which bills them: the user's to do" },
+      { "id": "sandbox.dest.refresh", "title": "Bring a sandbox destination's image up to date", "uiOnly": "refreshing a destination changes what runs in the user's own account: the user's to do" },
+      { "id": "sandbox.dest.test", "title": "Whether a sandbox destination can make sandboxes now", "readOnly": true },
+      { "id": "sandbox.dest.remove", "title": "Remove a sandbox destination (and, asked, what its setup made)", "uiOnly": "removing a destination can delete sandboxes and what was made in the user's account: the user's to do" },
+      { "id": "sandbox.default", "title": "The destination sandboxes go to when none is named", "uiOnly": "where sandboxes run, and bill, by default is the user's choice, never an agent's" }
+    ],
+    "settings": [
+      { "key": "sandbox.byoc", "type": "bool", "default": false, "title": "Sandboxes on your own accounts: Docker on this computer, or your own cloud (ADR-0192). Off: sandboxes run on your wisp Grid only" },
+      { "key": "sandbox.defaultDestination", "type": "string", "default": "", "title": "Where a sandbox goes when none is named: one of your destinations, or grid ('': the grid when signed in, else a ready Docker destination)" }
     ]
   }
 }
