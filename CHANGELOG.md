@@ -29,6 +29,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Open in Claude Code (T) follows Settings → General → Take over in.** Set to iTerm, Terminal, cmux, Ghostty or a
+  custom command, it resumes the task's conversation in that app, not the Terminal tab. In wisp (the default), a
+  phone, a page through the grid or a tunnel, a linked computer's task and a terminal task keep the Terminal tab; an
+  app that can't open says why and the Terminal tab opens instead.
 - **The `/` and `@` menu opens at the caret.** Right under the line you're typing in New task, right over it in a
   reply. On a phone it stays on screen: it flips to the side with room and shrinks above the keyboard.
 - **Cancel a task that's still starting in a sandbox.** While its sandbox comes up (or waits for Claude's sign-in),
