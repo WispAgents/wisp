@@ -219,6 +219,12 @@ turn. When a screen or feature contradicts one, that's a bug: fix it toward the 
   lights its row again); choosing an item closes the whole menu. Touch screens and the phone apps keep v1 #786's drill-in.
   Built on Zag's nested menus (`packages/ui/src/controls/menu-flyout.tsx`, `menu-aim.ts`); tests
   `packages/ui/test/menu-flyout.test.tsx`, `menu-aim.test.ts`. Recorded in design/v1-reference/allowed.md §7.
+- **Design mode is pick B "Review pins"** (owner, 2026-12-06; ADR-0182, `design/design-mode.md`). Design in the
+  task's head gives the task full screen: no task list, the chat narrow on the left, the app on the right. Undock
+  and Dock move the preview between its own window and the main one. Pin, Area, Draw and Shot make notes that go to
+  the agent as one round. The agent has full control of the preview (`wisp_preview`), and My Stuff apps open in it.
+  The head's Design is a pen nib, not the Preview's monitor, with the word Design beside it while there is room,
+  boxed like Ship. Off by default.
 
 ### Phone apps
 
@@ -603,6 +609,11 @@ turn. When a screen or feature contradicts one, that's a bug: fix it toward the 
     and version; jump ≥ `budget.burnWatch`, both ≥ 2M tokens), Settings → Usage rates + card (mock `MOCK_BURN=1`).
   - [x] TRY-38 Pin (11-30, ADR-0151): `accounts.upgrade {agent, version}` installs that version the way it was
     installed (self-updating/Homebrew: the command to run), the burn card's Pin + confirm; versions recorded as numbers
+- [x] Design mode (12-06, ADR-0182): `plugins/design/ui` (the stage, pins, notes, tray, head button, Edit in Design
+  mode), wisp.terminal's preview state, `design.js` and `wisp_preview`, the shell's `ViewDef.focus`, `popOut` and
+  `?window=side`, kit `DesignStage`/`SoloPane`/`HeadButton`/`StuffBlockAct`. Checked in the real app with a real Claude
+  agent: the agent's card, the pins, the notes with screenshots, the agent's edit, the pins turning green, the
+  console, Undock and Dock, light and dark
 - [ ] Continuous QA rounds by fresh low-context agents → `docs/qa/bugs.md` → one fix per coder
 
 ## 5. Waiting for the lead right now

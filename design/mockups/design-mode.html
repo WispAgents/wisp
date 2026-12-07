@@ -1,0 +1,504 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Design mode: chat + live preview, point at the app (mock options)</title>
+<style>
+:root {
+  --bg: #ffffff; --bg-2: #f6f6f5; --surface: #ffffff; --side: #fafaf9;
+  --ink: #171717; --ink-2: #3d3d3d; --muted: #6e6e6e; --faint: #959595; --line: #ebebea; --line-2: #dcdcda;
+  --accent: #2f5bea; --accent-ink: #2447c4; --accent-soft: rgba(47, 91, 234, 0.08); --accent-line: rgba(47, 91, 234, 0.45);
+  --good: #18794e; --warn: #a35c00; --bad: #cd2b31; --pin: #e5484d;
+  --shadow-1: 0 1px 2px rgba(0,0,0,.06), 0 1px 1px rgba(0,0,0,.04);
+  --shadow-2: 0 8px 28px rgba(0,0,0,.14), 0 2px 6px rgba(0,0,0,.06);
+  --sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', 'Segoe UI', system-ui, sans-serif;
+  --mono: 'SF Mono', ui-monospace, Menlo, monospace;
+}
+[data-theme='dark'] {
+  --bg: #111111; --bg-2: #1a1a1a; --surface: #171717; --side: #141414;
+  --ink: #ededed; --ink-2: #c7c7c7; --muted: #8f8f8f; --faint: #6e6e6e; --line: #262626; --line-2: #333333;
+  --accent: #6d8dff; --accent-ink: #9db1ff; --accent-soft: rgba(109, 141, 255, 0.12); --accent-line: rgba(109,141,255,.55);
+  --good: #4cc38a; --warn: #f0a33a; --bad: #ff6369; --pin: #ff6369;
+  --shadow-2: 0 8px 28px rgba(0,0,0,.5), 0 2px 6px rgba(0,0,0,.3);
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg-2); color: var(--ink); font: 13px/1.45 var(--sans); }
+svg { width: 16px; height: 16px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.top { display: flex; align-items: center; gap: 12px; padding: 14px 24px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--bg); z-index: 50; }
+.top h1 { font-size: 15px; margin: 0; font-weight: 600; flex: 1; white-space: nowrap; }
+.seg { display: inline-flex; border: 1px solid var(--line-2); border-radius: 8px; overflow: hidden; }
+.seg button { font: inherit; border: 0; background: transparent; color: var(--muted); padding: 5px 11px; cursor: pointer; white-space: nowrap; }
+.seg button[aria-pressed='true'] { background: var(--accent-soft); color: var(--accent); }
+section.opt { padding: 24px 24px 34px; border-bottom: 1px solid var(--line); }
+.opt > h2 { margin: 0 0 4px; font-size: 16px; font-weight: 600; }
+.opt > h2 span { color: var(--faint); font-weight: 500; margin-right: 6px; }
+.opt > p { margin: 0 0 6px; color: var(--muted); max-width: 980px; }
+.opt > ul { margin: 0 0 16px; color: var(--ink-2); max-width: 980px; padding-left: 18px; }
+.opt > ul li { margin: 2px 0; }
+
+/* ── the window ── */
+.win { width: 1280px; height: 760px; border: 1px solid var(--line-2); border-radius: 12px; background: var(--bg); display: flex; flex-direction: column; overflow: hidden; position: relative; box-shadow: var(--shadow-1); }
+.chrome { height: 38px; display: flex; align-items: center; gap: 8px; padding: 0 12px; border-bottom: 1px solid var(--line); background: var(--side); flex: none; }
+.lights { display: flex; gap: 7px; margin-right: 10px; } .lights i { width: 11px; height: 11px; border-radius: 50%; background: var(--line-2); display: block; }
+.thead { height: 46px; display: flex; align-items: center; gap: 8px; padding: 0 14px; border-bottom: 1px solid var(--line); flex: none; }
+.thead .back { color: var(--muted); display: inline-flex; }
+.thead .title { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.thead .meta { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.sp { flex: 1; }
+.btn { font: inherit; font-size: 12px; border-radius: 7px; height: 28px; padding: 0 10px; border: 1px solid var(--line-2); background: var(--surface); color: var(--ink); white-space: nowrap; display: inline-flex; gap: 6px; align-items: center; }
+.btn.ic { width: 28px; padding: 0; justify-content: center; }
+.btn.on { background: var(--accent-soft); color: var(--accent-ink); border-color: var(--accent-line); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.ghost { border-color: transparent; background: transparent; color: var(--muted); }
+.kbd { font: 11px var(--mono); color: var(--faint); border: 1px solid var(--line-2); border-radius: 4px; padding: 0 4px; }
+.body { flex: 1; display: flex; min-height: 0; }
+
+/* chat column */
+.chat { width: 380px; flex: none; border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; background: var(--bg); }
+.msgs { flex: 1; padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; overflow: hidden; }
+.you { align-self: flex-end; background: var(--bg-2); border-radius: 12px; padding: 8px 11px; max-width: 290px; }
+.agent { color: var(--ink-2); }
+.step { display: flex; gap: 7px; align-items: center; color: var(--muted); font-size: 12px; white-space: nowrap; }
+.step .ok { color: var(--good); }
+.card { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; background: var(--surface); }
+.card .f { font: 12px var(--mono); color: var(--ink-2); display: flex; justify-content: space-between; }
+.card .f b { color: var(--good); font-weight: 500; } .card .f s { color: var(--bad); text-decoration: none; margin-left: 6px; }
+.composer { margin: 0 12px 12px; border: 1px solid var(--line-2); border-radius: 12px; background: var(--surface); padding: 8px 10px 8px; display: flex; flex-direction: column; gap: 8px; }
+.composer .ph { color: var(--faint); min-height: 36px; }
+.composer .txt { color: var(--ink); min-height: 20px; }
+.composer .bar { display: flex; align-items: center; gap: 6px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line-2); border-radius: 8px; padding: 3px 6px 3px 3px; background: var(--bg-2); max-width: 100%; font-size: 12px; white-space: nowrap; }
+.chip .th { width: 34px; height: 24px; border-radius: 5px; background: var(--surface); border: 1px solid var(--line); overflow: hidden; display: grid; place-items: center; font-size: 9px; color: var(--muted); }
+.chip code { font: 11px var(--mono); color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; max-width: 170px; }
+.chip .x { color: var(--faint); }
+.chip .n { width: 18px; height: 18px; border-radius: 50%; background: var(--pin); color: #fff; font-size: 11px; font-weight: 600; display: grid; place-items: center; margin-left: 3px; }
+
+/* preview column */
+.pv { flex: 1; display: flex; flex-direction: column; min-width: 0; background: var(--bg-2); position: relative; }
+.pvbar { height: 42px; display: flex; align-items: center; gap: 6px; padding: 0 10px; border-bottom: 1px solid var(--line); background: var(--bg); flex: none; }
+.url { flex: 1; min-width: 120px; height: 28px; border: 1px solid var(--line); border-radius: 7px; background: var(--bg-2); display: flex; align-items: center; gap: 6px; padding: 0 9px; font: 12px var(--mono); color: var(--muted); white-space: nowrap; overflow: hidden; }
+.url .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--good); flex: none; }
+.pvseg { display: inline-flex; height: 28px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg-2); padding: 2px; gap: 2px; }
+.pvseg i { width: 26px; display: grid; place-items: center; border-radius: 6px; color: var(--muted); font-style: normal; font-size: 12px; white-space: nowrap; }
+.pvseg i.on { background: var(--surface); color: var(--accent-ink); box-shadow: var(--shadow-1); }
+.pvseg.w i { width: auto; padding: 0 8px; display: flex; align-items: center; gap: 2px; }
+.stage { flex: 1; display: grid; place-items: center; padding: 18px; min-height: 0; position: relative; }
+
+/* the fake app inside the preview */
+.site { width: 100%; height: 100%; background: #fff; color: #1b1b1b; border-radius: 8px; box-shadow: var(--shadow-1); overflow: hidden; position: relative; font: 13px/1.4 var(--sans); }
+.site.phone { width: 300px; height: 100%; border-radius: 22px; border: 6px solid #222; }
+.s-nav { height: 46px; display: flex; align-items: center; gap: 18px; padding: 0 22px; border-bottom: 1px solid #eee; font-weight: 600; }
+.s-nav span { font-weight: 400; color: #666; font-size: 12px; }
+.s-nav .logo { display: inline-flex; gap: 7px; align-items: center; color: #111; font-weight: 700; font-size: 14px; }
+.s-nav .logo i { width: 18px; height: 18px; border-radius: 5px; background: linear-gradient(135deg,#ff7a59,#ff3d77); display: block; }
+.s-hero { padding: 28px 28px 10px; }
+.s-hero h4 { margin: 0 0 6px; font-size: 24px; letter-spacing: -.01em; }
+.s-hero p { margin: 0; color: #666; max-width: 420px; }
+.s-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; padding: 18px 28px; }
+.s-card { border: 1px solid #ececec; border-radius: 12px; padding: 14px; position: relative; }
+.s-card b { display: block; font-size: 20px; margin-top: 4px; }
+.s-card small { color: #888; }
+.s-card .bar2 { height: 34px; margin-top: 10px; background: linear-gradient(90deg,#ffe1d8,#ffd0e0); border-radius: 6px; }
+.s-cta { margin: 6px 28px; display: flex; gap: 10px; }
+.s-btn { height: 34px; padding: 0 16px; border-radius: 8px; background: #ff3d77; color: #fff; display: inline-flex; align-items: center; font-weight: 600; font-size: 13px; position: relative; }
+.s-btn.alt { background: #f1f1f1; color: #222; }
+.s-table { margin: 14px 28px; border: 1px solid #eee; border-radius: 10px; }
+.s-table div { height: 34px; border-bottom: 1px solid #f2f2f2; display: flex; align-items: center; padding: 0 12px; gap: 12px; color: #555; font-size: 12px; }
+.s-table div:last-child { border-bottom: 0; }
+.s-table i { width: 22px; height: 22px; border-radius: 50%; background: #eee; display: block; }
+
+/* design-tool overlays */
+.hl { position: absolute; outline: 2px solid var(--accent); outline-offset: 1px; background: rgba(47,91,234,.08); border-radius: 8px; pointer-events: none; }
+.hl .tag { position: absolute; top: -24px; left: -2px; background: var(--accent); color: #fff; font: 11px var(--mono); padding: 2px 6px; border-radius: 5px; white-space: nowrap; }
+.area { position: absolute; border: 1.5px dashed var(--accent); background: rgba(47,91,234,.07); border-radius: 4px; }
+.area .sz { position: absolute; bottom: -22px; right: 0; background: var(--ink); color: var(--bg); font: 11px var(--mono); padding: 1px 6px; border-radius: 4px; white-space: nowrap; }
+.ink { position: absolute; pointer-events: none; }
+.ink path { stroke: var(--pin); stroke-width: 3; fill: none; }
+
+/* option 1: floating dock */
+.dock { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); display: flex; align-items: center; gap: 2px; padding: 4px; background: var(--surface); border: 1px solid var(--line-2); border-radius: 12px; box-shadow: var(--shadow-2); z-index: 5; }
+.dock .t { width: 34px; height: 34px; border-radius: 8px; display: grid; place-items: center; color: var(--ink-2); position: relative; }
+.dock .t.on { background: var(--accent); color: #fff; }
+.dock .sep { width: 1px; height: 20px; background: var(--line-2); margin: 0 4px; }
+.dock .hint { font-size: 12px; color: var(--muted); padding: 0 8px 0 4px; white-space: nowrap; }
+.tip { position: absolute; bottom: 42px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--bg); font-size: 11px; border-radius: 5px; padding: 3px 7px; white-space: nowrap; }
+.pop { position: absolute; z-index: 6; width: 290px; background: var(--surface); border: 1px solid var(--line-2); border-radius: 12px; box-shadow: var(--shadow-2); padding: 10px; display: flex; flex-direction: column; gap: 8px; color: var(--ink); font-size: 12px; }
+.pop .h { display: flex; gap: 6px; align-items: center; font: 11px var(--mono); color: var(--muted); }
+.pop .in { border: 1px solid var(--accent-line); border-radius: 8px; padding: 7px 9px; color: var(--ink); min-height: 34px; background: var(--bg); }
+.pop .row2 { display: flex; gap: 6px; align-items: center; }
+
+/* option 2: pins */
+.pin { position: absolute; width: 24px; height: 24px; border-radius: 50% 50% 50% 4px; background: var(--pin); color: #fff; font-weight: 700; font-size: 12px; display: grid; place-items: center; box-shadow: 0 2px 6px rgba(0,0,0,.25); border: 2px solid #fff; z-index: 4; }
+.notes { position: absolute; right: 14px; top: 56px; width: 260px; background: var(--surface); border: 1px solid var(--line-2); border-radius: 12px; box-shadow: var(--shadow-2); z-index: 6; overflow: hidden; }
+.notes .nh { display: flex; align-items: center; gap: 8px; padding: 9px 11px; border-bottom: 1px solid var(--line); font-weight: 600; }
+.note { display: flex; gap: 8px; padding: 8px 11px; border-bottom: 1px solid var(--line); font-size: 12px; }
+.note .pin { position: static; width: 20px; height: 20px; font-size: 11px; border-width: 0; box-shadow: none; flex: none; }
+.note code { font: 11px var(--mono); color: var(--muted); display: block; }
+.notes .nf { padding: 9px 11px; display: flex; gap: 6px; align-items: center; }
+
+/* option 3: inspector */
+.rail { width: 46px; flex: none; border-right: 1px solid var(--line); background: var(--bg); display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 0; }
+.rail .t { width: 34px; height: 34px; border-radius: 8px; display: grid; place-items: center; color: var(--ink-2); }
+.rail .t.on { background: var(--accent-soft); color: var(--accent-ink); }
+.rail .sep { width: 20px; height: 1px; background: var(--line-2); margin: 4px 0; }
+.insp { width: 260px; flex: none; border-left: 1px solid var(--line); background: var(--bg); display: flex; flex-direction: column; font-size: 12px; min-height: 0; }
+.insp .ih { padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.insp .ih code { font: 12px var(--mono); color: var(--accent-ink); }
+.insp .grp { padding: 10px 12px; border-bottom: 1px solid var(--line); display: grid; gap: 7px; }
+.insp .grp > b { font-size: 11px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+.kv { display: grid; grid-template-columns: 82px 1fr; align-items: center; gap: 6px; }
+.kv span { color: var(--muted); }
+.kv .v { height: 24px; border: 1px solid var(--line); border-radius: 6px; display: flex; align-items: center; gap: 6px; padding: 0 7px; font: 11.5px var(--mono); background: var(--bg-2); white-space: nowrap; overflow: hidden; }
+.kv .v.ch { border-color: var(--accent-line); background: var(--accent-soft); color: var(--accent-ink); }
+.sw { width: 12px; height: 12px; border-radius: 3px; border: 1px solid rgba(0,0,0,.15); flex: none; }
+.box { border: 1px dashed var(--line-2); border-radius: 6px; padding: 8px; text-align: center; font: 11px var(--mono); color: var(--muted); }
+.box div { border: 1px solid var(--accent-line); background: var(--accent-soft); padding: 8px; border-radius: 4px; }
+.insp .foot { margin-top: auto; padding: 10px 12px; border-top: 1px solid var(--line); display: grid; gap: 6px; }
+
+/* undocked: two windows */
+.desk { width: 1280px; height: 760px; border-radius: 12px; background: linear-gradient(160deg, #c8d3ef, #e8d6e8); position: relative; overflow: hidden; border: 1px solid var(--line-2); }
+[data-theme='dark'] .desk { background: linear-gradient(160deg, #1d2540, #2c1f30); }
+.desk .win { position: absolute; box-shadow: var(--shadow-2); }
+
+/* entry point */
+.entry { display: flex; gap: 22px; flex-wrap: wrap; align-items: flex-start; }
+.mini { width: 620px; border: 1px solid var(--line-2); border-radius: 12px; background: var(--bg); overflow: hidden; }
+.mini .cap { padding: 8px 12px; color: var(--muted); font-size: 12px; border-top: 1px solid var(--line); }
+.ring { box-shadow: 0 0 0 3px var(--accent-soft), 0 0 0 1px var(--accent); }
+.settings { width: 620px; border: 1px solid var(--line-2); border-radius: 12px; background: var(--bg); padding: 14px 16px; display: grid; gap: 10px; }
+.srow { display: flex; align-items: center; gap: 12px; }
+.srow .lbl { flex: 1; } .srow .lbl b { display: block; font-weight: 600; } .srow .lbl small { color: var(--muted); }
+.tog { width: 32px; height: 18px; border-radius: 9px; background: var(--line-2); position: relative; flex: none; }
+.tog::after { content: ''; position: absolute; left: 2px; top: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; }
+.tog.on { background: var(--accent); } .tog.on::after { left: 16px; }
+</style>
+</head>
+<body>
+<svg style="display:none" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="i-point" viewBox="0 0 16 16"><path d="M3 2l9.5 5.2-4.2 1.1-1.1 4.2z"/></symbol>
+  <symbol id="i-area" viewBox="0 0 16 16"><path d="M2 5V2h3M11 2h3v3M14 11v3h-3M5 14H2v-3"/></symbol>
+  <symbol id="i-draw" viewBox="0 0 16 16"><path d="M2.5 13.5c2-.3 3-1.6 3.4-3.1L11.7 4.6a1.5 1.5 0 0 0-2.1-2.1L3.8 8.3C2.3 9.8 3 12 2.5 13.5z"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 16 16"><path d="M8 14.5s4.5-4.2 4.5-7.5a4.5 4.5 0 0 0-9 0c0 3.3 4.5 7.5 4.5 7.5z"/><circle cx="8" cy="7" r="1.6"/></symbol>
+  <symbol id="i-cam" viewBox="0 0 16 16"><path d="M2 5.5h2.5L6 3.5h4l1.5 2H14v7H2z"/><circle cx="8" cy="9" r="2.2"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 16 16"><path d="M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z"/><circle cx="8" cy="8" r="2"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 16 16"><path d="M3 2.5v11M8 2.5v11M13 2.5v11"/><circle cx="3" cy="10" r="1.5"/><circle cx="8" cy="5" r="1.5"/><circle cx="13" cy="9" r="1.5"/></symbol>
+  <symbol id="i-desk" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="8" rx="1"/><path d="M6 14h4"/></symbol>
+  <symbol id="i-tab" viewBox="0 0 16 16"><rect x="4" y="2" width="8" height="12" rx="1"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 16 16"><rect x="5" y="2" width="6" height="12" rx="1.3"/></symbol>
+  <symbol id="i-undock" viewBox="0 0 16 16"><path d="M9 2h5v5M14 2L8 8M12 10v3.5H2.5V4H6"/></symbol>
+  <symbol id="i-dock" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="1.3"/><path d="M9 3v10"/></symbol>
+  <symbol id="i-reload" viewBox="0 0 16 16"><path d="M13 8a5 5 0 1 1-1.5-3.6M13 2.5v3h-3"/></symbol>
+  <symbol id="i-back" viewBox="0 0 16 16"><path d="M10 3L5 8l5 5"/></symbol>
+  <symbol id="i-x" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></symbol>
+  <symbol id="i-send" viewBox="0 0 16 16"><path d="M8 13V3M3.5 7.5L8 3l4.5 4.5"/></symbol>
+  <symbol id="i-check" viewBox="0 0 16 16"><path d="M3 8.5l3 3 7-7"/></symbol>
+  <symbol id="i-design" viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M6.5 2.5v11"/><path d="M9 6.5l3.2 1.6-1.4.4-.4 1.4z"/></symbol>
+  <symbol id="i-more" viewBox="0 0 16 16"><circle cx="3.5" cy="8" r=".6"/><circle cx="8" cy="8" r=".6"/><circle cx="12.5" cy="8" r=".6"/></symbol>
+  <symbol id="i-text" viewBox="0 0 16 16"><path d="M3 3.5h10M8 3.5v9.5"/></symbol>
+  <symbol id="i-ruler" viewBox="0 0 16 16"><path d="M2 11l9-9 3 3-9 9zM5 8l1.5 1.5M7 6l1.5 1.5M9 4l1.5 1.5"/></symbol>
+</svg>
+
+<div class="top">
+  <h1>Design mode: chat + live preview, point at the app · pick one</h1>
+  <div class="seg" id="theme"><button aria-pressed="true" data-t="light">Light</button><button aria-pressed="false" data-t="dark">Dark</button></div>
+</div>
+
+<!-- ───────────── 0. entry ───────────── -->
+<section class="opt" id="entry">
+  <h2><span>0</span>Way in (same for every option)</h2>
+  <p>A <b>Design</b> button in the task head (next to Changes / PR), also <span class="kbd">⌘⇧D</span> and ⌘K “Design mode”. It's only there once <b>Settings → Labs → Design mode</b> is on (off by default) and the task has a worktree. Pressing it hides the task list, narrows the chat to the left and shows the running app on the right; if the app isn't running yet, it runs it (Preview's Run). Esc or the same button goes back.</p>
+  <div class="entry">
+    <div class="mini">
+      <div class="thead">
+        <span class="back"><svg><use href="#i-back"/></svg></span>
+        <span class="title">Make the pricing cards punchier</span><span class="meta">· claude · working</span>
+        <span class="sp"></span>
+        <span class="btn ghost">Changes</span><span class="btn ghost">PR #412</span>
+        <span class="btn ring"><svg><use href="#i-design"/></svg>Design</span>
+        <span class="btn ic ghost"><svg><use href="#i-more"/></svg></span>
+      </div>
+      <div style="height:90px;background:var(--bg-2)"></div>
+      <div class="cap">Task head: <b>Design</b> sits before ⋯ ; on a narrow head it folds to its icon, then into ⋯ (layout.md).</div>
+    </div>
+    <div class="settings">
+      <b>Labs</b>
+      <div class="srow"><div class="lbl"><b>Design mode</b><small>Chat beside your running app. Point at what to change.</small></div><span class="tog on"></span></div>
+      <div class="srow"><div class="lbl"><b>Send a screenshot with each pick</b><small>Picks attach a PNG of the element or area, not only its HTML and CSS.</small></div><span class="tog on"></span></div>
+    </div>
+  </div>
+</section>
+
+<!-- ───────────── A. dock ───────────── -->
+<section class="opt" id="a">
+  <h2><span>A</span>Studio: a floating tool dock</h2>
+  <p>Closest to Figma / Arc. A small dock floats at the bottom of the preview; one key per tool. Pick something and a little card opens right there to say what to change; Enter drops it in the chat as a chip (thumbnail + selector), so you can gather several and send once.</p>
+  <ul>
+    <li>Tools: <b>Point</b> (V) element · <b>Area</b> (A) drag a box · <b>Draw</b> (D) scribble an arrow/circle · <b>Text</b> (T) click any text to retype it · <b>Shot</b> (S) whole viewport · then Desktop / Tablet / Phone.</li>
+    <li>Each chip carries: PNG crop, the outer HTML, computed styles that matter, source file:line when the app exposes it (React/Vue/Svelte dev builds).</li>
+    <li>Calmest look; the page stays clean. Best for “quick, many small asks”.</li>
+  </ul>
+  <div class="win">
+    <div class="chrome"><div class="lights"><i></i><i></i><i></i></div></div>
+    <div class="thead">
+      <span class="back"><svg><use href="#i-back"/></svg></span>
+      <span class="title">Make the pricing cards punchier</span><span class="meta">· claude · working</span>
+      <span class="sp"></span>
+      <span class="btn on"><svg><use href="#i-design"/></svg>Design</span>
+      <span class="btn ic ghost"><svg><use href="#i-more"/></svg></span>
+    </div>
+    <div class="body">
+      <div class="chat">
+        <div class="msgs">
+          <div class="you">Make the pricing cards punchier, the CTA is lost.</div>
+          <div class="step"><span class="ok"><svg><use href="#i-check"/></svg></span>Read src/pages/Pricing.tsx</div>
+          <div class="step"><span class="ok"><svg><use href="#i-check"/></svg></span>Edited 2 files</div>
+          <div class="card"><div class="f">src/pages/Pricing.tsx<span><b>+18</b><s>−6</s></span></div><div class="f">src/styles/cards.css<span><b>+9</b><s>−2</s></span></div></div>
+          <div class="agent">Bigger numbers, a gradient sparkline and a pink primary CTA. Have a look →</div>
+        </div>
+        <div class="composer">
+          <div class="chips">
+            <span class="chip"><span class="th">▭</span><code>a.btn-primary</code><span class="x"><svg><use href="#i-x"/></svg></span></span>
+            <span class="chip"><span class="th">⬚</span><code>area 412×96</code><span class="x"><svg><use href="#i-x"/></svg></span></span>
+          </div>
+          <div class="txt">Button: less pink, more contrast. And tighten the gap in that area.</div>
+          <div class="bar"><span class="btn ghost ic"><svg><use href="#i-cam"/></svg></span><span class="meta" style="color:var(--faint);font-size:12px">2 from the preview</span><span class="sp"></span><span class="btn primary ic"><svg><use href="#i-send"/></svg></span></div>
+        </div>
+      </div>
+      <div class="pv">
+        <div class="pvbar">
+          <span class="btn ic ghost"><svg><use href="#i-reload"/></svg></span>
+          <div class="url"><span class="dot"></span>localhost:41664/pricing</div>
+          <div class="pvseg"><i class="on"><svg><use href="#i-desk"/></svg></i><i><svg><use href="#i-tab"/></svg></i><i><svg><use href="#i-phone"/></svg></i></div>
+          <span class="btn"><svg><use href="#i-undock"/></svg>Undock</span>
+        </div>
+        <div class="stage">
+          <div class="site">
+            <div class="s-nav"><span class="logo"><i></i>Acme</span><span>Product</span><span>Pricing</span><span>Docs</span></div>
+            <div class="s-hero"><h4>Simple pricing</h4><p>Start free, upgrade when your team grows. No seat minimums.</p></div>
+            <div class="s-cards">
+              <div class="s-card"><small>Hobby</small><b>$0</b><div class="bar2"></div></div>
+              <div class="s-card"><small>Team</small><b>$24</b><div class="bar2"></div></div>
+              <div class="s-card"><small>Scale</small><b>$89</b><div class="bar2"></div></div>
+            </div>
+            <div class="s-cta"><span class="s-btn">Start free trial</span><span class="s-btn alt">Talk to sales</span></div>
+            <div class="s-table"><div><i></i>Unlimited projects</div><div><i></i>SSO and audit log</div><div><i></i>Priority support</div></div>
+            <div class="hl" style="left:28px;top:309px;width:132px;height:34px"><span class="tag">a.btn-primary · 132×34</span></div>
+          </div>
+          <div class="pop" style="left:200px;top:318px">
+            <div class="h"><svg><use href="#i-point"/></svg>a.btn-primary · Pricing.tsx:48</div>
+            <div class="in">less pink, more contrast<span style="color:var(--accent)">|</span></div>
+            <div class="row2"><span class="meta" style="font-size:11px;color:var(--faint)">↵ add to chat · ⌘↵ send now</span><span class="sp"></span><span class="btn">Add</span></div>
+          </div>
+          <div class="dock">
+            <span class="t on"><svg><use href="#i-point"/></svg><span class="tip">Point · V</span></span>
+            <span class="t"><svg><use href="#i-area"/></svg></span>
+            <span class="t"><svg><use href="#i-draw"/></svg></span>
+            <span class="t"><svg><use href="#i-text"/></svg></span>
+            <span class="t"><svg><use href="#i-cam"/></svg></span>
+            <span class="sep"></span>
+            <span class="t"><svg><use href="#i-eye"/></svg></span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ───────────── B. pins ───────────── -->
+<section class="opt" id="b">
+  <h2><span>B</span>Review pins: comment on the page, send as one round</h2>
+  <p>Like commenting in Figma or on a PR. Every click drops a numbered pin with a note. Pins stay on the page (and survive reloads) until the agent answers; then each turns green as the agent fixes it, so you see at a glance what's done. One <b>Send 3 notes</b> sends a single prompt with each crop, selector and note.</p>
+  <ul>
+    <li>Tools in the preview bar: <b>Pin</b> · <b>Area</b> · <b>Draw</b> · <b>Shot</b>; the notes list floats top-right and folds to a “3” badge.</li>
+    <li>Most visual “review round” feeling; the agent's reply checks the pins off (it knows which number it fixed).</li>
+    <li>Best for “walk through the page and leave a list of fixes”.</li>
+  </ul>
+  <div class="win">
+    <div class="chrome"><div class="lights"><i></i><i></i><i></i></div></div>
+    <div class="thead">
+      <span class="back"><svg><use href="#i-back"/></svg></span>
+      <span class="title">Make the pricing cards punchier</span><span class="meta">· claude · done</span>
+      <span class="sp"></span>
+      <span class="btn on"><svg><use href="#i-design"/></svg>Design</span>
+      <span class="btn ic ghost"><svg><use href="#i-more"/></svg></span>
+    </div>
+    <div class="body">
+      <div class="chat">
+        <div class="msgs">
+          <div class="you">Make the pricing cards punchier, the CTA is lost.</div>
+          <div class="card"><div class="f">src/pages/Pricing.tsx<span><b>+18</b><s>−6</s></span></div><div class="f">src/styles/cards.css<span><b>+9</b><s>−2</s></span></div></div>
+          <div class="agent">Bigger numbers, a gradient sparkline and a pink primary CTA.</div>
+        </div>
+        <div class="composer">
+          <div class="chips">
+            <span class="chip"><span class="n">1</span><code>h4 “Simple pricing”</code></span>
+            <span class="chip"><span class="n">2</span><code>.s-card:nth(2)</code></span>
+            <span class="chip"><span class="n">3</span><code>area 300×110</code></span>
+          </div>
+          <div class="ph">Anything to add to the 3 notes…</div>
+          <div class="bar"><span class="sp"></span><span class="btn primary"><svg><use href="#i-send"/></svg>Send 3 notes</span></div>
+        </div>
+      </div>
+      <div class="pv">
+        <div class="pvbar">
+          <div class="pvseg w"><i class="on"><svg><use href="#i-pin"/></svg>&nbsp;Pin</i><i><svg><use href="#i-area"/></svg>&nbsp;Area</i><i><svg><use href="#i-draw"/></svg>&nbsp;Draw</i><i><svg><use href="#i-cam"/></svg>&nbsp;Shot</i></div>
+          <div class="url"><span class="dot"></span>localhost:41664/pricing</div>
+          <div class="pvseg"><i class="on"><svg><use href="#i-desk"/></svg></i><i><svg><use href="#i-tab"/></svg></i><i><svg><use href="#i-phone"/></svg></i></div>
+          <span class="btn ic"><svg><use href="#i-undock"/></svg></span>
+        </div>
+        <div class="stage">
+          <div class="site">
+            <div class="s-nav"><span class="logo"><i></i>Acme</span><span>Product</span><span>Pricing</span><span>Docs</span></div>
+            <div class="s-hero"><h4>Simple pricing</h4><p>Start free, upgrade when your team grows. No seat minimums.</p></div>
+            <div class="s-cards">
+              <div class="s-card"><small>Hobby</small><b>$0</b><div class="bar2"></div></div>
+              <div class="s-card" style="outline:2px solid var(--pin);outline-offset:2px"><small>Team</small><b>$24</b><div class="bar2"></div></div>
+              <div class="s-card"><small>Scale</small><b>$89</b><div class="bar2"></div></div>
+            </div>
+            <div class="s-cta"><span class="s-btn">Start free trial</span><span class="s-btn alt">Talk to sales</span></div>
+            <div class="s-table"><div><i></i>Unlimited projects</div><div><i></i>SSO and audit log</div><div><i></i>Priority support</div></div>
+            <div class="area" style="left:28px;top:345px;width:440px;height:110px;border-color:var(--pin);background:rgba(229,72,77,.06)"></div>
+          </div>
+          <span class="pin" style="left:184px;top:62px">1</span>
+          <span class="pin" style="left:460px;top:150px">2</span>
+          <span class="pin" style="left:350px;top:340px">3</span>
+          <div class="notes">
+            <div class="nh">Notes<span class="meta" style="font-weight:400">· 3</span><span class="sp"></span><span class="btn ic ghost"><svg><use href="#i-x"/></svg></span></div>
+            <div class="note"><span class="pin">1</span><div>Title too plain, try 32px semibold<code>h4 · Pricing.tsx:12</code></div></div>
+            <div class="note"><span class="pin">2</span><div>Make Team the highlighted plan<code>.s-card:nth(2)</code></div></div>
+            <div class="note"><span class="pin">3</span><div>Table + CTA feel cramped, more air<code>area 300×110</code></div></div>
+            <div class="nf"><span class="meta" style="font-size:11px;color:var(--faint)">Pins stay until the agent replies</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ───────────── C. inspector ───────────── -->
+<section class="opt" id="c">
+  <h2><span>C</span>Inspector: tweak it live, then ask the agent to make it real</h2>
+  <p>For people who know what they want. A tool rail on the left of the preview, an inspector on its right. Pick an element and nudge its spacing, colour, radius, font with real controls; the page updates live (an override stylesheet, nothing written). <b>Ask agent to apply</b> sends the before/after screenshots and the exact CSS diff, and the agent writes it the project's way (Tailwind class, CSS module…).</p>
+  <ul>
+    <li>Rail: Point · Area · Draw · Text · Measure (distances between two elements) · Shot.</li>
+    <li>Most powerful, most “dev tool”; heaviest on screen (needs ~1100 px for the preview, so the inspector folds into a sheet on smaller windows).</li>
+  </ul>
+  <div class="win">
+    <div class="chrome"><div class="lights"><i></i><i></i><i></i></div></div>
+    <div class="thead">
+      <span class="back"><svg><use href="#i-back"/></svg></span>
+      <span class="title">Make the pricing cards punchier</span><span class="meta">· claude · done</span>
+      <span class="sp"></span>
+      <span class="btn on"><svg><use href="#i-design"/></svg>Design</span>
+      <span class="btn ic ghost"><svg><use href="#i-more"/></svg></span>
+    </div>
+    <div class="body">
+      <div class="chat" style="width:330px">
+        <div class="msgs">
+          <div class="you">Make the pricing cards punchier, the CTA is lost.</div>
+          <div class="card"><div class="f">src/pages/Pricing.tsx<span><b>+18</b><s>−6</s></span></div></div>
+          <div class="agent">Bigger numbers and a pink primary CTA.</div>
+        </div>
+        <div class="composer"><div class="ph">Ask for a change, or tweak it in the inspector →</div><div class="bar"><span class="sp"></span><span class="btn primary ic"><svg><use href="#i-send"/></svg></span></div></div>
+      </div>
+      <div class="rail">
+        <span class="t on"><svg><use href="#i-point"/></svg></span>
+        <span class="t"><svg><use href="#i-area"/></svg></span>
+        <span class="t"><svg><use href="#i-draw"/></svg></span>
+        <span class="t"><svg><use href="#i-text"/></svg></span>
+        <span class="t"><svg><use href="#i-ruler"/></svg></span>
+        <span class="t"><svg><use href="#i-cam"/></svg></span>
+        <span class="sep"></span>
+        <span class="t"><svg><use href="#i-desk"/></svg></span>
+        <span class="t"><svg><use href="#i-phone"/></svg></span>
+        <span class="sp"></span>
+        <span class="t"><svg><use href="#i-undock"/></svg></span>
+      </div>
+      <div class="pv">
+        <div class="pvbar"><span class="btn ic ghost"><svg><use href="#i-reload"/></svg></span><div class="url"><span class="dot"></span>localhost:41664/pricing</div><span class="btn ghost" style="color:var(--accent-ink)">3 live tweaks · Reset</span></div>
+        <div class="stage">
+          <div class="site">
+            <div class="s-nav"><span class="logo"><i></i>Acme</span><span>Product</span><span>Pricing</span></div>
+            <div class="s-hero"><h4>Simple pricing</h4><p>Start free, upgrade when your team grows.</p></div>
+            <div class="s-cards" style="grid-template-columns:1fr 1fr">
+              <div class="s-card"><small>Hobby</small><b>$0</b><div class="bar2"></div></div>
+              <div class="s-card"><small>Team</small><b>$24</b><div class="bar2"></div></div>
+            </div>
+            <div class="s-cta"><span class="s-btn" style="background:#c2185b;border-radius:999px;padding:0 22px">Start free trial</span><span class="s-btn alt">Talk to sales</span></div>
+            <div class="hl" style="left:28px;top:311px;width:134px;height:34px;border-radius:999px"><span class="tag">a.btn-primary</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="insp">
+        <div class="ih"><code>a.btn-primary</code><div style="color:var(--muted);font-size:11px;margin-top:2px">src/pages/Pricing.tsx:48</div></div>
+        <div class="grp"><b>Layout</b>
+          <div class="box">margin 0<div>padding 0 22</div></div>
+          <div class="kv"><span>Radius</span><span class="v ch">999px</span></div>
+        </div>
+        <div class="grp"><b>Fill & text</b>
+          <div class="kv"><span>Background</span><span class="v ch"><span class="sw" style="background:#c2185b"></span>#c2185b</span></div>
+          <div class="kv"><span>Color</span><span class="v"><span class="sw" style="background:#fff"></span>#ffffff</span></div>
+          <div class="kv"><span>Font</span><span class="v">600 · 13px</span></div>
+        </div>
+        <div class="foot">
+          <span class="btn primary" style="justify-content:center">Ask agent to apply 3 tweaks</span>
+          <span style="color:var(--faint);font-size:11px;text-align:center">Sends before/after + the CSS diff</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ───────────── U. undocked ───────────── -->
+<section class="opt" id="u">
+  <h2><span>U</span>Undocked: two windows (same for every option)</h2>
+  <p><b>Undock</b> moves the preview, with its tools, into its own window (desktop app: a second Tauri window; browser: a popup). The main wisp window goes back to normal (task list + task). Picks in the preview window still land in that task's composer. Closing the preview window, or <b>Dock</b> in it, puts it back. Both windows remember their place and size.</p>
+  <div class="desk">
+    <div class="win" style="left:30px;top:40px;width:640px;height:600px">
+      <div class="chrome"><div class="lights"><i></i><i></i><i></i></div><span style="font-size:12px;color:var(--muted)">wisp</span></div>
+      <div class="body">
+        <div style="width:190px;border-right:1px solid var(--line);background:var(--side);padding:10px;display:grid;gap:6px;align-content:start;font-size:12px">
+          <b style="font-size:14px">wisp</b>
+          <span class="btn" style="justify-content:center">New task</span>
+          <span style="color:var(--muted)">Working</span>
+          <span class="you" style="align-self:stretch;max-width:none;background:var(--accent-soft)">Make the pricing cards…</span>
+          <span style="padding:0 11px">Fix flaky auth test</span>
+          <span style="padding:0 11px">Add CSV export</span>
+        </div>
+        <div class="chat" style="flex:1;width:auto;border:0">
+          <div class="thead"><span class="title">Make the pricing cards punchier</span><span class="sp"></span><span class="btn on"><svg><use href="#i-design"/></svg>Undocked</span></div>
+          <div class="msgs"><div class="you">Make the pricing cards punchier.</div><div class="agent">Bigger numbers and a pink primary CTA.</div></div>
+          <div class="composer"><div class="chips"><span class="chip"><span class="th">▭</span><code>a.btn-primary</code></span></div><div class="txt">less pink</div><div class="bar"><span class="sp"></span><span class="btn primary ic"><svg><use href="#i-send"/></svg></span></div></div>
+        </div>
+      </div>
+    </div>
+    <div class="win" style="left:600px;top:110px;width:650px;height:620px">
+      <div class="chrome"><div class="lights"><i></i><i></i><i></i></div><span style="font-size:12px;color:var(--muted);white-space:nowrap">Preview · Make the pricing cards punchier</span></div>
+      <div class="pv">
+        <div class="pvbar"><span class="btn ic ghost"><svg><use href="#i-reload"/></svg></span><div class="url"><span class="dot"></span>localhost:41664/pricing</div><div class="pvseg"><i class="on"><svg><use href="#i-desk"/></svg></i><i><svg><use href="#i-phone"/></svg></i></div><span class="btn"><svg><use href="#i-dock"/></svg>Dock</span></div>
+        <div class="stage">
+          <div class="site">
+            <div class="s-nav"><span class="logo"><i></i>Acme</span><span>Pricing</span></div>
+            <div class="s-hero"><h4>Simple pricing</h4><p>Start free, upgrade when your team grows.</p></div>
+            <div class="s-cards"><div class="s-card"><small>Hobby</small><b>$0</b></div><div class="s-card"><small>Team</small><b>$24</b></div><div class="s-card"><small>Scale</small><b>$89</b></div></div>
+            <div class="s-cta"><span class="s-btn">Start free trial</span></div>
+            <div class="hl" style="left:28px;top:263px;width:122px;height:34px"><span class="tag">a.btn-primary</span></div>
+          </div>
+          <div class="dock"><span class="t on"><svg><use href="#i-point"/></svg></span><span class="t"><svg><use href="#i-area"/></svg></span><span class="t"><svg><use href="#i-draw"/></svg></span><span class="t"><svg><use href="#i-text"/></svg></span><span class="t"><svg><use href="#i-cam"/></svg></span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script>
+const params = new URLSearchParams(location.search);
+const set = (t) => { document.documentElement.dataset.theme = t; document.querySelectorAll('#theme button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.t === t))); };
+const only = params.get('only'); if (only) { document.querySelector('.top').style.display='none'; document.querySelectorAll('section.opt').forEach((x) => { if (x.id !== only) x.style.display = 'none'; }); }
+set(params.get('theme') === 'dark' ? 'dark' : 'light');
+document.querySelectorAll('#theme button').forEach((b) => b.addEventListener('click', () => set(b.dataset.t)));
+</script>
+</body>
+</html>
