@@ -35,6 +35,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Phones: *Use your own wisp Grid* when signed out.** The signed-out Computers screen offered wisp Cloud's
+  providers and SSH, but no grid of your own: that link was only in the sign-in sheet, which the bar's + no longer
+  opens once SSH is on. The screen now has the link, and it opens the sheet at the grid's address.
 - **A turn's rollback is kept on a busy machine or a big repo.** wisp keeps a checkpoint of the folder just before
   each turn so you can go back to it, but gave that only 3 seconds. On a slow disk, a large repo or a loaded machine
   the turn ran without one, and going back said *"This turn ran before checkpoints were kept"*. It now waits up to
