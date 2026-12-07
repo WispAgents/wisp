@@ -180,6 +180,11 @@ pub fn resume(pid: u32) -> io::Result<()> {
     if resumed == 0 { Err(io::Error::other(format!("no thread of {pid} to resume"))) } else { Ok(()) }
 }
 
+/// Windows: a process of the same user may open this one anyway; a BYOC sandbox is Linux.
+pub fn not_dumpable() -> bool {
+    false
+}
+
 /// Windows' heap gives freed pages back itself: nothing to do (ADR-0084).
 pub fn trim_heap() -> bool {
     false

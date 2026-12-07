@@ -1327,12 +1327,13 @@ Source: `docs/v1-features.md` (each row's evidence and test). `[x]` built, `[ ]`
 - 0143: merge risk, another harness judges each open PR (plugin wisp.risk, off by default)
 - 0145: a PR link in a prompt attaches the PR, and a PR's link reads as its live chip (`shell.task:link`, kit `LinkRenderer` + `PrPeek`, `ship.attachPasted` on)
 - 0191: wisp for Chrome, point at any page and start a task (plugin wisp.browser, `apps/chrome`, off by default `browser.enabled`)
-- 0192: sandboxes on pluggable BYOC providers (`sandbox.provider@1`, plugin wisp.sandbox-docker, off by default `sandbox.byoc`); wave 1 of 4
+- 0192: sandboxes on pluggable BYOC providers (`sandbox.provider@1`, plugin wisp.sandbox-docker, off by default `sandbox.byoc`); waves 1–2 of 4
 
 ## 11. Work log (recent rounds)
 
 | Round | What | State |
 |---|---|---|
+| byoc-w2 | BYOC sandboxes wave 2 (ADR-0192): `crates/wisp-cloudsign` (SigV4 + Google SA JWT + env names; grid uses it), self-TLS + pin (`wisp_api::selftls`, `wisp_sandbox::pin`), chunked seed (`machines.send chunkBytes`, `/sandbox/seed/:key/:part/:index`, hash-checked), `PR_SET_DUMPABLE`, no-claim refusal, `packaging/sandbox` image + `wisp-sandbox-entry` fence + `sandbox-image.yml`. Tests: SigV4 vectors, `serve_sandbox_selftls.rs`, 20 MB chunked seed in `serve_sandbox_byoc.rs`. Waves 3–4 to do | in PR |
 | byoc-w1 | BYOC sandboxes wave 1 (ADR-0192): `sandbox.byoc` (off), `sandbox.provider@1`, destinations (`sandbox_v_destination`, secrets, `sandbox.providers`/`dest.*`/`default`), make/drop through a provider, claim handoff (`wisp-api` `SandboxGate`, `wisp_proc::set_env`), `sandbox-http` (SSRF/localhost rules), plugin wisp.sandbox-docker, capability denies; e2e `serve_sandbox_byoc.rs` (fake engine, real box wisp). Waves 2–4 to do | in PR |
 | chrome | wisp for Chrome (ADR-0191, owner picked mock A, composer = wisp's own `Launcher`): `apps/chrome` (MV3: picker overlay, composer frame, corner card, popup), plugin wisp.browser (pairing with Allow + code, `browser.compose/start/task/revoke`, own capability set and key), kit `Float` + `data-surface='clear'`, Settings → Chrome; checked end to end in Chrome on a scratch wisp (real Haiku task) | in PR |
 | prlink | PR links (ADR-0145): `ship.attachPasted` (on) attaches PRs pasted in prompts on `turn.started` (`ship_core::links`, `pasted.rs`); new input `shell.task:link` + `ExtensionProps.href`, kit `LinkRenderer`/`LinkedText`/`PrPeek`, Tooltip `card`; wisp.ship's `PrLink` chip + Settings row; tests core/host/ui. Left: real-app screenshots in the PR | built, PR |

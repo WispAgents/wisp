@@ -363,3 +363,31 @@ What the code does where this ADR left a choice open:
   macOS and Windows the box starts with `WISP_SANDBOX_BLOCK_HOST=1`; the image entrypoint that acts on it is wave 2.
 - **The grid as a provider** (`grid` in the destination list) is deferred: with the switch on, `grid` still goes down
   the grid's own path.
+
+### How wave 2 is built
+
+- **`crates/wisp-cloudsign`** holds SigV4 (any service; checked against AWS's own test suite), the Google service-account
+  key and its RS256 assertion, and `env_key_ok`. The grid's SES sender, FCM push, early access and sandbox env vars
+  use it; their copies in `apps/grid` are gone.
+- **Self-TLS:** `wisp serve` with `WISP_SANDBOX_SELF_TLS=1` (set by `CreateSpec` when `ProviderMeta.self_tls`) makes a
+  P-256 key and a certificate in memory (`x509-cert`'s builder), serves TLS 1.3 only (`tokio-rustls`, aws-lc-rs, the
+  versions reqwest already brings), and prints `WISP_SANDBOX_TLS_PIN=sha256:<hex>` once. The host's client trusts only
+  that certificate (`wisp_sandbox::pin`: handshake signatures verified, chain, name and dates not). A self-TLS
+  provider that gives no pin fails the make: a sandbox is never trusted on first use. The pin is kept as `tlsPin` in
+  the machine's data (not a secret).
+- **Chunked seed:** `machines.send {chunkBytes}` (clamped to 1–64 MiB; 16 MiB for a BYOC sandbox) sends each part as
+  `/<key>/<part>/<index>` and returns each part's chunk count and SHA-256; `sandbox.seed` joins the chunks (at most
+  1024 a part, 256 MB in all), checks the hash, and deletes them. A grid box still takes each part whole. A box without
+  the chunk route answers 404 on the first chunk, which is said as "update its image".
+- **`PR_SET_DUMPABLE`:** a BYOC sandbox's wisp makes itself undumpable on Linux (`wisp_proc::not_dumpable`, in its
+  reviewed `sys` module), so an agent's process of the same uid can't ptrace it or read its memory and environ.
+- **A sandbox wisp with no claim refuses to start:** the image sets `WISP_SANDBOX=1`; started by hand without
+  `WISP_SANDBOX_CLAIM` it would serve an ungated wisp on `0.0.0.0`. A grid box (`WISP_BOX`) is unaffected.
+- **The image** is `packaging/sandbox/Dockerfile` (`slim`, `full`), apart from the grid's own image (boxd passes its
+  command). Its entrypoint `wisp-sandbox-entry`, started as root, fences off `host.docker.internal`,
+  `gateway.docker.internal`, OrbStack's `host.internal`/`host.orb.internal` and `192.168.65.254` when
+  `WISP_SANDBOX_BLOCK_HOST=1`, then `setpriv`s to uid 1000 with no capabilities (bounding set cleared) and
+  `no_new_privs`. The Docker provider starts a fenced box as root with only `NET_ADMIN`, `SETUID`, `SETGID` and
+  `SETPCAP`; an unfenced one as uid 1000. `.github/workflows/sandbox-image.yml` smoke-tests the slim image on each PR
+  that changes it and publishes both, multi-arch, after each release and daily: to ghcr.io always, to docker.io and
+  public.ecr.aws once their credentials (`DOCKERHUB_TOKEN`, `AWS_ECR_PUBLIC_ROLE_ARN`) are set.

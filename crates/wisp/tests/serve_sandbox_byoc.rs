@@ -164,8 +164,10 @@ async fn a_sandbox_provider_creates_claims_seeds_runs_and_drops_without_a_grid_a
     assert_eq!(patch["ok"], true, "the project came in through a seed: {patch}");
     assert_eq!(std::fs::read(Path::new(&cwd).join("assets.bin")).unwrap(), big, "the chunked file came whole");
     let seeds = std::fs::read_to_string(engine.join("argv.log")).unwrap_or_default();
-    let incoming: Vec<_> =
-        std::fs::read_dir(Path::new(&cwd).parent().unwrap().parent().unwrap().join(".sandbox/incoming")).map(|d| d.flatten().count()).into_iter().collect();
+    let incoming: Vec<_> = std::fs::read_dir(Path::new(&cwd).parent().unwrap().parent().unwrap().join(".sandbox/incoming"))
+        .map(|d| d.flatten().count())
+        .into_iter()
+        .collect();
     assert!(!seeds.is_empty() && incoming.iter().all(|n| *n <= 2), "chunks joined and gone: {incoming:?}");
 
     // listed with its destination; the engine was never handed a secret

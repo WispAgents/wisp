@@ -34,7 +34,13 @@ impl ServiceAccount {
     /// (`push.fcm`, `earlyAccess.android`).
     pub fn from_json(text: &str, scope: &str, what: &str) -> Result<Self> {
         let key = ServiceAccountKey::from_json(text).map_err(|e| GridError::Config(format!("{what}: {e}")))?;
-        Ok(Self { project: key.project_id.clone(), email: key.client_email.clone(), key, scope: scope.to_owned(), cached: Mutex::new(None) })
+        Ok(Self {
+            project: key.project_id.clone(),
+            email: key.client_email.clone(),
+            key,
+            scope: scope.to_owned(),
+            cached: Mutex::new(None),
+        })
     }
 
     /// An access token for its scope: the cached one while it has five minutes left, else a new one.

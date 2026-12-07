@@ -150,7 +150,12 @@ pub fn send_request(c: Creds<'_>, from: &str, to: &str, raw: &str, stamp: &str) 
     let creds = wisp_cloudsign::sigv4::Creds { key_id, secret, session_token: None };
     let scope = wisp_cloudsign::sigv4::Scope { region, service: "ses" };
     let url = format!("{base}{path}");
-    let r = wisp_cloudsign::sigv4::Request { method: "POST", url: &url, headers: &[("content-type", "application/json")], body: body.as_bytes() };
+    let r = wisp_cloudsign::sigv4::Request {
+        method: "POST",
+        url: &url,
+        headers: &[("content-type", "application/json")],
+        body: body.as_bytes(),
+    };
     let mut headers = vec![("content-type".to_owned(), "application/json".to_owned())];
     // a stamp that isn't one, or an endpoint that isn't a URL, is sent unsigned and refused by AWS, said there
     headers.extend(wisp_cloudsign::sigv4::sign(creds, scope, r, stamp).unwrap_or_default());

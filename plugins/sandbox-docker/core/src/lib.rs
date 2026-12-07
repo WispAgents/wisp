@@ -124,6 +124,12 @@ pub fn run_args(spec: &CreateSpec, o: &RunOpts) -> Vec<String> {
     // an anonymous volume: it lives as long as the container (`rm -v` deletes both)
     a.extend(["-v".to_owned(), "/home/wisp".to_owned()]);
     match o.runtime {
+        Runtime::Runc if o.block_host => {
+            // root only for the image's entrypoint (wisp-sandbox-entry): it fences the host off with NET_ADMIN, then
+            // drops to uid 1000 with SETUID/SETGID/SETPCAP, keeping no capability at all and no_new_privs
+            a.extend(["--cap-drop=ALL", "--security-opt=no-new-privileges", "--pids-limit=512"].map(str::to_owned));
+            a.extend(["NET_ADMIN", "SETUID", "SETGID", "SETPCAP"].map(|c| format!("--cap-add={c}")));
+        }
         Runtime::Runc => {
             a.extend(["--cap-drop=ALL", "--security-opt=no-new-privileges", "--pids-limit=512", "--user=1000:1000"].map(str::to_owned));
         }
@@ -307,6 +313,19 @@ mod tests {
         assert!(all.contains("--label wisp-name=fix the login") || a.iter().any(|x| x == "wisp-name=fix the login"));
         assert!(!all.contains("BLOCK_HOST"), "Linux engines need no firewall: {all}");
         assert_eq!(&a[a.len() - 3..], [IMAGE, "wisp", "serve"]);
+    }
+
+    /// ADR-0192 §3.5: with the fence, the box starts as root with only what the entrypoint needs to put it up and to
+    /// drop root for good; without it, as uid 1000 from the start.
+    #[test]
+    fn a_fenced_box_starts_as_root_with_only_the_fences_capabilities() {
+        let a = run_args(&spec(), &opts(Runtime::Runc, true));
+        assert!(!a.iter().any(|x| x.starts_with("--user")), "{a:?}");
+        let added: Vec<&str> = a.iter().filter_map(|x| x.strip_prefix("--cap-add=")).collect();
+        assert_eq!(added, ["NET_ADMIN", "SETUID", "SETGID", "SETPCAP"]);
+        assert!(a.iter().any(|x| x == "--cap-drop=ALL") && a.iter().any(|x| x == "--security-opt=no-new-privileges"));
+        let plain = run_args(&spec(), &opts(Runtime::Runc, false));
+        assert!(plain.iter().any(|x| x == "--user=1000:1000") && !plain.iter().any(|x| x.starts_with("--cap-add")));
     }
 
     #[test]

@@ -87,7 +87,8 @@ mod tests {
         let claims: Value = serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(parts[1]).unwrap()).unwrap();
         assert_eq!((claims["iat"].as_i64(), claims["exp"].as_i64()), (Some(1_000), Some(4_600)));
         assert_eq!(claims["aud"], TOKEN_URI);
-        let sig = rsa::pkcs1v15::Signature::try_from(base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(parts[2]).unwrap().as_slice()).unwrap();
+        let sig = rsa::pkcs1v15::Signature::try_from(base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(parts[2]).unwrap().as_slice())
+            .unwrap();
         let v = rsa::pkcs1v15::VerifyingKey::<sha2::Sha256>::new(public);
         assert!(v.verify(format!("{}.{}", parts[0], parts[1]).as_bytes(), &sig).is_ok());
         assert!(token_form(&a).starts_with("grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer&assertion="));

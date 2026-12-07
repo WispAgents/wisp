@@ -15,9 +15,9 @@ mod calls;
 mod claude;
 pub mod dest;
 pub mod http;
-pub mod pin;
 mod launches;
 mod make;
+pub mod pin;
 mod seed;
 
 use std::sync::{Arc, Mutex, OnceLock};

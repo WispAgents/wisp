@@ -106,8 +106,15 @@ pub struct Running {
 /// A BYOC sandbox's wisp (ADR-0192 §3.1): `WISP_SANDBOX=1` with a claim hash, and not a grid box (whose edge is the
 /// grid's proxy). `Err`: a claim hash that isn't one (said at start, never served without its gate).
 fn byoc(box_mode: bool) -> Result<Option<(String, Option<i64>)>> {
-    let claim = env("WISP_SANDBOX_CLAIM").filter(|_| !box_mode && env("WISP_SANDBOX").as_deref() == Some("1"));
-    let Some(claim) = claim else { return Ok(None) };
+    if box_mode || env("WISP_SANDBOX").as_deref() != Some("1") {
+        return Ok(None);
+    }
+    // a sandbox image started by hand, with no claim: served as is, it would be a wisp open to anyone who reaches it
+    let Some(claim) = env("WISP_SANDBOX_CLAIM") else {
+        return Err(CliError::usage(
+            "WISP_SANDBOX=1 needs WISP_SANDBOX_CLAIM (sha256:<64 hex>): a sandbox's wisp serves no one until it's claimed. Start it from wisp (a sandbox destination).",
+        ));
+    };
     let deadline = match env("WISP_SANDBOX_DEADLINE") {
         Some(d) => {
             Some(d.trim().parse::<i64>().map_err(|_| CliError::usage(format!("WISP_SANDBOX_DEADLINE {d} is not unix milliseconds")))?)
@@ -115,6 +122,38 @@ fn byoc(box_mode: bool) -> Result<Option<(String, Option<i64>)>> {
         None => None,
     };
     Ok(Some((claim, deadline)))
+}
+
+/// A BYOC sandbox's edge (ADR-0192 §3): its claim's gate, its deadline, its memory kept from same-user processes,
+/// and its own TLS when the provider has no TLS edge.
+fn sandbox_edge(cfg: &mut EdgeConfig, claim: &str, deadline: Option<i64>, ending: &Arc<tokio::sync::Notify>) -> Result<()> {
+    // the claimed variables (sign-ins, the user's env) are handed to every child, never this process's own env
+    let on_claim: wisp_api::sandbox::OnClaim = Arc::new(|env: &std::collections::BTreeMap<String, String>| {
+        #[cfg(feature = "proc")]
+        wisp_proc::set_env(env.iter().map(|(k, v)| (k.clone(), v.clone())).collect());
+        #[cfg(not(feature = "proc"))]
+        let _ = env;
+    });
+    let gate = wisp_api::sandbox::SandboxGate::new(claim, wisp_api::edge::now_ms(), on_claim)
+        .ok_or_else(|| CliError::usage("WISP_SANDBOX_CLAIM is not sha256:<64 hex>"))?;
+    let gate = Arc::new(gate);
+    #[cfg(feature = "proc")]
+    if !wisp_proc::not_dumpable() && cfg!(target_os = "linux") {
+        tracing::warn!("sandbox: couldn't make this process undumpable; an agent here could read its memory");
+    }
+    watch_sandbox(gate.clone(), deadline, ending.clone());
+    cfg.sandbox = Some(gate);
+    if env("WISP_SANDBOX_SELF_TLS").as_deref() == Some("1") {
+        // §3.3.3: the key stays in this process; the pin goes to stdout once, for the provider's logs
+        let tls = wisp_api::selftls::generate().map_err(|e| CliError::usage(format!("WISP_SANDBOX_SELF_TLS: {e}")))?;
+        {
+            use std::io::Write as _;
+            let mut out = std::io::stdout().lock();
+            let _ = writeln!(out, "{}{}", wisp_api::selftls::PIN_LINE, tls.pin).and_then(|()| out.flush());
+        }
+        cfg.tls = Some(tls);
+    }
+    Ok(())
 }
 
 /// Ends a BYOC sandbox's wisp by itself: unclaimed past its window (nothing will ever claim it), or at its deadline
@@ -465,28 +504,7 @@ pub async fn boot(home: &Path, port: u16, host: Option<&str>) -> Result<Running>
     }
     let ending = Arc::new(tokio::sync::Notify::new());
     if let Some((claim, deadline)) = &byoc {
-        // the claimed variables (sign-ins, the user's env) are handed to every child, never this process's own env
-        let on_claim: wisp_api::sandbox::OnClaim = Arc::new(|env: &std::collections::BTreeMap<String, String>| {
-            #[cfg(feature = "proc")]
-            wisp_proc::set_env(env.iter().map(|(k, v)| (k.clone(), v.clone())).collect());
-            #[cfg(not(feature = "proc"))]
-            let _ = env;
-        });
-        let gate = wisp_api::sandbox::SandboxGate::new(claim, wisp_api::edge::now_ms(), on_claim)
-            .ok_or_else(|| CliError::usage("WISP_SANDBOX_CLAIM is not sha256:<64 hex>"))?;
-        let gate = Arc::new(gate);
-        watch_sandbox(gate.clone(), *deadline, ending.clone());
-        cfg.sandbox = Some(gate);
-        if env("WISP_SANDBOX_SELF_TLS").as_deref() == Some("1") {
-            // §3.3.3: the key stays in this process; the pin goes to stdout once, for the provider's logs
-            let tls = wisp_api::selftls::generate().map_err(|e| CliError::usage(format!("WISP_SANDBOX_SELF_TLS: {e}")))?;
-            {
-                use std::io::Write as _;
-                let mut out = std::io::stdout().lock();
-                let _ = writeln!(out, "{}{}", wisp_api::selftls::PIN_LINE, tls.pin).and_then(|()| out.flush());
-            }
-            cfg.tls = Some(tls);
-        }
+        sandbox_edge(&mut cfg, claim, *deadline, &ending)?;
     }
     if cfg.web_dir.is_none() {
         tracing::warn!("no web build found (WISP_WEB_DIR, or npm run build): serving the API only");

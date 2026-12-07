@@ -68,7 +68,10 @@ pub fn generate() -> Result<SelfTls, String> {
         .with_protocol_versions(&[&tokio_rustls::rustls::version::TLS13])
         .map_err(|e| format!("tls: {e}"))?
         .with_no_client_auth()
-        .with_single_cert(vec![CertificateDer::from(der.clone())], PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(pkcs8.as_bytes().to_vec())))
+        .with_single_cert(
+            vec![CertificateDer::from(der.clone())],
+            PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(pkcs8.as_bytes().to_vec())),
+        )
         .map_err(|e| format!("tls: {e}"))?;
     cfg.alpn_protocols = vec![b"http/1.1".to_vec()];
     Ok(SelfTls { acceptor: TlsAcceptor::from(Arc::new(cfg)), pin: pin_of(&der) })

@@ -13,6 +13,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   it its sign-ins and env vars directly. On macOS and Windows a Docker sandbox is a clean environment, not isolation
   from this computer, and says so. Agents can list destinations and start sandboxes on them, but can't add or
   remove one. Settings, the CLI and cloud providers follow (ADR-0192).
+- **Sandbox images and safer sandboxes on your own accounts (off by default).** The published sandbox image
+  (`ghcr.io/wispagents/sandbox:slim`, `:latest` with a browser) starts wisp as an unprivileged user, and on Docker
+  Desktop and OrbStack fences off this computer first. A project of any size reaches a sandbox in 16 MiB pieces,
+  checked when they arrive. A sandbox can serve its own TLS, and wisp then trusts only that sandbox's certificate.
+  A sandbox's wisp keeps other processes in the box out of its memory, and refuses to start without its claim
+  (ADR-0192).
 - **Mark done from the TUI with `e`.** In the task list or an open task, `e` marks the selected task done, as `E`
   does in the app; `e` again reopens it. A task still working says so and is left alone.
 - **Switch computer or project from the TUI with one shortcut.** In Ctrl-K, type `/machine` or `/project` (Tab

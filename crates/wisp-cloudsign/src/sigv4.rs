@@ -112,7 +112,10 @@ pub fn sign(c: Creds<'_>, s: Scope<'_>, r: Request<'_>, stamp: &str) -> Result<V
     if let Some(t) = c.session_token {
         out.push(("x-amz-security-token".into(), t.to_owned()));
     }
-    out.push(("authorization".into(), format!("AWS4-HMAC-SHA256 Credential={}/{scope}, SignedHeaders={signed}, Signature={signature}", c.key_id)));
+    out.push((
+        "authorization".into(),
+        format!("AWS4-HMAC-SHA256 Credential={}/{scope}, SignedHeaders={signed}, Signature={signature}", c.key_id),
+    ));
     Ok(out)
 }
 
@@ -138,13 +141,20 @@ mod tests {
             "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20150830/us-east-1/service/aws4_request, SignedHeaders=host;x-amz-date, Signature=5fa00fa31553b73ebf1942676e86291e8372ff2a2260956d9b8aae1d763fbf31"
         );
         let r = Request { url: "https://example.amazonaws.com/?Param2=value2&Param1=value1", ..r };
-        assert!(auth(&sign(C, S, r, STAMP).unwrap()).ends_with("Signature=b97d918cfa904a5beff61c982a1b6f458b799221646efd99d3219ec94cdf2500"));
+        assert!(
+            auth(&sign(C, S, r, STAMP).unwrap()).ends_with("Signature=b97d918cfa904a5beff61c982a1b6f458b799221646efd99d3219ec94cdf2500")
+        );
     }
 
     #[test]
     fn temporary_credentials_sign_their_token_and_bad_input_is_refused() {
         let c = Creds { session_token: Some("tok"), ..C };
-        let r = Request { method: "POST", url: "https://ecs.us-east-1.amazonaws.com/", headers: &[("Content-Type", " application/x-amz-json-1.1 ")], body: b"{}" };
+        let r = Request {
+            method: "POST",
+            url: "https://ecs.us-east-1.amazonaws.com/",
+            headers: &[("Content-Type", " application/x-amz-json-1.1 ")],
+            body: b"{}",
+        };
         let h = sign(c, Scope { service: "ecs", ..S }, r, STAMP).unwrap();
         assert_eq!(h[1], ("x-amz-security-token".into(), "tok".into()));
         assert!(auth(&h).contains("SignedHeaders=content-type;host;x-amz-date;x-amz-security-token,"), "{h:?}");

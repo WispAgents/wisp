@@ -284,8 +284,11 @@ async fn upload_chunked(st: &Arc<State>, id: &str, to: &str, key: &str, part: &s
 /// `machines.carry`: the lead's work copied onto the machine.
 async fn carry(st: &Arc<State>, a: api::CarryArgs) -> Res<api::Carried> {
     let row = st.peer(&a.id)?;
-    let sent =
-        send(st, &api::SendArgs { id: a.id.clone(), cwd: a.cwd.clone(), key: a.key, to: core::CARRY_ROUTE.into(), all: false, chunk_bytes: None }).await?;
+    let sent = send(
+        st,
+        &api::SendArgs { id: a.id.clone(), cwd: a.cwd.clone(), key: a.key, to: core::CARRY_ROUTE.into(), all: false, chunk_bytes: None },
+    )
+    .await?;
     let take = api::TakeInArgs {
         key: sent.key,
         name: core::name_of(&a.cwd),

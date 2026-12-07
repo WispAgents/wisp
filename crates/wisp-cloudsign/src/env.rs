@@ -5,8 +5,9 @@
 /// `Ok` for a name the user may set; else why not, said for the user.
 pub fn env_key_ok(k: &str) -> Result<(), String> {
     let mut b = k.bytes();
-    let shaped =
-        k.len() <= 64 && b.next().is_some_and(|c| c.is_ascii_alphabetic() || c == b'_') && b.all(|c| c.is_ascii_alphanumeric() || c == b'_');
+    let shaped = k.len() <= 64
+        && b.next().is_some_and(|c| c.is_ascii_alphabetic() || c == b'_')
+        && b.all(|c| c.is_ascii_alphanumeric() || c == b'_');
     if !shaped {
         return Err("A name like DATABASE_URL: letters, digits and _, not starting with a digit.".into());
     }
