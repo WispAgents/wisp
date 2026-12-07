@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { WispError, client, wispAddress } from '../src/api.ts';
+import { OUTDATED, WispError, client, wispAddress } from '../src/api.ts';
 
 type Seen = { url: string; init: RequestInit };
 function fake(answer: (s: Seen) => Response): { seen: Seen[]; f: (url: string, init: RequestInit) => Promise<Response> } {
@@ -49,6 +49,16 @@ describe('talking to wisp', () => {
 });
 
 describe('disconnecting', () => {
+  it('says to update a wisp too old for wisp for Chrome (its edge refuses the extension, or it has no pairing route)', async () => {
+    const refused = new Response(JSON.stringify({ code: 'forbidden', error: 'forbidden origin', message: 'forbidden origin' }), { status: 403 });
+    await expect(client({ wisp: 'http://w' }, fake(() => refused).f).ask('Chrome')).rejects.toThrow(OUTDATED);
+    const gone = new Response(JSON.stringify({ code: 'not_found', error: 'not found' }), { status: 404 });
+    await expect(client({ wisp: 'http://w' }, fake(() => gone).f).ask('Chrome')).rejects.toThrow(OUTDATED);
+    // a current wisp's own refusal stays as it said it
+    const off = new Response(JSON.stringify({ error: 'wisp for Chrome is off: turn it on in wisp, Settings → Chrome.' }), { status: 403 });
+    await expect(client({ wisp: 'http://w' }, fake(() => off).f).ask('Chrome')).rejects.toThrow('wisp for Chrome is off');
+  });
+
   it('asks wisp to forget this browser with its own key', async () => {
     const { seen, f } = fake(() => new Response(JSON.stringify({ ok: true, result: {} })));
     await client({ wisp: 'http://w', key: 'k', pairId: 'p1' }, f).forget('p1');

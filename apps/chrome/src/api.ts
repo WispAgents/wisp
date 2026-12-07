@@ -12,6 +12,10 @@ export interface Kept {
   readonly pairId?: string;
 }
 
+/** What a wisp too old for wisp for Chrome answers its pairing: its edge refuses the extension's Origin, or it has no
+ * pairing route. Said as what to do. */
+export const OUTDATED = 'This wisp doesn’t have wisp for Chrome yet. Update wisp, then try again.';
+
 export class WispError extends Error {
   readonly status: number;
   constructor(message: string, status: number) {
@@ -84,7 +88,10 @@ export function client(kept: Kept, f: Fetch = (u, i) => globalThis.fetch(u, i)) 
     /** asks to pair: the request's id, the code wisp shows, and the secret that collects the key */
     async ask(name: string): Promise<{ id: string; code: string; secret: string }> {
       const res = await reach(`${base}/api/browser/pair`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name }) });
-      if (!res.ok) throw new WispError(await said(res, 'Pairing'), res.status);
+      if (!res.ok) {
+        const why = await said(res, 'Pairing');
+        throw new WispError(res.status === 404 || why === 'forbidden origin' ? OUTDATED : why, res.status);
+      }
       return (await res.json()) as { id: string; code: string; secret: string };
     },
     /** where the request stands; waits up to 25 s for a change */

@@ -4,6 +4,8 @@
   /* see-through, and in the page's own colour scheme, or Chrome paints the frame opaque whenever the two differ */
   :root[data-surface='clear'] { color-scheme: normal; }
   :root[data-surface='clear'] body { background: transparent; }
+  /* an extension's toolbar popup: Chrome sizes it to its content, so it gets the width of a menu sheet (it was 120 px) */
+  :root[data-surface='popup'] body { width: 22.5rem; margin: 0; }
   /* Float: a box at a point of the window, over everything */
   [data-kit='float'] { position: fixed; left: var(--k-x); top: var(--k-y); width: var(--k-w, auto); max-width: calc(100vw - var(--k-x)); }
 }
