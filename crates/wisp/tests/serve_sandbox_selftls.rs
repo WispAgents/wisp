@@ -21,7 +21,7 @@ async fn a_self_tls_sandbox_is_reached_by_its_pin_and_by_no_other_certificate() 
     let dir = common::temp("serve-selftls");
     let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
     let nonce = [5u8; 32];
-    let hex = |b: &[u8]| b.iter().map(|x| format!("{x:02x}")).collect::<String>();
+    let hex = wisp_cloudsign::hex;
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_wisp"));
     common::isolate(&mut cmd, &dir);
     for (k, _) in std::env::vars().filter(|(k, _)| k.starts_with("WISP_")) {

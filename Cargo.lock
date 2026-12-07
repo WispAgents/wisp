@@ -4093,6 +4093,7 @@ dependencies = [
  "wisp-cli",
  "wisp-cli-api",
  "wisp-cli-core",
+ "wisp-cloudsign",
  "wisp-codex",
  "wisp-computer",
  "wisp-connectors",
