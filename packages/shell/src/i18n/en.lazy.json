@@ -86,6 +86,8 @@
   "shell.rename.label": "Title",
   "shell.more.pin": "Pin",
   "shell.more.unpin": "Unpin",
+  "shell.more.moveTop": "Move to top",
+  "shell.more.resetOrder": "Reset order",
   "shell.more.unread": "Mark unread",
   "shell.more.copyId": "Copy task ID",
   "shell.more.copiedId": "Copied the task ID",

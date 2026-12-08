@@ -51,6 +51,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   access key, or a profile from `~/.aws` (SSO included), set it up once, and `/sandbox` runs the task on ECS Fargate
   in your account. wisp talks to AWS directly with your keys; each sandbox opens its port to this computer only, has
   no AWS identity inside, and is trusted by its own certificate (ADR-0192).
+- **Reorder tasks to put them first in Needs you, Working, Scheduled and For later (GUI and TUI).** Drag rows inside
+  each section or use the hover-only **Move to top**, **Move up** and **Move down** buttons on desktop (`⇧T`, `⌥↑`/`⌥↓`,
+  `⇧U` to reset; also in the row/long-press menu on desktop and phone, and `T`, `K`/`J` or `Alt-↑`/`Alt-↓`, `U` and
+  `Ctrl-K` in the TUI). Order syncs across computers via `runtime.taskOrder` and is ignored in **Done** and **Archived**.
+- **All computers in the TUI.** In Ctrl-K, `/machine` → *All computers* shows this computer's tasks and every linked
+  machine's in one list, as the app does; a task on another machine says which first. Replying, stopping or marking
+  one done goes to the machine it runs on; a new task starts on this computer.
 - **Mark done from the TUI with `e`.** In the task list or an open task, `e` marks the selected task done, as `E`
   does in the app; `e` again reopens it. A task still working says so and is left alone.
 - **Switch computer or project from the TUI with one shortcut.** In Ctrl-K, type `/machine` or `/project` (Tab
@@ -59,8 +66,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **wisp for Chrome.** Point at anything on a web page (an element, an area or the whole page; the wisp button,
   ⌥⇧W or right-click) and start a task about it from wisp's own New task box, right beside what you picked: the
   agent gets the element's selector, HTML, styles and a screenshot. A card in the corner follows the task, opens it in
-  wisp, and can reload the page when it's done. Turn it on in Settings → Chrome, load `apps/chrome/dist` in Chrome,
-  and allow the browser once in wisp when it shows the same code.
+  wisp, and can reload the page when it's done. Turn it on in Settings → Chrome, add it from the
+  [Chrome Web Store](https://chromewebstore.google.com/detail/wisp-for-chrome/pnminmohebafbidjhichmlomijbphckd) (each
+  wisp release updates it there), and allow the browser once in wisp when it shows the same code.
 
 ### Changed
 
@@ -74,13 +82,36 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   a row from another wisp never has, and a sandbox's wisp calls itself This computer. They now name the machine as the
   task list does: Sandbox, or the other computer's name. In the TUI, `/machine`, the sidebar and the status bar said the
   sandbox's task title; they now say *Sandbox · sbx*.
+- **Ask near the limit works when clicking an answer's suggestion or reply.** Clicking an action reply, a question
+  option on a finished task, a `next` suggestion (`⌘`-click), a graph action, an app offer, or Retry / Send comments /
+  Continue on… when that agent's usage limit has passed now shows the hold row (**Send anyway** / **Wait until …**)
+  in the reply box (or a toast with **Send anyway** for card/dialog actions) and reverts an action button from *Sent*
+  instead of failing silently with no feedback.
+- **Open in Claude Code (T) follows Settings → General → Take over in.** Set to iTerm, Terminal, cmux, Ghostty or a
+  custom command, it resumes the task's conversation in that app, not the Terminal tab. In wisp (the default), a
+  phone, a page through the grid or a tunnel, a linked computer's task and a terminal task keep the Terminal tab; an
+  app that can't open says why and the Terminal tab opens instead.
+- **The `/` and `@` menu opens at the caret.** Right under the line you're typing in New task, right over it in a
+  reply. On a phone it stays on screen: it flips to the side with room and shrinks above the keyboard.
 - **Cancel a task that's still starting in a sandbox.** While its sandbox comes up (or waits for Claude's sign-in),
   the launch page has **Cancel**, and right-clicking its row in the task list (long-press on a phone) offers Cancel.
   The launch stops and the sandbox it made is deleted, so it no longer holds one of your sandboxes. Before, a launch
   could only be dismissed once it had failed.
 - A task started with no folder picked no longer shows a lone "📁 in" with nothing after it in its details column.
+- **Antigravity tasks get wisp's tools.** An Antigravity (`agy`) task can now delegate to subagents, ask you a
+  question, save to My Stuff, tag itself and use your connectors, like Claude Code and Codex tasks. Before, its agent
+  was told about `delegate` and `ask_user` but never had them. wisp hands them to `agy` for that run only and never
+  writes your agy config.
 - **Design mode: the stage bar lines up with the task head.** The bar over the page or device was 44px tall beside the
   task's 60px head, so their bottom lines were 16px apart; both are 60px now.
+- A follow-up that interrupts a running task no longer removes the agent's last message from Chat mode: the turn
+  shows *Interrupted* under that message instead of in its place. A failed turn keeps its last message too.
+- A task's conversation no longer jumps while the agent writes (the desktop app and Safari): the answer streaming in
+  pulled the page up by its paragraph several times a second, and a whole screen as the turn finished. *Show all N
+  lines* on a step's output keeps that output in view when it arrives instead of jumping to the end, and clicking Copy
+  or another button that opens nothing keeps following the end.
+- Reloading a task puts you back where you were reading, instead of at the end, when the page's own scroll while it
+  laid out was taken for yours.
 
 ## [1.0.0-alpha.31] - 2026-12-07
 

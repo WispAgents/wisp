@@ -98,12 +98,23 @@ function inPick(s: SessionRow, pick: NeedsPick | undefined): boolean {
 }
 
 /** Home's Needs you, the sidebar's section as v1 split.js paintHome read it (feed.js `groups().needs`): the list's
- *  project pick, pinned ones left in Pinned, a compare task's runs as one row (its newest), asking first, then newest.
+ *  project pick, pinned ones left in Pinned, a compare task's runs as one row (its newest), manual task order first,
+ *  then asking, then newest.
  *  It counted every project, pinned tasks and each compare run, so Home said "5 of 19" over a sidebar of 6. */
-export function homeNeeds(rows: readonly SessionRow[], pick?: NeedsPick): SessionRow[] {
+export function homeNeeds(rows: readonly SessionRow[], pick?: NeedsPick, taskOrder?: unknown): SessionRow[] {
+  const placed = Array.isArray(taskOrder) ? taskOrder.filter((x): x is string => typeof x === 'string' && x !== '') : [];
+  const rank = new Map<string, number>();
+  placed.forEach((id, i) => {
+    if (!rank.has(id)) rank.set(id, i);
+  });
+  const rankOf = (s: SessionRow): number => {
+    const g = s.summary['groupId'];
+    const gRank = typeof g === 'string' && g ? rank.get(`g:${g}`) : undefined;
+    return gRank ?? rank.get(s.id) ?? Number.MAX_SAFE_INTEGER;
+  };
   const sorted = rows
     .filter((s) => needsYou(s) && s.summary['pinned'] !== true && inPick(s, pick))
-    .sort((a, b) => Number(asking(b)) - Number(asking(a)) || b.updated_at - a.updated_at);
+    .sort((a, b) => rankOf(a) - rankOf(b) || Number(asking(b)) - Number(asking(a)) || b.updated_at - a.updated_at);
   const groups = new Set<string>();
   return sorted.filter((s) => {
     const g = s.summary['groupId'];
@@ -292,6 +303,9 @@ export interface ProjectView {
 
 /** The setting that keeps your project order (v1 #772): one list of names, used everywhere projects show. */
 export const PROJECT_ORDER = 'runtime.projectOrder';
+
+/** The setting that keeps your manual task order across active sections (Needs you, Working, Scheduled, For later). */
+export const TASK_ORDER = 'runtime.taskOrder';
 
 /** The projects in your order: the ones you placed first, as you placed them, then the rest by name. */
 export function projectList(rows: readonly unknown[], order: unknown, keys?: readonly string[]): ProjectView[] {

@@ -122,3 +122,24 @@ test('a_full_auto_turns_refusals_show_a_note_and_no_allow_and_retry', () => {
   expect(card?.querySelector('[data-kit="rb-btn"]')).toBeNull();
   expect(part('block.blocked.unallowed')?.textContent).toContain('even in Full auto');
 });
+
+test('an_actions_reply_held_or_refused_reverts_from_sent_so_it_can_be_tried_again', async () => {
+  let held = true;
+  mount(() => (
+    <Answer
+      ctx={{ latest: true, reply: () => Promise.resolve(!held) }}
+      blocks={[{ type: 'actions', items: [{ label: 'Ship it', reply: 'Commit and open a PR' }] }]}
+    />
+  ));
+  const btn = (): HTMLButtonElement | null => document.querySelector('[data-part="block.actions.go"]');
+  click(btn());
+  expect(btn()?.textContent).toContain('Sent');
+  await tick();
+  expect(btn()?.textContent).toContain('Send');
+  expect(btn()?.disabled).toBe(false);
+  held = false;
+  click(btn());
+  await tick();
+  expect(btn()?.textContent).toContain('Sent');
+  expect(btn()?.disabled).toBe(true);
+});

@@ -8,6 +8,7 @@ import { commentStore, isLine, removed, waiting, whereOf, withComments } from '.
 import { keyOf } from '../open-task.ts';
 import { useShell } from '../shell.ts';
 import { followUp } from './send.ts';
+import { onHoldRefusal } from '../hold-toast.ts';
 import '../i18n/lazy.ts';
 
 export default function CommentTray(props: ExtensionProps): JSX.Element {
@@ -25,7 +26,7 @@ export default function CommentTray(props: ExtensionProps): JSX.Element {
     return k ? waiting(all(), k) : [];
   });
   // Send comments: they go as the follow-up on their own; back in the tray if it's refused
-  const send = (): void => {
+  const send = (confirmLimit = false): void => {
     const k = key();
     if (!k || list().length === 0) return;
     const was = all();
@@ -37,14 +38,17 @@ export default function CommentTray(props: ExtensionProps): JSX.Element {
     });
     const peer = k.slice(0, k.indexOf(':')) as never;
     props.client
-      .run(followUp, { id: k, text, turnId: entityKey(peer, newRowId()), idx: Number((props.session?.() as { turns?: number } | undefined)?.turns ?? 0), at: Date.now() })
-      .catch(() => store.set(was as never));
+      .run(followUp, { id: k, text, turnId: entityKey(peer, newRowId()), idx: Number((props.session?.() as { turns?: number } | undefined)?.turns ?? 0), at: Date.now(), ...(confirmLimit && { confirmLimit: true }) })
+      .catch((err: unknown) => {
+        store.set(was as never);
+        if (!confirmLimit) onHoldRefusal(shell, err, () => send(true));
+      });
   };
   return (
     <Tray
       part="comment.tray"
       line={t('shell-task.comment.waiting', { count: list().length })}
-      send={{ label: t('shell-task.comment.send'), onClick: send }}
+      send={{ label: t('shell-task.comment.send'), onClick: () => send() }}
       removeLabel={t('shell-task.comment.remove')}
       items={list().map((c, i) => ({ key: isLine(c) ? `${c.file}:${c.side}:${c.line}` : (c.id ?? `${c.turn}:${c.i}:${i}`), say: c.note, where: whereOf(c), onRemove: () => key() && store.set((cur) => removed(cur, key() as string, i) as never) }))}
     />

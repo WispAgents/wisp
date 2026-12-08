@@ -16,6 +16,7 @@ import { TurnDelegations } from './TurnDelegations.tsx';
 import { handoffTargets, limitTarget, type AgentLike, type PlanLike, type Target } from './vendors.ts';
 import { WhatChanged } from './WhatChanged.tsx';
 import { openContinue } from '../continue/open.ts';
+import { onHoldRefusal } from '../hold-toast.ts';
 
 const bare = (k: string): string => k.slice(k.indexOf(':') + 1);
 
@@ -43,10 +44,10 @@ const release = defineCommand<{ key: EntityKey; turnId: string; action: 'start' 
   },
 });
 const signIn = defineCommand<{ key: EntityKey; turnId: string }>({ id: 'runtime.signIn', owner: (a) => a.key, wire: (a) => ({ id: bare(a.key), turnId: a.turnId }), optimistic: 'none', pending: 'Sign in' });
-const followUp = defineCommand<{ key: EntityKey; text: string; run?: { agent: string; model?: string } }>({
+const followUp = defineCommand<{ key: EntityKey; text: string; run?: { agent: string; model?: string }; confirmLimit?: boolean }>({
   id: 'runtime.followUp',
   owner: (a) => a.key,
-  wire: (a) => ({ id: bare(a.key), text: a.text, ...(a.run && { run: { agent: a.run.agent, ...(a.run.model && { model: a.run.model }) } }) }),
+  wire: (a) => ({ id: bare(a.key), text: a.text, ...(a.run && { run: { agent: a.run.agent, ...(a.run.model && { model: a.run.model }) } }), ...(a.confirmLimit && { confirmLimit: true }) }),
   optimistic: 'none',
   pending: 'the card’s buttons, locked at once',
 });
@@ -149,7 +150,12 @@ export default function TurnFoot(props: ExtensionProps): JSX.Element {
                   quiet(c.run(signIn, { key: taskKey(), turnId: d().id }));
                   shell.navigate({ t: 'openOverlay', overlay: { kind: 'viewer', id: 'shell-settings.sheet' as never, params: { pane: 'agents', ...(from() && { filter: from(), act: 'signIn' }) } } });
                 }}
-                onRetry={() => quiet(c.run(followUp, { key: taskKey(), text: (d() as { prompt?: string }).prompt ?? '' }))}
+                onRetry={() => {
+                  const text = (d() as { prompt?: string }).prompt ?? '';
+                  void c.run(followUp, { key: taskKey(), text }).catch((err: unknown) =>
+                    onHoldRefusal(shell, err, () => quiet(c.run(followUp, { key: taskKey(), text, confirmLimit: true }))),
+                  );
+                }}
               />
             )}
           </Show>

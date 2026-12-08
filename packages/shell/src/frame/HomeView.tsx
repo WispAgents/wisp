@@ -25,7 +25,7 @@ import { aheadLabel, startsAt, waitable, whenTip } from './hold.ts';
 import { Slot, useExtensions, usePluginClient } from '../slot.tsx';
 import { useNow } from '../clock.ts';
 import { SESSION, type SessionRow } from '../rows.ts';
-import { homeNeeds, longTime, shortAgo, statusOf, sessionKey } from './rows-view.ts';
+import { TASK_ORDER, homeNeeds, longTime, shortAgo, statusOf, sessionKey } from './rows-view.ts';
 import { autoBlocked, autoPreview, autoRules, create, setSetting, trial, type Attachment } from './commands.ts';
 import { newRun, runWords, sameSetup, settingModel, trialVary, variantWords, type Variant } from './trial.ts';
 import { modelWord, useHarnessRows, useSignedOut, type Runner, useDefaultWords } from './runner.ts';
@@ -141,7 +141,7 @@ export function HomeView(props: { readonly onBack?: () => void }): JSX.Element {
   const { list: projects } = useProjects(shell, usePluginClient('shell').home);
   // this computer's settings, each read by its key under `home`: on the phone every computer's `setting` rows share one
   // store, and the first row with the key (another computer's) put New task's kept harness back on each open
-  const keys = [LAUNCH_SETTING, AUTO_SETTING, 'runtime.subagentModel', 'runtime.subagents', TEAMS_SETTING, WORKTREE_KEY, 'settings.sendShortcut'];
+  const keys = [LAUNCH_SETTING, AUTO_SETTING, TASK_ORDER, 'runtime.subagentModel', 'runtime.subagents', TEAMS_SETTING, WORKTREE_KEY, 'settings.sendShortcut'];
   const settingRows = new Map(keys.map((k) => [k, useSignal(shell.client.entities.row<SettingRow>('setting', entityKey(home as PeerId, k)))] as const));
   const setting = (key: string): unknown => settingRows.get(key)?.()?.value;
   // New task's kept pick (`runtime.launch`), before anything reads it: runOn() is read as soon as the ring and the
@@ -473,7 +473,7 @@ export function HomeView(props: { readonly onBack?: () => void }): JSX.Element {
   const cardsH = (): number => (cardsExt().length ? cardsSaved() : 0);
   // the list's own rules (saved for later, Scheduled, a subagent's run: not here), asking first, so Home agrees with it
   // and the list's project pick, so Home's count is the sidebar's
-  const needs = createMemo(() => homeNeeds(sessions(), { ids: parsePick(listFilter()), projects: projects() }));
+  const needs = createMemo(() => homeNeeds(sessions(), { ids: parsePick(listFilter()), projects: projects() }, setting(TASK_ORDER)));
   // the @ and / menus (plugins' prompt sources), New task's own
   // @ offers the Run on computer's tasks (its own mentions are the ones it reads: new1); the mentions are kept beside
   // the draft, so a reload still sends them (doc25a)
@@ -659,6 +659,20 @@ export function HomeView(props: { readonly onBack?: () => void }): JSX.Element {
       if (open) return void shell.navigate({ t: 'openTask', id: id as EntityKey as never });
       shell.toast.success(t('shell.runOn.started', { where: shell.client.peers.name(target()) }), { action: { label: t('shell.runOn.open'), onClick: () => shell.navigate({ t: 'openTask', id: id as EntityKey as never }) } });
     };
+    const yes = through?.kind === 'confirmed';
+    // the peer knew better (a harness wisp picked, another computer's plan): refused before anything was made, so
+    // back to Home with the row, the words back in the box (v1 launcher.js: the hold row once the prompt is back)
+    const heldBack = (err: unknown): void => {
+      const reason = (err as { reason?: string } | null)?.reason;
+      const answer = shell.sendHolds?.answers(reason);
+      if (!answer) return;
+      shell.navigate({ t: 'home' });
+      const fallback = { reason: reason ?? '', say: (err as Error).message };
+      void answer({ peer: target(), agent: runner.agent, ...((a) => (a ? { account: a.id } : {}))(account()) }).then(
+        (h) => setHold(h ?? fallback),
+        () => setHold(fallback),
+      );
+    };
     const startTrial = (attachments: readonly Attachment[], cwd: string, open: boolean): boolean => {
       if (!tried || !p || !group) return false;
       shell.client.commands
@@ -682,23 +696,12 @@ export function HomeView(props: { readonly onBack?: () => void }): JSX.Element {
             ...(effort() && { effort: effort() }),
             ...((a) => (a ? { account: a.id } : {}))(account()),
             ...(team().length > 0 && { team: teamToSend(team()) }),
+            ...(yes && { confirmLimit: true }),
           },
         })
-        .catch(() => (menu.restore(prompt), goalBack()));
+        .catch((err: unknown) => (menu.restore(prompt), goalBack(), heldBack(err)));
       opened(open);
       return true;
-    };
-    const yes = through?.kind === 'confirmed';
-    // the peer knew better (a harness wisp picked, another computer's plan): refused before anything was made, so
-    // back to Home with the row, the words back in the box (v1 launcher.js: the hold row once the prompt is back)
-    const heldBack = (err: unknown): void => {
-      const reason = (err as { reason?: string } | null)?.reason;
-      const answer = shell.sendHolds?.answers(reason);
-      if (!answer) return;
-      shell.navigate({ t: 'home' });
-      void answer({ peer: target(), agent: runner.agent, ...((a) => (a ? { account: a.id } : {}))(account()) }).then((h) =>
-        setHold(h ?? { reason: reason ?? '', say: (err as Error).message }),
-      );
     };
     const start = (attachments: readonly Attachment[], cwd: string, open = true): void => {
       if (startTrial(attachments, cwd, open)) return;
