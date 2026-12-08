@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
 // Settings → Sandboxes → Destinations (ADR-0192 §7, mock A): one row per destination with its state, Set up on one not
 // set up (its failed step said on the row, not in a toast), and Add destination: a provider, its fields, keys apart
-// from the settings, then its setup's steps in the dialog.
+// from the settings, then its setup's steps in the dialog. The `sandbox.byoc` switch heads the group, off or on.
 import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'solid-js/web';
-import { createScope, type Timers } from '@wisp/client';
+import { createScope, signal, type Timers } from '@wisp/client';
 import { ShellProvider } from '@wisp/shell';
 import { KitProvider } from '@wisp/ui';
 import { Destinations } from '../src/Destinations.tsx';
@@ -47,11 +47,13 @@ const aws: ProviderView = {
   detected: { config: { region: 'eu-west-1' }, found: 'profile work' },
 };
 
-function mount(run: (id: string, a: Record<string, unknown>) => Promise<unknown>, gridOn = false) {
+function mount(run: (id: string, a: Record<string, unknown>) => Promise<unknown>, gridOn = false, on = true) {
   const calls: { id: string; args: Record<string, unknown> }[] = [];
+  const byoc = signal<{ value: boolean } | undefined>(on ? { value: true } : undefined);
   const client = {
     home: 'laptop',
     scope: createScope('test', timers),
+    entities: { row: (_kind: string, key: string) => (key === 'laptop:sandbox.byoc' ? byoc : signal(undefined)) },
     run: (cmd: { id: string }, args: Record<string, unknown>) => {
       calls.push({ id: cmd.id, args });
       return run(cmd.id, args);
@@ -79,14 +81,37 @@ function mount(run: (id: string, a: Record<string, unknown>) => Promise<unknown>
     el.value = v;
     el.dispatchEvent(new Event('input', { bubbles: true }));
   };
-  return { host, calls, rows, button, type, stop, changed };
+  return { host, calls, rows, button, type, stop, changed, byoc };
 }
 
-test('sandbox.byoc off: no Destinations group at all', async () => {
-  const p = mount(async (id) => (id === 'sandbox.dest.list' ? ({ on: false, destinations: [] } satisfies DestList) : {}));
-  await until(() => p.calls.length > 0);
+test('sandbox.byoc off: only its switch, nothing asked; switched on, the destinations come', async () => {
+  // the server has the setting only once settings.set answers: a list asked before that says `on: false`
+  let stored = false;
+  let store: () => void = () => undefined;
+  const p = mount(
+    (id) => {
+      if (id === 'settings.set') return new Promise((r) => (store = () => ((stored = true), r({}))));
+      if (id === 'sandbox.dest.list') return Promise.resolve({ on: stored, default: null, destinations: stored ? [dest({})] : [] } satisfies DestList);
+      return Promise.resolve({});
+    },
+    false,
+    false,
+  );
   await new Promise((r) => setTimeout(r, 0));
-  expect(p.host.querySelector('[data-part="sandbox.dest"]')).toBeNull();
+  const sw = (): HTMLInputElement | null => p.host.querySelector<HTMLInputElement>('[data-part="sandbox.byoc"] input[type="checkbox"], [data-part="sandbox.byoc"] [role="switch"]');
+  expect(sw(), 'the switch is where Settings search and the server send people').not.toBeNull();
+  expect(p.calls.filter((c) => c.id === 'sandbox.dest.list'), 'off: nothing asked').toEqual([]);
+  expect(p.host.querySelector('[data-part="sandbox.dest.add"]')).toBeNull();
+  expect(p.rows()).toEqual([]);
+  sw()!.click();
+  expect(p.calls.find((c) => c.id === 'settings.set')?.args).toEqual({ peer: 'laptop', key: 'sandbox.byoc', value: true });
+  p.byoc({ value: true }); // the optimistic patch: the list is asked before the server has it
+  await until(() => p.calls.filter((c) => c.id === 'sandbox.dest.list').length === 1);
+  await new Promise((r) => setTimeout(r, 0));
+  expect(p.rows()).toEqual([]);
+  store();
+  await until(() => p.rows().length === 1);
+  expect(p.host.querySelector('[data-part="sandbox.dest.add"]')).not.toBeNull();
   p.stop();
 });
 

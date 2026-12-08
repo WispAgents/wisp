@@ -77,7 +77,8 @@ export function AddDestination(props: {
         props.onSaved();
       },
       (e: unknown) => {
-        setPhase({ at: 'setup', steps: [{ title: t('sandbox.dest.busy.setup'), status: 'failed', detail: errorText(e) }], failed: true });
+        // the step says it stopped and why (not "Setting up…" with a failed mark)
+        setPhase({ at: 'setup', steps: [{ title: t('sandbox.add.setupStep'), status: 'failed', detail: errorText(e) }], failed: true });
         props.onSaved();
       },
     );
@@ -247,9 +248,8 @@ export function AddDestination(props: {
             </Text>
             <Steps part="sandbox.add.steps" items={(phase() as { steps: Step[] }).steps} />
             <Show when={(phase() as { failed?: boolean }).failed}>
-              <Callout tone="bad" title={t('sandbox.add.setupFailed')} part="sandbox.add.setupError">
-                {(phase() as { steps: Step[] }).steps.find((x) => x.status === 'failed')?.detail ?? ''}
-              </Callout>
+              {/* why it stopped is on its step, above: said once */}
+              <Callout tone="bad" title={t('sandbox.add.setupFailed')} part="sandbox.add.setupError" />
             </Show>
           </Stack>
         </Match>

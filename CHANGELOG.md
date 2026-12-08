@@ -23,7 +23,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   manages where sandboxes run on your own accounts (keys typed hidden or piped, never arguments), `sandbox_destinations:`
   declares them in `wisp.yml` with `${secret:NAME}` keys, and `/sandbox @aws-work …` picks one from New task, the TUI or
   an agent (ADR-0192).
-- **Sandbox destinations in Settings and New task (off by default).** Settings → Sandboxes lists where sandboxes run
+- **Sandbox destinations in Settings and New task (off by default).** Settings → Sandboxes has the *Sandboxes on your
+  own accounts* switch (Settings' search finds it there), and with it on lists where sandboxes run
   (Set up, Test, Make default, Remove), Add destination walks through a provider and its setup, and New task's Run on
   picks where a sandbox goes, the pill naming it (Sandbox · aws-work); the TUI's Ctrl-K `/sandbox` does the same
   (ADR-0192).

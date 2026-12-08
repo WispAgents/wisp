@@ -653,8 +653,9 @@ needs no mock and lands first:
 
 The owner picked mock A (2026-12-08): rows like Connectors, Add in a dialog, the Sandbox pill naming its destination.
 
-- **Settings → Sandboxes → Destinations** (`plugins/sandbox/ui/src/Destinations.tsx`), shown while `sandbox.byoc` is
-  on: the wisp Grid's row while this computer is signed in to one that makes sandboxes, then one row per destination
+- **Settings → Sandboxes → Destinations** (`plugins/sandbox/ui/src/Destinations.tsx`): first the switch for
+  `sandbox.byoc` (*Sandboxes on your own accounts*; Settings' search sends its hit to this pane, and the server's "turn
+  it on" names it), then, while it's on: the wisp Grid's row while this computer is signed in to one that makes sandboxes, then one row per destination
   (its provider's mark, its name, a Default chip, provider · where · `n of max running`), **Set up** on one not set up,
   and ⋯ for Set up again, Refresh image, Test, Make default (or stop being it) and Remove…. Make default and Remove
   show at once and come back with why when refused; what Set up, Refresh and Test answer shows on the row, never only

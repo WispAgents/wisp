@@ -1,12 +1,13 @@
-// Settings → Sandboxes → Destinations (ADR-0192 §7, mock A of design/mockups/sandbox-destinations.html), shown while
-// `sandbox.byoc` is on: one row per place sandboxes can run, as Connectors' rows are (its mark, its name and a Default
+// Settings → Sandboxes → Destinations (ADR-0192 §7, mock A of design/mockups/sandbox-destinations.html): the switch for
+// `sandbox.byoc` first (off by default, D-0023: Settings' search and the server's "turn it on" both send people here),
+// then, while it's on, one row per place sandboxes can run, as Connectors' rows are (its mark, its name and a Default
 // chip, its provider, where, and how many run of its most), Set up on one not set up yet, and ⋯ for Set up again,
 // Refresh image, Test, Make default and Remove…; the wisp Grid's row while this computer is signed in to one that makes
 // sandboxes; + Add opens Add destination. Make default and Remove show at once; whatever a command answers shows on its
 // row (Testing…, Ready: …, why it failed), never only in a toast.
-import { Show, createResource, createSignal, type JSX } from 'solid-js';
-import type { PeerId, PluginClient } from '@wisp/client';
-import { Button, Checkbox, Dialog, ForKeyed, Inline, Menu, Pill, SettingsGroup, SettingsRow, Stack, Text, type MenuEntry } from '@wisp/ui';
+import { Show, createEffect, createResource, createSignal, on, type JSX } from 'solid-js';
+import { computed, entityKey, setSetting, type PeerId, type PluginClient, type SettingRow } from '@wisp/client';
+import { Button, Checkbox, Dialog, ForKeyed, Inline, Menu, Pill, SettingsGroup, SettingsRow, Stack, SwitchSetting, Text, useSignal, type MenuEntry, type SettingSource } from '@wisp/ui';
 import { AddDestination } from './AddDestination.tsx';
 import { destList, destRefresh, destRemove, destSetup, destTest, setDefault, type DestList, type DestView } from './dest-commands.ts';
 import { GRID, markOf, placeOf, stateOf } from './dest-model.ts';
@@ -14,6 +15,9 @@ import { errorText } from './model.ts';
 import { forget } from './pick.ts';
 import { t } from './i18n.ts';
 import './i18n/lazy.ts';
+
+/** The switch everything here sits behind (the host's `api::BYOC_SETTING`). */
+export const BYOC = 'sandbox.byoc';
 
 type Busy = 'setup' | 'refresh' | 'test';
 /** What a row says under it after its last command: Ready, Not ready, or why it failed. */
@@ -28,8 +32,26 @@ export function Destinations(props: {
 }): JSX.Element {
   const c = props.client;
   const peer = c.home as PeerId;
-  // a list that couldn't be had shows no group (sandbox.byoc off answers `on: false` the same), never an error here
-  const [data, { mutate, refetch }] = createResource(() => c.run(destList, { peer }).catch((): DestList | undefined => undefined));
+  const setting = c.entities.row<SettingRow>('setting', entityKey(c.home, BYOC));
+  const source: SettingSource<boolean> = {
+    key: BYOC,
+    value: computed(() => setting()?.value === true),
+    lockedBy: computed(() => setting()?.locked_by ?? undefined),
+    // the switch moves at once (the setting's optimistic patch), so the list it asks for can reach the server before
+    // the setting does and come back `on: false`: asked again once the server has it (the latest ask's answer wins)
+    set: (v) =>
+      void c.run(setSetting, { peer, key: BYOC, value: v }).then(
+        () => (v ? void refetch() : undefined),
+        () => undefined,
+      ),
+  };
+  const byoc = useSignal(source.value);
+  // asked only while the switch is on; a list that couldn't be had shows no rows (the server answers `on: false` while
+  // it's off), never an error here
+  const [data, { mutate, refetch }] = createResource(
+    () => byoc() || undefined,
+    () => c.run(destList, { peer }).catch((): DestList | undefined => undefined),
+  );
   const [busy, setBusy] = createSignal<Readonly<Record<string, Busy>>>({});
   const [notes, setNotes] = createSignal<Readonly<Record<string, Note>>>({});
   const [adding, setAdding] = createSignal(false);
@@ -42,6 +64,8 @@ export function Destinations(props: {
     void setNotes(({ [name]: _, ...rest }) => (n ? { ...rest, [name]: n } : rest));
   const work = (name: string, b: Busy | undefined): void =>
     void setBusy(({ [name]: _, ...rest }) => (b ? { ...rest, [name]: b } : rest));
+  // switched: New task's Sandbox pick asks again the next time it's drawn
+  createEffect(on(byoc, () => forget(), { defer: true }));
   const changed = (l?: DestList): void => {
     if (l) mutate(l);
     else void refetch();
@@ -51,7 +75,9 @@ export function Destinations(props: {
   };
   const failed = (name: string, what: Busy) => (e: unknown): void => {
     work(name, undefined);
-    note(name, { tone: 'bad', text: `${t('sandbox.dest.failed', { what: t(`sandbox.dest.menu.${what}`).toLowerCase() })}: ${errorText(e)}` });
+    // "Couldn't set up", never "set up again" (the menu's words, for one that was): one that was is said the same
+    const label = what === 'setup' ? t('sandbox.dest.setup') : t(`sandbox.dest.menu.${what}`);
+    note(name, { tone: 'bad', text: `${t('sandbox.dest.failed', { what: label.toLowerCase() })}: ${errorText(e)}` });
   };
 
   const run = (d: DestView, b: Busy): void => {
@@ -135,18 +161,29 @@ export function Destinations(props: {
     </Pill>
   );
 
+  const shown = (): boolean => byoc() && data()?.on === true;
   return (
-    <Show when={data()?.on}>
+    <>
       <SettingsGroup
         part="sandbox.dest"
         title={t('sandbox.dest')}
         description={t('sandbox.dest.hint')}
         actions={
-          <Button size="sm" variant="ghost" icon="plus" part="sandbox.dest.add" onClick={() => setAdding(true)}>
-            {t('sandbox.dest.add')}
-          </Button>
+          <Show when={shown()}>
+            <Button size="sm" variant="ghost" icon="plus" part="sandbox.dest.add" onClick={() => setAdding(true)}>
+              {t('sandbox.dest.add')}
+            </Button>
+          </Show>
         }
       >
+        <SwitchSetting
+          part="sandbox.byoc"
+          title={t('sandbox.own')}
+          description={t('sandbox.own.hint')}
+          source={source}
+          locked={(by) => t('sandbox.own.locked', { by })}
+        />
+        <Show when={shown()}>
         <Show when={props.gridOn}>
           <SettingsRow
             part="sandbox.dest.grid"
@@ -216,6 +253,7 @@ export function Destinations(props: {
             }
           />
         </Show>
+        </Show>
       </SettingsGroup>
       <Show when={adding()}>
         <AddDestination client={c} taken={list().map((d) => d.name)} onClose={() => setAdding(false)} onSaved={() => changed()} />
@@ -264,6 +302,6 @@ export function Destinations(props: {
           </Dialog>
         )}
       </Show>
-    </Show>
+    </>
   );
 }
