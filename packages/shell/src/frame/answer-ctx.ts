@@ -29,7 +29,7 @@ export interface AnswerHost {
   /** the transcript shows: the hero says its state and meta again (v1: not the trail then) */
   readonly transcript?: () => boolean;
   readonly meta?: () => readonly string[];
-  readonly reply: (text: string) => void;
+  readonly reply: (text: string) => void | Promise<boolean | void>;
   readonly draft: (text: string) => void;
   readonly openChanges: () => void;
   /** the turn's captured changes: `diff` blocks and `files` rows that name a file show its edits */

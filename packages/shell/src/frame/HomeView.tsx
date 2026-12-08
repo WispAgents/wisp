@@ -651,6 +651,20 @@ export function HomeView(props: { readonly onBack?: () => void }): JSX.Element {
       if (open) return void shell.navigate({ t: 'openTask', id: id as EntityKey as never });
       shell.toast.success(t('shell.runOn.started', { where: shell.client.peers.name(target()) }), { action: { label: t('shell.runOn.open'), onClick: () => shell.navigate({ t: 'openTask', id: id as EntityKey as never }) } });
     };
+    const yes = through?.kind === 'confirmed';
+    // the peer knew better (a harness wisp picked, another computer's plan): refused before anything was made, so
+    // back to Home with the row, the words back in the box (v1 launcher.js: the hold row once the prompt is back)
+    const heldBack = (err: unknown): void => {
+      const reason = (err as { reason?: string } | null)?.reason;
+      const answer = shell.sendHolds?.answers(reason);
+      if (!answer) return;
+      shell.navigate({ t: 'home' });
+      const fallback = { reason: reason ?? '', say: (err as Error).message };
+      void answer({ peer: target(), agent: runner.agent, ...((a) => (a ? { account: a.id } : {}))(account()) }).then(
+        (h) => setHold(h ?? fallback),
+        () => setHold(fallback),
+      );
+    };
     const startTrial = (attachments: readonly Attachment[], cwd: string, open: boolean): boolean => {
       if (!tried || !p || !group) return false;
       shell.client.commands
@@ -674,23 +688,12 @@ export function HomeView(props: { readonly onBack?: () => void }): JSX.Element {
             ...(effort() && { effort: effort() }),
             ...((a) => (a ? { account: a.id } : {}))(account()),
             ...(team().length > 0 && { team: teamToSend(team()) }),
+            ...(yes && { confirmLimit: true }),
           },
         })
-        .catch(() => (menu.restore(prompt), goalBack()));
+        .catch((err: unknown) => (menu.restore(prompt), goalBack(), heldBack(err)));
       opened(open);
       return true;
-    };
-    const yes = through?.kind === 'confirmed';
-    // the peer knew better (a harness wisp picked, another computer's plan): refused before anything was made, so
-    // back to Home with the row, the words back in the box (v1 launcher.js: the hold row once the prompt is back)
-    const heldBack = (err: unknown): void => {
-      const reason = (err as { reason?: string } | null)?.reason;
-      const answer = shell.sendHolds?.answers(reason);
-      if (!answer) return;
-      shell.navigate({ t: 'home' });
-      void answer({ peer: target(), agent: runner.agent, ...((a) => (a ? { account: a.id } : {}))(account()) }).then((h) =>
-        setHold(h ?? { reason: reason ?? '', say: (err as Error).message }),
-      );
     };
     const start = (attachments: readonly Attachment[], cwd: string, open = true): void => {
       if (startTrial(attachments, cwd, open)) return;

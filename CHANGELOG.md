@@ -29,6 +29,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Ask near the limit works when clicking an answer's suggestion or reply.** Clicking an action reply, a question
+  option on a finished task, a `next` suggestion (`⌘`-click), a graph action, an app offer, or Retry / Send comments /
+  Continue on… when that agent's usage limit has passed now shows the hold row (**Send anyway** / **Wait until …**)
+  in the reply box (or a toast with **Send anyway** for card/dialog actions) and reverts an action button from *Sent*
+  instead of failing silently with no feedback.
 - **Open in Claude Code (T) follows Settings → General → Take over in.** Set to iTerm, Terminal, cmux, Ghostty or a
   custom command, it resumes the task's conversation in that app, not the Terminal tab. In wisp (the default), a
   phone, a page through the grid or a tunnel, a linked computer's task and a terminal task keep the Terminal tab; an
