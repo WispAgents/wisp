@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::{Map, Value};
 use wisp_protocol::{Change, EntityOp, Row};
 
-pub use super::sections::{Project, Projects, Section, list_row};
+pub use super::sections::{Project, Projects, Section, TASK_ORDER, list_row, move_step, move_to_top, parse_task_order, reset_order};
 use super::sections::{later, project_of_row, truthy};
 
 pub fn s<'a>(v: &'a Value, k: &str) -> &'a str {
@@ -43,20 +43,25 @@ pub struct Tasks {
     pub rows: BTreeMap<String, Value>,
     raw: BTreeMap<String, Value>,
     pub projects: Projects,
+    /// your manual task order (`runtime.taskOrder`) across Needs you, Working, Scheduled and For later
+    pub order: Vec<String>,
+    raw_order: Value,
     /// the machine a task's row came from (All computers): its id; absent, this computer
     pub on: BTreeMap<String, String>,
 }
 
 /// Where a section's tasks sort (sections.ts): Needs you asking first then the latest, Working in launch order (the
 /// list doesn't reshuffle on every tool call), Scheduled soonest first, For later latest saved first, the rest latest.
-fn sort_key(sec: Section, t: &Value) -> (i64, i64) {
-    match sec {
+fn sort_key(sec: Section, id: &str, t: &Value, order: &[String]) -> (usize, i64, i64) {
+    let rank = if sec.is_orderable() { order.iter().position(|x| x == id).unwrap_or(usize::MAX) } else { usize::MAX };
+    let (a, b) = match sec {
         Section::NeedsYou => (i64::from(s(t, "state") != "waiting"), -updated(t)),
         Section::Working => (0, -created(t)),
         Section::Scheduled => (later(t).iter().filter_map(|l| l.get("at").and_then(Value::as_i64)).min().unwrap_or(i64::MAX), 0),
         Section::Later => (0, -t.pointer("/forLater/at").and_then(Value::as_i64).unwrap_or(0)),
         _ => (0, -updated(t)),
-    }
+    };
+    (rank, a, b)
 }
 
 impl Tasks {
@@ -70,8 +75,42 @@ impl Tasks {
             .filter(|(_, t)| project.is_none_or(|p| project_of_row(t, &self.projects.list).is_some_and(|x| x.id == p)))
             .map(|(id, t)| (Section::of(t), id, t))
             .collect();
-        v.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| sort_key(a.0, a.2).cmp(&sort_key(b.0, b.2))).then_with(|| a.1.cmp(b.1)));
+        v.sort_by(|a, b| {
+            a.0.cmp(&b.0)
+                .then_with(|| sort_key(a.0, a.1, a.2, &self.order).cmp(&sort_key(b.0, b.1, b.2, &self.order)))
+                .then_with(|| a.1.cmp(b.1))
+        });
         v
+    }
+
+    /// Fold `runtime.taskOrder` from the home machine's `config` topic (`setting` rows).
+    pub fn fold_task_order(&mut self, rows: Option<&[Row]>, ops: &[EntityOp]) {
+        if let Some(rows) = rows {
+            if let Some(r) = rows.iter().find(|r| r.e == "setting" && r.id == TASK_ORDER) {
+                self.raw_order = r.v.clone();
+                self.order = parse_task_order(&self.raw_order);
+            } else {
+                self.raw_order = Value::Null;
+                self.order.clear();
+            }
+        }
+        for op in ops.iter().filter(|o| o.e == "setting" && o.id == TASK_ORDER) {
+            match &op.change {
+                Change::Upsert { v } => {
+                    self.raw_order = v.clone();
+                    self.order = parse_task_order(&self.raw_order);
+                }
+                Change::Del => {
+                    self.raw_order = Value::Null;
+                    self.order.clear();
+                }
+                Change::Patch { ops } => {
+                    let _ = wisp_protocol::apply_patch(&mut self.raw_order, ops);
+                    self.order = parse_task_order(&self.raw_order);
+                }
+                Change::Append { .. } => {}
+            }
+        }
     }
 
     /// The project a task is in (None: none of them).

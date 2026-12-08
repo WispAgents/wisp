@@ -7,6 +7,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **Reorder tasks to put them first in Needs you, Working, Scheduled and For later (GUI and TUI).** Drag rows inside
+  each section or use the hover-only **Move to top**, **Move up** and **Move down** buttons on desktop (`⇧T`, `⌥↑`/`⌥↓`,
+  `⇧U` to reset; also in the row/long-press menu on desktop and phone, and `T`, `K`/`J` or `Alt-↑`/`Alt-↓`, `U` and
+  `Ctrl-K` in the TUI). Order syncs across computers via `runtime.taskOrder` and is ignored in **Done** and **Archived**.
 - **All computers in the TUI.** In Ctrl-K, `/machine` → *All computers* shows this computer's tasks and every linked
   machine's in one list, as the app does; a task on another machine says which first. Replying, stopping or marking
   one done goes to the machine it runs on; a new task starts on this computer.
