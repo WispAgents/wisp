@@ -21,12 +21,16 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { TARGETS, hostTarget } from './fetch-node.mjs';
+import { DMG_LAYOUT, FINDER_CUSTOM_ICON_HEX, buildDmgDsStore } from './dmg-dsstore.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const SHELL = path.join(ROOT, 'desktop/src-tauri');
 const STAGE = path.join(SHELL, 'stage'); // gitignored
 export const CLI = '@tauri-apps/cli@2.12.4';
 export const ENTITLEMENTS = path.join(ROOT, 'desktop/entitlements.mac.plist');
+export const DMG_BG_1X = path.join(ROOT, 'desktop/dmg/background.png');
+export const DMG_BG_2X = path.join(ROOT, 'desktop/dmg/background@2x.png');
+export const DMG_ICON = path.join(ROOT, 'desktop/src-tauri/icons/icon.icns');
 
 export const isMac = (triple) => triple.endsWith('apple-darwin');
 export const isLinux = (triple) => triple.endsWith('linux-gnu');
@@ -99,6 +103,7 @@ function tauri(triple, config, features) {
 
 const bundleDir = (triple) => path.join(process.env.CARGO_TARGET_DIR || path.join(SHELL, 'target'), triple, 'release', 'bundle');
 const run = (cmd, ...args) => execFileSync(cmd, args, { stdio: 'inherit' });
+const captureOut = (cmd, ...args) => execFileSync(cmd, args, { encoding: 'utf8' });
 
 // The server binary first, then the bundle around it: a signature seals what's inside. Tauri signs only its own
 // binary, so the hardened runtime and the app's entitlements wouldn't reach `wisp` otherwise.
@@ -152,16 +157,78 @@ const pause = (ms) => {
   if (ms > 0) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 };
 
-export function createDmg(room, dmg, { exec = run, tries = 3, delayMs = 5000 } = {}) {
+// Stages the Retina background TIFF and volume icon inside the DMG source folder before hdiutil packs it.
+export function stageDmgAssets(room, { exec = run } = {}) {
+  const bgDir = path.join(room, DMG_LAYOUT.bgFolder);
+  fs.mkdirSync(bgDir, { recursive: true });
+  exec('tiffutil', '-cathidpicheck', DMG_BG_1X, DMG_BG_2X, '-out', path.join(bgDir, DMG_LAYOUT.bgFile));
+  fs.copyFileSync(DMG_ICON, path.join(room, '.VolumeIcon.icns'));
+}
+
+// Foundation NSURL minimal bookmark (pBBk) for Finder's background picture; runs without Finder/GUI/TCC.
+export function createBgBookmark(bgPath, { capture = captureOut } = {}) {
+  const script = [
+    'ObjC.import("Foundation");',
+    `const url = $.NSURL.fileURLWithPath(${JSON.stringify(bgPath)});`,
+    'const err = Ref();',
+    // NSURLBookmarkCreationMinimalBookmark (512) | NSURLBookmarkCreationWithoutImplicitSecurityScope (1 << 29)
+    'const data = url.bookmarkDataWithOptionsIncludingResourceValuesForKeysRelativeToURLError(512 | (1 << 29), $(), $(), err);',
+    'if (!data || data.isNil()) throw new Error("bookmarkData failed");',
+    'data.base64EncodedStringWithOptions(0).js;',
+  ].join(' ');
+  const b64 = capture('osascript', '-l', 'JavaScript', '-e', script).trim();
+  return b64 ? Buffer.from(b64, 'base64') : null;
+}
+
+function detachVolume(mnt, exec) {
+  try {
+    exec('hdiutil', 'detach', mnt);
+  } catch {
+    exec('hdiutil', 'detach', mnt, '-force');
+  }
+}
+
+function buildStyledDmg(room, dmg, size, { exec, capture }) {
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'wisp-dmg-work-'));
+  const rw = path.join(work, 'rw.dmg');
+  const mnt = path.join(work, 'mnt');
+  fs.mkdirSync(mnt, { recursive: true });
+  let mounted = false;
+  try {
+    exec('hdiutil', 'create', '-ov', '-volname', DMG_LAYOUT.volName, '-fs', 'APFS', '-format', 'UDRW', '-size', size, '-srcfolder', room, rw);
+    exec('hdiutil', 'attach', '-nobrowse', '-noverify', '-readwrite', '-mountpoint', mnt, rw);
+    mounted = true;
+    exec('xattr', '-wx', 'com.apple.FinderInfo', FINDER_CUSTOM_ICON_HEX, mnt);
+    const bgPath = path.join(mnt, DMG_LAYOUT.bgFolder, DMG_LAYOUT.bgFile);
+    const volCreatedMs = fs.statSync(mnt).birthtimeMs;
+    const fileCreatedMs = fs.existsSync(bgPath) ? fs.statSync(bgPath).birthtimeMs : volCreatedMs;
+    const bookmark = createBgBookmark(bgPath, { capture });
+    fs.writeFileSync(path.join(mnt, '.DS_Store'), buildDmgDsStore({ volCreatedMs, fileCreatedMs, bookmark }));
+    detachVolume(mnt, exec);
+    mounted = false;
+    exec('hdiutil', 'convert', rw, '-format', 'ULMO', '-ov', '-o', dmg);
+  } finally {
+    if (mounted) {
+      try {
+        detachVolume(mnt, exec);
+      } catch {
+        // best-effort cleanup before retrying or throwing
+      }
+    }
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+}
+
+export function createDmg(room, dmg, { exec = run, capture = captureOut, tries = 3, delayMs = 5000 } = {}) {
   const size = `${dmgSizeMb(dirBytes(room))}m`;
   for (let attempt = 1; attempt <= tries; attempt++) {
     fs.rmSync(dmg, { force: true });
     try {
-      exec('hdiutil', 'create', '-ov', '-volname', 'wisp', '-fs', 'APFS', '-format', 'ULMO', '-size', size, '-srcfolder', room, dmg);
+      buildStyledDmg(room, dmg, size, { exec, capture });
       return;
     } catch (err) {
       if (attempt === tries) throw err;
-      console.warn(`hdiutil create failed (attempt ${attempt}/${tries}, size ${size}); retrying in ${delayMs}ms`);
+      console.warn(`hdiutil DMG build failed (attempt ${attempt}/${tries}, size ${size}); retrying in ${delayMs}ms`);
       pause(delayMs);
     }
   }
@@ -192,6 +259,7 @@ function packMac(triple, out) {
   try {
     run('ditto', app, path.join(room, 'wisp.app'));
     fs.symlinkSync('/Applications', path.join(room, 'Applications'));
+    stageDmgAssets(room);
     createDmg(room, dmg);
   } finally {
     fs.rmSync(room, { recursive: true, force: true });

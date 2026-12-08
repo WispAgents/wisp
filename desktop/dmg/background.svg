@@ -1,0 +1,36 @@
+<!-- macOS DMG background (600x340 pt). Light surface so Finder's icon labels stay legible in both Light and Dark Mode.
+     Re-render background.png (1x) and background@2x.png (2x) in headless Chrome if edited. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="340" viewBox="0 0 600 340">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fafaf9"/>
+      <stop offset="1" stop-color="#f1f1ef"/>
+    </linearGradient>
+    <radialGradient id="glow-l" cx="27%" cy="45%" r="36%">
+      <stop offset="0" stop-color="#2fd0b4" stop-opacity="0.12"/>
+      <stop offset="1" stop-color="#2fd0b4" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glow-r" cx="73%" cy="45%" r="36%">
+      <stop offset="0" stop-color="#6a5cff" stop-opacity="0.11"/>
+      <stop offset="1" stop-color="#6a5cff" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="dots" width="30" height="30" patternUnits="userSpaceOnUse">
+      <circle cx="15" cy="15" r="1" fill="#171717" opacity="0.045"/>
+    </pattern>
+    <linearGradient id="arrow-grad" x1="258" y1="0" x2="342" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#2fd0b4" stop-opacity="0.30"/>
+      <stop offset="0.55" stop-color="#2fd0b4" stop-opacity="1"/>
+      <stop offset="1" stop-color="#6a5cff" stop-opacity="1"/>
+    </linearGradient>
+  </defs>
+  <rect width="600" height="340" fill="url(#bg)"/>
+  <rect width="600" height="340" fill="url(#glow-l)"/>
+  <rect width="600" height="340" fill="url(#glow-r)"/>
+  <rect width="600" height="340" fill="url(#dots)"/>
+  <g fill="none" stroke="url(#arrow-grad)" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round">
+    <line x1="258" y1="152" x2="340" y2="152"/>
+    <polyline points="328,140 342,152 328,164"/>
+  </g>
+  <circle cx="258" cy="152" r="3.2" fill="#2fd0b4" opacity="0.45"/>
+  <text x="300" y="294" text-anchor="middle" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="13" font-weight="400" fill="#6e6e6e">Drag wisp to Applications to install</text>
+</svg>

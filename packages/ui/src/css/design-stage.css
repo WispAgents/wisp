@@ -5,6 +5,9 @@
   [data-kit='ds'] { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--bg); container: ds / inline-size; }
   /* beside the chat, a line between them where the grip resizes them (owner 2026-12-08); its own window has no chat */
   [data-kit='side-pane'] [data-kit='ds'] { border-left: var(--size-hairline) solid var(--line); }
+  /* and the grip on that edge says it moves: an accent line while hovered or dragged (this sheet loads with the stage) */
+  [data-kit='stage'][data-list-hidden][data-side] > [data-kit='pn-grip']:hover,
+  [data-kit='stage'][data-list-hidden][data-side][data-resizing] > [data-kit='pn-grip'] { background: linear-gradient(90deg, transparent 2px, var(--accent) 2px, var(--accent) 5px, transparent 5px); }
   [data-kit='ds-bar'] { flex: none; display: flex; align-items: center; gap: 6px; height: 60px; min-width: 0; padding: 0 8px; border-bottom: var(--size-hairline) solid var(--line); white-space: nowrap; }
   [data-kit='ds-tools'] { flex: none; display: flex; align-items: center; gap: 2px; }
   [data-kit='ds-tool'] { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 8px; border-radius: 6px; font-size: 12.5px; color: var(--ink-2); }

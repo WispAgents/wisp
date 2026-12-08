@@ -102,28 +102,32 @@ function WebStage(props: StageProps): JSX.Element {
       if (o && focused instanceof HTMLElement && (off.bar?.contains(focused) || off.list?.contains(focused))) focused.blur();
     }),
   );
-  // the Mac app with the list hidden: the titlebar's buttons float over the task's head, which clears them by their
-  // real width (--tb-end), not a guess: the computers' usage and the avatar grow it, and a fixed 17rem let the avatar
+  // the list hidden: the bar's buttons float over the task's head, which clears them by their real width (--pad-l), not
+  // a guess: the Mac app's window buttons, the computers' usage and the avatar grow it, and a fixed 17rem let the avatar
   // sit on the head's first button (the owner's report, 2026-12-08)
   const [tbEnd, setTbEnd] = createSignal<number>();
-  const floating = (): boolean => props.titlebar === 'mac' && props.layout === 'split' && props.listHidden === true;
+  const floating = (): boolean => props.layout === 'split' && props.listHidden === true;
   createEffect(
     on(floating, (f) => {
       const bar = off.bar;
       const main = bar?.parentElement?.querySelector<HTMLElement>(':scope > [data-kit="split-main"]');
-      if (!f || !bar || !main || typeof ResizeObserver === 'undefined') return setTbEnd(undefined);
+      if (!f || !bar || !main) return setTbEnd(undefined);
       // from the main pane's edge (the crew rail, when shown, comes before both); the pane resizes as the rail comes and goes
-      const ro = new ResizeObserver(() => setTbEnd(Math.ceil(bar.getBoundingClientRect().right - main.getBoundingClientRect().left)));
+      const measure = (): void => void setTbEnd(Math.ceil(bar.getBoundingClientRect().right - main.getBoundingClientRect().left));
+      // now, before the first paint (the head's rule has no fallback width), then as either one resizes
+      measure();
+      if (typeof ResizeObserver === 'undefined') return;
+      const ro = new ResizeObserver(measure);
       ro.observe(bar);
       ro.observe(main);
       onCleanup(() => ro.disconnect());
     }),
   );
-  // the widths are custom properties on the stage (the only style a feature passes: --side-w, --panel-w, --tb-end)
+  // the widths are custom properties on the stage (the only style a feature passes: --side-w, --panel-w, --pad-l)
   const widths = (): Record<string, string> | undefined => {
     const o: Record<string, string> = {};
     const end = tbEnd();
-    if (end !== undefined) o['--tb-end'] = `${end}px`;
+    if (end !== undefined) o['--pad-l'] = `${end}px`;
     if (props.listWidth !== undefined) o['--side-w'] = `${props.listWidth}px`;
     if (props.panelWidth !== undefined) o['--panel-w'] = `${props.panelWidth}px`;
     return Object.keys(o).length ? o : undefined;

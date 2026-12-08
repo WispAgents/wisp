@@ -48,4 +48,10 @@
   @media (pointer: coarse) {
     button[data-kit='pu-row'], [data-kit='pu-more'] { min-height: var(--size-touch); }
   }
+  /* Changes in the details (owner 2026-12-09: out of the head, under the branch, before the usage): the machine's look,
+     a button that opens the Changes pane, its figures after its word */
+  [data-part='split.changes'] { text-align: start; }
+  [data-part='split.changes'] > [data-kit='ha-figs'] { flex: none; margin-left: 0.4em; }
+  [data-part='split.changes']:hover, [data-part='split.changes'][aria-pressed='true'] { color: var(--ink); }
+  [data-part='split.changes']:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; border-radius: var(--radius-sm); }
 }

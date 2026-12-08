@@ -10,4 +10,14 @@
   [data-kit='split-head'][data-fold][data-ext-on] [data-kit='head-btn'][data-side-toggle] {
     display: none;
   }
+  /* a narrow head (beside Design's stage): the task's dot keeps its round, and Ship, its words folded, is an icon like
+     its neighbours, no box (this sheet loads with Design's button, the head that gets that narrow) */
+  [data-kit='sh-row'] > [data-kit='q-dot'] {
+    flex: none;
+  }
+  @container pane (max-width: 720px) {
+    [data-kit='head-act'][data-a='ship'] {
+      border-color: transparent;
+    }
+  }
 }
