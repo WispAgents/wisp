@@ -49,7 +49,9 @@ export interface ListEnv {
   askRename(key: EntityKey | undefined): void;
   askDelete(key: EntityKey | undefined): void;
   /** lazy desktop hover-only reorder controls & drag handlers (loaded after first screen; undefined on phone) */
-  readonly reorderMod: Accessor<RowReorderMod | undefined>;
+  readonly reorderMod?: Accessor<RowReorderMod | undefined>;
+  /** drag-to-reorder attrs for a row (reactive on sections + lazy module load; undefined on phone or before load) */
+  readonly rowReorder?: (section: SectionId | undefined, orderId: string) => ReorderAttrs | undefined;
   /** run an action from actions.ts (preloaded right after first screen so clicks stay synchronous) */
   act(fn: (m: ActionsMod) => void): void;
   /** run a phone swipe action (preloaded right after first screen on phone) */

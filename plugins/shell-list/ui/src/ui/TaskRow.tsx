@@ -47,12 +47,6 @@ function Body(props: { readonly k: EntityKey; readonly s: SessionRow; readonly s
   const env = useEnv();
   const t = env.shell.t;
   const open = (): boolean => env.open() === props.k;
-  const sections = useSignal(env.model.sections);
-  const reorder = (): ReturnType<NonNullable<ReturnType<typeof env.reorderMod>>['rowReorderAttrs']> => {
-    if (props.nested) return undefined;
-    sections();
-    return env.reorderMod()?.rowReorderAttrs(env, props.section, props.s.id);
-  };
   // the phone list's selection mode (ADR-0065 step 13): a tap picks the row, the row shows its check, no swipe
   const picking = useSignal(env.shell.listSelect?.on ?? (() => false));
   const pickedKeys = useSignal(env.shell.listSelect?.keys ?? (() => [] as readonly string[]));
@@ -130,11 +124,11 @@ function Body(props: { readonly k: EntityKey; readonly s: SessionRow; readonly s
         props.nested === 'sub' ? undefined : (
           <>
             <Actions k={props.k} view={view()} hover={hover() ? <Slot input="shell.row:hover" session={session} layout="contents" /> : undefined} />
-            <Show when={!props.nested && env.reorderMod()}>{(m) => m().OrderButtons({ section: props.section, orderId: props.s.id })}</Show>
+            {props.nested ? undefined : env.reorderMod?.()?.OrderButtons({ section: props.section, orderId: props.s.id })}
           </>
         )
       }
-      {...((r) => (r ? { reorder: r } : {}))(reorder())}
+      {...((r) => (r ? { reorder: r } : {}))(props.nested ? undefined : env.rowReorder?.(props.section, props.s.id))}
       quick={props.nested === 'sub' ? 0 : quickCount(view())}
       slots={!env.swipes && props.nested !== 'sub'}
       current={open()}

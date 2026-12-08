@@ -2,7 +2,7 @@
 // run under it), a plan that hasn't started (Scheduled), a draft (Drafts), and a section's heading.
 
 import { Show, type JSX } from 'solid-js';
-import { Button, Dot, FoldHead, Gap, Icon, IconButton, ListRow, Text, Time, futureLabel, useSignal } from '@wisp/ui';
+import { Button, Dot, FoldHead, Gap, Icon, IconButton, ListRow, Text, Time, futureLabel } from '@wisp/ui';
 import { computed, type EntityKey, type ExtensionId, type Json } from '@wisp/client';
 import { orderIdOf } from '../model/order-read.ts';
 import type { Entry, SectionId } from '../model/sections.ts';
@@ -20,12 +20,7 @@ type Group = Extract<Entry, { kind: 'group' }>;
 export function GroupRow(props: { readonly entry: Group; readonly section?: SectionId }): JSX.Element {
   const env = useEnv();
   const t = env.shell.t;
-  const sections = useSignal(env.model.sections);
   const orderId = (): string => orderIdOf(props.entry);
-  const reorder = () => {
-    sections();
-    return env.reorderMod()?.rowReorderAttrs(env, props.section, orderId());
-  };
   // the runs' own rows, so a run finishing repaints the head's count
   const live = follow(() => {
     const keys = props.entry.runs.map((r) => r.key);
@@ -82,10 +77,10 @@ export function GroupRow(props: { readonly entry: Group; readonly section?: Sect
               <Show when={review().length > 0} fallback={<Gap size="sm" />}>
                 <IconButton icon="done" size="sm" tone="good" label={t('shell-list.group.mark-all')} onClick={markAll} />
               </Show>
-              <Show when={env.reorderMod()}>{(m) => m().OrderButtons({ section: props.section, orderId: orderId() })}</Show>
+              {env.reorderMod?.()?.OrderButtons({ section: props.section, orderId: orderId() })}
             </>
           }
-          {...((r) => (r ? { reorder: r } : {}))(reorder())}
+          {...((r) => (r ? { reorder: r } : {}))(env.rowReorder?.(props.section, orderId()))}
           quiet={state() === 'done'}
         />
       )}
@@ -99,12 +94,7 @@ const PLAN_ICON = { reminder: 'bell', draft: 'pen', task: 'clock' } as const;
 export function PlanRow(props: { readonly plan: Row<Plan>; readonly section?: SectionId }): JSX.Element {
   const env = useEnv();
   const t = env.shell.t;
-  const sections = useSignal(env.model.sections);
   const orderId = (): string => `p:${props.plan.id}`;
-  const reorder = () => {
-    sections();
-    return env.reorderMod()?.rowReorderAttrs(env, props.section, orderId());
-  };
   const open = (): void => env.client.navigate({ t: 'openView', id: 'later.plan' as ExtensionId, params: { id: props.plan.id } as Json });
   return (
     // v1 later.js planRows: a feed row like a task's (its icon in the dot column, so the title lines up with every
@@ -129,8 +119,8 @@ export function PlanRow(props: { readonly plan: Row<Plan>; readonly section?: Se
           <Time at={props.plan.at} now={env.now()} t={kitT(t)} />
         </Show>
       }
-      actions={<Show when={env.reorderMod()}>{(m) => m().OrderButtons({ section: props.section, orderId: orderId() })}</Show>}
-      {...((r) => (r ? { reorder: r } : {}))(reorder())}
+      actions={env.reorderMod?.()?.OrderButtons({ section: props.section, orderId: orderId() })}
+      {...((r) => (r ? { reorder: r } : {}))(env.rowReorder?.(props.section, orderId()))}
       onOpen={open}
     />
   );

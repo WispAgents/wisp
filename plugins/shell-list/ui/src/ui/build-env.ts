@@ -43,6 +43,7 @@ export function buildEnv(shell: ShellContext, client: PluginClient): ListEnv {
   const [menuFor, setMenuFor] = createSignal<EntityKey | undefined>(undefined);
   const [deleting, askDelete] = createSignal<EntityKey | undefined>(undefined);
   const [reorderMod, setReorderMod] = createSignal<RowReorderMod | undefined>(undefined);
+  const sections = useSignal(model.sections);
   const swipes = shell.platform.phone;
   let actionsMod: ActionsMod | undefined;
   let swipeMod: SwipeRunMod | undefined;
@@ -82,7 +83,7 @@ export function buildEnv(shell: ShellContext, client: PluginClient): ListEnv {
     shell.selection.set(order[i + 1] ?? order[i - 1]);
   };
   const actions: ActionCtx = { client, t: shell.t, toast: shell.toast, now: () => scope.timers.now(), handOff };
-  return {
+  const env: ListEnv = {
     shell,
     client,
     model,
@@ -119,7 +120,14 @@ export function buildEnv(shell: ShellContext, client: PluginClient): ListEnv {
     askRename: (key) => key && client.navigate({ t: 'openOverlay', overlay: { kind: 'dialog', id: 'shell.rename' as never, params: { id: key } } }),
     askDelete: (key) => askDelete(() => key),
     reorderMod,
+    rowReorder: (section, orderId) => {
+      const m = reorderMod();
+      if (!m) return undefined;
+      sections();
+      return m.rowReorderAttrs(env, section, orderId);
+    },
     act,
     swipeAct,
   };
+  return env;
 }
