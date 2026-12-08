@@ -258,7 +258,7 @@
   [data-kit='stage'][data-layout='split'][data-list-hidden] > [data-kit='topbar'] {
     position: absolute; z-index: 5; top: 0; left: 0; width: auto; display: flex; align-items: center; gap: var(--space-1);
     /* on the task head's line: its 60px less its hairline, centred (a 14px top left them 2.5px off the title, 2026-12-08) */
-    height: 59px; margin: 0; padding: 0 12px; border: 0; border-radius: 0; background: none;
+    height: calc(60px - var(--size-hairline)); margin: 0; padding: 0 12px; border: 0; border-radius: 0; background: none;
   }
   [data-kit='stage'][data-list-hidden] > [data-kit='topbar'] [data-kit='tb-view'] { order: -1; }
   [data-kit='stage'][data-list-hidden] > [data-kit='topbar'] [data-kit='brand'], [data-kit='stage'][data-list-hidden] > [data-kit='topbar'] [data-kit='projects'] { display: none; }
