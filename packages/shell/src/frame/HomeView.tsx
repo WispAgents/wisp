@@ -40,7 +40,7 @@ const HomeAutoPop = lazy(() => import('./home-auto-pop.tsx'));
 import { defaultHarness, harnessOf } from './harness.ts';
 import { MAX_RUNNERS, newGroup, nextRun } from './runs-small.ts';
 import { barMode, firstRunTools, launcherFull, type BarMode } from './first-run.ts';
-import { choiceGroups, sandboxPeers, targetValue, whereItems, type WhereChoices } from './where.ts';
+import { sandboxPeers, targetValue, whereItems } from './where.ts';
 import { placeOn, stillAt } from './run-on.ts';
 import { dirsOf, isOn, launchOf, launchProject, parsePick, pickLabel, pickedProjects, placePick, placeValue, readPlace } from './project-pick.ts';
 import { openPlaces, releasePlaces, type PlaceTarget } from './project-switch.ts';
@@ -73,6 +73,8 @@ const DelegatePanel = lazy(() => import('./DelegatePanel.tsx'));
 // with the controls once the page is idle (preloadControls) and on the pill's first hover or focus, so the first press
 // finds it there and it shows within the frame
 const pickerPart = lazyPart(() => import('./RunnerPicker.tsx'));
+// Run on's places inside a plugin's place (wisp.sandbox's destinations): after the first screen, as their choices are
+const choicesPart = lazyPart(() => import('./where-choices.ts'));
 // New task's bar in the phone apps (ADR-0065 step 13): in the phone heads' chunk, so the browser never downloads it
 const PhoneCompose = lazy(() => import('./PhoneHead.tsx').then((m) => ({ default: m.PhoneCompose })));
 const RunnerPicker = lazyView(pickerPart, (m) => m.RunnerPicker);
@@ -93,7 +95,7 @@ const WORKTREE_KEY = 'worktrees.worktree';
 export function HomeView(props: { readonly onBack?: () => void }): JSX.Element {
   const shell = useShell();
   // the harness picker's code: fetched once the first screen is drawn (ADR-0105), so the first press finds it
-  shell.afterFirstScreen?.(() => void pickerPart.load().catch(() => undefined));
+  shell.afterFirstScreen?.(() => void Promise.all([pickerPart.load(), choicesPart.load()]).catch(() => undefined));
   // the phone apps (Android, iPhone): New task's own bar; set once, as the platform never changes
   const phone = shell.platform.phone;
   // the phone apps' New task sheet / page holds the prompt box alone (r291): no greeting (its bar says New task), no
@@ -130,12 +132,11 @@ export function HomeView(props: { readonly onBack?: () => void }): JSX.Element {
   const targets = (): readonly LaunchTargetDef[] => launchTargets().filter((d) => d.offered?.(shell.client.plugin('shell')) ?? true);
   const placeOf = (): LaunchTargetDef | undefined => targets().find((d) => targetValue(d.id) === runOn());
   // the places inside a plugin's place (wisp.sandbox's destinations, ADR-0192): listed under it; a pick picks both
-  const choiceSets = (): WhereChoices[] =>
-    targets().map((d) => ({ id: d.id, title: d.choicesTitle?.() ?? d.label(), choices: d.choices?.(shell.client.plugin('shell')) ?? [] }));
+  const choiceSets = () => choicesPart.ready()?.choiceSets(targets(), shell.client.plugin('shell')) ?? [];
   const pickWhere = (v: string): void => {
-    const [place = v, choice] = v.split('#');
-    if (choice !== undefined) targets().find((d) => targetValue(d.id) === place)?.choose?.(choice);
-    setRunOn(place);
+    const m = choicesPart.ready();
+    if (m) m.pickWhere(targets(), v, setRunOn);
+    else setRunOn(v);
   };
   const sessions = useSignal(shell.client.entities.list<SessionRow>(SESSION));
   const { list: projects } = useProjects(shell, usePluginClient('shell').home);
@@ -851,7 +852,7 @@ export function HomeView(props: { readonly onBack?: () => void }): JSX.Element {
           targets().map((d) => ({ id: d.id, label: d.label(), icon: d.icon })),
           here(),
         ),
-        ...choiceGroups(choiceSets(), placeOf() ? runOn() : target()),
+        ...(choicesPart.ready()?.choiceGroups(choiceSets(), placeOf() ? runOn() : target()) ?? []),
         { kind: 'separator' },
         { value: 'add', label: t('shell.home.addMachine'), icon: 'plus' },
       ],
@@ -1066,19 +1067,8 @@ export function HomeView(props: { readonly onBack?: () => void }): JSX.Element {
         { id: 'runon:how:worktree', on: worktree(), label: t('shell.home.worktree'), hint: t('shell.home.worktreeHint'), icon: 'branch', set: true },
         { id: 'runon:how:inPlace', on: !worktree(), label: t('shell.home.inPlace'), hint: t('shell.home.inPlaceHint'), icon: 'folder', set: false },
       ].map((h, i): PaletteItem => ({ id: h.id, group: t('shell.home.folderHow'), label: h.label, icon: h.icon, rank: i, sub: h.on ? `${picked} · ${h.hint}` : h.hint, keywords: 'worktree in place branch folder', run: () => setWorktree(h.set) }));
-      // the places inside a plugin's place, under its heading (wisp.sandbox's destinations); one that can't take a
-      // launch now is listed with why, and picks nothing
-      const inside = choiceSets().flatMap((cs) =>
-        cs.choices.map((ch, i): PaletteItem => ({
-          id: `runon:${cs.id}#${ch.id}`,
-          group: cs.title,
-          label: ch.label,
-          icon: ch.icon,
-          rank: i,
-          sub: runOn() === targetValue(cs.id) && ch.on ? [picked, ch.hint].filter(Boolean).join(' · ') : (ch.hint ?? ''),
-          ...(!ch.disabled && { run: () => pickWhere(`${targetValue(cs.id)}#${ch.id}`) }),
-        })),
-      );
+      // the places inside a plugin's place, under its heading (wisp.sandbox's destinations)
+      const inside = choicesPart.ready()?.choiceRows(choiceSets(), runOn(), picked, pickWhere) ?? [];
       return [...rows, { id: 'runon:add', group: g, label: t('shell.home.addMachine'), icon: 'plus', rank: rows.length, keywords: 'add computer machine ssh', run: addComputer }, ...inside, ...how];
     },
   };

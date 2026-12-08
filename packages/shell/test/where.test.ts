@@ -1,6 +1,7 @@
 // New task's Run on (src/frame/where.ts, v1 launcher.js where-btn): this computer, then the others, one picked.
 import { expect, test } from 'vitest';
-import { choiceGroups, sandboxPeers, targetValue, whereItems } from '../src/frame/where.ts';
+import { sandboxPeers, targetValue, whereItems } from '../src/frame/where.ts';
+import { choiceGroups } from '../src/frame/where-choices.ts';
 
 test('Run on lists this computer first and the others after, only the picked one checked_v1_run_on', () => {
   const t = (k: string): string => (k === 'shell.card.thisComputer' ? 'This computer' : k);
