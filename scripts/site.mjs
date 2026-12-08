@@ -249,6 +249,15 @@ const DL_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stro
 const PHONE_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg>';
 const ARROW = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
 const MARK = '<img src="/assets/favicon-48.png" alt="" width="26" height="26" />';
+/** Platform icons for the home download CTA and Get the app dock: single-colour, drawn in currentColor so they follow the theme. */
+const OS_ICON = {
+  mac: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12.15 6.9c-.95 0-2.42-1.08-3.96-1.04-2.04.03-3.91 1.18-4.96 3.01-2.12 3.68-.55 9.1 1.52 12.09 1.01 1.45 2.2 3.09 3.79 3.04 1.52-.07 2.09-.99 3.94-.99 1.83 0 2.35.99 3.96.95 1.64-.03 2.68-1.48 3.68-2.95 1.16-1.69 1.64-3.33 1.66-3.42-.04-.01-3.18-1.22-3.22-4.86-.03-3.04 2.48-4.49 2.6-4.56-1.43-2.09-3.62-2.32-4.39-2.38-2-.16-3.68 1.09-4.62 1.09zm3.38-3.07c.84-1.01 1.4-2.43 1.25-3.83-1.21.05-2.66.8-3.53 1.82-.78.9-1.45 2.34-1.27 3.71 1.34.1 2.71-.69 3.55-1.7"/></svg>',
+  windows: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 5.5 10.5 4.5v7H3zM11.5 4.4 21 3v8.5h-9.5zM3 12.5h7.5v7L3 18.5zM11.5 12.5H21V21l-9.5-1.4z"/></svg>',
+  linux: '<svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="13.5" rx="6.5" ry="8" fill="currentColor"/><ellipse cx="12" cy="15.5" rx="4" ry="5.2" fill="var(--card)"/><circle cx="10" cy="8.5" r="1.1" fill="var(--card)"/><circle cx="14" cy="8.5" r="1.1" fill="var(--card)"/><path d="M10.4 10.5h3.2L12 12.3z" fill="#f1b52b"/><ellipse cx="8.5" cy="21.5" rx="2.6" ry="1.1" fill="#f1b52b"/><ellipse cx="15.5" cy="21.5" rx="2.6" ry="1.1" fill="#f1b52b"/></svg>',
+  android: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M5 10.5a7 7 0 0 1 14 0z"/><path stroke="currentColor" stroke-width="1.4" stroke-linecap="round" d="M7.3 4.2l1.4 2.3M16.7 4.2l-1.4 2.3"/><circle cx="9.3" cy="8.2" r=".9" fill="var(--card)"/><circle cx="14.7" cy="8.2" r=".9" fill="var(--card)"/><rect x="5" y="11.5" width="14" height="8" rx="1.6" fill="currentColor"/><rect x="8" y="18" width="2.4" height="4" rx="1.2" fill="currentColor"/><rect x="13.6" y="18" width="2.4" height="4" rx="1.2" fill="currentColor"/></svg>',
+  iphone: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="6.5" y="2.5" width="11" height="19" rx="2.8"/><path d="M10.5 5h3"/></svg>',
+  terminal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="4" width="19" height="16" rx="2.5"/><path d="m7 10 3 2.5L7 15M12.5 15H17"/></svg>',
+};
 
 const DOCS_URL = '/docs/';
 const DL = 'https://github.com/WispAgents/wisp/releases/latest/download';
@@ -282,10 +291,10 @@ const PAGE_JS = `<script>
   function track(e, p) { try { window.posthog && posthog.capture && posthog.capture(e, p); } catch (x) {} }
   // where on the page a click was: its block's data-where (hero, close), else its section's id
   function where(el) { var w = el.closest('[data-where]'), s = el.closest('section[id]'); return w ? w.getAttribute('data-where') : s ? s.id : 'page'; }
-  // a phone can't run npx: Send hands this page to the share sheet (Mail, Messages, AirDrop…) to open on a computer.
+  // a phone can't install the desktop app: Send hands this page to the share sheet (Mail, Messages, AirDrop…) to open on a computer.
   // In-app browsers (X, Instagram, LinkedIn on Android) have no share sheet, or refuse it: there Send opens our own
   // sheet (email, text, WhatsApp, Telegram, copy) rather than silently copying the link.
-  var SEND = { title: 'Wisp Agents', text: 'Try Wisp Agents on my computer: npx wisp-agents', url: 'https://trywisp.dev/?utm_source=send' };
+  var SEND = { title: 'Wisp Agents', text: 'Download Wisp Agents on my computer:', url: 'https://trywisp.dev/?utm_source=send' };
   var sheet;
   function sendSheet(b) {
     if (!sheet) {
@@ -301,7 +310,7 @@ const PAGE_JS = `<script>
       sheet = d.createElement('dialog');
       sheet.className = 'send-sheet';
       sheet.setAttribute('aria-labelledby', 'send-title');
-      sheet.innerHTML = '<h2 id="send-title">Send it to your computer</h2><p class="muted small">Open the link on your computer, then run <code>npx wisp-agents</code>.</p>'
+      sheet.innerHTML = '<h2 id="send-title">Send it to your computer</h2><p class="muted small">Open the link on your computer to download Wisp Agents.</p>'
         + '<div class="send-ways">' + ways.map(function (w) { return '<a class="btn ghost" data-send-way="' + w[0] + '" href="' + w[2] + '"' + (w[3] ? ' target="_blank" rel="noopener"' : '') + '>' + w[1] + '</a>'; }).join('') + '</div>'
         + '<div class="install send-link"><code>trywisp.dev</code><button class="btn primary" type="button" data-send-copy>Copy link</button></div>'
         + '<button class="btn ghost send-close" type="button" data-send-close autofocus>Close</button>';
@@ -404,11 +413,11 @@ const PAGE_JS = `<script>
 })();
 </script>`;
 
-// Before paint (no flash, no shift): which how-to tab every block shows. The reader's last pick, shared with the docs'
-// synced tabs (same key, same labels); else Phone app on a phone (touch and narrow, or a mobile browser), else Desktop
-// app, which is also what the HTML says for a reader without JavaScript. data-device is the phone itself, whatever
-// tab was picked: the hero offers a phone what it can do there (send the link to a computer, or Cloud), not npx.
-const WAY_HEAD = `<script>try{var r=document.documentElement,l=localStorage.getItem('starlight-synced-tabs__way'),k={'Desktop app':'desktop','Phone app':'phone','TUI':'tui','CLI':'cli'}[l],n=navigator,m=n.userAgentData&&n.userAgentData.mobile,p=m||matchMedia('(max-width: 700px) and (pointer: coarse)').matches||/iPhone|iPod|Android.+Mobile/.test(n.userAgent);r.dataset.device=p?'phone':'desktop';r.dataset.way=k||(p?'phone':'desktop')}catch(e){}</script>`;
+// Before paint (no flash, no shift): which how-to tab every block shows, and the reader's desktop OS for the home
+// page's one-click download button. The tab pick is shared with the docs' synced tabs (same key, same labels); else
+// Phone app on a phone (touch and narrow, or a mobile browser), else Desktop app. data-device is the phone itself,
+// whatever tab was picked: the hero offers a phone what it can do there (send the link to a computer, or Cloud).
+const WAY_HEAD = `<script>try{var r=document.documentElement,l=localStorage.getItem('starlight-synced-tabs__way'),k={'Desktop app':'desktop','Phone app':'phone','TUI':'tui','CLI':'cli'}[l],n=navigator,u=n.userAgent,pl=(n.userAgentData&&n.userAgentData.platform)||n.platform||'',m=n.userAgentData&&n.userAgentData.mobile,p=m||matchMedia('(max-width: 700px) and (pointer: coarse)').matches||/iPhone|iPod|Android.+Mobile/.test(u);r.dataset.device=p?'phone':'desktop';r.dataset.host=/Win/.test(pl)?'windows':(/Linux|CrOS|X11/.test(pl)&&!/Android/.test(u))?'linux':'mac';r.dataset.way=k||(p?'phone':'desktop')}catch(e){}</script>`;
 
 const NAV = [
   ['Docs', DOCS_URL, ''],
@@ -427,7 +436,7 @@ function page({ path: p, title, description, crumbs = [], body, schema = [], noi
   };
   const graph = noindex ? [] : [...(crumbs.length ? [breadcrumb] : []), ...schema];
   return `<!doctype html>
-<html lang="en" data-way="desktop">
+<html lang="en" data-way="desktop" data-host="mac">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -545,6 +554,18 @@ const phoneCta = (where) => `<div class="cta only-phone" data-where="${where}">
     <p class="muted small only-phone phone-note">Wisp Agents runs on your computer, next to Claude Code or Codex. Send yourself the link for later, or start now in Wisp Agents Cloud.</p>`;
 const install = (cmd = 'npx wisp-agents') =>
   `<div class="install"><span class="dollar" aria-hidden="true">$</span><code>${esc(cmd)}</code><button class="copy" type="button" data-copy="${esc(cmd)}" aria-label="Copy command">${COPY_ICON}</button></div>`;
+// One-click OS-matched download button for the home page (hero + close), with a direct link to Get the app underneath.
+const homeDownload = (where, { docs = true } = {}) => `<div class="cta not-phone"${where === 'hero' ? ' id="install"' : ''} data-where="${where}">
+      <a class="btn primary for-os" data-for="mac" href="${DL}/wisp-mac-arm64.dmg" data-dl="mac-arm64">${OS_ICON.mac}Download for macOS</a>
+      <a class="btn primary for-os" data-for="windows" href="${DL}/wisp-windows-x64-setup.exe" data-dl="win-x64">${OS_ICON.windows}Download for Windows</a>
+      <a class="btn primary for-os" data-for="linux" href="${DL}/wisp-linux-x64.AppImage" data-dl="linux-appimage">${DL_ICON}Download for Linux</a>
+      ${docs ? '<a class="btn ghost" href="/docs/start/install/" data-cta="docs">Read the docs</a>' : ''}
+    </div>
+    <p class="dl-sub not-phone" data-where="${where}">
+      <span class="for-os" data-for="mac">Apple Silicon (.dmg) · <a href="/app.html" data-cta="all-downloads">Other platforms, Intel Mac &amp; CLI →</a></span>
+      <span class="for-os" data-for="windows">Windows x64 (.exe) · <a href="/app.html" data-cta="all-downloads">Other platforms, Arm &amp; CLI →</a></span>
+      <span class="for-os" data-for="linux">Linux x64 (.AppImage) · <a href="/app.html" data-cta="all-downloads">Other platforms, .deb, Arm &amp; CLI →</a></span>
+    </p>`;
 
 /** One task four ways: the desktop app, the phone app, the terminal UI and the command line. `desktop`, `phone`,
  * `tui`: HTML; `cli`: a shell snippet. The pick is one for the whole site and the docs: WAYS' labels are what
@@ -589,11 +610,7 @@ function landing() {
     <p class="kicker"><b>Wisp Agents</b> · Open source · MIT</p>
     <h1 id="hero-h">Your coding agents, as code.</h1>
     <p class="lede"><b>Declare</b> them. <b>Run</b> them anywhere. <b>Track</b> every line they write. From the desktop app, your phone or the terminal.</p>
-    <div class="cta not-phone" id="install" data-where="hero">
-      ${install()}
-      <a class="btn primary" href="/app.html" data-dl="hero">${DL_ICON}Get the app</a>
-      <a class="btn ghost" href="/docs/start/install/" data-cta="docs">Read the docs</a>
-    </div>
+    ${homeDownload('hero')}
     ${phoneCta('hero')}
     <p class="muted small" style="margin-top:14px">Works with Claude Code, Codex, Cursor, opencode, Copilot, Grok and Antigravity, on the plans you already pay for.</p>
     ${ALPHA_NOTE}
@@ -849,7 +866,7 @@ ${sh('wisp ls --on "Acme hub"')}`,
   <section class="close" aria-labelledby="close-h">
     <h2 id="close-h">Declare. Run. Track.</h2>
     <p class="lede">Your agents write the code. Wisp Agents keeps them busy, checks their work and remembers why.</p>
-    <div class="cta not-phone" data-where="close">${install()}<a class="btn primary" href="/app.html" data-dl="close">${DL_ICON}Get the app</a></div>
+    ${homeDownload('close')}
     ${phoneCta('close')}
   </section>
 </div>`;
@@ -914,15 +931,6 @@ function waitlistForm(where) {
 
 // ---------- Get the app ----------
 
-/** Platform icons for the Get the app dock: single-colour, drawn in currentColor so they follow the theme. */
-const OS_ICON = {
-  mac: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12.15 6.9c-.95 0-2.42-1.08-3.96-1.04-2.04.03-3.91 1.18-4.96 3.01-2.12 3.68-.55 9.1 1.52 12.09 1.01 1.45 2.2 3.09 3.79 3.04 1.52-.07 2.09-.99 3.94-.99 1.83 0 2.35.99 3.96.95 1.64-.03 2.68-1.48 3.68-2.95 1.16-1.69 1.64-3.33 1.66-3.42-.04-.01-3.18-1.22-3.22-4.86-.03-3.04 2.48-4.49 2.6-4.56-1.43-2.09-3.62-2.32-4.39-2.38-2-.16-3.68 1.09-4.62 1.09zm3.38-3.07c.84-1.01 1.4-2.43 1.25-3.83-1.21.05-2.66.8-3.53 1.82-.78.9-1.45 2.34-1.27 3.71 1.34.1 2.71-.69 3.55-1.7"/></svg>',
-  windows: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 5.5 10.5 4.5v7H3zM11.5 4.4 21 3v8.5h-9.5zM3 12.5h7.5v7L3 18.5zM11.5 12.5H21V21l-9.5-1.4z"/></svg>',
-  linux: '<svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="13.5" rx="6.5" ry="8" fill="currentColor"/><ellipse cx="12" cy="15.5" rx="4" ry="5.2" fill="var(--card)"/><circle cx="10" cy="8.5" r="1.1" fill="var(--card)"/><circle cx="14" cy="8.5" r="1.1" fill="var(--card)"/><path d="M10.4 10.5h3.2L12 12.3z" fill="#f1b52b"/><ellipse cx="8.5" cy="21.5" rx="2.6" ry="1.1" fill="#f1b52b"/><ellipse cx="15.5" cy="21.5" rx="2.6" ry="1.1" fill="#f1b52b"/></svg>',
-  android: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M5 10.5a7 7 0 0 1 14 0z"/><path stroke="currentColor" stroke-width="1.4" stroke-linecap="round" d="M7.3 4.2l1.4 2.3M16.7 4.2l-1.4 2.3"/><circle cx="9.3" cy="8.2" r=".9" fill="var(--card)"/><circle cx="14.7" cy="8.2" r=".9" fill="var(--card)"/><rect x="5" y="11.5" width="14" height="8" rx="1.6" fill="currentColor"/><rect x="8" y="18" width="2.4" height="4" rx="1.2" fill="currentColor"/><rect x="13.6" y="18" width="2.4" height="4" rx="1.2" fill="currentColor"/></svg>',
-  iphone: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="6.5" y="2.5" width="11" height="19" rx="2.8"/><path d="M10.5 5h3"/></svg>',
-  terminal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="4" width="19" height="16" rx="2.5"/><path d="m7 10 3 2.5L7 15M12.5 15H17"/></svg>',
-};
 /** The dock's platforms, in its order on a computer (a phone puts Android and iPhone first, in CSS). Each key is also
  * the page's hash for it: trywisp.dev/app.html#linux opens Linux. */
 const PLATFORMS = [['mac', 'macOS', 'desk'], ['windows', 'Windows', 'desk'], ['linux', 'Linux', 'desk'], ['android', 'Android', 'phone'], ['iphone', 'iPhone', 'phone'], ['terminal', 'Terminal', 'term']];
