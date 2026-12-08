@@ -28,6 +28,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- **Faster task feed, scrolling, task switching and streaming.** Scrolling a 5,000-task list, flinging on a phone,
+  stepping with `j`/`k`, switching between open tasks and following a live answer do far less script, layout and DOM
+  work (zero long tasks while scrolling, flinging or streaming an answer at 4× CPU throttle; up to 55% faster p95 task
+  switches and 75–80% lower worst-frame spikes). Virtual list offsets update incrementally, Markdown parses streaming
+  answers block-by-block, collapsed tool steps defer output masking until opened, and first-screen JS is 3.1 KB smaller.
 - **The TUI's task list matches the app's.** The same sections in the same order (Pinned, Needs you, Shipping,
   Working, Scheduled, For later, Done, Archived), with Done and Archived folded until opened, subagents under their
   lead, and each task's project and PR number on its second line.

@@ -32,15 +32,40 @@ export function eventsByTurn<T extends TurnEvent>(
   events: readonly (T | readonly T[])[],
   prev?: ReadonlyMap<string, readonly T[]>,
 ): Map<string, readonly T[]> {
-  const by = new Map<string, Map<number, T>>();
-  for (const e of flattenEvents(events)) {
-    let seen = by.get(e.turn_id);
-    if (!seen) by.set(e.turn_id, (seen = new Map()));
-    seen.set(e.seq, e);
+  // Fast path: live events arrive in monotonic seq order, so per-turn buckets accumulate directly into arrays
+  // without allocating a Map<seq, T> or running O(E log E) sort unless an out-of-order / duplicate seq appears.
+  const buckets = new Map<string, { list: T[]; lastSeq: number; sorted: boolean }>();
+  const push = (e: T): void => {
+    let b = buckets.get(e.turn_id);
+    if (!b) {
+      buckets.set(e.turn_id, { list: [e], lastSeq: e.seq, sorted: true });
+      return;
+    }
+    if (b.sorted && e.seq > b.lastSeq) {
+      b.list.push(e);
+      b.lastSeq = e.seq;
+      return;
+    }
+    b.sorted = false;
+    b.list.push(e);
+  };
+  for (const item of events) {
+    if (Array.isArray(item)) {
+      for (const e of item as readonly T[]) if (e && typeof e.turn_id === 'string') push(e);
+    } else if (item && typeof (item as T).turn_id === 'string') {
+      push(item as T);
+    }
   }
   const out = new Map<string, readonly T[]>();
-  for (const [turn, seen] of by) {
-    const list = [...seen.values()].sort((a, b) => a.seq - b.seq);
+  for (const [turn, b] of buckets) {
+    let list: T[];
+    if (b.sorted) {
+      list = b.list;
+    } else {
+      const seen = new Map<number, T>();
+      for (const e of b.list) seen.set(e.seq, e);
+      list = [...seen.values()].sort((a, b2) => a.seq - b2.seq);
+    }
     const was = prev?.get(turn);
     out.set(turn, was && same(was, list) ? was : list);
   }

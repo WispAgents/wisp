@@ -16,13 +16,19 @@ export function ForKeyed<T>(props: {
 }): JSX.Element {
   const keyOf = (x: T): string => (props.by ? props.by(x) : String((x as { readonly id?: unknown }).id));
   const keys = createMemo(() => props.each.map(keyOf), [], { equals: same });
+  // O(1) lookup map built once per list change instead of O(N) .find() per item (was O(N²) on updates)
+  const byKey = createMemo(() => {
+    const m = new Map<string, T>();
+    for (const x of props.each) m.set(keyOf(x), x);
+    return m;
+  });
   return (
     <For each={keys()}>
       {(k) => {
         // the latest item for this key; the last one seen while the list drops it (the key leaves in the same pass)
-        let last = props.each.find((x) => keyOf(x) === k) as T;
+        let last = byKey().get(k) as T;
         const item = createMemo(() => {
-          const v = props.each.find((x) => keyOf(x) === k);
+          const v = byKey().get(k);
           if (v !== undefined) last = v;
           return last;
         });

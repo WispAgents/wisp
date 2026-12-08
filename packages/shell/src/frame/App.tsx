@@ -4,14 +4,16 @@
 // view or New task is open (New task from the list opens Home's prompt box as its own page).
 
 import { createMemo, createSignal, createEffect, lazy, on, onCleanup, onMount, Show, type JSX } from 'solid-js';
-import { homeSetting, type Readable } from '@wisp/client';
-import { Sheet, Stage, Toasts, afterFirstScreen, useSignal, type StagePage } from '@wisp/ui';
+import { entityKey, homeSetting, ownerOf, type EntityKey, type Readable } from '@wisp/client';
+import { Sheet, Stage, Toasts, afterFirstScreen, useDerived, useSignal, type StagePage } from '@wisp/ui';
 import { useShell } from '../context.tsx';
 import { Area, ClientsProvider, type Clients } from '../slot.tsx';
 import { MainPane, SidePane, TaskView, homeLoaded, loadHome } from './Panes.tsx';
 import { TASK_PAGE_INPUTS, taskPagePreloads } from './warm-task.ts';
 import { Overlays } from './Overlays.tsx';
-import { Head, ListLoading, PickStripView, Rail, SidebarList, SidebarTop } from './Sidebar.tsx';
+import { Head, ListLoading, Rail, SidebarTop } from './Sidebar.tsx';
+const SidebarList = lazy(() => import('./SidebarFallback.tsx'));
+const PickStripView = lazy(() => import('./SidebarFallback.tsx').then((m) => ({ default: m.PickStripView })));
 import { crewTint, type TintMember } from './crew-tint.ts';
 import { pickHolds } from './crew-pick.ts';
 import { SESSION, type SessionRow } from '../rows.ts';
@@ -129,12 +131,19 @@ export function App(props: { readonly clients: Clients; readonly recent: Readabl
         : undefined;
     return crewTint(picked, tintSetting());
   });
-  // a task that isn't the picked member's (a toast, ⌘K, a link): the pick goes, the task stays open (v1 crew.js reveal)
-  const sessionRows = useSignal(shell.client.entities.list<SessionRow>(SESSION));
-  createEffect(() => {
+  // a task that isn't the picked member's (a toast, ⌘K, a link): the pick goes, the task stays open (v1 crew.js reveal);
+  // only watch the open task's row (and its lead) while a member is picked, instead of subscribing to all 5k sessions
+  const pickStillHolds = useDerived(() => {
     const n = nav();
-    if (n.pick === undefined || n.main.kind !== 'task') return;
-    if (!pickHolds(String(n.pick), String(n.main.id), sessionRows())) shell.navigate({ t: 'unpick' });
+    if (n.pick === undefined || n.main.kind !== 'task') return true;
+    const key = String(n.main.id) as EntityKey;
+    const s = shell.client.entities.row<SessionRow>(SESSION, key)();
+    if (!s) return true;
+    const lead = s.parent_id ? shell.client.entities.row<SessionRow>(SESSION, entityKey(ownerOf(key), s.parent_id))() : undefined;
+    return pickHolds(String(n.pick), key, lead ? [s, lead] : [s]);
+  });
+  createEffect(() => {
+    if (!pickStillHolds()) shell.navigate({ t: 'unpick' });
   });
   // the list and the side panel: shown or hidden, and as wide as you dragged them (v1 wisp.sideHidden, wisp.sideW,
   // the panel's pref.w), kept on this device. A drag shows at once and is saved as it's let go.
@@ -205,7 +214,9 @@ export function App(props: { readonly clients: Clients; readonly recent: Readabl
         list={
           <>
             {phone ? <PhoneListTop onNew={onNew} /> : <SidebarTop onNew={onNew} homeOn={homeOn()} />}
-            <PickStripView filter={filter} setFilter={setFilter} />
+            <Show when={filter().includes(',')}>
+              <PickStripView filter={filter} setFilter={setFilter} />
+            </Show>
             <Area input="shell.sidebar:list" loading={<ListLoading />} fallback={<SidebarList onNew={onNew} homeOn={homeOn()} filter={filter} />} />
           </>
         }

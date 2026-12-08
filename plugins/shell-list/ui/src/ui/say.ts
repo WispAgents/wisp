@@ -10,16 +10,17 @@ export type T = (key: string, vars?: Readonly<Record<string, string | number>>) 
 /** The kit's own words (time.minutes…), as the shell registered them under `kit.` */
 export const kitT = (t: T): Translate => (key, vars) => t(`kit.${key}`, vars);
 
-export function say(t: T, txt: Txt, now: number): string {
+export function say(t: T, txt: Txt, now: number | (() => number)): string {
   if (txt.key === RAW) return String(txt.vars?.['text'] ?? '');
   if (!txt.vars) return t(txt.key);
   const vars: Record<string, string | number> = { ...txt.vars };
   const at = vars['at'];
-  if (typeof at === 'number') vars['time'] = futureLabel(at, now);
+  const getNow = (): number => (typeof now === 'function' ? now() : now);
+  if (typeof at === 'number') vars['time'] = futureLabel(at, getNow());
   for (const k of ['updated', 'saved'] as const) {
     const v = vars[k];
-    if (typeof v === 'number') vars[k] = timeLabel(v, now, kitT(t));
+    if (typeof v === 'number') vars[k] = timeLabel(v, getNow(), kitT(t));
   }
-  if (typeof at === 'number' && vars['saved'] === undefined) vars['saved'] = timeLabel(at, now, kitT(t));
+  if (typeof at === 'number' && vars['saved'] === undefined) vars['saved'] = timeLabel(at, getNow(), kitT(t));
   return t(txt.key, vars);
 }

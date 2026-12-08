@@ -3,7 +3,7 @@
 // and the harness picker.
 import '../i18n/lazy.ts';
 import '../i18n/home.ts';
-import { Show, createMemo, on, type JSX } from 'solid-js';
+import { Show, createMemo, lazy, type JSX } from 'solid-js';
 import { OverlapNote, ReplyBox, type ReplyCap, type Act, type LauncherTool } from '@wisp/ui';
 import { usePlanRing } from './plan-ring.ts';
 import { aheadLabel, startsAt, waitable } from './hold.ts';
@@ -17,7 +17,7 @@ import { factoryStopQuestion } from './stop-question.ts';
 import { dismiss, shownOverlaps, type Dismissed } from './overlap-dismiss.ts';
 import { setSetting, setMode } from './commands.ts';
 import { attachAct } from './capture.ts';
-import { RunnerPicker } from './RunnerPicker.tsx';
+const RunnerPicker = lazy(() => import('./RunnerPicker.tsx').then((m) => ({ default: m.RunnerPicker })));
 import { runWords, taskRunner, type Runner } from './runner.ts';
 import { MODE_ICON, modeMenu, whenAt, whenMenu, type Mode, type When } from './pickers.ts';
 import { useReplyTools } from './reply-tools.tsx';
@@ -85,6 +85,8 @@ export function TaskDock(props: { readonly p: TaskPage; readonly s: () => Sessio
       lift: { label: t('shell.cap.lift'), title: t('shell.cap.liftTitle'), act: { onClick: () => void run(setMode, { id: key, mode: 'auto' }).catch(() => undefined) } },
     };
   };
+  // mount RunnerPicker lazily only once the user opens it (avoids 500-line picker setup on every task switch)
+  const pickerEverOpen = createMemo((was) => was || runnerOpen(), false);
   return (
     <Show when={built()}>
       <Show when={ov()[0]}>
@@ -137,14 +139,16 @@ export function TaskDock(props: { readonly p: TaskPage; readonly s: () => Sessio
         onKey={replyKeys}
         sendShortcut={chat.sendShortcut()}
         top={composerTop}
-        {...(working() && {
-          queue: {
-            label: t('shell.reply.queue'),
-            title: queueOn() ? t('shell.reply.queueOn', { name: h().name }) : t('shell.reply.queueOff', { name: h().name }),
-            on: queueOn(),
-            act: { onClick: () => void run(setSetting, { peer, key: 'runtime.followUp', value: queueOn() ? 'interrupt' : 'queue' }).catch(() => undefined) },
-          },
-        })}
+        queue={
+          working()
+            ? {
+                label: t('shell.reply.queue'),
+                title: queueOn() ? t('shell.reply.queueOn', { name: h().name }) : t('shell.reply.queueOff', { name: h().name }),
+                on: queueOn(),
+                act: { onClick: () => void run(setSetting, { peer, key: 'runtime.followUp', value: queueOn() ? 'interrupt' : 'queue' }).catch(() => undefined) },
+              }
+            : undefined
+        }
         suggest={menu.suggest()}
         // the @ and / menus win while they're open
         ghost={menu.suggest() ? undefined : ghost()}
@@ -162,16 +166,22 @@ export function TaskDock(props: { readonly p: TaskPage; readonly s: () => Sessio
           cap: capView(),
         }}
         // a factory run's reply box has no harness or model chip: its stations do the work (ADR-0114 rule 14)
-        {...(!factoryRun() && { runner: {
-          title: t('shell.task.runner', { name: runWords(h().name, shownRun(), defaultName(shownRun().agent, t('shell.runner.default'))) }),
-          ...(h().logo && { logo: h().logo }),
-          act: { onClick: () => setPickingRunner(!runnerOpen()) },
-          open: runnerOpen(),
-          // the model it runs on beside the logo (UX 2026-11-18 #3), the phone keeps the bare logo
-          ...(!phone && { model: (shownRun().model ? modelWords(shownRun().model) : '') || defaultName(shownRun().agent, t('shell.runner.default')) }),
-          ...(ring() && { usage: ring() }),
-        } })}
-        {...(!phone && { plus: ((p: LauncherTool) => ({ label: p.label, title: p.title, act: p.act ?? {} }))(replyPlusNow()), chips: replyChips(), chipsMore: { label: t('shell.home.moreOptions'), title: t('shell.reply.moreChips') } })}
+        runner={
+          factoryRun()
+            ? undefined
+            : {
+                title: t('shell.task.runner', { name: runWords(h().name, shownRun(), defaultName(shownRun().agent, t('shell.runner.default'))) }),
+                logo: h().logo,
+                act: { onClick: () => setPickingRunner(!runnerOpen()) },
+                open: runnerOpen(),
+                // the model it runs on beside the logo (UX 2026-11-18 #3), the phone keeps the bare logo
+                model: phone ? undefined : (shownRun().model ? modelWords(shownRun().model) : '') || defaultName(shownRun().agent, t('shell.runner.default')),
+                usage: ring(),
+              }
+        }
+        plus={phone ? undefined : ((p: LauncherTool) => ({ label: p.label, title: p.title, act: p.act ?? {} }))(replyPlusNow())}
+        chips={phone ? undefined : replyChips()}
+        chipsMore={phone ? undefined : { label: t('shell.home.moreOptions'), title: t('shell.reply.moreChips') }}
         team={t('shell.home.delegateTitle')}
         teamAct={replyTeamAct()}
         goal={t('shell.task.goal')}
@@ -180,28 +190,30 @@ export function TaskDock(props: { readonly p: TaskPage; readonly s: () => Sessio
           onClick: () =>
             goal() === undefined && goalGoing() ? editLiveGoal() : (setGoalText(goal() === undefined ? '' : undefined), goal() !== undefined && queueMicrotask(() => goalInput()?.focus())),
         }}
-        {...(goal() !== undefined && {
-          goalLine: {
-            label: t('shell.home.doneWhen'),
-            placeholder: t('shell.home.goalPlaceholder'),
-            // v1 .lg-keys: what Enter does, the message's or the goal's own
-            keys: text().trim() ? t('shell.goal.withMessage') : t('shell.home.goalKeys'),
-            value: goal() ?? '',
-            onInput: setGoalText,
-            // Enter: with the message if one is typed (v1 goal.js clicks Send), else the goal alone
-            onEnter: () => (text().trim() || files().length > 0 ? send() : setReplyGoal()),
-            onEscape: () => (setGoalText(undefined), setPickedReplyGoal(undefined), replyBox.focus()),
-            set: { label: t('shell.goal.set'), title: t('shell.goal.setTitle'), onClick: setReplyGoal },
-            ref: setGoalInput,
-          },
-        })}
+        goalLine={
+          goal() !== undefined
+            ? {
+                label: t('shell.home.doneWhen'),
+                placeholder: t('shell.home.goalPlaceholder'),
+                // v1 .lg-keys: what Enter does, the message's or the goal's own
+                keys: text().trim() ? t('shell.goal.withMessage') : t('shell.home.goalKeys'),
+                value: goal() ?? '',
+                onInput: setGoalText,
+                // Enter: with the message if one is typed (v1 goal.js clicks Send), else the goal alone
+                onEnter: () => (text().trim() || files().length > 0 ? send() : setReplyGoal()),
+                onEscape: () => (setGoalText(undefined), setPickedReplyGoal(undefined), replyBox.focus()),
+                set: { label: t('shell.goal.set'), title: t('shell.goal.setTitle'), onClick: setReplyGoal },
+                ref: setGoalInput,
+              }
+            : undefined
+        }
         later={t('shell.home.later')}
         laterAct={{ menu: { title: t('shell.home.later'), items: whenMenu(t, now()), onSelect: (w) => setWhen(w as When) } }}
         // the phone apps: the bar's options behind one chip and its sheet (UX 2026-11-18 phone #1)
-        {...(phone && { phoneOptions: { options: t('shell.reply.options'), mode: t('shell.reply.permissions'), agent: t('shell.reply.agent'), goal: t('shell.reply.goalShort') } })}
+        phoneOptions={phone ? { options: t('shell.reply.options'), mode: t('shell.reply.permissions'), agent: t('shell.reply.agent'), goal: t('shell.reply.goalShort') } : undefined}
         // a reply sends (v1 composer.js), and a scheduled one says when (QA r11 #1), as New task's Start does
         send={when() ? t('shell.reply.sendAt', { at: aheadLabel(whenAt(when() ?? 'hour', now()), now()) }) : t(phone ? 'shell.home.sendPhone' : 'shell.reply.send')}
-        {...(checking() && { sendAct: { pending: true } })}
+        sendAct={checking() ? { pending: true } : undefined}
         hint={factoryHint() ?? hint()}
         extras={[
           ...files().map((f, i) => ({
@@ -224,16 +236,18 @@ export function TaskDock(props: { readonly p: TaskPage; readonly s: () => Sessio
             : []),
         ]}
       />
-      <RunnerPicker
-        open={runnerOpen()}
-        onOpenChange={setPickingRunner}
-        anchor={() => document.querySelector('[data-part="composer.harness"]')}
-        back={input}
-        peer={peer}
-        defaultWord={(a) => defaultName(a, '')}
-        value={shownRun()}
-        onChange={setReplyRun}
-      />
+      <Show when={pickerEverOpen()}>
+        <RunnerPicker
+          open={runnerOpen()}
+          onOpenChange={setPickingRunner}
+          anchor={() => document.querySelector('[data-part="composer.harness"]')}
+          back={input}
+          peer={peer}
+          defaultWord={(a) => defaultName(a, '')}
+          value={shownRun()}
+          onChange={setReplyRun}
+        />
+      </Show>
     </Show>
   );
 }

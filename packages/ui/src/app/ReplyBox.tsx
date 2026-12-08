@@ -35,7 +35,7 @@ import {
 
 /** The reply box. Its menus open as the phone apps' sheet (SheetMenus), as the launcher's do. */
 export function ReplyBox(given: ReplyBoxProps | CompactReplyBoxProps): JSX.Element {
-  return <SheetMenus.Provider value={true}><ReplyBoxIn {...given} /></SheetMenus.Provider>;
+  return <SheetMenus.Provider value={true}>{ReplyBoxIn(given)}</SheetMenus.Provider>;
 }
 
 function ReplyBoxIn(given: ReplyBoxProps | CompactReplyBoxProps): JSX.Element {

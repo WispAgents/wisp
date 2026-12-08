@@ -5,9 +5,9 @@ import type { ProjectColor, Tone } from '@wisp/tokens';
 import { flag, type KitProps } from '../core/props.ts';
 
 export interface DotProps extends KitProps {
-  readonly tone?: Tone;
+  readonly tone?: Tone | undefined;
   /** a project's colour instead of a tone */
-  readonly color?: ProjectColor;
+  readonly color?: ProjectColor | undefined;
   /** pulse: something is live (stilled under reduced motion) */
   readonly live?: boolean;
   readonly label?: string;

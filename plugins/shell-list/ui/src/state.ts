@@ -132,23 +132,34 @@ export function inProjectOf(s: SessionRow, ps: readonly ProjectView[]): SessionR
  * object, so a patch to one task (a stream's token, every 20th) makes that one row again, not all 5,000 (perf r1 #15:
  * 190 ms of a phone's stream at 4×). A new projects or machines list makes them all again.
  */
-export function rowMaker(): (raw: readonly SessionRow[], keys: readonly unknown[], ps: readonly ProjectView[], ms: ReadonlyMap<string, MachineRef>) => SessionRow[] {
+export function rowMaker(): ((raw: readonly SessionRow[], keys: readonly unknown[], ps: readonly ProjectView[], ms: ReadonlyMap<string, MachineRef>) => SessionRow[]) & {
+  readonly one: (raw: SessionRow | undefined, key: string, ps: readonly ProjectView[], ms: ReadonlyMap<string, MachineRef>) => SessionRow | undefined;
+} {
   let made = new WeakMap<object, { key: string; row: SessionRow }>();
   let at: [unknown, unknown] = [undefined, undefined];
-  return (raw, keys, ps, ms) => {
+  const sync = (ps: readonly ProjectView[], ms: ReadonlyMap<string, MachineRef>): void => {
     if (at[0] !== ps || at[1] !== ms) {
       at = [ps, ms];
       made = new WeakMap();
     }
-    return raw.map((r, i) => {
-      const key = String(keys[i] ?? '');
-      const hit = made.get(r as object);
-      if (hit?.key === key) return hit.row;
-      const row = onMachine(inProjectOf(flatSession(r), ps), ms.get(key.split(':')[0] ?? ''));
-      made.set(r as object, { key, row });
-      return row;
-    });
   };
+  const one = (r: SessionRow | undefined, key: string, ps: readonly ProjectView[], ms: ReadonlyMap<string, MachineRef>): SessionRow | undefined => {
+    if (!r) return r;
+    sync(ps, ms);
+    const hit = made.get(r as object);
+    if (hit?.key === key) return hit.row;
+    const sep = key.indexOf(':');
+    const peer = sep >= 0 ? key.slice(0, sep) : key;
+    const row = onMachine(inProjectOf(flatSession(r), ps), ms.get(peer));
+    made.set(r as object, { key, row });
+    return row;
+  };
+  const all = (raw: readonly SessionRow[], keys: readonly unknown[], ps: readonly ProjectView[], ms: ReadonlyMap<string, MachineRef>): SessionRow[] => {
+    sync(ps, ms);
+    return raw.map((r, i) => one(r, String(keys[i] ?? ''), ps, ms) as SessionRow);
+  };
+  all.one = one;
+  return all;
 }
 
 function createModel(client: PluginClient): ListModel {
@@ -214,7 +225,12 @@ function createModel(client: PluginClient): ListModel {
     const under = nested();
     return filtered({ keys: keys(), rows: rows(), plans: plans(), filter: filterOf(view.value(), crew(), under), filterKey: `${picked()}|${crew() ?? ''}|${under?.join(',') ?? '-'}|${computer() ?? '*'}`, order: taskOrder() });
   });
-  const everything = computed(() => unfiltered({ keys: keys(), rows: rows(), plans: plans(), filter: ALL, filterKey: 'all', order: taskOrder() }));
+  // when unfiltered (the common case), reuse `sections()` directly instead of running a second 5k-row placement scan
+  const everything = computed(() =>
+    picked() === 'all' && crew() === undefined && nested() === undefined && computer() === undefined
+      ? sections()
+      : unfiltered({ keys: keys(), rows: rows(), plans: plans(), filter: ALL, filterKey: 'all', order: taskOrder() }),
+  );
   const needsCount = computed(() => everything().needs.filter((e) => (e.kind === 'task' ? needsYou(e.s) : e.kind === 'group' && e.runs.some((r) => needsYou(r.s)))).length);
   const agentList = client.entities.list<Agent>(KIND.agent);
   const agents = computed(() => new Map(agentList().map((a) => [a.id, a])));
@@ -238,11 +254,9 @@ function createModel(client: PluginClient): ListModel {
     agents,
     row: (key) => {
       const r = client.entities.row<Session>(KIND.session, key);
-      // the same row the sections hold: its project and the machine it runs on (a sandbox says so)
-      return computed(() => {
-        const flat = flatSession(r());
-        return flat ? onMachine(inProjectOf(flat, projects()), machines().get(String(key).split(':')[0] ?? '')) : flat;
-      });
+      const ks = String(key);
+      // shares rowMaker's WeakMap cache so scrolling rows hit in O(1) without recomputing flatSession/inProjectOf/onMachine
+      return computed(() => make.one(r() as SessionRow | undefined, ks, projects(), machines()));
     },
     crew,
     setCrew: (id) => crew(id),

@@ -48,7 +48,7 @@ export interface ReplyBoxProps {
    *  agent of its own runs the reply (a factory run's task, ADR-0114): no harness or model chip at all. */
   readonly runner?: {
     readonly title: string;
-    readonly logo?: string;
+    readonly logo?: string | undefined;
     readonly act?: Act;
     readonly open?: boolean;
     /** the model it runs on, beside the logo (docs/ux/2026-11-18-desktop.md #3: not a bare logo). Additive (2026-11-18). */
@@ -56,7 +56,7 @@ export interface ReplyBoxProps {
     /** the reply's harness past 80% of a plan window: Home's ring round its logo, its words in the chip's name (UX
      *  2026-11-18 #8). Additive (2026-11-18). */
     readonly usage?: { readonly pct: number; readonly tone: 'warn' | 'bad'; readonly title: string } | undefined;
-  };
+  } | undefined;
   readonly team: string;
   readonly teamAct?: Act;
   readonly goal: string;
@@ -77,7 +77,7 @@ export interface ReplyBoxProps {
     readonly onEscape?: () => void;
     /** a small Set at the line's end: sets the goal now, no message needed. Additive (2026-11-27). */
     readonly set?: { readonly label: string; readonly title: string; readonly onClick: () => void };
-  };
+  } | undefined;
   readonly later: string;
   readonly laterAct?: Act;
   /** the one footer (docs/ux/2026-11-18-desktop.md #3): `+` holds what's off (attach, Goal, Delegate, Send later) and
@@ -90,7 +90,7 @@ export interface ReplyBoxProps {
   /** v1 .c-queue: while the task works, follow-ups queue (on) or interrupt it (off); its own switch look */
   readonly queue?: { readonly label: string; readonly title: string; readonly on: boolean; readonly act: Act } | undefined;
   readonly send: string;
-  readonly sendAct?: Act;
+  readonly sendAct?: Act | undefined;
   /** what's attached and when it goes: chips over the bar */
   readonly extras?: readonly { readonly id: string; readonly icon: IconName; readonly label: string; readonly removeLabel: string; readonly onRemove: () => void }[];
   /** the bar's quiet line (v1 .c-hint): the cold cache's words, with a short form for a narrow bar, and an optional link (Compact now) */
@@ -123,6 +123,6 @@ export interface CompactReplyBoxProps {
   readonly suggest?: PromptSuggest | undefined;
   readonly inputRef?: (el: HTMLTextAreaElement) => void;
   readonly send: string;
-  readonly sendAct?: Act;
+  readonly sendAct?: Act | undefined;
   readonly part?: string;
 }

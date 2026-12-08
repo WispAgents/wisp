@@ -50,25 +50,45 @@ export default function HomePanes(props: ExtensionProps): JSX.Element {
     const p = page();
     if (p && !pinned().some((e) => e.it.id === p)) setPage(undefined); // unpinned while open
   });
-  const tasks = useTasks(c);
   return (
     <Show when={pinned().length > 0}>
+      <PinnedHomePanes client={c} say={say} pinned={pinned} ids={ids} entryOf={entryOf} stacked={stacked} made={made} page={page} setPage={setPage} open={open} />
+    </Show>
+  );
+}
+
+/** Mounted only when at least one app is pinned on Home so idle/streaming tasks never run `useTasks` across 5k sessions. */
+function PinnedHomePanes(props: {
+  readonly client: PluginClient;
+  readonly say: (k: string, v?: Readonly<Record<string, string | number>>) => string;
+  readonly pinned: () => readonly Entry[];
+  readonly ids: () => readonly string[];
+  readonly entryOf: (id: string) => Entry | undefined;
+  readonly stacked: () => boolean;
+  readonly made: () => ReadonlySet<string>;
+  readonly page: () => string | undefined;
+  readonly setPage: (id: string | undefined) => void;
+  readonly open: (id: string) => void;
+}): JSX.Element {
+  const tasks = useTasks(props.client);
+  return (
+    <>
       <HomePanesView
-        heading={say('stuff.panes.heading')}
-        count={pinned().length}
-        stacked={stacked()}
-        rows={<For each={pinned()}>{(e) => <PaneRow name={e.it.title} need={needWords(e, say)} onOpen={() => open(e.it.id)} />}</For>}
+        heading={props.say('stuff.panes.heading')}
+        count={props.pinned().length}
+        stacked={props.stacked()}
+        rows={<For each={props.pinned()}>{(e) => <PaneRow name={e.it.title} need={needWords(e, props.say)} onOpen={() => props.open(e.it.id)} />}</For>}
       >
-        <For each={ids()}>
+        <For each={props.ids()}>
           {(id) => (
-            <Show when={(!stacked() || made().has(id) || page() === id) && entryOf(id)}>
-              {(e) => <Pane client={c} where="home" entry={e()} tasks={tasks} open={stacked() && page() === id} onBack={stacked() ? () => setPage(undefined) : undefined} />}
+            <Show when={(!props.stacked() || props.made().has(id) || props.page() === id) && props.entryOf(id)}>
+              {(e) => <Pane client={props.client} where="home" entry={e()} tasks={tasks} open={props.stacked() && props.page() === id} onBack={props.stacked() ? () => props.setPage(undefined) : undefined} />}
             </Show>
           )}
         </For>
       </HomePanesView>
-      <PaneCards client={c} />
-    </Show>
+      <PaneCards client={props.client} />
+    </>
   );
 }
 
@@ -77,15 +97,29 @@ const needWords = (e: Entry, say: (k: string) => string): string | undefined => 
   return k ? say(k) : undefined;
 };
 
-/** The runtime's task rows, as a pane's calls read them. */
+/** The runtime's task rows, as a pane's calls read them (cached per server row object so streaming only maps the changed row). */
 export function useTasks(c: PluginClient): () => readonly TaskRow[] {
   const rows = c.entities.list<SessionLike>('session');
   const projects = c.entities.list<unknown>('project');
+  let lastPs: unknown;
+  let cache = new WeakMap<SessionLike, TaskRow | undefined>();
   const list = computed(() => {
-    const ps = projectList(projects(), undefined);
-    return rows()
-      .map((r) => taskOfRow(r, (cwd) => projectOf(cwd, ps)?.name))
-      .filter((s): s is TaskRow => !!s);
+    const rawPs = projects();
+    if (rawPs !== lastPs) {
+      lastPs = rawPs;
+      cache = new WeakMap();
+    }
+    const ps = projectList(rawPs, undefined);
+    const out: TaskRow[] = [];
+    for (const r of rows()) {
+      let mapped = cache.get(r);
+      if (mapped === undefined && !cache.has(r)) {
+        mapped = taskOfRow(r, (cwd) => projectOf(cwd, ps)?.name);
+        cache.set(r, mapped);
+      }
+      if (mapped) out.push(mapped);
+    }
+    return out;
   });
   return useSignal(list);
 }

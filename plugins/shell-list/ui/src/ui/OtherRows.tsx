@@ -1,8 +1,9 @@
 // The rows that aren't one task: a compare task's head (one launch on several harnesses, a row per
 // run under it), a plan that hasn't started (Scheduled), a draft (Drafts), and a section's heading.
 
-import { Show, type JSX } from 'solid-js';
-import { Button, Dot, FoldHead, Gap, Icon, IconButton, ListRow, Text, Time, futureLabel } from '@wisp/ui';
+import { createMemo, Show, type JSX } from 'solid-js';
+import { Button, Dot, FoldHead, Gap, Icon, IconButton, ListRow, ProjectHead, Text, Time, futureLabel, useSignal } from '@wisp/ui';
+import type { ProjectColor } from '@wisp/tokens';
 import { computed, type EntityKey, type ExtensionId, type Json } from '@wisp/client';
 import { orderIdOf } from '../model/order-read.ts';
 import type { Entry, SectionId } from '../model/sections.ts';
@@ -17,7 +18,7 @@ import '../i18n/lazy.ts';
 type Group = Extract<Entry, { kind: 'group' }>;
 
 /** The compare task as a whole: asking if any run asks, working while any works, done once all are. */
-export function GroupRow(props: { readonly entry: Group; readonly section?: SectionId }): JSX.Element {
+export function GroupRow(props: { readonly entry: Group; readonly section?: SectionId | undefined }): JSX.Element {
   const env = useEnv();
   const t = env.shell.t;
   const orderId = (): string => orderIdOf(props.entry);
@@ -71,7 +72,7 @@ export function GroupRow(props: { readonly entry: Group; readonly section?: Sect
               {t('shell-list.group.compare')}
             </Button>
           }
-          time={<Time at={Math.max(...live().map((r) => r.updatedAt))} now={env.now()} t={kitT(t)} />}
+          time={<Time at={Math.max(...live().map((r) => r.updatedAt))} now={env.now()} t={env.timeT ?? kitT(t)} />}
           actions={
             <>
               <Show when={review().length > 0} fallback={<Gap size="sm" />}>
@@ -80,7 +81,7 @@ export function GroupRow(props: { readonly entry: Group; readonly section?: Sect
               {env.reorderMod?.()?.OrderButtons({ section: props.section, orderId: orderId() })}
             </>
           }
-          {...((r) => (r ? { reorder: r } : {}))(env.rowReorder?.(props.section, orderId()))}
+          reorder={env.rowReorder?.(props.section, orderId())}
           quiet={state() === 'done'}
         />
       )}
@@ -91,7 +92,7 @@ export function GroupRow(props: { readonly entry: Group; readonly section?: Sect
 const PLAN_ICON = { reminder: 'bell', draft: 'pen', task: 'clock' } as const;
 
 /** A scheduled task or reminder that hasn't started, or a draft: it opens its plan page. */
-export function PlanRow(props: { readonly plan: Row<Plan>; readonly section?: SectionId }): JSX.Element {
+export function PlanRow(props: { readonly plan: Row<Plan>; readonly section?: SectionId | undefined }): JSX.Element {
   const env = useEnv();
   const t = env.shell.t;
   const orderId = (): string => `p:${props.plan.id}`;
@@ -116,21 +117,29 @@ export function PlanRow(props: { readonly plan: Row<Plan>; readonly section?: Se
             </Text>
           }
         >
-          <Time at={props.plan.at} now={env.now()} t={kitT(t)} />
+          <Time at={props.plan.at} now={env.now()} t={env.timeT ?? kitT(t)} />
         </Show>
       }
       actions={env.reorderMod?.()?.OrderButtons({ section: props.section, orderId: orderId() })}
-      {...((r) => (r ? { reorder: r } : {}))(env.rowReorder?.(props.section, orderId()))}
+      reorder={env.rowReorder?.(props.section, orderId())}
       onOpen={open}
     />
   );
 }
 
+/** A project's line over its rows (several picked): its dot and name, from the list's projects. */
+export function ProjectGroupHead(props: { readonly id: string }): JSX.Element {
+  const env = useEnv();
+  const projects = useSignal(env.model.projects);
+  const p = createMemo(() => projects().find((x) => x.id === props.id));
+  return <ProjectHead name={p()?.name ?? env.shell.t('shell-list.projects.other')} color={`pc-${p()?.color || 'slate'}` as ProjectColor} {...(p()?.path ? { title: p()?.path as string } : {})} />;
+}
+
 /** A section's heading: folds it, with its count, and For later's "2 new" from the crew. */
-export function SectionHead(props: { readonly id: SectionId; readonly count: number; readonly open: boolean; readonly entries: readonly Entry[] }): JSX.Element {
+export function SectionHead(props: { readonly id: SectionId; readonly count: number; readonly open: boolean; readonly entries?: readonly Entry[] }): JSX.Element {
   const env = useEnv();
   const t = env.shell.t;
-  const fresh = (): number => (props.id === 'forLater' ? freshForLater(props.entries) : 0);
+  const fresh = (): number => (props.id === 'forLater' ? freshForLater(props.entries ?? env.sections()[props.id]) : 0);
   return (
     <FoldHead
       part={`list.section.${props.id} section.heading`}
