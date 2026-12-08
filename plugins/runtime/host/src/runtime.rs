@@ -292,6 +292,19 @@ impl Runtime {
         }
     }
 
+    /// Whether a user's task answers as a chat (no end-of-turn report) or as the Ledger's cards (with one): the task's
+    /// own view first (`ext["wisp.view"]`: `chat` | `ledger`, More → Ledger mode, ⌃.), else Settings → Chat → Ledger
+    /// mode (`settings.transcript`: Chat unless `off`). Never for a crew job or a subagent, whose reader expects reports.
+    pub(crate) fn chat_mode(&self, s: &Session) -> bool {
+        let user_task = s.parent_id.is_none() && !s.ext.contains_key("wisp.crew");
+        user_task
+            && match s.ext.get("wisp.view").and_then(serde_json::Value::as_str) {
+                Some("ledger") => false,
+                Some("chat") => true,
+                _ => self.on_unless_switched_off("settings.transcript"),
+            }
+    }
+
     /// `runtime.backgroundWait` (minutes, at least 1) in ms: how long a turn waits on the background commands its agent
     /// left running when it answered.
     pub(crate) fn background_wait_ms(&self) -> i64 {

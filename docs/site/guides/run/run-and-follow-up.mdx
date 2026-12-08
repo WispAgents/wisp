@@ -48,17 +48,17 @@ Each task runs in its own git worktree by default, so tasks never step on each o
 
 <Tabs syncKey="way">
 <TabItem label="Desktop app">
-The task page shows what the agent does, step by step, then its answer as cards: a summary, the diff, the tests.
+The task page is a chat by default: your messages, what the agent does as it works, and its answers. **Settings →
+Chat → Ledger mode** shows every task as cards instead, each turn ending with a report: a summary, the diff, the tests.
 The list on the left says which tasks work, which need you and which are done. **J** and **K** move to the next and
-previous task; **V** opens the full transcript. **Ctrl+.** (or **⋯** → **Zen mode**) puts that task alone in zen mode:
-only your messages and the agent's answers, no tool calls, thinking or in-between steps. Press it again to leave;
-each task remembers it.
+previous task; **V** opens the full transcript. **Ctrl+.** (or **⋯** → **Ledger mode**) switches that task alone
+between chat and ledger; the task keeps it on every device, and its agent answers to match.
 
 <Shot name="task" alt="A finished task: the agent's report as cards, with a summary, the diff and the tests" />
 </TabItem>
 <TabItem label="Phone app">
 Tap a task in **Tasks**. It shows the steps live, then the answer. The pills under the title (*Changes +n −n*,
-the PR) open the changes and the PR as a sheet. **⋯** (iPhone) or **⋮** (Android) → **Show ›** has the full transcript, and **Zen mode** for the task.
+the PR) open the changes and the PR as a sheet. **⋯** (iPhone) or **⋮** (Android) → **Show ›** has the full transcript, and **Ledger mode** for the task.
 </TabItem>
 <TabItem label="TUI">
 Press **Enter** on a task to open it. **j** and **k** move between steps, **Space** opens one, **G** follows the
