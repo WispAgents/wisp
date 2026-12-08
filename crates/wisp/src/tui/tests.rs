@@ -1693,6 +1693,30 @@ fn ctrl_k_slash_machine_moves_the_tui() {
     assert_eq!(a.machine, None);
 }
 
+/// A sandbox is a machine named after its task, whose wisp calls itself This computer: `/machine`, the sidebar and the
+/// status bar say Sandbox and where, as the app's details do (e2e on sbx, 2026-12-08: it said "Run `uname -a` …").
+#[test]
+fn a_sandbox_machine_says_sandbox_and_where_not_its_tasks_title() {
+    let mut a = app();
+    a.listed(&[]);
+    palette_query(&mut a, "/machine ");
+    a.done(
+        Then::Machines,
+        Ok(json!([
+            { "id": "384139", "name": "Run `uname -a` and `cat", "state": "online", "sandbox": "9be6b709", "destination": "sbx", "peer": "this computer" },
+            { "id": "g1", "name": "Fix the build", "state": "online", "sandbox": "g1", "destination": "grid" },
+            { "id": "m-box", "name": "box", "state": "online" },
+        ])),
+    );
+    assert_eq!(palette_shown(&a), ["This computer", "Sandbox · sbx", "Sandbox", "box"]);
+    a.key(key(KeyCode::Down));
+    assert!(a.key(key(KeyCode::Enter)).contains(&Effect::Machine(Some("384139".into()))));
+    assert!(screen(&a, 120, 40).contains("All projects · Sandbox · sbx"), "{}", screen(&a, 120, 40));
+    let mut o = opened();
+    o.machine = Some(("384139".into(), "Sandbox · sbx".into()));
+    assert!(screen(&o, 160, 40).contains("· on Sandbox · sbx"), "the open task's bar says where it runs");
+}
+
 /// `/sandbox` alone in New task's box opens Go to on where a sandbox runs (ADR-0192, the app's Run on): the grid and
 /// each destination; picking one names it on New task and sends `/sandbox …` there, unless the prompt names its own.
 #[test]

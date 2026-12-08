@@ -1331,7 +1331,11 @@ fn status(f: &mut Frame<'_>, app: &App, r: Rect) {
     if !run.is_empty() {
         left.push(Span::styled(format!(" {}", run.join(" · ")), th.text()));
     }
-    let machine = cell(&session, "/machine");
+    // a task from another wisp has no machine of its own: it's on the one the TUI is on (a sandbox says Sandbox)
+    let machine = Some(cell(&session, "/machine"))
+        .filter(|m| !m.is_empty())
+        .or_else(|| app.machine.as_ref().filter(|_| !app.new_task).map(|m| m.1.clone()))
+        .unwrap_or_default();
     if !machine.is_empty() {
         left.push(Span::styled(format!(" · on {machine}"), th.dim()));
     }

@@ -1404,7 +1404,7 @@ impl App {
             .flatten()
             .map(|m| {
                 let id = s(m, "id").to_owned();
-                let name = if s(m, "name").is_empty() { id.clone() } else { s(m, "name").to_owned() };
+                let name = machine_name(m, &id);
                 (id, name, s(m, "state").to_owned())
             })
             .collect();
@@ -1934,4 +1934,14 @@ impl App {
         }
         Vec::new()
     }
+}
+
+/// A machine's name in the TUI: a sandbox's machine row is named after its task, and the wisp in it calls itself This
+/// computer, so it says Sandbox and where (the GUI's Run on pill, *Sandbox · sbx*); any other by its own name.
+pub(crate) fn machine_name(m: &Value, id: &str) -> String {
+    if !s(m, "sandbox").is_empty() {
+        let at = s(m, "destination");
+        return if at.is_empty() || at == "grid" { "Sandbox".to_owned() } else { format!("Sandbox · {at}") };
+    }
+    if s(m, "name").is_empty() { id.to_owned() } else { s(m, "name").to_owned() }
 }
