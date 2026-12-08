@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.0.0-alpha.32] - 2026-12-08
+
 ### Added
 
 - **Reorder tasks to put them first in Needs you, Working, Scheduled and For later (GUI and TUI).** Drag rows inside
