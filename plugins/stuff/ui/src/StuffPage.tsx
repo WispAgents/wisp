@@ -51,7 +51,7 @@ function BrowserPage(props: { readonly client: PluginClient }): JSX.Element {
   const st = stuffState(c);
   // Design mode on (wisp.terminal's `terminal.design`, ADR-0182): apps offer Edit in Design mode
   const designRow = useSignal(c.entities.row<SettingRow>('setting', entityKey(c.home, 'terminal.design')));
-  const design = (): boolean => designRow()?.value === true;
+  const design = (): boolean => designRow()?.value !== false; // unset: on (its declared default)
   // where an app can be published: the grids this computer is on (none: no Publish)
   c.run(publishTargets, { peer: c.home }).then(
     (ts) => st.setPublishTo(ts.map((x) => x.host).filter(Boolean)),

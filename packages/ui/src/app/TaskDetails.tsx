@@ -60,6 +60,16 @@ export interface TaskDetailsProps {
     /** a click copies `text` (the worktree's path) and says `done` over the chip for a moment */
     readonly copy?: { readonly text: string; readonly done: string };
   } | undefined;
+  /** what the task changed, under the branch and before the usage (Changes +n −n): a click opens the Changes pane. It
+   *  left the head, where it crowded Design (owner 2026-12-09). Additive. */
+  readonly changes?: {
+    readonly label: string;
+    readonly title: string;
+    readonly figures?: { readonly plus: string; readonly minus: string };
+    /** the Changes pane is open */
+    readonly on?: boolean;
+    readonly onOpen: () => void;
+  } | undefined;
   /** the machine it runs on (this computer, a peer, a sandbox), over the branch. Additive. */
   readonly machine?: { readonly name: string; readonly icon: IconName; readonly title?: string };
   /**
@@ -187,7 +197,7 @@ export function TaskDetails(props: TaskDetailsProps): JSX.Element {
         </span>
         </Show>
       </div>
-      <Show when={props.branch || props.machine}>
+      <Show when={props.branch || props.machine || props.changes}>
         <div data-kit="it-meta">
           <Show when={props.machine}>
             {(m) => (
@@ -200,6 +210,21 @@ export function TaskDetails(props: TaskDetailsProps): JSX.Element {
           </Show>
           <Show when={props.branch}>
             {(b) => <BranchChip {...b()} />}
+          </Show>
+          <Show when={props.changes}>
+            {(c) => (
+              <button type="button" data-kit="m-where" data-part="split.changes" aria-pressed={c().on === true} title={c().title} onClick={() => c().onOpen()}>
+                <Icon name="file" />
+                <span>{c().label}</span>
+                <Show when={c().figures}>
+                  {(f) => (
+                    <span data-kit="ha-figs">
+                      <span data-kit="plus">{f().plus}</span> <span data-kit="minus">{f().minus}</span>
+                    </span>
+                  )}
+                </Show>
+              </button>
+            )}
           </Show>
         </div>
       </Show>

@@ -383,7 +383,7 @@ export function useTaskPage(props: { readonly id: string; readonly onBack?: () =
   // the head's bar, its More menu and the task keys (task-actions.ts)
   const { more, onMore, headBar } = useTaskActions({
     shell, t, key, bare, peer, run, clients, row, sessions, nav, phoneBar, busyNow, lastTurn, canRollback, forLaterNow, canSaveForLater,
-    compactOffer, hasPr, toShip, diff, harnessName, stepsShown, steps, stepTo, input: r.input, scrollCtrl: () => scrollCtrl, markDone, reopen,
+    compactOffer, hasPr, harnessName, stepsShown, steps, stepTo, input: r.input, scrollCtrl: () => scrollCtrl, markDone, reopen,
     next, ship, side, sideNewest, takeOver, startRename, openFind, openFork, openRerun, toggleTranscript, setTaskTranscript, setOpenTurn,
     setDetailsOpen, setRestoreAsk, zen, toggleZen,
   });
@@ -398,7 +398,7 @@ export function useTaskPage(props: { readonly id: string; readonly onBack?: () =
     setNotesOpen, whyFor, setWhyFor, rate, leave, showStream, stepsShown, fold, showEarlier, onBodyScroll, opener, openTurn,
     openLedgerTurn, openOf, findEnvs, drawnRows, finding, copyTurn, findTurns, closeFind, goFind, chatStepsOf,
     ledger, nav, harnessView, clients, shellHome, attachmentUrl, projects, placeChips, side, sideNewest, openFork,
-    steps, stepTo, harnessName, setPaneWide, lastTurn, toggleTranscript, hasPr, diff, askStop, setStopAsk, stopping,
+    steps, stepTo, harnessName, setPaneWide, lastTurn, toggleTranscript, hasPr, diff, toShip, askStop, setStopAsk, stopping,
     setRestoreAsk, restoring, asks, more, onMore, headBar, unsent,
   };
 }

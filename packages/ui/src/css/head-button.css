@@ -1,11 +1,23 @@
-/* A plugin's button in the task's head (app/HeadButton.tsx, ADR-0182; loads with it): boxed like Ship, and pressed
-   while what it opens is open (Design mode's Design) */
+/* A plugin's button in the task's head (app/HeadButton.tsx, ADR-0182; loads with it): a ghost like the head's other
+   icons (no box: the owner's "not clean", 2026-12-08), filled while what it opens is open (Design mode's Design) */
 @layer kit {
-  [data-kit='head-act'][data-boxed] {
-    border: 1px solid var(--line-2);
-  }
-  [data-kit='head-act'][data-boxed][aria-pressed='true'] {
+  [data-kit='head-act'][data-ext][aria-pressed='true'] {
     background: var(--bg-2);
     color: var(--ink);
+  }
+  /* a folded head (the chat beside Design's stage): the panel toggle closes what the pressed button opened, the same
+     thing twice in the little room there is; the pressed button stays */
+  [data-kit='split-head'][data-fold][data-ext-on] [data-kit='head-btn'][data-side-toggle] {
+    display: none;
+  }
+  /* a narrow head (beside Design's stage): the task's dot keeps its round, and Ship, its words folded, is an icon like
+     its neighbours, no box (this sheet loads with Design's button, the head that gets that narrow) */
+  [data-kit='sh-row'] > [data-kit='q-dot'] {
+    flex: none;
+  }
+  @container pane (max-width: 720px) {
+    [data-kit='head-act'][data-a='ship'] {
+      border-color: transparent;
+    }
   }
 }
