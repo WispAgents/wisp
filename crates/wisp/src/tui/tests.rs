@@ -391,6 +391,24 @@ fn said(a: &mut App, text: &str) -> Vec<Effect> {
     a.key(key(KeyCode::Enter))
 }
 
+/// `/sandbox @aws-work fix it` on New task starts a sandbox launch (wisp.sandbox reads the @destination); a bare one asks
+/// for the task and sends nothing.
+#[test]
+fn slash_sandbox_on_new_task_starts_a_launch_with_its_destination() {
+    let mut a = opened();
+    a.focus = Zone::List;
+    a.key(ch('n'));
+    let fx = said(&mut a, "/sandbox @aws-work fix the flake");
+    let [Effect::Cmd { id, args, .. }] = fx.as_slice() else { panic!("{fx:?}") };
+    assert_eq!((id.as_str(), &args["prompt"]), ("sandbox.start", &json!("@aws-work fix the flake")));
+    assert_eq!(args["cwd"].as_str(), Some(a.launch_cwd().as_str()), "where a new task would start");
+    assert!(args["id"].as_str().unwrap().starts_with("tui-"));
+    let again = said(&mut a, "/sandbox @aws-work fix the flake");
+    let [Effect::Cmd { args: second, .. }] = again.as_slice() else { panic!() };
+    assert_ne!(args["id"], second["id"], "each launch its own id: the same one is taken as a retried request");
+    assert!(said(&mut a, "/sandbox @aws-work").is_empty() && said(&mut a, "/sandbox").is_empty());
+}
+
 /// /stop stopped at once too: it goes through the same question.
 #[test]
 fn slash_stop_asks_first() {

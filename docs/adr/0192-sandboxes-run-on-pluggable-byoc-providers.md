@@ -618,3 +618,33 @@ doesn't run on), built after reading sbx 0.55's real output on this Mac.
   status, a `claude` kit sandbox made, the release fetched, `wisp serve` answering on its loopback port after its
   starter exited and past sbx's idle stop, listed and probed running, then torn down with its session ended. The
   released wisp in it (alpha.31) predates the sandbox gate and answers 403, so the claim waits on the next release.
+
+### How wave 4 is built (first part: everything but the GUI)
+
+The GUI (Settings' destinations, New task's Sandbox pill) waits on the owner's pick among the mocks in
+`design/mockups/sandbox-destinations.html` (A, B, C; screenshots beside it), as every redesign does (D-0056). The rest
+needs no mock and lands first:
+
+- **`/sandbox @<dest> …` is read once, by wisp.sandbox:** `sandbox.start` and `sandbox.launch` take a prompt that
+  starts with `@<name>` (a destination's name, or `grid`) as naming its destination, unless the launch names one
+  already. New task, the TUI, the generated CLI and an agent's tool all reach it the same way; `@` followed by anything
+  else (an address, `@` alone) stays the prompt's.
+- **CLI:** `wisp sandbox dest ls | providers | add NAME PROVIDER [key=value…] | setup | refresh | test | default
+  NAME|grid|- | rm NAME [--yes] [--prune]`. `add` refuses a key written as `key=value` (it would stay in the shell's
+  history): each of the provider's secret fields is typed at a prompt that doesn't echo, or piped in (`KEY=value`
+  lines, or the one key's value alone). What `detect` found (a profile, a project) fills in what wasn't typed. `--yes`
+  on `add` sets it up at once; on `rm` it deletes its sandboxes too, and `--prune` takes away what its setup made.
+- **TUI:** `/sandbox [@destination] what to do` on New task starts a launch (`sandbox.start`, a launch id of its own
+  each time); the destination picker follows the GUI's pick.
+- **`wisp.yml`:** the `sandbox_destination` kind (`sandbox_destinations:`): `provider`, `config` (the provider's
+  non-secret fields), `secrets` (each `${secret:NAME}` only: a key written out, or one under `config`, is refused
+  before anything runs), `agents`, `maxSandboxes`, `maxLifetimeHours`. Applied through `sandbox.dest.add` and
+  `sandbox.dest.remove`, so agents can't apply one. The references are kept beside the config (`refs`, names only), so
+  `wisp export` gives back `${secret:NAME}` and a plan of the same file is unchanged; a key dropped from `secrets` is
+  taken out of secrets.json. The kind is sensitive; the plan says a new destination bills the account and names an
+  image change (`wisp_apply_requires_confirmation_when_a_destinations_image_changes`). The default destination is the
+  `sandbox.defaultDestination` setting, declared as any setting is.
+- **Run for real** on a scratch wisp with sbx: `dest providers` (sbx found), `add`/`setup`/`test`/`default`/`ls`/`rm`;
+  an AWS destination's keys piped in landed in secrets.json only (never `wisp.db`) and left with `rm`; `wisp.yml`
+  plan, apply, export, re-plan unchanged, an image change named, a literal key refused; `wisp sandbox launch "@nope …"`
+  refused by name and `"@mac …"` routed to the sbx destination.

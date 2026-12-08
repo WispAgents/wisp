@@ -1174,6 +1174,26 @@ impl App {
         vec![Effect::Send { task, text, attachments, mode, queue, local, agent }]
     }
 
+    /// `/sandbox [@destination] what to do` on New task: a sandbox of its own (ADR-0192: wisp.sandbox reads the
+    /// @destination, as from every frontend); the task shows in the list once it started there.
+    fn start_sandbox(&mut self, args: &str) -> Vec<Effect> {
+        if args.is_empty() || args.starts_with('@') && !args.trim_start_matches('@').contains(char::is_whitespace) {
+            self.toast("/sandbox [@destination] what the task is", true);
+            return Vec::new();
+        }
+        self.n += 1;
+        let mut a = json!({ "id": format!("tui-{:x}-{}", self.now, self.n), "prompt": args });
+        let cwd = self.launch_cwd();
+        if !cwd.is_empty() {
+            a["cwd"] = json!(cwd);
+        }
+        if !self.launch_agent.is_empty() {
+            a["agent"] = json!(self.launch_agent);
+        }
+        self.toast("Preparing the sandbox…", false);
+        vec![Effect::Cmd { id: "sandbox.start".into(), args: a, then: Then::Nothing }]
+    }
+
     /// `/btw …`, `/fork`, `/stop`, or `/<catalogue command> [json args]` (the open task's id by default).
     fn slash(&mut self, rest: &str, task: Option<&str>) -> Option<Vec<Effect>> {
         let (word, args) = rest.split_once(char::is_whitespace).map_or((rest, ""), |(w, a)| (w, a.trim()));
@@ -1191,6 +1211,7 @@ impl App {
                 }
                 Effect::Cmd { id: "runtime.btw".into(), args: json!({ "id": id, "question": args }), then: Then::Btw(id.to_owned()) }
             }
+            "sandbox" if task.is_none() => return Some(self.start_sandbox(args)),
             "fork" => Effect::Cmd { id: "runtime.fork".into(), args: json!({ "id": id }), then: Then::Nothing },
             "stop" => return Some(self.ask_stop()),
             "help" => {
@@ -1376,7 +1397,7 @@ impl App {
 
     fn picker(&mut self, f: For) -> Vec<Effect> {
         let items: Vec<Item> = if f == For::Slash {
-            ["btw", "fork", "stop", "help"]
+            ["btw", "fork", "stop", "sandbox", "help"]
                 .iter()
                 .map(|c| Item { label: (*c).to_owned(), kind: "wisp".into(), pick: Pick::Insert(format!("/{c} ")) })
                 .chain(super::commands::items(&self.cat, true))

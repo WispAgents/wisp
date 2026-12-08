@@ -194,8 +194,24 @@ async fn update(l: &Launches, id: &str, fields: Value) {
     put(l, row).await;
 }
 
+/// `/sandbox @aws-work fix it`: a prompt that names its destination first (New task, the TUI, an agent's tool all say it
+/// the same way) has it taken out and set, unless the launch names one already.
+pub(crate) fn named(a: &mut api::LaunchArgs) -> Result<()> {
+    if a.destination.is_none()
+        && let Some((name, rest)) = core::dest::at_destination(&a.prompt)
+    {
+        if rest.is_empty() {
+            return Err(WireError::invalid("say what the task is"));
+        }
+        let (name, rest) = (name.to_owned(), rest.to_owned());
+        a.destination = Some(name);
+        a.prompt = rest;
+    }
+    Ok(())
+}
+
 /// `sandbox.start`: the row now, the launch behind it.
-pub async fn start(ctx: &Ctx, l: &Shared, a: api::StartArgs) -> Result<api::Empty> {
+pub async fn start(ctx: &Ctx, l: &Shared, mut a: api::StartArgs) -> Result<api::Empty> {
     if !valid_id(&a.id) {
         return Err(WireError::invalid("a launch's id is 1–64 letters, digits, - or _"));
     }
@@ -206,6 +222,7 @@ pub async fn start(ctx: &Ctx, l: &Shared, a: api::StartArgs) -> Result<api::Empt
         // the same launch asked again (a retried request): it's under way already
         return Ok(api::Empty {});
     }
+    named(&mut a.launch)?;
     let args = serde_json::to_value(&a.launch).map_err(|e| WireError::internal(e.to_string()))?;
     let row = json!({
         "id": a.id, "title": title_of(&a.launch), "state": "preparing", "step": "make", "error": null,

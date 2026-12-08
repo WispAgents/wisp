@@ -88,6 +88,7 @@ pub const HELP: &str = "usage:
   wisp machines|machine <verb>  your machines and this one: list, add, remove…   (wisp help machines)
   wisp spell|spells             spells are plugins: wisp plugin new|install
   wisp computer on|off|status   this computer on the grid, reachable from your other wisps   (on --grid <url>: signs in there first)
+  wisp sandbox dest ls|add|setup|test|default|rm   where sandboxes run on your own accounts (Docker, your cloud): keys typed hidden or piped, never arguments
   wisp --on <machine> …         run any command on that machine (wisp ls --on studio, wisp \"task\" --on cloud)
   wisp desktop                  open the wisp app window
   wisp tui                      the terminal app: your tasks, a run live, the composer   (? lists its keys)

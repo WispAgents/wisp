@@ -19,6 +19,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   checked when they arrive. A sandbox can serve its own TLS, and wisp then trusts only that sandbox's certificate.
   A sandbox's wisp keeps other processes in the box out of its memory, and refuses to start without its claim
   (ADR-0192).
+- **Sandbox destinations from the command line and `wisp.yml` (off by default).** `wisp sandbox dest add|setup|test|ls|rm`
+  manages where sandboxes run on your own accounts (keys typed hidden or piped, never arguments), `sandbox_destinations:`
+  declares them in `wisp.yml` with `${secret:NAME}` keys, and `/sandbox @aws-work …` picks one from New task, the TUI or
+  an agent (ADR-0192).
 - **Sandboxes in Docker Sandboxes on this computer (off by default).** With `sandbox.byoc` on and Docker Sandboxes
   (`sbx`) signed in, add a Docker Sandboxes destination and `/sandbox` runs the task in a microVM on this computer,
   with none of this computer's files, skills or MCP servers in it (ADR-0192).

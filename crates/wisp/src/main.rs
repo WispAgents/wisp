@@ -39,6 +39,7 @@ mod plugin_cmd;
 mod presets;
 mod repo_cli;
 mod said;
+mod sandbox_dest_cli;
 mod scripted;
 mod secret_cli;
 mod self_name;
@@ -1365,7 +1366,10 @@ async fn areas(first: &str, p: &Parsed, o: &code::Opts, port: u16, cwd: &Path) -
             trigger_cli::run(&connect().await?, p, "crew", &cwd.display().to_string()).await?
         }
         "sandbox" | "sandboxes"
-            if matches!(o.words.first().map(String::as_str), None | Some("new" | "add" | "ls" | "list" | "rm" | "remove" | "delete")) =>
+            if matches!(
+                o.words.first().map(String::as_str),
+                None | Some("new" | "add" | "ls" | "list" | "rm" | "remove" | "delete" | "dest" | "destinations")
+            ) =>
         {
             cloud_cli::sandbox(&connect().await?, &o).await?
         }
