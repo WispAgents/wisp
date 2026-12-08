@@ -11,8 +11,9 @@ import { Area, ClientsProvider, type Clients } from '../slot.tsx';
 import { MainPane, SidePane, TaskView, homeLoaded, loadHome } from './Panes.tsx';
 import { TASK_PAGE_INPUTS, taskPagePreloads } from './warm-task.ts';
 import { Overlays } from './Overlays.tsx';
-import { Head, ListLoading, PickStripView, Rail, SidebarTop } from './Sidebar.tsx';
+import { Head, ListLoading, Rail, SidebarTop } from './Sidebar.tsx';
 const SidebarList = lazy(() => import('./SidebarFallback.tsx'));
+const PickStripView = lazy(() => import('./SidebarFallback.tsx').then((m) => ({ default: m.PickStripView })));
 import { crewTint, type TintMember } from './crew-tint.ts';
 import { pickHolds } from './crew-pick.ts';
 import { SESSION, type SessionRow } from '../rows.ts';
@@ -213,7 +214,9 @@ export function App(props: { readonly clients: Clients; readonly recent: Readabl
         list={
           <>
             {phone ? <PhoneListTop onNew={onNew} /> : <SidebarTop onNew={onNew} homeOn={homeOn()} />}
-            <PickStripView filter={filter} setFilter={setFilter} />
+            <Show when={filter().includes(',')}>
+              <PickStripView filter={filter} setFilter={setFilter} />
+            </Show>
             <Area input="shell.sidebar:list" loading={<ListLoading />} fallback={<SidebarList onNew={onNew} homeOn={homeOn()} filter={filter} />} />
           </>
         }

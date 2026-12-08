@@ -11,7 +11,8 @@ import type { ExtensionId, Json } from '@wisp/client';
 import type { PluginUiDef, ShellContext } from './contract.ts';
 import { defineView } from './define.ts';
 import { parseCompare } from './frame/runs-small.ts';
-import { parseFeedback } from './frame/feedback.ts';
+import { openFeedback, parseFeedback } from './frame/feedback.ts';
+import { rowMenuItems } from './frame/row-menu.ts';
 import { firstKeys } from './frame/launcher.ts';
 import { PROJECT_EDIT, PROJECT_REMOVE } from './frame/project-menu.ts';
 import { projectsNow } from './frame/project-switch.ts';
@@ -37,6 +38,8 @@ const paletteParams = (p: unknown): Json | undefined => {
 export function shellUi(ctx: ShellContext): PluginUiDef {
   return {
     id: 'shell',
+    // its entries in a task's row menu (v1 taskMenu), attached like any plugin's
+    extensions: rowMenuItems(ctx),
     views: [
       defineView({
         kind: 'shell.palette',

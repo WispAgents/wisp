@@ -4,9 +4,8 @@
 // from navigation; the rest (whose menu is open, the dialogs) is local to this list.
 
 import { createEffect, createMemo, createSignal, For, lazy, on, onCleanup, Show, untrack, type JSX } from 'solid-js';
-import { Button, ContextMenu, EmptyState, FoldHead, ProjectHead, Skeleton, Stack, VirtualList, feedDoneColumn, useDerived, useSignal, type MenuEntry } from '@wisp/ui';
+import { Button, ContextMenu, EmptyState, FoldHead, Skeleton, Stack, VirtualList, feedDoneColumn, useDerived, useSignal, type MenuEntry } from '@wisp/ui';
 import { listFace, shownLoaded } from '../model/list-face.ts';
-import type { ProjectColor } from '@wisp/tokens';
 import type { EntityKey } from '@wisp/client';
 import type { ExtensionProps } from '@wisp/shell/contract';
 import { flatOpen, flatten, foldedKeys, itemKey, sectionGroups, taskKeys, type Item } from '../model/flat.ts';
@@ -26,6 +25,7 @@ const DeleteDialog = lazy(() => import('./Dialogs.tsx').then((m) => ({ default: 
 const loadOther = (): Promise<typeof import('./OtherRows.tsx')> => import('./OtherRows.tsx');
 const GroupRow = lazy(() => loadOther().then((m) => ({ default: m.GroupRow })));
 const PlanRow = lazy(() => loadOther().then((m) => ({ default: m.PlanRow })));
+const ProjectGroupHead = lazy(() => loadOther().then((m) => ({ default: m.ProjectGroupHead })));
 
 /** px of a row not measured yet: three lines (title, what it's doing, where it runs) */
 export const ROW_ESTIMATE = 58;
@@ -283,14 +283,6 @@ function SectionHead(props: { readonly id: SectionId; readonly count: number; re
       {...(fresh() ? { badge: t('shell-list.section.new', { n: fresh() }) } : {})}
     />
   );
-}
-
-/** A project's line over its rows (several picked): its dot and name, from the list's projects. */
-function ProjectGroupHead(props: { readonly id: string }): JSX.Element {
-  const env = useEnv();
-  const projects = useSignal(env.model.projects);
-  const p = createMemo(() => projects().find((x) => x.id === props.id));
-  return <ProjectHead name={p()?.name ?? env.shell.t('shell-list.projects.other')} color={`pc-${p()?.color || 'slate'}` as ProjectColor} {...(p()?.path ? { title: p()?.path as string } : {})} />;
 }
 
 /** Pull to refresh (the phone apps): every computer reconnects now, skipping its backoff (ADR-0065 §4); the pull

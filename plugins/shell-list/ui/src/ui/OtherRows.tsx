@@ -1,8 +1,9 @@
 // The rows that aren't one task: a compare task's head (one launch on several harnesses, a row per
 // run under it), a plan that hasn't started (Scheduled), a draft (Drafts), and a section's heading.
 
-import { Show, type JSX } from 'solid-js';
-import { Button, Dot, FoldHead, Gap, Icon, IconButton, ListRow, Text, Time, futureLabel } from '@wisp/ui';
+import { createMemo, Show, type JSX } from 'solid-js';
+import { Button, Dot, FoldHead, Gap, Icon, IconButton, ListRow, ProjectHead, Text, Time, futureLabel, useSignal } from '@wisp/ui';
+import type { ProjectColor } from '@wisp/tokens';
 import { computed, type EntityKey, type ExtensionId, type Json } from '@wisp/client';
 import { orderIdOf } from '../model/order-read.ts';
 import type { Entry, SectionId } from '../model/sections.ts';
@@ -124,6 +125,14 @@ export function PlanRow(props: { readonly plan: Row<Plan>; readonly section?: Se
       onOpen={open}
     />
   );
+}
+
+/** A project's line over its rows (several picked): its dot and name, from the list's projects. */
+export function ProjectGroupHead(props: { readonly id: string }): JSX.Element {
+  const env = useEnv();
+  const projects = useSignal(env.model.projects);
+  const p = createMemo(() => projects().find((x) => x.id === props.id));
+  return <ProjectHead name={p()?.name ?? env.shell.t('shell-list.projects.other')} color={`pc-${p()?.color || 'slate'}` as ProjectColor} {...(p()?.path ? { title: p()?.path as string } : {})} />;
 }
 
 /** A section's heading: folds it, with its count, and For later's "2 new" from the crew. */

@@ -2,7 +2,7 @@
 // or the fallback's commands when shell-list fills `shell.sidebar:list`.
 import { For, Show, createMemo, createSignal, onCleanup, untrack, type JSX } from 'solid-js';
 import { ownerOf, type EntityKey } from '@wisp/client';
-import { EmptyState, Feed, FeedSection, TaskCard, useSignal } from '@wisp/ui';
+import { EmptyState, Feed, FeedSection, PickStrip, TaskCard, useSignal } from '@wisp/ui';
 import { useShell } from '../context.tsx';
 import { SESSION, type SessionRow } from '../rows.ts';
 import { usePluginClient } from '../slot.tsx';
@@ -10,7 +10,7 @@ import { routeOf, routeTip } from './auto.ts';
 import { forLater, isSaved, markRead, setState } from './commands.ts';
 import { defaultModelName, runModelWord } from './default-models.ts';
 import { harnessOf } from './harness.ts';
-import { parsePick, pickHas } from './project-pick.ts';
+import { parsePick, pickHas, pickOnly, pickRemove, pickValue, pickedProjects } from './project-pick.ts';
 import { useProjects } from './projects.ts';
 import { SECTIONS, crewOf, goalOf, longTime, overlapOf, projectOfRow, sectionOf, sessionKey, shortAgo, statusOf, type SectionId } from './rows-view.ts';
 import { rowSlots } from './slots.tsx';
@@ -23,6 +23,25 @@ interface CrewRow {
 
 function knownPick(value: string, projects: readonly { readonly id: string }[]): string[] {
   return parsePick(value, projects.length > 0 ? projects.map((p) => p.id) : undefined);
+}
+
+/** The strip over the list while several projects are picked (project-pick.ts): each a chip with its ×, then
+ *  Only <first> and All projects. Lazy-loaded so PickStrip stays off the first screen. */
+export function PickStripView(props: { readonly filter: () => string; readonly setFilter: (v: string) => void }): JSX.Element {
+  const shell = useShell();
+  const projects = useProjects(shell, usePluginClient('shell').home).list;
+  const picked = createMemo(() => pickedProjects(knownPick(props.filter(), projects()), projects()));
+  return (
+    <Show when={picked().length > 1}>
+      <PickStrip
+        label={shell.t('shell.pick.strip')}
+        chips={picked().map((p) => ({ id: p.id, name: p.name, color: p.color || 'slate', title: p.path, removeLabel: shell.t('shell.pick.leave', { name: p.name }) }))}
+        onRemove={(id) => props.setFilter(pickValue(pickRemove(picked().map((p) => p.id), id)))}
+        only={{ label: shell.t('shell.pick.only', { name: picked()[0]?.name ?? '' }), onClick: () => props.setFilter(pickValue(pickOnly(picked()[0]?.id ?? 'all'))) }}
+        all={{ label: shell.t('shell.side.all'), onClick: () => props.setFilter('all') }}
+      />
+    </Show>
+  );
 }
 
 export default function SidebarList(props: { readonly onNew: () => void; readonly homeOn: boolean; readonly filter: () => string }): JSX.Element {

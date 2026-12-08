@@ -10,9 +10,9 @@ import { openSwitcher } from './project-switch.ts';
 import { projectMenu } from './project-menu.ts';
 import { computerName, computersNow, openComputers } from './runon-switch.ts';
 import { ALL_COMPUTERS, hasComputerFilter, inComputer, knownComputer } from './computer-filter.ts';
-import { parsePick, pickLabel, pickOnly, pickRemove, pickValue, pickedProjects } from './project-pick.ts';
+import { parsePick, pickLabel, pickedProjects } from './project-pick.ts';
 import { displayCombo } from '../keys.ts';
-import { CrewRail, PickStrip, SidebarHead, Skeleton, SplitTop, Stack, useSignal, type MenuEntry, type ProjectChip, type RailMember, type SidebarHeadProps } from '@wisp/ui';
+import { CrewRail, SidebarHead, Skeleton, SplitTop, Stack, useSignal, type MenuEntry, type ProjectChip, type RailMember, type SidebarHeadProps } from '@wisp/ui';
 import { useShell } from '../context.tsx';
 import { SESSION, type SessionRow } from '../rows.ts';
 import { useHeadSlots } from './slots.tsx';
@@ -284,25 +284,6 @@ export function Head(props: { readonly filter: () => string; readonly setFilter:
 /** The pick, without ids of projects no longer there (once the projects have loaded). */
 function knownPick(value: string, projects: readonly { readonly id: string }[]): string[] {
   return parsePick(value, projects.length > 0 ? projects.map((p) => p.id) : undefined);
-}
-
-/** The strip over the list while several projects are picked (project-pick.ts): each a chip with its ×, then
- *  Only <first> and All projects. Shown over any list (the frame's or shell-list's). */
-export function PickStripView(props: { readonly filter: () => string; readonly setFilter: (v: string) => void }): JSX.Element {
-  const shell = useShell();
-  const projects = useProjects(shell, usePluginClient('shell').home).list;
-  const picked = createMemo(() => pickedProjects(knownPick(props.filter(), projects()), projects()));
-  return (
-    <Show when={picked().length > 1}>
-      <PickStrip
-        label={shell.t('shell.pick.strip')}
-        chips={picked().map((p) => ({ id: p.id, name: p.name, color: p.color || 'slate', title: p.path, removeLabel: shell.t('shell.pick.leave', { name: p.name }) }))}
-        onRemove={(id) => props.setFilter(pickValue(pickRemove(picked().map((p) => p.id), id)))}
-        only={{ label: shell.t('shell.pick.only', { name: picked()[0]?.name ?? '' }), onClick: () => props.setFilter(pickValue(pickOnly(picked()[0]?.id ?? 'all'))) }}
-        all={{ label: shell.t('shell.side.all'), onClick: () => props.setFilter('all') }}
-      />
-    </Show>
-  );
 }
 
 /** v1 .split-top: New task and My Stuff, over whichever list fills `shell.sidebar:list` (the frame's own, or
