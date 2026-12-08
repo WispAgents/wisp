@@ -2,16 +2,24 @@
 // ticking clock for the rows' times, and the list's own UI state (the row whose menu is open, the
 // rename and delete dialogs). A context, so a row needs no props beyond its key.
 
-import { createContext, useContext, type Accessor } from 'solid-js';
+import { createContext, useContext, type Accessor, type JSX } from 'solid-js';
 import type { EntityKey, PluginClient } from '@wisp/client';
 import type { HarnessUiDef, ShellContext } from '@wisp/shell/contract';
-import type { Translate } from '@wisp/ui';
+import type { ReorderAttrs, Translate } from '@wisp/ui';
 import type { ActionCtx } from '../actions.ts';
+import type { SectionId, Sections } from '../model/sections.ts';
 import type { ListModel } from '../state.ts';
 import type { MemberRow } from '../model/crew-face.ts';
 import type { RowContext } from '../model/row.ts';
-import type { Sections } from '../model/sections.ts';
 import type { Agent, Row } from '../types.ts';
+
+export type ActionsMod = typeof import('../actions.ts');
+export type SwipeRunMod = typeof import('./swipe-run.ts');
+
+export interface RowReorderMod {
+  readonly rowReorderAttrs: (env: ListEnv, section: SectionId | undefined, orderId: string) => ReorderAttrs | undefined;
+  readonly OrderButtons: (props: { readonly section: SectionId | undefined; readonly orderId: string }) => JSX.Element;
+}
 
 export interface ListEnv {
   readonly shell: ShellContext;
@@ -54,6 +62,14 @@ export interface ListEnv {
   readonly deleting: Accessor<EntityKey | undefined>;
   askRename(key: EntityKey | undefined): void;
   askDelete(key: EntityKey | undefined): void;
+  /** lazy desktop hover-only reorder controls & drag handlers (loaded after first screen; undefined on phone) */
+  readonly reorderMod?: Accessor<RowReorderMod | undefined>;
+  /** drag-to-reorder attrs for a row (reactive on sections + lazy module load; undefined on phone or before load) */
+  readonly rowReorder?: (section: SectionId | undefined, orderId: string) => ReorderAttrs | undefined;
+  /** run an action from actions.ts (preloaded right after first screen so clicks stay synchronous) */
+  act(fn: (m: ActionsMod) => void): void;
+  /** run a phone swipe action (preloaded right after first screen on phone) */
+  swipeAct(fn: (m: SwipeRunMod) => void): void;
 }
 
 export const Env = createContext<ListEnv>();

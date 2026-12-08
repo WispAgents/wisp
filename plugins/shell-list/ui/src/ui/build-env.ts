@@ -6,13 +6,13 @@ import { createEffect, createMemo, createSelector, createSignal, onCleanup } fro
 import { useSignal } from '@wisp/ui';
 import { ownerOf, waitingToSend, type EntityKey, type PluginClient } from '@wisp/client';
 import type { HarnessUiDef, ShellContext } from '@wisp/shell/contract';
-import { readOnOpen, type ActionCtx } from '../actions.ts';
+import type { ActionCtx } from '../actions.ts';
 import type { MemberRow } from '../model/crew-face.ts';
 import { flatten, taskKeys } from '../model/flat.ts';
 import { machineLabelKey } from '../model/machine.ts';
 import { modelOf } from '../state.ts';
 import { KIND, type Load } from '../types.ts';
-import type { ListEnv } from './env.ts';
+import type { ActionsMod, ListEnv, RowReorderMod, SwipeRunMod } from './env.ts';
 import { kitT } from './say.ts';
 import '../i18n/lazy.ts';
 
@@ -45,6 +45,27 @@ export function buildEnv(shell: ShellContext, client: PluginClient): ListEnv {
   scope.interval(TICK_MS, () => setNow(scope.timers.now()));
   const [menuFor, setMenuFor] = createSignal<EntityKey | undefined>(undefined);
   const [deleting, askDelete] = createSignal<EntityKey | undefined>(undefined);
+  const [reorderMod, setReorderMod] = createSignal<RowReorderMod | undefined>(undefined);
+  const swipes = shell.platform.phone;
+  let actionsMod: ActionsMod | undefined;
+  let swipeMod: SwipeRunMod | undefined;
+  const loadActions = (): Promise<ActionsMod> => (actionsMod ? Promise.resolve(actionsMod) : import('../actions.ts').then((m) => (actionsMod = m)));
+  const loadSwipe = (): Promise<SwipeRunMod> => (swipeMod ? Promise.resolve(swipeMod) : import('./swipe-run.ts').then((m) => (swipeMod = m)));
+  const warmAfter = (): void => {
+    void loadActions();
+    if (swipes) void loadSwipe();
+    else void import('./row-reorder.tsx').then(setReorderMod);
+  };
+  if (shell.afterFirstScreen) shell.afterFirstScreen(warmAfter);
+  else warmAfter();
+  const act = (fn: (m: ActionsMod) => void): void => {
+    if (actionsMod) fn(actionsMod);
+    else void loadActions().then(fn);
+  };
+  const swipeAct = (fn: (m: SwipeRunMod) => void): void => {
+    if (swipeMod) fn(swipeMod);
+    else void loadSwipe().then(fn);
+  };
   const open = createMemo(() => {
     const m = nav().main;
     return m.kind === 'task' ? (m.id as unknown as EntityKey) : undefined;
@@ -52,7 +73,6 @@ export function buildEnv(shell: ShellContext, client: PluginClient): ListEnv {
   const isOpen = createSelector(open);
   const isSelected = createSelector(selected);
   const split = createMemo(() => nav().layout === 'split');
-  const swipes = shell.platform.phone;
   // hoisted list-wide signals so mounted TaskRows don't each allocate 9+ useSignal bridges
   const picking = useSignal(shell.listSelect?.on ?? (() => false));
   const pickedKeys = useSignal(shell.listSelect?.keys ?? (() => [] as readonly string[]));
@@ -87,7 +107,12 @@ export function buildEnv(shell: ShellContext, client: PluginClient): ListEnv {
   const actions: ActionCtx = { client, t: shell.t, toast: shell.toast, now: () => scope.timers.now(), handOff };
   const sandbox = shell.t('shell-list.run.sandbox');
   const timeT = kitT(shell.t);
-  return {
+  // bitmask of orderable sections with >=2 rows so rowReorder only re-runs when a section crosses 1↔2
+  const orderable = createMemo(() => {
+    const s = sections();
+    return (s.needs.length >= 2 ? 1 : 0) | (s.working.length >= 2 ? 2 : 0) | (s.scheduled.length >= 2 ? 4 : 0) | (s.forLater.length >= 2 ? 8 : 0);
+  });
+  const env: ListEnv = {
     shell,
     client,
     model,
@@ -114,7 +139,7 @@ export function buildEnv(shell: ShellContext, client: PluginClient): ListEnv {
     openTask: (key) => {
       shell.selection.set(key);
       client.navigate({ t: 'openTask', id: key as never });
-      readOnOpen(actions, key);
+      act((m) => m.readOnOpen(actions, key));
     },
     menuFor,
     // a row's menu also makes it the keyboard's row (v1 feed.js contextmenu: setFocus, no scroll), so it shows as
@@ -133,5 +158,15 @@ export function buildEnv(shell: ShellContext, client: PluginClient): ListEnv {
     // the shell's one Rename task dialog (QA round 15 #2: the head and the row had two)
     askRename: (key) => key && client.navigate({ t: 'openOverlay', overlay: { kind: 'dialog', id: 'shell.rename' as never, params: { id: key } } }),
     askDelete: (key) => askDelete(() => key),
+    reorderMod,
+    rowReorder: (section, orderId) => {
+      const m = reorderMod();
+      if (!m || !section) return undefined;
+      void orderable();
+      return m.rowReorderAttrs(env, section, orderId);
+    },
+    act,
+    swipeAct,
   };
+  return env;
 }

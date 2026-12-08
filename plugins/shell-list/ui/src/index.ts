@@ -16,4 +16,5 @@ export default definePluginUi({
   id: 'wisp.shell-list',
   catalogue: CATALOGUE as Record<string, string>,
   extensions: [defineExtension({ id: 'shell-list.list', attachTo: { id: 'shell.sidebar:list' }, component: TaskList })],
+  later: () => import('./later.ts'),
 });

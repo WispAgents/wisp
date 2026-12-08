@@ -7,6 +7,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **Reorder tasks to put them first in Needs you, Working, Scheduled and For later (GUI and TUI).** Drag rows inside
+  each section or use the hover-only **Move to top**, **Move up** and **Move down** buttons on desktop (`⇧T`, `⌥↑`/`⌥↓`,
+  `⇧U` to reset; also in the row/long-press menu on desktop and phone, and `T`, `K`/`J` or `Alt-↑`/`Alt-↓`, `U` and
+  `Ctrl-K` in the TUI). Order syncs across computers via `runtime.taskOrder` and is ignored in **Done** and **Archived**.
 - **All computers in the TUI.** In Ctrl-K, `/machine` → *All computers* shows this computer's tasks and every linked
   machine's in one list, as the app does; a task on another machine says which first. Replying, stopping or marking
   one done goes to the machine it runs on; a new task starts on this computer.
@@ -18,8 +22,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **wisp for Chrome.** Point at anything on a web page (an element, an area or the whole page; the wisp button,
   ⌥⇧W or right-click) and start a task about it from wisp's own New task box, right beside what you picked: the
   agent gets the element's selector, HTML, styles and a screenshot. A card in the corner follows the task, opens it in
-  wisp, and can reload the page when it's done. Turn it on in Settings → Chrome, load `apps/chrome/dist` in Chrome,
-  and allow the browser once in wisp when it shows the same code.
+  wisp, and can reload the page when it's done. Turn it on in Settings → Chrome, add it from the
+  [Chrome Web Store](https://chromewebstore.google.com/detail/wisp-for-chrome/pnminmohebafbidjhichmlomijbphckd) (each
+  wisp release updates it there), and allow the browser once in wisp when it shows the same code.
 
 ### Changed
 

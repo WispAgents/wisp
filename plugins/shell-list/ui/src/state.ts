@@ -4,9 +4,11 @@
 // (project filter, folded sections). The shell keeps the recent tasks (⌃Tab) itself.
 
 import { computed, defineCommand, effect, entityKey, homeSetting, signal, untracked, type DeepReadonly, type EntityKey, type PeerId, type PluginClient, type PluginStore, type Readable, type Scope } from '@wisp/client';
-import { PROJECT_ORDER, parsePick, pickValue, projectList, projectOfRow, type ProjectView } from '@wisp/shell/pure';
+import { PROJECT_ORDER, TASK_ORDER, parsePick, pickValue, projectList, projectOfRow, type ProjectView } from '@wisp/shell/pure';
 import { reordered } from '@wisp/ui/pure';
+import { normalizeTaskOrder } from './model/order-read.ts';
 import { createPlacement } from './model/placement.ts';
+import { peekModel, registerModel } from './model-ref.ts';
 import { flatSession, LATER_TOPIC, listPlan } from './model/wire.ts';
 import { ALL, isForLater, needsYou, SECTION_IDS, type Filter, type SectionId, type Sections } from './model/sections.ts';
 import { KIND, type Agent, type MachineRef, type Plan, type Project, type Row, type Session, type SessionRow } from './types.ts';
@@ -32,6 +34,8 @@ export interface ListModel {
   readonly projects: Readable<readonly ProjectView[]>;
   /** drag a project into another place in your order */
   readonly reorderProjects: (id: string, before: string | undefined) => void;
+  /** your manual task order (`runtime.taskOrder`) across Needs you, Working, Scheduled and For later */
+  readonly taskOrder: Readable<readonly string[]>;
   readonly agents: Readable<ReadonlyMap<string, Row<Agent>>>;
   row(key: EntityKey): Readable<SessionRow | undefined>;
   setFilter(project: string): void;
@@ -64,15 +68,11 @@ function checkView(v: unknown): ViewState | undefined {
   return { filter: o['filter'], toggled };
 }
 
-// One model per plugin client: the list, the shortcuts and the palette meet here. A WeakMap, so a
-// client switched off (its scope disposed, dropped by the shell) takes its model with it.
-const MODELS = new WeakMap<PluginClient, ListModel>();
-
 export function modelOf(client: PluginClient): ListModel {
-  const had = MODELS.get(client);
+  const had = peekModel(client);
   if (had) return had;
   const m = createModel(client);
-  MODELS.set(client, m);
+  registerModel(client, m);
   return m;
 }
 
@@ -173,6 +173,8 @@ function createModel(client: PluginClient): ListModel {
   // reload: the model is made once per client, so a home read here once kept the first computer's order)
   const homeOrder = homeSetting(client, PROJECT_ORDER);
   const projects = computed(() => projectList(projectRows(), homeOrder()));
+  const homeTaskOrder = homeSetting(client, TASK_ORDER);
+  const taskOrder = computed(() => normalizeTaskOrder(homeTaskOrder()));
   // a row from another wisp: which machine it is (a sandbox shows as Sandbox), from wisp.machines' rows
   const machineRows = client.entities.list<{ id: string; body?: { peer?: string | null; name?: string; data?: Record<string, unknown> } }>('machines_peer');
   const peerList = client.peers.list();
@@ -221,13 +223,13 @@ function createModel(client: PluginClient): ListModel {
   });
   const sections = computed(() => {
     const under = nested();
-    return filtered({ keys: keys(), rows: rows(), plans: plans(), filter: filterOf(view.value(), crew(), under), filterKey: `${picked()}|${crew() ?? ''}|${under?.join(',') ?? '-'}|${computer() ?? '*'}` });
+    return filtered({ keys: keys(), rows: rows(), plans: plans(), filter: filterOf(view.value(), crew(), under), filterKey: `${picked()}|${crew() ?? ''}|${under?.join(',') ?? '-'}|${computer() ?? '*'}`, order: taskOrder() });
   });
   // when unfiltered (the common case), reuse `sections()` directly instead of running a second 5k-row placement scan
   const everything = computed(() =>
     picked() === 'all' && crew() === undefined && nested() === undefined && computer() === undefined
       ? sections()
-      : unfiltered({ keys: keys(), rows: rows(), plans: plans(), filter: ALL, filterKey: 'all' }),
+      : unfiltered({ keys: keys(), rows: rows(), plans: plans(), filter: ALL, filterKey: 'all', order: taskOrder() }),
   );
   const needsCount = computed(() => everything().needs.filter((e) => (e.kind === 'task' ? needsYou(e.s) : e.kind === 'group' && e.runs.some((r) => needsYou(r.s)))).length);
   const agentList = client.entities.list<Agent>(KIND.agent);
@@ -248,6 +250,7 @@ function createModel(client: PluginClient): ListModel {
       );
       void client.run(setOrder, { peer: client.home, value }).catch(() => undefined);
     },
+    taskOrder,
     agents,
     row: (key) => {
       const r = client.entities.row<Session>(KIND.session, key);

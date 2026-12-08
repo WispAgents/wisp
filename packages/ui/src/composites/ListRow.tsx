@@ -46,7 +46,7 @@ export interface ListRowProps extends KitProps {
    *  line under it, beside the sub, so the title keeps the row's width. Default `line`: everything on one line. */
   readonly layout?: 'line' | 'feed';
   /** Dragging rows into your own order: `reorderable(list, id, ids, onReorder)` (v1 #772, the Projects list). */
-  readonly reorder?: ReorderAttrs;
+  readonly reorder?: ReorderAttrs | undefined;
   /** More part names for the row's elements, so a list keeps another contract's names too (v1's `card`,
    *  `card.title`… that `qa/parity.mjs` measures): `{ row: 'card', title: 'card.title' }`. Additive (2026-11-12). */
   readonly also?: Partial<Readonly<Record<RowPiece, string>>> | undefined;
@@ -316,9 +316,17 @@ function FeedRow(props: ListRowProps): JSX.Element {
       data-picking={flag(props.picked !== undefined)}
       data-picked={flag(props.picked)}
       aria-pressed={props.picked}
+      draggable={props.reorder?.draggable}
+      data-reorder={props.reorder?.['data-reorder']}
+      onDragStart={(e) => props.reorder?.onDragStart?.(e)}
+      onDragOver={(e) => props.reorder?.onDragOver?.(e)}
+      onDragLeave={(e) => props.reorder?.onDragLeave?.(e)}
+      onDrop={(e) => props.reorder?.onDrop?.(e)}
+      onDragEnd={() => props.reorder?.onDragEnd?.()}
       onClick={open}
       onKeyDown={(e) => {
-        if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return;
+        props.reorder?.onKeyDown?.(e);
+        if (e.defaultPrevented || e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return;
         e.preventDefault();
         open(new MouseEvent('click'));
       }}

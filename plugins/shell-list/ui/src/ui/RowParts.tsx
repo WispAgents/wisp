@@ -10,7 +10,6 @@ import type { EntityKey } from '@wisp/client';
 import { colorToken, type SessionRow } from '../types.ts';
 import { rowMark, type PillView, type RowView, type RunView, type SubView } from '../model/row.ts';
 import { crewFaceOf, type CrewFace } from '../model/crew-face.ts';
-import { toggleDone, toggleForLater } from '../actions.ts';
 import { say } from './say.ts';
 import { useEnv } from './env.ts';
 import '../i18n/lazy.ts';
@@ -239,12 +238,12 @@ export function Actions(props: { readonly k: EntityKey; readonly view: RowView; 
           part={'list.row.later card.quickLater' as `${string}.${string}`}
           pressed={props.view.quickLater === 'unsave'}
           label={t(props.view.quickLater === 'unsave' ? 'shell-list.quick.unsave' : 'shell-list.quick.save')}
-          onClick={() => toggleForLater(env.actions, props.k)}
+          onClick={() => env.act((m) => m.toggleForLater(env.actions, props.k))}
         />
       </Show>
       <Show when={props.view.quickDone !== 'none'}>
         <Show when={props.view.quickDone === 'show'} fallback={<Gap size="sm" />}>
-          <RowButton icon="done" tone="good" part={'list.row.done card.quickDone' as `${string}.${string}`} label={t('shell-list.quick.done')} onClick={() => toggleDone(env.actions, props.k)} />
+          <RowButton icon="done" tone="good" part={'list.row.done card.quickDone' as `${string}.${string}`} label={t('shell-list.quick.done')} onClick={() => env.act((m) => m.toggleDone(env.actions, props.k))} />
         </Show>
       </Show>
     </>
@@ -266,14 +265,14 @@ function SlotActions(props: { readonly k: EntityKey; readonly view: RowView; rea
           part={'list.row.later card.quickLater' as `${string}.${string}`}
           pressed={props.view.quickLater === 'unsave'}
           label={t(props.view.quickLater === 'unsave' ? 'shell-list.quick.unsave' : 'shell-list.quick.save')}
-          onClick={() => toggleForLater(env.actions, props.k)}
+          onClick={() => env.act((m) => m.toggleForLater(env.actions, props.k))}
         />
       </Show>
       <Show when={props.view.quickDone === 'show'}>
-        <RowButton slot={2} icon="done" tone="good" part={'list.row.done card.quickDone' as `${string}.${string}`} label={t('shell-list.quick.done')} onClick={() => toggleDone(env.actions, props.k)} />
+        <RowButton slot={2} icon="done" tone="good" part={'list.row.done card.quickDone' as `${string}.${string}`} label={t('shell-list.quick.done')} onClick={() => env.act((m) => m.toggleDone(env.actions, props.k))} />
       </Show>
       <Show when={props.view.quickDone === 'reopen'}>
-        <RowButton slot={2} icon="replay" part={'list.row.reopen' as `${string}.${string}`} label={t('shell-list.quick.reopen')} onClick={() => toggleDone(env.actions, props.k)} />
+        <RowButton slot={2} icon="replay" part={'list.row.reopen' as `${string}.${string}`} label={t('shell-list.quick.reopen')} onClick={() => env.act((m) => m.toggleDone(env.actions, props.k))} />
       </Show>
       <RowButton slot={3} icon="dots" part={'list.row.more' as `${string}.${string}`} label={t('shell-list.quick.more')} onClick={(el) => env.menuAt(props.k, el)} />
     </>

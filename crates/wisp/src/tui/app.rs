@@ -11,8 +11,8 @@ use serde_json::{Value, json};
 use wisp_tui_api::{Registry, Source, Theme};
 
 use super::composer::{Composer, Edit};
-use super::model::{Section, Tasks, Transcript, s};
-use super::palette::{Item, Palette, Pick, Scope};
+use super::model::{Section, TASK_ORDER, Tasks, Transcript, move_step, move_to_top, reset_order, s};
+use super::palette::{Item, OrderOp, Palette, Pick, Scope};
 
 /// The zone with the focus.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -166,6 +166,8 @@ pub enum Then {
     /// `e`'s Mark done or Reopen of this task: refused, its row goes back to what it was (the whole row: the mark
     /// took it out of For later too)
     StateSet(String, Value),
+    /// manual task order (`runtime.taskOrder`): refused, the list's order goes back to what it was
+    OrderSet(Vec<String>),
     /// `machines.list`: the machines the palette's `/machine` offers
     Machines,
 }
@@ -911,6 +913,12 @@ impl App {
             return Vec::new();
         }
         match k.code {
+            KeyCode::Up if k.modifiers.contains(KeyModifiers::ALT) => self.reorder_sel(OrderOp::Up),
+            KeyCode::Down if k.modifiers.contains(KeyModifiers::ALT) => self.reorder_sel(OrderOp::Down),
+            KeyCode::Char('K') => self.reorder_sel(OrderOp::Up),
+            KeyCode::Char('J') => self.reorder_sel(OrderOp::Down),
+            KeyCode::Char('T') => self.reorder_sel(OrderOp::Top),
+            KeyCode::Char('U') => self.reorder_sel(OrderOp::Reset),
             KeyCode::Down | KeyCode::Char('j') => self.moved(1),
             KeyCode::Up | KeyCode::Char('k') => self.moved(-1),
             KeyCode::Enter | KeyCode::Char('l') | KeyCode::Right => {
@@ -936,6 +944,33 @@ impl App {
             KeyCode::Char('e') => self.toggle_done(),
             _ => Vec::new(),
         }
+    }
+
+    /// Reorder the selected task within its orderable section (`Needs you`, `Working`, `Scheduled`, `For later`).
+    /// `Done` and `Archived` ignore manual order.
+    fn reorder_sel(&mut self, op: OrderOp) -> Vec<Effect> {
+        let Some(id) = self.sel.clone() else { return Vec::new() };
+        let Some(row) = self.tasks.rows.get(&id) else { return Vec::new() };
+        let sec = Section::of(row);
+        if !sec.is_orderable() {
+            return Vec::new();
+        }
+        let sec_ids: Vec<String> =
+            self.tasks.ordered(self.project.as_deref()).into_iter().filter(|(s, _, _)| *s == sec).map(|(_, tid, _)| tid.clone()).collect();
+        let live: BTreeSet<String> =
+            self.tasks.ordered(None).into_iter().filter(|(s, _, _)| s.is_orderable()).map(|(_, tid, _)| tid.clone()).collect();
+        let before = self.tasks.order.clone();
+        let next = match op {
+            OrderOp::Top => move_to_top(&before, &id, Some(&live)),
+            OrderOp::Up => move_step(&before, &sec_ids, &id, -1, Some(&live)),
+            OrderOp::Down => move_step(&before, &sec_ids, &id, 1, Some(&live)),
+            OrderOp::Reset => reset_order(&before, &id, Some(&live)),
+        };
+        if next == before {
+            return Vec::new();
+        }
+        self.tasks.order.clone_from(&next);
+        vec![Effect::Cmd { id: "settings.set".into(), args: json!({ "key": TASK_ORDER, "value": next }), then: Then::OrderSet(before) }]
     }
 
     /// The selected task has a turn running: its transcript says so, or (not loaded yet) its row.
@@ -1029,6 +1064,8 @@ impl App {
                 }
                 Vec::new()
             }
+            KeyCode::Up if k.modifiers.contains(KeyModifiers::ALT) => self.reorder_sel(OrderOp::Up),
+            KeyCode::Down if k.modifiers.contains(KeyModifiers::ALT) => self.reorder_sel(OrderOp::Down),
             KeyCode::Char('j') | KeyCode::Down => {
                 self.step(1);
                 Vec::new()
@@ -1065,6 +1102,8 @@ impl App {
             }
             KeyCode::Char('s') => self.ask_stop(),
             KeyCode::Char('e') => self.toggle_done(),
+            KeyCode::Char('T') => self.reorder_sel(OrderOp::Top),
+            KeyCode::Char('U') => self.reorder_sel(OrderOp::Reset),
             // Esc only ever goes back: stopping is `s`, and it asks
             KeyCode::Esc | KeyCode::Char('h') | KeyCode::Left => {
                 self.focus = Zone::List;
@@ -1244,6 +1283,25 @@ impl App {
             .map(|id| Item { label: s(&self.tasks.rows[&id], "title").to_owned(), kind: "task".into(), pick: Pick::OpenTask(id) })
             .collect();
         let mut items = tasks.clone();
+        if let Some(id) = self.sel.as_deref()
+            && let Some(row) = self.tasks.rows.get(id)
+            && Section::of(row).is_orderable()
+        {
+            let sec = Section::of(row);
+            let sec_ids: Vec<&String> =
+                self.tasks.ordered(self.project.as_deref()).into_iter().filter(|(s, _, _)| *s == sec).map(|(_, tid, _)| tid).collect();
+            let pos = sec_ids.iter().position(|x| x.as_str() == id);
+            if pos.is_some_and(|i| i > 0) {
+                items.push(Item { label: "Move task to top".into(), kind: "order".into(), pick: Pick::TaskOrder(OrderOp::Top) });
+                items.push(Item { label: "Move task up".into(), kind: "order".into(), pick: Pick::TaskOrder(OrderOp::Up) });
+            }
+            if pos.is_some_and(|i| i + 1 < sec_ids.len()) {
+                items.push(Item { label: "Move task down".into(), kind: "order".into(), pick: Pick::TaskOrder(OrderOp::Down) });
+            }
+            if self.tasks.order.iter().any(|x| x == id) {
+                items.push(Item { label: "Reset task order".into(), kind: "order".into(), pick: Pick::TaskOrder(OrderOp::Reset) });
+            }
+        }
         items.extend(self.reg.views.iter().map(|v| Item {
             label: v.title().to_owned(),
             kind: "view".into(),
@@ -1588,6 +1646,7 @@ impl App {
             Pick::Machine(id) => self.move_to_machine(id),
             Pick::AllComputers => self.move_to_all(),
             Pick::Project(id) => self.show_project(id),
+            Pick::TaskOrder(op) => self.reorder_sel(op),
             // completed in the palette, never picked
             Pick::Scope(_) => Vec::new(),
             // the command goes before what was written, which stays (set() emptied the draft, its pastes and images)
@@ -1832,7 +1891,7 @@ impl App {
     pub fn done(&mut self, then: Then, got: std::result::Result<Value, String>) -> Vec<Effect> {
         match (then, got) {
             // no agents list: New task offers Auto only
-            (Then::Nothing | Then::Answered | Then::StateSet(..), Ok(_)) | (Then::Agents, Err(_)) => {}
+            (Then::Nothing | Then::Answered | Then::StateSet(..) | Then::OrderSet(_), Ok(_)) | (Then::Agents, Err(_)) => {}
             // an answer refused (the ask changed: the run loop put it in plain words) is said, never sent again
             (Then::Nothing | Then::Catalogue | Then::Mentions(_) | Then::Answered, Err(e)) => self.toast(e, true),
             (Then::Btw(task), got) => self.btw_came(&task, got),
@@ -1895,6 +1954,10 @@ impl App {
                 let back = s(&before, "state") != "done";
                 self.tasks.rows.insert(id, before);
                 self.toast(format!("{}: {e}", if back { "Not marked done" } else { "Not reopened" }), true);
+            }
+            (Then::OrderSet(before), Err(e)) => {
+                self.tasks.order = before;
+                self.toast(format!("Order not saved: {e}"), true);
             }
             (Then::Stopped(id), got) => {
                 self.stopping.retain(|x| *x != id);

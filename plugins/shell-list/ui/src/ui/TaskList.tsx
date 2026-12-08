@@ -3,28 +3,29 @@
 // Server data comes from the entity store through the model's memoised sections; what's open comes
 // from navigation; the rest (whose menu is open, the dialogs) is local to this list.
 
-import { createEffect, createMemo, createSignal, For, on, onCleanup, Show, untrack, type JSX } from 'solid-js';
-import { Button, ContextMenu, EmptyState, ProjectHead, Skeleton, Stack, VirtualList, feedDoneColumn, useDerived, useSignal, type MenuEntry } from '@wisp/ui';
+import { createEffect, createMemo, createSignal, For, lazy, on, onCleanup, Show, untrack, type JSX } from 'solid-js';
+import { Button, ContextMenu, EmptyState, FoldHead, ProjectHead, Skeleton, Stack, VirtualList, feedDoneColumn, useDerived, useSignal, type MenuEntry } from '@wisp/ui';
 import { listFace, shownLoaded } from '../model/list-face.ts';
 import type { ProjectColor } from '@wisp/tokens';
 import type { EntityKey } from '@wisp/client';
-import type { ExtensionProps, ResolvedExtension } from '@wisp/shell/contract';
-import { copyId, setUnread, toggleArchived, toggleDone, toggleForLater, togglePin } from '../actions.ts';
+import type { ExtensionProps } from '@wisp/shell/contract';
 import { flatOpen, flatten, foldedKeys, itemKey, sectionGroups, taskKeys, type Item } from '../model/flat.ts';
-import { pickOf } from '../model/sections.ts';
+import { freshForLater, pickOf, type Entry, type SectionId } from '../model/sections.ts';
 import { createPull } from '../model/pull.ts';
 import { anyShowsDone } from '../model/row.ts';
-import { flatSession } from '../model/wire.ts';
 import { useShell } from '../shell.ts';
-import { KIND, type Session, type SessionRow } from '../types.ts';
+import type { SessionRow } from '../types.ts';
 import { buildEnv } from './build-env.ts';
-import { DeleteDialog } from './Dialogs.tsx';
 import { Env, useEnv, type ListEnv } from './env.ts';
-import { GroupRow, PlanRow, SectionHead } from './OtherRows.tsx';
 import { revealIn } from './reveal.ts';
 import { Slot, hasExtensions } from './Slot.tsx';
 import { TaskRow } from './TaskRow.tsx';
 import '../i18n/lazy.ts';
+
+const DeleteDialog = lazy(() => import('./Dialogs.tsx').then((m) => ({ default: m.DeleteDialog })));
+const loadOther = (): Promise<typeof import('./OtherRows.tsx')> => import('./OtherRows.tsx');
+const GroupRow = lazy(() => loadOther().then((m) => ({ default: m.GroupRow })));
+const PlanRow = lazy(() => loadOther().then((m) => ({ default: m.PlanRow })));
 
 /** px of a row not measured yet: three lines (title, what it's doing, where it runs) */
 export const ROW_ESTIMATE = 58;
@@ -177,7 +178,7 @@ function ListBody(): JSX.Element {
       >
         <ContextMenu
           items={menu()}
-          onSelect={(v) => pick(env, v, plugins())}
+          onSelect={(v) => rowMenu()?.pick(env, v, plugins())}
           onWarm={loadMenu}
           // the phone apps: Select first in a row's long-press menu enters the list's selection mode with that row
           {...(env.swipes && env.shell.listSelect && { onSelectMode: () => env.shell.listSelect?.start(env.menuFor()) })}
@@ -209,7 +210,9 @@ function ListBody(): JSX.Element {
           </VirtualList>
         </ContextMenu>
       </Show>
-      <DeleteDialog />
+      <Show when={env.deleting()}>
+        <DeleteDialog />
+      </Show>
     </Stack>
   );
 }
@@ -244,13 +247,14 @@ function ItemView(props: { readonly item: Item }): JSX.Element {
       return <SectionHead id={h().id} count={h().count} open={h().open} />;
     }
     case 'entry': {
+      const sec = (): SectionId | undefined => (props.item as Extract<Item, { t: 'entry' }>).section;
       switch (first.entry.kind) {
         case 'task':
-          return <TaskRow k={first.entry.key} />;
+          return <TaskRow k={first.entry.key} section={sec()} />;
         case 'group':
-          return <GroupRow entry={(props.item as Extract<Item, { t: 'entry' }>).entry as Extract<Extract<Item, { t: 'entry' }>['entry'], { kind: 'group' }>} />;
+          return <GroupRow entry={(props.item as Extract<Item, { t: 'entry' }>).entry as Extract<Extract<Item, { t: 'entry' }>['entry'], { kind: 'group' }>} section={sec()} />;
         case 'plan':
-          return <PlanRow plan={((props.item as Extract<Item, { t: 'entry' }>).entry as Extract<Extract<Item, { t: 'entry' }>['entry'], { kind: 'plan' }>).plan} />;
+          return <PlanRow plan={((props.item as Extract<Item, { t: 'entry' }>).entry as Extract<Extract<Item, { t: 'entry' }>['entry'], { kind: 'plan' }>).plan} section={sec()} />;
       }
       return null;
     }
@@ -264,46 +268,29 @@ function ItemView(props: { readonly item: Item }): JSX.Element {
   }
 }
 
+/** A section's heading: folds it, with its count, and For later's "2 new" from the crew. */
+function SectionHead(props: { readonly id: SectionId; readonly count: number; readonly open: boolean; readonly entries?: readonly Entry[] }): JSX.Element {
+  const env = useEnv();
+  const t = env.shell.t;
+  const fresh = (): number => (props.id === 'forLater' ? freshForLater(props.entries ?? env.sections()[props.id]) : 0);
+  return (
+    <FoldHead
+      part={`list.section.${props.id} section.heading`}
+      title={t(`shell-list.section.${props.id}`)}
+      count={props.count}
+      open={props.open}
+      onToggle={() => env.model.toggleSection(props.id)}
+      {...(fresh() ? { badge: t('shell-list.section.new', { n: fresh() }) } : {})}
+    />
+  );
+}
+
 /** A project's line over its rows (several picked): its dot and name, from the list's projects. */
 function ProjectGroupHead(props: { readonly id: string }): JSX.Element {
   const env = useEnv();
   const projects = useSignal(env.model.projects);
   const p = createMemo(() => projects().find((x) => x.id === props.id));
   return <ProjectHead name={p()?.name ?? env.shell.t('shell-list.projects.other')} color={`pc-${p()?.color || 'slate'}` as ProjectColor} {...(p()?.path ? { title: p()?.path as string } : {})} />;
-}
-
-const sessionOf = (env: ListEnv, key: EntityKey): Session | undefined => env.client.entities.peek<Session>(KIND.session, key) as Session | undefined;
-
-/** A choice in the row menu. */
-function pick(env: ListEnv, value: string, plugins: readonly ResolvedExtension[]): void {
-  const key = env.menuFor();
-  const s = key === undefined ? undefined : sessionOf(env, key);
-  if (!key || !s) return;
-  const a = env.actions;
-  switch (value) {
-    case 'open':
-      return env.openTask(key);
-    case 'rename':
-      return env.askRename(key);
-    case 'copy-id':
-      return void copyId(a, key, (text) => env.shell.platform.copy(text));
-    case 'later':
-      return toggleForLater(a, key);
-    case 'pin':
-      return togglePin(a, key);
-    case 'read':
-      return setUnread(a, key, !s.unread);
-    case 'done':
-      return toggleDone(a, key);
-    case 'archive':
-      return toggleArchived(a, key);
-    case 'delete':
-      return env.askDelete(key);
-    default: {
-      const x = plugins.find((p) => `x:${p.id}` === value);
-      x?.def.bar?.select?.({ client: env.client, config: x.config, session: () => ({ ...flatSession(s), id: key }) });
-    }
-  }
 }
 
 /** Pull to refresh (the phone apps): every computer reconnects now, skipping its backoff (ADR-0065 §4); the pull

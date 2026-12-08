@@ -7,9 +7,9 @@ import { FeedItem, LazySwipe, ListRow, useSignal, type SwipeDir, type SwipeSide 
 import type { EntityKey } from '@wisp/client';
 import { agentName, RAW, rowLines, rowView, secondLine } from '../model/row.ts';
 import { actionFor, type SwipeKind } from '../model/swipe.ts';
+import type { SectionId } from '../model/sections.ts';
 import type { SessionRow } from '../types.ts';
 import { useEnv } from './env.ts';
-import { runSwipe } from './swipe-run.ts';
 import { Actions, AheadTime, AgoTime, HarnessMark, Mark, Pills, RunLine, SubLine, subOf } from './RowParts.tsx';
 import { Slot } from './Slot.tsx';
 import '../i18n/lazy.ts';
@@ -21,6 +21,8 @@ export interface SwipeConfig {
 
 export interface TaskRowProps {
   readonly k: EntityKey;
+  /** section this row sits in (Needs you, Working, Scheduled, For later support drag & hover reorder; Done ignores it) */
+  readonly section?: SectionId | undefined;
   /** a run of a compare task, or a subagent under its lead: no swipe; a subagent has no quick actions */
   readonly nested?: 'run' | 'sub';
   /** the swipe's actions (a plugin may pick archive or delete) */
@@ -32,7 +34,7 @@ const DEFAULT_SWIPE: SwipeConfig = { left: 'later', right: 'done' };
 export function TaskRow(props: TaskRowProps): JSX.Element {
   const env = useEnv();
   const row = useSignal(env.model.row(props.k));
-  return <Show when={row()}>{(s) => <Body k={props.k} s={s()} nested={props.nested} swipe={props.swipe ?? DEFAULT_SWIPE} />}</Show>;
+  return <Show when={row()}>{(s) => <Body k={props.k} s={s()} section={props.section} nested={props.nested} swipe={props.swipe ?? DEFAULT_SWIPE} />}</Show>;
 }
 
 /** v1's PARTS for the task row's pieces (web/js/spell-schema.js: card, card.dot, card.title, …). */
@@ -41,7 +43,7 @@ const V1_ROW = { title: 'card.title', sub: 'card.sub', pills: 'card.side' } as c
 /** How many quick actions the row shows (Save for later, Mark done): its title makes room for them. */
 const quickCount = (v: { readonly quickLater: string; readonly quickDone: string }): 0 | 1 | 2 => ((v.quickLater !== 'gap' ? 1 : 0) + (v.quickDone === 'show' ? 1 : 0)) as 0 | 1 | 2;
 
-function Body(props: { readonly k: EntityKey; readonly s: SessionRow; readonly nested: 'run' | 'sub' | undefined; readonly swipe: SwipeConfig }): JSX.Element {
+function Body(props: { readonly k: EntityKey; readonly s: SessionRow; readonly section: SectionId | undefined; readonly nested: 'run' | 'sub' | undefined; readonly swipe: SwipeConfig }): JSX.Element {
   const env = useEnv();
   const t = env.shell.t;
   const open = (): boolean => env.isOpen(props.k);
@@ -86,7 +88,7 @@ function Body(props: { readonly k: EntityKey; readonly s: SessionRow; readonly n
     return a ? { label: t(a.label), icon: a.icon, tone: a.tone } : undefined;
   };
   // the side's action, as the menu runs it; Delete task asks first (swipe-run.ts)
-  const swiped = (dir: SwipeDir): void => runSwipe(dir === 'left' ? props.swipe.left : props.swipe.right, env, props.k);
+  const swiped = (dir: SwipeDir): void => env.swipeAct((m) => m.runSwipe(dir === 'left' ? props.swipe.left : props.swipe.right, env, props.k));
   const list = (): JSX.Element => (
     <ListRow
       layout="feed"
@@ -135,7 +137,15 @@ function Body(props: { readonly k: EntityKey; readonly s: SessionRow; readonly n
         </>
       }
       time={view().time.kind === 'ahead' ? <AheadTime view={view()} /> : <AgoTime view={view()} />}
-      actions={props.nested === 'sub' ? undefined : <Actions k={props.k} view={view()} hover={hover() ? <Slot input="shell.row:hover" session={session} layout="contents" /> : undefined} />}
+      actions={
+        props.nested === 'sub' ? undefined : (
+          <>
+            <Actions k={props.k} view={view()} hover={hover() ? <Slot input="shell.row:hover" session={session} layout="contents" /> : undefined} />
+            {props.nested ? undefined : env.reorderMod?.()?.OrderButtons({ section: props.section, orderId: props.s.id })}
+          </>
+        )
+      }
+      reorder={props.nested ? undefined : env.rowReorder?.(props.section, props.s.id)}
       quick={props.nested === 'sub' ? 0 : quickCount(view())}
       slots={!env.swipes && props.nested !== 'sub'}
       oneLine={knownOneLine()}

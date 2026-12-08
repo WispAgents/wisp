@@ -234,8 +234,18 @@ fn fold_config(app: &mut App, got: Vec<Got>) {
 fn fold_config_on(app: &mut App, on: Option<&str>, got: Vec<Got>) {
     for g in got {
         match g {
-            Got::Snapshot(rows) => app.tasks.projects.fold_on(on, Some(rows), Vec::new()),
-            Got::Ops(ops) => app.tasks.projects.fold_on(on, None, ops),
+            Got::Snapshot(rows) => {
+                if on.is_none() {
+                    app.tasks.fold_task_order(Some(&rows), &[]);
+                }
+                app.tasks.projects.fold_on(on, Some(rows), Vec::new());
+            }
+            Got::Ops(ops) => {
+                if on.is_none() {
+                    app.tasks.fold_task_order(None, &ops);
+                }
+                app.tasks.projects.fold_on(on, None, ops);
+            }
         }
     }
 }
