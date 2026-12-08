@@ -175,6 +175,16 @@ export const resumeCommand = defineCommand<{ id: string }, { command: string }>(
   pending: 'Copy resume command',
 });
 
+/** T with Settings → Take over in set to an app (v1 GET /sessions/:id/takeover): the conversation in that app, not
+ * the Terminal tab */
+export const takeOverInApp = defineCommand<{ id: string }, { app?: boolean }>({
+  id: 'runtime.terminal',
+  owner: (a) => a.id,
+  wire: (a) => ({ id: bare(a.id), app: true }),
+  optimistic: 'none',
+  pending: 'Open in',
+});
+
 /** Auto's rules as they are (`router.view`): Never pick reads the list it adds to. */
 export const autoRules = defineCommand<{ peer: string }, { settings?: { blocked?: string[] } }>({
   id: 'router.view',
