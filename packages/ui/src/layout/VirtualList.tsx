@@ -20,6 +20,11 @@ import { bindLater } from '../gestures/binders-part.ts';
 import { useGesture } from '../gestures/use.ts';
 import { useT } from '../core/i18n.tsx';
 
+export interface VirtualListScroll {
+  /** Scroll the list so row `index` is mounted in the viewport immediately. */
+  readonly scrollToIndex: (index: number) => void;
+}
+
 export interface VirtualListProps<T> extends KitProps, WithVars, Labelled {
   readonly items: readonly T[];
   /** A stable identity per row: the same key keeps the same DOM node. */
@@ -39,6 +44,8 @@ export interface VirtualListProps<T> extends KitProps, WithVars, Labelled {
   /** Called when a bottom-anchored list arrives at or leaves its tail (for a *Latest* pill). */
   readonly onTailChange?: (atTail: boolean) => void;
   readonly ref?: (el: HTMLDivElement) => void;
+  /** Imperative scroll control (scrollToIndex using the list's own OffsetIndex). Additive. */
+  readonly scrollRef?: (ctrl: VirtualListScroll) => void;
   /** the row at this index sits a list gap below the one before it (data-gap: v1 .f-list's 2px between two task rows). Additive (2026-11-12). */
   readonly gapBefore?: (index: number) => boolean | 'section';
   /** the row of what's open beside the list (`data-current` on it; v1 painted it unlike the others). Additive. */
@@ -224,6 +231,8 @@ interface Scroller {
   readonly boxed: (el: HTMLElement) => void;
   /** a phone's fling state (virtual-phone.ts) */
   readonly fling: Fling;
+  /** Scroll to row `index` immediately using the list's OffsetIndex and mount its window synchronously. */
+  readonly scrollToIndex: (index: number) => void;
 }
 
 /** Layout state for one measurement/item revision: incremental OffsetIndex + current estimate. */
@@ -259,6 +268,20 @@ function useScroller<T>(props: VirtualListProps<T>, layout: Accessor<LayoutState
   const scrollTo = (el: HTMLDivElement, y: number): void => {
     el.scrollTop = y;
     setScrollTop(el.scrollTop);
+  };
+  const scrollToIndex = (index: number): void => {
+    const el = box.el;
+    const { idx, est } = untrack(layout);
+    if (!el || index < 0 || index >= idx.length) return;
+    const view = el.clientHeight || untrack(viewportH);
+    const y = Math.min(Math.max(0, idx.offsetOf(index, est) - view / 2), Math.max(0, idx.total(est) - view));
+    anchor.at = undefined;
+    batch(() => {
+      setStep(0);
+      setScrollTop(y);
+    });
+    el.scrollTop = y;
+    remember(el.scrollTop);
   };
   // Geometry is read once, before the batch renders the new rows: a read after them would force a reflow on every
   // scroll frame (F-phone-8: 60 ms a frame on a 4× slowed phone with 4,000 tasks).
@@ -333,7 +356,7 @@ function useScroller<T>(props: VirtualListProps<T>, layout: Accessor<LayoutState
       if (el.clientHeight !== viewportH()) setViewportH(el.clientHeight);
     }
   };
-  return { attach: (el) => (box.el = el), boxEl: () => box.el, scrollTop, step, viewportH, onScroll, remember, boxed, fling };
+  return { attach: (el) => (box.el = el), boxEl: () => box.el, scrollTop, step, viewportH, onScroll, remember, boxed, fling, scrollToIndex };
 }
 
 export function VirtualList<T>(props: VirtualListProps<T>): JSX.Element {
@@ -445,6 +468,7 @@ export function VirtualList<T>(props: VirtualListProps<T>): JSX.Element {
         measured.observeBox(el);
         if (props.refresh) pullGesture(el);
         props.ref?.(el);
+        props.scrollRef?.({ scrollToIndex: scroller.scrollToIndex });
       }}
       id={props.id}
       role="list"

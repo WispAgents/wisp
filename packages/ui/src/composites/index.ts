@@ -1,5 +1,5 @@
 // Domain-neutral composites and the long-list primitives.
-export { VirtualList, Each, type VirtualListProps, type EachProps } from '../layout/VirtualList.tsx';
+export { VirtualList, Each, type VirtualListProps, type VirtualListScroll, type EachProps } from '../layout/VirtualList.tsx';
 export { PullRefresh, PULL_TICKS, pullAmount, type PullRefreshProps } from '../layout/PullRefresh.tsx';
 export { TAIL_SLACK, atTail, computeRange, offsets, type Range } from '../layout/virtual-math.ts';
 export { ListRow, RowButton, RowRun, feedDoneColumn, rowLines, type ListRowProps } from './ListRow.tsx';
