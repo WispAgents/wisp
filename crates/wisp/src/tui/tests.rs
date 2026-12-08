@@ -406,7 +406,9 @@ fn slash_sandbox_on_new_task_starts_a_launch_with_its_destination() {
     let again = said(&mut a, "/sandbox @aws-work fix the flake");
     let [Effect::Cmd { args: second, .. }] = again.as_slice() else { panic!() };
     assert_ne!(args["id"], second["id"], "each launch its own id: the same one is taken as a retried request");
-    assert!(said(&mut a, "/sandbox @aws-work").is_empty() && said(&mut a, "/sandbox").is_empty());
+    assert_eq!(said(&mut a, "/sandbox @aws-work"), []);
+    // alone: where a sandbox runs, to pick (slash_sandbox_alone_picks_where_sandboxes_run)
+    assert!(said(&mut a, "/sandbox").iter().any(|e| matches!(e, Effect::Cmd { id, .. } if id == "sandbox.info")));
 }
 
 /// /stop stopped at once too: it goes through the same question.
@@ -1639,7 +1641,7 @@ fn ctrl_k_slash_project_shows_one_project() {
     );
     a.listed(&[]);
     palette_query(&mut a, "/");
-    assert_eq!(palette_shown(&a), ["/task", "/machine", "/project"], "the scopes");
+    assert_eq!(palette_shown(&a), ["/task", "/machine", "/project", "/sandbox"], "the scopes");
     a.key(ch('p'));
     a.key(key(KeyCode::Tab));
     assert_eq!(palette_shown(&a), ["All projects", "api", "web"], "Tab completes /project");
@@ -1664,12 +1666,18 @@ fn ctrl_k_slash_project_shows_one_project() {
 fn ctrl_k_slash_machine_moves_the_tui() {
     let mut a = app();
     a.listed(&[]);
-    // the machines load the first time the palette opens
+    // the machines (and where a sandbox can run) load the first time the palette opens
     let fx = {
         let mut b = app();
         b.key(KeyEvent::new(KeyCode::Char('k'), KeyModifiers::CONTROL))
     };
-    assert_eq!(fx, vec![Effect::Cmd { id: "machines.list".into(), args: json!({}), then: Then::Machines }]);
+    assert_eq!(
+        fx,
+        vec![
+            Effect::Cmd { id: "machines.list".into(), args: json!({}), then: Then::Machines },
+            Effect::Cmd { id: "sandbox.info".into(), args: json!({}), then: Then::SandboxInfo }
+        ]
+    );
     palette_query(&mut a, "/machine ");
     a.done(Then::Machines, Ok(json!([{ "id": "m-box", "name": "box", "state": "online" }])));
     assert_eq!(palette_shown(&a), ["This computer", "box"], "the open palette gets them");
@@ -1683,4 +1691,36 @@ fn ctrl_k_slash_machine_moves_the_tui() {
     palette_query(&mut a, "/machine this");
     assert!(a.key(key(KeyCode::Enter)).contains(&Effect::Machine(None)));
     assert_eq!(a.machine, None);
+}
+
+/// `/sandbox` alone in New task's box opens Go to on where a sandbox runs (ADR-0192, the app's Run on): the grid and
+/// each destination; picking one names it on New task and sends `/sandbox …` there, unless the prompt names its own.
+#[test]
+fn slash_sandbox_alone_picks_where_sandboxes_run() {
+    let mut a = opened();
+    a.focus = Zone::List;
+    a.key(ch('n'));
+    let fx = said(&mut a, "/sandbox");
+    assert!(fx.iter().any(|e| matches!(e, Effect::Cmd { id, then: Then::SandboxInfo, .. } if id == "sandbox.info")), "{fx:?}");
+    let more = a.done(Then::SandboxInfo, Ok(json!({ "enabled": false, "destinations": ["mac", "aws"], "defaultDestination": "mac" })));
+    assert!(more.iter().any(|e| matches!(e, Effect::Cmd { id, then: Then::DestList, .. } if id == "sandbox.dest.list")), "{more:?}");
+    a.done(
+        Then::DestList,
+        Ok(json!({ "default": "mac", "destinations": [
+            { "name": "mac", "bootstrappedAt": 1, "active": 0, "maxSandboxes": 3, "default": true, "missing": false },
+            { "name": "aws", "bootstrappedAt": 1, "active": 1, "maxSandboxes": 5, "default": false, "missing": false },
+        ]})),
+    );
+    assert_eq!(palette_shown(&a), ["mac", "aws"], "no grid signed in: the destinations alone");
+    a.key(ch('a'));
+    a.key(ch('w'));
+    a.key(key(KeyCode::Enter));
+    assert_eq!(a.sandbox.picked.as_deref(), Some("aws"));
+    assert!(screen(&a, 120, 40).contains("Sandbox · aws"), "New task names it");
+    let fx = said(&mut a, "/sandbox fix the flaky test");
+    let [Effect::Cmd { args, .. }] = fx.as_slice() else { panic!("{fx:?}") };
+    assert_eq!(args["destination"], json!("aws"));
+    let fx = said(&mut a, "/sandbox @mac fix it");
+    let [Effect::Cmd { args, .. }] = fx.as_slice() else { panic!("{fx:?}") };
+    assert!(args.get("destination").is_none(), "the prompt's own @mac wins: {args}");
 }

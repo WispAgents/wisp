@@ -648,3 +648,29 @@ needs no mock and lands first:
   an AWS destination's keys piped in landed in secrets.json only (never `wisp.db`) and left with `rm`; `wisp.yml`
   plan, apply, export, re-plan unchanged, an image change named, a literal key refused; `wisp sandbox launch "@nope …"`
   refused by name and `"@mac …"` routed to the sbx destination.
+
+### How wave 4 is built (second part: the GUI and the TUI's pick, mock A)
+
+The owner picked mock A (2026-12-08): rows like Connectors, Add in a dialog, the Sandbox pill naming its destination.
+
+- **Settings → Sandboxes → Destinations** (`plugins/sandbox/ui/src/Destinations.tsx`), shown while `sandbox.byoc` is
+  on: the wisp Grid's row while this computer is signed in to one that makes sandboxes, then one row per destination
+  (its provider's mark, its name, a Default chip, provider · where · `n of max running`), **Set up** on one not set up,
+  and ⋯ for Set up again, Refresh image, Test, Make default (or stop being it) and Remove…. Make default and Remove
+  show at once and come back with why when refused; what Set up, Refresh and Test answer shows on the row, never only
+  in a toast. Remove asks first, says how many sandboxes go with it, and offers taking away what its setup made.
+- **Add destination** (`AddDestination.tsx`): the providers as tiles (what `detect` found on this computer first,
+  with what it found), then its name (the server's own rule, said before it's sent) and its fields, keys as password
+  fields that go out once in `sandbox.dest.add` and are dropped from the dialog once saved; Make a key when the
+  provider takes one; then Set up shows its steps. Back leaves nothing picked and nothing typed.
+- **New task:** `LaunchTargetDef` gains `choices`, `choicesTitle` and `choose` (additive, `@wisp/shell`): Run on lists a
+  plugin's place's choices under their own heading, and a pick picks both. wisp.sandbox lists the grid and each
+  destination under "Run the sandbox on" (default, `2 of 5`, not set up, its provider off; one that can't take a
+  sandbox is listed, not picked), and the pill reads "Sandbox · aws-work". The pick goes as the launch's
+  `destination` unless the prompt names its own (`@name …`). Only a handle loads with the first screen (`pick.ts`); the
+  rows and their words load after it (`pick-load.ts`), so the first-screen budget holds (172.9 of 173.0 KB br).
+- **TUI:** Ctrl-K's `/sandbox` scope (and `/sandbox` alone on New task) lists the same rows; the pick is kept, New
+  task's page names it, and `/sandbox …` sends it unless the prompt names its own.
+- **Run for real** in Chrome on a scratch wisp with Docker Sandboxes: the group (dark and light, 390 px), Add →
+  Docker Sandboxes → Set up's two real steps, Test's answer on the row, Remove, and a New task sent with Run on's pick
+  reaching the server as `destination: "sbx"`.

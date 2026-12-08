@@ -158,6 +158,9 @@ pub enum Then {
     StateSet(String, Value),
     /// `machines.list`: the machines the palette's `/machine` offers
     Machines,
+    /// `sandbox.info`, then `sandbox.dest.list`: where the palette's `/sandbox` can send a sandbox (ADR-0192)
+    SandboxInfo,
+    DestList,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -287,6 +290,8 @@ pub struct App {
     pub agents: Vec<(String, String)>,
     /// the New task page's agent: '' is Auto (wisp's default); Ctrl-A steps through `agents`
     pub launch_agent: String,
+    /// where `/sandbox` sends a sandbox (ADR-0192): the grid, the user's destinations, the one picked
+    pub sandbox: super::sandbox::SandboxPick,
     /// the same commands with their words and arguments, as the CLI types them (`commands.rs`, TRY-7)
     pub cat: wisp_cli_core::verbs::Catalogue,
     /// the `@` picker's items by kind (crew, machines, stuff, files)
@@ -372,6 +377,7 @@ impl App {
             cat: wisp_cli_core::verbs::Catalogue::default(),
             agents: Vec::new(),
             launch_agent: String::new(),
+            sandbox: super::sandbox::SandboxPick::default(),
             mentions: BTreeMap::new(),
             sending: Vec::new(),
             stopping: Vec::new(),
@@ -1177,7 +1183,10 @@ impl App {
     /// `/sandbox [@destination] what to do` on New task: a sandbox of its own (ADR-0192: wisp.sandbox reads the
     /// @destination, as from every frontend); the task shows in the list once it started there.
     fn start_sandbox(&mut self, args: &str) -> Vec<Effect> {
-        if args.is_empty() || args.starts_with('@') && !args.trim_start_matches('@').contains(char::is_whitespace) {
+        if args.is_empty() {
+            return self.sandbox_palette();
+        }
+        if args.starts_with('@') && !args.trim_start_matches('@').contains(char::is_whitespace) {
             self.toast("/sandbox [@destination] what the task is", true);
             return Vec::new();
         }
@@ -1189,6 +1198,9 @@ impl App {
         }
         if !self.launch_agent.is_empty() {
             a["agent"] = json!(self.launch_agent);
+        }
+        if let Some(d) = self.sandbox.destination_for(args) {
+            a["destination"] = json!(d);
         }
         self.toast("Preparing the sandbox…", false);
         vec![Effect::Cmd { id: "sandbox.start".into(), args: a, then: Then::Nothing }]
@@ -1265,12 +1277,41 @@ impl App {
             Scope { word: "task".into(), hint: "go to a task".into(), items: tasks },
             Scope { word: "machine".into(), hint: "switch computer".into(), items: self.machine_items() },
             Scope { word: "project".into(), hint: "show one project".into(), items: self.project_items() },
+            Scope { word: "sandbox".into(), hint: "where a sandbox runs".into(), items: self.sandbox.items() },
         ];
         self.overlay = Some(Overlay::Palette(Palette::new("Go to", items).scoped(scopes), For::Everything));
+        let mut fx = Vec::new();
         if self.machines.is_none() {
-            return vec![Effect::Cmd { id: "machines.list".into(), args: json!({}), then: Then::Machines }];
+            fx.push(Effect::Cmd { id: "machines.list".into(), args: json!({}), then: Then::Machines });
         }
-        Vec::new()
+        // once (it asks the grid); `/sandbox` alone asks again, so a destination added since shows there
+        if !self.sandbox.loaded {
+            fx.push(Effect::Cmd { id: "sandbox.info".into(), args: json!({}), then: Then::SandboxInfo });
+        }
+        fx
+    }
+
+    /// `/sandbox` alone in New task's box: Go to, on where a sandbox runs, asked afresh.
+    fn sandbox_palette(&mut self) -> Vec<Effect> {
+        let mut fx = self.palette();
+        if let Some(Overlay::Palette(p, _)) = &mut self.overlay {
+            p.query = "/sandbox ".into();
+            p.sel = 0;
+        }
+        if self.sandbox.loaded {
+            fx.push(Effect::Cmd { id: "sandbox.info".into(), args: json!({}), then: Then::SandboxInfo });
+        }
+        fx
+    }
+
+    /// The `/sandbox` scope's rows, again (its answer came while the palette was open).
+    fn sandbox_items_now(&mut self) {
+        let items = self.sandbox.items();
+        if let Some(Overlay::Palette(p, For::Everything)) = &mut self.overlay
+            && let Some(sc) = p.scopes.iter_mut().find(|sc| sc.word == "sandbox")
+        {
+            sc.items = items;
+        }
     }
 
     /// `/machine`'s rows: this computer, then the others, the one the TUI is on marked.
@@ -1555,6 +1596,14 @@ impl App {
             Pick::Setting(_) => self.open_view("settings"),
             Pick::Machine(id) => self.move_to_machine(id),
             Pick::Project(id) => self.show_project(id),
+            Pick::Destination(name) => {
+                match self.sandbox.pick(&name) {
+                    Some(why) => self.toast(why, true),
+                    None => self
+                        .toast(format!("New sandboxes run on {}", if name == super::sandbox::GRID { "wisp Grid" } else { &name }), false),
+                }
+                Vec::new()
+            }
             // completed in the palette, never picked
             Pick::Scope(_) => Vec::new(),
             // the command goes before what was written, which stays (set() emptied the draft, its pastes and images)
@@ -1808,6 +1857,19 @@ impl App {
             (Then::Machines, Ok(v)) => self.machines_came(&v),
             // no machines list: `/machine` offers this computer alone
             (Then::Machines, Err(_)) => self.machines = Some(Vec::new()),
+            (Then::SandboxInfo, Ok(v)) => {
+                let more = self.sandbox.info_came(&v);
+                self.sandbox_items_now();
+                if more {
+                    return vec![Effect::Cmd { id: "sandbox.dest.list".into(), args: json!({}), then: Then::DestList }];
+                }
+            }
+            (Then::DestList, Ok(v)) => {
+                self.sandbox.list_came(&v);
+                self.sandbox_items_now();
+            }
+            // no answer: `/sandbox` offers nothing to pick, and `/sandbox …` goes to the server's default
+            (Then::SandboxInfo | Then::DestList, Err(_)) => self.sandbox.loaded = true,
             (Then::Catalogue, Ok(v)) => self.catalogue_came(v),
             (Then::Mentions(kind), Ok(v)) => {
                 let items: Vec<Item> = v

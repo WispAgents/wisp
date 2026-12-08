@@ -40,7 +40,7 @@ const HomeAutoPop = lazy(() => import('./home-auto-pop.tsx'));
 import { defaultHarness, harnessOf } from './harness.ts';
 import { MAX_RUNNERS, newGroup, nextRun } from './runs-small.ts';
 import { barMode, firstRunTools, launcherFull, type BarMode } from './first-run.ts';
-import { sandboxPeers, targetValue, whereItems } from './where.ts';
+import { choiceGroups, sandboxPeers, targetValue, whereItems, type WhereChoices } from './where.ts';
 import { placeOn, stillAt } from './run-on.ts';
 import { dirsOf, isOn, launchOf, launchProject, parsePick, pickLabel, pickedProjects, placePick, placeValue, readPlace } from './project-pick.ts';
 import { openPlaces, releasePlaces, type PlaceTarget } from './project-switch.ts';
@@ -129,6 +129,14 @@ export function HomeView(props: { readonly onBack?: () => void }): JSX.Element {
   const launchTargets = useSignal(shell.launchTargets());
   const targets = (): readonly LaunchTargetDef[] => launchTargets().filter((d) => d.offered?.(shell.client.plugin('shell')) ?? true);
   const placeOf = (): LaunchTargetDef | undefined => targets().find((d) => targetValue(d.id) === runOn());
+  // the places inside a plugin's place (wisp.sandbox's destinations, ADR-0192): listed under it; a pick picks both
+  const choiceSets = (): WhereChoices[] =>
+    targets().map((d) => ({ id: d.id, title: d.choicesTitle?.() ?? d.label(), choices: d.choices?.(shell.client.plugin('shell')) ?? [] }));
+  const pickWhere = (v: string): void => {
+    const [place = v, choice] = v.split('#');
+    if (choice !== undefined) targets().find((d) => targetValue(d.id) === place)?.choose?.(choice);
+    setRunOn(place);
+  };
   const sessions = useSignal(shell.client.entities.list<SessionRow>(SESSION));
   const { list: projects } = useProjects(shell, usePluginClient('shell').home);
   // this computer's settings, each read by its key under `home`: on the phone every computer's `setting` rows share one
@@ -840,11 +848,12 @@ export function HomeView(props: { readonly onBack?: () => void }): JSX.Element {
           targets().map((d) => ({ id: d.id, label: d.label(), icon: d.icon })),
           here(),
         ),
+        ...choiceGroups(choiceSets(), placeOf() ? runOn() : target()),
         { kind: 'separator' },
         { value: 'add', label: t('shell.home.addMachine'), icon: 'plus' },
       ],
       // a pick is the one place (the menu closes on it, as every menu does)
-      onSelect: (v) => (v === 'add' ? addComputer() : setRunOn(v)),
+      onSelect: (v) => (v === 'add' ? addComputer() : pickWhere(v)),
     },
   });
   // where a delegate can run away from the lead (v1 team.js whereMenu): this computer when the lead is elsewhere, and
@@ -1054,7 +1063,20 @@ export function HomeView(props: { readonly onBack?: () => void }): JSX.Element {
         { id: 'runon:how:worktree', on: worktree(), label: t('shell.home.worktree'), hint: t('shell.home.worktreeHint'), icon: 'branch', set: true },
         { id: 'runon:how:inPlace', on: !worktree(), label: t('shell.home.inPlace'), hint: t('shell.home.inPlaceHint'), icon: 'folder', set: false },
       ].map((h, i): PaletteItem => ({ id: h.id, group: t('shell.home.folderHow'), label: h.label, icon: h.icon, rank: i, sub: h.on ? `${picked} · ${h.hint}` : h.hint, keywords: 'worktree in place branch folder', run: () => setWorktree(h.set) }));
-      return [...rows, { id: 'runon:add', group: g, label: t('shell.home.addMachine'), icon: 'plus', rank: rows.length, keywords: 'add computer machine ssh', run: addComputer }, ...how];
+      // the places inside a plugin's place, under its heading (wisp.sandbox's destinations); one that can't take a
+      // launch now is listed with why, and picks nothing
+      const inside = choiceSets().flatMap((cs) =>
+        cs.choices.map((ch, i): PaletteItem => ({
+          id: `runon:${cs.id}#${ch.id}`,
+          group: cs.title,
+          label: ch.label,
+          icon: ch.icon,
+          rank: i,
+          sub: runOn() === targetValue(cs.id) && ch.on ? [picked, ch.hint].filter(Boolean).join(' · ') : (ch.hint ?? ''),
+          ...(!ch.disabled && { run: () => pickWhere(`${targetValue(cs.id)}#${ch.id}`) }),
+        })),
+      );
+      return [...rows, { id: 'runon:add', group: g, label: t('shell.home.addMachine'), icon: 'plus', rank: rows.length, keywords: 'add computer machine ssh', run: addComputer }, ...inside, ...how];
     },
   };
   onCleanup(() => releaseRunOn(runOnTarget));

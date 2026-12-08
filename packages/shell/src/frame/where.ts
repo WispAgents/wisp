@@ -13,6 +13,34 @@ export interface WhereTarget {
   readonly icon: IconName;
 }
 
+/** A plugin's place with places inside it (`LaunchTargetDef.choices`: wisp.sandbox's destinations), as Run on lists
+ *  them: under their own heading, after the places. */
+export interface WhereChoices {
+  readonly id: string;
+  readonly title: string;
+  readonly choices: readonly { readonly id: string; readonly label: string; readonly icon: IconName; readonly hint?: string; readonly on?: boolean; readonly disabled?: boolean }[];
+}
+
+/** The choices as Run on's menu shows them: one group each, the one a launch goes to checked while its place is picked.
+ *  A choice's value is `launch:<target>#<choice>`: picking it picks the place before the `#` (HomeView pickWhere). */
+export function choiceGroups(groups: readonly WhereChoices[], picked: string): MenuEntry[] {
+  return groups
+    .filter((g) => g.choices.length > 0)
+    .map((g): MenuEntry => ({
+      kind: 'group',
+      id: `choices:${g.id}`,
+      label: g.title,
+      items: g.choices.map((c) => ({
+        value: `${targetValue(g.id)}#${c.id}`,
+        label: c.label,
+        icon: c.icon,
+        ...(c.hint !== undefined && { hint: c.hint }),
+        ...(c.disabled === true && { disabled: true }),
+        checked: picked === targetValue(g.id) && c.on === true,
+      })),
+    }));
+}
+
 export function whereItems(
   peers: readonly string[],
   picked: string,

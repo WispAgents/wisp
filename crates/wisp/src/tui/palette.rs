@@ -18,6 +18,8 @@ pub enum Pick {
     Machine(Option<String>),
     /// show this project's tasks in the sidebar (its name; None: every project)
     Project(Option<String>),
+    /// where `/sandbox` sends a sandbox (a destination's name, or `grid`), ADR-0192
+    Destination(String),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
