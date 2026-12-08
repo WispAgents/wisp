@@ -4146,6 +4146,7 @@ dependencies = [
  "wisp-sandbox-cloudflare",
  "wisp-sandbox-docker",
  "wisp-sandbox-gcp",
+ "wisp-sandbox-sbx",
  "wisp-sandbox-vercel",
  "wisp-secrets",
  "wisp-secrets-api",
@@ -6129,6 +6130,27 @@ dependencies = [
  "serde_json",
  "url",
  "wisp-cloudsign",
+ "wisp-sandbox-api",
+]
+
+[[package]]
+name = "wisp-sandbox-sbx"
+version = "1.0.0-alpha.31"
+dependencies = [
+ "serde_json",
+ "tokio",
+ "tracing",
+ "wisp-kernel",
+ "wisp-proc",
+ "wisp-sandbox-api",
+ "wisp-sandbox-sbx-core",
+]
+
+[[package]]
+name = "wisp-sandbox-sbx-core"
+version = "1.0.0-alpha.31"
+dependencies = [
+ "serde_json",
  "wisp-sandbox-api",
 ]
 

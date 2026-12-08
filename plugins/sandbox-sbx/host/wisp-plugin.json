@@ -1,0 +1,23 @@
+{
+  "wispPlugin": 1,
+  "id": "wisp.sandbox-sbx",
+  "name": "Docker Sandboxes",
+  "version": "1.0.0-alpha.31",
+  "api": "^1",
+  "description": "wisp.sandbox-sbx: sandboxes in Docker Sandboxes (sbx microVMs) on this computer, a sandbox.provider for wisp.sandbox (ADR-0192).",
+  "server": {
+    "builtin": "wisp-sandbox-sbx"
+  },
+  "requires": {
+    "wisp.sandbox": "^1.0.0-0"
+  },
+  "permissions": [
+    "proc:exec{bin:sbx}",
+    "proc:spawn{bin:sbx}",
+    "net:listen{host:127.0.0.1}"
+  ],
+  "activation": [
+    "onStartup"
+  ],
+  "contributes": {}
+}

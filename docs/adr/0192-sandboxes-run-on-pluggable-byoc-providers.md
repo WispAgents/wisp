@@ -580,3 +580,41 @@ What the code does where this ADR left a choice open:
   id, removed and probed gone; a container that stops as it starts ended and said; a changed token and a forged router
   address said; teardown keeping the application while another computer's sandbox is left. `router.js` passes
   `node --check`; it hasn't run on Cloudflare yet. No Cloudflare account was used.
+
+### How Docker Sandboxes (`wisp.sandbox-sbx`) is built
+
+Added by the owner on 2026-12-08: a second local provider beside plain Docker (which stays, for every computer sbx
+doesn't run on), built after reading sbx 0.55's real output on this Mac.
+
+- **What it is:** [Docker Sandboxes](https://docs.docker.com/ai/sandboxes/) (`sbx`) runs each sandbox as a microVM
+  with its own kernel (macOS 14+ on Apple Silicon, Windows 11, Ubuntu 24.04+), so unlike Docker Desktop's shared VM a
+  sandbox is isolated from this computer and from other sandboxes. It needs a Docker sign-in (`sbx login`) and a
+  global network policy chosen once (`sbx policy init balanced`, Docker's suggestion). wisp never runs either: they're
+  the user's (an agreement to accept, a machine-wide policy). Status says which is missing.
+- **Through the `sbx` CLI** (`Proc`, `proc:exec{bin:sbx}` and `proc:spawn{bin:sbx}`): sbx has no documented local API.
+  `ls`, `inspect` and `port ls` print JSON; errors are `error: …` and `try: …` on stderr, exit 1.
+- **A sandbox:** `sbx create <agent> --name wisp-<host>-<id> --publish 127.0.0.1:<port>:4477 --skills off
+  --static-mcp none --no-input` (Docker's `claude` kit unless the destination names another agent kit; `-t` for an
+  image of the user's). No workspace, no skills store and no MCP server of this computer's goes in. sbx has no labels,
+  so the name carries `wisp-host` and `wisp-sandbox`. wisp picks the loopback port itself: sbx keeps a given port
+  across a restart and changes one it picked.
+- **Its wisp:** the kits have no node and no wisp, so the sandbox fetches this wisp's own release once
+  (`wisp-agents@<version>-linux-<arch>` from npm, what `npm install` would fetch; the image's own `wisp` when it's the
+  same version), then serves it.
+- **Kept running by a session:** a Docker Sandbox runs only while an `sbx exec` session is open (about 25 s after the
+  last one ends, sbx stops it, and a process left running inside stops with it). So `wisp serve` *is* that session:
+  `sbx exec -e <spec env> <name> sh -c 'exec wisp serve'`, started detached from this wisp, so the sandbox outlives a
+  restart of this wisp as a Docker container does. `sbx rm` ends both. At its deadline the box's wisp exits, the
+  session ends and sbx stops the sandbox.
+- **Stopped is gone:** the claim and bearer live only in the box wisp's memory, so a stopped sandbox (its deadline,
+  this computer restarted) can't be claimed again: `probe` and `list` say gone, and wisp.sandbox offers to delete it.
+  No sleep/wake.
+- **Nothing secret in an argv:** the session's `-e` holds only `CreateSpec::env()` and `WISP_PORT`, as Docker's `-e`
+  does. Its process list shows them.
+- **Tested** against a fake `sbx` (`SimProc`): create, then fetch, then a detached session with only the spec env;
+  a sandbox whose wisp can't be fetched removed and no session left; sbx's own words on a failed create; `ls` as sbx
+  0.55 prints it, foreign names never listed, probed or removed; teardown only this computer's; status naming a
+  missing sign-in, policy or sbx. **Run once on real sbx 0.55** on this Mac through the provider's own code: ready
+  status, a `claude` kit sandbox made, the release fetched, `wisp serve` answering on its loopback port after its
+  starter exited and past sbx's idle stop, listed and probed running, then torn down with its session ended. The
+  released wisp in it (alpha.31) predates the sandbox gate and answers 403, so the claim waits on the next release.

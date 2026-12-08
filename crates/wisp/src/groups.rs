@@ -19,7 +19,7 @@ pub struct Where {
     pub user_home: PathBuf,
 }
 
-pub const DEFAULT: [&str; 64] = [
+pub const DEFAULT: [&str; 65] = [
     "cli",
     "events",
     "threads",
@@ -82,6 +82,7 @@ pub const DEFAULT: [&str; 64] = [
     "sandbox-azure",
     "sandbox-vercel",
     "sandbox-cloudflare",
+    "sandbox-sbx",
     "computer",
     "devices",
 ];
@@ -234,6 +235,8 @@ fn add(g: PluginGroup, name: &str, at: &Where) -> PluginGroup {
         "sandbox-vercel" => g.add(wisp_sandbox_vercel::VercelPlugin),
         #[cfg(feature = "sandbox-cloudflare")]
         "sandbox-cloudflare" => g.add(wisp_sandbox_cloudflare::CloudflarePlugin),
+        #[cfg(feature = "sandbox-sbx")]
+        "sandbox-sbx" => g.add(wisp_sandbox_sbx::SbxPlugin),
         #[cfg(feature = "computer")]
         "computer" => g.add(wisp_computer::ComputerPlugin),
         #[cfg(feature = "devices")]
@@ -343,6 +346,7 @@ pub fn in_build(name: &str) -> bool {
         "sandbox-azure" => cfg!(feature = "sandbox-azure"),
         "sandbox-vercel" => cfg!(feature = "sandbox-vercel"),
         "sandbox-cloudflare" => cfg!(feature = "sandbox-cloudflare"),
+        "sandbox-sbx" => cfg!(feature = "sandbox-sbx"),
         "computer" => cfg!(feature = "computer"),
         "devices" => cfg!(feature = "devices"),
         "later" => cfg!(feature = "later"),
