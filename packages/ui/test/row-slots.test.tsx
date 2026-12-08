@@ -64,21 +64,27 @@ test('row_reorder_buttons_are_hover_only_and_never_open_the_row', () => {
       onOpen={() => hits.push('open')}
       actions={
         <RowReorder
+          grip
+          gripLabel="Drag to reorder"
           topLabel="Move to top"
+          resetLabel="Reset order"
           upLabel="Move up"
           downLabel="Move down"
           onTop={() => hits.push('top')}
+          onReset={() => hits.push('reset')}
           onUp={() => hits.push('up')}
           onDown={() => hits.push('down')}
         />
       }
     />
   ));
+  expect(host.querySelector('[data-kit="row-reorder-grip"]')?.getAttribute('title')).toBe('Drag to reorder');
   const btns = [...host.querySelectorAll<HTMLButtonElement>('[data-kit="row-reorder-btn"]')];
-  expect(btns.map((b) => b.getAttribute('aria-label'))).toEqual(['Move to top', 'Move up', 'Move down']);
+  expect(btns.map((b) => b.getAttribute('aria-label'))).toEqual(['Move to top', 'Reset order', 'Move up', 'Move down']);
   for (const b of btns) b.click();
-  expect(hits).toEqual(['top', 'up', 'down']);
-  // placed in the empty gutter under the leading dot (col 1, row 2), hidden at rest and revealed only on hover / focus-within
+  expect(hits).toEqual(['top', 'reset', 'up', 'down']);
+  // grip sits over the leading dot (col 1, row 1); action button sits under it (col 1, row 2), hover-only
+  expect(reorderCss).toMatch(/\[data-kit='list-row'\]\[data-layout='feed'\] > \[data-kit='row-reorder-grip'\][^}]*grid-column:\s*1;[^}]*grid-row:\s*1;/);
   expect(reorderCss).toMatch(/\[data-kit='list-row'\]\[data-layout='feed'\] > \[data-kit='row-reorder'\][^}]*grid-column:\s*1;[^}]*grid-row:\s*2;/);
   expect(reorderCss).toMatch(/\[data-kit='list-row'\]\[data-layout='feed'\] > \[data-kit='row-reorder'\][^}]*opacity:\s*0;[^}]*pointer-events:\s*none;/);
   expect(reorderCss).toMatch(/\[data-kit='list-row'\]\[data-layout='feed'\]:hover > \[data-kit='row-reorder'/);

@@ -1,7 +1,51 @@
-/* Hover-only reorder control for feed task rows, placed in the empty gutter under the leading dot,
-   plus vertical drop line. Loaded lazily with RowReorder after the first screen (keeps initial CSS under 30 KB br). */
+/* Hover-only drag grip (over the leading dot) and Move to top / Reset button (in the empty gutter under the dot)
+   for desktop feed task rows, plus vertical drop line. Loaded lazily after first screen (initial CSS <= 30 KB br). */
 @layer kit {
   @media (hover: hover) {
+    /* fade the leading dot/mark out while hovering a draggable multi-line row so the drag grip replaces it cleanly */
+    [data-kit='list-row'][data-layout='feed'][data-reorder]:not([data-one-line]) > [data-kit='dot'],
+    [data-kit='list-row'][data-layout='feed'][data-reorder]:not([data-one-line]) > [data-kit='face'],
+    [data-kit='list-row'][data-layout='feed'][data-reorder]:not([data-one-line]) > [data-kit='build-box-mark'],
+    [data-kit='list-row'][data-layout='feed'][data-reorder]:not([data-one-line]) > [data-kit='icon'] {
+      transition: opacity 0.15s;
+    }
+    [data-kit='list-row'][data-layout='feed'][data-reorder]:not([data-one-line]):hover > [data-kit='dot'],
+    [data-kit='list-row'][data-layout='feed'][data-reorder]:not([data-one-line]):hover > [data-kit='face'],
+    [data-kit='list-row'][data-layout='feed'][data-reorder]:not([data-one-line]):hover > [data-kit='build-box-mark'],
+    [data-kit='list-row'][data-layout='feed'][data-reorder]:not([data-one-line]):hover > [data-kit='icon'] {
+      opacity: 0;
+    }
+    /* row 1, col 1: hover drag grip centered on the 7px dot */
+    [data-kit='list-row'][data-layout='feed'] > [data-kit='row-reorder-grip'] {
+      grid-column: 1;
+      grid-row: 1;
+      align-self: center;
+      justify-self: start;
+      margin-inline: calc((var(--size-v1-tight) - 20px) / 2);
+      z-index: 2;
+      display: grid;
+      place-items: center;
+      width: 20px;
+      height: 20px;
+      color: var(--faint);
+      cursor: grab;
+      opacity: 0;
+      pointer-events: none;
+      transition:
+        opacity 0.15s,
+        color 0.15s;
+    }
+    [data-kit='list-row'][data-layout='feed']:hover > [data-kit='row-reorder-grip'] {
+      opacity: 1;
+      pointer-events: auto;
+    }
+    [data-kit='list-row'][data-layout='feed'] > [data-kit='row-reorder-grip']:hover {
+      color: var(--ink);
+    }
+    [data-kit='list-row'][data-layout='feed'] > [data-kit='row-reorder-grip']:active {
+      cursor: grabbing;
+    }
+    /* row 2, col 1: Move to top / Reset button tucked cleanly under the dot */
     [data-kit='list-row'][data-layout='feed'] > [data-kit='row-reorder'] {
       grid-column: 1;
       grid-row: 2;
@@ -19,6 +63,10 @@
       opacity: 0;
       pointer-events: none;
       transition: opacity 0.15s;
+    }
+    /* one-line rows have no row 2: keep the action button in row 1 and hide the grip so they don't overlap */
+    [data-kit='list-row'][data-layout='feed'][data-one-line] > [data-kit='row-reorder-grip'] {
+      display: none;
     }
     [data-kit='list-row'][data-layout='feed'][data-one-line] > [data-kit='row-reorder'] {
       grid-row: 1;
@@ -50,6 +98,7 @@
       background: var(--line);
       color: var(--ink);
     }
+    [data-kit='row-reorder-grip'] > [data-kit='icon'],
     [data-kit='row-reorder-btn'] > [data-kit='icon'] {
       width: 12px;
       height: 12px;
@@ -63,6 +112,7 @@
     }
   }
   @media (hover: none) {
+    [data-kit='list-row'][data-layout='feed'] > [data-kit='row-reorder-grip'],
     [data-kit='list-row'][data-layout='feed'] > [data-kit='row-reorder'] {
       display: none;
     }
