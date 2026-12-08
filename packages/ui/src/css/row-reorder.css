@@ -1,27 +1,29 @@
-/* Hover-only reorder controls for feed task rows (Move to top, Move up, Move down) and vertical drop line.
-   Loaded lazily with RowReorder after the first screen (keeps initial CSS under 30 KB br). */
+/* Hover-only reorder control for feed task rows, placed in the empty gutter under the leading dot,
+   plus vertical drop line. Loaded lazily with RowReorder after the first screen (keeps initial CSS under 30 KB br). */
 @layer kit {
   @media (hover: hover) {
     [data-kit='list-row'][data-layout='feed'] > [data-kit='row-reorder'] {
-      position: absolute;
-      bottom: 4px;
-      right: 12px;
+      grid-column: 1;
+      grid-row: 2;
+      align-self: center;
+      justify-self: start;
+      margin-inline: calc((var(--size-v1-tight) - 20px) / 2);
+      margin-block: -1px;
       z-index: 2;
       display: inline-flex;
       align-items: center;
+      justify-content: center;
       gap: 1px;
+      min-width: 20px;
       height: 20px;
-      padding-inline-start: 6px;
-      border-radius: 6px;
-      background: linear-gradient(to right, transparent, var(--bg-2) 6px);
       opacity: 0;
       pointer-events: none;
       transition: opacity 0.15s;
     }
     [data-kit='list-row'][data-layout='feed'][data-one-line] > [data-kit='row-reorder'] {
-      bottom: auto;
-      top: 6px;
-      right: calc(12px + 3 * (24px + 1px) + 4px);
+      grid-row: 1;
+      border-radius: 5px;
+      background: var(--bg-2);
     }
     [data-kit='list-row'][data-layout='feed']:hover > [data-kit='row-reorder'],
     [data-kit='list-row'][data-layout='feed'] > [data-kit='row-reorder']:focus-within {

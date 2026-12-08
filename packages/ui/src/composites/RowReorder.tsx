@@ -10,9 +10,9 @@ export function RowReorder(props: {
   readonly onTop?: (() => void) | undefined;
   readonly onUp?: (() => void) | undefined;
   readonly onDown?: (() => void) | undefined;
-  readonly topLabel: string;
-  readonly upLabel: string;
-  readonly downLabel: string;
+  readonly topLabel?: string | undefined;
+  readonly upLabel?: string | undefined;
+  readonly downLabel?: string | undefined;
   readonly part?: PartName;
 }): JSX.Element {
   const any = (): boolean => props.onTop !== undefined || props.onUp !== undefined || props.onDown !== undefined;
@@ -36,9 +36,9 @@ export function RowReorder(props: {
   return (
     <Show when={any()}>
       <div data-kit="row-reorder" data-part={props.part ?? 'ui.row-reorder'}>
-        <Show when={props.onTop}>{(fn) => btn('to-top', props.topLabel, 'top', fn())}</Show>
-        <Show when={props.onUp}>{(fn) => btn('arrow-up', props.upLabel, 'up', fn())}</Show>
-        <Show when={props.onDown}>{(fn) => btn('arrow-down', props.downLabel, 'down', fn())}</Show>
+        <Show when={props.onTop}>{(fn) => btn('to-top', props.topLabel ?? '', 'top', fn())}</Show>
+        <Show when={props.onUp}>{(fn) => btn('arrow-up', props.upLabel ?? '', 'up', fn())}</Show>
+        <Show when={props.onDown}>{(fn) => btn('arrow-down', props.downLabel ?? '', 'down', fn())}</Show>
       </div>
     </Show>
   );

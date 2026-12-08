@@ -78,7 +78,8 @@ test('row_reorder_buttons_are_hover_only_and_never_open_the_row', () => {
   expect(btns.map((b) => b.getAttribute('aria-label'))).toEqual(['Move to top', 'Move up', 'Move down']);
   for (const b of btns) b.click();
   expect(hits).toEqual(['top', 'up', 'down']);
-  // hidden at rest (pointer-events: none; opacity: 0) and revealed only on hover / focus-within
+  // placed in the empty gutter under the leading dot (col 1, row 2), hidden at rest and revealed only on hover / focus-within
+  expect(reorderCss).toMatch(/\[data-kit='list-row'\]\[data-layout='feed'\] > \[data-kit='row-reorder'\][^}]*grid-column:\s*1;[^}]*grid-row:\s*2;/);
   expect(reorderCss).toMatch(/\[data-kit='list-row'\]\[data-layout='feed'\] > \[data-kit='row-reorder'\][^}]*opacity:\s*0;[^}]*pointer-events:\s*none;/);
   expect(reorderCss).toMatch(/\[data-kit='list-row'\]\[data-layout='feed'\]:hover > \[data-kit='row-reorder'/);
 });
