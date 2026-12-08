@@ -315,6 +315,14 @@ async fn run(ctx: &Ctx, l: &Shared, id: &str, a: &api::LaunchArgs) {
     // Claude's sign-in for sandboxes first: the row says so and offers it, then goes on by itself
     let logins = async {
         let at = make::pick(ctx, &call, a.destination.as_deref()).await?;
+        // where it goes, on its row from here (the default one too): its page says "on aws-work", not "on the grid". The
+        // grid's launches stay as they were (ADR-0192: switched off, nothing changes)
+        if let core::dest::Pick::Dest(name) = &at
+            && a.destination.as_deref() != Some(name.as_str())
+        {
+            let args = api::LaunchArgs { destination: Some(name.clone()), ..a.clone() };
+            update(l, id, json!({ "args": args })).await;
+        }
         make::logins(ctx, &call, &at).await
     };
     match logins.await {

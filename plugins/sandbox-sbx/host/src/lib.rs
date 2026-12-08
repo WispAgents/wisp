@@ -31,9 +31,15 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
 #[derive(Debug, Default)]
 pub struct SbxPlugin;
 
+/// A Linux wisp on this computer to put in each sandbox in place of the release (`sbx cp`): for trying an unreleased
+/// build end to end, whose sandbox-side code (the claim, the bearer) no release has yet. Unset, the release it is.
+pub const LOCAL_WISP: &str = "WISP_SANDBOX_LINUX_WISP";
+
 #[derive(Default)]
 pub(crate) struct Sbx {
     proc: Arc<OnceLock<Proc>>,
+    /// [`LOCAL_WISP`], read once when the plugin is set up
+    local: Option<String>,
 }
 
 fn args(a: &[&str]) -> Vec<String> {
@@ -70,6 +76,24 @@ impl Sbx {
         let s = Self::default();
         let _ = s.proc.set(proc);
         s
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_local(proc: Proc, local: &str) -> Self {
+        let s = Self { local: Some(local.to_owned()), ..Self::default() };
+        let _ = s.proc.set(proc);
+        s
+    }
+
+    /// This wisp's release in the sandbox, or the Linux build [`LOCAL_WISP`] names.
+    async fn put_wisp(&self, name: &str) -> Result<()> {
+        match &self.local {
+            Some(local) => {
+                self.ok(core::copy_args(name, local), INSTALL).await?;
+                self.ok(core::place_args(name, VERSION), QUICK).await.map(drop)
+            }
+            None => self.ok(core::install_args(name, VERSION), INSTALL).await.map(drop),
+        }
     }
 
     fn proc(&self) -> Result<Proc> {
@@ -148,7 +172,7 @@ impl Sbx {
         let o = CreateOpts { agent, image: dest.str("image").map(str::to_owned), port };
         self.ok(core::create_args(&name, spec, &o), PULL).await?;
         let started = async {
-            self.ok(core::install_args(&name, VERSION), INSTALL)
+            self.put_wisp(&name)
                 .await
                 .map_err(|e| WireError::unavailable(format!("Couldn't put wisp {VERSION} in the sandbox: {}", e.message)))?;
             // the session the sandbox lives while: detached, so it outlives this wisp; `sbx rm` ends it
@@ -279,7 +303,11 @@ impl Plugin for SbxPlugin {
     }
 
     fn setup(&self, s: &mut Setup) -> Result<()> {
-        let p = Sbx::default();
+        let local = std::env::var(LOCAL_WISP).ok().filter(|p| !p.trim().is_empty());
+        if let Some(p) = &local {
+            tracing::warn!(path = %p, "sandbox-sbx: each sandbox gets the Linux wisp {LOCAL_WISP} names, not the release");
+        }
+        let p = Sbx { local, ..Sbx::default() };
         let slot = p.proc.clone();
         s.contribute(&PROVIDER, Arc::new(p) as Arc<dyn SandboxProvider>);
         s.on_start(move |ctx: Ctx| async move {

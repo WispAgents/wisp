@@ -48,6 +48,7 @@
   "sandbox.empty": "Say what to do after /sandbox",
   "sandbox.claude.saving": "Signing in…",
   "sandbox.step.make": "Making your sandbox on the grid",
+  "sandbox.step.make.at": "Making your sandbox on {name}",
   "sandbox.step.wake": "Starting it up",
   "sandbox.step.copy": "Copying your project in",
   "sandbox.step.start": "Starting the task there",

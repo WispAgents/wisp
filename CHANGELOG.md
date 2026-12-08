@@ -28,6 +28,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   (Set up, Test, Make default, Remove), Add destination walks through a provider and its setup, and New task's Run on
   picks where a sandbox goes, the pill naming it (Sandbox · aws-work); the TUI's Ctrl-K `/sandbox` does the same
   (ADR-0192).
+  A launch's first step names where it is made (*Making your sandbox on sbx*), the default destination too.
 - **Sandboxes in Docker Sandboxes on this computer (off by default).** With `sandbox.byoc` on and Docker Sandboxes
   (`sbx`) signed in, add a Docker Sandboxes destination and `/sandbox` runs the task in a microVM on this computer,
   with none of this computer's files, skills or MCP servers in it (ADR-0192).
