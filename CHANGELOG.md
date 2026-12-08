@@ -24,6 +24,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Changes moved from the task's head to its details.** Changes +n −n now sits under the branch, before the tokens and
   the context, and a click still opens the Changes pane (so does `D`); the head keeps Ship, Done and ⋯ beside Design.
 
+### Fixed
+
+- **Clicking a turn in the task ledger scrubber always scrolls to it at the top of the view.** Jumping from the scrubber (or via
+  `ArrowUp`/`ArrowDown` and ledger `j`/`k`/`[`/`]`) now pauses bottom-follow before the view settles instead of snapping back to
+  the latest turn, aligns the opened turn to the top of the viewport (clear of any pinned header bar), and scrolls virtualized
+  ledgers (>200 turns) directly to the target row's measured offset so off-window turns mount and reveal in one step.
+
 ## [1.0.0-alpha.32] - 2026-12-08
 
 ### Added
