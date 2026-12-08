@@ -675,3 +675,31 @@ The owner picked mock A (2026-12-08): rows like Connectors, Add in a dialog, the
 - **Run for real** in Chrome on a scratch wisp with Docker Sandboxes: the group (dark and light, 390 px), Add →
   Docker Sandboxes → Set up's two real steps, Test's answer on the row, Remove, and a New task sent with Run on's pick
   reaching the server as `destination: "sbx"`.
+
+### The phone starts sandboxes too (owner 2026-12-08)
+
+The owner: the phone runs tasks in sandboxes. You set destinations up on your computer or your grid, and the phone
+starts them there as you would on that machine. Setup stays where the keys are; the phone picks and starts.
+
+- **Through a computer (this PR).** The phone reaches a computer through the grid or SSH, and New task's `/sandbox …`
+  already went there: the computer made the sandbox. But the task runs on the sandbox's own peer, which the phone never
+  had, so it opened on "This task isn't here" and never listed. Now:
+  - `followSandboxes` (`mobile/web/src/peers.ts`) adds each computer's sandbox machines (its `machines_peer` rows with
+    `data.sandbox`, read by key: the synced row's own `id` is the bare machine id, the key's prefix is the computer
+    that keeps it) as peers, reached through that computer: its transport with `/api/peer/<machine>` appended
+    (`bridgeTransport`'s `via`), the computer's link and token. The desktop app's `followMachines` does the same on its
+    own wisp. Only sandboxes: a computer's other machines are computers the phone saves for itself. A row that goes
+    lets its peer go.
+  - The phone syncs only the Current computer (`watchCoreTopics`' `onlyHome`). It now also watches the sandboxes that
+    computer keeps (`sandboxesOf`), and the list's one-computer filter keeps their tasks (`MachineRef.of`).
+  - The task's details say Sandbox (and the desktop's too: they read only the row's own machine, which a row from
+    another wisp never has; `runs-on.ts`). The TUI names a sandbox *Sandbox · sbx* in `/machine`, its sidebar and its
+    status bar.
+  - Run for real: an iPhone 17 simulator on a local `wisp-grid dev`, the Mac's dev wisp added to it, `/sandbox …` sent
+    from the phone: made on sbx, listed under the Mac with the Sandbox pill, opened with Claude's answer from the box.
+- **On the grid (next, its own PR).** A personal grid box runs the box set, without `wisp.machines`, so it neither
+  makes nor follows a sandbox. With `sandbox.byoc` on, the box runs `HubPlugins` (ADR-0148 §8: machines, people still
+  denied `machines:*`), so its sandbox plugin keeps the sandboxes it makes as peers. Only cloud destinations are offered
+  in a box (Docker and Docker Sandboxes need this computer); their keys are typed in the box's Settings → Sandboxes from
+  the desktop app or the browser, never on the phone. The grid's own sandboxes from a personal box (today a hub's
+  only, its `Box` credential) come with it, counted against the person's cap.

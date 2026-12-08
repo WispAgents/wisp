@@ -10,12 +10,22 @@ export const CORE_TOPICS: readonly Topic[] = ['list', 'config', 'crew', 'machine
 
 /** `onlyHome` (the phone app, ADR-0065): the home computer's alone; another computer's rows are never synced in the
  *  background (R1-05/R1-06: a phone synced a computer it never opened, 740 tasks, and showed its crew). */
-export function watchCoreTopics(client: Client, home: PeerId | Readable<PeerId>, owner: Scope, onlyHome = false, allLists?: Readable<boolean>): void {
+export function watchCoreTopics(
+  client: Client,
+  home: PeerId | Readable<PeerId>,
+  owner: Scope,
+  onlyHome = false,
+  allLists?: Readable<boolean>,
+  withHome?: (home: PeerId) => ReadonlySet<string>,
+): void {
   const homeOf = typeof home === 'function' ? home : (): PeerId => home;
   const per = new Map<PeerId, { scope: Scope; passive: boolean }>();
   const stop = effect(() => {
     const curHome = homeOf();
-    const peers = new Set(client.peers.list()().filter((p) => !onlyHome || p === curHome));
+    // the phone's home, and what it says goes with it (the sandboxes it keeps: a `/sandbox` task runs on its own peer,
+    // ADR-0192; the phone's sandboxesOf, kept out of the desktop's first screen)
+    const kept = onlyHome ? withHome?.(curHome) : undefined;
+    const peers = new Set(client.peers.list()().filter((p) => !onlyHome || p === curHome || kept?.has(p)));
     for (const [peer, entry] of per) {
       const wantPassive = peer !== curHome;
       if (peers.has(peer) && entry.passive === wantPassive) continue;
