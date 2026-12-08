@@ -59,17 +59,17 @@ export function TaskSide(props: { readonly p: TaskPage; readonly s: () => Sessio
   return (
     <TaskDetails
       harness={ownWords()}
-      {...(own().logo && { logo: own().logo })}
+      logo={own().logo}
       project={String(s().summary['project'] ?? '')}
       color={color()}
       places={placeChips(s())}
       status={statusOf(s(), t)}
       machine={machine()}
       leads={{ project: t('shell.task.inProject'), machine: t('shell.task.onMachine') }}
-      {...(branch() && { branch: branchChip() })}
-      {...((u) => (u ? { usage: u } : {}))(usage())}
+      branch={branch() ? branchChip() : undefined}
+      usage={usage()}
       actions={[]}
-      {...(props.extra !== undefined && { extra: props.extra })}
+      extra={props.extra}
     />
   );
 }

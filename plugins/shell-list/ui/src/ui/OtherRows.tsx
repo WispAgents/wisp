@@ -116,10 +116,10 @@ export function PlanRow(props: { readonly plan: Row<Plan> }): JSX.Element {
 }
 
 /** A section's heading: folds it, with its count, and For later's "2 new" from the crew. */
-export function SectionHead(props: { readonly id: SectionId; readonly count: number; readonly open: boolean; readonly entries: readonly Entry[] }): JSX.Element {
+export function SectionHead(props: { readonly id: SectionId; readonly count: number; readonly open: boolean; readonly entries?: readonly Entry[] }): JSX.Element {
   const env = useEnv();
   const t = env.shell.t;
-  const fresh = (): number => (props.id === 'forLater' ? freshForLater(props.entries) : 0);
+  const fresh = (): number => (props.id === 'forLater' ? freshForLater(props.entries ?? env.sections()[props.id]) : 0);
   return (
     <FoldHead
       part={`list.section.${props.id} section.heading`}

@@ -5,13 +5,13 @@
 import { createMemo, Show, type JSX } from 'solid-js';
 import { FeedItem, LazySwipe, ListRow, useSignal, type SwipeDir, type SwipeSide } from '@wisp/ui';
 import type { EntityKey } from '@wisp/client';
-import { agentName, rowLines, rowView, secondLine } from '../model/row.ts';
+import { agentName, RAW, rowLines, rowView, secondLine } from '../model/row.ts';
 import { actionFor, type SwipeKind } from '../model/swipe.ts';
 import type { SessionRow } from '../types.ts';
 import { useEnv } from './env.ts';
 import { runSwipe } from './swipe-run.ts';
-import { Actions, HarnessMark, Mark, Pills, RunLine, SubLine, TimeCell, subOf } from './RowParts.tsx';
-import { Slot, hasExtensions } from './Slot.tsx';
+import { Actions, AheadTime, AgoTime, HarnessMark, Mark, Pills, RunLine, SubLine, subOf } from './RowParts.tsx';
+import { Slot } from './Slot.tsx';
 import '../i18n/lazy.ts';
 
 export interface SwipeConfig {
@@ -44,24 +44,41 @@ const quickCount = (v: { readonly quickLater: string; readonly quickDone: string
 function Body(props: { readonly k: EntityKey; readonly s: SessionRow; readonly nested: 'run' | 'sub' | undefined; readonly swipe: SwipeConfig }): JSX.Element {
   const env = useEnv();
   const t = env.shell.t;
-  const open = (): boolean => env.open() === props.k;
+  const open = (): boolean => env.isOpen(props.k);
+  const selected = (): boolean => env.isSelected(props.k) && !open();
   // the phone list's selection mode (ADR-0065 step 13): a tap picks the row, the row shows its check, no swipe
-  const picking = useSignal(env.shell.listSelect?.on ?? (() => false));
-  const pickedKeys = useSignal(env.shell.listSelect?.keys ?? (() => [] as readonly string[]));
-  const picked = (): boolean | undefined => (picking() ? pickedKeys().includes(props.k) : undefined);
+  const picking = env.picking;
+  const picked = (): boolean | undefined => env.isPicked(props.k);
   const view = createMemo(() => rowView(props.s, env.rowCtx(props.k)));
   // extension slots only where something fills them: v1's row has no such elements (qa/parity.mjs compares the tree)
-  const bottom = hasExtensions('shell.row:bottom');
-  const head = hasExtensions('shell.row:head');
-  const hover = hasExtensions('shell.row:hover');
-  const subLook = createMemo(() => subOf(view().sub, env.shell.t, env.now()));
-  // two lines and the slot's actions: a desktop's list (the phone apps swipe)
+  const bottom = env.rowExt.bottom;
+  const head = env.rowExt.head;
+  const hover = env.rowExt.hover;
+  const subLook = createMemo(() => subOf(view().sub, env.shell.t, env.now));
   // two lines on every look (desktop #2; phones too, docs/ux/2026-11-18-phone.md #10): a run's own nested row keeps three
-  const two = (): boolean => props.nested !== 'run';
-  const line = createMemo(() => secondLine(view()));
-  /** the run line is in the second line already: with the answer's words (two lines), or alone on a phone */
-  const lines = createMemo(() => rowLines(two(), view(), env.swipes === true));
-  const runInSub = (): boolean => !lines().runFoot;
+  const two = props.nested !== 'run';
+  const layout = createMemo(() => {
+    const v = view();
+    const l = secondLine(v);
+    const ls = rowLines(two, v, env.swipes === true);
+    return { where: l.where, sub: ls.sub, runFoot: ls.runFoot };
+  });
+  const runInSub = (): boolean => !layout().runFoot;
+  // known from data when sub is present or no `shell.row:head` slot exists (skips MutationObserver + secondLineEmpty on ~99.8% of rows)
+  const knownOneLine = (): boolean | undefined => {
+    if (env.swipes) return false;
+    const v = view();
+    if (
+      (layout().sub === 'run' && v.run) ||
+      (v.sub && (v.sub.icon || v.sub.text.key !== RAW || String(v.sub.text.vars?.['text'] ?? '').trim())) ||
+      v.pills.length ||
+      v.goal ||
+      v.overlap ||
+      v.ram
+    )
+      return false;
+    return head() ? undefined : true;
+  };
   const name = (): string => agentName(props.s.agent, env.agents(), env.named);
   const session = (): { id: string; agent: string } => ({ ...props.s, id: props.k, agent: props.s.agent });
   const side = (kind: SwipeKind): SwipeSide | undefined => {
@@ -82,13 +99,13 @@ function Body(props: { readonly k: EntityKey; readonly s: SessionRow; readonly n
       // a row is two lines (docs/ux/2026-11-18-desktop.md #2, phone #10): the harness's logo and the answer's last line
       // (the machine first when it isn't this computer); with no answer, harness · model as that line.
       sub={
-        lines().sub === 'answer' ? (
+        layout().sub === 'answer' ? (
           <>
             <HarnessMark s={props.s} />
-            <Show when={line().where && view().run}>{(r) => `${r().where} · `}</Show>
+            <Show when={layout().where && view().run}>{(r) => `${r().where} · `}</Show>
             <SubLine sub={view().sub} />
           </>
-        ) : lines().sub === 'run' && view().run ? (
+        ) : layout().sub === 'run' && view().run ? (
           // nothing said yet: harness · model is the second line itself, not a third under an empty one (phones, and
           // desktop too: audit G tasks #10)
           <RunLine run={view().run as NonNullable<ReturnType<typeof view>['run']>} s={props.s} noWhere />
@@ -102,7 +119,7 @@ function Body(props: { readonly k: EntityKey; readonly s: SessionRow; readonly n
       foot={
         (view().run && !runInSub()) || bottom() ? (
           <>
-            <Show when={!runInSub() && view().run}>{(r) => <RunLine run={r()} s={props.s} noWhere={two()} />}</Show>
+            <Show when={!runInSub() && view().run}>{(r) => <RunLine run={r()} s={props.s} noWhere={two} />}</Show>
             <Show when={bottom()}>
               <Slot input="shell.row:bottom" session={session} />
             </Show>
@@ -117,49 +134,46 @@ function Body(props: { readonly k: EntityKey; readonly s: SessionRow; readonly n
           </Show>
         </>
       }
-      time={<TimeCell view={view()} />}
+      time={view().time.kind === 'ahead' ? <AheadTime view={view()} /> : <AgoTime view={view()} />}
       actions={props.nested === 'sub' ? undefined : <Actions k={props.k} view={view()} hover={hover() ? <Slot input="shell.row:hover" session={session} layout="contents" /> : undefined} />}
       quick={props.nested === 'sub' ? 0 : quickCount(view())}
       slots={!env.swipes && props.nested !== 'sub'}
+      oneLine={knownOneLine()}
       current={open()}
-      selected={env.selected() === props.k && !open()}
+      selected={selected()}
       quiet={view().quiet}
       strong={view().unread || props.s.state === 'waiting'}
-      {...((p) => (p === undefined ? {} : { picked: p }))(picked())}
+      picked={picked()}
       onOpen={() => (picking() ? env.shell.listSelect?.toggle(props.k) : env.openTask(props.k))}
       onContextMenu={() => {
         if (props.nested !== 'sub' && !picking()) env.setMenuFor(props.k);
       }}
     />
   );
+  if (!env.swipes || props.nested) {
+    return props.nested ? (
+      list()
+    ) : (
+      <FeedItem part={'card' as `${string}.${string}`} id={props.k} current={open()} selected={selected()}>
+        {list()}
+      </FeedItem>
+    );
+  }
   return (
-    <Show
-      when={env.swipes && !props.nested}
-      fallback={
-        props.nested ? (
-          list()
-        ) : (
-          <FeedItem part={'card' as `${string}.${string}`} id={props.k} current={open()} selected={env.selected() === props.k && !open()}>
-            {list()}
-          </FeedItem>
-        )
-      }
+    <LazySwipe
+      left={side(props.swipe.left)}
+      right={side(props.swipe.right)}
+      onSwipe={swiped}
+      disabled={picking()}
+      onArm={(on) => env.shell.platform.haptic(on ? 'select' : 'tap')}
+      // the phone apps: a long-press opens this row's menu (the list's ContextMenu: Android's sheet with Select
+      // first, iOS's context menu with the row as its preview); its twins are the bar's Select and the task's menu
+      onLongPress={(row) => (picking() ? env.shell.listSelect?.toggle(props.k) : env.menuAt(props.k, row))}
+      part="list.swipe"
     >
-      <LazySwipe
-        left={side(props.swipe.left)}
-        right={side(props.swipe.right)}
-        onSwipe={swiped}
-        disabled={picking()}
-        onArm={(on) => env.shell.platform.haptic(on ? 'select' : 'tap')}
-        // the phone apps: a long-press opens this row's menu (the list's ContextMenu: Android's sheet with Select
-        // first, iOS's context menu with the row as its preview); its twins are the bar's Select and the task's menu
-        onLongPress={(row) => (picking() ? env.shell.listSelect?.toggle(props.k) : env.menuAt(props.k, row))}
-        part="list.swipe"
-      >
-        <FeedItem part={'card' as `${string}.${string}`} id={props.k} current={open()} selected={env.selected() === props.k && !open()}>
-          {list()}
-        </FeedItem>
-      </LazySwipe>
-    </Show>
+      <FeedItem part={'card' as `${string}.${string}`} id={props.k} current={open()} selected={selected()}>
+        {list()}
+      </FeedItem>
+    </LazySwipe>
   );
 }

@@ -1,6 +1,6 @@
 // Bridges @wisp/client's signals (alien-signals) into Solid. The client store stays framework
 // independent; a component reads it through `useSignal(selector)` and re-renders when it changes.
-import { effect, setActiveSub } from 'alien-signals';
+import { effect, isComputed, isSignal, setActiveSub } from 'alien-signals';
 import { createComputed, createMemo, createSignal, getOwner, onCleanup, type Accessor } from 'solid-js';
 
 /** Something with a current value that says when it changes. */
@@ -42,9 +42,10 @@ export function useSignal<T>(readable: Readable<T>): Accessor<T> {
     if (getOwner()) setActiveSub(outer);
   }
   if (getOwner()) onCleanup(stop);
-  // a getter may read Solid signals too (a setting source a form builds over its own draft): follow those as well,
-  // or such a value is read once and the control never shows the change
-  if (!isSubscribable(readable) && getOwner())
+  // a plain getter may read Solid signals too (a setting source a form builds over its own draft): follow those as well,
+  // or such a value is read once and the control never shows the change; skip for pure alien signal/computed nodes so
+  // every entity/store bridge allocates half the reactive nodes and never evaluates twice on mount
+  if (!isSubscribable(readable) && !isSignal(readable) && !isComputed(readable) && getOwner())
     createComputed(() => {
       const prev = setActiveSub(undefined);
       let v: T;

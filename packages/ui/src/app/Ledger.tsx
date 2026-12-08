@@ -113,11 +113,13 @@ export function Ledger(props: LedgerProps): JSX.Element {
   const [filter, setFilter] = createSignal<LedgerFilter>('all');
   const [days, setDays] = createSignal<ReadonlyMap<number, boolean>>(new Map());
   const [unfolded, setUnfolded] = createSignal<ReadonlySet<string>>(new Set());
+  // local midnight: day cards, day counts and scrubber day marks only change once a day, not on every 30 s clock tick
+  const today = createMemo(() => dayOf(props.now));
   const view = () => ({ q: q(), filter: filter(), days: days(), unfolded: unfolded(), open: props.open });
-  const rows = createMemo(() => ledgerRows(props.turns, props.now, view()));
+  const rows = createMemo(() => ledgerRows(props.turns, today(), view()));
   const found = createMemo(() => (searching(view()) ? props.turns.filter((x) => matches(x, q(), filter())) : props.turns));
   const n = createMemo(() => counts(props.turns));
-  const dayCount = createMemo(() => daysOf(props.turns, props.now).length);
+  const dayCount = createMemo(() => daysOf(props.turns, today()).length);
   const scrub = (): boolean => props.total > SCRUB_ABOVE && props.turns.length > 0;
   // from the task's size, not the lines shown: opening a day or typing a search never swaps the list (and remounts it)
   const virtual = (): boolean => props.turns.length > VIRTUAL_ABOVE;
@@ -427,7 +429,7 @@ export function Ledger(props: LedgerProps): JSX.Element {
   };
   const tickList = createMemo(() => ticks(props.turns, props.open));
   // a label at the first tick of each day ("Mon 9" … "Yesterday", "Today"); measured, those that would touch are skipped
-  const marks = createMemo(() => dayMarks(props.turns, props.now));
+  const marks = createMemo(() => dayMarks(props.turns, today()));
   const markName = (day: number, kind: DayKind): string => (kind === 'earlier' ? (props.dayShort ?? props.dayName)(day) : dayLabel(day, kind));
   const [placed, setPlaced] = createSignal<readonly (number | undefined)[]>([]);
   let markEls: HTMLElement[] = [];

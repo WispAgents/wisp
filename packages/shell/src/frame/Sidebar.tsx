@@ -3,26 +3,21 @@
 // sections (Needs you, Working, Done), each task a row (the kit's TaskCard). The crew rail beside it.
 // Opening a row navigates at once (design/feedback.md); Mark done is optimistic through the command.
 
-import { For, Show, createMemo, createSignal, onCleanup, untrack, type JSX } from 'solid-js';
-import { computed, ownerOf, type EntityKey, type Json } from '@wisp/client';
-import { forLater, isSaved, markRead, setState } from './commands.ts';
+import { Show, createMemo, onCleanup, type JSX } from 'solid-js';
+import { computed, type Json } from '@wisp/client';
 import { listShown } from './pane-widths.ts';
 import { openSwitcher } from './project-switch.ts';
 import { projectMenu } from './project-menu.ts';
 import { computerName, computersNow, openComputers } from './runon-switch.ts';
 import { ALL_COMPUTERS, hasComputerFilter, inComputer, knownComputer } from './computer-filter.ts';
-import { parsePick, pickLabel, pickOnly, pickRemove, pickValue, pickedProjects, pickHas } from './project-pick.ts';
+import { parsePick, pickLabel, pickOnly, pickRemove, pickValue, pickedProjects } from './project-pick.ts';
 import { displayCombo } from '../keys.ts';
-import { CrewRail, EmptyState, Feed, FeedSection, PickStrip, SidebarHead, Skeleton, SplitTop, Stack, TaskCard, useSignal, type MenuEntry, type ProjectChip, type RailMember, type SidebarHeadProps } from '@wisp/ui';
+import { CrewRail, PickStrip, SidebarHead, Skeleton, SplitTop, Stack, useSignal, type MenuEntry, type ProjectChip, type RailMember, type SidebarHeadProps } from '@wisp/ui';
 import { useShell } from '../context.tsx';
-import { routeOf, routeTip } from './auto.ts';
-import { useNow } from '../clock.ts';
 import { SESSION, type SessionRow } from '../rows.ts';
-import { rowSlots, useHeadSlots } from './slots.tsx';
-import { harnessOf } from './harness.ts';
-import { SECTIONS, crewOf, flatRow, goalOf, longTime, needsYou, overlapOf, projectOfRow, sectionOf, shortAgo, statusOf, sessionKey, type SectionId } from './rows-view.ts';
+import { useHeadSlots } from './slots.tsx';
+import { crewOf, flatRow, needsYou, projectOfRow } from './rows-view.ts';
 import { useProjects } from './projects.ts';
-import { defaultModelName, runModelWord } from './default-models.ts';
 import { meOf, type PeerDoc, type StatusDoc } from './me.ts';
 import { Slot, useExtensions, usePluginClient } from '../slot.tsx';
 
@@ -35,34 +30,52 @@ interface CrewRow {
   readonly createdAt?: number;
 }
 
-function useSessions(): () => readonly SessionRow[] {
+export function useSessionEach(): () => (fn: (s: SessionRow) => void) => void {
   const shell = useShell();
   const all = useSignal(shell.client.entities.list<SessionRow>(SESSION));
   const keys = useSignal(shell.client.entities.keys(SESSION));
   const peers = useSignal(shell.client.peers.list());
   const filter = useSignal(shell.computerFilter?.value ?? (() => ALL_COMPUTERS));
-  return createMemo(() => {
+  return () => {
     const rows = all();
     const on = knownComputer(filter(), peers());
-    if (on === ALL_COMPUTERS) return rows.filter((s) => !s.archived);
-    // one computer shown: the need-you counts are its own (the bar said 6 over Studio's empty list). By key, as the list
-    // filters (inComputer); `rows` is read above so a row's change counts again
-    const out: SessionRow[] = [];
-    for (const k of keys()) {
-      if (!inComputer(on, k)) continue;
-      const s = shell.client.entities.peek<SessionRow>(SESSION, k) as SessionRow | undefined;
-      if (s && !s.archived) out.push(s);
+    if (on === ALL_COMPUTERS) {
+      return (fn) => {
+        for (const s of rows) if (!s.archived) fn(s);
+      };
     }
-    return out;
-  });
+    const ks = keys();
+    return (fn) => {
+      for (const k of ks) {
+        if (!inComputer(on, k)) continue;
+        const s = shell.client.entities.peek<SessionRow>(SESSION, k) as SessionRow | undefined;
+        if (s && !s.archived) fn(s);
+      }
+    };
+  };
 }
+
+const EMPTY_SET: ReadonlySet<string> = new Set();
 
 export function Rail(): JSX.Element {
   const shell = useShell();
   const crew = useSignal(shell.client.entities.list<CrewRow>('crew_member'));
-  const sessions = useSessions();
-  // who has a job running: their face gets a ring (ADR-0142)
-  const busy = createMemo(() => new Set(sessions().flatMap((s) => (s.state === 'running' ? [crewOf(s)] : []))));
+  const eachSession = useSessionEach();
+  // who has a job running: their face gets a ring (ADR-0142); skip scanning 5k sessions when no crew members exist
+  const busy = createMemo(
+    () => {
+      if (crew().length === 0) return EMPTY_SET;
+      const out = new Set<string>();
+      eachSession()((s) => {
+        if (s.state !== 'running') return;
+        const c = crewOf(s);
+        if (c !== undefined) out.add(c);
+      });
+      return out;
+    },
+    undefined,
+    { equals: (a, b) => a.size === b.size && [...a].every((x) => b.has(x)) },
+  );
   // the crew host keeps a member in its row's body
   const members = createMemo<RailMember[]>(() =>
     crew()
@@ -102,21 +115,40 @@ export function Rail(): JSX.Element {
  *  browser's head and the phone apps' chip row under the Tasks bar share them. */
 export function useHeadChips(filter: () => string) {
   const shell = useShell();
-  const sessions = useSessions();
+  const eachSession = useSessionEach();
   const pc = usePluginClient('shell');
   const { list: projects, reorder } = useProjects(shell, pc.home);
-  const needs = (pred: (s: SessionRow) => boolean): number => sessions().filter((s) => needsYou(s) && pred(s)).length;
   const needLabel = (n: number): string => shell.t(n === 1 ? 'shell.side.need.one' : 'shell.side.need.other', { count: n });
-  const chips = createMemo<ProjectChip[]>(() => {
-    const all = needs(() => true);
-    return [
-      { id: 'all', name: shell.t('shell.side.allChip'), title: shell.t('shell.side.all'), need: all, needLabel: needLabel(all) },
-      ...projects().map((p) => {
-        const n = needs((s) => projectOfRow(s, projects())?.id === p.id);
-        return { id: p.id, name: p.name, title: p.path, color: p.color || 'slate', need: n, needLabel: needLabel(n) };
-      }),
-    ];
-  });
+  // single O(N) pass over sessions (was O(P² × N) on every streaming token) + shallow chip equality
+  const chips = createMemo<ProjectChip[]>(
+    () => {
+      const ps = projects();
+      let all = 0;
+      const byProj = new Map<string, number>();
+      eachSession()((s) => {
+        if (!needsYou(s)) return;
+        all++;
+        const pid = projectOfRow(s, ps)?.id;
+        if (pid !== undefined) byProj.set(pid, (byProj.get(pid) ?? 0) + 1);
+      });
+      return [
+        { id: 'all', name: shell.t('shell.side.allChip'), title: shell.t('shell.side.all'), need: all, needLabel: needLabel(all) },
+        ...ps.map((p) => {
+          const n = byProj.get(p.id) ?? 0;
+          return { id: p.id, name: p.name, title: p.path, color: p.color || 'slate', need: n, needLabel: needLabel(n) };
+        }),
+      ];
+    },
+    [],
+    {
+      equals: (a, b) =>
+        a.length === b.length &&
+        a.every((x, i) => {
+          const y = b[i];
+          return y !== undefined && x.id === y.id && x.name === y.name && x.title === y.title && x.color === y.color && x.need === y.need;
+        }),
+    },
+  );
   // several projects picked: the button names them, their need-you counts summed, the tip listing each
   const pickIds = createMemo(() => knownPick(filter(), projects()));
   const pick = createMemo(() => {
@@ -291,120 +323,6 @@ export function SidebarTop(props: { readonly onNew: () => void; readonly homeOn:
       onNew={props.onNew}
       onStuff={() => shell.navigate({ t: 'openView', id: 'stuff.page' as never, params: null as Json })}
     />
-  );
-}
-
-export function SidebarList(props: { readonly onNew: () => void; readonly homeOn: boolean; readonly filter: () => string }): JSX.Element {
-  const shell = useShell();
-  const sessions = useSessions();
-  const nav = useSignal(shell.nav);
-  const now = useNow(shell.client);
-  const [folded, setFolded] = createSignal<ReadonlySet<SectionId>>(new Set());
-  const harnesses = useSignal(shell.harnesses());
-  const selected = useSignal(() => shell.selection.get());
-  const open = createMemo(() => {
-    const m = nav().main;
-    return m.kind === 'task' ? m.id : undefined;
-  });
-  const titleOf = (id: string): string => sessions().find((s) => s.id === id)?.title ?? '';
-  const projects = useProjects(shell, usePluginClient('shell').home).list;
-  // a crew member picked on the rail: the list holds only their jobs (v1 crew.js inPick)
-  const crew = useSignal(shell.client.entities.list<CrewRow>('crew_member'));
-  const picked = createMemo(() => {
-    const pick = nav().pick;
-    if (pick === undefined) return undefined;
-    // the page is keyed `<peer>:<id>`, a member's row by its bare id
-    const id = String(pick);
-    const bare = id.slice(id.indexOf(':') + 1);
-    return crew().find((c) => c.id === id || c.id === bare);
-  });
-  // newest first within a section, as v1's feed
-  const bySection = createMemo(() => {
-    const out = new Map<SectionId, SessionRow[]>();
-    const who = picked()?.id;
-    const ids = knownPick(props.filter(), projects());
-    const shown = sessions().filter((s) => pickHas(ids, projectOfRow(s, projects())?.id) && (!who || crewOf(s) === who));
-    for (const s of shown.sort((a, b) => b.updated_at - a.updated_at)) {
-      const k = sectionOf(s);
-      out.set(k, [...(out.get(k) ?? []), s]);
-    }
-    return out;
-  });
-  const toggle = (id: SectionId): void => {
-    const next = new Set(folded());
-    if (next.has(id)) next.delete(id);
-    else next.add(id);
-    setFolded(next);
-  };
-  return (
-    <>
-      <Feed>
-        <For each={SECTIONS.filter((id) => (bySection().get(id)?.length ?? 0) > 0)}>
-          {(id) => (
-            <FeedSection id={id} name={shell.t(`shell.section.${id}`)} count={bySection().get(id)?.length ?? 0} collapsed={folded().has(id)} onToggle={() => toggle(id)}>
-              <For each={bySection().get(id) ?? []}>
-                {(s) => {
-                  // the third line names a coding agent: only one a harness plugin describes
-                  const h = harnesses().some((x) => x.id === s.agent) ? harnessOf(harnesses(), s.agent) : undefined;
-                  const where = shell.t('shell.card.thisComputer');
-                  const goal = goalOf(s, shell.t);
-                  const overlap = overlapOf(s, titleOf, shell.t);
-                  // Auto picked this run: the logo's dot, and why in its tip (v1 runners.js modelBadge)
-                  const route = routeOf(s.body);
-                  return (
-                    <TaskCard
-                      slots={rowSlots(s.id, () => s as never)}
-                      id={s.id}
-                      title={s.title}
-                      sub={s.summary.live || s.summary.preview}
-                      color={String(s.summary['color'] ?? 'slate')}
-                      unread={s.unread}
-                      open={open() === s.id}
-                      selected={selected() === s.id}
-                      done={s.state === 'done'}
-                      status={statusOf(s, shell.t)}
-                      {...(goal && { goal })}
-                      {...(overlap && { overlap })}
-                      {...(h && {
-                        run: {
-                          harness: h.name,
-                          where,
-                          // the model it ran on, else what its Default runs (one name everywhere), else "Default model"
-                          title: route
-                            ? routeTip(route, shell.t)
-                            : shell.t('shell.card.runTitle', {
-                                harness: h.name,
-                                model: runModelWord(String(s.summary.model || ''), defaultModelName(shell.client, ownerOf(sessionKey(untrack(shell.client.entities.keys(SESSION)), s.id) as EntityKey), s.agent, String(s.summary.cwd ?? '') || undefined), shell.t('shell.task.defaultModel')),
-                                where,
-                              }),
-                          routed: !!route,
-                          ...(h.logo && { logo: h.logo }),
-                        },
-                      })}
-                      time={shortAgo(s.updated_at, now())}
-                      timeTitle={longTime(s.updated_at)}
-                      laterLabel={shell.t('shell.card.later')}
-                      laterOn={isSaved(s.summary['forLater'])}
-                      onDone={() => void shell.client.commands.run(setState, { id: s.id, state: 'done' }).catch(() => undefined)}
-                      onLater={() => void shell.client.commands.run(forLater, { id: s.id, forLater: !isSaved(s.summary['forLater']) }).catch(() => undefined)}
-                      doneLabel={shell.t('shell.card.done')}
-                      onOpen={() => {
-                        shell.selection.set(s.id);
-                        if (s.unread) void shell.client.commands.run(markRead, { id: s.id, unread: false }).catch(() => undefined);
-                        shell.navigate({ t: 'openTask', id: sessionKey(untrack(shell.client.entities.keys(SESSION)), s.id) as never });
-                      }}
-                    />
-                  );
-                }}
-              </For>
-            </FeedSection>
-          )}
-        </For>
-      </Feed>
-      <Show when={picked() && bySection().size === 0}>
-        <EmptyState title={shell.t('shell.crew.none', { name: picked()?.name ?? '' })} compact part="sidebar.crew.none" />
-      </Show>
-    </>
   );
 }
 

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import { createSignal } from 'solid-js';
 import { render } from 'solid-js/web';
 import { Each, VirtualList } from '../src/layout/VirtualList.tsx';
-import { anchorAt, anchors, atTail, computeRange, offsets, restoreAnchor, rowAt, TAIL_SLACK } from '../src/layout/virtual-math.ts';
+import { anchorAt, anchors, atTail, computeRange, createOffsetIndex, offsets, restoreAnchor, rowAt, TAIL_SLACK } from '../src/layout/virtual-math.ts';
 
 /** A small seeded PRNG (mulberry32), so a failing case can be replayed from its seed. */
 function rng(seed: number): () => number {
@@ -81,6 +81,42 @@ describe('virtual-math (property tests, 500 seeded cases each)', () => {
     expect(TAIL_SLACK).toBe(40);
     expect(atTail(960, 500, 1500)).toBe(true);
     expect(atTail(959, 500, 1500)).toBe(false);
+  });
+
+  test('OffsetIndex matches offsets/rowAt/computeRange/anchorAt across 500 seeded cases with mutations and estimate changes', () => {
+    for (let seed = 1; seed <= 500; seed++) {
+      const r = rng(seed + 10000);
+      const n = int(r, 200);
+      const est = 1 + int(r, 80);
+      const measured: (number | undefined)[] = Array.from({ length: n }, () => (r() < 0.4 ? int(r, 120) : undefined));
+      const idx = createOffsetIndex(n, (i) => measured[i]);
+      // apply several random height updates
+      for (let u = 0; u < 10 && n > 0; u++) {
+        const at = int(r, n - 1);
+        const h = int(r, 120);
+        measured[at] = h;
+        idx.set(at, h);
+      }
+      // test with a different estimate too (simulates dynamic mean estimate)
+      const est2 = 1 + int(r, 80);
+      const flat = measured.map((h) => h ?? est2);
+      const o = offsets(flat);
+      const total = o[n] ?? 0;
+      expect(idx.total(est2), `seed ${seed} total`).toBe(total);
+      const view = int(r, 700);
+      const top = int(r, total + 100) - 20;
+      const overscan = int(r, 8);
+      expect(idx.range(top, view, overscan, est2), `seed ${seed} range`).toEqual(computeRange(o, top, view, overscan));
+      const clamped = Math.max(0, Math.min(top, total));
+      const a = idx.anchorAt(clamped, est2);
+      expect(a, `seed ${seed} anchorAt`).toEqual(anchorAt(o, clamped));
+      expect(idx.restoreAnchor(a, est2), `seed ${seed} restoreAnchor`).toBe(restoreAnchor(o, a));
+      if (n > 0) {
+        const k = int(r, n - 1);
+        expect(idx.offsetOf(k, est2), `seed ${seed} offsetOf`).toBe(o[k]);
+        expect(idx.rowAt(clamped, est), `seed ${seed} rowAt`).toBe(rowAt(offsets(measured.map((h) => h ?? est)), clamped));
+      }
+    }
   });
 });
 

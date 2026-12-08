@@ -5,6 +5,7 @@ import { afterEach, expect, test } from 'vitest';
 import { render } from 'solid-js/web';
 import { createSignal } from 'solid-js';
 import { Markdown } from '../src/content/rich.ts';
+import { parseMarkdown, parseMarkdownStream, type MarkdownStreamState } from '../src/content/markdown/block.ts';
 
 let dispose: (() => void) | undefined;
 afterEach(() => {
@@ -47,4 +48,52 @@ test('a paragraph that turns bold mid-stream draws the bold, and later words kee
   setSrc('# Done');
   expect(host.querySelector('[data-kit="md-p"]')).toBeNull();
   expect(host.querySelector('[data-kit="md-heading"]')?.textContent).toBe('Done');
+});
+
+test('parseMarkdownStream matches parseMarkdown at every streaming chunk and preserves earlier block identity', () => {
+  const doc = [
+    '# Heading 1',
+    '',
+    'First paragraph with **bold** and `code`.',
+    '',
+    'Steps:',
+    '- alpha',
+    '- beta',
+    '',
+    'Setext title',
+    '---',
+    '',
+    '```ts',
+    'const x = 1;',
+    'const y = 2;',
+    '```',
+    '',
+    '| A | B |',
+    '|---|---|',
+    '| 1 | 2 |',
+    '| 3 | 4 |',
+    '',
+    '> quoted line',
+    '> second line',
+    '',
+    '<details>',
+    '<summary>More</summary>',
+    'inside',
+    '</details>',
+    '',
+    'Final paragraph.',
+  ].join('\n');
+  let state: MarkdownStreamState | undefined;
+  let prevFirst: unknown;
+  for (let len = 1; len <= doc.length; len += 3) {
+    const slice = doc.slice(0, len);
+    state = parseMarkdownStream(slice, state);
+    expect(state.blocks, `mismatch at len=${len}`).toEqual(parseMarkdown(slice));
+    if (state.blocks.length >= 4) {
+      if (prevFirst === undefined) prevFirst = state.blocks[0];
+      else expect(state.blocks[0], 'earlier finalized block keeps exact reference').toBe(prevFirst);
+    }
+  }
+  state = parseMarkdownStream(doc, state);
+  expect(state.blocks).toEqual(parseMarkdown(doc));
 });

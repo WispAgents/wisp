@@ -2,16 +2,18 @@
 // (navigation, the keyboard's task, the agents), one clock for the rows' times owned by a child of
 // the plugin's scope (so it stops with the list), the action context, and the list's local state.
 
-import { createEffect, createMemo, createSignal, onCleanup } from 'solid-js';
+import { createEffect, createMemo, createSelector, createSignal, onCleanup } from 'solid-js';
 import { useSignal } from '@wisp/ui';
 import { ownerOf, waitingToSend, type EntityKey, type PluginClient } from '@wisp/client';
-import type { ShellContext } from '@wisp/shell/contract';
+import type { HarnessUiDef, ShellContext } from '@wisp/shell/contract';
 import { readOnOpen, type ActionCtx } from '../actions.ts';
+import type { MemberRow } from '../model/crew-face.ts';
 import { flatten, taskKeys } from '../model/flat.ts';
 import { machineLabelKey } from '../model/machine.ts';
 import { modelOf } from '../state.ts';
 import { KIND, type Load } from '../types.ts';
 import type { ListEnv } from './env.ts';
+import { kitT } from './say.ts';
 import '../i18n/lazy.ts';
 
 /** how often the rows' times move on */
@@ -35,6 +37,7 @@ export function buildEnv(shell: ShellContext, client: PluginClient): ListEnv {
   const nav = useSignal(shell.nav);
   const selected = useSignal(shell.selection.get);
   const agents = useSignal(model.agents);
+  const sections = useSignal(model.sections);
   const load = useSignal(client.entities.row<Load>(KIND.load, 'here' as EntityKey));
   const scope = client.scope.child('list');
   onCleanup(() => scope.dispose());
@@ -46,14 +49,34 @@ export function buildEnv(shell: ShellContext, client: PluginClient): ListEnv {
     const m = nav().main;
     return m.kind === 'task' ? (m.id as unknown as EntityKey) : undefined;
   });
-  const split = (): boolean => nav().layout === 'split';
+  const isOpen = createSelector(open);
+  const isSelected = createSelector(selected);
+  const split = createMemo(() => nav().layout === 'split');
   const swipes = shell.platform.phone;
+  // hoisted list-wide signals so mounted TaskRows don't each allocate 9+ useSignal bridges
+  const picking = useSignal(shell.listSelect?.on ?? (() => false));
+  const pickedKeys = useSignal(shell.listSelect?.keys ?? (() => [] as readonly string[]));
+  const pickedSet = createMemo(() => (picking() ? new Set(pickedKeys()) : undefined));
+  const isPicked = (key: string): boolean | undefined => {
+    const set = pickedSet();
+    return set === undefined ? undefined : set.has(key);
+  };
+  const crewMembers = useSignal(client.entities.list<MemberRow>('crew_member'));
+  const extHead = useSignal(shell.extensions('shell.row:head'));
+  const extHover = useSignal(shell.extensions('shell.row:hover'));
+  const extBottom = useSignal(shell.extensions('shell.row:bottom'));
+  const rowExt = { head: createMemo(() => extHead().length > 0), hover: createMemo(() => extHover().length > 0), bottom: createMemo(() => extBottom().length > 0) };
   // the rows a command waits to send for: one set for the list, it changes only when a command or a computer does
   const waiting = useSignal(() => waitingToSend(client.entities.pending()(), (peer) => client.peers.status(peer)().kind === 'online'));
-  const here = (): string => shell.t(machineLabelKey(load()?.platform));
+  const here = createMemo(() => shell.t(machineLabelKey(load()?.platform)));
   // a harness by the name its plugin registered ("Codex"), on every line of a row, as the run line names it (audit D #2)
   const harnesses = useSignal(shell.harnesses());
-  const named = (id: string): string | undefined => harnesses().find((h) => h.id === id)?.name;
+  const harnessesById = createMemo(() => {
+    const m = new Map<string, HarnessUiDef>();
+    for (const h of harnesses()) m.set(h.id, h);
+    return m;
+  });
+  const named = (id: string): string | undefined => harnessesById().get(id)?.name;
   /** the keyboard moves to the row's neighbour when the row it is on leaves the list */
   const handOff = (key: EntityKey): void => {
     if (selected() !== key) return;
@@ -62,6 +85,8 @@ export function buildEnv(shell: ShellContext, client: PluginClient): ListEnv {
     shell.selection.set(order[i + 1] ?? order[i - 1]);
   };
   const actions: ActionCtx = { client, t: shell.t, toast: shell.toast, now: () => scope.timers.now(), handOff };
+  const sandbox = shell.t('shell-list.run.sandbox');
+  const timeT = kitT(shell.t);
   return {
     shell,
     client,
@@ -69,13 +94,23 @@ export function buildEnv(shell: ShellContext, client: PluginClient): ListEnv {
     actions,
     now,
     open,
+    isOpen,
     selected,
+    isSelected,
     split,
     swipes,
     keys: !shell.platform.mobile,
+    sections,
+    picking,
+    isPicked,
+    crewMembers,
+    harnessesById,
+    rowExt,
     agents,
     named,
-    rowCtx: (key) => ({ split: split(), open: open() === key, swipes, here: here(), sandbox: shell.t('shell-list.run.sandbox'), agents: agents(), named, waiting: waiting().has(key), defaultModel: (s) => shell.defaultModel?.(s.agent, { peer: ownerOf(key), cwd: s.cwd }) }),
+    // rowView only uses `open` when `!split`, so in desktop split mode switching tasks never re-runs rowView on any row
+    rowCtx: (key) => ({ split: split(), open: split() ? false : isOpen(key), swipes, here: here(), sandbox, agents: agents(), named, waiting: waiting().has(key), defaultModel: (s) => shell.defaultModel?.(s.agent, { peer: ownerOf(key), cwd: s.cwd }) }),
+    timeT,
     openTask: (key) => {
       shell.selection.set(key);
       client.navigate({ t: 'openTask', id: key as never });

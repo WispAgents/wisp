@@ -70,6 +70,8 @@ export interface ListRowProps extends KitProps {
   /** A row that adds something (*Add a cloud computer* at the end of a list): its title in the accent colour and its
    *  leading icon tinted, so it reads as an action among the things, not one more of them. Additive (2026-12-03). */
   readonly adds?: boolean | undefined;
+  /** feed: caller already knows whether the second line is empty (skips DOM MutationObserver + secondLineEmpty scan). */
+  readonly oneLine?: boolean | undefined;
 }
 
 /** How many lines the row's text takes on a phone (M3 one/two/three-line list items; iOS cell heights). */
@@ -78,9 +80,15 @@ export const rowLines = (row: Pick<ListRowProps, 'sub' | 'foot'>): '1' | '2' | '
 /** A row's element props, each built once. The row's attributes test whether a cell is there (data-time, data-foot,
  *  data-lead, data-row-lines) and all of them are one render effect, rerun when any changes (a tap moves `current`);
  *  reading the prop there built the cell again each time just to test it, and once more to show it (F-phone-8). The
- *  memo builds it once, and the attributes and the cell share it. */
-function cells(props: ListRowProps): { readonly lead: () => JSX.Element; readonly sub: () => JSX.Element; readonly foot: () => JSX.Element; readonly time: () => JSX.Element } {
-  return { lead: createMemo(() => props.lead), sub: createMemo(() => props.sub), foot: createMemo(() => props.foot), time: createMemo(() => props.time) };
+ *  memo builds it once, and the attributes and the cell share it. On desktop feed rows `lead` and `sub` are only read
+ *  once in JSX (never in attributes), so skipping those two memos halves per-row memo allocations during scroll. */
+function cells(props: ListRowProps, phoneCells: boolean): { readonly lead: () => JSX.Element; readonly sub: () => JSX.Element; readonly foot: () => JSX.Element; readonly time: () => JSX.Element } {
+  return {
+    lead: phoneCells ? createMemo(() => props.lead) : () => props.lead,
+    sub: phoneCells ? createMemo(() => props.sub) : () => props.sub,
+    foot: createMemo(() => props.foot),
+    time: createMemo(() => props.time),
+  };
 }
 
 type RowPiece = 'row' | 'lead' | 'main' | 'title' | 'sub' | 'foot' | 'pills' | 'time' | 'actions';
@@ -219,62 +227,72 @@ export function RowRun(props: {
 
 /** v1 #feed .it-head, element for element (qa/parity.mjs compares a hovered row's tree by index): the head is the
  *  row's one button; in it the dot, the title, the sub's words, the run line, the pills with the time last, then the
- *  quick actions. */
-function FeedRow(props: ListRowProps & { readonly partName: PartName }): JSX.Element {
-  const p = (): PartName => props.partName;
+ *  quick actions. Called directly from ListRow (no mergeProps wrapper, no unconditional reorder spread). */
+function FeedRow(props: ListRowProps): JSX.Element {
+  const p = (): PartName => props.part ?? 'ui.list-row';
   const open = (e: MouseEvent): void => props.onOpen?.(e);
-  const phone = ((look) => (): boolean => look() !== 'web')(usePlatform());
-  const c = cells(props);
+  const look = usePlatform();
+  const phone = (): boolean => look() !== 'web';
+  const c = cells(props, look() !== 'web');
   let row: HTMLDivElement | undefined;
   let pills: HTMLDivElement | undefined;
   let subEl: HTMLDivElement | undefined;
-  // nothing to see on the second line (no summary; the pills' cell holds only the time, or a plugin's pill that drew
-  // nothing): the row is its title and its run line, no blank line between (v1; QA round 3 #6). Read from what the row
-  // drew, as a plugin's pills come and go; only the rows on screen exist (VirtualList), each watching its two cells.
-  const [oneLine, setOneLine] = createSignal(false);
+  const [measuredOneLine, setOneLine] = createSignal(false);
+  const oneLine = (): boolean => props.oneLine ?? measuredOneLine();
+  let watchedTime: Element | undefined;
+  let stopTime: (() => void) | undefined;
+  const syncTime = (): void => {
+    if (!row || !pills) return;
+    const isPhone = phone();
+    const next = c.time() === undefined ? undefined : isPhone ? (pills.nextElementSibling ?? undefined) : props.quick ? (pills.lastElementChild ?? undefined) : undefined;
+    if (next === watchedTime) return;
+    stopTime?.();
+    watchedTime = next;
+    // desktop feed CSS defaults `--k-time-w` to 26px (`max(0px, var(--k-time-w, 26px) - 26px)`), so short times ("2m",
+    // "8h", "3d") need no inline style write or post-layout style recalc
+    stopTime = next ? watchTimeWidth(row, next, isPhone ? 0 : 26) : undefined;
+  };
+  onCleanup(() => {
+    stopTime?.();
+    stopTime = watchedTime = undefined;
+  });
   onMount(() => {
-    if (phone() || !subEl || !pills || typeof MutationObserver !== 'function') return;
+    syncTime();
+    if (props.oneLine !== undefined || !row || !pills || typeof MutationObserver !== 'function') return;
+    if (phone()) {
+      const mo = new MutationObserver(syncTime);
+      mo.observe(row, { childList: true });
+      return onCleanup(() => mo.disconnect());
+    }
+    if (!subEl) return;
     const s = subEl;
     const pl = pills;
-    const read = (): void => void setOneLine(secondLineEmpty(s, pl));
-    read();
-    const mo = new MutationObserver(read);
-    mo.observe(s, { childList: true, subtree: true, characterData: true });
-    mo.observe(pl, { childList: true, subtree: true, characterData: true });
+    const readLine = (): void => void setOneLine(secondLineEmpty(s, pl));
+    readLine();
+    const mo = new MutationObserver((records) => {
+      let pillsChildren = false;
+      let relevant = false;
+      for (const r of records) {
+        if (r.type === 'childList' && r.target === pl) pillsChildren = true;
+        if (!relevant && !(watchedTime && (r.target === watchedTime || watchedTime.contains(r.target)))) relevant = true;
+      }
+      if (pillsChildren) syncTime();
+      if (relevant) readLine();
+    });
+    const opts = { childList: true, subtree: true, characterData: true };
+    mo.observe(s, opts);
+    mo.observe(pl, opts);
     onCleanup(() => mo.disconnect());
-  });
-  // with a mouse the quick actions sit before the time, whatever its width (B30); the time is the pills' last
-  // watched per element, not per label: "12m" becoming "13m" re-ran this and unwatched/rewatched the same time (#13).
-  // On a phone the time is the row's own cell after the pills: the title runs to it, less its width
-  // read once the row is drawn: the cells' refs are set by then (the memo ran first and found no pills, so a row's time
-  // was watched only from its label's first change, a minute later)
-  const [drawn, setDrawn] = createSignal(false);
-  onMount(() => setDrawn(true));
-  // the time cell can be swapped for another element (a task scheduled while on screen: its "2m" Time becomes a
-  // "10:02 PM" Text) while c.time() stays the same: the row kept watching the detached one, which reads 0 px, so the
-  // title ran under the time. The cells' list is re-read when the row's or the pills' children change.
-  const [cellsV, setCellsV] = createSignal(0);
-  onMount(() => {
-    if (!row || !pills || typeof MutationObserver !== 'function') return;
-    const mo = new MutationObserver(() => setCellsV((v) => v + 1));
-    mo.observe(row, { childList: true });
-    mo.observe(pills, { childList: true });
-    onCleanup(() => mo.disconnect());
-  });
-  const timeEl = createMemo(() => {
-    cellsV();
-    if (!drawn() || c.time() === undefined || !pills) return undefined;
-    if (phone()) return pills.nextElementSibling ?? undefined;
-    return props.quick ? (pills.lastElementChild ?? undefined) : undefined;
   });
   createEffect(() => {
-    const el = timeEl();
-    if (el && row) onCleanup(watchTimeWidth(row, el));
+    void c.time();
+    void phone();
+    void props.quick;
+    syncTime();
   });
   return (
     <div
       ref={row}
-      {...props.reorder}
       id={props.id}
       role="button"
       tabIndex={0}
@@ -287,7 +305,7 @@ function FeedRow(props: ListRowProps & { readonly partName: PartName }): JSX.Ele
       data-strong={flag(props.strong)}
       data-adds={flag(props.adds)}
       data-time={flag(c.time() !== undefined)}
-      data-layout="feed"
+      data-layout={props.layout}
       data-quick={props.quick ? String(props.quick) : undefined}
       data-slots={flag(props.slots)}
       data-foot={flag(!!c.foot())}
@@ -332,11 +350,11 @@ function FeedRow(props: ListRowProps & { readonly partName: PartName }): JSX.Ele
 }
 
 export function ListRow(props: ListRowProps): JSX.Element {
+  if (props.layout === 'feed') return FeedRow(props);
   const part = (): PartName => props.part ?? 'ui.list-row';
-  if (props.layout === 'feed') return <FeedRow {...props} partName={part()} />;
   const look = usePlatform();
   const phone = (): boolean => look() !== 'web';
-  const c = cells(props);
+  const c = cells(props, true);
   return (
     <div
       {...props.reorder}

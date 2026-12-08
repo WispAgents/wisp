@@ -41,30 +41,30 @@ export interface TimelineStepProps extends KitProps {
   readonly icon: IconName;
   readonly label: string;
   /** the command a run step ran, in mono, after the label on the closed row (an opened step's detail shows it, TimelineOutput) */
-  readonly command?: string;
+  readonly command?: string | undefined;
   /** lines added / removed by an edit */
-  readonly nums?: { readonly add: number; readonly del: number };
+  readonly nums?: { readonly add: number; readonly del: number } | undefined;
   /** how far into the turn it came ("1m 04s"), shown on hover */
-  readonly time?: string;
-  readonly timeTitle?: string;
-  readonly tone?: StepTone;
+  readonly time?: string | undefined;
+  readonly timeTitle?: string | undefined;
+  readonly tone?: StepTone | undefined;
   /** what opening shows; without it the step is a plain row */
-  readonly detail?: () => JSX.Element;
-  readonly expanded?: boolean;
-  readonly onToggle?: () => void;
+  readonly detail?: (() => JSX.Element) | undefined;
+  readonly expanded?: boolean | undefined;
+  readonly onToggle?: (() => void) | undefined;
   /** a control at the row's end (Open in editor, Allow & retry) */
-  readonly end?: JSX.Element;
+  readonly end?: JSX.Element | undefined;
   /** the step's kind, for plugins' restyling (`data-kind`) */
-  readonly kind?: string;
+  readonly kind?: string | undefined;
   /** what names this step in its turn (`data-anchor`): where Find brings a hit into sight. Additive. */
-  readonly anchor?: string;
+  readonly anchor?: string | undefined;
   /** what the opened detail's Copy (its top-right corner) copies: the text it shows. Without it, no Copy. Additive. */
-  readonly copy?: () => string;
+  readonly copy?: (() => string) | undefined;
 }
 
 export interface TimelineOutputProps extends KitProps {
   /** the command a run step ran: the box's first line, after a `$` (v1 .tx-cmdline) */
-  readonly command?: string;
+  readonly command?: string | undefined;
   /** what it printed */
   readonly text: string;
 }

@@ -41,7 +41,7 @@ export interface TaskPlaceChip {
 
 export interface TaskDetailsProps {
   readonly harness: string;
-  readonly logo?: string;
+  readonly logo?: string | undefined;
   readonly project: string;
   readonly color: string;
   /**
@@ -59,7 +59,7 @@ export interface TaskDetailsProps {
     readonly title: string;
     /** a click copies `text` (the worktree's path) and says `done` over the chip for a moment */
     readonly copy?: { readonly text: string; readonly done: string };
-  };
+  } | undefined;
   /** the machine it runs on (this computer, a peer, a sandbox), over the branch. Additive. */
   readonly machine?: { readonly name: string; readonly icon: IconName; readonly title?: string };
   /**
@@ -69,13 +69,13 @@ export interface TaskDetailsProps {
    */
   readonly leads?: { readonly project: string; readonly machine: string };
   /** its usage, its subagents' in, and how full its context is (v1 #785): the wide pane's lines. Additive. */
-  readonly usage?: TaskUsageProps;
+  readonly usage?: TaskUsageProps | undefined;
   readonly actions: readonly TaskAction[];
   /**
    * what plugins pin to the column (`shell.task:details`: wisp.ship's PR card), last in it so it stays in sight while the
    * turns scroll; a full row under the narrow pane's bar. Additive.
    */
-  readonly extra?: JSX.Element;
+  readonly extra?: JSX.Element | undefined;
 }
 
 const COPIED_MS = 1200;

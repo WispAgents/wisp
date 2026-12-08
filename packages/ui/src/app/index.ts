@@ -19,7 +19,8 @@ export {
   type StagePage,
   type StageProps,
 } from './Stage.tsx';
-export { GoalPill, OverlapPill, RowPill, TaskCard, type CardStatus, type TaskCardProps } from './Card.tsx';
+export { GoalPill, OverlapPill, RowPill, type CardStatus } from './RowPills.tsx';
+export { TaskCard, type TaskCardProps } from './Card.tsx';
 export {
   KeysHint,
   FeedbackLine,

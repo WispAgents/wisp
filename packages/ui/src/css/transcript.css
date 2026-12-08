@@ -308,4 +308,9 @@
   [data-kit='working-actions'] { display: flex; align-items: center; gap: var(--space-4); min-width: 0; flex-wrap: nowrap; }
   /* a phone has no room for the command beside the label (v1 transcript.css @media 720px): opening shows it */
   @media (max-width: 720px) { [data-kit='timeline-cmd'] { display: none; } }
+  /* off-screen turns and closed timeline steps skip style, layout and paint in Blink (WebKit skipped: sizes only on scroll) */
+  @supports not (-webkit-nbsp-mode: space) {
+    [data-kit='turn']:not([data-live]):not([data-latest]) { content-visibility: auto; contain-intrinsic-size: auto 320px; }
+    [data-kit='timeline-step']:not([data-open]) { content-visibility: auto; contain-intrinsic-size: auto 32px; }
+  }
 }

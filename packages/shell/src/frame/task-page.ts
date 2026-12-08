@@ -3,7 +3,7 @@
 // its own component (TaskDock.tsx, TaskSide.tsx, TaskTop.tsx, TaskTurns.tsx).
 import '../i18n/lazy.ts';
 import '../i18n/home.ts';
-import { entityKey, ownerOf, waitingToSend, type EntityKey, type Json } from '@wisp/client';
+import { computed, entityKey, ownerOf, waitingToSend, type EntityKey, type Json, type Readable } from '@wisp/client';
 import { createMemo, createResource, createSignal, onCleanup, untrack } from 'solid-js';
 import { changedOf } from './change-where.ts';
 import { useSignal, type LedgerString, type TaskPlaceChip, type TaskScroll } from '@wisp/ui';
@@ -45,6 +45,21 @@ import { useTaskReply } from './task-reply.ts';
 
 /** The ledger's words: `shell.ledger.<key>`, a count of one in its own words (`.one`). */
 const ONE: Readonly<Partial<Record<LedgerString, string>>> = { turns: 'n', matches: 'n', count: 'd', sum: 'files' };
+
+/** Shared O(1) index of parent session ids that currently have a running subagent, cached per client across task switches. */
+const RUNNING_PARENTS = new WeakMap<object, Readable<ReadonlySet<string>>>();
+function runningParentsOf(client: ReturnType<typeof useShell>['client']): Readable<ReadonlySet<string>> {
+  let r = RUNNING_PARENTS.get(client);
+  if (r) return r;
+  const list = client.entities.list<SessionRow>(SESSION);
+  r = computed(() => {
+    const out = new Set<string>();
+    for (const x of list()) if (x.parent_id && x.state === 'running') out.add(x.parent_id);
+    return out;
+  });
+  RUNNING_PARENTS.set(client, r);
+  return r;
+}
 
 export type TaskPage = ReturnType<typeof useTaskPage>;
 
@@ -136,10 +151,18 @@ export function useTaskPage(props: { readonly id: string; readonly onBack?: () =
   const unsent = createMemo(() => waitingToSend(pending(), (p) => p !== peer || peerStatus().kind === 'online').has(key as EntityKey));
   // the cold-cache line and Compact now (v1 cold-cache.js): asked again whenever the task settles or changes
   const now = useNow(shell.client);
-  // the running turn's elapsed time counts each second (v1); the rest of the page reads `now` (every 30 s) (B21)
-  const tick = useNow(shell.client, 1_000);
-  // hoisted once per task (not once per rendered turn) and reuses `sessions` above
-  const delegating = createMemo(() => sessions().some((x) => (x.parent_id === key || x.parent_id === bare) && x.state === 'running'));
+  // the running turn's elapsed time counts each second (v1); only run the 1 s timer while the task is busy so idle
+  // tasks don't wake up every second; the rest of the page reads `now` (every 30 s) (B21)
+  const tick = useNow(shell.client, 1_000, () => {
+    const st = row()?.state;
+    return st === 'running' || st === 'waiting';
+  });
+  // O(1) lookup via shared per-client index instead of scanning 5,000 sessions on every task switch / streaming token
+  const runningParents = useSignal(runningParentsOf(shell.client));
+  const delegating = createMemo(() => {
+    const set = runningParents();
+    return set.has(key) || set.has(bare);
+  });
   const [cold] = createResource(
     () => {
       // read for the reply box's hints, which come with the body

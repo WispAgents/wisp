@@ -179,28 +179,32 @@ export function holdMedia(body: HTMLElement, dock: HTMLElement, away?: (o: { rea
   };
   const pin = (): void => {
     const before = body.scrollTop;
-    body.scrollTop = body.scrollHeight;
+    const sh = body.scrollHeight;
+    body.scrollTop = sh;
     const top = body.scrollTop;
-    const max = maxOf(body);
+    const max = Math.max(0, sh - body.clientHeight);
     lastTop = top;
+    // read turnsEl height BEFORE set() mutates data-following so we never force a second synchronous style+layout
+    syncHeldTurns();
     if (Math.abs(top - before) >= 0.5) set({ type: 'pinned', top, max });
     else set({ type: 'end', max });
-    syncHeldTurns();
   };
   const toEnd = (): void => {
     turns?.armNow();
     turns?.clearHand();
     turns?.stayEnd();
     const before = body.scrollTop;
-    body.scrollTop = body.scrollHeight;
+    const sh = body.scrollHeight;
+    body.scrollTop = sh;
     const top = body.scrollTop;
-    const max = maxOf(body);
+    const ch = body.clientHeight;
+    const max = Math.max(0, sh - ch);
     lastTop = top;
+    syncHeldTurns();
+    tail = atTail({ scrollHeight: sh, scrollTop: top, clientHeight: ch });
+    turns?.onScroll();
     if (Math.abs(top - before) >= 0.5) set({ type: 'end', top, max });
     else set({ type: 'end', max });
-    syncHeldTurns();
-    tail = atTail(body);
-    turns?.onScroll();
     tell(false);
   };
   const place = (target: number, shouldFollow = false): void => {
@@ -209,8 +213,13 @@ export function holdMedia(body: HTMLElement, dock: HTMLElement, away?: (o: { rea
     const before = body.scrollTop;
     body.scrollTop = target;
     const actual = body.scrollTop;
-    const max = maxOf(body);
+    const sh = body.scrollHeight;
+    const ch = body.clientHeight;
+    const max = Math.max(0, sh - ch);
     lastTop = actual;
+    syncHeldTurns();
+    tail = atTail({ scrollHeight: sh, scrollTop: actual, clientHeight: ch });
+    turns?.onScroll();
     set(
       shouldFollow
         ? Math.abs(actual - before) >= 0.5
@@ -218,9 +227,6 @@ export function holdMedia(body: HTMLElement, dock: HTMLElement, away?: (o: { rea
           : { type: 'end', max }
         : { type: 'pause', max },
     );
-    syncHeldTurns();
-    tail = atTail(body);
-    turns?.onScroll();
     tell(false);
   };
   const held = new Map<Element, number>();
@@ -284,12 +290,13 @@ export function holdMedia(body: HTMLElement, dock: HTMLElement, away?: (o: { rea
     }
     tail = atTail(body);
   });
+  const watchEl = (m: Element): void => {
+    if (sizes.has(m)) return;
+    sizes.set(m, PENDING);
+    ro.observe(m);
+  };
   const watch = (root: ParentNode): void => {
-    for (const m of root.querySelectorAll('img, video')) {
-      if (sizes.has(m)) continue;
-      sizes.set(m, PENDING);
-      ro.observe(m);
-    }
+    for (const m of root.querySelectorAll('img, video')) watchEl(m);
   };
   watch(body);
   ro.observe(dock);
@@ -297,7 +304,15 @@ export function holdMedia(body: HTMLElement, dock: HTMLElement, away?: (o: { rea
   if (turnsEl) ro.observe(turnsEl);
   if (barEl) ro.observe(barEl);
   const mo = new MutationObserver((records) => {
-    watch(body);
+    // inspect only newly added DOM nodes instead of scanning the entire task body with querySelectorAll on every mutation
+    for (const rec of records) {
+      if (rec.type !== 'childList' || rec.addedNodes.length === 0) continue;
+      for (const n of rec.addedNodes) {
+        if (!(n instanceof Element)) continue;
+        if (n.tagName === 'IMG' || n.tagName === 'VIDEO') watchEl(n);
+        else if (n.childElementCount > 0) watch(n);
+      }
+    }
     turns?.changed(records);
   });
   mo.observe(body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-live', 'aria-busy'] });

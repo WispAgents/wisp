@@ -7,7 +7,7 @@ import { sub, type KitProps, type PartName } from '../../core/props.ts';
 import { Code } from '../Code.tsx';
 import { Mermaid } from '../Mermaid.tsx';
 import type { Block, Inline, ListItem } from './ast.ts';
-import { parseMarkdown } from './block.ts';
+import { parseMarkdownStream, type MarkdownStreamState } from './block.ts';
 import { useLinkRenderer, type RenderLink } from './links.tsx';
 import '../../css/markdown-blocks.css';
 
@@ -281,7 +281,8 @@ function TopBlock(props: { readonly block: Accessor<Block>; readonly ctx: Ctx })
 }
 
 export function Markdown(props: MarkdownProps): JSX.Element {
-  const tree = createMemo(() => parseMarkdown(props.source));
+  const stream = createMemo<MarkdownStreamState>((prev) => parseMarkdownStream(props.source, prev));
+  const tree = () => stream().blocks;
   const ctx: Ctx = {
     get part() {
       return props.part ?? 'ui.markdown';

@@ -16,6 +16,7 @@ import { PLACE_SOURCE, PROJECT_ACTIONS, PROJECT_SOURCE, PROJECT_TAIL, placeItems
 import { doneRefused, flatRow, isSaved, undoneState } from './frame/rows-view.ts';
 import { markStepped } from './frame/stepped.ts';
 import { launcher } from './frame/launcher.ts';
+import { rowMenuItems } from './frame/row-menu.ts';
 
 const overlay = (id: string): { t: 'openOverlay'; overlay: { kind: 'dialog'; id: ExtensionId; params: null } } => ({
   t: 'openOverlay',
@@ -317,6 +318,8 @@ function shortcuts(ctx: ShellContext): ShortcutDef[] {
 /** The shell's later part: its palette sources and its keys, for this shell. */
 export function shellLater(ctx: ShellContext): PluginUiLater {
   return {
+    // the shell's entries in a task's row menu (v1 taskMenu): loads after first screen with shell-list's own row-menu (ADR-0185 §2)
+    extensions: rowMenuItems(ctx),
     palette: [
       // v1's order: tasks, crew, Actions (its head, then what plugins add at 60, then its tail), projects last
       { id: 'shell.tasks', order: 10, items: () => taskItems(ctx), deep: (q, _c, signal) => pastWork(ctx, q, signal) },

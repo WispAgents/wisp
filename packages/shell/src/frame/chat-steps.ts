@@ -133,9 +133,20 @@ function errorRow(e: RawTurnEvent): TranscriptStepRow {
   return { kind: 'error', label: e.body?.text ?? e.body?.name ?? '', bad: true, ...(e.body?.full && { full: e.body.full, seq: e.seq }) };
 }
 
+const EMPTY_SAID: ReadonlyMap<string, Said> = new Map();
+
+/** Extract the first non-empty trimmed line without allocating a full split('\n') array. */
 const firstLine = (s: string): string => {
-  const line = s.split('\n').find((l) => l.trim().length > 0)?.trim() ?? '';
-  return line.length > 90 ? `${line.slice(0, 89)}…` : line;
+  let i = 0;
+  const n = s.length;
+  while (i < n) {
+    let nl = s.indexOf('\n', i);
+    if (nl < 0) nl = n;
+    const line = s.slice(i, nl).trim();
+    if (line.length > 0) return line.length > 90 ? `${line.slice(0, 89)}…` : line;
+    i = nl + 1;
+  }
+  return '';
 };
 
 /** Builds the step rows for a turn's event stream (tool calls, errors, thinking, intermediate text). */
@@ -144,30 +155,45 @@ export function buildChatSteps(
   fallbackActivity: readonly TranscriptStepRow[],
   opts: ChatStepOpts,
 ): TranscriptStepRow[] {
-  const outputs = new Map<string, Said>();
-  for (const e of events) {
-    if (kindOf(e) === 'tool_output' && e.body?.callId) {
-      outputs.set(e.body.callId, { text: e.body.text ?? '', seq: e.seq, full: e.body.full });
+  // single pass to collect tool outputs, call-matched errors, and relevant events (was 3 full scans + eager Map/Set allocs)
+  let outputs: Map<string, Said> | undefined;
+  let calls: Set<string> | undefined;
+  let errors: Map<string, Said> | undefined;
+  const relevant: RawTurnEvent[] = [];
+  for (let i = 0; i < events.length; i++) {
+    const e = events[i]!;
+    const k = kindOf(e);
+    if (k === 'tool') {
+      const id = e.body?.callId;
+      if (id) (calls ??= new Set()).add(id);
+      relevant.push(e);
+    } else if (k === 'tool_output') {
+      const id = e.body?.callId;
+      if (id) (outputs ??= new Map()).set(id, { text: e.body?.text ?? '', seq: e.seq, full: e.body?.full });
+    } else if (k === 'tool_error') {
+      const id = e.body?.callId;
+      if (id && calls?.has(id)) (errors ??= new Map()).set(id, { text: e.body?.text ?? e.body?.name ?? '', seq: e.seq, full: e.body?.full });
+      relevant.push(e);
+    } else if (k === 'thinking' || k === 'text') {
+      relevant.push(e);
     }
   }
-  const errors = errorsByCall(events);
-  const relevant = events.filter((e) => {
-    const k = kindOf(e);
-    return k === 'tool' || k === 'tool_error' || k === 'thinking' || k === 'text';
-  });
 
   if (relevant.length === 0) {
     return filterFallback(fallbackActivity, opts);
   }
 
-  const lastToolSeq = opts.running ? findLastOpenToolSeq(relevant, outputs, errors) : -1;
+  const outMap = outputs ?? EMPTY_SAID;
+  const errMap = errors ?? EMPTY_SAID;
+  const lastToolSeq = opts.running ? findLastOpenToolSeq(relevant, outMap, errMap) : -1;
   const out: TranscriptStepRow[] = [];
   let lastTextRawLen: number | undefined;
-  for (const e of relevant) {
+  for (let i = 0; i < relevant.length; i++) {
+    const e = relevant[i]!;
     const k = kindOf(e);
     if (k === 'tool_error') {
       // Errors always show in every visibility mode (matches t3code); one that names its call is that call's row.
-      if (e.body?.callId && errors.has(e.body.callId)) continue;
+      if (e.body?.callId && errMap.has(e.body.callId)) continue;
       out.push(errorRow(e));
       continue;
     }
@@ -189,13 +215,14 @@ export function buildChatSteps(
       continue;
     }
     // k === 'tool'
-    const o = e.body?.callId ? outputs.get(e.body.callId) : undefined;
-    const failed = !!e.body?.callId && errors.has(e.body.callId);
+    const cid = e.body?.callId;
+    const o = cid ? outMap.get(cid) : undefined;
+    const failed = !!cid && errMap.has(cid);
     const active = opts.running && e.seq === lastToolSeq && !e.body?.output && !o;
     const toolKind = e.body?.tool ?? 'tool';
     // a failed call is its error's row: shown wherever errors are
     if (opts.chatMode && !failed && !(toolKind === 'agent' && opts.toolCalls !== 'zen') && !keepTool(opts.toolCalls, active)) continue;
-    out.push(toolRow(e, outputs, errors));
+    out.push(toolRow(e, outMap, errMap));
   }
 
   zenMessages(out, opts);

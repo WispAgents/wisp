@@ -36,6 +36,34 @@ const turnTops = (el: HTMLElement): { id: string; top: number }[] => {
   const at = el.getBoundingClientRect().top - el.scrollTop;
   return [...el.querySelectorAll<HTMLElement>('[data-turn]')].map((t) => ({ id: t.dataset['turn'] ?? '', top: t.getBoundingClientRect().top - at }));
 };
+/** O(log T) binary search for the single turn at the top of the viewport (used on scroll frames by placeOf). */
+const turnTopAtScroll = (el: HTMLElement): { id: string; top: number }[] => {
+  const nodes = el.querySelectorAll<HTMLElement>('[data-turn]');
+  const n = nodes.length;
+  if (n === 0) return [];
+  const scrollTop = el.scrollTop;
+  const at = el.getBoundingClientRect().top - scrollTop;
+  if (scrollTop < 1) {
+    const first = nodes[0]!;
+    return [{ id: first.dataset['turn'] ?? '', top: first.getBoundingClientRect().top - at }];
+  }
+  let lo = 0;
+  let hi = n - 1;
+  let best = -1;
+  let bestTop = 0;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    const top = nodes[mid]!.getBoundingClientRect().top - at;
+    if (top <= scrollTop + 1) {
+      best = mid;
+      bestTop = top;
+      lo = mid + 1;
+    } else {
+      hi = mid - 1;
+    }
+  }
+  return best >= 0 ? [{ id: nodes[best]!.dataset['turn'] ?? '', top: bestTop }] : [];
+};
 // kept by the page's own Back just before it leaves: read while the layout is still the frame's (free), where the
 // close's read came after the stage had flipped and forced a style and layout of the half-changed page (F-phone-8).
 // Back also lets go of the focus first (it goes to the page, as when the button is removed): removing the focused
@@ -54,7 +82,7 @@ const currentPlace = (el: HTMLElement | undefined, isChat: boolean, tx: boolean)
     const { transcript: _drop, ...rest } = prev;
     return rest.end || rest.turn !== undefined || rest.top > 0 ? rest : undefined;
   }
-  return placeOf(el, turnTops(el), { following: scrollCtrl()?.following() === true, chat: isChat, transcript: tx });
+  return placeOf(el, turnTopAtScroll(el), { following: scrollCtrl()?.following() === true, chat: isChat, transcript: tx });
 };
 const notePlace = (el: HTMLElement, isChat: boolean): void => {
   if (reading) return;
@@ -63,7 +91,7 @@ const notePlace = (el: HTMLElement, isChat: boolean): void => {
     // a page already hidden (a phone's Back through history hides the main pane first) has no place to read: every
     // turn would measure 0 and the kept place would become the top
     if (!el.isConnected || el.checkVisibility?.() === false || !el.querySelector('[data-turn]')) return;
-    placeSeen = { place: placeOf(el, turnTops(el), { following: scrollCtrl()?.following() === true, chat: isChat, transcript: untrack(stepsShown) }) };
+    placeSeen = { place: placeOf(el, turnTopAtScroll(el), { following: scrollCtrl()?.following() === true, chat: isChat, transcript: untrack(stepsShown) }) };
   });
 };
 onCleanup(() => cancelAnimationFrame(reading));
@@ -154,10 +182,12 @@ createEffect(() => {
     const p = (places.value() as unknown as Readonly<Record<string, Place>> | undefined)?.[key];
     // a place on a turn behind Show earlier (v1: the turn being read stays): every turn shown, then measured
     if (p?.turn !== undefined && isChat && !fold().shown.some((x) => x.id === p.turn) && turns().some((x) => x.id === p.turn)) showEarlier();
+    let wentEnd = false;
     if (p) {
       if (p.end || (isChat && p.turn === undefined && p.top <= 1)) {
         if (scrollCtrl()) scrollCtrl()?.toEnd();
         else el.scrollTop = el.scrollHeight;
+        wentEnd = true;
       } else {
         const top = scrollFor(p, el, turnTops(el));
         if (scrollCtrl()) scrollCtrl()?.place(top, false);
@@ -167,13 +197,20 @@ createEffect(() => {
       // Chat mode with no saved reading position opens at the bottom, pinned & following
       if (scrollCtrl()) scrollCtrl()?.toEnd();
       else el.scrollTop = el.scrollHeight;
+      wentEnd = true;
     } else {
       // Cards mode opens at top; follow if the whole page fits at the end
       scrollCtrl()?.place(el.scrollTop, el.scrollHeight - el.scrollTop - el.clientHeight <= 2);
     }
-    // record the initial placed state so closing a Chat task before scrolling never drops it back to undefined/top
-    placeSeen = { place: placeOf(el, turnTops(el), { following: scrollCtrl()?.following() === true, chat: isChat, transcript: untrack(stepsShown) }) };
-    keepShown(el);
+    const tx = untrack(stepsShown);
+    // when pinned to end, skip turnTopAtScroll (querySelectorAll + getBoundingClientRect) and keepShown (forced layout):
+    // scrollFor() only inspects `p.end` when end is true, and being at the end never triggers keepFrom
+    if (wentEnd) {
+      placeSeen = { place: { end: true, dy: 0, top: 0, ...(tx && { transcript: true as const }) } };
+    } else {
+      placeSeen = { place: placeOf(el, turnTopAtScroll(el), { following: scrollCtrl()?.following() === true, chat: isChat, transcript: tx }) };
+      keepShown(el);
+    }
   };
   // once places finished loading (every task switch after boot), place in a microtask before the turns' frame paints
   // so Chat mode lands at the bottom with zero flash of turn 1; on hard reload wait for persisted places first
