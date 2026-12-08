@@ -1628,7 +1628,8 @@ fn palette_shown(a: &App) -> Vec<String> {
 #[test]
 fn ctrl_k_slash_project_shows_one_project() {
     let mut a = app();
-    a.tasks.fold_projects(
+    a.tasks.projects.fold_on(
+        None,
         Some(vec![
             Row { e: "project".into(), id: "api".into(), v: json!({ "id": "api", "body": { "path": "/w/api/" } }) },
             Row { e: "project".into(), id: "web".into(), v: json!({ "id": "web", "body": { "path": "/w/web" } }) },
@@ -1680,7 +1681,7 @@ fn ctrl_k_slash_machine_moves_the_tui() {
     );
     palette_query(&mut a, "/machine ");
     a.done(Then::Machines, Ok(json!([{ "id": "m-box", "name": "box", "state": "online" }])));
-    assert_eq!(palette_shown(&a), ["This computer", "box"], "the open palette gets them");
+    assert_eq!(palette_shown(&a), ["All computers", "This computer", "box"], "the open palette gets them");
     a.key(ch('b'));
     let fx = a.key(key(KeyCode::Enter));
     assert!(fx.contains(&Effect::Machine(Some("m-box".into()))), "{fx:?}");
@@ -1708,7 +1709,8 @@ fn a_sandbox_machine_says_sandbox_and_where_not_its_tasks_title() {
             { "id": "m-box", "name": "box", "state": "online" },
         ])),
     );
-    assert_eq!(palette_shown(&a), ["This computer", "Sandbox · sbx", "Sandbox", "box"]);
+    assert_eq!(palette_shown(&a), ["All computers", "This computer", "Sandbox · sbx", "Sandbox", "box"]);
+    a.key(key(KeyCode::Down));
     a.key(key(KeyCode::Down));
     assert!(a.key(key(KeyCode::Enter)).contains(&Effect::Machine(Some("384139".into()))));
     assert!(screen(&a, 120, 40).contains("All projects · Sandbox · sbx"), "{}", screen(&a, 120, 40));
@@ -1747,4 +1749,127 @@ fn slash_sandbox_alone_picks_where_sandboxes_run() {
     let fx = said(&mut a, "/sandbox @mac fix it");
     let [Effect::Cmd { args, .. }] = fx.as_slice() else { panic!("{fx:?}") };
     assert!(args.get("destination").is_none(), "the prompt's own @mac wins: {args}");
+}
+
+fn session(id: &str, title: &str, state: &str) -> Row {
+    row("session", id, json!({ "id": id, "title": title, "state": state, "agent": "claude", "updated_at": NOW }))
+}
+
+/// All computers (the app's): this computer's list and every linked machine's in one. Each machine's snapshot replaces
+/// its own rows alone, a row on another machine says which, and a command on it goes there.
+#[test]
+fn all_computers_shows_every_linked_machine_and_routes_to_each() {
+    let mut a = app();
+    a.listed(&[]);
+    a.done(
+        Then::Machines,
+        Ok(json!([
+            { "id": "m-box", "name": "box", "state": "online", "peer": "p-box" },
+            { "id": "m-old", "name": "old laptop", "state": "asleep", "peer": null },
+        ])),
+    );
+    palette_query(&mut a, "/machine all");
+    let fx = a.key(key(KeyCode::Enter));
+    assert!(fx.contains(&Effect::Machine(None)), "the TUI's own list is this computer's: {fx:?}");
+    assert!(fx.contains(&Effect::Follow(vec!["m-box".into()])), "linked machines only: {fx:?}");
+    assert!(a.all && a.machine.is_none() && a.tasks.rows.is_empty());
+    // this computer's list, then box's: each its own
+    a.tasks.fold_on(None, Some(vec![session("h1", "Here", "review")]), Vec::new());
+    a.tasks.fold_on(Some("m-box"), Some(vec![session("b1", "On box", "review"), session("b2", "Also box", "done")]), Vec::new());
+    a.tasks.fold_on(None, Some(vec![session("h1", "Here", "review"), session("h2", "Here too", "running")]), Vec::new());
+    a.listed(&[]);
+    assert_eq!(a.tasks.rows.len(), 4, "a snapshot from here left box's rows alone");
+    a.tasks.fold_on(Some("m-box"), Some(vec![session("b1", "On box", "review")]), Vec::new());
+    assert!(!a.tasks.rows.contains_key("b2") && a.tasks.rows.contains_key("h2"), "box's snapshot replaced box's rows alone");
+    assert_eq!((a.machine_of("b1").as_deref(), a.machine_of("h1")), (Some("m-box"), None), "where a command on each goes");
+    let s = screen(&a, 120, 40);
+    assert!(s.contains("All projects · All computers") && s.contains("box · claude"), "box's row says box first: {s}");
+    assert!(!s.contains("· claude · box"), "{s}");
+    assert_eq!(a.launch_cwd(), "/w/api", "a new task starts here");
+    // a machine linked since: followed too
+    let fx = a.done(
+        Then::Machines,
+        Ok(json!([{ "id": "m-box", "name": "box", "peer": "p-box" }, { "id": "m-old", "name": "old laptop", "peer": "p-old" }])),
+    );
+    assert_eq!(fx, vec![Effect::Follow(vec!["m-box".into(), "m-old".into()])]);
+    // and back to one computer: no more following, box's rows gone
+    palette_query(&mut a, "/machine this");
+    assert!(a.key(key(KeyCode::Enter)).contains(&Effect::Machine(None)));
+    assert!(!a.all && a.tasks.rows.is_empty() && a.machine_of("b1").is_none());
+}
+
+/// Manual task ordering (`runtime.taskOrder`) puts tasks first in Needs you, Working, Scheduled and For later
+/// via T (top), K/J or Alt-↑/↓ (up/down), U (reset), and Ctrl-K palette — while Done and Archived ignore it.
+#[test]
+fn task_order_reorders_active_sections_and_done_ignores_it() {
+    let mut a = app();
+    a.tasks.rows.clear();
+    a.tasks.rows.insert("n1".into(), json!({ "id": "n1", "title": "Needs old", "state": "review", "updated_at": 1 }));
+    a.tasks.rows.insert("n2".into(), json!({ "id": "n2", "title": "Needs new", "state": "review", "updated_at": 10 }));
+    a.tasks.rows.insert("w1".into(), json!({ "id": "w1", "title": "Work old", "state": "running", "created_at": 1 }));
+    a.tasks.rows.insert("w2".into(), json!({ "id": "w2", "title": "Work new", "state": "running", "created_at": 10 }));
+    a.tasks.rows.insert("s1".into(), json!({ "id": "s1", "title": "Sched early", "state": "review", "later": [{ "at": 100 }] }));
+    a.tasks.rows.insert("s2".into(), json!({ "id": "s2", "title": "Sched late", "state": "review", "later": [{ "at": 500 }] }));
+    a.tasks.rows.insert("l1".into(), json!({ "id": "l1", "title": "Later old", "state": "review", "forLater": { "at": 1 } }));
+    a.tasks.rows.insert("l2".into(), json!({ "id": "l2", "title": "Later new", "state": "review", "forLater": { "at": 10 } }));
+    a.tasks.rows.insert("d1".into(), json!({ "id": "d1", "title": "Done old", "state": "done", "updated_at": 1 }));
+    a.tasks.rows.insert("d2".into(), json!({ "id": "d2", "title": "Done new", "state": "done", "updated_at": 10 }));
+    a.listed(&[]);
+
+    // Fold runtime.taskOrder from the config topic: active sections obey it, Done ignores it
+    a.tasks.fold_task_order(
+        Some(&[Row {
+            e: "setting".into(),
+            id: "runtime.taskOrder".into(),
+            v: json!({ "key": "runtime.taskOrder", "value": ["n1", "w1", "s2", "l1", "d1"] }),
+        }]),
+        &[],
+    );
+    a.folded.remove(&super::model::Section::Done);
+    assert_eq!(
+        a.task_order(),
+        vec!["n1", "n2", "w1", "w2", "s2", "s1", "l1", "l2", "d2", "d1"],
+        "Needs you, Working, Scheduled, For later follow runtime.taskOrder; Done stays newest-first"
+    );
+
+    // Move n2 to top with T: optimistic update + settings.set command
+    a.sel = Some("n2".into());
+    let fx = a.key(ch('T'));
+    assert_eq!(a.task_order()[0..2], ["n2", "n1"]);
+    let Effect::Cmd { id, args, then } = fx.into_iter().next().expect("settings.set effect") else { panic!("expected Cmd") };
+    assert_eq!(id, "settings.set");
+    assert_eq!(args["key"], "runtime.taskOrder");
+    assert_eq!(args["value"][0], "n2");
+
+    // Refusal rolls back and toasts
+    a.toasts.clear();
+    a.done(then, Err("denied".into()));
+    assert_eq!(a.task_order()[0..2], ["n1", "n2"]);
+    assert!(a.toasts.iter().any(|t| t.bad && t.text.contains("denied")), "{:?}", a.toasts);
+
+    // K / Alt-Up moves n2 above n1; J / Alt-Down moves it back; U resets it
+    a.sel = Some("n2".into());
+    let fx = a.key(KeyEvent::new(KeyCode::Up, KeyModifiers::ALT));
+    assert_eq!(fx.len(), 1);
+    assert_eq!(a.task_order()[0..2], ["n2", "n1"]);
+
+    let fx = a.key(ch('J'));
+    assert_eq!(fx.len(), 1);
+    assert_eq!(a.task_order()[0..2], ["n1", "n2"]);
+
+    // Done ignores T / K / J / U completely (no command sent)
+    a.sel = Some("d1".into());
+    assert_eq!(a.key(ch('T')), Vec::<Effect>::new());
+    assert_eq!(a.key(ch('K')), Vec::<Effect>::new());
+    assert_eq!(a.key(ch('J')), Vec::<Effect>::new());
+    assert_eq!(a.key(ch('U')), Vec::<Effect>::new());
+    assert_eq!(&a.task_order()[8..10], ["d2", "d1"]);
+
+    // Palette offers Move task to top on an orderable task, not on a Done task
+    palette_query(&mut a, "Move task");
+    assert_eq!(palette_shown(&a), Vec::<String>::new(), "Done task offers no reorder items");
+    a.key(key(KeyCode::Esc));
+    a.sel = Some("n2".into());
+    palette_query(&mut a, "Move task to top");
+    assert!(palette_shown(&a).contains(&"Move task to top".to_owned()));
 }

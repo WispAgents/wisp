@@ -1,0 +1,45 @@
+// Hover-only reorder controls for a feed row (Move to top, Move up, Move down): hidden at rest, revealed only on hover
+// and keyboard focus-within, and hidden on touch screens. Loaded lazily after the first screen (ADR-0185).
+import { Show, type JSX } from 'solid-js';
+import '../css/row-reorder.css';
+import { sub, type PartName } from '../core/props.ts';
+import { Icon } from '../content/Icon.tsx';
+import type { IconName } from '../content/icons.ts';
+
+export function RowReorder(props: {
+  readonly onTop?: (() => void) | undefined;
+  readonly onUp?: (() => void) | undefined;
+  readonly onDown?: (() => void) | undefined;
+  readonly topLabel: string;
+  readonly upLabel: string;
+  readonly downLabel: string;
+  readonly part?: PartName;
+}): JSX.Element {
+  const any = (): boolean => props.onTop !== undefined || props.onUp !== undefined || props.onDown !== undefined;
+  const btn = (icon: IconName, label: string, subPart: string, run: () => void): JSX.Element => (
+    <button
+      type="button"
+      tabIndex={-1}
+      aria-hidden="true"
+      aria-label={label}
+      title={label}
+      data-kit="row-reorder-btn"
+      data-part={sub(props.part ?? 'ui.row-reorder', subPart)}
+      onClick={(e) => {
+        e.stopPropagation();
+        run();
+      }}
+    >
+      <Icon name={icon} size="xs" />
+    </button>
+  );
+  return (
+    <Show when={any()}>
+      <div data-kit="row-reorder" data-part={props.part ?? 'ui.row-reorder'}>
+        <Show when={props.onTop}>{(fn) => btn('to-top', props.topLabel, 'top', fn())}</Show>
+        <Show when={props.onUp}>{(fn) => btn('arrow-up', props.upLabel, 'up', fn())}</Show>
+        <Show when={props.onDown}>{(fn) => btn('arrow-down', props.downLabel, 'down', fn())}</Show>
+      </div>
+    </Show>
+  );
+}

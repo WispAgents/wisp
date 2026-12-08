@@ -16,7 +16,7 @@ import { afterNextPaint, buildsAtOnce } from './task-paint.ts';
 import { NO_EVENTS, eventsByTurn } from './turn-events.ts';
 import { useProjects } from './projects.ts';
 import { taskPlaces } from './project-pick.ts';
-import { doneRefused, nextNeedsYou, overlapsOf, undoneState } from './rows-view.ts';
+import { doneRefused, isTerminalTask, nextNeedsYou, overlapsOf, undoneState } from './rows-view.ts';
 import { coldHint, compactItem } from './cold.ts';
 import { useNow } from '../clock.ts';
 import { turnClock } from './turn-clock.ts';
@@ -24,7 +24,8 @@ import { useChatSettings } from './chat-settings.ts';
 import { asZenList, withZen, zenSet, zenStore } from './task-zen.ts';
 import { displayCombo } from '../keys.ts';
 import { dismiss, dismissedStore, type Dismissed } from './overlap-dismiss.ts';
-import { rateTurn, coldOf, isSaved, setState } from './commands.ts';
+import { rateTurn, coldOf, isSaved, setState, takeOverInApp } from './commands.ts';
+import { TAKE_OVER_SETTING, takeOverIn } from './take-over.ts';
 import { uploadPath, uploadUrl } from './answer-of.ts';
 import { peerMedia } from './media-src.ts';
 import { harnessOf } from './harness.ts';
@@ -263,7 +264,15 @@ export function useTaskPage(props: { readonly id: string; readonly onBack?: () =
     shell.navigate({ t: 'openSide', side: { kind: newestSide(row() as never, touched), id: key as never } });
   };
   // Take over (T, Open in <harness>): the task's conversation in its harness's own CLI, in shell-task's Terminal tab
-  const takeOver = (): void => shell.navigate({ t: 'openSide', side: { kind: 'view', id: 'shell-task.term' as never } });
+  // or, with Settings → General → Take over in set to an app, in that app on this computer (take-over.ts); one that
+  // can't open (no desktop, a custom command missing) says why and falls back to the Terminal tab
+  const inWisp = (): void => shell.navigate({ t: 'openSide', side: { kind: 'view', id: 'shell-task.term' as never } });
+  const takeOver = (): void => {
+    const setting = shell.client.entities.peek<{ value?: unknown }>('setting', entityKey(shellHome, TAKE_OVER_SETTING))?.value;
+    const where = takeOverIn({ setting, ownTask: peer === shellHome, terminalTask: isTerminalTask(row()), platform: shell.platform });
+    if (where === 'wisp') return inWisp();
+    void run(takeOverInApp, { id: key }).catch(inWisp);
+  };
   // Rerun… (v1 rerunDialog): the task's prompt, mode, harness and computer, editable, then a new task (F-task-43/44)
   // Fork… (v1 forkTask): its dialog first, from a turn's Fork too (that turn); nothing is made until its Fork
   const openFork = (turn?: string): void => shell.navigate({ t: 'openOverlay', overlay: { kind: 'dialog', id: 'shell.fork' as never, params: { id: key, ...(turn && { turn }) } } });
