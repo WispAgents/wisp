@@ -16,6 +16,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   longer sit on the head's first button: the head clears their real width. When the chat beside the stage is narrow,
   Changes, Ship and Done fold into ⋯ (Done keeps its E key) and the panel toggle, which did the same as Design, steps
   aside. The head and the stage's bar have no boxed buttons left, and Undock is an icon of its own instead of a second ↗.
+  The titlebar's buttons floating over the head (the list hidden) sit on the title's line, and a line now parts the chat
+  from Design's stage, lit while you hover the edge you drag to resize them.
 
 ## [1.0.0-alpha.32] - 2026-12-08
 
