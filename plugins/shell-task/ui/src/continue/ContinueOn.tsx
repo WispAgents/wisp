@@ -10,6 +10,7 @@ import { defineCommand, ownerOf, type EntityKey, type PluginClient } from '@wisp
 import { RunnerPicker, type Runner } from '@wisp/shell';
 import { Button, Inline, Stack, Tabs, Text, TextArea, useSignal } from '@wisp/ui';
 import { useShell } from '../shell.ts';
+import { onHoldRefusal } from '../hold-toast.ts';
 import '../i18n/lazy.ts';
 import { CARRY_ON, CONTINUE_VIEW, continueArgs, parseContinueParams, previewModel, type ContinueParams, type HandoffChoiceId, type HandoffPreview } from './model.ts';
 
@@ -23,10 +24,10 @@ const preview = defineCommand<{ key: EntityKey; agent: string }, HandoffPreview>
   pending: 'what carries over',
 });
 /** the hand-off itself: a follow-up on that harness, carrying what was picked (the refused and limit cards send it too) */
-export const handOff = defineCommand<{ key: EntityKey; text: string; run: { agent: string; model?: string }; handoff: HandoffChoiceId }>({
+export const handOff = defineCommand<{ key: EntityKey; text: string; run: { agent: string; model?: string }; handoff: HandoffChoiceId; confirmLimit?: boolean }>({
   id: 'runtime.followUp',
   owner: (a) => a.key,
-  wire: (a) => ({ id: bare(a.key), text: a.text, run: { agent: a.run.agent, ...(a.run.model && { model: a.run.model }) }, handoff: a.handoff }),
+  wire: (a) => ({ id: bare(a.key), text: a.text, run: { agent: a.run.agent, ...(a.run.model && { model: a.run.model }) }, handoff: a.handoff, ...(a.confirmLimit && { confirmLimit: true }) }),
   optimistic: 'none',
   pending: 'Continue on…',
 });
@@ -58,9 +59,12 @@ export default function ContinueOn(props: { readonly client: PluginClient; reado
   const go = (): void => {
     const r = to();
     if (!r.agent || same()) return;
+    const args = continueArgs(key, r, choice(), text());
     close();
-    // a refusal comes back as the shell's toast; the task's turn shows at once when it lands
-    void c.run(handOff, continueArgs(key, r, choice(), text())).catch(() => undefined);
+    // a refusal comes back as the shell's toast; a limit hold (`budget_hold`) shows its own toast with Send anyway
+    void c.run(handOff, args).catch((err: unknown) =>
+      onHoldRefusal(shell, err, () => void c.run(handOff, { ...args, confirmLimit: true }).catch(() => undefined)),
+    );
   };
   return (
     <Stack gap="4" part="continue.sheet">
