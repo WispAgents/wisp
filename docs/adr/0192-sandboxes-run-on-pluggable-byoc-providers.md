@@ -697,9 +697,27 @@ starts them there as you would on that machine. Setup stays where the keys are; 
     status bar.
   - Run for real: an iPhone 17 simulator on a local `wisp-grid dev`, the Mac's dev wisp added to it, `/sandbox …` sent
     from the phone: made on sbx, listed under the Mac with the Sandbox pill, opened with Claude's answer from the box.
-- **On the grid (next, its own PR).** A personal grid box runs the box set, without `wisp.machines`, so it neither
-  makes nor follows a sandbox. With `sandbox.byoc` on, the box runs `HubPlugins` (ADR-0148 §8: machines, people still
-  denied `machines:*`), so its sandbox plugin keeps the sandboxes it makes as peers. Only cloud destinations are offered
-  in a box (Docker and Docker Sandboxes need this computer); their keys are typed in the box's Settings → Sandboxes from
-  the desktop app or the browser, never on the phone. The grid's own sandboxes from a personal box (today a hub's
-  only, its `Box` credential) come with it, counted against the person's cap.
+- **On the grid (its own PR).** A personal grid box ran the box set, without `wisp.machines`, so it neither made nor
+  followed a sandbox. Now:
+  - With `sandbox.byoc` on, a person's box (`WISP_BOX=1`, not a hub, not a BYOC sandbox) runs `HubPlugins` (ADR-0148
+    §8: machines, people still denied `machines:*`), so its sandbox plugin keeps the sandboxes it makes as peers and
+    the phone follows them through the box as through a computer (`crates/wisp/src/own_box.rs`). Off: the box set, as
+    before.
+  - Its person gets the `box:sandboxes` capability set: the box set without the `machines:*` deny, as a hub's owner
+    gets `hub:owner` (the box's machines are its own sandboxes; a box never syncs a laptop). With the plain `box` set,
+    the sandbox plugin's own `machines.update` on the new sandbox was refused, so no launch got past making it. The
+    sets that mean "the person at wisp" (`user:full`, `box`) take it too: lifting a cap, answering a guard or a setup
+    card, the browser pairing, the harness's guard.
+  - A plugin set is chosen at start, so turning the switch either way in a box restarts it: its settings backend
+    (`RestartOn`) sees the change, lets the reply leave (1.5 s), stops wisp cleanly and exits 75 (`EX_TEMPFAIL`).
+    The grid's hostd reads that exit as "start me again now" (`asks_restart`), not as a crash: no crash mark, no
+    waiting for the next request.
+  - Only cloud destinations in a box: `sandbox-docker` and `sandbox-sbx` are off in both the box and hub sets (they
+    need this computer's Docker). Their keys are typed in the box's Settings → Sandboxes from the desktop app or the
+    browser, never on the phone.
+  - The grid's own sandboxes from a personal box: the grid's sandbox routes take the `Box` credential from any
+    account's box (only a hub's before), and the sandbox is the box owner's, counted against their cap. A sandbox
+    still never makes one (its credential is not a `Box` one).
+  - Run for real on a local `wisp-grid dev`: with the switch on the person's box starts with `wisp.machines` (no Docker
+    or sbx); turning it off restarts it by itself on the box set, back on restarts it with machines again;
+    `sandbox.launch` from the box makes a grid sandbox under that person (1 of their 10), kept as its machine, online.

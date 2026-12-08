@@ -101,6 +101,8 @@ pub struct Running {
     _home_lock: HomeLock,
     /// told when this wisp should stop by itself: a BYOC sandbox unclaimed past its window, or at its deadline
     pub ending: Arc<tokio::sync::Notify>,
+    /// set when it stops to start again with other plugins: a person's box whose `sandbox.byoc` changed (`own_box`)
+    pub restart: Arc<std::sync::atomic::AtomicBool>,
 }
 
 /// A BYOC sandbox's wisp (ADR-0192 §3.1): `WISP_SANDBOX=1` with a claim hash, and not a grid box (whose edge is the
@@ -453,17 +455,25 @@ pub async fn boot(home: &Path, port: u16, host: Option<&str>) -> Result<Running>
     let hub = Hub::new();
     let notify: NotifyService = hub.clone();
     let at = Where { home: home.to_owned(), user_home: crate::services::user_home().unwrap_or_else(|| home.to_owned()) };
-    // a BYOC sandbox runs a box's plugins, as a grid sandbox does
-    let fallback = match (box_mode || byoc.is_some(), env("WISP_HUB").is_some_and(|v| v == "1")) {
-        (true, true) => Group::Hub,
-        (true, false) => Group::Box,
-        _ => Group::Default,
-    };
-    let group = env("WISP_PLUGINS").and_then(|g| Group::named(&g)).unwrap_or(fallback);
-    tracing::info!("plugins in this build: {:?}", crate::groups::compiled(group));
+    let hub_box = env("WISP_HUB").is_some_and(|v| v == "1");
     // one server per home, before its store is opened or its server.json written; a second says where the first is
     let home_lock = lock_home(home)?;
     let store = open_store(home)?;
+    // settings outlive a restart: the kernel's registry saves them through the store
+    let mut settings =
+        crate::settings_store::StoreSettings::open(&store).map_err(|e| CliError::said(format!("wisp could not read its settings: {e}")))?;
+    // a person's grid box with sandboxes on runs the hub set, and restarts when the switch moves (own_box, ADR-0192)
+    let own_box = box_mode && !hub_box && byoc.is_none();
+    let own_sandboxes = own_box && crate::own_box::on(&settings.load());
+    let ending = Arc::new(tokio::sync::Notify::new());
+    let restart = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    if own_box {
+        settings = Arc::new(crate::own_box::RestartOn::new(settings, own_sandboxes, ending.clone(), restart.clone()));
+    }
+    // a BYOC sandbox runs a box's plugins, as a grid sandbox does
+    let fallback = crate::own_box::group(box_mode || byoc.is_some(), hub_box, own_sandboxes);
+    let group = env("WISP_PLUGINS").and_then(|g| Group::named(&g)).unwrap_or(fallback);
+    tracing::info!("plugins in this build: {:?}", crate::groups::compiled(group));
     // bound first: the agents' runs are told this address before the edge serves it
     let listener = tokio::net::TcpListener::bind((ip, port)).await.map_err(|e| {
         if e.kind() == std::io::ErrorKind::AddrInUse {
@@ -475,9 +485,6 @@ pub async fn boot(home: &Path, port: u16, host: Option<&str>) -> Result<Running>
     let master = master_token();
     let access: Arc<dyn wisp_runtime_api::points::AgentAccess> =
         Arc::new(Access { url: wisp_api::advertised_url(listener.local_addr().unwrap_or((ip, port).into())), master: master.clone() });
-    // settings outlive a restart: the kernel's registry saves them through the store
-    let settings =
-        crate::settings_store::StoreSettings::open(&store).map_err(|e| CliError::said(format!("wisp could not read its settings: {e}")))?;
     let log = wisp_kernel::durable::EventLogService(std::sync::Arc::new(store.clone()));
     // a grid box's user, as its edge says (x-wisp-proxy-client-ip): usage stats are placed where they are
     let client_addr: wisp_kernel::services::ClientAddrService = Arc::default();
@@ -500,9 +507,10 @@ pub async fn boot(home: &Path, port: u16, host: Option<&str>) -> Result<Running>
     cfg.web_dir = web_dir();
     cfg.home = Some(home.to_owned());
     if box_mode || byoc.is_some() {
-        "box".clone_into(&mut cfg.user_set);
+        // a person's own box with sandboxes on reaches the sandboxes it keeps (machines), as a hub's owner does
+        let set = if own_sandboxes { wisp_api::auth::sets::BOX_SANDBOXES } else { wisp_api::auth::sets::BOX };
+        set.clone_into(&mut cfg.user_set);
     }
-    let ending = Arc::new(tokio::sync::Notify::new());
     if let Some((claim, deadline)) = &byoc {
         sandbox_edge(&mut cfg, claim, *deadline, &ending)?;
     }
@@ -527,7 +535,7 @@ pub async fn boot(home: &Path, port: u16, host: Option<&str>) -> Result<Running>
 
     let server = wisp_api::serve(edge, listener).await?;
     let upkeep = upkeep(store.clone());
-    Ok(Running { server, kernel, started, store, feed, trimmer, upkeep, _home_lock: home_lock, ending })
+    Ok(Running { server, kernel, started, store, feed, trimmer, upkeep, _home_lock: home_lock, ending, restart })
 }
 
 /// What the desktop app may tell its server on the stdin pipe, one line each. Nothing else is read there, and nothing
