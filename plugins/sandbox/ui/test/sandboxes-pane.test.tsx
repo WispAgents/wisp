@@ -306,3 +306,18 @@ test('done_shows_saving_until_the_sign_in_ends_and_the_code_goes_once', async ()
   expect(p.calls.filter((c) => c.id === 'sandbox.claude.code'), 'the code went once').toHaveLength(1);
   p.stop();
 });
+
+test('with_no_grid_but_a_destination_of_the_users_own_claude_signs_in_and_without_either_it_cant', async () => {
+  // ADR-0192 §4: the token is kept on this computer for the user's own destinations; Sign in was greyed out whenever
+  // no grid made sandboxes, so /sandbox to an sbx or cloud destination asked for a sign-in nobody could start
+  const none: Info = { enabled: false, why: 'Not signed in to wisp Cloud', logins: [], env: [], sandboxes: [] };
+  const off = mount(async (id) => (id === 'sandbox.info' ? none : {}));
+  await until(() => off.button('Sign in') !== undefined);
+  expect(off.button('Sign in')!.disabled, 'no grid, no destination: nowhere to sign in for').toBe(true);
+  off.stop();
+  document.body.innerHTML = '';
+  const own = mount(async (id) => (id === 'sandbox.info' ? { ...none, destinations: ['mac'], defaultDestination: 'mac' } : {}));
+  await until(() => own.button('Sign in') !== undefined && !own.button('Sign in')!.disabled);
+  expect(own.button('Sign in')!.disabled).toBe(false);
+  own.stop();
+});

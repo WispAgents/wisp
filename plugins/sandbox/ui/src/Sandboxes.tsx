@@ -259,7 +259,8 @@ export default function Sandboxes(props: { readonly client: PluginClient }): JSX
                   size="sm"
                   variant="primary"
                   loading={flow()?.state === 'waiting' || flow()?.state === 'saving'}
-                  disabled={!data()?.enabled}
+                  // the grid's or one of the user's own destinations (ADR-0192 §4: the token's kept here for them)
+                  disabled={!data()?.enabled && !data()?.destinations?.length}
                   onClick={begin}
                 >
                   {t('sandbox.claude.go')}
