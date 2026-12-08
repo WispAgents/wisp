@@ -25,7 +25,7 @@ import { aheadLabel, startsAt, waitable, whenTip } from './hold.ts';
 import { Slot, useExtensions, usePluginClient } from '../slot.tsx';
 import { useNow } from '../clock.ts';
 import { SESSION, type SessionRow } from '../rows.ts';
-import { homeNeeds, longTime, shortAgo, statusOf, sessionKey } from './rows-view.ts';
+import { TASK_ORDER, homeNeeds, longTime, shortAgo, statusOf, sessionKey } from './rows-view.ts';
 import { autoBlocked, autoPreview, autoRules, create, setSetting, trial, type Attachment } from './commands.ts';
 import { newRun, runWords, sameSetup, settingModel, trialVary, variantWords, type Variant } from './trial.ts';
 import { modelWord, useHarnessRows, useSignedOut, type Runner, useDefaultWords } from './runner.ts';
@@ -133,7 +133,7 @@ export function HomeView(props: { readonly onBack?: () => void }): JSX.Element {
   const { list: projects } = useProjects(shell, usePluginClient('shell').home);
   // this computer's settings, each read by its key under `home`: on the phone every computer's `setting` rows share one
   // store, and the first row with the key (another computer's) put New task's kept harness back on each open
-  const keys = [LAUNCH_SETTING, AUTO_SETTING, 'runtime.subagentModel', 'runtime.subagents', TEAMS_SETTING, WORKTREE_KEY, 'settings.sendShortcut'];
+  const keys = [LAUNCH_SETTING, AUTO_SETTING, TASK_ORDER, 'runtime.subagentModel', 'runtime.subagents', TEAMS_SETTING, WORKTREE_KEY, 'settings.sendShortcut'];
   const settingRows = new Map(keys.map((k) => [k, useSignal(shell.client.entities.row<SettingRow>('setting', entityKey(home as PeerId, k)))] as const));
   const setting = (key: string): unknown => settingRows.get(key)?.()?.value;
   // New task's kept pick (`runtime.launch`), before anything reads it: runOn() is read as soon as the ring and the
@@ -465,7 +465,7 @@ export function HomeView(props: { readonly onBack?: () => void }): JSX.Element {
   const cardsH = (): number => (cardsExt().length ? cardsSaved() : 0);
   // the list's own rules (saved for later, Scheduled, a subagent's run: not here), asking first, so Home agrees with it
   // and the list's project pick, so Home's count is the sidebar's
-  const needs = createMemo(() => homeNeeds(sessions(), { ids: parsePick(listFilter()), projects: projects() }));
+  const needs = createMemo(() => homeNeeds(sessions(), { ids: parsePick(listFilter()), projects: projects() }, setting(TASK_ORDER)));
   // the @ and / menus (plugins' prompt sources), New task's own
   // @ offers the Run on computer's tasks (its own mentions are the ones it reads: new1); the mentions are kept beside
   // the draft, so a reload still sends them (doc25a)

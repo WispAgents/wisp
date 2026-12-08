@@ -1,6 +1,15 @@
 //! The command palette (Ctrl-K or `:`) and the pickers (`@`, `/`): a fuzzy match over items of every kind (tasks,
 //! views, catalogue commands, settings, crew, machines, My Stuff, files).
 
+/// Manual task ordering actions on the selected task (Needs you, Working, Scheduled, For later).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OrderOp {
+    Top,
+    Up,
+    Down,
+    Reset,
+}
+
 /// What choosing an item does.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Pick {
@@ -20,6 +29,8 @@ pub enum Pick {
     AllComputers,
     /// show this project's tasks in the sidebar (its name; None: every project)
     Project(Option<String>),
+    /// reorder the selected task within its section
+    TaskOrder(OrderOp),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

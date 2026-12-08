@@ -1714,3 +1714,79 @@ fn all_computers_shows_every_linked_machine_and_routes_to_each() {
     assert!(a.key(key(KeyCode::Enter)).contains(&Effect::Machine(None)));
     assert!(!a.all && a.tasks.rows.is_empty() && a.machine_of("b1").is_none());
 }
+
+/// Manual task ordering (`runtime.taskOrder`) puts tasks first in Needs you, Working, Scheduled and For later
+/// via T (top), K/J or Alt-↑/↓ (up/down), U (reset), and Ctrl-K palette — while Done and Archived ignore it.
+#[test]
+fn task_order_reorders_active_sections_and_done_ignores_it() {
+    let mut a = app();
+    a.tasks.rows.clear();
+    a.tasks.rows.insert("n1".into(), json!({ "id": "n1", "title": "Needs old", "state": "review", "updated_at": 1 }));
+    a.tasks.rows.insert("n2".into(), json!({ "id": "n2", "title": "Needs new", "state": "review", "updated_at": 10 }));
+    a.tasks.rows.insert("w1".into(), json!({ "id": "w1", "title": "Work old", "state": "running", "created_at": 1 }));
+    a.tasks.rows.insert("w2".into(), json!({ "id": "w2", "title": "Work new", "state": "running", "created_at": 10 }));
+    a.tasks.rows.insert("s1".into(), json!({ "id": "s1", "title": "Sched early", "state": "review", "later": [{ "at": 100 }] }));
+    a.tasks.rows.insert("s2".into(), json!({ "id": "s2", "title": "Sched late", "state": "review", "later": [{ "at": 500 }] }));
+    a.tasks.rows.insert("l1".into(), json!({ "id": "l1", "title": "Later old", "state": "review", "forLater": { "at": 1 } }));
+    a.tasks.rows.insert("l2".into(), json!({ "id": "l2", "title": "Later new", "state": "review", "forLater": { "at": 10 } }));
+    a.tasks.rows.insert("d1".into(), json!({ "id": "d1", "title": "Done old", "state": "done", "updated_at": 1 }));
+    a.tasks.rows.insert("d2".into(), json!({ "id": "d2", "title": "Done new", "state": "done", "updated_at": 10 }));
+    a.listed(&[]);
+
+    // Fold runtime.taskOrder from the config topic: active sections obey it, Done ignores it
+    a.tasks.fold_task_order(
+        Some(&[Row {
+            e: "setting".into(),
+            id: "runtime.taskOrder".into(),
+            v: json!({ "key": "runtime.taskOrder", "value": ["n1", "w1", "s2", "l1", "d1"] }),
+        }]),
+        &[],
+    );
+    a.folded.remove(&super::model::Section::Done);
+    assert_eq!(
+        a.task_order(),
+        vec!["n1", "n2", "w1", "w2", "s2", "s1", "l1", "l2", "d2", "d1"],
+        "Needs you, Working, Scheduled, For later follow runtime.taskOrder; Done stays newest-first"
+    );
+
+    // Move n2 to top with T: optimistic update + settings.set command
+    a.sel = Some("n2".into());
+    let fx = a.key(ch('T'));
+    assert_eq!(a.task_order()[0..2], ["n2", "n1"]);
+    let Effect::Cmd { id, args, then } = fx.into_iter().next().expect("settings.set effect") else { panic!("expected Cmd") };
+    assert_eq!(id, "settings.set");
+    assert_eq!(args["key"], "runtime.taskOrder");
+    assert_eq!(args["value"][0], "n2");
+
+    // Refusal rolls back and toasts
+    a.toasts.clear();
+    a.done(then, Err("denied".into()));
+    assert_eq!(a.task_order()[0..2], ["n1", "n2"]);
+    assert!(a.toasts.iter().any(|t| t.bad && t.text.contains("denied")), "{:?}", a.toasts);
+
+    // K / Alt-Up moves n2 above n1; J / Alt-Down moves it back; U resets it
+    a.sel = Some("n2".into());
+    let fx = a.key(KeyEvent::new(KeyCode::Up, KeyModifiers::ALT));
+    assert_eq!(fx.len(), 1);
+    assert_eq!(a.task_order()[0..2], ["n2", "n1"]);
+
+    let fx = a.key(ch('J'));
+    assert_eq!(fx.len(), 1);
+    assert_eq!(a.task_order()[0..2], ["n1", "n2"]);
+
+    // Done ignores T / K / J / U completely (no command sent)
+    a.sel = Some("d1".into());
+    assert_eq!(a.key(ch('T')), Vec::<Effect>::new());
+    assert_eq!(a.key(ch('K')), Vec::<Effect>::new());
+    assert_eq!(a.key(ch('J')), Vec::<Effect>::new());
+    assert_eq!(a.key(ch('U')), Vec::<Effect>::new());
+    assert_eq!(&a.task_order()[8..10], ["d2", "d1"]);
+
+    // Palette offers Move task to top on an orderable task, not on a Done task
+    palette_query(&mut a, "Move task");
+    assert_eq!(palette_shown(&a), Vec::<String>::new(), "Done task offers no reorder items");
+    a.key(key(KeyCode::Esc));
+    a.sel = Some("n2".into());
+    palette_query(&mut a, "Move task to top");
+    assert!(palette_shown(&a).contains(&"Move task to top".to_owned()));
+}

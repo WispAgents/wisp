@@ -5,6 +5,7 @@
 
 import { parsePick, reportNeedsYou, shipNeedsYou } from '@wisp/shell/pure';
 import type { EntityKey, Plan, Row, Session, SessionRow } from '../types.ts';
+import { orderIdOf, rankMap } from './order-read.ts';
 
 export type SectionId = 'pinned' | 'needs' | 'shipping' | 'working' | 'scheduled' | 'drafts' | 'forLater' | 'done' | 'archived';
 /** Pinned leads (the owner's delegate, 2026-11-18, QA round 3 #11: v2's own section; v1 had no pin), then v1's, with
@@ -151,32 +152,35 @@ const forLaterAt = (e: Entry): number => lead(e)?.forLater?.at ?? 0;
 const everyRun = (e: Entry, p: (s: SessionRow) => boolean): boolean => (e.kind === 'group' ? e.runs.every((r) => p(r.s)) : !!lead(e) && p(lead(e) as SessionRow));
 const anyRun = (e: Entry, p: (s: SessionRow) => boolean): boolean => (e.kind === 'group' ? e.runs.some((r) => p(r.s)) : !!lead(e) && p(lead(e) as SessionRow));
 
-/** Every task by section, each in v1's order. Plans and drafts come from `plans`. */
-export function sections(all: readonly Keyed[], f: Filter = ALL, plans: readonly Row<Plan>[] = []): Sections {
+/** Every task by section, each in v1's order (with `order` leading Needs you, Working, Scheduled and For later;
+ *  Done and Archived ignore it). Plans and drafts come from `plans`. */
+export function sections(all: readonly Keyed[], f: Filter = ALL, plans: readonly Row<Plan>[] = [], order: readonly string[] = []): Sections {
   const every = visibleEntries(all, f);
+  const rank = rankMap(order);
+  const byRank = (a: Entry, b: Entry): number => (rank.get(orderIdOf(a)) ?? Number.MAX_SAFE_INTEGER) - (rank.get(orderIdOf(b)) ?? Number.MAX_SAFE_INTEGER);
   const archived = (e: Entry): boolean => !!lead(e)?.archived;
   // pinned: at the top, latest first, out of the other sections meanwhile (an archived one stays in Archived)
   const isPinned = (e: Entry): boolean => e.kind !== 'plan' && !archived(e) && anyRun(e, (s) => s.pinned === true);
   const pinned = every.filter(isPinned).sort((a, b) => updatedOf(b) - updatedOf(a));
-  const forLater = every.filter((e) => !isPinned(e) && everyRun(e, isForLater)).sort((a, b) => forLaterAt(b) - forLaterAt(a));
+  const forLater = every.filter((e) => !isPinned(e) && everyRun(e, isForLater)).sort((a, b) => byRank(a, b) || forLaterAt(b) - forLaterAt(a));
   const live = every.filter((e) => !archived(e) && !isPinned(e) && !everyRun(e, isForLater));
   const scheduled = (e: Entry): boolean => e.kind === 'task' && isScheduled(e.s);
   const term = (e: Entry): boolean => e.kind === 'task' && inTerm(e.s);
-  // Needs you: asking first, then the latest (including error tasks so they never vanish from every section)
+  // Needs you: manually ordered first, then asking, then the latest (including error tasks so they never vanish)
   // a compare task is shipped once a run ships and no run works or needs you (the same rule as one task's)
   const shipped = (e: Entry): boolean =>
     e.kind === 'task' ? isShipping(e.s) : e.kind === 'group' && e.state === 'review' && anyRun(e, isShipping) && !anyRun(e, needsYou);
   const needs = live
     .filter((e) => (stateOf(e) === 'review' || stateOf(e) === 'waiting' || stateOf(e) === 'error') && !term(e) && !scheduled(e) && !shipped(e))
-    .sort((a, b) => Number(stateOf(b) === 'waiting') - Number(stateOf(a) === 'waiting') || updatedOf(b) - updatedOf(a));
+    .sort((a, b) => byRank(a, b) || Number(stateOf(b) === 'waiting') - Number(stateOf(a) === 'waiting') || updatedOf(b) - updatedOf(a));
   // Shipping: the latest first, like Needs you
   const shipping = live.filter((e) => shipped(e) && !term(e) && !scheduled(e)).sort((a, b) => updatedOf(b) - updatedOf(a));
-  // Working keeps launch order, so the list doesn't reshuffle on every tool call
-  const working = live.filter((e) => stateOf(e) === 'running' || term(e)).sort((a, b) => createdOf(b) - createdOf(a));
+  // Working keeps manual order first, then launch order so the list doesn't reshuffle on every tool call
+  const working = live.filter((e) => stateOf(e) === 'running' || term(e)).sort((a, b) => byRank(a, b) || createdOf(b) - createdOf(a));
   const plansIn = (kind: 'drafts' | 'scheduled'): Entry[] =>
     f.crew !== undefined ? [] : plans.filter((p) => (kind === 'drafts') === (p.kind === 'draft') && inProject(p, f.project)).map((plan) => ({ kind: 'plan', key: `p:${plan.id}`, plan }));
   const atOf = (e: Entry): number => (e.kind === 'plan' ? e.plan.at : e.kind === 'task' ? nextAt(e.s) : Infinity);
-  const sched = [...live.filter(scheduled), ...plansIn('scheduled')].sort((a, b) => atOf(a) - atOf(b));
+  const sched = [...live.filter(scheduled), ...plansIn('scheduled')].sort((a, b) => byRank(a, b) || atOf(a) - atOf(b));
   const drafts = plansIn('drafts').sort((a, b) => (b.kind === 'plan' ? b.plan.at : 0) - (a.kind === 'plan' ? a.plan.at : 0));
   const done = live.filter((e) => stateOf(e) === 'done' && !scheduled(e)).sort((a, b) => updatedOf(b) - updatedOf(a));
   const arch = every.filter(archived).sort((a, b) => updatedOf(b) - updatedOf(a));

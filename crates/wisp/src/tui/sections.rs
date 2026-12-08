@@ -1,12 +1,15 @@
 //! The sidebar's sections and projects, by the GUI's rules (shell-list `model/sections.ts`, shell `rows-view.ts`): a list
 //! row flattened as the GUI reads it, the section it sits in, and the project it belongs to.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Map, Value};
 use wisp_protocol::{Change, EntityOp, Row};
 
 use super::model::s;
+
+/// Setting key keeping your manual task order across active sections (`Needs you`, `Working`, `Scheduled`, `For later`).
+pub const TASK_ORDER: &str = "runtime.taskOrder";
 
 /// A list row as the GUI's list reads it (shell-list `flatSession`): the body, the summary over it, then the row's own
 /// columns (camelCase) over both, so a column patched since (`/state`, `/unread`) is never hidden by a stale summary;
@@ -117,6 +120,11 @@ impl Section {
     /// Folded until opened, as the GUI starts them.
     pub fn folded_at_first(self) -> bool {
         matches!(self, Self::Done | Self::Archived)
+    }
+
+    /// Sections that honour manual task order (`runtime.taskOrder`): Done and Archived ignore it.
+    pub fn is_orderable(self) -> bool {
+        matches!(self, Self::NeedsYou | Self::Working | Self::Scheduled | Self::Later)
     }
 
     /// Where a task sits (a flat row, [`list_row`]). An archived one is in Archived; a pinned one leads; then For
@@ -268,6 +276,86 @@ impl Projects {
         v.dedup();
         v
     }
+}
+
+/// Extract a deduplicated list of non-empty task ids from a `runtime.taskOrder` setting row (`{ value: [...] }`).
+pub fn parse_task_order(v: &Value) -> Vec<String> {
+    let arr = v.get("value").unwrap_or(v).as_array();
+    let mut seen = BTreeSet::new();
+    let mut out = Vec::new();
+    for item in arr.into_iter().flatten() {
+        if let Some(id) = item.as_str().filter(|x| !x.is_empty())
+            && seen.insert(id.to_owned())
+        {
+            out.push(id.to_owned());
+        }
+    }
+    out
+}
+
+fn prune_order(order: &[String], live: Option<&BTreeSet<String>>, keep: Option<&BTreeSet<String>>) -> Vec<String> {
+    match live {
+        None => order.to_vec(),
+        Some(live) => order.iter().filter(|id| live.contains(*id) || keep.is_some_and(|k| k.contains(*id))).cloned().collect(),
+    }
+}
+
+/// Put `id` first in `order` so it leads whichever orderable section holds it.
+pub fn move_to_top(order: &[String], id: &str, live: Option<&BTreeSet<String>>) -> Vec<String> {
+    let mut out = Vec::with_capacity(order.len() + 1);
+    out.push(id.to_owned());
+    out.extend(prune_order(order, live, None).into_iter().filter(|x| x != id));
+    out
+}
+
+/// Remove `id` from `order` so it returns to automatic sorting in its section.
+pub fn reset_order(order: &[String], id: &str, live: Option<&BTreeSet<String>>) -> Vec<String> {
+    prune_order(order, live, None).into_iter().filter(|x| x != id).collect()
+}
+
+/// Reorder `moved` before `before` (or to the end when None) inside one section whose displayed ids are `section_ids`.
+/// Mirrors `plugins/shell-list/ui/src/model/order.ts`: keeps every other section's entries untouched.
+pub fn reorder_in_section(
+    order: &[String],
+    section_ids: &[String],
+    moved: &str,
+    before: Option<&str>,
+    live: Option<&BTreeSet<String>>,
+) -> Vec<String> {
+    if !section_ids.iter().any(|x| x == moved) {
+        return order.to_vec();
+    }
+    let mut next: Vec<String> = section_ids.iter().filter(|x| *x != moved).cloned().collect();
+    let at = before.and_then(|b| next.iter().position(|x| x == b)).unwrap_or(next.len());
+    next.insert(at, moved.to_owned());
+    if next == section_ids {
+        return order.to_vec();
+    }
+    let ranked: BTreeSet<&str> = order.iter().map(String::as_str).collect();
+    let pos = next.iter().position(|x| x == moved).unwrap_or(0);
+    let last_ranked = next.iter().rposition(|x| ranked.contains(x.as_str())).unwrap_or(0);
+    let cut = pos.max(last_ranked);
+    let prefix: Vec<String> = next.into_iter().take(cut + 1).collect();
+
+    let in_sec: BTreeSet<&str> = section_ids.iter().map(String::as_str).collect();
+    let keep: BTreeSet<String> = prefix.iter().cloned().collect();
+    let cleaned = prune_order(order, live, Some(&keep));
+    let insert_at = cleaned.iter().position(|x| in_sec.contains(x.as_str())).unwrap_or(0);
+    let mut others: Vec<String> = cleaned.into_iter().filter(|x| !in_sec.contains(x.as_str())).collect();
+    let pos_in = insert_at.min(others.len());
+    others.splice(pos_in..pos_in, prefix);
+    others
+}
+
+/// Move `id` up (`-1`) or down (`+1`) one position within `section_ids`.
+pub fn move_step(order: &[String], section_ids: &[String], id: &str, delta: isize, live: Option<&BTreeSet<String>>) -> Vec<String> {
+    let Some(i) = section_ids.iter().position(|x| x == id) else { return order.to_vec() };
+    let Ok(j) = isize::try_from(i).and_then(|x| usize::try_from(x + delta)) else { return order.to_vec() };
+    if j >= section_ids.len() {
+        return order.to_vec();
+    }
+    let before = if delta > 0 { section_ids.get(j + 1).map(String::as_str) } else { section_ids.get(j).map(String::as_str) };
+    reorder_in_section(order, section_ids, id, before, live)
 }
 
 /// The project a folder is in: the one whose folder holds it, the deepest when they nest (rows-view.ts `projectOf`).

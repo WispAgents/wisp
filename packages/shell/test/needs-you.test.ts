@@ -129,4 +129,6 @@ test('home_needs_you_counts_what_the_sidebars_needs_you_shows', () => {
   expect(homeNeeds(rows, { ids: [], projects: ps }).map((s) => s.id)).toEqual(['run1', 'inA', 'inB', 'alsoA']);
   expect(homeNeeds(rows, { ids: ['a'], projects: ps }).map((s) => s.id)).toEqual(['run1', 'inA', 'alsoA']);
   expect(homeNeeds(rows, { ids: ['b'], projects: ps }).map((s) => s.id)).toEqual(['inB', 'alsoA']);
+  // manual task order leads Home's Needs you too
+  expect(homeNeeds(rows, undefined, ['alsoA', 'inB']).map((s) => s.id)).toEqual(['alsoA', 'inB', 'run1', 'inA']);
 });
