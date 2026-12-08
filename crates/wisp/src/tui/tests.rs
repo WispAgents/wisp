@@ -1767,24 +1767,24 @@ fn task_order_reorders_active_sections_and_done_ignores_it() {
     // K / Alt-Up moves n2 above n1; J / Alt-Down moves it back; U resets it
     a.sel = Some("n2".into());
     let fx = a.key(KeyEvent::new(KeyCode::Up, KeyModifiers::ALT));
-    assert!(!fx.is_empty());
+    assert_eq!(fx.len(), 1);
     assert_eq!(a.task_order()[0..2], ["n2", "n1"]);
 
     let fx = a.key(ch('J'));
-    assert!(!fx.is_empty());
+    assert_eq!(fx.len(), 1);
     assert_eq!(a.task_order()[0..2], ["n1", "n2"]);
 
     // Done ignores T / K / J / U completely (no command sent)
     a.sel = Some("d1".into());
-    assert!(a.key(ch('T')).is_empty());
-    assert!(a.key(ch('K')).is_empty());
-    assert!(a.key(ch('J')).is_empty());
-    assert!(a.key(ch('U')).is_empty());
+    assert_eq!(a.key(ch('T')), Vec::<Effect>::new());
+    assert_eq!(a.key(ch('K')), Vec::<Effect>::new());
+    assert_eq!(a.key(ch('J')), Vec::<Effect>::new());
+    assert_eq!(a.key(ch('U')), Vec::<Effect>::new());
     assert_eq!(&a.task_order()[8..10], ["d2", "d1"]);
 
     // Palette offers Move task to top on an orderable task, not on a Done task
     palette_query(&mut a, "Move task");
-    assert!(palette_shown(&a).is_empty(), "Done task offers no reorder items");
+    assert_eq!(palette_shown(&a), Vec::<String>::new(), "Done task offers no reorder items");
     a.key(key(KeyCode::Esc));
     a.sel = Some("n2".into());
     palette_query(&mut a, "Move task to top");
