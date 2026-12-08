@@ -324,9 +324,7 @@ export function DesignStage(props: DesignStageProps): JSX.Element {
           <IconButton icon="external" size="sm" label={l().open} onClick={() => props.onOpen()} disabled={!props.src} />
           <Show when={props.dock}>
             {(d) => (
-              <Button part={sub(part(), 'dock')} size="sm" variant="secondary" icon={d().docked ? 'undock' : 'panel'} onClick={() => d().onClick()}>
-                {d().docked ? l().undock : l().dock}
-              </Button>
+              <IconButton part={sub(part(), 'dock')} size="sm" icon={d().docked ? 'undock' : 'panel'} label={d().docked ? l().undock : l().dock} onClick={() => d().onClick()} />
             )}
           </Show>
         </span>

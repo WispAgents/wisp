@@ -154,15 +154,17 @@ test('the_heads_changes_figures_are_whats_changed_now_not_every_turns_sum_audit_
     return { ops: [{ topic: 'list', e: 'session', id: key, op: 'patch', ops: [{ op: 'add', path: '/summary/changed', value: changed }] }] } as never;
   });
   const key = keyOf(/^Add rate limiting/);
+  // Changes sit in the details since 2026-12-09 (owner: out of the head), which draw once the task's turns are in
+  client.nav.navigate({ t: 'openTask', id: key as never });
+  await until(() => document.querySelector('[data-kit="it-meta"]') !== null);
   // what git counts now in the worktree: one file, +1 −1
   await client.commands.run(counted, { key, changed: { files: 1, plus: 1, minus: 1 } });
-  client.nav.navigate({ t: 'openTask', id: key as never });
   const figures = (): string => document.querySelector('[data-part~="split.changes"]')?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
   await until(() => /\+1 −1/.test(figures()));
   expect(figures()).toMatch(/\+1 −1/);
-  // the figures come with the row: the head asks git nothing of its own (it waited on that read, about a second)
+  // the figures come with the row: the details ask git nothing of their own (the head waited on that read, about a second)
   expect(sent.filter((c) => c.id === 'git.changes').map((c) => c.args), 'no read of the head\'s own').toEqual([]);
-  // reverted: the row says nothing changed, and the open task's head drops its figures, no reopening
+  // reverted: the row says nothing changed, and the open task's details drop their figures, no reopening
   await client.commands.run(counted, { key, changed: null });
   await until(() => document.querySelector('[data-part~="split.more"]') !== null && !/\+\d/.test(figures()));
   expect(figures()).not.toMatch(/\+\d/);

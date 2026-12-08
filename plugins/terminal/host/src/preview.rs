@@ -106,9 +106,10 @@ async fn answers(port: u16) -> bool {
     matches!(tokio::time::timeout(std::time::Duration::from_millis(400), connect).await, Ok(Ok(_)))
 }
 
-/// Design mode is on; the proxies put its script in the pages only then (D-0023: off, nothing of it runs).
+/// Design mode is on (its default, owner 2026-12-08); the proxies put its script in the pages only then (switched
+/// off, nothing of it runs).
 pub fn on(ctx: &Ctx, r: &Registry) -> bool {
-    let on = ctx.setting(api::DESIGN_SETTING).and_then(|v| v.as_bool()).unwrap_or(false);
+    let on = ctx.setting(api::DESIGN_SETTING).and_then(|v| v.as_bool()).unwrap_or(true);
     r.proxies.set_design(on);
     on
 }

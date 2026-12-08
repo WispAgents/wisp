@@ -1,12 +1,14 @@
 // The open task's head as v1 draws it (web/css/split.css .split-head): the title, its state and the head's actions,
 // which fold to their icon and then into More as the pane narrows (design/layout.md).
-import { Show, Suspense, createSignal, lazy, on, type JSX } from 'solid-js';
+import { Show, Suspense, createMemo, createSignal, lazy, on, onCleanup, onMount, type JSX } from 'solid-js';
 import { ForKeyed } from '../core/keyed.tsx';
 import { flag } from '../core/props.ts';
 import { ActIcon, WithAct } from './act.tsx';
 import { Icon } from '../content/Icon.tsx';
 import type { TaskAction } from './TaskDetails.tsx';
+import type { MenuEntry, MenuGroup, MenuItem, MenuSeparator } from '../controls/menu-entries.ts';
 import type { HeadCrumb } from './HeadCrumbs.tsx';
+import { HeadPressed } from './head-pressed.ts';
 
 export type { HeadCrumb } from './HeadCrumbs.tsx';
 
@@ -53,10 +55,53 @@ export interface HeadAction extends TaskAction {
   readonly bare?: boolean;
 }
 
+/** Below this the head's row has no room for its actions beside the title (Design mode's chat, beside the stage and
+ *  under the Mac titlebar's buttons: the owner's report, 2026-12-08): they fold into ⋯. */
+const FOLD_PX = 360;
+const FOLD = 'fold:';
+
+type Flat = MenuItem | MenuSeparator | MenuGroup;
+/** an action's own menu (Ship ▾) as a submenu of ⋯: its values prefixed with the action's, so ⋯ knows whose they are */
+const prefixed = (id: string, items: readonly MenuEntry[]): Flat[] =>
+  items.flatMap((e): Flat[] => {
+    if (e.kind === 'separator') return [e];
+    if (e.kind === 'group') return [{ ...e, items: e.items.map((i) => ({ ...i, value: `${FOLD}${id}:${i.value}` })) }];
+    if (e.kind === 'submenu') return [];
+    return [{ ...e, value: `${FOLD}${id}:${e.value}` }];
+  });
+
+/** The head's actions with the room they have: all of them, or, folded, ⋯ alone holding the others first (their words,
+ *  their keys, Ship's choices as a submenu), so nothing they do is lost. One without ⋯ to fold into stays as it is. */
+export function foldHead(items: readonly HeadAction[], fold: boolean): readonly HeadAction[] {
+  const more = fold ? items.find((a) => a.bare && a.act?.menu) : undefined;
+  const menu = more?.act?.menu;
+  if (!more || !menu) return items;
+  const folds = items.filter((a) => a !== more && !a.act?.panel && (a.act?.onClick || a.act?.menu));
+  if (folds.length === 0) return items;
+  const entries = folds.map((a): MenuEntry => {
+    const own = a.act?.menu;
+    return own
+      ? { kind: 'submenu', value: `${FOLD}${a.id}`, label: a.label, icon: a.icon, items: prefixed(a.id, own.items) }
+      : { value: `${FOLD}${a.id}`, label: a.label, icon: a.icon, ...(a.key !== undefined && { keys: a.key }) };
+  });
+  const onSelect = (v: string): void => {
+    if (!v.startsWith(FOLD)) return menu.onSelect(v);
+    const rest = v.slice(FOLD.length);
+    const cut = rest.indexOf(':');
+    const a = folds.find((x) => x.id === (cut < 0 ? rest : rest.slice(0, cut)));
+    if (!a) return;
+    if (cut < 0) a.act?.onClick?.();
+    else a.act?.menu?.onSelect(rest.slice(cut + 1));
+  };
+  const merged: HeadAction = { ...more, act: { ...more.act, menu: { ...menu, items: [...entries, { kind: 'separator' }, ...menu.items], onSelect } } };
+  return [...items.filter((a) => a !== more && !folds.includes(a)), merged];
+}
+
 /** The head's actions (TaskHead `bar`): made once each, by id, as the details' were (B31). */
-function HeadBar(props: { readonly items: readonly HeadAction[] }): JSX.Element {
+function HeadBar(props: { readonly items: readonly HeadAction[]; readonly fold: boolean }): JSX.Element {
+  const items = createMemo(() => foldHead(props.items, props.fold));
   return (
-    <ForKeyed each={props.items}>
+    <ForKeyed each={items()}>
       {(a) => (
         <WithAct
           act={a().act}
@@ -104,10 +149,29 @@ function HeadBar(props: { readonly items: readonly HeadAction[] }): JSX.Element 
 /** v1 #splitHead: the dot, the title, the side panel and close buttons (back on a phone). */
 export function TaskHead(props: TaskHeadProps): JSX.Element {
   const [editing, setEditing] = createSignal(false);
+  // the row's own width (what the head has beside the Mac titlebar's buttons too): narrow, the actions fold into ⋯
+  const [fold, setFold] = createSignal(false);
+  // the plugins' buttons pressed in it (Design while its stage is open): folded, the panel toggle steps aside for them
+  const [pressed, setPressed] = createSignal(0);
+  const press = (): (() => void) => {
+    setPressed((n) => n + 1);
+    let done = false;
+    return () => {
+      if (!done) setPressed((n) => n - 1);
+      done = true;
+    };
+  };
+  let row: HTMLDivElement | undefined;
+  onMount(() => {
+    if (!row || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(([e]) => e && setFold(e.contentRect.width > 0 && e.contentRect.width < FOLD_PX));
+    ro.observe(row);
+    onCleanup(() => ro.disconnect());
+  });
   const crumbs = (): readonly HeadCrumb[] => [...(props.trail ?? []), ...(props.parent ? [props.parent] : [])];
   return (
-    <header data-kit="split-head" data-part="split.head" data-color={props.color} data-width={props.chatWidth} data-drag="">
-      <div data-kit="sh-row">
+    <header data-kit="split-head" data-part="split.head" data-color={props.color} data-width={props.chatWidth} data-drag="" data-fold={flag(fold())} data-ext-on={flag(pressed() > 0)}>
+      <div data-kit="sh-row" ref={(el) => (row = el)}>
         <Show when={props.onBack} fallback={<span data-kit="q-dot" />}>
           <button type="button" data-kit="sh-back" data-part="split.back" aria-label={props.backLabel} title={props.backLabel} onClick={() => props.onBack?.()}>
             <Icon name="back" />
@@ -162,10 +226,10 @@ export function TaskHead(props: TaskHeadProps): JSX.Element {
           {props.title}
         </h2>
         <span data-kit="sh-acts">
-          {props.actions}
-          <Show when={props.bar}>{(b) => <HeadBar items={b()} />}</Show>
+          <HeadPressed.Provider value={press}>{props.actions}</HeadPressed.Provider>
+          <Show when={props.bar}>{(b) => <HeadBar items={b()} fold={fold()} />}</Show>
           <Show when={!props.onBack}>
-            <button type="button" data-kit="head-btn" aria-label={props.panelLabel} title={props.panelLabel} aria-pressed={props.panelOn === true} onClick={() => props.onPanel?.()}>
+            <button type="button" data-kit="head-btn" data-side-toggle="" aria-label={props.panelLabel} title={props.panelLabel} aria-pressed={props.panelOn === true} onClick={() => props.onPanel?.()}>
               <Icon name="panel" />
             </button>
             <button type="button" data-kit="head-btn" aria-label={props.closeLabel} title={props.closeLabel} onClick={() => props.onClose?.()}>

@@ -14,6 +14,26 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Polished macOS `.dmg` installer.** The disk image now opens as a compact toolbar-free 600×340 window with a Retina
   background, a custom `wisp` volume icon, and large icons laid out left-to-right (`wisp` → `Applications`) with
   drag-to-install guidance.
+- **Design mode is on by default.** The Design button shows in every task's head on the desktop and the web; switch it
+  off in Settings → General → Design mode. Devices stays off by default.
+
+### Fixed
+
+- **Design mode's header is clean.** In the Mac app with the task list hidden, the titlebar's buttons (the avatar) no
+  longer sit on the head's first button: the head clears their real width. When the chat beside the stage is narrow,
+  Changes, Ship and Done fold into ⋯ (Done keeps its E key) and the panel toggle, which did the same as Design, steps
+  aside. The head and the stage's bar have no boxed buttons left, and Undock is an icon of its own instead of a second ↗.
+  The titlebar's buttons floating over the head (the list hidden) sit on the title's line, and a line now parts the chat
+  from Design's stage, lit while you hover the edge you drag to resize them.
+- **Changes moved from the task's head to its details.** Changes +n −n now sits under the branch, before the tokens and
+  the context, and a click still opens the Changes pane (so does `D`); the head keeps Ship, Done and ⋯ beside Design.
+
+### Fixed
+
+- **Clicking a turn in the task ledger scrubber always scrolls to it at the top of the view.** Jumping from the scrubber (or via
+  `ArrowUp`/`ArrowDown` and ledger `j`/`k`/`[`/`]`) now pauses bottom-follow before the view settles instead of snapping back to
+  the latest turn, aligns the opened turn to the top of the viewport (clear of any pinned header bar), and scrolls virtualized
+  ledgers (>200 turns) directly to the target row's measured offset so off-window turns mount and reveal in one step.
 
 ## [1.0.0-alpha.32] - 2026-12-08
 
