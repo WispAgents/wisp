@@ -88,7 +88,8 @@ export const ICONS = {
   // Design mode (ADR-0182): the head's Design, the preview's Area and Draw tools, Undock and Dock
   design: ['0 0 24 24', '<g transform="scale(1.5)"><path d="M8 1.8l4.2 5.1-1.9 5.6H5.7L3.8 6.9z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path d="M8 1.8v5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><circle cx="8" cy="7.9" r="1.1" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M5.2 14.5h5.6" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></g>'],
   area: ['0 0 24 24', '<g transform="scale(1.5)"><path d="M2 5V2h3M11 2h3v3M14 11v3h-3M5 14H2v-3" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></g>'],
-  undock: ['0 0 24 24', '<g transform="scale(1.5)"><path d="M9 2h5v5M14 2L8 8M12 10v3.5H2.5V4H6" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></g>'],
+  // a window of its own (picture in picture), not ↗: that's Open in the browser, beside it in Design's bar
+  undock: ['0 0 24 24', '<rect x="3.5" y="4.5" width="17" height="15" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.7"/><rect x="11.5" y="11.5" width="6" height="5" rx="1.2" fill="currentColor"/>'],
 } as const satisfies Record<string, readonly [viewBox: string, markup: string]>;
 
 export type IconName = keyof typeof ICONS;

@@ -5,6 +5,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Changed
+
+- **Design mode is on by default.** The Design button shows in every task's head on the desktop and the web; switch it
+  off in Settings → General → Design mode. Devices stays off by default.
+
+### Fixed
+
+- **Design mode's header is clean.** In the Mac app with the task list hidden, the titlebar's buttons (the avatar) no
+  longer sit on the head's first button: the head clears their real width. When the chat beside the stage is narrow,
+  Changes, Ship and Done fold into ⋯ (Done keeps its E key) and the panel toggle, which did the same as Design, steps
+  aside. The head and the stage's bar have no boxed buttons left, and Undock is an icon of its own instead of a second ↗.
+
 ## [1.0.0-alpha.32] - 2026-12-08
 
 ### Added

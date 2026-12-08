@@ -337,7 +337,7 @@
   [data-kit='stage'][data-titlebar='mac'][data-layout='stack'] [data-kit='split-head'] { padding-left: 98px; }
   /* split.css body.desktop.mac.split.side-hidden .topbar: the list hidden, the floating buttons clear the window's */
   [data-kit='stage'][data-titlebar='mac'][data-layout='split'][data-list-hidden] > [data-kit='topbar'] { padding-left: calc(var(--size-mac-brand) + 14px); }
-  [data-kit='stage'][data-titlebar='mac'][data-list-hidden] [data-kit='split-head'] { padding-left: max(17rem, var(--pad, 0px)); }
+  [data-kit='stage'][data-titlebar='mac'][data-list-hidden] [data-kit='split-head'] { padding-left: max(var(--tb-end, 17rem), var(--pad, 0px)); }
   [data-kit='stage'][data-titlebar='mac'][data-layout='stack'] [data-kit='sh-bar'] { padding-left: 82px; }
   /* v1 #772: a project chip dragged over another shows where it lands (before it) */
   [data-reorder] { cursor: grab; }

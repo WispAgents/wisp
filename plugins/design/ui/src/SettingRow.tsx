@@ -1,5 +1,5 @@
 // Settings → General, in the tasks group (`shell.settings:tasks`): Design mode, the switch for `terminal.design`
-// (ADR-0182; off by default, D-0023).
+// (ADR-0182; on by default since 2026-12-08, the owner's call).
 import { computed, setSetting } from '@wisp/client';
 import type { JSX } from 'solid-js';
 import type { ExtensionProps } from '@wisp/shell/contract';
@@ -11,7 +11,7 @@ import './i18n/lazy.ts';
 export default function SettingRow(props: ExtensionProps): JSX.Element {
   const row = settingRow(props.client);
   const source: SettingSource<boolean> = {
-    value: computed(() => row()?.value === true),
+    value: computed(() => row()?.value !== false), // unset: on (its declared default)
     lockedBy: computed(() => row()?.locked_by ?? undefined),
     set: (on) => void props.client.run(setSetting, { peer: props.client.home, key: DESIGN_SETTING, value: on }).catch(() => undefined),
   };

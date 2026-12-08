@@ -3,7 +3,7 @@
 // the sidebar button and the project chips; its body: New task and the list), the main pane, and the
 // grip on the sidebar's edge. Split (≥ 900 px) shows them side by side; stack shows one page.
 // Every element carries v1's PARTS name (web/js/spell-schema.js) as its data-part.
-import { createEffect, createMemo, createSignal, For, on, Show, type JSX } from 'solid-js';
+import { createEffect, createMemo, createSignal, For, on, onCleanup, Show, type JSX } from 'solid-js';
 import { flag, type PartName } from '../core/props.ts';
 import { reorderable, type OnReorder } from '../core/reorder.ts';
 import { Icon } from '../content/Icon.tsx';
@@ -102,9 +102,28 @@ function WebStage(props: StageProps): JSX.Element {
       if (o && focused instanceof HTMLElement && (off.bar?.contains(focused) || off.list?.contains(focused))) focused.blur();
     }),
   );
-  // the widths are custom properties on the stage (the only style a feature passes: --side-w, --panel-w)
+  // the Mac app with the list hidden: the titlebar's buttons float over the task's head, which clears them by their
+  // real width (--tb-end), not a guess: the computers' usage and the avatar grow it, and a fixed 17rem let the avatar
+  // sit on the head's first button (the owner's report, 2026-12-08)
+  const [tbEnd, setTbEnd] = createSignal<number>();
+  const floating = (): boolean => props.titlebar === 'mac' && props.layout === 'split' && props.listHidden === true;
+  createEffect(
+    on(floating, (f) => {
+      const bar = off.bar;
+      const main = bar?.parentElement?.querySelector<HTMLElement>(':scope > [data-kit="split-main"]');
+      if (!f || !bar || !main || typeof ResizeObserver === 'undefined') return setTbEnd(undefined);
+      // from the main pane's edge (the crew rail, when shown, comes before both); the pane resizes as the rail comes and goes
+      const ro = new ResizeObserver(() => setTbEnd(Math.ceil(bar.getBoundingClientRect().right - main.getBoundingClientRect().left)));
+      ro.observe(bar);
+      ro.observe(main);
+      onCleanup(() => ro.disconnect());
+    }),
+  );
+  // the widths are custom properties on the stage (the only style a feature passes: --side-w, --panel-w, --tb-end)
   const widths = (): Record<string, string> | undefined => {
     const o: Record<string, string> = {};
+    const end = tbEnd();
+    if (end !== undefined) o['--tb-end'] = `${end}px`;
     if (props.listWidth !== undefined) o['--side-w'] = `${props.listWidth}px`;
     if (props.panelWidth !== undefined) o['--panel-w'] = `${props.panelWidth}px`;
     return Object.keys(o).length ? o : undefined;

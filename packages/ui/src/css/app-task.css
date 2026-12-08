@@ -28,6 +28,10 @@
     align-items: center;
     gap: var(--space-6);
   }
+  /* the task's dot keeps its round in a narrow head (beside Design's stage it was squeezed to a sliver) */
+  [data-kit='sh-row'] > [data-kit='q-dot'] {
+    flex: none;
+  }
   [data-kit='sh-title'] {
     /* its own width first: crumbs before it give way faster */
     flex: 1 1 auto;
@@ -123,6 +127,10 @@
     [data-kit='head-act'] > [data-text='control'],
     [data-kit='ha-caret'] {
       display: none;
+    }
+    /* its words gone, Ship is an icon like its neighbours: no box around one of them */
+    [data-kit='head-act'][data-a='ship'] {
+      border-color: transparent;
     }
   }
 

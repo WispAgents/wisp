@@ -2,6 +2,9 @@
 // the panel toggle and ×), the same with and without the side panel; the details column keeps only facts.
 import { expect, test } from 'vitest';
 import { TaskDetails, TaskHead, type HeadAction } from '../src/index.ts';
+import { foldHead } from '../src/app/TaskHead.tsx';
+import { HeadButton } from '../src/app/HeadButton.tsx';
+import { createSignal } from 'solid-js';
 import { mount } from './helpers.tsx';
 
 const head = { title: 'Fix the login', color: 'blue', renameLabel: 'Rename', panelLabel: 'Panel', closeLabel: 'Close' } as const;
@@ -73,4 +76,43 @@ test('the_details_without_leads_add_no_words_or_folder_icon', () => {
   expect(host.querySelector('[data-kit="it-lead"]')).toBeNull();
   expect(host.querySelector('[data-kit="it-in"] > [data-kit="icon"]')).toBeNull();
   expect(host.querySelector('[data-kit="m-where"]')?.textContent).toBe('This computer');
+});
+
+// Design mode's chat beside its stage, under the Mac titlebar's buttons (the owner's report, 2026-12-08): no room for the
+// actions beside the title, so they fold into ⋯ first, Ship's choices as a submenu, and each still does what it did
+test('a_narrow_head_folds_its_actions_into_more_and_each_still_works', () => {
+  const did: string[] = [];
+  const items: HeadAction[] = [
+    { id: 'ship', key: 'S', icon: 'send', label: 'Ship', title: 'Ship', act: { menu: { items: [{ value: 'pr', label: 'Open a PR' }, { value: 'merge', label: 'Merge' }], onSelect: (v) => did.push(`ship:${v}`) } } },
+    { id: 'done', key: 'E', icon: 'done', label: 'Done', title: 'Done', tone: 'good', act: { onClick: () => did.push('done') } },
+    { id: 'more', icon: 'dots', label: 'More', title: 'More', bare: true, act: { menu: { items: [{ value: 'rename', label: 'Rename' }], onSelect: (v) => did.push(`more:${v}`) } } },
+  ];
+  expect(foldHead(items, false)).toBe(items);
+  const folded = foldHead(items, true);
+  expect(folded.map((a) => a.id)).toEqual(['more']);
+  const menu = folded[0]?.act?.menu;
+  expect(menu?.items.map((e) => ('value' in e ? e.value : e.kind))).toEqual(['fold:ship', 'fold:done', 'separator', 'rename']);
+  const ship = menu?.items[0];
+  expect(ship && 'items' in ship ? ship.items.map((e) => ('value' in e ? e.value : e.kind)) : []).toEqual(['fold:ship:pr', 'fold:ship:merge']);
+  expect(menu?.items[1]).toMatchObject({ label: 'Done', keys: 'E' });
+  menu?.onSelect('fold:done');
+  menu?.onSelect('fold:ship:merge');
+  menu?.onSelect('rename');
+  expect(did).toEqual(['done', 'ship:merge', 'more:rename']);
+});
+
+test('a_head_with_no_more_menu_keeps_its_actions_when_narrow', () => {
+  // the fixture's ⋯ is a press, not a menu: nothing to fold into
+  expect(foldHead(bar, true)).toBe(bar);
+});
+
+test('a_pressed_plugin_button_marks_the_head_so_a_folded_one_drops_its_panel_toggle', () => {
+  const [on, setOn] = createSignal(true);
+  const host = mount(() => <TaskHead {...head} bar={bar} actions={<HeadButton icon="design" text="Design" label="Design" pressed={on()} onClick={() => {}} />} />);
+  const h = host.querySelector('[data-kit="split-head"]') as HTMLElement;
+  expect(h.hasAttribute('data-ext-on')).toBe(true);
+  expect(host.querySelector('[data-kit="head-act"][data-ext]')?.hasAttribute('data-boxed')).toBe(false);
+  setOn(false);
+  expect(h.hasAttribute('data-ext-on')).toBe(false);
+  expect(host.querySelector('[data-side-toggle]')).not.toBeNull();
 });
