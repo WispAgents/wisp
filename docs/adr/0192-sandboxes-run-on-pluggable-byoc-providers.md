@@ -669,7 +669,9 @@ The owner picked mock A (2026-12-08): rows like Connectors, Add in a dialog, the
   destination under "Run the sandbox on" (default, `2 of 5`, not set up, its provider off; one that can't take a
   sandbox is listed, not picked), and the pill reads "Sandbox · aws-work". The pick goes as the launch's
   `destination` unless the prompt names its own (`@name …`). Only a handle loads with the first screen (`pick.ts`); the
-  rows and their words load after it (`pick-load.ts`), so the first-screen budget holds (172.9 of 173.0 KB br).
+  rows and their words load after it (`pick-load.ts`), and so do Run on's "Run the sandbox on" rows
+  (`where-choices.ts`). What is left still took the desktop first screen to 173.3 KB br on a main 55 B under its 173
+  KB ratchet: ADR-0194 raises it to 174 KB until its named cut lands.
 - **TUI:** Ctrl-K's `/sandbox` scope (and `/sandbox` alone on New task) lists the same rows; the pick is kept, New
   task's page names it, and `/sandbox …` sends it unless the prompt names its own.
 - **Run for real** in Chrome on a scratch wisp with Docker Sandboxes: the group (dark and light, 390 px), Add →
