@@ -87,6 +87,7 @@
   "shell-list.menu.move-down": "Move down",
   "shell-list.menu.reset-order": "Reset order",
   "shell-list.quick.top": "Move to top",
+  "shell-list.quick.drag": "Drag to reorder",
   "shell-list.quick.up": "Move up",
   "shell-list.quick.down": "Move down",
   "shell-list.key.top": "Move task to top",
