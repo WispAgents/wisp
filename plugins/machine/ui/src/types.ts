@@ -33,6 +33,27 @@ export interface TaskUse {
   readonly cpu: number;
   readonly procs: number;
   readonly worktreeBytes: number | null;
+  /** its processes, heaviest first (at most 30); absent on rows written before it was kept */
+  readonly list?: readonly TaskProc[];
+}
+
+/** One process of a running task's tree; `root` is the run's own (the harness CLI): stopping the task stops it. */
+export interface TaskProc {
+  readonly pid: number;
+  readonly command: string;
+  readonly rss: number;
+  readonly cpu: number;
+  readonly since: number;
+  readonly root: boolean;
+}
+
+/** A task's worktree folder as last sized: its bytes and, of them, its build output. */
+export interface FolderUse {
+  readonly id: string;
+  readonly bytes: number;
+  readonly build: number | null;
+  /** a task is working in it: Clean up leaves its build output alone */
+  readonly busy: boolean;
 }
 
 export interface CrewUse {
@@ -133,6 +154,8 @@ export interface MachineSnapshot {
   readonly reclaim: readonly (ReclaimGroup | BuildGroup | HarnessGroup)[];
   /** Settings → Worktrees' automatic cleanup, in idle days, or 'off' */
   readonly cleanup?: string;
+  /** each task's folder (its Resources line); absent on rows written before it was kept */
+  readonly folders?: readonly FolderUse[];
 }
 
 /** The chip's cheap reading (v1 GET /load). */

@@ -26,6 +26,22 @@ pub struct MachineView {
     pub history: Vec<HistoryPoint>,
     /// worktree folders Clean up can take, then the harnesses' own group
     pub reclaim: Vec<ReclaimGroup>,
+    /// each task's folder as Settings → Worktrees last sized it: the task's Resources line reads its own
+    #[serde(default)]
+    pub folders: Vec<FolderUse>,
+}
+
+/// A task's worktree folder: its size and, of it, the build output (`target/`, `node_modules/`, …).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "machine/")]
+pub struct FolderUse {
+    pub id: String,
+    #[ts(type = "number")]
+    pub bytes: u64,
+    #[ts(type = "number | null")]
+    pub build: Option<u64>,
+    /// a task is working in it: Clean up leaves its build output alone
+    pub busy: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
@@ -138,6 +154,29 @@ pub struct TaskUse {
     pub procs: u32,
     #[ts(type = "number | null")]
     pub worktree_bytes: Option<u64>,
+    /// its processes, heaviest first (at most [`TASK_PROCS`]): the task's Resources card lists them, each one stoppable
+    #[serde(default)]
+    pub list: Vec<TaskProc>,
+}
+
+/// How many of a task's processes its row lists.
+pub const TASK_PROCS: usize = 30;
+
+/// One process of a running task's tree.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "machine/")]
+pub struct TaskProc {
+    pub pid: u32,
+    pub command: String,
+    #[ts(type = "number")]
+    pub rss: u64,
+    #[serde(serialize_with = "super::num::f64")]
+    pub cpu: f64,
+    /// ms since the epoch
+    #[ts(type = "number")]
+    pub since: i64,
+    /// the run's own process (the harness CLI): stopping the task stops it, not Stop
+    pub root: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
