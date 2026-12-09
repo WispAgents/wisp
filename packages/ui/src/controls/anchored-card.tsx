@@ -104,7 +104,7 @@ function AskBody(props: AskCardProps): JSX.Element {
     <>
       <p data-kit="ask-q">{props.question}</p>
       <Show when={props.more.length}>
-        <p data-kit="ask-more">{props.more.join('\n')}</p>
+        <p data-kit="ask-lines">{props.more.join('\n')}</p>
       </Show>
       <div data-kit="ask-acts">
         <For each={props.actions}>

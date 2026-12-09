@@ -1640,7 +1640,7 @@
   :root[data-platform='ios'] [data-kit='to-latest'] { left: auto; right: var(--inset); translate: none; }
   /* a long ask cut at six lines, Show all under it (a pasted spec filled the screen) */
   :root[data-platform='ios'] [data-kit='ask-text'][data-clamp] { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 6; }
-  :root[data-platform='ios'] button[data-kit='ask-more'] { display: inline-flex; margin-top: var(--space-2); padding: var(--space-2) var(--space-0); border: 0; background: none; color: var(--primary); font: var(--type-subhead); }
+  :root[data-platform='ios'] [data-kit='ask-more'] { display: inline-flex; margin-top: var(--space-2); padding: var(--space-2) var(--space-0); border: 0; background: none; color: var(--primary); font: var(--type-subhead); }
   /* a turn's activity as a chip in words ("1 read · 3 edits ›", as the steps' "6 commands ›"), 32 high in the
      platform's target: an eye and a 1 didn't say what they were or that they open */
   :root[data-platform='ios'] [data-kit='tb-acts'] { position: relative; display: inline-flex; align-items: center; gap: var(--space-3); height: var(--seg-h); padding: var(--space-0) var(--space-4) var(--space-0) var(--space-5); border: var(--hairline) solid var(--outline-var); border-radius: var(--radius-pill); background: transparent; color: var(--on-surface-var); font: var(--type-subhead); }

@@ -660,9 +660,8 @@
     overflow-wrap: anywhere;
   }
   /* a long ask's Show all is the phone apps' (their platform look cuts the ask at six lines): none in the browser, but
-     for a prompt cut at v1's PROMPT_CUT (`data-cut`), which is v1's link (controls.css). The button only: an Allow
-     card's list (AskCard's `ask-more` paragraph) shares the name and must show */
-  button[data-kit='ask-more'] {
+     for a prompt cut at v1's PROMPT_CUT (`data-cut`), which is v1's link (controls.css) */
+  [data-kit='ask-more'] {
     display: none;
   }
   /* a turn's activity in words with a › is the phone apps' chip (their platform look): the browser keeps icon + count */
