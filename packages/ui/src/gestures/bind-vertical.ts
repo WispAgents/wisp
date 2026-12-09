@@ -1,9 +1,9 @@
-// The phone apps' vertical gestures (ADR-0065 build step 7, design/mobile.md §A.4): pull to refresh, a sheet dragged
-// down, the queue's drag to reorder. Touch events, not pointer events: a pointer stream is cancelled the moment the
+// The phone apps' vertical gestures (ADR-0065 build step 7, design/mobile.md §A.4): pull to refresh and the queue's drag
+// to reorder (a sheet's drag is bind-sheet.ts, off the first screen). Touch events, not pointer events: a pointer stream is cancelled the moment the
 // browser pans, and these keep the finger while the list sits at its top. The rules of bind.ts hold here too (touch
 // only, the system's edges, controls keep their touches); each `bind*` returns its stop.
-import { swipePhase, swipeSpeed } from '../shell-list/swipe-math.ts';
-import { GESTURE_SLOP, LONG_PRESS_MS, pullProgress, reorderSlot, sheetCloses, sheetProgress, slotBefore } from './gesture-math.ts';
+import { swipePhase } from '../shell-list/swipe-math.ts';
+import { GESTURE_SLOP, LONG_PRESS_MS, pullProgress, reorderSlot, slotBefore } from './gesture-math.ts';
 import { all, listen, ownerOf, owns } from './bind.ts';
 import type { GestureHost } from './host.tsx';
 import { pressTimers, type Schedule } from './press-scope.ts';
@@ -50,6 +50,8 @@ export function bindPull(scroller: HTMLElement, o: PullOptions): () => void {
       (e) => {
         const at = pointOf(e);
         if (!tr || !at) return;
+        // a box inside took the swipe (the terminal hands a full-screen program its scroll): it keeps the finger
+        if (e.defaultPrevented && tr.mode === 'pending') return void (tr = undefined);
         const dy = at.y - tr.y;
         if (tr.mode === 'pending') {
           const phase = swipePhase(at.x - tr.x, dy);
@@ -74,84 +76,6 @@ export function bindPull(scroller: HTMLElement, o: PullOptions): () => void {
       if (t?.mode === 'pull' && t.p >= 1) o.onRefresh();
     }),
     listen(scroller, 'touchcancel', end),
-  ]);
-}
-
-// -------------------------------------------------------------------------------------------------------------------
-// A sheet dragged down: past SHEET_CLOSE of its height (or a flick) it closes; the caller keeps the draft. The drag
-// starts only while the sheet's own content sits at its top, so scrolling the sheet stays a scroll.
-
-export interface SheetDragOptions {
-  readonly host: GestureHost;
-  readonly onClose: () => void;
-  /** how far the sheet follows (px, 0 when it springs back) and how near closing it is (0…1 at the line) */
-  readonly onDrag: (dy: number, progress: number) => void;
-  /** the sheet's scrolling content, when it has one */
-  readonly content?: () => HTMLElement | undefined;
-  /** an iOS sheet below its largest detent: a drag up past the line (or a flick up) grows it (step 5) */
-  readonly onLift?: () => void;
-  /** whether a drag up may grow it now (asked as the drag starts; at its largest a drag up scrolls the content) */
-  readonly canLift?: () => boolean;
-}
-
-const isGrabber = (t: EventTarget | null): boolean => t instanceof Element && t.closest("[data-kit='sheet-handle']") !== null;
-
-export function bindSheetDrag(sheet: HTMLElement, o: SheetDragOptions): () => void {
-  let tr: { x: number; y: number; h: number; mode: 'pending' | 'drag' | 'lift'; armed: boolean; samples: { x: number; t: number }[] } | undefined;
-  const end = (): void => {
-    if (tr && tr.mode !== 'pending') o.onDrag(0, 0);
-    tr = undefined;
-  };
-  return all([
-    listen(
-      sheet,
-      'touchstart',
-      (e) => {
-        tr = undefined;
-        const at = pointOf(e);
-        // controls keep their touches, but the grabber is what a finger drags a sheet by (a button only for its tap and a
-        // screen reader's Close: IOS-17)
-        if (!at || e.touches.length > 1 || (owns(e.target) && !isGrabber(e.target)) || (o.content?.()?.scrollTop ?? 0) > 0) return;
-        tr = { ...at, h: sheet.getBoundingClientRect().height, mode: 'pending', armed: false, samples: [{ x: at.y, t: e.timeStamp }] };
-      },
-      { passive: true },
-    ),
-    listen(
-      sheet,
-      'touchmove',
-      (e) => {
-        const at = pointOf(e);
-        if (!tr || !at) return;
-        const dy = at.y - tr.y;
-        if (tr.mode === 'pending') {
-          const phase = swipePhase(at.x - tr.x, dy);
-          if (phase === 'swipe' || (phase === 'scroll' && dy < 0 && !(o.onLift && (o.canLift?.() ?? true)))) return void (tr = undefined);
-          if (phase !== 'scroll') return;
-          tr.mode = dy < 0 ? 'lift' : 'drag';
-        }
-        if (e.cancelable) e.preventDefault();
-        // swipeSpeed reads `x`: here it carries the vertical position
-        tr.samples.push({ x: at.y, t: e.timeStamp });
-        if (tr.samples.length > 12) tr.samples.shift();
-        if (tr.mode === 'lift') return void o.onDrag(Math.min(0, dy), 0);
-        const p = sheetProgress(dy, tr.h);
-        o.onDrag(Math.max(0, dy), p);
-        const armed = p >= 1;
-        if (armed !== tr.armed) {
-          tr.armed = armed;
-          if (armed) o.host.haptic('select');
-        }
-      },
-      { passive: false },
-    ),
-    listen(sheet, 'touchend', (e) => {
-      const t = tr;
-      const at = pointOf(e);
-      end();
-      if (t?.mode === 'drag' && at && sheetCloses(at.y - t.y, t.h, swipeSpeed(t.samples))) o.onClose();
-      else if (t?.mode === 'lift' && at && sheetCloses(t.y - at.y, t.h, -swipeSpeed(t.samples))) o.onLift?.();
-    }),
-    listen(sheet, 'touchcancel', end),
   ]);
 }
 

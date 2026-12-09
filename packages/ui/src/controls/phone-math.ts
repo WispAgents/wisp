@@ -60,20 +60,33 @@ export function tipPlace(anchor: Box, tip: { readonly width: number; readonly he
 /** How long an M3 plain tooltip opened by a long-press stays (M3 Tooltips › Behavior: 1.5 s after the touch ends). */
 export const TIP_MS = 1500;
 
-export type Detent = 'medium' | 'large';
+/** A phone sheet's sizes: iOS's medium and large (UISheetPresentationController), and full, the whole screen with the
+ *  sheet's ✕ (both looks: a pane worth reading big, the side panel's Terminal, grows to it when dragged up). */
+export type Detent = 'medium' | 'large' | 'full';
 
-/** The detents an iOS sheet offers, in order: both unless the caller names its own (an empty list is both). */
+const DETENT_ORDER: readonly Detent[] = ['medium', 'large', 'full'];
+
+/** The detents an iOS sheet offers, smallest first: medium and large unless the caller names its own (an empty list is
+ *  those two). */
 export function detentsOf(given: readonly Detent[] | undefined): readonly Detent[] {
   const list = (given ?? []).filter((d, i, all) => all.indexOf(d) === i);
-  return list.length ? [...list].sort((a, b) => (a === b ? 0 : a === 'medium' ? -1 : 1)) : ['medium', 'large'];
+  return list.length ? [...list].sort((a, b) => DETENT_ORDER.indexOf(a) - DETENT_ORDER.indexOf(b)) : ['medium', 'large'];
 }
 
-/** Where a drag leaves an iOS sheet: down from large steps to medium (when it has one), down from the smallest closes;
- * up grows it to large. */
+/** The detents a sheet steps through on a look: iOS has them all; Android's sheet has one height, so it only grows when
+ *  the caller offers full (its first size, then full). */
+export function detentsFor(look: 'android' | 'ios', detents: readonly Detent[]): readonly Detent[] {
+  if (look === 'ios') return detents;
+  const first = detents[0] ?? 'large';
+  return detents.includes('full') && first !== 'full' ? [first, 'full'] : [first];
+}
+
+/** Where a drag leaves a sheet: up grows it to its next detent (it stays at its largest); down steps it to the one
+ *  below, and closes it from its smallest. */
 export function detentAfter(detents: readonly Detent[], at: Detent, dir: 'down' | 'up'): Detent | 'close' {
-  if (dir === 'up') return detents.includes('large') ? 'large' : at;
-  if (at === 'large' && detents.includes('medium')) return 'medium';
-  return 'close';
+  const i = detents.indexOf(at);
+  if (dir === 'up') return detents[i + 1] ?? at;
+  return i > 0 ? (detents[i - 1] ?? 'close') : 'close';
 }
 
 /** A long-press menu's rows (the Android sheet, the iOS context menu): groups flattened under their label. */

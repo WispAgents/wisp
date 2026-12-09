@@ -28,8 +28,8 @@ import type { SelectOption } from './Select.tsx';
 import { bound } from './lazy-part.ts';
 import { usePlatform } from '../platform/PlatformLook.tsx';
 import { markRoot } from '../platform/root-mark.ts';
-import { contextPlace, detentAfter, detentsOf, phoneRows, rowsHeight, SELECT_VALUE, tipPlace, TIP_MS, type Detent, type PhoneRow } from './phone-math.ts';
-import { bindSheetDrag } from '../gestures/bind-vertical.ts';
+import { contextPlace, detentAfter, detentsFor, detentsOf, phoneRows, rowsHeight, SELECT_VALUE, tipPlace, TIP_MS, type Detent, type PhoneRow } from './phone-math.ts';
+import { bindSheetDrag } from '../gestures/bind-sheet.ts';
 import { all, listen } from '../gestures/bind.ts';
 import { GESTURE_SLOP, LONG_PRESS_MS } from '../gestures/gesture-math.ts';
 import type { GestureHost } from '../gestures/host.tsx';
@@ -37,6 +37,8 @@ import { markGesture } from '../gestures/use.ts';
 import { pressTimers, type Schedule } from '../gestures/press-scope.ts';
 import '../css/menu-sheet.css';
 import '../css/platform/android-scrim.css';
+import '../css/platform/android-sheet-full.css';
+import '../css/platform/ios-sheet-full.css';
 import { leave, leavesOnCleanup } from '../motion/leave.ts';
 export { sheetFirstFocus } from '../core/focus-settled.ts';
 
@@ -483,19 +485,21 @@ export interface SheetBind {
 }
 
 /** A phone sheet's drag: it follows the finger (`--k-sheet-dy`), closes past the line or on a flick (the caller keeps
- * the draft); on iOS a drag down from large settles on medium and a drag up grows it. Returns the stop. */
+ * the draft); a drag down steps to the detent below (iOS: large to medium; full to the first) and a drag up grows it to
+ * the next (Android: only to full, when offered: detentsFor). Returns the stop. */
 export function bindSheet(el: HTMLElement, o: SheetBind): () => void {
   markGesture(el, 'sheet.drag-down');
   const body = (): HTMLElement | undefined => el.querySelector<HTMLElement>("[data-kit='dialog-body']") ?? undefined;
   const step = (dir: 'down' | 'up'): void => {
-    const next = o.look === 'ios' ? detentAfter(o.detents, o.detent(), dir) : dir === 'down' ? 'close' : o.detent();
+    const next = detentAfter(o.detents, o.detent(), dir);
     if (next === 'close') o.onClose();
     else if (next !== o.detent()) {
       o.setDetent(next);
       o.host.haptic('select');
     }
   };
-  const canLift = (): boolean => o.look === 'ios' && o.detent() !== 'large' && o.detents.includes('large');
+  // a drag up grows it while it has a larger detent (Android's only when offered full: detentsFor)
+  const canLift = (): boolean => o.detent() !== o.detents.at(-1);
   const stop = bindSheetDrag(el, {
     host: o.host,
     content: body,
@@ -504,11 +508,11 @@ export function bindSheet(el: HTMLElement, o: SheetBind): () => void {
       el.toggleAttribute('data-dragging', dy !== 0);
       el.style.setProperty('--k-sheet-dy', `${dy}px`);
     },
-    ...(o.look === 'ios' ? { onLift: () => step('up'), canLift } : {}),
+    ...(o.detents.length > 1 ? { onLift: () => step('up'), canLift } : {}),
   });
   // iOS: scrolling the content at medium grows the sheet first (UISheetPresentationController)
   const grow = (): void => {
-    if (canLift() && (body()?.scrollTop ?? 0) > 0) step('up');
+    if (o.look === 'ios' && canLift() && (body()?.scrollTop ?? 0) > 0) step('up');
   };
   const content = body();
   content?.addEventListener('scroll', grow, { passive: true });
@@ -576,17 +580,19 @@ export function phoneSurface(el: HTMLElement, o: PhoneSurface): () => void {
   const close = el.querySelector("[data-kit='dialog-head'] > [data-kit='icon-button']");
   if (close && o.part !== 'ui.sheet') close.setAttribute('data-part', `${sub(o.part, 'close')} ui.sheet.close`);
   // a dialog drawn as a sheet holds a form: it opens large unless it names its detents
-  const detents = detentsOf(o.detents ?? (o.kind === 'dialog' ? ['large'] : undefined));
+  const detents = detentsFor(o.look, detentsOf(o.detents ?? (o.kind === 'dialog' ? ['large'] : undefined)));
   let at: Detent = detents[0] ?? 'large';
+  // full fills the screen: its positioner drops the gap above it, and the sheet's own head (its ✕) shows
   const setDetent = (d: Detent): void => {
     at = d;
-    if (o.look === 'ios') el.setAttribute('data-detent', d);
+    if (o.look === 'ios' || detents.includes('full')) el.setAttribute('data-detent', d);
+    el.parentElement?.toggleAttribute('data-full', d === 'full');
   };
   setDetent(at);
   const grabber = el.querySelector<HTMLElement>("[data-kit='sheet-handle']");
   // a finger's tap on an iOS grabber steps the detents (UIKit); any other press closes the sheet
   const steps = o.look === 'ios' && detents.length > 1;
-  const tap = steps ? (): void => setDetent(at === 'large' ? 'medium' : 'large') : o.onClose;
+  const tap = steps ? (): void => setDetent(at === detents.at(-1) ? (detents[0] ?? at) : (detents.at(-1) ?? at)) : o.onClose;
   const unbind = grabber ? bindGrabber(grabber, { tap, activate: o.onClose }) : undefined;
   const stop = bindSheet(el, { host: o.host, look: o.look, detents, detent: () => at, setDetent, onClose: o.onClose, closeLabel: o.closeLabel });
   return () => {

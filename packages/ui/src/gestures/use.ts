@@ -8,7 +8,8 @@ import { usePlatform } from '../platform/PlatformLook.tsx';
 import { GESTURES, type GestureName } from './registry.ts';
 import { useGestureHost, type GestureAction, type GestureHost } from './host.tsx';
 import { useT } from '../core/i18n.tsx';
-import type { ReorderDragOptions, SheetDragOptions } from './bind-vertical.ts';
+import type { ReorderDragOptions } from './bind-vertical.ts';
+import type { SheetDragOptions } from './bind-sheet.ts';
 import { bindLater } from './binders-part.ts';
 
 /** Adds `word` to a space-separated attribute (an element may answer several gestures). */
@@ -82,7 +83,21 @@ export function useSidePanelSwipe(onPanel: () => void, onDrag?: (dx: number) => 
 /** A sheet: drag it down to close (a draft stays; twins: Cancel / Close / Done). Step 5's Sheet carries it. */
 export function useSheetDrag(o: Omit<SheetDragOptions, 'host'>): (el: HTMLElement) => void {
   const t = useT();
-  return useGesture('sheet.drag-down', (el, host) => bindLater((b) => b.bindSheetDrag(el, { ...o, host })), () => [{ label: t('close'), run: o.onClose }]);
+  // the sheet's drag loads on its own (bind-sheet.ts: off the phone's first screen); a stop before it lands binds nothing
+  const bind = (el: HTMLElement, host: GestureHost): (() => void) => {
+    const st: { stop: (() => void) | undefined; off: boolean } = { stop: undefined, off: false };
+    import('./bind-sheet.ts').then(
+      (m) => {
+        if (!st.off) st.stop = m.bindSheetDrag(el, { ...o, host });
+      },
+      () => undefined,
+    );
+    return () => {
+      st.off = true;
+      st.stop?.();
+    };
+  };
+  return useGesture('sheet.drag-down', bind, () => [{ label: t('close'), run: o.onClose }]);
 }
 
 /** A list of follow-ups: long-press an item, then drag it (twins: the grip and Move up / Move down in its menu). */

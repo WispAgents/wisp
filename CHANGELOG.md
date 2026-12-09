@@ -7,9 +7,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- **Drag the phone's side panel up to make it full screen.** The Terminal, Shell, Changes or PR panel grows to the whole
+  screen when you drag it up, from its handle or from inside it, on Android and iPhone. Full screen it has a ✕ at its
+  top left to close it, and a drag down takes it back to its usual size.
+
 - **Free up space shows its folders going.** Remove on a group (merged PRs, Done tasks, crew jobs, folders no task knows) no longer makes the row vanish with only a toast: the row stays and lists its folders, ticking each one off as it goes with the one being removed now marked, and says how many are left and how much space (*3 to go · 1.2 GB left*). When it ends it says what it freed (*Freed 2.0 GB · 8 folders*), and any folder a task took back, then leaves. Settings → Worktrees' *Cleaning up: 3 of 8* no longer goes past its total when a second Remove comes in while one runs.
 
 ### Fixed
+
+- **The Terminal's last line hid under its key row, and lost its place when the panel changed size.** The key row that
+  floats while the terminal has the focus now has room kept for it, and a terminal following its output stays on its
+  prompt when the panel grows or shrinks.
+
+- **Scrolling the Terminal on a phone dragged its sheet shut.** The side pane's sheet only checked whether its own body
+  was scrolled, but the Terminal (and other panes with their own scroller) scroll in a box inside it, so a swipe down to
+  read back through the output pulled the sheet away, and a full-screen program's swipe did too. A swipe in a scrolled
+  box, or one the terminal hands to its program, now scrolls and leaves the sheet where it is.
 
 - **Apps opened from My Stuff can use wisp, not only pinned panes.** An app that calls wisp (Agent board's tasks and
   crew) now gets answers in My Stuff's app window on the desktop and on the phone's app screen too. Before, it waited

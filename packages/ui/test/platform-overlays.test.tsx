@@ -30,7 +30,7 @@ import {
   type Look,
 } from '../src/index.ts';
 import { phoneOverlays } from '../src/controls/phone-part.ts';
-import { CONTEXT_MARGIN, contextPlace, detentAfter, detentsOf, phoneRows, rowsHeight, SELECT_VALUE, tipPlace, TIP_MS } from '../src/controls/phone-math.ts';
+import { CONTEXT_MARGIN, contextPlace, detentAfter, detentsFor, detentsOf, phoneRows, rowsHeight, SELECT_VALUE, tipPlace, TIP_MS } from '../src/controls/phone-math.ts';
 import { markRoot } from '../src/platform/root-mark.ts';
 import { binders } from '../src/gestures/binders-part.ts';
 
@@ -169,6 +169,21 @@ describe('the pure geometry (phone-math.ts)', () => {
     expect(detentAfter(['large'], 'large', 'down')).toBe('close');
     expect(detentAfter(['medium', 'large'], 'medium', 'up')).toBe('large');
     expect(detentAfter(['medium'], 'medium', 'up')).toBe('medium');
+  });
+
+  // owner 2026-12-09: the side panel dragged up goes full screen with a close button, on both looks; down steps back
+  it('a_sheet_offering_full_grows_to_it_on_both_looks_and_steps_back_down', () => {
+    expect(detentsOf(['full', 'medium'])).toEqual(['medium', 'full']);
+    expect(detentsFor('ios', ['medium', 'full'])).toEqual(['medium', 'full']);
+    expect(detentsFor('android', ['medium', 'full'])).toEqual(['medium', 'full']);
+    // Android's sheet has one height: it never grows unless offered full
+    expect(detentsFor('android', ['medium', 'large'])).toEqual(['medium']);
+    expect(detentsFor('android', ['full'])).toEqual(['full']);
+    expect(detentAfter(['medium', 'full'], 'medium', 'up')).toBe('full');
+    expect(detentAfter(['medium', 'full'], 'full', 'up')).toBe('full');
+    expect(detentAfter(['medium', 'full'], 'full', 'down')).toBe('medium');
+    expect(detentAfter(['medium', 'large', 'full'], 'full', 'down')).toBe('large');
+    expect(detentAfter(['medium', 'full'], 'medium', 'down')).toBe('close');
   });
 
   it('a_long_press_menu_puts_select_first_flattens_groups_and_drops_stray_separators', () => {

@@ -7,7 +7,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GESTURES, defineGestures, gestureMarks, type GestureSpec } from '../src/gestures/registry.ts';
 import { GESTURE_EDGE, LONG_PRESS_MS, PAGE_SWIPE_LINE, PULL_LINE, PULL_RESIST, edgeIsBack, edgeOf, pageSwipeRelease, pullProgress, reorderSlot, sheetCloses, stepBefore, touchOwner } from '../src/gestures/gesture-math.ts';
 import { bindLongPress, bindPageSwipe } from '../src/gestures/bind.ts';
-import { bindPull, bindReorderDrag, bindSheetDrag } from '../src/gestures/bind-vertical.ts';
+import { bindPull, bindReorderDrag } from '../src/gestures/bind-vertical.ts';
+import { bindSheetDrag } from '../src/gestures/bind-sheet.ts';
 import type { GestureHost, Haptic } from '../src/gestures/host.tsx';
 import { reordered } from '../src/core/reorder.ts';
 
@@ -391,6 +392,79 @@ describe('a sheet dragged down', () => {
     te(b, 'touchend', 200, 700, 1400);
     expect(drags).toEqual([]);
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  // phone QA 2026-12-09: the side pane's Terminal scrolls in its own box, not the sheet's body; a swipe down to read
+  // back through the output dragged the sheet shut, and a full-screen program's swipe (sent to it as the wheel) too
+  it('a_swipe_in_a_scrolled_inner_box_or_one_a_box_took_scrolls_and_never_drags_the_sheet', () => {
+    const sheet = box('<div id="body"><div id="term"><div id="row">$ ls</div></div></div>');
+    sheet.getBoundingClientRect = () => ({ height: 400, width: 412, top: 400, left: 0, right: 412, bottom: 800, x: 0, y: 400, toJSON: () => ({}) });
+    const onClose = vi.fn();
+    const drags: number[] = [];
+    const body = sheet.querySelector<HTMLElement>('#body') ?? sheet;
+    bindSheetDrag(sheet, { host: host(), onClose, onDrag: (dy) => void drags.push(dy), content: () => body });
+    const term = sheet.querySelector<HTMLElement>('#term') ?? sheet;
+    const row = sheet.querySelector('#row') ?? sheet;
+    Object.defineProperty(term, 'scrollTop', { value: 900, configurable: true });
+    te(row, 'touchstart', 200, 420, 0);
+    te(row, 'touchmove', 200, 520, 200);
+    te(row, 'touchmove', 200, 700, 400);
+    te(row, 'touchend', 200, 700, 600);
+    expect(drags).toEqual([]);
+    expect(onClose).not.toHaveBeenCalled();
+    // at its top, a full-screen program scrolls: the terminal took the move (preventDefault) and keeps it
+    Object.defineProperty(term, 'scrollTop', { value: 0, configurable: true });
+    const took = (e: Event): void => e.preventDefault();
+    term.addEventListener('touchmove', took);
+    te(row, 'touchstart', 200, 420, 1000);
+    te(row, 'touchmove', 200, 520, 1200);
+    te(row, 'touchmove', 200, 700, 1400);
+    te(row, 'touchend', 200, 700, 1600);
+    expect(drags).toEqual([]);
+    expect(onClose).not.toHaveBeenCalled();
+    // nothing scrolled, nothing took it: the sheet still drags shut from its content
+    term.removeEventListener('touchmove', took);
+    te(row, 'touchstart', 200, 420, 2000);
+    te(row, 'touchmove', 200, 520, 2200);
+    te(row, 'touchmove', 200, 700, 2400);
+    te(row, 'touchend', 200, 700, 2600);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  // owner 2026-12-09: dragging the panel up makes it full screen, even from the Terminal scrolled to its end (UIKit grows
+  // a sheet before its content scrolls); a drag down from there still scrolls the Terminal
+  it('a_drag_up_from_a_scrolled_inner_box_grows_the_sheet_and_a_drag_down_there_does_not_move_it', () => {
+    const sheet = box('<div id="body"><div id="term"><div id="row">$ ls</div></div></div>');
+    sheet.getBoundingClientRect = () => ({ height: 400, width: 412, top: 400, left: 0, right: 412, bottom: 800, x: 0, y: 400, toJSON: () => ({}) });
+    const onClose = vi.fn();
+    const onLift = vi.fn();
+    let big = false;
+    const drags: number[] = [];
+    const body = sheet.querySelector<HTMLElement>('#body') ?? sheet;
+    bindSheetDrag(sheet, { host: host(), onClose, onLift, canLift: () => !big, onDrag: (dy) => void drags.push(dy), content: () => body });
+    const term = sheet.querySelector<HTMLElement>('#term') ?? sheet;
+    const row = sheet.querySelector('#row') ?? sheet;
+    Object.defineProperty(term, 'scrollTop', { value: 900, configurable: true });
+    te(row, 'touchstart', 200, 700, 0);
+    te(row, 'touchmove', 200, 600, 200);
+    te(row, 'touchmove', 200, 450, 400);
+    te(row, 'touchend', 200, 450, 600);
+    expect(onLift).toHaveBeenCalledTimes(1);
+    expect(drags.some((d) => d < 0), 'the sheet followed the finger up').toBe(true);
+    drags.length = 0;
+    te(row, 'touchstart', 200, 420, 1000);
+    te(row, 'touchmove', 200, 520, 1200);
+    te(row, 'touchmove', 200, 700, 1400);
+    te(row, 'touchend', 200, 700, 1600);
+    expect(drags).toEqual([]);
+    expect(onClose).not.toHaveBeenCalled();
+    // at its largest, a drag up in the Terminal is its own scroll
+    big = true;
+    te(row, 'touchstart', 200, 700, 2000);
+    te(row, 'touchmove', 200, 600, 2200);
+    te(row, 'touchend', 200, 600, 2400);
+    expect(drags).toEqual([]);
+    expect(onLift).toHaveBeenCalledTimes(1);
   });
 });
 
