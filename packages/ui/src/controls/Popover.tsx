@@ -85,6 +85,9 @@ function Floating(props: PopoverProps): JSX.Element {
     persistentElements: [() => document.querySelector<HTMLElement>('[data-kit="picker"]')],
   }));
   const api = createMemo(() => popover.connect(service, normalizeProps));
+  // its body is built on its first open and kept after (its state, no rebuild on the next open): a closed card cost
+  // a task page its whole body, the reply box's team panel 3,300 nodes for 84 delegates, on every open of the task
+  const shown = createMemo<boolean>((was) => was || api().open, false);
   const part = (): PartName => props.part ?? 'ui.popover';
   return (
     <>
@@ -107,7 +110,7 @@ function Floating(props: PopoverProps): JSX.Element {
               )}
             </Show>
             <div data-kit="popover-body" data-part={sub(part(), 'body')}>
-              {props.children}
+              <Show when={shown()}>{props.children}</Show>
             </div>
           </div>
         </div>

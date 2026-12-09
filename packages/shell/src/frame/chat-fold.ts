@@ -17,3 +17,10 @@ export function chatFold<T extends { readonly id: string }>(
   const f = foldedFrom(turns, all, from, keep);
   return { hidden: 0, shown: f.shown, earlier: f.hidden };
 }
+
+/** The shown turns built so far on opening a task (task-place.ts): the latest `n` of them. A long task's turns were
+ *  all built in the frame after the click (12k nodes, one ~460 ms frame at 4× CPU for 8 turns and 84 subagents) while
+ *  only the latest is on screen; the earlier ones are built one per task after it. The same array when all are. */
+export function stagedOf<T>(shown: readonly T[], n: number): readonly T[] {
+  return n >= shown.length ? shown : shown.slice(shown.length - Math.max(1, n));
+}
