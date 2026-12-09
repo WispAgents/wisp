@@ -392,6 +392,43 @@ describe('a sheet dragged down', () => {
     expect(drags).toEqual([]);
     expect(onClose).toHaveBeenCalledTimes(1);
   });
+
+  // phone QA 2026-12-09: the side pane's Terminal scrolls in its own box, not the sheet's body; a swipe down to read
+  // back through the output dragged the sheet shut, and a full-screen program's swipe (sent to it as the wheel) too
+  it('a_swipe_in_a_scrolled_inner_box_or_one_a_box_took_scrolls_and_never_drags_the_sheet', () => {
+    const sheet = box('<div id="body"><div id="term"><div id="row">$ ls</div></div></div>');
+    sheet.getBoundingClientRect = () => ({ height: 400, width: 412, top: 400, left: 0, right: 412, bottom: 800, x: 0, y: 400, toJSON: () => ({}) });
+    const onClose = vi.fn();
+    const drags: number[] = [];
+    const body = sheet.querySelector<HTMLElement>('#body') ?? sheet;
+    bindSheetDrag(sheet, { host: host(), onClose, onDrag: (dy) => void drags.push(dy), content: () => body });
+    const term = sheet.querySelector<HTMLElement>('#term') ?? sheet;
+    const row = sheet.querySelector('#row') ?? sheet;
+    Object.defineProperty(term, 'scrollTop', { value: 900, configurable: true });
+    te(row, 'touchstart', 200, 420, 0);
+    te(row, 'touchmove', 200, 520, 200);
+    te(row, 'touchmove', 200, 700, 400);
+    te(row, 'touchend', 200, 700, 600);
+    expect(drags).toEqual([]);
+    expect(onClose).not.toHaveBeenCalled();
+    // at its top, a full-screen program scrolls: the terminal took the move (preventDefault) and keeps it
+    Object.defineProperty(term, 'scrollTop', { value: 0, configurable: true });
+    const took = (e: Event): void => e.preventDefault();
+    term.addEventListener('touchmove', took);
+    te(row, 'touchstart', 200, 420, 1000);
+    te(row, 'touchmove', 200, 520, 1200);
+    te(row, 'touchmove', 200, 700, 1400);
+    te(row, 'touchend', 200, 700, 1600);
+    expect(drags).toEqual([]);
+    expect(onClose).not.toHaveBeenCalled();
+    // nothing scrolled, nothing took it: the sheet still drags shut from its content
+    term.removeEventListener('touchmove', took);
+    te(row, 'touchstart', 200, 420, 2000);
+    te(row, 'touchmove', 200, 520, 2200);
+    te(row, 'touchmove', 200, 700, 2400);
+    te(row, 'touchend', 200, 700, 2600);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('drag to reorder the queue', () => {

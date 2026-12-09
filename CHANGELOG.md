@@ -5,6 +5,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+
+- **Scrolling the Terminal on a phone dragged its sheet shut.** The side pane's sheet only checked whether its own body
+  was scrolled, but the Terminal (and other panes with their own scroller) scroll in a box inside it, so a swipe down to
+  read back through the output pulled the sheet away, and a full-screen program's swipe did too. A swipe in a scrolled
+  box, or one the terminal hands to its program, now scrolls and leaves the sheet where it is.
+
 ## [1.0.0-alpha.33] - 2026-12-09
 
 ### Added

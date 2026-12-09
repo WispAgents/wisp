@@ -50,6 +50,8 @@ export function bindPull(scroller: HTMLElement, o: PullOptions): () => void {
       (e) => {
         const at = pointOf(e);
         if (!tr || !at) return;
+        // a box inside took the swipe (the terminal hands a full-screen program its scroll): it keeps the finger
+        if (e.defaultPrevented && tr.mode === 'pending') return void (tr = undefined);
         const dy = at.y - tr.y;
         if (tr.mode === 'pending') {
           const phase = swipePhase(at.x - tr.x, dy);
@@ -96,6 +98,14 @@ export interface SheetDragOptions {
 
 const isGrabber = (t: EventTarget | null): boolean => t instanceof Element && t.closest("[data-kit='sheet-handle']") !== null;
 
+/** Whether a box between `target` and the sheet is scrolled down: the finger scrolls it back up first. A pane with
+ *  its own scroller (the side pane's Terminal, a long diff) isn't the sheet's body, and its swipe back through the
+ *  output dragged the sheet shut (phone QA 2026-12-09). One read per box, on touch start only. */
+function scrolledInside(target: EventTarget | null, sheet: HTMLElement): boolean {
+  for (let el = target instanceof Element ? target : null; el && el !== sheet; el = el.parentElement) if (el.scrollTop > 0) return true;
+  return false;
+}
+
 export function bindSheetDrag(sheet: HTMLElement, o: SheetDragOptions): () => void {
   let tr: { x: number; y: number; h: number; mode: 'pending' | 'drag' | 'lift'; armed: boolean; samples: { x: number; t: number }[] } | undefined;
   const end = (): void => {
@@ -111,7 +121,7 @@ export function bindSheetDrag(sheet: HTMLElement, o: SheetDragOptions): () => vo
         const at = pointOf(e);
         // controls keep their touches, but the grabber is what a finger drags a sheet by (a button only for its tap and a
         // screen reader's Close: IOS-17)
-        if (!at || e.touches.length > 1 || (owns(e.target) && !isGrabber(e.target)) || (o.content?.()?.scrollTop ?? 0) > 0) return;
+        if (!at || e.touches.length > 1 || (owns(e.target) && !isGrabber(e.target)) || (o.content?.()?.scrollTop ?? 0) > 0 || scrolledInside(e.target, sheet)) return;
         tr = { ...at, h: sheet.getBoundingClientRect().height, mode: 'pending', armed: false, samples: [{ x: at.y, t: e.timeStamp }] };
       },
       { passive: true },
@@ -122,6 +132,8 @@ export function bindSheetDrag(sheet: HTMLElement, o: SheetDragOptions): () => vo
       (e) => {
         const at = pointOf(e);
         if (!tr || !at) return;
+        // a box inside took the swipe (the terminal hands a full-screen program its scroll): it keeps the finger
+        if (e.defaultPrevented && tr.mode === 'pending') return void (tr = undefined);
         const dy = at.y - tr.y;
         if (tr.mode === 'pending') {
           const phase = swipePhase(at.x - tr.x, dy);
