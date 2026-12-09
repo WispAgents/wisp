@@ -15,6 +15,7 @@ const Pane = lazy(() => import('./MachinePane.tsx'));
 const Ram = lazy(() => import('./RamCell.tsx'));
 const Page = lazy(() => import('./MachinePage.tsx'));
 const Load = lazy(() => import('./LoadGroup.tsx'));
+const TaskRes = lazy(() => import('./TaskRes.tsx'));
 
 export default definePluginUi({
   id: 'wisp.machine',
@@ -39,6 +40,8 @@ export default definePluginUi({
     }),
     // Settings → Usage → Machine load (v1 .sx-load)
     defineExtension({ id: 'machine.load', attachTo: { id: 'shell.settings:usageEnd' }, component: Load }),
+    // a task's Resources, under its usage lines in the details column (before the workflows' card, -100)
+    defineExtension({ id: 'machine.task', attachTo: { id: 'shell.task:details' }, order: -200, component: TaskRes }),
     defineExtension({ id: 'machine.ram', attachTo: { id: 'shell.row:head' }, component: Ram, if: (p) => (p.session?.() as { res?: unknown } | undefined)?.res !== undefined }),
   ],
   palette: [
