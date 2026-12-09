@@ -26,6 +26,14 @@ pub struct SendArgs {
     /// every ref in the bundle (a sandbox's project), not only HEAD and its branch
     #[serde(default)]
     pub all: bool,
+    /// only what the folder's `origin` doesn't have: HEAD and its branch `--not --remotes=origin` (`Sent::thin`); the
+    /// far side clones the origin and fetches this (ADR-0197). A folder with no origin packs as without it.
+    #[serde(default)]
+    pub thin: bool,
+    /// packed now and kept under `key`, not uploaded (`id` may name no machine yet): the next send of `key` uploads it
+    /// without packing again (a sandbox's project is packed while the sandbox boots, ADR-0197)
+    #[serde(default)]
+    pub prepare: bool,
 }
 
 /// What the far side needs to take the upload in.
@@ -42,6 +50,9 @@ pub struct Sent {
     pub origin: String,
     pub author_name: String,
     pub author_email: String,
+    /// the bundle holds only what `origin` doesn't have (empty when it has it all): clone the origin, then fetch it
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub thin: bool,
 }
 
 /// A delegate's work on another machine, taken back from here: lead `lead`'s delegate on machine `id` goes, its task

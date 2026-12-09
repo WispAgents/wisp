@@ -14,7 +14,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 use wisp_kernel::http::{Response, Route};
@@ -141,13 +141,13 @@ async fn tree_of(proc: &Proc, dir: &Path) -> Result<String, String> {
 }
 
 /// A folder here, ready to go: the bundle's bytes, the uncommitted changes, and what the far side needs.
-struct Pack {
+pub(crate) struct Pack {
     bundle: Vec<u8>,
     patch: String,
     sent: api::Sent,
 }
 
-async fn pack(proc: &Proc, cwd: &str, key: &str, all: bool) -> Res<Pack> {
+async fn pack(proc: &Proc, cwd: &str, key: &str, all: bool, thin: bool) -> Res<Pack> {
     let dir = PathBuf::from(cwd);
     let line = |r: Result<String, String>| r.map(|x| x.trim().to_owned()).unwrap_or_default();
     let head = line(git(proc, &dir, &["rev-parse", "--verify", "HEAD"], None, None).await);
@@ -155,11 +155,20 @@ async fn pack(proc: &Proc, cwd: &str, key: &str, all: bool) -> Res<Pack> {
         return Err(MachinesError::Wire(WireError::invalid(core::not_a_repo(cwd))));
     }
     let branch = line(git(proc, &dir, &["symbolic-ref", "--quiet", "--short", "HEAD"], None, None).await);
+    let origin = line(git(proc, &dir, &["remote", "get-url", "origin"], None, None).await);
+    // only what the origin lacks (ADR-0197): this repo's every ref was 258 MB and 51 s, its task branch 4.8 KB
+    let thin = thin && !origin.is_empty();
     let tmp = temp("bundle");
     let tmp_s = tmp.display().to_string();
-    let made = match core::pack_commands(&tmp_s, &branch, all).first() {
-        Some(args) => git(proc, &dir, &args.iter().map(String::as_str).collect::<Vec<_>>(), None, None).await,
-        None => Err(String::new()),
+    let args = if thin { core::thin_pack_commands(&tmp_s, &branch) } else { core::pack_commands(&tmp_s, &branch, all).concat() };
+    let made = git(proc, &dir, &args.iter().map(String::as_str).collect::<Vec<_>>(), None, None).await;
+    // the origin has it all: nothing to carry but the patch (an empty bundle; the far side clones and checks out HEAD)
+    let made = match made {
+        Err(e) if thin && core::empty_bundle(&e) => {
+            let _ = tokio::fs::write(&tmp, b"").await;
+            Ok(String::new())
+        }
+        other => other,
     };
     // too big: refused before it's read, and before anything goes
     if let Ok(m) = tokio::fs::metadata(&tmp).await
@@ -198,9 +207,10 @@ async fn pack(proc: &Proc, cwd: &str, key: &str, all: bool) -> Res<Pack> {
         key: core::segment(key),
         head,
         branch,
-        origin: line(git(proc, &dir, &["remote", "get-url", "origin"], None, None).await),
+        origin,
         author_name: line(git(proc, &dir, &["config", "user.name"], None, None).await),
         author_email: line(git(proc, &dir, &["config", "user.email"], None, None).await),
+        thin,
     };
     Ok(Pack { bundle, patch, sent })
 }
@@ -237,14 +247,39 @@ pub(crate) async fn on_machine<C: Command>(st: &Arc<State>, id: &str, args: C::A
     serde_json::from_value(out).map_err(|e| MachinesError::Wire(WireError::internal(format!("{}: {e}", C::ID))))
 }
 
+/// How long a pack made ahead (`SendArgs::prepare`) waits for its send: a sandbox's boot is ~25 s, 90 s at most.
+const PREPARED_FOR: Duration = Duration::from_secs(10 * 60);
+
+/// A pack made ahead is the same pack only for the same folder, key and shape.
+fn prepared_key(a: &api::SendArgs) -> String {
+    format!("{}\u{0}{}\u{0}{}{}", a.cwd, a.key, u8::from(a.all), u8::from(a.thin))
+}
+
 /// `machines.send`: the folder packed and its two parts uploaded raw to the machine's route `to` (ADR-0060).
 async fn send(st: &Arc<State>, a: &api::SendArgs) -> Res<api::Sent> {
-    st.peer(&a.id)?;
+    if !a.prepare {
+        st.peer(&a.id)?;
+    }
     if !core::send_route_ok(&a.to) {
         return Err(MachinesError::Wire(WireError::invalid(format!("{} isn't an upload route", a.to))));
     }
     let proc = st.ctx.service::<Proc>().map_err(MachinesError::Wire)?;
-    let p = pack(&proc, &a.cwd, &a.key, a.all).await?;
+    // packed ahead (`prepare`, while a sandbox boots): kept until its send, which uploads it as it was then
+    if a.prepare {
+        let p = pack(&proc, &a.cwd, &a.key, a.all, a.thin).await?;
+        let sent = p.sent.clone();
+        crate::state::lock(&st.packed).insert(prepared_key(a), (p, Instant::now()));
+        return Ok(sent);
+    }
+    let kept = {
+        let mut m = crate::state::lock(&st.packed);
+        m.retain(|_, (_, at)| at.elapsed() < PREPARED_FOR);
+        m.remove(&prepared_key(a)).map(|(p, _)| p)
+    };
+    let p = match kept {
+        Some(p) => p,
+        None => pack(&proc, &a.cwd, &a.key, a.all, a.thin).await?,
+    };
     let key = p.sent.key.clone();
     upload(st, &a.id, &a.to, &key, "bundle", p.bundle).await?;
     upload(st, &a.id, &a.to, &key, "patch", p.patch.into_bytes()).await?;
@@ -254,8 +289,11 @@ async fn send(st: &Arc<State>, a: &api::SendArgs) -> Res<api::Sent> {
 /// `machines.carry`: the lead's work copied onto the machine.
 async fn carry(st: &Arc<State>, a: api::CarryArgs) -> Res<api::Carried> {
     let row = st.peer(&a.id)?;
-    let sent =
-        send(st, &api::SendArgs { id: a.id.clone(), cwd: a.cwd.clone(), key: a.key, to: core::CARRY_ROUTE.into(), all: false }).await?;
+    let sent = send(
+        st,
+        &api::SendArgs { id: a.id.clone(), cwd: a.cwd.clone(), key: a.key, to: core::CARRY_ROUTE.into(), ..api::SendArgs::default() },
+    )
+    .await?;
     let take = api::TakeInArgs {
         key: sent.key,
         name: core::name_of(&a.cwd),

@@ -7,6 +7,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- **Sandboxes start much faster.** A sandbox now clones the project from its origin and only your local commits and
+  uncommitted changes travel (a few KB instead of the whole history), packed while the sandbox boots. On the wisp
+  repository the carry drops from 258 MB and 51 s (over the 256 MB limit, so it couldn't start at all) to 5 KB. A
+  private origin the sandbox can't reach falls back to sending the current branch.
 - **Ledger mode replaces the Chat mode switch.** Settings → Chat now has **Ledger mode** (cards, each turn ending with a
   report), off by default, so tasks stay a chat unless you turn it on; your current choice carries over. The task's
   **⋯ → Zen mode** is now **⋯ → Ledger mode** (**Ctrl+.**): it switches that one task between chat and ledger, kept on

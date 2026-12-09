@@ -50,6 +50,8 @@ pub(crate) struct State {
     pub gave_up: Mutex<HashMap<String, i64>>,
     /// each peer's kept secret, as last read (a direct channel is made where nothing can await secrets)
     pub secrets: Mutex<HashMap<String, String>>,
+    /// folders packed ahead of their send (`SendArgs::prepare`, ADR-0197), by folder, key and shape
+    pub packed: Mutex<HashMap<String, (crate::carry::Pack, std::time::Instant)>>,
 }
 
 impl std::fmt::Debug for State {
@@ -79,6 +81,7 @@ impl State {
             waiters: Mutex::new(HashMap::new()),
             gave_up: Mutex::new(HashMap::new()),
             secrets: Mutex::new(HashMap::new()),
+            packed: Mutex::new(HashMap::new()),
         });
         for p in loaded.peers {
             let s = sync.remove(&p.id);

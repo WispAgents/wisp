@@ -316,3 +316,68 @@ async fn a_sandbox_launch_shows_at_once_waits_for_claudes_sign_in_and_goes_on_by
     stop();
     drop(serve);
 }
+
+/// A project with a reachable origin goes thin (ADR-0197): the sandbox clones the origin (a partial clone) and takes
+/// only what the origin lacks, here one local commit and a file not committed. Before, every ref went as one bundle:
+/// 258 MB and 51 s of packing for wisp's own repo, over the 256 MB cap, so it never reached its sandbox at all.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_project_with_an_origin_goes_thin_and_lands_whole() {
+    let dir = temp("serve-sandbox-thin");
+    let (origin, proj) = (dir.join("origin.git"), dir.join("proj"));
+    std::fs::create_dir_all(&origin).unwrap();
+    git(&origin, &["init", "-q", "--bare", "-b", "main"]);
+    // a partial clone over file:// needs the serving side to allow filters (GitHub does)
+    git(&origin, &["config", "uploadpack.allowFilter", "true"]);
+    git(&proj, &["init", "-q", "-b", "main"]);
+    let big = noise(3 << 20, 0x9e37_79b9_7f4a_7c15);
+    std::fs::write(proj.join("assets.bin"), &big).unwrap();
+    git(&proj, &["add", "."]);
+    git(&proj, &["-c", "user.name=T", "-c", "user.email=t@e", "commit", "-qm", "on the origin"]);
+    let url = format!("file://{}", origin.display());
+    git(&proj, &["remote", "add", "origin", &url]);
+    git(&proj, &["push", "-q", "origin", "main"]);
+    git(&proj, &["fetch", "-q", "origin"]);
+    git(&proj, &["checkout", "-q", "-b", "fix"]);
+    std::fs::write(proj.join("local.txt"), "only here\n").unwrap();
+    git(&proj, &["add", "."]);
+    git(&proj, &["-c", "user.name=T", "-c", "user.email=t@e", "commit", "-qm", "not pushed"]);
+    std::fs::write(proj.join("loose.txt"), "not committed\n").unwrap();
+    let (serve, api, _port, stop) = signed_in(&dir).await;
+    api.cmd("grid-client.sandboxLogin", json!({ "agent": "claude", "token": "sk-ant-oat01-test-token-for-every-sandbox-000" })).await;
+    let made = api.try_cmd("sandbox.launch", json!({ "prompt": "look", "cwd": proj, "agent": "claude" })).await;
+    assert_eq!(made["ok"], true, "{made}");
+    let found = find(&dir.join("grid"), "local.txt").unwrap_or_else(|| panic!("the project isn't in the sandbox"));
+    let there = found.parent().unwrap().to_owned();
+    assert_eq!(std::fs::read(there.join("assets.bin")).unwrap(), big, "what the origin had");
+    assert_eq!(std::fs::read_to_string(there.join("loose.txt")).unwrap(), "not committed\n", "and what isn't committed");
+    let out = |args: &[&str]| {
+        String::from_utf8(std::process::Command::new("git").arg("-C").arg(&there).args(args).output().unwrap().stdout).unwrap()
+    };
+    assert_eq!(out(&["config", "remote.origin.partialclonefilter"]).trim(), "blob:none", "cloned from the origin: thin");
+    assert_eq!(out(&["rev-parse", "--abbrev-ref", "HEAD"]).trim(), "fix", "on its branch");
+    assert_eq!(out(&["log", "-1", "--format=%s"]).trim(), "not pushed", "with the commit the origin lacks");
+    assert_eq!(out(&["remote", "get-url", "origin"]).trim(), url, "its origin as it was");
+    stop();
+    drop(serve);
+}
+
+/// An origin the sandbox can't reach (a private repo, a host it can't see): the thin seed fails there and the project
+/// goes whole instead, so the launch still lands, with its history.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_project_whose_origin_the_sandbox_cant_reach_goes_whole() {
+    let dir = temp("serve-sandbox-thin-fallback");
+    let proj = dir.join("proj");
+    git(&proj, &["init", "-q", "-b", "main"]);
+    std::fs::write(proj.join("a.txt"), "first\n").unwrap();
+    git(&proj, &["add", "."]);
+    git(&proj, &["-c", "user.name=T", "-c", "user.email=t@e", "commit", "-qm", "first"]);
+    git(&proj, &["remote", "add", "origin", "file:///nowhere/this-origin-is-gone.git"]);
+    let (serve, api, _port, stop) = signed_in(&dir).await;
+    api.cmd("grid-client.sandboxLogin", json!({ "agent": "claude", "token": "sk-ant-oat01-test-token-for-every-sandbox-000" })).await;
+    let made = api.try_cmd("sandbox.launch", json!({ "prompt": "look", "cwd": proj, "agent": "claude" })).await;
+    assert_eq!(made["ok"], true, "{made}");
+    let found = find(&dir.join("grid"), "a.txt").unwrap_or_else(|| panic!("the project isn't in the sandbox"));
+    assert_eq!(std::fs::read_to_string(&found).unwrap(), "first\n");
+    stop();
+    drop(serve);
+}
