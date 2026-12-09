@@ -344,6 +344,50 @@ pub fn chunk_name(key: &str, part: &str, index: &str) -> Option<String> {
     upload_name(key, part).map(|n| format!("{n}.{i}"))
 }
 
+/// The origin as a sandbox can clone it without keys (ADR-0197): an SSH spelling (`git@host:o/r.git`,
+/// `ssh://git@host/o/r.git`) as HTTPS, an HTTP(S) or `file://` one as it is (a box on this computer reaches the
+/// latter; one far away fails at once and the project goes whole); `None` for a bare path or no origin.
+pub fn clone_url(origin: &str) -> Option<String> {
+    let o = origin.trim();
+    if o.starts_with("https://") || o.starts_with("http://") || o.starts_with("file://") {
+        return Some(o.to_owned());
+    }
+    if let Some(rest) = o.strip_prefix("ssh://") {
+        let rest = rest.split_once('@').map_or(rest, |(_, r)| r);
+        let (host, path) = rest.split_once('/')?;
+        let host = host.split(':').next().unwrap_or(host);
+        return (!host.is_empty() && !path.is_empty()).then(|| format!("https://{host}/{path}"));
+    }
+    // scp-like `user@host:path` (never a Windows drive `C:\…`)
+    let (user_host, path) = o.split_once(':')?;
+    let host = user_host.split_once('@').map_or(user_host, |(_, h)| h);
+    let plain = |c: char| c.is_ascii_alphanumeric() || matches!(c, '.' | '-');
+    (user_host.contains('@') && host.contains('.') && host.chars().all(plain) && !path.is_empty() && !path.starts_with('/'))
+        .then(|| format!("https://{host}/{path}"))
+}
+
+/// The git commands that take a thin seed in (ADR-0197), in `home/code`: a partial clone of the origin (`url`, as
+/// [`clone_url`] spells it; blobs come as they're read), the bundle of what the origin lacks fetched into it (none:
+/// the origin had it all), HEAD checked out on its branch, and `origin` set back to the folder's own spelling (pushes
+/// go as they would from there).
+pub fn seed_thin_commands(url: &str, bundle: Option<&str>, dir: &str, branch: &str, head: &str, origin: &str) -> Vec<Vec<String>> {
+    let mut out = vec![
+        ["clone", "--quiet", "--filter=blob:none", "--no-checkout", "-c", "core.autocrlf=false", url, dir].map(str::to_owned).to_vec(),
+    ];
+    if let Some(b) = bundle {
+        out.push(["-C", dir, "fetch", "--quiet", b, "HEAD"].map(str::to_owned).to_vec());
+    }
+    out.push(if branch.is_empty() {
+        ["-C", dir, "checkout", "--quiet", "--detach", head].map(str::to_owned).to_vec()
+    } else {
+        ["-C", dir, "checkout", "--quiet", "-B", branch, head].map(str::to_owned).to_vec()
+    });
+    if origin != url {
+        out.push(["-C", dir, "remote", "set-url", "origin", origin].map(str::to_owned).to_vec());
+    }
+    out
+}
+
 /// The git commands that unpack it in the sandbox, in `home/code`: clone the bundle, check out the branch it was on,
 /// keep its origin and author. The uncommitted patch is applied after (`git apply`), when there is one. The copy keeps
 /// `core.autocrlf=false` in its config, so its files are byte for byte what was committed whatever the box's git says.
@@ -755,6 +799,42 @@ mod tests {
         assert_eq!(upload_name("../../.ssh/x", "patch").as_deref(), Some("-------ssh-x.patch"), "one segment, whatever it says");
         assert_eq!(upload_name("..", "bundle").as_deref(), Some("seed.bundle"));
         assert!(upload_name("k", "../x").is_none());
+        // ADR-0197: a thin seed clones the origin a sandbox can reach, keys or not
+        assert_eq!(clone_url("git@github.com:me/web.git").as_deref(), Some("https://github.com/me/web.git"));
+        assert_eq!(clone_url("ssh://git@github.com/me/web.git").as_deref(), Some("https://github.com/me/web.git"));
+        assert_eq!(clone_url("ssh://git@gitlab.example.com:2222/me/web.git").as_deref(), Some("https://gitlab.example.com/me/web.git"));
+        assert_eq!(clone_url("https://github.com/WispAgents/wisp").as_deref(), Some("https://github.com/WispAgents/wisp"));
+        assert_eq!(clone_url("file:///srv/web.git").as_deref(), Some("file:///srv/web.git"));
+        for local in ["/Users/me/web", "C:\\code\\web", "../web", ""] {
+            assert_eq!(clone_url(local), None, "{local}: a sandbox can't reach it");
+        }
+        let thin = seed_thin_commands(
+            "https://github.com/me/web.git",
+            Some("/h/in.bundle"),
+            "/h/code/web",
+            "fix",
+            "abc123",
+            "git@github.com:me/web.git",
+        );
+        assert_eq!(
+            thin[0],
+            [
+                "clone",
+                "--quiet",
+                "--filter=blob:none",
+                "--no-checkout",
+                "-c",
+                "core.autocrlf=false",
+                "https://github.com/me/web.git",
+                "/h/code/web"
+            ]
+        );
+        assert_eq!(thin[1], ["-C", "/h/code/web", "fetch", "--quiet", "/h/in.bundle", "HEAD"]);
+        assert_eq!(thin[2], ["-C", "/h/code/web", "checkout", "--quiet", "-B", "fix", "abc123"]);
+        assert_eq!(thin[3], ["-C", "/h/code/web", "remote", "set-url", "origin", "git@github.com:me/web.git"]);
+        let all_there = seed_thin_commands("https://h/r", None, "/d", "", "abc", "https://h/r");
+        assert_eq!(all_there.len(), 2, "no bundle, same spelling: clone and check out, detached");
+        assert_eq!(all_there[1], ["-C", "/d", "checkout", "--quiet", "--detach", "abc"]);
         let seed = seed_commands("/h/in.bundle", "/h/code/web", "fix-login", "git@github.com:me/web.git");
         assert_eq!(seed[0], ["clone", "--quiet", "-c", "core.autocrlf=false", "/h/in.bundle", "/h/code/web"]);
         assert_eq!(seed[1], ["-C", "/h/code/web", "checkout", "--quiet", "fix-login"]);

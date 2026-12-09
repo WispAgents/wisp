@@ -38,6 +38,14 @@ pub struct SendArgs {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional, type = "number")]
     pub chunk_bytes: Option<usize>,
+    /// only the commits the folder's origin doesn't have, so the other side clones the origin and adds them; a folder
+    /// with no origin sends everything as before
+    #[serde(default)]
+    pub thin: bool,
+    /// pack now and keep it under the key without uploading it (the machine may not exist yet); the next send with
+    /// that key uploads it without packing again, so a sandbox's project is packed while the sandbox starts
+    #[serde(default)]
+    pub prepare: bool,
 }
 
 /// What the far side needs to take the upload in.
@@ -54,6 +62,9 @@ pub struct Sent {
     pub origin: String,
     pub author_name: String,
     pub author_email: String,
+    /// the bundle holds only what `origin` doesn't have (empty when it has it all): clone the origin, then fetch it
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub thin: bool,
     /// a chunked send: how many chunks each part went in, and each part's SHA-256 (hex) for the far side to check
     #[serde(default, skip_serializing_if = "is_zero")]
     #[ts(as = "Option<u32>", optional)]

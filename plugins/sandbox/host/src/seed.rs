@@ -156,6 +156,23 @@ async fn bundle_and_patch(home: &Path, name: &str, a: &api::SeedArgs) -> Result<
     Ok(Some((bundle.clone(), a.patch.clone().into_bytes(), vec![bundle])))
 }
 
+/// The git commands for this seed: a thin one (ADR-0197) clones the origin and fetches the bundle of what it lacks
+/// (an empty bundle: nothing), a whole one clones the bundle.
+async fn seed_plan(a: &api::SeedArgs, bundle: &Path, dir: &Path) -> Result<Vec<Vec<String>>> {
+    let (b, d) = (bundle.display().to_string(), dir.display().to_string());
+    if !a.thin {
+        return Ok(core::seed_commands(&b, &d, &a.branch, &a.origin));
+    }
+    let Some(url) = core::clone_url(&a.origin) else {
+        return Err(WireError::invalid("a thin seed needs an origin this sandbox can reach"));
+    };
+    if a.head.is_empty() || !a.head.chars().all(|c| c.is_ascii_hexdigit()) {
+        return Err(WireError::invalid("a thin seed needs the commit to check out"));
+    }
+    let empty = tokio::fs::metadata(bundle).await.map_or(true, |m| m.len() == 0);
+    Ok(core::seed_thin_commands(&url, (!empty).then_some(b.as_str()), &d, &a.branch, &a.head, &a.origin))
+}
+
 /// Takes the project into `home/code/<name>`; its folder, and what its setup said when it ran.
 pub async fn seed(ctx: &Ctx, home: &Path, a: &api::SeedArgs) -> Result<api::Seeded> {
     let proc = ctx.service::<Proc>()?;
@@ -170,8 +187,9 @@ pub async fn seed(ctx: &Ctx, home: &Path, a: &api::SeedArgs) -> Result<api::Seed
     // the same folder again (a delegate's or judges' sandbox, the next time): a fresh copy of what came now. A crew
     // member's own sandbox names each seed's folder apart (`core::seed_folder`), so a job never wipes another's
     let _ = wisp_proc::remove_tree(&dir).await;
+    let commands = seed_plan(a, &bundle, &dir).await?;
     let cloned = async {
-        for args in core::seed_commands(&bundle.display().to_string(), &dir.display().to_string(), &a.branch, &a.origin) {
+        for args in commands {
             run(&proc, &code, "git", &args, None, 300)
                 .await
                 .map_err(|e| WireError::internal(format!("git {}: {e}", args.first().map_or("", String::as_str))))?;
@@ -181,6 +199,10 @@ pub async fn seed(ctx: &Ctx, home: &Path, a: &api::SeedArgs) -> Result<api::Seed
     .await;
     for f in used {
         let _ = tokio::fs::remove_file(f).await;
+    }
+    if cloned.is_err() {
+        // a thin seed that couldn't reach its origin leaves nothing half made: the whole project comes next
+        let _ = wisp_proc::remove_tree(&dir).await;
     }
     cloned?;
     let set = |k: &str, v: &str| ["config", k, v].map(str::to_owned).to_vec();

@@ -2,7 +2,7 @@
 // (ADR-0068) with the latest whole after it, the /btw side questions and what side discussions proposed. Before the
 // page's body is built, their skeleton.
 import '../i18n/lazy.ts';
-import { Show, createMemo, lazy, type JSX } from 'solid-js';
+import { Show, createEffect, createMemo, lazy, type JSX } from 'solid-js';
 import { entityKey, ownerOf } from '@wisp/client';
 import { BtwList, Button, ForKeyed, Ledger, Skeleton, Stack } from '@wisp/ui';
 import { Slot, TaskLinks } from '../slot.tsx';
@@ -42,8 +42,10 @@ function TurnsSkeleton(): JSX.Element {
 export function TaskTurns(props: { readonly p: TaskPage; readonly s: () => SessionRow; readonly renderTurn: (tr: () => TurnRow) => JSX.Element }): JSX.Element {
   const {
     bodyEl, shell, t, ledgerT, key, built, row, turns, run, now, clock, phoneBar, fold, showEarlier, openTurn, openLedgerTurn,
-    finding, findTurns, closeFind, goFind, ledger, harnessView, side,
+    finding, findTurns, closeFind, goFind, ledger, harnessView, side, wholeNow,
   } = props.p;
+  // Find searches the page's turns: every shown one is built first (task-place.ts builds them from the latest back)
+  createEffect(() => finding() && wholeNow());
   const { input, when } = props.p.r;
   const s = props.s;
   const renderTurn = props.renderTurn;

@@ -60,6 +60,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- **Sandboxes start much faster.** A sandbox now clones the project from its origin and only your local commits and
+  uncommitted changes travel (a few KB instead of the whole history), packed while the sandbox boots. On the wisp
+  repository the carry drops from 258 MB and 51 s (over the 256 MB limit, so it couldn't start at all) to 5 KB. A
+  private origin the sandbox can't reach falls back to sending the current branch.
 - **New tasks can start without waiting for their worktree.** Turn on Settings → General → *Make a new task's worktree
   while you type*: after a moment of typing in New task, its project's worktree is made and set up, and Send takes it
   at once instead of waiting 1.6 s (5.3 s for 1 task in 10) for it.
@@ -83,6 +87,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   run's agent token on its health check, wisp answered 403 and the server waited 15 s for it, twice, so Claude Code sat
   30 s before its first turn (every task and subagent in such a repo). The health check now goes without a token: the
   server answers in milliseconds.
+- **Long tasks open about twice as fast.** Opening a task now builds its latest turn first and the earlier turns
+  shown with it right after, instead of all of them in one frame, and a closed popover (the reply box's Delegate
+  panel with all its delegates) is no longer built until you open it. A task with 27 turns and 84 subagents opened
+  in ~580 ms with a ~450 ms frozen frame on a 4× slowed CPU; now ~240 ms, with no frame over ~90 ms. Your kept
+  reading position, Find and Show earlier turns still see every turn.
 - **Design mode's header is clean.** In the Mac app with the task list hidden, the titlebar's buttons (the avatar) no
   longer sit on the head's first button: the head clears their real width. When the chat beside the stage is narrow,
   Changes, Ship and Done fold into ⋯ (Done keeps its E key) and the panel toggle, which did the same as Design, steps

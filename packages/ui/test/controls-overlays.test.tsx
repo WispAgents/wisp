@@ -117,6 +117,29 @@ describe('Popover', () => {
     await tick(30);
     expect(part('about.pop')?.getAttribute('data-state')).toBe('closed');
   });
+
+  test('a closed card builds no body until its first open, and keeps it after', async () => {
+    let built = 0;
+    const Body = () => (built++, <span data-part="team.row">row</span>);
+    mount(() => (
+      <Popover trigger={{ icon: 'info', 'aria-label': 'Team' }} part="team.pop">
+        <Body />
+      </Popover>
+    ));
+    await tick(30);
+    // a task page's reply box carries a closed team panel: 84 delegates were 3,300 nodes nobody saw
+    expect(built).toBe(0);
+    expect(part('team.row')).toBeNull();
+    part('team.pop.trigger')?.click();
+    await tick(30);
+    await frame();
+    expect(part('team.row')?.textContent).toBe('row');
+    key(part('team.pop') ?? document.body, 'Escape');
+    await tick(30);
+    part('team.pop.trigger')?.click();
+    await tick(30);
+    expect(built).toBe(1);
+  });
 });
 
 describe('Tooltip', () => {
