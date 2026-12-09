@@ -28,6 +28,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Tasks in a repo with `.wisp/` history start 30 s sooner.** The `wisp-history` MCP server each run gets sent the
+  run's agent token on its health check, wisp answered 403 and the server waited 15 s for it, twice, so Claude Code sat
+  30 s before its first turn (every task and subagent in such a repo). The health check now goes without a token: the
+  server answers in milliseconds.
 - **Design mode's header is clean.** In the Mac app with the task list hidden, the titlebar's buttons (the avatar) no
   longer sit on the head's first button: the head clears their real width. When the chat beside the stage is narrow,
   Changes, Ship and Done fold into ⋯ (Done keeps its E key) and the panel toggle, which did the same as Design, steps

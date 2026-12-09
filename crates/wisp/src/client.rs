@@ -267,37 +267,6 @@ impl Client {
         self.on.as_deref()
     }
 
-    pub async fn request(&self, method: &str, path: &str, body: Option<Value>) -> Result<Value> {
-        let m = reqwest::Method::from_bytes(method.as_bytes()).map_err(|e| CliError::said(e.to_string()))?;
-        let read = m == reqwest::Method::GET || m == reqwest::Method::HEAD;
-        // wisp takes only JSON on anything but a read, a body-less DELETE included
-        let body = if read { body } else { Some(body.unwrap_or_else(|| serde_json::json!({}))) };
-        let mut b = self.http.request(m, format!("{}/api{path}", self.url));
-        if let Some(t) = &self.token {
-            b = b.header("x-wisp-token", t);
-        }
-        if let Some(body) = body {
-            b = b.json(&body);
-        }
-        let r = b.send().await.map_err(|e| CliError::said(format!("wisp at {}: {e}", self.url)))?;
-        let status = r.status().as_u16();
-        let text = r.text().await.unwrap_or_default();
-        let json: Value = if text.is_empty() {
-            serde_json::json!({})
-        } else {
-            serde_json::from_str(&text).unwrap_or_else(|_| serde_json::json!({ "text": text }))
-        };
-        if status >= 400 {
-            let message = json
-                .get("error")
-                .and_then(|e| e.as_str().map(str::to_owned).or_else(|| e.get("message").and_then(Value::as_str).map(str::to_owned)))
-                .unwrap_or_else(|| format!("HTTP {status}"));
-            let message = if status == 404 && message == "not found" { format!("{method} /api{path}: not in this build") } else { message };
-            return Err(CliError::Http { status, message, body: json });
-        }
-        Ok(json)
-    }
-
     /// The peer `--on` names, once: its id and name (it says which machine answers, on stderr).
     async fn peer(&self, on: &str) -> Result<(String, String)> {
         let c = self.clone();
@@ -405,10 +374,6 @@ impl Client {
         &self.http
     }
 
-    pub async fn get(&self, path: &str) -> Result<Value> {
-        self.request("GET", path, None).await
-    }
-
     /// One JSON-RPC message to `/api/mcp` as the user's editor working in `cwd` (ADR-0040): its answer, as it came.
     pub async fn mcp(&self, msg: &Value, cwd: &Path) -> Result<Value> {
         let r = self.mcp_post(msg, cwd).await?;
@@ -425,10 +390,16 @@ impl Client {
     }
 
     /// The wisp answering here (its `/api/health`), bounded: something that takes the connection and never answers
-    /// isn't a wisp.
+    /// isn't a wisp. Asked with no token: `/api/health` is open, and a run's `WISP_TOKEN` (an agent token, valid for its
+    /// own session's routes only) got a 403 there, so inside a task wisp read as down: `wisp mcp` waited 15 s for it at
+    /// start and 15 s more on `tools/list`, and Claude Code's first turn in a repo with `.wisp/` history started 30 s late.
     pub async fn health(&self) -> Option<Value> {
-        let health = tokio::time::timeout(Duration::from_secs(2), self.get("/health")).await;
-        health.ok().and_then(Result::ok).filter(|v| v.get("ok").and_then(Value::as_bool) == Some(true))
+        let ask = async {
+            let r = self.http.get(format!("{}/api/health", self.url)).send().await.ok()?;
+            r.json::<Value>().await.ok()
+        };
+        let health = tokio::time::timeout(Duration::from_secs(2), ask).await;
+        health.ok().flatten().filter(|v| v.get("ok").and_then(Value::as_bool) == Some(true))
     }
 
     /// Whether a wisp answers here, whichever home it serves.
