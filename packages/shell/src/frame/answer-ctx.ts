@@ -145,8 +145,9 @@ export function answerContext(h: AnswerHost): BlockContext {
       get: (block) => h.apps()[block],
       set: (block, state) => void run(appState, { id: key, turnId: h.turnId, block, state }).catch(() => undefined),
     },
-    // My Stuff's page (wisp.stuff's view); its items are `stuff.item` rows on the `stuff` topic everyone watches
-    openStuff: () => shell.navigate({ t: 'openView', id: 'stuff.page' as never, params: null }),
+    // My Stuff's page (wisp.stuff's view), opening the item on arrival: Launch runs the app, Open shows the rest (its
+    // `at` makes each press a new open, and a reload of that page later opens nothing). Items are `stuff.item` rows.
+    openStuff: (id) => shell.navigate({ t: 'openView', id: 'stuff.page' as never, params: { open: keyOf(id), at: Date.now() } }),
     // under it, what plugins offer for the item (ADR-0182: Edit in Design mode on an app)
     stuffActs: (id) => createComponent(Slot, { input: 'shell.block:stuff', layout: 'contents', id }),
     // Save to My Stuff on its pictures, videos, docs and code (./keep.ts); the tour's answers keep nothing

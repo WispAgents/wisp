@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+
+- An agent's My Stuff card in an answer opens the thing itself: Launch runs the app in its window (Open shows a doc, a picture), instead of only going to My Stuff.
+
 ## [1.0.0-alpha.33] - 2026-12-09
 
 ### Added
