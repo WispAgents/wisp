@@ -204,7 +204,7 @@ export function useTaskPage(props: { readonly id: string; readonly onBack?: () =
     void run(rateTurn, { id: key, turnKey: entityKey(peer, turnId), rating, at: Date.now(), ...(text && { text }) }).catch(() => undefined);
   };
   // the reader's place, Transcript on or off, the fold behind the ledger and the end (task-place.ts)
-  const { leave, stepsOpen, setTaskTranscript, showStream, stepsShown, fold, showEarlier, toEnd, onBodyScroll } = useTaskPlace({
+  const { leave, stepsOpen, setTaskTranscript, showStream, stepsShown, fold, showEarlier, wholeNow, toEnd, onBodyScroll } = useTaskPlace({
     shell, key, onBack: props.onBack, chat, built, turns, bodyEl: () => bodyEl, scrollCtrl: () => scrollCtrl,
   });
   // the older turns came as stubs (v1 #788): opening one asks for only that turn
@@ -395,7 +395,7 @@ export function useTaskPage(props: { readonly id: string; readonly onBack?: () =
     setScrollCtrl: (ctrl: TaskScroll): void => void (scrollCtrl = ctrl),
     shell, t, ledgerT, key, rates, built, row, stepsOf, sessions, turns, titleOf, closed, closedReady, closeNote,
     peer, run, now, tick, delegating, hint, chat, clock, phone, detailsOpen, setDetailsOpen, phoneBar, notesOpen,
-    setNotesOpen, whyFor, setWhyFor, rate, leave, showStream, stepsShown, fold, showEarlier, onBodyScroll, opener, openTurn,
+    setNotesOpen, whyFor, setWhyFor, rate, leave, showStream, stepsShown, fold, showEarlier, wholeNow, onBodyScroll, opener, openTurn,
     openLedgerTurn, openOf, findEnvs, drawnRows, finding, copyTurn, findTurns, closeFind, goFind, chatStepsOf,
     ledger, nav, harnessView, clients, shellHome, attachmentUrl, projects, placeChips, side, sideNewest, openFork,
     steps, stepTo, harnessName, setPaneWide, lastTurn, toggleTranscript, hasPr, diff, toShip, askStop, setStopAsk, stopping,

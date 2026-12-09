@@ -32,6 +32,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   run's agent token on its health check, wisp answered 403 and the server waited 15 s for it, twice, so Claude Code sat
   30 s before its first turn (every task and subagent in such a repo). The health check now goes without a token: the
   server answers in milliseconds.
+- **Long tasks open about twice as fast.** Opening a task now builds its latest turn first and the earlier turns
+  shown with it right after, instead of all of them in one frame, and a closed popover (the reply box's Delegate
+  panel with all its delegates) is no longer built until you open it. A task with 27 turns and 84 subagents opened
+  in ~580 ms with a ~450 ms frozen frame on a 4× slowed CPU; now ~240 ms, with no frame over ~90 ms. Your kept
+  reading position, Find and Show earlier turns still see every turn.
 - **Design mode's header is clean.** In the Mac app with the task list hidden, the titlebar's buttons (the avatar) no
   longer sit on the head's first button: the head clears their real width. When the chat beside the stage is narrow,
   Changes, Ship and Done fold into ⋯ (Done keeps its E key) and the panel toggle, which did the same as Design, steps
