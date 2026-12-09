@@ -5,8 +5,8 @@ use std::collections::{BTreeMap, HashMap};
 
 use serde_json::{Map, Value};
 use wisp_machine_api::this_mac::{
-    BatteryState, CpuInfo, CrewUse, DiskInfo, Facts, Guard, HistoryPoint, Hold, Leftover, LeftoverGroup, LoadReading, MachineView, MemInfo,
-    MemoryPer, ReclaimGroup, Res, TaskUse, WispUse,
+    BatteryState, CpuInfo, CrewUse, DiskInfo, Facts, FolderUse, Guard, HistoryPoint, Hold, Leftover, LeftoverGroup, LoadReading,
+    MachineView, MemInfo, MemoryPer, ReclaimGroup, Res, TASK_PROCS, TaskProc, TaskUse, WispUse,
 };
 
 use super::attribute::Placed;
@@ -56,15 +56,17 @@ pub struct WtLeftover {
     pub build: Option<u64>,
 }
 
-/// One running task's tree, summed.
-#[derive(Debug, Clone, Copy, Default, PartialEq)]
+/// One running task's tree, summed, and its heaviest processes.
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Usage {
     pub rss: u64,
     pub cpu: f64,
     pub procs: u32,
+    pub list: Vec<TaskProc>,
 }
 
-/// Per running task: `{rss, cpu, procs}` over its tree.
+/// Per running task: `{rss, cpu, procs}` over its tree, with its processes (the run's own one marked `root`: its parent
+/// is outside the tree).
 pub fn rows(placed: &Placed) -> BTreeMap<String, Usage> {
     placed
         .trees
@@ -75,6 +77,23 @@ pub fn rows(placed: &Placed) -> BTreeMap<String, Usage> {
                 rss: ps.iter().map(|p| p.rss).sum(),
                 cpu: round1(ps.iter().map(|p| p.cpu).sum()),
                 procs: u32::try_from(ps.len()).unwrap_or(u32::MAX),
+                list: {
+                    let mut l: Vec<TaskProc> = ps
+                        .iter()
+                        .map(|p| TaskProc {
+                            pid: p.pid,
+                            command: p.command.clone(),
+                            rss: p.rss,
+                            cpu: round1(p.cpu),
+                            since: p.since,
+                            root: !set.contains(&p.ppid),
+                        })
+                        .collect();
+                    // heaviest first; the pid keeps the order the same tick to tick
+                    l.sort_by(|a, b| b.rss.cmp(&a.rss).then(a.pid.cmp(&b.pid)));
+                    l.truncate(TASK_PROCS);
+                    l
+                },
             };
             (id.clone(), u)
         })
@@ -258,6 +277,7 @@ fn tasks_and_crew(v: &ViewInput<'_>) -> (Vec<TaskUse>, Vec<CrewUse>) {
                 cpu: x.cpu,
                 procs: x.procs,
                 worktree_bytes: sizes.get(id.as_str()).copied().flatten(),
+                list: x.list.clone(),
             }
         })
         .collect();
@@ -315,6 +335,14 @@ pub fn build(v: ViewInput<'_>, mut reclaim: Vec<ReclaimGroup>) -> MachineView {
         leftover_groups: v.groups,
         history: v.history,
         reclaim,
+        folders: wt
+            .map(|w| {
+                w.items
+                    .iter()
+                    .filter_map(|it| it.size.map(|bytes| FolderUse { id: it.id.clone(), bytes, build: it.build, busy: it.busy }))
+                    .collect()
+            })
+            .unwrap_or_default(),
     }
 }
 
@@ -363,5 +391,33 @@ mod reclaim_tests {
         assert_eq!(g[0].extra["folders"][1]["leftover"], true, "biggest first: the task's 8 GB, then the leftover's 1 GB");
         let total: u64 = g.iter().map(|x| x.bytes).sum();
         assert_eq!(total, 13 * GB, "everything but the running task's folder");
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::indexing_slicing)]
+mod list_tests {
+    use super::*;
+    use crate::this_mac::parse::Proc;
+    use std::collections::HashSet;
+
+    fn p(pid: u32, ppid: u32, rss: u64) -> Proc {
+        Proc { pid, ppid, rss, cpu: 1.25, since: 5, command: format!("cmd {pid}"), task: None, time: 0 }
+    }
+
+    /// The task's Resources card lists each process of its tree, heaviest first, the run's own one (its parent outside
+    /// the tree) marked `root` so the card offers no Stop on the agent itself.
+    #[test]
+    fn a_running_tasks_row_lists_its_processes_heaviest_first_with_the_run_marked_root() {
+        let procs = vec![p(100, 1, 10), p(200, 100, 30), p(201, 200, 20)];
+        let index = procs.iter().enumerate().map(|(i, x)| (x.pid, i)).collect();
+        let trees = BTreeMap::from([("t1".to_owned(), HashSet::from([100, 200, 201]))]);
+        let placed = Placed { procs, index, trees, ancestors: HashSet::new(), left: HashSet::new() };
+        let r = rows(&placed);
+        let u = &r["t1"];
+        assert_eq!((u.rss, u.procs), (60, 3));
+        assert_eq!(u.list.iter().map(|x| x.pid).collect::<Vec<_>>(), vec![200, 201, 100]);
+        assert_eq!(u.list.iter().filter(|x| x.root).map(|x| x.pid).collect::<Vec<_>>(), vec![100]);
+        assert!((u.list[0].cpu - 1.3).abs() < 1e-9, "rounded to 0.1");
     }
 }

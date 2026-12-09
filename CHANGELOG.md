@@ -54,6 +54,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   access key, or a profile from `~/.aws` (SSO included), set it up once, and `/sandbox` runs the task on ECS Fargate
   in your account. wisp talks to AWS directly with your keys; each sandbox opens its port to this computer only, has
   no AWS identity inside, and is trusted by its own certificate (ADR-0192).
+- **A task's Resources.** Under a task's tokens and context, a line says what it takes on this computer: memory, CPU
+  and disk. Click it for a card like This computer's: its processes (stop any of them; Stop task for the agent itself)
+  and what it left running, its folder and build output (delete the build output), and the commands it ran.
 
 ### Changed
 

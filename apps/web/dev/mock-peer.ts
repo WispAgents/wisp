@@ -66,6 +66,8 @@ export interface MockPeerOptions {
   crew?: boolean;
   /** the Machines dialog's machines, one in each state (POST /__mock/reset?seed=machines) */
   machines?: boolean;
+  /** the flaky-test task's Resources: This computer's snapshot with its processes and folder, and its commands (POST /__mock/reset?seed=res) */
+  res?: boolean;
   /** with `crew`: Ada's job asks to add a connector, a setup card (POST /__mock/reset?seed=setup, ADR-0113) */
   setup?: boolean;
   /** the flaky-test task leads three crew jobs, one on Studio (POST /__mock/reset?seed=team; implies `computers`) */
@@ -117,7 +119,7 @@ export function createMockPeer(o: MockPeerOptions = {}): MockPeer {
   const epoch = o.epoch ?? `mock-${timers.now().toString(36)}`;
   const data: Seeded = o.v1
     ? fromV1(o.v1, peer)
-    : seed({ peer, now: timers.now(), extra: o.sessions ?? 0, ...(o.harnesses && { harnesses: true }), ...(o.firstRun && { firstRun: true }), ...(o.computers && { computers: true }), ...(o.media && { media: true }), ...(o.ask && { ask: true }), ...(o.risk && { risk: true }), ...(o.prlink && { prlink: true }), ...(o.runs && { runs: true }), ...(o.env && { env: true }), ...(o.usage && { usage: true }), ...(o.vendorDown && { vendorDown: true }), ...(o.trial && { trial: true }), ...(o.cloud && { cloud: true }), ...(o.crew && { crew: true }), ...(o.setup && { setup: true }), ...(o.team && { team: true, computers: true }), ...(o.farJob && { farJob: true }), ...(o.factory && { factory: true }), ...(o.sandbox && { sandbox: true }), ...(o.machines && { machines: true }) });
+    : seed({ peer, now: timers.now(), extra: o.sessions ?? 0, ...(o.harnesses && { harnesses: true }), ...(o.firstRun && { firstRun: true }), ...(o.computers && { computers: true }), ...(o.media && { media: true }), ...(o.ask && { ask: true }), ...(o.risk && { risk: true }), ...(o.prlink && { prlink: true }), ...(o.runs && { runs: true }), ...(o.env && { env: true }), ...(o.usage && { usage: true }), ...(o.vendorDown && { vendorDown: true }), ...(o.trial && { trial: true }), ...(o.cloud && { cloud: true }), ...(o.crew && { crew: true }), ...(o.setup && { setup: true }), ...(o.team && { team: true, computers: true }), ...(o.farJob && { farJob: true }), ...(o.factory && { factory: true }), ...(o.sandbox && { sandbox: true }), ...(o.machines && { machines: true }), ...(o.res && { res: true }) });
   const store = new Map<Topic, Map<string, Row>>();
   const conns = new Map<string, Conn>();
   const handlers = new Map<string, CommandFn>(Object.entries(COMMANDS));
