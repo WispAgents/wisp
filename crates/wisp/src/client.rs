@@ -425,10 +425,16 @@ impl Client {
     }
 
     /// The wisp answering here (its `/api/health`), bounded: something that takes the connection and never answers
-    /// isn't a wisp.
+    /// isn't a wisp. Asked with no token: `/api/health` is open, and a run's `WISP_TOKEN` (an agent token, valid for its
+    /// own session's routes only) got a 403 there, so inside a task wisp read as down: `wisp mcp` waited 15 s for it at
+    /// start and 15 s more on `tools/list`, and Claude Code's first turn in a repo with `.wisp/` history started 30 s late.
     pub async fn health(&self) -> Option<Value> {
-        let health = tokio::time::timeout(Duration::from_secs(2), self.get("/health")).await;
-        health.ok().and_then(Result::ok).filter(|v| v.get("ok").and_then(Value::as_bool) == Some(true))
+        let ask = async {
+            let r = self.http.get(format!("{}/api/health", self.url)).send().await.ok()?;
+            r.json::<Value>().await.ok()
+        };
+        let health = tokio::time::timeout(Duration::from_secs(2), ask).await;
+        health.ok().flatten().filter(|v| v.get("ok").and_then(Value::as_bool) == Some(true))
     }
 
     /// Whether a wisp answers here, whichever home it serves.
