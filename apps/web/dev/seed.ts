@@ -489,6 +489,70 @@ function sessionTopic(peer: string, i: number, t: Task, now: number): { list: Ro
   return { list: { e: 'session', id: s.id, v: s.v }, own };
 }
 
+/** `res`: the flaky-test task (s0001) as This computer sees it, for its Resources line and card: its run's processes (the
+ *  agent, a test run, a watcher), a dev server it left running, its folder with build output, and the commands it ran
+ *  (runtime's run steps: the command in `detail`, what it does in `label`). */
+function withRes(topics: Map<Topic, Row[]>, now: number): void {
+  const GB = 1024 ** 3;
+  const MB = 1024 ** 2;
+  const id = 's0001';
+  const p = (pid: number, command: string, rss: number, cpu: number, ago: number, root = false): Record<string, unknown> => ({ pid, command, rss, cpu, since: now - ago, root });
+  topics.set('plugin:wisp.machine:snapshot', [
+    {
+      e: 'machine.snapshot',
+      id: 'this',
+      v: {
+        id: 'this',
+        at: now,
+        platform: 'darwin',
+        mem: { total: 24 * GB, freePct: 48, pressure: null, per: 'footprint' },
+        cpu: { pct: 31, cores: 10 },
+        disk: { free: 212 * GB, total: 926 * GB, worktrees: 38 * GB, reclaimable: 0 },
+        wisp: { rss: 210 * MB, cpu: 1.2 },
+        guard: { held: null, why: null, floor: 15, ceiling: 200, maxRuns: 8, runs: 2, pausedUntil: 0, battery: null },
+        tasks: [
+          {
+            id,
+            title: 'Fix the flaky reconnect test in sync',
+            crew: null,
+            rss: 1.6 * GB,
+            cpu: 142.5,
+            procs: 4,
+            worktreeBytes: 3.4 * GB,
+            list: [
+              p(48211, '/usr/local/bin/node node_modules/.bin/vitest run packages/sync --repeat 50', 820 * MB, 96.4, 2 * MIN),
+              p(48102, '/Users/ada/.local/bin/claude --output-format stream-json --verbose', 540 * MB, 12.1, 9 * MIN, true),
+              p(48230, '/usr/local/bin/node node_modules/esbuild/bin/esbuild --service=0.25.0 --ping', 190 * MB, 33.8, 2 * MIN),
+              p(48190, 'tsc -b --watch packages/sync', 88 * MB, 0.2, 6 * MIN),
+            ],
+          },
+        ],
+        crew: [],
+        leftovers: [{ pid: 47011, command: '/usr/local/bin/node node_modules/.bin/vite --port 5199', rss: 310 * MB, cpu: 0.4, task: id, since: now - 41 * MIN }],
+        leftover_groups: [],
+        history: [],
+        reclaim: [],
+        folders: [{ id, bytes: 3.4 * GB, build: 2.7 * GB, busy: true }],
+      },
+    },
+  ]);
+  const own = topics.get(`session:${id}`);
+  const ev = own?.find((r) => r.e === 'event');
+  if (!ev || !Array.isArray(ev.v)) return;
+  const turnId = (ev.v[0] as { turn_id?: string } | undefined)?.turn_id ?? `${id}:t1`;
+  const runs: [string, string, number, number | null][] = [
+    ['Run the sync tests', 'npm test -- packages/sync', 8 * MIN, 41_000],
+    ['Show the retry timer', 'git log -p --follow packages/sync/src/retry.ts | head -200', 7 * MIN, 900],
+    ['Start the type checker', 'tsc -b --watch packages/sync', 6 * MIN, 2_400],
+    ['Run the reconnect test 50 times', 'npx vitest run packages/sync --repeat 50', 2 * MIN, null],
+  ];
+  const base = 100;
+  ev.v = [
+    ...(ev.v as unknown[]),
+    ...runs.map(([label, detail, ago, took], i) => ({ session_id: id, seq: base + i, turn_id: turnId, t: now - ago, kind: 'tool', body: { kind: 'tool', tool: 'run', label, detail, ...(took !== null && { outAt: now - ago + took }) } })),
+  ];
+}
+
 function withMedia(topics: Map<Topic, Row[]>): void {
   for (const rows of topics.values()) {
     const turn = rows.find((r) => r.e === 'turn' && (r.v as { body?: { presentation?: unknown } }).body?.presentation);
@@ -844,7 +908,7 @@ function sandboxLaunches(now: number): Row[] {
   ];
 }
 
-export function seed(o: { peer: string; now: number; extra: number; harnesses?: boolean; firstRun?: boolean; computers?: boolean; media?: boolean; ask?: boolean; risk?: boolean; prlink?: boolean; runs?: boolean; env?: boolean; usage?: boolean; vendorDown?: boolean; trial?: boolean; cloud?: boolean; crew?: boolean; setup?: boolean; team?: boolean; farJob?: boolean; factory?: boolean; sandbox?: boolean; machines?: boolean }): Seeded {
+export function seed(o: { peer: string; now: number; extra: number; harnesses?: boolean; firstRun?: boolean; computers?: boolean; media?: boolean; ask?: boolean; risk?: boolean; prlink?: boolean; runs?: boolean; env?: boolean; usage?: boolean; vendorDown?: boolean; trial?: boolean; cloud?: boolean; crew?: boolean; setup?: boolean; team?: boolean; farJob?: boolean; factory?: boolean; sandbox?: boolean; machines?: boolean; res?: boolean }): Seeded {
   const topics = new Map<Topic, Row[]>();
   const list: Row[] = [];
   (o.firstRun ? [] : TASKS).forEach((t, i) => {
@@ -866,6 +930,7 @@ export function seed(o: { peer: string; now: number; extra: number; harnesses?: 
     list.push(s.list);
     topics.set(`session:${s.list.id.slice(s.list.id.indexOf(':') + 1)}`, s.own); // the bare id, as the client subscribes
   }
+  if (o.res && !o.firstRun) withRes(topics, o.now);
   // with the harnesses topic: a task that ran on Claude Code's Default (`model: ""`), named as its Default runs (QA r10 #2)
   if (o.harnesses && !o.firstRun) {
     const t: Task = { title: 'Greeting', agent: 'claude', state: 'done', ago: 50 * MIN, cwd: '~/code/wisp', prompt: 'Say hi.', answer: 'Hi.', model: '' };

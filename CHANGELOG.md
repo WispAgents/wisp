@@ -5,6 +5,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- **A task's Resources.** Under a task's tokens and context, a line says what it takes on this computer: memory, CPU
+  and disk. Click it for a card like This computer's: its processes (stop any of them; Stop task for the agent itself)
+  and what it left running, its folder and build output (delete the build output), and the commands it ran.
+
 ### Changed
 
 - **Ledger mode replaces the Chat mode switch.** Settings → Chat now has **Ledger mode** (cards, each turn ending with a
