@@ -2,7 +2,7 @@
   "wispPlugin": 1,
   "id": "wisp.sandbox-gcp",
   "name": "Google Cloud sandboxes",
-  "version": "1.0.0-alpha.32",
+  "version": "1.0.0-alpha.33",
   "api": "^1",
   "description": "wisp.sandbox-gcp: sandboxes on Cloud Run in your own Google Cloud project, with your own service account key or gcloud sign-in, a sandbox.provider for wisp.sandbox (ADR-0192 §6.6). Each sandbox runs as an account with no role and is started with nothing secret.",
   "server": {

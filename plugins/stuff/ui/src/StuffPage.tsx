@@ -15,6 +15,7 @@ import { publishTargets, updateItem } from './commands.ts';
 import { pageRun, type Shown } from './page-run.ts';
 import { removeWithUndo } from './remove.ts';
 import { openedByPress } from './opened.ts';
+import { useOpenOnArrival, type OpenOnArrival } from './arrival.ts';
 import { stuffState } from './state.ts';
 import { PaneCards, pinsOf } from './pins.tsx';
 import { useEntries, useTaskTitle, type Entry } from './items.ts';
@@ -29,17 +30,17 @@ import './i18n/lazy.ts';
 const StuffPhonePage = lazy(() => import('./StuffPhone.tsx'));
 
 /** The browser (a phone's too) keeps v1's page; the phone apps draw the platform's screen in its place. */
-export default function StuffPage(props: { readonly client: PluginClient }): JSX.Element {
+export default function StuffPage(props: { readonly client: PluginClient; readonly params?: OpenOnArrival | null | undefined }): JSX.Element {
   const shell = useShell();
   return (
-    <Show when={shell.platform.phone} fallback={<BrowserPage client={props.client} />}>
-      <StuffPhonePage client={props.client} />
+    <Show when={shell.platform.phone} fallback={<BrowserPage client={props.client} params={props.params} />}>
+      <StuffPhonePage client={props.client} params={props.params} />
     </Show>
   );
 }
 
 // size-ok: the page's state (search, kind, picks, what's open) is shared by its head, its shelf and its windows
-function BrowserPage(props: { readonly client: PluginClient }): JSX.Element {
+function BrowserPage(props: { readonly client: PluginClient; readonly params?: OpenOnArrival | null | undefined }): JSX.Element {
   const c = props.client;
   const shell = useShell();
   const t = (k: string, v?: Readonly<Record<string, string | number>>): string => c.t(k, v);
@@ -93,6 +94,8 @@ function BrowserPage(props: { readonly client: PluginClient }): JSX.Element {
     removeSoon: (e, now) => removeWithUndo(c, shell, e, now),
     media: () => visible().flatMap((it) => (entryOf(it.id) ? [entryOf(it.id) as Entry] : [])),
   });
+  // a `stuff` card's Launch / Open in an answer: the app runs in its frame over the page, the rest opens as from its card
+  useOpenOnArrival(props.params, entries, (e) => run(e, 'open'));
   let picker: HTMLInputElement | undefined;
   let root: HTMLElement | undefined;
   // what a card's action came from (v1 act's `btn`): its ⋯ while it shows (the menu was opened from it), else the card
