@@ -21,6 +21,8 @@ export interface LaunchRow {
   readonly agent: string;
   readonly peer?: string | null;
   readonly task?: string | null;
+  /** what it was launched with; `destination` once picked (ADR-0192: one of the user's own; none: the grid) */
+  readonly args?: { readonly destination?: string | null } | null;
   /** how the project's `.wisp/sandbox.sh` went, once started (when it ran) */
   readonly setup?: { readonly ok: boolean; readonly tail: string } | null;
 }
@@ -39,8 +41,11 @@ export function stepsOf(row: LaunchRow | undefined): StepItem[] {
   // started: every step done (its task is there)
   const at = row?.state === 'started' ? STEPS.length : row ? STEPS.indexOf(row.step as LaunchStep) : 0;
   const failed = row?.state === 'failed';
+  // made on one of the user's own destinations: the first step names it, not the grid
+  const at_ = row?.args?.destination;
+  const place = at_ && at_ !== 'grid' ? at_ : undefined;
   return STEPS.map((s, i) => ({
-    title: t(`sandbox.step.${s}`),
+    title: s === 'make' && place ? t(`sandbox.step.${s}.at`, { name: place }) : t(`sandbox.step.${s}`),
     status: i < at ? 'done' : i === at ? (failed ? 'failed' : 'current') : 'pending',
   }));
 }

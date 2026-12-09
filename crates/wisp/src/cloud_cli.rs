@@ -340,6 +340,7 @@ pub async fn sandbox(c: &Client, o: &Opts) -> Result<i32> {
     let verb = o.words.first().map_or("ls", String::as_str);
     let rest = o.words.get(1..).unwrap_or_default().join(" ");
     match verb {
+        "dest" | "destinations" => return crate::sandbox_dest_cli::run(c, o, o.words.get(1..).unwrap_or_default()).await,
         "new" | "add" => {
             let v = c.cmd("grid-client.sandbox", json!({ "name": rest })).await?;
             if o.json {
@@ -374,7 +375,7 @@ pub async fn sandbox(c: &Client, o: &Opts) -> Result<i32> {
             c.cmd("grid-client.sandboxRemove", json!({ "id": id })).await?;
             say(&format!("  {} sandbox {id} deleted, with its home", paint(&st, GREEN, "✓")));
         }
-        other => return Err(CliError::usage(format!("wisp sandbox {other}: new, ls or rm"))),
+        other => return Err(CliError::usage(format!("wisp sandbox {other}: new, ls or rm, or dest"))),
     }
     Ok(0)
 }

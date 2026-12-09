@@ -25,7 +25,7 @@ import { capacitorBridge, exposePlugins, type CapacitorLike, type NativeBridge }
 import { migrateV1, type StorageLike } from './migrate.ts';
 import { keepHolds } from './transport.ts';
 import { startHome } from './launch.ts';
-import { followComputers, phonePeers, PHONE } from './peers.ts';
+import { followComputers, followSandboxes, phonePeers, PHONE } from './peers.ts';
 
 export type PhoneWindow = PlatformWindow &
   WindowLike & {
@@ -123,6 +123,8 @@ export async function bootPhone(o: PhoneOptions): Promise<Phone> {
   await o.createShell?.(client, platform, bridge);
   await client.start(await phonePeers(bridge, computers));
   followComputers(client, bridge, client.scope, computers);
+  // a sandbox a computer keeps is a peer of its own: a `/sandbox` task started here opens and lists (ADR-0192)
+  followSandboxes(client, bridge, client.scope, computers);
   openOnComputers(client);
   client.scope.add(bridge.onBack(() => back(client, bridge, o.tasksReady)));
   // a Back gesture's commit that no native Back follows (the iPhone's edge swipe): the same Back as Android's (ADR-0165)

@@ -1,6 +1,7 @@
 // New task's Run on (src/frame/where.ts, v1 launcher.js where-btn): this computer, then the others, one picked.
 import { expect, test } from 'vitest';
 import { sandboxPeers, targetValue, whereItems } from '../src/frame/where.ts';
+import { choiceGroups } from '../src/frame/where-choices.ts';
 
 test('Run on lists this computer first and the others after, only the picked one checked_v1_run_on', () => {
   const t = (k: string): string => (k === 'shell.card.thisComputer' ? 'This computer' : k);
@@ -30,4 +31,21 @@ test('a sandbox is never a computer to run on, and a plugin place comes after th
     ['studio', false],
     ['launch:sandbox.box', true],
   ]);
+});
+
+test('a place with places inside it (sandbox destinations) lists them under their heading; a pick names both', () => {
+  const groups = [
+    { id: 'sandbox.box', title: 'Run the sandbox on', choices: [{ id: 'mac', label: 'mac', icon: 'laptop' as const, hint: 'default', on: true }, { id: 'cf', label: 'cf', icon: 'cloud' as const, hint: 'not set up', disabled: true }] },
+    { id: 'other', title: 'None', choices: [] },
+  ];
+  const [g, ...rest] = choiceGroups(groups, targetValue('sandbox.box'));
+  expect(rest).toEqual([]);
+  expect(g).toMatchObject({ kind: 'group', label: 'Run the sandbox on' });
+  const items = (g as { readonly items: readonly { value: string; checked?: boolean; disabled?: boolean }[] }).items;
+  expect(items.map((i) => [i.value, i.checked, i.disabled ?? false])).toEqual([
+    ['launch:sandbox.box#mac', true, false],
+    ['launch:sandbox.box#cf', false, true],
+  ]);
+  // the sandbox isn't the place picked: nothing in it is checked
+  expect((choiceGroups(groups, 'laptop')[0] as { readonly items: readonly { checked?: boolean }[] }).items.some((i) => i.checked)).toBe(false);
 });

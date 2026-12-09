@@ -1,0 +1,16 @@
+[package]
+name = "wisp-sandbox-azure-core"
+description = "wisp.sandbox-azure pure logic, sans-IO: Azure Resource Manager and Entra ID requests built, their answers read, the Azure CLI's profile parsed, and the Container Instances group that holds no secret and prints its certificate's pin (ADR-0192 §6.5)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde_json.workspace = true
+url.workspace = true
+wisp-sandbox-api.workspace = true
+
+[lints]
+workspace = true

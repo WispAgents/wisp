@@ -306,7 +306,31 @@ impl ProcessHost {
             i.secret.clear();
             i.user.clone().unwrap_or_else(|| user.clone())
         };
+        if asks_restart(why) {
+            self.restart(&who);
+            return;
+        }
         self.record_unexpected_exit(&who, why);
+    }
+
+    /// A box that stopped asking to start again (wisp's `own_box`: a person's `sandbox.byoc` moved, and its plugins with
+    /// it): started at once, as an open would, not left asleep or counted as a crash.
+    fn restart(&self, user: &BoxUser) {
+        tracing::info!("hostd: {} restarts as its wisp asked", user.handle);
+        self.change(user, BoxState::Stopped, "restarting");
+        let me = self.me.clone();
+        let who = user.clone();
+        tokio::spawn(async move {
+            let Some(h) = me.upgrade() else { return };
+            if h.is_closed() {
+                return;
+            }
+            match h.ensure(&who, false).await {
+                Ok(_) => {}
+                Err(_) if h.state(&who.id) == BoxState::Queued => {}
+                Err(e) => tracing::warn!("hostd: restart {}: {e}", who.handle),
+            }
+        });
     }
 
     /// Synchronous check before handing back a running port or polling `/api/status`: reaps a box that has
@@ -323,7 +347,11 @@ impl ProcessHost {
                 i.user.clone().unwrap_or_else(|| BoxUser { id: user_id.to_owned(), handle: String::new(), sandbox: None, owner: None });
             (who, why)
         };
-        self.record_unexpected_exit(&reaped.0, &reaped.1);
+        if asks_restart(&reaped.1) {
+            self.restart(&reaped.0);
+        } else {
+            self.record_unexpected_exit(&reaped.0, &reaped.1);
+        }
         true
     }
 
@@ -384,6 +412,12 @@ fn start_error(e: &crate::error::GridError) -> String {
         crate::error::GridError::Http { status: 503 | 504, message, .. } => message.clone(),
         _ => e.public_message(),
     }
+}
+
+/// wisp's "start me again" (`own_box::RESTART_EXIT`, `EX_TEMPFAIL`): `exit status: 75` from a process, `exit 75` from boxd.
+pub(super) fn asks_restart(why: &str) -> bool {
+    let code = why.strip_prefix("exit status: ").or_else(|| why.strip_prefix("exit ")).unwrap_or_default();
+    code.split_whitespace().next() == Some("75")
 }
 
 fn exit_reason(why: &str) -> String {
@@ -478,5 +512,18 @@ impl BoxHost for ProcessHost {
     }
     async fn close(&self) {
         self.close_boxes().await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::asks_restart;
+
+    #[test]
+    fn exit_75_from_a_process_or_from_boxd_asks_to_restart_and_nothing_else_does() {
+        assert!(asks_restart("exit status: 75") && asks_restart("exit 75"));
+        for no in ["exit status: 0", "exit 137 (signal 9)", "exit status: 175", "exit 7", "killed", "signal: 9 (SIGKILL)", ""] {
+            assert!(!asks_restart(no), "{no}");
+        }
     }
 }

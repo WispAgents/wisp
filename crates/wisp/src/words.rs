@@ -599,8 +599,8 @@ const APPLY: &[&str] = &[
 pub const VERB_PATHS: &[VerbPath] = &[
     vp("computer", &["on", "off", "status"], &["--grid"]),
     vp("cloud", &["signin", "login", "signout", "logout", "status", "accounts", "switch", "remove", "rm", "users", "audit"], &["--since"]),
-    vp("sandbox", &["new", "add", "ls", "list", "rm", "remove", "delete"], &[]),
-    vp("sandboxes", &["new", "add", "ls", "list", "rm", "remove", "delete"], &[]),
+    vp("sandbox", &["new", "add", "ls", "list", "rm", "remove", "delete", "dest", "destinations"], &["--prune"]),
+    vp("sandboxes", &["new", "add", "ls", "list", "rm", "remove", "delete", "dest", "destinations"], &["--prune"]),
     // a team and its hub (ADR-0148): `hub_cli::OPS` too
     vp(
         "team",
