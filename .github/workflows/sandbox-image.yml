@@ -54,10 +54,23 @@ jobs:
           echo "$out" | grep -qE '^NoNewPrivs:\s+1$'
           # refused at once (7), not left to time out (28): the fence is up
           echo "$out" | grep -qx 'curl=7'
+      # The image holds the published wisp; the sandbox serving below is this PR's, so a change to it is tested before
+      # it's released (static musl, as release.yml builds Linux, so it runs on the image's Debian)
+      - run: rustup toolchain install && rustup target add x86_64-unknown-linux-musl
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+        with:
+          version: 0.14.1
+      - uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
+        with:
+          tool: cargo-zigbuild@0.24.1
+      - name: Build this PR's wisp (linux/amd64, musl)
+        run: cargo zigbuild --locked -p wisp --target x86_64-unknown-linux-musl
       - name: wisp serves as a sandbox, its health open
         run: |
           claim="sha256:$(printf '%064d' 0)"
-          docker run -d --name sb --user 1000:1000 -p 127.0.0.1:14477:4477 -e WISP_SANDBOX_CLAIM="$claim" wisp-sandbox:smoke
+          docker run -d --name sb --user 1000:1000 -p 127.0.0.1:14477:4477 -e WISP_SANDBOX_CLAIM="$claim" \
+            -v "$PWD/target/x86_64-unknown-linux-musl/debug/wisp:/opt/wisp-pr/wisp:ro" -e WISP_BINARY=/opt/wisp-pr/wisp \
+            wisp-sandbox:smoke
           for _ in $(seq 1 60); do
             if curl -fsS http://127.0.0.1:14477/api/health; then ok=1; break; fi
             sleep 1
