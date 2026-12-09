@@ -2,7 +2,7 @@
   "wispPlugin": 1,
   "id": "wisp.acp",
   "name": "Other agents (ACP)",
-  "version": "1.0.0-alpha.33",
+  "version": "1.0.0-alpha.34",
   "api": "^1",
   "description": "Any agent that speaks the Agent Client Protocol as a harness (ADR-0158): added from ACP's registry or by its command line, kept as the acp kind, off by default",
   "server": {

@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.0.0-alpha.34] - 2026-12-09
+
 ### Changed
 
 - **Drag the phone's side panel up to make it full screen.** The Terminal, Shell, Changes or PR panel grows to the whole
