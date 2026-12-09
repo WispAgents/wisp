@@ -2,7 +2,7 @@
 // setting ("<app>@task,<app>@home"), pure.
 
 import type { Item, PanePin, PaneWhere } from '../types.ts';
-import { MAX_PANES, PANE_WHERE, WRITE_USES } from './bridge.ts';
+import { MAX_PANES, PANE_CALLS, PANE_WHERE, WRITE_USES } from './bridge.ts';
 import '../i18n/lazy.ts';
 
 /** What a grant may hold: only what the app asks for, each once, in the order asked. */
@@ -12,6 +12,13 @@ export const grantOf = (uses: readonly string[] = [], want: unknown = []): strin
 /** What the app asks for that you haven't allowed yet. */
 export const missingOf = (it: Pick<Item, 'uses' | 'allowed'> | null | undefined): string[] =>
   (it?.uses ?? []).filter((x) => !(it?.allowed ?? []).includes(x));
+
+/** Whether a call from an opened app should ask first: it reads or writes something the app declared (`uses`) and you
+ *  haven't allowed yet. An undeclared use isn't asked for: it's refused, as in a pane. */
+export function askFirst(it: Pick<Item, 'uses' | 'allowed'>, method: string): boolean {
+  const need = Object.hasOwn(PANE_CALLS, method) ? (PANE_CALLS as Readonly<Record<string, string>>)[method] : undefined;
+  return !!need && (it.uses ?? []).includes(need) && !(it.allowed ?? []).includes(need);
+}
 
 /**
  * What a stored grant is worth now. A write scope holds only for the code you allowed: while the

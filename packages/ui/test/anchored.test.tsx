@@ -34,7 +34,7 @@ describe('AnchoredCard', () => {
     const card = document.querySelector<HTMLElement>("[data-kit='anchored']");
     expect(card?.getAttribute('role')).toBe('alertdialog');
     expect(document.activeElement?.textContent).toBe('Allow and pin');
-    expect(document.querySelector("[data-kit='ask-more']")?.textContent).toBe('• See your tasks\nwisp keeps it on its own address');
+    expect(document.querySelector("[data-kit='ask-lines']")?.textContent).toBe('• See your tasks\nwisp keeps it on its own address');
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     expect(open()).toBe(false);
     expect(document.activeElement).toBe(anchor);

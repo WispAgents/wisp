@@ -3,22 +3,18 @@
 // port), in a sandboxed frame inside a script-less wrapper whose CSP stops it navigating away; it reaches wisp only
 // through messages, each checked against what you allowed (panes/host.ts). Stacked, a pane starts only once its row
 // is opened, then stays (moving a frame would reload the app).
-import { createEffect, createMemo, createResource, createSignal, For, on, onCleanup, Show, type JSX } from 'solid-js';
-import { computed, type EntityKey, type PluginClient } from '@wisp/client';
+import { createEffect, createMemo, createResource, createSignal, For, Show, type JSX } from 'solid-js';
+import type { EntityKey, PluginClient } from '@wisp/client';
 import type { ExtensionProps } from '@wisp/shell/contract';
-import { projectList, projectOf, useShell } from '@wisp/shell';
+import { useShell } from '@wisp/shell';
 import { AppFrame, HomePanes as HomePanesView, PaneOff, PaneRow, PaneView, useSignal, type AppFrameController } from '@wisp/ui';
-import { followJob, grantOf, launchApp, launchTask, markDone, planWindows, savedProfiles } from './commands.ts';
-import { defaultsFrom, type LaunchDefaults } from './panes/grant.ts';
+import { launchApp } from './commands.ts';
 import { useEntries, type Entry } from './items.ts';
-import { contextEvent, answer, failure, paneFrameCsp, readFrameMessage, tasksEvent } from './panes/bridge.ts';
+import { paneFrameCsp } from './panes/bridge.ts';
 import { paneNeed } from './panes/grant.ts';
-import { paneHost } from './panes/host.ts';
-import { lightAccounts, type BudgetAgent } from './panes/usage.ts';
-import { taskOfRow, type SessionLike } from './panes/rows.ts';
+import { useAppBridge, useTasks } from './panes/use-bridge.ts';
 import { PaneCards, pinsOf } from './pins.tsx';
-import { stuffState } from './state.ts';
-import type { CrewRow, PaneWhere, TaskRow } from './types.ts';
+import type { PaneWhere, TaskRow } from './types.ts';
 import './i18n/lazy.ts';
 
 const LOOPBACK = /^(localhost|127\.\d+\.\d+\.\d+|\[::1\])$/;
@@ -97,33 +93,6 @@ const needWords = (e: Entry, say: (k: string) => string): string | undefined => 
   return k ? say(k) : undefined;
 };
 
-/** The runtime's task rows, as a pane's calls read them (cached per server row object so streaming only maps the changed row). */
-export function useTasks(c: PluginClient): () => readonly TaskRow[] {
-  const rows = c.entities.list<SessionLike>('session');
-  const projects = c.entities.list<unknown>('project');
-  let lastPs: unknown;
-  let cache = new WeakMap<SessionLike, TaskRow | undefined>();
-  const list = computed(() => {
-    const rawPs = projects();
-    if (rawPs !== lastPs) {
-      lastPs = rawPs;
-      cache = new WeakMap();
-    }
-    const ps = projectList(rawPs, undefined);
-    const out: TaskRow[] = [];
-    for (const r of rows()) {
-      let mapped = cache.get(r);
-      if (mapped === undefined && !cache.has(r)) {
-        mapped = taskOfRow(r, (cwd) => projectOf(cwd, ps)?.name);
-        cache.set(r, mapped);
-      }
-      if (mapped) out.push(mapped);
-    }
-    return out;
-  });
-  return useSignal(list);
-}
-
 /** One pinned app: on Home, or beside a task (`task`: its id, which the pane hears as wisp.context). */
 export function Pane(props: {
   readonly client: PluginClient;
@@ -140,7 +109,6 @@ export function Pane(props: {
   const pins = pinsOf(c);
   const key = (): EntityKey => props.entry.key;
   const it = () => props.entry.it;
-  const theme = useSignal(shell.theme.resolved);
   // Launch: where wisp serves it. Off this computer, a 127.0.0.1 address is no address of yours (v1 addressOf).
   const [launched, { refetch }] = createResource(() => c.run(launchApp, { key: key(), id: it().id }));
   // this page on the computer with wisp (127.0.0.1, localhost): only then is the app's own address yours
@@ -155,61 +123,9 @@ export function Pane(props: {
     }
   };
   let frame: AppFrameController | undefined;
-  const post = (m: unknown): void => frame?.post(m);
-  const context = (): void => post(contextEvent({ where: props.where, task: props.where === 'task' ? (props.task ?? null) : null, theme: theme() === 'dark' ? 'dark' : 'light' }));
-  createEffect(on([theme, () => props.task], context, { defer: true }));
   const taskRow = (): TaskRow | null => (props.task ? (props.tasks().find((s) => s.id === props.task) ?? null) : null);
-  // wisp.on('tasks'): what changed, at most every 300 ms
-  const [watching, setWatching] = createSignal(false);
-  // the push's timer, in this pane's own scope: unpinning (or leaving Home) frees it
-  const scope = c.scope.child('stuff.pane');
-  onCleanup(() => scope.dispose());
-  let soon: (() => void) | undefined;
-  const host = paneHost({
-    item: it,
-    pinned: () => pins.pinned(it(), props.where, [it()]),
-    grant: () => c.run(grantOf, { key: key(), id: it().id }),
-    // v1 paneCard: with a dialog of yours open, the pane can ask again later (opening over it would replace it)
-    card: (card) =>
-      new Promise((done, refuse) => {
-        if (document.querySelector('[data-kit="dialog"]')) return refuse(new Error(say('stuff.pane.dialogOpen')));
-        const st = stuffState(c);
-        st.setModal({ kind: 'card', head: card.head, rows: card.rows, prompt: card.prompt, done: (yes) => (st.setModal(undefined), done(yes)) });
-      }),
-    tasks: props.tasks,
-    crew: () => (c.entities.list<CrewRow & { body?: CrewRow }>('crew_member')() ?? []).map((m) => ({ ...(m.body ?? {}), ...m }) as CrewRow),
-    usage: () => usageNow(c, shell.harnesses()()),
-    project: (name) => {
-      const p = projectList(c.entities.list<unknown>('project')(), undefined).find((x) => x.name === name || x.id === name);
-      return p ? { name: p.name, path: p.path } : undefined;
-    },
-    // your saved defaults (the `default` agent profile), as New task sends them; no mode saved: Full auto (v1 DEFAULT_MODE)
-    defaults: () => savedDefaults(c, shell.harnesses()()),
-    told: (text) => void shell.toast.show(text),
-    harnessName: (a) => shell.harnesses()().find((h) => h.id === a)?.name ?? a ?? '',
-    launch: (body) => c.run(launchTask, { peer: c.home, body }).then((r) => props.tasks().find((s) => s.id === r.id) ?? ({ id: r.id, title: r.title ?? String(body['prompt'] ?? ''), state: 'running' } as TaskRow)),
-    followUp: (id, text) => c.run(followJob, { key: `${c.home}:${id}` as EntityKey, sessionId: id, text }).then(() => undefined),
-    done: (id) => c.run(markDone, { key: `${c.home}:${id}` as EntityKey, id }).then(() => undefined),
-    watch: () => setWatching(true),
-    now: () => Date.now(),
-    t: say,
-  });
-  createEffect(
-    on(props.tasks, (list) => {
-      if (!watching()) return;
-      soon?.();
-      soon = scope.timeout(300, () => post(tasksEvent(list.map((s) => ({ id: s.id, title: s.title, state: s.state, updatedAt: s.updatedAt })))));
-    }),
-  );
-  const onMessage = (data: unknown, reply: (m: unknown) => void): void => {
-    const m = readFrameMessage(data);
-    if (!m) return;
-    if (m.kind === 'hello') return context();
-    host.call(m.method, m.args).then(
-      (r) => reply(answer(m.id, r)),
-      (e: unknown) => reply(failure(m.id, e instanceof Error ? e.message : String(e))),
-    );
-  };
+  // its calls, answered as in every frame an app shows in (panes/use-bridge.ts); a write only while it's still pinned
+  const bridge = useAppBridge({ client: c, entry: () => props.entry, where: props.where, task: () => props.task, tasks: props.tasks, live: () => pins.pinned(it(), props.where, [it()]) });
   const need = (): string | undefined => {
     const k = paneNeed(it());
     return k ? say(k) : undefined;
@@ -238,8 +154,11 @@ export function Pane(props: {
                   sandbox="allow-scripts allow-forms allow-same-origin"
                   allow="clipboard-write"
                   loadingLabel={say('stuff.pane.starting', { name: it().title })}
-                  controller={(x) => (frame = x)}
-                  onMessage={onMessage}
+                  controller={(x) => {
+                    frame = x;
+                    bridge.controller(x);
+                  }}
+                  onMessage={bridge.onMessage}
                 />
               )}
             </Show>
@@ -248,27 +167,4 @@ export function Pane(props: {
       </Show>
     </PaneView>
   );
-}
-
-/** wisp.usage.accounts(): each harness's plan windows (budget.view), light. */
-async function usageNow(c: PluginClient, harnesses: readonly { id: string; name: string }[]): Promise<unknown> {
-  const agents: BudgetAgent[] = [];
-  for (const h of harnesses) {
-    const plans = await c.run(planWindows, { peer: c.home, agent: h.id }).catch(() => []);
-    const list = Array.isArray(plans) ? (plans as { account: string; windows?: { id: string; label: string; used: number; resetsAt?: number | null; ms?: number | null }[] }[]) : [];
-    agents.push({
-      id: h.id,
-      name: h.name,
-      available: true,
-      budget: list.map((p) => ({ account: p.account, windows: (p.windows ?? []).map((w) => ({ id: w.id, label: w.label, used: w.used, resetsAt: w.resetsAt ?? null, ...(w.ms ? { ms: w.ms } : {}) })) })),
-    });
-  }
-  return lightAccounts(agents, Date.now());
-}
-
-/** Your saved launch defaults (v1 launchDefaults), read from the agent profiles and the worktree setting. */
-async function savedDefaults(c: PluginClient, harnesses: readonly { id: string }[]): Promise<LaunchDefaults> {
-  const list = await c.run(savedProfiles, { peer: c.home }).catch(() => []);
-  const worktree = c.entities.peek<{ value?: unknown }>('setting', `${c.home}:worktrees.worktree` as never)?.value;
-  return defaultsFrom(list, worktree, harnesses[0]?.id);
 }

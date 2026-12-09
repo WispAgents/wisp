@@ -21,7 +21,7 @@ import { EmptyState } from '../composites/EmptyState.tsx';
 import { ListRow } from '../composites/ListRow.tsx';
 import { StuffThumbBody, type StuffThumb } from './StuffCard.tsx';
 import type { ToolbarItem } from '../composites/Toolbar.tsx';
-import { AppFrame } from '../frame/AppFrame.tsx';
+import { AppFrame, type AppFrameController } from '../frame/AppFrame.tsx';
 import { TopAppBar, type TopAppBarMenu } from '../nav/TopAppBar.tsx';
 import { usePlatform } from '../platform/PlatformLook.tsx';
 import { Swipe, type SwipeDir, type SwipeSide } from '../shell-list/Swipe.tsx';
@@ -299,6 +299,12 @@ export interface StuffPhoneAppProps extends KitProps {
   readonly closeLabel: string;
   /** iOS's word for it (Done) */
   readonly doneLabel: string;
+  /** the frame's page origin: its messages count only from there, and ours go only there */
+  readonly origin?: string | undefined;
+  /** what the app in the frame asks wisp (pane.js's wisp.* calls); answer with `reply` */
+  readonly onMessage?: ((data: unknown, reply: (message: unknown) => void) => void) | undefined;
+  /** the frame's handle, to post to the app (wisp.context, a watch's push). The three: additive (2026-12-09) */
+  readonly controller?: ((c: AppFrameController) => void) | undefined;
 }
 
 /** A launched app over the whole screen (design/mobile.md §A.7 StuffFrame): the platform's bar with Close / Done, then
@@ -310,7 +316,14 @@ export function StuffPhoneApp(props: StuffPhoneAppProps): JSX.Element {
       <div data-kit="phone-page" data-part={sub(part(), 'page')}>
         <TopAppBar kind="compose" part={sub(part(), 'bar')} title={props.title} back={{ label: props.closeLabel, onBack: () => props.onClose(), close: props.doneLabel }} />
         <div data-kit="stuff-phone-app">
-          <AppFrame title={props.title} src={props.src} sandbox={props.sandbox} />
+          <AppFrame
+            title={props.title}
+            src={props.src}
+            sandbox={props.sandbox}
+            {...(props.origin ? { origin: props.origin } : {})}
+            {...(props.onMessage ? { onMessage: props.onMessage } : {})}
+            {...(props.controller ? { controller: props.controller } : {})}
+          />
         </div>
       </div>
     </Dialog>

@@ -121,9 +121,32 @@ impl RowView for View {
         if path.is_empty() {
             return self.row(kind, v);
         }
+        if kind == ITEM.kind && path == "/body" {
+            let m = self.0.use_service::<EnvMaskService>().ok();
+            mask_item(m.as_deref(), v);
+            return;
+        }
+        if !touches_text(kind, path) {
+            return;
+        }
         let m = self.0.use_service::<EnvMaskService>().ok();
         mask_or_hide(m.as_deref(), None, v, None);
     }
+}
+
+/// Whether a patch at `path` lands on (or holds) a field an agent wrote ([`TEXT`]), as [`RowView::row`] masks them.
+/// The rest (what you allowed, the grant's hash, where it runs, its size) is wisp's own and leaves as it is: hidden
+/// whole, Allow on an opened app came back to the page as `allowed: ["••••", …]` and the app was refused what you had
+/// just allowed (it stayed so on the page, which keeps rows across reloads, until the row was written whole again).
+fn touches_text(kind: &str, path: &str) -> bool {
+    let p = if kind == ITEM.kind { path.strip_prefix("/body").unwrap_or(path) } else { path };
+    if p.is_empty() {
+        return true;
+    }
+    TEXT.iter().any(|t| {
+        let under = |a: &str, b: &str| a == b || a.strip_prefix(b).is_some_and(|r| r.starts_with('/'));
+        under(p, t) || under(t, p)
+    })
 }
 
 #[cfg(test)]
@@ -148,6 +171,35 @@ mod tests {
                 (_, v) => wisp_runtime_api::env::hide(v, &[]),
             }
         }
+    }
+
+    /// A patch can't say whose row it lands on, so one on an agent's text is hidden whole; one on wisp's own fields
+    /// (Allow's `allowed`, the grant's hash, where the app runs) isn't text an agent wrote and leaves as it is.
+    #[test]
+    fn a_patch_to_what_you_allowed_leaves_as_it_is_and_one_to_an_agents_text_is_hidden() {
+        for (kind, path) in [
+            (ITEM.kind, "/body/allowed"),
+            (ITEM.kind, "/body/grantHash"),
+            (VIEW.kind, "/allowed"),
+            (VIEW.kind, "/running"),
+            (VIEW.kind, "/size"),
+        ] {
+            assert!(!touches_text(kind, path), "{kind} {path}");
+        }
+        for (kind, path) in [
+            (ITEM.kind, "/body/title"),
+            (ITEM.kind, "/body/tags/0"),
+            (ITEM.kind, "/body/from"),
+            (ITEM.kind, "/body/from/title"),
+            (ITEM.kind, "/body/prev"),
+            (VIEW.kind, "/note"),
+            (ITEM.kind, "/body"),
+            (VIEW.kind, "/prev/excerpt"),
+        ] {
+            assert!(touches_text(kind, path), "{kind} {path}");
+        }
+        // `/titles` is not `/title`
+        assert!(!touches_text(VIEW.kind, "/titles"));
     }
 
     #[test]

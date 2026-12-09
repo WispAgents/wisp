@@ -37,6 +37,8 @@ export interface AskCardProps {
   readonly more: readonly string[];
   /** in order: Cancel, the alternative, the action (primary) */
   readonly actions: readonly AskAction[];
+  /** in a dialog rather than an anchored card: the card's own padding around it. Additive (2026-12-09) */
+  readonly boxed?: boolean;
 }
 
 const part = lazyPart(() => import('./anchored-card.tsx'), { preload: false });
