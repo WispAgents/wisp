@@ -1,7 +1,7 @@
 {
   "name": "wisp-mobile",
   "private": true,
-  "version": "1.0.0-alpha.33",
+  "version": "1.0.0-alpha.34",
   "description": "wisp on Android and iPhone: the phone app (web/, @wisp/mobile, built into www/) in a Capacitor shell (Android: sshj tunnels and wisp Grid; iPhone: wisp Grid).",
   "type": "module",
   "scripts": {
