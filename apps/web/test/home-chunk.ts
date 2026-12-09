@@ -16,7 +16,7 @@ if (typeof window !== 'undefined') {
     preload(TaskView),
     // New task's Sandbox pick asks for its rest once the first screen is up (plugins/sandbox/ui/src/pick.ts): warm, it
     // resolves at once, not after a short test's environment is gone (an unhandled error on a loaded Windows runner)
-    import('../../../plugins/sandbox/ui/src/pick-load.ts'),
+    import('@wisp-plugin/sandbox-ui/pick-load'),
     ...pluginUis()
       .filter(({ def }) => def && CORE_PLUGINS.has(def.id))
       .flatMap(({ def }) => (def?.extensions ?? []).map((e) => preload(e.component))),
