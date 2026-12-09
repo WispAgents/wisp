@@ -180,9 +180,23 @@ createEffect(() => {
   if (placesLoaded(places)) queueMicrotask(apply);
   else void places.ready.then(() => requestAnimationFrame(apply));
 });
+// the reader moving the page before the kept place is put back (a hard reload waits for the places store): their own
+// input, not any scroll event, since hold-view pinning the end of a page still laying out fires one too and that
+// dropped the kept place
+const READER_INPUT = ['wheel', 'touchstart', 'keydown', 'pointerdown'] as const;
+createEffect(() => {
+  const el = bodyEl();
+  if (!el) return;
+  const mine = (): void => {
+    if (built() && !appliedPlace) userScrolledBeforePlace = true;
+  };
+  for (const t of READER_INPUT) el.addEventListener(t, mine, { capture: true, passive: true });
+  onCleanup(() => {
+    for (const t of READER_INPUT) el.removeEventListener(t, mine, { capture: true });
+  });
+});
 const onBodyScroll = (e: Event): void => {
   kept = false;
-  if (built() && !appliedPlace) userScrolledBeforePlace = true;
   const el = e.currentTarget as HTMLElement;
   keepShown(el);
   notePlace(el, untrack(chat.chatMode));

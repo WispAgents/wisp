@@ -75,7 +75,7 @@ export interface TurnCtx {
   readonly copyTurn: (turn: TurnRow, b: TurnBody, prompt: string, steps: readonly TranscriptStepRow[], env: EnvReveal, here: (s: string) => string) => void;
   readonly side: (kind: 'changes' | 'shell') => void;
   /** an answer's chip, reply or option: sent as a follow-up */
-  readonly reply: (v: string) => void;
+  readonly reply: (v: string) => void | Promise<boolean | void>;
   /** an answer's chip without ⌘: into the reply box, to read first */
   readonly draft: (v: string) => void;
 }

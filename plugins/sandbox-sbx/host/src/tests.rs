@@ -67,6 +67,26 @@ async fn a_sandbox_is_made_its_wisp_fetched_then_served_from_a_detached_session(
 }
 
 #[tokio::test]
+async fn an_unreleased_linux_wisp_from_this_computer_goes_in_by_sbx_cp_in_place_of_the_release() {
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let s = seen.clone();
+    let sim = SimProc::new().program("sbx", move |io: SimIo| {
+        s.lock().unwrap().push(io.args.clone());
+        async move { Exit { code: Some(0), signal: None } }
+    });
+    let sbx = Sbx::with_local(Arc::new(sim.clone()), "/tmp/build/wisp");
+    sbx.create(&dest(), spec()).await.unwrap();
+    let calls = seen.lock().unwrap().clone();
+    assert_eq!(calls[1], ["cp", "/tmp/build/wisp", &format!("{NAME}:{}", core::STAGED)].map(str::to_owned), "{calls:?}");
+    assert_eq!(calls[2][..2], ["exec".to_owned(), NAME.to_owned()]);
+    assert!(
+        calls[2][4].contains(&format!(".wisp-agents/{VERSION}\"")) && !calls[2][4].contains("registry.npmjs.org"),
+        "placed, not fetched"
+    );
+    assert!(sim.spawned().iter().any(|s| s.detached && s.args.last().unwrap().contains(&format!(".wisp-agents/{VERSION}/bin/wisp"))));
+}
+
+#[tokio::test]
 async fn a_sandbox_whose_wisp_cant_be_fetched_is_removed() {
     let (sbx, sim, seen) = fake(Arc::new(|a| match a[0].as_str() {
         "exec" => fails("curl: (6) Could not resolve host: registry.npmjs.org"),

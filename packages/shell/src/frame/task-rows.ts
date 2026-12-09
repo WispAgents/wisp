@@ -69,6 +69,17 @@ export function finalMarkdownOf(blocks: readonly { readonly type: string; readon
   return undefined;
 }
 
+/** The ways a turn's shown answer may be written, for Chat mode to drop the message that repeats it: the raw answer
+ *  (`answer`, body `text`/`answer`) and its last markdown block, which differs once the answer carries a wisp block.
+ *  The raw answer counts only for a turn that ended done: a stopped turn (a follow-up interrupted it) or a failed one
+ *  shows a hero instead, while its row still keeps the agent's last message as `answer`; dropping that message as a
+ *  repeat left the turn without it. */
+export function shownAnswers(turn: Pick<TurnRow, 'status' | 'answer'>, b: TurnBody): (string | undefined)[] {
+  const blocks = (b.presentation?.blocks ?? []) as readonly { readonly type: string; readonly text?: string }[];
+  const raw = turn.status === 'done' ? [turn.answer ?? undefined, (b as { text?: string }).text, (b as { answer?: string }).answer] : [];
+  return [...raw, finalMarkdownOf(blocks)];
+}
+
 /** An object that reads `of()`'s latest value on every property read: in a JSX attribute or a memo that read is
  * tracked, so a turn's view follows its row without being made again (B35). */
 export function through<T extends object>(of: () => T | undefined): T {

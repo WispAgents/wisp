@@ -112,6 +112,35 @@ mv "$t" "$d"
     )
 }
 
+/// Where a wisp from this computer lands in the sandbox before it's put in place (`sbx cp` takes no `$HOME`).
+pub const STAGED: &str = "/tmp/wisp-from-this-computer";
+
+/// `sbx cp <local> <name>:STAGED`: a Linux wisp built on this computer (`WISP_SANDBOX_LINUX_WISP`, for trying an
+/// unreleased build end to end; a release fetches its own, [`install_script`]).
+pub fn copy_args(name: &str, local: &str) -> Vec<String> {
+    vec!["cp".into(), local.into(), format!("{name}:{STAGED}")]
+}
+
+/// Puts the wisp [`copy_args`] brought in where [`serve_args`] runs it, checked to run there. `sbx cp` leaves the
+/// file root's in sticky `/tmp`, so the box's user copies it (a `mv` is refused) and drops the 300 MB if it may.
+pub fn place_script(version: &str) -> String {
+    format!(
+        r#"set -eu
+d="$HOME/.wisp-agents/{version}"
+mkdir -p "$d/bin"
+cp -f '{STAGED}' "$d/bin/wisp"
+rm -f '{STAGED}' 2>/dev/null || true
+chmod +x "$d/bin/wisp"
+"$d/bin/wisp" --version >/dev/null
+"#
+    )
+}
+
+/// `sbx exec <name> sh -c <place>`.
+pub fn place_args(name: &str, version: &str) -> Vec<String> {
+    vec!["exec".into(), name.into(), "sh".into(), "-c".into(), place_script(version)]
+}
+
 /// `sbx exec <name> sh -c <install>`.
 pub fn install_args(name: &str, version: &str) -> Vec<String> {
     vec!["exec".into(), name.into(), "sh".into(), "-c".into(), install_script(version)]

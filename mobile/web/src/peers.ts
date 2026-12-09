@@ -7,7 +7,7 @@
 // that the same wisp has the same id on every device. Two saved entries for one wisp (over SSH and
 // through the grid) keep the derived id for the second, so neither replaces the other.
 
-import { peerId, untracked, type Client, type FetchLike, type PeerConfig, type PeerId, type Scope } from '@wisp/client';
+import { effect, peerId, untracked, type Client, type FetchLike, type PeerConfig, type PeerId, type Scope } from '@wisp/client';
 import type { Computer, NativeBridge } from './bridge.ts';
 import { bridgeTransport, releaseHold } from './transport.ts';
 
@@ -145,4 +145,86 @@ export function followComputers(client: Client_, bridge: NativeBridge, scope: Sc
       if (kind !== 'asleep' && kind !== 'waking') client.peers.reconnect(entry.peer);
     }),
   );
+}
+
+/** A kept machine (wisp.machines' `machines_peer`), keyed `<the computer that keeps it>:<its id>`. */
+interface MachineRow {
+  readonly id: unknown;
+  readonly body?: { readonly peer?: string | null; readonly name?: string; readonly data?: Record<string, unknown> | null } | null;
+}
+
+type Sandboxes_ = Pick<Client, 'addPeer' | 'removePeer' | 'entities'>;
+
+/**
+ * The sandboxes the phone's computers keep, as peers of their own (ADR-0192): a `/sandbox` task started from the phone
+ * runs on its sandbox's peer, which the phone never had ("This task isn't here"). Each is reached through the computer
+ * that keeps it (its link and token, `/api/peer/<machine>`), as the desktop app's followMachines does on its own wisp.
+ * Only sandboxes: a computer's other machines are computers the phone saves for itself. One that goes is let go.
+ */
+export function followSandboxes(client: Sandboxes_, bridge: NativeBridge, scope: Scope, known: readonly Computer[], o: PhonePeersOptions = {}): void {
+  let computers = known;
+  const added = new Map<string, { peer: PeerId; of: PeerId }>(); // by machine id: its peer, and the computer's
+  // by key: a synced row's own id is the bare machine id, the key says which computer keeps it (`<computer>:<id>`)
+  const keys = client.entities.keys('machines_peer');
+  const apply = (): void => {
+    const byPeer = new Map<PeerId, Computer>();
+    const ids = peerMap(computers);
+    for (const c of computers) {
+      const p = ids.get(c.id);
+      if (p) byPeer.set(p, c);
+    }
+    const now = new Map<string, { peer: PeerId; name: string; computer: Computer; of: PeerId }>();
+    for (const k of keys()) {
+      const r = client.entities.row<MachineRow>('machines_peer', k)();
+      const key = String(k);
+      const at = key.indexOf(':');
+      const machine = key.slice(at + 1);
+      const of = key.slice(0, at);
+      const computer = at > 0 && isPeerId(of) ? byPeer.get(peerId(of)) : undefined;
+      if (!r?.body?.peer || !r.body.data?.['sandbox'] || !computer || !isPeerId(machine)) continue;
+      now.set(machine, { peer: peerId(machine), name: r.body.name ?? machine, computer, of: peerId(of) });
+    }
+    for (const [machine, had] of added) {
+      const next = now.get(machine);
+      if (next && next.of === had.of) continue;
+      client.removePeer(had.peer);
+      added.delete(machine);
+    }
+    for (const [machine, m] of now) {
+      if (added.has(machine)) continue;
+      const via = `/api/peer/${encodeURIComponent(machine)}`;
+      client.addPeer({ peer: m.peer, name: m.name, transport: bridgeTransport(bridge, m.computer, { ...(o.fetch && { fetch: o.fetch }), via }) });
+      added.set(machine, { peer: m.peer, of: m.of });
+    }
+  };
+  scope.add(effect(apply));
+  scope.add(
+    bridge.onComputers(() => {
+      bridge.list().then(
+        (list) => {
+          if (!scope.alive) return;
+          computers = list;
+          apply();
+        },
+        () => {},
+      );
+    }),
+  );
+  scope.add(() => {
+    for (const had of added.values()) client.removePeer(had.peer);
+    added.clear();
+  });
+}
+
+/** The sandboxes `home` keeps (its `machines_peer` rows keyed `<home>:<machine>` with `data.sandbox`), by the peer id
+ *  followSandboxes gives each (the machine id): the phone watches them with the home (the shell's `watchWithHome`). */
+export function sandboxesOf(client: Pick<Client, 'entities'>, home: PeerId): Set<string> {
+  const out = new Set<string>();
+  const prefix = `${home}:`;
+  for (const k of client.entities.keys('machines_peer')()) {
+    if (!k.startsWith(prefix)) continue;
+    const r = client.entities.row<MachineRow>('machines_peer', k)();
+    if (r?.body?.peer && r.body.data?.['sandbox']) out.add(k.slice(prefix.length));
+  }
+  return out;
 }

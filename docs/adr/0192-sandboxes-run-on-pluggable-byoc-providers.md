@@ -618,3 +618,108 @@ doesn't run on), built after reading sbx 0.55's real output on this Mac.
   status, a `claude` kit sandbox made, the release fetched, `wisp serve` answering on its loopback port after its
   starter exited and past sbx's idle stop, listed and probed running, then torn down with its session ended. The
   released wisp in it (alpha.31) predates the sandbox gate and answers 403, so the claim waits on the next release.
+
+### How wave 4 is built (first part: everything but the GUI)
+
+The GUI (Settings' destinations, New task's Sandbox pill) waits on the owner's pick among the mocks in
+`design/mockups/sandbox-destinations.html` (A, B, C; screenshots beside it), as every redesign does (D-0056). The rest
+needs no mock and lands first:
+
+- **`/sandbox @<dest> …` is read once, by wisp.sandbox:** `sandbox.start` and `sandbox.launch` take a prompt that
+  starts with `@<name>` (a destination's name, or `grid`) as naming its destination, unless the launch names one
+  already. New task, the TUI, the generated CLI and an agent's tool all reach it the same way; `@` followed by anything
+  else (an address, `@` alone) stays the prompt's.
+- **CLI:** `wisp sandbox dest ls | providers | add NAME PROVIDER [key=value…] | setup | refresh | test | default
+  NAME|grid|- | rm NAME [--yes] [--prune]`. `add` refuses a key written as `key=value` (it would stay in the shell's
+  history): each of the provider's secret fields is typed at a prompt that doesn't echo, or piped in (`KEY=value`
+  lines, or the one key's value alone). What `detect` found (a profile, a project) fills in what wasn't typed. `--yes`
+  on `add` sets it up at once; on `rm` it deletes its sandboxes too, and `--prune` takes away what its setup made.
+- **TUI:** `/sandbox [@destination] what to do` on New task starts a launch (`sandbox.start`, a launch id of its own
+  each time); the destination picker follows the GUI's pick.
+- **`wisp.yml`:** the `sandbox_destination` kind (`sandbox_destinations:`): `provider`, `config` (the provider's
+  non-secret fields), `secrets` (each `${secret:NAME}` only: a key written out, or one under `config`, is refused
+  before anything runs), `agents`, `maxSandboxes`, `maxLifetimeHours`. Applied through `sandbox.dest.add` and
+  `sandbox.dest.remove`, so agents can't apply one. The references are kept beside the config (`refs`, names only), so
+  `wisp export` gives back `${secret:NAME}` and a plan of the same file is unchanged; a key dropped from `secrets` is
+  taken out of secrets.json. The kind is sensitive; the plan says a new destination bills the account and names an
+  image change (`wisp_apply_requires_confirmation_when_a_destinations_image_changes`). The default destination is the
+  `sandbox.defaultDestination` setting, declared as any setting is.
+- **Run for real** on a scratch wisp with sbx: `dest providers` (sbx found), `add`/`setup`/`test`/`default`/`ls`/`rm`;
+  an AWS destination's keys piped in landed in secrets.json only (never `wisp.db`) and left with `rm`; `wisp.yml`
+  plan, apply, export, re-plan unchanged, an image change named, a literal key refused; `wisp sandbox launch "@nope …"`
+  refused by name and `"@mac …"` routed to the sbx destination.
+
+### How wave 4 is built (second part: the GUI and the TUI's pick, mock A)
+
+The owner picked mock A (2026-12-08): rows like Connectors, Add in a dialog, the Sandbox pill naming its destination.
+
+- **Settings → Sandboxes → Destinations** (`plugins/sandbox/ui/src/Destinations.tsx`): first the switch for
+  `sandbox.byoc` (*Sandboxes on your own accounts*; Settings' search sends its hit to this pane, and the server's "turn
+  it on" names it), then, while it's on: the wisp Grid's row while this computer is signed in to one that makes sandboxes, then one row per destination
+  (its provider's mark, its name, a Default chip, provider · where · `n of max running`), **Set up** on one not set up,
+  and ⋯ for Set up again, Refresh image, Test, Make default (or stop being it) and Remove…. Make default and Remove
+  show at once and come back with why when refused; what Set up, Refresh and Test answer shows on the row, never only
+  in a toast. Remove asks first, says how many sandboxes go with it, and offers taking away what its setup made.
+- **Add destination** (`AddDestination.tsx`): the providers as tiles (what `detect` found on this computer first,
+  with what it found), then its name (the server's own rule, said before it's sent) and its fields, keys as password
+  fields that go out once in `sandbox.dest.add` and are dropped from the dialog once saved; Make a key when the
+  provider takes one; then Set up shows its steps. Back leaves nothing picked and nothing typed.
+- **New task:** `LaunchTargetDef` gains `choices`, `choicesTitle` and `choose` (additive, `@wisp/shell`): Run on lists a
+  plugin's place's choices under their own heading, and a pick picks both. wisp.sandbox lists the grid and each
+  destination under "Run the sandbox on" (default, `2 of 5`, not set up, its provider off; one that can't take a
+  sandbox is listed, not picked), and the pill reads "Sandbox · aws-work". The pick goes as the launch's
+  `destination` unless the prompt names its own (`@name …`). Only a handle loads with the first screen (`pick.ts`); the
+  rows and their words load after it (`pick-load.ts`), and so do Run on's "Run the sandbox on" rows
+  (`where-choices.ts`). What is left still took the desktop first screen to 173.3 KB br on a main 55 B under its 173
+  KB ratchet: ADR-0194 raises it to 174 KB until its named cut lands.
+- **TUI:** Ctrl-K's `/sandbox` scope (and `/sandbox` alone on New task) lists the same rows; the pick is kept, New
+  task's page names it, and `/sandbox …` sends it unless the prompt names its own.
+- **Run for real** in Chrome on a scratch wisp with Docker Sandboxes: the group (dark and light, 390 px), Add →
+  Docker Sandboxes → Set up's two real steps, Test's answer on the row, Remove, and a New task sent with Run on's pick
+  reaching the server as `destination: "sbx"`.
+
+### The phone starts sandboxes too (owner 2026-12-08)
+
+The owner: the phone runs tasks in sandboxes. You set destinations up on your computer or your grid, and the phone
+starts them there as you would on that machine. Setup stays where the keys are; the phone picks and starts.
+
+- **Through a computer (this PR).** The phone reaches a computer through the grid or SSH, and New task's `/sandbox …`
+  already went there: the computer made the sandbox. But the task runs on the sandbox's own peer, which the phone never
+  had, so it opened on "This task isn't here" and never listed. Now:
+  - `followSandboxes` (`mobile/web/src/peers.ts`) adds each computer's sandbox machines (its `machines_peer` rows with
+    `data.sandbox`, read by key: the synced row's own `id` is the bare machine id, the key's prefix is the computer
+    that keeps it) as peers, reached through that computer: its transport with `/api/peer/<machine>` appended
+    (`bridgeTransport`'s `via`), the computer's link and token. The desktop app's `followMachines` does the same on its
+    own wisp. Only sandboxes: a computer's other machines are computers the phone saves for itself. A row that goes
+    lets its peer go.
+  - The phone syncs only the Current computer (`watchCoreTopics`' `onlyHome`). It now also watches the sandboxes that
+    computer keeps (`sandboxesOf`), and the list's one-computer filter keeps their tasks (`MachineRef.of`).
+  - The task's details say Sandbox (and the desktop's too: they read only the row's own machine, which a row from
+    another wisp never has; `runs-on.ts`). The TUI names a sandbox *Sandbox · sbx* in `/machine`, its sidebar and its
+    status bar.
+  - Run for real: an iPhone 17 simulator on a local `wisp-grid dev`, the Mac's dev wisp added to it, `/sandbox …` sent
+    from the phone: made on sbx, listed under the Mac with the Sandbox pill, opened with Claude's answer from the box.
+- **On the grid (its own PR).** A personal grid box ran the box set, without `wisp.machines`, so it neither made nor
+  followed a sandbox. Now:
+  - With `sandbox.byoc` on, a person's box (`WISP_BOX=1`, not a hub, not a BYOC sandbox) runs `HubPlugins` (ADR-0148
+    §8: machines, people still denied `machines:*`), so its sandbox plugin keeps the sandboxes it makes as peers and
+    the phone follows them through the box as through a computer (`crates/wisp/src/own_box.rs`). Off: the box set, as
+    before.
+  - Its person gets the `box:sandboxes` capability set: the box set without the `machines:*` deny, as a hub's owner
+    gets `hub:owner` (the box's machines are its own sandboxes; a box never syncs a laptop). With the plain `box` set,
+    the sandbox plugin's own `machines.update` on the new sandbox was refused, so no launch got past making it. The
+    sets that mean "the person at wisp" (`user:full`, `box`) take it too: lifting a cap, answering a guard or a setup
+    card, the browser pairing, the harness's guard.
+  - A plugin set is chosen at start, so turning the switch either way in a box restarts it: its settings backend
+    (`RestartOn`) sees the change, lets the reply leave (1.5 s), stops wisp cleanly and exits 75 (`EX_TEMPFAIL`).
+    The grid's hostd reads that exit as "start me again now" (`asks_restart`), not as a crash: no crash mark, no
+    waiting for the next request.
+  - Only cloud destinations in a box: `sandbox-docker` and `sandbox-sbx` are off in both the box and hub sets (they
+    need this computer's Docker). Their keys are typed in the box's Settings → Sandboxes from the desktop app or the
+    browser, never on the phone.
+  - The grid's own sandboxes from a personal box: the grid's sandbox routes take the `Box` credential from any
+    account's box (only a hub's before), and the sandbox is the box owner's, counted against their cap. A sandbox
+    still never makes one (its credential is not a `Box` one).
+  - Run for real on a local `wisp-grid dev`: with the switch on the person's box starts with `wisp.machines` (no Docker
+    or sbx); turning it off restarts it by itself on the box set, back on restarts it with machines again;
+    `sandbox.launch` from the box makes a grid sandbox under that person (1 of their 10), kept as its machine, online.

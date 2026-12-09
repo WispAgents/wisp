@@ -40,6 +40,8 @@ pub const KEYS: &[(Where, &str, &str)] = &[
     (Where::List, "/", "search: ↑ ↓ between the matches, Enter opens one"),
     (Where::List, "s", "stop the running task (asks first)"),
     (Where::List, "e", "mark the task done · a done one: reopen it"),
+    (Where::List, "K J  Alt-↑ ↓", "move the task up or down (Needs you, Working, Scheduled, For later)"),
+    (Where::List, "T  U", "move the task to top of its section · reset its order"),
     (Where::Task, "i  Enter", "write (the composer)"),
     (Where::Task, "j k  Space", "move · Space opens a step, again shows a cut output whole, again closes"),
     (Where::Task, "o", "open in its harness (Claude Code, Codex…), back here after"),

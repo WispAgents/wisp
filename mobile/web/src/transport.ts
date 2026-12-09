@@ -13,6 +13,9 @@ export interface BridgeTransportOptions {
   fetch?: FetchLike;
   /** the clock a hold is timed by (Date.now) */
   now?: () => number;
+  /** a path under the computer's address: `/api/peer/<machine>` reaches a sandbox the computer keeps, through it
+   *  (ADR-0192, as the desktop app's followMachines does on its own wisp) */
+  via?: string;
 }
 
 const message = (err: unknown): string => (err instanceof Error ? err.message : String(err));
@@ -34,8 +37,8 @@ export function gridAsleep(status: number, body: string): boolean {
   }
 }
 
-function httpFor(r: Reached, fetchFn: FetchLike | undefined): Transport {
-  const base = r.kind === 'ssh' ? `http://127.0.0.1:${r.port}` : r.base;
+function httpFor(r: Reached, fetchFn: FetchLike | undefined, via = ''): Transport {
+  const base = (r.kind === 'ssh' ? `http://127.0.0.1:${r.port}` : r.base.replace(/\/+$/, '')) + via;
   return httpTransport({ base, headers: () => auth(r.token), ...(fetchFn && { fetch: fetchFn }), ...(r.kind === 'grid' && { asleep: gridAsleep }) });
 }
 
@@ -140,7 +143,7 @@ export function bridgeTransport(bridge: NativeBridge, computer: Pick<Computer, '
     async *connect(params, signal): AsyncGenerator<Frame> {
       const r = await reach();
       if (signal.aborted) return;
-      const http = httpFor(r, o.fetch);
+      const http = httpFor(r, o.fetch, o.via);
       open = http;
       try {
         yield* http.connect(params, signal);
@@ -154,11 +157,11 @@ export function bridgeTransport(bridge: NativeBridge, computer: Pick<Computer, '
     // a plugin's own routes (an attached file's POST /uploads, a terminal's stream): where the stream went, or
     // reached afresh when it isn't open. Without these PeerHttp refused every route on the phone ("can't be reached")
     async request(r, signal) {
-      const http = open ?? httpFor(await reach(), o.fetch);
+      const http = open ?? httpFor(await reach(), o.fetch, o.via);
       return http.request ? http.request(r, signal) : Promise.reject(new PeerDown('unreachable', 'no routes'));
     },
     async *events(path, signal) {
-      const http = open ?? httpFor(await reach(), o.fetch);
+      const http = open ?? httpFor(await reach(), o.fetch, o.via);
       if (http.events) yield* http.events(path, signal);
     },
     // an answer's picture or video for a plain <img>/<video>, which sends no Bearer header and isn't on this page's

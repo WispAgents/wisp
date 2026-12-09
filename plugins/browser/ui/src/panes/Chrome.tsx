@@ -2,14 +2,19 @@
 // waiting (Allow / Deny, as the task list's card), and each paired browser with its last use and Remove.
 import { createSignal, For, onCleanup, Show, type JSX } from 'solid-js';
 import type { PluginClient } from '@wisp/client';
+import { useShell } from '@wisp/shell';
 import { Button, englishT, Inline, SettingsGroup, SettingsRow, SwitchSetting, timeLabel, useSignal, type SettingSource } from '@wisp/ui';
 import { t } from '../i18n.ts';
 import '../i18n/lazy.ts';
 import { fromRow, onOff } from '../source.ts';
 import { allow, asking, deny, KIND, paired, revoke, SETTING, TOPIC, type PairRow } from '../types.ts';
 
+/** wisp for Chrome's listing (chrome.yml keeps it at the latest release, ADR-0193). */
+const STORE = 'https://chromewebstore.google.com/detail/wisp-for-chrome/pnminmohebafbidjhichmlomijbphckd';
+
 export default function Chrome(props: { readonly client: PluginClient }): JSX.Element {
   const c = props.client;
+  const shell = useShell();
   const peer = c.home;
   const scope = c.scope.child('browser-pane');
   onCleanup(() => scope.dispose());
@@ -34,7 +39,16 @@ export default function Chrome(props: { readonly client: PluginClient }): JSX.El
       <SettingsGroup part="browser.home">
         <SwitchSetting part="settings.browser" title={t('browser.on.title')} description={t('browser.on.description')} source={on} />
         <Show when={enabled()}>
-          <SettingsRow part="browser.install" title={t('browser.install.title')} description={t('browser.install.description')} control={<span />} />
+          <SettingsRow
+            part="browser.install"
+            title={t('browser.install.title')}
+            description={t('browser.install.description')}
+            control={
+              <Button size="sm" variant="ghost" icon="external" part="browser.install.open" onClick={() => shell.platform.openExternal(STORE)}>
+                {t('browser.install.open')}
+              </Button>
+            }
+          />
         </Show>
       </SettingsGroup>
       <Show when={asking(list(), now()).length > 0}>
