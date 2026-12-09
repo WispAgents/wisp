@@ -4,8 +4,9 @@
 import '../i18n/lazy.ts';
 import { createMemo, type JSX } from 'solid-js';
 import { worktreePath } from './change-where.ts';
-import { hereName } from './runon-switch.ts';
-import { TaskDetails } from '@wisp/ui';
+import { computerName, hereName } from './runon-switch.ts';
+import { placeOf, type MachineRowLike } from './runs-on.ts';
+import { TaskDetails, useSignal } from '@wisp/ui';
 import { modelWords } from './run-words.ts';
 import { statusOf } from './rows-view.ts';
 import { runFactory } from './run-factory.ts';
@@ -26,13 +27,16 @@ export function TaskSide(props: { readonly p: TaskPage; readonly s: () => Sessio
   // on its harness's Default: the model that runs, by the same answer as the reply chip (QA r10 #2), else "Default model"
   const ownWords = (): string => factory() ? factoryWords() : t('shell.task.harness', { name: own().name, model: modelWords(String(s().summary.model || '')) || defaultName(s().agent, t('shell.task.defaultModel')) });
   const branch = (): string => String(s().summary['branch'] ?? '');
-  // where it runs (row.ts runOf's words): a sandbox, a peer by name, else this computer
+  // where it runs (row.ts runOf's words): a sandbox, a peer by name, else this computer; a row another wisp sent has
+  // no machine of its own, so its peer's machine row says which (runs-on.ts)
+  const machineRows = useSignal(shell.client.entities.list<MachineRowLike>('machines_peer'));
   const machine = (): { name: string; icon: 'box' | 'server' | 'laptop' } => {
-    const m = s().summary['machine'] as { name?: string; kind?: string } | null | undefined;
-    if (m?.kind === 'sandbox') return { name: m.name || t('shell.task.sandbox'), icon: 'box' };
-    if (m) return { name: m.name || t('shell.task.remote'), icon: 'server' };
+    const peer = props.p.peer;
+    const at = placeOf(s().summary['machine'] as { name?: string; kind?: string } | null | undefined, peer, shell.client.home(), machineRows());
+    if (at.kind === 'sandbox') return { name: at.name || t('shell.task.sandbox'), icon: 'box' };
+    if (at.kind === 'remote') return { name: at.name || computerName(shell, peer) || t('shell.task.remote'), icon: 'server' };
     // on the computer the task is from: its own name on a phone (hereName), which runs on none of them
-    return { name: hereName(shell, props.p.peer), icon: 'laptop' };
+    return { name: hereName(shell, peer), icon: 'laptop' };
   };
   // the branch chip: a click copies the worktree's path (where the task's work is), the tooltip says so
   const branchChip = () => {

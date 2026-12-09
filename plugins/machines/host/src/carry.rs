@@ -211,6 +211,7 @@ async fn pack(proc: &Proc, cwd: &str, key: &str, all: bool, thin: bool) -> Res<P
         author_name: line(git(proc, &dir, &["config", "user.name"], None, None).await),
         author_email: line(git(proc, &dir, &["config", "user.email"], None, None).await),
         thin,
+        ..api::Sent::default()
     };
     Ok(Pack { bundle, patch, sent })
 }
@@ -281,9 +282,38 @@ async fn send(st: &Arc<State>, a: &api::SendArgs) -> Res<api::Sent> {
         None => pack(&proc, &a.cwd, &a.key, a.all, a.thin).await?,
     };
     let key = p.sent.key.clone();
-    upload(st, &a.id, &a.to, &key, "bundle", p.bundle).await?;
-    upload(st, &a.id, &a.to, &key, "patch", p.patch.into_bytes()).await?;
-    Ok(p.sent)
+    let Some(size) = a.chunk_bytes else {
+        upload(st, &a.id, &a.to, &key, "bundle", p.bundle).await?;
+        upload(st, &a.id, &a.to, &key, "patch", p.patch.into_bytes()).await?;
+        return Ok(p.sent);
+    };
+    // ADR-0192 §3.4: numbered chunks a proxy's body cap lets through, each part's hash for the far side to check
+    let mut sent = p.sent;
+    let (n, sha) = upload_chunked(st, &a.id, &a.to, &key, "bundle", &p.bundle, size).await?;
+    (sent.bundle_parts, sent.bundle_sha256) = (n, sha);
+    let (n, sha) = upload_chunked(st, &a.id, &a.to, &key, "patch", p.patch.as_bytes(), size).await?;
+    (sent.patch_parts, sent.patch_sha256) = (n, sha);
+    Ok(sent)
+}
+
+/// One part as numbered chunks (`POST /api<to>/<key>/<part>/<index>`): how many, and the part's SHA-256 (hex). A far
+/// side without the chunk route (404 on the first) is one whose wisp predates it.
+async fn upload_chunked(st: &Arc<State>, id: &str, to: &str, key: &str, part: &str, bytes: &[u8], size: usize) -> Res<(u32, String)> {
+    let sha = core::sha256_hex(bytes);
+    let cuts = core::chunks(bytes.len(), size, api::MIN_CHUNK, api::MAX_CHUNK);
+    for (i, (from, until)) in cuts.iter().enumerate() {
+        let at = format!("{part}/{i}");
+        match upload(st, id, to, key, &at, bytes[*from..*until].to_vec()).await {
+            Err(MachinesError::Peer { status: 404, .. }) if i == 0 => {
+                let name = st.peer(id).map(|r| r.name).unwrap_or_default();
+                return Err(MachinesError::Wire(WireError::invalid(format!(
+                    "{name} takes no chunked uploads: its wisp is older than this one. Update its image, then try again."
+                ))));
+            }
+            r => r?,
+        }
+    }
+    Ok((u32::try_from(cuts.len()).unwrap_or(u32::MAX), sha))
 }
 
 /// `machines.carry`: the lead's work copied onto the machine.

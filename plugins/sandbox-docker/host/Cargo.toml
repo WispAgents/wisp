@@ -1,0 +1,22 @@
+[package]
+name = "wisp-sandbox-docker"
+description = "wisp.sandbox-docker: sandboxes in Docker or Podman on this computer, a sandbox.provider for wisp.sandbox (ADR-0192 §6.1)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde_json.workspace = true
+tracing.workspace = true
+wisp-kernel.workspace = true
+wisp-proc.workspace = true
+wisp-sandbox-api.workspace = true
+wisp-sandbox-docker-core.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+
+[lints]
+workspace = true

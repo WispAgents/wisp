@@ -1389,6 +1389,56 @@
       },
       "type": "object"
     },
+    "sandbox_destination": {
+      "additionalProperties": false,
+      "description": "One of the user's own sandbox destinations.",
+      "properties": {
+        "agents": {
+          "description": "what agents may do there: allow | default-only | deny",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "config": {
+          "additionalProperties": true,
+          "description": "the provider's non-secret fields (region, project, image…)",
+          "type": "object"
+        },
+        "maxLifetimeHours": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "maxSandboxes": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "provider": {
+          "description": "docker | sbx | aws | gcp | azure | vercel | cloudflare | a plugin's own",
+          "type": "string"
+        },
+        "secrets": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "its keys, each as `${secret:NAME}` (`wisp secret set NAME`), never the key itself",
+          "type": "object"
+        }
+      },
+      "required": [
+        "provider"
+      ],
+      "title": "DestinationSpec",
+      "type": "object"
+    },
     "setting": {
       "additionalProperties": false,
       "description": "Settings by key (wisp settings list)",
@@ -1686,6 +1736,14 @@
         "runtime.watch": {
           "description": "Watch agents work: agents may open what they built in wisp's browser to check it",
           "type": "boolean"
+        },
+        "sandbox.byoc": {
+          "description": "Sandboxes on your own accounts: Docker on this computer, or your own cloud (ADR-0192). Off: sandboxes run on your wisp Grid only",
+          "type": "boolean"
+        },
+        "sandbox.defaultDestination": {
+          "description": "Where a sandbox goes when none is named: one of your destinations, or grid ('': the grid when signed in, else a ready Docker destination)",
+          "type": "string"
         },
         "secrets.enabled": {
           "description": "Secrets from a vault and secret requests: agents may ask for a secret on a private card, and op:// references are read from 1Password when a process starts",
@@ -3641,6 +3699,38 @@
             ],
             "description": "A project: a folder wisp works in, and how."
           },
+          "sandbox_destinations": {
+            "anyOf": [
+              {
+                "items": {
+                  "allOf": [
+                    {
+                      "$ref": "#/$defs/sandbox_destination"
+                    },
+                    {
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "name"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                },
+                "type": "array"
+              },
+              {
+                "additionalProperties": {
+                  "$ref": "#/$defs/sandbox_destination"
+                },
+                "type": "object"
+              }
+            ],
+            "description": "One of the user's own sandbox destinations."
+          },
           "settings": {
             "additionalProperties": {
               "$ref": "#/$defs/setting"
@@ -3909,6 +3999,38 @@
         }
       ],
       "description": "A project: a folder wisp works in, and how."
+    },
+    "sandbox_destinations": {
+      "anyOf": [
+        {
+          "items": {
+            "allOf": [
+              {
+                "$ref": "#/$defs/sandbox_destination"
+              },
+              {
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "type": "object"
+              }
+            ]
+          },
+          "type": "array"
+        },
+        {
+          "additionalProperties": {
+            "$ref": "#/$defs/sandbox_destination"
+          },
+          "type": "object"
+        }
+      ],
+      "description": "One of the user's own sandbox destinations."
     },
     "settings": {
       "additionalProperties": {

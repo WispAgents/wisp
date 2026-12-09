@@ -67,6 +67,8 @@ export interface ShellOptions {
   tasksReady?: Readable<boolean>;
   /** the phone app: only the home computer's shared topics are watched (watchCoreTopics `onlyHome`) */
   watchOnlyHome?: boolean;
+  /** the phone app: the peers watched with the home (the sandboxes it keeps, ADR-0192) */
+  watchWithHome?: (home: PeerId) => ReadonlySet<string>;
   /** the phone app: its computers grouped by account (ShellContext.computerGroups) */
   computerGroups?: Readable<readonly ComputerGroup[]>;
   /** the phone app: *Show tasks from* a computer opens it (ShellContext.computerFilter.open) */
@@ -507,7 +509,7 @@ export function createShell(o: ShellOptions): Shell {
   }
 
   register(shellUi(context));
-  watchCoreTopics(client, client.home, self.scope, o.watchOnlyHome === true, allComputers);
+  watchCoreTopics(client, client.home, self.scope, o.watchOnlyHome === true, allComputers, o.watchWithHome);
   // passive: names for the harnesses above, never waking a sleeping box; again for a new home
   let namesScope: ReturnType<typeof self.scope.child> | undefined;
   self.scope.add(

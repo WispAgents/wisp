@@ -96,6 +96,23 @@ pub fn empty_bundle(said: &str) -> bool {
 
 /// Whether `to` may take a `machines.send`: a route prefix of plain segments (`/sandbox/seed`), never the sync
 /// stream or the command route.
+/// A part's SHA-256, lowercase hex: what a chunked upload's far side checks the joined chunks against.
+pub fn sha256_hex(b: &[u8]) -> String {
+    use sha2::Digest as _;
+    sha2::Sha256::digest(b).iter().fold(String::with_capacity(64), |mut s, x| {
+        use std::fmt::Write as _;
+        let _ = write!(s, "{x:02x}");
+        s
+    })
+}
+
+/// The chunks a part of `len` bytes goes in at `size` (clamped to `min..=max`): `[start, end)` each, in order. An
+/// empty part is no chunk (the far side reads a missing one as empty).
+pub fn chunks(len: usize, size: usize, min: usize, max: usize) -> Vec<(usize, usize)> {
+    let size = size.clamp(min.max(1), max.max(min.max(1)));
+    (0..len).step_by(size).map(|start| (start, (start + size).min(len))).collect()
+}
+
 pub fn send_route_ok(to: &str) -> bool {
     let Some(rest) = to.strip_prefix('/') else { return false };
     let segs: Vec<&str> = rest.split('/').collect();
@@ -300,6 +317,22 @@ pub fn clash(kept: &str, why: &str) -> String {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    /// ADR-0192 §3.4: every byte in exactly one chunk, in order, none over the size; nothing for an empty part.
+    #[test]
+    fn a_part_is_cut_into_ordered_chunks_within_the_bounds() {
+        assert_eq!(chunks(0, 10, 1, 100), Vec::<(usize, usize)>::new());
+        assert_eq!(chunks(25, 10, 1, 100), [(0, 10), (10, 20), (20, 25)]);
+        assert_eq!(chunks(20, 10, 1, 100), [(0, 10), (10, 20)]);
+        assert_eq!(chunks(5, 1, 4, 100), [(0, 4), (4, 5)], "clamped up to the least");
+        assert_eq!(chunks(300, 1000, 1, 100).len(), 3, "and down to the most");
+        for (len, size) in [(1, 1), (999, 7), (1 << 20, 4096), (12_345, 12_345)] {
+            let c = chunks(len, size, 1, usize::MAX);
+            assert_eq!(c.first().map(|x| x.0), Some(0));
+            assert_eq!(c.last().map(|x| x.1), Some(len));
+            assert!(c.windows(2).all(|w| w[0].1 == w[1].0) && c.iter().all(|(a, b)| b > a && b - a <= size));
+        }
+    }
     use std::fmt::Write as _;
 
     #[test]

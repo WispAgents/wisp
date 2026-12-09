@@ -56,7 +56,7 @@ impl std::fmt::Debug for Edge {
     }
 }
 
-pub(crate) fn now_ms() -> i64 {
+pub fn now_ms() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
 }
 
@@ -165,6 +165,9 @@ impl Edge {
     }
 
     pub async fn handle(self: &Arc<Self>, req: http::Request<Incoming>) -> Answer {
+        if let Some(gate) = self.cfg.sandbox.clone() {
+            return self.sandboxed(&gate, req).await;
+        }
         let via = self.cfg.proxy.via(req.headers());
         if via
             && let Some(slot) = &self.cfg.client_addr
@@ -183,7 +186,7 @@ impl Edge {
             return a;
         }
         let phone = crate::phone::app_origin(req.headers()).filter(|_| crate::phone::token_ok(req.headers(), &self.cfg.master, via));
-        let mut a = match self.route(req, via).await {
+        let mut a = match self.route(req, via, false).await {
             Ok(a) => a,
             Err(e) => fail(&e),
         };
@@ -193,7 +196,37 @@ impl Edge {
         a
     }
 
-    async fn route(self: &Arc<Self>, req: http::Request<Incoming>, via: bool) -> Result<Answer, ApiError> {
+    /// A BYOC sandbox's wisp (ADR-0192 §3.1): no proxy in front of it (its headers mean nothing), the claim answered
+    /// here, then only its bearer, a wisp token from its own loopback, or an unauthenticated health check get on.
+    async fn sandboxed(self: &Arc<Self>, gate: &crate::sandbox::SandboxGate, req: http::Request<Incoming>) -> Answer {
+        use crate::sandbox::{CLAIM_MAX, CLAIM_PATH, Pass, PeerAddr};
+        let peer = req.extensions().get::<PeerAddr>().map(|p| p.0);
+        let (method, path) = (req.method().clone(), req.uri().path().to_owned());
+        if path == CLAIM_PATH {
+            if method != Method::POST {
+                return fail(&ApiError::NotFound);
+            }
+            let (_, body) = req.into_parts();
+            let claimed = match read_capped(body, CLAIM_MAX).await {
+                Ok(b) => gate.claim(&b, now_ms()),
+                Err(e) => Err(e),
+            };
+            return match claimed {
+                Ok(()) => respond::plain_json(200, &serde_json::json!({ "ok": true })),
+                Err(e) => fail(&e),
+            };
+        }
+        match gate.pass(&method, &path, req.headers(), peer) {
+            // only that it's up: no name, version or pid before the bearer (a cloud's health probe)
+            Ok(Pass::Health) => respond::plain_json(200, &serde_json::json!({ "ok": true })),
+            // the bearer stands in for Host and Origin (a cloud URL; Docker's 127.0.0.1:<host port>)
+            Ok(Pass::Bearer) => self.route(req, false, true).await.unwrap_or_else(|e| fail(&e)),
+            Ok(Pass::Local) => self.route(req, false, false).await.unwrap_or_else(|e| fail(&e)),
+            Err(e) => fail(&e),
+        }
+    }
+
+    async fn route(self: &Arc<Self>, req: http::Request<Incoming>, via: bool, bearer: bool) -> Result<Answer, ApiError> {
         let (parts, body) = req.into_parts();
         let (method, path) = (parts.method.clone(), parts.uri.path().to_owned());
         let found = self.find(&method, &path).await;
@@ -201,7 +234,8 @@ impl Edge {
         let open = matches!(perm, Some(OPEN | OPEN_QUIET));
         // the phone's loopback token (ADR-0171), or an extension's API key (ADR-0191): each stands in for Host and Origin
         let backend = self.backend.clone();
-        let token = crate::phone::token_ok(&parts.headers, &self.cfg.master, via)
+        let token = bearer
+            || crate::phone::token_ok(&parts.headers, &self.cfg.master, via)
             || crate::extension::key_ok(&parts.headers, via, |k| backend.key_set(k).is_some());
         guard::check(&method, &parts.headers, self.port(), &self.cfg.proxy, via, open, token)?;
         if guard::is_share(&method, &path) {

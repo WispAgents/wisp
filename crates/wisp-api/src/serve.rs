@@ -21,6 +21,8 @@ use crate::edge::{API_VERSION, Edge, now_ms};
 
 /// How long open connections get to finish once wisp stops.
 const DRAIN: Duration = Duration::from_secs(2);
+/// How long a TLS client has to finish its handshake (a self-TLS sandbox).
+const HANDSHAKE: Duration = Duration::from_secs(10);
 
 #[derive(Debug)]
 pub struct Server {
@@ -87,7 +89,7 @@ async fn accept_loop(edge: Arc<Edge>, listener: TcpListener) {
     let graceful = GracefulShutdown::new();
     let stop = edge.stop.clone();
     loop {
-        let (stream, _) = tokio::select! {
+        let (stream, peer) = tokio::select! {
             () = stop.cancelled() => break,
             r = listener.accept() => match r {
                 Ok(s) => s,
@@ -101,10 +103,22 @@ async fn accept_loop(edge: Arc<Edge>, listener: TcpListener) {
         };
         let _ = stream.set_nodelay(true);
         let e = edge.clone();
-        let svc = service_fn(move |req| {
+        let svc = service_fn(move |mut req: http::Request<hyper::body::Incoming>| {
             let e = e.clone();
+            // who connected, for a sandbox's gate (a wisp token counts there only from its own loopback)
+            req.extensions_mut().insert(crate::sandbox::PeerAddr(peer));
             async move { Ok::<_, std::convert::Infallible>(e.handle(req).await) }
         });
+        if let Some(tls) = edge.cfg.tls.clone() {
+            // the handshake in its own task: a slow or silent client holds only itself up, never the accept loop
+            let (builder, watcher) = (builder.clone(), graceful.watcher());
+            tokio::spawn(async move {
+                let Ok(Ok(stream)) = tokio::time::timeout(HANDSHAKE, tls.acceptor.accept(stream)).await else { return };
+                let conn = builder.serve_connection_with_upgrades(TokioIo::new(stream), svc).into_owned();
+                let _ = watcher.watch(conn).await;
+            });
+            continue;
+        }
         let conn = builder.serve_connection_with_upgrades(TokioIo::new(stream), svc).into_owned();
         let conn = graceful.watch(conn);
         tokio::spawn(async move {

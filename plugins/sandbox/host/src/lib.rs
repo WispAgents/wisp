@@ -10,10 +10,15 @@
 //!
 //! resources: data-only (its tables are launches under way and a sign-in's progress, nothing a user declares)
 
+mod byoc;
 mod calls;
 mod claude;
+pub mod dest;
+pub mod http;
+mod kind;
 mod launches;
 mod make;
+pub mod pin;
 mod seed;
 
 use std::sync::{Arc, Mutex, OnceLock};
@@ -52,6 +57,7 @@ fn home() -> std::path::PathBuf {
 }
 
 async fn info(ctx: &Ctx, call: &wisp_kernel::Call) -> Result<api::Info> {
+    let byoc = dest::on(ctx);
     let grid = calls::grid_info(ctx, call).await;
     let (enabled, why, logins, env) = match &grid {
         Ok(v) => {
@@ -68,10 +74,29 @@ async fn info(ctx: &Ctx, call: &wisp_kernel::Call) -> Result<api::Info> {
         }
         Err(e) => (false, Some(e.message.clone()), Vec::new(), Vec::new()),
     };
+    // ADR-0192: what's kept here for the user's own destinations counts too (they reach no grid)
+    let (logins, env) = if byoc {
+        let mut l = logins;
+        let mut e = env;
+        for x in dest::local_logins(ctx).await {
+            if !l.contains(&x) {
+                l.push(x);
+            }
+        }
+        for x in dest::local_env_names(ctx).await {
+            if !e.contains(&x) {
+                e.push(x);
+            }
+        }
+        (l, e)
+    } else {
+        (logins, env)
+    };
     // every sandbox the grid holds counts against the user's cap: one no machine here keeps is listed too, and the
     // grid not answering leaves this computer's list rather than a blank one
     let theirs = grid.as_ref().ok().and_then(|v| v.get("sandboxes")).and_then(Value::as_array).map(Vec::as_slice);
-    let sandboxes = core::listed(&calls::machines(ctx, call).await, theirs)
+    let machines = calls::machines(ctx, call).await;
+    let mut sandboxes: Vec<api::SandboxView> = core::listed(&machines, theirs)
         .into_iter()
         // the app reaches a machine by its own id (`/api/peer/<id>`): that's its peer there
         .map(|l| api::SandboxView {
@@ -82,11 +107,19 @@ async fn info(ctx: &Ctx, call: &wisp_kernel::Call) -> Result<api::Info> {
             owner: l.owner,
             state: l.state,
             elsewhere: l.elsewhere,
+            provider: Some(l.provider).filter(|p| !p.is_empty()),
+            destination: Some(l.destination).filter(|d| !d.is_empty()),
         })
         .collect();
+    let (mut destinations, mut default_destination) = (Vec::new(), None);
+    if byoc {
+        sandboxes.extend(byoc::elsewhere(ctx, &core::held(&machines)).await);
+        destinations = dest::rows(ctx).await?.iter().filter_map(|r| r.get("name").and_then(Value::as_str).map(str::to_owned)).collect();
+        default_destination = dest::default_name(ctx);
+    }
     let used = theirs.and_then(|t| u32::try_from(t.len()).ok());
     let limit = grid.as_ref().ok().and_then(|v| v.get("limit")).and_then(Value::as_u64).and_then(|n| u32::try_from(n).ok());
-    Ok(api::Info { enabled, why, logins, env, sandboxes, used, limit })
+    Ok(api::Info { enabled, why, logins, env, sandboxes, used, limit, destinations, default_destination })
 }
 
 /// `sandbox.drop`: a task's sandboxes, a crew member's, one by its machine, or one the grid holds that no machine here
@@ -101,13 +134,20 @@ async fn drop_cmd(ctx: &Ctx, call: &wisp_kernel::Call, a: &api::DropArgs) -> Res
     } else if let Some(c) = &a.crew {
         core::gone_with_member(&all, c)
     } else if let Some(sb) = &a.sandbox {
-        let here: Vec<&core::Held> = all.iter().filter(|h| &h.sandbox == sb).collect();
+        // a sandbox id is unique with its destination (ADR-0192): the grid's when none is named
+        let on = a.destination.as_deref().filter(|d| !d.is_empty() && *d != core::dest::GRID).unwrap_or_default();
+        let here: Vec<&core::Held> = all.iter().filter(|h| &h.sandbox == sb && h.destination == on).collect();
         if here.is_empty() {
             // no machine keeps it, so no owner names a task: only the user deletes it
             if wisp_kernel::scope::agent_task(call.caller()).is_some() {
                 return Err(WireError::forbidden(format!("{sb}: an agent drops only its own task's sandboxes")));
             }
-            calls::grid_remove(ctx, call, sb).await?;
+            if on.is_empty() {
+                calls::grid_remove(ctx, call, sb).await?;
+            } else {
+                dest::must_be_on(ctx)?;
+                byoc::drop_elsewhere(ctx, on, sb).await?;
+            }
             return Ok(api::Dropped { dropped: 1 });
         }
         here
@@ -242,6 +282,31 @@ fn seed_route(inside: bool, at: std::path::PathBuf) -> wisp_kernel::http::Route 
     }
 }
 
+/// `POST /api/sandbox/seed/:key/:part/:index` (ADR-0192 §3.4): one numbered chunk of the bundle or the patch, for a
+/// sandbox behind a proxy whose body cap refuses one big upload. `sandbox.seed` joins them and checks their hash.
+fn seed_chunk_route(inside: bool, at: std::path::PathBuf) -> wisp_kernel::http::Route {
+    wisp_kernel::http::Route {
+        method: "POST",
+        pattern: "/sandbox/seed/:key/:part/:index",
+        permission: "sandbox:seed",
+        doc: false,
+        summary: "One chunk of a sandbox's project (a bundle, a patch), joined by sandbox.seed",
+        raw: false,
+        max_body: Some(wisp_machines_api::MAX_CHUNK + (1 << 20)),
+        handler: Arc::new(move |_ctx, _call, req| {
+            let at = at.clone();
+            Box::pin(async move {
+                if !inside {
+                    return Err(WireError::forbidden("Only a sandbox takes a project in (sandbox.seed)."));
+                }
+                let p = |k: &str| req.param(k).unwrap_or_default();
+                seed::receive_chunk(&at, p("key"), p("part"), p("index"), &req.body).await?;
+                Ok(wisp_kernel::http::Response::Json { status: 200, body: serde_json::json!({ "ok": true }) })
+            })
+        }),
+    }
+}
+
 /// What only a sandbox's wisp does (refused anywhere else): take a project in, give its changes back, count them on.
 fn inside_commands(s: &mut Setup, inside: bool, home_at: Option<&std::path::PathBuf>) {
     let at_home = || home_at.cloned().map_or_else(home, wisp_proc::plain_path_blocking);
@@ -257,6 +322,7 @@ fn inside_commands(s: &mut Setup, inside: bool, home_at: Option<&std::path::Path
         }
     });
     s.route(seed_route(inside, at_home()));
+    s.route(seed_chunk_route(inside, at_home()));
     let at = at_home();
     s.command::<api::PatchCmd, _, _>(move |ctx, _call, a| {
         let at = at.clone();
@@ -279,6 +345,25 @@ fn inside_commands(s: &mut Setup, inside: bool, home_at: Option<&std::path::Path
     });
 }
 
+/// ADR-0192: the user's own destinations, and the transport their sandboxes are reached by.
+fn destinations(s: &mut Setup) {
+    let transport = http::SandboxHttp::default();
+    let slot = transport.ctx.clone();
+    s.contribute(&wisp_machines_api::TRANSPORT, Arc::new(transport) as Arc<dyn wisp_machines_api::Transport>);
+    s.on_start(move |ctx| async move {
+        let _ = slot.set(ctx);
+        Ok(())
+    });
+    s.command::<api::ProvidersCmd, _, _>(|ctx, _call, _a| async move { dest::providers(&ctx).await });
+    s.command::<api::DestListCmd, _, _>(|ctx, call, _a| async move { dest::list(&ctx, &call).await });
+    s.command::<api::DestAdd, _, _>(|ctx, call, a| async move { dest::add(&ctx, &call, a).await });
+    s.command::<api::DestSetupCmd, _, _>(|ctx, call, a| async move { dest::setup(&ctx, &call, &a.name, false).await });
+    s.command::<api::DestRefresh, _, _>(|ctx, call, a| async move { dest::setup(&ctx, &call, &a.name, true).await });
+    s.command::<api::DestTestCmd, _, _>(|ctx, call, a| async move { dest::test(&ctx, &call, &a.name).await });
+    s.command::<api::DestRemove, _, _>(|ctx, call, a| async move { dest::remove(&ctx, &call, &a).await });
+    s.command::<api::DefaultCmd, _, _>(|ctx, call, a| async move { dest::set_default(&ctx, &call, &a.name).await });
+}
+
 impl Plugin for SandboxPlugin {
     fn manifest(&self) -> Manifest {
         Manifest::embedded(include_str!("../wisp-plugin.json"))
@@ -291,8 +376,12 @@ impl Plugin for SandboxPlugin {
             // a sandbox makes no sandboxes and has no owners to watch
             return Ok(());
         }
+        kind::register(s);
         s.command::<api::Bring, _, _>(|ctx, call, a| async move { make::bring(&ctx, &call, &a).await });
-        s.command::<api::Launch, _, _>(|ctx, call, a| async move { make::launch(&ctx, &call, &a).await });
+        s.command::<api::Launch, _, _>(|ctx, call, mut a| async move {
+            launches::named(&mut a)?;
+            make::launch(&ctx, &call, &a).await
+        });
         s.command::<api::Place, _, _>(|ctx, call, a| async move { make::place(&ctx, &call, &a).await });
         s.command::<api::Drop, _, _>(|ctx, call, a| async move { drop_cmd(&ctx, &call, &a).await });
         s.command::<api::Own, _, _>(|ctx, call, a| async move {
@@ -354,13 +443,25 @@ impl Plugin for SandboxPlugin {
             async move { Ok(claude::current(&f)) }
         });
         s.command::<api::Logout, _, _>(|ctx, call, a| async move {
-            calls::grid_logout(&ctx, &call, &a.agent).await?;
+            // ADR-0192 §4: kept here for the user's own destinations too; then the grid's, which may not be there
+            if dest::on(&ctx) {
+                dest::set_login(&ctx, &a.agent, "").await?;
+                calls::warn("taking a sandbox sign-in off the grid", calls::grid_logout(&ctx, &call, &a.agent).await);
+            } else {
+                calls::grid_logout(&ctx, &call, &a.agent).await?;
+            }
             info(&ctx, &call).await
         });
         s.command::<api::Env, _, _>(|ctx, call, a| async move {
-            calls::grid_env(&ctx, &call, &a.key, &a.value).await?;
+            if dest::on(&ctx) {
+                dest::set_env(&ctx, &a.key, &a.value).await?;
+                calls::warn("a sandbox env var to the grid", calls::grid_env(&ctx, &call, &a.key, &a.value).await);
+            } else {
+                calls::grid_env(&ctx, &call, &a.key, &a.value).await?;
+            }
             info(&ctx, &call).await
         });
+        destinations(s);
         watch(s);
         Ok(())
     }

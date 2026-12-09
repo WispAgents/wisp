@@ -876,13 +876,19 @@ fn new_task(f: &mut Frame<'_>, app: &App, r: Rect) {
             Span::styled(format!(" {what}"), th.dim()),
         ])
     };
-    let lines = vec![
+    let mut lines = vec![
         Line::from(""),
         Line::from(Span::styled("What should wisp do next?", Style::default().fg(th.accent_ink).add_modifier(Modifier::BOLD))),
         Line::from(""),
         Line::from(vec![Span::styled(format!("{:<8}", "in"), th.dim()), Span::styled(project_label(&app.cwd), th.strong())]),
         row("agent", agent, "Ctrl-A", "changes it"),
         row("mode", mode.to_owned(), "Shift-Tab", "changes it"),
+    ];
+    // where `/sandbox …` goes, once there are destinations of the user's own to pick from (ADR-0192)
+    if let Some(at) = app.sandbox.label() {
+        lines.push(row("sandbox", at, "/sandbox", "changes it"));
+    }
+    lines.extend([
         Line::from(""),
         Line::from(vec![
             Span::styled("Write it below, ", th.dim()),
@@ -895,7 +901,7 @@ fn new_task(f: &mut Frame<'_>, app: &App, r: Rect) {
             key("Esc"),
             Span::styled(" back", th.dim()),
         ]),
-    ];
+    ]);
     f.render_widget(Paragraph::new(lines).wrap(ratatui::widgets::Wrap { trim: false }), padded(r));
 }
 
@@ -1327,7 +1333,11 @@ fn status(f: &mut Frame<'_>, app: &App, r: Rect) {
     if !run.is_empty() {
         left.push(Span::styled(format!(" {}", run.join(" · ")), th.text()));
     }
-    let machine = cell(&session, "/machine");
+    // a task from another wisp has no machine of its own: it's on the one the TUI is on (a sandbox says Sandbox)
+    let machine = Some(cell(&session, "/machine"))
+        .filter(|m| !m.is_empty())
+        .or_else(|| app.machine.as_ref().filter(|_| !app.new_task).map(|m| m.1.clone()))
+        .unwrap_or_default();
     if !machine.is_empty() {
         left.push(Span::styled(format!(" · on {machine}"), th.dim()));
     }

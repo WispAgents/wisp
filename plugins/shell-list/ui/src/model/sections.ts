@@ -32,7 +32,8 @@ export interface Filter {
   readonly crew?: string;
   /** a crew member's job that lives under that member, not in the list (crew rail) */
   readonly underMember?: (s: SessionRow) => boolean;
-  /** the phone apps' computer filter (ADR-0065 step 13): only the rows of this peer (keys `<peer>:…`); undefined: all */
+  /** the phone apps' computer filter (ADR-0065 step 13): only the rows of this peer (keys `<peer>:…`) and of the
+   *  sandboxes it keeps (`machine.of`); undefined: all */
   readonly computer?: string;
 }
 
@@ -132,7 +133,8 @@ function visibleEntries(all: readonly Keyed[], f: Filter): Entry[] {
   for (const k of all) {
     const s = k.s;
     if (!inProject(s, f.project)) continue;
-    if (f.computer !== undefined && !k.key.startsWith(`${f.computer}:`)) continue;
+    // one computer: its rows, and those of the sandboxes it keeps (their own peers', ADR-0192: started from a phone)
+    if (f.computer !== undefined && !k.key.startsWith(`${f.computer}:`) && s.machine?.of !== f.computer) continue;
     const mine = f.crew !== undefined && s.crew?.id === f.crew;
     if (f.crew !== undefined && !mine) continue;
     // a crew job for another task lives under its member, unless it needs you

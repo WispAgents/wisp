@@ -37,7 +37,11 @@ impl Runtime {
                 Err(e) => return Err(wire(e)),
             }
         }
-        let place = wisp_sandbox_api::PlaceArgs { owner: json!({ "lead": lead.id.0, "member": slot_name }), cwd: Some(lead.cwd.clone()) };
+        let place = wisp_sandbox_api::PlaceArgs {
+            owner: json!({ "lead": lead.id.0, "member": slot_name }),
+            cwd: Some(lead.cwd.clone()),
+            destination: None,
+        };
         let placed = crate::calls::run::<wisp_sandbox_api::Place>(&*self.host, place).await.map_err(wire)?;
         let machine = placed.machine;
         let mut args = json!({ "prompt": prompt, "cwd": placed.cwd, "mode": lead.mode, "title": format!("{slot_name} · {}", lead.title) });

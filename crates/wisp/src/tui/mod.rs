@@ -17,6 +17,7 @@ pub mod keys;
 pub mod mention;
 pub mod model;
 pub mod palette;
+pub mod sandbox;
 pub mod sections;
 pub mod thread;
 pub mod views;

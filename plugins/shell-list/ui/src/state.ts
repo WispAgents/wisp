@@ -90,8 +90,10 @@ export function machinesByPeer(rows: readonly { id: string; body?: { peer?: stri
   for (const r of rows) {
     if (!r.body?.peer) continue;
     // the app names a machine's peer by the machine's own id (apps/web followMachines)
-    const id = String(r.id).slice(String(r.id).indexOf(':') + 1);
-    out.set(id, { id, name: r.body?.name ?? id, ...(r.body?.data?.['sandbox'] ? { kind: 'sandbox' as const } : {}) });
+    const at = String(r.id).indexOf(':');
+    const id = String(r.id).slice(at + 1);
+    // a sandbox says which computer keeps it (its row's peer): a phone showing that computer lists its tasks too
+    out.set(id, { id, name: r.body?.name ?? id, ...(r.body?.data?.['sandbox'] ? { kind: 'sandbox' as const, ...(at > 0 && { of: String(r.id).slice(0, at) }) } : {}) });
   }
   return out;
 }
@@ -176,7 +178,10 @@ function createModel(client: PluginClient): ListModel {
   const homeTaskOrder = homeSetting(client, TASK_ORDER);
   const taskOrder = computed(() => normalizeTaskOrder(homeTaskOrder()));
   // a row from another wisp: which machine it is (a sandbox shows as Sandbox), from wisp.machines' rows
-  const machineRows = client.entities.list<{ id: string; body?: { peer?: string | null; name?: string; data?: Record<string, unknown> } }>('machines_peer');
+  // by key: a synced row's own id is the bare machine id; the key (`<computer>:<id>`) says which computer keeps it
+  type MachineRow = { id: string; body?: { peer?: string | null; name?: string; data?: Record<string, unknown> } };
+  const machineKeys = client.entities.keys('machines_peer');
+  const machineRows = computed(() => machineKeys().map((k) => ({ ...(client.entities.row<MachineRow>('machines_peer', k)() as MachineRow | undefined), id: String(k) })));
   const peerList = client.peers.list();
   const machines = computed(() => withPeers(machinesByPeer(machineRows()), peerList(), (client.homeNow ?? ((): PeerId => client.home))(), (p) => client.peers.name(p as PeerId)));
   const make = rowMaker();

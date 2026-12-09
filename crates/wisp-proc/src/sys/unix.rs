@@ -188,6 +188,23 @@ pub fn trim_heap() -> bool {
     released == 1
 }
 
+/// Linux (ADR-0192 §3.1): this process stops being dumpable, so another process of the same user (an agent's command
+/// in a sandbox) can't ptrace it or read its `/proc/<pid>/mem` and `environ`, where a sandbox's bearer and claimed
+/// sign-ins live. Children are dumpable again after their exec, as usual. True when the kernel took it.
+#[cfg(target_os = "linux")]
+pub fn not_dumpable() -> bool {
+    // SAFETY: prctl(PR_SET_DUMPABLE, 0) takes plain integers and touches only this process's own flag.
+    #[allow(unsafe_code)]
+    let r = unsafe { libc::prctl(libc::PR_SET_DUMPABLE, 0, 0, 0, 0) };
+    r == 0
+}
+
+/// Elsewhere there is no such flag (macOS keeps another user's tasks out, not the same user's): nothing to do.
+#[cfg(not(target_os = "linux"))]
+pub fn not_dumpable() -> bool {
+    false
+}
+
 /// Not glibc: the allocator gives freed pages back itself (macOS's does), nothing to do.
 #[cfg(not(all(target_os = "linux", target_env = "gnu")))]
 pub fn trim_heap() -> bool {

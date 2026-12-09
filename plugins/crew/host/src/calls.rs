@@ -114,7 +114,7 @@ pub(crate) async fn routed<C: Command>(ctx: &Ctx, call: &Call, machine: &str, ar
 
 /// `sandbox.place`: the sandbox an owner's work runs in. `(machine, cwd)`.
 pub(crate) async fn place(ctx: &Ctx, call: &Call, owner: Value, cwd: Option<String>) -> R<(String, String)> {
-    let p = ctx.run::<wisp_sandbox_api::Place>(call, wisp_sandbox_api::PlaceArgs { owner, cwd }).await?;
+    let p = ctx.run::<wisp_sandbox_api::Place>(call, wisp_sandbox_api::PlaceArgs { owner, cwd, destination: None }).await?;
     Ok((p.machine, p.cwd))
 }
 

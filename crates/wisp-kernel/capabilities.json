@@ -15,6 +15,11 @@
         "threads:read", "threads:write", "resources:overlay", "computer:*", "devices:agent", "devices:list", "devices:ui", "devices:apps", "devices:screenshot", "browser:compose", "browser:start", "browser:task", "browser:pairs"
       ],
       "deny": [
+        { "permission": "sandbox:dest.add", "why": "add, set up or remove where sandboxes run (ADR-0192): the user does" },
+        { "permission": "sandbox:dest.setup", "why": "add, set up or remove where sandboxes run (ADR-0192): the user does" },
+        { "permission": "sandbox:dest.refresh", "why": "add, set up or remove where sandboxes run (ADR-0192): the user does" },
+        { "permission": "sandbox:dest.remove", "why": "add, set up or remove where sandboxes run (ADR-0192): the user does" },
+        { "permission": "sandbox:default", "why": "add, set up or remove where sandboxes run (ADR-0192): the user does" },
         { "permission": "plugins:install", "why": "install a plugin: the user installs plugins" },
         { "permission": "secrets:*", "why": "read the user’s secrets" },
         { "permission": "settings:write{scope:server}", "why": "change wisp’s settings" },
@@ -85,6 +90,17 @@
       ]
     },
     {
+      "$comment": "ADR-0192: a person's own grid box with sandbox.byoc on: the box set, but its machines are its own sandboxes (a box never syncs a laptop), so they're reachable, as on a hub (hub:owner)",
+      "id": "box:sandboxes",
+      "allow": ["*"],
+      "deny": [
+        { "permission": "grid-client:computer", "why": "be one of your computers: a box never gets a laptop token" },
+        { "permission": "update:*", "why": "update wisp on a grid box: the grid does" },
+        { "permission": "notify:native", "why": "show a desktop notification on a grid box" },
+        { "permission": "proc:spawn{sandbox:none}", "why": "run a process outside the box sandbox" }
+      ]
+    },
+    {
       "id": "apikey",
       "allow": ["edge:health", "runtime:*", "session:*", "stuff:read", "stuff:save", "topic:read", "crew:read", "budget:read"],
       "deny": [
@@ -112,6 +128,11 @@
       "id": "hub:member",
       "allow": ["*"],
       "deny": [
+        { "permission": "sandbox:dest.add", "why": "change where the hub's sandboxes run (ADR-0192)" },
+        { "permission": "sandbox:dest.setup", "why": "change where the hub's sandboxes run (ADR-0192)" },
+        { "permission": "sandbox:dest.refresh", "why": "change where the hub's sandboxes run (ADR-0192)" },
+        { "permission": "sandbox:dest.remove", "why": "change where the hub's sandboxes run (ADR-0192)" },
+        { "permission": "sandbox:default", "why": "change where the hub's sandboxes run (ADR-0192)" },
         { "permission": "github:webhook", "why": "pass a GitHub event to the hub's triggers: only the grid, which checked GitHub's signature, does" },
         { "permission": "issues:webhook", "why": "pass a GitHub event to the hub's triggers: only the grid, which checked GitHub's signature, does" },
         { "permission": "grid-client:computer", "why": "be one of your computers: a box never gets a laptop token" },
@@ -141,6 +162,11 @@
       "readOnly": true,
       "allow": ["*"],
       "deny": [
+        { "permission": "sandbox:dest.add", "why": "change where the hub's sandboxes run (ADR-0192)" },
+        { "permission": "sandbox:dest.setup", "why": "change where the hub's sandboxes run (ADR-0192)" },
+        { "permission": "sandbox:dest.refresh", "why": "change where the hub's sandboxes run (ADR-0192)" },
+        { "permission": "sandbox:dest.remove", "why": "change where the hub's sandboxes run (ADR-0192)" },
+        { "permission": "sandbox:default", "why": "change where the hub's sandboxes run (ADR-0192)" },
         { "permission": "github:webhook", "why": "pass a GitHub event to the hub's triggers: only the grid, which checked GitHub's signature, does" },
         { "permission": "issues:webhook", "why": "pass a GitHub event to the hub's triggers: only the grid, which checked GitHub's signature, does" },
         { "permission": "grid-client:computer", "why": "be one of your computers: a box never gets a laptop token" },
@@ -169,6 +195,11 @@
       "id": "hub:deploy",
       "allow": ["*"],
       "deny": [
+        { "permission": "sandbox:dest.add", "why": "change where the hub's sandboxes run (ADR-0192)" },
+        { "permission": "sandbox:dest.setup", "why": "change where the hub's sandboxes run (ADR-0192)" },
+        { "permission": "sandbox:dest.refresh", "why": "change where the hub's sandboxes run (ADR-0192)" },
+        { "permission": "sandbox:dest.remove", "why": "change where the hub's sandboxes run (ADR-0192)" },
+        { "permission": "sandbox:default", "why": "change where the hub's sandboxes run (ADR-0192)" },
         { "permission": "github:webhook", "why": "pass a GitHub event to the hub's triggers: only the grid, which checked GitHub's signature, does" },
         { "permission": "issues:webhook", "why": "pass a GitHub event to the hub's triggers: only the grid, which checked GitHub's signature, does" },
         { "permission": "machines:*", "why": "reach other machines from a grid box" },
@@ -197,6 +228,11 @@
       "readOnly": true,
       "allow": ["*"],
       "deny": [
+        { "permission": "sandbox:dest.add", "why": "change where the hub's sandboxes run (ADR-0192)" },
+        { "permission": "sandbox:dest.setup", "why": "change where the hub's sandboxes run (ADR-0192)" },
+        { "permission": "sandbox:dest.refresh", "why": "change where the hub's sandboxes run (ADR-0192)" },
+        { "permission": "sandbox:dest.remove", "why": "change where the hub's sandboxes run (ADR-0192)" },
+        { "permission": "sandbox:default", "why": "change where the hub's sandboxes run (ADR-0192)" },
         { "permission": "github:webhook", "why": "pass a GitHub event to the hub's triggers: only the grid, which checked GitHub's signature, does" },
         { "permission": "issues:webhook", "why": "pass a GitHub event to the hub's triggers: only the grid, which checked GitHub's signature, does" },
         { "permission": "machines:*", "why": "reach other machines from a grid box" },

@@ -29,6 +29,8 @@ pub enum Pick {
     AllComputers,
     /// show this project's tasks in the sidebar (its name; None: every project)
     Project(Option<String>),
+    /// where `/sandbox` sends a sandbox (a destination's name, or `grid`), ADR-0192
+    Destination(String),
     /// reorder the selected task within its section
     TaskOrder(OrderOp),
 }

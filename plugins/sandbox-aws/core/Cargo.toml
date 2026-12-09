@@ -1,0 +1,18 @@
+[package]
+name = "wisp-sandbox-aws-core"
+description = "wisp.sandbox-aws pure logic, sans-IO: AWS requests built and SigV4-signed (ECS, EC2, IAM, CloudWatch Logs, STS, SSO), their answers read, ~/.aws profiles parsed, and the RunTask that holds no secret and no task role (ADR-0192 §6.4)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+quick-xml.workspace = true
+serde_json.workspace = true
+url.workspace = true
+wisp-cloudsign.workspace = true
+wisp-sandbox-api.workspace = true
+
+[lints]
+workspace = true

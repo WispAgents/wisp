@@ -56,7 +56,8 @@ impl HarnessSys for Sys {
         })
     }
     fn env(&self, name: &str) -> Option<String> {
-        std::env::var(name).ok()
+        // a BYOC sandbox's claimed sign-ins are handed to children, never in this process's env (ADR-0192)
+        wisp_proc::var(name)
     }
     fn home(&self) -> String {
         std::env::var("HOME").unwrap_or_default()

@@ -21,6 +21,8 @@ name = "wisp-grid-hostd"
 path = "src/bin/wisp-grid-hostd.rs"
 
 [dependencies]
+# AWS SigV4 (SES) and Google service-account JWTs, shared with the sandbox providers (ADR-0192)
+wisp-cloudsign.workspace = true
 wisp-channels-api.workspace = true
 wisp-channels-core.workspace = true
 # the Windows base environment a cleared child needs (`wisp_kernel::exec::windows_base_env`), shared with exec plugins

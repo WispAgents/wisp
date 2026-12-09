@@ -22,6 +22,9 @@ pub enum ApiError {
     InvalidJson,
     #[error("bad token")]
     BadToken,
+    /// a BYOC sandbox's wisp asked without its bearer (ADR-0192 §3.1)
+    #[error("unauthorized")]
+    Unauthorized,
     #[error("not found")]
     NotFound,
     #[error("{0}")]
@@ -36,6 +39,7 @@ impl ApiError {
     pub fn status(&self) -> u16 {
         match self {
             Self::ForbiddenHost | Self::ForbiddenOrigin | Self::PaneOrigin | Self::BadToken => 403,
+            Self::Unauthorized => 401,
             Self::JsonOnly => 415,
             Self::TooLarge => 413,
             Self::InvalidJson => 400,
@@ -47,7 +51,7 @@ impl ApiError {
 
     pub fn to_wire(&self) -> WireError {
         let code = match self {
-            Self::ForbiddenHost | Self::ForbiddenOrigin | Self::PaneOrigin | Self::BadToken => Code::Forbidden,
+            Self::ForbiddenHost | Self::ForbiddenOrigin | Self::PaneOrigin | Self::BadToken | Self::Unauthorized => Code::Forbidden,
             Self::JsonOnly | Self::InvalidJson => Code::Invalid,
             Self::TooLarge => Code::TooLarge,
             Self::NotFound => Code::NotFound,

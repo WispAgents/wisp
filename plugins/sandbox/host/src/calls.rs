@@ -47,7 +47,9 @@ pub(crate) async fn wake(ctx: &Ctx, call: &Call, id: &str) -> bool {
 
 /// `machines.send`: the project in `cwd` packed (HEAD and its branch, what isn't committed; `thin`: only what its
 /// origin lacks, ADR-0197) and uploaded raw to the sandbox's seed route, under `key`. `prepare`: packed now and kept
-/// for the send of the same key (while the sandbox boots), nothing uploaded.
+/// for the send of the same key (while the sandbox boots), nothing uploaded. `chunked`: in numbered chunks (a BYOC
+/// sandbox, maybe behind a proxy's body cap: ADR-0192 §3.4).
+#[allow(clippy::too_many_arguments)]
 pub(crate) async fn send(
     ctx: &Ctx,
     call: &Call,
@@ -56,6 +58,7 @@ pub(crate) async fn send(
     key: &str,
     thin: bool,
     prepare: bool,
+    chunked: bool,
 ) -> Result<wisp_machines_api::Sent> {
     let a = wisp_machines_api::SendArgs {
         id: machine.to_owned(),
@@ -65,6 +68,7 @@ pub(crate) async fn send(
         all: false,
         thin,
         prepare,
+        chunk_bytes: chunked.then_some(wisp_machines_api::SANDBOX_CHUNK),
     };
     ctx.run::<m::Send>(call, a).await
 }

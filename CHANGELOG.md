@@ -9,6 +9,53 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **Sandboxes on your own Docker, without a wisp Grid account (off by default).** With the `sandbox.byoc` setting
+  on, add a Docker (or Podman) destination (`sandbox.dest.add`, then `sandbox.dest.setup`) and `/sandbox` starts
+  its tasks in a container on this computer. The container gets no secret when it is made: once it is up, wisp hands
+  it its sign-ins and env vars directly. On macOS and Windows a Docker sandbox is a clean environment, not isolation
+  from this computer, and says so. Agents can list destinations and start sandboxes on them, but can't add or
+  remove one. Settings, the CLI and cloud providers follow (ADR-0192).
+- **Sandbox images and safer sandboxes on your own accounts (off by default).** The published sandbox image
+  (`ghcr.io/wispagents/sandbox:slim`, `:latest` with a browser) starts wisp as an unprivileged user, and on Docker
+  Desktop and OrbStack fences off this computer first. A project of any size reaches a sandbox in 16 MiB pieces,
+  checked when they arrive. A sandbox can serve its own TLS, and wisp then trusts only that sandbox's certificate.
+  A sandbox's wisp keeps other processes in the box out of its memory, and refuses to start without its claim
+  (ADR-0192).
+- **Sandbox destinations from the command line and `wisp.yml` (off by default).** `wisp sandbox dest add|setup|test|ls|rm`
+  manages where sandboxes run on your own accounts (keys typed hidden or piped, never arguments), `sandbox_destinations:`
+  declares them in `wisp.yml` with `${secret:NAME}` keys, and `/sandbox @aws-work …` picks one from New task, the TUI or
+  an agent (ADR-0192).
+- **Start a sandboxed task from your phone.** `/sandbox …` on a computer the phone reaches makes the sandbox on that
+  computer's destinations (or its grid), and the task now lists under that computer with the Sandbox pill and opens
+  there. Before, it opened on "This task isn't here" and never showed in the list (ADR-0192).
+- **Sandboxes from your wisp Cloud box (off by default).** With `sandbox.byoc` on in your cloud wisp, it makes grid
+  and cloud-destination sandboxes and keeps them, so the phone starts and opens sandboxed tasks there as on a
+  computer. Turning the switch restarts the cloud wisp once (a few seconds). Docker destinations stay on computers.
+- **Sandbox destinations in Settings and New task (off by default).** Settings → Sandboxes has the *Sandboxes on your
+  own accounts* switch (Settings' search finds it there), and with it on lists where sandboxes run
+  (Set up, Test, Make default, Remove), Add destination walks through a provider and its setup, and New task's Run on
+  picks where a sandbox goes, the pill naming it (Sandbox · aws-work); the TUI's Ctrl-K `/sandbox` does the same
+  (ADR-0192).
+  A launch's first step names where it is made (*Making your sandbox on sbx*), the default destination too.
+- **Sandboxes in Docker Sandboxes on this computer (off by default).** With `sandbox.byoc` on and Docker Sandboxes
+  (`sbx`) signed in, add a Docker Sandboxes destination and `/sandbox` runs the task in a microVM on this computer,
+  with none of this computer's files, skills or MCP servers in it (ADR-0192).
+- **Sandboxes on your own Cloudflare account (off by default).** With `sandbox.byoc` on, add a Cloudflare destination
+  with an API token, set it up once (it uploads a small router Worker), and `/sandbox` runs the task in a Cloudflare
+  container in your account, ended at its deadline even with your computer off (ADR-0192).
+- **Sandboxes on your own Vercel team (off by default).** With `sandbox.byoc` on, add a Vercel destination with an
+  access token, set it up once, and `/sandbox` runs the task in a Vercel Sandbox microVM in your team, ended by Vercel
+  at its deadline (ADR-0192).
+- **Sandboxes on your own Azure subscription (off by default).** With `sandbox.byoc` on, add an Azure destination
+  with a service principal, set it up once, and `/sandbox` runs the task on Azure Container Instances in your
+  subscription, with no managed identity, reached only through the certificate it makes (ADR-0192).
+- **Sandboxes on your own Google Cloud project (off by default).** With `sandbox.byoc` on, add a Google Cloud
+  destination with a service account key, or this computer's gcloud sign-in, set it up once, and `/sandbox` runs the
+  task on Cloud Run in your project. Each sandbox runs as an account with no access to your project (ADR-0192).
+- **Sandboxes on your own AWS account (off by default).** With `sandbox.byoc` on, add an AWS destination with an
+  access key, or a profile from `~/.aws` (SSO included), set it up once, and `/sandbox` runs the task on ECS Fargate
+  in your account. wisp talks to AWS directly with your keys; each sandbox opens its port to this computer only, has
+  no AWS identity inside, and is trusted by its own certificate (ADR-0192).
 - **A task's Resources.** Under a task's tokens and context, a line says what it takes on this computer: memory, CPU
   and disk. Click it for a card like This computer's: its processes (stop any of them; Stop task for the agent itself)
   and what it left running, its folder and build output (delete the build output), and the commands it ran.
@@ -34,6 +81,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A task in a sandbox said it ran on This computer.** The open task's details read only the row's own machine, which
+  a row from another wisp never has, and a sandbox's wisp calls itself This computer. They now name the machine as the
+  task list does: Sandbox, or the other computer's name. In the TUI, `/machine`, the sidebar and the status bar said the
+  sandbox's task title; they now say *Sandbox · sbx*.
 - **Tasks in a repo with `.wisp/` history start 30 s sooner.** The `wisp-history` MCP server each run gets sent the
   run's agent token on its health check, wisp answered 403 and the server waited 15 s for it, twice, so Claude Code sat
   30 s before its first turn (every task and subagent in such a repo). The health check now goes without a token: the

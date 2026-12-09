@@ -14,7 +14,7 @@ use wisp_kernel::{Call, Ctx, Result, WireError};
 use crate::Slot;
 use wisp_proc::{ChildHandle, Proc, PtySize, SpawnOpts};
 use wisp_sandbox_api::ClaudeSignIn;
-use wisp_sandbox_core::{setup_link, setup_token, setup_token_whole};
+use wisp_sandbox_core::{setup_link, setup_refused, setup_token, setup_token_whole};
 
 #[derive(Default)]
 pub struct Flow {
@@ -132,9 +132,23 @@ pub async fn code(ctx: &Ctx, call: &Call, f: &Shared, code: &str, launches: &Slo
         return Ok(state(f));
     }
     let handle = lock(f).child.clone().ok_or_else(|| WireError::conflict("Start the sign-in first."))?;
+    // what Claude says from here on is about this code (an earlier refusal stays out of it)
+    let from = lock(f).out.len();
     handle.write(format!("{}\r", code.trim())).map_err(|e| WireError::unavailable(format!("Claude's sign-in: {e}")))?;
-    let got =
-        wait_for(ctx, f, 60, |g| matches!(g.state.state.as_str(), "saving" | "done" | "failed") || setup_token(&g.out).is_some()).await;
+    // a refused code says so at once ("OAuth error: …, Press Enter to retry") and never prints a token: no 60 s spinner
+    let refused = |g: &Flow| g.out.get(from..).and_then(setup_refused);
+    let got = wait_for(ctx, f, 60, |g| {
+        matches!(g.state.state.as_str(), "saving" | "done" | "failed") || setup_token(&g.out).is_some() || refused(g).is_some()
+    })
+    .await;
+    let why = refused(&lock(f));
+    if let Some(why) = why {
+        let _ = handle.kill().await;
+        lock(f).child = None;
+        let error = format!("Claude didn't take that code: {why} Start again.");
+        set(f, launches, ClaudeSignIn { state: "failed".into(), link: None, error: Some(error) }).await;
+        return Ok(state(f));
+    }
     // the reader caught the token itself (it does, once it's printed whole): its save says how it went
     if matches!(lock(f).state.state.as_str(), "saving" | "done") {
         let _ = wait_for(ctx, f, 30, |g| g.state.state != "saving").await;
@@ -163,7 +177,19 @@ async fn save(ctx: &Ctx, call: &Call, f: &Shared, token: &str, launches: &Slot) 
     if let Some(c) = child {
         let _ = c.kill().await;
     }
-    match crate::calls::grid_login(ctx, call, "claude", token).await {
+    // ADR-0192 §4: kept here for the user's own destinations too, so switching between the grid and them asks no
+    // second sign-in; with them on, a grid that isn't there (or refuses) doesn't fail the sign-in
+    let local = if crate::dest::on(ctx) { Some(crate::dest::set_login(ctx, "claude", token).await) } else { None };
+    let to_grid = crate::calls::grid_login(ctx, call, "claude", token).await;
+    let saved = match (local, to_grid) {
+        (Some(Ok(())), Err(e)) => {
+            tracing::info!(error = %e.message, "sandbox: the Claude token kept here; the grid didn't take it");
+            Ok(())
+        }
+        (Some(Err(e)), _) | (None, Err(e)) => Err(e),
+        (_, Ok(())) => Ok(()),
+    };
+    match saved {
         Ok(()) => {
             set(f, launches, ClaudeSignIn { state: "done".into(), link: None, error: None }).await;
             if let Some(l) = launches.get() {

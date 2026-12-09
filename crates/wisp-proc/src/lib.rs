@@ -51,7 +51,7 @@ pub type BoxFuture<'a, T> = std::pin::Pin<Box<dyn std::future::Future<Output = T
 pub use error::{ProcError, Result};
 pub use heap::{HEAP_ARENAS, HEAP_MMAP_AT, tune_heap};
 pub use index::{copy_index, copy_index_blocking};
-pub use local::{LocalProc, search_path, set_path, terminal_command, vars};
+pub use local::{LocalProc, search_path, set_env, set_path, terminal_command, var, vars};
 pub use outlive::{CREATE_BREAKAWAY_FROM_JOB, Jobs, PARENT_JOB_ENV, jobs, outliving_flags};
 pub use remove::{remove_tree, remove_tree_blocking};
 
@@ -319,6 +319,13 @@ pub fn pid_alive(pid: u32) -> bool {
 /// Windows, musl).
 pub fn trim_heap() -> bool {
     sys::trim_heap()
+}
+
+/// Keeps processes of the same user out of this one's memory where the OS can (Linux: not dumpable, so no ptrace and
+/// no `/proc/<pid>/mem`): a BYOC sandbox's wisp holds its bearer and its runs' sign-ins (ADR-0192 §3.1). True when
+/// taken; false where there is nothing to do.
+pub fn not_dumpable() -> bool {
+    sys::not_dumpable()
 }
 
 /// Call before starting a program that outlives this one (the desktop app, a browser): it then can't hold this

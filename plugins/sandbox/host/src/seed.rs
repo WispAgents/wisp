@@ -52,6 +52,55 @@ pub async fn receive(home: &Path, key: &str, part: &str, bytes: &[u8]) -> Result
     tokio::fs::write(dir.join(name), bytes).await.map_err(|e| WireError::internal(format!("the upload: {e}")))
 }
 
+/// One chunk of a chunked upload (`POST /api/sandbox/seed/<key>/<part>/<index>`, ADR-0192 §3.4), kept until
+/// `sandbox.seed` joins them.
+pub async fn receive_chunk(home: &Path, key: &str, part: &str, index: &str, bytes: &[u8]) -> Result<()> {
+    let Some(name) = core::chunk_name(key, part, index) else {
+        return Err(WireError::invalid("a seed's chunk is a bundle's or a patch's, numbered from 0"));
+    };
+    let dir = incoming(home);
+    tokio::fs::create_dir_all(&dir).await.map_err(|e| WireError::internal(format!("~/.sandbox: {e}")))?;
+    tokio::fs::write(dir.join(name), bytes).await.map_err(|e| WireError::internal(format!("the upload: {e}")))
+}
+
+/// A chunked part joined into `<key>.<part>` (its chunks deleted), checked against its SHA-256. `parts == 0`: it came
+/// whole, nothing to join.
+async fn join(home: &Path, key: &str, part: &str, parts: u32, sha: &str) -> Result<()> {
+    use sha2::Digest as _;
+    use tokio::io::AsyncWriteExt as _;
+    if parts == 0 {
+        return Ok(());
+    }
+    if parts > core::MAX_PARTS {
+        return Err(WireError::invalid(format!("a seed's {part} comes in at most {} chunks", core::MAX_PARTS)));
+    }
+    let Some(whole) = core::upload_name(key, part) else { return Err(WireError::invalid("no such upload")) };
+    let dir = incoming(home);
+    let mut out = tokio::fs::File::create(dir.join(&whole)).await.map_err(|e| WireError::internal(format!("the upload: {e}")))?;
+    let mut hash = sha2::Sha256::new();
+    let mut size = 0usize;
+    for i in 0..parts {
+        let Some(name) = core::chunk_name(key, part, &i.to_string()) else { return Err(WireError::invalid("no such upload")) };
+        let bytes = tokio::fs::read(dir.join(&name))
+            .await
+            .map_err(|_| WireError::not_found(format!("The {part}'s chunk {i} of {parts} never came: send it again.")))?;
+        size += bytes.len();
+        if size > wisp_machines_api::MAX_CARRY {
+            return Err(WireError::invalid(format!("the {part} is over {} MB", wisp_machines_api::MAX_CARRY >> 20)));
+        }
+        hash.update(&bytes);
+        out.write_all(&bytes).await.map_err(|e| WireError::internal(format!("the upload: {e}")))?;
+        let _ = tokio::fs::remove_file(dir.join(name)).await;
+    }
+    out.flush().await.map_err(|e| WireError::internal(format!("the upload: {e}")))?;
+    let got = crate::dest::hex(&hash.finalize());
+    if !got.eq_ignore_ascii_case(sha.trim()) {
+        let _ = tokio::fs::remove_file(dir.join(&whole)).await;
+        return Err(WireError::invalid(format!("The {part} came in changed on the way (its SHA-256 isn't what was sent): send it again.")));
+    }
+    Ok(())
+}
+
 /// The folder's whole working state (tracked, changed and new files, not ignored ones) as a tree, read through a
 /// scratch index: the folder's own index stays as it was.
 async fn tree_of(proc: &Proc, dir: &Path) -> std::result::Result<String, String> {
@@ -82,6 +131,8 @@ async fn run_in(proc: &Proc, cwd: &Path, args: &[String], index: &Path) -> std::
 /// Where the bundle is and what isn't committed: the upload `key` names (ADR-0060), or the inline ones.
 async fn bundle_and_patch(home: &Path, name: &str, a: &api::SeedArgs) -> Result<Option<(PathBuf, Vec<u8>, Vec<PathBuf>)>> {
     if !a.key.is_empty() {
+        join(home, &a.key, "bundle", a.bundle_parts, &a.bundle_sha256).await?;
+        join(home, &a.key, "patch", a.patch_parts, &a.patch_sha256).await?;
         let (Some(b), Some(p)) = (core::upload_name(&a.key, "bundle"), core::upload_name(&a.key, "patch")) else {
             return Err(WireError::invalid("no such upload"));
         };
@@ -259,6 +310,40 @@ pub async fn rebase(ctx: &Ctx, home: &Path, a: &api::RebaseArgs) -> Result<api::
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    /// ADR-0192 §3.4: chunks come in any order and join in index order into the part, checked by its hash; one
+    /// missing, or one changed on the way, fails the seed and says so.
+    #[tokio::test]
+    async fn chunks_join_in_order_and_a_missing_or_changed_one_fails_the_seed() {
+        use sha2::Digest as _;
+        let home = std::env::temp_dir().join(format!("wisp-chunks-{}", wisp_kernel::ids::uuid7()));
+        let whole: Vec<u8> = (0..2500u32).map(|i| u8::try_from(i % 251).unwrap()).collect();
+        let sha = crate::dest::hex(&sha2::Sha256::digest(&whole));
+        let cuts: Vec<&[u8]> = whole.chunks(1000).collect();
+        for i in [2usize, 0, 1] {
+            receive_chunk(&home, "seed-a", "bundle", &i.to_string(), cuts[i]).await.unwrap();
+        }
+        join(&home, "seed-a", "bundle", 3, &sha).await.unwrap();
+        assert_eq!(tokio::fs::read(incoming(&home).join("seed-a.bundle")).await.unwrap(), whole);
+        assert!(!incoming(&home).join("seed-a.bundle.0").exists(), "its chunks go once joined");
+        // one never came
+        receive_chunk(&home, "seed-b", "bundle", "0", cuts[0]).await.unwrap();
+        let e = join(&home, "seed-b", "bundle", 2, &sha).await.unwrap_err();
+        assert!(e.message.contains("chunk 1 of 2 never came"), "{}", e.message);
+        // one changed on the way: nothing is kept
+        for (i, c) in cuts.iter().enumerate() {
+            let mut c = c.to_vec();
+            if i == 1 {
+                c[7] ^= 1;
+            }
+            receive_chunk(&home, "seed-c", "bundle", &i.to_string(), &c).await.unwrap();
+        }
+        let e = join(&home, "seed-c", "bundle", 3, &sha).await.unwrap_err();
+        assert!(e.message.contains("changed on the way"), "{}", e.message);
+        assert!(!incoming(&home).join("seed-c.bundle").exists());
+        assert!(receive_chunk(&home, "seed-d", "bundle", "01", b"x").await.is_err());
+        let _ = std::fs::remove_dir_all(&home);
+    }
 
     fn sh(at: &Path, args: &[&str]) {
         let o = std::process::Command::new("git").current_dir(at).args(args).output().unwrap();

@@ -126,8 +126,12 @@ async fn judge(
     let cwd = task.cwd.as_str();
     // judges in a sandbox: one for this task's judges (made once, reused every round), the task's folder in it
     let place = if g.sandbox {
-        let a =
-            wisp_sandbox_api::PlaceArgs { owner: json!({ "judges": task.id.as_str() }), cwd: (!cwd.is_empty()).then(|| cwd.to_owned()) };
+        // the default destination (or the grid): a goal names none of its own yet
+        let a = wisp_sandbox_api::PlaceArgs {
+            owner: json!({ "judges": task.id.as_str() }),
+            cwd: (!cwd.is_empty()).then(|| cwd.to_owned()),
+            destination: None,
+        };
         match ctx.run::<wisp_sandbox_api::Place>(&ctx.root_call(), a).await {
             Ok(p) => Some((p.machine, p.cwd)),
             Err(e) => {

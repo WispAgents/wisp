@@ -72,6 +72,8 @@ const DelegatePanel = lazy(() => import('./DelegatePanel.tsx'));
 // with the controls once the page is idle (preloadControls) and on the pill's first hover or focus, so the first press
 // finds it there and it shows within the frame
 const pickerPart = lazyPart(() => import('./RunnerPicker.tsx'));
+// Run on's places inside a plugin's place (wisp.sandbox's destinations): after the first screen, as their choices are
+const choicesPart = lazyPart(() => import('./where-choices.ts'));
 // New task's bar in the phone apps (ADR-0065 step 13): in the phone heads' chunk, so the browser never downloads it
 const PhoneCompose = lazy(() => import('./PhoneHead.tsx').then((m) => ({ default: m.PhoneCompose })));
 const RunnerPicker = lazyView(pickerPart, (m) => m.RunnerPicker);
@@ -92,7 +94,7 @@ const WORKTREE_KEY = 'worktrees.worktree';
 export function HomeView(props: { readonly onBack?: () => void }): JSX.Element {
   const shell = useShell();
   // the harness picker's code: fetched once the first screen is drawn (ADR-0105), so the first press finds it
-  shell.afterFirstScreen?.(() => void pickerPart.load().catch(() => undefined));
+  shell.afterFirstScreen?.(() => void Promise.all([pickerPart.load(), choicesPart.load()]).catch(() => undefined));
   // the phone apps (Android, iPhone): New task's own bar; set once, as the platform never changes
   const phone = shell.platform.phone;
   // the phone apps' New task sheet / page holds the prompt box alone (r291): no greeting (its bar says New task), no
@@ -128,6 +130,13 @@ export function HomeView(props: { readonly onBack?: () => void }): JSX.Element {
   const launchTargets = useSignal(shell.launchTargets());
   const targets = (): readonly LaunchTargetDef[] => launchTargets().filter((d) => d.offered?.(shell.client.plugin('shell')) ?? true);
   const placeOf = (): LaunchTargetDef | undefined => targets().find((d) => targetValue(d.id) === runOn());
+  // the places inside a plugin's place (wisp.sandbox's destinations, ADR-0192): listed under it; a pick picks both
+  const choiceSets = () => choicesPart.ready()?.choiceSets(targets(), shell.client.plugin('shell')) ?? [];
+  const pickWhere = (v: string): void => {
+    const m = choicesPart.ready();
+    if (m) m.pickWhere(targets(), v, setRunOn);
+    else setRunOn(v);
+  };
   const sessions = useSignal(shell.client.entities.list<SessionRow>(SESSION));
   const { list: projects } = useProjects(shell, usePluginClient('shell').home);
   // this computer's settings, each read by its key under `home`: on the phone every computer's `setting` rows share one
@@ -852,11 +861,12 @@ export function HomeView(props: { readonly onBack?: () => void }): JSX.Element {
           targets().map((d) => ({ id: d.id, label: d.label(), icon: d.icon })),
           here(),
         ),
+        ...(choicesPart.ready()?.choiceGroups(choiceSets(), placeOf() ? runOn() : target()) ?? []),
         { kind: 'separator' },
         { value: 'add', label: t('shell.home.addMachine'), icon: 'plus' },
       ],
       // a pick is the one place (the menu closes on it, as every menu does)
-      onSelect: (v) => (v === 'add' ? addComputer() : setRunOn(v)),
+      onSelect: (v) => (v === 'add' ? addComputer() : pickWhere(v)),
     },
   });
   // where a delegate can run away from the lead (v1 team.js whereMenu): this computer when the lead is elsewhere, and
@@ -1066,7 +1076,9 @@ export function HomeView(props: { readonly onBack?: () => void }): JSX.Element {
         { id: 'runon:how:worktree', on: worktree(), label: t('shell.home.worktree'), hint: t('shell.home.worktreeHint'), icon: 'branch', set: true },
         { id: 'runon:how:inPlace', on: !worktree(), label: t('shell.home.inPlace'), hint: t('shell.home.inPlaceHint'), icon: 'folder', set: false },
       ].map((h, i): PaletteItem => ({ id: h.id, group: t('shell.home.folderHow'), label: h.label, icon: h.icon, rank: i, sub: h.on ? `${picked} · ${h.hint}` : h.hint, keywords: 'worktree in place branch folder', run: () => setWorktree(h.set) }));
-      return [...rows, { id: 'runon:add', group: g, label: t('shell.home.addMachine'), icon: 'plus', rank: rows.length, keywords: 'add computer machine ssh', run: addComputer }, ...how];
+      // the places inside a plugin's place, under its heading (wisp.sandbox's destinations)
+      const inside = choicesPart.ready()?.choiceRows(choiceSets(), runOn(), picked, pickWhere) ?? [];
+      return [...rows, { id: 'runon:add', group: g, label: t('shell.home.addMachine'), icon: 'plus', rank: rows.length, keywords: 'add computer machine ssh', run: addComputer }, ...inside, ...how];
     },
   };
   onCleanup(() => releaseRunOn(runOnTarget));

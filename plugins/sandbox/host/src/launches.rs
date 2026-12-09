@@ -27,6 +27,14 @@ const MIGRATIONS: &[Migration] = &[
     ),
     // SBX-7: how the project's `.wisp/sandbox.sh` went (`{ok, tail}`), so a failed one is shown
     Migration::sql(2, "ALTER TABLE sandbox_v_launch ADD COLUMN setup TEXT;"),
+    // ADR-0192: the user's own destinations (no secret: those are in secrets.json), and this computer's id for its
+    // sandboxes' `wisp-host` label
+    Migration::sql(
+        3,
+        "CREATE TABLE sandbox_v_destination (name TEXT PRIMARY KEY, provider TEXT NOT NULL, config TEXT NOT NULL,
+           bootstrappedAt INTEGER, bootstrapState TEXT, at INTEGER NOT NULL) STRICT;
+         CREATE TABLE sandbox_v_meta (k TEXT PRIMARY KEY, v TEXT NOT NULL) STRICT;",
+    ),
 ];
 
 fn topics(_: &Row) -> Vec<String> {
@@ -103,6 +111,7 @@ pub fn install(store: &Store) -> Result<Shared> {
     store.migrate("sandbox_view", MIGRATIONS).map_err(store_err)?;
     store.define_entity(LAUNCH).map_err(store_err)?;
     store.define_entity(SIGNIN).map_err(store_err)?;
+    crate::dest::install(store).map_err(store_err)?;
     Ok(Arc::new(Launches { store: store.clone(), running: Mutex::default() }))
 }
 
@@ -185,8 +194,24 @@ async fn update(l: &Launches, id: &str, fields: Value) {
     put(l, row).await;
 }
 
+/// `/sandbox @aws-work fix it`: a prompt that names its destination first (New task, the TUI, an agent's tool all say it
+/// the same way) has it taken out and set, unless the launch names one already.
+pub(crate) fn named(a: &mut api::LaunchArgs) -> Result<()> {
+    if a.destination.is_none()
+        && let Some((name, rest)) = core::dest::at_destination(&a.prompt)
+    {
+        if rest.is_empty() {
+            return Err(WireError::invalid("say what the task is"));
+        }
+        let (name, rest) = (name.to_owned(), rest.to_owned());
+        a.destination = Some(name);
+        a.prompt = rest;
+    }
+    Ok(())
+}
+
 /// `sandbox.start`: the row now, the launch behind it.
-pub async fn start(ctx: &Ctx, l: &Shared, a: api::StartArgs) -> Result<api::Empty> {
+pub async fn start(ctx: &Ctx, l: &Shared, mut a: api::StartArgs) -> Result<api::Empty> {
     if !valid_id(&a.id) {
         return Err(WireError::invalid("a launch's id is 1–64 letters, digits, - or _"));
     }
@@ -197,6 +222,7 @@ pub async fn start(ctx: &Ctx, l: &Shared, a: api::StartArgs) -> Result<api::Empt
         // the same launch asked again (a retried request): it's under way already
         return Ok(api::Empty {});
     }
+    named(&mut a.launch)?;
     let args = serde_json::to_value(&a.launch).map_err(|e| WireError::internal(e.to_string()))?;
     let row = json!({
         "id": a.id, "title": title_of(&a.launch), "state": "preparing", "step": "make", "error": null,
@@ -287,7 +313,19 @@ fn spawn_run(ctx: &Ctx, l: &Shared, id: String, a: api::LaunchArgs) {
 async fn run(ctx: &Ctx, l: &Shared, id: &str, a: &api::LaunchArgs) {
     let call = ctx.root_call();
     // Claude's sign-in for sandboxes first: the row says so and offers it, then goes on by itself
-    match make::logins(ctx, &call).await {
+    let logins = async {
+        let at = make::pick(ctx, &call, a.destination.as_deref()).await?;
+        // where it goes, on its row from here (the default one too): its page says "on aws-work", not "on the grid". The
+        // grid's launches stay as they were (ADR-0192: switched off, nothing changes)
+        if let core::dest::Pick::Dest(name) = &at
+            && a.destination.as_deref() != Some(name.as_str())
+        {
+            let args = api::LaunchArgs { destination: Some(name.clone()), ..a.clone() };
+            update(l, id, json!({ "args": args })).await;
+        }
+        make::logins(ctx, &call, &at).await
+    };
+    match logins.await {
         Ok(logins) => {
             if let Err(why) = core::may_start(a.agent.as_deref().unwrap_or_default(), &logins) {
                 update(l, id, json!({ "state": "signin", "step": "", "error": why })).await;
