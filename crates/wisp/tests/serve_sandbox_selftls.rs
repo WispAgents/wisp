@@ -6,7 +6,7 @@
 mod common;
 
 use std::io::BufRead as _;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::time::Duration;
 
 use serde_json::json;
@@ -22,13 +22,8 @@ async fn a_self_tls_sandbox_is_reached_by_its_pin_and_by_no_other_certificate() 
     let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
     let nonce = [5u8; 32];
     let hex = wisp_cloudsign::hex;
-    let mut cmd = Command::new(env!("CARGO_BIN_EXE_wisp"));
-    common::isolate(&mut cmd, &dir);
-    for (k, _) in std::env::vars().filter(|(k, _)| k.starts_with("WISP_")) {
-        cmd.env_remove(k);
-    }
+    let mut cmd = common::serve_command(&dir);
     let mut child = cmd
-        .arg("serve")
         .env("WISP_HOME", dir.join("box"))
         .env("WISP_HOST", "127.0.0.1")
         .env("WISP_PORT", port.to_string())
@@ -95,13 +90,8 @@ async fn a_self_tls_sandbox_is_reached_by_its_pin_and_by_no_other_certificate() 
 #[test]
 fn a_sandbox_wisp_with_no_claim_refuses_to_start() {
     let dir = common::temp("serve-noclaim");
-    let mut cmd = Command::new(env!("CARGO_BIN_EXE_wisp"));
-    common::isolate(&mut cmd, &dir);
-    for (k, _) in std::env::vars().filter(|(k, _)| k.starts_with("WISP_")) {
-        cmd.env_remove(k);
-    }
+    let mut cmd = common::serve_command(&dir);
     let out = cmd
-        .arg("serve")
         .env("WISP_HOME", dir.join("box"))
         .env("WISP_HOST", "127.0.0.1")
         .env("WISP_PORT", "0")

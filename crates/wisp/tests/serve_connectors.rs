@@ -415,7 +415,12 @@ async fn no_harness_gets_a_secret_or_its_wisp_token_on_its_command_line_audit_i_
         ("antigravity", "agy"),
     ] {
         run(&api, &dir, agent, "edits").await;
-        let r = common::records(&rec.join(format!("{bin}.jsonl"))).last().cloned().unwrap_or_else(|| panic!("{agent}: a run"));
+        // the run's record, not a probe's that came after it (agy's `-p /usage`, read for its limits)
+        let r = common::records(&rec.join(format!("{bin}.jsonl")))
+            .into_iter()
+            .rev()
+            .find(|r| !common::argv(r).iter().any(|a| a == "/usage"))
+            .unwrap_or_else(|| panic!("{agent}: a run"));
         let argv = common::argv(&r).join(" ");
         assert!(!argv.contains("argv-SECRET-tok-913"), "{agent}: the connector's secret on argv: {argv}");
         // the header may be named (codex reads its value from a variable: `x-wisp-token="WISP_MCP_…"`), never given one
@@ -439,6 +444,20 @@ async fn no_harness_gets_a_secret_or_its_wisp_token_on_its_command_line_audit_i_
                 }
                 assert!(!Path::new(&path).exists(), "{agent}: its config file is removed when the run ends: {path}");
             }
+        }
+        // Antigravity's servers are a plugin in the run's own folder (`--add-dir <it>`): there for the run, gone after
+        if agent == "antigravity" {
+            assert!(!token.is_empty(), "antigravity: wisp's server, with the run's token, in its plugin's mcp_config.json: {argv}");
+            let argv = common::argv(&r);
+            let i = argv.iter().position(|a| a == "--add-dir").expect("antigravity: --add-dir the plugin's folder");
+            let path = argv[i + 1].clone();
+            for _ in 0..100 {
+                if !Path::new(&path).exists() {
+                    break;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+            }
+            assert!(!Path::new(&path).exists(), "antigravity: its plugin folder is removed when the run ends: {path}");
         }
     }
     // the token Claude's run had reached its MCP calls all the same (from the file)

@@ -14,7 +14,7 @@ import { followStayConnected, type StayConnected } from './stay.ts';
 import { followSshSwitch, type SshSwitch } from './ssh-switch.ts';
 import { loadAccounts, sleepOn, tokenKey } from './cloud.ts';
 import { computerGroups } from './computer-groups.ts';
-import { peerMap } from './peers.ts';
+import { peerMap, sandboxesOf } from './peers.ts';
 import type { StorageLike } from './migrate.ts';
 import type { CloudDeps } from './ui/Cloud.tsx';
 import type { ShareWindow } from './share-in.ts';
@@ -111,6 +111,8 @@ export async function startPhoneApp(o: PhoneAppOptions): Promise<PhoneApp> {
       ...(ready && { tasksReady: ready }),
       computerGroups: groups,
       watchOnlyHome: true,
+      // the sandboxes the Current computer keeps: a `/sandbox` task started here runs on its own peer (ADR-0192)
+      watchWithHome: (home) => sandboxesOf(client, home),
       // *Show tasks from* a computer opens it, as its row in Computers does: Current (and the list with it) moves once it
       // connects, the bar says it's opening meanwhile (R2-05)
       ...(launcher && {

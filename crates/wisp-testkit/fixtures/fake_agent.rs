@@ -218,8 +218,16 @@ fn live_of(file: &str, pid: u32) -> std::path::PathBuf {
 
 /// The MCP config the run was given (ADR-0116): read from the file `--mcp-config <path>` (Claude) or
 /// `--additional-mcp-config @<path>` (Copilot) names, while it's there (the runtime removes it when the run ends), or the
-/// JSON itself when it was given inline.
+/// JSON itself when it was given inline; Antigravity's from the plugin in a folder `--add-dir` names
+/// (`.agents/plugins/wisp/mcp_config.json`).
 fn mcp_config(argv: &[String]) -> Value {
+    let plugin = argv
+        .windows(2)
+        .filter(|w| w[0] == "--add-dir")
+        .find_map(|w| std::fs::read_to_string(std::path::Path::new(&w[1]).join(".agents/plugins/wisp/mcp_config.json")).ok());
+    if let Some(text) = plugin {
+        return serde_json::from_str(&text).unwrap_or(Value::Null);
+    }
     let Some(i) = argv.iter().position(|a| a == "--mcp-config" || a == "--additional-mcp-config") else { return Value::Null };
     let Some(v) = argv.get(i + 1) else { return Value::Null };
     let text =

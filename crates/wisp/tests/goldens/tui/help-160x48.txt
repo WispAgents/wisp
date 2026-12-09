@@ -16,6 +16,8 @@
                           │   /                       search: ↑ ↓ between the matches, Enter opens one                               │
                           │   s                       stop the running task (asks first)                                             │
                           │   e                       mark the task done · a done one: reopen it                                     │
+                          │   K J  Alt-↑ ↓            move the task up or down (Needs you, Working, Scheduled, For later)            │
+                          │   T  U                    move the task to top of its section · reset its order                          │
                           │                                                                                                          │
                           │ THE TASK                                                                                                 │
                           │   i  Enter                write (the composer)                                                           │
@@ -40,9 +42,7 @@
                           │   ↑                       history, in an empty box                                                       │
                           │   Ctrl-E  Ctrl-A          edit in $EDITOR · New task: the next agent (Auto, each harness)                │
                           │   Alt-↑  Alt-↓  Ctrl-S    reorder the queued follow-up · send it now                                     │
-                          │   Esc                     leave the composer (never stops the task: s does, and asks first)              │
-                          │                                                                                                          │
-                          │ VIEWS                                                                                                    │────────────────────────╮
-                          ╰──────────────────────────────────────────────────────────────────────────────────────────────── ↓ 3 more ╯                        │
+                          │   Esc                     leave the composer (never stops the task: s does, and asks first)              │────────────────────────╮
+                          ╰──────────────────────────────────────────────────────────────────────────────────────────────── ↓ 5 more ╯                        │
                                   │ ╰─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
   auto   codex · gpt-5                                                                                                           ● live   ? keys  ^K go  q quit

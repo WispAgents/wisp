@@ -1,0 +1,15 @@
+[package]
+name = "wisp-sandbox-sbx-core"
+description = "wisp.sandbox-sbx pure logic, sans-IO: the sbx argv (nothing secret in it), the script that puts this wisp in a sandbox, sbx ls and inspect read back (ADR-0192, Docker Sandboxes)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde_json.workspace = true
+wisp-sandbox-api.workspace = true
+
+[lints]
+workspace = true

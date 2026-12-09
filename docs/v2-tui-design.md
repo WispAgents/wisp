@@ -7,8 +7,9 @@ words), never a copy of their screens. It mirrors the GUI (ADR-0024): anything t
 
 ## Layout
 - **Three zones, resizable:** sessions sidebar (the GUI list's sections and order, shell-list `sections.ts`: Pinned,
-  Needs you, Shipping, Working, Scheduled, For later, Done and Archived folded; one project or all, one computer at a
-  time, switched by Ctrl-K `/project` and `/machine`; Repo tab for `.wisp/` projects), the task (transcript), and a side pane that toggles (changes / files / terminal /
+  Needs you, Shipping, Working, Scheduled, For later, Done and Archived folded; one project or all, one computer or All
+  computers (every linked machine's list in one, commands routed to each task's machine), switched by Ctrl-K
+  `/project` and `/machine`; Repo tab for `.wisp/` projects), the task (transcript), and a side pane that toggles (changes / files / terminal /
   setup). Collapses to one zone under 100 columns; works at 80×24.
 - **Status bar:** harness + model + effort, mode (plan / edits / auto, cycled with Shift-Tab), machine (`--on`),
   tokens and cost of the turn, budget hold, branch, connection state.

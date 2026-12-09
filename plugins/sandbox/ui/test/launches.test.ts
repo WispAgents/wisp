@@ -14,6 +14,12 @@ describe('a /sandbox launch', () => {
     expect(stepsOf(undefined).map((s) => s.status)).toEqual(['current', 'pending', 'pending', 'pending']);
     expect(stepsOf(row({ step: 'start', state: 'started' })).map((s) => s.status)).toEqual(['done', 'done', 'done', 'done']);
   });
+  // ADR-0192: a launch to one of the user's own destinations said "Making your sandbox on the grid"
+  it('names the destination it is made on, and the grid for one going there', () => {
+    expect(stepsOf(row({ args: { destination: 'sbx' } }))[0]?.title).toBe('sandbox.step.make.at');
+    expect(stepsOf(row({ args: { destination: 'grid' } }))[0]?.title).toBe('sandbox.step.make');
+    expect(stepsOf(row({}))[0]?.title).toBe('sandbox.step.make');
+  });
   // SBX-7: a failed .wisp/sandbox.sh was never shown; the page shows what it said before it opens the task
   it('says what a failed setup said once the task started, and nothing for one that worked', () => {
     expect(setupFailed(row({ state: 'started', setup: { ok: false, tail: 'npm ERR!' } }))).toBe('npm ERR!');

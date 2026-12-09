@@ -1,7 +1,7 @@
 //! wisp.antigravity: the Antigravity CLI (`agy`) as a module of wisp.runtime (`runtime.harness@1`).
 //!
-//! What it contributes (v1 adapters/antigravity.js): the CLI's description (no ask tool: agy reads
-//! MCP servers only from its own config), `detect` (`WISP_ANTIGRAVITY_BIN` or `agy` on PATH; `agy
+//! What it contributes (v1 adapters/antigravity.js): the CLI's description (wisp's tools as `ask_user`, `delegate`…: the
+//! run's MCP servers go in a plugin of its own that agy loads from `--add-dir {tmp}`), `detect` (`WISP_ANTIGRAVITY_BIN` or `agy` on PATH; `agy
 //! models`; its efforts from `--help`), the launch (the prompt as one stream-json `user` event), a
 //! driver over `wisp-antigravity-core`'s parser with the file tracker on, and the resume command.
 
@@ -11,14 +11,14 @@ pub mod sessions;
 use std::sync::{Arc, Mutex};
 
 use serde_json::json;
-use wisp_antigravity_core::{AgyParser, args, effort_in_id, list_models, stdin_event};
+use wisp_antigravity_core::{AgyParser, PLUGIN_DIR, args, effort_in_id, list_models, mcp_config, plugin_json, stdin_event};
 use wisp_harness_kit::RunPaths;
 use wisp_harness_kit::detect::{help_efforts, version_in};
 use wisp_harness_kit::protocol::{FileNote, attachment_note};
 use wisp_kernel::{BoxFuture, Manifest, Plugin, Result, Setup};
 use wisp_runtime_api::harness::{
-    ExecReq, HarnessFound, HarnessInfo, HarnessLogin, HarnessModel, HarnessRun, HarnessSys, Launch, ResumeCommand, ResumeOptions,
-    RunDriver, SetupTip, Stdin,
+    ExecReq, HarnessFound, HarnessInfo, HarnessLogin, HarnessModel, HarnessRun, HarnessSys, Launch, LaunchFile, ResumeCommand,
+    ResumeOptions, RunDriver, SetupTip, Stdin,
 };
 use wisp_runtime_api::model::Mode;
 use wisp_runtime_api::{HARNESS, Harness};
@@ -37,6 +37,8 @@ pub fn info() -> HarnessInfo {
             resolves: None,
         }],
         efforts: ["low", "medium", "high"].map(str::to_owned).to_vec(),
+        // agy calls an MCP tool by its bare name (`call_mcp_tool` with `ToolName`): `delegate`, `wisp_tag`… beside it
+        ask_tool: Some("ask_user".into()),
         ..HarnessInfo::default()
     }
 }
@@ -64,12 +66,25 @@ pub fn launch(run: &HarnessRun, bin: &str) -> Launch {
     let notes: Vec<FileNote> =
         with_path.iter().map(|a| FileNote { path: a.path.clone().unwrap_or_default(), mime: a.mime.clone(), size: a.size }).collect();
     let content = format!("{}{}", run.prompt, attachment_note(&notes, None));
+    let mut a = args(mode(run.mode), &run.model, &run.effort, run.resume_id.as_deref(), &dirs);
+    // the MCP servers in a plugin of the run's own (0600 files in its 0700 folder), never on argv or in the user's agy
+    // config (ADR-0116): agy loads `.agents/plugins/wisp/` from a workspace folder, and `{tmp}` becomes one
+    let files = if run.mcp_servers.is_empty() {
+        Vec::new()
+    } else {
+        a.extend(["--add-dir".into(), "{tmp}".into()]);
+        vec![
+            LaunchFile { path: format!("{PLUGIN_DIR}/plugin.json"), contents: plugin_json() },
+            LaunchFile { path: format!("{PLUGIN_DIR}/mcp_config.json"), contents: mcp_config(&run.mcp_servers) },
+        ]
+    };
     Launch {
         program: bin.to_owned(),
-        args: args(mode(run.mode), &run.model, &run.effort, run.resume_id.as_deref(), &dirs),
+        args: a,
         cwd: run.cwd.clone(),
         // closing stdin ends the session once that turn's result is out
         stdin: Stdin::Bytes(stdin_event(&content).into_bytes()),
+        files,
         ..Launch::default()
     }
 }
@@ -308,6 +323,24 @@ mod tests {
     #[test]
     fn manifest_is_valid() {
         assert_eq!(AntigravityPlugin.manifest().id, "wisp.antigravity");
+    }
+
+    /// Antigravity runs got none of wisp's tools (no `delegate`, no `ask_user`): agy takes no MCP server by flag. The run's
+    /// servers are now a plugin in its private folder, which `--add-dir {tmp}` makes a workspace folder agy loads.
+    #[test]
+    fn the_runs_mcp_servers_go_in_a_plugin_it_adds_as_a_folder() {
+        assert_eq!(info().ask_tool.as_deref(), Some("ask_user"));
+        let mut run = HarnessRun { prompt: "p".into(), cwd: "/w".into(), ..HarnessRun::default() };
+        let bare = launch(&run, "agy");
+        assert!(bare.files.is_empty() && !bare.args.iter().any(|a| a.contains("{tmp}")), "no servers, no plugin");
+        run.mcp_servers
+            .insert("wisp".into(), json!({ "type": "http", "url": "http://x/api/mcp", "headers": { "x-wisp-token": "tok-SECRET" } }));
+        let l = launch(&run, "agy");
+        assert!(l.args.windows(2).any(|w| w == ["--add-dir", "{tmp}"]));
+        let paths: Vec<&str> = l.files.iter().map(|f| f.path.as_str()).collect();
+        assert_eq!(paths, [".agents/plugins/wisp/plugin.json", ".agents/plugins/wisp/mcp_config.json"]);
+        assert!(l.files[1].contents.contains("tok-SECRET"));
+        assert!(!l.args.iter().any(|a| a.contains("tok-SECRET")), "the token never on argv (ADR-0116)");
     }
 
     #[test]

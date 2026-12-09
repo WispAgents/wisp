@@ -300,7 +300,8 @@ function FeedRow(props: ListRowProps & { readonly partName: PartName }): JSX.Ele
       aria-pressed={props.picked}
       onClick={open}
       onKeyDown={(e) => {
-        if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return;
+        props.reorder?.onKeyDown?.(e);
+        if (e.defaultPrevented || e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return;
         e.preventDefault();
         open(new MouseEvent('click'));
       }}

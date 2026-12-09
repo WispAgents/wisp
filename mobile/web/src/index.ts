@@ -6,7 +6,7 @@ export { capacitorBridge, exposePlugins, hostKeyRefused, PLUGIN } from './bridge
 export type { CapacitorLike, Computer, ComputerPatch, GridComputer, NativeBridge, NewComputer, Reached, SshComputer, TunnelEvent, TunnelState } from './bridge.ts';
 export { bridgeTransport, gridAsleep } from './transport.ts';
 export type { BridgeTransportOptions } from './transport.ts';
-export { followComputers, peerConfig, peerOf, phonePeers, PHONE } from './peers.ts';
+export { followComputers, followSandboxes, peerConfig, peerOf, phonePeers, PHONE } from './peers.ts';
 export type { PhonePeersOptions } from './peers.ts';
 export { fromV1, migrateV1 } from './migrate.ts';
 export { fromPairingCode } from './pair.ts';

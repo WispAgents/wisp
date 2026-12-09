@@ -31,8 +31,14 @@ function Row(props: { readonly step: Step; readonly index: number }): JSX.Elemen
       setAsking(false);
       runner?.go();
     } else {
-      ctx.reply?.(s.reply ?? s.label);
+      const out = ctx.reply?.(s.reply ?? s.label);
       setSent(true);
+      if (out && typeof (out as PromiseLike<unknown>).then === 'function') {
+        void Promise.resolve(out).then(
+          (ok) => ok === false && setSent(false),
+          () => setSent(false),
+        );
+      }
     }
   };
   return (

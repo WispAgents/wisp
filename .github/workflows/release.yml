@@ -513,6 +513,19 @@ jobs:
           gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false "${latest[@]}"
           echo "https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG" >> "$GITHUB_STEP_SUMMARY"
 
+  # wisp for Chrome on the Chrome Web Store (chrome.yml, ADR-0193), once the release people install is out, so
+  # the store's extension never asks for a wisp that isn't published yet. An unchanged extension isn't uploaded. Not
+  # for a beta: the store has one channel, the one most people's wisp is on (an alpha ships as stable does).
+  chrome:
+    needs: [plan, publish]
+    if: ${{ !cancelled() && needs.publish.result == 'success' && needs.plan.outputs.prerelease != 'true' }}
+    permissions:
+      contents: write
+    uses: ./.github/workflows/chrome.yml
+    with:
+      release_tag: v${{ needs.plan.outputs.version }}
+    secrets: inherit
+
   # The rolling `nightly` release: its downloads are replaced first, then its tag moves to the
   # commit and its title names the version, which is what the app's updater reads. Its download
   # links (releases/download/nightly/<name>) never change.
