@@ -90,7 +90,9 @@ test('a_setting_opens_the_pane_that_draws_its_row_whoever_declares_it', () => {
   expect(settingTarget({ key: 'terminal.command', owner: 'wisp.terminal' }, panes)).toEqual({ pane: 'all', filter: 'terminal.command' });
   // runtime.keepRunning (ADR-0183) is drawn by General, beside Watch agents work
   expect(settingTarget({ key: 'runtime.keepRunning', owner: 'wisp.runtime' }, panes)).toEqual({ pane: 'general' });
-  expect(PANE_OF_KEY.size).toBe(21);
+  // worktrees.makeAhead (ADR-0198) too, beside it
+  expect(settingTarget({ key: 'worktrees.makeAhead', owner: 'wisp.worktrees' }, panes)).toEqual({ pane: 'general' });
+  expect(PANE_OF_KEY.size).toBe(22);
 });
 
 // doc924a review: a hit that lands on Agents lights its row too: a harness detail row by the key Agents puts on it

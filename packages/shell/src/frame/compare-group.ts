@@ -2,7 +2,7 @@
 // entity key (`<peer>:<id>`, from the overlay URL) while `entities.list` rows carry bare ids on a real peer (keyed in
 // the mock): both resolve, and the rows come back keyed, as navigation, watches and commands need (audit B #3). Pure.
 import { sessionKey } from './rows-view.ts';
-import { runOrder } from './trial.ts';
+import { runOrder } from './trial-compare.ts';
 
 const bare = (id: string): string => id.slice(id.indexOf(':') + 1);
 

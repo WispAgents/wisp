@@ -27,6 +27,57 @@ async fn after_add(st: &Arc<State>, ctx: &Ctx, call: &Call, wt: &api::Worktree, 
     Ok(())
 }
 
+/// `worktrees.warm`: the project's remote fetched behind, and its worktree made ahead (ADR-0198) when asked.
+async fn warm(st: &Arc<State>, ctx: &Ctx, call: Call, args: api::WarmArgs) -> WireResult<()> {
+    let mine = crate::source::my_project(ctx, &call, &args.path).await?;
+    let (e, _, _) = st.parts(ctx).await?;
+    let ahead = args.ahead && ctx.setting(crate::ahead::MAKE_AHEAD).as_ref().and_then(serde_json::Value::as_bool) == Some(true);
+    let (st2, ctx2, path) = (st.clone(), ctx.clone(), mine.to_string_lossy().into_owned());
+    // answered at once: the fetch goes on behind (git's own lock shares one in flight, fresh for 60 s)
+    ctx.spawn(async move {
+        if let Ok(here) = e.repo(&call, &path).await
+            && let Err(err) = here.base(&call, true).await
+        {
+            tracing::debug!(error = %err.message, "worktrees.warm: fetch");
+        }
+        if ahead {
+            make_ahead(&st2, &ctx2, &call, &path, &args.mode).await;
+        }
+    });
+    Ok(())
+}
+
+/// ADR-0198: the project's worktree made ahead, when it has none (and the one nobody took goes after `KEEP_MS`).
+async fn make_ahead(st: &Arc<State>, ctx: &Ctx, call: &Call, path: &str, mode: &str) {
+    let path = &crate::fsx::norm(path).await;
+    if !st.ahead.begin(path) {
+        return;
+    }
+    let made = async {
+        let (e, _, port) = st.parts(ctx).await.ok()?;
+        let root = e.repo(call, path).await.ok()?.info().root.clone();
+        crate::ahead::drop_left(&e, call, &root, &st.ahead.paths()).await;
+        let set = port.settings().await;
+        let hold = trust::setup_hold(&e, &set.trust, &root, set.project_ask.as_deref(), mode).await;
+        let spare = crate::ahead::make(&e, call, path, mode, hold).await?;
+        Some((e, spare))
+    }
+    .await;
+    let Some((e, spare)) = made else {
+        st.ahead.done(path, None);
+        return;
+    };
+    let made_at = spare.made_at;
+    st.ahead.done(path, Some(spare));
+    let (st, call, path) = (st.clone(), call.clone(), path.to_owned());
+    ctx.spawn(async move {
+        e.clock.sleep(crate::ahead::KEEP_MS).await;
+        if let Some(s) = st.ahead.take_if(&path, made_at) {
+            crate::ahead::drop_spare(&e, &call, &s).await;
+        }
+    });
+}
+
 pub async fn create(st: &Arc<State>, ctx: &Ctx, call: &Call, args: api::CreateArgs) -> WireResult<Option<api::Worktree>> {
     let (engine, _, port) = st.parts(ctx).await?;
     let Ok(here) = engine.repo(call, &args.cwd).await else {
@@ -40,7 +91,11 @@ pub async fn create(st: &Arc<State>, ctx: &Ctx, call: &Call, args: api::CreateAr
     } else {
         Vec::new()
     };
-    let wt = engine.create(call, &args, hold, &in_use).await?;
+    // a worktree made ahead while it was typed (ADR-0198), else a fresh one
+    let wt = match crate::ahead::claim(&engine, &st.ahead, call, &args, hold.as_ref()).await {
+        Some(w) => Some(w),
+        None => engine.create(call, &args, hold, &in_use).await?,
+    };
     if let Some(w) = &wt {
         after_add(st, ctx, call, w, &args.session_id).await?;
     }
@@ -124,19 +179,7 @@ pub fn view_last(s: &mut Setup, st: &Arc<State>) {
 
 pub fn register(s: &mut Setup, st: &Arc<State>) {
     handle!(s, st, api::Create, |st, ctx, call, args| create(&st, &ctx, &call, args).await);
-    handle!(s, st, api::Warm, |st, ctx, call, args| {
-        let mine = crate::source::my_project(&ctx, &call, &args.path).await?;
-        let (e, _, _) = st.parts(&ctx).await?;
-        // answered at once: the fetch goes on behind (git's own lock shares one in flight, fresh for 60 s)
-        ctx.spawn(async move {
-            if let Ok(here) = e.repo(&call, &mine.to_string_lossy()).await
-                && let Err(err) = here.base(&call, true).await
-            {
-                tracing::debug!(error = %err.message, "worktrees.warm: fetch");
-            }
-        });
-        Ok(())
-    });
+    handle!(s, st, api::Warm, |st, ctx, call, args| warm(&st, &ctx, call, args).await);
     handle!(s, st, api::Ensure, |st, ctx, call, args| {
         let (e, _, _) = st.parts(&ctx).await?;
         Ok(e.ensure(&call, &args.worktree).await?)

@@ -7,6 +7,7 @@
 //! resources: data-only (its tables are Settings → Worktrees' rows: checkouts, leftovers, offers, the last
 //! look; what a user sets up is its settings, `worktrees.*`, and a project's `worktree:` policy).
 
+pub mod ahead;
 pub mod archived;
 pub mod branch;
 pub mod cleanup;
@@ -117,6 +118,8 @@ pub struct State {
     pub offering: std::sync::atomic::AtomicU32,
     /// turns about to start in a worktree made again from the base (task, turn) → the line they get (ADR-0131)
     fresh: std::sync::Mutex<std::collections::HashMap<(String, String), String>>,
+    /// the worktrees made ahead while a task is typed (ADR-0198)
+    pub ahead: Arc<ahead::Ahead>,
 }
 
 impl std::fmt::Debug for State {
@@ -142,6 +145,7 @@ impl State {
             offers: tokio::sync::Mutex::new(Vec::new()),
             offering: 0.into(),
             fresh: std::sync::Mutex::default(),
+            ahead: Arc::default(),
         })
     }
 
@@ -155,6 +159,7 @@ impl State {
             offers: tokio::sync::Mutex::new(Vec::new()),
             offering: 0.into(),
             fresh: std::sync::Mutex::default(),
+            ahead: Arc::default(),
         })
     }
 
