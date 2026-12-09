@@ -46,6 +46,8 @@
   [data-kit='usage-row'][data-cols='3'] { --k-cols: 3; }
   [data-kit='usage-row'][data-head] { min-height: 0; padding-block: var(--space-2); border-top: 0; font-size: var(--fs-xs); color: var(--muted); }
   [data-kit='usage-row'][data-busy] { opacity: 0.55; }
+  /* a row at work grows with its parts under it: its numbers and actions stay on the title's line */
+  [data-kit='usage-row'][data-open] { align-items: start; }
   [data-kit='usage-who'] { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
   [data-kit='usage-title'] { font-size: var(--fs-md); font-weight: var(--fw-medium); color: var(--ink); }
   [data-kit='usage-title'][data-mono] { font-family: var(--mono); font-size: var(--fs-sm); font-weight: var(--fw-regular); }
@@ -53,6 +55,19 @@
   [data-kit='usage-open']:hover [data-kit='usage-title'] { color: var(--accent-ink); text-decoration: underline; }
   [data-kit='usage-open']:focus-visible { outline: var(--size-ring) solid var(--accent); outline-offset: var(--space-1); }
   [data-kit='usage-sub'] { font-size: var(--fs-xs); color: var(--muted); }
+  /* a row at work: its spinner before the title, in the line's box (no jump when it comes or goes) */
+  [data-kit='usage-working'] { display: inline-flex; align-items: center; gap: var(--space-3); min-width: 0; }
+  [data-kit='usage-working'] > [data-kit='usage-title'] { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  [data-kit='spinner'][data-in='usage'] { position: static; margin: 0; flex: none; width: var(--size-icon-sm); height: var(--size-icon-sm); color: var(--accent); }
+  /* UsageSteps: the row's parts as they go */
+  [data-kit='usage-steps'] { display: flex; flex-direction: column; gap: var(--space-1); margin: var(--space-2) 0 0; padding: 0; list-style: none; }
+  [data-kit='usage-step'] { display: flex; align-items: center; gap: var(--space-3); min-width: 0; font-size: var(--fs-xs); color: var(--muted); white-space: nowrap; }
+  [data-kit='usage-step-mark'] { display: inline-flex; align-items: center; justify-content: center; flex: none; width: var(--size-icon-sm); height: var(--size-icon-sm); }
+  [data-kit='usage-step-label'] { overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+  [data-kit='usage-step'][data-state='now'] { color: var(--ink); }
+  [data-kit='usage-step'][data-state='done'] { color: var(--faint); }
+  [data-kit='usage-step'][data-state='done'] [data-kit='usage-step-label'] { text-decoration: line-through; }
+  [data-kit='usage-step'][data-state='done'] [data-kit='usage-step-mark'] { color: var(--good); }
   [data-kit='usage-cell'] { text-align: end; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   [data-kit='usage-actions'] { display: flex; flex-wrap: nowrap; align-items: center; justify-content: flex-end; gap: var(--space-3); }
 

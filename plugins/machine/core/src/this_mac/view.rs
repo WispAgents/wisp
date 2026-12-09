@@ -133,6 +133,9 @@ pub fn settle_res<S: std::hash::BuildHasher>(rows: &BTreeMap<String, Usage>, res
     changed
 }
 
+/// A reclaim group as it's gathered: its kind, its ids, its bytes, and its folders by size.
+type Group = (&'static str, Vec<String>, u64, Vec<(u64, Value)>);
+
 /// Groups of folders Clean up can take, each a list for `POST /worktrees/clean`: the build output of every folder no
 /// task is working in (ADR-0144: `target/`, `node_modules/`, … go, the folders and their changes stay; its `leftovers`
 /// are the left-over folders' names), then merged or closed PRs, Done tasks, finished crew jobs, and leftover folders
@@ -158,8 +161,9 @@ pub fn reclaim(wt: Option<&WtView>, task: &dyn Fn(&str) -> Option<TaskInfo>) -> 
     }
     folders.sort_by_key(|f| std::cmp::Reverse(f.0));
     let rest_item = |it: &WtItem| it.size.unwrap_or(0).saturating_sub(if it.busy { 0 } else { it.build.unwrap_or(0) });
-    let mut groups: [(&str, Vec<String>, u64); 4] =
-        [("merged", vec![], 0), ("done", vec![], 0), ("crew", vec![], 0), ("leftover", vec![], 0)];
+    // each group: its kind, its ids, its bytes, and its folders (Remove ticks them off one by one: `cleaning`)
+    let mut groups: [Group; 4] =
+        [("merged", vec![], 0, vec![]), ("done", vec![], 0, vec![]), ("crew", vec![], 0, vec![]), ("leftover", vec![], 0, vec![])];
     for it in wt.items.iter().filter(|it| it.idle) {
         let Some(s) = task(&it.id) else { continue };
         let i = if s.facts.pr_closed {
@@ -171,13 +175,18 @@ pub fn reclaim(wt: Option<&WtView>, task: &dyn Fn(&str) -> Option<TaskInfo>) -> 
         } else {
             continue;
         };
+        let bytes = rest_item(it);
+        let title = Some(s.title).filter(|t| !t.is_empty()).unwrap_or_else(|| it.id.clone());
         groups[i].1.push(it.id.clone());
-        groups[i].2 += rest_item(it);
+        groups[i].2 += bytes;
+        groups[i].3.push((bytes, serde_json::json!({ "id": it.id, "title": title, "bytes": bytes })));
     }
     // a leftover that holds work of its own, or wasn't read, is for Settings → Worktrees, by hand
     for l in wt.leftovers.iter().filter(|l| l.only == Some(0)) {
+        let bytes = l.size.unwrap_or(0).saturating_sub(l.build.unwrap_or(0));
         groups[3].1.push(l.name.clone());
-        groups[3].2 += l.size.unwrap_or(0).saturating_sub(l.build.unwrap_or(0));
+        groups[3].2 += bytes;
+        groups[3].3.push((bytes, serde_json::json!({ "id": l.name, "title": l.name, "bytes": bytes })));
     }
     let (ids, lefts, bytes) = build;
     let first = (!ids.is_empty() || !lefts.is_empty()).then(|| {
@@ -189,12 +198,11 @@ pub fn reclaim(wt: Option<&WtView>, task: &dyn Fn(&str) -> Option<TaskInfo>) -> 
     });
     first
         .into_iter()
-        .chain(groups.into_iter().filter(|g| !g.1.is_empty()).map(|(kind, ids, bytes)| ReclaimGroup {
-            kind: kind.to_owned(),
-            count: u32::try_from(ids.len()).unwrap_or(u32::MAX),
-            bytes,
-            ids,
-            extra: Map::new(),
+        .chain(groups.into_iter().filter(|g| !g.1.is_empty()).map(|(kind, ids, bytes, mut list)| {
+            list.sort_by_key(|f| std::cmp::Reverse(f.0));
+            let mut extra = Map::new();
+            extra.insert("folders".into(), Value::Array(list.into_iter().map(|(_, v)| v).collect()));
+            ReclaimGroup { kind: kind.to_owned(), count: u32::try_from(ids.len()).unwrap_or(u32::MAX), bytes, ids, extra }
         }))
         .collect()
 }
@@ -391,6 +399,29 @@ mod reclaim_tests {
         assert_eq!(g[0].extra["folders"][1]["leftover"], true, "biggest first: the task's 8 GB, then the leftover's 1 GB");
         let total: u64 = g.iter().map(|x| x.bytes).sum();
         assert_eq!(total, 13 * GB, "everything but the running task's folder");
+    }
+
+    /// Free up space's Remove ticks a group's folders off one by one: each group names its folders, biggest first, by
+    /// the task's title (its id when untitled) or the leftover's name, with what each frees.
+    #[test]
+    fn each_group_lists_its_folders_biggest_first_with_their_names_and_sizes() {
+        let wt = WtView {
+            items: vec![
+                WtItem { id: "a".into(), idle: true, size: Some(2 * GB), busy: false, build: None },
+                WtItem { id: "b".into(), idle: true, size: Some(5 * GB), busy: false, build: None },
+            ],
+            leftovers: vec![WtLeftover { name: "wisp-old".into(), size: Some(3 * GB), only: Some(0), build: None }],
+            ..WtView::default()
+        };
+        let g =
+            reclaim(Some(&wt), &|id| Some(TaskInfo { title: if id == "a" { "Fix the list".into() } else { String::new() }, ..done(id) }));
+        assert_eq!(g[0].kind, "done");
+        assert_eq!(
+            g[0].extra["folders"],
+            serde_json::json!([{ "id": "b", "title": "b", "bytes": 5 * GB }, { "id": "a", "title": "Fix the list", "bytes": 2 * GB }])
+        );
+        assert_eq!(g[1].kind, "leftover");
+        assert_eq!(g[1].extra["folders"], serde_json::json!([{ "id": "wisp-old", "title": "wisp-old", "bytes": 3 * GB }]));
     }
 }
 

@@ -46,8 +46,12 @@ By the OS wisp runs on, not the browser's (a phone looks at the computer): **Thi
 4. **Free up space**: the reclaim groups as recommendations, safest first: merged or closed PRs, Done
    tasks, finished crew jobs, then folders no task knows. **Review** opens Settings → Worktrees (the
    *Left over* filter for the last); **Remove** sends the group's ids to `POST /worktrees/clean`
-   (`leftovers` for the last, which asks first and is marked danger). A line says what the automatic
-   cleanup does by itself next.
+   (`leftovers` for the last, which asks first and is marked danger). The row then stays and lists its folders
+   (`UsageSteps`, biggest first, the order the clean-up takes them): each ticked off as it goes, a spinner on the
+   one going now, at most six lines with *+ n more*; its line says *n to go · size left*. When it ends it says
+   *Freed size · n folders* (and how many stayed, taken back by a task) for 3 s, then leaves. The progress is the
+   worktrees clean-up's own (`worktrees.cleaning`, copied into the snapshot's `cleaning`). A line says what the
+   automatic cleanup does by itself next.
 5. **Automations**: *Waiting for memory: 12% free, needs 20%*, *Automations paused until 20:00* or *Running as
    usual*. **Pause automations ▾** (For 1 hour, Until tomorrow 8:00, Pick a time…) or **Resume now**,
    at once, then `POST /automations/pause {until}` (0 resumes). The limits in one line, with

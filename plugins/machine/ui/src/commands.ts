@@ -39,8 +39,6 @@ function pauseOps(base: EntityReader, peer: PeerId, until: number): EntityOps {
   return out;
 }
 
-const covers = (ids: readonly string[] | undefined, g: { ids?: readonly string[] }): boolean => !!ids && !!g.ids && g.ids.length > 0 && g.ids.every((i) => ids.includes(i));
-
 const sameTask = (a: string, b: string, peer: PeerId): boolean => entityKey(peer, a) === entityKey(peer, b);
 
 /** Stops one running task (its own Stop): the row goes from What's using it, and a crew row whose jobs all stopped. */
@@ -78,7 +76,8 @@ export interface MachineCommands {
   /** Stop all: one call, so the rows go in one patch and the answer (with what it couldn't stop) is one toast */
   readonly stopPids: CommandDef<{ pids: readonly number[] }, { stopped: number; refused?: number }>;
   readonly pause: CommandDef<{ until: number }>;
-  readonly clean: CommandDef<{ ids?: readonly string[]; leftovers?: readonly string[] }>;
+  /** answers how many folders it queued (0: each in use again) */
+  readonly clean: CommandDef<{ ids?: readonly string[]; leftovers?: readonly string[] }, { queued: number }>;
   /** build output only (ADR-0144): it runs in the background, a big `target/` for a minute, so each row shows
    * Removing… until it leaves the snapshot, which the peer samples again the moment the clean-up ends */
   readonly cleanBuild: CommandDef<{ ids: readonly string[]; leftovers?: readonly string[]; build: true }>;
@@ -100,12 +99,8 @@ export function machineCommands(peer: PeerId): MachineCommands {
       optimistic: (base, a) => dropFrom(base, peer, 'leftovers', (x) => x.pid !== undefined && a.pids.includes(x.pid)),
     }),
     pause: defineCommand({ id: 'machine.automations.pause', owner: () => peer, optimistic: (base, a) => pauseOps(base, peer, a.until) }),
-    clean: defineCommand({
-      id: 'worktrees.clean',
-      owner: () => peer,
-      // the group these ids make up goes (worktrees.clean takes task ids, or folder names for leftovers)
-      optimistic: (base, a) => dropFrom(base, peer, 'reclaim', (x) => (a.leftovers ? x.kind === 'leftover' : x.kind !== 'leftover' && x.kind !== 'harness' && x.kind !== 'build' && covers(a.ids, x))),
-    }),
+    // the group stays and turns into its folder list, ticked off as the clean-up goes (Space's FreeUp keeps it)
+    clean: defineCommand({ id: 'worktrees.clean', owner: () => peer, optimistic: 'none', pending: 'the Free up space row, which lists its folders as they go' }),
     cleanBuild: defineCommand({ id: 'worktrees.clean', owner: () => peer, optimistic: 'none', pending: 'the build output row, which says Removing…' }),
     harnessClean: defineCommand({ id: 'machine.harness.clean', owner: () => peer, optimistic: 'none', pending: 'the machine.harness.clean control' }),
     fix: defineCommand({ id: 'machine.fix', owner: () => peer, optimistic: 'none', pending: 'the machine.fix control' }),

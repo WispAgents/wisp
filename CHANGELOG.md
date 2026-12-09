@@ -11,6 +11,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   screen when you drag it up, from its handle or from inside it, on Android and iPhone. Full screen it has a ✕ at its
   top left to close it, and a drag down takes it back to its usual size.
 
+- **Free up space shows its folders going.** Remove on a group (merged PRs, Done tasks, crew jobs, folders no task knows) no longer makes the row vanish with only a toast: the row stays and lists its folders, ticking each one off as it goes with the one being removed now marked, and says how many are left and how much space (*3 to go · 1.2 GB left*). When it ends it says what it freed (*Freed 2.0 GB · 8 folders*), and any folder a task took back, then leaves. Settings → Worktrees' *Cleaning up: 3 of 8* no longer goes past its total when a second Remove comes in while one runs.
+
 ### Fixed
 
 - **The Terminal's last line hid under its key row, and lost its place when the panel changed size.** The key row that

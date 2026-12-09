@@ -19,7 +19,9 @@ const MIGRATIONS: &[Migration] = &[Migration::sql(
 // v1's Now line reads the CPU too ("CPU at 50% of its cores"): the guard's reading, as a share of all cores
 Migration::sql(2, "ALTER TABLE machine_load ADD COLUMN cpu REAL;"),
 // each task's folder size and build output, for the task's own Resources line
-Migration::sql(3, "ALTER TABLE machine_snapshot ADD COLUMN folders TEXT;")];
+Migration::sql(3, "ALTER TABLE machine_snapshot ADD COLUMN folders TEXT;"),
+// the worktrees clean-up under way (which folder goes now, which went): Space's Free up space ticks them off
+Migration::sql(4, "ALTER TABLE machine_snapshot ADD COLUMN cleaning TEXT;")];
 
 fn snapshot_topics(_: &Row) -> Vec<String> {
     vec![SNAPSHOT_TOPIC.into()]
@@ -49,6 +51,7 @@ pub const SNAPSHOT: EntityDef = EntityDef {
         ("reclaim", Col::Text),
         ("cleanup", Col::Text),
         ("folders", Col::Text),
+        ("cleaning", Col::Text),
     ],
     json_columns: &[
         "mem",
@@ -63,6 +66,7 @@ pub const SNAPSHOT: EntityDef = EntityDef {
         "history",
         "reclaim",
         "folders",
+        "cleaning",
     ],
     parent: None,
     seq: None,
