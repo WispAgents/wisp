@@ -1,4 +1,4 @@
-// Settings → Chat: Chat mode (replaces Full transcript) and the chat options modeled after t3code
+// Settings → Chat: Ledger mode (off by default: tasks are a chat; on, cards with an end-of-turn report) and the chat options modeled after t3code
 // (Tool calls in chat, Show thinking, Follow-up behavior, Send shortcut, Chat width, Time format).
 // wisp blocks remains an independent toggle in Settings → General so agents can still embed blocks inline.
 
@@ -6,7 +6,7 @@ import type { JSX } from 'solid-js';
 import type { PluginClient } from '@wisp/client';
 import { ChoiceSetting, SelectSetting, SettingsGroup, SwitchSetting } from '@wisp/ui';
 import { t } from '../i18n.ts';
-import { fromRow, onOff, text } from '../source.ts';
+import { fromRow, inverted, onOff, text } from '../source.ts';
 import { KEYS } from '../types.ts';
 import '../i18n/lazy.ts';
 
@@ -20,9 +20,9 @@ export default function Chat(props: { readonly client: PluginClient }): JSX.Elem
     <>
       <SettingsGroup part="settings.chat.mode">
         <SwitchSetting
-          title={t('shell-settings.chat-mode')}
-          description={t('shell-settings.chat-mode.hint')}
-          source={onOff(fromRow(props.client, KEYS.transcript), true, KEYS.transcript)}
+          title={t('shell-settings.ledger-mode')}
+          description={t('shell-settings.ledger-mode.hint')}
+          source={inverted(onOff(fromRow(props.client, KEYS.transcript), true, KEYS.transcript))}
           locked={locked}
         />
       </SettingsGroup>

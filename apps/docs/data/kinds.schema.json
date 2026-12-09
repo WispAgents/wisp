@@ -1757,7 +1757,7 @@
           "type": "string"
         },
         "settings.transcript": {
-          "description": "Chat mode: show tasks as a chat without an end-of-turn report (wisp blocks can still be used inside responses)",
+          "description": "Chat mode (on, the default) or Ledger mode (off): on, tasks show as a chat without an end-of-turn report (wisp blocks can still be used inside responses); off, as cards that each end with a report. A task's own ext[\"wisp.view\"] (chat or ledger) wins",
           "enum": [
             "on",
             "off"

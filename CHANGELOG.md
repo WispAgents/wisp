@@ -7,6 +7,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- **Ledger mode replaces the Chat mode switch.** Settings → Chat now has **Ledger mode** (cards, each turn ending with a
+  report), off by default, so tasks stay a chat unless you turn it on; your current choice carries over. The task's
+  **⋯ → Zen mode** is now **⋯ → Ledger mode** (**Ctrl+.**): it switches that one task between chat and ledger, kept on
+  the task across devices, and the agent ends its turns with or without a report to match.
 - **Polished macOS `.dmg` installer.** The disk image now opens as a compact toolbar-free 600×340 window with a Retina
   background, a custom `wisp` volume icon, and large icons laid out left-to-right (`wisp` → `Applications`) with
   drag-to-install guidance.

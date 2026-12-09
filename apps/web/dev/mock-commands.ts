@@ -1415,6 +1415,14 @@ export const COMMANDS: Record<string, CommandFn> = {
     const x = obj(a);
     return { ops: sessionPatch(ctx, str(x, 'id'), [{ op: 'replace', path: '/summary/forLater', value: x['forLater'] === true }]) };
   },
+  // a plugin's slot on a task, as runtime host ops.rs set_ext (More → Ledger mode writes `wisp.view`); null clears it
+  'runtime.setExt': (a, ctx) => {
+    const x = obj(a);
+    const id = str(x, 'id');
+    const { [str(x, 'plugin')]: _was, ...rest } = obj(obj(obj(ctx.row('list', 'session', id))['body'])['ext']);
+    const value = x['value'] === null || x['value'] === undefined ? rest : { ...rest, [str(x, 'plugin')]: x['value'] };
+    return { ops: sessionPatch(ctx, id, [{ op: 'add', path: '/body/ext', value }]) };
+  },
   'runtime.pin': (a, ctx) => {
     const x = obj(a);
     return { ops: sessionPatch(ctx, str(x, 'id'), [{ op: 'replace', path: '/summary/pinned', value: x['pinned'] === true }]) };

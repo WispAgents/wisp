@@ -47,6 +47,16 @@ export function onOff(s: SettingSource<Json>, dflt: boolean, key?: string): Sett
   };
 }
 
+/** A switch that reads and writes the opposite of `s` (Ledger mode is Chat mode's `settings.transcript` turned off). */
+export function inverted(s: SettingSource<boolean>): SettingSource<boolean> {
+  return {
+    value: computed(() => !(s.value as () => boolean)()),
+    ...(s.lockedBy && { lockedBy: s.lockedBy }),
+    ...(s.key !== undefined && { key: s.key }),
+    set: (on) => s.set(!on),
+  };
+}
+
 /** The rows' keys their plugins declare as `bool` (wisp-plugin.json settings); the rest keep v1's 'on' / 'off'. */
 export const BOOL_KEYS: ReadonlySet<string> = new Set(['runtime.blocks', 'ship.fixConflicts', 'runtime.watch', 'runtime.keepRunning', 'runtime.taskMessages', 'runtime.apps', 'channels.acceptChannels', 'crew.tint', 'settings.chatThinking']);
 
