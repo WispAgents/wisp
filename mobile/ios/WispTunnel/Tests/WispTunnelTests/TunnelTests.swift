@@ -192,6 +192,39 @@ final class TunnelTests: XCTestCase {
         XCTAssertFalse(seen.all.contains { $0.hasPrefix("@@wisp fail") })
     }
 
+    /// ADR-0199: a My Stuff app's port is forwarded on the open session too, kept, and gone with the session.
+    func testAMyStuffAppsPortIsForwardedOnTheOpenSession() throws {
+        let d = try SSHD(authorized: [SshKey.authorizedKey(phone)])
+        let appPort = SSHD.freePort()
+        let site = FileManager.default.temporaryDirectory.appendingPathComponent("wisp-app-\(UUID().uuidString.prefix(8))")
+        try FileManager.default.createDirectory(at: site, withIntermediateDirectories: true)
+        try "my app".write(to: site.appendingPathComponent("index.html"), atomically: true, encoding: .utf8)
+        let app = Process()
+        app.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
+        app.arguments = ["-m", "http.server", "\(appPort)", "--bind", "127.0.0.1", "--directory", site.path]
+        app.standardError = FileHandle.nullDevice
+        app.standardOutput = FileHandle.nullDevice
+        try app.run()
+        defer { app.terminate() }
+        for _ in 0..<50 where !SSHD.listening(appPort) { Thread.sleep(forTimeInterval: 0.1) }
+        let seen = Seen()
+        let t = tunnel(d, seen: seen)
+        XCTAssertThrowsError(try t.forwardPort(appPort), "not up yet")
+        t.start()
+        defer { t.stop() }
+        XCTAssertNotNil(seen.wait("@@wisp open"), seen.all.joined(separator: "\n"))
+        XCTAssertEqual(try t.forwardPort(d.wispPort), t.localPort, "wisp's own port is the tunnel itself")
+        let here = try t.forwardPort(appPort)
+        // the computer's app holds that port on this same machine: another one here, the same on the next ask
+        XCTAssertTrue(here > 0 && here != appPort)
+        XCTAssertEqual(try t.forwardPort(appPort), here)
+        let body = try String(contentsOf: URL(string: "http://127.0.0.1:\(here)/index.html")!, encoding: .utf8)
+        XCTAssertEqual(body, "my app")
+        t.close() // the session drops: its forwards go with it
+        for _ in 0..<20 where SSHD.listening(here) { Thread.sleep(forTimeInterval: 0.05) }
+        XCTAssertFalse(SSHD.listening(here))
+    }
+
     func testAChangedHostKeyIsRefused() throws {
         let d = try SSHD(authorized: [SshKey.authorizedKey(phone)])
         let known = MemoryKnownHosts()

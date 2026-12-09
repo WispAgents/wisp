@@ -179,6 +179,62 @@ public class TunnelTest {
     }
 
     // A port per computer: two computers connected at once, each its own local port.
+    /** ADR-0199: a My Stuff app's port is forwarded on the open session too, kept, and made again after a reconnect. */
+    @Test
+    public void aMyStuffAppsPortIsForwardedOnTheOpenSessionAdr0199() throws Exception {
+        try (FakeSshd sshd = new FakeSshd("pw", FakeSshd.ec());
+             java.net.ServerSocket app = new java.net.ServerSocket(0, 50, java.net.InetAddress.getByName("127.0.0.1"))) {
+            Thread serve = new Thread(() -> {
+                while (!app.isClosed()) {
+                    try (java.net.Socket c = app.accept()) {
+                        c.getOutputStream().write("my app".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                    } catch (java.io.IOException e) {
+                        // closed
+                    }
+                }
+            });
+            serve.setDaemon(true);
+            serve.start();
+            List<String> lines = new CopyOnWriteArrayList<>();
+            Tunnel tn = Reach.tunnel("127.0.0.1", sshd.port(), "me", "pw", sshd.wispPort, "#!/bin/sh", FakeSshd.ec(), new HostTrust(new HostTrust.MapKnown(), null), lines::add);
+            try {
+                tn.forwardPort(app.getLocalPort());
+                throw new AssertionError("forwarded before the tunnel was up");
+            } catch (java.io.IOException expected) {
+                // not connected yet
+            }
+            tn.start();
+            waitFor(lines, "@@wisp open", 1);
+            assertEquals("ready", tn.state());
+            assertEquals("wisp's own port is the tunnel itself", tn.localPort, tn.forwardPort(sshd.wispPort));
+            int here = tn.forwardPort(app.getLocalPort());
+            // the computer's app holds that port on this same machine: another one here, the same on the next ask
+            assertTrue(here > 0 && here != app.getLocalPort());
+            assertEquals(here, tn.forwardPort(app.getLocalPort()));
+            assertEquals("my app", read(here));
+            tn.close(); // the session drops: its forwards go with it
+            assertFalse(listening(here));
+            tn.stop();
+        }
+    }
+
+    private static String read(int port) throws java.io.IOException {
+        try (java.net.Socket s = new java.net.Socket()) {
+            s.connect(new java.net.InetSocketAddress("127.0.0.1", port), 3000);
+            s.setSoTimeout(5000);
+            return new String(s.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        }
+    }
+
+    private static boolean listening(int port) {
+        try (java.net.Socket s = new java.net.Socket()) {
+            s.connect(new java.net.InetSocketAddress("127.0.0.1", port), 500);
+            return true;
+        } catch (java.io.IOException e) {
+            return false;
+        }
+    }
+
     @Test
     public void twoComputersGetTwoLocalPorts() throws Exception {
         try (FakeSshd a = new FakeSshd("pw", FakeSshd.ec()); FakeSshd b = new FakeSshd("pw", FakeSshd.ec())) {

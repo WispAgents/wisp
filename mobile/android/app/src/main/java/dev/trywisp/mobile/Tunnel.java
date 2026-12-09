@@ -102,6 +102,10 @@ public final class Tunnel {
     volatile int localPort;
     volatile String token = "";
     volatile String peer = "";
+    // ADR-0199: the computer's other ports this session forwards too (a My Stuff app's), by their port there. Made on
+    // request, for the session they were made on: a reconnect closes them, and the next ask makes them again.
+    private final java.util.Map<Integer, ServerSocket> extra = new java.util.HashMap<>();
+    private SSHClient extraOf;
 
     public Tunnel(String host, int sshPort, String user, String password, int port, String script, KeyPair key, HostKeys hostKeys, Lines out) {
         this.host = host;
@@ -357,6 +361,55 @@ public final class Tunnel {
         watch(c);
     }
 
+    /**
+     * Forwards `remote` there (a My Stuff app's port) on this session too: the port it listens on here. The same
+     * port when it's free here, so the app keeps its origin (and so its storage) from one open to the next; another
+     * one otherwise. wisp's own port is the tunnel itself.
+     */
+    public synchronized int forwardPort(int remote) throws IOException {
+        SSHClient c = ssh;
+        if (c == null || !"ready".equals(state)) throw new IOException("Not connected to that computer yet.");
+        if (remote == port) return localPort;
+        if (extraOf != c) {
+            closeExtra();
+            extraOf = c;
+        }
+        ServerSocket open = extra.get(remote);
+        if (open != null && !open.isClosed()) return open.getLocalPort();
+        ServerSocket s = new ServerSocket();
+        s.setReuseAddress(true);
+        try {
+            s.bind(new InetSocketAddress(bindHost, remote));
+        } catch (IOException e) {
+            s.close();
+            s = new ServerSocket();
+            s.bind(new InetSocketAddress(bindHost, 0)); // something here holds it: any free port
+        }
+        final ServerSocket bound = s;
+        LocalPortForwarder fwd = c.newLocalPortForwarder(new Parameters(bindHost, bound.getLocalPort(), "127.0.0.1", remote), bound);
+        Thread t = new Thread(() -> {
+            try {
+                fwd.listen();
+            } catch (IOException ignored) {
+                // closed with the session, or by closeExtra
+            }
+        }, "wisp-forward-" + remote);
+        t.setDaemon(true);
+        t.start();
+        extra.put(remote, bound);
+        return bound.getLocalPort();
+    }
+
+    private synchronized void closeExtra() {
+        for (ServerSocket s : extra.values()) {
+            try {
+                s.close();
+            } catch (IOException ignored) {}
+        }
+        extra.clear();
+        extraOf = null;
+    }
+
     // Asks wisp every WATCH_MS while this session lasts. Two misses in a row cut the session, and
     // the loop runs the script again, which starts wisp when it isn't running.
     private void watch(SSHClient c) {
@@ -457,6 +510,7 @@ public final class Tunnel {
 
     // Package-private: the test drops a live connection with it to check the reconnect.
     void close() {
+        closeExtra();
         ServerSocket s = server;
         server = null;
         if (s != null) {

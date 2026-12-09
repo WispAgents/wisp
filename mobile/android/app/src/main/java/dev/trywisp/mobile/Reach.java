@@ -118,6 +118,16 @@ final class Reach {
         return sp < 0 ? rest : rest.substring(sp + 1);
     }
 
+    /** ADR-0199: the open tunnel to `id` forwards `port` there too; the port here. */
+    int forward(String id, int port) throws java.io.IOException {
+        Tunnel t;
+        synchronized (this) {
+            t = tunnels.get(id);
+        }
+        if (t == null) throw new java.io.IOException("Not connected to that computer.");
+        return t.forwardPort(port);
+    }
+
     void disconnect(String id) {
         Tunnel t;
         List<PluginCall> settle;

@@ -121,6 +121,12 @@ public final class Reach: @unchecked Sendable {
         return String(rest[rest.index(after: sp)...])
     }
 
+    /// ADR-0199: the open tunnel to `id` forwards `port` there too; the port here.
+    public func forward(id: String, port: Int) throws -> Int {
+        guard let t = locked({ tunnels[id] }) else { throw Closed("Not connected to that computer.") }
+        return try t.forwardPort(port)
+    }
+
     public func disconnect(_ id: String) {
         let (t, settle) = locked { (tunnels.removeValue(forKey: id), waiting.removeValue(forKey: id)) }
         t?.stop()
