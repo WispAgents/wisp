@@ -213,7 +213,10 @@ public class TunnelTest {
             assertEquals(here, tn.forwardPort(app.getLocalPort()));
             assertEquals("my app", read(here));
             tn.close(); // the session drops: its forwards go with it
-            assertFalse(listening(here));
+            // not "nothing listens there": the loop reconnects at once and binds the tunnel's own port anew, and with
+            // wisp's port taken here (the fake sshd holds it) that is any free port, which may be the one just freed
+            // (CI 2026-12-09: listening(here) was true on Linux now and then). The app's forward is what must be gone.
+            assertFalse("the app's forward went with the session", serves(here, "my app"));
             tn.stop();
         }
     }
@@ -226,10 +229,13 @@ public class TunnelTest {
         }
     }
 
-    private static boolean listening(int port) {
+    /** Whether `port` here answers with `text` now: false when nothing listens, or something else answers there. */
+    private static boolean serves(int port, String text) {
         try (java.net.Socket s = new java.net.Socket()) {
             s.connect(new java.net.InetSocketAddress("127.0.0.1", port), 500);
-            return true;
+            s.setSoTimeout(1000);
+            byte[] got = s.getInputStream().readNBytes(text.length());
+            return text.equals(new String(got, java.nio.charset.StandardCharsets.UTF_8));
         } catch (java.io.IOException e) {
             return false;
         }
