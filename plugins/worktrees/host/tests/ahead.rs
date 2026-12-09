@@ -82,7 +82,8 @@ async fn send_takes_the_worktree_made_ahead_under_its_own_branch() {
     let root = repo(&t);
     let e = engine(&t);
     let call = user();
-    let cwd = root.to_string_lossy().into_owned();
+    // keyed as `warm` keys it (on Windows `join("src/app")` mixes separators)
+    let cwd = wisp_worktrees::fsx::norm(&root.to_string_lossy()).await;
     let st = Arc::new(Ahead::default());
     assert!(st.begin(&cwd));
     let spare = ahead::make(&e, &call, &cwd, "auto", None).await.expect("a spare");
@@ -106,7 +107,8 @@ async fn a_spare_behind_its_base_goes() {
     let root = repo(&t);
     let e = engine(&t);
     let call = user();
-    let cwd = root.to_string_lossy().into_owned();
+    // keyed as `warm` keys it (on Windows `join("src/app")` mixes separators)
+    let cwd = wisp_worktrees::fsx::norm(&root.to_string_lossy()).await;
     let st = Arc::new(Ahead::default());
     let spare = ahead::make(&e, &call, &cwd, "auto", None).await.expect("a spare");
     st.done(&cwd, Some(spare.clone()));
@@ -126,7 +128,8 @@ async fn a_fork_never_takes_the_spare() {
     let root = repo(&t);
     let e = engine(&t);
     let call = user();
-    let cwd = root.to_string_lossy().into_owned();
+    // keyed as `warm` keys it (on Windows `join("src/app")` mixes separators)
+    let cwd = wisp_worktrees::fsx::norm(&root.to_string_lossy()).await;
     let st = Arc::new(Ahead::default());
     let spare = ahead::make(&e, &call, &cwd, "auto", None).await.expect("a spare");
     st.done(&cwd, Some(spare.clone()));
@@ -142,7 +145,8 @@ async fn a_spare_left_by_a_stopped_server_goes() {
     let root = repo(&t);
     let e = engine(&t);
     let call = user();
-    let cwd = root.to_string_lossy().into_owned();
+    // keyed as `warm` keys it (on Windows `join("src/app")` mixes separators)
+    let cwd = wisp_worktrees::fsx::norm(&root.to_string_lossy()).await;
     let old = ahead::make(&e, &call, &cwd, "auto", None).await.expect("a spare");
     let task_wt = e.create(&call, &task(&root, "01a2b3c4d5e9"), None, &[]).await.unwrap().expect("a task's");
     ahead::drop_left(&e, &call, &cwd, &[]).await;
