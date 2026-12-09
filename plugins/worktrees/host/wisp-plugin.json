@@ -44,7 +44,7 @@
     "onStartup"
   ],
   "contributes": {
-    "events": ["worktree.added", "worktree.removed", "worktrees.cleaned"],
+    "events": ["worktree.added", "worktree.removed", "worktrees.cleaned", "worktrees.cleaning"],
     "triggerSources": ["files.changed"],
     "settings": [
       { "key": "worktrees.cleanup", "type": "enum", "values": ["off", "3", "7", "14", "30"], "title": "Idle worktrees go after this many days (unset: 7, counted from when wisp got it)" },

@@ -209,6 +209,45 @@ async fn a_leftover_that_is_a_full_clone_is_skipped() {
     assert!(clone.join("work.txt").is_file() && clone.join(".git").is_dir(), "the clone stays");
 }
 
+/// Free up space ticks folders off as they go (This computer's Remove): the clean-up names the job it is on, the ones
+/// whose folder went and the ones that stayed (a full clone is skipped), its count always adds up, and it says Cleaning
+/// from the moment Clean up answers.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_clean_up_names_the_folder_it_is_on_and_the_ones_that_went_or_stayed() {
+    let t = tmp("progress");
+    let root = repo(&t);
+    let e = Arc::new(engine(&t, 1_000_000));
+    let a = add_tree(&root, &t.0.join("h/worktrees/app-a"), "wisp/a");
+    let b = add_tree(&root, &t.0.join("h/worktrees/app-b"), "wisp/b");
+    let clone = t.0.join("h/worktrees/a-clone");
+    std::fs::create_dir_all(&clone).unwrap();
+    git(&clone, &["init", "-q", "-b", "main"]);
+    let c = Cleanup::new(e, MemPort::new(Vec::new(), WtSettings::default()), user());
+    c.scan().await;
+    let names = vec!["app-a".to_owned(), "a-clone".to_owned(), "app-b".to_owned()];
+    let args = CleanArgs { ids: Some(Vec::new()), leftovers: names.clone(), force: true, ..CleanArgs::default() };
+    assert_eq!(c.clean(args).await.unwrap().queued, 3);
+    let first = c.progress().expect("Cleaning from the moment Clean up answers");
+    assert_eq!(first.total, 3);
+    let mut last = first;
+    tokio::time::timeout(Duration::from_secs(20), async {
+        while let Some(p) = c.progress() {
+            assert_eq!(p.total, 3);
+            assert_eq!(p.done as usize, p.finished.len() + p.kept.len(), "{p:?}");
+            assert!(p.now.as_ref().is_none_or(|n| names.contains(n) && !p.finished.contains(n) && !p.kept.contains(n)), "{p:?}");
+            assert!(p.finished.len() >= last.finished.len() && p.kept.len() >= last.kept.len(), "only grows: {last:?} → {p:?}");
+            last = p;
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+    })
+    .await
+    .unwrap();
+    let rec = c.take_cleaned().expect("the clean-up ended with a record");
+    assert_eq!(rec.count, 2, "the clone stayed");
+    assert!(!Path::new(&a.path).exists() && !Path::new(&b.path).exists());
+    assert!(last.kept.iter().all(|k| k == "a-clone"), "only the clone stays: {last:?}");
+}
+
 /// Done's "holds work" (wisp task 8501e0): an agent ran `git checkout -b fix/x` in its worktree and committed there.
 /// HEAD left the task's branch, but the commit lives on `fix/x`, so removing the folder loses nothing: no "Commits off
 /// its branch". A detached HEAD with a commit no branch has is still held; one back inside the task's branch isn't.

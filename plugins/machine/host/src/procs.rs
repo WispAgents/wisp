@@ -55,6 +55,8 @@ pub struct Procs {
     index: crate::index::TaskIndex,
     /// what a Stop just signalled: out of the samples until it's killed (`stopping.rs`)
     stopping: Mutex<Stopping>,
+    /// the worktrees clean-up under way (`worktrees.cleaning`): Space ticks its folders off with it
+    cleaning: Mutex<Option<wisp_worktrees_api::Progress>>,
 }
 
 impl std::fmt::Debug for Procs {
@@ -129,6 +131,7 @@ impl Procs {
             ran_at: Mutex::new(0),
             index: crate::index::TaskIndex::default(),
             stopping: Mutex::new(Stopping::default()),
+            cleaning: Mutex::new(None),
         }
     }
 
@@ -344,6 +347,7 @@ impl Procs {
         let paused = holds::paused_until(&lock(&g.knobs), now);
         let cleanup = ctx.setting("worktrees.cleanup").and_then(|v| v.as_str().map(str::to_owned));
         let (mut snap, load) = rows(v, &reading, paused, cleanup.as_deref(), platform_name());
+        snap.insert("cleaning".into(), lock(&self.cleaning).as_ref().and_then(|p| serde_json::to_value(p).ok()).unwrap_or(Value::Null));
         // the day's points gain one a minute, and samples come every 10 s: the 30 KB column went into the change feed
         // each time (7 days of it was 1.5 GB of the store, and a first look replayed it all), so it's written only
         // when a point came; the upsert keeps the column as it was otherwise
@@ -504,6 +508,16 @@ pub(crate) fn setup(s: &mut Setup, g: &Arc<Guard>) -> Arc<Procs> {
             let now = clock.now_ms();
             let v = p.sample(&ctx, &g, &proc, now).await;
             p.publish(&ctx, &g, &v, now).await;
+        }
+    });
+    // a clean-up moved (one more folder went): the last view again with it, no new sample (Space's row ticks it off)
+    let (cp, cg) = (p.clone(), g.clone());
+    s.on::<wisp_worktrees_api::WorktreesCleaning, _, _>(move |ctx, e| {
+        let (p, g, progress) = (cp.clone(), cg.clone(), e.0.clone());
+        async move {
+            *lock(&p.cleaning) = progress;
+            let Ok(clock) = ctx.clock() else { return };
+            p.republish(&ctx, &g, clock.now_ms()).await;
         }
     });
     let (rp, rg) = (p.clone(), g.clone());

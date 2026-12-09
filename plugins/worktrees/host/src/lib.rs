@@ -312,9 +312,16 @@ impl Plugin for WorktreesPlugin {
             ctx.spawn(async move {
                 pub_st.look_for_offers(&pub_ctx).await;
                 pub_st.refresh(&pub_ctx).await;
+                // the clean-up as last told: told again only when it moved (a look ending changes nothing of it)
+                let mut told: Option<api::Progress> = None;
                 loop {
                     changed.changed.notified().await;
                     pub_st.refresh(&pub_ctx).await;
+                    let now = changed.progress();
+                    if now != told {
+                        pub_ctx.emit(&pub_ctx.root_call(), &api::WorktreesCleaning(now.clone()));
+                        told = now;
+                    }
                     if let Some(rec) = changed.take_cleaned() {
                         pub_ctx.emit(&pub_ctx.root_call(), &api::WorktreesCleaned(rec));
                     }

@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Changed
+
+- **Free up space shows its folders going.** Remove on a group (merged PRs, Done tasks, crew jobs, folders no task knows) no longer makes the row vanish with only a toast: the row stays and lists its folders, ticking each one off as it goes with the one being removed now marked, and says how many are left and how much space (*3 to go · 1.2 GB left*). When it ends it says what it freed (*Freed 2.0 GB · 8 folders*), and any folder a task took back, then leaves. Settings → Worktrees' *Cleaning up: 3 of 8* no longer goes past its total when a second Remove comes in while one runs.
+
 ### Fixed
 
 - An agent's My Stuff card in an answer opens the thing itself: Launch runs the app in its window (Open shows a doc, a picture), instead of only going to My Stuff.

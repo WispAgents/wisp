@@ -6,6 +6,8 @@
 import { For, Show, type JSX } from 'solid-js';
 import { sub, flag, type KitProps, type PartName } from '../core/props.ts';
 import { Skeleton } from '../content/Skeleton.tsx';
+import { Icon } from '../content/Icon.tsx';
+import { Spinner } from '../controls/Spinner.tsx';
 import '../css/machine.css';
 
 export interface UsageCell {
@@ -27,6 +29,13 @@ export interface UsageRowProps extends KitProps {
   readonly actions?: JSX.Element;
   /** acted on and waiting for the peer: dimmed, actions stay where they are */
   readonly busy?: boolean;
+  /** at work on what the row is (Free up space removing its folders): a spinner before the title, this its label.
+   * The row isn't dimmed: what's under it says how far it got. Additive (2026-12-09). */
+  readonly working?: string;
+  /** under the title and its line: the row's parts (`UsageSteps`). Additive (2026-12-09). */
+  readonly children?: JSX.Element;
+  /** its parts are listed under it (`children`): the numbers and actions stay on the title's line */
+  readonly open?: boolean;
 }
 
 export function UsageRow(props: UsageRowProps): JSX.Element {
@@ -37,13 +46,25 @@ export function UsageRow(props: UsageRowProps): JSX.Element {
     </span>
   );
   return (
-    <div id={props.id} data-kit="usage-row" data-part={part()} data-cols={props.cells.length} data-busy={flag(props.busy)}>
+    <div id={props.id} data-kit="usage-row" data-part={part()} data-cols={props.cells.length} data-busy={flag(props.busy)} data-open={flag(props.open)}>
       <div data-kit="usage-who">
-        <Show when={props.onOpen} fallback={title()}>
-          {(open) => (
-            <button type="button" data-kit="usage-open" onClick={() => open()()}>
+        <Show
+          when={props.working}
+          fallback={
+            <Show when={props.onOpen} fallback={title()}>
+              {(open) => (
+                <button type="button" data-kit="usage-open" onClick={() => open()()}>
+                  {title()}
+                </button>
+              )}
+            </Show>
+          }
+        >
+          {(label) => (
+            <span data-kit="usage-working">
+              <Spinner label={label()} in="usage" />
               {title()}
-            </button>
+            </span>
           )}
         </Show>
         <Show when={props.sub}>
@@ -51,6 +72,7 @@ export function UsageRow(props: UsageRowProps): JSX.Element {
             {props.sub}
           </small>
         </Show>
+        {props.children}
       </div>
       <For each={props.cells}>
         {(c) => (
@@ -63,6 +85,50 @@ export function UsageRow(props: UsageRowProps): JSX.Element {
         {props.actions}
       </div>
     </div>
+  );
+}
+
+/** One part of a row being worked through: `done` went, `now` is going, `wait` is next, `kept` stayed. */
+export type UsageStepState = 'done' | 'now' | 'wait' | 'kept';
+
+export interface UsageStep {
+  readonly key: string;
+  readonly label: string;
+  readonly state: UsageStepState;
+}
+
+export interface UsageStepsProps extends KitProps {
+  readonly steps: readonly UsageStep[];
+  /** the label of each state, read aloud and in the tooltip ("Removed", "Removing", "Waiting", "Stayed") */
+  readonly states: Readonly<Record<UsageStepState, string>>;
+  /** a last line for the parts not listed ("+ 3 more") */
+  readonly more?: string;
+}
+
+/** A row's parts as they're worked through, one line each (Free up space's folders as they go): a tick and struck
+ * through once done, a spinner on the one going now, the rest waiting. Keyed: a line changes state in place. */
+export function UsageSteps(props: UsageStepsProps): JSX.Element {
+  return (
+    <ul data-kit="usage-steps" data-part={props.part ?? 'ui.usage-steps'}>
+      <For each={props.steps}>
+        {(s) => (
+          <li data-kit="usage-step" data-state={s.state} data-text="control" title={`${props.states[s.state]}: ${s.label}`}>
+            <span data-kit="usage-step-mark">
+              <Show when={s.state === 'now'} fallback={<Show when={s.state === 'done'}>{<Icon name="check" size="sm" label={props.states.done} />}</Show>}>
+                <Spinner label={props.states.now} in="usage" />
+              </Show>
+            </span>
+            <span data-kit="usage-step-label">{s.label}</span>
+          </li>
+        )}
+      </For>
+      <Show when={props.more}>
+        <li data-kit="usage-step" data-state="wait" data-text="control">
+          <span data-kit="usage-step-mark" />
+          <span data-kit="usage-step-label">{props.more}</span>
+        </li>
+      </Show>
+    </ul>
   );
 }
 
