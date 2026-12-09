@@ -28,6 +28,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Tasks in a repo with `.wisp/` history start 30 s sooner.** The `wisp-history` MCP server each run gets sent the
+  run's agent token on its health check, wisp answered 403 and the server waited 15 s for it, twice, so Claude Code sat
+  30 s before its first turn (every task and subagent in such a repo). The health check now goes without a token: the
+  server answers in milliseconds.
 - **Long tasks open about twice as fast.** Opening a task now builds its latest turn first and the earlier turns
   shown with it right after, instead of all of them in one frame, and a closed popover (the reply box's Delegate
   panel with all its delegates) is no longer built until you open it. A task with 27 turns and 84 subagents opened
