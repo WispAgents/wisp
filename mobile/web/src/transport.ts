@@ -172,10 +172,41 @@ export function bridgeTransport(bridge: NativeBridge, computer: Pick<Computer, '
       if (r.kind === 'ssh') return `http://127.0.0.1:${r.port}${path}`;
       return sign(r, path, signal);
     },
+    // a My Stuff app (ADR-0199): over SSH the tunnel forwards its port too (its own origin, as on the computer, so
+    // its storage and root paths work); through the grid, a one-time link to its preview address, for the in-app
+    // browser (the preview's sign-in is a cookie a frame inside the app can't keep)
+    async pageUrl(port, path, signal) {
+      if (o.via) throw new Error('That computer’s pages open only on it.');
+      const r = await reach();
+      if (r.kind === 'ssh') {
+        if (!bridge.forward) throw new Error('Update the wisp app to open this computer’s apps here.');
+        return { url: `http://127.0.0.1:${await bridge.forward(computer.id, port)}${path}`, open: 'frame' };
+      }
+      return { url: await previewLink(r, port, path, o.fetch, signal), open: 'browser' };
+    },
   };
   const sign = gridSigner(o.fetch);
   if (computer.kind !== 'grid') return transport;
   return { ...transport, wake: (signal) => wakeGrid(reach, o.fetch, signal) };
+}
+
+/** The grid's one-time link to a page on that computer's (or box's) `port` (`GET /_grid/preview`, as JSON). */
+export async function previewLink(r: Extract<Reached, { kind: 'grid' }>, port: number, path: string, fetchFn: FetchLike | undefined, signal: AbortSignal): Promise<string> {
+  const f: FetchLike = fetchFn ?? ((url, init) => globalThis.fetch(url, init));
+  const res = await f(`${r.base}/_grid/preview?port=${port}&path=${encodeURIComponent(path)}`, {
+    method: 'GET',
+    headers: { accept: 'application/json', ...auth(r.token) },
+    signal,
+  });
+  let v: { url?: unknown; error?: unknown } = {};
+  try {
+    v = JSON.parse(await res.text()) as typeof v;
+  } catch {
+    // not JSON: an older grid's redirect, or a page
+  }
+  if (res.status >= 400) throw new Error(typeof v.error === 'string' ? v.error : `${r.name}: HTTP ${res.status}`);
+  if (typeof v.url !== 'string' || !/^https?:\/\//.test(v.url)) throw new Error(`${r.name} can’t show its pages here yet.`);
+  return v.url;
 }
 
 const SIGN_MAX = 100; // the grid's own limit per POST /_grid/media

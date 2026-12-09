@@ -397,6 +397,22 @@ impl Service for PublishService {
     type Api = dyn Publisher;
 }
 
+/// The apps My Stuff serves right now, by their loopback port (provided by wisp.stuff). For a plugin that shows a
+/// page on this computer at an address elsewhere (wisp.grid-client's previews, ADR-0199): an app you launched is
+/// yours to open from your phone even when this computer shows no other local page through the grid.
+pub trait RunningApps: Send + Sync {
+    /// a My Stuff app is being served on this loopback port now
+    fn serves(&self, port: u16) -> bool;
+}
+
+#[derive(Debug)]
+pub struct AppsService;
+impl Service for AppsService {
+    const ID: &'static str = "stuff.apps";
+    const MAJOR: u32 = 1;
+    type Api = dyn RunningApps;
+}
+
 /// What a task tells My Stuff (provided by the runtime): its title, whether it runs in Full auto,
 /// and a file its reply showed or holds in its folder. `stuff:read` on the runtime's side.
 pub trait TaskFiles: Send + Sync {

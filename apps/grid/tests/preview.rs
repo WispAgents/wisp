@@ -105,6 +105,11 @@ async fn a_box_s_page_is_its_owner_s_alone_through_a_one_time_link_grid_preview_
     let to = location(&r);
     assert!(to.starts_with(&format!("{}/_grid/auth?t=wgt_", g.at("p5173--ada"))), "{to}");
     assert_eq!(query(&to, "r"), "/settings?tab=1");
+    // asked for JSON (the phone app, ADR-0199): the same kind of link, to open in its in-app browser
+    let r = web.get(&link).header("cookie", &ada).header("accept", "application/json").send().await.unwrap();
+    assert_eq!(r.status(), 200);
+    let url = r.json::<Value>().await.unwrap()["url"].as_str().unwrap().to_owned();
+    assert!(url.starts_with(&format!("{}/_grid/auth?t=wgt_", g.at("p5173--ada"))), "{url}");
     assert_eq!(error(web.get(&link).header("cookie", &bob).send().await.unwrap()).await.0, 403, "someone else's box");
     assert_eq!(error(web.get(&link).send().await.unwrap()).await.0, 401, "nobody");
     let ada_id = g.grid.accounts.user_by_handle("ada").unwrap().unwrap().id;
