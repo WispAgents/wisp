@@ -198,6 +198,12 @@ export interface AppWindowProps {
   readonly publish?: WinButton | undefined;
   readonly stop: WinButton;
   readonly closeLabel: string;
+  /** the frame's page origin: its messages count only from there, and ours go only there */
+  readonly origin?: string | undefined;
+  /** what the app in the frame asks wisp (pane.js's wisp.* calls); answer with `reply` */
+  readonly onMessage?: ((data: unknown, reply: (message: unknown) => void) => void) | undefined;
+  /** the frame's handle, to post to the app (wisp.context, a watch's push). The three: additive (2026-12-09) */
+  readonly controller?: ((c: AppFrameController) => void) | undefined;
 }
 
 const shortUrl = (u: string): string => u.replace(/^https?:\/\//, '').replace(/\/$/, '');
@@ -252,9 +258,12 @@ export function AppWindow(props: AppWindowProps): JSX.Element {
                 sandbox={props.sandbox}
                 allow="fullscreen; autoplay; clipboard-write; gamepad"
                 part="stuff.app.frame"
+                {...(props.origin ? { origin: props.origin } : {})}
+                {...(props.onMessage ? { onMessage: props.onMessage } : {})}
                 onLoad={() => setReady(true)}
                 controller={(c) => {
                   frame = c;
+                  props.controller?.(c);
                   requestAnimationFrame(() => c.focus());
                 }}
               />

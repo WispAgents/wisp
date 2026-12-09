@@ -91,6 +91,16 @@ export function AnchoredCardImpl(props: AnchoredCardProps): JSX.Element {
 /** v1 ask(): the question, what it means (one line each), then Cancel, the alternative and the action. */
 export function AskCardImpl(props: AskCardProps): JSX.Element {
   return (
+    <Show when={props.boxed} fallback={<AskBody {...props} />}>
+      <div data-kit="ask-box">
+        <AskBody {...props} />
+      </div>
+    </Show>
+  );
+}
+
+function AskBody(props: AskCardProps): JSX.Element {
+  return (
     <>
       <p data-kit="ask-q">{props.question}</p>
       <Show when={props.more.length}>

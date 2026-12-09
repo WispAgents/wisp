@@ -5,6 +5,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+
+- **Apps opened from My Stuff can use wisp, not only pinned panes.** An app that calls wisp (Agent board's tasks and
+  crew) now gets answers in My Stuff's app window on the desktop and on the phone's app screen too. Before, it waited
+  for good on its first call. Its first call you haven't allowed yet shows the same Allow card pinning does, as a
+  dialog over the app; writes still wait for your click on their card.
+- **Allowing an app no longer comes back as "Some access not allowed".** The grant reached the page masked
+  (`••••`), so the pane went on asking and refused what you had just allowed until the item was saved again.
+- **The Allow card lists what the app asks for again.** A style meant for the task view's Show all hid the
+  card's list, leaving only "Allow … to:" and the buttons.
+
 ## [1.0.0-alpha.33] - 2026-12-09
 
 ### Added

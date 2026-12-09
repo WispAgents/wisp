@@ -9,6 +9,7 @@ import type { Entry } from './items.ts';
 import type { Shown } from './page-run.ts';
 import type { ActionId } from './actions.ts';
 import { previewSandbox } from './preview/spec.ts';
+import { useAppBridge, useTasks, type AppBridge } from './panes/use-bridge.ts';
 import './i18n/lazy.ts';
 
 export interface WindowsProps {
@@ -62,36 +63,60 @@ export function Windows(props: WindowsProps): JSX.Element {
       </Show>
       <Show when={app()}>
         {(a) => (
-          <AppWindow
-            open
-            onClose={() => props.close()}
-            title={a().e.it.title}
-            version={(a().e.it.rev ?? 1) > 1 ? `v${a().e.it.rev}` : undefined}
-            url={a().url}
-            src={a().src}
-            sandbox={a().url ? `${previewSandbox(a().url ?? '', new URL(document.URL).origin)} allow-modals allow-downloads allow-pointer-lock` : ''}
-            starting={t('stuff.app.starting')}
-            waiting={t('stuff.app.waiting', { title: a().e.it.title })}
-            reload={{ label: t('stuff.app.reload'), title: t('stuff.app.reloadTitle'), icon: 'rerun', onClick: () => {} }}
-            tab={shell.platform.phone ? undefined : { label: t('stuff.app.tab'), title: t('stuff.app.tabTitle') }}
-            publish={pub(a().e)}
-            stop={{
-              label: t('stuff.app.stop'),
-              title: t('stuff.app.stopTitle'),
-              icon: 'stop',
-              onClick: () => {
-                const e = a().e;
-                props.close();
-                props.run(props.live(e.key) ?? e, 'stop');
-              },
-            }}
-            closeLabel={t('stuff.app.close')}
-          />
+          <BridgedWindow client={c} entry={() => props.live(a().e.key) ?? a().e}>
+            {(bridge) => (
+              <AppWindow
+                open
+                onClose={() => props.close()}
+                title={a().e.it.title}
+                version={(a().e.it.rev ?? 1) > 1 ? `v${a().e.it.rev}` : undefined}
+                url={a().url}
+                src={a().src}
+                sandbox={a().url ? `${previewSandbox(a().url ?? '', new URL(document.URL).origin)} allow-modals allow-downloads allow-pointer-lock` : ''}
+                origin={originOf(a().src ?? a().url)}
+                onMessage={bridge.onMessage}
+                controller={bridge.controller}
+                starting={t('stuff.app.starting')}
+                waiting={t('stuff.app.waiting', { title: a().e.it.title })}
+                reload={{ label: t('stuff.app.reload'), title: t('stuff.app.reloadTitle'), icon: 'rerun', onClick: () => {} }}
+                tab={shell.platform.phone ? undefined : { label: t('stuff.app.tab'), title: t('stuff.app.tabTitle') }}
+                publish={pub(a().e)}
+                stop={{
+                  label: t('stuff.app.stop'),
+                  title: t('stuff.app.stopTitle'),
+                  icon: 'stop',
+                  onClick: () => {
+                    const e = a().e;
+                    props.close();
+                    props.run(props.live(e.key) ?? e, 'stop');
+                  },
+                }}
+                closeLabel={t('stuff.app.close')}
+              />
+            )}
+          </BridgedWindow>
         )}
       </Show>
     </>
   );
 }
+
+/** An app open in its window (or on the phone's app screen) answers its wisp.* calls as a pinned pane does
+ *  (panes/use-bridge.ts): the same grants and cards, the Allow card on its first call you haven't allowed. Mounted with
+ *  the window only, so the task rows are mapped only while an app is open. */
+export function BridgedWindow(props: { readonly client: PluginClient; readonly entry: () => Entry; readonly children: (b: AppBridge) => JSX.Element }): JSX.Element {
+  const bridge = useAppBridge({ client: props.client, entry: props.entry, where: 'window', tasks: useTasks(props.client), live: () => true });
+  return props.children(bridge);
+}
+
+/** The page's origin (its messages count only from there), or none while it has no address yet. */
+export const originOf = (u: string | undefined): string | undefined => {
+  try {
+    return u ? new URL(u).origin : undefined;
+  } catch {
+    return undefined;
+  }
+};
 
 /** Edit details… (v1 editItem): rename, note and tags in one small form by the card (left edges together). */
 export function EditDetails(props: {

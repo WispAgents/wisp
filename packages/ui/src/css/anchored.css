@@ -11,5 +11,7 @@
   [data-kit='ask-more'] { margin: 6px 0 0; white-space: pre-line; font-size: 12.5px; color: var(--muted); line-height: 1.45; }
   [data-kit='ask-acts'] { display: flex; justify-content: flex-end; gap: 6px; margin-top: 12px; }
   [data-kit='ask-acts'] > [data-kit='button'] { width: auto; padding: 0 12px; }
+  /* the same card in a small dialog (an Allow card over an app open in a dialog): the ask card's padding */
+  [data-kit='ask-box'] { padding: 14px 14px 12px; }
   @media (prefers-reduced-motion: reduce) { [data-kit='anchored'] { animation: none; } }
 }

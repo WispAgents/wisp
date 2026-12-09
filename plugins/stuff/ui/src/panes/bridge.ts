@@ -58,7 +58,8 @@ export type PageMessage =
 
 /** What a pane is told about where it is (`wisp.context`); the theme lands on its root's data-theme. */
 export interface PaneContext {
-  where: 'task' | 'home';
+  /** pinned on Home or beside a task, or opened (My Stuff's app window, the phone's app screen) */
+  where: 'task' | 'home' | 'window';
   task: string | null;
   theme: 'light' | 'dark';
 }
