@@ -1055,6 +1055,11 @@ async fn private_dir(dir: &std::path::Path) -> std::io::Result<()> {
 /// `bytes` to `path`, readable by this user only (0600 on Unix), made fresh: an earlier file of the name is replaced.
 async fn write_private(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
     use tokio::io::AsyncWriteExt as _;
+    // a file in a folder of its own (Antigravity's plugin, `.agents/plugins/wisp/mcp_config.json`): inside the run's
+    // private folder, so its subfolders are this user's only through it
+    if let Some(parent) = path.parent() {
+        tokio::fs::create_dir_all(parent).await?;
+    }
     let _ = tokio::fs::remove_file(path).await;
     let mut o = tokio::fs::OpenOptions::new();
     o.write(true).create_new(true);

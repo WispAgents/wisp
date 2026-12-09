@@ -164,6 +164,10 @@ export const READS: Record<string, Fn> = {
   // sandbox-api Info (enabled, why, logins, env, sandboxes): this computer isn't signed in to a grid that makes them
   // Mark done's question: the mock has no sandboxes, so Done asks only about folders
   'sandbox.ofTask': () => ({ ops: [], result: { sandboxes: [] } }),
+  // ADR-0192: sandbox.byoc is off in the mock, so there are no destinations of the user's own and no providers to add
+  'sandbox.dest.list': () => ({ ops: [], result: { on: false, default: null, destinations: [] } }),
+  'sandbox.providers': () => ({ ops: [], result: { providers: [] } }),
+  'sandbox.dest.test': () => ({ ops: [], result: { destination: null, status: { ready: false, message: 'sandbox.byoc is off' } } }),
   'sandbox.info': () => ({ ops: [], result: { enabled: false, why: 'Sign in to a wisp Grid that makes sandboxes', logins: [], env: [], sandboxes: [] } }),
   'resources.kinds': () => ({ ops: [], result: KINDS }),
   // the task's shell starts (no pty behind it: nothing it types comes back)
@@ -213,6 +217,9 @@ export const NOT_MOCKED: Readonly<Record<string, string>> = Object.fromEntries([
     'sandbox.logout', 'sandbox.start',
     'share.create', 'share.import', 'share.peek', 'share.stop', 'stuff.publish', 'stuff.unpublish', 'crew.share',
     'share.guest', 'share.guestStop', 'share.requestSend', 'share.requestDismiss',
+  ]),
+  ...reason("a sandbox destination (ADR-0192): Add, Set up, Refresh, Remove and Make default reach Docker or the user's own cloud account; the mock has sandbox.byoc off", [
+    'sandbox.default', 'sandbox.dest.add', 'sandbox.dest.refresh', 'sandbox.dest.remove', 'sandbox.dest.setup',
   ]),
   ...reason('wisp for Chrome (ADR-0191): Allow, Deny and Remove act on a browser that asked to pair; the mock has no browser asking, so they come only from a click', ['browser.allow', 'browser.deny', 'browser.revoke']),
   ...reason('another computer: the mock has one peer (?seed=computers adds a read-only Studio)', [

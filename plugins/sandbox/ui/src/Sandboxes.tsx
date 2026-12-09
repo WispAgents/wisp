@@ -10,6 +10,7 @@ import { entityKey, type PeerId, type PluginClient } from '@wisp/client';
 import { useShell } from '@wisp/shell';
 import { Button, Callout, ForKeyed, IconButton, Inline, Input, Meter, SettingsGroup, SettingsRow, Skeleton, Stack, Text, useSignal } from '@wisp/ui';
 import { Confirm, type Ask } from './Confirm.tsx';
+import { Destinations } from './Destinations.tsx';
 import {
   claudeBegin,
   claudeCode,
@@ -238,11 +239,13 @@ export default function Sandboxes(props: { readonly client: PluginClient }): JSX
       <Text as="p" tone="muted" part="sandbox.lede">
         {t('sandbox.lede')}
       </Text>
-      <Show when={data() && !data()?.enabled}>
+      {/* the grid's why-not, unless sandboxes have somewhere of the user's own to go (ADR-0192) */}
+      <Show when={data() && !data()?.enabled && !data()?.destinations?.length}>
         <Callout tone="warn" title={t('sandbox.off')} part="sandbox.off">
           {data()?.why ?? ''}
         </Callout>
       </Show>
+      <Destinations client={c} gridOn={!!data()?.enabled} onChange={soon} />
       <SettingsGroup part="sandbox.signin" title={t('sandbox.signin')} description={t('sandbox.signin.hint')}>
         <SettingsRow
           part="sandbox.claude"
@@ -256,7 +259,8 @@ export default function Sandboxes(props: { readonly client: PluginClient }): JSX
                   size="sm"
                   variant="primary"
                   loading={flow()?.state === 'waiting' || flow()?.state === 'saving'}
-                  disabled={!data()?.enabled}
+                  // the grid's or one of the user's own destinations (ADR-0192 §4: the token's kept here for them)
+                  disabled={!data()?.enabled && !data()?.destinations?.length}
                   onClick={begin}
                 >
                   {t('sandbox.claude.go')}

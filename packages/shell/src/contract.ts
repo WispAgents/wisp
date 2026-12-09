@@ -545,6 +545,26 @@ export interface LaunchTargetDef {
   offered?(client: PluginClient): boolean;
   /** takes the prompt with New task's picks; New task clears its box once this returns */
   launch(prompt: string, ctx: { client: PluginClient; launch: LaunchPick }): void;
+  /** the places inside it Run on lists under it (wisp.sandbox: the user's sandbox destinations, ADR-0192), read
+   *  reactively; none or empty: it's one place. Additive (2026-12-08). */
+  choices?(client: PluginClient): readonly LaunchChoice[];
+  /** their heading in Run on ("Run the sandbox on") */
+  choicesTitle?(): string;
+  /** one of `choices` picked: Run on picks this target too, and `label()` may name the choice from then on */
+  choose?(id: string): void;
+}
+
+/** A place inside a plugin's place (`LaunchTargetDef.choices`). Additive (2026-12-08). */
+export interface LaunchChoice {
+  readonly id: string;
+  readonly label: string;
+  readonly icon: IconName;
+  /** its second words (default, 2 of 5, not set up) */
+  readonly hint?: string;
+  /** the one a launch goes to now */
+  readonly on?: boolean;
+  /** listed, but it can't take a launch now (not set up): picking it does nothing */
+  readonly disabled?: boolean;
 }
 
 /** What a prompt box's @ or / menu offers, from a plugin (shell-composer: tasks, crew, My Stuff, the commands). */

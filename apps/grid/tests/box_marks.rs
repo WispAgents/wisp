@@ -360,3 +360,45 @@ async fn an_mcp_event_delivery_reaches_the_box_as_no_one_and_nothing_else_does()
     }
     g.done();
 }
+
+/// ADR-0192: a person's own box with sandboxes on makes them itself (its `Box` credential), under that person (their
+/// list, their cap), as their computer would; a team's hub did already (ADR-0148 §8). A sandbox's box can't: its
+/// secret names no account.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_persons_own_box_makes_sandboxes_under_that_person_and_a_sandbox_never_does() {
+    let g = rig("ownbox").await;
+    let token = g.device("ada");
+    let ada = g.uid("ada");
+    // wake the box, so its secret is a running box's
+    through(g.web.get(format!("{}/api/x", g.at("ada"))).bearer_auth(&token)).await;
+    let as_box = format!("Box ada {}", g.grid.boxes.secret(&ada).unwrap());
+    let r = g
+        .web
+        .post(format!("{}/api/sandboxes", g.root()))
+        .header("authorization", &as_box)
+        .json(&json!({ "name": "sb" }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status(), 201);
+    let sb: Value = r.json().await.unwrap();
+    let list: Value = g.web.get(format!("{}/api/sandboxes", g.root())).bearer_auth(&token).send().await.unwrap().json().await.unwrap();
+    assert_eq!(list["sandboxes"].as_array().map(Vec::len), Some(1), "ada's, as if made from her computer: {list}");
+    // the sandbox's own box, with its own secret: no account, so no one
+    let label = sb["url"].as_str().unwrap().split("://").nth(1).unwrap().split('.').next().unwrap().to_owned();
+    let sb_token = sb["token"].as_str().unwrap();
+    through(g.web.get(format!("{}/api/x", g.at(&label))).bearer_auth(sb_token)).await;
+    let sb_secret = g.grid.boxes.secret(&format!("{ada}-sb-{}", sb["id"].as_str().unwrap())).unwrap();
+    for handle in [label.as_str(), "ada"] {
+        let r = g
+            .web
+            .post(format!("{}/api/sandboxes", g.root()))
+            .header("authorization", format!("Box {handle} {sb_secret}"))
+            .json(&json!({ "name": "again" }))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(r.status(), 401, "{handle}");
+    }
+    g.done();
+}

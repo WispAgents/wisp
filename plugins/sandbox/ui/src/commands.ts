@@ -24,6 +24,9 @@ export interface Info {
   /** how many of the user's the grid holds, and the most it keeps (a grid that doesn't say: absent) */
   readonly used?: number;
   readonly limit?: number;
+  /** the user's own destinations, by name, and the one a sandbox goes to when none is named (`sandbox.byoc` on) */
+  readonly destinations?: readonly string[];
+  readonly defaultDestination?: string;
 }
 
 export interface ClaudeSignIn {
@@ -40,6 +43,8 @@ export interface LaunchArgs {
   readonly effort?: string;
   readonly mode?: string;
   readonly goal?: unknown;
+  /** where it runs: a destination's name, or `grid` (none: the default one) */
+  readonly destination?: string;
 }
 
 /** Claude's sign-in for sandboxes as it goes (`id: claude`). */

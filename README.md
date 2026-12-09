@@ -83,8 +83,8 @@ wisp, or a computer you put on the Grid, in your phone's browser and add it to y
 
 **wisp for Chrome** starts a task from any web page: press its icon or <kbd>⌥⇧W</kbd>, point at a button, an area or
 the whole page, and write what you want in wisp's own New task box beside it. The agent gets the element's HTML,
-styles and a screenshot, and a card in the page's corner follows the task. Turn it on in Settings → Chrome; until
-it's on the Chrome Web Store, load `apps/chrome/dist` unpacked. See [Start a task from any web
+styles and a screenshot, and a card in the page's corner follows the task. Turn it on in Settings → Chrome and
+[add it from the Chrome Web Store](https://chromewebstore.google.com/detail/wisp-for-chrome/pnminmohebafbidjhichmlomijbphckd). See [Start a task from any web
 page](https://trywisp.dev/docs/guides/run/wisp-for-chrome/).
 
 **Release channels:** stable (`wisp-agents`), beta (`wisp-agents@next`) and nightly (`wisp-agents@nightly`, a build of
@@ -167,9 +167,9 @@ fake agents; medians of 5 rounds):
 | an agent's step reaching 4 clients, 10 tasks running (p99) | 103.3 ms | 150 ms |
 | memory at rest | 101.7 MB | 120 MB |
 
-The app's first screen loads 172.6 KB of JavaScript on desktop and 166.1 KB as the phone app (brotli, `node
-tools/budgets.ts` on a fresh build). CI fails a pull request that goes over 173 KB and 167 KB; the goal is 120 KB
-(ADR-0011, ADR-0105). The server budgets above are gated in CI too, on Linux.
+The app's first screen loads 173.3 KB of JavaScript on desktop and 163.8 KB as the phone app (brotli, `node
+tools/budgets.ts` on a fresh build). CI fails a pull request that goes over 174 KB and 164 KB; the goal is 120 KB
+(ADR-0011, ADR-0105, ADR-0194). The server budgets above are gated in CI too, on Linux.
 
 ## Privacy and telemetry
 
