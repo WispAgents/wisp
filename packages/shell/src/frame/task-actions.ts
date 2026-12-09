@@ -43,8 +43,6 @@ export interface TaskActionsCtx {
   readonly canSaveForLater: () => boolean;
   readonly compactOffer: () => ReturnType<typeof compactItem>;
   readonly hasPr: () => boolean;
-  readonly toShip: () => boolean;
-  readonly diff: () => { readonly files: number; readonly plus: number; readonly minus: number };
   readonly harnessName: () => string;
   readonly stepsShown: () => boolean;
   readonly steps: () => TaskSteps;
@@ -67,16 +65,16 @@ export interface TaskActionsCtx {
   readonly setOpenTurn: (id: string | undefined) => void;
   readonly setDetailsOpen: (open: boolean) => void;
   readonly setRestoreAsk: (turnId: string) => void;
-  /** Zen mode on this task (⌃., task-zen.ts) */
-  readonly zen: () => boolean;
-  readonly toggleZen: () => void;
+  /** this task shows as the Ledger (cards), not Chat (⌃., task-view.ts) */
+  readonly ledgerView: () => boolean;
+  readonly toggleView: () => void;
 }
 
 /** The head's bar, the More menu and what its entries do; the task keys are listened for while the page is open. */
 export function useTaskActions(c: TaskActionsCtx): { readonly more: Accessor<MenuEntry[]>; readonly onMore: (v: string) => void; readonly headBar: (s: SessionRow) => HeadAction[] } {
   const { shell, t, key, bare, peer, run, clients, row, sessions, nav, phoneBar, busyNow, lastTurn, canRollback, forLaterNow, canSaveForLater } = c;
-  const { compactOffer, hasPr, toShip, diff, harnessName, stepsShown, steps, stepTo, input, scrollCtrl, markDone, reopen, next, ship, side, sideNewest } = c;
-  const { takeOver, startRename, openFind, openFork, openRerun, toggleTranscript, setTaskTranscript, setOpenTurn, setDetailsOpen, setRestoreAsk, zen, toggleZen } = c;
+  const { compactOffer, hasPr, harnessName, stepsShown, steps, stepTo, input, scrollCtrl, markDone, reopen, next, ship, side, sideNewest } = c;
+  const { takeOver, startRename, openFind, openFork, openRerun, toggleTranscript, setTaskTranscript, setOpenTurn, setDetailsOpen, setRestoreAsk, ledgerView, toggleView } = c;
 // v1 moreMenu: what a task's right-click menu offers is here too: the entries other plugins attach to
 // `shell.row:menu` (Side discussion, Share, Ship it, Run app, Save as recipe, Add to crew, Set goal, Keep worktree);
 // the shell's own (Rerun, Fork, Changes, Shell) are on this page already
@@ -128,8 +126,8 @@ const moreEntries = (): MenuEntry[] => {
   own.push({ section: 'open', order: -30, entry: { value: 'transcript', label: t('shell.task.transcript'), icon: 'transcript', keys: 'V', checked: stepsShown() } });
   // Find in task (R4-3): a phone has no ⌘F, so it is here too
   own.push({ section: 'open', order: -25, entry: { value: 'find', label: t('shell.find.menu'), icon: 'search', keys: displayCombo('mod+f', shell.platform.apple).join('') } });
-  // Zen mode (⌃.): this task's chat shows its messages and answer only; a phone has no ⌃., so it is here too
-  own.push({ section: 'open', order: -27, entry: { value: 'zen', label: t('shell.zen.menu'), icon: 'eye', keys: displayCombo('ctrl+.', shell.platform.apple).join(''), checked: zen() } });
+  // Ledger mode (⌃.): this task alone as the Ledger's cards or as Chat, over Settings; a phone has no ⌃., so it is here too
+  own.push({ section: 'open', order: -27, entry: { value: 'view', label: t('shell.view.menu'), icon: 'eye', keys: displayCombo('ctrl+.', shell.platform.apple).join(''), checked: ledgerView() } });
   if (!row()?.summary['sideOf'])
     own.push(
       { section: 'open', order: -20, entry: { value: 'rerun', label: t('shell.task.rerun'), icon: 'rerun', keys: '⇧R' } },
@@ -201,7 +199,7 @@ const onMore = (v: string): void => {
   else if (v === 'previous-task') stepTo(steps().previous);
   else if (v === 'transcript') toggleTranscript();
   else if (v === 'find') openFind();
-  else if (v === 'zen') toggleZen();
+  else if (v === 'view') toggleView();
   else if (v === 'rerun') openRerun();
   else if (v === 'openIn') takeOver();
   else if (v === 'shell') side('shell');
@@ -284,17 +282,13 @@ const onShip = (v: string): void => {
   if (v === 'pr') shell.navigate({ t: 'toggleSide', side: { kind: 'pr', id: key as never } });
   else onMore(v);
 };
-// the head's one bar (docs/ux/2026-11-18-desktop.md #4), the same with and without the panel: Changes +n −n, Ship ▾,
-// Done (Reopen when done), ⋯; Transcript, Rerun, Open in and Shell are in ⋯ with their keys
+// the head's one bar (docs/ux/2026-11-18-desktop.md #4), the same with and without the panel: Ship ▾, Done (Reopen when
+// done), ⋯; Transcript, Rerun, Open in and Shell are in ⋯ with their keys. Changes moved to the details, under the branch
+// (owner 2026-12-09: it crowded Design in the head); D still opens it
 const headBar = (s: SessionRow): HeadAction[] => {
-  const d = diff();
   const ship = shipMenu();
   const done = s.state === 'done';
   return [
-    // a diff the turns made (with its figures), or work the worktree holds that they don't show (dirty, ahead)
-    ...(d.files > 0 || toShip()
-      ? [{ id: 'changes', key: 'D', icon: 'file' as const, label: t('shell.task.changes'), title: t('shell.task.changesTitle'), part: 'split.changes', ...(d.files > 0 && { figures: { plus: `+${d.plus}`, minus: `−${d.minus}` } }), act: { onClick: () => side('changes') } }]
-      : []),
     // only a worktree task ships (v1 shippable; audit B #2: one in its project's folder failed "no such session")
     ...(canShip()
       ? [
@@ -321,7 +315,7 @@ const onKey = (e: Event): void => {
   const did = ((): boolean => {
     if (act === 'transcript') toggleTranscript();
     else if (act === 'find') openFind();
-    else if (act === 'zen') toggleZen();
+    else if (act === 'view') toggleView();
     else if (act === 'rerun' || act === 'fork' || act === 'archive' || act === 'delete') onMore(act);
     else if (act === 'openIn') takeOver();
     else if (act === 'shell') side('shell');

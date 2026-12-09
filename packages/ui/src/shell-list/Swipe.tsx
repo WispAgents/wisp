@@ -243,9 +243,9 @@ export function Swipe(props: SwipeProps): JSX.Element {
       style={{
         '--k-sw-x': `${dx()}px`,
         '--k-sw-h': height() === undefined ? undefined : `${height()}px`,
-        // the phone looks only: how warm the band is (0…1 at the line) and how wide the revealed part is
-        '--k-sw-p': phone() ? String(Math.round(Math.min(progress(), 1.5) * 1000) / 1000) : undefined,
-        '--k-sw-w': phone() ? `${Math.abs(dx())}px` : undefined,
+        // the phone looks only: omit while idle so scrolling rows skip 2 CSSOM setProperty calls each
+        '--k-sw-p': phone() && (phase() !== 'idle' || dx() !== 0) ? String(Math.round(Math.min(progress(), 1.5) * 1000) / 1000) : undefined,
+        '--k-sw-w': phone() && (phase() !== 'idle' || dx() !== 0) ? `${Math.abs(dx())}px` : undefined,
       }}
       onPointerDown={down}
       onPointerMove={move}

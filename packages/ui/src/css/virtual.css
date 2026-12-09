@@ -21,9 +21,11 @@
   [data-kit='virtual-list'] {
     isolation: isolate;
   }
-  /* flow-root: a row's margins stay inside it, so its measured height is the space it takes. */
+  /* flow-root: a row's margins stay inside it, so its measured height is the space it takes.
+     contain: layout style isolates each scrolling row's style recalc & layout from siblings. */
   [data-kit='virtual-row'] {
     display: flow-root;
+    contain: layout style;
   }
   [data-kit='virtual-spacer'] {
     flex: none;

@@ -54,6 +54,45 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   access key, or a profile from `~/.aws` (SSO included), set it up once, and `/sandbox` runs the task on ECS Fargate
   in your account. wisp talks to AWS directly with your keys; each sandbox opens its port to this computer only, has
   no AWS identity inside, and is trusted by its own certificate (ADR-0192).
+
+### Changed
+
+- **Ledger mode replaces the Chat mode switch.** Settings → Chat now has **Ledger mode** (cards, each turn ending with a
+  report), off by default, so tasks stay a chat unless you turn it on; your current choice carries over. The task's
+  **⋯ → Zen mode** is now **⋯ → Ledger mode** (**Ctrl+.**): it switches that one task between chat and ledger, kept on
+  the task across devices, and the agent ends its turns with or without a report to match.
+- **Polished macOS `.dmg` installer.** The disk image now opens as a compact toolbar-free 600×340 window with a Retina
+  background, a custom `wisp` volume icon, and large icons laid out left-to-right (`wisp` → `Applications`) with
+  drag-to-install guidance.
+- **Design mode is on by default.** The Design button shows in every task's head on the desktop and the web; switch it
+  off in Settings → General → Design mode. Devices stays off by default.
+
+### Fixed
+
+- **A task in a sandbox said it ran on This computer.** The open task's details read only the row's own machine, which
+  a row from another wisp never has, and a sandbox's wisp calls itself This computer. They now name the machine as the
+  task list does: Sandbox, or the other computer's name. In the TUI, `/machine`, the sidebar and the status bar said the
+  sandbox's task title; they now say *Sandbox · sbx*.
+- **Design mode's header is clean.** In the Mac app with the task list hidden, the titlebar's buttons (the avatar) no
+  longer sit on the head's first button: the head clears their real width. When the chat beside the stage is narrow,
+  Changes, Ship and Done fold into ⋯ (Done keeps its E key) and the panel toggle, which did the same as Design, steps
+  aside. The head and the stage's bar have no boxed buttons left, and Undock is an icon of its own instead of a second ↗.
+  The titlebar's buttons floating over the head (the list hidden) sit on the title's line, and a line now parts the chat
+  from Design's stage, lit while you hover the edge you drag to resize them.
+- **Changes moved from the task's head to its details.** Changes +n −n now sits under the branch, before the tokens and
+  the context, and a click still opens the Changes pane (so does `D`); the head keeps Ship, Done and ⋯ beside Design.
+
+### Fixed
+
+- **Clicking a turn in the task ledger scrubber always scrolls to it at the top of the view.** Jumping from the scrubber (or via
+  `ArrowUp`/`ArrowDown` and ledger `j`/`k`/`[`/`]`) now pauses bottom-follow before the view settles instead of snapping back to
+  the latest turn, aligns the opened turn to the top of the viewport (clear of any pinned header bar), and scrolls virtualized
+  ledgers (>200 turns) directly to the target row's measured offset so off-window turns mount and reveal in one step.
+
+## [1.0.0-alpha.32] - 2026-12-08
+
+### Added
+
 - **Reorder tasks to put them first in Needs you, Working, Scheduled and For later (GUI and TUI).** Drag rows inside
   each section or use the hover-only **Move to top**, **Move up** and **Move down** buttons on desktop (`⇧T`, `⌥↑`/`⌥↓`,
   `⇧U` to reset; also in the row/long-press menu on desktop and phone, and `T`, `K`/`J` or `Alt-↑`/`Alt-↓`, `U` and
@@ -75,16 +114,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- **Faster task feed, scrolling, task switching and streaming.** Scrolling a 5,000-task list, flinging on a phone,
+  stepping with `j`/`k`, switching between open tasks and following a live answer do far less script, layout and DOM
+  work (zero long tasks while scrolling, flinging or streaming an answer at 4× CPU throttle; up to 55% faster p95 task
+  switches and 75–80% lower worst-frame spikes). Virtual list offsets update incrementally, Markdown parses streaming
+  answers block-by-block, collapsed tool steps defer output masking until opened, and first-screen JS is 3.1 KB smaller.
 - **The TUI's task list matches the app's.** The same sections in the same order (Pinned, Needs you, Shipping,
   Working, Scheduled, For later, Done, Archived), with Done and Archived folded until opened, subagents under their
   lead, and each task's project and PR number on its second line.
 
 ### Fixed
 
-- **A task in a sandbox said it ran on This computer.** The open task's details read only the row's own machine, which
-  a row from another wisp never has, and a sandbox's wisp calls itself This computer. They now name the machine as the
-  task list does: Sandbox, or the other computer's name. In the TUI, `/machine`, the sidebar and the status bar said the
-  sandbox's task title; they now say *Sandbox · sbx*.
+- **Quitting the desktop app and opening it again at once no longer says "wisp can't start".** The old server still
+  held its home for a second or so after its port closed, and the new one refused to start. A start now waits for a
+  server that is stopping (or still starting) to let go, up to 10 s; one that is serving is still named at once.
+
 - **Ask near the limit works when clicking an answer's suggestion or reply.** Clicking an action reply, a question
   option on a finished task, a `next` suggestion (`⌘`-click), a graph action, an app offer, or Retry / Send comments /
   Continue on… when that agent's usage limit has passed now shows the hold row (**Send anyway** / **Wait until …**)

@@ -72,9 +72,10 @@ export function scrolled(f: Fling, el: HTMLElement, rest: (shift: number) => voi
   f.scrolled = true;
   const top = el.scrollTop;
   if (!f.shift) return top;
-  el.scrollTop = top + f.shift;
+  const next = Math.max(0, top + f.shift);
+  el.scrollTop = next;
   f.shift = 0;
-  return el.scrollTop;
+  return next;
 }
 
 /** Whether the anchor's move waits for the next scroll event (the list moves): read now, after the rows a re-plan drew,

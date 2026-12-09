@@ -1216,7 +1216,7 @@ async fn an_agents_capability_set_writes_only_its_own_work() {
         "stuff.save",
         "stuff.stop",
         "stuff.update",
-        "terminal.agent.preview", // wisp_preview: its own task's preview in Design mode, off unless switched on (ADR-0182)
+        "terminal.agent.preview", // wisp_preview: its own task's preview in Design mode, on unless switched off (ADR-0182)
         "threads.fresh",
         "threads.notesUpdate",
         // its own task's workflow runs: steps under its task, in its folder, at its mode or lower (ADR-0119)

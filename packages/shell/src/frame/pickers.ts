@@ -26,7 +26,8 @@ export const agentMenu = (t: ShellContext['t'], all: readonly HarnessUiDef[], on
 export const WHENS = ['10m', '30m', 'hour', '3h', 'morning'] as const;
 export type When = (typeof WHENS)[number];
 
-const clock = (at: number): string => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+const CLOCK_FMT = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' });
+const clock = (at: number): string => CLOCK_FMT.format(at);
 
 /** The menu: each choice with the time it means now under it (v1's time column). */
 export const whenMenu = (t: ShellContext['t'], now: number = Date.now()): MenuEntry[] =>

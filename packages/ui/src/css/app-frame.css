@@ -254,12 +254,15 @@
   }
   [data-kit='stage'][data-layout='split'][data-list-hidden] > [data-kit='topbar'] {
     position: absolute; z-index: 5; top: 0; left: 0; width: auto; display: flex; align-items: center; gap: var(--space-1);
-    margin: 0; padding: 14px 12px 0; border: 0; border-radius: 0; background: none;
+    /* on the task head's line: its 60px less its hairline, centred (a 14px top left them 2.5px off the title, 2026-12-08) */
+    height: calc(60px - 1px); margin: 0; padding: 0 12px; border: 0; border-radius: 0; background: none;
   }
   [data-kit='stage'][data-list-hidden] > [data-kit='topbar'] [data-kit='tb-view'] { order: -1; }
   [data-kit='stage'][data-list-hidden] > [data-kit='topbar'] [data-kit='brand'], [data-kit='stage'][data-list-hidden] > [data-kit='topbar'] [data-kit='projects'] { display: none; }
-  /* the task's head starts past them (v1: the bar's width and 8px, or the wide pane's centred edge if further) */
-  [data-kit='stage'][data-list-hidden] [data-kit='split-head'] { padding-left: max(9rem, var(--pad, 0px)); }
+  /* the task's head starts past them (v1: the bar's width and 8px, or the wide pane's centred edge if further): their
+     measured end (Stage's --pad-l, its 12px pad the gap), which the Mac app's window buttons and the computers' usage
+     grow (a fixed width let the avatar sit on the head's first button, 2026-12-08) */
+  [data-kit='stage'][data-list-hidden] [data-kit='split-head'] { padding-left: max(var(--pad-l), var(--pad, 0px)); }
 
   /* split.css .split-top, .st-row, .split-new, stuff.css .split-stuff */
   [data-kit='split-top'] {
@@ -336,8 +339,7 @@
   [data-titlebar='mac'][data-layout='split'][data-rail] > [data-kit='topbar'] [data-kit='brand'] { margin-left: 0; }
   [data-kit='stage'][data-titlebar='mac'][data-layout='stack'] [data-kit='split-head'] { padding-left: 98px; }
   /* split.css body.desktop.mac.split.side-hidden .topbar: the list hidden, the floating buttons clear the window's */
-  [data-kit='stage'][data-titlebar='mac'][data-layout='split'][data-list-hidden] > [data-kit='topbar'] { padding-left: calc(var(--size-mac-brand) + 14px); }
-  [data-kit='stage'][data-titlebar='mac'][data-list-hidden] [data-kit='split-head'] { padding-left: max(17rem, var(--pad, 0px)); }
+  [data-kit='stage'][data-titlebar='mac'][data-layout='split'][data-list-hidden] > [data-kit='topbar'] { padding-top: 0; padding-left: calc(var(--size-mac-brand) + 14px); }
   [data-kit='stage'][data-titlebar='mac'][data-layout='stack'] [data-kit='sh-bar'] { padding-left: 82px; }
   /* v1 #772: a project chip dragged over another shows where it lands (before it) */
   [data-reorder] { cursor: grab; }

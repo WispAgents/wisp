@@ -92,60 +92,62 @@ function AskAttachments(props: { readonly items: readonly TurnAttachment[] }): J
 
 export interface TurnViewProps {
   /** the turn's id (`data-turn`): a task's kept place is held by the turn at the top (v1 split.js). Additive (2026-11-12). */
-  readonly id?: string;
+  readonly id?: string | undefined;
   readonly prompt: string;
   /** a message another task sent (ADR-0184, the owner's pick B): the ask is a card on the left, headed "Message from"
    *  and the task's name, which opens it. Additive (2026-12-06). */
-  readonly from?: { readonly label: string; readonly name: string; readonly title?: string; readonly onOpen?: () => void };
+  readonly from?: { readonly label: string; readonly name: string; readonly title?: string; readonly onOpen?: () => void } | undefined;
   /** a mention in the prompt (`@[Title](wisp:<id>)`) clicked: open what it names (v1 a.mn). None: inert chips. Additive. */
-  readonly onMention?: (m: MentionRef) => void;
+  readonly onMention?: ((m: MentionRef) => void) | undefined;
   /** the comments the prompt went out with, as cards over its words (v1 comments.js sentComments). Additive (2026-11-12). */
-  readonly askNotes?: readonly { readonly n: number; readonly on: string; readonly removed?: boolean; readonly removedLabel?: string; readonly say: string }[];
+  readonly askNotes?: readonly { readonly n: number; readonly on: string; readonly removed?: boolean; readonly removedLabel?: string; readonly say: string }[] | undefined;
   /** the files the prompt went out with (v1 turns.js .ask-atts): a picture as a thumbnail that opens full screen, any
    *  other file as a pill that opens it; `src` is its bytes' URL (none: only its name). Additive (2026-11-21). */
-  readonly attachments?: readonly TurnAttachment[];
-  readonly logo?: string;
+  readonly attachments?: readonly TurnAttachment[] | undefined;
+  readonly logo?: string | undefined;
   readonly harness: string;
   readonly time: string;
   readonly timeTitle: string;
-  readonly sha?: { readonly short: string; readonly title: string };
-  readonly hero?: { readonly title: string; readonly summary: string };
+  readonly sha?: { readonly short: string; readonly title: string } | undefined;
+  readonly hero?: { readonly title: string; readonly summary: string } | undefined;
   /** the answer's blocks as a whole (an <Answer>): shown in the hero's place, the hero among them */
-  readonly answer?: JSX.Element;
+  readonly answer?: JSX.Element | undefined;
   readonly acts: readonly TrailItem[];
   readonly actsTitle: string;
   readonly stats: readonly TrailItem[];
-  readonly receipt?: TrailItem;
+  readonly receipt?: TrailItem | undefined;
   /** after the receipt's words, in the same item (one grid cell on a phone): what plugins add to it (the cache and
    *  plan share, ADR-0095). Additive (2026-11-17). */
-  readonly receiptMore?: JSX.Element;
+  readonly receiptMore?: JSX.Element | undefined;
   /** the task's latest turn: its footer's icons always show (an older turn's on hover or focus; UX 2026-11-18 #7). Additive. */
-  readonly latest?: boolean;
-  readonly files?: { readonly label: string; readonly plus: string; readonly minus: string; readonly act?: Act };
+  readonly latest?: boolean | undefined;
+  readonly files?: { readonly label: string; readonly plus: string; readonly minus: string; readonly act?: Act } | undefined;
   readonly tools: readonly TurnTool[];
   /** a phone's answer menu beyond the tools: Copy, Comment…, Good / Bad result (turn-menu.ts). Additive (QA r9 #2). */
-  readonly phoneMenu?: TurnPhoneMenu;
+  readonly phoneMenu?: TurnPhoneMenu | undefined;
   /** the steps it took, shown under the brief (the trail's counts open them) */
   /** the turn's steps; a step with `out` (its output, an error's text) folds open to it (v1 transcript.js) */
-  readonly activity?: {
-    readonly items: readonly { readonly icon: IconName; readonly text: string; readonly detail?: string; readonly out?: string; readonly bad?: boolean }[];
-    readonly open: boolean;
-    readonly onToggle: () => void;
-  };
+  readonly activity?:
+    | {
+        readonly items: readonly { readonly icon: IconName; readonly text: string; readonly detail?: string; readonly out?: string; readonly bad?: boolean }[];
+        readonly open: boolean;
+        readonly onToggle: () => void;
+      }
+    | undefined;
   /** the agent's notes, shown under the brief */
-  readonly notes?: string;
+  readonly notes?: string | undefined;
   /** still running: what it's doing, in place of the trail */
-  readonly live?: string;
+  readonly live?: string | undefined;
   /** it hasn't run (held before it started): no trail, as v1 drew one only under a finished turn. Additive (B10). */
-  readonly untold?: boolean;
+  readonly untold?: boolean | undefined;
   /** still running: v1's working panel (status, last steps, Stop), in place of the live line. Additive (2026-11-12). */
-  readonly working?: JSX.Element;
+  readonly working?: JSX.Element | undefined;
   /** 👍 / 👎 at the trail's end (a RateButtons). Additive (2026-11-12). */
-  readonly rate?: JSX.Element;
+  readonly rate?: JSX.Element | undefined;
   /** under the trail bar: what a trail button opened (after 👎, the WhyForm). Additive (2026-11-12). */
-  readonly trailBody?: JSX.Element;
+  readonly trailBody?: JSX.Element | undefined;
   /** Settings → Chat → Chat mode: render as a chat conversation message instead of a presentation card. Additive. */
-  readonly chat?: boolean;
+  readonly chat?: boolean | undefined;
 }
 
 /** v1 turns.js PROMPT_CUT: the characters of a prompt laid out before Show all. */

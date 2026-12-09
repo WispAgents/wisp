@@ -3,32 +3,35 @@
 // One ResizeObserver for every row: it reports each time's width after layout (no layout read of ours), and the row
 // gets it as `--k-time-w`, which the feed CSS adds to the actions' offsets and the title's room.
 
-const rows = new WeakMap<Element, HTMLElement>();
-/** The width last written on each row: a callback that reports the same width writes nothing, so the row's style
- * isn't invalidated (perf audit 2026-11-18 #13: every row was rewritten on each observer callback). */
+const rows = new WeakMap<Element, { readonly row: HTMLElement; readonly floor: number }>();
+/** The width last written on each row: a callback that reports the same width (or one under the CSS default `floor`)
+ * writes nothing, so the row's style isn't invalidated (perf audit 2026-11-18 #13). */
 const written = new WeakMap<HTMLElement, number>();
 const observer =
   typeof ResizeObserver === 'undefined'
     ? undefined
     : new ResizeObserver((entries) => {
         for (const e of entries) {
-          const row = rows.get(e.target);
+          const entry = rows.get(e.target);
+          if (!entry) continue;
           const w = Math.ceil(e.borderBoxSize[0]?.inlineSize ?? e.contentRect.width);
-          if (!row || written.get(row) === w) continue;
-          written.set(row, w);
-          row.style.setProperty('--k-time-w', `${w}px`);
+          const eff = w <= entry.floor ? 0 : w;
+          const prev = written.get(entry.row) ?? 0;
+          if (prev === eff) continue;
+          written.set(entry.row, eff);
+          if (eff === 0) entry.row.style.removeProperty('--k-time-w');
+          else entry.row.style.setProperty('--k-time-w', `${eff}px`);
         }
       });
 
-/** Watch `time`'s width for `row`; the returned function stops (and clears the row's width). */
-export function watchTimeWidth(row: HTMLElement, time: Element): () => void {
+/** Watch `time`'s width for `row`; `floor` skips writing `--k-time-w` when the width fits within the CSS default. */
+export function watchTimeWidth(row: HTMLElement, time: Element, floor = 0): () => void {
   if (!observer) return () => {};
-  rows.set(time, row);
+  rows.set(time, { row, floor });
   observer.observe(time);
   return () => {
     observer.unobserve(time);
     rows.delete(time);
-    written.delete(row);
-    row.style.removeProperty('--k-time-w');
+    if (written.delete(row)) row.style.removeProperty('--k-time-w');
   };
 }

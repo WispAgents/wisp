@@ -109,3 +109,99 @@ export function anchorAt(offs: readonly number[], scrollTop: number): Anchor {
 export function restoreAnchor(offs: readonly number[], anchor: Anchor): number {
   return (offs[Math.min(anchor.index, offs.length - 1)] ?? 0) + anchor.delta;
 }
+
+/** Block size (2^6 = 64) for the incremental offset index: 5,000 rows fit in 79 blocks. */
+const BLOCK_SHIFT = 6;
+const BLOCK_SIZE = 1 << BLOCK_SHIFT;
+
+/**
+ * Incremental prefix-sum index over row heights (O(1) height update, O(1) total height, O(N/64) offset/rowAt,
+ * zero array allocations per measurement pass or estimate change).
+ */
+export interface OffsetIndex {
+  readonly length: number;
+  set(index: number, height: number): void;
+  total(est: number): number;
+  offsetOf(index: number, est: number): number;
+  rowAt(y: number, est: number): number;
+  range(scrollTop: number, viewport: number, overscan: number, est: number): Range;
+  anchorAt(scrollTop: number, est: number): Anchor;
+  restoreAnchor(anchor: Anchor, est: number): number;
+}
+
+export function createOffsetIndex(length: number, initial?: (index: number) => number | undefined): OffsetIndex {
+  const n = Math.max(0, length);
+  const blocks = (n + BLOCK_SIZE - 1) >> BLOCK_SHIFT;
+  const itemH = new Float64Array(n).fill(-1);
+  const bSum = new Float64Array(blocks);
+  const bCnt = new Uint16Array(blocks);
+  let tSum = 0;
+  let tCnt = 0;
+  const set = (i: number, height: number): void => {
+    if (i < 0 || i >= n) return;
+    const h = Math.max(0, height);
+    const prev = itemH[i]!;
+    if (prev === h) return;
+    const b = i >> BLOCK_SHIFT;
+    itemH[i] = h;
+    const d = prev < 0 ? h : h - prev;
+    bSum[b] = bSum[b]! + d;
+    tSum += d;
+    if (prev < 0) {
+      bCnt[b] = bCnt[b]! + 1;
+      tCnt++;
+    }
+  };
+  if (initial) for (let i = 0; i < n; i++) { const v = initial(i); if (v !== undefined) set(i, v); }
+  const total = (est: number): number => tSum + (n - tCnt) * Math.max(0, est);
+  const offsetOf = (index: number, est: number): number => {
+    const e = Math.max(0, est);
+    const lim = Math.min(Math.max(0, index), n);
+    if (lim === 0) return 0;
+    if (lim === n) return tSum + (n - tCnt) * e;
+    const fb = lim >> BLOCK_SHIFT;
+    let s = 0;
+    for (let b = 0; b < fb; b++) s += bSum[b]! + (BLOCK_SIZE - bCnt[b]!) * e;
+    for (let i = fb << BLOCK_SHIFT; i < lim; i++) s += itemH[i]! >= 0 ? itemH[i]! : e;
+    return s;
+  };
+  const rowAtIdx = (y: number, est: number): number => {
+    if (n <= 0) return 0;
+    const e = Math.max(0, est);
+    let acc = 0;
+    let b = 0;
+    while (b + 1 < blocks) {
+      const bh = bSum[b]! + (Math.min(BLOCK_SIZE, n - (b << BLOCK_SHIFT)) - bCnt[b]!) * e;
+      if (acc + bh > y) break;
+      acc += bh;
+      b++;
+    }
+    for (let i = b << BLOCK_SHIFT, end = Math.min(n, i + BLOCK_SIZE); i < end; i++) {
+      const step = itemH[i]! >= 0 ? itemH[i]! : e;
+      if (i + 1 < n && acc + step <= y) acc += step;
+      else return i;
+    }
+    return n - 1;
+  };
+  return {
+    length: n,
+    set,
+    total,
+    offsetOf,
+    rowAt: rowAtIdx,
+    range(scrollTop, viewport, overscan, est) {
+      const tot = total(est);
+      if (n <= 0) return { start: 0, end: 0, padTop: 0, padBottom: 0, total: tot };
+      const view = Math.max(0, viewport);
+      const top = Math.min(Math.max(0, scrollTop), Math.max(0, tot - view));
+      const first = rowAtIdx(top, est);
+      let last = rowAtIdx(top + view, est);
+      if (offsetOf(last, est) < top + view || last === first) last += 1;
+      const start = Math.max(0, first - overscan);
+      const end = Math.min(n, last + overscan);
+      return { start, end, padTop: offsetOf(start, est), padBottom: tot - offsetOf(end, est), total: tot };
+    },
+    anchorAt: (scrollTop, est) => { const index = rowAtIdx(scrollTop, est); return { index, delta: scrollTop - offsetOf(index, est) }; },
+    restoreAnchor: (anchor, est) => offsetOf(Math.min(anchor.index, n), est) + anchor.delta,
+  };
+}

@@ -9,7 +9,7 @@ import type { ShellContext } from '../contract.ts';
 import { parseInlineChatBlocks } from './chat-blocks.ts';
 import { changeFigures } from './rows-view.ts';
 import { stepIdOf, stepOpen, type StepOpen } from './step-open.ts';
-import { groupFinishedSteps, groupLine, shownSteps, type ClusterCounts } from './transcript-group.ts';
+import { groupFinishedSteps, groupLine, shownSteps, type ClusterCounts, type TranscriptEntry } from './transcript-group.ts';
 import '../i18n/lazy.ts';
 
 const ICON: Readonly<Record<string, IconName>> = { read: 'read', edit: 'pen', run: 'terminal', error: 'warn', text: 'text', thinking: 'spark', tool: 'tool', search: 'search', agent: 'agent', ask: 'ask' };
@@ -99,6 +99,40 @@ function ShowAll(props: { readonly lines: number; readonly seq: number; readonly
   );
 }
 
+function sameStep(a: TranscriptStepRow, b: TranscriptStepRow): boolean {
+  return (
+    a === b ||
+    (a.kind === b.kind &&
+      a.label === b.label &&
+      a.title === b.title &&
+      a.detail === b.detail &&
+      a.out === b.out &&
+      a.bad === b.bad &&
+      a.file === b.file &&
+      a.seq === b.seq &&
+      a.at === b.at &&
+      a.full?.lines === b.full?.lines)
+  );
+}
+
+/** Keep prior entry object references for unchanged indices so <Index> only updates newly appended/changed steps. */
+function reuseEntries(prev: readonly TranscriptEntry[] | undefined, next: TranscriptEntry[]): TranscriptEntry[] {
+  if (!prev || prev.length === 0) return next;
+  for (let i = 0; i < next.length && i < prev.length; i++) {
+    const a = prev[i]!;
+    const b = next[i]!;
+    if (a.kind !== b.kind) continue;
+    if (a.kind === 'step' && b.kind === 'step') {
+      if (a.index === b.index && sameStep(a.step, b.step)) next[i] = a;
+    } else if (a.kind === 'group' && b.kind === 'group') {
+      if (a.key === b.key && a.items.length === b.items.length && a.rest.length === b.rest.length && a.files.length === b.files.length && a.items.every((x, k) => sameStep(x.step, b.items[k]!.step))) {
+        next[i] = a;
+      }
+    }
+  }
+  return next;
+}
+
 function Step(props: {
   readonly a: TranscriptStepRow;
   readonly index: number;
@@ -109,9 +143,6 @@ function Step(props: {
   readonly whole: WholeOutput | undefined;
   readonly t: ShellContext['t'];
 }): JSX.Element {
-  // a clipped output's whole text, fetched only when Show all is pressed (audit F8), kept by the turn for the step it
-  // was asked of (step-open.ts): the finished transcript keeps what the live one fetched, Find and Copy read it
-  const wholeText = (): string | undefined => (props.a.seq !== undefined && !out()?.env ? props.open.whole(props.a.seq) : undefined);
   // Read props.a and props.figures reactively: <Index> keeps this Step mounted while live tool_output/changes arrive.
   // Open is the turn's (step-open.ts), by this id: a Step under <Index> is a place, and the step in it can change.
   const id = (): string => stepIdOf(props.a, props.index);
@@ -122,9 +153,16 @@ function Step(props: {
     const v = r?.['output'] ?? r?.['text'];
     return typeof v === 'string' ? v : undefined;
   };
-  const out = () => stepOutput(props.a, props.env?.on() ?? true, shown(), rawOut());
+  // compute secret-masked output lazily only while the step is expanded (skips maskText regexes on every closed step)
+  const out = createMemo(() => (open() ? stepOutput(props.a, props.env?.on() ?? true, shown(), rawOut()) : undefined));
+  // a clipped output's whole text, fetched only when Show all is pressed (audit F8), kept by the turn for the step it
+  // was asked of (step-open.ts): the finished transcript keeps what the live one fetched, Find and Copy read it
+  const wholeText = (): string | undefined => (props.a.seq !== undefined && !out()?.env ? props.open.whole(props.a.seq) : undefined);
   const t = props.t;
-  const nums = () => (props.a.kind === 'edit' && props.a.file ? props.figures.get(props.a.file) : undefined);
+  const nums = () => {
+    const n = props.a.kind === 'edit' && props.a.file ? props.figures.get(props.a.file) : undefined;
+    return n ? { add: n.plus, del: n.minus } : undefined;
+  };
   const command = (): string | undefined =>
     props.a.kind === 'run' && props.a.detail && !(props.a.label ?? '').includes(props.a.detail.slice(0, 24)) ? props.here(props.a.detail) : undefined;
   // an opened run step's box starts with the whole command, even when the label already quotes it (v1 .tx-cmdline)
@@ -132,42 +170,44 @@ function Step(props: {
   const more = (): string | undefined => props.a.out ?? (props.a.kind === 'error' ? props.a.label : undefined);
   // a step whose label was cut opens to its whole title (v1 #779/#780), with its output when it has one
   const opens = (): boolean => more() !== undefined || props.a.title !== undefined;
+  const detailView = (): JSX.Element => {
+    const m = more();
+    return m === undefined ? null : (
+      <>
+        <Show when={out()?.env}>
+          <EnvMask
+            part="turn.transcript.envMask"
+            shown={shown()}
+            what={t(shown() ? 'shell.env.shown' : 'shell.env.hidden', { name: envName(props.a.file || envFileNamed(props.a.detail) || envFileNamed(props.a.label)) })}
+            action={t(shown() ? 'shell.env.hide' : 'shell.env.reveal')}
+            onToggle={(on) => props.env?.set(id(), on)}
+          />
+        </Show>
+        <TimelineOutput part="turn.transcript.out" command={cmdline()} text={props.here(wholeText() ?? out()?.text ?? m)} />
+        <Show when={props.a.seq !== undefined && props.whole && !out()?.env && wholeText() === undefined ? props.a.full : undefined}>
+          {(full) => <ShowAll lines={full().lines} seq={props.a.seq ?? 0} whole={props.whole!} got={(seq, text) => props.open.setWhole(seq, text)} t={t} />}
+        </Show>
+      </>
+    );
+  };
+  const copyText = (): string => {
+    const cur = out() ?? stepOutput(props.a, props.env?.on() ?? true, shown(), rawOut());
+    const whole = props.a.seq !== undefined && !cur?.env ? props.open.whole(props.a.seq) : undefined;
+    return props.here(whole ?? cur?.text ?? more() ?? '');
+  };
   return (
     <TimelineStep
       icon={ICON[props.a.kind] ?? 'tool'}
       label={props.here(open() && props.a.title ? props.a.title : (props.a.label ?? props.a.kind))}
       kind={props.a.kind}
       anchor={id()}
-      {...(command() !== undefined ? { command: command() as string } : {})}
-      {...(nums() ? { nums: { add: nums()!.plus, del: nums()!.minus } } : {})}
-      {...(props.a.bad || props.a.kind === 'error' ? { tone: 'bad' as const } : props.a.kind === 'thinking' ? { tone: 'quiet' as const } : {})}
-      {...(opens() && {
-        expanded: open(),
-        onToggle: () => props.open.toggle(id()),
-        // Copy takes what the step shows: masked until Reveal, Reveal's copy after (stepOutput)
-        // and the whole output once Show all fetched it
-        ...(more() !== undefined && { copy: () => props.here(wholeText() ?? out()?.text ?? more() ?? '') }),
-        detail: () => {
-          const m = more();
-          return m === undefined ? null : (
-            <>
-              <Show when={out()?.env}>
-                <EnvMask
-                  part="turn.transcript.envMask"
-                  shown={shown()}
-                  what={t(shown() ? 'shell.env.shown' : 'shell.env.hidden', { name: envName(props.a.file || envFileNamed(props.a.detail) || envFileNamed(props.a.label)) })}
-                  action={t(shown() ? 'shell.env.hide' : 'shell.env.reveal')}
-                  onToggle={(on) => props.env?.set(id(), on)}
-                />
-              </Show>
-              <TimelineOutput part="turn.transcript.out" {...(cmdline() !== undefined ? { command: cmdline() as string } : {})} text={props.here(wholeText() ?? out()?.text ?? m)} />
-              <Show when={props.a.seq !== undefined && props.whole && !out()?.env && wholeText() === undefined ? props.a.full : undefined}>
-                {(full) => <ShowAll lines={full().lines} seq={props.a.seq ?? 0} whole={props.whole!} got={(seq, text) => props.open.setWhole(seq, text)} t={t} />}
-              </Show>
-            </>
-          );
-        },
-      })}
+      command={command()}
+      nums={nums()}
+      tone={props.a.bad || props.a.kind === 'error' ? 'bad' : props.a.kind === 'thinking' ? 'quiet' : undefined}
+      expanded={opens() ? open() : undefined}
+      onToggle={opens() ? () => props.open.toggle(id()) : undefined}
+      copy={opens() && more() !== undefined ? copyText : undefined}
+      detail={opens() ? detailView : undefined}
     />
   );
 }
@@ -198,7 +238,7 @@ export function TurnTranscript(props: {
   const shown = createMemo(() => shownSteps(props.steps, props.status));
   const msgs = (): number => shown().filter((a) => a.kind === 'text').length;
   const steps = (): number => shown().length - msgs();
-  const entries = createMemo(() => groupFinishedSteps(shown(), live(), props.here, props.quiet === true));
+  const entries = createMemo<TranscriptEntry[]>((prev) => reuseEntries(prev, groupFinishedSteps(shown(), live(), props.here, props.quiet === true)));
   // pre-index per-file +/− counts once per turn change update instead of scanning & splitting inside every edit Step
   const figuresByFile = createMemo((): FileFigures => {
     const out = new Map<string, { readonly plus: number; readonly minus: number }>();

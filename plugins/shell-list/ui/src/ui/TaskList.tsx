@@ -3,27 +3,29 @@
 // Server data comes from the entity store through the model's memoised sections; what's open comes
 // from navigation; the rest (whose menu is open, the dialogs) is local to this list.
 
-import { createEffect, createMemo, createSignal, For, lazy, Match, on, onCleanup, Show, Switch, type JSX } from 'solid-js';
-import { Button, ContextMenu, EmptyState, ProjectHead, Skeleton, Stack, VirtualList, feedDoneColumn, useDerived, useSignal, type MenuEntry } from '@wisp/ui';
+import { createEffect, createMemo, createSignal, For, lazy, on, onCleanup, Show, untrack, type JSX } from 'solid-js';
+import { Button, ContextMenu, EmptyState, FoldHead, Skeleton, Stack, VirtualList, feedDoneColumn, useDerived, useSignal, type MenuEntry } from '@wisp/ui';
 import { listFace, shownLoaded } from '../model/list-face.ts';
-import type { ProjectColor } from '@wisp/tokens';
 import type { EntityKey } from '@wisp/client';
 import type { ExtensionProps } from '@wisp/shell/contract';
 import { flatOpen, flatten, foldedKeys, itemKey, sectionGroups, taskKeys, type Item } from '../model/flat.ts';
-import { pickOf, type SectionId } from '../model/sections.ts';
+import { freshForLater, pickOf, type Entry, type SectionId } from '../model/sections.ts';
 import { createPull } from '../model/pull.ts';
 import { anyShowsDone } from '../model/row.ts';
 import { useShell } from '../shell.ts';
 import type { SessionRow } from '../types.ts';
 import { buildEnv } from './build-env.ts';
 import { Env, useEnv, type ListEnv } from './env.ts';
-import { GroupRow, PlanRow, SectionHead } from './OtherRows.tsx';
 import { revealIn } from './reveal.ts';
 import { Slot, hasExtensions } from './Slot.tsx';
 import { TaskRow } from './TaskRow.tsx';
 import '../i18n/lazy.ts';
 
 const DeleteDialog = lazy(() => import('./Dialogs.tsx').then((m) => ({ default: m.DeleteDialog })));
+const loadOther = (): Promise<typeof import('./OtherRows.tsx')> => import('./OtherRows.tsx');
+const GroupRow = lazy(() => loadOther().then((m) => ({ default: m.GroupRow })));
+const PlanRow = lazy(() => loadOther().then((m) => ({ default: m.PlanRow })));
+const ProjectGroupHead = lazy(() => loadOther().then((m) => ({ default: m.ProjectGroupHead })));
 
 /** px of a row not measured yet: three lines (title, what it's doing, where it runs) */
 export const ROW_ESTIMATE = 58;
@@ -48,11 +50,11 @@ export function TaskList(props: ExtensionProps): JSX.Element {
 function ListBody(): JSX.Element {
   const env = useEnv();
   const t = env.shell.t;
-  const sections = useSignal(env.model.sections);
+  const sections = env.sections;
   const view = useSignal(env.model.view.value);
   // a crew member picked (their page, or one of their tasks open): the list holds only their jobs (v1 crew.js inPick), with v1's empty line
   const nav = useSignal(env.shell.nav);
-  const members = useSignal(env.client.entities.list<{ id: string; name: string }>('crew_member'));
+  const members = env.crewMembers;
   // the member's bare id: the page is keyed `<peer>:<id>`, while a member's row and a task's `crew.id` carry the bare
   // one (keyed, the list held none of their jobs and its empty line read "No tasks for yet.")
   const picked = createMemo(() => {
@@ -106,11 +108,12 @@ function ListBody(): JSX.Element {
   const folded = createMemo(() => foldedKeys(sections(), toggled()));
   const openRow = createMemo(() => (env.split() ? flatOpen(open(), folded()) : undefined));
   const items = createMemo(() => flatten(sections(), { toggled: toggled(), open: openRow(), split: env.split(), crew: !env.split() && crewInList(), byProject: byProject() }));
+  const groups = createMemo(() => sectionGroups(items()));
   // the order the list shows (its filters, folds and sort): a phone's task page steps through it (Next task, the head's
   // swipe) and the selection's Select all picks it (ADR-0065 step 13)
   createEffect(() => env.shell.listOrder?.publish(taskKeys(items())));
   // on touch, Mark done keeps a column of its own only while some row on the list shows it (v1 feed.js has-quick)
-  const doneColumn = createMemo(() => !env.swipes && anyShowsDone(shownRows(items()), (k) => env.rowCtx(k as EntityKey)));
+  const doneColumn = createMemo(() => !env.swipes && anyShowsDone(shownRows(items()), (k) => ({ split: env.split(), open: env.split() ? false : env.isOpen(k as EntityKey), swipes: env.swipes, here: '', agents: EMPTY_AGENTS })));
   const plugins = useSignal(env.shell.extensions('shell.row:menu'));
   // the row menu's code (its sections, words and what plugins attach) loads after the first screen draws, or as a row
   // is pressed before that (with the kit's menu machine, which loads then too): the list draws without it (ADR-0185 §2)
@@ -190,7 +193,7 @@ function ListBody(): JSX.Element {
             grow
             aria-label={t('shell-list.list.label')}
             part={'list.rows feed' as `${string}.${string}`}
-            current={(it) => open() !== undefined && itemKey(it) === open()}
+            current={(it) => env.split() && env.isOpen(itemKey(it) as EntityKey)}
             vars={feedDoneColumn(doneColumn())}
             gapBefore={(i) =>
               isTaskItem(items()[i]) && isTaskItem(items()[i - 1])
@@ -200,7 +203,7 @@ function ListBody(): JSX.Element {
                   : false
             }
             // each section a box from its heading to its last row (v1 #secNeeds, …): parity measures it, spells style it
-            groups={sectionGroups(items())}
+            groups={groups()}
             refresh={refresh}
           >
             {(item) => <ItemView item={item()} />}
@@ -229,59 +232,57 @@ function* shownRows(items: readonly Item[]): Generator<{ readonly key: string; r
   }
 }
 
+const EMPTY_AGENTS = new Map();
+
 /** A task's row (its FeedItem): two in a row are 2px apart (v1 .f-list gap), a heading and a row are not. */
 const isTaskItem = (it: Item | undefined): boolean => it?.t === 'entry' && it.entry.kind === 'task';
 
 function ItemView(props: { readonly item: Item }): JSX.Element {
-  const env = useEnv();
-  const sections = useSignal(env.model.sections);
-  const head = (): Extract<Item, { t: 'head' }> | undefined => (props.item.t === 'head' ? props.item : undefined);
-  const entryItem = (): Extract<Item, { t: 'entry' }> | undefined => (props.item.t === 'entry' ? props.item : undefined);
-  const entry = (): Extract<Item, { t: 'entry' }>['entry'] | undefined => entryItem()?.entry;
-  const section = (): SectionId | undefined => entryItem()?.section;
-  const nested = (): Extract<Item, { t: 'run' | 'sub' }> | undefined => (props.item.t === 'run' || props.item.t === 'sub' ? props.item : undefined);
-  return (
-    <Switch>
-      <Match when={head()}>{(h) => <SectionHead id={h().id} count={h().count} open={h().open} entries={sections()[h().id]} />}</Match>
-      <Match
-        when={(() => {
-          const e = entry();
-          return e?.kind === 'task' ? e : undefined;
-        })()}
-      >
-        {(e) => <TaskRow k={e().key} {...((s) => (s !== undefined ? { section: s } : {}))(section())} />}
-      </Match>
-      <Match
-        when={(() => {
-          const e = entry();
-          return e?.kind === 'group' ? e : undefined;
-        })()}
-      >
-        {(e) => <GroupRow entry={e()} {...((s) => (s !== undefined ? { section: s } : {}))(section())} />}
-      </Match>
-      <Match
-        when={(() => {
-          const e = entry();
-          return e?.kind === 'plan' ? e : undefined;
-        })()}
-      >
-        {(e) => <PlanRow plan={e().plan} {...((s) => (s !== undefined ? { section: s } : {}))(section())} />}
-      </Match>
-      <Match when={nested()}>{(n) => <TaskRow k={n().key} nested={n().t} />}</Match>
-      <Match when={props.item.t === 'slot'}>
-        <Slot input="shell.list:crew" layout="stack" />
-      </Match>
-      <Match when={props.item.t === 'proj' ? props.item : undefined}>{(j) => <ProjectGroupHead id={j().id} />}</Match>
-    </Switch>
-  );
+  // itemKey encodes the item variant (h:/g:/p:/r:/s:/x:/j:), so a keyed row's kind never changes after mount;
+  // switching once avoids allocating 7 reactive <Match> computations and a sections subscription per visible row.
+  const first = untrack(() => props.item);
+  switch (first.t) {
+    case 'head': {
+      const h = (): Extract<Item, { t: 'head' }> => props.item as Extract<Item, { t: 'head' }>;
+      return <SectionHead id={h().id} count={h().count} open={h().open} />;
+    }
+    case 'entry': {
+      const sec = (): SectionId | undefined => (props.item as Extract<Item, { t: 'entry' }>).section;
+      switch (first.entry.kind) {
+        case 'task':
+          return <TaskRow k={first.entry.key} section={sec()} />;
+        case 'group':
+          return <GroupRow entry={(props.item as Extract<Item, { t: 'entry' }>).entry as Extract<Extract<Item, { t: 'entry' }>['entry'], { kind: 'group' }>} section={sec()} />;
+        case 'plan':
+          return <PlanRow plan={((props.item as Extract<Item, { t: 'entry' }>).entry as Extract<Extract<Item, { t: 'entry' }>['entry'], { kind: 'plan' }>).plan} section={sec()} />;
+      }
+      return null;
+    }
+    case 'run':
+    case 'sub':
+      return <TaskRow k={first.key} nested={first.t} />;
+    case 'slot':
+      return <Slot input="shell.list:crew" layout="stack" />;
+    case 'proj':
+      return <ProjectGroupHead id={first.id} />;
+  }
 }
 
-/** A project's line over its rows (several picked): its dot and name, from the list's projects. */
-function ProjectGroupHead(props: { readonly id: string }): JSX.Element {
+/** A section's heading: folds it, with its count, and For later's "2 new" from the crew. */
+function SectionHead(props: { readonly id: SectionId; readonly count: number; readonly open: boolean; readonly entries?: readonly Entry[] }): JSX.Element {
   const env = useEnv();
-  const projects = useSignal(env.model.projects);
-  const p = createMemo(() => projects().find((x) => x.id === props.id));
-  return <ProjectHead name={p()?.name ?? env.shell.t('shell-list.projects.other')} color={`pc-${p()?.color || 'slate'}` as ProjectColor} {...(p()?.path ? { title: p()?.path as string } : {})} />;
+  const t = env.shell.t;
+  const fresh = (): number => (props.id === 'forLater' ? freshForLater(props.entries ?? env.sections()[props.id]) : 0);
+  return (
+    <FoldHead
+      part={`list.section.${props.id} section.heading`}
+      title={t(`shell-list.section.${props.id}`)}
+      count={props.count}
+      open={props.open}
+      onToggle={() => env.model.toggleSection(props.id)}
+      {...(fresh() ? { badge: t('shell-list.section.new', { n: fresh() }) } : {})}
+    />
+  );
 }
 
 /** Pull to refresh (the phone apps): every computer reconnects now, skipping its backoff (ADR-0065 §4); the pull

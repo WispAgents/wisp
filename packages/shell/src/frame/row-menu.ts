@@ -5,7 +5,6 @@
 import { entityKey, type PeerId } from '@wisp/client';
 import type { ExtensionDef, ExtensionProps, ShellContext, TaskMenuSection, TaskMenuSub } from '../contract.ts';
 import { defineExtension } from '../define.ts';
-import { editorUrl } from '../editor.ts';
 import { resumeCommand } from './commands.ts';
 
 /** The row as the list lends it: its key in `id`, the list's flattened fields. */
@@ -48,9 +47,12 @@ function copyAndFiles(ctx: ShellContext): ExtensionDef[] {
   // v1 #786 Files ›: the project in the editor Settings names, else its path copied
   const editor = (key: string, s: MenuRow | undefined): void => {
     const dir = String(s?.cwd ?? '');
-    const url = editorUrl(String(ctx.client.entities.peek<{ value?: unknown }>('setting', entityKey(peerOf(key), 'settings.editor'))?.value ?? ''), dir);
-    if (url) ctx.platform.openExternal(url);
-    else if (dir) void ctx.platform.copy(dir).then((ok) => ok && ctx.toast.show(ctx.t('shell.more.copiedPath', { path: dir })));
+    const pref = String(ctx.client.entities.peek<{ value?: unknown }>('setting', entityKey(peerOf(key), 'settings.editor'))?.value ?? '');
+    void import('../editor.ts').then(({ editorUrl }) => {
+      const url = editorUrl(pref, dir);
+      if (url) ctx.platform.openExternal(url);
+      else if (dir) void ctx.platform.copy(dir).then((ok) => ok && ctx.toast.show(ctx.t('shell.more.copiedPath', { path: dir })));
+    });
   };
   const withRow = (id: string, label: string, icon: string, order: number, run: (s: MenuRow | undefined) => void, show: (s: MenuRow | undefined) => boolean, at: { sub: TaskMenuSub }): ExtensionDef =>
     defineExtension({ id, attachTo: { id: 'shell.row:menu' }, component: none, order, if: (p) => show(rowOf(p)), bar: { icon, label, priority: order, ...at, select: (p) => run(rowOf(p)) } });

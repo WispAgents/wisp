@@ -158,3 +158,72 @@ export function parseBlocks(lines: readonly string[]): Block[] {
 export function parseMarkdown(source: string): Block[] {
   return parseBlocks(source.replace(/\r\n?/g, '\n').replace(/\t/g, '    ').split('\n'));
 }
+
+/** Cached state for incremental streaming markdown parsing (O(tail) per appended chunk instead of O(N²)). */
+export interface MarkdownStreamState {
+  readonly source: string;
+  readonly blocks: readonly Block[];
+  /** Line index where each block ended (0-based, exclusive), relative to the full source. */
+  readonly ends: readonly number[];
+  /** Character offset of line `cutLine` in `source` (only valid when `!hasCR`). */
+  readonly cutLine: number;
+  readonly cutChar: number;
+  readonly hasCR: boolean;
+}
+
+function parseBlocksTracked(lines: readonly string[], lineOffset: number): { blocks: Block[]; ends: number[] } {
+  const blocks: Block[] = [];
+  const ends: number[] = [];
+  let i = 0;
+  while (i < lines.length) {
+    if (blank(lines[i])) {
+      i++;
+      continue;
+    }
+    const r = fence(lines, i) ?? details(lines, i) ?? heading(lines, i) ?? rule(lines, i) ?? quote(lines, i) ?? list(lines, i, parseBlocks) ?? table(lines, i) ?? indented(lines, i) ?? paragraph(lines, i);
+    blocks.push(r.block);
+    ends.push(lineOffset + r.end);
+    i = r.end;
+  }
+  return { blocks, ends };
+}
+
+function advanceNewlines(source: string, fromChar: number, count: number): number {
+  let pos = fromChar;
+  for (let n = 0; n < count; n++) {
+    const nl = source.indexOf('\n', pos);
+    if (nl < 0) return -1;
+    pos = nl + 1;
+  }
+  return pos;
+}
+
+/**
+ * Incremental markdown parser for streaming text: when `source` appends to `prev.source`, blocks strictly before the
+ * last two blocks are immutable (no cross-block references exist, and keeping 2 tail blocks guards setext/list-opener
+ * lookahead), so only the tail slice is normalized and parsed, and prior block objects keep referential identity.
+ */
+export function parseMarkdownStream(source: string, prev?: MarkdownStreamState): MarkdownStreamState {
+  if (prev && source === prev.source) return prev;
+  if (prev && !prev.hasCR && prev.blocks.length >= 3 && source.startsWith(prev.source) && !source.includes('\r', prev.source.length)) {
+    const safe = prev.blocks.length - 2;
+    const cutLine = prev.ends[safe - 1] ?? 0;
+    const cutChar = advanceNewlines(source, prev.cutChar, cutLine - prev.cutLine);
+    if (cutChar >= 0) {
+      const tail = source.slice(cutChar);
+      const tailLines = (tail.includes('\t') ? tail.replace(/\t/g, '    ') : tail).split('\n');
+      const parsed = parseBlocksTracked(tailLines, cutLine);
+      const blocks = prev.blocks.slice(0, safe);
+      const ends = prev.ends.slice(0, safe);
+      for (let i = 0; i < parsed.blocks.length; i++) {
+        blocks.push(parsed.blocks[i]!);
+        ends.push(parsed.ends[i]!);
+      }
+      return { source, blocks, ends, cutLine, cutChar, hasCR: false };
+    }
+  }
+  const hasCR = source.includes('\r');
+  const norm = (hasCR ? source.replace(/\r\n?/g, '\n') : source).replace(/\t/g, '    ');
+  const parsed = parseBlocksTracked(norm.split('\n'), 0);
+  return { source, blocks: parsed.blocks, ends: parsed.ends, cutLine: 0, cutChar: 0, hasCR };
+}

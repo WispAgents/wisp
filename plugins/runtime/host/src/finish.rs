@@ -63,7 +63,7 @@ impl Runtime {
             signed_out: auth_failed,
         };
         let blocks = self.host.blocks();
-        let chat_mode = self.on_unless_switched_off("settings.transcript") && s.parent_id.is_none() && !s.ext.contains_key("wisp.crew");
+        let chat_mode = self.chat_mode(&s);
         let (status, mut presentation) = land::end_presentation(&ending, |t| {
             if chat_mode {
                 wisp_runtime_core::blocks::presentation_chat(t, &blocks)

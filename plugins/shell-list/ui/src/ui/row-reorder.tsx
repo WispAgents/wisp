@@ -1,10 +1,10 @@
-// Hover-only reorder buttons and drag-to-reorder wiring for desktop feed rows (Needs you, Working,
-// Scheduled, For later; Done and Archived ignore it). Loaded lazily after the first screen (ADR-0185),
-// never loaded on phone apps.
+// Hover-only drag grip (over the dot) + Move to top / Reset button (under the dot) and drag-to-reorder wiring for
+// desktop feed rows (Needs you, Working, Scheduled, For later; Done and Archived ignore it). Loaded lazily after the
+// first screen (ADR-0185), never loaded on phone apps.
 import { Show, type JSX } from 'solid-js';
 import { RowReorder, reorderable, useSignal, type ReorderAttrs } from '@wisp/ui';
 import { isOrderableSection, orderIdOf } from '../model/order-read.ts';
-import { moveTaskStep, moveTaskToTop, reorderTask } from '../order-actions.ts';
+import { moveTaskToTop, reorderTask, resetTaskOrder } from '../order-actions.ts';
 import type { SectionId } from '../model/sections.ts';
 import { useEnv, type ListEnv } from './env.ts';
 import '../i18n/lazy.ts';
@@ -22,30 +22,29 @@ export function rowReorderAttrs(env: ListEnv, section: SectionId | undefined, or
   );
 }
 
-/** Hover-only Move to top / Move up / Move down buttons for an orderable section row (hidden at rest, hidden on phone). */
+/** Hover-only drag grip over the dot + Move to top (or Reset on a manually promoted top row) underneath. */
 export function OrderButtons(props: { readonly section: SectionId | undefined; readonly orderId: string }): JSX.Element {
   const env = useEnv();
   const t = env.shell.t;
-  const sections = useSignal(env.model.sections);
-  const pos = (): { readonly sec: SectionId; readonly idx: number; readonly len: number } | undefined => {
+  const taskOrder = useSignal(env.model.taskOrder);
+  const state = (): { readonly isFirst: boolean } | undefined => {
     const sec = props.section;
     if (env.swipes || !sec || !isOrderableSection(sec)) return undefined;
-    const entries = sections()[sec];
-    if (entries.length < 2) return undefined;
-    const idx = entries.findIndex((e) => orderIdOf(e) === props.orderId);
-    return idx < 0 ? undefined : { sec, idx, len: entries.length };
+    const entries = env.sections()[sec];
+    if (entries.length < 2 || entries[0] === undefined) return undefined;
+    return { isFirst: orderIdOf(entries[0]) === props.orderId };
   };
   return (
-    <Show when={pos()}>
-      {(p) => (
+    <Show when={state()}>
+      {(s) => (
         <RowReorder
           part="list.row.reorder"
+          grip
+          gripLabel={t('shell-list.quick.drag')}
           topLabel={t('shell-list.quick.top')}
-          upLabel={t('shell-list.quick.up')}
-          downLabel={t('shell-list.quick.down')}
-          onTop={p().idx > 0 ? () => moveTaskToTop(env.client, props.orderId) : undefined}
-          onUp={p().idx > 0 ? () => moveTaskStep(env.client, p().sec, props.orderId, -1) : undefined}
-          onDown={p().idx < p().len - 1 ? () => moveTaskStep(env.client, p().sec, props.orderId, 1) : undefined}
+          resetLabel={t('shell-list.menu.reset-order')}
+          onTop={!s().isFirst ? () => moveTaskToTop(env.client, props.orderId) : undefined}
+          onReset={s().isFirst && taskOrder().includes(props.orderId) ? () => resetTaskOrder(env.client, props.orderId) : undefined}
         />
       )}
     </Show>

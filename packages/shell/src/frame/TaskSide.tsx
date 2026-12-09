@@ -49,6 +49,18 @@ export function TaskSide(props: { readonly p: TaskPage; readonly s: () => Sessio
       ...(path && { copy: { text: path, done: t('shell.task.worktreeCopied') } }),
     };
   };
+  // what it changed (or what its worktree holds that the turns don't show: dirty, ahead), opening the Changes pane
+  const changes = () => {
+    const d = props.p.diff();
+    if (d.files === 0 && !props.p.toShip()) return undefined;
+    return {
+      label: t('shell.task.changes'),
+      title: t('shell.task.changesTitle'),
+      on: props.p.nav().side.kind === 'changes',
+      onOpen: () => props.p.side('changes'),
+      ...(d.files > 0 && { figures: { plus: `+${d.plus}`, minus: `−${d.minus}` } }),
+    };
+  };
   const color = (): string => String(s().summary['color'] ?? 'slate');
   // its usage, its subagents' in, and how full its context is (v1 #785): the server sums them on the row
   const usage = createMemo(() =>
@@ -63,17 +75,18 @@ export function TaskSide(props: { readonly p: TaskPage; readonly s: () => Sessio
   return (
     <TaskDetails
       harness={ownWords()}
-      {...(own().logo && { logo: own().logo })}
+      logo={own().logo}
       project={String(s().summary['project'] ?? '')}
       color={color()}
       places={placeChips(s())}
       status={statusOf(s(), t)}
       machine={machine()}
       leads={{ project: t('shell.task.inProject'), machine: t('shell.task.onMachine') }}
-      {...(branch() && { branch: branchChip() })}
-      {...((u) => (u ? { usage: u } : {}))(usage())}
+      branch={branch() ? branchChip() : undefined}
+      changes={changes()}
+      usage={usage()}
       actions={[]}
-      {...(props.extra !== undefined && { extra: props.extra })}
+      extra={props.extra}
     />
   );
 }

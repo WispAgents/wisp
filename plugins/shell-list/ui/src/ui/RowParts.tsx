@@ -5,65 +5,55 @@
 
 import { routeOf, routeTip, type HarnessUiDef, type RouteSeen } from '@wisp/shell';
 import { For, Match, Show, Switch, type JSX } from 'solid-js';
-import { Dot, Face, ForKeyed, Gap, GoalPill, Icon, OverlapPill, Pill, RowButton, RowLogo, RowPill, RowRun, Text, Time, futureLabel, timeTitle, useSignal } from '@wisp/ui';
+import { Dot, Face, ForKeyed, Gap, GoalPill, Icon, OverlapPill, Pill, RowButton, RowLogo, RowPill, RowRun, Text, Time, futureLabel, timeTitle } from '@wisp/ui';
 import type { EntityKey } from '@wisp/client';
 import { colorToken, type SessionRow } from '../types.ts';
 import { rowMark, type PillView, type RowView, type RunView, type SubView } from '../model/row.ts';
-import { crewFaceOf, type CrewFace, type MemberRow } from '../model/crew-face.ts';
-import { kitT, say } from './say.ts';
+import { crewFaceOf, type CrewFace } from '../model/crew-face.ts';
+import { say } from './say.ts';
 import { useEnv } from './env.ts';
 import '../i18n/lazy.ts';
 
 export function Mark(props: { readonly s: SessionRow; readonly view: RowView; readonly name: string }): JSX.Element {
   const env = useEnv();
   const m = (): RowView['mark'] => props.view.mark;
-  const members = useSignal(env.client.entities.list<MemberRow>('crew_member'));
-  // a crew job shows its member's face where other rows have their project dot (v1 crew.js crewDot), in Needs you too
-  const member = (): CrewFace | undefined => crewFaceOf(members() as readonly MemberRow[], props.s);
+  const member = (): CrewFace | undefined => (props.s.crew && m().kind === 'agent' ? crewFaceOf(env.crewMembers(), props.s) : undefined);
+  // fast path (~99% of rows): normal agent dot rendered directly without mounting a 4-branch <Switch>
   return (
-    <Switch>
-      <Match when={m().kind === 'agent' ? member() : undefined}>
-        {(f) => (
-          <Face
-            avatar={f().avatar}
-            name={f().name}
-            {...(f().color !== undefined && { color: f().color as string })}
-            size="xs"
-            mood={f().mood}
-            label={f().name}
-            part={'list.row.mark crew.dot' as `${string}.${string}`}
-          />
-        )}
-      </Match>
-      <Match when={m().kind === 'bell'}>
-        <Icon name="bell" size="md" tone="muted" label={env.shell.t('shell-list.mark.reminder')} part="list.row.mark" />
-      </Match>
-      <Match
-        when={(() => {
-          const x = m();
-          return x.kind === 'origin' ? x : undefined;
-        })()}
-      >
-        {(o) => <Icon name={o().icon} size="md" tone="muted" label={say(env.shell.t, o().title, env.now())} part="list.row.mark" />}
-      </Match>
-      <Match
-        when={(() => {
-          const x = m();
-          return x.kind === 'agent' ? x : undefined;
-        })()}
-      >
-        {/* v1 feed.css .q-dot: the task's project colour (slate without a project), warn while it asks you; it pulses
-            while the run works or waits. Unread is the title's (600, ink: ListRow strong), never the dot's. */}
-        {(a) => (
-          <Show
-            when={props.s.state === 'waiting'}
-            fallback={<Dot size="md" color={colorToken(props.s.project ? props.s.color : undefined)} live={a().live} part={'list.row.mark card.dot' as `${string}.${string}`} />}
-          >
-            <Dot size="md" tone="warn" live part={'list.row.mark card.dot' as `${string}.${string}`} />
-          </Show>
-        )}
-      </Match>
-    </Switch>
+    <Show
+      when={m().kind === 'agent' && !member()}
+      fallback={
+        <Switch>
+          <Match when={member()}>
+            {(f) => (
+              <Face
+                avatar={f().avatar}
+                name={f().name}
+                {...(f().color !== undefined && { color: f().color as string })}
+                size="xs"
+                mood={f().mood}
+                label={f().name}
+                part={'list.row.mark crew.dot' as `${string}.${string}`}
+              />
+            )}
+          </Match>
+          <Match when={m().kind === 'bell'}>
+            <Icon name="bell" size="md" tone="muted" label={env.shell.t('shell-list.mark.reminder')} part="list.row.mark" />
+          </Match>
+          <Match when={m().kind === 'origin' ? (m() as Extract<RowView['mark'], { kind: 'origin' }>) : undefined}>
+            {(o) => <Icon name={o().icon} size="md" tone="muted" label={say(env.shell.t, o().title, env.now)} part="list.row.mark" />}
+          </Match>
+        </Switch>
+      }
+    >
+      <Dot
+        size="md"
+        color={props.s.state === 'waiting' ? undefined : colorToken(props.s.project ? props.s.color : undefined)}
+        tone={props.s.state === 'waiting' ? 'warn' : undefined}
+        live={props.s.state === 'waiting' || (m().kind === 'agent' && (m() as { readonly live: boolean }).live)}
+        part={'list.row.mark card.dot' as `${string}.${string}`}
+      />
+    </Show>
   );
 }
 
@@ -76,7 +66,7 @@ export function SubLine(props: { readonly sub: SubView | undefined }): JSX.Eleme
       {(sub) => (
         <>
           <Show when={sub().icon}>{(ic) => <Icon name={ic()} size="xs" tone={sub().held ? 'warn' : 'muted'} />}</Show>
-          {say(env.shell.t, sub().text, env.now())}
+          {say(env.shell.t, sub().text, env.now)}
         </>
       )}
     </Show>
@@ -84,7 +74,7 @@ export function SubLine(props: { readonly sub: SubView | undefined }): JSX.Eleme
 }
 
 /** The sub's tone (running in accent ink, waiting in warn) and its tooltip. */
-export function subOf(sub: SubView | undefined, t: (k: string) => string, now: number): { tone: 'accent-ink' | 'warn' | 'muted'; title: string | undefined } {
+export function subOf(sub: SubView | undefined, t: (k: string) => string, now: number | (() => number)): { tone: 'accent-ink' | 'warn' | 'muted'; title: string | undefined } {
   const tone = sub?.live === 'running' ? 'accent-ink' : sub?.live === 'waiting' ? 'warn' : 'muted';
   return { tone, title: sub?.title ? say(t as never, sub.title ?? sub.text, now) : undefined };
 }
@@ -95,8 +85,7 @@ export function subOf(sub: SubView | undefined, t: (k: string) => string, now: n
 export function HarnessMark(props: { readonly s: SessionRow }): JSX.Element {
   const env = useEnv();
   const route = (): RouteSeen | undefined => routeOf({ ext: (props.s as { ext?: unknown }).ext });
-  const harnesses = useSignal(env.shell.harnesses());
-  const mark = () => rowMark(props.s, (a) => harnesses().find((h) => h.id === a)?.logo);
+  const mark = () => rowMark(props.s, (a) => env.harnessesById().get(a)?.logo);
   return (
     <Switch
       fallback={
@@ -116,9 +105,8 @@ export function HarnessMark(props: { readonly s: SessionRow }): JSX.Element {
 export function RunLine(props: { readonly run: RunView; readonly s: SessionRow; /** this computer goes unsaid (a desktop's two-line row) */ readonly noWhere?: boolean }): JSX.Element {
   const env = useEnv();
   const route = (): RouteSeen | undefined => routeOf({ ext: (props.s as { ext?: unknown }).ext });
-  const harnesses = useSignal(env.shell.harnesses());
   /** the harness as its plugin registered it: v1's name ("Claude Code") and logo */
-  const harness = (): HarnessUiDef | undefined => harnesses().find((h) => h.id === props.s.agent);
+  const harness = (): HarnessUiDef | undefined => env.harnessesById().get(props.s.agent);
   // a factory run's line is the factory's words (no harness, no mark: it runs no agent of its own)
   const factory = (): boolean => props.run.agent === 'factory';
   const name = (): string => (factory() ? env.shell.t('shell-list.run.factory', { name: props.run.agentName }) : (harness()?.name ?? props.run.agentName));
@@ -128,9 +116,9 @@ export function RunLine(props: { readonly run: RunView; readonly s: SessionRow; 
       logo={factory() ? undefined : <HarnessMark s={props.s} />}
       name={name()}
       // a trial's runs share a harness: the run's one change leads, so a long model name never cuts it (v1 runVariant)
-      model={[...(props.run.variant ?? []).map((v) => say(env.shell.t, v, env.now())), props.run.model].filter(Boolean).join(' · ') || undefined}
+      model={[...(props.run.variant ?? []).map((v) => say(env.shell.t, v, env.now)), props.run.model].filter(Boolean).join(' · ') || undefined}
       // the tip names the harness as its plugin registered it, as the line does
-      title={route() ? routeTip(route() as RouteSeen, env.shell.t) : say(env.shell.t, { ...props.run.title, vars: { ...props.run.title.vars, agent: name() } }, env.now())}
+      title={route() ? routeTip(route() as RouteSeen, env.shell.t) : say(env.shell.t, { ...props.run.title, vars: { ...props.run.title.vars, agent: name() } }, env.now)}
       where={{ icon: props.run.sandbox ? 'box' : props.run.remote ? 'server' : 'laptop', text: props.run.where }}
       local={!props.run.sandbox && !props.run.remote}
       noWhere={props.noWhere === true && !props.run.sandbox && !props.run.remote}
@@ -143,14 +131,15 @@ const ROW_TONE: Readonly<Record<string, 'info' | 'warn' | 'bad' | 'neutral' | un
 
 function OnePill(props: { readonly p: PillView }): JSX.Element {
   const env = useEnv();
-  const label = (): string => say(env.shell.t, props.p.label, env.now());
+  const label = (): string => say(env.shell.t, props.p.label, env.now);
+  const title = (): string | undefined => (props.p.title ? say(env.shell.t, props.p.title, env.now) : undefined);
   if (props.p.id === 'status' && !props.p.icon)
     return (
       <RowPill
         tone={ROW_TONE[props.p.tone] ?? 'neutral'}
         label={label()}
         part={'list.pill.status card.status' as `${string}.${string}`}
-        {...(props.p.title ? { title: say(env.shell.t, props.p.title, env.now()) } : {})}
+        {...(title() !== undefined ? { title: title() as string } : {})}
       />
     );
   return (
@@ -162,7 +151,7 @@ function OnePill(props: { readonly p: PillView }): JSX.Element {
       {...(props.p.dot ? { dot: true } : {})}
       {...(props.p.live ? { live: true } : {})}
       {...(props.p.icon ? { icon: props.p.icon } : {})}
-      {...(props.p.title ? { title: say(env.shell.t, props.p.title, env.now()) } : {})}
+      {...(title() !== undefined ? { title: title() as string } : {})}
     >
       {label()}
     </Pill>
@@ -178,19 +167,27 @@ function PillsBy(props: { readonly pills: () => readonly PillView[] }): JSX.Elem
   return <ForKeyed each={props.pills()} by={pillKey}>{(p) => <OnePill p={p()} />}</ForKeyed>;
 }
 
+const NO_PILLS: readonly PillView[] = [];
+
 export function Pills(props: { readonly view: RowView }): JSX.Element {
   const env = useEnv();
   const phone = env.shell.platform.phone;
+  const statusPills = (): readonly PillView[] => (props.view.pills.length === 0 ? NO_PILLS : props.view.pills.filter((p) => p.id === 'status' && !(phone && p.plain)));
+  const otherPills = (): readonly PillView[] => (props.view.pills.length === 0 ? NO_PILLS : props.view.pills.filter((p) => p.id !== 'status'));
   return (
     <>
       {/* a phone's row drops the plain Finished: its section (Needs you) and the unread dot already say it, and on 390 px
-          it took the line the reply's words need */}
-      <PillsBy pills={() => props.view.pills.filter((p) => p.id === 'status' && !(phone && p.plain))} />
-      <Show when={props.view.goal}>
-        {(g) => <GoalPill n={g().n} progress={g().progress} paused={g().paused} title={say(env.shell.t, g().title, env.now())} part={'list.pill.goal card.goal' as `${string}.${string}`} />}
+          it took the line the reply's words need; skip mounting <ForKeyed> when empty (~90% of rows) */}
+      <Show when={statusPills().length > 0}>
+        <PillsBy pills={statusPills} />
       </Show>
-      <Show when={props.view.overlap}>{(o) => <OverlapPill n={o().n} title={say(env.shell.t, o().title, env.now())} part={'list.pill.overlap card.overlap' as `${string}.${string}`} />}</Show>
-      <PillsBy pills={() => props.view.pills.filter((p) => p.id !== 'status')} />
+      <Show when={props.view.goal}>
+        {(g) => <GoalPill n={g().n} progress={g().progress} paused={g().paused} title={say(env.shell.t, g().title, env.now)} part={'list.pill.goal card.goal' as `${string}.${string}`} />}
+      </Show>
+      <Show when={props.view.overlap}>{(o) => <OverlapPill n={o().n} title={say(env.shell.t, o().title, env.now)} part={'list.pill.overlap card.overlap' as `${string}.${string}`} />}</Show>
+      <Show when={otherPills().length > 0}>
+        <PillsBy pills={otherPills} />
+      </Show>
       <Show when={props.view.ram}>
         {(ram) => (
           <Text size="xs" tone="muted" numeric nowrap title={env.shell.t('shell-list.row.ram-tip', { size: ram() })} part="list.row.ram">
@@ -202,16 +199,23 @@ export function Pills(props: { readonly view: RowView }): JSX.Element {
   );
 }
 
-export function TimeCell(props: { readonly view: RowView }): JSX.Element {
+export function AgoTime(props: { readonly view: RowView }): JSX.Element {
   const env = useEnv();
-  const tip = (): string | undefined => (props.view.time.title ? say(env.shell.t, props.view.time.title, env.now()) : undefined);
+  return <Time at={props.view.time.at} now={env.now()} t={env.timeT} part={'list.row.time card.time' as `${string}.${string}`} />;
+}
+
+export function AheadTime(props: { readonly view: RowView }): JSX.Element {
+  const env = useEnv();
+  const tip = (): string | undefined => (props.view.time.title ? say(env.shell.t, props.view.time.title, env.now) : undefined);
   return (
-    <Show when={props.view.time.kind === 'ahead'} fallback={<Time at={props.view.time.at} now={env.now()} t={kitT(env.shell.t)} part={'list.row.time card.time' as `${string}.${string}`} />}>
-      <Text size="xs" tone="faint" numeric nowrap title={tip() ?? timeTitle(props.view.time.at, env.now(), kitT(env.shell.t))} part={'list.row.time card.time' as `${string}.${string}`}>
-        {futureLabel(props.view.time.at, env.now())}
-      </Text>
-    </Show>
+    <Text size="xs" tone="faint" numeric nowrap title={tip() ?? timeTitle(props.view.time.at, env.now(), env.timeT)} part={'list.row.time card.time' as `${string}.${string}`}>
+      {futureLabel(props.view.time.at, env.now())}
+    </Text>
   );
+}
+
+export function TimeCell(props: { readonly view: RowView }): JSX.Element {
+  return <Show when={props.view.time.kind === 'ahead'} fallback={<AgoTime view={props.view} />}><AheadTime view={props.view} /></Show>;
 }
 
 /** Save for later and Mark done, each in a fixed slot: a row without one keeps its space. More is the row's

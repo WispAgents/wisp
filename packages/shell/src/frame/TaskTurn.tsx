@@ -109,7 +109,7 @@ export function renderTaskTurn(c: TurnCtx, tr: () => TurnRow): JSX.Element {
   onCleanup(() => drawnRows.get(turn.id) === streamSteps && drawnRows.delete(turn.id));
   const stubbed = () => isStub(b);
   const changes = () => b.ext?.['wisp.runtime']?.changes ?? b.changes ?? [];
-  const figures = () => changeFigures(changes());
+  const figures = createMemo(() => changeFigures(changes()));
   const tokens = () => (b.stats?.inputTokens ?? 0) + (b.stats?.outputTokens ?? 0);
   // a follow-up with comments on lines: the cards over the words typed with them (v1 sentComments)
   const sent = readComments(turn.prompt);
@@ -261,69 +261,84 @@ export function renderTaskTurn(c: TurnCtx, tr: () => TurnRow): JSX.Element {
               <Answer blocks={blocks()} ctx={turnAnswerCtx} />
             </>
   )) : undefined)));
+  // plain reactive props (no dynamic {...(cond && ...)} spreads that compile to mergeProps thunks re-evaluated on every
+  // streaming tick) and memoized turn sub-views; `activity` has open: false so never eagerly maps/regex-replaces steps
+  const liveText = (): string | undefined =>
+    held()
+      ? t('shell.task.unsent', { name: shell.client.peers.name(peer) })
+      : turn.status === 'starting'
+        ? t('shell.task.waitingToStart')
+        : turn.status === 'running'
+          ? s().summary.live || t('shell.task.starting')
+          : undefined;
+  const answerEl = (): JSX.Element | undefined =>
+    answerView() ??
+    (stubbed() ? (
+      <Button size="sm" variant="ghost" icon="chevron" part="turn.open" loading={opener.opening(turn.id)} onClick={() => opener.open(turn.id)}>
+        {t('shell.task.openTurn')}
+      </Button>
+    ) : undefined);
+  const rateEl = createMemo(() =>
+    rates() ? <RateButtons rating={ratingOf(b)} labels={{ up: t('shell.rate.up'), down: t('shell.rate.down') }} onRate={(next) => rate(turn.id, next)} /> : undefined,
+  );
+  const trailBodyEl = createMemo(() =>
+    whyFor() === turn.id ? (
+      <WhyForm
+        labels={{ placeholder: t('shell.rate.why'), note: t('shell.rate.whyNote'), skip: t('shell.rate.skip'), send: t('shell.rate.send') }}
+        onSend={(text) => rate(turn.id, 'down', text)}
+        onSkip={() => {
+          setWhyFor(undefined);
+          shell.toast.success(t('shell.rate.thanks'));
+        }}
+        onClose={() => setWhyFor(undefined)}
+      />
+    ) : undefined,
+  );
+  const attachmentsView = createMemo(() => {
+    const list = b.attachments ?? [];
+    if (list.length === 0) return undefined;
+    return list.map((a) => ({
+      name: a.name ?? a.id ?? '',
+      ...((u) => (u ? { src: u } : {}))(attachmentUrl(a.id ?? '')),
+      ...(a.mime?.startsWith('image/') && { image: true }),
+    }));
+  });
+  const askNotesView = sent.notes.map((c) => ({
+    n: c.n,
+    on: c.kind === 'text' && c.quote ? `“${c.quote.replace(/\s+/g, ' ')}”` : c.label,
+    removed: c.removed,
+    removedLabel: t('shell.task.commentRemoved'),
+    say: c.note,
+  }));
+  const activityProp = { open: false, onToggle: toggleTranscript, items: [] as never[] };
   return (
     <>
       {/* over each turn, what plugins mark before it (shell-task's harness-switch divider): `shell.turn:head` */}
       <Slot input="shell.turn:head" layout="contents" id={entityKey(peer, turn.id)} session={() => s() as never} />
       <TurnView
         id={turn.id}
-        latest={turn.id === turns().at(-1)?.id}
+        latest={latest()}
         chat={chat.chatMode()}
-        {...(rates() && { rate: <RateButtons rating={ratingOf(b)} labels={{ up: t('shell.rate.up'), down: t('shell.rate.down') }} onRate={(next) => rate(turn.id, next)} /> })}
-        {...(whyFor() === turn.id && {
-          trailBody: (
-            <WhyForm
-              labels={{ placeholder: t('shell.rate.why'), note: t('shell.rate.whyNote'), skip: t('shell.rate.skip'), send: t('shell.rate.send') }}
-              onSend={(text) => rate(turn.id, 'down', text)}
-              onSkip={() => {
-                setWhyFor(undefined);
-                shell.toast.success(t('shell.rate.thanks'));
-              }}
-              onClose={() => setWhyFor(undefined)}
-            />
-          ),
-        })}
-        {...((f) => (f ? { from: f } : {}))(from())}
+        rate={rateEl()}
+        trailBody={trailBodyEl()}
+        from={from()}
         prompt={sent.rest}
         // a mention in the prompt opens what it names (v1 a.mn), on the computer this task runs on: its runtime read it
         onMention={(m) =>
           shell.navigate((m.kind === 'stuff' ? { t: 'openView', id: 'stuff.page', params: null } : { t: m.kind === 'task' ? 'openTask' : 'openCrew', id: entityKey(peer, m.id) }) as never)
         }
-        {...((b.attachments ?? []).length > 0 && {
-          attachments: (b.attachments ?? []).map((a) => ({
-            name: a.name ?? a.id ?? '',
-            ...((u) => (u ? { src: u } : {}))(attachmentUrl(a.id ?? '')),
-            ...(a.mime?.startsWith('image/') && { image: true }),
-          })),
-        })}
-        askNotes={sent.notes.map((c) => ({
-          n: c.n,
-          on: c.kind === 'text' && c.quote ? `“${c.quote.replace(/\s+/g, ' ')}”` : c.label,
-          removed: c.removed,
-          removedLabel: t('shell.task.commentRemoved'),
-          say: c.note,
-        }))}
+        attachments={attachmentsView()}
+        askNotes={askNotesView}
         harness={turnHarness().name}
-        {...(turnHarness().logo && { logo: turnHarness().logo })}
+        logo={turnHarness().logo}
         time={clock(turn.started_at)}
         timeTitle={turnLongTime(turn.started_at, chat.timeFormat())}
-        {...(b.checkpoint?.commit && {
-          sha: { short: b.checkpoint.commit.slice(0, 7), title: t('shell.task.checkpoint', { branch: b.checkpoint.branch ?? '', sha: b.checkpoint.commit }) },
-        })}
-        {...((h) => (h?.title ? { hero: { title: h.title, summary: h.summary ?? '' } } : {}))(hero())}
-        {...(stubbed() && {
-          answer: (
-            <Button size="sm" variant="ghost" icon="chevron" part="turn.open" loading={opener.opening(turn.id)} onClick={() => opener.open(turn.id)}>
-              {t('shell.task.openTurn')}
-            </Button>
-          ),
-        })}
-        {...(answerView() && { answer: answerView() })}
-        {...(turn.status === 'running' && { live: s().summary.live || t('shell.task.starting') })}
-        {...(turn.status === 'starting' && { live: t('shell.task.waitingToStart') })}
-        {...(held() && { live: t('shell.task.unsent', { name: shell.client.peers.name(peer) }) })}
-        {...(turn.status === 'held' && { untold: true })}
-        {...(live() && { working: [liveTx(), working()] })}
+        sha={b.checkpoint?.commit ? { short: b.checkpoint.commit.slice(0, 7), title: t('shell.task.checkpoint', { branch: b.checkpoint.branch ?? '', sha: b.checkpoint.commit }) } : undefined}
+        hero={((h) => (h?.title ? { title: h.title, summary: h.summary ?? '' } : undefined))(hero())}
+        answer={answerEl()}
+        live={liveText()}
+        untold={turn.status === 'held'}
+        working={live() ? [liveTx(), working()] : undefined}
         actsTitle={t('shell.task.activity')}
         acts={trailActs(stepsShown() ? 0 : steps().length, { read: count('read'), edit: count('edit'), run: count('run') }, t)}
         stats={[
@@ -332,24 +347,16 @@ export function renderTaskTurn(c: TurnCtx, tr: () => TurnRow): JSX.Element {
           ...(b.endedAt && b.endedAt > turn.started_at && (b.stats || steps().length) ? [{ text: duration(b.endedAt - turn.started_at) }] : []),
           ...(b.stats?.costUsd ? [{ text: `$${b.stats.costUsd.toFixed(2)}` }] : []),
         ]}
-        {...(tokens() > 0 && turn.status !== 'running' && { receipt: { text: t('shell.task.tokens', { n: tokens() }), title: t('shell.task.tokensTitle', { n: tokens() }) } })}
+        receipt={tokens() > 0 && turn.status !== 'running' ? { text: t('shell.task.tokens', { n: tokens() }), title: t('shell.task.tokensTitle', { n: tokens() }) } : undefined}
         // after the tokens, on their line: the receipt's cache and plan share (shell-task, ADR-0095; QA r1 #19)
         receiptMore={<Slot input="shell.turn:trail" layout="contents" id={entityKey(peer, turn.id)} session={() => s() as never} />}
-        {...(changes().length > 0 && {
-          files: { label: t(figures().files === 1 ? 'shell.task.files.one' : 'shell.task.files.other', { count: figures().files }), plus: `+${figures().plus}`, minus: `−${figures().minus}`, act: { onClick: () => side('changes') } },
-        })}
-        activity={{
-          open: false,
-          onToggle: toggleTranscript,
-          items: steps().map((a) => ({
-            icon: ACT_ICON[a.kind] ?? 'tool',
-            text: here(a.label ?? a.kind),
-            ...(a.detail && { detail: here(a.detail) }),
-            ...(a.out && { out: here(a.out) }),
-            ...(a.bad && { bad: true }),
-          })),
-        }}
-        {...(notesOpen() && { notes: String((b as { presentation?: { notes?: string } }).presentation?.notes ?? t('shell.task.noNotes')) })}
+        files={
+          changes().length > 0
+            ? { label: t(figures().files === 1 ? 'shell.task.files.one' : 'shell.task.files.other', { count: figures().files }), plus: `+${figures().plus}`, minus: `−${figures().minus}`, act: { onClick: () => side('changes') } }
+            : undefined
+        }
+        activity={activityProp}
+        notes={notesOpen() ? String((b as { presentation?: { notes?: string } }).presentation?.notes ?? t('shell.task.noNotes')) : undefined}
         tools={[
           { id: 'notes', icon: 'text', label: t('shell.task.notes'), on: notesOpen(), act: { onClick: () => setNotesOpen(!notesOpen()) } },
           {

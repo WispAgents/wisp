@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import type { Json } from '@wisp/client';
-import { BOOL_KEYS, onOff } from '../src/source.ts';
+import { BOOL_KEYS, inverted, onOff } from '../src/source.ts';
 
 test('a_switch_on_a_bool_setting_writes_true_or_false_not_v1s_on_and_off', () => {
   const wrote: Json[] = [];
@@ -24,4 +24,14 @@ test('wisp blocks off writes the false the runtime reads as plain markdown answe
   onOff(row(null), true, 'runtime.blocks').set(false);
   expect(wrote).toEqual([false]);
   expect((onOff(row(false), true, 'runtime.blocks').value as () => boolean)()).toBe(false);
+});
+
+test('Ledger mode is settings.transcript inverted: off when unset (Chat by default), on writes off, off writes on', () => {
+  const wrote: Json[] = [];
+  const row = (v: Json) => ({ value: () => v, set: (x: Json) => void wrote.push(x) });
+  const ledger = (v: Json) => inverted(onOff(row(v), true, 'settings.transcript'));
+  expect([null, 'on', 'off'].map((v) => (ledger(v).value as () => boolean)())).toEqual([false, false, true]);
+  ledger(null).set(true);
+  ledger('off').set(false);
+  expect(wrote).toEqual(['off', 'on']);
 });

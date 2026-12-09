@@ -6,7 +6,7 @@
 import '@wisp/ui/styles';
 import { createSignal } from 'solid-js';
 import { browserHistory, computed, createClient, defineCommand, effect, httpTransport, indexedDBPersist, peerId, untracked, uuidv7, type PeerConfig, type PeerId } from '@wisp/client';
-import { browserPlatform, commandErrorToast, createShell, loadPlatform, platformKind, remoteUiDefs, type Platform, type RemoteUi } from '@wisp/shell';
+import { browserPlatform, commandErrorToast, createShell, loadPlatform, loadRemoteUiDefs, platformKind, type Platform, type RemoteUi } from '@wisp/shell';
 import { createToaster, preloadControls } from '@wisp/ui';
 import { shellSettingsUi } from '@wisp-plugin/shell-settings-ui';
 import { inFront, startNotifier } from '@wisp-plugin/shell-home-ui';
@@ -69,8 +69,9 @@ function start(platform: Platform): void {
     void shell.client
       .plugin('shell')
       .run(pluginsUi, { peer: home })
-      .then((list) => {
-        for (const def of remoteUiDefs(Array.isArray(list) ? list : [])) {
+      .then(async (list) => {
+        if (!Array.isArray(list) || list.length === 0) return;
+        for (const def of await loadRemoteUiDefs(list)) {
           try {
             shell.register(def);
           } catch (err) {
