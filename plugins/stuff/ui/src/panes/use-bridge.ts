@@ -18,6 +18,7 @@ import { taskOfRow, type SessionLike } from './rows.ts';
 import { pinsOf } from '../pins.tsx';
 import { stuffState } from '../state.ts';
 import type { CrewRow, Item, PaneWhere, TaskRow } from '../types.ts';
+import '../i18n/lazy.ts';
 
 /** Where the app is shown: pinned (`home`, `task`), or opened (`window`: My Stuff's window, the phone's app screen). */
 export type BridgeWhere = PaneWhere | 'window';
