@@ -26,12 +26,12 @@ pub struct SendArgs {
     /// every ref in the bundle (a sandbox's project), not only HEAD and its branch
     #[serde(default)]
     pub all: bool,
-    /// only what the folder's `origin` doesn't have: HEAD and its branch `--not --remotes=origin` (`Sent::thin`); the
-    /// far side clones the origin and fetches this (ADR-0197). A folder with no origin packs as without it.
+    /// only the commits the folder's origin doesn't have, so the other side clones the origin and adds them; a folder
+    /// with no origin sends everything as before
     #[serde(default)]
     pub thin: bool,
-    /// packed now and kept under `key`, not uploaded (`id` may name no machine yet): the next send of `key` uploads it
-    /// without packing again (a sandbox's project is packed while the sandbox boots, ADR-0197)
+    /// pack now and keep it under the key without uploading it (the machine may not exist yet); the next send with
+    /// that key uploads it without packing again, so a sandbox's project is packed while the sandbox starts
     #[serde(default)]
     pub prepare: bool,
 }
