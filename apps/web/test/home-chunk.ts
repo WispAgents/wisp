@@ -4,7 +4,11 @@
 // or opens a task then finds them at once, and the dynamic imports aren't timed against the test's 5 s clock (compiling
 // TaskView's graph takes seconds on a loaded Windows CI runner). Only in a DOM test (happy-dom): the node ones never
 // start the app, and the UI graph needs a window.
-export {};
+import { afterAll, vi } from 'vitest';
+
+// A chunk the app loads after the first screen (the list's row menu, ADR-0185) may still be in flight when a short test
+// file ends: wait for every import the file started, or vitest tears the environment down under it and fails the run.
+afterAll(() => vi.dynamicImportSettled());
 
 const CORE_PLUGINS = new Set(['wisp.shell-list', 'wisp.shell-task']);
 
