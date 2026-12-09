@@ -15,6 +15,7 @@ mod calls;
 mod claude;
 pub mod dest;
 pub mod http;
+mod kind;
 mod launches;
 mod make;
 pub mod pin;
@@ -375,8 +376,12 @@ impl Plugin for SandboxPlugin {
             // a sandbox makes no sandboxes and has no owners to watch
             return Ok(());
         }
+        kind::register(s);
         s.command::<api::Bring, _, _>(|ctx, call, a| async move { make::bring(&ctx, &call, &a).await });
-        s.command::<api::Launch, _, _>(|ctx, call, a| async move { make::launch(&ctx, &call, &a).await });
+        s.command::<api::Launch, _, _>(|ctx, call, mut a| async move {
+            launches::named(&mut a)?;
+            make::launch(&ctx, &call, &a).await
+        });
         s.command::<api::Place, _, _>(|ctx, call, a| async move { make::place(&ctx, &call, &a).await });
         s.command::<api::Drop, _, _>(|ctx, call, a| async move { drop_cmd(&ctx, &call, &a).await });
         s.command::<api::Own, _, _>(|ctx, call, a| async move {

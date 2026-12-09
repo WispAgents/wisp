@@ -6,13 +6,14 @@ import { createMemo, onCleanup, untrack, type Accessor } from 'solid-js';
 import { useSignal, type MenuEntry, type HeadAction, type TaskScroll } from '@wisp/ui';
 import { sameEntries } from './same-entries.ts';
 import { menuEntryOf, taskMenu, type TaskMenuEntry } from '../task-menu.ts';
-import { archive, compactNow, forLater, isSaved, markRead, pin, setLean } from './commands.ts';
+import { archive, compactNow, forLater, isSaved, markRead, pin, setLean, setSetting } from './commands.ts';
+import { TASK_ORDER, isShippingRow } from './rows-view.ts';
 import { TASK_KEY, takePendingKey, type TaskKey } from './task-keys.ts';
 import { displayCombo } from '../keys.ts';
 import { shipsFromWorktree } from './ship-gate.ts';
 import { unreadLeave } from './unread-leave.ts';
 import { laterToggle } from './later-toggle.ts';
-import type { EntityKey, PeerId } from '@wisp/client';
+import { homeSetting, type EntityKey, type Json, type PeerId } from '@wisp/client';
 import type { useShell } from '../context.tsx';
 import { SESSION, type SessionRow } from '../rows.ts';
 import type { compactItem } from './cold.ts';
@@ -80,6 +81,20 @@ export function useTaskActions(c: TaskActionsCtx): { readonly more: Accessor<Men
 // `shell.row:menu` (Side discussion, Share, Ship it, Run app, Save as recipe, Add to crew, Set goal, Keep worktree);
 // the shell's own (Rerun, Fork, Changes, Shell) are on this page already
 const rowMenu = useSignal(shell.extensions('shell.row:menu'));
+const homeOrder = useSignal(homeSetting<unknown>(shell.client.plugin('shell'), TASK_ORDER));
+const taskOrder = (): string[] => (Array.isArray(homeOrder()) ? (homeOrder() as unknown[]).filter((x): x is string => typeof x === 'string' && x !== '') : []);
+/** Eligible for manual order: Needs you, Working, Scheduled or For later (never Done, Archived, Pinned or Shipping). */
+const canOrder = (): boolean => {
+  const r = row();
+  if (!r || r.archived || r.summary['pinned'] === true) return false;
+  if (r.state === 'done') return forLaterNow() || (Array.isArray(r.summary['later']) && (r.summary['later'] as unknown[]).length > 0);
+  if (isShippingRow(r)) return false;
+  return true;
+};
+const orderId = (): string => {
+  const g = row()?.summary['groupId'];
+  return typeof g === 'string' && g ? `g:${g}` : bare;
+};
 const camel = (k: string): string => k.replace(/_([a-z])/g, (_m, c: string) => c.toUpperCase());
 const menuRow = (): Record<string, unknown> => {
   const r = (row() ?? {}) as unknown as Record<string, unknown>;
@@ -137,6 +152,12 @@ const moreEntries = (): MenuEntry[] => {
   own.push({ section: 'task', order: -10, entry: { value: 'rename', label: t('shell.more.rename'), icon: 'pen', keys: 'M' } });
   // Pin and Mark unread, as the row's menu has them (one menu: task-menu.ts group 2)
   const pinned = row()?.summary['pinned'] === true;
+  if (canOrder()) {
+    const oid = orderId();
+    const cur = taskOrder();
+    if (cur[0] !== oid) own.push({ section: 'place', order: -45, entry: { value: 'move-top', label: t('shell.more.moveTop'), icon: 'to-top', ...(!phoneBar() && { keys: '⇧T' }) } });
+    if (cur.includes(oid)) own.push({ section: 'place', order: -44, entry: { value: 'reset-order', label: t('shell.more.resetOrder'), icon: 'replay', ...(!phoneBar() && { keys: '⇧U' }) } });
+  }
   // (desktop: the phone's menu keeps the sections its QA rounds settled, task-menu.ts phoneMenu)
   if (!phoneBar()) own.push({ section: 'place', order: -40, entry: { value: 'pin', label: t(pinned ? 'shell.more.unpin' : 'shell.more.pin'), icon: 'pin' } });
   if (!phoneBar() && !busyNow() && !row()?.archived) own.push({ section: 'place', order: -35, entry: { value: 'read', label: t('shell.more.unread'), icon: 'eye' } });
@@ -213,6 +234,17 @@ const onMore = (v: string): void => {
     shell.toast.show(t(l.toast), { action: { label: t('shell.toast.undo'), onClick: () => void run(forLater, { id: key, ...l.undo }).catch(() => undefined) } });
   }
   else if (v === 'pin') void run(pin, { id: key, pinned: row()?.summary['pinned'] !== true }).catch(() => undefined);
+  else if (v === 'move-top') {
+    const oid = orderId();
+    const next = [oid, ...taskOrder().filter((x) => x !== oid)];
+    const sh = shell.client.plugin('shell');
+    void run(setSetting, { peer: (sh.homeNow ?? (() => sh.home))(), key: TASK_ORDER, value: next as unknown as Json }).catch(() => undefined);
+  } else if (v === 'reset-order') {
+    const oid = orderId();
+    const next = taskOrder().filter((x) => x !== oid);
+    const sh = shell.client.plugin('shell');
+    void run(setSetting, { peer: (sh.homeNow ?? (() => sh.home))(), key: TASK_ORDER, value: next as unknown as Json }).catch(() => undefined);
+  }
   else if (v === 'read') {
     // Mark unread: it stays bold in the list, so the page leaves it (staying would read it again): the next task that
     // needs you, else home, saying so with Undo (audit B #5: a silent jump read as the task changing under you)

@@ -252,7 +252,7 @@ async fn already_a_project(projects: &StoredKind, path: &str) -> Option<String> 
 /// own tap and declared it (`runtime:setup.answer`, as for setup cards).
 fn may_answer_guard(ctx: &wisp_kernel::Ctx, call: &wisp_kernel::Call) -> bool {
     let who = call.caller();
-    if who.set.starts_with("user:") || who.set == "box" {
+    if who.set.starts_with("user:") || who.set == "box" || who.set == "box:sandboxes" {
         return true;
     }
     who.set

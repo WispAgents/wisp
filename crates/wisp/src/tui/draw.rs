@@ -379,7 +379,7 @@ fn sidebar(f: &mut Frame<'_>, app: &App, r: Rect) -> BTreeMap<u16, String> {
     let wh = format!(
         "{} · {}",
         app.project.as_deref().unwrap_or("All projects"),
-        app.machine.as_ref().map_or("this computer", |m| m.1.as_str())
+        if app.all { "All computers" } else { app.machine.as_ref().map_or("this computer", |m| m.1.as_str()) }
     );
     let mut top = vec![
         Line::from(split(head, vec![Span::styled(count, th.dim())], w)),
@@ -476,7 +476,9 @@ fn task_row(app: &App, id: &String, w: usize, full: usize, focused: bool) -> Vec
     } else {
         app.tasks.project_of(t).map_or_else(|| project_label(s(t, "cwd")), |p| p.id.clone())
     };
-    let meta = [s(t, "agent").to_owned(), project].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" · ");
+    // All computers: a task on another machine says which, first (the app's row)
+    let machine = if app.all { app.tasks.on.get(id).map(|m| app.machine_name(m)).unwrap_or_default() } else { String::new() };
+    let meta = [machine, s(t, "agent").to_owned(), project].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" · ");
     let pr = t.pointer("/pr/number").and_then(Value::as_i64).map(|n| format!("#{n}")).unwrap_or_default();
     let line2 = split(
         vec![
@@ -874,13 +876,19 @@ fn new_task(f: &mut Frame<'_>, app: &App, r: Rect) {
             Span::styled(format!(" {what}"), th.dim()),
         ])
     };
-    let lines = vec![
+    let mut lines = vec![
         Line::from(""),
         Line::from(Span::styled("What should wisp do next?", Style::default().fg(th.accent_ink).add_modifier(Modifier::BOLD))),
         Line::from(""),
         Line::from(vec![Span::styled(format!("{:<8}", "in"), th.dim()), Span::styled(project_label(&app.cwd), th.strong())]),
         row("agent", agent, "Ctrl-A", "changes it"),
         row("mode", mode.to_owned(), "Shift-Tab", "changes it"),
+    ];
+    // where `/sandbox …` goes, once there are destinations of the user's own to pick from (ADR-0192)
+    if let Some(at) = app.sandbox.label() {
+        lines.push(row("sandbox", at, "/sandbox", "changes it"));
+    }
+    lines.extend([
         Line::from(""),
         Line::from(vec![
             Span::styled("Write it below, ", th.dim()),
@@ -893,7 +901,7 @@ fn new_task(f: &mut Frame<'_>, app: &App, r: Rect) {
             key("Esc"),
             Span::styled(" back", th.dim()),
         ]),
-    ];
+    ]);
     f.render_widget(Paragraph::new(lines).wrap(ratatui::widgets::Wrap { trim: false }), padded(r));
 }
 
@@ -1325,7 +1333,11 @@ fn status(f: &mut Frame<'_>, app: &App, r: Rect) {
     if !run.is_empty() {
         left.push(Span::styled(format!(" {}", run.join(" · ")), th.text()));
     }
-    let machine = cell(&session, "/machine");
+    // a task from another wisp has no machine of its own: it's on the one the TUI is on (a sandbox says Sandbox)
+    let machine = Some(cell(&session, "/machine"))
+        .filter(|m| !m.is_empty())
+        .or_else(|| app.machine.as_ref().filter(|_| !app.new_task).map(|m| m.1.clone()))
+        .unwrap_or_default();
     if !machine.is_empty() {
         left.push(Span::styled(format!(" · on {machine}"), th.dim()));
     }

@@ -85,6 +85,11 @@ pub struct TerminalArgs {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub rows: Option<f64>,
+    /// a take over in the terminal app Settings names (General → Take over in: iTerm, Terminal, cmux, Custom…)
+    /// instead of wisp's own terminal; a terminal task's CLI always runs in wisp
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub app: bool,
 }
 
 /// `runtime.held`: the task's held turn started anyway, or skipped (the held turn found here).
