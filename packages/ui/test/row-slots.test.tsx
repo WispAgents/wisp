@@ -3,7 +3,8 @@
 // swaps them with the time by opacity alone, the title's room fixed.
 import { expect, test } from 'vitest';
 import css from '../src/css/composites.css?raw';
-import { ListRow, RowButton, RowRun } from '../src/index.ts';
+import reorderCss from '../src/css/row-reorder.css?raw';
+import { ListRow, RowButton, RowReorder, RowRun } from '../src/index.ts';
 import { mount } from './helpers.tsx';
 
 test('slotted_row_buttons_are_named_and_placed_by_slot_ux_2', () => {
@@ -51,4 +52,33 @@ test('a_run_line_on_this_computer_says_no_place_ux_2', () => {
   const runs = [...host.querySelectorAll('[data-kit="row-run"]')];
   expect(runs[0]?.querySelector('[data-kit="ir-w"]')).toBeNull();
   expect(runs[1]?.querySelector('[data-kit="ir-w"]')?.textContent).toBe('gpu-box');
+});
+
+test('row_reorder_buttons_are_hover_only_and_never_open_the_row', () => {
+  const hits: string[] = [];
+  const host = mount(() => (
+    <ListRow
+      layout="feed"
+      title="Fix OAuth"
+      slots
+      onOpen={() => hits.push('open')}
+      actions={
+        <RowReorder
+          topLabel="Move to top"
+          upLabel="Move up"
+          downLabel="Move down"
+          onTop={() => hits.push('top')}
+          onUp={() => hits.push('up')}
+          onDown={() => hits.push('down')}
+        />
+      }
+    />
+  ));
+  const btns = [...host.querySelectorAll<HTMLButtonElement>('[data-kit="row-reorder-btn"]')];
+  expect(btns.map((b) => b.getAttribute('aria-label'))).toEqual(['Move to top', 'Move up', 'Move down']);
+  for (const b of btns) b.click();
+  expect(hits).toEqual(['top', 'up', 'down']);
+  // hidden at rest (pointer-events: none; opacity: 0) and revealed only on hover / focus-within
+  expect(reorderCss).toMatch(/\[data-kit='list-row'\]\[data-layout='feed'\] > \[data-kit='row-reorder'\][^}]*opacity:\s*0;[^}]*pointer-events:\s*none;/);
+  expect(reorderCss).toMatch(/\[data-kit='list-row'\]\[data-layout='feed'\]:hover > \[data-kit='row-reorder'/);
 });

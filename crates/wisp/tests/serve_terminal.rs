@@ -214,6 +214,45 @@ async fn take_over_resumes_a_tasks_conversation_in_its_own_cli_inside_wisp() {
     drop(serve);
 }
 
+/// Take over in an app (Settings → General → Take over in, v1's terminal picker): T sends the conversation it would
+/// open in wisp to the terminal app Settings names instead, here the custom command, which writes the line it got;
+/// wisp's own terminal stays shut, and a task with no conversation is still refused.
+#[tokio::test(flavor = "multi_thread")]
+async fn take_over_in_an_app_resumes_the_conversation_in_the_terminal_settings_name() {
+    if cfg!(windows) {
+        return;
+    }
+    let dir = temp("serve-takeover-app");
+    // a desktop here (a Linux runner has no display: no terminal app opens without one)
+    let (serve, port) = start_with(&dir, &[("DISPLAY", ":0")]);
+    let api = Arc::new(Api { http: reqwest::Client::new(), port, n: 0.into() });
+    let (_, task) = run_task(&api, &dir, "claude").await;
+    let id = task["id"].as_str().unwrap().to_owned();
+    let resume = task["resumeId"].as_str().unwrap_or_default().to_owned();
+    assert!(!resume.is_empty(), "the run kept a conversation: {task}");
+    let out = dir.join("opened-in.txt");
+    api.cmd("settings.set", json!({ "key": "terminal.terminal", "value": "custom" })).await;
+    api.cmd("settings.set", json!({ "key": "terminal.command", "value": format!("printf '%s' {{line}} > '{}'", out.display()) })).await;
+    let opened = api.cmd("runtime.terminal", json!({ "id": id, "app": true })).await;
+    assert_eq!(opened["app"], true, "{opened}");
+    let until = Instant::now() + Duration::from_secs(10);
+    let line = loop {
+        let got = std::fs::read_to_string(&out).unwrap_or_default();
+        if !got.is_empty() || Instant::now() > until {
+            break got;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    };
+    assert!(line.contains("--resume") && line.contains(&resume), "the app got the resumed conversation: {line:?}");
+    assert!(line.contains("plain text"), "told to answer in plain text, as in wisp: {line:?}");
+    let inside = api.cmd("terminal.get", json!({ "kind": "takeover", "id": id })).await;
+    assert!(inside.is_null(), "wisp's own terminal stays shut: {inside}");
+    let made = api.cmd("runtime.create", json!({ "prompt": "say hi", "cwd": dir.join("proj"), "agent": "claude", "hold": true })).await;
+    let none = api.try_cmd("runtime.terminal", json!({ "id": made["id"], "app": true })).await;
+    assert!(none.to_string().contains("no conversation to take over"), "{none}");
+    drop(serve);
+}
+
 /// Run app / Stop app on a task's row (v1 panel.js runLabel): wisp.terminal marks the task while its app runs
 /// (`ext["wisp.terminal"].run.running`), and clears it when the app is stopped or exits by itself.
 #[tokio::test(flavor = "multi_thread")]

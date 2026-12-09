@@ -60,34 +60,70 @@ export interface ReplySendCtx {
   readonly toEnd: () => void;
 }
 
-/** Send, and the hold row's state: its Send anyway (`sendConfirmed`) and Wait until the reset (`sendWaiting`). */
+/** Send, and the hold row's state: its Send anyway (`sendConfirmed`), Wait until the reset (`sendWaiting`), and answer-block replies (`reply`). */
 export function useReplySend(c: ReplySendCtx): {
   readonly send: () => void;
   readonly sendConfirmed: () => void;
   readonly sendWaiting: (until: number | undefined) => void;
+  readonly reply: (text: string) => Promise<boolean>;
   readonly hold: Accessor<SendHold | undefined>;
   readonly setHold: (h: SendHold | undefined) => void;
   readonly checking: Accessor<boolean>;
 } {
   const { shell, t, key, bare, peer, shellHome, run, clients, row, turns, text, setText, input, menu, sent, att, files } = c;
   const { goal, setGoalText, pickedReplyGoal, setPickedReplyGoal, setReplyGoal, goalInput, when, setWhen, picked, teamChanged, setTeamChanged, runOf, queues, toEnd } = c;
+  const holdAsk = (agent: string): { peer: PeerId; agent: string; account?: string; session: string } => {
+    const acc = agent === row()?.agent ? (row()?.body as { account?: unknown } | undefined)?.account : undefined;
+    return { peer, agent, ...(typeof acc === 'string' && acc && { account: acc }), session: bare };
+  };
   // Ask near the limit (ADR-0177): the checks asked as you start typing a reply, so Send answers in its first frame
   const typing = createMemo(() => text().trim() !== '');
   createEffect(
     on(typing, (on_) => {
       const agent = runOf()?.agent ?? row()?.agent ?? '';
-      if (on_ && agent) shell.sendHolds?.warm?.({ peer, agent, session: bare });
+      if (on_ && agent) shell.sendHolds?.warm?.(holdAsk(agent));
     }),
   );
   // ADR-0067: plugins' prompt sources may still be on their way (the page's first moments, or a load tried again):
   // a send waits for them once, then goes whatever they did
   let waited = false;
   // Ask near the limit (v1 hold.js, ADR-0091): asked before the follow-up goes; `pass` lets the next send() through
-  const [hold, setHold] = createSignal<SendHold | undefined>(undefined);
+  const [hold, setHoldRaw] = createSignal<SendHold | undefined>(undefined);
   const [checking, setChecking] = createSignal(false);
   let pass: 'checked' | 'confirmed' | undefined;
   // the hold row's Wait until the reset: the next send() goes then, as Send later does
   let waitUntil: number | undefined;
+  // an answer block's reply held while the box already held another draft: kept aside so Send anyway / Wait until
+  // sends the clicked reply without overwriting what was typed
+  let heldReply: string | undefined;
+  createEffect(on(text, () => void (heldReply = undefined), { defer: true }));
+  const setHold = (h: SendHold | undefined): void => {
+    if (!h) heldReply = undefined;
+    setHoldRaw(h);
+  };
+  const showHold = (h: SendHold, fromReply?: string): void => {
+    if (fromReply !== undefined) {
+      if (!text().trim()) {
+        heldReply = undefined;
+        setText(fromReply);
+      } else {
+        heldReply = fromReply;
+      }
+    }
+    setHoldRaw(h);
+    toEnd();
+    input()?.focus();
+  };
+  const holdFromError = (err: unknown, agent: string, fromReply?: string): void => {
+    const reason = (err as { reason?: string } | null)?.reason;
+    const answer = shell.sendHolds?.answers(reason);
+    if (!answer) return;
+    const fallback: SendHold = { reason: reason ?? '', say: (err as Error).message };
+    void answer(holdAsk(agent)).then(
+      (h) => showHold(h ?? fallback, fromReply),
+      () => showHold(fallback, fromReply),
+    );
+  };
   const send = (): void => {
     const wait = waited ? undefined : shell.laterReady?.();
     if (wait) {
@@ -155,11 +191,11 @@ export function useReplySend(c: ReplySendCtx): {
       if (checking()) return;
       setChecking(true);
       void holds
-        .check({ peer, agent, session: bare })
+        .check(holdAsk(agent))
         .then(
           (h) => {
             setChecking(false);
-            if (h) return void (setHold(h), input()?.focus());
+            if (h) return void showHold(h);
             pass = 'checked';
             send();
           },
@@ -246,9 +282,7 @@ export function useReplySend(c: ReplySendCtx): {
         menu.restore(v);
         if (sentTeam !== undefined && !teamChanged()) setTeamChanged(true);
         // the peer knew better: the row, the words back in the box (v1: the 409 `hold`)
-        const reason = (err as { reason?: string } | null)?.reason;
-        const answer = shell.sendHolds?.answers(reason);
-        if (answer) void answer({ peer, agent, session: bare }).then((h) => setHold(h ?? { reason: reason ?? '', say: (err as Error).message }));
+        holdFromError(err, agent);
       });
     };
     // a source's files (Design mode's screenshots) go up with the box's; ones that fail leave the follow-up without them
@@ -263,13 +297,85 @@ export function useReplySend(c: ReplySendCtx): {
     };
     void Promise.all([files().length > 0 ? att.take() : [], theirs.length > 0 ? upload(shell, peer, theirs).catch(fail) : []]).then(([mine, up]) => go([...mine, ...up]));
   };
+  const sendFollow = (v: string, confirm: boolean): Promise<boolean> => {
+    const agent = runOf()?.agent ?? row()?.agent ?? '';
+    toEnd();
+    return run(followUp, {
+      id: key,
+      text: v,
+      turnId: entityKey(peer, newRowId()),
+      idx: turns().length,
+      at: Date.now(),
+      ...(runOf() ? { run: runOf() as NonNullable<ReturnType<typeof runOf>> } : {}),
+      queue: queues(),
+      ...(confirm && { confirmLimit: true }),
+    }).then(
+      () => true,
+      (err: unknown) => {
+        holdFromError(err, agent, v);
+        return false;
+      },
+    );
+  };
+  /** an answer's `next` chip (⌘-click), `question` option, `actions` reply, `graph` action or `app` offer: checked
+   *  against Ask near the limit first, and held in the reply box's HoldRow (Send anyway / Wait until) if over the line */
+  const reply = (raw: string): Promise<boolean> => {
+    const v = raw.trim();
+    if (!v) return Promise.resolve(false);
+    setHold(undefined);
+    const holds = shell.sendHolds;
+    const agent = runOf()?.agent ?? row()?.agent ?? '';
+    if (holds && row()?.state !== 'waiting') {
+      if (checking()) return Promise.resolve(false);
+      setChecking(true);
+      return holds.check(holdAsk(agent)).then(
+        (h) => {
+          setChecking(false);
+          if (h) {
+            showHold(h, v);
+            return false;
+          }
+          return sendFollow(v, false);
+        },
+        () => {
+          setChecking(false);
+          return sendFollow(v, false);
+        },
+      );
+    }
+    return sendFollow(v, false);
+  };
   const sendConfirmed = (): void => {
+    const pending = heldReply;
+    heldReply = undefined;
+    if (pending !== undefined) {
+      setHoldRaw(undefined);
+      void sendFollow(pending, true);
+      return;
+    }
     pass = 'confirmed';
     send();
   };
   const sendWaiting = (until: number | undefined): void => {
+    const pending = heldReply;
+    heldReply = undefined;
+    if (pending !== undefined) {
+      setHoldRaw(undefined);
+      if (until === undefined) return;
+      const schedule = (): void => {
+        const pc = shell.client.plugin('shell');
+        const took = shell
+          .promptSources()()
+          .some((p) => (p.where ?? ['reply']).includes('reply') && p.send?.(pending, { client: pc, task: key, launch: { at: until }, restore: (back) => !text().trim() && menu.restore(back) }) === true);
+        if (!took) shell.toast.error(t('shell.when.noLater'));
+      };
+      const wait = shell.laterReady?.();
+      if (wait) void wait.then(schedule);
+      else schedule();
+      return;
+    }
     waitUntil = until;
     send();
   };
-  return { send, sendConfirmed, sendWaiting, hold, setHold, checking };
+  return { send, sendConfirmed, sendWaiting, reply, hold, setHold, checking };
 }

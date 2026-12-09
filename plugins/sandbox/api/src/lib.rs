@@ -43,7 +43,8 @@ pub struct LaunchArgs {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub goal: Option<Value>,
-    /// where it runs (a destination's name, ADR-0192); none: the default one. Additive (2026-12-07).
+    // ADR-0192, additive (2026-12-07)
+    /// where it runs (a destination's name); none: the default one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub destination: Option<String>,
@@ -103,7 +104,8 @@ pub struct PlaceArgs {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub cwd: Option<String>,
-    /// where a new one runs (a destination's name, ADR-0192); none: the default one. Additive (2026-12-07).
+    // ADR-0192, additive (2026-12-07)
+    /// where a new one runs (a destination's name); none: the default one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub destination: Option<String>,

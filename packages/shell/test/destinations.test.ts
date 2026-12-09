@@ -63,6 +63,31 @@ test('the_phone_watches_only_the_current_computers_shared_topics', () => {
   expect(watched()).toEqual([]);
 });
 
+// ADR-0192: a `/sandbox` task started from the phone runs on its sandbox's own peer; the Current computer's sandboxes are
+// watched with it (their tasks list and open), another computer's aren't, and one whose row goes is let go
+test('the_phone_watches_the_sandboxes_its_current_computer_keeps', () => {
+  const list = signal<readonly PeerId[]>(['cloud', 'mac', 'box1', 'box2'] as PeerId[]);
+  const home = signal<PeerId>('mac' as PeerId);
+  const live = new Map<string, number>();
+  const watch = (peer: PeerId, topic: string, scope: Scope): void => {
+    const k = `${peer}/${topic}`;
+    live.set(k, (live.get(k) ?? 0) + 1);
+    scope.add(() => live.set(k, (live.get(k) ?? 1) - 1));
+  };
+  // what the phone says goes with each home (its sandboxesOf): the home's sandboxes, from its machine rows
+  const kept = signal<Record<string, readonly string[]>>({ mac: ['box1'], cloud: ['box2'] });
+  const client = { peers: { list: () => list, watch } } as unknown as Client;
+  const owner = createScope('test');
+  watchCoreTopics(client, home, owner, true, undefined, (h) => new Set(kept()[h] ?? []));
+  const watched = (): Set<string> => new Set([...live].filter(([, n]) => n > 0).map(([k]) => k.split('/')[0] ?? ''));
+  expect(watched()).toEqual(new Set(['mac', 'box1']));
+  kept({ cloud: ['box2'] });
+  expect(watched()).toEqual(new Set(['mac']));
+  home('cloud' as PeerId);
+  expect(watched()).toEqual(new Set(['cloud', 'box2']));
+  owner.dispose();
+});
+
 // R2-05: since only the Current computer syncs, *All computers* showed only its tasks. While All is shown the phone also
 // watches each other online computer's task list (passive), and lets them go at once when it isn't.
 test('all_computers_watches_the_other_online_computers_lists_while_shown_r2_05', () => {

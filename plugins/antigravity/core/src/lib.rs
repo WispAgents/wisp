@@ -1,19 +1,20 @@
 //! wisp.antigravity core (sans-IO): `agy --input-format stream-json --output-format stream-json`'s
 //! parser (v1 adapters/antigravity.js: one init, step_update events, one result per turn), its tool
-//! sentences, the argv and the stdin `user` event. agy takes no MCP server or system prompt by flag:
-//! no ask tool, and the protocol goes ahead of the first message.
+//! sentences, the argv and the stdin `user` event. agy takes no MCP server or system prompt by flag: wisp's MCP
+//! servers go in a plugin of the run's own (`--add-dir` a folder holding `.agents/plugins/wisp/`, which agy loads as a
+//! workspace plugin), and the protocol goes ahead of the first message.
 
 // Docs quote agy's own JSON keys and PascalCase parameters as prose.
 #![allow(clippy::doc_markdown)]
 
 pub mod usage;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use serde_json::{Map, Value, json};
 pub use usage::usage_limits;
 use wisp_harness_kit::js::{self, truthy};
-use wisp_harness_kit::protocol::exit_text;
+use wisp_harness_kit::protocol::{ASK_TIMEOUT_MS, crew_tool_label, exit_text, wisp_tool_label};
 use wisp_harness_kit::{
     Exit, HarnessEvent, IoStep, LineParser, Out, Re, RunPaths, Stats, Tool, ToolKind, TurnResult, clip, clip_value, json_line, rel_value,
 };
@@ -53,6 +54,66 @@ pub fn args(mode: &str, model: &str, effort: &str, resume_id: Option<&str>, atta
         }
     }
     a
+}
+
+/// The run's own agy plugin, under its private folder (`{tmp}`): agy reads `.agents/plugins/<name>/` in every workspace
+/// folder, and `--add-dir {tmp}` makes that folder one. agy has no per-run MCP flag (`--settings` refuses `mcpServers`)
+/// and `agy mcp add` writes the user's global config, which every agy session reads, wisp's or not.
+pub const PLUGIN_DIR: &str = ".agents/plugins/wisp";
+/// agy names a plugin's server `<plugin>_<server>`: wisp's own is `wisp_wisp` in its stream (`call_mcp_tool`'s `ServerName`).
+const PLUGIN_PREFIX: &str = "wisp_";
+
+/// The plugin's manifest (agy skips a plugin folder without one).
+pub fn plugin_json() -> String {
+    json!({ "name": "wisp", "version": "1.0.0", "description": "wisp's tools for this run" }).to_string()
+}
+
+/// How long agy waits on one MCP call: `ask_user` waits on the human. agy's own default ends it after 3 minutes
+/// ("context deadline exceeded": the agent carried on with no answer, agy 1.5.25).
+const CALL_TIMEOUT_S: u64 = ASK_TIMEOUT_MS / 1000;
+
+/// One MCP server as agy's `mcp_config.json` has it: a URL is `serverUrl` (+ headers), a command stdio.
+fn server(srv: &Value) -> Value {
+    if let Some(url) = srv["url"].as_str() {
+        return json!({
+            "serverUrl": url,
+            "headers": srv.get("headers").filter(|h| h.is_object()).cloned().unwrap_or_else(|| json!({})),
+            "timeoutSeconds": CALL_TIMEOUT_S,
+        });
+    }
+    let mut o = Map::new();
+    o.insert("timeoutSeconds".into(), json!(CALL_TIMEOUT_S));
+    o.insert("command".into(), srv["command"].clone());
+    o.insert("args".into(), srv.get("args").filter(|a| a.is_array()).cloned().unwrap_or_else(|| json!([])));
+    if let Some(env) = srv.get("env").filter(|e| e.as_object().is_some_and(|o| !o.is_empty())) {
+        o.insert("env".into(), env.clone());
+    }
+    Value::Object(o)
+}
+
+/// The plugin's `mcp_config.json`: the run's MCP servers (wisp's, a connector's, the browser) as agy has them.
+pub fn mcp_config(m: &BTreeMap<String, Value>) -> String {
+    let servers: Map<String, Value> = m.iter().map(|(k, v)| (k.clone(), server(v))).collect();
+    json!({ "mcpServers": servers }).to_string()
+}
+
+/// A `call_mcp_tool` step in words: wisp's own tools as the other harnesses say them, any other `server · tool`.
+pub fn describe_mcp(p: &Value) -> Tool {
+    let full = js::str(&p["ServerName"]);
+    let server = full.strip_prefix(PLUGIN_PREFIX).unwrap_or(&full);
+    let tool = js::str(&p["ToolName"]);
+    let args = &p["Arguments"];
+    if server == "wisp" {
+        match tool.as_str() {
+            "ask_user" => return Tool::new(ToolKind::Wait, "Waiting for your answer"),
+            "delegate" | "subagent_results" => return Tool::new(ToolKind::Agent, "Waiting on subagents"),
+            _ => {}
+        }
+        if let Some(t) = wisp_tool_label(&tool, args).or_else(|| crew_tool_label(&tool, args)) {
+            return t;
+        }
+    }
+    Tool::new(ToolKind::Tool, format!("Using {server} · {tool}"))
 }
 
 /// The prompt as agy's one stdin `user` event.
@@ -127,6 +188,9 @@ pub fn describe_tool(name: &str, p: &Value, paths: &RunPaths) -> Tool {
     let f = file_of(p).map_or_else(String::new, |v| rel_value(v, paths));
     let n = name.to_lowercase();
     let t = |k: ToolKind, l: String| Tool::new(k, l);
+    if n == "call_mcp_tool" {
+        return describe_mcp(p);
+    }
     if n == "run_command" {
         let (label, title) = wisp_harness_kit::run_label(&js::str(&p["CommandLine"]), paths, None);
         let mut x = t(ToolKind::Run, label);
@@ -339,6 +403,45 @@ mod tests {
             ]
         );
         assert_eq!(stdin_event("hi"), "{\"event\":\"user\",\"message\":{\"content\":\"hi\"}}\n");
+    }
+
+    /// agy has no per-run MCP flag: wisp's servers go in a plugin's `mcp_config.json`, in agy's own shape (an http server
+    /// is `serverUrl` + headers, a stdio one command/args/env), or agy skips them and the agent has no `delegate`.
+    #[test]
+    fn the_runs_mcp_servers_are_a_plugin_in_agys_shape() {
+        let mut m = BTreeMap::new();
+        m.insert(
+            "wisp".to_owned(),
+            json!({ "type": "http", "url": "http://127.0.0.1:1/api/mcp", "headers": { "x-wisp-token": "t", "x-wisp-session": "s1" } }),
+        );
+        m.insert("docs".to_owned(), json!({ "type": "stdio", "command": "docs-mcp", "args": ["--x"], "env": { "K": "v" } }));
+        m.insert("bare".to_owned(), json!({ "command": "bare-mcp" }));
+        let c: Value = serde_json::from_str(&mcp_config(&m)).unwrap();
+        assert_eq!(
+            c["mcpServers"]["wisp"],
+            json!({ "serverUrl": "http://127.0.0.1:1/api/mcp", "headers": { "x-wisp-token": "t", "x-wisp-session": "s1" }, "timeoutSeconds": 604_800 })
+        );
+        assert_eq!(
+            c["mcpServers"]["docs"],
+            json!({ "command": "docs-mcp", "args": ["--x"], "env": { "K": "v" }, "timeoutSeconds": 604_800 })
+        );
+        assert_eq!(c["mcpServers"]["bare"], json!({ "command": "bare-mcp", "args": [], "timeoutSeconds": 604_800 }));
+        let p: Value = serde_json::from_str(&plugin_json()).unwrap();
+        assert_eq!(p["name"], "wisp", "the folder's name: agy calls its servers wisp_<server>");
+    }
+
+    /// What agy's stream says for an MCP call (recorded from agy 1.5.25: `call_mcp_tool`, `ServerName` `wisp_wisp`).
+    #[test]
+    fn mcp_calls_in_words() {
+        let p = RunPaths::same("/w");
+        let call = |server: &str, tool: &str, args: Value| {
+            describe_tool("call_mcp_tool", &json!({ "ServerName": server, "ToolName": tool, "Arguments": args }), &p)
+        };
+        let ask = call("wisp_wisp", "ask_user", json!({ "question": "?" }));
+        assert_eq!((ask.kind, ask.label.as_str()), (ToolKind::Wait, "Waiting for your answer"));
+        assert_eq!(call("wisp_wisp", "delegate", json!({})).kind, ToolKind::Agent);
+        assert_eq!(call("wisp_wisp", "wisp_blocks", json!({ "types": ["app"] })).label, "Reading block formats");
+        assert_eq!(call("wisp_docs", "search", json!({})).label, "Using docs · search");
     }
 
     #[test]

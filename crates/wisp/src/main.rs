@@ -35,10 +35,12 @@ mod mcp_tasks;
 mod mention_cli;
 mod notes_cli;
 mod offload_cli;
+mod own_box;
 mod plugin_cmd;
 mod presets;
 mod repo_cli;
 mod said;
+mod sandbox_dest_cli;
 mod scripted;
 mod secret_cli;
 mod self_name;
@@ -1365,7 +1367,10 @@ async fn areas(first: &str, p: &Parsed, o: &code::Opts, port: u16, cwd: &Path) -
             trigger_cli::run(&connect().await?, p, "crew", &cwd.display().to_string()).await?
         }
         "sandbox" | "sandboxes"
-            if matches!(o.words.first().map(String::as_str), None | Some("new" | "add" | "ls" | "list" | "rm" | "remove" | "delete")) =>
+            if matches!(
+                o.words.first().map(String::as_str),
+                None | Some("new" | "add" | "ls" | "list" | "rm" | "remove" | "delete" | "dest" | "destinations")
+            ) =>
         {
             cloud_cli::sandbox(&connect().await?, &o).await?
         }
@@ -1558,7 +1563,12 @@ pub(crate) async fn serve_here(home: &Path, port: u16, host: Option<&str>, open:
     if open {
         serve::open_url(&format!("{url}{}", path.unwrap_or("/")));
     }
+    let restart = r.restart.clone();
     serve::until_signal(r).await;
+    // a person's box whose `sandbox.byoc` changed: stopped cleanly, it asks the grid to start it again (own_box)
+    if restart.load(std::sync::atomic::Ordering::SeqCst) {
+        std::process::exit(own_box::RESTART_EXIT);
+    }
     Ok(())
 }
 

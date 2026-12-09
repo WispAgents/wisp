@@ -54,11 +54,12 @@ fn fake_box_serve() {
             });
             continue;
         }
-        if line.contains("/_die") {
+        if line.contains("/_die") || line.contains("/_restart") {
             let mut s = r.into_inner();
             let _ = write!(s, "HTTP/1.1 200 OK\r\ncontent-length: 3\r\nconnection: close\r\n\r\nbye");
             let _ = s.flush();
-            std::process::exit(137);
+            // 75: wisp's "start me again" (own_box::RESTART_EXIT); 137: an OOM kill
+            std::process::exit(if line.contains("/_restart") { 75 } else { 137 });
         }
         let body = if line.contains("/api/status") {
             json!({ "live": 0, "sides": 0, "terms": 0, "channels": 0, "nextWakeAt": next, "lastActivityAt": null }).to_string()
@@ -478,6 +479,23 @@ async fn a_box_that_exits_unexpectedly_is_reaped_and_restarts_on_next_request() 
     // The next request wakes a fresh box instead of hitting the dead port with 502.
     assert_eq!(g.open(&cookie).await, "fake box");
     assert_ne!(g.pid(), first_pid, "restarted as a new process");
+    g.done().await;
+}
+
+/// ADR-0192: a person's box whose `sandbox.byoc` moved stops itself to start with other plugins (wisp exits 75). The
+/// grid starts it again at once, by itself (a phone or the desktop app watching it passively would never wake it), and
+/// it isn't a crash.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_box_that_exits_asking_to_restart_starts_again_by_itself_and_isnt_a_crash() {
+    let g = rig("restart", None).await;
+    let cookie = g.session();
+    assert_eq!(g.open(&cookie).await, "fake box");
+    let first_pid = g.pid();
+    let port = g.grid.boxes.port(&g.uid()).expect("running port");
+    let _ = g.c.get(format!("http://127.0.0.1:{port}/_restart")).send().await;
+    until("started again with no request", || g.grid.boxes.state(&g.uid()) == BoxState::Running && g.pid() != first_pid).await;
+    assert_ne!(g.row().4.as_deref(), Some("out of memory"));
+    assert!(!g.row().4.as_deref().unwrap_or_default().starts_with("exited"), "not recorded as a crash: {:?}", g.row().4);
     g.done().await;
 }
 

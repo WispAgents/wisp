@@ -27,6 +27,15 @@ pub fn name_ok(name: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// `@<name> <prompt>` at a prompt's start (`/sandbox @aws-work fix it`): the destination it names and the prompt
+/// without it. Only a name a destination may have, or `grid`; anything else (an email, `@` alone) is the prompt's own.
+pub fn at_destination(prompt: &str) -> Option<(&str, &str)> {
+    let rest = prompt.trim_start().strip_prefix('@')?;
+    let end = rest.find(char::is_whitespace).unwrap_or(rest.len());
+    let (name, after) = rest.split_at(end);
+    (name == GRID || name_ok(name).is_ok()).then(|| (name, after.trim_start()))
+}
+
 /// A sandbox's id: 8 hex, as the grid's.
 pub fn sandbox_id_ok(id: &str) -> bool {
     id.len() == 8 && id.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
@@ -183,6 +192,17 @@ pub fn bounded(v: Option<&serde_json::Value>, default: u32, cap: u32) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_prompt_may_name_its_destination_first() {
+        assert_eq!(at_destination("@aws-work fix the flake"), Some(("aws-work", "fix the flake")));
+        assert_eq!(at_destination("  @grid\n try it"), Some(("grid", "try it")));
+        assert_eq!(at_destination("@docker"), Some(("docker", "")));
+        assert_eq!(at_destination("fix @aws-work"), None, "only at the start");
+        assert_eq!(at_destination("@Bad name"), None);
+        assert_eq!(at_destination("@me@x.com hi"), None);
+        assert_eq!(at_destination("@ hi"), None);
+    }
 
     #[test]
     fn names_are_short_lowercase_and_never_the_grids() {

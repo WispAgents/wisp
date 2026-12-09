@@ -303,6 +303,18 @@ pub fn isolate(cmd: &mut Command, dir: &Path) {
     ]);
 }
 
+/// `wisp serve` on its own, isolated as [`start_with`]'s is (no real user's files, no `WISP_*` from the test's
+/// environment), for a test that reads its stdio itself or expects it to refuse to start.
+pub fn serve_command(dir: &Path) -> Command {
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_wisp"));
+    isolate(&mut cmd, dir);
+    for (k, _) in std::env::vars().filter(|(k, _)| k.starts_with("WISP_")) {
+        cmd.env_remove(k);
+    }
+    cmd.arg("serve");
+    cmd
+}
+
 pub fn start(dir: &Path) -> (Serve, u16) {
     start_with(dir, &[])
 }

@@ -337,5 +337,6 @@
   "shell-task.vendorDown.moveNone": "Move {n} tasks",
   "shell-task.vendorDown.notNow": "Not now",
   "shell-task.vendorDown.note": "Each takes its latest turn; Continue on… moves one back.",
-  "shell-task.vendorDown.moved": "Moved {n} tasks to {name}"
+  "shell-task.vendorDown.moved": "Moved {n} tasks to {name}",
+  "shell-task.hold.send": "Send anyway"
 }

@@ -37,10 +37,10 @@ pub fn at_cap(mode: Mode, cap: Option<Mode>) -> Mode {
     }
 }
 
-/// The person at wisp (`user:full`, or `box`: the person at a grid box's page), not an agent, a channel, a crew
+/// The person at wisp (`user:full`, or `box` / `box:sandboxes`: the person at a grid box's page), not an agent, a channel, a crew
 /// member or a key (v1: only the user lifts a cap).
 pub fn is_user(set: &str) -> bool {
-    set == "user:full" || set == "box"
+    set == "user:full" || set == "box" || set == "box:sandboxes"
 }
 
 /// What asking a capped task for `mode` does.
@@ -94,6 +94,7 @@ mod tests {
         assert_eq!(ask(Mode::Auto, None, "agent:session"), Asked::Within);
         assert_eq!(ask(Mode::Auto, Some(Mode::Edits), "user:full"), Asked::Lift);
         assert_eq!(ask(Mode::Auto, Some(Mode::Edits), "box"), Asked::Lift, "the user at a grid box's page");
+        assert_eq!(ask(Mode::Auto, Some(Mode::Edits), "box:sandboxes"), Asked::Lift, "and at their box with sandboxes on");
         for set in ["agent:session", "agent:capped", "plugin:wisp.channels", "crew:ops", "apikey", "kernel"] {
             let Asked::Refused(why) = ask(Mode::Auto, Some(Mode::Edits), set) else { panic!("{set} may not raise a cap") };
             assert!(why.starts_with("Refused: Full auto is above this task's cap of Edits"), "{why}");

@@ -205,5 +205,9 @@ Each skill is in `.claude/skills/<name>/SKILL.md`. Any agent can read them.
   `wisp stop <id>`.
 - **`npm run check` fails on a doc:** the `commands` rule found a command that no longer resolves (a script, file,
   crate or `wisp` word). Fix the command. If a line can't be checked, add `<!-- cmd-check: skip <why> -->` on it.
+- **A `/sandbox` on your own sbx fails with HTTP 403 (forbidden host):** the box installs the released wisp from npm,
+  which predates this checkout's sandbox gate. Cross-build this checkout for Linux and start the dev serve with
+  `WISP_SANDBOX_LINUX_WISP=<that binary>`; the sbx destination then copies it in with `sbx cp` in place of the release:
+  `cargo zigbuild --target aarch64-unknown-linux-musl -p wisp --bin wisp` <!-- cmd-check: skip needs zig and cargo-zigbuild -->
 - **`npm run dev` shows a blank page:** check the terminal for `wisp serve exited`. Then `curl http://127.0.0.1:4800/api/health`,
   and press `r` + Enter to rebuild.

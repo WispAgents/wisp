@@ -4,7 +4,7 @@
 import { Show, type JSX } from 'solid-js';
 import { Button, Dot, FoldHead, Gap, Icon, IconButton, ListRow, Text, Time, futureLabel } from '@wisp/ui';
 import { computed, type EntityKey, type ExtensionId, type Json } from '@wisp/client';
-import { toggleDone } from '../actions.ts';
+import { orderIdOf } from '../model/order-read.ts';
 import type { Entry, SectionId } from '../model/sections.ts';
 import { freshForLater } from '../model/sections.ts';
 import { colorToken, KIND, type Plan, type Row, type SessionRow } from '../types.ts';
@@ -17,9 +17,10 @@ import '../i18n/lazy.ts';
 type Group = Extract<Entry, { kind: 'group' }>;
 
 /** The compare task as a whole: asking if any run asks, working while any works, done once all are. */
-export function GroupRow(props: { readonly entry: Group }): JSX.Element {
+export function GroupRow(props: { readonly entry: Group; readonly section?: SectionId }): JSX.Element {
   const env = useEnv();
   const t = env.shell.t;
+  const orderId = (): string => orderIdOf(props.entry);
   // the runs' own rows, so a run finishing repaints the head's count
   const live = follow(() => {
     const keys = props.entry.runs.map((r) => r.key);
@@ -44,7 +45,10 @@ export function GroupRow(props: { readonly entry: Group }): JSX.Element {
     if (k) env.client.navigate({ t: 'openOverlay', overlay: { kind: 'dialog', id: 'shell.compare' as never, params: { id: k } as Json } });
   };
   const markAll = (): void => {
-    for (const k of review()) toggleDone(env.actions, k);
+    const ks = review();
+    env.act((m) => {
+      for (const k of ks) m.toggleDone(env.actions, k);
+    });
   };
   return (
     <Show when={first()}>
@@ -69,10 +73,14 @@ export function GroupRow(props: { readonly entry: Group }): JSX.Element {
           }
           time={<Time at={Math.max(...live().map((r) => r.updatedAt))} now={env.now()} t={kitT(t)} />}
           actions={
-            <Show when={review().length > 0} fallback={<Gap size="sm" />}>
-              <IconButton icon="done" size="sm" tone="good" label={t('shell-list.group.mark-all')} onClick={markAll} />
-            </Show>
+            <>
+              <Show when={review().length > 0} fallback={<Gap size="sm" />}>
+                <IconButton icon="done" size="sm" tone="good" label={t('shell-list.group.mark-all')} onClick={markAll} />
+              </Show>
+              {env.reorderMod?.()?.OrderButtons({ section: props.section, orderId: orderId() })}
+            </>
           }
+          {...((r) => (r ? { reorder: r } : {}))(env.rowReorder?.(props.section, orderId()))}
           quiet={state() === 'done'}
         />
       )}
@@ -83,9 +91,10 @@ export function GroupRow(props: { readonly entry: Group }): JSX.Element {
 const PLAN_ICON = { reminder: 'bell', draft: 'pen', task: 'clock' } as const;
 
 /** A scheduled task or reminder that hasn't started, or a draft: it opens its plan page. */
-export function PlanRow(props: { readonly plan: Row<Plan> }): JSX.Element {
+export function PlanRow(props: { readonly plan: Row<Plan>; readonly section?: SectionId }): JSX.Element {
   const env = useEnv();
   const t = env.shell.t;
+  const orderId = (): string => `p:${props.plan.id}`;
   const open = (): void => env.client.navigate({ t: 'openView', id: 'later.plan' as ExtensionId, params: { id: props.plan.id } as Json });
   return (
     // v1 later.js planRows: a feed row like a task's (its icon in the dot column, so the title lines up with every
@@ -110,6 +119,8 @@ export function PlanRow(props: { readonly plan: Row<Plan> }): JSX.Element {
           <Time at={props.plan.at} now={env.now()} t={kitT(t)} />
         </Show>
       }
+      actions={env.reorderMod?.()?.OrderButtons({ section: props.section, orderId: orderId() })}
+      {...((r) => (r ? { reorder: r } : {}))(env.rowReorder?.(props.section, orderId()))}
       onOpen={open}
     />
   );

@@ -269,6 +269,20 @@ pub async fn open(
     serde_json::to_value(out).map_err(|e| WireError::invalid(format!("terminal.open: {e}")))
 }
 
+/// Take over in the terminal app Settings names (v1 GET /sessions/:id/takeover with General → Take over in set to an
+/// app): the conversation T opens in wisp, resumed in iTerm, Terminal, cmux or the custom command instead, through
+/// wisp.terminal's `terminal.app.open` (refused where no desktop is here). A terminal task's CLI stays in wisp: its
+/// turns are read back when wisp's own terminal ends.
+async fn open_app(ctx: &wisp_kernel::Ctx, call: &wisp_kernel::Call, rt: &Arc<Runtime>, id: &str) -> KResult<Value> {
+    let s = rt.repo.session(id).await.map_err(WireError::from)?;
+    if term_of(&s).is_some() {
+        return Err(WireError::conflict(format!("{} runs in wisp's own terminal: open its Terminal tab", s.title)));
+    }
+    let o = rt.take_over(&s).map_err(WireError::from)?;
+    ctx.run::<term::OpenApp>(call, term::OpenAppArgs { cwd: o.cwd, argv: o.argv, via_proxy: false }).await?;
+    Ok(json!({ "app": true }))
+}
+
 /// Terminal task `id` was marked done: its CLI, still open, closes with it (`terminal_ended` keeps it done).
 pub async fn done(ctx: &wisp_kernel::Ctx, call: &wisp_kernel::Call, rt: &Arc<Runtime>, id: &str) {
     let live = rt.repo.session(id).await.is_ok_and(|s| term_of(&s).is_some_and(|t| t["live"] == true));
@@ -338,6 +352,9 @@ pub fn setup(s: &mut Setup, slot: &Slot) {
         let slot = opening.clone();
         async move {
             let rt = crate::plugin::rt(&slot)?;
+            if a.app {
+                return open_app(&ctx, &call, &rt, a.id.as_str()).await;
+            }
             open(&ctx, &call, &rt, a.id.as_str(), a.prompt.as_deref(), (a.cols, a.rows)).await
         }
     });

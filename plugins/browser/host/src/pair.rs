@@ -146,7 +146,7 @@ pub(crate) async fn claim(ctx: Ctx, st: Arc<State>, req: Request) -> Result<Resp
 /// Only the person at wisp's own screen answers a request (never an agent, a key or a hub member).
 fn at_the_screen(call: &wisp_kernel::Call) -> Result<()> {
     let set = call.caller().set.as_str();
-    if set == "user:full" || set == "box" {
+    if set == "user:full" || set == "box" || set == "box:sandboxes" {
         Ok(())
     } else {
         Err(WireError::forbidden("Only the person at wisp's screen lets a browser in."))

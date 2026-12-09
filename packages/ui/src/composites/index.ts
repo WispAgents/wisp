@@ -3,6 +3,7 @@ export { VirtualList, Each, type VirtualListProps, type EachProps } from '../lay
 export { PullRefresh, PULL_TICKS, pullAmount, type PullRefreshProps } from '../layout/PullRefresh.tsx';
 export { TAIL_SLACK, atTail, computeRange, offsets, type Range } from '../layout/virtual-math.ts';
 export { ListRow, RowButton, RowRun, feedDoneColumn, rowLines, type ListRowProps } from './ListRow.tsx';
+export { RowReorder } from './RowReorder.tsx';
 export { Card, type CardProps } from './Card.tsx';
 export { Facts, type Fact, type FactsProps } from './Facts.tsx';
 export { Toolbar, nextInToolbar, type ToolbarItem, type ToolbarProps } from './Toolbar.tsx';

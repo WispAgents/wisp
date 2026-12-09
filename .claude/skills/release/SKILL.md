@@ -35,7 +35,9 @@ together, and wisp-agents' one trusted publisher covers every tarball: nothing i
    - **desktop**, **release** (the draft, with the desktop downloads and each binary as
      `wisp-bin-<os>-<arch>.tar.gz` for the machines plugin's installer), **npm** (those exact tarballs, `--provenance`: every binary version
      first under `platform-<os>-<arch>`, the launcher last under its channel's tag, each version npm already has skipped), **publish** (the release goes
-     public), **homebrew** (the tap points at the `wisp-agents` npm tarball; npm brings the platform package).
+     public), **homebrew** (the tap points at the `wisp-agents` npm tarball; npm brings the platform package),
+     **chrome** (`chrome.yml`, not for a beta: wisp for Chrome to the Chrome Web Store as the store's version + 1, submitted
+     for review, its zip on the release; skipped when `apps/chrome`'s build is the one the store has, ADR-0193).
    A run that stopped half way is finished by re-running it (Actions → release → Run workflow).
 5. `x.y.z-alpha.N` (`1.0.0-alpha.1`) is the public channel while wisp is in alpha: it ships like a stable release
    (npm `latest`, the GitHub release marked Latest, Homebrew formula and cask, the updater's default channel) and

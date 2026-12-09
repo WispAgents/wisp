@@ -11,8 +11,8 @@ use serde_json::{Value, json};
 use wisp_tui_api::{Registry, Source, Theme};
 
 use super::composer::{Composer, Edit};
-use super::model::{Section, Tasks, Transcript, s};
-use super::palette::{Item, Palette, Pick, Scope};
+use super::model::{Section, TASK_ORDER, Tasks, Transcript, move_step, move_to_top, reset_order, s};
+use super::palette::{Item, OrderOp, Palette, Pick, Scope};
 
 /// The zone with the focus.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -130,6 +130,16 @@ pub struct Rows {
     pub error: String,
 }
 
+/// Another machine, as `machines.list` gives it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Machine {
+    pub id: String,
+    pub name: String,
+    pub state: String,
+    /// this wisp has a live link to it (its `peer`): All computers follows it
+    pub linked: bool,
+}
+
 /// What the run loop does after a command answers.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Then {
@@ -156,8 +166,13 @@ pub enum Then {
     /// `e`'s Mark done or Reopen of this task: refused, its row goes back to what it was (the whole row: the mark
     /// took it out of For later too)
     StateSet(String, Value),
+    /// manual task order (`runtime.taskOrder`): refused, the list's order goes back to what it was
+    OrderSet(Vec<String>),
     /// `machines.list`: the machines the palette's `/machine` offers
     Machines,
+    /// `sandbox.info`, then `sandbox.dest.list`: where the palette's `/sandbox` can send a sandbox (ADR-0192)
+    SandboxInfo,
+    DestList,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -189,8 +204,12 @@ pub enum Effect {
     OpenIn(String),
     /// the project's files for the `@` picker (`git ls-files`), back as `Then::Mentions("file")`
     Files,
-    /// the TUI now runs on this machine (its id; None: this computer): the list is watched there, commands go there
+    /// the TUI now runs on this machine (its id; None: this computer): the list is watched there, commands go there.
+    /// Stops following the others (All computers).
     Machine(Option<String>),
+    /// All computers: follow these machines' lists too (their ids), each task's commands going to its own; what was
+    /// followed before and isn't named stops
+    Follow(Vec<String>),
 }
 
 /// A toast: its text, whether it's an error, and the frame it goes at.
@@ -240,8 +259,10 @@ pub struct App {
     pub project: Option<String>,
     /// the machine the TUI runs on: (id, name); None: this computer. `/machine` in the palette, or `--on`
     pub machine: Option<(String, String)>,
-    /// the other machines (id, name, state), for `/machine`; None until `machines.list` answers
-    pub machines: Option<Vec<(String, String, String)>>,
+    /// the other machines, for `/machine` and All computers; None until `machines.list` answers
+    pub machines: Option<Vec<Machine>>,
+    /// All computers: this computer's list and every linked machine's in one (`machine` is None then)
+    pub all: bool,
     pub open: Option<Transcript>,
     pub composer: Composer,
     /// the composer starts a new task (n), not a follow-up
@@ -287,6 +308,8 @@ pub struct App {
     pub agents: Vec<(String, String)>,
     /// the New task page's agent: '' is Auto (wisp's default); Ctrl-A steps through `agents`
     pub launch_agent: String,
+    /// where `/sandbox` sends a sandbox (ADR-0192): the grid, the user's destinations, the one picked
+    pub sandbox: super::sandbox::SandboxPick,
     /// the same commands with their words and arguments, as the CLI types them (`commands.rs`, TRY-7)
     pub cat: wisp_cli_core::verbs::Catalogue,
     /// the `@` picker's items by kind (crew, machines, stuff, files)
@@ -344,6 +367,7 @@ impl App {
             project: None,
             machine: None,
             machines: None,
+            all: false,
             open: None,
             composer: Composer::default(),
             new_task: false,
@@ -372,6 +396,7 @@ impl App {
             cat: wisp_cli_core::verbs::Catalogue::default(),
             agents: Vec::new(),
             launch_agent: String::new(),
+            sandbox: super::sandbox::SandboxPick::default(),
             mentions: BTreeMap::new(),
             sending: Vec::new(),
             stopping: Vec::new(),
@@ -894,6 +919,12 @@ impl App {
             return Vec::new();
         }
         match k.code {
+            KeyCode::Up if k.modifiers.contains(KeyModifiers::ALT) => self.reorder_sel(OrderOp::Up),
+            KeyCode::Down if k.modifiers.contains(KeyModifiers::ALT) => self.reorder_sel(OrderOp::Down),
+            KeyCode::Char('K') => self.reorder_sel(OrderOp::Up),
+            KeyCode::Char('J') => self.reorder_sel(OrderOp::Down),
+            KeyCode::Char('T') => self.reorder_sel(OrderOp::Top),
+            KeyCode::Char('U') => self.reorder_sel(OrderOp::Reset),
             KeyCode::Down | KeyCode::Char('j') => self.moved(1),
             KeyCode::Up | KeyCode::Char('k') => self.moved(-1),
             KeyCode::Enter | KeyCode::Char('l') | KeyCode::Right => {
@@ -919,6 +950,33 @@ impl App {
             KeyCode::Char('e') => self.toggle_done(),
             _ => Vec::new(),
         }
+    }
+
+    /// Reorder the selected task within its orderable section (`Needs you`, `Working`, `Scheduled`, `For later`).
+    /// `Done` and `Archived` ignore manual order.
+    fn reorder_sel(&mut self, op: OrderOp) -> Vec<Effect> {
+        let Some(id) = self.sel.clone() else { return Vec::new() };
+        let Some(row) = self.tasks.rows.get(&id) else { return Vec::new() };
+        let sec = Section::of(row);
+        if !sec.is_orderable() {
+            return Vec::new();
+        }
+        let sec_ids: Vec<String> =
+            self.tasks.ordered(self.project.as_deref()).into_iter().filter(|(s, _, _)| *s == sec).map(|(_, tid, _)| tid.clone()).collect();
+        let live: BTreeSet<String> =
+            self.tasks.ordered(None).into_iter().filter(|(s, _, _)| s.is_orderable()).map(|(_, tid, _)| tid.clone()).collect();
+        let before = self.tasks.order.clone();
+        let next = match op {
+            OrderOp::Top => move_to_top(&before, &id, Some(&live)),
+            OrderOp::Up => move_step(&before, &sec_ids, &id, -1, Some(&live)),
+            OrderOp::Down => move_step(&before, &sec_ids, &id, 1, Some(&live)),
+            OrderOp::Reset => reset_order(&before, &id, Some(&live)),
+        };
+        if next == before {
+            return Vec::new();
+        }
+        self.tasks.order.clone_from(&next);
+        vec![Effect::Cmd { id: "settings.set".into(), args: json!({ "key": TASK_ORDER, "value": next }), then: Then::OrderSet(before) }]
     }
 
     /// The selected task has a turn running: its transcript says so, or (not loaded yet) its row.
@@ -1012,6 +1070,8 @@ impl App {
                 }
                 Vec::new()
             }
+            KeyCode::Up if k.modifiers.contains(KeyModifiers::ALT) => self.reorder_sel(OrderOp::Up),
+            KeyCode::Down if k.modifiers.contains(KeyModifiers::ALT) => self.reorder_sel(OrderOp::Down),
             KeyCode::Char('j') | KeyCode::Down => {
                 self.step(1);
                 Vec::new()
@@ -1048,6 +1108,8 @@ impl App {
             }
             KeyCode::Char('s') => self.ask_stop(),
             KeyCode::Char('e') => self.toggle_done(),
+            KeyCode::Char('T') => self.reorder_sel(OrderOp::Top),
+            KeyCode::Char('U') => self.reorder_sel(OrderOp::Reset),
             // Esc only ever goes back: stopping is `s`, and it asks
             KeyCode::Esc | KeyCode::Char('h') | KeyCode::Left => {
                 self.focus = Zone::List;
@@ -1174,6 +1236,32 @@ impl App {
         vec![Effect::Send { task, text, attachments, mode, queue, local, agent }]
     }
 
+    /// `/sandbox [@destination] what to do` on New task: a sandbox of its own (ADR-0192: wisp.sandbox reads the
+    /// @destination, as from every frontend); the task shows in the list once it started there.
+    fn start_sandbox(&mut self, args: &str) -> Vec<Effect> {
+        if args.is_empty() {
+            return self.sandbox_palette();
+        }
+        if args.starts_with('@') && !args.trim_start_matches('@').contains(char::is_whitespace) {
+            self.toast("/sandbox [@destination] what the task is", true);
+            return Vec::new();
+        }
+        self.n += 1;
+        let mut a = json!({ "id": format!("tui-{:x}-{}", self.now, self.n), "prompt": args });
+        let cwd = self.launch_cwd();
+        if !cwd.is_empty() {
+            a["cwd"] = json!(cwd);
+        }
+        if !self.launch_agent.is_empty() {
+            a["agent"] = json!(self.launch_agent);
+        }
+        if let Some(d) = self.sandbox.destination_for(args) {
+            a["destination"] = json!(d);
+        }
+        self.toast("Preparing the sandbox…", false);
+        vec![Effect::Cmd { id: "sandbox.start".into(), args: a, then: Then::Nothing }]
+    }
+
     /// `/btw …`, `/fork`, `/stop`, or `/<catalogue command> [json args]` (the open task's id by default).
     fn slash(&mut self, rest: &str, task: Option<&str>) -> Option<Vec<Effect>> {
         let (word, args) = rest.split_once(char::is_whitespace).map_or((rest, ""), |(w, a)| (w, a.trim()));
@@ -1191,6 +1279,7 @@ impl App {
                 }
                 Effect::Cmd { id: "runtime.btw".into(), args: json!({ "id": id, "question": args }), then: Then::Btw(id.to_owned()) }
             }
+            "sandbox" if task.is_none() => return Some(self.start_sandbox(args)),
             "fork" => Effect::Cmd { id: "runtime.fork".into(), args: json!({ "id": id }), then: Then::Nothing },
             "stop" => return Some(self.ask_stop()),
             "help" => {
@@ -1227,6 +1316,25 @@ impl App {
             .map(|id| Item { label: s(&self.tasks.rows[&id], "title").to_owned(), kind: "task".into(), pick: Pick::OpenTask(id) })
             .collect();
         let mut items = tasks.clone();
+        if let Some(id) = self.sel.as_deref()
+            && let Some(row) = self.tasks.rows.get(id)
+            && Section::of(row).is_orderable()
+        {
+            let sec = Section::of(row);
+            let sec_ids: Vec<&String> =
+                self.tasks.ordered(self.project.as_deref()).into_iter().filter(|(s, _, _)| *s == sec).map(|(_, tid, _)| tid).collect();
+            let pos = sec_ids.iter().position(|x| x.as_str() == id);
+            if pos.is_some_and(|i| i > 0) {
+                items.push(Item { label: "Move task to top".into(), kind: "order".into(), pick: Pick::TaskOrder(OrderOp::Top) });
+                items.push(Item { label: "Move task up".into(), kind: "order".into(), pick: Pick::TaskOrder(OrderOp::Up) });
+            }
+            if pos.is_some_and(|i| i + 1 < sec_ids.len()) {
+                items.push(Item { label: "Move task down".into(), kind: "order".into(), pick: Pick::TaskOrder(OrderOp::Down) });
+            }
+            if self.tasks.order.iter().any(|x| x == id) {
+                items.push(Item { label: "Reset task order".into(), kind: "order".into(), pick: Pick::TaskOrder(OrderOp::Reset) });
+            }
+        }
         items.extend(self.reg.views.iter().map(|v| Item {
             label: v.title().to_owned(),
             kind: "view".into(),
@@ -1244,34 +1352,76 @@ impl App {
             Scope { word: "task".into(), hint: "go to a task".into(), items: tasks },
             Scope { word: "machine".into(), hint: "switch computer".into(), items: self.machine_items() },
             Scope { word: "project".into(), hint: "show one project".into(), items: self.project_items() },
+            Scope { word: "sandbox".into(), hint: "where a sandbox runs".into(), items: self.sandbox.items() },
         ];
         self.overlay = Some(Overlay::Palette(Palette::new("Go to", items).scoped(scopes), For::Everything));
+        let mut fx = Vec::new();
         if self.machines.is_none() {
-            return vec![Effect::Cmd { id: "machines.list".into(), args: json!({}), then: Then::Machines }];
+            fx.push(Effect::Cmd { id: "machines.list".into(), args: json!({}), then: Then::Machines });
         }
-        Vec::new()
+        // once (it asks the grid); `/sandbox` alone asks again, so a destination added since shows there
+        if !self.sandbox.loaded {
+            fx.push(Effect::Cmd { id: "sandbox.info".into(), args: json!({}), then: Then::SandboxInfo });
+        }
+        fx
     }
 
-    /// `/machine`'s rows: this computer, then the others, the one the TUI is on marked.
+    /// `/sandbox` alone in New task's box: Go to, on where a sandbox runs, asked afresh.
+    fn sandbox_palette(&mut self) -> Vec<Effect> {
+        let mut fx = self.palette();
+        if let Some(Overlay::Palette(p, _)) = &mut self.overlay {
+            p.query = "/sandbox ".into();
+            p.sel = 0;
+        }
+        if self.sandbox.loaded {
+            fx.push(Effect::Cmd { id: "sandbox.info".into(), args: json!({}), then: Then::SandboxInfo });
+        }
+        fx
+    }
+
+    /// The `/sandbox` scope's rows, again (its answer came while the palette was open).
+    fn sandbox_items_now(&mut self) {
+        let items = self.sandbox.items();
+        if let Some(Overlay::Palette(p, For::Everything)) = &mut self.overlay
+            && let Some(sc) = p.scopes.iter_mut().find(|sc| sc.word == "sandbox")
+        {
+            sc.items = items;
+        }
+    }
+
+    /// `/machine`'s rows: All computers, this computer, then the others, the one the TUI is on marked.
     fn machine_items(&self) -> Vec<Item> {
         let on = self.machine.as_ref().map(|m| m.0.as_str());
-        let here = Item {
-            label: "This computer".into(),
-            kind: if on.is_none() { "● here now".into() } else { "machine".into() },
-            pick: Pick::Machine(None),
+        let now = |here: bool, other: String| if here { "● here now".to_owned() } else { other };
+        let linked = self.linked().len();
+        let all = Item {
+            label: "All computers".into(),
+            kind: now(self.all, format!("{} computer{}", linked + 1, if linked == 0 { "" } else { "s" })),
+            pick: Pick::AllComputers,
         };
-        let others = self.machines.iter().flatten().map(|(id, name, state)| Item {
-            label: name.clone(),
-            kind: if on == Some(id.as_str()) {
-                "● here now".into()
-            } else if state.is_empty() {
-                "machine".into()
-            } else {
-                state.clone()
-            },
-            pick: Pick::Machine(Some(id.clone())),
+        let here =
+            Item { label: "This computer".into(), kind: now(!self.all && on.is_none(), "machine".into()), pick: Pick::Machine(None) };
+        let others = self.machines.iter().flatten().map(|m| Item {
+            label: m.name.clone(),
+            kind: now(!self.all && on == Some(m.id.as_str()), if m.state.is_empty() { "machine".into() } else { m.state.clone() }),
+            pick: Pick::Machine(Some(m.id.clone())),
         });
-        std::iter::once(here).chain(others).collect()
+        [all, here].into_iter().chain(others).collect()
+    }
+
+    /// The machines this wisp has a live link to: what All computers follows, as the app does (`followMachines`).
+    pub fn linked(&self) -> Vec<String> {
+        self.machines.iter().flatten().filter(|m| m.linked).map(|m| m.id.clone()).collect()
+    }
+
+    /// A machine's name, from its id (as typed until `machines.list` says).
+    pub fn machine_name(&self, id: &str) -> String {
+        self.machines.iter().flatten().find(|m| m.id == id).map_or_else(|| id.to_owned(), |m| m.name.clone())
+    }
+
+    /// The machine task `id` runs on (None: this computer): All computers' row says, else the one the TUI is on.
+    pub fn machine_of(&self, id: &str) -> Option<String> {
+        if self.all { self.tasks.on.get(id).cloned() } else { self.machine.as_ref().map(|m| m.0.clone()) }
     }
 
     /// `/project`'s rows: All projects, then each, with how many of its tasks need you.
@@ -1289,31 +1439,48 @@ impl App {
             }
         };
         let all = Item { label: "All projects".into(), kind: kind(None), pick: Pick::Project(None) };
-        let each = self.tasks.projects.iter().map(|p| Item {
-            label: p.id.clone(),
-            kind: kind(Some(&p.id)),
-            pick: Pick::Project(Some(p.id.clone())),
-        });
+        let each =
+            self.tasks.projects.names().into_iter().map(|p| Item { label: p.clone(), kind: kind(Some(&p)), pick: Pick::Project(Some(p)) });
         std::iter::once(all).chain(each).collect()
     }
 
-    /// A machine picked: the TUI moves there (the list empties until that machine's comes).
-    fn move_to_machine(&mut self, id: Option<String>) -> Vec<Effect> {
-        let now = self.machine.as_ref().map(|m| m.0.clone());
-        if id == now {
-            return Vec::new();
-        }
-        let name = id.as_ref().map(|id| self.machines.iter().flatten().find(|m| m.0 == *id).map_or_else(|| id.clone(), |m| m.1.clone()));
-        self.machine = id.clone().zip(name.clone());
-        // its projects are that machine's: one picked here may not be there
+    /// The list empties for another one: its rows, project and cursor are the old list's.
+    fn new_list(&mut self) -> Vec<Effect> {
         self.project = None;
         self.tasks = Tasks::default();
         self.head = None;
         self.screen = None;
         self.focus = Zone::List;
+        self.select(None)
+    }
+
+    /// A machine picked: the TUI moves there (the list empties until that machine's comes).
+    fn move_to_machine(&mut self, id: Option<String>) -> Vec<Effect> {
+        let now = self.machine.as_ref().map(|m| m.0.clone());
+        if id == now && !self.all {
+            return Vec::new();
+        }
+        let name = id.as_deref().map(|id| self.machine_name(id));
+        self.machine = id.clone().zip(name.clone());
+        self.all = false;
         self.toast(format!("On {}", name.as_deref().unwrap_or("this computer")), false);
-        let mut fx = self.select(None);
+        let mut fx = self.new_list();
         fx.push(Effect::Machine(id));
+        fx
+    }
+
+    /// All computers: this computer's list and every linked machine's, in one (the app's All computers). Commands on a
+    /// task go to the machine it runs on; a new task starts here.
+    fn move_to_all(&mut self) -> Vec<Effect> {
+        if self.all {
+            return Vec::new();
+        }
+        self.all = true;
+        self.machine = None;
+        self.toast("On all computers", false);
+        let mut fx = self.new_list();
+        fx.push(Effect::Machine(None));
+        fx.push(Effect::Follow(self.linked()));
         fx
     }
 
@@ -1334,26 +1501,29 @@ impl App {
         self.go_row(first)
     }
 
-    /// The machines came: kept for `/machine`, and an open palette shows them.
-    fn machines_came(&mut self, v: &Value) {
-        let list: Vec<(String, String, String)> = v
+    /// The machines came: kept for `/machine`, and an open palette shows them. On All computers, the linked ones are
+    /// followed (again: one linked or unlinked since).
+    fn machines_came(&mut self, v: &Value) -> Vec<Effect> {
+        let was = self.linked();
+        let list: Vec<Machine> = v
             .as_array()
             .into_iter()
             .flatten()
             .map(|m| {
                 let id = s(m, "id").to_owned();
-                let name = if s(m, "name").is_empty() { id.clone() } else { s(m, "name").to_owned() };
-                (id, name, s(m, "state").to_owned())
+                let name = machine_name(m, &id);
+                Machine { id, name, state: s(m, "state").to_owned(), linked: !s(m, "peer").is_empty() }
             })
             .collect();
         self.machines = Some(list);
-        if let Some(name) = self
+        // `--on box` named it as typed: its id and name now
+        if let Some(m) = self
             .machine
             .as_ref()
-            .and_then(|(id, _)| self.machines.iter().flatten().find(|m| m.0 == *id || m.1 == *id))
-            .map(|m| (m.0.clone(), m.1.clone()))
+            .and_then(|(id, _)| self.machines.iter().flatten().find(|m| m.id == *id || m.name == *id))
+            .map(|m| (m.id.clone(), m.name.clone()))
         {
-            self.machine = Some(name);
+            self.machine = Some(m);
         }
         let items = self.machine_items();
         if let Some(Overlay::Palette(p, For::Everything)) = &mut self.overlay
@@ -1361,12 +1531,15 @@ impl App {
         {
             sc.items = items;
         }
+        let now = self.linked();
+        if self.all && now != was { vec![Effect::Follow(now)] } else { Vec::new() }
     }
 
     /// Where a new task runs: the shown project's folder, else (on another machine, where this folder means nothing)
-    /// that machine's default, else the folder the TUI was started in.
+    /// that machine's default, else the folder the TUI was started in. A new task starts on the TUI's own machine (on
+    /// All computers: this one), so only that machine's folder for the project counts.
     pub fn launch_cwd(&self) -> String {
-        let project = self.project.as_ref().and_then(|p| self.tasks.projects.iter().find(|x| x.id == *p));
+        let project = self.project.as_ref().and_then(|p| self.tasks.projects.list.iter().find(|x| x.id == *p && x.on.is_empty()));
         match (project, &self.machine) {
             (Some(p), _) if !p.path.is_empty() => p.path.clone(),
             (_, Some(_)) => String::new(),
@@ -1376,7 +1549,7 @@ impl App {
 
     fn picker(&mut self, f: For) -> Vec<Effect> {
         let items: Vec<Item> = if f == For::Slash {
-            ["btw", "fork", "stop", "help"]
+            ["btw", "fork", "stop", "sandbox", "help"]
                 .iter()
                 .map(|c| Item { label: (*c).to_owned(), kind: "wisp".into(), pick: Pick::Insert(format!("/{c} ")) })
                 .chain(super::commands::items(&self.cat, true))
@@ -1533,7 +1706,17 @@ impl App {
             Pick::View(v) => self.open_view(&v),
             Pick::Setting(_) => self.open_view("settings"),
             Pick::Machine(id) => self.move_to_machine(id),
+            Pick::AllComputers => self.move_to_all(),
             Pick::Project(id) => self.show_project(id),
+            Pick::Destination(name) => {
+                match self.sandbox.pick(&name) {
+                    Some(why) => self.toast(why, true),
+                    None => self
+                        .toast(format!("New sandboxes run on {}", if name == super::sandbox::GRID { "wisp Grid" } else { &name }), false),
+                }
+                Vec::new()
+            }
+            Pick::TaskOrder(op) => self.reorder_sel(op),
             // completed in the palette, never picked
             Pick::Scope(_) => Vec::new(),
             // the command goes before what was written, which stays (set() emptied the draft, its pastes and images)
@@ -1778,15 +1961,28 @@ impl App {
     pub fn done(&mut self, then: Then, got: std::result::Result<Value, String>) -> Vec<Effect> {
         match (then, got) {
             // no agents list: New task offers Auto only
-            (Then::Nothing | Then::Answered | Then::StateSet(..), Ok(_)) | (Then::Agents, Err(_)) => {}
+            (Then::Nothing | Then::Answered | Then::StateSet(..) | Then::OrderSet(_), Ok(_)) | (Then::Agents, Err(_)) => {}
             // an answer refused (the ask changed: the run loop put it in plain words) is said, never sent again
             (Then::Nothing | Then::Catalogue | Then::Mentions(_) | Then::Answered, Err(e)) => self.toast(e, true),
             (Then::Btw(task), got) => self.btw_came(&task, got),
             (Then::View(v), got) => return self.view_done(&v, got),
             (Then::Agents, Ok(v)) => self.agents_came(&v),
-            (Then::Machines, Ok(v)) => self.machines_came(&v),
+            (Then::Machines, Ok(v)) => return self.machines_came(&v),
             // no machines list: `/machine` offers this computer alone
             (Then::Machines, Err(_)) => self.machines = Some(Vec::new()),
+            (Then::SandboxInfo, Ok(v)) => {
+                let more = self.sandbox.info_came(&v);
+                self.sandbox_items_now();
+                if more {
+                    return vec![Effect::Cmd { id: "sandbox.dest.list".into(), args: json!({}), then: Then::DestList }];
+                }
+            }
+            (Then::DestList, Ok(v)) => {
+                self.sandbox.list_came(&v);
+                self.sandbox_items_now();
+            }
+            // no answer: `/sandbox` offers nothing to pick, and `/sandbox …` goes to the server's default
+            (Then::SandboxInfo | Then::DestList, Err(_)) => self.sandbox.loaded = true,
             (Then::Catalogue, Ok(v)) => self.catalogue_came(v),
             (Then::Mentions(kind), Ok(v)) => {
                 let items: Vec<Item> = v
@@ -1842,6 +2038,10 @@ impl App {
                 self.tasks.rows.insert(id, before);
                 self.toast(format!("{}: {e}", if back { "Not marked done" } else { "Not reopened" }), true);
             }
+            (Then::OrderSet(before), Err(e)) => {
+                self.tasks.order = before;
+                self.toast(format!("Order not saved: {e}"), true);
+            }
             (Then::Stopped(id), got) => {
                 self.stopping.retain(|x| *x != id);
                 if let Err(e) = got {
@@ -1851,4 +2051,14 @@ impl App {
         }
         Vec::new()
     }
+}
+
+/// A machine's name in the TUI: a sandbox's machine row is named after its task, and the wisp in it calls itself This
+/// computer, so it says Sandbox and where (the GUI's Run on pill, *Sandbox · sbx*); any other by its own name.
+pub(crate) fn machine_name(m: &Value, id: &str) -> String {
+    if !s(m, "sandbox").is_empty() {
+        let at = s(m, "destination");
+        return if at.is_empty() || at == "grid" { "Sandbox".to_owned() } else { format!("Sandbox · {at}") };
+    }
+    if s(m, "name").is_empty() { id.to_owned() } else { s(m, "name").to_owned() }
 }
