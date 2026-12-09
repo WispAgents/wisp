@@ -230,6 +230,12 @@ impl Inner {
         Ok(())
     }
 
+    pub async fn branch_rename(&self, from: &str, to: &str) -> Result<()> {
+        self.git.run(&self.root, &args(&["branch", "-m", from, to]), Opts::default()).await?;
+        self.notify("branches");
+        Ok(())
+    }
+
     pub async fn branch_delete(&self, name: &str) -> Result<bool> {
         let r = self.git.exec(&self.root, &args(&["branch", "-D", name]), Opts::default()).await?;
         if r.exit.success() {

@@ -51,7 +51,8 @@
       { "key": "worktrees.max", "type": "enum", "values": ["off", "20", "40", "80"], "default": "40", "title": "Worktree folders kept before the oldest idle ones go" },
       { "key": "worktrees.onDone", "type": "enum", "values": ["ask", "remove", "keep"], "default": "ask", "title": "When a task is done, its worktree folders" },
       { "key": "worktrees.projectAsk", "type": "enum", "values": ["on", "off"], "default": "on", "title": "Ask before trusting a new project's setup scripts" },
-      { "key": "worktrees.worktree", "type": "enum", "values": ["on", "off"], "default": "on", "title": "New tasks run in their own worktree by default" }
+      { "key": "worktrees.worktree", "type": "enum", "values": ["on", "off"], "default": "on", "title": "New tasks run in their own worktree by default" },
+      { "key": "worktrees.makeAhead", "type": "bool", "default": false, "title": "Make a new task's worktree while you type it, so Send starts at once (ADR-0198)" }
     ],
     "commands": [
       { "id": "worktrees.source", "title": "Open a file of a task's folder (the file view)", "readOnly": true, "uiOnly": "the file view's read of a file in a task's folder; a harness reads files itself" },

@@ -17,6 +17,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   uncommitted changes travel (a few KB instead of the whole history), packed while the sandbox boots. On the wisp
   repository the carry drops from 258 MB and 51 s (over the 256 MB limit, so it couldn't start at all) to 5 KB. A
   private origin the sandbox can't reach falls back to sending the current branch.
+- **New tasks can start without waiting for their worktree.** Turn on Settings → General → *Make a new task's worktree
+  while you type*: after a moment of typing in New task, its project's worktree is made and set up, and Send takes it
+  at once instead of waiting 1.6 s (5.3 s for 1 task in 10) for it.
 - **Ledger mode replaces the Chat mode switch.** Settings → Chat now has **Ledger mode** (cards, each turn ending with a
   report), off by default, so tasks stay a chat unless you turn it on; your current choice carries over. The task's
   **⋯ → Zen mode** is now **⋯ → Ledger mode** (**Ctrl+.**): it switches that one task between chat and ledger, kept on

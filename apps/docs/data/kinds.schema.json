@@ -1841,6 +1841,10 @@
           ],
           "type": "string"
         },
+        "worktrees.makeAhead": {
+          "description": "Make a new task's worktree while you type it, so Send starts at once (ADR-0198)",
+          "type": "boolean"
+        },
         "worktrees.max": {
           "description": "Worktree folders kept before the oldest idle ones go",
           "enum": [

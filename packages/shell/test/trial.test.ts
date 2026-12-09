@@ -2,7 +2,8 @@
 // differsWords; F-comp-31, ADR-0056): the copy's menu, the trial the launch sends, the words rows and Compare show,
 // the run order, and the trial and Keep commands' wire and optimistic patch.
 import { expect, test } from 'vitest';
-import { differs, differsWords, pickVary, runOrder, trialVary, varyMenu, variantWords } from '../src/frame/trial.ts';
+import { differs, pickVary, trialVary, varyMenu, variantWords } from '../src/frame/trial.ts';
+import { differsWords, runOrder } from '../src/frame/trial-compare.ts';
 import { trial, trialKeep } from '../src/frame/commands.ts';
 import { optimisticOf, peekReader, wireOf } from './command.ts';
 import { SHELL_STRINGS } from '../src/i18n/en.ts';
