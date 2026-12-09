@@ -8,6 +8,7 @@ import { For, Show, createMemo, createUniqueId, type JSX } from 'solid-js';
 import { Portal } from 'solid-js/web';
 import { Icon } from '../content/Icon.tsx';
 import type { PartName } from '../core/props.ts';
+import type { IconName } from '../content/icons.ts';
 import '../css/app-usage.css';
 
 export interface TaskUsageRow {
@@ -150,5 +151,28 @@ export function TaskUsage(props: TaskUsageProps): JSX.Element {
         )}
       </Show>
     </>
+  );
+}
+
+export interface TaskDetailLineProps {
+  readonly icon: IconName;
+  /** "1.2 GB · 34% CPU · 2.4 GB disk" */
+  readonly text: string;
+  readonly title: string;
+  readonly part: PartName;
+  /** opens what the line sums up (a plugin's dialog) */
+  readonly onClick: () => void;
+}
+
+/** A plugin's line under the usage, drawn as the usage lines are (wisp.machine's Resources): wide column only. Additive
+ *  (2026-12-09). */
+export function TaskDetailLine(props: TaskDetailLineProps): JSX.Element {
+  return (
+    <div data-kit="it-usage" data-part="split.details.line">
+      <button type="button" data-kit="plan-used" data-part={props.part} title={props.title} aria-haspopup="dialog" onClick={() => props.onClick()}>
+        <Icon name={props.icon} />
+        <span>{props.text}</span>
+      </button>
+    </div>
   );
 }

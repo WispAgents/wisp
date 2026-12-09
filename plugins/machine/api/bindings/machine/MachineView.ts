@@ -2,6 +2,7 @@
 import type { CpuInfo } from "./CpuInfo";
 import type { CrewUse } from "./CrewUse";
 import type { DiskInfo } from "./DiskInfo";
+import type { FolderUse } from "./FolderUse";
 import type { Guard } from "./Guard";
 import type { HistoryPoint } from "./HistoryPoint";
 import type { Leftover } from "./Leftover";
@@ -27,4 +28,8 @@ history: Array<HistoryPoint>,
 /**
  * worktree folders Clean up can take, then the harnesses' own group
  */
-reclaim: Array<ReclaimGroup>, };
+reclaim: Array<ReclaimGroup>, 
+/**
+ * each task's folder as Settings → Worktrees last sized it: the task's Resources line reads its own
+ */
+folders: Array<FolderUse>, };
