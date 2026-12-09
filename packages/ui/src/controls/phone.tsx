@@ -29,7 +29,7 @@ import { bound } from './lazy-part.ts';
 import { usePlatform } from '../platform/PlatformLook.tsx';
 import { markRoot } from '../platform/root-mark.ts';
 import { contextPlace, detentAfter, detentsFor, detentsOf, phoneRows, rowsHeight, SELECT_VALUE, tipPlace, TIP_MS, type Detent, type PhoneRow } from './phone-math.ts';
-import { bindSheetDrag } from '../gestures/bind-vertical.ts';
+import { bindSheetDrag } from '../gestures/bind-sheet.ts';
 import { all, listen } from '../gestures/bind.ts';
 import { GESTURE_SLOP, LONG_PRESS_MS } from '../gestures/gesture-math.ts';
 import type { GestureHost } from '../gestures/host.tsx';

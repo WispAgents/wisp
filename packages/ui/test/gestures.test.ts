@@ -7,7 +7,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GESTURES, defineGestures, gestureMarks, type GestureSpec } from '../src/gestures/registry.ts';
 import { GESTURE_EDGE, LONG_PRESS_MS, PAGE_SWIPE_LINE, PULL_LINE, PULL_RESIST, edgeIsBack, edgeOf, pageSwipeRelease, pullProgress, reorderSlot, sheetCloses, stepBefore, touchOwner } from '../src/gestures/gesture-math.ts';
 import { bindLongPress, bindPageSwipe } from '../src/gestures/bind.ts';
-import { bindPull, bindReorderDrag, bindSheetDrag } from '../src/gestures/bind-vertical.ts';
+import { bindPull, bindReorderDrag } from '../src/gestures/bind-vertical.ts';
+import { bindSheetDrag } from '../src/gestures/bind-sheet.ts';
 import type { GestureHost, Haptic } from '../src/gestures/host.tsx';
 import { reordered } from '../src/core/reorder.ts';
 
