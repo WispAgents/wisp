@@ -28,6 +28,17 @@ export interface Transport {
    *  page that isn't served by this peer (the phone app): a tunnel's local address, or a grid's signed URL (an hour).
    *  None: the page's own relative URL works. */
   mediaUrl?(path: string, signal: AbortSignal): Promise<string>;
+  /** a page this peer's computer serves on one of its loopback ports (a My Stuff app, ADR-0199) → where a page this
+   *  peer doesn't serve (the phone app) opens it: in a frame (an SSH tunnel's forward of that port, the page's own
+   *  origin), or in the in-app browser (the grid's preview address, whose sign-in is a cookie a frame inside the app
+   *  can't keep). Rejects with why it can't. None: the page reaches the port as the server says, or not at all. */
+  pageUrl?(port: number, path: string, signal: AbortSignal): Promise<PageAddress>;
+}
+
+/** Where a page on a peer's loopback port opens (Transport.pageUrl). */
+export interface PageAddress {
+  readonly url: string;
+  readonly open: 'frame' | 'browser';
 }
 
 export interface RawRequest {
@@ -57,6 +68,8 @@ export interface PeerHttp {
   events(path: string, signal: AbortSignal): AsyncIterable<RouteEvent>;
   /** Transport.mediaUrl, when the transport has it (else undefined, at once: a relative URL works) */
   media?(path: string, signal?: AbortSignal): Promise<string> | undefined;
+  /** Transport.pageUrl, when the transport has it (else undefined, at once) */
+  page?(port: number, path: string, signal?: AbortSignal): Promise<PageAddress> | undefined;
 }
 
 /** A transport says why it can't connect: a sleeping box isn't an error and isn't retried. */

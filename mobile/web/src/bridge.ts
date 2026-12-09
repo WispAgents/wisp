@@ -92,6 +92,10 @@ export interface NativeBridge {
   /** opens (or reuses) the way to it; rejects with why it can't (SSH refused, the script failed) */
   connect(id: string, opts?: { readonly password?: string }): Promise<Reached>;
   disconnect(id: string): Promise<void>;
+  /** added 2026-12-09 (additive, ADR-0199): the open SSH tunnel to `id` also forwards `port` there (a My Stuff app);
+   *  answers the port on this phone (the same one when it's free, so the app keeps its storage). Absent: an older
+   *  native side, which forwards wisp's port only. */
+  forward?(id: string, port: number): Promise<number>;
   /**
    * *Trust the new key*, after the page's confirmation: keeps the fingerprint the last refused connect
    * showed (`hostKeyRefused`), and replaces a QR pin. Rejects for any other fingerprint.
@@ -213,6 +217,13 @@ export function capacitorBridge(cap: CapacitorLike | undefined): NativeBridge {
     forget: async (id) => void (await call('forgetComputer', { id })),
     connect: async (id, opts = {}) => reachedOf(await call('connect', { id, ...opts })),
     disconnect: async (id) => void (await call('disconnect', { id })),
+    ...(has('forward') && {
+      forward: async (id: string, port: number) => {
+        const p = Number(record(await call('forward', { id, port }))['port']);
+        if (!Number.isInteger(p) || p <= 0) throw new Error('The tunnel didn’t open that port.');
+        return p;
+      },
+    }),
     trustHostKey: async (id, fingerprint) => void (await call('trustHostKey', { id, fingerprint })),
     setStayConnected: async (on) => record(await call('setStayConnected', { on }))['on'] === true,
     leave: async () => void (await call('leave')),

@@ -276,6 +276,31 @@ pub(crate) fn answer(status: u16, body: &Value) -> http::Response<Body> {
     r
 }
 
+/// Where a stream from the grid goes: wisp here (`To(None)`), a page on this computer (`To(Some(port))`), or
+/// refused. A preview needs Show local pages in previews on, except a port My Stuff serves one of your apps on.
+#[derive(Debug, PartialEq, Eq)]
+enum Gate {
+    To(Option<u16>),
+    Off,
+    NotFound,
+}
+
+/// `previewed`: the grid marked it a preview (`x-wisp-preview`); `port`: the port it named, if a real one.
+fn preview_gate(previewed: bool, port: Option<u16>, shown: bool, my_app: impl FnOnce(u16) -> bool) -> Gate {
+    match (previewed, port) {
+        (false, _) => Gate::To(None),
+        (true, None) => Gate::NotFound,
+        (true, Some(p)) if shown || my_app(p) => Gate::To(Some(p)),
+        (true, Some(_)) => Gate::Off,
+    }
+}
+
+/// A port My Stuff serves one of your apps on (`stuff.apps`, ADR-0199): you launched it, so it shows on your phone
+/// even when this computer shows no other local page through the grid.
+fn my_app(st: &St, port: u16) -> bool {
+    st.ctx.use_service::<wisp_stuff_api::commands::AppsService>().is_ok_and(|a| a.serves(port))
+}
+
 fn previews_on(st: &St) -> bool {
     matches!(st.ctx.setting(PREVIEWS), Some(Value::Bool(true))) || st.ctx.setting(PREVIEWS).as_ref().and_then(Value::as_str) == Some("on")
 }
@@ -309,16 +334,15 @@ async fn serve(st: &St, local: &Client<HttpConnector, Body>, port: u16, req: htt
         return crate::hooks::forward_guest(local, port, &parts, &from, body).await;
     }
     let preview = parts.headers.get("x-wisp-preview").map(|v| preview_port(v.to_str().ok()));
-    let target = match preview {
-        Some(_) if !previews_on(st) => {
+    let target = match preview_gate(preview.is_some(), preview.flatten(), previews_on(st), |p| my_app(st, p)) {
+        Gate::To(p) => p.unwrap_or(port),
+        Gate::Off => {
             return answer(
                 403,
                 &json!({ "error": "This computer doesn’t show its local pages through the grid. Turn on Settings → Machines → Show local pages in previews there." }),
             );
         }
-        Some(None) => return answer(404, &json!({ "error": "not found" })),
-        Some(Some(p)) => p,
-        None => port,
+        Gate::NotFound => return answer(404, &json!({ "error": "not found" })),
     };
     let headers = if preview.is_some() {
         from.into_iter()
@@ -375,6 +399,24 @@ pub async fn reply(st: &St, a: &api::ReplyArgs) -> api::Replied {
             api::Replied { status, error: if status < 300 { String::new() } else { v["error"].as_str().unwrap_or_default().to_owned() } }
         }
         Err(e) => api::Replied { status: 0, error: e.message },
+    }
+}
+
+#[cfg(test)]
+mod preview_gate_tests {
+    use super::{Gate, preview_gate};
+
+    /// ADR-0199: an app you launched from My Stuff opens on your phone through the grid even with Show local pages in
+    /// previews off; any other port stays refused, a bad one is 404, and wisp's own requests go to wisp.
+    #[test]
+    fn a_my_stuff_app_shows_through_the_grid_with_local_pages_off_adr_0199() {
+        let app = |p: u16| p == 4180;
+        assert_eq!(preview_gate(true, Some(4180), false, app), Gate::To(Some(4180)));
+        assert_eq!(preview_gate(true, Some(5173), false, app), Gate::Off, "another local page needs the setting");
+        assert_eq!(preview_gate(true, Some(5173), true, app), Gate::To(Some(5173)));
+        assert_eq!(preview_gate(true, None, true, app), Gate::NotFound);
+        assert_eq!(preview_gate(true, None, false, app), Gate::NotFound);
+        assert_eq!(preview_gate(false, None, false, |_| unreachable!()), Gate::To(None));
     }
 }
 

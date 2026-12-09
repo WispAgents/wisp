@@ -75,6 +75,11 @@ impl Apps {
         Arc::new(Self { shelf, appdb, running: Mutex::new(HashMap::new()), root })
     }
 
+    /// Whether one of the apps running now is served on `port` (`stuff.apps`, ADR-0199).
+    pub fn serves(&self, port: u16) -> bool {
+        self.running.lock().is_ok_and(|m| m.values().any(|r| r.port == port))
+    }
+
     pub fn state(&self, id: &str) -> Option<u16> {
         self.running.lock().ok()?.get(id).map(|r| r.port)
     }

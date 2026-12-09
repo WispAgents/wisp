@@ -31,6 +31,12 @@ fn port_of(q: &str) -> Option<u32> {
     query(q, "port").filter(|p| !p.is_empty() && p.len() <= 5 && p.bytes().all(|b| b.is_ascii_digit())).and_then(|p| p.parse().ok())
 }
 
+/// A fetch that asked for JSON, not a page (`Accept: application/json` without `text/html`).
+fn wants_json(h: &HeaderMap) -> bool {
+    let a = header_str(h, "accept");
+    a.contains("application/json") && !a.contains("text/html")
+}
+
 fn enc(s: &str) -> String {
     url::form_urlencoded::byte_serialize(s.as_bytes()).collect()
 }
@@ -48,18 +54,23 @@ impl Grid {
         self.cfg.instance_url(&format!("p{port}--{label}"))
     }
 
-    /// `GET <handle>/_grid/preview?port=&path=` by its owner (`cred` already let into the box): on to the page with
-    /// a ticket.
-    pub(super) fn preview_link(&self, q: &str, user: &UserRow, cred: Credential) -> Result<Resp> {
+    /// `GET <label>/_grid/preview?port=&path=` by its owner (`cred` already let into that box or computer): on to the
+    /// page with a ticket. A box's pages show only with previews on; a computer decides for itself (its wisp refuses a
+    /// port it doesn't show). Asked for JSON (the phone app, which opens the page in its in-app browser and can't read a
+    /// redirect a fetch followed): `{url}`, the same link.
+    pub(super) fn preview_link(&self, q: &str, h: &HeaderMap, user: &UserRow, cred: Credential, label: &str, gated: bool) -> Result<Resp> {
         if let Some(r) = no(&may(cred, Reach::Preview)).filter(|_| cred == Credential::Key) {
             return Ok(r);
         }
-        let Some(port) = port_of(q).filter(|p| self.cfg.previews() && allowed_port(*p, self.cfg.listen.port)) else {
+        let Some(port) = port_of(q).filter(|p| (!gated || self.cfg.previews()) && allowed_port(*p, self.cfg.listen.port)) else {
             return Ok(json(400, &json!({ "error": "No preview for that port here." })));
         };
-        let t = self.accounts.ticket(&user.id, &ticket_scope(&user.handle))?;
+        let t = self.accounts.ticket(&user.id, &ticket_scope(label))?;
         let path = query(q, "path").unwrap_or_default();
-        let to = format!("{}/_grid/auth?t={}&r={}", self.preview_origin(&user.handle, port), enc(&t), enc(safe_path(&path, "/")));
+        let to = format!("{}/_grid/auth?t={}&r={}", self.preview_origin(label, port), enc(&t), enc(safe_path(&path, "/")));
+        if wants_json(h) {
+            return Ok(crate::http::json_with(200, &json!({ "url": to }), &[("cache-control", "no-store".into())]));
+        }
         Ok(redirect(&to, &[("cache-control", "no-store".into())]))
     }
 
@@ -118,7 +129,7 @@ impl Grid {
 
 impl Grid {
     /// `/_grid/auth?t=&r=` at a preview address: the ticket, once, becomes that address's own sign-in.
-    fn preview_sign_in(&self, req: &http::Request<Incoming>, user: &UserRow, label: &str) -> Result<Resp> {
+    pub(super) fn preview_sign_in(&self, req: &http::Request<Incoming>, user: &UserRow, label: &str) -> Result<Resp> {
         let q = req.uri().query().unwrap_or_default();
         let ticket = query(q, "t").unwrap_or_default();
         if self.accounts.use_ticket(&ticket, &ticket_scope(label))?.is_none_or(|u| u != user.id) {
@@ -134,7 +145,7 @@ impl Grid {
 
     /// Why a request at a preview address goes no further: not its owner's preview sign-in (a page opened in a
     /// browser is sent for one), or a post from elsewhere.
-    fn preview_refused(&self, req: &http::Request<Incoming>, user: &UserRow, label: &str, port: u16) -> Result<Option<Resp>> {
+    pub(super) fn preview_refused(&self, req: &http::Request<Incoming>, user: &UserRow, label: &str, port: u16) -> Result<Option<Resp>> {
         let h = req.headers();
         let signed = cookies(h).get(COOKIE).map(|c| self.accounts.preview_session(c, label)).transpose()?.flatten();
         if signed.is_none_or(|u| u.id != user.id) {

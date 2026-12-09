@@ -146,6 +146,29 @@ public class WispSshPlugin extends Plugin {
         call.resolve();
     }
 
+    // A My Stuff app on an SSH computer (ADR-0199): its tunnel forwards the app's port too; {port} here. Off the UI
+    // thread: binding and opening the forward touch the network.
+    @PluginMethod
+    public void forward(PluginCall call) {
+        String id = call.getString("id", "");
+        int port = call.getInt("port", 0);
+        if (id.isEmpty() || port < 1 || port > 65535) {
+            call.reject("Need a computer and a port.");
+            return;
+        }
+        Thread t = new Thread(() -> {
+            try {
+                JSObject r = new JSObject();
+                r.put("port", reach.forward(id, port));
+                call.resolve(r);
+            } catch (Exception e) {
+                call.reject(e.getMessage() != null ? e.getMessage() : "Couldn’t open that port.", e);
+            }
+        }, "wisp-forward-ask");
+        t.setDaemon(true);
+        t.start();
+    }
+
     // The grid's sign-in page goes to the browser: Google and others refuse embedded WebViews.
     @PluginMethod
     public void openExternal(PluginCall call) {

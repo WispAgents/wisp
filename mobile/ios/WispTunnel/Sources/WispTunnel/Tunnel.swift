@@ -56,6 +56,10 @@ public final class Tunnel: @unchecked Sendable {
     private var _token = ""
     private var _peer = ""
     private var lines: [String] = []
+    // ADR-0199: the computer's other ports this session forwards too, by their port there (forwardPort)
+    private var extra: [Int: Channel] = [:]
+    private var extraOf: Channel?
+    private let extraLock = NSLock()
 
     public init(host: String, sshPort: Int, user: String, password: String?, port: Int, script: String, key: Curve25519.Signing.PrivateKey, hostKeys: HostKeys, out: @escaping Lines) {
         self.host = host
@@ -281,24 +285,7 @@ public final class Tunnel: @unchecked Sendable {
     private func forward(_ c: Channel) throws {
         locked { stage = "tunnel" }
         emit("@@wisp step tunnel run")
-        let target = port
-        let bootstrap = ServerBootstrap(group: c.eventLoop)
-            .serverChannelOption(ChannelOptions.socketOption(.so_reuseaddr), value: 1)
-            .childChannelOption(ChannelOptions.allowRemoteHalfClosure, value: true)
-            .childChannelInitializer { inbound in
-                let (ours, theirs) = GlueHandler.matchedPair()
-                let made = inbound.eventLoop.makePromise(of: Channel.self)
-                guard let from = inbound.remoteAddress,
-                      let sshHandler = try? c.pipeline.syncOperations.handler(type: NIOSSHHandler.self) else {
-                    return inbound.eventLoop.makeFailedFuture(Closed("The SSH connection is gone."))
-                }
-                sshHandler.createChannel(made, channelType: .directTCPIP(.init(targetHost: "127.0.0.1", targetPort: target, originatorAddress: from))) { child, _ in
-                    child.eventLoop.makeCompletedFuture {
-                        try child.pipeline.syncOperations.addHandlers([SSHWrapperHandler(), theirs])
-                    }
-                }
-                return made.futureResult.flatMap { _ in inbound.pipeline.addHandler(ours) }
-            }
+        let bootstrap = listener(on: c, target: port)
         let s: Channel
         do {
             s = try bootstrap.bind(host: bindHost, port: port).wait()
@@ -319,6 +306,62 @@ public final class Tunnel: @unchecked Sendable {
         emit("@@wisp step tunnel done 127.0.0.1:\(localPort) → \(port)")
         emit("@@wisp open \(version)")
         watch(c)
+    }
+
+    /// Forwards `remote` there (a My Stuff app's port, ADR-0199) on this session too: the port it listens on here.
+    /// The same port when it's free here, so the app keeps its origin (and so its storage) from one open to the next;
+    /// another one otherwise. wisp's own port is the tunnel itself. A reconnect closes them; the next ask makes them
+    /// again.
+    public func forwardPort(_ remote: Int) throws -> Int {
+        extraLock.lock()
+        defer { extraLock.unlock() }
+        guard let c = locked({ ssh }), state == "ready" else { throw Closed("Not connected to that computer yet.") }
+        if remote == port { return localPort }
+        if locked({ extraOf }) !== c {
+            closeExtra()
+            locked { extraOf = c }
+        }
+        if let open = locked({ extra[remote] }), open.isActive, let p = open.localAddress?.port { return p }
+        let b = listener(on: c, target: remote)
+        let s: Channel
+        do {
+            s = try b.bind(host: bindHost, port: remote).wait()
+        } catch {
+            s = try b.bind(host: bindHost, port: 0).wait() // something here holds it: any free port
+        }
+        locked { extra[remote] = s }
+        return s.localAddress?.port ?? 0
+    }
+
+    private func closeExtra() {
+        let all = locked { () -> [Channel] in
+            let a = Array(extra.values)
+            extra = [:]
+            extraOf = nil
+            return a
+        }
+        for s in all { s.close(promise: nil) }
+    }
+
+    /// A listener here whose every connection is a direct-tcpip channel to 127.0.0.1:`target` there.
+    private func listener(on c: Channel, target: Int) -> ServerBootstrap {
+        ServerBootstrap(group: c.eventLoop)
+            .serverChannelOption(ChannelOptions.socketOption(.so_reuseaddr), value: 1)
+            .childChannelOption(ChannelOptions.allowRemoteHalfClosure, value: true)
+            .childChannelInitializer { inbound in
+                let (ours, theirs) = GlueHandler.matchedPair()
+                let made = inbound.eventLoop.makePromise(of: Channel.self)
+                guard let from = inbound.remoteAddress,
+                      let sshHandler = try? c.pipeline.syncOperations.handler(type: NIOSSHHandler.self) else {
+                    return inbound.eventLoop.makeFailedFuture(Closed("The SSH connection is gone."))
+                }
+                sshHandler.createChannel(made, channelType: .directTCPIP(.init(targetHost: "127.0.0.1", targetPort: target, originatorAddress: from))) { child, _ in
+                    child.eventLoop.makeCompletedFuture {
+                        try child.pipeline.syncOperations.addHandlers([SSHWrapperHandler(), theirs])
+                    }
+                }
+                return made.futureResult.flatMap { _ in inbound.pipeline.addHandler(ours) }
+            }
     }
 
     // Asks wisp every watchMs while this session lasts; two misses in a row cut the session, and the loop runs the
@@ -423,6 +466,7 @@ public final class Tunnel: @unchecked Sendable {
     }()
 
     func close() {
+        closeExtra()
         let (s, c) = locked { () -> (Channel?, Channel?) in
             let s = server
             let c = ssh

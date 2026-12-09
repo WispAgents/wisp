@@ -29,6 +29,12 @@ export interface OpenDeps {
 
 export const win = (url: string): void => void window.open(url, '_blank', 'noopener');
 
+/** The plugins' preview addresses for an item's app: the item's own computer runs it, so a mapping keyed by the item
+ *  is asked about that computer (ownerOf). */
+export function appMaps(shell: Pick<ShellContext, 'previewAddresses'>, e: Entry): ((url: string) => string | undefined)[] {
+  return (shell.previewAddresses?.()() ?? []).map((p) => p.map({ client: p.client, task: e.key }));
+}
+
 export function openers(d: OpenDeps) {
   const { c, shell } = d;
   const t = (k: string, v?: Readonly<Record<string, string | number>>): string => c.t(k, v);
@@ -45,8 +51,7 @@ export function openers(d: OpenDeps) {
     // the kit's saveFile: in the Android app the platform saves it (its WebView would open the file in place of wisp)
     src(e, true).then((href) => saveFile(href, e.it.name), fail);
   };
-  // the item's own computer runs it: a mapping keyed by the item is asked about that computer (ownerOf)
-  const maps = (e: Entry): ((url: string) => string | undefined)[] => (shell.previewAddresses?.()() ?? []).map((p) => p.map({ client: p.client, task: e.key }));
+  const maps = (e: Entry): ((url: string) => string | undefined)[] => appMaps(shell, e);
   // Launch (v1 launchApp): its window opens at once ("Starting…"); wisp serves it on a port of its own and it loads
   // there. A page that can't reach that port, with no preview address for it: the address, copied, and where it runs.
   const launch = (e: Entry): void => {

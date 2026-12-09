@@ -28,6 +28,7 @@ public class WispSshPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "forgetComputer", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "connect", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "disconnect", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "forward", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "trustHostKey", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "getSshEnabled", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "setSshEnabled", returnType: CAPPluginReturnPromise),
@@ -174,6 +175,24 @@ public class WispSshPlugin: CAPPlugin, CAPBridgedPlugin {
     @objc func disconnect(_ call: CAPPluginCall) {
         SshComputers.shared.reach.disconnect(call.getString("id") ?? "") // a grid computer holds nothing open here
         call.resolve()
+    }
+
+    /// A My Stuff app on an SSH computer (ADR-0199): its tunnel forwards the app's port too; {port} here. Off the main
+    /// thread: binding and opening the forward wait on the network.
+    @objc func forward(_ call: CAPPluginCall) {
+        let id = call.getString("id") ?? ""
+        let port = call.getInt("port") ?? 0
+        guard !id.isEmpty, (1...65_535).contains(port) else {
+            call.reject("Need a computer and a port.")
+            return
+        }
+        DispatchQueue.global(qos: .userInitiated).async {
+            do {
+                call.resolve(["port": try SshComputers.shared.reach.forward(id: id, port: port)])
+            } catch {
+                call.reject(error.localizedDescription)
+            }
+        }
     }
 
     /// *Trust the new key*, after the page's confirmation: only the fingerprint the last refused connect showed; a pin
