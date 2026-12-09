@@ -119,17 +119,43 @@ pub fn lock_home(home: &Path) -> Result<HomeLock> {
     let file = lock_file(home)?;
     match file.try_lock() {
         Ok(()) => Ok(HomeLock { _file: file }),
-        Err(std::fs::TryLockError::WouldBlock) => {
-            let v: Option<serde_json::Value> = std::fs::read(home.join("server.json")).ok().and_then(|b| serde_json::from_slice(&b).ok());
-            let field = |k: &str| v.as_ref().and_then(|v| v.get(k)).map(|x| x.as_str().map_or_else(|| x.to_string(), str::to_owned));
-            Err(CliError::said(match (field("url"), field("pid")) {
-                (Some(url), Some(pid)) => format!("wisp is already running for this home at {url} (pid {pid})"),
-                (Some(url), None) => format!("wisp is already running for this home at {url}"),
-                _ => "wisp is already running for this home (it is still starting)".to_owned(),
-            }))
-        }
+        Err(std::fs::TryLockError::WouldBlock) => Err(held_by(home)),
         Err(std::fs::TryLockError::Error(e)) => Err(CliError::Io(e)),
     }
+}
+
+/// How long a start waits on a server that holds the home but serves nothing (no `server.json`): one stopping, which
+/// removed it first and lets the lock go a second or so after its port closed (the desktop app quit and opened again at
+/// once, DESK2-08), or one still starting.
+const HOME_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// [`lock_home`] for a start: a holder with no `server.json` is waited on, up to [`HOME_WAIT`]; one that serves says
+/// where at once, as before.
+pub async fn lock_home_waiting(home: &Path) -> Result<HomeLock> {
+    lock_home_within(home, HOME_WAIT).await
+}
+
+async fn lock_home_within(home: &Path, wait: std::time::Duration) -> Result<HomeLock> {
+    let until = Instant::now() + wait;
+    loop {
+        match lock_home(home) {
+            Err(CliError::Said(_)) if !home.join("server.json").exists() && Instant::now() < until => {
+                tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+            }
+            got => return got,
+        }
+    }
+}
+
+/// The words for the server that holds `home`, from its `server.json` (none: it serves nothing yet, or any more).
+fn held_by(home: &Path) -> CliError {
+    let v: Option<serde_json::Value> = std::fs::read(home.join("server.json")).ok().and_then(|b| serde_json::from_slice(&b).ok());
+    let field = |k: &str| v.as_ref().and_then(|v| v.get(k)).map(|x| x.as_str().map_or_else(|| x.to_string(), str::to_owned));
+    CliError::said(match (field("url"), field("pid")) {
+        (Some(url), Some(pid)) => format!("wisp is already running for this home at {url} (pid {pid})"),
+        (Some(url), None) => format!("wisp is already running for this home at {url}"),
+        _ => "wisp is already running for this home (it is starting or stopping)".to_owned(),
+    })
 }
 
 /// Whether a live server holds `home` ([`lock_home`]): asked and let go at once, nothing else touched.
@@ -383,7 +409,7 @@ pub async fn boot(home: &Path, port: u16, host: Option<&str>) -> Result<Running>
     let group = env("WISP_PLUGINS").and_then(|g| Group::named(&g)).unwrap_or(fallback);
     tracing::info!("plugins in this build: {:?}", crate::groups::compiled(group));
     // one server per home, before its store is opened or its server.json written; a second says where the first is
-    let home_lock = lock_home(home)?;
+    let home_lock = lock_home_waiting(home).await?;
     let store = open_store(home)?;
     // bound first: the agents' runs are told this address before the edge serves it
     let listener = tokio::net::TcpListener::bind((ip, port)).await.map_err(|e| {
@@ -610,7 +636,7 @@ mod tests {
         let held = super::lock_home(&a).unwrap_or_else(|e| panic!("{e}"));
         assert!(super::home_held(&a));
         let said = super::lock_home(&a).map(|_| ()).unwrap_err().to_string();
-        assert_eq!(said, "wisp is already running for this home (it is still starting)");
+        assert_eq!(said, "wisp is already running for this home (it is starting or stopping)");
         std::fs::write(a.join("server.json"), r#"{"url":"http://127.0.0.1:4477","port":4477,"pid":42}"#).unwrap_or_default();
         let said = super::lock_home(&a).map(|_| ()).unwrap_err().to_string();
         assert_eq!(said, "wisp is already running for this home at http://127.0.0.1:4477 (pid 42)");
@@ -629,6 +655,40 @@ mod tests {
         };
         drop((again, other));
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// DESK2-08 (CI red since 2026-12-07): the desktop app quit, then opened again the moment its port closed. The old
+    /// server still held the home for a second or so (it removes its server.json, closes its port, then stops), so the
+    /// new one refused to start and the app said "wisp can't start". A start waits on a holder that serves nothing; one
+    /// that serves (its server.json) is still refused at once.
+    #[tokio::test]
+    async fn a_start_waits_for_a_stopping_server_to_let_go_but_not_for_one_serving() {
+        let home = std::env::temp_dir().join(format!("wisp-home-wait-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        let stopping = super::lock_home(&home).unwrap_or_else(|e| panic!("{e}"));
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(400));
+            drop(stopping);
+            let _ = tx.send(());
+        });
+        let t = std::time::Instant::now();
+        let got =
+            super::lock_home_within(&home, std::time::Duration::from_secs(10)).await.unwrap_or_else(|e| panic!("not waited for: {e}"));
+        rx.recv().unwrap_or_default();
+        assert!(t.elapsed() >= std::time::Duration::from_millis(300), "it took the lock only once the holder let go");
+        // a server that serves: refused at once, naming it
+        std::fs::write(home.join("server.json"), r#"{"url":"http://127.0.0.1:4477","port":4477,"pid":42}"#).unwrap_or_default();
+        let t = std::time::Instant::now();
+        let said = super::lock_home_within(&home, std::time::Duration::from_secs(10)).await.map(|_| ()).unwrap_err().to_string();
+        assert_eq!(said, "wisp is already running for this home at http://127.0.0.1:4477 (pid 42)");
+        assert!(t.elapsed() < std::time::Duration::from_secs(1), "no wait for a server that serves");
+        // one that never lets go: refused once the wait is up
+        std::fs::remove_file(home.join("server.json")).unwrap_or_default();
+        let said = super::lock_home_within(&home, std::time::Duration::from_millis(200)).await.map(|_| ()).unwrap_err().to_string();
+        assert_eq!(said, "wisp is already running for this home (it is starting or stopping)");
+        drop(got);
+        let _ = std::fs::remove_dir_all(&home);
     }
 
     #[test]

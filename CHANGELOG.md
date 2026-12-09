@@ -71,6 +71,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Quitting the desktop app and opening it again at once no longer says "wisp can't start".** The old server still
+  held its home for a second or so after its port closed, and the new one refused to start. A start now waits for a
+  server that is stopping (or still starting) to let go, up to 10 s; one that is serving is still named at once.
+
 - **Ask near the limit works when clicking an answer's suggestion or reply.** Clicking an action reply, a question
   option on a finished task, a `next` suggestion (`⌘`-click), a graph action, an app offer, or Retry / Send comments /
   Continue on… when that agent's usage limit has passed now shows the hold row (**Send anyway** / **Wait until …**)
