@@ -414,9 +414,10 @@ fn start_error(e: &crate::error::GridError) -> String {
     }
 }
 
-/// wisp's "start me again" (`own_box::RESTART_EXIT`, `EX_TEMPFAIL`): `exit status: 75` from a process, `exit 75` from boxd.
+/// wisp's "start me again" (`own_box::RESTART_EXIT`, `EX_TEMPFAIL`): `exit status: 75` from a process (`exit code: 75`
+/// on Windows, as `ExitStatus` says it there), `exit 75` from boxd.
 pub(super) fn asks_restart(why: &str) -> bool {
-    let code = why.strip_prefix("exit status: ").or_else(|| why.strip_prefix("exit ")).unwrap_or_default();
+    let code = ["exit status: ", "exit code: ", "exit "].iter().find_map(|p| why.strip_prefix(p)).unwrap_or_default();
     code.split_whitespace().next() == Some("75")
 }
 
@@ -521,8 +522,8 @@ mod tests {
 
     #[test]
     fn exit_75_from_a_process_or_from_boxd_asks_to_restart_and_nothing_else_does() {
-        assert!(asks_restart("exit status: 75") && asks_restart("exit 75"));
-        for no in ["exit status: 0", "exit 137 (signal 9)", "exit status: 175", "exit 7", "killed", "signal: 9 (SIGKILL)", ""] {
+        assert!(asks_restart("exit status: 75") && asks_restart("exit code: 75") && asks_restart("exit 75"));
+        for no in ["exit status: 0", "exit code: 0", "exit code: 175", "exit 137 (signal 9)", "exit status: 175", "exit 7", "killed", "signal: 9 (SIGKILL)", ""] {
             assert!(!asks_restart(no), "{no}");
         }
     }
