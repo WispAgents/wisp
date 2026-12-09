@@ -5,7 +5,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Changed
+
+- **Drag the phone's side panel up to make it full screen.** The Terminal, Shell, Changes or PR panel grows to the whole
+  screen when you drag it up, from its handle or from inside it, on Android and iPhone. Full screen it has a ✕ at its
+  top left to close it, and a drag down takes it back to its usual size.
+
 ### Fixed
+
+- **The Terminal's last line hid under its key row, and lost its place when the panel changed size.** The key row that
+  floats while the terminal has the focus now has room kept for it, and a terminal following its output stays on its
+  prompt when the panel grows or shrinks.
 
 - **Scrolling the Terminal on a phone dragged its sheet shut.** The side pane's sheet only checked whether its own body
   was scrolled, but the Terminal (and other panes with their own scroller) scroll in a box inside it, so a swipe down to

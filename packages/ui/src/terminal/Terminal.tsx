@@ -202,8 +202,10 @@ export function Terminal(props: TerminalProps): JSX.Element {
     // Scrolled up, the view stays put while output comes in; back at the bottom, it follows again.
     // Only a move up counts: new output and trimmed scrollback move it too.
     scrolled: () => {
-      if (box.scrollTop < lastTop - 1) stick = false;
-      else if (box.scrollHeight - box.scrollTop - box.clientHeight < (cell?.h ?? 17)) stick = true;
+      // at the end it follows, whichever way it got there: a box that grows (the phone's sheet going full screen) pulls
+      // scrollTop down to its new end, which isn't the reader scrolling up
+      if (box.scrollHeight - box.scrollTop - box.clientHeight < (cell?.h ?? 17)) stick = true;
+      else if (box.scrollTop < lastTop - 1) stick = false;
       lastTop = box.scrollTop;
     },
   };
@@ -221,6 +223,9 @@ export function Terminal(props: TerminalProps): JSX.Element {
     if (typeof ResizeObserver !== 'undefined') {
       const ro = new ResizeObserver(() => {
         fit();
+        // a box that shrinks keeps its scrollTop: following the output, it stays on its last line (the prompt)
+        if (stick) box.scrollTop = box.scrollHeight;
+        lastTop = box.scrollTop;
         schedule();
       });
       ro.observe(box);

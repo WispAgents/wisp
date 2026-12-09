@@ -429,6 +429,42 @@ describe('a sheet dragged down', () => {
     te(row, 'touchend', 200, 700, 2600);
     expect(onClose).toHaveBeenCalledTimes(1);
   });
+
+  // owner 2026-12-09: dragging the panel up makes it full screen, even from the Terminal scrolled to its end (UIKit grows
+  // a sheet before its content scrolls); a drag down from there still scrolls the Terminal
+  it('a_drag_up_from_a_scrolled_inner_box_grows_the_sheet_and_a_drag_down_there_does_not_move_it', () => {
+    const sheet = box('<div id="body"><div id="term"><div id="row">$ ls</div></div></div>');
+    sheet.getBoundingClientRect = () => ({ height: 400, width: 412, top: 400, left: 0, right: 412, bottom: 800, x: 0, y: 400, toJSON: () => ({}) });
+    const onClose = vi.fn();
+    const onLift = vi.fn();
+    let big = false;
+    const drags: number[] = [];
+    const body = sheet.querySelector<HTMLElement>('#body') ?? sheet;
+    bindSheetDrag(sheet, { host: host(), onClose, onLift, canLift: () => !big, onDrag: (dy) => void drags.push(dy), content: () => body });
+    const term = sheet.querySelector<HTMLElement>('#term') ?? sheet;
+    const row = sheet.querySelector('#row') ?? sheet;
+    Object.defineProperty(term, 'scrollTop', { value: 900, configurable: true });
+    te(row, 'touchstart', 200, 700, 0);
+    te(row, 'touchmove', 200, 600, 200);
+    te(row, 'touchmove', 200, 450, 400);
+    te(row, 'touchend', 200, 450, 600);
+    expect(onLift).toHaveBeenCalledTimes(1);
+    expect(drags.some((d) => d < 0), 'the sheet followed the finger up').toBe(true);
+    drags.length = 0;
+    te(row, 'touchstart', 200, 420, 1000);
+    te(row, 'touchmove', 200, 520, 1200);
+    te(row, 'touchmove', 200, 700, 1400);
+    te(row, 'touchend', 200, 700, 1600);
+    expect(drags).toEqual([]);
+    expect(onClose).not.toHaveBeenCalled();
+    // at its largest, a drag up in the Terminal is its own scroll
+    big = true;
+    te(row, 'touchstart', 200, 700, 2000);
+    te(row, 'touchmove', 200, 600, 2200);
+    te(row, 'touchend', 200, 600, 2400);
+    expect(drags).toEqual([]);
+    expect(onLift).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('drag to reorder the queue', () => {

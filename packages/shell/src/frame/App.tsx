@@ -251,7 +251,8 @@ export function App(props: { readonly clients: Clients; readonly recent: Readabl
           title={shell.t('shell.side.sheet')}
           open
           bare
-          detents={['medium', 'large']}
+          // dragged up it fills the screen with its ✕ (owner 2026-12-09: the Terminal was hard to use in a part-height sheet)
+          detents={['medium', 'full']}
           onOpenChange={(open) => !open && shell.navigate({ t: 'closeSide' })}
           part="phone.side.sheet"
           t={(k) => shell.t(`kit.${k}`)}

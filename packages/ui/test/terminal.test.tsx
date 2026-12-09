@@ -44,6 +44,56 @@ describe('<Terminal>', () => {
     }
   });
 
+  // owner 2026-12-09: the phone's side sheet grows to full screen and back; the Shell stays on its last line (the prompt)
+  it('stays on its last line as its box grows and shrinks: a pulled-down scrollTop is not the reader scrolling up', () => {
+    const was = globalThis.ResizeObserver;
+    const resized: (() => void)[] = [];
+    globalThis.ResizeObserver = class {
+      readonly cb: ResizeObserverCallback;
+      constructor(cb: ResizeObserverCallback) {
+        this.cb = cb;
+      }
+      observe(): void {
+        resized.push(() => this.cb([], this as unknown as ResizeObserver));
+      }
+      unobserve(): void {}
+      disconnect(): void {}
+    } as unknown as typeof ResizeObserver;
+    try {
+      mount(() => <Terminal screen={new Screen(20, 4)} onData={() => {}} labels={LABELS} />);
+      const box = document.querySelector<HTMLElement>('[data-kit="term-screen"]');
+      if (!box) throw new Error('no box');
+      // a browser's scroll box: 2000 px of rows, scrollTop clamped to its end
+      let client = 600;
+      let top = 0;
+      Object.defineProperty(box, 'scrollHeight', { get: () => 2000, configurable: true });
+      Object.defineProperty(box, 'clientHeight', { get: () => client, configurable: true });
+      Object.defineProperty(box, 'scrollTop', { get: () => top, set: (v: number) => void (top = Math.max(0, Math.min(v, 2000 - client))), configurable: true });
+      const scroll = (): boolean => box.dispatchEvent(new Event('scroll'));
+      box.scrollTop = 2000;
+      scroll();
+      expect(top).toBe(1400);
+      // it grows: the browser pulls scrollTop down to the new end
+      client = 650;
+      box.scrollTop = top;
+      scroll();
+      resized[0]?.();
+      expect(top).toBe(1350);
+      // it shrinks back: still on the last line, not 50 px above it
+      client = 600;
+      resized[0]?.();
+      expect(top).toBe(1400);
+      // the reader scrolls up: it stays where they read, through a resize too
+      box.scrollTop = 900;
+      scroll();
+      client = 650;
+      resized[0]?.();
+      expect(top).toBe(900);
+    } finally {
+      globalThis.ResizeObserver = was;
+    }
+  });
+
   it('paints the screen, then only the rows a write changed', async () => {
     const s = new Screen(20, 4);
     mount(() => <Terminal screen={s} onData={() => {}} labels={LABELS} />);

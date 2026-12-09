@@ -107,7 +107,7 @@ function scrolledInside(target: EventTarget | null, sheet: HTMLElement): boolean
 }
 
 export function bindSheetDrag(sheet: HTMLElement, o: SheetDragOptions): () => void {
-  let tr: { x: number; y: number; h: number; mode: 'pending' | 'drag' | 'lift'; armed: boolean; samples: { x: number; t: number }[] } | undefined;
+  let tr: { x: number; y: number; h: number; mode: 'pending' | 'drag' | 'lift'; armed: boolean; scrolled: boolean; samples: { x: number; t: number }[] } | undefined;
   const end = (): void => {
     if (tr && tr.mode !== 'pending') o.onDrag(0, 0);
     tr = undefined;
@@ -121,8 +121,11 @@ export function bindSheetDrag(sheet: HTMLElement, o: SheetDragOptions): () => vo
         const at = pointOf(e);
         // controls keep their touches, but the grabber is what a finger drags a sheet by (a button only for its tap and a
         // screen reader's Close: IOS-17)
-        if (!at || e.touches.length > 1 || (owns(e.target) && !isGrabber(e.target)) || (o.content?.()?.scrollTop ?? 0) > 0 || scrolledInside(e.target, sheet)) return;
-        tr = { ...at, h: sheet.getBoundingClientRect().height, mode: 'pending', armed: false, samples: [{ x: at.y, t: e.timeStamp }] };
+        if (!at || e.touches.length > 1 || (owns(e.target) && !isGrabber(e.target))) return;
+        // scrolled content scrolls back up before the sheet moves down; a drag up still grows the sheet first (UIKit)
+        const scrolled = (o.content?.()?.scrollTop ?? 0) > 0 || scrolledInside(e.target, sheet);
+        if (scrolled && !(o.onLift && (o.canLift?.() ?? true))) return;
+        tr = { ...at, h: sheet.getBoundingClientRect().height, mode: 'pending', armed: false, scrolled, samples: [{ x: at.y, t: e.timeStamp }] };
       },
       { passive: true },
     ),
@@ -137,7 +140,7 @@ export function bindSheetDrag(sheet: HTMLElement, o: SheetDragOptions): () => vo
         const dy = at.y - tr.y;
         if (tr.mode === 'pending') {
           const phase = swipePhase(at.x - tr.x, dy);
-          if (phase === 'swipe' || (phase === 'scroll' && dy < 0 && !(o.onLift && (o.canLift?.() ?? true)))) return void (tr = undefined);
+          if (phase === 'swipe' || (phase === 'scroll' && dy < 0 && !(o.onLift && (o.canLift?.() ?? true))) || (phase === 'scroll' && dy > 0 && tr.scrolled)) return void (tr = undefined);
           if (phase !== 'scroll') return;
           tr.mode = dy < 0 ? 'lift' : 'drag';
         }

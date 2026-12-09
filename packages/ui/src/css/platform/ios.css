@@ -1712,6 +1712,9 @@
     position: fixed; left: 0; right: 0; bottom: var(--k-kb, var(--space-0)); z-index: var(--z-toast);
     padding: var(--space-2) var(--inset); background: var(--surface-c1); border-top: var(--hairline) solid var(--outline);
   }
+  /* the row floats while the terminal has the focus, the keyboard hidden too: the terminal keeps its height free at its
+     bottom, so the row never covers the prompt's line (with the keyboard up the sheet keeps that room: [data-kb] above) (owner 2026-12-09, full screen) */
+  :root[data-platform='ios'] > body:not([data-kb]) [data-kit='term'][data-touch][data-focused] { padding-bottom: calc(var(--size-control-lg) + 2 * var(--space-2) + var(--hairline)); }
 
   /* the agent picker in the composer's bottom sheet, as Delegate's panel is (owner 2026-11-21: one sheet for every
      composer picker): the card fills the sheet's body, its harnesses one row of segments, its models a list, the
@@ -1821,6 +1824,16 @@
   /* QA r8 #1: the tabs have the whole row, so no name is cut at 320 px: the panel's ⋯ (where the work is: copy it, open
      it elsewhere) sits at the sheet's top corner, in its grabber's row, grown to 44 pt for it */
   :root[data-platform='ios'] [data-part~='phone.side.sheet'] [data-part~='side.head'] > [data-part='panel.place.more.trigger'] { position: absolute; top: var(--space-0); right: var(--space-2); }
+  /* full (owner 2026-12-09): a sheet dragged up past its last size fills the screen, square, under the status bar; the
+     grabber gives way to the sheet's own head: its ✕ first, then the title, in the grabber's row (where the panel's ⋯
+     sits), so the way out is where a full-screen page keeps it. A drag down steps back to the sheet's first size. */
+  :root[data-platform='ios'] [data-kit='dialog-positioner'][data-full] { padding: var(--space-0); }
+  :root[data-platform='ios'] [data-kit='dialog-positioner'][data-full] > [data-kit='sheet'][data-detent='full'] { width: 100%; height: 100dvh; max-height: 100dvh; padding-top: var(--safe-top); border-radius: var(--space-0); }
+  :root[data-platform='ios'] [data-kit='dialog-positioner'][data-full] > [data-kit='sheet'][data-detent='full'] > [data-kit='sheet-handle'] { display: none; }
+  :root[data-platform='ios'] [data-kit='dialog-positioner'][data-full] > [data-kit='sheet'][data-detent='full'] > [data-kit='dialog-head'] {
+    display: flex; flex: none; justify-content: flex-start; gap: var(--space-2); min-height: var(--tap-min); margin: var(--space-0); padding: var(--space-0) var(--space-2);
+  }
+  :root[data-platform='ios'] [data-kit='dialog-positioner'][data-full] > [data-kit='sheet'][data-detent='full'] > [data-kit='dialog-head'] > [data-kit='icon-button'] { order: -1; min-width: var(--tap-min); min-height: var(--tap-min); margin: var(--space-0); }
   :root[data-platform='ios'] [data-kit='sheet'][data-part~='phone.side.sheet'] > [data-kit='sheet-handle'] { margin-bottom: calc(var(--tap-min) - var(--grabber-h) * 2); }
   :root[data-platform='ios'] [data-part~='phone.side.sheet'] [data-part~='side.head'] [data-kit='icon-button'],
   :root[data-platform='ios'] [data-part~='phone.side.sheet'] [data-part~='side.head'] button[aria-haspopup] { min-width: var(--tap-min); min-height: var(--tap-min); }
