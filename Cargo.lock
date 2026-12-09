@@ -4093,6 +4093,7 @@ dependencies = [
  "wisp-cli",
  "wisp-cli-api",
  "wisp-cli-core",
+ "wisp-cloudsign",
  "wisp-codex",
  "wisp-computer",
  "wisp-connectors",
@@ -4140,7 +4141,13 @@ dependencies = [
  "wisp-runtime",
  "wisp-runtime-api",
  "wisp-sandbox",
+ "wisp-sandbox-aws",
+ "wisp-sandbox-azure",
+ "wisp-sandbox-cloudflare",
  "wisp-sandbox-docker",
+ "wisp-sandbox-gcp",
+ "wisp-sandbox-sbx",
+ "wisp-sandbox-vercel",
  "wisp-secrets",
  "wisp-secrets-api",
  "wisp-settings",
@@ -4295,12 +4302,16 @@ dependencies = [
  "http-body-util",
  "hyper",
  "hyper-util",
+ "p256",
+ "rand 0.9.5",
+ "rustls",
  "serde",
  "serde_json",
  "sha2",
  "subtle",
  "thiserror 2.0.21",
  "tokio",
+ "tokio-rustls",
  "tokio-util",
  "tracing",
  "url",
@@ -4309,6 +4320,7 @@ dependencies = [
  "wisp-store",
  "wisp-sync",
  "wisp-testkit",
+ "x509-cert",
 ]
 
 [[package]]
@@ -4567,6 +4579,19 @@ dependencies = [
  "wisp-cli-api",
  "wisp-kernel",
  "wisp-protocol",
+]
+
+[[package]]
+name = "wisp-cloudsign"
+version = "1.0.0-alpha.31"
+dependencies = [
+ "base64 0.22.1",
+ "hmac",
+ "rsa",
+ "serde_json",
+ "sha2",
+ "thiserror 2.0.21",
+ "url",
 ]
 
 [[package]]
@@ -5106,6 +5131,7 @@ dependencies = [
  "url",
  "wisp-channels-api",
  "wisp-channels-core",
+ "wisp-cloudsign",
  "wisp-kernel",
  "wisp-push-api",
  "wisp-push-core",
@@ -5951,9 +5977,12 @@ dependencies = [
  "futures",
  "rand 0.9.5",
  "reqwest",
+ "rustls",
+ "schemars",
  "serde",
  "serde_json",
  "sha2",
+ "subtle",
  "tokio",
  "tracing",
  "url",
@@ -5962,6 +5991,7 @@ dependencies = [
  "wisp-kernel",
  "wisp-machines-api",
  "wisp-proc",
+ "wisp-resources-api",
  "wisp-runtime-api",
  "wisp-sandbox-api",
  "wisp-sandbox-core",
@@ -5980,11 +6010,82 @@ dependencies = [
 ]
 
 [[package]]
+name = "wisp-sandbox-aws"
+version = "1.0.0-alpha.31"
+dependencies = [
+ "serde_json",
+ "tokio",
+ "tracing",
+ "url",
+ "wisp-cloudsign",
+ "wisp-kernel",
+ "wisp-proc",
+ "wisp-sandbox-api",
+ "wisp-sandbox-aws-core",
+]
+
+[[package]]
+name = "wisp-sandbox-aws-core"
+version = "1.0.0-alpha.31"
+dependencies = [
+ "quick-xml",
+ "serde_json",
+ "url",
+ "wisp-cloudsign",
+ "wisp-sandbox-api",
+]
+
+[[package]]
+name = "wisp-sandbox-azure"
+version = "1.0.0-alpha.31"
+dependencies = [
+ "serde_json",
+ "tokio",
+ "tracing",
+ "wisp-kernel",
+ "wisp-proc",
+ "wisp-sandbox-api",
+ "wisp-sandbox-azure-core",
+]
+
+[[package]]
+name = "wisp-sandbox-azure-core"
+version = "1.0.0-alpha.31"
+dependencies = [
+ "serde_json",
+ "url",
+ "wisp-sandbox-api",
+]
+
+[[package]]
+name = "wisp-sandbox-cloudflare"
+version = "1.0.0-alpha.31"
+dependencies = [
+ "serde_json",
+ "tokio",
+ "tracing",
+ "wisp-kernel",
+ "wisp-sandbox-api",
+ "wisp-sandbox-cloudflare-core",
+]
+
+[[package]]
+name = "wisp-sandbox-cloudflare-core"
+version = "1.0.0-alpha.31"
+dependencies = [
+ "hmac",
+ "serde_json",
+ "sha2",
+ "wisp-sandbox-api",
+]
+
+[[package]]
 name = "wisp-sandbox-core"
 version = "1.0.0-alpha.31"
 dependencies = [
  "serde",
  "serde_json",
+ "wisp-cloudsign",
 ]
 
 [[package]]
@@ -6002,6 +6103,73 @@ dependencies = [
 
 [[package]]
 name = "wisp-sandbox-docker-core"
+version = "1.0.0-alpha.31"
+dependencies = [
+ "serde_json",
+ "wisp-sandbox-api",
+]
+
+[[package]]
+name = "wisp-sandbox-gcp"
+version = "1.0.0-alpha.31"
+dependencies = [
+ "rsa",
+ "serde_json",
+ "tokio",
+ "tracing",
+ "url",
+ "wisp-kernel",
+ "wisp-proc",
+ "wisp-sandbox-api",
+ "wisp-sandbox-gcp-core",
+]
+
+[[package]]
+name = "wisp-sandbox-gcp-core"
+version = "1.0.0-alpha.31"
+dependencies = [
+ "rsa",
+ "serde_json",
+ "url",
+ "wisp-cloudsign",
+ "wisp-sandbox-api",
+]
+
+[[package]]
+name = "wisp-sandbox-sbx"
+version = "1.0.0-alpha.31"
+dependencies = [
+ "serde_json",
+ "tokio",
+ "tracing",
+ "wisp-kernel",
+ "wisp-proc",
+ "wisp-sandbox-api",
+ "wisp-sandbox-sbx-core",
+]
+
+[[package]]
+name = "wisp-sandbox-sbx-core"
+version = "1.0.0-alpha.31"
+dependencies = [
+ "serde_json",
+ "wisp-sandbox-api",
+]
+
+[[package]]
+name = "wisp-sandbox-vercel"
+version = "1.0.0-alpha.31"
+dependencies = [
+ "serde_json",
+ "tokio",
+ "tracing",
+ "wisp-kernel",
+ "wisp-sandbox-api",
+ "wisp-sandbox-vercel-core",
+]
+
+[[package]]
+name = "wisp-sandbox-vercel-core"
 version = "1.0.0-alpha.31"
 dependencies = [
  "serde_json",

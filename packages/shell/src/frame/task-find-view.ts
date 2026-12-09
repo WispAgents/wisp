@@ -11,7 +11,7 @@ import { stepOpen, type StepOpen } from './step-open.ts';
 import { findEnvOf, type FindHit, type FindTurn } from './task-find.ts';
 import type { useShell } from '../context.tsx';
 import type { useChatSettings } from './chat-settings.ts';
-import { finalMarkdownOf, type EventRow, type TurnBody, type TurnRow } from './task-rows.ts';
+import { shownAnswers, type EventRow, type TurnBody, type TurnRow } from './task-rows.ts';
 
 type Shell = ReturnType<typeof useShell>;
 
@@ -112,20 +112,13 @@ const goFind = (hit: FindHit): Promise<Element | undefined> => {
 // renderTurn's views of the row (through), read in its memo
 // (its events given: a drawn turn reads its own memo of them, not every turn's)
 const chatStepsOf = (turn: TurnRow, b: TurnBody, events: readonly EventRow[]): TranscriptStepRow[] => {
-  const blocks = b.presentation?.blocks ?? [];
   return buildChatSteps(events, b.activity ?? [], {
     chatMode: chat.chatMode(),
     toolCalls: chat.toolCalls(),
     showThinking: chat.showThinking(),
     running: turn.status === 'running' || turn.status === 'starting',
-    // the answer as the agent wrote it is what its last message says; the last markdown block alone differs
-    // as soon as the answer carries a wisp block (it is cut around it), so raw answer/body.text and last markdown are tried
-    finalText: [
-      turn.answer ?? undefined,
-      (b as { text?: string }).text,
-      (b as { answer?: string }).answer,
-      finalMarkdownOf(blocks as readonly { readonly type: string; readonly text?: string }[]),
-    ],
+    // the answer as it is shown, so its repeat in the last message isn't shown twice (task-rows.ts)
+    finalText: shownAnswers(turn, b),
     notes: (b as { presentation?: { notes?: string } }).presentation?.notes,
   });
 };

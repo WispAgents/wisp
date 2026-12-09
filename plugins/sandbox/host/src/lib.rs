@@ -15,8 +15,10 @@ mod calls;
 mod claude;
 pub mod dest;
 pub mod http;
+mod kind;
 mod launches;
 mod make;
+pub mod pin;
 mod seed;
 
 use std::sync::{Arc, Mutex, OnceLock};
@@ -280,6 +282,31 @@ fn seed_route(inside: bool, at: std::path::PathBuf) -> wisp_kernel::http::Route 
     }
 }
 
+/// `POST /api/sandbox/seed/:key/:part/:index` (ADR-0192 §3.4): one numbered chunk of the bundle or the patch, for a
+/// sandbox behind a proxy whose body cap refuses one big upload. `sandbox.seed` joins them and checks their hash.
+fn seed_chunk_route(inside: bool, at: std::path::PathBuf) -> wisp_kernel::http::Route {
+    wisp_kernel::http::Route {
+        method: "POST",
+        pattern: "/sandbox/seed/:key/:part/:index",
+        permission: "sandbox:seed",
+        doc: false,
+        summary: "One chunk of a sandbox's project (a bundle, a patch), joined by sandbox.seed",
+        raw: false,
+        max_body: Some(wisp_machines_api::MAX_CHUNK + (1 << 20)),
+        handler: Arc::new(move |_ctx, _call, req| {
+            let at = at.clone();
+            Box::pin(async move {
+                if !inside {
+                    return Err(WireError::forbidden("Only a sandbox takes a project in (sandbox.seed)."));
+                }
+                let p = |k: &str| req.param(k).unwrap_or_default();
+                seed::receive_chunk(&at, p("key"), p("part"), p("index"), &req.body).await?;
+                Ok(wisp_kernel::http::Response::Json { status: 200, body: serde_json::json!({ "ok": true }) })
+            })
+        }),
+    }
+}
+
 /// What only a sandbox's wisp does (refused anywhere else): take a project in, give its changes back, count them on.
 fn inside_commands(s: &mut Setup, inside: bool, home_at: Option<&std::path::PathBuf>) {
     let at_home = || home_at.cloned().map_or_else(home, wisp_proc::plain_path_blocking);
@@ -295,6 +322,7 @@ fn inside_commands(s: &mut Setup, inside: bool, home_at: Option<&std::path::Path
         }
     });
     s.route(seed_route(inside, at_home()));
+    s.route(seed_chunk_route(inside, at_home()));
     let at = at_home();
     s.command::<api::PatchCmd, _, _>(move |ctx, _call, a| {
         let at = at.clone();
@@ -348,8 +376,12 @@ impl Plugin for SandboxPlugin {
             // a sandbox makes no sandboxes and has no owners to watch
             return Ok(());
         }
+        kind::register(s);
         s.command::<api::Bring, _, _>(|ctx, call, a| async move { make::bring(&ctx, &call, &a).await });
-        s.command::<api::Launch, _, _>(|ctx, call, a| async move { make::launch(&ctx, &call, &a).await });
+        s.command::<api::Launch, _, _>(|ctx, call, mut a| async move {
+            launches::named(&mut a)?;
+            make::launch(&ctx, &call, &a).await
+        });
         s.command::<api::Place, _, _>(|ctx, call, a| async move { make::place(&ctx, &call, &a).await });
         s.command::<api::Drop, _, _>(|ctx, call, a| async move { drop_cmd(&ctx, &call, &a).await });
         s.command::<api::Own, _, _>(|ctx, call, a| async move {

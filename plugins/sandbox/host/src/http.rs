@@ -31,7 +31,7 @@ pub fn host_port(ctx: &Ctx) -> u16 {
         .unwrap_or(0)
 }
 
-/// A sandbox's endpoint, checked and ready: its origin and a client that goes only there.
+/// A sandbox's endpoint, checked and ready: its origin (and path) and a client that goes only there.
 #[derive(Debug, Clone)]
 pub struct Target {
     pub origin: String,
@@ -39,18 +39,21 @@ pub struct Target {
 }
 
 /// The guard every endpoint passes (ADR-0192 §3.3). `local`: the destination's provider is on this computer;
-/// `private`: the destination allows a private network; `pin`: a self-signed certificate's hash (a later wave).
+/// `private`: the destination allows a private network; `pin`: the sandbox's self-signed certificate's
+/// `sha256:` hash, the only certificate then trusted (§3.3.3).
 pub async fn target(endpoint: &str, local: bool, private: bool, host_port: u16, pin: Option<&str>) -> std::result::Result<Target, String> {
     if let Some(why) = cd::endpoint_refusal(endpoint, local, host_port) {
         return Err(why);
     }
-    if pin.is_some() {
-        return Err("This sandbox answers with a pinned certificate, which needs a newer wisp.".into());
+    if pin.is_some() && local {
+        return Err("A sandbox on this computer is reached over plain HTTP on loopback, never by a pinned certificate.".into());
     }
     let url = reqwest::Url::parse(endpoint).map_err(|e| format!("{endpoint}: {e}"))?;
     let host = url.host_str().ok_or_else(|| format!("{endpoint} names no host"))?.to_owned();
     let port = url.port_or_known_default().unwrap_or(443);
-    let origin = format!("{}://{}", url.scheme(), &url[url::Position::BeforeHost..url::Position::AfterPort]);
+    // the endpoint's path stays in front of every call (a router's `/sb/<id>`); `endpoint_refusal` kept it plain
+    let origin =
+        format!("{}://{}{}", url.scheme(), &url[url::Position::BeforeHost..url::Position::AfterPort], url.path().trim_end_matches('/'));
     let mut b = reqwest::Client::builder()
         .user_agent(concat!("wisp-sandbox/", env!("CARGO_PKG_VERSION")))
         .connect_timeout(Duration::from_secs(10))
@@ -78,6 +81,10 @@ pub async fn target(endpoint: &str, local: bool, private: bool, host_port: u16, 
         if bare.parse::<std::net::IpAddr>().is_err() {
             b = b.resolve(&bare, addr);
         }
+    }
+    if let Some(p) = pin {
+        // its own self-signed certificate, and only that one (no CA, no name, no dates: §3.3.3)
+        b = b.tls_backend_preconfigured(crate::pin::config(p)?);
     }
     let client = b.build().map_err(|e| e.to_string())?;
     Ok(Target { origin, client })
@@ -375,5 +382,19 @@ impl Transport for SandboxHttp {
     }
     fn auto_start(&self, _peer: &PeerRow) -> AutoStart {
         AutoStart::Connect
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+
+    #[tokio::test]
+    async fn an_endpoints_path_stays_in_front_of_every_call() {
+        let t = super::target("http://127.0.0.1:52011/sb/0123abcd/", true, false, 4477, None).await.unwrap();
+        assert_eq!(t.origin, "http://127.0.0.1:52011/sb/0123abcd");
+        let bare = super::target("http://127.0.0.1:52011", true, false, 4477, None).await.unwrap();
+        assert_eq!(bare.origin, "http://127.0.0.1:52011", "no path, as before");
+        assert!(super::target("http://127.0.0.1:52011/sb/../x", true, false, 4477, None).await.is_err());
     }
 }

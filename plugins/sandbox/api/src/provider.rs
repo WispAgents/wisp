@@ -19,6 +19,16 @@ pub const GRID: &str = "grid";
 /// The transport a BYOC sandbox's machine uses (`machines.transport@1`, registered by wisp.sandbox).
 pub const SANDBOX_HTTP: &str = "sandbox-http";
 
+/// The line a self-TLS box prints once at start (`wisp_api::selftls`): its certificate's pin follows.
+pub const TLS_PIN_LINE: &str = "WISP_SANDBOX_TLS_PIN=";
+
+/// The pin on a [`TLS_PIN_LINE`] line, when it is one and the pin is well formed (`sha256:` and 64 lowercase hex).
+pub fn pin_from_line(line: &str) -> Option<String> {
+    let pin = line.trim().strip_prefix(TLS_PIN_LINE)?.trim();
+    let hex = pin.strip_prefix("sha256:")?;
+    (hex.len() == 64 && hex.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))).then(|| pin.to_owned())
+}
+
 /// One field a destination is set up with: a region, a project, an API token.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
@@ -72,6 +82,11 @@ pub struct ProviderMeta {
     /// how long a new sandbox has to answer
     #[ts(type = "number")]
     pub boot_timeout_ms: u64,
+    /// its sandboxes serve TLS themselves (no TLS-terminating edge in front: a Fargate task's IP), trusted by the
+    /// certificate pin [`CreatedSandbox::tls_pin`] carries (§3.3.3)
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub self_tls: bool,
     /// where the user makes the key it needs
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
@@ -195,6 +210,9 @@ pub struct CreateSpec {
     pub memory_mb: Option<u32>,
     /// `wisp-managed=true`, `wisp-host=<peer>`, `wisp-sandbox=<id>`
     pub labels: BTreeMap<String, String>,
+    /// the box serves TLS with a certificate it makes (`WISP_SANDBOX_SELF_TLS=1`): its provider says [`ProviderMeta::self_tls`]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub self_tls: bool,
 }
 
 impl CreateSpec {
@@ -207,6 +225,9 @@ impl CreateSpec {
         ]);
         if let Some(d) = self.deadline_ms {
             env.insert("WISP_SANDBOX_DEADLINE".into(), d.to_string());
+        }
+        if self.self_tls {
+            env.insert("WISP_SANDBOX_SELF_TLS".into(), "1".into());
         }
         env
     }

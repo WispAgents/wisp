@@ -47,13 +47,15 @@ pub(crate) async fn wake(ctx: &Ctx, call: &Call, id: &str) -> bool {
 
 /// `machines.send`: the project in `cwd` packed (every ref, what isn't committed) and uploaded raw to the sandbox's
 /// seed route, under `key`.
-pub(crate) async fn send(ctx: &Ctx, call: &Call, machine: &str, cwd: &str, key: &str) -> Result<wisp_machines_api::Sent> {
+/// `chunked`: in numbered chunks (a BYOC sandbox, maybe behind a proxy's body cap: ADR-0192 §3.4).
+pub(crate) async fn send(ctx: &Ctx, call: &Call, machine: &str, cwd: &str, key: &str, chunked: bool) -> Result<wisp_machines_api::Sent> {
     let a = wisp_machines_api::SendArgs {
         id: machine.to_owned(),
         cwd: cwd.to_owned(),
         key: key.to_owned(),
         to: wisp_sandbox_core::SEED_ROUTE.to_owned(),
         all: true,
+        chunk_bytes: chunked.then_some(wisp_machines_api::SANDBOX_CHUNK),
     };
     ctx.run::<m::Send>(call, a).await
 }

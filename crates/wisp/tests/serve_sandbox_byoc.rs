@@ -79,6 +79,17 @@ async fn until(what: &str, secs: u64, mut f: impl AsyncFnMut() -> Option<Value>)
 async fn a_sandbox_provider_creates_claims_seeds_runs_and_drops_without_a_grid_account() {
     let dir = temp("serve-byoc");
     let proj = dir.join("proj");
+    // 20 MB that doesn't compress, committed: the bundle goes up in two 16 MiB chunks (ADR-0192 §3.4)
+    let mut x = 0x2545_f491_4f6c_dd1d_u64;
+    let big: Vec<u8> = (0..20 << 20)
+        .map(|_| {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            x.to_le_bytes()[0]
+        })
+        .collect();
+    std::fs::write(proj.join("assets.bin"), &big).unwrap();
     git(&proj, &["init", "-q", "-b", "main"]);
     git(&proj, &["add", "."]);
     git(&proj, &["-c", "user.name=T", "-c", "user.email=t@e", "commit", "-qm", "first"]);
@@ -107,6 +118,59 @@ async fn a_sandbox_provider_creates_claims_seeds_runs_and_drops_without_a_grid_a
     api.cmd("settings.set", json!({ "key": "sandbox.byoc", "value": true })).await;
     let providers = api.cmd("sandbox.providers", json!({})).await;
     assert!(providers.to_string().contains("\"docker\""), "{providers}");
+    // AWS is offered beside it, as a self-TLS provider whose keys are secret fields (ADR-0192 §6.4)
+    let aws = providers["providers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["id"] == "aws")
+        .unwrap_or_else(|| panic!("aws is a provider: {providers}"));
+    assert_eq!(aws["selfTls"], true, "{aws}");
+    let secret = |k: &str| aws["fields"].as_array().unwrap().iter().any(|f| f["key"] == k && f["secret"] == true);
+    assert!(secret("access_key_id") && secret("secret_access_key"), "{aws}");
+    // and Google Cloud, whose edge serves HTTPS itself: no pin (ADR-0192 §6.6)
+    let gcp = providers["providers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["id"] == "gcp")
+        .unwrap_or_else(|| panic!("gcp is a provider: {providers}"));
+    assert!(gcp.get("selfTls").is_none() && gcp["fields"].to_string().contains("service_account_json"), "{gcp}");
+    // and Azure Container Instances, self-TLS like AWS, its client secret a secret field (ADR-0192 §6.5)
+    let azure = providers["providers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["id"] == "azure")
+        .unwrap_or_else(|| panic!("azure is a provider: {providers}"));
+    assert_eq!(azure["selfTls"], true, "{azure}");
+    assert!(azure["fields"].as_array().unwrap().iter().any(|f| f["key"] == "client_secret" && f["secret"] == true), "{azure}");
+    // and Vercel Sandbox, whose edge serves HTTPS: no pin, its token a secret field (ADR-0192 §6.3)
+    let vercel = providers["providers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["id"] == "vercel")
+        .unwrap_or_else(|| panic!("vercel is a provider: {providers}"));
+    assert!(vercel.get("selfTls").is_none(), "{vercel}");
+    assert!(vercel["fields"].as_array().unwrap().iter().any(|f| f["key"] == "token" && f["secret"] == true), "{vercel}");
+    // and Cloudflare Containers behind its router Worker: no pin, its API token a secret field (ADR-0192 §6.2)
+    let cf = providers["providers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["id"] == "cloudflare")
+        .unwrap_or_else(|| panic!("cloudflare is a provider: {providers}"));
+    assert!(cf.get("selfTls").is_none(), "{cf}");
+    assert!(cf["fields"].as_array().unwrap().iter().any(|f| f["key"] == "api_token" && f["secret"] == true), "{cf}");
+    // and Docker Sandboxes on this computer: local, nothing secret to give it
+    let sbx = providers["providers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["id"] == "sbx")
+        .unwrap_or_else(|| panic!("sbx is a provider: {providers}"));
+    assert!(sbx["local"] == true && sbx["fields"].as_array().unwrap().iter().all(|f| f.get("secret").is_none_or(|s| s == false)), "{sbx}");
     api.cmd("sandbox.dest.add", json!({ "name": "local", "provider": "docker" })).await;
     let setup = api.cmd("sandbox.dest.setup", json!({ "name": "local" })).await;
     let steps = setup["steps"].as_array().unwrap();
@@ -151,6 +215,13 @@ async fn a_sandbox_provider_creates_claims_seeds_runs_and_drops_without_a_grid_a
     assert!(cwd.starts_with(&engine_dir), "it ran in the box's own home: {cwd}");
     let patch = via("sandbox.patch", json!({ "cwd": cwd })).await;
     assert_eq!(patch["ok"], true, "the project came in through a seed: {patch}");
+    assert_eq!(std::fs::read(Path::new(&cwd).join("assets.bin")).unwrap(), big, "the chunked file came whole");
+    let seeds = std::fs::read_to_string(engine.join("argv.log")).unwrap_or_default();
+    let incoming: Vec<_> = std::fs::read_dir(Path::new(&cwd).parent().unwrap().parent().unwrap().join(".sandbox/incoming"))
+        .map(|d| d.flatten().count())
+        .into_iter()
+        .collect();
+    assert!(!seeds.is_empty() && incoming.iter().all(|n| *n <= 2), "chunks joined and gone: {incoming:?}");
 
     // listed with its destination; the engine was never handed a secret
     let info = api.cmd("sandbox.info", json!({})).await;

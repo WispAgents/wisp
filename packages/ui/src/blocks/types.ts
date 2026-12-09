@@ -107,8 +107,8 @@ export interface BlockContext {
   /** the turn's captured changes, read live; absent (a share page, the gallery): blocks show only their own diffs.
    *  Additive (2026-11-25). */
   readonly changes?: () => readonly CapturedChange[];
-  /** sends a follow-up to the task: `next` items, `actions` replies, `question` answers */
-  readonly reply?: (text: string) => void;
+  /** sends a follow-up to the task: `next` items, `actions` replies, `question` answers; resolving `false` or rejecting means it was held or refused */
+  readonly reply?: (text: string) => void | Promise<boolean | void>;
   /** comments on the answer (v1 comments.js): a block's Comment button, the bubble over words selected in one; the
    *  card takes the note and the host keeps it for the next follow-up. Unset (a share page): none. Added 2026-11-14. */
   readonly comment?: AnswerComments;

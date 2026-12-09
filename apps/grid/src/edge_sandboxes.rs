@@ -5,7 +5,8 @@
 //! - `DELETE /api/sandboxes/<id>`: its box and home (hostd → boxd), then its row and token;
 //! - `PUT|DELETE /api/sandboxes/logins/<agent>`, `PUT /api/sandboxes/env {key, value}`, `DELETE /api/sandboxes/env/<key>`.
 //!
-//! From wisp on a computer (its device token) or the grid's pages (a session); never from a sandbox.
+//! From wisp on a computer (its device token), an account's own box (its `Box` credential: a hub's, ADR-0148 §8, or a
+//! person's with sandboxes on, ADR-0192) or the grid's pages (a session); never from a sandbox.
 
 use http::{HeaderMap, Method};
 use hyper::body::Incoming;
@@ -64,10 +65,10 @@ impl Grid {
     /// `/api/sandboxes…`
     pub(super) async fn sandboxes_route(&self, method: &Method, parts: &[&str], h: &HeaderMap, bytes: &[u8], who: &Who) -> Result<Resp> {
         let user = match who {
-            Who::Device(u, _) | Who::Session(u) => u.clone(),
-            // a team's hub box makes its own (ADR-0148 §8): the hub is its own owner, under its own cap
-            Who::Box(u) if self.teams.is_hub(&u.id)? => u.clone(),
-            Who::Box(_) => return Err(bad("A box asks for sandboxes through its owner's wisp.", 403)),
+            // a box makes its own (its `Box` credential, an account's running box only, never a sandbox's): a team's hub
+            // (ADR-0148 §8) under the hub's cap, a person's with sandboxes on (ADR-0192) under that person's, the same
+            // sandboxes their computer would make, with their sign-ins
+            Who::Device(u, _) | Who::Session(u) | Who::Box(u) => u.clone(),
             Who::Nobody => return Err(bad("Sign in first.", 401)),
         };
         let body = || parse_body(h, bytes);

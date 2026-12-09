@@ -1,0 +1,15 @@
+[package]
+name = "wisp-sandbox-vercel-core"
+description = "wisp.sandbox-vercel pure logic, sans-IO: Vercel REST requests built (projects, Sandbox v2/v3), their answers read, and the sandbox that holds no secret and starts wisp itself (ADR-0192 §6.3)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde_json.workspace = true
+wisp-sandbox-api.workspace = true
+
+[lints]
+workspace = true

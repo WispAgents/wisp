@@ -26,13 +26,26 @@ function nestedCanScroll(target: EventTarget | null, body: HTMLElement, dir: 'up
   return false;
 }
 
-/** Only clicks/keys on interactive disclosure controls inside the turns can open a fold by hand; clicking plain text
- *  to focus the window or clear a selection never suspends streaming follow. */
-function isInteractiveIn(target: EventTarget | null, root: HTMLElement): boolean {
-  if (!(target instanceof Element) || !root.contains(target)) return false;
+/** The control a click or key inside the turns pressed; plain text (focusing the window, clearing a selection) is none. */
+function controlIn(target: EventTarget | null, root: HTMLElement): Element | undefined {
+  if (!(target instanceof Element) || !root.contains(target)) return undefined;
   const hit = target.closest('button, summary, [role="button"], [aria-expanded], details');
-  return hit !== null && root.contains(hit);
+  return hit !== null && root.contains(hit) ? hit : undefined;
 }
+
+/** A control the reader pressed, as it was then: whether it opened something shows in what it did since. */
+interface Pressed {
+  readonly el: Element;
+  readonly expanded: string | null;
+  readonly open: boolean | undefined;
+  /** it went busy (Show all fetching the whole output, a stub's Open turn): what it opens comes when that ends */
+  busy: boolean;
+}
+const pressedOf = (el: Element): Pressed => ({ el, expanded: el.getAttribute('aria-expanded'), open: el.closest('details')?.open, busy: false });
+/** A fold opened by hand: the control flipped its aria-expanded or its details, went busy, or gave way to what it
+ *  opened (Show N earlier turns). Copy, a rating or a link changes none of these, so the page keeps following. */
+const acted = (p: Pressed): boolean =>
+  p.busy || !p.el.isConnected || p.el.getAttribute('aria-expanded') !== p.expanded || p.el.closest('details')?.open !== p.open;
 
 export interface Held {
   readonly stop: () => void;
@@ -287,7 +300,7 @@ export function holdMedia(body: HTMLElement, dock: HTMLElement, away?: (o: { rea
     watch(body);
     turns?.changed(records);
   });
-  mo.observe(body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-live'] });
+  mo.observe(body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-live', 'aria-busy'] });
   const unbind = bindScrollInputs(body, turnsEl, {
     isFollowing: () => state.following,
     onUp: () => {
@@ -355,7 +368,7 @@ export function turnFollower(
   let armed = false;
   let frame: number | undefined;
   let landed: HTMLElement | undefined;
-  let byHand = false;
+  let fresh = false;
   let atEnd = atTail(body);
   let reading: { el: HTMLElement; top: number } | undefined;
   // turns that were there when the reader asked for the end: one finishing later (the run a follow-up interrupted)
@@ -376,22 +389,38 @@ export function turnFollower(
       readLine();
     });
   };
+  // the control last pressed in the turns: what it opens lands within two frames (`fresh`) of the press, or of the
+  // end of its busy state (Show all's output comes from the server long after the press)
+  let pressed: Pressed | undefined;
   let clear: number | undefined;
   const clearHand = (): void => {
     if (clear !== undefined) cancelAnimationFrame(clear);
     clear = undefined;
-    byHand = false;
+    fresh = false;
+    pressed = undefined;
   };
-  const hand = (e: Event): void => {
-    if (!isInteractiveIn(e.target, turnsEl)) return;
-    byHand = true;
+  const freshen = (): void => {
+    fresh = true;
     if (clear !== undefined) cancelAnimationFrame(clear);
     clear = requestAnimationFrame(() => {
       clear = requestAnimationFrame(() => {
         clear = undefined;
-        byHand = false;
+        fresh = false;
       });
     });
+  };
+  const hand = (e: Event): void => {
+    const el = controlIn(e.target, turnsEl);
+    if (!el) return;
+    pressed = pressedOf(el);
+    freshen();
+  };
+  const isBusy = (el: Element): boolean => el.getAttribute('aria-busy') === 'true';
+  const handNow = (): boolean => {
+    const p = pressed;
+    if (!p) return false;
+    if (isBusy(p.el)) p.busy = true;
+    return (fresh || isBusy(p.el)) && acted(p);
   };
   body.addEventListener('click', hand, { capture: true, passive: true });
   body.addEventListener('keydown', hand, { capture: true });
@@ -402,6 +431,12 @@ export function turnFollower(
       if (armed) readLine();
     },
     changed: (records) => {
+      // the pressed control went busy, or stopped: what it opened lands now, so the two frames start again
+      const p = pressed;
+      if (p && records.some((r) => r.type === 'attributes' && r.target === p.el && r.attributeName === 'aria-busy')) {
+        if (isBusy(p.el)) p.busy = true;
+        else if (p.busy) freshen();
+      }
       arm();
       if (!armed) return;
       const turns = all();
@@ -414,7 +449,7 @@ export function turnFollower(
       if (landed && before.has(landed.dataset['turn'] ?? '')) landed = undefined;
     },
     grew: (by) => {
-      if (!armed || byHand || (by < 0 && !landed)) {
+      if (!armed || handNow() || (by < 0 && !landed)) {
         landed = undefined;
         return false;
       }
@@ -441,7 +476,7 @@ export function turnFollower(
       armed = true;
       readLine();
     },
-    byHand: () => byHand,
+    byHand: handNow,
     clearHand,
     stayEnd: () => {
       before = new Set(all().map((t) => t.dataset['turn'] ?? ''));

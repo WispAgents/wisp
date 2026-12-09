@@ -1,0 +1,96 @@
+name: chrome
+
+# wisp for Chrome on the Chrome Web Store (ADR-0193). release.yml calls this once a stable release is published, so
+# the store's extension never needs a wisp newer than the one people can install; Actions → chrome → Run workflow
+# runs it by hand (from main). It builds apps/chrome, gives the zip the next version the store will take (its newest
+# + 1, tools/chrome-store.ts) with wisp's version as version_name, uploads it and submits it for review. A build whose
+# files match the last store version's (the `chrome-v*` tag's digest) isn't uploaded again, unless `force`.
+#
+# Setup, once (ADR-0193): a Google Cloud service account with the Chrome Web Store API enabled, its email added in the
+# Developer Dashboard → Account, and its JSON key as the `CWS_SERVICE_ACCOUNT` secret of the `chrome-web-store`
+# environment (deployments from main only). The publisher and item ids are the variables below.
+
+on:
+  workflow_call:
+    inputs:
+      release_tag:
+        description: the GitHub release (v<version>) to attach the zip to
+        type: string
+        default: ''
+      force:
+        type: boolean
+        default: false
+  workflow_dispatch:
+    inputs:
+      force:
+        description: upload even if the build is the one the store already has
+        type: boolean
+        default: false
+      dry_run:
+        description: build the zip and say what would be uploaded, without sending it
+        type: boolean
+        default: false
+
+concurrency:
+  group: chrome-web-store
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  store:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: chrome-web-store
+    permissions:
+      contents: write # the chrome-v<version> tag, and the zip on the release
+    env:
+      CWS_PUBLISHER_ID: 99c909a4-6e32-4579-93a5-1f90705949fc
+      CWS_ITEM_ID: pnminmohebafbidjhichmlomijbphckd
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: The chrome-v* tags (the digest of what the store has)
+        run: git fetch --force --depth=1 origin 'refs/tags/chrome-v*:refs/tags/chrome-v*' || true
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+      - name: Build apps/chrome
+        run: npm run build --workspace @wisp/chrome
+      - id: store
+        name: Upload and submit for review
+        env:
+          CWS_SERVICE_ACCOUNT: ${{ secrets.CWS_SERVICE_ACCOUNT }}
+          FORCE: ${{ inputs.force }}
+          DRY: ${{ inputs.dry_run }}
+        run: |
+          args=(--version-name="$(node -p "require('./npm/wisp-agents/package.json').version")")
+          [ "$FORCE" = true ] && args+=(--force)
+          [ "$DRY" = true ] && args+=(--dry-run)
+          node tools/chrome-store.ts "${args[@]}"
+      - name: Tag what the store got
+        if: steps.store.outputs.uploaded == 'true'
+        env:
+          VERSION: ${{ steps.store.outputs.version }}
+          DIGEST: ${{ steps.store.outputs.digest }}
+          STATE: ${{ steps.store.outputs.state }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git tag -a "chrome-v$VERSION" -m "wisp for Chrome $VERSION ($STATE)" -m "dist $DIGEST"
+          git push origin "chrome-v$VERSION"
+          echo "wisp for Chrome **$VERSION** submitted to the Chrome Web Store: $STATE" >> "$GITHUB_STEP_SUMMARY"
+      - name: Attach the zip to the release
+        if: steps.store.outputs.zip != '' && inputs.release_tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ZIP: ${{ steps.store.outputs.zip }}
+          TAG: ${{ inputs.release_tag }}
+        run: gh release upload "$TAG" "$ZIP" --repo "$GITHUB_REPOSITORY" --clobber
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.store.outputs.zip != ''
+        with:
+          name: wisp-for-chrome-${{ steps.store.outputs.version }}
+          path: ${{ steps.store.outputs.zip }}
+          if-no-files-found: error

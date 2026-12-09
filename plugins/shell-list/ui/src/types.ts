@@ -53,6 +53,8 @@ export interface MachineRef {
   id: string;
   name: string;
   kind?: 'ssh' | 'grid' | 'sandbox';
+  /** a sandbox: the computer (peer) that made it and keeps it; the phone's one-computer list holds its tasks too */
+  of?: string;
   state?: MachineState;
   target?: string;
 }

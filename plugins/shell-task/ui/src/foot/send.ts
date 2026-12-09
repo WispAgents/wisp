@@ -4,10 +4,10 @@ import { defineCommand, type EntityKey } from '@wisp/client';
 
 const bare = (k: string): string => k.slice(k.indexOf(':') + 1);
 
-export const followUp = defineCommand<{ id: string; text: string; turnId: string; idx: number; at: number }>({
+export const followUp = defineCommand<{ id: string; text: string; turnId: string; idx: number; at: number; confirmLimit?: boolean }>({
   id: 'runtime.followUp',
   owner: (a) => a.id,
-  wire: (a) => ({ ...a, id: bare(a.id) }),
+  wire: (a) => ({ ...a, id: bare(a.id), ...(a.confirmLimit && { confirmLimit: true }) }),
   optimistic: (_base, a) => [
     {
       e: 'session',

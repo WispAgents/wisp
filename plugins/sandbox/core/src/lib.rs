@@ -333,6 +333,17 @@ pub fn upload_name(key: &str, part: &str) -> Option<String> {
     matches!(part, "bundle" | "patch").then(|| format!("{k}.{part}"))
 }
 
+/// The most chunks one part may come in: 256 MB in 1 MB chunks, with room (ADR-0192 §3.4).
+pub const MAX_PARTS: u32 = 1024;
+
+/// One chunk of a chunked upload (`POST /api/sandbox/seed/<key>/<part>/<index>`): its file in `~/.sandbox/incoming`.
+pub fn chunk_name(key: &str, part: &str, index: &str) -> Option<String> {
+    let i: u32 = index.parse().ok().filter(|i| *i < MAX_PARTS)?;
+    // `007` and `7` would be one chunk written twice: only the plain number
+    (i.to_string() == index).then_some(())?;
+    upload_name(key, part).map(|n| format!("{n}.{i}"))
+}
+
 /// The git commands that unpack it in the sandbox, in `home/code`: clone the bundle, check out the branch it was on,
 /// keep its origin and author. The uncommitted patch is applied after (`git apply`), when there is one. The copy keeps
 /// `core.autocrlf=false` in its config, so its files are byte for byte what was committed whatever the box's git says.
@@ -377,6 +388,16 @@ pub fn retry_in(tries: u32) -> i64 {
 }
 
 fn plain(out: &str) -> String {
+    plain_with(out, false)
+}
+
+/// [`plain`], with the cursor moves that space words out (`ESC [ n G`, `ESC [ n C`: Claude Code 2.1 lays its messages
+/// out that way, no space characters between the words) read as spaces.
+fn plain_spaced(out: &str) -> String {
+    plain_with(out, true)
+}
+
+fn plain_with(out: &str, spaced: bool) -> String {
     // the terminal's colours and cursor moves out (CSI: `ESC [ … final`), and its titles and hyperlinks (OSC:
     // `ESC ] … BEL` or `ESC ] … ESC \`): Claude prints its sign-in link as a hyperlink, whose target and text would
     // otherwise run together into one broken link
@@ -393,6 +414,9 @@ fn plain(out: &str) -> String {
             Some('[') => {
                 for c in it.by_ref() {
                     if ('@'..='~').contains(&c) {
+                        if spaced && (c == 'G' || c == 'C') {
+                            s.push(' ');
+                        }
                         break;
                     }
                 }
@@ -420,6 +444,17 @@ pub fn setup_link(out: &str) -> Option<String> {
     let at = p.find("https://")?;
     let link: String = p[at..].chars().take_while(|c| !c.is_whitespace()).collect();
     (link.contains("oauth") || link.contains("claude")).then_some(link)
+}
+
+/// Why `claude setup-token` refused the code it was given, in its own words ("That code wasn't accepted. It may be
+/// incomplete, expired, …"), once it has said so: it then waits for Enter to try again, and prints no token.
+pub fn setup_refused(out: &str) -> Option<String> {
+    let p = plain_spaced(out);
+    let at = p.find("OAuth error:")?;
+    let rest = &p[at + "OAuth error:".len()..];
+    let end = rest.find("Press Enter")?;
+    let why = rest[..end].split_whitespace().collect::<Vec<_>>().join(" ");
+    (!why.is_empty()).then_some(why)
 }
 
 /// The token `claude setup-token` printed at the end (`sk-ant-oat01-…`), once it has, the line breaks the
@@ -467,6 +502,16 @@ fn token_read(out: &str) -> Option<(String, bool)> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn a_chunk_is_named_by_its_upload_and_a_plain_index() {
+        assert_eq!(chunk_name("seed-1", "bundle", "0").as_deref(), Some("seed-1.bundle.0"));
+        assert_eq!(chunk_name("seed-1", "patch", "1023").as_deref(), Some("seed-1.patch.1023"));
+        for (part, i) in [("bundle", "1024"), ("bundle", "07"), ("bundle", "-1"), ("bundle", "x"), ("bundle", ""), ("etc", "0")] {
+            assert_eq!(chunk_name("k", part, i), None, "{part}/{i}");
+        }
+        assert_eq!(chunk_name("../../x", "bundle", "0").as_deref(), Some("------x.bundle.0"), "no path out of incoming");
+    }
 
     fn m(id: &str, data: Value) -> Value {
         json!({ "id": id, "data": data })
@@ -742,6 +787,16 @@ mod tests {
         let done = "✓ Long-lived authentication token created successfully!\r\n\r\nYour OAuth token (valid for 1 year):\r\n\r\nsk-ant-oat01-AbCdEfGhIjKlMnOpQrStUvWx\r\nYz0123456789_-tail\r\n\r\nStore this token securely.";
         assert_eq!(setup_token(done).as_deref(), Some("sk-ant-oat01-AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-tail"));
         assert_eq!(setup_link("no link yet"), None);
+    }
+
+    #[test]
+    fn a_code_claude_refuses_says_why_in_its_own_words_once_it_asks_for_enter() {
+        // Claude Code 2.1.334's bytes for a refused code (its words spaced by cursor moves, not spaces)
+        let out = "\r\u{1b}[1C\u{1b}[1A\u{2718}\u{1b}[4GOAuth error: That code\u{1b}[27Gwasn't\u{1b}[34Gaccepted.\u{1b}[44GIt\u{1b}[47Gmay\u{1b}[51Gbe\u{1b}[54Gincomplete,\u{1b}[66Gexpired,\r\r\n\u{1b}[4Galready\u{1b}[12Gused,\r\r\n\u{1b}[4Gcode.\r\r\n\r\r\n\u{1b}[2GPress\u{1b}[8GEnter\u{1b}[14Gto\u{1b}[17Gretry\r\r\n";
+        assert_eq!(setup_refused(out).as_deref(), Some("That code wasn't accepted. It may be incomplete, expired, already used, code."));
+        assert_eq!(setup_refused(&out[..out.find("Press").unwrap_or(0)]), None, "not before it asks for Enter");
+        assert_eq!(setup_token(out), None);
+        assert_eq!(setup_refused("Paste code here if prompted > "), None);
     }
 
     #[test]

@@ -1,0 +1,44 @@
+#!/bin/sh
+# The sandbox image's entrypoint (ADR-0192 §5): wisp serve as a BYOC sandbox, on the provider's $PORT (Cloud Run,
+# Vercel, Azure) or 4477. Started as root only to fence the host off (WISP_SANDBOX_BLOCK_HOST=1, §3.5), it then drops
+# to uid 1000 with no capabilities and no_new_privs before anything else runs, so nothing in the box can lift the fence.
+# Started as uid 1000 (the Docker provider's --user when there's no fence to put up), it goes straight to wisp.
+set -eu
+
+say() { echo "wisp-sandbox-entry: $*" >&2; }
+
+# Best effort, said when it can't: a determined escape gets past it (gVisor's root, another route out), which is why
+# the destination says "a clean environment, not isolation" all the same.
+block_host() {
+  if ! command -v iptables >/dev/null 2>&1; then
+    say "no iptables here: this computer stays reachable from the box"
+    return 0
+  fi
+  ips="192.168.65.254"
+  for name in host.docker.internal gateway.docker.internal host.internal host.orb.internal; do
+    ips="$ips $(getent ahosts "$name" 2>/dev/null | awk '{print $1}' | sort -u | tr '\n' ' ')"
+  done
+  # one address a word (they never hold spaces or globs)
+  for ip in $(echo "$ips" | tr ' ' '\n' | sort -u); do
+    case "$ip" in
+      *:*) ip6tables -I OUTPUT -d "$ip" -j REJECT 2>/dev/null || say "couldn't fence off $ip" ;;
+      *) iptables -I OUTPUT -d "$ip" -j REJECT 2>/dev/null || say "couldn't fence off $ip (no NET_ADMIN?)" ;;
+    esac
+  done
+}
+
+if [ "$(id -u)" = 0 ]; then
+  if [ "${WISP_SANDBOX_BLOCK_HOST:-}" = 1 ]; then
+    block_host
+  fi
+  # never root past this line: the same script again, as node, with no way back up
+  exec setpriv --reuid=1000 --regid=1000 --clear-groups --inh-caps=-all --ambient-caps=-all --bounding-set=-all --no-new-privs -- "$0" "$@"
+fi
+
+export WISP_SANDBOX=1
+export WISP_HOST="${WISP_HOST:-0.0.0.0}"
+export HOME="${HOME:-/home/wisp}"
+if [ "$#" -gt 0 ]; then
+  exec "$@"
+fi
+exec wisp serve --port "${PORT:-${WISP_PORT:-4477}}"

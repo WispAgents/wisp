@@ -71,6 +71,8 @@ pub fn connector_token(master: &str) -> String {
 pub mod sets {
     pub const USER: &str = "user:full";
     pub const BOX: &str = "box";
+    /// a person's own grid box with sandboxes on (ADR-0192): the box set, but its own sandboxes (machines) reachable
+    pub const BOX_SANDBOXES: &str = "box:sandboxes";
     pub const CONNECTOR: &str = "connector";
     pub const APIKEY: &str = "apikey";
     /// an open route's caller without a token (a webhook from the internet)
@@ -362,6 +364,13 @@ mod tests {
         // a hub's machines are its own sandboxes: its people reach them (a box's person never reaches a machine)
         assert!(may("hub:owner", "machines:add") && may("hub:member", "machines:list") && !may("box", "machines:list"));
         assert!(!may("hub:owner", "grid-client:computer") && !may("hub:owner", "update:apply"));
+        // a person's own box with sandboxes on: its sandboxes are machines it reaches, the rest as a box (ADR-0192)
+        assert!(may("box:sandboxes", "machines:update") && may("box:sandboxes", "sandbox:launch"));
+        assert!(
+            !may("box:sandboxes", "grid-client:computer")
+                && !may("box:sandboxes", "update:apply")
+                && !may("box:sandboxes", "notify:native")
+        );
         assert!(may("hub:member", "runtime:create") && may("hub:member", "automations:fire"));
         for p in ["secrets:read{key:x}", "settings:set", "plugins:install", "accounts:add", "resources:apply", "grid-client:keysCreate"] {
             assert!(!may("hub:member", p), "a member may not {p}");

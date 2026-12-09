@@ -27,6 +27,15 @@ pub fn name_ok(name: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// `@<name> <prompt>` at a prompt's start (`/sandbox @aws-work fix it`): the destination it names and the prompt
+/// without it. Only a name a destination may have, or `grid`; anything else (an email, `@` alone) is the prompt's own.
+pub fn at_destination(prompt: &str) -> Option<(&str, &str)> {
+    let rest = prompt.trim_start().strip_prefix('@')?;
+    let end = rest.find(char::is_whitespace).unwrap_or(rest.len());
+    let (name, after) = rest.split_at(end);
+    (name == GRID || name_ok(name).is_ok()).then(|| (name, after.trim_start()))
+}
+
 /// A sandbox's id: 8 hex, as the grid's.
 pub fn sandbox_id_ok(id: &str) -> bool {
     id.len() == 8 && id.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
@@ -108,6 +117,11 @@ pub fn endpoint_refusal(endpoint: &str, local: bool, host_port: u16) -> Option<S
         return Some(format!("{endpoint} isn't an http(s) address."));
     };
     let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    // a path is kept (a router's `/sb/<id>`, ADR-0192 §6.2): plain segments only, no query, no fragment
+    let path = &rest[authority.len()..];
+    if path.contains(['?', '#', '%', '\\']) || path.split('/').any(|seg| seg == "." || seg == "..") {
+        return Some(format!("{endpoint} has a path wisp won't follow (only plain segments, no query)."));
+    }
     if authority.is_empty() || authority.contains('@') {
         return Some(format!("{endpoint} has no host (or carries a user)."));
     }
@@ -139,23 +153,8 @@ pub fn endpoint_refusal(endpoint: &str, local: bool, host_port: u16) -> Option<S
     None
 }
 
-/// A variable a sandbox may be given (Settings → Sandboxes → env): a plain name, never one wisp or the box needs
-/// (ADR-0192 §1: `DYLD_*`, `PORT`, `K_*`, `AWS_CONTAINER_*` too, beside the grid's own list).
-pub fn env_key_ok(k: &str) -> Result<(), String> {
-    let mut b = k.bytes();
-    let shaped = k.len() <= 64
-        && b.next().is_some_and(|c| c.is_ascii_alphabetic() || c == b'_')
-        && b.all(|c| c.is_ascii_alphanumeric() || c == b'_');
-    if !shaped {
-        return Err("A name like DATABASE_URL: letters, digits and _, not starting with a digit.".into());
-    }
-    let reserved = ["WISP_", "LD_", "DYLD_", "K_", "AWS_CONTAINER_"].iter().any(|p| k.starts_with(p))
-        || ["CLAUDE_CODE_OAUTH_TOKEN", "PATH", "HOME", "USER", "SHELL", "NODE_OPTIONS", "HOSTNAME", "PORT"].contains(&k);
-    if reserved {
-        return Err(format!("{k} is wisp's own: pick another name."));
-    }
-    Ok(())
-}
+/// The names a user may give a sandbox: one rule for the grid and every destination (`wisp-cloudsign`).
+pub use wisp_cloudsign::env::env_key_ok;
 
 /// The sign-ins a sandbox can start with: the agent and the variable that carries its token.
 pub const LOGINS: [(&str, &str); 1] = [("claude", "CLAUDE_CODE_OAUTH_TOKEN")];
@@ -193,6 +192,17 @@ pub fn bounded(v: Option<&serde_json::Value>, default: u32, cap: u32) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_prompt_may_name_its_destination_first() {
+        assert_eq!(at_destination("@aws-work fix the flake"), Some(("aws-work", "fix the flake")));
+        assert_eq!(at_destination("  @grid\n try it"), Some(("grid", "try it")));
+        assert_eq!(at_destination("@docker"), Some(("docker", "")));
+        assert_eq!(at_destination("fix @aws-work"), None, "only at the start");
+        assert_eq!(at_destination("@Bad name"), None);
+        assert_eq!(at_destination("@me@x.com hi"), None);
+        assert_eq!(at_destination("@ hi"), None);
+    }
 
     #[test]
     fn names_are_short_lowercase_and_never_the_grids() {
@@ -242,6 +252,10 @@ mod tests {
         assert!(endpoint_refusal("http://sb.example.com", false, 4477).is_some(), "plain http off this computer");
         assert!(endpoint_refusal("https://sb.example.com", true, 4477).is_some(), "a local one is loopback only");
         assert_eq!(endpoint_refusal("https://wisp-sb-1.a.run.app", false, 4477), None);
+        assert_eq!(endpoint_refusal("https://wisp-sandbox-router.acme.workers.dev/sb/0123abcd", false, 4477), None, "a router's path");
+        assert!(endpoint_refusal("https://r.acme.workers.dev/sb/../admin", false, 4477).is_some());
+        assert!(endpoint_refusal("https://r.acme.workers.dev/sb/x?y=1", false, 4477).is_some());
+        assert!(endpoint_refusal("https://r.acme.workers.dev/sb/%2e%2e", false, 4477).is_some());
         assert_eq!(endpoint_refusal("https://203.0.113.9:4477", false, 4477), None);
         assert!(endpoint_refusal("https://user@sb.example.com", false, 4477).is_some());
         assert!(endpoint_refusal("ftp://sb.example.com", false, 4477).is_some());
