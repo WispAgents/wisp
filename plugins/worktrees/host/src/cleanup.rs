@@ -51,6 +51,17 @@ enum Job {
     Build(String),
 }
 
+impl Job {
+    /// The key a pane knows the job by (`Progress`): what Clean up was given.
+    fn key(&self) -> &str {
+        match self {
+            Job::Task(id, _) => id,
+            Job::Leftover(name) => name,
+            Job::Build(path) => path,
+        }
+    }
+}
+
 pub struct Cleanup {
     pub engine: Arc<Engine>,
     pub port: Arc<dyn Port>,
@@ -121,7 +132,22 @@ impl Cleanup {
     }
 
     fn cleaning(&self) -> Option<Progress> {
-        self.cleaning.lock().ok().and_then(|c| *c)
+        self.cleaning.lock().ok().and_then(|c| c.clone())
+    }
+
+    /// The clean-up under way, as `worktrees.cleaning` tells it.
+    pub fn progress(&self) -> Option<Progress> {
+        self.cleaning()
+    }
+
+    /// Changes the clean-up under way (none: nothing) and tells the pane.
+    fn step(&self, f: impl FnOnce(&mut Progress)) {
+        if let Ok(mut c) = self.cleaning.lock()
+            && let Some(p) = c.as_mut()
+        {
+            f(p);
+        }
+        self.changed.notify_one();
     }
 
     fn set_cleaning(&self, v: Option<Progress>) {
@@ -482,7 +508,7 @@ impl Cleanup {
             q.extend(picked.jobs.into_iter().map(|(id, f)| Job::Task(id, f)));
             q.extend(args.leftovers.into_iter().map(Job::Leftover));
         }
-        if queued > 0 && self.claim(self.queue.lock().await.len()) {
+        if queued > 0 && self.claim_or_grow(self.queue.lock().await.len(), queued) {
             let me = self.clone();
             tokio::spawn(async move { me.work_claimed(false).await });
         }
@@ -517,7 +543,7 @@ impl Cleanup {
         trees.retain(|t| build_bytes(&builds, t) > 0);
         let queued = trees.len();
         self.queue.lock().await.extend(trees.into_iter().map(Job::Build));
-        if queued > 0 && self.claim(self.queue.lock().await.len()) {
+        if queued > 0 && self.claim_or_grow(self.queue.lock().await.len(), queued) {
             let me = self.clone();
             tokio::spawn(async move { me.work_claimed(false).await });
         }
@@ -573,11 +599,20 @@ impl Cleanup {
     /// view says Cleaning at once (a spawned worker took it a moment later: CI on Linux read "done" in that gap, and the
     /// pane showed nothing under way for it).
     fn claim(&self, total: usize) -> bool {
+        self.claim_or_grow(total, 0)
+    }
+
+    /// `claim`, or, when a clean-up runs, counts the `added` jobs it will take from the queue in its total (they were
+    /// left out of it: the pane read "8 of 3").
+    fn claim_or_grow(&self, total: usize, added: usize) -> bool {
         let Ok(mut c) = self.cleaning.lock() else { return false };
-        if c.is_some() {
+        if let Some(p) = c.as_mut() {
+            p.total = p.total.saturating_add(u32::try_from(added).unwrap_or(u32::MAX));
+            drop(c);
+            self.changed.notify_one();
             return false;
         }
-        *c = Some(Progress { done: 0, total: u32::try_from(total).unwrap_or(u32::MAX) });
+        *c = Some(Progress { total: u32::try_from(total).unwrap_or(u32::MAX), ..Progress::default() });
         true
     }
 
@@ -591,20 +626,24 @@ impl Cleanup {
 
     /// The queue's jobs, with the slot already taken (`claim`).
     async fn work_claimed(&self, auto: bool) -> Option<CleanedRecord> {
-        let total = self.cleaning().map_or(0, |p| p.total);
         let (mut count, mut freed) = (0u32, 0u64);
         loop {
             let Some(job) = self.queue.lock().await.pop_front() else {
                 break;
             };
+            let key = job.key().to_owned();
+            self.step(|p| p.now = Some(key.clone()));
             let (gone, size) = self.run_job(job).await;
             if gone {
                 count += 1;
                 freed += size;
             }
-            if let Ok(mut c) = self.cleaning.lock() {
-                *c = c.map(|p| Progress { done: p.done + 1, total: p.total.max(total) });
-            }
+            self.step(|p| {
+                p.done += 1;
+                p.total = p.total.max(p.done);
+                p.now = None;
+                if gone { p.finished.push(key) } else { p.kept.push(key) }
+            });
         }
         let dir = dir_of(&self.engine);
         let disk = self.disk(&dir).await;

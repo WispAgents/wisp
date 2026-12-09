@@ -6,13 +6,13 @@
 // less with its own CLI.
 
 import type { PluginClient } from '@wisp/client';
-import { Button, Each, Inline, Section, StackedMeter, Text, UsageList, UsageRow, UsageSkeleton } from '@wisp/ui';
+import { Button, Each, Inline, Section, StackedMeter, Text, UsageList, UsageRow, UsageSkeleton, UsageSteps, type UsageStepState } from '@wisp/ui';
 import { For, Show, createEffect, createMemo, createSignal, untrack, type JSX } from 'solid-js';
 import { machineCommands } from './commands.ts';
 import type { MachineData } from './data.ts';
 import type { Host } from './host.ts';
-import type { BuildFolder, HarnessGroup } from './types.ts';
-import { buildGroup, diskParts, reclaimRows, size, type ReclaimRow } from './view.ts';
+import type { BuildFolder, HarnessGroup, ReclaimFolder, ReclaimKind } from './types.ts';
+import { RECLAIM_ORDER, buildGroup, diskParts, goingView, groupFolders, reclaimRows, size, stepWindow, type GoingView, type ReclaimRow } from './view.ts';
 import './i18n/lazy.ts';
 
 interface Props {
@@ -156,49 +156,173 @@ export function BuildOutput(props: Props): JSX.Element {
 const BUILD_ROWS = 8;
 const BUILD_ROW_MIN = 50 * 1024 ** 2;
 
+/** A group Remove was clicked on: kept here (not in the snapshot) until it ended and said so for `ENDED_MS`. */
+interface Going {
+  readonly row: ReclaimRow;
+  readonly folders: readonly ReclaimFolder[];
+  /** the clean-up got to its folders once */
+  readonly seen: boolean;
+  /** when it ended (the row then says Freed, and leaves `ENDED_MS` on) */
+  readonly ended: number | null;
+}
+
+/** how long an ended group says Freed before it leaves */
+const ENDED_MS = 3_000;
+
+/** Free up space: the groups safest first. Remove keeps the row and lists its folders under it, each ticked off as it
+ * goes (the peer's `cleaning`), with how many and how much are left; when it ends the row says what it freed, then
+ * leaves. A refusal puts the row back as it was and the runner's toast says why. */
 export function FreeUp(props: Props): JSX.Element {
   const t = props.client.t;
   const cmds = machineCommands(props.data.peer);
   const groups = createMemo(() => reclaimRows(props.data.snap(), t));
-  const sum = createMemo(() => groups().reduce((n, g) => n + g.bytes, 0));
+  const [going, setGoing] = createSignal<ReadonlyMap<ReclaimKind, Going>>(new Map());
+  const patch = (kind: ReclaimKind, f: (g: Going) => Going | undefined): void => {
+    setGoing((m) => {
+      const g = m.get(kind);
+      if (!g) return m;
+      const next = new Map(m);
+      const v = f(g);
+      if (v) next.set(kind, v);
+      else next.delete(kind);
+      return next;
+    });
+  };
+  const views = createMemo(() => {
+    const snap = props.data.snap();
+    const out = new Map<ReclaimKind, GoingView>();
+    for (const [kind, g] of going()) {
+      const here = snap?.reclaim.find((x) => x.kind === kind);
+      const gone = !!snap && !(here && g.folders.some((f) => here.ids.includes(f.id)));
+      out.set(kind, goingView(g.folders, snap?.cleaning, g.seen, gone));
+    }
+    return out;
+  });
+  // what each view learnt goes back into its group: seen once, ended once (then it leaves on a timer)
+  createEffect(() => {
+    for (const [kind, v] of views()) {
+      const g = untrack(going).get(kind);
+      if (!g) continue;
+      if (v.seen && !g.seen) patch(kind, (x) => ({ ...x, seen: true }));
+      if (v.ended && g.ended === null) {
+        patch(kind, (x) => ({ ...x, ended: props.host.now() }));
+        props.client.scope.timeout(ENDED_MS, () => patch(kind, () => undefined));
+      }
+    }
+  });
+  // the groups as shown: the snapshot's, a removed one in its place (or where it was) until it leaves
+  const rows = createMemo(() => {
+    const shown = new Map(groups().map((g) => [g.kind, g] as const));
+    for (const [kind, g] of going()) shown.set(kind, g.row);
+    return RECLAIM_ORDER.flatMap((k) => shown.get(k) ?? []);
+  });
+  // what's left to give back: the groups not touched, and of a group going, what it has still to remove (it counts down)
+  const sum = createMemo(() => {
+    const rest = groups().reduce((n, g) => n + (going().has(g.kind) ? 0 : g.bytes), 0);
+    return [...views().values()].reduce((n, v) => n + (v.ended ? 0 : v.leftBytes), rest);
+  });
   const remove = (g: ReclaimRow): void => {
-    const run = (): void =>
+    const folders = groupFolders(g).filter((f) => g.ids.includes(f.id));
+    // biggest first, as listed: the clean-up takes them in this order, so the list ticks off top to bottom
+    const ids = folders.length === g.ids.length ? folders.map((f) => f.id) : g.ids;
+    const run = (): void => {
+      setGoing((m) => new Map(m).set(g.kind, { row: g, folders: folders.length ? folders : groupFolders(g), seen: false, ended: null }));
       void props.client
-        .run(cmds.clean, g.kind === 'leftover' ? { leftovers: g.ids } : { ids: g.ids })
-        .then(() => {
-          props.host.toast.success(t('machine.free.going', { label: g.label, size: size(g.bytes) }));
-          void props.client.run(cmds.read, {}).catch(() => {});
+        .run(cmds.clean, g.kind === 'leftover' ? { leftovers: ids } : { ids })
+        .then((r) => {
+          if (r.queued > 0) return;
+          // nothing could go (each in use again): the row comes back as it was
+          patch(g.kind, () => undefined);
+          props.host.toast.show(t('machine.free.none'));
         })
-        .catch(() => {}); // refused: the row comes back and the runner's toast says why
+        .catch(() => patch(g.kind, () => undefined)); // refused: the row comes back and the runner's toast says why
+    };
     if (g.safe) return run();
     props.confirm({ title: t('machine.free.confirmTitle', { label: g.label }), body: t('machine.free.confirmBody'), ok: t('machine.act.remove'), run });
   };
+  // nothing left once every row is gone or done; a row whose folders aren't sized yet says no size rather than "1 KB"
+  const description = (): string => {
+    if (!props.data.snap()) return '';
+    if (!rows().some((g) => !views().get(g.kind)?.ended)) return t('machine.free.nothing');
+    return sum() > 0 ? t('machine.free.sum', { size: size(sum()) }) : '';
+  };
+  const states = (): Record<UsageStepState, string> => ({
+    done: t('machine.free.step.done'),
+    now: t('machine.free.step.now'),
+    wait: t('machine.free.step.wait'),
+    kept: t('machine.free.step.kept'),
+  });
   const next = (): string => {
     const days = props.data.snap()?.cleanup ?? '7';
     return days === 'off' ? t('machine.free.off') : t('machine.free.next', { days });
   };
   return (
-    <Section title={t('machine.free.title')} description={props.data.snap() ? (groups().length ? t('machine.free.sum', { size: size(sum()) }) : t('machine.free.nothing')) : ''} part="machine.freeUp">
+    <Section title={t('machine.free.title')} description={description()} part="machine.freeUp">
       <UsageList>
         <Show when={props.data.snap()} fallback={<For each={[0, 1]}>{() => <UsageSkeleton cols={1} />}</For>}>
-          <Each items={groups()} key={(g) => g.key}>
-            {(g) => (
-              <UsageRow
-                title={g().label}
-                sub={g().safe ? t('machine.free.safe') : t('machine.free.unsafe')}
-                cells={[{ label: t('machine.col.folder'), value: size(g().bytes) }]}
-                actions={
-                  <>
-                    <Button variant="ghost" size="xs" onClick={() => props.review(g().kind === 'leftover' ? 'left' : 'all')}>
-                      {t('machine.act.review')}
-                    </Button>
-                    <Button variant="ghost" size="xs" {...(!g().safe && { tone: 'bad' as const })} onClick={() => remove(g())}>
-                      {t('machine.act.remove')}
-                    </Button>
-                  </>
-                }
-              />
-            )}
+          <Each items={rows()} key={(g) => g.key}>
+            {(g) => {
+              const v = (): GoingView | undefined => views().get(g().kind);
+              const steps = createMemo(() => {
+                const w = v();
+                if (!w) return { shown: [], more: 0 };
+                const win = stepWindow(w.folders);
+                return {
+                  shown: win.shown.map((r) => ({ key: r.folder.id, label: t('machine.free.folder', { title: r.folder.title, size: size(r.folder.bytes) || '—' }), state: r.state })),
+                  more: win.more,
+                };
+              });
+              const title = (): string => {
+                const w = v();
+                if (!w) return g().label;
+                if (w.ended) return t(w.freed === 1 ? 'machine.free.freed.one' : 'machine.free.freed.other', { size: size(w.freedBytes) || '0 KB', count: w.freed });
+                return t('machine.free.removing', { label: g().label });
+              };
+              const sub = (): string => {
+                const w = v();
+                if (!w) return g().safe ? t('machine.free.safe') : t('machine.free.unsafe');
+                if (w.ended) return w.kept ? t(w.kept === 1 ? 'machine.free.kept.one' : 'machine.free.kept.other', { count: w.kept }) : '';
+                if (!w.seen) return t('machine.free.starting');
+                return t('machine.free.toGo', { count: w.left, size: size(w.leftBytes) || '0 KB' });
+              };
+              return (
+                <UsageRow
+                  title={title()}
+                  sub={sub()}
+                  {...(v() && !v()?.ended && { working: t('machine.free.step.now') })}
+                  open={!!v()}
+                  cells={[{ label: t('machine.col.folder'), value: size(g().bytes) }]}
+                  actions={
+                    <Show
+                      when={!v()}
+                      fallback={
+                        <Show when={!v()?.ended}>
+                          <Button variant="ghost" size="xs" disabled>
+                            {t('machine.build.removing')}
+                          </Button>
+                        </Show>
+                      }
+                    >
+                      <Button variant="ghost" size="xs" onClick={() => props.review(g().kind === 'leftover' ? 'left' : 'all')}>
+                        {t('machine.act.review')}
+                      </Button>
+                      <Button variant="ghost" size="xs" {...(!g().safe && { tone: 'bad' as const })} onClick={() => remove(g())}>
+                        {t('machine.act.remove')}
+                      </Button>
+                    </Show>
+                  }
+                >
+                  <Show when={v()}>
+                    <UsageSteps
+                      steps={steps().shown}
+                      states={states()}
+                      {...(steps().more > 0 && { more: t('machine.free.more', { count: steps().more }) })}
+                      part="machine.freeUp.folders"
+                    />
+                  </Show>
+                </UsageRow>
+              );
+            }}
           </Each>
         </Show>
       </UsageList>

@@ -176,11 +176,22 @@ pub struct Disk {
     pub total: u64,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+/// A clean-up under way: `done` of `total` jobs, and which ones, so a pane can tick folders off as they go. A job's key
+/// is what Clean up was given: a task's id, or a leftover folder's name (a build-output job: its folder's path).
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "worktrees/")]
 pub struct Progress {
     pub done: u32,
     pub total: u32,
+    /// the job being removed now
+    #[serde(default)]
+    pub now: Option<String>,
+    /// the jobs whose folders went
+    #[serde(default)]
+    pub finished: Vec<String>,
+    /// the jobs that ended with their folder still there (in use again, or the removal failed)
+    #[serde(default)]
+    pub kept: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]

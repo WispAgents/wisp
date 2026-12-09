@@ -476,6 +476,13 @@ impl Event for WorktreesCleaned {
     const TYPE: &'static str = "worktrees.cleaned";
 }
 
+/// A clean-up moved: started, removed one more folder, or ended (`None`). This computer ticks its folders off with it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WorktreesCleaning(pub Option<Progress>);
+impl Event for WorktreesCleaning {
+    const TYPE: &'static str = "worktrees.cleaning";
+}
+
 // ---------- the setup-source point ----------
 
 /// A repo's scripts as one source reads them (`.conductor/settings.toml` is contributed by the plugin

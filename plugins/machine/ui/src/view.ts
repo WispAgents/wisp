@@ -1,7 +1,7 @@
 // This Mac's words and sums (design/machine-page.md), DOM-free: v1 web/js/machine-view.js, with the
 // copy moved to the catalogue. Everything takes `now` and a `t`, so tests pin both.
 
-import type { BuildGroup, HistoryPoint, MachineLoad, MachineSnapshot, ReclaimGroup, ReclaimKind } from './types.ts';
+import type { BuildGroup, Cleaning, HistoryPoint, MachineLoad, MachineSnapshot, ReclaimFolder, ReclaimGroup, ReclaimKind } from './types.ts';
 import './i18n/lazy.ts';
 import { STATIC_NAME_KEY } from './names.ts';
 
@@ -176,6 +176,76 @@ export function reclaimRows(m: MachineSnapshot | undefined, t: T): ReclaimRow[] 
     out.push({ ...g, kind, key: `r:${kind}`, label: t(`machine.free.${kind}`, { count: g.count }), safe: kind !== 'leftover' });
   }
   return out;
+}
+
+/** A Free up space group being removed, as its row shows it: each folder's state, how many and how much are left,
+ * and whether it ended. */
+export interface GoingView {
+  readonly folders: readonly { readonly folder: ReclaimFolder; readonly state: 'done' | 'now' | 'wait' | 'kept' }[];
+  /** folders not yet gone or kept */
+  readonly left: number;
+  readonly leftBytes: number;
+  readonly freed: number;
+  readonly freedBytes: number;
+  readonly kept: number;
+  /** the clean-up got to this group's folders (so a clean-up with none of them left means it ended) */
+  readonly seen: boolean;
+  readonly ended: boolean;
+}
+
+/** A group's folders, biggest first (the ids alone on rows written before folders were kept). */
+export function groupFolders(g: Pick<ReclaimGroup, 'ids' | 'folders'>): readonly ReclaimFolder[] {
+  return g.folders?.length ? g.folders : g.ids.map((id) => ({ id, title: id, bytes: 0 }));
+}
+
+/**
+ * Where a removed group stands, from the clean-up the peer reports (`snapshot.cleaning`). `seen`: the clean-up already
+ * got to this group once (kept by the caller across snapshots). It has ended when every folder went or stayed, or when
+ * the clean-up it was part of is over (`cleaning` back to null after it was seen), or when the snapshot no longer
+ * lists the group (`gone`: a fresh sample came after the clean-up, which already told the rest).
+ */
+export function goingView(folders: readonly ReclaimFolder[], cleaning: Cleaning | null | undefined, seenBefore: boolean, gone: boolean): GoingView {
+  const finished = new Set(cleaning?.finished ?? []);
+  const kept = new Set(cleaning?.kept ?? []);
+  const now = cleaning?.now ?? null;
+  const ours = (id: string): boolean => finished.has(id) || kept.has(id) || id === now;
+  const seen = seenBefore || folders.some((f) => ours(f.id));
+  const over = (seen && !cleaning) || (gone && !cleaning);
+  const rows = folders.map((folder) => {
+    const state: 'done' | 'now' | 'wait' | 'kept' = finished.has(folder.id)
+      ? 'done'
+      : kept.has(folder.id)
+        ? 'kept'
+        : folder.id === now
+          ? 'now'
+          : over
+            ? 'done' // the clean-up ended and didn't keep it: it went (the record of which went is gone with it)
+            : 'wait';
+    return { folder, state };
+  });
+  const sum = (s: string): readonly ReclaimFolder[] => rows.filter((r) => r.state === s).map((r) => r.folder);
+  const done = sum('done');
+  const waiting = rows.filter((r) => r.state === 'wait' || r.state === 'now').map((r) => r.folder);
+  return {
+    folders: rows,
+    left: waiting.length,
+    leftBytes: waiting.reduce((n, f) => n + f.bytes, 0),
+    freed: done.length,
+    freedBytes: done.reduce((n, f) => n + f.bytes, 0),
+    kept: sum('kept').length,
+    seen,
+    ended: over || waiting.length === 0,
+  };
+}
+
+/** The lines of a long folder list that show: the last few gone, the one going, the next ones; the rest is "+ n more". */
+export function stepWindow<T extends { readonly state: string }>(rows: readonly T[], max = 6, doneShown = 3): { readonly shown: readonly T[]; readonly more: number } {
+  if (rows.length <= max) return { shown: rows, more: 0 };
+  const first = rows.findIndex((r) => r.state === 'now' || r.state === 'wait');
+  const at = first < 0 ? rows.length : first;
+  const start = Math.max(0, Math.min(at - doneShown, rows.length - max));
+  const end = Math.min(rows.length, start + max);
+  return { shown: rows.slice(start, end), more: rows.length - end };
 }
 
 export interface DayStats {

@@ -111,6 +111,24 @@ export interface ReclaimGroup {
   readonly count: number;
   readonly bytes: number;
   readonly ids: readonly string[];
+  /** merged, done, crew, leftover: each folder, biggest first (Remove ticks them off); absent on older rows */
+  readonly folders?: readonly ReclaimFolder[];
+}
+
+/** One folder of a Free up space group: a task's (`id` is the task, `title` its title) or a leftover's (its name). */
+export interface ReclaimFolder {
+  readonly id: string;
+  readonly title: string;
+  readonly bytes: number;
+}
+
+/** The worktrees clean-up under way (`worktrees.cleaning`): its jobs by key (a task id, a leftover's name). */
+export interface Cleaning {
+  readonly done: number;
+  readonly total: number;
+  readonly now?: string | null;
+  readonly finished?: readonly string[];
+  readonly kept?: readonly string[];
 }
 
 export interface HarnessDisk {
@@ -156,6 +174,8 @@ export interface MachineSnapshot {
   readonly cleanup?: string;
   /** each task's folder (its Resources line); absent on rows written before it was kept */
   readonly folders?: readonly FolderUse[];
+  /** the worktrees clean-up under way, null when none; absent on rows written before it was kept */
+  readonly cleaning?: Cleaning | null;
 }
 
 /** The chip's cheap reading (v1 GET /load). */
