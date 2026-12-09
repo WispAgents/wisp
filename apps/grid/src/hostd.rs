@@ -523,7 +523,17 @@ mod tests {
     #[test]
     fn exit_75_from_a_process_or_from_boxd_asks_to_restart_and_nothing_else_does() {
         assert!(asks_restart("exit status: 75") && asks_restart("exit code: 75") && asks_restart("exit 75"));
-        for no in ["exit status: 0", "exit code: 0", "exit code: 175", "exit 137 (signal 9)", "exit status: 175", "exit 7", "killed", "signal: 9 (SIGKILL)", ""] {
+        for no in [
+            "exit status: 0",
+            "exit code: 0",
+            "exit code: 175",
+            "exit 137 (signal 9)",
+            "exit status: 175",
+            "exit 7",
+            "killed",
+            "signal: 9 (SIGKILL)",
+            "",
+        ] {
             assert!(!asks_restart(no), "{no}");
         }
     }
