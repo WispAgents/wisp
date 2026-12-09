@@ -13,7 +13,7 @@ export type TaskKey =
   | 'changes'
   | 'transcript'
   | 'find'
-  | 'zen'
+  | 'view'
   | 'rerun'
   | 'fork'
   | 'ship'

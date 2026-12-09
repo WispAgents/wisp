@@ -95,6 +95,11 @@ export function TaskTurns(props: { readonly p: TaskPage; readonly s: () => Sessi
         now={now()}
         open={openTurn()}
         onOpen={openLedgerTurn}
+        onReveal={() => {
+          const sc = props.p.scrollCtrl();
+          const at = bodyEl();
+          if (sc && at) sc.place(at.scrollTop, false);
+        }}
         body={(id) => {
           // the same row object keeps the same view; a stub that lands whole draws again
           const x = createMemo(() => turns().find((y) => y.id === id));

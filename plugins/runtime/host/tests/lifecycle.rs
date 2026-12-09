@@ -180,6 +180,35 @@ async fn settings_decide_what_a_run_is_offered_and_whether_a_follow_up_queues() 
     until("cards ends", || async { last_status(&cards, &cards_id.0).await == Some(TurnStatus::Done) }).await;
 }
 
+/// More → Ledger mode (⌃.): a task's own view (`ext["wisp.view"]`) wins over Settings → Chat → Ledger mode both ways,
+/// and cleared, the task follows Settings again.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_tasks_own_view_wins_over_ledger_mode_in_settings() {
+    let chat = |r: &common::Rig, i: usize| r.sim.spawned()[i].args.iter().any(|a| a == "--chat");
+    let r = rig().await;
+    let id = r.rt.create(start("fix it")).await.unwrap().id;
+    until("the run", || async { last_status(&r, &id.0).await == Some(TurnStatus::Done) }).await;
+    assert!(chat(&r, 0), "Ledger mode off by default: a chat");
+    r.rt.set_ext(&id.0, "wisp.view", "ledger".into(), None).await.unwrap();
+    r.rt.follow_up(follow(&id, "again", false)).await.unwrap();
+    until("the second run", || async { r.sim.spawned().len() == 2 }).await;
+    assert!(!chat(&r, 1), "the task's own Ledger asks for a report");
+    until("it ends", || async { last_status(&r, &id.0).await == Some(TurnStatus::Done) }).await;
+    r.rt.set_ext(&id.0, "wisp.view", serde_json::Value::Null, None).await.unwrap();
+    r.rt.follow_up(follow(&id, "and again", false)).await.unwrap();
+    until("the third run", || async { r.sim.spawned().len() == 3 }).await;
+    assert!(chat(&r, 2), "cleared: Settings again");
+    let ledger =
+        rig_with(Recorder { settings: [("settings.transcript".to_owned(), serde_json::json!("off"))].into(), ..Default::default() }).await;
+    let l = ledger.rt.create(start("fix it")).await.unwrap().id;
+    until("the run", || async { last_status(&ledger, &l.0).await == Some(TurnStatus::Done) }).await;
+    assert!(!chat(&ledger, 0), "Settings: Ledger mode");
+    ledger.rt.set_ext(&l.0, "wisp.view", "chat".into(), None).await.unwrap();
+    ledger.rt.follow_up(follow(&l, "again", false)).await.unwrap();
+    until("the second run", || async { ledger.sim.spawned().len() == 2 }).await;
+    assert!(chat(&ledger, 1), "the task's own Chat wins");
+}
+
 /// v1 lean.js: a task's run is lean when Settings says every run ('all') or the task asked; the task's own choice wins.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_tasks_run_is_lean_when_settings_say_all_or_the_task_asks_and_the_task_wins() {

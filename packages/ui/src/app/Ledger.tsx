@@ -10,7 +10,7 @@ import { For, Index, Show, createEffect, createMemo, createSignal, onCleanup, un
 import { flag, styleOf, sub, type KitProps, type PartName } from '../core/props.ts';
 import { Icon } from '../content/Icon.tsx';
 import type { IconName } from '../content/icons.ts';
-import { Each, VirtualList } from '../layout/VirtualList.tsx';
+import { Each, VirtualList, type VirtualListScroll } from '../layout/VirtualList.tsx';
 import {
   FILTERS,
   SCRUB_ABOVE,
@@ -88,6 +88,8 @@ export interface LedgerProps extends KitProps {
   readonly clock: (at: number) => string;
   /** search and filters (a short task goes without) */
   readonly tools?: boolean;
+  /** Called right after the ledger jumps to or opens a turn (so a page scroll controller pauses following). Additive. */
+  readonly onReveal?: () => void;
 }
 
 const GLYPH: Readonly<Record<Outcome, IconName>> = { done: 'done', failed: 'warn', answer: 'info', running: 'clock' };
@@ -126,6 +128,7 @@ export function Ledger(props: LedgerProps): JSX.Element {
   let root!: HTMLDivElement;
   let search: HTMLInputElement | undefined;
   let vlist: HTMLDivElement | undefined;
+  let vscroll: VirtualListScroll | undefined;
 
   // the scrubber is as tall as what shows of the page (it stays in view as the page scrolls)
   const [viewH, setViewH] = createSignal(0);
@@ -144,16 +147,35 @@ export function Ledger(props: LedgerProps): JSX.Element {
   const reveal = (id: string, block: ScrollLogicalPosition): void => {
     const go = (): boolean => {
       const el = rowEl(id);
+      if (!el) return false;
       // never smooth: nothing moves on its own for someone who asked for less motion, and a jump is instant for all
-      el?.scrollIntoView({ block, behavior: 'instant' });
-      el?.focus({ preventScroll: true });
-      return !!el;
+      el.scrollIntoView({ block, behavior: 'instant' });
+      if (block === 'start') {
+        const box = scrollerOf(root);
+        if (box) {
+          const boxTop = box.getBoundingClientRect().top;
+          const barRect = box.querySelector<HTMLElement>(':scope > [data-kit="it-bar"]')?.getBoundingClientRect();
+          const bar = barRect && barRect.height > 0 && barRect.top <= boxTop + 1 && barRect.bottom > boxTop ? barRect.bottom - boxTop : 0;
+          const delta = el.getBoundingClientRect().top - (boxTop + bar + 12);
+          if (delta < 0) box.scrollTop = Math.max(0, box.scrollTop + delta);
+        }
+      }
+      el.focus({ preventScroll: true });
+      props.onReveal?.();
+      return true;
     };
     queueMicrotask(() => {
-      if (go() || !virtual() || !vlist) return;
+      if (go() || !virtual()) return;
       const i = rows().findIndex((r) => r.k === 'turn' && r.turn.id === id);
       if (i < 0) return;
-      vlist.scrollTop = (i / rows().length) * vlist.scrollHeight;
+      // pause any outer page follower before an async frame so ResizeObserver never yanks back to the end
+      props.onReveal?.();
+      if (vscroll) {
+        vscroll.scrollToIndex(i);
+        if (go()) return;
+      } else if (vlist) {
+        vlist.scrollTop = (i / rows().length) * vlist.scrollHeight;
+      }
       requestAnimationFrame(() => void go());
     });
   };
@@ -171,7 +193,10 @@ export function Ledger(props: LedgerProps): JSX.Element {
     };
     props.onOpen(id);
     hold();
-    queueMicrotask(hold);
+    queueMicrotask(() => {
+      hold();
+      if (id !== undefined) props.onReveal?.();
+    });
   };
 
   /** Jumps to a turn from outside its row (the scrubber, a key): the list shows it whole, its day open. */
@@ -425,7 +450,7 @@ export function Ledger(props: LedgerProps): JSX.Element {
     if (!dir) return;
     e.preventDefault();
     const next = stepFrom(props.turns, props.open, dir);
-    if (next) jump(next, 'center', true);
+    if (next) jump(next, 'start', true);
   };
   const tickList = createMemo(() => ticks(props.turns, props.open));
   // a label at the first tick of each day ("Mon 9" … "Yesterday", "Today"); measured, those that would touch are skipped
@@ -502,7 +527,7 @@ export function Ledger(props: LedgerProps): JSX.Element {
               </Each>
             }
           >
-            <VirtualList items={rows()} key={(r) => r.key} estimate={44} part={sub(part(), 'virtual')} ref={(el) => (vlist = el)}>
+            <VirtualList items={rows()} key={(r) => r.key} estimate={44} part={sub(part(), 'virtual')} ref={(el) => (vlist = el)} scrollRef={(c) => (vscroll = c)}>
               {(r) => line(r)}
             </VirtualList>
           </Show>
@@ -529,7 +554,11 @@ export function Ledger(props: LedgerProps): JSX.Element {
             onPointerLeave={() => !dragging() && setHover(undefined)}
             onPointerDown={(e) => {
               if (e.button !== 0) return;
-              e.currentTarget.setPointerCapture(e.pointerId);
+              try {
+                e.currentTarget.setPointerCapture?.(e.pointerId);
+              } catch {
+                // synthetic events in tests have no active pointer id
+              }
               pressed = true;
               setDragging(true);
               setHover(under(e));
@@ -539,7 +568,7 @@ export function Ledger(props: LedgerProps): JSX.Element {
               pressed = false;
               setDragging(false);
               if (e.pointerType !== 'mouse') setHover(undefined);
-              if (at) jump(at.turn, 'center', true);
+              if (at) jump(at.turn, 'start', true);
             }}
             onPointerCancel={() => {
               pressed = false;

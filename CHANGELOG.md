@@ -13,6 +13,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- **Ledger mode replaces the Chat mode switch.** Settings → Chat now has **Ledger mode** (cards, each turn ending with a
+  report), off by default, so tasks stay a chat unless you turn it on; your current choice carries over. The task's
+  **⋯ → Zen mode** is now **⋯ → Ledger mode** (**Ctrl+.**): it switches that one task between chat and ledger, kept on
+  the task across devices, and the agent ends its turns with or without a report to match.
 - **Polished macOS `.dmg` installer.** The disk image now opens as a compact toolbar-free 600×340 window with a Retina
   background, a custom `wisp` volume icon, and large icons laid out left-to-right (`wisp` → `Applications`) with
   drag-to-install guidance.
@@ -29,6 +33,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   from Design's stage, lit while you hover the edge you drag to resize them.
 - **Changes moved from the task's head to its details.** Changes +n −n now sits under the branch, before the tokens and
   the context, and a click still opens the Changes pane (so does `D`); the head keeps Ship, Done and ⋯ beside Design.
+
+### Fixed
+
+- **Clicking a turn in the task ledger scrubber always scrolls to it at the top of the view.** Jumping from the scrubber (or via
+  `ArrowUp`/`ArrowDown` and ledger `j`/`k`/`[`/`]`) now pauses bottom-follow before the view settles instead of snapping back to
+  the latest turn, aligns the opened turn to the top of the viewport (clear of any pinned header bar), and scrolls virtualized
+  ledgers (>200 turns) directly to the target row's measured offset so off-window turns mount and reveal in one step.
 
 ## [1.0.0-alpha.32] - 2026-12-08
 

@@ -524,13 +524,13 @@ impl Runtime {
         wisp_runtime_core::prompt::subagents::team_note(&team, &name, tool.as_deref())
     }
 
-    /// How the task's runs are told to answer: `(plain, chat_mode)`, wisp blocks off and Chat mode (never for a crew
+    /// How the task's runs are told to answer: `(plain, chat_mode)`, wisp blocks off and Chat mode (`chat_mode`; never for a crew
     /// job or a subagent, whose reader expects reports). The system prompt and the drive read the same pair, so a turn
     /// is judged done by the answer it was asked for.
     fn answer_style(&self, s: &Session) -> (bool, bool) {
         let user_task = s.parent_id.is_none() && !s.ext.contains_key("wisp.crew");
         let plain = !self.on_unless_off("runtime.blocks") && user_task;
-        let chat_mode = self.on_unless_switched_off("settings.transcript") && user_task;
+        let chat_mode = self.chat_mode(s);
         (plain, chat_mode)
     }
 

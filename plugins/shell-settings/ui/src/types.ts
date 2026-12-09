@@ -34,7 +34,7 @@ export const KEYS = {
   keepRunning: 'runtime.keepRunning', // bool, off by default (ADR-0183)
   taskMessages: 'runtime.taskMessages', // bool, off by default (ADR-0184)
   apps: 'runtime.apps', // on unless 'off'
-  transcript: 'settings.transcript', // Chat mode: on unless 'off' (declared by wisp.settings)
+  transcript: 'settings.transcript', // Chat mode, on unless 'off'; Settings shows it inverted as Ledger mode (wisp.settings)
   chatToolCalls: 'settings.chatToolCalls', // showAll | hideSuccessful | hideAll | zen
   chatThinking: 'settings.chatThinking', // bool, on by default
   followUp: 'runtime.followUp', // interrupt | queue
