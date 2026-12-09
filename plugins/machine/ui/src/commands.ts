@@ -53,6 +53,26 @@ export const stopTask = defineCommand<{ id: EntityKey }>({
   },
 });
 
+/** Stops some of one task's processes (its Resources card): they go from its run's list and from Left behind at once. */
+export function stopTaskPids(peer: PeerId): CommandDef<{ pids: readonly number[] }, { stopped: number; refused?: number }> {
+  return defineCommand({
+    id: 'machine.stop',
+    owner: () => peer,
+    optimistic: (base, a) => {
+      const key = entityKey(peer, THIS);
+      const m = base.peek<MachineSnapshot>(SNAPSHOT, key);
+      if (!m) return [];
+      const ops: PatchOp[] = [];
+      m.tasks.forEach((tk, i) => {
+        const list = tk.list ?? [];
+        for (let j = list.length - 1; j >= 0; j--) if (a.pids.includes(list[j]?.pid ?? -1)) ops.push({ op: 'remove', path: `/tasks/${i}/list/${j}` });
+      });
+      for (let i = m.leftovers.length - 1; i >= 0; i--) if (a.pids.includes(m.leftovers[i]?.pid ?? -1)) ops.push({ op: 'remove', path: `/leftovers/${i}` });
+      return ops.length ? [{ e: SNAPSHOT, id: key, op: 'patch', ops }] : [];
+    },
+  });
+}
+
 export interface MachineCommands {
   readonly stopPid: CommandDef<{ pid: number }>;
   /** Stop all: one call, so the rows go in one patch and the answer (with what it couldn't stop) is one toast */

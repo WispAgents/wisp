@@ -17,7 +17,9 @@ const MIGRATIONS: &[Migration] = &[Migration::sql(
        held TEXT, limits TEXT, paused_until INTEGER NOT NULL, left_behind INTEGER NOT NULL) STRICT;",
 ),
 // v1's Now line reads the CPU too ("CPU at 50% of its cores"): the guard's reading, as a share of all cores
-Migration::sql(2, "ALTER TABLE machine_load ADD COLUMN cpu REAL;")];
+Migration::sql(2, "ALTER TABLE machine_load ADD COLUMN cpu REAL;"),
+// each task's folder size and build output, for the task's own Resources line
+Migration::sql(3, "ALTER TABLE machine_snapshot ADD COLUMN folders TEXT;")];
 
 fn snapshot_topics(_: &Row) -> Vec<String> {
     vec![SNAPSHOT_TOPIC.into()]
@@ -46,8 +48,22 @@ pub const SNAPSHOT: EntityDef = EntityDef {
         ("history", Col::Text),
         ("reclaim", Col::Text),
         ("cleanup", Col::Text),
+        ("folders", Col::Text),
     ],
-    json_columns: &["mem", "cpu", "disk", "wisp", "guard", "tasks", "crew", "leftovers", "leftover_groups", "history", "reclaim"],
+    json_columns: &[
+        "mem",
+        "cpu",
+        "disk",
+        "wisp",
+        "guard",
+        "tasks",
+        "crew",
+        "leftovers",
+        "leftover_groups",
+        "history",
+        "reclaim",
+        "folders",
+    ],
     parent: None,
     seq: None,
     topics: snapshot_topics,
@@ -110,6 +126,7 @@ pub fn rows(v: &MachineView, reading: &LoadReading, paused_until: i64, cleanup: 
         ("leftover_groups", "leftoverGroups"),
         ("history", "history"),
         ("reclaim", "reclaim"),
+        ("folders", "folders"),
     ] {
         snap.insert(col.into(), f.get(key).cloned().unwrap_or(Value::Null));
     }
@@ -184,6 +201,7 @@ mod tests {
         assert_eq!(s["leftovers"][0]["pid"], 9);
         assert!(s["leftover_groups"].is_array());
         assert_eq!(s["cleanup"], "7");
+        assert!(s["folders"].is_array(), "each task's folder, for its Resources line");
         let l = db.read(|r| r.get("machine.load", "this")).unwrap().unwrap();
         assert_eq!(l["mem_free_pct"], 42.5);
         assert_eq!(l["cpu"], 10.0, "v1's Now line: CPU at 10% of its cores");
