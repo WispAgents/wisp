@@ -549,5 +549,9 @@ function peerHttp(transport: () => Transport | undefined, peer: PeerId): PeerHtt
       const t = transport();
       return t?.mediaUrl ? t.mediaUrl(path, signal ?? new AbortController().signal) : undefined;
     },
+    page(port, path, signal) {
+      const t = transport();
+      return t?.pageUrl ? t.pageUrl(port, path, signal ?? new AbortController().signal) : undefined;
+    },
   };
 }

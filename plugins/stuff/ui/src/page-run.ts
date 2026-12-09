@@ -8,11 +8,11 @@ import type { ShellContext } from '@wisp/shell';
 import type { ActionId } from './actions.ts';
 import { isAppAction, runApp } from './app-run.ts';
 import { launchApp, removeItem, restoreItem, revealItem, updateItem } from './commands.ts';
-import { openers, win, type Shown } from './open-here.ts';
+import { appMaps, openers, win, type Shown } from './open-here.ts';
 import type { Entry } from './items.ts';
 import type { Pins } from './pins.tsx';
 import './i18n/lazy.ts';
-import { opensHere } from './opened.ts';
+import { appOpening, opensHere } from './opened.ts';
 
 export type { Shown } from './open-here.ts';
 
@@ -53,12 +53,24 @@ export function pageRun(d: PageRunDeps): { run: (e: Entry, id: ActionId) => void
   const { c, shell } = d;
   const t = (k: string, v?: Readonly<Record<string, string | number>>): string => c.t(k, v);
   const quiet = (p: Promise<unknown>): void => void p.catch(() => {}); // the shell's onError shows the rollback toast
+  const fail = (err: unknown): void => void shell.toast.error(err instanceof Error ? err.message : String(err));
   const items = () => d.entries().map((x) => x.it);
   const here = openers({ c, shell, show: (s) => d.show?.(s), ...(d.media && { media: d.media }) });
   // the phone screen: an app in its own frame, anything else in a new window
   const openThere = (e: Entry): void => {
     if (e.it.kind !== 'app') return (d.opened ?? win)(e.it.kind === 'link' && e.it.url ? e.it.url : fileUrl(e));
-    c.run(launchApp, { key: e.key, id: e.it.id }).then((l) => (d.launched ?? ((_e: Entry, u: string) => win(u)))(e, l.url), () => {});
+    const shown = d.launched;
+    if (!shown) return void c.run(launchApp, { key: e.key, id: e.it.id }).then((l) => win(l.url), () => {});
+    // the phone app (ADR-0199): its page is served by no wisp, so the computer's transport says where the port opens
+    c.run(launchApp, { key: e.key, id: e.it.id }).then(
+      (l) =>
+        appOpening(l, (port, path) => c.http(ownerOf(e.key)).page?.(port, path), appMaps(shell, e)).then((a) => {
+          if (a?.open === 'browser') return shell.platform.openInApp(a.url);
+          if (a) return shown(e, a.url);
+          void shell.platform.copy(l.url).then(() => shell.toast.show(t('stuff.app.elsewhere', { url: l.url })));
+        }, fail),
+      () => {}, // the shell's onError says why it didn't start
+    );
   };
   const share = (e: Entry): void => {
     const data = shareData(e);

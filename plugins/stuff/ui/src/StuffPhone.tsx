@@ -16,6 +16,7 @@ import { kindOf } from './kinds.ts';
 import { srcOf } from './media.ts';
 import { cardMeta, computerOf, groupItems, withComputer, kindChips, shownItems, when, type KindFilter } from './model.ts';
 import { pageRun, type Shown } from './page-run.ts';
+import { useOpenOnArrival, type OpenOnArrival } from './arrival.ts';
 import { PaneCards, pinsOf } from './pins.tsx';
 import { stuffState } from './state.ts';
 import { TOPIC, type Item } from './types.ts';
@@ -47,7 +48,7 @@ const pendingOf = (c: PluginClient): Map<string, Timer> => {
 /** an app's frame: v1's pane sandbox (HomePanes) */
 const APP_SANDBOX = 'allow-scripts allow-forms allow-same-origin';
 
-export default function StuffPhonePage(props: { readonly client: PluginClient }): JSX.Element {
+export default function StuffPhonePage(props: { readonly client: PluginClient; readonly params?: OpenOnArrival | null | undefined }): JSX.Element {
   const c = props.client;
   const shell = useShell();
   const t = (k: string, v?: Readonly<Record<string, string | number>>): string => c.t(k, v);
@@ -79,6 +80,8 @@ export default function StuffPhonePage(props: { readonly client: PluginClient })
   // #1: the phone apps opened the raw file in a new window, which a native shell may not even show)
   const [opened, setOpened] = createSignal<Shown | undefined>();
   const { run, upload } = pageRun({ c, shell, pins, entries, show: setOpened, launched: (e, url) => setApp({ e, title: e.it.title || e.it.name, url }) });
+  // a `stuff` card's Launch / Open in an answer: the app over the whole screen, the rest as from its row
+  useOpenOnArrival(props.params, every, (e) => run(e, 'open'));
   const taskTitle = useTaskTitle(c);
   // rows are keyed by entity key, never the bare item id: two computers can each hold an `st1` (r298), and keyed by id
   // one copy stood for both (its name, its menu, its Remove)
