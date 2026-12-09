@@ -10,7 +10,6 @@ import { usePromptMenu } from './prompt-menu.ts';
 import { useAttachments } from './attach.ts';
 import { attachAct } from './capture.ts';
 import { useMic } from './dictate.ts';
-import { warm, warmer } from './warm.ts';
 import { INSTALLABLE, useSetup } from './setup.ts';
 import { useRecipes } from './recipes.ts';
 import type { PickOptions } from '../platform/types.ts';
@@ -793,9 +792,19 @@ export function HomeView(props: { readonly onBack?: () => void }): JSX.Element {
       if (picked.length) att.add(picked);
     });
   };
-  // the repo is fetched while you type, so Send starts at once (v1 warmLaunch)
-  const warmUp = warmer(Date.now, (path) => void shell.client.commands.run(warm, { peer: home, path }).catch(() => undefined));
-  const warmIt = (): void => warmUp(worktree() && target() === home && onHome(project()) ? project()?.path : undefined);
+  // the repo is fetched while you type, so Send starts at once (v1 warmLaunch);
+  // typed a while, it asks for the project's worktree made ahead too (ADR-0198, with worktrees.makeAhead on)
+  // the warm-up's code loads on the first key, off the first screen (it sends nothing the page waits on)
+  let warmUp: ((path: string | undefined) => void) | undefined;
+  let warmLoad: Promise<void> | undefined;
+  const warmIt = (): void => {
+    const path = worktree() && target() === home && onHome(project()) ? project()?.path : undefined;
+    if (warmUp) return warmUp(path);
+    warmLoad ??= import('./warm.ts').then((m) => {
+      warmUp = m.warmer(Date.now, (p, ahead) => void shell.client.commands.run(m.warm, { peer: home, path: p, ...(ahead && { ahead, mode: mode() }) }).catch(() => undefined));
+      warmIt();
+    });
+  };
   // no coding agent on this computer: the install strip (v1 setup.js)
   const setup = useSetup(shell, () => home, () => harnessOf(harnesses(), INSTALLABLE).logo, () => input?.focus());
   // the Recipes row: the picked project's recipes, each opening its run dialog (v1 renderLaunchRecipes)

@@ -206,3 +206,39 @@ async fn wisp_mcp_offers_the_grid_and_hub_tools_with_only_what_they_need() {
     assert_eq!(hub["result"]["isError"], json!(true), "{hub}");
     assert!(hub["result"]["content"][0]["text"].as_str().unwrap().contains("Not signed in"), "{hub}");
 }
+
+/// A task's run starts `wisp mcp --repo` (its `wisp-history` server) with the run's `WISP_TOKEN`, an agent token for its
+/// own session's routes. The health probe sent it, `/api/health` answered 403 "bad token", and wisp read as down: the
+/// server waited 15 s before `initialize` and 15 s more on `tools/list`, so Claude Code's first turn in any repo with
+/// `.wisp/` history started 30 s late. The probe is open: both answer at once with that token set.
+#[tokio::test(flavor = "multi_thread")]
+async fn wisp_mcp_with_a_runs_agent_token_answers_at_once() {
+    let dir = temp("serve-mcp-stdio-agent-token");
+    let (_serve, port) = start(&dir);
+    let t0 = std::time::Instant::now();
+    let mut child = Command::new(env!("CARGO_BIN_EXE_wisp"))
+        .args(["mcp", "--repo"])
+        .arg(dir.join("proj"))
+        .env("WISP_HOME", dir.join("home"))
+        .env("WISP_PORT", port.to_string())
+        .env("WISP_TOKEN", "an-agent-token-for-another-route")
+        .current_dir(dir.join("proj"))
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    {
+        let mut input = child.stdin.take().unwrap();
+        writeln!(input, "{}", json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": { "protocolVersion": "2025-06-18" } }))
+            .unwrap();
+        writeln!(input, "{}", json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list" })).unwrap();
+    }
+    let out = child.wait_with_output().unwrap();
+    let took = t0.elapsed();
+    let answers: Vec<Value> = String::from_utf8_lossy(&out.stdout).lines().filter_map(|l| serde_json::from_str(l).ok()).collect();
+    assert!(answers.iter().any(|a| a["id"] == 1 && a["result"].is_object()), "{answers:?}");
+    assert!(answers.iter().any(|a| a["id"] == 2 && a["result"]["tools"].is_array()), "{answers:?}");
+    // 30 s before; a debug build answers both in well under a second
+    assert!(took < std::time::Duration::from_secs(10), "initialize and tools/list took {took:?}");
+}

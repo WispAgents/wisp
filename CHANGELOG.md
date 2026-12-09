@@ -60,6 +60,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- **New tasks can start without waiting for their worktree.** Turn on Settings → General → *Make a new task's worktree
+  while you type*: after a moment of typing in New task, its project's worktree is made and set up, and Send takes it
+  at once instead of waiting 1.6 s (5.3 s for 1 task in 10) for it.
 - **Ledger mode replaces the Chat mode switch.** Settings → Chat now has **Ledger mode** (cards, each turn ending with a
   report), off by default, so tasks stay a chat unless you turn it on; your current choice carries over. The task's
   **⋯ → Zen mode** is now **⋯ → Ledger mode** (**Ctrl+.**): it switches that one task between chat and ledger, kept on
@@ -76,6 +79,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   a row from another wisp never has, and a sandbox's wisp calls itself This computer. They now name the machine as the
   task list does: Sandbox, or the other computer's name. In the TUI, `/machine`, the sidebar and the status bar said the
   sandbox's task title; they now say *Sandbox · sbx*.
+- **Tasks in a repo with `.wisp/` history start 30 s sooner.** The `wisp-history` MCP server each run gets sent the
+  run's agent token on its health check, wisp answered 403 and the server waited 15 s for it, twice, so Claude Code sat
+  30 s before its first turn (every task and subagent in such a repo). The health check now goes without a token: the
+  server answers in milliseconds.
 - **Design mode's header is clean.** In the Mac app with the task list hidden, the titlebar's buttons (the avatar) no
   longer sit on the head's first button: the head clears their real width. When the chat beside the stage is narrow,
   Changes, Ship and Done fold into ⋯ (Done keeps its E key) and the panel toggle, which did the same as Design, steps
