@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createClient, createScope, defineCommand, entityKey, peerId, type EntityKey } from '@wisp/client';
 import type { Mutate } from '@wisp/protocol';
-import { followComputers, peerOf, phonePeers, PHONE } from '../src/peers.ts';
+import { followComputers, followSandboxes, peerOf, phonePeers, PHONE, sandboxesOf } from '../src/peers.ts';
 import { fakeBridge, fakeServer, fakeTimers, grid, settle, ssh, welcome } from './helpers.ts';
 
 test('a computer’s peer id: its wisp’s own once known, else derived from the saved entry', () => {
@@ -150,4 +150,41 @@ test('a computer renamed on the phone keeps its peer and link, and the peer take
   assert.equal(client.peers.name(peerId('ssh-a')), 'Linux box', 'what the Tasks title and New task read');
   assert.deepEqual(client.peers.list()(), ['ssh-a'], 'the same peer: no reconnect');
   assert.notEqual(client.peers.list()(), before, 'a new list, so names built off it are read again');
+});
+
+// ADR-0192: a `/sandbox` task started from the phone runs on the sandbox's own peer; the phone reaches it through the
+// computer that keeps it (`/api/peer/<machine>`), as the desktop app does, and lets it go with its row
+test('followSandboxes: a computer\u2019s sandbox is a peer reached through that computer, and goes with its row', async () => {
+  const { clock, bridge, srv, client } = await started([ssh('a', { peer: 'mac' })]);
+  srv.streams[0]?.frame(null, welcome('mac'));
+  await settle(clock);
+  const scope = createScope('sandboxes', clock);
+  followSandboxes(client, bridge, scope, await bridge.list(), { fetch: srv.fetch });
+  client.peers.watch(peerId('mac'), 'machines' as never, scope);
+  await settle(clock);
+  const rows = (vs: { id: string; v: unknown }[]) => vs.map((r) => ({ e: 'machines_peer', id: r.id, v: r.v }));
+  srv.streams[0]?.frame(5, {
+    t: 'snapshot',
+    topic: 'machines',
+    seq: 5,
+    rows: rows([
+      { id: 'm1', v: { id: 'm1', body: { peer: 'this computer', name: 'Run uname', data: { sandbox: '9be6b709', provider: 'sbx' } } } },
+      { id: 'studio', v: { id: 'studio', body: { peer: 'studio', name: 'Studio', data: {} } } },
+      { id: 'm2', v: { id: 'm2', body: { peer: null, name: 'not up yet', data: { sandbox: 'x' } } } },
+    ]),
+  } as never);
+  await settle(clock);
+  assert.deepEqual(client.peers.list()(), ['mac', 'm1'], 'the sandbox alone, once it answers');
+  assert.deepEqual([...sandboxesOf(client, peerId('mac'))], ['m1'], 'watched with its computer (the shell\u2019s watchWithHome)');
+  assert.deepEqual([...sandboxesOf(client, peerId('cloud'))], [], 'not with another');
+  client.peers.reconnect(peerId('m1'));
+  await settle(clock);
+  assert.ok(
+    srv.requests.some((r) => r.url.startsWith('http://127.0.0.1:5001/api/peer/m1/api/events')),
+    srv.requests.map((r) => r.url).join('\n'),
+  );
+  srv.streams[0]?.frame(6, { t: 'snapshot', topic: 'machines', seq: 6, rows: [] } as never);
+  await settle(clock);
+  assert.deepEqual(client.peers.list()(), ['mac'], 'its row gone, the peer goes');
+  scope.dispose();
 });

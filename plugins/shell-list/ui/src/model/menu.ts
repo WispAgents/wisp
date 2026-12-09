@@ -11,7 +11,14 @@ import { flatSession } from './wire.ts';
 import { canSaveForLater, isForLater } from './sections.ts';
 import '../i18n/lazy.ts';
 
-export type RowAction = 'open' | 'rename' | 'copy-id' | 'later' | 'pin' | 'read' | 'done' | 'archive' | 'delete';
+export type RowAction = 'open' | 'rename' | 'copy-id' | 'later' | 'pin' | 'read' | 'done' | 'archive' | 'delete' | 'move-top' | 'move-up' | 'move-down' | 'reset-order';
+
+export interface RowOrderInfo {
+  readonly canTop: boolean;
+  readonly canUp: boolean;
+  readonly canDown: boolean;
+  readonly ordered: boolean;
+}
 
 export interface MenuInput {
   readonly s: SessionRow;
@@ -20,6 +27,8 @@ export interface MenuInput {
   readonly plugins: readonly TaskMenuEntry[];
   /** keyboard hints are left out on touch screens */
   readonly keys: boolean;
+  /** manual reorder actions when the row sits in Needs you, Working, Scheduled or For later */
+  readonly order?: RowOrderInfo | undefined;
 }
 
 export function rowMenu(m: MenuInput): MenuEntry[] {
@@ -32,6 +41,13 @@ export function rowMenu(m: MenuInput): MenuEntry[] {
     { section: 'task', order: -10, entry: { value: 'rename', label: t('shell-list.menu.rename'), icon: 'pen', ...k('M') } },
     { sub: 'copy', order: -20, entry: { value: 'copy-id', label: t('shell-list.menu.copy-id'), icon: 'copy' } },
   ];
+  // Manual ordering in Needs you, Working, Scheduled and For later (Done and Archived ignore it)
+  if (m.order) {
+    if (m.order.canTop) own.push({ section: 'place', order: -35, entry: { value: 'move-top', label: t('shell-list.menu.move-top'), icon: 'to-top', ...k('⇧T') } });
+    if (m.order.canUp) own.push({ section: 'place', order: -34, entry: { value: 'move-up', label: t('shell-list.menu.move-up'), icon: 'arrow-up', ...k('⌥↑') } });
+    if (m.order.canDown) own.push({ section: 'place', order: -33, entry: { value: 'move-down', label: t('shell-list.menu.move-down'), icon: 'arrow-down', ...k('⌥↓') } });
+    if (m.order.ordered) own.push({ section: 'place', order: -32, entry: { value: 'reset-order', label: t('shell-list.menu.reset-order'), icon: 'replay', ...k('⇧U') } });
+  }
   // Save for later, Archive (docs/ux/2026-11-18-desktop.md #6: Mark done / Reopen left the menu; it's the row's hover
   // Done, the open task's Done and E)
   if (isForLater(s)) own.push({ section: 'place', order: -20, entry: { value: 'later', label: t('shell-list.menu.unsave'), icon: 'bookmark', ...k('L') } });

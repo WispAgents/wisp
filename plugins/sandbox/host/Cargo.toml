@@ -14,6 +14,7 @@ rand.workspace = true
 reqwest.workspace = true
 # a self-TLS sandbox trusted by its certificate's pin (ADR-0192 §3.3.3)
 rustls.workspace = true
+schemars.workspace = true
 subtle.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -25,6 +26,7 @@ wisp-grid-client-api.workspace = true
 wisp-kernel.workspace = true
 wisp-machines-api.workspace = true
 wisp-proc.workspace = true
+wisp-resources-api.workspace = true
 wisp-runtime-api.workspace = true
 wisp-crew-api.workspace = true
 wisp-sandbox-api.workspace = true

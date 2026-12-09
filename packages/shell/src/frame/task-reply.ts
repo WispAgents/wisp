@@ -4,14 +4,14 @@
 import '../i18n/lazy.ts';
 import '../i18n/home.ts';
 import { createEffect, createMemo, createSignal, on, onCleanup, untrack, type Accessor } from 'solid-js';
-import { entityKey, newRowId, ownerOf, type EntityKey, type PeerId } from '@wisp/client';
+import { entityKey, ownerOf, type EntityKey, type PeerId } from '@wisp/client';
 import { useSignal } from '@wisp/ui';
 import { goalWire, type DeclaredGoal } from './goal-gate.ts';
 import { useGoalKit } from './goal-kit.ts';
 import { completionOf, suggestedFollowUps } from './follow-ghost.ts';
 import { promptKeys, sentStore } from './prompt-keys.ts';
 import { draftValue, replyDraft } from './drafts.ts';
-import { followUp, setGoal, setMode } from './commands.ts';
+import { setGoal, setMode } from './commands.ts';
 import { usePromptMenu } from './prompt-menu.ts';
 import { useAttachments } from './attach.ts';
 import { useMic } from './dictate.ts';
@@ -187,16 +187,11 @@ const queueOn = (): boolean => followSetting()?.value === 'queue';
 const working = (): boolean => row()?.state === 'running' || row()?.state === 'waiting';
 const queues = (): boolean => working() && queueOn();
 // Send: slash commands, the goal gate, the hold near a limit, plugins' sources, then the follow-up (reply-send.ts)
-const { send, sendConfirmed, sendWaiting, hold, setHold, checking } = useReplySend({
+const { send, sendConfirmed, sendWaiting, reply, hold, setHold, checking } = useReplySend({
   shell, t, key, bare, peer, shellHome, run, clients, row, turns, text, setText, input: () => input, menu, sent, att, files,
   goal, setGoalText, pickedReplyGoal, setPickedReplyGoal, setReplyGoal, goalInput: () => goalInput, when, setWhen, picked, teamChanged,
   setTeamChanged, runOf, queues, toEnd,
 });
-/** an answer's `next` chip, `question` option, `actions` reply: sent as a follow-up */
-const reply = (v: string): void => {
-  toEnd();
-  run(followUp, { id: key, text: v, turnId: entityKey(peer, newRowId()), idx: turns().length, at: Date.now(), queue: queues() }).catch(() => undefined);
-};
 /** an answer's chip without ⌘: into the reply box, to read first. The view goes to the end, by the box it fills (on a
  *  phone the chip sat far above it, behind the keyboard): from the tail, the hold-view keeps it there as the keyboard
  *  shortens the view */

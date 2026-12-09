@@ -8,4 +8,9 @@ export type TerminalArgs = { id: SessionId,
 /**
  * a follow-up to start it on, once the last terminal ended
  */
-prompt?: string, cols?: number, rows?: number, };
+prompt?: string, cols?: number, rows?: number, 
+/**
+ * a take over in the terminal app Settings names (General → Take over in: iTerm, Terminal, cmux, Custom…)
+ * instead of wisp's own terminal; a terminal task's CLI always runs in wisp
+ */
+app?: boolean, };

@@ -30,6 +30,7 @@ pub const KEYS_SETTING: &str = "runtime.setupAnswerSets";
 pub fn may_answer(set: &str, relay: bool, keys: &[String]) -> bool {
     set.starts_with("user:")
         || set == "box"
+        || set == "box:sandboxes"
         || (set.starts_with("plugin:") && relay)
         || ((set == "apikey" || set.starts_with("custom:")) && keys.iter().any(|k| k == set))
 }

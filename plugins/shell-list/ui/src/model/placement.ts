@@ -48,6 +48,8 @@ export interface PlacementInput {
   readonly filter: Filter;
   /** anything else the filter depends on (a predicate's inputs) */
   readonly filterKey: string;
+  /** manual task order (`runtime.taskOrder`) for Needs you, Working, Scheduled and For later */
+  readonly order?: readonly string[];
 }
 
 export interface Placement {
@@ -68,8 +70,15 @@ export function createPlacement(): Placement {
   };
   const last: { input?: PlacementInput; out?: Sections; sigs: string[]; builds: number } = { sigs: [], builds: 0 };
 
+  const sameOrder = (a: readonly string[] | undefined, b: readonly string[] | undefined): boolean => {
+    if (a === b) return true;
+    const x = a ?? [];
+    const y = b ?? [];
+    return x.length === y.length && x.every((v, i) => v === y[i]);
+  };
+
   const unchanged = (a: PlacementInput, b: PlacementInput): boolean => {
-    if (a.filterKey !== b.filterKey || a.plans !== b.plans || a.keys.length !== b.keys.length) return false;
+    if (a.filterKey !== b.filterKey || a.plans !== b.plans || a.keys.length !== b.keys.length || !sameOrder(a.order, b.order)) return false;
     for (let i = 0; i < a.keys.length; i++) {
       if (a.keys[i] !== b.keys[i]) return false;
       const row = a.rows[i];
@@ -92,7 +101,7 @@ export function createPlacement(): Placement {
     }
     last.sigs = input.rows.map(sigOf);
     last.input = input;
-    last.out = sections(all, input.filter, input.plans);
+    last.out = sections(all, input.filter, input.plans, input.order);
     last.builds++;
     return last.out;
   }) as Placement;

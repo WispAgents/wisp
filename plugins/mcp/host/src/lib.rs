@@ -100,7 +100,8 @@ pub(crate) fn extras_for(ctx: &Ctx, call: &Call) -> (Vec<Extra>, Vec<Arc<wisp_mc
                 let args = wisp_mcp_core::generated::call_args(&spec, &input, session.as_deref());
                 // the user's harness lowering a safety guard: the user's Allow in wisp first (ADR-0115); on a grid box the
                 // user's set is `box`
-                let harness = session.is_none() && (call.caller().set.starts_with("user:") || call.caller().set == "box");
+                let harness = session.is_none()
+                    && (call.caller().set.starts_with("user:") || matches!(call.caller().set.as_str(), "box" | "box:sandboxes"));
                 if let Some(e) = refused_first(&id, &spec, &args, session.is_none() && !read_only, harness && peer.is_some()) {
                     return Ok(wisp_mcp_api::ToolText { text: None, error: Some(e) });
                 }

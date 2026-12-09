@@ -3,8 +3,9 @@
 //! cargo feature of the same name, so a build drops any plugin by leaving its feature out. A name whose
 //! crate isn't in this build is skipped (and `wisp plugin` says so).
 //!   `DefaultPlugins`   everything wisp ships: `wisp` on a laptop and the desktop app
-//!   `BoxPlugins`       Default minus machines and update: a grid box (its proc is the grid's)
-//!   `HubPlugins`       Box with machines: a team's hub box, whose sandbox plugin adds the sandboxes it makes (ADR-0148)
+//!   `BoxPlugins`       Default minus machines, update and the local sandbox providers: a grid box (its proc is the grid's)
+//!   `HubPlugins`       Box with machines: a team's hub box, or a person's with `sandbox.byoc` on, whose sandbox plugin
+//!                      adds the sandboxes it makes (ADR-0148 §8, ADR-0192)
 //!   `HeadlessPlugins`  runtime, the harnesses, git, mcp: CI, `wisp mcp`, servers
 //!   `MinimalPlugins`   runtime, one harness: the smallest working wisp, and the base for tests
 use std::path::PathBuf;
@@ -19,7 +20,7 @@ pub struct Where {
     pub user_home: PathBuf,
 }
 
-pub const DEFAULT: [&str; 62] = [
+pub const DEFAULT: [&str; 65] = [
     "cli",
     "events",
     "threads",
@@ -80,14 +81,18 @@ pub const DEFAULT: [&str; 62] = [
     "sandbox-aws",
     "sandbox-gcp",
     "sandbox-azure",
+    "sandbox-vercel",
+    "sandbox-cloudflare",
+    "sandbox-sbx",
     "computer",
     "devices",
 ];
-/// A grid box serves the web frontend only (ADR-0024).
-pub const BOX_OFF: [&str; 3] = ["machines", "update", "cli"];
+/// A grid box serves the web frontend only (ADR-0024). Docker and Docker Sandboxes need the computer they run on, which a
+/// box isn't (ADR-0192: a box's destinations are cloud ones).
+pub const BOX_OFF: [&str; 5] = ["machines", "update", "cli", "sandbox-docker", "sandbox-sbx"];
 /// A team's hub box (ADR-0148 §8): a box that keeps machines, so its sandboxes are peers it reaches. People there still
 /// can't (every box and hub set denies `machines:*`); only plugins, on their own grants.
-pub const HUB_OFF: [&str; 2] = ["update", "cli"];
+pub const HUB_OFF: [&str; 4] = ["update", "cli", "sandbox-docker", "sandbox-sbx"];
 pub const HEADLESS: [&str; 18] = [
     "cli",
     "resources",
@@ -228,6 +233,12 @@ fn add(g: PluginGroup, name: &str, at: &Where) -> PluginGroup {
         "sandbox-gcp" => g.add(wisp_sandbox_gcp::GcpPlugin),
         #[cfg(feature = "sandbox-azure")]
         "sandbox-azure" => g.add(wisp_sandbox_azure::AzurePlugin),
+        #[cfg(feature = "sandbox-vercel")]
+        "sandbox-vercel" => g.add(wisp_sandbox_vercel::VercelPlugin),
+        #[cfg(feature = "sandbox-cloudflare")]
+        "sandbox-cloudflare" => g.add(wisp_sandbox_cloudflare::CloudflarePlugin),
+        #[cfg(feature = "sandbox-sbx")]
+        "sandbox-sbx" => g.add(wisp_sandbox_sbx::SbxPlugin),
         #[cfg(feature = "computer")]
         "computer" => g.add(wisp_computer::ComputerPlugin),
         #[cfg(feature = "devices")]
@@ -335,6 +346,9 @@ pub fn in_build(name: &str) -> bool {
         "sandbox-aws" => cfg!(feature = "sandbox-aws"),
         "sandbox-gcp" => cfg!(feature = "sandbox-gcp"),
         "sandbox-azure" => cfg!(feature = "sandbox-azure"),
+        "sandbox-vercel" => cfg!(feature = "sandbox-vercel"),
+        "sandbox-cloudflare" => cfg!(feature = "sandbox-cloudflare"),
+        "sandbox-sbx" => cfg!(feature = "sandbox-sbx"),
         "computer" => cfg!(feature = "computer"),
         "devices" => cfg!(feature = "devices"),
         "later" => cfg!(feature = "later"),
@@ -386,6 +400,10 @@ mod tests {
         assert!(!b.contains(&"machines") && !b.contains(&"update") && !b.contains(&"cli") && b.contains(&"runtime"));
         let h = Group::Hub.names();
         assert!(h.contains(&"machines") && h.contains(&"sandbox") && !h.contains(&"update") && !h.contains(&"cli"));
+        // a box's sandbox destinations are cloud ones: Docker and Docker Sandboxes need this computer (ADR-0192)
+        for g in [&b, &h] {
+            assert!(!g.contains(&"sandbox-docker") && !g.contains(&"sandbox-sbx") && g.contains(&"sandbox-aws"));
+        }
         assert!(HARNESSES.iter().all(|h| Group::Headless.names().contains(h)));
         assert_eq!(Group::Minimal.names(), ["cli", "resources", "settings", "runtime", "claude"]);
         for g in [Group::Box, Group::Hub, Group::Headless, Group::Minimal] {

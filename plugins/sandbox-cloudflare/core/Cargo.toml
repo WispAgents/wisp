@@ -1,0 +1,17 @@
+[package]
+name = "wisp-sandbox-cloudflare-core"
+description = "wisp.sandbox-cloudflare pure logic, sans-IO: Cloudflare API requests built (Workers scripts, Durable Objects, Containers), the router Worker it uploads, its answers read, and the router calls that start and end each sandbox (ADR-0192 §6.2)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+hmac.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+wisp-sandbox-api.workspace = true
+
+[lints]
+workspace = true
