@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.0.0-alpha.33] - 2026-12-09
+
 ### Added
 
 - **A task's Resources.** Under a task's tokens and context, a line says what it takes on this computer: memory, CPU
