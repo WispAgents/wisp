@@ -164,6 +164,10 @@ impl Repo for RepoImpl {
         let name = name.to_owned();
         guarded!(self, call, "branch_delete", |me| me.branch_delete(&name))
     }
+    fn branch_rename(&self, call: &Call, from: &str, to: &str) -> Fut<()> {
+        let (from, to) = (from.to_owned(), to.to_owned());
+        guarded!(self, call, "branch_rename", |me| me.branch_rename(&from, &to))
+    }
     fn sync_base(&self, call: &Call, base: &str) -> Fut<Synced> {
         let base = base.to_owned();
         guarded!(self, call, "sync_base", |me| me.sync_base(&base))

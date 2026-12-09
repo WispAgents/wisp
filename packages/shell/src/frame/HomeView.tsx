@@ -784,8 +784,9 @@ export function HomeView(props: { readonly onBack?: () => void }): JSX.Element {
       if (picked.length) att.add(picked);
     });
   };
-  // the repo is fetched while you type, so Send starts at once (v1 warmLaunch)
-  const warmUp = warmer(Date.now, (path) => void shell.client.commands.run(warm, { peer: home, path }).catch(() => undefined));
+  // the repo is fetched while you type, so Send starts at once (v1 warmLaunch);
+  // typed a while, it asks for the project's worktree made ahead too (ADR-0198, with worktrees.makeAhead on)
+  const warmUp = warmer(Date.now, (path, ahead) => void shell.client.commands.run(warm, { peer: home, path, ...(ahead && { ahead, mode: mode() }) }).catch(() => undefined));
   const warmIt = (): void => warmUp(worktree() && target() === home && onHome(project()) ? project()?.path : undefined);
   // no coding agent on this computer: the install strip (v1 setup.js)
   const setup = useSetup(shell, () => home, () => harnessOf(harnesses(), INSTALLABLE).logo, () => input?.focus());
