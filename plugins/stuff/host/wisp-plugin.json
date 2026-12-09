@@ -25,7 +25,11 @@
     "proc:exec{bin:explorer}"
   ],
   "requires": {},
-  "provides": {},
+  "provides": {
+    "stuff.apps": {
+      "version": "1.0.0"
+    }
+  },
   "activation": [
     "onStartup"
   ],

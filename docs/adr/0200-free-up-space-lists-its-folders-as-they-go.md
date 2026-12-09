@@ -1,4 +1,4 @@
-# ADR-0199: Free up space lists its folders as they go
+# ADR-0200: Free up space lists its folders as they go
 
 - Status: proposed
 - Date: 2026-12-09

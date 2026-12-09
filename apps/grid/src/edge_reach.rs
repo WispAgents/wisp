@@ -74,6 +74,11 @@ impl Grid {
             let token = token.to_owned();
             return self.computer_hook(req, c, &token).await;
         }
+        // a page on the computer at its own address (ADR-0199): the one-time link from the computer's address becomes
+        // that address's own sign-in, as a box's does (edge_preview.rs)
+        if preview.is_some() && req.uri().path() == "/_grid/auth" {
+            return self.preview_sign_in(&req, &owner, &c.label);
+        }
         let go = format!("/go?computer={}", c.id);
         let req = if preview.is_some() {
             req
@@ -91,26 +96,39 @@ impl Grid {
         };
         // the phone's <img> of a link its device asked for (edge_media.rs): checked after every other way in
         let signed = matches!((&who, &here, preview), (Who::Nobody, None, None)) && self.signed_media(&mut req, &c.label, &owner);
+        // nobody else signed in at a preview address: its own sign-in (a link from the computer's address), checked as a
+        // box's page checks it (a browser without one is sent for a link, a post from elsewhere is refused)
+        if let (Some(port), None) = (preview, who.credential())
+            && let Some(r) = self.preview_refused(&req, &owner, &c.label, port)?
+        {
+            return Ok(r);
+        }
+        let previewed = preview.is_some() && who.credential().is_none();
         let cred = match (who.credential(), &here) {
             (Some(c), _) => c,
             (None, Some(_)) => Credential::Cookie,
             (None, None) if signed => Credential::Device,
-            (None, None) if preview.is_none() => {
+            (None, None) if previewed => Credential::Preview,
+            (None, None) => {
                 let pq = req.uri().path_and_query().map_or("/", |p| p.as_str()).to_owned();
                 return Ok(self.sign_in_at(req.method(), req.headers(), &pq, &go));
             }
-            (None, None) => return Err(bad("Sign in first.", 401)),
         };
         if let Some(r) = no(&may(cred, if preview.is_some() { Reach::Preview } else { Reach::Computer }))
             .filter(|_| !(preview.is_some() && cred == Credential::Device))
         {
             return Ok(r);
         }
-        if !signed && here.is_none() && who.user().is_none_or(|u| u.id != c.user_id) {
+        if !signed && !previewed && here.is_none() && who.user().is_none_or(|u| u.id != c.user_id) {
             return Err(bad("That computer isn't yours.", 403));
         }
         if preview.is_none() && req.uri().path() == media_route::MEDIA && req.method() == Method::POST {
             return self.sign_media(req, &who, &c.label).await;
+        }
+        // a page on the computer at its own address: a one-time link there (the phone app's My Stuff apps, ADR-0199)
+        if preview.is_none() && req.uri().path() == "/_grid/preview" && req.method() == Method::GET {
+            let q = req.uri().query().unwrap_or_default().to_owned();
+            return self.preview_link(&q, req.headers(), &owner, cred, &c.label, false);
         }
         if cred == Credential::Cookie && self.foreign_origin(req.method(), req.headers(), &c.label) {
             return Err(bad("forbidden origin", 403));
@@ -227,7 +245,7 @@ impl Grid {
         // a page in the box at its own address: a one-time link there (edge_preview.rs)
         if req.uri().path() == "/_grid/preview" && req.method() == Method::GET {
             let q = req.uri().query().unwrap_or_default().to_owned();
-            return self.preview_link(&q, &user, cred);
+            return self.preview_link(&q, req.headers(), &user, cred, handle, true);
         }
         let mut req = req;
         bearer_has_no_origin(cred, &mut req);

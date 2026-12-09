@@ -165,4 +165,4 @@ Push, CI green on every OS, merge PR #756, release through release.yml, install 
 
 | # | Point | Status |
 |---|---|---|
-| 1 | After Remove, Free up space should show it's working and how many folders are left; three options to pick from | in PR: option C (the row expands into its folder list, ticked off as they go, *n to go · size left*, then *Freed …*), ADR-0199 |
+| 1 | After Remove, Free up space should show it's working and how many folders are left; three options to pick from | in PR: option C (the row expands into its folder list, ticked off as they go, *n to go · size left*, then *Freed …*), ADR-0200 |

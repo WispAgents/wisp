@@ -40,6 +40,14 @@ use crate::state::{Cell, Stuff};
 #[derive(Debug, Default)]
 pub struct StuffPlugin;
 
+/// `stuff.apps`: the running apps' ports, none before My Stuff has started.
+struct Running(Cell);
+impl wisp_stuff_api::commands::RunningApps for Running {
+    fn serves(&self, port: u16) -> bool {
+        self.0.get().is_some_and(|st| st.apps.serves(port))
+    }
+}
+
 impl Plugin for StuffPlugin {
     fn manifest(&self) -> Manifest {
         Manifest::embedded(include_str!("../wisp-plugin.json"))
@@ -55,6 +63,9 @@ impl Plugin for StuffPlugin {
         pane_guide::register(s);
         agent_tools::register(s, &cell);
         bundle::register(s, &cell);
+        // which loopback ports are My Stuff's apps now: the grid shows them on your phone (ADR-0199)
+        let running: Arc<dyn wisp_stuff_api::commands::RunningApps> = Arc::new(Running(cell.clone()));
+        s.provide::<wisp_stuff_api::commands::AppsService>(running);
         s.contribute(&wisp_kernel::egress::VIEWS, Arc::new(egress::View(s.ctx())) as Arc<dyn wisp_kernel::egress::RowView>);
         s.on_start(move |ctx| async move {
             let home = ctx.service::<Paths>()?.home().to_owned();

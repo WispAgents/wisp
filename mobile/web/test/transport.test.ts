@@ -184,6 +184,43 @@ test('mediaUrl: a tunnel gives its local address; the grid signs every path aske
   await assert.rejects(gt.mediaUrl?.('/api/uploads/u1', signal) ?? Promise.resolve(), /HTTP 401/);
 });
 
+// ADR-0199: a My Stuff app opened at the phone's own localhost (a blank frame). Over SSH the tunnel forwards the app's
+// port (its own origin, in the frame); through the grid, a one-time link to its preview address, for the in-app browser
+test('pageUrl: an app opens through the ssh tunnel s own forward, or the grid s preview link in the browser adr_0199', async () => {
+  const signal = new AbortController().signal;
+  const tunnel = fakeBridge();
+  tunnel.answers = [{ kind: 'ssh', port: 5003, token: 't', name: 'Studio' }];
+  const asked: [string, number][] = [];
+  tunnel.forward = async (id, port) => (asked.push([id, port]), port);
+  const st = bridgeTransport(tunnel, { id: 'studio', kind: 'ssh' }, { fetch: fakeServer().fetch });
+  assert.deepEqual(await st.pageUrl?.(47639, '/', signal), { url: 'http://127.0.0.1:47639/', open: 'frame' });
+  assert.deepEqual(asked, [['studio', 47639]]);
+  // an older native side, with no forward: says so instead of a blank frame
+  delete tunnel.forward;
+  await assert.rejects(st.pageUrl?.(47639, '/', signal) ?? Promise.resolve(), /Update the wisp app/);
+  // a machine reached through the computer (`via`): its loopback isn't this tunnel's
+  tunnel.forward = async (_id, port) => port;
+  const via = bridgeTransport(tunnel, { id: 'studio', kind: 'ssh' }, { via: '/api/peer/m1' });
+  await assert.rejects(via.pageUrl?.(47639, '/', signal) ?? Promise.resolve(), /open only on it/);
+
+  const bridge = fakeBridge();
+  bridge.answers = [{ kind: 'grid', base: 'https://studio--mo.grid.test', token: 'wgd_dev', name: 'Studio' }];
+  const srv = fakeServer();
+  const link = 'https://p47639--studio--mo.grid.test/_grid/auth?t=wgt_1&r=%2F';
+  srv.reply = (r) => (r.url.includes('/_grid/preview?') ? { status: 200, body: JSON.stringify({ url: link }) } : undefined);
+  const gt = bridgeTransport(bridge, { id: 'cloud', kind: 'grid' }, { fetch: srv.fetch });
+  assert.deepEqual(await gt.pageUrl?.(47639, '/', signal), { url: link, open: 'browser' });
+  const ask = srv.requests.find((r) => r.url.includes('/_grid/preview?'));
+  assert.equal(ask?.url, 'https://studio--mo.grid.test/_grid/preview?port=47639&path=%2F');
+  assert.equal(ask?.headers['authorization'], 'Bearer wgd_dev');
+  assert.equal(ask?.headers['accept'], 'application/json');
+  // the grid's refusal in its own words; an older grid (a redirect, no JSON) says it can't yet
+  srv.reply = (r) => (r.url.includes('/_grid/preview?') ? { status: 400, body: JSON.stringify({ error: 'No preview for that port here.' }) } : undefined);
+  await assert.rejects(gt.pageUrl?.(47639, '/', signal) ?? Promise.resolve(), /No preview for that port here/);
+  srv.reply = (r) => (r.url.includes('/_grid/preview?') ? { status: 200, body: '<html>' } : undefined);
+  await assert.rejects(gt.pageUrl?.(47639, '/', signal) ?? Promise.resolve(), /can’t show its pages here yet/);
+});
+
 // R2-08: an SSH computer that refused the phone was asked again every 15–60 s, and one never reached the same, each a
 // new SSH connect in the background. Held now: the sync's retries fail at once with the same reason until you act.
 async function down(t: ReturnType<typeof bridgeTransport>): Promise<string> {
