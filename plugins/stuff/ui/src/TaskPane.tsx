@@ -3,7 +3,8 @@
 // which task is open (wisp.context). Allow… asks for that task, Unpin takes the tab away (the panel goes to Changes).
 import { Show, createMemo, type JSX } from 'solid-js';
 import type { PluginClient } from '@wisp/client';
-import { Pane, useTasks } from './HomePanes.tsx';
+import { Pane } from './HomePanes.tsx';
+import { useTasks } from './panes/use-bridge.ts';
 import { useEntries } from './items.ts';
 import { PaneCards } from './pins.tsx';
 

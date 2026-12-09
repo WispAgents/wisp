@@ -24,6 +24,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   read back through the output pulled the sheet away, and a full-screen program's swipe did too. A swipe in a scrolled
   box, or one the terminal hands to its program, now scrolls and leaves the sheet where it is.
 
+- **Apps opened from My Stuff can use wisp, not only pinned panes.** An app that calls wisp (Agent board's tasks and
+  crew) now gets answers in My Stuff's app window on the desktop and on the phone's app screen too. Before, it waited
+  for good on its first call. Its first call you haven't allowed yet shows the same Allow card pinning does, as a
+  dialog over the app; writes still wait for your click on their card.
+- **Allowing an app no longer comes back as "Some access not allowed".** The grant reached the page masked
+  (`••••`), so the pane went on asking and refused what you had just allowed until the item was saved again.
+- **The Allow card lists what the app asks for again.** A style meant for the task view's Show all hid the
+  card's list, leaving only "Allow … to:" and the buttons.
 - **Apps in My Stuff open in the phone app.** Opening one showed a blank screen: the phone loaded the app at its own
   `localhost`. On a computer you reach over SSH the app now opens full screen through the tunnel, keeping its saved
   data between opens. On a wisp Grid computer or box it opens in the in-app browser, signed in to that app's address

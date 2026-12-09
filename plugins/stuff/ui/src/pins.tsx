@@ -6,7 +6,7 @@
 import { createEffect, on, Show, untrack, type JSX } from 'solid-js';
 import { entityKey, setSetting, type EntityKey, type PluginClient, type SettingRow } from '@wisp/client';
 import { useShell } from '@wisp/shell';
-import { AnchoredCard, AskCard, PaneCard, useSignal, type PaneSeg } from '@wisp/ui';
+import { AnchoredCard, AskCard, Dialog, PaneCard, useSignal, type PaneSeg } from '@wisp/ui';
 import { allowPane } from './commands.ts';
 import { PANE_USES, hasInvisible, isUse, showInvisible } from './panes/bridge.ts';
 import { missingOf, panesAt, runsFullAuto, withPin } from './panes/grant.ts';
@@ -40,8 +40,9 @@ export interface Pins {
   /** `anchor`: what asked (⋯ on its card): the Allow card sits by it, as in v1 */
   pin(key: EntityKey, it: Item, where: PaneWhere, items: readonly Item[], anchor?: HTMLElement): Promise<boolean>;
   unpin(it: Item, where: PaneWhere, items: readonly Item[]): Promise<void>;
-  /** the Allow card from your click (Allow… on a pane's bar); true once it's allowed */
-  allow(key: EntityKey, it: Item, task?: TaskRow | null, anchor?: HTMLElement): Promise<boolean>;
+  /** the Allow card from your click (Allow… on a pane's bar); true once it's allowed. `over`: the app asking is open in
+   *  a dialog (My Stuff's app window, the phone's app screen), so the card opens as a dialog over that one */
+  allow(key: EntityKey, it: Item, task?: TaskRow | null, anchor?: HTMLElement, over?: boolean): Promise<boolean>;
 }
 
 /** Call inside a component: the pins follow the setting (a Solid signal over the store's row). */
@@ -56,13 +57,13 @@ export function pinsOf(c: PluginClient): Pins {
     return typeof v === 'string' ? v : '';
   };
   const setValue = (v: string): Promise<void> => c.run(setSetting, { peer: c.home, key: PANES_KEY, value: v }).then(() => undefined);
-  const ask = (head: string, lines: readonly string[], risky: boolean, ok: string, alt?: string, anchor?: HTMLElement): Promise<'ok' | 'alt' | false> =>
-    new Promise((done) => st.setModal({ kind: 'allow', head, lines, risky, ok, ...(alt && { alt }), ...(anchor && { anchor }), done: (a) => (st.setModal(undefined), done(a)) }));
+  const ask = (head: string, lines: readonly string[], risky: boolean, ok: string, alt?: string, anchor?: HTMLElement, over?: boolean): Promise<'ok' | 'alt' | false> =>
+    new Promise((done) => st.setModal({ kind: 'allow', head, lines, risky, ok, ...(alt && { alt }), ...(anchor && { anchor }), ...(over && { over }), done: (a) => (st.setModal(undefined), done(a)) }));
   const fullAuto = (it: Item, task: TaskRow | null | undefined): TaskRow | undefined => {
     const from = it.from?.session ? (c.entities.peek<TaskRow>('session', `${c.home}:${it.from.session}` as EntityKey) as TaskRow | undefined) : undefined;
     return [task ?? undefined, from].find((s) => runsFullAuto(s as never));
   };
-  const allow = async (key: EntityKey, it: Item, task?: TaskRow | null, pinning?: PaneWhere, anchor?: HTMLElement): Promise<boolean> => {
+  const allow = async (key: EntityKey, it: Item, task?: TaskRow | null, pinning?: PaneWhere, anchor?: HTMLElement, over?: boolean): Promise<boolean> => {
     const want = (it.uses ?? []).filter(isUse);
     if (!want.length) return true;
     const run = fullAuto(it, task);
@@ -78,6 +79,7 @@ export function pinsOf(c: PluginClient): Pins {
       pinning ? say('stuff.pane.allowAndPin') : say('stuff.pane.allowOk'),
       pinning ? say('stuff.pane.pinWithout') : undefined,
       anchor,
+      over,
     );
     if (!answer) return false;
     if (answer === 'alt') return true;
@@ -105,7 +107,7 @@ export function pinsOf(c: PluginClient): Pins {
         () => void shell.toast.show(say('stuff.pane.unpinnedToast', { name: it.title })),
         () => undefined,
       ),
-    allow: (key, it, task, anchor) => allow(key, it, task, undefined, anchor),
+    allow: (key, it, task, anchor, over) => allow(key, it, task, undefined, anchor, over),
   };
   return pins;
 }
@@ -133,20 +135,31 @@ export function PaneCards(props: { readonly client: PluginClient }): JSX.Element
         const x = m();
         // v1 panes.js allowApp → ask(): the card by what asked (⋯ on the card, Allow… on a pane's bar), near the top
         // when nothing did; Escape or a click elsewhere is Cancel
-        if (x.kind === 'allow')
-          return (
+        if (x.kind === 'allow') {
+          const card = (
+            <AskCard
+              boxed={x.over === true}
+              question={x.head}
+              more={[...x.lines.map((l) => `• ${l}`), '', `${say('stuff.pane.allowFoot')}${x.risky ? ` ${say('stuff.pane.allowRisk')}` : ''} ${say('stuff.pane.allowBack')}`]}
+              actions={[
+                { label: say('stuff.pane.cancel'), onClick: () => x.done(false) },
+                ...(x.alt ? [{ label: x.alt, onClick: () => x.done('alt') }] : []),
+                { label: x.ok, primary: true, onClick: () => x.done('ok') },
+              ]}
+            />
+          );
+          // over an app open in a dialog: a dialog of its own on top (a card beside it would be "outside" that dialog,
+          // which closes on a press outside and keeps the focus in)
+          return x.over ? (
+            <Dialog open bare role="alertdialog" size="sm" title={x.head} part="stuff.allow" onOpenChange={(o) => !o && x.done(false)}>
+              {card}
+            </Dialog>
+          ) : (
             <AnchoredCard anchor={x.anchor} align="end" size="ask" role="alertdialog" label={x.head} part="stuff.allow" onClose={() => x.done(false)}>
-              <AskCard
-                question={x.head}
-                more={[...x.lines.map((l) => `• ${l}`), '', `${say('stuff.pane.allowFoot')}${x.risky ? ` ${say('stuff.pane.allowRisk')}` : ''} ${say('stuff.pane.allowBack')}`]}
-                actions={[
-                  { label: say('stuff.pane.cancel'), onClick: () => x.done(false) },
-                  ...(x.alt ? [{ label: x.alt, onClick: () => x.done('alt') }] : []),
-                  { label: x.ok, primary: true, onClick: () => x.done('ok') },
-                ]}
-              />
+              {card}
             </AnchoredCard>
           );
+        }
         // v1 pane-card.js: what a pane wrote, marked where a character doesn't print; Send waits a moment, Cancel has the focus
         const n = [...x.prompt].length;
         const hidden = [...x.prompt].filter(hasInvisible).length;
