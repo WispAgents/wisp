@@ -642,6 +642,15 @@ impl Command for Save {
 pub struct WarmArgs {
     /// a project of yours, by its folder
     pub path: String,
+    /// the draft has been typed a while (New task, ~1.5 s): with `worktrees.makeAhead` on, the project also gets a
+    /// worktree made ahead for its Send to take (ADR-0198). Additive (2026-12-09).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub ahead: bool,
+    /// the permission mode New task will send with (the setup hold depends on it, `auto` runs it at once)
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[ts(as = "Option<String>", optional)]
+    pub mode: String,
 }
 
 #[derive(Debug)]

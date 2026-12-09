@@ -66,6 +66,8 @@ pub const PERMISSIONS: &[(&str, &str)] = &[
     ("push", "git:push"),
     ("catch_up", "git:commit"),
     ("branch_delete", "git:branch.delete"),
+    // a worktree made ahead takes its task's branch name (ADR-0198): part of making a worktree
+    ("branch_rename", "git:worktree.add"),
     ("sync_base", "git:merge.ff"),
     ("snapshot", "git:snapshot"),
     ("patch", "git:snapshot"),
@@ -176,6 +178,12 @@ pub trait Repo: Send + Sync + std::fmt::Debug + 'static {
     }
     /// Deletes a local branch: true when it went.
     fn branch_delete(&self, call: &Call, name: &str) -> Fut<bool>;
+    /// Renames a local branch (`branch -m`), checked out in a worktree or not (a worktree made ahead gets its task's
+    /// name, ADR-0198). Additive (2026-12-09): a repo without it refuses, and the caller makes a fresh one instead.
+    fn branch_rename(&self, call: &Call, from: &str, to: &str) -> Fut<()> {
+        let _ = (call, from, to);
+        Box::pin(async { Err(wisp_kernel::WireError::invalid("this repo can't rename a branch")) })
+    }
     /// Fast-forwards the user's `base` to origin's, never anything more invasive (edge case Git 8).
     fn sync_base(&self, call: &Call, base: &str) -> Fut<Synced>;
     /// The folder as it is, as a commit on top of HEAD no branch points at (untracked included).
