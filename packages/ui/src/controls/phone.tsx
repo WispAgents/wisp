@@ -37,6 +37,8 @@ import { markGesture } from '../gestures/use.ts';
 import { pressTimers, type Schedule } from '../gestures/press-scope.ts';
 import '../css/menu-sheet.css';
 import '../css/platform/android-scrim.css';
+import '../css/platform/android-sheet-full.css';
+import '../css/platform/ios-sheet-full.css';
 import { leave, leavesOnCleanup } from '../motion/leave.ts';
 export { sheetFirstFocus } from '../core/focus-settled.ts';
 

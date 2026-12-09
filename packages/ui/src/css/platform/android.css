@@ -1728,9 +1728,6 @@
     position: fixed; left: 0; right: 0; bottom: var(--k-kb, var(--space-0)); z-index: var(--z-toast);
     padding: var(--space-2) var(--inset); background: var(--surface-c1); border-top: var(--hairline) solid var(--outline-var);
   }
-  /* the row floats while the terminal has the focus, the keyboard hidden too: the terminal keeps its height free at its
-     bottom, so the row never covers the prompt's line (owner 2026-12-09, full screen) */
-  :root[data-platform='android'] [data-kit='term'][data-touch][data-focused] { padding-bottom: calc(var(--size-control-lg) + 2 * var(--space-2) + var(--hairline)); }
 
   /* New task's setup (option D, owner 2026-12-03; design/mobile.md §New task): the project, the agent, where it runs
      and Delegate as a short list in the sheet its title opens (HIG's grouped rows, M3 list items), a row each saying
@@ -1835,16 +1832,6 @@
   /* QA r8 #1: the tabs have the whole row, so no name is cut at 320 px: the panel's ⋯ (where the work is: copy it, open
      it elsewhere) sits at the sheet's top corner, in its grabber's 48 dp row (22 dp above and below the handle) */
   :root[data-platform='android'] [data-part~='phone.side.sheet'] [data-part~='side.head'] > [data-part='panel.place.more.trigger'] { position: absolute; top: var(--space-0); right: var(--space-2); }
-  /* full (owner 2026-12-09): a sheet dragged up past its last size fills the screen, square, under the status bar; the
-     grabber gives way to the sheet's own head: its ✕ first, then the title, in the grabber's row (where the panel's ⋯
-     sits), so the way out is where a full-screen page keeps it. A drag down steps back to the sheet's first size. */
-  :root[data-platform='android'] [data-kit='dialog-positioner'][data-full] { padding: var(--space-0); }
-  :root[data-platform='android'] [data-kit='dialog-positioner'][data-full] > [data-kit='sheet'][data-detent='full'] { width: 100%; height: 100dvh; max-height: 100dvh; padding-top: var(--safe-top); border-radius: var(--space-0); }
-  :root[data-platform='android'] [data-kit='dialog-positioner'][data-full] > [data-kit='sheet'][data-detent='full'] > [data-kit='sheet-handle'] { display: none; }
-  :root[data-platform='android'] [data-kit='dialog-positioner'][data-full] > [data-kit='sheet'][data-detent='full'] > [data-kit='dialog-head'] {
-    display: flex; flex: none; justify-content: flex-start; gap: var(--space-2); min-height: var(--tap-min); margin: var(--space-0); padding: var(--space-0) var(--space-2);
-  }
-  :root[data-platform='android'] [data-kit='dialog-positioner'][data-full] > [data-kit='sheet'][data-detent='full'] > [data-kit='dialog-head'] > [data-kit='icon-button'] { order: -1; min-width: var(--tap-min); min-height: var(--tap-min); margin: var(--space-0); }
   :root[data-platform='android'] [data-part~='phone.side.sheet'] [data-part~='side.head'] [data-kit='icon-button'],
   :root[data-platform='android'] [data-part~='phone.side.sheet'] [data-part~='side.head'] button[aria-haspopup] { min-width: var(--tap-min); min-height: var(--tap-min); }
   /* The task's PR card (PrStrip / ShipRun): single card padding, compact row with 48 dp touch height (no double 16 dp
