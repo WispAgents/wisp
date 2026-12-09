@@ -139,6 +139,15 @@ pub struct SeedArgs {
     #[serde(default)]
     #[ts(as = "Option<String>", optional)]
     pub author_email: String,
+    /// the bundle holds only the commits the origin lacks: clone the origin, add the bundle, check out the head. A
+    /// sandbox that can't reach the origin fails the seed, and the whole project is sent instead
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub thin: bool,
+    /// the commit to check out (a thin seed)
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[ts(as = "Option<String>", optional)]
+    pub head: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

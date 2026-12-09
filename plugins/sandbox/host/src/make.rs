@@ -133,29 +133,89 @@ async fn route_up<C: Command>(ctx: &Ctx, call: &Call, machine: &str, args: C::Ar
     }
 }
 
+/// Folders whose origin a sandbox couldn't clone (a private repo, a host it can't reach), for as long as this wisp
+/// runs: their projects go whole from then on, packed while the sandbox boots, with no thin try first (ADR-0197).
+static WHOLE: std::sync::Mutex<std::collections::BTreeSet<String>> = std::sync::Mutex::new(std::collections::BTreeSet::new());
+
+fn goes_thin(cwd: &str) -> bool {
+    !WHOLE.lock().unwrap_or_else(std::sync::PoisonError::into_inner).contains(cwd)
+}
+
+fn goes_whole(cwd: &str) {
+    WHOLE.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(cwd.to_owned());
+}
+
+/// A seed's upload key (`~/.sandbox/incoming/<key>.*` there).
+pub(crate) fn seed_key() -> String {
+    format!("seed-{}", wisp_kernel::ids::uuid7())
+}
+
+/// The project packed under `key` while the sandbox boots (ADR-0197): the send after it only uploads. A pack that
+/// fails here is made again by the send, which says why.
+pub(crate) async fn prepare(ctx: &Ctx, call: &Call, cwd: Option<&str>, key: &str) {
+    if let Some(c) = cwd.filter(|c| !c.is_empty()) {
+        calls::warn("machines.send (prepare)", calls::send(ctx, call, "", c, key, goes_thin(c), true).await);
+    }
+}
+
+fn seed_args(c: &str, apart: bool, key: &str, sent: wisp_machines_api::Sent) -> api::SeedArgs {
+    api::SeedArgs {
+        name: if apart { core::seed_folder(c, key) } else { core::name_of(c) },
+        key: sent.key,
+        branch: sent.branch,
+        origin: sent.origin,
+        author_name: sent.author_name,
+        author_email: sent.author_email,
+        thin: sent.thin,
+        head: if sent.thin { sent.head } else { String::new() },
+        ..api::SeedArgs::default()
+    }
+}
+
 /// The project in, there: its folder in the sandbox (an empty `~/code/scratch` when there's none), and how its
 /// `.wisp/sandbox.sh` went when it ran. `apart`: a folder of this seed's own (a crew member's sandbox, whose jobs run
-/// side by side), else `~/code/<name>`.
-async fn seed(ctx: &Ctx, call: &Call, machine: &str, cwd: Option<&str>, apart: bool) -> Result<(String, Option<api::SetupRun>)> {
+/// side by side), else `~/code/<name>`. `key`: the upload packed ahead under it ([`prepare`]), if any.
+///
+/// The project goes thin first (ADR-0197): the sandbox clones its origin and takes only what the origin lacks (this
+/// repo: 4.8 KB instead of a 258 MB bundle of every ref that took 51 s to pack). A sandbox that can't (a private
+/// origin, an older wisp) fails that seed, and the project goes whole (HEAD and its branch), as it does from then on.
+async fn seed(
+    ctx: &Ctx,
+    call: &Call,
+    machine: &str,
+    cwd: Option<&str>,
+    apart: bool,
+    key: Option<String>,
+) -> Result<(String, Option<api::SetupRun>)> {
     let args = match cwd.filter(|c| !c.is_empty()) {
-        // the project goes raw (`machines.send`, every ref and what isn't committed), never inside a sync message
-        // (2 MB at most): only the seed's own args go through `machines.route`
+        // the project goes raw (`machines.send`), never inside a sync message (2 MB at most): only the seed's own
+        // args go through `machines.route`
         Some(c) => {
-            let key = format!("seed-{}", wisp_kernel::ids::uuid7());
-            let sent = calls::send(ctx, call, machine, c, &key).await?;
-            api::SeedArgs {
-                name: if apart { core::seed_folder(c, &key) } else { core::name_of(c) },
-                key: sent.key,
-                branch: sent.branch,
-                origin: sent.origin,
-                author_name: sent.author_name,
-                author_email: sent.author_email,
-                ..api::SeedArgs::default()
+            let key = key.unwrap_or_else(seed_key);
+            let sent = calls::send(ctx, call, machine, c, &key, goes_thin(c), false).await?;
+            let thin = sent.thin;
+            let args = seed_args(c, apart, &key, sent);
+            if thin {
+                match route_up::<api::Seed>(ctx, call, machine, args).await {
+                    Ok(out) => return seeded(out),
+                    Err(e) => {
+                        tracing::info!(error = %e.message, "sandbox: a thin seed failed: the project goes whole");
+                        goes_whole(c);
+                        let key = seed_key();
+                        let sent = calls::send(ctx, call, machine, c, &key, false, false).await?;
+                        seed_args(c, apart, &key, sent)
+                    }
+                }
+            } else {
+                args
             }
         }
         None => api::SeedArgs { name: "scratch".into(), ..api::SeedArgs::default() },
     };
-    let out = route_up::<api::Seed>(ctx, call, machine, args).await?;
+    seeded(route_up::<api::Seed>(ctx, call, machine, args).await?)
+}
+
+fn seeded(out: api::Seeded) -> Result<(String, Option<api::SetupRun>)> {
     if out.cwd.is_empty() {
         return Err(WireError::internal("the sandbox took the project but didn't say where"));
     }
@@ -171,14 +231,19 @@ pub(crate) async fn place(ctx: &Ctx, call: &Call, a: &api::PlaceArgs) -> Result<
     // a member's own sandbox runs their jobs side by side: each seed in a folder of its own
     let apart = matches!(owner, Owner::Member { .. });
     if let Some(h) = core::reusable(&held(ctx, call).await, &owner) {
-        let peer = wait_up(ctx, call, &h.machine).await?;
-        let (cwd, setup) = seed(ctx, call, &h.machine, a.cwd.as_deref(), apart).await?;
+        let key = seed_key();
+        let ((), peer) = futures::join!(prepare(ctx, call, a.cwd.as_deref(), &key), wait_up(ctx, call, &h.machine));
+        let peer = peer?;
+        let (cwd, setup) = seed(ctx, call, &h.machine, a.cwd.as_deref(), apart, Some(key)).await?;
         note_cwd(ctx, call, &h.machine, &cwd).await;
         return Ok(api::Placed { machine: h.machine.clone(), peer, sandbox: h.sandbox.clone(), cwd, made: false, setup });
     }
     let name = a.cwd.as_deref().map_or_else(|| "work".to_owned(), core::name_of);
-    let (machine, peer, sandbox) = make(ctx, call, &owner, &name).await?;
-    match seed(ctx, call, &machine, a.cwd.as_deref(), apart).await {
+    // packed while the sandbox is made and boots (~25 s cold), not after
+    let key = seed_key();
+    let ((), made) = futures::join!(prepare(ctx, call, a.cwd.as_deref(), &key), make(ctx, call, &owner, &name));
+    let (machine, peer, sandbox) = made?;
+    match seed(ctx, call, &machine, a.cwd.as_deref(), apart, Some(key)).await {
         Ok((cwd, setup)) => {
             note_cwd(ctx, call, &machine, &cwd).await;
             Ok(api::Placed { machine, peer, sandbox, cwd, made: true, setup })
@@ -308,31 +373,37 @@ pub(crate) async fn launch_with(ctx: &Ctx, call: &Call, a: &api::LaunchArgs, ste
         .filter(|t| !t.trim().is_empty())
         .unwrap_or_else(|| a.prompt.lines().next().unwrap_or("task").chars().take(40).collect());
     let pending = Owner::Pending { pending: now(ctx) };
-    step(Step::Make).await;
-    let made = calls::grid_new(ctx, call, &name).await?;
-    let (machine, sandbox) = (made.machine, made.id);
-    if machine.is_empty() {
-        return Err(WireError::internal("the sandbox was made but no machine here keeps it"));
-    }
-    if !made_fn(&machine, &sandbox) {
-        drop_one(ctx, call, &machine, &sandbox).await;
-        return Err(WireError::conflict("The launch was cancelled."));
-    }
-    if let Err(e) = set_owner(ctx, call, &machine, &pending).await {
-        // no owner, nothing would ever drop it
-        drop_one(ctx, call, &machine, &sandbox).await;
-        return Err(e);
-    }
-    step(Step::Wake).await;
-    let peer = match wait_up(ctx, call, &machine).await {
-        Ok(p) => p,
-        Err(e) => {
+    // the project is packed while the sandbox is made and boots (~25 s cold), not after it (ADR-0197)
+    let key = seed_key();
+    let boot = async {
+        step(Step::Make).await;
+        let made = calls::grid_new(ctx, call, &name).await?;
+        let (machine, sandbox) = (made.machine, made.id);
+        if machine.is_empty() {
+            return Err(WireError::internal("the sandbox was made but no machine here keeps it"));
+        }
+        if !made_fn(&machine, &sandbox) {
+            drop_one(ctx, call, &machine, &sandbox).await;
+            return Err(WireError::conflict("The launch was cancelled."));
+        }
+        if let Err(e) = set_owner(ctx, call, &machine, &pending).await {
+            // no owner, nothing would ever drop it
             drop_one(ctx, call, &machine, &sandbox).await;
             return Err(e);
         }
+        step(Step::Wake).await;
+        match wait_up(ctx, call, &machine).await {
+            Ok(peer) => Ok((machine, sandbox, peer)),
+            Err(e) => {
+                drop_one(ctx, call, &machine, &sandbox).await;
+                Err(e)
+            }
+        }
     };
+    let ((), booted) = futures::join!(prepare(ctx, call, a.cwd.as_deref(), &key), boot);
+    let (machine, sandbox, peer) = booted?;
     step(Step::Copy).await;
-    let (cwd, setup) = match seed(ctx, call, &machine, a.cwd.as_deref(), false).await {
+    let (cwd, setup) = match seed(ctx, call, &machine, a.cwd.as_deref(), false, Some(key)).await {
         Ok(c) => c,
         Err(e) => {
             drop_one(ctx, call, &machine, &sandbox).await;

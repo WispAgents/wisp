@@ -78,6 +78,22 @@ pub fn pack_commands(bundle: &str, branch: &str, all: bool) -> Vec<Vec<String>> 
     vec![b]
 }
 
+/// `git` args that pack only what `origin` lacks into `bundle` (ADR-0197): HEAD and its branch, minus every commit a
+/// remote-tracking ref of `origin` reaches. Git refuses to write an empty bundle: then `origin` has it all.
+pub fn thin_pack_commands(bundle: &str, branch: &str) -> Vec<String> {
+    let mut b = vec!["bundle".to_owned(), "create".to_owned(), bundle.to_owned(), "HEAD".to_owned()];
+    if !branch.is_empty() {
+        b.push(branch.to_owned());
+    }
+    b.extend(["--not".to_owned(), "--remotes=origin".to_owned()]);
+    b
+}
+
+/// Whether git's refusal of a bundle says it would be empty (everything is on `origin` already).
+pub fn empty_bundle(said: &str) -> bool {
+    said.contains("empty bundle")
+}
+
 /// Whether `to` may take a `machines.send`: a route prefix of plain segments (`/sandbox/seed`), never the sync
 /// stream or the command route.
 pub fn send_route_ok(to: &str) -> bool {
@@ -325,6 +341,10 @@ mod tests {
         assert_eq!(c[1][5], "fix");
         assert_eq!(pack_commands("/b", "fix", false)[0], ["bundle", "create", "/b", "HEAD", "fix"]);
         assert_eq!(pack_commands("/b", "fix", true)[0], ["bundle", "create", "/b", "--all"]);
+        assert_eq!(thin_pack_commands("/b", "fix"), ["bundle", "create", "/b", "HEAD", "fix", "--not", "--remotes=origin"]);
+        assert_eq!(thin_pack_commands("/b", ""), ["bundle", "create", "/b", "HEAD", "--not", "--remotes=origin"]);
+        assert!(empty_bundle("fatal: Refusing to create empty bundle."));
+        assert!(!empty_bundle("fatal: bad revision 'HEAD'"));
         assert_eq!(files_in("diff --git a/x b/x\n+1\ndiff --git a/y b/y\n"), 2);
     }
 
