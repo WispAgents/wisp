@@ -2,6 +2,7 @@
 import { lazy } from 'solid-js';
 import { drawnLater } from '@wisp/ui';
 import { defineExtension, type PluginUiDef } from '@wisp/shell';
+import { parsePageParams } from './arrival.ts';
 import { parseShareParams } from './share/params.ts';
 import catalogue from './i18n/en.json' with { type: 'json' };
 
@@ -9,7 +10,7 @@ const ui: PluginUiDef = {
   id: 'wisp.stuff',
   catalogue,
   views: [
-    { kind: 'stuff.page', slot: 'main', parse: () => null, component: lazy(() => import('./StuffPage.tsx')) as never, title: () => 'My Stuff' },
+    { kind: 'stuff.page', slot: 'main', parse: parsePageParams, component: lazy(() => import('./StuffPage.tsx')) as never, title: () => 'My Stuff' },
     // Share… a task (v1 share.js shareTask): from its row menu
     {
       kind: 'stuff.share',
