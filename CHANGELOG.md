@@ -26,6 +26,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Start a sandboxed task from your phone.** `/sandbox …` on a computer the phone reaches makes the sandbox on that
   computer's destinations (or its grid), and the task now lists under that computer with the Sandbox pill and opens
   there. Before, it opened on "This task isn't here" and never showed in the list (ADR-0192).
+- **Sandboxes from your wisp Cloud box (off by default).** With `sandbox.byoc` on in your cloud wisp, it makes grid
+  and cloud-destination sandboxes and keeps them, so the phone starts and opens sandboxed tasks there as on a
+  computer. Turning the switch restarts the cloud wisp once (a few seconds). Docker destinations stay on computers.
 - **Sandbox destinations in Settings and New task (off by default).** Settings → Sandboxes has the *Sandboxes on your
   own accounts* switch (Settings' search finds it there), and with it on lists where sandboxes run
   (Set up, Test, Make default, Remove), Add destination walks through a provider and its setup, and New task's Run on

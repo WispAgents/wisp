@@ -35,6 +35,7 @@ mod mcp_tasks;
 mod mention_cli;
 mod notes_cli;
 mod offload_cli;
+mod own_box;
 mod plugin_cmd;
 mod presets;
 mod repo_cli;
@@ -1562,7 +1563,12 @@ pub(crate) async fn serve_here(home: &Path, port: u16, host: Option<&str>, open:
     if open {
         serve::open_url(&format!("{url}{}", path.unwrap_or("/")));
     }
+    let restart = r.restart.clone();
     serve::until_signal(r).await;
+    // a person's box whose `sandbox.byoc` changed: stopped cleanly, it asks the grid to start it again (own_box)
+    if restart.load(std::sync::atomic::Ordering::SeqCst) {
+        std::process::exit(own_box::RESTART_EXIT);
+    }
     Ok(())
 }
 
