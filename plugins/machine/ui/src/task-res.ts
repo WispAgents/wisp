@@ -4,6 +4,7 @@
 
 import type { FolderUse, Leftover, MachineSnapshot, TaskProc, TaskUse } from './types.ts';
 import { pctText, size, type T } from './view.ts';
+import './i18n/lazy.ts';
 
 export interface TaskRes {
   /** its run's tree, while it runs */
