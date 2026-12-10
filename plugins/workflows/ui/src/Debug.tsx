@@ -7,7 +7,7 @@
 
 import { For, Show, createMemo, createResource, createSignal, type JSX } from 'solid-js';
 import type { EntityKey, PluginClient } from '@wisp/client';
-import { Box, Button, Callout, Inline, Pill, Select, Skeleton, Stack, Text, TimeBars, Wrap } from '@wisp/ui';
+import { Box, Button, Callout, Inline, Pill, Select, Skeleton, Stack, Tabs, Text, TimeBars, Wrap } from '@wisp/ui';
 import { t } from './i18n.ts';
 import {
   askAgent,
@@ -99,17 +99,13 @@ export default function Debug(props: DebugProps): JSX.Element {
   return (
     <Stack gap="0" grow part="workflows.debug">
       <Box padX="4" padY="2">
-        {/* three pressed buttons, not the kit's Zag Tabs: Tabs here split Zag's shared helpers into chunks of their own,
-            whose names in the first screen's preload list put the phone's first screen over its budget (ADR-0011) */}
-        <Inline gap="1" part="workflows.debug.tabs" role="group" aria-label={t('wisp.workflows.debug.title')}>
-          <For each={TABS}>
-            {(v) => (
-              <Button size="sm" variant="ghost" pressed={tab() === v} onClick={() => setTab(v)} part={`workflows.debug.tab.${v}`}>
-                {t(`wisp.workflows.debug.${v}`)}
-              </Button>
-            )}
-          </For>
-        </Inline>
+        <Tabs
+          part="workflows.debug.tabs"
+          aria-label={t('wisp.workflows.debug.title')}
+          value={tab()}
+          onChange={(v) => setTab(v as Tab)}
+          items={TABS.map((v) => ({ value: v, label: t(`wisp.workflows.debug.${v}`) }))}
+        />
       </Box>
       <Box pad="4">
         <Show when={tab() === 'why'}>
@@ -253,9 +249,11 @@ function StepFacts(props: { readonly s: Inspected; readonly open: (task: string)
     {
       label: t('wisp.workflows.debug.state'),
       value: (
-        <Pill tone={toneOf(s().state)} dot>
-          {s().state}
-        </Pill>
+        <Inline>
+          <Pill tone={toneOf(s().state)} dot>
+            {s().state}
+          </Pill>
+        </Inline>
       ),
     },
     ...(s().why
@@ -345,9 +343,11 @@ function StepFacts(props: { readonly s: Inspected; readonly open: (task: string)
           {
             label: t('wisp.workflows.debug.task'),
             value: (
-              <Button size="xs" variant="link" onClick={() => props.open(s().task ?? '')}>
-                {t('wisp.workflows.debug.openTask')}
-              </Button>
+              <Inline>
+                <Button size="xs" variant="link" onClick={() => props.open(s().task ?? '')}>
+                  {t('wisp.workflows.debug.openTask')}
+                </Button>
+              </Inline>
             ),
           },
         ]

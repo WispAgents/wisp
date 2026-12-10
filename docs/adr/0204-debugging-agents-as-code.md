@@ -211,13 +211,16 @@ workflows.stop
 ## The UI
 
 Mocks first (D-0056, `design/mockups/workflow-debug.html`); the owner picked **B** (2026-12-10): a **Debug** button in
-the run board's head opens a panel beside the board (`Split`; a `Sheet` where the shell stacks, a phone) with three
+the run board's head opens a panel beside the board (the kit's new `SideBySide`, at the side panel's width; a `Sheet` where the shell stacks, a phone) with three
 tabs over the same reads: *Why* (`workflows.why`: what happened, the likely cause, each step's line and *Inspect*),
 *Timeline* (`workflows.timeline` as the kit's new `TimeBars`: each step's wait then work on one axis, the critical path
 in the accent) and *Step* (`workflows.inspect`: reads, readers, the prompt sent, *Rerun from*). *Ask an agent* is
 *Debug this run*: `runtime.create` in the run's folder with its agent, told to read the run with `workflows_why` …
 and propose a fix without applying it. A factory run's band menu has *History* (`factory.why`). The panel, `TimeBars`
-and History load with `import()` when first opened (ADR-0011).
+and History load with `import()` when first opened (ADR-0011). Not the kit's `Split` for the panel: Split is Zag's splitter,
+and a new lazy user of it split Zag's shared helpers (`timers`, `mutation-observer`) into chunks of their own, whose
+names in the entry's preload list put the phone's first screen over its budget in CI; `SideBySide` has no grip (mock B
+had none). The step facts are plain label-over-value rows for the same reason (`Facts` became a chunk of its own).
 
 ## Consequences
 

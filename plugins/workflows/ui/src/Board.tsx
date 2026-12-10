@@ -8,7 +8,7 @@
 import { For, Show, createMemo, createSignal, lazy, type JSX } from 'solid-js';
 import type { EntityKey, PluginClient } from '@wisp/client';
 import { useShell } from '@wisp/shell';
-import { Box, Button, Dialog, Inline, Meter, Pill, RunBoard, Scroll, Sheet, Split, Stack, TaskHead, Text, useSignal, type HeadAction } from '@wisp/ui';
+import { Box, Button, Dialog, Inline, Meter, Pill, RunBoard, Scroll, Sheet, SideBySide, Stack, TaskHead, Text, useSignal, type HeadAction } from '@wisp/ui';
 import { t } from './i18n.ts';
 import { asFormula, lanes, line, live, phaseNow, pill, share } from './model.ts';
 import { current, editRun, openTask, saveWorkflow, savedName, stopRun, useNow, useRuns } from './use.ts';
@@ -149,7 +149,7 @@ export default function Board(props: { readonly client: PluginClient; readonly p
         bar={bar()}
       />
       <Show when={debugging() && shown() && !stacked()} fallback={body()}>
-        <Split part="workflows.split" start={body()} end={panel()} defaultSize={60} min={35} max={80} startLabel={t('wisp.workflows.boardTitle')} />
+        <SideBySide part="workflows.split" main={body()} side={panel()} sideLabel={t('wisp.workflows.debug.title')} />
       </Show>
       <Show when={debugging() && shown() && stacked()}>
         <Sheet open title={t('wisp.workflows.debug.title')} onOpenChange={(o) => !o && setDebugging(false)} part="workflows.debugSheet">
