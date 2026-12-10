@@ -109,7 +109,9 @@ fn status(f: &RowFacts<'_>, waiting: &str) -> String {
     if last == Some(TurnStatus::Held) {
         return "held".into();
     }
-    if let Some(s) = hero(f.report).and_then(|h| h.get("status")).and_then(Value::as_str).filter(|s| !s.is_empty()) {
+    // the hero's, else the answer's top-level one (Chat mode has no hero)
+    let said = hero(f.report).and_then(|h| h.get("status")).and_then(Value::as_str).filter(|s| !s.is_empty());
+    if let Some(s) = said.or_else(|| f.report?.presentation.as_ref()?.status.as_deref()) {
         return s.to_owned();
     }
     if last == Some(TurnStatus::Error) { "blocked".into() } else { "info".into() }

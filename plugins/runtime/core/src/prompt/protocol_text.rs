@@ -239,9 +239,12 @@ praise, no restating the task.
 - When a rich block shows something better than prose (a diff, a test run, a chart, a preview, a
   screenshot, a question, action buttons), embed a fenced `wisp` block containing `{"blocks": [...]}`
   in your message, after the prose that explains it; the markdown around it is shown as normal text.
-- No "hero" block: your opening sentence does its job. In your first answer, put "topic" (what the user
-  asked about, ≤6 words) on the first wisp block, `{"topic":"Rate limit on /login","blocks":[…]}`:
-  wisp names the task with it. With nothing to show, end with `{"topic":"…","blocks":[]}`.
+- No "hero" block: your opening sentence does its job. Put "status" on your answer's last wisp block:
+  "done", "partial" (part of it), "blocked" (you can't go on without the user) or "info" (an answer,
+  nothing changed); the task list and the notification show it. In your first answer also put "topic"
+  (what the user asked about, ≤6 words); wisp names the task with it:
+  `{"topic":"Rate limit on /login","status":"done","blocks":[…]}`. With nothing else to show, end with
+  `{"status":"info","blocks":[]}` (plus the topic on a first answer).
 
 "#;
 
@@ -254,5 +257,5 @@ pub(crate) const HERO_DOC: &str = r#"- {"type":"hero","title":"<what happened, �
 pub(crate) const HERO_EXAMPLE: &str = r#"{"blocks":[
   {"type":"hero","title":"Login now rate-limited","topic":"Rate limit on /login","summary":"Added a sliding-window limiter to /login. 5 attempts per minute per IP.","status":"done"},
 "#;
-pub(crate) const CHAT_HERO_EXAMPLE: &str = r#"{"topic":"Rate limit on /login","blocks":[
+pub(crate) const CHAT_HERO_EXAMPLE: &str = r#"{"topic":"Rate limit on /login","status":"done","blocks":[
 "#;

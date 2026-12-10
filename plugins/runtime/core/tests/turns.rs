@@ -181,6 +181,11 @@ fn a_regenerated_title_is_the_answers_first_line_cleaned() {
     assert_eq!(land::retitle_answer("“v1.2 release”").as_deref(), Some("v1.2 release"));
     assert_eq!(land::retitle_answer(" \n \"\" \n"), None);
     assert_eq!(land::retitle_answer(&"y".repeat(90)).unwrap().chars().count(), 64);
+    // a harness that said its failure as its answer, or wrote a sentence: no title (an error read as a task's title)
+    assert_eq!(land::retitle_answer("cursor-acp error: Error: Authentication required. Please run 'agent login'"), None);
+    assert_eq!(land::retitle_answer("Error: model not found"), None);
+    assert_eq!(land::retitle_answer("I think a good name for this task would be the login rate limit fix"), None);
+    assert_eq!(land::retitle_answer("Error page for /login").as_deref(), Some("Error page for /login"));
     let p = blocks::presentation(
         "```wisp\n{\"blocks\":[{\"type\":\"hero\",\"title\":\"Limiter added\",\"summary\":\"5 per minute\"}]}\n```",
         &[],
@@ -189,6 +194,7 @@ fn a_regenerated_title_is_the_answers_first_line_cleaned() {
     let prompt = land::retitle_prompt(&asks);
     assert!(prompt.contains("Ask 1: fix the login\nAnswer: Limiter added (5 per minute)"), "{prompt}");
     assert!(prompt.ends_with("Ask 2: and the reset page"), "{prompt}");
+    assert!(prompt.contains("never after routine steps"), "merges and CI waits named tasks: {prompt}");
 }
 
 #[test]
@@ -279,6 +285,11 @@ fn a_chat_mode_answer_with_no_hero_says_its_first_sentence_on_the_row() {
         json!({"type":"hero","title":"x","summary":"From the hero","status":"done"}),
     ]);
     assert_eq!(row_of(&t).preview, "From the hero");
+    // the answer's top-level status is the row's when no hero says one
+    let mut t = chat(vec![json!({"type":"markdown","text":"Half done."})]);
+    assert_eq!(row_of(&t).status, "info");
+    t.presentation.as_mut().unwrap().status = Some("partial".into());
+    assert_eq!(row_of(&t).status, "partial");
     // a long first sentence is cut to 200 characters
     let long = "word ".repeat(80);
     let p = row_of(&chat(vec![json!({"type":"markdown","text":long})])).preview;

@@ -78,6 +78,8 @@ test('a wisp fence that only names the task shows nothing, never its raw JSON', 
     { type: 'markdown', text: 'A.' },
     { type: 'markdown', text: 'B.' },
   ]);
+  // one that only says how the answer ended
+  expect(parseInlineChatBlocks('Done.\n```wisp\n{"status":"done","blocks":[]}\n```')).toEqual([{ type: 'markdown', text: 'Done.' }]);
   // an empty block list with no topic is still not a block (left as written)
   expect(parseInlineChatBlocks('```wisp\n{"blocks":[]}\n```')).toBeUndefined();
 });

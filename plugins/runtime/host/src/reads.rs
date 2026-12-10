@@ -165,7 +165,7 @@ impl Runtime {
 }
 
 /// How a check-in the agent scheduled for itself (`resume_later`) starts: wisp's words, not the user's.
-const OWN_CHECK_IN: &str = "(wisp: this is the follow-up you scheduled";
+pub(crate) const OWN_CHECK_IN: &str = "(wisp: this is the follow-up you scheduled";
 
 /// The task's asks, numbered as its turns (`turn=N` reads one). A run of check-ins the agent scheduled for itself is one
 /// line: a long CI wait was 50 of a task's 74 requests and buried what the user asked.

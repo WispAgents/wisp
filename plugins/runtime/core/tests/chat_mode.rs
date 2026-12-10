@@ -30,7 +30,7 @@ fn chat_mode_prompt_keeps_picking_blocks_and_names_the_task_without_a_hero() {
     // opening sentence and a top-level topic do its jobs
     assert!(!chat.contains("\"type\":\"hero\""), "{chat}");
     assert!(!chat.contains("Always first"));
-    assert!(chat.contains("{\"topic\":\"Rate limit on /login\",\"blocks\":["));
+    assert!(chat.contains("{\"topic\":\"Rate limit on /login\",\"status\":\"done\",\"blocks\":["));
     assert!(chat.contains("Your last message is the turn's answer"));
     // the order a reader meets them in
     let at = |s: &str| chat.find(s).unwrap();
@@ -80,4 +80,15 @@ fn parse_chat_unclosed_wisp_fence_keeps_the_prose_and_the_next_fence() {
     let closed = parse_chat("```wisp\n{\"blocks\":[{\"type\":\"markdown\",\"text\":\"hi\"}]}\n```\ntail");
     assert_eq!(closed.blocks.len(), 2);
     assert_eq!(closed.blocks[1]["text"], "tail");
+}
+
+#[test]
+fn a_chat_answer_says_how_it_ended_with_a_top_level_status() {
+    // Chat mode has no hero: the last wisp block's status is the answer's (the row's and the notification's)
+    let text = "Merged #1475.\n\n```wisp\n{\"topic\":\"Scroll jump\",\"status\":\"partial\",\"blocks\":[{\"type\":\"next\",\"items\":[\"Release\"]}]}\n```\n\nRelease is left.\n\n```wisp\n{\"status\":\"Done\",\"blocks\":[]}\n```";
+    let p = parse_chat(text);
+    assert_eq!((p.topic.as_deref(), p.status.as_deref()), (Some("Scroll jump"), Some("done")), "the last one wins, lower-cased");
+    assert_eq!(p.blocks.len(), 3, "a status-only fence shows nothing: {:?}", p.blocks);
+    // not one of done, partial, blocked, info: no status
+    assert_eq!(parse_chat("x\n```wisp\n{\"status\":\"great\",\"blocks\":[{\"type\":\"next\",\"items\":[\"a\"]}]}\n```").status, None);
 }

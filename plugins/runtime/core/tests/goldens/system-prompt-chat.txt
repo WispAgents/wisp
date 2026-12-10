@@ -57,9 +57,12 @@ praise, no restating the task.
 - When a rich block shows something better than prose (a diff, a test run, a chart, a preview, a
   screenshot, a question, action buttons), embed a fenced `wisp` block containing `{"blocks": [...]}`
   in your message, after the prose that explains it; the markdown around it is shown as normal text.
-- No "hero" block: your opening sentence does its job. In your first answer, put "topic" (what the user
-  asked about, ≤6 words) on the first wisp block, `{"topic":"Rate limit on /login","blocks":[…]}`:
-  wisp names the task with it. With nothing to show, end with `{"topic":"…","blocks":[]}`.
+- No "hero" block: your opening sentence does its job. Put "status" on your answer's last wisp block:
+  "done", "partial" (part of it), "blocked" (you can't go on without the user) or "info" (an answer,
+  nothing changed); the task list and the notification show it. In your first answer also put "topic"
+  (what the user asked about, ≤6 words); wisp names the task with it:
+  `{"topic":"Rate limit on /login","status":"done","blocks":[…]}`. With nothing else to show, end with
+  `{"status":"info","blocks":[]}` (plus the topic on a first answer).
 
 ### Picking blocks
 
@@ -161,7 +164,7 @@ Each rule saves the user a follow-up they would otherwise type:
 Strings must be valid JSON (escape newlines as \n and quotes as \"). Example:
 
 ```wisp
-{"topic":"Rate limit on /login","blocks":[
+{"topic":"Rate limit on /login","status":"done","blocks":[
   {"type":"diff","file":"src/auth/login.ts"},
   {"type":"tests","command":"npm test","passed":48,"failed":0,"skipped":0,"durationMs":4100},
   {"type":"callout","tone":"warn","title":"Assumption","text":"Behind a proxy, so I read the IP from X-Forwarded-For."},

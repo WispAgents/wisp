@@ -17,6 +17,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Agents list what's left for you as a question.** An answer that left you something to decide or do now ends with
   a question block, so you answer with one tap, on the phone's notification too. When an agent reads another task,
   a run of its own scheduled CI check-ins is one line in the task's requests, not 50.
+- **Chat mode answers say how they ended.** Agents in Chat mode now give their answer a status (done, partial,
+  blocked, info). The task list and the notification show it again: a notification reads ✅, 🟡 or ⛔ instead of 📝
+  for every chat answer.
+- **Regenerate title names what you asked, and never an error.** It weighed late follow-ups like "merge when green"
+  and wisp's own CI check-ins, so tasks became "Merge PR #1393 after CI passes". It also saved a harness's sign-in
+  error as one task's title. Now it names the task after your first ask, unless the work moved on. It refuses an
+  error or a sentence as an answer, and it asks another harness when the task's own can't answer, such as when its
+  model is gone.
 - **Agents in Chat mode follow the same answer rules as in Cards.** Chat mode lost the rules about what an answer must
   show: the next ship step, a live preview and screenshots for UI work, a checklist for a release. It also said to
   open with a hero card and not to use one. Both modes now share the rules, with two new ones: say each thing once

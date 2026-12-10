@@ -83,9 +83,11 @@ export function parseInlineChatBlocks(text: string): readonly Record<string, unk
         ? (parsed as { blocks: unknown[] }).blocks
         : null;
     const valid = rawList?.filter((b): b is Record<string, unknown> => !!b && typeof b === 'object' && typeof (b as { type?: unknown }).type === 'string') ?? [];
-    // `{"topic":"…","blocks":[]}` only names the task (the server reads it): the fence shows nothing, never raw JSON
-    const topic = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as { topic?: unknown }).topic : undefined;
-    if (valid.length === 0 && !(typeof topic === 'string' && topic.trim() !== '')) {
+    // `{"topic":"…","status":"done","blocks":[]}` only names the task and says how it ended (the server reads both):
+    // the fence shows nothing, never raw JSON
+    const top = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as { topic?: unknown; status?: unknown }) : {};
+    const says = [top.topic, top.status].some((v) => typeof v === 'string' && v.trim() !== '');
+    if (valid.length === 0 && !says) {
       search = body;
       continue;
     }

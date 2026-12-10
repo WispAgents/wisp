@@ -75,6 +75,19 @@ fn no_hero_the_preview_then_the_answer_text_then_ready_for_review_and_one_mark_d
 }
 
 #[test]
+fn a_chat_answer_with_no_hero_takes_its_icon_from_its_top_level_status() {
+    let with = |status: &str| {
+        let mut s = turned(json!([{ "type": "markdown", "text": "Merged #1475." }]), "done");
+        s.turns[0].presentation = Some(json!({ "blocks": [{ "type": "markdown", "text": "Merged #1475." }], "status": status }));
+        message(&s, None, None)
+    };
+    assert_eq!(with("done").title, "✅ Fix login");
+    assert_eq!(with("partial").title, "🟡 Fix login");
+    assert_eq!(with("blocked").title, "⛔ Fix login");
+    assert_eq!(with("info").title, "📝 Fix login");
+}
+
+#[test]
 fn an_ask_only_wisp_can_answer_goes_up_to_the_task_a_subagent_side_or_crew_job_came_from() {
     assert_eq!(up_of(&SessionView { parent_id: Some("p".into()), ..task() }).as_deref(), Some("p"));
     assert_eq!(up_of(&SessionView { side_of: Some(json!({ "id": "q" })), ..task() }).as_deref(), Some("q"));
