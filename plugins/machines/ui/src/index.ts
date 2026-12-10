@@ -5,6 +5,7 @@ import { lazy } from 'solid-js';
 import { defineExtension, type PluginUiDef } from '@wisp/shell';
 import { catalogue } from './i18n.ts';
 import { MACHINES_VIEW } from './view-id.ts';
+import { pageAddress } from './page.ts';
 
 const ui: PluginUiDef = {
   id: 'wisp.machines',
@@ -25,6 +26,8 @@ const ui: PluginUiDef = {
     // Settings → Cloud's cloud computers (v1 .cg-list), under the account
     defineExtension({ id: 'machines.cloud', attachTo: { id: 'shell.settings:cloud' }, component: lazy(() => import('./panes/CloudComputers.tsx')) }),
   ],
+  // another computer's task: its page opens here through a port of this wisp (ADR-0205)
+  previewAddresses: [{ id: 'machines.forward', map: pageAddress }],
   catalogue,
 };
 export default ui;

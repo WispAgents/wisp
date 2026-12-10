@@ -45,7 +45,9 @@ async fn page() -> u16 {
                     if let Some(end) = text.find("\r\n\r\n") {
                         let len = text[..end]
                             .lines()
-                            .find_map(|l| l.to_ascii_lowercase().strip_prefix("content-length:").map(|v| v.trim().parse::<usize>().unwrap_or(0)))
+                            .find_map(|l| {
+                                l.to_ascii_lowercase().strip_prefix("content-length:").map(|v| v.trim().parse::<usize>().unwrap_or(0))
+                            })
                             .unwrap_or(0);
                         if got.len() >= end + 4 + len {
                             break;
@@ -57,11 +59,15 @@ async fn page() -> u16 {
                 let mut lines = head.lines();
                 let first = lines.next().unwrap_or("");
                 let header = |name: &str| {
-                    head.lines().find_map(|l| l.split_once(':').filter(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| v.trim().to_owned())).unwrap_or_default()
+                    head.lines()
+                        .find_map(|l| l.split_once(':').filter(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| v.trim().to_owned()))
+                        .unwrap_or_default()
                 };
                 let target = first.split(' ').nth(1).unwrap_or("");
                 let resp = if target == "/go" {
-                    format!("HTTP/1.1 302 Found\r\nlocation: http://localhost:{port}/login\r\ncontent-length: 0\r\nconnection: close\r\n\r\n")
+                    format!(
+                        "HTTP/1.1 302 Found\r\nlocation: http://localhost:{port}/login\r\ncontent-length: 0\r\nconnection: close\r\n\r\n"
+                    )
                 } else {
                     let said = json!({
                         "request": first,
@@ -106,7 +112,12 @@ async fn a_page_on_another_computer_loads_on_this_ones_loopback_as_its_own() {
 
     let http = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build().unwrap();
     // a page with its path, trailing slash and query; the browser's origin is this forward's
-    let r = http.get(format!("http://localhost:{here}/docs/?q=a%20b")).header("origin", format!("http://localhost:{here}")).send().await.unwrap();
+    let r = http
+        .get(format!("http://localhost:{here}/docs/?q=a%20b"))
+        .header("origin", format!("http://localhost:{here}"))
+        .send()
+        .await
+        .unwrap();
     assert_eq!(r.status(), 200);
     assert_eq!(r.headers().get("set-cookie").and_then(|v| v.to_str().ok()), Some("sid=1; Path=/"), "the page's own cookies come back");
     let said: Value = r.json().await.unwrap();
@@ -116,7 +127,13 @@ async fn a_page_on_another_computer_loads_on_this_ones_loopback_as_its_own() {
     assert_eq!(said["auth"], "", "nothing of the link reaches the page");
 
     // a form's post, its body whole
-    let r = http.post(format!("http://127.0.0.1:{here}/save")).body("name=ada").header("content-type", "application/x-www-form-urlencoded").send().await.unwrap();
+    let r = http
+        .post(format!("http://127.0.0.1:{here}/save"))
+        .body("name=ada")
+        .header("content-type", "application/x-www-form-urlencoded")
+        .send()
+        .await
+        .unwrap();
     let status = r.status();
     let said: Value = r.json().await.unwrap();
     assert_eq!(said["request"], "POST /save HTTP/1.1", "{status} {said}");

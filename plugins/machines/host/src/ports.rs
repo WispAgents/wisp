@@ -37,8 +37,18 @@ const MAX_BODY: usize = 64 << 20;
 /// How long a page has to answer.
 const ANSWER_MS: u64 = 60_000;
 /// Headers that belong to one hop, never passed on.
-const HOP: [&str; 10] =
-    ["connection", "keep-alive", "proxy-connection", "transfer-encoding", "upgrade", "te", "trailer", "host", "http2-settings", "content-length"];
+const HOP: [&str; 10] = [
+    "connection",
+    "keep-alive",
+    "proxy-connection",
+    "transfer-encoding",
+    "upgrade",
+    "te",
+    "trailer",
+    "host",
+    "http2-settings",
+    "content-length",
+];
 const METHODS: [&str; 7] = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"];
 /// The page's own headers that wisp reads for itself on the way (its JSON-only and origin checks on writes): they go
 /// under these names, and are the page's own again there. The body goes as an upload (`application/octet-stream`).
@@ -148,11 +158,17 @@ fn failed(port: u16, why: &str) -> Response {
         "<!doctype html><meta charset=utf-8><title>Nothing on port {port}</title><body style=\"font:14px system-ui;padding:24px\"><p>Nothing answers on port {port} there yet.</p><p style=\"color:#888\">{}</p>",
         why.replace('&', "&amp;").replace('<', "&lt;")
     );
-    Response::Bytes { status: 200, content_type: "text/html; charset=utf-8".into(), body: body.into_bytes(), headers: vec![(STATUS.into(), "502".into())] }
+    Response::Bytes {
+        status: 200,
+        content_type: "text/html; charset=utf-8".into(),
+        body: body.into_bytes(),
+        headers: vec![(STATUS.into(), "502".into())],
+    }
 }
 
 async fn to_loopback(ctx: &Ctx, req: Request) -> wisp_kernel::Result<Response> {
-    let port = reachable(req.param("port").unwrap_or_default(), own_port(ctx)).ok_or_else(|| WireError::invalid("Not a port a page can be on."))?;
+    let port = reachable(req.param("port").unwrap_or_default(), own_port(ctx))
+        .ok_or_else(|| WireError::invalid("Not a port a page can be on."))?;
     let url = format!("http://127.0.0.1:{port}{}{}", rest_of(&req.path, port), query_of(&req.query));
     let method = reqwest::Method::from_bytes(req.method.as_bytes()).map_err(|e| WireError::invalid(e.to_string()))?;
     let mut b = client().request(method, &url).timeout(Duration::from_millis(ANSWER_MS));
@@ -244,7 +260,7 @@ async fn through(st: &State, id: &str, port: u16, req: hyper::Request<Incoming>)
         })
         .collect();
     headers.push(("content-type".into(), "application/octet-stream".into()));
-    let Ok(body) = Limited::new(req.into_body(), MAX_BODY).collect().await.map(|b| b.to_bytes()) else {
+    let Ok(body) = Limited::new(req.into_body(), MAX_BODY).collect().await.map(http_body_util::Collected::to_bytes) else {
         return plain(413, "Too big.");
     };
     let _ = crate::manager::secret_of(st, id).await;

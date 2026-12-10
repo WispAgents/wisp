@@ -8,6 +8,7 @@ import { defineCommand, ownerOf, readonly, type EntityKey } from '@wisp/client';
 import { runRequest } from './run-request.ts';
 import { RunPreview, Screen, Terminal, useSignal } from '@wisp/ui';
 import { useShell } from '../shell.ts';
+import { onLoopback, pageAddress } from '@wisp/shell';
 import { useTask } from '../task-context.tsx';
 import { pickedText, withPicked } from './pick.ts';
 import '../i18n/lazy.ts';
@@ -75,19 +76,25 @@ export function PreviewPane(): JSX.Element {
   const [pickable, setPickable] = createSignal(false);
   const [picking, setPicking] = createSignal(false);
   let frame: HTMLIFrameElement | undefined;
-  // the proxy's localhost is this computer's: off it (a wisp Grid, another machine) the frame shows the app's own
-  // address and Pick isn't offered (v1 `far`, ADR-0049)
-  const here = /^(localhost|127\.\d+\.\d+\.\d+|\[::1\])$/.test(new URL(document.URL).hostname);
+  // the proxy's localhost is the task's computer's: this one's when the window is on it (off it, a wisp Grid, the
+  // frame shows the app's own address and Pick isn't offered: v1 `far`, ADR-0049); another computer's task (a
+  // sandbox, a machine) loads through a port of this wisp forwarded there, as if it ran here (ADR-0205)
+  const here = onLoopback(document.URL);
+  const far = ownerOf(task.key) !== c.home;
+  const at = far ? pageAddress(shell, c.home, task.key) : undefined;
   const frameSrc = (): string | undefined => {
     const u = url();
     const p = proxy();
-    if (!u || !p || !here) return undefined;
+    if (!u || !p) return undefined;
+    let local: string;
     try {
-      const at = new URL(u);
-      return `http://localhost:${p}${at.pathname}${at.search}${at.hash}`;
+      const a = new URL(u);
+      local = `http://localhost:${p}${a.pathname}${a.search}${a.hash}`;
     } catch {
       return undefined;
     }
+    if (at) return at(local);
+    return here ? local : undefined;
   };
   const accent = (): string => {
     const v = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim();
@@ -279,7 +286,9 @@ export function PreviewPane(): JSX.Element {
       onStop={halt}
       onOpen={() => {
         const u = url();
-        if (u) shell.platform.openExternal(u);
+        // another computer's app: its own address, forwarded here (the frame's, through the proxy, until that opens)
+        const open = u && at ? (at(u) ?? frameSrc()) : u;
+        if (open) shell.platform.openExternal(open);
       }}
       ended={ended()}
       logs={
