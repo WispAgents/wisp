@@ -2,7 +2,7 @@
   "wispPlugin": 1,
   "id": "wisp.sandbox-docker",
   "name": "Docker sandboxes",
-  "version": "1.0.0-alpha.34",
+  "version": "1.0.0-alpha.35",
   "api": "^1",
   "description": "wisp.sandbox-docker: sandboxes in Docker or Podman on this computer, a sandbox.provider for wisp.sandbox (ADR-0192). On macOS and Windows a clean environment, not isolation from this computer.",
   "server": {
