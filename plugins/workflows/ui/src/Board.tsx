@@ -16,7 +16,7 @@ import type { RunView, SessionRow } from './types.ts';
 import type { BoardParams } from './views.ts';
 import './i18n/lazy.ts';
 
-// the Debug panel (ADR-0202) loads when it first opens (ADR-0011): most boards are looked at, not debugged
+// the Debug panel (ADR-0204) loads when it first opens (ADR-0011): most boards are looked at, not debugged
 const Debug = lazy(() => import('./Debug.tsx'));
 
 export default function Board(props: { readonly client: PluginClient; readonly params: BoardParams }): JSX.Element {

@@ -1,4 +1,4 @@
-//! `crew.explain` (ADR-0202): what a member's next job runs with and where each value comes from, what wakes it, and
+//! `crew.explain` (ADR-0204): what a member's next job runs with and where each value comes from, what wakes it, and
 //! why it isn't taking work now. Everything `start` would use, read without starting anything.
 
 use serde_json::{Value, json};

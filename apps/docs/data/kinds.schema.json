@@ -1745,6 +1745,10 @@
           "description": "Where a sandbox goes when none is named: one of your destinations, or grid ('': the grid when signed in, else a ready Docker destination)",
           "type": "string"
         },
+        "sandbox.makeAhead": {
+          "description": "Make a sandbox while you type a task with Sandbox picked, so it starts at once (ADR-0202). It holds one of your sandboxes for up to 10 minutes",
+          "type": "boolean"
+        },
         "secrets.enabled": {
           "description": "Secrets from a vault and secret requests: agents may ask for a secret on a private card, and op:// references are read from 1Password when a process starts",
           "type": "boolean"
@@ -2449,7 +2453,7 @@
           "type": "object"
         },
         "tests": {
-          "description": "its flow tests (ADR-0202): canned outputs for its steps and the path the run must take, run by\n`wisp workflows test <name>` without an agent",
+          "description": "its flow tests (ADR-0204): canned outputs for its steps and the path the run must take, run by\n`wisp workflows test <name>` without an agent",
           "items": {
             "$ref": "#/$defs/workflow.FlowTest"
           },
@@ -2464,7 +2468,7 @@
     },
     "workflow.FlowTest": {
       "additionalProperties": false,
-      "description": "One flow test of a workflow (ADR-0202): what its steps answer, and what the run must do with that. No agent runs: a\nstep the test gives no output for counts as done with none (and the result says it assumed so).",
+      "description": "One flow test of a workflow (ADR-0204): what its steps answer, and what the run must do with that. No agent runs: a\nstep the test gives no output for counts as done with none (and the result says it assumed so).",
       "properties": {
         "expect": {
           "additionalProperties": {

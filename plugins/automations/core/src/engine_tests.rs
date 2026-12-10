@@ -558,7 +558,7 @@ fn a_failed_run_says_what_its_turn_said() {
     assert_eq!(st.deliveries.back().map(|l| l.why.as_str()), Some("1 in a row: Not logged in · Please run /login"));
 }
 
-/// ADR-0202: an event a trigger turns away silently (`Nothing`, nothing logged) says which part of it did.
+/// ADR-0204: an event a trigger turns away silently (`Nothing`, nothing logged) says which part of it did.
 #[test]
 fn why_not_says_which_part_of_a_trigger_turned_an_event_away() {
     let st = State::default();

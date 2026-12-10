@@ -1,4 +1,4 @@
-// The workflow board's Debug panel (ADR-0202; the owner picked mock B, design/mockups/workflow-debug.html): beside the
+// The workflow board's Debug panel (ADR-0204; the owner picked mock B, design/mockups/workflow-debug.html): beside the
 // board on a wide screen, a sheet on a phone. Three tabs over the run's trace: Why (what happened, the likely cause,
 // each step's line), Timeline (each step's wait then work on one axis, the critical path in the accent) and Step (one
 // step inspected: why it ran or didn't, what it read, who read it, the prompt it was sent; Rerun from here). Ask an agent

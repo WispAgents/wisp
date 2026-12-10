@@ -13,7 +13,7 @@ import { endWhy, live, openable, pill, runOf, step, type Said } from './model.ts
 import { KIND, type SessionRow } from './types.ts';
 import './i18n/lazy.ts';
 
-// the run's history (ADR-0202) loads when it's first asked for
+// the run's history (ADR-0204) loads when it's first asked for
 const History = lazy(() => import('./History.tsx'));
 
 /** `factory.stop`: the run's stations stop; the band says so once the row does (the button shows it's pending). */

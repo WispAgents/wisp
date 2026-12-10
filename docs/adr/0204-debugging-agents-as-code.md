@@ -1,4 +1,4 @@
-# ADR-0202: Debugging agents as code: a workflow run's trace, and why/inspect/timeline/replay/test/diff/rerun/export over it; why-not for triggers, factories and crew
+# ADR-0204: Debugging agents as code: a workflow run's trace, and why/inspect/timeline/replay/test/diff/rerun/export over it; why-not for triggers, factories and crew
 
 - Status: proposed
 - Date: 2026-12-10

@@ -12,11 +12,11 @@
 /// The expressions live in the api crate (pure), so other plugins evaluate `if:` the same way (ADR-0043).
 pub use wisp_workflows_api::expr;
 
-/// Reading a run back: why a step stands where it does, its timeline, a replay, a diff, an export (ADR-0202).
+/// Reading a run back: why a step stands where it does, its timeline, a replay, a diff, an export (ADR-0204).
 pub mod debug;
 /// Changing a run while it goes: skip, retry, add, change, limits (ADR-0121).
 mod edit;
-/// A run's trace: every decision, with what it read (ADR-0202).
+/// A run's trace: every decision, with what it read (ADR-0204).
 pub mod trace;
 
 pub use trace::{TraceEntry, TraceKind};
@@ -565,7 +565,7 @@ impl Run {
         Self { spec, inputs, nodes, runs, trace: Vec::new(), now: 0 }
     }
 
-    /// Records an entry of the run's trace (ADR-0202).
+    /// Records an entry of the run's trace (ADR-0204).
     pub fn note(&mut self, node: &str, kind: TraceKind, why: &str, data: Value) {
         self.trace.push(TraceEntry { at: self.now, node: node.to_owned(), kind, why: why.to_owned(), data });
     }
@@ -584,7 +584,7 @@ impl Run {
     }
 
     /// A run as its view shows it, every step as it stood (one working or cut included): what `why`, `timeline` and
-    /// `replay` read for a run that isn't going here (ADR-0202).
+    /// `replay` read for a run that isn't going here (ADR-0204).
     pub fn from_view(spec: WorkflowSpec, given: &BTreeMap<String, Value>, steps: &[Value]) -> Self {
         Self::rebuild(spec, given, steps, true)
     }
@@ -649,7 +649,7 @@ impl Run {
                     .map(|(n, r)| json!({ "matrix": n.matrix, "state": state_of(r), "output": r.output }))
                     .collect();
                 // all skipped (a foreach given no items, an `if` false) is skipped, not failed: a read of it, and an
-                // `if` on its state, said failed (ADR-0202, a real run)
+                // `if` on its state, said failed (ADR-0204, a real run)
                 let all_skipped = !mine.is_empty() && mine.iter().all(|(_, r)| r.state == StepState::Skipped);
                 let state = if all_done {
                     "done"

@@ -180,6 +180,31 @@ pub struct SeedArgs {
     #[serde(default, skip_serializing_if = "String::is_empty")]
     #[ts(as = "Option<String>", optional)]
     pub head: String,
+    // ADR-0202, additive (2026-12-10): an older sandbox ignores it and clones afresh, as before
+    /// a thin seed into a folder seeded ahead (a warm sandbox): brought to `head` in place, no clone; anything that
+    /// fails there clones afresh
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub refresh: bool,
+}
+
+/// The switch for warm sandboxes (ADR-0202, off by default): New task makes one while you type with Sandbox picked.
+pub const MAKE_AHEAD_SETTING: &str = "sandbox.makeAhead";
+
+/// `sandbox.warm`: New task's draft is being typed with Sandbox picked (ADR-0202). With [`MAKE_AHEAD_SETTING`] on, one
+/// sandbox is made, woken and seeded with the project ahead, and the next launch from the same folder to the same
+/// destination takes it. Answers at once; asked again, it keeps the one there is.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+pub struct WarmArgs {
+    /// the project that will go along (none: an empty folder there)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub cwd: Option<String>,
+    /// where it will run (a destination's name); none: the default one
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub destination: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -583,6 +608,8 @@ command!(Launch = "sandbox.launch" : LaunchArgs => Launched; typed);
 command!(Start = "sandbox.start" : StartArgs => Empty; typed);
 command!(Retry = "sandbox.retry" : LaunchId => Empty; typed);
 command!(Dismiss = "sandbox.dismiss" : LaunchId => Empty; typed);
+// ADR-0202
+command!(Warm = "sandbox.warm" : WarmArgs => Empty; typed);
 command!(Place = "sandbox.place" : PlaceArgs => Placed; typed);
 command!(Seed = "sandbox.seed" : SeedArgs => Seeded; typed);
 command!(Drop = "sandbox.drop" : DropArgs => Dropped; typed);

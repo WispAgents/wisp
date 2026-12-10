@@ -411,14 +411,14 @@ pub struct RunView {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub pr: Option<String>,
-    /// what happened, in order: each station's start and result, each loop back with what failed, the end (ADR-0202;
+    /// what happened, in order: each station's start and result, each loop back with what failed, the end (ADR-0204;
     /// the last 200). Additive.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[ts(optional, as = "Option<Vec<HistoryLine>>")]
     pub history: Vec<HistoryLine>,
 }
 
-/// One line of a run's history (ADR-0202).
+/// One line of a run's history (ADR-0204).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, export_to = "factory/")]

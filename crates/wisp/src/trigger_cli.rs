@@ -313,7 +313,7 @@ async fn trigger(c: &Client, p: &Parsed, verb: &str, s: &Said, cwd: &str) -> Res
             return fire(c, a, json).await;
         }
         "test" => dry_run(c, name()?, s, json).await?,
-        // one event through every trigger (ADR-0202): `wisp trigger why <seq>` or `--event @event.json`
+        // one event through every trigger (ADR-0204): `wisp trigger why <seq>` or `--event @event.json`
         "why" => why(c, s, json).await?,
         "log" => {
             let v = c.cmd("automations.trigger.log", json!({ "name": name()? })).await?;
@@ -354,7 +354,7 @@ async fn trigger(c: &Client, p: &Parsed, verb: &str, s: &Said, cwd: &str) -> Res
     Ok(0)
 }
 
-/// `wisp trigger why <seq>` / `--event @event.json` (ADR-0202): one event through every trigger, dry, each with why
+/// `wisp trigger why <seq>` / `--event @event.json` (ADR-0204): one event through every trigger, dry, each with why
 /// it would or wouldn't act.
 async fn why(c: &Client, s: &Said, json: bool) -> Result<()> {
     let mut a = json!({});

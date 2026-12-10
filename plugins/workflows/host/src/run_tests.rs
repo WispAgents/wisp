@@ -330,7 +330,7 @@ async fn a_task_held_on_a_run_a_restart_cut_lands() {
     assert_eq!(rt.get("asks").state, SessionState::Waiting, "it waits on you");
 }
 
-/// ADR-0202: a run's trace is kept as it goes, and every read-back answers from it: why a step was skipped (its `if`
+/// ADR-0204: a run's trace is kept as it goes, and every read-back answers from it: why a step was skipped (its `if`
 /// with what each path read), what a step was sent and who read it, the timeline, an export, a breakpoint holding a
 /// step's task, and a rerun from one step that keeps what came before it.
 #[tokio::test(flavor = "multi_thread")]
@@ -400,7 +400,7 @@ async fn a_runs_trace_answers_why_inspect_timeline_export_and_a_rerun() {
     assert!(wisp_store::is_topic(&crate::debug::trace_topic("Ab|c")));
 }
 
-/// Debug this run (ADR-0202): an agent in another task asks about a run it didn't start. It may not read the task that
+/// Debug this run (ADR-0204): an agent in another task asks about a run it didn't start. It may not read the task that
 /// keeps the run (nor list every task's slots), yet the read-backs find the run: wisp.workflows looks it up as itself.
 /// Before, an agent was told "no workflow run … (no task keeps it)" and read the store's trace table by hand instead.
 #[tokio::test(flavor = "multi_thread")]

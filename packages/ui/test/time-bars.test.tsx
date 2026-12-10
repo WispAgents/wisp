@@ -1,4 +1,4 @@
-// TimeBars (composites/TimeBars.tsx, ADR-0202): each step's wait then its work placed on the run's axis, the critical
+// TimeBars (composites/TimeBars.tsx, ADR-0204): each step's wait then its work placed on the run's axis, the critical
 // path flagged, a step that never ran a single tick and no bars, and the legend's three words.
 import { expect, test } from 'vitest';
 import { mount } from './helpers.tsx';

@@ -578,7 +578,7 @@ pub(crate) async fn stop(ctx: &Ctx, call: &Call, st: &State, id: &str, why: &str
     Ok(json!({ "stopping": true }))
 }
 
-/// `factory.why` (ADR-0202): the run's story, read from its parent task.
+/// `factory.why` (ADR-0204): the run's story, read from its parent task.
 pub(crate) async fn why(ctx: &Ctx, call: &Call, id: &str) -> Result<Value> {
     let s = get(ctx, call, id).await?;
     let Some(v) = s.ext.get(EXT).filter(|v| v.get("factory").is_some()) else {

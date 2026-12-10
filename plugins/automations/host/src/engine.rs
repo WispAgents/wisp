@@ -578,7 +578,7 @@ impl Engine {
             .into_iter()
             .map(|x| {
                 let (w, why) = core::word(&x.decision);
-                // not for it: which part of it turned the event away (it said nothing; ADR-0202)
+                // not for it: which part of it turned the event away (it said nothing; ADR-0204)
                 let why = if w == "nothing" { core::why_not(&t.spec, &st, &x.event).unwrap_or(why) } else { why };
                 // what it would do, when nothing else is said ("would start" alone said nothing; a real check)
                 let why = if why.is_empty() && matches!(w, "started" | "queued" | "awaiting") { target_words(&t.spec) } else { why };
@@ -604,7 +604,7 @@ impl Engine {
             .collect())
     }
 
-    /// `wisp trigger why`: one event through every trigger (ADR-0202). A trigger listening to another type says so
+    /// `wisp trigger why`: one event through every trigger (ADR-0204). A trigger listening to another type says so
     /// without a dry run.
     pub async fn why(&self, ctx: &Ctx, call: &Call, a: c::WhyArgs, now: i64) -> Result<Vec<c::TriggerWhy>> {
         let ev = match (a.event, a.seq) {
@@ -1153,7 +1153,7 @@ mod wake_tests {
 mod why_tests {
     use super::*;
 
-    /// ADR-0202, a real check: `trigger why --event` refused an event pasted from `wisp events tail --json`
+    /// ADR-0204, a real check: `trigger why --event` refused an event pasted from `wisp events tail --json`
     /// ("missing field `on`") and one written `{ on, payload }` ("missing field `key`").
     #[test]
     fn why_takes_an_event_as_the_log_prints_it_or_written_short() {

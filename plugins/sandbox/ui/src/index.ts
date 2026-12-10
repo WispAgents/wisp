@@ -59,6 +59,7 @@ export default definePluginUi({
       order: 10,
       offered,
       launch: (prompt, ctx) => open(ctx.client, prompt, ctx.launch),
+      warm: (prompt, ctx) => void import('./warm-up.ts').then((m) => m.warmUp(ctx.client, prompt, ctx.launch)),
       choices,
       choicesTitle: () => t('sandbox.pick.title'),
       choose,

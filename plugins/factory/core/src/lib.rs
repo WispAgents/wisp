@@ -492,7 +492,7 @@ impl Run {
         self.view.stations.iter_mut().find(|s| s.id == id)
     }
 
-    /// A line of the run's history (ADR-0202), the newest 200 kept.
+    /// A line of the run's history (ADR-0204), the newest 200 kept.
     fn log(&mut self, station: &str, what: &str, said: &str) {
         let round = self.round.max(1);
         self.view.history.push(wisp_factory_api::HistoryLine {
@@ -1303,7 +1303,7 @@ pub fn summary_of(v: &RunView) -> Value {
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod tests;
 
-/// `factory.why` (ADR-0202): a run's story by round, where it is now, and the loop that drove it.
+/// `factory.why` (ADR-0204): a run's story by round, where it is now, and the loop that drove it.
 pub fn why_of(v: &RunView) -> Value {
     let mut rounds: Vec<Value> = Vec::new();
     // one line per thing that happened: a station's start and its end are one line (its output came in while it ran,

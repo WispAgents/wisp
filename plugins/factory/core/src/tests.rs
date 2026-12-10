@@ -818,7 +818,7 @@ fn the_rows_waiting_keeps_what_it_asks_about() {
     assert!(s["waiting"].get("context").is_none(), "nothing asked about: no key");
 }
 
-/// ADR-0202: `factory.why` tells a looping run's story: each round's station results, every loop back with what
+/// ADR-0204: `factory.why` tells a looping run's story: each round's station results, every loop back with what
 /// failed, and where the run is now.
 #[test]
 fn why_tells_each_round_and_the_loop_back_that_caused_it() {

@@ -1,4 +1,4 @@
-//! Reading a run back (ADR-0202), all pure: why a step stands where it does ([`why`]), what it was sent and gave
+//! Reading a run back (ADR-0204), all pure: why a step stands where it does ([`why`]), what it was sent and gave
 //! ([`inspect`]), when each step waited and worked ([`timeline`]), what an edited workflow would have done with the
 //! outputs a run recorded ([`replay`], [`simulate`]), flow tests ([`run_tests`]), two runs side by side ([`diff`]), a
 //! run started again from one step with what came before it kept ([`Run::rerun_from`]), and a run as OpenTelemetry spans
@@ -26,7 +26,7 @@ fn state_word(s: StepState) -> &'static str {
 }
 
 /// What step `step`'s output schema says of the field `field` a read takes (`.output.<field>`): `None` when it gives it.
-/// The usual surprise (ADR-0202, a real run: a fan-out over `find.output.failures` made nothing): a step with no
+/// The usual surprise (ADR-0204, a real run: a fan-out over `find.output.failures` made nothing): a step with no
 /// output schema answers in prose, so its output is `{ text }` and no other field is ever there.
 pub fn schema_hint(spec: &WorkflowSpec, step: &str, field: &str) -> Option<String> {
     let s = spec.tasks.get(step)?;
@@ -69,7 +69,7 @@ fn step_path(path: &str) -> Option<(String, Option<String>)> {
     Some((step, field))
 }
 
-/// What a workflow reads that it can't get, found before it runs (ADR-0202): a step it doesn't wait on (it may not
+/// What a workflow reads that it can't get, found before it runs (ADR-0204): a step it doesn't wait on (it may not
 /// have ended), or a field its output schema doesn't give (no schema: only `.output.text`).
 pub fn lint(spec: &WorkflowSpec) -> Vec<String> {
     let mut out = Vec::new();

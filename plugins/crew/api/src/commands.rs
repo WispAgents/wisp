@@ -676,7 +676,7 @@ pub struct ExplainArgs {
     pub id: String,
 }
 command!(
-    /// ADR-0202
+    /// ADR-0204
     Explain = "crew.explain" [PERM_READ] : ExplainArgs => Value, ro
 );
 command!(

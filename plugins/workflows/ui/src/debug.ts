@@ -1,4 +1,4 @@
-// The board's Debug panel (ADR-0202, mock B in design/mockups/workflow-debug.html): the reads it sends and how their
+// The board's Debug panel (ADR-0204, mock B in design/mockups/workflow-debug.html): the reads it sends and how their
 // answers become what it draws. The reads are the same catalogue commands as `wisp workflows why|inspect|timeline` and
 // the agent's `workflows_why` …, so the panel, the CLI and an agent say the same thing. Pure but for the commands.
 import { defineCommand, type EntityKey } from '@wisp/client';

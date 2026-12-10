@@ -270,7 +270,7 @@ pub async fn generated(c: &Client, cat: &Catalogue, words: &[String], argv: &[St
         return Ok(Some(0));
     }
     // a JSON flag given as `@file` reads the file (`wisp workflows test --spec @flow.json`: it was refused as the text
-    // "@flow.json"; ADR-0202, a real run)
+    // "@flow.json"; ADR-0204, a real run)
     let Ok(rest) = json_files(&v.spec, rest).map_err(|e| eprintln!("  ✗ {e}")) else { return Ok(Some(USAGE_EXIT)) };
     let mut args = match verbs::build(v, &rest) {
         Ok(a) => a,

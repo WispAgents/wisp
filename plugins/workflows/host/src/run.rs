@@ -102,7 +102,7 @@ impl State {
         self.live.lock().unwrap_or_else(PoisonError::into_inner).get(run).map(|l| (l.owner.clone(), l.ctl.clone()))
     }
 
-    /// A copy of a run that ended here and is kept to start again (the read-backs of a run, ADR-0202).
+    /// A copy of a run that ended here and is kept to start again (the read-backs of a run, ADR-0204).
     pub(crate) fn ended_copy(&self, run: &str) -> Option<Run> {
         self.done.lock().unwrap_or_else(PoisonError::into_inner).iter().find(|(rc, _)| rc.id == run).map(|(_, r)| r.clone())
     }
@@ -181,9 +181,9 @@ pub(crate) struct RunCtx {
     spec: Value,
     /// the trigger that started the run: its steps carry it, so their events never fire it again
     triggered_by: Option<String>,
-    /// breakpoints: the steps (or node ids) whose task is made held (ADR-0202)
+    /// breakpoints: the steps (or node ids) whose task is made held (ADR-0204)
     pub(crate) pause: Vec<String>,
-    /// the next seq of the run's trace (ADR-0202)
+    /// the next seq of the run's trace (ADR-0204)
     pub(crate) trace_seq: i64,
 }
 
@@ -207,7 +207,7 @@ fn child_args(run: &Run, rc: &RunCtx, node: &str, prompt: String, steps: Vec<Str
         steps,
         goal: n.goal.clone(),
         worktree: n.worktree,
-        // a breakpoint: its prompt waits on its task until you start it (ADR-0202)
+        // a breakpoint: its prompt waits on its task until you start it (ADR-0204)
         hold: paused(rc, run, node),
         ..r::StartArgs::default()
     })
@@ -1085,7 +1085,7 @@ pub(crate) async fn start_with(ctx: &Ctx, call: &Call, st: &Arc<State>, a: RunAr
     // (a held task without its `runs[].held`, an agent's run with no owner) and took it for a plain task (workflows QA
     // round 11)
     write_view(ctx, call, st, &rc, view(&run, &rc, "running", &[], None, &BTreeMap::new())).await;
-    // what it reads that it can't get, said as it starts (ADR-0202: a fan-out over a step with no output schema made
+    // what it reads that it can't get, said as it starts (ADR-0204: a fan-out over a step with no output schema made
     // nothing, and the run ended done)
     let warnings = wisp_workflows_core::debug::lint(&run.spec);
     ctx.spawn(drive(ctx.clone(), st.clone(), st.ended.subscribe(), rx, rc, run));
@@ -1135,7 +1135,7 @@ async fn no_run(ctx: &Ctx, id: &str, why: &str) -> WireError {
 
 /// The task whose view keeps run `id` (any task's, through `runtime.slots`). Read as this plugin (its own
 /// `runtime:slots`/`runtime:get`): `runtime.slots` is the UI's and the plugins' read, refused to an agent, so an agent
-/// asking about a run another task keeps was told "no task keeps it" (Debug this run, ADR-0202). What it hands back is
+/// asking about a run another task keeps was told "no task keeps it" (Debug this run, ADR-0204). What it hands back is
 /// only that run's view, which the command the agent may call (`workflows.status`, the read-backs) is there to show.
 async fn run_holder(ctx: &Ctx, id: &str) -> Option<wisp_runtime_api::model::Session> {
     let call = &ctx.root_call();
@@ -1163,7 +1163,7 @@ fn keeps(t: &wisp_runtime_api::model::Session, id: &str) -> bool {
 /// The run's owner, for status: a run going here; else the run's own task when its view keeps it (a run started from
 /// wisp keeps its view on its task, whose id is the run's); else the agent's own task (an agent's ended run's view stays
 /// there); else the id as a task's (whose view holds its runs). The run's own task before the agent's: an agent asked
-/// to debug a run it didn't start read its own task and said "no workflow run" (Debug this run, ADR-0202).
+/// to debug a run it didn't start read its own task and said "no workflow run" (Debug this run, ADR-0204).
 async fn owner_for(ctx: &Ctx, call: &Call, st: &State, id: &str) -> String {
     if let Some(o) = st.owner_of(id) {
         return o;
@@ -1177,7 +1177,7 @@ async fn owner_for(ctx: &Ctx, call: &Call, st: &State, id: &str) -> String {
     id.to_owned()
 }
 
-/// A run's whole view, its workflow included (the read-backs of a run, ADR-0202): `None` when it's starting.
+/// A run's whole view, its workflow included (the read-backs of a run, ADR-0204): `None` when it's starting.
 pub(crate) async fn full_view(ctx: &Ctx, call: &Call, st: &State, id: &str) -> Result<Option<Value>> {
     let going = st.live.lock().unwrap_or_else(PoisonError::into_inner).contains_key(id);
     let t = match ctx.run::<r::Get>(call, r::IdArgs { id: SessionId(owner_for(ctx, call, st, id).await) }).await {

@@ -1,4 +1,4 @@
-// A run's steps on one time axis (ADR-0202, the workflow board's Debug → Timeline): a row per step, its name, a lane
+// A run's steps on one time axis (ADR-0204, the workflow board's Debug → Timeline): a row per step, its name, a lane
 // where it waited (needs ended → it started: a slot, an approval, a limit) then worked, and how long. The steps that set
 // the run's length (its critical path) are drawn in the accent, the others quieter, a step that never ran hatched.
 // Its own file and CSS, so it ships with the board's lazy chunk and not the first screen (ADR-0011).

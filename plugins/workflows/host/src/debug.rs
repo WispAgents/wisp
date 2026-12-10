@@ -1,4 +1,4 @@
-//! Debugging a run (ADR-0202): its trace kept in `workflows_trace` as it goes (one row per decision, on the run's own
+//! Debugging a run (ADR-0204): its trace kept in `workflows_trace` as it goes (one row per decision, on the run's own
 //! topic), and the read-backs: `why`, `inspect`, `timeline`, `replay`, `test`, `diff`, `export`, `rerun`. A run is read
 //! where it is: going here (a copy from its driver), ended here (kept to start again), or from its view on its task.
 

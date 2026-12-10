@@ -247,7 +247,7 @@ fn an_otlp_export_has_a_span_per_step_under_the_run() {
     assert_eq!(spans[0]["endTimeUnixNano"], "9000000000");
 }
 
-/// A real run (ADR-0202 scenario 1): `fix` fans out over `find.output.failures`, but `find` has no output schema, so it
+/// A real run (ADR-0204 scenario 1): `fix` fans out over `find.output.failures`, but `find` has no output schema, so it
 /// answered in prose; `fix` was skipped, `report` summarised `[]`, and the run ended done. `lint` says so before it
 /// runs, `why` says it after, and the skipped fan-out reads as skipped (it read as failed).
 #[test]
@@ -298,7 +298,7 @@ fn a_fan_out_over_a_step_with_no_output_schema_is_caught_before_and_explained_af
     assert_eq!(r["warnings"].as_array().unwrap().len(), 1);
 }
 
-/// ADR-0202 scenario 1, the fix: `find` given an output schema. Its prompt changes (it's asked for an output block), so
+/// ADR-0204 scenario 1, the fix: `find` given an output schema. Its prompt changes (it's asked for an output block), so
 /// what it recorded (prose) answers the old prompt: the replay doesn't fail it on that, it says an agent is needed
 /// from `find` and that a rerun from it runs it for real.
 #[test]
@@ -322,7 +322,7 @@ fn a_replay_of_a_step_whose_prompt_changed_needs_its_agent_not_its_old_answer() 
     assert_eq!(r["state"], "done", "{r}");
 }
 
-/// ADR-0202 scenario 1, again: `find` "worked" for 6 minutes; its task waited on a permission prompt. `why` says so.
+/// ADR-0204 scenario 1, again: `find` "worked" for 6 minutes; its task waited on a permission prompt. `why` says so.
 #[test]
 fn a_running_step_whose_task_asks_you_says_it_waits_on_you() {
     let mut run = Run::new(release(), &BTreeMap::new());

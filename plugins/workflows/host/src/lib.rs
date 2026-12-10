@@ -35,7 +35,7 @@ pub use wisp_workflows_api::PLUGIN_ID;
 const OWNER: &str = "workflows";
 const MIGRATIONS: &[Migration] = &[
     Migration::sql(1, "CREATE TABLE workflows_def (id TEXT PRIMARY KEY, body TEXT NOT NULL) STRICT;"),
-    // a run's trace (ADR-0202)
+    // a run's trace (ADR-0204)
     Migration::sql(2, debug::MIGRATION),
 ];
 
@@ -324,7 +324,7 @@ async fn land_cut(ctx: &wisp_kernel::Ctx, call: &Call, id: &str) {
     run::settle(ctx, call, id).await;
 }
 
-/// The read-backs of a run (ADR-0202): why, inspect, timeline, replay, test, diff, export, and a rerun from a step.
+/// The read-backs of a run (ADR-0204): why, inspect, timeline, replay, test, diff, export, and a rerun from a step.
 fn debug_commands(s: &mut Setup, st: &Arc<run::State>) {
     let st2 = st.clone();
     s.command::<Why, _, _>(move |ctx, call, a| {

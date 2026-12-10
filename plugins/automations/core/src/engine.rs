@@ -306,7 +306,7 @@ pub fn filters_pass(spec: &TriggerSpec, ev: &TriggerEvent) -> bool {
     failing_filter(spec, ev).is_none()
 }
 
-/// The first filter the event doesn't pass, in words: what it wants, and what the event has there (ADR-0202).
+/// The first filter the event doesn't pass, in words: what it wants, and what the event has there (ADR-0204).
 pub fn failing_filter(spec: &TriggerSpec, ev: &TriggerEvent) -> Option<String> {
     spec.all_filters().into_iter().find(|(k, want)| !filter_takes(k, want, ev)).map(|(k, want)| {
         let got = if k == "keyword" {
@@ -332,7 +332,7 @@ fn short_value(v: &Value) -> String {
 
 /// Why `admit` would say the event isn't for this trigger (`None`: it is, or it's not turned away silently). The
 /// engine records nothing for such an event, so a trigger that never fires said nothing; this says which part of it
-/// turned the event away (ADR-0202).
+/// turned the event away (ADR-0204).
 pub fn why_not(spec: &TriggerSpec, st: &State, ev: &TriggerEvent) -> Option<String> {
     if !spec.on.is_empty() && spec.on != ev.on && !on_matches(&spec.on, &ev.on) {
         return Some(format!("it listens to {}, not {}", spec.on, ev.on));

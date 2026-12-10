@@ -196,7 +196,7 @@ pub(crate) async fn edit(ctx: &Ctx, call: &Call, st: &Arc<State>, a: EditArgs) -
     }
 }
 
-/// What a change was, for the run's trace (ADR-0202).
+/// What a change was, for the run's trace (ADR-0204).
 pub(crate) fn said_value(a: &EditArgs) -> Value {
     json!({
         "skip": a.skip, "retry": a.retry, "add": a.add.keys().collect::<Vec<_>>(), "change": a.change,

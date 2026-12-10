@@ -1,4 +1,4 @@
-//! A run's trace (ADR-0202): every decision the runner made, in order, with what it read. The scheduler records an
+//! A run's trace (ADR-0204): every decision the runner made, in order, with what it read. The scheduler records an
 //! entry when it starts, skips or fails a step, when a step's task ends, when a `foreach` fans out, and when the run is
 //! stopped; the host adds what only it sees (a step held before it starts, a change made while it goes, where an output
 //! came from). The host keeps each entry in `workflows_trace`; `why`, `inspect`, `replay` and `diff` read them back.

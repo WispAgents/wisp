@@ -5,8 +5,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.0.0-alpha.35] - 2026-12-10
+
 ### Added
 
+- **Sandboxes start while you type.** Turn on Settings → Computers → Sandboxes → *Make a sandbox while you type*: with
+  Sandbox picked in New task, a sandbox starts and gets your project on your first key, so Send starts the task in
+  seconds instead of waiting for the box to boot and the code to copy (81 s on wisp's own repo). It holds one of your
+  sandboxes until you send, or for 10 minutes (ADR-0202).
 - **Regenerate a task's title.** The task's More menu has *Regenerate title* under Rename: the task's own agent reads
   what it was asked and answered and writes a short new title (a few seconds, one small run). Also
   `wisp runtime retitle <id>` and the `runtime_retitle` MCP tool.

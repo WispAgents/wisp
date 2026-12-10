@@ -33,7 +33,7 @@ cost: number,
  */
 pr?: string, 
 /**
- * what happened, in order: each station's start and result, each loop back with what failed, the end (ADR-0202;
+ * what happened, in order: each station's start and result, each loop back with what failed, the end (ADR-0204;
  * the last 200). Additive.
  */
 history?: Array<HistoryLine>, };

@@ -1,4 +1,4 @@
-// A factory run's history (ADR-0202; the History tab of mock B, design/mockups/workflow-debug.html), from the band's
+// A factory run's history (ADR-0204; the History tab of mock B, design/mockups/workflow-debug.html), from the band's
 // menu: `factory.why`'s summary (how it ended, each loop back and why) and its rounds, one line per station's turn,
 // the same lines `wisp factory why` prints and an agent reads with `factory_why`.
 import { For, Show, createResource, type JSX } from 'solid-js';

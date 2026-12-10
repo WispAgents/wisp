@@ -1,4 +1,4 @@
-// ADR-0202's Debug panel on the board: the timeline as bars (a step's wait then its work on the run's axis, the critical
+// ADR-0204's Debug panel on the board: the timeline as bars (a step's wait then its work on the run's axis, the critical
 // path flagged, a step that never ran a tick), the line that says what made the run long, reads in one line each, and
 // the prompt "Ask an agent" starts with. Numbers from a real rerun: find waited 519.9 s on an approval, then worked 61.3 s.
 import { describe, expect, it } from 'vitest';

@@ -1,4 +1,4 @@
-//! What the debugging reads (ADR-0202) print for a person: `workflows why | inspect | timeline | test | replay | diff |
+//! What the debugging reads (ADR-0204) print for a person: `workflows why | inspect | timeline | test | replay | diff |
 //! export`, `factory why`, `crew explain`. Their results are nested (a step's reasons, what each read got); the generic
 //! table showed three scalar columns of them and none of the reasons (a real run: `why` printed `node state attempts`).
 //! Pure: the command and its result in, the lines out; `--json` prints the result as it is.

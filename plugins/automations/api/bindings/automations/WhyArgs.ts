@@ -2,7 +2,7 @@
 
 /**
  * `wisp trigger why`: one event (a durable one by its seq, or one written out) through every trigger, each saying
- * what it would do with it and, when it's not for it, which part of it turned the event away (ADR-0202).
+ * what it would do with it and, when it's not for it, which part of it turned the event away (ADR-0204).
  */
 export type WhyArgs = { 
 /**

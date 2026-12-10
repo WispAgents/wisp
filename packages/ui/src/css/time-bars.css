@@ -1,4 +1,4 @@
-/* TimeBars (ADR-0202): imported by TimeBars.tsx, so it ships with the workflow board's lazy chunk, not the first
+/* TimeBars (ADR-0204): imported by TimeBars.tsx, so it ships with the workflow board's lazy chunk, not the first
    screen (ADR-0011). Waiting is amber and see-through, working the accent (quieter off the critical path), a step that
    never ran a hatched tick. */
 @layer kit {

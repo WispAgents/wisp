@@ -388,6 +388,30 @@ pub fn seed_thin_commands(url: &str, bundle: Option<&str>, dir: &str, branch: &s
     out
 }
 
+/// A folder a warm sandbox seeded ahead (ADR-0202) brought to what Send carries, in `home/code`, without cloning again:
+/// the bundle of what the origin lacks fetched in (none: nothing), `head` checked out over whatever was there, and
+/// what isn't tracked cleared (ignored files, as a setup's `node_modules`, stay). `head` missing after the bundle is
+/// fetched from `url` first ([`refresh_fetch`]); any step failing: the seed clones afresh as before.
+pub fn refresh_commands(bundle: Option<&str>, dir: &str, branch: &str, head: &str) -> Vec<Vec<String>> {
+    let mut out = Vec::new();
+    if let Some(b) = bundle {
+        out.push(["-C", dir, "fetch", "--quiet", b, "HEAD"].map(str::to_owned).to_vec());
+    }
+    out.push(if branch.is_empty() {
+        ["-C", dir, "checkout", "--quiet", "--force", "--detach", head].map(str::to_owned).to_vec()
+    } else {
+        ["-C", dir, "checkout", "--quiet", "--force", "-B", branch, head].map(str::to_owned).to_vec()
+    });
+    out.push(["-C", dir, "clean", "-fdq"].map(str::to_owned).to_vec());
+    out
+}
+
+/// The origin's commits fetched into a warm sandbox's folder (ADR-0202), when the head Send carries is newer than the
+/// one seeded ahead: blobs as they're read, as the clone took them.
+pub fn refresh_fetch(url: &str, dir: &str) -> Vec<String> {
+    ["-C", dir, "fetch", "--quiet", "--filter=blob:none", url, "+refs/heads/*:refs/remotes/origin/*"].map(str::to_owned).to_vec()
+}
+
 /// The git commands that unpack it in the sandbox, in `home/code`: clone the bundle, check out the branch it was on,
 /// keep its origin and author. The uncommitted patch is applied after (`git apply`), when there is one. The copy keeps
 /// `core.autocrlf=false` in its config, so its files are byte for byte what was committed whatever the box's git says.
@@ -840,6 +864,24 @@ mod tests {
         assert_eq!(seed[1], ["-C", "/h/code/web", "checkout", "--quiet", "fix-login"]);
         assert_eq!(seed.last().unwrap(), &["-C", "/h/code/web", "remote", "add", "origin", "git@github.com:me/web.git"]);
         assert_eq!(seed_commands("b", "d", "", "").len(), 2, "no branch, no origin: clone, and the bundle's origin goes");
+    }
+
+    /// ADR-0202: a warm sandbox's folder is brought to Send's head in place: the bundle in, the head checked out over
+    /// what the seed ahead left (forced), untracked files cleared but ignored ones kept (`clean -fd`, never `-x`).
+    #[test]
+    fn a_warm_folder_is_refreshed_in_place_and_keeps_its_ignored_files() {
+        let r = refresh_commands(Some("/h/in.bundle"), "/h/code/web", "fix", "abc123");
+        assert_eq!(r[0], ["-C", "/h/code/web", "fetch", "--quiet", "/h/in.bundle", "HEAD"]);
+        assert_eq!(r[1], ["-C", "/h/code/web", "checkout", "--quiet", "--force", "-B", "fix", "abc123"]);
+        assert_eq!(r[2], ["-C", "/h/code/web", "clean", "-fdq"]);
+        assert!(!r[2].iter().any(|a| a.starts_with('-') && a.contains('x')), "ignored files stay (no -x)");
+        let detached = refresh_commands(None, "/d", "", "abc");
+        assert_eq!(detached.len(), 2, "no bundle: nothing fetched from it");
+        assert_eq!(detached[0], ["-C", "/d", "checkout", "--quiet", "--force", "--detach", "abc"]);
+        assert_eq!(
+            refresh_fetch("https://github.com/me/web.git", "/d"),
+            ["-C", "/d", "fetch", "--quiet", "--filter=blob:none", "https://github.com/me/web.git", "+refs/heads/*:refs/remotes/origin/*"]
+        );
     }
 
     #[test]

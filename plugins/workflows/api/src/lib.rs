@@ -118,13 +118,13 @@ pub struct WorkflowSpec {
     /// what starts it by itself (`{ trigger: nightly }`); by hand otherwise
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub on: Option<Value>,
-    /// its flow tests (ADR-0202): canned outputs for its steps and the path the run must take, run by
+    /// its flow tests (ADR-0204): canned outputs for its steps and the path the run must take, run by
     /// `wisp workflows test <name>` without an agent
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tests: Vec<FlowTest>,
 }
 
-/// One flow test of a workflow (ADR-0202): what its steps answer, and what the run must do with that. No agent runs: a
+/// One flow test of a workflow (ADR-0204): what its steps answer, and what the run must do with that. No agent runs: a
 /// step the test gives no output for counts as done with none (and the result says it assumed so).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -189,7 +189,7 @@ pub struct RunArgs {
     /// Additive.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cwd: Option<String>,
-    /// breakpoints (ADR-0202): steps (or node ids) whose task is made with its prompt held, so you read and edit it on
+    /// breakpoints (ADR-0204): steps (or node ids) whose task is made with its prompt held, so you read and edit it on
     /// the task before it starts (Start now). Additive.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pause: Vec<String>,
@@ -464,7 +464,7 @@ impl Command for Run {
     }
 }
 
-/// The debugging read-backs of a run (ADR-0202), as the generated CLI and MCP tools show them.
+/// The debugging read-backs of a run (ADR-0204), as the generated CLI and MCP tools show them.
 pub const WHY_TS: &str = "/** Why a workflow run, or one step of it, stands where it does: the root failures and what they held back, a step's if with the value each path read, what a waiting step waits on (its needs, the concurrency, the budget), a held step's reason. */ { /** the run's id (workflows_run gave it) */ id: string, /** a step's name or a node's id (fix[2]); none: the whole run */ step?: string }";
 pub const INSPECT_TS: &str = "/** What a workflow step was sent and gave: each try's prompt exactly as sent, what every ${{ }} in it read (and why a read was empty), its output and where it came from (an output block, the answer's blocks, its text), and which later steps read it and what they got. */ { /** the run's id */ id: string, /** a step's name or a node's id (fix[2]); none: every step */ step?: string }";
 pub const TIMELINE_TS: &str = "/** A workflow run's timeline: when each step became ready, started and ended, how long it waited and worked, its cost, the critical path (the chain that set the run's length), the slowest, costliest and longest-waiting steps. */ { /** the run's id */ id: string }";
