@@ -5,6 +5,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+
+- **A sandbox task's app shows in Preview and Design mode as if it ran here.** A task on a sandbox (any provider) or
+  another machine runs its app on that computer's localhost, so its Preview and Design mode showed nothing, or whatever
+  you had running on the same port. wisp now opens a port on this computer that reaches the app over the sandbox's own
+  link: the page loads, pins, areas, drawing and the console work, and the address still reads `localhost:<port>`.
+  Hot reload doesn't come through yet; Reload shows a change. The sandbox needs this version of wisp too.
+
 ## [1.0.0-alpha.36] - 2026-12-10
 
 ### Changed
