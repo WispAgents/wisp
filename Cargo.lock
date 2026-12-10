@@ -5487,7 +5487,12 @@ dependencies = [
 name = "wisp-machines"
 version = "1.0.0-alpha.35"
 dependencies = [
+ "bytes",
  "futures",
+ "http",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
  "rand 0.9.5",
  "reqwest",
  "serde",

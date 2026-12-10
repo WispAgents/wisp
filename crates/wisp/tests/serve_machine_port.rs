@@ -1,0 +1,147 @@
+//! A port of another computer, here (ADR-0205), end to end on two `wisp serve`: the second added to the first as a
+//! `loopback` machine (as `serve_delegate_machine.rs` does). A page on the second's loopback (a task's dev server)
+//! loads on the first's loopback through `machines.forward`, over the machine's own link, as it would for a sandbox
+//! on any provider: the page sees itself at `localhost:<its port>`, its path, query and redirects kept.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+mod common;
+
+use std::time::{Duration, Instant};
+
+use common::{Api, start, temp};
+use serde_json::{Value, json};
+use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+
+async fn until(what: &str, secs: u64, mut f: impl AsyncFnMut() -> Option<Value>) -> Value {
+    let at = Instant::now();
+    loop {
+        if let Some(v) = f().await {
+            return v;
+        }
+        assert!(at.elapsed() < Duration::from_secs(secs), "{what}");
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
+}
+
+/// A dev server on the loopback: says what it was asked (method, path, Host, Origin, body), and `/go` redirects to
+/// its own `http://localhost:<port>/login`.
+async fn page() -> u16 {
+    let l = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+    let port = l.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        loop {
+            let Ok((mut s, _)) = l.accept().await else { return };
+            tokio::spawn(async move {
+                let mut buf = vec![0u8; 65536];
+                let mut got = Vec::new();
+                // headers, then the body its content-length says
+                loop {
+                    let n = s.read(&mut buf).await.unwrap_or(0);
+                    if n == 0 {
+                        break;
+                    }
+                    got.extend_from_slice(&buf[..n]);
+                    let text = String::from_utf8_lossy(&got).to_string();
+                    if let Some(end) = text.find("\r\n\r\n") {
+                        let len = text[..end]
+                            .lines()
+                            .find_map(|l| l.to_ascii_lowercase().strip_prefix("content-length:").map(|v| v.trim().parse::<usize>().unwrap_or(0)))
+                            .unwrap_or(0);
+                        if got.len() >= end + 4 + len {
+                            break;
+                        }
+                    }
+                }
+                let text = String::from_utf8_lossy(&got).to_string();
+                let (head, body) = text.split_once("\r\n\r\n").unwrap_or((&text, ""));
+                let mut lines = head.lines();
+                let first = lines.next().unwrap_or("");
+                let header = |name: &str| {
+                    head.lines().find_map(|l| l.split_once(':').filter(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| v.trim().to_owned())).unwrap_or_default()
+                };
+                let target = first.split(' ').nth(1).unwrap_or("");
+                let resp = if target == "/go" {
+                    format!("HTTP/1.1 302 Found\r\nlocation: http://localhost:{port}/login\r\ncontent-length: 0\r\nconnection: close\r\n\r\n")
+                } else {
+                    let said = json!({
+                        "request": first,
+                        "host": header("host"),
+                        "origin": header("origin"),
+                        "auth": header("authorization"),
+                        "body": body,
+                    })
+                    .to_string();
+                    format!(
+                        "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\nset-cookie: sid=1; Path=/\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{said}",
+                        said.len()
+                    )
+                };
+                let _ = s.write_all(resp.as_bytes()).await;
+            });
+        }
+    });
+    port
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_page_on_another_computer_loads_on_this_ones_loopback_as_its_own() {
+    let (da, db) = (temp("port-a"), temp("port-b"));
+    let (_sa, pa) = start(&da);
+    let (_sb, pb) = start(&db);
+    let a = Api { http: reqwest::Client::new(), port: pa, n: 0.into() };
+    let added = a.cmd("machines.add", json!({ "transport": "loopback", "address": "127.0.0.1", "port": pb, "name": "sandbox" })).await;
+    let machine = added["id"].as_str().unwrap().to_owned();
+    until("the peer comes online", 60, async || {
+        let v = a.cmd("machines.get", json!({ "id": machine })).await;
+        (v["state"] == "online").then_some(v)
+    })
+    .await;
+
+    let dev = page().await;
+    let fwd = a.cmd("machines.forward", json!({ "id": machine, "port": dev })).await;
+    let here = u16::try_from(fwd["port"].as_u64().unwrap_or_else(|| panic!("{fwd}"))).unwrap();
+    assert_ne!(here, dev);
+    let again = a.cmd("machines.forward", json!({ "id": machine, "port": dev })).await;
+    assert_eq!(again["port"].as_u64(), Some(u64::from(here)), "the same port each time");
+
+    let http = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build().unwrap();
+    // a page with its path, trailing slash and query; the browser's origin is this forward's
+    let r = http.get(format!("http://localhost:{here}/docs/?q=a%20b")).header("origin", format!("http://localhost:{here}")).send().await.unwrap();
+    assert_eq!(r.status(), 200);
+    assert_eq!(r.headers().get("set-cookie").and_then(|v| v.to_str().ok()), Some("sid=1; Path=/"), "the page's own cookies come back");
+    let said: Value = r.json().await.unwrap();
+    assert_eq!(said["request"], "GET /docs/?q=a%20b HTTP/1.1", "{said}");
+    assert_eq!(said["host"], format!("localhost:{dev}"), "the page sees itself at its own address");
+    assert_eq!(said["origin"], format!("http://localhost:{dev}"), "and its own origin (the preview's proxy checks it)");
+    assert_eq!(said["auth"], "", "nothing of the link reaches the page");
+
+    // a form's post, its body whole
+    let r = http.post(format!("http://127.0.0.1:{here}/save")).body("name=ada").header("content-type", "application/x-www-form-urlencoded").send().await.unwrap();
+    let status = r.status();
+    let said: Value = r.json().await.unwrap();
+    assert_eq!(said["request"], "POST /save HTTP/1.1", "{status} {said}");
+    assert_eq!(said["body"], "name=ada");
+
+    // a redirect to the page's own address stays on this one
+    let r = http.get(format!("http://localhost:{here}/go")).send().await.unwrap();
+    assert_eq!(r.status(), 302, "{:?}", r.headers().clone());
+    assert_eq!(r.headers().get("location").and_then(|v| v.to_str().ok()), Some("/login"));
+
+    // only this computer's own pages: another name for the loopback is refused (DNS rebinding)
+    let r = http.get(format!("http://127.0.0.1:{here}/")).header("host", "evil.example").send().await.unwrap();
+    assert_eq!(r.status(), 403);
+
+    // never the other wisp's own port: that would skip its checks
+    let own = a.cmd("machines.forward", json!({ "id": machine, "port": pb })).await;
+    let own_port = u16::try_from(own["port"].as_u64().unwrap()).unwrap();
+    let r = http.get(format!("http://localhost:{own_port}/api/health")).send().await.unwrap();
+    assert!(r.status().is_client_error(), "the wisp there refuses its own port: {}", r.status());
+
+    // nothing on that port there yet: a page that says so (port 1: nothing listens there; a port freed just now could
+    // come back as this forward's own)
+    let gone = 1;
+    let none = a.cmd("machines.forward", json!({ "id": machine, "port": gone })).await;
+    let r = http.get(format!("http://localhost:{}/", none["port"].as_u64().unwrap())).send().await.unwrap();
+    assert_eq!(r.status(), 502);
+    assert!(r.text().await.unwrap().contains(&format!("Nothing answers on port {gone}")));
+}

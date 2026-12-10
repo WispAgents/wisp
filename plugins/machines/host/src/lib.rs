@@ -27,6 +27,7 @@ mod letin;
 mod link;
 mod loopback;
 mod manager;
+mod ports;
 mod proxy;
 mod service;
 mod ssh;
@@ -70,6 +71,7 @@ impl Plugin for MachinesPlugin {
         s.contribute(&TRANSPORT, lo);
         commands::register(s, &slot);
         proxy::register(s, &slot);
+        ports::register(s, &slot);
         carry::register(s, &slot);
         let svc: Arc<dyn wisp_machines_api::MachinesService> = Arc::new(service::Service(slot.clone()));
         s.provide::<Peers>(svc);

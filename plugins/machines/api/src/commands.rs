@@ -199,6 +199,31 @@ command!(
     read_only = true
 );
 command!(CallPeer, "machines.call", CallArgs, Value);
+
+/// A port on a computer's loopback, reached here (ADR-0205): what a task there serves (its dev server, its preview's
+/// proxy) loads in this window as `http://localhost:<port>` of this computer, through the computer's own link.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct ForwardArgs {
+    /// the machine
+    pub id: String,
+    /// the port on its loopback
+    pub port: u16,
+}
+
+/// Where that port answers on this computer's loopback.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct Forwarded {
+    pub port: u16,
+}
+
+command!(
+    /// the same port each time while this wisp runs; opened the first time
+    Forward,
+    "machines.forward",
+    ForwardArgs,
+    Forwarded,
+    read_only = true
+);
 command!(Route, "machines.route", RouteArgs, Value);
 command!(
     /// a delegate's place on another machine (ADR-0059): the lead's work copied there, under that wisp's own folder

@@ -52,6 +52,8 @@ pub(crate) struct State {
     pub secrets: Mutex<HashMap<String, String>>,
     /// folders packed ahead of their send (`SendArgs::prepare`, ADR-0197), by folder, key and shape
     pub packed: Mutex<HashMap<String, (crate::carry::Pack, std::time::Instant)>>,
+    /// the ports of machines reached on this loopback (`machines.forward`, ADR-0205)
+    pub forwards: crate::ports::Forwards,
 }
 
 impl std::fmt::Debug for State {
@@ -82,6 +84,7 @@ impl State {
             gave_up: Mutex::new(HashMap::new()),
             secrets: Mutex::new(HashMap::new()),
             packed: Mutex::new(HashMap::new()),
+            forwards: Mutex::new(HashMap::new()),
         });
         for p in loaded.peers {
             let s = sync.remove(&p.id);

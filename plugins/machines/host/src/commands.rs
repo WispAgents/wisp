@@ -317,6 +317,10 @@ pub(crate) fn register(s: &mut Setup, slot: &Slot) {
     on!(s, slot, c::Hosts, |_st, _a| Ok(sys::hosts().await));
     on!(s, slot, c::Discover, |st, _a| Ok(sys::discover(&st.ctx).await));
     on!(s, slot, c::Reachable, |st, _a| Ok(sys::reachable(&st.ctx).await));
+    on!(s, slot, c::Forward, |st, a| crate::ports::forward(&st, &a.id, a.port)
+        .await
+        .map(|port| wisp_machines_api::commands::Forwarded { port })
+        .map_err(MachinesError::Wire));
     on!(s, slot, c::Pairing, |st, _a| Ok(sys::phone_code(&st.ctx).await));
     on!(s, slot, c::CallPeer, |st, a| service::json(st.clone(), a.id, a.method, a.path, a.body, a.timeout_ms).await);
     // a command an agent sends to another computer runs there as this computer's link: it's held to what the agent
