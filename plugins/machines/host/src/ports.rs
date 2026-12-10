@@ -241,6 +241,26 @@ fn plain(status: u16, text: &str) -> Answer {
     r
 }
 
+/// What a page shows when the wisp on the other computer can't open its ports yet.
+fn too_old(name: &str) -> String {
+    let name = if name.is_empty() { "that computer" } else { name };
+    format!(
+        "<!doctype html><meta charset=utf-8><title>Update wisp there</title><body style=\"font:14px system-ui;margin:2rem;color:#888\">\
+         <p>The wisp on {} is too old to show its pages here.</p><p>It shows them once it runs this wisp's version or later: update it, then reload.</p>",
+        html_escape(name)
+    )
+}
+
+fn html_escape(s: &str) -> String {
+    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
+}
+
+fn page(status: u16, html: &str) -> Answer {
+    let mut r = plain(status, html);
+    r.headers_mut().insert(http::header::CONTENT_TYPE, http::HeaderValue::from_static("text/html; charset=utf-8"));
+    r
+}
+
 /// One request to a forward: through the machine's link, to its port there.
 async fn through(st: &State, id: &str, port: u16, req: hyper::Request<Incoming>) -> Answer {
     let host = req.headers().get(http::header::HOST).and_then(|v| v.to_str().ok()).unwrap_or("");
@@ -280,9 +300,14 @@ async fn through(st: &State, id: &str, port: u16, req: hyper::Request<Incoming>)
         Ok(r) => r,
         Err(e) => return plain(502, &e.message),
     };
-    // the page's own status when the wisp there passed it on; else the wisp's own answer (it refused, or isn't one
-    // that has the route yet)
-    let status = resp.header(STATUS).and_then(|v| v.parse::<u16>().ok()).unwrap_or(resp.status);
+    // the page's own status when the wisp there passed it on; else the wisp's own answer: it refused, or it is one
+    // from before this route (a sandbox on an older wisp answers 404), which a page says in words, not JSON
+    let Some(status) = resp.header(STATUS).and_then(|v| v.parse::<u16>().ok()) else {
+        if resp.status == 404 {
+            return page(502, &too_old(&st.peer(id).map(|p| p.name).unwrap_or_default()));
+        }
+        return plain(resp.status, &String::from_utf8_lossy(&resp.bytes(64 << 10).await));
+    };
     let headers = resp.headers.clone();
     let bytes = resp.bytes(MAX_BODY).await;
     let mut out = hyper::Response::new(Full::new(Bytes::from(bytes)));

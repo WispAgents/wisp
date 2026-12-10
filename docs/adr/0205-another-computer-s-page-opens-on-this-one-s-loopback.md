@@ -38,6 +38,11 @@ the sandbox providers, SSH and loopback machines all give one. It carries HTTP r
    window elsewhere (a grid box's page) is mapped again as this wisp's own page (ADR-0064's address). Preview's frame,
    Design mode's stage (frame, `postMessage` origin, console addresses, Open in browser) use it for another computer's
    task; this wisp's own tasks load as before. The address bar keeps showing the app's own `localhost:<port>`.
+4. **The rest of the task page:** `/api/peer/<machine>/api/*` (round 18's proxy) carried only the sync protocol
+   (`/events`, `/cmd`), so on any sandbox task Preview's app output (`/sessions/:id/run`), the Shell tab
+   (`/sessions/:id/shell`), an answer's files and uploads answered 404 (found on a real grid sandbox). It now forwards
+   the peer's whole API, every method, streams as they come, with a file's name, caching and range headers both ways;
+   same permission (`machines:call`), same wake for a sleeping box.
 
 ## Edge cases
 
@@ -51,12 +56,14 @@ the sandbox providers, SSH and loopback machines all give one. It carries HTTP r
 | the forward still opening | no frame (never this computer's localhost) | `packages/shell/test/page-address.test.ts` |
 | a window that isn't on loopback | the forward mapped again as this wisp's page, else nothing | same |
 | loopback port parsing, path/query/hash kept | | `plugins/machines/ui/test/page.test.ts` |
+| the other wisp predates the route (404, no `x-page-status`) | a page in words: update wisp there, then reload | checked on a grid sandbox (alpha.35) |
+| a task's run output, shell, files through `/api/peer` | the peer's own answer, streams as they come | `serve_machine_port.rs`, Shell and Preview checked in Chrome |
 
 ## Not in this decision
 
 - **WebSockets** (a dev server's hot reload) aren't carried: the channel has no upgrade. The page loads and works;
   Reload shows a change. A later ADR may add a socket hop.
-- The other wisp must have this route: a sandbox on an older wisp answers 404 until its image updates.
+- The other wisp must have this route: a sandbox on an older wisp shows "update wisp there" until its image updates.
 
 ## Consequences
 

@@ -103,6 +103,17 @@ async fn a_page_on_another_computer_loads_on_this_ones_loopback_as_its_own() {
     })
     .await;
 
+    // a task's page reads more of its computer than the sync protocol (its app's output, its shell, an answer's
+    // files): the peer's whole API goes through this wisp, streams as they come
+    let r = reqwest::get(format!("http://127.0.0.1:{pa}/api/peer/{machine}/api/sessions/none/run")).await.unwrap();
+    assert_eq!(r.status(), 200);
+    assert!(r.headers()["content-type"].to_str().unwrap().starts_with("text/event-stream"));
+    let mut r = r;
+    let first = r.chunk().await.unwrap().unwrap_or_default();
+    assert!(String::from_utf8_lossy(&first).contains("event: gone"), "{first:?}");
+    let r = reqwest::get(format!("http://127.0.0.1:{pa}/api/peer/{machine}/api/sessions/none/file?path=a.png")).await.unwrap();
+    assert_eq!(r.status(), 404, "the peer's own answer, as it gave it");
+
     let dev = page().await;
     let fwd = a.cmd("machines.forward", json!({ "id": machine, "port": dev })).await;
     let here = u16::try_from(fwd["port"].as_u64().unwrap_or_else(|| panic!("{fwd}"))).unwrap();
