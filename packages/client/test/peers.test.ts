@@ -227,6 +227,49 @@ test('a sleeping box stays asleep: no retries, a passive watch does not wake it,
   assert.equal(peers.status(A)().kind, 'online');
 });
 
+test('a task opened while a passive hello is on its way wakes the box that turns out asleep, and never loops', async () => {
+  const { peers, t, scope } = await setup();
+  peers.add({ peer: A, name: 'sandbox', transport: t });
+  peers.watch(A, 'list', scope, { passive: true });
+  await settle();
+  const first = t.connections[0];
+  assert.equal(first?.params['passive'], '1', "the list's hello is all passive: it never wakes the box");
+  peers.watch(A, 'session:s1', scope); // the task page, opened before that hello's answer came
+  await settle();
+  assert.equal(t.wakes, 0, 'not known asleep yet');
+  first?.end(new PeerDown('asleep', 'asleep'));
+  await settle();
+  assert.ok(t.wakes >= 1, 'opening its task is use: the box wakes');
+  const woke = t.connections.at(-1);
+  assert.notEqual(woke?.params['passive'], '1', "the wake's hello holds the task's topic, which wakes the box");
+  // that hello still finds it asleep: the box didn't take the wake, so no loop; it waits for the next use
+  const before = t.wakes;
+  woke?.end(new PeerDown('asleep', 'asleep'));
+  await settle();
+  assert.equal(t.wakes, before, 'a hello that already held the task and found it asleep never wakes it again by itself');
+  assert.equal(peers.status(A)().kind, 'asleep');
+  // and Wake still works afterwards (a failed wake left nothing stuck)
+  await peers.wake(A);
+  await settle();
+  assert.equal(t.wakes, before + 1);
+  t.connections.at(-1)?.push(welcome());
+  await settle();
+  assert.equal(peers.status(A)().kind, 'online');
+});
+
+test('a box found asleep with only passive watches stays asleep', async () => {
+  const { peers, t, scope } = await setup();
+  t.failNext = new PeerDown('asleep', 'asleep');
+  peers.add({ peer: A, name: 'sandbox', transport: t });
+  const task = scope.child('task');
+  peers.watch(A, 'session:s1', task);
+  task.dispose(); // a task looked at and left before the answer
+  peers.watch(A, 'list', scope, { passive: true });
+  await settle();
+  assert.equal(t.wakes, 0);
+  assert.equal(peers.status(A)().kind, 'asleep');
+});
+
 test('a command for a sleeping box wakes it', async () => {
   const { peers, t } = await setup();
   t.failNext = new PeerDown('asleep', 'asleep');

@@ -320,7 +320,13 @@ impl Grid {
         let box_says = req.method() == Method::POST && matches!(path.as_str(), "/api/cmd" | "/api/events");
         // reaching a box that's up is use only for a request that is (a start always is: the box counts it)
         let quiet = (passive || box_says) && self.boxes.state(&bu.id) == BoxState::Running;
-        let running = match self.boxes.ensure(bu, quiet).await {
+        // in a task of its own: a caller that hangs up mid-start (an app's connect given up on, a closed tab) dropped the
+        // start half-way, and the box stayed `Starting` for good: never started again (`start_behind` waits on a start
+        // under way), every passive look 503 asleep, its sandbox task a blank page
+        let (boxes, who) = (self.boxes.clone(), bu.clone());
+        let ensured =
+            tokio::spawn(async move { boxes.ensure(&who, quiet).await }).await.map_err(|e| bad(format!("The start stopped: {e}"), 503));
+        let running = match ensured.and_then(|r| r) {
             Ok(r) => r,
             // in line for room: a caller that isn't a page hears when to ask again
             Err(e) if self.boxes.state(&bu.id) == BoxState::Queued => {

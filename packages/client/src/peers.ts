@@ -109,6 +109,8 @@ interface PeerRuntime {
   posting: boolean;
   asleep: boolean;
   waking: boolean;
+  /** watches that aren't passive (an open task): someone is using the box, so finding it asleep wakes it */
+  uses: number;
   lastError: string;
   /** POSTs that failed since the last one that got through: past the first, the reopen waits out BACKOFF_MS */
   postFails: number;
@@ -120,6 +122,9 @@ const listen = <F>(set: Set<F>, fn: F): (() => void) => {
   return () => set.delete(fn);
 };
 const message = (err: unknown): string => (err instanceof Error ? err.message : String(err));
+/** a hello holding a topic that isn't passive (an open task): the box it reaches counts it as use, and wakes for it */
+const usedBy = (hello: Readonly<Record<string, string>>): boolean =>
+  hello['passive'] !== '1' && (hello['topics'] !== undefined || hello['fresh'] !== undefined);
 
 // size-ok: a factory; its body is small closures over shared private state, each under the cap
 export function createPeers(o: PeersOptions): Peers {
@@ -367,7 +372,13 @@ export function createPeers(o: PeersOptions): Peers {
     }
     if (!conn.alive) return; // replaced or removed: not a loss
     conn.dispose();
+    // a wake's own open that failed: the next Wake (or opened task) tries again, not a `waking` stuck for good
+    p.waking = false;
     feed(p, { kind: 'lost' });
+    // a task opened while a hello without it was on its way (the list's, all passive) found the box asleep only now:
+    // it's still use, so it goes again, with the task's topic, which wakes the box. A hello that already held one and
+    // still found it asleep was a wake the box didn't take: no loop, the next use (or Wake) tries again.
+    if (p.asleep && p.uses > 0 && !usedBy(params)) void manager.wake(p.cfg.peer);
   }
 
   const manager: Peers = {
@@ -375,7 +386,7 @@ export function createPeers(o: PeersOptions): Peers {
       if (peers.has(cfg.peer)) throw new Error(`peer ${cfg.peer} is added twice`);
       const scope = o.scope.child(`peer:${cfg.peer}`);
       const link = cfg.link ?? syncLink({ peer: cfg.peer, clientId: streamId(), build: o.build, ...(cfg.saved && { saved: cfg.saved }) });
-      const p: PeerRuntime = { cfg, link, scope, status: statusSig(cfg.peer), info: infoSig(cfg.peer), postQueue: [], posting: false, asleep: false, waking: false, lastError: 'not connected', postFails: 0 };
+      const p: PeerRuntime = { cfg, link, scope, status: statusSig(cfg.peer), info: infoSig(cfg.peer), postQueue: [], posting: false, asleep: false, waking: false, uses: 0, lastError: 'not connected', postFails: 0 };
       peers.set(cfg.peer, p);
       ids([...untracked(ids), cfg.peer]);
       scope.add(() => {
@@ -444,6 +455,12 @@ export function createPeers(o: PeersOptions): Peers {
         feed(p, { kind: 'unsubscribe', topic, passive });
         held(peer, topic, -1);
       });
+      if (!passive) {
+        p.uses += 1;
+        scope.add(() => {
+          p.uses -= 1;
+        });
+      }
       if (!passive && p.asleep) void manager.wake(peer); // opening one of its tasks wakes a box
     },
     release(peer) {

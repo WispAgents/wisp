@@ -148,6 +148,17 @@ function start(platform: Platform): void {
   // start() reads IndexedDB (rows, cursors, drafts, the last place) and adds the peers; their hellos go
   // out on the next task. The shell renders right then: what's on disk paints before any peer answers,
   // and every view's subscription finds its peer already added (a watch on an unknown peer is dropped).
+  /** A box the grid put to sleep: 503 `{"asleep": true}` (a box on its way up says `waking`, and is retried). */
+  function boxAsleep(status: number, body: string): boolean {
+    if (status !== 503) return false;
+    try {
+      const o: unknown = JSON.parse(body);
+      return typeof o === 'object' && o !== null && (o as { asleep?: unknown }).asleep === true;
+    } catch {
+      return false;
+    }
+  }
+
   /** The machines this wisp keeps (another computer, a sandbox: wisp.machines' `machines_peer` rows) as peers of the
    * app, reached through this wisp (`/api/peer/<machine>`, its own link and token): their tasks show and open as ours.
    * One that goes is let go. */
@@ -169,7 +180,9 @@ function start(platform: Platform): void {
       }
       for (const [machine, p] of now) {
         if (added.has(machine)) continue;
-        client.addPeer({ peer: p.peer, name: p.name, transport: httpTransport({ base: `/api/peer/${encodeURIComponent(machine)}` }) });
+        // a sleeping box (a sandbox, a cloud computer) answers its stream 503 `{"asleep": true}` through this wisp: it
+        // shows asleep with Wake rather than offline and retried, and opening one of its tasks wakes it at once
+        client.addPeer({ peer: p.peer, name: p.name, transport: httpTransport({ base: `/api/peer/${encodeURIComponent(machine)}`, asleep: boxAsleep }) });
         added.set(machine, p.peer);
       }
     });
