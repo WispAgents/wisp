@@ -12,8 +12,14 @@
 /// The expressions live in the api crate (pure), so other plugins evaluate `if:` the same way (ADR-0043).
 pub use wisp_workflows_api::expr;
 
+/// Reading a run back: why a step stands where it does, its timeline, a replay, a diff, an export (ADR-0204).
+pub mod debug;
 /// Changing a run while it goes: skip, retry, add, change, limits (ADR-0121).
 mod edit;
+/// A run's trace: every decision, with what it read (ADR-0204).
+pub mod trace;
+
+pub use trace::{TraceEntry, TraceKind};
 
 use std::collections::BTreeMap;
 
@@ -518,6 +524,10 @@ pub struct Run {
     pub inputs: Map<String, Value>,
     pub nodes: Vec<Node>,
     pub runs: BTreeMap<String, NodeRun>,
+    /// what the runner decided, in order, not kept yet by the host (it takes them with [`Run::take_trace`])
+    pub trace: Vec<TraceEntry>,
+    /// the time of the last look (ms): what a step's end is recorded at
+    pub now: i64,
 }
 
 impl Run {
@@ -552,7 +562,17 @@ impl Run {
         }
         let nodes = expand(&spec);
         let runs = nodes.iter().map(|n| (n.id.clone(), NodeRun::default())).collect();
-        Self { spec, inputs, nodes, runs }
+        Self { spec, inputs, nodes, runs, trace: Vec::new(), now: 0 }
+    }
+
+    /// Records an entry of the run's trace (ADR-0204).
+    pub fn note(&mut self, node: &str, kind: TraceKind, why: &str, data: Value) {
+        self.trace.push(TraceEntry { at: self.now, node: node.to_owned(), kind, why: why.to_owned(), data });
+    }
+
+    /// The entries recorded since the last take, for the host to keep.
+    pub fn take_trace(&mut self) -> Vec<TraceEntry> {
+        std::mem::take(&mut self.trace)
     }
 
     /// A run as its view kept it (`report` rows, each with its whole `output` as `out`), to pick back up after wisp
@@ -560,6 +580,16 @@ impl Run {
     /// steps the stop cut (failed or skipped "wisp stopped") wait to start again. A `foreach` step's items come back as
     /// they were made. Before, a cut run could only start over (workflows QA 2026-12-01).
     pub fn restore(spec: WorkflowSpec, given: &BTreeMap<String, Value>, steps: &[Value]) -> Self {
+        Self::rebuild(spec, given, steps, false)
+    }
+
+    /// A run as its view shows it, every step as it stood (one working or cut included): what `why`, `timeline` and
+    /// `replay` read for a run that isn't going here (ADR-0204).
+    pub fn from_view(spec: WorkflowSpec, given: &BTreeMap<String, Value>, steps: &[Value]) -> Self {
+        Self::rebuild(spec, given, steps, true)
+    }
+
+    fn rebuild(spec: WorkflowSpec, given: &BTreeMap<String, Value>, steps: &[Value], all: bool) -> Self {
         let mut run = Self::new(spec, given);
         let text = |v: &Value, k: &str| v.get(k).and_then(Value::as_str).unwrap_or_default().to_owned();
         let mut fanned: Vec<String> = Vec::new();
@@ -579,7 +609,7 @@ impl Run {
             let cut = text(s, "why") == STOPPED;
             let Some(r) = run.runs.get_mut(&id) else { continue };
             let state: StepState = serde_json::from_value(s.get("state").cloned().unwrap_or_default()).unwrap_or_default();
-            if cut || state == StepState::Running {
+            if !all && (cut || state == StepState::Running) {
                 continue;
             }
             r.state = state;
@@ -618,7 +648,17 @@ impl Run {
                     .filter(|(n, _)| !n.fanout)
                     .map(|(n, r)| json!({ "matrix": n.matrix, "state": state_of(r), "output": r.output }))
                     .collect();
-                json!({ "state": if all_done { "done" } else { "failed" }, "output": runs })
+                // all skipped (a foreach given no items, an `if` false) is skipped, not failed: a read of it, and an
+                // `if` on its state, said failed (ADR-0204, a real run)
+                let all_skipped = !mine.is_empty() && mine.iter().all(|(_, r)| r.state == StepState::Skipped);
+                let state = if all_done {
+                    "done"
+                } else if all_skipped {
+                    "skipped"
+                } else {
+                    "failed"
+                };
+                json!({ "state": state, "output": runs })
             };
             tasks.insert(step.clone(), v);
         }
@@ -679,6 +719,7 @@ impl Run {
     /// What to start or stop now (`now` in ms, for timeouts). Nodes whose `if` is false, whose needs
     /// failed or that the budget leaves out are marked skipped here.
     pub fn next(&mut self, now: i64) -> Vec<Action> {
+        self.now = self.now.max(now);
         let mut out = Vec::new();
         for n in &self.nodes {
             let r = &self.runs[&n.id];
@@ -707,25 +748,13 @@ impl Run {
                 if !needs.iter().all(|r| Self::ended(r.state)) {
                     continue;
                 }
-                let failed = self.nodes.iter().any(|m| n.spec.needs.contains(&m.step) && self.blocks(m));
                 let scope = self.scope(&n);
-                let skip = if failed {
-                    Some(NEEDS_FAILED.to_owned())
-                } else if !n.spec.when.trim().is_empty()
-                    && (!n.fanout || !reads_item(&n.spec.when))
-                    && !expr::eval(&n.spec.when, &scope).is_ok_and(|v| expr::truthy(&v))
-                {
-                    Some(format!("if: {} was false", n.spec.when.trim()))
-                } else if self.budget().is_some_and(|b| self.cost() >= b) {
-                    // as set (`$0.025` read `$0.03`; workflows QA 2026-12-01)
-                    Some(format!("{BUDGET_SPENT} (${}) is spent", self.budget().unwrap_or(0.0)))
-                } else {
-                    None
-                };
-                if let Some(why) = skip {
+                let skip = self.skip_reason(&n, &scope);
+                if let Some((why, data)) = skip {
                     let Some(r) = self.runs.get_mut(&n.id) else { continue };
                     r.state = StepState::Skipped;
-                    r.why = why;
+                    r.why.clone_from(&why);
+                    self.note(&n.id, TraceKind::Skipped, &why, data);
                     changed = true;
                     continue;
                 }
@@ -744,7 +773,8 @@ impl Run {
                         if let Err(e) = self.fill_fields(i, &scope) {
                             let Some(r) = self.runs.get_mut(&n.id) else { continue };
                             r.state = StepState::Failed;
-                            r.why = e;
+                            r.why.clone_from(&e);
+                            self.note(&n.id, TraceKind::Failed, &e, json!({ "reads": step_reads(&n.spec, &scope) }));
                             changed = true;
                             continue;
                         }
@@ -766,12 +796,24 @@ impl Run {
                         r.state = StepState::Running;
                         r.attempts += 1;
                         r.started_at = Some(now);
+                        let attempt = r.attempts;
+                        let filled = &self.nodes[i].spec;
+                        let data = json!({
+                            "attempt": attempt,
+                            "prompt": trace::cut_text(&prompt, trace::PROMPT_CHARS),
+                            "steps": steps.iter().map(|s| trace::cut_text(s, trace::PROMPT_CHARS)).collect::<Vec<_>>(),
+                            "reads": step_reads(&n.spec, &scope),
+                            "agent": filled.agent, "model": filled.model, "effort": filled.effort, "mode": filled.mode,
+                            "needs": n.spec.needs, "matrix": n.matrix,
+                        });
+                        self.note(&n.id, TraceKind::Started, "", data);
                         out.push(Action::Start { node: n.id.clone(), prompt, steps });
                     }
                     (Err(e), _) | (_, Err(e)) => {
                         let Some(r) = self.runs.get_mut(&n.id) else { continue };
                         r.state = StepState::Failed;
-                        r.why = e;
+                        r.why.clone_from(&e);
+                        self.note(&n.id, TraceKind::Failed, &e, json!({ "reads": step_reads(&n.spec, &scope) }));
                     }
                 }
                 changed = true;
@@ -781,6 +823,29 @@ impl Run {
             }
         }
         out
+    }
+
+    /// Why node `n`, whose needs ended, won't run: a need failed, its `if` is false, the budget is spent (with what
+    /// that read, for its trace).
+    fn skip_reason(&self, n: &Node, scope: &Value) -> Option<(String, Value)> {
+        let failed = self.nodes.iter().any(|m| n.spec.needs.contains(&m.step) && self.blocks(m));
+        if failed {
+            let which: Vec<&str> =
+                self.nodes.iter().filter(|m| n.spec.needs.contains(&m.step) && self.blocks(m)).map(|m| m.id.as_str()).collect();
+            Some((NEEDS_FAILED.to_owned(), json!({ "needs": which })))
+        } else if !n.spec.when.trim().is_empty()
+            && (!n.fanout || !reads_item(&n.spec.when))
+            && !expr::eval(&n.spec.when, scope).is_ok_and(|v| expr::truthy(&v))
+        {
+            let read = trace::read_of("if", &n.spec.when, scope);
+            Some((format!("if: {} was false", n.spec.when.trim()), json!({ "reads": [read] })))
+        } else if self.budget().is_some_and(|b| self.cost() >= b) {
+            // as set (`$0.025` read `$0.03`; workflows QA 2026-12-01)
+            let data = json!({ "budget": self.budget(), "cost": self.cost() });
+            Some((format!("{BUDGET_SPENT} (${}) is spent", self.budget().unwrap_or(0.0)), data))
+        } else {
+            None
+        }
     }
 
     /// A node's `agent`, `model`, `effort`, `mode` and `on` with their `${{ … }}` filled in from `scope`.
@@ -809,12 +874,16 @@ impl Run {
             return false;
         };
         let n = self.nodes[i].clone();
-        let got = expr::eval(&n.spec.foreach, &self.scope(&n));
+        let scope = self.scope(&n);
+        let got = expr::eval(&n.spec.foreach, &scope);
+        let read = trace::read_of("foreach", &n.spec.foreach, &scope);
         let fail = |run: &mut Self, state: StepState, why: String| {
             if let Some(r) = run.runs.get_mut(&n.id) {
                 r.state = state;
-                r.why = why;
+                r.why.clone_from(&why);
             }
+            let kind = if state == StepState::Skipped { TraceKind::Skipped } else { TraceKind::Failed };
+            run.note(&n.id, kind, &why, json!({ "reads": [read.clone()] }));
             true
         };
         let items = match got {
@@ -848,7 +917,10 @@ impl Run {
                 if left_out > 0 && k == 0 { format!("{left_out} more items left out (at most {MAX_FOREACH})") } else { String::new() };
             self.runs.insert(m.id.clone(), NodeRun { why, ..NodeRun::default() });
         }
+        let ids: Vec<String> = made.iter().map(|m| m.id.clone()).collect();
         self.nodes.splice(i..=i, made);
+        let why = format!("{} items", ids.len());
+        self.note(&n.id, TraceKind::Fanned, &why, json!({ "nodes": ids, "leftOut": left_out, "reads": [read] }));
         true
     }
 
@@ -875,6 +947,7 @@ impl Run {
         });
         let ok = ok && lacking.is_none();
         let why = lacking.as_deref().unwrap_or(why);
+        let recorded = trace::cut(&output, trace::PROMPT_CHARS);
         if let Some(r) = self.runs.get_mut(node) {
             r.cost += cost;
             r.output = output;
@@ -893,6 +966,12 @@ impl Run {
                     r.output = Value::Null;
                 }
             }
+            let (state, attempt, total) = (r.state, r.attempts, r.cost);
+            let data = json!({
+                "ok": ok, "state": state, "attempt": attempt, "output": recorded, "cost": cost, "totalCost": total,
+                "missing": missing, "retries": retries,
+            });
+            self.note(node, TraceKind::Finished, if ok { "" } else { why }, data);
         }
     }
 
@@ -910,8 +989,10 @@ impl Run {
 
     /// You stopped the run: nothing new starts, and the tasks still working are returned to stop.
     pub fn stop(&mut self, now: i64) -> Vec<String> {
+        self.now = self.now.max(now);
         let mut tasks = Vec::new();
-        for r in self.runs.values_mut() {
+        let mut cut: Vec<(String, &'static str)> = Vec::new();
+        for (id, r) in &mut self.runs {
             match r.state {
                 StepState::Running => {
                     if let Some(t) = r.task.clone() {
@@ -920,13 +1001,18 @@ impl Run {
                     r.state = StepState::Failed;
                     "stopped".clone_into(&mut r.why);
                     r.ended_at = Some(now);
+                    cut.push((id.clone(), "stopped while it worked"));
                 }
                 StepState::Waiting => {
                     r.state = StepState::Skipped;
                     RUN_STOPPED.clone_into(&mut r.why);
+                    cut.push((id.clone(), RUN_STOPPED));
                 }
                 _ => {}
             }
+        }
+        for (id, why) in cut {
+            self.note(&id, TraceKind::Stopped, why, Value::Null);
         }
         tasks
     }
@@ -948,6 +1034,23 @@ impl Run {
                 .collect(),
         )
     }
+}
+
+/// What every `${{ }}` of a step read: its prompt, its later prompts and the fields it runs with.
+fn step_reads(s: &StepSpec, scope: &Value) -> Vec<Value> {
+    let mut out = trace::reads_in("prompt", &s.prompt, scope);
+    for (i, x) in s.steps.iter().enumerate() {
+        out.extend(trace::reads_in(&format!("steps[{i}]"), x, scope));
+    }
+    for (f, v) in
+        [("agent", &s.agent), ("model", &s.model), ("effort", &s.effort), ("mode", &s.mode), ("title", &s.title), ("project", &s.project)]
+    {
+        out.extend(trace::reads_in(f, v, scope));
+    }
+    if !s.when.trim().is_empty() {
+        out.push(trace::read_of("if", &s.when, scope));
+    }
+    out
 }
 
 fn kind_of(v: &Value) -> &'static str {

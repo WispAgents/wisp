@@ -4,7 +4,7 @@
 // Open the PR, Stop the run. A station that waits on you says the question; the question card itself is the task's
 // own (it's `runtime.ask` on the run's task), so you answer it where you answer any agent's question.
 
-import { Show, createMemo, createSignal, type JSX } from 'solid-js';
+import { Show, createMemo, createSignal, lazy, type JSX } from 'solid-js';
 import type { ExtensionProps } from '@wisp/shell/contract';
 import { Box, Button, Dialog, Icon, Inline, Menu, Pill, Stack, Steps, Text, useSignal } from '@wisp/ui';
 import { defineCommand, type EntityKey, type PluginClient } from '@wisp/client';
@@ -12,6 +12,9 @@ import { t, type Vars } from './i18n.ts';
 import { endWhy, live, openable, pill, runOf, step, type Said } from './model.ts';
 import { KIND, type SessionRow } from './types.ts';
 import './i18n/lazy.ts';
+
+// the run's history (ADR-0204) loads when it's first asked for
+const History = lazy(() => import('./History.tsx'));
 
 /** `factory.stop`: the run's stations stop; the band says so once the row does (the button shows it's pending). */
 const stopRun = defineCommand<{ session: EntityKey }, unknown>({
@@ -40,16 +43,18 @@ export default function Band(props: ExtensionProps): JSX.Element {
   const row = k ? useSignal(props.client.entities.row<SessionRow>(KIND.session, k)) : () => undefined;
   const run = createMemo(() => runOf(row() as SessionRow | undefined));
   const peer = (): string => (key() ?? '').slice(0, (key() ?? '').indexOf(':'));
-  const actions = (): { value: string; label: string; icon: 'external' | 'stop' | 'github' }[] => {
+  const actions = (): { value: string; label: string; icon: 'external' | 'stop' | 'github' | 'clock' }[] => {
     const r = run();
     if (!r) return [];
     const open = openable(r).map((o) => ({ value: `open:${o.task}`, label: say(o.said), icon: 'external' as const }));
     const pr = r.pr ? [{ value: 'pr', label: t('wisp.factory.openPr'), icon: 'github' as const }] : [];
     const stop = live(r) ? [{ value: 'stop', label: t('wisp.factory.stop'), icon: 'stop' as const }] : [];
-    return [...open, ...pr, ...stop];
+    const history = [{ value: 'history', label: t('wisp.factory.history'), icon: 'clock' as const }];
+    return [...open, ...pr, ...history, ...stop];
   };
   // Stop the run is asked first, as a task's Stop is (audit G13: every station stopped at once, with no way back)
   const [asking, setAsking] = createSignal(false);
+  const [history, setHistory] = createSignal(false);
   const stop = (): void => {
     setAsking(false);
     const at = key();
@@ -60,6 +65,7 @@ export default function Band(props: ExtensionProps): JSX.Element {
     const at = key();
     if (!r || !at) return;
     if (v === 'stop') setAsking(true);
+    else if (v === 'history') setHistory(true);
     else if (v === 'pr' && r.pr) window.open(r.pr, '_blank', 'noopener');
     else if (v.startsWith('open:')) props.client.navigate({ t: 'openTask', id: `${peer()}:${v.slice(5)}` as never });
   };
@@ -94,6 +100,9 @@ export default function Band(props: ExtensionProps): JSX.Element {
                 </Show>
               </Inline>
               <Steps part="factory.stations" items={steps()} />
+              <Show when={history() && key()}>
+                {(at) => <History client={props.client} session={at()} onClose={() => setHistory(false)} />}
+              </Show>
               <Show when={asking()}>
                 <Dialog
                   open

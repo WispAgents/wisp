@@ -8,6 +8,19 @@ export function sandboxPrompt(text: string): string | null {
   return (m[1] ?? '').trim();
 }
 
+/** A task's list row, as much as a reopen reads of it. */
+export interface KeptRow {
+  readonly title?: string;
+  readonly summary?: { readonly sandboxKept?: unknown };
+}
+
+/** What a reply on `task` (an entity key) reopens (ADR-0203): the launch's args when it's a task kept on this wisp
+ *  (`home`) from its deleted sandbox (its row says `sandboxKept`) and something was typed, else undefined. */
+export function reopenOf(home: string, task: string, row: KeptRow | undefined, text: string): { reopen: string; title?: string } | undefined {
+  if (!text.trim() || !task.startsWith(`${home}:`) || row?.summary?.sandboxKept !== true) return undefined;
+  return { reopen: task.slice(home.length + 1), ...(row.title ? { title: row.title } : {}) };
+}
+
 /** A sandbox's owner (wisp-sandbox-core `Owner`), as stored on its machine. */
 export type Owner =
   | { readonly task: string }
@@ -18,18 +31,6 @@ export type Owner =
   | { readonly judges: string };
 
 export type Say = (key: string, vars?: Readonly<Record<string, string | number>>) => string;
-
-/** Whose it is, in words: a task's, a delegate's, a crew job's or member's own, a goal's judges'. */
-export function ownerWords(owner: unknown, say: Say, name: (crewId: string) => string = (c) => c): string {
-  const o = (owner ?? {}) as Record<string, unknown>;
-  if (typeof o['task'] === 'string') return say('sandbox.owner.task');
-  if (typeof o['pending'] === 'number') return say('sandbox.owner.pending');
-  if (typeof o['lead'] === 'string') return say('sandbox.owner.delegate', { member: String(o['member'] ?? '') });
-  if (typeof o['crew'] === 'string' && typeof o['job'] === 'string') return say('sandbox.owner.job', { name: name(o['crew'] as string) });
-  if (typeof o['crew'] === 'string') return say('sandbox.owner.member', { name: name(o['crew'] as string) });
-  if (typeof o['judges'] === 'string') return say('sandbox.owner.judges');
-  return say('sandbox.owner.none');
-}
 
 /** The task a sandbox belongs to, when it's a task's (to open it). */
 export const ownerTask = (owner: unknown): string | undefined => {

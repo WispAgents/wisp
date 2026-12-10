@@ -180,6 +180,8 @@ pub(crate) async fn edit(ctx: &Ctx, call: &Call, st: &Arc<State>, a: EditArgs) -
     let now = ctx.clock()?.now_ms();
     match apply(&mut next, &a, &by, cap, now) {
         Ok(_) if !next.over() => {
+            next.now = now;
+            next.note("", wisp_workflows_core::TraceKind::Edited, &by, said_value(&a));
             revive(ctx, st, rc, next);
             Ok(said(&a))
         }
@@ -192,6 +194,14 @@ pub(crate) async fn edit(ctx: &Ctx, call: &Call, st: &Arc<State>, a: EditArgs) -
             Err(WireError::invalid(why))
         }
     }
+}
+
+/// What a change was, for the run's trace (ADR-0204).
+pub(crate) fn said_value(a: &EditArgs) -> Value {
+    json!({
+        "skip": a.skip, "retry": a.retry, "add": a.add.keys().collect::<Vec<_>>(), "change": a.change,
+        "concurrency": a.concurrency, "budget": a.budget,
+    })
 }
 
 fn said(a: &EditArgs) -> Value {

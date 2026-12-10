@@ -1,6 +1,7 @@
 // ADR-0047: `/sandbox …` in New task, and a sandbox's owner said in words.
 import { expect, test } from 'vitest';
-import { WARM_EVERY_MS, codexEnded, codexFlow, envKeyProblem, liveList, namedDestination, ownerTask, ownerWords, sandboxPrompt, warmGate, type Listed } from '../src/model.ts';
+import { WARM_EVERY_MS, codexEnded, codexFlow, envKeyProblem, liveList, namedDestination, ownerTask, reopenOf, sandboxPrompt, warmGate, type Listed } from '../src/model.ts';
+import { ownerWords } from '../src/owner-words.ts';
 
 const say = (k: string, v?: Readonly<Record<string, string | number>>): string => (v ? `${k}(${Object.values(v).join(',')})` : k);
 
@@ -78,4 +79,15 @@ test('a_warm_sandbox_is_asked_for_on_the_first_key_then_every_30_s_and_at_once_f
   expect(namedDestination('@grid fix it')).toBe('grid');
   expect(namedDestination('fix @aws-work')).toBeUndefined();
   expect(namedDestination('@aws-work')).toBeUndefined();
+});
+
+// ADR-0203: a reply on a task kept from its deleted sandbox reopens it; any other reply goes as it is.
+test('a_reply_on_a_kept_task_reopens_it_and_no_other_does', () => {
+  const kept = { title: 'fix the add bug', summary: { sandboxKept: true } };
+  expect(reopenOf('local', 'local:t1', kept, 'and the tests')).toEqual({ reopen: 't1', title: 'fix the add bug' });
+  expect(reopenOf('local', 'local:t1', kept, '   ')).toBeUndefined();
+  expect(reopenOf('local', 'local:t1', { title: 'x', summary: {} }, 'go')).toBeUndefined();
+  expect(reopenOf('local', 'local:t1', undefined, 'go')).toBeUndefined();
+  // a task on another computer is that computer's to reopen
+  expect(reopenOf('local', 'box1:t1', kept, 'go')).toBeUndefined();
 });

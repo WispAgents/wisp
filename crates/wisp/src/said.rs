@@ -28,6 +28,9 @@ fn same(k: &str, before: &Value, out: &Value) -> bool {
 /// The sentence for `id`'s result, if it has one. `before`: what `crew.update` changed, read first (audit I7: it said
 /// "on changed" when nothing had).
 pub fn said(id: &str, args: &Value, out: &Value, before: Option<&Value>) -> Option<String> {
+    if let Some(t) = crate::debug_said::said(id, out) {
+        return Some(t);
+    }
     match id {
         "factory.stop" => {
             let run = text(args, "id");

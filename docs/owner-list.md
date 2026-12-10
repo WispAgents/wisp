@@ -176,3 +176,8 @@ Push, CI green on every OS, merge PR #756, release through release.yml, install 
 | 3 | Deploy the grid so boxes run the thin seed (ADR-0197) and the refresh (ADR-0202) | todo (needs the owner's OK) |
 | 4 | Seed tweaks: `tree_of` from the real index, parallel checkout, a git object cache per user on the grid host | todo |
 | 5 | A launch titled like an old sandbox fails ("Sandbox say hi is the name of another machine") | todo |
+## Sandbox tasks kept on Done, 2026-12-10
+
+| # | Point | Status |
+|---|---|---|
+| 1 | Marking a sandbox task done deletes it with its sandbox: save it in the db, and on reopen recreate the sandbox and the session | in PR: ADR-0203, `sandbox.keepTasks` (off by default). The task, its transcript and the harness's conversation log are saved here before the drop, plus the unpushed work (thin bundle and patch). A reply reopens it in a new sandbox. The conversation resumes exactly (Claude, Codex); other harnesses get the hand-off note (owner's pick) |

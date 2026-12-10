@@ -79,6 +79,12 @@ fn marked_context(turn: &Turn) -> HandoffContext {
         .unwrap_or_default()
 }
 
+/// Where a turn ran before its task was moved here (ADR-0203: a kept sandbox task whose conversation couldn't come
+/// back), so the note tells the harness taking over what it missed.
+fn moved_of(t: &Turn) -> Option<String> {
+    t.ext.get("wisp.runtime").and_then(|r| r.get("moved")).and_then(Value::as_str).filter(|m| !m.is_empty()).map(str::to_owned)
+}
+
 /// About how many tokens a note is (4 characters a token, rounded up).
 fn tokens_of(text: &str) -> u64 {
     u64::try_from(text.chars().count().div_ceil(4)).unwrap_or(u64::MAX)
@@ -126,7 +132,11 @@ impl Runtime {
         seq.push(&next);
         let past: Vec<PastTurn<'_>> = seq
             .iter()
-            .map(|t| PastTurn { env: &known.0, ..PastTurn::new(t, name(if t.agent.is_empty() { &s.agent } else { &t.agent })) })
+            .map(|t| PastTurn {
+                env: &known.0,
+                moved: moved_of(t),
+                ..PastTurn::new(t, name(if t.agent.is_empty() { &s.agent } else { &t.agent }))
+            })
             .collect();
         let resume = if agent == s.agent { s.resume_id.as_deref() } else { None };
         let base = Handoff { turns: &past, agent, resume_id: resume, ..Handoff::default() };
@@ -177,7 +187,11 @@ impl Runtime {
         let name = |id: &str| self.harness(id).map_or_else(|_| id.to_owned(), |h| h.info().name.clone());
         let past: Vec<PastTurn<'_>> = all
             .iter()
-            .map(|t| PastTurn { env: &known.0, ..PastTurn::new(t, name(if t.agent.is_empty() { &s.agent } else { &t.agent })) })
+            .map(|t| PastTurn {
+                env: &known.0,
+                moved: moved_of(t),
+                ..PastTurn::new(t, name(if t.agent.is_empty() { &s.agent } else { &t.agent }))
+            })
             .collect();
         // Continue on…'s summary only: the latest turn the harness missed, not all of them (ADR-0125)
         let summary_only = marked_context(turn) == HandoffContext::Summary;

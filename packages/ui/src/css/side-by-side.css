@@ -1,0 +1,19 @@
+/* SideBySide (ADR-0204): imported by SideBySide.tsx, so it loads with the page that uses it, not the first screen. */
+@layer kit {
+  [data-kit='side-by-side'] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) var(--size-side);
+    flex: 1;
+    min-height: 0;
+  }
+  [data-kit='side-by-side-main'],
+  [data-kit='side-by-side-side'] {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+  }
+  [data-kit='side-by-side-side'] {
+    border-left: 1px solid var(--line);
+  }
+}

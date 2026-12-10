@@ -578,6 +578,17 @@ pub(crate) async fn stop(ctx: &Ctx, call: &Call, st: &State, id: &str, why: &str
     Ok(json!({ "stopping": true }))
 }
 
+/// `factory.why` (ADR-0204): the run's story, read from its parent task.
+pub(crate) async fn why(ctx: &Ctx, call: &Call, id: &str) -> Result<Value> {
+    let s = get(ctx, call, id).await?;
+    let Some(v) = s.ext.get(EXT).filter(|v| v.get("factory").is_some()) else {
+        return Err(WireError::not_found(format!("{id} is not a factory run")));
+    };
+    let view: wisp_factory_api::RunView =
+        serde_json::from_value(v.clone()).map_err(|e| WireError::internal(format!("factory run {id}: {e}")))?;
+    Ok(wisp_factory_core::why_of(&view))
+}
+
 /// A Stop takes the run's open question back now, not when its loop next looks (audit H tasks NEW #1: the question
 /// stayed on the task after a reload, and an answer to it was taken and nothing ran). Only the run's own question
 /// (`waiting.askId` is the task's open one), word for word through `runtime.unask`, so one asked since stays. An answer

@@ -5,6 +5,7 @@
 pub mod answers;
 pub mod cron;
 pub mod error;
+pub mod explain;
 pub mod filing;
 pub mod jobs;
 pub mod kit;

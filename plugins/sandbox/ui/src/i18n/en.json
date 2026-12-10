@@ -1,12 +1,5 @@
 {
   "sandbox.pane": "Sandboxes",
-  "sandbox.owner.task": "A task's (/sandbox)",
-  "sandbox.owner.pending": "Starting",
-  "sandbox.owner.delegate": "{member}'s, a delegate",
-  "sandbox.owner.job": "A job of {name}'s",
-  "sandbox.owner.member": "{name}'s own",
-  "sandbox.owner.judges": "A goal's judges'",
-  "sandbox.owner.none": "Yours: it stays until you delete it",
   "sandbox.pill": "Sandbox",
   "sandbox.pick.title": "Run the sandbox on"
 }

@@ -1,0 +1,84 @@
+/* TimeBars (ADR-0204): imported by TimeBars.tsx, so it ships with the workflow board's lazy chunk, not the first
+   screen (ADR-0011). Waiting is amber and see-through, working the accent (quieter off the critical path), a step that
+   never ran a hatched tick. */
+@layer kit {
+  [data-kit='time-bars'] {
+    display: grid;
+    gap: 6px;
+  }
+  [data-kit='time-bar'] {
+    display: grid;
+    grid-template-columns: minmax(48px, 100px) 1fr auto;
+    align-items: center;
+    gap: 10px;
+    font-size: var(--fs-sm);
+  }
+  [data-kit='time-bar-name'] {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  [data-kit='time-bar-value'] {
+    min-width: 48px;
+    text-align: right;
+    color: var(--muted);
+    font: 12px var(--mono);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  [data-kit='time-bar-lane'] {
+    position: relative;
+    height: 12px;
+    border-radius: 4px;
+    background: var(--bg-2);
+  }
+  [data-kit='time-bar-lane'] > i {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: var(--k-at);
+    width: var(--k-w);
+    min-width: 3px;
+    border-radius: 4px;
+  }
+  [data-kit='time-bar-wait'] {
+    background: color-mix(in srgb, var(--pc-amber) 45%, transparent);
+  }
+  [data-kit='time-bar-work'] {
+    background: color-mix(in srgb, var(--accent) 55%, transparent);
+  }
+  [data-kit='time-bar'][data-critical] [data-kit='time-bar-work'] {
+    background: var(--accent);
+  }
+  [data-kit='time-bar-lane'] > [data-kit='time-bar-never'] {
+    width: 3px;
+    background: var(--line-2);
+  }
+  [data-kit='time-bars-legend'] {
+    gap: 4px 14px;
+    margin-top: 4px;
+    color: var(--muted);
+    font-size: 12px;
+  }
+  [data-kit='time-bars-legend'] > span {
+    white-space: nowrap;
+  }
+  [data-kit='time-bars-legend'] > span::before {
+    content: '';
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    margin-right: 5px;
+    border-radius: 3px;
+    vertical-align: -1px;
+  }
+  [data-kit='time-bars-legend'] > [data-k='wait']::before {
+    background: color-mix(in srgb, var(--pc-amber) 45%, transparent);
+  }
+  [data-kit='time-bars-legend'] > [data-k='work']::before {
+    background: color-mix(in srgb, var(--accent) 55%, transparent);
+  }
+  [data-kit='time-bars-legend'] > [data-k='critical']::before {
+    background: var(--accent);
+  }
+}

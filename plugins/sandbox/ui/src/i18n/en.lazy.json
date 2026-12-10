@@ -146,5 +146,12 @@
   "sandbox.pill.at": "Sandbox · {name}",
   "sandbox.warm": "Start faster",
   "sandbox.warm.switch": "Make a sandbox while you type",
-  "sandbox.warm.hint": "With Sandbox picked in New task, a sandbox starts and gets your project as you type, so Send starts the task in seconds. It holds one of your sandboxes until you send, or for 10 minutes."
+  "sandbox.warm.hint": "With Sandbox picked in New task, a sandbox starts and gets your project as you type, so Send starts the task in seconds. It holds one of your sandboxes until you send, or for 10 minutes.",
+  "sandbox.owner.task": "A task's (/sandbox)",
+  "sandbox.owner.pending": "Starting",
+  "sandbox.owner.delegate": "{member}'s, a delegate",
+  "sandbox.owner.job": "A job of {name}'s",
+  "sandbox.owner.member": "{name}'s own",
+  "sandbox.owner.judges": "A goal's judges'",
+  "sandbox.owner.none": "Yours: it stays until you delete it"
 }

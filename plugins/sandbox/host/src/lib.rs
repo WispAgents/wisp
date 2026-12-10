@@ -16,6 +16,8 @@ mod calls;
 mod claude;
 pub mod dest;
 pub mod http;
+mod keep;
+mod kept;
 mod kind;
 mod launches;
 mod make;
@@ -166,6 +168,12 @@ async fn drop_cmd(ctx: &Ctx, call: &wisp_kernel::Call, a: &api::DropArgs) -> Res
             }
         }
     }
+    // ADR-0203: a task's own sandbox keeps its task here first; one that can't be kept stays, and the drop says why
+    if kept::on(ctx) && (a.task.is_some() || a.machine.is_some()) {
+        for h in &list {
+            kept::keep_before_drop(ctx, call, h).await?;
+        }
+    }
     Ok(api::Dropped { dropped: make::drop_all(ctx, call, &list).await })
 }
 
@@ -214,6 +222,11 @@ async fn sweep(ctx: &Ctx) {
 fn watch(s: &mut Setup) {
     // an owner going takes its sandboxes with it
     s.on::<wisp_runtime_api::events::SessionDeleted, _, _>(|ctx, e| async move {
+        // a kept task's copy going because it reopened (ADR-0203): its new sandbox has it now and stays
+        if kept::reopened(e.id.as_str()) {
+            return;
+        }
+        kept::drop_files(&ctx, e.id.as_str()).await;
         let call = ctx.root_call();
         let all = make::held(&ctx, &call).await;
         let mut gone = Vec::new();
@@ -335,6 +348,27 @@ fn inside_commands(s: &mut Setup, inside: bool, home_at: Option<&std::path::Path
         }
     });
     let at = at_home();
+    s.command::<api::Keep, _, _>(move |ctx, _call, a| {
+        let at = at.clone();
+        async move {
+            if !inside {
+                return Err(WireError::forbidden("Only a sandbox packs a task to be kept (sandbox.keep)."));
+            }
+            keep::keep(&ctx, &at, &a).await
+        }
+    });
+    s.route(keep::kept_route(inside, at_home()));
+    let at = at_home();
+    s.command::<api::Restore, _, _>(move |ctx, _call, a| {
+        let at = at.clone();
+        async move {
+            if !inside {
+                return Err(WireError::forbidden("Only a sandbox takes a kept task back in (sandbox.restore)."));
+            }
+            keep::restore(&ctx, &at, &a).await
+        }
+    });
+    let at = at_home();
     s.command::<api::Rebase, _, _>(move |ctx, _call, a| {
         let at = at.clone();
         async move {
@@ -378,6 +412,8 @@ impl Plugin for SandboxPlugin {
             return Ok(());
         }
         kind::register(s);
+        s.contribute(&wisp_runtime_api::points::SUMMARY, Arc::new(kept::Row) as Arc<dyn wisp_runtime_api::points::SummaryField>);
+        kept::intercept(s);
         s.command::<api::Bring, _, _>(|ctx, call, a| async move { make::bring(&ctx, &call, &a).await });
         s.command::<api::Launch, _, _>(|ctx, call, mut a| async move {
             launches::named(&mut a)?;

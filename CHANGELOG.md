@@ -11,6 +11,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   64 dp (was 80), the iPhone's tab bar 44 pt (was 49). Screen readers still read each name, and the Android rail and
   the iPad sidebar keep their labels.
 
+### Fixed
+
+- **A follow-up no longer throws the conversation to the top.** Sending one hid the task's earlier turns, leaving the
+  page on your new message at its top until you scrolled (then it jumped to the bottom). The earlier turns now stay,
+  and the view stays at the end as the answer streams in, in the desktop app, the browser and on phones.
+
 ## [1.0.0-alpha.35] - 2026-12-10
 
 ### Added
@@ -22,8 +28,32 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Regenerate a task's title.** The task's More menu has *Regenerate title* under Rename: the task's own agent reads
   what it was asked and answered and writes a short new title (a few seconds, one small run). Also
   `wisp runtime retitle <id>` and the `runtime_retitle` MCP tool.
+- **Keep a sandbox task when its sandbox is deleted** (`sandbox.keepTasks` in Settings, off by default). Mark done's
+  *Remove its sandbox*, and Delete in Settings → Sandboxes, first save the task on this computer: its turns, its
+  transcript, the agent's own conversation and the work it didn't push. It stays in your list. A reply to it makes a
+  new sandbox with that work and the task, and the agent picks the same conversation up (Claude Code and Codex; any
+  other harness gets the earlier turns as a hand-off note). From the CLI, MCP or a channel a follow-up reopens it the
+  same way. If the task can't be saved, the sandbox stays and the drop says why.
+- **Debug a workflow, trigger, factory or crew member.** Every workflow run now keeps a trace of each decision and
+  what it read. `wisp workflows why <run>` says why each step stands where it does (a skip and what its `if` or
+  `foreach` read, an empty read and the output schema that would fix it, a step waiting on your answer);
+  `inspect` shows what a step was sent and gave, `timeline` the waits and the critical path, `replay --spec` what an
+  edited workflow would do with the recorded outputs (no agent), `test` runs flow tests with no agent, `diff` compares
+  two runs, `rerun --from <step>` starts again keeping what came before, `run --pause <step>` holds a step's prompt
+  for you to read first, and `export --format otlp` writes OpenTelemetry spans. `wisp run` warns when a step reads a
+  field its source can't give. `wisp trigger why <event>` says what each trigger would do with an event or why not;
+  `wisp factory why <run>` tells a factory run round by round; `wisp crew explain <member>` says what a member's next
+  job runs with and why it takes no work. Each is an MCP tool too (`workflows_why`, `automations_trigger_why`,
+  `factory_why`, `crew_explain`, …). In the app, **Debug** on a workflow run's board opens a panel beside it (a sheet on a
+  phone) with *Why*, *Timeline* (each step's wait then work, the critical path) and *Step* (what it read, who read it,
+  the prompt it was sent, *Rerun from* that step); *Ask an agent* starts a task that reads the run with these tools and
+  proposes a fix. A factory run's menu has *History*, its rounds one line per station.
 
 ### Fixed
+
+- An agent asked about a workflow run another task keeps (`workflows_status`, `workflows_why`, …) was told "no
+  workflow run … (no task keeps it)": an agent may not read that task, nor list every task's. wisp now finds where the
+  run is kept itself, so *Ask an agent* on a run's Debug panel (and any agent given a run's id) can read it.
 
 - **Dragging a task to reorder it drew a rounded box under the pointer.** The browser's snapshot of the row is gone:
   the row you drag dims in place and the accent line shows where it lands. Same for project chips and toolbar items.

@@ -512,6 +512,12 @@ pub(crate) fn register(s: &mut Setup, st: &Arc<State>) {
         job_list.truncate(50);
         Ok(c::MemberDetail { member: view(&ctx, &call, &st, &m).await, job_list })
     });
+    on!(s, st, c::Explain, |st, ctx, call, a| {
+        let m = st.member(&a.id)?;
+        let (live, _) = busy_of(&ctx, &call, &st, &m).await;
+        let note = wisp_crew_core::note::crew_note(&m, &CrewExt::default(), None, &st.local());
+        Ok(wisp_crew_core::explain::explain(&m, live, &note, now(&ctx)))
+    });
     on!(s, st, c::GetLayout, |st, _ctx, _call, _a| {
         let saved = lock(&st.saved).clone();
         Ok(layout_of(&saved.crew_layout, &saved.crew))

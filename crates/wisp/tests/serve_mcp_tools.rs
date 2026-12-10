@@ -1222,6 +1222,8 @@ async fn an_agents_capability_set_writes_only_its_own_work() {
         "threads.notesUpdate",
         // its own task's workflow runs: steps under its task, in its folder, at its mode or lower (ADR-0119)
         "workflows.edit",
+        // a rerun from a step is a run of its own task, as workflows.run (ADR-0204)
+        "workflows.rerun",
         "workflows.run",
         "workflows.stop",
     ]

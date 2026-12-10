@@ -17,6 +17,7 @@ mod create_cli;
 mod create_hook;
 mod create_hub;
 mod create_signin;
+mod debug_said;
 mod desktop;
 mod events_cli;
 mod extras;
