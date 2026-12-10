@@ -1,7 +1,7 @@
 // Diff: a unified diff as files with a header (path, +N −M), hunk rows and numbered lines.
 // Large files start folded behind "Show N lines"; opened, they render in chunks the browser
 // lays out only near the screen (content-visibility), so a 10,000-line diff stays cheap.
-// With `peek`, a long file shows only its first lines under a fade and a "Show all N lines" pill (like the
+// With `peek`, a long file shows only its first lines under a fade and a "Show N lines" pill (like the
 // doc block's page), and "Show less" folds it back; with `collapsible`, the head's chevron hides the lines.
 import { createMemo, createSignal, For, Show, type JSX } from 'solid-js';
 import { sub, type KitProps, type PartName } from '../../core/props.ts';
@@ -25,7 +25,7 @@ export interface DiffProps extends KitProps {
   readonly t?: Translate;
   /** a file's head gets Edit, opening it in the file view (v1's panel editor); not for a deleted file */
   readonly onOpenFile?: (path: string) => void;
-  /** Show only this many rows of a longer file, with "Show all N lines" to open the rest (and "Show less" back). */
+  /** Show only this many rows of a longer file, with "Show N lines" to open the rest (and "Show less" back). */
   readonly peek?: number;
   /** The head gets a chevron that folds the file down to its head. */
   readonly collapsible?: boolean;
@@ -113,7 +113,8 @@ function FileHead(props: {
             icon="chevron"
             size="sm"
             variant="ghost"
-            label={props.t(props.shown ? 'diff.collapse' : 'diff.expand', { path: f().path })}
+            // a disclosure: the file's name, open or shut by aria-expanded (no kit string: the phone's first screen is at budget)
+            label={f().path}
             expanded={props.shown ?? true}
             onClick={() => toggle()()}
             part={sub(props.part, 'toggle')}
@@ -139,7 +140,7 @@ function FileView(props: {
   const big = (): boolean => lines() > props.lazyLines;
   const [open, setOpen] = createSignal(false);
   const [shown, setShown] = createSignal(true);
-  // peek: a long file starts cut to its first rows; "Show all" opens the rest (the big-file fold is that pill then)
+  // peek: a long file starts cut to its first rows; "Show N lines" opens the rest (the big-file fold is that pill then)
   const peeks = (): boolean => props.peek !== undefined && rows().length > props.peek + PEEK_SLACK;
   const [all, setAll] = createSignal(false);
   const cut = (): boolean => peeks() && !all();
@@ -197,7 +198,7 @@ function FileView(props: {
                 }}
               >
                 <Icon name="expand" size="sm" />
-                <span>{props.t('diff.show-all', { n: lines() })}</span>
+                <span>{props.t('show-file', { n: lines() })}</span>
               </button>
             </Show>
           </div>

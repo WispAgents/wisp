@@ -1,7 +1,7 @@
 // The `diff` block (v1 R.diff): the real change to one file, through the kit's Diff (its header
 // shows the path and +N −M). The block carries it as `diff` (a unified diff) or as a hand-picked
 // `before`/`after`; else the host's `changes` give the edits wisp captured for the file this turn. With
-// none it says there are no captured edits. A long file shows its first rows under "Show all N lines"
+// none it says there are no captured edits. A long file shows its first rows under "Show N lines"
 // (like the doc block), and its head's chevron folds it away. The caption (v1 .caption) and Open in editor sit in a foot joined to the file's card.
 import { createMemo, Show, type JSX } from 'solid-js';
 import { Button } from '../controls/Button.tsx';
@@ -14,7 +14,7 @@ import { InlineMd, PathText } from './content-parts.tsx';
 import { str } from './read.ts';
 import type { BlockProps } from './types.ts';
 
-/** rows a diff block shows before "Show all N lines": a screen's worth on a phone, so an answer isn't one long file */
+/** rows a diff block shows before "Show N lines": a screen's worth on a phone, so an answer isn't one long file */
 const PEEK = 18;
 
 export function DiffBlock(props: BlockProps): JSX.Element {

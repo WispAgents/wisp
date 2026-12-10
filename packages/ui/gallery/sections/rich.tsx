@@ -108,7 +108,7 @@ export function RichGallery(): JSX.Element {
       <Specimen title="Diff, large file" note="Over 400 lines: folded until asked, then laid out in chunks near the screen.">
         <Diff diff={BIG} />
       </Specimen>
-      <Specimen title="Diff, peek and collapse" note="The diff block: the first 18 rows under a fade, Show all N lines, Show less, and the head's chevron folding the file.">
+      <Specimen title="Diff, peek and collapse" note="The diff block: the first 18 rows under a fade, Show N lines, Show less, and the head's chevron folding the file.">
         <Diff diff={BIG} peek={18} collapsible />
       </Specimen>
       <Specimen title="Code">

@@ -29,9 +29,6 @@ export const KIT_STRINGS = {
   'time.in-minutes': 'in {n} min',
   'no-results': 'No results',
   'diff.binary': 'Binary file not shown',
-  'diff.show-all': 'Show all {n} lines',
-  'diff.collapse': 'Collapse {path}',
-  'diff.expand': 'Expand {path}',
   // the phone apps' gestures as accessibility actions (design/mobile.md §A.6), in the menus' words
   'gesture.actions': 'Actions',
   'gesture.reconnect': 'Reconnect',

@@ -164,7 +164,7 @@ describe('Diff peek and collapse', () => {
     const host = mount(() => <Diff diff={long(60)} peek={10} />);
     expect(rowsIn(host)).toBe(9); // the hunk row counts against peek
     const more = host.querySelector<HTMLButtonElement>('[data-kit="diff-more"]');
-    expect(more?.textContent).toBe('Show all 60 lines');
+    expect(more?.textContent).toBe('Show 60 lines');
     more?.click();
     expect(rowsIn(host)).toBe(60);
     expect(host.querySelector('[data-kit="diff-more"]')).toBeNull();
