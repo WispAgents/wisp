@@ -1,4 +1,4 @@
-//! Inside a sandbox (ADR-0202): `sandbox.keep` packs a task and its folder's work for the computer that keeps it when
+//! Inside a sandbox (ADR-0203): `sandbox.keep` packs a task and its folder's work for the computer that keeps it when
 //! the sandbox goes (`~/.sandbox/outgoing/<key>/{task,bundle,patch}`, read raw through `GET /api/sandbox/kept/...`),
 //! and `sandbox.restore` takes a kept task back in (the part `task` a reopen uploaded with the seed).
 
@@ -86,7 +86,7 @@ pub fn kept_route(inside: bool, home: PathBuf) -> wisp_kernel::http::Route {
         pattern: "/sandbox/kept/:key/:part",
         permission: "sandbox:keep",
         doc: false,
-        summary: "One part of a task a sandbox packed to be kept (ADR-0202)",
+        summary: "One part of a task a sandbox packed to be kept (ADR-0203)",
         raw: false,
         max_body: None,
         handler: Arc::new(move |_ctx, _call, req| {

@@ -1,4 +1,4 @@
-//! ADR-0202 on this computer: with `sandbox.keepTasks` on, deleting a task's sandbox keeps its task here first (its
+//! ADR-0203 on this computer: with `sandbox.keepTasks` on, deleting a task's sandbox keeps its task here first (its
 //! parts read raw from the sandbox, the task unpacked under its own id), and one that can't be kept stays; off, the
 //! drop is as it was. A follow-up on a kept task reopens it (the `sandbox_reopen` veto, its launch as the `then`).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]

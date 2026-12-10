@@ -381,3 +381,71 @@ async fn a_project_whose_origin_the_sandbox_cant_reach_goes_whole() {
     stop();
     drop(serve);
 }
+
+/// ADR-0202: with `sandbox.makeAhead` on, typing a task with Sandbox picked (`sandbox.warm`) makes one sandbox, woken
+/// and seeded with the project ahead. The launch takes that one (no second box), names it after its task, and only
+/// brings its folder to what Send carries: a commit made since and a changed file arrive, a file left there by the
+/// seed ahead goes, and the folder is the one seeded ahead (not cloned again). With the switch off, nothing is made.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_sandbox_warmed_while_typing_is_taken_by_the_launch_and_refreshed_in_place() {
+    let dir = temp("serve-sandbox-warm");
+    let (origin, proj) = (dir.join("origin.git"), dir.join("proj"));
+    git(&dir, &["init", "-q", "--bare", "-b", "main", origin.to_str().unwrap()]);
+    git(&origin, &["config", "uploadpack.allowFilter", "true"]);
+    git(&proj, &["init", "-q", "-b", "main"]);
+    std::fs::write(proj.join("a.txt"), "first\n").unwrap();
+    git(&proj, &["add", "."]);
+    git(&proj, &["-c", "user.name=T", "-c", "user.email=t@e", "commit", "-qm", "on the origin"]);
+    let url = format!("file://{}", origin.display());
+    git(&proj, &["remote", "add", "origin", &url]);
+    git(&proj, &["push", "-q", "origin", "main"]);
+    git(&proj, &["fetch", "-q", "origin"]);
+    let (serve, api, _port, stop) = signed_in(&dir).await;
+    api.cmd("grid-client.sandboxLogin", json!({ "agent": "claude", "token": "sk-ant-oat01-test-token-for-every-sandbox-000" })).await;
+
+    // off (the default): typing makes nothing
+    api.cmd("sandbox.warm", json!({ "cwd": proj })).await;
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    assert_eq!(api.cmd("grid-client.sandboxes", json!({})).await, json!([]), "off: no sandbox made ahead");
+
+    api.cmd("settings.set", json!({ "key": "sandbox.makeAhead", "value": true })).await;
+    api.cmd("sandbox.warm", json!({ "cwd": proj })).await;
+    // asked again while it's coming (each key): still one
+    api.cmd("sandbox.warm", json!({ "cwd": proj })).await;
+    let seeded =
+        until("the warm sandbox is seeded with the project", 120, async || find(&dir.join("grid"), "a.txt").map(|p| json!(p))).await;
+    let there = PathBuf::from(seeded.as_str().unwrap()).parent().unwrap().to_owned();
+    let boxes = api.cmd("grid-client.sandboxes", json!({})).await;
+    assert_eq!(boxes.as_array().unwrap().len(), 1, "one sandbox made ahead: {boxes}");
+    // what the seed ahead left that Send doesn't carry, and a mark that the folder isn't cloned again
+    std::fs::write(there.join("stale.txt"), "left by the seed ahead\n").unwrap();
+    std::fs::write(there.join(".git").join("warm-mark"), "").unwrap();
+
+    // typed on: a commit made and a file changed since
+    std::fs::write(proj.join("b.txt"), "committed since\n").unwrap();
+    git(&proj, &["add", "."]);
+    git(&proj, &["-c", "user.name=T", "-c", "user.email=t@e", "commit", "-qm", "since"]);
+    std::fs::write(proj.join("a.txt"), "changed, not committed\n").unwrap();
+
+    let made = api.try_cmd("sandbox.launch", json!({ "prompt": "look at it", "cwd": proj, "agent": "claude" })).await;
+    assert_eq!(made["ok"], true, "{made}");
+    let boxes = api.cmd("grid-client.sandboxes", json!({})).await;
+    assert_eq!(boxes.as_array().unwrap().len(), 1, "the launch took the warm one, no second box: {boxes}");
+    assert!(there.join(".git").join("warm-mark").exists(), "refreshed in place, not cloned again");
+    assert!(!there.join("stale.txt").exists(), "what Send doesn't carry is gone");
+    assert_eq!(std::fs::read_to_string(there.join("b.txt")).unwrap(), "committed since\n", "the commit made since");
+    assert_eq!(std::fs::read_to_string(there.join("a.txt")).unwrap(), "changed, not committed\n", "and what isn't committed");
+    let machine = made["result"]["machine"].as_str().unwrap().to_owned();
+    let m = api.cmd("machines.get", json!({ "id": machine })).await;
+    assert_eq!(m["name"], "Sandbox look at it", "named after its task: {m}");
+    let info = api.cmd("sandbox.info", json!({})).await;
+    let owner = &info["sandboxes"][0]["owner"];
+    assert!(owner["task"].as_str().is_some_and(|t| t.ends_with(made["result"]["task"].as_str().unwrap())), "the task's now: {info}");
+
+    // taken once: the next launch makes its own
+    let next = api.try_cmd("sandbox.launch", json!({ "prompt": "again", "cwd": proj, "agent": "claude" })).await;
+    assert_eq!(next["ok"], true, "{next}");
+    assert_ne!(next["result"]["machine"], made["result"]["machine"], "a sandbox of its own");
+    stop();
+    drop(serve);
+}

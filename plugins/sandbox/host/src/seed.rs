@@ -173,6 +173,40 @@ async fn seed_plan(a: &api::SeedArgs, bundle: &Path, dir: &Path) -> Result<Vec<V
     Ok(core::seed_thin_commands(&url, (!empty).then_some(b.as_str()), &d, &a.branch, &a.head, &a.origin))
 }
 
+/// A folder a warm sandbox seeded ahead (ADR-0202) brought to `a.head` in place: the bundle of what the origin lacks
+/// in, the origin's newer commits fetched when the head isn't there yet, the head checked out over what the seed ahead
+/// left, untracked files cleared. False: it isn't such a folder or a step failed; the seed clones afresh.
+async fn refresh(proc: &Proc, code: &Path, a: &api::SeedArgs, bundle: &Path, dir: &Path) -> bool {
+    let Some(url) = core::clone_url(&a.origin) else { return false };
+    let is_repo = tokio::fs::metadata(dir.join(".git")).await.is_ok_and(|m| m.is_dir());
+    if !a.thin || a.head.is_empty() || !a.head.chars().all(|c| c.is_ascii_hexdigit()) || !is_repo {
+        return false;
+    }
+    let d = dir.display().to_string();
+    let empty = tokio::fs::metadata(bundle).await.map_or(true, |m| m.len() == 0);
+    let b = bundle.display().to_string();
+    let head_check = ["-C", d.as_str(), "cat-file", "-e", &format!("{}^{{commit}}", a.head)].map(str::to_owned).to_vec();
+    let mut commands = core::refresh_commands((!empty).then_some(b.as_str()), &d, &a.branch, &a.head);
+    // the bundle first: the head may be one of its commits
+    if !empty && run(proc, code, "git", &commands.remove(0), None, 300).await.is_err() {
+        return false;
+    }
+    // a head newer than the one seeded ahead: the origin's commits since
+    if run(proc, code, "git", &head_check, None, 30).await.is_err()
+        && (run(proc, code, "git", &core::refresh_fetch(&url, &d), None, 300).await.is_err()
+            || run(proc, code, "git", &head_check, None, 30).await.is_err())
+    {
+        return false;
+    }
+    for args in commands {
+        if let Err(e) = run(proc, code, "git", &args, None, 300).await {
+            tracing::info!(error = %e, "sandbox: a warm folder couldn't be refreshed: it's cloned afresh");
+            return false;
+        }
+    }
+    true
+}
+
 /// Takes the project into `home/code/<name>`; its folder, and what its setup said when it ran.
 pub async fn seed(ctx: &Ctx, home: &Path, a: &api::SeedArgs) -> Result<api::Seeded> {
     let proc = ctx.service::<Proc>()?;
@@ -184,10 +218,14 @@ pub async fn seed(ctx: &Ctx, home: &Path, a: &api::SeedArgs) -> Result<api::Seed
         tokio::fs::create_dir_all(&dir).await.map_err(|e| WireError::internal(format!("{name}: {e}")))?;
         return Ok(api::Seeded { cwd: dir.display().to_string(), setup: None, setup_failed: false });
     };
+    // a warm sandbox's folder, seeded ahead (ADR-0202): brought to this head in place, else cloned afresh below
+    let refreshed = a.refresh && refresh(&proc, &code, a, &bundle, &dir).await;
     // the same folder again (a delegate's or judges' sandbox, the next time): a fresh copy of what came now. A crew
     // member's own sandbox names each seed's folder apart (`core::seed_folder`), so a job never wipes another's
-    let _ = wisp_proc::remove_tree(&dir).await;
-    let commands = seed_plan(a, &bundle, &dir).await?;
+    if !refreshed {
+        let _ = wisp_proc::remove_tree(&dir).await;
+    }
+    let commands = if refreshed { Vec::new() } else { seed_plan(a, &bundle, &dir).await? };
     let cloned = async {
         for args in commands {
             run(&proc, &code, "git", &args, None, 300)

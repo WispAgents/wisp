@@ -158,7 +158,7 @@ fn fork(s: &mut Setup, slot: &Slot) {
     });
 }
 
-/// `runtime.pack` and `runtime.unpack` (ADR-0202): a task to and from another wisp, its harness's conversation log
+/// `runtime.pack` and `runtime.unpack` (ADR-0203): a task to and from another wisp, its harness's conversation log
 /// with it (`harness.sessions@1` `raw` there, `restore` here), so the next run resumes the same conversation.
 fn pack(s: &mut Setup, slot: &Slot) {
     use base64::Engine as _;

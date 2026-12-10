@@ -79,7 +79,7 @@ fn marked_context(turn: &Turn) -> HandoffContext {
         .unwrap_or_default()
 }
 
-/// Where a turn ran before its task was moved here (ADR-0202: a kept sandbox task whose conversation couldn't come
+/// Where a turn ran before its task was moved here (ADR-0203: a kept sandbox task whose conversation couldn't come
 /// back), so the note tells the harness taking over what it missed.
 fn moved_of(t: &Turn) -> Option<String> {
     t.ext.get("wisp.runtime").and_then(|r| r.get("moved")).and_then(Value::as_str).filter(|m| !m.is_empty()).map(str::to_owned)

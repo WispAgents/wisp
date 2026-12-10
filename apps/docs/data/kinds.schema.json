@@ -1746,7 +1746,11 @@
           "type": "string"
         },
         "sandbox.keepTasks": {
-          "description": "Keep a sandbox's task when its sandbox is deleted (Mark done, Settings → Sandboxes): it stays in your list, and a follow-up reopens it in a new sandbox with its work and conversation (ADR-0202)",
+          "description": "Keep a sandbox's task when its sandbox is deleted (Mark done, Settings → Sandboxes): it stays in your list, and a follow-up reopens it in a new sandbox with its work and conversation (ADR-0203)",
+          "type": "boolean"
+        },
+        "sandbox.makeAhead": {
+          "description": "Make a sandbox while you type a task with Sandbox picked, so it starts at once (ADR-0202). It holds one of your sandboxes for up to 10 minutes",
           "type": "boolean"
         },
         "secrets.enabled": {

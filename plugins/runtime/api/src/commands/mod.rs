@@ -180,11 +180,11 @@ command!(DefaultModel = "runtime.defaultModel": DefaultModelArgs => Option<Strin
 command!(Card = "runtime.card": CardArgs => Created);
 command!(Fork = "runtime.fork": ForkArgs => Created);
 command!(
-    /// A whole task as one value, to go to another wisp (ADR-0202).
+    /// A whole task as one value, to go to another wisp (ADR-0203).
     Pack = "runtime.pack": PackArgs => TaskPack, read_only
 );
 command!(
-    /// A packed task written here under its own id (ADR-0202).
+    /// A packed task written here under its own id (ADR-0203).
     Unpack = "runtime.unpack": UnpackArgs => Unpacked
 );
 command!(

@@ -143,5 +143,8 @@
   "sandbox.pick.count": "{active} of {max}",
   "sandbox.pick.unset": "not set up",
   "sandbox.pick.missing": "its provider is off",
-  "sandbox.pill.at": "Sandbox · {name}"
+  "sandbox.pill.at": "Sandbox · {name}",
+  "sandbox.warm": "Start faster",
+  "sandbox.warm.switch": "Make a sandbox while you type",
+  "sandbox.warm.hint": "With Sandbox picked in New task, a sandbox starts and gets your project as you type, so Send starts the task in seconds. It holds one of your sandboxes until you send, or for 10 minutes."
 }

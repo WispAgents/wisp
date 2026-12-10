@@ -99,7 +99,7 @@ pub(crate) async fn pick(ctx: &Ctx, call: &Call, explicit: Option<&str>) -> Resu
 }
 
 /// A new sandbox where `at` says: `(machine here, sandbox id)`.
-async fn new_box(ctx: &Ctx, call: &Call, at: &Pick, name: &str) -> Result<(String, String)> {
+pub(crate) async fn new_box(ctx: &Ctx, call: &Call, at: &Pick, name: &str) -> Result<(String, String)> {
     match at {
         Pick::Grid => {
             let made = calls::grid_new(ctx, call, name).await?;
@@ -142,7 +142,7 @@ fn deadline(ctx: &Ctx) -> Result<i64> {
 /// fresh connect per wait, so it's usable again the next time it's used, and the machine card shows *connecting*
 /// meanwhile. In error after that try, the wait fails at once with the box's own reason: machines put it in error
 /// because retrying wouldn't help (a lost tunnel it retries itself, with backoff, as *reconnecting*).
-async fn wait_up(ctx: &Ctx, call: &Call, machine: &str) -> Result<String> {
+pub(crate) async fn wait_up(ctx: &Ctx, call: &Call, machine: &str) -> Result<String> {
     let clock = ctx.clock()?;
     let until = deadline(ctx)?;
     let mut tried = false;
@@ -250,13 +250,14 @@ fn seed_args(c: &str, apart: bool, key: &str, sent: wisp_machines_api::Sent) -> 
 /// The project goes thin first (ADR-0197): the sandbox clones its origin and takes only what the origin lacks (this
 /// repo: 4.8 KB instead of a 258 MB bundle of every ref that took 51 s to pack). A sandbox that can't (a private
 /// origin, an older wisp) fails that seed, and the project goes whole (HEAD and its branch), as it does from then on.
-async fn seed(
+pub(crate) async fn seed(
     ctx: &Ctx,
     call: &Call,
     machine: &str,
     cwd: Option<&str>,
     apart: bool,
     key: Option<String>,
+    refresh: bool,
 ) -> Result<(String, Option<api::SetupRun>)> {
     let args = match cwd.filter(|c| !c.is_empty()) {
         // the project goes raw (`machines.send`), never inside a sync message (2 MB at most): only the seed's own
@@ -267,7 +268,8 @@ async fn seed(
             let chunked = held(ctx, call).await.iter().any(|h| h.machine == machine && !h.destination.is_empty());
             let sent = calls::send(ctx, call, machine, c, &key, goes_thin(c), false, chunked).await?;
             let thin = sent.thin;
-            let args = seed_args(c, apart, &key, sent);
+            // a warm sandbox's folder, seeded ahead (ADR-0202): brought to this head in place
+            let args = api::SeedArgs { refresh: refresh && thin, ..seed_args(c, apart, &key, sent) };
             if thin {
                 match route_up::<api::Seed>(ctx, call, machine, args).await {
                     Ok(out) => return seeded(out),
@@ -307,7 +309,7 @@ pub(crate) async fn place(ctx: &Ctx, call: &Call, a: &api::PlaceArgs) -> Result<
         let key = seed_key();
         let ((), peer) = futures::join!(prepare(ctx, call, a.cwd.as_deref(), &key), wait_up(ctx, call, &h.machine));
         let peer = peer?;
-        let (cwd, setup) = seed(ctx, call, &h.machine, a.cwd.as_deref(), apart, Some(key)).await?;
+        let (cwd, setup) = seed(ctx, call, &h.machine, a.cwd.as_deref(), apart, Some(key), false).await?;
         note_cwd(ctx, call, &h.machine, &cwd).await;
         return Ok(api::Placed { machine: h.machine.clone(), peer, sandbox: h.sandbox.clone(), cwd, made: false, setup });
     }
@@ -316,7 +318,7 @@ pub(crate) async fn place(ctx: &Ctx, call: &Call, a: &api::PlaceArgs) -> Result<
     let key = seed_key();
     let ((), made) = futures::join!(prepare(ctx, call, a.cwd.as_deref(), &key), make(ctx, call, &owner, &name, a.destination.as_deref()));
     let (machine, peer, sandbox) = made?;
-    match seed(ctx, call, &machine, a.cwd.as_deref(), apart, Some(key)).await {
+    match seed(ctx, call, &machine, a.cwd.as_deref(), apart, Some(key), false).await {
         Ok((cwd, setup)) => {
             note_cwd(ctx, call, &machine, &cwd).await;
             Ok(api::Placed { machine, peer, sandbox, cwd, made: true, setup })
@@ -429,9 +431,81 @@ pub(crate) type StepFn = dyn Fn(Step) -> std::pin::Pin<Box<dyn std::future::Futu
 /// cancelled meanwhile, so the box is deleted at once and the launch ends.
 pub(crate) type MadeFn = dyn Fn(&str, &str) -> bool + Send + Sync;
 
+/// A new sandbox for a launch, made and woken while the project is packed (ADR-0197): `(machine, sandbox, peer, the
+/// pack's key)`.
+async fn boot(
+    ctx: &Ctx,
+    call: &Call,
+    a: &api::LaunchArgs,
+    at: &Pick,
+    name: &str,
+    step: &StepFn,
+    made_fn: &MadeFn,
+) -> Result<(String, String, String, String)> {
+    let pending = Owner::Pending { pending: now(ctx) };
+    // the project is packed while the sandbox is made and boots (~25 s cold), not after it (ADR-0197)
+    let key = seed_key();
+    let boot = async {
+        step(Step::Make).await;
+        let (machine, sandbox) = new_box(ctx, call, at, name).await?;
+        if !made_fn(&machine, &sandbox) {
+            drop_one(ctx, call, &machine, &sandbox).await;
+            return Err(WireError::conflict("The launch was cancelled."));
+        }
+        if let Err(e) = set_owner(ctx, call, &machine, &pending).await {
+            // no owner, nothing would ever drop it
+            drop_one(ctx, call, &machine, &sandbox).await;
+            return Err(e);
+        }
+        step(Step::Wake).await;
+        match wait_up(ctx, call, &machine).await {
+            Ok(peer) => Ok((machine, sandbox, peer)),
+            Err(e) => {
+                drop_one(ctx, call, &machine, &sandbox).await;
+                Err(e)
+            }
+        }
+    };
+    // a reopen's work is kept here already: nothing to pack (ADR-0203)
+    let project = if a.reopen.as_deref().is_some_and(|r| !r.trim().is_empty()) { None } else { a.cwd.as_deref() };
+    let ((), booted) = futures::join!(prepare(ctx, call, project, &key), boot);
+    let (machine, sandbox, peer) = booted?;
+    Ok((machine, sandbox, peer, key))
+}
+
+/// The warm sandbox a launch took (ADR-0202), once it's up, named after the launch; `None`: it couldn't be made,
+/// and the launch makes its own. The launch is told the box as soon as the grid made it, so a cancel deletes it.
+async fn warm_box(
+    ctx: &Ctx,
+    call: &Call,
+    rx: tokio::sync::watch::Receiver<crate::ahead::State>,
+    name: &str,
+    step: &StepFn,
+    made_fn: &MadeFn,
+) -> Result<Option<crate::ahead::Up>> {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    if matches!(*rx.borrow(), crate::ahead::State::Coming(_)) {
+        step(Step::Wake).await;
+    }
+    let cancelled = AtomicBool::new(false);
+    let state = crate::ahead::settled(rx, &|m, sb| {
+        if !made_fn(m, sb) {
+            cancelled.store(true, Ordering::SeqCst);
+        }
+    })
+    .await;
+    let crate::ahead::State::Up(u) = state else { return Ok(None) };
+    if cancelled.load(Ordering::SeqCst) || !made_fn(&u.machine, &u.sandbox) {
+        drop_one(ctx, call, &u.machine, &u.sandbox).await;
+        return Err(WireError::conflict("The launch was cancelled."));
+    }
+    crate::ahead::name_it(ctx, call, &u.machine, name).await;
+    Ok(Some(u))
+}
+
 /// [`launch`], saying each [`Step`] as it gets there, and the box once it's made.
 pub(crate) async fn launch_with(ctx: &Ctx, call: &Call, a: &api::LaunchArgs, step: &StepFn, made_fn: &MadeFn) -> Result<api::Launched> {
-    // ADR-0202: a kept task reopening, on its own harness and where its sandbox ran
+    // ADR-0203: a kept task reopening, on its own harness and where its sandbox ran
     let reopen = match a.reopen.as_deref().filter(|r| !r.trim().is_empty()) {
         Some(id) => Some(crate::kept::reopening(ctx, call, id).await?),
         None => None,
@@ -453,40 +527,29 @@ pub(crate) async fn launch_with(ctx: &Ctx, call: &Call, a: &api::LaunchArgs, ste
         .or_else(|| a.title.clone())
         .filter(|t| !t.trim().is_empty())
         .unwrap_or_else(|| a.prompt.lines().next().unwrap_or("task").chars().take(40).collect());
-    let pending = Owner::Pending { pending: now(ctx) };
-    // the project is packed while the sandbox is made and boots (~25 s cold), not after it (ADR-0197)
-    let key = seed_key();
-    let boot = async {
-        step(Step::Make).await;
-        let (machine, sandbox) = new_box(ctx, call, &at, &name).await?;
-        if !made_fn(&machine, &sandbox) {
-            drop_one(ctx, call, &machine, &sandbox).await;
-            return Err(WireError::conflict("The launch was cancelled."));
-        }
-        if let Err(e) = set_owner(ctx, call, &machine, &pending).await {
-            // no owner, nothing would ever drop it
-            drop_one(ctx, call, &machine, &sandbox).await;
-            return Err(e);
-        }
-        step(Step::Wake).await;
-        match wait_up(ctx, call, &machine).await {
-            Ok(peer) => Ok((machine, sandbox, peer)),
-            Err(e) => {
-                drop_one(ctx, call, &machine, &sandbox).await;
-                Err(e)
-            }
-        }
+    // a warm sandbox made while it was typed (ADR-0202): taken, waited for if it's still coming, its folder refreshed
+    // (never for a reopen: its work comes from what was kept, not from a folder here)
+    let warm = if reopen.is_some() {
+        None
+    } else if let Some(rx) = crate::ahead::take(&crate::ahead::Key { cwd: a.cwd.clone().unwrap_or_default(), at: at.clone() }) {
+        warm_box(ctx, call, rx, &name, step, made_fn).await?
+    } else {
+        None
     };
-    // a reopen's work is kept here already: nothing to pack
-    let project = if reopen.is_some() { None } else { a.cwd.as_deref() };
-    let ((), booted) = futures::join!(prepare(ctx, call, project, &key), boot);
-    let (machine, sandbox, peer) = booted?;
+    let (machine, sandbox, peer, key, ahead) = if let Some(u) = warm {
+        (u.machine.clone(), u.sandbox.clone(), u.peer.clone(), None, Some(u))
+    } else {
+        let (machine, sandbox, peer, key) = boot(ctx, call, a, &at, &name, step, made_fn).await?;
+        (machine, sandbox, peer, Some(key), None)
+    };
     step(Step::Copy).await;
     if let Some(r) = reopen {
         return reopen_in(ctx, call, a, step, &r, (machine, sandbox, peer)).await;
     }
-    let (cwd, setup) = match seed(ctx, call, &machine, a.cwd.as_deref(), false, Some(key)).await {
-        Ok(c) => c,
+    let refresh = ahead.as_ref().is_some_and(|u| u.seeded.is_some());
+    let (cwd, setup) = match seed(ctx, call, &machine, a.cwd.as_deref(), false, key, refresh).await {
+        // the setup ran with the seed ahead: what it said then
+        Ok((cwd, setup)) => (cwd, setup.or_else(|| ahead.and_then(|u| u.setup))),
         Err(e) => {
             drop_one(ctx, call, &machine, &sandbox).await;
             return Err(e);

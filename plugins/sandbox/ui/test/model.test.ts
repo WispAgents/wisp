@@ -1,6 +1,6 @@
 // ADR-0047: `/sandbox …` in New task, and a sandbox's owner said in words.
 import { expect, test } from 'vitest';
-import { codexEnded, codexFlow, envKeyProblem, liveList, ownerTask, ownerWords, reopenOf, sandboxPrompt, type Listed } from '../src/model.ts';
+import { WARM_EVERY_MS, codexEnded, codexFlow, envKeyProblem, liveList, namedDestination, ownerTask, ownerWords, reopenOf, sandboxPrompt, warmGate, type Listed } from '../src/model.ts';
 
 const say = (k: string, v?: Readonly<Record<string, string | number>>): string => (v ? `${k}(${Object.values(v).join(',')})` : k);
 
@@ -62,7 +62,25 @@ test('codex_signing_in_there_is_waiting_until_its_page_comes_then_done_or_failed
   expect([codexEnded({ state: 'starting' }), codexEnded({ state: 'done' }), codexEnded({ state: 'failed', error: '' })]).toEqual([false, true, true]);
 });
 
-// ADR-0202: a reply on a task kept from its deleted sandbox reopens it; any other reply goes as it is.
+// ADR-0202: typing with Sandbox picked asks for a warm sandbox at once, then at most every 30 s for the same folder and
+// destination; another project or destination asks at once
+test('a_warm_sandbox_is_asked_for_on_the_first_key_then_every_30_s_and_at_once_for_another_place', () => {
+  let now = 1_000;
+  const due = warmGate(() => now);
+  expect(due('/u/web\0')).toBe(true);
+  now += 200;
+  expect(due('/u/web\0'), 'the next keys: not again').toBe(false);
+  now += WARM_EVERY_MS;
+  expect(due('/u/web\0'), '30 s on: asked again, so the spare keeps').toBe(true);
+  expect(due('/u/web\0aws'), 'another destination: at once').toBe(true);
+  expect(due('/u/api\0aws'), 'another project: at once').toBe(true);
+  expect(namedDestination('@aws-work fix it')).toBe('aws-work');
+  expect(namedDestination('@grid fix it')).toBe('grid');
+  expect(namedDestination('fix @aws-work')).toBeUndefined();
+  expect(namedDestination('@aws-work')).toBeUndefined();
+});
+
+// ADR-0203: a reply on a task kept from its deleted sandbox reopens it; any other reply goes as it is.
 test('a_reply_on_a_kept_task_reopens_it_and_no_other_does', () => {
   const kept = { title: 'fix the add bug', summary: { sandboxKept: true } };
   expect(reopenOf('local', 'local:t1', kept, 'and the tests')).toEqual({ reopen: 't1', title: 'fix the add bug' });

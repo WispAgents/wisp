@@ -42,14 +42,15 @@
     "commands": [
       { "id": "sandbox.launch", "title": "Start a task in a sandbox of its own (/sandbox)" },
       { "id": "sandbox.start", "title": "Start a task in a sandbox of its own, answering at once: its launch is a row (plugin:wisp.sandbox:launches) until the task starts" },
+      { "id": "sandbox.warm", "title": "Make a sandbox ahead while a task is typed with Sandbox picked, so its launch starts at once (with sandbox.makeAhead on)", "uiOnly": "it follows New task's draft being typed; an agent starting a sandbox task has no draft, and sandbox.start is unchanged" },
       { "id": "sandbox.retry", "title": "Try a sandbox launch that failed, or waited for a sign-in, again" },
       { "id": "sandbox.dismiss", "title": "Forget a sandbox launch; one still under way is cancelled and the sandbox it made deleted" },
       { "id": "sandbox.place", "title": "A seeded sandbox for a delegate, a crew job or member, or a goal's judges" },
       { "id": "sandbox.seed", "title": "Take a project in (inside a sandbox only)" },
       { "id": "sandbox.patch", "title": "A project's changes since it came in (inside a sandbox only)", "readOnly": true },
       { "id": "sandbox.rebase", "title": "Count a project's changes from the state they last came back at (inside a sandbox only)" },
-      { "id": "sandbox.keep", "title": "Pack a task and its folder's work for the computer that keeps it when this sandbox goes (inside a sandbox only)", "uiOnly": "wisp's own plumbing (ADR-0202): Mark done and Settings → Sandboxes keep a sandbox's task before deleting it" },
-      { "id": "sandbox.restore", "title": "Take a kept task back in, its conversation given back to its harness (inside a sandbox only)", "uiOnly": "wisp's own plumbing (ADR-0202): a follow-up on a kept task reopens it in a new sandbox" },
+      { "id": "sandbox.keep", "title": "Pack a task and its folder's work for the computer that keeps it when this sandbox goes (inside a sandbox only)", "uiOnly": "wisp's own plumbing (ADR-0203): Mark done and Settings → Sandboxes keep a sandbox's task before deleting it" },
+      { "id": "sandbox.restore", "title": "Take a kept task back in, its conversation given back to its harness (inside a sandbox only)", "uiOnly": "wisp's own plumbing (ADR-0203): a follow-up on a kept task reopens it in a new sandbox" },
       { "id": "sandbox.bring", "title": "A delegate's changes in its sandbox, into the lead's folder here" },
       { "id": "sandbox.own", "title": "Name a sandbox's owner once it exists (a crew job's task)" },
       { "id": "sandbox.drop", "title": "Delete the sandboxes of a task, a crew member, or one by its machine or its sandbox id (an agent: only its own task's)" },
@@ -71,7 +72,8 @@
     ],
     "settings": [
       { "key": "sandbox.byoc", "type": "bool", "default": false, "title": "Sandboxes on your own accounts: Docker on this computer, or your own cloud (ADR-0192). Off: sandboxes run on your wisp Grid only" },
-      { "key": "sandbox.keepTasks", "type": "bool", "default": false, "title": "Keep a sandbox's task when its sandbox is deleted (Mark done, Settings → Sandboxes): it stays in your list, and a follow-up reopens it in a new sandbox with its work and conversation (ADR-0202)" },
+      { "key": "sandbox.makeAhead", "type": "bool", "default": false, "title": "Make a sandbox while you type a task with Sandbox picked, so it starts at once (ADR-0202). It holds one of your sandboxes for up to 10 minutes" },
+      { "key": "sandbox.keepTasks", "type": "bool", "default": false, "title": "Keep a sandbox's task when its sandbox is deleted (Mark done, Settings → Sandboxes): it stays in your list, and a follow-up reopens it in a new sandbox with its work and conversation (ADR-0203)" },
       { "key": "sandbox.defaultDestination", "type": "string", "default": "", "title": "Where a sandbox goes when none is named: one of your destinations, or grid ('': the grid when signed in, else a ready Docker destination)" }
     ]
   }

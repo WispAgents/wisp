@@ -45,7 +45,7 @@ export interface LaunchArgs {
   readonly goal?: unknown;
   /** where it runs: a destination's name, or `grid` (none: the default one) */
   readonly destination?: string;
-  /** a kept task's id (ADR-0202): a new sandbox gets its kept work and the task, then the prompt as its follow-up */
+  /** a kept task's id (ADR-0203): a new sandbox gets its kept work and the task, then the prompt as its follow-up */
   readonly reopen?: string;
   readonly title?: string;
 }
@@ -140,4 +140,14 @@ export const codexState = defineCommand<{ peer: PeerId }, LoginAnswer>({
   ...none,
   pending: 'the Codex sign-in under its row',
   quiet: true,
+});
+
+/** ADR-0202: New task's draft typed with Sandbox picked: a sandbox made ahead (with `sandbox.makeAhead` on). Nothing
+ *  shows for it: a launch then takes it and starts in seconds. */
+export const warm = defineCommand<{ peer: PeerId; cwd?: string; destination?: string }, Record<string, never>>({
+  id: 'sandbox.warm',
+  owner: (a) => a.peer,
+  wire: ({ cwd, destination }) => ({ ...(cwd && { cwd }), ...(destination && { destination }) }),
+  optimistic: 'none',
+  pending: 'making a sandbox ahead',
 });

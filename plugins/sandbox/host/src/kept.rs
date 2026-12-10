@@ -1,4 +1,4 @@
-//! On this computer (ADR-0202): a sandbox task kept here before its sandbox goes, and reopened in a new sandbox by a
+//! On this computer (ADR-0203): a sandbox task kept here before its sandbox goes, and reopened in a new sandbox by a
 //! follow-up. `sandbox.keep` there packs the task and its work; each part comes here raw (`machines.peers@1`, never a
 //! 2 MB sync message) into `<plugin>/kept/<task>/`, and `runtime.unpack` writes the task here under its own id. A
 //! reopen sends the parts into a new sandbox with its seed, the task with them (`sandbox.restore`), then the follow-up.

@@ -1,4 +1,4 @@
-//! ADR-0202: a sandbox packs its task and its folder's work for the computer that keeps it (`sandbox.keep`), and a
+//! ADR-0203: a sandbox packs its task and its folder's work for the computer that keeps it (`sandbox.keep`), and a
 //! new sandbox takes them back: the work through a thin seed (only the commits no remote has, then what wasn't
 //! committed), the task through `sandbox.restore`. Real git; runtime is a stand-in that records what it was asked.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]

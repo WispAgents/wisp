@@ -545,6 +545,10 @@ export interface LaunchTargetDef {
   offered?(client: PluginClient): boolean;
   /** takes the prompt with New task's picks; New task clears its box once this returns */
   launch(prompt: string, ctx: { client: PluginClient; launch: LaunchPick }): void;
+  /** New task's draft is being typed with this place picked (each key, and when it's picked with a draft there): the
+   *  place may get ready ahead so `launch` starts at once (wisp.sandbox: a sandbox made while you type, ADR-0202).
+   *  Called often: the place throttles. Additive (2026-12-10). */
+  warm?(prompt: string, ctx: { client: PluginClient; launch: LaunchPick }): void;
   /** the places inside it Run on lists under it (wisp.sandbox: the user's sandbox destinations, ADR-0192), read
    *  reactively; none or empty: it's one place. Additive (2026-12-08). */
   choices?(client: PluginClient): readonly LaunchChoice[];

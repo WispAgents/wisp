@@ -50,7 +50,7 @@ export default definePluginUi({
         return true;
       },
     },
-    // a reply on a task kept from its deleted sandbox (ADR-0202): it reopens in a new one, the reply its follow-up there
+    // a reply on a task kept from its deleted sandbox (ADR-0203): it reopens in a new one, the reply its follow-up there
     {
       id: 'sandbox.reopen',
       trigger: '/',
@@ -73,6 +73,7 @@ export default definePluginUi({
       order: 10,
       offered,
       launch: (prompt, ctx) => open(ctx.client, prompt, ctx.launch),
+      warm: (prompt, ctx) => void import('./warm-up.ts').then((m) => m.warmUp(ctx.client, prompt, ctx.launch)),
       choices,
       choicesTitle: () => t('sandbox.pick.title'),
       choose,

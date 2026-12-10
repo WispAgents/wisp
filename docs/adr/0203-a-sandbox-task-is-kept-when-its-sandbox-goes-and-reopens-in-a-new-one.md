@@ -1,4 +1,4 @@
-# ADR-0202: A sandbox task is kept here when its sandbox goes, and a follow-up reopens it in a new one
+# ADR-0203: A sandbox task is kept here when its sandbox goes, and a follow-up reopens it in a new one
 
 - Status: accepted
 - Date: 2026-12-10

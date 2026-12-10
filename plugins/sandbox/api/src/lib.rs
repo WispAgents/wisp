@@ -14,10 +14,10 @@ pub const PLUGIN_ID: &str = "wisp.sandbox";
 pub const BYOC_SETTING: &str = "sandbox.byoc";
 /// The destination a sandbox goes to when none is named.
 pub const DEFAULT_SETTING: &str = "sandbox.defaultDestination";
-/// A sandbox task is kept here when its sandbox goes, and a follow-up reopens it in a new one (ADR-0202). Off: the
+/// A sandbox task is kept here when its sandbox goes, and a follow-up reopens it in a new one (ADR-0203). Off: the
 /// task goes with its sandbox, as before.
 pub const KEEP_SETTING: &str = "sandbox.keepTasks";
-/// The task's slot this plugin writes: `kept` once its sandbox went and it's kept here (ADR-0202).
+/// The task's slot this plugin writes: `kept` once its sandbox went and it's kept here (ADR-0203).
 pub const EXT: &str = "wisp.sandbox";
 /// A follow-up on a kept task, refused by `BeforeFollowUp` because it reopens in a new sandbox instead (its `then`).
 pub const REOPEN_CODE: &str = "sandbox_reopen";
@@ -55,7 +55,7 @@ pub struct LaunchArgs {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub destination: Option<String>,
-    // ADR-0202, additive (2026-12-10)
+    // ADR-0203, additive (2026-12-10)
     /// a kept task (its id here) to reopen: a new sandbox gets its kept work and the task, then `prompt` as its
     /// follow-up; `cwd`, `agent`, `title` and `goal` are the task's own
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -193,6 +193,31 @@ pub struct SeedArgs {
     #[serde(default, skip_serializing_if = "String::is_empty")]
     #[ts(as = "Option<String>", optional)]
     pub head: String,
+    // ADR-0202, additive (2026-12-10): an older sandbox ignores it and clones afresh, as before
+    /// a thin seed into a folder seeded ahead (a warm sandbox): brought to `head` in place, no clone; anything that
+    /// fails there clones afresh
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub refresh: bool,
+}
+
+/// The switch for warm sandboxes (ADR-0202, off by default): New task makes one while you type with Sandbox picked.
+pub const MAKE_AHEAD_SETTING: &str = "sandbox.makeAhead";
+
+/// `sandbox.warm`: New task's draft is being typed with Sandbox picked (ADR-0202). With [`MAKE_AHEAD_SETTING`] on, one
+/// sandbox is made, woken and seeded with the project ahead, and the next launch from the same folder to the same
+/// destination takes it. Answers at once; asked again, it keeps the one there is.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+pub struct WarmArgs {
+    /// the project that will go along (none: an empty folder there)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub cwd: Option<String>,
+    /// where it will run (a destination's name); none: the default one
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub destination: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -234,7 +259,7 @@ pub struct DropArgs {
 }
 
 /// `sandbox.keep` (inside a sandbox): a task and its folder's work, packed under `~/.sandbox/outgoing/<key>/` for the
-/// computer that keeps it (ADR-0202): `task` (`runtime.pack`), `bundle` (the commits no remote has), `patch` (what
+/// computer that keeps it (ADR-0203): `task` (`runtime.pack`), `bundle` (the commits no remote has), `patch` (what
 /// isn't committed, new files too).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 pub struct KeepArgs {
@@ -648,6 +673,8 @@ command!(Launch = "sandbox.launch" : LaunchArgs => Launched; typed);
 command!(Start = "sandbox.start" : StartArgs => Empty; typed);
 command!(Retry = "sandbox.retry" : LaunchId => Empty; typed);
 command!(Dismiss = "sandbox.dismiss" : LaunchId => Empty; typed);
+// ADR-0202
+command!(Warm = "sandbox.warm" : WarmArgs => Empty; typed);
 command!(Place = "sandbox.place" : PlaceArgs => Placed; typed);
 command!(Seed = "sandbox.seed" : SeedArgs => Seeded; typed);
 command!(Drop = "sandbox.drop" : DropArgs => Dropped; typed);

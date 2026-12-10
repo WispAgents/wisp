@@ -1,4 +1,4 @@
-//! A task packed on one wisp and unpacked on another (ADR-0202): a sandbox task kept here when its sandbox goes, then
+//! A task packed on one wisp and unpacked on another (ADR-0203): a sandbox task kept here when its sandbox goes, then
 //! sent into a new sandbox. It's the same task there; a conversation the harness took back resumes, one it couldn't
 //! gives the next run the hand-off note.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]

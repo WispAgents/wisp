@@ -391,6 +391,26 @@ fn said(a: &mut App, text: &str) -> Vec<Effect> {
     a.key(key(KeyCode::Enter))
 }
 
+/// ADR-0202: typing `/sandbox …` in New task asks for a sandbox made ahead (`sandbox.warm`, its folder and the
+/// destination the prompt names) on the first key, then at most every 30 s; nothing for a plain task.
+#[test]
+fn typing_slash_sandbox_on_new_task_warms_a_sandbox_at_most_every_30_s() {
+    let mut a = opened();
+    a.focus = Zone::List;
+    a.key(ch('n'));
+    a.composer.set("fix the flak");
+    assert_eq!(a.key(ch('e')), [], "a plain task: nothing to warm");
+    a.composer.set("/sandbox @aws-work fix the flak");
+    let fx = a.key(ch('e'));
+    let [Effect::Cmd { id, args, .. }] = fx.as_slice() else { panic!("{fx:?}") };
+    assert_eq!(id, "sandbox.warm");
+    assert_eq!(args["destination"], "aws-work");
+    assert_eq!(args["cwd"].as_str(), Some(a.launch_cwd().as_str()), "where the launch will start");
+    assert_eq!(a.key(ch('s')), [], "the next keys: not again");
+    a.now += 30_000;
+    assert_eq!(a.key(ch('!')).len(), 1, "30 s on: asked again, so the spare keeps");
+}
+
 /// `/sandbox @aws-work fix it` on New task starts a sandbox launch (wisp.sandbox reads the @destination); a bare one asks
 /// for the task and sends nothing.
 #[test]

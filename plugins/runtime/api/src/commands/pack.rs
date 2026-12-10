@@ -1,4 +1,4 @@
-//! A whole task, packed to go to another wisp and unpacked there (ADR-0202): a sandbox task kept here when its sandbox
+//! A whole task, packed to go to another wisp and unpacked there (ADR-0203): a sandbox task kept here when its sandbox
 //! goes, and sent into a new sandbox when a follow-up reopens it. wisp's own plumbing between two wisps.
 
 use serde::{Deserialize, Serialize};

@@ -10,6 +10,7 @@
 //!
 //! resources: data-only (its tables are launches under way and a sign-in's progress, nothing a user declares)
 
+mod ahead;
 mod byoc;
 mod calls;
 mod claude;
@@ -167,7 +168,7 @@ async fn drop_cmd(ctx: &Ctx, call: &wisp_kernel::Call, a: &api::DropArgs) -> Res
             }
         }
     }
-    // ADR-0202: a task's own sandbox keeps its task here first; one that can't be kept stays, and the drop says why
+    // ADR-0203: a task's own sandbox keeps its task here first; one that can't be kept stays, and the drop says why
     if kept::on(ctx) && (a.task.is_some() || a.machine.is_some()) {
         for h in &list {
             kept::keep_before_drop(ctx, call, h).await?;
@@ -221,7 +222,7 @@ async fn sweep(ctx: &Ctx) {
 fn watch(s: &mut Setup) {
     // an owner going takes its sandboxes with it
     s.on::<wisp_runtime_api::events::SessionDeleted, _, _>(|ctx, e| async move {
-        // a kept task's copy going because it reopened (ADR-0202): its new sandbox has it now and stays
+        // a kept task's copy going because it reopened (ADR-0203): its new sandbox has it now and stays
         if kept::reopened(e.id.as_str()) {
             return;
         }
@@ -419,6 +420,8 @@ impl Plugin for SandboxPlugin {
             make::launch(&ctx, &call, &a).await
         });
         s.command::<api::Place, _, _>(|ctx, call, a| async move { make::place(&ctx, &call, &a).await });
+        // ADR-0202: a sandbox made while New task's draft is typed with Sandbox picked
+        s.command::<api::Warm, _, _>(|ctx, call, a| async move { ahead::warm(&ctx, &call, &a).await });
         s.command::<api::Drop, _, _>(|ctx, call, a| async move { drop_cmd(&ctx, &call, &a).await });
         s.command::<api::Own, _, _>(|ctx, call, a| async move {
             let owner: Owner = serde_json::from_value(a.owner).map_err(|_| WireError::invalid("not a sandbox owner"))?;

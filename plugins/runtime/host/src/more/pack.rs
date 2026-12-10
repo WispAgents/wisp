@@ -1,4 +1,4 @@
-//! A whole task packed to go to another wisp, and unpacked there under its own id (ADR-0202): a sandbox task kept here
+//! A whole task packed to go to another wisp, and unpacked there under its own id (ADR-0203): a sandbox task kept here
 //! when its sandbox goes, then sent into a new sandbox when a follow-up reopens it. The harness's own conversation log
 //! goes along (the plugin layer reads and restores it through `harness.sessions@1`); this is the store side.
 
