@@ -1133,8 +1133,12 @@ async fn no_run(ctx: &Ctx, id: &str, why: &str) -> WireError {
     WireError::not_found(format!("no workflow run {id} ({why})"))
 }
 
-/// The task whose view keeps run `id` (any task's, through `runtime.slots`).
-async fn run_holder(ctx: &Ctx, call: &Call, id: &str) -> Option<wisp_runtime_api::model::Session> {
+/// The task whose view keeps run `id` (any task's, through `runtime.slots`). Read as this plugin (its own
+/// `runtime:slots`/`runtime:get`): `runtime.slots` is the UI's and the plugins' read, refused to an agent, so an agent
+/// asking about a run another task keeps was told "no task keeps it" (Debug this run, ADR-0202). What it hands back is
+/// only that run's view, which the command the agent may call (`workflows.status`, the read-backs) is there to show.
+async fn run_holder(ctx: &Ctx, id: &str) -> Option<wisp_runtime_api::model::Session> {
+    let call = &ctx.root_call();
     let a = r::SlotsArgs { plugins: vec![EXT.into()], all: false, having: vec!["runs".into()] };
     let found = ctx.run::<r::Slots>(call, a).await.ok()?;
     let holder = found.into_iter().find(|t| {
@@ -1147,19 +1151,39 @@ async fn run_holder(ctx: &Ctx, call: &Call, id: &str) -> Option<wisp_runtime_api
     ctx.run::<r::Get>(call, r::IdArgs { id: holder.id }).await.ok()
 }
 
-/// The run's owner, for status: a run going here, else the agent's own task (an ended run's view stays there), else
-/// the id as a task's (whose view holds its runs).
-fn owner_for(st: &State, call: &Call, id: &str) -> String {
-    st.owner_of(id).or_else(|| call.caller().session.clone()).unwrap_or_else(|| id.to_owned())
+/// Whether task `t`'s view keeps run `id`.
+fn keeps(t: &wisp_runtime_api::model::Session, id: &str) -> bool {
+    t.ext
+        .get(EXT)
+        .and_then(|v| v.get("runs"))
+        .and_then(Value::as_array)
+        .is_some_and(|runs| runs.iter().any(|r| r.get("id").and_then(Value::as_str) == Some(id)))
+}
+
+/// The run's owner, for status: a run going here; else the run's own task when its view keeps it (a run started from
+/// wisp keeps its view on its task, whose id is the run's); else the agent's own task (an agent's ended run's view stays
+/// there); else the id as a task's (whose view holds its runs). The run's own task before the agent's: an agent asked
+/// to debug a run it didn't start read its own task and said "no workflow run" (Debug this run, ADR-0202).
+async fn owner_for(ctx: &Ctx, call: &Call, st: &State, id: &str) -> String {
+    if let Some(o) = st.owner_of(id) {
+        return o;
+    }
+    if let Some(mine) = call.caller().session.clone().filter(|s| s != id)
+        // read as this plugin: an agent may not read another task, but may be told where a run is kept
+        && !ctx.run::<r::Get>(&ctx.root_call(), r::IdArgs { id: SessionId(id.to_owned()) }).await.is_ok_and(|t| keeps(&t, id))
+    {
+        return mine;
+    }
+    id.to_owned()
 }
 
 /// A run's whole view, its workflow included (the read-backs of a run, ADR-0202): `None` when it's starting.
 pub(crate) async fn full_view(ctx: &Ctx, call: &Call, st: &State, id: &str) -> Result<Option<Value>> {
     let going = st.live.lock().unwrap_or_else(PoisonError::into_inner).contains_key(id);
-    let t = match ctx.run::<r::Get>(call, r::IdArgs { id: SessionId(owner_for(st, call, id)) }).await {
+    let t = match ctx.run::<r::Get>(call, r::IdArgs { id: SessionId(owner_for(ctx, call, st, id).await) }).await {
         Ok(t) => Some(t),
         Err(_) if going => None,
-        Err(e) => match run_holder(ctx, call, id).await {
+        Err(e) => match run_holder(ctx, id).await {
             Some(t) => Some(t),
             None => return Err(no_run(ctx, id, &e.message).await),
         },
@@ -1172,7 +1196,7 @@ pub(crate) async fn full_view(ctx: &Ctx, call: &Call, st: &State, id: &str) -> R
         Some(v) => Ok(Some(v)),
         None if going => Ok(None),
         // the id of a task whose view isn't this run (another task's run asked from inside it): found where it's kept
-        None => match run_holder(ctx, call, id).await.and_then(|t| {
+        None => match run_holder(ctx, id).await.and_then(|t| {
             t.ext.get(EXT)?.get("runs")?.as_array()?.iter().find(|x| x.get("id").and_then(Value::as_str) == Some(id)).cloned()
         }) {
             Some(v) => Ok(Some(v)),
@@ -1183,15 +1207,15 @@ pub(crate) async fn full_view(ctx: &Ctx, call: &Call, st: &State, id: &str) -> R
 
 /// `workflows.status`: the run's view (or, given a task, every run it keeps).
 pub(crate) async fn status(ctx: &Ctx, call: &Call, st: &State, id: &str) -> Result<Value> {
-    let owner = owner_for(st, call, id);
+    let owner = owner_for(ctx, call, st, id).await;
     let going = st.live.lock().unwrap_or_else(PoisonError::into_inner).contains_key(id);
-    let t = match ctx.run::<r::Get>(call, r::IdArgs { id: SessionId(owner) }).await {
+    let t = match ctx.run::<r::Get>(call, r::IdArgs { id: SessionId(owner.clone()) }).await {
         Ok(t) => t,
         Err(_) if going => return Ok(json!({ "id": id, "state": "starting", "steps": [], "owner": st.owner_of(id) })),
         // an agent's run that ended, asked by its id from elsewhere (`wisp workflows status <run>`): found on the task
         // whose view keeps it (it said "no task"; workflows QA round 6)
         Err(e) => {
-            if let Some(t) = run_holder(ctx, call, id).await {
+            if let Some(t) = run_holder(ctx, id).await {
                 t
             } else {
                 return Err(no_run(ctx, id, &e.message).await);
@@ -1211,6 +1235,15 @@ pub(crate) async fn status(ctx: &Ctx, call: &Call, st: &State, id: &str) -> Resu
     };
     if let Some(v) = runs.iter().find(|x| x.get("id").and_then(Value::as_str) == Some(id)) {
         return Ok(lean(v));
+    }
+    // a run another task keeps, asked from an agent's task (its own runs came back): found where it's kept
+    if !going
+        && owner != id
+        && let Some(v) = run_holder(ctx, id).await.and_then(|t| {
+            t.ext.get(EXT)?.get("runs")?.as_array()?.iter().find(|x| x.get("id").and_then(Value::as_str) == Some(id)).cloned()
+        })
+    {
+        return Ok(lean(&v));
     }
     // started, its first view not written yet: starting, not "no run" (an agent's `workflows_status` right after
     // `workflows_run` was refused; workflows QA 2026-12-01)

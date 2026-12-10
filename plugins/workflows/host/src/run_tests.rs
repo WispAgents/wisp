@@ -106,9 +106,14 @@ impl Plugin for Rt {
     }
     fn setup(&self, s: &mut Setup) -> wisp_kernel::Result<()> {
         let me = self.clone();
-        s.command::<r::Get, _, _>(move |_c, _call, a: r::IdArgs| {
+        s.command::<r::Get, _, _>(move |_c, call, a: r::IdArgs| {
             let me = me.clone();
+            // as wisp.runtime's: an agent reads its own task, not another's
+            let other = call.caller().session.as_ref().is_some_and(|s| s != a.id.as_str());
             async move {
+                if other {
+                    return Err(WireError::forbidden("an agent reads its own task"));
+                }
                 if a.id.as_str().starts_with("step-") {
                     *lock(&me.waiting) += 1;
                     let mut rx = me.open.subscribe();
@@ -167,9 +172,14 @@ impl Plugin for Rt {
             }
         });
         let me = self.clone();
-        s.command::<r::Slots, _, _>(move |_c, _call, a: r::SlotsArgs| {
+        s.command::<r::Slots, _, _>(move |_c, call, a: r::SlotsArgs| {
             let me = me.clone();
+            // as wisp.runtime's: the UI's and the plugins' read (uiOnly), refused to an agent
+            let agent = call.caller().session.is_some();
             async move {
+                if agent {
+                    return Err(WireError::forbidden("runtime.slots is the UI's"));
+                }
                 let tasks = lock(&me.tasks);
                 Ok(tasks
                     .values()
@@ -388,4 +398,30 @@ async fn a_runs_trace_answers_why_inspect_timeline_export_and_a_rerun() {
     assert!(again.said.contains("1 steps before it keep their outputs"), "{}", again.said);
     assert!(wisp_store::is_topic(&crate::debug::trace_topic(&id)), "{}", crate::debug::trace_topic(&id));
     assert!(wisp_store::is_topic(&crate::debug::trace_topic("Ab|c")));
+}
+
+/// Debug this run (ADR-0202): an agent in another task asks about a run it didn't start. It may not read the task that
+/// keeps the run (nor list every task's slots), yet the read-backs find the run: wisp.workflows looks it up as itself.
+/// Before, an agent was told "no workflow run … (no task keeps it)" and read the store's trace table by hand instead.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_agent_in_another_task_reads_a_run_it_did_not_start() {
+    let (rt, clock) = (Rt::new(0.0), FakeClock::at(T0));
+    let (k, ctx) = kernel(&rt, &clock).await;
+    let store = ctx.service::<Store>().unwrap();
+    store.migrate("workflows", crate::MIGRATIONS).unwrap();
+    store.define_entity(crate::debug::TRACE).unwrap();
+    let st = Arc::new(State::new());
+    run_it(&ctx, &st, &rt, json!({ "tasks": { "a": { "prompt": "test it" } } })).await;
+    until(None, "a starts", || rt.steps().len() == 1).await;
+    rt.end("step-0", TurnStatus::Done, 0.1);
+    let _ = st.ended.send("step-0".into());
+    until(Some(&clock), "the run ends", || ended(&rt)).await;
+    let id = rt.run()["id"].as_str().unwrap().to_owned();
+    rt.put("debugger", SessionState::Running, json!({}));
+    let agent = k.root_call(wisp_kernel::Caller::agent("debugger", false));
+    let why = crate::debug::why(&ctx, &agent, &st, StepArgs { id: id.clone(), step: None }).await.unwrap();
+    assert_eq!(why["state"], "done", "{why}");
+    assert_eq!(why["steps"][0]["node"], "a", "{why}");
+    let s = status(&ctx, &agent, &st, &id).await.unwrap();
+    assert_eq!(s["id"], json!(id), "{s}");
 }
