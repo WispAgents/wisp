@@ -322,6 +322,8 @@ pub struct App {
     /// the border being dragged
     pub dragging: Option<Zone>,
     n: u64,
+    /// the last `sandbox.warm` asked for (its folder and destination, when): ADR-0202, at most every 30 s
+    warmed: (String, i64),
 }
 
 /// The New task page's next agent: Auto, then each installed harness, then Auto again.
@@ -388,6 +390,7 @@ impl App {
             toasts: Vec::new(),
             online: true,
             now: 0,
+            warmed: (String::new(), 0),
             ascii: false,
             tick: 0,
             goto: false,
@@ -1171,6 +1174,7 @@ impl App {
             KeyCode::Char(c) => match self.composer.char(c) {
                 Edit::At => return self.picker(For::At),
                 Edit::Slash => return self.picker(For::Slash),
+                Edit::Typed if self.new_task => return self.warm_sandbox(),
                 Edit::Typed => {}
             },
             _ => {}
@@ -1260,6 +1264,31 @@ impl App {
         }
         self.toast("Preparing the sandbox…", false);
         vec![Effect::Cmd { id: "sandbox.start".into(), args: a, then: Then::Nothing }]
+    }
+
+    /// New task's box says `/sandbox <what>`: a sandbox made while it's typed (ADR-0202, with `sandbox.makeAhead` on),
+    /// asked for on the first key and at most every 30 s for the same folder and destination.
+    fn warm_sandbox(&mut self) -> Vec<Effect> {
+        let text = self.composer.text();
+        let Some(prompt) = text.trim_start().strip_prefix("/sandbox ").map(str::trim_start).filter(|p| !p.is_empty()) else {
+            return Vec::new();
+        };
+        let named = prompt.strip_prefix('@').and_then(|r| r.split_once(char::is_whitespace)).map(|(d, _)| d.to_owned());
+        let destination = named.or_else(|| self.sandbox.destination_for(prompt));
+        let cwd = self.launch_cwd();
+        let key = format!("{cwd}\u{0}{}", destination.as_deref().unwrap_or_default());
+        if key == self.warmed.0 && self.now - self.warmed.1 < 30_000 {
+            return Vec::new();
+        }
+        self.warmed = (key, self.now);
+        let mut a = json!({});
+        if !cwd.is_empty() {
+            a["cwd"] = json!(cwd);
+        }
+        if let Some(d) = destination {
+            a["destination"] = json!(d);
+        }
+        vec![Effect::Cmd { id: "sandbox.warm".into(), args: a, then: Then::Nothing }]
     }
 
     /// `/btw …`, `/fork`, `/stop`, or `/<catalogue command> [json args]` (the open task's id by default).

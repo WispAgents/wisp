@@ -8,10 +8,20 @@ import { lazy } from 'solid-js';
 import { uuidv7, type Json, type PeerId, type PluginClient } from '@wisp/client';
 import { defineExtension, defineView, definePluginUi } from '@wisp/shell';
 import { catalogue, t } from './i18n.ts';
-import { sandboxPrompt } from './model.ts';
+import { namedDestination, sandboxPrompt, warmGate } from './model.ts';
 import { anyLaunch } from './launches.ts';
 import { choices, choose, destinationFor, offered, pillLabel } from './pick.ts';
 import { LAUNCHING, parseLaunching } from './views.ts';
+
+// ADR-0202: typing with Sandbox picked asks for a sandbox made ahead (the server makes one with sandbox.makeAhead on)
+const warmDue = warmGate(Date.now);
+const warmUp = (c: PluginClient, prompt: string, launch: { readonly cwd?: string }): void => {
+  const destination = namedDestination(prompt) ?? destinationFor(prompt);
+  if (!warmDue(`${launch.cwd ?? ''}\u0000${destination ?? ''}`)) return;
+  void import('./commands.ts').then(({ warm }) =>
+    c.run(warm, { peer: c.home as PeerId, ...(launch.cwd && { cwd: launch.cwd }), ...(destination !== undefined && { destination }) }).catch(() => undefined),
+  );
+};
 
 /** `/sandbox …`: its launch row at once (the list and its page, optimistic), its page now, the sandbox behind them. */
 const open = (c: PluginClient, prompt: string, launch: unknown): void => {
@@ -59,6 +69,7 @@ export default definePluginUi({
       order: 10,
       offered,
       launch: (prompt, ctx) => open(ctx.client, prompt, ctx.launch),
+      warm: (prompt, ctx) => warmUp(ctx.client, prompt, ctx.launch),
       choices,
       choicesTitle: () => t('sandbox.pick.title'),
       choose,

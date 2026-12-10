@@ -138,3 +138,13 @@ export const codexState = defineCommand<{ peer: PeerId }, LoginAnswer>({
   pending: 'the Codex sign-in under its row',
   quiet: true,
 });
+
+/** ADR-0202: New task's draft typed with Sandbox picked: a sandbox made ahead (with `sandbox.makeAhead` on). Nothing
+ *  shows for it: a launch then takes it and starts in seconds. */
+export const warm = defineCommand<{ peer: PeerId; cwd?: string; destination?: string }, Record<string, never>>({
+  id: 'sandbox.warm',
+  owner: (a) => a.peer,
+  wire: ({ cwd, destination }) => ({ ...(cwd && { cwd }), ...(destination && { destination }) }),
+  optimistic: 'none',
+  pending: 'making a sandbox ahead',
+});

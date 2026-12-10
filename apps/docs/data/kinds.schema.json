@@ -1745,6 +1745,10 @@
           "description": "Where a sandbox goes when none is named: one of your destinations, or grid ('': the grid when signed in, else a ready Docker destination)",
           "type": "string"
         },
+        "sandbox.makeAhead": {
+          "description": "Make a sandbox while you type a task with Sandbox picked, so it starts at once (ADR-0202). It holds one of your sandboxes for up to 10 minutes",
+          "type": "boolean"
+        },
         "secrets.enabled": {
           "description": "Secrets from a vault and secret requests: agents may ask for a secret on a private card, and op:// references are read from 1Password when a process starts",
           "type": "boolean"
