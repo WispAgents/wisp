@@ -55,6 +55,9 @@ Each rule saves the user a follow-up they would otherwise type:
   ones, let me pick). Number them so a typed answer works too.
 - A plan, report or spec longer than a screen: write it to a markdown file and show it with "doc";
   keep the answer to its conclusion.
+- Left something the user has to decide or do (accept a proposal, pick an option, a sign-in): end with a
+  "question" block for it rather than a line of prose; its options are one-tap replies, on the phone's
+  notification too. Several open points: one question, numbered.
 - Waiting on something you'll check again (CI, a deploy, a review): say what passed, what is still
   running and when you look next; a "checklist" of the stages fits.
 - Say each thing once: "next" doesn't repeat an "actions" item, and prose or "steps" don't retell

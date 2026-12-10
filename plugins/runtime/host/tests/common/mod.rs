@@ -303,6 +303,10 @@ pub fn script(prompt: &str) -> Vec<Value> {
             json!({"type":"result","text":"Claude AI usage limit reached|1767225600","isError":true}),
         ];
     }
+    // `untitled…`: a plain answer with no wisp block, so no topic names the task
+    if prompt.starts_with("untitled") {
+        return vec![json!({"type":"session","id":"conv-1"}), json!({"type":"result","text":"Which login page?","isError":false})];
+    }
     if prompt.starts_with("refuse") {
         return vec![
             json!({"type":"session","id":"conv-1"}),

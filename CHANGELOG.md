@@ -11,6 +11,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   list showed no line under its title, and Continue on… carried no summary. The row now shows the answer's opening
   sentence. Agents in Chat mode are also told to open with the outcome, to name the task with a topic, and to end with
   that outcome, not a note about a background job, when they're woken after answering.
+- **A task keeps its prompt as a title only until an answer names it.** When the first answer gave no topic (it asked
+  a question first, or its agent left the topic out), the task kept the first line of your prompt as its title for
+  good. Now the first later answer with a topic names it. A title a topic already gave, or one you set, stays.
+- **Agents list what's left for you as a question.** An answer that left you something to decide or do now ends with
+  a question block, so you answer with one tap, on the phone's notification too. When an agent reads another task,
+  a run of its own scheduled CI check-ins is one line in the task's requests, not 50.
 - **Agents in Chat mode follow the same answer rules as in Cards.** Chat mode lost the rules about what an answer must
   show: the next ship step, a live preview and screenshots for UI work, a checklist for a release. It also said to
   open with a hero card and not to use one. Both modes now share the rules, with two new ones: say each thing once
