@@ -5,6 +5,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Changed
+
+- **Long diffs in an answer are short now.** A file's diff in an agent's answer shows its first 18 lines under a fade
+  with *Show all N lines*, like a document does, and *Show less* folds it back. The chevron in the file's head
+  collapses the diff to that one line. On the desktop, the web app and the phone apps.
+
 ### Fixed
 
 - **Your phone sees one wisp again.** A second wisp on your computer started from a copy of its wisp folder (same

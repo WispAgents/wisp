@@ -1,6 +1,8 @@
 // Diff: a unified diff as files with a header (path, +N −M), hunk rows and numbered lines.
 // Large files start folded behind "Show N lines"; opened, they render in chunks the browser
 // lays out only near the screen (content-visibility), so a 10,000-line diff stays cheap.
+// With `peek`, a long file shows only its first lines under a fade and a "Show all N lines" pill (like the
+// doc block's page), and "Show less" folds it back; with `collapsible`, the head's chevron hides the lines.
 import { createMemo, createSignal, For, Show, type JSX } from 'solid-js';
 import { sub, type KitProps, type PartName } from '../../core/props.ts';
 import { useT, type Translate } from '../../core/i18n.tsx';
@@ -23,7 +25,14 @@ export interface DiffProps extends KitProps {
   readonly t?: Translate;
   /** a file's head gets Edit, opening it in the file view (v1's panel editor); not for a deleted file */
   readonly onOpenFile?: (path: string) => void;
+  /** Show only this many rows of a longer file, with "Show all N lines" to open the rest (and "Show less" back). */
+  readonly peek?: number;
+  /** The head gets a chevron that folds the file down to its head. */
+  readonly collapsible?: boolean;
 }
+
+/** a file only this many rows past `peek` shows whole: folding away three lines saves nothing */
+const PEEK_SLACK = 6;
 
 type Row = { readonly kind: 'hunk'; readonly text: string } | DiffLine;
 
@@ -61,10 +70,19 @@ function LineRow(props: { readonly row: Row }): JSX.Element {
   );
 }
 
-function FileHead(props: { readonly file: DiffFile; readonly part: PartName; readonly onOpen?: ((path: string) => void) | undefined; readonly t: Translate }): JSX.Element {
+function FileHead(props: {
+  readonly file: DiffFile;
+  readonly part: PartName;
+  readonly onOpen?: ((path: string) => void) | undefined;
+  readonly t: Translate;
+  /** collapsible: the file is shown (true) or folded to its head (false), and the chevron flips it */
+  readonly shown?: boolean | undefined;
+  readonly onToggle?: (() => void) | undefined;
+  readonly ref?: (el: HTMLElement) => void;
+}): JSX.Element {
   const f = (): DiffFile => props.file;
   return (
-    <header data-kit="diff-head" data-part={sub(props.part, 'head')}>
+    <header ref={props.ref} data-kit="diff-head" data-part={sub(props.part, 'head')} data-folded={props.shown === false ? '' : undefined}>
       <Icon name={STATUS_ICON[f().status]} size="md" tone={f().status === 'added' ? 'good' : f().status === 'deleted' ? 'bad' : 'faint'} />
       <span data-kit="diff-path">
         <Show when={f().status === 'renamed' && f().oldPath}>
@@ -89,6 +107,19 @@ function FileHead(props: { readonly file: DiffFile; readonly part: PartName; rea
           <Text mono size="xs" tone="bad" numeric>{`−${f().deletions}`}</Text>
         </Show>
       </span>
+      <Show when={props.onToggle}>
+        {(toggle) => (
+          <IconButton
+            icon="chevron"
+            size="sm"
+            variant="ghost"
+            label={props.t(props.shown ? 'diff.collapse' : 'diff.expand', { path: f().path })}
+            expanded={props.shown ?? true}
+            onClick={() => toggle()()}
+            part={sub(props.part, 'toggle')}
+          />
+        )}
+      </Show>
     </header>
   );
 }
@@ -100,19 +131,41 @@ function FileView(props: {
   readonly binaryLabel: string | undefined;
   readonly t: Translate;
   readonly onOpen?: ((path: string) => void) | undefined;
+  readonly peek: number | undefined;
+  readonly collapsible: boolean;
 }): JSX.Element {
   const rows = createMemo(() => rowsOf(props.file));
   const lines = (): number => props.file.hunks.reduce((n, h) => n + h.lines.length, 0);
   const big = (): boolean => lines() > props.lazyLines;
   const [open, setOpen] = createSignal(false);
+  const [shown, setShown] = createSignal(true);
+  // peek: a long file starts cut to its first rows; "Show all" opens the rest (the big-file fold is that pill then)
+  const peeks = (): boolean => props.peek !== undefined && rows().length > props.peek + PEEK_SLACK;
+  const [all, setAll] = createSignal(false);
+  const cut = (): boolean => peeks() && !all();
+  const visible = createMemo(() => (cut() ? rows().slice(0, props.peek) : rows()));
+  let head: HTMLElement | undefined;
+  const less = (): void => {
+    setAll(false);
+    // folding a long file from its foot leaves the reader far below it: bring its head back
+    head?.scrollIntoView({ block: 'nearest' });
+  };
   // Gutters fit the longest line number, so columns line up down the whole file.
   const digits = createMemo(() => String(Math.max(1, ...props.file.hunks.map((h) => Math.max(h.oldStart, h.newStart) + h.lines.length))).length);
   return (
     <section data-kit="diff-file" data-part={sub(props.part, 'file')} data-status={props.file.status}>
-      <FileHead file={props.file} part={props.part} onOpen={props.onOpen} t={props.t} />
-      <Show when={!props.file.binary} fallback={<Show when={props.binaryLabel}>{(label) => <div data-kit="diff-note">{label()}</div>}</Show>}>
+      <FileHead
+        ref={(el) => (head = el)}
+        file={props.file}
+        part={props.part}
+        onOpen={props.onOpen}
+        t={props.t}
+        shown={props.collapsible ? shown() : undefined}
+        onToggle={props.collapsible ? () => setShown(!shown()) : undefined}
+      />
+      <Show when={shown() && !props.file.binary} fallback={<Show when={shown() && props.binaryLabel}>{(label) => <div data-kit="diff-note">{label()}</div>}</Show>}>
         <Show
-          when={!big() || open()}
+          when={!big() || open() || peeks()}
           fallback={
             <div data-kit="diff-fold">
               <Button variant="ghost" size="sm" icon="expand" onClick={() => setOpen(true)} part={sub(props.part, 'expand')}>
@@ -121,17 +174,40 @@ function FileView(props: {
             </div>
           }
         >
-          <div data-kit="diff-scroll" tabIndex={0}>
-            <div data-kit="diff-body" style={{ '--k-digits': String(digits()) }}>
-              <For each={chunks(rows(), CHUNK)}>
-                {(chunk) => (
-                  <div data-kit="diff-chunk" data-lazy={big() ? '' : undefined} style={{ '--k-lines': String(chunk.length) }}>
-                    <For each={chunk}>{(row) => <LineRow row={row} />}</For>
-                  </div>
-                )}
-              </For>
+          <div data-kit="diff-peek" data-cut={cut() ? '' : undefined} onClick={() => cut() && setAll(true)}>
+            <div data-kit="diff-scroll" tabIndex={0}>
+              <div data-kit="diff-body" style={{ '--k-digits': String(digits()) }}>
+                <For each={chunks(visible(), CHUNK)}>
+                  {(chunk) => (
+                    <div data-kit="diff-chunk" data-lazy={big() && !cut() ? '' : undefined} style={{ '--k-lines': String(chunk.length) }}>
+                      <For each={chunk}>{(row) => <LineRow row={row} />}</For>
+                    </div>
+                  )}
+                </For>
+              </div>
             </div>
+            <Show when={cut()}>
+              <button
+                type="button"
+                data-kit="diff-more"
+                data-part={sub(props.part, 'more')}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setAll(true);
+                }}
+              >
+                <Icon name="expand" size="sm" />
+                <span>{props.t('diff.show-all', { n: lines() })}</span>
+              </button>
+            </Show>
           </div>
+          <Show when={peeks() && all()}>
+            <div data-kit="diff-fold">
+              <Button variant="ghost" size="sm" icon="minus" onClick={less} part={sub(props.part, 'less')}>
+                {props.t('show-less')}
+              </Button>
+            </div>
+          </Show>
         </Show>
       </Show>
     </section>
@@ -145,7 +221,7 @@ export function Diff(props: DiffProps): JSX.Element {
   return (
     <div id={props.id} data-kit="diff" data-part={part()}>
       <For each={files()}>
-        {(file) => <FileView file={file} part={part()} lazyLines={props.lazyLines ?? 400} binaryLabel={props.binaryLabel ?? t('diff.binary')} t={t} onOpen={props.onOpenFile} />}
+        {(file) => <FileView file={file} part={part()} lazyLines={props.lazyLines ?? 400} binaryLabel={props.binaryLabel ?? t('diff.binary')} t={t} onOpen={props.onOpenFile} peek={props.peek} collapsible={props.collapsible ?? false} />}
       </For>
     </div>
   );
