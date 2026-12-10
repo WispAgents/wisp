@@ -9,8 +9,8 @@
 //!   to `localhost:<port>` stays on the page's own address.
 //! - **Here** (`machines.forward`): a listener on this loopback per machine and port, opened the first time and kept
 //!   while this wisp runs, on the plugin's scope. It answers only a loopback `Host` (a page on another site can't
-//!   rebind a name to it). Whole bodies, both ways: pages and their assets, not websockets (a dev server's live reload
-//!   doesn't reach the page; reloading it does).
+//!   rebind a name to it). Whole bodies, both ways: pages and their assets; a websocket (a dev server's live reload)
+//!   goes as a socket of its own (`sockets.rs`, ADR-0206).
 use std::collections::HashMap;
 use std::convert::Infallible;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -60,7 +60,7 @@ pub(crate) type Forwards = Mutex<HashMap<(String, u16), u16>>;
 // ---------- there: the wisp that runs the page ----------
 
 /// A port this route may reach: a real one, never the wisp's own.
-fn reachable(port: &str, own: Option<u16>) -> Option<u16> {
+pub(crate) fn reachable(port: &str, own: Option<u16>) -> Option<u16> {
     let p: u16 = port.parse().ok().filter(|p| *p >= 1)?;
     (Some(p) != own).then_some(p)
 }
@@ -103,7 +103,7 @@ fn as_own(v: &str, port: u16) -> String {
 
 /// What the page sees of the request: no hop headers, nothing of the link (its bearer, `x-wisp-*`), and itself at
 /// `localhost:<port>`.
-fn page_headers(h: &[(String, String)], port: u16) -> Vec<(String, String)> {
+pub(crate) fn page_headers(h: &[(String, String)], port: u16) -> Vec<(String, String)> {
     let carried = |name: &str| CARRIED.iter().find(|(_, c)| name.eq_ignore_ascii_case(c)).map(|(own, _)| *own);
     let mut out: Vec<(String, String)> = h
         .iter()
@@ -146,7 +146,7 @@ fn client() -> &'static reqwest::Client {
 }
 
 /// This wisp's own port, from where its agents reach it.
-fn own_port(ctx: &Ctx) -> Option<u16> {
+pub(crate) fn own_port(ctx: &Ctx) -> Option<u16> {
     let acc = ctx.service::<Arc<dyn wisp_runtime_api::points::AgentAccess>>().ok()?;
     let url = acc.url();
     let host = url.split("://").nth(1)?.split('/').next()?;
@@ -232,9 +232,9 @@ pub(crate) fn register(s: &mut Setup, slot: &Slot) {
 
 // ---------- here: the wisp that keeps the machine ----------
 
-type Answer = hyper::Response<Full<Bytes>>;
+pub(crate) type Answer = hyper::Response<Full<Bytes>>;
 
-fn plain(status: u16, text: &str) -> Answer {
+pub(crate) fn plain(status: u16, text: &str) -> Answer {
     let mut r = hyper::Response::new(Full::new(Bytes::from(text.to_owned())));
     *r.status_mut() = http::StatusCode::from_u16(status).unwrap_or(http::StatusCode::BAD_GATEWAY);
     r.headers_mut().insert(http::header::CONTENT_TYPE, http::HeaderValue::from_static("text/plain; charset=utf-8"));
@@ -261,24 +261,32 @@ fn page(status: u16, html: &str) -> Answer {
     r
 }
 
-/// One request to a forward: through the machine's link, to its port there.
-async fn through(st: &State, id: &str, port: u16, req: hyper::Request<Incoming>) -> Answer {
-    let host = req.headers().get(http::header::HOST).and_then(|v| v.to_str().ok()).unwrap_or("");
-    if !loopback_host(host) {
-        return plain(403, "Only this computer's own pages may open it.");
-    }
-    let method = req.method().as_str().to_owned();
-    let path = req.uri().path_and_query().map_or("/", http::uri::PathAndQuery::as_str).to_owned();
-    let mut headers: Vec<(String, String)> = req
-        .headers()
-        .iter()
+/// The page's headers as the link carries them: no hop headers, nothing of this side's link, and the ones wisp reads
+/// for itself under `x-page-*` (the wisp there gives them back, `page_headers`).
+pub(crate) fn carried_headers(h: &http::HeaderMap) -> Vec<(String, String)> {
+    h.iter()
         .filter(|(k, _)| !HOP.contains(&k.as_str()) && k.as_str() != "authorization" && !k.as_str().starts_with("x-wisp-"))
         .filter_map(|(k, v)| {
             let v = v.to_str().ok()?.to_owned();
             let k = k.as_str();
             Some((CARRIED.iter().find(|(own, _)| *own == k).map_or(k, |(_, c)| *c).to_owned(), v))
         })
-        .collect();
+        .collect()
+}
+
+/// One request to a forward: through the machine's link, to its port there.
+async fn through(st: &State, id: &str, port: u16, req: hyper::Request<Incoming>) -> Answer {
+    let host = req.headers().get(http::header::HOST).and_then(|v| v.to_str().ok()).unwrap_or("");
+    if !loopback_host(host) {
+        return plain(403, "Only this computer's own pages may open it.");
+    }
+    // a websocket (a dev server's live reload): a socket of its own over the link (sockets.rs)
+    if crate::sockets::is_socket(req.headers()) {
+        return crate::sockets::here(st, id, port, req).await;
+    }
+    let method = req.method().as_str().to_owned();
+    let path = req.uri().path_and_query().map_or("/", http::uri::PathAndQuery::as_str).to_owned();
+    let mut headers = carried_headers(req.headers());
     headers.push(("content-type".into(), "application/octet-stream".into()));
     let Ok(body) = Limited::new(req.into_body(), MAX_BODY).collect().await.map(http_body_util::Collected::to_bytes) else {
         return plain(413, "Too big.");
@@ -358,7 +366,7 @@ pub(crate) async fn forward(st: &Arc<State>, id: &str, port: u16) -> Result<u16,
             let scope2 = scope.clone();
             tokio::spawn(async move {
                 let builder = hyper_util::server::conn::auto::Builder::new(TokioExecutor::new());
-                let conn = builder.serve_connection(TokioIo::new(io), svc);
+                let conn = builder.serve_connection_with_upgrades(TokioIo::new(io), svc);
                 tokio::select! {
                     () = scope2.cancelled() => {}
                     _ = conn => {}

@@ -64,6 +64,24 @@ async fn page() -> u16 {
                         .unwrap_or_default()
                 };
                 let target = first.split(' ').nth(1).unwrap_or("");
+                // a websocket (a dev server's live reload): its handshake answer says what it saw, a first frame, then
+                // everything it is sent comes back
+                if target.starts_with("/ws") && header("upgrade").eq_ignore_ascii_case("websocket") {
+                    let accept = format!("{}|{}|{}", header("sec-websocket-key"), header("host"), header("origin"));
+                    let hi = format!(
+                        "HTTP/1.1 101 Switching Protocols\r\nupgrade: websocket\r\nconnection: Upgrade\r\nsec-websocket-accept: {accept}\r\n\r\nhello"
+                    );
+                    if s.write_all(hi.as_bytes()).await.is_err() {
+                        return;
+                    }
+                    let mut b = vec![0u8; 65536];
+                    loop {
+                        let n = s.read(&mut b).await.unwrap_or(0);
+                        if n == 0 || s.write_all(&b[..n]).await.is_err() {
+                            return;
+                        }
+                    }
+                }
                 let resp = if target == "/go" {
                     format!(
                         "HTTP/1.1 302 Found\r\nlocation: http://localhost:{port}/login\r\ncontent-length: 0\r\nconnection: close\r\n\r\n"
@@ -154,6 +172,41 @@ async fn a_page_on_another_computer_loads_on_this_ones_loopback_as_its_own() {
     let r = http.get(format!("http://localhost:{here}/go")).send().await.unwrap();
     assert_eq!(r.status(), 302, "{:?}", r.headers().clone());
     assert_eq!(r.headers().get("location").and_then(|v| v.to_str().ok()), Some("/login"));
+
+    // a websocket: the handshake as the page sent it, the dev server's own answer back, then frames both ways in order
+    let mut ws = tokio::net::TcpStream::connect(("127.0.0.1", here)).await.unwrap();
+    let hello = format!(
+        "GET /ws?x=1 HTTP/1.1\r\nhost: localhost:{here}\r\nupgrade: websocket\r\nconnection: Upgrade\r\nsec-websocket-key: k1\r\nsec-websocket-version: 13\r\norigin: http://localhost:{here}\r\n\r\n"
+    );
+    ws.write_all(hello.as_bytes()).await.unwrap();
+    let mut got = Vec::new();
+    let mut b = vec![0u8; 65536];
+    let at = Instant::now();
+    while !String::from_utf8_lossy(&got).contains("\r\n\r\nhello") {
+        assert!(at.elapsed() < Duration::from_secs(20), "no handshake: {}", String::from_utf8_lossy(&got));
+        let n = tokio::time::timeout(Duration::from_secs(20), ws.read(&mut b)).await.unwrap().unwrap();
+        assert!(n > 0, "closed: {}", String::from_utf8_lossy(&got));
+        got.extend_from_slice(&b[..n]);
+    }
+    let head = String::from_utf8_lossy(&got).to_ascii_lowercase();
+    assert!(head.starts_with("http/1.1 101"), "{head}");
+    assert!(
+        head.contains(&format!("sec-websocket-accept: k1|localhost:{dev}|http://localhost:{dev}")),
+        "the dev server saw itself: {head}"
+    );
+    // a large message goes up in pieces, in order, and comes back whole
+    let big: Vec<u8> = (0..700_000u32).map(|i| u8::try_from(i % 251).unwrap()).collect();
+    ws.write_all(b"ping-1").await.unwrap();
+    ws.write_all(&big).await.unwrap();
+    let mut back = Vec::new();
+    while back.len() < 6 + big.len() {
+        let n = tokio::time::timeout(Duration::from_secs(20), ws.read(&mut b)).await.unwrap().unwrap();
+        assert!(n > 0, "closed after {} bytes", back.len());
+        back.extend_from_slice(&b[..n]);
+    }
+    assert_eq!(&back[..6], b"ping-1");
+    assert!(back[6..] == big[..], "every byte, in order");
+    drop(ws);
 
     // only this computer's own pages: another name for the loopback is refused (DNS rebinding)
     let r = http.get(format!("http://127.0.0.1:{here}/")).header("host", "evil.example").send().await.unwrap();

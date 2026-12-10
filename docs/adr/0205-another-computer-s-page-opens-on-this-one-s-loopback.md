@@ -64,8 +64,7 @@ the sandbox providers, SSH and loopback machines all give one. It carries HTTP r
 
 ## Not in this decision
 
-- **WebSockets** (a dev server's hot reload) aren't carried: the channel has no upgrade. The page loads and works;
-  Reload shows a change. A later ADR may add a socket hop.
+- **WebSockets** (a dev server's hot reload): ADR-0206 carries them over the same link.
 - The other wisp must have this route: a sandbox on an older wisp shows "update wisp there" until its image updates.
 
 ## Consequences

@@ -5487,6 +5487,7 @@ dependencies = [
 name = "wisp-machines"
 version = "1.0.0-alpha.36"
 dependencies = [
+ "base64 0.22.1",
  "bytes",
  "futures",
  "http",

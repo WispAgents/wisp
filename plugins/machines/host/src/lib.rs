@@ -30,6 +30,7 @@ mod manager;
 mod ports;
 mod proxy;
 mod service;
+mod sockets;
 mod ssh;
 mod state;
 mod store;
@@ -72,6 +73,7 @@ impl Plugin for MachinesPlugin {
         commands::register(s, &slot);
         proxy::register(s, &slot);
         ports::register(s, &slot);
+        sockets::register(s, &slot);
         carry::register(s, &slot);
         let svc: Arc<dyn wisp_machines_api::MachinesService> = Arc::new(service::Service(slot.clone()));
         s.provide::<Peers>(svc);

@@ -8,6 +8,8 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+# a page's websocket frames over the link, as server-sent events (sockets.rs, ADR-0206)
+base64.workspace = true
 bytes.workspace = true
 futures.workspace = true
 # machines.forward's listener (ADR-0205): a page of another computer on this loopback, as the terminal's preview proxy

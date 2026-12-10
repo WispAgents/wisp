@@ -12,7 +12,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   you had running on the same port. wisp now opens a port on this computer that reaches the app over the sandbox's own
   link: the page loads, pins, areas, drawing and the console work, and the address still reads `localhost:<port>`.
   The page an agent keeps beside its task (Watch) and a preview in its answer open the same way.
-  Hot reload doesn't come through yet; Reload shows a change. The sandbox needs this version of wisp too.
+  Live reload comes through too: an edit the agent makes shows without Reload. The sandbox needs this version of wisp
+  too.
 - **A sandbox task's Shell tab, app output, files and attachments work.** They answered `HTTP 404`: wisp passed only a
   sandbox's task list and commands through, not the rest of what a task's page reads (pictures in its answers, a file
   sent with a follow-up).
