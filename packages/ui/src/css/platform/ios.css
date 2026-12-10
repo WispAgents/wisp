@@ -87,10 +87,7 @@
   :root[data-platform='ios'] [data-kit='nav-item']:focus-visible { outline: var(--size-ring) solid var(--primary); outline-offset: calc(var(--space-1) * -1); }
   :root[data-platform='ios'] [data-kit='nav-pill'] { position: relative; flex: none; display: grid; place-items: center; }
   :root[data-platform='ios'] [data-kit='nav-pill'] > [data-kit='icon'] { width: var(--tab-icon); height: var(--tab-icon); }
-  :root[data-platform='ios'] [data-kit='nav-label'] {
-    max-width: 100%;
-    position: absolute; width: var(--size-hairline); height: var(--size-hairline); overflow: hidden; clip-path: inset(50%); white-space: nowrap;
-  }
+  :root[data-platform='ios'] [data-kit='nav-label'] { position: absolute; clip-path: inset(50%); }
   /* the tab bar badge: a red capsule at the glyph's top end, caption 2 */
   :root[data-platform='ios'] [data-kit='nav-badge'] {
     position: absolute;

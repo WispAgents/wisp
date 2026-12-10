@@ -53,7 +53,7 @@
     :root[data-platform='ios'] [data-kit='nav-item']:focus-visible [data-kit='nav-pill'] { outline: var(--size-ring) solid var(--primary); outline-offset: var(--space-1); }
     /* the sidebar shows each title (the phone's tab bar keeps it for VoiceOver only, ios.css) */
     :root[data-platform='ios'] [data-kit='nav-label'] {
-      position: static; width: auto; height: auto; max-width: var(--nav-rail-w); padding: var(--space-0) var(--space-1); overflow: visible; clip-path: none;
+      position: static; max-width: var(--nav-rail-w); padding: var(--space-0) var(--space-1); clip-path: none;
     }
   }
 

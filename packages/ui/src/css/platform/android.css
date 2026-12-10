@@ -127,7 +127,7 @@
   :root[data-platform='android'] [data-kit='nav-label'] { max-width: 100%; }
   @media (not (min-width: 600px)) {
     :root[data-platform='android'] [data-kit='nav-label'] {
-      position: absolute; width: var(--size-hairline); height: var(--size-hairline); overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+      position: absolute; clip-path: inset(50%);
     }
   }
   /* M3 large badge: 16 dp tall, label small, error colours, over the icon's top end */
