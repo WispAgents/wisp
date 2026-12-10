@@ -9,6 +9,7 @@
 //! Not yet: `on:` another machine (steps run here, and the run says so), and picking up a run wisp was stopped in the
 //! middle of (it says it was cut, and its owner can run it again).
 
+mod debug;
 mod edit;
 mod run;
 mod slash;
@@ -23,13 +24,20 @@ use wisp_runtime_api::commands as r;
 use wisp_runtime_api::events::TurnEnded;
 use wisp_runtime_api::hooks::{BeforeCreate, BeforeFollowUp};
 use wisp_store::{Col, EntityDef, Migration, Query, Row, Store};
-use wisp_workflows_api::{EXT, Edit, List, NamedWorkflow, Remove, Run as RunCmd, Set, Starters, Status, Stop, WorkflowSpec};
+use wisp_workflows_api::{
+    Diff, EXT, Edit, Export, Inspect, List, NamedWorkflow, Remove, Replay, Rerun, Run as RunCmd, Set, Starters, Status, Stop, Test,
+    Timeline, Why, WorkflowSpec,
+};
 use wisp_workflows_core::check;
 
 pub use wisp_workflows_api::PLUGIN_ID;
 
 const OWNER: &str = "workflows";
-const MIGRATIONS: &[Migration] = &[Migration::sql(1, "CREATE TABLE workflows_def (id TEXT PRIMARY KEY, body TEXT NOT NULL) STRICT;")];
+const MIGRATIONS: &[Migration] = &[
+    Migration::sql(1, "CREATE TABLE workflows_def (id TEXT PRIMARY KEY, body TEXT NOT NULL) STRICT;"),
+    // a run's trace (ADR-0204)
+    Migration::sql(2, debug::MIGRATION),
+];
 
 fn topics(_: &Row) -> Vec<String> {
     vec!["plugin:wisp.workflows:workflows".into()]
@@ -316,6 +324,46 @@ async fn land_cut(ctx: &wisp_kernel::Ctx, call: &Call, id: &str) {
     run::settle(ctx, call, id).await;
 }
 
+/// The read-backs of a run (ADR-0204): why, inspect, timeline, replay, test, diff, export, and a rerun from a step.
+fn debug_commands(s: &mut Setup, st: &Arc<run::State>) {
+    let st2 = st.clone();
+    s.command::<Why, _, _>(move |ctx, call, a| {
+        let st = st2.clone();
+        async move { debug::why(&ctx, &call, &st, a).await }
+    });
+    let st2 = st.clone();
+    s.command::<Inspect, _, _>(move |ctx, call, a| {
+        let st = st2.clone();
+        async move { debug::inspect(&ctx, &call, &st, a).await }
+    });
+    let st2 = st.clone();
+    s.command::<Timeline, _, _>(move |ctx, call, a| {
+        let st = st2.clone();
+        async move { debug::timeline(&ctx, &call, &st, &a.id).await }
+    });
+    let st2 = st.clone();
+    s.command::<Replay, _, _>(move |ctx, call, a| {
+        let st = st2.clone();
+        async move { debug::replay(&ctx, &call, &st, a).await }
+    });
+    s.command::<Test, _, _>(|ctx, _call, a| async move { debug::test(&ctx, a).await });
+    let st2 = st.clone();
+    s.command::<Diff, _, _>(move |ctx, call, a| {
+        let st = st2.clone();
+        async move { debug::diff(&ctx, &call, &st, a).await }
+    });
+    let st2 = st.clone();
+    s.command::<Export, _, _>(move |ctx, call, a| {
+        let st = st2.clone();
+        async move { debug::export(&ctx, &call, &st, a).await }
+    });
+    let st2 = st.clone();
+    s.command::<Rerun, _, _>(move |ctx, call, a| {
+        let st = st2.clone();
+        async move { debug::rerun(&ctx, &call, &st, a).await }
+    });
+}
+
 #[derive(Debug, Default)]
 pub struct WorkflowsPlugin;
 
@@ -379,6 +427,7 @@ impl Plugin for WorkflowsPlugin {
             let st = st2.clone();
             async move { run::stop(&call, &st, &a.id) }
         });
+        debug_commands(s, &st);
         // `/workflow` alone: say what to type (the prompt itself stays as typed; Lead adds the note)
         s.intercept::<BeforeCreate, _, _>(SLASH, |_ctx, _call, a| async move {
             if a.parent_id.is_none() && slash::typed(&a.prompt) == Some("") { veto(slash::SAY_WHAT.into()) } else { Verdict::Continue }
@@ -425,8 +474,11 @@ impl Plugin for WorkflowsPlugin {
             let store = ctx.service::<Store>()?;
             store.migrate(OWNER, MIGRATIONS).map_err(store_err)?;
             store.define_entity(DEF).map_err(store_err)?;
+            store.define_entity(debug::TRACE).map_err(store_err)?;
             let c = ctx.clone();
             ctx.spawn(async move { recover(&c).await });
+            let c = ctx.clone();
+            ctx.spawn(async move { debug::prune(&c).await });
             Ok(())
         });
         Ok(())

@@ -25,8 +25,8 @@ fn a_known_command_word_alone_is_never_a_task() {
     assert!(usage("tasks").contains("wisp tasks --touching <path>"), "{}", usage("tasks"));
     assert!(usage("ship").contains("wisp ship <id>"), "{}", usage("ship"));
     assert!(usage("validate").contains("wisp diff|validate -f F"), "{}", usage("validate"));
-    // audit H HS2: `wisp help trigger` said "needs more"; it lists its 13 verbs, the alias the same ones
-    let all = "add|ls|list|rm|remove|off|on|fire|test|log|resume|approve|sources";
+    // audit H HS2: `wisp help trigger` said "needs more"; it lists its 14 verbs, the alias the same ones
+    let all = "add|ls|list|rm|remove|off|on|fire|test|why|log|resume|approve|sources";
     assert!(usage("trigger").contains(&format!("wisp trigger {all}")) && !usage("trigger").contains("needs more"), "{}", usage("trigger"));
     assert!(usage("triggers").contains(&format!("wisp triggers {all}")), "{}", usage("triggers"));
     assert!(own_verb("triggers", "off") && own_verb("triggers", "on"), "the alias takes off and on");

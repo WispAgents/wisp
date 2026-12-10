@@ -2455,12 +2455,57 @@
             "$ref": "#/$defs/workflow.StepSpec"
           },
           "type": "object"
+        },
+        "tests": {
+          "description": "its flow tests (ADR-0204): canned outputs for its steps and the path the run must take, run by\n`wisp workflows test <name>` without an agent",
+          "items": {
+            "$ref": "#/$defs/workflow.FlowTest"
+          },
+          "type": "array"
         }
       },
       "required": [
         "tasks"
       ],
       "title": "WorkflowSpec",
+      "type": "object"
+    },
+    "workflow.FlowTest": {
+      "additionalProperties": false,
+      "description": "One flow test of a workflow (ADR-0204): what its steps answer, and what the run must do with that. No agent runs: a\nstep the test gives no output for counts as done with none (and the result says it assumed so).",
+      "properties": {
+        "expect": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "the state each named step must end in: done, failed or skipped",
+          "type": "object"
+        },
+        "inputs": {
+          "additionalProperties": true,
+          "description": "the run's inputs",
+          "type": "object"
+        },
+        "name": {
+          "description": "what it checks, in a few words",
+          "type": "string"
+        },
+        "outputs": {
+          "additionalProperties": true,
+          "description": "each step's answer by its name (or a node's id, `fix[2]`): its output (`{ failed: 2 }`), or\n`{ ok: false, why: \"tests crashed\" }` for a step that fails",
+          "type": "object"
+        },
+        "prompts": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "text each named step's prompt must hold, as it would be sent",
+          "type": "object"
+        }
+      },
+      "required": [
+        "name"
+      ],
       "type": "object"
     },
     "workflow.StepSpec": {

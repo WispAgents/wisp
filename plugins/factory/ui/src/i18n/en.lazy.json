@@ -26,5 +26,7 @@
   "wisp.factory.stopBody": "Every station still working stops, and the run ends Stopped. Its stations’ tasks and worktrees are kept.",
   "wisp.factory.stopCancel": "Cancel",
   "wisp.factory.actions": "Factory run actions",
-  "wisp.factory.stopping": "Stopping the factory run"
+  "wisp.factory.stopping": "Stopping the factory run",
+  "wisp.factory.history": "History",
+  "wisp.factory.round": "Round {round}"
 }

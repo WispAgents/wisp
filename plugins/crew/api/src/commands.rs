@@ -666,6 +666,19 @@ command!(
     /// `DELETE /internal/crew/:id`: an agent removes a member (`wisp_crew_remove`)
     AgentRemove = "crew.agent.remove" [PERM_WRITE] : AgentMemberArgs => AgentText
 );
+/// Explain a crew member's next job: the harness, model, level, mode, machine and folder it runs with and where each
+/// comes from, what wakes it, and why it isn't taking work now (paused, held, at its limit). Starts nothing.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[ts(export, export_to = "crew/")]
+pub struct ExplainArgs {
+    /// the member's id or name
+    pub id: String,
+}
+command!(
+    /// ADR-0204
+    Explain = "crew.explain" [PERM_READ] : ExplainArgs => Value, ro
+);
 command!(
     /// `GET /crew-layout`
     GetLayout = "crew.layout" [PERM_READ] : NoArgs => Layout, ro

@@ -206,6 +206,9 @@ export const NOT_MOCKED: Readonly<Record<string, string>> = Object.fromEntries([
   ...reason('a workflow run (ADR-0119, ADR-0121): its steps are real tasks a server drives, and the saved and prebuilt workflows live on disk; the mock runs none, so /workflow suggests none', [
     'workflows.edit', 'workflows.list', 'workflows.set', 'workflows.starters', 'workflows.stop',
   ]),
+  ...reason('a run\'s trace (ADR-0204): kept by a server as a real run\'s steps start, read and end; the mock runs none, so its board has no run to debug', [
+    'factory.why', 'workflows.inspect', 'workflows.rerun', 'workflows.timeline', 'workflows.why',
+  ]),
   ...reason('a sign-in or key flow: needs the harness CLI or a provider to answer', [
     'accounts.add', 'accounts.keys.remove', 'accounts.keys.set', 'accounts.keys.test', 'accounts.login.cancel', 'accounts.login.input',
     'accounts.login.start', 'accounts.logout', 'accounts.remove', 'accounts.update', 'accounts.watch.ask', 'accounts.watch.trust',

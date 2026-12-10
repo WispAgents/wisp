@@ -336,3 +336,39 @@ command!(
     TriggerRemove = "automations.trigger.remove", PERM_WRITE, false, NameArgs => Done
 );
 command!(Sources = "automations.sources", PERM_READ, true, Empty => Vec<SourceRow>);
+
+/// `wisp trigger why`: one event (a durable one by its seq, or one written out) through every trigger, each saying
+/// what it would do with it and, when it's not for it, which part of it turned the event away (ADR-0204).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "automations/")]
+pub struct WhyArgs {
+    /// a durable event's seq (wisp events tail shows them)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional, type = "number")]
+    pub seq: Option<u64>,
+    /// an event written out instead: { on, payload, summary? }, or one as `wisp events tail --json` prints it
+    /// ({ type, data, … })
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional, type = "unknown")]
+    pub event: Option<Value>,
+}
+
+/// One trigger's answer to an event.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "automations/")]
+pub struct TriggerWhy {
+    pub name: String,
+    /// the event type it listens to
+    pub on: String,
+    /// `trigger` (declared) or the plugin that provides it (`wisp.crew`)
+    pub from: String,
+    /// would start | would queue | would hold | would skip | would batch | would wait for a yes | not for it
+    pub result: String,
+    #[serde(default)]
+    pub why: String,
+}
+
+command!(
+    /// one event through every trigger: what each would do, and why not
+    TriggerWhyCmd = "automations.trigger.why", PERM_READ, true, WhyArgs => Vec<TriggerWhy>
+);

@@ -45,6 +45,8 @@ pub(crate) type Ended = broadcast::Sender<String>;
 pub(crate) enum Ctl {
     Stop,
     Edit(Box<EditArgs>, String, Option<Mode>, oneshot::Sender<std::result::Result<(), String>>),
+    /// a copy of the run as it stands now (`workflows.why` and the other read-backs of a run going here)
+    Peek(oneshot::Sender<Run>),
 }
 
 /// A run that is going: whose it is, and how to reach its driver.
@@ -98,6 +100,11 @@ impl State {
     /// A run going here: its task, and how to reach its driver.
     pub(crate) fn live_run(&self, run: &str) -> Option<(String, mpsc::UnboundedSender<Ctl>)> {
         self.live.lock().unwrap_or_else(PoisonError::into_inner).get(run).map(|l| (l.owner.clone(), l.ctl.clone()))
+    }
+
+    /// A copy of a run that ended here and is kept to start again (the read-backs of a run, ADR-0204).
+    pub(crate) fn ended_copy(&self, run: &str) -> Option<Run> {
+        self.done.lock().unwrap_or_else(PoisonError::into_inner).iter().find(|(rc, _)| rc.id == run).map(|(_, r)| r.clone())
     }
 
     /// The task of a run that ended here and is kept to start again.
@@ -174,6 +181,10 @@ pub(crate) struct RunCtx {
     spec: Value,
     /// the trigger that started the run: its steps carry it, so their events never fire it again
     triggered_by: Option<String>,
+    /// breakpoints: the steps (or node ids) whose task is made held (ADR-0204)
+    pub(crate) pause: Vec<String>,
+    /// the next seq of the run's trace (ADR-0204)
+    pub(crate) trace_seq: i64,
 }
 
 /// The child task's args for a node (Err: why it can't start).
@@ -196,8 +207,16 @@ fn child_args(run: &Run, rc: &RunCtx, node: &str, prompt: String, steps: Vec<Str
         steps,
         goal: n.goal.clone(),
         worktree: n.worktree,
+        // a breakpoint: its prompt waits on its task until you start it (ADR-0204)
+        hold: paused(rc, run, node),
         ..r::StartArgs::default()
     })
+}
+
+/// Whether node `node` is a breakpoint of the run (named by its step or its id).
+fn paused(rc: &RunCtx, run: &Run, node: &str) -> bool {
+    let step = run.nodes.iter().find(|n| n.id == node).map(|n| n.step.as_str()).unwrap_or_default();
+    rc.pause.iter().any(|p| p == node || p == step)
 }
 
 /// At most `n` characters of `s`, with … when it was cut.
@@ -277,6 +296,7 @@ fn view(run: &Run, rc: &RunCtx, state: &str, notes: &[String], ended_at: Option<
         "startedAt": rc.started_at, "endedAt": ended_at, "held": rc.held, "spec": rc.spec,
         // what picking it back up needs (workflows QA 2026-12-01: a cut run could only start over)
         "inputs": run.inputs, "now": run.spec, "project": rc.project, "notify": rc.notify, "triggeredBy": rc.triggered_by,
+        "pause": rc.pause,
         // the task it runs under: `wisp wait <run>` follows it there (workflows QA round 7)
         "owner": rc.owner,
     })
@@ -353,27 +373,29 @@ pub(crate) enum Look {
 
 /// How the node's task stands (`goal`: the step has a goal of its own, judged before the step counts as done), and
 /// what its turns cost so far (read once it's seen ending; 0 while it goes).
-async fn ended(ctx: &Ctx, call: &Call, task: &str, goal: bool) -> (Look, f64) {
+async fn ended(ctx: &Ctx, call: &Call, task: &str, goal: bool) -> (Look, f64, &'static str) {
     let id = SessionId(task.to_owned());
     let t = match ctx.run::<r::Get>(call, r::IdArgs { id: id.clone() }).await {
         Ok(t) => t,
-        Err(e) => return (unread(&e), 0.0),
+        Err(e) => return (unread(&e), 0.0, "nothing"),
     };
     // a goal that stalled asks you on its task (Waiting): the step has failed all the same, so it's read before busy
     if let Some(going) = busy(&t).filter(|_| !(goal && goal_failed(&t).is_some())) {
-        return (going, 0.0);
+        return (going, 0.0, "nothing");
     }
     let turns = match ctx.run::<r::Turns>(call, r::TurnsArgs { id, before: None, limit: None, masked: None }).await {
         Ok(turns) => turns,
-        Err(e) => return (unread(&e), 0.0),
+        Err(e) => return (unread(&e), 0.0, "nothing"),
     };
     let cost = cost_of(&turns);
+    let source =
+        turns.last().and_then(|l| serde_json::to_value(l).ok()).map_or("nothing", |l| wisp_workflows_core::trace::output_source(&l));
     let seen = look(&t, turns.last(), goal);
     // nothing judges it (the goal plugin is off): its turn's outcome stands, or the step waited for ever
     if goal && seen == (Look::Going { held: None }) && goal_of(&t).is_none_or(|g| g.state.is_empty()) && !goal_on(ctx, call).await {
-        return (look(&t, turns.last(), false), cost);
+        return (look(&t, turns.last(), false), cost, source);
     }
-    (seen, cost)
+    (seen, cost, source)
 }
 
 /// What a step's task cost: every turn of it, as the store has them.
@@ -422,7 +444,7 @@ fn busy(t: &Session) -> Option<Look> {
     if matches!(t.state, SessionState::Running | SessionState::Waiting) || (!t.queue.is_empty() && !t.queue_held) {
         return Some(Look::Going { held: None });
     }
-    (!t.queue.is_empty()).then(|| Look::Going { held: Some("it waits to be started".into()) })
+    (!t.queue.is_empty()).then(|| Look::Going { held: Some(WAITS_TO_START.into()) })
 }
 
 /// Why a held turn waits, in a few words: what its holder said, else its kind.
@@ -531,8 +553,9 @@ async fn look_at_steps(
     run: &mut Run,
     timed_out: &mut BTreeMap<String, (String, i64)>,
     holds: &mut BTreeMap<String, String>,
-    now: i64,
+    (now, rc): (i64, &RunCtx),
 ) -> Vec<String> {
+    run.now = run.now.max(now);
     let mut failed = Vec::new();
     let running: Vec<(String, String)> = run
         .runs
@@ -541,7 +564,7 @@ async fn look_at_steps(
         .collect();
     for (node, task) in running {
         let goal = run.nodes.iter().find(|n| n.id == node).is_some_and(|n| has_goal(n.spec.goal.as_ref()));
-        let (seen, cost) = ended(ctx, call, &task, goal).await;
+        let (seen, cost, source) = ended(ctx, call, &task, goal).await;
         let stopped = timed_out.get(&node).filter(|(t, _)| *t == task).map(|(_, at)| *at);
         let (seen, cost) = match (seen, stopped) {
             // its timeout stopped it: failed for that, whatever its stopped turn said
@@ -557,12 +580,24 @@ async fn look_at_steps(
                 holds.remove(&node);
                 timed_out.remove(&node);
                 run.finished(&node, ok, output, &why, cost);
+                // where its output came from (an output block, the answer's blocks, its text), on its trace entry
+                if let Some(e) = run.trace.iter_mut().rev().find(|e| e.node == node && e.kind == wisp_workflows_core::TraceKind::Finished)
+                    && let Some(o) = e.data.as_object_mut()
+                {
+                    o.insert("source".into(), json!(source));
+                    o.insert("task".into(), json!(task));
+                }
                 run.ended_at(&node, now);
                 if run.runs.get(&node).is_some_and(|r| r.state == StepState::Failed) {
                     failed.push(node);
                 }
             }
             Look::Going { held: Some(why) } => {
+                // a breakpoint's task waits to be started: said so, with what to do
+                let why = if why == WAITS_TO_START && paused(rc, run, &node) { BREAKPOINT.to_owned() } else { why };
+                if holds.get(&node) != Some(&why) {
+                    run.note(&node, wisp_workflows_core::TraceKind::Held, &why, json!({ "task": task }));
+                }
                 holds.insert(node, why);
             }
             Look::Going { held: None } => {
@@ -576,6 +611,10 @@ async fn look_at_steps(
 
 /// Why a step stopped for its timeout failed.
 const TIMED_OUT: &str = "it ran past its timeout";
+/// Why a step whose task's queue is held waits.
+const WAITS_TO_START: &str = "it waits to be started";
+/// What a breakpoint's step says while its prompt waits on its task.
+const BREAKPOINT: &str = "paused at its breakpoint: read or edit its prompt on its task, then Start now";
 
 /// What a step's task cost when [`ended`] didn't read it (failed while its stopped turn still went): its turns read
 /// again, 0 if they can't be.
@@ -590,7 +629,7 @@ async fn drive(
     st: Arc<State>,
     mut wake: broadcast::Receiver<String>,
     mut ctl: mpsc::UnboundedReceiver<Ctl>,
-    rc: RunCtx,
+    mut rc: RunCtx,
     mut run: Run,
 ) {
     let call = ctx.root_call();
@@ -629,6 +668,8 @@ async fn drive(
                 }
             }
         }
+        // what it decided goes to its trace first: a view that says a step ended has its trace entry there
+        crate::debug::flush(&ctx, &mut rc, &mut run).await;
         // written when it changed, not on every look
         let v = view(&run, &rc, "running", &notes, None, &holds);
         if v != last {
@@ -649,6 +690,8 @@ async fn drive(
                     match crate::edit::apply(&mut next, &a, &by, cap, clock.now_ms()) {
                         Ok(stop) => {
                             run = next;
+                            run.now = clock.now_ms();
+                            run.note("", wisp_workflows_core::TraceKind::Edited, &by, crate::edit::said_value(&a));
                             stop_tasks(&ctx, &call, stop).await;
                             let _ = reply.send(Ok(()));
                         }
@@ -656,6 +699,10 @@ async fn drive(
                             let _ = reply.send(Err(why));
                         }
                     }
+                    continue;
+                }
+                Some(Ctl::Peek(reply)) => {
+                    let _ = reply.send(run.clone());
                     continue;
                 }
                 Some(Ctl::Stop) | None => {
@@ -666,13 +713,14 @@ async fn drive(
             },
             () = clock.sleep(LOOK_MS) => {}
         }
-        let failed = look_at_steps(&ctx, &call, &mut run, &mut timed_out, &mut holds, clock.now_ms()).await;
+        let failed = look_at_steps(&ctx, &call, &mut run, &mut timed_out, &mut holds, (clock.now_ms(), &rc)).await;
         // a step failed for good while the run goes on: its agent hears now, so it can retry or skip it (the run's end
         // says the rest)
         if !failed.is_empty() && !run.over() && rc.notify && !rc.held {
             crate::edit::tell_failed(&ctx, &call, &rc, &run, &failed).await;
         }
     }
+    crate::debug::flush(&ctx, &mut rc, &mut run).await;
     finish(&ctx, &st, &call, &rc, &run, stopped, &notes).await;
     st.keep_ended(rc, run);
 }
@@ -752,6 +800,8 @@ pub(crate) async fn cut_run(ctx: &Ctx, call: &Call, owner: &str, id: &str) -> Op
         started_at: v.get("startedAt").and_then(Value::as_i64).unwrap_or(0),
         spec: v.get("spec").cloned().unwrap_or_default(),
         triggered_by: v.get("triggeredBy").and_then(Value::as_str).map(str::to_owned),
+        pause: serde_json::from_value(v.get("pause").cloned().unwrap_or_default()).unwrap_or_default(),
+        trace_seq: crate::debug::next_seq(ctx, id).await,
     };
     Some((rc, run))
 }
@@ -920,8 +970,26 @@ fn check_inputs(name: &str, spec: &WorkflowSpec, a: &RunArgs) -> Result<()> {
 }
 
 pub(crate) async fn start(ctx: &Ctx, call: &Call, st: &Arc<State>, a: RunArgs) -> Result<Started> {
+    start_with(ctx, call, st, a, None).await
+}
+
+/// A breakpoint names a step there is (a typo held nothing and the run went on).
+fn check_pause(name: &str, spec: &WorkflowSpec, pause: &[String]) -> Result<()> {
+    match pause.iter().find(|p| !spec.tasks.contains_key(p.split('[').next().unwrap_or(p))) {
+        Some(p) => Err(WireError::invalid(format!(
+            "pause: no step {p} in {name} (its steps: {})",
+            spec.tasks.keys().cloned().collect::<Vec<_>>().join(", ")
+        ))),
+        None => Ok(()),
+    }
+}
+
+/// `workflows.run`, or a rerun (`seed`: the run made from an earlier one, its kept steps done, and a title's words
+/// for its task: `rerun of … from …`).
+pub(crate) async fn start_with(ctx: &Ctx, call: &Call, st: &Arc<State>, a: RunArgs, seed: Option<(Run, String)>) -> Result<Started> {
     let store = ctx.service::<Store>()?;
     let (name, mut spec) = resolve(&store, &a).await?;
+    check_pause(&name, &spec, &a.pause)?;
     // (a given null is none given: MCP's `{"title": null}` got past a required input; workflows QA round 6)
     check_inputs(&name, &spec, &a)?;
     // an agent's run is its own task's, in its folder, at its mode or lower (ADR-0112)
@@ -957,7 +1025,7 @@ pub(crate) async fn start(ctx: &Ctx, call: &Call, st: &Arc<State>, a: RunArgs) -
             let steps: Vec<String> = spec.tasks.keys().cloned().collect();
             let made = r::StartArgs {
                 prompt: format!("Run the workflow {name}: {}", steps.join(", ")),
-                title: Some(format!("{name} (workflow)")),
+                title: Some(seed.as_ref().map_or_else(|| format!("{name} (workflow)"), |(_, words)| format!("{name} ({words})"))),
                 hold: true,
                 cwd: some(&project),
                 lineage: Lineage { triggered_by: a.triggered_by.clone(), ..Lineage::default() },
@@ -981,10 +1049,31 @@ pub(crate) async fn start(ctx: &Ctx, call: &Call, st: &Arc<State>, a: RunArgs) -
         spec: serde_json::to_value(&spec).unwrap_or(Value::Null),
         // a trigger names itself; an agent names none (its steps are its own task's)
         triggered_by: a.triggered_by.clone().filter(|_| agent.is_none()),
+        pause: a.pause.clone(),
+        trace_seq: 0,
     };
     let (tx, rx) = mpsc::unbounded_channel();
     st.live.lock().unwrap_or_else(PoisonError::into_inner).insert(id.clone(), Live { owner, ctl: tx });
-    let run = Run::new(spec, &a.inputs);
+    let mut run = match seed {
+        // the seeded run with the workflow as it starts here (an agent's run capped to its task's mode)
+        Some((mut seeded, _)) => {
+            seeded.spec = spec;
+            for n in &mut seeded.nodes {
+                if let Some(s) = seeded.spec.tasks.get(&n.step) {
+                    s.mode.clone_into(&mut n.spec.mode);
+                }
+            }
+            seeded
+        }
+        None => Run::new(spec, &a.inputs),
+    };
+    run.now = clock.now_ms();
+    run.note(
+        "",
+        wisp_workflows_core::TraceKind::Edited,
+        "started",
+        json!({ "inputs": run.inputs, "pause": a.pause, "by": call.caller().session }),
+    );
     let started = WorkflowStarted {
         session_id: rc.owner.clone(),
         run: id.clone(),
@@ -996,12 +1085,24 @@ pub(crate) async fn start(ctx: &Ctx, call: &Call, st: &Arc<State>, a: RunArgs) -
     // (a held task without its `runs[].held`, an agent's run with no owner) and took it for a plain task (workflows QA
     // round 11)
     write_view(ctx, call, st, &rc, view(&run, &rc, "running", &[], None, &BTreeMap::new())).await;
+    // what it reads that it can't get, said as it starts (ADR-0204: a fan-out over a step with no output schema made
+    // nothing, and the run ended done)
+    let warnings = wisp_workflows_core::debug::lint(&run.spec);
     ctx.spawn(drive(ctx.clone(), st.clone(), st.ended.subscribe(), rx, rc, run));
+    let mut said = started_words(&name, total, &id, held, a.notify);
+    if !warnings.is_empty() {
+        said = format!("{said} Heads-up: {}.", warnings.join("; "));
+    }
+    Ok(Started { id, said })
+}
+
+/// What `workflows.run` answers: where the run is, and (an agent) that it will be told when it ends.
+fn started_words(name: &str, total: usize, id: &str, held: bool, notify: Option<bool>) -> String {
     // "1 step", not "1 steps" (workflows QA round 2)
     let total = if total == 1 { "1 step".to_owned() } else { format!("{total} steps") };
-    let said = if held {
+    if held {
         format!("Started the workflow {name} ({total}) as task {id}.")
-    } else if a.notify == Some(false) {
+    } else if notify == Some(false) {
         // it promised a message that `notify: false` never sends (workflows QA round 13)
         format!(
             "Started the workflow {name} ({total}), run {id}. It runs in the background; you asked not to be told when it ends, \
@@ -1014,8 +1115,7 @@ pub(crate) async fn start(ctx: &Ctx, call: &Call, st: &Arc<State>, a: RunArgs) -
              wisp also tells you if a step fails, so you can retry or skip it with workflows_edit. \
              workflows_status {{\"id\":\"{id}\"}} says where it is; workflows_stop stops it."
         )
-    };
-    Ok(Started { id, said })
+    }
 }
 
 /// "no workflow run": and when `id` is a workflow's name, typed for a run, what to type instead (`workflows status long`
@@ -1033,8 +1133,12 @@ async fn no_run(ctx: &Ctx, id: &str, why: &str) -> WireError {
     WireError::not_found(format!("no workflow run {id} ({why})"))
 }
 
-/// The task whose view keeps run `id` (any task's, through `runtime.slots`).
-async fn run_holder(ctx: &Ctx, call: &Call, id: &str) -> Option<wisp_runtime_api::model::Session> {
+/// The task whose view keeps run `id` (any task's, through `runtime.slots`). Read as this plugin (its own
+/// `runtime:slots`/`runtime:get`): `runtime.slots` is the UI's and the plugins' read, refused to an agent, so an agent
+/// asking about a run another task keeps was told "no task keeps it" (Debug this run, ADR-0204). What it hands back is
+/// only that run's view, which the command the agent may call (`workflows.status`, the read-backs) is there to show.
+async fn run_holder(ctx: &Ctx, id: &str) -> Option<wisp_runtime_api::model::Session> {
+    let call = &ctx.root_call();
     let a = r::SlotsArgs { plugins: vec![EXT.into()], all: false, having: vec!["runs".into()] };
     let found = ctx.run::<r::Slots>(call, a).await.ok()?;
     let holder = found.into_iter().find(|t| {
@@ -1047,23 +1151,71 @@ async fn run_holder(ctx: &Ctx, call: &Call, id: &str) -> Option<wisp_runtime_api
     ctx.run::<r::Get>(call, r::IdArgs { id: holder.id }).await.ok()
 }
 
-/// The run's owner, for status: a run going here, else the agent's own task (an ended run's view stays there), else
-/// the id as a task's (whose view holds its runs).
-fn owner_for(st: &State, call: &Call, id: &str) -> String {
-    st.owner_of(id).or_else(|| call.caller().session.clone()).unwrap_or_else(|| id.to_owned())
+/// Whether task `t`'s view keeps run `id`.
+fn keeps(t: &wisp_runtime_api::model::Session, id: &str) -> bool {
+    t.ext
+        .get(EXT)
+        .and_then(|v| v.get("runs"))
+        .and_then(Value::as_array)
+        .is_some_and(|runs| runs.iter().any(|r| r.get("id").and_then(Value::as_str) == Some(id)))
+}
+
+/// The run's owner, for status: a run going here; else the run's own task when its view keeps it (a run started from
+/// wisp keeps its view on its task, whose id is the run's); else the agent's own task (an agent's ended run's view stays
+/// there); else the id as a task's (whose view holds its runs). The run's own task before the agent's: an agent asked
+/// to debug a run it didn't start read its own task and said "no workflow run" (Debug this run, ADR-0204).
+async fn owner_for(ctx: &Ctx, call: &Call, st: &State, id: &str) -> String {
+    if let Some(o) = st.owner_of(id) {
+        return o;
+    }
+    if let Some(mine) = call.caller().session.clone().filter(|s| s != id)
+        // read as this plugin: an agent may not read another task, but may be told where a run is kept
+        && !ctx.run::<r::Get>(&ctx.root_call(), r::IdArgs { id: SessionId(id.to_owned()) }).await.is_ok_and(|t| keeps(&t, id))
+    {
+        return mine;
+    }
+    id.to_owned()
+}
+
+/// A run's whole view, its workflow included (the read-backs of a run, ADR-0204): `None` when it's starting.
+pub(crate) async fn full_view(ctx: &Ctx, call: &Call, st: &State, id: &str) -> Result<Option<Value>> {
+    let going = st.live.lock().unwrap_or_else(PoisonError::into_inner).contains_key(id);
+    let t = match ctx.run::<r::Get>(call, r::IdArgs { id: SessionId(owner_for(ctx, call, st, id).await) }).await {
+        Ok(t) => Some(t),
+        Err(_) if going => None,
+        Err(e) => match run_holder(ctx, id).await {
+            Some(t) => Some(t),
+            None => return Err(no_run(ctx, id, &e.message).await),
+        },
+    };
+    let found = t.and_then(|t| {
+        let runs = t.ext.get(EXT)?.get("runs")?.as_array()?.clone();
+        runs.into_iter().find(|x| x.get("id").and_then(Value::as_str) == Some(id))
+    });
+    match found {
+        Some(v) => Ok(Some(v)),
+        None if going => Ok(None),
+        // the id of a task whose view isn't this run (another task's run asked from inside it): found where it's kept
+        None => match run_holder(ctx, id).await.and_then(|t| {
+            t.ext.get(EXT)?.get("runs")?.as_array()?.iter().find(|x| x.get("id").and_then(Value::as_str) == Some(id)).cloned()
+        }) {
+            Some(v) => Ok(Some(v)),
+            None => Err(no_run(ctx, id, "no task keeps it").await),
+        },
+    }
 }
 
 /// `workflows.status`: the run's view (or, given a task, every run it keeps).
 pub(crate) async fn status(ctx: &Ctx, call: &Call, st: &State, id: &str) -> Result<Value> {
-    let owner = owner_for(st, call, id);
+    let owner = owner_for(ctx, call, st, id).await;
     let going = st.live.lock().unwrap_or_else(PoisonError::into_inner).contains_key(id);
-    let t = match ctx.run::<r::Get>(call, r::IdArgs { id: SessionId(owner) }).await {
+    let t = match ctx.run::<r::Get>(call, r::IdArgs { id: SessionId(owner.clone()) }).await {
         Ok(t) => t,
         Err(_) if going => return Ok(json!({ "id": id, "state": "starting", "steps": [], "owner": st.owner_of(id) })),
         // an agent's run that ended, asked by its id from elsewhere (`wisp workflows status <run>`): found on the task
         // whose view keeps it (it said "no task"; workflows QA round 6)
         Err(e) => {
-            if let Some(t) = run_holder(ctx, call, id).await {
+            if let Some(t) = run_holder(ctx, id).await {
                 t
             } else {
                 return Err(no_run(ctx, id, &e.message).await);
@@ -1083,6 +1235,15 @@ pub(crate) async fn status(ctx: &Ctx, call: &Call, st: &State, id: &str) -> Resu
     };
     if let Some(v) = runs.iter().find(|x| x.get("id").and_then(Value::as_str) == Some(id)) {
         return Ok(lean(v));
+    }
+    // a run another task keeps, asked from an agent's task (its own runs came back): found where it's kept
+    if !going
+        && owner != id
+        && let Some(v) = run_holder(ctx, id).await.and_then(|t| {
+            t.ext.get(EXT)?.get("runs")?.as_array()?.iter().find(|x| x.get("id").and_then(Value::as_str) == Some(id)).cloned()
+        })
+    {
+        return Ok(lean(&v));
     }
     // started, its first view not written yet: starting, not "no run" (an agent's `workflows_status` right after
     // `workflows_run` was refused; workflows QA 2026-12-01)
@@ -1291,9 +1452,14 @@ mod tests {
             started_at: 0,
             spec: Value::Null,
             triggered_by: Some("trigger:nightly".into()),
+            pause: vec!["b".into()],
+            trace_seq: 0,
         };
         let a = child_args(&run, &rc, "a", "a".into(), Vec::new()).unwrap();
         assert_eq!((a.lineage.workflow_run.as_deref(), a.lineage.triggered_by.as_deref()), (Some("o1"), Some("trigger:nightly")));
+        assert!(!a.hold, "a step that isn't a breakpoint starts at once");
+        let rc = RunCtx { pause: vec!["a".into()], ..rc };
+        assert!(child_args(&run, &rc, "a", "a".into(), Vec::new()).unwrap().hold, "a breakpoint's task is made held");
     }
 
     #[test]

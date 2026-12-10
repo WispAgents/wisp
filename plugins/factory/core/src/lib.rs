@@ -492,8 +492,31 @@ impl Run {
         self.view.stations.iter_mut().find(|s| s.id == id)
     }
 
+    /// A line of the run's history (ADR-0204), the newest 200 kept.
+    fn log(&mut self, station: &str, what: &str, said: &str) {
+        let round = self.round.max(1);
+        self.view.history.push(wisp_factory_api::HistoryLine {
+            round,
+            station: station.to_owned(),
+            what: what.to_owned(),
+            said: short(said, 300),
+        });
+        let over = self.view.history.len().saturating_sub(200);
+        self.view.history.drain(..over);
+    }
+
     fn set(&mut self, id: &str, state: StationState) {
         let round = self.round;
+        let was = self.view.stations.iter().find(|s| s.id == id).map(|s| (s.state, s.round));
+        if was
+            != Some((
+                state,
+                if matches!(state, StationState::Running | StationState::Asking) { round.max(1) } else { was.map_or(0, |w| w.1) },
+            ))
+        {
+            let word = serde_json::to_value(state).ok().and_then(|v| v.as_str().map(str::to_owned)).unwrap_or_default();
+            self.log(id, &word, "");
+        }
         if let Some(s) = self.station(id) {
             s.state = state;
             if matches!(state, StationState::Running | StationState::Asking) {
@@ -508,6 +531,12 @@ impl Run {
     }
 
     fn out(&mut self, id: &str, output: String, detail: Value, why: &str) {
+        // its result on its last line (or a line of its own)
+        let said = if why.is_empty() { output.clone() } else { why.to_owned() };
+        match self.view.history.iter_mut().rev().find(|h| h.station == id) {
+            Some(h) if h.said.is_empty() => h.said = short(&said, 300),
+            _ => self.log(id, "said", &said),
+        }
         if let Some(s) = self.station(id) {
             s.output = output;
             s.detail = detail;
@@ -520,6 +549,8 @@ impl Run {
     }
 
     fn end(&mut self, state: RunState, why: &str) -> Next {
+        let word = serde_json::to_value(state).ok().and_then(|v| v.as_str().map(str::to_owned)).unwrap_or_default();
+        self.log("run", &format!("ended {word}"), why);
         self.at = At::Over;
         self.view.state = state;
         why.clone_into(&mut self.view.why);
@@ -886,6 +917,9 @@ impl Run {
             let _ = write!(text, "\n\nAlso: {}", words.trim());
         }
         let (back, _, _) = self.input.spec.loop_rule();
+        self.round -= 1;
+        self.log("loop", "back", &format!("{what}: back to {back} for round {}: {}", self.round + 1, self.findings.trim()));
+        self.round += 1;
         if back == "spec"
             && let Some(task) = self.spec_task.clone()
         {
@@ -1268,3 +1302,66 @@ pub fn summary_of(v: &RunView) -> Value {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod tests;
+
+/// `factory.why` (ADR-0204): a run's story by round, where it is now, and the loop that drove it.
+pub fn why_of(v: &RunView) -> Value {
+    let mut rounds: Vec<Value> = Vec::new();
+    // one line per thing that happened: a station's start and its end are one line (its output came in while it ran,
+    // and was printed on the "running" line, a check's output three times; a real run)
+    let one = |t: &str| short(&t.split_whitespace().collect::<Vec<_>>().join(" "), 200);
+    for r in 1..=v.history.iter().map(|h| h.round).max().unwrap_or(0) {
+        let mut lines: Vec<(String, String, String)> = Vec::new();
+        for h in v.history.iter().filter(|h| h.round == r) {
+            let said = if h.station == "loop" {
+                // the findings are on the line of the station that failed: the loop says where it goes
+                h.said.split(": ").take(2).collect::<Vec<_>>().join(": ")
+            } else {
+                one(&h.said)
+            };
+            match lines.iter_mut().rev().find(|(st, what, _)| *st == h.station && what == "running") {
+                Some(l) if h.what != "running" && h.what != "said" => {
+                    let said = if said.is_empty() { std::mem::take(&mut l.2) } else { said };
+                    *l = (h.station.clone(), h.what.clone(), said);
+                }
+                Some(l) if h.what == "said" => l.2 = said,
+                _ => lines.push((h.station.clone(), h.what.clone(), said)),
+            }
+        }
+        let lines: Vec<String> = lines
+            .into_iter()
+            .map(|(st, what, said)| {
+                let what = if what == "running" { "works" } else { what.as_str() };
+                if said.is_empty() { format!("{st} {what}") } else { format!("{st} {what}: {said}") }
+            })
+            .collect();
+        rounds.push(json!({ "round": r, "lines": lines }));
+    }
+    let now = match v.state {
+        RunState::Waiting => v.waiting.as_ref().map_or_else(
+            || "it waits on you".to_owned(),
+            |w| format!("it waits on your answer at {}: {} ({})", w.station, w.question, w.options.join(" / ")),
+        ),
+        RunState::Running => {
+            format!("{} works, round {} of {}", if v.station.is_empty() { "a station" } else { &v.station }, v.round, v.max)
+        }
+        _ => {
+            let state = serde_json::to_value(v.state).ok().and_then(|x| x.as_str().map(str::to_owned)).unwrap_or_default();
+            if v.why.is_empty() { format!("it ended {state}") } else { format!("it ended {state}: {}", v.why) }
+        }
+    };
+    let backs: Vec<String> = v.history.iter().filter(|h| h.what == "back").map(|h| one(&h.said)).collect();
+    let mut summary = vec![now];
+    if !backs.is_empty() {
+        summary.push(format!("{} loop back{}: {}", backs.len(), if backs.len() == 1 { "" } else { "s" }, backs.join(" | ")));
+    }
+    let failing: Vec<String> = v
+        .stations
+        .iter()
+        .filter(|s| s.state == StationState::Failed)
+        .map(|s| format!("{}: {}", s.id, if s.why.is_empty() { &s.output } else { &s.why }))
+        .collect();
+    if !failing.is_empty() {
+        summary.push(format!("failing now: {}", failing.join("; ")));
+    }
+    json!({ "factory": v.factory, "state": v.state, "round": v.round, "max": v.max, "cost": v.cost, "summary": summary, "rounds": rounds })
+}

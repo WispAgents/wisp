@@ -411,6 +411,27 @@ pub struct RunView {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub pr: Option<String>,
+    /// what happened, in order: each station's start and result, each loop back with what failed, the end (ADR-0204;
+    /// the last 200). Additive.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(optional, as = "Option<Vec<HistoryLine>>")]
+    pub history: Vec<HistoryLine>,
+}
+
+/// One line of a run's history (ADR-0204).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "factory/")]
+pub struct HistoryLine {
+    pub round: u32,
+    /// the station, `loop` for a loop back, `run` for the end
+    pub station: String,
+    /// running | asking | done | failed | skipped | back | ended
+    pub what: String,
+    /// its result or why, short
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[ts(optional, as = "Option<String>")]
+    pub said: String,
 }
 
 macro_rules! command {
@@ -458,6 +479,16 @@ impl Command for Set {
 /// [`Set`]'s argument for the generated CLI and the MCP tools.
 pub const SET_TS: &str = "/** Add or change a software factory: its stations, the loop back when a check fails or a review asks for changes, and its budget. */ { /** the factory's name */ name: string, /** what it is for, in a line */ description?: string, /** its stations by name, in order: spec, build, checks, review, ship (each an object; wisp schema lists their fields) */ stations: Record<string, unknown>, /** where a failed check or a review that asks for changes goes back to: { back_to: build, max: 3, then: ask } */ loop?: Record<string, unknown>, /** { usd: 20 }: no new station starts once the run's stations have cost this much */ budget?: Record<string, unknown> }";
 command!(Remove = "factory.remove" ["factory:write"] : NameArgs; typed yes => Value);
+/// Why a factory run stands where it does: its rounds and each station's result in each, every loop back with what
+/// failed, what it waits on now, or why it ended.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+#[ts(export, export_to = "factory/")]
+pub struct WhyArgs {
+    /// the run (its parent task's id)
+    pub id: String,
+}
+command!(Why = "factory.why" ["factory:read"] read yes : WhyArgs; typed yes => Value);
 command!(Stop = "factory.stop" ["factory:run"] : StopArgs; typed yes => Value);
 
 #[cfg(test)]

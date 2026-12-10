@@ -303,31 +303,92 @@ fn with_me(want: &Value, payload: &Value) -> Value {
 
 /// Whether the event passes the trigger's `match` (flat fields included).
 pub fn filters_pass(spec: &TriggerSpec, ev: &TriggerEvent) -> bool {
-    spec.all_filters().iter().all(|(k, want)| {
-        let want = &with_me(want, &ev.payload);
-        if want.is_null() {
-            return false;
-        }
-        // a keyword is looked for in the message's text
-        let field = if k == "keyword" {
+    failing_filter(spec, ev).is_none()
+}
+
+/// The first filter the event doesn't pass, in words: what it wants, and what the event has there (ADR-0204).
+pub fn failing_filter(spec: &TriggerSpec, ev: &TriggerEvent) -> Option<String> {
+    spec.all_filters().into_iter().find(|(k, want)| !filter_takes(k, want, ev)).map(|(k, want)| {
+        let got = if k == "keyword" {
             ev.payload.get("text").or_else(|| ev.payload.get("keyword")).cloned()
         } else if k.contains('.') {
-            // a flat key with a dot in it (`{"repo.name": …}`) is itself first
-            ev.payload.get(k).cloned().or_else(|| at_path(&ev.payload, k))
+            ev.payload.get(&k).cloned().or_else(|| at_path(&ev.payload, &k))
         } else {
-            ev.payload.get(k).cloned()
+            ev.payload.get(&k).cloned()
         };
-        // a project matches the payload's project or its folder: a hub's webhook event says both (its project's name
-        // and folder), and a trigger names its project either way
-        if k == "project" {
-            let cwd = ev.payload.get("cwd").cloned();
-            return match field {
-                Some(f) => takes(k, want, Some(&f)) || cwd.is_some_and(|c| takes(k, want, Some(&c))),
-                None => takes(k, want, cwd.as_ref()),
-            };
-        }
-        takes(k, want, field.as_ref())
+        let had = got.map_or_else(|| "nothing there".to_owned(), |g| short_value(&g));
+        let me = if with_me(&want, &ev.payload).is_null() { " (\"me\" isn't known for this event)" } else { "" };
+        format!("its filter {k} wants {}, the event has {had}{me}", short_value(&want))
     })
+}
+
+fn short_value(v: &Value) -> String {
+    let t = match v {
+        Value::String(s) => format!("{s:?}"),
+        other => other.to_string(),
+    };
+    if t.chars().count() > 120 { format!("{}…", t.chars().take(120).collect::<String>()) } else { t }
+}
+
+/// Why `admit` would say the event isn't for this trigger (`None`: it is, or it's not turned away silently). The
+/// engine records nothing for such an event, so a trigger that never fires said nothing; this says which part of it
+/// turned the event away (ADR-0204).
+pub fn why_not(spec: &TriggerSpec, st: &State, ev: &TriggerEvent) -> Option<String> {
+    if !spec.on.is_empty() && spec.on != ev.on && !on_matches(&spec.on, &ev.on) {
+        return Some(format!("it listens to {}, not {}", spec.on, ev.on));
+    }
+    if !spec.on() {
+        return Some("it's switched off".into());
+    }
+    if !ev.key.is_empty() && st.seen.contains(&ev.key) {
+        return Some(format!("it already took this event ({})", ev.key));
+    }
+    if let Some(f) = failing_filter(spec, ev) {
+        return Some(f);
+    }
+    if !spec.cond.trim().is_empty()
+        && let Ok(v) = wisp_workflows_api::expr::eval(&spec.cond, &event_scope(ev))
+        && !wisp_workflows_api::expr::truthy(&v)
+    {
+        let scope = event_scope(ev);
+        let reads: Vec<String> = wisp_workflows_api::expr::paths(&spec.cond)
+            .into_iter()
+            .map(|p| format!("{p} = {}", short_value(&wisp_workflows_api::expr::eval(&p, &scope).unwrap_or(Value::Null))))
+            .collect();
+        return Some(format!("its if ({}) was false: {}", spec.cond.trim(), reads.join(", ")));
+    }
+    None
+}
+
+/// Whether trigger `on` (a type, or a glob like `pr.*`) takes event type `ty`.
+fn on_matches(on: &str, ty: &str) -> bool {
+    on.strip_suffix('*').is_some_and(|p| ty.starts_with(p))
+}
+
+fn filter_takes(k: &str, want: &Value, ev: &TriggerEvent) -> bool {
+    let want = &with_me(want, &ev.payload);
+    if want.is_null() {
+        return false;
+    }
+    // a keyword is looked for in the message's text
+    let field = if k == "keyword" {
+        ev.payload.get("text").or_else(|| ev.payload.get("keyword")).cloned()
+    } else if k.contains('.') {
+        // a flat key with a dot in it (`{"repo.name": …}`) is itself first
+        ev.payload.get(k).cloned().or_else(|| at_path(&ev.payload, k))
+    } else {
+        ev.payload.get(k).cloned()
+    };
+    // a project matches the payload's project or its folder: a hub's webhook event says both (its project's name
+    // and folder), and a trigger names its project either way
+    if k == "project" {
+        let cwd = ev.payload.get("cwd").cloned();
+        return match field {
+            Some(f) => takes(k, want, Some(&f)) || cwd.is_some_and(|c| takes(k, want, Some(&c))),
+            None => takes(k, want, cwd.as_ref()),
+        };
+    }
+    takes(k, want, field.as_ref())
 }
 
 /// A dotted key into the payload (`data.labels.name`); a list on the way is looked through, so the answer is every
