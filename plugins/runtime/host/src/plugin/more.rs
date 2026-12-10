@@ -36,6 +36,7 @@ pub(super) fn more(s: &mut Setup, slot: &Slot, harness_kind: Arc<StoredKind>, ki
     counted(s, slot);
     cmd!(s, slot, c::Rerun, |r, call, a| r.rerun(a).await);
     fork(s, slot);
+    pack(s, slot);
     cmd!(s, slot, c::Adopt, |r, call, a| r.adopt(a).await);
     cmd!(s, slot, c::Results, |r, call, a| r.results(a).await);
     cmd!(s, slot, c::Quick, |r, call, a| r.quick(a).await);
@@ -153,6 +154,54 @@ fn fork(s: &mut Setup, slot: &Slot) {
             let agent = r.get(id.as_str()).await.map(|x| x.agent).unwrap_or_default();
             track(&ctx, "fork_task", serde_json::json!({ "agent": agent, "switched": false, "latest": latest })).await;
             Ok(out)
+        }
+    });
+}
+
+/// `runtime.pack` and `runtime.unpack` (ADR-0203): a task to and from another wisp, its harness's conversation log
+/// with it (`harness.sessions@1` `raw` there, `restore` here), so the next run resumes the same conversation.
+fn pack(s: &mut Setup, slot: &Slot) {
+    use base64::Engine as _;
+    let sl = slot.clone();
+    s.command::<c::Pack, _, _>(move |ctx, _call, a| {
+        let slot = sl.clone();
+        async move {
+            let r = rt(&slot)?;
+            let mut p = r.pack_task(&a.id).await.map_err(WireError::from)?;
+            if let Some(resume) = p.session.resume_id.clone().filter(|x| !x.is_empty()) {
+                for h in
+                    ctx.contributions(&wisp_runtime_api::harness::sessions::SESSIONS).into_iter().filter(|h| h.harness() == p.session.agent)
+                {
+                    if let Some(raw) = h.raw(&resume).await {
+                        p.conversation = Some(base64::engine::general_purpose::STANDARD.encode(raw));
+                        break;
+                    }
+                }
+            }
+            Ok(p)
+        }
+    });
+    let sl = slot.clone();
+    s.command::<c::Unpack, _, _>(move |ctx, _call, a| {
+        let slot = sl.clone();
+        async move {
+            let r = rt(&slot)?;
+            let mut resumes = false;
+            let s = &a.pack.session;
+            let cwd = a.cwd.clone().filter(|c| !c.trim().is_empty()).unwrap_or_else(|| s.cwd.clone());
+            if a.restore
+                && let (Some(resume), Some(log)) = (s.resume_id.as_deref().filter(|x| !x.is_empty()), a.pack.conversation.as_deref())
+                && let Ok(raw) = base64::engine::general_purpose::STANDARD.decode(log.as_bytes())
+            {
+                for h in ctx.contributions(&wisp_runtime_api::harness::sessions::SESSIONS).into_iter().filter(|h| h.harness() == s.agent) {
+                    if h.restore(resume, &cwd, raw.clone()).await {
+                        resumes = true;
+                        break;
+                    }
+                }
+            }
+            let id = r.unpack_task(a, resumes).await.map_err(WireError::from)?;
+            Ok(c::Unpacked { id, resumes })
         }
     });
 }

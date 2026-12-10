@@ -45,6 +45,9 @@ export interface LaunchArgs {
   readonly goal?: unknown;
   /** where it runs: a destination's name, or `grid` (none: the default one) */
   readonly destination?: string;
+  /** a kept task's id (ADR-0203): a new sandbox gets its kept work and the task, then the prompt as its follow-up */
+  readonly reopen?: string;
+  readonly title?: string;
 }
 
 /** Claude's sign-in for sandboxes as it goes (`id: claude`). */

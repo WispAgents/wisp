@@ -5,10 +5,10 @@
 // destination of their own (ADR-0192: Run on lists them, the pill names where it goes, pick.ts); Settings →
 // Computers → Sandboxes: the Claude sign-in for every sandbox, env vars, the destinations, and each sandbox with its owner.
 import { lazy } from 'solid-js';
-import { uuidv7, type Json, type PeerId, type PluginClient } from '@wisp/client';
+import { uuidv7, type EntityKey, type Json, type PeerId, type PluginClient } from '@wisp/client';
 import { defineExtension, defineView, definePluginUi } from '@wisp/shell';
 import { catalogue, t } from './i18n.ts';
-import { sandboxPrompt } from './model.ts';
+import { reopenOf, sandboxPrompt, type KeptRow } from './model.ts';
 import { anyLaunch } from './launches.ts';
 import { choices, choose, destinationFor, offered, pillLabel } from './pick.ts';
 import { LAUNCHING, parseLaunching } from './views.ts';
@@ -47,6 +47,20 @@ export default definePluginUi({
         const prompt = sandboxPrompt(text);
         if (prompt === null || !prompt) return false;
         open(ctx.client, prompt, ctx.launch);
+        return true;
+      },
+    },
+    // a reply on a task kept from its deleted sandbox (ADR-0203): it reopens in a new one, the reply its follow-up there
+    {
+      id: 'sandbox.reopen',
+      trigger: '/',
+      where: ['reply'],
+      order: 5,
+      items: () => [],
+      send: (text, ctx) => {
+        const r = reopenOf(ctx.client.home, ctx.task, ctx.client.entities.row<KeptRow>('session', ctx.task as EntityKey)(), text);
+        if (!r) return false;
+        open(ctx.client, text, r);
         return true;
       },
     },

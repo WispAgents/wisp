@@ -16,6 +16,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Regenerate a task's title.** The task's More menu has *Regenerate title* under Rename: the task's own agent reads
   what it was asked and answered and writes a short new title (a few seconds, one small run). Also
   `wisp runtime retitle <id>` and the `runtime_retitle` MCP tool.
+- **Keep a sandbox task when its sandbox is deleted** (`sandbox.keepTasks` in Settings, off by default). Mark done's
+  *Remove its sandbox*, and Delete in Settings → Sandboxes, first save the task on this computer: its turns, its
+  transcript, the agent's own conversation and the work it didn't push. It stays in your list. A reply to it makes a
+  new sandbox with that work and the task, and the agent picks the same conversation up (Claude Code and Codex; any
+  other harness gets the earlier turns as a hand-off note). From the CLI, MCP or a channel a follow-up reopens it the
+  same way. If the task can't be saved, the sandbox stays and the drop says why.
 - **Debug a workflow, trigger, factory or crew member.** Every workflow run now keeps a trace of each decision and
   what it read. `wisp workflows why <run>` says why each step stands where it does (a skip and what its `if` or
   `foreach` read, an empty read and the output schema that would fix it, a step waiting on your answer);
