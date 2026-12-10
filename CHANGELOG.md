@@ -20,9 +20,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   field its source can't give. `wisp trigger why <event>` says what each trigger would do with an event or why not;
   `wisp factory why <run>` tells a factory run round by round; `wisp crew explain <member>` says what a member's next
   job runs with and why it takes no work. Each is an MCP tool too (`workflows_why`, `automations_trigger_why`,
-  `factory_why`, `crew_explain`, …).
+  `factory_why`, `crew_explain`, …). In the app, **Debug** on a workflow run's board opens a panel beside it (a sheet on a
+  phone) with *Why*, *Timeline* (each step's wait then work, the critical path) and *Step* (what it read, who read it,
+  the prompt it was sent, *Rerun from* that step); *Ask an agent* starts a task that reads the run with these tools and
+  proposes a fix. A factory run's menu has *History*, its rounds one line per station.
 
 ### Fixed
+
+- An agent asked about a workflow run another task keeps (`workflows_status`, `workflows_why`, …) was told "no
+  workflow run … (no task keeps it)": an agent may not read that task, nor list every task's. wisp now finds where the
+  run is kept itself, so *Ask an agent* on a run's Debug panel (and any agent given a run's id) can read it.
 
 - **Dragging a task to reorder it drew a rounded box under the pointer.** The browser's snapshot of the row is gone:
   the row you drag dims in place and the accent line shows where it lands. Same for project chips and toolbar items.

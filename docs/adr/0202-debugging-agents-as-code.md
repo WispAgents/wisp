@@ -77,8 +77,12 @@ verb (it was taken for a prompt and launched a task) taking a pasted event and s
 Every read above is a catalogue command, so an MCP tool (`workflows_why`, `workflows_inspect`, …,
 `automations_trigger_why`, `factory_why`, `crew_explain`) and a CLI verb (`wisp workflows why <id>`, `wisp trigger
 why <seq>`, `wisp factory why <id>`, `wisp crew explain <member>`). The agent's capability set already has the read
-permissions; `workflows.rerun` joins its writes. The UI (a Why / Timeline view on a run, *Debug this run*) is a
-separate change with mocks first (D-0056).
+permissions; `workflows.rerun` joins its writes.
+
+An agent asked about a run another task keeps (*Debug this run*, below; any agent given a run's id) may not read that
+task (`runtime.get` of another task) nor every task's slots (`runtime.slots` is UI-only), so the lookup of *where* a run
+is kept is wisp.workflows' own read (its `runtime:get`/`runtime:slots`, `ctx.root_call()`). What comes back is only that
+run's view and trace, which the read-backs exist to show; the agent still can't read the task itself.
 
 The agent's writes from here on (supersedes the list in ADR-0201), `workflows.rerun` added:
 
@@ -203,6 +207,17 @@ workflows.rerun
 workflows.run
 workflows.stop
 ```
+
+## The UI
+
+Mocks first (D-0056, `design/mockups/workflow-debug.html`); the owner picked **B** (2026-12-10): a **Debug** button in
+the run board's head opens a panel beside the board (`Split`; a `Sheet` where the shell stacks, a phone) with three
+tabs over the same reads: *Why* (`workflows.why`: what happened, the likely cause, each step's line and *Inspect*),
+*Timeline* (`workflows.timeline` as the kit's new `TimeBars`: each step's wait then work on one axis, the critical path
+in the accent) and *Step* (`workflows.inspect`: reads, readers, the prompt sent, *Rerun from*). *Ask an agent* is
+*Debug this run*: `runtime.create` in the run's folder with its agent, told to read the run with `workflows_why` …
+and propose a fix without applying it. A factory run's band menu has *History* (`factory.why`). The panel, `TimeBars`
+and History load with `import()` when first opened (ADR-0011).
 
 ## Consequences
 
