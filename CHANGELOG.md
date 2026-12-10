@@ -5,6 +5,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+
+- **A follow-up no longer throws the conversation to the top.** Sending one hid the task's earlier turns, leaving the
+  page on your new message at its top until you scrolled (then it jumped to the bottom). The earlier turns now stay,
+  and the view stays at the end as the answer streams in, in the desktop app, the browser and on phones.
+
 ## [1.0.0-alpha.35] - 2026-12-10
 
 ### Added
