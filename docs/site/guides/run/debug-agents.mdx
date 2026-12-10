@@ -1,0 +1,89 @@
+---
+title: Debug a workflow, trigger, factory or crew member
+description: Ask why a run did what it did, see what each step read and was sent, try a fix on the recorded run with no agent, and start again from one step.
+sidebar:
+  order: 7.5
+---
+
+When agents run as code, a run that "ended done" can still have done nothing. Every workflow run keeps a **trace**:
+each decision the runner made (a step started, skipped, failed, fanned out, held) with what it read when it made it.
+The commands below read it back. Each is also an MCP tool, so your own agent can debug a run for you
+(`workflows_why`, `workflows_inspect`, `automations_trigger_why`, `factory_why`, `crew_explain`, …).
+
+## Why did this run do that?
+
+A workflow that finds failing tests and fixes each one:
+
+```yaml
+tasks:
+  find:
+    prompt: Run `node test.js` and list each failing test. Don't change anything.
+  fix:
+    needs: [find]
+    foreach: ${{ tasks.find.output.failures }}
+    prompt: "Fix this failing test: ${{ item }}"
+  report:
+    needs: [fix]
+    prompt: "Summarise these fixes: ${{ tasks.fix.output }}"
+```
+
+It ends **done**, and nothing is fixed. Ask why:
+
+```sh
+$ wisp workflows why <run>
+  bugfix · run 01a25db2… · done
+  · skipped: fix (foreach: ${{ tasks.find.output.failures }} gave no items)
+  · ran on nothing: report read tasks.fix.output as empty
+  ! fix's foreach reads tasks.find.output.failures, but find has no output schema, so its output is only its
+    answer's text (.output.text): give find an output schema with failures to read .output.failures
+```
+
+`wisp run` says that last line as the run starts, too. `wisp workflows why <run> --step fix` gives one step's
+reasons and every `${{ }}` it read, with the value each path had.
+
+A step that seems stuck says when it waits on you:
+
+```sh
+  · waiting on you: find (Allow Claude Code to run `node test.js`?)
+```
+
+## What was it sent, and what did it give?
+
+```sh
+wisp workflows inspect <run> --step report   # each try: the prompt as sent, what it read, its output and where it came from, who read it
+wisp workflows timeline <run>                # when each step waited and worked, the critical path, the slowest and costliest
+```
+
+## Try a fix without running agents
+
+Give `find` an output schema, then replay the recorded run through the edited workflow:
+
+```sh
+wisp workflows replay <run> --spec @bugfix.json
+wisp workflows test --spec @bugfix.json --tests '[{"name":"two failures","outputs":{"find":{"failures":["add","mul"]}},"expect":{"fix[1]":"done"}}]'
+```
+
+A replay reuses each step's recorded output. When a step's prompt changes, its old answer no longer stands, and the
+replay says the run needs an agent from that step. Flow tests (`tests:` in a workflow) give each step's output and
+check the path the run takes and the prompts it sends, with no agent at all.
+
+## Start again from one step
+
+```sh
+wisp workflows rerun <run> --from find --spec @bugfix.json   # steps before find keep their outputs
+wisp workflows run --name bugfix --pause fix                 # fix's task waits with its prompt: read it, edit it, Start now
+wisp workflows diff <run-a> <run-b>                          # what changed: the workflow, inputs, each step
+wisp workflows export <run> --format otlp > run.json         # OpenTelemetry spans for your own tracing tool
+```
+
+## Triggers, factories and crew
+
+```sh
+$ wisp trigger why 22                 # an event's seq from `wisp events tail`, or --event @event.json
+  review-done   not for it   its if (event.payload.status == 'ok') was false: event.payload.status = "done"
+  review-typo   not for it   it listens to task.done, not task.finished
+
+$ wisp factory why <run>              # a factory run round by round: each station's result, each loop back
+$ wisp crew explain Rev               # a member's next job: harness, model, mode, folder, and where each came from;
+                                      # why it takes no work (paused, held, at its limit); the note its agent reads
+```

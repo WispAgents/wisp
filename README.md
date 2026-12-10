@@ -33,6 +33,10 @@ code:
   cloud. Follow up, set a goal with judges, compare two agents, ship the pull request.
 - **Track.** Every task is kept next to the code it wrote. `wisp blame` tells you which task wrote a line and what it
   was asked; `wisp resume` picks last month's task up on today's code.
+- **Debug.** When a workflow, trigger, factory or crew member does the wrong thing, ask why: `wisp workflows why <run>`
+  says what each step read and decided, `replay` tries a fix on the recorded run with no agent, `rerun --from <step>`
+  starts again keeping what came before; `wisp trigger why`, `wisp factory why` and `wisp crew explain` do the same
+  for the rest.
 
 Everything works four ways, the **desktop app**, the **phone app**, the **TUI** and the **CLI**, and from your own
 agent through wisp's MCP tools.

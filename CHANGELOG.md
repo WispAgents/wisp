@@ -10,6 +10,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Regenerate a task's title.** The task's More menu has *Regenerate title* under Rename: the task's own agent reads
   what it was asked and answered and writes a short new title (a few seconds, one small run). Also
   `wisp runtime retitle <id>` and the `runtime_retitle` MCP tool.
+- **Debug a workflow, trigger, factory or crew member.** Every workflow run now keeps a trace of each decision and
+  what it read. `wisp workflows why <run>` says why each step stands where it does (a skip and what its `if` or
+  `foreach` read, an empty read and the output schema that would fix it, a step waiting on your answer);
+  `inspect` shows what a step was sent and gave, `timeline` the waits and the critical path, `replay --spec` what an
+  edited workflow would do with the recorded outputs (no agent), `test` runs flow tests with no agent, `diff` compares
+  two runs, `rerun --from <step>` starts again keeping what came before, `run --pause <step>` holds a step's prompt
+  for you to read first, and `export --format otlp` writes OpenTelemetry spans. `wisp run` warns when a step reads a
+  field its source can't give. `wisp trigger why <event>` says what each trigger would do with an event or why not;
+  `wisp factory why <run>` tells a factory run round by round; `wisp crew explain <member>` says what a member's next
+  job runs with and why it takes no work. Each is an MCP tool too (`workflows_why`, `automations_trigger_why`,
+  `factory_why`, `crew_explain`, …).
 
 ### Fixed
 
