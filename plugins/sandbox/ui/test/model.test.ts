@@ -1,6 +1,7 @@
 // ADR-0047: `/sandbox …` in New task, and a sandbox's owner said in words.
 import { expect, test } from 'vitest';
-import { WARM_EVERY_MS, codexEnded, codexFlow, envKeyProblem, liveList, namedDestination, ownerTask, ownerWords, reopenOf, sandboxPrompt, warmGate, type Listed } from '../src/model.ts';
+import { WARM_EVERY_MS, codexEnded, codexFlow, envKeyProblem, liveList, namedDestination, ownerTask, reopenOf, sandboxPrompt, warmGate, type Listed } from '../src/model.ts';
+import { ownerWords } from '../src/owner-words.ts';
 
 const say = (k: string, v?: Readonly<Record<string, string | number>>): string => (v ? `${k}(${Object.values(v).join(',')})` : k);
 

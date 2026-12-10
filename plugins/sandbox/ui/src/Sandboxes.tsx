@@ -37,13 +37,13 @@ import {
   errorText,
   liveList,
   ownerTask,
-  ownerWords,
   type CodexFlow,
   type Listed,
   type MachineEntity,
   type StatusEntity,
 } from './model.ts';
 import './i18n/lazy.ts';
+import { ownerWords } from './owner-words.ts';
 
 /** wisp.machines' rows (its `machines` topic): a sandbox's machine and its link's state. */
 const MACHINES_TOPIC = 'machines';
