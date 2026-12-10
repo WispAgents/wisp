@@ -1,6 +1,11 @@
 /* Hover-only drag grip (over the leading dot) and Move to top / Reset button (in the empty gutter under the dot)
    for desktop feed task rows, plus vertical drop line. Loaded lazily after first screen (initial CSS <= 30 KB br). */
 @layer kit {
+  /* any drag-reordered item (rows, project chips, toolbar items): it dims in place, there's no drag preview
+     (core/reorder.ts); dropped on its far half, the line moves to its right edge. Here, not in app-frame.css, so the
+     first screen pays nothing (phones never drag) */
+  [data-reorder][data-dragging] { opacity: 0.4; }
+  [data-reorder][data-drop-on='after'] { box-shadow: inset calc(-1 * var(--size-ring)) 0 0 var(--accent); }
   @media (hover: hover) {
     /* fade the leading dot/mark out while hovering a draggable multi-line row so the drag grip replaces it cleanly */
     [data-kit='list-row'][data-layout='feed'][data-reorder]:not([data-one-line]) > [data-kit='dot'],
@@ -109,6 +114,10 @@
     }
     [data-kit='list-row'][data-layout='feed'][data-reorder][data-drop-on] {
       box-shadow: inset 0 var(--size-ring) 0 var(--accent);
+    }
+    /* dropped on its lower half, the row lands under it: the line moves to its bottom edge */
+    [data-kit='list-row'][data-layout='feed'][data-reorder][data-drop-on='after'] {
+      box-shadow: inset 0 calc(-1 * var(--size-ring)) 0 var(--accent);
     }
   }
   @media (hover: none) {

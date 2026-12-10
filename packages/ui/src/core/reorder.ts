@@ -13,13 +13,30 @@ export interface ReorderAttrs {
   readonly onDragOver?: (e: DragEvent) => void;
   readonly onDragLeave?: (e: DragEvent) => void;
   readonly onDrop?: (e: DragEvent) => void;
-  readonly onDragEnd?: () => void;
+  readonly onDragEnd?: (e?: DragEvent) => void;
   readonly onKeyDown?: (e: KeyboardEvent) => void;
 }
 
 /** The drag carries its item on the event, under a type naming its list (a type is readable during dragover). */
 const typeOf = (list: string): string => `application/x-wisp-reorder-${list.toLowerCase().replace(/[^a-z0-9.-]/g, '-')}`;
 const ours = (e: DragEvent, list: string): boolean => [...(e.dataTransfer?.types ?? [])].includes(typeOf(list));
+
+/** Which side of `el` the pointer is on: its far half drops after it, so the last place is reachable (owner
+ *  2026-12-10: with two rows the first could never be dragged under the second). A row list splits top/bottom; items
+ *  laid out in a row (project chips, toolbar items: a sibling on the same line) split left/right. */
+function side(e: DragEvent, el: HTMLElement): 'before' | 'after' {
+  const r = el.getBoundingClientRect();
+  const sib = el.nextElementSibling ?? el.previousElementSibling;
+  const across = sib !== null && Math.abs(sib.getBoundingClientRect().top - r.top) < r.height / 2;
+  const mid = across ? r.left + r.width / 2 : r.top + r.height / 2;
+  return (across ? e.clientX : e.clientY) > mid ? 'after' : 'before';
+}
+
+/** No drag preview: the browser's snapshot of the item drew its rounded hover box under the pointer (owner
+ *  2026-12-10). The item dims in place (`data-dragging`) and the accent line shows where it lands. Made at load, so
+ *  it's decoded before the first dragstart (WebKit falls back to the snapshot for an image still loading). */
+const blank: HTMLImageElement | undefined =
+  typeof Image === 'undefined' ? undefined : Object.assign(new Image(1, 1), { src: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7' });
 
 /** The attributes that make item `id` of list `list` (its ids in order: `ids()`) draggable; none without `on`. */
 export function reorderable(list: string, id: string, ids: () => readonly string[], on: OnReorder | undefined): ReorderAttrs {
@@ -38,23 +55,34 @@ export function reorderable(list: string, id: string, ids: () => readonly string
     onDragStart: (e: DragEvent) => {
       e.dataTransfer?.setData(typeOf(list), id);
       if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
+      if (blank) e.dataTransfer?.setDragImage?.(blank, 0, 0);
+      (e.currentTarget as HTMLElement | null)?.setAttribute('data-dragging', '');
     },
     onDragOver: (e: DragEvent) => {
       if (!ours(e, list)) return;
       e.preventDefault();
-      (e.currentTarget as HTMLElement).dataset['dropOn'] = '';
+      const el = e.currentTarget as HTMLElement;
+      el.dataset['dropOn'] = side(e, el);
     },
     onDragLeave: (e: DragEvent) => {
       delete (e.currentTarget as HTMLElement).dataset['dropOn'];
     },
     onDrop: (e: DragEvent) => {
-      delete (e.currentTarget as HTMLElement).dataset['dropOn'];
+      const el = e.currentTarget as HTMLElement;
+      delete el.dataset['dropOn'];
       if (!ours(e, list)) return;
       const moved = e.dataTransfer?.getData(typeOf(list)) ?? '';
       e.preventDefault();
-      if (moved && moved !== id) on(moved, id);
+      if (!moved || moved === id) return;
+      if (side(e, el) === 'before') return on(moved, id);
+      // after `id`: before whatever follows it once `moved` is out of the way (undefined = the end)
+      const rest = ids().filter((x) => x !== moved);
+      const i = rest.indexOf(id);
+      on(moved, i < 0 ? id : rest[i + 1]);
     },
-    onDragEnd: () => undefined,
+    onDragEnd: (e?: DragEvent) => {
+      (e?.currentTarget as HTMLElement | null | undefined)?.removeAttribute('data-dragging');
+    },
     onKeyDown: (e: KeyboardEvent) => {
       if (!e.altKey) return;
       const step = e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : 0;
