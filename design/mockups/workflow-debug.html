@@ -1,0 +1,316 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Workflow / factory debugging (ADR-0202) — mocks A / B / C</title>
+<!-- the kit's real tokens; the rules copy the run board's look (Board.tsx) so it reads as the app. Data is from real runs. -->
+<link rel="stylesheet" href="../../packages/tokens/dist/tokens.css" />
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: var(--fs-md)/1.45 var(--sans); }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; padding: 0; white-space: nowrap; }
+.top { display: flex; gap: 12px; align-items: center; padding: 14px 24px; border-bottom: 1px solid var(--line); }
+.top h1 { flex: 1; margin: 0; font: 600 15px/1.2 var(--display); }
+.top p { margin: 0; color: var(--muted); font-size: var(--fs-sm); }
+.opt { padding: 18px 24px 26px; border-bottom: 1px solid var(--line); }
+.opt > h2 { margin: 0 0 4px; font: 600 15px/1.3 var(--display); }
+.opt > h2 span { color: var(--accent); margin-right: 8px; }
+.opt > p { margin: 0 0 14px; color: var(--muted); max-width: 980px; }
+.lbl { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--faint); margin: 0 0 6px; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; align-items: start; }
+.col { display: grid; gap: 14px; align-content: start; }
+.frame { border: 1px solid var(--line); border-radius: 12px; background: var(--bg); overflow: hidden; }
+/* the board: header, status row, bar, steps */
+.bh { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--line); min-width: 0; }
+.bh .crumb { color: var(--muted); white-space: nowrap; }
+.bh .crumb b { color: var(--ink); font-weight: 600; }
+.bh .sp { flex: 1; }
+.bb { padding: 10px 12px 14px; display: grid; gap: 10px; }
+.status { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; }
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: 6px; background: var(--bg-2); color: var(--ink); font-size: var(--fs-sm); white-space: nowrap; }
+.pill.good { color: var(--good); } .pill.wait { color: var(--pc-amber); } .pill.bad { color: var(--bad); }
+.bar { height: 5px; border-radius: 3px; background: var(--bg-2); overflow: hidden; }
+.bar i { display: block; height: 100%; background: var(--good); }
+.steps { border: 1px solid var(--line); border-radius: 10px; background: var(--panel); padding: 6px; display: grid; gap: 6px; }
+.st { border-radius: 8px; padding: 8px 10px; display: grid; gap: 3px; background: var(--bg); }
+.st .h { display: flex; align-items: center; gap: 8px; }
+.st .h b { font-weight: 500; }
+.st .h .m { margin-left: auto; color: var(--muted); font: 12px var(--mono); white-space: nowrap; }
+.st .o { color: var(--muted); font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-left: 24px; }
+.st.skip .h b { text-decoration: line-through; color: var(--muted); }
+.ck { width: 16px; height: 16px; border-radius: 50%; background: var(--good); color: var(--bg); display: grid; place-items: center; font-size: 10px; flex: none; }
+.ck.skip { background: var(--bg-2); color: var(--muted); } .ck.wait { background: var(--pc-amber); } .ck.bad { background: var(--bad); }
+.chip { font: 12px var(--mono); color: var(--ink-2); }
+.mono { font-family: var(--mono); font-size: 12px; }
+.btn { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line-2); border-radius: var(--radius-control); padding: 4px 10px; font-size: var(--fs-sm); background: var(--surface); white-space: nowrap; }
+.btn.pri { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.btn.q { border-color: transparent; background: none; color: var(--muted); }
+.seg { display: inline-flex; padding: 2px; gap: 2px; border-radius: var(--radius-control); background: var(--bg-2); border: 1px solid var(--line); flex: none; }
+.seg span { padding: 3px 10px; border-radius: 6px; color: var(--muted); font-size: var(--fs-sm); white-space: nowrap; }
+.seg span.on { background: var(--surface); color: var(--ink); box-shadow: var(--shadow-1); }
+/* why lines: plain rows, a warning row tinted, no accent edge */
+.why { display: grid; gap: 4px; padding: 10px 12px; border-radius: 10px; background: var(--panel); border: 1px solid var(--line); }
+.why .l { display: flex; gap: 8px; align-items: baseline; font-size: var(--fs-sm); color: var(--ink-2); }
+.why .l .k { color: var(--muted); flex: none; width: 74px; }
+.why .warn { margin-top: 4px; display: flex; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 8px; background: color-mix(in srgb, var(--pc-amber) 12%, transparent); font-size: var(--fs-sm); }
+.why .warn > span + span { flex: 1; min-width: 0; }
+.amber { color: var(--pc-amber); } .goodt { color: var(--good); } .badt { color: var(--bad); } .mut { color: var(--muted); }
+/* step inspect, expanded inside the card */
+.insp { margin: 4px 0 2px 24px; display: grid; gap: 6px; font-size: var(--fs-sm); }
+.kv { display: grid; grid-template-columns: 74px 1fr; gap: 3px 10px; }
+.kv .k { color: var(--muted); }
+.code { font: 12px/1.5 var(--mono); background: var(--bg-2); border-radius: 6px; padding: 6px 8px; color: var(--ink-2); white-space: pre-wrap; }
+.acts { display: flex; gap: 6px; flex-wrap: wrap; }
+/* timeline (gantt) */
+.tl { display: grid; gap: 6px; padding: 4px 2px; }
+.tr { display: grid; grid-template-columns: 90px 1fr 70px; align-items: center; gap: 10px; font-size: var(--fs-sm); }
+.tr .n { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tr .t { text-align: right; color: var(--muted); font: 12px var(--mono); }
+.lane { position: relative; height: 14px; background: var(--bg-2); border-radius: 4px; }
+.lane i { position: absolute; top: 0; bottom: 0; border-radius: 4px; }
+.lane i.w { background: color-mix(in srgb, var(--pc-amber) 45%, transparent); }
+.lane i.k { background: color-mix(in srgb, var(--accent) 70%, transparent); }
+.lane i.cp { background: var(--accent); }
+.lane i.sk { background: repeating-linear-gradient(45deg, var(--line-2) 0 4px, transparent 4px 8px); }
+.legend { display: flex; gap: 14px; color: var(--muted); font-size: 12px; flex-wrap: wrap; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+/* side panel (B) */
+.split { display: grid; grid-template-columns: 1fr 380px; min-height: 520px; }
+.side { border-left: 1px solid var(--line); background: var(--panel); display: grid; grid-template-rows: auto auto 1fr; min-width: 0; }
+.side .sh { display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+.side .sh b { flex: 1; }
+.tabs { display: flex; gap: 2px; padding: 8px 12px 0; border-bottom: 1px solid var(--line); }
+.tabs span { padding: 6px 10px; color: var(--muted); font-size: var(--fs-sm); border-bottom: 2px solid transparent; white-space: nowrap; }
+.tabs span.on { color: var(--ink); border-color: var(--ink); }
+.sb { padding: 12px 14px; display: grid; gap: 12px; align-content: start; }
+.sec h5 { margin: 0 0 6px; font-size: 12px; color: var(--muted); font-weight: 500; text-transform: uppercase; letter-spacing: .05em; }
+.ln { font-size: var(--fs-sm); color: var(--ink-2); display: flex; gap: 8px; padding: 3px 0; }
+.ln .d { width: 7px; height: 7px; border-radius: 50%; margin-top: 6px; flex: none; background: var(--muted); }
+.ln .d.a { background: var(--pc-amber); } .ln .d.g { background: var(--good); } .ln .d.r { background: var(--bad); }
+.sel { outline: 1px solid var(--line-2); background: var(--surface) !important; }
+/* rounds (factory history) */
+.round { display: grid; gap: 4px; }
+.round .rh { display: flex; gap: 8px; align-items: center; font-size: var(--fs-sm); font-weight: 600; }
+.round .rh .m { margin-left: auto; font-weight: 400; color: var(--muted); font: 12px var(--mono); }
+.ev { display: grid; grid-template-columns: 16px 64px 1fr; gap: 8px; align-items: start; font-size: var(--fs-sm); padding: 3px 0; }
+.ev .who { color: var(--muted); }
+.ev .txt { color: var(--ink-2); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ev .txt.wrap { white-space: normal; }
+.loop { font-size: 12px; color: var(--muted); padding-left: 24px; }
+/* chat (C) */
+.chat { padding: 14px 16px; display: grid; gap: 10px; }
+.you { justify-self: end; background: var(--bg-2); border-radius: 12px; padding: 8px 12px; max-width: 80%; font-size: var(--fs-sm); }
+.ag { font-size: var(--fs-sm); color: var(--ink-2); display: grid; gap: 6px; }
+.tool { color: var(--muted); font-size: 12px; font-family: var(--mono); }
+.diff { font: 12px/1.5 var(--mono); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 6px 0; }
+.diff div { padding: 0 10px; white-space: pre; }
+.diff .p { background: color-mix(in srgb, var(--good) 14%, transparent); }
+.mini { display: flex; gap: 3px; align-items: center; height: 8px; flex: 1; min-width: 80px; max-width: 220px; }
+.mini i { height: 8px; border-radius: 2px; display: block; }
+.details { border: 1px solid var(--line); border-radius: 12px; background: var(--panel); padding: 12px; display: grid; gap: 10px; font-size: var(--fs-sm); }
+.details .row { display: flex; align-items: center; gap: 8px; }
+.details .row .sp { flex: 1; }
+.link { color: var(--accent); white-space: nowrap; }
+@media (max-width: 700px) {
+  .grid2, .split { grid-template-columns: 1fr; }
+  .side { border-left: 0; border-top: 1px solid var(--line); }
+  .opt { padding: 14px 12px 20px; }
+  .hide-phone { display: none !important; }
+  .tr { grid-template-columns: 64px 1fr 56px; }
+}
+</style>
+</head>
+<body>
+<div class="top">
+  <h1>Debugging a workflow or factory run — pick one</h1>
+  <p>Real data: run <span class="mono">01a25db2</span> (bugfix: fix skipped, report ran on nothing), its rerun, factory <span class="mono">01a25dce</span> (quick, 2 rounds)</p>
+</div>
+
+<!-- ───────────── A ───────────── -->
+<section class="opt" id="A">
+  <h2><span>A</span>The board explains itself</h2>
+  <p>No new screen. A <b>Why</b> block sits under the status row whenever a run ended odd (skipped, empty input, failed, waiting) with the lint warning and its fix. Each step card opens in place to show inspect (why it ran or didn't, what it read, its prompt) with Rerun from here / Replay. <b>Board | Timeline</b> switches the body to a Gantt. A factory run's board shows its rounds the same way. <b>Debug this run</b> starts an agent task with the trace attached.</p>
+  <div class="grid2">
+    <div class="col">
+      <p class="lbl">Board, a step opened</p>
+      <div class="frame">
+        <div class="bh"><span class="crumb">bugfix (workflow) › <b>bugfix</b></span><span class="sp"></span><span class="seg"><span class="on">Board</span><span>Timeline</span></span><button class="btn">Debug this run</button></div>
+        <div class="bb">
+          <div class="status"><span class="pill good">● Done</span>17s · $0.02 · 3 steps — find failing tests, fix each, report</div>
+          <div class="bar"><i style="width:100%"></i></div>
+          <div class="why">
+            <div class="l"><span class="k">Skipped</span><span><b>fix</b> — foreach <span class="mono">tasks.find.output.failures</span> gave no items</span></div>
+            <div class="l"><span class="k">Empty input</span><span><b>report</b> read <span class="mono">tasks.fix.output</span> as empty</span></div>
+            <div class="warn"><span class="amber">▲</span><span><b>find</b> has no output schema, so <span class="mono">failures</span> is never set</span><button class="btn">Add schema</button></div>
+          </div>
+          <div class="steps">
+            <div class="st"><div class="h"><span class="ck">✓</span><b>Find failures</b><span class="m">14s · $0.01</span></div><div class="o">I could not run `node test.js`. Every Bash call failed before executing…</div></div>
+            <div class="st skip sel"><div class="h"><span class="ck skip">–</span><b>fix</b><span class="m">skipped</span></div>
+              <div class="insp">
+                <div class="kv"><span class="k">Why</span><span>foreach gave no items</span><span class="k">Needs</span><span>find <span class="goodt">done</span></span><span class="k">Read</span><span class="mono">${{ tasks.find.output.failures }} → nothing</span></div>
+                <div class="code">Fix the failing test {{ item }}. Run it again before you stop.</div>
+                <div class="acts"><button class="btn">Rerun from here</button><button class="btn q">Replay with input…</button><button class="btn q">Copy trace</button></div>
+              </div>
+            </div>
+            <div class="st"><div class="h"><span class="ck">✓</span><b>report</b><span class="m">4s · $0.00</span></div><div class="o">The list you sent is empty (`[]`), so there is nothing to summarise…</div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="col">
+      <p class="lbl">Timeline (the rerun, waiting on you)</p>
+      <div class="frame">
+        <div class="bh"><span class="crumb">bugfix › <b>rerun</b></span><span class="sp"></span><span class="seg"><span>Board</span><span class="on">Timeline</span></span><button class="btn hide-phone">Debug this run</button></div>
+        <div class="bb">
+          <div class="status"><span class="pill wait">● Waiting on you</span>find: Allow Claude Code to run <span class="mono">node test.js</span><button class="btn" style="margin-left:auto">Open</button></div>
+          <div class="tl">
+            <div class="tr"><span class="n">find</span><span class="lane"><i class="w" style="left:0;width:80%"></i><i class="cp" style="left:80%;width:9.5%"></i></span><span class="t">581s</span></div>
+            <div class="tr"><span class="n">fix [1]</span><span class="lane"><i class="k" style="left:89.5%;width:1.7%"></i></span><span class="t">11.0s</span></div>
+            <div class="tr"><span class="n">fix [2]</span><span class="lane"><i class="cp" style="left:89.5%;width:2.9%"></i></span><span class="t">18.8s</span></div>
+            <div class="tr"><span class="n">report</span><span class="lane"><i class="cp" style="left:92.4%;width:1%"></i></span><span class="t">—</span></div>
+          </div>
+          <div class="legend"><span><i style="background:color-mix(in srgb,var(--pc-amber) 45%,transparent)"></i>waiting (approval, slot)</span><span><i style="background:var(--accent)"></i>critical path</span><span><i style="background:color-mix(in srgb,var(--accent) 70%,transparent)"></i>working</span></div>
+          <div class="why"><div class="l"><span class="k">Slowest</span><span>find waited <b>519.9s</b> on your approval and worked 61.3s — 89% of the run was waiting</span></div></div>
+        </div>
+      </div>
+      <p class="lbl">Factory run board, history</p>
+      <div class="frame">
+        <div class="bh"><span class="crumb">Factory › <b>quick</b></span><span class="sp"></span><button class="btn">Debug this run</button></div>
+        <div class="bb">
+          <div class="status"><span class="pill good">● Done</span>round 2 of 3 · $0.44</div>
+          <div class="steps">
+            <div class="st"><div class="round"><div class="rh">Round 1<span class="m">$0.21</span></div>
+              <div class="ev"><span class="ck">✓</span><span class="who">build</span><span class="txt">I fixed `add`…</span></div>
+              <div class="ev"><span class="ck bad">×</span><span class="who">checks</span><span class="txt"><span class="mono">node test.js</span> exited 1: FAIL mul … 7 !== 6</span></div>
+              <div class="loop">↺ back to build for round 2</div></div></div>
+            <div class="st"><div class="round"><div class="rh">Round 2<span class="m">$0.23</span></div>
+              <div class="ev"><span class="ck">✓</span><span class="who">build</span><span class="txt">I fixed `mul`…</span></div>
+              <div class="ev"><span class="ck">✓</span><span class="who">checks</span><span class="txt">1 of 1 passed — run ended done</span></div></div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ───────────── B ───────────── -->
+<section class="opt" id="B">
+  <h2><span>B</span>A Debug panel beside the board</h2>
+  <p>The board stays as it is today. <b>Debug</b> in the header opens a panel on the right (a sheet on the phone) with tabs <b>Why · Timeline · Step · History</b>. Clicking a step on the board selects it in the Step tab. Everything the CLI's <span class="mono">workflows why/inspect/timeline</span> prints lives here, and <b>Ask an agent</b> at the bottom is "Debug this run".</p>
+  <div class="frame">
+    <div class="split">
+      <div>
+        <div class="bh"><span class="crumb">bugfix (workflow) › <b>bugfix</b></span><span class="sp"></span><button class="btn q hide-phone">Save as workflow</button><button class="btn">◧ Debug</button></div>
+        <div class="bb">
+          <div class="status"><span class="pill good">● Done</span>17s · $0.02 · 3 steps — find failing tests, fix each, report</div>
+          <div class="bar"><i style="width:100%"></i></div>
+          <div class="steps">
+            <div class="st"><div class="h"><span class="ck">✓</span><b>Find failures</b><span class="m">14s · $0.01</span></div><div class="o">I could not run `node test.js`. Every Bash call failed before executing…</div><div class="o"><span class="chip">claude</span></div></div>
+            <div class="st skip sel"><div class="h"><span class="ck skip">–</span><b>fix</b><span class="m">skipped</span></div><div class="o">foreach: ${{ tasks.find.output.failures }} gave no items</div><div class="o"><span class="chip">claude</span></div></div>
+            <div class="st"><div class="h"><span class="ck">✓</span><b>report</b><span class="m">4s · $0.00</span></div><div class="o">The list you sent is empty (`[]`), so there is nothing to summarise…</div><div class="o"><span class="chip">claude</span></div></div>
+          </div>
+        </div>
+      </div>
+      <div class="side">
+        <div class="sh"><b>Debug</b><button class="btn q">✕</button></div>
+        <div class="tabs"><span class="on">Why</span><span>Timeline</span><span>Step</span><span>History</span></div>
+        <div class="sb">
+          <div class="sec"><h5>What happened</h5>
+            <div class="ln"><span class="d g"></span><span><b>find</b> done in 14s, output has no <span class="mono">failures</span></span></div>
+            <div class="ln"><span class="d"></span><span><b>fix</b> skipped — foreach gave no items</span></div>
+            <div class="ln"><span class="d a"></span><span><b>report</b> ran on nothing — read <span class="mono">tasks.fix.output</span> as empty</span></div>
+          </div>
+          <div class="sec"><h5>Likely cause</h5>
+            <div class="ln"><span class="d a"></span><span>fix's foreach reads <span class="mono">tasks.find.output.failures</span>, but <b>find</b> has no output schema. Give find an output schema with <span class="mono">failures</span>.</span></div>
+            <div class="acts"><button class="btn">Add schema</button><button class="btn q">Open workflow</button></div>
+          </div>
+          <div class="sec"><h5>Selected: fix</h5>
+            <div class="kv" style="font-size:var(--fs-sm)"><span class="k">Read</span><span class="mono">${{ tasks.find.output.failures }} → nothing</span><span class="k">Needs</span><span>find <span class="goodt">done</span></span></div>
+          </div>
+          <div class="acts"><button class="btn">Rerun from fix</button><button class="btn">Replay…</button><button class="btn pri">Ask an agent</button></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="grid2" style="margin-top:14px">
+    <div class="col"><p class="lbl">Timeline tab</p>
+      <div class="frame side" style="border:1px solid var(--line)">
+        <div class="tabs"><span>Why</span><span class="on">Timeline</span><span>Step</span><span>History</span></div>
+        <div class="sb">
+          <div class="tl">
+            <div class="tr"><span class="n">find</span><span class="lane"><i class="w" style="left:0;width:80%"></i><i class="cp" style="left:80%;width:9.5%"></i></span><span class="t">581s</span></div>
+            <div class="tr"><span class="n">fix [1]</span><span class="lane"><i class="k" style="left:89.5%;width:1.7%"></i></span><span class="t">11.0s</span></div>
+            <div class="tr"><span class="n">fix [2]</span><span class="lane"><i class="cp" style="left:89.5%;width:2.9%"></i></span><span class="t">18.8s</span></div>
+            <div class="tr"><span class="n">report</span><span class="lane"><i class="cp" style="left:92.4%;width:1%"></i></span><span class="t">—</span></div>
+          </div>
+          <div class="ln"><span class="d a"></span><span>find waited <b>519.9s</b> on your approval, worked 61.3s</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="col"><p class="lbl">History tab on a factory run</p>
+      <div class="frame side" style="border:1px solid var(--line)">
+        <div class="tabs"><span>Why</span><span>Timeline</span><span class="on">History</span></div>
+        <div class="sb">
+          <div class="round"><div class="rh">Round 1<span class="m">$0.21</span></div>
+            <div class="ev"><span class="ck">✓</span><span class="who">build</span><span class="txt">I fixed `add`…</span></div>
+            <div class="ev"><span class="ck bad">×</span><span class="who">checks</span><span class="txt wrap"><span class="mono">node test.js</span> exited 1: FAIL mul … 7 !== 6</span></div>
+            <div class="loop">↺ back to build for round 2</div></div>
+          <div class="round"><div class="rh">Round 2<span class="m">$0.23</span></div>
+            <div class="ev"><span class="ck">✓</span><span class="who">build</span><span class="txt">I fixed `mul`…</span></div>
+            <div class="ev"><span class="ck">✓</span><span class="who">checks</span><span class="txt">1 of 1 passed — run ended done</span></div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ───────────── C ───────────── -->
+<section class="opt" id="C">
+  <h2><span>C</span>Ask, then fix — debugging through an agent</h2>
+  <p>The smallest UI. The status row gets a mini timeline and a <b>Why?</b> link that drops one plain sentence under it. The main action is <b>Debug this run</b>: it opens a task where an agent reads <span class="mono">workflows_why / inspect / timeline</span>, explains, and proposes a diff to the workflow you apply in one click. The task's details column carries the run chip with the same Why? and, for a factory, its rounds as lines.</p>
+  <div class="grid2">
+    <div class="col">
+      <p class="lbl">Board: mini timeline + Why?</p>
+      <div class="frame">
+        <div class="bh"><span class="crumb">bugfix (workflow) › <b>bugfix</b></span><span class="sp"></span><button class="btn pri">Debug this run</button></div>
+        <div class="bb">
+          <div class="status"><span class="pill good">● Done</span>17s · $0.02<span class="mini"><i style="width:70%;background:var(--accent)"></i><i style="width:6%;background:var(--line-2)"></i><i style="width:24%;background:var(--accent)"></i></span><span class="link">Why?</span></div>
+          <div class="why"><div class="l"><span class="amber">▲</span><span><b>fix</b> was skipped because <b>find</b> has no output schema, so <span class="mono">failures</span> came back empty — and <b>report</b> ran on nothing.</span></div></div>
+          <div class="steps">
+            <div class="st"><div class="h"><span class="ck">✓</span><b>Find failures</b><span class="m">14s · $0.01</span></div><div class="o">I could not run `node test.js`…</div></div>
+            <div class="st skip"><div class="h"><span class="ck skip">–</span><b>fix</b><span class="m">skipped</span></div><div class="o">foreach: ${{ tasks.find.output.failures }} gave no items</div></div>
+            <div class="st"><div class="h"><span class="ck">✓</span><b>report</b><span class="m">4s · $0.00</span></div><div class="o">The list you sent is empty (`[]`)…</div></div>
+          </div>
+        </div>
+      </div>
+      <p class="lbl">Task details column: run chip + factory rounds</p>
+      <div class="details">
+        <div class="row"><b>bugfix</b><span class="mut">3/3</span><span class="sp"></span><span class="link">Why?</span></div>
+        <div class="bar"><i style="width:100%"></i></div>
+        <div class="row"><b>Factory · quick</b><span class="mut">round 2/3 · $0.44</span></div>
+        <div class="ev"><span class="ck bad">×</span><span class="who">round 1</span><span class="txt">checks failed: FAIL mul … 7 !== 6</span></div>
+        <div class="ev"><span class="ck">✓</span><span class="who">round 2</span><span class="txt">checks 1 of 1 passed — done</span></div>
+      </div>
+    </div>
+    <div class="col">
+      <p class="lbl">"Debug this run" task</p>
+      <div class="frame">
+        <div class="bh"><span class="crumb"><b>Debug bugfix run 01a25db2</b></span><span class="sp"></span><span class="mut" style="font-size:var(--fs-sm)">Claude Code</span></div>
+        <div class="chat">
+          <div class="you">Why did fix do nothing in this run?</div>
+          <div class="ag">
+            <div class="tool">▸ workflows_why · workflows_inspect fix · workflows_lint</div>
+            <div><b>fix</b> was skipped: its foreach reads <span class="mono">tasks.find.output.failures</span>, and find's output is free text with no <span class="mono">failures</span> field. find has no output schema, so nothing tells the agent to return a list. report then summarised an empty list.</div>
+            <div>Separately, find couldn't run <span class="mono">node test.js</span> at all — every Bash call was refused before it ran. Giving it a schema alone won't help until that's allowed.</div>
+            <div>Proposed change to <span class="mono">.wisp/workflows/bugfix.yml</span>:</div>
+            <div class="diff"><div>  find:</div><div>    prompt: find failing tests</div><div class="p">+   output:</div><div class="p">+     failures: [string]</div></div>
+            <div class="acts"><button class="btn pri">Apply and rerun from find</button><button class="btn">Apply</button><button class="btn q">Not now</button></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+</body>
+</html>
