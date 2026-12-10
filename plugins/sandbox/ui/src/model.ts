@@ -115,3 +115,21 @@ export const codexEnded = (f: CodexFlow | undefined): boolean => f?.state === 'd
 
 /** An error as the pane shows it. */
 export const errorText = (e: unknown): string => (e instanceof Error ? e.message : typeof e === 'object' && e && 'message' in e ? String((e as { message: unknown }).message) : String(e));
+
+/** How often New task asks for its warm sandbox again while it's typed (ADR-0202): each ask keeps the spare 10 min. */
+export const WARM_EVERY_MS = 30_000;
+
+/** The destination a draft names first (`@aws-work fix it`), as a launch takes it out; undefined: none named. */
+export const namedDestination = (prompt: string): string | undefined => /^\s*@(grid|[a-z][a-z0-9-]{0,31})\s/.exec(prompt)?.[1];
+
+/** ADR-0202's gate: true when a warm-up for `key` (folder and destination) is due, at most every `WARM_EVERY_MS`;
+ *  a new key is due at once (another project or destination picked). */
+export function warmGate(now: () => number): (key: string) => boolean {
+  let last = { key: '', at: 0 };
+  return (key) => {
+    const t = now();
+    if (key === last.key && t - last.at < WARM_EVERY_MS) return false;
+    last = { key, at: t };
+    return true;
+  };
+}

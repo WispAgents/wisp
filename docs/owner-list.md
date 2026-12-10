@@ -166,3 +166,13 @@ Push, CI green on every OS, merge PR #756, release through release.yml, install 
 | # | Point | Status |
 |---|---|---|
 | 1 | After Remove, Free up space should show it's working and how many folders are left; three options to pick from | in PR: option C (the row expands into its folder list, ticked off as they go, *n to go · size left*, then *Freed …*), ADR-0200 |
+
+## Sandbox start speed, 2026-12-10
+
+| # | Point | Status |
+|---|---|---|
+| 1 | A sandboxed task took 81 s to start (wake 28 s, copy 52 s): find ways to make it faster | done (analysis: the grid's boxes ran alpha.31, so the thin seed never ran; ADR-0202 context) |
+| 2 | Warm sandboxes: make one as soon as Sandbox is picked and typing starts | in progress (ADR-0202, `sandbox.makeAhead`) |
+| 3 | Deploy the grid so boxes run the thin seed (ADR-0197) and the refresh (ADR-0202) | todo (needs the owner's OK) |
+| 4 | Seed tweaks: `tree_of` from the real index, parallel checkout, a git object cache per user on the grid host | todo |
+| 5 | A launch titled like an old sandbox fails ("Sandbox say hi is the name of another machine") | todo |

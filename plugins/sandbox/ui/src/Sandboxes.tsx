@@ -11,6 +11,7 @@ import { useShell } from '@wisp/shell';
 import { Button, Callout, ForKeyed, IconButton, Inline, Input, Meter, SettingsGroup, SettingsRow, Skeleton, Stack, Text, useSignal } from '@wisp/ui';
 import { Confirm, type Ask } from './Confirm.tsx';
 import { Destinations } from './Destinations.tsx';
+import { WarmSwitch } from './WarmSwitch.tsx';
 import {
   claudeBegin,
   claudeCode,
@@ -246,6 +247,7 @@ export default function Sandboxes(props: { readonly client: PluginClient }): JSX
         </Callout>
       </Show>
       <Destinations client={c} gridOn={!!data()?.enabled} onChange={soon} />
+      <WarmSwitch client={c} />
       <SettingsGroup part="sandbox.signin" title={t('sandbox.signin')} description={t('sandbox.signin.hint')}>
         <SettingsRow
           part="sandbox.claude"

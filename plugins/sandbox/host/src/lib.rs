@@ -10,6 +10,7 @@
 //!
 //! resources: data-only (its tables are launches under way and a sign-in's progress, nothing a user declares)
 
+mod ahead;
 mod byoc;
 mod calls;
 mod claude;
@@ -383,6 +384,8 @@ impl Plugin for SandboxPlugin {
             make::launch(&ctx, &call, &a).await
         });
         s.command::<api::Place, _, _>(|ctx, call, a| async move { make::place(&ctx, &call, &a).await });
+        // ADR-0202: a sandbox made while New task's draft is typed with Sandbox picked
+        s.command::<api::Warm, _, _>(|ctx, call, a| async move { ahead::warm(&ctx, &call, &a).await });
         s.command::<api::Drop, _, _>(|ctx, call, a| async move { drop_cmd(&ctx, &call, &a).await });
         s.command::<api::Own, _, _>(|ctx, call, a| async move {
             let owner: Owner = serde_json::from_value(a.owner).map_err(|_| WireError::invalid("not a sandbox owner"))?;
