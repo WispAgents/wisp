@@ -5,6 +5,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- **Regenerate a task's title.** The task's More menu has *Regenerate title* under Rename: the task's own agent reads
+  what it was asked and answered and writes a short new title (a few seconds, one small run). Also
+  `wisp runtime retitle <id>` and the `runtime_retitle` MCP tool.
+
 ## [1.0.0-alpha.34] - 2026-12-09
 
 ### Changed

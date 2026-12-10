@@ -17,6 +17,7 @@ mod machine;
 mod propose;
 mod quick;
 mod report_back;
+mod retitle;
 mod sandbox;
 mod setup;
 mod sign_in;

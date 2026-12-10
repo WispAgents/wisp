@@ -331,6 +331,15 @@ export const rename = defineCommand<{ id: string; title: string }>({
   wire: (a) => ({ id: bare(a.id), title: a.title }),
   optimistic: (_b, a) => patch(a.id, '/title', a.title),
 });
+/** More → Regenerate title: the task's harness writes a new title from what it asked and answered (a quick run, a few
+ *  seconds); the new title syncs in like a rename. Nothing to guess before it answers. */
+export const retitle = defineCommand<{ id: string }, { title: string }>({
+  id: 'runtime.retitle',
+  owner: (a) => a.id,
+  wire: (a) => ({ id: bare(a.id) }),
+  optimistic: 'none',
+  pending: 'Regenerate title',
+});
 export const setState = defineCommand<{ id: string; state: 'running' | 'review' | 'done' | 'error' }>({
   id: 'runtime.setState',
   owner: (a) => a.id,

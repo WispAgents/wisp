@@ -446,6 +446,13 @@ pub struct RenameArgs {
     pub title: String,
 }
 
+/// `runtime.retitle`'s answer: the title a harness wrote from what the task asked and answered, now the task's.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "runtime/")]
+pub struct Retitled {
+    pub title: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "runtime/")]
 pub struct ArchiveArgs {

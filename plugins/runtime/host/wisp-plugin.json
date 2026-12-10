@@ -73,6 +73,10 @@
         "title": "Rename a task"
       },
       {
+        "id": "runtime.retitle",
+        "title": "Regenerate a task's title from what it asked and answered"
+      },
+      {
         "id": "runtime.archive",
         "title": "Archive or unarchive a task"
       },

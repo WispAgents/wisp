@@ -1182,6 +1182,7 @@ async fn an_agents_capability_set_writes_only_its_own_work() {
         "runtime.rename",
         "runtime.rerun",
         "runtime.restoreSession",
+        "runtime.retitle", // a new title for its task, from its own asks (ADR-0201)
         "runtime.reveal",
         "runtime.setAgent",
         "runtime.setLean",

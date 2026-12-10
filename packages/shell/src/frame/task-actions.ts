@@ -6,7 +6,7 @@ import { createMemo, onCleanup, untrack, type Accessor } from 'solid-js';
 import { useSignal, type MenuEntry, type HeadAction, type TaskScroll } from '@wisp/ui';
 import { sameEntries } from './same-entries.ts';
 import { menuEntryOf, taskMenu, type TaskMenuEntry } from '../task-menu.ts';
-import { archive, compactNow, forLater, isSaved, markRead, pin, setLean, setSetting } from './commands.ts';
+import { archive, compactNow, forLater, isSaved, markRead, pin, retitle, setLean, setSetting } from './commands.ts';
 import { TASK_ORDER, isShippingRow } from './rows-view.ts';
 import { TASK_KEY, takePendingKey, type TaskKey } from './task-keys.ts';
 import { displayCombo } from '../keys.ts';
@@ -148,6 +148,7 @@ const moreEntries = (): MenuEntry[] => {
       { section: 'look', order: 201, entry: { value: 'previous-task', label: t('shell.phone.previousTask'), icon: 'back', ...(steps().previous === undefined && { disabled: true }) } },
     );
   own.push({ section: 'task', order: -10, entry: { value: 'rename', label: t('shell.more.rename'), icon: 'pen', keys: 'M' } });
+  own.push({ section: 'task', order: -9, entry: { value: 'retitle', label: t('shell.more.retitle'), icon: 'spark' } });
   // Pin and Mark unread, as the row's menu has them (one menu: task-menu.ts group 2)
   const pinned = row()?.summary['pinned'] === true;
   if (canOrder()) {
@@ -224,7 +225,15 @@ const onMore = (v: string): void => {
   } else if (v === 'delete')
     // asked first, as the row's Delete (audit A #4): the shell's one Delete task dialog
     shell.navigate({ t: 'openOverlay', overlay: { kind: 'dialog', id: 'shell.delete' as never, params: { id: key } } }); else if (v === 'rename') startRename();
-  else if (v === 'copy-id') void shell.platform.copy(bare).then((ok) => ok && shell.toast.show(t('shell.more.copiedId')));
+  else if (v === 'retitle') {
+    // a quick run on the task's harness: a loading toast at once, the title it wrote when it answers (a refusal's own
+    // red toast comes from the command runner)
+    const wait = shell.toast.show(t('shell.more.retitling'), { tone: 'loading', duration: 60_000 });
+    void run(retitle, { id: key })
+      .then((r) => shell.toast.success(t('shell.more.retitled', { title: r.title })))
+      .catch(() => undefined)
+      .finally(() => shell.toast.dismiss(wait));
+  } else if (v === 'copy-id') void shell.platform.copy(bare).then((ok) => ok && shell.toast.show(t('shell.more.copiedId')));
   else if (v === 'later') {
     // with Undo, as the row menu and the hover button say it (audit B #7)
     const l = laterToggle(row()?.summary['forLater']);

@@ -115,3 +115,13 @@ test('the_phone_keeps_its_folded_sections_not_the_desktops_order', () => {
   expect(m.some((e) => e.kind === 'submenu' && e.value.startsWith('section:'))).toBe(true);
   expect(m.some((e) => e.kind === 'submenu' && e.value === 'sub:options')).toBe(false);
 });
+
+test('Regenerate title sits right under Rename, on desktop and phone (ADR-0201)', () => {
+  const entries = [it('retitle', { section: 'task', order: -9 }), it('x:shell.row.fork', { section: 'task', order: 20 }), it('rename', { section: 'task', order: -10 })];
+  const desk = shape(taskMenu({ entries, danger: [], after: [{ value: 'pin', label: 'pin' }], t }));
+  expect(desk.indexOf('retitle')).toBe(desk.indexOf('rename') + 1);
+  expect(desk.indexOf('pin')).toBe(desk.indexOf('retitle') + 1);
+  const phone = taskMenu({ entries, danger: [], t, compact: true });
+  const rows = phone.flatMap((e) => (e.kind === 'submenu' ? e.items.map((x) => ('value' in x ? x.value : x.kind)) : e.kind === 'item' ? [e.value] : []));
+  expect(rows.indexOf('retitle')).toBe(rows.indexOf('rename') + 1);
+});
