@@ -37,7 +37,9 @@ the sandbox providers, SSH and loopback machines all give one. It carries HTTP r
    computer's task never falls back to this computer's localhost, and a forward on this wisp's loopback asked from a
    window elsewhere (a grid box's page) is mapped again as this wisp's own page (ADR-0064's address). Preview's frame,
    Design mode's stage (frame, `postMessage` origin, console addresses, Open in browser) use it for another computer's
-   task; this wisp's own tasks load as before. The address bar keeps showing the app's own `localhost:<port>`.
+   task, and so do the Watch pane's url (`wisp_watch`) and an answer's `preview` block (blank until the forward opens,
+   never this computer's same port); this wisp's own tasks load as before. The address bar keeps showing the app's own
+   `localhost:<port>`.
 4. **The rest of the task page:** `/api/peer/<machine>/api/*` (round 18's proxy) carried only the sync protocol
    (`/events`, `/cmd`), so on any sandbox task Preview's app output (`/sessions/:id/run`), the Shell tab
    (`/sessions/:id/shell`), an answer's files and uploads answered 404 (found on a real grid sandbox). It now forwards
@@ -57,6 +59,7 @@ the sandbox providers, SSH and loopback machines all give one. It carries HTTP r
 | a window that isn't on loopback | the forward mapped again as this wisp's page, else nothing | same |
 | loopback port parsing, path/query/hash kept | | `plugins/machines/ui/test/page.test.ts` |
 | the other wisp predates the route (404, no `x-page-status`) | a page in words: update wisp there, then reload | checked on a grid sandbox (alpha.35) |
+| an answer's preview block before the forward opens | `about:blank`, then the page | `page-address.test.ts` (`blockPreview`) |
 | a task's run output, shell, files through `/api/peer` | the peer's own answer, streams as they come | `serve_machine_port.rs`, Shell and Preview checked in Chrome |
 
 ## Not in this decision

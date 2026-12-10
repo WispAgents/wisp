@@ -5,6 +5,8 @@
 // come with the task's topic (runtime's `watch` and `watch_page` rows).
 import { Show, createEffect, createMemo, on, untrack, type JSX } from 'solid-js';
 import { AppFrame, EmptyState, Icon, IconButton, Inline, Orb, Stack, Text, readTheme, themeCss, useSignal, type AppFrameController } from '@wisp/ui';
+import { ownerOf } from '@wisp/client';
+import { pageAddress } from '@wisp/shell';
 import { useShell } from '../shell.ts';
 import { useTask } from '../task-context.tsx';
 import { appSandbox, runLine, shortUrl, watchDoc } from './watch-doc.ts';
@@ -54,6 +56,10 @@ export function WatchPane(): JSX.Element {
     ),
   );
   const origin = globalThis.origin ?? '';
+  // another computer's task (a sandbox, a machine): its page's localhost is that computer's, so it loads through a
+  // port of this wisp forwarded there, never this computer's same port (ADR-0205); this wisp's own load as written
+  const at = ownerOf(task.key) !== task.client.home ? pageAddress(shell, task.client.home, task.key) : undefined;
+  const shown = (u: string): string | undefined => (at ? at(u) : u);
   return (
     <Show when={watch()} fallback={<EmptyState icon="eye" title={t('shell-task.watch.none')} compact />}>
       {(wt) => (
@@ -71,7 +77,15 @@ export function WatchPane(): JSX.Element {
                   <Text size="sm" tone="faint" mono truncate title={u()}>
                     {shortUrl(u())}
                   </Text>
-                  <IconButton icon="external" size="xs" label={t('shell-task.watch.openTab')} onClick={() => shell.platform.openExternal(u())} />
+                  <IconButton
+                    icon="external"
+                    size="xs"
+                    label={t('shell-task.watch.openTab')}
+                    onClick={() => {
+                      const to = shown(u());
+                      if (to) shell.platform.openExternal(to);
+                    }}
+                  />
                 </>
               )}
             </Show>
@@ -93,7 +107,11 @@ export function WatchPane(): JSX.Element {
                 </Show>
               }
             >
-              {(u) => <AppFrame title={wt().title || t('shell-task.side.watch')} src={u()} sandbox={appSandbox(u(), origin)} controller={(c) => (frame = c)} />}
+              {(u) => (
+                <Show when={shown(u())}>
+                  {(src) => <AppFrame title={wt().title || t('shell-task.side.watch')} src={src()} sandbox={appSandbox(src(), origin)} controller={(c) => (frame = c)} />}
+                </Show>
+              )}
             </Show>
           </Stack>
           <Show when={wt().run}>

@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { ownerOf, type PluginClient } from '@wisp/client';
-import { pageAddress } from '../src/frame/page-address.ts';
+import { blockPreview, pageAddress } from '../src/frame/page-address.ts';
 import type { PreviewAddressDef } from '../src/contract.ts';
 
 const client = { home: 'home' } as unknown as PluginClient;
@@ -41,4 +41,15 @@ test('a_forward_to_this_wisp_s_loopback_from_a_window_elsewhere_is_mapped_again_
   expect(pageAddress(shellOf([forward, box(far)]), 'home', 'sbx:t1', far)('http://localhost:5173/a')).toBe('https://p6173--ada.grid.example/a');
   // nothing maps it from there: nowhere (the window's localhost isn't the keeping wisp's)
   expect(pageAddress(shellOf([forward]), 'home', 'sbx:t1', far)('http://localhost:5173/a')).toBeUndefined();
+});
+
+test('an_answer_s_preview_of_another_computer_s_page_stays_blank_until_its_forward_opens', () => {
+  const none = (): undefined => undefined;
+  expect(blockPreview(none, true)('http://localhost:5173/a')).toBe('about:blank');
+  expect(blockPreview(none, true)('https://example.com/')).toBeUndefined();
+  expect(blockPreview(() => 'http://localhost:6173/a', true)('http://localhost:5173/a')).toBe('http://localhost:6173/a');
+  // this wisp's own task: as before, a page loads as written unless a plugin maps it
+  expect(blockPreview((u) => u, false)('http://localhost:5173/a')).toBeUndefined();
+  expect(blockPreview(none, false)('http://localhost:5173/a')).toBeUndefined();
+  expect(blockPreview(() => 'https://p5173--ada.grid.example/a', false)('http://localhost:5173/a')).toBe('https://p5173--ada.grid.example/a');
 });

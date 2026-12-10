@@ -13,6 +13,7 @@ import { docRelativePath, isLink, mediaUrl, sessionFilePath } from './answer-of.
 import { peerMedia } from './media-src.ts';
 import { keepHost } from './keep.ts';
 import { fileUrl } from '../editor.ts';
+import { blockPreview, pageAddress } from './page-address.ts';
 import '../i18n/lazy.ts';
 
 export interface AnswerHost {
@@ -54,7 +55,10 @@ export function answerContext(h: AnswerHost): BlockContext {
   // up once per answer, read reactively by the block; the first plugin that answers wins. Read once on purpose
   // (untracked): `ctx={answerContext(…)}` is a JSX getter, run again on each read of the prop, so a watcher here would
   // be made per read (round 324 review)
-  const previews = untracked(shell.previewAddresses?.() ?? (() => [])).map((d) => d.map({ client: d.client, task: key }));
+  // where a page the answer names loads from here (ADR-0205): another computer's task never falls back to this
+  // computer's localhost, so its page shows blank until its forward opens rather than whatever runs here on that port
+  const pages = untracked(() => pageAddress(shell, home, key));
+  const far = ownerOf(key) !== home;
   return {
     // a task's answers show as they are: no rise, no count-up, every time the task opens (owner, 2026-11-21)
     reveal: false,
@@ -126,13 +130,7 @@ export function answerContext(h: AnswerHost): BlockContext {
       );
       return state;
     },
-    previewUrl: (url) => {
-      for (const m of previews) {
-        const to = m(url);
-        if (to) return to;
-      }
-      return undefined;
-    },
+    previewUrl: blockPreview(pages, far),
     // Show in folder: only on a computer (a phone app has no folder to open, v1 MOBILE)
     ...(!shell.platform.phone && {
       revealFile: (path: string) =>

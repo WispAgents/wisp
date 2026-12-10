@@ -45,3 +45,13 @@ export function pageAddress(
     return first(homeMaps, at);
   };
 }
+
+/** An answer's `preview` block (its `previewUrl`: undefined loads the URL as written): this wisp's own task as before,
+ *  only what a plugin maps; another computer's loopback page blank until its forward opens, never this computer's. */
+export function blockPreview(at: (url: string) => string | undefined, far: boolean): (url: string) => string | undefined {
+  return (url) => {
+    const to = at(url);
+    if (to || !far) return to === url ? undefined : to;
+    return onLoopback(url) ? 'about:blank' : undefined;
+  };
+}
