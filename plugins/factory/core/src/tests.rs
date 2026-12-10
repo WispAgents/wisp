@@ -834,5 +834,13 @@ fn why_tells_each_round_and_the_loop_back_that_caused_it() {
     assert_eq!(rounds.len(), 2, "{w}");
     let one: Vec<&str> = rounds[0]["lines"].as_array().unwrap().iter().filter_map(|v| v.as_str()).collect();
     assert!(one.iter().any(|l| l.starts_with("spec ") && l.contains("done")), "{one:?}");
-    assert!(one.iter().any(|l| l.starts_with("checks failed")), "{one:?}");
+    assert!(one.iter().any(|l| l.starts_with("checks failed: 0 of 1 passed") || l.starts_with("checks failed: ")), "{one:?}");
+    assert!(
+        !one.iter().any(|l| l.starts_with("checks works") || l.starts_with("build works")),
+        "a start and its end are one line: {one:?}"
+    );
+    assert!(
+        one.iter().any(|l| l.starts_with("loop back: the checks failed: back to build for round 2") && !l.contains("add(1,2)")),
+        "{one:?}"
+    );
 }

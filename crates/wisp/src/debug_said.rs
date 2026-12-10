@@ -286,7 +286,7 @@ fn crew(v: &Value) -> String {
             let _ = writeln!(out, "  {label:<8} {}", x.join(", "));
         }
     }
-    let note = s(v, "note");
+    let note = s(v, "note").trim();
     if !note.is_empty() {
         let _ = writeln!(out, "\n  the note its agent reads first:");
         for l in note.lines().take(12) {

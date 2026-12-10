@@ -1306,12 +1306,33 @@ mod tests;
 /// `factory.why` (ADR-0202): a run's story by round, where it is now, and the loop that drove it.
 pub fn why_of(v: &RunView) -> Value {
     let mut rounds: Vec<Value> = Vec::new();
+    // one line per thing that happened: a station's start and its end are one line (its output came in while it ran,
+    // and was printed on the "running" line, a check's output three times; a real run)
+    let one = |t: &str| short(&t.split_whitespace().collect::<Vec<_>>().join(" "), 200);
     for r in 1..=v.history.iter().map(|h| h.round).max().unwrap_or(0) {
-        let lines: Vec<String> = v
-            .history
-            .iter()
-            .filter(|h| h.round == r)
-            .map(|h| if h.said.is_empty() { format!("{} {}", h.station, h.what) } else { format!("{} {}: {}", h.station, h.what, h.said) })
+        let mut lines: Vec<(String, String, String)> = Vec::new();
+        for h in v.history.iter().filter(|h| h.round == r) {
+            let said = if h.station == "loop" {
+                // the findings are on the line of the station that failed: the loop says where it goes
+                h.said.split(": ").take(2).collect::<Vec<_>>().join(": ")
+            } else {
+                one(&h.said)
+            };
+            match lines.iter_mut().rev().find(|(st, what, _)| *st == h.station && what == "running") {
+                Some(l) if h.what != "running" && h.what != "said" => {
+                    let said = if said.is_empty() { std::mem::take(&mut l.2) } else { said };
+                    *l = (h.station.clone(), h.what.clone(), said);
+                }
+                Some(l) if h.what == "said" => l.2 = said,
+                _ => lines.push((h.station.clone(), h.what.clone(), said)),
+            }
+        }
+        let lines: Vec<String> = lines
+            .into_iter()
+            .map(|(st, what, said)| {
+                let what = if what == "running" { "works" } else { what.as_str() };
+                if said.is_empty() { format!("{st} {what}") } else { format!("{st} {what}: {said}") }
+            })
             .collect();
         rounds.push(json!({ "round": r, "lines": lines }));
     }
@@ -1328,7 +1349,7 @@ pub fn why_of(v: &RunView) -> Value {
             if v.why.is_empty() { format!("it ended {state}") } else { format!("it ended {state}: {}", v.why) }
         }
     };
-    let backs: Vec<&str> = v.history.iter().filter(|h| h.what == "back").map(|h| h.said.as_str()).collect();
+    let backs: Vec<String> = v.history.iter().filter(|h| h.what == "back").map(|h| one(&h.said)).collect();
     let mut summary = vec![now];
     if !backs.is_empty() {
         summary.push(format!("{} loop back{}: {}", backs.len(), if backs.len() == 1 { "" } else { "s" }, backs.join(" | ")));

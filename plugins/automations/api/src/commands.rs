@@ -346,10 +346,11 @@ pub struct WhyArgs {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional, type = "number")]
     pub seq: Option<u64>,
-    /// an event written out instead: { on, payload, summary? }
+    /// an event written out instead: { on, payload, summary? }, or one as `wisp events tail --json` prints it
+    /// ({ type, data, … })
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub event: Option<crate::TriggerEvent>,
+    #[ts(optional, type = "unknown")]
+    pub event: Option<Value>,
 }
 
 /// One trigger's answer to an event.

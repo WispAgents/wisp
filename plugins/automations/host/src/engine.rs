@@ -580,6 +580,8 @@ impl Engine {
                 let (w, why) = core::word(&x.decision);
                 // not for it: which part of it turned the event away (it said nothing; ADR-0202)
                 let why = if w == "nothing" { core::why_not(&t.spec, &st, &x.event).unwrap_or(why) } else { why };
+                // what it would do, when nothing else is said ("would start" alone said nothing; a real check)
+                let why = if why.is_empty() && matches!(w, "started" | "queued" | "awaiting") { target_words(&t.spec) } else { why };
                 let result = match w {
                     "started" => "would start",
                     "queued" => "would queue",
@@ -606,7 +608,7 @@ impl Engine {
     /// without a dry run.
     pub async fn why(&self, ctx: &Ctx, call: &Call, a: c::WhyArgs, now: i64) -> Result<Vec<c::TriggerWhy>> {
         let ev = match (a.event, a.seq) {
-            (Some(e), _) => e,
+            (Some(e), _) => event_of(e)?,
             (None, Some(seq)) => {
                 let tail = wisp_events_api::TailArgs {
                     since: Some(seq.saturating_sub(1)),
@@ -639,12 +641,16 @@ impl Engine {
                     _ => "not for it",
                 };
                 let why = if w == "nothing" { core::why_not(&t.spec, &st, &x.event).unwrap_or(why) } else { why };
+                // what it would do, when nothing else is said ("would start" alone said nothing; a real check)
+                let why = if why.is_empty() && matches!(w, "started" | "queued") { target_words(&t.spec) } else { why };
                 (result.to_owned(), why)
             } else {
                 ("not for it".to_owned(), format!("it listens to {}, not {}", t.spec.on, ev.on))
             };
             let why = match off_words(&t.name, &t) {
                 Some(off) if why.is_empty() => off,
+                // said once (a paused member's wake said "paused" twice)
+                Some(off) if why.contains("paused") && off.contains("paused") => why,
                 Some(off) => format!("{why} ({off})"),
                 None => why,
             };
@@ -825,6 +831,42 @@ pub fn from_envelope(env: &EventEnvelope, by: Option<String>, depth: u32) -> Tri
 }
 
 /// A row of `events.tail` as a trigger event (the dry run reads the log).
+/// An event `trigger why` was given: the trigger's shape (`{ on, payload }`, key and time made up when left out), or a
+/// row as `wisp events tail --json` prints it (`{ type, data }`), which is what you'd paste.
+fn event_of(v: Value) -> Result<TriggerEvent> {
+    if v.get("on").is_none()
+        && let Some(mut e) = from_row(&v)
+    {
+        // `{ type, payload }`, written by hand: its payload (from_row reads a row's `data`)
+        if e.payload.is_null()
+            && let Some(p) = v.get("payload")
+        {
+            e.payload = p.clone();
+        }
+        return Ok(e);
+    }
+    let mut v = v;
+    if let Some(o) = v.as_object_mut() {
+        o.entry("key").or_insert_with(|| json!("why"));
+        o.entry("at").or_insert_with(|| json!(0));
+        o.entry("payload").or_insert_with(|| json!({}));
+    }
+    serde_json::from_value(v)
+        .map_err(|e| WireError::invalid(format!("event: {e} (give {{ on, payload }}, or an event from wisp events tail --json)")))
+}
+
+/// What a trigger does when it fires, in words.
+fn target_words(s: &wisp_automations_api::TriggerSpec) -> String {
+    use wisp_automations_api::Target;
+    match s.target() {
+        Target::Task(t) => format!("it starts the task {t}"),
+        Target::Prompt(p) => format!("it starts a task: {}", p.chars().take(120).collect::<String>()),
+        Target::Crew(m) => format!("it wakes {m}"),
+        Target::Workflow(w) => format!("it runs the workflow {w}"),
+        Target::FollowUp => "it follows up the event's task".to_owned(),
+    }
+}
+
 pub fn from_row(v: &Value) -> Option<TriggerEvent> {
     let ty = v.get("type").or_else(|| v.get("ty")).and_then(Value::as_str)?.to_owned();
     let data = v.get("data").cloned().unwrap_or_default();
@@ -1103,5 +1145,27 @@ mod wake_tests {
         let mut elsewhere = TriggerEvent { payload: json!({ "cwd": "/elsewhere" }), ..issue() };
         from_its_project(&spec, &mut elsewhere);
         assert!(!core::filters_pass(&spec, &elsewhere), "its own folder stands");
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod why_tests {
+    use super::*;
+
+    /// ADR-0202, a real check: `trigger why --event` refused an event pasted from `wisp events tail --json`
+    /// ("missing field `on`") and one written `{ on, payload }` ("missing field `key`").
+    #[test]
+    fn why_takes_an_event_as_the_log_prints_it_or_written_short() {
+        let row = json!({ "type": "task.finished", "seq": 22, "data": { "status": "done", "cwd": "/r" }, "subject": "T1" });
+        let e = event_of(row).unwrap();
+        assert_eq!((e.on.as_str(), e.payload["status"].as_str(), e.subject.as_deref()), ("task.finished", Some("done"), Some("T1")));
+        let mixed = event_of(json!({ "type": "task.finished", "payload": { "status": "done" } })).unwrap();
+        assert_eq!(mixed.payload["status"], "done");
+        let short = event_of(json!({ "on": "pr.opened", "payload": { "branch": "main" } })).unwrap();
+        assert_eq!((short.on.as_str(), short.payload["branch"].as_str()), ("pr.opened", Some("main")));
+        assert!(event_of(json!({ "payload": {} })).unwrap_err().message.contains("events tail --json"));
+        let s = TriggerSpec { on: "task.finished".into(), prompt: "Review it".into(), ..TriggerSpec::default() };
+        assert_eq!(target_words(&s), "it starts a task: Review it");
     }
 }
