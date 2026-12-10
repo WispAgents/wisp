@@ -143,7 +143,7 @@ fn the_timeline_finds_the_critical_path_and_the_waits() {
         "tests" => (true, json!({ "failed": 0 })),
         _ => (true, json!({})),
     });
-    let t = timeline(&run, 0, Some(10_000));
+    let t = timeline(&run, &run.trace, 0, Some(10_000));
     assert_eq!(t["criticalPath"], json!(["tests", "deploy", "report"]));
     let tests = t["steps"].as_array().unwrap().iter().find(|s| s["id"] == "tests").unwrap();
     assert_eq!(tests["waitMs"], json!(1_000), "it started at the first look, 1 s after the run");
@@ -245,4 +245,128 @@ fn an_otlp_export_has_a_span_per_step_under_the_run() {
     assert_eq!(spans[0]["traceId"].as_str().unwrap().len(), 32);
     assert!(spans[1..].iter().all(|s| s["parentSpanId"] == spans[0]["spanId"]));
     assert_eq!(spans[0]["endTimeUnixNano"], "9000000000");
+}
+
+/// A real run (ADR-0202 scenario 1): `fix` fans out over `find.output.failures`, but `find` has no output schema, so it
+/// answered in prose; `fix` was skipped, `report` summarised `[]`, and the run ended done. `lint` says so before it
+/// runs, `why` says it after, and the skipped fan-out reads as skipped (it read as failed).
+#[test]
+fn a_fan_out_over_a_step_with_no_output_schema_is_caught_before_and_explained_after() {
+    let mut fix = step("Fix: ${{ item }}", &["find"]);
+    fix.foreach = "${{ tasks.find.output.failures }}".into();
+    let spec = WorkflowSpec {
+        tasks: [
+            ("find".to_owned(), step("List the failing tests", &[])),
+            ("fix".to_owned(), fix),
+            ("report".to_owned(), step("Summarise: ${{ tasks.fix.output }}", &["fix"])),
+        ]
+        .into(),
+        ..WorkflowSpec::default()
+    };
+    let warnings = lint(&spec);
+    assert_eq!(warnings.len(), 1, "{warnings:?}");
+    assert!(warnings[0].starts_with("fix's foreach reads tasks.find.output.failures, but find has no output schema"), "{warnings:?}");
+
+    let run = drive(spec, |_| (true, json!({ "text": "FAIL add, FAIL mul" })));
+    let w = why(&run, "", &run.trace).unwrap();
+    let summary: Vec<&str> = w["summary"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
+    assert!(summary.iter().any(|s| s.starts_with("skipped: fix (foreach")), "{summary:?}");
+    assert!(summary.iter().any(|s| s.starts_with("ran on nothing: report read tasks.fix.output")), "{summary:?}");
+    assert!(!summary.contains(&"every step ended done"), "{summary:?}");
+    let f = &why(&run, "fix", &run.trace).unwrap()["steps"][0];
+    assert!(f["summary"].as_str().unwrap().starts_with("fix: skipped: foreach"), "{f}");
+    let reasons: Vec<&str> = f["reasons"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
+    assert!(reasons.iter().any(|r| r.starts_with("find has no output schema")), "{reasons:?}");
+    // report read fix's state as skipped, not failed
+    let report = run.nodes.iter().find(|n| n.id == "report").unwrap();
+    assert_eq!(run.scope(report)["tasks"]["fix"]["state"], "skipped");
+    // the timeline goes through the skipped step: report was ready when fix was skipped, not at the run's start
+    let t = timeline(&run, &run.trace, 1_000, None);
+    assert_eq!(t["criticalPath"], json!(["find", "fix", "report"]), "{t}");
+    // a flow test's expect of a fan-out run names the runs there are
+    let t = FlowTest {
+        name: "two".into(),
+        outputs: [("find".to_owned(), json!({ "failures": ["add", "mul"] }))].into(),
+        expect: [("fix[0]".to_owned(), "done".to_owned())].into(),
+        ..FlowTest::default()
+    };
+    let mut fix = step("Fix: ${{ item }}", &["find"]);
+    fix.foreach = "${{ tasks.find.output.failures }}".into();
+    let spec = WorkflowSpec { tasks: [("find".to_owned(), step("x", &[])), ("fix".to_owned(), fix)].into(), ..WorkflowSpec::default() };
+    let r = run_tests(&spec, &[t]);
+    assert_eq!(r["tests"][0]["failures"][0], "expect.fix[0]: no such run of fix (its runs: fix[1], fix[2]; they count from 1)");
+    assert_eq!(r["warnings"].as_array().unwrap().len(), 1);
+}
+
+/// ADR-0202 scenario 1, the fix: `find` given an output schema. Its prompt changes (it's asked for an output block), so
+/// what it recorded (prose) answers the old prompt: the replay doesn't fail it on that, it says an agent is needed
+/// from `find` and that a rerun from it runs it for real.
+#[test]
+fn a_replay_of_a_step_whose_prompt_changed_needs_its_agent_not_its_old_answer() {
+    let mut fix = step("Fix: ${{ item }}", &["find"]);
+    fix.foreach = "${{ tasks.find.output.failures }}".into();
+    let spec = WorkflowSpec {
+        tasks: [("find".to_owned(), step("List the failing tests", &[])), ("fix".to_owned(), fix)].into(),
+        ..WorkflowSpec::default()
+    };
+    let run = drive(spec.clone(), |_| (true, json!({ "text": "FAIL add" })));
+    let mut edited = spec;
+    edited.tasks.get_mut("find").unwrap().output =
+        Some(json!({ "type": "object", "properties": { "failures": { "type": "array" } }, "required": ["failures"] }));
+    let r = replay(&run, &run.trace, Some(edited));
+    let changes: Vec<&str> = r["changes"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
+    let find = changes.iter().find(|c| c.starts_with("find: ")).unwrap();
+    assert!(find.starts_with("find: done → done; its prompt changes"), "{changes:?}");
+    assert!(find.contains("answered the old prompt"), "{changes:?}");
+    assert!(changes.last().unwrap().contains("workflows rerun from find"), "{changes:?}");
+    assert_eq!(r["state"], "done", "{r}");
+}
+
+/// ADR-0202 scenario 1, again: `find` "worked" for 6 minutes; its task waited on a permission prompt. `why` says so.
+#[test]
+fn a_running_step_whose_task_asks_you_says_it_waits_on_you() {
+    let mut run = Run::new(release(), &BTreeMap::new());
+    run.next(1_000);
+    run.started("tests", "T-tests");
+    let mut w = why(&run, "", &run.trace).unwrap();
+    with_asks(&mut w, &[("tests".to_owned(), "Allow Claude Code to run `node test.js`?".to_owned())].into());
+    assert_eq!(w["summary"][0], "waiting on you: tests (Allow Claude Code to run `node test.js`?)");
+    let t = w["steps"].as_array().unwrap().iter().find(|s| s["node"] == "tests").unwrap();
+    assert_eq!(t["summary"], "tests: waits on you: Allow Claude Code to run `node test.js`?");
+    assert!(t["reasons"][0].as_str().unwrap().starts_with("its task waits on your answer"), "{t}");
+}
+
+/// A run wisp's restart cut isn't "every step ended done": it says what was cut and how to pick it up.
+#[test]
+fn a_run_cut_by_a_restart_says_so_and_how_to_pick_it_up() {
+    let mut run = Run::new(release(), &BTreeMap::new());
+    run.next(1_000);
+    run.started("tests", "T-tests");
+    run.stop(2_000);
+    for r in run.runs.values_mut() {
+        if r.why == "stopped" {
+            crate::STOPPED.clone_into(&mut r.why);
+        }
+    }
+    let w = why(&run, "", &run.trace).unwrap();
+    let summary: Vec<&str> = w["summary"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
+    assert!(summary.iter().any(|s| s.starts_with("wisp stopped while it went") && s.contains("retry: [tests]")), "{summary:?}");
+    assert!(!summary.contains(&"every step ended done"), "{summary:?}");
+}
+
+/// A diff of a run whose foreach made nothing and one whose foreach made two: one line for the step.
+#[test]
+fn a_diff_says_a_fan_out_that_changed_in_one_line() {
+    let mut fix = step("Fix: ${{ item }}", &["find"]);
+    fix.foreach = "${{ tasks.find.output.failures }}".into();
+    let spec = WorkflowSpec { tasks: [("find".to_owned(), step("x", &[])), ("fix".to_owned(), fix)].into(), ..WorkflowSpec::default() };
+    let a = drive(spec.clone(), |_| (true, json!({ "text": "FAIL add" })));
+    let b = drive(spec, |n| if n == "find" { (true, json!({ "failures": ["add", "mul"] })) } else { (true, json!({ "text": "fixed" })) });
+    let d = diff(&Side { id: "A", run: &a, trace: &a.trace }, &Side { id: "B", run: &b, trace: &b.trace });
+    let lines: Vec<&str> = d["stepChanges"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
+    assert!(
+        lines.iter().any(|l| l.starts_with("fix: skipped (foreach") && l.ends_with("→ 2 runs (fix[1] done, fix[2] done)")),
+        "{lines:?}"
+    );
+    assert!(!lines.iter().any(|l| l.starts_with("fix[1]")), "{lines:?}");
 }

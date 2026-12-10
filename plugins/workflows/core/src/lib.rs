@@ -648,7 +648,17 @@ impl Run {
                     .filter(|(n, _)| !n.fanout)
                     .map(|(n, r)| json!({ "matrix": n.matrix, "state": state_of(r), "output": r.output }))
                     .collect();
-                json!({ "state": if all_done { "done" } else { "failed" }, "output": runs })
+                // all skipped (a foreach given no items, an `if` false) is skipped, not failed: a read of it, and an
+                // `if` on its state, said failed (ADR-0202, a real run)
+                let all_skipped = !mine.is_empty() && mine.iter().all(|(_, r)| r.state == StepState::Skipped);
+                let state = if all_done {
+                    "done"
+                } else if all_skipped {
+                    "skipped"
+                } else {
+                    "failed"
+                };
+                json!({ "state": state, "output": runs })
             };
             tasks.insert(step.clone(), v);
         }

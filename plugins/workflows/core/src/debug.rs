@@ -13,7 +13,7 @@ use serde_json::{Map, Value, json};
 use wisp_workflows_api::{FlowTest, StepState, WorkflowSpec};
 
 use crate::trace::{self, TraceEntry, TraceKind};
-use crate::{NEEDS_FAILED, Node, NodeRun, RUN_STOPPED, Run, STOPPED};
+use crate::{NEEDS_FAILED, Node, NodeRun, RUN_STOPPED, Run, STOPPED, expr};
 
 fn state_word(s: StepState) -> &'static str {
     match s {
@@ -23,6 +23,84 @@ fn state_word(s: StepState) -> &'static str {
         StepState::Failed => "failed",
         StepState::Skipped => "skipped",
     }
+}
+
+/// What step `step`'s output schema says of the field `field` a read takes (`.output.<field>`): `None` when it gives it.
+/// The usual surprise (ADR-0202, a real run: a fan-out over `find.output.failures` made nothing): a step with no
+/// output schema answers in prose, so its output is `{ text }` and no other field is ever there.
+pub fn schema_hint(spec: &WorkflowSpec, step: &str, field: &str) -> Option<String> {
+    let s = spec.tasks.get(step)?;
+    if field == "text" {
+        return None;
+    }
+    match &s.output {
+        None => Some(format!(
+            "{step} has no output schema, so its output is only its answer's text (.output.text): give {step} an output schema with {field} to read .output.{field}"
+        )),
+        Some(schema) => {
+            let props = schema.get("properties").and_then(Value::as_object)?;
+            (!props.contains_key(field))
+                .then(|| format!("{step}'s output schema has no {field} (it has {})", props.keys().cloned().collect::<Vec<_>>().join(", ")))
+        }
+    }
+}
+
+/// The steps `step` waits on, all the way up.
+fn upstream(spec: &WorkflowSpec, step: &str) -> BTreeSet<String> {
+    let mut seen = BTreeSet::new();
+    let mut todo: Vec<String> = spec.tasks.get(step).map(|s| s.needs.clone()).unwrap_or_default();
+    while let Some(n) = todo.pop() {
+        if seen.insert(n.clone()) {
+            todo.extend(spec.tasks.get(&n).map(|s| s.needs.clone()).unwrap_or_default());
+        }
+    }
+    seen
+}
+
+/// `tasks.<step>.output.<field>` of a path, as `(step, Some(field))` (`(step, None)`: the step's state or whole output).
+fn step_path(path: &str) -> Option<(String, Option<String>)> {
+    let dotted = path.replace('[', ".").replace(']', "");
+    let mut parts = dotted.split('.').filter(|x| !x.is_empty());
+    if parts.next() != Some("tasks") {
+        return None;
+    }
+    let step = parts.next()?.to_owned();
+    let field = (parts.next() == Some("output")).then(|| parts.next().map(str::to_owned)).flatten();
+    Some((step, field))
+}
+
+/// What a workflow reads that it can't get, found before it runs (ADR-0202): a step it doesn't wait on (it may not
+/// have ended), or a field its output schema doesn't give (no schema: only `.output.text`).
+pub fn lint(spec: &WorkflowSpec) -> Vec<String> {
+    let mut out = Vec::new();
+    for (name, s) in &spec.tasks {
+        let up = upstream(spec, name);
+        let texts = std::iter::once(("prompt", &s.prompt))
+            .chain(s.steps.iter().map(|t| ("steps", t)))
+            .chain([("foreach", &s.foreach), ("if", &s.when)]);
+        let mut said = BTreeSet::new();
+        for (field, text) in texts {
+            let es = if field == "foreach" || field == "if" { vec![text.clone()] } else { expr::exprs(text) };
+            for e in es.iter().filter(|e| !e.trim().is_empty()) {
+                for p in expr::paths(e) {
+                    let Some((step, f)) = step_path(&p) else { continue };
+                    let line = if !spec.tasks.contains_key(&step) {
+                        Some(format!("{name}'s {field} reads tasks.{step}: there is no step {step}"))
+                    } else if !up.contains(&step) {
+                        Some(format!(
+                            "{name}'s {field} reads {step}, but {name} doesn't need it: add {step} to its needs, or it may read nothing"
+                        ))
+                    } else {
+                        f.and_then(|f| schema_hint(spec, &step, &f)).map(|h| format!("{name}'s {field} reads {p}, but {h}"))
+                    };
+                    if let Some(l) = line.filter(|l| said.insert(l.clone())) {
+                        out.push(l);
+                    }
+                }
+            }
+        }
+    }
+    out
 }
 
 fn ended(s: StepState) -> bool {
@@ -104,6 +182,43 @@ fn why_waiting(run: &Run, n: &Node, needs: &[&Node], reasons: &mut Vec<String>, 
     }
 }
 
+/// A read that came back empty says why, and what in the workflow would fix it.
+fn read_hints(spec: &WorkflowSpec, reads: &[Value], reasons: &mut Vec<String>) {
+    for p in reads.iter().flat_map(|r| r.get("paths").and_then(Value::as_array).cloned().unwrap_or_default()) {
+        let Some(empty) = p.get("empty").and_then(Value::as_str) else { continue };
+        let path = p.get("path").and_then(Value::as_str).unwrap_or_default();
+        let line = format!("{path} read nothing: {empty}");
+        if !reasons.contains(&line) {
+            reasons.push(line);
+        }
+        if let Some(h) = step_path(path).and_then(|(step, f)| schema_hint(spec, &step, &f?)).filter(|h| !reasons.contains(h)) {
+            reasons.push(h);
+        }
+    }
+}
+
+/// A failed step's reasons: its why, what its output schema missed, what it read, its tries.
+fn why_failed(n: &Node, r: &NodeRun, trace: &[TraceEntry], reasons: &mut Vec<String>, reads: &mut Vec<Value>) -> String {
+    reasons.push(r.why.clone());
+    if let Some(f) = last_of(trace, &n.id, TraceKind::Finished)
+        && let Some(m) = f.data.get("missing").and_then(Value::as_array).filter(|m| !m.is_empty())
+    {
+        let list: Vec<String> = m.iter().filter_map(Value::as_str).map(str::to_owned).collect();
+        reasons.push(format!("its output schema wanted {} (the step's own answer was fine otherwise)", list.join(", ")));
+    }
+    if let Some(f) = last_of(trace, &n.id, TraceKind::Failed) {
+        reads.extend(f.data.get("reads").and_then(Value::as_array).cloned().unwrap_or_default());
+    }
+    reasons.push(format!(
+        "{} {} of {} allowed{}",
+        r.attempts.max(1),
+        if r.attempts.max(1) == 1 { "try" } else { "tries" },
+        n.spec.retries + 1,
+        if n.spec.optional { "; it is optional, so the run goes on" } else { "" }
+    ));
+    "failed".to_owned()
+}
+
 /// Why one node stands where it does, in words, with what it read.
 fn why_node(run: &Run, n: &Node, trace: &[TraceEntry]) -> Value {
     let r = &run.runs[&n.id];
@@ -137,26 +252,7 @@ fn why_node(run: &Run, n: &Node, trace: &[TraceEntry]) -> Value {
             }
             "done".to_owned()
         }
-        StepState::Failed => {
-            reasons.push(r.why.clone());
-            if let Some(f) = last_of(trace, &n.id, TraceKind::Finished)
-                && let Some(m) = f.data.get("missing").and_then(Value::as_array).filter(|m| !m.is_empty())
-            {
-                let list: Vec<String> = m.iter().filter_map(Value::as_str).map(str::to_owned).collect();
-                reasons.push(format!("its output schema wanted {} (the step's own answer was fine otherwise)", list.join(", ")));
-            }
-            if let Some(f) = last_of(trace, &n.id, TraceKind::Failed) {
-                reads.extend(f.data.get("reads").and_then(Value::as_array).cloned().unwrap_or_default());
-            }
-            reasons.push(format!(
-                "{} {} of {} allowed{}",
-                r.attempts.max(1),
-                if r.attempts.max(1) == 1 { "try" } else { "tries" },
-                n.spec.retries + 1,
-                if n.spec.optional { "; it is optional, so the run goes on" } else { "" }
-            ));
-            "failed".to_owned()
-        }
+        StepState::Failed => why_failed(n, r, trace, &mut reasons, &mut reads),
         StepState::Skipped => {
             reasons.push(r.why.clone());
             if r.why == NEEDS_FAILED {
@@ -189,9 +285,15 @@ fn why_node(run: &Run, n: &Node, trace: &[TraceEntry]) -> Value {
         .filter(|m| m.spec.needs.contains(&n.step))
         .map(|m| format!("{} ({})", m.id, state_word(run.runs[&m.id].state)))
         .collect();
+    read_hints(&run.spec, &reads, &mut reasons);
+    let reasons: Vec<String> = reasons.into_iter().filter(|x| !x.is_empty()).collect();
+    // the line a reader sees first: its state and the first reason (`fix: skipped: foreach … gave no items`)
+    let line = match (r.state, reasons.first()) {
+        (StepState::Skipped | StepState::Failed, Some(first)) => format!("{}: {summary}: {first}", n.id),
+        _ => format!("{}: {summary}", n.id),
+    };
     let mut out = json!({
-        "node": n.id, "step": n.step, "state": state_word(r.state), "summary": format!("{}: {summary}", n.id),
-        "reasons": reasons.into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>(), "attempts": r.attempts,
+        "node": n.id, "step": n.step, "state": state_word(r.state), "summary": line, "reasons": reasons, "attempts": r.attempts,
     });
     if let Some(o) = out.as_object_mut() {
         if !reads.is_empty() {
@@ -205,6 +307,31 @@ fn why_node(run: &Run, n: &Node, trace: &[TraceEntry]) -> Value {
         }
     }
     out
+}
+
+/// A `why` with what running steps' tasks ask you (`asks`: node id → the question on its task, `runtime.get`'s
+/// `ask`). A step whose task waits on an answer (a permission prompt, a question) isn't working: said first, on the
+/// step and in the run's summary (a real run: `find` "works" for 6 min, its Bash call waiting on Allow).
+pub fn with_asks(why: &mut Value, asks: &BTreeMap<String, String>) {
+    if asks.is_empty() {
+        return;
+    }
+    let mut waiting = Vec::new();
+    for st in why.get_mut("steps").and_then(Value::as_array_mut).into_iter().flatten() {
+        let Some(q) = st.get("node").and_then(Value::as_str).and_then(|n| asks.get(n)).cloned() else { continue };
+        let node = st.get("node").and_then(Value::as_str).unwrap_or_default().to_owned();
+        let line = format!("its task waits on your answer: {} (answer it on the task)", trace::cut_text(&q, 200));
+        if let Some(r) = st.get_mut("reasons").and_then(Value::as_array_mut) {
+            // it doesn't work while it waits on you
+            r.retain(|x| !x.as_str().is_some_and(|x| x.starts_with("its task ") && x.contains(" works (")));
+            r.insert(0, json!(line));
+        }
+        st["summary"] = json!(format!("{node}: waits on you: {}", trace::cut_text(&q, 120)));
+        waiting.push(format!("{node} ({})", trace::cut_text(&q, 120)));
+    }
+    if let (Some(sum), false) = (why.get_mut("summary").and_then(Value::as_array_mut), waiting.is_empty()) {
+        sum.insert(0, json!(format!("waiting on you: {}", waiting.join("; "))));
+    }
 }
 
 /// `workflows.why`: why each node of `target` stands where it does (`""`: the run, with its root causes first).
@@ -236,6 +363,37 @@ pub fn why(run: &Run, target: &str, trace: &[TraceEntry]) -> Result<Value, Strin
         .filter(|n| run.runs[&n.id].state == StepState::Skipped && run.runs[&n.id].why.starts_with("if: "))
         .map(|n| format!("{} ({})", n.id, run.runs[&n.id].why))
         .collect();
+    // skipped for another reason (a foreach given no items): as much a surprise when the run ends done
+    let skipped_other: Vec<String> = run
+        .nodes
+        .iter()
+        .filter(|n| {
+            let r = &run.runs[&n.id];
+            r.state == StepState::Skipped && r.why != NEEDS_FAILED && !r.why.starts_with("if: ") && r.why != STOPPED && r.why != "stopped"
+        })
+        .map(|n| format!("{} ({})", n.id, run.runs[&n.id].why))
+        .collect();
+    // a step that started with a read that gave nothing ran on nothing (`report` summarised `[]`)
+    let empty_in: Vec<String> = run
+        .nodes
+        .iter()
+        .filter_map(|n| {
+            let reads = last_of(trace, &n.id, TraceKind::Started)?.data.get("reads")?.as_array()?.clone();
+            let empty: Vec<String> = reads
+                .iter()
+                .filter(|r| r.get("value").is_some_and(|v| v.is_null() || v == &json!([]) || v == &json!("") || v == &json!({})))
+                .filter_map(|r| r.get("expr").and_then(Value::as_str).map(str::to_owned))
+                .collect();
+            (!empty.is_empty()).then(|| format!("{} read {} as empty", n.id, empty.join(", ")))
+        })
+        .collect();
+    // stopped (by you, or wisp stopping): neither a failure of its own nor done
+    let stopped: Vec<String> = run
+        .nodes
+        .iter()
+        .filter(|n| matches!(run.runs[&n.id].why.as_str(), "stopped" | STOPPED | RUN_STOPPED))
+        .map(|n| format!("{} ({})", n.id, if run.runs[&n.id].state == StepState::Failed { "cut while it worked" } else { "never ran" }))
+        .collect();
     let going: Vec<String> = run
         .nodes
         .iter()
@@ -252,13 +410,32 @@ pub fn why(run: &Run, target: &str, trace: &[TraceEntry]) -> Result<Value, Strin
     if !skipped_if.is_empty() {
         summary.push(format!("skipped by their if: {}", skipped_if.join(", ")));
     }
+    if !skipped_other.is_empty() {
+        summary.push(format!("skipped: {}", skipped_other.join(", ")));
+    }
+    if !empty_in.is_empty() {
+        summary.push(format!("ran on nothing: {}", empty_in.join("; ")));
+    }
+    if !stopped.is_empty() {
+        let cut = run.nodes.iter().find(|n| run.runs[&n.id].why == STOPPED && run.runs[&n.id].state == StepState::Failed);
+        summary.push(match cut {
+            Some(c) => format!(
+                "wisp stopped while it went (a restart or a quit): {}; workflows edit {{ retry: [{}] }} picks it up where it was",
+                stopped.join(", "),
+                c.step
+            ),
+            None => format!("it was stopped: {}", stopped.join(", ")),
+        });
+    }
     if !going.is_empty() {
         summary.push(format!("still going: {}", going.join(", ")));
     }
     if summary.is_empty() {
         summary.push("every step ended done".into());
     }
-    Ok(json!({ "summary": summary, "roots": roots, "steps": steps }))
+    // what the workflow reads that it can't get: often the root of a skip or an empty read
+    let warnings = lint(&run.spec);
+    Ok(json!({ "summary": summary, "roots": roots, "warnings": warnings, "steps": steps }))
 }
 
 /// `workflows.inspect`: each try of each node of `target`: the prompt as sent, what each `${{ }}` read, what it gave and
@@ -333,8 +510,14 @@ pub fn inspect(run: &Run, target: &str, trace: &[TraceEntry]) -> Result<Value, S
 
 /// `workflows.timeline`: when each node became ready (its needs ended), started and ended; how long it waited and
 /// worked; the chain of steps that set the run's length (its critical path); the slowest and the costliest.
-pub fn timeline(run: &Run, started_at: i64, ended_at: Option<i64>) -> Value {
-    let end_of = |n: &Node| run.runs[&n.id].ended_at;
+pub fn timeline(run: &Run, trace: &[TraceEntry], started_at: i64, ended_at: Option<i64>) -> Value {
+    // a step that never ran (skipped, failed before it started) ended when that was decided: the steps after it were
+    // ready then (a real run: `report` after a skipped `fix` read as ready at the run's start, waiting 14 s)
+    let end_of = |n: &Node| {
+        run.runs[&n.id].ended_at.or_else(|| {
+            trace.iter().rev().find(|e| e.node == n.id && matches!(e.kind, TraceKind::Skipped | TraceKind::Failed)).map(|e| e.at)
+        })
+    };
     let mut rows: Vec<Value> = Vec::new();
     let now = ended_at.unwrap_or_else(|| run.now.max(started_at));
     for n in &run.nodes {
@@ -493,8 +676,26 @@ fn first_change(a: &str, b: &str) -> Option<String> {
 pub fn replay(recorded: &Run, trace: &[TraceEntry], spec: Option<WorkflowSpec>) -> Value {
     let spec = spec.unwrap_or_else(|| recorded.spec.clone());
     let given: BTreeMap<String, Value> = recorded.inputs.clone().into_iter().collect();
-    let (sim, prompts, assumed) = simulate(spec, &given, &recorded_outcomes(recorded));
     let was = sent_prompts(trace);
+    // a step whose prompt changes isn't answered by what it recorded: its agent would answer the new prompt (a real
+    // replay: `find` given an output schema "failed" on its old prose); dropped until no prompt that changed is answered
+    let mut outcomes = recorded_outcomes(recorded);
+    let mut stale: BTreeSet<String> = BTreeSet::new();
+    let (sim, prompts, assumed) = loop {
+        let (sim, prompts, assumed) = simulate(spec.clone(), &given, &outcomes);
+        let changed: Vec<String> = prompts
+            .iter()
+            .filter(|(id, p)| outcomes.contains_key(*id) && was.get(*id).is_some_and(|w| w != *p))
+            .map(|(id, _)| id.clone())
+            .collect();
+        if changed.is_empty() {
+            break (sim, prompts, assumed);
+        }
+        for id in changed {
+            outcomes.remove(&id);
+            stale.insert(id);
+        }
+    };
     let mut steps = Vec::new();
     let mut changes = Vec::new();
     for n in &sim.nodes {
@@ -514,7 +715,11 @@ pub fn replay(recorded: &Run, trace: &[TraceEntry], spec: Option<WorkflowSpec>) 
             if let Some(c) = &prompt_change {
                 let _ = write!(line, "; its prompt changes at {c}");
             }
-            if needs_agent {
+            if stale.contains(&n.id) {
+                line.push_str(
+                    "; what it recorded answered the old prompt, so this assumes it ends done with no output (a real run asks its agent)",
+                );
+            } else if needs_agent {
                 line.push_str("; it recorded no output, so this assumes it ends done (a real run asks its agent)");
             }
             changes.push(line);
@@ -530,6 +735,12 @@ pub fn replay(recorded: &Run, trace: &[TraceEntry], spec: Option<WorkflowSpec>) 
         }
     }
     let state = if sim.ok() { "done" } else { "failed" };
+    if let Some(first) = sim.nodes.iter().find(|n| stale.contains(&n.id) || assumed.contains(&n.id)) {
+        changes.push(format!(
+            "what the agents answer now is unknown from {}: workflows rerun from {} runs it for real, keeping what came before",
+            first.id, first.step
+        ));
+    }
     if changes.is_empty() {
         changes.push("nothing changes: every step does what it did".into());
     }
@@ -553,7 +764,16 @@ pub fn run_tests(spec: &WorkflowSpec, tests: &[FlowTest]) -> Value {
         for (k, want) in &t.expect {
             let nodes: Vec<&Node> = run.nodes.iter().filter(|n| n.id == *k || n.step == *k).collect();
             if nodes.is_empty() {
-                failures.push(format!("expect.{k}: no such step (in this run)"));
+                let there: Vec<&str> = run.nodes.iter().filter(|n| k.starts_with(&format!("{}[", n.step))).map(|n| n.id.as_str()).collect();
+                failures.push(if there.is_empty() {
+                    format!("expect.{k}: no such step (in this run)")
+                } else {
+                    format!(
+                        "expect.{k}: no such run of {} (its runs: {}; they count from 1)",
+                        there[0].split('[').next().unwrap_or_default(),
+                        there.join(", ")
+                    )
+                });
                 continue;
             }
             for n in nodes {
@@ -583,23 +803,12 @@ pub fn run_tests(spec: &WorkflowSpec, tests: &[FlowTest]) -> Value {
         let path: Vec<String> = run.nodes.iter().map(|n| format!("{} {}", n.id, state_word(run.runs[&n.id].state))).collect();
         out.push(json!({ "name": t.name, "ok": ok, "failures": failures, "path": path, "assumed": assumed }));
     }
-    json!({ "passed": passed, "failed": tests.len() - passed, "tests": out })
+    json!({ "passed": passed, "failed": tests.len() - passed, "tests": out, "warnings": lint(spec) })
 }
 
-/// What a run is for a diff: its workflow, inputs, steps and trace.
-#[derive(Debug)]
-pub struct Side<'a> {
-    pub id: &'a str,
-    pub run: &'a Run,
-    pub trace: &'a [TraceEntry],
-}
-
-/// `workflows.diff`: two runs side by side: what changed in the workflow, its inputs, and each step (state, agent,
-/// tries, cost, its prompt's first change, its output).
-#[allow(clippy::many_single_char_names)] // a and b are the two runs, as the command names them
-pub fn diff(a: &Side<'_>, b: &Side<'_>) -> Value {
+/// What changed between two workflows, field by field.
+fn spec_diff(sa: &WorkflowSpec, sb: &WorkflowSpec) -> Vec<String> {
     let mut spec_changes: Vec<String> = Vec::new();
-    let (sa, sb) = (&a.run.spec, &b.run.spec);
     for name in sa.tasks.keys().chain(sb.tasks.keys()).collect::<BTreeSet<_>>() {
         match (sa.tasks.get(name), sb.tasks.get(name)) {
             (Some(_), None) => spec_changes.push(format!("{name}: removed")),
@@ -632,6 +841,54 @@ pub fn diff(a: &Side<'_>, b: &Side<'_>) -> Value {
             spec_changes.push(format!("{k}: {p} → {q}"));
         }
     }
+    spec_changes
+}
+
+/// The steps that fanned out differently in `a` and `b`, a line each; the node ids they cover.
+fn fan_diff(a: &Run, b: &Run, lines: &mut Vec<String>, steps: &mut Vec<Value>) -> BTreeSet<String> {
+    // a step that fanned out differently (no items in one, two runs in the other) is one line, not a node "not in it"
+    // per side (a real diff: `fix: skipped → not in it`, `fix[1]: not in it → done`)
+    let nodes_of = |r: &Run, step: &str| -> Vec<String> {
+        r.nodes
+            .iter()
+            .filter(|n| n.step == step && !(n.fanout && r.nodes.iter().any(|m| m.step == step && !m.fanout)))
+            .map(|n| n.id.clone())
+            .collect()
+    };
+    let mut fanned: BTreeSet<String> = BTreeSet::new();
+    for step in a.spec.tasks.keys().filter(|k| b.spec.tasks.contains_key(*k)) {
+        let (na, nb) = (nodes_of(a, step), nodes_of(b, step));
+        if na == nb {
+            continue;
+        }
+        let say = |r: &Run, ns: &[String]| match ns {
+            [one] if r.runs[one].state == StepState::Skipped => format!("skipped ({})", r.runs[one].why),
+            _ => {
+                let each: Vec<String> = ns.iter().map(|id| format!("{id} {}", state_word(r.runs[id].state))).collect();
+                format!("{} run{} ({})", ns.len(), if ns.len() == 1 { "" } else { "s" }, each.join(", "))
+            }
+        };
+        lines.push(format!("{step}: {} → {}", say(a, &na), say(b, &nb)));
+        steps.push(json!({ "id": step, "a": say(a, &na), "b": say(b, &nb), "changes": ["fanned out differently"] }));
+        fanned.extend(na.into_iter().chain(nb));
+    }
+    fanned
+}
+
+/// What a run is for a diff: its workflow, inputs, steps and trace.
+#[derive(Debug)]
+pub struct Side<'a> {
+    pub id: &'a str,
+    pub run: &'a Run,
+    pub trace: &'a [TraceEntry],
+}
+
+/// `workflows.diff`: two runs side by side: what changed in the workflow, its inputs, and each step (state, agent,
+/// tries, cost, its prompt's first change, its output).
+#[allow(clippy::many_single_char_names)] // a and b are the two runs, as the command names them
+pub fn diff(a: &Side<'_>, b: &Side<'_>) -> Value {
+    let (sa, sb) = (&a.run.spec, &b.run.spec);
+    let spec_changes = spec_diff(sa, sb);
     let mut input_changes = Vec::new();
     for k in a.run.inputs.keys().chain(b.run.inputs.keys()).collect::<BTreeSet<_>>() {
         let (p, q) = (a.run.inputs.get(k).unwrap_or(&Value::Null), b.run.inputs.get(k).unwrap_or(&Value::Null));
@@ -643,8 +900,9 @@ pub fn diff(a: &Side<'_>, b: &Side<'_>) -> Value {
     let ids: BTreeSet<&String> = a.run.runs.keys().chain(b.run.runs.keys()).collect();
     let mut steps = Vec::new();
     let mut lines = Vec::new();
+    let fanned = fan_diff(a.run, b.run, &mut lines, &mut steps);
     let empty = NodeRun::default();
-    for id in ids {
+    for id in ids.into_iter().filter(|id| !fanned.contains(*id)) {
         let (x, y) = (a.run.runs.get(id), b.run.runs.get(id));
         let (rx, ry) = (x.unwrap_or(&empty), y.unwrap_or(&empty));
         let mut what: Vec<String> = Vec::new();

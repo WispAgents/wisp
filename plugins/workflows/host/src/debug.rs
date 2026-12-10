@@ -8,6 +8,8 @@ use std::sync::Arc;
 use serde_json::{Value, json};
 use tokio::sync::oneshot;
 use wisp_kernel::{Call, Ctx, Result, WireError};
+use wisp_runtime_api::SessionId;
+use wisp_runtime_api::commands as r;
 use wisp_store::{Col, Cond, EntityDef, Query, Row, Store};
 use wisp_workflows_api::{DiffArgs, ExportArgs, ReplayArgs, RerunArgs, RunArgs, Started, StepArgs, TestArgs, WorkflowSpec};
 use wisp_workflows_core::debug as d;
@@ -218,8 +220,23 @@ fn bad(why: String) -> WireError {
 
 pub(crate) async fn why(ctx: &Ctx, call: &Call, st: &State, a: StepArgs) -> Result<Value> {
     let l = load(ctx, call, st, &a.id).await?;
-    let body = d::why(&l.run, a.step.as_deref().unwrap_or(""), &l.trace).map_err(bad)?;
+    let mut body = d::why(&l.run, a.step.as_deref().unwrap_or(""), &l.trace).map_err(bad)?;
+    d::with_asks(&mut body, &asks(ctx, call, &l.run).await);
     Ok(head(&l, body))
+}
+
+/// What each running step's task asks you now (a permission prompt, a question), by node.
+async fn asks(ctx: &Ctx, call: &Call, run: &Run) -> BTreeMap<String, String> {
+    let mut out = BTreeMap::new();
+    for n in &run.nodes {
+        let x = &run.runs[&n.id];
+        let (wisp_workflows_api::StepState::Running, Some(task)) = (x.state, &x.task) else { continue };
+        let Ok(t) = ctx.run::<r::Get>(call, r::IdArgs { id: SessionId(task.clone()) }).await else { continue };
+        if let Some(q) = t.ext.get("wisp.runtime").and_then(|v| v.get("ask")).and_then(|a| a.get("question")).and_then(Value::as_str) {
+            out.insert(n.id.clone(), q.to_owned());
+        }
+    }
+    out
 }
 
 pub(crate) async fn inspect(ctx: &Ctx, call: &Call, st: &State, a: StepArgs) -> Result<Value> {
@@ -230,7 +247,7 @@ pub(crate) async fn inspect(ctx: &Ctx, call: &Call, st: &State, a: StepArgs) -> 
 
 pub(crate) async fn timeline(ctx: &Ctx, call: &Call, st: &State, id: &str) -> Result<Value> {
     let l = load(ctx, call, st, id).await?;
-    Ok(head(&l, d::timeline(&l.run, l.started_at, l.ended_at)))
+    Ok(head(&l, d::timeline(&l.run, &l.trace, l.started_at, l.ended_at)))
 }
 
 /// The workflow a replay or a test reads: written now, else a saved one by name.

@@ -269,6 +269,9 @@ pub async fn generated(c: &Client, cat: &Catalogue, words: &[String], argv: &[St
         say(&verbs::help_verb(v));
         return Ok(Some(0));
     }
+    // a JSON flag given as `@file` reads the file (`wisp workflows test --spec @flow.json`: it was refused as the text
+    // "@flow.json"; ADR-0202, a real run)
+    let Ok(rest) = json_files(&v.spec, rest).map_err(|e| eprintln!("  ✗ {e}")) else { return Ok(Some(USAGE_EXIT)) };
     let mut args = match verbs::build(v, &rest) {
         Ok(a) => a,
         Err(u) => {
@@ -568,6 +571,41 @@ pub fn help_alone(words: &[String]) -> i32 {
         }
     }
     0
+}
+
+/// Every JSON-typed flag whose value is `@<file>`: the file's text instead (`@@x` is the text `@x`).
+fn json_files(spec: &wisp_cli_core::decl::ArgSpec, rest: Vec<String>) -> std::result::Result<Vec<String>, String> {
+    let json_flag = |flag: &str| spec.field(flag).is_some_and(|f| f.kind == wisp_cli_core::decl::Kind::Json);
+    let read = |flag: &str, v: &str| -> std::result::Result<String, String> {
+        if let Some(t) = v.strip_prefix("@@") {
+            return Ok(format!("@{t}"));
+        }
+        let path = &v[1..];
+        std::fs::read_to_string(path).map(|t| t.trim().to_owned()).map_err(|e| format!("--{flag} @{path}: {e}"))
+    };
+    let mut out = Vec::with_capacity(rest.len());
+    let mut it = rest.into_iter().peekable();
+    while let Some(w) = it.next() {
+        let Some(flag) = w.strip_prefix("--") else {
+            out.push(w);
+            continue;
+        };
+        if let Some((name, v)) = flag.split_once('=') {
+            if v.starts_with('@') && json_flag(name) {
+                out.push(format!("--{name}={}", read(name, v)?));
+                continue;
+            }
+            out.push(w);
+            continue;
+        }
+        let takes = json_flag(flag) && it.peek().is_some_and(|n| n.starts_with('@'));
+        let name = flag.to_owned();
+        out.push(w);
+        if takes && let Some(v) = it.next() {
+            out.push(read(&name, &v)?);
+        }
+    }
+    Ok(out)
 }
 
 #[cfg(test)]

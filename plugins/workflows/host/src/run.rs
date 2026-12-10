@@ -1085,8 +1085,14 @@ pub(crate) async fn start_with(ctx: &Ctx, call: &Call, st: &Arc<State>, a: RunAr
     // (a held task without its `runs[].held`, an agent's run with no owner) and took it for a plain task (workflows QA
     // round 11)
     write_view(ctx, call, st, &rc, view(&run, &rc, "running", &[], None, &BTreeMap::new())).await;
+    // what it reads that it can't get, said as it starts (ADR-0202: a fan-out over a step with no output schema made
+    // nothing, and the run ended done)
+    let warnings = wisp_workflows_core::debug::lint(&run.spec);
     ctx.spawn(drive(ctx.clone(), st.clone(), st.ended.subscribe(), rx, rc, run));
-    let said = started_words(&name, total, &id, held, a.notify);
+    let mut said = started_words(&name, total, &id, held, a.notify);
+    if !warnings.is_empty() {
+        said = format!("{said} Heads-up: {}.", warnings.join("; "));
+    }
     Ok(Started { id, said })
 }
 
