@@ -51,7 +51,10 @@
     :root[data-platform='ios'] [data-kit='nav-item'][data-selected] [data-kit='nav-pill'] { background: color-mix(in srgb, var(--primary) 16%, transparent); }
     :root[data-platform='ios'] [data-kit='nav-item']:focus-visible { outline: none; }
     :root[data-platform='ios'] [data-kit='nav-item']:focus-visible [data-kit='nav-pill'] { outline: var(--size-ring) solid var(--primary); outline-offset: var(--space-1); }
-    :root[data-platform='ios'] [data-kit='nav-label'] { max-width: var(--nav-rail-w); padding: var(--space-0) var(--space-1); }
+    /* the sidebar shows each title (the phone's tab bar keeps it for VoiceOver only, ios.css) */
+    :root[data-platform='ios'] [data-kit='nav-label'] {
+      position: static; max-width: var(--nav-rail-w); padding: var(--space-0) var(--space-1); clip-path: none;
+    }
   }
 
   @media (min-width: 600px) and (min-height: 480px) {

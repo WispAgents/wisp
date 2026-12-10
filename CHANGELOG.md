@@ -5,6 +5,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Changed
+
+- **A slimmer bottom bar in the phone apps.** Tasks, Crew, Stuff and Computers are icons only now: Android's bar is
+  64 dp (was 80), the iPhone's tab bar 44 pt (was 49). Screen readers still read each name, and the Android rail and
+  the iPad sidebar keep their labels.
+
 ### Fixed
 
 - **A follow-up no longer throws the conversation to the top.** Sending one hid the task's earlier turns, leaving the

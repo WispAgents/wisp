@@ -6,7 +6,7 @@
     --tap-min: 44px; /* HIG Accessibility › Buttons and controls: hit targets at least 44 × 44 pt */
     --bar-h: 44px; /* UIKit UINavigationBar: standard height 44 pt */
     --bar-h-large: 96px; /* UIKit UINavigationBar with prefersLargeTitles: 44 pt bar + 52 pt large title */
-    --nav-h: 49px; /* UIKit UITabBar: 49 pt above the home indicator (safe-bottom) */
+    --nav-h: 44px; /* UITabBar compact (glyph only, owner 2026-12-10): 44 pt above the home indicator (safe-bottom) */
     --nav-rail-w: 80px; /* iPad: the sidebar's icon form, glyphs over their titles (owner 2026-12-06, option B: UISplitViewController's 320 pt column left the task about 490 pt in landscape); iPadOS 18's sidebar collapsed to its tabs */
     --rail-pill-w: 56px; /* iPad icon sidebar: the selected destination's capsule, 56 pt wide (iPadOS 18 tab bar: a capsule behind the selected tab) */
     --rail-pill-h: 32px; /* iPad icon sidebar: the capsule 32 pt tall around the 25 pt glyph */
@@ -60,7 +60,6 @@
     --tab-icon: 25px; /* UITabBarItem: compact glyph about 25 × 25 pt (SF Symbols in the tab bar) */
     --type-tab: 500 10px/12px var(--font-ui); /* UITabBar item title: SF 10 pt medium */
     --tab-gap: 2px; /* UITabBar: about 2 pt between the glyph and its title */
-    --tab-pad-top: 7px; /* UITabBar: the glyph sits about 7 pt below the bar top on iPhone */
     --bar-pad: 8px; /* UINavigationBar: bar button items 8 pt from the layout margin (16 pt edge with the 8 pt button padding) */
     --bar-button-gap: 6px; /* UINavigationBar: about 6 pt between trailing bar button items */
     --large-title-pad-bottom: 8px; /* UINavigationBar large title: 8 pt below the baseline box */

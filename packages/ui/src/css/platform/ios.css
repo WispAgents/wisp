@@ -53,8 +53,9 @@
   :root[data-platform='ios'] [data-kit='frame'][data-pushed] > [data-kit='frame-nav'] { display: none; }
   :root[data-platform='ios'] [data-kit='frame'][data-pushed] > [data-kit='frame-body'] { padding-bottom: var(--safe-bottom); }
 
-  /* NavigationBar (step 3): the tab bar, 49 pt over the home indicator, glyph over a 10 pt title; the
-     selected tab in the tint with its filled glyph, the others in system gray */
+  /* NavigationBar (step 3): the tab bar, glyphs only (owner 2026-12-10: the icons are enough, a slimmer bar): 44 pt over
+     the home indicator, each glyph centred; the selected tab in the tint with its filled glyph, the others in system gray.
+     The title stays for VoiceOver and shows in the iPad sidebar (ios-tablet.css) */
   :root[data-platform='ios'] [data-kit='nav-bar'] {
     display: flex;
     align-items: stretch;
@@ -69,9 +70,9 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    justify-content: flex-start;
+    justify-content: center;
     gap: var(--tab-gap);
-    padding: var(--tab-pad-top) var(--space-1) var(--space-0);
+    padding: var(--space-0) var(--space-1);
     border: 0;
     background: transparent;
     color: var(--tab-inactive);
@@ -86,7 +87,7 @@
   :root[data-platform='ios'] [data-kit='nav-item']:focus-visible { outline: var(--size-ring) solid var(--primary); outline-offset: calc(var(--space-1) * -1); }
   :root[data-platform='ios'] [data-kit='nav-pill'] { position: relative; flex: none; display: grid; place-items: center; }
   :root[data-platform='ios'] [data-kit='nav-pill'] > [data-kit='icon'] { width: var(--tab-icon); height: var(--tab-icon); }
-  :root[data-platform='ios'] [data-kit='nav-label'] { max-width: 100%; }
+  :root[data-platform='ios'] [data-kit='nav-label'] { position: absolute; clip-path: inset(50%); }
   /* the tab bar badge: a red capsule at the glyph's top end, caption 2 */
   :root[data-platform='ios'] [data-kit='nav-badge'] {
     position: absolute;

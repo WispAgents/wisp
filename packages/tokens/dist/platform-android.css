@@ -7,7 +7,7 @@
     --bar-h: 64px; /* M3 Top app bar › Specs: small top app bar container height 64 dp */
     --bar-h-land: 48px; /* Material Components: ?attr/actionBarSize is 48 dp on a phone in landscape (abc_action_bar_default_height_material, values-land); the top app bar in the compact height class */
     --bar-h-large: 112px; /* M3 Top app bar › Specs: medium top app bar container height 112 dp */
-    --nav-h: 80px; /* M3 Navigation bar › Specs: container height 80 dp */
+    --nav-h: 64px; /* M3 Expressive short navigation bar: container height 64 dp (icon only, owner 2026-12-10) */
     --nav-rail-w: 80px; /* M3 Navigation rail › Specs: container width 80 dp */
     --fab: 56px; /* M3 FAB › Specs: FAB container 56 × 56 dp */
     --fab-ext-h: 56px; /* M3 Extended FAB › Specs: container height 56 dp */
@@ -91,8 +91,6 @@
     --nav-pill-h: 32px; /* M3 Navigation bar › Specs: active indicator 64 × 32 dp */
     --rail-pill-w: 56px; /* M3 Navigation rail › Specs: active indicator 56 × 32 dp */
     --nav-icon: 24px; /* M3 Navigation bar › Specs: icon 24 dp */
-    --nav-pad-top: 12px; /* M3 Navigation bar › Specs: 12 dp from the top to the indicator */
-    --nav-pad-bottom: 16px; /* M3 Navigation bar › Specs: 16 dp from the label to the bottom */
     --nav-gap: 4px; /* M3 Navigation bar › Specs: 4 dp between the indicator and the label */
     --rail-gap: 12px; /* M3 Navigation rail › Specs: 12 dp between destinations */
     --rail-pad-top: 44px; /* M3 Navigation rail › Specs: destinations start 44 dp from the top (no menu or FAB) */
