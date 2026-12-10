@@ -127,16 +127,56 @@ export function notaryKey(env = process.env) {
 }
 
 // notarytool exits 0 on a rejected submission too, so the verdict is read from its JSON; a rejection prints
-// Apple's log (which file, which rule) before failing.
-export function notarize(file, key, { exec = execFileSync } = {}) {
+// Apple's log (which file, which rule) before failing. Apple takes up to 45 minutes to answer, and a runner that
+// drops off the network for a moment during that wait must not throw the whole build away (alpha.36's Mac job
+// died 70 minutes in on one failed status poll), so the upload and the wait are separate calls, each tried again
+// on a failure: a second wait on the same submission id costs nothing, and Apple never sees a second upload.
+export function notarize(file, key, { exec = execFileSync, pause = sleep, tries = 5 } = {}) {
   const auth = ['--key', key.path, '--key-id', key.id, '--issuer', key.issuer];
-  const out = exec('xcrun', ['notarytool', 'submit', file, ...auth, '--wait', '--timeout', '45m', '--output-format', 'json'], { encoding: 'utf8' });
-  const result = JSON.parse(out);
+  const name = path.basename(file);
+  const submitted = JSON.parse(again(tries, pause, `uploading ${name}`, () =>
+    exec('xcrun', ['notarytool', 'submit', file, ...auth, '--output-format', 'json'], { encoding: 'utf8' })));
+  if (!submitted.id) throw new Error(`notarytool gave no submission id for ${name}: ${submitted.message ?? ''}`);
+  const result = JSON.parse(again(tries, pause, `waiting on ${name} (${submitted.id})`, () =>
+    verdict(() => exec('xcrun', ['notarytool', 'wait', submitted.id, ...auth, '--timeout', '45m', '--output-format', 'json'], { encoding: 'utf8' }))));
   if (result.status !== 'Accepted') {
-    if (result.id) exec('xcrun', ['notarytool', 'log', result.id, ...auth], { stdio: 'inherit' });
-    throw new Error(`notarization of ${path.basename(file)} ended ${result.status}: ${result.message ?? ''}`);
+    exec('xcrun', ['notarytool', 'log', submitted.id, ...auth], { stdio: 'inherit' });
+    throw new Error(`notarization of ${name} ended ${result.status}: ${result.message ?? ''}`);
   }
-  console.log(`notarized ${path.basename(file)} (${result.id})`);
+  console.log(`notarized ${name} (${submitted.id})`);
+}
+
+// Runs `call` until it returns, up to `tries` times, pausing 30 s, 60 s, ... between them; the last error stands.
+function again(tries, pause, what, call) {
+  for (let i = 1; ; i++) {
+    try {
+      return call();
+    } catch (err) {
+      if (i >= tries) throw err;
+      console.warn(`${what} failed (try ${i} of ${tries}), trying again: ${String(err instanceof Error ? err.message : err).split('\n')[0]}`);
+      pause(30_000 * i);
+    }
+  }
+}
+
+// A wait that exits non-zero but printed Apple's verdict (a rejection) is an answer, not a dropped connection,
+// so it is not tried again.
+function verdict(call) {
+  try {
+    return call();
+  } catch (err) {
+    const out = err && typeof err === 'object' && 'stdout' in err ? String(err.stdout ?? '') : '';
+    try {
+      if (JSON.parse(out).status) return out;
+    } catch {
+      // no JSON verdict: a network or tool failure, tried again
+    }
+    throw err;
+  }
+}
+
+function sleep(ms) {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 }
 
 export function dirBytes(dir) {
