@@ -184,7 +184,7 @@ async fn wait_up(ctx: &Ctx, call: &Call, machine: &str) -> Result<String> {
 /// way (the link keeps it and sends it after the next welcome), and "offline" (`retry: true`) when the link is down.
 /// Either way the sandbox is waited for as at its start ([`wait_up`]: woken, connected, or failed at once with its
 /// reason) and the command asked again under the **same** mid, over the link: the sandbox's wisp runs one mid once.
-async fn route_up<C: Command>(ctx: &Ctx, call: &Call, machine: &str, args: C::Args) -> Result<C::Out> {
+pub(crate) async fn route_up<C: Command>(ctx: &Ctx, call: &Call, machine: &str, args: C::Args) -> Result<C::Out> {
     let clock = ctx.clock()?;
     let until = deadline(ctx)?;
     let (args, mid) = (calls::to_args::<C>(args)?, format!("sbx-{}", wisp_kernel::ids::uuid7()));
@@ -431,8 +431,14 @@ pub(crate) type MadeFn = dyn Fn(&str, &str) -> bool + Send + Sync;
 
 /// [`launch`], saying each [`Step`] as it gets there, and the box once it's made.
 pub(crate) async fn launch_with(ctx: &Ctx, call: &Call, a: &api::LaunchArgs, step: &StepFn, made_fn: &MadeFn) -> Result<api::Launched> {
-    let agent = a.agent.clone().unwrap_or_default();
-    let at = pick(ctx, call, a.destination.as_deref()).await?;
+    // ADR-0202: a kept task reopening, on its own harness and where its sandbox ran
+    let reopen = match a.reopen.as_deref().filter(|r| !r.trim().is_empty()) {
+        Some(id) => Some(crate::kept::reopening(ctx, call, id).await?),
+        None => None,
+    };
+    let agent = reopen.as_ref().map_or_else(|| a.agent.clone().unwrap_or_default(), |r| r.task.session.agent.clone());
+    let destination = a.destination.clone().or_else(|| reopen.as_ref().map(|r| r.meta.destination.clone()).filter(|d| !d.is_empty()));
+    let at = pick(ctx, call, destination.as_deref()).await?;
     core::may_start(&agent, &logins(ctx, call, &at).await?).map_err(WireError::invalid)?;
     let mode = match &a.mode {
         Some(m) => Some(
@@ -441,9 +447,10 @@ pub(crate) async fn launch_with(ctx: &Ctx, call: &Call, a: &api::LaunchArgs, ste
         ),
         None => None,
     };
-    let name = a
-        .title
-        .clone()
+    let name = reopen
+        .as_ref()
+        .map(|r| r.task.session.title.clone())
+        .or_else(|| a.title.clone())
         .filter(|t| !t.trim().is_empty())
         .unwrap_or_else(|| a.prompt.lines().next().unwrap_or("task").chars().take(40).collect());
     let pending = Owner::Pending { pending: now(ctx) };
@@ -470,9 +477,14 @@ pub(crate) async fn launch_with(ctx: &Ctx, call: &Call, a: &api::LaunchArgs, ste
             }
         }
     };
-    let ((), booted) = futures::join!(prepare(ctx, call, a.cwd.as_deref(), &key), boot);
+    // a reopen's work is kept here already: nothing to pack
+    let project = if reopen.is_some() { None } else { a.cwd.as_deref() };
+    let ((), booted) = futures::join!(prepare(ctx, call, project, &key), boot);
     let (machine, sandbox, peer) = booted?;
     step(Step::Copy).await;
+    if let Some(r) = reopen {
+        return reopen_in(ctx, call, a, step, &r, (machine, sandbox, peer)).await;
+    }
     let (cwd, setup) = match seed(ctx, call, &machine, a.cwd.as_deref(), false, Some(key)).await {
         Ok(c) => c,
         Err(e) => {
@@ -505,6 +517,38 @@ pub(crate) async fn launch_with(ctx: &Ctx, call: &Call, a: &api::LaunchArgs, ste
     let task = made.id.0;
     set_owner(ctx, call, &machine, &Owner::Task { task: format!("{peer}:{task}") }).await?;
     Ok(api::Launched { machine, peer, task, sandbox, setup })
+}
+
+/// A reopen's new sandbox, up: the kept work and the task in, the follow-up sent there, then the task's copy here goes.
+/// A failure drops the new sandbox; the copy here stays kept, so the launch can be tried again.
+async fn reopen_in(
+    ctx: &Ctx,
+    call: &Call,
+    a: &api::LaunchArgs,
+    step: &StepFn,
+    r: &crate::kept::Reopen,
+    (machine, sandbox, peer): (String, String, String),
+) -> Result<api::Launched> {
+    let id = r.task.session.id.0.clone();
+    let chunked = held(ctx, call).await.iter().any(|h| h.machine == machine && !h.destination.is_empty());
+    let started = async {
+        let (cwd, setup) = crate::kept::seed_and_restore(ctx, call, &machine, r, chunked).await?;
+        note_cwd(ctx, call, &machine, &cwd).await;
+        step(Step::Start).await;
+        let f = rt::FollowUpArgs { id: id.as_str().into(), text: a.prompt.clone(), ..rt::FollowUpArgs::default() };
+        route_up::<rt::FollowUp>(ctx, call, &machine, f).await?;
+        Ok::<_, WireError>(setup)
+    };
+    let setup = match started.await {
+        Ok(s) => s,
+        Err(e) => {
+            drop_one(ctx, call, &machine, &sandbox).await;
+            return Err(e);
+        }
+    };
+    set_owner(ctx, call, &machine, &Owner::Task { task: format!("{peer}:{id}") }).await?;
+    crate::kept::forget_here(ctx, call, &id, &r.dir).await;
+    Ok(api::Launched { machine, peer, task: id, sandbox, setup })
 }
 
 /// Deletes one on the grid (or its own destination: ADR-0192), then its machine here. One that can't be deleted is

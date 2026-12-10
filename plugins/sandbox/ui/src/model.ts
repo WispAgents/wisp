@@ -8,6 +8,19 @@ export function sandboxPrompt(text: string): string | null {
   return (m[1] ?? '').trim();
 }
 
+/** A task's list row, as much as a reopen reads of it. */
+export interface KeptRow {
+  readonly title?: string;
+  readonly summary?: { readonly sandboxKept?: unknown };
+}
+
+/** What a reply on `task` (an entity key) reopens (ADR-0202): the launch's args when it's a task kept on this wisp
+ *  (`home`) from its deleted sandbox (its row says `sandboxKept`) and something was typed, else undefined. */
+export function reopenOf(home: string, task: string, row: KeptRow | undefined, text: string): { reopen: string; title?: string } | undefined {
+  if (!text.trim() || !task.startsWith(`${home}:`) || row?.summary?.sandboxKept !== true) return undefined;
+  return { reopen: task.slice(home.length + 1), ...(row.title ? { title: row.title } : {}) };
+}
+
 /** A sandbox's owner (wisp-sandbox-core `Owner`), as stored on its machine. */
 export type Owner =
   | { readonly task: string }

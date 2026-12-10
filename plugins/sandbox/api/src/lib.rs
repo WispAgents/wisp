@@ -14,6 +14,13 @@ pub const PLUGIN_ID: &str = "wisp.sandbox";
 pub const BYOC_SETTING: &str = "sandbox.byoc";
 /// The destination a sandbox goes to when none is named.
 pub const DEFAULT_SETTING: &str = "sandbox.defaultDestination";
+/// A sandbox task is kept here when its sandbox goes, and a follow-up reopens it in a new one (ADR-0202). Off: the
+/// task goes with its sandbox, as before.
+pub const KEEP_SETTING: &str = "sandbox.keepTasks";
+/// The task's slot this plugin writes: `kept` once its sandbox went and it's kept here (ADR-0202).
+pub const EXT: &str = "wisp.sandbox";
+/// A follow-up on a kept task, refused by `BeforeFollowUp` because it reopens in a new sandbox instead (its `then`).
+pub const REOPEN_CODE: &str = "sandbox_reopen";
 
 /// `/sandbox <prompt>` in New task: the task runs in a sandbox of its own.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, ts_rs::TS)]
@@ -48,6 +55,12 @@ pub struct LaunchArgs {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub destination: Option<String>,
+    // ADR-0202, additive (2026-12-10)
+    /// a kept task (its id here) to reopen: a new sandbox gets its kept work and the task, then `prompt` as its
+    /// follow-up; `cwd`, `agent`, `title` and `goal` are the task's own
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub reopen: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -218,6 +231,58 @@ pub struct DropArgs {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub destination: Option<String>,
+}
+
+/// `sandbox.keep` (inside a sandbox): a task and its folder's work, packed under `~/.sandbox/outgoing/<key>/` for the
+/// computer that keeps it (ADR-0202): `task` (`runtime.pack`), `bundle` (the commits no remote has), `patch` (what
+/// isn't committed, new files too).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+pub struct KeepArgs {
+    /// the task there (its bare id)
+    pub task: String,
+}
+
+/// What `sandbox.keep` packed, and how its folder's work goes back into a new sandbox (a seed's fields).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Kept {
+    pub key: String,
+    /// the project's name (`~/code/<name>`)
+    pub name: String,
+    pub head: String,
+    #[serde(default)]
+    pub branch: String,
+    #[serde(default)]
+    pub origin: String,
+    #[serde(default)]
+    pub author_name: String,
+    #[serde(default)]
+    pub author_email: String,
+    /// the bundle holds only what no remote has (a seed clones the origin first)
+    #[serde(default)]
+    pub thin: bool,
+}
+
+/// `sandbox.restore` (inside a sandbox): the task uploaded as part `task` under `key`, unpacked here in `cwd`, its
+/// harness's conversation put back.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+pub struct RestoreArgs {
+    pub key: String,
+    pub cwd: String,
+    /// it came in chunks (a destination of the user's own, ADR-0192 §3.4): how many, and the whole's SHA-256
+    #[serde(default, skip_serializing_if = "is_zero")]
+    #[ts(as = "Option<u32>", optional)]
+    pub parts: u32,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[ts(as = "Option<String>", optional)]
+    pub sha256: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Restored {
+    pub id: String,
+    /// its harness took the conversation back (else the next run hears the hand-off note)
+    pub resumes: bool,
 }
 
 /// A sandbox's owner, once it's known (a crew job's sandbox, owned by the job's task once it exists).
@@ -590,6 +655,8 @@ command!(Own = "sandbox.own" : OwnArgs => Empty; typed);
 command!(PatchCmd = "sandbox.patch" : PatchArgs => Patch, ro; typed);
 command!(Rebase = "sandbox.rebase" : RebaseArgs => Empty; typed);
 command!(Bring = "sandbox.bring" : BringArgs => Brought; typed);
+command!(Keep = "sandbox.keep" : KeepArgs => Kept; typed);
+command!(Restore = "sandbox.restore" : RestoreArgs => Restored; typed);
 command!(InfoCmd = "sandbox.info" : Empty => Info, ro; typed);
 command!(OfTask = "sandbox.ofTask" : OfTaskArgs => TaskSandboxes, ro; typed);
 // typed: it takes nothing, so `wisp sandbox claude begin --x` is a usage error, not a 30 s sign-in run with --x as a field

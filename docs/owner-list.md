@@ -166,3 +166,9 @@ Push, CI green on every OS, merge PR #756, release through release.yml, install 
 | # | Point | Status |
 |---|---|---|
 | 1 | After Remove, Free up space should show it's working and how many folders are left; three options to pick from | in PR: option C (the row expands into its folder list, ticked off as they go, *n to go · size left*, then *Freed …*), ADR-0200 |
+
+## Sandbox tasks kept on Done, 2026-12-10
+
+| # | Point | Status |
+|---|---|---|
+| 1 | Marking a sandbox task done deletes it with its sandbox: save it in the db, and on reopen recreate the sandbox and the session | in PR: ADR-0202, `sandbox.keepTasks` (off by default). The task, its transcript and the harness's conversation log are saved here before the drop, plus the unpushed work (thin bundle and patch). A reply reopens it in a new sandbox. The conversation resumes exactly (Claude, Codex); other harnesses get the hand-off note (owner's pick) |

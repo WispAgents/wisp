@@ -1,6 +1,6 @@
 // ADR-0047: `/sandbox …` in New task, and a sandbox's owner said in words.
 import { expect, test } from 'vitest';
-import { codexEnded, codexFlow, envKeyProblem, liveList, ownerTask, ownerWords, sandboxPrompt, type Listed } from '../src/model.ts';
+import { codexEnded, codexFlow, envKeyProblem, liveList, ownerTask, ownerWords, reopenOf, sandboxPrompt, type Listed } from '../src/model.ts';
 
 const say = (k: string, v?: Readonly<Record<string, string | number>>): string => (v ? `${k}(${Object.values(v).join(',')})` : k);
 
@@ -60,4 +60,15 @@ test('codex_signing_in_there_is_waiting_until_its_page_comes_then_done_or_failed
   expect(codexFlow({ state: 'done' })).toEqual({ state: 'done' });
   expect(codexFlow({ state: 'failed', error: 'no' })).toEqual({ state: 'failed', error: 'no' });
   expect([codexEnded({ state: 'starting' }), codexEnded({ state: 'done' }), codexEnded({ state: 'failed', error: '' })]).toEqual([false, true, true]);
+});
+
+// ADR-0202: a reply on a task kept from its deleted sandbox reopens it; any other reply goes as it is.
+test('a_reply_on_a_kept_task_reopens_it_and_no_other_does', () => {
+  const kept = { title: 'fix the add bug', summary: { sandboxKept: true } };
+  expect(reopenOf('local', 'local:t1', kept, 'and the tests')).toEqual({ reopen: 't1', title: 'fix the add bug' });
+  expect(reopenOf('local', 'local:t1', kept, '   ')).toBeUndefined();
+  expect(reopenOf('local', 'local:t1', { title: 'x', summary: {} }, 'go')).toBeUndefined();
+  expect(reopenOf('local', 'local:t1', undefined, 'go')).toBeUndefined();
+  // a task on another computer is that computer's to reopen
+  expect(reopenOf('local', 'box1:t1', kept, 'go')).toBeUndefined();
 });

@@ -293,6 +293,17 @@
         "title": "Fork the task from a turn"
       },
       {
+        "id": "runtime.pack",
+        "title": "A whole task as one value (its turns, events and the harness's conversation log), to go to another wisp",
+        "readOnly": true,
+        "uiOnly": "wisp's own plumbing between two wisps (ADR-0202: a sandbox task kept, then reopened); an agent reads its task with wisp_session"
+      },
+      {
+        "id": "runtime.unpack",
+        "title": "A packed task written here under its own id, its conversation log given back to its harness",
+        "uiOnly": "wisp's own plumbing between two wisps (ADR-0202): only wisp.sandbox writes a kept task here or into a new sandbox"
+      },
+      {
         "id": "runtime.trial",
         "title": "Try it two ways: run a task twice on one harness with one setting changed"
       },

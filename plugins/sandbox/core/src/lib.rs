@@ -330,7 +330,8 @@ pub const SEED_ROUTE: &str = "/sandbox/seed";
 pub fn upload_name(key: &str, part: &str) -> Option<String> {
     let k: String = key.chars().map(|c| if c.is_ascii_alphanumeric() || matches!(c, '_' | '-') { c } else { '-' }).take(80).collect();
     let k = if k.trim_matches('-').is_empty() { "seed".to_owned() } else { k };
-    matches!(part, "bundle" | "patch").then(|| format!("{k}.{part}"))
+    // `task`: a kept task going into a new sandbox (ADR-0202)
+    matches!(part, "bundle" | "patch" | "task").then(|| format!("{k}.{part}"))
 }
 
 /// The most chunks one part may come in: 256 MB in 1 MB chunks, with room (ADR-0192 §3.4).
@@ -539,6 +540,50 @@ fn token_read(out: &str) -> Option<(String, bool)> {
         tok.push(c);
     }
     (tok.len() > 30).then_some((tok, ended))
+}
+
+// ADR-0202: a sandbox task kept here when its sandbox goes, reopened in a new one by a follow-up.
+
+/// The parts `sandbox.keep` packs, each a file under `~/.sandbox/outgoing/<key>/` there and `<plugin>/kept/<task>/` here.
+pub const KEPT_PARTS: [&str; 3] = ["task", "bundle", "patch"];
+
+/// A kept part's file name: one of [`KEPT_PARTS`], else none (a route's part never names a path).
+pub fn kept_part(part: &str) -> Option<&'static str> {
+    KEPT_PARTS.into_iter().find(|p| *p == part)
+}
+
+/// A key or task id as a folder name: letters, digits, `-` and `_` only, never empty.
+pub fn safe_key(key: &str) -> Option<String> {
+    (!key.is_empty() && key.len() <= 96 && key.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'))).then(|| key.to_owned())
+}
+
+/// The `git` args that pack a kept folder's commits into `bundle`: with an origin it has refs of (`thin`), only what no
+/// remote-tracking ref of `origin` reaches (git refuses an empty one: then there's nothing but the head to send);
+/// else HEAD and its branch whole.
+pub fn keep_bundle_args(bundle: &str, branch: &str, thin: bool) -> Vec<String> {
+    let mut b = vec!["bundle".to_owned(), "create".to_owned(), bundle.to_owned(), "HEAD".to_owned()];
+    if !branch.is_empty() {
+        b.push(branch.to_owned());
+    }
+    if thin {
+        b.extend(["--not".to_owned(), "--remotes=origin".to_owned()]);
+    }
+    b
+}
+
+/// Whether git's refusal of a bundle says it would be empty (a remote has every commit already).
+pub fn empty_bundle(said: &str) -> bool {
+    said.contains("empty bundle")
+}
+
+/// The task's `wisp.sandbox` slot says it's kept here (its sandbox went).
+pub fn is_kept(slot: Option<&Value>) -> bool {
+    slot.and_then(|v| v.get("kept")).is_some_and(|k| !k.is_null())
+}
+
+/// The destination a kept task's sandbox ran on (none: the grid), so its reopen goes there again.
+pub fn kept_destination(slot: Option<&Value>) -> Option<String> {
+    slot?.get("kept")?.get("destination")?.as_str().filter(|d| !d.is_empty()).map(str::to_owned)
 }
 
 #[cfg(test)]
@@ -896,5 +941,23 @@ mod tests {
         assert_eq!(setup_token_whole(&wrapped), None, "a wrapped line may go on");
         let whole = format!("{wrapped}\r\n\r\nStore this token securely.");
         assert_eq!(setup_token_whole(&whole).as_deref(), Some("sk-ant-oat01-AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-tail"));
+    }
+
+    #[test]
+    fn a_kept_task_reopens_and_no_other_does() {
+        assert!(is_kept(Some(&json!({ "kept": { "at": 1 } }))));
+        assert!(!is_kept(Some(&json!({ "kept": null }))));
+        assert!(!is_kept(Some(&json!({}))));
+        assert!(!is_kept(None));
+        assert_eq!(kept_destination(Some(&json!({ "kept": { "destination": "aws-work" } }))).as_deref(), Some("aws-work"));
+        assert_eq!(kept_destination(Some(&json!({ "kept": { "destination": "" } }))), None);
+        assert_eq!(kept_part("task"), Some("task"));
+        assert_eq!(kept_part("../etc"), None);
+        assert_eq!(safe_key("keep-01a_b").as_deref(), Some("keep-01a_b"));
+        assert_eq!(safe_key("a/b"), None);
+        assert_eq!(safe_key(""), None);
+        assert_eq!(upload_name("k", "task").as_deref(), Some("k.task"));
+        assert_eq!(keep_bundle_args("b", "main", true), ["bundle", "create", "b", "HEAD", "main", "--not", "--remotes=origin"]);
+        assert_eq!(keep_bundle_args("b", "", false), ["bundle", "create", "b", "HEAD"]);
     }
 }

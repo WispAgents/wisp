@@ -24,6 +24,11 @@
     "machines:call",
     "machines:connect",
     "machines:send",
+    "runtime:get",
+    "runtime:pack",
+    "runtime:unpack",
+    "runtime:delete",
+    "runtime:followUp",
     "proc:exec{bin:git}",
     "proc:exec{bin:sh}",
     "proc:exec{bin:claude}",
@@ -43,6 +48,8 @@
       { "id": "sandbox.seed", "title": "Take a project in (inside a sandbox only)" },
       { "id": "sandbox.patch", "title": "A project's changes since it came in (inside a sandbox only)", "readOnly": true },
       { "id": "sandbox.rebase", "title": "Count a project's changes from the state they last came back at (inside a sandbox only)" },
+      { "id": "sandbox.keep", "title": "Pack a task and its folder's work for the computer that keeps it when this sandbox goes (inside a sandbox only)", "uiOnly": "wisp's own plumbing (ADR-0202): Mark done and Settings → Sandboxes keep a sandbox's task before deleting it" },
+      { "id": "sandbox.restore", "title": "Take a kept task back in, its conversation given back to its harness (inside a sandbox only)", "uiOnly": "wisp's own plumbing (ADR-0202): a follow-up on a kept task reopens it in a new sandbox" },
       { "id": "sandbox.bring", "title": "A delegate's changes in its sandbox, into the lead's folder here" },
       { "id": "sandbox.own", "title": "Name a sandbox's owner once it exists (a crew job's task)" },
       { "id": "sandbox.drop", "title": "Delete the sandboxes of a task, a crew member, or one by its machine or its sandbox id (an agent: only its own task's)" },
@@ -64,6 +71,7 @@
     ],
     "settings": [
       { "key": "sandbox.byoc", "type": "bool", "default": false, "title": "Sandboxes on your own accounts: Docker on this computer, or your own cloud (ADR-0192). Off: sandboxes run on your wisp Grid only" },
+      { "key": "sandbox.keepTasks", "type": "bool", "default": false, "title": "Keep a sandbox's task when its sandbox is deleted (Mark done, Settings → Sandboxes): it stays in your list, and a follow-up reopens it in a new sandbox with its work and conversation (ADR-0202)" },
       { "key": "sandbox.defaultDestination", "type": "string", "default": "", "title": "Where a sandbox goes when none is named: one of your destinations, or grid ('': the grid when signed in, else a ready Docker destination)" }
     ]
   }

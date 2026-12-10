@@ -15,7 +15,7 @@ pub fn in_sandbox(env: &dyn Fn(&str) -> Option<String>) -> bool {
     env("WISP_SANDBOX").is_some_and(|v| v == "1")
 }
 
-async fn run(
+pub(crate) async fn run(
     proc: &Proc,
     cwd: &Path,
     bin: &str,
@@ -40,7 +40,7 @@ async fn run(
 }
 
 /// `~/.sandbox/incoming`: uploads waiting for their `sandbox.seed` (ADR-0060).
-fn incoming(home: &Path) -> PathBuf {
+pub(crate) fn incoming(home: &Path) -> PathBuf {
     home.join(".sandbox").join("incoming")
 }
 
@@ -65,7 +65,7 @@ pub async fn receive_chunk(home: &Path, key: &str, part: &str, index: &str, byte
 
 /// A chunked part joined into `<key>.<part>` (its chunks deleted), checked against its SHA-256. `parts == 0`: it came
 /// whole, nothing to join.
-async fn join(home: &Path, key: &str, part: &str, parts: u32, sha: &str) -> Result<()> {
+pub(crate) async fn join(home: &Path, key: &str, part: &str, parts: u32, sha: &str) -> Result<()> {
     use sha2::Digest as _;
     use tokio::io::AsyncWriteExt as _;
     if parts == 0 {
@@ -103,7 +103,7 @@ async fn join(home: &Path, key: &str, part: &str, parts: u32, sha: &str) -> Resu
 
 /// The folder's whole working state (tracked, changed and new files, not ignored ones) as a tree, read through a
 /// scratch index: the folder's own index stays as it was.
-async fn tree_of(proc: &Proc, dir: &Path) -> std::result::Result<String, String> {
+pub(crate) async fn tree_of(proc: &Proc, dir: &Path) -> std::result::Result<String, String> {
     let scratch = std::env::temp_dir().join(format!("wisp-sbx-{}.index", wisp_kernel::ids::uuid7()));
     let s = |v: &[&str]| v.iter().map(|x| (*x).to_owned()).collect::<Vec<_>>();
     let out = async {

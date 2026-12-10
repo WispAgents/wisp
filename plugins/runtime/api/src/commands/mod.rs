@@ -6,12 +6,14 @@ use serde_json::Value;
 use wisp_kernel::Command;
 
 mod more;
+mod pack;
 mod slots;
 mod tasks;
 mod trial;
 mod vendor;
 
 pub use more::*;
+pub use pack::*;
 pub use slots::*;
 pub use tasks::*;
 pub use trial::*;
@@ -177,6 +179,14 @@ command!(Agents = "runtime.agents": AgentsArgs => Vec<AgentStatus>, read_only);
 command!(DefaultModel = "runtime.defaultModel": DefaultModelArgs => Option<String>, read_only);
 command!(Card = "runtime.card": CardArgs => Created);
 command!(Fork = "runtime.fork": ForkArgs => Created);
+command!(
+    /// A whole task as one value, to go to another wisp (ADR-0202).
+    Pack = "runtime.pack": PackArgs => TaskPack, read_only
+);
+command!(
+    /// A packed task written here under its own id (ADR-0202).
+    Unpack = "runtime.unpack": UnpackArgs => Unpacked
+);
 command!(
     /// Try it two ways (F-comp-31): one task twice on one harness, one setting changed, as a linked pair.
     Trial = "runtime.trial": TrialArgs => TrialStarted

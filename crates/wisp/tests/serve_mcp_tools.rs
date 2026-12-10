@@ -1196,6 +1196,7 @@ async fn an_agents_capability_set_writes_only_its_own_work() {
         "sandbox.bring",
         "sandbox.dismiss",
         "sandbox.drop",
+        "sandbox.keep", // inside a sandbox: packs its task and work for the computer keeping it (ADR-0202)
         "sandbox.launch",
         "sandbox.own",
         "sandbox.place",
