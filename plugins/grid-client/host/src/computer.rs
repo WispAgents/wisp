@@ -23,7 +23,7 @@ use hyper_util::client::legacy::connect::HttpConnector;
 use hyper_util::rt::{TokioExecutor, TokioIo, TokioTimer};
 use serde_json::{Value, json};
 use wisp_grid_client_api::{self as api, ComputerState, PREVIEWS};
-use wisp_grid_client_core::{Dialed, TUNNEL_PROTOCOL, dialed, local_headers, preview_port, retry_ms};
+use wisp_grid_client_core::{Dialed, HOME_HEADER, TUNNEL_PROTOCOL, dialed, local_headers, preview_port, retry_ms};
 use wisp_kernel::{CancellationToken, Result, WireError};
 
 use crate::net;
@@ -204,6 +204,7 @@ async fn dial_once(st: &Arc<St>, grid: &str, id: &str, token: &str, cancel: &Can
         .get(format!("{grid}/api/computers/{id}/tunnel"))
         .header("connection", "Upgrade")
         .header("upgrade", TUNNEL_PROTOCOL)
+        .header(HOME_HEADER, home_key(st))
         .bearer_auth(token)
         .timeout(Duration::from_secs(20))
         .send();
@@ -224,6 +225,11 @@ async fn dial_once(st: &Arc<St>, grid: &str, id: &str, token: &str, cancel: &Can
             let v: Value = resp.json().await.unwrap_or_default();
             let why = v.get("error").and_then(Value::as_str).unwrap_or("The grid doesn’t know this computer any more.").to_owned();
             return (Ended::Gone(why, status != 401), false);
+        }
+        Dialed::Held => {
+            let v: Value = resp.json().await.unwrap_or_default();
+            let why = v.get("error").and_then(Value::as_str).unwrap_or("Another wisp is connected as this computer.").to_owned();
+            return (Ended::Retry(why), false);
         }
         Dialed::Retry => return (Ended::Retry(format!("The grid said {status}.")), false),
     }
@@ -257,6 +263,27 @@ async fn dial_once(st: &Arc<St>, grid: &str, id: &str, token: &str, cancel: &Can
             (Ended::Retry("The connection to the grid dropped: wisp tries again.".to_owned()), true)
         }
     }
+}
+
+/// This wisp's home key for the grid (`x-wisp-home`): a hash of its home folder, so a copy of the folder (same
+/// sign-in, same computer) is told apart from it and can't take its tunnel. Never the path itself.
+fn home_key(st: &St) -> String {
+    let Ok(p) = st.ctx.service::<wisp_kernel::services::Paths>() else { return String::new() };
+    home_key_of(p.home())
+}
+
+fn home_key_of(home: &std::path::Path) -> String {
+    use sha2::Digest as _;
+    // canonicalize: only hashed, never handed to git or a shell
+    let canon = std::fs::canonicalize(home).unwrap_or_else(|_| home.to_owned());
+    let mut h = sha2::Sha256::new();
+    h.update(b"wisp-tunnel-home\0");
+    h.update(canon.as_os_str().as_encoded_bytes());
+    h.finalize().iter().take(16).fold(String::with_capacity(32), |mut out, b| {
+        use std::fmt::Write as _;
+        let _ = write!(out, "{b:02x}");
+        out
+    })
 }
 
 /// This wisp's own port (its loopback address, from the agent access service).
@@ -399,6 +426,26 @@ pub async fn reply(st: &St, a: &api::ReplyArgs) -> api::Replied {
             api::Replied { status, error: if status < 300 { String::new() } else { v["error"].as_str().unwrap_or_default().to_owned() } }
         }
         Err(e) => api::Replied { status: 0, error: e.message },
+    }
+}
+
+#[cfg(test)]
+mod home_key_tests {
+    use super::home_key_of;
+
+    /// A copy of the home folder (same sign-in, same computer) has another key, so the grid keeps the two apart;
+    /// one folder however it's spelled has one; the key never shows the path.
+    #[test]
+    fn a_copied_home_has_its_own_key_and_never_shows_its_path() {
+        let dir = std::env::temp_dir().join(format!("wisp-home-key-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("a")).unwrap();
+        std::fs::create_dir_all(dir.join("b")).unwrap();
+        let a = home_key_of(&dir.join("a"));
+        assert_eq!(a, home_key_of(&dir.join("b/../a")));
+        assert_ne!(a, home_key_of(&dir.join("b")));
+        assert_eq!(a.len(), 32);
+        assert!(!a.contains("wisp-home-key"));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }
 

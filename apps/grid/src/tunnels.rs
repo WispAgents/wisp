@@ -4,7 +4,10 @@
 //! the server (wisp-grid-client's dialer), so requests share it, stream (SSE) and keep their own flow
 //! control. Nothing listens on the computer and no router needs opening.
 //!
-//! - A computer that redials replaces its old tunnel: the new one wins.
+//! - A computer that redials replaces its old tunnel: the new one wins. Only the same wisp home does: a dial
+//!   with another home key (`x-wisp-home`, a copy of the home folder signed in as this computer) is refused
+//!   while the tunnel it would replace is up, so two wisps never take turns being your computer (your phone
+//!   saw one's tasks, then the other's, and got each finish twice).
 //! - The grid pings every 25 s (the computer drops a tunnel silent for 70 s).
 //! - What the computer answers mustn't set cookies for the grid's other names: `set-cookie` is dropped,
 //!   except a preview's own, host-only.
@@ -24,6 +27,8 @@ use crate::http::{Body, Resp, full};
 
 /// What a computer sends in `Upgrade:` to open its tunnel.
 pub const TUNNEL_PROTOCOL: &str = "wisp-tunnel";
+/// The dialing wisp's home key (a hash of its home folder): which wisp holds the tunnel. "" from a wisp before it.
+pub const HOME_HEADER: &str = "x-wisp-home";
 const PING: Duration = Duration::from_secs(25);
 const WINDOW: u32 = 1 << 20;
 const ASK_MAX: usize = 64 * 1024;
@@ -53,6 +58,8 @@ struct Live {
     send: SendRequest<Body>,
     since: i64,
     generation: u64,
+    /// the home key it dialed with ("" when it sent none)
+    home: String,
 }
 
 /// Cookies a page may set from behind the grid: its own address only (one with `Domain=` would reach the
@@ -88,7 +95,7 @@ impl std::fmt::Debug for Tunnels {
 impl Tunnels {
     /// The computer's upgraded connection: from now on the grid speaks HTTP/2 to it. Resolves when the
     /// tunnel is gone; `on_up` runs once it is up.
-    pub async fn accept<IO>(self: &Arc<Self>, id: &str, io: IO, now_ms: i64, on_up: impl FnOnce()) -> Result<()>
+    pub async fn accept<IO>(self: &Arc<Self>, id: &str, home: &str, io: IO, now_ms: i64, on_up: impl FnOnce()) -> Result<()>
     where
         IO: hyper::rt::Read + hyper::rt::Write + Unpin + Send + 'static,
     {
@@ -103,7 +110,10 @@ impl Tunnels {
             .map_err(|e| bad(format!("The tunnel didn't start: {e}"), 502))?;
         let generation = self.generation.fetch_add(1, Ordering::SeqCst) + 1;
         // a computer that reconnected: its new tunnel wins (the old connection ends with its sender)
-        self.live.lock().unwrap_or_else(PoisonError::into_inner).insert(id.to_owned(), Live { send, since: now_ms, generation });
+        self.live
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(id.to_owned(), Live { send, since: now_ms, generation, home: home.to_owned() });
         // up from here: work `on_up` spawns (held webhook calls) goes down it once the connection runs, below
         on_up();
         let _ = conn.await;
@@ -117,6 +127,18 @@ impl Tunnels {
     /// Whether that computer's tunnel is up.
     pub fn online(&self, id: &str) -> bool {
         self.live.lock().unwrap_or_else(PoisonError::into_inner).get(id).is_some_and(|t| !t.send.is_closed())
+    }
+
+    /// Whether another wisp holds that computer's tunnel: it's up, and it and this dial both name their home, a
+    /// different one. The same home (a restart, a redial after sleep) or a wisp that names none replaces it.
+    pub fn held_elsewhere(&self, id: &str, home: &str) -> bool {
+        !home.is_empty()
+            && self
+                .live
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .get(id)
+                .is_some_and(|t| !t.send.is_closed() && !t.home.is_empty() && t.home != home)
     }
 
     /// When it came up.

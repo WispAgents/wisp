@@ -13,7 +13,7 @@ use crate::error::{Result, bad};
 use crate::http::{Resp, empty, header_str, json, json_with};
 use crate::rows::{BoxUser, ComputerRow};
 use crate::trust::{Credential, Reach, may};
-use crate::tunnels::TUNNEL_PROTOCOL;
+use crate::tunnels::{HOME_HEADER, TUNNEL_PROTOCOL};
 
 impl Grid {
     /// `GET /api/computers/<id>/tunnel` with `Upgrade: wisp-tunnel`: the computer holds its tunnel open.
@@ -31,6 +31,13 @@ impl Grid {
         if !header_str(req.headers(), "upgrade").eq_ignore_ascii_case(TUNNEL_PROTOCOL) {
             return Err(bad(format!("Upgrade: {TUNNEL_PROTOCOL}"), 400));
         }
+        let home = header_str(req.headers(), HOME_HEADER).to_owned();
+        if self.tunnels.held_elsewhere(&comp.id, &home) {
+            return Err(bad(
+                "Another wisp is connected as this computer (a copy of its wisp folder, signed in as it). Stop that wisp: this one connects as soon as it's gone.",
+                409,
+            ));
+        }
         let me = self.clone();
         let cid = comp.id.clone();
         let now = self.clock.now_ms();
@@ -46,7 +53,7 @@ impl Grid {
                         me.held.kick(&cid);
                         me.notify(&owner);
                     };
-                    let _ = me.tunnels.accept(&cid, up, now, up_now).await;
+                    let _ = me.tunnels.accept(&cid, &home, up, now, up_now).await;
                     me.notify(&owner);
                 }
                 Err(e) => tracing::warn!("grid: tunnel {cid}: {e}"),
