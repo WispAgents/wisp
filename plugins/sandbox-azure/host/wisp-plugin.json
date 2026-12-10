@@ -2,7 +2,7 @@
   "wispPlugin": 1,
   "id": "wisp.sandbox-azure",
   "name": "Azure sandboxes",
-  "version": "1.0.0-alpha.35",
+  "version": "1.0.0-alpha.36",
   "api": "^1",
   "description": "wisp.sandbox-azure: sandboxes on Azure Container Instances in your own subscription, with your own service principal, a sandbox.provider for wisp.sandbox (ADR-0192 §6.5). Each sandbox has no managed identity, is started with nothing secret, and is trusted by the pin of the certificate it makes.",
   "server": {
