@@ -13,6 +13,9 @@ pub const HOP: &[&str] =
 pub const TUNNEL_PROTOCOL: &str = "wisp-tunnel";
 /// The mark on every request that came through the tunnel.
 pub const MARK_HEADER: &str = "x-wisp-tunnel";
+/// Which wisp home dials (a hash of its folder): the grid refuses a second home's tunnel for the same computer
+/// while the first one's is up, so a copy of the home folder never takes turns with it.
+pub const HOME_HEADER: &str = "x-wisp-home";
 
 /// The wait before redial number `attempt` (0 for the first).
 pub fn retry_ms(attempt: usize) -> u64 {
@@ -26,6 +29,8 @@ pub enum Dialed {
     Up,
     /// 401/404: this device or computer is gone; stop asking
     Gone,
+    /// 409: another wisp home holds this computer's tunnel; try again later, its words shown
+    Held,
     /// anything else: try again later
     Retry,
 }
@@ -34,6 +39,7 @@ pub fn dialed(status: u16) -> Dialed {
     match status {
         101 => Dialed::Up,
         401 | 404 => Dialed::Gone,
+        409 => Dialed::Held,
         _ => Dialed::Retry,
     }
 }
@@ -275,6 +281,7 @@ mod tests {
             (dialed(101), dialed(401), dialed(404), dialed(502), dialed(503), dialed(200)),
             (Dialed::Up, Dialed::Gone, Dialed::Gone, Dialed::Retry, Dialed::Retry, Dialed::Retry)
         );
+        assert_eq!(dialed(409), Dialed::Held, "another wisp holds it: try again later, never stop");
     }
 
     #[test]
