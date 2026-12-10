@@ -537,7 +537,12 @@ pub fn timeline(run: &Run, trace: &[TraceEntry], started_at: i64, ended_at: Opti
     let mut at = run.nodes.iter().filter(|n| end_of(n).is_some()).max_by_key(|n| end_of(n));
     while let Some(n) = at {
         path.push(n.id.clone());
-        at = run.nodes.iter().filter(|m| n.spec.needs.contains(&m.step) && end_of(m).is_some()).max_by_key(|m| end_of(m));
+        // on a tie, the need that ran: a step skipped as another ended adds nothing to the path
+        at = run
+            .nodes
+            .iter()
+            .filter(|m| n.spec.needs.contains(&m.step) && end_of(m).is_some())
+            .max_by_key(|m| (end_of(m), run.runs[&m.id].started_at.is_some()));
     }
     path.reverse();
     for row in &mut rows {
