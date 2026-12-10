@@ -310,7 +310,10 @@
   @media (max-width: 720px) { [data-kit='timeline-cmd'] { display: none; } }
   /* off-screen turns and closed timeline steps skip style, layout and paint in Blink (WebKit skipped: sizes only on scroll) */
   @supports not (-webkit-nbsp-mode: space) {
-    [data-kit='turn']:not([data-live]):not([data-latest]) { content-visibility: auto; contain-intrinsic-size: auto 320px; }
+    /* every turn remembers its size while it's laid out (the latest and live ones too): the turn a follow-up pushes
+       back is skipped with its real height, not 320px for a frame, which shrank the page and dropped the view to the top */
+    [data-kit='turn'] { contain-intrinsic-size: auto 320px; }
+    [data-kit='turn']:not([data-live]):not([data-latest]) { content-visibility: auto; }
     [data-kit='timeline-step']:not([data-open]) { content-visibility: auto; contain-intrinsic-size: auto 32px; }
   }
 }

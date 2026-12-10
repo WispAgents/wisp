@@ -5,7 +5,7 @@
 import { createEffect, createMemo, createSignal, onCleanup, untrack, type Accessor } from 'solid-js';
 import type { Json, EntityKey } from '@wisp/client';
 import { foldedFrom } from './rows-view.ts';
-import { chatFold, stagedOf } from './chat-fold.ts';
+import { chatFold, stageAfter, stagedOf } from './chat-fold.ts';
 import { keep, placeOf, placesLoaded, placesStore, scrollFor, type Place } from './place.ts';
 import type { TaskScroll } from '@wisp/ui';
 import type { useShell } from '../context.tsx';
@@ -164,14 +164,20 @@ const fold = createMemo(() => {
   return shown === f.shown ? f : { ...f, shown };
 });
 let staging = 0;
+// once every shown turn is built the stage is whole for good: a count left behind would slice the earlier turns off
+// the moment a follow-up (or the run's next turn) lands, leaving the page on that turn alone at its top until the
+// reader moved it
+const shownCount = createMemo(() => fold0().shown.length);
 const stageNext = (): void => {
   staging = 0;
-  if (stage() >= fold0().shown.length) return;
-  setStage((n) => n + 1);
-  staging = window.setTimeout(stageNext, 0);
+  const next = stageAfter(stage(), fold0().shown.length);
+  if (next !== Number.POSITIVE_INFINITY) staging = window.setTimeout(stageNext, 0);
+  setStage(next);
 };
 createEffect(() => {
-  if (!built() || staging || stage() >= untrack(fold0).shown.length) return;
+  const n = shownCount();
+  if (!built() || staging || n === 0 || stage() === Number.POSITIVE_INFINITY) return;
+  if (stage() >= n) return wholeNow();
   // after the latest turn's frame paints
   requestAnimationFrame(() => (staging ||= window.setTimeout(stageNext, 0)));
 });

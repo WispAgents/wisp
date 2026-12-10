@@ -21,6 +21,10 @@ export function chatFold<T extends { readonly id: string }>(
 /** The shown turns built so far on opening a task (task-place.ts): the latest `n` of them. A long task's turns were
  *  all built in the frame after the click (12k nodes, one ~460 ms frame at 4× CPU for 8 turns and 84 subagents) while
  *  only the latest is on screen; the earlier ones are built one per task after it. The same array when all are. */
+/** The stage after `stage` with `shown` turns to build: one more, and whole (∞) once they all are, so a turn landing
+ *  later (a follow-up) is added to the page rather than pushing the earliest built one off it. */
+export const stageAfter = (stage: number, shown: number): number => (stage + 1 >= shown ? Number.POSITIVE_INFINITY : stage + 1);
+
 export function stagedOf<T>(shown: readonly T[], n: number): readonly T[] {
   return n >= shown.length ? shown : shown.slice(shown.length - Math.max(1, n));
 }
