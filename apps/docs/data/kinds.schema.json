@@ -1745,6 +1745,10 @@
           "description": "Where a sandbox goes when none is named: one of your destinations, or grid ('': the grid when signed in, else a ready Docker destination)",
           "type": "string"
         },
+        "sandbox.keepTasks": {
+          "description": "Keep a sandbox's task when its sandbox is deleted (Mark done, Settings → Sandboxes): it stays in your list, and a follow-up reopens it in a new sandbox with its work and conversation (ADR-0202)",
+          "type": "boolean"
+        },
         "secrets.enabled": {
           "description": "Secrets from a vault and secret requests: agents may ask for a secret on a private card, and op:// references are read from 1Password when a process starts",
           "type": "boolean"

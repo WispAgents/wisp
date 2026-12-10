@@ -269,7 +269,7 @@ pub struct Kept {
 pub struct RestoreArgs {
     pub key: String,
     pub cwd: String,
-    /// it came in chunks (a destination of the user's own, ADR-0192 §3.4): how many, and the whole's SHA-256
+    /// it came in chunks (on a destination of the user's own): how many, and the whole's SHA-256
     #[serde(default, skip_serializing_if = "is_zero")]
     #[ts(as = "Option<u32>", optional)]
     pub parts: u32,
