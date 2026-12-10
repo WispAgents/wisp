@@ -15,16 +15,19 @@ The commands below read it back. Each is also an MCP tool, so your own agent can
 A workflow that finds failing tests and fixes each one:
 
 ```yaml
-tasks:
-  find:
-    prompt: Run `node test.js` and list each failing test. Don't change anything.
-  fix:
-    needs: [find]
-    foreach: ${{ tasks.find.output.failures }}
-    prompt: "Fix this failing test: ${{ item }}"
-  report:
-    needs: [fix]
-    prompt: "Summarise these fixes: ${{ tasks.fix.output }}"
+# .wisp/bugfix.wisp.yml
+workflows:
+  bugfix:
+    tasks:
+      find:
+        prompt: Run `node test.js` and list each failing test. Don't change anything.
+      fix:
+        needs: [find]
+        foreach: ${{ tasks.find.output.failures }}
+        prompt: "Fix this failing test: ${{ item }}"
+      report:
+        needs: [fix]
+        prompt: "Summarise these fixes: ${{ tasks.fix.output }}"
 ```
 
 It ends **done**, and nothing is fixed. Ask why:
