@@ -37,7 +37,7 @@
     "commands": [
       { "id": "sandbox.launch", "title": "Start a task in a sandbox of its own (/sandbox)" },
       { "id": "sandbox.start", "title": "Start a task in a sandbox of its own, answering at once: its launch is a row (plugin:wisp.sandbox:launches) until the task starts" },
-      { "id": "sandbox.warm", "title": "Make a sandbox ahead while a task is typed with Sandbox picked, so its launch starts at once (ADR-0202, with sandbox.makeAhead on)", "uiOnly": "it follows New task's draft being typed; an agent starting a sandbox task has no draft, and sandbox.start is unchanged" },
+      { "id": "sandbox.warm", "title": "Make a sandbox ahead while a task is typed with Sandbox picked, so its launch starts at once (with sandbox.makeAhead on)", "uiOnly": "it follows New task's draft being typed; an agent starting a sandbox task has no draft, and sandbox.start is unchanged" },
       { "id": "sandbox.retry", "title": "Try a sandbox launch that failed, or waited for a sign-in, again" },
       { "id": "sandbox.dismiss", "title": "Forget a sandbox launch; one still under way is cancelled and the sandbox it made deleted" },
       { "id": "sandbox.place", "title": "A seeded sandbox for a delegate, a crew job or member, or a goal's judges" },

@@ -118,6 +118,8 @@ export function HomeView(props: { readonly onBack?: () => void }): JSX.Element {
   const runOn = (): string => ownRunOn() ?? narrowed() ?? kept().where ?? home;
   const setRunOn = (v: string): void => {
     setOwnRunOn(v);
+    // a place picked with a draft typed gets ready at once (ADR-0202)
+    warmPlace();
     void shell.client.commands.run(setSetting, { peer: home, key: LAUNCH_SETTING, value: withWhere(kept(), v) as unknown as Json }).catch(() => undefined);
   };
   const target = (): PeerId => (peerIds().includes(runOn() as PeerId) ? runOn() : home) as PeerId;
@@ -797,16 +799,8 @@ export function HomeView(props: { readonly onBack?: () => void }): JSX.Element {
   // the warm-up's code loads on the first key, off the first screen (it sends nothing the page waits on)
   let warmUp: ((path: string | undefined) => void) | undefined;
   let warmLoad: Promise<void> | undefined;
-  // Sandbox picked (a plugin's place): it gets ready while you type too (ADR-0202: a sandbox made ahead)
-  const warmPlace = (): void => {
-    const place = placeOf();
-    const typed = text();
-    if (!place?.warm || !typed.trim()) return;
-    const p = project();
-    place.warm(typed, { client: shell.client.plugin('shell'), launch: { ...(p && { cwd: p.path }), agent: agent(), mode: mode() } });
-  };
-  // picked with a draft already typed: at once, not on the next key
-  createEffect(on(placeOf, () => untrack(warmPlace), { defer: true }));
+  // Sandbox picked (a plugin's place): it gets ready while you type too (ADR-0202)
+  const warmPlace = (): void => placeOf()?.warm?.(text(), { client: shell.client.plugin('shell'), launch: { cwd: project()?.path ?? '' } });
   const warmIt = (): void => {
     warmPlace();
     const path = worktree() && target() === home && onHome(project()) ? project()?.path : undefined;
