@@ -36,6 +36,15 @@ fn watch(method: &str, rest: &str) -> bool {
     method.eq_ignore_ascii_case("GET") && rest == "/events"
 }
 
+/// A sync stream whose hello holds a topic that isn't passive: someone opening one of the peer's tasks (the app sends
+/// `passive=1` when every topic is, else the passive ones by name). That is use, so a sleeping box is woken for it.
+fn opens_a_task(req: &Request, rest: &str) -> bool {
+    watch(&req.method, rest) && req.query.iter().find(|(k, _)| k == "passive").is_none_or(|(_, v)| v != "1")
+}
+
+/// How long the wake waits for a sleeping box to start (the grid holds the request until it is up).
+const WAKE_MS: u64 = 120_000;
+
 fn encode(v: &str) -> String {
     v.bytes()
         .map(|b| if b.is_ascii_alphanumeric() || b"-_.~,".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") })
@@ -65,6 +74,21 @@ pub(crate) fn register(s: &mut Setup, slot: &Slot) {
                     let _ = crate::manager::secret_of(&st, &id).await;
                     let ch = st.channel(&id).map_err(WireError::from)?;
                     let mut resp = ch.request(forward(&req, rest)).await?;
+                    // a sandbox (or cloud box) asleep answers a passive stream 503 and stays asleep: opening one of its
+                    // tasks showed a blank page for good. Woken by one non-passive look, which the grid holds until the
+                    // box is up, then the stream again, still passive: an open page never holds the box up.
+                    if resp.status == 503 && opens_a_task(&req, rest) {
+                        resp.cancel.cancel();
+                        // on its own: the app giving up on this connect mustn't cancel a start half-way
+                        let (done, woke) = tokio::sync::oneshot::channel();
+                        let waker = ch.clone();
+                        st.ctx.spawn(async move {
+                            let _ = waker.request(ChannelRequest { timeout_ms: Some(WAKE_MS), ..ChannelRequest::get("/health") }).await;
+                            let _ = done.send(());
+                        });
+                        let _ = woke.await;
+                        resp = ch.request(forward(&req, rest)).await?;
+                    }
                     let ty = resp
                         .headers
                         .iter()
@@ -104,5 +128,19 @@ mod tests {
         assert!(forward(&req("GET"), "/events").passive, "a watch never keeps the peer's box up");
         assert!(!forward(&req("POST"), "/events").passive);
         assert!(!forward(&req("POST"), "/cmd").passive);
+    }
+
+    #[test]
+    fn a_stream_that_opens_a_task_wakes_a_sleeping_box_and_a_watch_does_not() {
+        let get = |q: &[(&str, &str)]| Request {
+            method: "GET".into(),
+            query: q.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())).collect(),
+            ..Request::default()
+        };
+        assert!(!opens_a_task(&get(&[("passive", "1")]), "/events"), "the list only: a watch, never wakes the box");
+        assert!(opens_a_task(&get(&[("passive", "list,config")]), "/events"), "a task's topic isn't passive: opening it wakes it");
+        assert!(opens_a_task(&get(&[]), "/events"), "no passive topic at all");
+        assert!(!opens_a_task(&Request { method: "POST".into(), ..Request::default() }, "/events"), "only the stream");
+        assert!(!opens_a_task(&get(&[]), "/cmd"));
     }
 }

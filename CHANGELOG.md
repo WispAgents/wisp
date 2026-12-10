@@ -13,6 +13,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A sandbox task's page is no longer blank.** A task sent to a sandbox showed an empty page, and was missing from the
+  list, once its sandbox had gone to sleep: wisp only watched it, which never wakes it. Opening the task now wakes its sandbox and
+  the conversation shows a few seconds later; the list alone still never wakes it. A start that the opener gave up on
+  half-way no longer leaves a cloud box stuck "starting" on the grid.
 - **A follow-up no longer throws the conversation to the top.** Sending one hid the task's earlier turns, leaving the
   page on your new message at its top until you scrolled (then it jumped to the bottom). The earlier turns now stay,
   and the view stays at the end as the answer streams in, in the desktop app, the browser and on phones.

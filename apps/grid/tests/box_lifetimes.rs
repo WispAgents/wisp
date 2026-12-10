@@ -29,6 +29,10 @@ fn fake_box_serve() {
     let home = std::path::PathBuf::from(std::env::var("HOME").unwrap());
     std::fs::write(home.join("fakebox.pid"), std::process::id().to_string()).unwrap();
     let next = std::env::var("WISP_FAKE_NEXT_WAKE").ok().and_then(|v| v.parse::<i64>().ok());
+    // a box that takes a while to come up (`WISP_FAKE_SLOW_MS`), as a real wisp does
+    if let Some(ms) = std::env::var("WISP_FAKE_SLOW_MS").ok().and_then(|v| v.parse::<u64>().ok()) {
+        std::thread::sleep(Duration::from_millis(ms));
+    }
     // as `wisp serve` does: `WISP_PORT=0` binds a port of its own, and `server.json` in its `WISP_HOME` says which
     let l = std::net::TcpListener::bind(("127.0.0.1", port)).unwrap_or_else(|e| panic!("the box couldn't bind {port}: {e}"));
     let bound = l.local_addr().unwrap().port();
@@ -288,6 +292,25 @@ async fn a_passive_event_stream_never_keeps_a_box_up_and_anyone_elses_does() {
     until("it sleeps under a passive stream", || g.row().0 == "stopped").await;
     assert_eq!(g.row().4.as_deref(), Some("idle"));
     drop(watching);
+    g.done().await;
+}
+
+/// A caller that hangs up while the box starts (an app's connect given up on, a closed tab) dropped the start half-way:
+/// the box stayed `starting` for good, never started again, and every passive look said it was asleep (a sandbox's
+/// task a blank page). The start goes on without the caller.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_start_goes_on_when_its_caller_hangs_up() {
+    let g = rig_with("hangup", None, |o| o.env.push(("WISP_FAKE_SLOW_MS".to_owned(), "1500".to_owned()))).await;
+    let cookie = g.box_cookie(&g.session()).await;
+    let gave_up =
+        g.c.get(format!("http://ada.wisp.localhost:{}/api/health", g.port))
+            .header("cookie", &cookie)
+            .header("accept", "application/json")
+            .timeout(Duration::from_millis(300))
+            .send()
+            .await;
+    assert!(gave_up.is_err(), "the caller hangs up before the box is up");
+    until("it runs without the caller", || g.row().0 == "running").await;
     g.done().await;
 }
 
