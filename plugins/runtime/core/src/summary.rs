@@ -33,6 +33,74 @@ fn hero(t: Option<&Turn>) -> Option<&Value> {
     t?.presentation.as_ref()?.blocks.iter().find(|b| b.get("type").and_then(Value::as_str) == Some("hero"))
 }
 
+/// The longest one-line preview, in characters (a row shows one or two lines of it).
+const PREVIEW_MAX: usize = 200;
+
+/// The row's line about the answer: its hero's summary; with no hero (a Chat mode answer, which opens with its outcome
+/// instead, or one that broke the protocol) the first sentence of its prose. A Chat mode row read blank before.
+pub fn answer_line(t: Option<&Turn>) -> String {
+    if let Some(h) = hero(t) {
+        return h.get("summary").and_then(Value::as_str).unwrap_or("").to_owned();
+    }
+    let Some(p) = t.and_then(|t| t.presentation.as_ref()) else {
+        return String::new();
+    };
+    p.blocks
+        .iter()
+        .filter(|b| b.get("type").and_then(Value::as_str) == Some("markdown"))
+        .filter_map(|b| b.get("text").and_then(Value::as_str))
+        .filter(|t| *t != crate::blocks::parse::EMPTY)
+        .find_map(first_sentence)
+        .unwrap_or_default()
+}
+
+/// The first sentence of some markdown, as plain text: the first line of prose (not a heading, a fence, a table or a
+/// rule), its quote or list marker, emphasis, code ticks and link targets dropped, cut at its first full stop and at
+/// [`PREVIEW_MAX`] characters.
+pub fn first_sentence(md: &str) -> Option<String> {
+    let mut fenced = false;
+    let line = md.lines().map(str::trim).find(|l| {
+        if l.starts_with("```") || l.starts_with("~~~") {
+            fenced = !fenced;
+            return false;
+        }
+        !fenced && !l.is_empty() && !l.starts_with(['|', '#']) && !l.chars().all(|c| matches!(c, '-' | '*' | '_' | ' '))
+    })?;
+    let line = line.trim_start_matches(['>', ' ']);
+    let line = ["- ", "* ", "+ "].iter().find_map(|m| line.strip_prefix(m)).unwrap_or(line);
+    let line = line.split_once(". ").filter(|(n, _)| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit())).map_or(line, |(_, r)| r);
+    let plain = plain_inline(line);
+    // a sentence ends at . ! or ? followed by a space (not "1.0.0" or "finish.rs")
+    let chars: Vec<char> = plain.chars().collect();
+    let end = chars.windows(2).position(|w| matches!(w[0], '.' | '!' | '?') && w[1] == ' ').map_or(chars.len(), |i| i + 1);
+    let mut out: String = chars[..end].iter().collect();
+    if out.chars().count() > PREVIEW_MAX {
+        out = out.chars().take(PREVIEW_MAX - 1).collect::<String>().trim_end().to_owned() + "…";
+    }
+    let out = out.trim().to_owned();
+    (!out.is_empty()).then_some(out)
+}
+
+/// Inline markdown as plain text: `[text](url)` → text, and `**`, `__`, `` ` `` dropped.
+fn plain_inline(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut rest = s;
+    while let Some(open) = rest.find('[') {
+        let after = &rest[open + 1..];
+        let link = after.find("](").and_then(|close| after[close + 2..].find(')').map(|paren| (close, close + 2 + paren)));
+        if let Some((close, end)) = link {
+            out.push_str(&rest[..open]);
+            out.push_str(&after[..close]);
+            rest = &after[end + 1..];
+        } else {
+            out.push_str(&rest[..=open]);
+            rest = after;
+        }
+    }
+    out.push_str(rest);
+    out.replace("**", "").replace("__", "").replace('`', "")
+}
+
 fn status(f: &RowFacts<'_>, waiting: &str) -> String {
     let last = f.last.map(|t| t.status);
     if last == Some(TurnStatus::Running) || !waiting.is_empty() || f.after_busy.is_some() {
@@ -122,7 +190,7 @@ pub fn summarize(s: &Session, f: &RowFacts<'_>, mut fields: BTreeMap<String, Val
         }
     }
     let waiting = if names.is_empty() { String::new() } else { format!("Waiting on {}", names.join(", ")) };
-    let preview = hero(f.report).and_then(|h| h.get("summary")).and_then(Value::as_str).unwrap_or("").to_owned();
+    let preview = answer_line(f.report);
     let mut out = BTreeMap::new();
     if let Some(a) = &s.account {
         out.insert("account".into(), json!(a));

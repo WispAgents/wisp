@@ -21,6 +21,29 @@ fn chat_mode_prompt_drops_report_and_keeps_blocks_independent() {
 }
 
 #[test]
+fn chat_mode_prompt_keeps_picking_blocks_and_names_the_task_without_a_hero() {
+    let chat = system_prompt(&SystemOpts { chat_mode: true, blocks: true, ..SystemOpts::default() });
+    // the rules that save the user a follow-up (ship step, preview, checklist) were cut with the report section
+    assert!(chat.contains("### Picking blocks"), "{chat}");
+    assert!(chat.contains("Changed code the user still has to ship"));
+    // no hero in Chat mode: its entry, its "Always first" and its line in the example are gone, and the
+    // opening sentence and a top-level topic do its jobs
+    assert!(!chat.contains("\"type\":\"hero\""), "{chat}");
+    assert!(!chat.contains("Always first"));
+    assert!(chat.contains("{\"topic\":\"Rate limit on /login\",\"blocks\":["));
+    assert!(chat.contains("Your last message is the turn's answer"));
+    // the order a reader meets them in
+    let at = |s: &str| chat.find(s).unwrap();
+    assert!(at("## Your responses in Chat mode") < at("### Picking blocks"));
+    assert!(at("### Picking blocks") < at("### Blocks"));
+
+    // the report keeps its hero
+    let report = system_prompt(&SystemOpts::default());
+    assert!(report.contains("Always first"));
+    assert!(report.contains("\"title\":\"Login now rate-limited\""));
+}
+
+#[test]
 fn parse_chat_preserves_prose_and_splices_inline_blocks_in_order() {
     let plain = parse_chat("All 12 tests pass after updating `login.ts`.");
     assert!(!plain.fallback);

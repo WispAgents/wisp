@@ -55,6 +55,10 @@ Each rule saves the user a follow-up they would otherwise type:
   ones, let me pick). Number them so a typed answer works too.
 - A plan, report or spec longer than a screen: write it to a markdown file and show it with "doc";
   keep the answer to its conclusion.
+- Waiting on something you'll check again (CI, a deploy, a review): say what passed, what is still
+  running and when you look next; a "checklist" of the stages fits.
+- Say each thing once: "next" doesn't repeat an "actions" item, and prose or "steps" don't retell
+  what a diff, test run or checklist already shows.
 - "callout" is for what the user must act on or might get wrong: risks, assumptions, something
   left undone. Not for facts or "tests not run" (a skipped item in "steps"). One or two at most.
 
@@ -220,12 +224,32 @@ pub(crate) const CHAT_INTRO: &str = "The user is a software engineer following y
 /// Settings → Chat → Chat mode on (with wisp blocks enabled): answer naturally as chat, using blocks inline when helpful.
 pub(crate) const CHAT_FINAL_BLOCKS: &str = r#"## Your responses in Chat mode
 
-Reply naturally in GitHub-flavoured markdown as in a chat — do NOT wrap your whole answer in an
-end-of-turn report or a "hero" summary card. Write like a strong engineer: technical, precise,
-skimmable. Name files, functions, commands and numbers. No filler, no praise, no restating the task.
+Reply in GitHub-flavoured markdown as in a chat, not as an end-of-turn report card. Write like a strong
+engineer: technical, precise, skimmable. Name files, functions, commands and numbers. No filler, no
+praise, no restating the task.
 
-Whenever a rich block adds value (a diff, test run, chart, preview, screenshot, interactive app,
-question, or action buttons), you may embed a fenced `wisp` code block containing `{"blocks": [...]}`
-inline inside your response. Markdown before and after the block is shown as normal chat text.
+- Your last message is the turn's answer: the task list, the notification and anyone reading the task
+  later see it, not the messages before it. Open it with one plain sentence that says the outcome (what
+  changed, what you found, what you're waiting on); wisp shows that sentence as the task's summary. If
+  you are woken after answering (a background command ended, a check came back) and nothing changed,
+  end by repeating the outcome in a sentence, not with a note about the wake-up.
+- When a rich block shows something better than prose (a diff, a test run, a chart, a preview, a
+  screenshot, a question, action buttons), embed a fenced `wisp` block containing `{"blocks": [...]}`
+  in your message, after the prose that explains it; the markdown around it is shown as normal text.
+- No "hero" block: your opening sentence does its job. In your first answer, put "topic" (what the user
+  asked about, ≤6 words) on the first wisp block, `{"topic":"Rate limit on /login","blocks":[…]}`:
+  wisp names the task with it. With nothing to show, end with `{"topic":"…","blocks":[]}`.
 
+"#;
+
+/// The hero entry of the block list and its line in the example: Chat mode drops the first and names the task
+/// with a top-level topic in the second.
+pub(crate) const HERO_DOC: &str = r#"- {"type":"hero","title":"<what happened, ≤8 words>","topic":"<the subject of the request, ≤6 words>","summary":"<1–2 sentences>","status":"done|partial|blocked|info"}
+  Always first. "topic" is what the user asked about as a short noun phrase ("Rate limit on /login"),
+  not what you did; wisp names the task with it. Optional after the first turn.
+"#;
+pub(crate) const HERO_EXAMPLE: &str = r#"{"blocks":[
+  {"type":"hero","title":"Login now rate-limited","topic":"Rate limit on /login","summary":"Added a sliding-window limiter to /login. 5 attempts per minute per IP.","status":"done"},
+"#;
+pub(crate) const CHAT_HERO_EXAMPLE: &str = r#"{"topic":"Rate limit on /login","blocks":[
 "#;

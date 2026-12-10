@@ -7,6 +7,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Chat mode answers have a summary on the task list again.** An answer in Chat mode has no hero card, so the task
+  list showed no line under its title, and Continue on… carried no summary. The row now shows the answer's opening
+  sentence. Agents in Chat mode are also told to open with the outcome, to name the task with a topic, and to end with
+  that outcome, not a note about a background job, when they're woken after answering.
+- **Agents in Chat mode follow the same answer rules as in Cards.** Chat mode lost the rules about what an answer must
+  show: the next ship step, a live preview and screenshots for UI work, a checklist for a release. It also said to
+  open with a hero card and not to use one. Both modes now share the rules, with two new ones: say each thing once
+  (no "next" that repeats a button), and when you'll check CI again, say what passed and what is still running. A wisp
+  block that only names the task no longer shows as raw JSON in the middle of a chat.
 - **Your phone sees one wisp again.** A second wisp on your computer started from a copy of its wisp folder (same
   sign-in, same computer) took turns with it on the grid. The phone's task list was sometimes empty, a follow-up you
   had sent came and went, and a finished task notified you more than once. The grid now keeps the wisp that connected

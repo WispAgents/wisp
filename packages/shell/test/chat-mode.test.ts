@@ -70,6 +70,18 @@ test('parseInlineChatBlocks renders wisp blocks mid-chat while leaving plain mes
   ]);
 });
 
+test('a wisp fence that only names the task shows nothing, never its raw JSON', () => {
+  const text = 'Merged #1475 as bcf2ae60.\n\n```wisp\n{"topic":"Follow-up scroll jump","blocks":[]}\n```\n';
+  expect(parseInlineChatBlocks(text)).toEqual([{ type: 'markdown', text: 'Merged #1475 as bcf2ae60.' }]);
+  // with prose after it too
+  expect(parseInlineChatBlocks('A.\n```wisp\n{"topic":"T","blocks":[]}\n```\nB.')).toEqual([
+    { type: 'markdown', text: 'A.' },
+    { type: 'markdown', text: 'B.' },
+  ]);
+  // an empty block list with no topic is still not a block (left as written)
+  expect(parseInlineChatBlocks('```wisp\n{"blocks":[]}\n```')).toBeUndefined();
+});
+
 test('chat mode is on by default and only an explicit off brings back the cards view', () => {
   expect([undefined, null, 'on', true].map(asChatMode)).toEqual([true, true, true, true]);
   expect(['off', false].map(asChatMode)).toEqual([false, false]);

@@ -16,7 +16,7 @@ pub const PARSER_VERSION: u32 = 1;
 // markdown block with a code sample), and a lazy match would cut it there.
 const OPEN: &str = "```wisp";
 const FENCE: &str = "```";
-const EMPTY: &str = "_The agent finished without a message._";
+pub(crate) const EMPTY: &str = "_The agent finished without a message._";
 
 /// An answer, read.
 #[derive(Debug, Clone, PartialEq, Default)]

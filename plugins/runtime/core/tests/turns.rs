@@ -251,6 +251,41 @@ fn done_turn(summary: &str, status: &str) -> Turn {
 }
 
 #[test]
+fn a_chat_mode_answer_with_no_hero_says_its_first_sentence_on_the_row() {
+    // Chat mode answers have no hero: the row read blank (owner's tasks, 2026-12-10); now it reads their opening line
+    let chat = |blocks: Vec<Value>| Turn {
+        status: TurnStatus::Done,
+        presentation: Some(Presentation { blocks, v: 1, ..Presentation::default() }),
+        ..Turn::default()
+    };
+    let row_of = |t: &Turn| {
+        summarize(&session(), &RowFacts { last: Some(t), report: Some(t), turn_count: 1, ..RowFacts::default() }, BTreeMap::new())
+    };
+    let t = chat(vec![
+        json!({"type":"markdown","text":"I opened **PR #1480**: long diffs in [`Diff.tsx`](packages/ui/Diff.tsx) open trimmed. CI hasn't run yet."}),
+        json!({"type":"diff","file":"packages/ui/Diff.tsx"}),
+    ]);
+    assert_eq!(row_of(&t).preview, "I opened PR #1480: long diffs in Diff.tsx open trimmed.");
+    // a heading, a fence and a table come before the prose: skipped; a version's dots don't end the sentence
+    let t =
+        chat(vec![json!({"type":"markdown","text":"## Result\n\n```sh\nnpm test\n```\n| a | b |\n- Released 1.0.0-alpha.36 to npm\n"})]);
+    assert_eq!(row_of(&t).preview, "Released 1.0.0-alpha.36 to npm");
+    // blocks only, or the empty-answer placeholder: nothing to say
+    assert_eq!(row_of(&chat(vec![json!({"type":"diff","file":"a.ts"})])).preview, "");
+    assert_eq!(row_of(&chat(vec![json!({"type":"markdown","text":"_The agent finished without a message._"})])).preview, "");
+    // a hero still wins, even before prose
+    let t = chat(vec![
+        json!({"type":"markdown","text":"Prose."}),
+        json!({"type":"hero","title":"x","summary":"From the hero","status":"done"}),
+    ]);
+    assert_eq!(row_of(&t).preview, "From the hero");
+    // a long first sentence is cut to 200 characters
+    let long = "word ".repeat(80);
+    let p = row_of(&chat(vec![json!({"type":"markdown","text":long})])).preview;
+    assert!(p.ends_with('…') && p.chars().count() <= 200, "{p}");
+}
+
+#[test]
 fn the_row_says_what_the_last_answer_said_and_what_runs_now() {
     let s = session();
     let none = BTreeMap::new;
