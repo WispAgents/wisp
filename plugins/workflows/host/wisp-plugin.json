@@ -65,6 +65,45 @@
       {
         "id": "workflows.stop",
         "title": "Stop a workflow run"
+      },
+      {
+        "id": "workflows.why",
+        "title": "Why a workflow run or a step of it stands where it does",
+        "readOnly": true
+      },
+      {
+        "id": "workflows.inspect",
+        "title": "What a workflow step was sent and gave, and who read it",
+        "readOnly": true
+      },
+      {
+        "id": "workflows.timeline",
+        "title": "When each step of a workflow run waited and worked, and its critical path",
+        "readOnly": true
+      },
+      {
+        "id": "workflows.replay",
+        "title": "Replay a workflow run's recorded outputs through a workflow, with no agent",
+        "readOnly": true
+      },
+      {
+        "id": "workflows.test",
+        "title": "Run a workflow's flow tests, with no agent",
+        "readOnly": true
+      },
+      {
+        "id": "workflows.diff",
+        "title": "Two workflow runs side by side",
+        "readOnly": true
+      },
+      {
+        "id": "workflows.export",
+        "title": "A workflow run as a file (json or OpenTelemetry)",
+        "readOnly": true
+      },
+      {
+        "id": "workflows.rerun",
+        "title": "Run a workflow again from one step, what came before it kept"
       }
     ],
     "events": [

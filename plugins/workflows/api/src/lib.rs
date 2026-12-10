@@ -118,6 +118,32 @@ pub struct WorkflowSpec {
     /// what starts it by itself (`{ trigger: nightly }`); by hand otherwise
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub on: Option<Value>,
+    /// its flow tests (ADR-0202): canned outputs for its steps and the path the run must take, run by
+    /// `wisp workflows test <name>` without an agent
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tests: Vec<FlowTest>,
+}
+
+/// One flow test of a workflow (ADR-0202): what its steps answer, and what the run must do with that. No agent runs: a
+/// step the test gives no output for counts as done with none (and the result says it assumed so).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct FlowTest {
+    /// what it checks, in a few words
+    pub name: String,
+    /// the run's inputs
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub inputs: BTreeMap<String, Value>,
+    /// each step's answer by its name (or a node's id, `fix[2]`): its output (`{ failed: 2 }`), or
+    /// `{ ok: false, why: "tests crashed" }` for a step that fails
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub outputs: BTreeMap<String, Value>,
+    /// the state each named step must end in: done, failed or skipped
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub expect: BTreeMap<String, String>,
+    /// text each named step's prompt must hold, as it would be sent
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub prompts: BTreeMap<String, String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -163,6 +189,80 @@ pub struct RunArgs {
     /// Additive.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cwd: Option<String>,
+    /// breakpoints (ADR-0202): steps (or node ids) whose task is made with its prompt held, so you read and edit it on
+    /// the task before it starts (Start now). Additive.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pause: Vec<String>,
+}
+
+/// `workflows.why` / `workflows.inspect`: a run, and one step of it (a step's name, a node's id; none: all of them).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StepArgs {
+    pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub step: Option<String>,
+}
+
+/// `workflows.replay`: a run's recorded outputs through a workflow, with no agent.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReplayArgs {
+    pub id: String,
+    /// the workflow to replay it through (default: the run's own as it ran)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spec: Option<WorkflowSpec>,
+    /// a saved workflow to replay it through (its edited version)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+}
+
+/// `workflows.test`: a workflow's flow tests.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TestArgs {
+    /// a saved workflow's name
+    #[serde(default)]
+    pub name: String,
+    /// a workflow written now (with its `tests`)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spec: Option<WorkflowSpec>,
+    /// tests to run beside (or instead of) the ones it declares
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tests: Vec<FlowTest>,
+}
+
+/// `workflows.diff`: two runs.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DiffArgs {
+    pub a: String,
+    pub b: String,
+}
+
+/// `workflows.export`: a run as a file.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ExportArgs {
+    pub id: String,
+    /// `json` (default: the run, its workflow and its trace) or `otlp` (OpenTelemetry spans)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub format: Option<String>,
+}
+
+/// `workflows.rerun`: a run started again from one step, what came before it kept.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RerunArgs {
+    pub id: String,
+    /// the step to start from: it and every step after it run again
+    pub from: String,
+    /// the workflow to run (default: the run's own as it ran)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spec: Option<WorkflowSpec>,
+    /// breakpoints, as `workflows.run`'s
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pause: Vec<String>,
 }
 
 /// `workflows.run`: the run's parent task.
@@ -350,7 +450,7 @@ Write `spec` for this run, or name a saved workflow. spec = { tasks: { <step>: {
 - output: a JSON Schema: the step is asked to end with an output block of that shape, so the next steps read fields (an items list for a foreach).
 - if: "${{ tasks.tests.output.failed > 0 }}": skipped unless true. phase: groups steps in the view (Explore, Build, Review). mode: plan | edits | auto (never above this task's).
 - retries: how many more tries after a failure; timeout: minutes (a step running longer is stopped); optional: true lets the run go on if it fails; goal: a goal (as a task takes one) its judges check when the step's turn ends; worktree: true runs it in its own git worktree; steps: [prompts] sent one after another in the step's task. agent: a harness (claude, codex, opencode, cursor, copilot, grok, antigravity) or a declared agent's name.
-Make every prompt self-contained: a step sees only its prompt. While it runs, workflows_edit skips, retries, adds or changes steps; wisp tells you when a step fails. */ { /** a saved workflow's name (or the run's name with spec) */ name?: string, /** the workflow to run when it isn't a saved one (see above) */ spec?: Record<string, unknown>, /** values for the workflow's inputs: { version: "2.1" } */ inputs?: Record<string, unknown>, /** the folder its steps run in (the user's runs only; an agent's run in its task's) */ project?: string, /** where it was started from: its steps' folder when neither project nor the workflow names one */ cwd?: string, /** the task it runs under (an agent's is its own) */ task?: string, /** false: don't tell the task when it ends */ notify?: boolean }"#;
+Make every prompt self-contained: a step sees only its prompt. While it runs, workflows_edit skips, retries, adds or changes steps; wisp tells you when a step fails. */ { /** a saved workflow's name (or the run's name with spec) */ name?: string, /** the workflow to run when it isn't a saved one (see above) */ spec?: Record<string, unknown>, /** values for the workflow's inputs: { version: "2.1" } */ inputs?: Record<string, unknown>, /** the folder its steps run in (the user's runs only; an agent's run in its task's) */ project?: string, /** where it was started from: its steps' folder when neither project nor the workflow names one */ cwd?: string, /** the task it runs under (an agent's is its own) */ task?: string, /** false: don't tell the task when it ends */ notify?: boolean, /** breakpoints: steps whose task is made with its prompt held (read and edit it on the task, then Start now) */ pause?: Array<string> }"#;
 
 #[derive(Debug)]
 pub struct Run;
@@ -363,3 +463,22 @@ impl Command for Run {
         Some(RUN_TS.to_owned())
     }
 }
+
+/// The debugging read-backs of a run (ADR-0202), as the generated CLI and MCP tools show them.
+pub const WHY_TS: &str = "/** Why a workflow run, or one step of it, stands where it does: the root failures and what they held back, a step's if with the value each path read, what a waiting step waits on (its needs, the concurrency, the budget), a held step's reason. */ { /** the run's id (workflows_run gave it) */ id: string, /** a step's name or a node's id (fix[2]); none: the whole run */ step?: string }";
+pub const INSPECT_TS: &str = "/** What a workflow step was sent and gave: each try's prompt exactly as sent, what every ${{ }} in it read (and why a read was empty), its output and where it came from (an output block, the answer's blocks, its text), and which later steps read it and what they got. */ { /** the run's id */ id: string, /** a step's name or a node's id (fix[2]); none: every step */ step?: string }";
+pub const TIMELINE_TS: &str = "/** A workflow run's timeline: when each step became ready, started and ended, how long it waited and worked, its cost, the critical path (the chain that set the run's length), the slowest, costliest and longest-waiting steps. */ { /** the run's id */ id: string }";
+pub const REPLAY_TS: &str = "/** Replay a workflow run with no agent: its recorded outputs go through the workflow (an edited one: spec, or a saved one by name), and it says which steps would now run, skip or fail, and whose prompt changes. A step it would start that recorded no output is assumed done and marked needsAgent. */ { /** the run's id */ id: string, /** the workflow to replay through (default: the run's own) */ spec?: Record<string, unknown>, /** a saved workflow to replay through */ name?: string }";
+pub const TEST_TS: &str = "/** Run a workflow's flow tests with no agent: each test gives its steps' outputs ({ tests: { failed: 2 } }, or { ok: false, why } for a failure) and the state each step must end in (expect: { deploy: skipped }) and text its prompt must hold (prompts: { fix: \"failures\" }). A step with no output given counts as done. */ { /** a saved workflow's name (runs its tests) */ name?: string, /** a workflow written now, with its tests */ spec?: Record<string, unknown>, /** tests to run: [{ name, inputs?, outputs?, expect?, prompts? }] */ tests?: Array<Record<string, unknown>> }";
+pub const DIFF_TS: &str = "/** Two workflow runs side by side: what changed in the workflow and its inputs, and per step its state, agent, tries, cost, the first line its prompt changed and its output. */ { /** one run's id (the earlier, good one) */ a: string, /** the other run's id */ b: string }";
+pub const EXPORT_TS: &str = "/** A workflow run as a file: json (its view, workflow, inputs and whole trace: share it or attach it to an issue) or otlp (OpenTelemetry spans, a span per step: POST it to a collector's /v1/traces). */ { /** the run's id */ id: string, /** json (default) or otlp */ format?: string }";
+pub const RERUN_TS: &str = "/** Run a workflow again from one step: the steps before it that ended done keep their outputs (no agent runs them), and that step and every step after it run, with the run's own workflow or an edited one (spec). Breakpoints (pause) hold a step's prompt on its task before it starts. */ { /** the run's id */ id: string, /** the step to start from */ from: string, /** the workflow to run (default: the run's own) */ spec?: Record<string, unknown>, /** breakpoints: steps whose prompt waits on its task */ pause?: Array<string> }";
+
+described_command!(Why = "workflows.why" ["workflows:read"] read yes : StepArgs => Value, WHY_TS);
+described_command!(Inspect = "workflows.inspect" ["workflows:read"] read yes : StepArgs => Value, INSPECT_TS);
+described_command!(Timeline = "workflows.timeline" ["workflows:read"] read yes : RunId => Value, TIMELINE_TS);
+described_command!(Replay = "workflows.replay" ["workflows:read"] read yes : ReplayArgs => Value, REPLAY_TS);
+described_command!(Test = "workflows.test" ["workflows:read"] read yes : TestArgs => Value, TEST_TS);
+described_command!(Diff = "workflows.diff" ["workflows:read"] read yes : DiffArgs => Value, DIFF_TS);
+described_command!(Export = "workflows.export" ["workflows:read"] read yes : ExportArgs => Value, EXPORT_TS);
+described_command!(Rerun = "workflows.rerun" ["workflows:run"] : RerunArgs => Started, RERUN_TS);

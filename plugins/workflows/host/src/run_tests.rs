@@ -14,6 +14,7 @@ use wisp_testkit::{FakeClock, TestApp};
 
 use super::*;
 use crate::WorkflowsPlugin;
+use wisp_workflows_api::{ExportArgs, RerunArgs, StepArgs};
 
 const T0: i64 = 1_700_000_000_000;
 
@@ -32,6 +33,8 @@ struct Rt {
     open: watch::Sender<bool>,
     /// step reads waiting on `open`
     waiting: Arc<Mutex<u32>>,
+    /// the steps made held (a breakpoint), and each step's prompt as made
+    made: Arc<Mutex<Vec<(String, bool, String)>>>,
 }
 
 impl Rt {
@@ -43,6 +46,7 @@ impl Rt {
             stopped: Arc::default(),
             open: watch::channel(true).0,
             waiting: Arc::default(),
+            made: Arc::default(),
         }
     }
 
@@ -124,10 +128,19 @@ impl Plugin for Rt {
             let me = me.clone();
             async move {
                 let id = format!("step-{}", me.steps().len());
+                lock(&me.made).push((id.clone(), a.hold, a.prompt.clone()));
                 let mut s = Session { id: id.as_str().into(), state: SessionState::Running, ..Session::default() };
                 s.ext = a.ext;
-                lock(&me.tasks).insert(id.clone(), s);
-                me.turn(&id, TurnStatus::Running, None);
+                if a.hold {
+                    // as runtime.create's `hold`: the prompt waits in a held queue, the task in Needs review
+                    s.queue.push(wisp_runtime_api::QueueItem { text: a.prompt.clone(), ..wisp_runtime_api::QueueItem::default() });
+                    s.queue_held = true;
+                    s.state = SessionState::Review;
+                    lock(&me.tasks).insert(id.clone(), s);
+                } else {
+                    lock(&me.tasks).insert(id.clone(), s);
+                    me.turn(&id, TurnStatus::Running, None);
+                }
                 Ok(r::Created { id: id.as_str().into(), turn_id: None })
             }
         });
@@ -305,4 +318,74 @@ async fn a_task_held_on_a_run_a_restart_cut_lands() {
     }
     assert_eq!(rt.get("busy").state, SessionState::Running, "its own turn lands it");
     assert_eq!(rt.get("asks").state, SessionState::Waiting, "it waits on you");
+}
+
+/// ADR-0202: a run's trace is kept as it goes, and every read-back answers from it: why a step was skipped (its `if`
+/// with what each path read), what a step was sent and who read it, the timeline, an export, a breakpoint holding a
+/// step's task, and a rerun from one step that keeps what came before it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_runs_trace_answers_why_inspect_timeline_export_and_a_rerun() {
+    let (rt, clock) = (Rt::new(0.0), FakeClock::at(T0));
+    let (_k, ctx) = kernel(&rt, &clock).await;
+    let store = ctx.service::<Store>().unwrap();
+    store.migrate("workflows", crate::MIGRATIONS).unwrap();
+    store.define_entity(crate::debug::TRACE).unwrap();
+    let st = Arc::new(State::new());
+    rt.put("owner", SessionState::Review, json!({}));
+    let spec = json!({ "tasks": {
+        "a": { "prompt": "test it" },
+        "b": { "prompt": "fix", "needs": ["a"], "if": "${{ tasks.a.output.failed > 0 }}" },
+        "c": { "prompt": "report ${{ tasks.a.output.text }}", "needs": ["a", "b"] },
+    } });
+    let a: RunArgs =
+        serde_json::from_value(json!({ "name": "w", "spec": spec, "task": "owner", "notify": false, "pause": ["c"] })).unwrap();
+    let id = start(&ctx, &ctx.root_call(), &st, a).await.unwrap().id;
+    until(None, "a starts", || rt.steps().len() == 1).await;
+    rt.end("step-0", TurnStatus::Done, 0.1);
+    let _ = st.ended.send("step-0".into());
+    until(Some(&clock), "c is made", || rt.steps().len() == 2).await;
+    // c is a breakpoint: made held, with its prompt as it would run
+    assert_eq!(lock(&rt.made)[1], ("step-1".to_owned(), true, "report done".to_owned()));
+    let call = ctx.root_call();
+    let why = crate::debug::why(&ctx, &call, &st, StepArgs { id: id.clone(), step: Some("b".into()) }).await.unwrap();
+    let b = &why["steps"][0];
+    assert_eq!(b["state"], "skipped", "{why}");
+    assert_eq!(b["reads"][0]["paths"][0]["empty"], "tasks.a.output has no failed (it has text)", "{why}");
+    until(Some(&clock), "c says it's at its breakpoint", || {
+        rt.run()["steps"][2]["held"].as_str().is_some_and(|h| h.contains("breakpoint"))
+    })
+    .await;
+    // Start now: its held prompt runs
+    if let Some(t) = lock(&rt.tasks).get_mut("step-1") {
+        t.queue.clear();
+        t.queue_held = false;
+        t.state = SessionState::Running;
+    }
+    rt.turn("step-1", TurnStatus::Running, None);
+    rt.end("step-1", TurnStatus::Done, 0.2);
+    let _ = st.ended.send("step-1".into());
+    until(Some(&clock), "the run ends", || ended(&rt)).await;
+    let inspect = crate::debug::inspect(&ctx, &call, &st, StepArgs { id: id.clone(), step: Some("a".into()) }).await.unwrap();
+    let a = &inspect["steps"][0];
+    assert_eq!(a["tries"][0]["prompt"], "test it", "{inspect}");
+    assert_eq!(a["tries"][0]["ended"]["source"], "answer text", "{inspect}");
+    let readers: Vec<&str> = a["readBy"].as_array().unwrap().iter().filter_map(|r| r["node"].as_str()).collect();
+    assert_eq!(readers, ["b", "c"], "{inspect}");
+    let kept = crate::debug::read_trace(&store, &id).await.unwrap();
+    assert!(kept.iter().any(|e| e.kind == wisp_workflows_core::TraceKind::Held && e.why.contains("breakpoint")), "{kept:?}");
+    let t = crate::debug::timeline(&ctx, &call, &st, &id).await.unwrap();
+    assert_eq!(t["criticalPath"], json!(["a", "c"]), "{t}");
+    let o = crate::debug::export(&ctx, &call, &st, ExportArgs { id: id.clone(), format: Some("otlp".into()) }).await.unwrap();
+    assert_eq!(o["resourceSpans"][0]["scopeSpans"][0]["spans"].as_array().map(Vec::len), Some(3), "the run, a, c: {o}");
+    // a rerun from c: a's output is kept (no task made for it), c runs again
+    let again =
+        crate::debug::rerun(&ctx, &call, &st, RerunArgs { id: id.clone(), from: "c".into(), ..RerunArgs::default() }).await.unwrap();
+    // (the rerun's own task is made held, as `wisp run`'s is; then only c's)
+    until(None, "c is made again", || rt.steps().len() == 4).await;
+    assert_eq!(lock(&rt.made)[2].2, "Run the workflow w: a, b, c");
+    assert_eq!(lock(&rt.made)[3], ("step-3".to_owned(), false, "report done".to_owned()));
+    assert_eq!(again.id, "step-2");
+    assert!(again.said.contains("1 steps before it keep their outputs"), "{}", again.said);
+    assert!(wisp_store::is_topic(&crate::debug::trace_topic(&id)), "{}", crate::debug::trace_topic(&id));
+    assert!(wisp_store::is_topic(&crate::debug::trace_topic("Ab|c")));
 }
