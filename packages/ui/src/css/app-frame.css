@@ -344,6 +344,7 @@
   /* v1 #772: a project chip dragged over another shows where it lands (before it) */
   [data-reorder] { cursor: grab; }
   [data-reorder][data-drop-on] { box-shadow: inset var(--size-ring) 0 0 var(--accent); }
+  [data-reorder][data-drop-on='after'] { box-shadow: inset calc(-1 * var(--size-ring)) 0 0 var(--accent); }
   /* the item being dragged dims in place: there's no drag preview (core/reorder.ts) */
   [data-reorder][data-dragging] { opacity: 0.4; }
 

@@ -110,6 +110,10 @@
     [data-kit='list-row'][data-layout='feed'][data-reorder][data-drop-on] {
       box-shadow: inset 0 var(--size-ring) 0 var(--accent);
     }
+    /* dropped on its lower half, the row lands under it: the line moves to its bottom edge */
+    [data-kit='list-row'][data-layout='feed'][data-reorder][data-drop-on='after'] {
+      box-shadow: inset 0 calc(-1 * var(--size-ring)) 0 var(--accent);
+    }
   }
   @media (hover: none) {
     [data-kit='list-row'][data-layout='feed'] > [data-kit='row-reorder-grip'],

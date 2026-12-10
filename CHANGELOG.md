@@ -15,6 +15,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - **Dragging a task to reorder it drew a rounded box under the pointer.** The browser's snapshot of the row is gone:
   the row you drag dims in place and the accent line shows where it lands. Same for project chips and toolbar items.
+- **A dragged task could never reach the bottom of its section.** A drop always landed *before* the row under it, so
+  with two tasks the first could not go last. Dropped on a row's lower half it now lands under it (the accent line
+  moves to that row's bottom edge); project chips and toolbar items split left/right the same way.
 
 ## [1.0.0-alpha.34] - 2026-12-09
 
