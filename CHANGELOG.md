@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.0.0-alpha.35] - 2026-12-10
+
 ### Added
 
 - **Sandboxes start while you type.** Turn on Settings → Computers → Sandboxes → *Make a sandbox while you type*: with
