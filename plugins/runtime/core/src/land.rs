@@ -120,6 +120,43 @@ pub fn topic_title(p: &Presentation) -> Option<String> {
     Some(clip_chars(t, 64))
 }
 
+/// What a task was about, for `runtime.retitle`: each of its asks (at most 600 characters) with the answer's hero
+/// (title and summary), oldest first. The harness reads it and answers with a title alone.
+pub fn retitle_prompt(asks: &[(String, Option<Presentation>)]) -> String {
+    let mut out = String::from(
+        "Name this coding task in at most 6 words: what the user asked for, as a short noun phrase \
+         (\"Rate limit on /login\", \"Dark mode for Settings\"). Answer with the title alone: no quotes, no \
+         full stop, no tools.\n",
+    );
+    for (i, (prompt, p)) in asks.iter().enumerate() {
+        let ask = prompt.split_whitespace().collect::<Vec<_>>().join(" ");
+        out.extend(["\nAsk ", &(i + 1).to_string(), ": ", &clip_chars(&ask, 600)]);
+        let hero = p.as_ref().and_then(|p| p.blocks.iter().find(|b| b.get("type").and_then(Value::as_str) == Some("hero")));
+        let field = |k: &str| hero.and_then(|h| h.get(k)).and_then(Value::as_str).map(str::trim).filter(|t| !t.is_empty());
+        if let Some(t) = field("title") {
+            out.extend(["\nAnswer: ", &clip_chars(t, 120)]);
+            if let Some(s) = field("summary") {
+                out.extend([" (", &clip_chars(s, 240), ")"]);
+            }
+        }
+    }
+    out
+}
+
+/// The harness's answer to [`retitle_prompt`] as a title: its first non-blank line, without a `Title:` label,
+/// quotes, markdown or a full stop, at most 64 characters. None when nothing is left.
+pub fn retitle_answer(text: &str) -> Option<String> {
+    let line = text.lines().map(str::trim).find(|l| !l.is_empty())?;
+    let line = line.split_whitespace().collect::<Vec<_>>().join(" ");
+    let mut t = line.as_str();
+    for label in ["Title:", "title:", "TITLE:"] {
+        t = t.strip_prefix(label).unwrap_or(t).trim_start();
+    }
+    let t = t.trim_matches(|c: char| matches!(c, '"' | '\'' | '`' | '*' | '#' | '“' | '”' | '‘' | '’') || c.is_whitespace());
+    let t = t.trim_end_matches('.').trim();
+    (!t.is_empty()).then(|| clip_chars(t, 64))
+}
+
 /// v1 `autoTitle(prompt)`: the prompt's first line, whitespace collapsed, at most 64 characters.
 pub fn auto_title(prompt: &str) -> String {
     let line = prompt.trim().lines().next().unwrap_or("").split_whitespace().collect::<Vec<_>>().join(" ");

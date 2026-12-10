@@ -175,6 +175,23 @@ fn the_first_answer_names_the_task_after_its_topic_never_its_title() {
 }
 
 #[test]
+fn a_regenerated_title_is_the_answers_first_line_cleaned() {
+    assert_eq!(land::retitle_answer("\n  Title: \"Rate limit on /login.\"\nmore").as_deref(), Some("Rate limit on /login"));
+    assert_eq!(land::retitle_answer("**Dark   mode for Settings**").as_deref(), Some("Dark mode for Settings"));
+    assert_eq!(land::retitle_answer("“v1.2 release”").as_deref(), Some("v1.2 release"));
+    assert_eq!(land::retitle_answer(" \n \"\" \n"), None);
+    assert_eq!(land::retitle_answer(&"y".repeat(90)).unwrap().chars().count(), 64);
+    let p = blocks::presentation(
+        "```wisp\n{\"blocks\":[{\"type\":\"hero\",\"title\":\"Limiter added\",\"summary\":\"5 per minute\"}]}\n```",
+        &[],
+    );
+    let asks = vec![("fix  the\nlogin".to_owned(), Some(p)), ("and the reset page".to_owned(), None)];
+    let prompt = land::retitle_prompt(&asks);
+    assert!(prompt.contains("Ask 1: fix the login\nAnswer: Limiter added (5 per minute)"), "{prompt}");
+    assert!(prompt.ends_with("Ask 2: and the reset page"), "{prompt}");
+}
+
+#[test]
 fn where_a_task_lands() {
     let none = || None;
     let l = land::land(Facts::default(), Outcome::default(), none);

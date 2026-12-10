@@ -81,6 +81,10 @@ command!(
     Stop = "runtime.stop": StopArgs => Ack
 );
 command!(Rename = "runtime.rename": RenameArgs => Ack);
+command!(
+    /// A new title for the task, written by its harness from what it asked and answered (the head's More → Regenerate title).
+    Retitle = "runtime.retitle": IdArgs => Retitled
+);
 command!(Archive = "runtime.archive": ArchiveArgs => Ack);
 command!(MarkRead = "runtime.markRead": MarkReadArgs => Ack);
 command!(SetState = "runtime.setState": SetStateArgs => Ack);

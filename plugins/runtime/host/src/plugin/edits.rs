@@ -8,6 +8,7 @@ use super::Slot;
 pub(super) fn edits(s: &mut Setup, slot: &Slot) {
     cmd!(s, slot, c::Stop, |r, call, a| r.stop(a.id.as_str(), a.clear_queue).await.map(|()| c::Ack {}));
     cmd!(s, slot, c::Rename, |r, call, a| r.rename(a.id.as_str(), &a.title).await.map(|()| c::Ack {}));
+    cmd!(s, slot, c::Retitle, |r, call, a| r.retitle(a.id.as_str()).await.map(|title| c::Retitled { title }));
     cmd!(s, slot, c::Archive, |r, call, a| r.archive(a.id.as_str(), a.archived).await.map(|()| c::Ack {}));
     // above a capped task's cap: refused, or lifted when it's the user (`Runtime::mode_asked`)
     // an agent never raises a task's mode, its own included (review r194 round 3 #1): only the user does

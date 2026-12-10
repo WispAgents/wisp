@@ -385,6 +385,15 @@ export const COMMANDS: Record<string, CommandFn> = {
     if (title.length > 200) refuse('invalid', 'A title is at most 200 characters');
     return { ops: sessionPatch(ctx, str(x, 'id'), [{ op: 'replace', path: '/title', value: title }]) };
   },
+  // the harness's title, as the mock writes it: the first prompt's first words, capitalised
+  'runtime.retitle': (a, ctx) => {
+    const id = str(obj(a), 'id');
+    const row = obj(ctx.row('list', 'session', id));
+    const words = String(row['title'] ?? '').replace(/[^\p{L}\p{N}/ -]/gu, '').split(/\s+/).filter(Boolean).slice(0, 6);
+    const t = words.join(' ') || 'Untitled task';
+    const title = t.charAt(0).toUpperCase() + t.slice(1);
+    return { ops: sessionPatch(ctx, id, [{ op: 'replace', path: '/title', value: title }]), result: { title } };
+  },
   'runtime.archive': (a, ctx) => {
     const x = obj(a);
     return { ops: sessionPatch(ctx, str(x, 'id'), [{ op: 'replace', path: '/archived', value: x['archived'] === true }, touch(ctx)]) };

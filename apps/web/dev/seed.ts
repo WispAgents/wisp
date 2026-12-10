@@ -340,6 +340,7 @@ const PLUGINS: PeerInfo['plugins'] = [
       'runtime.followUp',
       'runtime.stop',
       'runtime.rename',
+      'runtime.retitle',
       'runtime.archive',
       'runtime.markRead',
       'runtime.setState',
