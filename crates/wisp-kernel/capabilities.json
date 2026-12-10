@@ -56,6 +56,7 @@
         { "permission": "runtime:delete", "why": "delete a task (its work and worktree go with it): the user does" },
         { "permission": "runtime:unpack", "why": "write a task from another wisp: wisp does, when a sandbox goes or a kept task reopens" },
         { "permission": "sandbox:restore", "why": "write a task from another wisp: wisp does, when a kept task reopens in a new sandbox" },
+        { "permission": "sandbox:keep", "why": "pack a sandbox's task for the computer keeping it: wisp does, before the sandbox goes" },
         { "permission": "runtime:projectTest", "why": "set a project's test command (wisp runs it, in a factory's checks without asking): the user does" },
         { "permission": "machines:call", "why": "call another computer's wisp directly: run one of its own commands there instead (a tool's peer)" },
         { "permission": "machines:add", "why": "add a machine: the user does" },
