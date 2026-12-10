@@ -14,8 +14,8 @@
       "spec": "UIKit UINavigationBar with prefersLargeTitles: 44 pt bar + 52 pt large title"
     },
     "nav-h": {
-      "value": "49px",
-      "spec": "UIKit UITabBar: 49 pt above the home indicator (safe-bottom)"
+      "value": "44px",
+      "spec": "UITabBar compact (glyph only, owner 2026-12-10): 44 pt above the home indicator (safe-bottom)"
     },
     "nav-rail-w": {
       "value": "80px",
@@ -228,10 +228,6 @@
     "tab-gap": {
       "value": "2px",
       "spec": "UITabBar: about 2 pt between the glyph and its title"
-    },
-    "tab-pad-top": {
-      "value": "7px",
-      "spec": "UITabBar: the glyph sits about 7 pt below the bar top on iPhone"
     },
     "bar-pad": {
       "value": "8px",

@@ -1,7 +1,7 @@
 // NavigationBar: the phone apps' destinations (design/mobile.md §A.1, §A.7): Tasks · Crew · Stuff · Computers.
-// Android: the M3 navigation bar (80 dp, the 64 × 32 active indicator pill), a navigation rail (80 dp wide)
-// from 600 dp. iOS: the tab bar (49 pt over the home indicator), the selected tab's glyph filled; a sidebar
-// on iPad widths. The browser has no navigation bar (v1's look, ADR-0016): it draws nothing there.
+// Android: the M3 navigation bar, icons only (64 dp, the 64 × 32 active indicator pill), a navigation rail (80 dp
+// wide, with the names) from 600 dp. iOS: the tab bar, glyphs only (44 pt over the home indicator), the selected tab's
+// glyph filled; a sidebar with the titles on iPad widths. The phone bars keep each name for screen readers only. The browser has no navigation bar (v1's look, ADR-0016): it draws nothing there.
 //
 // Selecting answers in the same frame: the item is marked current from the press (`selected` follows from
 // `navigate()`, which never waits on data), and the pill's state layer shows the press itself.
@@ -15,7 +15,8 @@ import { markRoot } from '../platform/root-mark.ts';
 
 export interface NavigationItem {
   readonly id: string;
-  /** The destination's name, under its icon (never wraps; ellipsis at 200 % text). */
+  /** The destination's name: under its icon on the rail and the iPad sidebar, for screen readers only on a phone's
+   *  bottom bar (never wraps; ellipsis at 200 % text). */
   readonly label: string;
   readonly icon: IconName;
   /** The selected glyph (iOS fills it; M3 too where the set has one). Default: `icon`. */

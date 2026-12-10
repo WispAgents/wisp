@@ -39,7 +39,6 @@
     :root[data-platform='ios'] [data-kit='nav-bar'] { height: calc(var(--tap-min) + var(--safe-bottom)); }
     :root[data-platform='ios'] [data-kit='nav-item'] { flex-direction: row; justify-content: center; align-items: center; gap: var(--space-3); padding: var(--space-0) var(--space-1); }
     :root[data-platform='ios'] [data-kit='nav-pill'] > [data-kit='icon'] { width: var(--size-icon-lg); height: var(--size-icon-lg); }
-    :root[data-platform='ios'] [data-kit='nav-label'] { font: var(--type-footnote); }
     :root[data-platform='ios'] [data-kit='split-head'] { min-height: var(--bar-h); padding-block: var(--space-2); }
     /* a sheet has no medium detent in the compact height (UISheetPresentationController): half of 393 pt left Reply
        options a 120 pt list */

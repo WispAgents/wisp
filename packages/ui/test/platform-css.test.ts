@@ -80,3 +80,17 @@ test('a_crew_face_rows_title_starts_at_the_same_x_as_a_dot_rows', () => {
       expect(body(`${R} > ${lead}`), `${s.look} ${lead}`).toMatch(/grid-column: 1; grid-row: 1; justify-self: center;/);
   }
 });
+
+test('the_phone_bottom_bars_are_icons_only_and_the_rail_and_ipad_sidebar_keep_the_names', () => {
+  // owner 2026-12-10: the icons are enough, a slimmer bar. The name is clipped, not display:none, so it stays the
+  // button's accessible name (with the badge's count)
+  const at = (look: string, file: string): Array<[string, string, string]> => rules(every.find((s) => s.look === look && s.raw === files[file])?.css ?? '');
+  const label = (rs: Array<[string, string, string]>): Array<[string, string]> => rs.filter(([sel]) => sel.endsWith("[data-kit='nav-label']")).map(([, body, media]) => [body, media]);
+  const hidden = (body: string): boolean => /clip-path:\s*inset\(50%\)/.test(body) && !/display:\s*none/.test(body);
+  const android = label(at('android', '../src/css/platform/android.css'));
+  expect(android.some(([b, m]) => hidden(b) && /not \(min-width: 600px\)/.test(m))).toBe(true);
+  expect(android.filter(([b]) => hidden(b)).every(([, m]) => /not \(min-width: 600px\)/.test(m))).toBe(true);
+  expect(label(at('ios', '../src/css/platform/ios.css')).some(([b, m]) => hidden(b) && !m.includes('@media'))).toBe(true);
+  expect(label(at('ios', '../src/css/platform/ios-tablet.css')).some(([b, m]) => /clip-path:\s*none/.test(b) && /min-width: 900px/.test(m))).toBe(true);
+  expect(label(at('ios', '../src/css/platform/ios-landscape.css'))).toEqual([]);
+});

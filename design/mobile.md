@@ -38,7 +38,8 @@ Rules that hold on both:
   its title button, search and the me avatar at the end. A pushed page (a task, a setting): a *small* bar, Back at the start with the
   page's one-line title right beside it on every page (owner 2026-11-21: never the medium bar's title under the arrow),
   the page's actions at the end, folding label → icon → ⋮ by priority (`Toolbar`'s rules).
-- **Navigation bar** at the bottom on phones (< 600 dp): **Tasks · Crew · Stuff · Computers**. **Navigation rail**
+- **Navigation bar** at the bottom on phones (< 600 dp): **Tasks · Crew · Stuff · Computers**, icons only in a 64 dp bar
+  (owner 2026-12-10: the icons are enough; each name stays for TalkBack). **Navigation rail** (with the names)
   from 600 dp; from 840 dp the list and the open task sit side by side (M3 list-detail), as the browser's split.
   Settings is in the me avatar's menu (v1's me menu), not a destination.
 - **FAB:** an extended FAB *New task* over the list, shrinking to its icon while the list scrolls down and growing
@@ -55,7 +56,8 @@ Rules that hold on both:
 - **Navigation bar with large titles** on the root of each tab (*Tasks*, *Crew*, *Stuff*, *Computers*), collapsing to
   an inline title on scroll; the computer filter is the large title's menu (a chevron after it). Search is the
   bar's search field, revealed by pulling the list down a little.
-- **Tab bar:** **Tasks · Crew · Stuff · Computers**, the same four. On iPad (regular width) the sidebar in its icon
+- **Tab bar:** **Tasks · Crew · Stuff · Computers**, the same four, glyphs only on a 44 pt bar (owner 2026-12-10; each
+  title stays for VoiceOver). On iPad (regular width) the sidebar in its icon
   form (80 pt: each glyph in a 56 × 32 capsule over its title, the selected capsule a wash of the tint; owner
   2026-12-06, option B: the 320 pt column left the task about 490 pt in landscape), and the list and task side by side
   (split view); the open task's row is an inset rounded cell, as Mail's.
@@ -239,7 +241,7 @@ Each screen lists what it holds (v1's features, Part B and docs/v1-features.md) 
   the chrome gives it back: Android's top app bar is the landscape action bar (48 dp), the rail's column holds the
   cutout's inset and its destinations start under the bar, the FAB is its icon, and a pushed page takes the whole width
   (the rail gives way as the bottom bar does in portrait). iOS has no large title there (the inline title, search as a
-  bar button, as UIKit does), its tab bar puts each title beside its glyph on one 44 pt row, and the iPad sidebar needs
+  bar button, as UIKit does), its tab bar is the same 44 pt row of glyphs, and the iPad sidebar needs
   480 pt of height too, so a Pro Max (932 pt wide) keeps the tab bar. On both, the task's details scroll away with its
   turns and its reply box is one line (the text, then its tools and Send); an open side pane takes the list's place under
   1180 dp, as in the browser.
