@@ -29,9 +29,20 @@
   "provides": {},
   "contributes": {
     "settings": [
-      { "key": "automations.webhookTriggers", "type": "bool", "default": false, "title": "Webhook triggers: other services may start this computer's webhook triggers (POST /api/triggers/<name> with its secret)" }
+      {
+        "key": "automations.webhookTriggers",
+        "type": "bool",
+        "default": false,
+        "title": "Webhook triggers: other services may start this computer's webhook triggers (POST /api/triggers/<name> with its secret)"
+      }
     ],
-    "events": ["automations.changed", {"type": "trigger.fired", "durable": true}],
+    "events": [
+      "automations.changed",
+      {
+        "type": "trigger.fired",
+        "durable": true
+      }
+    ],
     "commands": [
       {
         "id": "automations.tasks",
@@ -62,6 +73,11 @@
       {
         "id": "automations.trigger.test",
         "title": "Test a trigger (dry run)",
+        "readOnly": true
+      },
+      {
+        "id": "automations.trigger.why",
+        "title": "One event through every trigger: what each would do with it, and why not",
         "readOnly": true
       },
       {
@@ -99,7 +115,12 @@
         "readOnly": true
       }
     ],
-    "triggerSources": ["schedule", "once", "webhook", "manual"]
+    "triggerSources": [
+      "schedule",
+      "once",
+      "webhook",
+      "manual"
+    ]
   },
   "activation": [
     "onStartup"

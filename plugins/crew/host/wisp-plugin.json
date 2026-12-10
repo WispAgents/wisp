@@ -60,6 +60,11 @@
         "readOnly": true
       },
       {
+        "id": "crew.explain",
+        "title": "What a member's next job runs with, and why it isn't working",
+        "readOnly": true
+      },
+      {
         "id": "crew.layout",
         "title": "Where each member sits on the Org page",
         "readOnly": true

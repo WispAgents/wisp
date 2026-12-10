@@ -8,7 +8,7 @@
 use std::sync::{Arc, Mutex};
 
 use serde_json::{Value, json};
-use wisp_automations_api::commands::{FireOut, LogLine, SourceRow, Tried, TriggerRow};
+use wisp_automations_api::commands::{self as c, FireOut, LogLine, SourceRow, Tried, TriggerRow};
 use wisp_automations_api::{PROVIDERS, Polled, Provided, SOURCE, Target, TriggerEvent, TriggerFired, TriggerSpec, Zone};
 use wisp_automations_core::engine::{self as core, Decision, Job, Outcome, PollOutcome, State, World};
 use wisp_kernel::{Call, Ctx, EventEnvelope, Result, WireError};
@@ -578,6 +578,8 @@ impl Engine {
             .into_iter()
             .map(|x| {
                 let (w, why) = core::word(&x.decision);
+                // not for it: which part of it turned the event away (it said nothing; ADR-0202)
+                let why = if w == "nothing" { core::why_not(&t.spec, &st, &x.event).unwrap_or(why) } else { why };
                 let result = match w {
                     "started" => "would start",
                     "queued" => "would queue",
@@ -598,6 +600,59 @@ impl Engine {
                 x
             })
             .collect())
+    }
+
+    /// `wisp trigger why`: one event through every trigger (ADR-0202). A trigger listening to another type says so
+    /// without a dry run.
+    pub async fn why(&self, ctx: &Ctx, call: &Call, a: c::WhyArgs, now: i64) -> Result<Vec<c::TriggerWhy>> {
+        let ev = match (a.event, a.seq) {
+            (Some(e), _) => e,
+            (None, Some(seq)) => {
+                let tail = wisp_events_api::TailArgs {
+                    since: Some(seq.saturating_sub(1)),
+                    limit: Some(1),
+                    ..wisp_events_api::TailArgs::default()
+                };
+                let rows = ctx.run::<wisp_events_api::Tail>(call, tail).await?;
+                rows.as_array()
+                    .and_then(|r| r.iter().find(|x| x.get("seq").and_then(Value::as_u64) == Some(seq)))
+                    .and_then(from_row)
+                    .ok_or_else(|| WireError::not_found(format!("event {seq} isn't kept (wisp events tail lists them)")))?
+            }
+            (None, None) => return Err(WireError::invalid("give an event's seq (wisp events tail), or the event")),
+        };
+        let mut out = Vec::new();
+        for t in self.all(ctx) {
+            let st = self.load(&t.name).await;
+            let listens = t.spec.on == ev.on || t.spec.on.strip_suffix('*').is_some_and(|p| ev.on.starts_with(p));
+            let (result, why) = if listens {
+                let tried = core::dry_run(&t.name, &t.spec, &st, vec![ev.clone()], &Self::world(&t, now));
+                let Some(x) = tried.into_iter().next() else { continue };
+                let (w, why) = core::word(&x.decision);
+                let result = match w {
+                    "started" => "would start",
+                    "queued" => "would queue",
+                    "held" => "would hold",
+                    "skipped" => "would skip",
+                    "batched" => "would batch",
+                    "awaiting" => "would wait for a yes",
+                    _ => "not for it",
+                };
+                let why = if w == "nothing" { core::why_not(&t.spec, &st, &x.event).unwrap_or(why) } else { why };
+                (result.to_owned(), why)
+            } else {
+                ("not for it".to_owned(), format!("it listens to {}, not {}", t.spec.on, ev.on))
+            };
+            let why = match off_words(&t.name, &t) {
+                Some(off) if why.is_empty() => off,
+                Some(off) => format!("{why} ({off})"),
+                None => why,
+            };
+            out.push(c::TriggerWhy { name: t.name.clone(), on: t.spec.on.clone(), from: t.from.clone(), result, why });
+        }
+        // the ones that would act first
+        out.sort_by_key(|x| (x.result == "not for it", x.name.clone()));
+        Ok(out)
     }
 
     pub async fn log(&self, name: &str) -> Vec<LogLine> {

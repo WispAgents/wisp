@@ -389,6 +389,11 @@ fn commands(s: &mut Setup, engine: &Shared) {
         async move { e.test(&ctx, &call, &a.name, a.event, a.last.unwrap_or(5), now_of(&ctx)?).await }
     });
     let e = engine.clone();
+    s.command::<c::TriggerWhyCmd, _, _>(move |ctx, call, a| {
+        let e = e.clone();
+        async move { e.why(&ctx, &call, a, now_of(&ctx)?).await }
+    });
+    let e = engine.clone();
     s.command::<c::TriggerLog, _, _>(move |ctx, _, a| {
         let e = e.clone();
         async move {

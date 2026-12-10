@@ -973,18 +973,23 @@ pub(crate) async fn start(ctx: &Ctx, call: &Call, st: &Arc<State>, a: RunArgs) -
     start_with(ctx, call, st, a, None).await
 }
 
+/// A breakpoint names a step there is (a typo held nothing and the run went on).
+fn check_pause(name: &str, spec: &WorkflowSpec, pause: &[String]) -> Result<()> {
+    match pause.iter().find(|p| !spec.tasks.contains_key(p.split('[').next().unwrap_or(p))) {
+        Some(p) => Err(WireError::invalid(format!(
+            "pause: no step {p} in {name} (its steps: {})",
+            spec.tasks.keys().cloned().collect::<Vec<_>>().join(", ")
+        ))),
+        None => Ok(()),
+    }
+}
+
 /// `workflows.run`, or a rerun (`seed`: the run made from an earlier one, its kept steps done, and a title's words
 /// for its task: `rerun of … from …`).
 pub(crate) async fn start_with(ctx: &Ctx, call: &Call, st: &Arc<State>, a: RunArgs, seed: Option<(Run, String)>) -> Result<Started> {
     let store = ctx.service::<Store>()?;
     let (name, mut spec) = resolve(&store, &a).await?;
-    // a breakpoint names a step there is (a typo held nothing and the run went on)
-    if let Some(p) = a.pause.iter().find(|p| !spec.tasks.contains_key(p.split('[').next().unwrap_or(p))) {
-        return Err(WireError::invalid(format!(
-            "pause: no step {p} in {name} (its steps: {})",
-            spec.tasks.keys().cloned().collect::<Vec<_>>().join(", ")
-        )));
-    }
+    check_pause(&name, &spec, &a.pause)?;
     // (a given null is none given: MCP's `{"title": null}` got past a required input; workflows QA round 6)
     check_inputs(&name, &spec, &a)?;
     // an agent's run is its own task's, in its folder, at its mode or lower (ADR-0112)

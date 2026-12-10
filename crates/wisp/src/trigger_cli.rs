@@ -24,7 +24,7 @@ use crate::client::{CliError, Client, Result};
 use crate::scripted::say;
 
 /// What `wisp trigger` does, for its usage line.
-const VERBS: &str = "add, ls, off, on, rm, fire, test, log, resume, approve, sources, url, urls or url-revoke";
+const VERBS: &str = "add, ls, off, on, rm, fire, test, why, log, resume, approve, sources, url, urls or url-revoke";
 
 /// The flags `trigger add` takes a value for, and the spec field each sets.
 const VALUED: [(&str, &str); 16] = [
@@ -313,6 +313,8 @@ async fn trigger(c: &Client, p: &Parsed, verb: &str, s: &Said, cwd: &str) -> Res
             return fire(c, a, json).await;
         }
         "test" => dry_run(c, name()?, s, json).await?,
+        // one event through every trigger (ADR-0202): `wisp trigger why <seq>` or `--event @event.json`
+        "why" => why(c, s, json).await?,
         "log" => {
             let v = c.cmd("automations.trigger.log", json!({ "name": name()? })).await?;
             for d in v.as_array().into_iter().flatten() {
@@ -350,6 +352,34 @@ async fn trigger(c: &Client, p: &Parsed, verb: &str, s: &Said, cwd: &str) -> Res
         other => return Err(CliError::usage(format!("wisp trigger {other}: {VERBS}"))),
     }
     Ok(0)
+}
+
+/// `wisp trigger why <seq>` / `--event @event.json` (ADR-0202): one event through every trigger, dry, each with why
+/// it would or wouldn't act.
+async fn why(c: &Client, s: &Said, json: bool) -> Result<()> {
+    let mut a = json!({});
+    if let Some(e) = s.vals.get("event") {
+        a["event"] = json_arg(e)?;
+    } else {
+        let seq = s.words.first().and_then(|w| w.parse::<u64>().ok());
+        let seq =
+            seq.ok_or_else(|| CliError::usage("wisp trigger why <event seq> (wisp events tail shows them), or --event @event.json"))?;
+        a["seq"] = json!(seq);
+    }
+    let v = c.cmd("automations.trigger.why", a).await?;
+    if json {
+        say(&v.to_string());
+        return Ok(());
+    }
+    let list = v.as_array().cloned().unwrap_or_default();
+    if list.is_empty() {
+        say("  no triggers");
+    }
+    for t in list {
+        say(&format!("  {:<22} {:<20} {}", line(&t, "name"), line(&t, "result"), line(&t, "why")));
+    }
+    say("  (a dry run: nothing started)");
+    Ok(())
 }
 
 /// `wisp trigger url | urls | url-revoke` (ADR-0147): this computer's grid URLs for its webhook triggers.

@@ -38,7 +38,8 @@
       { "id": "factory.names", "title": "Factories a task can run through", "readOnly": true },
       { "id": "factory.set", "title": "Add or change a factory" },
       { "id": "factory.remove", "title": "Remove a factory" },
-      { "id": "factory.stop", "title": "Stop a factory run" }
+      { "id": "factory.stop", "title": "Stop a factory run" },
+      { "id": "factory.why", "title": "Explain where a factory run stands and why" }
     ]
   }
 }

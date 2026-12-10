@@ -15,7 +15,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use serde_json::{Value, json};
 use tokio::sync::broadcast;
 use wisp_factory_api::{
-    DEFAULT, EXT, FactoryRow, FactorySpec, List, NamedFactory, Names, Remove, RunState, Set, Stop, builtin_default, check,
+    DEFAULT, EXT, FactoryRow, FactorySpec, List, NamedFactory, Names, Remove, RunState, Set, Stop, Why, builtin_default, check,
 };
 use wisp_kernel::{BoxFuture, Call, Failure, InterceptOpts, Manifest, Plugin, Result, Setup, Verdict, WireError};
 use wisp_resources_api::{CrudKind, KindInfo, RESOURCE_KIND, Resource, ResourceKind, schema_of};
@@ -465,6 +465,7 @@ impl Plugin for FactoryPlugin {
             let st = stop.clone();
             async move { drive::stop(&ctx, &call, &st, &a.id, "you stopped it").await }
         });
+        s.command::<Why, _, _>(|ctx, call, a| async move { drive::why(&ctx, &call, &a.id).await });
 
         let d = st.declared.clone();
         s.intercept::<BeforeCreate, _, _>(CREATE_GUARD, move |_ctx, call, a| {

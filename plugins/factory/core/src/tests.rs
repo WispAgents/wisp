@@ -817,3 +817,22 @@ fn the_rows_waiting_keeps_what_it_asks_about() {
     assert_eq!(s["waiting"]["question"].as_str().map(|q| q.starts_with("Approve the spec?")), Some(true), "{s}");
     assert!(s["waiting"].get("context").is_none(), "nothing asked about: no key");
 }
+
+/// ADR-0202: `factory.why` tells a looping run's story: each round's station results, every loop back with what
+/// failed, and where the run is now.
+#[test]
+fn why_tells_each_round_and_the_loop_back_that_caused_it() {
+    let mut r = Run::new(input(builtin_default()));
+    to_build(&mut r);
+    r.on(Event::Ended(vec![ok("build0", "built")]));
+    r.on(Event::Checked(vec![fail("npm test", "1 failing: add(1,2) is -1")]));
+    let w = why_of(r.view());
+    let summary: Vec<&str> = w["summary"].as_array().unwrap().iter().filter_map(|v| v.as_str()).collect();
+    assert!(summary[0].starts_with("build works, round 2 of"), "{summary:?}");
+    assert!(summary.iter().any(|s| s.starts_with("1 loop back:") && s.contains("add(1,2) is -1")), "{summary:?}");
+    let rounds = w["rounds"].as_array().unwrap();
+    assert_eq!(rounds.len(), 2, "{w}");
+    let one: Vec<&str> = rounds[0]["lines"].as_array().unwrap().iter().filter_map(|v| v.as_str()).collect();
+    assert!(one.iter().any(|l| l.starts_with("spec ") && l.contains("done")), "{one:?}");
+    assert!(one.iter().any(|l| l.starts_with("checks failed")), "{one:?}");
+}

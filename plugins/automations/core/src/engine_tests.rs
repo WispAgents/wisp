@@ -557,3 +557,29 @@ fn a_failed_run_says_what_its_turn_said() {
     ended(&s, &mut st, "s1", &o, 1);
     assert_eq!(st.deliveries.back().map(|l| l.why.as_str()), Some("1 in a row: Not logged in · Please run /login"));
 }
+
+/// ADR-0202: an event a trigger turns away silently (`Nothing`, nothing logged) says which part of it did.
+#[test]
+fn why_not_says_which_part_of_a_trigger_turned_an_event_away() {
+    let st = State::default();
+    let mut s = spec();
+    s.filters.insert("branch".into(), json!("release"));
+    assert_eq!(why_not(&s, &st, &ev("1")).unwrap(), "its filter branch wants \"release\", the event has \"main\"");
+    s.filters.insert("branch".into(), json!("main"));
+    s.filters.insert("labels.name".into(), json!("bug"));
+    assert_eq!(why_not(&s, &st, &ev("1")).unwrap(), "its filter labels.name wants \"bug\", the event has nothing there");
+    s.filters.remove("labels.name");
+    s.cond = "${{ event.payload.draft == false }}".into();
+    assert_eq!(why_not(&s, &st, &ev("1")).unwrap(), "its if (${{ event.payload.draft == false }}) was false: event.payload.draft = null");
+    s.cond = String::new();
+    assert_eq!(why_not(&s, &st, &ev("1")), None, "it is for it");
+    assert_eq!(
+        why_not(&TriggerSpec { on: "issue.opened".into(), ..spec() }, &st, &ev("1")).unwrap(),
+        "it listens to issue.opened, not pr.opened"
+    );
+    assert!(why_not(&TriggerSpec { on: "pr.*".into(), ..spec() }, &st, &ev("1")).is_none(), "a glob takes it");
+    let mut seen = State::default();
+    seen.seen.push_back("1".into());
+    assert_eq!(why_not(&spec(), &seen, &ev("1")).unwrap(), "it already took this event (1)");
+    assert_eq!(why_not(&TriggerSpec { enabled: Some(false), ..spec() }, &st, &ev("1")).unwrap(), "it's switched off");
+}
