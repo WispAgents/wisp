@@ -322,7 +322,7 @@ function FeedRow(props: ListRowProps): JSX.Element {
       onDragOver={(e) => props.reorder?.onDragOver?.(e)}
       onDragLeave={(e) => props.reorder?.onDragLeave?.(e)}
       onDrop={(e) => props.reorder?.onDrop?.(e)}
-      onDragEnd={() => props.reorder?.onDragEnd?.()}
+      onDragEnd={(e) => props.reorder?.onDragEnd?.(e)}
       onClick={open}
       onKeyDown={(e) => {
         props.reorder?.onKeyDown?.(e);

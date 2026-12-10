@@ -13,13 +13,19 @@ export interface ReorderAttrs {
   readonly onDragOver?: (e: DragEvent) => void;
   readonly onDragLeave?: (e: DragEvent) => void;
   readonly onDrop?: (e: DragEvent) => void;
-  readonly onDragEnd?: () => void;
+  readonly onDragEnd?: (e?: DragEvent) => void;
   readonly onKeyDown?: (e: KeyboardEvent) => void;
 }
 
 /** The drag carries its item on the event, under a type naming its list (a type is readable during dragover). */
 const typeOf = (list: string): string => `application/x-wisp-reorder-${list.toLowerCase().replace(/[^a-z0-9.-]/g, '-')}`;
 const ours = (e: DragEvent, list: string): boolean => [...(e.dataTransfer?.types ?? [])].includes(typeOf(list));
+
+/** No drag preview: the browser's snapshot of the item drew its rounded hover box under the pointer (owner
+ *  2026-12-10). The item dims in place (`data-dragging`) and the accent line shows where it lands. Made at load, so
+ *  it's decoded before the first dragstart (WebKit falls back to the snapshot for an image still loading). */
+const blank: HTMLImageElement | undefined =
+  typeof Image === 'undefined' ? undefined : Object.assign(new Image(1, 1), { src: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7' });
 
 /** The attributes that make item `id` of list `list` (its ids in order: `ids()`) draggable; none without `on`. */
 export function reorderable(list: string, id: string, ids: () => readonly string[], on: OnReorder | undefined): ReorderAttrs {
@@ -38,6 +44,8 @@ export function reorderable(list: string, id: string, ids: () => readonly string
     onDragStart: (e: DragEvent) => {
       e.dataTransfer?.setData(typeOf(list), id);
       if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
+      if (blank) e.dataTransfer?.setDragImage?.(blank, 0, 0);
+      (e.currentTarget as HTMLElement | null)?.setAttribute('data-dragging', '');
     },
     onDragOver: (e: DragEvent) => {
       if (!ours(e, list)) return;
@@ -54,7 +62,9 @@ export function reorderable(list: string, id: string, ids: () => readonly string
       e.preventDefault();
       if (moved && moved !== id) on(moved, id);
     },
-    onDragEnd: () => undefined,
+    onDragEnd: (e?: DragEvent) => {
+      (e?.currentTarget as HTMLElement | null | undefined)?.removeAttribute('data-dragging');
+    },
     onKeyDown: (e: KeyboardEvent) => {
       if (!e.altKey) return;
       const step = e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : 0;

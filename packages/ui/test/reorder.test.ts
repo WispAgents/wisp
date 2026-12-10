@@ -43,3 +43,16 @@ test('a_dragged_or_alt_moved_item_lands_before_the_one_it_was_dropped_on_and_onl
     ['c', 'b'],
   ]);
 });
+
+test('a_drag_shows_no_preview_box_and_dims_its_item_until_it_ends', () => {
+  const a = reorderable('l', 'a', () => ['a', 'b'], () => undefined);
+  const el = document.createElement('div');
+  const images: unknown[] = [];
+  const dt = { ...transfer(), setDragImage: (img: unknown) => void images.push(img) };
+  a.onDragStart?.({ dataTransfer: dt, currentTarget: el } as unknown as DragEvent);
+  expect(images).toHaveLength(1);
+  expect((images[0] as HTMLImageElement).src).toMatch(/^data:image\/gif/);
+  expect(el.hasAttribute('data-dragging')).toBe(true);
+  a.onDragEnd?.({ currentTarget: el } as unknown as DragEvent);
+  expect(el.hasAttribute('data-dragging')).toBe(false);
+});

@@ -11,6 +11,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   what it was asked and answered and writes a short new title (a few seconds, one small run). Also
   `wisp runtime retitle <id>` and the `runtime_retitle` MCP tool.
 
+### Fixed
+
+- **Dragging a task to reorder it drew a rounded box under the pointer.** The browser's snapshot of the row is gone:
+  the row you drag dims in place and the accent line shows where it lands. Same for project chips and toolbar items.
+
 ## [1.0.0-alpha.34] - 2026-12-09
 
 ### Changed
