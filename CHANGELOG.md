@@ -7,6 +7,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- **A task row names its project in two letters.** The small coloured dot before a task's title is now its project's
+  two letters (billing-api → BA, wisp → WI) on a square in the project's colour. A task in no project keeps the dot.
+  The same letters replace the dot everywhere a project showed one: Home, the task's head, the project picker, ⌘P,
+  ⌘K, the Projects sheet and Edit project.
+- **A task in several projects shows them all.** When a task also works in a second project's folder, its badge has
+  that project's colour stacked behind it and its tooltip names every project. The task page lists each with its
+  letters, and filtering the list (or Home) to the other project now finds the task: it only matched the project it
+  started in.
+- **Every new project gets its own colour.** Adding a project picks the colour the fewest projects have, so projects
+  no longer all start violet. Change it in the Projects sheet or in Edit project.
+- **See the subagents a task delegated.** A task that handed work to subagents shows a fork mark and how many on its
+  row. Click it to list them under the task, the ones asking you first, then the ones working, then the finished
+  ones. Click again to fold them.
 - **No more ALPHA pill in the site's header.** trywisp.dev and its docs show just *Wisp Agents* beside the logo; the
   home page still says it's in alpha under the headline.
 - **Long diffs in an answer are short now.** A file's diff in an agent's answer shows its first 18 lines under a fade

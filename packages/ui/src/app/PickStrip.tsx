@@ -4,6 +4,7 @@
 // scroll sideways (a phone's chip row), the two links keep their place at the end.
 import { For, type JSX } from 'solid-js';
 import { Icon } from '../content/Icon.tsx';
+import { ProjectBadge } from '../shell-list/ProjectBadge.tsx';
 
 export interface PickStripChip {
   readonly id: string;
@@ -33,7 +34,7 @@ export function PickStrip(props: PickStripProps): JSX.Element {
         <For each={props.chips}>
           {(c) => (
             <span data-kit="pick-chip" data-part="list.pick.chip" data-color={c.color} title={c.title}>
-              <i data-kit="p-dot" />
+              <ProjectBadge name={c.name} size="xs" decorative />
               <span data-text="control">{c.name}</span>
               <button type="button" data-kit="pick-x" data-part="list.pick.remove" title={c.removeLabel} aria-label={c.removeLabel} onClick={() => props.onRemove(c.id)}>
                 <Icon name="x" size="sm" />

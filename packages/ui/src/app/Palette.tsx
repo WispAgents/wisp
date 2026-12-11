@@ -11,6 +11,7 @@ import { flag, type PartName } from '../core/props.ts';
 import { Icon } from '../content/Icon.tsx';
 import type { IconName } from '../content/icons.ts';
 import { Dot } from '../shell-list/Dot.tsx';
+import { ProjectBadge } from '../shell-list/ProjectBadge.tsx';
 import { Skeleton } from '../content/Skeleton.tsx';
 import { Button, IconButton } from '../controls/Button.tsx';
 import { usePlatform } from '../platform/PlatformLook.tsx';
@@ -27,6 +28,8 @@ export interface PaletteRow {
   readonly label: readonly (readonly [string, boolean])[];
   readonly sub?: string;
   readonly dot?: ProjectColor;
+  /** the dot's project: its two letters in the dot's colour instead (owner 2026-12-11) */
+  readonly dotName?: string;
   readonly icon?: IconName;
   readonly kbd?: readonly string[];
   readonly tip?: string;
@@ -188,7 +191,7 @@ export function PaletteSheet(props: PaletteSheetProps): JSX.Element {
                   >
                     <span data-kit="pal-lead">
                       <Show when={r().dot} fallback={<Icon name={r().icon ?? 'arrow'} size="sm" />}>
-                        {(c) => <Dot size="project" color={c()} />}
+                        {(c) => (r().dotName ? <ProjectBadge name={r().dotName as string} color={c()} size="sm" /> : <Dot size="project" color={c()} />)}
                       </Show>
                     </span>
                     <span data-kit="pal-label">

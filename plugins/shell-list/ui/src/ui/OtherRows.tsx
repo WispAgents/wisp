@@ -2,7 +2,7 @@
 // run under it), a plan that hasn't started (Scheduled), a draft (Drafts), and a section's heading.
 
 import { createMemo, Show, type JSX } from 'solid-js';
-import { Button, Dot, FoldHead, Gap, Icon, IconButton, ListRow, ProjectHead, Text, Time, futureLabel, useSignal } from '@wisp/ui';
+import { Button, Dot, FoldHead, Gap, Icon, IconButton, ListRow, ProjectBadge, ProjectHead, Text, Time, futureLabel, useSignal } from '@wisp/ui';
 import type { ProjectColor } from '@wisp/tokens';
 import { computed, type EntityKey, type ExtensionId, type Json } from '@wisp/client';
 import { orderIdOf } from '../model/order-read.ts';
@@ -60,7 +60,14 @@ export function GroupRow(props: { readonly entry: Group; readonly section?: Sect
           layout="feed"
           part="list.group"
           title={s().title}
-          lead={<Dot color={colorToken(s().color)} size="md" {...(state() === 'running' ? { live: true } : {})} />}
+          // its project's two letters in its colour, as a task row's (owner 2026-12-11); no project: the dot
+          lead={
+            (s().projectName || s().project) ? (
+              <ProjectBadge name={(s().projectName || s().project) as string} color={colorToken(s().color)} part={'list.row.mark card.dot' as `${string}.${string}`} />
+            ) : (
+              <Dot color={colorToken(s().color)} size="md" {...(state() === 'running' ? { live: true } : {})} />
+            )
+          }
           sub={
             <Text size="sm" tone={state() === 'waiting' ? 'warn' : 'muted'} truncate>
               {status()}

@@ -107,7 +107,10 @@ function ListBody(): JSX.Element {
   // list as it is (perf r1 #7: every step re-flattened 5,000 tasks and the list re-planned and re-measured them all)
   const folded = createMemo(() => foldedKeys(sections(), toggled()));
   const openRow = createMemo(() => (env.split() ? flatOpen(open(), folded()) : undefined));
-  const items = createMemo(() => flatten(sections(), { toggled: toggled(), open: openRow(), split: env.split(), crew: !env.split() && crewInList(), byProject: byProject() }));
+  const expanded = useSignal(env.model.expanded);
+  const items = createMemo(() =>
+    flatten(sections(), { toggled: toggled(), open: openRow(), split: env.split(), crew: !env.split() && crewInList(), byProject: byProject(), expanded: expanded() }),
+  );
   const groups = createMemo(() => sectionGroups(items()));
   // the order the list shows (its filters, folds and sort): a phone's task page steps through it (Next task, the head's
   // swipe) and the selection's Select all picks it (ADR-0065 step 13)
@@ -249,8 +252,14 @@ function ItemView(props: { readonly item: Item }): JSX.Element {
     case 'entry': {
       const sec = (): SectionId | undefined => (props.item as Extract<Item, { t: 'entry' }>).section;
       switch (first.entry.kind) {
-        case 'task':
-          return <TaskRow k={first.entry.key} section={sec()} />;
+        case 'task': {
+          // its subagents' count reads the item again: a new delegate re-flattens and this row keeps its place
+          const subs = (): number => {
+            const e = (props.item as Extract<Item, { t: 'entry' }>).entry;
+            return e.kind === 'task' ? (e.subs?.length ?? 0) : 0;
+          };
+          return <TaskRow k={first.entry.key} section={sec()} subs={subs()} />;
+        }
         case 'group':
           return <GroupRow entry={(props.item as Extract<Item, { t: 'entry' }>).entry as Extract<Extract<Item, { t: 'entry' }>['entry'], { kind: 'group' }>} section={sec()} />;
         case 'plan':

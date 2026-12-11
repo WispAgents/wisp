@@ -150,6 +150,7 @@ function projectRows(
       group: g,
       label: names[i] ?? p.name,
       color: p.color || 'slate',
+      project: p.name,
       ...(parts.length > 0 && { sub: parts.join(' · ') }),
       ...(o.kbd && i < 9 && { kbd: displayCombo(`mod+${i + 1}`, apple).join(' ') }),
       keywords: `project ${p.path}`,

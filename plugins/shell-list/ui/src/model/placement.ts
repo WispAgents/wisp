@@ -38,6 +38,7 @@ export function signature(s: SessionRow): string {
     s.crew ? `${s.crew.id}.${s.crew.job ?? ''}` : '',
     s.projectId ?? '',
     (s.also ?? []).map((a) => a.projectId ?? '').join(','),
+    (s.places ?? []).map((a) => a.id ?? '').join(','),
   ].join('|');
 }
 

@@ -314,7 +314,7 @@ function ProjectPalette(props: { readonly open: boolean; readonly compose: Compo
       ...(i === 0 && { head: t('home.projects') }),
       label: [[r.label, false]],
       ...(r.hint && { sub: r.hint }),
-      ...(r.value ? { dot: `pc-${r.color || 'slate'}` as ProjectColor } : { icon: 'folder' as const }),
+      ...(r.value ? { dot: `pc-${r.color || 'slate'}` as ProjectColor, dotName: r.label } : { icon: 'folder' as const }),
     })),
   );
   const pick = (i: number): void => {

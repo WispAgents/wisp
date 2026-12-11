@@ -6,6 +6,7 @@ import { For, Index, Show, type JSX } from 'solid-js';
 import { flag } from '../core/props.ts';
 import type { ReorderAttrs } from '../core/reorder.ts';
 import { Icon } from '../content/Icon.tsx';
+import { ProjectBadge } from '../shell-list/ProjectBadge.tsx';
 import { MenuOn, type MenuEntry } from '../controls/Menu.tsx';
 import { Button } from '../controls/Button.tsx';
 import '../css/app-projects.css';
@@ -123,7 +124,7 @@ export function ProjectsSheet(props: ProjectsSheetProps): JSX.Element {
                 <MenuOn items={props.colours} onSelect={(v) => props.onColour(r.id, v)} part="projects.row.colour">
                   {(trigger) => (
                     <button type="button" {...trigger()} data-kit="pj-swatch" title={props.colourLabel} aria-label={props.colourLabel}>
-                      <i data-kit="pj-pdot" />
+                      <ProjectBadge name={r.name} size="sm" decorative />
                     </button>
                   )}
                 </MenuOn>

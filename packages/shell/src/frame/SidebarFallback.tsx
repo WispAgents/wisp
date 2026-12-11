@@ -12,7 +12,7 @@ import { defaultModelName, runModelWord } from './default-models.ts';
 import { harnessOf } from './harness.ts';
 import { parsePick, pickHas, pickOnly, pickRemove, pickValue, pickedProjects } from './project-pick.ts';
 import { useProjects } from './projects.ts';
-import { SECTIONS, crewOf, goalOf, longTime, overlapOf, projectOfRow, sectionOf, sessionKey, shortAgo, statusOf, type SectionId } from './rows-view.ts';
+import { SECTIONS, crewOf, goalOf, longTime, overlapOf, projectOfRow, sectionOf, sessionKey, shortAgo, statusOf, taskProject, type SectionId } from './rows-view.ts';
 import { rowSlots } from './slots.tsx';
 import { useSessionEach } from './Sidebar.tsx';
 
@@ -111,7 +111,8 @@ export default function SidebarList(props: { readonly onNew: () => void; readonl
                       id={s.id}
                       title={s.title}
                       sub={s.summary.live || s.summary.preview}
-                      color={String(s.summary['color'] ?? 'slate')}
+                      color={taskProject(s, projects()).color}
+                      project={taskProject(s, projects()).name || undefined}
                       unread={s.unread}
                       open={open() === s.id}
                       selected={selected() === s.id}

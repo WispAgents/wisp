@@ -5,6 +5,7 @@ import { ForKeyed } from '../core/keyed.tsx';
 import { flag } from '../core/props.ts';
 import { ActIcon, WithAct } from './act.tsx';
 import { Icon } from '../content/Icon.tsx';
+import { ProjectBadge } from '../shell-list/ProjectBadge.tsx';
 import type { TaskAction } from './TaskDetails.tsx';
 import type { MenuEntry, MenuGroup, MenuItem, MenuSeparator } from '../controls/menu-entries.ts';
 import type { HeadCrumb } from './HeadCrumbs.tsx';
@@ -18,6 +19,8 @@ const HeadCrumbs = lazy(() => import('./HeadCrumbs.tsx').then((m) => ({ default:
 export interface TaskHeadProps {
   readonly title: string;
   readonly color: string;
+  /** its project's name: its two letters in the dot's place (owner 2026-12-11); none, the dot */
+  readonly project?: string | undefined;
   readonly renameLabel: string;
   readonly panelLabel: string;
   readonly closeLabel: string;
@@ -172,7 +175,14 @@ export function TaskHead(props: TaskHeadProps): JSX.Element {
   return (
     <header data-kit="split-head" data-part="split.head" data-color={props.color} data-width={props.chatWidth} data-drag="" data-fold={flag(fold())} data-ext-on={flag(pressed() > 0)}>
       <div data-kit="sh-row" ref={(el) => (row = el)}>
-        <Show when={props.onBack} fallback={<span data-kit="q-dot" />}>
+        <Show
+          when={props.onBack}
+          fallback={
+            <Show when={props.project} fallback={<span data-kit="q-dot" />}>
+              {(name) => <ProjectBadge name={name()} part="split.head.project" />}
+            </Show>
+          }
+        >
           <button type="button" data-kit="sh-back" data-part="split.back" aria-label={props.backLabel} title={props.backLabel} onClick={() => props.onBack?.()}>
             <Icon name="back" />
           </button>
