@@ -111,6 +111,9 @@ main { overflow-x: clip; }
 [data-device='phone'] .not-phone { display: none; }
 [data-device='phone'] .cta.only-phone { display: flex; }
 [data-device='phone'] .phone-note { display: block; margin: 12px auto 0; max-width: 34em; }
+/* the phone's own app: iPhone unless the user agent says Android (data-phone, set before paint) */
+html[data-phone='android'] .for-phone[data-for='iphone'], html:not([data-phone='android']) .for-phone[data-for='android'] { display: none; }
+[data-device='phone'] .cta.only-phone .btn.primary { flex-basis: 100%; }
 /* homepage one-click download: pre-paint data-host selects the reader's OS (scripts/site.mjs homeDownload) */
 html:not([data-host='windows']):not([data-host='linux']) .for-os:not([data-for='mac']),
 html[data-host='windows'] .for-os:not([data-for='windows']),

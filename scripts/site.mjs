@@ -417,7 +417,7 @@ const PAGE_JS = `<script>
 // page's one-click download button. The tab pick is shared with the docs' synced tabs (same key, same labels); else
 // Phone app on a phone (touch and narrow, or a mobile browser), else Desktop app. data-device is the phone itself,
 // whatever tab was picked: the hero offers a phone what it can do there (send the link to a computer, or Cloud).
-const WAY_HEAD = `<script>try{var r=document.documentElement,l=localStorage.getItem('starlight-synced-tabs__way'),k={'Desktop app':'desktop','Phone app':'phone','TUI':'tui','CLI':'cli'}[l],n=navigator,u=n.userAgent,pl=(n.userAgentData&&n.userAgentData.platform)||n.platform||'',m=n.userAgentData&&n.userAgentData.mobile,p=m||matchMedia('(max-width: 700px) and (pointer: coarse)').matches||/iPhone|iPod|Android.+Mobile/.test(u);r.dataset.device=p?'phone':'desktop';r.dataset.host=/Win/.test(pl)?'windows':(/Linux|CrOS|X11/.test(pl)&&!/Android/.test(u))?'linux':'mac';r.dataset.way=k||(p?'phone':'desktop')}catch(e){}</script>`;
+const WAY_HEAD = `<script>try{var r=document.documentElement,l=localStorage.getItem('starlight-synced-tabs__way'),k={'Desktop app':'desktop','Phone app':'phone','TUI':'tui','CLI':'cli'}[l],n=navigator,u=n.userAgent,pl=(n.userAgentData&&n.userAgentData.platform)||n.platform||'',m=n.userAgentData&&n.userAgentData.mobile,p=m||matchMedia('(max-width: 700px) and (pointer: coarse)').matches||/iPhone|iPod|Android.+Mobile/.test(u);r.dataset.device=p?'phone':'desktop';r.dataset.phone=/Android/.test(u)?'android':'iphone';r.dataset.host=/Win/.test(pl)?'windows':(/Linux|CrOS|X11/.test(pl)&&!/Android/.test(u))?'linux':'mac';r.dataset.way=k||(p?'phone':'desktop')}catch(e){}</script>`;
 
 const NAV = [
   ['Docs', DOCS_URL, ''],
@@ -543,14 +543,17 @@ const phoneShot = (name, alt, o) => `<div class="phone">${shot(name, PHONE, [390
 const wayShot = (html, phone = false) => `<div class="way-shot${phone ? ' is-phone' : ''}">${html}</div>`;
 /** Where install is shown: wisp is in alpha, and where to say what broke. */
 const ALPHA_NOTE = `<p class="muted small alpha-note">Wisp Agents is in alpha: expect rough edges, and <a href="${REPO}/issues">tell us what breaks</a>.</p>`;
-// On a phone, instead of npx and the desktop download: send this page to a computer, or start in Wisp Agents Cloud
-// from the phone. 60% of the home page's readers came on a phone (PostHog, Nov 2026), mostly from X.
+// On a phone, instead of npx and the desktop download: that phone's app first (iPhone or Android, from the user agent:
+// data-phone), its early access on Get the app; then send this page to a computer, or start in Wisp Agents Cloud.
+// 60% of the home page's readers came on a phone (PostHog, Nov 2026), mostly from X.
 const SEND_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7M12 3v12M7 8l5-5 5 5"/></svg>';
 const phoneCta = (where) => `<div class="cta only-phone" data-where="${where}">
-      <button class="btn primary" type="button" data-send>${SEND_ICON}<span>Send it to my computer</span></button>
+      <a class="btn primary for-phone" data-for="iphone" href="/app.html#iphone" data-cta="phone-app-iphone">${OS_ICON.iphone}<span>Get the iPhone app</span></a>
+      <a class="btn primary for-phone" data-for="android" href="/app.html#android" data-cta="phone-app-android">${OS_ICON.android}<span>Get the Android app</span></a>
+      <button class="btn ghost" type="button" data-send>${SEND_ICON}<span>Send it to my computer</span></button>
       <a class="btn ghost" href="https://grid.trywisp.dev/" data-cta="cloud">Try it in the cloud</a>
     </div>
-    <p class="muted small only-phone phone-note">Wisp Agents runs on your computer, next to Claude Code or Codex. Send yourself the link for later, or start now in Wisp Agents Cloud.</p>`;
+    <p class="muted small only-phone phone-note"><span class="for-phone" data-for="iphone">Early access on TestFlight: we email you the link.</span><span class="for-phone" data-for="android">Early access on Google Play: we email you the link.</span> Your agents run on your computer or in the cloud; the app follows them.</p>`;
 // the hero's no-install way in: Wisp Agents Cloud drawn as a browser address bar, so the address says there's nothing to install
 const LOCK_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
 const install = (cmd = 'npx wisp-agents') =>
@@ -618,7 +621,8 @@ function landing() {
     ${ALPHA_NOTE}
     <div class="stage">
       ${deskShot('desktop-task', 'The Wisp Agents desktop app: a list of tasks on the left, and a finished task with its report: what the agent did, the diff and the tests', { eager: true, sizes: '(max-width: 1100px) 100vw, 1080px' })}
-      ${phoneShot('ios-task', 'The Wisp Agents iPhone app showing the same task’s report', { sizes: '(max-width: 700px) 34vw, 260px' })}
+      <div class="for-phone" data-for="iphone">${phoneShot('ios-task', 'The Wisp Agents iPhone app showing the same task’s report', { sizes: '(max-width: 700px) 34vw, 260px' })}</div>
+      <div class="for-phone" data-for="android">${phoneShot('android-task', 'The Wisp Agents Android app showing the same task’s report', { sizes: '(max-width: 700px) 34vw, 260px' })}</div>
     </div>
   </section>
 
