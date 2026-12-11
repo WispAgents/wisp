@@ -4,6 +4,7 @@ import type { JSX } from 'solid-js';
 import { SubsPill, useSignal } from '@wisp/ui';
 import type { EntityKey } from '@wisp/client';
 import { useEnv } from './env.ts';
+import '../i18n/lazy.ts';
 
 /** A lead's subagents on its row: fork · how many · chevron; a click folds them beneath it (owner 2026-12-11). */
 export default function SubsToggle(props: { readonly k: EntityKey; readonly n: number }): JSX.Element {
