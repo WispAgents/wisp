@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.0.0-alpha.38] - 2026-12-11
+
 ### Changed
 
 - **The phone apps are no longer called early access.** Settings → General → Phone app, Home's tip, the site and the

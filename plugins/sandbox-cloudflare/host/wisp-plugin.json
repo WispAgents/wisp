@@ -2,7 +2,7 @@
   "wispPlugin": 1,
   "id": "wisp.sandbox-cloudflare",
   "name": "Cloudflare sandboxes",
-  "version": "1.0.0-alpha.37",
+  "version": "1.0.0-alpha.38",
   "api": "^1",
   "description": "wisp.sandbox-cloudflare: sandboxes on Cloudflare Containers in your own account, with your own API token, a sandbox.provider for wisp.sandbox (ADR-0192 §6.2). Setup uploads a small router Worker; each sandbox is one of its containers, started with nothing secret and ended at its deadline.",
   "server": {
