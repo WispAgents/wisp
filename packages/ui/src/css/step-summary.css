@@ -1,0 +1,10 @@
+/* StepSummary (transcript/StepSummary.tsx): a timeline step's summary on its row (a hand-off's subagents). Loaded with
+   it, not with the first screen. */
+@layer kit {
+  [data-kit='timeline-summary'] { display: inline-flex; align-items: center; gap: var(--space-2); flex: none; white-space: nowrap; }
+  /* a row with a summary never wraps (design/layout.md): its label gives way first, then the summary's faces, then its time */
+  [data-kit='timeline-step'][data-summary] > [data-kit='timeline-row'] { max-width: 100%; }
+  [data-kit='timeline'] [data-kit='timeline-list'] > [data-kit='timeline-step'][data-summary]:not([data-group]) > [data-kit='timeline-row'] > [data-kit='timeline-label'] { flex-shrink: 1; min-width: 0; }
+  @container (max-width: 520px) { [data-kit='timeline-summary'] > [data-kit='avatar-stack'] { display: none; } }
+  @container (max-width: 400px) { [data-kit='timeline-summary'] > [data-kit='team-time'] { display: none; } }
+}

@@ -23,3 +23,5 @@ export { AUTO_SETTING, autoEnabled, autoOn } from './frame/launch-pick.ts';
 export { titleParts } from './setting-title.ts';
 // a file's URL for a plain <img>/<video> on a page its computer doesn't serve (the phone app): its transport signs one
 export { peerMedia } from './frame/media-src.ts';
+// how a subagent's task stands (working, asking, failed, signed out…): the feed's hand-off step and the Team tab
+export { subagentState, type SubagentOutcome, type SubagentState } from './subagent-state.ts';

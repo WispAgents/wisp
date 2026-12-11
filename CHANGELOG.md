@@ -7,6 +7,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- **Subagents show where they were handed off.** When an agent delegates, the *Handed off to …* step in its feed
+  carries the subagents: their faces, a count by outcome (*1 working*, *1 signed out · 1 done*) and the longest run's
+  time. It opens by itself while one is running or went wrong, with a live line and time per subagent, and folds
+  when they're all done; a click opens a subagent's task. The card at the bottom of the task is gone. On the
+  desktop, the web app and the phone apps.
+
 - **A task row names its project in two letters.** The small coloured dot before a task's title is now its project's
   two letters (billing-api → BA, wisp → WI) on a square in the project's colour. A task in no project keeps the dot.
   The same letters replace the dot everywhere a project showed one: Home, the task's head, the project picker, ⌘P,
@@ -28,6 +34,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A subagent that failed no longer reads Done.** A delegated run that found its harness signed out, hit a limit,
+  was refused or got blocked showed *Done* in the task's subagents and *Finished* on its task card. It now names what
+  happened (*Signed out*, *Hit a limit*, *Refused*, *Blocked*, *Failed*), in the feed, the Team tab and the card.
 - **Fix conflicts works right after a turn ends.** Clicking it the moment the agent finished could say "Could not
   start the fix: try again in a moment", because wisp still counted the task as working. It now checks, as Ship does.
 

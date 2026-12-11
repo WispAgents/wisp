@@ -6,6 +6,8 @@ import type { TranscriptStepRow } from './TurnTranscript.tsx';
 
 export interface RawTurnEvent {
   readonly seq: number;
+  /** when it was written (ms) */
+  readonly t?: number;
   readonly kind?: string;
   readonly body?: {
     readonly kind?: string;
@@ -125,7 +127,15 @@ function toolRow(e: RawTurnEvent, outputs: ReadonlyMap<string, Said>, errors: Re
     ...(said?.seq !== e.seq && { at: e.seq }),
     ...(said?.full && { full: said.full }),
     ...(err && { bad: true }),
+    // a hand-off wisp wrote (runtime's "Delegated to …": an agent step of no call): when, to find its subagents
+    ...(isHandoff(e) && e.t !== undefined && { t: e.t }),
   };
+}
+
+/** wisp's own hand-off row (runtime's `delegate`: "Delegated to a, b"): an agent step that names no call. A harness's
+ *  own subagent call (Claude Code's Agent tool) has a call id. */
+function isHandoff(e: RawTurnEvent): boolean {
+  return e.body?.tool === 'agent' && !e.body.callId;
 }
 
 /** A failure that names no call of the turn: a row of its own (its seq names its whole text, when it has one). */
@@ -221,7 +231,8 @@ export function buildChatSteps(
     const active = opts.running && e.seq === lastToolSeq && !e.body?.output && !o;
     const toolKind = e.body?.tool ?? 'tool';
     // a failed call is its error's row: shown wherever errors are
-    if (opts.chatMode && !failed && !(toolKind === 'agent' && opts.toolCalls !== 'zen') && !keepTool(opts.toolCalls, active)) continue;
+    // agent steps stay in every view but Zen; wisp's own hand-offs stay in Zen too, as their subagents show on them
+    if (opts.chatMode && !failed && !(toolKind === 'agent' && (opts.toolCalls !== 'zen' || isHandoff(e))) && !keepTool(opts.toolCalls, active)) continue;
     out.push(toolRow(e, outMap, errMap));
   }
 

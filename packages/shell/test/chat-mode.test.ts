@@ -165,3 +165,20 @@ test('a tool error naming no call it follows stays a row of its own', () => {
     ['error', 'exit 1', true],
   ]);
 });
+
+test('a hand-off wisp wrote carries its time and stays in every view, Zen included; a harness subagent call does not', () => {
+  const events: RawTurnEvent[] = [
+    { seq: 1, t: 5000, kind: 'tool', body: { tool: 'agent', label: 'Delegated to a, b' } },
+    { seq: 2, t: 6000, kind: 'tool', body: { tool: 'agent', label: 'Explore the repo', callId: 'k1', output: 'found it' } },
+    { seq: 3, t: 7000, kind: 'text', body: { text: 'Done.' } },
+  ];
+  const all = buildChatSteps(events, [], { chatMode: true, toolCalls: 'showAll', showThinking: false, running: false, finalText: 'Done.' });
+  expect(all.map((s) => [s.label, s.t])).toEqual([
+    ['Delegated to a, b', 5000],
+    ['Explore the repo', undefined],
+  ]);
+  const zen = buildChatSteps(events, [], { chatMode: true, toolCalls: 'zen', showThinking: false, running: false, finalText: 'Done.' });
+  expect(zen.map((s) => s.label)).toEqual(['Delegated to a, b']);
+  // the ledger's steps carry it too
+  expect(turnSteps(events, []).find((s) => s.kind === 'agent' && s.label === 'Delegated to a, b')?.t).toBe(5000);
+});

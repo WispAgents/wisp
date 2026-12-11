@@ -60,6 +60,8 @@ export interface TimelineStepProps extends KitProps {
   readonly anchor?: string | undefined;
   /** what the opened detail's Copy (its top-right corner) copies: the text it shows. Without it, no Copy. Additive. */
   readonly copy?: (() => string) | undefined;
+  /** a short summary on the row, after the label: a StepSummary (a hand-off's subagents and how they stand). Additive. */
+  readonly summary?: JSX.Element | undefined;
 }
 
 export interface TimelineOutputProps extends KitProps {
@@ -93,8 +95,9 @@ function StepRow(props: TimelineStepProps & { readonly part: PartName }): JSX.El
       <span data-kit="timeline-icon">
         <Icon name={props.icon} size="sm" />
       </span>
-      {/* an opened step shows its whole title (v1 #779): no longer one control line, it wraps */}
-      <span data-kit="timeline-label" data-part={sub(props.part, 'label')} data-text={props.expanded ? undefined : 'control'} title={props.label}>
+      {/* an opened step shows its whole title (v1 #779): no longer one control line, it wraps; one with a summary is a
+          heading over its rows (a hand-off), and stays one line */}
+      <span data-kit="timeline-label" data-part={sub(props.part, 'label')} data-text={props.expanded && props.summary === undefined ? undefined : 'control'} title={props.label}>
         {props.label}
       </span>
       <Show when={!props.expanded && props.command}>
@@ -102,8 +105,9 @@ function StepRow(props: TimelineStepProps & { readonly part: PartName }): JSX.El
           {props.command}
         </code>
       </Show>
-      <Show when={props.nums || props.time || props.detail}>
+      <Show when={props.nums || props.time || props.detail || props.summary}>
         <span data-kit="timeline-trail">
+          {props.summary}
           <Show when={props.nums}>
             {(n) => (
               <span data-kit="timeline-nums" data-text="control">
@@ -131,7 +135,7 @@ function StepRow(props: TimelineStepProps & { readonly part: PartName }): JSX.El
 export function TimelineStep(props: TimelineStepProps): JSX.Element {
   const part = (): PartName => props.part ?? 'ui.timeline.step';
   return (
-    <li data-kit="timeline-step" data-part={part()} data-kind={props.kind} data-anchor={props.anchor} data-tone={props.tone ?? 'neutral'} data-open={flag(props.expanded)}>
+    <li data-kit="timeline-step" data-part={part()} data-kind={props.kind} data-anchor={props.anchor} data-tone={props.tone ?? 'neutral'} data-open={flag(props.expanded)} data-summary={flag(props.summary !== undefined)}>
       <Show
         when={props.detail && props.onToggle}
         fallback={
