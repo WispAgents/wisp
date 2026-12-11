@@ -1,0 +1,8 @@
+/* AvatarStack (content/AvatarStack.tsx): loaded with it, not with the first screen. */
+@layer kit {
+  /* A row of small avatars, overlapping, each ringed in the page's colour so they read apart. */
+  [data-kit='avatar-stack'] { display: inline-flex; align-items: center; flex: none; }
+  [data-kit='avatar-stack'] > [data-kit='avatar'] { box-shadow: 0 0 0 var(--size-ring) var(--bg); }
+  [data-kit='avatar-stack'] > [data-kit='avatar'] + [data-kit='avatar'] { margin-left: calc(-1 * var(--space-2)); }
+  [data-kit='avatar-stack-more'] { margin-left: var(--space-1); font-size: var(--fs-xs); color: var(--faint); font-variant-numeric: tabular-nums; }
+}

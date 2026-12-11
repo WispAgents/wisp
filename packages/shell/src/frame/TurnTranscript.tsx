@@ -5,7 +5,7 @@
 // KEY=•••• under v1's Reveal line (env-reveal.ts keeps what's shown, per task).
 import { Index, Show, createEffect, createMemo, createSignal, type JSX } from 'solid-js';
 import { Answer, Button, EnvMask, Icon, Markdown, Text, Timeline, TimelineEnd, TimelineGroup, TimelineMessage, TimelineReply, TimelineStep, TimelineOutput, DOTS, envFileNamed, envName, maskText, readsEnvFile, type BlockContext, type EnvReveal, type IconName } from '@wisp/ui';
-import type { ShellContext } from '../contract.ts';
+import type { ShellContext, TurnStepRef } from '../contract.ts';
 import { parseInlineChatBlocks } from './chat-blocks.ts';
 import { changeFigures } from './rows-view.ts';
 import { stepIdOf, stepOpen, type StepOpen } from './step-open.ts';
@@ -44,7 +44,12 @@ export interface TranscriptStepRow {
   readonly at?: number;
   /** `out` is the start and end of a longer output the server keeps whole: Show all asks for it (`runtime.fullOutput`) */
   readonly full?: { readonly lines: number };
+  /** a hand-off wisp wrote ("Delegated to …"): when (ms), which a plugin drawing it reads to find its subagents */
+  readonly t?: number;
 }
+
+/** Draws a step in a plugin's place (`shell.turn:step`), or `fallback` when none takes it. */
+export type StepView = (step: () => TurnStepRef, fallback: () => JSX.Element) => JSX.Element;
 
 type Change = Parameters<typeof changeFigures>[0][number];
 
@@ -111,6 +116,7 @@ function sameStep(a: TranscriptStepRow, b: TranscriptStepRow): boolean {
       a.file === b.file &&
       a.seq === b.seq &&
       a.at === b.at &&
+      a.t === b.t &&
       a.full?.lines === b.full?.lines)
   );
 }
@@ -229,10 +235,16 @@ export function TurnTranscript(props: {
   readonly answerCtx?: BlockContext;
   /** what of this turn is open (step-open.ts): the turn's own, shared by its live and finished transcripts */
   readonly open?: StepOpen;
+  /** a step a plugin draws in its place (`shell.turn:step`: a hand-off with its subagents); without it, the shell's */
+  readonly stepView?: StepView;
   readonly t: ShellContext['t'];
 }): JSX.Element {
   const t = props.t;
   const open = props.open ?? stepOpen();
+  const step = (a: () => TranscriptStepRow, index: () => number): JSX.Element => {
+    const own = (): JSX.Element => <Step a={a()} index={index()} figures={figuresByFile()} here={props.here} env={props.env} open={open} whole={props.whole} t={t} />;
+    return props.stepView ? props.stepView(() => ({ ...a(), anchor: stepIdOf(a(), index()) }), own) : own();
+  };
   const live = (): boolean => props.status === 'running' || props.status === 'starting';
   // a stopped turn's trailing wait lines are gone (R5-03, shownSteps)
   const shown = createMemo(() => shownSteps(props.steps, props.status));
@@ -302,7 +314,7 @@ export function TurnTranscript(props: {
                 <Show
                   when={s().kind === 'text' || s().kind === 'thinking'}
                   fallback={
-                    <Show when={s().kind === 'answer'} fallback={<Step a={s()} index={idx()} figures={figuresByFile()} here={props.here} env={props.env} open={open} whole={props.whole} t={t} />}>
+                    <Show when={s().kind === 'answer'} fallback={step(s, idx)}>
                       <TimelineReply part="turn.transcript.reply" anchor={stepIdOf(s(), idx())} label={s().label ?? ''}>
                         {replyText(s().label ?? '')}
                       </TimelineReply>
@@ -330,7 +342,7 @@ export function TurnTranscript(props: {
                 >
                   {g().rest.length > 0 ? (
                     <Index each={g().rest}>
-                      {(it) => <Step a={it().step} index={it().index} figures={figuresByFile()} here={props.here} env={props.env} open={open} whole={props.whole} t={t} />}
+                      {(it) => step(() => it().step, () => it().index)}
                     </Index>
                   ) : undefined}
                 </TimelineGroup>

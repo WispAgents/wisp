@@ -8,6 +8,7 @@ import { useSignal, type BlockContext, type CapturedChange, type DocText, type E
 import type { ShellContext } from '../contract.ts';
 import { Slot, usePluginClient } from '../slot.tsx';
 import { SESSION, type SessionRow } from '../rows.ts';
+
 import { appState, approveBlocked, docSource, exec, reveal } from './commands.ts';
 import { docRelativePath, isLink, mediaUrl, sessionFilePath } from './answer-of.ts';
 import { peerMedia } from './media-src.ts';
@@ -164,7 +165,12 @@ export function answerContext(h: AnswerHost): BlockContext {
       const row = useSignal(shell.client.entities.row<SessionRow>(SESSION, keyOf(id)));
       return (): TaskRef | undefined => {
         const s = row();
-        return s ? { id: s.id, title: s.title, state: s.archived ? 'archived' : s.state, ...(s.agent && { agent: s.agent }) } : undefined;
+        if (!s) return undefined;
+        // a run that failed, was refused, hit a limit, was blocked or found its harness signed out reads Failed, not Finished
+        // (summary.rs: `halt` says why its last run stopped short, status "blocked" that it did; subagent-state.ts)
+        const sum = s.summary as { halt?: unknown; status?: unknown } | undefined;
+        const state = s.archived ? 'archived' : s.state !== 'running' && (sum?.halt || sum?.status === 'blocked') ? 'error' : s.state;
+        return { id: s.id, title: s.title, state, ...(s.agent && { agent: s.agent }) };
       };
     },
   };
