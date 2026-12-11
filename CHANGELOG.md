@@ -7,6 +7,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- **Design mode always has a way out, and Update is a small icon.** The stage's own bar ends with ✕ (Leave Design),
+  so closing never depends on the narrow chat column's head having room under the window buttons and the sidebar's
+  bar. The top bar's Update button is now an accent icon; the version is in its tooltip.
 - **A cleaner trywisp.dev.** The home page drops the "Open source · MIT" pill and the "New" tags, gets a quiet
   backdrop of violet dots over the logo's teal and violet, and offers Wisp Agents Cloud under the download as an
   address bar (grid.trywisp.dev, Open): no install needed. The docs' header shows the logo and "Docs", its search box
