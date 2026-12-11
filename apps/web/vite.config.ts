@@ -21,6 +21,15 @@ function build(): string {
   }
 }
 
+/** The build stamp goes in index.html (`<meta name="wisp-build">`, read by main.tsx), not in the JS: in the entry chunk it
+ * changed the entry's hashed name, and with it every chunk importing the entry, on each commit, so an unchanged UI
+ * measured up to ~150 B br apart from one commit to the next (ADR-0011 budgets) and lost its cached chunks on every
+ * release. */
+function buildStamp(): Plugin {
+  const content = build();
+  return { name: 'wisp-build-stamp', transformIndexHtml: () => [{ tag: 'meta', attrs: { name: 'wisp-build', content }, injectTo: 'head' }] };
+}
+
 const REPO = fileURLToPath(new URL('../../', import.meta.url)).replace(/\\/g, '/');
 
 /** ADR-0011 budgets: our own TS modules (packages/*, plugins/*) have no import-time side effects, so a module whose
@@ -86,8 +95,7 @@ export function serviceWorker(): Plugin {
 
 export default defineConfig(({ command }) => ({
   root: fileURLToPath(new URL('.', import.meta.url)),
-  plugins: [kitClasses(), solid(), serviceWorker(), ...(command === 'serve' && !DEV_API && process.env['WISP_MOCK'] !== '0' ? [mockPeer()] : [])],
-  define: { __WISP_BUILD__: JSON.stringify(build()) },
+  plugins: [kitClasses(), solid(), serviceWorker(), buildStamp(), ...(command === 'serve' && !DEV_API && process.env['WISP_MOCK'] !== '0' ? [mockPeer()] : [])],
   server: { port: Number(process.env['PORT'] ?? 5180), strictPort: false, host: '127.0.0.1', ...(DEV_API ? { proxy: devProxy(DEV_API, Number(process.env['PORT'] ?? 5180)) } : {}) },
   preview: { port: Number(process.env['PORT'] ?? 5181), host: '127.0.0.1' },
   build: {
