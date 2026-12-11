@@ -110,7 +110,7 @@
       },
       {
         "id": "machines.forward",
-        "title": "A port on a computer's loopback, reached on this one's (a sandbox task's page, ADR-0205)",
+        "title": "Opens another computer's local port here, so a sandbox task's page loads as a local one",
         "readOnly": true,
         "uiOnly": "the app opens it to show a task's page in its frame; an agent's page is on its own computer already"
       },

@@ -1,13 +1,16 @@
 // wisp.grid-client's UI: Settings → Cloud (sign in to a wisp Grid, this computer on it), and the same sign-in in
 // Settings → Machines.
-import { lazy } from 'solid-js';
+import { createSignal, lazy } from 'solid-js';
 import { entityKey, type SettingRow } from '@wisp/client';
 import { defineExtension, defineView, viewIntent, type PluginUiDef } from '@wisp/shell';
 import { catalogue, t } from './i18n.ts';
 import { gridHome, offerReach } from './back.ts';
 import { watchHomeScreen } from './homescreen.ts';
-import { cloudRow, previewAddress } from './preview.ts';
+import { cloudRow } from './preview.ts';
 import { asked, PHONE_ON_HOME, phoneOf, VIEW_PHONE } from './phone.ts';
+
+// where a box's page shows loads with the first task page, never on the first screen (ADR-0011)
+const [box, setBox] = createSignal<typeof import('./box-preview.ts')>();
 
 const ui: PluginUiDef = {
   id: 'wisp.grid-client',
@@ -23,7 +26,19 @@ const ui: PluginUiDef = {
   // Get wisp on your phone (ADR-0169): the iPhone's and Android's early access, from Home's card or Settings
   views: [defineView({ kind: VIEW_PHONE, slot: 'overlay', overlay: 'dialog', parse: () => null, title: () => t('grid-client.phoneApp.title'), component: lazy(() => import('./panes/PhoneApp.tsx')) })],
   // a box's localhost in an answer's preview block, at the grid's preview address (ADR-0064)
-  previewAddresses: [{ id: 'grid-client.box', map: previewAddress }],
+  previewAddresses: [
+    {
+      id: 'grid-client.box',
+      map: (ctx) => {
+        void import('./box-preview.ts').then(setBox);
+        let at: ((url: string) => string | undefined) | undefined;
+        return (url) => {
+          const b = box();
+          return b && (at ??= b.previewAddress(ctx))(url);
+        };
+      },
+    },
+  ],
   // a cloud wisp's way back to its grid's Home (docs/ux/2026-11-18-grid.md #9), in the account menu
   accountLinks: [{ id: 'grid-client.home', label: (o) => t(o?.phone ? 'grid-client.back.cloud' : 'grid-client.back.grid'), hint: () => t('grid-client.back.gridHint'), icon: 'cloud', href: (c) => gridHome(cloudRow(c)()) }],
   // putting this computer on a grid, among Home's set-up tips: never on a grid box, which is on one already
