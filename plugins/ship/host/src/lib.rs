@@ -223,9 +223,11 @@ fn pr_commands(s: &mut Setup, slot: &Slot) {
     s.command::<api::FixConflicts, _, _>(move |ctx, call, a| {
         let sl = sl.clone();
         async move {
-            ready(&ctx, &call, &sl, &a.session)
-                .await?
-                .fix_conflicts(&call, &a.session, true)
+            let ship = ready(&ctx, &call, &sl, &a.session).await?;
+            // as Ship does: a click the moment a turn ended found ship's live flag not yet cleared by `turn.ended`,
+            // and was refused "try again in a moment" (CI: fix_conflicts_spends_no_turn_when_git_sees_no_conflict)
+            wire::settle_live(&ctx, &call, &ship, &a.session).await;
+            ship.fix_conflicts(&call, &a.session, true)
                 .await?
                 .ok_or_else(|| wisp_kernel::WireError::conflict("Could not start the fix: try again in a moment."))
         }
