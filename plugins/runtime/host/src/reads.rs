@@ -138,19 +138,7 @@ impl Runtime {
             ),
             format!("Folder: `{}`", x.cwd),
         ];
-        let asks: Vec<String> = turns
-            .iter()
-            .enumerate()
-            .map(|(i, t)| {
-                let note = match t.status {
-                    TurnStatus::Running => " _(running)_",
-                    TurnStatus::Error => " _(failed)_",
-                    TurnStatus::Stopped => " _(stopped)_",
-                    _ => "",
-                };
-                format!("{}. {}{note}", i + 1, clip(&t.prompt, 300))
-            })
-            .collect();
+        let asks = requests(&turns);
         let pick = a.turn.filter(|n| *n > 0).map_or_else(|| turns.last(), |n| turns.get(n as usize - 1));
         let Some(t) = pick else {
             out.extend([
@@ -173,5 +161,68 @@ impl Runtime {
         out.extend([String::new(), "## Requests".into()]);
         out.extend(asks);
         Ok(AgentText { text: Some(out.join("\n")), error: None })
+    }
+}
+
+/// How a check-in the agent scheduled for itself (`resume_later`) starts: wisp's words, not the user's.
+pub(crate) const OWN_CHECK_IN: &str = "(wisp: this is the follow-up you scheduled";
+
+/// The task's asks, numbered as its turns (`turn=N` reads one). A run of check-ins the agent scheduled for itself is one
+/// line: a long CI wait was 50 of a task's 74 requests and buried what the user asked.
+fn requests(turns: &[wisp_runtime_api::model::Turn]) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut i = 0;
+    while let Some(t) = turns.get(i) {
+        let run = turns[i..].iter().take_while(|t| t.prompt.starts_with(OWN_CHECK_IN) && t.status == TurnStatus::Done).count();
+        if run > 1 {
+            out.push(format!("{}–{}. _{run} check-ins the agent scheduled for itself_", i + 1, i + run));
+            i += run;
+            continue;
+        }
+        let note = match t.status {
+            TurnStatus::Running => " _(running)_",
+            TurnStatus::Error => " _(failed)_",
+            TurnStatus::Stopped => " _(stopped)_",
+            _ => "",
+        };
+        out.push(format!("{}. {}{note}", i + 1, clip(&t.prompt, 300)));
+        i += 1;
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use wisp_runtime_api::model::{Turn, TurnStatus};
+
+    use super::requests;
+
+    fn turn(prompt: &str, status: TurnStatus) -> Turn {
+        Turn { prompt: prompt.into(), status, ..Turn::default() }
+    }
+
+    #[test]
+    fn a_run_of_the_agents_own_check_ins_is_one_line_and_the_numbers_stay_the_turns() {
+        let check =
+            "(wisp: this is the follow-up you scheduled at 10:00 for 10:15. Carry on from where this conversation left off.) Check CI";
+        let turns = [
+            turn("Fix the login", TurnStatus::Done),
+            turn(check, TurnStatus::Done),
+            turn(check, TurnStatus::Done),
+            turn(check, TurnStatus::Done),
+            turn("Merge it", TurnStatus::Done),
+            turn(check, TurnStatus::Done),
+            turn(check, TurnStatus::Stopped),
+            turn("(wisp: this is the follow-up the user scheduled at 9:00 for 9:30.) Ship it", TurnStatus::Done),
+        ];
+        let r = requests(&turns);
+        assert_eq!(r[0], "1. Fix the login");
+        assert_eq!(r[1], "2–4. _3 check-ins the agent scheduled for itself_");
+        assert_eq!(r[2], "5. Merge it");
+        // one alone, a stopped one and one the user scheduled are each their own line
+        assert!(r[3].starts_with("6. (wisp: this is the follow-up you scheduled"), "{r:?}");
+        assert!(r[4].starts_with("7. ") && r[4].ends_with("_(stopped)_"), "{r:?}");
+        assert!(r[5].starts_with("8. (wisp: this is the follow-up the user scheduled"), "{r:?}");
+        assert_eq!(r.len(), 6);
     }
 }

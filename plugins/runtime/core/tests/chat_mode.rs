@@ -21,6 +21,29 @@ fn chat_mode_prompt_drops_report_and_keeps_blocks_independent() {
 }
 
 #[test]
+fn chat_mode_prompt_keeps_picking_blocks_and_names_the_task_without_a_hero() {
+    let chat = system_prompt(&SystemOpts { chat_mode: true, blocks: true, ..SystemOpts::default() });
+    // the rules that save the user a follow-up (ship step, preview, checklist) were cut with the report section
+    assert!(chat.contains("### Picking blocks"), "{chat}");
+    assert!(chat.contains("Changed code the user still has to ship"));
+    // no hero in Chat mode: its entry, its "Always first" and its line in the example are gone, and the
+    // opening sentence and a top-level topic do its jobs
+    assert!(!chat.contains("\"type\":\"hero\""), "{chat}");
+    assert!(!chat.contains("Always first"));
+    assert!(chat.contains("{\"topic\":\"Rate limit on /login\",\"status\":\"done\",\"blocks\":["));
+    assert!(chat.contains("Your last message is the turn's answer"));
+    // the order a reader meets them in
+    let at = |s: &str| chat.find(s).unwrap();
+    assert!(at("## Your responses in Chat mode") < at("### Picking blocks"));
+    assert!(at("### Picking blocks") < at("### Blocks"));
+
+    // the report keeps its hero
+    let report = system_prompt(&SystemOpts::default());
+    assert!(report.contains("Always first"));
+    assert!(report.contains("\"title\":\"Login now rate-limited\""));
+}
+
+#[test]
 fn parse_chat_preserves_prose_and_splices_inline_blocks_in_order() {
     let plain = parse_chat("All 12 tests pass after updating `login.ts`.");
     assert!(!plain.fallback);
@@ -57,4 +80,15 @@ fn parse_chat_unclosed_wisp_fence_keeps_the_prose_and_the_next_fence() {
     let closed = parse_chat("```wisp\n{\"blocks\":[{\"type\":\"markdown\",\"text\":\"hi\"}]}\n```\ntail");
     assert_eq!(closed.blocks.len(), 2);
     assert_eq!(closed.blocks[1]["text"], "tail");
+}
+
+#[test]
+fn a_chat_answer_says_how_it_ended_with_a_top_level_status() {
+    // Chat mode has no hero: the last wisp block's status is the answer's (the row's and the notification's)
+    let text = "Merged #1475.\n\n```wisp\n{\"topic\":\"Scroll jump\",\"status\":\"partial\",\"blocks\":[{\"type\":\"next\",\"items\":[\"Release\"]}]}\n```\n\nRelease is left.\n\n```wisp\n{\"status\":\"Done\",\"blocks\":[]}\n```";
+    let p = parse_chat(text);
+    assert_eq!((p.topic.as_deref(), p.status.as_deref()), (Some("Scroll jump"), Some("done")), "the last one wins, lower-cased");
+    assert_eq!(p.blocks.len(), 3, "a status-only fence shows nothing: {:?}", p.blocks);
+    // not one of done, partial, blocked, info: no status
+    assert_eq!(parse_chat("x\n```wisp\n{\"status\":\"great\",\"blocks\":[{\"type\":\"next\",\"items\":[\"a\"]}]}\n```").status, None);
 }

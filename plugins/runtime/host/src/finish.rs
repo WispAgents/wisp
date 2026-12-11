@@ -149,7 +149,8 @@ impl Runtime {
         Ok(keeps_process(&s, &turn, stopped || ((is_error || stopping) && !in_place), in_place) && !falls_back && !waits)
     }
 
-    /// Strips plugin-internal blocks (`TurnOutcome::prepare`), applies turn-1 auto-titling from `topic`,
+    /// Strips plugin-internal blocks (`TurnOutcome::prepare`), names the task from its answer's `topic` (the first
+    /// answer, or the first to give one while the task still has its prompt's title),
     /// and keeps media attachments referenced by the final blocks.
     async fn prepare_done(self: &Arc<Self>, s: &mut Session, turn: &mut Turn, status: TurnStatus) {
         if status == TurnStatus::Done && turn.by.as_deref() != Some("compact") {
@@ -158,10 +159,10 @@ impl Runtime {
             }
         }
         if status == TurnStatus::Done
-            && turn.idx == 0
             && title_auto(s)
             && let Some(p) = turn.presentation.as_ref()
             && let Some(t) = land::topic_title(p)
+            && (turn.idx == 0 || self.titled_by_prompt(s).await)
         {
             s.title = t;
         }
@@ -169,6 +170,14 @@ impl Runtime {
             self.keep_media(s, turn.id.as_str(), &mut p.blocks).await;
             self.keep_docs(s, &mut p.blocks).await;
         }
+    }
+
+    /// Whether the task still bears the title wisp made from its first ask: its first answer named no topic (a
+    /// question asked first, a harness that left it out), so the first later answer that does names it. A title a
+    /// topic already gave stays; only a rename or Regenerate title changes it.
+    async fn titled_by_prompt(&self, s: &Session) -> bool {
+        let first = self.turns(s.id.as_str(), Some(1), Some(1)).await.ok().and_then(|mut t| t.pop());
+        first.is_some_and(|t| t.idx == 0 && land::auto_title(&wisp_runtime_core::prompt::mentions::plain_mentions(&t.prompt)) == s.title)
     }
 
     /// Writes `landing`'s state, unread, archive, For later and timestamp onto `s`.

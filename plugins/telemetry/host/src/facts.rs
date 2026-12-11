@@ -96,10 +96,8 @@ mod tests {
             presentation: Some(Presentation {
                 blocks: vec![json!({ "type": "hero", "status": "done" }), json!({ "type": "diff" })],
                 v: 1,
-                dropped: Vec::new(),
-                topic: None,
-                notes: None,
                 fallback: true,
+                ..Presentation::default()
             }),
             ..Turn::default()
         };
