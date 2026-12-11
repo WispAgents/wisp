@@ -145,6 +145,9 @@ export interface DesignStageProps extends KitProps {
   readonly onOpen: () => void;
   /** Undock (the stage in a window of its own) or Dock (back beside the chat); absent: neither */
   readonly dock?: { readonly docked: boolean; readonly onClick: () => void } | undefined;
+  /** Leave Design, last on the bar so it's there whatever the chat column beside it has room for (the head's Design
+   *  can sit under the list's floating bar: the owner's report, 2026-12-11); absent: none. Additive. */
+  readonly close?: { readonly label: string; readonly onClick: () => void } | undefined;
   readonly labels: DesignStageLabels;
   /** what shows in the frame's place until there's a page */
   readonly children?: JSX.Element;
@@ -326,6 +329,9 @@ export function DesignStage(props: DesignStageProps): JSX.Element {
             {(d) => (
               <IconButton part={sub(part(), 'dock')} size="sm" icon={d().docked ? 'undock' : 'panel'} label={d().docked ? l().undock : l().dock} onClick={() => d().onClick()} />
             )}
+          </Show>
+          <Show when={props.close}>
+            {(c) => <IconButton part={sub(part(), 'close')} size="sm" icon="x" label={c().label} onClick={() => c().onClick()} />}
           </Show>
         </span>
       </div>

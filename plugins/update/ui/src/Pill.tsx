@@ -1,5 +1,5 @@
-// The top bar's Update pill (v1 #updateBtn, beside the projects) while a newer wisp is out: the update icon and the
-// version (v2's head sits in the sidebar, so the bar's short form; "Update to 2.1.0" is its name and tooltip), and
+// The top bar's Update pill (v1 #updateBtn, beside the projects) while a newer wisp is out: the update icon alone,
+// filled with the accent ("Update to 2.1.0" is its name and tooltip; the owner, 2026-12-11: smaller), and
 // the kit's pending ring while it installs and restarts (named "Updating…", "Restarting…"). A click installs, asking first when it would stop running
 // tasks (the Updates pane's confirm). A failed install toasts why, with Copy command (Open downloads for the app);
 // once the new wisp answers with another version the page reloads onto it, and after two minutes without it a
@@ -10,7 +10,7 @@ import { createEffect, createMemo, createSignal, on, Show, type JSX } from 'soli
 import { entityKey } from '@wisp/client';
 import { useShell } from '@wisp/shell';
 import type { ExtensionProps } from '@wisp/shell/contract';
-import { Button, IconButton, useSignal } from '@wisp/ui';
+import { IconButton, useSignal } from '@wisp/ui';
 import { installUpdate } from './commands.ts';
 import { t } from './i18n.ts';
 import { usePaneScope, useTopic } from './live.ts';
@@ -78,14 +78,9 @@ export default function UpdatePill(props: ExtensionProps): JSX.Element {
     <Show when={view()}>
       {(v) => (
         <>
-          <Show
-            when={props.form !== 'icon'}
-            fallback={<IconButton icon="update" label={v().label} title={`${v().label}\n${v().title}`} size="sm" variant="ghost" loading={v().busy} onClick={press} part="update.pill" />}
-          >
-            <Button variant="accent" size="sm" icon="update" title={`${v().label}\n${v().title}`} aria-label={v().label} loading={v().busy} onClick={press} part="update.pill">
-              {v().text}
-            </Button>
-          </Show>
+          {/* an icon, in either form (the owner, 2026-12-11: the version's button was too big, and beside Design it took
+              the room of the task head's buttons); the version is in its name and tooltip */}
+          <IconButton icon="update" label={v().label} title={`${v().label}\n${v().title}`} size="sm" variant={props.form === 'icon' ? 'ghost' : 'accent'} loading={v().busy} onClick={press} part="update.pill" />
           <Show when={row()}>
             {(u) => (
               <Confirm
