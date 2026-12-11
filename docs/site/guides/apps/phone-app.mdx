@@ -1,6 +1,6 @@
 ---
 title: The phone app
-description: The iPhone and Android apps. Get either from inside wisp or the site, and use wisp from your phone's browser and notifications until then.
+description: The Wisp Agents iPhone and Android apps. Get either from inside Wisp Agents or the site, or use Wisp Agents from your phone's browser and notifications.
 sidebar:
   order: 2
 ---
@@ -8,20 +8,20 @@ sidebar:
 import { Tabs, TabItem } from '@astrojs/starlight/components';
 import Shot from '@wisp-docs/Shot.astro';
 
-The iPhone app is on TestFlight and the Android app on Google Play. Until you have it, wisp works in
+The iPhone app is on TestFlight and the Android app on Google Play. Until you have it, Wisp Agents works in
 your phone's browser, and your agents can reach your phone with notifications you answer from the lock screen.
 
 ## Get the app
 
-From inside wisp: **Settings → General → Phone app → Get it**, or the *Get wisp on your phone* card on Home (turn it
-on with *Suggest it on Home* in that row). wisp already knows your address when you're signed in to wisp Cloud, so
+From inside Wisp Agents: **Settings → General → Phone app → Get it**, or the *Get wisp on your phone* card on Home (turn it
+on with *Suggest it on Home* in that row). Wisp Agents already knows your address when you're signed in to Wisp Agents Cloud, so
 it's one tap; **Change** uses another one.
 
 - **Android: Get the Android app.** Your address is added to the app's testers on Google Play and you get one email
-  with the link. The link also shows in wisp at once, as a button and a QR code to scan with your phone. Open it with
+  with the link. The link also shows in Wisp Agents at once, as a button and a QR code to scan with your phone. Open it with
   the Google account that has this address, tap *Become a tester*, then install from Play. Play can take a few minutes
   to let a new tester in.
-- **iPhone: Get the iPhone app.** You get one email with the app's TestFlight link; it also shows in wisp at once,
+- **iPhone: Get the iPhone app.** You get one email with the app's TestFlight link; it also shows in Wisp Agents at once,
   as an *Open in TestFlight* button and a QR code. On the iPhone, install TestFlight from the App Store, open the link,
   tap *Accept*, then *Install*. If the link isn't ready yet, you're kept on the list and get it by email when it is.
 
@@ -29,11 +29,11 @@ Or from the site: [trywisp.dev/app.html#phone](https://trywisp.dev/app.html#phon
 
 ## What the app will do
 
-The app is built for each phone: Material design on Android, Apple's look on iPhone. Every wisp feature is in it.
+The app is built for each phone: Material design on Android, Apple's look on iPhone. Every Wisp Agents feature is in it.
 
 - **Your computers, anywhere.** On your computer, open avatar → **Machines** → **Add to your phone**. On the phone,
-  tap **Add computer** → **Scan from your computer** and point it at the QR code. The **wisp Grid** way (the
-  default) signs the phone in to your Grid account with that one scan: no password, no browser. Your cloud wisp
+  tap **Add computer** → **Scan from your computer** and point it at the QR code. The **Wisp Grid** way (the
+  default) signs the phone in to your Grid account with that one scan: no password, no browser. Your cloud Wisp Agents
   and every computer you put on the Grid show up. If the computer isn't on a Grid yet, the pane asks you to sign
   in first. The **Tailscale** and **Same Wi-Fi** ways add the computer over SSH instead, with its host key pinned
   by the QR code. You can also sign in on the phone with **Continue with GitHub** or **Continue with Google**.
@@ -44,9 +44,9 @@ The app is built for each phone: Material design on Android, Apple's look on iPh
   who is waiting on you. Tap a face to see their story, and reply to it.
 - **Notifications** that let you answer or approve without opening the app.
 
-## Until then: wisp in your phone's browser
+## Until then: Wisp Agents in your phone's browser
 
-Your phone needs a wisp it can reach. Pick one:
+Your phone needs a Wisp Agents instance it can reach. Pick one:
 
 - **Your cloud wisp.** Sign in at [grid.trywisp.dev](https://grid.trywisp.dev). It runs on a server, so it works
   when your laptop sleeps.
@@ -58,14 +58,14 @@ Your phone needs a wisp it can reach. Pick one:
 On home, the tip **Reach this wisp from anywhere** has **Set up**. Or open **⌘K** → **Settings** → **Machines** →
 **Reach this computer from anywhere**.
 
-In the browser (`wisp --browser`, or your cloud wisp) it's the same window, menus and keys.
+In the browser (`wisp --browser`, or your cloud Wisp Agents) it's the same window, menus and keys.
 
 <Shot name="settings-machines" alt="Settings → Machines: computers over SSH, Tailscale, and Reach this computer from anywhere" />
 </TabItem>
 <TabItem label="Phone app">
 This is switched on at the computer itself (see the Desktop app tab). Then, on the computer, open **Machines** →
 **Add to your phone**, and in the phone app tap **Add computer** → **Scan from your computer**. One scan signs the
-phone in to the same account, and the computer shows in the list. Or sign in to wisp Cloud on the phone with GitHub
+phone in to the same account, and the computer shows in the list. Or sign in to Wisp Agents Cloud on the phone with GitHub
 or Google.
 </TabItem>
 <TabItem label="TUI">
@@ -85,10 +85,10 @@ On the phone, open the page and add it to your home screen. It then opens full s
 
 ## Notifications on your phone
 
-wisp can tell your phone when a task finishes or needs you, with buttons to answer. Set it up in avatar →
+Wisp Agents can tell your phone when a task finishes or needs you, with buttons to answer. Set it up in avatar →
 **Settings** → **Phone**. Two ways work today:
 
-- **ntfy:** switch it on and wisp picks a long, random topic. Install the ntfy app, subscribe to the topic, and tap a
+- **ntfy:** switch it on and Wisp Agents picks a long, random topic. Install the ntfy app, subscribe to the topic, and tap a
   button on a notification to answer. Answers are signed, so nobody else can send them.
 - **Telegram:** make a bot with @BotFather, paste its token, and send your bot the link code. Answer with buttons or
   in your own words.

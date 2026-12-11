@@ -72,13 +72,13 @@ command and its last lines, the build gets them as round 2 (**Build · round 2 o
 review that asks for changes goes back the same way. Past the limit the run asks **Keep going?**: **One more round**,
 **Stop**, or your words as what to try next.
 
-The checks run the built code in the build's worktree, without wisp's own variables, tokens, secrets or harness keys,
+The checks run the built code in the build's worktree, without Wisp Agents' own variables, tokens, secrets or harness keys,
 and what they print is masked as a task's `.env` values are. If the build didn't run in Full auto (its commands needed
 your yes), the run asks first: **Run `npm test` on the built code?** with **Run**, **Skip** or **Stop**.
 
 **⋯ → Open Build** (or any station) opens that station's task: its transcript, its diff, its worktree. You can't
 follow up the run's own task: it has no agent of its own; follow up a station's task instead. **⋯ → Stop the run**
-stops its stations and kills a check that's running. If wisp restarts meanwhile, the run picks up where it was.
+stops its stations and kills a check that's running. If Wisp Agents restarts meanwhile, the run picks up where it was.
 
 ## 4. Merge
 

@@ -1,6 +1,6 @@
 ---
 title: The desktop app
-description: wisp as an app on macOS, Windows and Linux. Install it, open it, keep it up to date, and what the window adds over a browser tab.
+description: Wisp Agents as an app on macOS, Windows and Linux. Install it, open it, keep it up to date, and what the window adds over a browser tab.
 sidebar:
   order: 1
 ---
@@ -8,7 +8,7 @@ sidebar:
 import { Tabs, TabItem } from '@astrojs/starlight/components';
 import Shot from '@wisp-docs/Shot.astro';
 
-The desktop app is wisp in its own window. It is the same wisp as in the browser and on your phone: one small
+The desktop app is Wisp Agents in its own window. It is the same Wisp Agents as in the browser and on your phone: one small
 local server, `wisp serve`, and one UI. The window adds what a browser tab can't do well.
 
 ## Install it
@@ -22,9 +22,9 @@ Pick the line for your computer.
 | Linux | the `.AppImage` or the `.deb` from the [latest release](https://github.com/WispAgents/wisp/releases/latest) (glibc 2.35 or later) |
 
 The release also has `SHA256SUMS.txt`, to check what you downloaded. On macOS, `--app` checks it for you and puts
-wisp in your Applications folder.
+`wisp.app` in your Applications folder.
 
-Installed wisp with npm? You don't need a separate download on macOS or Windows: `wisp desktop` fetches the small
+Installed Wisp Agents with npm? You don't need a separate download on macOS or Windows: `wisp desktop` fetches the small
 window once, checks it against the release, and opens it. On Linux it opens a browser tab for now.
 
 ## Open it
@@ -35,12 +35,12 @@ Open **wisp** from your Applications folder, Start menu or app launcher. It star
 Open it again and you get the same window: there is only ever one. **⌘K** (Ctrl-K on Windows and Linux) finds any
 task, command or setting.
 
-In the browser (`wisp --browser`, or your cloud wisp) it's the same window, menus and keys.
+In the browser (`wisp --browser`, or your cloud Wisp Agents) it's the same window, menus and keys.
 
 <Shot name="palette" alt="The ⌘K search and commands box open over the desktop app, listing tasks and commands" />
 </TabItem>
 <TabItem label="Phone app">
-The phone app doesn't start wisp on a computer. Open the **Computers** tab and tap a computer that is on: you see
+The phone app doesn't start Wisp Agents on a computer. Open the **Computers** tab and tap a computer that is on: you see
 its tasks, live.
 </TabItem>
 <TabItem label="TUI">
@@ -63,7 +63,7 @@ wisp --browser    # a browser tab instead: http://localhost:4477
 - **Links open in your browser**, and the window keeps wisp.
 - **Menus and keys:** Reload (**Cmd/Ctrl-R**), zoom (**Cmd/Ctrl-=**, **-**, **0**), full screen.
 - **Closing the window:** on macOS your agents keep running and the app stays in the Dock. On Windows and Linux,
-  closing the window quits wisp and stops its server.
+  closing the window quits Wisp Agents and stops its server.
 
 ## Updates
 
@@ -72,11 +72,11 @@ The app updates itself. When a new version is out, its top bar shows **Update to
 <Tabs syncKey="way">
 <TabItem label="Desktop app">
 Press **Update to …** in the top bar, or open the person button → **Settings** → **Updates**: pick a channel
-(**Stable**, **Beta** or **Nightly**), **Check now**, then **Update now**. wisp restarts; running tasks are stopped,
+(**Stable**, **Beta** or **Nightly**), **Check now**, then **Update now**. Wisp Agents restarts; running tasks are stopped,
 and it says how many first.
 </TabItem>
 <TabItem label="Phone app">
-Updating wisp on a computer is done on that computer: see the Desktop app tab.
+Updating Wisp Agents on a computer is done on that computer: see the Desktop app tab.
 </TabItem>
 <TabItem label="TUI">
 Send `/update check`, then `/update install`.

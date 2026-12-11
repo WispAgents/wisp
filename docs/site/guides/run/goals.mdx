@@ -1,6 +1,6 @@
 ---
 title: Goals and judges
-description: Give a task a goal and judges. wisp sends the agent back after each turn until the judges agree the goal is met.
+description: Give a task a goal and judges. Wisp Agents sends the agent back after each turn until the judges agree the goal is met.
 sidebar:
   order: 4
 ---
@@ -23,7 +23,7 @@ Write what *done* means, in one line you could check yourself: "all tests pass a
   the task, then **Task options › Set goal…**.
 - The **Goal** band at the top of the task shows the round, each judge's vote and why.
 
-In the browser (`wisp --browser`, or your cloud wisp) it's the same window, menus and keys.
+In the browser (`wisp --browser`, or your cloud Wisp Agents) it's the same window, menus and keys.
 
 <Shot name="task-options" alt="The task's ⋯ menu open on Task options, with Set goal… at the top of the submenu" />
 </TabItem>
@@ -78,7 +78,7 @@ Any `wisp` command works this way in the TUI's reply box; the open task is the o
 wisp goal set <id> "all tests pass" --judges codex,claude/opus/high --vote all
 ```
 A judge is a harness (`codex`), a harness with its model and effort (`claude/opus/high`), or a crew member by name.
-`--judges ""` means no judges: wisp's own quick check decides.
+`--judges ""` means no judges: Wisp Agents' own quick check decides.
 </TabItem>
 </Tabs>
 
@@ -114,7 +114,7 @@ On **New task**, open **+** → **Goal…**: the declared goals are listed by na
 (**Goal: green-build**); change the words and it's your own goal instead. In a task's reply box, **+** → **Goal…**
 sets one on the task the same way.
 
-In the browser (`wisp --browser`, or your cloud wisp) it's the same window, menus and keys.
+In the browser (`wisp --browser`, or your cloud Wisp Agents) it's the same window, menus and keys.
 </TabItem>
 <TabItem label="Phone app">
 Tap **New task**, then **+** → **Goal…** and pick a declared goal by name, or **New goal…**. In a task, the reply
@@ -169,6 +169,6 @@ request when the goal is met, or tell a crew member when it isn't.
 
 ## From your own agent
 
-Your harness can set goals too, through wisp's MCP tools (see [MCP from your harness](../mcp-from-your-harness/)).
-Ask it: "start a wisp task to fix the flaky test, with the goal *the test passes 50 times in a row*", or "… with the
+Your harness can set goals too, through Wisp Agents' MCP tools (see [MCP from your harness](../mcp-from-your-harness/)).
+Ask it: "start a Wisp Agents task to fix the flaky test, with the goal *the test passes 50 times in a row*", or "… with the
 goal green-build": `wisp_launch`'s `goal` takes a declared goal's name or words.

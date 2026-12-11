@@ -1,13 +1,13 @@
 ---
-title: Import a wisp home
-description: Bring projects, recipes, crew, automations, machines and task history from another wisp home (~/.wisp) with one command.
+title: Import a Wisp Agents home
+description: Bring projects, recipes, crew, automations, machines and task history from another Wisp Agents home (~/.wisp) with one command.
 sidebar:
   order: 1
 ---
 
 import { Tabs, TabItem } from '@astrojs/starlight/components';
 
-Have a wisp home from another install, or a `~/.wisp` folder copied from another computer? Its setup and its task
+Have a Wisp Agents home from another install, or a `~/.wisp` folder copied from another computer? Its setup and its task
 history come in with one command. It shows its plan first and changes nothing until you say yes.
 
 ## Import
@@ -48,12 +48,12 @@ It reads the home's `config.json` and its `sessions` folder, and brings in:
   imported, never planned. A task already imported is skipped, so you can run the import again.
 
 The plan shows each change as `wisp apply` would. Notes under it name anything that didn't carry over: a spell, for
-one, isn't imported; [Make wisp your own](../../plugins/make-wisp-your-own/) shows how to build it as a
+one, isn't imported; [Make Wisp Agents your own](../../plugins/make-wisp-your-own/) shows how to build it as a
 [plugin](../../concepts/plugins/), or ask an agent to.
 
 ## Secrets
 
-Tokens and keys are never written into a plan. A connector's environment or a channel's token that wisp already
+Tokens and keys are never written into a plan. A connector's environment or a channel's token that Wisp Agents already
 has becomes a `${secret:NAME}` reference. Any other is named in the plan's notes. Set it with:
 
 ```sh

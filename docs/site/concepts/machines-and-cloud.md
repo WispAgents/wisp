@@ -1,19 +1,19 @@
 ---
-title: Machines and wisp Cloud
-description: Run tasks on your other computers and on a server, and reach your wisp from anywhere.
+title: Machines and Wisp Agents Cloud
+description: Run tasks on your other computers and on a server, and reach your Wisp Agents from anywhere.
 sidebar:
   order: 7
 ---
 
-Every computer that runs wisp is a **machine**. Your wisp can run tasks on the others, and they all show in one
+Every computer that runs Wisp Agents is a **machine**. Your Wisp Agents can run tasks on the others, and they all show in one
 list.
 
 ## Ways to reach a machine
 
 | How | When |
 | --- | --- |
-| **wisp Cloud (the grid)** | Each computer signs in to the grid. No SSH, no open ports: the grid connects them. |
-| **SSH** | A computer you can already `ssh` to. wisp runs over that connection. |
+| **Wisp Agents Cloud (the grid)** | Each computer signs in to the grid. No SSH, no open ports: the grid connects them. |
+| **SSH** | A computer you can already `ssh` to. Wisp Agents runs over that connection. |
 | **Local** | This computer. |
 
 Add one in the app (your avatar → Machines), or declare it:
@@ -30,9 +30,9 @@ wisp "run the full test suite" --on studio
 wisp ls --on studio
 ```
 
-## wisp Cloud
+## Wisp Agents Cloud
 
-[grid.trywisp.dev](https://grid.trywisp.dev) gives you your own wisp on a server. Sign in with GitHub or Google and
+[grid.trywisp.dev](https://grid.trywisp.dev) gives you your own Wisp Agents on a server. Sign in with GitHub or Google and
 your agents keep working after you close the laptop. Use it from the browser, from your phone, or as one more
 machine in your app.
 
@@ -41,7 +41,7 @@ wisp cloud signin           # sign this computer in to wisp Cloud
 wisp computer on            # put this computer on the grid, so your other wisps and your phone reach it
 ```
 
-You can run your own grid on your server with `wisp grid serve` (see [Machines, the Grid and wisp Cloud](../../guides/run/machines/)).
+You can run your own grid on your server with `wisp grid serve` (see [Machines, the Grid and Wisp Agents Cloud](../../guides/run/machines/)).
 
 ## Pinning work to a machine
 

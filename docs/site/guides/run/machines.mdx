@@ -1,6 +1,6 @@
 ---
-title: Machines, the Grid and wisp Cloud
-description: Run tasks on your other computers over SSH or a wisp Grid, get a cloud computer on wisp Cloud, run your own Grid, and give a task a sandbox of its own.
+title: Machines, the Grid and Wisp Agents Cloud
+description: Run tasks on your other computers over SSH or a Wisp Grid, get a cloud computer on Wisp Agents Cloud, run your own Grid, and give a task a sandbox of its own.
 sidebar:
   order: 10
 ---
@@ -8,14 +8,14 @@ sidebar:
 import { Tabs, TabItem } from '@astrojs/starlight/components';
 import Shot from '@wisp-docs/Shot.astro';
 
-Every computer that runs wisp is a **machine**. Your wisp can start tasks on the others, and all their tasks show in
+Every computer that runs Wisp Agents is a **machine**. Your Wisp Agents can start tasks on the others, and all their tasks show in
 one list. A desktop at home keeps working while your laptop sleeps.
 
 | How | When |
 | --- | --- |
-| **SSH** | A computer you can already `ssh` to. wisp installs itself there. |
-| **A wisp Grid** | Each computer signs in to the same grid, which connects them. No SSH, no open ports. |
-| **wisp Cloud** | The grid at [grid.trywisp.dev](https://grid.trywisp.dev): sign in and you also get a cloud computer. |
+| **SSH** | A computer you can already `ssh` to. Wisp Agents installs itself there. |
+| **A Wisp Grid** | Each computer signs in to the same grid, which connects them. No SSH, no open ports. |
+| **Wisp Agents Cloud** | The grid at [grid.trywisp.dev](https://grid.trywisp.dev): sign in and you also get a cloud computer. |
 
 ## Add a computer over SSH
 
@@ -26,9 +26,9 @@ Turn on SSH on the other computer (on a Mac: System Settings → General → Sha
 <TabItem label="Desktop app">
 Click the person button in the top bar → **Machines** (or **⌘K** → **Settings** → Computers → **Machines**). Type
 its **SSH address** (`you@studio.local`, or a Host from `~/.ssh/config`), give it a **Name**, then **Add and
-connect**. The first time, type your password for that computer once; wisp sets up a key so it won't ask again.
+connect**. The first time, type your password for that computer once; Wisp Agents sets up a key so it won't ask again.
 
-In the browser (`wisp --browser`, or your cloud wisp) it's the same window, menus and keys.
+In the browser (`wisp --browser`, or your cloud Wisp Agents) it's the same window, menus and keys.
 
 <Shot name="settings-machines" alt="Settings → Machines: add a computer over SSH, Tailscale, and Reach this computer from anywhere" />
 </TabItem>
@@ -71,7 +71,7 @@ Sign in to the same grid on each computer. They find each other through it.
 computer on the grid** turns this computer on, so your other wisps and your phone reach it.
 </TabItem>
 <TabItem label="Phone app">
-Open the **Computers** tab and sign in to wisp Cloud (or your own grid) with GitHub or Google. Every computer on that
+Open the **Computers** tab and sign in to Wisp Agents Cloud (or your own grid) with GitHub or Google. Every computer on that
 grid shows there. To put a computer on the grid, sign in from that computer (Desktop app tab).
 </TabItem>
 <TabItem label="TUI">
@@ -113,13 +113,13 @@ wisp ls --on studio           # any command takes --on <machine>
 To keep work on one machine: `machine: studio` on a crew member, `on: studio` on a workflow step. A delegate can run
 on another computer than its lead, on a copy of the lead's work; its changes come back when it finishes.
 
-## wisp Cloud
+## Wisp Agents Cloud
 
-Sign in at [grid.trywisp.dev](https://grid.trywisp.dev) and you get your own wisp on a server, with Claude Code,
+Sign in at [grid.trywisp.dev](https://grid.trywisp.dev) and you get your own Wisp Agents on a server, with Claude Code,
 Codex and Cursor installed. It works while your computers sleep. Use it in the browser, from the phone app, or as one
 more machine in your app. It sleeps when nothing is going on and wakes when you open it.
 
-Each team you're in has a **hub** on the grid too: a wisp the team owns, where its shared agents and triggers run. It
+Each team you're in has a **hub** on the grid too: a Wisp Agents instance the team owns, where its shared agents and triggers run. It
 shows here as one more machine (*Acme hub*). See [A team hub on the Grid](/docs/guides/declare/team-hubs/).
 
 ```sh
@@ -160,7 +160,7 @@ Sandboxes run on your own subscriptions. A delegate, a crew member's jobs and a 
 
 ## Run your own Grid
 
-A Grid is wisp for many people on your server. Try one on your computer, then run it for real:
+A Grid is Wisp Agents for many people on your server. Try one on your computer, then run it for real:
 
 ```sh
 wisp grid dev                       # a grid here, for trying it out

@@ -76,7 +76,7 @@ export default defineConfig({
         { label: 'Integrations', items: pages('integrations') },
         { label: 'Build plugins', items: pages('plugins') },
         { label: 'Reference', items: pages('reference') },
-        { label: 'Import a wisp home', items: pages('migrate') },
+        { label: 'Import a Wisp Agents home', items: pages('migrate') },
       ],
     }),
   ],

@@ -5,7 +5,7 @@ sidebar:
   order: 5
 ---
 
-A **formula** is your wisp setup written as files. In a repo it's the `.wisp/` folder: wisp reads every
+A **formula** is your Wisp Agents setup written as files. In a repo it's the `.wisp/` folder: Wisp Agents reads every
 `*.wisp.yml` (or `.json`, `.toml`) in it as one setup, the way Terraform reads every `.tf` in a folder. Split it
 however you like: `agents.wisp.yml`, `crew.wisp.yml`, `workflows/release.wisp.yml`.
 
@@ -99,9 +99,9 @@ wisp destroy          # take out everything it declares
 wisp export           # what's set up here (in the app too), as files
 ```
 
-wisp's store is the state: `wisp plan` compares your files with what wisp has now, so a change made in the app
-shows up as drift. Delete a field from a file and the next apply deletes it in wisp (`debounce: "5m" → —`), because
-wisp remembers what the files said last time. A field you only ever set in the app (a trigger switched off) isn't in
+Wisp Agents' store is the state: `wisp plan` compares your files with what Wisp Agents has now, so a change made in the app
+shows up as drift. Delete a field from a file and the next apply deletes it in Wisp Agents (`debounce: "5m" → —`), because
+Wisp Agents remembers what the files said last time. A field you only ever set in the app (a trigger switched off) isn't in
 the files, so an apply leaves it as it is. `wisp export` writes it back to files, and `wisp import <address>` adopts one thing made in the
 app into the files.
 
@@ -130,6 +130,6 @@ task: { prompt: Fix the flaky test, agent: critic, goal: green-build }
 formula: [./wisp.yml, module.team]
 ```
 
-The names in its task (agent, goal, connectors, crew, team, project) are read against those and against what this wisp
+The names in its task (agent, goal, connectors, crew, team, project) are read against those and against what this Wisp Agents
 has; one that names nothing is refused before anything runs. The same works from your harness (`wisp_launch`'s
 `formula`) and in the app (`+` → Formula or task file… in New task).

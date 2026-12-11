@@ -1,17 +1,17 @@
 ---
 title: MCP from your harness
-description: Give Claude Code, Codex, opencode or any MCP client wisp's tools with `wisp mcp`, so your agent can start wisp tasks, wait for them and follow up.
+description: Give Claude Code, Codex, opencode or any MCP client Wisp Agents' tools with `wisp mcp`, so your agent can start Wisp Agents tasks, wait for them and follow up.
 sidebar:
   order: 12
 ---
 
 import { Tabs, TabItem } from '@astrojs/starlight/components';
 
-You don't have to leave the agent you already use. `wisp mcp` serves wisp's tools over MCP, so Claude Code, Codex,
-opencode or any MCP client can hand work to wisp: start a task in the background, wait for it, read its report and
+You don't have to leave the agent you already use. `wisp mcp` serves Wisp Agents' tools over MCP, so Claude Code, Codex,
+opencode or any MCP client can hand work to Wisp Agents: start a task in the background, wait for it, read its report and
 follow up.
 
-## Add wisp to your harness
+## Add Wisp Agents to your harness
 
 One command, in your repo, does it for Claude Code and Codex:
 
@@ -21,8 +21,8 @@ wisp skill install --agent codex       # [mcp_servers.wisp-history] in ~/.codex/
 wisp skill install --agent all         # Claude Code, Codex and opencode
 ```
 
-- **Claude Code:** `.mcp.json` gets wisp's MCP server (`wisp mcp`), `.claude/settings.json` a `SessionEnd` hook
-  (each session you end is brought into wisp with `wisp adopt --hook`), and `.claude/skills/wisp/SKILL.md` tells
+- **Claude Code:** `.mcp.json` gets Wisp Agents' MCP server (`wisp mcp`), `.claude/settings.json` a `SessionEnd` hook
+  (each session you end is brought into Wisp Agents with `wisp adopt --hook`), and `.claude/skills/wisp/SKILL.md` tells
   it when to use wisp. Commit them and your team has it too.
 - **Codex:** `~/.codex/config.toml` gets `[mcp_servers.wisp-history]`. Codex has no end-of-session hook: bring its
   sessions in with `wisp adopt --all --since 1d`.
@@ -43,7 +43,7 @@ No global `wisp`? Use `npx -y wisp-agents mcp` in its place. Tasks start in the 
 
 ## The skill on its own
 
-The wisp skill tells an agent when to hand work to wisp, how to brief it, how to wait, and to pass a waiting
+The Wisp Agents skill tells an agent when to hand work to Wisp Agents, how to brief it, how to wait, and to pass a waiting
 agent's question on to you instead of answering it.
 
 ```sh
@@ -65,26 +65,26 @@ wisp skill install --agent codex --project    # .codex/skills/wisp in this repo
 | `wisp_stop` | Stop a running task. |
 | `wisp_agents` | The harnesses installed, with their models and thinking levels, and your machines. |
 
-An agent running *inside* a wisp task gets more: `ask_user`, `wisp_pr`, `wisp_watch`, the crew and connectors,
+An agent running *inside* a Wisp Agents task gets more: `ask_user`, `wisp_pr`, `wisp_watch`, the crew and connectors,
 and `resume_later`. Every tool is in [MCP tools](../../../reference/mcp-tools/).
 
 ## What to ask your agent
 
-- "Send the flaky-test fix to wisp on Codex and keep going on the UI."
-- "Start three wisp tasks, one per failing package, and tell me when they're done."
-- "Ask wisp what my last task changed."
-- "Start a wisp task to fix the login bug, with the goal *the e2e suite passes*." (See [Goals](../goals/).)
+- "Send the flaky-test fix to Wisp Agents on Codex and keep going on the UI."
+- "Start three Wisp Agents tasks, one per failing package, and tell me when they're done."
+- "Ask Wisp Agents what my last task changed."
+- "Start a Wisp Agents task to fix the login bug, with the goal *the e2e suite passes*." (See [Goals](../goals/).)
 
 ## Follow what it started
 
-Tasks your agent starts are ordinary wisp tasks.
+Tasks your agent starts are ordinary Wisp Agents tasks.
 
 <Tabs syncKey="way">
 <TabItem label="Desktop app">
 They show in your task list like any other. Open one to read it, answer it or follow up. **J** and **K** move
 between them.
 
-In the browser (`wisp --browser`, or your cloud wisp) it's the same window, menus and keys.
+In the browser (`wisp --browser`, or your cloud Wisp Agents) it's the same window, menus and keys.
 </TabItem>
 <TabItem label="Phone app">
 They show in **Tasks** like any other. Tap one to read it, answer it or follow up from the reply bar.
@@ -100,9 +100,9 @@ wisp attach <id>
 </TabItem>
 </Tabs>
 
-## Sessions you run outside wisp
+## Sessions you run outside Wisp Agents
 
-Work you did in your harness without wisp can come in too, so it's in your history:
+Work you did in your harness without Wisp Agents can come in too, so it's in your history:
 
 ```sh
 wisp adopt --all --since 7d

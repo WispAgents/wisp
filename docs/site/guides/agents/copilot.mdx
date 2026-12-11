@@ -1,6 +1,6 @@
 ---
 title: Start with GitHub Copilot
-description: Run the GitHub Copilot CLI in wisp on your own Copilot plan. Pick its model and effort, and open a task back in Copilot.
+description: Run the GitHub Copilot CLI in Wisp Agents on your own Copilot plan. Pick its model and effort, and open a task back in Copilot.
 sidebar:
   order: 5
 ---
@@ -8,7 +8,7 @@ sidebar:
 import { Tabs, TabItem } from '@astrojs/starlight/components';
 import Shot from '@wisp-docs/Shot.astro';
 
-wisp runs the GitHub Copilot CLI, `copilot`, in the background, one worktree per task. It needs a GitHub Copilot
+Wisp Agents runs the GitHub Copilot CLI, `copilot`, in the background, one worktree per task. It needs a GitHub Copilot
 plan.
 
 ## What you need
@@ -19,13 +19,13 @@ npm i -g @github/copilot
 
 ## Sign in
 
-Copilot signs in with its own login. Run `copilot login` once in a terminal, then tell wisp to look again.
+Copilot signs in with its own login. Run `copilot login` once in a terminal, then tell Wisp Agents to look again.
 
 <Tabs syncKey="way">
 <TabItem label="Desktop app">
 Open **Settings** (the person button in the top bar, or **⌘K** → Settings) → **Agents** → **Re-check**. Copilot shows **Ready** once it's signed in.
 
-In the browser (`wisp --browser`, or your cloud wisp) it's the same window, menus and keys.
+In the browser (`wisp --browser`, or your cloud Wisp Agents) it's the same window, menus and keys.
 
 <Shot name="settings-agents" alt="Settings → Agents: each harness with its accounts and sign-in state, and an Add key button" />
 </TabItem>
@@ -45,7 +45,7 @@ wisp accounts recheck
 
 ## Pick it, its model and its effort
 
-wisp reads Copilot's models from its own config help. Effort: `low`, `medium`, `high`, `xhigh`.
+Wisp Agents reads Copilot's models from its own config help. Effort: `low`, `medium`, `high`, `xhigh`.
 
 <Tabs syncKey="way">
 <TabItem label="Desktop app">
@@ -71,8 +71,8 @@ use shows on the task as a card with the exact rule to allow it.
 
 - Copilot bills in premium requests, not dollars. Its turns count in Settings → Usage as turns and outcomes, not
   spend.
-- wisp gives each new conversation its id up front, so a task and its Copilot session always match.
-- wisp trusts the task's folder for Copilot, so it doesn't stop to ask.
+- Wisp Agents gives each new conversation its id up front, so a task and its Copilot session always match.
+- Wisp Agents trusts the task's folder for Copilot, so it doesn't stop to ask.
 
 ## Open in Copilot
 

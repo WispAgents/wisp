@@ -1,19 +1,19 @@
 ---
 title: A team hub on the Grid
-description: "Give your team its own wisp on the Grid: invite people, make deploy keys, and deploy shared agents from a folder with the CLI or GitHub Actions."
+description: "Give your team its own Wisp Agents on the Grid: invite people, make deploy keys, and deploy shared agents from a folder with the CLI or GitHub Actions."
 sidebar:
   order: 4
 ---
 
 import { Tabs, TabItem } from '@astrojs/starlight/components';
 
-A **hub** is a wisp that belongs to a team, not to one person. It runs on a wisp Grid at its own address
+A **hub** is a Wisp Agents instance that belongs to a team, not to one person. It runs on a Wisp Grid at its own address
 (`https://acme.grid.example.com`). The team's shared agents, projects and triggers live there and run there, so an
 issue gets triaged even when everyone's laptop is closed.
 
-**Your grid** is [wisp Cloud](https://grid.trywisp.dev), or [one you run on your own server and
+**Your grid** is [Wisp Agents Cloud](https://grid.trywisp.dev), or [one you run on your own server and
 domain](../../run/own-grid/). Everything here works the same on either: this guide writes `grid.example.com` for your
-grid's address, so a team on wisp Cloud reads `grid.trywisp.dev` there. Sign your wisp in to it once:
+grid's address, so a team on Wisp Agents Cloud reads `grid.trywisp.dev` there. Sign your Wisp Agents in to it once:
 
 ```sh
 wisp cloud signin https://grid.example.com     # or https://grid.trywisp.dev
@@ -115,7 +115,7 @@ wisp team rm acme bo
 
 ## 3. Open the hub
 
-The hub is a whole wisp: the same app you know, with the team's tasks.
+The hub is a whole Wisp Agents: the same app you know, with the team's tasks.
 
 <Tabs syncKey="way">
 <TabItem label="Grid">
@@ -285,7 +285,7 @@ Plan (ops/hub)
   ✓ applied 3 changes
 ```
 
-From your terminal, wisp deploys as you, through your grid sign-in. The hub keeps one deploy at a time: a second one
+From your terminal, Wisp Agents deploys as you, through your grid sign-in. The hub keeps one deploy at a time: a second one
 waits for the first and says whose it is.
 
 Every deploy is the hub's, wherever it runs. A field one teammate's deploy declared and the next deploy from CI doesn't
@@ -320,7 +320,7 @@ then plans each pull request, with the plan as a comment, and deploys each merge
     hub-key: ${{ secrets.WISP_HUB_KEY }}
 ```
 
-Anywhere else, `WISP_HUB_KEY=… wisp grid deploy --yes` deploys straight to the hub. It needs no wisp running on
+Anywhere else, `WISP_HUB_KEY=… wisp grid deploy --yes` deploys straight to the hub. It needs no Wisp Agents running on
 that machine.
 
 ## 9. Webhooks from the internet
@@ -436,7 +436,7 @@ shows it, with the app's manifest). Open the hub first: Slack checks the URL at 
   another hub or any machine, or make keys. A plan-only key can only read.
 - A member can't change the hub's settings, secrets, plugins or harness accounts, and can't deploy. A viewer can only
   read.
-- Only a person makes a key, an invite link or a secret: wisp's MCP tools never do, so none of them ever sits in an
+- Only a person makes a key, an invite link or a secret: Wisp Agents' MCP tools never do, so none of them ever sits in an
   agent's transcript.
 - Nobody signs in *as* a hub, and a team keeps at least one owner. An account that is a team's only owner can't be
   deleted until someone else is an owner.
