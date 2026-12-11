@@ -7,6 +7,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- **A cleaner trywisp.dev.** The home page drops the "Open source · MIT" pill and the "New" tags, gets a quiet
+  backdrop of violet dots over the logo's teal and violet, and offers Wisp Agents Cloud under the download as an
+  address bar (grid.trywisp.dev, Open): no install needed. The docs' header shows the logo and "Docs", its search box
+  sits in the middle, and its scrollbars are thin and plain.
 - **A task row names its project in two letters.** The small coloured dot before a task's title is now its project's
   two letters (billing-api → BA, wisp → WI) on a square in the project's colour. A task in no project keeps the dot.
   The same letters replace the dot everywhere a project showed one: Home, the task's head, the project picker, ⌘P,

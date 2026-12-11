@@ -1,0 +1,17 @@
+---
+// Starlight SiteTitle override: the mark and "Docs" in the text colour, as small as the home page's brand, instead
+// of the site title in the accent colour at 24px (the page titles keep "| Wisp Agents": that's config.title).
+import { logos } from 'virtual:starlight/user-images';
+const { siteTitleHref } = Astro.locals.starlightRoute;
+const logo = logos.dark;
+---
+
+<a href={siteTitleHref} class="wisp-title" aria-label="Wisp Agents docs">
+  {logo && <img alt="" src={logo.src} width="28" height="28" />}
+  <span translate="no">Docs</span>
+</a>
+
+<style>
+  .wisp-title { display: flex; align-items: center; gap: 0.5rem; color: var(--sl-color-white); text-decoration: none; font-size: 1.15rem; font-weight: 700; letter-spacing: -0.02em; white-space: nowrap; }
+  .wisp-title img { width: 28px; height: 28px; }
+</style>
