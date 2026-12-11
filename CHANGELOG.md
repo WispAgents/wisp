@@ -18,6 +18,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   Claude Code ran failed before it started ("no such file or directory: …/threads/out/…"): wisp sends long command
   output to a file in its own folder, which Plan's read-only sandbox may not write. That file now goes to the temp
   folder when wisp's folder can't be written, and the command runs.
+- **A factory's Checks run your package.json `test` script.** With no test command set for the project and no
+  `checks.run`, the Checks station said *no commands* and was skipped, even when package.json has a `test` script. It
+  now runs that script (`npm test`, or `pnpm`, `yarn`, `bun run` by the lock file). npm's placeholder script, which
+  only fails, still counts as none.
 
 ## [1.0.0-alpha.37] - 2026-12-11
 
