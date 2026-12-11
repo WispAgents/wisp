@@ -19,7 +19,8 @@ export interface Keyed {
 
 /** One entry of a section: a task, or a compare task with a row per run. */
 export type Entry =
-  | { readonly kind: 'task'; readonly key: EntityKey; readonly s: SessionRow }
+  /** `subs`: the subagents it delegated (their `parentId` is this task), oldest first; they fold under its row */
+  | { readonly kind: 'task'; readonly key: EntityKey; readonly s: SessionRow; readonly subs?: readonly Keyed[] }
   | { readonly kind: 'group'; readonly key: string; readonly runs: readonly Keyed[]; readonly state: Session['state']; readonly updatedAt: number }
   | { readonly kind: 'plan'; readonly key: string; readonly plan: Row<Plan> };
 
@@ -43,10 +44,11 @@ export const ALL: Filter = { project: 'all' };
 export const pickOf = (project: string): readonly string[] => parsePick(project);
 
 /** The projects a task (or a plan) is in: its own, then each other folder it also works in. */
-export const projectsOf = (s: { readonly projectId?: string | null | undefined; readonly also?: SessionRow['also'] }): readonly string[] =>
-  [s.projectId, ...(s.also ?? []).map((a) => a.projectId)].filter((x): x is string => typeof x === 'string' && x !== '');
+type InProjects = { readonly projectId?: string | null | undefined; readonly also?: SessionRow['also']; readonly places?: SessionRow['places'] };
+export const projectsOf = (s: InProjects): readonly string[] =>
+  [s.projectId, ...(s.also ?? []).map((a) => a.projectId), ...(s.places ?? []).map((a) => a.id)].filter((x): x is string => typeof x === 'string' && x !== '');
 
-export const inProject = (s: { readonly projectId?: string | null | undefined; readonly also?: SessionRow['also'] }, project: string): boolean => {
+export const inProject = (s: InProjects, project: string): boolean => {
   const pick = pickOf(project);
   return pick.length === 0 || projectsOf(s).some((id) => pick.includes(id));
 };
@@ -126,8 +128,31 @@ const stateOf = (e: Entry): Session['state'] | undefined => (e.kind === 'group' 
 const updatedOf = (e: Entry): number => (e.kind === 'group' ? e.updatedAt : (lead(e)?.updatedAt ?? 0));
 const createdOf = (e: Entry): number => (e.kind === 'group' ? Math.min(...e.runs.map((r) => r.s.createdAt)) : (lead(e)?.createdAt ?? 0));
 
+/** A subagent's lead's key: the same peer's `<peer>:<parentId>`. */
+const leadKeyOf = (k: Keyed): string | undefined =>
+  k.s.parentId ? `${k.key.slice(0, k.key.length - String(k.s.id).length)}${k.s.parentId}` : undefined;
+
+/** A subagent's place under its lead: asking you first, then working, then the rest (the mock the owner picked,
+ *  2026-12-11); oldest first within each. */
+const subRank = (s: SessionRow): number => (s.state === 'waiting' || s.state === 'error' ? 0 : s.state === 'running' ? 1 : 2);
+
+/** Every lead's subagents, by the lead's key (archived ones left out: they're gone from the lead too). */
+function subsByLead(all: readonly Keyed[]): Map<string, Keyed[]> {
+  const out = new Map<string, Keyed[]>();
+  for (const k of all) {
+    const lead = leadKeyOf(k);
+    if (lead === undefined || k.s.archived) continue;
+    const list = out.get(lead);
+    if (list) list.push(k);
+    else out.set(lead, [k]);
+  }
+  for (const list of out.values()) list.sort((a, b) => subRank(a.s) - subRank(b.s) || a.s.createdAt - b.s.createdAt);
+  return out;
+}
+
 function visibleEntries(all: readonly Keyed[], f: Filter): Entry[] {
   const groups = runsByGroup(all);
+  const subs = subsByLead(all);
   const seen = new Set<string>();
   const out: Entry[] = [];
   for (const k of all) {
@@ -140,7 +165,9 @@ function visibleEntries(all: readonly Keyed[], f: Filter): Entry[] {
     // a crew job for another task lives under its member, unless it needs you
     if (f.underMember?.(s) && !needsYou(s) && !mine) continue;
     if (s.parentId) continue; // a subagent: under its lead (rows.ts nests the open one)
-    const e = entryOf(k, groups);
+    const found = entryOf(k, groups);
+    const its = found.kind === 'task' ? subs.get(found.key) : undefined;
+    const e: Entry = its && found.kind === 'task' ? { ...found, subs: its } : found;
     if (e.kind === 'group') {
       if (seen.has(e.key)) continue;
       seen.add(e.key);

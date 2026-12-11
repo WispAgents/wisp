@@ -69,7 +69,13 @@ export interface Session {
   cwd?: string;
   project?: string;
   projectId?: string | null;
-  color?: ColorName;
+  /** its project's name (the list's own, from the projects: `inProjectOf`); the badge's two letters */
+  projectName?: string | undefined;
+  /** every project it works in, its own first (taskProjects: `dirs` and ship's `also`), when more than one */
+  /** the other folders it works in (runtime.create's `dirs`, the session body) */
+  dirs?: readonly string[] | undefined;
+  places?: readonly { readonly id?: string; readonly name: string; readonly color: ColorName }[] | undefined;
+  color?: ColorName | undefined;
   model?: string;
   effort?: string;
   state: SessionState;

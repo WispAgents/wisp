@@ -4,7 +4,7 @@
 // (project filter, folded sections). The shell keeps the recent tasks (⌃Tab) itself.
 
 import { computed, defineCommand, effect, entityKey, homeSetting, signal, untracked, type DeepReadonly, type EntityKey, type PeerId, type PluginClient, type PluginStore, type Readable, type Scope } from '@wisp/client';
-import { PROJECT_ORDER, TASK_ORDER, parsePick, pickValue, projectList, projectOfRow, type ProjectView } from '@wisp/shell/pure';
+import { PROJECT_ORDER, TASK_ORDER, parsePick, pickValue, projectColor, projectList, projectOfRow, taskProjects, type ProjectView } from '@wisp/shell/pure';
 import { reordered } from '@wisp/ui/pure';
 import { normalizeTaskOrder } from './model/order-read.ts';
 import { createPlacement } from './model/placement.ts';
@@ -47,6 +47,10 @@ export interface ListModel {
   /** the Crew section nests its members' jobs under them (the stacked list): those jobs leave the sections */
   setNest(on: boolean): void;
   toggleSection(id: SectionId): void;
+  /** the leads whose subagents show beneath their row (this window only: a fold, not a setting) */
+  readonly expanded: Readable<ReadonlySet<string>>;
+  /** show or hide a lead's subagents under its row (its fork pill) */
+  toggleSubs(key: string): void;
 }
 
 /** A crew job done for another task (delegated, an @mention, a check on it): it lives under its member, not in the
@@ -123,8 +127,19 @@ export function inProjectOf(s: SessionRow, ps: readonly ProjectView[]): SessionR
   if (had?.ps === ps) return had.out;
   // a worktree run belongs to the repo its worktree came from, not the folder it runs in (QA round 1 #9); the flat row
   // carries both its summary's fields and its body's `ext`
-  const id = projectOfRow({ summary: s, body: s }, ps)?.id;
-  const out = had && had.out.projectId === id ? had.out : id === s.projectId ? s : ({ ...s, projectId: id } as SessionRow);
+  const p = projectOfRow({ summary: s, body: s }, ps);
+  const id = p?.id;
+  // its marks show the project's two letters in its colour (owner 2026-12-11): the server's row has neither, so they
+  // come from the project; a folder in no project is coloured by its name
+  const color = (p?.color ?? (s.project ? projectColor(s.project, s.color) : undefined)) as SessionRow['color'];
+  const name = p?.name ?? s.project;
+  // a task in several projects (runtime.create's `dirs`, ship's `also`): found under each in the list's filter, its
+  // badge stacked with theirs; one project, no `places`
+  const all = s.dirs?.length || s.also?.length ? taskProjects({ summary: s, body: s }, ps) : [];
+  const places = all.length > 1 ? (all as SessionRow['places']) : undefined;
+  const sig = (x: SessionRow['places']): string => (x ?? []).map((a) => `${a.id ?? ''}:${a.name}:${a.color}`).join(',');
+  const same = (r: SessionRow): boolean => r.projectId === id && r.color === color && r.projectName === name && sig(r.places) === sig(places);
+  const out = had && same(had.out) ? had.out : same(s) ? s : ({ ...s, projectId: id, color, projectName: name, places } as SessionRow);
   placed.set(s, { ps, out });
   return out;
 }
@@ -212,6 +227,7 @@ function createModel(client: PluginClient): ListModel {
   const computer = signal<string | undefined>(undefined);
   // the Crew section's members, when it nests their jobs (the stacked list)
   const nest = signal(false);
+  const expanded = signal<ReadonlySet<string>>(new Set());
   const memberRows = client.entities.list<{ id: string }>('crew_member');
   const nested = computed(() => (nest() ? [...new Set(memberRows().map((m) => m.id))].sort() : undefined));
   // the pick without projects removed since it was saved (once the projects are known): a pick of only those is All
@@ -269,5 +285,11 @@ function createModel(client: PluginClient): ListModel {
     setNest: (on) => nest(on),
     setFilter: (project) => view.set((v) => ({ filter: project, toggled: [...v.toggled] })),
     toggleSection: (id) => view.set((v) => ({ filter: v.filter, toggled: v.toggled.includes(id) ? v.toggled.filter((x) => x !== id) : [...v.toggled, id] })),
+    expanded,
+    toggleSubs: (key) => {
+      const next = new Set(untracked(expanded));
+      if (!next.delete(key)) next.add(key);
+      expanded(next);
+    },
   };
 }

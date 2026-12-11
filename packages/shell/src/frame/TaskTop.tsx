@@ -14,6 +14,7 @@ import type { SessionRow } from '../rows.ts';
 import { TaskSide } from './TaskSide.tsx';
 import { SESSION } from '../rows.ts';
 import { lineageOf } from './lineage.ts';
+import { taskProject } from './rows-view.ts';
 
 // the phone apps' task head (ADR-0065 step 13): the platform's app bar with the task's menu, in the phone heads' chunk
 // (the list's head loaded it already)
@@ -27,7 +28,9 @@ export function TaskTop(props: { readonly p: TaskPage; readonly s: () => Session
   } = props.p;
   const { menu, when } = props.p.r;
   const s = props.s;
-  const color = (): string => String(s().summary['color'] ?? 'slate');
+  // its project as its head shows it: its two letters in its colour (owner 2026-12-11; the row has no colour of its own)
+  const place = (): { readonly name: string; readonly color: string } => taskProject(s(), props.p.projects());
+  const color = (): string => place().color;
   // a subtask's lineage (root › … › lead): each ancestor read by its key, so only those rows are tracked (ADR-0011)
   const read = (k: string): SessionRow | undefined => (k === key ? s() : shell.client.entities.row<SessionRow>(SESSION, k as EntityKey)());
   const lineage = useDerived(() => lineageOf(key, read));
@@ -45,6 +48,7 @@ export function TaskTop(props: { readonly p: TaskPage; readonly s: () => Session
       actions={<TaskHeadSlot id={key} session={() => s() as never} form="full" />}
       title={s().title}
       color={color()}
+      project={place().name || undefined}
       chatWidth={props.screen() ? 'full' : chat.chatWidth()}
       renameLabel={t('shell.task.rename')}
       panelLabel={t('shell.task.panel')}

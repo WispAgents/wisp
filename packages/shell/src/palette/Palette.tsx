@@ -154,7 +154,7 @@ export default function Palette(_p: { readonly client: PluginClient; readonly pa
         ...(head !== undefined && { head: groupName(head) }),
         label: marks(it.label, r.idx),
         ...(it.sub ? { sub: it.sub } : {}),
-        ...(it.color ? { dot: `pc-${it.color}` as ProjectColor } : { icon: (it.icon ?? 'arrow') as IconName }),
+        ...(it.color ? { dot: `pc-${it.color}` as ProjectColor, ...(it.project && { dotName: it.project }) } : { icon: (it.icon ?? 'arrow') as IconName }),
         // a row's shortcut always shows (as VS Code and Linear do), not only on hover: it's how you learn it
         ...(it.kbd !== undefined && { kbd: it.kbd.split(' ') }),
         ...(it.toggle && { toggle: { on: it.toggle.on, label: it.toggle.label } }),

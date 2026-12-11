@@ -159,8 +159,27 @@ pub fn project_add(projects: &[(String, Value)], path: &str, name: Option<&str>)
         projects.iter().map(|(n, v)| (n.clone(), v.get("path").and_then(Value::as_str).unwrap_or_default().to_owned())).collect();
     match project_name_as(path, name, &known) {
         ProjectName::Existing(n) => (None, (n, false)),
-        ProjectName::New(n) => (Some((n.clone(), serde_json::json!({ "path": path }))), (n, true)),
+        ProjectName::New(n) => {
+            let color = new_color(projects, &n);
+            (Some((n.clone(), serde_json::json!({ "path": path, "color": color }))), (n, true))
+        }
     }
+}
+
+/// The colours wisp gives a new project by itself: every project colour but grey (the UI's `AUTO_PROJECT_COLORS`,
+/// packages/shell/src/frame/rows-view.ts, is the same list).
+pub const AUTO_COLORS: [&str; 8] = ["violet", "teal", "amber", "rose", "sky", "lime", "orange", "indigo"];
+
+/// A new project's colour (owner 2026-12-11: each project its own colour, which you can change): the one the fewest
+/// projects have, so the first eight differ; among those tied, the one its name picks (FNV-1a), so two machines adding
+/// the same folder agree. Pure.
+pub fn new_color(projects: &[(String, Value)], name: &str) -> &'static str {
+    let used = |c: &str| projects.iter().filter(|(_, v)| v.get("color").and_then(Value::as_str) == Some(c)).count();
+    let fewest = AUTO_COLORS.iter().map(|c| used(c)).min().unwrap_or(0);
+    let free: Vec<&'static str> = AUTO_COLORS.iter().copied().filter(|c| used(c) == fewest).collect();
+    let h = name.bytes().fold(0x811c_9dc5_u32, |h, b| (h ^ u32::from(b)).wrapping_mul(0x0100_0193));
+    let i = usize::try_from(h).unwrap_or(0) % free.len().max(1);
+    free.get(i).copied().unwrap_or("violet")
 }
 
 /// A project's spec with its test command set (empty clears it): what `runtime.projectTest` writes.
@@ -196,6 +215,24 @@ mod tests {
 
     use super::*;
     use crate::kinds::brief::brief_text;
+
+    /// A new project gets a colour of its own: the least used, so the first eight all differ (owner 2026-12-11).
+    #[test]
+    fn a_new_project_gets_the_least_used_colour() {
+        let mut list: Vec<(String, Value)> = Vec::new();
+        let mut seen = std::collections::HashSet::new();
+        for i in 0..8 {
+            let (row, _) = project_add(&list, &format!("/work/p{i}"), None);
+            let (n, spec) = row.unwrap();
+            let c = spec["color"].as_str().unwrap().to_owned();
+            assert!(AUTO_COLORS.contains(&c.as_str()));
+            assert!(seen.insert(c), "colour reused before all eight were taken");
+            list.push((n, spec));
+        }
+        // a project you coloured counts too, and an existing folder writes nothing
+        assert_eq!(project_add(&list, "/work/p0", None).0, None);
+        assert_eq!(new_color(&[("a".into(), json!({"color": "violet"}))], "b") == "violet", false);
+    }
 
     /// `wisp add .` (or a resource applied by hand) stored "/repo/."; on apply the project kind stores it canonical.
     #[test]
