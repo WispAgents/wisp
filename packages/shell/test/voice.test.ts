@@ -132,7 +132,7 @@ test('the mic listens as a wave then types the cleaned words at the caret_v1_dic
   await until(() => a.calls.includes('start'));
   // the words aren't typed while listening: the box is the wave, fed by the loudness
   a.w.fire({ state: 'partial', text: 'um the login' });
-  a.w.fire({ state: 'level', text: '10' });
+  a.w.fire({ state: 'level', text: '1' });
   expect(a.box.text).toBe('fix  bug');
   expect(v().level?.()).toBe(1);
   v().act.onClick?.();
@@ -304,10 +304,11 @@ test('the Web Speech recognizer hears continuously and ends with the words', asy
   rec?.onerror?.({ error: 'not-allowed' });
   rec?.onend?.();
   expect(seen2.slice(1)).toEqual([{ state: 'error', error: 'denied' }, { state: 'end' }]);
-  // the lazy start: a stop before the engine arrived still ends
+  // the lazy start: a stop before the engine arrived stops it as it starts, and it still ends (no words)
   const d = webDictation(w);
   const seen3: DictationEvent[] = [];
-  d?.start((e) => seen3.push(e))();
-  await until(() => seen3.length > 0);
-  expect(seen3).toEqual([{ state: 'end' }]);
+  d?.start((e) => e.state !== 'level' && seen3.push(e))();
+  await until(() => seen3.some((e) => e.state === 'end'));
+  expect(seen3.at(-1)).toEqual({ state: 'end' });
+  expect(seen3.filter((e) => (e.state === 'partial' || e.state === 'final') && e.text !== '')).toEqual([]);
 });

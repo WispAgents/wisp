@@ -59,9 +59,8 @@ export function browserPlatform(w: PlatformWindow): Platform {
     for (const fn of opens) fn(target);
   });
 
-  const dictation = webDictation(w);
   const platform: Platform = {
-    ...(dictation && { dictation }),
+    dictation: webDictation(w),
     kind: 'browser',
     mobile: coarse && narrow,
     phone: false,

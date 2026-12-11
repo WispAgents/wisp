@@ -13,7 +13,7 @@ import java.util.function.BiConsumer;
  * streamed to the page as they come. wisp's page is served from the computer, where Capacitor's
  * bridge isn't injected, so MainActivity's `wispAndroid` starts and stops it and the answers go back
  * as `wisp-dictation` events: { state: listening | partial | final | level | end | error, text, error }
- * (`level`'s text is the loudness in dB).
+ * (`level`'s text is the loudness, 0 quiet to 1 loud).
  * Everything here runs on the main thread (SpeechRecognizer's rule).
  */
 final class Dictation {
@@ -82,7 +82,9 @@ final class Dictation {
             long now = android.os.SystemClock.uptimeMillis();
             if (now - lastLevel < 40) return;
             lastLevel = now;
-            emit.accept("level", new String[] {Float.toString(rmsdB), ""});
+            // rmsdB runs about -2 (quiet) to 10 (loud): the page draws 0..1
+            float level = Math.max(0f, Math.min(1f, (rmsdB + 2f) / 12f));
+            emit.accept("level", new String[] {Float.toString(level), ""});
         }
         @Override public void onBufferReceived(byte[] buffer) {}
         @Override public void onEndOfSpeech() {}

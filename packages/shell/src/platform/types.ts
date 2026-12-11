@@ -165,7 +165,7 @@ export interface Platform {
   readonly camera?: boolean;
   /** added 2026-11-13 (additive): a mic beside the prompt types what you say (the Android app; since ADR-0209 also a
    * browser's or WebView's Web Speech API). Absent: no mic. */
-  readonly dictation?: Dictation;
+  readonly dictation?: Dictation | undefined;
   /** added 2026-12-05 (additive): saves a file at `url` to the device, where the page's `<a download>` can't (the
    * Android app's WebView opens the file in place of the app). Resolves with where it went ("Pictures/wisp"; empty
    * when the system's share sheet took it), rejects with why not. Absent: the page's own download. */

@@ -704,6 +704,8 @@
   "shell.when.noFilesReply": "Files and review comments can't wait to be sent later yet: remove them, or send now.",
   "shell.cmd.feedback": "Send feedback…",
   "shell.done.working": "Still working — stop it first or let it finish.",
+  "shell.mic.start": "Dictate",
+  "shell.mic.stop": "Stop dictating",
   "shell.mic.denied.web": "wisp needs the microphone to dictate. Allow it when the browser asks, then press the mic again.",
   "shell.mic.blocked.web": "The microphone is blocked for this page. Allow it in the browser’s site settings (or the system’s privacy settings), then press the mic again.",
   "shell.mic.network.web": "Dictation needs a connection here: this browser’s speech service is online. Try again once you’re connected.",

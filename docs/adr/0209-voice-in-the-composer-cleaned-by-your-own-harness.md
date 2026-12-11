@@ -47,8 +47,10 @@ Claude Code / Codex / Gemini sign-in pays for it (a Haiku clean of one sentence 
 5. **Off by default** (D-0023): Settings → General → Voice (`shell.voice`, this device's). The Android app's own
    recognizer (`Dictation.native`) keeps its mic without the switch, as in v1; it now follows look A too.
 6. **Budgets** (ADR-0011): the first screen gains the recognizer check, the Voice gate (`dictate.ts`) and the boxes'
-   `voice` slot only (+185 B br desktop, +190 B phone against main on 2026-12-11; 244 B and 147 B under ADR-0207's
-   ratchets). The mic's state (`dictate-voice.ts`), the listening and cleaning (`dictate-run.ts`), the Web Speech
+   `voice` slot only. Merged with ADR-0208 on 2026-12-11 that first cost +500 B br on the phone (most of it the
+   minifier renaming the entry's exports), so the recognizer check was cut to a bare lazy start, Android scales the
+   loudness itself, and the mic's two labels left `en.ts` for `en.lazy.json`: 67 B (desktop) and 18 B (phone) under
+   ADR-0207's ratchets. The next feature on the first screen needs its own cut. The mic's state (`dictate-voice.ts`), the listening and cleaning (`dictate-run.ts`), the Web Speech
    engine (`speech-run.ts`), the mic, note and wave (`VoiceLive.tsx`) and their CSS (`voice.css`) are lazy, fetched
    as the mic first shows (only where Voice is on).
 7. **Reach** (ADR-0040): `runtime.quick` is already an MCP tool, so a harness or a channel bridge with its own

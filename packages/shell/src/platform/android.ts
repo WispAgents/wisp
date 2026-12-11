@@ -19,8 +19,8 @@ export function androidDictation(w: PlatformWindow): Dictation | undefined {
     const fn = cur;
     if (!fn || !d.state) return;
     if (d.state === 'partial' || d.state === 'final') fn({ state: d.state, text: d.text ?? '' });
-    // SpeechRecognizer's onRmsChanged, in dB (about -2 quiet to 10 loud): the composer's wave (ADR-0209)
-    else if (d.state === 'level') fn({ state: 'level', level: Math.max(0, Math.min(1, (Number(d.text) + 2) / 12)) });
+    // SpeechRecognizer's loudness, 0..1 (Dictation.java scales it): the composer's wave (ADR-0209)
+    else if (d.state === 'level') fn({ state: 'level', level: Number(d.text) });
     else if (d.state === 'error') fn({ state: 'error', error: (d.error || 'failed') as never, ...(d.text ? { text: d.text } : {}) });
     else if (d.state === 'listening' || d.state === 'end') fn({ state: d.state });
     if (d.state === 'end' || d.state === 'error') cur = undefined;
@@ -79,14 +79,13 @@ export function androidPlatform(w: PlatformWindow): Platform {
   const dictation = androidDictation(w);
   const saveFile = androidSave(w);
   const cap = capacitorPlatform(w, 'android', openExternal);
-  // the WebView's own Web Speech API answers nothing on Android: the app's recognizer or none
-  const { dictation: _webview, ...rest } = cap;
   return {
-    ...rest,
+    ...cap,
     openInApp: (url) => (inApp ? void inApp({ url }).catch(() => cap.openInApp(url)) : cap.openInApp(url)),
     // an older app has no camera handler: its attach button stays the file picker
     camera: w.wispAndroid?.camera?.() === true,
-    ...(dictation && { dictation }),
+    // the WebView's own Web Speech API answers nothing on Android: the app's recognizer or none
+    dictation,
     ...(saveFile && { saveFile }),
   };
 }
