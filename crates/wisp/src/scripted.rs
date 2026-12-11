@@ -450,6 +450,9 @@ pub async fn shown(c: &Client, f: &Flags, id: &str, summary: Option<Value>) -> R
     let still = if late { ", still running" } else { "" };
     let last = c.cmd("runtime.turns", json!({ "id": id, "limit": 1 })).await.ok();
     let code = wait_exit(&task, last.as_ref().and_then(Value::as_array).and_then(|t| t.last()), late);
+    if f.context == Some(true) {
+        return went_in(c, f, id, &task).await.map(|()| code);
+    }
     if f.json {
         say(&serde_json::to_string_pretty(&shown_json(&task, p, summary.as_ref())).unwrap_or_default());
         return Ok(code);
@@ -468,9 +471,51 @@ pub async fn shown(c: &Client, f: &Flags, id: &str, summary: Option<Value>) -> R
         last.as_ref().and_then(Value::as_array).and_then(|t| t.last()).map_or_else(String::new, |t| crate::show_words::holding(id, t));
     let goal = crate::show_words::goal_line(&task);
     let factory = crate::show_words::factory_line(&task);
-    let head = format!("◌ {}  [{}{still}]  {id}{family}{goal}{factory}", s(&task, "title"), s(&task, "state"));
+    // what went into the first request (ADR-0208), as the GUI's chip under it: `--context` shows all of it
+    let first = c.cmd("runtime.turns", json!({ "id": id, "before": 1, "limit": 1 })).await.ok();
+    let went_in = first
+        .as_ref()
+        .and_then(Value::as_array)
+        .and_then(|t| t.first())
+        .and_then(crate::context_text::context_line)
+        .map_or_else(String::new, |l| format!("\n  {l}  (wisp show {id} --context)"));
+    let head = format!("◌ {}  [{}{still}]  {id}{family}{goal}{factory}{went_in}", s(&task, "title"), s(&task, "state"));
     say(&show_text(&head, &[&body, &asks, &held]));
     Ok(code)
+}
+
+/// `wisp show <id> --context`: what went into the task's first request (ADR-0208), as the GUI's dialog shows it
+/// (`--json`: the context as stored). Its first turn is the one turn before idx 1.
+async fn went_in(c: &Client, f: &Flags, id: &str, task: &Value) -> Result<()> {
+    let first = c.cmd("runtime.turns", json!({ "id": id, "before": 1, "limit": 1 })).await?;
+    let turn = first.as_array().and_then(|t| t.first()).cloned().unwrap_or(Value::Null);
+    let ctx = crate::context_text::of_turn(&turn);
+    if f.json {
+        say(&serde_json::to_string_pretty(ctx.unwrap_or(&Value::Null)).unwrap_or_default());
+        return Ok(());
+    }
+    let Some(ctx) = ctx else {
+        say(&format!("{}\n  {}", crate::context_text::TITLE, crate::context_text::EMPTY));
+        return Ok(());
+    };
+    let agent = [turn.get("agent"), turn.pointer("/body/agent"), task.get("agent")]
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .find(|a| !a.is_empty())
+        .unwrap_or_default();
+    let agents = c.cmd("runtime.agents", json!({})).await.unwrap_or(Value::Null);
+    let harness = agents
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|a| s(a, "id") == agent)
+        .map_or(agent, |a| a.get("name").and_then(Value::as_str).unwrap_or(agent));
+    let home = std::env::var("HOME").unwrap_or_default();
+    let mut out = vec![format!("{}  {id}", crate::context_text::TITLE)];
+    out.extend(crate::context_text::context_lines(ctx, s(task, "cwd"), &home, harness));
+    say(&out.join("\n"));
+    Ok(())
 }
 
 /// The question the task waits on (an `ask_user`, a live approval), its context and options, and how to answer it from

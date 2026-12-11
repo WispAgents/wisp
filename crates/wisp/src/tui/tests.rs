@@ -478,7 +478,7 @@ fn every_handled_key_has_a_row_in_the_keymap() {
         (
             Where::Task,
             &[
-                "1-9", "y", "a", "n", "i", "Enter", "j", "k", "o", "Space", "d", "t", "p", "s", "Esc", "h", "←", "PgUp", "PgDn", "G",
+                "1-9", "y", "a", "n", "i", "Enter", "j", "k", "o", "Space", "c", "d", "t", "p", "s", "Esc", "h", "←", "PgUp", "PgDn", "G",
                 "Home", "End", "/",
             ],
         ),
@@ -1892,4 +1892,48 @@ fn task_order_reorders_active_sections_and_done_ignores_it() {
     a.sel = Some("n2".into());
     palette_query(&mut a, "Move task to top");
     assert!(palette_shown(&a).contains(&"Move task to top".to_owned()));
+}
+
+/// `c` on a task opens what went into its first request (ADR-0208) in the dialog's words, and the line under the first
+/// prompt says it in short; any key but j k closes it.
+#[test]
+fn c_shows_what_went_into_the_first_request() {
+    let mut a = opened();
+    a.agents = vec![("codex".into(), "Codex".into())];
+    let ctx = json!({ "total": 12_400, "files": [{ "path": "/w/api/AGENTS.md", "kind": "project", "tokens": 300, "approx": true }], "mcp": [{ "name": "wisp", "status": "configured" }, { "name": "drive", "status": "failed" }], "mode": "plan" });
+    // a snapshot is the whole topic: the session row comes again with it
+    a.open.as_mut().unwrap().snapshot(vec![
+        row("session", "t2", json!({ "id": "t2", "title": "Add dark mode", "state": "done", "cwd": "/w/api", "agent": "codex" })),
+        row(
+            "turn",
+            "T1",
+            json!({ "id": "T1", "idx": 0, "body": { "status": "done", "prompt": "Make sessions last longer", "ext": { "wisp.runtime": { "context": ctx } } } }),
+        ),
+    ]);
+    a.focus = Zone::Task;
+    a.key(ch('c'));
+    assert_eq!(a.overlay, Some(Overlay::Context));
+    assert_eq!(
+        draw::went_in_lines(&a),
+        [
+            "12.4k input tokens",
+            "",
+            "Instructions (1 file · ~300)",
+            "  AGENTS.md · project · ~300",
+            "",
+            "MCP servers (2 · 1 not connected)",
+            "  wisp · from wisp",
+            "  ! drive · failed",
+            "",
+            "Codex · Plan",
+        ]
+    );
+    let s = screen(&a, 120, 40);
+    assert!(s.contains("What went into this request"), "{s}");
+    assert!(s.contains("! drive · failed"), "{s}");
+    a.key(ch('j'));
+    assert_eq!(a.overlay, Some(Overlay::Context), "j scrolls");
+    a.key(ch('x'));
+    assert_eq!(a.overlay, None);
+    assert!(screen(&a, 120, 40).contains("12.4k tokens in · 1 instruction file · 2 MCP servers (1 not connected)"));
 }

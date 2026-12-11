@@ -124,7 +124,7 @@ const HOUR = 60 * MIN;
 
 interface Task {
   title: string;
-  agent: 'claude' | 'codex' | 'gemini';
+  agent: 'claude' | 'codex' | 'opencode';
   state: 'running' | 'review' | 'done' | 'error';
   ago: number;
   cwd: string;
@@ -211,7 +211,7 @@ const TASKS: Task[] = [
   },
   {
     title: 'Migrate the grid box image to Debian 13',
-    agent: 'gemini',
+    agent: 'opencode',
     state: 'error',
     ago: 5 * HOUR,
     cwd: '~/code/grid',
@@ -364,7 +364,7 @@ const PLUGINS: PeerInfo['plugins'] = [
   { id: 'wisp.stuff', version: '1.0.0-alpha.1', commands: ['stuff.delete', 'stuff.remove'], topics: ['stuff'], blocks: [] },
 ];
 
-const MODEL: Record<Task['agent'], string> = { claude: 'claude-opus-5-5', codex: 'gpt-5.5-codex', gemini: 'gemini-3-pro' };
+const MODEL: Record<Task['agent'], string> = { claude: 'claude-opus-5-5', codex: 'gpt-5.5-codex', opencode: 'anthropic/claude-sonnet-5-5' };
 
 function turnRow(session: string, id: string, idx: number, prompt: string, at: number, answer = '', status = 'running', agent: Task['agent'] = 'claude'): unknown {
   const done = status === 'done';
@@ -476,6 +476,47 @@ const STUFF = [
   { id: 'st3', kind: 'image', title: 'Settings, phone, dark', path: '~/.wisp/stuff/settings-390-dark.png', size: 220_000 },
 ];
 
+/** What went into a first request (ADR-0208), as runtime merges it: a real Claude Code 2.1.345 run's init, `/context`
+ *  and first usage, its lists cut short. */
+const SAMPLE_CONTEXT = {
+  total: 37_134,
+  estimate: 25_900,
+  window: 400_000,
+  model: 'claude-opus-5-5',
+  version: '2.1.345',
+  mode: 'auto',
+  deferred: 100_200,
+  categories: [
+    { id: 'system', label: 'System prompt', tokens: 3500 },
+    { id: 'tools', label: 'System tools', tokens: 1300 },
+    { id: 'mcp', label: 'MCP tools', tokens: 723 },
+    { id: 'mcpInstructions', label: 'MCP server instructions', tokens: 784 },
+    { id: 'agents', label: 'Custom agents', tokens: 60 },
+    { id: 'files', label: 'Memory files', tokens: 8800 },
+    { id: 'skills', label: 'Skills', tokens: 9900 },
+    { id: 'message', label: 'Messages', tokens: 823 },
+  ],
+  files: [
+    { path: '/Users/ada/code/wisp/CLAUDE.md', kind: 'project', tokens: 182 },
+    { path: '/Users/ada/code/wisp/AGENTS.md', kind: 'project', tokens: 5500 },
+    { path: '/Users/ada/.claude/projects/-Users-ada-code-wisp/memory/MEMORY.md', kind: 'memory', tokens: 3100 },
+  ],
+  mcp: [
+    { name: 'wisp', status: 'connected', tools: 41 },
+    { name: 'claude.ai Claude Docs', status: 'connected', tools: 8 },
+    { name: 'claude.ai Google Drive', status: 'needs-auth' },
+    { name: 'posthog', status: 'failed' },
+  ],
+  skills: [
+    { name: 'deploy-wisp-grid', source: 'user', tokens: 110 },
+    { name: 'add-plugin', source: 'project', tokens: 60 },
+    { name: 'change-a-contract', source: 'project', tokens: 55 },
+    { name: 'record-decision', source: 'project', tokens: 48 },
+  ],
+  agents: [{ name: 'Explore' }, { name: 'general-purpose' }, { name: 'Plan' }, { name: 'posthog:error-analyzer', source: 'plugin', tokens: 60 }],
+  tools: ['Bash', 'Edit', 'Read', 'Write', 'Glob', 'Grep', 'WebFetch', 'WebSearch', 'Task', 'TodoWrite', 'NotebookEdit', 'Skill'],
+};
+
 function sessionTopic(peer: string, i: number, t: Task, now: number): { list: Row; own: Row[] } {
   const s = sessionRow(peer, i, t, now);
   const own: Row[] = [{ e: 'session', id: s.id, v: s.v }];
@@ -484,7 +525,10 @@ function sessionTopic(peer: string, i: number, t: Task, now: number): { list: Ro
     const tid = `${s.id}:t${k + 1}`;
     const last = k === n - 1;
     const status = last && t.state === 'running' ? 'running' : last && t.state === 'error' ? 'error' : 'done';
-    own.push({ e: 'turn', id: tid, v: turnRow(s.id, tid, k, k === 0 ? t.prompt : 'Keep going.', now - t.ago - (n - k) * 10 * MIN, last ? t.answer : 'Done that.', status, t.agent) });
+    const row = turnRow(s.id, tid, k, k === 0 ? t.prompt : 'Keep going.', now - t.ago - (n - k) * 10 * MIN, last ? t.answer : 'Done that.', status, t.agent) as { body: { ext: Record<string, unknown> } };
+    // the first task's first turn with what went into it (ADR-0208: `runtime.contextPeek` on), from a real Claude run
+    if (i === 0 && k === 0) row.body.ext['wisp.runtime'] = { context: SAMPLE_CONTEXT };
+    own.push({ e: 'turn', id: tid, v: row });
   }
   own.push({ e: 'event', id: s.id, v: events(s.id, `${s.id}:t${n}`, t, now - t.ago - 2 * MIN) });
   return { list: { e: 'session', id: s.id, v: s.v }, own };
@@ -833,6 +877,39 @@ function withFarJob(peer: string, now: number, list: Row[], topics: Map<Topic, R
   topics.set(`session:${r.list.id.slice(r.list.id.indexOf(':') + 1)}`, r.own);
 }
 
+/** `subs`: the flaky-test task (s0001) delegated three subagents (wisp's `delegate`: their `parent_id` is it), on three
+ *  harnesses, one asking, one working, one done: its row's fork pill says 3 and unfolds them, and the three fit under
+ *  it in a 900 px window (the site's screenshots, owner 2026-12-11). */
+function withSubs(peer: string, now: number, list: Row[], topics: Map<Topic, Row[]>, at: number): void {
+  const subs: Task[] = [
+    { title: 'Sign and package the macOS build', agent: 'claude', state: 'review', ago: 2 * MIN, cwd: '~/code/wisp', prompt: 'Sign and package the macOS app.', answer: 'Needs your OK to use the signing key.', unread: true },
+    { title: 'Audit the retry timer’s jitter', agent: 'codex', state: 'running', ago: 60_000, cwd: '~/code/wisp', prompt: 'Audit the retry jitter.', answer: 'Reading.', live: 'Reading packages/sync/src/retry.ts' },
+    { title: 'Check the fix on a cold start', agent: 'opencode', state: 'done', ago: 5 * MIN, cwd: '~/code/wisp', prompt: 'Check a cold start.', answer: 'Cold start reconnects in 180 ms.' },
+  ];
+  subs.forEach((t, i) => {
+    const r = sessionTopic(peer, at + i, t, now);
+    for (const row of [r.list, ...r.own.filter((x) => x.e === 'session')]) (row.v as { parent_id: string | null }).parent_id = `${peer}:${LEAD.id}`;
+    list.push(r.list);
+    topics.set(`session:${r.list.id.slice(r.list.id.indexOf(':') + 1)}`, r.own);
+  });
+}
+
+/** `multi`: the flaky-test task (s0001) also works in ~/code/api (runtime.create's `dirs`), and the seed's folders are
+ *  projects: its row's badge stacks api's behind wisp's, the list's api filter shows it, its page names both. */
+const MULTI_PROJECTS = [
+  { id: 'local:wisp', name: 'wisp', path: '~/code/wisp', color: 'violet' },
+  { id: 'local:api', name: 'api', path: '~/code/api', color: 'teal' },
+  { id: 'local:grid', name: 'grid', path: '~/code/grid', color: 'amber' },
+];
+function withMulti(list: Row[], topics: Map<Topic, Row[]>): void {
+  const also = (row: Row): void => {
+    const v = row.v as { body?: { dirs?: string[] } };
+    if (v.body) v.body.dirs = ['~/code/api'];
+  };
+  for (const row of list) if (row.id.endsWith(`:${LEAD.id}`)) also(row);
+  for (const row of topics.get(`session:${LEAD.id}` as Topic) ?? []) if (row.e === 'session') also(row);
+}
+
 /** A factory run (ADR-0114) at its review station, round 2 of 3: the run's task carries wisp.factory's line on its row
  * (`factory`), so its header and reply box say "Factory · default" and the reply box has no harness chip (rule 14). */
 function withFactory(peer: string, now: number, list: Row[], topics: Map<Topic, Row[]>, at: number): void {
@@ -909,7 +986,7 @@ function sandboxLaunches(now: number): Row[] {
   ];
 }
 
-export function seed(o: { peer: string; now: number; extra: number; harnesses?: boolean; firstRun?: boolean; computers?: boolean; media?: boolean; ask?: boolean; risk?: boolean; prlink?: boolean; runs?: boolean; env?: boolean; usage?: boolean; vendorDown?: boolean; trial?: boolean; cloud?: boolean; crew?: boolean; setup?: boolean; team?: boolean; farJob?: boolean; factory?: boolean; sandbox?: boolean; machines?: boolean; res?: boolean }): Seeded {
+export function seed(o: { peer: string; now: number; extra: number; harnesses?: boolean; firstRun?: boolean; computers?: boolean; media?: boolean; ask?: boolean; risk?: boolean; prlink?: boolean; runs?: boolean; env?: boolean; usage?: boolean; vendorDown?: boolean; trial?: boolean; cloud?: boolean; crew?: boolean; setup?: boolean; team?: boolean; farJob?: boolean; factory?: boolean; sandbox?: boolean; machines?: boolean; res?: boolean; subs?: boolean; multi?: boolean }): Seeded {
   const topics = new Map<Topic, Row[]>();
   const list: Row[] = [];
   (o.firstRun ? [] : TASKS).forEach((t, i) => {
@@ -954,6 +1031,8 @@ export function seed(o: { peer: string; now: number; extra: number; harnesses?: 
   if (o.team) withTeam(o.peer, o.now, list, topics, TASKS.length + o.extra + 8);
   if (o.farJob) withFarJob(o.peer, o.now, list, topics);
   if (o.factory) withFactory(o.peer, o.now, list, topics, TASKS.length + o.extra + 12);
+  if (o.subs) withSubs(o.peer, o.now, list, topics, TASKS.length + o.extra + 14);
+  if (o.multi) withMulti(list, topics);
   topics.set('list', list);
   // three `/sandbox` launches on top of the list (?seed=sandbox): one comes up, one waits for Claude's sign-in, one failed
   if (o.sandbox) topics.set('plugin:wisp.sandbox:launches', sandboxLaunches(o.now));
@@ -965,6 +1044,7 @@ export function seed(o: { peer: string; now: number; extra: number; harnesses?: 
     ...(o.vendorDown ? [{ e: 'setting', id: 'runtime.vendorDown', v: { key: 'runtime.vendorDown', value: true, locked_by: null } }] : []),
     ...TERMINALS,
     ...(o.computers ? [{ e: 'project', id: COMPUTERS_PROJECT.id, v: COMPUTERS_PROJECT }] : []),
+    ...(o.multi ? MULTI_PROJECTS.map((v) => ({ e: 'project', id: v.id, v })) : []),
   ]);
   // two accounts on Claude Code, Codex's own one (fromV1 adds none, so qa/parity.mjs's shots don't change)
   topics.set('plugin:wisp.accounts:harnesses', [...HARNESS_ROWS, ...accountRows(o.now)]);

@@ -54,10 +54,10 @@ export default defineConfig({
       editLink: { baseUrl: 'https://github.com/WispAgents/wisp/edit/main/docs/site/' },
       lastUpdated: true,
       customCss: ['./src/styles/wisp.css'],
-      // the alpha badge beside the title, and SEO head enhancements (404 noindex, JSON-LD, Twitter meta)
+      // SEO head enhancements (404 noindex, JSON-LD, Twitter meta)
       components: {
-        SiteTitle: './src/components/SiteTitle.astro',
         Head: './src/components/Head.astro',
+        SiteTitle: './src/components/SiteTitle.astro',
       },
       sidebar: [
         { label: 'Get started', items: pages('start') },
@@ -76,7 +76,7 @@ export default defineConfig({
         { label: 'Integrations', items: pages('integrations') },
         { label: 'Build plugins', items: pages('plugins') },
         { label: 'Reference', items: pages('reference') },
-        { label: 'Import a wisp home', items: pages('migrate') },
+        { label: 'Import a Wisp Agents home', items: pages('migrate') },
       ],
     }),
   ],

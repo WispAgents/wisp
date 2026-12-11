@@ -11,6 +11,7 @@ import { HOOK_COMMANDS, keepTriggers } from './mock-hooks.ts';
 import { KEY_COMMANDS } from './mock-keys.ts';
 import { READS } from './mock-reads.ts';
 import { THREAD_COMMANDS } from './mock-threads.ts';
+import { AUTO_PROJECT_COLORS } from '@wisp/shell/pure';
 
 const EFFORTS = ['low', 'medium', 'high', 'xhigh'];
 // crew.stats' limits (F-crew-13): Claude's windows this period, the crew's part of each (each member's `mine` is set
@@ -819,6 +820,14 @@ export const COMMANDS: Record<string, CommandFn> = {
   // the harnesses the picker offers (runtime.agents' AgentOffer): three set up, the rest registered but not on this
   // machine, so the trigger form's runner picker and New task's show and can be measured
   'runtime.agents': () => ({ ops: [], result: agentsNow() }),
+  // a one-off harness run (the mic's cleaning, ADR-0209): the words between <said> tags, fillers out, a capital and a stop
+  'runtime.quick': (a) => {
+    const args = obj(a);
+    const said = /<said>([\s\S]*)<\/said>/.exec(str(args, 'prompt'))?.[1] ?? '';
+    const words = said.replace(/\b(um|uh)\b,?\s*/gi, '').replace(/\s+/g, ' ').trim();
+    const text = words ? `${words[0]?.toUpperCase() ?? ''}${words.slice(1)}${/[.!?]$/.test(words) ? '' : '.'}` : '';
+    return { ops: [], result: { text, agent: str(args, 'agent') || 'claude', model: str(args, 'model') || 'haiku' } };
+  },
   // Vendor down's Move (ADR-0168): each stuck task on `agent` turns running on the target, its `stuck` gone, as the
   // runtime's one Continue on… follow-up per task does; one not stuck there is skipped with why
   'runtime.moveStuck': (a, ctx) => {
@@ -1154,16 +1163,21 @@ export const COMMANDS: Record<string, CommandFn> = {
       { repo: 'octo/site', url: 'https://github.com/octo/site', description: '', private: false, fork: true, pushedAt: '2026-11-10T10:00:00Z' },
     ],
   }),
-  // a project added on this computer (`resources.apply`, kind project): a Run on checkout joins its projects
+  // a project added on this computer (`resources.apply`, kind project): a Run on checkout joins its projects; its
+  // colour as its spec says (Edit project's swatches), none: the UI's colour from its name
   'resources.apply': (a, ctx) => {
     const list = Array.isArray(obj(a)['resources']) ? (obj(a)['resources'] as Args[]) : [];
     keepTriggers(list);
     const ops: EntityOp[] = list
       .filter((r) => r['kind'] === 'project')
       .map((r) => {
-        const name = String(r['name'] ?? '');
-        const path = String(obj(r['spec'])['path'] ?? '');
-        return { topic: 'config' as Topic, e: 'project', id: `${ctx.peer}:${name}`, op: 'upsert', v: { id: `${ctx.peer}:${name}`, name, path, color: 'violet' } };
+        // the mock's project rows are keyed `<peer>:<name>` and the UI sends that id back as the name: the same row
+        const raw = String(r['name'] ?? '');
+        const name = raw.startsWith(`${ctx.peer}:`) ? raw.slice(ctx.peer.length + 1) : raw;
+        const had = ctx.rows('config').find((x) => x.e === 'project' && x.id === `${ctx.peer}:${name}`);
+        const path = String(obj(r['spec'])['path'] ?? obj(had?.v)['path'] ?? '');
+        const color = obj(r['spec'])['color'];
+        return { topic: 'config' as Topic, e: 'project', id: `${ctx.peer}:${name}`, op: 'upsert', v: { id: `${ctx.peer}:${name}`, name, path, ...(typeof color === 'string' && color && { color }) } };
       });
     return { ops, result: { applied: ops.length } };
   },
@@ -1183,7 +1197,10 @@ export const COMMANDS: Record<string, CommandFn> = {
     const taken = new Set(rows.map((v) => String(v['name'] ?? '')));
     let name = base;
     for (let i = 2; taken.has(name); i++) name = `${base}-${i}`;
-    const op: EntityOp = { topic: 'config' as Topic, e: 'project', id: `${ctx.peer}:${name}`, op: 'upsert', v: { id: `${ctx.peer}:${name}`, name, path, color: 'violet' } };
+    // a colour of its own, as the server gives one (kinds/project.rs new_color): the one the fewest projects have
+    const used = (c: string): number => rows.filter((v) => v['color'] === c).length;
+    const color = [...AUTO_PROJECT_COLORS].sort((x, y) => used(x) - used(y))[0] ?? 'violet';
+    const op: EntityOp = { topic: 'config' as Topic, e: 'project', id: `${ctx.peer}:${name}`, op: 'upsert', v: { id: `${ctx.peer}:${name}`, name, path, color } };
     return { ops: [op], result: { name, path, created: true } };
   },
   // a folder's repo (git.origin): the project's folder is a checkout of wisp's repo; anything else isn't a repo

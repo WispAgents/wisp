@@ -1,5 +1,5 @@
 //! The agent protocol is a contract (plan §6.9, AGENTS.md "goldens"): real answers parse and render as
-//! pinned, and the system prompt is pinned in its three main shapes. `UPDATE_GOLDENS=1` rewrites them:
+//! pinned, and the system prompt is pinned in its four main shapes. `UPDATE_GOLDENS=1` rewrites them:
 //! changing one is a deliberate act in the PR.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -65,10 +65,12 @@ fn real_answers_render_to_markdown_as_pinned() {
 }
 
 #[test]
-fn the_system_prompt_is_pinned_in_its_three_main_shapes() {
+fn the_system_prompt_is_pinned_in_its_four_main_shapes() {
     golden("system-prompt.txt", &system_prompt(&SystemOpts::default()));
     golden("system-prompt-plain.txt", &system_prompt(&SystemOpts { blocks: false, ..SystemOpts::default() }));
     golden("system-prompt-subagent.txt", &system_prompt(&SystemOpts { ask: Some(SUBAGENT_ASK.to_owned()), ..SystemOpts::default() }));
+    // Chat mode is on by default (Settings → Chat), so its shape is pinned too
+    golden("system-prompt-chat.txt", &system_prompt(&SystemOpts { chat_mode: true, ..SystemOpts::default() }));
 }
 
 #[test]

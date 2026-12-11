@@ -4,7 +4,8 @@
 // call's output). One row each: name, harness and model, what it does now or came back with, its state and time.
 // Pure: the rows from the task's rows and steps; the pane lays them out and opens them.
 import { computed, type PluginClient, type Readable } from '@wisp/client';
-import type { Say, TeamRow } from './team.ts';
+import { subagentState } from '@wisp/shell/pure';
+import { SAY, type Say, type TeamRow } from './team.ts';
 import './i18n/lazy.ts';
 
 /** A task row as the list sends it (runtime's `session` row). */
@@ -52,12 +53,9 @@ const isCrewJob = (r: TaskRowLike): boolean => !!(r.body?.['ext'] as Readonly<Re
 /** A subagent runs where its lead does: no place chip (a crew job's row names its machine). */
 const here = (_say: Say): TeamRow['place'] => ({ name: '', icon: 'laptop', away: false, tip: '' });
 
-function stateOf(state: string, status: string, say: Say): Pick<TeamRow, 'status' | 'tone' | 'live' | 'running'> {
-  if (state === 'running') return { status: say('wisp.crew.job.working'), tone: 'accent', live: true, running: true };
-  if (state === 'waiting') return { status: say('wisp.crew.job.asking'), tone: 'warn', live: false, running: true };
-  if (status === 'error' || status === 'failed' || state === 'error') return { status: say('wisp.crew.team.failed'), tone: 'bad', live: false, running: false };
-  if (status === 'stopped') return { status: say('wisp.crew.team.stopped'), tone: 'neutral', live: false, running: false };
-  return { status: say('wisp.crew.team.done'), tone: 'good', live: false, running: false };
+function stateOf(state: string, summary: Readonly<Record<string, unknown>> | undefined, say: Say): Pick<TeamRow, 'status' | 'tone' | 'live' | 'running'> {
+  const st = subagentState(state, summary);
+  return { status: say(SAY[st.outcome]), tone: st.tone, live: st.live, running: st.running };
 }
 
 /** wisp's own delegates of task `lead` that aren't crew jobs (those are the crew's rows), oldest first. */
@@ -69,7 +67,7 @@ export function delegateRows(tasks: readonly TaskRowLike[], lead: string, harnes
     .sort((a, b) => (a.created_at ?? 0) - (b.created_at ?? 0) || a.id.localeCompare(b.id))
     .map((r) => {
       const s = r.summary ?? {};
-      const st = stateOf(r.state ?? '', str(s['status']), say);
+      const st = stateOf(r.state ?? '', s, say);
       const model = str(s['model']);
       const harness = harnessName(r.agent ?? '');
       const startedAt = num(s['startedAt']);
@@ -129,7 +127,7 @@ export function builtinRows(
     const now = latestChild.get(call);
     const back = !!answer || !!str(c.body['output']);
     // no answer: still working while the lead works, else it was cut off with it
-    const st = back ? stateOf('done', '', say) : running ? stateOf('running', '', say) : stateOf('done', 'stopped', say);
+    const st = back ? stateOf('done', undefined, say) : running ? stateOf('running', undefined, say) : stateOf('done', { stopped: true }, say);
     const label = str(c.body['label']).replace(/^Delegating:\s*/, '');
     const doing = relative(back ? firstLine(output) : str(now?.body['label']), cwd);
     return {

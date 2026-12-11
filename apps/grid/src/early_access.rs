@@ -114,9 +114,9 @@ pub fn email_text(email: &str, link: &str, join: Option<&str>) -> (String, Strin
         ),
     };
     (
-        "Your early access to wisp for Android".to_owned(),
+        "Your wisp app for Android".to_owned(),
         format!(
-            "You asked for early access to the wisp app for Android, and you're in.\n\n\
+            "You asked for the wisp app for Android: here it is.\n\n\
              {steps}\
              Google Play can take a few minutes to let you in.\n\n\
              If you didn't ask for this, ignore this email: you won't get another one.\n\n\
@@ -128,9 +128,9 @@ pub fn email_text(email: &str, link: &str, join: Option<&str>) -> (String, Strin
 /// The iPhone's email: `TestFlight`, then the public link. Any Apple Account works: the address only says where it goes.
 pub fn ios_email_text(link: &str) -> (String, String) {
     (
-        "Your early access to wisp for iPhone".to_owned(),
+        "Your wisp app for iPhone".to_owned(),
         format!(
-            "You asked for early access to the wisp app for iPhone, and you're in.\n\n\
+            "You asked for the wisp app for iPhone: here it is.\n\n\
              1. On your iPhone or iPad, get Apple's TestFlight app from the App Store:\n   https://apps.apple.com/app/testflight/id899247664\n\
              2. Then open this link there:\n   {link}\n\
              3. Tap \"Accept\", then \"Install\".\n\n\

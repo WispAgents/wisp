@@ -1,6 +1,6 @@
 ---
 title: Budgets and usage
-description: See how much of your plans' usage windows your tasks take, have wisp ask before a task goes past your line, and keep automations from using up a window.
+description: See how much of your plans' usage windows your tasks take, have Wisp Agents ask before a task goes past your line, and keep automations from using up a window.
 sidebar:
   order: 11
 ---
@@ -8,13 +8,13 @@ sidebar:
 import { Tabs, TabItem } from '@astrojs/starlight/components';
 import Shot from '@wisp-docs/Shot.astro';
 
-wisp runs your agents on your own plans. This page shows how to see what each task takes from them, and how to
+Wisp Agents runs your agents on your own plans. This page shows how to see what each task takes from them, and how to
 keep work that runs on its own from using up a window you need.
 
 ## Usage windows
 
 Claude Code and Codex report your plan's **usage windows** on every run: the 5-hour window and the weekly one
-(and, on some Claude plans, separate Opus and Sonnet weeks). wisp keeps the latest reading for each account and
+(and, on some Claude plans, separate Opus and Sonnet weeks). Wisp Agents keeps the latest reading for each account and
 knows which tasks took which part.
 
 Cursor, Antigravity and Copilot report tokens but not cost (Copilot bills in premium requests). Their turns count
@@ -31,7 +31,7 @@ in turns and outcomes, not in spend.
   and **By harness · model**.
 - The harness picker in New task's footer shows how much of each account's window is used.
 
-In the browser (`wisp --browser`, or your cloud wisp) it's the same window, menus and keys.
+In the browser (`wisp --browser`, or your cloud Wisp Agents) it's the same window, menus and keys.
 
 <Shot name="settings-usage" alt="Settings → Usage: spend over the last 7 days, each account's plan budget, and Automations stop at" />
 </TabItem>
@@ -56,7 +56,7 @@ wisp budget compare claude    # tokens per turn by account, per model
 
 ## Ask near the limit
 
-Before a task would take a 5-hour or weekly window past your line, wisp asks first. The default line is 90%.
+Before a task would take a 5-hour or weekly window past your line, Wisp Agents asks first. The default line is 90%.
 A task you start waits for your yes. Scheduled runs and crew jobs wait in **Needs you** until the window resets.
 Each yes moves that window's line up a step until it resets.
 
@@ -122,12 +122,12 @@ When a run hits its limit, **Wait for the reset** decides what happens. On, the 
 carries on in the same conversation when the window resets. Off (the default), it stops and asks you.
 `wisp settings set runtime.limitWait true` turns it on.
 
-With [several accounts](../../agents/claude-code/), a task you start skips an account at its limit. wisp never
+With [several accounts](../../agents/claude-code/), a task you start skips an account at its limit. Wisp Agents never
 switches accounts to get around a limit on its own.
 
 ## More in Settings → Usage
 
-- **Check Codex while work waits:** while work waits on a Codex plan, wisp asks Codex every 10 minutes how its
+- **Check Codex while work waits:** while work waits on a Codex plan, Wisp Agents asks Codex every 10 minutes how its
   windows stand. A reset that comes early lets the work go at once. Nothing is spent.
 - **Drain watch:** warns, here and on your phone, when an account's last two hours took twice its usual share for
   the same work. **Copy report** puts the numbers in words for a support ticket.

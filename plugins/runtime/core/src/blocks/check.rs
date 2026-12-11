@@ -45,7 +45,7 @@ pub const BUILTIN_BLOCKS: &[&str] = &[
     "app",
 ];
 
-const STATUS: &[&str] = &["done", "partial", "blocked", "info"];
+use super::parse::STATUSES as STATUS;
 
 pub fn is_builtin(type_name: &str) -> bool {
     BUILTIN_BLOCKS.contains(&type_name)
@@ -90,12 +90,28 @@ pub fn check(blocks: Vec<Value>, contributed: &[Arc<dyn BlockType>]) -> (Vec<Val
 pub fn presentation(text: &str, contributed: &[Arc<dyn BlockType>]) -> Presentation {
     let parsed = parse(text);
     let (blocks, dropped) = check(parsed.blocks, contributed);
-    Presentation { blocks, v: PARSER_VERSION, dropped, topic: parsed.topic, notes: parsed.notes, fallback: parsed.fallback }
+    Presentation {
+        blocks,
+        v: PARSER_VERSION,
+        dropped,
+        topic: parsed.topic,
+        status: parsed.status,
+        notes: parsed.notes,
+        fallback: parsed.fallback,
+    }
 }
 
 /// Chat mode answer: markdown prose preserved in place with any inline ` ```wisp ` blocks spliced in order.
 pub fn presentation_chat(text: &str, contributed: &[Arc<dyn BlockType>]) -> Presentation {
     let parsed = parse_chat(text);
     let (blocks, dropped) = check(parsed.blocks, contributed);
-    Presentation { blocks, v: PARSER_VERSION, dropped, topic: parsed.topic, notes: parsed.notes, fallback: parsed.fallback }
+    Presentation {
+        blocks,
+        v: PARSER_VERSION,
+        dropped,
+        topic: parsed.topic,
+        status: parsed.status,
+        notes: parsed.notes,
+        fallback: parsed.fallback,
+    }
 }

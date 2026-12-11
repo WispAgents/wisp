@@ -255,6 +255,8 @@ pub enum Effect {
     Limits(Value),
     /// billed to an API key or a profile, not the plan
     Billing(String),
+    /// a piece of what went into the request (ADR-0208): the host merges it into the turn's `context`
+    Context(Value),
 }
 
 /// v1 `stepOf`: a tool call, a message or a failed call as a transcript step.
@@ -447,6 +449,7 @@ pub fn apply(head: &mut Head, ev: &HarnessEvent) -> Effect {
             return Effect::Billing(serde_json::to_value(kind).ok().and_then(|v| v.as_str().map(str::to_owned)).unwrap_or_default());
         }
         HarnessEvent::Tools { list } => head.tools = Some(list.clone()),
+        HarnessEvent::Context { context } => return Effect::Context(context.clone()),
         HarnessEvent::Cli { .. } => head.cli = serde_json::to_value(ev).ok(),
         HarnessEvent::Background { tasks } => {
             head.background.clone_from(tasks);

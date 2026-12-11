@@ -1,6 +1,6 @@
 ---
 title: Start with Claude Code
-description: Run Claude Code in wisp on your own Claude plan or key. Pick its model and effort, add more accounts, and open a task back in Claude Code.
+description: Run Claude Code in Wisp Agents on your own Claude plan or key. Pick its model and effort, add more accounts, and open a task back in Claude Code.
 sidebar:
   order: 1
 ---
@@ -8,12 +8,12 @@ sidebar:
 import { Tabs, TabItem } from '@astrojs/starlight/components';
 import Shot from '@wisp-docs/Shot.astro';
 
-wisp runs Claude Code for you: in the background, in its own worktree, many tasks at once. It uses your own Claude
-plan or API key. wisp never adds a bill of its own.
+Wisp Agents runs Claude Code for you: in the background, in its own worktree, many tasks at once. It uses your own Claude
+plan or API key. Wisp Agents never adds a bill of its own.
 
 ## What you need
 
-The `claude` command. wisp looks for it on your `PATH`, then where the native installer puts it, then in the copy
+The `claude` command. Wisp Agents looks for it on your `PATH`, then where the native installer puts it, then in the copy
 the Claude desktop app downloads for its Code tab.
 
 ```sh
@@ -23,7 +23,7 @@ irm https://claude.ai/install.ps1 | iex               # Windows (PowerShell)
 
 ## Sign in
 
-wisp uses Claude Code's own sign-in: a Pro or Max plan, or a key (`ANTHROPIC_API_KEY`, Bedrock, Vertex).
+Wisp Agents uses Claude Code's own sign-in: a Pro or Max plan, or a key (`ANTHROPIC_API_KEY`, Bedrock, Vertex).
 
 <Tabs syncKey="way">
 <TabItem label="Desktop app">
@@ -31,7 +31,7 @@ Open **Settings** (the person button in the top bar, or **⌘K** → Settings) �
 and sign in with your Claude account. Paste the code it shows you and press **Continue**. Installed it just now?
 Press **Re-check**.
 
-In the browser (`wisp --browser`, or your cloud wisp) it's the same window, menus and keys.
+In the browser (`wisp --browser`, or your cloud Wisp Agents) it's the same window, menus and keys.
 
 <Shot name="settings-agents" alt="Settings → Agents: each harness with its accounts and sign-in state, and an Add key button" />
 </TabItem>
@@ -53,7 +53,7 @@ wisp accounts login start claude default          # prints the sign-in link
 wisp accounts login input claude default <code>   # the code the page shows
 wisp accounts login status claude default         # signed in, and as whom
 ```
-You can also run `claude` once in a terminal and sign in there. wisp reads the same login.
+You can also run `claude` once in a terminal and sign in there. Wisp Agents reads the same login.
 </TabItem>
 </Tabs>
 
@@ -94,10 +94,10 @@ wisp reply <id> "now add a test" --agent claude --model sonnet
 
 Pick the mode with the chip left of the harness, **Tab** in the TUI, or `--mode plan|edits|auto`.
 
-## What wisp adds for Claude Code
+## What Wisp Agents adds for Claude Code
 
 - **Several accounts.** Settings → Agents → **Add another Claude account** (a personal one and a work one, say).
-  Each keeps its own limits. wisp skips one at its limit when you start a task, and never switches to get around
+  Each keeps its own limits. Wisp Agents skips one at its limit when you start a task, and never switches to get around
   a limit. CLI: `wisp accounts list claude`.
 - **Usage windows.** Claude Code reports your 5-hour and weekly windows on every run. See
   [Budgets and usage](../../run/budgets-and-usage/).
@@ -105,7 +105,7 @@ Pick the mode with the chip left of the harness, **Tab** in the TUI, or `--mode 
   Code's own subagents. `--try subagents=haiku` runs a task twice to compare.
 - **Lean runs.** Settings → Agents → **Lean Claude Code runs** starts Claude Code without telemetry and update
   checks: about a second faster.
-- **Questions and approvals** reach you in wisp, on your phone, or in chat, and the run waits.
+- **Questions and approvals** reach you in Wisp Agents, on your phone, or in chat, and the run waits.
 
 ## Open in Claude Code
 
@@ -128,5 +128,5 @@ wisp runtime resume-command <id>    # prints the command that resumes it in a te
 </TabItem>
 </Tabs>
 
-Sessions you ran in Claude Code outside wisp come in with `wisp adopt`. To let Claude Code start wisp tasks itself,
+Sessions you ran in Claude Code outside Wisp Agents come in with `wisp adopt`. To let Claude Code start Wisp Agents tasks itself,
 see [MCP from your harness](../../run/mcp-from-your-harness/).

@@ -7,6 +7,7 @@ import { createEffect, createMemo, createSignal, For, on, onCleanup, Show, type 
 import { flag, type PartName } from '../core/props.ts';
 import { reorderable, type OnReorder } from '../core/reorder.ts';
 import { Icon } from '../content/Icon.tsx';
+import { ProjectBadge } from '../shell-list/ProjectBadge.tsx';
 import type { IconName } from '../content/icons.ts';
 import { faceColor } from '../crew/Face.tsx';
 import { Spirit } from '../crew/Spirit.tsx';
@@ -352,7 +353,7 @@ export interface SidebarHeadProps {
   readonly switchLabel?: string;
   /** added 2026-11-14: several projects picked: the selector names them ("api + web", "4 projects") over their stacked
    *  dots (three at most), the need-you counts summed, the tip listing every one */
-  readonly pick?: { readonly colors: readonly string[]; readonly label: string; readonly tip: string; readonly need: number; readonly needLabel: string };
+  readonly pick?: { readonly colors: readonly string[]; readonly names?: readonly string[]; readonly label: string; readonly tip: string; readonly need: number; readonly needLabel: string };
   /** added 2026-11-27 (additive, owner): the list's computer filter beside the project's (All computers, or one), the
    *  same selector; absent with one computer */
   readonly computer?: Omit<ProjectSelectProps, 'part' | 'where'> | undefined;
@@ -423,7 +424,7 @@ function Chips(props: SidebarHeadProps & { readonly projectIds: () => string[] }
             onClick={() => props.onChip?.(c.id)}
           >
             <Show when={c.color}>
-              <i data-kit="p-dot" />
+              <ProjectBadge name={c.name} size="xs" decorative />
             </Show>
             <span data-text="control">{c.name}</span>
             <Show when={c.need > 0}>
@@ -472,6 +473,7 @@ export function SidebarHead(props: SidebarHeadProps): JSX.Element {
                 where="head"
                 label={name() ?? ''}
                 colors={props.pick ? props.pick.colors : cur()?.color ? [cur()?.color ?? 'slate'] : []}
+                names={props.pick?.names}
                 need={need()}
                 needLabel={props.pick?.needLabel ?? cur()?.needLabel}
                 title={tip()}

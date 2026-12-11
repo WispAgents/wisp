@@ -98,6 +98,42 @@ fn shell_runs_it(shell: &str) {
     let _ = std::fs::remove_file(&shim);
 }
 
+/// Plan's sandbox keeps wisp's home read-only: the task's folder can't be made, so the output goes to the temp folder
+/// and the command still runs (it failed before it ran: "no such file or directory: …/threads/out/<task>/out-….txt").
+#[cfg(unix)]
+#[test]
+#[allow(clippy::unwrap_used)]
+fn a_folder_it_cant_write_falls_back_to_the_temp_folder() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let root = std::env::temp_dir().join(format!("wisp-offload-ro-{}", std::process::id()));
+    let tmp = root.with_extension("tmp");
+    std::fs::create_dir_all(&root).unwrap();
+    std::fs::create_dir_all(&tmp).unwrap();
+    std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o555)).unwrap();
+    let task = root.join("threads-out-t1");
+    // root can write anywhere: nothing to check then
+    let writable = std::fs::create_dir(&task).is_ok();
+    let shim = root.with_extension("sh");
+    std::fs::write(&shim, "#!/bin/sh\ncat \"$3\"\n").unwrap();
+    std::fs::set_permissions(&shim, std::fs::Permissions::from_mode(0o755)).unwrap();
+    for shell in ["bash", "zsh", "sh"] {
+        let Ok(bin) = which(shell) else { continue };
+        if writable {
+            break;
+        }
+        let w = wrap("echo hello; echo oops >&2; exit 4", &task.display().to_string(), &shim.display().to_string(), 8000).unwrap();
+        let r = std::process::Command::new(&bin).arg("-c").arg(w).env("TMPDIR", &tmp).output().unwrap();
+        assert_eq!(String::from_utf8_lossy(&r.stdout), "hello\noops\n", "{shell}: {}", String::from_utf8_lossy(&r.stderr));
+        assert_eq!(r.status.code(), Some(4), "{shell}");
+        assert!(!task.exists(), "{shell}: the read-only folder stayed as it was");
+        assert!(tmp.join("wisp-out-threads-out-t1").is_dir(), "{shell}: the output went to the temp folder");
+    }
+    std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let _ = std::fs::remove_dir_all(&root);
+    let _ = std::fs::remove_dir_all(&tmp);
+    let _ = std::fs::remove_file(&shim);
+}
+
 fn which(bin: &str) -> Result<std::path::PathBuf, ()> {
     std::env::var_os("PATH").and_then(|p| std::env::split_paths(&p).map(|d| d.join(bin)).find(|f| f.is_file())).ok_or(())
 }

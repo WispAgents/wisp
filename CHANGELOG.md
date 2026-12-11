@@ -5,6 +5,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Changed
+
+- **The phone apps are no longer called early access.** Settings → General → Phone app, Home's tip, the site and the
+  emails wisp Cloud sends now say *Get the iPhone app* / *Get the Android app*: the iPhone app comes through
+  TestFlight and the Android app through Google Play, both by an emailed link as before. On a phone, trywisp.dev now
+  leads with that phone's own app.
+
 ### Fixed
 
 - **A sandbox task's app shows in Preview and Design mode as if it ran here.** A task on a sandbox (any provider) or
@@ -17,6 +24,117 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **A sandbox task's Shell tab, app output, files and attachments work.** They answered `HTTP 404`: wisp passed only a
   sandbox's task list and commands through, not the rest of what a task's page reads (pictures in its answers, a file
   sent with a follow-up).
+- **Shell commands run in Plan mode again.** In Plan mode (a factory's spec station runs in it) every shell command
+  Claude Code ran failed before it started ("no such file or directory: …/threads/out/…"): wisp sends long command
+  output to a file in its own folder, which Plan's read-only sandbox may not write. That file now goes to the temp
+  folder when wisp's folder can't be written, and the command runs.
+- **A factory's Checks run your package.json `test` script.** With no test command set for the project and no
+  `checks.run`, the Checks station said *no commands* and was skipped, even when package.json has a `test` script. It
+  now runs that script (`npm test`, or `pnpm`, `yarn`, `bun run` by the lock file). npm's placeholder script, which
+  only fails, still counts as none.
+
+## [1.0.0-alpha.37] - 2026-12-11
+
+### Added
+
+- **See what went into a task's first request.** Turn on *Show what went into a task's first request* in
+  Settings → General, and a small chip under a task's first message (*37.1k in*) opens what the agent was sent before
+  it answered: the input tokens out of its context window and by part, the instruction files it read (AGENTS.md,
+  CLAUDE.md, memory) with their size, its MCP servers and which didn't connect, its skills, agents and tools. Claude
+  Code's figures are exact, from its own free `/context`; other harnesses show what wisp gave them. Copy as text puts
+  it all in a bug report. The TUI shows the summary under the first prompt and the whole of it on **c**;
+  `wisp show <id>` prints the summary and `wisp show <id> --context` the whole of it (`--json` as stored). Off by
+  default.
+- **Voice in the prompt box.** Turn on Settings → General → Voice and a mic sits left of Send in New task and every
+  reply box (Chrome, Edge, Safari, the desktop and phone apps). Press it and speak: the box turns into a live wave.
+  Press stop and what you said is cleaned by your own harness on its fastest model (punctuation in, "um" and false
+  starts out, misheard file names put right), then typed where the caret was. Nothing is sent until you press Send,
+  and "Use what I said" puts back the words as heard. Settings → Voice → Cleaned by picks the harness, or turns
+  cleaning off. The Android app's mic works the same way now (ADR-0209).
+
+### Changed
+
+- **Design mode always has a way out, and Update is a small icon.** The stage's own bar ends with ✕ (Leave Design),
+  so closing never depends on the narrow chat column's head having room under the window buttons and the sidebar's
+  bar. The top bar's Update button is now an accent icon; the version is in its tooltip.
+- **A cleaner trywisp.dev.** The home page drops the "Open source · MIT" pill and the "New" tags, gets a quiet
+  backdrop of violet dots over the logo's teal and violet, and offers Wisp Agents Cloud under the download as an
+  address bar (grid.trywisp.dev, Open): no install needed. The docs' header shows the logo and "Docs", its search box
+  sits in the middle, and its scrollbars are thin and plain.
+- **Subagents show where they were handed off.** When an agent delegates, the *Handed off to …* step in its feed
+  carries the subagents: their faces, a count by outcome (*1 working*, *1 signed out · 1 done*) and the longest run's
+  time. It opens by itself while one is running or went wrong, with a live line and time per subagent, and folds
+  when they're all done; a click opens a subagent's task. The card at the bottom of the task is gone. On the
+  desktop, the web app and the phone apps.
+
+- **A task row names its project in two letters.** The small coloured dot before a task's title is now its project's
+  two letters (billing-api → BA, wisp → WI) on a square in the project's colour. A task in no project keeps the dot.
+  The same letters replace the dot everywhere a project showed one: Home, the task's head, the project picker, ⌘P,
+  ⌘K, the Projects sheet and Edit project.
+- **A task in several projects shows them all.** When a task also works in a second project's folder, its badge has
+  that project's colour stacked behind it and its tooltip names every project. The task page lists each with its
+  letters, and filtering the list (or Home) to the other project now finds the task: it only matched the project it
+  started in.
+- **Every new project gets its own colour.** Adding a project picks the colour the fewest projects have, so projects
+  no longer all start violet. Change it in the Projects sheet or in Edit project.
+- **See the subagents a task delegated.** A task that handed work to subagents shows a fork mark and how many on its
+  row. Click it to list them under the task, the ones asking you first, then the ones working, then the finished
+  ones. Click again to fold them.
+- **No more ALPHA pill in the site's header.** trywisp.dev and its docs show just *Wisp Agents* beside the logo; the
+  home page still says it's in alpha under the headline.
+- **Long diffs in an answer are short now.** A file's diff in an agent's answer shows its first 18 lines under a fade
+  with *Show N lines*, like a document does, and *Show less* folds it back. The chevron in the file's head
+  collapses the diff to that one line. On the desktop, the web app and the phone apps.
+
+### Fixed
+
+- **A subagent that failed no longer reads Done.** A delegated run that found its harness signed out, hit a limit,
+  was refused or got blocked showed *Done* in the task's subagents and *Finished* on its task card. It now names what
+  happened (*Signed out*, *Hit a limit*, *Refused*, *Blocked*, *Failed*), in the feed, the Team tab and the card.
+- **Fix conflicts works right after a turn ends.** Clicking it the moment the agent finished could say "Could not
+  start the fix: try again in a moment", because wisp still counted the task as working. It now checks, as Ship does.
+
+- **A workflow's critical path no longer runs through a skipped step.** In the Debug panel's Timeline, a step that
+  was skipped could show as the end of the path (`a, b, c` where `b` never ran), depending on how quickly the run
+  recorded the skip. A skipped step now ends when its last need ended.
+
+- **Chat mode answers have a summary on the task list again.** An answer in Chat mode has no hero card, so the task
+  list showed no line under its title, and Continue on… carried no summary. The row now shows the answer's opening
+  sentence. Agents in Chat mode are also told to open with the outcome, to name the task with a topic, and to end with
+  that outcome, not a note about a background job, when they're woken after answering.
+- **A task keeps its prompt as a title only until an answer names it.** When the first answer gave no topic (it asked
+  a question first, or its agent left the topic out), the task kept the first line of your prompt as its title for
+  good. Now the first later answer with a topic names it. A title a topic already gave, or one you set, stays.
+- **Agents list what's left for you as a question.** An answer that left you something to decide or do now ends with
+  a question block, so you answer with one tap, on the phone's notification too. When an agent reads another task,
+  a run of its own scheduled CI check-ins is one line in the task's requests, not 50.
+- **Chat mode answers say how they ended.** Agents in Chat mode now give their answer a status (done, partial,
+  blocked, info). The task list and the notification show it again: a notification reads ✅, 🟡 or ⛔ instead of 📝
+  for every chat answer.
+- **Regenerate title names what you asked, and never an error.** It weighed late follow-ups like "merge when green"
+  and wisp's own CI check-ins, so tasks became "Merge PR #1393 after CI passes". It also saved a harness's sign-in
+  error as one task's title. Now it names the task after your first ask, unless the work moved on. It refuses an
+  error or a sentence as an answer, and it asks another harness when the task's own can't answer, such as when its
+  model is gone.
+- **Agents in Chat mode follow the same answer rules as in Cards.** Chat mode lost the rules about what an answer must
+  show: the next ship step, a live preview and screenshots for UI work, a checklist for a release. It also said to
+  open with a hero card and not to use one. Both modes now share the rules, with two new ones: say each thing once
+  (no "next" that repeats a button), and when you'll check CI again, say what passed and what is still running. A wisp
+  block that only names the task no longer shows as raw JSON in the middle of a chat.
+- **`wisp trigger add` does what the triggers guide says.** `--from`, `--no-drafts` and `--no-forks` were refused
+  ("doesn't take --no-drafts"). A trigger added in a repo didn't watch it, so an issue or review trigger never
+  polled, and the only sign was a line in the server's log. `wisp trigger add my-reviews pr.review_requested
+  --reviewer me` was refused for having no prompt. Now the trigger watches the repo you add it in. A review or red-CI
+  trigger with no prompt asks what the app's New trigger asks, and a review runs in Plan. `wisp trigger add --help`
+  lists the flags.
+- **A `wisp create` setup works for your teammates.** The file it writes named the repo by this computer's project
+  name, so a teammate who cloned the repo and ran `wisp apply` got "no project named …" and nothing applied. The file
+  names no project now: each wisp's triggers watch the checkout the `.wisp/` folder is in. The software factory
+  guide's working-hours example is fixed too (`days: [mon, tue, …]`, a list).
+- **Your phone sees one wisp again.** A second wisp on your computer started from a copy of its wisp folder (same
+  sign-in, same computer) took turns with it on the grid. The phone's task list was sometimes empty, a follow-up you
+  had sent came and went, and a finished task notified you more than once. The grid now keeps the wisp that connected
+  first, and tells the copy another wisp is connected as this computer. The copy tries again after that wisp stops.
 
 ## [1.0.0-alpha.36] - 2026-12-10
 
@@ -2133,7 +2251,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
-- Task chat: a long tool output you open has **Show all N lines** under it. The step shows the start and end of a long output, and the server keeps the whole text, so you can still read the part in the middle. wisp loads it only when you click. An output that read a .env file, or that quotes one of its values, is never kept whole.
+- Task chat: a long tool output you open has **Show N lines** under it. The step shows the start and end of a long output, and the server keeps the whole text, so you can still read the part in the middle. wisp loads it only when you click. An output that read a .env file, or that quotes one of its values, is never kept whole.
 - Task chat: a failed tool call keeps the end of its error, where a test run or a build says what went wrong. Before, only its first 400 characters were kept. The error now shows on the call that failed, marked red, with the error as the call's output, instead of as a row of its own under a call that looked fine. This works on Claude Code, Codex and opencode.
 - opencode 2 tasks get wisp's tools again (`ask_user`, delegating, saving, connectors, the browser). When another opencode was already running on the computer (yours, or one wisp started to list models), a task's run joined it and none of the tools wisp gives a run reached the agent. Each run now has its own opencode server.
 - Phone browser and the installed web app: a task's notification shows again (Chrome on Android refused the page's own, so none appeared), and tapping it opens the task, in the open tab or a new window.

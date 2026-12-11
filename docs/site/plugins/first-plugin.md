@@ -1,6 +1,6 @@
 ---
 title: Your first plugin
-description: Write a plugin in any language that adds a command to wisp, then call it from the CLI, the app, the SDKs and MCP.
+description: Write a plugin in any language that adds a command to Wisp Agents, then call it from the CLI, the app, the SDKs and MCP.
 sidebar:
   order: 2
 ---
@@ -38,14 +38,14 @@ Replace `wisp-plugin.json` with:
 }
 ```
 
-- `server.exec` is the program wisp starts, in the plugin's folder.
+- `server.exec` is the program Wisp Agents starts, in the plugin's folder.
 - `activation` says when to start it: here, on the first call of its command. Until then it costs nothing.
 - `permissions` is what it may do. Hello calls nothing, so it asks for nothing. Every key is in the
   [manifest reference](../../reference/plugin-api/).
 
 ## 3. The program
 
-wisp and the program talk JSON-RPC 2.0, one message per line, over the program's stdin and stdout. wisp sends
+Wisp Agents and the program talk JSON-RPC 2.0, one message per line, over the program's stdin and stdout. Wisp Agents sends
 `initialize`. The program registers its commands, then answers. After that, each call is a `command.run`.
 
 ```js
@@ -91,7 +91,7 @@ readline.createInterface({ input: process.stdin }).on('line', async (line) => {
 
 Write anything you want to log to stderr: stdout is only for messages.
 
-The program can ask wisp for more with the same `request`: `run` (call another command, within the plugin's
+The program can ask Wisp Agents for more with the same `request`: `run` (call another command, within the plugin's
 permissions), `emit` (send one of its events), `on` (hear an event), `settings.get` and `hook` (check a call before it
 runs).
 
@@ -125,5 +125,5 @@ wisp plugin install https://github.com/you/wisp-hello
 ## A plugin with UI
 
 A plugin can also draw: a Settings page, a pane, a card. Its UI is one `ui.js` that runs sandboxed and describes
-wisp's own components, so it looks like wisp in light and dark. [Plugin examples](../../reference/plugin-examples/)
+Wisp Agents' own components, so it looks like Wisp Agents in light and dark. [Plugin examples](../../reference/plugin-examples/)
 has complete ones to copy, and [the manifest reference](../../reference/plugin-api/) lists every component.

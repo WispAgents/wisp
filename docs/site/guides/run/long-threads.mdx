@@ -9,7 +9,7 @@ import { Tabs, TabItem } from '@astrojs/starlight/components';
 import Shot from '@wisp-docs/Shot.astro';
 
 A long conversation wears out. The agent forgets a rule you gave early on, repeats a fix that already failed, or
-loses the why after a compaction. wisp keeps the task's state apart from the conversation, in its **Notes**, so the
+loses the why after a compaction. Wisp Agents keeps the task's state apart from the conversation, in its **Notes**, so the
 conversation can be thrown away and the task carries on.
 
 ## Notes
@@ -26,7 +26,7 @@ Each task has Notes, in sections that are rewritten, never appended:
 | Open questions | what is still unclear |
 | Key files | the files that matter |
 
-The agent keeps them with its `wisp_notes` tool, and you can edit any section. Before each follow-up, wisp puts the
+The agent keeps them with its `wisp_notes` tool, and you can edit any section. Before each follow-up, Wisp Agents puts the
 Notes as they are now in front of your message, and says so when your message changes something said earlier.
 Subagents read their lead's Notes, so they share its decisions.
 
@@ -36,7 +36,7 @@ Open **⋯** at the task's top right → **Task options › Thread**. The **Thre
 shows or hides the panel). Each section shows who wrote it and when; **Edit** rewrites it, and its history shows
 earlier versions.
 
-In the browser (`wisp --browser`, or your cloud wisp) it's the same window, menus and keys.
+In the browser (`wisp --browser`, or your cloud Wisp Agents) it's the same window, menus and keys.
 
 <Shot name="task-options" alt="The task's ⋯ menu open on Task options, with Thread among its entries" />
 </TabItem>
@@ -73,11 +73,11 @@ tasks:
 
 ## How worn is the thread
 
-The thread's health comes from what wisp already sees, with no extra model calls: how full the context is, how many
+The thread's health comes from what Wisp Agents already sees, with no extra model calls: how full the context is, how many
 compactions and turns, and the same error coming back. When it's worn, the Thread tab says so and offers **Fresh
 thread**.
 
-After a compaction, wisp asks a throwaway copy of the conversation what it still remembers of the goal, constraints,
+After a compaction, Wisp Agents asks a throwaway copy of the conversation what it still remembers of the goal, constraints,
 decisions and failures. The answer shows as a line in the task ("Kept 6 of 8"), and what was lost goes in front of
 your next follow-up, so the agent gets it back.
 
@@ -131,5 +131,5 @@ wisp fresh <id>
 
 ## From your harness
 
-In a repo with a `.wisp/` folder, your own harness gets the `wisp_notes` tool through wisp's MCP server, so a
-session you run outside wisp can keep Notes too. See [MCP from your harness](../mcp-from-your-harness/).
+In a repo with a `.wisp/` folder, your own harness gets the `wisp_notes` tool through Wisp Agents' MCP server, so a
+session you run outside Wisp Agents can keep Notes too. See [MCP from your harness](../mcp-from-your-harness/).

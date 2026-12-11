@@ -1,4 +1,5 @@
 // The reply box's props (ReplyBox.tsx): the full box docked at the foot of a task and the compact one.
+import type { VoiceSlot } from './voice.ts';
 import type { HoldRowProps } from '../composer/HoldRow.tsx';
 import { on, type JSX } from 'solid-js';
 import type { Act } from './act.tsx';
@@ -41,8 +42,9 @@ export interface ReplyBoxProps {
   readonly inputRef?: (el: HTMLTextAreaElement) => void;
   readonly attach: string;
   readonly attachAct?: Act;
-  /** the phone app's mic (v1 .c-mic): listening shows it on, in the accent. Absent: no mic. Additive (2026-11-13). */
-  readonly mic?: { readonly label: string; readonly on: boolean; readonly act: Act } | undefined;
+  /** the mic left of Send (v1 .c-mic; ADR-0209 look A): listening, the box is a wave and the mic a stop; cleaning, a
+   *  spinner. Absent: no mic. Additive (2026-11-13; `mic` became `voice` 2026-12-11). */
+  readonly voice?: VoiceSlot | undefined;
   readonly mode: { readonly label: string; readonly title: string; readonly icon?: IconName; readonly act?: Act; readonly cap?: ReplyCap | undefined };
   /** the reply's harness (v1 composer runner): one press opens the harness picker; `open` while it shows. None where no
    *  agent of its own runs the reply (a factory run's task, ADR-0114): no harness or model chip at all. */

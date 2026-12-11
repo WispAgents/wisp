@@ -12,6 +12,7 @@ mod client;
 mod cloud_cli;
 mod code;
 mod commands;
+mod context_text;
 mod create_ask;
 mod create_cli;
 mod create_hook;

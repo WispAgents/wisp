@@ -136,7 +136,7 @@ list of `{ matrix, state, output }` objects from every combination.
 | `budget` | workflow | `{ usd: 20 }` — once completed turns reach this spend, waiting steps are skipped and no new step starts |
 | `project` | workflow or step | Folder the steps run in (a step's `project` overrides the workflow's) |
 | `retries` | step | Number of times to retry the step with a fresh task when its turn fails or times out |
-| `timeout` | step | Minutes a step may run before wisp stops its task and counts the attempt as failed |
+| `timeout` | step | Minutes a step may run before Wisp Agents stops its task and counts the attempt as failed |
 | `optional` | step | `true` lets downstream steps run and the workflow finish `done` even if this step fails |
 | `worktree` | step | `true` or `false` to override whether the step gets its own git worktree |
 | `goal` | step | A declared goal's name (`green`) or inline `{ text: "…" }` that judges the step before it ends |

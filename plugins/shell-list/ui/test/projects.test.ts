@@ -43,6 +43,38 @@ test('a_task_is_in_the_project_holding_its_folder_and_the_filter_shows_only_that
   expect(ids('all')).toEqual(['a', 'b', 'c']);
 });
 
+// The owner (2026-12-11): "also check when a task ran on multiple projects". The server names a task's other folders
+// (`dirs`) by path and ship's other repos (`also`) by name, never by project id: the filter missed the task under them.
+test('a_task_that_also_works_in_another_project_is_listed_under_both_and_its_row_carries_both', () => {
+  const ps = projectList(
+    [
+      { id: 'web', body: { path: '/w/web', color: 'teal' } },
+      { id: 'api', body: { path: '/w/api', color: 'rose' } },
+    ],
+    [],
+  );
+  const both = flatSession({ id: 'a', title: 'a', state: 'review', agent: 'claude', created_at: 1, updated_at: 2, body: { cwd: '/w/web', dirs: ['/w/api'] }, summary: { status: 'done', preview: '' } } as unknown as SessionRow);
+  const shipped = flatSession({ id: 'b', title: 'b', state: 'review', agent: 'claude', created_at: 1, updated_at: 2, body: { cwd: '/w/web' }, summary: { status: 'done', preview: '', also: [{ project: 'api', branch: 'x' }] } } as unknown as SessionRow);
+  const rows = [both, shipped, row('c', '/w/web')].map((r) => inProjectOf(r, ps));
+  expect(rows[0]?.places).toEqual([
+    { id: 'web', name: 'web', color: 'teal' },
+    { id: 'api', name: 'api', color: 'rose' },
+  ]);
+  expect(rows[1]?.places?.map((p) => p.id)).toEqual(['web', 'api']);
+  // one project: no places, and the same row on the next pass
+  expect(rows[2]?.places).toBeUndefined();
+  expect(inProjectOf(both, ps)).toBe(rows[0]);
+  const keyed = rows.map((s) => ({ key: `p:${s.id}`, s }));
+  const ids = (project: string): string[] =>
+    Object.values(sections(keyed as never, { project }))
+      .flat()
+      .map((e) => (e as { s?: SessionRow }).s?.id ?? '')
+      .filter(Boolean)
+      .sort();
+  expect(ids('api')).toEqual(['a', 'b']);
+  expect(ids('web')).toEqual(['a', 'b', 'c']);
+});
+
 test('a_row_from_a_sandbox_says_sandbox_in_the_machines_slot_and_one_from_this_wisp_says_nothing', async () => {
   const ms = machinesByPeer([
     { id: 'h:m1', body: { peer: 'sbx1', name: 'Sandbox fix the login', data: { sandbox: 'a1' } } },

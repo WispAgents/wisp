@@ -241,22 +241,25 @@
       background: transparent;
     }
   }
-  /* v1 .update-btn: 30px, 0 10px, 6px gap, the accent's tint and ink; filled with the accent on hover */
-  [data-kit='button'][data-variant='accent'] {
-    gap: var(--space-3);
+  /* v1 .update-btn: 30px, 0 10px, 6px gap, the accent's tint and ink; filled with the accent on hover (an icon alone:
+     the Update button since 2026-12-11) */
+  :where([data-kit='button'], [data-kit='icon-button'])[data-variant='accent'] {
     border-width: 0;
     background: var(--accent-soft);
     color: var(--accent-ink);
   }
+  [data-kit='button'][data-variant='accent'] {
+    gap: var(--space-3);
+  }
   [data-kit='button'][data-variant='accent'][data-size] {
     padding: var(--space-0) var(--space-5);
   }
-  [data-kit='button'][data-variant='accent']:hover {
+  :where([data-kit='button'], [data-kit='icon-button'])[data-variant='accent']:hover {
     background: var(--accent);
     color: var(--on-accent);
   }
   /* v1 .update-btn.busy: no fill on hover while it works (the ring shows it) */
-  [data-kit='button'][data-variant='accent'][data-loading]:hover {
+  :where([data-kit='button'], [data-kit='icon-button'])[data-variant='accent'][data-loading]:hover {
     background: var(--accent-soft);
     color: var(--accent-ink);
   }

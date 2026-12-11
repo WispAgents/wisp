@@ -1,6 +1,6 @@
 ---
 title: Run a task and follow up
-description: Start a task, watch it, follow up, queue, ask on the side, stop it, and start a turn that wisp held.
+description: Start a task, watch it, follow up, queue, ask on the side, stop it, and start a turn that Wisp Agents held.
 sidebar:
   order: 1
 ---
@@ -19,7 +19,7 @@ Press **New task** (**N** or **⌘L**), type what you want and press **Enter**. 
 footer, pick the mode (Plan, Edits or Full auto), the harness and model, and where it runs (**This computer** or
 another machine). The **+** button adds files, a goal, delegates, a second agent to compare, or a later start.
 
-In the browser (`wisp --browser`, or your cloud wisp) it's the same window, menus and keys.
+In the browser (`wisp --browser`, or your cloud Wisp Agents) it's the same window, menus and keys.
 </TabItem>
 <TabItem label="Phone app">
 Tap **New task** (on iPhone, the compose button at the top right), type the task and tap **Send**. The chips under
@@ -70,6 +70,7 @@ wisp ls --state running,waiting
 wisp attach <id>       # live: its steps, its answer, its questions; then a reply box
 wisp wait <id>         # block until it finishes or asks you something
 wisp show <id>         # the latest answer as markdown
+wisp show <id> --context   # what went into its first request (Settings → General → What went in)
 ```
 In `wisp attach`, **Ctrl-C** detaches; a second **Ctrl-C** stops the task. `last` works as `<id>` for your newest
 task.
@@ -136,8 +137,8 @@ wisp stop <id>
 
 ## A held turn
 
-wisp holds a turn before it starts when something needs your yes: the repo asks to run its own programs (hooks,
-MCP servers, a worktree setup script), the harness changed since wisp last ran it, or the turn would push a usage
+Wisp Agents holds a turn before it starts when something needs your yes: the repo asks to run its own programs (hooks,
+MCP servers, a worktree setup script), the harness changed since Wisp Agents last ran it, or the turn would push a usage
 window past your line (see [Budgets and usage](../budgets-and-usage/)). The task shows **Held** and says why.
 
 <Tabs syncKey="way">
@@ -162,4 +163,4 @@ wisp held <id> start      # or: without, skip
 ## Carry on yourself
 
 To take the conversation into the harness's own window, open the task's **⋯** menu, **Open in** (in the TUI, **o**).
-When you come back, wisp picks the task up where you left it.
+When you come back, Wisp Agents picks the task up where you left it.

@@ -24,7 +24,7 @@ import { aheadLabel, startsAt, waitable, whenTip } from './hold.ts';
 import { Slot, useExtensions, usePluginClient } from '../slot.tsx';
 import { useNow } from '../clock.ts';
 import { SESSION, type SessionRow } from '../rows.ts';
-import { TASK_ORDER, homeNeeds, longTime, shortAgo, statusOf, sessionKey } from './rows-view.ts';
+import { TASK_ORDER, homeNeeds, longTime, shortAgo, statusOf, sessionKey, taskProjects } from './rows-view.ts';
 import { autoBlocked, autoPreview, autoRules, create, setSetting, trial, type Attachment } from './commands.ts';
 import { newRun, runWords, sameSetup, settingModel, trialVary, variantWords, type Variant } from './trial.ts';
 import { modelWord, useHarnessRows, useSignedOut, type Runner, useDefaultWords } from './runner.ts';
@@ -840,8 +840,8 @@ export function HomeView(props: { readonly onBack?: () => void }): JSX.Element {
       }
     },
   };
-  // the phone app's mic (v1 dictate.js): none elsewhere
-  const mic = useMic(shell, { text, set: (v) => (setText(v), menu.typed(v), ask(v)), el: () => input });
+  // the mic left of Send (v1 dictate.js, ADR-0209): the words cleaned by a harness on the computer it starts on
+  const mic = useMic(shell, { text, set: (v) => (setText(v), menu.typed(v), ask(v)), el: () => input, peer: () => target(), part: 'launcher' });
   const tool = (id: string, part: string, icon: LauncherTool['icon'], label: string, title: string, more: Partial<LauncherTool> = {}): LauncherTool => ({ id, part, icon, label, title, ...more });
   const view = (id: string): void => shell.navigate({ t: 'openView', id: id as never, params: null as Json });
   // Add a computer…: on a phone, the Computers tab's own Add sheet (the phone's computers; the desktop's Machines page
@@ -899,6 +899,7 @@ export function HomeView(props: { readonly onBack?: () => void }): JSX.Element {
     return {
       label,
       colors: picked.map((x) => x.color || 'slate'),
+      names: picked.map((x) => x.name),
       icon: 'text',
       title: `${tip}\n${t('shell.home.placeTitle')}`,
       ariaLabel: t('shell.home.placeAria', { name: label }),
@@ -1238,6 +1239,7 @@ export function HomeView(props: { readonly onBack?: () => void }): JSX.Element {
           warmIt();
         }}
         onSend={send}
+        voice={mic()}
         onKey={onKey}
         sendShortcut={sendShortcutOf(setting('settings.sendShortcut'))}
         firstRun={firstRun()}
@@ -1257,7 +1259,6 @@ export function HomeView(props: { readonly onBack?: () => void }): JSX.Element {
         runner={runnerNow()}
         lead={desk() ? [plus()] : firstRunTools(firstRun(), 'lead', [
           tool('attach', 'launcher.attach', 'clip', t('shell.home.attach'), t('shell.home.attach'), { act: attachAct(shell, attach, picking()) }),
-          ...(mic ? [tool('mic', 'launcher.mic', 'mic', mic.label(), mic.label(), { on: mic.on(), act: { onClick: mic.toggle } })] : []),
           whereTool(),
         ])}
         mid={desk() ? [] : firstRunTools(firstRun(), 'mid', [
@@ -1459,7 +1460,8 @@ export function HomeView(props: { readonly onBack?: () => void }): JSX.Element {
             .map((s) => ({
               id: s.id,
               title: s.title,
-              color: String(s.summary['color'] ?? 'slate'),
+              // its project as two letters in its colour (owner 2026-12-11): the row itself has no colour
+              ...((ps) => ({ color: ps[0]?.color ?? 'slate', ...(ps[0] && { project: ps[0].name }), ...(ps.length > 1 && { also: ps.slice(1) }) }))(taskProjects(s, projects())),
               state: statusOf(s, t).label,
               tone: statusOf(s, t).tone,
               why: String(s.summary['question'] || s.summary['preview'] || '').split('\n')[0]?.trim() ?? '',

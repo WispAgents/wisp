@@ -9,6 +9,7 @@ import { copyText } from '../blocks/content-copy.tsx';
 import { Tooltip } from '../controls/Tooltip.tsx';
 import { Icon } from '../content/Icon.tsx';
 import type { IconName } from '../content/icons.ts';
+import { ProjectBadge } from '../shell-list/ProjectBadge.tsx';
 import { TaskUsage, type TaskUsageProps } from './TaskUsage.tsx';
 
 export interface TaskAction {
@@ -168,6 +169,9 @@ export function TaskDetails(props: TaskDetailsProps): JSX.Element {
             when={props.places}
             fallback={
               <span data-kit="q-proj" data-color={props.color}>
+                <Show when={!props.leads}>
+                  <ProjectBadge name={props.project} size="sm" decorative />
+                </Show>
                 {props.project}
               </span>
             }
@@ -180,12 +184,20 @@ export function TaskDetails(props: TaskDetailsProps): JSX.Element {
                     when={p().onOpen}
                     fallback={
                       <span data-kit="q-proj" data-part="split.place" data-color={p().color} data-also={flag(p().also)} title={p().title}>
+                        {/* the folder icon marks its own place after "in": a badge for each other one */}
+                        <Show when={p().also || !props.leads}>
+                          <ProjectBadge name={p().name} size="sm" decorative />
+                        </Show>
                         {p().name}
                       </span>
                     }
                   >
                     {(open) => (
                       <button type="button" data-kit="q-proj" data-part="split.place" data-color={p().color} data-also={flag(p().also)} title={p().title} onClick={() => open()()}>
+                        {/* the folder icon marks its own place after "in": a badge for each other one */}
+                        <Show when={p().also || !props.leads}>
+                          <ProjectBadge name={p().name} size="sm" decorative />
+                        </Show>
                         {p().name}
                       </button>
                     )}

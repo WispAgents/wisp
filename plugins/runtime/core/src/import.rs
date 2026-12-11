@@ -205,7 +205,15 @@ fn changes(v: Option<&Value>) -> Vec<FileChange> {
 fn presentation(v: Option<&Value>) -> Option<Presentation> {
     let o = v?.as_object()?;
     let blocks = o.get("blocks").and_then(Value::as_array).cloned().unwrap_or_default();
-    Some(Presentation { blocks, v: 0, dropped: Vec::new(), topic: opt(o, "topic"), notes: opt(o, "notes"), fallback: flag(o, "fallback") })
+    Some(Presentation {
+        blocks,
+        v: 0,
+        dropped: Vec::new(),
+        topic: opt(o, "topic"),
+        status: opt(o, "status"),
+        notes: opt(o, "notes"),
+        fallback: flag(o, "fallback"),
+    })
 }
 
 fn turn(sid: &SessionId, idx: u32, o: &Map<String, Value>) -> ImportedTurn {

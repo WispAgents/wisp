@@ -562,6 +562,8 @@ function TaskStage(props: { readonly client: PluginClient; readonly task: Entity
         if (open) shell.platform.openExternal(open);
       }}
       dock={dock()}
+      // beside its task (not in a window of its own, which its Dock and the window's own close end)
+      close={shell.solo ? undefined : { label: t('design.head.close'), onClick: () => shell.navigate({ t: 'closeSide' }) }}
       labels={{
         pin: t('design.tool.pin'),
         area: t('design.tool.area'),

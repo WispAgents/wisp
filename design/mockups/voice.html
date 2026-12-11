@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Voice in the composer (mock options, ADR-0209)</title>
+<style>
+:root {
+  --bg: #ffffff; --bg-2: #f6f6f5; --surface: #ffffff; --ink: #171717; --ink-2: #3d3d3d; --muted: #6e6e6e; --faint: #a3a3a3;
+  --line: #ebebea; --line-2: #dcdcda; --accent: #2f5bea; --accent-soft: rgba(47,91,234,.08); --accent-line: rgba(47,91,234,.45);
+  --box: rgba(255,255,255,.9); --send-bg: #171717; --send-ink: #fff; --bad: #cd2b31; --good: #18794e;
+  --sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', 'Segoe UI', system-ui, sans-serif;
+  --mono: 'SF Mono', ui-monospace, Menlo, monospace;
+}
+[data-theme='dark'] {
+  --bg: #111111; --bg-2: #0c0c0c; --surface: #171717; --ink: #ededed; --ink-2: #c7c7c7; --muted: #8f8f8f; --faint: #5e5e5e;
+  --line: #262626; --line-2: #333; --accent: #6d8dff; --accent-soft: rgba(109,141,255,.12); --accent-line: rgba(83,100,163,1);
+  --box: rgba(23,23,23,.58); --send-bg: #ededed; --send-ink: #111; --bad: #ff6369; --good: #4cc38a;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.55 var(--sans); }
+svg.i { width: 15px; height: 15px; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+header { padding: 20px 28px 6px; display: flex; align-items: baseline; gap: 14px; }
+header h1 { font-size: 15px; margin: 0; }
+header span { color: var(--muted); font-size: 13px; }
+section.opt { padding: 18px 28px 26px; border-top: 1px solid var(--line); }
+.cap { display: flex; align-items: baseline; gap: 10px; margin: 0 0 4px; }
+.cap b { font-size: 15px; }
+.why { color: var(--muted); font-size: 13px; margin: 0 0 14px; max-width: 980px; }
+.grid { display: grid; grid-template-columns: repeat(2, 620px); gap: 18px 28px; }
+.st { font-size: 12px; color: var(--muted); margin: 0 0 6px; }
+.st b { color: var(--ink-2); font-weight: 600; }
+
+/* the composer, as wisp draws it today (10px radius, 1px line, 30px send) */
+.cmp { border: 1px solid var(--line-2); border-radius: 10px; background: var(--box); padding: 10px 10px 8px 12px; min-height: 80px; display: flex; flex-direction: column; gap: 6px; position: relative; }
+.cmp.focus { border-color: var(--accent-line); }
+.ta { min-height: 34px; color: var(--ink); padding-top: 2px; }
+.ta.ph { color: var(--muted); }
+.row { display: flex; align-items: center; gap: 14px; color: var(--ink-2); font-size: 13px; }
+.row .sp { flex: 1; }
+.chip { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.q { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--accent-line); color: var(--accent); background: var(--accent-soft); border-radius: 7px; padding: 2px 8px; font-size: 12.5px; }
+.tg { width: 22px; height: 12px; border-radius: 6px; background: var(--accent); position: relative; }
+.tg::after { content: ''; position: absolute; right: 2px; top: 2px; width: 8px; height: 8px; border-radius: 50%; background: #fff; }
+.btn { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; border: 0; background: transparent; color: var(--ink-2); flex: none; }
+.btn.ghost:hover { background: var(--accent-soft); }
+.send { background: var(--send-bg); color: var(--send-ink); }
+.send.off { opacity: .35; }
+.rec { background: var(--bad); color: #fff; }
+.mute { color: var(--muted); }
+.mono { font-family: var(--mono); font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.spin { width: 14px; height: 14px; border: 1.8px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: r .8s linear infinite; }
+@keyframes r { to { transform: rotate(360deg); } }
+.stop { width: 10px; height: 10px; border-radius: 2px; background: currentColor; }
+
+/* a scrolling waveform: bars enter at the right, older ones fade to the left */
+.wave { height: 34px; display: flex; align-items: center; gap: 3px; overflow: hidden; -webkit-mask-image: linear-gradient(90deg, transparent, #000 22%); mask-image: linear-gradient(90deg, transparent, #000 22%); }
+.wave i { width: 3px; border-radius: 1.5px; background: var(--ink); flex: none; display: block; }
+.wave.thin i { background: var(--ink-2); }
+.wave.small { height: 18px; gap: 2px; }
+
+/* B: live words */
+.live { color: var(--muted); }
+.live .now { color: var(--faint); }
+.del { text-decoration: line-through; color: var(--faint); }
+.fixed { background: var(--accent-soft); color: var(--ink); border-radius: 3px; padding: 0 2px; }
+
+/* C: hold to talk: a capsule above the box */
+.cap-wrap { position: relative; padding-top: 46px; }
+.capsule { position: absolute; top: 0; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; padding: 6px 12px 6px 10px; border-radius: 10px; border: 1px solid var(--line-2); background: var(--surface); box-shadow: 0 6px 20px rgba(0,0,0,.12); font-size: 12.5px; color: var(--ink-2); white-space: nowrap; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--bad); animation: p 1.2s ease-in-out infinite; }
+@keyframes p { 50% { opacity: .35; } }
+kbd { font: 11px var(--mono); border: 1px solid var(--line-2); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; color: var(--ink-2); }
+.undo { color: var(--muted); font-size: 12px; display: inline-flex; gap: 6px; align-items: center; }
+.undo u { text-decoration: none; color: var(--ink-2); border-bottom: 1px dotted var(--muted); }
+</style>
+</head>
+<body>
+<header><h1>Voice in the composer</h1><span>ADR-0209 mock. Speak, the words are cleaned by your own harness (runtime.quick, cheapest signed-in model), then land in the box. Off by default: Settings → Composer → Voice.</span></header>
+
+<!-- ============================================================ A -->
+<section class="opt" id="A">
+  <div class="cap"><b>A. The box becomes the wave</b></div>
+  <p class="why">The clip's look. The mic sits left of send. While you speak, the text area turns into a scrolling waveform and the mic turns into a red stop. On stop, the spinner stays on the mic while the words are written out and cleaned; then the text appears where the caret was. One line under the box offers the raw words back.</p>
+  <div class="grid">
+    <div><p class="st"><b>1 Idle</b> · mic beside send</p>
+      <div class="cmp"><div class="ta ph">Follow up with Claude Code…</div>
+        <div class="row"><span class="btn">+</span><span class="chip">✦ Full auto</span><span class="chip">◆ Opus</span><span class="sp"></span><span class="q">Queue <span class="tg"></span></span>
+          <span class="btn ghost" title="Speak (⌥ Space)"><svg class="i" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span>
+          <span class="btn send">↵</span></div></div></div>
+    <div><p class="st"><b>2 Listening</b> · 0:07</p>
+      <div class="cmp focus"><div class="wave" data-wave="110"></div>
+        <div class="row"><span class="btn">+</span><span class="chip">✦ Full auto</span><span class="chip">◆ Opus</span><span class="sp"></span><span class="mono">0:07</span>
+          <span class="btn rec" title="Stop (⌥ Space)"><span class="stop"></span></span>
+          <span class="btn send off">↵</span></div></div></div>
+    <div><p class="st"><b>3 Cleaning</b> · Haiku, on your Claude subscription</p>
+      <div class="cmp focus"><div class="ta ph">Follow up with Claude Code…</div>
+        <div class="row"><span class="btn">+</span><span class="chip">✦ Full auto</span><span class="chip">◆ Opus</span><span class="sp"></span><span class="mute" style="font-size:12.5px">Cleaning with Haiku</span>
+          <span class="btn mute"><span class="spin"></span></span>
+          <span class="btn send off">↵</span></div></div></div>
+    <div><p class="st"><b>4 In the box</b> · caret at the end, nothing sent</p>
+      <div class="cmp focus"><div class="ta">Move the retry logic out of the fetch helper into its own module, and add a test for the timeout case.</div>
+        <div class="row"><span class="btn">+</span><span class="chip">✦ Full auto</span><span class="chip">◆ Opus</span><span class="sp"></span><span class="undo">Cleaned · <u>Use what I said</u></span>
+          <span class="btn ghost"><svg class="i" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span>
+          <span class="btn send">↵</span></div></div></div>
+  </div>
+</section>
+
+<!-- ============================================================ B -->
+<section class="opt" id="B">
+  <div class="cap"><b>B. Words as you speak</b></div>
+  <p class="why">The text area stays: your words stream in as you say them (grey while unsure), a small wave and the timer sit in the toolbar. On stop, the cleaned version replaces them in place, with the changes lit for a second. Needs an engine that gives live words (the browser's or the phone's).</p>
+  <div class="grid">
+    <div><p class="st"><b>2 Listening</b> · words stream in</p>
+      <div class="cmp focus"><div class="ta live">so um I want to move the retry logic out of the fetch helper into like its own <span class="now">module and</span></div>
+        <div class="row"><span class="btn">+</span><span class="chip">✦ Full auto</span><span class="chip">◆ Opus</span><span class="sp"></span><span class="wave small thin" data-wave="26" style="width:80px"></span><span class="mono">0:05</span>
+          <span class="btn rec"><span class="stop"></span></span><span class="btn send off">↵</span></div></div></div>
+    <div><p class="st"><b>3 Cleaning</b> · the raw words stay, dimmed</p>
+      <div class="cmp focus"><div class="ta live">so um I want to move the retry logic out of the fetch helper into like its own module and also add a test for the uh timeout case</div>
+        <div class="row"><span class="btn">+</span><span class="chip">✦ Full auto</span><span class="chip">◆ Opus</span><span class="sp"></span><span class="mute" style="font-size:12.5px">Cleaning with Haiku</span>
+          <span class="btn mute"><span class="spin"></span></span><span class="btn send off">↵</span></div></div></div>
+    <div><p class="st"><b>4 In the box</b> · what changed lights up, then fades</p>
+      <div class="cmp focus"><div class="ta"><span class="fixed">Move</span> the retry logic out of the fetch helper into <span class="fixed">its</span> own module, and <span class="fixed">add</span> a test for the timeout case.</div>
+        <div class="row"><span class="btn">+</span><span class="chip">✦ Full auto</span><span class="chip">◆ Opus</span><span class="sp"></span><span class="undo"><u>Use what I said</u></span>
+          <span class="btn ghost"><svg class="i" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span><span class="btn send">↵</span></div></div></div>
+    <div><p class="st"><b>Phone</b> · same, 390 px</p>
+      <div class="cmp focus" style="width:360px"><div class="ta live">so um I want to move the retry logic out of the <span class="now">fetch helper</span></div>
+        <div class="row"><span class="btn">+</span><span class="sp"></span><span class="wave small thin" data-wave="20" style="width:62px"></span><span class="mono">0:04</span><span class="btn rec"><span class="stop"></span></span><span class="btn send off">↵</span></div></div></div>
+  </div>
+</section>
+
+<!-- ============================================================ C -->
+<section class="opt" id="C">
+  <div class="cap"><b>C. Hold to talk</b></div>
+  <p class="why">Keyboard first: hold <kbd>⌥ Space</kbd> (or press and hold the mic) and speak; let go and it's cleaned and typed in. The box keeps what you already wrote; a small capsule above it shows you're heard. A tap on the mic still toggles, for long talks.</p>
+  <div class="grid">
+    <div><p class="st"><b>2 Holding</b> · capsule over the box</p>
+      <div class="cap-wrap"><div class="capsule"><span class="dot"></span><span class="wave small" data-wave="34" style="width:120px"></span><span class="mono">0:06</span><span class="mute">Let go to stop · Esc cancels</span></div>
+      <div class="cmp focus"><div class="ta">Look at the flaky test in sync.rs. </div>
+        <div class="row"><span class="btn">+</span><span class="chip">✦ Full auto</span><span class="chip">◆ Opus</span><span class="sp"></span><span class="q">Queue <span class="tg"></span></span>
+          <span class="btn rec"><svg class="i" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span><span class="btn send">↵</span></div></div></div></div>
+    <div><p class="st"><b>3 Let go</b> · cleaning, then typed at the caret</p>
+      <div class="cap-wrap"><div class="capsule"><span class="spin mute"></span><span>Cleaning with Haiku</span></div>
+      <div class="cmp focus"><div class="ta">Look at the flaky test in sync.rs. <span class="mute">Then check whether the outbox drains on reconnect.</span></div>
+        <div class="row"><span class="btn">+</span><span class="chip">✦ Full auto</span><span class="chip">◆ Opus</span><span class="sp"></span><span class="q">Queue <span class="tg"></span></span>
+          <span class="btn ghost"><svg class="i" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span><span class="btn send">↵</span></div></div></div></div>
+  </div>
+</section>
+
+<script>
+const q = new URLSearchParams(location.search);
+document.documentElement.dataset.theme = q.get('theme') === 'dark' ? 'dark' : 'light';
+if (q.get('only')) for (const s of document.querySelectorAll('section.opt')) if (s.id !== q.get('only')) s.remove();
+// bars: speech-like envelope (bursts of syllables with quiet gaps); live pages scroll it left
+function env(t) { const s = Math.sin(t * .35) * .5 + .5, b = Math.abs(Math.sin(t * 1.7)) ; return Math.max(.1, Math.min(1, (s > .15 ? .3 + .7 * b * (.4 + .6 * s) : .08 + .05 * Math.random()))); }
+for (const w of document.querySelectorAll('[data-wave]')) {
+  const n = +w.dataset.wave, h = w.classList.contains('small') ? 18 : 34; let t = Math.random() * 50;
+  const bars = Array.from({ length: n }, (_, i) => { const e = document.createElement('i'); e.style.height = Math.round(env(t + i) * h) + 'px'; w.appendChild(e); return e; });
+  if (!q.has('still')) setInterval(() => { t += 1; const e = bars.shift(); e.remove(); e.style.height = Math.round(env(t + n) * h) + 'px'; w.appendChild(e); bars.push(e); }, 70);
+}
+</script>
+</body>
+</html>

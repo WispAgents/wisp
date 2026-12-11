@@ -6,6 +6,8 @@
   "shell-list.quick.done": "Mark done",
   "shell-list.quick.reopen": "Reopen",
   "shell-list.quick.more": "More",
+  "shell-list.subs.show": "Show its {n} subagents",
+  "shell-list.subs.hide": "Hide its {n} subagents",
   "shell-list.group.asking": "Asking",
   "shell-list.group.finished": "{n} of {of} finished",
   "shell-list.group.done": "Done",

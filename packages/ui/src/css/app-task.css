@@ -277,6 +277,10 @@
   [data-kit='q-proj'][data-also] {
     flex: 0 1 auto;
   }
+  /* the pill is in its colour already: its badge shows only in the wide details column */
+  [data-kit='q-proj'] > [data-kit='project-badge'] {
+    display: none;
+  }
   [data-kit='it-meta'] {
     display: flex;
     align-items: center;
@@ -485,22 +489,18 @@
     [data-kit='q-proj'] {
       position: relative;
       min-width: 0;
-      padding: 0 0 0 22px;
+      padding: 0;
       font-size: var(--fs-sm);
       line-height: 1.45;
       color: var(--ink-2);
       background: none;
     }
-    [data-kit='q-proj']::before {
-      content: '';
-      position: absolute;
-      left: 4px;
-      top: 50%;
-      width: 6px;
-      height: 6px;
-      margin-top: -3px;
-      border-radius: 50%;
-      background: var(--pc);
+    /* its project's two letters where the dot was (owner 2026-12-11): inline, so a long name still truncates, centred
+       on the text and closer to its own name than to the word before */
+    [data-kit='q-proj'] > [data-kit='project-badge'] {
+      display: inline-grid;
+      vertical-align: middle;
+      margin: -2px 5px 0 0;
     }
     [data-kit='it-meta'] {
       flex-direction: column;
@@ -531,17 +531,14 @@
     }
     [data-kit='it-in'] > [data-kit='q-proj'] {
       min-width: 3ch;
-      padding-left: 14px;
     }
-    [data-kit='it-in'] > [data-kit='q-proj']::before {
-      left: 2px;
+    /* another project: set apart from the one before it more than its badge is from its name */
+    [data-kit='it-in'] > [data-kit='q-proj'][data-also] {
+      margin-left: 4px;
     }
     /* the task's own folder right after "in": the folder icon is its mark */
     [data-kit='it-in'] > [data-kit='it-lead'] + [data-kit='q-proj'] {
       padding-left: 0;
-    }
-    [data-kit='it-in'] > [data-kit='it-lead'] + [data-kit='q-proj']::before {
-      display: none;
     }
     [data-kit='it-lead'] {
       display: inline;
@@ -736,6 +733,28 @@
     color: var(--faint);
   }
   [data-kit='cp-sha'] > [data-kit='icon'] {
+    width: var(--size-icon-sm);
+    height: var(--size-icon-sm);
+  }
+  /* what went into the first request (ADR-0208): the checkpoint's chip, as a button */
+  [data-kit='ask-ctx'] {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 1px 5px;
+    border: 1px solid var(--line);
+    border-radius: 5px;
+    background: var(--surface);
+    color: var(--muted);
+    font: 500 var(--fs-xs) var(--mono);
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  [data-kit='ask-ctx']:hover {
+    color: var(--ink);
+    border-color: var(--line-2);
+  }
+  [data-kit='ask-ctx'] > [data-kit='icon'] {
     width: var(--size-icon-sm);
     height: var(--size-icon-sm);
   }

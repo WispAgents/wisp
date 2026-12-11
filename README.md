@@ -80,7 +80,7 @@ app is signed with a Developer ID and notarized by Apple, so it opens without a 
 `curl -fsSL https://trywisp.dev/install.sh | bash -s -- --app`). The Windows installer isn't signed yet: SmartScreen →
 *More info* → *Run anyway*.
 
-**Phone apps** for iPhone and Android are in early access. [Request it](https://trywisp.dev/app.html#phone) (or Settings
+**Phone apps** for iPhone and Android. [Get them](https://trywisp.dev/app.html#phone) (or Settings
 → General → Phone app) and we email you the link: TestFlight on the iPhone (at once), Google Play on Android (once
 you're on the testers list, usually within the hour). The iPhone app reaches wisp Cloud; SSH to your own computers is
 on Android for now. Or open your cloud
@@ -105,6 +105,7 @@ page](https://trywisp.dev/docs/guides/run/wisp-for-chrome/).
 | Set a goal | `/goal …`, or ⋯ → Task options › Set goal… | `/goal …`, or the reply bar's options → Goal | `/goal set --text "…"` | `wisp goal set <id> "…"` |
 | Ship the PR | **Ship** (<kbd>S</kbd>) | ⋯ → **Ship it…** | `/ship ship` | `wisp ship <id>` |
 | The changes | side panel → **Changes** (<kbd>D</kbd>) | the **Changes** pill | <kbd>d</kbd> | `wisp show <id>` |
+| What went into the first request | the chip under it (*37.1k in*) | the chip under it | <kbd>c</kbd> | `wisp show <id> --context` |
 | Your crew | the rail, and **Org** | the **Crew** tab | <kbd>g</kbd> <kbd>c</kbd> | `wisp crew` |
 | Why is this line here? | <kbd>⌘K</kbd> → **Repo history** | | <kbd>g</kbd> <kbd>h</kbd> | `wisp blame file:line` |
 | Every command | <kbd>⌘K</kbd> | | <kbd>Ctrl-K</kbd> | `wisp help` |
@@ -172,9 +173,9 @@ fake agents; medians of 5 rounds):
 | an agent's step reaching 4 clients, 10 tasks running (p99) | 103.3 ms | 150 ms |
 | memory at rest | 101.7 MB | 120 MB |
 
-The app's first screen loads 173.3 KB of JavaScript on desktop and 163.8 KB as the phone app (brotli, `node
-tools/budgets.ts` on a fresh build). CI fails a pull request that goes over 174 KB and 164 KB; the goal is 120 KB
-(ADR-0011, ADR-0105, ADR-0194). The server budgets above are gated in CI too, on Linux.
+The app's first screen loads 175.0 KB of JavaScript on desktop and 165.1 KB as the phone app (brotli, `node
+tools/budgets.ts` on a fresh build). CI fails a pull request that goes over 175.5 KB and 165.5 KB; the goal is 120 KB
+(ADR-0011, ADR-0105, ADR-0194, ADR-0207). The server budgets above are gated in CI too, on Linux.
 
 ## Privacy and telemetry
 

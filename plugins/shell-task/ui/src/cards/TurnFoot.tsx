@@ -1,6 +1,7 @@
 // `shell-task.turn`, under each turn (`shell.turn:foot`, the turn's key as its id): why it stopped (HaltCard), what
-// holds it (HeldCard), what moved in the CLI since the last turn (WhatChanged) and its subagents' share. The turn
-// and its siblings are the task's `turn` rows; the plan shares are wisp.budget's, in the turn's ext slot.
+// holds it (HeldCard), what moved in the CLI since the last turn (WhatChanged) and its subagents' share (its subagents
+// themselves show on the step that handed them off: HandoffStep). The turn and its siblings are the task's `turn` rows;
+// the plan shares are wisp.budget's, in the turn's ext slot.
 import { Show, createMemo, createResource, type JSX } from 'solid-js';
 import { defineCommand, entityKey, ownerOf, type EntityKey } from '@wisp/client';
 import type { ExtensionProps } from '@wisp/shell/contract';
@@ -12,7 +13,6 @@ import { HeldCard } from './HeldCard.tsx';
 import { agentsOf, type AgentStats } from './agents.ts';
 import { cwdOf, docOf, haltOf, heldOf, whatChanged, type TurnDoc } from './model.ts';
 import { Receipt } from './Receipt.tsx';
-import { TurnDelegations } from './TurnDelegations.tsx';
 import { handoffTargets, limitTarget, type AgentLike, type PlanLike, type Target } from './vendors.ts';
 import { WhatChanged } from './WhatChanged.tsx';
 import { openContinue } from '../continue/open.ts';
@@ -115,7 +115,6 @@ export default function TurnFoot(props: ExtensionProps): JSX.Element {
     <Show when={doc()}>
       {(d) => (
         <Stack gap="2" part="turn.foot">
-          <TurnDelegations client={c} turnKey={turnKey} doc={d()} nameOf={nameOf} />
           <Show when={heldOf(d(), t, nameOf(d().agent ?? ''))}>
             {(h) => (
               <HeldCard

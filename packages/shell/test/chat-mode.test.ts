@@ -70,6 +70,20 @@ test('parseInlineChatBlocks renders wisp blocks mid-chat while leaving plain mes
   ]);
 });
 
+test('a wisp fence that only names the task shows nothing, never its raw JSON', () => {
+  const text = 'Merged #1475 as bcf2ae60.\n\n```wisp\n{"topic":"Follow-up scroll jump","blocks":[]}\n```\n';
+  expect(parseInlineChatBlocks(text)).toEqual([{ type: 'markdown', text: 'Merged #1475 as bcf2ae60.' }]);
+  // with prose after it too
+  expect(parseInlineChatBlocks('A.\n```wisp\n{"topic":"T","blocks":[]}\n```\nB.')).toEqual([
+    { type: 'markdown', text: 'A.' },
+    { type: 'markdown', text: 'B.' },
+  ]);
+  // one that only says how the answer ended
+  expect(parseInlineChatBlocks('Done.\n```wisp\n{"status":"done","blocks":[]}\n```')).toEqual([{ type: 'markdown', text: 'Done.' }]);
+  // an empty block list with no topic is still not a block (left as written)
+  expect(parseInlineChatBlocks('```wisp\n{"blocks":[]}\n```')).toBeUndefined();
+});
+
 test('chat mode is on by default and only an explicit off brings back the cards view', () => {
   expect([undefined, null, 'on', true].map(asChatMode)).toEqual([true, true, true, true]);
   expect(['off', false].map(asChatMode)).toEqual([false, false]);
@@ -150,4 +164,21 @@ test('a tool error naming no call it follows stays a row of its own', () => {
     ['error', 'The patch did not apply.', true],
     ['error', 'exit 1', true],
   ]);
+});
+
+test('a hand-off wisp wrote carries its time and stays in every view, Zen included; a harness subagent call does not', () => {
+  const events: RawTurnEvent[] = [
+    { seq: 1, t: 5000, kind: 'tool', body: { tool: 'agent', label: 'Delegated to a, b' } },
+    { seq: 2, t: 6000, kind: 'tool', body: { tool: 'agent', label: 'Explore the repo', callId: 'k1', output: 'found it' } },
+    { seq: 3, t: 7000, kind: 'text', body: { text: 'Done.' } },
+  ];
+  const all = buildChatSteps(events, [], { chatMode: true, toolCalls: 'showAll', showThinking: false, running: false, finalText: 'Done.' });
+  expect(all.map((s) => [s.label, s.t])).toEqual([
+    ['Delegated to a, b', 5000],
+    ['Explore the repo', undefined],
+  ]);
+  const zen = buildChatSteps(events, [], { chatMode: true, toolCalls: 'zen', showThinking: false, running: false, finalText: 'Done.' });
+  expect(zen.map((s) => s.label)).toEqual(['Delegated to a, b']);
+  // the ledger's steps carry it too
+  expect(turnSteps(events, []).find((s) => s.kind === 'agent' && s.label === 'Delegated to a, b')?.t).toBe(5000);
 });

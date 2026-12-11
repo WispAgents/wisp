@@ -42,6 +42,10 @@
 			</dict>
 		</dict>
 	</dict>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>wisp listens while the mic in a prompt box is on, to type what you say.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>wisp turns what you say into text in the prompt box.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>wisp connects to your computers on this network over SSH.</string>
 	<key>LSRequiresIPhoneOS</key>

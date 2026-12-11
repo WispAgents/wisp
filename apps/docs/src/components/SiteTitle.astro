@@ -1,33 +1,17 @@
 ---
-// The header's title (Starlight's own) with the alpha badge beside it, as on trywisp.dev (docs/site.css .alpha):
-// the word itself says it, so it reads without colour, and it isn't part of the home link's name.
-import Default from '@astrojs/starlight/components/SiteTitle.astro';
+// Starlight SiteTitle override: the mark and "Docs" in the text colour, as small as the home page's brand, instead
+// of the site title in the accent colour at 24px (the page titles keep "| Wisp Agents": that's config.title).
+import { logos } from 'virtual:starlight/user-images';
+const { siteTitleHref } = Astro.locals.starlightRoute;
+const logo = logos.dark;
 ---
 
-<div class="wisp-title">
-  <Default><slot /></Default>
-  <span class="wisp-alpha" title="Wisp Agents is in alpha: expect rough edges">alpha</span>
-</div>
+<a href={siteTitleHref} class="wisp-title" aria-label="Wisp Agents docs">
+  {logo && <img alt="" src={logo.src} width="28" height="28" />}
+  <span translate="no">Docs</span>
+</a>
 
 <style>
-  .wisp-title {
-    display: flex;
-    align-items: center;
-    gap: 0.55rem;
-    min-width: 0;
-  }
-  .wisp-alpha {
-    flex: none;
-    font-size: 0.7rem;
-    font-weight: 700;
-    line-height: 1.5;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    white-space: nowrap;
-    color: var(--sl-color-accent-high);
-    background: var(--sl-color-accent-low);
-    border: 1px solid var(--sl-color-accent);
-    border-radius: 999px;
-    padding: 0 0.5rem;
-  }
+  .wisp-title { display: flex; align-items: center; gap: 0.5rem; color: var(--sl-color-white); text-decoration: none; font-size: 1.15rem; font-weight: 700; letter-spacing: -0.02em; white-space: nowrap; }
+  .wisp-title img { width: 28px; height: 28px; }
 </style>

@@ -116,6 +116,9 @@ pub enum Overlay {
     /// a row action that asks for a value first (`"{?Name}"`, TRY-7: a new crew member, a job): (label, command, args,
     /// what's typed)
     AskAct(String, String, Value, String),
+    /// what went into the open task's first request (ADR-0208, `c`): drawn from its first turn as it is now, so the
+    /// numbers the CLI's own count brings later fill in while it's open
+    Context,
 }
 
 /// A view's rows, as its source last gave them.
@@ -1096,6 +1099,12 @@ impl App {
                 }
                 Vec::new()
             }
+            // what went into the first request (ADR-0208), as the GUI's chip under it opens
+            KeyCode::Char('c') if self.open.is_some() => {
+                self.help_scroll = 0;
+                self.overlay = Some(Overlay::Context);
+                Vec::new()
+            }
             KeyCode::Char('d') => {
                 self.set_side(if self.side == Some(Side::Changes) { None } else { Some(Side::Changes) });
                 Vec::new()
@@ -1631,8 +1640,8 @@ impl App {
 
     fn overlay_key(&mut self, o: Overlay, k: KeyEvent) -> Vec<Effect> {
         match o {
-            // j k scroll a help taller than the screen; any other key closes it
-            Overlay::Help => {
+            // j k scroll a help (or what went in) taller than the screen; any other key closes it
+            o @ (Overlay::Help | Overlay::Context) => {
                 match k.code {
                     KeyCode::Char('j') | KeyCode::Down => self.help_scroll = self.help_scroll.saturating_add(1),
                     KeyCode::Char('k') | KeyCode::Up => self.help_scroll = self.help_scroll.saturating_sub(1),
@@ -1641,7 +1650,7 @@ impl App {
                         return Vec::new();
                     }
                 }
-                self.overlay = Some(Overlay::Help);
+                self.overlay = Some(o);
                 Vec::new()
             }
             Overlay::Ask(view, label, mut text) => {

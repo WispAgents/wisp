@@ -102,7 +102,8 @@ fn files_in(t: &Turn) -> Vec<String> {
         .collect()
 }
 
-/// The latest hero's summary (else its title) among `turns`, newest first.
+/// The latest hero's summary (else its title) among `turns`, newest first; with no hero anywhere (Chat mode answers
+/// have none), the last answer's opening sentence, as its list row says it.
 fn last_summary(turns: &[Turn]) -> String {
     turns
         .iter()
@@ -110,8 +111,9 @@ fn last_summary(turns: &[Turn]) -> String {
         .flat_map(|t| t.presentation.iter().flat_map(|p| p.blocks.iter()))
         .find(|b| b.get("type").and_then(Value::as_str) == Some("hero"))
         .and_then(|b| b.get("summary").or_else(|| b.get("title")).and_then(Value::as_str))
-        .unwrap_or("")
-        .to_owned()
+        .map(str::to_owned)
+        .or_else(|| turns.iter().rev().map(|t| wisp_runtime_core::summary::answer_line(Some(t))).find(|l| !l.is_empty()))
+        .unwrap_or_default()
 }
 
 impl Runtime {

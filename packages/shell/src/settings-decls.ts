@@ -42,6 +42,12 @@ export const SHELL_SETTINGS = [
    *  off in Settings → Notifications; the phone's permission still decides. The computer's `settings.notify` is its
    *  desktop's: gating the phone on it (off by default) kept every phone silent. */
   { key: 'shell.notify.phone', type: 'bool', default: true, scope: 'device' },
+  /** the mic left of Send in every composer, where the page has a speech recognizer (ADR-0209): off until turned on in
+   *  Settings → General → Voice (D-0023); the Android app always has it (v1) */
+  { key: 'shell.voice', type: 'bool', default: false, scope: 'device' },
+  /** who cleans what was said (dictate-run.ts): '' the first signed-in harness on its fastest model, 'off' the words as
+   *  heard, 'agent' or 'agent:model' */
+  { key: 'shell.voice.cleanBy', type: 'string', default: '', scope: 'device' },
   /** other wisps this device connects to: [{ peer, name, base }] */
   { key: 'shell.peers', type: 'json', default: [] as Json[], scope: 'device' },
 ] as const;

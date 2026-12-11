@@ -84,7 +84,9 @@ test('the_launcher_uses_the_sidebars_one_project_selector_not_v1s_place_chips', 
   expect(line?.querySelectorAll('[data-kit="lp-chip"]').length).toBe(0);
   expect(line?.textContent).not.toContain('No folder');
   expect(placeName()).toBe('api');
-  expect(sel?.querySelectorAll('[data-kit="p-dot"]').length).toBe(1);
+  // the project's two letters where its dot was (owner 2026-12-11)
+  expect(sel?.querySelectorAll('[data-kit="project-badge"]').length).toBe(1);
+  expect(sel?.querySelector('[data-kit="project-badge"]')?.textContent).toBe('AP');
 });
 
 test('the_launchers_selector_opens_the_switcher_list_with_search_dots_and_no_folder_and_other_folder', async () => {
@@ -119,7 +121,7 @@ test('plus_on_a_row_adds_that_project_to_the_task_and_the_list_stays_open', asyn
   expect(row('web')?.querySelector('[data-part="shell.palette.check"]')).not.toBeNull();
   expect(placeName()).toBe('api + web');
   expect(place()?.hasAttribute('data-several')).toBe(true);
-  expect(place()?.querySelectorAll('[data-kit="p-dot"]').length).toBe(2);
+  expect([...(place()?.querySelectorAll('[data-kit="project-badge"]') ?? [])].map((b) => b.textContent)).toEqual(['AP', 'WE']);
 });
 
 test('no_folder_and_other_folder_are_reachable_inside_the_selectors_list', async () => {
@@ -128,7 +130,7 @@ test('no_folder_and_other_folder_are_reachable_inside_the_selectors_list', async
   row('No folder')?.click();
   await until(() => placeName() === 'No folder');
   expect(placeName()).toBe('No folder');
-  expect(place()?.querySelectorAll('[data-kit="p-dot"]').length).toBe(0);
+  expect(place()?.querySelectorAll('[data-kit="project-badge"]').length).toBe(0);
   await openPlaces();
   row('Other folder…')?.click();
   await until(() => client.nav.nav().overlays.some((o) => String(o.id) === 'shell.projects'));

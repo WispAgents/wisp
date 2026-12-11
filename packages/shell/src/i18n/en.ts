@@ -60,8 +60,6 @@ export const SHELL_STRINGS = {
   'shell.attach.photo': 'Take photo',
   'shell.attach.video': 'Record video',
   'shell.attach.files': 'Choose files',
-  'shell.mic.start': 'Dictate',
-  'shell.mic.stop': 'Stop dictating',
   'shell.toast.locked': 'The theme is set by {by}. Turn it off in Settings → Plugins to change it.',
   'shell.toast.update': 'A new version of wisp is ready.',
   'shell.toast.reload': 'Reload',
@@ -284,6 +282,10 @@ export const SHELL_STRINGS = {
   'shell.rerun.title': 'Rerun task',
   'shell.fork.title': 'Fork task',
   'shell.rename.title': 'Rename task',
+  // what went into a task's first request (ADR-0208): the chip under the first message, and its dialog's title
+  'shell.context.chip': '{n} in',
+  'shell.context.chipNone': 'Context',
+  'shell.context.title': 'What went into this request',
   'shell.feedback.title': 'Send feedback',
   // the offline/connecting bar (frame/peer-note.ts, PeerBanner.tsx): eager, it shows exactly when a lazy chunk may not load
   // a task's usage in its details (v1 #785, frame/task-usage.ts)

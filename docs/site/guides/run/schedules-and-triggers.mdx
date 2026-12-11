@@ -26,7 +26,7 @@ In a task's reply box, `/name` runs the recipe as a **subtask of that task**, in
 own `/merge` ("Merge this task's PR once its checks pass") or `/review` ("Review the changes in this folder against
 main"), and send them as a follow-up on any task. A `/word` that names no recipe goes to the task's agent as before.
 
-In the browser (`wisp --browser`, or your cloud wisp) it's the same window, menus and keys.
+In the browser (`wisp --browser`, or your cloud Wisp Agents) it's the same window, menus and keys.
 
 <Shot name="settings-automations" alt="Settings → Automations: Recipes, Triggers and Webhook triggers" />
 </TabItem>
@@ -99,7 +99,7 @@ triggers:
     prompt: "Write release notes for {event.summary}"
 ```
 
-`on:` takes any event wisp emits: `wisp events ls` lists them, and the [triggers reference](../../../reference/triggers/)
+`on:` takes any event Wisp Agents emits: `wisp events ls` lists them, and the [triggers reference](../../../reference/triggers/)
 says which plugin offers each.
 
 ## Keep it in bounds
@@ -121,7 +121,7 @@ A job waiting for approval shows in the app; from a terminal,
 
 When teammates apply the same `.wisp/` triggers, each of their wisps polls GitHub on its own. Without a filter, an
 issue labelled `agent` starts a task on every teammate's computer at once. Make an issue trigger take only your own
-issues, so each wisp works on its teammate's. `me` is the GitHub login that computer's `gh` is signed in as.
+issues, so each Wisp Agents works on its teammate's. `me` is the GitHub login that computer's `gh` is signed in as.
 
 <Tabs syncKey="way">
 <TabItem label="Desktop app">
@@ -136,7 +136,8 @@ wisp trigger add my-reports issue.opened "Triage {event.summary}" --author me
 wisp trigger add my-reviews pr.review_requested --reviewer me     # no prompt: a review of the PR, in Plan
 ```
 `--assignee`, `--author` and `--reviewer` write the same `match` the app's choice does; any GitHub login (or a team's
-`org/slug` for `--reviewer`) works in place of `me`.
+`org/slug` for `--reviewer`) works in place of `me`. Run them in the repo: the trigger watches the repo you add it in
+(`--cwd <folder>` for another).
 </TabItem>
 <TabItem label=".wisp/ folder">
 
@@ -265,7 +266,7 @@ https://studio--ada.grid.trywisp.dev/_hook/wgh_…
 ```
 
 The address names the computer that runs the trigger (`studio`), and the token is the only way in: a trigger's name
-alone opens nothing. wisp shows the URL once, so copy it into the sender then. Calls go through the computer's tunnel
+alone opens nothing. Wisp Agents shows the URL once, so copy it into the sender then. Calls go through the computer's tunnel
 (no open port), and the trigger's secret or signature is still checked on the computer. While the computer is offline
 the grid holds its calls (encrypted, up to a day, answered `202 {"held": true}`) and delivers them in order when it's
 back. Each live URL is listed by its last four characters; **Revoke** stops one

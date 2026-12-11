@@ -9,6 +9,9 @@ import { flag } from '../core/props.ts';
 import { useOpenWithin } from '../core/open-within.ts';
 import { ForKeyed } from '../core/keyed.tsx';
 import { Icon } from '../content/Icon.tsx';
+import type { VoiceSlot } from './voice.ts';
+import { ProjectBadge } from '../shell-list/ProjectBadge.tsx';
+import type { ProjectColor } from '@wisp/tokens';
 import { PromptSuggestList, dropHandlers } from '../composer/PromptSuggest.tsx';
 import { shouldSendOnKey, type SendShortcut } from '../composer/send-shortcut.ts';
 import { suggestKeyDown, type PromptSuggest } from '../composer/suggest-keys.ts';
@@ -171,6 +174,8 @@ export interface LauncherProps {
   /** a bar too narrow for its tail folds the tail's last tools into a More menu with this name, as many as it must
    *  (design/layout.md §2, QA desktop r2 #4); none: it never folds (the phone's own More, the first run). Additive. */
   readonly tailMore?: { readonly label: string; readonly title: string } | undefined;
+  /** the mic left of Send (ADR-0209 look A): listening, the prompt is a wave and the mic a stop. Additive (2026-12-11). */
+  readonly voice?: VoiceSlot | undefined;
   readonly sendLabel: string;
   /** nothing to send yet: Send shows it, as the phone sheet's header Send does (one state, QA r2 #12). Additive. */
   readonly sendOff?: boolean;
@@ -466,7 +471,7 @@ function LauncherBox(props: LauncherProps): JSX.Element {
       >
         <Show when={!sheeted()}>{projects()}</Show>
         <Show when={props.setup}>{(s) => <LauncherSetup {...s()} />}</Show>
-        <div data-kit="mn-wrap">
+        <div data-kit="mn-wrap" data-voice={flag(props.voice?.listening)}>
           <textarea
             data-kit="prompt"
             data-part="launcher.input"
@@ -479,6 +484,7 @@ function LauncherBox(props: LauncherProps): JSX.Element {
             onKeyDown={key}
             onPaste={(e) => props.onPaste?.(e)}
           />
+          <Show when={props.voice?.listening}>{props.voice?.wave()}</Show>
           <PromptSuggestList suggest={props.suggest} place="below" />
         </div>
         <Show when={props.goal}>
@@ -528,6 +534,7 @@ function LauncherBox(props: LauncherProps): JSX.Element {
           <Show when={issueInBar()}>
             <Tool t={{ id: 'issue', part: 'launcher.issue', icon: 'issue', label: props.recipes.issue, title: props.recipes.issueTitle, ...(props.recipes.issueAct && { act: props.recipes.issueAct }) }} />
           </Show>
+          {props.voice?.mic()}
           <button type="button" {...actAttrs(props.sendAct)} data-kit="send" data-part="launcher.send" title={props.sendLabel} aria-label={props.sendLabel} disabled={props.sendOff === true} onClick={send}>
             <ActIcon act={props.sendAct}>
               <Icon name="enter" />
@@ -607,6 +614,10 @@ export interface NextRow {
   readonly id: string;
   readonly title: string;
   readonly color: string;
+  /** its project's name: its two letters in the dot's place (owner 2026-12-11); none, the dot */
+  readonly project?: string;
+  /** the other projects it also works in, stacked behind its badge */
+  readonly also?: readonly { readonly name: string; readonly color: string }[];
   readonly state?: string;
   /** the status's tone, for its colour (good, accent, warn, bad…) */
   readonly tone?: string;
@@ -641,7 +652,9 @@ export function NextList(props: {
         <ForKeyed each={props.rows}>
           {(r) => (
             <button type="button" data-kit="sh-task" data-color={r().color} data-id={r().id} onClick={() => props.onOpen(r().id)}>
-              <span data-kit="q-dot" />
+              <Show when={r().project} fallback={<span data-kit="q-dot" />}>
+                {(name) => <ProjectBadge name={name()} also={r().also?.map((a) => ({ name: a.name, color: `pc-${a.color}` as ProjectColor }))} part="split.next.project" />}
+              </Show>
               <span data-kit="sh-main">
                 <span data-kit="sh-t" data-text="control" title={r().title}>
                   {r().title}

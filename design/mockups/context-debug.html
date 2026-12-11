@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>What went in: the first request's context — mocks A / B / C</title>
+<!-- the kit's real tokens; the bubble copies app-task.css [data-kit=ask] / ask-foot / cp-sha. Numbers are a real
+     `claude -p /context` + first `usage` from this repo (claude 2.1.345, haiku). ?opt=a|b|c&theme=light|dark&w=phone -->
+<link rel="stylesheet" href="../../packages/tokens/dist/tokens.css" />
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: var(--fs-md)/1.45 var(--sans); }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; padding: 0; white-space: nowrap; }
+.page { position: relative; min-height: 100vh; overflow: hidden; }
+.bar { display: flex; align-items: center; gap: 10px; height: 48px; padding: 0 20px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.bar b { font-weight: 600; } .bar .m { color: var(--muted); font-size: var(--fs-sm); }
+.col { max-width: 760px; margin: 0 auto; padding: 28px 24px; }
+.ask { position: relative; padding: 12px 14px; margin: 0 0 20px; background: var(--bg-2); border-radius: var(--radius); }
+.ask-text { white-space: pre-wrap; }
+.foot { display: flex; align-items: center; gap: 8px; margin-top: 8px; color: var(--faint); font-size: var(--fs-xs); white-space: nowrap; }
+.logo { width: 13px; height: 13px; border-radius: 3px; background: #d97757; flex: none; }
+.sha { display: inline-flex; align-items: center; gap: 3px; padding: 1px 5px; border: 1px solid var(--line); border-radius: 5px; background: var(--surface); font: 500 var(--fs-xs) var(--mono); color: var(--muted); }
+.live { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: var(--fs-sm); }
+.dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); animation: p 1.2s infinite; }
+@keyframes p { 50% { opacity: .35; } }
+.mono { font-family: var(--mono); font-size: 12px; }
+.mut { color: var(--muted); } .faint { color: var(--faint); } .warn { color: var(--pc-amber); } .good { color: var(--good); }
+
+/* A: a chip like the checkpoint's */
+.chipA { display: inline-flex; align-items: center; gap: 4px; padding: 1px 6px; border: 1px solid var(--line); border-radius: 5px; background: var(--surface); font: 500 var(--fs-xs) var(--mono); color: var(--muted); }
+.chipA:hover { color: var(--ink); border-color: var(--line-2); }
+.chipA svg { width: 11px; height: 11px; }
+/* B: quiet words */
+.linkB { color: var(--faint); font-size: var(--fs-xs); text-decoration: underline dotted; text-underline-offset: 3px; }
+.linkB:hover { color: var(--ink-2); }
+/* C: a tiny bar + the number */
+.chipC { display: inline-flex; align-items: center; gap: 6px; padding: 1px 2px; color: var(--muted); font: 500 var(--fs-xs) var(--mono); }
+.mini { display: flex; width: 36px; height: 5px; border-radius: 3px; overflow: hidden; background: var(--bg); }
+.mini i { display: block; height: 100%; }
+
+/* the categories' colours (the kit's project colours) */
+.c-sys { background: var(--pc-slate, #8a8f98); } .c-tools { background: var(--pc-blue, #4c8dff); } .c-mcp { background: var(--pc-violet, #9a6bff); }
+.c-mem { background: var(--pc-green, #3fb27f); } .c-skill { background: var(--pc-amber, #e0a03a); } .c-agent { background: var(--pc-pink, #e2649a); } .c-msg { background: var(--ink-2); }
+
+/* scrim + dialog */
+.scrim { position: absolute; inset: 0; background: color-mix(in srgb, #000 42%, transparent); }
+.dlg { position: absolute; left: 50%; top: 64px; transform: translateX(-50%); width: 600px; max-height: calc(100% - 96px); overflow: hidden; display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow-3, 0 20px 60px rgba(0,0,0,.35)); }
+.dh { display: flex; align-items: center; gap: 10px; padding: 14px 18px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.dh h3 { margin: 0; font: 600 15px/1.2 var(--display); flex: 1; }
+.x { width: 26px; height: 26px; border-radius: 7px; color: var(--muted); display: grid; place-items: center; }
+.db { padding: 14px 18px 18px; overflow: auto; display: flex; flex-direction: column; gap: 14px; min-height: 0; }
+.db > * { flex: none; }
+.mr .r { padding-left: 0; }
+.big { display: flex; align-items: baseline; gap: 10px; white-space: nowrap; }
+.big b { font: 600 26px/1 var(--display); }
+.stack { display: flex; height: 8px; border-radius: 4px; overflow: hidden; background: var(--bg-2); }
+.stack i { display: block; height: 100%; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.legend i { width: 8px; height: 8px; border-radius: 2px; }
+.sec { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.sh { display: flex; align-items: center; gap: 8px; padding: 9px 12px; white-space: nowrap; }
+.sh b { font-weight: 500; flex: 1; }
+.sh .n { font: 12px var(--mono); color: var(--muted); }
+.chev { color: var(--faint); width: 10px; }
+.rows { border-top: 1px solid var(--line); padding: 4px 0; }
+.r { display: flex; align-items: center; gap: 8px; padding: 4px 12px 4px 30px; font-size: var(--fs-sm); white-space: nowrap; }
+.r .p { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.r .t { font: 12px var(--mono); color: var(--muted); }
+.tag { font-size: 11px; padding: 0 6px; border-radius: 5px; background: var(--bg-2); color: var(--muted); }
+.tag.w { color: var(--pc-amber); background: color-mix(in srgb, var(--pc-amber) 12%, transparent); }
+.note { font-size: 12px; color: var(--muted); }
+.df { display: flex; gap: 8px; align-items: center; padding: 10px 18px; border-top: 1px solid var(--line); white-space: nowrap; }
+.df .sp { flex: 1; }
+.btn { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line-2); border-radius: var(--radius-control); padding: 4px 10px; font-size: var(--fs-sm); background: var(--surface); }
+
+/* B: a side sheet with tabs */
+.sheet { position: absolute; top: 0; right: 0; bottom: 0; width: 440px; background: var(--surface); border-left: 1px solid var(--line); display: flex; flex-direction: column; box-shadow: var(--shadow-3, -20px 0 60px rgba(0,0,0,.25)); }
+.tabs { display: flex; gap: 2px; padding: 0 14px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.tabs span { padding: 9px 8px; color: var(--muted); font-size: var(--fs-sm); border-bottom: 2px solid transparent; }
+.tabs span.on { color: var(--ink); border-color: var(--ink); }
+table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
+td { padding: 5px 0; border-bottom: 1px solid var(--line); white-space: nowrap; }
+td.t { text-align: right; font: 12px var(--mono); color: var(--muted); width: 70px; }
+td .sw { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 8px; }
+
+/* C: master-detail */
+.md { display: grid; grid-template-columns: 210px 1fr; min-height: 380px; }
+.ml { border-right: 1px solid var(--line); padding: 8px; display: grid; gap: 2px; align-content: start; }
+.mi { display: grid; grid-template-columns: 1fr auto; gap: 3px 8px; padding: 6px 8px; border-radius: 8px; font-size: var(--fs-sm); white-space: nowrap; }
+.mi.on { background: var(--bg-2); }
+.mi .t { font: 12px var(--mono); color: var(--muted); }
+.mi .b { grid-column: 1 / -1; height: 3px; border-radius: 2px; background: var(--bg-2); overflow: hidden; }
+.mi.on .b { background: var(--bg); }
+.mi .b i { display: block; height: 100%; }
+.mr { padding: 12px 14px; display: grid; gap: 8px; align-content: start; }
+
+/* phone */
+body.phone .col { padding: 16px 12px; }
+body.phone .dlg, body.phone .sheet { left: 0; right: 0; top: auto; bottom: 0; transform: none; width: auto; max-height: 82%; border-radius: 16px 16px 0 0; border-left: 0; }
+body.phone .md { grid-template-columns: 1fr; }
+body.phone .ml { border-right: 0; border-bottom: 1px solid var(--line); grid-auto-flow: column; overflow: auto; }
+body.phone .grab { width: 36px; height: 4px; border-radius: 2px; background: var(--line-2); margin: 8px auto 0; }
+.grab { display: none; } body.phone .grab { display: block; }
+</style>
+</head>
+<body>
+<div class="page" id="page"></div>
+<script>
+const q = new URLSearchParams(location.search);
+const opt = q.get('opt') || 'a';
+document.documentElement.dataset.theme = q.get('theme') || 'dark';
+if (q.get('w') === 'phone') document.body.classList.add('phone');
+const k = (n) => (n >= 1000 ? (n / 1000).toFixed(1).replace(/\.0$/, '') + 'k' : String(n));
+// a real `/context` of this repo, first turn; the total is the first answer's usage (input + cache write + cache read)
+const total = 25900, win = 400000;
+const cats = [
+  ['System prompt', 3500, 'c-sys', 'Claude Code’s own, plus wisp’s 4 lines'],
+  ['Built-in tools', 1300, 'c-tools'],
+  ['MCP tools', 1507, 'c-mcp'],
+  ['Instructions', 8800, 'c-mem'],
+  ['Skills', 9900, 'c-skill'],
+  ['Agents', 60, 'c-agent'],
+  ['Your message', 823, 'c-msg'],
+];
+const files = [['CLAUDE.md', 'project', 182], ['AGENTS.md', 'project', 5500], ['~/.claude/…/memory/MEMORY.md', 'auto memory', 3100]];
+const mcp = [['wisp-cloud', 'connected', 288, 612], ['claude.ai Claude Docs', 'connected', 8, 895], ['wisp-history', 'connected', 11, 0], ['claude.ai Google Drive', 'needs sign-in', 0, 0], ['posthog', 'failed: 401', 0, 0]];
+const skills = [['deploy-wisp-grid', 'user', 110], ['add-plugin', 'project', 60], ['change-a-contract', 'project', 55], ['record-decision', 'project', 48], ['posthog:… (164 more)', 'plugin', 8900]];
+const icon = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 4h12M2 8h8M2 12h5"/></svg>';
+
+const bubble = (btn) => `
+<div class="ask"><div class="ask-text">Add a rate limit to /login: 5 tries a minute per IP, and a test.</div>
+<div class="foot"><span class="logo"></span><span>12:14</span><span class="sha">⎇ 46341e9</span>${btn}</div></div>
+<div class="live"><span class="dot"></span>Reading src/auth/login.ts…</div>`;
+
+const chipA = `<button class="chipA" title="What went into this request">${icon}${k(total)} in</button>`;
+const linkB = `<button class="linkB">Context</button>`;
+const chipC = `<button class="chipC" title="What went into this request"><span class="mini">${cats.map((c) => `<i class="${c[2]}" style="width:${(c[1] / total) * 100}%"></i>`).join('')}</span>${k(total)}</button>`;
+
+const stack = () => `<div class="stack">${cats.map((c) => `<i class="${c[2]}" style="width:${(c[1] / total) * 100}%"></i>`).join('')}</div>
+<div class="legend">${cats.map((c) => `<span><i class="${c[2]}"></i>${c[0]} ${k(c[1])}</span>`).join('')}</div>`;
+const sec = (open, name, n, rows) => `<div class="sec"><div class="sh"><span class="chev">${open ? '▾' : '▸'}</span><b>${name}</b><span class="n">${n}</span></div>${open ? `<div class="rows">${rows}</div>` : ''}</div>`;
+const row = (p, tag, t, w) => `<div class="r"><span class="p">${p}</span>${tag ? `<span class="tag${w ? ' w' : ''}">${tag}</span>` : ''}<span class="t">${t}</span></div>`;
+
+function A() {
+  return `${bubble(chipA)}<div class="scrim"></div>
+<div class="dlg" role="dialog"><div class="grab"></div>
+<div class="dh"><h3>What went into this request</h3><span class="mut mono">claude-haiku-5-5</span><button class="x">✕</button></div>
+<div class="db">
+<div class="big"><b>${k(total)}</b><span class="mut">input tokens of ${k(win)} (6%)</span></div>
+${stack()}
+${sec(true, 'Instructions', `3 files · ${k(8800)}`, files.map((f) => row(f[0], f[1], k(f[2]))).join(''))}
+${sec(true, 'MCP servers', `5 · 2 not connected`, mcp.map((m) => row(m[0], m[1], m[2] ? `${m[2]} tools` : '—', !m[1].startsWith('conn'))).join(''))}
+<div class="note">MCP tools load on demand: 85k of tool schemas stay out of the request until the agent searches them.</div>
+${sec(false, 'Skills', `168 · ${k(9900)}`)}
+${sec(false, 'Agents', '7')}
+${sec(false, 'Built-in tools', `24 · ${k(1300)}`)}
+</div>
+<div class="df"><span class="faint" style="font-size:12px">Claude Code 2.1.345 · Default mode · sent before its first word</span><span class="sp"></span><button class="btn">Copy as text</button></div>
+</div>`;
+}
+
+function B() {
+  return `${bubble(linkB)}
+<div class="sheet"><div class="grab"></div>
+<div class="dh"><h3>Context</h3><span class="mut mono">${k(total)} / ${k(win)}</span><button class="x">✕</button></div>
+<div class="tabs"><span class="on">Overview</span><span>Instructions 3</span><span>Skills 168</span><span>MCP 5</span><span>Tools 24</span><span>Agents 7</span></div>
+<div class="db">
+<table>${cats.map((c) => `<tr><td><span class="sw ${c[2]}"></span>${c[0]}</td><td class="t">${k(c[1])}</td><td class="t">${((c[1] / total) * 100).toFixed(0)}%</td></tr>`).join('')}
+<tr><td><b>Sent</b></td><td class="t"><b>${k(total)}</b></td><td class="t"></td></tr></table>
+<div class="note">Not in the request: 85k of MCP tool schemas and 15k of built-in ones, loaded only when the agent searches for them.</div>
+<div class="sec"><div class="sh"><span class="warn">●</span><b>2 MCP servers didn’t connect</b><span class="n">posthog, Google Drive</span></div></div>
+</div></div>`;
+}
+
+function C() {
+  const on = 3; // Instructions selected
+  return `${bubble(chipC)}<div class="scrim"></div>
+<div class="dlg" role="dialog" style="width:680px"><div class="grab"></div>
+<div class="dh"><h3>${k(total)} tokens in, before the first word</h3><span class="mut mono">6% of ${k(win)}</span><button class="x">✕</button></div>
+<div class="md"><div class="ml">${cats.map((c, i) => `<div class="mi${i === on ? ' on' : ''}"><span>${c[0]}</span><span class="t">${k(c[1])}</span><span class="b"><i class="${c[2]}" style="width:${Math.max(2, (c[1] / 9900) * 100)}%"></i></span></div>`).join('')}
+<div class="mi"><span class="warn">MCP servers</span><span class="t warn">2 off</span></div></div>
+<div class="mr"><div class="mut" style="font-size:12px">Instructions the agent read at start, largest first</div>
+${files.slice().sort((a, b) => b[2] - a[2]).map((f) => row(f[0], f[1], k(f[2]))).join('')}
+<div class="note">AGENTS.md is 64% of this. CLAUDE.md only points to it (<span class="mono">@AGENTS.md</span>).</div>
+<div style="display:flex;gap:6px"><button class="btn">Open AGENTS.md</button><button class="btn">Copy as text</button></div></div></div>
+</div>`;
+}
+const closed = q.get('closed') === '1';
+const only = { a: chipA, b: linkB, c: chipC }[opt];
+document.getElementById('page').innerHTML = closed ? `<div class="bar"><b>Rate limit on /login</b><span class="m">wisp \u00b7 Claude</span></div><div class="col">${bubble(only)}</div>` : `<div class="bar"><b>Rate limit on /login</b><span class="m">wisp · Claude</span></div><div class="col">${{ a: A, b: B, c: C }[opt]()}</div>`;
+</script>
+</body>
+</html>

@@ -1146,7 +1146,7 @@
   }
   [data-kit='sh-task'] {
     display: grid;
-    grid-template-columns: 10px minmax(0, 1fr) auto auto;
+    grid-template-columns: var(--size-icon-lg) minmax(0, 1fr) auto auto;
     grid-auto-columns: auto;
     gap: var(--space-6);
     align-items: center;

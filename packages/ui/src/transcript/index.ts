@@ -4,6 +4,7 @@ export { Bubble, type BubbleProps } from './Bubble.tsx';
 export { FindBar, type FindBarProps } from './FindBar.tsx';
 export { findRanges, markFind } from './find-mark.ts';
 export { Orb, type OrbProps } from './Orb.tsx';
+export { StepSummary } from './StepSummary.tsx';
 export {
   Timeline,
   TimelineEnd,

@@ -6,6 +6,7 @@ import { Show, createMemo, getOwner, on, onCleanup, runWithOwner, untrack, type 
 import { entityKey, type EntityKey, type PeerId } from '@wisp/client';
 import { Answer, Button, RateButtons, TurnView, WhyForm, WorkingPanel, useSignal, type EnvReveal } from '@wisp/ui';
 import { Slot } from '../slot.tsx';
+import { useStepView } from '../step-view.tsx';
 import { changeFigures, duration, ticking, trailActs } from './rows-view.ts';
 import { readComments } from './comment-text.ts';
 import { turnLongTime } from './turn-clock.ts';
@@ -27,6 +28,7 @@ import { SESSION, type SessionRow } from '../rows.ts';
 import { senderName, taskSender } from './task-message.ts';
 import { ACT_ICON, through, type EventRow, type TurnBody, type TurnRow } from './task-rows.ts';
 import { actionCount } from './transcript-group.ts';
+import { chipOf, contextOf } from './context-chip.ts';
 
 type Shell = ReturnType<typeof useShell>;
 
@@ -105,6 +107,8 @@ export function renderTaskTurn(c: TurnCtx, tr: () => TurnRow): JSX.Element {
   const count = (k: string): number => steps().filter((a) => a.kind === k).length;
   const blocks = () => b.presentation?.blocks ?? [];
   const streamSteps = createMemo(() => chatStepsOf(turn, b, turnEvents()));
+  // a step a plugin draws in its place (`shell.turn:step`): shell-task's hand-off with its subagents
+  const stepView = useStepView(entityKey(peer, turn.id));
   drawnRows.set(turn.id, streamSteps);
   onCleanup(() => drawnRows.get(turn.id) === streamSteps && drawnRows.delete(turn.id));
   const stubbed = () => isStub(b);
@@ -181,7 +185,7 @@ export function renderTaskTurn(c: TurnCtx, tr: () => TurnRow): JSX.Element {
   const liveTx = (): JSX.Element =>
     (madeTx ??= runWithOwner(owner, () => (
       <Show when={showStream() && (!chat.chatMode() || streamSteps().length > 0)}>
-        <TurnTranscript steps={streamSteps()} changes={changes()} env={env} open={open} whole={whole} here={here} status={turn.status ?? ''} chat={chat.chatMode()} quiet={chat.chatMode() && !stepsShown()} answerCtx={turnAnswerCtx} t={t} />
+        <TurnTranscript steps={streamSteps()} changes={changes()} env={env} open={open} whole={whole} here={here} status={turn.status ?? ''} chat={chat.chatMode()} quiet={chat.chatMode() && !stepsShown()} answerCtx={turnAnswerCtx} stepView={stepView} t={t} />
       </Show>
     )));
   /** the latest tool step's label, as the working line names it in Chat mode */
@@ -255,6 +259,7 @@ export function renderTaskTurn(c: TurnCtx, tr: () => TurnRow): JSX.Element {
                   chat={chat.chatMode()}
                   quiet={chat.chatMode() && !stepsShown()}
                   answerCtx={turnAnswerCtx}
+                  stepView={stepView}
                   t={t}
                 />
               </Show>
@@ -294,6 +299,15 @@ export function renderTaskTurn(c: TurnCtx, tr: () => TurnRow): JSX.Element {
       />
     ) : undefined,
   );
+  const contextChip = createMemo(() => {
+    const c = turn.idx === 0 ? contextOf(b) : undefined;
+    if (!c) return undefined;
+    const harness = turnHarness().name;
+    return {
+      ...chipOf(c, t),
+      onOpen: () => shell.navigate({ t: 'openOverlay', overlay: { kind: 'dialog', id: 'shell.context' as never, params: { task: key, turn: entityKey(peer, turn.id), harness } } }),
+    };
+  });
   const attachmentsView = createMemo(() => {
     const list = b.attachments ?? [];
     if (list.length === 0) return undefined;
@@ -333,6 +347,8 @@ export function renderTaskTurn(c: TurnCtx, tr: () => TurnRow): JSX.Element {
         logo={turnHarness().logo}
         time={clock(turn.started_at)}
         timeTitle={turnLongTime(turn.started_at, chat.timeFormat())}
+        // what went into the first request, once runtime kept it (ADR-0208, `runtime.contextPeek`)
+        context={contextChip()}
         sha={b.checkpoint?.commit ? { short: b.checkpoint.commit.slice(0, 7), title: t('shell.task.checkpoint', { branch: b.checkpoint.branch ?? '', sha: b.checkpoint.commit }) } : undefined}
         hero={((h) => (h?.title ? { title: h.title, summary: h.summary ?? '' } : undefined))(hero())}
         answer={answerEl()}

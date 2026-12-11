@@ -181,6 +181,11 @@ fn a_regenerated_title_is_the_answers_first_line_cleaned() {
     assert_eq!(land::retitle_answer("“v1.2 release”").as_deref(), Some("v1.2 release"));
     assert_eq!(land::retitle_answer(" \n \"\" \n"), None);
     assert_eq!(land::retitle_answer(&"y".repeat(90)).unwrap().chars().count(), 64);
+    // a harness that said its failure as its answer, or wrote a sentence: no title (an error read as a task's title)
+    assert_eq!(land::retitle_answer("cursor-acp error: Error: Authentication required. Please run 'agent login'"), None);
+    assert_eq!(land::retitle_answer("Error: model not found"), None);
+    assert_eq!(land::retitle_answer("I think a good name for this task would be the login rate limit fix"), None);
+    assert_eq!(land::retitle_answer("Error page for /login").as_deref(), Some("Error page for /login"));
     let p = blocks::presentation(
         "```wisp\n{\"blocks\":[{\"type\":\"hero\",\"title\":\"Limiter added\",\"summary\":\"5 per minute\"}]}\n```",
         &[],
@@ -189,6 +194,7 @@ fn a_regenerated_title_is_the_answers_first_line_cleaned() {
     let prompt = land::retitle_prompt(&asks);
     assert!(prompt.contains("Ask 1: fix the login\nAnswer: Limiter added (5 per minute)"), "{prompt}");
     assert!(prompt.ends_with("Ask 2: and the reset page"), "{prompt}");
+    assert!(prompt.contains("never after routine steps"), "merges and CI waits named tasks: {prompt}");
 }
 
 #[test]
@@ -248,6 +254,46 @@ fn done_turn(summary: &str, status: &str) -> Turn {
         ..Presentation::default()
     };
     Turn { status: TurnStatus::Done, presentation: Some(p), ..Turn::default() }
+}
+
+#[test]
+fn a_chat_mode_answer_with_no_hero_says_its_first_sentence_on_the_row() {
+    // Chat mode answers have no hero: the row read blank (owner's tasks, 2026-12-10); now it reads their opening line
+    let chat = |blocks: Vec<Value>| Turn {
+        status: TurnStatus::Done,
+        presentation: Some(Presentation { blocks, v: 1, ..Presentation::default() }),
+        ..Turn::default()
+    };
+    let row_of = |t: &Turn| {
+        summarize(&session(), &RowFacts { last: Some(t), report: Some(t), turn_count: 1, ..RowFacts::default() }, BTreeMap::new())
+    };
+    let t = chat(vec![
+        json!({"type":"markdown","text":"I opened **PR #1480**: long diffs in [`Diff.tsx`](packages/ui/Diff.tsx) open trimmed. CI hasn't run yet."}),
+        json!({"type":"diff","file":"packages/ui/Diff.tsx"}),
+    ]);
+    assert_eq!(row_of(&t).preview, "I opened PR #1480: long diffs in Diff.tsx open trimmed.");
+    // a heading, a fence and a table come before the prose: skipped; a version's dots don't end the sentence
+    let t =
+        chat(vec![json!({"type":"markdown","text":"## Result\n\n```sh\nnpm test\n```\n| a | b |\n- Released 1.0.0-alpha.36 to npm\n"})]);
+    assert_eq!(row_of(&t).preview, "Released 1.0.0-alpha.36 to npm");
+    // blocks only, or the empty-answer placeholder: nothing to say
+    assert_eq!(row_of(&chat(vec![json!({"type":"diff","file":"a.ts"})])).preview, "");
+    assert_eq!(row_of(&chat(vec![json!({"type":"markdown","text":"_The agent finished without a message._"})])).preview, "");
+    // a hero still wins, even before prose
+    let t = chat(vec![
+        json!({"type":"markdown","text":"Prose."}),
+        json!({"type":"hero","title":"x","summary":"From the hero","status":"done"}),
+    ]);
+    assert_eq!(row_of(&t).preview, "From the hero");
+    // the answer's top-level status is the row's when no hero says one
+    let mut t = chat(vec![json!({"type":"markdown","text":"Half done."})]);
+    assert_eq!(row_of(&t).status, "info");
+    t.presentation.as_mut().unwrap().status = Some("partial".into());
+    assert_eq!(row_of(&t).status, "partial");
+    // a long first sentence is cut to 200 characters
+    let long = "word ".repeat(80);
+    let p = row_of(&chat(vec![json!({"type":"markdown","text":long})])).preview;
+    assert!(p.ends_with('…') && p.chars().count() <= 200, "{p}");
 }
 
 #[test]

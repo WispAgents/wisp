@@ -36,7 +36,7 @@ pub fn own_flags(cmd: &str) -> Option<&'static [&'static str]> {
             "--path",
             "--grep",
         ],
-        "show" => &["--watch"],
+        "show" => &["--watch", "--context"],
         "wait" => &["--timeout"],
         "reply" => &["--queue", "--mode", "-m", "--agent", "-a", "--model", "--effort", "--wait", "-w", "--timeout", "--detach", "-d"],
         "ship" => &["--draft", "--steward"],

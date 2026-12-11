@@ -1,6 +1,6 @@
 ---
 title: Start with Grok
-description: Run Grok Build (the grok CLI) in wisp on your own xAI account or key. Pick its model and effort, and open a task back in Grok.
+description: Run Grok Build (the grok CLI) in Wisp Agents on your own xAI account or key. Pick its model and effort, and open a task back in Grok.
 sidebar:
   order: 6
 ---
@@ -8,7 +8,7 @@ sidebar:
 import { Tabs, TabItem } from '@astrojs/starlight/components';
 import Shot from '@wisp-docs/Shot.astro';
 
-wisp runs Grok Build, the `grok` command, in the background, one worktree per task, on your own xAI account.
+Wisp Agents runs Grok Build, the `grok` command, in the background, one worktree per task, on your own xAI account.
 
 ## What you need
 
@@ -18,16 +18,16 @@ The `grok` command on your `PATH`. Install it from [x.ai/cli](https://x.ai/cli).
 
 <Tabs syncKey="way">
 <TabItem label="Desktop app">
-Open **Settings** (the person button in the top bar, or **⌘K** → Settings) → **Agents** → **Sign in** next to Grok. Open the sign-in page and enter the code wisp shows.
+Open **Settings** (the person button in the top bar, or **⌘K** → Settings) → **Agents** → **Sign in** next to Grok. Open the sign-in page and enter the code Wisp Agents shows.
 Or press **Keys** and paste an xAI key.
 
-In the browser (`wisp --browser`, or your cloud wisp) it's the same window, menus and keys.
+In the browser (`wisp --browser`, or your cloud Wisp Agents) it's the same window, menus and keys.
 
 <Shot name="settings-agents" alt="Settings → Agents: each harness with its accounts and sign-in state, and an Add key button" />
 </TabItem>
 <TabItem label="Phone app">
 Tap the person button at the top of **Tasks** → **Settings** → **Agents** → **Sign in** next to Grok. Open the sign-in page and
-enter the code wisp shows. Or tap **Keys** and paste an xAI key.
+enter the code Wisp Agents shows. Or tap **Keys** and paste an xAI key.
 </TabItem>
 <TabItem label="TUI">
 Send `/accounts login start grok default` and follow the link it gives.
@@ -43,7 +43,7 @@ Or run `grok login` yourself, or set `XAI_API_KEY`.
 
 ## Pick it, its model and its effort
 
-wisp reads `grok models` and the levels each model takes. Effort: `low`, `medium`, `high`, `xhigh`.
+Wisp Agents reads `grok models` and the levels each model takes. Effort: `low`, `medium`, `high`, `xhigh`.
 
 <Tabs syncKey="way">
 <TabItem label="Desktop app">
@@ -63,13 +63,13 @@ wisp "profile the slow import" --agent grok --effort high
 </Tabs>
 
 Modes: **Plan**, **Edits**, **Full auto** (`--mode plan|edits|auto`). A run without a terminal refuses what needs
-approval. wisp shows each refusal on the task as blocked.
+approval. Wisp Agents shows each refusal on the task as blocked.
 
-## What wisp adds for Grok
+## What Wisp Agents adds for Grok
 
-- wisp's tools (asking you a question, and the rest) reach Grok through an agent definition wisp writes for the
+- Wisp Agents' tools (asking you a question, and the rest) reach Grok through an agent definition Wisp Agents writes for the
   run.
-- Your prompt and wisp's rules go in as files, not on the command line.
+- Your prompt and Wisp Agents' rules go in as files, not on the command line.
 
 ## Open in Grok
 
@@ -81,7 +81,7 @@ Open the task's **⋯** at its top right → **Open in › Open in Grok** (key *
 Open the task, then **⋯** (iPhone) or **⋮** (Android) → **This task › Open in Grok**. Grok's own screen opens in a terminal on the phone.
 </TabItem>
 <TabItem label="TUI">
-Press **o** in the open task. Grok's own screen takes no first prompt, so wisp types it in for you.
+Press **o** in the open task. Grok's own screen takes no first prompt, so Wisp Agents types it in for you.
 </TabItem>
 <TabItem label="CLI">
 ```sh

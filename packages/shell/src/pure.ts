@@ -4,7 +4,7 @@
 export { editorUrl, fileUrl } from './editor.ts';
 export { clock24, cronWords, midSentence, type ClockFormat } from './cron-words.ts';
 export { toCron } from './schedule.ts';
-export { PROJECT_ORDER, TASK_ORDER, movedOrder, reportNeedsYou, shipNeedsYou, projectList, projectOf, projectOfRow, type ProjectView } from './frame/rows-view.ts';
+export { AUTO_PROJECT_COLORS, PROJECT_ORDER, TASK_ORDER, movedOrder, reportNeedsYou, shipNeedsYou, projectColor, projectList, projectOf, projectOfRow, taskProject, taskProjects, type ProjectView, type TaskProjectMark } from './frame/rows-view.ts';
 export { dirsOf, launchOf, parsePick, pickValue, placePick, taskPlaces, type TaskPlace } from './frame/project-pick.ts';
 // New task's command (its optimistic row, its wire): the dev mock's tests send it as New task does
 export { create, startingRow, type CreateArgs } from './frame/commands.ts';
@@ -23,3 +23,5 @@ export { AUTO_SETTING, autoEnabled, autoOn } from './frame/launch-pick.ts';
 export { titleParts } from './setting-title.ts';
 // a file's URL for a plain <img>/<video> on a page its computer doesn't serve (the phone app): its transport signs one
 export { peerMedia } from './frame/media-src.ts';
+// how a subagent's task stands (working, asking, failed, signed out…): the feed's hand-off step and the Team tab
+export { subagentState, type SubagentOutcome, type SubagentState } from './subagent-state.ts';

@@ -9,7 +9,7 @@ import { Tabs, TabItem } from '@astrojs/starlight/components';
 import Shot from '@wisp-docs/Shot.astro';
 
 Each task works in a **worktree**: its own branch in its own folder, made from your repo. Ten agents can work at once
-and never collide, and your own checkout stays as you left it. When the work is good, wisp commits it, pushes it and
+and never collide, and your own checkout stays as you left it. When the work is good, Wisp Agents commits it, pushes it and
 opens the pull request.
 
 ## Worktree or in place
@@ -21,7 +21,7 @@ New tasks get a worktree by default. To work in the project folder itself:
 In **New task** (**N**), click **This computer · Worktree** in the footer and switch it to work in place. The
 choice is kept for your next tasks. Settings → General → **Worktree per task** sets the default.
 
-In the browser (`wisp --browser`, or your cloud wisp) it's the same window, menus and keys.
+In the browser (`wisp --browser`, or your cloud Wisp Agents) it's the same window, menus and keys.
 </TabItem>
 <TabItem label="Phone app">
 Tap **New task** (on iPhone, the compose button at the top right), then the **This computer · Worktree** chip,
@@ -54,7 +54,7 @@ projects:
       fixConflicts: true         # an agent resolves PR conflicts by itself
 ```
 
-The first time a repo asks to run its own setup, wisp holds the turn and asks you
+The first time a repo asks to run its own setup, Wisp Agents holds the turn and asks you
 (see [A held turn](../run-and-follow-up/#a-held-turn)).
 
 ## Read the changes
@@ -110,7 +110,7 @@ wisp ship <id> --draft
 
 ## Checks, reviews and conflicts
 
-The **PR** tab follows the pull request: its checks, its reviews and comments, and whether it can merge. wisp
+The **PR** tab follows the pull request: its checks, its reviews and comments, and whether it can merge. Wisp Agents
 checks GitHub every minute.
 
 - **A failing check:** **Ask to fix** puts the check's name and the end of its log in the reply box. Read it, then
@@ -147,11 +147,11 @@ holds uncommitted work.
 
 <Tabs syncKey="way">
 <TabItem label="Desktop app">
-**PR** tab → **Merge**, then **Merge PR**. If checks fail or no other harness reviewed it, wisp says so first;
+**PR** tab → **Merge**, then **Merge PR**. If checks fail or no other harness reviewed it, Wisp Agents says so first;
 **Merge anyway** goes ahead.
 </TabItem>
 <TabItem label="Phone app">
-On the PR sheet: **Merge**, then **Merge PR**. If checks fail or no other harness reviewed it, wisp says so
+On the PR sheet: **Merge**, then **Merge PR**. If checks fail or no other harness reviewed it, Wisp Agents says so
 first; **Merge anyway** goes ahead.
 </TabItem>
 <TabItem label="TUI">

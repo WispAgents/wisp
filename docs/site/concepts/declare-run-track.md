@@ -1,11 +1,11 @@
 ---
 title: Declare, Run, Track
-description: The three things wisp does, and how the rest of these docs map onto them.
+description: The three things Wisp Agents does, and how the rest of these docs map onto them.
 sidebar:
   order: 1
 ---
 
-Infrastructure as code put servers in the repo. wisp puts **the way your software gets built** there: who builds
+Infrastructure as code put servers in the repo. Wisp Agents puts **the way your software gets built** there: who builds
 it, how, and what was asked along the way. It does three things.
 
 ## Declare
@@ -34,4 +34,4 @@ you choose in [`.wisp/tasks`](../wisp-folder/). `wisp blame` tells you which tas
 
 The app, the TUI, the CLI, the SDKs, the MCP tools and the chat channels all call the same commands
 ([reference](../../reference/commands/)), so anything you can do in one you can do in the others. Everything in
-wisp, the built-in parts included, is a [plugin](../plugins/).
+Wisp Agents, the built-in parts included, is a [plugin](../plugins/).

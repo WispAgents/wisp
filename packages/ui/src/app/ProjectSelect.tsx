@@ -5,14 +5,18 @@
 import { For, Show, type JSX } from 'solid-js';
 import { flag, type PartName } from '../core/props.ts';
 import { Icon } from '../content/Icon.tsx';
+import { ProjectBadge } from '../shell-list/ProjectBadge.tsx';
 import type { IconName } from '../content/icons.ts';
 import { ContextMenu, type MenuEntry } from '../controls/Menu.tsx';
 
 export interface ProjectSelectProps {
   /** one name, "api + web", "4 projects", All projects or No folder */
   readonly label: string;
-  /** the picked projects' colours: one dot, overlapping dots for several, none for the icon */
+  /** the picked projects' colours: one badge, overlapping badges for several, none for the icon */
   readonly colors: readonly string[];
+  /** the picked projects' names, in the colours' order: each badge's two letters (owner 2026-12-11); unset, the
+   *  label's (one project) */
+  readonly names?: readonly string[] | undefined;
   /** with no colour: All projects' grid, No folder's page */
   readonly icon?: IconName;
   readonly need?: number | undefined;
@@ -61,12 +65,18 @@ function SelectButton(props: ProjectSelectProps): JSX.Element {
         when={several()}
         fallback={
           <Show when={props.colors.length === 1} fallback={<Icon name={props.icon ?? 'feed'} />}>
-            <i data-kit="p-dot" />
+            <ProjectBadge name={props.names?.[0] ?? props.label} size="sm" decorative />
           </Show>
         }
       >
         <span data-kit="p-dots" data-part="topbar.project-dots">
-          <For each={props.colors.slice(0, 3)}>{(c) => <i data-kit="p-dot" data-color={c} />}</For>
+          <For each={props.colors.slice(0, 3)}>
+            {(c, i) => (
+              <span data-kit="p-dot-badge" data-color={c}>
+                <ProjectBadge name={props.names?.[i()] ?? ''} size="xs" decorative />
+              </span>
+            )}
+          </For>
         </span>
       </Show>
       <span data-kit="p-name" data-text="control">

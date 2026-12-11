@@ -91,10 +91,7 @@ export interface NeedsPick {
 /** In the picked projects, as the list's `inProject`: its own project (projectOfRow) or one it also works in. */
 function inPick(s: SessionRow, pick: NeedsPick | undefined): boolean {
   if (!pick || pick.ids.length === 0) return true;
-  const own = projectOfRow(s, pick.projects)?.id;
-  if (own !== undefined && pick.ids.includes(own)) return true;
-  const also = s.summary['also'];
-  return Array.isArray(also) && also.some((a) => typeof obj(a)?.['projectId'] === 'string' && pick.ids.includes(obj(a)?.['projectId'] as string));
+  return taskProjects(s, pick.projects).some((p) => p.id !== undefined && pick.ids.includes(p.id));
 }
 
 /** Home's Needs you, the sidebar's section as v1 split.js paintHome read it (feed.js `groups().needs`): the list's
@@ -301,6 +298,22 @@ export interface ProjectView {
   readonly peer?: string;
 }
 
+/** The colours a project can get by itself (every project colour but grey): a project with none stored gets one of
+ *  these from its name (owner 2026-12-11: "random colours for each project"). Server-side, `runtime.projectAdd` stores
+ *  the least-used one on a new project (wisp.runtime kinds/project.rs AUTO_COLORS, the same list). */
+export const AUTO_PROJECT_COLORS = ['violet', 'teal', 'amber', 'rose', 'sky', 'lime', 'orange', 'indigo'] as const;
+const KNOWN_COLORS: ReadonlySet<string> = new Set([...AUTO_PROJECT_COLORS, 'slate']);
+
+/** A project's colour: the one it keeps (you picked it, or wisp gave it when you added the project), else one its
+ *  name always gets (FNV-1a over the name), so an older project or one declared by hand is coloured too, the same
+ *  on every screen. */
+export function projectColor(id: string, stored: unknown): string {
+  if (typeof stored === 'string' && KNOWN_COLORS.has(stored)) return stored;
+  let h = 0x811c9dc5;
+  for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 0x01000193);
+  return AUTO_PROJECT_COLORS[(h >>> 0) % AUTO_PROJECT_COLORS.length] as string;
+}
+
 /** The setting that keeps your project order (v1 #772): one list of names, used everywhere projects show. */
 export const PROJECT_ORDER = 'runtime.projectOrder';
 
@@ -320,7 +333,7 @@ export function projectList(rows: readonly unknown[], order: unknown, keys?: rea
     // the entity key is `<peer>:<id>` (the store keys rows by origin): the computer the project is on
     const key = keys?.[i];
     const peer = key && key.includes(':') ? key.slice(0, key.indexOf(':')) : undefined;
-    return { id, name: typeof p.name === 'string' && p.name ? p.name : id, path, color: String(p.color ?? ''), ...(peer ? { peer } : {}) };
+    return { id, name: typeof p.name === 'string' && p.name ? p.name : id, path, color: projectColor(id, p.color), ...(peer ? { peer } : {}) };
   });
   const at = (id: string): number => {
     const i = placed.indexOf(id);
@@ -386,6 +399,51 @@ export function projectOfRow(s: { readonly summary?: unknown; readonly body?: un
   if (fromCwd) return fromCwd;
   const named = sum['project'];
   return typeof named === 'string' && named ? projectIndex(projects).byName.get(named) : undefined;
+}
+
+/** A task's project as its marks show it (its two letters in its colour): the project it belongs to, else the folder
+ *  its row names, coloured by that name; no name: grey. */
+export function taskProject(s: { readonly summary?: unknown; readonly body?: unknown }, projects: readonly ProjectView[]): { readonly name: string; readonly color: string } {
+  const p = projectOfRow(s, projects);
+  if (p) return { name: p.name, color: p.color };
+  const named = obj(s.summary)?.['project'];
+  return typeof named === 'string' && named ? { name: named, color: projectColor(named, undefined) } : { name: '', color: 'slate' };
+}
+
+/** One project a task works in, as its marks show it. */
+export interface TaskProjectMark {
+  readonly id?: string;
+  readonly name: string;
+  readonly color: string;
+}
+
+/**
+ * Every project a task works in (owner 2026-12-11: "check when a task ran on multiple projects"): its own first
+ * (taskProject), then each folder it also works in (`body.dirs`, runtime.create's extra folders) and each repo ship
+ * found a worktree of (`summary.also`, by name), as the project that holds it, once each. The server names neither by
+ * project id, so the list's filter, Home's Needs you and the row's badges all read them from here.
+ */
+export function taskProjects(s: { readonly summary?: unknown; readonly body?: unknown }, projects: readonly ProjectView[]): TaskProjectMark[] {
+  const own = projectOfRow(s, projects);
+  const first = taskProject(s, projects);
+  const out: TaskProjectMark[] = first.name ? [{ ...(own && { id: own.id }), name: first.name, color: first.color }] : [];
+  const add = (p: ProjectView | undefined, name: string): void => {
+    if (p ? out.some((x) => x.id === p.id) : !name || out.some((x) => x.id === undefined && x.name === name)) return;
+    out.push(p ? { id: p.id, name: p.name, color: p.color } : { name, color: projectColor(name, undefined) });
+  };
+  const dirs = obj(s.body)?.['dirs'] ?? obj(s.summary)?.['dirs'];
+  for (const d of Array.isArray(dirs) ? dirs : []) {
+    if (typeof d !== 'string' || !d) continue;
+    add(projectOf(d, projects), d.replace(/[\\/]+$/, '').split(/[\\/]/).pop() ?? d);
+  }
+  const also = obj(s.summary)?.['also'];
+  for (const a of Array.isArray(also) ? also : []) {
+    const o = obj(a);
+    const id = typeof o?.['projectId'] === 'string' ? o['projectId'] : undefined;
+    const name = typeof o?.['project'] === 'string' ? o['project'] : '';
+    add((id ? projects.find((p) => p.id === id) : undefined) ?? (name ? projectIndex(projects).byName.get(name) : undefined), name);
+  }
+  return out;
 }
 
 /** How many tasks each project has (Manage projects' "N tasks"): each task counted for the project it belongs to

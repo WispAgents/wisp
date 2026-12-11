@@ -8,7 +8,7 @@ sidebar:
 import { Tabs, TabItem } from '@astrojs/starlight/components';
 import Shot from '@wisp-docs/Shot.astro';
 
-An agent is bad at finding its own mistakes. A different harness, with a different model, finds other ones. wisp can
+An agent is bad at finding its own mistakes. A different harness, with a different model, finds other ones. Wisp Agents can
 have a second agent read the work before you merge it, in a few ways:
 
 | Way | What it does |
@@ -22,14 +22,14 @@ have a second agent read the work before you merge it, in a few ways:
 
 With this on, when a task's PR opens or gets a new push, another harness reads the diff and lists what it would
 fix, by severity, and the tests run again on the PR's head. It runs on that harness's own account. Merging stays
-possible: wisp just says when a PR isn't reviewed or the review found issues.
+possible: Wisp Agents just says when a PR isn't reviewed or the review found issues.
 
 <Tabs syncKey="way">
 <TabItem label="Desktop app">
 **⌘K** → **Settings** (or the person button in the top bar) → General → **Review by another harness**. Pick
 **Another harness than the author**, or one harness.
 
-In the browser (`wisp --browser`, or your cloud wisp) it's the same window, menus and keys.
+In the browser (`wisp --browser`, or your cloud Wisp Agents) it's the same window, menus and keys.
 </TabItem>
 <TabItem label="Phone app">
 Tap the person button at the top of **Tasks** → **Settings** → General → **Review by another harness**. Pick

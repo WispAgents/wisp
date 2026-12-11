@@ -8,7 +8,7 @@ import { computerName, hereName } from './runon-switch.ts';
 import { placeOf, type MachineRowLike } from './runs-on.ts';
 import { TaskDetails, useSignal } from '@wisp/ui';
 import { modelWords } from './run-words.ts';
-import { statusOf } from './rows-view.ts';
+import { statusOf, taskProject } from './rows-view.ts';
 import { runFactory } from './run-factory.ts';
 import { rowUsage, taskUsage, type TurnStatsLike } from './task-usage.ts';
 import type { TaskPage } from './task-page.ts';
@@ -61,7 +61,7 @@ export function TaskSide(props: { readonly p: TaskPage; readonly s: () => Sessio
       ...(d.files > 0 && { figures: { plus: `+${d.plus}`, minus: `−${d.minus}` } }),
     };
   };
-  const color = (): string => String(s().summary['color'] ?? 'slate');
+  const color = (): string => taskProject(s(), props.p.projects()).color;
   // its usage, its subagents' in, and how full its context is (v1 #785): the server sums them on the row
   const usage = createMemo(() =>
     taskUsage(

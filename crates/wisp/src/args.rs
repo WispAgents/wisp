@@ -12,7 +12,8 @@ pub const HELP: &str = "usage:
                                 (Ctrl-C detaches, a second Ctrl-C stops it)
   wisp ls                       list sessions        (the newest 50; --state running,waiting,review,done|needs  --limit N  --all, -a: all, archived too
                                 --watch: follow the list)
-  wisp show <id>                state + latest presentation as markdown   (--watch: follow its turn live)
+  wisp show <id>                state + latest presentation as markdown   (--watch: follow its turn live
+                                --context: what went into its first request, as the task page's chip shows it)
   wisp wait <id>                block until it finishes or asks you something   (--timeout 30s|10m|2h, default 30m)
                                 exit 0 done or review, 1 failed/stopped/blocked, 3 asks you something, 124 timed out
   wisp reply <id> \"text\"        follow up (answers a pending question)   (--queue  --mode plan|edits|auto

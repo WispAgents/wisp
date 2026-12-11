@@ -62,8 +62,6 @@ pre { margin: 0; padding: 16px 18px; background: var(--code); border: 1px solid 
 .brand { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); text-decoration: none; font-weight: 700; font-size: 1.15rem; letter-spacing: -0.02em; white-space: nowrap; flex: none; }
 .brand svg { width: 30px; height: 20px; }
 .alpha-note { margin: 8px 0 0; }
-/* the alpha badge beside the brand in the header: the word says it (not only the colour); one line at every width */
-.alpha { flex: none; display: inline-flex; align-items: center; height: 20px; padding: 0 8px; margin-left: -6px; border: 1px solid var(--accent); border-radius: 999px; background: color-mix(in srgb, var(--accent) 12%, var(--bg)); color: var(--accent); font-size: 0.7rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; white-space: nowrap; }
 .links { display: flex; gap: 4px; margin-left: 8px; flex: 1; min-width: 0; }
 .links a { color: var(--muted); text-decoration: none; padding: 6px 10px; border-radius: 8px; white-space: nowrap; font-size: 0.95rem; }
 .links a:hover, .links a[aria-current] { color: var(--fg); background: var(--bg2); }
@@ -72,7 +70,7 @@ pre { margin: 0; padding: 16px 18px; background: var(--code); border: 1px solid 
 .gh svg { width: 18px; height: 18px; }
 /* The header never squeezes: the brand keeps its width (flex: none) and items step out by breakpoint. The breakpoints
    are container queries in em (relative to the header's font), so they move with the text when a phone or an in-app
-   browser scales text up (Android text zoom); px media queries let the brand slide under the alpha badge there.
+   browser scales text up (Android text zoom); px media queries would let the brand slide under the links there.
    Checked in Chrome from 320 to 1200 px at 100% and 115% text: nothing overlaps, clips or overflows. */
 @container nav (max-width: 66.25em) { .links .opt { display: none; } }
 @container nav (max-width: 56.25em) { .gh span { display: none; } }
@@ -81,8 +79,7 @@ pre { margin: 0; padding: 16px 18px; background: var(--code); border: 1px solid 
 .d-short { display: none; }
 @container nav (max-width: 38.75em) { .gh { display: none; } .nav .btn.demo { margin-left: auto; } }
 @container nav (max-width: 32.5em) { .d-long { display: none; } .d-short { display: inline; } }
-@container nav (max-width: 25em) { .nav .alpha { display: none; } }
-@container nav (max-width: 32.5em) { .nav-in { gap: 8px; } .brand { font-size: 0.98rem; gap: 6px; } .alpha { margin-left: -2px; padding: 0 6px; font-size: 0.65rem; } .nav .btn { padding: 6px 11px; font-size: 0.85rem; } }
+@container nav (max-width: 32.5em) { .nav-in { gap: 8px; } .brand { font-size: 0.98rem; gap: 6px; } .nav .btn { padding: 6px 11px; font-size: 0.85rem; } }
 @container nav (max-width: 21.25em) { .nav .btn.demo { display: none; } .nav .btn.primary { margin-left: auto; } .nav-in { gap: 6px; } .brand { font-size: 0.92rem; } .nav .btn { padding: 5px 9px; font-size: 0.82rem; } }
 
 /* buttons */
@@ -95,9 +92,17 @@ pre { margin: 0; padding: 16px 18px; background: var(--code); border: 1px solid 
 
 /* hero */
 .hero { padding: clamp(40px, 8vw, 88px) 0 24px; text-align: center; }
-.kicker { display: inline-flex; flex-wrap: wrap; justify-content: center; gap: 6px 10px; align-items: center; font-size: 0.86rem; color: var(--muted); border: 1px solid var(--line); background: var(--card); padding: 5px 14px; border-radius: 999px; margin-bottom: 22px; }
-.kicker b { color: var(--fg); font-weight: 600; }
 .hero h1 { max-width: 15ch; margin: 0 auto 18px; }
+/* the hero's backdrop: violet dots (code) over two soft glows in the logo's teal and violet (wisp), full width and
+   fading out before the screenshot. One gradient stack, no image request. main clips the 100vw overhang. */
+main { overflow-x: clip; }
+.hero { position: relative; isolation: isolate; }
+.hero::before { content: ''; position: absolute; z-index: -1; top: -90px; bottom: -40px; left: calc(50% - 50vw); right: calc(50% - 50vw); pointer-events: none;
+  background: radial-gradient(circle, rgb(106 92 255 / 0.55) 1px, transparent 1.3px) 0 0 / 24px 24px,
+    radial-gradient(32% 45% at 32% 22%, rgb(95 230 207 / 0.12), transparent 70%),
+    radial-gradient(34% 48% at 68% 18%, rgb(106 92 255 / 0.14), transparent 70%);
+  -webkit-mask-image: radial-gradient(ellipse 60% 70% at 50% 30%, #000 25%, transparent 78%);
+  mask-image: radial-gradient(ellipse 60% 70% at 50% 30%, #000 25%, transparent 78%); }
 .lede { font-size: clamp(1.08rem, 2.2vw, 1.3rem); color: var(--muted); max-width: 40em; margin: 0 auto 28px; }
 .lede b { color: var(--fg); font-weight: 600; }
 .cta { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; align-items: center; }
@@ -106,6 +111,9 @@ pre { margin: 0; padding: 16px 18px; background: var(--code); border: 1px solid 
 [data-device='phone'] .not-phone { display: none; }
 [data-device='phone'] .cta.only-phone { display: flex; }
 [data-device='phone'] .phone-note { display: block; margin: 12px auto 0; max-width: 34em; }
+/* the phone's own app: iPhone unless the user agent says Android (data-phone, set before paint) */
+html[data-phone='android'] .for-phone[data-for='iphone'], html:not([data-phone='android']) .for-phone[data-for='android'] { display: none; }
+[data-device='phone'] .cta.only-phone .btn.primary { flex-basis: 100%; }
 /* homepage one-click download: pre-paint data-host selects the reader's OS (scripts/site.mjs homeDownload) */
 html:not([data-host='windows']):not([data-host='linux']) .for-os:not([data-for='mac']),
 html[data-host='windows'] .for-os:not([data-for='windows']),
@@ -113,6 +121,14 @@ html[data-host='linux'] .for-os:not([data-for='linux']) { display: none; }
 .dl-sub { margin: 12px 0 0; font-size: 0.88rem; color: var(--muted); }
 .dl-sub a { color: var(--accent); text-decoration: none; font-weight: 500; }
 .dl-sub a:hover { text-decoration: underline; }
+.or-line { display: flex; align-items: center; gap: 12px; max-width: 360px; margin: 22px auto 12px; color: var(--muted); font-size: 0.85rem; }
+.or-line::before, .or-line::after { content: ''; flex: 1; border-top: 1px solid var(--line); }
+.addr { display: inline-flex; align-items: center; gap: 10px; max-width: 100%; padding: 6px 6px 6px 16px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); box-shadow: var(--shadow); color: var(--fg); font-family: var(--mono); font-size: 0.95rem; text-decoration: none; }
+.addr:hover { border-color: var(--muted); }
+.addr > svg { width: 15px; height: 15px; flex: none; color: var(--ok); }
+.addr .host { min-width: 12em; text-align: left; white-space: nowrap; }
+.addr .go { display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 999px; background: var(--accent); color: var(--accent-fg); font-family: var(--sans); font-size: 0.9rem; font-weight: 600; white-space: nowrap; }
+.addr .go svg { width: 14px; height: 14px; }
 .install { display: flex; align-items: center; gap: 10px; background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 6px 6px 6px 18px; font-family: var(--mono); font-size: 0.95rem; max-width: 100%; }
 .install code { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: none; border: 0; padding: 0; }
 .install .dollar { color: var(--muted); user-select: none; }

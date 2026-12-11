@@ -45,7 +45,7 @@ Pick with the arrow keys and Enter (or the choice's number). Press Enter to keep
 | --- | --- | --- |
 | `issue-to-pr` | An issue gets a label; an agent builds it in its own worktree and opens a PR. | GitHub CLI, the agent |
 | `pr-review` | Another agent reviews each PR anyone opens (or the ones you're asked to review) and leaves its review. | GitHub CLI, the agent |
-| `ci-fixer` | When CI fails on a PR a wisp task opened, that task gets the failing log and pushes a fix. | GitHub CLI |
+| `ci-fixer` | When CI fails on a PR a Wisp Agents task opened, that task gets the failing log and pushes a fix. | GitHub CLI |
 | `software-factory` | All three together: issues become PRs, a second agent reviews them, red CI goes back to the builder. | GitHub CLI, both agents |
 | `nightly-audit` | On a schedule, agents map the code, audit each area in parallel and write one report. | the agent |
 | `dependency-updates` | Once a week an agent updates the dependencies, runs the tests and opens a PR. | GitHub CLI, the agent |
@@ -59,7 +59,7 @@ Pick with the arrow keys and Enter (or the choice's number). Press Enter to keep
    ones that are signed out.
 2. **Signs in** to what the setup needs. If GitHub's CLI or an agent isn't signed in, it offers to do it now: it
    opens the sign-in page, shows the one-time code, and asks you to paste a code back when the agent needs one.
-3. **Shows what to do outside wisp**, when there's something. For Slack, that's the app manifest to paste at
+3. **Shows what to do outside Wisp Agents**, when there's something. For Slack, that's the app manifest to paste at
    api.slack.com.
 4. **Writes `.wisp/<preset>.wisp.yml`**. It makes `.wisp/` first if the repo doesn't have one, as `wisp init` does.
    If the file is already there and different, it asks before it replaces it.
@@ -68,7 +68,7 @@ Pick with the arrow keys and Enter (or the choice's number). Press Enter to keep
 6. **Applies it** after showing the plan, like `wisp apply`. Then it prints what to try first. For Slack, that
    includes the code to send the bot to link yourself.
 
-The repo is added as a wisp project if it isn't one already, because the triggers watch it. Every resource a preset
+The repo is added as a Wisp Agents project if it isn't one already, because the triggers watch it. Every resource a preset
 declares starts with the project's name (`your-repo-fix-red-ci`). That way the same preset in two repos sets up two
 separate triggers, and one never takes over the other's.
 
@@ -127,9 +127,9 @@ hub's own webhooks and Slack are in [the team hubs guide](../team-hubs/#9-webhoo
 
 ## Linear and Sentry: webhooks to your computer
 
-Linear and Sentry call wisp when something happens, so they need an address that reaches this computer. The wizard
+Linear and Sentry call Wisp Agents when something happens, so they need an address that reaches this computer. The wizard
 makes one for the trigger: a grid URL (`https://<computer>--<you>.grid.trywisp.dev/_hook/wgh_…`). The URL goes through
-your computer's tunnel, so no port is opened. If this computer isn't on wisp Cloud yet, the wizard offers to put it
+your computer's tunnel, so no port is opened. If this computer isn't on Wisp Agents Cloud yet, the wizard offers to put it
 there (`wisp computer on`, signing in if it has to). Then it shows the steps in Linear or Sentry with the URL filled
 in:
 
@@ -137,7 +137,7 @@ in:
 - **Sentry:** Settings → Developer Settings → Custom Integrations → Internal Integration, with the URL and **Alert
   Rule Action** on. Copy its Client Secret, then add the integration as an action on an alert rule.
 
-Paste the secret when the wizard asks for it. It isn't shown as you type, and wisp checks every call against it, so
+Paste the secret when the wizard asks for it. It isn't shown as you type, and Wisp Agents checks every call against it, so
 an unsigned or wrongly signed call starts nothing. The wizard also switches on **Webhook triggers** on this computer.
 A Linear issue starts a task only with its label. Choose **Plan** to get an answer that changes nothing, or **Full
 auto** to have the agent open a PR. Anything coming from outside can steer the agent, so Plan is the default.
@@ -165,7 +165,7 @@ never a prompt. A preset file that's already there and different is kept unless 
 
 The file is yours. Edit `.wisp/issue-to-pr.wisp.yml` (another label, a budget, working hours), then run `wisp apply`.
 Commit it, and teammates get the same setup when they apply the folder. With **Only the ones assigned to me**, each
-teammate's wisp takes only their own issues
+teammate's Wisp Agents takes only their own issues
 ([Shared with a team](../../run/schedules-and-triggers/#shared-with-a-team)).
 
 Every field the presets write is in the [software factory guide](../software-factory-as-code/) and the
