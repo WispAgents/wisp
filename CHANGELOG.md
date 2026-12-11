@@ -7,6 +7,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- **Subagents show where they were handed off.** When an agent delegates, the *Handed off to …* step in its feed
+  carries the subagents: their faces, a count by outcome (*1 working*, *1 signed out · 1 done*) and the longest run's
+  time. It opens by itself while one is running or went wrong, with a live line and time per subagent, and folds
+  when they're all done; a click opens a subagent's task. The card at the bottom of the task is gone. On the
+  desktop, the web app and the phone apps.
+
 - **No more ALPHA pill in the site's header.** trywisp.dev and its docs show just *Wisp Agents* beside the logo; the
   home page still says it's in alpha under the headline.
 - **Long diffs in an answer are short now.** A file's diff in an agent's answer shows its first 18 lines under a fade
@@ -14,6 +20,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   collapses the diff to that one line. On the desktop, the web app and the phone apps.
 
 ### Fixed
+
+- **A subagent that failed no longer reads Done.** A delegated run that found its harness signed out, hit a limit,
+  was refused or got blocked showed *Done* in the task's subagents and *Finished* on its task card. It now names what
+  happened (*Signed out*, *Hit a limit*, *Refused*, *Blocked*, *Failed*), in the feed, the Team tab and the card.
 
 - **`wisp trigger add` does what the triggers guide says.** `--from`, `--no-drafts` and `--no-forks` were refused
   ("doesn't take --no-drafts"). A trigger added in a repo didn't watch it, so an issue or review trigger never

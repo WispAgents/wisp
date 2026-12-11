@@ -1,6 +1,7 @@
 // The lead's team (v1 team.js teamLiveHtml / renderSubs, F-crew-11): the crew jobs a task handed out (delegated,
 // tagged, or asked from its reply box with `@Ada`: a job whose `from` is this task), one row each in the order they went, each opening the job (a task of its own). Pure: the rows
 // from the crew's jobs and members; the pane lays them out and opens them.
+import { subagentState, type SubagentOutcome } from '@wisp/shell/pure';
 import type { SessionRow } from './types.ts';
 import './i18n/lazy.ts';
 
@@ -84,13 +85,25 @@ const handedOut = (s: SessionRow, lead: string): boolean => (s.crew?.job === 'de
 /** Whether task `lead` handed any crew job out (its Team tab shows). */
 export const hasTeam = (jobs: readonly SessionRow[], lead: string): boolean => jobs.some((s) => handedOut(s, lead));
 
+/** The Team tab's words for each way a subagent stands (`subagentState`, shared with the feed's hand-off step). */
+export const SAY: Readonly<Record<SubagentOutcome, string>> = {
+  working: 'wisp.crew.job.working',
+  asking: 'wisp.crew.job.asking',
+  signedOut: 'wisp.crew.team.signedOut',
+  limit: 'wisp.crew.team.limit',
+  refused: 'wisp.crew.team.refused',
+  failed: 'wisp.crew.team.failed',
+  stopped: 'wisp.crew.team.stopped',
+  blocked: 'wisp.crew.team.blocked',
+  partial: 'wisp.crew.team.partial',
+  done: 'wisp.crew.team.done',
+};
+
 function statusOf(s: SessionRow, say: Say): Pick<TeamRow, 'status' | 'tone' | 'live'> {
   if (s.pending) return { status: say('wisp.crew.job.starting'), tone: 'accent', live: true };
-  if (s.state === 'running') return { status: say('wisp.crew.job.working'), tone: 'accent', live: true };
-  if (s.state === 'waiting') return { status: say('wisp.crew.job.asking'), tone: 'warn', live: false };
-  if (s.status === 'error' || s.status === 'failed' || s.status === 'blocked') return { status: say('wisp.crew.team.failed'), tone: 'bad', live: false };
-  if (s.status === 'stopped') return { status: say('wisp.crew.team.stopped'), tone: 'neutral', live: false };
-  return { status: say('wisp.crew.team.done'), tone: 'good', live: false };
+  // the list row carries its summary's fields flat (status, halt, stopped): the one rule the subagents use
+  const st = subagentState(s.state, s as unknown as Readonly<Record<string, unknown>>);
+  return { status: say(SAY[st.outcome]), tone: st.tone, live: st.live };
 }
 
 /** The jobs task `lead` (its entity key or id) handed to crew members, oldest first. `here`: this wisp's peer id. */

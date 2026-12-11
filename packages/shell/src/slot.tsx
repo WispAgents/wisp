@@ -42,6 +42,8 @@ export interface Scoped {
   readonly agent?: () => string;
   /** added 2026-11-27: on `shell.task:link`, the link's URL */
   readonly href?: string;
+  /** added 2026-12-11: on `shell.turn:step`, the step */
+  readonly step?: ExtensionProps['step'];
 }
 
 export function extensionProps(ext: ResolvedExtension, client: PluginClient, s: Scoped): ExtensionProps {
@@ -54,6 +56,7 @@ export function extensionProps(ext: ResolvedExtension, client: PluginClient, s: 
     ...(s.pickAgent && { pickAgent: s.pickAgent }),
     ...(s.agent && { agent: s.agent }),
     ...(s.href !== undefined && { href: s.href }),
+    ...(s.step && { step: s.step }),
   };
 }
 
@@ -132,6 +135,19 @@ export function Slot(props: { readonly input: `${string}.${string}`; readonly la
   );
 }
 
+/** A lazy extension (Solid's lazy(): its `preload`) draws `loading` until its code is there, then itself at once. Not a
+ *  Suspense: one round, the whole area would also fall back each time anything lazy inside it loads. */
+export function Loaded(props: { readonly ext: ResolvedExtension; readonly loading: JSX.Element | undefined; readonly s: Scoped }): JSX.Element {
+  const pre = (props.ext.def.component as { preload?: () => Promise<unknown> }).preload;
+  const [ready, setReady] = createSignal(!pre || props.loading === undefined);
+  if (!ready()) void pre?.().then(() => setReady(true), () => setReady(true));
+  return (
+    <Show when={ready()} fallback={props.loading}>
+      <ExtView ext={props.ext} {...props.s} />
+    </Show>
+  );
+}
+
 /** The one extension that fills an area: the last registered (an override, or a later plugin). */
 /** `loading`: drawn while the extension's own code loads (a lazy component), so the area is never blank (ADR-0017,
  *  QA round 1 #12: the task list was empty for ~0.2–1 s after Home already showed its rows). */
@@ -141,32 +157,18 @@ export function Area(props: { readonly input: string; readonly fallback: JSX.Ele
   const last = createMemo(() => list().at(-1), undefined, { equals: sameExtension });
   return (
     <Show when={last()} keyed fallback={props.fallback}>
-      {(ext) => {
-        // a lazy component (Solid's lazy(): its `preload`) draws `loading` until its code is there, then itself at
-        // once. Not a Suspense: one round the whole area would also fall back each time anything lazy inside it loads
-        const pre = (ext.def.component as { preload?: () => Promise<unknown> }).preload;
-        const [ready, setReady] = createSignal(!pre || props.loading === undefined);
-        if (!ready()) void pre?.().then(() => setReady(true), () => setReady(true));
-        return (
-          <Show when={ready()} fallback={props.loading}>
-            <ExtView ext={ext} {...props} />
-          </Show>
-        );
-      }}
+      {(ext) => <Loaded ext={ext} loading={props.loading} s={props} />}
     </Show>
   );
 }
 
-/** The open task's links (ADR-0145): each asks `shell.task:link`'s extensions, the first whose `if` holds for its
- *  `href` draws it; none, and the kit's own anchor (or a prompt's text) stays. Read as the list changes: a plugin that
- *  registers later draws the links already on the page. */
-export function TaskLinks(props: Scoped & { readonly children: JSX.Element }): JSX.Element {
-  const list = useExtensions('shell.task:link');
+/** An input whose first extension that holds for the props draws the thing (`shell.task:link`, `shell.turn:step`):
+ *  read as the list changes, so a plugin that registers later draws what's already on the page. */
+export function useFirst(input: string): (s: Scoped) => () => ResolvedExtension | undefined {
+  const list = useExtensions(input);
   const clients = useClients();
-  const render = (href: string, fallback: () => JSX.Element): JSX.Element => {
-    // never `{ ...props }`: spreading reads `children`, which drew the whole transcript again inside each link
-    const s: Scoped = { ...(props.session && { session: props.session }), ...(props.id !== undefined && { id: props.id }), href };
-    const pick = createMemo(
+  return (s) =>
+    createMemo(
       () =>
         list().find((ext) => {
           try {
@@ -178,6 +180,16 @@ export function TaskLinks(props: Scoped & { readonly children: JSX.Element }): J
       undefined,
       { equals: sameExtension },
     );
+}
+
+/** The open task's links (ADR-0145): each asks `shell.task:link`'s extensions, the first whose `if` holds for its
+ *  `href` draws it; none, and the kit's own anchor (or a prompt's text) stays. */
+export function TaskLinks(props: Scoped & { readonly children: JSX.Element }): JSX.Element {
+  const first = useFirst('shell.task:link');
+  const render = (href: string, fallback: () => JSX.Element): JSX.Element => {
+    // never `{ ...props }`: spreading reads `children`, which drew the whole transcript again inside each link
+    const s: Scoped = { ...(props.session && { session: props.session }), ...(props.id !== undefined && { id: props.id }), href };
+    const pick = first(s);
     return (
       <Show when={pick()} keyed fallback={fallback()}>
         {(ext) => <ExtView ext={ext} {...s} />}

@@ -106,6 +106,9 @@ export const INPUTS = {
   'shell.block:stuff': 'block.stuff.acts',
   // added 2026-11-10 (additive): under each turn (its key as the id), what plugins say of it (why it stopped, held, the receipt)
   'shell.turn:foot': 'turn.foot',
+  // added 2026-12-11 (additive): a step in a turn's transcript (the turn's key as the id, the step as `step`), drawn by
+  // the first extension whose `if` holds for it (shell-task: a hand-off with its subagents); none: the shell's own step
+  'shell.turn:step': 'turn.step',
   // added 2026-11-25 (additive, ADR-0125): over each turn (its key as the id), a line before it (shell-task's harness
   // switch divider: "Switched from Claude Code (Opus) to Codex · context: summary")
   'shell.turn:head': 'turn.head',
@@ -196,6 +199,19 @@ export interface ExtensionProps<C = Record<string, unknown>> {
   agent?: () => string;
   /** added 2026-11-27 (additive, ADR-0145): on `shell.task:link`, the link's URL */
   href?: string;
+  /** added 2026-12-11 (additive): on `shell.turn:step`, the step it draws, read live */
+  step?: () => TurnStepRef;
+}
+
+/** A step of a turn's transcript, as `shell.turn:step` hands it to a plugin. */
+export interface TurnStepRef {
+  /** read, edit, run, agent, … */
+  readonly kind: string;
+  readonly label?: string;
+  /** what names it in its turn (`data-anchor`) */
+  readonly anchor: string;
+  /** a hand-off wisp wrote ("Delegated to …"): when (ms) */
+  readonly t?: number;
 }
 
 /** A task's menu in sections, from the task itself to Delete (v1 #786, design/ux.md → Task menus): what the bar

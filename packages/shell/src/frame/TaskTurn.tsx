@@ -6,6 +6,7 @@ import { Show, createMemo, getOwner, on, onCleanup, runWithOwner, untrack, type 
 import { entityKey, type EntityKey, type PeerId } from '@wisp/client';
 import { Answer, Button, RateButtons, TurnView, WhyForm, WorkingPanel, useSignal, type EnvReveal } from '@wisp/ui';
 import { Slot } from '../slot.tsx';
+import { useStepView } from '../step-view.tsx';
 import { changeFigures, duration, ticking, trailActs } from './rows-view.ts';
 import { readComments } from './comment-text.ts';
 import { turnLongTime } from './turn-clock.ts';
@@ -105,6 +106,8 @@ export function renderTaskTurn(c: TurnCtx, tr: () => TurnRow): JSX.Element {
   const count = (k: string): number => steps().filter((a) => a.kind === k).length;
   const blocks = () => b.presentation?.blocks ?? [];
   const streamSteps = createMemo(() => chatStepsOf(turn, b, turnEvents()));
+  // a step a plugin draws in its place (`shell.turn:step`): shell-task's hand-off with its subagents
+  const stepView = useStepView(entityKey(peer, turn.id));
   drawnRows.set(turn.id, streamSteps);
   onCleanup(() => drawnRows.get(turn.id) === streamSteps && drawnRows.delete(turn.id));
   const stubbed = () => isStub(b);
@@ -181,7 +184,7 @@ export function renderTaskTurn(c: TurnCtx, tr: () => TurnRow): JSX.Element {
   const liveTx = (): JSX.Element =>
     (madeTx ??= runWithOwner(owner, () => (
       <Show when={showStream() && (!chat.chatMode() || streamSteps().length > 0)}>
-        <TurnTranscript steps={streamSteps()} changes={changes()} env={env} open={open} whole={whole} here={here} status={turn.status ?? ''} chat={chat.chatMode()} quiet={chat.chatMode() && !stepsShown()} answerCtx={turnAnswerCtx} t={t} />
+        <TurnTranscript steps={streamSteps()} changes={changes()} env={env} open={open} whole={whole} here={here} status={turn.status ?? ''} chat={chat.chatMode()} quiet={chat.chatMode() && !stepsShown()} answerCtx={turnAnswerCtx} stepView={stepView} t={t} />
       </Show>
     )));
   /** the latest tool step's label, as the working line names it in Chat mode */
@@ -255,6 +258,7 @@ export function renderTaskTurn(c: TurnCtx, tr: () => TurnRow): JSX.Element {
                   chat={chat.chatMode()}
                   quiet={chat.chatMode() && !stepsShown()}
                   answerCtx={turnAnswerCtx}
+                  stepView={stepView}
                   t={t}
                 />
               </Show>
