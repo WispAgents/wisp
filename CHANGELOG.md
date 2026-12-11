@@ -7,6 +7,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- **No more ALPHA pill in the site's header.** trywisp.dev and its docs show just *Wisp Agents* beside the logo; the
+  home page still says it's in alpha under the headline.
 - **Long diffs in an answer are short now.** A file's diff in an agent's answer shows its first 18 lines under a fade
   with *Show N lines*, like a document does, and *Show less* folds it back. The chevron in the file's head
   collapses the diff to that one line. On the desktop, the web app and the phone apps.
