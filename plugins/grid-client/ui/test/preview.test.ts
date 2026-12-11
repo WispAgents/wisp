@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { boxPreviewUrl } from '../src/preview.ts';
+import { boxPreviewUrl } from '../src/box-preview.ts';
 
 const T = 'https://p{port}--ada.grid.example';
 const APP = 'https://ada.grid.example/t/1';

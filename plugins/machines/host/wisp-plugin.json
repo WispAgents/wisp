@@ -109,6 +109,12 @@
         "title": "A request to a computer's wisp"
       },
       {
+        "id": "machines.forward",
+        "title": "Opens another computer's local port here, so a sandbox task's page loads as a local one",
+        "readOnly": true,
+        "uiOnly": "the app opens it to show a task's page in its frame; an agent's page is on its own computer already"
+      },
+      {
         "id": "machines.route",
         "title": "Run a command on the computer that owns its row"
       },

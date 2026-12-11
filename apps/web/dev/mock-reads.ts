@@ -229,6 +229,7 @@ export const NOT_MOCKED: Readonly<Record<string, string>> = Object.fromEntries([
     'machines.add', 'machines.connect', 'machines.disconnect', 'machines.letIn', 'machines.remove',
     'machines.stop', 'machines.update',
   ]),
+  ...reason("a port of another computer opened on this one (ADR-0205): a real listener on the server's loopback; the mock's tasks are all its own, so no page asks", ['machines.forward']),
   ...reason('GitHub: needs gh and a real PR', ['ship.run_rerun', 'ship.run_cancel', 'ship.check_log', 'ship.fix_conflicts', 'ship.refresh', 'ship.ship', 'ship.view', 'review.maybe', 'git.clone']),
   ...reason('a real repo, language server or pty on disk: the mock git (mock-git.ts) has no files to read', [
     'history.blame', 'history.list', 'history.push', 'history.report', 'history.save', 'history.track',

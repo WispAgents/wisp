@@ -1,10 +1,14 @@
 // wisp.machines' UI: Settings → Machines (other computers over SSH, and this one reached over SSH), opening the Machines
 // dialog (also in the avatar's menu, where v1 kept #machinesBtn: never in the list's head); and the cloud computers in
 // Settings → Cloud.
-import { lazy } from 'solid-js';
+import { createSignal, lazy } from 'solid-js';
 import { defineExtension, type PluginUiDef } from '@wisp/shell';
 import { catalogue } from './i18n.ts';
 import { MACHINES_VIEW } from './view-id.ts';
+
+// The forward's code loads with the first task page, never on the first screen (ADR-0011); until it's in, the page has
+// no address here (blank), and the mapping re-runs when it lands.
+const [page, setPage] = createSignal<typeof import('./page.ts')>();
 
 const ui: PluginUiDef = {
   id: 'wisp.machines',
@@ -24,6 +28,16 @@ const ui: PluginUiDef = {
   extensions: [
     // Settings → Cloud's cloud computers (v1 .cg-list), under the account
     defineExtension({ id: 'machines.cloud', attachTo: { id: 'shell.settings:cloud' }, component: lazy(() => import('./panes/CloudComputers.tsx')) }),
+  ],
+  // another computer's task: its page opens here through a port of this wisp (ADR-0205)
+  previewAddresses: [
+    {
+      id: 'machines.forward',
+      map: (ctx) => {
+        void import('./page.ts').then(setPage);
+        return (url) => page()?.pageAddress(ctx)(url);
+      },
+    },
   ],
   catalogue,
 };

@@ -8,7 +8,7 @@
 // `wisp_preview` changes reach here through the task's row (its path, size and reloads: `ext["wisp.terminal"].preview`).
 import { Show, createEffect, createMemo, createSignal, on, onCleanup, onMount, type JSX } from 'solid-js';
 import { ownerOf, uuidv7, type EntityKey, type PluginClient } from '@wisp/client';
-import { canPopOut, popOut, useShell } from '@wisp/shell';
+import { canPopOut, onLoopback, pageAddress, popOut, useShell } from '@wisp/shell';
 import { DesignStage, DesignStart, EmptyState, Screen, Terminal, useSignal, type DesignConsoleLine, type DesignSize, type DesignTool } from '@wisp/ui';
 import { previewAttach, runInfo, runInput, runStart, type RunInfo } from './commands.ts';
 import { addressOf, listening, marksOf, nextN, pinOf, shotOf, sizeOf, stateOf, typedAddress, whereOf, type Pin } from './model.ts';
@@ -56,8 +56,11 @@ function TaskStage(props: { readonly client: PluginClient; readonly task: Entity
   const raw = useSignal(c.entities.row<unknown>('session', key));
   const view = createMemo(() => taskView(raw()));
   const preview = createMemo(() => view()?.preview ?? { seq: 0, reload: 0, go: 0 });
-  // the proxy's localhost is this computer's: off it (a wisp Grid, another computer) there's no stage (ADR-0049)
-  const here = /^(localhost|127\.\d+\.\d+\.\d+|\[::1\])$/.test(new URL(document.URL).hostname);
+  // the proxy's localhost is the task's computer's: the stage needs a window on this computer (off it, a wisp Grid,
+  // there's no stage: ADR-0049); another computer's task (a sandbox, a machine) loads through a port of this wisp
+  // forwarded there, as if it ran here (ADR-0205)
+  const here = onLoopback(document.URL);
+  const at = ownerOf(key) !== c.home ? pageAddress(shell, c.home, key) : undefined;
   // in a window of its own: the main window's Design says so, and gets the stage back when this one closes
   if (shell.solo) onCleanup(announceUndocked(String(key)));
 
@@ -72,10 +75,20 @@ function TaskStage(props: { readonly client: PluginClient; readonly task: Entity
   const [base, setBase] = createSignal(preview().path ?? '/');
   const [path, setPath] = createSignal(preview().path ?? '/');
   const shownPort = (): number | undefined => preview().attached ?? (info()?.port || undefined);
-  const src = (): string | undefined => {
+  /** where the proxy's page loads from here: `http://localhost:<proxy>`, or its forward for another computer's task
+   *  (undefined while that opens) */
+  const origin = (): string | undefined => {
     const p = info()?.proxy;
     if (!p || !here) return undefined;
-    return phase() === 'live' || preview().attached ? `http://localhost:${p}${base()}` : undefined;
+    const local = `http://localhost:${p}`;
+    if (!at) return local;
+    const f = at(`${local}/`);
+    return f ? new URL(f).origin : undefined;
+  };
+  const src = (): string | undefined => {
+    const o = origin();
+    if (!o) return undefined;
+    return phase() === 'live' || preview().attached ? `${o}${base()}` : undefined;
   };
   const screen = new Screen(100, 24);
   let es: AbortController | undefined;
@@ -196,13 +209,17 @@ function TaskStage(props: { readonly client: PluginClient; readonly task: Entity
   // the notes whose screenshot the page is still drawing, by the page's number for them
   const shooting = new Map<number, string>();
   // to the app's page only (the proxy's origin): nothing goes to a page that navigated off it
-  const post = (m: Record<string, unknown>): void => frame?.contentWindow?.postMessage({ wisp: 'design', ...m }, `http://localhost:${info()?.proxy ?? 0}`);
+  const post = (m: Record<string, unknown>): void => {
+    const o = origin();
+    if (o) frame?.contentWindow?.postMessage({ wisp: 'design', ...m }, o);
+  };
   const accent = (): string => {
     const v = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim();
     return /^#[0-9a-f]{6}$/i.test(v) ? v : '#2f5bea';
   };
   const go = (p: string): void => {
-    if (p === base() && frame) frame.src = `http://localhost:${info()?.proxy ?? 0}${p}`;
+    const o = origin();
+    if (p === base() && frame && o) frame.src = `${o}${p}`;
     setBase(p);
     setPath(p);
   };
@@ -280,9 +297,9 @@ function TaskStage(props: { readonly client: PluginClient; readonly task: Entity
         return;
       case 'console': {
         // the page loads through the proxy: its own address in the lines, as the address bar shows it
-        const proxy = info()?.proxy;
+        const o = origin();
         const port = shownPort();
-        const own = (t: string): string => (proxy && port ? t.replaceAll(`localhost:${proxy}`, `localhost:${port}`) : t);
+        const own = (t: string): string => (o && port ? t.replaceAll(new URL(o).host, `localhost:${port}`) : t);
         if (Array.isArray(d['lines']))
           setLines((cur) => [
             ...cur,
@@ -538,7 +555,11 @@ function TaskStage(props: { readonly client: PluginClient; readonly task: Entity
       server={info()?.open || phase() === 'live' || phase() === 'ended' ? output() : undefined}
       onOpen={() => {
         const p = shownPort();
-        if (p) shell.platform.openExternal(`http://localhost:${p}${path()}`);
+        if (!p) return;
+        // another computer's app: its own address forwarded here (the stage's page until that opens)
+        const local = `http://localhost:${p}${path()}`;
+        const open = at ? (at(local) ?? src()) : local;
+        if (open) shell.platform.openExternal(open);
       }}
       dock={dock()}
       // beside its task (not in a window of its own, which its Dock and the window's own close end)
