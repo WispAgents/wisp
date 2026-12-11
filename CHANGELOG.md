@@ -13,6 +13,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   when they're all done; a click opens a subagent's task. The card at the bottom of the task is gone. On the
   desktop, the web app and the phone apps.
 
+- **A task row names its project in two letters.** The small coloured dot before a task's title is now its project's
+  two letters (billing-api → BA, wisp → WI) on a square in the project's colour. A task in no project keeps the dot.
+  The same letters replace the dot everywhere a project showed one: Home, the task's head, the project picker, ⌘P,
+  ⌘K, the Projects sheet and Edit project.
+- **A task in several projects shows them all.** When a task also works in a second project's folder, its badge has
+  that project's colour stacked behind it and its tooltip names every project. The task page lists each with its
+  letters, and filtering the list (or Home) to the other project now finds the task: it only matched the project it
+  started in.
+- **Every new project gets its own colour.** Adding a project picks the colour the fewest projects have, so projects
+  no longer all start violet. Change it in the Projects sheet or in Edit project.
+- **See the subagents a task delegated.** A task that handed work to subagents shows a fork mark and how many on its
+  row. Click it to list them under the task, the ones asking you first, then the ones working, then the finished
+  ones. Click again to fold them.
 - **No more ALPHA pill in the site's header.** trywisp.dev and its docs show just *Wisp Agents* beside the logo; the
   home page still says it's in alpha under the headline.
 - **Long diffs in an answer are short now.** A file's diff in an agent's answer shows its first 18 lines under a fade
@@ -25,18 +38,43 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   was refused or got blocked showed *Done* in the task's subagents and *Finished* on its task card. It now names what
   happened (*Signed out*, *Hit a limit*, *Refused*, *Blocked*, *Failed*), in the feed, the Team tab and the card.
 
+- **A workflow's critical path no longer runs through a skipped step.** In the Debug panel's Timeline, a step that
+  was skipped could show as the end of the path (`a, b, c` where `b` never ran), depending on how quickly the run
+  recorded the skip. A skipped step now ends when its last need ended.
+
+- **Chat mode answers have a summary on the task list again.** An answer in Chat mode has no hero card, so the task
+  list showed no line under its title, and Continue on… carried no summary. The row now shows the answer's opening
+  sentence. Agents in Chat mode are also told to open with the outcome, to name the task with a topic, and to end with
+  that outcome, not a note about a background job, when they're woken after answering.
+- **A task keeps its prompt as a title only until an answer names it.** When the first answer gave no topic (it asked
+  a question first, or its agent left the topic out), the task kept the first line of your prompt as its title for
+  good. Now the first later answer with a topic names it. A title a topic already gave, or one you set, stays.
+- **Agents list what's left for you as a question.** An answer that left you something to decide or do now ends with
+  a question block, so you answer with one tap, on the phone's notification too. When an agent reads another task,
+  a run of its own scheduled CI check-ins is one line in the task's requests, not 50.
+- **Chat mode answers say how they ended.** Agents in Chat mode now give their answer a status (done, partial,
+  blocked, info). The task list and the notification show it again: a notification reads ✅, 🟡 or ⛔ instead of 📝
+  for every chat answer.
+- **Regenerate title names what you asked, and never an error.** It weighed late follow-ups like "merge when green"
+  and wisp's own CI check-ins, so tasks became "Merge PR #1393 after CI passes". It also saved a harness's sign-in
+  error as one task's title. Now it names the task after your first ask, unless the work moved on. It refuses an
+  error or a sentence as an answer, and it asks another harness when the task's own can't answer, such as when its
+  model is gone.
+- **Agents in Chat mode follow the same answer rules as in Cards.** Chat mode lost the rules about what an answer must
+  show: the next ship step, a live preview and screenshots for UI work, a checklist for a release. It also said to
+  open with a hero card and not to use one. Both modes now share the rules, with two new ones: say each thing once
+  (no "next" that repeats a button), and when you'll check CI again, say what passed and what is still running. A wisp
+  block that only names the task no longer shows as raw JSON in the middle of a chat.
 - **`wisp trigger add` does what the triggers guide says.** `--from`, `--no-drafts` and `--no-forks` were refused
   ("doesn't take --no-drafts"). A trigger added in a repo didn't watch it, so an issue or review trigger never
   polled, and the only sign was a line in the server's log. `wisp trigger add my-reviews pr.review_requested
   --reviewer me` was refused for having no prompt. Now the trigger watches the repo you add it in. A review or red-CI
   trigger with no prompt asks what the app's New trigger asks, and a review runs in Plan. `wisp trigger add --help`
   lists the flags.
-
 - **A `wisp create` setup works for your teammates.** The file it writes named the repo by this computer's project
   name, so a teammate who cloned the repo and ran `wisp apply` got "no project named …" and nothing applied. The file
   names no project now: each wisp's triggers watch the checkout the `.wisp/` folder is in. The software factory
   guide's working-hours example is fixed too (`days: [mon, tue, …]`, a list).
-
 - **Your phone sees one wisp again.** A second wisp on your computer started from a copy of its wisp folder (same
   sign-in, same computer) took turns with it on the grid. The phone's task list was sometimes empty, a follow-up you
   had sent came and went, and a finished task notified you more than once. The grid now keeps the wisp that connected

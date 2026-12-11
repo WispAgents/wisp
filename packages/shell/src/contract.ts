@@ -475,6 +475,8 @@ export interface PaletteItem {
   kbd?: string;
   /** a project's colour: the row leads with its dot instead of an icon */
   color?: string;
+  /** the project `color` stands for: its two letters in that colour instead of a dot (owner 2026-12-11) */
+  project?: string;
   /** extra words it matches */
   keywords?: string;
   /** topic words: "#auth" in the query keeps only items tagged auth */

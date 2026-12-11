@@ -104,7 +104,7 @@ function useBarProject(filter: () => string) {
     const cur = head.chips().find((c) => c.id === head.on()) ?? head.chips()[0];
     // beside the computer filter's All: All projects in full, so the two never read the same
     const label = pk?.label ?? (cur?.id === 'all' ? shell.t('shell.side.all') : (cur?.name ?? ''));
-    return { label, colors: pk ? pk.colors : cur?.color ? [cur.color] : [], need: pk?.need ?? cur?.need ?? 0, needLabel: pk?.needLabel ?? cur?.needLabel, title: pk?.tip ?? cur?.title, ariaLabel: `${label} · ${switchLabel()}` };
+    return { label, colors: pk ? pk.colors : cur?.color ? [cur.color] : [], names: pk ? pk.names : undefined, need: pk?.need ?? cur?.need ?? 0, needLabel: pk?.needLabel ?? cur?.needLabel, title: pk?.tip ?? cur?.title, ariaLabel: `${label} · ${switchLabel()}` };
   };
   return Object.assign(view, { head });
 }

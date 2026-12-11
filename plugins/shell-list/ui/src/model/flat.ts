@@ -30,6 +30,8 @@ export interface FlatOptions {
   readonly crew?: boolean | undefined;
   /** several projects picked, in the order added: each section's rows grouped by project, each group headed */
   readonly byProject?: readonly string[] | undefined;
+  /** the leads whose subagents show beneath them (their row's fork pill, owner 2026-12-11) */
+  readonly expanded?: ReadonlySet<string> | undefined;
 }
 
 /** Open by default unless folded by default; a toggle flips that. */
@@ -58,8 +60,10 @@ export function itemKey(i: Item): string {
 function rowsOf(section: SectionId, e: Entry, o: FlatOptions): Item[] {
   const out: Item[] = [{ t: 'entry', section, entry: e }];
   if (e.kind === 'group') e.runs.forEach((r, i) => out.push({ t: 'run', section, group: e.key, key: r.key, last: i === e.runs.length - 1 }));
+  // a lead unfolded: each of its subagents beneath it
+  if (e.kind === 'task' && e.subs?.length && o.expanded?.has(e.key)) for (const k of e.subs) out.push({ t: 'sub', section, lead: e.key, key: k.key });
   // a subagent opened by itself shows nested under its lead while it is open (v1 lineage.js)
-  if (o.open !== undefined && o.openLead !== undefined && holds(e, o.openLead)) out.push({ t: 'sub', section, lead: o.openLead, key: o.open });
+  else if (o.open !== undefined && o.openLead !== undefined && holds(e, o.openLead)) out.push({ t: 'sub', section, lead: o.openLead, key: o.open });
   return out;
 }
 

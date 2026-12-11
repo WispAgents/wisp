@@ -12,12 +12,15 @@
     [data-kit='item']:not([data-open]) { content-visibility: auto; contain-intrinsic-size: auto 64px; }
   }
   [data-kit='it-head'] {
-    display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; column-gap: var(--space-5); row-gap: 1px; align-items: center;
+    display: grid; grid-template-columns: var(--size-icon-lg) minmax(0, 1fr) auto; column-gap: var(--space-5); row-gap: 1px; align-items: center;
     padding: 9px var(--space-6); cursor: pointer; outline: 0; border-radius: var(--radius);
   }
   [data-kit='it-head']:focus-visible { outline: 0; }
   [data-kit='q-dot'] { grid-row: 1; width: 7px; height: 7px; border-radius: 50%; background: var(--pc); position: relative; }
   [data-kit='item'][data-done] [data-kit='q-dot'] { opacity: 0.35; }
+  /* the project's two letters in the dot's place (owner 2026-12-11) */
+  [data-kit='it-head'] > [data-kit='project-badge'] { grid-row: 1; grid-column: 1; }
+  [data-kit='item'][data-done] [data-kit='it-head'] > [data-kit='project-badge'] { opacity: 0.55; }
   [data-kit='it-title'] {
     grid-row: 1; grid-column: 2 / -1; padding-right: 36px; font-size: var(--fs-md); font-weight: 500; color: var(--ink-2);
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; outline: 0; border-radius: 5px;

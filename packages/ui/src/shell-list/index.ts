@@ -2,6 +2,8 @@
 // phone's swipe on a row.
 export { FoldHead, type FoldHeadProps } from './FoldHead.tsx';
 export { Dot, type DotProps } from './Dot.tsx';
+export { ProjectBadge, type ProjectBadgeProps } from './ProjectBadge.tsx';
+export { badgeLetters } from './badge-letters.ts';
 export { ProjectHead, type ProjectHeadProps } from './ProjectHead.tsx';
 export { Gap, type GapProps } from './Gap.tsx';
 export { RowLogo, type RowLogoProps } from './RowLogo.tsx';

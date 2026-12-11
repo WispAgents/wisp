@@ -5,6 +5,7 @@
 import { Show, type JSX } from 'solid-js';
 import { flag } from '../core/props.ts';
 import { Icon } from '../content/Icon.tsx';
+import { ProjectBadge } from '../shell-list/ProjectBadge.tsx';
 import { GoalPill, OverlapPill, RowPill, type CardStatus } from './RowPills.tsx';
 
 export { GoalPill, OverlapPill, RowPill, type CardStatus };
@@ -15,6 +16,8 @@ export interface TaskCardProps {
   readonly sub: string;
   /** the project's colour (v1 c-<colour>) */
   readonly color: string;
+  /** the project's name: its two letters in the dot's place (owner 2026-12-11); none, the dot */
+  readonly project?: string | undefined;
   readonly unread?: boolean;
   readonly open?: boolean;
   /** the row the keyboard is on */
@@ -56,7 +59,9 @@ export function TaskCard(props: TaskCardProps): JSX.Element {
     <article data-kit="item" data-part="card" data-id={props.id} data-color={props.color} data-unread={flag(props.unread)} data-open={flag(props.open)} data-selected={flag(props.selected && !props.open)} data-done={flag(props.done)}>
       {props.slots?.top}
       <div data-kit="it-head" data-part="card.head" role="button" tabindex="0" aria-current={props.open ? 'true' : undefined} onClick={() => props.onOpen?.()} onKeyDown={key}>
-        <span data-kit="q-dot" data-part="card.dot" />
+        <Show when={props.project} fallback={<span data-kit="q-dot" data-part="card.dot" />}>
+          {(name) => <ProjectBadge name={name()} part="card.dot" />}
+        </Show>
         <span data-kit="it-title" data-part="card.title" data-text="control" title={props.title}>{props.title}</span>
         <span data-kit="it-sub" data-part="card.sub" data-text="control" title={props.sub}>{props.sub}</span>
         <Show when={props.run}>

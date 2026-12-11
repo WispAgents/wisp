@@ -5,7 +5,7 @@
 
 import { routeOf, routeTip, type HarnessUiDef, type RouteSeen } from '@wisp/shell';
 import { For, Match, Show, Switch, type JSX } from 'solid-js';
-import { Dot, Face, ForKeyed, Gap, GoalPill, Icon, OverlapPill, Pill, RowButton, RowLogo, RowPill, RowRun, Text, Time, futureLabel, timeTitle } from '@wisp/ui';
+import { Dot, Face, ForKeyed, Gap, GoalPill, Icon, OverlapPill, Pill, ProjectBadge, RowButton, RowLogo, RowPill, RowRun, Text, Time, futureLabel, timeTitle } from '@wisp/ui';
 import type { EntityKey } from '@wisp/client';
 import { colorToken, type SessionRow } from '../types.ts';
 import { rowMark, type PillView, type RowView, type RunView, type SubView } from '../model/row.ts';
@@ -14,16 +14,21 @@ import { say } from './say.ts';
 import { useEnv } from './env.ts';
 import '../i18n/lazy.ts';
 
-export function Mark(props: { readonly s: SessionRow; readonly view: RowView; readonly name: string }): JSX.Element {
+export function Mark(props: { readonly s: SessionRow; readonly view: RowView; readonly name: string; /** a subagent under its lead: its harness's logo */ readonly sub?: boolean }): JSX.Element {
   const env = useEnv();
   const m = (): RowView['mark'] => props.view.mark;
   const member = (): CrewFace | undefined => (props.s.crew && m().kind === 'agent' ? crewFaceOf(env.crewMembers(), props.s) : undefined);
-  // fast path (~99% of rows): normal agent dot rendered directly without mounting a 4-branch <Switch>
+  // the project as two letters in its colour (owner 2026-12-11: in place of the dot); a task in no project keeps the dot
+  const project = (): string | undefined => props.s.projectName || props.s.project || undefined;
+  // fast path (~99% of rows): normal agent mark rendered directly without mounting a 4-branch <Switch>
   return (
     <Show
-      when={m().kind === 'agent' && !member()}
+      when={m().kind === 'agent' && !member() && !props.sub}
       fallback={
         <Switch>
+          <Match when={props.sub && !member()}>
+            <HarnessMark s={props.s} />
+          </Match>
           <Match when={member()}>
             {(f) => (
               <Face
@@ -46,13 +51,27 @@ export function Mark(props: { readonly s: SessionRow; readonly view: RowView; re
         </Switch>
       }
     >
-      <Dot
-        size="md"
-        color={props.s.state === 'waiting' ? undefined : colorToken(props.s.project ? props.s.color : undefined)}
-        tone={props.s.state === 'waiting' ? 'warn' : undefined}
-        live={props.s.state === 'waiting' || (m().kind === 'agent' && (m() as { readonly live: boolean }).live)}
-        part={'list.row.mark card.dot' as `${string}.${string}`}
-      />
+      <Show
+        when={project()}
+        fallback={
+          <Dot
+            size="md"
+            color={props.s.state === 'waiting' ? undefined : colorToken(undefined)}
+            tone={props.s.state === 'waiting' ? 'warn' : undefined}
+            live={props.s.state === 'waiting' || (m().kind === 'agent' && (m() as { readonly live: boolean }).live)}
+            part={'list.row.mark card.dot' as `${string}.${string}`}
+          />
+        }
+      >
+        {(name) => (
+          <ProjectBadge
+            name={name()}
+            color={colorToken(props.s.color)}
+            also={props.s.places?.slice(1).map((p) => ({ name: p.name, color: colorToken(p.color) }))}
+            part={'list.row.mark card.dot' as `${string}.${string}`}
+          />
+        )}
+      </Show>
     </Show>
   );
 }
@@ -278,3 +297,4 @@ function SlotActions(props: { readonly k: EntityKey; readonly view: RowView; rea
     </>
   );
 }
+

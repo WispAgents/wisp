@@ -158,7 +158,7 @@ export function useHeadChips(filter: () => string) {
     const need = chips()
       .filter((c) => ids.includes(c.id))
       .reduce((n, c) => n + c.need, 0);
-    return { colors: picked.map((p) => p.color || 'slate'), label: pickLabel(picked, shell.t), tip: picked.map((p) => p.name).join('\n'), need, needLabel: needLabel(need) };
+    return { colors: picked.map((p) => p.color || 'slate'), names: picked.map((p) => p.name), label: pickLabel(picked, shell.t), tip: picked.map((p) => p.name).join('\n'), need, needLabel: needLabel(need) };
   });
   const on = (): string => pickIds()[0] ?? 'all';
   return { chips, pick, pickIds, on, reorder, projects };

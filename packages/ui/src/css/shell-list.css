@@ -17,6 +17,21 @@
   [data-kit='dot'][data-size='project'] { width: 7px; height: 7px; } /* v1 .p-dot: a project's dot in ⌘K and menus */
   [data-kit='dot'][data-size='md'] { width: var(--size-dot-lg); height: var(--size-dot-lg); }
   [data-kit='dot'][data-live] { animation: kit-pulse 1.6s ease-in-out infinite; }
+  /* a project as two letters on a soft square in its colour, in place of v1's dot (owner 2026-12-11) */
+  [data-kit='project-badge'] {
+    --k-pc: var(--k-pb, var(--pc, var(--pc-slate)));
+    flex: none; display: inline-grid; place-items: center; width: var(--size-icon-lg); height: var(--size-icon-lg); border-radius: var(--radius-sm);
+    background: color-mix(in srgb, var(--k-pc) 18%, transparent); box-shadow: inset 0 0 0 var(--size-hairline) color-mix(in srgb, var(--k-pc) 40%, transparent);
+    color: color-mix(in srgb, var(--k-pc) 75%, var(--ink)); font-size: 9px; font-weight: var(--fw-semibold); letter-spacing: 0.02em; line-height: 1;
+    user-select: none; font-variant-numeric: tabular-nums; font-style: normal;
+  }
+  [data-kit='project-badge'][data-size='xs'] { width: 14px; height: 14px; font-size: 7.5px; border-radius: calc(var(--radius-sm) - 1px); }
+  [data-kit='project-badge'][data-size='sm'] { width: 16px; height: 16px; font-size: 8px; }
+  [data-kit='project-badge'][data-size='lg'] { width: 22px; height: 22px; font-size: 10px; }
+  /* a task in several projects: theirs peek out behind it, up and right, like a stack of cards (owner 2026-12-11) */
+  [data-kit='project-badge'][data-stack] {
+    box-shadow: inset 0 0 0 var(--size-hairline) color-mix(in srgb, var(--k-pc) 40%, transparent), 3px -3px 0 -1px color-mix(in srgb, var(--k-pb2) 60%, var(--surface)), 5px -5px 0 -2px color-mix(in srgb, var(--k-pb3, transparent) 45%, transparent);
+  }
 
   [data-kit='gap'] { flex: none; display: inline-block; width: var(--size-control-sm); height: var(--size-control-sm); visibility: hidden; }
   [data-kit='gap'][data-size='xs'] { width: var(--size-control-xs); height: var(--size-control-xs); }

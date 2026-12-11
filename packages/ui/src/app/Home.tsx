@@ -9,6 +9,8 @@ import { flag } from '../core/props.ts';
 import { useOpenWithin } from '../core/open-within.ts';
 import { ForKeyed } from '../core/keyed.tsx';
 import { Icon } from '../content/Icon.tsx';
+import { ProjectBadge } from '../shell-list/ProjectBadge.tsx';
+import type { ProjectColor } from '@wisp/tokens';
 import { PromptSuggestList, dropHandlers } from '../composer/PromptSuggest.tsx';
 import { shouldSendOnKey, type SendShortcut } from '../composer/send-shortcut.ts';
 import { suggestKeyDown, type PromptSuggest } from '../composer/suggest-keys.ts';
@@ -607,6 +609,10 @@ export interface NextRow {
   readonly id: string;
   readonly title: string;
   readonly color: string;
+  /** its project's name: its two letters in the dot's place (owner 2026-12-11); none, the dot */
+  readonly project?: string;
+  /** the other projects it also works in, stacked behind its badge */
+  readonly also?: readonly { readonly name: string; readonly color: string }[];
   readonly state?: string;
   /** the status's tone, for its colour (good, accent, warn, bad…) */
   readonly tone?: string;
@@ -641,7 +647,9 @@ export function NextList(props: {
         <ForKeyed each={props.rows}>
           {(r) => (
             <button type="button" data-kit="sh-task" data-color={r().color} data-id={r().id} onClick={() => props.onOpen(r().id)}>
-              <span data-kit="q-dot" />
+              <Show when={r().project} fallback={<span data-kit="q-dot" />}>
+                {(name) => <ProjectBadge name={name()} also={r().also?.map((a) => ({ name: a.name, color: `pc-${a.color}` as ProjectColor }))} part="split.next.project" />}
+              </Show>
               <span data-kit="sh-main">
                 <span data-kit="sh-t" data-text="control" title={r().title}>
                   {r().title}
