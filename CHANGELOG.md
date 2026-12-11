@@ -7,6 +7,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- **Design mode always has a way out, and Update is a small icon.** The stage's own bar ends with ✕ (Leave Design),
+  so closing never depends on the narrow chat column's head having room under the window buttons and the sidebar's
+  bar. The top bar's Update button is now an accent icon; the version is in its tooltip.
 - **Subagents show where they were handed off.** When an agent delegates, the *Handed off to …* step in its feed
   carries the subagents: their faces, a count by outcome (*1 working*, *1 signed out · 1 done*) and the longest run's
   time. It opens by itself while one is running or went wrong, with a live line and time per subagent, and folds

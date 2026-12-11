@@ -103,7 +103,8 @@ export interface IconButtonProps extends ButtonBase {
   readonly icon: IconName;
   /** Required: an icon-only button needs a name (aria-label and title). */
   readonly label: string;
-  readonly variant?: 'ghost' | 'secondary' | 'primary';
+  /** accent: the accent's tint (the Update button). Additive (2026-12-11). */
+  readonly variant?: 'ghost' | 'secondary' | 'primary' | 'accent';
   readonly tone?: 'good' | 'bad' | undefined;
   /** xs only: v1's `.ghost.xs.icon-btn`, a ghost button's 6px sides around a 16px icon (32×24), beside xs text buttons */
   readonly wide?: boolean;
