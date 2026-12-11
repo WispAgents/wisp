@@ -1,6 +1,7 @@
 // The mic's state (dictate.ts's lazy half, ADR-0209): what the button shows (idle, listening with its clock, cleaning,
 // the words as said), the press, and the listening itself (dictate-run.ts). Fetched as the mic first shows (only where
 // voice is on), so the first screen carries dictate.ts's few lines alone (budget, ADR-0011).
+import '../i18n/lazy.ts';
 import { createComponent, createSignal, onCleanup } from 'solid-js';
 import { VoiceButton, VoiceWave, type VoicePhase, type VoiceProps } from '@wisp/ui';
 import type { ShellContext } from '../contract.ts';
