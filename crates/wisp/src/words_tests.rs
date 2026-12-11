@@ -1716,3 +1716,18 @@ fn reply_with_a_mistyped_id_and_a_dashdash_is_refused() {
     let x = p(&["reply", "to", "the", "thread", "about", "2024"]);
     assert!(not_a_task(&x.words, x.literal, &plugins).is_none());
 }
+
+/// Docs QA 2026-12-11: the triggers guide's `wisp trigger add … --from trusted --no-drafts --no-forks` was refused
+/// ("doesn't take --no-drafts") though `trigger_cli::read` takes each. Every flag it reads passes wisp's own check, and
+/// `wisp trigger add --help` (the usage a refused flag prints too) lists them.
+#[test]
+fn every_flag_trigger_add_reads_is_one_wisp_lets_through_and_its_help_lists() {
+    let read = crate::trigger_cli::VALUED.iter().map(|(f, _)| *f).chain(crate::trigger_cli::OTHER);
+    for f in read {
+        assert!(TRIGGER.contains(&f) || GLOBAL_FLAGS.contains(&f), "{f}: trigger_cli reads it, wisp refuses it");
+        assert!(f == "--json" || usage("trigger").contains(f), "{f}: not in wisp trigger's usage\n{}", usage("trigger"));
+    }
+    let argv: Vec<String> =
+        ["trigger", "add", "small", "pr.created", "--from", "trusted", "--no-drafts", "--no-forks"].map(String::from).to_vec();
+    assert_eq!(stray_flag("trigger", TRIGGER, &argv), None);
+}

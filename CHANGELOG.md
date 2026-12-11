@@ -38,6 +38,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   open with a hero card and not to use one. Both modes now share the rules, with two new ones: say each thing once
   (no "next" that repeats a button), and when you'll check CI again, say what passed and what is still running. A wisp
   block that only names the task no longer shows as raw JSON in the middle of a chat.
+- **`wisp trigger add` does what the triggers guide says.** `--from`, `--no-drafts` and `--no-forks` were refused
+  ("doesn't take --no-drafts"). A trigger added in a repo didn't watch it, so an issue or review trigger never
+  polled, and the only sign was a line in the server's log. `wisp trigger add my-reviews pr.review_requested
+  --reviewer me` was refused for having no prompt. Now the trigger watches the repo you add it in. A review or red-CI
+  trigger with no prompt asks what the app's New trigger asks, and a review runs in Plan. `wisp trigger add --help`
+  lists the flags.
 - **A `wisp create` setup works for your teammates.** The file it writes named the repo by this computer's project
   name, so a teammate who cloned the repo and ran `wisp apply` got "no project named …" and nothing applied. The file
   names no project now: each wisp's triggers watch the checkout the `.wisp/` folder is in. The software factory
