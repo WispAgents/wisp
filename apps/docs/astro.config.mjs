@@ -54,9 +54,8 @@ export default defineConfig({
       editLink: { baseUrl: 'https://github.com/WispAgents/wisp/edit/main/docs/site/' },
       lastUpdated: true,
       customCss: ['./src/styles/wisp.css'],
-      // the alpha badge beside the title, and SEO head enhancements (404 noindex, JSON-LD, Twitter meta)
+      // SEO head enhancements (404 noindex, JSON-LD, Twitter meta)
       components: {
-        SiteTitle: './src/components/SiteTitle.astro',
         Head: './src/components/Head.astro',
       },
       sidebar: [

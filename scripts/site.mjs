@@ -476,7 +476,6 @@ ${head}</head>
 <header class="nav">
   <div class="wrap nav-in">
     <a class="brand" href="/" aria-label="Wisp Agents, home">${MARK}Wisp Agents</a>
-    <span class="alpha" title="Wisp Agents is in alpha: expect rough edges">alpha</span>
     <nav class="links" aria-label="Main">
       ${NAV.map(([t, h, c]) => `<a${c ? ` class="${c}"` : ''} href="${h}"${p === h || (h !== '/' && h.length > 1 && p.startsWith(h) && h !== DOCS_URL) ? ' aria-current="page"' : ''}>${t}</a>`).join('\n      ')}
     </nav>
