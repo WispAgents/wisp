@@ -6,7 +6,8 @@
 //!
 //! The rewrite: the command in a `{ … }` group, so a `cd` in it still carries to the next command; an EXIT trap shows
 //! the output through `wisp hook offload-show`, so an `exit` in it still shows it, with the command's own status. Not
-//! for background commands (`run_in_background`, a trailing `&`, `nohup`, `disown`): they print as they go.
+//! for background commands (`run_in_background`, a trailing `&`, `nohup`, `disown`): they print as they go. A task
+//! folder the shell may not write (a sandbox) falls back to the temp folder, so the command still runs.
 
 use std::fmt::Write as _;
 
@@ -47,6 +48,10 @@ pub fn wrap(command: &str, dir: &str, wisp: &str, min: usize) -> Option<String> 
         [
             MARK.to_owned(),
             format!("__wisp_d={}; __wisp_w={}; mkdir -p \"$__wisp_d\" 2>/dev/null; __wisp_f=\"$__wisp_d/out-$(date +%s)-$$-${{RANDOM:-0}}.txt\"", sh(&d), sh(wisp)),
+            // a folder the shell can't write (Plan's read-only sandbox keeps $HOME, and so wisp's home, read-only): the
+            // temp folder, which every sandbox leaves writable; else the redirect below fails and the command never runs.
+            // In a subshell: a failed redirect on `:` would end a POSIX sh
+            "if ! ( : > \"$__wisp_f\" ) 2>/dev/null; then __wisp_d=\"${TMPDIR:-/tmp}/wisp-out-${__wisp_d##*/}\"; mkdir -p \"$__wisp_d\" 2>/dev/null; __wisp_f=\"$__wisp_d/${__wisp_f##*/}\"; fi".to_owned(),
             // fds 8 and 9 keep where output went: an exit inside the group runs the trap still redirected
             "exec 8>&1 9>&2".to_owned(),
             format!("trap '__wisp_s=$?; {{ \"$__wisp_w\" hook offload-show \"$__wisp_f\" {min} || cat \"$__wisp_f\"; }} >&8 2>&9; exit ${{__wisp_e:-$__wisp_s}}' EXIT"),

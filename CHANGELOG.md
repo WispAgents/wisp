@@ -12,6 +12,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   TestFlight and the Android app through Google Play, both by an emailed link as before. On a phone, trywisp.dev now
   leads with that phone's own app.
 
+### Fixed
+
+- **Shell commands run in Plan mode again.** In Plan mode (a factory's spec station runs in it) every shell command
+  Claude Code ran failed before it started ("no such file or directory: …/threads/out/…"): wisp sends long command
+  output to a file in its own folder, which Plan's read-only sandbox may not write. That file now goes to the temp
+  folder when wisp's folder can't be written, and the command runs.
+
 ## [1.0.0-alpha.37] - 2026-12-11
 
 ### Added
