@@ -13,6 +13,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A workflow's critical path no longer runs through a skipped step.** In the Debug panel's Timeline, a step that
+  was skipped could show as the end of the path (`a, b, c` where `b` never ran), depending on how quickly the run
+  recorded the skip. A skipped step now ends when its last need ended.
 - **Your phone sees one wisp again.** A second wisp on your computer started from a copy of its wisp folder (same
   sign-in, same computer) took turns with it on the grid. The phone's task list was sometimes empty, a follow-up you
   had sent came and went, and a finished task notified you more than once. The grid now keeps the wisp that connected

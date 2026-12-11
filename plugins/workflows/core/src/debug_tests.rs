@@ -150,7 +150,7 @@ fn the_timeline_finds_the_critical_path_and_the_waits() {
     assert_eq!(t["totalMs"], json!(10_000));
 }
 
-/// CI flake (a_runs_trace_answers_why_inspect_timeline_export_and_a_rerun): a skipped step was dated by its trace
+/// CI flake (`a_runs_trace_answers_why_inspect_timeline_export_and_a_rerun`): a skipped step was dated by its trace
 /// entry, which the run loop may write well after its need ended. Then it "ended" last and the critical path ran
 /// through it (`a, b, c`); dated by its need's end, it ties with `a` and the step that ran wins (`a, c`).
 #[test]
