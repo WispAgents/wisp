@@ -820,6 +820,14 @@ export const COMMANDS: Record<string, CommandFn> = {
   // the harnesses the picker offers (runtime.agents' AgentOffer): three set up, the rest registered but not on this
   // machine, so the trigger form's runner picker and New task's show and can be measured
   'runtime.agents': () => ({ ops: [], result: agentsNow() }),
+  // a one-off harness run (the mic's cleaning, ADR-0209): the words between <said> tags, fillers out, a capital and a stop
+  'runtime.quick': (a) => {
+    const args = obj(a);
+    const said = /<said>([\s\S]*)<\/said>/.exec(str(args, 'prompt'))?.[1] ?? '';
+    const words = said.replace(/\b(um|uh)\b,?\s*/gi, '').replace(/\s+/g, ' ').trim();
+    const text = words ? `${words[0]?.toUpperCase() ?? ''}${words.slice(1)}${/[.!?]$/.test(words) ? '' : '.'}` : '';
+    return { ops: [], result: { text, agent: str(args, 'agent') || 'claude', model: str(args, 'model') || 'haiku' } };
+  },
   // Vendor down's Move (ADR-0168): each stuck task on `agent` turns running on the target, its `stuck` gone, as the
   // runtime's one Continue on… follow-up per task does; one not stuck there is skipped with why
   'runtime.moveStuck': (a, ctx) => {

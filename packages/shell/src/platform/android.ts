@@ -19,11 +19,14 @@ export function androidDictation(w: PlatformWindow): Dictation | undefined {
     const fn = cur;
     if (!fn || !d.state) return;
     if (d.state === 'partial' || d.state === 'final') fn({ state: d.state, text: d.text ?? '' });
+    // SpeechRecognizer's loudness, 0..1 (Dictation.java scales it): the composer's wave (ADR-0209)
+    else if (d.state === 'level') fn({ state: 'level', level: Number(d.text) });
     else if (d.state === 'error') fn({ state: 'error', error: (d.error || 'failed') as never, ...(d.text ? { text: d.text } : {}) });
     else if (d.state === 'listening' || d.state === 'end') fn({ state: d.state });
     if (d.state === 'end' || d.state === 'error') cur = undefined;
   });
   return {
+    native: true,
     start(onEvent) {
       if (cur) {
         cur({ state: 'end' }); // the box that was listening lets go
@@ -81,7 +84,8 @@ export function androidPlatform(w: PlatformWindow): Platform {
     openInApp: (url) => (inApp ? void inApp({ url }).catch(() => cap.openInApp(url)) : cap.openInApp(url)),
     // an older app has no camera handler: its attach button stays the file picker
     camera: w.wispAndroid?.camera?.() === true,
-    ...(dictation && { dictation }),
+    // the WebView's own Web Speech API answers nothing on Android: the app's recognizer or none
+    dictation,
     ...(saveFile && { saveFile }),
   };
 }

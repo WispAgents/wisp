@@ -40,6 +40,8 @@ export {
 } from './Home.tsx';
 export { foldTail, tailFold, type FoldExtras, type FoldInput } from './launcher-fold.ts';
 export { LauncherSetup, type LauncherSetupProps } from './LauncherSetup.tsx';
+export type { VoicePhase, VoiceProps, VoiceSlot } from './voice.ts';
+export { VoiceButton, VoiceWave } from './VoiceLive.tsx';
 export { TeamCopies, TeamCrew, TeamFields, TeamLead, TeamPop, TeamRow, TeamSave, TeamWhere, type TeamPlaceLook, type TeamPopProps, type TeamVote } from './TeamPop.tsx';
 export {
   OverlapNote,

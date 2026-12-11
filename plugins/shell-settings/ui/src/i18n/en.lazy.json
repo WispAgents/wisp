@@ -176,5 +176,12 @@
   "shell-settings.harness.model": "Default model",
   "shell-settings.harness.effort": "Thinking level",
   "shell-settings.harness.mode": "Mode",
-  "shell-settings.harness.stop": "Where automations stop"
+  "shell-settings.harness.stop": "Where automations stop",
+  "shell-settings.voice": "Voice",
+  "shell-settings.voice.hint": "A mic left of Send in every prompt box: speak, press stop, and what you said is cleaned and typed in. Nothing is sent until you press Send",
+  "shell-settings.voice.none": "This browser has no speech recognizer. Use Chrome, Edge or Safari, or the wisp app",
+  "shell-settings.voice.clean": "Cleaned by",
+  "shell-settings.voice.clean.hint": "Adds punctuation, drops filler words and false starts, and fixes misheard code names. It runs on your own harness and its sign-in, outside any task",
+  "shell-settings.voice.clean.auto": "Automatic: the fastest signed-in harness",
+  "shell-settings.voice.clean.off": "Off: the words as heard"
 }

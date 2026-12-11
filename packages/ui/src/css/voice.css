@@ -1,0 +1,42 @@
+/* The composer's voice (ADR-0209, look A): the mic's states, the wave over the text and the note beside the mic. Off
+   the first screen: loads with VoiceLive.tsx, which VoiceMic fetches as the mic first shows (only where voice is on). */
+@layer kit {
+  [data-kit='icon-btn'][data-voice] { position: relative; }
+  /* listening: a red stop (the mic's quiet accent was for the phone's live words; here the box is the wave) */
+  /* over the phone app's quiet "on" (app-home.css [data-part~='composer.mic'][data-on]) */
+  [data-kit='icon-btn'][data-on][data-voice='listening'][data-part~='composer.mic'],
+  [data-kit='icon-btn'][data-on][data-voice='listening'][data-part~='launcher.mic'],
+  [data-kit='icon-btn'][data-on][data-voice='listening'][data-part~='composer.mic']:hover,
+  [data-kit='icon-btn'][data-on][data-voice='listening'][data-part~='launcher.mic']:hover { color: var(--on-accent); background: var(--bad); }
+  [data-kit='icon-btn'][data-voice='cleaning'] { color: var(--muted); background: transparent; cursor: progress; }
+  [data-kit='spinner'][data-in='voice'] { width: var(--size-icon-sm); height: var(--size-icon-sm); }
+
+  /* the text keeps its place and caret under the wave */
+  [data-kit='mn-wrap'][data-voice] { position: relative; }
+  /* the text, and the suggested follow-up behind the caret, keep their place under the wave */
+  [data-kit='mn-wrap'][data-voice] > textarea,
+  [data-kit='mn-wrap'][data-voice] > [data-kit='reply-ghost'] { visibility: hidden; }
+  [data-kit='voice-wave'] {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    color: var(--ink);
+    pointer-events: none;
+    -webkit-mask-image: linear-gradient(90deg, transparent, currentColor 25%);
+    mask-image: linear-gradient(90deg, transparent, currentColor 25%);
+  }
+
+  [data-kit='voice-note'] { flex: none; color: var(--muted); font-size: var(--fs-sm); white-space: nowrap; padding: 0 var(--space-1); }
+  [data-kit='voice-note'][data-clock] { font-variant-numeric: tabular-nums; }
+  [data-kit='voice-raw'] {
+    flex: none;
+    height: 30px;
+    padding: 0 var(--space-2);
+    border-radius: var(--radius-control);
+    color: var(--muted);
+    font-size: var(--fs-sm);
+    white-space: nowrap;
+  }
+  [data-kit='voice-raw']:hover, [data-kit='voice-raw']:focus-visible { color: var(--ink); background: var(--bg-2); outline: 0; }
+}

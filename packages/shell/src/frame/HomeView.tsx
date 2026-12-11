@@ -840,8 +840,8 @@ export function HomeView(props: { readonly onBack?: () => void }): JSX.Element {
       }
     },
   };
-  // the phone app's mic (v1 dictate.js): none elsewhere
-  const mic = useMic(shell, { text, set: (v) => (setText(v), menu.typed(v), ask(v)), el: () => input });
+  // the mic left of Send (v1 dictate.js, ADR-0209): the words cleaned by a harness on the computer it starts on
+  const mic = useMic(shell, { text, set: (v) => (setText(v), menu.typed(v), ask(v)), el: () => input, peer: () => target(), part: 'launcher' });
   const tool = (id: string, part: string, icon: LauncherTool['icon'], label: string, title: string, more: Partial<LauncherTool> = {}): LauncherTool => ({ id, part, icon, label, title, ...more });
   const view = (id: string): void => shell.navigate({ t: 'openView', id: id as never, params: null as Json });
   // Add a computer…: on a phone, the Computers tab's own Add sheet (the phone's computers; the desktop's Machines page
@@ -1239,6 +1239,7 @@ export function HomeView(props: { readonly onBack?: () => void }): JSX.Element {
           warmIt();
         }}
         onSend={send}
+        voice={mic()}
         onKey={onKey}
         sendShortcut={sendShortcutOf(setting('settings.sendShortcut'))}
         firstRun={firstRun()}
@@ -1258,7 +1259,6 @@ export function HomeView(props: { readonly onBack?: () => void }): JSX.Element {
         runner={runnerNow()}
         lead={desk() ? [plus()] : firstRunTools(firstRun(), 'lead', [
           tool('attach', 'launcher.attach', 'clip', t('shell.home.attach'), t('shell.home.attach'), { act: attachAct(shell, attach, picking()) }),
-          ...(mic ? [tool('mic', 'launcher.mic', 'mic', mic.label(), mic.label(), { on: mic.on(), act: { onClick: mic.toggle } })] : []),
           whereTool(),
         ])}
         mid={desk() ? [] : firstRunTools(firstRun(), 'mid', [

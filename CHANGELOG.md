@@ -15,6 +15,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   it all in a bug report. The TUI shows the summary under the first prompt and the whole of it on **c**;
   `wisp show <id>` prints the summary and `wisp show <id> --context` the whole of it (`--json` as stored). Off by
   default.
+- **Voice in the prompt box.** Turn on Settings → General → Voice and a mic sits left of Send in New task and every
+  reply box (Chrome, Edge, Safari, the desktop and phone apps). Press it and speak: the box turns into a live wave.
+  Press stop and what you said is cleaned by your own harness on its fastest model (punctuation in, "um" and false
+  starts out, misheard file names put right), then typed where the caret was. Nothing is sent until you press Send,
+  and "Use what I said" puts back the words as heard. Settings → Voice → Cleaned by picks the harness, or turns
+  cleaning off. The Android app's mic works the same way now (ADR-0209).
 
 ### Changed
 

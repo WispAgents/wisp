@@ -111,25 +111,6 @@ export function ReplyAttach(q: { readonly box: BoxProps }): JSX.Element {
   );
 }
 
-/** The phone app's mic (v1 dictate.js). */
-export function ReplyMic(q: { readonly box: BoxProps }): JSX.Element {
-  const props = q.box;
-  return (
-    <Show when={props.mic}>
-      {(m) => (
-        <WithAct
-          act={m().act}
-          render={(trigger) => (
-            <button type="button" {...trigger()} data-kit="icon-btn" data-part="composer.mic" data-on={flag(m().on)} aria-pressed={m().on} title={m().label} aria-label={m().label}>
-              <Icon name="mic" />
-            </button>
-          )}
-        />
-      )}
-    </Show>
-  );
-}
-
 /** The mode, and a channel's cap after it (F-chan-10) with Lift. */
 export function ReplyMode(q: { readonly box: BoxProps }): JSX.Element {
   const props = q.box;

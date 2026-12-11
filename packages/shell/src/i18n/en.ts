@@ -60,8 +60,6 @@ export const SHELL_STRINGS = {
   'shell.attach.photo': 'Take photo',
   'shell.attach.video': 'Record video',
   'shell.attach.files': 'Choose files',
-  'shell.mic.start': 'Dictate',
-  'shell.mic.stop': 'Stop dictating',
   'shell.toast.locked': 'The theme is set by {by}. Turn it off in Settings → Plugins to change it.',
   'shell.toast.update': 'A new version of wisp is ready.',
   'shell.toast.reload': 'Reload',

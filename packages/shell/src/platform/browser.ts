@@ -2,6 +2,7 @@
 // navigator.vibrate and the Clipboard API. Each is feature-detected, so Safari, Firefox and an
 // insecure origin (http://laptop.local) answer 'unsupported' instead of throwing.
 
+import { webDictation } from './speech.ts';
 import { decodeNav, encodeNav, type Target } from '@wisp/client';
 import type { Haptic, Permission, Platform, PlatformWindow, Shown } from './types.ts';
 import { webSafeArea, webWindowLayout } from './web.ts';
@@ -59,6 +60,7 @@ export function browserPlatform(w: PlatformWindow): Platform {
   });
 
   const platform: Platform = {
+    dictation: webDictation(w),
     kind: 'browser',
     mobile: coarse && narrow,
     phone: false,
