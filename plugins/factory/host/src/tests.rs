@@ -171,3 +171,19 @@ fn a_deleted_station_task_fails_and_a_passing_error_looks_again() {
     assert_eq!(gone.text, "its task was deleted");
     assert_eq!(drive::unread("s1", &WireError::unavailable("busy")), None);
 }
+
+/// The checks station's default when the project names no test command: the folder's package.json `test` script, run
+/// with the package manager its lock file names (a real run said "no commands" for one that had it).
+#[tokio::test]
+async fn a_folders_package_json_test_script_is_the_checks_default() {
+    let dir = std::env::temp_dir().join(format!("wisp-factory-pkg-test-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let cwd = dir.display().to_string();
+    assert_eq!(drive::package_test_in(&cwd).await, None, "no package.json");
+    std::fs::write(dir.join("package.json"), r#"{"scripts":{"test":"node --test test/"}}"#).unwrap();
+    assert_eq!(drive::package_test_in(&cwd).await.as_deref(), Some("npm test"));
+    std::fs::write(dir.join("pnpm-lock.yaml"), "").unwrap();
+    assert_eq!(drive::package_test_in(&cwd).await.as_deref(), Some("pnpm test"));
+    let _ = std::fs::remove_dir_all(&dir);
+}

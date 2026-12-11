@@ -59,7 +59,8 @@ async fn report(ctx: &Ctx, call: &Call, id: &str, m: &Run, input: &Value) {
     }
 }
 
-/// The project's own test command for a folder (the checks station's default), '' when none.
+/// The checks station's default for a folder: the project's own test command, else its package.json `test` script;
+/// '' when neither.
 async fn project_test(ctx: &Ctx, call: &Call, cwd: &str) -> String {
     let a = wisp_resources_api::ExportArgs { kinds: vec!["project".into()], include: Vec::new() };
     let Ok(projects) = ctx.run::<wisp_resources_api::Export>(call, a).await else { return String::new() };
@@ -72,7 +73,23 @@ async fn project_test(ctx: &Ctx, call: &Call, cwd: &str) -> String {
             best = Some((path.len(), test.to_owned()));
         }
     }
-    best.map(|(_, t)| t).unwrap_or_default()
+    if let Some((_, t)) = best {
+        return t;
+    }
+    package_test_in(cwd).await.unwrap_or_default()
+}
+
+/// The folder's package.json `test` script, as its package manager runs it (the default when the project names none).
+pub(crate) async fn package_test_in(cwd: &str) -> Option<String> {
+    let dir = std::path::Path::new(cwd);
+    let pkg = tokio::fs::read_to_string(dir.join("package.json")).await.ok()?;
+    let mut locks = Vec::new();
+    for f in ["pnpm-lock.yaml", "yarn.lock", "bun.lockb", "bun.lock"] {
+        if tokio::fs::try_exists(dir.join(f)).await.unwrap_or(false) {
+            locks.push(f);
+        }
+    }
+    wisp_factory_core::package_test(Some(&pkg), &|f| locks.contains(&f))
 }
 
 /// The parent's queued prompt (it was made held) goes: the run's own task never runs an agent.

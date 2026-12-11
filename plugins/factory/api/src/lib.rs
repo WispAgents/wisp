@@ -77,7 +77,7 @@ pub struct BuildStation {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ChecksStation {
-    /// each `sh -c` in the build's folder (none: the project's own `test` command)
+    /// each `sh -c` in the build's folder (none: the project's own `test` command, else package.json's `test` script)
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub run: Vec<String>,
     /// minutes each may run (default 10)

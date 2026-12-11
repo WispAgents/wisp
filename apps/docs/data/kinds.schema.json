@@ -780,7 +780,7 @@
       "description": "The gate that is code: commands run in the build's folder, in order; one that exits non-zero fails it.",
       "properties": {
         "run": {
-          "description": "each `sh -c` in the build's folder (none: the project's own `test` command)",
+          "description": "each `sh -c` in the build's folder (none: the project's own `test` command, else package.json's `test` script)",
           "items": {
             "type": "string"
           },

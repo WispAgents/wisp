@@ -38,7 +38,7 @@ pub struct Input {
     /// the task's worktree pick (None: the default, a worktree in a project)
     pub worktree: Option<bool>,
     pub goal: Option<Goal>,
-    /// the project's own test command ('' : none)
+    /// the project's own test command, else its package.json `test` script ([`package_test`]); '' : none
     pub test: String,
     /// an agent's token started it (ADR-0114 rule 7): stations at most at its mode, never a merge by itself
     pub by_agent: bool,
@@ -453,6 +453,28 @@ pub struct Run {
     pub view: RunView,
 }
 
+/// The checks station's command when the project names none: package.json's own `test` script, run with the package
+/// manager its lock file names. None when there's no script, or it's npm init's placeholder (it only fails).
+#[must_use]
+pub fn package_test(package_json: Option<&str>, lock: &dyn Fn(&str) -> bool) -> Option<String> {
+    let pkg: Value = serde_json::from_str(package_json?).ok()?;
+    let script = pkg.get("scripts")?.get("test")?.as_str()?.trim();
+    if script.is_empty() || script.contains("Error: no test specified") {
+        return None;
+    }
+    let pm = if lock("pnpm-lock.yaml") {
+        "pnpm"
+    } else if lock("yarn.lock") {
+        "yarn"
+    } else if lock("bun.lockb") || lock("bun.lock") {
+        "bun"
+    } else {
+        "npm"
+    };
+    // `bun test` is bun's own runner, not the script: `bun run test` is
+    Some(if pm == "bun" { "bun run test".into() } else { format!("{pm} test") })
+}
+
 impl Run {
     pub fn new(input: Input) -> Self {
         let (_, max, _) = input.spec.loop_rule();
@@ -737,7 +759,12 @@ impl Run {
             if c.run.is_empty() { [self.input.test.clone()].into_iter().filter(|t| !t.trim().is_empty()).collect() } else { c.run };
         if commands.is_empty() {
             self.set("checks", StationState::Skipped);
-            self.out("checks", "nothing to run".into(), Value::Null, "no commands: give checks.run, or the project a test command");
+            self.out(
+                "checks",
+                "nothing to run".into(),
+                Value::Null,
+                "no commands: give checks.run, the project a test command, or package.json a test script",
+            );
             self.chosen = ok.first().copied();
             return self.review();
         }
