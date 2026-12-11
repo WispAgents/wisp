@@ -79,10 +79,29 @@ export type DictationEvent =
   | { readonly state: 'listening' }
   | { readonly state: 'partial' | 'final'; readonly text: string }
   | { readonly state: 'error'; readonly error: DictationError; readonly text?: string }
+  /** the mic's loudness, 0..1, many times a second while listening (the composer's wave, ADR-0209); additive */
+  | { readonly state: 'level'; readonly level: number }
   | { readonly state: 'end' };
 
-/** Speech to text (the Android app's SpeechRecognizer). One listens at a time. */
+/** The part of the Web Speech API's SpeechRecognition the browser's dictation uses (speech-run.ts). */
+export interface SpeechRec {
+  continuous: boolean;
+  interimResults: boolean;
+  lang: string;
+  onstart: (() => void) | null;
+  onresult: ((e: { readonly results: ArrayLike<ArrayLike<{ readonly transcript: string }>> }) => void) | null;
+  onerror: ((e: { readonly error: string }) => void) | null;
+  onend: (() => void) | null;
+  start(): void;
+  stop(): void;
+}
+export type SpeechCtor = new () => SpeechRec;
+
+/** Speech to text (the Android app's SpeechRecognizer; a page's Web Speech API, ADR-0209). One listens at a time. */
 export interface Dictation {
+  /** the app's own recognizer (the Android app's): its mic shows without Settings' Voice (v1), and its errors name the
+   *  phone. Additive (2026-12-11). */
+  readonly native?: boolean;
   /** starts listening; the returned function stops it (the final result still comes, then `end`) */
   start(onEvent: (e: DictationEvent) => void): () => void;
 }
@@ -144,7 +163,8 @@ export interface Platform {
   /** added 2026-11-13 (additive): the attach button offers Take photo and Record video (the Android app's camera
    * handler, Capture.java). Absent or false: the file picker, as in a browser. */
   readonly camera?: boolean;
-  /** added 2026-11-13 (additive): a mic beside the prompt types what you say (the Android app). Absent: no mic. */
+  /** added 2026-11-13 (additive): a mic beside the prompt types what you say (the Android app; since ADR-0209 also a
+   * browser's or WebView's Web Speech API). Absent: no mic. */
   readonly dictation?: Dictation;
   /** added 2026-12-05 (additive): saves a file at `url` to the device, where the page's `<a download>` can't (the
    * Android app's WebView opens the file in place of the app). Resolves with where it went ("Pictures/wisp"; empty
@@ -204,6 +224,11 @@ export interface PlatformWindow {
   readonly Capacitor?: CapacitorGlobal;
   /** the Android app's page bridge (MainActivity's `wispAndroid`): an older app lacks some of it */
   readonly wispAndroid?: AndroidBridge;
+  /** the Web Speech API (ADR-0209): Chrome and Safari name it with WebKit's prefix */
+  readonly SpeechRecognition?: SpeechCtor;
+  readonly webkitSpeechRecognition?: SpeechCtor;
+  readonly AudioContext?: typeof AudioContext;
+  readonly webkitAudioContext?: typeof AudioContext;
 }
 
 /** The part of MainActivity's `window.wispAndroid` the platform reads (each method may be missing). */

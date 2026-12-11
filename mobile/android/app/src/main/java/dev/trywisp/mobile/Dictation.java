@@ -12,7 +12,8 @@ import java.util.function.BiConsumer;
  * The composer's mic (web/js/features/dictate.js): Android's SpeechRecognizer, its partial results
  * streamed to the page as they come. wisp's page is served from the computer, where Capacitor's
  * bridge isn't injected, so MainActivity's `wispAndroid` starts and stops it and the answers go back
- * as `wisp-dictation` events: { state: listening | partial | final | end | error, text, error }.
+ * as `wisp-dictation` events: { state: listening | partial | final | level | end | error, text, error }
+ * (`level`'s text is the loudness in dB).
  * Everything here runs on the main thread (SpeechRecognizer's rule).
  */
 final class Dictation {
@@ -75,7 +76,14 @@ final class Dictation {
     private final class Listener implements RecognitionListener {
         @Override public void onReadyForSpeech(Bundle params) { emit.accept("listening", new String[] {"", ""}); }
         @Override public void onBeginningOfSpeech() {}
-        @Override public void onRmsChanged(float rmsdB) {}
+        // the composer's wave (ADR-0209): the loudness, at most 25 times a second (each one is a page script)
+        private long lastLevel;
+        @Override public void onRmsChanged(float rmsdB) {
+            long now = android.os.SystemClock.uptimeMillis();
+            if (now - lastLevel < 40) return;
+            lastLevel = now;
+            emit.accept("level", new String[] {Float.toString(rmsdB), ""});
+        }
         @Override public void onBufferReceived(byte[] buffer) {}
         @Override public void onEndOfSpeech() {}
         @Override public void onEvent(int eventType, Bundle params) {}

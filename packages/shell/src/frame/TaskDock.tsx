@@ -157,7 +157,7 @@ export function TaskDock(props: { readonly p: TaskPage; readonly s: () => Sessio
         inputRef={setInput}
         attach={t('shell.home.attach')}
         attachAct={attachAct(shell, attach, picking())}
-        mic={mic ? { label: mic.label(), on: mic.on(), act: { onClick: mic.toggle } } : undefined}
+        voice={mic()}
         mode={{
           label: t(`shell.mode.${mode()}`),
           title: t('shell.home.fullAutoTitle'),

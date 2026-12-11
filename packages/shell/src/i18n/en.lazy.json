@@ -703,5 +703,17 @@
   "shell.toast.undo": "Undo",
   "shell.when.noFilesReply": "Files and review comments can't wait to be sent later yet: remove them, or send now.",
   "shell.cmd.feedback": "Send feedback…",
-  "shell.done.working": "Still working — stop it first or let it finish."
+  "shell.done.working": "Still working — stop it first or let it finish.",
+  "shell.mic.denied.web": "wisp needs the microphone to dictate. Allow it when the browser asks, then press the mic again.",
+  "shell.mic.blocked.web": "The microphone is blocked for this page. Allow it in the browser’s site settings (or the system’s privacy settings), then press the mic again.",
+  "shell.mic.network.web": "Dictation needs a connection here: this browser’s speech service is online. Try again once you’re connected.",
+  "shell.mic.busy.web": "The speech service is busy. Try again in a moment.",
+  "shell.mic.audio.web": "No microphone could be used. Check that one is plugged in and allowed.",
+  "shell.mic.unclean": "The harness didn’t answer with your words cleaned, so they’re in the box as heard.",
+  "shell.mic.cleanFailed": "Couldn’t clean what you said ({why}); it’s in the box as heard.",
+  "shell.mic.keepRaw": "Cleaning: press to keep what you said as heard",
+  "shell.mic.cleaning": "Cleaning with {by}",
+  "shell.mic.raw": "Use what I said",
+  "shell.mic.rawTitle": "Put back the words as you said them, before cleaning",
+  "shell.mic.cleaningAny": "Cleaning…"
 }

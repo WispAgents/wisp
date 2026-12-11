@@ -98,6 +98,66 @@ function Review(props: { readonly client: PluginClient }): JSX.Element {
   return <SelectSetting part="settings.review" title={t('shell-settings.review')} description={t('shell-settings.review.hint')} source={review} locked={locked} items={items()} />;
 }
 
+/** runtime.agents' answer, as much of it as Voice's Cleaned by needs */
+interface VoiceOffer {
+  readonly id: string;
+  readonly name: string;
+  readonly available: boolean;
+  readonly signedIn?: boolean | null;
+  readonly models: readonly { readonly id: string; readonly label: string }[];
+}
+const agentsOf = defineCommand<{ peer: string }, VoiceOffer[]>({ id: 'runtime.agents', owner: (a) => a.peer, wire: () => ({}), optimistic: 'none', pending: 'the harness list' });
+
+/** Cleaned by: automatic (the first signed-in harness on its fastest model), off, or a harness and model that's here. */
+export function voiceChoices(offers: readonly VoiceOffer[], picked: string): SelectOption[] {
+  const items: SelectOption[] = [
+    { value: '', label: t('shell-settings.voice.clean.auto') },
+    { value: 'off', label: t('shell-settings.voice.clean.off') },
+  ];
+  for (const o of offers.filter((x) => x.available && x.signedIn !== false))
+    for (const m of o.models) items.push({ value: m.id ? `${o.id}:${m.id}` : o.id, label: `${o.name} · ${m.label}` });
+  if (picked && !items.some((i) => i.value === picked)) items.push({ value: picked, label: picked });
+  return items;
+}
+
+/** Voice (ADR-0209): the mic left of Send, this device's; and who cleans what was said. Where the page can't hear
+ *  (no speech recognizer: Firefox), the switch says so and stays off. The Android app always has its mic (v1). */
+function Voice(props: { readonly client: PluginClient }): JSX.Element {
+  const shell = useShell();
+  const can = shell.platform.dictation !== undefined;
+  // the app's own recognizer (the Android app's): its mic always shows (v1), so only Cleaned by is asked
+  const native = shell.platform.dictation?.native === true;
+  const voiceOn = useSignal(shell.client.settings.get('shell.voice'));
+  const cleanBy = useSignal(shell.client.settings.get('shell.voice.cleanBy'));
+  const on = (): boolean => native || voiceOn() === true;
+  const by = (): string => String(cleanBy() ?? '');
+  const [offers] = createResource(on, () => props.client.run(agentsOf, { peer: props.client.home }).catch(() => [] as VoiceOffer[]));
+  return (
+    <>
+      <Show when={!native}>
+        <SwitchSetting
+          part="settings.voice"
+          title={t('shell-settings.voice')}
+          description={t(can ? 'shell-settings.voice.hint' : 'shell-settings.voice.none')}
+          source={{ value: () => can && voiceOn() === true, set: (v: boolean) => void shell.client.settings.set('shell.voice', v).catch(() => undefined), key: 'shell.voice' }}
+          locked={locked}
+          {...(!can && { disabled: true })}
+        />
+      </Show>
+      <Show when={can && on()}>
+        <SelectSetting
+          part="settings.voiceClean"
+          title={t('shell-settings.voice.clean')}
+          description={t('shell-settings.voice.clean.hint')}
+          source={{ value: by, set: (v: string) => void shell.client.settings.set('shell.voice.cleanBy', v).catch(() => undefined), key: 'shell.voice.cleanBy' }}
+          locked={locked}
+          items={voiceChoices(offers() ?? [], by())}
+        />
+      </Show>
+    </>
+  );
+}
+
 /** Merge risk (wisp.risk, ADR-0143): off by default; Another harness, or one that's here, judges each open PR. */
 function Risk(props: { readonly client: PluginClient }): JSX.Element {
   const risk = text(fromRow(props.client, KEYS.risk), 'off');
@@ -159,6 +219,9 @@ export default function General(props: { readonly client: PluginClient }): JSX.E
           />
         </Show>
         <OnOffRow client={props.client} k={KEYS.crewTint} dflt title="shell-settings.crew-tint" hint="shell-settings.crew-tint.hint" />
+      </SettingsGroup>
+      <SettingsGroup part="settings.general.voice">
+        <Voice client={props.client} />
       </SettingsGroup>
       {/* what other plugins put at the end of General (wisp.update's Updates row, as v1 had it here) */}
       <Slot input="shell.settings:general" layout="contents" />
