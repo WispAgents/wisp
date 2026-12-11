@@ -150,6 +150,33 @@ fn the_timeline_finds_the_critical_path_and_the_waits() {
     assert_eq!(t["totalMs"], json!(10_000));
 }
 
+/// CI flake (a_runs_trace_answers_why_inspect_timeline_export_and_a_rerun): a skipped step was dated by its trace
+/// entry, which the run loop may write well after its need ended. Then it "ended" last and the critical path ran
+/// through it (`a, b, c`); dated by its need's end, it ties with `a` and the step that ran wins (`a, c`).
+#[test]
+fn a_skip_written_late_still_ends_when_its_need_did() {
+    let mut b = step("fix", &["a"]);
+    b.when = "${{ tasks.a.output.failed > 0 }}".into();
+    let spec = WorkflowSpec {
+        tasks: [("a".to_owned(), step("test it", &[])), ("b".to_owned(), b), ("c".to_owned(), step("report", &["a", "b"]))].into(),
+        ..WorkflowSpec::default()
+    };
+    let mut run = drive(spec, |_| (true, json!({ "failed": 0 })));
+    let t = timeline(&run, &run.trace, 0, None);
+    assert_eq!(t["criticalPath"], json!(["a", "c"]), "{t}");
+    // the same run with b's skip written 2 s late, as the run loop got to it
+    let mut trace = run.trace.clone();
+    for e in trace.iter_mut().filter(|e| e.node == "b") {
+        e.at += 2_000;
+    }
+    run.trace.clone_from(&trace);
+    let t = timeline(&run, &trace, 0, None);
+    assert_eq!(t["criticalPath"], json!(["a", "c"]), "{t}");
+    let c = t["steps"].as_array().unwrap().iter().find(|s| s["id"] == "c").unwrap();
+    let a = t["steps"].as_array().unwrap().iter().find(|s| s["id"] == "a").unwrap();
+    assert_eq!(c["readyAt"], a["endedAt"], "c was ready when a ended: {t}");
+}
+
 #[test]
 fn a_replay_says_what_an_edited_workflow_would_do_with_the_recorded_outputs() {
     let run = drive(release(), |n| match n {
