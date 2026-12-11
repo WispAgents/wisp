@@ -2,7 +2,7 @@
   "wispPlugin": 1,
   "id": "wisp.sandbox-vercel",
   "name": "Vercel sandboxes",
-  "version": "1.0.0-alpha.36",
+  "version": "1.0.0-alpha.37",
   "api": "^1",
   "description": "wisp.sandbox-vercel: sandboxes on Vercel Sandbox in your own Vercel team, with your own access token, a sandbox.provider for wisp.sandbox (ADR-0192 §6.3). Each sandbox is a Firecracker microVM that runs this wisp's own version, started with nothing secret.",
   "server": {
