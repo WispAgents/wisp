@@ -2,6 +2,7 @@
 // Copy as text. Pure: the words come from `t`, so it's tested without a page. Loaded with the dialog.
 import type { ContextPart, ContextPanelProps, ContextRow, ContextSection } from '@wisp/ui';
 import { tokens as small, type ContextItem, type T, type TurnContext } from './context-chip.ts';
+import '../i18n/lazy.ts';
 
 export { contextOf } from './context-chip.ts';
 
