@@ -219,3 +219,19 @@ fn every_crew_name_a_preset_writes_fits_for_any_repo_name() {
     assert_ne!(crew_prefix("my-very-long-service-a"), crew_prefix("my-very-long-service-b"));
     assert_eq!(crew_prefix("my-very-long-service-a").len(), 15);
 }
+
+/// Docs QA 2026-12-11: `project: "repo"` (this wisp's name for the repo) went in the committed file, so a teammate's
+/// `wisp apply` refused it ("no project named repo"). In a repo's own `.wisp/` no trigger names a project (apply gives
+/// it the repo it's in); on a hub, whose folder isn't the repo, each still does.
+#[test]
+fn a_repo_preset_names_no_project_and_a_hub_preset_does() {
+    for p in all() {
+        let here = p.for_repo().render(&defaults(&p)).unwrap_or_else(|e| panic!("{e}"));
+        assert!(!here.contains("project:") && !here.contains("my repo\""), "{}: {here}", p.name);
+        formula::documents(&here, formula::Format::Yaml).unwrap_or_else(|e| panic!("{}: {e}\n{here}", p.name));
+        let on_hub = p.render(&defaults(&p)).unwrap_or_else(|e| panic!("{e}"));
+        if p.template.contains("<<project>>") {
+            assert!(on_hub.contains("project: \"my repo\""), "{}: {on_hub}", p.name);
+        }
+    }
+}
