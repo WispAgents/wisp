@@ -154,3 +154,40 @@ describe('<Diff>', () => {
     expect(host.textContent).toContain('<script>alert(1)</script>');
   });
 });
+
+describe('Diff peek and collapse', () => {
+  const long = (n: number): string =>
+    ['diff --git a/big.rs b/big.rs', 'new file mode 100644', '--- /dev/null', '+++ b/big.rs', `@@ -0,0 +1,${n} @@`, ...Array.from({ length: n }, (_, i) => `+line ${i + 1}`)].join('\n');
+  const rowsIn = (host: HTMLElement): number => host.querySelectorAll('[data-kit="diff-line"]').length;
+
+  test('a long file shows its first rows and opens with Show all, then folds back with Show less', () => {
+    const host = mount(() => <Diff diff={long(60)} peek={10} />);
+    expect(rowsIn(host)).toBe(9); // the hunk row counts against peek
+    const more = host.querySelector<HTMLButtonElement>('[data-kit="diff-more"]');
+    expect(more?.textContent).toBe('Show 60 lines');
+    more?.click();
+    expect(rowsIn(host)).toBe(60);
+    expect(host.querySelector('[data-kit="diff-more"]')).toBeNull();
+    const less = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Show less');
+    less?.click();
+    expect(rowsIn(host)).toBe(9);
+  });
+
+  test('a file only a few rows past peek shows whole', () => {
+    const host = mount(() => <Diff diff={long(14)} peek={10} />);
+    expect(rowsIn(host)).toBe(14);
+    expect(host.querySelector('[data-kit="diff-more"]')).toBeNull();
+  });
+
+  test('a peeked big file skips the lazy fold, and the head chevron folds the file', () => {
+    const host = mount(() => <Diff diff={long(500)} peek={10} lazyLines={400} collapsible />);
+    expect(rowsIn(host)).toBe(9);
+    const chevron = host.querySelector<HTMLButtonElement>('[data-kit="diff-head"] [aria-expanded]');
+    expect(chevron?.getAttribute('aria-expanded')).toBe('true');
+    chevron?.click();
+    expect(rowsIn(host)).toBe(0);
+    expect(chevron?.getAttribute('aria-expanded')).toBe('false');
+    chevron?.click();
+    expect(rowsIn(host)).toBe(9);
+  });
+});
