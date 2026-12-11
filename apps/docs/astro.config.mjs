@@ -57,6 +57,7 @@ export default defineConfig({
       // SEO head enhancements (404 noindex, JSON-LD, Twitter meta)
       components: {
         Head: './src/components/Head.astro',
+        SiteTitle: './src/components/SiteTitle.astro',
       },
       sidebar: [
         { label: 'Get started', items: pages('start') },
