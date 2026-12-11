@@ -79,7 +79,7 @@ triggers:
     rate: 5/h
 ```
 
-`when: { days: mon tue wed thu fri, hours: "9-18" }` keeps a trigger to working hours; `approval: true` makes a job
+`when: { days: [mon, tue, wed, thu, fri], hours: "9-18" }` keeps a trigger to working hours; `approval: true` makes a job
 wait for your yes before it starts.
 
 ## 4. Goals: done means done

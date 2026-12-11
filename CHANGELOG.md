@@ -15,6 +15,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A `wisp create` setup works for your teammates.** The file it writes named the repo by this computer's project
+  name, so a teammate who cloned the repo and ran `wisp apply` got "no project named …" and nothing applied. The file
+  names no project now: each wisp's triggers watch the checkout the `.wisp/` folder is in. The software factory
+  guide's working-hours example is fixed too (`days: [mon, tue, …]`, a list).
+
 - **Your phone sees one wisp again.** A second wisp on your computer started from a copy of its wisp folder (same
   sign-in, same computer) took turns with it on the grid. The phone's task list was sometimes empty, a follow-up you
   had sent came and went, and a finished task notified you more than once. The grid now keeps the wisp that connected
