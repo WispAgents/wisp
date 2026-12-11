@@ -37,6 +37,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **A subagent that failed no longer reads Done.** A delegated run that found its harness signed out, hit a limit,
   was refused or got blocked showed *Done* in the task's subagents and *Finished* on its task card. It now names what
   happened (*Signed out*, *Hit a limit*, *Refused*, *Blocked*, *Failed*), in the feed, the Team tab and the card.
+- **Fix conflicts works right after a turn ends.** Clicking it the moment the agent finished could say "Could not
+  start the fix: try again in a moment", because wisp still counted the task as working. It now checks, as Ship does.
 
 - **A workflow's critical path no longer runs through a skipped step.** In the Debug panel's Timeline, a step that
   was skipped could show as the end of the path (`a, b, c` where `b` never ran), depending on how quickly the run
