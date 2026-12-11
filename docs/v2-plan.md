@@ -660,6 +660,10 @@ turn. When a screen or feature contradicts one, that's a bug: fix it toward the 
   `?window=side`, kit `DesignStage`/`SoloPane`/`HeadButton`/`StuffBlockAct`. Checked in the real app with a real Claude
   agent: the agent's card, the pins, the notes with screenshots, the agent's edit, the pins turning green, the
   console, Undock and Dock, light and dark
+- [x] Undock a task (12-12, ADR-0211): *Open in › New window* / *Main window* (`shell.row.window`, `shell.row.dock`),
+  `undockTask`, `?window=task` (`ShellContext.taskWindow`: the frame without rail and list), `keepWindowFlag`,
+  `ClientOptions.savePlace`, ⇧W (`frame/task-window.ts`), a row dragged out of the window (kit `withDragOut`, shell-list
+  `rowReorderAttrs`); tests `packages/shell/test/undock-task.test.ts`, `packages/ui/test/drag-out.test.ts`
 - [ ] Continuous QA rounds by fresh low-context agents → `docs/qa/bugs.md` → one fix per coder
 
 ## 5. Waiting for the lead right now

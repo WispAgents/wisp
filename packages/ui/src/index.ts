@@ -4,6 +4,7 @@ export { type CssVars, type KitProps, type Labelled, type NoStyling, type PartNa
 export { KitProvider, KIT_STRINGS, englishT, type KitString, type Translate } from './core/i18n.tsx';
 export { useDerived, useSignal, type Readable, type Subscribable } from './core/signal.ts';
 export { reorderable, reordered, type OnReorder, type ReorderAttrs } from './core/reorder.ts';
+export { endedOutside, withDragOut, type DragEnd, type WindowBox } from './core/drag-out.ts';
 export { ForKeyed } from './core/keyed.tsx';
 export { afterNextPaint, useAfterPaint, useProgressive } from './core/paint.ts';
 export * from './layout/index.ts';

@@ -683,6 +683,7 @@
   "shell.key.later": "Save for later / unsave",
   "shell.key.rename": "Rename",
   "shell.key.openIn": "Open in the task’s harness",
+  "shell.key.window": "Open the task in its own window (again: back to the main window)",
   "shell.key.shell": "Shell in the task’s folder",
   "shell.key.pr": "Review the PR in the side panel",
   "shell.key.changes": "Changes",

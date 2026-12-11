@@ -7,7 +7,7 @@
 import { render } from 'solid-js/web';
 import type { JSX } from 'solid-js';
 import { computed, effect, signal, untracked, type Client, type PeerId, type PluginClient, type Readable } from '@wisp/client';
-import { soloWindow } from './frame/solo.ts';
+import { onTaskDocked, soloWindow, taskWindow } from './frame/solo.ts';
 import { afterFirstScreen as afterFirstScreenKit, fileSaver, firstScreenDrawn, GestureHostProvider, KitProvider, KIT_STRINGS, loadPlatformStyles, pageTransition, setMotion, type KitString, type Toaster } from '@wisp/ui';
 import type { ComputerGroup, PluginUiDef, PromptBox, SendHold, SendHoldAsk, SettingsPaneDef, ShellApi, ShellContext } from './contract.ts';
 import { namespaceOf } from './define.ts';
@@ -257,6 +257,8 @@ export function createShell(o: ShellOptions): Shell {
     return m.kind === 'task' ? m.id : undefined;
   });
 
+  // ADR-0211: a task window's Dock opens its task here (a main window: neither a task's nor a pane's own window)
+  if (!soloWindow() && !taskWindow()) self.scope.add(onTaskDocked((id) => client.nav.navigate({ t: 'openTask', id: id as never })));
   const context: ShellContext = {
     client,
     nav,
@@ -266,6 +268,8 @@ export function createShell(o: ShellOptions): Shell {
     platform,
     // ADR-0182: a side pane in a window of its own (Design mode undocked): the same page, drawing that pane alone
     solo: soloWindow(),
+    // ADR-0211: a task in a window of its own (Undock): the same page, the task without the rail and the list
+    ...(taskWindow() && { taskWindow: true }),
     ...(o.tasksReady && { tasksReady: o.tasksReady }),
     ...(o.computerGroups && { computerGroups: o.computerGroups }),
     theme: { pref: theme.pref, resolved: theme.resolved, set: theme.set },

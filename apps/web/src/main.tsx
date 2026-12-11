@@ -6,7 +6,7 @@
 import '@wisp/ui/styles';
 import { createSignal } from 'solid-js';
 import { browserHistory, computed, createClient, defineCommand, effect, httpTransport, indexedDBPersist, peerId, untracked, uuidv7, type PeerConfig, type PeerId } from '@wisp/client';
-import { browserPlatform, commandErrorToast, createShell, loadPlatform, loadRemoteUiDefs, platformKind, type Platform, type RemoteUi } from '@wisp/shell';
+import { browserPlatform, commandErrorToast, createShell, keepWindow, loadPlatform, ownWindow, loadRemoteUiDefs, platformKind, type Platform, type RemoteUi } from '@wisp/shell';
 import { createToaster, preloadControls } from '@wisp/ui';
 import { shellSettingsUi } from '@wisp-plugin/shell-settings-ui';
 import { inFront, startNotifier } from '@wisp-plugin/shell-home-ui';
@@ -42,7 +42,9 @@ function start(platform: Platform): void {
     home,
     width: window.innerWidth,
     persist: indexedDBPersist(indexedDB, IDBKeyRange),
-    history: browserHistory(window),
+    history: keepWindow(browserHistory(window)),
+    // a task's or a pane's own window: `/` in the main window comes back where that one was, not here (ADR-0211)
+    savePlace: !ownWindow(),
     dev: import.meta.env.DEV,
     onError: commandErrorToast(toaster),
   });

@@ -40,7 +40,7 @@ const PLACE: readonly (readonly [string, Slot])[] = [
   ['open', 'go'], ['details', 'go'], ['transcript', 'go'], ['changes', 'go'], ['x:shell.row.changes', 'go'], ['x:wisp.ship.rowReview', 'go'],
   ['shell', 'go'], ['x:shell.row.shell', 'go'], ['ship', 'go'], ['done', 'go'], ['next-task', 'go'], ['previous-task', 'go'],
   ['rerun', 'run'], ['x:shell.row.rerun', 'run'], ['fork', 'run'], ['x:shell.row.fork', 'run'],
-  ['openIn', 'openin'], ['x:shell.row.editor', 'openin'],
+  ['openIn', 'openin'], ['x:shell.row.window', 'openin'], ['x:shell.row.dock', 'openin'], ['x:shell.row.editor', 'openin'],
   ['rename', 'mark'], ['retitle', 'mark'], ['pin', 'mark'], ['read', 'mark'], ['later', 'mark'],
   ['x:shell.row.side', 'options'], ['x:wisp.crew.rowCrew', 'options'], ['x:wisp.automations.rowRecipe', 'options'], ['x:wisp.threads.menu', 'options'],
   ['compact', 'options'], ['x:wisp.ship.rowShip', 'options'], ['x:wisp.ship.rowMerge', 'options'], ['lean', 'options'],

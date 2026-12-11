@@ -159,11 +159,11 @@ export function buildEnv(shell: ShellContext, client: PluginClient): ListEnv {
     askRename: (key) => key && client.navigate({ t: 'openOverlay', overlay: { kind: 'dialog', id: 'shell.rename' as never, params: { id: key } } }),
     askDelete: (key) => askDelete(() => key),
     reorderMod,
-    rowReorder: (section, orderId) => {
+    rowReorder: (section, orderId, task) => {
       const m = reorderMod();
-      if (!m || !section) return undefined;
+      if (!m || (!section && !task)) return undefined;
       void orderable();
-      return m.rowReorderAttrs(env, section, orderId);
+      return m.rowReorderAttrs(env, section, orderId, task);
     },
     act,
     swipeAct,

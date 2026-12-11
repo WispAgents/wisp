@@ -154,7 +154,8 @@ function Body(props: { readonly k: EntityKey; readonly s: SessionRow; readonly s
           </>
         )
       }
-      reorder={props.nested ? undefined : env.rowReorder?.(props.section, props.s.id)}
+      // dragged out of the window, the task opens in a window of its own (ADR-0211); a sub-row's too
+      reorder={props.nested ? env.rowReorder?.(undefined, props.s.id, props.k) : env.rowReorder?.(props.section, props.s.id, props.k)}
       quick={props.nested === 'sub' ? 0 : quickCount(view())}
       slots={!env.swipes && props.nested !== 'sub'}
       oneLine={knownOneLine()}

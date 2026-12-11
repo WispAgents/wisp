@@ -39,6 +39,9 @@ export interface ClientOptions {
   persist?: Persist;
   timers?: Timers;
   history?: HistoryAdapter;
+  /** false: this window never saves its place as the one `/` comes back to (a task's or a pane's own window, ADR-0211:
+   *  the main window reopens where it was, not on the task undocked). Additive (2026-12-12); default true. */
+  savePlace?: boolean;
   dev?: boolean;
   warn?: Warn;
   /** a command was refused: show the toast */
@@ -182,6 +185,7 @@ export function createClient(o: ClientOptions): Client {
     return value === undefined ? Promise.resolve() : persist.write([{ ns: 'nav', key: 'last', value }]).catch(() => {});
   };
   const saveNav = (url: string): void => {
+    if (o.savePlace === false) return;
     const first = navToSave === undefined;
     navToSave = url;
     if (first) scope.timeout(0, () => void writeNav());

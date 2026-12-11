@@ -203,6 +203,10 @@ export const SHELL_STRINGS = {
   'shell.more.copyResume': 'Copy resume command',
   'shell.more.copiedResume': 'Copied resume command',
   'shell.more.editor': 'Open project in editor',
+  // Open in › (ADR-0211): the task in a window of its own, and back
+  'shell.more.newWindow': 'New window',
+  'shell.more.mainWindow': 'Main window',
+  'shell.more.newWindowFailed': "Couldn't open a window: allow pop-ups for wisp",
   'shell.more.copiedPath': 'Copied path {path}',
   'shell.row.fork': 'Fork…',
   'shell.row.side': 'Side discussion…',
