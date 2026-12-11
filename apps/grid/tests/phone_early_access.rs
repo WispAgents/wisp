@@ -227,7 +227,7 @@ async fn asking_for_the_iphone_emails_the_testflight_link_once_and_both_phones_g
     let m = mails(&seen);
     assert_eq!(m.len(), 1);
     assert_eq!(m[0]["to"], json!(["eve@x.dev"]));
-    assert_eq!(m[0]["subject"], "Your early access to wisp for iPhone");
+    assert_eq!(m[0]["subject"], "Your wisp app for iPhone");
     assert!(m[0]["text"].as_str().unwrap().contains(TESTFLIGHT));
     // nobody is added anywhere for the iPhone: no Google call
     assert!(!seen.lock().unwrap().iter().any(|(l, _)| l.contains("/v1/groups")));
@@ -243,7 +243,7 @@ async fn asking_for_the_iphone_emails_the_testflight_link_once_and_both_phones_g
     );
     let m = mails(&seen);
     assert_eq!(m.len(), 2);
-    assert_eq!(m[1]["subject"], "Your early access to wisp for Android");
+    assert_eq!(m[1]["subject"], "Your wisp app for Android");
     // Android's list is its own
     assert_eq!(g.grid.early.as_ref().unwrap().rows().unwrap().len(), 1);
     assert_eq!(g.grid.early_ios.as_ref().unwrap().rows().unwrap(), [("eve@x.dev".to_owned(), "sent".to_owned(), 0, None)]);

@@ -144,9 +144,9 @@ When you ask for the phone app with **Get the app** on the site, or from inside 
 app), your email address (and the phone you picked: iPhone, Android or both) goes to wisp Cloud
 (`grid.trywisp.dev`, in Germany).
 
-- **iPhone (early access):** we use it for one thing, to send you one email with the app's TestFlight link. Joining
+- **iPhone:** we use it for one thing, to send you one email with the app's TestFlight link. Joining
   in TestFlight is between you and Apple, under Apple's own policy.
-- **Android (early access):** wisp Cloud adds the address to the app's testers group (a Google Group, through
+- **Android:** wisp Cloud adds the address to the app's testers group (a Google Group, through
   Google's Cloud Identity API), because that's how Google Play lets testers in, and sends you one email with the
   opt-in link through our mail provider (Mailgun). Google and Mailgun get the address for that and nothing else.
 

@@ -69,7 +69,7 @@
     <div class="card"><h3>Your sign-ins</h3><p>Sign in to Claude Code, Codex and the others on your cloud instance, with your own plans. Secrets are encrypted.</p></div>
     <div class="card"><h3>Share</h3><p>Share a task, a setup or a crew member with a link, with the access you choose.</p></div>
     <div class="card"><h3>Run your own Grid</h3><p>The same service on your own server for your team: <code>wisp grid serve</code>, with sign-in through GitHub or Google. <a href="/docs/guides/run/machines/">How</a>.</p></div>
-    <div class="card"><h3>From your phone</h3><p>Open your grid address on your phone and add it to your Home Screen. The iPhone and Android apps are <a href="/app.html#phone">in early access</a>.</p></div>
+    <div class="card"><h3>From your phone</h3><p>Open your grid address on your phone and add it to your Home Screen. Or get <a href="/app.html#phone">the iPhone and Android apps</a>.</p></div>
   </div>
   <section aria-labelledby="how-h" style="padding-top:56px">
     <h2 id="how-h">Get started</h2>
@@ -206,8 +206,8 @@ wisp &quot;nightly dependency check&quot; --on cloud</code></pre></div>
   d.querySelectorAll('form[data-waitlist]').forEach(function (f) {
     var input = f.querySelector('input[type=email]'), msg = f.querySelector('.msg'), btn = f.querySelector('button');
     function say(t, err) { msg.textContent = t; msg.classList.toggle('err', !!err); }
-    // the button says what the picked phone gets: early access on TestFlight (iPhone) or Google Play (Android)
-    var cta = f.querySelector('[data-cta]'), CTA = { ios: 'Request early access', android: 'Request early access', both: 'Get both' };
+    // the button says what the picked phone gets: the iPhone app (TestFlight) or the Android app (Google Play)
+    var cta = f.querySelector('[data-cta]'), CTA = { ios: 'Get the iPhone app', android: 'Get the Android app', both: 'Get both' };
     f.querySelectorAll('input[name=platform]').forEach(function (r) { r.addEventListener('change', function () { if (r.checked) cta.textContent = CTA[r.value]; }); });
     input.addEventListener('input', function () { input.removeAttribute('aria-invalid'); say(''); });
     f.addEventListener('submit', function (ev) {
@@ -229,8 +229,8 @@ wisp &quot;nightly dependency check&quot; --on cloud</code></pre></div>
             var added = j && j.access === 'added', link = added && typeof j.link === 'string' && j.link.indexOf(store) === 0 ? j.link : '';
             if (link) links.push(link);
             parts.push(added
-              ? '<b>You’re in ' + name + ' early access.</b> We emailed the link to <span data-to></span>.' + (link ? ' On your phone: <a data-go rel="noopener" target="_blank">' + verb + '</a>.' : '')
-              : '<b>' + name + ' early access requested.</b> ' + later);
+              ? '<b>Your ' + name + ' app is on its way.</b> We emailed the link to <span data-to></span>.' + (link ? ' On your phone: <a data-go rel="noopener" target="_blank">' + verb + '</a>.' : '')
+              : '<b>' + name + ' app requested.</b> ' + later);
           }
           if (platform !== 'android') phone(r.j && r.j.ios, 'iPhone', 'https://testflight.apple.com/', 'open it in TestFlight', 'We’ll email <span data-to></span> the TestFlight link as soon as it’s ready.');
           if (platform !== 'ios') phone(r.j, 'Android', 'https://play.google.com/', 'open it in Google Play', 'We’ll add <span data-to></span> and email the link, usually within the hour.');

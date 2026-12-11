@@ -8,7 +8,7 @@
   "grid-client.tip.reachBody": "Put this computer on a wisp Grid and open it at your grid address from your phone or any browser. No SSH, no open ports",
   "grid-client.tip.setUp": "Set up",
   "grid-client.tip.phone": "Get wisp on your phone",
-  "grid-client.tip.phoneBody": "Android early access is open; the iPhone app is coming",
+  "grid-client.tip.phoneBody": "The iPhone and Android apps are out",
   "grid-client.tip.phoneGo": "Get it",
   "grid-client.phoneApp.title": "Get wisp on your phone"
 }
