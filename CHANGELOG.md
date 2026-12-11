@@ -13,6 +13,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **`wisp trigger add` does what the triggers guide says.** `--from`, `--no-drafts` and `--no-forks` were refused
+  ("doesn't take --no-drafts"). A trigger added in a repo didn't watch it, so an issue or review trigger never
+  polled, and the only sign was a line in the server's log. `wisp trigger add my-reviews pr.review_requested
+  --reviewer me` was refused for having no prompt. Now the trigger watches the repo you add it in. A review or red-CI
+  trigger with no prompt asks what the app's New trigger asks, and a review runs in Plan. `wisp trigger add --help`
+  lists the flags.
+
 - **Your phone sees one wisp again.** A second wisp on your computer started from a copy of its wisp folder (same
   sign-in, same computer) took turns with it on the grid. The phone's task list was sometimes empty, a follow-up you
   had sent came and went, and a finished task notified you more than once. The grid now keeps the wisp that connected
