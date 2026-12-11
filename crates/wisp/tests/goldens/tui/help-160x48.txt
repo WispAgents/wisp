@@ -26,6 +26,7 @@
                           │   1-9                     answer the question with that choice                                           │
                           │   y  a  n                 allow · always allow · deny a tool (approvals only, never a question)          │
                           │   Esc  h  ←               back to the list                                                               │
+                          │   c                       what went into the first request: tokens, files, MCP servers, skills           │
                           │   d                       the changes pane (diffs) · again: close it                                     │
                           │   t                       the Thread pane: the task's Notes and how worn it is · again: close it         │
                           │   p                       the side pane's next tab (changes, files, terminal, setup, thread)             │
@@ -41,8 +42,7 @@
                           │   /                       a command (/btw a side question, /fork, /stop, /goal, any catalogue command)   │
                           │   ↑                       history, in an empty box                                                       │
                           │   Ctrl-E  Ctrl-A          edit in $EDITOR · New task: the next agent (Auto, each harness)                │
-                          │   Alt-↑  Alt-↓  Ctrl-S    reorder the queued follow-up · send it now                                     │
-                          │   Esc                     leave the composer (never stops the task: s does, and asks first)              │────────────────────────╮
-                          ╰──────────────────────────────────────────────────────────────────────────────────────────────── ↓ 5 more ╯                        │
+                          │   Alt-↑  Alt-↓  Ctrl-S    reorder the queued follow-up · send it now                                     │────────────────────────╮
+                          ╰──────────────────────────────────────────────────────────────────────────────────────────────── ↓ 6 more ╯                        │
                                   │ ╰─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
   auto   codex · gpt-5                                                                                                           ● live   ? keys  ^K go  q quit

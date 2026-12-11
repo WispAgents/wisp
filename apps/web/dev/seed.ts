@@ -476,6 +476,47 @@ const STUFF = [
   { id: 'st3', kind: 'image', title: 'Settings, phone, dark', path: '~/.wisp/stuff/settings-390-dark.png', size: 220_000 },
 ];
 
+/** What went into a first request (ADR-0208), as runtime merges it: a real Claude Code 2.1.345 run's init, `/context`
+ *  and first usage, its lists cut short. */
+const SAMPLE_CONTEXT = {
+  total: 37_134,
+  estimate: 25_900,
+  window: 400_000,
+  model: 'claude-opus-5-5',
+  version: '2.1.345',
+  mode: 'auto',
+  deferred: 100_200,
+  categories: [
+    { id: 'system', label: 'System prompt', tokens: 3500 },
+    { id: 'tools', label: 'System tools', tokens: 1300 },
+    { id: 'mcp', label: 'MCP tools', tokens: 723 },
+    { id: 'mcpInstructions', label: 'MCP server instructions', tokens: 784 },
+    { id: 'agents', label: 'Custom agents', tokens: 60 },
+    { id: 'files', label: 'Memory files', tokens: 8800 },
+    { id: 'skills', label: 'Skills', tokens: 9900 },
+    { id: 'message', label: 'Messages', tokens: 823 },
+  ],
+  files: [
+    { path: '/Users/ada/code/wisp/CLAUDE.md', kind: 'project', tokens: 182 },
+    { path: '/Users/ada/code/wisp/AGENTS.md', kind: 'project', tokens: 5500 },
+    { path: '/Users/ada/.claude/projects/-Users-ada-code-wisp/memory/MEMORY.md', kind: 'memory', tokens: 3100 },
+  ],
+  mcp: [
+    { name: 'wisp', status: 'connected', tools: 41 },
+    { name: 'claude.ai Claude Docs', status: 'connected', tools: 8 },
+    { name: 'claude.ai Google Drive', status: 'needs-auth' },
+    { name: 'posthog', status: 'failed' },
+  ],
+  skills: [
+    { name: 'deploy-wisp-grid', source: 'user', tokens: 110 },
+    { name: 'add-plugin', source: 'project', tokens: 60 },
+    { name: 'change-a-contract', source: 'project', tokens: 55 },
+    { name: 'record-decision', source: 'project', tokens: 48 },
+  ],
+  agents: [{ name: 'Explore' }, { name: 'general-purpose' }, { name: 'Plan' }, { name: 'posthog:error-analyzer', source: 'plugin', tokens: 60 }],
+  tools: ['Bash', 'Edit', 'Read', 'Write', 'Glob', 'Grep', 'WebFetch', 'WebSearch', 'Task', 'TodoWrite', 'NotebookEdit', 'Skill'],
+};
+
 function sessionTopic(peer: string, i: number, t: Task, now: number): { list: Row; own: Row[] } {
   const s = sessionRow(peer, i, t, now);
   const own: Row[] = [{ e: 'session', id: s.id, v: s.v }];
@@ -484,7 +525,10 @@ function sessionTopic(peer: string, i: number, t: Task, now: number): { list: Ro
     const tid = `${s.id}:t${k + 1}`;
     const last = k === n - 1;
     const status = last && t.state === 'running' ? 'running' : last && t.state === 'error' ? 'error' : 'done';
-    own.push({ e: 'turn', id: tid, v: turnRow(s.id, tid, k, k === 0 ? t.prompt : 'Keep going.', now - t.ago - (n - k) * 10 * MIN, last ? t.answer : 'Done that.', status, t.agent) });
+    const row = turnRow(s.id, tid, k, k === 0 ? t.prompt : 'Keep going.', now - t.ago - (n - k) * 10 * MIN, last ? t.answer : 'Done that.', status, t.agent) as { body: { ext: Record<string, unknown> } };
+    // the first task's first turn with what went into it (ADR-0208: `runtime.contextPeek` on), from a real Claude run
+    if (i === 0 && k === 0) row.body.ext['wisp.runtime'] = { context: SAMPLE_CONTEXT };
+    own.push({ e: 'turn', id: tid, v: row });
   }
   own.push({ e: 'event', id: s.id, v: events(s.id, `${s.id}:t${n}`, t, now - t.ago - 2 * MIN) });
   return { list: { e: 'session', id: s.id, v: s.v }, own };

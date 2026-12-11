@@ -115,6 +115,17 @@ export function shellUi(ctx: ShellContext): PluginUiDef {
         component: lazy(() => import('./frame/RenameDialog.tsx')),
         title: () => ctx.t('shell.rename.title'),
       }),
+      // What went into a task's first request (ADR-0208): the chip under its first message
+      defineView({
+        kind: 'shell.context',
+        slot: 'overlay',
+        overlay: 'dialog',
+        part: 'context.modal',
+        // its params are read as strings where they're used (ContextDialog.tsx)
+        parse: (p) => (p ?? {}) as never,
+        component: lazy(() => import('./frame/ContextDialog.tsx')),
+        title: () => ctx.t('shell.context.title'),
+      }),
       // Fork… (v1 forkTask): what the fork should try, its mode and harness, then a copy carrying on from a turn; nothing
       // is sent before its Fork (QA round 14 desktop #1)
       defineView({

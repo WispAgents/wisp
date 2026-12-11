@@ -6,6 +6,7 @@
 // Docs here quote the CLI's own JSON keys (tool_use_id, modelUsage) as prose, not as code to link.
 #![allow(clippy::doc_markdown)]
 
+pub mod context;
 pub mod describe;
 pub mod limits;
 pub mod line;

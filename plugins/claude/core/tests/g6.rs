@@ -72,6 +72,8 @@ fn run_fixture(dir: &Path, name: &str) -> Option<(Vec<Value>, Vec<Value>)> {
     let events = replay(&mut parser, &lines, &exit_of(&meta), &mut NoDisk, |i| i64::try_from(i).unwrap_or(0));
     let text = serde_json::to_string(&events.iter().map(HarnessEvent::to_json).collect::<Vec<_>>()).ok()?.replace(CWD, "@CWD@");
     let mut got: Vec<Value> = serde_json::from_str(&text).ok()?;
+    // what went into the request (ADR-0208) is v2's own: v1 sent none
+    got.retain(|e| e["type"] != "context");
     let drops: Vec<&str> = meta["drop"].as_array().map(|a| a.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
     for e in &mut got {
         for d in &drops {

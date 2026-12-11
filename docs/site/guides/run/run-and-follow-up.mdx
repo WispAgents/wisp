@@ -70,6 +70,7 @@ wisp ls --state running,waiting
 wisp attach <id>       # live: its steps, its answer, its questions; then a reply box
 wisp wait <id>         # block until it finishes or asks you something
 wisp show <id>         # the latest answer as markdown
+wisp show <id> --context   # what went into its first request (Settings → General → What went in)
 ```
 In `wisp attach`, **Ctrl-C** detaches; a second **Ctrl-C** stops the task. `last` works as `<id>` for your newest
 task.

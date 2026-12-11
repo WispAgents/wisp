@@ -381,6 +381,7 @@ impl Runtime {
         d.coal.flush().await;
         self.env_remember(&d.sid, &d.head.env_values);
         self.release_run(&d.sid).await;
+        self.peeked(&d.tid);
     }
 
     async fn feed(&self, driver: &mut dyn RunDriver, input: ParserInput<'_>, sys: &ProcSys) -> ParserOutput {
@@ -431,7 +432,11 @@ impl Runtime {
                     self.finish(d, e).await;
                     ended = true;
                 }
-                Effect::Billing(_) | Effect::None => {}
+                Effect::Context(patch) if self.peeking(&d.tid) => {
+                    let (rt, sid, tid) = (self.clone(), d.sid.clone(), d.tid.clone());
+                    self.host.spawn(Box::pin(async move { rt.merge_context(&sid, &tid, &patch).await }));
+                }
+                Effect::Context(_) | Effect::Billing(_) | Effect::None => {}
             }
             if let Some(id) = d.head.resume_id.clone() {
                 self.resumable(&d.sid, &id);

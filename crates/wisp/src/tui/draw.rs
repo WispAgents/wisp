@@ -297,6 +297,7 @@ pub fn draw(f: &mut Frame<'_>, app: &App) -> Hit {
     toasts(f, app, main);
     match &app.overlay {
         Some(Overlay::Help) => help(f, th, &app.reg, area, app.help_scroll),
+        Some(Overlay::Context) => went_in(f, app, area, app.help_scroll),
         Some(Overlay::Palette(p, _)) => palette(f, app, p, area),
         Some(Overlay::AskAct(label, _, _, text)) => ask_box(f, app, area, label, text, "go"),
         Some(Overlay::Ask(_, label, text)) => ask_box(f, app, area, label, text, "show"),
@@ -642,6 +643,10 @@ pub fn transcript(app: &App, t: &Transcript, w: u16) -> (Vec<Line<'static>>, Vec
             }
             lines.push(band(Vec::new(), wu, th.bg2));
             out.extend(lines.into_iter().map(|l| (l, None)));
+            // what went into the first request (ADR-0208), as the GUI's chip under it
+            if let Some(c) = crate::context_text::context_line(turn) {
+                out.push((Line::from(Span::styled(format!(" {}", cut(&c, wu.saturating_sub(1))), th.dim())), None));
+            }
             out.push((Line::from(""), None));
         }
         let events = t.events(id);
@@ -1460,6 +1465,63 @@ fn help(f: &mut Frame<'_>, th: &Theme, reg: &wisp_tui_api::Registry, area: Rect,
     let top = usize::from(scroll).min(all.len().saturating_sub(shown));
     let title = if all.len() > shown { "Keys · j k scroll · any other key closes" } else { "Keys · any key closes" };
     let mut b = frame(th, title, true);
+    if top + shown < all.len() {
+        b = b.title_bottom(
+            Line::from(Span::styled(format!(" ↓ {} more ", all.len() - top - shown), Style::default().fg(th.accent_ink))).right_aligned(),
+        );
+    }
+    f.render_widget(Clear, r);
+    f.render_widget(Paragraph::new(all[top..].to_vec()).block(b), r);
+}
+
+/// The lines of the `c` overlay: what went into the open task's first request (ADR-0208), in the GUI dialog's words.
+pub fn went_in_lines(app: &App) -> Vec<String> {
+    let Some(t) = app.open.as_ref() else { return Vec::new() };
+    let turns = t.turns();
+    let Some(first) = turns.first() else { return vec![crate::context_text::EMPTY.to_owned()] };
+    let Some(c) = crate::context_text::of_turn(first) else { return vec![crate::context_text::EMPTY.to_owned()] };
+    let session = t.session();
+    let agent = [first.get("agent"), first.pointer("/body/agent"), session.get("agent")]
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .find(|a| !a.is_empty())
+        .unwrap_or_default();
+    let harness = app.agents.iter().find(|(id, _)| id == agent).map_or(agent, |(_, name)| name.as_str());
+    let home = std::env::var("HOME").unwrap_or_default();
+    crate::context_text::context_lines(c, s(&session, "cwd"), &home, harness)
+}
+
+/// The `c` overlay: [`went_in_lines`] in a box, scrolled with j k when taller than the screen; headings strong, a
+/// server that didn't connect in the warning colour.
+fn went_in(f: &mut Frame<'_>, app: &App, area: Rect, scroll: u16) {
+    let th = &app.th;
+    let lines = went_in_lines(app);
+    let r = centered(area, 84, u16::try_from(lines.len()).unwrap_or(u16::MAX).saturating_add(2));
+    let w = usize::from(r.width.saturating_sub(4));
+    let all: Vec<Line<'static>> = lines
+        .into_iter()
+        .map(|l| {
+            let style = if l.starts_with("  ! ") {
+                Style::default().fg(th.warn)
+            } else if l.starts_with("  ") {
+                th.text()
+            } else if l.contains('(') && !l.starts_with("Not in") && l != crate::context_text::EMPTY {
+                th.strong()
+            } else {
+                th.dim()
+            };
+            Line::from(Span::styled(format!(" {}", cut(&l, w)), style))
+        })
+        .collect();
+    let shown = usize::from(r.height.saturating_sub(2));
+    let top = usize::from(scroll).min(all.len().saturating_sub(shown));
+    let title = if all.len() > shown {
+        format!("{} · j k scroll · any other key closes", crate::context_text::TITLE)
+    } else {
+        format!("{} · any key closes", crate::context_text::TITLE)
+    };
+    let mut b = frame(th, &title, true);
     if top + shown < all.len() {
         b = b.title_bottom(
             Line::from(Span::styled(format!(" ↓ {} more ", all.len() - top - shown), Style::default().fg(th.accent_ink))).right_aligned(),

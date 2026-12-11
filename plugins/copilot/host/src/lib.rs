@@ -156,6 +156,10 @@ impl CopilotHarness {
 }
 
 impl Harness for CopilotHarness {
+    /// ADR-0208: the instruction files the turn's context lists (Copilot CLI reads its repo instructions and AGENTS.md).
+    fn instruction_files(&self) -> &'static [&'static str] {
+        &[".github/copilot-instructions.md", "AGENTS.md"]
+    }
     fn info(&self) -> &HarnessInfo {
         &self.info
     }

@@ -169,6 +169,11 @@ pub enum HarnessEvent {
     Tools {
         list: Vec<Value>,
     },
+    /// what went into the request (ADR-0208): a piece of the turn's `context`, merged into what it has
+    /// (`wisp_runtime_core::context`). Additive (2026-12-11).
+    Context {
+        context: Value,
+    },
     /// what the CLI was this turn
     Cli {
         #[serde(default, skip_serializing_if = "Option::is_none")]
