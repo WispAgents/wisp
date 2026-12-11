@@ -2,7 +2,7 @@
 // this row and nothing else (plan §4.6.9). Opening, selecting or hovering it moves nothing in it
 // (fixed columns, gaps for the actions it lacks). On the phone app it swipes (design/mobile.md).
 
-import { createMemo, Show, type JSX } from 'solid-js';
+import { createMemo, lazy, Show, type JSX } from 'solid-js';
 import { FeedItem, LazySwipe, ListRow, useSignal, type SwipeDir, type SwipeSide } from '@wisp/ui';
 import type { EntityKey } from '@wisp/client';
 import { agentName, RAW, rowLines, rowView, secondLine } from '../model/row.ts';
@@ -13,6 +13,9 @@ import { useEnv } from './env.ts';
 import { Actions, AheadTime, AgoTime, HarnessMark, Mark, Pills, RunLine, SubLine, subOf } from './RowParts.tsx';
 import { Slot } from './Slot.tsx';
 import '../i18n/lazy.ts';
+
+// only a lead that delegated subagents shows it: off the list's first screen
+const SubsToggle = lazy(() => import('./SubsToggle.tsx'));
 
 export interface SwipeConfig {
   readonly left: SwipeKind;
@@ -27,6 +30,8 @@ export interface TaskRowProps {
   readonly nested?: 'run' | 'sub';
   /** the swipe's actions (a plugin may pick archive or delete) */
   readonly swipe?: SwipeConfig;
+  /** how many subagents this task delegated: its fork pill folds them beneath */
+  readonly subs?: number;
 }
 
 const DEFAULT_SWIPE: SwipeConfig = { left: 'later', right: 'done' };
@@ -34,7 +39,7 @@ const DEFAULT_SWIPE: SwipeConfig = { left: 'later', right: 'done' };
 export function TaskRow(props: TaskRowProps): JSX.Element {
   const env = useEnv();
   const row = useSignal(env.model.row(props.k));
-  return <Show when={row()}>{(s) => <Body k={props.k} s={s()} section={props.section} nested={props.nested} swipe={props.swipe ?? DEFAULT_SWIPE} />}</Show>;
+  return <Show when={row()}>{(s) => <Body k={props.k} s={s()} section={props.section} nested={props.nested} swipe={props.swipe ?? DEFAULT_SWIPE} subs={props.subs ?? 0} />}</Show>;
 }
 
 /** v1's PARTS for the task row's pieces (web/js/spell-schema.js: card, card.dot, card.title, …). */
@@ -43,7 +48,7 @@ const V1_ROW = { title: 'card.title', sub: 'card.sub', pills: 'card.side' } as c
 /** How many quick actions the row shows (Save for later, Mark done): its title makes room for them. */
 const quickCount = (v: { readonly quickLater: string; readonly quickDone: string }): 0 | 1 | 2 => ((v.quickLater !== 'gap' ? 1 : 0) + (v.quickDone === 'show' ? 1 : 0)) as 0 | 1 | 2;
 
-function Body(props: { readonly k: EntityKey; readonly s: SessionRow; readonly section: SectionId | undefined; readonly nested: 'run' | 'sub' | undefined; readonly swipe: SwipeConfig }): JSX.Element {
+function Body(props: { readonly k: EntityKey; readonly s: SessionRow; readonly section: SectionId | undefined; readonly nested: 'run' | 'sub' | undefined; readonly swipe: SwipeConfig; readonly subs: number }): JSX.Element {
   const env = useEnv();
   const t = env.shell.t;
   const open = (): boolean => env.isOpen(props.k);
@@ -74,6 +79,7 @@ function Body(props: { readonly k: EntityKey; readonly s: SessionRow; readonly s
       (layout().sub === 'run' && v.run) ||
       (v.sub && (v.sub.icon || v.sub.text.key !== RAW || String(v.sub.text.vars?.['text'] ?? '').trim())) ||
       v.pills.length ||
+      props.subs > 0 ||
       v.goal ||
       v.overlap ||
       v.ram
@@ -97,7 +103,7 @@ function Body(props: { readonly k: EntityKey; readonly s: SessionRow; readonly s
       // v1's names too, so qa/parity.mjs measures the row against #feed .item (a nested run is v1's own row)
       also={props.nested ? undefined : V1_ROW}
       title={props.s.title || t('shell-list.row.untitled')}
-      lead={<Mark s={props.s} view={view()} name={name()} />}
+      lead={<Mark s={props.s} view={view()} name={name()} sub={props.nested === 'sub'} />}
       // a row is two lines (docs/ux/2026-11-18-desktop.md #2, phone #10): the harness's logo and the answer's last line
       // (the machine first when it isn't this computer); with no answer, harness · model as that line.
       sub={
@@ -131,6 +137,9 @@ function Body(props: { readonly k: EntityKey; readonly s: SessionRow; readonly s
       pills={
         <>
           <Pills view={view()} />
+          <Show when={props.subs > 0}>
+            <SubsToggle k={props.k} n={props.subs} />
+          </Show>
           <Show when={head()}>
             <Slot input="shell.row:head" session={session} layout="contents" />
           </Show>

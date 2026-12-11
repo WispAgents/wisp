@@ -24,8 +24,9 @@ import { appendFileSync, readFileSync, readdirSync, existsSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { firstScreen, FIRST_SCREEN_DEADLINE_MS, LOOKS, type Look, type Loaded } from './first-screen.ts';
 
-/** ADR-0011's initial budgets: the goal for each look's first screen, and the gate on index.html's own files. */
-export const BUDGETS = { initialJsBr: 120 * 1024, initialCssBr: 30 * 1024 } as const;
+/** ADR-0011's initial budgets: the goal for each look's first screen, and the gate on index.html's own files.
+ *  CSS: ADR-0207, 30.5 until its named cut lands (then back to 30). */
+export const BUDGETS = { initialJsBr: 120 * 1024, initialCssBr: 30.5 * 1024 } as const;
 
 export interface LookBudget {
   readonly jsBr: number;
@@ -38,8 +39,10 @@ export interface LookBudget {
 export const FIRST_SCREEN_BUDGETS: Readonly<Record<Look, LookBudget>> = {
   // ADR-0185 §2: the row menu off the first screen (desktop JS 171.7, phone JS 161.6 KB br on 2026-12-07)
   // ADR-0194: 174 until the grip drag and the @ / menu leave the first screen (then back to 173)
-  desktop: { jsBr: 174 * 1024, cssBr: 30 * 1024 },
-  phone: { jsBr: 164 * 1024, cssBr: 41 * 1024 }, // CSS: ADR-0138
+  // ADR-0207: 175.5 / 165.5 JS and 30.5 / 41.5 CSS until ADR-0194's cut and the Watch and fallback-feed CSS leave
+  // the first screen (then back to 174 / 164 and 30 / 41)
+  desktop: { jsBr: 175.5 * 1024, cssBr: 30.5 * 1024 },
+  phone: { jsBr: 165.5 * 1024, cssBr: 41.5 * 1024 }, // CSS: ADR-0138, ADR-0207
 };
 
 /** A lazy chunk with its own ceiling: `pattern` names its file in assets/; `neverFirst` fails the build when any look's

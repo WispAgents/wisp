@@ -10,23 +10,24 @@
     /* fade the leading dot/mark out while hovering a draggable multi-line row so the drag grip replaces it cleanly */
     [data-kit='list-row'][data-layout='feed'][data-reorder]:not([data-one-line]) > [data-kit='dot'],
     [data-kit='list-row'][data-layout='feed'][data-reorder]:not([data-one-line]) > [data-kit='face'],
+    [data-kit='list-row'][data-layout='feed'][data-reorder]:not([data-one-line]) > [data-kit='project-badge'],
     [data-kit='list-row'][data-layout='feed'][data-reorder]:not([data-one-line]) > [data-kit='build-box-mark'],
     [data-kit='list-row'][data-layout='feed'][data-reorder]:not([data-one-line]) > [data-kit='icon'] {
       transition: opacity 0.15s;
     }
     [data-kit='list-row'][data-layout='feed'][data-reorder]:not([data-one-line]):hover > [data-kit='dot'],
     [data-kit='list-row'][data-layout='feed'][data-reorder]:not([data-one-line]):hover > [data-kit='face'],
+    [data-kit='list-row'][data-layout='feed'][data-reorder]:not([data-one-line]):hover > [data-kit='project-badge'],
     [data-kit='list-row'][data-layout='feed'][data-reorder]:not([data-one-line]):hover > [data-kit='build-box-mark'],
     [data-kit='list-row'][data-layout='feed'][data-reorder]:not([data-one-line]):hover > [data-kit='icon'] {
       opacity: 0;
     }
-    /* row 1, col 1: hover drag grip centered on the 7px dot */
+    /* row 1, col 1: hover drag grip centred on the mark's column */
     [data-kit='list-row'][data-layout='feed'] > [data-kit='row-reorder-grip'] {
       grid-column: 1;
       grid-row: 1;
       align-self: center;
-      justify-self: start;
-      margin-inline: calc((var(--size-v1-tight) - 20px) / 2);
+      justify-self: center;
       z-index: 2;
       display: grid;
       place-items: center;
@@ -55,8 +56,7 @@
       grid-column: 1;
       grid-row: 2;
       align-self: center;
-      justify-self: start;
-      margin-inline: calc((var(--size-v1-tight) - 20px) / 2);
+      justify-self: center;
       margin-block: -1px;
       z-index: 2;
       display: inline-flex;

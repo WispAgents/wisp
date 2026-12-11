@@ -29,14 +29,16 @@ function clientId(): string {
   }
 }
 
-/** The page's own wisp names itself in <meta name="wisp-peer">; until it does, it's `local`. */
-const home = peerId(document.querySelector('meta[name="wisp-peer"]')?.getAttribute('content') || 'local');
+/** index.html's `<meta name="wisp-…">`: the page's own wisp names itself in wisp-peer (until it does, it's `local`);
+ * vite.config.ts writes the commit the bundle was built from in wisp-build. */
+const meta = (name: string, otherwise: string): string => document.querySelector<HTMLMetaElement>(`meta[name=wisp-${name}]`)?.content || otherwise;
+const home = peerId(meta('peer', 'local'));
 /** Everything after the platform: the client, the shell, the plugins, the peers. */
 function start(platform: Platform): void {
   const toaster = createToaster();
   const client = createClient({
     clientId: clientId(),
-    build: __WISP_BUILD__,
+    build: meta('build', 'dev'),
     home,
     width: window.innerWidth,
     persist: indexedDBPersist(indexedDB, IDBKeyRange),

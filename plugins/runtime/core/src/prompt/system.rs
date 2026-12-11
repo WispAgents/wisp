@@ -2,8 +2,8 @@
 //! text is a contract (plan §6.9): `tests/goldens/system-prompt*.txt` pin it byte for byte.
 
 use super::protocol_text::{
-    APP_BLOCK, ASK_BLOCK, ASK_TOOL, CHAT_FINAL_BLOCKS, CHAT_INTRO, GRAPH_BLOCK, PLAIN_FINAL, PROTOCOL, REPORT_INTRO, WATCH_TOOL,
-    WORKFLOW_TOOL,
+    APP_BLOCK, ASK_BLOCK, ASK_TOOL, CHAT_FINAL_BLOCKS, CHAT_HERO_EXAMPLE, CHAT_INTRO, GRAPH_BLOCK, HERO_DOC, HERO_EXAMPLE, PLAIN_FINAL,
+    PROTOCOL, REPORT_INTRO, WATCH_TOOL, WORKFLOW_TOOL,
 };
 use super::text::is_js_space;
 
@@ -121,18 +121,19 @@ fn plain(out: &str) -> String {
 }
 
 /// Chat mode: swap the report-only intro and (when blocks are enabled) replace the end-of-turn report section
-/// with inline chat block guidance while keeping the block reference.
+/// with the Chat mode answer rules, keeping Picking blocks and the block reference. No hero in Chat mode (its
+/// opening sentence is the summary), so the hero entry goes and the example names the task with a top-level topic.
 fn chatify(out: &str, blocks: bool) -> String {
     let mut s = out.replacen(REPORT_INTRO, CHAT_INTRO, 1);
     if !blocks {
         return s;
     }
-    if let (Some(start), Some(end)) = (s.find("## Your final message"), s.find("### Blocks"))
+    if let (Some(start), Some(end)) = (s.find("## Your final message"), s.find("### Picking blocks"))
         && start < end
     {
         s = format!("{}{CHAT_FINAL_BLOCKS}{}", &s[..start], &s[end..]);
     }
-    s
+    s.replacen(HERO_DOC, "", 1).replacen(HERO_EXAMPLE, CHAT_HERO_EXAMPLE, 1)
 }
 
 /// The system prompt for one run.

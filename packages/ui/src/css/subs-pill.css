@@ -1,0 +1,21 @@
+/* A lead's subagents (owner 2026-12-11): the row's fork pill and the subagent rows it unfolds. Off the first screen:
+   loads with SubsPill.tsx, which shell-list's SubsToggle imports only for a lead that delegated subagents. */
+@layer kit {
+  /* a lead's subagents (owner 2026-12-11): fork · n · chevron, a button of its own that folds them beneath */
+  [data-kit='it-pill'][data-subs] {
+    /* above the row's one hit area, as a compare task's vs Compare is (composites.css list-row-pills > button) */
+    position: relative; z-index: var(--z-raised); pointer-events: auto;
+    gap: var(--space-2); padding: 0 var(--space-2); margin-right: calc(-1 * var(--space-2)); color: var(--muted); cursor: pointer;
+    transition: color var(--dur-fast), background var(--dur-fast);
+  }
+  [data-kit='it-pill'][data-subs]:hover, [data-kit='it-pill'][data-subs]:focus-visible { color: var(--ink); background: var(--bg-2); outline: 0; }
+  [data-kit='it-pill'][data-subs][data-live] > [data-kit='icon']:first-child { color: var(--accent); }
+  [data-kit='it-pill'][data-subs] > [data-kit='icon'] { width: var(--size-icon-xs); height: var(--size-icon-xs); }
+  [data-kit='it-pill'][data-subs] > [data-kit='icon']:last-child { transition: transform var(--dur-fast) var(--ease); }
+  [data-kit='it-pill'][data-subs][data-open] > [data-kit='icon']:last-child { transform: rotate(90deg); }
+  [data-kit='subs-n'] { font-variant-numeric: tabular-nums; }
+  /* a subagent under its lead: one step in, on the lead's title line (owner 2026-12-11) */
+  [data-kit='list-row'][data-layout='feed'][data-part~='list.row.sub'] {
+    padding-left: calc(12px + var(--size-icon-lg) + 10px);
+  }
+}

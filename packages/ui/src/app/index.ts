@@ -20,6 +20,7 @@ export {
   type StageProps,
 } from './Stage.tsx';
 export { GoalPill, OverlapPill, RowPill, type CardStatus } from './RowPills.tsx';
+export { SubsPill } from './SubsPill.tsx';
 export { TaskCard, type TaskCardProps } from './Card.tsx';
 export {
   KeysHint,

@@ -2,7 +2,7 @@
 // their tests needn't compile builtins.tsx and the views it registers.
 import type { PaletteItem, ShellContext } from '../contract.ts';
 import { searchTasks } from '../frame/commands.ts';
-import { projectOf, sessionKey, shortAgo, statusOf } from '../frame/rows-view.ts';
+import { projectColor, projectOf, sessionKey, shortAgo, statusOf } from '../frame/rows-view.ts';
 import { projectsNow } from '../frame/project-switch.ts';
 import { SESSION, type SessionRow } from '../rows.ts';
 
@@ -49,13 +49,15 @@ export function taskItems(ctx: ShellContext): PaletteItem[] {
     const sum = s.summary as Record<string, unknown>;
     const p = projectOf(String(sum['cwd'] ?? ''), projects);
     const name = p?.name ?? (typeof sum['project'] === 'string' ? sum['project'] : '');
-    const color = p?.color ?? (typeof sum['color'] === 'string' && sum['color'] ? sum['color'] : 'slate');
+    // the project's colour, else the one its folder's name gets (projectColor), so a task outside any project isn't grey
+    const color = p?.color ?? (name ? projectColor(name, sum['color']) : 'slate');
     out.push({
       id: `task:${sessionKey(keys, s.id)}`,
       group: g,
       label: s.title,
       sub: [name, statusOf(s, ctx.t).label, shortAgo(s.updated_at, now)].filter(Boolean).join(' · '),
       color: color || 'slate',
+      ...(name && { project: name }),
       keywords: [sum['preview'], sum['live'], s.agent].filter((x) => typeof x === 'string' && x).join(' '),
       // what agents tagged it with (wisp_tag): a topic in ⌘K ("#auth", or the word) finds it (v1 F-task-21)
       ...(tagsOf(s).length > 0 && { tags: tagsOf(s) }),

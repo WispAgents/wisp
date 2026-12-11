@@ -4,6 +4,7 @@
 import { For, onMount, type JSX } from 'solid-js';
 import { Button } from '../controls/Button.tsx';
 import { Input } from '../controls/Input.tsx';
+import { ProjectBadge } from '../shell-list/ProjectBadge.tsx';
 import '../css/app-projects.css';
 
 export interface ProjectEditProps {
@@ -67,7 +68,7 @@ export function ProjectEdit(props: ProjectEditProps): JSX.Element {
                 title={c.label}
                 onClick={() => props.onColour(c.value)}
               >
-                <i data-kit="pj-pdot" />
+                <ProjectBadge name={props.name} size="lg" decorative />
               </button>
             )}
           </For>

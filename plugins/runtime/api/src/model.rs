@@ -388,6 +388,10 @@ pub struct Presentation {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub topic: Option<String>,
+    /// the answer's top-level status (done, partial, blocked, info): how it ended when no hero says so (Chat mode)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub status: Option<String>,
     /// prose the agent wrote ahead of its wisp block
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]

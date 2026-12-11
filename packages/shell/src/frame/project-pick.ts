@@ -5,7 +5,7 @@
 // like the one choice was. A reader that wants one project takes `parsePick(value)[0]` (where New task starts).
 // Pure: no store, no DOM.
 
-import { projectOf, type ProjectView } from './rows-view.ts';
+import { projectColor, projectOf, type ProjectView } from './rows-view.ts';
 
 /** Every project: the empty pick. */
 export const ALL = 'all';
@@ -127,12 +127,14 @@ export function taskPlaces(
 ): TaskPlace[] {
   const mine = (own.projectId ? projects.find((p) => p.id === own.projectId) : undefined) ?? projectOf(own.cwd, projects);
   const out: TaskPlace[] = [];
-  if (own.name || mine) out.push({ own: true, ...(mine && { id: mine.id }), name: own.name || (mine?.name ?? ''), color: own.color || mine?.color || 'slate', path: mine?.path ?? own.cwd });
+  if (own.name || mine) out.push({ own: true, ...(mine && { id: mine.id }), name: own.name || (mine?.name ?? ''), color: own.color || mine?.color || (own.name ? projectColor(own.name, undefined) : 'slate'), path: mine?.path ?? own.cwd });
   for (const d of Array.isArray(dirs) ? dirs : []) {
     if (typeof d !== 'string' || !d) continue;
     const p = projectOf(d, projects);
     if (p ? out.some((x) => x.id === p.id) : out.some((x) => x.path === d)) continue;
-    out.push(p ? { id: p.id, name: p.name, color: p.color || 'slate', path: p.path } : { name: d.replace(/[\\/]+$/, '').split(/[\\/]/).pop() ?? d, color: 'slate', path: d });
+    // a folder in no project is coloured by its name, as its task's row colours it (taskProjects)
+    const name = d.replace(/[\\/]+$/, '').split(/[\\/]/).pop() ?? d;
+    out.push(p ? { id: p.id, name: p.name, color: projectColor(p.id, p.color), path: p.path } : { name, color: projectColor(name, undefined), path: d });
   }
   return out;
 }

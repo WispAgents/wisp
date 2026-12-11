@@ -15,6 +15,10 @@ dropped?: Array<string>,
  */
 topic?: string, 
 /**
+ * the answer's top-level status (done, partial, blocked, info): how it ended when no hero says so (Chat mode)
+ */
+status?: string, 
+/**
  * prose the agent wrote ahead of its wisp block
  */
 notes?: string, 

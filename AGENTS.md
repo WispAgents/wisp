@@ -107,7 +107,7 @@ npm run dev:desktop              # the same + the Tauri window on Vite's URL, as
 
 wisp aims to be the fastest dev tool there is. Speed is checked like correctness:
 
-- **Budgets fail CI** (`tools/budgets.ts`, plan §8): initial JS ≤ 120 KB br, initial CSS ≤ 30 KB br, server
+- **Budgets fail CI** (`tools/budgets.ts`, plan §8): initial JS ≤ 120 KB br, initial CSS ≤ 30.5 KB br (ADR-0207; back to 30 with its named cut), server
   cold start → first response ≤ 150 ms, idle RSS ≤ 120 MB with 5k sessions, list query ≤ 5 ms on 5k
   sessions, append ≥ 20k events/s, write amplification ≤ 15× payload, p99 patch latency ≤ 150 ms (one
   heavy user: 5k sessions, 10 running, 4 clients), tap → frame ≤ 50 ms p95 and 0 long tasks while

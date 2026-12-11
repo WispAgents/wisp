@@ -25,7 +25,7 @@
     grid-column: 1;
     grid-row: 1;
     align-self: center;
-    margin-inline: calc((var(--size-v1-tight) - var(--size-icon)) / 2);
+    justify-self: center;
   }
   [data-kit='build-box-shadow'] { fill: var(--ink); opacity: 0.06; transform-box: fill-box; transform-origin: center; }
   [data-kit='build-box-face'] { fill: var(--accent); opacity: var(--k-o); }

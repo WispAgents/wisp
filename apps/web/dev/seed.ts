@@ -833,6 +833,39 @@ function withFarJob(peer: string, now: number, list: Row[], topics: Map<Topic, R
   topics.set(`session:${r.list.id.slice(r.list.id.indexOf(':') + 1)}`, r.own);
 }
 
+/** `subs`: the flaky-test task (s0001) delegated four subagents (wisp's `delegate`: their `parent_id` is it), on three
+ *  harnesses, two working, one asking, one done: its row's fork pill says 4 and unfolds them (owner 2026-12-11). */
+function withSubs(peer: string, now: number, list: Row[], topics: Map<Topic, Row[]>, at: number): void {
+  const subs: Task[] = [
+    { title: 'Sign and package the macOS build', agent: 'claude', state: 'review', ago: 2 * MIN, cwd: '~/code/wisp', prompt: 'Sign and package the macOS app.', answer: 'Needs your OK to use the signing key.', unread: true },
+    { title: 'Run the sync e2e suite', agent: 'codex', state: 'running', ago: 90_000, cwd: '~/code/wisp', prompt: 'Run the sync e2e suite.', answer: 'Running.', live: 'Running npm run e2e -- sync' },
+    { title: 'Audit the retry timer’s jitter', agent: 'gemini', state: 'running', ago: 60_000, cwd: '~/code/wisp', prompt: 'Audit the retry jitter.', answer: 'Reading.', live: 'Reading packages/sync/src/retry.ts' },
+    { title: 'Check the fix on a cold start', agent: 'claude', state: 'done', ago: 5 * MIN, cwd: '~/code/wisp', prompt: 'Check a cold start.', answer: 'Cold start reconnects in 180 ms.' },
+  ];
+  subs.forEach((t, i) => {
+    const r = sessionTopic(peer, at + i, t, now);
+    for (const row of [r.list, ...r.own.filter((x) => x.e === 'session')]) (row.v as { parent_id: string | null }).parent_id = `${peer}:${LEAD.id}`;
+    list.push(r.list);
+    topics.set(`session:${r.list.id.slice(r.list.id.indexOf(':') + 1)}`, r.own);
+  });
+}
+
+/** `multi`: the flaky-test task (s0001) also works in ~/code/api (runtime.create's `dirs`), and the seed's folders are
+ *  projects: its row's badge stacks api's behind wisp's, the list's api filter shows it, its page names both. */
+const MULTI_PROJECTS = [
+  { id: 'local:wisp', name: 'wisp', path: '~/code/wisp', color: 'violet' },
+  { id: 'local:api', name: 'api', path: '~/code/api', color: 'teal' },
+  { id: 'local:grid', name: 'grid', path: '~/code/grid', color: 'amber' },
+];
+function withMulti(list: Row[], topics: Map<Topic, Row[]>): void {
+  const also = (row: Row): void => {
+    const v = row.v as { body?: { dirs?: string[] } };
+    if (v.body) v.body.dirs = ['~/code/api'];
+  };
+  for (const row of list) if (row.id.endsWith(`:${LEAD.id}`)) also(row);
+  for (const row of topics.get(`session:${LEAD.id}` as Topic) ?? []) if (row.e === 'session') also(row);
+}
+
 /** A factory run (ADR-0114) at its review station, round 2 of 3: the run's task carries wisp.factory's line on its row
  * (`factory`), so its header and reply box say "Factory · default" and the reply box has no harness chip (rule 14). */
 function withFactory(peer: string, now: number, list: Row[], topics: Map<Topic, Row[]>, at: number): void {
@@ -909,7 +942,7 @@ function sandboxLaunches(now: number): Row[] {
   ];
 }
 
-export function seed(o: { peer: string; now: number; extra: number; harnesses?: boolean; firstRun?: boolean; computers?: boolean; media?: boolean; ask?: boolean; risk?: boolean; prlink?: boolean; runs?: boolean; env?: boolean; usage?: boolean; vendorDown?: boolean; trial?: boolean; cloud?: boolean; crew?: boolean; setup?: boolean; team?: boolean; farJob?: boolean; factory?: boolean; sandbox?: boolean; machines?: boolean; res?: boolean }): Seeded {
+export function seed(o: { peer: string; now: number; extra: number; harnesses?: boolean; firstRun?: boolean; computers?: boolean; media?: boolean; ask?: boolean; risk?: boolean; prlink?: boolean; runs?: boolean; env?: boolean; usage?: boolean; vendorDown?: boolean; trial?: boolean; cloud?: boolean; crew?: boolean; setup?: boolean; team?: boolean; farJob?: boolean; factory?: boolean; sandbox?: boolean; machines?: boolean; res?: boolean; subs?: boolean; multi?: boolean }): Seeded {
   const topics = new Map<Topic, Row[]>();
   const list: Row[] = [];
   (o.firstRun ? [] : TASKS).forEach((t, i) => {
@@ -954,6 +987,8 @@ export function seed(o: { peer: string; now: number; extra: number; harnesses?: 
   if (o.team) withTeam(o.peer, o.now, list, topics, TASKS.length + o.extra + 8);
   if (o.farJob) withFarJob(o.peer, o.now, list, topics);
   if (o.factory) withFactory(o.peer, o.now, list, topics, TASKS.length + o.extra + 12);
+  if (o.subs) withSubs(o.peer, o.now, list, topics, TASKS.length + o.extra + 14);
+  if (o.multi) withMulti(list, topics);
   topics.set('list', list);
   // three `/sandbox` launches on top of the list (?seed=sandbox): one comes up, one waits for Claude's sign-in, one failed
   if (o.sandbox) topics.set('plugin:wisp.sandbox:launches', sandboxLaunches(o.now));
@@ -965,6 +1000,7 @@ export function seed(o: { peer: string; now: number; extra: number; harnesses?: 
     ...(o.vendorDown ? [{ e: 'setting', id: 'runtime.vendorDown', v: { key: 'runtime.vendorDown', value: true, locked_by: null } }] : []),
     ...TERMINALS,
     ...(o.computers ? [{ e: 'project', id: COMPUTERS_PROJECT.id, v: COMPUTERS_PROJECT }] : []),
+    ...(o.multi ? MULTI_PROJECTS.map((v) => ({ e: 'project', id: v.id, v })) : []),
   ]);
   // two accounts on Claude Code, Codex's own one (fromV1 adds none, so qa/parity.mjs's shots don't change)
   topics.set('plugin:wisp.accounts:harnesses', [...HARNESS_ROWS, ...accountRows(o.now)]);
