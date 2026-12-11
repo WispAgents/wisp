@@ -695,6 +695,26 @@ async fn the_first_answer_names_the_task_after_what_was_asked_but_never_a_compar
     assert_eq!(r.rt.get(run.as_str()).await.unwrap().title, "fix the logout");
 }
 
+/// A first answer that named no topic (it asked a question first, or its harness left it out) left the task titled with
+/// the raw prompt for good: the first later answer with a topic names it, and later ones don't rename it again.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_task_whose_first_answer_named_no_topic_takes_the_next_answers_topic() {
+    let r = rig().await;
+    let id = r.rt.create(start("untitled fix the login")).await.unwrap().id;
+    until("the turn to end", || async { last_status(&r, id.as_str()).await == Some(TurnStatus::Done) }).await;
+    assert_eq!(r.rt.get(id.as_str()).await.unwrap().title, "untitled fix the login");
+    for (ask, title) in [("the sign-in page", "Topic of the sign-in page"), ("and the logout", "Topic of the sign-in page")] {
+        until("the run to let go", || async { r.rt.get(id.as_str()).await.unwrap().state != SessionState::Running }).await;
+        r.rt.follow_up(follow(&id, ask, false)).await.unwrap();
+        until("the follow-up to end", || async {
+            let t = r.rt.turns(id.as_str(), None, Some(1)).await.unwrap();
+            t.first().is_some_and(|t| t.prompt.contains(ask) && t.status == TurnStatus::Done)
+        })
+        .await;
+        assert_eq!(r.rt.get(id.as_str()).await.unwrap().title, title, "after {ask:?}");
+    }
+}
+
 /// A CLI that exited before it read the prompt written to its stdin (the write failed) still has its turn driven to
 /// its end: the turn lands with what the CLI said, the run lets go, and a follow-up starts at once (the task had read
 /// as running forever, every follow-up queued and never started). Queued follow-ups stay, never discarded.

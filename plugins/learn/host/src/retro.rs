@@ -242,7 +242,7 @@ mod tests {
         let t = Turn {
             prompt: "fix the build".into(),
             status: TurnStatus::Done,
-            presentation: Some(Presentation { blocks, v: 1, dropped: Vec::new(), topic: None, notes: None, fallback: false }),
+            presentation: Some(Presentation { blocks, v: 1, ..Presentation::default() }),
             ..Turn::default()
         };
         let step = |activity| Step { seq: 0, t: 0, activity };

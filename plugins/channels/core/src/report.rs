@@ -74,7 +74,10 @@ pub fn message(s: &SessionView, project: Option<&str>, preview: Option<&str>) ->
     let of = |ty: &'static str| blocks.iter().filter(move |b| str_of(b, "type") == Some(ty));
     let hero = of("hero").next();
     let q = of("question").next_back();
-    let icon = match hero.and_then(|h| str_of(h, "status")) {
+    // the hero's status, else the answer's top-level one (Chat mode answers have no hero)
+    let said =
+        hero.and_then(|h| str_of(h, "status")).or_else(|| turn.and_then(|t| t.presentation.as_ref()).and_then(|p| str_of(p, "status")));
+    let icon = match said {
         Some("done") => "✅",
         Some("partial") => "🟡",
         Some("blocked") => "⛔",

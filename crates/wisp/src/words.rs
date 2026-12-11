@@ -522,6 +522,8 @@ const TRIGGER: &[&str] = &[
     "--event",
     "--every",
     "--follow-up",
+    // `--from people|trusted`, `--no-drafts`, `--no-forks`: the triggers guide's (docs QA 2026-12-11: refused here)
+    "--from",
     "--if",
     "--label",
     "--last",
@@ -532,6 +534,8 @@ const TRIGGER: &[&str] = &[
     "-m",
     "--model",
     "--no",
+    "--no-drafts",
+    "--no-forks",
     "--off",
     "--paths",
     "--payload",
@@ -1464,6 +1468,12 @@ pub fn usage(word: &str) -> String {
     let verbs: Vec<&str> = VERB_PATHS.iter().filter(|p| p.cmd == word).flat_map(|p| p.verbs.iter().copied()).collect();
     if out.is_empty() && !verbs.is_empty() {
         out = format!("  wisp {word} {} …\n", verbs.join("|"));
+        // and the flags its verbs take: `wisp trigger add --help` showed none, and a flag typed wrong had no list to
+        // check against (docs QA 2026-12-11)
+        let flags: Vec<&str> = VERB_PATHS.iter().filter(|p| p.cmd == word).flat_map(|p| p.flags.iter().copied()).collect();
+        if !flags.is_empty() {
+            out = format!("{out}    flags: {}\n", flags.join(" "));
+        }
     }
     if out.is_empty() {
         // a plural or a synonym is documented under its other name
