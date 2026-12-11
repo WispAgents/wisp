@@ -138,6 +138,10 @@ impl AntigravityHarness {
 }
 
 impl Harness for AntigravityHarness {
+    /// ADR-0208: the instruction files the turn's context lists (agy reads GEMINI.md and AGENTS.md).
+    fn instruction_files(&self) -> &'static [&'static str] {
+        &["GEMINI.md", "AGENTS.md"]
+    }
     fn info(&self) -> &HarnessInfo {
         &self.info
     }

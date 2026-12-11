@@ -28,6 +28,7 @@ import { SESSION, type SessionRow } from '../rows.ts';
 import { senderName, taskSender } from './task-message.ts';
 import { ACT_ICON, through, type EventRow, type TurnBody, type TurnRow } from './task-rows.ts';
 import { actionCount } from './transcript-group.ts';
+import { chipOf, contextOf } from './context-chip.ts';
 
 type Shell = ReturnType<typeof useShell>;
 
@@ -298,6 +299,15 @@ export function renderTaskTurn(c: TurnCtx, tr: () => TurnRow): JSX.Element {
       />
     ) : undefined,
   );
+  const contextChip = createMemo(() => {
+    const c = turn.idx === 0 ? contextOf(b) : undefined;
+    if (!c) return undefined;
+    const harness = turnHarness().name;
+    return {
+      ...chipOf(c, t),
+      onOpen: () => shell.navigate({ t: 'openOverlay', overlay: { kind: 'dialog', id: 'shell.context' as never, params: { task: key, turn: entityKey(peer, turn.id), harness } } }),
+    };
+  });
   const attachmentsView = createMemo(() => {
     const list = b.attachments ?? [];
     if (list.length === 0) return undefined;
@@ -337,6 +347,8 @@ export function renderTaskTurn(c: TurnCtx, tr: () => TurnRow): JSX.Element {
         logo={turnHarness().logo}
         time={clock(turn.started_at)}
         timeTitle={turnLongTime(turn.started_at, chat.timeFormat())}
+        // what went into the first request, once runtime kept it (ADR-0208, `runtime.contextPeek`)
+        context={contextChip()}
         sha={b.checkpoint?.commit ? { short: b.checkpoint.commit.slice(0, 7), title: t('shell.task.checkpoint', { branch: b.checkpoint.branch ?? '', sha: b.checkpoint.commit }) } : undefined}
         hero={((h) => (h?.title ? { title: h.title, summary: h.summary ?? '' } : undefined))(hero())}
         answer={answerEl()}

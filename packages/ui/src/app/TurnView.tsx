@@ -109,6 +109,8 @@ export interface TurnViewProps {
   readonly time: string;
   readonly timeTitle: string;
   readonly sha?: { readonly short: string; readonly title: string } | undefined;
+  /** what went into the first request (ADR-0208): a chip after the checkpoint that opens it ("25.9k in") */
+  readonly context?: { readonly text: string; readonly title: string; readonly onOpen: () => void } | undefined;
   readonly hero?: { readonly title: string; readonly summary: string } | undefined;
   /** the answer's blocks as a whole (an <Answer>): shown in the hero's place, the hero among them */
   readonly answer?: JSX.Element | undefined;
@@ -220,6 +222,14 @@ export function TurnView(props: TurnViewProps): JSX.Element {
                 <Icon name="branch" />
                 {s().short}
               </span>
+            )}
+          </Show>
+          <Show when={props.context}>
+            {(c) => (
+              <button type="button" data-kit="ask-ctx" data-part="turn.context" title={c().title} aria-label={c().title} onClick={() => c().onOpen()}>
+                <Icon name="stats" />
+                {c().text}
+              </button>
             )}
           </Show>
         </div>

@@ -189,6 +189,21 @@ pub trait Harness: Send + Sync + 'static {
         None
     }
 
+    /// ADR-0208: a run that says what this run's first request carries and spends nothing (Claude's `/context`), started
+    /// beside the task's first turn when `runtime.contextPeek` is on. None: the harness has none, and the turn's context is
+    /// what wisp and the run's own events say. Additive (2026-12-11).
+    fn context_probe(&self, _run: &HarnessRun) -> Option<Launch> {
+        None
+    }
+    /// ADR-0208: the context (`wisp_runtime_core::context`'s shape) from what `context_probe` printed.
+    fn context_of(&self, _stdout: &str) -> Option<Value> {
+        None
+    }
+    /// ADR-0208: the instruction files the CLI reads from its folder up to the repo's root (`AGENTS.md`), which the
+    /// turn's context lists with their size. Additive (2026-12-11).
+    fn instruction_files(&self) -> &'static [&'static str] {
+        &["AGENTS.md"]
+    }
     /// The program a run starts (what detect found, else the CLI's name): what wisp.accounts' harness
     /// watch pins. None: the harness has no program of its own. Additive (2026-11-08).
     fn program(&self) -> Option<String> {

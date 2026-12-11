@@ -32,6 +32,8 @@
   "shell-settings.make-ahead": "Make a new task's worktree while you type",
   "shell-settings.make-ahead.hint": "After a moment of typing in New task, its project's worktree is made and set up, so Send starts at once. One spare folder per project, gone after 10 minutes unused",
   "shell-settings.keep-running.hint": "A task's agent stays up after its answer, so your next message starts at once. It stops when you mark the task done, archive it, or it waits on a scheduled follow-up; at most 8 stay up",
+  "shell-settings.context-peek": "Show what went into a task's first request",
+  "shell-settings.context-peek.hint": "A small button under a task's first message opens what the agent was sent before it answered: input tokens, instruction files like AGENTS.md, skills, MCP servers, agents and tools. Claude Code also gets an exact breakdown from its own /context, which costs nothing",
   "shell-settings.task-messages": "Messages between tasks",
   "shell-settings.task-messages.hint": "An agent may leave a message for another of your tasks. It waits in that task's queue, marked as from the task that sent it, and that task's agent can answer the same way",
   "shell-settings.apps": "Interactive answers",

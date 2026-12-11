@@ -316,6 +316,16 @@ fn a_watch_refuses_a_flag_it_does_not_read() {
     assert_eq!(refused(&["ls", "--watch", "--state", "running", "--agent", "codex"]), None);
 }
 
+/// ADR-0208: `wisp show <id> --context` says what went into the task's first request, as the GUI's chip opens.
+#[test]
+fn show_takes_context() {
+    let a = p(&["show", "abc123abc123", "--context"]);
+    assert_eq!((a.command, a.flags.context), (Some("show"), Some(true)));
+    assert_eq!(crate::commands::refused_flag(&a, "show"), None);
+    let last = p(&["show", "last", "--context", "--json"]);
+    assert_eq!((last.command, last.flags.context, last.flags.json), (Some("show"), Some(true), true));
+}
+
 /// QA 2026-11-30: `wisp ls -C .` matched no task (`/repo/.`), and `-C ../x` none either.
 #[test]
 fn a_folder_is_named_without_dot_steps() {

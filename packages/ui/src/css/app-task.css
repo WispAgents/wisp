@@ -736,6 +736,28 @@
     width: var(--size-icon-sm);
     height: var(--size-icon-sm);
   }
+  /* what went into the first request (ADR-0208): the checkpoint's chip, as a button */
+  [data-kit='ask-ctx'] {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 1px 5px;
+    border: 1px solid var(--line);
+    border-radius: 5px;
+    background: var(--surface);
+    color: var(--muted);
+    font: 500 var(--fs-xs) var(--mono);
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  [data-kit='ask-ctx']:hover {
+    color: var(--ink);
+    border-color: var(--line-2);
+  }
+  [data-kit='ask-ctx'] > [data-kit='icon'] {
+    width: var(--size-icon-sm);
+    height: var(--size-icon-sm);
+  }
   [data-kit='presentation'] {
     display: flex;
     flex-direction: column;

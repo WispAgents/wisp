@@ -26,7 +26,7 @@
                           │   1-9                     answer the question with that choice                                           │
                           │   y  a  n                 allow · always allow · deny a tool (approvals only, never a question)          │
                           │   Esc  h  ←               back to the list                                                               │
-                          │   d                       the changes pane (diffs) · again: close it                                     │
+                          │   d  c                    the changes pane (diffs), again closes · c: what went into the first request   │
                           │   t                       the Thread pane: the task's Notes and how worn it is · again: close it         │
                           │   p                       the side pane's next tab (changes, files, terminal, setup, thread)             │
                           │   s                       stop the running task (asks first)                                             │
