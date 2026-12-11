@@ -551,6 +551,8 @@ const phoneCta = (where) => `<div class="cta only-phone" data-where="${where}">
       <a class="btn ghost" href="https://grid.trywisp.dev/" data-cta="cloud">Try it in the cloud</a>
     </div>
     <p class="muted small only-phone phone-note">Wisp Agents runs on your computer, next to Claude Code or Codex. Send yourself the link for later, or start now in Wisp Agents Cloud.</p>`;
+// the hero's no-install way in: Wisp Agents Cloud drawn as a browser address bar, so the address says there's nothing to install
+const LOCK_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
 const install = (cmd = 'npx wisp-agents') =>
   `<div class="install"><span class="dollar" aria-hidden="true">$</span><code>${esc(cmd)}</code><button class="copy" type="button" data-copy="${esc(cmd)}" aria-label="Copy command">${COPY_ICON}</button></div>`;
 // One-click OS-matched download button for the home page (hero + close), with a direct link to Get the app underneath.
@@ -564,7 +566,9 @@ const homeDownload = (where, { docs = true } = {}) => `<div class="cta not-phone
       <span class="for-os" data-for="mac">Apple Silicon (.dmg) · <a href="/app.html" data-cta="all-downloads">Other platforms, Intel Mac &amp; CLI →</a></span>
       <span class="for-os" data-for="windows">Windows x64 (.exe) · <a href="/app.html" data-cta="all-downloads">Other platforms, Arm &amp; CLI →</a></span>
       <span class="for-os" data-for="linux">Linux x64 (.AppImage) · <a href="/app.html" data-cta="all-downloads">Other platforms, .deb, Arm &amp; CLI →</a></span>
-    </p>`;
+    </p>${where === 'hero' ? `
+    <p class="or-line not-phone">or skip the install</p>
+    <a class="addr not-phone" href="${GRID}/" data-cta="cloud" aria-label="No install needed: open Wisp Agents Cloud at grid.trywisp.dev">${LOCK_ICON}<span class="host">grid.trywisp.dev</span><span class="go">Open ${ARROW}</span></a>` : ''}`;
 
 /** One task four ways: the desktop app, the phone app, the terminal UI and the command line. `desktop`, `phone`,
  * `tui`: HTML; `cli`: a shell snippet. The pick is one for the whole site and the docs: WAYS' labels are what
@@ -606,7 +610,6 @@ function landing() {
   const body = `
 <div class="wrap">
   <section class="hero" aria-labelledby="hero-h">
-    <p class="kicker"><b>Wisp Agents</b> · Open source · MIT</p>
     <h1 id="hero-h">Your coding agents, as code.</h1>
     <p class="lede"><b>Declare</b> them. <b>Run</b> them anywhere. <b>Track</b> every line they write. From the desktop app, your phone or the terminal.</p>
     ${homeDownload('hero')}
@@ -642,7 +645,7 @@ function landing() {
     <div class="pillar">
       <div>
         <p class="eyebrow">1 · Declare</p>
-        <h2 id="declare-h">Your AI dev team, as code<span class="tag">New</span></h2>
+        <h2 id="declare-h">Your AI dev team, as code</h2>
         <p class="muted">Agents, crew members, machines, skills, MCP servers, rules and workflows live in your repo’s <code>.wisp/</code> folder. Review a change to your team like any other change. Share it with a link.</p>
         <ul>
           <li>Variables, references and modules, like infrastructure as code.</li>
@@ -696,7 +699,7 @@ ${sh('wisp ship <id>', 'commit, push, open the PR')}`,
     <div class="pillar" id="track">
       <div>
         <p class="eyebrow">3 · Track</p>
-        <h2>Know why every line exists<span class="tag">New</span></h2>
+        <h2>Know why every line exists</h2>
         <p class="muted">A repo built by agents should remember how it was built. Wisp Agents keeps each task in <code>.wisp/tasks</code>: what was asked, from which commit, what the agent said, the code it wrote.</p>
         <ul>
           <li><code>wisp blame</code> on a line, a file or a pull request gives the task and its ask.</li>
@@ -813,7 +816,7 @@ ${sh('wisp grid serve', 'run a Grid on your own server')}`,
     <div class="pillar">
       <div>
         <p class="eyebrow">Team hubs</p>
-        <h2 id="hubs-h">Your team’s agents, deployed like infrastructure<span class="tag">New</span></h2>
+        <h2 id="hubs-h">Your team’s agents, deployed like infrastructure</h2>
         <p class="muted">A team gets its own wisp on the Grid: a hub where its shared agents and triggers run, day and night. Declare them in a folder in your repo, plan every pull request and deploy every merge with a deploy key. Invite people with a link, and each opens the hub with their role: from the browser, the desktop app, the TUI or the CLI. Connect the grid’s GitHub App for the team’s repos; secrets stay on the grid, and each job can run in a sandbox of its own.</p>
         <p class="muted">Your people sign in with your own identity provider (Okta, Microsoft Entra, Google Workspace, ADFS: OIDC or SAML), with roles from its groups; SCIM adds and removes them at once, and owners read who did what in the team’s audit log.</p>
         <p><a class="btn ghost" href="/docs/guides/declare/team-hubs/">Set up a team hub ${ARROW}</a> <a class="btn ghost" href="/docs/guides/declare/pr-reviewer/">Your own PR reviewer ${ARROW}</a> <a class="btn ghost" href="/docs/guides/declare/team-sign-in/">SSO, SAML and SCIM ${ARROW}</a></p>

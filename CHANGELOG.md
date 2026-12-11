@@ -7,6 +7,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- **A cleaner trywisp.dev.** The home page drops the "Open source · MIT" pill and the "New" tags, gets a quiet
+  backdrop of violet dots over the logo's teal and violet, and offers Wisp Agents Cloud under the download as an
+  address bar (grid.trywisp.dev, Open): no install needed. The docs' header shows the logo and "Docs", its search box
+  sits in the middle, and its scrollbars are thin and plain.
 - **Subagents show where they were handed off.** When an agent delegates, the *Handed off to …* step in its feed
   carries the subagents: their faces, a count by outcome (*1 working*, *1 signed out · 1 done*) and the longest run's
   time. It opens by itself while one is running or went wrong, with a live line and time per subagent, and folds

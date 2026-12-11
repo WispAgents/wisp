@@ -92,9 +92,17 @@ pre { margin: 0; padding: 16px 18px; background: var(--code); border: 1px solid 
 
 /* hero */
 .hero { padding: clamp(40px, 8vw, 88px) 0 24px; text-align: center; }
-.kicker { display: inline-flex; flex-wrap: wrap; justify-content: center; gap: 6px 10px; align-items: center; font-size: 0.86rem; color: var(--muted); border: 1px solid var(--line); background: var(--card); padding: 5px 14px; border-radius: 999px; margin-bottom: 22px; }
-.kicker b { color: var(--fg); font-weight: 600; }
 .hero h1 { max-width: 15ch; margin: 0 auto 18px; }
+/* the hero's backdrop: violet dots (code) over two soft glows in the logo's teal and violet (wisp), full width and
+   fading out before the screenshot. One gradient stack, no image request. main clips the 100vw overhang. */
+main { overflow-x: clip; }
+.hero { position: relative; isolation: isolate; }
+.hero::before { content: ''; position: absolute; z-index: -1; top: -90px; bottom: -40px; left: calc(50% - 50vw); right: calc(50% - 50vw); pointer-events: none;
+  background: radial-gradient(circle, rgb(106 92 255 / 0.55) 1px, transparent 1.3px) 0 0 / 24px 24px,
+    radial-gradient(32% 45% at 32% 22%, rgb(95 230 207 / 0.12), transparent 70%),
+    radial-gradient(34% 48% at 68% 18%, rgb(106 92 255 / 0.14), transparent 70%);
+  -webkit-mask-image: radial-gradient(ellipse 60% 70% at 50% 30%, #000 25%, transparent 78%);
+  mask-image: radial-gradient(ellipse 60% 70% at 50% 30%, #000 25%, transparent 78%); }
 .lede { font-size: clamp(1.08rem, 2.2vw, 1.3rem); color: var(--muted); max-width: 40em; margin: 0 auto 28px; }
 .lede b { color: var(--fg); font-weight: 600; }
 .cta { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; align-items: center; }
@@ -110,6 +118,14 @@ html[data-host='linux'] .for-os:not([data-for='linux']) { display: none; }
 .dl-sub { margin: 12px 0 0; font-size: 0.88rem; color: var(--muted); }
 .dl-sub a { color: var(--accent); text-decoration: none; font-weight: 500; }
 .dl-sub a:hover { text-decoration: underline; }
+.or-line { display: flex; align-items: center; gap: 12px; max-width: 360px; margin: 22px auto 12px; color: var(--muted); font-size: 0.85rem; }
+.or-line::before, .or-line::after { content: ''; flex: 1; border-top: 1px solid var(--line); }
+.addr { display: inline-flex; align-items: center; gap: 10px; max-width: 100%; padding: 6px 6px 6px 16px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); box-shadow: var(--shadow); color: var(--fg); font-family: var(--mono); font-size: 0.95rem; text-decoration: none; }
+.addr:hover { border-color: var(--muted); }
+.addr > svg { width: 15px; height: 15px; flex: none; color: var(--ok); }
+.addr .host { min-width: 12em; text-align: left; white-space: nowrap; }
+.addr .go { display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 999px; background: var(--accent); color: var(--accent-fg); font-family: var(--sans); font-size: 0.9rem; font-weight: 600; white-space: nowrap; }
+.addr .go svg { width: 14px; height: 14px; }
 .install { display: flex; align-items: center; gap: 10px; background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 6px 6px 6px 18px; font-family: var(--mono); font-size: 0.95rem; max-width: 100%; }
 .install code { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: none; border: 0; padding: 0; }
 .install .dollar { color: var(--muted); user-select: none; }
