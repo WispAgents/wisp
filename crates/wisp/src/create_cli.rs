@@ -43,7 +43,8 @@ pub async fn run(port: u16, o: &Opts, cwd: &Path) -> Result<i32> {
     let mut values = answers(&c, &preset, &sets, interactive).await?;
     let project = project_of(&c, &root, o.dry_run).await?;
     values.extend(presets::project_values(&project));
-    let text = preset.render(&values).map_err(CliError::said)?;
+    // the repo's own folder: its triggers take the repo they're in, on every teammate's wisp (not this wisp's name)
+    let text = preset.for_repo().render(&values).map_err(CliError::said)?;
     if o.dry_run {
         crate::scripted::say(&format!("# .wisp/{}\n{text}", preset.file_name()));
         return Ok(0);

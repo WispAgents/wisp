@@ -261,6 +261,16 @@ impl Preset {
         ))
     }
 
+    /// The preset as it goes in a repo's own `.wisp/`: no `project: <<project>>` line, so `wisp apply` gives each
+    /// trigger the repo the folder is in (`code::anchor_paths`). A project's name is this wisp's: committed, it named
+    /// nothing in a teammate's wisp, and their `wisp apply` refused the file (docs QA 2026-12-11).
+    pub fn for_repo(&self) -> Self {
+        let mut p = self.clone();
+        let line = format!("project: <<{PROJECT}>>");
+        p.template = p.template.split_inclusive('\n').filter(|l| l.trim() != line).collect();
+        p
+    }
+
     /// The preset as it goes on a hub: a choice that narrows to `me` left out (the team's issues, every PR).
     pub fn for_hub(&self) -> Self {
         let mut p = self.clone();
