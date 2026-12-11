@@ -347,6 +347,34 @@ async fn with_factories(name: &str, env: &[(&str, &str)], factories: Value) -> (
     (dir, repo, serve, api)
 }
 
+/// A real run's Checks said "no commands" though package.json had a test script: a project with no test command and a
+/// checks station with no `run` runs the package.json `test` script (`npm test`), and its result is the station's.
+#[tokio::test(flavor = "multi_thread")]
+async fn checks_with_no_commands_run_package_jsons_test_script() {
+    let dir = temp("serve-factory-pkg-test");
+    let mark = dir.join("npm-test-ran");
+    let script = format!("node -e \"require('fs').writeFileSync('{}', 'yes')\"", mark.display().to_string().replace('\\', "/"));
+    let pkg = json!({ "name": "p", "version": "1.0.0", "scripts": { "test": script } });
+    std::fs::write(dir.join("proj/package.json"), pkg.to_string()).unwrap();
+    let repo = repo(&dir);
+    let vars = [("GIT_AUTHOR_NAME", "t"), ("GIT_AUTHOR_EMAIL", "t@t"), ("GIT_COMMITTER_NAME", "t"), ("GIT_COMMITTER_EMAIL", "t@t")];
+    let (serve, port) = start_with(&dir, &vars);
+    let api = Api { http: reqwest::Client::new(), port, n: 0.into() };
+    let resources = json!([
+        { "kind": "project", "name": "app", "spec": { "path": repo } },
+        { "kind": "factory", "name": "quick", "spec": { "stations": { "build": {}, "checks": {} } } },
+    ]);
+    let r = api.try_cmd("resources.apply", json!({ "resources": resources })).await;
+    assert_eq!(r["ok"], true, "{r}");
+    let made = api.cmd("runtime.create", json!({ "prompt": "Fix the add bug", "cwd": repo, "agent": "claude", "factory": "quick" })).await;
+    let id = made["id"].as_str().unwrap().to_owned();
+    let run = until_run(&api, &id, "the run ends", |v| matches!(v["state"].as_str(), Some("done" | "failed"))).await;
+    let checks = station(&run, "checks");
+    assert_eq!((checks["state"].as_str(), checks["output"].as_str()), (Some("done"), Some("1 of 1 passed")), "{run:#}");
+    assert_eq!(std::fs::read_to_string(&mark).ok().as_deref(), Some("yes"), "npm test ran the script: {run:#}");
+    drop(serve);
+}
+
 /// The pid a check wrote with `echo $$ > file`: the shell makes the file before echo writes, so wait for the whole line
 /// (reading it the moment it exists can read nothing).
 async fn pid_in(file: &Path) -> String {

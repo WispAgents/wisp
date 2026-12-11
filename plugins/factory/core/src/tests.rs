@@ -280,6 +280,22 @@ fn checks_with_nothing_to_run_are_skipped_and_say_so() {
     assert!(c.why.contains("checks.run"));
 }
 
+/// A real factory run said "no commands" for a project whose package.json has a test script: with no test command set,
+/// the checks station runs that script, with the package manager its lock file names.
+#[test]
+fn checks_default_to_package_jsons_test_script() {
+    let none = |_: &str| false;
+    let pkg = r#"{ "scripts": { "test": "node --test" } }"#;
+    assert_eq!(package_test(Some(pkg), &none).as_deref(), Some("npm test"));
+    assert_eq!(package_test(Some(pkg), &|f| f == "pnpm-lock.yaml").as_deref(), Some("pnpm test"));
+    assert_eq!(package_test(Some(pkg), &|f| f == "yarn.lock").as_deref(), Some("yarn test"));
+    assert_eq!(package_test(Some(pkg), &|f| f == "bun.lock").as_deref(), Some("bun run test"), "bun test is bun's own runner");
+    let placeholder = r#"{ "scripts": { "test": "echo \"Error: no test specified\" && exit 1" } }"#;
+    for p in [Some(placeholder), Some(r#"{ "scripts": { "test": " " } }"#), Some(r#"{ "scripts": {} }"#), Some("{"), None] {
+        assert_eq!(package_test(p, &none), None, "{p:?}");
+    }
+}
+
 #[test]
 fn a_review_not_approved_by_the_vote_goes_back_to_build_and_reviews_again_as_follow_ups() {
     let f = spec(json!({ "stations": { "build": {}, "review": { "agents": ["claude", "codex", "grok"] } } }));

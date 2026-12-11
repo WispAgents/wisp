@@ -12,6 +12,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   TestFlight and the Android app through Google Play, both by an emailed link as before. On a phone, trywisp.dev now
   leads with that phone's own app.
 
+### Fixed
+
+- **A factory's Checks run your package.json `test` script.** With no test command set for the project and no
+  `checks.run`, the Checks station said *no commands* and was skipped, even when package.json has a `test` script. It
+  now runs that script (`npm test`, or `pnpm`, `yarn`, `bun run` by the lock file). npm's placeholder script, which
+  only fails, still counts as none.
+
 ## [1.0.0-alpha.37] - 2026-12-11
 
 ### Added
