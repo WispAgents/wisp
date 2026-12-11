@@ -11,6 +11,7 @@ import * as menu from '@zag-js/menu';
 import { normalizeProps, useMachine } from '@zag-js/solid';
 import { createEffect, createMemo, createSignal, createUniqueId, on, onCleanup, onMount, Show, type Accessor, type JSX } from 'solid-js';
 import { Portal } from 'solid-js/web';
+import { layerRef, mountOf, strategyOf } from './layer-host.ts';
 import { sub, type PartName } from '../core/props.ts';
 import { Icon } from '../content/Icon.tsx';
 import type { Look } from '../platform/look.ts';
@@ -38,6 +39,8 @@ export interface FlyContext {
   readonly only: (close: () => void) => void;
   /** draws a list of entries (the machine's own Entries, handed in so the two files don't import each other) */
   readonly Entries: (p: { readonly api: menu.Api; readonly items: readonly MenuEntry[]; readonly part: PartName }) => JSX.Element;
+  /** the Dialog or Sheet its menu is drawn in (./layer-host.ts), else none: the page */
+  readonly host: Accessor<HTMLElement | undefined>;
 }
 
 /** Resting inside the triangle without reaching the flyout: it closes after this. */
@@ -192,7 +195,7 @@ export function Flyout(props: { readonly api: menu.Api; readonly entry: MenuSubm
     },
     // 8 px from the window's edge once slid to fit, past the flyout's own pull up by its padding and border (menu.css
     // [data-flyout]: audit G22, a tall flyout sat at y=3)
-    positioning: { overflowPadding: 13, flip: true, slide: true },
+    positioning: { overflowPadding: 13, flip: true, slide: true, ...strategyOf(props.fly.host()) },
   }));
   send = (event) => child.send(event);
   const capi = createMemo(() => menu.connect(child, normalizeProps));
@@ -258,7 +261,7 @@ export function Flyout(props: { readonly api: menu.Api; readonly entry: MenuSubm
         </span>
         <Icon name="chevron" size="sm" tone="faint" />
       </div>
-      <Portal>
+      <Portal mount={mountOf(props.fly.host())} ref={layerRef}>
         <div {...capi().getPositionerProps()} data-kit="positioner">
           <div {...capi().getContentProps()} ref={(el) => (content = el)} data-kit="menu" data-part={sub(props.part, 'flyout')} data-flyout="">
             <Show when={props.entry.filter}>
