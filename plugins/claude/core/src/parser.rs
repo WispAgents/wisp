@@ -67,6 +67,8 @@ pub struct ClaudeParser {
     agent_tasks: Vec<String>,
     /// the main thread's model (system init): the context window is its (v1 #785)
     main_model: String,
+    /// the first request's input tokens went out as the turn's context (ADR-0208)
+    told_total: bool,
     turn: TurnState,
 }
 
@@ -88,6 +90,7 @@ impl ClaudeParser {
             background: Vec::new(),
             agent_tasks: Vec::new(),
             main_model: String::new(),
+            told_total: false,
             turn: TurnState::default(),
         }
     }
@@ -135,6 +138,13 @@ impl ClaudeParser {
         self.subagents.message(&msg::value(msg.parent_tool_use_id), m);
         self.note_context(msg, m);
         let main = !msg::truthy(msg.parent_tool_use_id);
+        // the first request's size, as the API counted it: what the turn's context button says (ADR-0208)
+        if main && !self.told_total && self.turn.context_tokens > 0.0 {
+            self.told_total = true;
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            let total = self.turn.context_tokens.round() as u64;
+            out.push(ev(HarnessEvent::Context { context: json!({ "total": total }) }));
+        }
         if msg::truthy(m.stop_reason) && main {
             self.refused = msg::is(m.stop_reason, "refusal"); // a subagent's refusal isn't the turn's
         }
@@ -199,6 +209,7 @@ impl ClaudeParser {
         if truthy(&msg::value(msg.model)) {
             self.main_model = js::string(&msg::value(msg.model));
         }
+        out.push(ev(HarnessEvent::Context { context: crate::context::from_init(msg, &tools) }));
         // The tools this run had: two accounts of the same harness can differ.
         if let Value::Array(list) = tools {
             out.push(ev(HarnessEvent::Tools { list }));

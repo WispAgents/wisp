@@ -306,6 +306,39 @@ impl Harness for ClaudeHarness {
         Ok(launch(&run, &bin))
     }
 
+    /// ADR-0208: `claude -p /context` with the run's own flags (its MCP config, settings, mode, model, folders), so it
+    /// counts what this run's first request carries. The CLI answers it itself: no model call, nothing spent. Nothing
+    /// is kept (`--no-session-persistence`), and nothing is resumed. With skills off or a lean run the CLI has no
+    /// `/context` (`--disable-slash-commands`): none.
+    fn context_probe(&self, run: &HarnessRun) -> Option<Launch> {
+        if run.lean || run.skills == "off" {
+            return None;
+        }
+        let probe = HarnessRun {
+            prompt: "/context".into(),
+            attachments: Vec::new(),
+            resume_id: None,
+            resume_at: None,
+            fork: false,
+            fork_keep: false,
+            keep_running: false,
+            ..run.clone()
+        };
+        let mut l = self.launch(&probe).ok()?;
+        if !l.args.iter().any(|a| a == "--no-session-persistence") {
+            l.args.push("--no-session-persistence".into());
+        }
+        Some(l)
+    }
+
+    fn context_of(&self, stdout: &str) -> Option<serde_json::Value> {
+        wisp_claude_core::context::from_probe(stdout)
+    }
+
+    fn instruction_files(&self) -> &'static [&'static str] {
+        &["CLAUDE.md", "CLAUDE.local.md"]
+    }
+
     fn driver(&self, run: &HarnessRun) -> Box<dyn RunDriver> {
         let paths = RunPaths::same(run.cwd.clone());
         let parser = ClaudeParser::new(ClaudeOptions { paths: paths.clone(), prior: run.prior.clone(), unknown_prior: run.unknown_prior });
@@ -416,6 +449,30 @@ fn file_write(tool: &str, input: &serde_json::Value) -> Option<FileWrite> {
 
 #[cfg(test)]
 mod tests {
+    use wisp_runtime_api::Harness;
+    use wisp_runtime_api::harness::{HarnessRun, Stdin};
+
+    /// ADR-0208: the probe is the run's own launch with `/context` for a prompt, resuming nothing and keeping nothing;
+    /// with skills off the CLI has no `/context`, so there is none.
+    #[test]
+    fn the_context_probe_is_the_runs_launch_asking_context() {
+        let h = super::ClaudeHarness::default();
+        let run = HarnessRun {
+            prompt: "fix it".into(),
+            cwd: "/r".into(),
+            resume_id: Some("c1".into()),
+            keep_running: true,
+            bin: Some("claude".into()),
+            ..HarnessRun::default()
+        };
+        let Some(l) = h.context_probe(&run) else { panic!("a probe") };
+        assert_eq!(l.stdin, Stdin::Bytes(b"/context".to_vec()));
+        assert!(!l.args.iter().any(|a| a == "--resume" || a == "--input-format"), "{:?}", l.args);
+        assert!(l.args.iter().any(|a| a == "--no-session-persistence"));
+        assert!(h.context_probe(&HarnessRun { skills: "off".into(), ..run.clone() }).is_none());
+        assert!(h.context_probe(&HarnessRun { lean: true, ..run }).is_none());
+    }
+
     /// ADR-0135: a Plan run's shell is sandboxed on macOS, on Linux only with bubblewrap and socat, never on Windows.
     #[test]
     fn the_plan_sandbox_follows_the_platform() {

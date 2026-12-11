@@ -176,6 +176,10 @@ line_fields! {
     #[serde(rename = "apiKeySource", borrow)] api_key_source: Option<&'a RawValue>,
     #[serde(borrow)] tools: Option<&'a RawValue>,
     #[serde(borrow)] claude_code_version: Option<&'a RawValue>,
+    /// system init's lists, for the turn's context (ADR-0208): each MCP server with its status, skills, agents
+    #[serde(borrow)] mcp_servers: Option<&'a RawValue>,
+    #[serde(borrow)] skills: Option<&'a RawValue>,
+    #[serde(borrow)] agents: Option<&'a RawValue>,
     /// the main thread's model (system init): its modelUsage `contextWindow` is the task's (v1 #785)
     #[serde(borrow)] model: Option<&'a RawValue>,
     #[serde(borrow)] compact_metadata: Option<&'a RawValue>,

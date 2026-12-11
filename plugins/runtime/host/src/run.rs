@@ -270,6 +270,8 @@ impl Runtime {
         run.keep_running = self.keep_running() && !is_side(&s) && !run.lean && !run.fork;
         if turn.idx == 0 && !claim.cancelled() {
             self.record_setup(&s, &run);
+            // what went into its first request, for the button under it (ADR-0208, off by default)
+            self.peek_context(&s, &turn, &harness, &run);
         }
         self.say_approve(&s, &run, harness.info()).await;
         // boxed: every start comes through here, so its callers' futures stay small
