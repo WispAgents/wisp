@@ -64,7 +64,7 @@ test('budgets: the job summary has a row per budget with the miss, and the lazy 
   const m = measure(dist());
   const ok = summary(m);
   assert.match(ok, /\| initial JS \| [\d.]+ KB \| 120\.0 KB \|.*✅ \|/);
-  assert.match(ok, /\| initial CSS \| [\d.]+ KB \| 30\.0 KB \|.*✅ \|/);
+  assert.match(ok, /\| initial CSS \| [\d.]+ KB \| 30\.5 KB \|.*✅ \|/);
   assert.match(ok, /Lazy JS: 1 chunks, largest `TaskView-d\.js`/);
   assert.match(ok, /Lazy CSS: 1 sheets, largest `TaskView-e\.css`/);
   const miss = summary(m, { initialJsBr: 10, initialCssBr: BUDGETS.initialCssBr });
@@ -149,7 +149,9 @@ test('budgets: spikes/server-budgets gates on SERVER_BUDGETS, the one list of th
 test('budgets: the ratchet is pinned here (lowering it is a deliberate edit, raising it needs an ADR) and never under the target', () => {
   const KB = 1024;
   // ADR-0194: desktop JS 174 until its named cut lands, then 173
-  assert.deepEqual(FIRST_SCREEN_BUDGETS, { desktop: { jsBr: 174 * KB, cssBr: 30 * KB }, phone: { jsBr: 164 * KB, cssBr: 41 * KB } });
+  // ADR-0207: 175.5 / 165.5 JS and 30.5 / 41.5 CSS until its named cut lands, then 174 / 164 and 30 / 41
+  assert.deepEqual(BUDGETS, { initialJsBr: 120 * KB, initialCssBr: 30.5 * KB });
+  assert.deepEqual(FIRST_SCREEN_BUDGETS, { desktop: { jsBr: 175.5 * KB, cssBr: 30.5 * KB }, phone: { jsBr: 165.5 * KB, cssBr: 41.5 * KB } });
   for (const b of Object.values(FIRST_SCREEN_BUDGETS)) {
     assert.ok(b.jsBr >= BUDGETS.initialJsBr && b.cssBr >= BUDGETS.initialCssBr, 'a ratchet below the target is the target: lower BUDGETS instead');
   }
