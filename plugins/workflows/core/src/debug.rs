@@ -508,16 +508,32 @@ pub fn inspect(run: &Run, target: &str, trace: &[TraceEntry]) -> Result<Value, S
     Ok(json!({ "steps": out }))
 }
 
+/// When a step ended. One that never ran (skipped, failed before it started) ended when that was decided: as its last
+/// need ended, so the steps after it were ready then (a real run: `report` after a skipped `fix` read as ready at the
+/// run's start, waiting 14 s). Not when its trace entry was written: that lags by however long the run loop took to get
+/// to it, and a skip written 2 s after its need ended took the critical path through it (`a, b, c`, not `a, c`). A step
+/// with no needs (or a trace older than its needs) falls back to its trace entry.
+fn never_ran_end(run: &Run, trace: &[TraceEntry], n: &Node, depth: usize) -> Option<i64> {
+    let r = &run.runs[&n.id];
+    let decided = || trace.iter().rev().find(|e| e.node == n.id && matches!(e.kind, TraceKind::Skipped | TraceKind::Failed)).map(|e| e.at);
+    if r.ended_at.is_some() || r.started_at.is_some() {
+        return r.ended_at.or_else(decided);
+    }
+    let decided = decided()?;
+    // a workflow is a DAG; the depth only bounds a broken one
+    let needs = run
+        .nodes
+        .iter()
+        .filter(|m| depth < run.nodes.len() && n.spec.needs.contains(&m.step))
+        .filter_map(|m| never_ran_end(run, trace, m, depth + 1))
+        .max();
+    Some(needs.map_or(decided, |at| at.min(decided)))
+}
+
 /// `workflows.timeline`: when each node became ready (its needs ended), started and ended; how long it waited and
 /// worked; the chain of steps that set the run's length (its critical path); the slowest and the costliest.
 pub fn timeline(run: &Run, trace: &[TraceEntry], started_at: i64, ended_at: Option<i64>) -> Value {
-    // a step that never ran (skipped, failed before it started) ended when that was decided: the steps after it were
-    // ready then (a real run: `report` after a skipped `fix` read as ready at the run's start, waiting 14 s)
-    let end_of = |n: &Node| {
-        run.runs[&n.id].ended_at.or_else(|| {
-            trace.iter().rev().find(|e| e.node == n.id && matches!(e.kind, TraceKind::Skipped | TraceKind::Failed)).map(|e| e.at)
-        })
-    };
+    let end_of = |n: &Node| never_ran_end(run, trace, n, 0);
     let mut rows: Vec<Value> = Vec::new();
     let now = ended_at.unwrap_or_else(|| run.now.max(started_at));
     for n in &run.nodes {

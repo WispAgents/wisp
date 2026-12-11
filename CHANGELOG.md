@@ -28,6 +28,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A workflow's critical path no longer runs through a skipped step.** In the Debug panel's Timeline, a step that
+  was skipped could show as the end of the path (`a, b, c` where `b` never ran), depending on how quickly the run
+  recorded the skip. A skipped step now ends when its last need ended.
+
 - **Chat mode answers have a summary on the task list again.** An answer in Chat mode has no hero card, so the task
   list showed no line under its title, and Continue on… carried no summary. The row now shows the answer's opening
   sentence. Agents in Chat mode are also told to open with the outcome, to name the task with a topic, and to end with
