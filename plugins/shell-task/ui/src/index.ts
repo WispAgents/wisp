@@ -25,7 +25,7 @@ export default definePluginUi({
     // in each turn's feed, where the lead handed work off ("Delegated to …"): its subagents, live, one click from each.
     // The shell stamps a time only on wisp's own hand-off (chat-steps.ts: an agent step of no call), so `t` is the gate
     // (read before the step's code loads); a harness's own subagent calls (Claude Code's Agent tool) stay the shell's.
-    defineExtension({ id: 'shell-task.handoff', attachTo: { id: 'shell.turn:step' }, if: (p) => p.step?.().t !== undefined, component: lazy(() => import('./cards/HandoffStep.tsx')) }),
+    defineExtension({ id: 'shell-task.handoff-step', attachTo: { id: 'shell.turn:step' }, if: (p) => p.step?.().t !== undefined, component: lazy(() => import('./cards/HandoffStep.tsx')) }),
     // in each turn's trail, after its token count: the receipt's cache and plan share (ADR-0095)
     defineExtension({ id: 'shell-task.receipt', attachTo: { id: 'shell.turn:trail' }, component: lazy(() => import('./cards/TrailReceipt.tsx')) }),
     // under the last turn, in the feed: the agent's question (or a tool's approval); a long one scrolls with the turns
