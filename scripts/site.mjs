@@ -600,7 +600,7 @@ const FAQ = [
   ['Does my code leave my computer?', 'No. Wisp Agents runs on your machines. Your prompts and code go only to the agents you use, under your own accounts, as they would without Wisp Agents. Wisp Agents sends anonymous usage counts you can turn off, never your code or prompts.'],
   ['Do I need an API key?', 'No. If you already use Claude Code or Codex with a subscription, Wisp Agents uses that same sign-in. API keys work too, for agents that take them.'],
   ['Can I use it from the terminal?', 'Yes. Everything the app does, the CLI does (wisp "fix the flaky test", wisp ls, wisp ship), and wisp tui is a full terminal UI. After a command fails, wisp "check the error above" hands the agent what just happened in that terminal. Your agents can drive Wisp Agents too, through its MCP server.'],
-  ['Is there a phone app?', 'Yes, for iPhone and Android: the iPhone app on TestFlight, the Android app on Google Play. Request it on the Get the app page or from Settings → General in Wisp Agents, and we email you the link. Today you can already use Wisp Agents from your phone’s browser, from Wisp Agents Cloud or a computer you put on the Grid.'],
+  ['Is there a phone app?', 'Yes, for iPhone and Android: the iPhone app on TestFlight, the Android app on Google Play. Get it on the Get the app page or from Settings → General in Wisp Agents, and we email you the link. You can also use Wisp Agents from your phone’s browser, from Wisp Agents Cloud or a computer you put on the Grid.'],
   ['Does it run on Windows and Linux?', 'Yes. The desktop app runs on macOS, Windows and Linux, and the command line installs with npm on macOS, Windows and Linux, x64 and Arm (Node.js 18 or later).'],
   ['What does “as code” mean here?', 'Your agents, crew, machines, skills, MCP servers and workflows can live as files in your repo’s .wisp/ folder. You review them in a pull request, apply them with wisp apply, and every task the agents ran is kept next to the code it wrote.'],
 ];
@@ -789,7 +789,7 @@ ${sh('wisp adopt --all --since 7d', 'sessions you ran outside wisp')}`,
     <div class="stats">
       <div class="stat"><b>55 ms</b><span>from a cold start to the first answer, with 5,000 tasks</span></div>
       <div class="stat"><b>0.95 ms</b><span>to read the first page of a 5,000-task list</span></div>
-      <div class="stat"><b>103 ms</b><span>from an agent’s step reaching every connected app (p99), 10 tasks running</span></div>
+      <div class="stat"><b>103 ms</b><span>for an agent’s step to reach every connected app (p99), 10 tasks running</span></div>
       <div class="stat"><b>102 MB</b><span>of memory at rest, holding 5,000 tasks</span></div>
     </div>
     <p class="muted small" style="margin-top:14px">Measured on 19 November 2026 on an Apple M2 (macOS 15.6) with the repo’s <code>spikes/server-budgets</code>: <code>wisp serve</code> in its release build on 5,000 seeded tasks, fake agents, no network; each time the median of 5 rounds (cold start: 5 restarts a round; the stream: 4 clients, 2,400 steps). The same budgets gate every pull request on Linux, where the numbers are higher.</p>
@@ -821,14 +821,14 @@ ${sh('wisp grid serve', 'run a Grid on your own server')}`,
       <div>
         <p class="eyebrow">Team hubs</p>
         <h2 id="hubs-h">Your team’s agents, deployed like infrastructure</h2>
-        <p class="muted">A team gets its own wisp on the Grid: a hub where its shared agents and triggers run, day and night. Declare them in a folder in your repo, plan every pull request and deploy every merge with a deploy key. Invite people with a link, and each opens the hub with their role: from the browser, the desktop app, the TUI or the CLI. Connect the grid’s GitHub App for the team’s repos; secrets stay on the grid, and each job can run in a sandbox of its own.</p>
+        <p class="muted">A team gets its own Wisp Agents on the Grid: a hub where its shared agents and triggers run, day and night. Declare them in a folder in your repo, plan every pull request and deploy every merge with a deploy key. Invite people with a link, and each opens the hub with their role: from the browser, the desktop app, the TUI or the CLI. Connect the grid’s GitHub App for the team’s repos; secrets stay on the grid, and each job can run in a sandbox of its own.</p>
         <p class="muted">Your people sign in with your own identity provider (Okta, Microsoft Entra, Google Workspace, ADFS: OIDC or SAML), with roles from its groups; SCIM adds and removes them at once, and owners read who did what in the team’s audit log.</p>
         <p><a class="btn ghost" href="/docs/guides/declare/team-hubs/">Set up a team hub ${ARROW}</a> <a class="btn ghost" href="/docs/guides/declare/pr-reviewer/">Your own PR reviewer ${ARROW}</a> <a class="btn ghost" href="/docs/guides/declare/team-sign-in/">SSO, SAML and SCIM ${ARROW}</a></p>
       </div>
       ${ways({
         label: 'A hub for your team',
         desktop: `<ol><li>On your grid: <b>Teams</b> → <b>New team</b>. The team gets its hub, at its own address.</li><li><b>Invite links</b> for your people; <b>Deploy keys</b> for CI; <b>GitHub</b> to connect the team’s repos; <b>Secrets</b> for its sign-ins.</li><li>In the app, the hub is one more machine (<b>Acme hub</b>), and its tasks are in your list.</li></ol>`,
-        phone: `<ol><li>Open your grid in the phone’s browser → <b>Teams</b>.</li><li>Pick the team → <b>Open the hub</b>: the same wisp, as you, with your role.</li></ol>`,
+        phone: `<ol><li>Open your grid in the phone’s browser → <b>Teams</b>.</li><li>Pick the team → <b>Open the hub</b>: the same Wisp Agents, as you, with your role.</li></ol>`,
         tui: `<ol><li><kbd>g</kbd> <kbd>m</kbd> for machines: the hub is there as <b>Acme hub</b>.</li><li>Or open it whole: <code>wisp tui --on "Acme hub"</code>.</li></ol>`,
         cli: `${sh('wisp team new acme')}
 ${sh('wisp team invite acme member 5', 'a link for five people')}
@@ -901,7 +901,7 @@ const SOFTWARE = {
   url: `${SITE}/`,
   description: 'Open-source app, TUI and CLI to run Claude Code, Codex, Cursor and other coding agents in parallel, declare them as code, and track every line they write.',
   applicationCategory: 'DeveloperApplication',
-  operatingSystem: 'macOS, Windows, Linux',
+  operatingSystem: 'macOS, Windows, Linux, iOS, Android',
   license: 'https://opensource.org/licenses/MIT',
   codeRepository: REPO,
   offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
@@ -912,7 +912,7 @@ const SOFTWARE = {
   author: { '@id': `${SITE}/#org` },
 };
 
-/** The phone apps' early access (ADR-0169, ADR-0174). Posts to wisp Cloud's list (apps/grid edge_waitlist.rs, kind
+/** The phone apps' sign-up (ADR-0169, ADR-0174). Posts to wisp Cloud's list (apps/grid edge_waitlist.rs, kind
  * phone-app); for Android the grid adds the address to the Play testers and emails the link, for the iPhone it emails
  * the TestFlight public link (its answer's `ios`).
  * The button says what the picked phone gets. Without JavaScript the form still posts there. */
@@ -1013,7 +1013,7 @@ function appPage() {
       <h2>Your agents, in your pocket</h2>
       <p class="muted">Built for each phone: Material on Android, Apple’s look on iPhone. Your tasks and crew, the answers and their diffs, a reply box, notifications, and Wisp Agents Cloud<span class="for-android">, or your own computers over SSH</span>.</p>
       ${waitlistForm('app')}
-      <p class="small muted">Can’t wait? Open your Wisp Agents Cloud instance, or a computer you put on the Grid, in your phone’s browser and choose <b>Add to Home Screen</b>: it runs full screen. <a href="/docs/guides/apps/phone-app/">How</a>.</p>
+      <p class="small muted">Rather not install? Open your Wisp Agents Cloud instance, or a computer you put on the Grid, in your phone’s browser and choose <b>Add to Home Screen</b>: it runs full screen. <a href="/docs/guides/apps/phone-app/">How</a>.</p>
       ${share('android', 'Android', ' for-android')}${share('iphone', 'iPhone', ' for-iphone')}
     </div>
     <div class="pane-shot is-phone">
@@ -1409,7 +1409,7 @@ export function build(out = DOCS) {
     { path: '/agents/', file: 'agents/index.html', html: agentsIndex(), sources: ['scripts/site.mjs'], priority: '0.8' },
     ...AGENTS.map((a) => ({ path: `/agents/${a.slug}.html`, file: `agents/${a.slug}.html`, html: agentPage(a), sources: ['scripts/site.mjs', `plugins/${a.id}`], priority: '0.8' })),
     // integrations live in the docs now (your agent, MCP, the reference); docs/integrations.md describes an older API
-    { path: '/integrations.html', file: 'integrations.html', html: redirectPage('/integrations.html', '/docs/integrations/your-agent/', 'Use wisp from your agent or editor'), noindex: true },
+    { path: '/integrations.html', file: 'integrations.html', html: redirectPage('/integrations.html', '/docs/integrations/your-agent/', 'Use Wisp Agents from your agent or editor'), noindex: true },
     { path: '/changelog.html', file: 'changelog.html', html: changelogPage(), sources: ['CHANGELOG.md'], priority: '0.5' },
     { path: '/privacy.html', file: 'privacy.html', html: privacyPage(), sources: ['docs/privacy.md'], priority: '0.3' },
     { path: '/404.html', file: '404.html', html: notFoundPage(), noindex: true },
