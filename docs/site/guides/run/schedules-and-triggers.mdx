@@ -136,7 +136,8 @@ wisp trigger add my-reports issue.opened "Triage {event.summary}" --author me
 wisp trigger add my-reviews pr.review_requested --reviewer me     # no prompt: a review of the PR, in Plan
 ```
 `--assignee`, `--author` and `--reviewer` write the same `match` the app's choice does; any GitHub login (or a team's
-`org/slug` for `--reviewer`) works in place of `me`.
+`org/slug` for `--reviewer`) works in place of `me`. Run them in the repo: the trigger watches the repo you add it in
+(`--cwd <folder>` for another).
 </TabItem>
 <TabItem label=".wisp/ folder">
 

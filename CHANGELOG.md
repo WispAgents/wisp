@@ -7,6 +7,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- **No more ALPHA pill in the site's header.** trywisp.dev and its docs show just *Wisp Agents* beside the logo; the
+  home page still says it's in alpha under the headline.
 - **Long diffs in an answer are short now.** A file's diff in an agent's answer shows its first 18 lines under a fade
   with *Show N lines*, like a document does, and *Show less* folds it back. The chevron in the file's head
   collapses the diff to that one line. On the desktop, the web app and the phone apps.
@@ -16,6 +18,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **A workflow's critical path no longer runs through a skipped step.** In the Debug panel's Timeline, a step that
   was skipped could show as the end of the path (`a, b, c` where `b` never ran), depending on how quickly the run
   recorded the skip. A skipped step now ends when its last need ended.
+
+- **`wisp trigger add` does what the triggers guide says.** `--from`, `--no-drafts` and `--no-forks` were refused
+  ("doesn't take --no-drafts"). A trigger added in a repo didn't watch it, so an issue or review trigger never
+  polled, and the only sign was a line in the server's log. `wisp trigger add my-reviews pr.review_requested
+  --reviewer me` was refused for having no prompt. Now the trigger watches the repo you add it in. A review or red-CI
+  trigger with no prompt asks what the app's New trigger asks, and a review runs in Plan. `wisp trigger add --help`
+  lists the flags.
+
+- **A `wisp create` setup works for your teammates.** The file it writes named the repo by this computer's project
+  name, so a teammate who cloned the repo and ran `wisp apply` got "no project named …" and nothing applied. The file
+  names no project now: each wisp's triggers watch the checkout the `.wisp/` folder is in. The software factory
+  guide's working-hours example is fixed too (`days: [mon, tue, …]`, a list).
+
 - **Your phone sees one wisp again.** A second wisp on your computer started from a copy of its wisp folder (same
   sign-in, same computer) took turns with it on the grid. The phone's task list was sometimes empty, a follow-up you
   had sent came and went, and a finished task notified you more than once. The grid now keeps the wisp that connected
