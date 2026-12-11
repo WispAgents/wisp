@@ -353,7 +353,7 @@ fn the_iphone_takes_only_a_testflight_public_link_and_its_email_says_testflight_
     // no ios: none, Android's alone stays as it was
     assert!(EarlyAccess::ios_from_config(Some(&EarlyAccessConfig::default()), &Env::new(), db(), ManualClock::new(1)).unwrap().is_none());
     let (subject, text) = ios_email_text("https://testflight.apple.com/join/AbC123xy");
-    assert_eq!(subject, "Your early access to wisp for iPhone");
+    assert_eq!(subject, "Your wisp app for iPhone");
     let (tf, link) = (text.find("TestFlight app").unwrap(), text.find("https://testflight.apple.com/join/AbC123xy").unwrap());
     assert!(tf < link, "TestFlight comes first");
 }
@@ -381,7 +381,7 @@ async fn the_iphone_sweep_takes_in_the_waitlist_and_emails_each_the_testflight_l
     ea.sweep().await;
     let sent = m.sent.lock().unwrap().clone();
     assert_eq!(sent.iter().map(|s| s.0.as_str()).collect::<Vec<_>>(), ["ada@x.dev", "bob@x.dev"]);
-    assert!(sent.iter().all(|s| s.1 == "Your early access to wisp for iPhone" && s.2.contains(tf)));
+    assert!(sent.iter().all(|s| s.1 == "Your wisp app for iPhone" && s.2.contains(tf)));
     // never twice
     clock.advance(3_600_001);
     assert_eq!(ea.sweep().await, 0);

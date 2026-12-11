@@ -34,7 +34,7 @@ export const HOME_TIPS: readonly HomeTip[] = [
   { id: 'review', href: G('run/review-by-another-agent', 'review-every-pr-by-another-harness') },
   { id: 'crew', href: G('run/crew-and-check-ins', 'add-a-member') },
   { id: 'machines', href: G('run/machines', 'add-a-computer-over-ssh') },
-  { id: 'mcp', href: G('run/mcp-from-your-harness', 'add-wisp-to-your-harness') },
+  { id: 'mcp', href: G('run/mcp-from-your-harness', 'add-wisp-agents-to-your-harness') },
   { id: 'chrome', href: G('run/wisp-for-chrome', 'point-at-anything') },
 ];
 

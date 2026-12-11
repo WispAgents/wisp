@@ -5,6 +5,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Changed
+
+- **The phone apps are no longer called early access.** Settings → General → Phone app, Home's tip, the site and the
+  emails wisp Cloud sends now say *Get the iPhone app* / *Get the Android app*: the iPhone app comes through
+  TestFlight and the Android app through Google Play, both by an emailed link as before. On a phone, trywisp.dev now
+  leads with that phone's own app.
+
 ## [1.0.0-alpha.37] - 2026-12-11
 
 ### Added

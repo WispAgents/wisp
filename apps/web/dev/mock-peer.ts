@@ -72,7 +72,7 @@ export interface MockPeerOptions {
   setup?: boolean;
   /** the flaky-test task leads three crew jobs, one on Studio (POST /__mock/reset?seed=team; implies `computers`) */
   team?: boolean;
-  /** the flaky-test task delegated four subagents (POST /__mock/reset?seed=subs): its row's fork pill unfolds them */
+  /** the flaky-test task delegated three subagents (POST /__mock/reset?seed=subs): its row's fork pill unfolds them */
   subs?: boolean;
   /** the flaky-test task also works in ~/code/api, the seed's folders are projects (POST /__mock/reset?seed=multi) */
   multi?: boolean;

@@ -1,13 +1,13 @@
 ---
-title: Install wisp
-description: Get wisp on macOS, Linux or Windows, with npm, Homebrew, the install script or the desktop app.
+title: Install Wisp Agents
+description: Get Wisp Agents on macOS, Linux or Windows, with npm, Homebrew, the install script or the desktop app.
 sidebar:
   order: 1
 ---
 
-wisp runs the coding agents you already have. You need at least one of them installed and signed in:
+Wisp Agents runs the coding agents you already have. You need at least one of them installed and signed in:
 
-| Agent | Command wisp runs |
+| Agent | Command Wisp Agents runs |
 | --- | --- |
 | [Claude Code](https://claude.com/claude-code) | `claude` |
 | [Codex](https://github.com/openai/codex) | `codex` |
@@ -17,7 +17,7 @@ wisp runs the coding agents you already have. You need at least one of them inst
 | [Grok Build](https://x.ai/cli) | `grok` |
 | [GitHub Copilot CLI](https://github.com/features/copilot/cli) | `copilot` |
 
-No agent yet? Settings → Agents installs the ones wisp can install for you, and tells you how to get the others.
+No agent yet? Settings → Agents installs the ones Wisp Agents can install for you, and tells you how to get the others.
 
 ## Install
 
@@ -33,7 +33,7 @@ brew install --cask wispagents/tap/wisp           # Homebrew: the desktop app (m
 Or try it without installing: `npx wisp-agents`.
 
 :::note
-wisp is in alpha: expect rough edges, and [tell us what breaks](https://github.com/WispAgents/wisp/issues).
+Wisp Agents is in alpha: expect rough edges, and [tell us what breaks](https://github.com/WispAgents/wisp/issues).
 :::
 
 The desktop app for macOS, Windows and Linux is on the [latest release](https://github.com/WispAgents/wisp/releases/latest),
@@ -47,12 +47,12 @@ wisp --browser    # in the browser: http://localhost:4477
 wisp "fix the flaky login test"   # starts a task in this folder right away
 ```
 
-wisp runs a small local server, `wisp serve`, that the app, the browser, the terminal and your phone all talk to.
+Wisp Agents runs a small local server, `wisp serve`, that the app, the browser, the terminal and your phone all talk to.
 The first `wisp` starts it for you.
 
 ## No computer to keep on?
 
-[wisp Cloud](../../concepts/machines-and-cloud/) gives you your own wisp on a server. Sign in at
+[Wisp Agents Cloud](../../concepts/machines-and-cloud/) gives you your own Wisp Agents on a server. Sign in at
 [grid.trywisp.dev](https://grid.trywisp.dev) and your agents keep working when your laptop sleeps.
 
 ## Next

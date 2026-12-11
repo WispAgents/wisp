@@ -11,21 +11,21 @@ A command just failed in your terminal. You don't have to copy the error. Type:
 wisp "check the error above"
 ```
 
-wisp looks at what just happened in this terminal and adds it to the task. The agent gets:
+Wisp Agents looks at what just happened in this terminal and adds it to the task. The agent gets:
 
 - the folder you are in, your shell, the git branch and `git status`;
-- your last commands (up to 10), with their exit codes when wisp knows them;
-- the terminal's last 200 lines of output, when your terminal lets wisp read them.
+- your last commands (up to 10), with their exit codes when Wisp Agents knows them;
+- the terminal's last 200 lines of output, when your terminal lets Wisp Agents read them.
 
-Before it sends anything, wisp says in one line what it added:
+Before it sends anything, Wisp Agents says in one line what it added:
 
 ```text
   ◌ with terminal context: 2 commands, 31 lines from tmux, git status, 1 secret masked  (--show-context to see it, --no-context to leave it out)
 ```
 
-## When wisp adds it
+## When Wisp Agents adds it
 
-wisp adds the context when your words ask about what is above: "check the error above", "fix that error", "why did
+Wisp Agents adds the context when your words ask about what is above: "check the error above", "fix that error", "why did
 that fail", "what I just ran", "explain the output". Other tasks don't get it.
 
 | Flag | What it does |
@@ -43,24 +43,24 @@ wisp settings set termctx.enabled false
 
 ## Where the output comes from
 
-wisp asks your terminal for its text. It never runs your command again to see what it printed.
+Wisp Agents asks your terminal for its text. It never runs your command again to see what it printed.
 
-| Terminal | What wisp reads |
+| Terminal | What Wisp Agents reads |
 | --- | --- |
 | tmux | this pane (`tmux capture-pane`) |
 | WezTerm | this pane (`wezterm cli get-text`) |
 | kitty | this window, when remote control is on (`allow_remote_control yes` in kitty.conf) |
-| iTerm2 | this session; macOS asks once to let wisp control iTerm2 |
-| Apple Terminal | the front tab; macOS asks once to let wisp control Terminal |
+| iTerm2 | this session; macOS asks once to let Wisp Agents control iTerm2 |
+| Apple Terminal | the front tab; macOS asks once to let Wisp Agents control Terminal |
 | VS Code and other terminals | no output: the commands, their exit codes and the folder only |
 
-When wisp can't read the output, the context says so, and the agent works from the commands, their exit codes and the
+When Wisp Agents can't read the output, the context says so, and the agent works from the commands, their exit codes and the
 folder. Inside tmux, any terminal works, VS Code's included.
 
 ## Know every command and its exit code
 
-Without help, wisp reads your last commands from your shell's history file. That file doesn't keep exit codes, so
-wisp can't tell which command failed. Add the shell hook once, and wisp knows each command, its folder, its exit code
+Without help, Wisp Agents reads your last commands from your shell's history file. That file doesn't keep exit codes, so
+Wisp Agents can't tell which command failed. Add the shell hook once, and Wisp Agents knows each command, its folder, its exit code
 and how long it took:
 
 ```sh
@@ -83,7 +83,7 @@ The hook also lets an automation start when a command fails: the `terminal.faile
 
 ## Secrets stay out
 
-Everything goes through the same secret scan as the rest of wisp before it leaves your terminal. API keys, tokens and
+Everything goes through the same secret scan as the rest of Wisp Agents before it leaves your terminal. API keys, tokens and
 the values of secret environment variables become `<secret>`. The one-line summary says how many were masked.
 
 Here is what `--show-context` printed after a failed `node` command in tmux, with a key printed just before it:

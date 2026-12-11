@@ -39,5 +39,5 @@ crew:
 
 ## Sharing
 
-A crew member can be shared as a file (`.crew.json`) or through wisp Cloud, with what it references. See
+A crew member can be shared as a file (`.crew.json`) or through Wisp Agents Cloud, with what it references. See
 [Share skills, AGENTS.md and MCP servers](../../guides/declare/share-skills-and-mcps/).

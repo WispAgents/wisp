@@ -1,6 +1,6 @@
 ---
 title: Start with Codex
-description: Run OpenAI's Codex in wisp on your own ChatGPT plan or API key. Pick its model and effort, add more accounts, and open a task back in Codex.
+description: Run OpenAI's Codex in Wisp Agents on your own ChatGPT plan or API key. Pick its model and effort, add more accounts, and open a task back in Codex.
 sidebar:
   order: 2
 ---
@@ -8,11 +8,11 @@ sidebar:
 import { Tabs, TabItem } from '@astrojs/starlight/components';
 import Shot from '@wisp-docs/Shot.astro';
 
-wisp runs Codex in the background, one worktree per task, on your own ChatGPT plan or OpenAI key.
+Wisp Agents runs Codex in the background, one worktree per task, on your own ChatGPT plan or OpenAI key.
 
 ## What you need
 
-The `codex` command. wisp also finds the standalone installer's copy, and the Codex inside the ChatGPT desktop app
+The `codex` command. Wisp Agents also finds the standalone installer's copy, and the Codex inside the ChatGPT desktop app
 on macOS (on Windows that copy can't be run from outside the app).
 
 ```sh
@@ -23,16 +23,16 @@ npm i -g @openai/codex
 
 <Tabs syncKey="way">
 <TabItem label="Desktop app">
-Open **Settings** (the person button in the top bar, or **⌘K** → Settings) → **Agents** → **Sign in** next to Codex. Open the sign-in page, enter the code wisp shows,
-and wait: wisp sees when you're done. A key instead? Press **Keys** and paste it.
+Open **Settings** (the person button in the top bar, or **⌘K** → Settings) → **Agents** → **Sign in** next to Codex. Open the sign-in page, enter the code Wisp Agents shows,
+and wait: Wisp Agents sees when you're done. A key instead? Press **Keys** and paste it.
 
-In the browser (`wisp --browser`, or your cloud wisp) it's the same window, menus and keys.
+In the browser (`wisp --browser`, or your cloud Wisp Agents) it's the same window, menus and keys.
 
 <Shot name="settings-agents" alt="Settings → Agents: each harness with its accounts and sign-in state, and an Add key button" />
 </TabItem>
 <TabItem label="Phone app">
 Tap the person button at the top of **Tasks** → **Settings** → **Agents** → **Sign in** next to Codex. Open the sign-in page,
-enter the code wisp shows, and come back: wisp sees when you're done. A key instead? Tap **Keys** and paste it.
+enter the code Wisp Agents shows, and come back: Wisp Agents sees when you're done. A key instead? Tap **Keys** and paste it.
 </TabItem>
 <TabItem label="TUI">
 Send `/accounts login start codex default` in the reply box, and follow the link it gives.
@@ -48,7 +48,7 @@ Or run `codex login` yourself. A key in `OPENAI_API_KEY` or `CODEX_API_KEY` work
 
 ## Pick it, its model and its effort
 
-wisp reads Codex's own model list. Effort: `minimal`, `low`, `medium`, `high`, `xhigh`.
+Wisp Agents reads Codex's own model list. Effort: `minimal`, `low`, `medium`, `high`, `xhigh`.
 
 <Tabs syncKey="way">
 <TabItem label="Desktop app">
@@ -71,14 +71,14 @@ wisp runtime agents --json        # the models each harness has
 Modes work as everywhere: **Plan** changes nothing, **Edits** asks before commands, **Full auto** never asks
 (`--mode plan|edits|auto`).
 
-## What wisp adds for Codex
+## What Wisp Agents adds for Codex
 
 - **Several accounts:** Settings → Agents → **Add another Codex account**. Each keeps its own limits.
-- **Usage windows:** wisp reads Codex's 5-hour and weekly windows, and any banked resets. Settings → Usage →
+- **Usage windows:** Wisp Agents reads Codex's 5-hour and weekly windows, and any banked resets. Settings → Usage →
   **Check Codex while work waits** asks Codex every 10 minutes how they stand, so held work goes as soon as a
   window resets. Nothing is spent.
 - **Automations stop at:** Codex can have its own line, so your ChatGPT chats keep room on a shared plan.
-- **Questions** from Codex reach you in wisp and the run waits.
+- **Questions** from Codex reach you in Wisp Agents and the run waits.
 
 ## Open in Codex
 

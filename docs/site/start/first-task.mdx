@@ -8,7 +8,7 @@ sidebar:
 import { Tabs, TabItem } from '@astrojs/starlight/components';
 import Shot from '@wisp-docs/Shot.astro';
 
-A **task** is one piece of work you hand to an agent: "fix the flaky login test", "add a dark mode toggle". wisp
+A **task** is one piece of work you hand to an agent: "fix the flaky login test", "add a dark mode toggle". Wisp Agents
 gives it its own copy of your repo (a git worktree), runs the agent there, and shows you what it did.
 
 ## Start it
@@ -25,7 +25,7 @@ box picks:
 - **Where:** *This computer · Worktree* by default: the task works in its own folder and branch, so your checkout
   stays as it was and several tasks can run at once.
 
-In the browser (`wisp --browser`, or your cloud wisp) it's the same window, menus and keys.
+In the browser (`wisp --browser`, or your cloud Wisp Agents) it's the same window, menus and keys.
 
 <Shot name="new-task" alt="The New task box with a prompt typed, and its footer: +, the mode, the harness and model, This computer · Worktree, and Send" />
 </TabItem>
@@ -104,7 +104,7 @@ wisp reply last "then update the changelog" --queue
 
 ## Ship it
 
-Shipping commits the task's changes, pushes its branch and opens a pull request. wisp then follows the PR's checks
+Shipping commits the task's changes, pushes its branch and opens a pull request. Wisp Agents then follows the PR's checks
 and reviews on the task.
 
 <Tabs syncKey="way">

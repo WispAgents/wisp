@@ -1,26 +1,26 @@
 ---
 title: Run your own Grid
-description: Run wisp Grid on your own server and domain, so your team's hubs, cloud computers and sandboxes live on your machines. DNS, HTTPS, sign-in, checklist.
+description: Run Wisp Grid on your own server and domain, so your team's hubs, cloud computers and sandboxes live on your machines. DNS, HTTPS, sign-in, checklist.
 sidebar:
   order: 10.5
 ---
 
 import { Tabs, TabItem } from '@astrojs/starlight/components';
 
-A **wisp Grid** gives each person a wisp of their own on a server, each team a [hub](../../declare/team-hubs/), and
-each task a sandbox if it asks for one. [wisp Cloud](https://grid.trywisp.dev) is one Grid. You can run your own on
+A **Wisp Grid** gives each person their own Wisp Agents on a server, each team a [hub](../../declare/team-hubs/), and
+each task a sandbox if it asks for one. [Wisp Agents Cloud](https://grid.trywisp.dev) is one Grid. You can run your own on
 your server and your domain: everything in the guides works the same there, at your addresses.
 
 This guide uses `grid.example.com` as the grid's address. Put yours wherever you see it.
 
 ## What you need
 
-- **A Linux server** (x64 or arm64) with a public IP address. wisp Cloud runs on 4 CPUs and 8 GB of memory.
+- **A Linux server** (x64 or arm64) with a public IP address. Wisp Agents Cloud runs on 4 CPUs and 8 GB of memory.
 - **A domain name** you can add DNS records to, or nothing: with no domain, the grid uses a name made from the
   server's IP (`203-0-113-10.sslip.io`) and works with no DNS records at all (see *No domain* below).
 - **Docker** and [gVisor](https://gvisor.dev) (`runsc`), so each box is a container with its own kernel boundary. For
   a grid only you and people you trust use, boxes can run as plain processes instead (no Docker; see step 5).
-- **Rust** to build the grid (step 3), and Node.js to install wisp itself.
+- **Rust** to build the grid (step 3), and Node.js to install Wisp Agents itself.
 
 ## 1. DNS: two records
 
@@ -29,7 +29,7 @@ Every address on a grid is one name under its domain:
 | Address | What it is |
 |---|---|
 | `grid.example.com` | the grid: sign-in, Teams, the account page |
-| `ada.grid.example.com` | Ada's own wisp (her cloud computer) |
+| `ada.grid.example.com` | Ada's own Wisp Agents (her cloud computer) |
 | `acme.grid.example.com` | the team `acme`'s hub |
 | `studio--ada.grid.example.com` | Ada's computer `studio`, reached through the grid |
 | `sb-1a2b3c4d--ada.grid.example.com` | one of Ada's sandboxes |
@@ -83,7 +83,7 @@ Put a reverse proxy in front of the grid that ends HTTPS and passes everything t
 <TabItem label="Caddy (recommended)">
 [Caddy](https://caddyserver.com) gets a certificate for each name the first time it's opened, after it asks the
 grid whether that name exists (`/_grid/tls-ask`), so a stranger can't make it ask for certificates for names you don't
-have. This is what wisp Cloud runs (`apps/grid/deploy/Caddyfile`):
+have. This is what Wisp Agents Cloud runs (`apps/grid/deploy/Caddyfile`):
 
 ```text
 {
@@ -115,7 +115,7 @@ with your DNS provider's plugin), then send every name to `127.0.0.1:8080`. Keep
 
 ## 3. Build the grid
 
-The grid isn't in wisp's release downloads yet, so it's built from the repository. On the server (or anywhere you
+The grid isn't in Wisp Agents' release downloads yet, so it's built from the repository. On the server (or anywhere you
 can build Linux binaries for it):
 
 ```sh
@@ -127,7 +127,7 @@ sudo install -m 755 target/release/wisp-grid target/release/wisp-grid-boxd /opt/
 `wisp-grid` is the grid. `wisp-grid-boxd` is the small root helper that runs the box containers, so the grid itself
 never needs Docker access.
 
-Then the image each box runs: wisp and the agents' CLIs (Claude Code, Codex, Cursor, opencode, Copilot, Grok,
+Then the image each box runs: Wisp Agents and the agents' CLIs (Claude Code, Codex, Cursor, opencode, Copilot, Grok,
 Antigravity):
 
 ```sh
@@ -203,7 +203,7 @@ The grid reads its settings from `grid.json` in its data folder (`/var/lib/wisp-
   takes no new accounts at all. A team's own SSO is that team's word, never the grid's: with an `allow` list, it lets
   people in only when `teams` names the team (`"teams": ["acme"]`).
 - **`admins`**: the grid's admins, by handle (`ada`) or by a way in (`github:ada`, `oidc:okta:<subject>`). They list
-  people and turn them off from their own wisp (below).
+  people and turn them off from their own Wisp Agents (below).
 - **`teamSso`**: teams may set their own SSO and SCIM (off unless `true`).
 - **`hostd.driver`**: `container` runs each box in its own gVisor container through `wisp-grid-boxd`. `process`
   runs boxes as processes of the grid's user, with no isolation between them: only for a grid you alone, or people
@@ -250,7 +250,7 @@ curl -s "http://127.0.0.1:8080/_grid/tls-ask?domain=grid.example.com"     # {"ok
 curl -s "http://127.0.0.1:8080/_grid/tls-ask?domain=nobody.grid.example.com"   # {"ok":false}: no such account
 ```
 
-Then sign in at `https://grid.example.com`, make an account, and open your own wisp at
+Then sign in at `https://grid.example.com`, make an account, and open your own Wisp Agents at
 `https://<you>.grid.example.com`. Its certificate comes on that first visit (a few seconds once).
 
 ## Change who signs in, without a restart
@@ -278,7 +278,7 @@ wisp-grid user disable ada --data /var/lib/wisp-grid   # off and signed out ever
 wisp-grid user signout ada --data /var/lib/wisp-grid   # signed out everywhere, still on
 ```
 
-One of `auth.admins` does the same from their own wisp: `wisp cloud users`, `wisp cloud users disable ada`.
+One of `auth.admins` does the same from their own Wisp Agents: `wisp cloud users`, `wisp cloud users disable ada`.
 
 **Narrowing `allow`** signs out whoever it no longer lets in: at every reload, and every hour, the grid checks each
 person with a live sign-in against `allow` (their verified address, their login, their GitHub orgs as they were at
@@ -295,7 +295,7 @@ curl -s https://grid.example.com/_grid/health                     # {"ok":true,"
 ```
 
 - **The audit log** keeps `audit.keepDays` days (365 unless `grid.json` says `"audit": { "keepDays": 730 }`). The
-  Grid's admins read it from their wisp (`wisp cloud audit`), and team owners their team's (`wisp team audit acme`).
+  Grid's admins read it from their Wisp Agents (`wisp cloud audit`), and team owners their team's (`wisp team audit acme`).
   For a SIEM, poll `GET /api/admin/audit?format=jsonl&after=<last id>` with an admin's device token (`Authorization:
   Bearer wgd_…`, from a `wisp cloud signin` made for the collector): the lines after your cursor, oldest first.
 - **A backup** is one file in `/var/lib/wisp-grid/backups` (`--out` to put it elsewhere), mode 0600. Keep
@@ -305,9 +305,9 @@ curl -s https://grid.example.com/_grid/health                     # {"ok":true,"
 
 See the [security overview](../../../concepts/security/) for everything a security review asks.
 
-## Use it from wisp
+## Use it from Wisp Agents
 
-Each person signs their wisp in to your grid once:
+Each person signs their Wisp Agents in to your grid once:
 
 ```sh
 wisp cloud signin https://grid.example.com

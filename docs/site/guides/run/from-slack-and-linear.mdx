@@ -7,21 +7,21 @@ sidebar:
 
 import { Tabs, TabItem } from '@astrojs/starlight/components';
 
-You don't have to open wisp to use it. Message it from where your team talks, hand it issues from your tracker,
-and answer its questions from your phone. Each message starts or follows up a real task you can open in wisp later.
+You don't have to open Wisp Agents to use it. Message it from where your team talks, hand it issues from your tracker,
+and answer its questions from your phone. Each message starts or follows up a real task you can open in Wisp Agents later.
 
 | Where | What you can do |
 | --- | --- |
 | Slack, Discord, Telegram | Start a task, give a crew member a job, follow up, answer, stop. |
-| Email | The same, by mail to a secret address (on a cloud wisp). |
+| Email | The same, by mail to a secret address (on a cloud Wisp Agents). |
 | GitHub | `/wisp …` in a comment on an issue or PR; the answer comes back as a comment. |
 | Linear, Jira, GitHub issues | Start a task from an issue, or let a label or a new issue start one. |
 | ntfy, the phone app | Questions and finished tasks, with buttons to answer, reply, mark done or stop. |
-| Your own harness | wisp's MCP tools: see [MCP from your harness](../mcp-from-your-harness/). |
+| Your own harness | Wisp Agents' MCP tools: see [MCP from your harness](../mcp-from-your-harness/). |
 
 ## Set up a channel
 
-Each channel is off until you switch it on, and wisp reaches out to the service, so nothing has to reach your
+Each channel is off until you switch it on, and Wisp Agents reaches out to the service, so nothing has to reach your
 computer. Tokens go to `~/.wisp/secrets.json`, never to a formula.
 
 <Tabs syncKey="way">
@@ -33,13 +33,13 @@ computer. Tokens go to `~/.wisp/secrets.json`, never to a formula.
 - **Discord:** in the Developer Portal, **New Application**, then **Bot → Reset Token**. Paste the bot token, then
   **Add to a server** and send the bot the link code.
 - **Telegram:** create a bot with @BotFather, paste its token, send the bot the link code.
-- **ntfy:** switch it on (wisp picks a long, random topic), subscribe to it in the ntfy app, **Send a test**.
+- **ntfy:** switch it on (Wisp Agents picks a long, random topic), subscribe to it in the ntfy app, **Send a test**.
 - **GitHub:** sign in to the GitHub CLI (`gh auth login`) on this computer.
-- **Email:** on a cloud wisp, add the address you send from, then mail the **Secret address** it shows.
+- **Email:** on a cloud Wisp Agents, add the address you send from, then mail the **Secret address** it shows.
 
 **Send me** picks what a channel tells you about: questions, finished tasks or both.
 
-In the browser (`wisp --browser`, or your cloud wisp) it's the same window, menus and keys.
+In the browser (`wisp --browser`, or your cloud Wisp Agents) it's the same window, menus and keys.
 </TabItem>
 <TabItem label="Phone app">
 Tap the person button at the top of **Tasks** → **Settings** → General → **Phone**, pick the channel and follow the
@@ -101,7 +101,7 @@ in api on studio with opus high plan: why is the cache slow?
 Commands: `/help`, `/projects`, `/models`, `/crew`, `/machines`, `/status`, `/new`, `/stop`, `/done`, and `/btw`
 (ask on the side without interrupting).
 
-A message sent to wisp Cloud can start a task on one of your computers: Settings → General →
+A message sent to Wisp Agents Cloud can start a task on one of your computers: Settings → General →
 **Accept tasks from channels**, then write `on laptop fix the login`. It runs in Plan unless you ask, Edits at most.
 
 ## From GitHub

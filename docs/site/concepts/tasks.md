@@ -22,13 +22,13 @@ Change the mode for the next turn from the reply box (Shift+Tab), or `wisp reply
 
 With **Worktree** on (the default, Settings → Worktrees), a task gets its own git worktree and branch, made from
 your project's base branch. Your checkout is never touched, and several tasks can change the same repo at once.
-wisp cleans up idle worktrees after a while (7 days by default), but never one that holds changes or commits that
+Wisp Agents cleans up idle worktrees after a while (7 days by default), but never one that holds changes or commits that
 exist nowhere else.
 
 ## The answer
 
-An agent wisp runs ends its turn with a short structured report: what it did, the diff, the tests it ran, a live
-preview, questions for you, suggested next steps. wisp draws each part as a card
+An agent Wisp Agents runs ends its turn with a short structured report: what it did, the diff, the tests it ran, a live
+preview, questions for you, suggested next steps. Wisp Agents draws each part as a card
 ([answer blocks](../../reference/answer-blocks/)), so you read the result, not the whole conversation. The full
 transcript is one click away (*Transcript*).
 
@@ -42,7 +42,7 @@ transcript is one click away (*Transcript*).
 
 ## Goals
 
-Give a task a **goal** ("all tests pass") and wisp keeps sending it back after each turn until judges agree the
+Give a task a **goal** ("all tests pass") and Wisp Agents keeps sending it back after each turn until judges agree the
 goal is met, or it runs out of rounds and asks you. Judges can be other agents and harnesses. See
 [Keep going until it's done](../../guides/run/goals/).
 

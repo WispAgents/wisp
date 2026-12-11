@@ -1,6 +1,6 @@
 ---
 title: Start a task from any web page
-description: wisp for Chrome. Point at a button, an area or the whole page, write what you want, and wisp starts a task with the element's HTML, styles and a screenshot.
+description: wisp for Chrome. Point at a button, an area or the whole page, write what you want, and Wisp Agents starts a task with the element's HTML, styles and a screenshot.
 sidebar:
   order: 14
 ---
@@ -10,11 +10,11 @@ shows an error. With wisp for Chrome you don't describe it. You point at it.
 
 ## Point at anything
 
-1. Press the wisp icon in Chrome's toolbar, press <kbd>⌥</kbd><kbd>⇧</kbd><kbd>W</kbd> (Alt+Shift+W), or right-click
+1. Press the Wisp Agents icon in Chrome's toolbar, press <kbd>⌥</kbd><kbd>⇧</kbd><kbd>W</kbd> (Alt+Shift+W), or right-click
    the page and pick *Point at something for wisp*.
 2. Click what you mean. The element under the pointer is outlined with its selector and size. Shift-click adds more.
    *Area* lets you drag a box; *Page* takes the whole page. <kbd>Esc</kbd> stops.
-3. wisp's own New task box opens beside what you picked: the same box as in wisp, with the project, the harness, the
+3. Wisp Agents' own New task box opens beside what you picked: the same box as in Wisp Agents, with the project, the harness, the
    model and the mode. Write what you want and press <kbd>Enter</kbd>.
 
 The agent gets, for each pick:
@@ -24,7 +24,7 @@ The agent gets, for each pick:
   its computed styles;
 - a screenshot of what you picked.
 
-Select some text and right-click *Ask wisp about "…"* to start from that text instead.
+Select some text and right-click *Ask Wisp Agents about "…"* to start from that text instead.
 
 ## Follow the task from the page
 
@@ -34,7 +34,7 @@ change at once.
 
 ## Which project it runs in
 
-wisp picks the project from the page:
+Wisp Agents picks the project from the page:
 
 - a page on `github.com/<org>/<repo>` goes to the project for that repository;
 - any other site goes to the project you used on that site last (`localhost:5173` is its own site, so each dev server
@@ -44,24 +44,24 @@ You can always change it in the box before you start.
 
 ## Set it up
 
-1. In wisp, turn it on: Settings → Chrome → *wisp for Chrome*. It is off until you do.
-2. Add [wisp for Chrome](https://chromewebstore.google.com/detail/wisp-for-chrome/pnminmohebafbidjhichmlomijbphckd) from the Chrome Web Store. Each wisp release updates it there; the release's
+1. In Wisp Agents, turn it on: Settings → Chrome → *wisp for Chrome*. It is off until you do.
+2. Add [wisp for Chrome](https://chromewebstore.google.com/detail/wisp-for-chrome/pnminmohebafbidjhichmlomijbphckd) from the Chrome Web Store. Each Wisp Agents release updates it there; the release's
    downloads also have its zip, to load unpacked (`chrome://extensions` → *Developer mode* → *Load unpacked*).
-3. Press the wisp icon, then *Connect to wisp*. At the top of wisp's task list, a card says your browser *wants to
+3. Press the Wisp Agents icon, then *Connect to wisp*. At the top of Wisp Agents' task list, a card says your browser *wants to
    start tasks* and shows a four-digit code; check that Chrome shows the same code and press **Allow**.
 
-The extension reaches the wisp on this computer (`http://127.0.0.1:4477`). To use another one, change *wisp's
+The extension reaches the Wisp Agents on this computer (`http://127.0.0.1:4477`). To use another one, change *Wisp Agents'
 address* in the extension's popup; Chrome asks once before it may reach a computer other than this one.
 
 ## What the extension may do
 
 A connected browser can start tasks and follow the ones it started. Nothing else: it can't read your other tasks,
-files, settings or secrets. Its key lives in wisp's `secrets.json`, never in the database.
+files, settings or secrets. Its key lives in Wisp Agents' `secrets.json`, never in the database.
 
 - Nothing runs on a page until you press the icon, the shortcut or the menu item. The extension has no script on every
   site and doesn't read pages in the background.
 - **Disconnect** in the popup, or **Remove** in Settings → Chrome, ends its access at once.
-- Only you, at wisp's screen, can let a browser in. An agent can't.
+- Only you, at Wisp Agents' screen, can let a browser in. An agent can't.
 
 Agents can start the same kind of task: the `browser_start` MCP tool takes the same picks, and runs in the agent's
 own mode or a lower one.

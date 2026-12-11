@@ -1,6 +1,6 @@
 ---
 title: Start with Antigravity
-description: Run the Antigravity CLI (agy) in wisp on your own Google account or Gemini key. Pick its model and effort, and open a task back in Antigravity.
+description: Run the Antigravity CLI (agy) in Wisp Agents on your own Google account or Gemini key. Pick its model and effort, and open a task back in Antigravity.
 sidebar:
   order: 7
 ---
@@ -8,7 +8,7 @@ sidebar:
 import { Tabs, TabItem } from '@astrojs/starlight/components';
 import Shot from '@wisp-docs/Shot.astro';
 
-wisp runs the Antigravity CLI, `agy`, in the background, one worktree per task, on your own Google account.
+Wisp Agents runs the Antigravity CLI, `agy`, in the background, one worktree per task, on your own Google account.
 
 ## What you need
 
@@ -24,7 +24,7 @@ The `agy` command. The Antigravity app doesn't include it: install the CLI from
 Open **Settings** (the person button in the top bar, or **⌘K** → Settings) → **Agents** → **Sign in** next to Antigravity, and finish the sign-in it opens. Or press
 **Keys** and paste a Gemini key.
 
-In the browser (`wisp --browser`, or your cloud wisp) it's the same window, menus and keys.
+In the browser (`wisp --browser`, or your cloud Wisp Agents) it's the same window, menus and keys.
 
 <Shot name="settings-agents" alt="Settings → Agents: each harness with its accounts and sign-in state, and an Add key button" />
 </TabItem>
@@ -46,7 +46,7 @@ Or run `agy` once yourself, or set `GEMINI_API_KEY`.
 
 ## Pick it, its model and its effort
 
-wisp reads `agy models`. Effort: `low`, `medium`, `high`.
+Wisp Agents reads `agy models`. Effort: `low`, `medium`, `high`.
 
 <Tabs syncKey="way">
 <TabItem label="Desktop app">
@@ -69,8 +69,8 @@ Modes: **Plan**, **Edits**, **Full auto** (`--mode plan|edits|auto`).
 
 ## What's different with Antigravity
 
-`agy` reads MCP servers only from its own config, and takes no instructions by flag. So wisp puts its
-instructions ahead of your first message, and the agent has no wisp tools in a task: when it needs you, it ends its
+`agy` reads MCP servers only from its own config, and takes no instructions by flag. So Wisp Agents puts its
+instructions ahead of your first message, and the agent has no Wisp Agents tools in a task: when it needs you, it ends its
 answer with a question block, and you answer in the reply box.
 
 ## Open in Antigravity
@@ -83,7 +83,7 @@ Open the task's **⋯** at its top right → **Open in › Open in Antigravity**
 Open the task, then **⋯** (iPhone) or **⋮** (Android) → **This task › Open in Antigravity**. Antigravity's own screen opens in a terminal on the phone.
 </TabItem>
 <TabItem label="TUI">
-Press **o** in the open task. wisp types your prompt in for you and trusts the folder for that session.
+Press **o** in the open task. Wisp Agents types your prompt in for you and trusts the folder for that session.
 </TabItem>
 <TabItem label="CLI">
 ```sh

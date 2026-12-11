@@ -9,7 +9,7 @@ import { Tabs, TabItem } from '@astrojs/starlight/components';
 import Shot from '@wisp-docs/Shot.astro';
 
 When agents write most of a codebase, `git log` tells you *what* changed, but not *what was asked*, *what the agent
-was thinking* or *what it tried first*. wisp keeps that next to the code: each task that built the repo is a file in
+was thinking* or *what it tried first*. Wisp Agents keeps that next to the code: each task that built the repo is a file in
 `.wisp/tasks/`, linked to its commits, for everyone who clones the repo.
 
 ## 1. Turn it on
@@ -38,17 +38,17 @@ never reach the repo.
 
 <Tabs syncKey="way">
 <TabItem label="Desktop app">
-On a task wisp offers to save, press **Save to repo**. Any other task: **⋯** at its top right.
+On a task Wisp Agents offers to save, press **Save to repo**. Any other task: **⋯** at its top right.
 
 Then **Push** beside what was saved (or ⋯ → **Push to repo**) sends the files to your remote: on the task's branch
 while its work is open, else as a pull request from `wisp/history-<id>`, with **Open PR** to see it.
 
-In the browser (`wisp --browser`, or your cloud wisp) it's the same window, menus and keys.
+In the browser (`wisp --browser`, or your cloud Wisp Agents) it's the same window, menus and keys.
 
 <Shot name="task-menu" alt="The task's ⋯ menu open at its top right: Transcript, Shell, Rerun, Fork, Open in, Task options and more" />
 </TabItem>
 <TabItem label="Phone app">
-On a task wisp offers to save, tap **Save to repo**. Any other task: **⋯** (iPhone) or **⋮** (Android) in its top
+On a task Wisp Agents offers to save, tap **Save to repo**. Any other task: **⋯** (iPhone) or **⋮** (Android) in its top
 bar.
 </TabItem>
 <TabItem label="TUI">
@@ -77,7 +77,7 @@ wisp hook install         # a git hook: commits made in a task's run get the tra
 wisp hook status
 ```
 
-## 4. Bring in work done outside wisp
+## 4. Bring in work done outside Wisp Agents
 
 Ran Claude Code or Codex in a terminal? Bring those sessions in as tasks:
 

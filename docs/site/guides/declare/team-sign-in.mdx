@@ -1,12 +1,12 @@
 ---
 title: Your team's own sign-in (SSO and SCIM)
-description: Sign your team in to wisp with your identity provider (Okta, Entra, Google, Keycloak, Auth0), give roles by group and sync people with SCIM.
+description: Sign your team in to Wisp Agents with your identity provider (Okta, Entra, Google, Keycloak, Auth0), give roles by group and sync people with SCIM.
 sidebar:
   order: 5
 ---
 
-A team on a wisp Grid can sign its people in with **its own identity provider** instead of GitHub or Google, on
-[wisp Cloud](https://grid.trywisp.dev) or [a grid you run](../../run/own-grid/). One of the team's owners sets it up,
+A team on a Wisp Grid can sign its people in with **its own identity provider** instead of GitHub or Google, on
+[Wisp Agents Cloud](https://grid.trywisp.dev) or [a grid you run](../../run/own-grid/). One of the team's owners sets it up,
 on the grid or from the terminal.
 
 ## The quick way: the team's page
@@ -87,8 +87,8 @@ XML) in `sso.json`:
 
 Microsoft Entra sends groups as object IDs under its own claim name: name the IDs in `groupRoles`, or set the group
 claim to send names (cloud-only groups). `"emailAttribute"` names the attribute the address is under when it isn't
-`email`, `mail` or Entra's claim. Sign-in starts at wisp (`/sso/acme`): starting from your provider's app dashboard
-isn't taken, because wisp can't tie that answer to the browser that's signing in.
+`email`, `mail` or Entra's claim. Sign-in starts at Wisp Agents (`/sso/acme`): starting from your provider's app dashboard
+isn't taken, because Wisp Agents can't tie that answer to the browser that's signing in.
 
 ## 2. Set it for your team
 
@@ -174,7 +174,7 @@ What the grid does with what it's told:
 
 ## From your agent
 
-An agent reads where SSO stands through wisp's MCP tools (`grid-client.hub` with `op: sso` or `scim-tokens`), and can
+An agent reads where SSO stands through Wisp Agents' MCP tools (`grid-client.hub` with `op: sso` or `scim-tokens`), and can
 revoke a SCIM token. Setting SSO and making a SCIM token carry secrets, so they're a person's, from the terminal.
 
 ## On your own grid
@@ -185,6 +185,6 @@ Teams' own sign-in is **off** on a grid until its operator turns it on, in `grid
 "auth": { "teamSso": true }
 ```
 
-wisp Cloud has it on. On a grid where `auth.allow` limits who comes in, a team's SSO lets people in only when the
+Wisp Agents Cloud has it on. On a grid where `auth.allow` limits who comes in, a team's SSO lets people in only when the
 team is named there (`"allow": { "teams": ["acme"] }`): a team's provider speaks for that team, never for the grid. See
 [Run your own Grid](../../run/own-grid/#4-sign-in) for the grid's own sign-in, and offboarding people grid-wide.

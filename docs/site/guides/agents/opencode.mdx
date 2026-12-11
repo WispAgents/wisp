@@ -1,6 +1,6 @@
 ---
 title: Start with opencode
-description: Run opencode in wisp, with free models and no account, or on any provider you sign in to. Pick its model and variant, and open a task back in opencode.
+description: Run opencode in Wisp Agents, with free models and no account, or on any provider you sign in to. Pick its model and variant, and open a task back in opencode.
 sidebar:
   order: 4
 ---
@@ -8,7 +8,7 @@ sidebar:
 import { Tabs, TabItem } from '@astrojs/starlight/components';
 import Shot from '@wisp-docs/Shot.astro';
 
-opencode is the quickest way to start: it has free models and needs no account. wisp can install it for you.
+opencode is the quickest way to start: it has free models and needs no account. Wisp Agents can install it for you.
 
 ## Install it
 
@@ -18,7 +18,7 @@ With no agent installed, home offers **Install opencode**. Otherwise open **Sett
 top bar, or **⌘K** → Settings) → **Agents** and press **Install** next to opencode. It goes into
 `~/.wisp/tools`, usually in under a minute.
 
-In the browser (`wisp --browser`, or your cloud wisp) it's the same window, menus and keys.
+In the browser (`wisp --browser`, or your cloud Wisp Agents) it's the same window, menus and keys.
 
 <Shot name="settings-agents" alt="Settings → Agents: each harness with its accounts and sign-in state, and an Add key button" />
 </TabItem>
@@ -45,7 +45,7 @@ signed in.
 
 ## Pick it and its model
 
-wisp reads opencode's models and their variants. The effort you pick becomes the model's variant.
+Wisp Agents reads opencode's models and their variants. The effort you pick becomes the model's variant.
 
 <Tabs syncKey="way">
 <TabItem label="Desktop app">
@@ -67,10 +67,10 @@ wisp "write the missing docstrings" --agent opencode --model <provider/model>
 Modes: **Plan**, **Edits**, **Full auto** (`--mode plan|edits|auto`). In Edits, a command opencode wasn't allowed
 to run shows as blocked on the task.
 
-## What wisp adds for opencode
+## What Wisp Agents adds for opencode
 
-- wisp's MCP server and your grants go in with each run, merged over your own `OPENCODE_CONFIG_CONTENT`.
-- When a provider rate-limits it, opencode retries in silence. wisp notices and stops the run, so it doesn't hang.
+- Wisp Agents' MCP server and your grants go in with each run, merged over your own `OPENCODE_CONFIG_CONTENT`.
+- When a provider rate-limits it, opencode retries in silence. Wisp Agents notices and stops the run, so it doesn't hang.
 - **Update to …** in Settings → Agents runs opencode's own upgrade.
 
 ## Open in opencode

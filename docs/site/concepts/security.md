@@ -1,6 +1,6 @@
 ---
 title: Security overview
-description: Where wisp keeps your code and data, how the Grid isolates people and encrypts secrets, SSO and SCIM, the audit log, backups. For a security review.
+description: Where Wisp Agents keeps your code and data, how the Grid isolates people and encrypts secrets, SSO and SCIM, the audit log, backups. For a security review.
 sidebar:
   order: 10
 ---
@@ -11,10 +11,10 @@ vulnerability, see [SECURITY.md](https://github.com/WispAgents/wisp/blob/main/SE
 
 ## Where your code and data live
 
-- **wisp runs where your code is.** On a laptop, a server or a cloud computer, wisp is a local server
+- **Wisp Agents runs where your code is.** On a laptop, a server or a cloud computer, Wisp Agents is a local server
   (`wisp serve`) that starts your coding agents (Claude Code, Codex and the others) in your folders. Prompts, code,
   the agents' output, file paths and repository names stay on that machine. They're never sent to us.
-- **The agents' sign-ins are theirs.** wisp starts each agent's own CLI; its sign-in and plan stay in that CLI's
+- **The agents' sign-ins are theirs.** Wisp Agents starts each agent's own CLI; its sign-in and plan stay in that CLI's
   folder. A run's secrets never go on a command line (ADR-0116).
 - **`.env` values are masked on the server** before anything leaves it: what a task shows, shares, sync, MCP and the
   CLI (ADR-0050, ADR-0055).
@@ -24,16 +24,16 @@ vulnerability, see [SECURITY.md](https://github.com/WispAgents/wisp/blob/main/SE
 
 ## What an agent can do
 
-wisp keeps an agent to its own task: it can't raise its own mode, and a change to your setup it asks for (a connector,
+Wisp Agents keeps an agent to its own task: it can't raise its own mode, and a change to your setup it asks for (a connector,
 a crew member, a project) is a card you allow or deny (ADR-0112, ADR-0113). In **Plan** the agent can't change files
 or run commands (ADR-0135). In **Full auto** it runs commands as you, on the machine it runs on: give it work you'd
 trust it with, and run what you don't trust in a **sandbox** (`/sandbox`), a machine of its own (ADR-0047).
 
-## The Grid: wisp for many people on one server
+## The Grid: Wisp Agents for many people on one server
 
-A Grid is [wisp Cloud](https://grid.trywisp.dev), or [one you run on your own server and domain](../../guides/run/own-grid/).
+A Grid is [Wisp Agents Cloud](https://grid.trywisp.dev), or [one you run on your own server and domain](../../guides/run/own-grid/).
 
-**Isolation.** Each person's wisp (and each sandbox and team hub) runs in its own container under gVisor
+**Isolation.** Each person's Wisp Agents (and each sandbox and team hub) runs in its own container under gVisor
 (`runsc`, its own kernel boundary), with its own home folder only root on the host can read. Boxes can't reach each
 other, the cloud's metadata address or outgoing mail (`apps/grid/deploy/firewall.sh`). The Grid itself runs as an
 unprivileged user that can't use Docker; only a small root helper (`wisp-grid-boxd`) starts boxes, over a local socket.
@@ -58,7 +58,7 @@ devices, API keys, invite links, deploy keys, SCIM tokens) are kept as their SHA
 - **Who may sign up**: open or closed, and an allow list by verified email, domain, GitHub org, account or team.
 - **Your company's SSO for the whole Grid**: one OIDC provider (Okta, Microsoft Entra ID, Google Workspace, Keycloak),
   and only it on the sign-in page.
-- **A team's own SSO and SCIM**, on wisp Cloud or your own Grid: the team's identity provider, roles by group, SSO
+- **A team's own SSO and SCIM**, on Wisp Agents Cloud or your own Grid: the team's identity provider, roles by group, SSO
   required with a session length, and SCIM 2.0 adding and removing people at once
   ([guide](../../guides/declare/team-sign-in/), ADR-0152). A team's provider speaks for that team only.
 - **Sessions** last `sessionDays` (30 unless set). Devices (the desktop and phone apps, the CLI) sign in with the
@@ -66,7 +66,7 @@ devices, API keys, invite links, deploy keys, SCIM tokens) are kept as their SHA
 
 A team's own sign-in may also be **SAML 2.0** (ADR-0154), verified by a strict profile in pure Rust: no DTDs or
 entities, exclusive canonicalization, RSA-SHA256/512 only (no SHA-1), keys only from the identity provider's metadata,
-values read only from the signed element (no signature wrapping), sign-in started by wisp and bound to the browser,
+values read only from the signed element (no signature wrapping), sign-in started by Wisp Agents and bound to the browser,
 each assertion used once.
 
 **Not there (yet)**: per-request IP allow lists (put the Grid behind your own proxy or VPN for that), encrypted SAML
@@ -83,7 +83,7 @@ team out.
 
 Turning someone off ends every way in at once: browser sessions at every address, the desktop and phone apps' sign-ins,
 API keys, their computers' tunnels, and their box. From the server (`wisp-grid user disable <handle>`), from a Grid
-admin's wisp (`wisp cloud users disable <handle>`), or from the team's identity provider through SCIM. Narrowing the
+admin's Wisp Agents (`wisp cloud users disable <handle>`), or from the team's identity provider through SCIM. Narrowing the
 allow list signs out whoever it no longer lets in, at the next reload and every hour.
 
 ## Audit log
@@ -113,5 +113,5 @@ Each line has when, what, who (or the Grid, or the identity provider) and ids; n
 
 ## What we don't claim
 
-wisp has no SOC 2 or ISO 27001 report today. wisp Cloud runs on one server (Hetzner, Germany): for your own uptime,
+Wisp Agents has no SOC 2 or ISO 27001 report today. Wisp Agents Cloud runs on one server (Hetzner, Germany): for your own uptime,
 data residency or compliance requirements, run your own Grid; it's the same code.

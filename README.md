@@ -80,7 +80,7 @@ app is signed with a Developer ID and notarized by Apple, so it opens without a 
 `curl -fsSL https://trywisp.dev/install.sh | bash -s -- --app`). The Windows installer isn't signed yet: SmartScreen →
 *More info* → *Run anyway*.
 
-**Phone apps** for iPhone and Android are in early access. [Request it](https://trywisp.dev/app.html#phone) (or Settings
+**Phone apps** for iPhone and Android. [Get them](https://trywisp.dev/app.html#phone) (or Settings
 → General → Phone app) and we email you the link: TestFlight on the iPhone (at once), Google Play on Android (once
 you're on the testers list, usually within the hour). The iPhone app reaches wisp Cloud; SSH to your own computers is
 on Android for now. Or open your cloud
