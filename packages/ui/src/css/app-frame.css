@@ -201,7 +201,6 @@
   [data-kit='p-chip'][data-on] { background: var(--surface); border-color: var(--line-2); color: var(--ink); font-weight: 500; }
   [data-kit='p-chip'][data-add] { width: 26px; padding: 0; justify-content: center; }
   [data-kit='p-chip'][data-add] > [data-kit='icon'] { width: var(--size-icon-md); height: var(--size-icon-md); }
-  [data-kit='p-dot'] { width: 7px; height: 7px; border-radius: 50%; background: var(--pc); display: inline-block; flex: none; }
   [data-kit='p-need'] {
     font-size: var(--fs-xs); font-weight: 600; min-width: var(--size-icon); height: var(--size-icon); padding: 0 var(--space-2); border-radius: var(--radius-pill);
     background: var(--ink); color: var(--bg); display: grid; place-items: center;

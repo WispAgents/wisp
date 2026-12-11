@@ -231,7 +231,7 @@ mod tests {
         }
         // a project you coloured counts too, and an existing folder writes nothing
         assert_eq!(project_add(&list, "/work/p0", None).0, None);
-        assert_eq!(new_color(&[("a".into(), json!({"color": "violet"}))], "b") == "violet", false);
+        assert_ne!(new_color(&[("a".into(), json!({"color": "violet"}))], "b"), "violet");
     }
 
     /// `wisp add .` (or a resource applied by hand) stored "/repo/."; on apply the project kind stores it canonical.

@@ -5,7 +5,7 @@
 
 import { routeOf, routeTip, type HarnessUiDef, type RouteSeen } from '@wisp/shell';
 import { For, Match, Show, Switch, type JSX } from 'solid-js';
-import { Dot, Face, ForKeyed, Gap, GoalPill, Icon, OverlapPill, Pill, ProjectBadge, RowButton, RowLogo, RowPill, RowRun, SubsPill, Text, Time, futureLabel, timeTitle, useSignal } from '@wisp/ui';
+import { Dot, Face, ForKeyed, Gap, GoalPill, Icon, OverlapPill, Pill, ProjectBadge, RowButton, RowLogo, RowPill, RowRun, Text, Time, futureLabel, timeTitle } from '@wisp/ui';
 import type { EntityKey } from '@wisp/client';
 import { colorToken, type SessionRow } from '../types.ts';
 import { rowMark, type PillView, type RowView, type RunView, type SubView } from '../model/row.ts';
@@ -298,18 +298,3 @@ function SlotActions(props: { readonly k: EntityKey; readonly view: RowView; rea
   );
 }
 
-/** A lead's subagents on its row: fork · how many · chevron; a click folds them beneath it (owner 2026-12-11). */
-export function SubsToggle(props: { readonly k: EntityKey; readonly n: number }): JSX.Element {
-  const env = useEnv();
-  const expanded = useSignal(env.model.expanded);
-  const open = (): boolean => expanded().has(props.k);
-  return (
-    <SubsPill
-      n={props.n}
-      open={open()}
-      title={env.shell.t(open() ? 'shell-list.subs.hide' : 'shell-list.subs.show', { n: props.n })}
-      onToggle={() => env.model.toggleSubs(props.k)}
-      part={'list.row.subs card.subs' as `${string}.${string}`}
-    />
-  );
-}

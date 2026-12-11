@@ -2,7 +2,7 @@
 // this row and nothing else (plan §4.6.9). Opening, selecting or hovering it moves nothing in it
 // (fixed columns, gaps for the actions it lacks). On the phone app it swipes (design/mobile.md).
 
-import { createMemo, Show, type JSX } from 'solid-js';
+import { createMemo, lazy, Show, type JSX } from 'solid-js';
 import { FeedItem, LazySwipe, ListRow, useSignal, type SwipeDir, type SwipeSide } from '@wisp/ui';
 import type { EntityKey } from '@wisp/client';
 import { agentName, RAW, rowLines, rowView, secondLine } from '../model/row.ts';
@@ -10,9 +10,12 @@ import { actionFor, type SwipeKind } from '../model/swipe.ts';
 import type { SectionId } from '../model/sections.ts';
 import type { SessionRow } from '../types.ts';
 import { useEnv } from './env.ts';
-import { Actions, AheadTime, AgoTime, HarnessMark, Mark, Pills, RunLine, SubLine, SubsToggle, subOf } from './RowParts.tsx';
+import { Actions, AheadTime, AgoTime, HarnessMark, Mark, Pills, RunLine, SubLine, subOf } from './RowParts.tsx';
 import { Slot } from './Slot.tsx';
 import '../i18n/lazy.ts';
+
+// only a lead that delegated subagents shows it: off the list's first screen
+const SubsToggle = lazy(() => import('./SubsToggle.tsx'));
 
 export interface SwipeConfig {
   readonly left: SwipeKind;

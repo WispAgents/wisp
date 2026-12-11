@@ -66,10 +66,6 @@
     grid-row: 1;
     align-self: center;
   }
-  /* a subagent under its lead: one step in, on the lead's title line (owner 2026-12-11) */
-  [data-kit='list-row'][data-layout='feed'][data-part~='list.row.sub'] {
-    padding-left: calc(12px + var(--size-icon-lg) + 10px);
-  }
   [data-kit='list-row'][data-layout='feed'] > [data-kit='icon'][data-part~='list.row.mark'] {
     grid-column: 1;
     grid-row: 1;
