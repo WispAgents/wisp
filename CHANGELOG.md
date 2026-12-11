@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.0.0-alpha.37] - 2026-12-11
+
 ### Added
 
 - **See what went into a task's first request.** Turn on *Show what went into a task's first request* in
