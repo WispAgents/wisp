@@ -124,7 +124,7 @@ const HOUR = 60 * MIN;
 
 interface Task {
   title: string;
-  agent: 'claude' | 'codex' | 'gemini';
+  agent: 'claude' | 'codex' | 'opencode';
   state: 'running' | 'review' | 'done' | 'error';
   ago: number;
   cwd: string;
@@ -211,7 +211,7 @@ const TASKS: Task[] = [
   },
   {
     title: 'Migrate the grid box image to Debian 13',
-    agent: 'gemini',
+    agent: 'opencode',
     state: 'error',
     ago: 5 * HOUR,
     cwd: '~/code/grid',
@@ -364,7 +364,7 @@ const PLUGINS: PeerInfo['plugins'] = [
   { id: 'wisp.stuff', version: '1.0.0-alpha.1', commands: ['stuff.delete', 'stuff.remove'], topics: ['stuff'], blocks: [] },
 ];
 
-const MODEL: Record<Task['agent'], string> = { claude: 'claude-opus-5-5', codex: 'gpt-5.5-codex', gemini: 'gemini-3-pro' };
+const MODEL: Record<Task['agent'], string> = { claude: 'claude-opus-5-5', codex: 'gpt-5.5-codex', opencode: 'anthropic/claude-sonnet-5-5' };
 
 function turnRow(session: string, id: string, idx: number, prompt: string, at: number, answer = '', status = 'running', agent: Task['agent'] = 'claude'): unknown {
   const done = status === 'done';
@@ -877,14 +877,14 @@ function withFarJob(peer: string, now: number, list: Row[], topics: Map<Topic, R
   topics.set(`session:${r.list.id.slice(r.list.id.indexOf(':') + 1)}`, r.own);
 }
 
-/** `subs`: the flaky-test task (s0001) delegated four subagents (wisp's `delegate`: their `parent_id` is it), on three
- *  harnesses, two working, one asking, one done: its row's fork pill says 4 and unfolds them (owner 2026-12-11). */
+/** `subs`: the flaky-test task (s0001) delegated three subagents (wisp's `delegate`: their `parent_id` is it), on three
+ *  harnesses, one asking, one working, one done: its row's fork pill says 3 and unfolds them, and the three fit under
+ *  it in a 900 px window (the site's screenshots, owner 2026-12-11). */
 function withSubs(peer: string, now: number, list: Row[], topics: Map<Topic, Row[]>, at: number): void {
   const subs: Task[] = [
     { title: 'Sign and package the macOS build', agent: 'claude', state: 'review', ago: 2 * MIN, cwd: '~/code/wisp', prompt: 'Sign and package the macOS app.', answer: 'Needs your OK to use the signing key.', unread: true },
-    { title: 'Run the sync e2e suite', agent: 'codex', state: 'running', ago: 90_000, cwd: '~/code/wisp', prompt: 'Run the sync e2e suite.', answer: 'Running.', live: 'Running npm run e2e -- sync' },
-    { title: 'Audit the retry timer’s jitter', agent: 'gemini', state: 'running', ago: 60_000, cwd: '~/code/wisp', prompt: 'Audit the retry jitter.', answer: 'Reading.', live: 'Reading packages/sync/src/retry.ts' },
-    { title: 'Check the fix on a cold start', agent: 'claude', state: 'done', ago: 5 * MIN, cwd: '~/code/wisp', prompt: 'Check a cold start.', answer: 'Cold start reconnects in 180 ms.' },
+    { title: 'Audit the retry timer’s jitter', agent: 'codex', state: 'running', ago: 60_000, cwd: '~/code/wisp', prompt: 'Audit the retry jitter.', answer: 'Reading.', live: 'Reading packages/sync/src/retry.ts' },
+    { title: 'Check the fix on a cold start', agent: 'opencode', state: 'done', ago: 5 * MIN, cwd: '~/code/wisp', prompt: 'Check a cold start.', answer: 'Cold start reconnects in 180 ms.' },
   ];
   subs.forEach((t, i) => {
     const r = sessionTopic(peer, at + i, t, now);

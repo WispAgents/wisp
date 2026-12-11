@@ -21,7 +21,7 @@
 //                                 ?seed=sandbox: three /sandbox launches (preparing, sign-in, failed);
 //                                 ?seed=machines: the Machines dialog, a machine in each state (online, asleep, failed);
 //                                 ?seed=res: the flaky-test task's Resources (its processes, one left running, its folder, its commands);
-//                                 ?seed=subs: the flaky-test task delegated four subagents (its row's fork pill unfolds them);
+//                                 ?seed=subs: the flaky-test task delegated three subagents (its row's fork pill unfolds them);
 //                                 ?seed=multi: the flaky-test task also works in ~/code/api (its badge stacks both);
 //                                 New task's first run; MOCK_FIRST_RUN=1 starts that way)
 // MOCK_SESSIONS=5000 adds that many plain tasks (a long list); MOCK_PEER names the peer.
