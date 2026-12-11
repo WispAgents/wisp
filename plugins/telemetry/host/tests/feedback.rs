@@ -67,14 +67,7 @@ impl Plugin for Runtime {
             started_at: 1000,
             ended_at: Some(61000),
             prompt: "secret prompt".into(),
-            presentation: Some(Presentation {
-                blocks: vec![json!({ "type": "hero", "status": "done" })],
-                v: 1,
-                dropped: Vec::new(),
-                topic: None,
-                notes: None,
-                fallback: false,
-            }),
+            presentation: Some(Presentation { blocks: vec![json!({ "type": "hero", "status": "done" })], v: 1, ..Presentation::default() }),
             ..Turn::default()
         };
         let (task, turns) = (serde_json::to_value(task).unwrap(), serde_json::to_value([turn]).unwrap());

@@ -120,13 +120,18 @@ pub fn topic_title(p: &Presentation) -> Option<String> {
     Some(clip_chars(t, 64))
 }
 
+/// The most words a regenerated title may have (asked for 6; a little slack for "#1480" and the like).
+const RETITLE_MAX_WORDS: usize = 10;
+
 /// What a task was about, for `runtime.retitle`: each of its asks (at most 600 characters) with the answer's hero
 /// (title and summary), oldest first. The harness reads it and answers with a title alone.
 pub fn retitle_prompt(asks: &[(String, Option<Presentation>)]) -> String {
     let mut out = String::from(
         "Name this coding task in at most 6 words: what the user asked for, as a short noun phrase \
-         (\"Rate limit on /login\", \"Dark mode for Settings\"). Answer with the title alone: no quotes, no \
-         full stop, no tools.\n",
+         (\"Rate limit on /login\", \"Dark mode for Settings\"). Ask 1 says what the task is about; the later \
+         asks are follow-ups: name it after them only when the work moved to something else, never after \
+         routine steps (commit, open a PR, merge, wait for CI, release, deploy). Answer with the title alone: \
+         no quotes, no full stop, no tools.\n",
     );
     for (i, (prompt, p)) in asks.iter().enumerate() {
         let ask = prompt.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -148,6 +153,12 @@ pub fn retitle_prompt(asks: &[(String, Option<Presentation>)]) -> String {
 pub fn retitle_answer(text: &str) -> Option<String> {
     let line = text.lines().map(str::trim).find(|l| !l.is_empty())?;
     let line = line.split_whitespace().collect::<Vec<_>>().join(" ");
+    // a harness that failed but said so as its answer ("cursor-acp error: Authentication required…"), or one that
+    // wrote a sentence: not a title
+    let lower = line.to_lowercase();
+    if lower.contains("error:") || line.split(' ').count() > RETITLE_MAX_WORDS {
+        return None;
+    }
     let mut t = line.as_str();
     for label in ["Title:", "title:", "TITLE:"] {
         t = t.strip_prefix(label).unwrap_or(t).trim_start();

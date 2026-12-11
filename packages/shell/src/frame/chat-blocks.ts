@@ -83,7 +83,9 @@ export function parseInlineChatBlocks(text: string): readonly Record<string, unk
         ? (parsed as { blocks: unknown[] }).blocks
         : null;
     const valid = rawList?.filter((b): b is Record<string, unknown> => !!b && typeof b === 'object' && typeof (b as { type?: unknown }).type === 'string') ?? [];
-    if (valid.length === 0) {
+    // a fence with a block list says something even when the list is empty (`{"topic":"…","status":"done","blocks":[]}`
+    // names the task and says how it ended, which the server reads): it shows nothing, never raw JSON
+    if (!rawList) {
       search = body;
       continue;
     }
