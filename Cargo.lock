@@ -5446,6 +5446,8 @@ dependencies = [
 name = "wisp-machine"
 version = "1.0.0-alpha.38"
 dependencies = [
+ "base64 0.22.1",
+ "reqwest",
  "schemars",
  "serde",
  "serde_json",
@@ -5503,6 +5505,7 @@ dependencies = [
  "tokio",
  "tracing",
  "wisp-kernel",
+ "wisp-machine-api",
  "wisp-machines-api",
  "wisp-machines-core",
  "wisp-proc",

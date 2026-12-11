@@ -8,7 +8,7 @@ mod common;
 
 use std::time::{Duration, Instant};
 
-use common::{Api, start, temp};
+use common::{Api, start, start_with, temp};
 use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 
@@ -225,4 +225,43 @@ async fn a_page_on_another_computer_loads_on_this_ones_loopback_as_its_own() {
     let r = http.get(format!("http://localhost:{}/", none["port"].as_u64().unwrap())).send().await.unwrap();
     assert_eq!(r.status(), 502);
     assert!(r.text().await.unwrap().contains(&format!("Nothing answers on port {gone}")));
+}
+
+/// A grid box or a grid sandbox runs the `box` plugin set, without wisp.machines (ADR-0212): its pages and their
+/// websockets are wisp.machine's, so the wisp that keeps it reaches them over the grid's link as on any computer.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_grid_box_or_sandbox_serves_its_pages_and_their_websockets_to_the_link() {
+    const SECRET: &str = "s3cret-proxy";
+    let d = temp("port-box");
+    let (_s, p) = start_with(&d, &[("WISP_BOX", "1"), ("WISP_TRUSTED_PROXY_SECRET", SECRET), ("WISP_PUBLIC_URL", "http://ada.grid.test")]);
+    let dev = page().await;
+    let http = reqwest::Client::new();
+    let link = |b: reqwest::RequestBuilder| b.header("x-wisp-proxy-secret", SECRET);
+
+    let r = link(http.get(format!("http://127.0.0.1:{p}/api/machine/page/{dev}/hello?x=1"))).send().await.unwrap();
+    assert_eq!(r.status(), 200);
+    assert_eq!(r.headers()["x-page-status"], "200", "the page's own status, carried");
+    let said: Value = r.json().await.unwrap();
+    assert_eq!(said["request"], "GET /hello?x=1 HTTP/1.1");
+    assert_eq!(said["host"], format!("localhost:{dev}"));
+    assert_eq!(said["auth"], "", "nothing of the link reaches the page");
+
+    // its websocket: the dev server's handshake answer, then its first frame, as server-sent events
+    let open = json!({ "sid": "0123456789abcdef0123456789abcdef", "path": "/ws", "headers": [["sec-websocket-key", "k=="]] });
+    let mut r = link(http.post(format!("http://127.0.0.1:{p}/api/machine/socket/{dev}")).json(&open)).send().await.unwrap();
+    assert_eq!(r.status(), 200);
+    let mut got = String::new();
+    let at = Instant::now();
+    while !got.contains("event: data") {
+        assert!(at.elapsed() < Duration::from_secs(10), "{got}");
+        let Some(c) = r.chunk().await.unwrap() else { break };
+        got.push_str(&String::from_utf8_lossy(&c));
+    }
+    assert!(got.contains("\"status\":101") && got.contains(&format!("k==|localhost:{dev}|")), "{got}");
+    assert!(got.contains("data: aGVsbG8="), "the first frame, hello: {got}");
+    let r = link(http.delete(format!("http://127.0.0.1:{p}/api/machine/socket/{dev}/0123456789abcdef0123456789abcdef")).json(&json!({})))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status(), 200);
 }

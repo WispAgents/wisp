@@ -5,6 +5,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+
+- **A grid sandbox task's app shows in Preview, Design mode and Watch.** 1.0.0-alpha.38 opened a sandbox task's page as
+  if it ran here, but on a grid sandbox (and a task on your wisp Cloud computer) the page said *The wisp on Sandbox is
+  too old*, even on the newest wisp: the part that serves the page there wasn't in the set of features a grid box
+  runs. It is now, live reload included.
+
 ## [1.0.0-alpha.38] - 2026-12-11
 
 ### Changed

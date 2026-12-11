@@ -2,8 +2,10 @@
 //! `this_mac` (what agents cost this computer, the RAM/CPU load guard, stopping what runs left behind,
 //! Pause automations; v1 machine.js, load.js, routes/machine.js) and `hold` (Ask near the limit, the
 //! before:run guard on usage windows, spare allowance; v1 guard.js, web/js/limit-hold.js, web/js/spare.js)
-//! plus `watch` (the page an agent keeps beside its task; v1 watch.js).
+//! plus `watch` (the page an agent keeps beside its task; v1 watch.js) and `page` (a page on this computer's loopback,
+//! for the wisp that keeps it: ADR-0212).
 
 pub mod hold;
+pub mod page;
 pub mod this_mac;
 pub mod watch;
