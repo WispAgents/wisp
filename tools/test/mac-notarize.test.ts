@@ -27,13 +27,58 @@ test('an_accepted_notarization_passes_and_a_rejected_one_prints_its_log_and_fail
   const calls: string[][] = [];
   const exec = (status: string) => (cmd: string, args: string[]) => {
     calls.push([cmd, ...args]);
-    return args[1] === 'submit' ? JSON.stringify({ id: 'sub-1', status, message: 'Processing complete' }) : '';
+    if (args[1] === 'submit') return JSON.stringify({ id: 'sub-1', message: 'Successfully uploaded file' });
+    return args[1] === 'wait' ? JSON.stringify({ id: 'sub-1', status, message: 'Processing complete' }) : '';
   };
   notarize('/out/wisp-mac-arm64.zip', k, { exec: exec('Accepted') });
   assert.deepEqual(calls[0]?.slice(0, 4), ['xcrun', 'notarytool', 'submit', '/out/wisp-mac-arm64.zip']);
-  assert.ok(calls[0]?.includes('--wait'));
-  assert.equal(calls.length, 1);
+  assert.ok(!calls[0]?.includes('--wait'));
+  assert.deepEqual(calls[1]?.slice(0, 4), ['xcrun', 'notarytool', 'wait', 'sub-1']);
+  assert.equal(calls.length, 2);
   calls.length = 0;
   assert.throws(() => notarize('/out/wisp-mac-arm64.dmg', k, { exec: exec('Invalid') }), /wisp-mac-arm64\.dmg ended Invalid/);
-  assert.deepEqual(calls[1]?.slice(0, 4), ['xcrun', 'notarytool', 'log', 'sub-1']);
+  assert.deepEqual(calls[2]?.slice(0, 4), ['xcrun', 'notarytool', 'log', 'sub-1']);
+});
+
+// alpha.36: the runner went offline for a moment while notarytool polled Apple, and the 70-minute Mac job failed.
+test('a_wait_that_loses_the_network_waits_again_on_the_same_submission_without_uploading_twice', () => {
+  const k = { path: '/tmp/AuthKey.p8', id: 'ABC123', issuer: 'issuer-uuid' };
+  const calls: string[][] = [];
+  const pauses: number[] = [];
+  let waits = 0;
+  const exec = (cmd: string, args: string[]) => {
+    calls.push([cmd, ...args]);
+    if (args[1] === 'submit') return JSON.stringify({ id: 'sub-2', message: 'Successfully uploaded file' });
+    waits += 1;
+    if (waits < 3) throw new Error('Error: HTTPError(statusCode: nil, error: The Internet connection appears to be offline.)');
+    return JSON.stringify({ id: 'sub-2', status: 'Accepted' });
+  };
+  notarize('/out/wisp-mac-x64.dmg', k, { exec, pause: (ms: number) => pauses.push(ms) });
+  assert.equal(calls.filter((c) => c[2] === 'submit').length, 1);
+  assert.deepEqual(calls.filter((c) => c[2] === 'wait').map((c) => c[3]), ['sub-2', 'sub-2', 'sub-2']);
+  assert.deepEqual(pauses, [30_000, 60_000]);
+});
+
+test('a_network_that_stays_down_fails_after_the_last_try_with_its_error', () => {
+  const k = { path: '/tmp/AuthKey.p8', id: 'ABC123', issuer: 'issuer-uuid' };
+  let n = 0;
+  const exec = () => {
+    n += 1;
+    throw new Error('The Internet connection appears to be offline.');
+  };
+  assert.throws(() => notarize('/out/wisp-mac-x64.zip', k, { exec, pause: () => {}, tries: 3 }), /appears to be offline/);
+  assert.equal(n, 3);
+});
+
+test('a_rejection_that_exits_non_zero_is_read_as_the_verdict_not_tried_again', () => {
+  const k = { path: '/tmp/AuthKey.p8', id: 'ABC123', issuer: 'issuer-uuid' };
+  const calls: string[][] = [];
+  const exec = (cmd: string, args: string[]) => {
+    calls.push([cmd, ...args]);
+    if (args[1] === 'submit') return JSON.stringify({ id: 'sub-3' });
+    if (args[1] === 'log') return '';
+    throw Object.assign(new Error('Command failed'), { stdout: JSON.stringify({ id: 'sub-3', status: 'Invalid', message: 'Processing complete' }) });
+  };
+  assert.throws(() => notarize('/out/wisp-mac-x64.zip', k, { exec, pause: () => assert.fail('no retry') }), /ended Invalid/);
+  assert.deepEqual(calls.map((c) => c[2]), ['submit', 'wait', 'log']);
 });
