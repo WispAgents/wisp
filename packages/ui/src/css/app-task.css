@@ -558,6 +558,11 @@
       margin-top: -6px;
       min-width: 0;
     }
+    /* a plugin's line in the details (wisp.machine's "16 GB disk", TaskDetailLine) is one of the usage lines above it,
+       but what follows it in the slot (the PR card) is a new block: the column's 14px under it, not the slot's 6px */
+    [data-kit='it-extra'] [data-kit='it-usage'] {
+      margin-bottom: 8px;
+    }
     [data-kit='m-where'],
     [data-kit='m-branch'] {
       color: var(--muted);
