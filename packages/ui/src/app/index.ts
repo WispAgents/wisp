@@ -44,6 +44,7 @@ export type { VoicePhase, VoiceProps, VoiceSlot } from './voice.ts';
 export { VoiceButton, VoiceWave } from './VoiceLive.tsx';
 export { TeamCopies, TeamCrew, TeamFields, TeamLead, TeamPop, TeamRow, TeamSave, TeamWhere, type TeamPlaceLook, type TeamPopProps, type TeamVote } from './TeamPop.tsx';
 export {
+  loadCheckInRun,
   OverlapNote,
   ReplyBox,
   TaskBody,
@@ -64,6 +65,8 @@ export {
   type TaskScroll,
   type TrailItem,
   type TurnViewProps,
+  type CheckInRow,
+  type CheckInRunProps,
 } from './Task.tsx';
 export { WithAct, ActIcon, type Act } from './act.tsx';
 export { HeadButton } from './HeadButton.tsx';

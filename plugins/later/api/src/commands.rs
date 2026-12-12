@@ -102,6 +102,11 @@ pub struct AddArgs {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub limit: Option<LimitRef>,
+    /// what the agent waits on, in its words ("CI on #1502", `resume_later`'s `waitingOn`): its check-ins' title on
+    /// the task page. Additive (2026-12-12).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub waiting_on: Option<String>,
 }
 
 /// `later.edit`: another time or text; `now: true` sends it now (Send now); item `reminder` snoozes
@@ -315,6 +320,10 @@ pub struct ScheduleArgs {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub cancel: Option<String>,
+    /// what it waits on, a few words ("CI on #1502"): its check-ins' title on the task page. Additive (2026-12-12).
+    #[serde(default, rename = "waitingOn", skip_serializing_if = "Option::is_none")]
+    #[ts(optional, rename = "waitingOn")]
+    pub waiting_on: Option<String>,
 }
 
 /// What the agent reads back: `text`, or `error` (the route maps it to 400/403/404 as v1 did).

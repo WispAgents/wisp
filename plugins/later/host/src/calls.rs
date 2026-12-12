@@ -92,6 +92,12 @@ fn attachments_of(v: &[Value]) -> Result<Vec<Attachment>> {
         .collect()
 }
 
+/// `runtime.turn.setExt`: later's slot on one turn (which follow-up started it).
+pub(crate) async fn turn_set_ext(ctx: &Ctx, call: &Call, id: &str, turn: &str, value: Value) -> Result<()> {
+    let a = r::TurnExtArgs { id: SessionId(id.to_owned()), turn_id: turn.into(), plugin: PLUGIN_ID.into(), value };
+    ctx.run::<r::TurnSetExt>(call, a).await.map(drop)
+}
+
 /// `runtime.note`: the reminder's text in the task's transcript (logged when refused).
 pub(crate) async fn note(ctx: &Ctx, call: &Call, id: &str, label: String) {
     let a = r::NoteArgs { id: SessionId(id.to_owned()), turn_id: None, tone: None, label };

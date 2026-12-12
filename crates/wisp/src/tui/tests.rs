@@ -1937,3 +1937,30 @@ fn c_shows_what_went_into_the_first_request() {
     assert_eq!(a.overlay, None);
     assert!(screen(&a, 120, 40).contains("12.4k tokens in · 1 instruction file · 2 MCP servers (1 not connected)"));
 }
+
+/// The agent's own check-ins (`resume_later`) aren't the user's words: a run is one heading and a line each, wisp's note
+/// to the agent never shows, the earlier ones' answers fold away and the last one's shows (the GUI's strip, pick C).
+#[test]
+fn a_run_of_the_agents_check_ins_is_one_heading_and_a_line_each() {
+    let mut a = opened();
+    let note = "(wisp: this is the follow-up you scheduled at 01:11 for 01:26. Carry on from where this conversation left off.)";
+    let t = a.open.as_mut().unwrap();
+    t.snapshot(vec![
+        row("session", "t2", json!({ "id": "t2", "title": "Add dark mode", "state": "review", "cwd": "/w/api", "agent": "codex", "body": {} })),
+        row("turn", "T1", json!({ "id": "T1", "idx": 0, "body": { "status": "done", "prompt": "Open the PR" } })),
+        row("turn", "T2", json!({ "id": "T2", "idx": 1, "body": { "status": "done", "by": "later", "prompt": format!("{note}\n\nCheck CI on #1502"),
+            "ext": { "wisp.later": { "checkIn": { "by": "agent", "setAt": 1, "at": 2, "text": "Check CI on #1502", "waitingOn": "CI on #1502" } } },
+            "presentation": { "blocks": [{ "type": "hero", "title": "2 of 3 green", "status": "info" }, { "type": "markdown", "text": "EARLIER ANSWER" }] } } })),
+        row("turn", "T3", json!({ "id": "T3", "idx": 2, "body": { "status": "done", "by": "later", "prompt": format!("{note}\n\nCheck CI again"),
+            "presentation": { "blocks": [{ "type": "hero", "title": "Merged #1502", "status": "done" }, { "type": "markdown", "text": "LAST ANSWER" }] } } })),
+        row("turn", "T4", json!({ "id": "T4", "idx": 3, "body": { "status": "done", "by": "later",
+            "prompt": "(wisp: this is the follow-up the user scheduled at 9:00 for 9:30. Carry on from where this conversation left off.)\n\nShip it" } })),
+    ]);
+    let (lines, _) = draw::transcript(&a, a.open.as_ref().unwrap(), 120);
+    let text = lines.iter().map(|l| l.spans.iter().map(|s| s.content.as_ref()).collect::<String>()).collect::<Vec<_>>().join("\n");
+    assert!(!text.contains("(wisp: this is the follow-up"), "wisp's note to the agent never shows:\n{text}");
+    assert_eq!(text.matches("Waiting on CI on #1502 · 2 check-ins").count(), 1, "one heading for the run, what it waits on:\n{text}");
+    assert!(text.contains("Check CI on #1502  · 2 of 3 green") && text.contains("Check CI again  · Merged #1502"), "a line each:\n{text}");
+    assert!(!text.contains("EARLIER ANSWER") && text.contains("LAST ANSWER"), "the earlier answer folds, the last shows:\n{text}");
+    assert!(text.contains("› Ship it"), "one the user scheduled stays their prompt, without the note:\n{text}");
+}
