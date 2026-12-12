@@ -1,6 +1,8 @@
 // Follow-ups wisp sent on a schedule (wisp.later), as the task page draws them. A check-in the agent scheduled for itself
 // (resume_later) isn't the user's words: a run of them is one strip in the place of their prompts (the owner's pick C,
 // design/mockups/scheduled-checkins.html). One the user scheduled stays their bubble, without wisp's note to the agent.
+// It names lazy strings (`shell.checkin.*`) for its callers' t(): their loader comes with it (strings-split.test.ts).
+import '../i18n/lazy.ts';
 
 /** A follow-up later sent: who scheduled it, when, for when, whether it ran late, and its own words. */
 export interface CheckIn {
