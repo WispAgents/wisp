@@ -66,8 +66,6 @@ export default definePluginUi({
     // the Runs card under the PR card (ADR-0176, pick B), and its line on a phone's reply box; only on a task with runs
     defineExtension({ id: 'wisp.ship.runs', attachTo: { id: 'shell.task:details' }, component: lazy(() => import('./RunsCard.tsx')), if: (p) => runsOf(sess(p)).length > 0 }),
     defineExtension({ id: 'wisp.ship.runDock', attachTo: { id: 'shell.task:foot' }, component: lazy(() => import('./RunDock.tsx')), if: (p) => runsOf(sess(p)).length > 0 }),
-    // Settings → General → tasks: Follow GitHub Actions runs (`ship.runs`, off by default)
-    defineExtension({ id: 'wisp.ship.runsSetting', attachTo: { id: 'shell.settings:tasks' }, component: lazy(() => import('./RunsRow.tsx')) }),
   ],
   // its title from the click's guess ("Ship it", "Push to PR #412"), never the shell's fallback
   views: [defineView({ kind: SHIP_VIEW, slot: 'overlay', overlay: 'dialog', parse: parseShipParams, title: (p) => dialogTitle(t, p.guess), component: lazy(() => import('./ShipDialog.tsx')) })],

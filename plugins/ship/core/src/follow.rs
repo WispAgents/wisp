@@ -52,7 +52,7 @@ pub fn due(task: &ShipTask, now: i64) -> bool {
     lead(task).is_some_and(|p| {
         let every = if p.waiting_checks {
             0
-        } else if settling(task, p, now) {
+        } else if settling(task, p, now) || !task.waits.is_empty() {
             PR_FAST_POLL_MS
         } else {
             PR_POLL_MS

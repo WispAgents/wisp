@@ -54,7 +54,8 @@ export function TaskTop(props: { readonly p: TaskPage; readonly s: () => Session
       panelLabel={t('shell.task.panel')}
       closeLabel={t('shell.task.close')}
       {...(leave && { onBack: leave, backLabel: t('shell.home.back') })}
-      onClose={() => shell.navigate({ t: 'home' })}
+      // a task's own window (ADR-0211): ✕ closes the window, the main window still has the task
+      onClose={() => (shell.taskWindow ? window.close() : shell.navigate({ t: 'home' }))}
       trail={trail()}
       trailLabel={t('shell.task.lineage')}
       onRename={(title) => void run(rename, { id: key, title }).catch(() => undefined)}

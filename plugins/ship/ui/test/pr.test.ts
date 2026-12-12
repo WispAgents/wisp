@@ -106,6 +106,15 @@ test('prStripTitle and prStripSub handle single PR and every multi-PR combinatio
   expect(prStripSub(t, mixed)).toBe('1 conflict · 1 failing · 1 running · 1 open · 1 merged · 1 closed');
 });
 
+test('the_pr_card_says_the_agent_waits_on_its_checks_only_while_it_asked_to_and_the_pr_is_open', () => {
+  const pr = (state: 'OPEN' | 'MERGED') => ({ repo: 'api', pr: { number: 9, url: 'https://github.com/o/api/pull/9', state, checks: { pass: 2, fail: 0, pending: 1 } } });
+  const plain = prStripSub(t, [pr('OPEN')]);
+  expect(prStripSub(t, [pr('OPEN')], null, null, [])).toBe(plain);
+  expect(prStripSub(t, [pr('OPEN')], null, null, [{ url: 'https://github.com/o/api/pull/9' }])).toBe(`${plain} · agent waits on its checks`);
+  expect(prStripSub(t, [pr('OPEN')], null, null, [{ url: 'https://github.com/o/api/pull/10' }])).toBe(plain);
+  expect(prStripSub(t, [pr('MERGED')], null, null, [{ url: 'https://github.com/o/api/pull/9' }])).toBe('Merged');
+});
+
 test('a_pr_whose_checks_are_not_listed_yet_waits_amber_instead_of_passing_green', () => {
   // PR #996: read the second it opened, it had no checks yet; the card said passed, in green
   const opened = { number: 996, url: 'u', state: 'OPEN', checks: { pass: 0, fail: 0, pending: 0 } } as const;

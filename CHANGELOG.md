@@ -5,7 +5,39 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- **Undock a task into a window of its own.** Drag a task out of the list past the window's edge, press ⇧W, or pick
+  *Open in › New window* from its menu (right-click in the list, or More on its page): the task opens alone in a second window (the desktop app) or a popup (the browser), with its
+  chat, composer and side panes but no task list, so it can sit on another screen while the main window goes on.
+  *Open in › Main window* (or ⇧W) in that window puts it back. Dragging tasks within the list still reorders them.
+
+### Changed
+
+- **An agent's own check-ins no longer look like your messages.** When an agent schedules a check-in on itself (for
+  example to wait on CI), the task page used to show wisp's note to the agent ("(wisp: this is the follow-up you
+  scheduled at 01:11 for 01:26…)") as if you had typed it. Now a run of check-ins is one strip on the page. It shows a
+  dot per check-in, and a row each with its time, the agent's note and what came of it (late ones in amber). It also
+  shows the next check-in still to come. Click a row to see that check-in's answer; the latest one's answer always
+  shows. A follow-up you scheduled yourself stays your message, without wisp's note. The terminal UI and
+  `wisp history` show them the same way.
+- **Check-ins say what the agent is waiting on.** `resume_later` takes an optional `waitingOn` ("CI on #1502"), and
+  wisp asks agents to give it. The strip is then titled "Waiting on CI on #1502", with the count and time span after
+  the title.
+- **Agents wait on CI when they ask, with nothing to switch on.** An agent that waits on a PR's checks calls `wisp_pr`
+  with `wait: true` and ends its turn: wisp resumes it once they finish (or the PR merges or closes), with how they
+  ended and the failed checks by name, and the PR card says "agent waits on its checks" meanwhile. `wisp_run` (wait
+  on a GitHub Actions run) works on every wisp: the *Follow GitHub Actions runs* setting is gone. Nothing waits
+  unless the agent asks, and agents are told to use these instead of guessing a time with `resume_later`
+  (ADR-0214).
+
 ### Fixed
+
+- **The PR card no longer sits tight under a task's "GB disk" line.** In the task's details column the card now has
+  the same 14px above it as every other block there, instead of 6px.
+
+- **Sorting tasks shows a clean line where the task will land.** The line bent down around the row's rounded corners;
+  it's now one straight, round-capped line on the edge between the rows.
 
 - **A task's CI run cards no longer read like more PRs.** They sit under a *GitHub Actions runs* heading, each leads
   with a run's play mark instead of the PR card's clock, and a run of the `pr` workflow reads `pr · run #2870`, not

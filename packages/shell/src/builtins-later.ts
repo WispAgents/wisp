@@ -11,6 +11,7 @@ import { pastWork, taskItems } from './palette/tasks.ts';
 import { PENDING_KEY, TASK_KEY, type TaskKey } from './frame/task-keys.ts';
 import { afterNextPaint } from './frame/task-paint.ts';
 import { openFeedback } from './frame/feedback.ts';
+import { canUndock, onTaskDocked, toggleTaskWindow, windowMenuItems } from './frame/task-window.ts';
 import { COMPUTER_SOURCE, RUNON_SOURCE, computerItems, runOnItems } from './frame/runon-switch.ts';
 import { PLACE_SOURCE, PROJECT_ACTIONS, PROJECT_SOURCE, PROJECT_TAIL, placeItems, projectItems, projectShortcuts, projectTail } from './frame/project-switch.ts';
 import { doneRefused, flatRow, isSaved, undoneState } from './frame/rows-view.ts';
@@ -171,6 +172,13 @@ function target(ctx: ShellContext): string | undefined {
   return main.kind === 'task' ? String(main.id) : ctx.selection.get();
 }
 
+/** ⇧W: the open task (or the picked row) in a window of its own, or back from one; nothing on a phone */
+function window_(ctx: ShellContext): boolean {
+  const id = target(ctx);
+  if (!id || !canUndock(ctx)) return false;
+  return toggleTaskWindow(ctx, id);
+}
+
 /** An action of the open task's page (its Transcript, Ship it, …): handled there, as the button would. */
 function taskKey(ctx: ShellContext, act: TaskKey): boolean {
   if (ctx.nav().main.kind !== 'task') return false;
@@ -298,6 +306,8 @@ function shortcuts(ctx: ShellContext): ShortcutDef[] {
     // Ledger mode on the open task, or back to Chat (task-view.ts): from the reply box too
     { ...k('view', 'ctrl+.', 'shell.key.view', 'view'), when: 'always' },
     k('rerun', 'shift+r', 'shell.key.rerun', 'rerun'),
+    // Undock (ADR-0211): the open task, else the picked row, in a window of its own; in that window, Dock
+    { id: 'shell.task.window', keys: 'shift+w', label: 'shell.key.window', group: 'task', run: () => window_(ctx) },
     k('fork', 'shift+f', 'shell.key.fork', 'fork'),
     k('ship', 's', 'shell.key.ship', 'ship'),
     k('collapse', 'c', 'shell.key.collapse', 'collapse', 'general'),
@@ -316,7 +326,12 @@ function shortcuts(ctx: ShellContext): ShortcutDef[] {
 
 /** The shell's later part: its palette sources and its keys, for this shell. */
 export function shellLater(ctx: ShellContext): PluginUiLater {
+  // ADR-0211: a task window's Dock opens its task in the main window (neither a task's nor a pane's own window); for
+  // the page's life, as the shell's own keys
+  if (!ctx.solo && !ctx.taskWindow) onTaskDocked((id) => ctx.navigate({ t: 'openTask', id: id as never }));
   return {
+    // Open in › New window / Main window (ADR-0211)
+    extensions: windowMenuItems(ctx),
     palette: [
       // v1's order: tasks, crew, Actions (its head, then what plugins add at 60, then its tail), projects last
       { id: 'shell.tasks', order: 10, items: () => taskItems(ctx), deep: (q, _c, signal) => pastWork(ctx, q, signal) },

@@ -32,3 +32,21 @@ export function popOut(shell: { readonly platform: Pick<Platform, 'phone' | 'mob
   // the desktop app makes the window itself and may hand back nothing
   return w !== null || platform.kind === 'desktop';
 }
+
+/** The address of a task's own window (ADR-0211): the task, its side pane if it's the one open here, `window=task`. */
+export function taskWindowUrl(nav: Pick<Nav, 'main' | 'side'>, task: string): string {
+  const here = nav.main.kind === 'task' && nav.main.id === task;
+  const at = encodeNav({ main: { kind: 'task', id: task as never }, side: here ? nav.side : { kind: 'none' }, overlays: [] });
+  return `${at}${at.includes('?') ? '&' : '?'}${SOLO}=task`;
+}
+
+/** Undock (ADR-0211): `task` in a window of its own, the task page alone (no rail, no list); the desktop app makes it a
+ *  second window, a browser a popup. One window per task: Undock again brings that one forward. False where it can't
+ *  (a phone, a browser that blocked the popup). */
+export function undockTask(shell: { readonly platform: Pick<Platform, 'phone' | 'mobile' | 'kind'>; readonly nav: () => Pick<Nav, 'main' | 'side'> }, task: string): boolean {
+  const { platform } = shell;
+  if (!canPopOut(platform)) return false;
+  const name = `wisp-task-${task}`.replace(/[^\w-]/g, '_');
+  const w = window.open(taskWindowUrl(shell.nav(), task), name, 'popup,width=960,height=860');
+  return w !== null || platform.kind === 'desktop';
+}

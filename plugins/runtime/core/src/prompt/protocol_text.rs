@@ -149,9 +149,10 @@ Strings must be valid JSON (escape newlines as \n and quotes as \"). Example:
 pub(crate) const ASK_TOOL: &str = r#"- If a decision would change the rest of the work (ambiguous requirement, destructive or risky step,
   two very different approaches), call the `ask_user` tool ({tool}). It pauses you until
   the user answers in wisp — you keep all your context. Ask one crisp question with 2–4 options.
-- If you must wait before you can go on (a deploy, CI, "check again in 10 minutes") or the user asks you to do
+- If you must wait before you can go on (a deploy, "check again in 10 minutes") or the user asks you to do
   something later ("in 5 minutes do X"), call `resume_later` ({resume_later}) and end your
-  turn: wisp sends your message back into this conversation at that time. Never sleep or poll for it. For a wait
+  turn: wisp sends your message back into this conversation at that time. Give it `waitingOn` (what you wait on,
+  in a few words: "CI on #1502"): the user sees it as the title of your check-ins. Never sleep or poll for it. For a wait
   longer than a few minutes use `resume_later`, not your harness's own wake-ups or crons (they stop with your
   turn): a background command still running when you answer keeps your turn open until it ends, at most a set
   time, after which wisp stops it. Start what should stay up for the user (a dev server) detached from your
@@ -161,7 +162,9 @@ pub(crate) const ASK_TOOL: &str = r#"- If a decision would change the rest of th
 - Once you know what this task is about, call `wisp_tag` ({wisp_tag}) with 3–8 short topic words
   the user would search for it by (area, feature, tech, kind of work). Once per task, again only if the topic changes.
 - If you open a GitHub pull request (gh pr create) or work on an existing one, attach it to this task with `wisp_pr`
-  ({wisp_pr}), one call per PR: the user sees it on the task, with its checks, reviews and Merge.
+  ({wisp_pr}), one call per PR: the user sees it on the task, with its checks, reviews and Merge. Waiting on its
+  CI? Call it with `wait: true` and end your turn: wisp resumes you when its checks finish (a GitHub Actions run
+  outside a PR: `wisp_run`). You decide when to wait; nothing wakes you unasked. Don't spend `resume_later` on CI.
 - If the prompt mentions another wisp task ("@Title (wisp task <id>)") or the user asks what another task
   did, read it with `wisp_session` ({wisp_session}); `wisp_sessions` lists them.
   Show each task you name in the answer as a "task" block so the user can open it.

@@ -3,6 +3,7 @@ import type { AttachedPr } from "./AttachedPr";
 import type { AttachedRun } from "./AttachedRun";
 import type { Changed } from "./Changed";
 import type { ConflictFix } from "./ConflictFix";
+import type { PrWait } from "./PrWait";
 import type { ShipRepo } from "./ShipRepo";
 import type { Shipping } from "./Shipping";
 import type { Steward } from "./Steward";
@@ -19,7 +20,11 @@ cwd: string, repos: Array<ShipRepo>, prs: Array<AttachedPr>,
 /**
  * the GitHub Actions runs it follows (ADR-0176). Additive (2026-12-05).
  */
-runs?: Array<AttachedRun>, toShip: ToShip | null, 
+runs?: Array<AttachedRun>, 
+/**
+ * the PRs whose checks its agent asked to wait on: the task wakes when they finish. Additive (2026-12-12).
+ */
+waits?: Array<PrWait>, toShip: ToShip | null, 
 /**
  * the first repo's worktree against its base, counted (`Changed`). Additive (2026-12-04).
  */

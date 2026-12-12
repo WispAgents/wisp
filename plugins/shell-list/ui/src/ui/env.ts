@@ -17,7 +17,7 @@ export type ActionsMod = typeof import('../actions.ts');
 export type SwipeRunMod = typeof import('./swipe-run.ts');
 
 export interface RowReorderMod {
-  readonly rowReorderAttrs: (env: ListEnv, section: SectionId | undefined, orderId: string) => ReorderAttrs | undefined;
+  readonly rowReorderAttrs: (env: ListEnv, section: SectionId | undefined, orderId: string, task?: string) => ReorderAttrs | undefined;
   readonly OrderButtons: (props: { readonly section: SectionId | undefined; readonly orderId: string }) => JSX.Element;
 }
 
@@ -67,8 +67,9 @@ export interface ListEnv {
   askDelete(key: EntityKey | undefined): void;
   /** lazy desktop hover-only reorder controls & drag handlers (loaded after first screen; undefined on phone) */
   readonly reorderMod?: Accessor<RowReorderMod | undefined>;
-  /** drag-to-reorder attrs for a row (reactive on sections + lazy module load; undefined on phone or before load) */
-  readonly rowReorder?: (section: SectionId | undefined, orderId: string) => ReorderAttrs | undefined;
+  /** drag-to-reorder attrs for a row (reactive on sections + lazy module load; undefined on phone or before load); with
+   *  `task` (a task's key), dragged out of the window it opens in a window of its own (ADR-0211), in any section */
+  readonly rowReorder?: (section: SectionId | undefined, orderId: string, task?: string) => ReorderAttrs | undefined;
   /** run an action from actions.ts (preloaded right after first screen so clicks stay synchronous) */
   act(fn: (m: ActionsMod) => void): void;
   /** run a phone swipe action (preloaded right after first screen on phone) */

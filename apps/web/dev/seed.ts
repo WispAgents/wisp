@@ -910,6 +910,56 @@ function withSubs(peer: string, now: number, list: Row[], topics: Map<Topic, Row
   });
 }
 
+/** `checkIns`: a task that opened a PR and waits on its CI through check-ins it scheduled for itself (resume_later):
+ *  two done, the third running, the next one scheduled (wisp.later's mirror), then the strip (the owner's pick C). */
+function withCheckIns(peer: string, now: number, list: Row[], topics: Map<Topic, Row[]>, at: number): void {
+  const t: Task = {
+    title: 'Merge the login rate limit once CI is green',
+    agent: 'claude',
+    state: 'running',
+    ago: 50 * MIN,
+    cwd: '~/code/api',
+    prompt: 'Add a rate limit to /login, open a PR and merge it once CI is green.',
+    answer: 'PR #1502 is open. CI takes about 15 min; I scheduled a check-in.',
+    live: 'Running gh pr checks 1502',
+    turns: 1,
+  };
+  const r = sessionTopic(peer, at, t, now);
+  const sid = r.list.id;
+  const first = r.own.find((x) => x.e === 'turn')?.v as { status: string; body: { status: string; presentation?: unknown } };
+  first.status = 'done';
+  first.body.status = 'done';
+  first.body.presentation = { v: 1, blocks: [{ type: 'hero', title: 'PR #1502 is open', status: 'partial' }, { type: 'markdown', text: t.answer }] };
+  const start = now - 50 * MIN;
+  const note = (set: number, due: number, late = 0): string =>
+    `(wisp: this is the follow-up you scheduled at ${clockOf(set)} for ${clockOf(due)}. Carry on from where this conversation left off.${late ? ` It was due at ${clockOf(due)} but wisp wasn't running then, so it's ${late} min late: check the current state before you act on anything you saw before.` : ''})`;
+  const checks = [
+    { text: 'Check CI on #1502; merge on green.', set: start, due: start + 15 * MIN, ran: start + 15 * MIN, hero: '2 of 3 checks green', status: 'done' },
+    { text: 'Check CI on #1502 again.', set: start + 16 * MIN, due: start + 31 * MIN, ran: start + 38 * MIN, hero: 'node 24 still running', status: 'done', late: 7 },
+    { text: 'Check CI; merge if green.', set: start + 39 * MIN, due: start + 49 * MIN, ran: start + 49 * MIN, hero: '', status: 'running' },
+  ];
+  checks.forEach((c, k) => {
+    const id = `${sid}:c${k + 1}`;
+    const row = turnRow(sid, id, k + 1, `${note(c.set, c.due, c.late ?? 0)}\n\n${c.text}`, c.ran, c.hero ? `${c.hero}. Next check-in in 15 min.` : '', c.status, 'claude') as {
+      body: { by?: string; ext: Record<string, unknown>; presentation?: { v?: number; blocks: unknown[] } };
+    };
+    row.body.by = 'later';
+    row.body.ext['wisp.later'] = { checkIn: { by: 'agent', setAt: c.set, at: c.due, text: c.text, waitingOn: 'CI on #1502', ...(c.late && { late: true }) } };
+    if (c.hero) row.body.presentation = { v: 1, blocks: [{ type: 'hero', title: c.hero, status: 'info' }, { type: 'markdown', text: `${c.hero}. Next check-in in 15 min.` }] };
+    r.own.push({ e: 'turn', id, v: row });
+  });
+  // the next one the agent scheduled, as wisp.later mirrors it on the task's row
+  for (const row of [r.list, ...r.own.filter((x) => x.e === 'session')]) {
+    const v = row.v as { body?: { ext?: Record<string, unknown> } };
+    v.body = { ...(v.body ?? {}), ext: { ...(v.body?.ext ?? {}), 'wisp.later': { later: [{ id: 'l-next', at: now + 14 * MIN, text: 'Merge if CI is green.', by: 'agent', setAt: now - MIN, waitingOn: 'CI on #1502' }] } } };
+  }
+  list.push(r.list);
+  topics.set(`session:${sid.slice(sid.indexOf(':') + 1)}` as Topic, r.own);
+}
+
+/** "01:26", the note's clock (later's `clock`, local time). */
+const clockOf = (at: number): string => new Date(at).toTimeString().slice(0, 5);
+
 /** `multi`: the flaky-test task (s0001) also works in ~/code/api (runtime.create's `dirs`), and the seed's folders are
  *  projects: its row's badge stacks api's behind wisp's, the list's api filter shows it, its page names both. */
 const MULTI_PROJECTS = [
@@ -1002,7 +1052,7 @@ function sandboxLaunches(now: number): Row[] {
   ];
 }
 
-export function seed(o: { peer: string; now: number; extra: number; harnesses?: boolean; firstRun?: boolean; computers?: boolean; media?: boolean; ask?: boolean; risk?: boolean; prlink?: boolean; runs?: boolean; env?: boolean; usage?: boolean; vendorDown?: boolean; trial?: boolean; cloud?: boolean; crew?: boolean; setup?: boolean; team?: boolean; farJob?: boolean; factory?: boolean; sandbox?: boolean; machines?: boolean; res?: boolean; subs?: boolean; multi?: boolean }): Seeded {
+export function seed(o: { peer: string; now: number; extra: number; harnesses?: boolean; firstRun?: boolean; computers?: boolean; media?: boolean; ask?: boolean; risk?: boolean; prlink?: boolean; runs?: boolean; env?: boolean; usage?: boolean; vendorDown?: boolean; trial?: boolean; cloud?: boolean; crew?: boolean; setup?: boolean; team?: boolean; farJob?: boolean; factory?: boolean; sandbox?: boolean; machines?: boolean; res?: boolean; subs?: boolean; multi?: boolean; checkIns?: boolean }): Seeded {
   const topics = new Map<Topic, Row[]>();
   const list: Row[] = [];
   (o.firstRun ? [] : TASKS).forEach((t, i) => {
@@ -1049,6 +1099,7 @@ export function seed(o: { peer: string; now: number; extra: number; harnesses?: 
   if (o.factory) withFactory(o.peer, o.now, list, topics, TASKS.length + o.extra + 12);
   if (o.subs) withSubs(o.peer, o.now, list, topics, TASKS.length + o.extra + 14);
   if (o.multi) withMulti(list, topics);
+  if (o.checkIns) withCheckIns(o.peer, o.now, list, topics, TASKS.length + o.extra + 18);
   topics.set('list', list);
   // three `/sandbox` launches on top of the list (?seed=sandbox): one comes up, one waits for Claude's sign-in, one failed
   if (o.sandbox) topics.set('plugin:wisp.sandbox:launches', sandboxLaunches(o.now));

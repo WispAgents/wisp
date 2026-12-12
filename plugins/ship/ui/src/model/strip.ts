@@ -13,8 +13,22 @@ export const prStripTitle = (t: T, prs: readonly RepoPr[]): string => {
   return prs.length > 1 ? t('wisp.ship.strip.many', { count: prs.length }) : t('wisp.ship.tab.one', { n: first.pr.number });
 };
 
-/** The PR card's subtitle: the single PR's line, or an aggregated summary across all attached PRs. */
-export function prStripSub(t: T, prs: readonly RepoPr[], ownPr?: PrSummary | null, fix?: ConflictFix | null): string {
+/** The PR card's subtitle, and "agent waits on its checks" while the agent waits on one of them (`wisp_pr` with
+ *  `wait`). */
+export function prStripSub(
+  t: T,
+  prs: readonly RepoPr[],
+  ownPr?: PrSummary | null,
+  fix?: ConflictFix | null,
+  waits?: readonly { readonly url: string }[],
+): string {
+  const line = prsLine(t, prs, ownPr, fix);
+  const waiting = line !== '' && (waits ?? []).some((w) => prs.some((x) => x.pr.url === w.url && x.pr.state === 'OPEN'));
+  return waiting ? `${line} · ${t('wisp.ship.strip.agentWaits')}` : line;
+}
+
+/** The single PR's line, or an aggregated summary across all attached PRs. */
+function prsLine(t: T, prs: readonly RepoPr[], ownPr?: PrSummary | null, fix?: ConflictFix | null): string {
   const first = prs[0];
   if (!first) return '';
   const fixFor = (x: RepoPr): ConflictFix | null | undefined => (ownPr && x.pr === ownPr ? fix : undefined);

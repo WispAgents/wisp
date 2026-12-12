@@ -2,15 +2,24 @@
 // desktop feed rows (Needs you, Working, Scheduled, For later; Done and Archived ignore it). Loaded lazily after the
 // first screen (ADR-0185), never loaded on phone apps.
 import { Show, type JSX } from 'solid-js';
-import { RowReorder, reorderable, useSignal, type ReorderAttrs } from '@wisp/ui';
+import { RowReorder, reorderable, useSignal, withDragOut, type ReorderAttrs } from '@wisp/ui';
+import { canUndock, openTaskWindow } from '@wisp/shell';
 import { isOrderableSection, orderIdOf } from '../model/order-read.ts';
 import { moveTaskToTop, reorderTask, resetTaskOrder } from '../order-actions.ts';
 import type { SectionId } from '../model/sections.ts';
 import { useEnv, type ListEnv } from './env.ts';
 import '../i18n/lazy.ts';
 
-/** Drag-to-reorder attrs for a row in Needs you, Working, Scheduled or For later (desktop only; Done ignores it). */
-export function rowReorderAttrs(env: ListEnv, section: SectionId | undefined, orderId: string): ReorderAttrs | undefined {
+/** A row's drag (desktop only): reorder in Needs you, Working, Scheduled or For later (Done ignores it), and, given its
+ *  task, out of the window in any section: the task opens in a window of its own (ADR-0211). A drop inside the window
+ *  stays the list's: only a drag that ends past the window's edge, with nothing taking it, opens the window. */
+export function rowReorderAttrs(env: ListEnv, section: SectionId | undefined, orderId: string, task?: string): ReorderAttrs | undefined {
+  const order = orderAttrs(env, section, orderId);
+  if (!task || env.swipes || !canUndock(env.shell)) return order;
+  return withDragOut(order, () => void openTaskWindow(env.shell, task));
+}
+
+function orderAttrs(env: ListEnv, section: SectionId | undefined, orderId: string): ReorderAttrs | undefined {
   if (env.swipes || !section || !isOrderableSection(section)) return undefined;
   const entries = env.model.sections()[section];
   if (entries.length < 2) return undefined;

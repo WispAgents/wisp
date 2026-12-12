@@ -18,6 +18,7 @@
     "runtime:get",
     "runtime:note",
     "runtime:setExt",
+    "runtime:turn.setExt",
     "runtime:forLater",
     "runtime:setState",
     "store:write{owner:later}",
