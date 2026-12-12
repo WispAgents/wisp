@@ -45,6 +45,21 @@ export function prLine(t: T, pr: PrSummary, fix?: ConflictFix | null): string {
   return [state, pr.state === 'OPEN' ? checks : '', review].filter(Boolean).join(' · ');
 }
 
+/** Why an open PR wants you, in a word or two for its pill: what moved its task back to Needs you (`shipNeedsYou`)
+ *  said on the row, not only in a tooltip and a colour (owner, 2026-12-12). Conflicts first: checks can't save them. */
+export function prWhy(t: T, pr: PrSummary, fix?: ConflictFix | null): string | undefined {
+  if (pr.state !== 'OPEN') return undefined;
+  if (pr.conflict) return t(fixing(fix) ? 'wisp.ship.pill.why.fixing' : 'wisp.ship.pill.why.conflicts');
+  if (pr.checks?.fail) return t('wisp.ship.pill.why.failing', { count: pr.checks.fail });
+  return pr.review === 'CHANGES_REQUESTED' ? t('wisp.ship.pill.why.changes') : undefined;
+}
+
+/** The pill's label: "#412", or "#412 · Conflicts" when the PR wants you. */
+export const pillLabel = (t: T, pr: PrSummary, fix?: ConflictFix | null): string => {
+  const why = prWhy(t, pr, fix);
+  return why ? `#${pr.number} · ${why}` : `#${pr.number}`;
+};
+
 /** The pill's tooltip: "PR #412: Open · 3 checks passed". */
 export const pillTitle = (t: T, pr: PrSummary, fix?: ConflictFix | null): string => t('wisp.ship.pill.title', { n: pr.number, line: prLine(t, pr, fix) });
 

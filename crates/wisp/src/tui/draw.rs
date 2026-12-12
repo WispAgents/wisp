@@ -480,13 +480,20 @@ fn task_row(app: &App, id: &String, w: usize, full: usize, focused: bool) -> Vec
     // All computers: a task on another machine says which, first (the app's row)
     let machine = if app.all { app.tasks.on.get(id).map(|m| app.machine_name(m)).unwrap_or_default() } else { String::new() };
     let meta = [machine, s(t, "agent").to_owned(), project].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" · ");
+    // the PR's number, and why it wants you when it does ("#412 · Conflicts", in the bad tone)
     let pr = t.pointer("/pr/number").and_then(Value::as_i64).map(|n| format!("#{n}")).unwrap_or_default();
+    let why = if pr.is_empty() { None } else { super::sections::pr_why(t) };
+    let pr_st = if why.is_some() { Style::default().fg(th.bad) } else { th.dim() };
+    let pr = match why {
+        Some(w) => format!("{pr} · {w}"),
+        None => pr,
+    };
     let line2 = split(
         vec![
             Span::styled(format!("{dot} "), Style::default().fg(tone(th, state))),
             Span::styled(if meta.is_empty() { state.to_owned() } else { meta }, th.dim()),
         ],
-        vec![Span::styled(pr, th.dim())],
+        vec![Span::styled(pr, pr_st)],
         w,
     );
     [line1, line2]

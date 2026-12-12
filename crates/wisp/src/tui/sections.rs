@@ -205,6 +205,24 @@ fn ship_needs_you(t: &Value) -> bool {
             || t.pointer("/pr/review").and_then(Value::as_str) == Some("CHANGES_REQUESTED"))
 }
 
+/// Why an open PR wants you, in a word or two after its number on the row (ship's `prWhy`, model/pr.ts): what
+/// `ship_needs_you` moved it to Needs you for, said rather than left to the dot's colour. Conflicts first.
+pub fn pr_why(t: &Value) -> Option<String> {
+    if t.pointer("/pr/state").and_then(Value::as_str) != Some("OPEN") {
+        return None;
+    }
+    if t.pointer("/pr/conflict") == Some(&Value::Bool(true)) {
+        let fixing = matches!(t.pointer("/conflictFix/step").and_then(Value::as_str), Some("fixing" | "pushing"));
+        return Some(if fixing { "Fixing conflicts" } else { "Conflicts" }.to_owned());
+    }
+    match t.pointer("/pr/checks/fail").and_then(Value::as_i64) {
+        Some(1) => return Some("1 check failing".to_owned()),
+        Some(n) if n > 1 => return Some(format!("{n} checks failing")),
+        _ => {}
+    }
+    (t.pointer("/pr/review").and_then(Value::as_str) == Some("CHANGES_REQUESTED")).then(|| "Changes requested".to_owned())
+}
+
 /// A project: its name (the id), its folder.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Project {
@@ -408,5 +426,23 @@ mod tests {
         let del = EntityOp { topic: Topic::parse("list").unwrap(), e: "session".into(), id: "s1".into(), change: Change::Del };
         t.fold(None, vec![del]);
         assert!(t.rows.is_empty());
+    }
+
+    /// A shipped task back in Needs you says why on its row: the PR's number, then what it wants (ship's `prWhy`).
+    #[test]
+    fn a_pr_that_wants_you_says_why() {
+        let pr = |v: Value| json!({ "state": "review", "pr": v });
+        assert_eq!(pr_why(&pr(json!({ "number": 1507, "state": "OPEN", "checks": { "pending": 4 } }))), None, "quiet");
+        assert_eq!(
+            pr_why(&pr(json!({ "number": 1507, "state": "OPEN", "conflict": true, "checks": { "fail": 1 } }))).as_deref(),
+            Some("Conflicts")
+        );
+        let mut fixing = pr(json!({ "number": 1507, "state": "OPEN", "conflict": true }));
+        fixing["conflictFix"] = json!({ "step": "fixing" });
+        assert_eq!(pr_why(&fixing).as_deref(), Some("Fixing conflicts"));
+        assert_eq!(pr_why(&pr(json!({ "state": "OPEN", "checks": { "fail": 1 } }))).as_deref(), Some("1 check failing"));
+        assert_eq!(pr_why(&pr(json!({ "state": "OPEN", "checks": { "fail": 3 } }))).as_deref(), Some("3 checks failing"));
+        assert_eq!(pr_why(&pr(json!({ "state": "OPEN", "review": "CHANGES_REQUESTED" }))).as_deref(), Some("Changes requested"));
+        assert_eq!(pr_why(&pr(json!({ "state": "MERGED", "conflict": true }))), None, "a merged PR wants nothing");
     }
 }
