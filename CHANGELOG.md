@@ -14,6 +14,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   unless the agent asks, and agents are told to use these instead of guessing a time with `resume_later`
   (ADR-0214).
 
+## [1.0.0-alpha.39] - 2026-12-12
+
 ### Fixed
 
 - **A grid sandbox task's app shows in Preview, Design mode and Watch.** 1.0.0-alpha.38 opened a sandbox task's page as
