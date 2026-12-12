@@ -1654,14 +1654,19 @@
   :root[data-platform='ios'] [data-kit='tb-acts'] > [data-kit='tb-chev'] { display: inline-flex; }
   :root[data-platform='ios'] [data-kit='tb-acts'] > [data-kit='tb-chev'] > [data-kit='icon'] { width: var(--size-icon-sm); height: var(--size-icon-sm); }
   :root[data-platform='ios'] [data-kit='tb-acts'][aria-expanded='true'] > [data-kit='tb-chev'] { rotate: 90deg; }
-  /* the PR's line on the reply box (wisp.ship.dock): a slim card over the box, its row one line high */
-  :root[data-platform='ios'] [data-part='pr.dock'] { margin: var(--space-0) var(--space-0) var(--space-4); }
-  :root[data-platform='ios'] [data-part='pr.dock'] > [data-kit='card-body'] { padding: var(--space-1) var(--space-2); }
+  /* the PR's line on the reply box (wisp.ship.dock): a slim card over the box, its row one line high; the run's line
+     (wisp.ship.runDock) under it is the same card, so their icons and titles share one edge */
+  :root[data-platform='ios'] [data-part='pr.dock'],
+  :root[data-platform='ios'] [data-part='ship.runDock'] { margin: var(--space-0) var(--space-0) var(--space-4); }
+  :root[data-platform='ios'] [data-part='pr.dock'] > [data-kit='card-body'],
+  :root[data-platform='ios'] [data-part='ship.runDock'] > [data-kit='card-body'] { padding: var(--space-1) var(--space-2); }
   /* its sheet holds the whole card, which is the sheet's content there: no second frame inside the sheet's */
   :root[data-platform='ios'] [data-part='pr.dock.sheet'] [data-part='pr.strip'] { border: 0; background: transparent; box-shadow: none; }
   :root[data-platform='ios'] [data-part='pr.dock.sheet'] [data-part='pr.strip'] > [data-kit='card-body'] { padding: var(--space-0); }
-  :root[data-platform='ios'] [data-part='pr.dock.row'] { min-height: var(--tap-min); padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); }
-  :root[data-platform='ios'] [data-part='pr.dock.row'][data-lead] > [data-kit='list-row-lead'] { width: auto; min-height: 0; margin-inline-end: var(--space-4); }
+  :root[data-platform='ios'] [data-part='pr.dock.row'],
+  :root[data-platform='ios'] [data-part='ship.runDock.row'] { min-height: var(--tap-min); padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); }
+  :root[data-platform='ios'] [data-part='pr.dock.row'][data-lead] > [data-kit='list-row-lead'],
+  :root[data-platform='ios'] [data-part='ship.runDock.row'][data-lead] > [data-kit='list-row-lead'] { width: auto; min-height: 0; margin-inline-end: var(--space-4); }
   /* UX 2026-11-18 phone #5: New task has one primary action, the bar's Start (the sheet's / full-screen dialog's
      confirm); the box's round Send and the harness's + (Run on another agent too, in More) give way to it */
   :root[data-platform='ios'] [data-kit='frame'][data-behind] [data-kit='launcher'] [data-kit='l-bar'] [data-kit='vs-btn']:not([data-del]) { display: none; }
