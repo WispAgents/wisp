@@ -173,6 +173,17 @@ export function statusOf(s: SessionRow, t: ShellContext['t']): { label: string; 
   if (st === 'waiting') return { label: t('shell.status.waiting'), tone: 'warn' };
   return { label: t('shell.status.finished'), tone: 'done' };
 }
+/** A finished task whose open PR wants you says why in its state's place (Home's Needs you, owner 2026-12-12): what
+ *  `shipNeedsYou` moved it back for, rather than a bare Finished. Conflicts first, as ship's pill (`prWhy`). */
+export function prWhyOf(s: SessionRow, t: ShellContext['t']): { label: string; tone: Tone } | undefined {
+  const p = obj((s.summary as Record<string, unknown>)['pr']);
+  if (s.state !== 'review' || p?.['state'] !== 'OPEN') return undefined;
+  if (p['conflict'] === true) return { label: t('shell.home.pr.conflicts'), tone: 'bad' };
+  const fail = obj(p['checks'])?.['fail'];
+  if (typeof fail === 'number' && fail > 0) return { label: t('shell.home.pr.failing'), tone: 'bad' };
+  return p['review'] === 'CHANGES_REQUESTED' ? { label: t('shell.home.pr.changes'), tone: 'warn' } : undefined;
+}
+
 const HALT: Readonly<Record<string, string>> = {
   failed: 'shell.status.failed',
   limit: 'shell.status.limit',

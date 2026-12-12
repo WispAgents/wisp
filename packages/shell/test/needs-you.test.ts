@@ -3,7 +3,7 @@
 // counted there while the list had moved it; and a worktree run (its folder outside the project) belonged to no
 // project, so "All 9" next to "wisp · 1 needs you". They now read the list's rules (shell-list model/sections.ts).
 import { expect, test } from 'vitest';
-import { asking, homeNeeds, needsYou, nextNeedsYou, projectOfRow, sectionOf, type ProjectView } from '../src/frame/rows-view.ts';
+import { asking, homeNeeds, needsYou, nextNeedsYou, prWhyOf, projectOfRow, sectionOf, type ProjectView } from '../src/frame/rows-view.ts';
 import type { SessionRow } from '../src/rows.ts';
 
 const row = (o: Partial<SessionRow> & { sum?: Record<string, unknown>; ext?: Record<string, unknown> } = {}): SessionRow =>
@@ -131,4 +131,15 @@ test('home_needs_you_counts_what_the_sidebars_needs_you_shows', () => {
   expect(homeNeeds(rows, { ids: ['b'], projects: ps }).map((s) => s.id)).toEqual(['inB', 'alsoA']);
   // manual task order leads Home's Needs you too
   expect(homeNeeds(rows, undefined, ['alsoA', 'inB']).map((s) => s.id)).toEqual(['alsoA', 'inB', 'run1', 'inA']);
+});
+
+test('a_shipped_task_back_in_needs_you_says_why_on_home', () => {
+  const t = (k: string): string => k;
+  const pr = (o: Record<string, unknown> = {}): SessionRow => row({ sum: { pr: { state: 'OPEN', checks: { pass: 3, fail: 0, pending: 2 }, ...o } } });
+  expect(prWhyOf(pr(), t), 'quiet: its state says Finished').toBeUndefined();
+  expect(prWhyOf(pr({ conflict: true, checks: { fail: 1 } }), t)).toEqual({ label: 'shell.home.pr.conflicts', tone: 'bad' });
+  expect(prWhyOf(pr({ checks: { fail: 2 } }), t)).toEqual({ label: 'shell.home.pr.failing', tone: 'bad' });
+  expect(prWhyOf(pr({ review: 'CHANGES_REQUESTED' }), t)).toEqual({ label: 'shell.home.pr.changes', tone: 'warn' });
+  expect(prWhyOf(pr({ state: 'MERGED', conflict: true }), t), 'a merged PR wants nothing').toBeUndefined();
+  expect(prWhyOf({ ...pr({ conflict: true }), state: 'running' }, t), 'running: it says Working').toBeUndefined();
 });
