@@ -150,8 +150,9 @@ test('budgets: the ratchet is pinned here (lowering it is a deliberate edit, rai
   const KB = 1024;
   // ADR-0194: desktop JS 174 until its named cut lands, then 173
   // ADR-0207: 175.5 / 165.5 JS and 30.5 / 41.5 CSS until its named cut lands, then 174 / 164 and 30 / 41
+  // ADR-0212: JS 176.5 / 166.5 for Undock until its named cut lands, then back to 175.5 / 165.5
   assert.deepEqual(BUDGETS, { initialJsBr: 120 * KB, initialCssBr: 30.5 * KB });
-  assert.deepEqual(FIRST_SCREEN_BUDGETS, { desktop: { jsBr: 175.5 * KB, cssBr: 30.5 * KB }, phone: { jsBr: 165.5 * KB, cssBr: 41.5 * KB } });
+  assert.deepEqual(FIRST_SCREEN_BUDGETS, { desktop: { jsBr: 176.5 * KB, cssBr: 30.5 * KB }, phone: { jsBr: 166.5 * KB, cssBr: 41.5 * KB } });
   for (const b of Object.values(FIRST_SCREEN_BUDGETS)) {
     assert.ok(b.jsBr >= BUDGETS.initialJsBr && b.cssBr >= BUDGETS.initialCssBr, 'a ratchet below the target is the target: lower BUDGETS instead');
   }
