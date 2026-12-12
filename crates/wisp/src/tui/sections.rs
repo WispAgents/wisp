@@ -71,10 +71,9 @@ pub fn later(t: &Value) -> &[Value] {
 pub enum Section {
     Pinned,
     NeedsYou,
-    /// its PR is on its way to land (wisp.ship is shipping it, or its PR is open) and nothing about it wants you
-    Shipping,
     Working,
-    /// waiting on a follow-up or a check-in its agent scheduled
+    /// Waiting (the owner, 2026-12-12: Shipping and Scheduled are one section): a follow-up or check-in its agent
+    /// scheduled, a CI run or PR checks it waits on, or its PR on its way to land with nothing about it wanting you
     Scheduled,
     /// saved for later (design/for-later.md)
     Later,
@@ -83,16 +82,14 @@ pub enum Section {
 }
 
 impl Section {
-    pub const ALL: [Self; 8] =
-        [Self::Pinned, Self::NeedsYou, Self::Shipping, Self::Working, Self::Scheduled, Self::Later, Self::Done, Self::Archived];
+    pub const ALL: [Self; 7] = [Self::Pinned, Self::NeedsYou, Self::Working, Self::Scheduled, Self::Later, Self::Done, Self::Archived];
 
     pub fn title(self) -> &'static str {
         match self {
             Self::Pinned => "Pinned",
             Self::NeedsYou => "Needs you",
-            Self::Shipping => "Shipping",
             Self::Working => "Working",
-            Self::Scheduled => "Scheduled",
+            Self::Scheduled => "Waiting",
             Self::Later => "For later",
             Self::Done => "Done",
             Self::Archived => "Archived",
@@ -104,7 +101,6 @@ impl Section {
         match self {
             Self::Pinned => "§pinned",
             Self::NeedsYou => "§needs",
-            Self::Shipping => "§shipping",
             Self::Working => "§working",
             Self::Scheduled => "§scheduled",
             Self::Later => "§later",
@@ -128,7 +124,7 @@ impl Section {
     }
 
     /// Where a task sits (a flat row, [`list_row`]). An archived one is in Archived; a pinned one leads; then For
-    /// later, Scheduled, Working, Shipping, Needs you (asking, failed, or finished and not yet marked done) and Done.
+    /// later, Waiting (scheduled), Working, Waiting (shipped), Needs you (asking, failed, or finished and not yet marked done) and Done.
     pub fn of(t: &Value) -> Self {
         let state = s(t, "state");
         if truthy(t, "archived") {
@@ -148,7 +144,7 @@ impl Section {
             return Self::Working;
         }
         if shipped(t) && !ship_needs_you(t) {
-            return Self::Shipping;
+            return Self::Scheduled;
         }
         match state {
             "review" | "waiting" | "asking" | "error" => Self::NeedsYou,
@@ -458,6 +454,16 @@ mod tests {
         assert_eq!(Section::of(&row(json!({ "waits": [{ "number": 1510 }] }))), Section::Scheduled);
         assert_eq!(Section::of(&row(json!({ "runs": [run("completed", 1)] }))), Section::NeedsYou, "it woke");
         assert_eq!(Section::of(&row(json!({ "runs": [run("in_progress", 0)], "asks": true }))), Section::NeedsYou, "it asks you");
+    }
+
+    /// Shipping and Scheduled are one section, Waiting (owner, 2026-12-12): a quiet shipped PR waits there too.
+    #[test]
+    fn a_shipped_pr_waits_with_what_is_scheduled() {
+        assert_eq!(Section::Scheduled.title(), "Waiting");
+        let open = json!({ "state": "review", "pr": { "state": "OPEN", "checks": { "pass": 2, "fail": 0 } } });
+        assert_eq!(Section::of(&open), Section::Scheduled);
+        let failing = json!({ "state": "review", "pr": { "state": "OPEN", "checks": { "pass": 1, "fail": 1 } } });
+        assert_eq!(Section::of(&failing), Section::NeedsYou);
     }
 
     /// A shipped task back in Needs you says why on its row: the PR's number, then what it wants (ship's `prWhy`).

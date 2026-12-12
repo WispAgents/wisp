@@ -1,5 +1,5 @@
 // Which section every task sits in, and in what order: v1's groups() (web/js/features/feed.js:85),
-// pure. Needs you, Working, Scheduled, For later, Done and Archived; Drafts and Scheduled's plans
+// pure. Needs you, Working, Waiting, For later, Done and Archived; Drafts and Waiting's plans
 // are rows of their own (plans.ts). Compare runs (one launch on several harnesses, one groupId) are
 // one task while two or more sit on the same side of archived.
 
@@ -7,10 +7,13 @@ import { awaitsRun, parsePick, reportNeedsYou, shipNeedsYou } from '@wisp/shell/
 import type { EntityKey, Plan, Row, Session, SessionRow } from '../types.ts';
 import { orderIdOf, rankMap } from './order-read.ts';
 
-export type SectionId = 'pinned' | 'needs' | 'shipping' | 'working' | 'scheduled' | 'drafts' | 'forLater' | 'done' | 'archived';
-/** Pinned leads (the owner's delegate, 2026-11-18, QA round 3 #11: v2's own section; v1 had no pin), then v1's, with
- *  Shipping between Needs you and Working (the owner, 2026-11-27: what you clicked Ship on, out of Needs you). */
-export const SECTION_IDS: readonly SectionId[] = ['pinned', 'needs', 'shipping', 'working', 'scheduled', 'drafts', 'forLater', 'done', 'archived'];
+/** `scheduled` is the section titled Waiting: what waits on something other than you (the owner, 2026-12-12: Shipping
+ *  and Scheduled are one section): a follow-up or check-in its agent scheduled, a CI run or PR checks it waits on, a
+ *  shipped PR on its way to land, a scheduled task or reminder that hasn't started. Its id stays `scheduled`, so the
+ *  `section.scheduled` part, the collapsed sections and your manual order carry over. */
+export type SectionId = 'pinned' | 'needs' | 'working' | 'scheduled' | 'drafts' | 'forLater' | 'done' | 'archived';
+/** Pinned leads (the owner's delegate, 2026-11-18, QA round 3 #11: v2's own section; v1 had no pin), then v1's. */
+export const SECTION_IDS: readonly SectionId[] = ['pinned', 'needs', 'working', 'scheduled', 'drafts', 'forLater', 'done', 'archived'];
 
 export interface Keyed {
   readonly key: EntityKey;
@@ -92,6 +95,9 @@ export const isShipping = (s: SessionRow): boolean => shipped(s) && !shipAttenti
 
 /** When a scheduled task's next thing happens: its follow-up, or its held run's reset. */
 export const nextAt = (s: SessionRow): number => Math.min(s.later?.[0]?.at ?? Infinity, s.held?.waiting ? (s.held.until ?? Infinity) : Infinity);
+
+/** Soonest first; two with no time ahead (Infinity) tie, for the next key. */
+const timeOrder = (a: number, b: number): number => (a === b ? 0 : a - b);
 
 /** A terminal task with its terminal open is being worked on, by you and its agent. */
 const inTerm = (s: SessionRow): boolean => !!s.tui && !!s.term && s.state === 'review';
@@ -203,18 +209,19 @@ export function sections(all: readonly Keyed[], f: Filter = ALL, plans: readonly
   const needs = live
     .filter((e) => (stateOf(e) === 'review' || stateOf(e) === 'waiting' || stateOf(e) === 'error') && !term(e) && !scheduled(e) && !shipped(e))
     .sort((a, b) => byRank(a, b) || Number(stateOf(b) === 'waiting') - Number(stateOf(a) === 'waiting') || updatedOf(b) - updatedOf(a));
-  // Shipping: the latest first, like Needs you
-  const shipping = live.filter((e) => shipped(e) && !term(e) && !scheduled(e)).sort((a, b) => updatedOf(b) - updatedOf(a));
+  // shipped and quiet: Waiting, with what's scheduled
+  const shipping = live.filter((e) => shipped(e) && !term(e) && !scheduled(e));
   // Working keeps manual order first, then launch order so the list doesn't reshuffle on every tool call
   const working = live.filter((e) => stateOf(e) === 'running' || term(e)).sort((a, b) => byRank(a, b) || createdOf(b) - createdOf(a));
   const plansIn = (kind: 'drafts' | 'scheduled'): Entry[] =>
     f.crew !== undefined ? [] : plans.filter((p) => (kind === 'drafts') === (p.kind === 'draft') && inProject(p, f.project)).map((plan) => ({ kind: 'plan', key: `p:${plan.id}`, plan }));
   const atOf = (e: Entry): number => (e.kind === 'plan' ? e.plan.at : e.kind === 'task' ? nextAt(e.s) : Infinity);
-  const sched = [...live.filter(scheduled), ...plansIn('scheduled')].sort((a, b) => byRank(a, b) || atOf(a) - atOf(b));
+  // Waiting: your order first, then what comes soonest, then what has no time ahead (a shipped PR, an awaited run), latest first
+  const sched = [...live.filter(scheduled), ...shipping, ...plansIn('scheduled')].sort((a, b) => byRank(a, b) || timeOrder(atOf(a), atOf(b)) || updatedOf(b) - updatedOf(a));
   const drafts = plansIn('drafts').sort((a, b) => (b.kind === 'plan' ? b.plan.at : 0) - (a.kind === 'plan' ? a.plan.at : 0));
   const done = live.filter((e) => stateOf(e) === 'done' && !scheduled(e)).sort((a, b) => updatedOf(b) - updatedOf(a));
   const arch = every.filter(archived).sort((a, b) => updatedOf(b) - updatedOf(a));
-  return { pinned, needs, shipping, working, scheduled: sched, drafts, forLater, done, archived: arch };
+  return { pinned, needs, working, scheduled: sched, drafts, forLater, done, archived: arch };
 }
 
 /** For later's heading says what a crew member filed there unread: nothing pings for it. */

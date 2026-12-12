@@ -94,7 +94,8 @@ test('leaving_a_task_skips_shipping_saved_and_scheduled_ones', () => {
 });
 
 test('a_quiet_shipped_row_sits_in_shipping_and_a_loud_one_in_needs_you', () => {
-  expect(sectionOf(row({ sum: { pr: { state: 'OPEN', checks: { pass: 2, fail: 0 } } } }))).toBe('shipping');
+  expect(sectionOf(row({ sum: { pr: { state: 'OPEN', checks: { pass: 2, fail: 0 } } } }))).toBe('waiting');
+  expect(sectionOf(row({ ext: { 'wisp.later': { later: [{ at: 5 }] } } }))).toBe('waiting');
   expect(sectionOf(row({ sum: { pr: { state: 'OPEN', checks: { pass: 2, fail: 1 } } } }))).toBe('needs');
   expect(sectionOf(row())).toBe('needs');
   expect(sectionOf(row({ state: 'error' }))).toBe('needs');

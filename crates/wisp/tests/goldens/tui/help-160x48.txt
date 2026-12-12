@@ -16,7 +16,7 @@
                           │   /                       search: ↑ ↓ between the matches, Enter opens one                               │
                           │   s                       stop the running task (asks first)                                             │
                           │   e                       mark the task done · a done one: reopen it                                     │
-                          │   K J  Alt-↑ ↓            move the task up or down (Needs you, Working, Scheduled, For later)            │
+                          │   K J  Alt-↑ ↓            move the task up or down (Needs you, Working, Waiting, For later)              │
                           │   T  U                    move the task to top of its section · reset its order                          │
                           │                                                                                                          │
                           │ THE TASK                                                                                                 │
