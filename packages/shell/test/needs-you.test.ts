@@ -144,3 +144,13 @@ test('a_shipped_task_back_in_needs_you_says_why_on_home', () => {
   expect(prWhyOf(pr({ state: 'MERGED', conflict: true }), t), 'a merged PR wants nothing').toBeUndefined();
   expect(prWhyOf({ ...pr({ conflict: true }), state: 'running' }, t), 'running: it says Working').toBeUndefined();
 });
+
+// owner, 2026-12-12: a task whose agent waits on an attached CI run (`wisp_run`) or a PR's checks is Scheduled, as in the list
+test('a_task_waiting_on_its_run_isnt_home_needs_you', () => {
+  const run = (o: Record<string, unknown> = {}) => ({ workflow: 'release', number: 232, attempt: 1, status: 'in_progress', wake: true, woke: 0, ...o });
+  expect(needsYou(row({ unread: true, sum: { runs: [run()] } }))).toBe(false);
+  expect(needsYou(row({ unread: true, sum: { waits: [{ number: 1510 }] } }))).toBe(false);
+  expect(needsYou(row({ sum: { runs: [run()], asks: true } }))).toBe(true);
+  expect(needsYou(row({ sum: { runs: [run({ status: 'completed', woke: 1 })] } }))).toBe(true);
+  expect(needsYou(row({ sum: { runs: [run({ wake: false })] } }))).toBe(true);
+});

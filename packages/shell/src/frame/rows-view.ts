@@ -35,6 +35,22 @@ export function reportNeedsYou(r: { readonly asks?: unknown; readonly status?: u
   return r.asks === true || r.status === 'blocked' || (typeof r.halt === 'string' && r.halt !== '');
 }
 
+/** Its agent waits on a CI run it attached (`wisp_run`, ship's `runs`: one that wakes it and hasn't yet) or on a PR's
+ *  checks (`wisp_pr` with `wait`, ship's `waits`): it isn't yours to act on until that ends, so it sits in Scheduled,
+ *  not Needs you, like a follow-up its agent scheduled (owner, 2026-12-12). Mirrors wisp-ship-core `runs::wakes`.
+ *  The one rule: the shell's needsYou here, shell-list's, Later's and the crew's isScheduled, the TUI's sections. */
+export function awaitsRun(r: { readonly runs?: unknown; readonly waits?: unknown } | undefined): boolean {
+  if (!r) return false;
+  if (Array.isArray(r.waits) && r.waits.length > 0) return true;
+  if (!Array.isArray(r.runs)) return false;
+  return r.runs.some((x) => {
+    const run = obj(x);
+    if (run?.['wake'] !== true) return false;
+    const attempt = typeof run['attempt'] === 'number' ? Math.max(run['attempt'], 1) : 1;
+    return run['status'] !== 'completed' || (typeof run['woke'] === 'number' ? run['woke'] : 0) < attempt;
+  });
+}
+
 /** Shipped (the list's isShipping): wisp.ship is shipping it, or its PR is still open. */
 const shipped = (s: SessionRow): boolean => {
   const sum = s.summary as Record<string, unknown>;
@@ -59,7 +75,7 @@ export function needsYou(s: SessionRow): boolean {
   if (isShippingRow(s)) return false;
   const later = obj(obj(obj(s.body?.['ext'])?.['wisp.later']))?.['later'];
   const followUp = Array.isArray(later) && later.some((l) => !obj(l)?.['remind']);
-  const scheduled = s.state === 'review' && followUp && !sum['reminder'] && !sum['held'] && !sum['pending'] && !reportNeedsYou(sum);
+  const scheduled = s.state === 'review' && (followUp || awaitsRun(sum)) && !sum['reminder'] && !sum['held'] && !sum['pending'] && !reportNeedsYou(sum);
   return !scheduled;
 }
 
