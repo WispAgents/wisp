@@ -7,6 +7,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A grid sandbox task's app shows in Preview, Design mode and Watch.** 1.0.0-alpha.38 opened a sandbox task's page as
+  if it ran here, but on a grid sandbox (and a task on your wisp Cloud computer) the page said *The wisp on Sandbox is
+  too old*, even on the newest wisp: the part that serves the page there wasn't in the set of features a grid box
+  runs. It is now, live reload included.
 - **Menus, lists and popovers inside a dialog stay open.** Right-clicking a project in the project switcher opened
   Edit project… and Remove project, but the menu vanished as the pointer reached it. Every menu, dropdown list,
   popover, tooltip and small card opened from inside a dialog now stays open until you pick or click away, and

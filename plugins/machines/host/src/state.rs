@@ -54,7 +54,6 @@ pub(crate) struct State {
     pub packed: Mutex<HashMap<String, (crate::carry::Pack, std::time::Instant)>>,
     /// the ports of machines reached on this loopback (`machines.forward`, ADR-0205)
     pub forwards: crate::ports::Forwards,
-    pub sockets: crate::sockets::Sockets,
 }
 
 impl std::fmt::Debug for State {
@@ -86,7 +85,6 @@ impl State {
             secrets: Mutex::new(HashMap::new()),
             packed: Mutex::new(HashMap::new()),
             forwards: Mutex::new(HashMap::new()),
-            sockets: Mutex::new(HashMap::new()),
         });
         for p in loaded.peers {
             let s = sync.remove(&p.id);

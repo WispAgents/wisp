@@ -72,8 +72,6 @@ impl Plugin for MachinesPlugin {
         s.contribute(&TRANSPORT, lo);
         commands::register(s, &slot);
         proxy::register(s, &slot);
-        ports::register(s, &slot);
-        sockets::register(s, &slot);
         carry::register(s, &slot);
         let svc: Arc<dyn wisp_machines_api::MachinesService> = Arc::new(service::Service(slot.clone()));
         s.provide::<Peers>(svc);
