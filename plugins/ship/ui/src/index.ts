@@ -34,7 +34,7 @@ export default definePluginUi({
         return !!s?.shipping || prOf(s) !== undefined;
       },
     }),
-    // `● Release #4821` on a task's row while a run it follows runs or failed (ADR-0176)
+    // `● Release · run #4821` on a task's row while a run it follows runs or failed (ADR-0176)
     defineExtension({
       id: 'wisp.ship.runPill',
       attachTo: { id: 'shell.row:head' },
