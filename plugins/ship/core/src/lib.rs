@@ -8,6 +8,7 @@ pub mod detail;
 pub mod follow;
 pub mod links;
 pub mod pr;
+pub mod pr_wait;
 pub mod recheck;
 pub mod runs;
 pub mod slot;

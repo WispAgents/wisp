@@ -5,6 +5,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Changed
+
+- **Agents wait on CI when they ask, with nothing to switch on.** An agent that waits on a PR's checks calls `wisp_pr`
+  with `wait: true` and ends its turn: wisp resumes it once they finish (or the PR merges or closes), with how they
+  ended and the failed checks by name, and the PR card says "agent waits on its checks" meanwhile. `wisp_run` (wait
+  on a GitHub Actions run) works on every wisp: the *Follow GitHub Actions runs* setting is gone. Nothing waits
+  unless the agent asks, and agents are told to use these instead of guessing a time with `resume_later`
+  (ADR-0214).
+
 ### Fixed
 
 - **A grid sandbox task's app shows in Preview, Design mode and Watch.** 1.0.0-alpha.38 opened a sandbox task's page as

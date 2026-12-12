@@ -1846,10 +1846,6 @@
           "description": "Fix merge conflicts by itself: when a task's PR has conflicts, its agent is asked to fix them without waiting for you",
           "type": "boolean"
         },
-        "ship.runs": {
-          "description": "Follow GitHub Actions runs: an agent attaches the runs it waits on (wisp_run) and pasted run links attach theirs; the task shows each run's jobs and wakes when one it waits on ends",
-          "type": "boolean"
-        },
         "ship.steward": {
           "description": "Keep PRs green (Steward), ticked in Ship it by default: the task fixes its PR's failing checks and new review comments, wisp pushes; review also has another vendor's model review each push. Never merges",
           "enum": [

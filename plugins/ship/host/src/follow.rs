@@ -11,6 +11,7 @@ use wisp_kernel::{BoxFuture, Call};
 use wisp_ship_api::{ConflictFix, PrSummary, Shipping, ToShip};
 use wisp_ship_core::decide::{Refusal, to_ship};
 use wisp_ship_core::follow::{self, Fix, after_restart, clear_fix, conflict_free, fix_ended, fix_started, is_also_news, is_news};
+use wisp_ship_core::pr_wait;
 use wisp_ship_core::recheck::{BOOT_CHECKS, BOOT_PAUSE_MS, Begin, BootTask, boot_order};
 use wisp_ship_core::text::{conflict_prompt, fix_title};
 
@@ -55,8 +56,59 @@ impl Ship {
         Ok(())
     }
 
-    /// Refreshes the task's PRs from GitHub; its own PR (else the first other one).
+    /// Refreshes the task's PRs from GitHub; its own PR (else the first other one). Then wakes the task for the
+    /// PRs whose checks its agent waited on, once they finished.
     pub async fn refresh(&self, call: &Call, session: &str) -> Result<Option<PrSummary>> {
+        let got = self.refresh_prs(call, session).await;
+        if let Err(e) = self.wake_waits(session).await {
+            tracing::warn!(error = %e, task = session, "ship: the PR waits");
+        }
+        got
+    }
+
+    /// Starts waiting on `pr`'s checks for the task's agent (`wisp_pr` with `wait`). False when they already
+    /// finished: nothing to wait for.
+    pub fn wait_on(&self, session: &str, pr: &PrSummary) -> Result<bool> {
+        let mut task = self.task(session)?;
+        let now = self.shipper.now();
+        let waiting = pr_wait::add(&mut task, pr, now);
+        if waiting {
+            task.pushed_at = task.pushed_at.max(now); // followed closely while the checks start
+            self.save(task);
+        }
+        Ok(waiting)
+    }
+
+    /// The PR waits that are over: one follow-up wakes the task with each PR's result and its failed checks.
+    async fn wake_waits(&self, session: &str) -> Result<()> {
+        if self.task(session)?.waits.is_empty() {
+            return Ok(());
+        }
+        let dir = Self::gh_dir(&self.task(session)?).await;
+        let now = self.shipper.now();
+        let mut task = self.task(session)?;
+        let done = pr_wait::take_over(&mut task, now);
+        if done.is_empty() {
+            return Ok(());
+        }
+        self.save(task);
+        let failed = join_all(done.iter().map(|p| {
+            let dir = dir.clone();
+            async move {
+                if p.checks.fail == 0 || !p.is_open() {
+                    return Vec::new();
+                }
+                let d = self.shipper.gh.pr_detail(&dir, &p.url, now).await;
+                d.map(|d| d.more.check_list.into_iter().filter(|c| c.state == "fail").map(|c| c.name).collect()).unwrap_or_default()
+            }
+        }))
+        .await;
+        let ended: Vec<(PrSummary, Vec<String>)> = done.into_iter().zip(failed).collect();
+        self.emit(Out::Wake { session: session.into(), prompt: pr_wait::wake_text(&ended) });
+        Ok(())
+    }
+
+    async fn refresh_prs(&self, call: &Call, session: &str) -> Result<Option<PrSummary>> {
         self.refresh_also(session).await?;
         let task = self.task(session)?;
         let Some((prev, wt)) = task.repos.first().and_then(|r| r.pr.clone().map(|p| (p, r.worktree.clone()))) else {

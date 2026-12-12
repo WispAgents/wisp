@@ -185,6 +185,7 @@ impl Ship {
         let r = decide::normalize_ref(pr_ref)?;
         if remove {
             let pr = decide::detach(&mut task, &r)?;
+            wisp_ship_core::pr_wait::drop(&mut task, &pr.url);
             self.save(task);
             return Ok(Attached { text: detach_text(&pr), pr, own: false });
         }

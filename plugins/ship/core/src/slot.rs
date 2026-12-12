@@ -160,6 +160,10 @@ pub fn row_fields(slot: &Value, out: &mut BTreeMap<String, Value>) {
     if !t.runs.is_empty() {
         out.insert("runs".into(), json!(t.runs));
     }
+    // the PR card says which PRs the agent waits on (`wisp_pr` with `wait`)
+    if !t.waits.is_empty() {
+        out.insert("waits".into(), json!(t.waits));
+    }
     if let Some(ts) = t.to_ship {
         out.insert("toShip".into(), json!(ts));
     }

@@ -100,7 +100,7 @@ function PrDockRow(props: { readonly client: PluginClient; readonly k: EntityKey
         <ListRow
           part="pr.dock.row"
           title={title()}
-          sub={prStripSub(t, prs(), props.s.pr, props.s.conflictFix)}
+          sub={prStripSub(t, prs(), props.s.pr, props.s.conflictFix, props.s.waits)}
           lead={<Icon name={TONE_ICON[tone()]} size="md" tone={TONE[tone()] === 'accent' ? 'accent-ink' : TONE[tone()]} />}
           actions={
             <Show when={canMerge()}>
@@ -175,7 +175,7 @@ function PrRow(props: { readonly client: PluginClient; readonly k: EntityKey; re
     return props.s.riskOn && o.pr.state === 'OPEN' ? `${base}\n${riskLine(t, o, verdictOf(props.s, o.pr), false)}` : base;
   };
   const title = (): string => prStripTitle(t, prs());
-  const sub = (): string => prStripSub(t, prs(), props.s.pr, props.s.conflictFix);
+  const sub = (): string => prStripSub(t, prs(), props.s.pr, props.s.conflictFix, props.s.waits);
   const overflow = (): boolean => prs().length > PR_CHIP_CAP;
   const shown = createMemo((): readonly RepoPr[] => (overflow() && !expanded() ? prs().slice(0, PR_CHIP_PREVIEW) : prs()));
   const hidden = createMemo((): readonly RepoPr[] => (overflow() && !expanded() ? prs().slice(PR_CHIP_PREVIEW) : []));

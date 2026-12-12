@@ -76,8 +76,6 @@ pub struct Ship {
     pub(crate) polling: AtomicBool,
     /// nor does the runs tick (ADR-0176)
     pub(crate) run_polling: AtomicBool,
-    /// Settings → Follow GitHub Actions runs (`ship.runs`), read each tick
-    runs_on: AtomicBool,
     /// tasks whose conflict fix is being decided (asking git about the base)
     starting: Mutex<HashSet<String>>,
     /// v1 `defaults.fixConflicts: 'on'`: conflicts are fixed without the user asking
@@ -103,7 +101,6 @@ impl Ship {
             watch: Arc::default(),
             polling: AtomicBool::new(false),
             run_polling: AtomicBool::new(false),
-            runs_on: AtomicBool::new(false),
             starting: Mutex::default(),
             auto_fix: AtomicBool::new(false),
             review: Mutex::new(None),
@@ -120,15 +117,6 @@ impl Ship {
 
     pub fn set_auto_fix(&self, on: bool) {
         self.auto_fix.store(on, Ordering::SeqCst);
-    }
-
-    pub fn set_runs_on(&self, on: bool) {
-        self.runs_on.store(on, Ordering::SeqCst);
-    }
-
-    /// Following GitHub Actions runs is on (ADR-0176; off by default).
-    pub fn runs_on(&self) -> bool {
-        self.runs_on.load(Ordering::SeqCst)
     }
 
     pub(crate) fn auto_fix(&self) -> bool {
