@@ -8,7 +8,7 @@ import { useCountUp } from './content-count.ts';
 import { fileLine, fmtDuration } from './content-util.ts';
 import { useBlockT, useBlocks } from './context.tsx';
 import { items, num, opt, str } from './read.ts';
-import { RunOut, useRun } from './run-result.tsx';
+import { RunOut, RunRefused, useRun } from './run-result.tsx';
 import type { BlockProps } from './types.ts';
 
 const C = 2 * Math.PI * 34;
@@ -105,6 +105,7 @@ export function TestsBlock(props: BlockProps): JSX.Element {
         </div>
       </div>
       <Show when={runner?.result()}>{(r) => <RunOut result={r()} command={cmd()} />}</Show>
+      <Show when={runner?.error()}>{(e) => <RunRefused reason={e()} />}</Show>
       <Show when={failures().length > 0}>
         <ul data-kit="cb-tests-failures">
           <For each={failures()}>

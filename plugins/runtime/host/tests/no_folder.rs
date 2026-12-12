@@ -30,6 +30,29 @@ async fn a_command_in_a_task_with_no_folder_is_refused_not_run_in_the_servers_fo
     assert!(e.to_string().contains("no folder"), "{e}");
 }
 
+/// A task whose folder was removed since (its worktree cleaned up after the merge): the one-click command is
+/// refused with words that say why, not a bare `no such folder: <path>` (the Run button looked dead, 2026-12-12).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_command_in_a_task_whose_folder_is_gone_says_the_folder_is_gone() {
+    let r = rig().await;
+    let gone = std::env::temp_dir().join(format!("wisp-gone-{}-{}", std::process::id(), line!()));
+    let turn = serde_json::to_value(wisp_runtime_api::model::Turn { prompt: "fix".into(), ..Default::default() }).unwrap();
+    let id =
+        r.rt.adopt(AdoptArgs {
+            title: "merged".into(),
+            agent: "fake".into(),
+            cwd: gone.display().to_string(),
+            turns: vec![turn],
+            ..AdoptArgs::default()
+        })
+        .await
+        .unwrap()
+        .id
+        .0;
+    let e = r.rt.exec(&id, "git status").await.unwrap_err().to_string();
+    assert!(e.contains("This task's folder is gone"), "{e}");
+}
+
 /// A relative picture of a task with no folder was the server's own folder's file (served once its bytes looked
 /// like a picture): not served, not shown in Finder.
 #[tokio::test(flavor = "multi_thread")]

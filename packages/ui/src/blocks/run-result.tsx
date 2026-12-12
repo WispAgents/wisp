@@ -1,5 +1,6 @@
 // A command run from an answer (terminal, tests, actions): the button's pending state at once, then the host's
-// result under the block (exit code, how long, the output), with Send failure to agent when it failed.
+// result under the block (exit code, how long, the output), with Send failure to agent when it failed. A run the host
+// refused (the task's folder is gone, the computer is offline) says why in the same place: it never fails silently.
 import { Show, createSignal, type Accessor, type JSX } from 'solid-js';
 import { Icon } from '../content/Icon.tsx';
 import { cleanOutput, fmtDuration } from './content-util.ts';
@@ -9,6 +10,8 @@ import type { RunResult } from './types.ts';
 export interface Runner {
   readonly busy: Accessor<boolean>;
   readonly result: Accessor<RunResult | undefined>;
+  /** why the host refused the last run (it never started); cleared by the next one */
+  readonly error: Accessor<string | undefined>;
   readonly go: () => void;
 }
 
@@ -17,16 +20,32 @@ export function useRun(command: () => string, label?: () => string | undefined):
   const ctx = useBlocks();
   const [busy, setBusy] = createSignal(false);
   const [result, setResult] = createSignal<RunResult | undefined>();
+  const [error, setError] = createSignal<string | undefined>();
   if (!ctx.run) return undefined;
   const run = ctx.run;
   return {
     busy,
     result,
+    error,
     go: () => {
       if (busy() || !command()) return;
       setBusy(true);
-      Promise.resolve(run(command(), label?.()))
-        .then((r) => r && setResult(r), () => undefined)
+      setError(undefined);
+      // a refusal (no such folder, offline) was dropped here: the click looked dead (2026-12-12)
+      let started: ReturnType<typeof run>;
+      try {
+        started = run(command(), label?.());
+      } catch (e: unknown) {
+        started = Promise.reject(e);
+      }
+      Promise.resolve(started)
+        .then(
+          (r) => r && setResult(r),
+          (e: unknown) => {
+            setResult(undefined);
+            setError((e instanceof Error ? e.message : typeof e === 'string' ? e : '') || 'error');
+          },
+        )
         .finally(() => setBusy(false));
     },
   };
@@ -63,6 +82,21 @@ export function RunOut(props: { readonly result: RunResult; readonly command: st
           <span>{t('block.run.sendFailure')}</span>
         </button>
       </Show>
+    </div>
+  );
+}
+
+/** A run the host refused: Couldn't run and the reason, where its output would show. */
+export function RunRefused(props: { readonly reason: string }): JSX.Element {
+  const t = useBlockT();
+  return (
+    <div data-kit="cb-run-out" data-part="block.run.refused" role="alert">
+      <div data-kit="cb-run-bar">
+        <span data-kit="cb-exit" data-bad="">
+          {t('block.run.refused')}
+        </span>
+      </div>
+      <pre data-kit="cb-run-text">{props.reason}</pre>
     </div>
   );
 }

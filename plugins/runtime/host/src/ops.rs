@@ -266,11 +266,17 @@ impl Runtime {
         // a task with no folder has nowhere to run it: never the server's own folder
         let dir = wisp_runtime_api::paths::Folder::of(&cwd)
             .map_err(|e| RuntimeError::Invalid(format!("This task has no folder to run a command in ({e}).")))?;
-        let opts = wisp_proc::ExecOpts {
-            cwd: Some(dir.into_path()),
-            timeout: Some(std::time::Duration::from_secs(120)),
-            ..wisp_proc::ExecOpts::default()
-        };
+        // the task's folder was removed since (its worktree cleaned up after the merge): say so, in words; the
+        // click looked dead when the bare `no such folder` was all there was (2026-12-12)
+        let dir = dir.into_path();
+        if !tokio::fs::metadata(&dir).await.is_ok_and(|m| m.is_dir()) {
+            return Err(RuntimeError::Invalid(format!(
+                "This task's folder is gone ({}), so the command can't run there. Run it from the project's folder instead.",
+                dir.display()
+            )));
+        }
+        let opts =
+            wisp_proc::ExecOpts { cwd: Some(dir), timeout: Some(std::time::Duration::from_secs(120)), ..wisp_proc::ExecOpts::default() };
         let r =
             self.proc.exec("sh", &["-c".to_owned(), command.to_owned()], opts).await.map_err(|e| RuntimeError::Invalid(e.to_string()))?;
         let mut out = r.stdout_text();

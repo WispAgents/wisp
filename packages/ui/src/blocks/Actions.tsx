@@ -6,7 +6,7 @@ import { Icon } from '../content/Icon.tsx';
 import { BlockTitle, InlineMd } from './content-parts.tsx';
 import { useBlockT, useBlocks } from './context.tsx';
 import { bool, items, opt, str } from './read.ts';
-import { ExitBadge, RunOut, useRun } from './run-result.tsx';
+import { ExitBadge, RunOut, RunRefused, useRun } from './run-result.tsx';
 import type { BlockProps } from './types.ts';
 
 interface Step {
@@ -71,6 +71,7 @@ function Row(props: { readonly step: Step; readonly index: number }): JSX.Elemen
         </Show>
       </div>
       <Show when={runner?.result()}>{(r) => <RunOut result={r()} command={s.command ?? ''} />}</Show>
+      <Show when={runner?.error()}>{(e) => <RunRefused reason={e()} />}</Show>
     </li>
   );
 }
