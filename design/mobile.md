@@ -129,6 +129,11 @@ Each screen lists what it holds (v1's features, Part B and docs/v1-features.md) 
   *Merge* as a tonal button, in reach wherever the reader is in the task. A tap opens the whole PR card (Steward, risk,
   Refresh, GitHub, Merge) in a sheet. The card over the turns (`wisp.ship.strip`) draws nothing on a phone (it scrolled
   away with them), and the status chips under the bar keep only *Changes* (no second PR chip).
+  **The runs ride on the same line** (owner's pick B of three mocks, 2026-12-12, `design/mockups/ship-dock-group.html`):
+  one chip per PR and per followed GitHub Actions run (mark + `#812` / the workflow's name, tinted in its tone), the
+  task's own PR first and the rest worst first, three whole or two and `+N`; *Merge* at the end. The tap opens one sheet
+  with every PR card and every run card. A task with runs and no PR (or while a ship's stages show) gets the same line
+  from `wisp.ship.runDock`; never two cards over the box.
 - Status chips are 32 dp/pt high (M3 assist chip, iOS capsule) with the 48 dp/44 pt target around them, not 48-high boxes.
 - An ask longer than six lines (by lines or ~270 characters) is cut with *Show all* (then *Show less*); the browser
   shows it whole.

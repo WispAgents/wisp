@@ -7,16 +7,18 @@ import { For, Match, Show, Switch, createEffect, createMemo, createSignal, type 
 import { CommandError, entityKey, readonly, type EntityKey, type PluginClient } from '@wisp/client';
 import { mergeRequest } from './merge-request.ts';
 import type { ExtensionProps } from '@wisp/shell/contract';
-import { Button, Card, Icon, IconButton, ListRow, Sheet, Stack, Switch as OnOff, Text, Toolbar, ToneChip, useSignal, Wrap, type ToolbarItem } from '@wisp/ui';
+import { Button, Card, DockChips, Icon, IconButton, ListRow, Sheet, Stack, Switch as OnOff, Text, Toolbar, ToneChip, useSignal, Wrap, type ToolbarItem } from '@wisp/ui';
 import { fixConflicts, refresh, review, setSteward } from './commands.ts';
 import { t } from './i18n.ts';
 import { useMerge, type MergeAsk } from './MergeConfirm.tsx';
 import { fixing, openPrs, prChipTitle, prsOf, prTone, worstTone, type PrTone } from './model/pr.ts';
+import { dockLine } from './model/dock.ts';
 import { prStripSub, prStripTitle } from './model/strip.ts';
 import { REVIEW_ICON, reviewActs, reviewState, type ReviewContext } from './model/review.ts';
 import { chipRisk, RISK_ICON, RISK_TONE, riskLine, riskRow, verdictOf } from './model/risk.ts';
 import { stepsOfLive, track } from './model/ship.ts';
 import { stewardLine, stewardStatus, stewardSwitch } from './model/steward.ts';
+import { Runs } from './RunsCard.tsx';
 import { ShipRun } from './ShipRun.tsx';
 import { TONE, TONE_ICON } from './tones.ts';
 import { useBusy } from './busy.ts';
@@ -85,44 +87,36 @@ export function Strip(props: { readonly client: PluginClient; readonly k: Entity
   );
 }
 
-/** The phone's PR line on the reply box (owner's pick A, 2026-12-03): its state's mark, the strip's title and line, and
- *  Merge, in reach wherever the reader is in the task; a tap opens the whole card (Steward, risk, GitHub) in a sheet. */
+/** The phone's line on the reply box (owner's pick A, 2026-12-03; as chips, pick B, 2026-12-12): the task's PRs and the
+ *  runs it follows, one chip each in its tone, and Merge, in reach wherever the reader is in the task; a tap opens every
+ *  PR card (Steward, risk, GitHub) and every run card in one sheet. */
 function PrDockRow(props: { readonly client: PluginClient; readonly k: EntityKey; readonly s: ShipSession; readonly merge: MergeAsk; readonly ctx: Accessor<ReviewContext> }): JSX.Element {
   const [open, setOpen] = createSignal(false);
-  const prs = createMemo(() => prsOf(props.s));
-  const tone = createMemo((): PrTone => worstTone(prs().map((x) => prTone(x.pr, props.s.pr && x.pr === props.s.pr ? props.s.conflictFix : undefined))));
+  const line = createMemo(() => dockLine(t, props.s));
   const ready = createMemo(() => openPrs(props.s));
   const canMerge = (): boolean => ready().length > 0 && !ready().some((o) => o.pr.conflict);
-  const title = (): string => prStripTitle(t, prs());
+  const title = (): string => (line().runs > 0 ? t('wisp.ship.dock.sheet', { count: line().prs }) : prStripTitle(t, prsOf(props.s)));
   return (
     <>
-      <Card part="pr.dock" tone={TONE[tone()]} pad="2">
-        <ListRow
-          part="pr.dock.row"
-          title={title()}
-          sub={prStripSub(t, prs(), props.s.pr, props.s.conflictFix, props.s.waits)}
-          lead={<Icon name={TONE_ICON[tone()]} size="md" tone={TONE[tone()] === 'accent' ? 'accent-ink' : TONE[tone()]} />}
-          actions={
-            <Show when={canMerge()}>
-              <Button
-                variant="secondary"
-                size="sm"
-                loading={props.merge.merging()}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  props.merge.ask();
-                }}
-                part="pr.dock.merge"
-              >
-                {ready().length > 1 ? t('wisp.ship.strip.mergeAll') : t('wisp.ship.strip.merge')}
-              </Button>
-            </Show>
-          }
-          onOpen={() => setOpen(true)}
-        />
-      </Card>
+      <DockChips
+        part="pr.dock"
+        label={line().label}
+        chips={line().shown}
+        more={line().more}
+        onOpen={() => setOpen(true)}
+        action={
+          canMerge() ? (
+            <Button variant="secondary" size="sm" loading={props.merge.merging()} onClick={() => props.merge.ask()} part="pr.dock.merge">
+              {ready().length > 1 ? t('wisp.ship.strip.mergeAll') : t('wisp.ship.strip.merge')}
+            </Button>
+          ) : undefined
+        }
+      />
       <Sheet title={title()} open={open()} onOpenChange={setOpen} part="pr.dock.sheet">
-        <PrRow client={props.client} k={props.k} s={props.s} merge={props.merge} ctx={props.ctx} />
+        <Stack gap="3">
+          <PrRow client={props.client} k={props.k} s={props.s} merge={props.merge} ctx={props.ctx} />
+          <Runs client={props.client} k={props.k} />
+        </Stack>
       </Sheet>
     </>
   );

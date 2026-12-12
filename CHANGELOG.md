@@ -5,11 +5,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
-### Fixed
+### Changed
 
-- **The phone's run card matches the PR card over the reply box.** On Android and iPhone, the GitHub Actions run line
-  under the PR line had the default card's padding (taller, icon and title further in); it now has the PR line's
-  slim card, gap and icon and title edges.
+- **On a phone, a task's PRs and runs are one line over the reply box.** Each PR and each GitHub Actions run it follows
+  is a small chip in its colour (`#812`, `Deploy site`, `+2`), with Merge at the end, instead of a card each. Tap the line
+  to see every PR and run card in one sheet.
 
 ## [1.0.0-alpha.40] - 2026-12-12
 

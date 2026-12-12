@@ -156,6 +156,27 @@
   [data-kit='dock-bar-icon'] { display: flex; flex: none; color: var(--k-tone); }
   [data-kit='dock-bar-text'] { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-md); color: var(--ink); }
   [data-kit='dock-bar-action'] { display: flex; flex: none; }
+
+  /* A task's PRs and runs as one line on a phone's reply box (DockChips, pick B): the line a neutral card, each chip
+     tinted in its own tone, labels cut before the chip wraps, `+N` and the action always whole. */
+  [data-kit='dock-chips'] {
+    display: flex; align-items: center; gap: var(--space-3); margin: var(--space-0) var(--space-0) var(--space-4);
+    padding: var(--space-1) var(--space-2); background: var(--surface); border: var(--size-hairline) solid var(--line); border-radius: var(--radius-lg);
+  }
+  [data-kit='dock-chips-hit'] {
+    display: flex; flex: 1; align-items: center; gap: var(--space-2); min-width: 0; min-height: var(--size-bar); padding: var(--space-0) var(--space-1);
+    border: 0; background: transparent; color: inherit; font: inherit; text-align: start; cursor: pointer; overflow: hidden;
+  }
+  [data-kit='dock-chip'] {
+    display: inline-flex; align-items: center; gap: var(--space-2); min-width: 0; height: var(--size-pill); padding: var(--space-0) var(--space-3);
+    border-radius: var(--radius-sm); background: color-mix(in srgb, var(--k-tone) 12%, transparent); color: var(--k-tone);
+    font-size: var(--fs-sm); white-space: nowrap;
+  }
+  [data-kit='dock-chip'] > [data-kit='icon'] { flex: none; }
+  [data-kit='dock-chip'][data-whole] { flex: none; }
+  [data-kit='dock-chip-label'] { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--ink); font-variant-numeric: tabular-nums; }
+  [data-kit='dock-chip'][data-more] { flex: none; background: var(--bg-2); color: var(--muted); }
+  [data-kit='dock-chips-action'] { display: flex; flex: none; }
   @media (prefers-reduced-motion: reduce) {
     [data-kit='tone-chip-dot'][data-live] { animation: none; }
   }

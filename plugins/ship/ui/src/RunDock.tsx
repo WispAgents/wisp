@@ -1,16 +1,17 @@
-// `wisp.ship.runDock` (ADR-0176): on a phone, the task's runs ride on its reply box (`shell.task:foot`) under the PR's
-// line, one line for the run that needs eyes (failed, else running, else the newest); a tap opens every run's card in a
-// sheet. Nothing on a desktop: the Runs card sits in the details column there.
-import { Show, createSignal, type JSX } from 'solid-js';
+// `wisp.ship.runDock` (ADR-0176): on a phone, the task's runs ride on its reply box (`shell.task:foot`). With a PR they
+// are chips on the PR's own line (PrStrip's dock, pick B 2026-12-12), so this draws only while that line doesn't: no PR
+// yet, or a ship's stages show in its place. The same chips, and a tap opens every run's card in a sheet. Nothing on a
+// desktop: the Runs card sits in the details column there.
+import { Show, createMemo, createSignal, type JSX } from 'solid-js';
 import type { EntityKey, PluginClient } from '@wisp/client';
 import type { ExtensionProps } from '@wisp/shell/contract';
-import { Card, Icon, ListRow, Sheet } from '@wisp/ui';
+import { DockChips, Sheet } from '@wisp/ui';
 import { t } from './i18n.ts';
-import { runLabel, runLine, runsOf, runTone, worstRun } from './model/runs.ts';
+import { dockLine } from './model/dock.ts';
+import { prsOf } from './model/prs.ts';
 import { Runs } from './RunsCard.tsx';
-import { RUN_TONE } from './tones.ts';
 import { useShell } from './shell.ts';
-import { useNow, useSession } from './use.ts';
+import { useSession } from './use.ts';
 import './i18n/lazy.ts';
 
 export default function RunDock(props: ExtensionProps): JSX.Element {
@@ -25,31 +26,19 @@ export default function RunDock(props: ExtensionProps): JSX.Element {
 
 function Dock(props: { readonly client: PluginClient; readonly k: EntityKey }): JSX.Element {
   const s = useSession(props.client, () => props.k);
-  const now = useNow(props.client, 1_000);
   const [open, setOpen] = createSignal(false);
-  const shown = () => {
-    const runs = runsOf(s());
-    return worstRun(runs) ?? [...runs].sort((a, b) => b.attachedAt - a.attachedAt)[0];
-  };
-  const more = (): number => runsOf(s()).length - 1;
+  // the PR's line carries the runs whenever it shows
+  const own = (): boolean => prsOf(s()).length === 0 || !!s()?.shipping;
+  const line = createMemo(() => {
+    const cur = s();
+    return dockLine(t, cur && { ...cur, pr: null, also: [], prs: [] });
+  });
   return (
-    <Show when={shown()}>
-      {(r) => (
-        <>
-          <Card part="ship.runDock" tone={RUN_TONE[runTone(r())]} pad="2">
-            <ListRow
-              part="ship.runDock.row"
-              title={more() > 0 ? t('wisp.ship.runs.dockMore', { run: runLabel(r()), count: more() }) : runLabel(r())}
-              sub={runLine(t, r(), now())}
-              lead={<Icon name="play" size="md" tone={RUN_TONE[runTone(r())]} />}
-              onOpen={() => setOpen(true)}
-            />
-          </Card>
-          <Sheet title={t('wisp.ship.runs.title')} open={open()} onOpenChange={setOpen} part="ship.runDock.sheet">
-            <Runs client={props.client} k={props.k} />
-          </Sheet>
-        </>
-      )}
+    <Show when={own() && line().runs > 0}>
+      <DockChips part="ship.runDock" label={line().label} chips={line().shown} more={line().more} onOpen={() => setOpen(true)} />
+      <Sheet title={t('wisp.ship.runs.title')} open={open()} onOpenChange={setOpen} part="ship.runDock.sheet">
+        <Runs client={props.client} k={props.k} />
+      </Sheet>
     </Show>
   );
 }
