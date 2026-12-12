@@ -100,6 +100,7 @@ export const RICH_STRINGS = {
   'block.run.empty': '(no output)',
   'block.run.sendFailure': 'Send failure to agent',
   'block.run.running': 'Running…',
+  'block.run.refused': 'Couldn’t run',
   'block.blocked.deny': 'Deny',
   'block.blocked.denied': 'Denied',
   'block.blocked.note': 'Allows exactly these, for the retry only.',

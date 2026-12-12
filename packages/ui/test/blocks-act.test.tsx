@@ -143,3 +143,34 @@ test('an_actions_reply_held_or_refused_reverts_from_sent_so_it_can_be_tried_agai
   expect(btn()?.textContent).toContain('Sent');
   expect(btn()?.disabled).toBe(true);
 });
+
+test('a_run_the_host_refuses_says_why_under_the_step_and_a_retry_that_works_clears_it', async () => {
+  // the task's worktree was cleaned up: the server refused `runtime.exec` and the click did nothing (2026-12-12)
+  let gone = true;
+  mount(() => (
+    <Answer
+      ctx={{ latest: true, reply: () => {}, run: (c) => (gone ? Promise.reject(new Error('This task’s folder is gone')) : Promise.resolve<RunResult>({ exitCode: 0, output: `ran ${c}` })) }}
+      blocks={[
+        { type: 'actions', items: [{ label: 'Check the run', command: 'gh run view 1' }] },
+        { type: 'terminal', command: 'ls', output: 'a' },
+        { type: 'tests', command: 'npm test', passed: 1, failed: 0 },
+      ]}
+    />
+  ));
+  click(document.querySelector('[data-part="block.actions.go"]'));
+  click(document.querySelector('[data-kit="cb-term-run"]'));
+  click(part('block.tests')?.querySelector('[data-kit="cb-ghost-xs"]'));
+  await tick();
+  await tick();
+  const refused = document.querySelectorAll('[data-part="block.run.refused"]');
+  expect(refused.length).toBe(3);
+  expect(part('block.actions')?.textContent).toContain('Couldn’t run');
+  expect(part('block.actions')?.textContent).toContain('This task’s folder is gone');
+  expect(document.querySelector<HTMLButtonElement>('[data-part="block.actions.go"]')?.disabled).toBe(false);
+  gone = false;
+  click(document.querySelector('[data-part="block.actions.go"]'));
+  await tick();
+  await tick();
+  expect(part('block.actions')?.textContent).not.toContain('Couldn’t run');
+  expect(part('block.actions')?.textContent).toContain('ran gh run view 1');
+});

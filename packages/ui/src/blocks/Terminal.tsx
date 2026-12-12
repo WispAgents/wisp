@@ -5,7 +5,7 @@ import { Show, createSignal, type JSX } from 'solid-js';
 import { Icon } from '../content/Icon.tsx';
 import { cleanOutput, tailLines } from './content-util.ts';
 import { useBlockT } from './context.tsx';
-import { ExitBadge, useRun } from './run-result.tsx';
+import { ExitBadge, RunRefused, useRun } from './run-result.tsx';
 import { num, str } from './read.ts';
 import type { BlockProps } from './types.ts';
 
@@ -58,6 +58,7 @@ export function TerminalBlock(props: BlockProps): JSX.Element {
         </Show>
         <span data-kit="cb-term-out">{out().text}</span>
       </pre>
+      <Show when={runner?.error()}>{(e) => <RunRefused reason={e()} />}</Show>
     </div>
   );
 }
