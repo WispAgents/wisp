@@ -5,6 +5,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Changed
+
+- **Shipping and Scheduled are one section: Waiting.** Everything that waits on something other than you sits
+  together under Waiting, after Working: a shipped PR on its way to land, a check-in its agent scheduled, a CI run it
+  waits on, a scheduled task or reminder. What comes soonest leads, then the rest, latest first; your manual order
+  still wins. The same in the fallback list and `wisp tui`.
+
 ### Fixed
 
 - **A task waiting on a CI run is in Scheduled, not Needs you.** When its agent attached a run to wait on (`wisp_run`,
