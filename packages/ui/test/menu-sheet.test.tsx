@@ -6,6 +6,7 @@ import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest';
 import { mount, part, tick, until } from './helpers.tsx';
 import { ContextMenu, Menu, SHEET_SCREEN, type MenuEntry } from '../src/controls/Menu.tsx';
 import { preloadControls } from '../src/controls/lazy-part.ts';
+import { Dialog } from '../src/controls/Dialog.tsx';
 import { phoneOverlays } from '../src/controls/phone-part.ts';
 
 beforeAll(async () => {
@@ -166,6 +167,31 @@ describe('a sheet screen opens menus as a bottom sheet that drills in', () => {
     part('row.menu.sub')?.click();
     await tick(20);
     expect(part('row.menu.back')?.textContent).toBe('Goal');
+  });
+
+  test('a_row_menu_inside_a_dialog_opens_its_sheet_and_its_rows_keep_the_focus', async () => {
+    // a project's right-click in Switch project (a Dialog that traps the focus) on a narrow window: the sheet's rows
+    // take the focus and keep it, and a choice goes through
+    screen('phone-mouse');
+    const onSelect = vi.fn();
+    mount(() => (
+      <Dialog open title="Switch project" part="t.sw">
+        <ContextMenu items={[{ value: 'edit', label: 'Edit project…' }]} onSelect={onSelect} part="pj.menu">
+          <span data-kit="list-row-title">grid</span>
+        </ContextMenu>
+      </Dialog>
+    ));
+    await tick(30);
+    document.querySelector('[data-kit="list-row-title"]')?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 10, clientY: 10 }));
+    await until(() => part('pj.menu.sheet') !== null);
+    const row = part('pj.menu.sheet')?.querySelector<HTMLElement>('[data-kit="sheet-item"]');
+    row?.focus();
+    await tick(30);
+    expect(document.activeElement).toBe(row);
+    expect(part('pj.menu.sheet')).not.toBeNull();
+    row?.click();
+    await tick(30);
+    expect(onSelect).toHaveBeenCalledWith('edit');
   });
 });
 

@@ -4,6 +4,7 @@ import * as select from '@zag-js/select';
 import { normalizeProps, useMachine } from '@zag-js/solid';
 import { createMemo, For, onMount, Show, type Accessor, type JSX } from 'solid-js';
 import { Portal } from 'solid-js/web';
+import { layerRef, mountOf, strategyOf, useLayerHost } from './layer-host.ts';
 import { sub, type PartName } from '../core/props.ts';
 import { Icon } from '../content/Icon.tsx';
 import type { SelectOption, SelectProps } from './Select.tsx';
@@ -34,6 +35,8 @@ export interface SelectMachineProps {
 }
 
 export function SelectMachine(props: SelectMachineProps): JSX.Element {
+  // inside the Dialog or Sheet its button sits in (./layer-host.ts)
+  const host = useLayerHost(() => document.getElementById(String(api().getTriggerProps().id ?? '')), () => api().open);
   const service = useMachine(select.machine, () => ({
     id: props.id,
     collection: optionCollection(props.base.items),
@@ -42,7 +45,7 @@ export function SelectMachine(props: SelectMachineProps): JSX.Element {
       const next = d.value[0];
       if (next !== undefined) props.base.onChange(next);
     },
-    positioning: { placement: 'bottom-start' as const, gutter: 4, sameWidth: true },
+    positioning: { placement: 'bottom-start' as const, gutter: 4, sameWidth: true, ...strategyOf(host()) },
     invalid: props.invalid,
     ...(props.base.disabled === undefined ? {} : { disabled: props.base.disabled }),
     ...(props.base.name === undefined ? {} : { name: props.base.name }),
@@ -54,7 +57,7 @@ export function SelectMachine(props: SelectMachineProps): JSX.Element {
   const part = (): PartName => props.part;
   const items = (): readonly SelectOption[] => props.base.items;
   return (
-    <Portal>
+    <Portal mount={mountOf(host())} ref={layerRef}>
       <div {...api().getPositionerProps()} data-kit="positioner">
         <ul {...api().getContentProps()} ref={(el) => leavesOnClose(() => api().open, () => el, 'listbox')} data-kit="listbox" data-part={sub(part(), 'list')}>
           <For each={items()}>

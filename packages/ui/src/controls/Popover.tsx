@@ -7,6 +7,7 @@ import * as popover from '@zag-js/popover';
 import { normalizeProps, useMachine } from '@zag-js/solid';
 import { createMemo, createSignal, createUniqueId, Show, type JSX } from 'solid-js';
 import { Portal } from 'solid-js/web';
+import { layerRef, mountOf, strategyOf, useLayerHost } from './layer-host.ts';
 import { styleOf, sub, type KitProps, type PartName, type WithChildren, type WithVars } from '../core/props.ts';
 import { useT, type Translate } from '../core/i18n.tsx';
 import { Icon } from '../content/Icon.tsx';
@@ -75,11 +76,13 @@ function AsSheet(props: PopoverProps): JSX.Element {
 function Floating(props: PopoverProps): JSX.Element {
   const t = useT(() => props.t);
   const id = createUniqueId();
+  // inside the Dialog or Sheet its trigger sits in (./layer-host.ts)
+  const host = useLayerHost(() => document.getElementById(String(api().getTriggerProps().id ?? '')), () => api().open);
   const service = useMachine(popover.machine, () => ({
     id,
     ...(props.open === undefined ? {} : { open: props.open }),
     onOpenChange: (d: popover.OpenChangeDetails) => props.onOpenChange?.(d.open),
-    positioning: { placement: props.placement ?? 'bottom-start', gutter: 6, ...(props.inWindow && { boundary: () => document.documentElement, overflowPadding: 12, flip: false }) },
+    positioning: { placement: props.placement ?? 'bottom-start', gutter: 6, ...(props.inWindow && { boundary: () => document.documentElement, overflowPadding: 12, flip: false }), ...strategyOf(host()) },
     ...(props.modal === undefined ? {} : { modal: props.modal }),
     // a harness picker opened from inside it lives on the page (HarnessPicker): a click there isn't outside the card
     persistentElements: [() => document.querySelector<HTMLElement>('[data-kit="picker"]')],
@@ -94,7 +97,7 @@ function Floating(props: PopoverProps): JSX.Element {
       <Show when={props.render} fallback={<TriggerButton look={props.trigger} bind={api().getTriggerProps()} part={sub(part(), 'trigger')} />}>
         {(draw) => draw()(() => api().getTriggerProps() as Record<string, unknown>)}
       </Show>
-      <Portal>
+      <Portal mount={mountOf(host())} ref={layerRef}>
         <div {...api().getPositionerProps()} data-kit="positioner">
           <div {...api().getContentProps()} ref={(el) => leavesOnClose(() => api().open, () => el, 'popover')} data-kit="popover" data-part={props.cardPart ? `${part()} ${props.cardPart}` : part()} data-bare={props.bare ? '' : undefined} style={styleOf({}, props.vars)}>
             <Show when={props.title}>
