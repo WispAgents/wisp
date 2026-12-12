@@ -2,9 +2,9 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { decodeNav } from '@wisp/client';
 import { taskWindowUrl, undockTask } from '../src/frame/pop-out.ts';
-import { dockTask, keepWindowFlag, onTaskDocked, soloWindow, taskWindow } from '../src/frame/solo.ts';
+import { keepWindowFlag, soloWindow, taskWindow } from '../src/frame/solo.ts';
 import { taskMenu } from '../src/task-menu.ts';
-import { openTaskWindow, toggleTaskWindow } from '../src/frame/task-window.ts';
+import { dockTask, onTaskDocked, openTaskWindow, toggleTaskWindow } from '../src/frame/task-window.ts';
 
 afterEach(() => vi.unstubAllGlobals());
 

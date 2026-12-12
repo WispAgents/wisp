@@ -11,7 +11,7 @@ import { pastWork, taskItems } from './palette/tasks.ts';
 import { PENDING_KEY, TASK_KEY, type TaskKey } from './frame/task-keys.ts';
 import { afterNextPaint } from './frame/task-paint.ts';
 import { openFeedback } from './frame/feedback.ts';
-import { canUndock, toggleTaskWindow } from './frame/task-window.ts';
+import { canUndock, onTaskDocked, toggleTaskWindow, windowMenuItems } from './frame/task-window.ts';
 import { COMPUTER_SOURCE, RUNON_SOURCE, computerItems, runOnItems } from './frame/runon-switch.ts';
 import { PLACE_SOURCE, PROJECT_ACTIONS, PROJECT_SOURCE, PROJECT_TAIL, placeItems, projectItems, projectShortcuts, projectTail } from './frame/project-switch.ts';
 import { doneRefused, flatRow, isSaved, undoneState } from './frame/rows-view.ts';
@@ -326,7 +326,12 @@ function shortcuts(ctx: ShellContext): ShortcutDef[] {
 
 /** The shell's later part: its palette sources and its keys, for this shell. */
 export function shellLater(ctx: ShellContext): PluginUiLater {
+  // ADR-0211: a task window's Dock opens its task in the main window (neither a task's nor a pane's own window); for
+  // the page's life, as the shell's own keys
+  if (!ctx.solo && !ctx.taskWindow) onTaskDocked((id) => ctx.navigate({ t: 'openTask', id: id as never }));
   return {
+    // Open in › New window / Main window (ADR-0211)
+    extensions: windowMenuItems(ctx),
     palette: [
       // v1's order: tasks, crew, Actions (its head, then what plugins add at 60, then its tail), projects last
       { id: 'shell.tasks', order: 10, items: () => taskItems(ctx), deep: (q, _c, signal) => pastWork(ctx, q, signal) },

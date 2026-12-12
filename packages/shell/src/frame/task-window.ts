@@ -1,8 +1,11 @@
 // Undock and Dock as one act (ADR-0211), for every place that offers it: the task's menus (row-menu.ts), ⇧W
 // (builtins-later.ts) and a list row dragged out of the window (shell-list's row-reorder.tsx, through @wisp/shell).
-import type { ShellContext } from '../contract.ts';
+// Never on the first screen (ADR-0011): the menu and the main window's Dock listener load it after it.
+import type { ExtensionDef, ShellContext } from '../contract.ts';
+import { defineExtension } from '../define.ts';
+import { rowOf, type MenuRow } from './row-menu.ts';
+import '../i18n/lazy.ts';
 import { canPopOut, undockTask } from './pop-out.ts';
-import { dockTask } from './solo.ts';
 
 type Ctx = Pick<ShellContext, 'platform' | 'nav' | 'navigate' | 'toast' | 't' | 'taskWindow'>;
 
@@ -35,4 +38,49 @@ export function toggleTaskWindow(ctx: Ctx, task: string): boolean {
     return true;
   }
   return openTaskWindow(ctx, task);
+}
+
+// Dock (ADR-0211): the task window asks the main window to open its task, then closes. A BroadcastChannel, as Design
+// mode's dock.ts: same origin, every window of this wisp hears it.
+const DOCK = 'wisp.task.dock';
+type DockMsg = { readonly t: 'open'; readonly task: string };
+
+/** In a main window: `open(task)` runs when a task window docks. Returns the stop. */
+export function onTaskDocked(open: (task: string) => void): () => void {
+  if (typeof BroadcastChannel === 'undefined') return () => undefined;
+  const ch = new BroadcastChannel(DOCK);
+  ch.onmessage = (e: MessageEvent<DockMsg>) => {
+    const m = e.data;
+    if (m && m.t === 'open' && typeof m.task === 'string' && m.task) open(m.task);
+  };
+  return () => ch.close();
+}
+
+/** In a task window: the task goes back to the main window, and this window closes. */
+export function dockTask(task: string): void {
+  if (typeof BroadcastChannel !== 'undefined') {
+    const ch = new BroadcastChannel(DOCK);
+    ch.postMessage({ t: 'open', task } satisfies DockMsg);
+    ch.close();
+  }
+  window.close();
+}
+
+/** Open in › New window (⇧W), a task's menus (the row's right-click and More); in the task's own window, Open in › Main
+ *  window instead. Registered by the shell's later part (builtins-later.ts): the menus open after the first screen. */
+export function windowMenuItems(ctx: ShellContext): ExtensionDef[] {
+  const ownTask = (s: MenuRow | undefined): boolean => !!s && isOwnTaskWindow(ctx, s.id);
+  const at = (id: string, label: string, icon: string, order: number, run: (s: MenuRow) => void, show: (s: MenuRow | undefined) => boolean): ExtensionDef =>
+    defineExtension({
+      id,
+      attachTo: { id: 'shell.row:menu' },
+      component: () => null,
+      order,
+      if: (p) => show(rowOf(p)),
+      bar: { icon, label, priority: order, section: 'open', keys: '⇧W', select: (p) => void ((s) => s && run(s))(rowOf(p)) },
+    });
+  return [
+    at('shell.row.window', 'shell.more.newWindow', 'undock', 105, (s) => void openTaskWindow(ctx, s.id), (s) => !!s && !s.pending && canUndock(ctx) && !ownTask(s)),
+    at('shell.row.dock', 'shell.more.mainWindow', 'back', 104, (s) => dockTask(s.id), ownTask),
+  ];
 }

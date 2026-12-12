@@ -755,5 +755,8 @@
   "shell.context.status.pending": "connecting",
   "shell.context.mode.plan": "Plan",
   "shell.context.mode.edits": "Edits",
-  "shell.context.mode.auto": "Full auto"
+  "shell.context.mode.auto": "Full auto",
+  "shell.more.newWindow": "New window",
+  "shell.more.mainWindow": "Main window",
+  "shell.more.newWindowFailed": "Couldn't open a window: allow pop-ups for wisp"
 }

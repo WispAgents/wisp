@@ -6,8 +6,6 @@ import { entityKey, type PeerId } from '@wisp/client';
 import type { ExtensionDef, ExtensionProps, ShellContext, TaskMenuSection, TaskMenuSub } from '../contract.ts';
 import { defineExtension } from '../define.ts';
 import { resumeCommand } from './commands.ts';
-import { dockTask } from './solo.ts';
-import { canUndock, isOwnTaskWindow, openTaskWindow } from './task-window.ts';
 
 /** The row as the list lends it: its key in `id`, the list's flattened fields. */
 export interface MenuRow {
@@ -64,18 +62,6 @@ function copyAndFiles(ctx: ShellContext): ExtensionDef[] {
   ];
 }
 
-/** Undock (ADR-0211): Open in › New window, a task in a window of its own, the task page alone; in that window its own
- *  task says Open in › Main window instead (Dock: back in the main window, this one closes). Not on a phone. */
-function windows(ctx: ShellContext): ExtensionDef[] {
-  const ownTask = (s: MenuRow | undefined): boolean => !!s && isOwnTaskWindow(ctx, s.id);
-  const at = (id: string, label: string, icon: string, order: number, run: (s: MenuRow | undefined) => void, show: (s: MenuRow | undefined) => boolean): ExtensionDef =>
-    defineExtension({ id, attachTo: { id: 'shell.row:menu' }, component: none, order, if: (p) => show(rowOf(p)), bar: { icon, label, priority: order, section: 'open', keys: '⇧W', select: (p) => run(rowOf(p)) } });
-  return [
-    at('shell.row.window', 'shell.more.newWindow', 'undock', 105, (s) => s && openTaskWindow(ctx, s.id), (s) => !!s && !s.pending && canUndock(ctx) && !ownTask(s)),
-    at('shell.row.dock', 'shell.more.mainWindow', 'back', 104, (s) => s && dockTask(s.id), ownTask),
-  ];
-}
-
 export function rowMenuItems(ctx: ShellContext): ExtensionDef[] {
   const side = (kind: 'changes' | 'shell', key: string): void => {
     ctx.navigate({ t: 'openTask', id: key as never });
@@ -114,7 +100,6 @@ export function rowMenuItems(ctx: ShellContext): ExtensionDef[] {
     });
   return [
     ...copyAndFiles(ctx),
-    ...windows(ctx),
     item(
       'shell.row.rerun',
       'shell.task.rerun',

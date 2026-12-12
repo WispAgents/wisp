@@ -7,7 +7,7 @@
 import { render } from 'solid-js/web';
 import type { JSX } from 'solid-js';
 import { computed, effect, signal, untracked, type Client, type PeerId, type PluginClient, type Readable } from '@wisp/client';
-import { onTaskDocked, soloWindow, taskWindow } from './frame/solo.ts';
+import { soloWindow, taskWindow } from './frame/solo.ts';
 import { afterFirstScreen as afterFirstScreenKit, fileSaver, firstScreenDrawn, GestureHostProvider, KitProvider, KIT_STRINGS, loadPlatformStyles, pageTransition, setMotion, type KitString, type Toaster } from '@wisp/ui';
 import type { ComputerGroup, PluginUiDef, PromptBox, SendHold, SendHoldAsk, SettingsPaneDef, ShellApi, ShellContext } from './contract.ts';
 import { namespaceOf } from './define.ts';
@@ -257,8 +257,6 @@ export function createShell(o: ShellOptions): Shell {
     return m.kind === 'task' ? m.id : undefined;
   });
 
-  // ADR-0211: a task window's Dock opens its task here (a main window: neither a task's nor a pane's own window)
-  if (!soloWindow() && !taskWindow()) self.scope.add(onTaskDocked((id) => client.nav.navigate({ t: 'openTask', id: id as never })));
   const context: ShellContext = {
     client,
     nav,
