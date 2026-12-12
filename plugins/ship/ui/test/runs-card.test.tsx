@@ -60,8 +60,10 @@ test('on_a_computer_each_run_is_a_card_with_its_jobs_passed_ones_folded_and_noth
   const failed = run({ id: 9, number: 47, workflow: 'Deploy', status: 'completed', conclusion: 'failure', attachedAt: 1, jobs: [job(5, 'upload', 'completed', 'failure', 'wrangler deploy')] });
   const { host, stop } = mount(false, [failed, run({})]);
   const cards = host.querySelectorAll('[data-part="ship.run"]');
+  // a heading says these are runs, not more PRs, and how many
+  expect(host.querySelector('[data-part="ship.runs.head"]')?.textContent).toBe('GitHub Actions runs2');
   // newest attached first
-  expect([...cards].map((c) => c.querySelector('[data-part="ship.run.row"]')?.textContent)).toEqual([expect.stringMatching(/^Release #48/), expect.stringMatching(/^Deploy #47/)]);
+  expect([...cards].map((c) => c.querySelector('[data-part="ship.run.row"]')?.textContent)).toEqual([expect.stringMatching(/^Release · run #48/), expect.stringMatching(/^Deploy · run #47/)]);
   // the two passed jobs fold into one line; the running one stays in sight
   expect([...cards[0]!.querySelectorAll('[data-part="ship.run.job"]')].map((j) => j.textContent)).toEqual([expect.stringContaining('publish')]);
   expect(cards[0]!.querySelector('[data-part="ship.run.fold"]')?.textContent).toContain('2 jobs passed');
@@ -69,7 +71,8 @@ test('on_a_computer_each_run_is_a_card_with_its_jobs_passed_ones_folded_and_noth
   expect(cards[1]!.textContent).toContain('upload · wrangler deploy');
   expect(cards[1]!.querySelector('[data-part="ship.run.rerun"]')).not.toBeNull();
   expect(cards[1]!.querySelector('[data-part="ship.run.wake"]')).toBeNull();
-  expect(cards[0]!.querySelector('[data-part="ship.run.cancel"]')).not.toBeNull();
+  expect(cards[0]!.querySelector('[data-part="ship.run.cancel"]')?.textContent).toBe('Cancel run');
+  expect(cards[0]!.querySelector('[data-part="ship.run.wake"]')?.textContent).toContain('when this run ends');
   expect(host.querySelector('[data-part="ship.runDock"]')).toBeNull();
   stop();
 });
@@ -87,6 +90,6 @@ test('on_a_phone_the_run_that_needs_eyes_is_one_line_on_the_reply_box_and_no_car
   expect(host.querySelector('[data-part="ship.runs"]')).toBeNull();
   const dock = host.querySelector('[data-part="ship.runDock"]');
   // the failed run over the running one, and how many more the sheet has
-  expect(dock?.textContent).toContain('Deploy #47 +1');
+  expect(dock?.textContent).toContain('Deploy · run #47 +1');
   stop();
 });

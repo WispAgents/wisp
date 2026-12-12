@@ -9,7 +9,7 @@
 //                                 ?seed=ask: the first answer ends in a question (Needs your call);
 //                                 ?seed=risk: that task with two PRs, merge risk on, one low and one high (ADR-0143);
 //                                 ?seed=prlink: that task's prompt and answer link its PRs: live chips (ADR-0145);
-//                                 ?seed=runs: that task follows three GitHub Actions runs: the Runs card (ADR-0176);
+//                                 ?seed=runs: that task follows four GitHub Actions runs: the Runs card (ADR-0176);
 //                                 ?seed=vendordown: Codex at capacity on 4 tasks, Vendor down on (ADR-0168);
 //                                 ?seed=first-run: no tasks yet; ?seed=usage: a lead's usage and context fill;
 //                                 ?seed=trial: a Try it two ways pair (Compare says what differed);

@@ -8,7 +8,7 @@ import { Card, Icon, ListRow, Sheet } from '@wisp/ui';
 import { t } from './i18n.ts';
 import { runLabel, runLine, runsOf, runTone, worstRun } from './model/runs.ts';
 import { Runs } from './RunsCard.tsx';
-import { RUN_ICON, RUN_TONE } from './tones.ts';
+import { RUN_TONE } from './tones.ts';
 import { useShell } from './shell.ts';
 import { useNow, useSession } from './use.ts';
 import './i18n/lazy.ts';
@@ -41,7 +41,7 @@ function Dock(props: { readonly client: PluginClient; readonly k: EntityKey }): 
               part="ship.runDock.row"
               title={more() > 0 ? t('wisp.ship.runs.dockMore', { run: runLabel(r()), count: more() }) : runLabel(r())}
               sub={runLine(t, r(), now())}
-              lead={<Icon name={RUN_ICON[runTone(r())]} size="md" tone={RUN_TONE[runTone(r())]} />}
+              lead={<Icon name="play" size="md" tone={RUN_TONE[runTone(r())]} />}
               onOpen={() => setOpen(true)}
             />
           </Card>

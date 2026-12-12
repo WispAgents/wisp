@@ -1,4 +1,4 @@
-// A task row's run chip (ADR-0176): `● Release #4821` while a run it follows is running or failed, in its tone, how far
+// A task row's run chip (ADR-0176): `● Release · run #4821` while a run it follows is running or failed, in its tone, how far
 // it got in the tooltip. A passed or cancelled run leaves the row (the card still has it).
 import { Show, type JSX } from 'solid-js';
 import type { EntityKey } from '@wisp/client';

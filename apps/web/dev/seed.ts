@@ -697,13 +697,29 @@ function withRuns(topics: Map<Topic, Row[]>, list: Row[], now: number): void {
     createdAt: iso(1_000_000), startedAt: iso(999_000), updatedAt: iso(889_000), wake: false, attachedAt: now - 1_000_000,
     jobs: [job(21, 'build', 'completed', 'success', 999_000, 889_000)],
   };
+  // the PR's own checks, as wisp's `pr` workflow names them: `pr · run #2870` (never `pr #2870` under PR #812), the
+  // called jobs without their shared `quick / `, and `full` (skipped without ci:full) saying skipped, not 0s
+  const pr = {
+    ...base, id: 2870000, number: 2870, workflow: 'pr', title: 'fix(ui): the Runs card', event: 'pull_request', branch: 'fix/runs-card', url: url(2870000), status: 'in_progress', conclusion: '',
+    createdAt: iso(274_000), startedAt: iso(272_000), updatedAt: iso(5_000), wake: true, attachedAt: now - 60_000,
+    jobs: [
+      job(31, 'affected set (report only)', 'in_progress', '', 154_000),
+      job(32, 'quick / lint', 'in_progress', '', 272_000),
+      job(33, 'quick / clippy (ubuntu-latest)', 'in_progress', '', 17_000),
+      job(34, 'quick / rust (ubuntu-latest)', 'in_progress', '', 9_000),
+      job(35, 'quick / node (ubuntu-latest, node 22)', 'in_progress', '', 38_000),
+      job(36, 'quick / node (ubuntu-latest, node 24)', 'in_progress', '', 272_000),
+      job(37, 'quick / server budgets', 'in_progress', '', 272_000),
+      job(38, 'full', 'completed', 'skipped', 272_000, 272_000),
+    ],
+  };
   for (const [topic, rows] of topics) {
     const id = topic.slice(topic.indexOf(':') + 1);
     const own = [...rows.filter((x) => x.e === 'session'), ...list.filter((x) => x.e === 'session' && x.id.endsWith(`:${id}`))];
     if (!own.some((r) => (r.v as { summary?: Record<string, unknown> }).summary?.['pr'])) continue;
     for (const r of own) {
       const sv = r.v as { summary?: Record<string, unknown> };
-      sv.summary = { ...sv.summary, runs: [release, deploy, docs] };
+      sv.summary = { ...sv.summary, runs: [pr, release, deploy, docs] };
     }
     const turn = rows.filter((r) => r.e === 'turn').at(-1);
     const v = turn?.v as { body?: Record<string, unknown> } | undefined;

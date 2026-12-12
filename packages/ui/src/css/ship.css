@@ -133,6 +133,20 @@
   [data-kit='list-row'][data-part='pr.strip.risk']:hover > [data-kit='list-row-actions'],
   [data-kit='list-row'][data-part='pr.strip.risk']:focus-within > [data-kit='list-row-actions'] { opacity: 1; pointer-events: none; padding-inline-start: var(--space-3); }
 
+  /* The task's Runs cards (RunsCard, ADR-0176) on the PR card's grid: the same 6px inset, so the header's icon, every
+     job's icon, the fold, Wake's bell and Cancel's icon share one edge, and the header's title, the jobs' names and
+     Wake's title another (14px icon + 8px gap further in); the header's GitHub icon always shows, as on the PR card. */
+  [data-part='ship.runs.head'] { margin: var(--space-2) var(--space-3) var(--space-0); }
+  [data-part='ship.run.row'] { min-height: 0; padding: var(--space-2) var(--space-3); }
+  [data-part='ship.run.row'] > [data-kit='list-row-lead'] { margin-inline-end: var(--space-4); }
+  [data-kit='list-row'][data-part='ship.run.row'] > [data-kit='list-row-actions'] { opacity: 1; pointer-events: auto; padding-inline-start: var(--space-3); }
+  [data-part='ship.run.jobs'] { padding-inline: var(--space-3); }
+  [data-part='ship.run.fold'] { margin-inline-start: var(--space-3); }
+  [data-part='ship.run.wake'] { min-height: 0; padding: var(--space-2) var(--space-3); border-radius: 0; }
+  [data-part='ship.run.wake'] > [data-kit='list-row-lead'] { margin-inline-end: var(--space-4); }
+  [data-kit='list-row'][data-part='ship.run.wake'] > [data-kit='list-row-actions'] { opacity: 1; pointer-events: auto; padding-inline-start: var(--space-3); }
+  [data-part='ship.run.bar'] { padding-inline: var(--space-0); }
+
   /* The docked bar: the phone's merge bar, where the reply box sits on the task. */
   [data-kit='dock-bar'] {
     position: sticky; bottom: 0; z-index: var(--z-sticky); display: flex; align-items: center; gap: var(--space-4);

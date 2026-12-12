@@ -9,8 +9,18 @@ export { isDone, runKeyOf, runOfLink, runsOf, runTone, worstRun, type RunTone } 
 
 export type JobState = 'pass' | 'fail' | 'pending' | 'skipped';
 
-/** `Release #4821` (GitHub's run number; its id when GitHub gave none). */
-export const runLabel = (r: Pick<AttachedRun, 'workflow' | 'number' | 'id'>): string => `${r.workflow || 'Run'} #${r.number || r.id}`;
+/** `Release · run #4821` (GitHub's run number; its id when GitHub gave none). The word `run` stays: a workflow named
+ *  `pr` read `pr #2870`, a PR number beside the PR card's own. */
+export const runLabel = (r: Pick<AttachedRun, 'workflow' | 'number' | 'id'>): string =>
+  r.workflow ? `${r.workflow} · run #${r.number || r.id}` : `Run #${r.number || r.id}`;
+
+/** A job's name without the calling job's `quick / ` when every called job shares it: the card is narrow, and the
+ *  prefix pushed what differs (`node (ubuntu-latest, node 22)`) out of sight. */
+export function jobName(r: Pick<AttachedRun, 'jobs'>, name: string): string {
+  const heads = new Set(r.jobs.map((j) => j.name.split(' / ', 1)[0]).filter((_, i) => r.jobs[i]!.name.includes(' / ')));
+  const [head] = heads;
+  return heads.size === 1 && head !== undefined && name.startsWith(`${head} / `) ? name.slice(head.length + 3) : name;
+}
 
 export function jobState(j: Pick<RunJob, 'status' | 'conclusion'>): JobState {
   if (j.status !== 'completed') return 'pending';
@@ -44,8 +54,10 @@ export function runElapsed(r: AttachedRun, now: number): string | undefined {
 export function jobTime(t: T, j: RunJob, now: number): string {
   const from = ms(j.startedAt);
   if (j.status === 'completed') {
+    // a skipped job ends the moment it starts: `0s` read as a job that ran
+    if (jobState(j) === 'skipped') return t('wisp.ship.runs.skipped');
     const to = ms(j.completedAt);
-    return from !== undefined && to !== undefined ? span(to - from) : jobState(j) === 'skipped' ? t('wisp.ship.runs.skipped') : '';
+    return from !== undefined && to !== undefined ? span(to - from) : '';
   }
   return from !== undefined ? span(now - from) : t('wisp.ship.runs.waiting');
 }
@@ -58,9 +70,9 @@ export function runState(t: T, r: AttachedRun, now: number): string {
   return t(key, { took, conclusion: r.conclusion.replace(/_/g, ' ') });
 }
 
-/** The card's sub line: `main · a1b2c3d · running 4m 12s`. */
+/** The card's sub line: `running 4m 12s · main · a1b2c3d`. The state leads: a long branch cut it off the narrow card. */
 export function runSub(t: T, r: AttachedRun, now: number): string {
-  return [r.branch, r.sha.slice(0, 7), runState(t, r, now)].filter(Boolean).join(' · ');
+  return [runState(t, r, now), r.branch, r.sha.slice(0, 7)].filter(Boolean).join(' · ');
 }
 
 /** The row chip's tooltip and a run link's hover line. */
