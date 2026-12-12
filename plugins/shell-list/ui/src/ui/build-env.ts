@@ -104,6 +104,7 @@ export function buildEnv(shell: ShellContext, client: PluginClient): ListEnv {
     const i = order.indexOf(key);
     shell.selection.set(order[i + 1] ?? order[i - 1]);
   };
+  const pressed: { key: string | undefined } = { key: undefined };
   const actions: ActionCtx = { client, t: shell.t, toast: shell.toast, now: () => scope.timers.now(), handOff };
   const sandbox = shell.t('shell-list.run.sandbox');
   const timeT = kitT(shell.t);
@@ -122,6 +123,7 @@ export function buildEnv(shell: ShellContext, client: PluginClient): ListEnv {
     isOpen,
     selected,
     isSelected,
+    pressed,
     split,
     swipes,
     keys: !shell.platform.mobile,
@@ -137,6 +139,7 @@ export function buildEnv(shell: ShellContext, client: PluginClient): ListEnv {
     rowCtx: (key) => ({ split: split(), open: split() ? false : isOpen(key), swipes, here: here(), sandbox, agents: agents(), named, waiting: waiting().has(key), defaultModel: (s) => shell.defaultModel?.(s.agent, { peer: ownerOf(key), cwd: s.cwd }) }),
     timeT,
     openTask: (key) => {
+      pressed.key = key;
       shell.selection.set(key);
       client.navigate({ t: 'openTask', id: key as never });
       act((m) => m.readOnOpen(actions, key));
@@ -145,6 +148,7 @@ export function buildEnv(shell: ShellContext, client: PluginClient): ListEnv {
     // a row's menu also makes it the keyboard's row (v1 feed.js contextmenu: setFocus, no scroll), so it shows as
     // picked, its actions in view, while the menu is up
     setMenuFor: (key) => {
+      pressed.key = key;
       shell.selection.set(key);
       setMenuFor(key);
     },

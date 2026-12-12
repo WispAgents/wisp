@@ -14,6 +14,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Clicking a task in the list no longer scrolls the list.** A row you click (or right-click) is already on
+  screen, so the list stays where it is; moving with the keyboard (j / k), the palette or a link still brings the
+  task's row into view.
 - **Sorting tasks shows a clean line where the task will land.** The line bent down around the row's rounded corners;
   it's now one straight, round-capped line on the edge between the rows.
 

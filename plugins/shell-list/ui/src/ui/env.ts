@@ -35,6 +35,9 @@ export interface ListEnv {
   readonly selected: Accessor<string | undefined>;
   /** O(2) selector: true only for the keyboard-selected task's key */
   readonly isSelected: (key: string | undefined) => boolean;
+  /** the row the pointer just picked (a click, a right-click, its menu's Open): it is on screen already, so the list
+   * doesn't scroll to it; the list reads and clears it when the selection moves */
+  readonly pressed: { key: string | undefined };
   readonly split: Accessor<boolean>;
   /** swipes mark done on this device (the phone app) */
   readonly swipes: boolean;
