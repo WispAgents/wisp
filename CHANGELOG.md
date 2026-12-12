@@ -5,6 +5,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+
+- **Clicking a task in the list no longer scrolls the list.** A row you click (or right-click) is already on
+  screen, so the list stays where it is; moving with the keyboard (j / k), the palette or a link still brings the
+  task's row into view.
+
 ## [1.0.0-alpha.38] - 2026-12-11
 
 ### Changed
