@@ -141,8 +141,19 @@ function ListBody(): JSX.Element {
   );
   const refresh = pullRefresh(env, t);
   const box: { el?: HTMLElement } = {};
-  // the keyboard's task (j / k, the palette) scrolls its row into view
-  createEffect(on(env.selected, (k) => k !== undefined && box.el && revealIn(box.el, items(), k, ROW_ESTIMATE), { defer: true }));
+  // the keyboard's task (j / k, the palette, a link) scrolls its row into view; a row the pointer picked is on screen
+  // already, so the list stays still (owner 2026-12-12: clicking a task you can see must not scroll the list)
+  createEffect(
+    on(
+      env.selected,
+      (k) => {
+        const byPointer = env.pressed.key === k;
+        env.pressed.key = undefined;
+        if (k !== undefined && !byPointer && box.el) revealIn(box.el, items(), k, ROW_ESTIMATE);
+      },
+      { defer: true },
+    ),
+  );
   return (
     <Stack gap="2" grow part="list.sidebar">
       <Slot input="shell.list:top" layout="stack" />
