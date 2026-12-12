@@ -68,6 +68,11 @@ pub struct LaterEntry {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[ts(optional, type = "Array<unknown>")]
     pub attachments: Vec<Value>,
+    /// what the agent waits on, in its words ("CI on #1502", `resume_later`'s `waitingOn`): its check-ins' title on
+    /// the task page. Additive (2026-12-12).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub waiting_on: Option<String>,
 }
 
 impl LaterEntry {
@@ -101,6 +106,11 @@ pub struct LaterView {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub goal: Option<u32>,
+    /// what the agent waits on, in its words ("CI on #1502", `resume_later`'s `waitingOn`): its check-ins' title on
+    /// the task page. Additive (2026-12-12).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub waiting_on: Option<String>,
 }
 
 impl From<&LaterEntry> for LaterView {
@@ -116,6 +126,7 @@ impl From<&LaterEntry> for LaterView {
             files,
             held: l.held.clone(),
             goal: l.goal,
+            waiting_on: l.waiting_on.clone(),
         }
     }
 }
@@ -172,6 +183,15 @@ pub struct SentMeta {
     #[serde(default, skip_serializing_if = "is_false")]
     #[ts(as = "Option<bool>", optional)]
     pub late: bool,
+    /// the follow-up's own words, without wisp's note before them: the check-in's row in the task (additive, 2026-12-12)
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[ts(as = "Option<String>", optional)]
+    pub text: String,
+    /// what the agent waits on, in its words ("CI on #1502", `resume_later`'s `waitingOn`): its check-ins' title on
+    /// the task page. Additive (2026-12-12).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub waiting_on: Option<String>,
 }
 
 /// The task a plan started (v1 `session.origin`).

@@ -97,6 +97,9 @@ export interface TurnViewProps {
   /** a message another task sent (ADR-0184, the owner's pick B): the ask is a card on the left, headed "Message from"
    *  and the task's name, which opens it. Additive (2026-12-06). */
   readonly from?: { readonly label: string; readonly name: string; readonly title?: string; readonly onOpen?: () => void } | undefined;
+  /** no prompt card: a check-in the agent scheduled for itself, which the strip over it lists (CheckInRun.tsx; it isn't
+   *  the user's words). Additive (2026-12-12). */
+  readonly noAsk?: boolean | undefined;
   /** a mention in the prompt (`@[Title](wisp:<id>)`) clicked: open what it names (v1 a.mn). None: inert chips. Additive. */
   readonly onMention?: ((m: MentionRef) => void) | undefined;
   /** the comments the prompt went out with, as cards over its words (v1 comments.js sentComments). Additive (2026-11-12). */
@@ -173,6 +176,7 @@ export function TurnView(props: TurnViewProps): JSX.Element {
   const cut = (): boolean => (props.prompt ?? '').length > PROMPT_CUT && !wholeAsk();
   return (
     <article ref={menu.bind} data-kit="turn" data-turn={props.id} data-live={flag(props.live !== undefined || props.working !== undefined)} data-latest={flag(props.latest)} data-chat={flag(props.chat)}>
+      <Show when={!props.noAsk}>
       <div data-kit="ask" data-from={flag(props.from !== undefined)}>
         <Show when={props.from}>{(f) => <AskFrom {...f()} />}</Show>
         <Show when={(props.askNotes ?? []).length > 0}>
@@ -234,6 +238,7 @@ export function TurnView(props: TurnViewProps): JSX.Element {
           </Show>
         </div>
       </div>
+      </Show>
       <Show when={props.answer}>
         <div data-kit="presentation">{props.answer}</div>
       </Show>

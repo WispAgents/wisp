@@ -4,4 +4,9 @@ import type { LaterHeld } from "./LaterHeld";
 /**
  * What the page and other machines see of a task's follow-ups (v1 laterView).
  */
-export type LaterView = { id: string, at: number, text: string, by: string, setAt: number, remind?: boolean, files?: number, held?: LaterHeld, goal?: number, };
+export type LaterView = { id: string, at: number, text: string, by: string, setAt: number, remind?: boolean, files?: number, held?: LaterHeld, goal?: number, 
+/**
+ * what the agent waits on, in its words ("CI on #1502", `resume_later`'s `waitingOn`): its check-ins' title on
+ * the task page. Additive (2026-12-12).
+ */
+waitingOn?: string, };

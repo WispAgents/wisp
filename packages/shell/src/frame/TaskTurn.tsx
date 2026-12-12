@@ -5,6 +5,7 @@ import '../i18n/lazy.ts';
 import { Show, createMemo, getOwner, on, onCleanup, runWithOwner, untrack, type JSX, type Accessor } from 'solid-js';
 import { entityKey, type EntityKey, type PeerId } from '@wisp/client';
 import { Answer, Button, RateButtons, TurnView, WhyForm, WorkingPanel, useSignal, type EnvReveal } from '@wisp/ui';
+import { Dynamic } from 'solid-js/web';
 import { Slot } from '../slot.tsx';
 import { useStepView } from '../step-view.tsx';
 import { changeFigures, duration, ticking, trailActs } from './rows-view.ts';
@@ -29,6 +30,8 @@ import { senderName, taskSender } from './task-message.ts';
 import { ACT_ICON, through, type EventRow, type TurnBody, type TurnRow } from './task-rows.ts';
 import { actionCount } from './transcript-group.ts';
 import { chipOf, contextOf } from './context-chip.ts';
+import { nextCheckIn, runView, withoutNote, type RunPlace } from './check-ins.ts';
+import { checkInStrip } from './check-in-strip.ts';
 
 type Shell = ReturnType<typeof useShell>;
 
@@ -80,13 +83,15 @@ export interface TurnCtx {
   readonly reply: (v: string) => void | Promise<boolean | void>;
   /** an answer's chip without ⌘: into the reply box, to read first */
   readonly draft: (v: string) => void;
+  /** the agent's own check-ins: a turn's place in its run, and which earlier ones show their answer (task-page.ts) */
+  readonly checkIns: { runOf(id: string): RunPlace | undefined; open(id: string): boolean; toggle(id: string): void };
 }
 
 /** One turn, made once for its id (B35). */
 export function renderTaskTurn(c: TurnCtx, tr: () => TurnRow): JSX.Element {
   const { shell, t, key, peer, s, row, turns, stepsOf, chatStepsOf, drawnRows, findEnvs, openOf, opener, chat, clients, clock, now, tick } = c;
   const { unsent, showStream, stepsShown, toggleTranscript, delegating, harnessName, harnessView, replyRun, attachmentUrl, rates, rate, whyFor, setWhyFor } = c;
-  const { notesOpen, setNotesOpen, restoring, setRestoreAsk, stopping, askStop, openFork, copyTurn, side, reply, draft } = c;
+  const { notesOpen, setNotesOpen, restoring, setRestoreAsk, stopping, askStop, openFork, copyTurn, side, reply, draft, checkIns } = c;
   const turn = through(tr);
   const b = through(() => tr().body);
   // the harness this turn ran on, not the reply box's pick (audit B #6)
@@ -116,7 +121,30 @@ export function renderTaskTurn(c: TurnCtx, tr: () => TurnRow): JSX.Element {
   const figures = createMemo(() => changeFigures(changes()));
   const tokens = () => (b.stats?.inputTokens ?? 0) + (b.stats?.outputTokens ?? 0);
   // a follow-up with comments on lines: the cards over the words typed with them (v1 sentComments)
-  const sent = readComments(turn.prompt);
+  // a follow-up later sent goes to the agent with wisp's note before it ("(wisp: this is the follow-up …)"): the page
+  // shows its own words (a turn's `by` never changes)
+  const sent = readComments(untrack(() => b.by) === 'later' ? withoutNote(turn.prompt) : turn.prompt);
+  // a check-in the agent scheduled for itself (check-ins.ts, the owner's pick C): no prompt card; the first of a run
+  // draws the run's strip, and an earlier one's answer shows only when its row is opened (the last's always does)
+  const place = (): RunPlace | undefined => checkIns.runOf(turn.id);
+  const answerShownHere = (): boolean => {
+    const p = place();
+    return p === undefined || p.i === p.ids.length - 1 || checkIns.open(turn.id);
+  };
+  const strip = createMemo(() => {
+    const p = place();
+    if (p?.i !== 0) return undefined;
+    const all = turns();
+    const latest = all.at(-1)?.id;
+    return runView(p.ids, (id) => all.find((x) => x.id === id), {
+      t,
+      clock,
+      now: now(),
+      open: checkIns.open,
+      toggle: checkIns.toggle,
+      next: p.ids.at(-1) === latest ? nextCheckIn(s().body) : undefined,
+    });
+  });
   // a message another task sent (ADR-0184): the sender's live title, from this computer's tasks (a turn's `by` never changes)
   const fromId = taskSender(untrack(() => b.by));
   const fromRow = fromId === undefined ? undefined : useSignal(shell.client.entities.row<SessionRow>(SESSION, entityKey(peer, fromId)));
@@ -327,6 +355,8 @@ export function renderTaskTurn(c: TurnCtx, tr: () => TurnRow): JSX.Element {
   const activityProp = { open: false, onToggle: toggleTranscript, items: [] as never[] };
   return (
     <>
+      <Show when={strip()}>{(v) => <Show when={checkInStrip()}>{(C) => <Dynamic component={C()} {...v()} />}</Show>}</Show>
+      <Show when={answerShownHere()}>
       {/* over each turn, what plugins mark before it (shell-task's harness-switch divider): `shell.turn:head` */}
       <Slot input="shell.turn:head" layout="contents" id={entityKey(peer, turn.id)} session={() => s() as never} />
       <TurnView
@@ -336,6 +366,7 @@ export function renderTaskTurn(c: TurnCtx, tr: () => TurnRow): JSX.Element {
         rate={rateEl()}
         trailBody={trailBodyEl()}
         from={from()}
+        noAsk={place() !== undefined}
         prompt={sent.rest}
         // a mention in the prompt opens what it names (v1 a.mn), on the computer this task runs on: its runtime read it
         onMention={(m) =>
@@ -406,6 +437,7 @@ export function renderTaskTurn(c: TurnCtx, tr: () => TurnRow): JSX.Element {
       />
       {/* under each turn, what plugins say of it (shell-task's cards: why it stopped, held, what changed, the receipt): `shell.turn:foot`, the turn's key as its id */}
       <Slot input="shell.turn:foot" layout="stack" id={entityKey(peer, turn.id)} session={() => s() as never} />
+      </Show>
     </>
   );
 }

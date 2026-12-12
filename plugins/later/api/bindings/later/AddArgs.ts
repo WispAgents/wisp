@@ -8,6 +8,11 @@ import type { LimitRef } from "./LimitRef";
  */
 export type AddArgs = { sessionId: string, text?: string, remind?: boolean, by?: string, attachments?: Array<unknown>, goal?: number, held?: LaterHeld, limit?: LimitRef, 
 /**
+ * what the agent waits on, in its words ("CI on #1502", `resume_later`'s `waitingOn`): its check-ins' title on
+ * the task page. Additive (2026-12-12).
+ */
+waitingOn?: string, 
+/**
  * when: a date and time (2026-12-01T09:00:00Z), a clock time (15:00), or ms since the epoch
  */
 at?: number | string, 

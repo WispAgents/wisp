@@ -37,6 +37,7 @@ fn check_in() -> Vec<LaterEntry> {
         held: None,
         limit: None,
         attachments: Vec::new(),
+        waiting_on: None,
     }]
 }
 

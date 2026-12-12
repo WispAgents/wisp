@@ -13,6 +13,10 @@ import '../css/task-tint.css';
 export * from './TaskHead.tsx';
 export * from './TaskDetails.tsx';
 export * from './TurnView.tsx';
+export type { CheckInRow, CheckInRunProps } from './CheckInRun.tsx';
+/** a run of check-ins the agent scheduled for itself (the owner's pick C): it and its CSS load when one first shows,
+ *  once for every turn (the turn that draws the strip changes as a task's turns are built from the latest back). */
+export const loadCheckInRun = (): Promise<typeof import('./CheckInRun.tsx').CheckInRun> => import('./CheckInRun.tsx').then((m) => m.CheckInRun);
 export * from './OverlapNote.tsx';
 export * from './reply-box-props.ts';
 export * from './ReplyBox.tsx';

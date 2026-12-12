@@ -40,6 +40,7 @@ fn entry(id: &str, session: &str, at: i64) -> LaterEntry {
         held: None,
         limit: None,
         attachments: Vec::new(),
+        waiting_on: None,
     }
 }
 
